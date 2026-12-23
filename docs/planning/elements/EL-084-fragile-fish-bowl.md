@@ -20,7 +20,7 @@
 
 **What the part is.** An open, dry glass bowl with a toy fish lying in it (owner decision 11: no liquid). The fish is a real loose ball that the walls hold in by collision. A hard enough knock breaks the bowl: its colliders are replaced by seven declared shards and the fish is free. There is no script, callback or per-part break code: the break is one declared threshold on the general contact-impulse observation, and its result is declared fragment bodies. The "character" is the toy fish; it does nothing by itself.
 
-Interfaces: `IContactIntegrityElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:119`) in the form ENGINE-CONTACT-OBSERVATIONS leaves it; the break effect and fragments of ENGINE-FRACTURE; `ISceneGeometryElement` (`A/SceneGeometry.cs:10`). `KinematicMode.Dynamic`; `SupportedDomains = Mechanical`. Closest delivered shape: the Balloon's integrity observer (`elements/Balloon/BalloonElementDeclaration.cs:68`).
+Interfaces: `IContactIntegrityElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:124`) in the form ENGINE-CONTACT-OBSERVATIONS leaves it; the break effect and fragments of ENGINE-FRACTURE; `ISceneGeometryElement` (`A/SceneGeometry.cs:10`). `KinematicMode.Dynamic`; `SupportedDomains = Mechanical`. Closest delivered shape: the Balloon's integrity observer (`elements/Balloon/BalloonElementDeclaration.cs:68`).
 
 ### Bodies and colliders
 

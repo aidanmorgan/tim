@@ -20,7 +20,7 @@
 
 Rewritten 19 December 2026 from the [adopted design](#el-223-adopted-design) and the design probe (§6), as delivered in `elements/PassiveImpactScoop/`. It follows the Impact lever's package: a static frame carrying one passive limited hinge. Geometry is in the scoop frame: origin at the pivot, metres, y up, z across the cup's depth.
 
-- **Interfaces.** `IHingeElement` (`MechanicalContracts.cs:20`), `ISceneGeometryElement` (`SceneGeometry.cs:10`).
+- **Interfaces.** `IHingeElement` (`MechanicalContracts.cs:25`), `ISceneGeometryElement` (`SceneGeometry.cs:10`).
 - **Frame (body 0, static).** Two feet, two posts and the crossbeam carry the pivot. They also carry the guide (twenty plates in two strips at z ±0.13, with their hangers and beams) and the perch (two rails whose inner edges stand at |z| 0.29, their end plates and beams). The [adopted design](#el-223-adopted-design) lists the guide's boxes; C3 changes are below.
   - **Open floor (C3).** Feet 0.9 × 0.1 × 0.175 at (−0.25, −1.35, ±0.5625), under the posts only. The floor under the swing's whole sweep is open (0.95 m between the feet), so a ball that leaves the cup's front falls clear below the part.
   - **Perch (C3).** Rails 0.38 × 0.03 × 0.05 at (0.0556, −0.3625, ±0.315), turned 5° about z so they fall towards the end plates; their tops run from y −0.364 at x −0.135 to −0.331 at x 0.244. End plates 0.03 × 1.375 × 0.05 at (−0.145, 0.2925, ±0.315); beams 0.16 × 0.06 × 0.05 at (−0.08, 0.95, ±0.315). The inner edges at |z| 0.29 hold the 0.34 m ball with contact normals 58.5° from vertical (C2's edges at 0.33 held it at 76°), and the ball is 0.10 m wider than the gap.
@@ -74,7 +74,7 @@ The colours are those of the approved palette (navy, cream, gold and cyan, as th
 | Capability | Mark | Symbol | Test |
 | --- | --- | --- | --- |
 | Limited passive hinge with stops | present | `MechanicalContractValues.cs:149` | `ImpactLeverTests.AngularLimitsBoundary_StopsArrestTravelWithoutPenetration` |
-| Impact turning a hinged body | present | `MechanicalContracts.cs:20` | `ImpactLeverTests.AlignedBowlingBallImpact_FlingsPayloadUpward` |
+| Impact turning a hinged body | present | `MechanicalContracts.cs:25` | `ImpactLeverTests.AlignedBowlingBallImpact_FlingsPayloadUpward` |
 | Hinge friction torque holding and resisting | present | `MechanicalContractValues.cs:158` | `RevoluteHingeFrictionTests.AHingedBarTurnsWithTheTorqueLeftAfterItsFrictionTorque` |
 | Moving hinge body's colliders read from the scene | present | `ImpactLeverElementDeclaration.cs:65` | `VisibleSolidColliderTests.EverySolidArtPartHasItsColliderAndNoColliderReachesBeyondTheArt` |
 | A concave compound (cup) on a hinged body carrying a ball through a swing | present | same symbols | `ImpactScoopTests.AFastBallIsCarriedUpOntoThePerch` |

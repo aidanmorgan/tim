@@ -18,7 +18,7 @@
 
 ## 2. Declaration
 
-A static hollow intake with a tube outlet and one supplied airflow source whose flow converges on a point inside the tube. The package implements `IAirflowSourceElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:40`), `ISupplyElement` (`CuriousContraptions.Abstractions.Electrical/ElectricalContracts.cs:11`) and `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`). Closest delivered shape: the Fan's Electrical mode (`elements/Fan/FanElementDeclaration.cs:46`–`:56`, `:72`–`:76`) on the Funnel's geometry (a Frustum with two mouths of different bore). `KinematicMode.Static`, `SupportedDomains = Mechanical | Electrical`. Footprint: 1 body, 0 moving, 0 constraints.
+A static hollow intake with a tube outlet and one supplied airflow source whose flow converges on a point inside the tube. The package implements `IAirflowSourceElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:45`), `ISupplyElement` (`CuriousContraptions.Abstractions.Electrical/ElectricalContracts.cs:11`) and `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`). Closest delivered shape: the Fan's Electrical mode (`elements/Fan/FanElementDeclaration.cs:46`–`:56`, `:72`–`:76`) on the Funnel's geometry (a Frustum with two mouths of different bore). `KinematicMode.Static`, `SupportedDomains = Mechanical | Electrical`. Footprint: 1 body, 0 moving, 0 constraints.
 
 ### Body and colliders
 

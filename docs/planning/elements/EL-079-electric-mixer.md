@@ -18,7 +18,7 @@
 
 ## 2. Declaration
 
-The package implements `IHingeElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:20`), `ISupplyElement` (`CuriousContraptions.Abstractions.Electrical/ElectricalContracts.cs:11`) and `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`), as the Motor does. `KinematicMode.Static` base, `SupportedDomains = Mechanical | Electrical`, footprint 2 bodies, 1 moving, 1 revolute constraint. The part origin is on the bench under the bowl's centre.
+The package implements `IHingeElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:25`), `ISupplyElement` (`CuriousContraptions.Abstractions.Electrical/ElectricalContracts.cs:11`) and `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`), as the Motor does. `KinematicMode.Static` base, `SupportedDomains = Mechanical | Electrical`, footprint 2 bodies, 1 moving, 1 revolute constraint. The part origin is on the bench under the bowl's centre.
 
 **What it does for a puzzle.** Balls dropped into the bowl stay there. A supplied paddle sweeps them round and pushes them over a low sill on one side. The "processed result" of the requirement is that physical exit, which any delivered sensor or receiver downstream can observe; the mixer itself reports nothing.
 

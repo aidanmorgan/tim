@@ -27,7 +27,7 @@ Story 7.0 named-identity spec (Batch J). Harvest citations are `path@a6c914e:Lst
 
 Delivered declaration, read from `elements/ReverseTransmission/ReverseTransmissionElementDeclaration.cs`.
 
-- **Interfaces.** `IHingeElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:20`), `IMechanicalTransmissionElement` (`:90`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`) (`:10`).
+- **Interfaces.** `IHingeElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:25`), `IMechanicalTransmissionElement` (`:95`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`) (`:10`).
 - **Bodies.** Static housing (base box 1.5 × 0.16 × 0.9 m and housing box 1.4 × 0.65 × 0.5 m, both colliding) and two dynamic wheels: solid cylinders, radius 0.32 m, width 0.14 m, 0.25 kg each, axial moment mr²/2 = 0.0128 kg·m², transverse m(3r² + w²)/12 (`:49`–`:59`). Footprint 3 bodies, 2 moving, 2 revolute (`:22`).
 - **Material.** All three bodies: restitution 0, friction 0.3, rolling resistance 0, bounce threshold 0.1 m/s (`:35`–`:40`).
 - **Hinges.** Two continuous revolutes about local +Z at (∓0.36, 0, 0.32); no spring, no bearing friction, no drive; wheels do not collide with the housing (`:54`–`:58`).

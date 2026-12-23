@@ -84,7 +84,7 @@ Delivered ports (`elements/Motor/MotorElementDeclaration.cs:49`–`:55`):
 
 The capability families are those in the [CAT-042 map row](../general-engine-element-map.md) and [catalogue-elements.json](../../coverage/catalogue-elements.json); they are not repeated here.
 
-**Capability probe (22 November 2026, this checkout).** The package implements `IHingeElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:20`), `ISupplyElement` (`CuriousContraptions.Abstractions.Electrical/ElectricalContracts.cs:11`) and `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`), and no engine code names it. Tests are in `CuriousContraptions.tests/`; Tests were found by name and line; none was run.
+**Capability probe (22 November 2026, this checkout).** The package implements `IHingeElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:25`), `ISupplyElement` (`CuriousContraptions.Abstractions.Electrical/ElectricalContracts.cs:11`) and `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`), and no engine code names it. Tests are in `CuriousContraptions.tests/`; Tests were found by name and line; none was run.
 
 | # | Capability the behaviour uses | Status | Symbol | Exercising test |
 | --- | --- | --- | --- | --- |

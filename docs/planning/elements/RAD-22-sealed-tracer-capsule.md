@@ -24,7 +24,7 @@ Shape followed: the Tennis ball for a dynamic sphere that is a capture target an
 
 | Item | Value |
 | --- | --- |
-| Interfaces | `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`), `IAmbientLoadElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:124`), `IAirflowReceiverElement` (`MechanicalContracts.cs:45`), plus the emitter interface **(field)** |
+| Interfaces | `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`), `IAmbientLoadElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:135`), `IAirflowReceiverElement` (`MechanicalContracts.cs:50`), plus the emitter interface **(field)** |
 | Body | One dynamic body (`KinematicMode.Dynamic`, as `TennisBallElementDeclaration.cs:43`) that carries the `capture-payload` target class (as `:45`). Mass 0.6 kg, constant. Inertia: solid sphere, 0.4 × m × r² = 0.4 × 0.6 × 0.33² = 0.0261 kg·m² on each axis (the Tennis ball's 0.4 factor, `:50`–`:51`), declared with a constant mass frame (the Domino's form, `elements/Domino/DominoElementDeclaration.cs:47`). Gravity (0, −9.81, 0) m/s² (as `:53`). |
 | Material | Restitution 0.5, friction 0.3, rolling resistance 0, bounce threshold 0.1 m/s. Friction, rolling resistance and bounce threshold are the Tennis ball's (`:32`); restitution is lower than its 0.85 so a capsule dropped beside a meter settles in the meter's zone and does not bounce out. |
 | Collider (hidden `col_` proxy) | One sphere, radius 0.33 m. It declares no radiation row, so it takes the scene's default row: a ray through its 0.66 m diameter keeps e^(−0.15 × 0.66) = e^−0.099 = 0.906 of PhotonMedium. |

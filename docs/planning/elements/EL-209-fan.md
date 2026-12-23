@@ -47,7 +47,7 @@ Map families: AerodynamicDrag, ElectricalPower, EnvironmentState, FiniteLedger, 
 
 | Capability | Status | Evidence |
 | --- | --- | --- |
-| Conical airflow source with paid work and solid occlusion | present | `IAirflowSourceElement` (`MechanicalContracts.cs:40`); `FanGuidanceTests.TransparentCurvedAndTaperedSolidWallsOccludeOnlyWhenInTheStream` (`FanGuidanceTests.cs:45`) |
+| Conical airflow source with paid work and solid occlusion | present | `IAirflowSourceElement` (`MechanicalContracts.cs:45`); `FanGuidanceTests.TransparentCurvedAndTaperedSolidWallsOccludeOnlyWhenInTheStream` (`FanGuidanceTests.cs:45`) |
 | Electrical work input: the source pays only exposed accepted work | present | `ElectricalAirflowInput` (`CuriousContraptions.Abstractions/AirflowValues.cs:37`); `FanIntegrationTests.cs:540` |
 | Coordinate (shaft) work input with reaction on the coordinate | present | `CoordinateAirflowInput` (`AirflowValues.cs:38`); `FanIntegrationTests.cs:574` |
 | Continuous-work supply target | present | `SupplyContinuousWorkTarget` (`CuriousContraptions.Abstractions/SupplyContractValues.cs:50`); `FanIntegrationTests.ThousandSharedConsumersCommitPaidWorkThroughInstalledValidation` (`:109`) |

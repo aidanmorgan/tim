@@ -18,7 +18,7 @@
 
 ## 2. Declaration
 
-Follow the Bowling ball (`elements/BowlingBall/BowlingBallElementDeclaration.cs:12`). The package implements `ITargetClassElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:15`, which extends `IMechanicalElement`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`), `IAmbientLoadElement` (`MechanicalContracts.cs:124`) and `IAirflowReceiverElement` (`MechanicalContracts.cs:45`). `KinematicMode.Dynamic`, `SupportedDomains = Mechanical`, carries the `capture-payload` target class (as `BowlingBallElementDeclaration.cs:50`), footprint one body, one moving. Expression-bodied constant members only.
+Follow the Bowling ball (`elements/BowlingBall/BowlingBallElementDeclaration.cs:12`). The package implements `ITargetClassElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:15`, which extends `IMechanicalElement`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`), `IAmbientLoadElement` (`MechanicalContracts.cs:135`) and `IAirflowReceiverElement` (`MechanicalContracts.cs:50`). `KinematicMode.Dynamic`, `SupportedDomains = Mechanical`, carries the `capture-payload` target class (as `BowlingBallElementDeclaration.cs:50`), footprint one body, one moving. Expression-bodied constant members only.
 
 "Planar-table constraints" in the requirement are met physically: the ball rolls under world gravity on a flat bed (the bench, or a Wall laid flat) between Wall cushions. No joint or guide holds it to a plane; it can be knocked off the table, which is a puzzle outcome, not a defect.
 
@@ -139,7 +139,7 @@ Requirement row: [element-098](../requirements.md#element-098). Planned test cla
 
 All resolved.
 
-1. **Planar constraint:** table contact, no planar joint. Reason: contact gives rolling, cushion and jump behaviour from general laws; `IPlanarGuideElement` (`MechanicalContracts.cs:30`) is a bounded lateral guide used by the Receiver, not a plane constraint, and nothing in the requirement needs one. Decided under the standing delegation.
+1. **Planar constraint:** table contact, no planar joint. Reason: contact gives rolling, cushion and jump behaviour from general laws; `IPlanarGuideElement` (`MechanicalContracts.cs:35`) is a bounded lateral guide used by the Receiver, not a plane constraint, and nothing in the requirement needs one. Decided under the standing delegation.
 2. **Variant B:** decided at slice planning (owner, 21 November 2026; coordinator decision 35 keeps it there and gives the pool lessons the normal table); its form is fixed above. It is not an owner item.
 3. **Ball-to-ball friction lower than ball-to-cloth:** already true through the geometric-mean rule; no per-pair material.
 4. **No `number` parameter** (D13, D19): no requirement or lesson uses it. Levels tell balls apart by instance.

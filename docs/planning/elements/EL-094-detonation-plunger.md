@@ -18,7 +18,7 @@
 
 ## 2. Declaration
 
-The package implements `ISliderElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:15`), `ISignalElement` (`CuriousContraptions.Abstractions.Signal/SignalContracts.cs:8`) and `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`). `KinematicMode.Static` base, `SupportedDomains = Mechanical | Signal`. Footprint: 2 bodies, 1 moving, 1 prismatic constraint. The plunger declares no store, no supply graph and no electrical node: it owns no energy.
+The package implements `ISliderElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:20`), `ISignalElement` (`CuriousContraptions.Abstractions.Signal/SignalContracts.cs:8`) and `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`). `KinematicMode.Static` base, `SupportedDomains = Mechanical | Signal`. Footprint: 2 bodies, 1 moving, 1 prismatic constraint. The plunger declares no store, no supply graph and no electrical node: it owns no energy.
 
 ### Bodies and colliders
 

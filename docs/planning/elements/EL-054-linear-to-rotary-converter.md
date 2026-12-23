@@ -24,7 +24,7 @@ Story 7.0 named-identity spec. Baseline commit `a6c914e`. Legacy citations use `
 
 ## 2. Declaration
 
-Follows `elements/WoundSpring/WoundSpringElementDeclaration.cs:8` with the coupling reversed (slider drives hinge) and no retention, signal node or spring. Interfaces: `ISliderElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:15`), `IHingeElement` (`:20`), `IMechanicalTransmissionElement` (`:90`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`). `KinematicMode.Static`; domains `Mechanical`; footprint 3 bodies, 2 moving, 1 prismatic, 1 revolute. No executable logic.
+Follows `elements/WoundSpring/WoundSpringElementDeclaration.cs:8` with the coupling reversed (slider drives hinge) and no retention, signal node or spring. Interfaces: `ISliderElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:20`), `IHingeElement` (`:25`), `IMechanicalTransmissionElement` (`:95`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`). `KinematicMode.Static`; domains `Mechanical`; footprint 3 bodies, 2 moving, 1 prismatic, 1 revolute. No executable logic.
 
 **Bodies.** Local frame: Y along the rack (up in the default pose), Z toward the player.
 

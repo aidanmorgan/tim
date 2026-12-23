@@ -23,7 +23,7 @@ Story 7.0 CAT-051-D readiness spec. Baseline commit `a6c914e`. Legacy citations 
 
 Read from `elements/PoweredGate/PoweredGateElementDeclaration.cs` and `powered_gate.tscn`.
 
-- **Interfaces.** `ISliderElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:15`), `ISupplyElement` (`CuriousContraptions.Abstractions.Electrical/ElectricalContracts.cs:11`), `ISceneGeometryElement` (`:14`). Footprint: 2 bodies, 1 moving, 1 prismatic (`:34`).
+- **Interfaces.** `ISliderElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:20`), `ISupplyElement` (`CuriousContraptions.Abstractions.Electrical/ElectricalContracts.cs:11`), `ISceneGeometryElement` (`:14`). Footprint: 2 bodies, 1 moving, 1 prismatic (`:34`).
 - **Frame colliders (scene, static).** Sleeve Tube 0.8 m long, bore radius 0.65 m to outer radius 0.70 m; two collar Tubes 0.18 m long at x ±0.4, bore to 0.78 m; housing box 0.8 × 0.65 × 1.8 m at (0, 1.65, 0); two rail boxes 0.24 × 1.7 × 0.12 m at (0, 0.65, ±0.82); `PowerIn` socket sphere r 0.09 m at (0, 1.65, 0.92); indicator sphere r 0.07 m at (0.42, 1.65, 0.55).
 - **Blade (dynamic).** Box half extents (0.06, 0.72, 0.72) m; 1 kg; moments (0.3456, 0.1740, 0.1740) kg·m² (`:80`–`:83`).
 - **Material, both bodies.** Restitution 0.1, friction 0.3, rolling resistance 0, bounce threshold 0.1 m/s (`:45`–`:49`).

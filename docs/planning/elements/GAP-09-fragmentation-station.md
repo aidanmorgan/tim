@@ -26,7 +26,7 @@ Rewritten on 22 November 2026 as one current text against checkout `spec-drafts`
 
 **Station `fragmentation_station`.** Follows the delivered Linear pusher (`elements/LinearPusher/LinearPusherElementDeclaration.cs:28-65`): a static frame, one head on a prismatic slider, a supplied directional drive that self-locks when unpowered, a clipped rod, and two electrical command inputs.
 
-- **Interfaces.** `ISliderElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:15`), `ISupplyElement` (`CuriousContraptions.Abstractions.Electrical/ElectricalContracts.cs:11`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`). `KinematicMode.Static`.
+- **Interfaces.** `ISliderElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:20`), `ISupplyElement` (`CuriousContraptions.Abstractions.Electrical/ElectricalContracts.cs:11`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`). `KinematicMode.Static`.
 - **Body 0 (static), four box colliders.** Origin at the centre of the base underside. Material: restitution 0, friction 0.3, rolling resistance 0, bounce threshold 0.1 m/s.
 
   | Collider | Centre | Half extents |

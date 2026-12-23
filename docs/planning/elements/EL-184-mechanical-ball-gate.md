@@ -23,7 +23,7 @@ Story 7.0 named-identity spec (Batch J). Baseline commit `a6c914e`; every `path@
 
 ## 2. Declaration
 
-Follow the Powered gate (`elements/PoweredGate/PoweredGateElementDeclaration.cs:14`) with the drive, the supply graph and the electrical node removed and a rope port added as on the Impact lever (`elements/ImpactLever/ImpactLeverElementDeclaration.cs:43`–`:51`). The package implements `ISliderElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:15`) and `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`). `KinematicMode.Static` base, `SupportedDomains = Mechanical | Rope`. Footprint: 2 bodies, 1 moving, 1 prismatic constraint. No stores, no events, no parameters.
+Follow the Powered gate (`elements/PoweredGate/PoweredGateElementDeclaration.cs:14`) with the drive, the supply graph and the electrical node removed and a rope port added as on the Impact lever (`elements/ImpactLever/ImpactLeverElementDeclaration.cs:43`–`:51`). The package implements `ISliderElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:20`) and `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`). `KinematicMode.Static` base, `SupportedDomains = Mechanical | Rope`. Footprint: 2 bodies, 1 moving, 1 prismatic constraint. No stores, no events, no parameters.
 
 ### Bodies and colliders
 

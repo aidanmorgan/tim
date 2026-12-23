@@ -20,7 +20,7 @@
 
 ## 2. Declaration
 
-The package implements `IEnergyStoreElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:35`), `IAirflowSourceElement` (`:40`), `ISignalElement` (`CuriousContraptions.Abstractions.Signal/SignalContracts.cs:8`) and `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`). `KinematicMode.Dynamic`, `SupportedDomains = Mechanical | Signal`. Footprint: 1 body, 0 moving bodies, no constraints.
+The package implements `IEnergyStoreElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:40`), `IAirflowSourceElement` (`:45`), `ISignalElement` (`CuriousContraptions.Abstractions.Signal/SignalContracts.cs:8`) and `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`). `KinematicMode.Dynamic`, `SupportedDomains = Mechanical | Signal`. Footprint: 1 body, 0 moving bodies, no constraints.
 
 ### Body and colliders
 

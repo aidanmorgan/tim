@@ -18,7 +18,7 @@
 
 Follows `elements/ImpactLever/ImpactLeverElementDeclaration.cs:12`: a static stand, a limited hinge and rope ports on the beam.
 
-- **Interfaces.** `IHingeElement` (`MechanicalContracts.cs:20`), `ISignalElement` (`SignalContracts.cs:8`), `ISceneGeometryElement` (`SceneGeometry.cs:10`), and the revolute hold that `ENGINE-JOINT-KINDS` delivers with its release by physical request (today's `IPrismaticRetentionElement`, `:85`, is prismatic only).
+- **Interfaces.** `IHingeElement` (`MechanicalContracts.cs:25`), `ISignalElement` (`SignalContracts.cs:8`), `ISceneGeometryElement` (`SceneGeometry.cs:10`), and the revolute hold that `ENGINE-JOINT-KINDS` delivers with its release by physical request (today's `IPrismaticRetentionElement`, `:90`, is prismatic only).
 - **Stand (body 0, static).** Base 1.6 × 0.1 × 0.8 m and a fulcrum post 1.2 m tall.
 - **Beam (body 1).** Bar 2.4 × 0.1 × 0.3 m pivoted 0.8 m from the weight end, with a cup at the long end: floor 0.8 × 0.05 × 0.8 m and 0.2 m walls on three sides, open toward the throw. Mass 1 kg; centre of mass 0.45 m toward the cup, so the unloaded beam rests armed, cup down.
 - **Hinge.** Limited, −0.61 to 0.96 rad (armed −35°, fired +55°); no spring; friction torque 0.5 N·m; no drive.

@@ -102,8 +102,8 @@ Performed on `8d1d68aa` and rechecked against `fa86969f`. Counts: 16 present, 0 
 | 2 | Sphere collider read from the package scene | present | `CuriousContraptions.Abstractions/SceneGeometry.cs:10` | `WorkshopBowlingTests.BothBallsCompileAsDynamicSpheresWithTheirDeclaredMaterialsAndSolidInertia` |
 | 3 | Constant mass frame (mass, inertia, gravity) | present | `CuriousContraptions.Abstractions/MassFrameValues.cs:41` | same test |
 | 4 | Collider material: restitution, friction, rolling resistance, bounce threshold | present | `CuriousContraptions.Abstractions/ColliderDescriptor.cs:21` | `PackageRuntimeParityTests.EveryPayloadPackageCompilesItsDeclaredMaterial` |
-| 5 | Ambient linear drag load | present | `CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:124` | `WorkshopBowlingTests.DeclaredDragAndRollingResistanceCompileIntoTheBodyAndMaterialRecordsAndOnlyBallsCarryACoefficient` |
-| 6 | Airflow receiver on a ball | present | `MechanicalContracts.cs:45` | `FanGuidanceTests.ExistingPayloadsReceivePaidLateralGuidanceOnlyWithEnabledFlow` |
+| 5 | Ambient linear drag load | present | `CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:135` | `WorkshopBowlingTests.DeclaredDragAndRollingResistanceCompileIntoTheBodyAndMaterialRecordsAndOnlyBallsCarryACoefficient` |
+| 6 | Airflow receiver on a ball | present | `MechanicalContracts.cs:50` | `FanGuidanceTests.ExistingPayloadsReceivePaidLateralGuidanceOnlyWithEnabledFlow` |
 | 7 | Payload capture policy | present | `engine/gpu/DeclaredPhysics.cs:144` | `PayloadInstanceTests.AReceiverCapturesEitherKindAndAShiftedMissNever` |
 | 8 | Zero-parameter instance; forged parameter refused in edit and save | present | `elements/BowlingBall/BowlingBallElementDeclaration.cs:26` | `PayloadInstanceTests.ABareGenericPayloadRecordLoadsAndAnyParameterIsRefused` |
 | 9 | Run, Reset, Save, Load of a payload | present | `engine/gpu/WorkshopSaveCodec.cs:19`, `:48` | `PayloadInstanceTests.BothKindsFallAgainAfterExactResetAndReload` |

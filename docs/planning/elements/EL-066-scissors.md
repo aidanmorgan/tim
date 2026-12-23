@@ -26,7 +26,7 @@ Story 7.0 named-identity spec. Baseline commit `a6c914e`. Legacy citations use `
 
 Follows the delivered **Impact lever** shape: a static base carrying one balanced bar on a limited hinge with a Tie port on the bar (`elements/ImpactLever/ImpactLeverElementDeclaration.cs:12`, `:41`–`:62`, `:91`–`:119`).
 
-**Interfaces.** `IHingeElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:20`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`), plus the cutter declaration the engine story adds (section 3). `KinematicMode.Static` root; domains Mechanical and Rope.
+**Interfaces.** `IHingeElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:25`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`), plus the cutter declaration the engine story adds (section 3). `KinematicMode.Static` root; domains Mechanical and Rope.
 
 **Bodies and colliders** (pivot at the origin, hinge axis +Z, blades in the XY plane).
 

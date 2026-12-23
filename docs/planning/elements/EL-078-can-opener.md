@@ -22,7 +22,7 @@
 
 ### `can_opener`: bodies and colliders
 
-Implements `IHingeElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:20`), `ISupplyElement` (`CuriousContraptions.Abstractions.Electrical/ElectricalContracts.cs:11`) and `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`). `KinematicMode.Static` base, `SupportedDomains = Mechanical | Electrical`, footprint 2 bodies, 1 moving, 1 revolute constraint. Origin on the bench; a seated can's axis is at x = 0.40.
+Implements `IHingeElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:25`), `ISupplyElement` (`CuriousContraptions.Abstractions.Electrical/ElectricalContracts.cs:11`) and `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`). `KinematicMode.Static` base, `SupportedDomains = Mechanical | Electrical`, footprint 2 bodies, 1 moving, 1 revolute constraint. Origin on the bench; a seated can's axis is at x = 0.40.
 
 | Body | Collider | Shape and size (m) | Centre (m) |
 | --- | --- | --- | --- |

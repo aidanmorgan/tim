@@ -24,7 +24,7 @@ Story 7.0 CAT-057-D readiness spec. Baseline commit `a6c914e`. Legacy citations 
 
 Read from `elements/ReverseTransmission/ReverseTransmissionElementDeclaration.cs` and `reverse_transmission.tscn`.
 
-- **Interfaces.** `IHingeElement`, `IMechanicalTransmissionElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:20`, `:90`), `ISceneGeometryElement` (`:10`). Footprint: 3 bodies, 2 moving, 2 revolute (`:22`).
+- **Interfaces.** `IHingeElement`, `IMechanicalTransmissionElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:25`, `:95`), `ISceneGeometryElement` (`:10`). Footprint: 3 bodies, 2 moving, 2 revolute (`:22`).
 - **Static housing colliders (scene).** Base box 1.5 × 0.16 × 0.9 m at (0, −0.4, 0); housing box 1.4 × 0.65 × 0.5 m at (0, 0, −0.08).
 - **Two wheels (dynamic).** Cylinders r 0.32 m, 0.14 m wide, axis Z, at (±0.36, 0, 0.32); each 0.25 kg with moments (0.00681, 0.0128, 0.00681) kg·m² (`:49`–`:59`).
 - **Material, all three bodies.** Restitution 0, friction 0.3, rolling resistance 0, bounce threshold 0.1 m/s (`:35`–`:40`).

@@ -16,7 +16,7 @@ One current text, repaired 22 November 2026 after the Batch D audit, checked aga
 
 ## 2. Declaration
 
-Interfaces: `IMechanicalElement`, `ISceneGeometryElement`, `IParameterizedGeometryElement`, `IParameterizedMaterialElement`, `IGasStoreElement`, `IGasShapeElement`, `IContactIntegrityElement`, `IAmbientLoadElement`, `IAirflowReceiverElement` (`Decl:10`–`:12`).
+Interfaces: `ITargetClassElement`, `ISceneGeometryElement`, `IParameterizedGeometryElement`, `IParameterizedMaterialElement`, `IGasStoreElement`, `IGasShapeElement`, `IContactIntegrityElement`, `IAmbientLoadElement`, `IAirflowReceiverElement` (`Decl:10`–`:12`).
 
 | Parameter | Unit | Min | Max | Default |
 | --- | --- | --- | --- | --- |
@@ -64,12 +64,12 @@ Icon: a pink envelope with a knot and a curling string. At a glance it differs f
 
 | Capability | Mark | Symbol and test |
 | --- | --- | --- |
-| Finite sealed gas store with a compliant envelope | present | `IGasStoreElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:109`); `GasCapabilityTests.PreparedSealedInventoryConservesMassAndAdiabaticEnergy` (`CuriousContraptions.tests/GasCapabilityTests.cs:13`) |
-| Collider and art follow the gas radius | present | `IGasShapeElement` (`MechanicalContracts.cs:114`); `BalloonArtTests.NativeEnvelopeAndNeckFollowCommittedRadiusWithAnIndependentDryCarrierAndCenterTie` (`CuriousContraptions.tests/BalloonArtTests.cs:11`) |
-| Rupture by one contact pair's impulse | present | `IContactIntegrityElement` (`MechanicalContracts.cs:119`); `GasRuntimeTests.ExactContactOpensFiniteStoreAndResetRestoresPreparedState` (`CuriousContraptions.tests/GasRuntimeTests.cs:15`) |
-| Lift and drag scaled by atmosphere and gas fraction | present | `IAmbientLoadElement` (`MechanicalContracts.cs:124`); `BalloonTests.StandardRisesAgainstHeavierControlAndVacuumFallsWithTheSameSealedInventory` (`CuriousContraptions.tests/BalloonTests.cs:22`) |
+| Finite sealed gas store with a compliant envelope | present | `IGasStoreElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:114`); `GasCapabilityTests.PreparedSealedInventoryConservesMassAndAdiabaticEnergy` (`CuriousContraptions.tests/GasCapabilityTests.cs:13`) |
+| Collider and art follow the gas radius | present | `IGasShapeElement` (`MechanicalContracts.cs:119`); `BalloonArtTests.NativeEnvelopeAndNeckFollowCommittedRadiusWithAnIndependentDryCarrierAndCenterTie` (`CuriousContraptions.tests/BalloonArtTests.cs:11`) |
+| Rupture by one contact pair's impulse | present | `IContactIntegrityElement` (`MechanicalContracts.cs:124`); `GasRuntimeTests.ExactContactOpensFiniteStoreAndResetRestoresPreparedState` (`CuriousContraptions.tests/GasRuntimeTests.cs:15`) |
+| Lift and drag scaled by atmosphere and gas fraction | present | `IAmbientLoadElement` (`MechanicalContracts.cs:135`); `BalloonTests.StandardRisesAgainstHeavierControlAndVacuumFallsWithTheSameSealedInventory` (`CuriousContraptions.tests/BalloonTests.cs:22`) |
 | Rope tie on a dynamic body | present | `PortRole.Tie`; `BalloonTests.TautTieRestrainsLiftWhileSlackAndDisconnectedControlsRise` (`:97`) |
-| Airflow receiver | present | `IAirflowReceiverElement` (`MechanicalContracts.cs:45`); `FanGuidanceTests.ExistingPayloadsReceivePaidLateralGuidanceOnlyWithEnabledFlow` (`CuriousContraptions.tests/FanGuidanceTests.cs:18`) |
+| Airflow receiver | present | `IAirflowReceiverElement` (`MechanicalContracts.cs:50`); `FanGuidanceTests.ExistingPayloadsReceivePaidLateralGuidanceOnlyWithEnabledFlow` (`CuriousContraptions.tests/FanGuidanceTests.cs:18`) |
 | Integrity goal | present | `SimulationEventKind.IntegrityBroken` (`CuriousContraptions.Abstractions/EventDescriptor.cs:33`); `BalloonTests.RupturePrecedesTimedPartialLossAndPauseStepResumeResetOwnTheOpenStore` (`:204`) |
 
 Counts: 7 present, 0 untested, 0 narrower, 0 missing. Joined stores, lines and valves are not this part: they belong to `ENGINE-GAS-NETWORK`.

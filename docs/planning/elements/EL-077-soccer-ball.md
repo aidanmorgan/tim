@@ -18,7 +18,7 @@
 
 ## 2. Declaration
 
-Follow the Bowling ball (`elements/BowlingBall/BowlingBallElementDeclaration.cs:12`), the delivered zero-parameter ball. The package implements `ITargetClassElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:15`, which extends `IMechanicalElement`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`), `IAmbientLoadElement` (`MechanicalContracts.cs:124`) and `IAirflowReceiverElement` (`MechanicalContracts.cs:45`). `KinematicMode.Dynamic`, `SupportedDomains = Mechanical`, carries the `capture-payload` target class (as `BowlingBallElementDeclaration.cs:50`), footprint one body, one moving, no constraints. The declaration file holds only expression-bodied members returning constants.
+Follow the Bowling ball (`elements/BowlingBall/BowlingBallElementDeclaration.cs:12`), the delivered zero-parameter ball. The package implements `ITargetClassElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:15`, which extends `IMechanicalElement`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`), `IAmbientLoadElement` (`MechanicalContracts.cs:135`) and `IAirflowReceiverElement` (`MechanicalContracts.cs:50`). `KinematicMode.Dynamic`, `SupportedDomains = Mechanical`, carries the `capture-payload` target class (as `BowlingBallElementDeclaration.cs:50`), footprint one body, one moving, no constraints. The declaration file holds only expression-bodied members returning constants.
 
 ### Body, colliders and material
 
@@ -73,7 +73,7 @@ Map row families: ContactImpulse, EnvironmentState, FiniteLedger, GeometryQuery,
 | Run, Reset, save and load of a payload | present | `PayloadInstanceTests.BothKindsFallAgainAfterExactResetAndReload` † (`PayloadInstanceTests.cs:249`) |
 | Contact-load threshold | present | `PressurePlateElementDeclaration.cs:39`; `PressurePlateTests.TheInstanceMinimumMassDecidesItsOwnGate` † (`CuriousContraptions.tests/PressurePlateTests.cs:407`) |
 | Proud torus band on a dynamic ball, with its collider | present | `elements/Baseball/baseball.tscn` (`col_visual_band`, `:43`); `BaseballTests.SceneAndIconExposeBandedSphereMatchingContactGeometry` (`CuriousContraptions.tests/BaseballTests.cs:96`) |
-| Airflow receiver, ambient drag | present | `MechanicalContracts.cs:45`, `:124`; drag asserted in the Bowling test above †; airflow by `FanGuidanceTests.ExistingPayloadsReceivePaidLateralGuidanceOnlyWithEnabledFlow` |
+| Airflow receiver, ambient drag | present | `MechanicalContracts.cs:50`, `:135`; drag asserted in the Bowling test above †; airflow by `FanGuidanceTests.ExistingPayloadsReceivePaidLateralGuidanceOnlyWithEnabledFlow` |
 | Coverage admits a named-identity package | narrower | only for an identity with a decision block and a todo co-anchored with its task; owner: this identity's slice ([coverage reader](EL-223-passive-impact-scoop.md#el-223-coverage-reader); section 7) |
 
 Nothing this part declares is missing in the engine, and no element-specific engine code is needed. The collaborators' passes it meets are owned by the engine programme: the Cannon's chamber queries by `ENGINE-SPATIAL-QUERIES`, the plate's and Bumper's contact rows by `ENGINE-CONTACT-OBSERVATIONS`, the Receiver's residence by `ENGINE-SENSOR-VOLUMES`. This part designs around none of them.

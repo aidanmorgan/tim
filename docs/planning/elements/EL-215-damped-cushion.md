@@ -28,7 +28,7 @@ Story 7.0 named-identity spec (Batch J). Baseline commit `a6c914e`; every citati
 
 Closest delivered shape, to be followed line for line: `elements/Trampoline/TrampolineElementDeclaration.cs`.
 
-- **Interfaces.** `ICompliantSurfaceElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:75`) and `ISceneGeometryElement`. Static (`KinematicMode.Static`), zero mass frame, no ports, no events, Mechanical domain.
+- **Interfaces.** `ICompliantSurfaceElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:80`) and `ISceneGeometryElement`. Static (`KinematicMode.Static`), zero mass frame, no ports, no events, Mechanical domain.
 - **Body and colliders (one static body, scene-owned).** Origin at the centre of the base plate's top face.
   - base plate: box 1.4 × 0.12 × 1.2 m, top face at y = 0. It is the stroke floor;
   - four rim walls 0.10 m thick and 0.20 m tall standing on the plate, tops at y = 0.20 (the rest plane), inner faces on the footprint edges: two of 1.4 m along X and two of 1.0 m along Z.

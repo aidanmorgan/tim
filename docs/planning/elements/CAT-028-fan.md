@@ -63,14 +63,14 @@ The package is in the visible-solid table ([part A](../../../_bmad-output/implem
 
 | Capability | Mark | Symbol and test |
 | --- | --- | --- |
-| Conical source with exact internal occluders | present | `IAirflowSourceElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:40`); `ConicalAirflowTests.ConeHasOpenAxialAndRadialBoundaries` (`CuriousContraptions.tests/ConicalAirflowTests.cs:9`), `AirflowRuntimeTests.OnlyExactInternalCollidersAreExemptFromOcclusion` (`CuriousContraptions.tests/AirflowGeneralityTests.cs:216`) |
-| Finite store pays every receiver | present | `IEnergyStoreElement` (`MechanicalContracts.cs:35`); `AirflowRuntimeTests.DifferentFlowSpeedsShareOneFiniteStoreInJoules` (`CuriousContraptions.tests/AirflowRuntimeTests.cs:82`) |
+| Conical source with exact internal occluders | present | `IAirflowSourceElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:45`); `ConicalAirflowTests.ConeHasOpenAxialAndRadialBoundaries` (`CuriousContraptions.tests/ConicalAirflowTests.cs:9`), `AirflowRuntimeTests.OnlyExactInternalCollidersAreExemptFromOcclusion` (`CuriousContraptions.tests/AirflowGeneralityTests.cs:216`) |
+| Finite store pays every receiver | present | `IEnergyStoreElement` (`MechanicalContracts.cs:40`); `AirflowRuntimeTests.DifferentFlowSpeedsShareOneFiniteStoreInJoules` (`CuriousContraptions.tests/AirflowRuntimeTests.cs:82`) |
 | Electrical continuous work | present | `SupplyContinuousWorkTarget` (`CuriousContraptions.Abstractions/SupplyContractValues.cs:50`); `FanIntegrationTests.ElectricalModePaysOnlyExposedWorkAndNeverUsesSelfContainedEnergy` (`CuriousContraptions.tests/FanIntegrationTests.cs:540`) |
 | Shaft input pays by actual travel | present | `CoordinateAirflowInput` (`CuriousContraptions.Abstractions/AirflowValues.cs:38`); `FanIntegrationTests.MotorLinkUsesDeclaredInputSenseAndActualShaftTravel` (`:574`) |
 | A Choice selects ports and inputs | present | `ChoicePredicate` (`AirflowValues.cs:23`); `FanAdmissionTests.InactiveConnectionAndRetainedWireModeEditPreserveInstallation` (`CuriousContraptions.tests/FanAdmissionTests.cs:191`) |
 | Activation-latched enable | present | `SignalMemoryDescriptor` (`CuriousContraptions.Abstractions/SignalContractValues.cs:64`); `FanGuidanceTests.ColdStartRequiresTheConnectedSwitchOccurrenceBeforeAnyTransfer` (`CuriousContraptions.tests/FanGuidanceTests.cs:64`) |
 | Flow-speed presentation | present | `PresentationDriver.CommittedFlowSpeed` (`CuriousContraptions.Abstractions/ElementPresentation.cs:36`); `FanIntegrationTests.NativeBladesUseCommittedPhaseAndPrivateArtworkRestoresOnReset` (`:689`) |
-| Hinge-carried contact body | present | `IHingeElement` (`MechanicalContracts.cs:20`); `FanIntegrationTests.PassiveHubReceivesExternalContactWithoutEmittingUnpaidFlow` (`:417`) |
+| Hinge-carried contact body | present | `IHingeElement` (`MechanicalContracts.cs:25`); `FanIntegrationTests.PassiveHubReceivesExternalContactWithoutEmittingUnpaidFlow` (`:417`) |
 
 Counts: 8 present, 0 untested, 0 narrower, 0 missing.
 

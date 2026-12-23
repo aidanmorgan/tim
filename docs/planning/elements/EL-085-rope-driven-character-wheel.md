@@ -20,7 +20,7 @@
 
 **What the part is.** A heavy disc wheel on a frame with a small rope drum on its shaft. A ring of running toy figures is printed on the wheel's faces, so they run when it turns. A falling Weight on a rope wound round the drum turns the wheel; the wheel's shaft socket drives a Conveyor or any other shaft part. No controller, script or update loop; the work comes from rope tension through the general tensile and hinge laws.
 
-Interfaces: `IHingeElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:20`), `ISceneGeometryElement` (`A/SceneGeometry.cs:10`), and the winding declaration ENGINE-TENSILE-EXTENSIONS adds. `KinematicMode.Static` base; `SupportedDomains = Mechanical`. Footprint: 2 bodies, 1 moving, 1 revolute constraint. Closest delivered shape: the Motor's housing and rotor (`elements/Motor/MotorElementDeclaration.cs:16`) without a drive.
+Interfaces: `IHingeElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:25`), `ISceneGeometryElement` (`A/SceneGeometry.cs:10`), and the winding declaration ENGINE-TENSILE-EXTENSIONS adds. `KinematicMode.Static` base; `SupportedDomains = Mechanical`. Footprint: 2 bodies, 1 moving, 1 revolute constraint. Closest delivered shape: the Motor's housing and rotor (`elements/Motor/MotorElementDeclaration.cs:16`) without a drive.
 
 ### Bodies and colliders
 

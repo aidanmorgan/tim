@@ -20,7 +20,7 @@
 
 ## 2. Declaration
 
-The package implements the Cannon's interfaces (`CannonElementDeclaration.cs:11`–`:12`): `IEnergyStoreElement`, `IChamberRegionElement` and `IFiniteWorkActuatorElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:35`, `:60`, `:65`), `ISupplyElement` (`CuriousContraptions.Abstractions.Electrical/ElectricalContracts.cs:11`), `ISignalElement` (`CuriousContraptions.Abstractions.Signal/SignalContracts.cs:8`) and `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`). `KinematicMode.Static`, `SupportedDomains = Mechanical | Electrical | Signal`. Footprint: 1 body, no constraints.
+The package implements the Cannon's interfaces (`CannonElementDeclaration.cs:11`–`:12`): `IEnergyStoreElement`, `IChamberRegionElement` and `IFiniteWorkActuatorElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:40`, `:65`, `:70`), `ISupplyElement` (`CuriousContraptions.Abstractions.Electrical/ElectricalContracts.cs:11`), `ISignalElement` (`CuriousContraptions.Abstractions.Signal/SignalContracts.cs:8`) and `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`). `KinematicMode.Static`, `SupportedDomains = Mechanical | Electrical | Signal`. Footprint: 1 body, no constraints.
 
 ### Body and colliders
 

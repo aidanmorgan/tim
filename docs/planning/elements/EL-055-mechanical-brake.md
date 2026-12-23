@@ -24,7 +24,7 @@ Story 7.0 named-identity spec. Baseline commit `a6c914e`. Legacy citations use `
 
 ## 2. Declaration
 
-Follows the Motor (`elements/Motor/MotorElementDeclaration.cs:16`) for the supplied hinge and the Conveyor (`elements/Conveyor/ConveyorElementDeclaration.cs:42`–`:52`) for a pass-through shaft with both ports on one coordinate. Interfaces: `IHingeElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:20`), `ISupplyElement` (`CuriousContraptions.Abstractions.Electrical/ElectricalContracts.cs:11`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`). `KinematicMode.Static`; domains `Mechanical | Electrical`; footprint 2 bodies, 1 moving, 0 prismatic, 1 revolute. No executable logic.
+Follows the Motor (`elements/Motor/MotorElementDeclaration.cs:16`) for the supplied hinge and the Conveyor (`elements/Conveyor/ConveyorElementDeclaration.cs:42`–`:52`) for a pass-through shaft with both ports on one coordinate. Interfaces: `IHingeElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:25`), `ISupplyElement` (`CuriousContraptions.Abstractions.Electrical/ElectricalContracts.cs:11`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`). `KinematicMode.Static`; domains `Mechanical | Electrical`; footprint 2 bodies, 1 moving, 0 prismatic, 1 revolute. No executable logic.
 
 **Coordinator guidance confirmed.** The brake is a pass-through shaft whose hinge carries a supplied drive with target speed 0 and a torque bound equal to the brake capacity. It is applied while electrically supplied and free otherwise. The separate clamp "Carrier mode" of the earlier draft is not built; a carrier is restrained through the shaft that moves it.
 

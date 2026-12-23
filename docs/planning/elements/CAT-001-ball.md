@@ -15,21 +15,21 @@
 
 ## 2. Declaration
 
-Delivered declaration: `elements/Ball/BallElementDeclaration.cs`; scene `elements/Ball/ball.tscn`. Interfaces (`BallElementDeclaration.cs:9`): `IMechanicalElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:7`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`), `IAmbientLoadElement` (`MechanicalContracts.cs:124`), `IAirflowReceiverElement` (`MechanicalContracts.cs:45`).
+Delivered declaration: `elements/Ball/BallElementDeclaration.cs`; scene `elements/Ball/ball.tscn`. Interfaces (`BallElementDeclaration.cs:9`): `ITargetClassElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:15`, extending `IMechanicalElement` at `:7`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`), `IAmbientLoadElement` (`MechanicalContracts.cs:135`), `IAirflowReceiverElement` (`MechanicalContracts.cs:50`).
 
 | Item | Value and source |
 | --- | --- |
-| Body | One dynamic body (`KinematicMode.Dynamic`, `:46`; footprint 1 body, 1 moving, no constraints, `:25`). A zero-parameter generic instance. |
+| Body | One dynamic body (`KinematicMode.Dynamic`, `:45`; footprint 1 body, 1 moving, no constraints, `:25`). A zero-parameter generic instance. |
 | Colliders | Baked from the scene (the declaration states none). One collider: sphere, radius 0.34 m (`ball.tscn:24`–`25`, node `col_0_0`, `:38`), on body 0 with its material. The seam is printed art and has no collider (owner ruling, 16 December 2026). |
 | Mass and moments | 1 kg; centre of mass at the origin; principal moments 0.04624 kg·m² on each axis (solid sphere, 0.4 × 1 × 0.34²); identity principal frame; gravity (0, −9.81, 0) m/s² (`:50`–`56`). The seam adds no mass or inertia. |
-| Material (f32) | restitution 0.55, friction 0.3, rolling resistance 0.035, bounce threshold 0.1 m/s (`:38`; field order of `MaterialProperties`, `CuriousContraptions.Abstractions/ColliderDescriptor.cs:21`). Owner decision 9 October 2026. |
-| Ambient load | Linear drag 0.04 1/s on body 0, zero world acceleration, no gas inventory (`:58`–`59`): not buoyant. The compiled drag follows the scene's atmosphere preset: 0.04 1/s in Standard, 0 in Vacuum (`BalloonTests.ExistingBallsHaveAmbientDragOnlyInStandardAndRestoreTheirEnvironment`, `CuriousContraptions.tests/BalloonTests.cs:171`). The mass frame's own `linearDrag` is 0 (`:55`), so drag is applied once. |
+| Material (f32) | restitution 0.55, friction 0.3, rolling resistance 0.035, bounce threshold 0.1 m/s (`:37`; field order of `MaterialProperties`, `CuriousContraptions.Abstractions/ColliderDescriptor.cs:23`). Owner decision 9 October 2026. |
+| Ambient load | Linear drag 0.04 1/s on body 0, zero world acceleration, no gas inventory (`:58`–`59`): not buoyant. The compiled drag follows the scene's atmosphere preset: 0.04 1/s in Standard, 0 in Vacuum (`BalloonTests.ExistingBallsHaveAmbientDragOnlyInStandardAndRestoreTheirEnvironment`, `CuriousContraptions.tests/BalloonTests.cs:216`). The mass frame's own `linearDrag` is 0 (`:55`), so drag is applied once. |
 | Airflow receiver | One receiver on collider 0, `AirflowSampling.ColliderNormalized`, four samples at (0, ±0.5, 0) and (0, 0, ±0.5) of the collider, weight 0.25 each (`:30`–`33`). |
 | Target class | Carries the `capture-payload` target class (`ITargetClassElement.TargetClasses`, `:48`). A selector naming that class admits the ball through its body's compiled class mask (`CompiledIdentityMap.BodyClasses`, `engine/gpu/CompiledIdentityMap.cs:99`). |
 | Parameters | none (`Parameters: []`, `:23`). No editor panel; a record carrying any parameter or material is refused. |
-| Ports, events, stores, signal/supply/electrical nodes, anchors | none (`Ports`, `:27`; `Events`, `:42`; `AnchorPoints`, `:61`; `SupportedDomains` is Mechanical only, `:44`). |
+| Ports, events, stores, signal/supply/electrical nodes, anchors | none (`Ports`, `:27`; `Events`, `:41`; `AnchorPoints`, `:61`; `SupportedDomains` is Mechanical only, `:43`). |
 | Presentation | Pick radius 0.46 m, `PresentationAxes.None`, no bindings of any kind (`:11`–`12`). |
-| Catalogue | id `ball`, title Basketball, category Motion, palette order 1, colour (0.96, 0.49, 0.22) = Ball `#f57d38` (`DESIGN.md:224`), icon `res://elements/Ball/icon.svg`, scene `res://elements/Ball/ball.tscn` (`:14`–`23`). |
+| Catalogue | id `ball`, title Basketball, category Motion, palette order 1, colour (0.96, 0.49, 0.22) = Ball `#f57d38` (`docs/design/visual-and-ux-design.md:91`), icon `res://elements/Ball/icon.svg`, scene `res://elements/Ball/ball.tscn` (`:14`–`23`). |
 
 At a glance: the only ball with one dark tilted seam on orange, printed flush. It is the largest delivered ball (0.68 m across); the Bowling ball (0.56 m) is plain blue with no seam.
 
@@ -39,10 +39,10 @@ Probe of 22 November 2026. Each row cites the symbol and an existing test, or th
 
 | Capability | Status | Symbol | Test or owner |
 | --- | --- | --- | --- |
-| Dynamic sphere against plane, sphere and box, with restitution | present | `WorkshopCollisionKernels.CollideSpherePlane`, `CollideSphereSphere`, `CollideBoxSphere` (`CuriousContraptions.Simulation/WorkshopCollisionKernels.cs:325`, `:335`, `:349`) | `WorkshopPhysicsEngineTests.DroppedBasketballBouncesLowerEachTimeAndRestsOnTheBench`; `DroppedFromThreeMetresEachBallReboundsToESquaredHOfItsDeclaredBounce` |
-| Speculative contact for a fast sphere | present | `AdvanceSpeculativeSphereContact` (`WorkshopCollisionKernels.cs:1940`) | `PayloadInstanceTests.APayloadDrivenIntoTheBenchAtFortyMetresPerSecondNeverTunnels` |
-| Rolling resistance at each contact | present | `CuriousContraptions.Simulation/WorkshopConstraintSolver.cs:231` | `WorkshopPhysicsLawTests.EachBallRollingAt0Point7DeceleratesAtTheRollingLawAndRestsWithoutBackwardTravel` |
-| Declared linear drag as an ambient load | present | `WorkshopPhysicsEngine.ApplyAmbientLoads` (`CuriousContraptions.Simulation/WorkshopPhysicsEngine.Gas.cs:95`) | `WorkshopPhysicsEngineTests.FreeFlightDragChangesOneSecondSpeedWithoutDampingSpin` |
+| Dynamic sphere against plane, sphere and box, with restitution | present | `WorkshopCollisionKernels.CollideSpherePlane`, `CollideSphereSphere`, `CollideBoxSphere` (`CuriousContraptions.Simulation/WorkshopCollisionKernels.cs:293`, `:303`, `:319`) | `WorkshopPhysicsEngineTests.DroppedBasketballBouncesLowerEachTimeAndRestsOnTheBench`; `DroppedFromThreeMetresEachBallReboundsToESquaredHOfItsDeclaredBounce` |
+| Speculative contact for a fast sphere | present | `AdvanceSpeculativeSphereContact` (`WorkshopCollisionKernels.cs:1900`) | `PayloadInstanceTests.APayloadDrivenIntoTheBenchAtFortyMetresPerSecondNeverTunnels` |
+| Rolling resistance at each contact | present | `ContactRowAssembly.RollingBlock` (`CuriousContraptions.Simulation/Rows/ContactRowAssembly.cs:317`) | `WorkshopPhysicsLawTests.EachBallRollingAt0Point7DeceleratesAtTheRollingLawAndRestsWithoutBackwardTravel` |
+| Declared linear drag as an ambient load | present | `WorkshopPhysicsEngine.ApplyAmbientLoads` (`CuriousContraptions.Simulation/WorkshopPhysicsEngine.Gas.cs:119`) | `WorkshopPhysicsEngineTests.FreeFlightDragChangesOneSecondSpeedWithoutDampingSpin` |
 | Printed surface marking: art within 0.5 mm of the sphere, no collider | present | the scene extractor bakes only `col_` and `CollisionShape3D` nodes (`tools/BundleElements/SceneGeometryExtractor.cs`) | `BasketballResourceTests.TheSeamIsPrintedFlushOnTheSphereAndTheBallHasOnlyItsSphereCollider`; `CompoundPassageBoundaryTests.APayloadIsArmedOnlyWhenFirstSeenBeyondItsFarthestColliderReach` (in `CompoundMassAndRollingTests.cs`; the ball's reach is its sphere alone) |
 | Target class read by other parts' sensors and guides | present | `CompiledIdentityMap.BodyClasses` (`engine/gpu/CompiledIdentityMap.cs:99`); `BodyTargetSet.Contains` (`CuriousContraptions.Abstractions/ContactWorkDeclarationValues.cs:55`) | `CapabilityTargetClassTests.TheReceiverCapturesTheCapturePayloadClassAndNotAClasslessWeight`; `PayloadInstanceTests.AReceiverCapturesEitherKindAndAShiftedMissNever` |
 | Airflow reception at collider samples | present | `GatherReceiverSamples` (`CuriousContraptions.Simulation/WorkshopPhysicsEngine.Airflow.cs:179`, called from `CollectAirflowBranches` at `:144`) | `FanGuidanceTests.ExistingPayloadsReceivePaidLateralGuidanceOnlyWithEnabledFlow` |
@@ -63,7 +63,7 @@ The package is declaration data and art. It has no script, callback, update loop
 
 | Art node (`ball.tscn`) | Mesh | Classification | Collider | Moved by |
 | --- | --- | --- | --- | --- |
-| `Visual/Visual_Sphere` (`:27`) | sphere, radius 0.34 m | solid | `col_0_0`, sphere 0.34 m | body 0 pose |
+| `Visual/Visual_Sphere` (`:31`) | sphere, radius 0.34 m | solid | `col_0_0`, sphere 0.34 m | body 0 pose |
 | `Visual/Visual_Stripe` (`:34`) | uncapped cylinder band, radius 0.3402 m, width 0.024 m, 128 segments, darker orange (0.576, 0.294, 0.132), on the great circle turned about Z by quaternion (0, 0, −0.3007058, 0.95371695) | printed marking, within 0.5 mm of the sphere | none | body 0 pose |
 
 No presentation binding exists, so nothing is animated; the art only follows the committed body pose. The hand table agrees (`CuriousContraptions.tests/VisibleSolidColliderTests.cs:140`).

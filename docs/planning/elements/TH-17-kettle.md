@@ -21,7 +21,7 @@ Rewritten on 22 November 2026 as one current text against checkout `spec-drafts`
 
 ## 2. Declaration
 
-Follows the delivered Balloon for "a dynamic body that owns a gas store" (`elements/Balloon/BalloonElementDeclaration.cs`, `IGasStoreElement`, `CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:109`).
+Follows the delivered Balloon for "a dynamic body that owns a gas store" (`elements/Balloon/BalloonElementDeclaration.cs`, `IGasStoreElement`, `CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:114`).
 
 - **Interfaces.** `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`), `IMechanicalElement` (`MechanicalContracts.cs:7`), and the store, port, node and phase-row contracts the three engine stories add (section 3).
 - **Body.** One dynamic body, origin at the centre of its base. Empty mass 0.2 kg; contents add 16 kg/m³ × the store's volume (L12): 0.22 kg at the default fill. Inertia from the colliders (the delivered rule for a dynamic package body).

@@ -21,7 +21,7 @@ This is the Story 7.0 CAT-019-D declaration readiness spec for the conveyor belt
 
 Read from `elements/Conveyor/ConveyorElementDeclaration.cs` and `elements/Conveyor/conveyor.tscn`.
 
-- **Interfaces.** `IHingeElement`, `IDrivenSurfaceElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:20`, `:80`) and `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`) (`:13`). Footprint: 2 bodies, 1 moving, 1 revolute (`:40`).
+- **Interfaces.** `IHingeElement`, `IDrivenSurfaceElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:25`, `:85`) and `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`) (`:13`). Footprint: 2 bodies, 1 moving, 1 revolute (`:40`).
 - **Static carrier colliders (scene).** Carrier box 3 × 0.24 × 1.2 m at the origin (belt top at y +0.12); two rails 3 × 0.16 × 0.08 m at (0, −0.12, ±0.6); idle roller cylinder r 0.16 m, 1.3 m long, axis Z, at (1.35, −0.07, 0); two supports 0.12 × 0.6 × 0.96 m at (±1.35, −0.4, 0).
 - **Driven roller (dynamic).** Cylinder r 0.16 m, 1.3 m long, axis Z, at (−1.35, −0.07, 0); mass 0.5 kg; moments (0.0736, 0.0064, 0.0736) kg·m² from m(3r² + w²)/12 and mr²/2 (`:15`–`:17`, `:94`–`:105`).
 - **Material, both bodies.** Restitution 0.05, friction 0.3, rolling resistance 0, bounce threshold 0.1 m/s (`:56`–`:60`).

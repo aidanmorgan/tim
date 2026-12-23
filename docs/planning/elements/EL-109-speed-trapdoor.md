@@ -23,7 +23,7 @@ Story 7.0 named-identity spec (Batch J). Baseline commit `a6c914e`; every `path@
 
 ## 2. Declaration
 
-The package implements `ISliderElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:15`), `ISupplyElement` (`CuriousContraptions.Abstractions.Electrical/ElectricalContracts.cs:11`), `ISignalElement` (`CuriousContraptions.Abstractions.Signal/SignalContracts.cs:8`) and `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`). Closest delivered shape: the Powered gate (`elements/PoweredGate/PoweredGateElementDeclaration.cs:14`) for the sprung, supplied slider, with the Ball detector's sensor node and the State latch's memory-closed contact. `SupportedDomains = Mechanical | Electrical | Signal`. Footprint: 2 bodies, 1 moving, 1 prismatic constraint.
+The package implements `ISliderElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:20`), `ISupplyElement` (`CuriousContraptions.Abstractions.Electrical/ElectricalContracts.cs:11`), `ISignalElement` (`CuriousContraptions.Abstractions.Signal/SignalContracts.cs:8`) and `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`). Closest delivered shape: the Powered gate (`elements/PoweredGate/PoweredGateElementDeclaration.cs:14`) for the sprung, supplied slider, with the Ball detector's sensor node and the State latch's memory-closed contact. `SupportedDomains = Mechanical | Electrical | Signal`. Footprint: 2 bodies, 1 moving, 1 prismatic constraint.
 
 The door is a **sliding hatch** in the plane of the track, not a hinged flap held by a pin (section 6): a supplied prismatic drive with a closing spring is delivered and tested, while a latched release of a hinge is not.
 

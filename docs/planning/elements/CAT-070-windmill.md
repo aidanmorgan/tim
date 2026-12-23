@@ -58,10 +58,10 @@ Presentation: `Visual/Output` rotation = −1 × the committed hinge angle; `Vis
 
 | Capability | Mark | Symbol and test |
 | --- | --- | --- |
-| Rotary airflow capture over real pose samples | present | `IRotaryAirflowCaptureElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:55`); `RotaryAirflowRuntimeTests.FourActualPoseSamplesLoseOnlyOccludedWeight` (`CuriousContraptions.tests/RotaryAirflowRuntimeTests.cs:91`) |
+| Rotary airflow capture over real pose samples | present | `IRotaryAirflowCaptureElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:60`); `RotaryAirflowRuntimeTests.FourActualPoseSamplesLoseOnlyOccludedWeight` (`CuriousContraptions.tests/RotaryAirflowRuntimeTests.cs:91`) |
 | Capture law (pitch selection, inclusive cut-in) | present | `CuriousContraptions.Abstractions/RotaryAirflowLaw.cs`; `RotaryAirflowLawTests.LowFlowSelectsFirstZeroRatherThanFarSideOfPlateau` (`CuriousContraptions.tests/RotaryAirflowLawTests.cs:10`), `CutInIsInclusiveForceThreshold` (`:87`) |
-| Finite-inertia rotor that coasts and accepts backdrive | present | `IHingeElement` (`MechanicalContracts.cs:20`); `RotaryAirflowRuntimeTests.PassiveRotorAcceptsBackdriveAboveTargetCapAndCoastsWithoutSourceWork` (`:75`) |
-| Accepted-travel occurrence | present | `ICoordinateTravelElement` (`MechanicalContracts.cs:50`); `WindmillIntegrationTests.RotorTravelEventPaidMotionAndLifecycleUseCommittedPhysicalState` (`CuriousContraptions.tests/WindmillIntegrationTests.cs:13`) |
+| Finite-inertia rotor that coasts and accepts backdrive | present | `IHingeElement` (`MechanicalContracts.cs:25`); `RotaryAirflowRuntimeTests.PassiveRotorAcceptsBackdriveAboveTargetCapAndCoastsWithoutSourceWork` (`:75`) |
+| Accepted-travel occurrence | present | `ICoordinateTravelElement` (`MechanicalContracts.cs:55`); `WindmillIntegrationTests.RotorTravelEventPaidMotionAndLifecycleUseCommittedPhysicalState` (`CuriousContraptions.tests/WindmillIntegrationTests.cs:13`) |
 | Shaft output through a Mechanical link to driven loads | present | `PortRole.Drive`; `WindmillIntegrationTests.PaidShaftTransportsRemoteCargoAndReverseStagesControlDirection` (`:79`) |
 | Hollow Tube collider | present | `ColliderShapeKind.Tube` (`CuriousContraptions.Abstractions/PhysicsDeclarationValues.cs:12`); `WindmillAdmissionTests.ActualPackageSolidsContactProbesWhileBoreAndMissRemainClear` (`CuriousContraptions.tests/WindmillAdmissionTests.cs:177`) |
 

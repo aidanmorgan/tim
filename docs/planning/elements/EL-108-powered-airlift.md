@@ -23,7 +23,7 @@ Story 7.0 named-identity spec (Batch J). Baseline commit `a6c914e`; every `path@
 
 ## 2. Declaration
 
-The package implements `IAirflowSourceElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:40`), `ISupplyElement` (`CuriousContraptions.Abstractions.Electrical/ElectricalContracts.cs:11`) and `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`). Closest delivered shape: the Fan in its Electrical mode (`elements/Fan/FanElementDeclaration.cs:10`, `:46`–`:56`, `:72`–`:76`), without the hub hinge, the self-contained store, the signal latch and the shaft input. `KinematicMode.Static`, `SupportedDomains = Mechanical | Electrical`. Footprint: 1 body, 0 moving, 0 constraints.
+The package implements `IAirflowSourceElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:45`), `ISupplyElement` (`CuriousContraptions.Abstractions.Electrical/ElectricalContracts.cs:11`) and `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`). Closest delivered shape: the Fan in its Electrical mode (`elements/Fan/FanElementDeclaration.cs:10`, `:46`–`:56`, `:72`–`:76`), without the hub hinge, the self-contained store, the signal latch and the shaft input. `KinematicMode.Static`, `SupportedDomains = Mechanical | Electrical`. Footprint: 1 body, 0 moving, 0 constraints.
 
 ### Body and colliders
 

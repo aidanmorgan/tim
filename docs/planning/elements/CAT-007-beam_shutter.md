@@ -26,7 +26,7 @@ The closest delivered shape is the Powered gate (`elements/PoweredGate/PoweredGa
 
 | Item | Planned value | Reason or source |
 | --- | --- | --- |
-| Interfaces | `ISliderElement`, `ISupplyElement`, `ISceneGeometryElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:15`; `CuriousContraptions.Abstractions.Electrical/ElectricalContracts.cs:11`; `CuriousContraptions.Abstractions/SceneGeometry.cs:10`) | as the gate |
+| Interfaces | `ISliderElement`, `ISupplyElement`, `ISceneGeometryElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:20`; `CuriousContraptions.Abstractions.Electrical/ElectricalContracts.cs:11`; `CuriousContraptions.Abstractions/SceneGeometry.cs:10`) | as the gate |
 | Supported domains | Mechanical, Electrical and Rope | the gate's two plus Rope for the `Tie` port |
 | Footprint | 2 bodies, 1 moving, 1 prismatic, 0 revolute | as the gate (`:34`) |
 | Blade (package body 1) | box 0.07 × 1.2 × 1.2 m centred on the body origin (half-extents 0.035, 0.6, 0.6); mass 1 kg; moments (0.24, 0.12041, 0.12041) kg·m² from m(b² + c²)/3; gravity (0, −9.81, 0) | harvest fact 2 |

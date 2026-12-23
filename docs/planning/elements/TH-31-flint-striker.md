@@ -23,7 +23,7 @@ Rewritten on 22 November 2026 as one current text against checkout `spec-drafts`
 
 Follows the delivered Impact lever shape: a static support carrying one body on a limited revolute hinge with a friction torque (`elements/ImpactLever/ImpactLeverElementDeclaration.cs:91-105`).
 
-- **Interfaces.** `IHingeElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:20`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`), and the thermal contract of ENGINE-THERMAL. `KinematicMode.Static` (the support); footprint 2 bodies, 1 moving, 0 prismatic, 1 revolute.
+- **Interfaces.** `IHingeElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:25`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`), and the thermal contract of ENGINE-THERMAL. `KinematicMode.Static` (the support); footprint 2 bodies, 1 moving, 0 prismatic, 1 revolute.
 - **Body 0, the gantry (static; boxes, metres, centre / half extents).** The ball's track is the plane z = 0; the gantry stands behind it.
 
   | Collider | Centre | Half extents | Purpose |

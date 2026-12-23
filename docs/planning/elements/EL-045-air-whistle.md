@@ -19,7 +19,7 @@ Story 7.0 Batch H named-identity spec, brought to build-ready detail on 21 Novem
 
 ## 2. Declaration
 
-Closest delivered shapes: the Fan for a `Choice` that selects ports and inputs (`elements/Fan/FanElementDeclaration.cs:13`–`:14`, `:20`, `:53`–`:68`), and the Fan's airflow source for the stream an observation probe reads (`IAirflowSourceElement`, `CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:40`). No delivered part observes flow without taking force.
+Closest delivered shapes: the Fan for a `Choice` that selects ports and inputs (`elements/Fan/FanElementDeclaration.cs:13`–`:14`, `:20`, `:53`–`:68`), and the Fan's airflow source for the stream an observation probe reads (`IAirflowSourceElement`, `CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:45`). No delivered part observes flow without taking force.
 
 **Interfaces.** `IMechanicalElement` (`MechanicalContracts.cs:7`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`), the observation-probe and acoustic emitter declarations of Story 14.0 (N6, N1), and for the Gas inlet the single fluid port contract `IFluidElement` (`CuriousContraptions.Abstractions.Fluid/FluidContracts.cs:5`) as ENGINE-GAS-NETWORK leaves it. It does **not** implement `IAirflowReceiverElement`: a receiver on body 0 of a static element is refused ("Airflow receiver requires a dynamic body", `CuriousContraptions.Bundle/AirflowDomain.cs:33`–`:34`).
 

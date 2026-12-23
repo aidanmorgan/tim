@@ -23,7 +23,7 @@ Rewritten on 22 November 2026 as one current text against checkout `spec-drafts`
 
 Follows the delivered Hold timer for the switched supply path (`PowerIn` and `Supply` joined by one contact node, `elements/HoldTimer/HoldTimerElementDeclaration.cs:27-28`, `:40-45`) and TH-23 for the moving tip.
 
-- **Interfaces.** `ISliderElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:15`), `ISupplyElement` (`CuriousContraptions.Abstractions.Electrical/ElectricalContracts.cs:11`), `ISceneGeometryElement`, and ENGINE-THERMAL's node and expansion-binding contracts.
+- **Interfaces.** `ISliderElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:20`), `ISupplyElement` (`CuriousContraptions.Abstractions.Electrical/ElectricalContracts.cs:11`), `ISceneGeometryElement`, and ENGINE-THERMAL's node and expansion-binding contracts.
 - **Bodies.** Body 0 static (base and contact post). Body 1 dynamic (the strip's tip), on slider 0 along the part's local X. Origin at the centre of the base's underside.
 - **Colliders (metres).**
 

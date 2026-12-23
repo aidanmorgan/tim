@@ -20,7 +20,7 @@
 
 The cue is a contact actuator: a supplied slider drives a stick, and work reaches a ball only where the stick's tip actually touches it. There is no "hit this ball" command and nothing writes a velocity onto a target.
 
-Follow the Linear pusher (`elements/LinearPusher/LinearPusherElementDeclaration.cs:8`): the package implements `ISliderElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:15`), `ISupplyElement` (`CuriousContraptions.Abstractions.Electrical/ElectricalContracts.cs:11`) and `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`). `KinematicMode.Static` base, `SupportedDomains = Mechanical | Electrical`, no target class. Footprint: 2 bodies, 1 moving, 1 prismatic constraint.
+Follow the Linear pusher (`elements/LinearPusher/LinearPusherElementDeclaration.cs:8`): the package implements `ISliderElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:20`), `ISupplyElement` (`CuriousContraptions.Abstractions.Electrical/ElectricalContracts.cs:11`) and `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`). `KinematicMode.Static` base, `SupportedDomains = Mechanical | Electrical`, no target class. Footprint: 2 bodies, 1 moving, 1 prismatic constraint.
 
 The part's origin is on the surface it stands on, under the centre of its rest; +X is the strike direction.
 

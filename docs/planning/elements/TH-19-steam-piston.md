@@ -23,7 +23,7 @@ Rewritten on 22 November 2026 as one current text against checkout `spec-drafts`
 
 Follows the delivered Powered gate's sprung slider (`elements/PoweredGate/PoweredGateElementDeclaration.cs:76`), as EL-230 does.
 
-- **Interfaces.** `ISliderElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:15`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`), and the chamber and port contracts of ENGINE-GAS-NETWORK.
+- **Interfaces.** `ISliderElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:20`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`), and the chamber and port contracts of ENGINE-GAS-NETWORK.
 - **Barrel (body 0, static).** `col_barrel`: cylinder, axis X, centre (0, 0.20, 0), radius 0.12, length 0.80. `col_foot_a`, `col_foot_b`: boxes, centres (±0.30, 0.04, 0), half extents (0.05, 0.04, 0.12).
 - **Rod and head (body 1, dynamic, 0.3 kg).** `col_rod`: cylinder radius 0.03, length 0.70; `col_head`: cylinder radius 0.10, thickness 0.06, at the rod's outer end. Material friction 0.3, restitution 0.1.
 - **Slider.** Along +X; limits 0 to 0.40 m; spring 100 N/m toward 0; damping 8 N·s/m; no drive.

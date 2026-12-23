@@ -28,7 +28,7 @@ Deepened to build-ready detail on 21 November 2026 against checkout `8d1d68aa`; 
 
 Shape followed: `elements/LinearPusher/LinearPusherElementDeclaration.cs`, with a deck instead of a head and scene-bound rail geometry as `elements/Pipe/PipeElementDeclaration.cs:53`–`:54`.
 
-**Interfaces.** `ISliderElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:15`), `ISupplyElement` (`CuriousContraptions.Abstractions.Electrical/ElectricalContracts.cs:11`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`), `IParameterizedGeometryElement` (`SceneGeometry.cs:29`). Base `KinematicMode.Static`, no target class, domains Mechanical | Electrical, footprint 2 bodies, 1 moving, 1 prismatic, 0 revolute.
+**Interfaces.** `ISliderElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:20`), `ISupplyElement` (`CuriousContraptions.Abstractions.Electrical/ElectricalContracts.cs:11`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`), `IParameterizedGeometryElement` (`SceneGeometry.cs:29`). Base `KinematicMode.Static`, no target class, domains Mechanical | Electrical, footprint 2 bodies, 1 moving, 1 prismatic, 0 revolute.
 
 **Bodies and colliders.** Local +X is the travel direction from dock A to dock B, Y is up; t = `travel`.
 
@@ -106,7 +106,7 @@ Colours (`DESIGN.md:80`, `:239`): deck Cream `#fff8e9` (part-body cream, owner d
 
 | Capability | Status | Symbol | Exercising test or owner |
 | --- | --- | --- | --- |
-| Prismatic slider between declared limits | *present* | `PrismaticSliderDescriptor` `MechanicalContractValues.cs:104`; `ISliderElement` `MechanicalContracts.cs:15` | `CuriousContraptions.tests/SliderInstanceTests.cs:61` |
+| Prismatic slider between declared limits | *present* | `PrismaticSliderDescriptor` `MechanicalContractValues.cs:104`; `ISliderElement` `MechanicalContracts.cs:20` | `CuriousContraptions.tests/SliderInstanceTests.cs:61` |
 | Supplied directional drive with speed, acceleration, effort and power bounds | *present* | `PrismaticDriveDescriptor` `MechanicalContractValues.cs:89`; `PrismaticTargetSelection.Directional` `:84` | `CuriousContraptions.tests/DirectionalPrismaticTests.cs:19`, `:53`, `:93`; `LinearPusherTests.cs:52` |
 | Self-lock when unpowered or uncommanded | *present* | `PrismaticInactiveResponse.SelfLock` `MechanicalContractValues.cs:85` | `LinearPusherTests.cs:104`, `:38` |
 | Endpoint contacts as supplied outputs, with next-tick causality | *present* | `PrismaticContactControl` `CuriousContraptions.Abstractions/SignalContactControl.cs:13` | `LinearPusherTests.cs:65`, `:52` |

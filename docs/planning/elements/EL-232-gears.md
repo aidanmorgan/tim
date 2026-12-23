@@ -18,7 +18,7 @@
 
 Shape: the Conveyor's pass-through shaft (`elements/Conveyor/ConveyorElementDeclaration.cs:44`–`:48`) as a bare toothed wheel.
 
-- **Interfaces.** `IHingeElement` (`MechanicalContracts.cs:20`), `ISceneGeometryElement`, `IParameterizedGeometryElement` (`SceneGeometry.cs:10`, `:29`).
+- **Interfaces.** `IHingeElement` (`MechanicalContracts.cs:25`), `ISceneGeometryElement`, `IParameterizedGeometryElement` (`SceneGeometry.cs:10`, `:29`).
 - **Bracket (body 0, static).** Plate 0.3 × 0.3 × 0.1 m behind the wheel.
 - **Wheel (body 1).** Cylinder of pitch radius 0.025 m × `teeth` and width 0.15 m; mass 0.03 kg × `teeth`; solid-disc inertia from the declared mass and radius (the scaled mass-length-squared operation the Tennis ball uses, `elements/TennisBall/TennisBallElementDeclaration.cs:50`). Continuous hinge, friction torque 0.02 N·m.
 

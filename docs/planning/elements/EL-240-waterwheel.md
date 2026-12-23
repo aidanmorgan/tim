@@ -18,7 +18,7 @@
 
 Follows `elements/Windmill/WindmillElementDeclaration.cs:8`: a stand, a continuous hinge carrying the wheel, a `Drive` port, and a declared capture of a flowing medium.
 
-- **Interfaces.** `IHingeElement` (`MechanicalContracts.cs:20`), `ICoordinateTravelElement` (`:50`), `ISceneGeometryElement` (`SceneGeometry.cs:10`), and the rotary liquid capture interface `ENGINE-LIQUID` delivers (the Windmill's is `IRotaryAirflowCaptureElement`, `:55`, for air only).
+- **Interfaces.** `IHingeElement` (`MechanicalContracts.cs:25`), `ICoordinateTravelElement` (`:55`), `ISceneGeometryElement` (`SceneGeometry.cs:10`), and the rotary liquid capture interface `ENGINE-LIQUID` delivers (the Windmill's is `IRotaryAirflowCaptureElement`, `:60`, for air only).
 - **Stand (body 0, static).** Two A-frames 0.15 m thick, 1.0 m apart, axle 1.0 m above the base.
 - **Wheel (body 1).** Rim radius 0.8 m, width 0.5 m, with eight bucket paddles 0.25 × 0.04 × 0.5 m; mass 2 kg; inertia about the axle 0.9 kg·m². Continuous hinge, friction torque 0.1 N·m.
 - **Capture.** A declared capture region (the capture-region row of `ENGINE-LIQUID`, [EL-001](EL-001-finite-reservoir.md) L12 c): liquid arriving in it (the upper half of the rim's swept volume; a stream sample that ends inside it is credited to it, EL-001 L8, which holds the stream-credit rule the Batch F audit proposed as its change E-5) is carried down by the buckets and released from a declared outlet below the axle. Work on the wheel per unit volume is at most 0.7 × ρ·g × the height it descends in the wheel (up to 1.6 m). Liquid arriving on the +X side of the axle turns the wheel one way; on the −X side, the other way: the output is signed.

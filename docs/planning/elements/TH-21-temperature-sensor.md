@@ -23,7 +23,7 @@ Rewritten on 22 November 2026 as one current text against checkout `spec-drafts`
 
 Follows the delivered Pressure plate for the signal and supply side (one signal node, a Level output and a supply contact the node controls, `elements/PressurePlate/PressurePlateElementDeclaration.cs:47-49`, `:79`, `:93`) and the Impact lever for a free hinged arm (`elements/ImpactLever/ImpactLeverElementDeclaration.cs:91`).
 
-- **Interfaces.** `IHingeElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:20`), `ISignalElement` (`CuriousContraptions.Abstractions.Signal/SignalContracts.cs:8`), `ISupplyElement` (`CuriousContraptions.Abstractions.Electrical/ElectricalContracts.cs:11`), `ISceneGeometryElement`, and the thermal-node contract of ENGINE-THERMAL.
+- **Interfaces.** `IHingeElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:25`), `ISignalElement` (`CuriousContraptions.Abstractions.Signal/SignalContracts.cs:8`), `ISupplyElement` (`CuriousContraptions.Abstractions.Electrical/ElectricalContracts.cs:11`), `ISceneGeometryElement`, and the thermal-node contract of ENGINE-THERMAL.
 - **Bodies.** A static column (origin at the centre of its underside) and one moving body, the probe arm, 0.05 kg, inertia about its centre 0.05 × 0.43² ÷ 12 = 0.00077 kg·m².
 - **Hinge.** Revolute, axis Z, at (0.08, 0.60, 0) on the column; limits −80° to +60° from horizontal; no drive, spring or friction. The arm falls under gravity until its tip rests on whatever is below, so the probe makes a real contact (T3) without exact placement; with nothing in reach it hangs on the −80° stop, its tip 0.18 m above the floor (0.60 − 0.40 × sin 80° − 0.03).
 - **Colliders (metres).**

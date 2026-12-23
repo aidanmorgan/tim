@@ -32,7 +32,7 @@ Story 7.0 named-identity spec (Batch J). Harvest citations are `path@a6c914e:Lst
 
 Delivered declaration, read from `elements/Motor/MotorElementDeclaration.cs`. No change is planned to it by this identity.
 
-- **Interfaces.** `IHingeElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:20`), `ISupplyElement` (`CuriousContraptions.Abstractions.Electrical/ElectricalContracts.cs:11`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`) (`:16`).
+- **Interfaces.** `IHingeElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:25`), `ISupplyElement` (`CuriousContraptions.Abstractions.Electrical/ElectricalContracts.cs:11`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`) (`:16`).
 - **Bodies.** Static housing (base, body, housing, stud and lamp colliders from the scene) and one dynamic rotor: solid cylinder, radius 0.3 m, width 0.13 m, 0.5 kg, axial moment 0.0225 kg·m² (`:18`–`:20`, `:103`–`:114`). Footprint 2 bodies, 1 moving, 1 revolute (`:47`).
 - **Material.** Housing and rotor: restitution 0, friction 0.3, rolling resistance 0, bounce threshold 0.1 m/s (`:61`–`:65`).
 - **Hinge and drive.** Continuous revolute about local +Z at (0, 0, 0.54); bearing friction 0.05 N·m (stops the rotor from 6 rad/s in about 2.7 s); supplied velocity drive with target `speed` and maximum torque `torque` (`:88`–`:116`).

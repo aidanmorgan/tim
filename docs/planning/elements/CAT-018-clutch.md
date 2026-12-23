@@ -21,7 +21,7 @@ Story 7.0 CAT-018-D readiness spec. Baseline commit `a6c914e`. Legacy citations 
 
 Read from `elements/Clutch/ClutchElementDeclaration.cs` and `elements/Clutch/clutch.tscn`.
 
-- **Interfaces.** `IHingeElement`, `IMechanicalTransmissionElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:20`, `:90`), `ISupplyElement` (`CuriousContraptions.Abstractions.Electrical/ElectricalContracts.cs:11`), `ISceneGeometryElement` (`:15`). Footprint: 3 bodies, 2 moving, 2 revolute (`:67`).
+- **Interfaces.** `IHingeElement`, `IMechanicalTransmissionElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:25`, `:95`), `ISupplyElement` (`CuriousContraptions.Abstractions.Electrical/ElectricalContracts.cs:11`), `ISceneGeometryElement` (`:15`). Footprint: 3 bodies, 2 moving, 2 revolute (`:67`).
 - **Static housing colliders (scene).** Base box 1.9 × 0.16 × 1.1 m at (0, −0.48, 0); two bearing blocks 0.35 × 0.7 × 0.65 m at (±0.65, −0.1, 0); coil cylinder r 0.38 m, 0.065 m long, axis X, at the origin; `PowerIn` stud sphere r 0.1 m at (0, −0.35, 0.5); lamp sphere r 0.075 m at (0, 0.4, 0.18).
 - **Two shafts (dynamic).** Cylinders r 0.28 m, 0.13 m wide, axis Z, at (±0.65, 0, 0.43); each 0.25 kg with moments (0.00525, 0.0098, 0.00525) kg·m² (`:17`–`:19`, `:118`–`:144`).
 - **Material, all three bodies.** Restitution 0, friction 0.3, rolling resistance 0, bounce threshold 0.1 m/s (`:87`–`:92`).

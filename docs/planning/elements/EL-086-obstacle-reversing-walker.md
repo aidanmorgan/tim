@@ -20,7 +20,7 @@
 
 **What the part is.** A wind-up toy that rolls until one of its bumpers is pushed in, then rolls the other way. There is no controller, state machine in code, lookahead, timer or update loop. The "decision" is declared data: each bumper is a sprung slider with a declared end-of-stroke supply contact; a declared edge node turns each contact's closing into a pulse; the front pulse sets and the rear pulse resets one declared memory node; the memory's level chooses which of two ordinary roller drives is supplied from the toy's own source.
 
-Interfaces: `ISliderElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:15`), `IHingeElement` (`:20`), `ISupplyElement` (`CuriousContraptions.Abstractions.Electrical/ElectricalContracts.cs:11`), `ISignalElement` (`CuriousContraptions.Abstractions.Signal/SignalContracts.cs:8`), `ISceneGeometryElement` (`A/SceneGeometry.cs:10`). `KinematicMode.Dynamic`; `SupportedDomains = Mechanical | Electrical | Signal`. Footprint: 5 bodies, 5 moving, 2 prismatic and 2 revolute constraints.
+Interfaces: `ISliderElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:20`), `IHingeElement` (`:25`), `ISupplyElement` (`CuriousContraptions.Abstractions.Electrical/ElectricalContracts.cs:11`), `ISignalElement` (`CuriousContraptions.Abstractions.Signal/SignalContracts.cs:8`), `ISceneGeometryElement` (`A/SceneGeometry.cs:10`). `KinematicMode.Dynamic`; `SupportedDomains = Mechanical | Electrical | Signal`. Footprint: 5 bodies, 5 moving, 2 prismatic and 2 revolute constraints.
 
 ### Bodies and colliders
 

@@ -18,7 +18,7 @@
 
 Follows `elements/WoundSpring/WoundSpringElementDeclaration.cs:8` and adds one passive hinge.
 
-- **Interfaces.** `ISliderElement`, `IHingeElement`, `IMechanicalTransmissionElement`, `IPrismaticRetentionElement` (`MechanicalContracts.cs:15`, `:20`, `:90`, `:85`), `ISignalElement` (`SignalContracts.cs:8`), `ISceneGeometryElement` (`SceneGeometry.cs:10`). `ISupplyElement` is not used.
+- **Interfaces.** `ISliderElement`, `IHingeElement`, `IMechanicalTransmissionElement`, `IPrismaticRetentionElement` (`MechanicalContracts.cs:20`, `:25`, `:95`, `:90`), `ISignalElement` (`SignalContracts.cs:8`), `ISceneGeometryElement` (`SceneGeometry.cs:10`). `ISupplyElement` is not used.
 - **Box (body 0, static).** Open-topped box 1.0 × 1.3 × 1.0 m, walls and floor 0.06 m (inner depth 1.24 m). Restitution 0, friction 0.3.
 - **Head (body 1).** Sphere radius 0.3 m; mass 0.5 kg. Slider along +Y at the box centre, limits −`stroke` to 0, spring `stiffness` toward 0, no drive (`WoundSpringElementDeclaration.cs:30`). **At travel 0 the head's centre is level with the rim, so its top stands 0.3 m proud of the box.** Fully wound (−0.6 m) its top is 0.3 m below the rim and its underside 0.9 m below it, leaving 0.34 m above the floor for the coil.
 - **Winding shaft (body 2).** Cylinder radius 0.26 m, width 0.1 m, mass 0.25 kg, on the outside of one box wall; continuous hinge. The crank handle is drawn on its face.

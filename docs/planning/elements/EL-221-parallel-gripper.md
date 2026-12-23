@@ -18,7 +18,7 @@
 
 Shape: two of the Powered gate's sprung fixed-target sliders (`elements/PoweredGate/PoweredGateElementDeclaration.cs:76`) on one supply route.
 
-- **Interfaces.** `ISliderElement` (`MechanicalContracts.cs:15`), `ISupplyElement` (`ElectricalContracts.cs:11`), `ISceneGeometryElement` (`SceneGeometry.cs:10`), plus the mounting socket contract from `ENGINE-ASSEMBLY-JOINTS` (a player-made connection at a typed socket).
+- **Interfaces.** `ISliderElement` (`MechanicalContracts.cs:20`), `ISupplyElement` (`ElectricalContracts.cs:11`), `ISceneGeometryElement` (`SceneGeometry.cs:10`), plus the mounting socket contract from `ENGINE-ASSEMBLY-JOINTS` (a player-made connection at a typed socket).
 - **Palm (body 0).** Bar 1.2 × 0.15 × 0.4 m carrying the mounting socket on top.
 - **Jaws (bodies 1 and 2).** Each a finger 0.08 × 0.6 × 0.4 m hanging from the palm with an inward lip 0.15 × 0.06 × 0.4 m at its foot; mass 0.3 kg each; friction 0.6.
 - **Sliders.** Opposed along the palm, each with 0.3 m of travel: aperture 0.9 m open, 0.3 m closed. Spring 80 N/m and damping 6 N·s/m toward open. Drive: fixed target closed, maximum speed 1 m/s, stopping acceleration 10 m/s², effort `grip_force`, inactive response `Free`. Drive power is 2 × `grip_force` × 1 m/s: 80 W at the default, inside a default Battery's 120 W (`elements/Battery/BatteryElementDeclaration.cs:44`); 160 W at the maximum, which needs a Battery with `power_limit` set to 160 W or more. The Battery's limit binds the drives only once `ENGINE-ROW-KERNEL` pays drive work from its source; drive supply is binary today (`_bmad-output/implementation-artifacts/deferred-work.md:211`).

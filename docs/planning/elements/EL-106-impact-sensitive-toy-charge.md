@@ -20,7 +20,7 @@
 
 ## 2. Declaration
 
-The package implements `IEnergyStoreElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:35`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`) and the blast-source interface that ENGINE-IGNITION-BLAST adds. `KinematicMode.Dynamic`, `SupportedDomains = Mechanical`. Footprint: 1 body, no constraints. No ports, no signal nodes.
+The package implements `IEnergyStoreElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:40`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`) and the blast-source interface that ENGINE-IGNITION-BLAST adds. `KinematicMode.Dynamic`, `SupportedDomains = Mechanical`. Footprint: 1 body, no constraints. No ports, no signal nodes.
 
 ### Body and colliders
 

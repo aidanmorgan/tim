@@ -20,7 +20,7 @@
 
 Follows `elements/ImpactLever/ImpactLeverElementDeclaration.cs:12`.
 
-- **Interfaces.** `IHingeElement` (`MechanicalContracts.cs:20`), `ISceneGeometryElement` (`SceneGeometry.cs:10`).
+- **Interfaces.** `IHingeElement` (`MechanicalContracts.cs:25`), `ISceneGeometryElement` (`SceneGeometry.cs:10`).
 - **Frame (body 0, static).** Two sills 0.3 × 0.1 × 1.0 m, 1.2 m apart, level with the closed door, joined by side rails 0.08 m wide and 0.15 m tall so a ball crossing cannot leave sideways; a closed-position stop under the free edge. The entry sill is a 0.1 m bridge with clear space beneath it for the counterweight.
 - **Door (body 1).** Plate 1.2 × 0.06 × 0.9 m hinged at the entry sill, with a counterweight block 0.3 × 0.2 × 0.9 m hung 0.3 m behind and 0.25 m below the hinge line, under the entry sill and out of the lane. Mass is the `counterweight` parameter (as the lever's `beam_mass`, `ImpactLeverElementDeclaration.cs:110`); the centre of mass is declared constant at (−0.3, −0.25) m from the hinge; inertia scales with the mass. The closed-door threshold is unchanged: the closing torque depends on the 0.3 m horizontal offset only.
 - **Hinge.** Limited, −1.4 rad (open, hanging 80° down) to 0 (closed against the stop); no spring; friction torque 0.3 N·m; no drive.

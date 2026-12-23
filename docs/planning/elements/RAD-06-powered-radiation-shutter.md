@@ -24,7 +24,7 @@ Shape followed: the Powered gate (`elements/PoweredGate/PoweredGateElementDeclar
 
 | Item | Value |
 | --- | --- |
-| Interfaces | `ISliderElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:15`), `ISupplyElement` (`CuriousContraptions.Abstractions.Electrical/ElectricalContracts.cs:11`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`) |
+| Interfaces | `ISliderElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:20`), `ISupplyElement` (`CuriousContraptions.Abstractions.Electrical/ElectricalContracts.cs:11`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`) |
 | Body 0, frame | Static; restitution 0.1, friction 0.3, rolling resistance 0, bounce threshold 0.1 m/s (the gate's values, `PoweredGateElementDeclaration.cs:47`) |
 | Frame colliders (hidden `col_` proxies) | Sill box 0.20 × 0.10 × 0.80 m at (0, −0.35, 0). Two jamb boxes 0.20 × 1.30 × 0.10 m at (0, 0.35, ±0.35). Header box 0.20 × 0.10 × 0.80 m at (0, 1.05, 0). One socket sphere radius 0.075 m at the port. The window between sill and jambs that the closed blade fills is 0.60 × 0.60 m, centred on the origin. No radiation row: the scene's default row. The boxes touch and do not overlap; the socket sphere's centre lies on the header's +Z face, so half of it is inside the header, and that overlapped chord counts once (radiation convention 4). |
 | Body 1, blade | Dynamic box 0.10 × 0.60 × 0.60 m, 4.5 kg, constant mass frame, principal moments (0.270, 0.139, 0.139) kg·m² (m(b² + c²) ÷ 12), same contact material, gravity −9.81 m/s². **Dense** radiation row **(field)**. Closed, it fills the window. |

@@ -18,7 +18,7 @@
 
 Follows `elements/LinearPusher/LinearPusherElementDeclaration.cs:8`, mounted vertically.
 
-- **Interfaces.** `ISliderElement` (`MechanicalContracts.cs:15`), `ISupplyElement` (`ElectricalContracts.cs:11`), `ISceneGeometryElement` (`SceneGeometry.cs:10`), `IParameterizedGeometryElement` (`SceneGeometry.cs:29`) for the mast height.
+- **Interfaces.** `ISliderElement` (`MechanicalContracts.cs:20`), `ISupplyElement` (`ElectricalContracts.cs:11`), `ISceneGeometryElement` (`SceneGeometry.cs:10`), `IParameterizedGeometryElement` (`SceneGeometry.cs:29`) for the mast height.
 - **Static frame (body 0).** Base 1.4 × 0.2 × 1.4 m; one mast 0.2 × (travel + 0.4) × 0.2 m at the back, its height bound to `travel`. Restitution 0, friction 0.3, bounce threshold 0.1 m/s.
 - **Tray (body 1, dynamic).** Floor 1.2 × 0.1 × 1.2 m; lips 0.12 m high on the back and both sides; a 0.03 m lip at the front; a carriage block 0.3 × 0.3 × 0.2 m joining the tray to the mast. Mass 1 kg, box inertia, friction 0.4.
 - **Slider.** Along +Y, limits 0 to `travel`, no spring. Drive `Directional`, `SelfLock` (`MechanicalContractValues.cs:84`–`:85`); power bound force × speed: 120 W at the defaults, a default Battery's limit (`elements/Battery/BatteryElementDeclaration.cs:44`); higher settings need a Battery whose `power_limit` is raised to force × speed (400 W at both maxima; the Battery admits up to 480 W). SelfLock is the holding brake. The Battery's limit binds the drive, and the drive's work is debited from the Battery, only once `ENGINE-ROW-KERNEL` is delivered; drive supply is binary today (`_bmad-output/implementation-artifacts/deferred-work.md:211`).

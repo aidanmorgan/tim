@@ -18,7 +18,7 @@ One current text, repaired 22 November 2026 after the Batch D audit, against che
 
 ## 2. Declaration
 
-Closest delivered shapes: the Impact lever for a dynamic body jointed to a static root (`IHingeElement`, `CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:20`), the Tennis ball for an airflow receiver (`elements/TennisBall/TennisBallElementDeclaration.cs:27`–`:30`) and the planned Bell for contact-excited emitters. Interfaces: `IMechanicalElement` (`MechanicalContracts.cs:7`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`), `IAirflowReceiverElement` (`MechanicalContracts.cs:45`), `IAmbientLoadElement` (`MechanicalContracts.cs:124`), a spherical-joint interface (none exists) and the acoustic emitter interface Story 14.0 adds.
+Closest delivered shapes: the Impact lever for a dynamic body jointed to a static root (`IHingeElement`, `CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:25`), the Tennis ball for an airflow receiver (`elements/TennisBall/TennisBallElementDeclaration.cs:27`–`:30`) and the planned Bell for contact-excited emitters. Interfaces: `IMechanicalElement` (`MechanicalContracts.cs:7`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`), `IAirflowReceiverElement` (`MechanicalContracts.cs:50`), `IAmbientLoadElement` (`MechanicalContracts.cs:135`), a spherical-joint interface (none exists) and the acoustic emitter interface Story 14.0 adds.
 
 | Item | Declaration |
 | --- | --- |

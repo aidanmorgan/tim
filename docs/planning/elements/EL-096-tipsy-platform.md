@@ -18,7 +18,7 @@
 
 ## 2. Declaration
 
-The package implements `IHingeElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:20`) and `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`), as the Impact lever does. `KinematicMode.Static` base, `SupportedDomains = Mechanical`, footprint 2 bodies, 1 moving, 1 revolute constraint. The part origin is on the bench under the ridge; +X runs along the deck.
+The package implements `IHingeElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:25`) and `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`), as the Impact lever does. `KinematicMode.Static` base, `SupportedDomains = Mechanical`, footprint 2 bodies, 1 moving, 1 revolute constraint. The part origin is on the bench under the ridge; +X runs along the deck.
 
 ### Bodies and colliders
 

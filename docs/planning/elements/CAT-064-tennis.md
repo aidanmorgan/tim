@@ -15,7 +15,7 @@ One current text, repaired 22 November 2026 after the Batch D audit, checked aga
 
 ## 2. Declaration
 
-Interfaces: `IMechanicalElement`, `ISceneGeometryElement`, `IParameterizedGeometryElement`, `IParameterizedMaterialElement`, `IAmbientLoadElement`, `IAirflowReceiverElement` (`Decl:9`–`:10`).
+Interfaces: `ITargetClassElement`, `ISceneGeometryElement`, `IParameterizedGeometryElement`, `IParameterizedMaterialElement`, `IAmbientLoadElement`, `IAirflowReceiverElement` (`Decl:9`–`:10`).
 
 | Parameter | Unit | Min | Max | Default |
 | --- | --- | --- | --- | --- |
@@ -57,8 +57,8 @@ Icon: a yellow disc with one cream seam arc. At a glance it differs from the Bas
 | --- | --- | --- |
 | Radius-bound sphere and declared inertia | present | `IParameterizedGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:29`); `TennisBallTests.IndependentMassAndRadiusCompileCorrectInertiaAndPersist` (`CuriousContraptions.tests/TennisBallTests.cs:29`) |
 | Parameter-bound restitution | present | `IParameterizedMaterialElement` (`CuriousContraptions.Abstractions/MaterialParameterBinding.cs:10`); `TennisBallTests.TennisReboundsAboveMatchedHeavierBallsAndSettlesOnTheBench` (`:84`) |
-| Ambient buoyancy and drag | present | `IAmbientLoadElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:124`); `TennisBallTests.ConfiguredBuoyancyAndDragChangeMotionAndResetRestoresAuthoredState` (`:58`) |
-| Airflow receiver | present | `IAirflowReceiverElement` (`MechanicalContracts.cs:45`); `FanGuidanceTests.ElectricalConeGuidesFallingTennisToReceiverWithMatchedControls` (`CuriousContraptions.tests/FanGuidanceTests.cs:132`) |
+| Ambient buoyancy and drag | present | `IAmbientLoadElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:135`); `TennisBallTests.ConfiguredBuoyancyAndDragChangeMotionAndResetRestoresAuthoredState` (`:58`) |
+| Airflow receiver | present | `IAirflowReceiverElement` (`MechanicalContracts.cs:50`); `FanGuidanceTests.ElectricalConeGuidesFallingTennisToReceiverWithMatchedControls` (`CuriousContraptions.tests/FanGuidanceTests.cs:132`) |
 | Capture payload | present | carries the `capture-payload` target class (`elements/TennisBall/TennisBallElementDeclaration.cs:45`); `TennisInteractionTests.ReceiverCapturesOnlyTheAlignedTennisPayload` (`CuriousContraptions.tests/TennisInteractionTests.cs:11`); `CapabilityTargetClassTests.TheReceiverCapturesTheCapturePayloadClassAndNotAClasslessWeight` (`CuriousContraptions.tests/CapabilityTargetClassTests.cs:51`) |
 
 Counts: 5 present, 0 untested, 0 narrower, 0 missing.

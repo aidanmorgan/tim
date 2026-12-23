@@ -23,7 +23,7 @@ Rewritten on 22 November 2026 as one current text against checkout `spec-drafts`
 
 Follows the delivered Windmill for "a static frame, a rotor on a continuous hinge and a `Drive` output" (`elements/Windmill/WindmillElementDeclaration.cs:47`).
 
-- **Interfaces.** `IHingeElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:20`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`), and the path and work-target contracts of ENGINE-GAS-NETWORK.
+- **Interfaces.** `IHingeElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:25`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`), and the path and work-target contracts of ENGINE-GAS-NETWORK.
 - **Shell (body 0, static).** `col_back`: box, centre (0, 0.30, −0.07), half extents (0.30, 0.30, 0.03). `col_base`: box, centre (0, 0.03, 0), half extents (0.30, 0.03, 0.12).
 - **Rotor (body 1, dynamic, 0.4 kg).** `col_rotor`: cylinder, axis Z, centre (0, 0.32, 0.02), radius 0.25, thickness 0.08; inertia about Z ½ × 0.4 × 0.25² = 0.0125 kg·m². Material friction 0.3, restitution 0.1.
 - **Hinge.** Continuous revolute about Z at the rotor centre; friction torque 0.02 N·m; no drive.
@@ -75,7 +75,7 @@ Bodies 2 (1 static, 1 dynamic); colliders 3 (2 boxes, 1 cylinder); revolute join
 | U4 | Committed mass rate as a presentation driver | **missing** | ENGINE-GAS-NETWORK (Batch H's additions name it) | — |
 | TH-18 C2 | A colliding hose | **missing** | ENGINE-CONNECTION-MATERIALS | — |
 
-Counts: present 2, untested 2, narrower 1, missing 5. The delivered rotary airflow capture (`IRotaryAirflowCaptureElement`, `MechanicalContracts.cs:55`) is not used: it captures an open cone, not a ducted flow. Nothing here needs code that names this part.
+Counts: present 2, untested 2, narrower 1, missing 5. The delivered rotary airflow capture (`IRotaryAirflowCaptureElement`, `MechanicalContracts.cs:60`) is not used: it captures an open cone, not a ducted flow. Nothing here needs code that names this part.
 
 ## 4. Sources and legacy
 

@@ -20,7 +20,7 @@ As [EL-230](EL-230-spring-return-pneumatic-piston.md) section 2, with these diff
 
 - **No spring.** The slider has zero stiffness; damping 8 N·s/m is kept.
 - **Two chambers,** one each side of the piston: cap side with area 4 × 10⁻⁴ m², rod side with area 3.5 × 10⁻⁴ m² (the rod takes the difference). Each has a 2 × 10⁻⁵ m³ dead volume; their volumes change in opposite senses with travel.
-- **Interfaces.** `ISliderElement` (`MechanicalContracts.cs:15`), `ISceneGeometryElement` (`SceneGeometry.cs:10`), and the gas chamber and port interfaces from `ENGINE-GAS-NETWORK`.
+- **Interfaces.** `ISliderElement` (`MechanicalContracts.cs:20`), `ISceneGeometryElement` (`SceneGeometry.cs:10`), and the gas chamber and port interfaces from `ENGINE-GAS-NETWORK`.
 - **Bodies.** Barrel radius 0.15 m, length 0.9 m (body 0); rod of radius 0.04 m with a pusher disc of radius 0.2 m, mass 0.5 kg (body 1). Slider limits 0 to `stroke`.
 
 | Parameter | Type, unit | Range | Default | Editor | Reason |

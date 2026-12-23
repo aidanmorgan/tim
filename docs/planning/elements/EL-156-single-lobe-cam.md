@@ -32,7 +32,7 @@ Checked against this checkout (`8d1d68aa`); it is the whole declaration. Four ch
 
 Values are starting values under D1. The housing, follower, hinge, port and materials below are shared unchanged by EL-157 and EL-158.
 
-**Package.** Id `cam_single`, directory `elements/CamSingle/`, class `CamSingleElementDeclaration : ISliderElement, IHingeElement, ISceneGeometryElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:15`, `:20`). Category Motion, palette order 126 (coordinator decision 36, [palette allocation](readiness/palette-allocation.md)), display name "Single-lobe cam", description "One lift of its follower each turn." Footprint: 3 bodies, 2 moving, 1 prismatic, 1 revolute. Closest delivered shapes: Springboard (spring slider) and Conveyor (driven hinge with `DriveIn`).
+**Package.** Id `cam_single`, directory `elements/CamSingle/`, class `CamSingleElementDeclaration : ISliderElement, IHingeElement, ISceneGeometryElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:20`, `:25`). Category Motion, palette order 126 (coordinator decision 36, [palette allocation](readiness/palette-allocation.md)), display name "Single-lobe cam", description "One lift of its follower each turn." Footprint: 3 bodies, 2 moving, 1 prismatic, 1 revolute. Closest delivered shapes: Springboard (spring slider) and Conveyor (driven hinge with `DriveIn`).
 
 **Bodies** (metres, element-local, origin at the base centre).
 

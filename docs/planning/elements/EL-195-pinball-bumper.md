@@ -25,7 +25,7 @@ Story 7.0 named-identity spec (Batch J). Harvest citations are `path@a6c914e:Lst
 
 Delivered declaration, read from `elements/Bumper/BumperElementDeclaration.cs`.
 
-- **Interfaces.** `IContactWorkElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:70`), `IEnergyStoreElement` (`:35`), `ISupplyElement` (`CuriousContraptions.Abstractions.Electrical/ElectricalContracts.cs:11`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`) (`:14`).
+- **Interfaces.** `IContactWorkElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:75`), `IEnergyStoreElement` (`:40`), `ISupplyElement` (`CuriousContraptions.Abstractions.Electrical/ElectricalContracts.cs:11`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`) (`:14`).
 - **Body.** One static body with three scene colliders: the head sphere (radius 0.65 m), the upper ring (a full torus, 2 cm proud of the head) and the cap (`elements/Bumper/bumper.tscn:73`–`:84`). Footprint 1 body, 0 moving (`:47`).
 - **Material.** Restitution 1, friction 0.3, rolling resistance 0, bounce threshold 0.1 m/s (`:58`): with no payable energy it is an ordinary elastic sphere.
 - **Contact work.** One `ContactWorkDescriptor`: target speed from `strength`, qualifying approach speed 0.05 m/s, per-target cooldown 72 physics steps (0.15 s at 480 Hz) (`:39`–`:40`).

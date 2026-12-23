@@ -18,7 +18,7 @@
 
 Shape: the Wound spring's hinge and slider (`elements/WoundSpring/WoundSpringElementDeclaration.cs:8`), joined by a rod body pinned at both ends instead of by its transmission.
 
-- **Interfaces.** `IHingeElement` (`MechanicalContracts.cs:20`), `ISliderElement` (`:15`), `ISceneGeometryElement` (`SceneGeometry.cs:10`), and the dynamic-support hinge `ENGINE-JOINT-KINDS` delivers (today a hinge joins a support to its own body only). No transmission.
+- **Interfaces.** `IHingeElement` (`MechanicalContracts.cs:25`), `ISliderElement` (`:20`), `ISceneGeometryElement` (`SceneGeometry.cs:10`), and the dynamic-support hinge `ENGINE-JOINT-KINDS` delivers (today a hinge joins a support to its own body only). No transmission.
 - **Frame (body 0, static).** Bed 2.8 × 0.2 × 0.6 m with a bearing block. Restitution 0, friction 0.3.
 - **Crank (body 1).** Disc radius 0.55 m, width 0.1 m, mass 0.5 kg, solid-disc inertia; continuous hinge, friction torque 0.05 N·m (holds the phase when the drive stops).
 - **Carriage (body 2).** Box 0.4 × 0.3 × 0.5 m, mass 0.5 kg, on a slider along the bed; its front face is the pusher face (restitution 0.1, friction 0.4).

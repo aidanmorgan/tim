@@ -24,7 +24,7 @@ Shape followed: the Linear pusher for a supply contact at a slider's endpoint (`
 
 | Item | Value |
 | --- | --- |
-| Interfaces | `ISliderElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:15`), `ISupplyElement` (`CuriousContraptions.Abstractions.Electrical/ElectricalContracts.cs:11`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`), plus the optical emitter interface **(optics)** |
+| Interfaces | `ISliderElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:20`), `ISupplyElement` (`CuriousContraptions.Abstractions.Electrical/ElectricalContracts.cs:11`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`), plus the optical emitter interface **(optics)** |
 | Body 0 (static) | Colliders: housing box 0.9 × 0.6 × 0.6 m at the origin; collar cylinder, axis X, r 0.4 m, length 0.2 m at (0.55, 0, 0); foot box 0.6 × 0.12 × 0.8 m at (0.2, −0.36, 0); socket sphere r 0.075 m at the port. Material restitution 1, friction 0.3, rolling resistance 0, bounce threshold 0.1 m/s. |
 | Body 1 (pull knob) | Rod cylinder, axis Y, r 0.04 m, length 0.2 m, centred (0, −0.1, 0) in the knob frame (it spans y 0 to −0.2), and a sphere r 0.06 m centred (0, −0.2, 0) at the rod's lower end; mass 0.05 kg; restitution 0.1, friction 0.3. Prismatic slider along Y based at (−0.25, −0.3, 0): lower limit −0.10 m, upper limit 0, stiffness 20 N/m, damping 0.6 N·s/m, bodies do not collide (the rod's upper part sits inside the housing). |
 | Ports | `Tie`, Rope, Bidirectional, role `Tie`, `RopeAttachmentRole.Load`, on body 1 at the knob sphere's centre (0, −0.2, 0) in the knob's frame. `PowerIn`, Electrical, Input, on body 0 at (−0.45, 0, 0), normal −X. |

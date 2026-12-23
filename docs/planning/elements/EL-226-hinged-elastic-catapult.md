@@ -18,7 +18,7 @@
 
 Shape: the Wound spring (`elements/WoundSpring/WoundSpringElementDeclaration.cs:8`) with its sprung slider replaced by a sprung limited hinge.
 
-- **Interfaces.** `IHingeElement` (`MechanicalContracts.cs:20`), `IMechanicalTransmissionElement` (`:90`), `ISignalElement` (`SignalContracts.cs:8`), `ISceneGeometryElement`, and the revolute hold that `ENGINE-JOINT-KINDS` delivers with its release by physical request.
+- **Interfaces.** `IHingeElement` (`MechanicalContracts.cs:25`), `IMechanicalTransmissionElement` (`:95`), `ISignalElement` (`SignalContracts.cs:8`), `ISceneGeometryElement`, and the revolute hold that `ENGINE-JOINT-KINDS` delivers with its release by physical request.
 - **Frame (body 0, static).** Base 1.8 × 0.15 × 0.8 m with a stop bar 0.9 m above the pivot.
 - **Winding shaft (body 1).** Cylinder radius 0.26 m, width 0.1 m, mass 0.25 kg (the Wound spring's shaft); continuous hinge.
 - **Arm (body 2).** Bar 1.4 × 0.08 × 0.2 m from the pivot with a cup at its tip (floor 0.8 × 0.05 × 0.8 m, 0.2 m walls on three sides); mass 0.6 kg. Limited hinge 0 to 1.31 rad (75°), measured from the fired position. **Frame:** fired (0), the arm stands 15° back from vertical against the stop bar (elevation 105° from the forward horizontal); wound 75° further back (1.31 rad) it lies horizontal to the rear.

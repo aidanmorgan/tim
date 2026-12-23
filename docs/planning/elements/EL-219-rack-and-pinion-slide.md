@@ -18,7 +18,7 @@
 
 Shape: the Wound spring's hinge, slider and ratio transmission (`elements/WoundSpring/WoundSpringElementDeclaration.cs:30`–`:54`), made bilateral.
 
-- **Interfaces.** `IHingeElement` (`MechanicalContracts.cs:20`), `ISliderElement` (`:15`), `IMechanicalTransmissionElement` (`:90`), `ISceneGeometryElement`, `IParameterizedGeometryElement` (`SceneGeometry.cs:10`, `:29`).
+- **Interfaces.** `IHingeElement` (`MechanicalContracts.cs:25`), `ISliderElement` (`:20`), `IMechanicalTransmissionElement` (`:95`), `ISceneGeometryElement`, `IParameterizedGeometryElement` (`SceneGeometry.cs:10`, `:29`).
 - **Rail bed (body 0, static).** Box (`travel` + 0.8) × 0.15 × 0.5 m, length bound to `travel`; end stops 0.1 × 0.3 × 0.5 m.
 - **Pinion (body 1).** Cylinder pitch radius 0.2 m, width 0.12 m, mass 0.25 kg; continuous hinge, friction torque 0.05 N·m.
 - **Carriage (body 2).** Rack bar 0.8 × 0.1 × 0.3 m with a tray 0.6 × 0.06 × 0.5 m and 0.08 m lips; mass 0.6 kg. Slider along the rail, limits 0 to `travel`, no spring.

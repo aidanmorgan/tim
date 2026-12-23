@@ -22,7 +22,7 @@ Story 7.0 named-identity spec (Batch J). Baseline commit `a6c914e`; every `path@
 
 ## 2. Declaration
 
-Follow the Linear pusher (`elements/LinearPusher/LinearPusherElementDeclaration.cs:8`): the package implements `ISliderElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:15`), `ISupplyElement` (`CuriousContraptions.Abstractions.Electrical/ElectricalContracts.cs:11`) and `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`). `KinematicMode.Static` base, `SupportedDomains = Mechanical | Electrical`. Footprint: 2 bodies, 1 moving, 1 prismatic constraint.
+Follow the Linear pusher (`elements/LinearPusher/LinearPusherElementDeclaration.cs:8`): the package implements `ISliderElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:20`), `ISupplyElement` (`CuriousContraptions.Abstractions.Electrical/ElectricalContracts.cs:11`) and `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`). `KinematicMode.Static` base, `SupportedDomains = Mechanical | Electrical`. Footprint: 2 bodies, 1 moving, 1 prismatic constraint.
 
 ### Bodies and colliders
 

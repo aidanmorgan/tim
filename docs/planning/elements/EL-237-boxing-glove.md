@@ -18,7 +18,7 @@
 
 Shape: the Powered gate's sprung, fixed-target slider (`elements/PoweredGate/PoweredGateElementDeclaration.cs:76`) commanded by the Hold timer's window (`elements/HoldTimer/HoldTimerElementDeclaration.cs:33`, `:40`).
 
-- **Interfaces.** `ISliderElement` (`MechanicalContracts.cs:15`), `ISupplyElement` (`ElectricalContracts.cs:11`), `ISignalElement` (`SignalContracts.cs:8`), `ISceneGeometryElement` (`SceneGeometry.cs:10`), `IClippedExtrusionElement` (`SceneGeometry.cs:19`) for the arm.
+- **Interfaces.** `ISliderElement` (`MechanicalContracts.cs:20`), `ISupplyElement` (`ElectricalContracts.cs:11`), `ISignalElement` (`SignalContracts.cs:8`), `ISceneGeometryElement` (`SceneGeometry.cs:10`), `IClippedExtrusionElement` (`SceneGeometry.cs:19`) for the arm.
 - **Housing (body 0, static).** Box 0.8 × 0.6 × 0.6 m. Restitution 0, friction 0.3.
 - **Glove (body 1, dynamic).** Sphere radius 0.28 m; mass 0.5 kg; inertia 0.4 m r². Restitution 0.2, friction 0.4: a dull face that shoves rather than bounces.
 - **Arm.** Clipped extrusion of radius 0.06 m between housing and glove, as the pusher's rod (`LinearPusherElementDeclaration.cs:40`).

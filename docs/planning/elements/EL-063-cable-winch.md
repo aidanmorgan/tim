@@ -26,7 +26,7 @@ Story 7.0 named-identity spec. Baseline commit `a6c914e`. Legacy citations use `
 
 Follows the delivered **Conveyor** shape for the driven shaft (`elements/Conveyor/ConveyorElementDeclaration.cs:44`–`:51`, `:91`) and the **Impact lever** shape for a Tie port on a hinged body (`elements/ImpactLever/ImpactLeverElementDeclaration.cs:41`–`:62`).
 
-**Interfaces.** `IHingeElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:20`) and `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`), plus whatever declaration the winding capability adds (section 3). `KinematicMode.Static` root; `SupportedDomains` Mechanical and Rope.
+**Interfaces.** `IHingeElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:25`) and `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`), plus whatever declaration the winding capability adds (section 3). `KinematicMode.Static` root; `SupportedDomains` Mechanical and Rope.
 
 **Bodies and colliders** (local frame: X right, Y up, Z toward the player; the drum axis is +Z, as the Motor's rotor).
 

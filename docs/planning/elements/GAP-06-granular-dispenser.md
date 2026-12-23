@@ -24,7 +24,7 @@ Rewritten on 22 November 2026 as one current text against checkout `spec-drafts`
 
 Follows the delivered Powered gate for the blade (`elements/PoweredGate/PoweredGateElementDeclaration.cs:74-93`): a static frame carrying one blade on a prismatic slider with a return spring and a supplied drive. The store and aperture use the contracts `ENGINE-GRANULAR` delivers.
 
-- **Interfaces.** `ISliderElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:15`), `ISupplyElement` (`CuriousContraptions.Abstractions.Electrical/ElectricalContracts.cs:11`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`), and the granular store and aperture contracts of the engine story. `KinematicMode.Static`.
+- **Interfaces.** `ISliderElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:20`), `ISupplyElement` (`CuriousContraptions.Abstractions.Electrical/ElectricalContracts.cs:11`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`), and the granular store and aperture contracts of the engine story. `KinematicMode.Static`.
 - **Body 0 (static), four box colliders.** Origin at the centre of the outlet, on the blade's top plane. Material: restitution 0.05, friction 0.3, rolling resistance 0, bounce threshold 0.1 m/s.
 
   | Collider | Centre | Half extents | Turn |

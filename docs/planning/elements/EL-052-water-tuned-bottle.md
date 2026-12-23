@@ -19,7 +19,7 @@ Story 7.0 Batch H named-identity spec, brought to build-ready detail on 21 Novem
 
 ## 2. Declaration
 
-Closest delivered shapes: the Balloon for a part that owns a finite fluid store (`IGasStoreElement`, `CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:109`) and the Fan's airflow source for the stream its probe reads (`:40`); the liquid store itself has no delivered shape and follows whatever ENGINE-LIQUID defines for [EL-001](EL-001-finite-reservoir.md).
+Closest delivered shapes: the Balloon for a part that owns a finite fluid store (`IGasStoreElement`, `CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:114`) and the Fan's airflow source for the stream its probe reads (`:45`); the liquid store itself has no delivered shape and follows whatever ENGINE-LIQUID defines for [EL-001](EL-001-finite-reservoir.md).
 
 **Interfaces.** `IMechanicalElement` (`MechanicalContracts.cs:7`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`), the liquid store and open-aperture declarations of `ENGINE-LIQUID` (EL-001 L4 and L9; an open aperture is not a fluid port, so the part declares none), and the observation-probe and acoustic emitter declarations of Story 14.0 (N6, N1). It does **not** implement `IAirflowReceiverElement`: a receiver on body 0 of a static element is refused (`CuriousContraptions.Bundle/AirflowDomain.cs:33`–`:34`).
 

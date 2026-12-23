@@ -44,7 +44,7 @@ Material: restitution 0.15, friction 0.3, rolling resistance 0, bounce threshold
 | Region | cylinder about local X, radius 0.65, from x = −1.8 to x = +1.8 | the bore between the collars |
 | Quantity | Force (N), no falloff | bounded work: force × length |
 | Vector | (`force`, 0, 0) on each selected body whose centre of mass is inside | toward the End mouth |
-| Selector | target selector over the `capture-payload` target class (`TargetSelector.OfClasses`, compiled as `BodyTargetKind.Classes`, `CuriousContraptions.Abstractions/ContactWorkDeclarationValues.cs:44`) | cargo, as the Bumper and Cannon select it |
+| Selector | target selector over the `capture-payload` target class (`TargetSelector.OfClasses`, compiled as `BodyTargetKind.Classes`, `CuriousContraptions.Abstractions/ContactWorkDeclarationValues.cs:44`) | cargo: the balls that carry the `capture-payload` class, the class the Receiver's sensor and guide select (`elements/Receiver/ReceiverElementDeclaration.cs:13`) |
 | Payment | PaidWork, power bound 120 W, through supply consumer `consumer`; enabled while its `PowerIn` route is closed | "explicit supply adds bounded work"; 120 W is the default Battery's `power_limit` (`elements/Battery/BatteryElementDeclaration.cs:44`): 1 J per tick at 120 Hz |
 
 PaidWork, not StandingDraw: the requirement bounds the work added to cargo, and a tube with nothing in it should cost nothing.

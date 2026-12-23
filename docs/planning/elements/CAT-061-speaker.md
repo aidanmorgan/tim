@@ -18,7 +18,7 @@ One current text, repaired 22 November 2026 after the Batch D audit, against che
 
 ## 2. Declaration
 
-Closest delivered shapes: the System clock for a supplied signal part (`elements/SystemClock/SystemClockElementDeclaration.cs:40`–`:41`) and the Bumper for a consumer that charges a declared energy store (`elements/Bumper/BumperElementDeclaration.cs:42`–`:43`, `:80`). Interfaces: `ISignalElement` (`CuriousContraptions.Abstractions.Signal/SignalContracts.cs:8`), `ISupplyElement` (`CuriousContraptions.Abstractions.Electrical/ElectricalContracts.cs:11`), `IEnergyStoreElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:35`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`), and the acoustic emitter interface Story 14.0 adds.
+Closest delivered shapes: the System clock for a supplied signal part (`elements/SystemClock/SystemClockElementDeclaration.cs:40`–`:41`) and the Bumper for a consumer that charges a declared energy store (`elements/Bumper/BumperElementDeclaration.cs:42`–`:43`, `:80`). Interfaces: `ISignalElement` (`CuriousContraptions.Abstractions.Signal/SignalContracts.cs:8`), `ISupplyElement` (`CuriousContraptions.Abstractions.Electrical/ElectricalContracts.cs:11`), `IEnergyStoreElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:40`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`), and the acoustic emitter interface Story 14.0 adds.
 
 | Item | Declaration |
 | --- | --- |

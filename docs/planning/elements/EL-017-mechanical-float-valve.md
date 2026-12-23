@@ -17,7 +17,7 @@ Brought to build-ready detail on 22 November 2026 against checkout `8d1d68aa`, a
 
 ## Declaration
 
-Closest delivered shape: the Impact lever, a static base with one hinged dynamic body and angular limits (`IHingeElement`, `CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:20`).
+Closest delivered shape: the Impact lever, a static base with one hinged dynamic body and angular limits (`IHingeElement`, `CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:25`).
 
 - **Interfaces.** `ISceneGeometryElement`, `IHingeElement`, the liquid fitting and seat declaration of `ENGINE-LIQUID` (W4, W7, W14).
 - **Body 0 (static housing).** A vertical tube: axis local Y, origin at its centre. Colliders: Tube, bore 0.10, outer radius 0.14, length 0.40; bracket box 0.08 × 0.08 × 0.08 at (0.18, −0.10, 0), on the tube's side.

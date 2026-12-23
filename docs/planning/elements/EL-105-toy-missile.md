@@ -24,7 +24,7 @@
 
 Guidance is not code. Two declared light receivers each publish a threshold level that closes one declared supply contact feeding one declared nose jet. A lit eye therefore turns the nose toward the light, the main jet pushes along the nose, and declared drag makes the dart go where it points. There is no target, no route and no homing rule anywhere.
 
-The package implements `IAirflowSourceElement` and `IAmbientLoadElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:40`, `:124`), `ISupplyElement` (`CuriousContraptions.Abstractions.Electrical/ElectricalContracts.cs:11`), `ISignalElement` (`CuriousContraptions.Abstractions.Signal/SignalContracts.cs:8`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`) and the receiver interface that ENGINE-OPTICAL adds. `KinematicMode.Dynamic`, `SupportedDomains = Mechanical | Electrical | Signal` plus the optical domain that story defines. Footprint: 1 body, no constraints.
+The package implements `IAirflowSourceElement` and `IAmbientLoadElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:45`, `:135`), `ISupplyElement` (`CuriousContraptions.Abstractions.Electrical/ElectricalContracts.cs:11`), `ISignalElement` (`CuriousContraptions.Abstractions.Signal/SignalContracts.cs:8`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`) and the receiver interface that ENGINE-OPTICAL adds. `KinematicMode.Dynamic`, `SupportedDomains = Mechanical | Electrical | Signal` plus the optical domain that story defines. Footprint: 1 body, no constraints.
 
 ### Body, ambient load and colliders
 

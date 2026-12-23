@@ -26,7 +26,7 @@ Story 7.0 named-identity spec. Baseline commit `a6c914e`. Legacy citations use `
 
 Follows the delivered **Motor** shape: a static housing carrying one body on a hinge with a supplied drive, consumed by its own `PowerIn`, with a supply lamp (`elements/Motor/MotorElementDeclaration.cs:16`, `:25`–`:28`, `:88`–`:127`).
 
-**Interfaces.** `IHingeElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:20`), `ISupplyElement` (`CuriousContraptions.Abstractions.Electrical/ElectricalContracts.cs:11`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`), plus the cutter declaration the engine story adds. `KinematicMode.Static` root; domains Mechanical and Electrical.
+**Interfaces.** `IHingeElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:25`), `ISupplyElement` (`CuriousContraptions.Abstractions.Electrical/ElectricalContracts.cs:11`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`), plus the cutter declaration the engine story adds. `KinematicMode.Static` root; domains Mechanical and Electrical.
 
 **Bodies and colliders** (pivot at the origin, hinge axis +Z, jaws in the XY plane pointing +X).
 

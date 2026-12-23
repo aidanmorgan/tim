@@ -25,7 +25,7 @@ Story 7.0 named-identity spec (Batch J). Harvest citations are `path@a6c914e:Lst
 
 Delivered declaration, read from `elements/Conveyor/ConveyorElementDeclaration.cs`. Where a value below differs from the harvest in [CAT-019](CAT-019-conveyor.md), the delivered value governs.
 
-- **Interfaces.** `IHingeElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:20`), `IDrivenSurfaceElement` (`:80`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`) (`:13`).
+- **Interfaces.** `IHingeElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:25`), `IDrivenSurfaceElement` (`:85`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`) (`:13`).
 - **Bodies.** Static carrier (scene colliders: carrier box, two rails, idle roller, two supports) and one dynamic driven roller: radius 0.16 m, length 1.3 m, 0.5 kg, solid-cylinder moments (transverse m(3r² + w²)/12, axial mr²/2) (`:15`–`:17`, `:94`–`:105`). Footprint 2 bodies, 1 moving, 1 revolute (`:40`).
 - **Material.** Carrier and roller: restitution 0.05, friction 0.3, rolling resistance 0, bounce threshold 0.1 m/s (`:56`–`:60`).
 - **Hinge.** Continuous revolute about local +Z at (−1.35, −0.07, 0); no spring; bearing friction 0.02 N·m; no drive of its own; roller and carrier do not collide (`:80`–`:107`).

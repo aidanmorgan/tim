@@ -18,7 +18,7 @@
 
 Shape: the Motor's rotor and drive (`elements/Motor/MotorElementDeclaration.cs:88`), enabled by the Impact switch's contact node (`elements/ImpactSwitch/ImpactSwitchElementDeclaration.cs:79`) through a Hold-timer window (`elements/HoldTimer/HoldTimerElementDeclaration.cs:33`), and paid from the Battery's source store (`elements/Battery/BatteryElementDeclaration.cs:71`) declared inside the package.
 
-- **Interfaces.** `IHingeElement` (`MechanicalContracts.cs:20`), `ISupplyElement` (`ElectricalContracts.cs:11`), `ISignalElement` (`SignalContracts.cs:8`), `ISceneGeometryElement` (`SceneGeometry.cs:10`).
+- **Interfaces.** `IHingeElement` (`MechanicalContracts.cs:25`), `ISupplyElement` (`ElectricalContracts.cs:11`), `ISignalElement` (`SignalContracts.cs:8`), `ISceneGeometryElement` (`SceneGeometry.cs:10`).
 - **Cage (body 0, static).** Box 1.0 × 0.8 × 0.5 m with a strike pad 0.6 × 0.08 × 0.5 m on top. Restitution 0, friction 0.3.
 - **Wheel (body 1, dynamic).** Cylinder radius 0.3 m, width 0.13 m, mass 0.5 kg, solid-disc inertia (the Motor's rotor).
 - **Hinge.** `RevoluteTravel.Continuous`, friction torque 0.05 N·m (spins down from 6 rad/s in about 2.7 s, as the Motor). Drive: target speed `speed`, maximum torque fixed 8 N·m.

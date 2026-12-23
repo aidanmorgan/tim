@@ -18,7 +18,7 @@
 
 Nearest delivered shape: the Powered gate's sprung slider (`elements/PoweredGate/PoweredGateElementDeclaration.cs:76`), with the supplied drive replaced by chamber pressure.
 
-- **Interfaces.** `ISliderElement` (`MechanicalContracts.cs:15`), `ISceneGeometryElement` (`SceneGeometry.cs:10`), and the chamber and port interfaces `ENGINE-GAS-NETWORK` delivers (it reshapes or deletes `IFluidElement`, `FluidContracts.cs:5`; `readiness/batch-f.md` section 5).
+- **Interfaces.** `ISliderElement` (`MechanicalContracts.cs:20`), `ISceneGeometryElement` (`SceneGeometry.cs:10`), and the chamber and port interfaces `ENGINE-GAS-NETWORK` delivers (it reshapes or deletes `IFluidElement`, `FluidContracts.cs:5`; `readiness/batch-f.md` section 5).
 - **Barrel (body 0, static).** Cylinder radius 0.15 m, length 0.9 m, on two feet.
 - **Rod and head (body 1).** Rod of radius 0.04 m ending in a pusher disc of radius 0.2 m, thickness 0.06 m; mass 0.5 kg. Slider along the barrel axis, limits 0 to `stroke`; return spring 100 N/m toward 0, damping 8 N·s/m; no drive.
 - **Chamber.** One gas chamber behind the piston with effective area 4 × 10⁻⁴ m². Its volume is area × travel plus a 2 × 10⁻⁵ m³ dead volume. At Run start and after Reset it holds air at ambient pressure and the ambient temperature ([EL-039](EL-039-air-reservoir.md) F2).

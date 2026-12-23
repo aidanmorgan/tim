@@ -18,7 +18,7 @@
 
 Shape: the Impact lever's limited hinge (`elements/ImpactLever/ImpactLeverElementDeclaration.cs:91`) with the Motor's supplied drive (`elements/Motor/MotorElementDeclaration.cs:115`).
 
-- **Interfaces.** `IHingeElement` (`MechanicalContracts.cs:20`), `ISupplyElement` (`ElectricalContracts.cs:11`), `ISceneGeometryElement` (`SceneGeometry.cs:10`).
+- **Interfaces.** `IHingeElement` (`MechanicalContracts.cs:25`), `ISupplyElement` (`ElectricalContracts.cs:11`), `ISceneGeometryElement` (`SceneGeometry.cs:10`).
 - **Base (body 0, static).** Pivot block 0.4 × 0.4 × 0.5 m. Restitution 0, friction 0.3.
 - **Paddle (body 1, dynamic).** Box 1.2 × 0.2 × 0.5 m pivoted 0.1 m from one end; mass 0.6 kg; centre of mass 0.5 m from the pivot; box inertia. Restitution 0.3, friction 0.4.
 - **Hinge.** `RevoluteTravel.Limited`, 0 to 0.873 rad (50°). Stiffness fixed 6 N·m/rad and damping fixed 0.4 N·m·s/rad toward 0 (the return spring); friction torque 0; initial angle 0. Drive: target speed `strike_speed`, maximum torque fixed 24 N·m; drive power 24 × `strike_speed`: 120 W at the default, a default Battery's limit (`elements/Battery/BatteryElementDeclaration.cs:44`). Settings above 5 rad/s need a Battery whose `power_limit` is raised to 24 × `strike_speed` (288 W at 12 rad/s; the Battery admits up to 480 W). The Battery's limit binds the drive only once `ENGINE-ROW-KERNEL` pays drive work from its source; drive supply is binary today (`_bmad-output/implementation-artifacts/deferred-work.md:211`).

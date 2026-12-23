@@ -23,7 +23,7 @@ Rewritten on 22 November 2026 as one current text against checkout `spec-drafts`
 
 Follows the delivered Springboard shape (a static base carrying one moving body on a prismatic slider, `elements/Springboard/SpringboardElementDeclaration.cs:41-42`, `:70`).
 
-- **Interfaces.** `ISliderElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:15`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`), and the thermal-node and expansion-binding contracts ENGINE-THERMAL adds.
+- **Interfaces.** `ISliderElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:20`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`), and the thermal-node and expansion-binding contracts ENGINE-THERMAL adds.
 - **Bodies.** Body 0 static (the sleeve and the guide). Body 1 dynamic (the rod), carried on slider 0 whose axis is the part's local X. Origin on the floor under the middle of the rod.
 - **Colliders (metres).**
 

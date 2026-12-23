@@ -15,21 +15,21 @@
 
 ## 2. Declaration
 
-Delivered declaration: `elements/BowlingBall/BowlingBallElementDeclaration.cs`; scene `elements/BowlingBall/bowling.tscn`. Interfaces (`BowlingBallElementDeclaration.cs:12`): `IMechanicalElement`, `ISceneGeometryElement`, `IAmbientLoadElement`, `IAirflowReceiverElement` (the same four as the Basketball; symbols cited in [CAT-001 §2](CAT-001-ball.md#2-declaration)). It has the Basketball's declaration shape and differs only in declared values and in having no seam.
+Delivered declaration: `elements/BowlingBall/BowlingBallElementDeclaration.cs`; scene `elements/BowlingBall/bowling.tscn`. Interfaces (`BowlingBallElementDeclaration.cs:12`): `ITargetClassElement`, `ISceneGeometryElement`, `IAmbientLoadElement`, `IAirflowReceiverElement` (the same four as the Basketball; symbols cited in [CAT-001 §2](CAT-001-ball.md#2-declaration)). It has the Basketball's declaration shape and differs only in declared values and in having no seam.
 
 | Item | Value and source |
 | --- | --- |
-| Body | One dynamic body (`KinematicMode.Dynamic`, `:48`; footprint 1 body, 1 moving, no constraints, `:28`). A zero-parameter generic instance. |
+| Body | One dynamic body (`KinematicMode.Dynamic`, `:47`; footprint 1 body, 1 moving, no constraints, `:28`). A zero-parameter generic instance. |
 | Collider | Baked from the scene (the declaration states none): one sphere, radius 0.28 m (`bowling.tscn:12`–`13`, node `col_0_0`, `:22`). |
 | Mass and moments | 4 kg; centre of mass at the origin; principal moments 0.12544 kg·m² on each axis (0.4 × 4 × 0.28²); identity principal frame; gravity (0, −9.81, 0) m/s² (`:53`–`59`). |
-| Material (f32) | restitution 0.14, friction 0.3, rolling resistance 0.03, bounce threshold 0.1 m/s (`:40`). Owner decision 9 October 2026: game scale, smaller than the Basketball. |
-| Ambient load | Linear drag 0.04 1/s on body 0, zero world acceleration, no gas inventory (`:61`–`62`): not buoyant. The compiled drag follows the scene's atmosphere preset: 0.04 1/s in Standard, 0 in Vacuum (`BalloonTests.ExistingBallsHaveAmbientDragOnlyInStandardAndRestoreTheirEnvironment`, `CuriousContraptions.tests/BalloonTests.cs:171`, row `bowling`). The mass frame's own `linearDrag` is 0 (`:58`). |
+| Material (f32) | restitution 0.14, friction 0.3, rolling resistance 0.03, bounce threshold 0.1 m/s (`:39`). Owner decision 9 October 2026: game scale, smaller than the Basketball. |
+| Ambient load | Linear drag 0.04 1/s on body 0, zero world acceleration, no gas inventory (`:61`–`62`): not buoyant. The compiled drag follows the scene's atmosphere preset: 0.04 1/s in Standard, 0 in Vacuum (`BalloonTests.ExistingBallsHaveAmbientDragOnlyInStandardAndRestoreTheirEnvironment`, `CuriousContraptions.tests/BalloonTests.cs:216`, row `bowling`). The mass frame's own `linearDrag` is 0 (`:58`). |
 | Airflow receiver | One receiver on collider 0, `AirflowSampling.ColliderNormalized`, four samples at (0, ±0.5, 0) and (0, 0, ±0.5) of the collider, weight 0.25 each (`:32`–`35`). |
 | Target class | Carries the `capture-payload` target class (`ITargetClassElement.TargetClasses`, `:50`). |
 | Parameters | none (`Parameters: []`, `:26`). No editor panel; a record carrying any parameter or material is refused. |
-| Ports, events, stores, signal/supply/electrical nodes, anchors | none (`Ports`, `:30`; `Events`, `:44`; `AnchorPoints`, `:64`; `SupportedDomains` is Mechanical only, `:46`). |
+| Ports, events, stores, signal/supply/electrical nodes, anchors | none (`Ports`, `:30`; `Events`, `:43`; `AnchorPoints`, `:64`; `SupportedDomains` is Mechanical only, `:45`). |
 | Presentation | Pick radius 0.4 m, `PresentationAxes.None`, no bindings of any kind (`:14`–`15`). |
-| Catalogue | id `bowling`, title Bowling ball, category Motion, palette order 10, colour (0.27, 0.39, 0.61) = Bowling ball `#45639c` (`DESIGN.md:225`), icon `res://elements/BowlingBall/icon.svg`, scene `res://elements/BowlingBall/bowling.tscn` (`:17`–`26`). |
+| Catalogue | id `bowling`, title Bowling ball, category Motion, palette order 10, colour (0.27, 0.39, 0.61) = Bowling ball `#45639c` (`docs/design/visual-and-ux-design.md:92`), icon `res://elements/BowlingBall/icon.svg`, scene `res://elements/BowlingBall/bowling.tscn` (`:17`–`26`). |
 
 At a glance: the only delivered ball with no seam or band, plain blue. The absence of a band separates it from the Basketball and from every banded ball of the presets family; it is also smaller than the Basketball (0.56 m against 0.68 m across).
 
@@ -39,8 +39,8 @@ Probe of 22 November 2026. Each row cites the symbol and an existing test, or th
 
 | Capability | Status | Symbol | Test or owner |
 | --- | --- | --- | --- |
-| Dynamic sphere contact with restitution | present | `WorkshopCollisionKernels.CollideSpherePlane`, `CollideBoxSphere` (`CuriousContraptions.Simulation/WorkshopCollisionKernels.cs:325`, `:349`) | `WorkshopPhysicsEngineTests.DroppedBowlingBallBarelyReboundsAndRestsAtItsOwnRadius` |
-| Rolling resistance and ambient drag | present | `ContactRowAssembly.RollingBlock` (`CuriousContraptions.Simulation/Rows/ContactRowAssembly.cs:310`); `ApplyAmbientLoads` (`CuriousContraptions.Simulation/WorkshopPhysicsEngine.Gas.cs:95`) | `WorkshopBowlingTests.DeclaredDragAndRollingResistanceCompileIntoTheBodyAndMaterialRecordsAndOnlyBallsCarryACoefficient`; `WorkshopPhysicsLawTests.EachBallRollingAt0Point7DeceleratesAtTheRollingLawAndRestsWithoutBackwardTravel` |
+| Dynamic sphere contact with restitution | present | `WorkshopCollisionKernels.CollideSpherePlane`, `CollideBoxSphere` (`CuriousContraptions.Simulation/WorkshopCollisionKernels.cs:293`, `:319`) | `WorkshopPhysicsEngineTests.DroppedBowlingBallBarelyReboundsAndRestsAtItsOwnRadius` |
+| Rolling resistance and ambient drag | present | `ContactRowAssembly.RollingBlock` (`CuriousContraptions.Simulation/Rows/ContactRowAssembly.cs:317`); `ApplyAmbientLoads` (`CuriousContraptions.Simulation/WorkshopPhysicsEngine.Gas.cs:119`) | `WorkshopBowlingTests.DeclaredDragAndRollingResistanceCompileIntoTheBodyAndMaterialRecordsAndOnlyBallsCarryACoefficient`; `WorkshopPhysicsLawTests.EachBallRollingAt0Point7DeceleratesAtTheRollingLawAndRestsWithoutBackwardTravel` |
 | Mass-dependent momentum transfer | present | the shared contact rows solved by the island kernel (`CuriousContraptions.Simulation/Rows/ContactRowAssembly.cs`, `IslandKernel.cs`) | `WorkshopPhysicsEngineTests.RollingStrikeTopplesTheDominoOnlyWithTheHeavierMass`; `TheTwoLaneSetupSeparatesTheBallKindsAndBothStruckBallsComeToRest` |
 | Target class read by other parts' sensors | present | `CompiledIdentityMap.BodyClasses` (`engine/gpu/CompiledIdentityMap.cs:99`); `BodyTargetSet.Contains` (`CuriousContraptions.Abstractions/ContactWorkDeclarationValues.cs:55`) | `CapabilityTargetClassTests.TheReceiverCapturesTheCapturePayloadClassAndNotAClasslessWeight`; `PayloadInstanceTests.AReceiverCapturesEitherKindAndAShiftedMissNever` |
 | Loading a hinged beam by impact | present | `CuriousContraptions.Simulation/Rows/JointRowAssembly.cs` | `ImpactLeverTests.AlignedBowlingBallImpact_FlingsPayloadUpward` |
@@ -63,7 +63,7 @@ The package is declaration data and art. It has no script, callback, update loop
 | --- | --- | --- | --- | --- |
 | `Visual/Visual_Sphere` (`:19`) | sphere, radius 0.28 m | solid | `col_0_0`, sphere 0.28 m | body 0 pose |
 
-No presentation binding exists, so nothing is animated. The hand table agrees (`CuriousContraptions.tests/VisibleSolidColliderTests.cs:128`).
+No presentation binding exists, so nothing is animated. The hand table agrees (`CuriousContraptions.tests/VisibleSolidColliderTests.cs:142`).
 
 **Generic laws.**
 
@@ -79,7 +79,7 @@ No presentation binding exists, so nothing is animated. The hand table agrees (`
 
 **Collider count.** One, the minimum.
 
-**Performance fitness.** One primitive on one body. Tunnelling is excluded by the engine's speculative sphere contact (`AdvanceSpeculativeSphereContact`, `WorkshopCollisionKernels.cs:1940`) and the committed speed limit of 64 m/s ([Physics Core §7, Max Speeds](../../design/physics-core-and-soa.md#game-grade-envelope)), proven for both ball kinds at 40 m/s by `PayloadInstanceTests.APayloadDrivenIntoTheBenchAtFortyMetresPerSecondNeverTunnels`. The part has no sensor or region. A resting ball sleeps with its island under `ENGINE-ISLANDS-SLEEP`'s general rule (delivered, `f28772b1`; [Physics Core §5.3](../../design/physics-core-and-soa.md#sleep-rule)) and then costs no mechanical solver time; the part adds no sleep rule.
+**Performance fitness.** One primitive on one body. Tunnelling is excluded by the engine's speculative sphere contact (`AdvanceSpeculativeSphereContact`, `WorkshopCollisionKernels.cs:1900`) and the committed speed limit of 64 m/s ([Physics Core §7, Max Speeds](../../design/physics-core-and-soa.md#game-grade-envelope)), proven for both ball kinds at 40 m/s by `PayloadInstanceTests.APayloadDrivenIntoTheBenchAtFortyMetresPerSecondNeverTunnels`. The part has no sensor or region. A resting ball sleeps with its island under `ENGINE-ISLANDS-SLEEP`'s general rule (delivered, `f28772b1`; [Physics Core §5.3](../../design/physics-core-and-soa.md#sleep-rule)) and then costs no mechanical solver time; the part adds no sleep rule.
 
 ## 4. Legacy harvest
 

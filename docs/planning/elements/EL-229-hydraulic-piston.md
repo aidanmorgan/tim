@@ -18,7 +18,7 @@
 
 Nearest delivered shape: the Linear pusher's slider and rod (`elements/LinearPusher/LinearPusherElementDeclaration.cs:28`), with the supplied drive replaced by liquid pressure.
 
-- **Interfaces.** `ISliderElement` (`MechanicalContracts.cs:15`), `ISceneGeometryElement` (`SceneGeometry.cs:10`), and the liquid store declaration on the one fluid port contract (today `IFluidElement`, `FluidContracts.cs:5`, which `ENGINE-GAS-NETWORK` reshapes), as [EL-001](EL-001-finite-reservoir.md) section 2.
+- **Interfaces.** `ISliderElement` (`MechanicalContracts.cs:20`), `ISceneGeometryElement` (`SceneGeometry.cs:10`), and the liquid store declaration on the one fluid port contract (today `IFluidElement`, `FluidContracts.cs:5`, which `ENGINE-GAS-NETWORK` reshapes), as [EL-001](EL-001-finite-reservoir.md) section 2.
 - **Cylinder (body 0, static).** Upright clear barrel, outer radius 0.16 m, height 0.8 m, on a base 0.5 × 0.1 × 0.5 m.
 - **Rod and tray (body 1).** Piston head inside the barrel, rod of radius 0.04 m, and a tray 0.7 × 0.06 × 0.7 m with 0.08 m lips on top; mass 0.5 kg. Slider along +Y, limits 0 to 0.5 m, no spring, no drive.
 - **Chamber.** A store under the piston head with bore area 0.05 m² (radius 0.126 m); its capacity is bound to the rod coordinate, area × rod travel, 0 to 0.025 m³ (EL-001 L4 and LG4). Liquid entering raises the rod; the load pushing down expels it. The store is also a thermal node (owner decision 20; EL-001 L2): it starts empty at the ambient temperature of the thermal conventions; the node is `ENGINE-THERMAL`'s and no row here reads it.
