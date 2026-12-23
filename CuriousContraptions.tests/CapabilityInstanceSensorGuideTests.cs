@@ -137,10 +137,11 @@ public sealed class CapabilityInstanceSensorGuideTests
     /// admission refuses the goal and it is never solved; with both sensors it is refused as ambiguous. Failure: an admitted goal that
     /// can never be solved, or a goal that silently binds the first listed sensor.</summary>
     [Theory]
-    [InlineData(new[] { 0 }, CaptureInstallation.Installed)]
-    [InlineData(new[] { 1 }, CaptureInstallation.FrameIsNotTarget)]
-    [InlineData(new[] { 0, 1 }, CaptureInstallation.AmbiguousSensor)]
-    public void ACapturedGoalIsAdmittedOnlyWhenItsOwnersOneSensorRidesTheGoalTarget(int[] frames, CaptureInstallation expected)
+    [InlineData(new[] { 0 }, CaptureInstallation.Installed, null)]
+    [InlineData(new[] { 1 }, CaptureInstallation.FrameIsNotTarget, AdmissionRefusal.CaptureFrameIsNotGoalTarget)]
+    [InlineData(new[] { 0, 1 }, CaptureInstallation.AmbiguousSensor, AdmissionRefusal.AmbiguousCaptureSensor)]
+    public void ACapturedGoalIsAdmittedOnlyWhenItsOwnersOneSensorRidesTheGoalTarget(int[] frames, CaptureInstallation expected,
+        AdmissionRefusal? refusal)
     {
         var entry = RigWithSensorsOn(frames);
         var (physics, ports) = Install(entry);
@@ -154,9 +155,13 @@ public sealed class CapabilityInstanceSensorGuideTests
             var compiled = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction with { Puzzle = default }, new(1, 2));
             var identities = construction.Instances.Identities;
             Assert.Equal(expected, WorkshopGoalEvaluator.Installation(goal, identities, compiled, out var pair));
-            if (expected == CaptureInstallation.Installed) PuzzleDefinitionReader.CheckCapture(construction, compiled, "test");
-            else Assert.StartsWith("Puzzle 'test', field 'goal'",
-                Assert.Throws<InvalidDataException>(() => PuzzleDefinitionReader.CheckCapture(construction, compiled, "test")).Message);
+            if (refusal is null) PuzzleDefinitionReader.CheckCapture(construction, compiled, "test");
+            else
+            {
+                var refused = Assert.Throws<InvalidDataException>(() => PuzzleDefinitionReader.CheckCapture(construction, compiled, "test"));
+                Assert.StartsWith("Puzzle 'test', field 'goal'", refused.Message);
+                Assert.Equal(refusal, Assert.IsType<AdmissionRefusedException>(refused.InnerException).Reason);
+            }
             if (expected == CaptureInstallation.AmbiguousSensor) return;
 
             // The ball at rest in the volume for 0.5 s, more than twice the dwell.

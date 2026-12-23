@@ -182,7 +182,8 @@ internal static class PuzzleDefinitionReader
     /// <see cref="WorkshopGoalEvaluator.Installation"/>), refused like this reader's other goal checks.</summary>
     internal static void CheckCapture(WorkshopConstruction complete, IPhysicsSceneDeclaration scene, string where)
     {
-        var reason = WorkshopGoalEvaluator.Installation(complete.Puzzle.Goal, complete.Instances.Identities, scene, out _) switch
+        var installation = WorkshopGoalEvaluator.Installation(complete.Puzzle.Goal, complete.Instances.Identities, scene, out _);
+        var reason = installation switch
         {
             CaptureInstallation.Installed => null,
             CaptureInstallation.NoSensor => "the goal owner declares no capture sensor",
@@ -191,7 +192,9 @@ internal static class PuzzleDefinitionReader
             CaptureInstallation.BodyNotAdmitted => "owners do not declare capture of this payload",
             _ => throw new ArgumentOutOfRangeException(nameof(scene), "Undefined capture installation."),
         };
-        if (reason is not null) throw PuzzleContentReader.Invalid(where, "goal", reason);
+        if (reason is not null)
+            throw PuzzleContentReader.Invalid(where, "goal", reason,
+                WorkshopGoalEvaluator.Refusal(installation) is { } refused ? new AdmissionRefusedException(refused) : null);
     }
 
     internal static void CheckIntegrity(WorkshopConstruction complete, string where)

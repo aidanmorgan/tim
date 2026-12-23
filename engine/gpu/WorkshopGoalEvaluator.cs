@@ -73,6 +73,16 @@ public static class WorkshopGoalEvaluator
             ? CaptureInstallation.Installed : CaptureInstallation.BodyNotAdmitted;
     }
 
+    /// <summary>The typed admission refusal of an installation whose owner's declared sensors could never satisfy the goal (several,
+    /// or one riding another body); none when the goal is installed, or when no sensor or no admitted body is present yet.</summary>
+    public static AdmissionRefusal? Refusal(CaptureInstallation installation) => installation switch
+    {
+        CaptureInstallation.AmbiguousSensor => AdmissionRefusal.AmbiguousCaptureSensor,
+        CaptureInstallation.FrameIsNotTarget => AdmissionRefusal.CaptureFrameIsNotGoalTarget,
+        CaptureInstallation.Installed or CaptureInstallation.NoSensor or CaptureInstallation.BodyNotAdmitted => null,
+        _ => throw new ArgumentOutOfRangeException(nameof(installation), "Undefined capture installation."),
+    };
+
     internal static ActivationTime? Integrity(WorkshopGoal goal, PhysicsIntegrityRead integrity, CompiledIdentityMap identities) =>
         goal.Integrity is { } selector && identities.TryIntegrity(selector, out var selected) &&
         integrity.TryGet(selected, out var broken) && broken.Phase == IntegrityPhase.Broken

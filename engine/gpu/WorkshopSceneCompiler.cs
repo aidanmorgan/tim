@@ -76,14 +76,7 @@ public static class WorkshopSceneCompiler
     {
         var goal = construction.Puzzle.Goal;
         if (goal.Kind != WorkshopGoalKind.Captured) return;
-        AdmissionRefusal? reason = WorkshopGoalEvaluator.Installation(goal, construction.Instances.Identities, physics, out _) switch
-        {
-            CaptureInstallation.AmbiguousSensor => AdmissionRefusal.AmbiguousCaptureSensor,
-            CaptureInstallation.FrameIsNotTarget => AdmissionRefusal.CaptureFrameIsNotGoalTarget,
-            CaptureInstallation.Installed or CaptureInstallation.NoSensor or CaptureInstallation.BodyNotAdmitted => null,
-            _ => throw new ArgumentOutOfRangeException(nameof(construction), "Undefined capture installation."),
-        };
-        if (reason is { } refused)
+        if (WorkshopGoalEvaluator.Refusal(WorkshopGoalEvaluator.Installation(goal, construction.Instances.Identities, physics, out _)) is { } refused)
             throw new WorkshopEditRejectedException(WorkshopEditRejection.PuzzleSettings,
                 "The goal's receiver could never capture: it has several capture volumes, or its volume rides another of its parts.",
                 new AdmissionRefusedException(refused));

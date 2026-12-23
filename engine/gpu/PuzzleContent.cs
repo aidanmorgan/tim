@@ -68,6 +68,7 @@ internal static class PuzzleContentReader
         return value.GetString()!;
     }
 
-    internal static InvalidDataException Invalid(string puzzle, string field, string reason) =>
-        new($"Puzzle '{puzzle}', field '{field}': {reason}.");
+    /// <summary>A content refusal; <paramref name="cause"/> carries a typed reason when the refused rule has one.</summary>
+    internal static InvalidDataException Invalid(string puzzle, string field, string reason, Exception? cause = null) =>
+        new($"Puzzle '{puzzle}', field '{field}': {reason}.", cause);
 }
