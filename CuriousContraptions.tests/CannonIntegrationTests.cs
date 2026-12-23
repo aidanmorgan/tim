@@ -226,10 +226,10 @@ public sealed class CannonIntegrationTests
         var battery = PlacedParts.Battery(new(4), -7, 3, 0);
         var wires = new List<WorkshopConnection>
         {
-            new(new(4), PortId.Supply, new(3), PortId.PowerIn, WorkshopConnectionDomain.Electrical),
-            new(new(3), PortId.ActivationOut, new(1), PortId.ActivationIn, WorkshopConnectionDomain.Activation)
+            new(new(4), new PortId("Supply"), new(3), new PortId("PowerIn"), WorkshopConnectionDomain.Electrical),
+            new(new(3), new PortId("ActivationOut"), new(1), new PortId("ActivationIn"), WorkshopConnectionDomain.Activation)
         };
-        if (powered) wires.Add(new(new(4), PortId.Supply, new(1), PortId.PowerIn, WorkshopConnectionDomain.Electrical));
+        if (powered) wires.Add(new(new(4), new PortId("Supply"), new(1), new PortId("PowerIn"), WorkshopConnectionDomain.Electrical));
         return new(new(2), WorkshopCadenceSettings.Default(), new(cannon, ball, clock, battery), Connections: new(wires.ToArray()));
     }
 
@@ -252,13 +252,13 @@ public sealed class CannonIntegrationTests
                 Part("delay", 5, new(-5f, 6f, -2f), Quaternion.Identity),
                 Part("latch", 6, new(3f, 5f, 2f), Quaternion.Identity),
                 Part("powered_gate", 7, new(0f, 3.8f, 0f), vertical)), Connections: new(
-                    new(new(4), PortId.Supply, new(1), PortId.PowerIn, WorkshopConnectionDomain.Electrical),
-                    new(new(4), PortId.Supply, new(3), PortId.PowerIn, WorkshopConnectionDomain.Electrical),
-                    new(new(4), PortId.Supply, new(6), PortId.PowerIn, WorkshopConnectionDomain.Electrical),
-                    new(new(3), PortId.ActivationOut, new(1), PortId.ActivationIn, WorkshopConnectionDomain.Activation),
-                    new(new(3), PortId.ActivationOut, new(5), PortId.ActivationIn, WorkshopConnectionDomain.Activation),
-                    new(new(5), PortId.ActivationOut, new(6), PortId.SetIn, WorkshopConnectionDomain.Activation),
-                    new(new(6), PortId.Supply, new(7), PortId.PowerIn, WorkshopConnectionDomain.Electrical)));
+                    new(new(4), new PortId("Supply"), new(1), new PortId("PowerIn"), WorkshopConnectionDomain.Electrical),
+                    new(new(4), new PortId("Supply"), new(3), new PortId("PowerIn"), WorkshopConnectionDomain.Electrical),
+                    new(new(4), new PortId("Supply"), new(6), new PortId("PowerIn"), WorkshopConnectionDomain.Electrical),
+                    new(new(3), new PortId("ActivationOut"), new(1), new PortId("ActivationIn"), WorkshopConnectionDomain.Activation),
+                    new(new(3), new PortId("ActivationOut"), new(5), new PortId("ActivationIn"), WorkshopConnectionDomain.Activation),
+                    new(new(5), new PortId("ActivationOut"), new(6), new PortId("SetIn"), WorkshopConnectionDomain.Activation),
+                    new(new(6), new PortId("Supply"), new(7), new PortId("PowerIn"), WorkshopConnectionDomain.Electrical)));
         await using var h = await WorkshopIntegrationHarness.Running(construction);
         var blade = construction.Instances.Identities[new(7)].Sliders[0].Body;
         Assert.True(h.Committed.Bodies.TryGet(blade, out var closed));
@@ -312,9 +312,9 @@ public sealed class CannonIntegrationTests
         var construction = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(),
             new(cannon, ball, PlacedParts.Clock(new(3), -4f, 3f, 0f, 0f, 0f, 0f, 1f, .1f),
                 PlacedParts.Battery(new(4), -7f, 3f, 0f)), Connections: new(
-                new(new(4), PortId.Supply, new(1), PortId.PowerIn, WorkshopConnectionDomain.Electrical),
-                new(new(4), PortId.Supply, new(3), PortId.PowerIn, WorkshopConnectionDomain.Electrical),
-                new(new(3), PortId.ActivationOut, new(1), PortId.ActivationIn, WorkshopConnectionDomain.Activation)));
+                new(new(4), new PortId("Supply"), new(1), new PortId("PowerIn"), WorkshopConnectionDomain.Electrical),
+                new(new(4), new PortId("Supply"), new(3), new PortId("PowerIn"), WorkshopConnectionDomain.Electrical),
+                new(new(3), new PortId("ActivationOut"), new(1), new PortId("ActivationIn"), WorkshopConnectionDomain.Activation)));
         await using var h = await WorkshopIntegrationHarness.Running(construction);
         var charged = false;
         var seated = false;
@@ -442,14 +442,14 @@ public sealed class CannonIntegrationTests
             Part("delay", 6, -5, 6, -2), Part("latch", 7, 3, 5, 2), Part("powered_gate", 8, feederX, 8, 0, 90));
         var wires = new List<WorkshopConnection>
         {
-            new(new(4), PortId.Supply, new(1), PortId.PowerIn, WorkshopConnectionDomain.Electrical),
-            new(new(4), PortId.Supply, new(5), PortId.PowerIn, WorkshopConnectionDomain.Electrical),
-            new(new(4), PortId.Supply, new(7), PortId.PowerIn, WorkshopConnectionDomain.Electrical),
-            new(new(5), PortId.ActivationOut, new(1), PortId.ActivationIn, WorkshopConnectionDomain.Activation),
-            new(new(5), PortId.ActivationOut, new(6), PortId.ActivationIn, WorkshopConnectionDomain.Activation),
-            new(new(6), PortId.ActivationOut, new(7), PortId.SetIn, WorkshopConnectionDomain.Activation)
+            new(new(4), new PortId("Supply"), new(1), new PortId("PowerIn"), WorkshopConnectionDomain.Electrical),
+            new(new(4), new PortId("Supply"), new(5), new PortId("PowerIn"), WorkshopConnectionDomain.Electrical),
+            new(new(4), new PortId("Supply"), new(7), new PortId("PowerIn"), WorkshopConnectionDomain.Electrical),
+            new(new(5), new PortId("ActivationOut"), new(1), new PortId("ActivationIn"), WorkshopConnectionDomain.Activation),
+            new(new(5), new PortId("ActivationOut"), new(6), new PortId("ActivationIn"), WorkshopConnectionDomain.Activation),
+            new(new(6), new PortId("ActivationOut"), new(7), new PortId("SetIn"), WorkshopConnectionDomain.Activation)
         };
-        if (suppliedGate) wires.Add(new(new(7), PortId.Supply, new(8), PortId.PowerIn, WorkshopConnectionDomain.Electrical));
+        if (suppliedGate) wires.Add(new(new(7), new PortId("Supply"), new(8), new PortId("PowerIn"), WorkshopConnectionDomain.Electrical));
         var construction = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(), parts, Connections: new(wires.ToArray()));
         await using var h = await WorkshopIntegrationHarness.Running(construction);
         await h.Advance(1440); // twelve-second stall guard; authored clock/delay periods remain unchanged

@@ -7,6 +7,7 @@ namespace CuriousContraptions.Elements.LinearPusher;
 
 public sealed class LinearPusherElementDeclaration : ISliderElement, ISupplyElement, ISceneGeometryElement, IClippedExtrusionElement
 {
+    private static readonly PortId PowerIn = new("PowerIn");
     private static readonly Quaternion AxialFrame = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, -MathF.PI / 2f);
     public ElementMetadata Metadata => new(Id: "linear_pusher", ElementCategory.Power, "Linear pusher",
         "Separate extend and retract commands move the head. Both commands, no command, or lost power lock its current position.",
@@ -40,11 +41,11 @@ public sealed class LinearPusherElementDeclaration : ISliderElement, ISupplyElem
         [new(new(CoordinateKind.Prismatic, 0), new(1), new(0), new(1), -.25f, 0f, new(.06f))];
     public IReadOnlyList<PortDescriptor> Ports =>
     [
-        new(PortId.PowerIn, SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("PowerIn", SocketGlyph.Power), null, new(-.45f, -.4f, .5f), Vector3.UnitZ),
-        new(new("ExtendIn"), SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("Extend", SocketGlyph.Extend), null, new(.15f, -.4f, .5f), Vector3.UnitZ),
-        new(new("RetractIn"), SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("Retract", SocketGlyph.Retract), null, new(.55f, -.4f, .5f), Vector3.UnitZ),
-        new(new("RetractedOut"), SimulationDomain.Electrical, PortDirection.Output, PortRole.Supply, new("Retracted", SocketGlyph.Retracted), null, new(-.45f, .4f, .45f), Vector3.UnitZ),
-        new(new("ExtendedOut"), SimulationDomain.Electrical, PortDirection.Output, PortRole.Supply, new("Extended", SocketGlyph.Extended), null, new(.45f, .4f, .45f), Vector3.UnitZ)
+        new(PowerIn, SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("PowerIn", "res://elements/LinearPusher/socket_power.svg"), null, new(-.45f, -.4f, .5f), Vector3.UnitZ),
+        new(new("ExtendIn"), SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("Extend", "res://elements/LinearPusher/socket_extend.svg"), null, new(.15f, -.4f, .5f), Vector3.UnitZ),
+        new(new("RetractIn"), SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("Retract", "res://elements/LinearPusher/socket_retract.svg"), null, new(.55f, -.4f, .5f), Vector3.UnitZ),
+        new(new("RetractedOut"), SimulationDomain.Electrical, PortDirection.Output, PortRole.Supply, new("Retracted", "res://elements/LinearPusher/socket_retracted.svg"), null, new(-.45f, .4f, .45f), Vector3.UnitZ),
+        new(new("ExtendedOut"), SimulationDomain.Electrical, PortDirection.Output, PortRole.Supply, new("Extended", "res://elements/LinearPusher/socket_extended.svg"), null, new(.45f, .4f, .45f), Vector3.UnitZ)
     ];
     public SupplyGraphDescriptor SupplyGraph => new(
         [new SupplyJunctionDescriptor(new("power")),
@@ -55,7 +56,7 @@ public sealed class LinearPusherElementDeclaration : ISliderElement, ISupplyElem
         [new(new(new("power"), SupplyTerminal.Output), new(new("motor"), SupplyTerminal.PowerIn)),
          new(new(new("power"), SupplyTerminal.Output), new(new("lower"), SupplyTerminal.PowerIn)),
          new(new(new("power"), SupplyTerminal.Output), new(new("upper"), SupplyTerminal.PowerIn))],
-        [new(PortId.PowerIn, new(new("power"), SupplyTerminal.PowerIn)),
+        [new(PowerIn, new(new("power"), SupplyTerminal.PowerIn)),
          new(new("ExtendIn"), new(new("positive"), SupplyTerminal.PowerIn)),
          new(new("RetractIn"), new(new("negative"), SupplyTerminal.PowerIn)),
          new(new("RetractedOut"), new(new("lower"), SupplyTerminal.Output)),

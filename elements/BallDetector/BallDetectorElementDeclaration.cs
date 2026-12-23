@@ -13,6 +13,7 @@ namespace CuriousContraptions.Elements.BallDetector;
 /// engine-hollow-shapes.</summary>
 public sealed class BallDetectorElementDeclaration : IMechanicalElement, ISignalElement, ISceneGeometryElement
 {
+    private static readonly PortId ActivationOut = new("ActivationOut");
     public ElementPresentation Presentation => new(1.15f, PresentationAxes.None,
         [
             new("Visual/Visual_Indicator", PresentationProperty.AlbedoRed, PresentationDriver.Event, PresentationValueMapping.Identity, 85f / 255f, 247f / 255f, PresentationCurve.SmoothStep, .35f, PresentationOverlap.Replace, 0f, Event: SimulationEventKind.Passage, SignalNode: new("signal")),
@@ -35,7 +36,7 @@ public sealed class BallDetectorElementDeclaration : IMechanicalElement, ISignal
 
     public IReadOnlyList<PortDescriptor> Ports =>
     [
-        new(PortId.ActivationOut, SimulationDomain.Signal, PortDirection.Output, PortRole.ActivationOut, new("ActivationOut", SocketGlyph.Text), PortSignalKind.Pulse, new Vector3(0f, 1.12f, 0f), Vector3.UnitY)
+        new(ActivationOut, SimulationDomain.Signal, PortDirection.Output, PortRole.ActivationOut, new("ActivationOut"), PortSignalKind.Pulse, new Vector3(0f, 1.12f, 0f), Vector3.UnitY)
     ];
 
     /// <summary>The detector's documented contact material (CAT-002 §2): restitution 0.15, friction 0.3, threshold 0.1 m/s.</summary>
@@ -69,6 +70,6 @@ public sealed class BallDetectorElementDeclaration : IMechanicalElement, ISignal
     public IReadOnlyList<SignalEdge> SignalEdges => [];
     public IReadOnlyList<SignalPortBinding> SignalPorts =>
     [
-        new(PortId.ActivationOut, new(new("signal"), SignalTerminal.Output))
+        new(ActivationOut, new(new("signal"), SignalTerminal.Output))
     ];
 }

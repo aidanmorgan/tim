@@ -31,7 +31,7 @@ public sealed class RetentionCompositionTests
             new(new(7), new(CoordinateKind.Prismatic, 1), new(21))];
         SignalNodeDescriptor[] signals = [new SignalPhysicalRequestDescriptor(new("z_request"), LocalPhysicalRequestTarget.ForRetention(new(31)), PhysicalRequestOperation.Release),
             new SignalPhysicalRequestDescriptor(new("a_request"), LocalPhysicalRequestTarget.ForRetention(new(7)), PhysicalRequestOperation.Release)];
-        var input = source.Ports.Single(p => p.Id == PortId.ActivationIn);
+        var input = source.Ports.Single(p => p.Id == new PortId("ActivationIn"));
         var binding = source.Presentation.Bindings[0];
         return source with {
             Metadata = source.Metadata with { Id = "unfamiliar_dual_store" },
@@ -72,10 +72,10 @@ public sealed class RetentionCompositionTests
             PlacedParts.Battery(new(1), -10, 10, 0), PlacedParts.Battery(new(2), 10, 10, 0, enabled: ElectricalEnable.Disabled),
             Clock(3, -6), Clock(4, 6), WorkshopInput.Generic(RuntimeTestServices.Bundle, new(entry.Metadata.Id), new(5), 0, 10, 0, 0, 0, 0, 1)),
             Connections: new(
-                new WorkshopConnection(new(1), PortId.Supply, new(3), PortId.PowerIn, WorkshopConnectionDomain.Electrical),
-                new(new(2), PortId.Supply, new(4), PortId.PowerIn, WorkshopConnectionDomain.Electrical),
-                new(new(3), PortId.ActivationOut, new(5), new PortId("FirstIn"), WorkshopConnectionDomain.Activation),
-                new(new(4), PortId.ActivationOut, new(5), new PortId("SecondIn"), WorkshopConnectionDomain.Activation)));
+                new WorkshopConnection(new(1), new PortId("Supply"), new(3), new PortId("PowerIn"), WorkshopConnectionDomain.Electrical),
+                new(new(2), new PortId("Supply"), new(4), new PortId("PowerIn"), WorkshopConnectionDomain.Electrical),
+                new(new(3), new PortId("ActivationOut"), new(5), new PortId("FirstIn"), WorkshopConnectionDomain.Activation),
+                new(new(4), new PortId("ActivationOut"), new(5), new PortId("SecondIn"), WorkshopConnectionDomain.Activation)));
         await harness.Require(WorkshopCommandKind.Construct, bench);
         var initial = harness.Committed.Presentation.Retentions.ToArray();
         Assert.Equal(2, initial.Length);

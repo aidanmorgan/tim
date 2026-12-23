@@ -14,9 +14,9 @@ public sealed class MemoryGuardTests
     private static readonly double Half45 = Math.Sqrt(.5);
 
     private static WorkshopConnection Signal(GpuBodyId source, GpuBodyId target, PortId input = default) =>
-        new(source, PortId.ActivationOut, target, input == default ? PortId.ActivationIn : input, WorkshopConnectionDomain.Activation);
+        new(source, new PortId("ActivationOut"), target, input == default ? new PortId("ActivationIn") : input, WorkshopConnectionDomain.Activation);
     private static WorkshopConnection Supply(GpuBodyId source, GpuBodyId target) =>
-        new(source, PortId.Supply, target, PortId.PowerIn, WorkshopConnectionDomain.Electrical);
+        new(source, new PortId("Supply"), target, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical);
     private static WorkshopConstruction Bench(IWorkshopInstance[] instances, params WorkshopConnection[] links) =>
         new(new(2), WorkshopCadenceSettings.Default(), new(instances), Connections: new(links));
 
@@ -226,8 +226,8 @@ public sealed class MemoryGuardTests
     {
         var bench = Bench([PlacedParts.Clock(SetClock, -3, 3, 0, 0, 0, 0, 1, 1f), PlacedParts.Clock(ResetClock, -3, 3, 3, 0, 0, 0, 1, 1.5f),
                 PlacedParts.Latch(Latch, 0, 3, 0, 0, 0, 0, 1), PlacedParts.Battery(LatchBattery, -6, 3, 0), PlacedParts.Lamp(LevelLamp, 3, 3, 0, 0, 0, 0, 1)],
-            Supply(LatchBattery, SetClock), Supply(LatchBattery, ResetClock), Signal(SetClock, Latch, PortId.SetIn),
-            Signal(ResetClock, Latch, PortId.ResetIn), Signal(Latch, LevelLamp));
+            Supply(LatchBattery, SetClock), Supply(LatchBattery, ResetClock), Signal(SetClock, Latch, new PortId("SetIn")),
+            Signal(ResetClock, Latch, new PortId("ResetIn")), Signal(Latch, LevelLamp));
         var network = WorkshopActivationCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, bench);
         var latchContact = network.Contacts.Single(c => c.Owner == Latch).Contact;
         await using var ring = await WorkshopIntegrationHarness.Running(bench);
@@ -257,7 +257,7 @@ public sealed class MemoryGuardTests
     {
         var bench = Bench([PlacedParts.Clock(SetClock, -3, 3, 0, 0, 0, 0, 1, 1f), PlacedParts.Latch(Latch, 0, 3, 0, 0, 0, 0, 1),
                 PlacedParts.Battery(LatchBattery, -6, 3, 0), PlacedParts.Lamp(LevelLamp, 3, 3, 0, 0, 0, 0, 1)],
-            Supply(LatchBattery, SetClock), Signal(SetClock, Latch, PortId.SetIn), Signal(SetClock, Latch, PortId.ResetIn),
+            Supply(LatchBattery, SetClock), Signal(SetClock, Latch, new PortId("SetIn")), Signal(SetClock, Latch, new PortId("ResetIn")),
             Signal(Latch, LevelLamp));
         var network = WorkshopActivationCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, bench);
         var latchContact = network.Contacts.Single(c => c.Owner == Latch).Contact;
@@ -285,8 +285,8 @@ public sealed class MemoryGuardTests
         var lamp = PlacedParts.Lamp(new(5), -3, 0, 0, 0, 0, 0, 1);
         var instances = new WorkshopInstances(latch, other, counter, delay, lamp);
         new WorkshopConnections(Signal(latch.Id, lamp.Id)).Validate(RuntimeTestServices.Core.Supply, instances);
-        foreach (var link in new[] { Signal(latch.Id, counter.Id), Signal(latch.Id, delay.Id), Signal(latch.Id, other.Id, PortId.SetIn),
-                     Signal(latch.Id, other.Id, PortId.ResetIn) })
+        foreach (var link in new[] { Signal(latch.Id, counter.Id), Signal(latch.Id, delay.Id), Signal(latch.Id, other.Id, new PortId("SetIn")),
+                     Signal(latch.Id, other.Id, new PortId("ResetIn")) })
             EditRefusal.Is(WorkshopEditRejection.LevelDrivesLevelInputOnly, () => new WorkshopConnections(link).Validate(RuntimeTestServices.Core.Supply, instances));
     }
 
@@ -334,18 +334,18 @@ public sealed class MemoryGuardTests
                 WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("ball"), new(20), 0, 3, 0, 0, 0, 0, 1),
                 WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("ball"), new(21), -12, (float)(plateY + .08 + .345 + 2), 0, 0, 0, 0, 1),
                 WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("ball"), new(22), 12, (float)(Floor + .34 + 3), 0, 0, 0, 0, 1)],
-            Signal(new(1), new(2)), Signal(new(1), new(3)), Signal(new(1), new(4)), Signal(new(1), new(5), PortId.SetIn),
+            Signal(new(1), new(2)), Signal(new(1), new(3)), Signal(new(1), new(4)), Signal(new(1), new(5), new PortId("SetIn")),
             Signal(new(5), new(6)), Supply(new(10), new(9)));
     }
 
     [Theory]
-    [InlineData(Flipped.Memory, ActivationNodeKind.StateLatch, true)]
-    [InlineData(Flipped.LevelLamp, ActivationNodeKind.LevelIndicator, false)]
+    [InlineData(Flipped.Memory, ActivationNodeKind.Memory, true)]
+    [InlineData(Flipped.LevelLamp, ActivationNodeKind.Level, false)]
     [InlineData(Flipped.Plate, ActivationNodeKind.ContactLoadSource, true)]
     [InlineData(Flipped.Switch, ActivationNodeKind.ContactSource, false)]
     [InlineData(Flipped.StickyLamp, ActivationNodeKind.StickyFirstInput, false)]
     [InlineData(Flipped.Delay, ActivationNodeKind.Timer, false)]
-    [InlineData(Flipped.Tally, ActivationNodeKind.Counter, false)]
+    [InlineData(Flipped.Tally, ActivationNodeKind.PulseCount, false)]
     [InlineData(Flipped.Passage, ActivationNodeKind.PassageSource, false)]
     [InlineData(Flipped.Oscillator, ActivationNodeKind.Oscillator, false)]
     public async Task ALatchedToClearFlipRequiresAMutableNodeAndItsRoutedLevel(Flipped owner, ActivationNodeKind kind, bool admitted)

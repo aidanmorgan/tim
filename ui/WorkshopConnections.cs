@@ -26,25 +26,12 @@ public partial class Workshop
     private static WorkshopButton SocketButton(WorkshopPort port, Action action, string prefix = "")
     {
         var presentation = port.Presentation;
-        var button = SignalButton(presentation.Glyph == SocketGlyph.Text ? prefix + presentation.Label : "", action);
+        var button = SignalButton(presentation.GlyphPath is null ? prefix + presentation.Label : "", action);
         button.TooltipText = presentation.Label;
         button.AccessibilityName = presentation.Label;
-        if (presentation.Glyph != SocketGlyph.Text)
+        if (presentation.GlyphPath is { } glyph)
         {
-            var asset = presentation.Glyph switch
-            {
-                SocketGlyph.Set => "socket_set",
-                SocketGlyph.Reset => "socket_reset",
-                SocketGlyph.First => "first_input",
-                SocketGlyph.Second => "second_input",
-                SocketGlyph.Power => "socket_power",
-                SocketGlyph.Extend => "extend_input",
-                SocketGlyph.Retract => "retract_input",
-                SocketGlyph.Extended => "extended_output",
-                SocketGlyph.Retracted => "retracted_output",
-                _ => throw new ArgumentOutOfRangeException(nameof(port), "Undefined socket glyph.")
-            };
-            button.Icon = WorkshopIcons.Pictogram(asset);
+            button.Icon = WorkshopIcons.Element(glyph);
             button.IconAlignment = HorizontalAlignment.Center;
             button.AddThemeConstantOverride("icon_max_width", 28);
         }

@@ -36,12 +36,12 @@ public sealed class SupplyLogicNodeTests
         return source with
         {
             Metadata = source.Metadata with { Id = Kind.Value },
-            Ports = [.. source.Ports.Where(port => port.Id == PortId.PowerIn || port.Id == PortId.Supply),
-                .. sockets.Select((id, i) => template with { Id = id, Presentation = new(id.Value, SocketGlyph.Text),
+            Ports = [.. source.Ports.Where(port => port.Id == new PortId("PowerIn") || port.Id == new PortId("Supply")),
+                .. sockets.Select((id, i) => template with { Id = id, Presentation = new(id.Value),
                     LocalPosition = new(-.94f, .35f - .7f * i / Math.Max(1, count - 1), 0f) })],
             Electrical = new(new SupplyGraphDescriptor(
                 [new SupplyLogicDescriptor(new("logic"), operation, reversed ? [.. inputs.Reverse()] : inputs)], [],
-                [new(PortId.PowerIn, new(new("logic"), SupplyTerminal.PowerIn)), new(PortId.Supply, new(new("logic"), SupplyTerminal.Output)),
+                [new(new PortId("PowerIn"), new(new("logic"), SupplyTerminal.PowerIn)), new(new PortId("Supply"), new(new("logic"), SupplyTerminal.Output)),
                  .. sockets.Select((id, i) => new SupplyPortBinding(id, new(new("logic"), SupplyTerminal.Input, inputs[i])))])),
             Presentation = source.Presentation with { Bindings = [] }
         };
@@ -50,7 +50,7 @@ public sealed class SupplyLogicNodeTests
     private static PortId Socket(int i) => new($"Condition{i}");
     private static LocalSupplyInputId Input(int i) => new($"c{i}");
     private static WorkshopConnection Link(ulong source, ulong target, PortId input) =>
-        new(new(source), PortId.Supply, new(target), input, WorkshopConnectionDomain.Electrical);
+        new(new(source), new PortId("Supply"), new(target), input, WorkshopConnectionDomain.Electrical);
 
     /// <summary>Runs <paramref name="act"/> with the admitted fixture part installed beside the delivered bundle, and only then.</summary>
     private static T Scoped<T>(BundleEntry entry, Func<T> act)
@@ -95,7 +95,7 @@ public sealed class SupplyLogicNodeTests
         WorkshopInput.Generic(RuntimeTestServices.Bundle, Kind, new(Gate), 3, 3, 0, 0, 0, 0, 1),
         WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("powered_gate"), new(Consumer), 9, 3, 0, 0, 0, 0, 1)),
         Connections: new(Link(1, Gate, Socket(0)), Link(2, Gate, Socket(1)), Link(3, Gate, Socket(2)),
-            Link(PowerBattery, Gate, PortId.PowerIn), Link(Gate, Consumer, PortId.PowerIn)));
+            Link(PowerBattery, Gate, new PortId("PowerIn")), Link(Gate, Consumer, new PortId("PowerIn"))));
 
     /// <summary>Q5 expected outputs, indexed by the powered conditions as bits (condition 0 is bit 0): 000, 100, 010, 110, 001, 101,
     /// 011, 111 written first-to-last. Written from D6 and requirement element-135, never read from the route table.</summary>
@@ -177,7 +177,7 @@ public sealed class SupplyLogicNodeTests
         Refused(unbound, "Logic.InputBinding");
         var doubled = WithGraph(graph with { Ports = [.. graph.Ports, new SupplyPortBinding(Socket(3), new(new("logic"), SupplyTerminal.Input, Input(2)))] })
             with { Ports = [.. entry.Ports, entry.Ports.Single(port => port.Id == Socket(2)) with { Id = Socket(3),
-                Presentation = new(Socket(3).Value, SocketGlyph.Text), LocalPosition = new(-.94f, -.7f, 0f) }] };
+                Presentation = new(Socket(3).Value), LocalPosition = new(-.94f, -.7f, 0f) }] };
         Assert.DoesNotContain(SupplyBundleValidation.Validate(doubled), error => error.Detail.Contains("Port.", StringComparison.Ordinal));
         Refused(doubled, "Logic.InputBinding");
         Refused(WithGraph(graph with { Ports = [.. graph.Ports.Select(binding => binding.Endpoint.Input == Input(2)
@@ -274,7 +274,7 @@ public sealed class SupplyLogicNodeTests
         WorkshopInput.Generic(RuntimeTestServices.Bundle, Kind, new(Gate), 3, 3, 0, 0, 0, 0, 1),
         WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("powered_gate"), new(Consumer), 9, 3, 0, 0, 0, 0, 1)),
         Connections: new([.. Enumerable.Range(0, 40).Select(i => Link(i == 33 ? 2UL : 1UL, Gate, Socket(i))),
-            Link(PowerBattery, Gate, PortId.PowerIn), Link(Gate, Consumer, PortId.PowerIn)]));
+            Link(PowerBattery, Gate, new PortId("PowerIn")), Link(Gate, Consumer, new PortId("PowerIn"))]));
 
     /// <summary>Q24: a forty-input And node with every input powered is on; with input 33 unpowered it is off. The read decoded from the
     /// real response codec reports forty inputs and exactly the powered set: input i at bit i % 32 of word i ÷ 32 (D6), so all inputs
@@ -376,8 +376,8 @@ public sealed class SupplyLogicNodeTests
         {
             Metadata = source.Metadata with { Id = ContactKind.Value },
             Ports = [.. source.Ports,
-                input with { Id = Condition, Presentation = new(Condition.Value, SocketGlyph.Text), LocalPosition = new(-.15f, -.4f, .5f) },
-                output with { Id = GateOut, Presentation = new(GateOut.Value, SocketGlyph.Text), LocalPosition = new(0f, .4f, .45f) }],
+                input with { Id = Condition, Presentation = new(Condition.Value), LocalPosition = new(-.15f, -.4f, .5f) },
+                output with { Id = GateOut, Presentation = new(GateOut.Value), LocalPosition = new(0f, .4f, .45f) }],
             Electrical = source.Electrical with
             {
                 SupplyGraph = graph with
@@ -402,10 +402,10 @@ public sealed class SupplyLogicNodeTests
         PlacedParts.Battery(ContactExtend, -7, 3, 0, enabled: ElectricalEnable.Disabled),
         WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("powered_gate"), ContactLamp, 6, 3, 0, 0, 0, 0, 1)),
         Connections: new(
-            new(ContactPower, PortId.Supply, ContactPusher, PortId.PowerIn, WorkshopConnectionDomain.Electrical),
-            new(ContactCondition, PortId.Supply, ContactPusher, Condition, WorkshopConnectionDomain.Electrical),
-            new(ContactExtend, PortId.Supply, ContactPusher, Extend, WorkshopConnectionDomain.Electrical),
-            new(ContactPusher, GateOut, ContactLamp, PortId.PowerIn, WorkshopConnectionDomain.Electrical)));
+            new(ContactPower, new PortId("Supply"), ContactPusher, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical),
+            new(ContactCondition, new PortId("Supply"), ContactPusher, Condition, WorkshopConnectionDomain.Electrical),
+            new(ContactExtend, new PortId("Supply"), ContactPusher, Extend, WorkshopConnectionDomain.Electrical),
+            new(ContactPusher, GateOut, ContactLamp, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical)));
 
     /// <summary>Q5, an input fed by an internal edge (informed review F1): whether an input is a socket is the package's composition,
     /// not an engine rule. The contact fixture's And node reads its socket and its own lower endpoint contact. At rest, home, both
@@ -444,12 +444,12 @@ public sealed class SupplyLogicNodeTests
         return source with
         {
             Metadata = source.Metadata with { Id = LoopKind.Value },
-            Ports = [.. source.Ports.Where(port => port.Id == PortId.PowerIn || port.Id == PortId.Supply)],
+            Ports = [.. source.Ports.Where(port => port.Id == new PortId("PowerIn") || port.Id == new PortId("Supply"))],
             Electrical = new(new SupplyGraphDescriptor(
                 [new SupplyJunctionDescriptor(new("a")), new SupplyJunctionDescriptor(new("b"))],
                 [new(new(new("a"), SupplyTerminal.Output), new(new("b"), SupplyTerminal.PowerIn)),
                  new(new(new("b"), SupplyTerminal.Output), new(new("a"), SupplyTerminal.PowerIn))],
-                [new(PortId.PowerIn, new(new("a"), SupplyTerminal.PowerIn)), new(PortId.Supply, new(new("b"), SupplyTerminal.Output))])),
+                [new(new PortId("PowerIn"), new(new("a"), SupplyTerminal.PowerIn)), new(new PortId("Supply"), new(new("b"), SupplyTerminal.Output))])),
             Presentation = source.Presentation with { Bindings = [] }
         };
     }
@@ -466,7 +466,7 @@ public sealed class SupplyLogicNodeTests
                 PlacedParts.Battery(new(PowerBattery), -5, 3, 0, enabled: ElectricalEnable.Disabled),
                 WorkshopInput.Generic(RuntimeTestServices.Bundle, LoopKind, new(Gate), 3, 3, 0, 0, 0, 0, 1),
                 WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("powered_gate"), new(Consumer), 9, 3, 0, 0, 0, 0, 1)),
-                Connections: new(Link(PowerBattery, Gate, PortId.PowerIn), Link(Gate, Consumer, PortId.PowerIn))),
+                Connections: new(Link(PowerBattery, Gate, new PortId("PowerIn")), Link(Gate, Consumer, new PortId("PowerIn")))),
             ([], 3),
             ([(new GpuBodyId(PowerBattery), RunControlValue.Of(ElectricalEnable.Enabled))], 3),
             ([(new GpuBodyId(PowerBattery), RunControlValue.Of(ElectricalEnable.Disabled))], 3));

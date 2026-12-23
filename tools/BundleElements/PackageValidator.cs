@@ -40,6 +40,10 @@ public static class PackageValidator
             var metadata = package.Declaration.Metadata;
             Asset(root, package.Package, "Metadata.IconPath", metadata.IconPath, errors);
             Asset(root, package.Package, "Metadata.ScenePath", metadata.ScenePath, errors);
+            var ports = package.Declaration.Ports;
+            for (var i = 0; i < ports.Count; i++)
+                if (ports[i].Presentation.GlyphPath is { } glyph)
+                    Asset(root, package.Package, $"Ports[{i}].Presentation.GlyphPath", glyph, errors);
         }
         return errors;
     }

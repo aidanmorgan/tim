@@ -14,7 +14,7 @@ public sealed class RopeTests
         var anchor = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("rope_anchor"), new(1), 0f, 6f, -.18f, 0f, 0f, 0f, 1f);
         var weight = WeightTests.Placed(2, 0, 3 - .57710344f, 0, 4f);
         return new(new(2), WorkshopCadenceSettings.Default(), new(anchor, weight), Connections: connected
-            ? new(new WorkshopConnection(new(1), PortId.Tie, new(2), PortId.Tie, WorkshopConnectionDomain.Rope, length))
+            ? new(new WorkshopConnection(new(1), new PortId("Tie"), new(2), new PortId("Tie"), WorkshopConnectionDomain.Rope, length))
             : WorkshopConnections.Empty);
     }
 
@@ -71,13 +71,13 @@ public sealed class RopeTests
     public async Task ALoadAtRestOnATautRopeCommitsNoVelocityLikeOneRestingOnTheBench(float mass, Support support)
     {
         var anchor = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("rope_anchor"), new(1), 0f, 6f, -.18f, 0f, 0f, 0f, 1f);
-        var tie = DeclaredPorts.Current.LocalPosition(WeightTests.Placed(2, 0, 0, 0, mass), PortId.Tie).Y;
+        var tie = DeclaredPorts.Current.LocalPosition(WeightTests.Placed(2, 0, 0, 0, mass), new PortId("Tie")).Y;
         var hang = 3f - tie;
         var bench = (float)WorkshopConstruction.WorkbenchSurface.Value;
         var weight = WeightTests.Placed(2, 0, support == Support.Rope ? hang : bench, 0, mass);
         var construction = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(), new(anchor, weight), Connections:
             support == Support.Rope
-                ? new(new WorkshopConnection(anchor.Id, PortId.Tie, weight.Id, PortId.Tie, WorkshopConnectionDomain.Rope, 3f))
+                ? new(new WorkshopConnection(anchor.Id, new PortId("Tie"), weight.Id, new PortId("Tie"), WorkshopConnectionDomain.Rope, 3f))
                 : WorkshopConnections.Empty);
         await using var harness = await WorkshopIntegrationHarness.Running(construction);
         var reads = await harness.Advance(RestTicks);
@@ -186,7 +186,7 @@ public sealed class RopeTests
         var construction = TwoPulleyAtwood().Construction;
         var anchor = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("rope_anchor"), new(5), 8f, 6f, -.18f, 0f, 0f, 0f, 1f);
         var weight = WeightTests.Placed(6, 8f, 3 - .57710344f, 0, 4f);
-        var link = new WorkshopConnection(anchor.Id, PortId.Tie, weight.Id, PortId.Tie, WorkshopConnectionDomain.Rope, 3f);
+        var link = new WorkshopConnection(anchor.Id, new PortId("Tie"), weight.Id, new PortId("Tie"), WorkshopConnectionDomain.Rope, 3f);
         return construction with
         {
             Instances = new(construction.Instances.Append(anchor).Append(weight).ToArray()),
@@ -1092,7 +1092,7 @@ public sealed class RopeTests
     [Fact]
     public void OpenGuideTopologyIsIncompleteAndCyclesOrBranchesRefuse()
     {
-        WorkshopConnection Edge(ulong a, ulong b) => new(new(a), PortId.Tie, new(b), PortId.Tie, WorkshopConnectionDomain.Rope, 1f);
+        WorkshopConnection Edge(ulong a, ulong b) => new(new(a), new PortId("Tie"), new(b), new PortId("Tie"), WorkshopConnectionDomain.Rope, 1f);
         RopeAttachmentRole Role(RopeTopology.Endpoint endpoint) => endpoint.Body.Value == 1 ? RopeAttachmentRole.Load : RopeAttachmentRole.Guide;
         var route = Assert.Single(RopeTopology.Compile([Edge(2, 1), Edge(3, 2)], Role));
         Assert.False(route.Complete); Assert.Equal(new GpuBodyId(1), route.Attachments[0].Body);
@@ -1113,7 +1113,7 @@ public sealed class RopeTests
     public void TieTracksTheActualMassScaledEye(float mass)
     {
         var instance = WeightTests.Placed(2, 0, 3, 0, mass);
-        var tie = DeclaredPorts.Current.LocalPosition(instance, PortId.Tie);
+        var tie = DeclaredPorts.Current.LocalPosition(instance, new PortId("Tie"));
         var expected = .5771f * (.136734f * mass + .453070f);
         Assert.InRange(MathF.Abs(tie.Y - expected), 0f, 1e-6f); // bounded linear evaluation roundoff, metres
         Assert.Equal(0f, tie.X); Assert.Equal(0f, tie.Z);
@@ -1131,7 +1131,7 @@ public sealed class RopeTests
             var a = new GpuBodyId((ulong)i * 2 + 1); var b = new GpuBodyId(a.Value + 1);
             parts.Add(WorkshopInput.Generic(RuntimeTestServices.Bundle, new("rope_anchor"), a, x, 6f, z - .18f, 0, 0, 0, 1));
             parts.Add(WeightTests.Placed(b.Value, x, 3f - .57710344f, z, 4));
-            links.Add(new(a, PortId.Tie, b, PortId.Tie, WorkshopConnectionDomain.Rope, 3f));
+            links.Add(new(a, new PortId("Tie"), b, new PortId("Tie"), WorkshopConnectionDomain.Rope, 3f));
         }
         var construction = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(), new(parts.ToArray()), Connections: new(links.ToArray()));
         await using var world = await WorkshopIntegrationHarness.Running(construction);
@@ -1206,18 +1206,18 @@ public sealed class RopeTests
     public void MeasurementPersistsAcrossMovesAndMassEditsButReconnectMeasuresAgain()
     {
         var original = Hanging(false);
-        var measured = WorkshopConnections.MeasureRope(RuntimeTestServices.Core.Supply, original.Instances, new(1), new(2), PortId.Tie, PortId.Tie);
+        var measured = WorkshopConnections.MeasureRope(RuntimeTestServices.Core.Supply, original.Instances, new(1), new(2), new PortId("Tie"), new PortId("Tie"));
         Assert.InRange(measured.RopeLength!.Value, 2.99999f, 3.00001f);
         var withRope = original with { Connections = new(measured) };
         var moved = WeightTests.Placed(2, 0, 4, 0, 8);
         var changed = withRope with { Instances = withRope.Instances.With(moved) };
         changed.Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle);
         Assert.Equal(measured.RopeLength, changed.Connections[0].RopeLength);
-        var reconnected = WorkshopConnections.MeasureRope(RuntimeTestServices.Core.Supply, changed.Instances, new(1), new(2), PortId.Tie, PortId.Tie);
+        var reconnected = WorkshopConnections.MeasureRope(RuntimeTestServices.Core.Supply, changed.Instances, new(1), new(2), new PortId("Tie"), new PortId("Tie"));
         Assert.True(reconnected.RopeLength < measured.RopeLength - 1f);
         var saved = WorkshopSaveCodec.Decode(RuntimeTestServices.Core.Codecs.Commands, RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, SaveFixture.Elements, WorkshopSaveCodec.Encode(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, new(changed, new(3))));
         Assert.Equal(changed, saved.Construction);
-        var reversed = WorkshopConnections.MeasureRope(RuntimeTestServices.Core.Supply, original.Instances, new(2), new(1), PortId.Tie, PortId.Tie);
+        var reversed = WorkshopConnections.MeasureRope(RuntimeTestServices.Core.Supply, original.Instances, new(2), new(1), new PortId("Tie"), new PortId("Tie"));
         Assert.Equal(measured.RopeLength, reversed.RopeLength);
     }
 
@@ -1229,7 +1229,7 @@ public sealed class RopeTests
         var shelf = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("wall"), new(3), -1f, 2f, 0f, 0, 0, 0, 1,
             new([new(new("width"), 1f), new(new("height"), 1f), new(new("thickness"), 2f)]));
         var instances = new WorkshopInstances(a, b, shelf);
-        var rope = WorkshopConnections.MeasureRope(RuntimeTestServices.Core.Supply, instances, a.Id, b.Id, PortId.Tie, PortId.Tie);
+        var rope = WorkshopConnections.MeasureRope(RuntimeTestServices.Core.Supply, instances, a.Id, b.Id, new PortId("Tie"), new PortId("Tie"));
         var construction = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(), instances, Connections: new(rope));
         await using var forward = await WorkshopIntegrationHarness.Running(construction);
         await using var reverse = await WorkshopIntegrationHarness.Running(construction with
@@ -1250,7 +1250,7 @@ public sealed class RopeTests
         var lower = WeightTests.Placed(1, 0, -.46f, 0, 4f);
         var upper = WeightTests.Placed(2, 0, 2, 0, 4f);
         var construction = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(), new(lower, upper),
-            Connections: new(new WorkshopConnection(lower.Id, PortId.Tie, upper.Id, PortId.Tie,
+            Connections: new(new WorkshopConnection(lower.Id, new PortId("Tie"), upper.Id, new PortId("Tie"),
                 WorkshopConnectionDomain.Rope, 10f)));
         foreach (var cut in new[] { false, true })
         {
@@ -1355,7 +1355,7 @@ public sealed class RopeTests
         var a = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("rope_anchor"), new(1), 0, 6, 0, 0, 0, 0, 1);
         var b = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("rope_anchor"), new(2), 0, 3, 0, 0, 0, 0, 1);
         var construction = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(), new(a, b),
-            Connections: new(WorkshopConnections.MeasureRope(RuntimeTestServices.Core.Supply, new(a, b), a.Id, b.Id, PortId.Tie, PortId.Tie)));
+            Connections: new(WorkshopConnections.MeasureRope(RuntimeTestServices.Core.Supply, new(a, b), a.Id, b.Id, new PortId("Tie"), new PortId("Tie"))));
         await using var world = await WorkshopIntegrationHarness.Running(construction);
         await world.Advance(2);
         Assert.Equal(3f, Assert.Single(world.Committed.Presentation.Ropes.ToArray()).CurrentLength);
@@ -1521,7 +1521,7 @@ public sealed class RopeTests
                 ? CanonicalRotation.Normalize(0, .70710677f, 0, .70710677f)
                 : CanonicalRotation.Normalize(0, 0, .70710677f, .70710677f) }).ToArray();
         var construction = original with { Instances = new(instances.Cast<IWorkshopInstance>().ToArray()),
-            Connections = new(WorkshopConnections.MeasureRope(RuntimeTestServices.Core.Supply, new(instances.Cast<IWorkshopInstance>().ToArray()), new(1), new(2), PortId.Tie, PortId.Tie)) };
+            Connections = new(WorkshopConnections.MeasureRope(RuntimeTestServices.Core.Supply, new(instances.Cast<IWorkshopInstance>().ToArray()), new(1), new(2), new PortId("Tie"), new PortId("Tie"))) };
         await using var world = await WorkshopIntegrationHarness.Running(construction);
         var initial = Assert.Single(world.Committed.Presentation.Ropes.ToArray());
         for (var i = 0; i < 2; i++)
@@ -1541,8 +1541,8 @@ public sealed class RopeTests
         var p1 = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("pulley"), new(2), -2f, 6f, -.12f, 0, 0, 0, 1);
         var p2 = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("pulley"), new(3), 2f, 6f, -.12f, 0, 0, 0, 1);
         var b = WeightTests.Placed(4, 2.4f, heightB, 0f, massB);
-        var tieA = DeclaredPorts.Current.LocalPosition(a, PortId.Tie);
-        var tieB = DeclaredPorts.Current.LocalPosition(b, PortId.Tie);
+        var tieA = DeclaredPorts.Current.LocalPosition(a, new PortId("Tie"));
+        var tieB = DeclaredPorts.Current.LocalPosition(b, new PortId("Tie"));
         var posA = new Vector3(-2.4f, heightA, 0f) + tieA;
         var posB = new Vector3(2.4f, heightB, 0f) + tieB;
         var guides = new RouteGuideFrame[]
@@ -1556,9 +1556,9 @@ public sealed class RopeTests
         var remaining = MathF.Max(0.1f, len - span1);
         var span0 = remaining * 0.5f;
         var span2 = remaining * 0.5f;
-        var link0 = new WorkshopConnection(a.Id, PortId.Tie, p1.Id, PortId.Tie, WorkshopConnectionDomain.Rope, span0);
-        var link1 = new WorkshopConnection(p1.Id, PortId.Tie, p2.Id, PortId.Tie, WorkshopConnectionDomain.Rope, span1);
-        var link2 = new WorkshopConnection(p2.Id, PortId.Tie, b.Id, PortId.Tie, WorkshopConnectionDomain.Rope, span2);
+        var link0 = new WorkshopConnection(a.Id, new PortId("Tie"), p1.Id, new PortId("Tie"), WorkshopConnectionDomain.Rope, span0);
+        var link1 = new WorkshopConnection(p1.Id, new PortId("Tie"), p2.Id, new PortId("Tie"), WorkshopConnectionDomain.Rope, span1);
+        var link2 = new WorkshopConnection(p2.Id, new PortId("Tie"), b.Id, new PortId("Tie"), WorkshopConnectionDomain.Rope, span2);
         var construction = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(), new(a, p1, p2, b),
             Connections: new(link0, link1, link2));
         return (construction, a.Id, p1.Id, p2.Id, b.Id, len);
@@ -1675,7 +1675,7 @@ public sealed class RopeTests
         var anchor = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("rope_anchor"), new(1), -2f, 6f, -.18f, 0, 0, 0, 1);
         var pulley = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("pulley"), new(2), 0f, 6f, -.12f, 0, 0, 0, 1);
         var weight = WeightTests.Placed(3, 0.4f, 3f, 0f, 4f);
-        var tieWeight = DeclaredPorts.Current.LocalPosition(weight, PortId.Tie);
+        var tieWeight = DeclaredPorts.Current.LocalPosition(weight, new PortId("Tie"));
         var posAnchor = new Vector3(-2f, 6f, 0f);
         var posWeight = new Vector3(0.4f, 3f, 0f) + tieWeight;
         var guides = new RouteGuideFrame[]
@@ -1686,8 +1686,8 @@ public sealed class RopeTests
         var totalLength = evaluated.TotalLength;
         var span0 = Vector3.Distance(posAnchor, new Vector3(0f, 6.4f, 0f));
         var span1 = totalLength - span0;
-        var link0 = new WorkshopConnection(anchor.Id, PortId.Tie, pulley.Id, PortId.Tie, WorkshopConnectionDomain.Rope, span0);
-        var link1 = new WorkshopConnection(pulley.Id, PortId.Tie, weight.Id, PortId.Tie, WorkshopConnectionDomain.Rope, span1);
+        var link0 = new WorkshopConnection(anchor.Id, new PortId("Tie"), pulley.Id, new PortId("Tie"), WorkshopConnectionDomain.Rope, span0);
+        var link1 = new WorkshopConnection(pulley.Id, new PortId("Tie"), weight.Id, new PortId("Tie"), WorkshopConnectionDomain.Rope, span1);
         var construction = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(), new(anchor, pulley, weight),
             Connections: new(link0, link1));
 
@@ -1806,7 +1806,7 @@ public sealed class RopeTests
     public void MalformedGuideLengthsRefuseAtomically(float length)
     {
         WorkshopConnection Edge(ulong a, ulong b, float len) =>
-            new(new(a), PortId.Tie, new(b), PortId.Tie, WorkshopConnectionDomain.Rope, len);
+            new(new(a), new PortId("Tie"), new(b), new PortId("Tie"), WorkshopConnectionDomain.Rope, len);
         RopeAttachmentRole Role(RopeTopology.Endpoint endpoint) =>
             endpoint.Body.Value is 2 or 3 ? RopeAttachmentRole.Guide : RopeAttachmentRole.Load;
 
@@ -1818,7 +1818,7 @@ public sealed class RopeTests
     public void MalformedGuideTopologyBranchingCycleAndGuideEndpointsRefuse()
     {
         WorkshopConnection Edge(ulong a, ulong b) =>
-            new(new(a), PortId.Tie, new(b), PortId.Tie, WorkshopConnectionDomain.Rope, 1f);
+            new(new(a), new PortId("Tie"), new(b), new PortId("Tie"), WorkshopConnectionDomain.Rope, 1f);
         RopeAttachmentRole Role(RopeTopology.Endpoint endpoint) =>
             endpoint.Body.Value is 2 or 3 ? RopeAttachmentRole.Guide : RopeAttachmentRole.Load;
 
@@ -1849,6 +1849,49 @@ public sealed class RopeTests
         var wheelSample = Assert.Single(samples, s => s.Owner == new GpuBodyId(1) && s.Binding == 0);
         var angle = BitConverter.UInt32BitsToSingle(wheelSample.Value.CanonicalBits);
         Assert.Equal(2.0f, angle);
+    }
+
+    // Q7: three rope ports on one part share the one Tie role and are told apart only by their port ids. A rope attached by role, or
+    // to the part's first Tie port, would end 1.5 m from its own port; 0.05 m is far below that spacing and well above the
+    // attachment's settle residual. The 0.1 m support band is Hanging's: smaller than the load's height and its 2 m floor clearance.
+    [Fact]
+    public async Task ThreeTiePortsOnOnePartEachHoldTheirOwnRopeWhileAnUntiedLoadFalls()
+    {
+        var template = TestBundle.Entry(new("rope_anchor"));
+        var tie = Assert.Single(template.Ports);
+        (PortId Id, float X)[] sockets = [(new("LeftTie"), -1.5f), (new("MiddleTie"), 0f), (new("RightTie"), 1.5f)];
+        var entry = template with
+        {
+            Metadata = template.Metadata with { Id = "triple_tie" },
+            Ports = [.. sockets.Select(socket => tie with { Id = socket.Id, LocalPosition = tie.LocalPosition + new Vector3(socket.X, 0f, 0f) })]
+        };
+        Assert.All(entry.Ports, port => Assert.Equal(PortRole.Tie, port.Role));
+        Assert.Empty(CuriousContraptions.Bundle.BundleValidator.Validate([new(entry.Metadata.Id, entry)]));
+        await using var world = await WorkshopIntegrationHarness.Initialized(WorkshopCadenceSettings.Default());
+        using var physics = DeclaredPhysics.Scoped([entry]);
+        using var ports = DeclaredPorts.Scoped(TestBundle.Ports.Extend([(new PartId(entry.Metadata.Id), entry.Ports)]));
+        var anchor = WorkshopInput.Generic(RuntimeTestServices.Bundle, new(entry.Metadata.Id), new(1), 0f, 6f, -.18f, 0f, 0f, 0f, 1f);
+        var loads = sockets.Select((socket, i) => WeightTests.Placed((ulong)i + 2, socket.X, 3 - .57710344f, 0, 4f)).ToArray();
+        var untied = WeightTests.Placed(5, 3.5f, 3 - .57710344f, 0, 4f);
+        var loadTie = new PortId("Tie");
+        var construction = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(), new([anchor, .. loads, untied]),
+            Connections: new([.. sockets.Select((socket, i) =>
+                new WorkshopConnection(anchor.Id, socket.Id, loads[i].Id, loadTie, WorkshopConnectionDomain.Rope, 3f))]));
+        await world.Require(WorkshopCommandKind.Construct, construction);
+        await world.Run();
+        await world.Advance(360);
+        var read = world.Committed;
+        var ropes = read.Presentation.Ropes.ToArray();
+        for (var i = 0; i < sockets.Length; i++)
+        {
+            var load = new GpuBodyId(loads[i].Id.Value);
+            var rope = Assert.Single(ropes, span => span.BodyA == load || span.BodyB == load);
+            var anchorEnd = rope.BodyA == load ? rope.AttachmentB : rope.AttachmentA;
+            Assert.InRange(Vector3.Distance(anchorEnd, new Vector3(sockets[i].X, 6f, 0f)), 0f, .05f);
+            Assert.Equal(RopeState.Taut, rope.State);
+            Assert.InRange(BodyY(read, load), 2.32f, 2.53f);
+        }
+        Assert.True(BodyY(read, new(untied.Id.Value)) < 1f);
     }
 
     private static float BodyY(WorkshopRead read, GpuBodyId id)

@@ -102,10 +102,10 @@ public sealed class WindmillIntegrationTests(ITestOutputHelper output)
             var reverse = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("reverse_transmission"), new((ulong)(5 + i)),
                 -3 - i * 3, 4, 4, 0, 0, 0, 1);
             parts.Add(reverse);
-            links.Add(new(upstream, PortId.Drive, reverse.Id, PortId.DriveIn, WorkshopConnectionDomain.Mechanical));
+            links.Add(new(upstream, new PortId("Drive"), reverse.Id, new PortId("DriveIn"), WorkshopConnectionDomain.Mechanical));
             upstream = reverse.Id;
         }
-        if (connected) links.Add(new(upstream, PortId.Drive, conveyor.Id, PortId.DriveIn, WorkshopConnectionDomain.Mechanical));
+        if (connected) links.Add(new(upstream, new PortId("Drive"), conveyor.Id, new PortId("DriveIn"), WorkshopConnectionDomain.Mechanical));
         var construction = TennisBallTests.Scene(parts.ToArray()) with { Connections = new(links.ToArray()) };
         await using var h = await WorkshopIntegrationHarness.Running(construction);
         var direction = reversers % 2 == 0 ? 1 : -1;
@@ -136,12 +136,12 @@ public sealed class WindmillIntegrationTests(ITestOutputHelper output)
         var parts = new List<IWorkshopInstance> { fan, Windmill(), battery };
         var links = new List<WorkshopConnection>();
         if (supply == FanIntegrationTests.Supply.Electrical && connected)
-            links.Add(new(battery.Id, PortId.Supply, fan.Id, PortId.PowerIn, WorkshopConnectionDomain.Electrical));
+            links.Add(new(battery.Id, new PortId("Supply"), fan.Id, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical));
         if (supply == FanIntegrationTests.Supply.Shaft)
         {
             parts.Add(motor);
-            links.Add(new(battery.Id, PortId.Supply, motor.Id, PortId.PowerIn, WorkshopConnectionDomain.Electrical));
-            if (connected) links.Add(new(motor.Id, PortId.Drive, fan.Id, PortId.DriveIn, WorkshopConnectionDomain.Mechanical));
+            links.Add(new(battery.Id, new PortId("Supply"), motor.Id, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical));
+            if (connected) links.Add(new(motor.Id, new PortId("Drive"), fan.Id, new PortId("DriveIn"), WorkshopConnectionDomain.Mechanical));
         }
         await using var h = await WorkshopIntegrationHarness.Running(
             TennisBallTests.Scene(parts.ToArray()) with { Connections = new(links.ToArray()) });
@@ -164,7 +164,7 @@ public sealed class WindmillIntegrationTests(ITestOutputHelper output)
                 new([new(new("mass"), mass), new(new("radius"), .25f), new(new("drag"), 0),
                     new(new("buoyancy"), 0), new(new("bounce"), 0)]));
             var construction = TennisBallTests.Scene(FanIntegrationTests.Fan(), Windmill(), conveyor, cargo) with
-                { Connections = new(new WorkshopConnection(new(2), PortId.Drive, conveyor.Id, PortId.DriveIn, WorkshopConnectionDomain.Mechanical)) };
+                { Connections = new(new WorkshopConnection(new(2), new PortId("Drive"), conveyor.Id, new PortId("DriveIn"), WorkshopConnectionDomain.Mechanical)) };
             await using var h = await WorkshopIntegrationHarness.Running(construction);
             await h.Advance(120);
             var loaded = Coordinate(h).Speed;
@@ -190,7 +190,7 @@ public sealed class WindmillIntegrationTests(ITestOutputHelper output)
     {
         var battery = PlacedParts.Battery(new(3), -6, 5, 0);
         var construction = TennisBallTests.Scene(FanIntegrationTests.Fan(FanIntegrationTests.Supply.Electrical), Windmill(), battery)
-            with { Connections = new(new WorkshopConnection(battery.Id, PortId.Supply, new(1), PortId.PowerIn, WorkshopConnectionDomain.Electrical)) };
+            with { Connections = new(new WorkshopConnection(battery.Id, new PortId("Supply"), new(1), new PortId("PowerIn"), WorkshopConnectionDomain.Electrical)) };
         await using var h = await WorkshopIntegrationHarness.Running(construction);
         await h.Advance(360);
         Assert.InRange(Coordinate(h).Speed, 5.9f, 6.1f);
@@ -225,8 +225,8 @@ public sealed class WindmillIntegrationTests(ITestOutputHelper output)
         var construction = TennisBallTests.Scene(front, Windmill(), firstBattery, rearBattery, rear) with
         {
             Connections = new(
-                new WorkshopConnection(firstBattery.Id, PortId.Supply, front.Id, PortId.PowerIn, WorkshopConnectionDomain.Electrical),
-                new WorkshopConnection(rearBattery.Id, PortId.Supply, rear.Id, PortId.PowerIn, WorkshopConnectionDomain.Electrical))
+                new WorkshopConnection(firstBattery.Id, new PortId("Supply"), front.Id, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical),
+                new WorkshopConnection(rearBattery.Id, new PortId("Supply"), rear.Id, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical))
         };
         await using var h = await WorkshopIntegrationHarness.Running(construction);
         await h.Advance(30);
@@ -329,7 +329,7 @@ public sealed class WindmillIntegrationTests(ITestOutputHelper output)
         var cargo = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("ball"), new(4), 0, 4.46f, 4, 0, 0, 0, 1);
         var construction = TennisBallTests.Scene(FanIntegrationTests.Fan(powered: powered), Windmill(1), conveyor, cargo) with
         {
-            Connections = connected ? new(new WorkshopConnection(new(2), PortId.Drive, conveyor.Id, PortId.DriveIn,
+            Connections = connected ? new(new WorkshopConnection(new(2), new PortId("Drive"), conveyor.Id, new PortId("DriveIn"),
                 WorkshopConnectionDomain.Mechanical)) : new()
         };
         var loaded = WorkshopSaveCodec.Decode(RuntimeTestServices.Core.Codecs.Commands, RuntimeTestServices.Core.Supply,
@@ -399,10 +399,10 @@ public sealed class WindmillIntegrationTests(ITestOutputHelper output)
     {
         var entry = TestBundle.Entry(new("motor"));
         var part = new PartId("independently_driven_receiver");
-        var drive = entry.Ports.Single(port => port.Id == PortId.Drive);
+        var drive = entry.Ports.Single(port => port.Id == new PortId("Drive"));
         entry = entry with { Metadata = entry.Metadata with { Id = part.Value },
-            Ports = [entry.Ports.Single(port => port.Id == PortId.PowerIn),
-                drive with { Id = PortId.DriveIn, Direction = PortDirection.Input, Role = PortRole.DriveIn }] };
+            Ports = [entry.Ports.Single(port => port.Id == new PortId("PowerIn")),
+                drive with { Id = new PortId("DriveIn"), Direction = PortDirection.Input, Role = PortRole.DriveIn }] };
         Assert.Empty(CuriousContraptions.Bundle.BundleValidator.Validate([new("driven receiver", entry)]));
         await using var h = await WorkshopIntegrationHarness.Initialized(WorkshopCadenceSettings.Default());
         using var physicsScope = DeclaredPhysics.Scoped([entry]);
@@ -411,8 +411,8 @@ public sealed class WindmillIntegrationTests(ITestOutputHelper output)
             new([new(new("speed"), 18), new(new("torque"), 20)])) with { PartId = part };
         var battery = PlacedParts.Battery(new(4), -3, 4, 4, powerLimit: power,
             enabled: powered ? ElectricalEnable.Enabled : ElectricalEnable.Disabled);
-        var links = new List<WorkshopConnection> { new(battery.Id, PortId.Supply, receiver.Id, PortId.PowerIn, WorkshopConnectionDomain.Electrical) };
-        if (connected) links.Add(new(new(2), PortId.Drive, receiver.Id, PortId.DriveIn, WorkshopConnectionDomain.Mechanical));
+        var links = new List<WorkshopConnection> { new(battery.Id, new PortId("Supply"), receiver.Id, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical) };
+        if (connected) links.Add(new(new(2), new PortId("Drive"), receiver.Id, new PortId("DriveIn"), WorkshopConnectionDomain.Mechanical));
         await h.Require(WorkshopCommandKind.Construct,
             TennisBallTests.Scene(Windmill(), receiver, battery) with { Connections = new(links.ToArray()) });
         await h.Run();

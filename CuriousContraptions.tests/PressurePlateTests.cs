@@ -107,13 +107,13 @@ public sealed class PressurePlateTests(NativeSceneFixture godot)
     {
         // Story 9R.5 D4: ActivationOut (a level) is listed before Supply, as on the latch, so the drawer keeps the Supply row.
         Assert.Equal(
-            [new WorkshopPort(PortId.PowerIn, PortRole.PowerIn, new("PowerIn", SocketGlyph.Text), WorkshopConnectionDomain.Electrical, WorkshopPortDirection.Input, null, new(-1.18f, -.08f, 0f)),
-             new WorkshopPort(PortId.ActivationOut, PortRole.ActivationOut, new("ActivationOut", SocketGlyph.Text), WorkshopConnectionDomain.Activation, WorkshopPortDirection.Output, WorkshopSignalKind.Level, new(0f, -.08f, 1.18f)),
-             new WorkshopPort(PortId.Supply, PortRole.Supply, new("Supply", SocketGlyph.Text), WorkshopConnectionDomain.Electrical, WorkshopPortDirection.Output, null, new(1.18f, -.08f, 0f))],
+            [new WorkshopPort(new PortId("PowerIn"), PortRole.PowerIn, new("PowerIn"), WorkshopConnectionDomain.Electrical, WorkshopPortDirection.Input, null, new(-1.18f, -.08f, 0f)),
+             new WorkshopPort(new PortId("ActivationOut"), PortRole.ActivationOut, new("ActivationOut"), WorkshopConnectionDomain.Activation, WorkshopPortDirection.Output, WorkshopSignalKind.Level, new(0f, -.08f, 1.18f)),
+             new WorkshopPort(new PortId("Supply"), PortRole.Supply, new("Supply"), WorkshopConnectionDomain.Electrical, WorkshopPortDirection.Output, null, new(1.18f, -.08f, 0f))],
             DeclaredPorts.Current.Of(new PartId("pressure_plate")).ToArray());
-        Assert.Equal(new Vector3(-1.18f, -0.08f, 0f), DeclaredPorts.Current.LocalPosition(new PartId("pressure_plate"), PortId.PowerIn));
-        Assert.Equal(new Vector3(1.18f, -0.08f, 0f), DeclaredPorts.Current.LocalPosition(new PartId("pressure_plate"), PortId.Supply));
-        Assert.Equal(new Vector3(0f, -0.08f, 1.18f), DeclaredPorts.Current.LocalPosition(new PartId("pressure_plate"), PortId.ActivationOut));
+        Assert.Equal(new Vector3(-1.18f, -0.08f, 0f), DeclaredPorts.Current.LocalPosition(new PartId("pressure_plate"), new PortId("PowerIn")));
+        Assert.Equal(new Vector3(1.18f, -0.08f, 0f), DeclaredPorts.Current.LocalPosition(new PartId("pressure_plate"), new PortId("Supply")));
+        Assert.Equal(new Vector3(0f, -0.08f, 1.18f), DeclaredPorts.Current.LocalPosition(new PartId("pressure_plate"), new PortId("ActivationOut")));
     }
 
     [Fact]
@@ -126,12 +126,12 @@ public sealed class PressurePlateTests(NativeSceneFixture godot)
         var instances = new WorkshopInstances(plate, battery, switchPart);
 
         // Valid electrical connection from battery Supply to plate PowerIn
-        var validConn = new WorkshopConnection(battery.Id, PortId.Supply, plate.Id, PortId.PowerIn, WorkshopConnectionDomain.Electrical);
+        var validConn = new WorkshopConnection(battery.Id, new PortId("Supply"), plate.Id, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical);
         var validConnections = new WorkshopConnections(validConn);
         validConnections.Validate(RuntimeTestServices.Core.Supply, instances);
 
         // Invalid: Activation connection to plate PowerIn must be rejected
-        var invalidConn = new WorkshopConnection(switchPart.Id, PortId.ActivationOut, plate.Id, PortId.PowerIn, WorkshopConnectionDomain.Activation);
+        var invalidConn = new WorkshopConnection(switchPart.Id, new PortId("ActivationOut"), plate.Id, new PortId("PowerIn"), WorkshopConnectionDomain.Activation);
         var invalidConnections = new WorkshopConnections(invalidConn);
         EditRefusal.Is(WorkshopEditRejection.InvalidConnection, () => invalidConnections.Validate(RuntimeTestServices.Core.Supply, instances));
     }
@@ -313,7 +313,7 @@ public sealed class PressurePlateTests(NativeSceneFixture godot)
     }
 
     private static WorkshopConnection Supply(GpuBodyId source, GpuBodyId target) =>
-        new(source, PortId.Supply, target, PortId.PowerIn, WorkshopConnectionDomain.Electrical);
+        new(source, new PortId("Supply"), target, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical);
 
     // The Construct command round-trips a plate as its generic instance: id, pose, lock and minimum_mass bit for bit.
     [Theory]
@@ -714,10 +714,10 @@ public sealed class PressurePlateTests(NativeSceneFixture godot)
 
     // ---- Story 9R.5: the plate's level ActivationOut and its committed 0.1 s (12-tick) release hold ----
     private const int HoldTicks = 12; // ticks(0.1 s, 120 Hz); stated by the spec, not read back from the declaration under test
-    private const string LevelRefusal = "A level output can only light a Signal lamp.";
+    private const string LevelRefusal = "A level output connects only to an input that admits a level.";
     private static IWorkshopInstance LampAt(ulong id, double z = 0) => PlacedParts.Lamp(new(id), 6, (float)(GateHeight), (float)(z), 0, 0, 0, 1);
     private static WorkshopConnection Signal(GpuBodyId source, GpuBodyId target, PortId input = default) =>
-        new(source, PortId.ActivationOut, target, input == default ? PortId.ActivationIn : input, WorkshopConnectionDomain.Activation);
+        new(source, new PortId("ActivationOut"), target, input == default ? new PortId("ActivationIn") : input, WorkshopConnectionDomain.Activation);
     private static bool Latched(PhysicsActivationRead values, GpuBodyId owner)
     {
         for (var i = 0; i < values.Count; i++) if (values[i].Owner == owner) return values[i].Phase == ActivationPhase.Latched;
@@ -742,8 +742,8 @@ public sealed class PressurePlateTests(NativeSceneFixture godot)
         var hit = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("switch"), new(6), 3, (float)(GateHeight), 3, 0, 0, 0, 1);
         var instances = new WorkshopInstances(plate, lamp, counter, delay, latch, hit);
         new WorkshopConnections(Signal(plate.Id, lamp.Id)).Validate(RuntimeTestServices.Core.Supply, instances);
-        foreach (var (target, input) in new[] { (counter.Id, PortId.ActivationIn), (delay.Id, PortId.ActivationIn),
-                     (latch.Id, PortId.SetIn), (latch.Id, PortId.ResetIn) })
+        foreach (var (target, input) in new[] { (counter.Id, new PortId("ActivationIn")), (delay.Id, new PortId("ActivationIn")),
+                     (latch.Id, new PortId("SetIn")), (latch.Id, new PortId("ResetIn")) })
             Assert.Equal(LevelRefusal, EditRefusal.Is(WorkshopEditRejection.LevelDrivesLevelInputOnly,
                 () => new WorkshopConnections(Signal(plate.Id, target, input)).Validate(RuntimeTestServices.Core.Supply, instances)).Message);
         // A lamp that follows the plate's level takes no other signal; a pulse source alone still drives a (sticky) lamp.
@@ -777,7 +777,7 @@ public sealed class PressurePlateTests(NativeSceneFixture godot)
         var hit = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("switch"), new(4), 3, (float)(GateHeight), 3, 0, 0, 0, 1);
         var nodes = WorkshopActivationCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, Bench([plate, lamp, sticky, hit], Signal(plate.Id, lamp.Id), Signal(hit.Id, sticky.Id)))
             .Nodes.ToArray();
-        Assert.Equal(ActivationNodeKind.LevelIndicator, nodes.Single(node => node.Owner == lamp.Id).Kind);
+        Assert.Equal(ActivationNodeKind.Level, nodes.Single(node => node.Owner == lamp.Id).Kind);
         Assert.Equal(ActivationNodeKind.StickyFirstInput, nodes.Single(node => node.Owner == sticky.Id).Kind);
         var source = nodes.Single(node => node.Owner == plate.Id);
         Assert.Equal((ActivationNodeKind.ContactLoadSource, 12u), (source.Kind, source.ReleaseHoldTicks));
@@ -792,7 +792,7 @@ public sealed class PressurePlateTests(NativeSceneFixture godot)
     public void TheNetworkAdmitsAContactLoadLevelOnlyIntoOneLevelIndicator()
     {
         var level = new ActivationNodeDeclaration(new(1), new(1), ActivationNodeKind.ContactLoadSource, default, ContactLoad: new(9), ReleaseHoldTicks: 12);
-        var lamp = new ActivationNodeDeclaration(new(2), new(2), ActivationNodeKind.LevelIndicator, default);
+        var lamp = new ActivationNodeDeclaration(new(2), new(2), ActivationNodeKind.Level, default);
         var timer = new ActivationNodeDeclaration(new(3), new(3), ActivationNodeKind.Timer, default, 5);
         var hit = new ActivationNodeDeclaration(new(4), new(4), ActivationNodeKind.ContactSource, new(8));
         _ = new ActivationNetwork([level, lamp], [new(level.Id, lamp.Id, PortRole.ActivationIn)]);

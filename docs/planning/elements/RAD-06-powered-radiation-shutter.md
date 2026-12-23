@@ -30,7 +30,7 @@ Shape followed: the Powered gate (`elements/PoweredGate/PoweredGateElementDeclar
 | Body 1, blade | Dynamic box 0.10 × 0.60 × 0.60 m, 4.5 kg, constant mass frame, principal moments (0.270, 0.139, 0.139) kg·m² (m(b² + c²) ÷ 12), same contact material, gravity −9.81 m/s². **Dense** radiation row **(field)**. Closed, it fills the window. |
 | Slider | Along frame +Y; lower limit 0 (closed), upper limit 0.70 m (open: the blade's lower edge is at y = +0.40, 0.10 m above the window); stiffness 120 N/m; damping 20 N·s/m; spring rest position −0.50 m, below the lower limit, so the closed blade is preloaded against it **(rest, ENGINE-JOINT-KINDS)**; connected bodies do not collide |
 | Drive | Target 0.70 m, maximum speed 0.5 m/s, stopping acceleration 5 m/s², maximum effort 240 N, maximum power 120 W |
-| Ports | `PortId.PowerIn`, Electrical, Input, role `PowerIn`, at (0, 1.05, 0.40), normal +Z |
+| Ports | `PowerIn`, Electrical, Input, role `PowerIn`, at (0, 1.05, 0.40), normal +Z |
 | Supply graph | One `SupplyConsumerDescriptor` `consumer` with a `SupplyDriveTarget` on the prismatic coordinate; `PowerIn` → (`consumer`, `SupplyTerminal.PowerIn`). No node rating |
 | Parameters | None. The old travel-speed setting is dropped (D13, D19: no row or lesson needs it). |
 | Stores | None |

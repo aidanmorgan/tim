@@ -118,6 +118,7 @@ public sealed class PartRegistryTests(NativeSceneFixture godot)
     [InlineData("res://elements/Wall/wall.tscn|res://parts/scenes/wall.tscn", "BUNDLE007 wall.Metadata.ScenePath")]
     [InlineData("res://elements/Wall/wall.tscn|res://elements/Wall/missing.tscn", "wall.Metadata.ScenePath: 'res://elements/Wall/missing.tscn' does not exist")]
     [InlineData("res://elements/Wall/icon.svg|res://elements/Wall/missing.svg", "wall.Metadata.IconPath: 'res://elements/Wall/missing.svg' does not exist")]
+    [InlineData("res://elements/StateLatch/socket_set.svg|res://elements/StateLatch/missing.svg", "latch.Ports[0].Presentation.GlyphPath: 'res://elements/StateLatch/missing.svg' does not exist")]
     public void AnInvalidBundleRefusesTheWholeLoadNamingTheProblem(string edit, string expected)
     {
         var bundle = Bundle();
@@ -466,8 +467,7 @@ public sealed class PartRegistryTests(NativeSceneFixture godot)
     private static readonly string[] GameSourceDirectories = ["engine", "ui"];
 
     /// <summary>The UI-control and socket-choice pictograms Story 9A.18 keeps, in ordinal order.</summary>
-    private static readonly string[] UiPictograms = ["cube", "extend_input", "extended_output", "first_input", "front", "move", "reset_input",
-        "resize", "retract_input", "retracted_output", "second_input", "set_input", "socket_power", "socket_reset", "socket_set"];
+    private static readonly string[] UiPictograms = ["cube", "front", "move", "resize"];
 
     private static string[] GameSources() =>
         GameSourceDirectories.SelectMany(directory => Directory.GetFiles(Path.Combine(Root, directory), "*.cs", SearchOption.AllDirectories)).ToArray();
@@ -550,8 +550,9 @@ public sealed class PartRegistryTests(NativeSceneFixture godot)
             .Order(StringComparer.Ordinal).ToArray();
         Assert.Equal(UiPictograms, arms);
         // Control: the UI pictograms stay.
-        Assert.NotNull(WorkshopIcons.Pictogram("socket_set"));
         Assert.NotNull(WorkshopIcons.Pictogram("resize"));
+        // Boundary: socket glyphs are package assets (Q6), so a former shared socket arm is no pictogram.
+        Assert.Throws<ArgumentOutOfRangeException>(() => WorkshopIcons.Pictogram("socket_set"));
         foreach (var definition in Loaded().Definitions.Values)
             Assert.NotNull(WorkshopIcons.Element(definition.IconPath));
         Assert.Throws<InvalidOperationException>(() => WorkshopIcons.Element("res://elements/Wall/missing.svg"));

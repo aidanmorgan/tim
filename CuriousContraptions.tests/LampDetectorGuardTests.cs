@@ -19,9 +19,9 @@ public sealed class LampDetectorGuardTests
     private static readonly double Half45 = Math.Sqrt(.5);
 
     private static WorkshopConnection Signal(GpuBodyId source, GpuBodyId target, PortId input = default) =>
-        new(source, PortId.ActivationOut, target, input == default ? PortId.ActivationIn : input, WorkshopConnectionDomain.Activation);
+        new(source, new PortId("ActivationOut"), target, input == default ? new PortId("ActivationIn") : input, WorkshopConnectionDomain.Activation);
     private static WorkshopConnection Power(GpuBodyId source, GpuBodyId target) =>
-        new(source, PortId.Supply, target, PortId.PowerIn, WorkshopConnectionDomain.Electrical);
+        new(source, new PortId("Supply"), target, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical);
     private static WorkshopConstruction Bench(IWorkshopInstance[] instances, params WorkshopConnection[] links) =>
         new(new(2), WorkshopCadenceSettings.Default(), new(instances), Connections: new(links));
 
@@ -223,7 +223,7 @@ public sealed class LampDetectorGuardTests
         var lamp = PlacedParts.Lamp(new(5), 3, 0, 0, 0, 0, 0, 1);
         var sticky = PlacedParts.Lamp(new(6), 3, 3, 0, 0, 0, 0, 1);
         var bench = Bench([setClock, resetClock, latch, battery, lamp, sticky], Power(battery.Id, setClock.Id), Power(battery.Id, resetClock.Id),
-            Signal(setClock.Id, latch.Id, PortId.SetIn), Signal(resetClock.Id, latch.Id, PortId.ResetIn),
+            Signal(setClock.Id, latch.Id, new PortId("SetIn")), Signal(resetClock.Id, latch.Id, new PortId("ResetIn")),
             Signal(latch.Id, lamp.Id), Signal(setClock.Id, sticky.Id));
         var network = WorkshopActivationCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, bench);
         var (built, reads, reset, _) = await WorkshopIntegrationHarness.ObserveReset(bench, 300);
@@ -280,7 +280,7 @@ public sealed class LampDetectorGuardTests
         Refused(8, one, () => new WorkshopConnections(level, Signal(hit.Id, lamp.Id)).Validate(RuntimeTestServices.Core.Supply, instances));
         Refused(8, one, () => new WorkshopConnections(level, Signal(detector.Id, lamp.Id)).Validate(RuntimeTestServices.Core.Supply, instances));
         Refused(8, one, () => new WorkshopConnections(level, Signal(other.Id, lamp.Id)).Validate(RuntimeTestServices.Core.Supply, instances));
-        Refused(7, "A level output can only light a Signal lamp.", () => new WorkshopConnections(Signal(latch.Id, counter.Id)).Validate(RuntimeTestServices.Core.Supply, instances));
+        Refused(7, "A level output connects only to an input that admits a level.", () => new WorkshopConnections(Signal(latch.Id, counter.Id)).Validate(RuntimeTestServices.Core.Supply, instances));
         // The save boundary refuses the same shape atomically, and a valid level-fed lamp's wire survives Save/Load.
         var valid = new WorkshopConstruction(new(1), WorkshopCadenceSettings.Default(), instances, Connections: new(level));
         Refused(8, one, () => WorkshopSaveCodec.Encode(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, new(valid with { Connections = new(level, Signal(hit.Id, lamp.Id)) }, new(7))));

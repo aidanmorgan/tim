@@ -81,7 +81,7 @@ public sealed class DemandSizingLifecycleTests
         WorkshopGenericInstance Part(string kind, GpuBodyId owner, float x, float y, InstanceParameterCollection? parameters = null) =>
             WorkshopInput.Generic(RuntimeTestServices.Bundle, new(kind), owner, x, y, 0, 0, 0, 0, 1, parameters);
         WorkshopConnection Link(GpuBodyId from, GpuBodyId to) =>
-            new(from, PortId.ActivationOut, to, PortId.ActivationIn, WorkshopConnectionDomain.Activation);
+            new(from, new PortId("ActivationOut"), to, new PortId("ActivationIn"), WorkshopConnectionDomain.Activation);
         var construction = new WorkshopConstruction(new(1), Settings,
             new(Part("ball", ball, 0, 3), Part("switch", source, 0, 1),
                 Part("delay", delay, -3, 2, new([new(new ParameterId("delay_seconds"), .1f)])), Part("lamp", lamp, 3, 2)),

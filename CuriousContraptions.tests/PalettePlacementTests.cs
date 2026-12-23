@@ -505,7 +505,7 @@ public sealed class PalettePlacementTests(NativeSceneFixture godot)
         var names = new Dictionary<PortId, PortId>
         {
             [new("ExtendIn")] = new("alpha"), [new("RetractIn")] = new("beta"),
-            [new("ExtendedOut")] = new("omega"), [new("RetractedOut")] = new("sigma"), [PortId.PowerIn] = new("feed")
+            [new("ExtendedOut")] = new("omega"), [new("RetractedOut")] = new("sigma"), [new PortId("PowerIn")] = new("feed")
         };
         var kind = unfamiliar ? new PartId("unfamiliar_socket_choices") : new PartId("linear_pusher");
         var entry = unfamiliar ? source with
@@ -592,7 +592,7 @@ public sealed class PalettePlacementTests(NativeSceneFixture godot)
             Assert.Empty(Cancel(scene));
             Assert.Equal(commands,client.EditCount);
 
-            foreach(var expectedId in new[]{GatePorts.First,GatePorts.Second,PortId.PowerIn})
+            foreach(var expectedId in new[]{GatePorts.First,GatePorts.Second,new PortId("PowerIn")})
             {
                 Choose();
                 Assert.Single(Buttons(),button=>button.GetMeta("socket").AsString()==expectedId.Value).EmitSignal(Button.SignalName.Pressed);
@@ -5139,7 +5139,7 @@ public sealed class PalettePlacementTests(NativeSceneFixture godot)
                 var cannon = scene.World.Parts.Single(part => part.AuthoredId == receiver);
                 Assert.Empty(Select(scene, battery));
                 Assert.Single(Descendants<Button>(Choices(scene)), button =>
-                    button.HasMeta("socket") && button.GetMeta("socket").AsString() == PortId.Supply.Value)
+                    button.HasMeta("socket") && button.GetMeta("socket").AsString() == new PortId("Supply").Value)
                     .EmitSignal(Button.SignalName.Pressed);
                 Assert.Empty(Target(scene, cannon));
                 Assert.Single(Descendants<Button>(Choices(scene)), button => button.HasMeta("socket"))

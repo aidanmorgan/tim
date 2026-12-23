@@ -13,9 +13,9 @@ public sealed class HoldTimerTests
         WorkshopInput.Generic(RuntimeTestServices.Bundle, Kind, new(3), 3, 2, 0, 0, 0, 0, 1,
             new([new(new ParameterId("hold_seconds"), seconds)]));
     private static WorkshopConnection Signal(ulong from, ulong to) =>
-        new(new(from), PortId.ActivationOut, new(to), PortId.ActivationIn, WorkshopConnectionDomain.Activation);
+        new(new(from), new PortId("ActivationOut"), new(to), new PortId("ActivationIn"), WorkshopConnectionDomain.Activation);
     private static WorkshopConnection Power(ulong from, ulong to) =>
-        new(new(from), PortId.Supply, new(to), PortId.PowerIn, WorkshopConnectionDomain.Electrical);
+        new(new(from), new PortId("Supply"), new(to), new PortId("PowerIn"), WorkshopConnectionDomain.Electrical);
     internal static ActivationTimerState State(WorkshopRead read) =>
         Enumerable.Range(0, read.Timers.Count).Select(i => read.Timers[i]).Single(row => row.Node == SignalTestNodes.Only(read.Activations, new(3)));
     private static ActuatorDriveRead Blade(WorkshopRead read) =>
@@ -174,7 +174,7 @@ public sealed class HoldTimerTests
             new(new(3),new(3),ActivationNodeKind.Timer,default,12,Completion:TimerCompletionPolicy.Rearm,Boundary:TimerBoundary.BeforeNetworks,ElapsedSignal:TimerElapsedSignal.None),
             new(new(4),new(4),ActivationNodeKind.StickyFirstInput,default),
             new(new(5),new(5),ActivationNodeKind.ContactSource,ActivationTestTicks.ContactId(scene, new(5))),
-            new(new(6),new(6),ActivationNodeKind.StateLatch,default)
+            new(new(6),new(6),ActivationNodeKind.Memory,default)
         };
         var network = new ActivationNetwork(nodes,
         [

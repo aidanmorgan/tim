@@ -20,8 +20,8 @@ public sealed class ComposableSignalNodesTests
         var clock = TestBundle.Entry(new("clock"));
         SignalNodeDescriptor[] nodes =
         [
-            new SignalOscillatorDescriptor(new("fast"), new("fast_seconds"), PortId.PowerIn),
-            new SignalOscillatorDescriptor(new("slow"), new("slow_seconds"), PortId.PowerIn),
+            new SignalOscillatorDescriptor(new("fast"), new("fast_seconds"), new PortId("PowerIn")),
+            new SignalOscillatorDescriptor(new("slow"), new("slow_seconds"), new PortId("PowerIn")),
             new SignalPulseCountDescriptor(new("count"), new("target")),
             new SignalTimerDescriptor(new("delay"), new("delay_seconds"), TimerCompletionPolicy.Latch, TimerBoundary.BeforePhysics, TimerElapsedSignal.Activation),
             new SignalTimerDescriptor(new("quiet"), new("quiet_seconds"), TimerCompletionPolicy.Latch, TimerBoundary.BeforePhysics, TimerElapsedSignal.Activation),
@@ -54,7 +54,7 @@ public sealed class ComposableSignalNodesTests
     private static WorkshopConstruction Bench(bool supplied = true) => new(new(2), WorkshopCadenceSettings.Default(),
         new(PlacedParts.Battery(new(1), -4, 4, 0, enabled: supplied ? ElectricalEnable.Enabled : ElectricalEnable.Disabled),
             WorkshopInput.Generic(RuntimeTestServices.Bundle, Part, new(2), 0, 4, 0, 0, 0, 0, 1)),
-        Connections: new(new WorkshopConnection(new(1), PortId.Supply, new(2), PortId.PowerIn, WorkshopConnectionDomain.Electrical)));
+        Connections: new(new WorkshopConnection(new(1), new PortId("Supply"), new(2), new PortId("PowerIn"), WorkshopConnectionDomain.Electrical)));
     private static ActivationNodeId Node(WorkshopConstruction bench, string local) => bench.Instances.Identities[new(2)].Signals[new(local)].Node;
     private static ActivationLatch Latch(WorkshopRead read, ActivationNodeId node) =>
         Assert.Single(Enumerable.Range(0, read.Activations.Count).Select(i => read.Activations[i]), row => row.Node == node);
@@ -127,7 +127,7 @@ public sealed class ComposableSignalNodesTests
     {
         var predecessor = MathF.BitDecrement(4294967296f);
         Assert.Equal(4294967040u, WorkshopActivationCompiler.CounterTarget(predecessor));
-        var row = new ActivationMemory(new(71), ActivationNodeKind.Counter, uint.MaxValue - 1, new(4, 0), OscillatorPhase.Stopped, 0);
+        var row = new ActivationMemory(new(71), ActivationNodeKind.PulseCount, uint.MaxValue - 1, new(4, 0), OscillatorPhase.Stopped, 0);
         var first = row.CountInput(uint.MaxValue, new(8, 0));
         Assert.True(first.Crossed);
         Assert.Equal(uint.MaxValue, first.Memory.Count);
@@ -193,12 +193,12 @@ public sealed class ComposableSignalNodesTests
         await using var harness = await WorkshopIntegrationHarness.Initialized(WorkshopCadenceSettings.Default());
         var entry = Entry();
         PortId first = new("first_alias"), second = new("second_alias"), input = new("counter_input");
-        var source = new PortDescriptor(first, SimulationDomain.Signal, PortDirection.Output, PortRole.ActivationOut, new("ActivationOut", SocketGlyph.Text),
+        var source = new PortDescriptor(first, SimulationDomain.Signal, PortDirection.Output, PortRole.ActivationOut, new("ActivationOut"),
             PortSignalKind.Pulse, Vector3.Zero, Vector3.UnitY);
         entry = entry with
         {
             Ports = [.. entry.Ports, source, source with { Id = second },
-                new(input, SimulationDomain.Signal, PortDirection.Input, PortRole.ActivationIn, new("ActivationIn", SocketGlyph.Text), PortSignalKind.Pulse, Vector3.Zero, Vector3.UnitY)],
+                new(input, SimulationDomain.Signal, PortDirection.Input, PortRole.ActivationIn, new("ActivationIn"), PortSignalKind.Pulse, Vector3.Zero, Vector3.UnitY)],
             Signal = entry.Signal! with { Ports =
                 [new(first, Endpoint("fast", SignalTerminal.Output)), new(second, Endpoint("fast", SignalTerminal.Output)),
                  new(input, Endpoint("count", SignalTerminal.Input))] }
@@ -267,12 +267,12 @@ public sealed class ComposableSignalNodesTests
         var latchGraph = contact.Electrical!.SupplyGraph;
         entry = entry with
         {
-            Ports = [.. entry.Ports, Assert.Single(contact.Ports, port => port.Id == PortId.Supply),
-                Assert.Single(contact.Ports, port => port.Id == PortId.PowerIn) with { Id = contactPower }],
+            Ports = [.. entry.Ports, Assert.Single(contact.Ports, port => port.Id == new PortId("Supply")),
+                Assert.Single(contact.Ports, port => port.Id == new PortId("PowerIn")) with { Id = contactPower }],
             Electrical = new(new SupplyGraphDescriptor(
                 [.. clockGraph.Nodes, .. latchGraph.Nodes.Select(node => node is SupplyContactDescriptor sc ? sc with { Control = new SignalStateContactControl(new(selected), state) } : node)],
                 [.. clockGraph.Edges, .. latchGraph.Edges],
-                [.. clockGraph.Ports, .. latchGraph.Ports.Select(binding => binding.Port == PortId.PowerIn ? binding with { Port = contactPower } : binding)])),
+                [.. clockGraph.Ports, .. latchGraph.Ports.Select(binding => binding.Port == new PortId("PowerIn") ? binding with { Port = contactPower } : binding)])),
             Signal = entry.Signal! with { Edges = [.. entry.Signal!.Edges, Edge("fast", "memory_b", SignalTerminal.Set)] }
         };
         Assert.Empty(BundleValidator.Validate([new("selected_contact", entry)]));
@@ -411,7 +411,7 @@ public sealed class ComposableSignalNodesTests
     {
         var entry = Entry();
         PortDescriptor Port(string id, PortDirection direction, PortRole role) =>
-            new(new(id), SimulationDomain.Signal, direction, role, new(id, SocketGlyph.Text), PortSignalKind.Pulse, Vector3.Zero, Vector3.UnitY);
+            new(new(id), SimulationDomain.Signal, direction, role, new(id), PortSignalKind.Pulse, Vector3.Zero, Vector3.UnitY);
         return entry with
         {
             Ports = [.. entry.Ports, Port("fast_out", PortDirection.Output, PortRole.ActivationOut),
@@ -449,7 +449,7 @@ public sealed class ComposableSignalNodesTests
         GpuBodyId owner = new(ownerValue), other = new(ownerValue == 2 ? 4UL : 2UL);
         var links = new List<WorkshopConnection>
         {
-            new(new(1), PortId.Supply, owner, PortId.PowerIn, WorkshopConnectionDomain.Electrical),
+            new(new(1), new PortId("Supply"), owner, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical),
             new(owner, new("fast_out"), owner, new(setPort), WorkshopConnectionDomain.Activation)
         };
         if (resetConnected) links.Add(new(owner, new("slow_out"), owner, new(resetPort), WorkshopConnectionDomain.Activation));
@@ -510,8 +510,8 @@ public sealed class ComposableSignalNodesTests
             Signal = new([new SignalPulseCountDescriptor(new("a"), new("target")), new SignalPulseCountDescriptor(new("b"), new("target"))],
                 [Edge("a", "b")], [new(new("a_in"), Endpoint("a", SignalTerminal.Input)), new(new("b_out"), Endpoint("b", SignalTerminal.Output))]),
             Ports = [.. entry.Ports,
-                new(new("a_in"), SimulationDomain.Signal, PortDirection.Input, PortRole.ActivationIn, new("ActivationIn", SocketGlyph.Text), PortSignalKind.Pulse, Vector3.Zero, Vector3.UnitY),
-                new(new("b_out"), SimulationDomain.Signal, PortDirection.Output, PortRole.ActivationOut, new("ActivationOut", SocketGlyph.Text), PortSignalKind.Pulse, Vector3.Zero, Vector3.UnitY)],
+                new(new("a_in"), SimulationDomain.Signal, PortDirection.Input, PortRole.ActivationIn, new("ActivationIn"), PortSignalKind.Pulse, Vector3.Zero, Vector3.UnitY),
+                new(new("b_out"), SimulationDomain.Signal, PortDirection.Output, PortRole.ActivationOut, new("ActivationOut"), PortSignalKind.Pulse, Vector3.Zero, Vector3.UnitY)],
             Events = [], Presentation = entry.Presentation with { Bindings = [] }
         };
         Assert.Empty(BundleValidator.Validate([new("open_graph", entry)]));
@@ -578,7 +578,7 @@ public sealed class ComposableSignalNodesTests
         using var ports = DeclaredPorts.Scoped(TestBundle.Ports.Extend([(Part, entry.Ports)]));
         var bench = Bench() with { Instances = new(Bench().Instances.Append(
             PlacedParts.Battery(new(3), 4, 4, 0, enabled: ElectricalEnable.Disabled)).ToArray()) };
-        var secondWire = new WorkshopConnection(new(3), PortId.Supply, new(2), secondInput, WorkshopConnectionDomain.Electrical);
+        var secondWire = new WorkshopConnection(new(3), new PortId("Supply"), new(2), secondInput, WorkshopConnectionDomain.Electrical);
         if (secondConnected) bench = bench with { Connections = bench.Connections.With(secondWire) };
         var saved = WorkshopSaveCodec.Decode(RuntimeTestServices.Core.Codecs.Commands, RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, SaveFixture.Elements.Append(Part).ToHashSet(),
             WorkshopSaveCodec.Encode(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, new(bench, new(4))));
@@ -634,7 +634,7 @@ public sealed class ComposableSignalNodesTests
         }
         else Assert.Empty(slowEvents);
         var duplicate = bench with { Connections = bench.Connections.With(
-            new WorkshopConnection(new(1), PortId.Supply, new(2), secondInput, WorkshopConnectionDomain.Electrical)) };
+            new WorkshopConnection(new(1), new PortId("Supply"), new(2), secondInput, WorkshopConnectionDomain.Electrical)) };
         if (secondConnected) Assert.Throws<WorkshopEditRejectedException>(() => duplicate.Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
         await harness.Reset();
         Assert.Equal(0u, Memory("fast").Count); Assert.Equal(0u, Memory("slow").Count);
@@ -651,9 +651,9 @@ public sealed class ComposableSignalNodesTests
         using var physics = DeclaredPhysics.Scoped([entry]);
         using var ports = DeclaredPorts.Scoped(TestBundle.Ports.Extend([(Part, entry.Ports)]));
         static WorkshopConnection Power(ulong source, ulong target, PortId? input = null) =>
-            new(new(source), PortId.Supply, new(target), input ?? PortId.PowerIn, WorkshopConnectionDomain.Electrical);
+            new(new(source), new PortId("Supply"), new(target), input ?? new PortId("PowerIn"), WorkshopConnectionDomain.Electrical);
         static WorkshopConnection Pulse(ulong source, PortId input) =>
-            new(new(source), PortId.ActivationOut, new(3), input, WorkshopConnectionDomain.Activation);
+            new(new(source), new PortId("ActivationOut"), new(3), input, WorkshopConnectionDomain.Activation);
         var instances = new List<IWorkshopInstance>(Bench().Instances)
         {
             PlacedParts.Latch(new(3), 7, 4, 0, 0, 0, 0, 1),
@@ -662,7 +662,7 @@ public sealed class ComposableSignalNodesTests
             PlacedParts.Clock(new(6), 10, 7, 0, 0, 0, 0, 1, .1f),
             PlacedParts.Battery(new(7), 13, 7, 0, enabled: ElectricalEnable.Disabled)
         };
-        var wires = new List<WorkshopConnection> { Power(1, 3), Power(5, 4), Power(7, 6), Pulse(4, PortId.SetIn), Pulse(6, PortId.ResetIn) };
+        var wires = new List<WorkshopConnection> { Power(1, 3), Power(5, 4), Power(7, 6), Pulse(4, new PortId("SetIn")), Pulse(6, new PortId("ResetIn")) };
         if (throughGate)
         {
             instances.Add(WorkshopInput.Generic(RuntimeTestServices.Bundle, new("both_gate"), new(8), 16, 4, 0, 0, 0, 0, 1));
@@ -789,7 +789,7 @@ public sealed class ComposableSignalNodesTests
             PlacedParts.Bumper(new(3), 4, 3, 0, 20),
             WorkshopInput.Generic(RuntimeTestServices.Bundle, new("bowling"), new(4), 4, 6, 0, 0, 0, 0, 1)) };
         bench = bench with { Connections = bench.Connections.With(
-            new WorkshopConnection(new(1), PortId.Supply, new(3), PortId.PowerIn, WorkshopConnectionDomain.Electrical)) };
+            new WorkshopConnection(new(1), new PortId("Supply"), new(3), new PortId("PowerIn"), WorkshopConnectionDomain.Electrical)) };
         await harness.Require(WorkshopCommandKind.Construct, bench);
         var initial = harness.Committed.Electrical[0].Remaining;
         Assert.True(initial.Value > 0);

@@ -48,7 +48,7 @@ The lower slider stop sits 5 mm below the lowest profile point so that the cam, 
 
 **Parameters.** None.
 
-**Port.** `PortId.DriveIn`, `PortRole.DriveIn`, Mechanical, Input, at (0, 0.50, 0.12), normal +Z, revolute coordinate 0, `CoordinatePerRadian` +1, cosmetic rim radius 0.22 on body 0. No `Drive` output (D19).
+**Port.** `DriveIn`, `PortRole.DriveIn`, Mechanical, Input, at (0, 0.50, 0.12), normal +Z, revolute coordinate 0, `CoordinatePerRadian` +1, cosmetic rim radius 0.22 on body 0. No `Drive` output (D19).
 
 **Presentation.** Body bindings `Visual/Follower` → 1 and `Visual/Cam` → 2. No curves.
 

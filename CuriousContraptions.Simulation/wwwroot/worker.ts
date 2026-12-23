@@ -270,7 +270,7 @@ function retire(detail: string) {
     finally { self.close(); }
 }
 
-// Scheduler turns of the run loop (Program.NextTurn). Delay 0 is an immediate macrotask through a MessageChannel, so
+// Scheduler turns of the run loop (Program.NextTurn). A zero delay is an immediate macrotask through a MessageChannel, so
 // queued commands, receipts and schedule controls run between tick batches without the 4 ms clamp a chained timer would
 // add to catch-up; a positive delay is the ordinary wake-up timer. Either task calls ResumeTurn itself, so the loop
 // continues inside it: one macrotask per turn, never a second runtime hop behind other queued work.

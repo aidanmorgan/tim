@@ -110,7 +110,7 @@ export interface ObservedAssistanceKnot {
 export interface ObservedAssistance { readonly forgiving: ObservedAssistanceKnot; readonly balanced: ObservedAssistanceKnot; readonly precise: ObservedAssistanceKnot; }
 export interface ObservedPuzzle {
     readonly id: string | null; readonly placement: WorkshopPlacementMode; readonly precision: number;
-    readonly inventoryPart: string | null; readonly inventoryCount: number;
+    readonly inventory: readonly { readonly part: string; readonly count: number }[];
     readonly goal: { readonly kind: WorkshopGoalKind; readonly body: string; readonly target: string; readonly sourceNode: string; readonly targetNode: string; readonly minimumDuration: number };
     readonly primary: ObservedAssistance; readonly target: ObservedAssistance; readonly placementAssistance: ObservedAssistance;
 }

@@ -22,7 +22,7 @@ public sealed class MechanicalProductAdmissionTests
         {
             Electrical = new(new(
                 [new SupplyConsumerDescriptor(new("motor"), [new SupplyDriveTarget(new(CoordinateKind.Prismatic, 0))])], [],
-                [new(PortId.PowerIn, new(new("motor"), SupplyTerminal.PowerIn))]))
+                [new(new PortId("PowerIn"), new(new("motor"), SupplyTerminal.PowerIn))]))
         };
     }
 
@@ -68,11 +68,13 @@ public sealed class MechanicalProductAdmissionTests
     public void SocketPresentationRoundTripsAndMissingOrUnknownValuesRefuse()
     {
         var entry = Entry(Power());
-        var port = entry.Ports[0] with { Presentation = new("Advance carriage", SocketGlyph.Extend) };
+        var port = entry.Ports[0] with { Presentation = new("Advance carriage", "res://elements/LinearPusher/socket_extend.svg") };
         entry = entry with { Ports = [port] };
         var decoded = Assert.Single(BundleSchema.Read(BundleSchema.WriteEntries([entry])).Elements);
         Assert.Equal(port.Presentation, Assert.Single(decoded.Ports).Presentation);
-        foreach (var presentation in new[] { default(SocketPresentation), new(" ", SocketGlyph.Text), new("Advance", (SocketGlyph)255) })
+        // Refused: no label, a blank label, a blank or padded glyph path, and a glyph path outside the element packages.
+        foreach (var presentation in new[] { default(SocketPresentation), new(" "), new("Advance", " "),
+                     new("Advance", " res://elements/LinearPusher/socket_extend.svg"), new("Advance", "res://assets/icons/socket_extend.svg") })
             Assert.NotEmpty(BundleValidator.Validate([new("fixture", entry with { Ports = [port with { Presentation = presentation }] })]));
     }
 

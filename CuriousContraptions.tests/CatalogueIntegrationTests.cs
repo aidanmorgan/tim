@@ -171,7 +171,7 @@ public sealed class CatalogueIntegrationTests(ITestOutputHelper output)
             var bench = LatchSupplyFixtureTests.Machine(null);
             bench = bench with { Settings = bench.Settings with { Simulation = cadence } };
             if (!connected) bench = bench with { Connections = bench.Connections.Without(
-                new WorkshopConnection(new(4), PortId.ActivationOut, new(2), PortId.SetIn, WorkshopConnectionDomain.Activation)) };
+                new WorkshopConnection(new(4), new PortId("ActivationOut"), new(2), new PortId("SetIn"), WorkshopConnectionDomain.Activation)) };
             var rate = (int)bench.Settings.SimulationRate.Numerator;
             var saved = new WorkshopSavedConstruction(bench, new(10));
             var loaded = WorkshopSaveCodec.Decode(RuntimeTestServices.Core.Codecs.Commands, RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, SaveFixture.Elements, WorkshopSaveCodec.Encode(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, saved));
@@ -427,9 +427,9 @@ public sealed class CatalogueIntegrationTests(ITestOutputHelper output)
     }
 
     private static WorkshopConnection Power(ulong source, ulong target) =>
-        new(new(source), PortId.Supply, new(target), PortId.PowerIn, WorkshopConnectionDomain.Electrical);
+        new(new(source), new PortId("Supply"), new(target), new PortId("PowerIn"), WorkshopConnectionDomain.Electrical);
     private static WorkshopConnection Signal(ulong source, ulong target) =>
-        new(new(source), PortId.ActivationOut, new(target), PortId.ActivationIn, WorkshopConnectionDomain.Activation);
+        new(new(source), new PortId("ActivationOut"), new(target), new PortId("ActivationIn"), WorkshopConnectionDomain.Activation);
     private static ActuatorDriveRead Blade(WorkshopRead read, ulong owner) =>
         read.Presentation.Actuators.ToArray().Single(row => row.Owner.Value == owner);
     private static ActivationMemory Memory(WorkshopRead read, ulong owner) =>

@@ -22,13 +22,13 @@ public sealed class SignalRouteTests
     [InlineData("domino", ActivationNodeKind.OrientationSource, SignalNodeKind.Orientation, SimulationEventKind.TriggerActivated)]
     [InlineData("ball_detector", ActivationNodeKind.PassageSource, SignalNodeKind.Passage, SimulationEventKind.None)]
     [InlineData("pressure_plate", ActivationNodeKind.ContactLoadSource, SignalNodeKind.ContactLoad, SimulationEventKind.ContactLoad)]
-    [InlineData("counter", ActivationNodeKind.Counter, SignalNodeKind.PulseCount, SimulationEventKind.ThresholdReached)]
-    [InlineData("latch", ActivationNodeKind.StateLatch, SignalNodeKind.Memory, SimulationEventKind.MemoryChanged)]
+    [InlineData("counter", ActivationNodeKind.PulseCount, SignalNodeKind.PulseCount, SimulationEventKind.ThresholdReached)]
+    [InlineData("latch", ActivationNodeKind.Memory, SignalNodeKind.Memory, SimulationEventKind.MemoryChanged)]
     [InlineData("delay", ActivationNodeKind.Timer, SignalNodeKind.Timer, SimulationEventKind.TriggerActivated)]
     [InlineData("clock", ActivationNodeKind.Oscillator, SignalNodeKind.Oscillator, SimulationEventKind.TriggerActivated)]
     [InlineData("cannon", ActivationNodeKind.PhysicalRequest, SignalNodeKind.PhysicalRequest, SimulationEventKind.None)]
     [InlineData("lamp", ActivationNodeKind.StickyFirstInput, SignalNodeKind.Indicator, SimulationEventKind.None)]
-    [InlineData("lamp", ActivationNodeKind.LevelIndicator, SignalNodeKind.Indicator, SimulationEventKind.None)]
+    [InlineData("lamp", ActivationNodeKind.Level, SignalNodeKind.Indicator, SimulationEventKind.None)]
     public void DeclaredKindCompilesToItsExactOperationAndOwner(string package, ActivationNodeKind kind,
         SignalNodeKind operation, SimulationEventKind eventKind)
     {
@@ -38,7 +38,7 @@ public sealed class SignalRouteTests
         var local = Assert.Single(declaration.Signal!.Nodes);
         Assert.Equal(operation, local.Kind);
 
-        IWorkshopInstance[] parts = kind == ActivationNodeKind.LevelIndicator
+        IWorkshopInstance[] parts = kind == ActivationNodeKind.Level
             ? [Part(package, Owner, 0), Part("latch", new(4), -3)]
             : kind == ActivationNodeKind.StickyFirstInput
                 ? [Part(package, Owner, 0), Part("clock", new(4), -3)]
@@ -109,10 +109,10 @@ public sealed class SignalRouteTests
     [InlineData(ActivationNodeKind.Timer)]
     [InlineData(ActivationNodeKind.OrientationSource)]
     [InlineData(ActivationNodeKind.PassageSource)]
-    [InlineData(ActivationNodeKind.Counter)]
+    [InlineData(ActivationNodeKind.PulseCount)]
     [InlineData(ActivationNodeKind.Oscillator)]
-    [InlineData(ActivationNodeKind.StateLatch)]
-    [InlineData(ActivationNodeKind.LevelIndicator)]
+    [InlineData(ActivationNodeKind.Memory)]
+    [InlineData(ActivationNodeKind.Level)]
     [InlineData(ActivationNodeKind.ContactLoadSource)]
     [InlineData(ActivationNodeKind.PhysicalRequest)]
     public void NodeAdmitsOnlyItsOwnDeclarationFields(ActivationNodeKind kind)
@@ -312,7 +312,7 @@ public sealed class SignalRouteTests
     [InlineData(ActivationOccurrenceKind.TimerElapsed, ActivationNodeKind.Timer)]
     [InlineData(ActivationOccurrenceKind.Orientation, ActivationNodeKind.OrientationSource)]
     [InlineData(ActivationOccurrenceKind.Passage, ActivationNodeKind.PassageSource)]
-    [InlineData(ActivationOccurrenceKind.ThresholdReached, ActivationNodeKind.Counter)]
+    [InlineData(ActivationOccurrenceKind.ThresholdReached, ActivationNodeKind.PulseCount)]
     [InlineData(ActivationOccurrenceKind.OscillatorTick, ActivationNodeKind.Oscillator)]
     public void ProducedOccurrencesKeepTheirRepeatAndLatchRules(ActivationOccurrenceKind kind, ActivationNodeKind emitter)
     {
@@ -481,14 +481,14 @@ public sealed class SignalRouteTests
         var loadDeclaration = Assert.Single(scene.ContactLoadSensors.ToArray());
         var incumbent = Node(ActivationNodeKind.ContactSource, 21) with { Trigger = ActivationTestTicks.ContactId(scene, Owner) };
         var other = Node(ActivationNodeKind.ContactSource, 22) with { Owner = otherOwner, Trigger = ActivationTestTicks.ContactId(scene, otherOwner) };
-        var counter = Node(ActivationNodeKind.Counter, 23);
+        var counter = Node(ActivationNodeKind.PulseCount, 23);
         var timer = Node(ActivationNodeKind.Timer, 24) with { DurationTicks = 4 };
         var lamp = Node(ActivationNodeKind.StickyFirstInput, 25);
         var silent = Node(ActivationNodeKind.Timer, 26) with { Completion = TimerCompletionPolicy.Rearm,
             Boundary = TimerBoundary.BeforeNetworks, ElapsedSignal = TimerElapsedSignal.None };
         var load = Node(ActivationNodeKind.ContactLoadSource, 27) with { Owner = loadOwner, ContactLoad = loadDeclaration.Id };
         var ready = Node(ActivationNodeKind.Timer, 28);
-        var disconnected = Node(ActivationNodeKind.Counter, 29);
+        var disconnected = Node(ActivationNodeKind.PulseCount, 29);
         var network = new ActivationNetwork([incumbent, other, counter, timer, lamp, silent, load, ready, disconnected],
             [new(incumbent.Id, counter.Id, PortRole.ActivationIn), new(incumbent.Id, timer.Id, PortRole.ActivationIn),
                 new(timer.Id, lamp.Id, PortRole.ActivationIn)]);
@@ -568,7 +568,7 @@ public sealed class SignalRouteTests
             DurationTicks: kind == ActivationNodeKind.Timer ? 1u : 0u,
             Sensor: kind == ActivationNodeKind.OrientationSource ? new(id + 10) : default,
             Passage: kind == ActivationNodeKind.PassageSource ? new(id + 10) : default,
-            TargetCount: kind == ActivationNodeKind.Counter ? 1u : 0u,
+            TargetCount: kind == ActivationNodeKind.PulseCount ? 1u : 0u,
             IntervalTicks: kind == ActivationNodeKind.Oscillator ? 1u : 0u,
             ContactLoad: kind == ActivationNodeKind.ContactLoadSource ? new(id + 10) : default,
             ReleaseHoldTicks: kind == ActivationNodeKind.ContactLoadSource ? 1u : 0u,
@@ -577,8 +577,8 @@ public sealed class SignalRouteTests
 
     private static ActivationNetwork Network(ActivationNodeDeclaration node)
     {
-        if (node.Kind != ActivationNodeKind.LevelIndicator) return new([node], []);
-        var source = Node(ActivationNodeKind.StateLatch, 99);
+        if (node.Kind != ActivationNodeKind.Level) return new([node], []);
+        var source = Node(ActivationNodeKind.Memory, 99);
         return new([node, source], [new(source.Id, node.Id, PortRole.ActivationIn)]);
     }
 
@@ -586,7 +586,7 @@ public sealed class SignalRouteTests
         WorkshopInput.Generic(RuntimeTestServices.Bundle, new(id), owner, x, y, 0, 0, 0, 0, 1);
 
     private static WorkshopConnection Link(GpuBodyId source, GpuBodyId target, PortId input = default) =>
-        new(source, PortId.ActivationOut, target, input == default ? PortId.ActivationIn : input, WorkshopConnectionDomain.Activation);
+        new(source, new PortId("ActivationOut"), target, input == default ? new PortId("ActivationIn") : input, WorkshopConnectionDomain.Activation);
 
     private static WorkshopConstruction Bench(IWorkshopInstance[] parts, WorkshopConnections? links = null) =>
         new(new(2), WorkshopCadenceSettings.Default(), new(parts), Connections: links ?? WorkshopConnections.Empty);
@@ -810,10 +810,10 @@ public sealed class SignalRouteTests
     [InlineData(ActivationNodeKind.Timer, "delay", true, false, true, false)]
     [InlineData(ActivationNodeKind.OrientationSource, "domino", true, false, false, false)]
     [InlineData(ActivationNodeKind.PassageSource, "ball_detector", true, false, false, true)]
-    [InlineData(ActivationNodeKind.Counter, "counter", true, false, true, true)]
+    [InlineData(ActivationNodeKind.PulseCount, "counter", true, false, true, true)]
     [InlineData(ActivationNodeKind.Oscillator, "clock", true, false, false, true)]
-    [InlineData(ActivationNodeKind.StateLatch, "latch", true, true, true, false)]
-    [InlineData(ActivationNodeKind.LevelIndicator, "lamp", false, false, true, false)]
+    [InlineData(ActivationNodeKind.Memory, "latch", true, true, true, false)]
+    [InlineData(ActivationNodeKind.Level, "lamp", false, false, true, false)]
     [InlineData(ActivationNodeKind.ContactLoadSource, "pressure_plate", true, true, false, true)]
     [InlineData(ActivationNodeKind.PhysicalRequest, "cannon", false, false, true, false)]
     public void NodeEdgesContactAndMemoryFollowDeclaredKind(ActivationNodeKind kind, string package,
@@ -821,10 +821,10 @@ public sealed class SignalRouteTests
     {
         var node = Node(kind);
         var pulseSource = Node(ActivationNodeKind.ContactSource, 81);
-        var levelSource = Node(ActivationNodeKind.StateLatch, 82);
-        var target = Node(level ? ActivationNodeKind.LevelIndicator : ActivationNodeKind.StickyFirstInput, 83);
+        var levelSource = Node(ActivationNodeKind.Memory, 82);
+        var target = Node(level ? ActivationNodeKind.Level : ActivationNodeKind.StickyFirstInput, 83);
         var edge = new ActivationEdge(node.Id, target.Id, PortRole.ActivationIn);
-        var prerequisites = kind == ActivationNodeKind.LevelIndicator
+        var prerequisites = kind == ActivationNodeKind.Level
             ? new[] { new ActivationEdge(levelSource.Id, node.Id, PortRole.ActivationIn) } : [];
         if (emits)
         {
@@ -833,8 +833,8 @@ public sealed class SignalRouteTests
         }
         else AssertEdgeRefusal([node, target, levelSource], [.. prerequisites, edge]);
 
-        var input = kind == ActivationNodeKind.StateLatch ? PortRole.SetIn : PortRole.ActivationIn;
-        var partner = kind == ActivationNodeKind.LevelIndicator ? levelSource : pulseSource;
+        var input = kind == ActivationNodeKind.Memory ? PortRole.SetIn : PortRole.ActivationIn;
+        var partner = kind == ActivationNodeKind.Level ? levelSource : pulseSource;
         var incoming = new ActivationEdge(partner.Id, node.Id, input);
         if (takesInput)
         {
@@ -844,9 +844,9 @@ public sealed class SignalRouteTests
         else AssertEdgeRefusal([node, partner], [incoming]);
         var wrongRole = incoming with { Input = input == PortRole.SetIn ? PortRole.ActivationIn : PortRole.SetIn };
         AssertEdgeRefusal([node, partner], [wrongRole]);
-        var other = kind == ActivationNodeKind.LevelIndicator ? pulseSource : levelSource;
+        var other = kind == ActivationNodeKind.Level ? pulseSource : levelSource;
         AssertEdgeRefusal([node, other], [incoming with { Source = other.Id }]);
-        if (kind == ActivationNodeKind.LevelIndicator)
+        if (kind == ActivationNodeKind.Level)
         {
             var second = Node(ActivationNodeKind.ContactLoadSource, 84);
             Assert.Equal("A level indicator follows exactly one level source.", Assert.Throws<ArgumentException>(() =>
@@ -866,7 +866,7 @@ public sealed class SignalRouteTests
     {
         var kind = node.Kind;
         var expected = state == SignalContactState.TimerCounting ? kind == ActivationNodeKind.Timer :
-            kind is ActivationNodeKind.ContactSource or ActivationNodeKind.Counter or ActivationNodeKind.StateLatch or
+            kind is ActivationNodeKind.ContactSource or ActivationNodeKind.PulseCount or ActivationNodeKind.Memory or
             ActivationNodeKind.OrientationSource or ActivationNodeKind.PassageSource or ActivationNodeKind.ContactLoadSource;
         var contact = new CompiledSignalContact(new(301), node.Owner, node.Id, state);
         if (expected)
@@ -901,7 +901,7 @@ public sealed class SignalRouteTests
         row.Validate();
         switch (node.Kind)
         {
-            case ActivationNodeKind.Counter:
+            case ActivationNodeKind.PulseCount:
                 (row with { Count = 2, Last = new(3, 0) }).Validate();
                 Assert.Equal("A counter's memory has no oscillator phase.", Assert.Throws<ArgumentException>(() =>
                     (row with { DueTick = 1 }).Validate()).Message);
@@ -949,7 +949,7 @@ public sealed class SignalRouteTests
         {
             var battery = new GpuBodyId(63);
             parts.Add(Part("battery", battery, -16));
-            links = new(new WorkshopConnection(battery, PortId.Supply, Owner, PortId.PowerIn, WorkshopConnectionDomain.Electrical));
+            links = new(new WorkshopConnection(battery, new PortId("Supply"), Owner, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical));
         }
         await using var host = await WorkshopIntegrationHarness.Running(Bench(parts.ToArray(), links));
         var scene = host.Simulation.Scene;
@@ -1041,7 +1041,7 @@ public sealed class SignalRouteTests
             case ActivationNodeKind.ContactLoadSource:
                 var load = Assert.Single(scene.Physics.ContactLoadSensors.ToArray(), row => row.Id == node.ContactLoad);
                 return (Advance(clear, first, loads: [new(load.Id, load.Frame, load.Region, 2f, ContactLoadPhase.Loaded)]), first);
-            case ActivationNodeKind.Counter:
+            case ActivationNodeKind.PulseCount:
                 return (Advance(clear, first, hits: [ContactHit(scene, trigger, payload, boundary)]), first);
             case ActivationNodeKind.Timer:
                 var counting = Advance(clear, first, hits: [ContactHit(scene, trigger, payload, boundary)]);
@@ -1059,7 +1059,7 @@ public sealed class SignalRouteTests
             latch = new(46), follower = new(47), hold = new(48);
         var bench = Bench([Part("switch", first, 0), Part("switch", later, 4), Part("switch", unwired, 8), Part("lamp", lamp, -4),
             Part("ball", ball, 12), Part("latch", latch, -8), Part("lamp", follower, -12), Part("hold_timer", hold, -16)],
-            new(Link(first, lamp), Link(later, lamp), Link(first, latch, PortId.SetIn), Link(latch, follower), Link(first, hold)));
+            new(Link(first, lamp), Link(later, lamp), Link(first, latch, new PortId("SetIn")), Link(latch, follower), Link(first, hold)));
         await using var host = await WorkshopIntegrationHarness.Running(bench);
         await host.Advance(1);
         var scene = host.Simulation.Scene;
@@ -1211,7 +1211,7 @@ public sealed class SignalRouteTests
             (valid with { Timers = new([reversed.Timers[0] with { Input = losingSource }]) },
                 "Timer read differs from its declaration, input or deadline."),
             (valid with { Activations = ChangeLatch(valid.Activations, count, ActivationLatch.From(count, losingThreshold)) },
-                "Counter activation does not own its emission."));
+                "Pulse-count activation does not own its emission."));
     }
 
     public enum GeneratedTie { CounterCascade, TimerThenCounter, ContactAndCounter, CounterDiamond, CounterChain, DominatedDiamond }
@@ -1308,7 +1308,7 @@ public sealed class SignalRouteTests
         var bench = Bench([Part("switch", switchForSet, 0), Part("switch", switchForRequest, 4),
             Part("latch", latch, -4), Part("wound_spring", request, -8),
             Part("ball", firstBall, 0, 5), Part("ball", secondBall, 4, 5)],
-            new(Link(switchForSet, latch, PortId.SetIn), Link(switchForRequest, request)));
+            new(Link(switchForSet, latch, new PortId("SetIn")), Link(switchForRequest, request)));
         await using var host = await WorkshopIntegrationHarness.Running(bench);
         await host.Advance(1);
         var scene = host.Simulation.Scene;
@@ -1481,7 +1481,7 @@ public sealed class SignalRouteTests
         GpuBodyId set = new(41), reset = new(42), rival = new(43), latch = new(44), request = new(45), ball = new(46);
         var bench = Bench([Part("switch", set, 0), Part("switch", reset, 4), Part("switch", rival, 8),
             Part("latch", latch, -4), Part("wound_spring", request, -8), Part("ball", ball, 0, 5)],
-            new(Link(set, latch, PortId.SetIn), Link(rival, latch, PortId.SetIn), Link(reset, latch, PortId.ResetIn),
+            new(Link(set, latch, new PortId("SetIn")), Link(rival, latch, new PortId("SetIn")), Link(reset, latch, new PortId("ResetIn")),
                 Link(set, request), Link(rival, request)));
         await using var host = await WorkshopIntegrationHarness.Running(bench);
         await host.Advance(1);
@@ -1542,7 +1542,7 @@ public sealed class SignalRouteTests
     }
 
     [Theory]
-    [InlineData(ActivationNodeKind.Counter)]
+    [InlineData(ActivationNodeKind.PulseCount)]
     [InlineData(ActivationNodeKind.PassageSource)]
     [InlineData(ActivationNodeKind.Oscillator)]
     public async Task EarnedStandaloneProducerCannotClearItsLatch(ActivationNodeKind kind)
@@ -1550,16 +1550,16 @@ public sealed class SignalRouteTests
         GpuBodyId source = new(41), trigger = new(42), ball = new(43), battery = new(44);
         var producer = kind switch
         {
-            ActivationNodeKind.Counter => (IWorkshopInstance)PlacedParts.Counter(source, 0, 3, 0, 0, 0, 0, 1, 1),
+            ActivationNodeKind.PulseCount => (IWorkshopInstance)PlacedParts.Counter(source, 0, 3, 0, 0, 0, 0, 1, 1),
             ActivationNodeKind.PassageSource => Part("ball_detector", source, 0),
             ActivationNodeKind.Oscillator => Part("clock", source, 0),
             _ => throw new ArgumentOutOfRangeException(nameof(kind))
         };
         var links = kind switch
         {
-            ActivationNodeKind.Counter => new WorkshopConnections(Link(trigger, source)),
+            ActivationNodeKind.PulseCount => new WorkshopConnections(Link(trigger, source)),
             ActivationNodeKind.Oscillator => new WorkshopConnections(
-                new WorkshopConnection(battery, PortId.Supply, source, PortId.PowerIn, WorkshopConnectionDomain.Electrical)),
+                new WorkshopConnection(battery, new PortId("Supply"), source, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical)),
             _ => WorkshopConnections.Empty
         };
         var bench = Bench([producer, Part("switch", trigger, 4), Part("ball", ball, 8), Part("battery", battery, -4)], links);
@@ -1865,7 +1865,7 @@ public sealed class SignalRouteTests
         var bench = Bench([Part("switch", button, 0), PlacedParts.Counter(counter, -4, 3, 0, 0, 0, 0, 1, 1),
             Part("wound_spring", direct, -8), Part("wound_spring", derived, -12), Part("ball", ball, 0, 5), Part("latch", latch, -16)],
             new(Link(button, direct), Link(counter, direct), Link(button, counter), Link(counter, derived),
-                Link(button, latch, PortId.SetIn), Link(counter, latch, PortId.SetIn)));
+                Link(button, latch, new PortId("SetIn")), Link(counter, latch, new PortId("SetIn"))));
         await using var host = await WorkshopIntegrationHarness.Running(bench);
         var scene = host.Simulation.Scene;
         var network = scene.Activation;
@@ -1977,7 +1977,7 @@ public sealed class SignalRouteTests
         AssertInstalledRefusals(scene, host.Latest, valid,
             (WithCheckpoint(valid, WrongInput(finished)), "Timer read differs from its declaration, input or deadline."),
             (WithCheckpoint(valid, MissingIntermediate(finished)), "Earned activation output was lost."),
-            (WithCheckpoint(valid, ForeignIntermediate(finished)), "Counter activation does not own its emission."));
+            (WithCheckpoint(valid, ForeignIntermediate(finished)), "Pulse-count activation does not own its emission."));
     }
 
     private static ActivationTimerState TimerFor(ActivationCheckpoint checkpoint, ActivationNodeDeclaration node) =>
@@ -2057,7 +2057,7 @@ public sealed class SignalRouteTests
             Part("switch", source, 0), Part(route == LateResetRoute.Passage ? "ball_detector" : "switch", sensor, 4),
             Part("latch", latch, -4), Part("ball", ball, 0, 5)
         };
-        var links = new List<WorkshopConnection> { Link(source, latch, PortId.SetIn) };
+        var links = new List<WorkshopConnection> { Link(source, latch, new PortId("SetIn")) };
         var reset = sensor;
         if (route == LateResetRoute.Counter)
         {
@@ -2065,7 +2065,7 @@ public sealed class SignalRouteTests
             links.Add(Link(sensor, counter));
             reset = counter;
         }
-        links.Add(Link(reset, latch, PortId.ResetIn));
+        links.Add(Link(reset, latch, new PortId("ResetIn")));
         await using var host = await WorkshopIntegrationHarness.Running(Bench(parts.ToArray(), new(links.ToArray())));
         await host.Advance(2);
         var scene = host.Simulation.Scene;
@@ -2148,7 +2148,7 @@ public sealed class SignalRouteTests
         {
             Assert.Empty(PhysicalRequestComposition.Compose(network, produced.Activations));
             AssertInstalledRefusals(scene, host.Latest, valid,
-                (valid with { Activations = falseCounter }, "Counter activation does not own its emission."));
+                (valid with { Activations = falseCounter }, "Pulse-count activation does not own its emission."));
         }
     }
 
@@ -2300,7 +2300,7 @@ public sealed class SignalRouteTests
     public void RearmingTimerRetainsAClockRepeatAcrossAStoppedAndShiftedRestart()
     {
         GpuBodyId provider = new(41), timer = new(42), battery = new(43);
-        var watts = new WorkshopConnection(battery, PortId.Supply, provider, PortId.PowerIn, WorkshopConnectionDomain.Electrical);
+        var watts = new WorkshopConnection(battery, new PortId("Supply"), provider, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical);
         var scene = CompiledSceneFixture.Compile(Bench([Part("clock", provider, 0), HoldPart(timer), Part("battery", battery, -4)],
             new(Link(provider, timer), watts)));
         var network = scene.Activation;
@@ -2370,14 +2370,14 @@ public sealed class SignalRouteTests
     {
         GpuBodyId provider = new(41), battery = new(42), contact = new(43), delay = new(44),
             lamp = new(45), hold = new(46), latch = new(47), counter = new(48), ball = new(49);
-        var watts = new WorkshopConnection(battery, PortId.Supply, provider, PortId.PowerIn, WorkshopConnectionDomain.Electrical);
+        var watts = new WorkshopConnection(battery, new PortId("Supply"), provider, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical);
         var shortDelay = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("delay"), delay, -8, 3, 0, 0, 0, 0, 1,
             new([new(new ParameterId("delay_seconds"), .1f)]));
         var bench = Bench([Part("clock", provider, 0), Part("battery", battery, -4), Part("switch", contact, 8),
             shortDelay, Part("lamp", lamp, -12), HoldPart(hold), Part("latch", latch, -16),
             PlacedParts.Counter(counter, -20, 3, 0, 0, 0, 0, 1, 1), Part("ball", ball, 12, 5)],
             new(watts, Link(throughCounter ? counter : provider, delay), Link(throughCounter ? counter : provider, lamp), Link(contact, lamp), Link(provider, counter),
-                Link(delay, hold), Link(contact, hold), Link(provider, latch, PortId.SetIn), Link(contact, latch, PortId.ResetIn)));
+                Link(delay, hold), Link(contact, hold), Link(provider, latch, new PortId("SetIn")), Link(contact, latch, new PortId("ResetIn"))));
         await using var host = await WorkshopIntegrationHarness.Running(bench);
         var scene = host.Simulation.Scene;
         var network = scene.Activation;
@@ -2438,7 +2438,7 @@ public sealed class SignalRouteTests
         AssertInstalledRefusals(scene, host.Latest, settled,
             (replayedDelay, "Timer read differs from its declaration, input or deadline."),
             (settled with { Activations = ChangeLatch(settled.Activations, count, ActivationLatch.From(count, laterThreshold)) },
-                throughCounter ? "Activation target differs from its routed source." : "Counter activation does not own its emission."));
+                throughCounter ? "Activation target differs from its routed source." : "Pulse-count activation does not own its emission."));
     }
 
 
@@ -2446,12 +2446,12 @@ public sealed class SignalRouteTests
     public async Task HistoricalSimultaneousClocksKeepThePrequeueWinner()
     {
         GpuBodyId first = new(41), second = new(42), battery = new(43), lamp = new(44), counter = new(45), latch = new(46), request = new(47);
-        WorkshopConnection Power(GpuBodyId to) => new(battery, PortId.Supply, to, PortId.PowerIn, WorkshopConnectionDomain.Electrical);
+        WorkshopConnection Power(GpuBodyId to) => new(battery, new PortId("Supply"), to, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical);
         var bench = Bench([Part("clock", first, 0), Part("clock", second, 4), Part("battery", battery, -4),
             Part("lamp", lamp, 8), PlacedParts.Counter(counter, 12, 3, 0, 0, 0, 0, 1, 2),
             Part("latch", latch, 16), Part("wound_spring", request, -8)],
             new(Power(first), Power(second), Link(first, lamp), Link(second, lamp), Link(first, counter), Link(second, counter),
-                Link(first, latch, PortId.SetIn), Link(counter, latch, PortId.SetIn), Link(first, request)));
+                Link(first, latch, new PortId("SetIn")), Link(counter, latch, new PortId("SetIn")), Link(first, request)));
         await using var host = await WorkshopIntegrationHarness.Running(bench);
         var scene = host.Simulation.Scene;
         var network = scene.Activation;
@@ -2481,7 +2481,7 @@ public sealed class SignalRouteTests
             (valid with { Activations = ChangeLatch(valid.Activations, sink, ActivationLatch.From(sink, rival)) },
                 "Activation target differs from its routed source."),
             (valid with { Activations = ChangeLatch(valid.Activations, receiver, ActivationLatch.From(receiver, premature)) },
-                "Counter activation does not own its emission."));
+                "Pulse-count activation does not own its emission."));
 
         var set = NodeFor(scene, latch);
         var requestNode = NodeFor(scene, request);
@@ -2516,7 +2516,7 @@ public sealed class SignalRouteTests
     {
         GpuBodyId root = new(41), ancestor = new(laterAncestor ? 46UL : 42UL), final = new(43), rival = new(44),
             battery = new(45), receiver = new(47);
-        WorkshopConnection Power(GpuBodyId clock) => new(battery, PortId.Supply, clock, PortId.PowerIn, WorkshopConnectionDomain.Electrical);
+        WorkshopConnection Power(GpuBodyId clock) => new(battery, new PortId("Supply"), clock, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical);
         var bench = Bench([Part("clock", root, 0), Part("clock", rival, 4), Part("battery", battery, -4),
             PlacedParts.Counter(ancestor, 8, 3, 0, 0, 0, 0, 1, 1), PlacedParts.Counter(final, 12, 3, 0, 0, 0, 0, 1, 1),
             PlacedParts.Counter(receiver, 16, 3, 0, 0, 0, 0, 1, 2)],
@@ -2550,7 +2550,7 @@ public sealed class SignalRouteTests
         var valid = WithCheckpoint(host.Committed, settled);
         AssertInstalledRefusals(scene, host.Latest, valid,
             (valid with { Activations = ChangeLatch(valid.Activations, target, ActivationLatch.From(target, crossing with { Cause = early.Cause })) },
-                "Counter activation does not own its emission."));
+                "Pulse-count activation does not own its emission."));
     }
 
     [Theory]
@@ -2561,7 +2561,7 @@ public sealed class SignalRouteTests
         GpuBodyId left = new(41), leftFinal = new(42), right = new(44), rightFinal = new(45),
             ancestor = new(laterAncestor ? 47UL : 43UL), counter = new(48), contact = new(49), request = new(50),
             battery = new(51), ball = new(52);
-        WorkshopConnection Power(GpuBodyId clock) => new(battery, PortId.Supply, clock, PortId.PowerIn, WorkshopConnectionDomain.Electrical);
+        WorkshopConnection Power(GpuBodyId clock) => new(battery, new PortId("Supply"), clock, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical);
         var bench = Bench([Part("clock", left, 0), Part("clock", right, 4), Part("battery", battery, -4),
             PlacedParts.Counter(ancestor, 8, 3, 0, 0, 0, 0, 1, 1), PlacedParts.Counter(leftFinal, 12, 3, 0, 0, 0, 0, 1, 1),
             PlacedParts.Counter(rightFinal, 16, 3, 0, 0, 0, 0, 1, 1), PlacedParts.Counter(counter, 20, 3, 0, 0, 0, 0, 1, 2),
@@ -2607,7 +2607,7 @@ public sealed class SignalRouteTests
         var valid = WithCheckpoint(host.Committed, retained);
         AssertInstalledRefusals(scene, host.Latest, valid,
             (valid with { Activations = ChangeLatch(valid.Activations, receiver, ActivationLatch.From(receiver, premature)) },
-                "Counter activation does not own its emission."));
+                "Pulse-count activation does not own its emission."));
     }
 
     [Theory]
@@ -2617,7 +2617,7 @@ public sealed class SignalRouteTests
     {
         GpuBodyId final = new(41), intermediate = new(laterBranch ? 46UL : 42UL), rival = new(44),
             root = new(47), battery = new(48), lamp = new(49);
-        var power = new WorkshopConnection(battery, PortId.Supply, root, PortId.PowerIn, WorkshopConnectionDomain.Electrical);
+        var power = new WorkshopConnection(battery, new PortId("Supply"), root, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical);
         var bench = Bench([Part("clock", root, 0), Part("battery", battery, -4),
             PlacedParts.Counter(final, 4, 3, 0, 0, 0, 0, 1, 1), PlacedParts.Counter(intermediate, 8, 3, 0, 0, 0, 0, 1, 1),
             PlacedParts.Counter(rival, 12, 3, 0, 0, 0, 0, 1, 1), Part("lamp", lamp, 16)],
@@ -2769,7 +2769,7 @@ public sealed class SignalRouteTests
     public async Task StoppedClockReceiptsMustPrecedeTheCurrentCounterContact()
     {
         GpuBodyId clock = new(41), contact = new(42), counter = new(43), battery = new(44), ball = new(45);
-        var power = new WorkshopConnection(battery, PortId.Supply, clock, PortId.PowerIn, WorkshopConnectionDomain.Electrical);
+        var power = new WorkshopConnection(battery, new PortId("Supply"), clock, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical);
         var bench = Bench([Part("clock", clock, 0), Part("switch", contact, 4), Part("battery", battery, 8), Part("ball", ball, 12),
             PlacedParts.Counter(counter, 16, 3, 0, 0, 0, 0, 1, 2)], new(power, Link(clock, counter), Link(contact, counter)));
         await using var host = await WorkshopIntegrationHarness.Running(bench);
@@ -2803,7 +2803,7 @@ public sealed class SignalRouteTests
         var valid = WithCheckpoint(host.Committed, stopped);
         var substituted = ChangeLatch(valid.Activations, receiver, ActivationLatch.From(receiver, contactCrossing));
         AssertInstalledRefusals(scene, host.Latest, valid,
-            (valid with { Activations = substituted }, "Counter activation does not own its emission."));
+            (valid with { Activations = substituted }, "Pulse-count activation does not own its emission."));
         AssertInstalledRefusals(scene, host.Latest, WithCheckpoint(host.Committed, oneReceipt));
     }
 
@@ -2813,7 +2813,7 @@ public sealed class SignalRouteTests
     public async Task OrientationAndClockCrossOnlyAfterTwoRoutedInputs(bool repeat)
     {
         GpuBodyId body = new(41), clockBody = new(42), counter = new(43), battery = new(44);
-        var power = new WorkshopConnection(battery, PortId.Supply, clockBody, PortId.PowerIn, WorkshopConnectionDomain.Electrical);
+        var power = new WorkshopConnection(battery, new PortId("Supply"), clockBody, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical);
         var bench = Bench([PlacedParts.Domino(body, 0, 3, 0, 0, 0, 0, 1), Part("clock", clockBody, 4),
             Part("battery", battery, -4), PlacedParts.Counter(counter, 8, 3, 0, 0, 0, 0, 1, 2)],
             new(power, Link(body, counter), Link(clockBody, counter)));
@@ -2849,7 +2849,7 @@ public sealed class SignalRouteTests
         var valid = WithCheckpoint(host.Committed, produced);
         AssertInstalledRefusals(scene, host.Latest, valid,
             (valid with { Activations = ChangeLatch(valid.Activations, target, ActivationLatch.From(target, impossible)) },
-                "Counter activation does not own its emission."));
+                "Pulse-count activation does not own its emission."));
     }
 
     [Theory]
@@ -2861,7 +2861,7 @@ public sealed class SignalRouteTests
     {
         GpuBodyId root = new(41), clockWitness = new(42), battery = new(43), early = new(44), last = new(45),
             button = new(46), hold = new(47), ball = new(48), counter = new(49);
-        WorkshopConnection Power(GpuBodyId to) => new(battery, PortId.Supply, to, PortId.PowerIn, WorkshopConnectionDomain.Electrical);
+        WorkshopConnection Power(GpuBodyId to) => new(battery, new PortId("Supply"), to, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical);
         WorkshopGenericInstance Delay(GpuBodyId id, float x) =>
             WorkshopInput.Generic(RuntimeTestServices.Bundle, new("delay"), id, x, 3, 0, 0, 0, 0, 1,
                 new([new(new ParameterId("delay_seconds"), .1f)]));
@@ -2926,7 +2926,7 @@ public sealed class SignalRouteTests
     public async Task CounterMustBeAbleToCrossAndCanWitnessTheRestartedClockRequest()
     {
         GpuBodyId provider = new(42), counter = new(41), battery = new(43), button = new(44), request = new(45), ball = new(46);
-        var watts = new WorkshopConnection(battery, PortId.Supply, provider, PortId.PowerIn, WorkshopConnectionDomain.Electrical);
+        var watts = new WorkshopConnection(battery, new PortId("Supply"), provider, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical);
         var bench = Bench([Part("clock", provider, 0), PlacedParts.Counter(counter, 4, 3, 0, 0, 0, 0, 1, 2),
             Part("battery", battery, -4), Part("switch", button, 8), Part("wound_spring", request, -8), Part("ball", ball, 12, 5)],
             new(watts, Link(provider, counter), Link(button, counter), Link(provider, request), Link(counter, request)));
@@ -2974,7 +2974,7 @@ public sealed class SignalRouteTests
         var premature = earned with { Time = earlyClock.Time, Cause = earlyClock.Cause };
         AssertInstalledRefusals(scene, host.Latest, clearRead,
             (clearRead with { Activations = ChangeLatch(clearRead.Activations, count, ActivationLatch.From(count, premature)) },
-                "Counter activation does not own its emission."));
+                "Pulse-count activation does not own its emission."));
         var afterRepeat = DeliverWithPower(scene, repeated, later, supply);
         Assert.Empty(PhysicalRequestComposition.Compose(network, afterRepeat.Activations));
         AssertInstalledRefusals(scene, host.Latest, WithCheckpoint(host.Committed, afterRepeat));
@@ -2987,8 +2987,8 @@ public sealed class SignalRouteTests
     public async Task CurrentPassageQueueKeepsItsCrossingAndTheEarliestSet(bool oneStamp)
     {
         GpuBodyId counter = new(41), detector = new(42), latch = new(43), left = new(44), right = new(45);
-        var links = new List<WorkshopConnection> { Link(detector, counter), Link(detector, latch, PortId.SetIn) };
-        if (!oneStamp) links.Add(Link(counter, latch, PortId.SetIn));
+        var links = new List<WorkshopConnection> { Link(detector, counter), Link(detector, latch, new PortId("SetIn")) };
+        if (!oneStamp) links.Add(Link(counter, latch, new PortId("SetIn")));
         var bench = Bench([Part("ball_detector", detector, 0), PlacedParts.Counter(counter, 4, 3, 0, 0, 0, 0, 1, 2),
             Part("latch", latch, -4), Part("ball", left, 8, 5), Part("ball", right, 12, 5)], new(links.ToArray()))
             with { Settings = WorkshopCadenceSettings.Default() with { Simulation = SimulationCadence.Hz60 } };
@@ -3031,7 +3031,7 @@ public sealed class SignalRouteTests
         var valid = WithCheckpoint(host.Committed, produced);
         var refused = oneStamp
             ? (valid with { Activations = ChangeLatch(valid.Activations, count, ActivationLatch.From(count, crossing with { Cause = first.Cause })) },
-                "Counter activation does not own its emission.")
+                "Pulse-count activation does not own its emission.")
             : (valid with { Activations = ChangeLatch(valid.Activations, target, ActivationLatch.From(target, crossing)) },
                 "State latch memory is not owned by a routed Set.");
         AssertInstalledRefusals(scene, host.Latest, valid, refused);
@@ -3113,7 +3113,7 @@ public sealed class SignalRouteTests
         var valid = WithCheckpoint(host.Committed, produced);
         WorkshopRead Claim(ActivationNodeDeclaration target, ActivationOccurrence crossing, ActivationCause cause) =>
             valid with { Activations = ChangeLatch(valid.Activations, target, ActivationLatch.From(target, crossing with { Cause = cause })) };
-        const string reason = "Counter activation does not own its emission.";
+        const string reason = "Pulse-count activation does not own its emission.";
         var alteredSpeed = batchFirst.Cause with { ApproachSpeed = new(batchFirst.Cause.ApproachSpeed.Value * .5f) };
         AssertInstalledRefusals(scene, host.Latest, valid, (Claim(sameTarget, batchMiddle, batchFirst.Cause), reason),
             (Claim(mixedTarget, mixedCrossing, first.Cause), reason),
@@ -3135,8 +3135,8 @@ public sealed class SignalRouteTests
             Part("latch", set, 24), Part("switch", reset, 28),
             PlacedParts.Counter(setRelay, 32, 3, 0, 0, 0, 0, 1, 2)],
             new(Link(detector, count), Link(detector, request), Link(detector, hold), Link(count, request),
-                Link(count, hold), Link(count, derivedRequest), Link(detector, set, PortId.SetIn),
-                Link(detector, setRelay), Link(setRelay, set, PortId.SetIn), Link(reset, set, PortId.ResetIn)));
+                Link(count, hold), Link(count, derivedRequest), Link(detector, set, new PortId("SetIn")),
+                Link(detector, setRelay), Link(setRelay, set, new PortId("SetIn")), Link(reset, set, new PortId("ResetIn"))));
         await using var host = await WorkshopIntegrationHarness.Running(bench);
         var scene = host.Simulation.Scene;
         var network = scene.Activation;
@@ -3210,7 +3210,7 @@ public sealed class SignalRouteTests
     public void ClockRequestWitnessDistinguishesAnEmissionFromAShiftedRestart()
     {
         GpuBodyId provider = new(41), battery = new(42), request = new(43);
-        var watts = new WorkshopConnection(battery, PortId.Supply, provider, PortId.PowerIn, WorkshopConnectionDomain.Electrical);
+        var watts = new WorkshopConnection(battery, new PortId("Supply"), provider, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical);
         var scene = CompiledSceneFixture.Compile(Bench([Part("clock", provider, 0), Part("battery", battery, -4),
             Part("wound_spring", request, 4)], new(Link(provider, request), watts)));
         var network = scene.Activation;
@@ -3294,7 +3294,7 @@ public sealed class SignalRouteTests
         {
             Activations = ChangeLatch(valid.Activations, receiver, ActivationLatch.From(receiver, crossing with { Cause = cause }))
         };
-        const string noEmission = "Counter activation does not own its emission.";
+        const string noEmission = "Pulse-count activation does not own its emission.";
         AssertInstalledRefusals(scene, host.Latest, valid, (Claim(firstLatch.Cause), noEmission),
             (Claim(firstLatch.Cause with { ApproachSpeed = new(1) }), noEmission),
             (Claim(crossing.Cause with { ApproachSpeed = new(1) }), noEmission));
@@ -3318,8 +3318,8 @@ public sealed class SignalRouteTests
         var receiver = NodeFor(scene, counter);
         var otherMemory = NodeFor(scene, earlier);
         Assert.Equal(ActivationNodeKind.PassageSource, source.Kind);
-        Assert.Equal(ActivationNodeKind.Counter, receiver.Kind);
-        Assert.Equal(ActivationNodeKind.Counter, otherMemory.Kind);
+        Assert.Equal(ActivationNodeKind.PulseCount, receiver.Kind);
+        Assert.Equal(ActivationNodeKind.PulseCount, otherMemory.Kind);
         Assert.True(otherMemory.Id.Value < source.Id.Value);
 
         var primeTick = new SimulationTick(1);
@@ -4221,8 +4221,8 @@ public sealed class SignalRouteTests
         SignalNodeId fast = new("fast"), slow = new("slow"), lamp = new("indicator"), memory = new("memory");
         SignalNodeDescriptor[] nodes =
         [
-            new SignalOscillatorDescriptor(fast, new("fast_seconds"), PortId.PowerIn),
-            new SignalOscillatorDescriptor(slow, new("slow_seconds"), PortId.PowerIn),
+            new SignalOscillatorDescriptor(fast, new("fast_seconds"), new PortId("PowerIn")),
+            new SignalOscillatorDescriptor(slow, new("slow_seconds"), new PortId("PowerIn")),
             new SignalIndicatorDescriptor(lamp), new SignalMemoryDescriptor(memory)
         ];
         SignalEdge Edge(SignalNodeId source) => new(new(source, SignalTerminal.Output), new(lamp, SignalTerminal.Input));
@@ -4249,7 +4249,7 @@ public sealed class SignalRouteTests
             using var declarations = DeclaredPhysics.Scoped([entry]);
             using var ports = DeclaredPorts.Scoped(TestBundle.Ports.Extend([(part, entry.Ports)]));
             var bench = Bench([PlacedParts.Battery(battery, -5, 3, 0), Part(part.Value, owner, 0)], new(
-                new WorkshopConnection(battery, PortId.Supply, owner, PortId.PowerIn, WorkshopConnectionDomain.Electrical)));
+                new WorkshopConnection(battery, new PortId("Supply"), owner, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical)));
             await host.Require(WorkshopCommandKind.Construct, bench);
             await host.Run();
             var ids = bench.Instances.Identities[owner].Signals;

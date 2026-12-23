@@ -85,7 +85,10 @@ internal static class WorkshopObservationProjection
     {
         var value = T.Object(); value.SetProperty("id", source.Id.Value);
         value.SetProperty("placement", EnumValue(source.Placement)); value.SetProperty("precision", source.Precision.Value);
-        value.SetProperty("inventoryPart", source.InventoryPart == default ? null : source.InventoryPart.Value); value.SetProperty("inventoryCount", source.InventoryCount);
+        using var inventory = T.Array();
+        foreach (var row in source.Inventory)
+        { using var item = T.Object(); item.SetProperty("part", row.Part.Value); item.SetProperty("count", row.Count); inventory.Push(item); }
+        value.SetProperty("inventory", inventory);
         using var goal = T.Object(); goal.SetProperty("kind", EnumValue(source.Goal.Kind));
         goal.SetProperty("body", Exact(source.Goal.Body.Value)); goal.SetProperty("target", Exact(source.Goal.Target.Value));
         goal.SetProperty("sourceNode", source.Goal.SourceNode.Value ?? ""); goal.SetProperty("targetNode", source.Goal.TargetNode.Value ?? "");

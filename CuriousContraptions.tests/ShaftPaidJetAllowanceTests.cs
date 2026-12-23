@@ -44,8 +44,8 @@ public sealed class ShaftPaidJetAllowanceTests(ITestOutputHelper output)
         await using var h = await WorkshopIntegrationHarness.Running(
             TennisBallTests.Scene(parts) with
             {
-                Connections = new([new(battery.Id, PortId.Supply, motor.Id, PortId.PowerIn, WorkshopConnectionDomain.Electrical),
-                    new(motor.Id, PortId.Drive, new(1), PortId.DriveIn, WorkshopConnectionDomain.Mechanical)])
+                Connections = new([new(battery.Id, new PortId("Supply"), motor.Id, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical),
+                    new(motor.Id, new PortId("Drive"), new(1), new PortId("DriveIn"), WorkshopConnectionDomain.Mechanical)])
             });
         float Speed()
         {

@@ -39,9 +39,10 @@ public static class WorkshopAuthoringFlatBuffers
         if (puzzle.Id.IsAuthored)
         {
             var puzzleIdOffset = builder.CreateString(puzzle.Id.Value);
-            var invPartOffset = puzzle.InventoryPart != default ? builder.CreateString(puzzle.InventoryPart.Value) : default;
-
             var assistVec = EncodeAssistance(builder, puzzle);
+            var inventoryRows = puzzle.Inventory.Select(row =>
+                InventoryRecord.CreateInventoryRecord(builder, builder.CreateString(row.Part.Value), row.Count)).ToArray();
+            var inventoryVector = PuzzleRecord.CreateInventoryVector(builder, inventoryRows);
 
             var goalBody = puzzle.Goal.Body.Value;
             var sourceNode = puzzle.Goal.SourceNode != default ? builder.CreateString(puzzle.Goal.SourceNode.Value) : default;
@@ -52,8 +53,7 @@ public static class WorkshopAuthoringFlatBuffers
             PuzzleRecord.AddId(builder, puzzleIdOffset);
             PuzzleRecord.AddPlacement(builder, (uint)puzzle.Placement);
             PuzzleRecord.AddPrecision(builder, puzzle.Precision.Value);
-            if (puzzle.InventoryPart != default) PuzzleRecord.AddInventoryPart(builder, invPartOffset);
-            PuzzleRecord.AddInventoryCount(builder, puzzle.InventoryCount);
+            PuzzleRecord.AddInventory(builder, inventoryVector);
             PuzzleRecord.AddGoalKind(builder, (uint)puzzle.Goal.Kind);
             if (puzzle.Goal.Integrity is { } integrity)
                 PuzzleRecord.AddGoalIntegrity(builder, IntegrityGoalRecord.CreateIntegrityGoalRecord(builder,
@@ -223,8 +223,10 @@ public static class WorkshopAuthoringFlatBuffers
                     "An authored puzzle's assistance knots must be finite, non-negative, with capture margin at least 1/64 m and capture speed at least 1.125 m/s, and at precisions 0, 0.45 and 1.");
             var puzzleId = new PuzzleId(p.Id ?? throw new WireFaultException(WireFaultReason.MissingField, "Missing puzzle identity."));
             GpuBodyId interactionTarget = new(p.InteractionTarget);
+            var inventory = new PuzzleInventory(Enumerable.Range(0, p.InventoryLength).Select(index => p.Inventory(index)!.Value)
+                .Select(row => new PuzzleInventoryRow(new PartId(row.Part), row.Count)));
             puzzle = new WorkshopPuzzle(puzzleId, (WorkshopPlacementMode)p.Placement, new(p.Precision),
-                p.InventoryPart != null ? new PartId(p.InventoryPart) : default, p.InventoryCount, goal,
+                inventory, goal,
                 profiles[0], profiles[1], profiles[2],
                 InteractionTarget: interactionTarget);
         }

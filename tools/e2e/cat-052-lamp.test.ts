@@ -31,7 +31,7 @@ const requireMcp = createRequire('/opt/homebrew/lib/node_modules/@playwright/mcp
 const { PNG } = requireMcp('./node_modules/playwright-core/lib/utilsBundle.js');
 
 const HOLD_TICKS = 12n; // ticks(0.1 s, 120 Hz)
-const LEVEL_REFUSAL = 'A level output can only light a Signal lamp.';
+const LEVEL_REFUSAL = 'A level output connects only to an input that admits a level.';
 
 type Point = { x: number; y: number };
 const screen = (x: number, z: number): Point => ({

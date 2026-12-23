@@ -331,7 +331,7 @@ public sealed class SceneGeometryExtractorTests
         params BundleErrorCode[] located)
     {
         var port = new PortDescriptor(new PortId(name), SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn,
-            new(name, SocketGlyph.Text), null, Vector3.Zero, -Vector3.UnitX);
+            new(name), null, Vector3.Zero, -Vector3.UnitX);
         var scene = BoxScene + $"\n[node name=\"Loc_Port_{name}\" type=\"Node3D\" parent=\".\"]\nmetadata/bore_radius = 0.65";
         var errors = InPackage(scene, root => PackageValidator.Locators(root, [new BundlePackage("Fixture", new SceneOwnedFixture { Ports = [port] })]));
         Assert.Equal(located, errors.Select(error => error.Code));

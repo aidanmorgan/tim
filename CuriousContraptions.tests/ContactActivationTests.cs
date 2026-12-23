@@ -95,7 +95,7 @@ public sealed class ContactActivationTests
     {
         var construction = Construction();
         if (connected) construction = construction with { Connections = new(new WorkshopConnection(new(2),
-            PortId.ActivationOut, new(3), PortId.ActivationIn, WorkshopConnectionDomain.Activation)) };
+            new PortId("ActivationOut"), new(3), new PortId("ActivationIn"), WorkshopConnectionDomain.Activation)) };
         var source = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction, new(1, 2));
         var collider = source.Colliders.ToArray().First(c => c.Body == new GpuBodyId(2));
         return (WorkshopActivationCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction), source, new(source.Triggers[0].Id, new(2), new(1),
@@ -161,8 +161,8 @@ public sealed class ContactActivationTests
     [Fact]
     public void ReadContractRejectsWrongIdentityRouteInitialAndFutureActivation()
     {
-        var construction = Construction() with { Connections = new(new WorkshopConnection(new(2), PortId.ActivationOut,
-            new(3), PortId.ActivationIn, WorkshopConnectionDomain.Activation)) };
+        var construction = Construction() with { Connections = new(new WorkshopConnection(new(2), new PortId("ActivationOut"),
+            new(3), new PortId("ActivationIn"), WorkshopConnectionDomain.Activation)) };
         var scene = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction, new(1, 2));
         var (network, admitted, impact) = Activation();
         var active = Consume(network, admitted, Clear(network), new[] { impact });
@@ -194,7 +194,7 @@ public sealed class ContactActivationTests
                 new([new(new ParameterId("trigger_threshold"), 1.234567f)])),
             PlacedParts.Lamp(new(3), 3, 1, 0, 0, 0, 0, 1)) };
         if (connected) construction = construction with { Connections = new(new WorkshopConnection(new(2),
-            PortId.ActivationOut, new(3), PortId.ActivationIn, WorkshopConnectionDomain.Activation)) };
+            new PortId("ActivationOut"), new(3), new PortId("ActivationIn"), WorkshopConnectionDomain.Activation)) };
         var saved = new WorkshopSavedConstruction(construction, new(4));
         var bytes = WorkshopSaveCodec.Encode(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, saved);
         var loaded = WorkshopSaveCodec.Decode(RuntimeTestServices.Core.Codecs.Commands, RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, SaveFixture.Elements, bytes);
@@ -256,7 +256,7 @@ public sealed class ContactActivationTests
                 WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("ball"),new(1), -.88f, .85f, 0, 0, 0, 0, 1), trigger,
                 PlacedParts.Lamp(new(3), 3, 1, 0, 0, 0, 0, 1),
                 WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("ball"), new(4), 6, 3, 0, 0, 0, 0, 1)),
-                Connections = new(new WorkshopConnection(new(2), PortId.ActivationOut, new(3), PortId.ActivationIn, WorkshopConnectionDomain.Activation)) };
+                Connections = new(new WorkshopConnection(new(2), new PortId("ActivationOut"), new(3), new PortId("ActivationIn"), WorkshopConnectionDomain.Activation)) };
             var scene = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction, new(1, 2));
             Assert.Equal(threshold, Assert.Single(scene.Triggers.ToArray()).Threshold.Value);
             var bytes = PhysicsGpuAbi.Admission(scene, new(1), new(SimulationCadence.Hz120, PhysicalStepProfile.Canonical480Hz, new(1)));

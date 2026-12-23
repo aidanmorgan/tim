@@ -75,11 +75,9 @@ internal sealed record PuzzleDefinition(PuzzleContentEntry Entry,
         var rows = Placements.Concat(Solution).ToArray();
         var instances = rows.Select((row, index) => row.Instance.Create(bundle, new(checked(first.Value + (ulong)index)), precision)).ToArray();
         var ids = rows.Select((row, index) => KeyValuePair.Create(row.Slot, instances[index].Id)).ToDictionary();
-        var inventory = Inventory[0];
         var interactionBody = InteractionTarget is { } targetSlot && ids.TryGetValue(targetSlot, out var targetBody)
             ? targetBody : default;
-        var puzzle = new WorkshopPuzzle(Entry.Id, WorkshopPlacementMode.Manual, precision, inventory.Part,
-            checked((uint)inventory.Count), CreateGoal(ids), Primary, Target, Placement,
+        var puzzle = new WorkshopPuzzle(Entry.Id, WorkshopPlacementMode.Manual, precision, CarriedInventory(), CreateGoal(ids), Primary, Target, Placement,
             InteractionTarget: interactionBody);
         var connections = new WorkshopConnections(SolutionConnections.Select(row =>
             new WorkshopConnection(ids[row.Source], row.Output, ids[row.Target], row.Input, row.Domain)).ToArray());
@@ -88,6 +86,10 @@ internal sealed record PuzzleDefinition(PuzzleContentEntry Entry,
 
     internal PartInventoryDictionary InventoryRows() =>
         new(Inventory.Select(row => (row.Part, PartAllowance.Counted(row.Count))).ToArray());
+
+    /// <summary>The inventory a construction of this puzzle carries: every authored row, in declared order.</summary>
+    internal PuzzleInventory CarriedInventory() =>
+        new(Inventory.Select(row => new PuzzleInventoryRow(row.Part, checked((uint)row.Count))));
 }
 
 internal static class PuzzleDefinitionReader

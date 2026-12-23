@@ -55,9 +55,9 @@ public sealed partial class ReverseTransmissionTests
         _ => throw new ArgumentOutOfRangeException(nameof(kind))
     };
     internal static WorkshopConnection Drive(ulong from, ulong to) =>
-        new(new(from), PortId.Drive, new(to), PortId.DriveIn, WorkshopConnectionDomain.Mechanical);
+        new(new(from), new PortId("Drive"), new(to), new PortId("DriveIn"), WorkshopConnectionDomain.Mechanical);
     internal static WorkshopConnection Power(ulong to) =>
-        new(new(1), PortId.Supply, new(to), PortId.PowerIn, WorkshopConnectionDomain.Electrical);
+        new(new(1), new PortId("Supply"), new(to), new PortId("PowerIn"), WorkshopConnectionDomain.Electrical);
     private static Vector3 Position(WorkshopRead read, GpuBodyId id)
     {
         Assert.True(read.Bodies.TryGet(id, out var body));
@@ -195,7 +195,7 @@ public sealed partial class ReverseTransmissionTests
         var other = Part(new("motor"), 4, 5f, 12f);
         var instances = new WorkshopInstances(original.Instances.Append(other).ToArray());
         foreach (var link in new[] { Drive(4, 3),
-            new WorkshopConnection(new(3), PortId.Drive, new(4), PortId.Drive, WorkshopConnectionDomain.Mechanical) })
+            new WorkshopConnection(new(3), new PortId("Drive"), new(4), new PortId("Drive"), WorkshopConnectionDomain.Mechanical) })
         {
             var invalid = original with { Instances = instances, Connections = original.Connections.With(link) };
             var error = Assert.Throws<WorkshopEditRejectedException>(() => invalid.Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));

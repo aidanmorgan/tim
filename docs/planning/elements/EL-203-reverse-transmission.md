@@ -33,7 +33,7 @@ Delivered declaration, read from `elements/ReverseTransmission/ReverseTransmissi
 - **Hinges.** Two continuous revolutes about local +Z at (∓0.36, 0, 0.32); no spring, no bearing friction, no drive; wheels do not collide with the housing (`:54`–`:58`).
 - **Transmission.** One `MechanicalTransmissionDescriptor`, bilateral, ratio −1 between revolute coordinates 0 and 1 (`:60`–`:61`). It couples the two finite inertias; neither end receives a copied speed or a work allowance.
 - **Parameters.** None (`:21`). The ratio is fixed declaration data.
-- **Ports.** `PortId.DriveIn` (role `DriveIn`, Mechanical, input) at (−0.36, 0, 0.4) on coordinate 0 and `PortId.Drive` (role `Drive`, Mechanical, output) at (0.36, 0, 0.4) on coordinate 1; both face +Z with −1 coordinate per radian and a 0.32 m rim (`:27`–`:32`).
+- **Ports.** `DriveIn` (role `DriveIn`, Mechanical, input) at (−0.36, 0, 0.4) on coordinate 0 and `Drive` (role `Drive`, Mechanical, output) at (0.36, 0, 0.4) on coordinate 1; both face +Z with −1 coordinate per radian and a 0.32 m rim (`:27`–`:32`).
 - **Stores.** None.
 - **Presentation.** The two wheel nodes follow their bodies (`:23`–`:24`); no cosmetic binding.
 - **Palette.** Category Motion, order 39, id `reverse_transmission`, title "Reverse gear" (`:13`–`:18`).

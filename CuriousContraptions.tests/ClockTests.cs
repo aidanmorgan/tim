@@ -127,16 +127,16 @@ public sealed class ClockTests(NativeSceneFixture godot)
         var ports = DeclaredPorts.Current.Of(new PartId("clock")).ToArray();
         Assert.Equal(2, ports.Length);
 
-        var powerIn = ports.First(p => p.Id == PortId.PowerIn);
+        var powerIn = ports.First(p => p.Id == new PortId("PowerIn"));
         Assert.Equal(WorkshopConnectionDomain.Electrical, powerIn.Domain);
         Assert.Equal(WorkshopPortDirection.Input, powerIn.Direction);
 
-        var actOut = ports.First(p => p.Id == PortId.ActivationOut);
+        var actOut = ports.First(p => p.Id == new PortId("ActivationOut"));
         Assert.Equal(WorkshopConnectionDomain.Activation, actOut.Domain);
         Assert.Equal(WorkshopPortDirection.Output, actOut.Direction);
 
-        Assert.Equal(new System.Numerics.Vector3(-0.78f, 0f, 0f), DeclaredPorts.Current.LocalPosition(new PartId("clock"), PortId.PowerIn));
-        Assert.Equal(new System.Numerics.Vector3(0.78f, 0f, 0f), DeclaredPorts.Current.LocalPosition(new PartId("clock"), PortId.ActivationOut));
+        Assert.Equal(new System.Numerics.Vector3(-0.78f, 0f, 0f), DeclaredPorts.Current.LocalPosition(new PartId("clock"), new PortId("PowerIn")));
+        Assert.Equal(new System.Numerics.Vector3(0.78f, 0f, 0f), DeclaredPorts.Current.LocalPosition(new PartId("clock"), new PortId("ActivationOut")));
     }
 
     [Fact]
@@ -168,14 +168,14 @@ public sealed class ClockTests(NativeSceneFixture godot)
 
         var instances = new WorkshopInstances(clock, battery, counter);
 
-        var conn1 = new WorkshopConnection(battery.Id, PortId.Supply, clock.Id, PortId.PowerIn, WorkshopConnectionDomain.Electrical);
-        var conn2 = new WorkshopConnection(clock.Id, PortId.ActivationOut, counter.Id, PortId.ActivationIn, WorkshopConnectionDomain.Activation);
+        var conn1 = new WorkshopConnection(battery.Id, new PortId("Supply"), clock.Id, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical);
+        var conn2 = new WorkshopConnection(clock.Id, new PortId("ActivationOut"), counter.Id, new PortId("ActivationIn"), WorkshopConnectionDomain.Activation);
 
         var connections = new WorkshopConnections(conn1, conn2);
         connections.Validate(RuntimeTestServices.Core.Supply, instances);
 
         // Invalid: Activation on electrical socket
-        var invalidConn = new WorkshopConnection(battery.Id, PortId.Supply, clock.Id, PortId.ActivationOut, WorkshopConnectionDomain.Electrical);
+        var invalidConn = new WorkshopConnection(battery.Id, new PortId("Supply"), clock.Id, new PortId("ActivationOut"), WorkshopConnectionDomain.Electrical);
         EditRefusal.Is(WorkshopEditRejection.InvalidConnection, () => new WorkshopConnections(invalidConn).Validate(RuntimeTestServices.Core.Supply, instances));
     }
 
@@ -186,8 +186,8 @@ public sealed class ClockTests(NativeSceneFixture godot)
         var clock = PlacedParts.Clock(new(2), 0, 0, 0, 0, 0, 0, 1, 1.0f);
         var counter = PlacedParts.Counter(new(3), 2, 0, 0, 0, 0, 0, 1, 5);
 
-        var conn1 = new WorkshopConnection(battery.Id, PortId.Supply, clock.Id, PortId.PowerIn, WorkshopConnectionDomain.Electrical);
-        var conn2 = new WorkshopConnection(clock.Id, PortId.ActivationOut, counter.Id, PortId.ActivationIn, WorkshopConnectionDomain.Activation);
+        var conn1 = new WorkshopConnection(battery.Id, new PortId("Supply"), clock.Id, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical);
+        var conn2 = new WorkshopConnection(clock.Id, new PortId("ActivationOut"), counter.Id, new PortId("ActivationIn"), WorkshopConnectionDomain.Activation);
 
         var construction = new WorkshopConstruction(
             new(1),
@@ -232,7 +232,7 @@ public sealed class ClockTests(NativeSceneFixture godot)
         var clock = PlacedParts.Clock(new(1), 0, 0, 0, 0, 0, 0, 1, 1.0f);
         var counter = PlacedParts.Counter(new(2), 2, 0, 0, 0, 0, 0, 1, 5);
 
-        var conn = new WorkshopConnection(clock.Id, PortId.ActivationOut, counter.Id, PortId.ActivationIn, WorkshopConnectionDomain.Activation);
+        var conn = new WorkshopConnection(clock.Id, new PortId("ActivationOut"), counter.Id, new PortId("ActivationIn"), WorkshopConnectionDomain.Activation);
 
         var construction = new WorkshopConstruction(
             new(1),
@@ -261,7 +261,7 @@ public sealed class ClockTests(NativeSceneFixture godot)
         var battery = PlacedParts.Battery(new(1), -2, 0, 0);
         var clock = PlacedParts.Clock(new(2), 0, 0, 0, 0, 0, 0, 1, 1.0f);
 
-        var conn = new WorkshopConnection(battery.Id, PortId.Supply, clock.Id, PortId.PowerIn, WorkshopConnectionDomain.Electrical);
+        var conn = new WorkshopConnection(battery.Id, new PortId("Supply"), clock.Id, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical);
 
         var construction = new WorkshopConstruction(
             new(1),
@@ -320,7 +320,7 @@ public sealed class ClockTests(NativeSceneFixture godot)
         var battery = PlacedParts.Battery(new(1), -2, 0, 0);
         var clock = PlacedParts.Clock(new(2), 0, 0, 0, 0, 0, 0, 1, 1.0f);
         var construction = new WorkshopConstruction(new(1), WorkshopCadenceSettings.Default(), new([battery, clock]),
-            Connections: new([new WorkshopConnection(battery.Id, PortId.Supply, clock.Id, PortId.PowerIn, WorkshopConnectionDomain.Electrical)]));
+            Connections: new([new WorkshopConnection(battery.Id, new PortId("Supply"), clock.Id, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical)]));
         var network = WorkshopActivationCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction);
         var batteryNode3 = construction.Instances.Identities[battery.Id].Supply.Values.First().Node;
         var powered = new SupplyOutputRead([new(batteryNode3, true, true)]);
@@ -354,7 +354,7 @@ public sealed class ClockTests(NativeSceneFixture godot)
         ActivationMemory[] rows =
         [
             new(new(2), ActivationNodeKind.Oscillator, 3, default, OscillatorPhase.Running, 480),
-            new(new(3), ActivationNodeKind.Counter, 2, new(17, .25f), OscillatorPhase.Stopped, 0),
+            new(new(3), ActivationNodeKind.PulseCount, 2, new(17, .25f), OscillatorPhase.Stopped, 0),
         ];
         var bodies = new PhysicsBodyReadSet([new PhysicsBodyRead(new CanonicalBody(new(1), 1, 0, default, default, default),
             CanonicalRotation.Identity, default, default, BodySleepPhase.Awake)]);
@@ -379,7 +379,7 @@ public sealed class ClockTests(NativeSceneFixture godot)
     {
         var clock = PlacedParts.Clock(new(10), 1, 2, 3, 0, 0, 0, 1, 2.5f);
         var battery = PlacedParts.Battery(new(20), -2, 0, 0);
-        var conn = new WorkshopConnection(battery.Id, PortId.Supply, clock.Id, PortId.PowerIn, WorkshopConnectionDomain.Electrical);
+        var conn = new WorkshopConnection(battery.Id, new PortId("Supply"), clock.Id, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical);
 
         var construction = new WorkshopConstruction(
             new(5),

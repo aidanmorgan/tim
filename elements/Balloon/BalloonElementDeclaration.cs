@@ -11,6 +11,7 @@ public sealed class BalloonElementDeclaration : IMechanicalElement, ISceneGeomet
     IParameterizedGeometryElement, IParameterizedMaterialElement, IGasStoreElement, IGasShapeElement,
     IContactIntegrityElement, IAmbientLoadElement, IAirflowReceiverElement
 {
+    private static readonly PortId Tie = new("Tie");
     private const float DryRadius = .0625f;
     private const float VolumeFactor = 4f * MathF.PI / 3f;
     public ElementMetadata Metadata => new(Id: "balloon", Category: ElementCategory.Motion, DisplayName: "Balloon",
@@ -35,8 +36,8 @@ public sealed class BalloonElementDeclaration : IMechanicalElement, ISceneGeomet
         ], [], [], []);
     public ElementFootprint Footprint => new(1, 1, 0, 0);
     public IReadOnlyList<PortDescriptor> Ports =>
-        [new(PortId.Tie, SimulationDomain.Rope, PortDirection.Bidirectional, PortRole.Tie,
-            new("Center tie", SocketGlyph.Text), null, Vector3.Zero, -Vector3.UnitY, RopeAttachmentRole.Load)];
+        [new(Tie, SimulationDomain.Rope, PortDirection.Bidirectional, PortRole.Tie,
+            new("Center tie"), null, Vector3.Zero, -Vector3.UnitY, RopeAttachmentRole.Load)];
     public IReadOnlyList<AirflowReceiverDescriptor> AirflowReceivers =>
         [new(new(1), new(new(0), new(0)), AirflowSampling.ColliderNormalized,
             [new(new(0, .5f, 0), .25f), new(new(0, -.5f, 0), .25f),

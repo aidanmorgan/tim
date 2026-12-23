@@ -21,10 +21,10 @@ public sealed class WoundSpringControlTests
         Part("clock", 4, -4, 7, -3) with { Parameters = new([new(new("interval_seconds"), .2f)]) },
         PlacedParts.Battery(new(5), -8, 7, -3, enabled: ElectricalEnable.Disabled)),
         Connections: new(
-            new WorkshopConnection(new(1), PortId.Supply, new(2), PortId.PowerIn, WorkshopConnectionDomain.Electrical),
-            new(new(2), PortId.Drive, new(3), PortId.DriveIn, WorkshopConnectionDomain.Mechanical),
-            new(new(5), PortId.Supply, new(4), PortId.PowerIn, WorkshopConnectionDomain.Electrical),
-            new(new(4), PortId.ActivationOut, new(3), PortId.ActivationIn, WorkshopConnectionDomain.Activation)));
+            new WorkshopConnection(new(1), new PortId("Supply"), new(2), new PortId("PowerIn"), WorkshopConnectionDomain.Electrical),
+            new(new(2), new PortId("Drive"), new(3), new PortId("DriveIn"), WorkshopConnectionDomain.Mechanical),
+            new(new(5), new PortId("Supply"), new(4), new PortId("PowerIn"), WorkshopConnectionDomain.Electrical),
+            new(new(4), new PortId("ActivationOut"), new(3), new PortId("ActivationIn"), WorkshopConnectionDomain.Activation)));
     private static async Task Power(WorkshopIntegrationHarness h, ulong owner, ElectricalEnable value) =>
         await h.Require(WorkshopCommandKind.ConfigureRunControl,
             runControl: h.RunControl(new(owner), RunControlLane.SourceEnable, RunControlValue.Of(value)));
@@ -173,7 +173,7 @@ public sealed class WoundSpringControlTests
         var impact = lesson.Instances.Single(p => p.PartId == new PartId("switch")).Id;
         var delay = lesson.Instances.Single(p => p.PartId == new PartId("delay")).Id;
         var bench = lesson.WithoutInstance(delay) with { Puzzle = default };
-        bench = bench with { Connections = bench.Connections.With(new(impact, PortId.ActivationOut, spring, PortId.ActivationIn, WorkshopConnectionDomain.Activation)) };
+        bench = bench with { Connections = bench.Connections.With(new(impact, new PortId("ActivationOut"), spring, new PortId("ActivationIn"), WorkshopConnectionDomain.Activation)) };
         await using var h = await WorkshopIntegrationHarness.Running(bench);
         var before = Read(h);
         for (var tick = 0; tick < 240 && Read(h).RequestResult is null; tick++)
@@ -196,7 +196,7 @@ public sealed class WoundSpringControlTests
         var gate = Part("powered_gate", 6, 0, 5.6f, rotation: Quaternion.CreateFromAxisAngle(Vector3.UnitZ, MathF.PI / 2f));
         var bench = Bench();
         bench = bench with { Instances = new(bench.Instances.Append(gate).Append(Part("ball", 8, 0, 9f)).Append(PlacedParts.Battery(new(7), 6, 6, -3)).ToArray()),
-            Connections = bench.Connections.With(new(new(7), PortId.Supply, new(6), PortId.PowerIn, WorkshopConnectionDomain.Electrical)) };
+            Connections = bench.Connections.With(new(new(7), new PortId("Supply"), new(6), new PortId("PowerIn"), WorkshopConnectionDomain.Electrical)) };
         await using var h = await WorkshopIntegrationHarness.Running(bench);
         await h.Advance(240);
         Assert.True(Read(h).Compression > .7f);
@@ -296,8 +296,8 @@ public sealed class WoundSpringControlTests
             Part("clock", 4, -4, 7, -3) with { Parameters = new([new(new("interval_seconds"), .2f)]) },
             invertedSpring),
             Connections: new(
-                new WorkshopConnection(new(5), PortId.Supply, new(4), PortId.PowerIn, WorkshopConnectionDomain.Electrical),
-                new(new(4), PortId.ActivationOut, new(3), PortId.ActivationIn, WorkshopConnectionDomain.Activation)));
+                new WorkshopConnection(new(5), new PortId("Supply"), new(4), new PortId("PowerIn"), WorkshopConnectionDomain.Electrical),
+                new(new(4), new PortId("ActivationOut"), new(3), new PortId("ActivationIn"), WorkshopConnectionDomain.Activation)));
         await using (var emptyHarness = await WorkshopIntegrationHarness.Running(emptyBench))
         {
             for (var tick = 0; tick < 40 && Read(emptyHarness).RequestResult is null; tick++) await emptyHarness.AdvanceOne();
@@ -311,7 +311,7 @@ public sealed class WoundSpringControlTests
         {
             Instances = new(bench.Instances
                 .Append(gate).Append(Part("ball", 8, 0, 9f)).Append(PlacedParts.Battery(new(7), 6, 6, -3)).ToArray()),
-            Connections = bench.Connections.With(new(new(7), PortId.Supply, new(6), PortId.PowerIn, WorkshopConnectionDomain.Electrical))
+            Connections = bench.Connections.With(new(new(7), new PortId("Supply"), new(6), new PortId("PowerIn"), WorkshopConnectionDomain.Electrical))
         };
         await using var h = await WorkshopIntegrationHarness.Running(bench);
         await h.Advance(240);

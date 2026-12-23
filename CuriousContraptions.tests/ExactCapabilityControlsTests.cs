@@ -85,9 +85,9 @@ public sealed class ExactCapabilityControlsTests
 
         var ports = new[]
         {
-            new PortDescriptor(PortId.PowerIn, SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("PowerIn", SocketGlyph.Text), null, new(-0.55f, 0, 0), -Vector3.UnitX),
-            new PortDescriptor(new PortId("power_in_1"), SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("PowerIn", SocketGlyph.Text), null, new(-0.55f, 0, 0.5f), -Vector3.UnitX),
-            new PortDescriptor(new PortId("power_in_slider"), SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("PowerIn", SocketGlyph.Text), null, new(-0.55f, 0, -0.5f), -Vector3.UnitX)
+            new PortDescriptor(new PortId("PowerIn"), SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("PowerIn"), null, new(-0.55f, 0, 0), -Vector3.UnitX),
+            new PortDescriptor(new PortId("power_in_1"), SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("PowerIn"), null, new(-0.55f, 0, 0.5f), -Vector3.UnitX),
+            new PortDescriptor(new PortId("power_in_slider"), SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("PowerIn"), null, new(-0.55f, 0, -0.5f), -Vector3.UnitX)
         };
 
         var supplyGraph = independentConsumers
@@ -108,7 +108,7 @@ public sealed class ExactCapabilityControlsTests
                 ],
                 [],
                 [
-                    new(PortId.PowerIn, new(new("consumer0"), SupplyTerminal.PowerIn)),
+                    new(new PortId("PowerIn"), new(new("consumer0"), SupplyTerminal.PowerIn)),
                     new(new PortId("power_in_1"), new(new("consumer1"), SupplyTerminal.PowerIn)),
                     new(new PortId("power_in_slider"), new(new("consumer_slider"), SupplyTerminal.PowerIn))
                 ])
@@ -122,7 +122,7 @@ public sealed class ExactCapabilityControlsTests
                     ])
                 ],
                 [],
-                [new(PortId.PowerIn, new(new("consumer"), SupplyTerminal.PowerIn))]);
+                [new(new PortId("PowerIn"), new(new("consumer"), SupplyTerminal.PowerIn))]);
 
         return motor with
         {
@@ -165,7 +165,7 @@ public sealed class ExactCapabilityControlsTests
             PlacedParts.Battery(new(1), -4, 4, 0, enabled: ElectricalEnable.Enabled),
             WorkshopInput.Generic(RuntimeTestServices.Bundle, DualHingePart, bodyId, 0, 4, 0, 0, 0, 0, 1));
         var connections = connected
-            ? new WorkshopConnections(new WorkshopConnection(new(1), PortId.Supply, bodyId, PortId.PowerIn, WorkshopConnectionDomain.Electrical))
+            ? new WorkshopConnections(new WorkshopConnection(new(1), new PortId("Supply"), bodyId, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical))
             : new WorkshopConnections();
         return new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(), instances, Connections: connections);
     }
@@ -185,7 +185,7 @@ public sealed class ExactCapabilityControlsTests
         using var physics = DeclaredPhysics.Scoped([entry]);
         using var ports = DeclaredPorts.Scoped(TestBundle.Ports.Extend([(DualHingePart, entry.Ports)]));
 
-        // Connect only PortId.PowerIn (powers Hinge 0; Hinge 1 and Slider 0 remain unpowered)
+        // Connect only PowerIn (powers Hinge 0; Hinge 1 and Slider 0 remain unpowered)
         var construction = Construction(connected: true);
         await harness.Require(WorkshopCommandKind.Construct, construction);
         await harness.Run();
@@ -289,7 +289,7 @@ public sealed class ExactCapabilityControlsTests
         using var physics = DeclaredPhysics.Scoped([entry]);
         using var ports = DeclaredPorts.Scoped(TestBundle.Ports.Extend([(DualHingePart, entry.Ports)]));
 
-        // Connected to battery on PortId.PowerIn => Hinge 0 powered; Hinge 1 and Slider 0 unpowered
+        // Connected to battery on PowerIn => Hinge 0 powered; Hinge 1 and Slider 0 unpowered
         var construction = Construction(connected: true);
         await harness.Require(WorkshopCommandKind.Construct, construction);
         await harness.Run();

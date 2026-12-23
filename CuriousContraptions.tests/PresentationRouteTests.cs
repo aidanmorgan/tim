@@ -900,7 +900,7 @@ public sealed class PresentationRouteTests(NativeSceneFixture godot)
                 break;
             case PresentationDriver.CommittedElectricalSocket:
                 RefuseLocal(fixture, fixture.Binding with { Socket = null }, "Presentation.Socket", "SupplyGraph.Presentation.Socket");
-                RefuseLocal(fixture, fixture.Binding with { Socket = PortId.Tie }, "Presentation.Socket", "SupplyGraph.Presentation.Socket");
+                RefuseLocal(fixture, fixture.Binding with { Socket = new PortId("Tie") }, "Presentation.Socket", "SupplyGraph.Presentation.Socket");
                 Reject(fixture, fixture.Track with { SupplyNode = default });
                 Reject(fixture, fixture.Track with { SupplyNode = sibling.SupplyNode });
                 Reject(fixture, fixture.Track with { Declaration = fixture.Track.Declaration with { Socket = null } });
@@ -921,7 +921,7 @@ public sealed class PresentationRouteTests(NativeSceneFixture godot)
             case PresentationDriver.CommittedWheelAngle:
                 RefuseLocal(fixture, fixture.Binding with { GuidePort = null }, "Presentation.GuidePort");
                 RefuseLocal(fixture, fixture.Binding with { SupplyNode = new("forbidden") }, "SupplyGraph.Presentation.Source");
-                RefuseLocal(fixture, fixture.Binding with { GuidePort = PortId.ActivationIn }, "Presentation.GuidePort");
+                RefuseLocal(fixture, fixture.Binding with { GuidePort = new PortId("ActivationIn") }, "Presentation.GuidePort");
                 Reject(fixture, fixture.Track with { Guide = default });
                 Reject(fixture, fixture.Track with { Guide = sibling.Guide });
                 break;
@@ -3267,13 +3267,13 @@ public sealed class PresentationRouteTests(NativeSceneFixture godot)
         var light = WeightTests.Placed(2, -1, 3, 0, 2);
         var heavy = WeightTests.Placed(3, 1, 3, 0, 6);
         // Same loaded-guide setup as GuideBench: tangent path length from both authored weight ties.
-        var left = new System.Numerics.Vector3(-1, 3, 0) + DeclaredPorts.Current.LocalPosition(light, PortId.Tie);
-        var right = new System.Numerics.Vector3(1, 3, 0) + DeclaredPorts.Current.LocalPosition(heavy, PortId.Tie);
+        var left = new System.Numerics.Vector3(-1, 3, 0) + DeclaredPorts.Current.LocalPosition(light, new PortId("Tie"));
+        var right = new System.Numerics.Vector3(1, 3, 0) + DeclaredPorts.Current.LocalPosition(heavy, new PortId("Tie"));
         var length = RopeGeometry.EvaluateRoute(left, right,
             [new(new(0, 6, -.12f), System.Numerics.Quaternion.Identity, guide.GuideRadius, guide.GuideOffset)], new RopeRouteWorkspace()).TotalLength;
         var construction = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(), new(owner, light, heavy),
-            Connections: new(new WorkshopConnection(light.Id, PortId.Tie, owner.Id, PortId.Tie, WorkshopConnectionDomain.Rope, length / 2),
-                new WorkshopConnection(owner.Id, PortId.Tie, heavy.Id, PortId.Tie, WorkshopConnectionDomain.Rope, length / 2)));
+            Connections: new(new WorkshopConnection(light.Id, new PortId("Tie"), owner.Id, new PortId("Tie"), WorkshopConnectionDomain.Rope, length / 2),
+                new WorkshopConnection(owner.Id, new PortId("Tie"), heavy.Id, new PortId("Tie"), WorkshopConnectionDomain.Rope, length / 2)));
         await using var harness = await WorkshopIntegrationHarness.Running(construction);
         var scene = harness.Simulation.Scene;
         var track = Assert.Single(scene.Presentation);

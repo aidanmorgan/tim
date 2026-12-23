@@ -136,7 +136,7 @@ public sealed class WorkshopConnections : IReadOnlyList<WorkshopConnection>, IEq
     {
         if (check.Ports.Signal(check.Source, check.Link.Output, WorkshopPortDirection.Output) == WorkshopSignalKind.Level &&
             check.Ports.Signal(check.Target, check.Link.Input, WorkshopPortDirection.Input) != WorkshopSignalKind.Level)
-            throw new WorkshopEditRejectedException(WorkshopEditRejection.LevelDrivesLevelInputOnly, "A level output can only light a Signal lamp.");
+            throw new WorkshopEditRejectedException(WorkshopEditRejection.LevelDrivesLevelInputOnly, "A level output connects only to an input that admits a level.");
     }
 
     internal static void ValidateElectrical(ConnectionCheck check)

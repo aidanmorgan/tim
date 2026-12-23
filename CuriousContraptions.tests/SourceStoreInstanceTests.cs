@@ -13,7 +13,7 @@ public sealed class SourceStoreInstanceTests
     private static readonly WorkshopCadenceSettings Settings = WorkshopCadenceSettings.Default();
 
     private static WorkshopConnection Power(GpuBodyId source, GpuBodyId target) =>
-        new(source, PortId.Supply, target, PortId.PowerIn, WorkshopConnectionDomain.Electrical);
+        new(source, new PortId("Supply"), target, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical);
 
     /// <summary>A Powered Gate at the origin and a source beside it, wired Supply → PowerIn unless <paramref name="wired"/> is false.</summary>
     private static WorkshopConstruction GateBench(WorkshopGenericInstance source, bool wired = true) =>
@@ -102,10 +102,10 @@ public sealed class SourceStoreInstanceTests
         var unwired = GateBench(PlacedParts.Battery(Source, 3, 3, 0), wired: false);
         EditRefusal.Is(WorkshopEditRejection.InvalidConnection, () => (unwired with { Connections = new(Power(Gate, Source)) }).Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
         EditRefusal.Is(WorkshopEditRejection.InvalidConnection, () => (unwired with { Connections = new(
-            new WorkshopConnection(Source, PortId.Supply, Gate, PortId.PowerIn, WorkshopConnectionDomain.Activation)) }).Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
+            new WorkshopConnection(Source, new PortId("Supply"), Gate, new PortId("PowerIn"), WorkshopConnectionDomain.Activation)) }).Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
         var withSwitch = unwired with { Instances = unwired.Instances.With(WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("switch"), new(7), -3, 1, 0, 0, 0, 0, 1)) };
         EditRefusal.Is(WorkshopEditRejection.InvalidConnection, () => (withSwitch with { Connections = new(
-            new WorkshopConnection(new(7), PortId.ActivationOut, Source, PortId.ActivationIn, WorkshopConnectionDomain.Activation)) }).Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
+            new WorkshopConnection(new(7), new PortId("ActivationOut"), Source, new PortId("ActivationIn"), WorkshopConnectionDomain.Activation)) }).Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
     }
 
     // ---------- the finite store ----------

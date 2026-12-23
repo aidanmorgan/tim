@@ -77,7 +77,7 @@ public sealed partial class MotorTests
     }
 
     private static WorkshopConnection Power(GpuBodyId battery, GpuBodyId motor) =>
-        new(battery, PortId.Supply, motor, PortId.PowerIn, WorkshopConnectionDomain.Electrical);
+        new(battery, new PortId("Supply"), motor, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical);
 
     /// <summary>A Motor and a Battery (id 2, <paramref name="capacity"/> J holding <paramref name="initialCharge"/> of it), wired
     /// Supply → PowerIn when <paramref name="wired"/>.</summary>
@@ -341,7 +341,7 @@ public sealed partial class MotorTests
         var motor = MotorPart();
         var button = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("switch"), new(3), -3, 4, 0, 0, 0, 0, 1);
         var instances = new WorkshopInstances(motor, button);
-        var wire = new WorkshopConnection(button.Id, PortId.ActivationOut, motor.Id, PortId.PowerIn, WorkshopConnectionDomain.Activation);
+        var wire = new WorkshopConnection(button.Id, new PortId("ActivationOut"), motor.Id, new PortId("PowerIn"), WorkshopConnectionDomain.Activation);
         EditRefusal.Is(WorkshopEditRejection.InvalidConnection, () => new WorkshopConnections(wire).Validate(RuntimeTestServices.Core.Supply, instances));
     }
 
@@ -528,9 +528,9 @@ public sealed partial class MotorTests
         var construction = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(), new(motor, supply, input, gate))
         {
             Connections = new(
-                new WorkshopConnection(supply.Id, PortId.Supply, gate.Id, PortId.PowerIn, WorkshopConnectionDomain.Electrical),
-                new WorkshopConnection(input.Id, PortId.Supply, gate.Id, GatePorts.First, WorkshopConnectionDomain.Electrical),
-                new WorkshopConnection(gate.Id, PortId.Supply, motor.Id, PortId.PowerIn, WorkshopConnectionDomain.Electrical))
+                new WorkshopConnection(supply.Id, new PortId("Supply"), gate.Id, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical),
+                new WorkshopConnection(input.Id, new PortId("Supply"), gate.Id, GatePorts.First, WorkshopConnectionDomain.Electrical),
+                new WorkshopConnection(gate.Id, new PortId("Supply"), motor.Id, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical))
         };
         var (harness, probe) = await Start(construction, motor.Id);
         await using var _ = harness;
@@ -1049,7 +1049,7 @@ public sealed partial class MotorTests
     {
         var entry = TestBundle.Entry(Motor);
         Assert.Empty(BundleValidator.Validate([new("motor", entry)]));
-        var unpowered = entry with { Ports = entry.Ports.Where(port => port.Id != PortId.PowerIn).ToArray() };
+        var unpowered = entry with { Ports = entry.Ports.Where(port => port.Id != new PortId("PowerIn")).ToArray() };
 
         var error = Assert.Single(BundleValidator.Validate([new("motor", unpowered)]));
         Assert.Equal(BundleErrorCode.OutOfRange, error.Code);
@@ -1155,7 +1155,7 @@ public sealed class MotorRotorArtTests(NativeSceneFixture godot)
         var battery = PlacedParts.Battery(new(2), 3, 4, 0);
         var construction = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(), new(motor, battery))
         {
-            Connections = new(new WorkshopConnection(battery.Id, PortId.Supply, motor.Id, PortId.PowerIn,
+            Connections = new(new WorkshopConnection(battery.Id, new PortId("Supply"), motor.Id, new PortId("PowerIn"),
                 WorkshopConnectionDomain.Electrical))
         };
         var rotor = construction.Instances.Identities[motor.Id].Hinges[0].Body;

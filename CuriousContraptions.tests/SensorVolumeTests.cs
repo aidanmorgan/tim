@@ -1114,7 +1114,7 @@ public sealed class SensorVolumeTests
                 new InstanceParameterCollection([new(new ParameterId("minimum"), 2.5f)]));
         var lamp = PlacedParts.Lamp(new(2), 4, 1, 0, 0, 0, 0, 1);
         var ball = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("ball"), new(3), 0, floor + .34f + 3f, 0, 0, 0, 0, 1);
-        var wire = new WorkshopConnection(detector.Id, PortId.ActivationOut, lamp.Id, PortId.ActivationIn, WorkshopConnectionDomain.Activation);
+        var wire = new WorkshopConnection(detector.Id, new PortId("ActivationOut"), lamp.Id, new PortId("ActivationIn"), WorkshopConnectionDomain.Activation);
         return (new(new(2), WorkshopCadenceSettings.Default(), new WorkshopInstances(detector, lamp, ball), Connections: new(wire)),
             SimulationEventKind.Passage, 240, lamp.Id);
     }

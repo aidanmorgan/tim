@@ -40,7 +40,7 @@ Follows the Hold timer for the timed contact (`elements/HoldTimer/HoldTimerEleme
 - **Thermal node** (T2). `element`: 6.1 J/K (0.05 kg of steel at 122 J/(kg·K)), ambient conductance 0.05 W/K, no face. One **region link** (T3) fed by `element`: box centre (0, 0.345, 0), half extents (0.12, 0.10, 0.04), declared axis Z (T3: shares are projected on the 0.24 × 0.20 m XY face, nearest-first along Z, summed to at most 1), G_r = 8 W/K. A slice on the lowered tray fills that cross-section; on the raised tray it is wholly above the box.
 - **Signal.** One timer node `timer` (rearming, as the Hold timer's), duration `toast_seconds`, started by `ActivationIn`.
 - **Supply.** `PowerIn` → contact `timed`, closed while `timer` is counting → consumer `load` with two targets: a heat target on `element` (demand 100 W) and the drive of slider 0 (12 W). Total 112 W, within a default Battery's 120 W.
-- **Ports.** `PortId.ActivationIn` (Signal, Input, `PortRole.ActivationIn`, pulse) at (0, 0.50, 0.16) facing +Y; `PortId.PowerIn` (Electrical, Input, `PortRole.PowerIn`) at (−0.30, 0.10, 0) facing −X.
+- **Ports.** `ActivationIn` (Signal, Input, `PortRole.ActivationIn`, pulse) at (0, 0.50, 0.16) facing +Y; `PowerIn` (Electrical, Input, `PortRole.PowerIn`) at (−0.30, 0.10, 0) facing −X.
 - **Parameters.**
 
   | Name | Kind | Unit | Default | Min | Max | Editor policy |

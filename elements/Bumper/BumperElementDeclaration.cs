@@ -14,6 +14,7 @@ namespace CuriousContraptions.Elements.Bumper;
 /// (CAT-015 §8). The editor clamps a finite strength into 0–20 m/s.</summary>
 public sealed class BumperElementDeclaration : IContactWorkElement, IEnergyStoreElement, ISupplyElement, ISceneGeometryElement
 {
+    private static readonly PortId PowerIn = new("PowerIn");
     public ElementPresentation Presentation => new(.8f, PresentationAxes.None,
         [
             new("Visual/BumperHead", PresentationProperty.UniformScale, PresentationDriver.Event, PresentationValueMapping.Identity, 1f, .88f, PresentationCurve.SineSquaredPulse, .32f, PresentationOverlap.SaturatingSum, 0f, Event: SimulationEventKind.Impact, EventMagnitude: PresentationEventMagnitude.Positive, ImpulsePeak: new(.5f), ImpulseVisibility: AnimationImpulseVisibility.AdvanceWhileHidden, ImpulseTiming: AnimationImpulseTiming.EventTime),
@@ -49,7 +50,7 @@ public sealed class BumperElementDeclaration : IContactWorkElement, IEnergyStore
 
     public IReadOnlyList<PortDescriptor> Ports =>
     [
-        new(PortId.PowerIn, SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("PowerIn", SocketGlyph.Text), null, new Vector3(0f, 0f, .65f), Vector3.UnitZ)
+        new(PowerIn, SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("PowerIn"), null, new Vector3(0f, 0f, .65f), Vector3.UnitZ)
     ];
 
     public IReadOnlyList<SceneBodyGeometry> SceneBodies =>
@@ -77,5 +78,5 @@ public sealed class BumperElementDeclaration : IContactWorkElement, IEnergyStore
 
     public SupplyGraphDescriptor SupplyGraph => new(
         [new SupplyConsumerDescriptor(new("consumer"), [new SupplyEnergyStoreTarget(new(1))])], [],
-        [new(PortId.PowerIn, new(new("consumer"), SupplyTerminal.PowerIn))]);
+        [new(PowerIn, new(new("consumer"), SupplyTerminal.PowerIn))]);
 }

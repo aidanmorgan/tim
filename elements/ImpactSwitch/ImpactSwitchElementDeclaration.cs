@@ -11,6 +11,9 @@ namespace CuriousContraptions.Elements.ImpactSwitch;
 /// Its latched contact passes independently supplied electrical power; activation never creates supply.</summary>
 public sealed class ImpactSwitchElementDeclaration : IMechanicalElement, ISignalElement, ISupplyElement, ISceneGeometryElement
 {
+    private static readonly PortId ActivationOut = new("ActivationOut");
+    private static readonly PortId PowerIn = new("PowerIn");
+    private static readonly PortId Supply = new("Supply");
     public ElementPresentation Presentation => new(.65f, PresentationAxes.None,
         [
             new("Visual/Button", PresentationProperty.LocalY, PresentationDriver.Event, PresentationValueMapping.Identity, .06f, -.02f, PresentationCurve.SmoothStep, .16f, PresentationOverlap.Replace, 0f, Event: SimulationEventKind.TriggerActivated, SignalNode: new("signal")),
@@ -37,9 +40,9 @@ public sealed class ImpactSwitchElementDeclaration : IMechanicalElement, ISignal
 
     public IReadOnlyList<PortDescriptor> Ports =>
     [
-        new(PortId.ActivationOut, SimulationDomain.Signal, PortDirection.Output, PortRole.ActivationOut, new("ActivationOut", SocketGlyph.Text), PortSignalKind.Pulse, new Vector3(.45f, 0f, .4f), Vector3.UnitZ),
-        new(PortId.PowerIn, SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("PowerIn", SocketGlyph.Text), null, new(-.58f, 0f, 0f), -Vector3.UnitX),
-        new(PortId.Supply, SimulationDomain.Electrical, PortDirection.Output, PortRole.Supply, new("Supply", SocketGlyph.Text), null, new(.58f, 0f, 0f), Vector3.UnitX)
+        new(ActivationOut, SimulationDomain.Signal, PortDirection.Output, PortRole.ActivationOut, new("ActivationOut"), PortSignalKind.Pulse, new Vector3(.45f, 0f, .4f), Vector3.UnitZ),
+        new(PowerIn, SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("PowerIn"), null, new(-.58f, 0f, 0f), -Vector3.UnitX),
+        new(Supply, SimulationDomain.Electrical, PortDirection.Output, PortRole.Supply, new("Supply"), null, new(.58f, 0f, 0f), Vector3.UnitX)
     ];
 
     public IReadOnlyList<SceneBodyGeometry> SceneBodies =>
@@ -68,14 +71,14 @@ public sealed class ImpactSwitchElementDeclaration : IMechanicalElement, ISignal
     public SupplyGraphDescriptor SupplyGraph => new(
         [new SupplyContactDescriptor(new("contact"), new SignalStateContactControl(new("signal"), SignalContactState.Latched))], [],
         [
-            new(PortId.PowerIn, new(new("contact"), SupplyTerminal.PowerIn)),
-            new(PortId.Supply, new(new("contact"), SupplyTerminal.Output))
+            new(PowerIn, new(new("contact"), SupplyTerminal.PowerIn)),
+            new(Supply, new(new("contact"), SupplyTerminal.Output))
         ]);
 
     public IReadOnlyList<SignalNodeDescriptor> SignalNodes => [new SignalContactDescriptor(new("signal"), new(0), new("trigger_threshold"))];
     public IReadOnlyList<SignalEdge> SignalEdges => [];
     public IReadOnlyList<SignalPortBinding> SignalPorts =>
     [
-        new(PortId.ActivationOut, new(new("signal"), SignalTerminal.Output))
+        new(ActivationOut, new(new("signal"), SignalTerminal.Output))
     ];
 }

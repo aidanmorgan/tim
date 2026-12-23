@@ -47,8 +47,7 @@ public sealed class DelayedSignalTests
     public void SourceFixturesInventoryThresholdAndCanonicalRoundtrip(double precision, double threshold)
     {
         var construction = Lesson((float)precision);
-        Assert.Equal(new PartId("delay"), construction.Puzzle.InventoryPart);
-        Assert.Equal(1u, construction.Puzzle.InventoryCount);
+        Assert.Equal([new PuzzleInventoryRow(new PartId("delay"), 1)], construction.Puzzle.Inventory);
         Assert.All(construction.Instances, value => Assert.True(value.Locked));
         Assert.Equal(new CellOrigin(-48,64,0), Payloads.First(construction).Cell);
         var trigger = construction.Instances.OfType<WorkshopGenericInstance>().Single(instance => instance.PartId == new PartId("switch"));
@@ -61,8 +60,8 @@ public sealed class DelayedSignalTests
         var save = new WorkshopSavedConstruction(construction, new(4));
         Assert.Equal(save, WorkshopSaveCodec.Decode(RuntimeTestServices.Core.Codecs.Commands, RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, SaveFixture.Elements,WorkshopSaveCodec.Encode(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, save)));
         var changed = construction.WithInstance(RuntimeTestServices.Bundle, WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("delay"), new(4), 0, 1, 0, 0, 0, 0, 1));
-        changed = changed with { Connections = new(new(new(2),PortId.ActivationOut,new(4),PortId.ActivationIn,WorkshopConnectionDomain.Activation),
-            new(new(4),PortId.ActivationOut,new(3),PortId.ActivationIn,WorkshopConnectionDomain.Activation)) };
+        changed = changed with { Connections = new(new(new(2),new PortId("ActivationOut"),new(4),new PortId("ActivationIn"),WorkshopConnectionDomain.Activation),
+            new(new(4),new PortId("ActivationOut"),new(3),new PortId("ActivationIn"),WorkshopConnectionDomain.Activation)) };
         Assert.Equal(changed, WorkshopSaveCodec.Decode(RuntimeTestServices.Core.Codecs.Commands, RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, SaveFixture.Elements,WorkshopSaveCodec.Encode(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, new(changed,new(5)))).Construction);
         EditRefusal.Is(WorkshopEditRejection.InventoryUnsupported, () => changed.WithInstance(RuntimeTestServices.Bundle, WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("basket"), new(5),0,1,0,0,0,0,1)).Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
         EditRefusal.Is(WorkshopEditRejection.FixedPart, () => construction.WithInstance(RuntimeTestServices.Bundle, Payloads.First(construction) with { Locked=false }).Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));

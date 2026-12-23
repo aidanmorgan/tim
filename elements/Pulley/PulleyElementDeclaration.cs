@@ -6,6 +6,7 @@ namespace CuriousContraptions.Elements.Pulley;
 
 public sealed class PulleyElementDeclaration : IMechanicalElement, ISceneGeometryElement
 {
+    private static readonly PortId Tie = new("Tie");
     public ElementMetadata Metadata => new(Id: "pulley", Category: ElementCategory.Motion, DisplayName: "Pulley",
         Description: "Redirect a continuous rope. Connect both sides to loads or anchors; unfinished ropes cannot carry tension.",
         Color: new(.84f, .61f, .28f, 1f), PaletteOrder: 33, IconPath: "res://elements/Pulley/icon.svg",
@@ -13,12 +14,12 @@ public sealed class PulleyElementDeclaration : IMechanicalElement, ISceneGeometr
     public ElementPresentation Presentation => new(.65f, PresentationAxes.None,
         [
             new("Visual/Wheel", PresentationProperty.LocalRotationZ, PresentationDriver.CommittedWheelAngle, PresentationValueMapping.Identity,
-                0f, 1f, PresentationCurve.Linear, 0f, PresentationOverlap.Replace, 0f, GuidePort: PortId.Tie)
+                0f, 1f, PresentationCurve.Linear, 0f, PresentationOverlap.Replace, 0f, GuidePort: Tie)
         ], [], [], []);
     public ElementFootprint Footprint => new(1, 0, 0, 0);
     public IReadOnlyList<PortDescriptor> Ports =>
     [
-        new(PortId.Tie, SimulationDomain.Rope, PortDirection.Bidirectional, PortRole.Tie, new("Tie", SocketGlyph.Text), null,
+        new(Tie, SimulationDomain.Rope, PortDirection.Bidirectional, PortRole.Tie, new("Tie"), null,
             new(0f, .4f, .12f), Vector3.UnitY, RopeAttachmentRole.Guide,
             GuideRadius: 0.4f, GuideOffset: new(0f, 0f, .12f))
     ];

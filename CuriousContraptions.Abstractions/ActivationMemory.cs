@@ -6,9 +6,9 @@ namespace CuriousContraptions.Gpu;
 /// <summary>Committed phase of one declared oscillator node: Stopped while unsupplied (no due tick), Running with a due tick.</summary>
 public enum OscillatorPhase : uint { Stopped = 0, Running = 1 }
 
-/// <summary>Committed discrete memory of one Counter or oscillator node (Story 9R.1 D3). It lives in the committed checkpoint:
+/// <summary>Committed discrete memory of one pulse-count or oscillator node (Story 9R.1 D3). It lives in the committed checkpoint:
 /// the Core activation network reads the committed row and returns the candidate's, so a superseded candidate never
-/// changes it, and admission (Reset) publishes it cleared. A Counter keeps its count and the time of the last counted input
+/// changes it, and admission (Reset) publishes it cleared. A pulse-count node keeps its count and the time of the last counted input
 /// (its emission is its Latched activation); an oscillator keeps its pulse count, its phase and its next due tick; a contact-load level
 /// keeps the due tick of its release hold (Story 9R.5).</summary>
 public readonly record struct ActivationMemory(ActivationNodeId Node, ActivationNodeKind Kind, uint Count, ActivationTime Last,
@@ -81,7 +81,7 @@ public readonly record struct ActivationMemory(ActivationNodeId Node, Activation
     }
 }
 
-/// <summary>One copied population of committed Counter and oscillator memory rows, ordered by node id, sized exactly from the
+/// <summary>One copied population of committed pulse-count and oscillator memory rows, ordered by node id, sized exactly from the
 /// compiled network.</summary>
 public readonly struct PhysicsMemoryRead
 {

@@ -8,6 +8,7 @@ namespace CuriousContraptions.Elements.Windmill;
 public sealed class WindmillElementDeclaration : IHingeElement, IRotaryAirflowCaptureElement,
     ICoordinateTravelElement, ISceneGeometryElement
 {
+    private static readonly PortId Drive = new("Drive");
     private static readonly Quaternion AxisFrame = new(0, MathF.Sqrt(.5f), 0, MathF.Sqrt(.5f));
     private const float TransverseInertia = (3f * .7f * .7f + .075f * .075f) / 12f;
     public ElementMetadata Metadata => new(Id: "windmill", ElementCategory.Power, "Windmill",
@@ -43,8 +44,8 @@ public sealed class WindmillElementDeclaration : IHingeElement, IRotaryAirflowCa
     public IReadOnlyList<EventDescriptor> Events =>
         [new(SimulationEventKind.CoordinateTravelReached, CoordinateTravel: new LocalCoordinateTravelId(1))];
     public IReadOnlyList<PortDescriptor> Ports =>
-        [new(PortId.Drive, SimulationDomain.Mechanical, PortDirection.Output, PortRole.Drive,
-            new("Drive", SocketGlyph.Text), null, new(.25f, -.1f, .52f), Vector3.UnitZ,
+        [new(Drive, SimulationDomain.Mechanical, PortDirection.Output, PortRole.Drive,
+            new("Drive"), null, new(.25f, -.1f, .52f), Vector3.UnitZ,
             Coordinate: new(CoordinateKind.Revolute, 0), CoordinatePerRadian: 1,
             MechanicalRim: new(new(0), new(.25f, -.1f, .44f), Quaternion.Identity, .24f, -1))];
     public ElementPresentation Presentation => new(.9f, PresentationAxes.None,

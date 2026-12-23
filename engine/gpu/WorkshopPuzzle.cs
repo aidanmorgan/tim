@@ -2,6 +2,7 @@ using CuriousContraptions.Bundle;
 using CuriousContraptions.Abstractions;
 using CuriousContraptions.Abstractions.Mechanical;
 using System;
+using System.Collections;
 using System.Linq;
 using System.Collections.Generic;
 using System.Text.Json;
@@ -179,7 +180,7 @@ public readonly record struct AssistanceProfile(AssistanceKnot Forgiving, Assist
 }
 
 public readonly record struct WorkshopPuzzle(PuzzleId Id, WorkshopPlacementMode Placement,
-    PuzzlePrecision Precision, PartId InventoryPart, uint InventoryCount, WorkshopGoal Goal,
+    PuzzlePrecision Precision, PuzzleInventory Inventory, WorkshopGoal Goal,
     AssistanceProfile PrimaryAssistance, AssistanceProfile TargetAssistance, AssistanceProfile PlacementAssistance,
     GpuBodyId InteractionTarget = default)
 {
@@ -198,4 +199,30 @@ public readonly record struct WorkshopPuzzle(PuzzleId Id, WorkshopPlacementMode 
         }
         PuzzleCatalogue.Validate(bundle, this, construction, definition ?? PuzzleCatalogue.Definition(Id));
     }
+}
+
+/// <summary>One authored inventory row a puzzle carries: a bundle element and how many of it the player may place.</summary>
+public readonly record struct PuzzleInventoryRow(PartId Part, uint Count);
+
+/// <summary>The inventory a puzzle carries, its catalogue's rows in declared order. Value-equal by its rows; the default value is
+/// the empty inventory, which is Free Workshop's.</summary>
+public readonly struct PuzzleInventory : IReadOnlyList<PuzzleInventoryRow>, IEquatable<PuzzleInventory>
+{
+    private readonly PuzzleInventoryRow[]? _rows;
+    public PuzzleInventory(IEnumerable<PuzzleInventoryRow> rows) => _rows = [.. rows];
+    private PuzzleInventoryRow[] Rows => _rows ?? [];
+    public int Count => Rows.Length;
+    public PuzzleInventoryRow this[int index] => Rows[index];
+    public IEnumerator<PuzzleInventoryRow> GetEnumerator() => ((IEnumerable<PuzzleInventoryRow>)Rows).GetEnumerator();
+    IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+    public bool Equals(PuzzleInventory other) => Rows.AsSpan().SequenceEqual(other.Rows);
+    public override bool Equals(object? obj) => obj is PuzzleInventory other && Equals(other);
+    public override int GetHashCode()
+    {
+        var hash = new HashCode();
+        foreach (var row in Rows) hash.Add(row);
+        return hash.ToHashCode();
+    }
+    public static bool operator ==(PuzzleInventory left, PuzzleInventory right) => left.Equals(right);
+    public static bool operator !=(PuzzleInventory left, PuzzleInventory right) => !left.Equals(right);
 }

@@ -15,6 +15,8 @@ namespace CuriousContraptions.Elements.Motor;
 /// Drive socket and its mechanical coupling are Story 11.1b.</summary>
 public sealed class MotorElementDeclaration : IHingeElement, ISupplyElement, ISceneGeometryElement
 {
+    private static readonly PortId PowerIn = new("PowerIn");
+    private static readonly PortId Drive = new("Drive");
     private const float RotorMass = .5f;
     private const float RotorRadius = .3f;
     private const float RotorWidth = .13f;
@@ -48,8 +50,8 @@ public sealed class MotorElementDeclaration : IHingeElement, ISupplyElement, ISc
 
     public IReadOnlyList<PortDescriptor> Ports =>
     [
-        new(PortId.PowerIn, SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("PowerIn", SocketGlyph.Text), null, new Vector3(-.55f, 0f, 0f), -Vector3.UnitX),
-        new(PortId.Drive, SimulationDomain.Mechanical, PortDirection.Output, PortRole.Drive, new("Drive", SocketGlyph.Text), null, new Vector3(0f, 0f, .65f), Vector3.UnitZ,
+        new(PowerIn, SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("PowerIn"), null, new Vector3(-.55f, 0f, 0f), -Vector3.UnitX),
+        new(Drive, SimulationDomain.Mechanical, PortDirection.Output, PortRole.Drive, new("Drive"), null, new Vector3(0f, 0f, .65f), Vector3.UnitZ,
             Coordinate: new CoordinateReference(CoordinateKind.Revolute, 0), CoordinatePerRadian: 1f,
             MechanicalRim: new(new(0), new(0f, 0f, .605f), Quaternion.Identity, .3f, 1f))
     ];
@@ -118,5 +120,5 @@ public sealed class MotorElementDeclaration : IHingeElement, ISupplyElement, ISc
     /// mechanical power, 100 N·m × 20 rad/s = 2000 W at 12 V.</summary>
     public SupplyGraphDescriptor SupplyGraph => new(
         [new SupplyConsumerDescriptor(new("consumer"), [new SupplyDriveTarget(new(CoordinateKind.Revolute, 0))])], [],
-        [new(PortId.PowerIn, new(new("consumer"), SupplyTerminal.PowerIn))]);
+        [new(PowerIn, new(new("consumer"), SupplyTerminal.PowerIn))]);
 }

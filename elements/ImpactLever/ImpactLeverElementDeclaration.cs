@@ -11,6 +11,8 @@ namespace CuriousContraptions.Elements.ImpactLever;
 /// allow rope-driven lifting.</summary>
 public sealed class ImpactLeverElementDeclaration : IHingeElement, ISceneGeometryElement
 {
+    private static readonly PortId TieA = new("TieA");
+    private static readonly PortId TieB = new("TieB");
     public ElementMetadata Metadata => new(
         Id: "impact_lever",
         Category: ElementCategory.Motion,
@@ -39,10 +41,10 @@ public sealed class ImpactLeverElementDeclaration : IHingeElement, ISceneGeometr
     public IReadOnlyList<PortDescriptor> Ports =>
     [
         new(
-            PortId.TieA,
+            TieA,
             SimulationDomain.Rope,
             PortDirection.Bidirectional,
-            PortRole.TieA, new("TieA", SocketGlyph.Text),
+            PortRole.Tie, new("TieA"),
             null,
             new(-1.8f, 0f, 0f),
             -Vector3.UnitX,
@@ -50,10 +52,10 @@ public sealed class ImpactLeverElementDeclaration : IHingeElement, ISceneGeometr
             null,
             new PackageBodyIndex(1)),
         new(
-            PortId.TieB,
+            TieB,
             SimulationDomain.Rope,
             PortDirection.Bidirectional,
-            PortRole.TieB, new("TieB", SocketGlyph.Text),
+            PortRole.Tie, new("TieB"),
             null,
             new(1.8f, 0f, 0f),
             Vector3.UnitX,

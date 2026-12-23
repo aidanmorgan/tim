@@ -193,7 +193,7 @@ public sealed class FanAdmissionTests
     {
         var battery = PlacedParts.Battery(new(3), -3, 5, 0);
         var fan = FanIntegrationTests.Fan(FanIntegrationTests.Supply.Electrical);
-        var connection = new WorkshopConnection(battery.Id, PortId.Supply, fan.Id, PortId.PowerIn, WorkshopConnectionDomain.Electrical);
+        var connection = new WorkshopConnection(battery.Id, new PortId("Supply"), fan.Id, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical);
         var construction = TennisBallTests.Scene(fan, battery) with { Connections = new(connection) };
         await using var h = await WorkshopIntegrationHarness.Initialized(construction.Settings);
         await h.Require(WorkshopCommandKind.Construct, construction);
@@ -222,13 +222,13 @@ public sealed class FanAdmissionTests
         var links = new List<WorkshopConnection>();
         if (mode != FanIntegrationTests.Supply.SelfContained) parts.Add(battery);
         if (mode == FanIntegrationTests.Supply.Electrical)
-            links.Add(new(battery.Id, PortId.Supply, fan.Id, PortId.PowerIn, WorkshopConnectionDomain.Electrical));
+            links.Add(new(battery.Id, new PortId("Supply"), fan.Id, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical));
         if (mode == FanIntegrationTests.Supply.Shaft)
         {
             var motor = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("motor"), new(4), -3, 5, 0, 0, 0, 0, 1);
             parts.Add(motor);
-            links.Add(new(battery.Id, PortId.Supply, motor.Id, PortId.PowerIn, WorkshopConnectionDomain.Electrical));
-            links.Add(new(motor.Id, PortId.Drive, fan.Id, PortId.DriveIn, WorkshopConnectionDomain.Mechanical));
+            links.Add(new(battery.Id, new PortId("Supply"), motor.Id, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical));
+            links.Add(new(motor.Id, new PortId("Drive"), fan.Id, new PortId("DriveIn"), WorkshopConnectionDomain.Mechanical));
         }
         var construction = TennisBallTests.Scene(parts.ToArray()) with { Connections = new(links.ToArray()) };
         var saved = new WorkshopSavedConstruction(construction, new(5));

@@ -167,30 +167,30 @@ public sealed class BundlePortsTests
             Ports = [original.Ports[1] with { LocalPosition = new Vector3(.25f, .5f, -.75f) }, original.Ports[0]]
         };
         var catalogue = ElementPortCatalogue.FromBundle(TestBundle.Entries.Select(entry => entry.Metadata.Id == "counter" ? moved : entry));
-        Assert.Equal([PortId.ActivationOut, PortId.ActivationIn], catalogue.Of(counter).ToArray().Select(port => port.Id));
-        Assert.Equal(new Vector3(.25f, .5f, -.75f), catalogue.LocalPosition(counter, PortId.ActivationOut));
-        Assert.False(catalogue.Has(counter, PortId.PowerIn, WorkshopConnectionDomain.Electrical, In));
-        Assert.True(TestBundle.Ports.Has(counter, PortId.PowerIn, WorkshopConnectionDomain.Electrical, In));
+        Assert.Equal([new PortId("ActivationOut"), new PortId("ActivationIn")], catalogue.Of(counter).ToArray().Select(port => port.Id));
+        Assert.Equal(new Vector3(.25f, .5f, -.75f), catalogue.LocalPosition(counter, new PortId("ActivationOut")));
+        Assert.False(catalogue.Has(counter, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical, In));
+        Assert.True(TestBundle.Ports.Has(counter, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical, In));
     }
 
     public static TheoryData<string, PortDescriptor, ElementPortRejection> InvalidPorts => new()
     {
-        { "bidirectional", Port(PortId.ActivationOut, SimulationDomain.Signal, PortDirection.Bidirectional, PortRole.ActivationOut, PortSignalKind.Pulse), ElementPortRejection.SocketDisagrees },
-        { "undefined direction", Port(PortId.ActivationOut, SimulationDomain.Signal, (PortDirection)7, PortRole.ActivationOut, PortSignalKind.Pulse), ElementPortRejection.UnsupportedDirection },
-        { "audio domain", Port(PortId.PowerIn, SimulationDomain.Audio, PortDirection.Input, PortRole.PowerIn, null), ElementPortRejection.UnsupportedDomain },
-        { "combined domain", Port(PortId.PowerIn, SimulationDomain.Electrical | SimulationDomain.Signal, PortDirection.Input, PortRole.PowerIn, null), ElementPortRejection.UnsupportedDomain },
-        { "undefined role", Port(PortId.ActivationIn, SimulationDomain.Signal, PortDirection.Input, (PortRole)255, PortSignalKind.Pulse), ElementPortRejection.UndefinedSocket },
-        { "activation socket on the electrical domain", Port(PortId.ActivationOut, SimulationDomain.Electrical, PortDirection.Output, PortRole.ActivationOut, null), ElementPortRejection.SocketDisagrees },
-        { "input socket declared as an output", Port(PortId.PowerIn, SimulationDomain.Electrical, PortDirection.Output, PortRole.PowerIn, null), ElementPortRejection.SocketDisagrees },
-        { "signal kind on an electrical port", Port(PortId.Supply, SimulationDomain.Electrical, PortDirection.Output, PortRole.Supply, PortSignalKind.Level), ElementPortRejection.SignalKindDisagrees },
-        { "signal port without a kind", Port(PortId.ActivationIn, SimulationDomain.Signal, PortDirection.Input, PortRole.ActivationIn, null), ElementPortRejection.SignalKindDisagrees },
-        { "undefined signal kind", Port(PortId.ActivationIn, SimulationDomain.Signal, PortDirection.Input, PortRole.ActivationIn, (PortSignalKind)9), ElementPortRejection.SignalKindDisagrees },
-        { "non-finite anchor", Port(PortId.ActivationIn, SimulationDomain.Signal, PortDirection.Input, PortRole.ActivationIn, PortSignalKind.Pulse) with { LocalPosition = new(0f, float.NaN, 0f) },
+        { "bidirectional", Port(new PortId("ActivationOut"), SimulationDomain.Signal, PortDirection.Bidirectional, PortRole.ActivationOut, PortSignalKind.Pulse), ElementPortRejection.SocketDisagrees },
+        { "undefined direction", Port(new PortId("ActivationOut"), SimulationDomain.Signal, (PortDirection)7, PortRole.ActivationOut, PortSignalKind.Pulse), ElementPortRejection.UnsupportedDirection },
+        { "audio domain", Port(new PortId("PowerIn"), SimulationDomain.Audio, PortDirection.Input, PortRole.PowerIn, null), ElementPortRejection.UnsupportedDomain },
+        { "combined domain", Port(new PortId("PowerIn"), SimulationDomain.Electrical | SimulationDomain.Signal, PortDirection.Input, PortRole.PowerIn, null), ElementPortRejection.UnsupportedDomain },
+        { "undefined role", Port(new PortId("ActivationIn"), SimulationDomain.Signal, PortDirection.Input, (PortRole)255, PortSignalKind.Pulse), ElementPortRejection.UndefinedSocket },
+        { "activation socket on the electrical domain", Port(new PortId("ActivationOut"), SimulationDomain.Electrical, PortDirection.Output, PortRole.ActivationOut, null), ElementPortRejection.SocketDisagrees },
+        { "input socket declared as an output", Port(new PortId("PowerIn"), SimulationDomain.Electrical, PortDirection.Output, PortRole.PowerIn, null), ElementPortRejection.SocketDisagrees },
+        { "signal kind on an electrical port", Port(new PortId("Supply"), SimulationDomain.Electrical, PortDirection.Output, PortRole.Supply, PortSignalKind.Level), ElementPortRejection.SignalKindDisagrees },
+        { "signal port without a kind", Port(new PortId("ActivationIn"), SimulationDomain.Signal, PortDirection.Input, PortRole.ActivationIn, null), ElementPortRejection.SignalKindDisagrees },
+        { "undefined signal kind", Port(new PortId("ActivationIn"), SimulationDomain.Signal, PortDirection.Input, PortRole.ActivationIn, (PortSignalKind)9), ElementPortRejection.SignalKindDisagrees },
+        { "non-finite anchor", Port(new PortId("ActivationIn"), SimulationDomain.Signal, PortDirection.Input, PortRole.ActivationIn, PortSignalKind.Pulse) with { LocalPosition = new(0f, float.NaN, 0f) },
             ElementPortRejection.NonFinitePosition },
     };
 
     private static PortDescriptor Port(PortId id, SimulationDomain domain, PortDirection direction, PortRole role, PortSignalKind? signal) =>
-        new(id, domain, direction, role, new(id.Value, SocketGlyph.Text), signal, Vector3.Zero, Vector3.UnitY);
+        new(id, domain, direction, role, new(id.Value), signal, Vector3.Zero, Vector3.UnitY);
 
     /// <summary>Owner rule: an invalid declaration is refused structurally with a typed reason that names the element and port.</summary>
     [Theory]
@@ -205,7 +205,7 @@ public sealed class BundlePortsTests
     [Fact]
     public void ADuplicateSocketOrElementIsRefused()
     {
-        var port = Port(PortId.PowerIn, SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, null);
+        var port = Port(new PortId("PowerIn"), SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, null);
         Assert.Equal(ElementPortRejection.DuplicateSocket,
             Assert.Throws<ElementPortRejectedException>(() => ElementPortCatalogue.Declare([(new PartId("fixture"), [port, port])])).Reason);
         Assert.Equal(ElementPortRejection.DuplicateElement,
@@ -218,10 +218,23 @@ public sealed class BundlePortsTests
     {
         Assert.Equal(ElementPortRejection.UnknownElement, Assert.Throws<ElementPortRejectedException>(() => TestBundle.Ports.Of(new PartId("kite"))).Reason);
         Assert.Equal(ElementPortRejection.UndeclaredSocket,
-            Assert.Throws<ElementPortRejectedException>(() => TestBundle.Ports.LocalPosition(new PartId("lamp"), PortId.Supply)).Reason);
+            Assert.Throws<ElementPortRejectedException>(() => TestBundle.Ports.LocalPosition(new PartId("lamp"), new PortId("Supply"))).Reason);
         Assert.Equal(ElementPortRejection.UndeclaredSocket,
-            Assert.Throws<ElementPortRejectedException>(() => TestBundle.Ports.Signal(new PartId("battery"), PortId.Supply, Out)).Reason);
-        Assert.False(TestBundle.Ports.Has(new PartId("kite"), PortId.PowerIn, WorkshopConnectionDomain.Electrical, In));
+            Assert.Throws<ElementPortRejectedException>(() => TestBundle.Ports.Signal(new PartId("battery"), new PortId("Supply"), Out)).Reason);
+        Assert.False(TestBundle.Ports.Has(new PartId("kite"), new PortId("PowerIn"), WorkshopConnectionDomain.Electrical, In));
+    }
+
+    /// <summary>The Run-time rope guidance asks whether a part has a port a rope attaches to. The answer follows the port's domain,
+    /// not its id or count: the anchor's one tie and the lever's two ties count; a part with only signal ports does not, and an
+    /// element the bundle does not declare owns no port.</summary>
+    [Fact]
+    public void APartHasARopeAttachmentExactlyWhenItDeclaresARopeDomainPort()
+    {
+        Assert.True(TestBundle.Ports.HasRopeAttachment(new PartId("rope_anchor")));
+        Assert.True(TestBundle.Ports.HasRopeAttachment(new PartId("impact_lever")));
+        Assert.NotEmpty(TestBundle.Ports.Of(new PartId("clock")).ToArray());
+        Assert.False(TestBundle.Ports.HasRopeAttachment(new PartId("clock")));
+        Assert.False(TestBundle.Ports.HasRopeAttachment(new PartId("kite")));
     }
 
     /// <summary>The bundle read is the typing boundary: a role is written by its exact name, and an unknown name or a number is
@@ -261,27 +274,27 @@ public sealed class BundlePortsTests
     [Fact]
     public void AWrongDomainOrOutputToOutputLinkIsStillRefused()
     {
-        Validate(new(new(1), PortId.ActivationOut, new(2), PortId.ActivationIn, WorkshopConnectionDomain.Activation));
-        Validate(new(new(3), PortId.Supply, new(4), PortId.PowerIn, WorkshopConnectionDomain.Electrical));
+        Validate(new(new(1), new PortId("ActivationOut"), new(2), new PortId("ActivationIn"), WorkshopConnectionDomain.Activation));
+        Validate(new(new(3), new PortId("Supply"), new(4), new PortId("PowerIn"), WorkshopConnectionDomain.Electrical));
         // Wrong domain: the switch's activation output declared as an electrical link, and the battery's supply into an activation input.
         EditRefusal.Is(WorkshopEditRejection.InvalidConnection,
-            () => Validate(new(new(1), PortId.ActivationOut, new(2), PortId.ActivationIn, WorkshopConnectionDomain.Electrical)));
+            () => Validate(new(new(1), new PortId("ActivationOut"), new(2), new PortId("ActivationIn"), WorkshopConnectionDomain.Electrical)));
         EditRefusal.Is(WorkshopEditRejection.InvalidConnection,
-            () => Validate(new(new(3), PortId.Supply, new(2), PortId.ActivationIn, WorkshopConnectionDomain.Activation)));
+            () => Validate(new(new(3), new PortId("Supply"), new(2), new PortId("ActivationIn"), WorkshopConnectionDomain.Activation)));
         // Output to output: the switch's output into the delay's output, and the battery's supply into the counter's supply.
         EditRefusal.Is(WorkshopEditRejection.InvalidConnection,
-            () => Validate(new(new(1), PortId.ActivationOut, new(2), PortId.ActivationOut, WorkshopConnectionDomain.Activation)));
+            () => Validate(new(new(1), new PortId("ActivationOut"), new(2), new PortId("ActivationOut"), WorkshopConnectionDomain.Activation)));
         EditRefusal.Is(WorkshopEditRejection.InvalidConnection,
-            () => Validate(new(new(3), PortId.Supply, new(4), PortId.Supply, WorkshopConnectionDomain.Electrical)));
+            () => Validate(new(new(3), new PortId("Supply"), new(4), new PortId("Supply"), WorkshopConnectionDomain.Electrical)));
         // A socket the bundle does not declare on that part: the delay has no Reset input, and the wall declares no port at all.
         EditRefusal.Is(WorkshopEditRejection.InvalidConnection,
-            () => Validate(new(new(1), PortId.ActivationOut, new(2), PortId.ResetIn, WorkshopConnectionDomain.Activation)));
+            () => Validate(new(new(1), new PortId("ActivationOut"), new(2), new PortId("ResetIn"), WorkshopConnectionDomain.Activation)));
         EditRefusal.Is(WorkshopEditRejection.InvalidConnection,
-            () => Validate(new(new(1), PortId.ActivationOut, new(7), PortId.ActivationIn, WorkshopConnectionDomain.Activation)));
+            () => Validate(new(new(1), new PortId("ActivationOut"), new(7), new PortId("ActivationIn"), WorkshopConnectionDomain.Activation)));
         // The declared level kinds still decide: the latch's level output lights only a Signal lamp.
-        Validate(new(new(5), PortId.ActivationOut, new(6), PortId.ActivationIn, WorkshopConnectionDomain.Activation));
+        Validate(new(new(5), new PortId("ActivationOut"), new(6), new PortId("ActivationIn"), WorkshopConnectionDomain.Activation));
         EditRefusal.Is(WorkshopEditRejection.LevelDrivesLevelInputOnly,
-            () => Validate(new(new(5), PortId.ActivationOut, new(2), PortId.ActivationIn, WorkshopConnectionDomain.Activation)));
+            () => Validate(new(new(5), new PortId("ActivationOut"), new(2), new PortId("ActivationIn"), WorkshopConnectionDomain.Activation)));
     }
 
     private static readonly string Root = twodog.Engine.ResolveProjectDir();

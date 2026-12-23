@@ -9,6 +9,9 @@ namespace CuriousContraptions.Elements.HoldTimer;
 /// <summary>CAT-033: a rearming timed, independently supplied contact.</summary>
 public sealed class HoldTimerElementDeclaration : ISignalElement, ISupplyElement, ISceneGeometryElement
 {
+    private static readonly PortId ActivationIn = new("ActivationIn");
+    private static readonly PortId PowerIn = new("PowerIn");
+    private static readonly PortId Supply = new("Supply");
     public ElementMetadata Metadata => new(
         Id: "hold_timer",
         Category: ElementCategory.Control,
@@ -23,9 +26,9 @@ public sealed class HoldTimerElementDeclaration : ISignalElement, ISupplyElement
     public SimulationDomain SupportedDomains => SimulationDomain.Signal | SimulationDomain.Electrical;
     public IReadOnlyList<PortDescriptor> Ports =>
     [
-        new(PortId.ActivationIn, SimulationDomain.Signal, PortDirection.Input, PortRole.ActivationIn, new("ActivationIn", SocketGlyph.Text), PortSignalKind.Pulse, new(0f,.65f,.2f), Vector3.UnitY),
-        new(PortId.PowerIn, SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("PowerIn", SocketGlyph.Text), null, new(-.78f,0f,0f), -Vector3.UnitX),
-        new(PortId.Supply, SimulationDomain.Electrical, PortDirection.Output, PortRole.Supply, new("Supply", SocketGlyph.Text), null, new(.78f,0f,0f), Vector3.UnitX)
+        new(ActivationIn, SimulationDomain.Signal, PortDirection.Input, PortRole.ActivationIn, new("ActivationIn"), PortSignalKind.Pulse, new(0f,.65f,.2f), Vector3.UnitY),
+        new(PowerIn, SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("PowerIn"), null, new(-.78f,0f,0f), -Vector3.UnitX),
+        new(Supply, SimulationDomain.Electrical, PortDirection.Output, PortRole.Supply, new("Supply"), null, new(.78f,0f,0f), Vector3.UnitX)
     ];
     public IReadOnlyList<SceneBodyGeometry> SceneBodies => [new(".", new(1f,.3f,0f,.1f))];
     public IReadOnlyList<EventDescriptor> Events => [];
@@ -33,13 +36,13 @@ public sealed class HoldTimerElementDeclaration : ISignalElement, ISupplyElement
     public IReadOnlyList<SignalEdge> SignalEdges => [];
     public IReadOnlyList<SignalPortBinding> SignalPorts =>
     [
-        new(PortId.ActivationIn, new(new("signal"), SignalTerminal.Input))
+        new(ActivationIn, new(new("signal"), SignalTerminal.Input))
     ];
     public SupplyGraphDescriptor SupplyGraph => new(
         [new SupplyContactDescriptor(new("contact"), new SignalStateContactControl(new("signal"), SignalContactState.TimerCounting))], [],
         [
-            new(PortId.PowerIn, new(new("contact"), SupplyTerminal.PowerIn)),
-            new(PortId.Supply, new(new("contact"), SupplyTerminal.Output))
+            new(PowerIn, new(new("contact"), SupplyTerminal.PowerIn)),
+            new(Supply, new(new("contact"), SupplyTerminal.Output))
         ]);
     public ElementPresentation Presentation => new(.95f, PresentationAxes.None,
     [

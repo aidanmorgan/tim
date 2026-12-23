@@ -34,7 +34,7 @@ public sealed class BothGateTests
 
     internal static readonly PartId Kind=new("both_gate");
     internal static WorkshopConnection Link(ulong source,ulong target,PortId input=default)=>
-        new(new(source),PortId.Supply,new(target),input == default ? PortId.PowerIn : input,WorkshopConnectionDomain.Electrical);
+        new(new(source),new PortId("Supply"),new(target),input == default ? new PortId("PowerIn") : input,WorkshopConnectionDomain.Electrical);
     internal static WorkshopConstruction Machine(GateConditions inputs=GateConditions.Both,bool supply=true)=>
         new(new(2),WorkshopCadenceSettings.Default(),new(
             Battery(1,-8,(inputs & GateConditions.FirstOnly)!=0),
@@ -170,8 +170,8 @@ public sealed class BothGateTests
             PlacedParts.Clock(new(8),-3,3,3,0,0,0,1,1.5f)}).ToArray()),
             Connections=construction.Connections.Without(Link(3,4)).With(Link(3,6)).With(Link(6,4))
                 .With(Link(1,7)).With(Link(1,8))
-                .With(new(new(7),PortId.ActivationOut,new(6),PortId.SetIn,WorkshopConnectionDomain.Activation))
-                .With(new(new(8),PortId.ActivationOut,new(6),PortId.ResetIn,WorkshopConnectionDomain.Activation))};
+                .With(new(new(7),new PortId("ActivationOut"),new(6),new PortId("SetIn"),WorkshopConnectionDomain.Activation))
+                .With(new(new(8),new PortId("ActivationOut"),new(6),new PortId("ResetIn"),WorkshopConnectionDomain.Activation))};
         var phases=await WorkshopIntegrationHarness.ObservePhases(construction,([],(int)(rate + rate / 6)),
             ([new(new(3),RunControlValue.Of(ElectricalEnable.Disabled))],(int)(rate / 12)),([new(new(3),RunControlValue.Of(ElectricalEnable.Enabled))],(int)(rate / 3)));
         var reads=phases.SelectMany(rows=>rows).ToArray();

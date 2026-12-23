@@ -23,8 +23,6 @@ public static class PortRoles
             [PortRole.Supply] = new(SimulationDomain.Electrical, PortDirection.Output),
             [PortRole.PowerIn] = new(SimulationDomain.Electrical, PortDirection.Input),
             [PortRole.Tie] = new(SimulationDomain.Rope, PortDirection.Bidirectional),
-            [PortRole.TieA] = new(SimulationDomain.Rope, PortDirection.Bidirectional),
-            [PortRole.TieB] = new(SimulationDomain.Rope, PortDirection.Bidirectional),
             [PortRole.Drive] = new(SimulationDomain.Mechanical, PortDirection.Output),
             [PortRole.DriveIn] = new(SimulationDomain.Mechanical, PortDirection.Input),
         }.ToFrozenDictionary();

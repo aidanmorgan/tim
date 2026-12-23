@@ -202,14 +202,14 @@ public sealed class BundleElementIdTests
         Assert.Null(typeof(PartId).GetMethod("From" + "NumericId"));
     }
 
-    /// <summary>Every schema field that names an element (part_id, inventory_part, any part or element field) is a string.</summary>
+    /// <summary>Every schema field that names an element (part_id, an inventory row's part, any part or element field) is a string.</summary>
     [Fact]
     public void NoSchemaFieldCarriesANumericPartId()
     {
         var schema = WireSchemaText.Read(Path.Combine(Root, "schemas", "workshop_wire.fbs"));
         var elementFields = schema.Declarations.SelectMany(declaration => declaration.Fields)
             .Where(field => Regex.IsMatch(field.Name, @"(^|_)(part|element)(_|$)")).ToArray();
-        Assert.Equal(["part_id", "inventory_part"], elementFields.Select(field => field.Name));
+        Assert.Equal(["part_id", "part"], elementFields.Select(field => field.Name));
         Assert.All(elementFields, field => Assert.Equal(new WireType(WireTypeKind.String, null, null, false), field.Type));
     }
 }

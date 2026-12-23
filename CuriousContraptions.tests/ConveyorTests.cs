@@ -50,10 +50,10 @@ public sealed class ConveyorTests
         WorkshopInput.Generic(RuntimeTestServices.Bundle, Ball, new(id), x, y, z, 0, 0, 0, 1);
 
     private static WorkshopConnection PowerWire(GpuBodyId battery, GpuBodyId motor) =>
-        new(battery, PortId.Supply, motor, PortId.PowerIn, WorkshopConnectionDomain.Electrical);
+        new(battery, new PortId("Supply"), motor, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical);
 
     private static WorkshopConnection MechWire(GpuBodyId motor, GpuBodyId conveyor) =>
-        new(motor, PortId.Drive, conveyor, PortId.DriveIn, WorkshopConnectionDomain.Mechanical);
+        new(motor, new PortId("Drive"), conveyor, new PortId("DriveIn"), WorkshopConnectionDomain.Mechanical);
 
     private static GpuBodyId Roller(WorkshopConstruction construction, GpuBodyId conveyor) =>
         construction.Instances.Identities[conveyor].Hinges[0].Body;
@@ -291,7 +291,7 @@ public sealed class ConveyorTests
 
         var reversedPart = new PartId("reversed_conveyor");
         var conveyorEntry = TestBundle.Entry(Conveyor);
-        var reversedPorts = conveyorEntry.Ports.Select(p => p.Id == PortId.DriveIn
+        var reversedPorts = conveyorEntry.Ports.Select(p => p.Id == new PortId("DriveIn")
             ? p with { CoordinatePerRadian = -p.CoordinatePerRadian } : p).ToImmutableArray();
         var reversedEntry = conveyorEntry with
         {
@@ -538,7 +538,7 @@ public sealed class ConveyorTests
             Connections: new([
                 PowerWire(battery.Id, motor.Id),
                 MechWire(motor.Id, conveyor1.Id),
-                new WorkshopConnection(conveyor1.Id, PortId.Drive, conveyor2.Id, PortId.DriveIn, WorkshopConnectionDomain.Mechanical)
+                new WorkshopConnection(conveyor1.Id, new PortId("Drive"), conveyor2.Id, new PortId("DriveIn"), WorkshopConnectionDomain.Mechanical)
             ]));
 
         await using var harness = await WorkshopIntegrationHarness.Running(construction);
@@ -587,9 +587,9 @@ public sealed class ConveyorTests
 
         var loadedConn = Assert.Single(decoded.Construction.Connections);
         Assert.Equal(motor.Id, loadedConn.Source);
-        Assert.Equal(PortId.Drive, loadedConn.Output);
+        Assert.Equal(new PortId("Drive"), loadedConn.Output);
         Assert.Equal(conveyor.Id, loadedConn.Target);
-        Assert.Equal(PortId.DriveIn, loadedConn.Input);
+        Assert.Equal(new PortId("DriveIn"), loadedConn.Input);
         Assert.Equal(WorkshopConnectionDomain.Mechanical, loadedConn.Domain);
     }
 
@@ -642,36 +642,36 @@ public sealed class ConveyorTests
         var conveyor = ConveyorPart(3);
 
         // 1. Duplicate drive feeds targeting the same driven DriveIn (fan-in rejected)
-        var feed1 = new WorkshopConnection(motor1.Id, PortId.Drive, conveyor.Id, PortId.DriveIn, WorkshopConnectionDomain.Mechanical);
-        var feed2 = new WorkshopConnection(motor2.Id, PortId.Drive, conveyor.Id, PortId.DriveIn, WorkshopConnectionDomain.Mechanical);
+        var feed1 = new WorkshopConnection(motor1.Id, new PortId("Drive"), conveyor.Id, new PortId("DriveIn"), WorkshopConnectionDomain.Mechanical);
+        var feed2 = new WorkshopConnection(motor2.Id, new PortId("Drive"), conveyor.Id, new PortId("DriveIn"), WorkshopConnectionDomain.Mechanical);
         var exDuplicate = Assert.Throws<WorkshopEditRejectedException>(() =>
             new WorkshopConstruction(new(1), WorkshopCadenceSettings.Default(), new([motor1, motor2, conveyor]),
                 Connections: new([feed1, feed2])).Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
         Assert.Equal(WorkshopEditRejection.InvalidConnection, exDuplicate.Reason);
 
         // 2. Cross domain: Electrical wire targeting DriveIn
-        var crossDomain = new WorkshopConnection(motor1.Id, PortId.Supply, conveyor.Id, PortId.DriveIn, WorkshopConnectionDomain.Electrical);
+        var crossDomain = new WorkshopConnection(motor1.Id, new PortId("Supply"), conveyor.Id, new PortId("DriveIn"), WorkshopConnectionDomain.Electrical);
         var exDomain = Assert.Throws<WorkshopEditRejectedException>(() =>
             new WorkshopConstruction(new(1), WorkshopCadenceSettings.Default(), new([motor1, conveyor]),
                 Connections: new([crossDomain])).Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
         Assert.Equal(WorkshopEditRejection.InvalidConnection, exDomain.Reason);
 
         // 3. Self connection: Conveyor Drive to Conveyor DriveIn
-        var selfConn = new WorkshopConnection(conveyor.Id, PortId.Drive, conveyor.Id, PortId.DriveIn, WorkshopConnectionDomain.Mechanical);
+        var selfConn = new WorkshopConnection(conveyor.Id, new PortId("Drive"), conveyor.Id, new PortId("DriveIn"), WorkshopConnectionDomain.Mechanical);
         var exSelf = Assert.Throws<WorkshopEditRejectedException>(() =>
             new WorkshopConstruction(new(1), WorkshopCadenceSettings.Default(), new([conveyor]),
                 Connections: new([selfConn])).Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
         Assert.Equal(WorkshopEditRejection.InvalidConnection, exSelf.Reason);
 
         // 4. Direction mismatch: Output to Output (Conveyor Drive to Motor Drive)
-        var outToOut = new WorkshopConnection(conveyor.Id, PortId.Drive, motor1.Id, PortId.Drive, WorkshopConnectionDomain.Mechanical);
+        var outToOut = new WorkshopConnection(conveyor.Id, new PortId("Drive"), motor1.Id, new PortId("Drive"), WorkshopConnectionDomain.Mechanical);
         var exDir = Assert.Throws<WorkshopEditRejectedException>(() =>
             new WorkshopConstruction(new(1), WorkshopCadenceSettings.Default(), new([motor1, conveyor]),
                 Connections: new([outToOut])).Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
         Assert.Equal(WorkshopEditRejection.InvalidConnection, exDir.Reason);
 
         // 5. Direction mismatch: Input to Input (Conveyor DriveIn to Motor PowerIn)
-        var inToIn = new WorkshopConnection(conveyor.Id, PortId.DriveIn, motor1.Id, PortId.PowerIn, WorkshopConnectionDomain.Mechanical);
+        var inToIn = new WorkshopConnection(conveyor.Id, new PortId("DriveIn"), motor1.Id, new PortId("PowerIn"), WorkshopConnectionDomain.Mechanical);
         var exIn = Assert.Throws<WorkshopEditRejectedException>(() =>
             new WorkshopConstruction(new(1), WorkshopCadenceSettings.Default(), new([motor1, conveyor]),
                 Connections: new([inToIn])).Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
@@ -749,8 +749,8 @@ public sealed class ConveyorArtTests(NativeSceneFixture godot)
             WorkshopCadenceSettings.Default(),
             new([battery, motor, conveyor]),
             Connections: new([
-                new(battery.Id, PortId.Supply, motor.Id, PortId.PowerIn, WorkshopConnectionDomain.Electrical),
-                new(motor.Id, PortId.Drive, conveyor.Id, PortId.DriveIn, WorkshopConnectionDomain.Mechanical)
+                new(battery.Id, new PortId("Supply"), motor.Id, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical),
+                new(motor.Id, new PortId("Drive"), conveyor.Id, new PortId("DriveIn"), WorkshopConnectionDomain.Mechanical)
             ]));
 
         var roller = construction.Instances.Identities[conveyor.Id].Hinges[0].Body;

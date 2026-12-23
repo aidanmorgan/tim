@@ -316,7 +316,7 @@ public sealed partial class ClutchTests
             Mechanical = entry.Mechanical! with { Transmissions = [entry.Mechanical.Transmissions[0] with { CloseSeconds = null }] },
             Electrical = entry.Electrical! with { SupplyGraph = new(
                 [new SupplyConsumerDescriptor(new("consumer"), [])], [],
-                [new(PortId.PowerIn, new(new("consumer"), SupplyTerminal.PowerIn))]) }
+                [new(new PortId("PowerIn"), new(new("consumer"), SupplyTerminal.PowerIn))]) }
         };
         return InSyntheticWorld(entry, async (harness, construction) =>
         {
@@ -525,7 +525,7 @@ public sealed partial class ClutchTests
             Mechanical = mechanical with { Hinges = hinges, Transmissions = [] },
             Electrical = entry.Electrical! with { SupplyGraph = new(
                 [new SupplyConsumerDescriptor(new("consumer"), [new SupplyDriveTarget(new(CoordinateKind.Revolute, 1))])], [],
-                [new(PortId.PowerIn, new(new("consumer"), SupplyTerminal.PowerIn))]) },
+                [new(new PortId("PowerIn"), new(new("consumer"), SupplyTerminal.PowerIn))]) },
             Presentation = entry.Presentation with { Bindings = [
                 new("Visual/Lamp", PresentationProperty.LocalY, PresentationDriver.CommittedActuatorDrive,
                     PresentationValueMapping.Identity, 0f, 1f, PresentationCurve.Linear, 0f, PresentationOverlap.Replace, 0f,
@@ -659,7 +659,7 @@ public sealed partial class ClutchTests
         var construction = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(),
             new(PlacedParts.Battery(new(1), -8.5f, RigY, 0f), MotorPart(), ClutchPart(), ball, trigger, hold),
             Connections: new([Power(1, 2), Power(1, 9), Power(9, 3), Drive(2, 3),
-                new(new(8), PortId.ActivationOut, new(9), PortId.ActivationIn, WorkshopConnectionDomain.Activation)]));
+                new(new(8), new PortId("ActivationOut"), new(9), new PortId("ActivationIn"), WorkshopConnectionDomain.Activation)]));
         await using var harness = await WorkshopIntegrationHarness.Running(construction);
         var engaged = false;
         var released = false;

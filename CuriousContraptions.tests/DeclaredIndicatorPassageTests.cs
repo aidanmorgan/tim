@@ -15,7 +15,7 @@ public sealed class DeclaredIndicatorPassageTests
 {
     private static readonly double H = Math.Sqrt(.5);
     private static WorkshopConnection Signal(GpuBodyId source, GpuBodyId target, PortId input = default) =>
-        new(source, PortId.ActivationOut, target, input == default ? PortId.ActivationIn : input, WorkshopConnectionDomain.Activation);
+        new(source, new PortId("ActivationOut"), target, input == default ? new PortId("ActivationIn") : input, WorkshopConnectionDomain.Activation);
     private static WorkshopConstruction Bench(IWorkshopInstance[] instances, params WorkshopConnection[] links) =>
         new(new(2), WorkshopCadenceSettings.Default(), new(instances), Connections: new(links));
     private static ActivationNodeDeclaration Node(IActivationProgram network, GpuBodyId owner) =>
@@ -41,7 +41,7 @@ public sealed class DeclaredIndicatorPassageTests
         var network = WorkshopActivationCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, bench);
         Assert.Equal(ActivationNodeKind.StickyFirstInput, Node(network, lamp.Id).Kind);
         Assert.Equal(ActivationNodeKind.StickyFirstInput, Node(network, fed.Id).Kind);
-        Assert.Equal(ActivationNodeKind.LevelIndicator, Node(network, level.Id).Kind);
+        Assert.Equal(ActivationNodeKind.Level, Node(network, level.Id).Kind);
         var sensor = Assert.Single(WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, bench, new(1, 2)).PassageSensors.ToArray());
         Assert.Equal((ActivationNodeKind.PassageSource, sensor.Id), (Node(network, detector.Id).Kind, Node(network, detector.Id).Passage));
         // The aperture is in the turned detector body's own frame: at its origin with no turn of its own (an aperture turned by its
@@ -62,7 +62,7 @@ public sealed class DeclaredIndicatorPassageTests
         var hit = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("switch"), new(3), 0, 4, 0, 0, 0, 0, 1);
         var level = Bench([lamp, latch, hit], Signal(latch.Id, lamp.Id));
         var levelGraph = new WorkshopSignalGraph(level.Instances, level.Connections);
-        Assert.Equal(ActivationNodeKind.LevelIndicator, WorkshopActivationCompiler.IndicatorKind(level.Instances.Identities[lamp.Id].Signals[new("signal")].Node, levelGraph));
+        Assert.Equal(ActivationNodeKind.Level, WorkshopActivationCompiler.IndicatorKind(level.Instances.Identities[lamp.Id].Signals[new("signal")].Node, levelGraph));
         var unwired = level with { Connections = WorkshopConnections.Empty };
         Assert.Equal(ActivationNodeKind.StickyFirstInput, WorkshopActivationCompiler.IndicatorKind(unwired.Instances.Identities[lamp.Id].Signals[new("signal")].Node, new(unwired.Instances, unwired.Connections)));
         var pulse = Bench([lamp, latch, hit], Signal(hit.Id, lamp.Id));
@@ -296,7 +296,7 @@ public sealed class DeclaredIndicatorPassageTests
         var lamp = PlacedParts.Lamp(new(2), 3, 0, 0, 0, 0, 0, 1);
         var counter = PlacedParts.Counter(new(3), -3, 0, 0, 0, 0, 0, 1, 3);
         var instances = new WorkshopInstances(latch, lamp, counter);
-        Assert.Equal("A level output can only light a Signal lamp.", EditRefusal.Is(WorkshopEditRejection.LevelDrivesLevelInputOnly,
+        Assert.Equal("A level output connects only to an input that admits a level.", EditRefusal.Is(WorkshopEditRejection.LevelDrivesLevelInputOnly,
             () => new WorkshopConnections(Signal(latch.Id, counter.Id)).Validate(RuntimeTestServices.Core.Supply, instances)).Message);
         Assert.Equal("A level input takes exactly one source.", EditRefusal.Is(WorkshopEditRejection.LevelInputFollowsOneLevel,
             () => new WorkshopConnections(Signal(latch.Id, lamp.Id), Signal(counter.Id, lamp.Id)).Validate(RuntimeTestServices.Core.Supply, instances)).Message);

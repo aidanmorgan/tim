@@ -11,6 +11,7 @@ namespace CuriousContraptions.Elements.Weight;
 /// r = 0.85·0.32∛m and h = 0.675·0.32∛m; the art and Tie scale uniformly with the radius.</summary>
 public sealed class WeightElementDeclaration : IMechanicalElement, ISceneGeometryElement, IParameterizedGeometryElement
 {
+    private static readonly PortId Tie = new("Tie");
     public ElementPresentation Presentation => new(
         PickRadius: .7f,
         ResizeAxes: PresentationAxes.None,
@@ -40,7 +41,7 @@ public sealed class WeightElementDeclaration : IMechanicalElement, ISceneGeometr
         new(0f, .5771f * .136734f, 0f), new(0f, .5771f * .453070f, 0f));
     public IReadOnlyList<PortDescriptor> Ports =>
     [
-        new(PortId.Tie, SimulationDomain.Rope, PortDirection.Bidirectional, PortRole.Tie, new("Tie", SocketGlyph.Text), null,
+        new(Tie, SimulationDomain.Rope, PortDirection.Bidirectional, PortRole.Tie, new("Tie"), null,
             TieBinding.Evaluate(4f), Vector3.UnitY, RopeAttachmentRole.Load, TieBinding)
     ];
 

@@ -34,11 +34,9 @@ public static class PuzzleCatalogue
             KeyValuePair.Create(row.Slot, instances[index].Id)).ToDictionary();
         if (!definition.GoalTarget.IsFixed)
             identities.Add(definition.Goal.Target, new(checked(first.Value + (ulong)instances.Length)));
-        var inventory = definition.Inventory[0];
         var interactionBody = definition.InteractionTarget is { } targetSlot && identities.TryGetValue(targetSlot, out var targetBody)
             ? targetBody : default;
-        var puzzle = new WorkshopPuzzle(definition.Entry.Id, WorkshopPlacementMode.Manual, precision, inventory.Part,
-            checked((uint)inventory.Count), definition.CreateGoal(identities),
+        var puzzle = new WorkshopPuzzle(definition.Entry.Id, WorkshopPlacementMode.Manual, precision, definition.CarriedInventory(), definition.CreateGoal(identities),
             definition.Primary, definition.Target, definition.Placement,
             InteractionTarget: interactionBody);
         var construction = new WorkshopConstruction(revision, settings, new(instances.ToArray()), puzzle);
@@ -106,8 +104,7 @@ public static class PuzzleCatalogue
         PhysicsDeclarationBounds.Range(puzzle.Precision.Value, 0f, 1f);
         var goal = puzzle.Goal.ValidateRoute();
         if (puzzle.Id != definition.Entry.Id || puzzle.Placement != WorkshopPlacementMode.Manual ||
-            puzzle.InventoryPart != definition.Inventory[0].Part ||
-            puzzle.InventoryCount != (uint)definition.Inventory[0].Count ||
+            puzzle.Inventory != definition.CarriedInventory() ||
             puzzle.PrimaryAssistance != definition.Primary || puzzle.TargetAssistance != definition.Target ||
             puzzle.PlacementAssistance != definition.Placement ||
             (!definition.ConnectionsAllowed && construction.Connections.Count != 0))
@@ -171,6 +168,27 @@ public static class PuzzleCatalogue
             ?? throw new InvalidDataException("Missing authored puzzle resource.");
         using var reader = new StreamReader(stream);
         _definitions = ReadDefinitions(core, bundle, reader.ReadToEnd()).ToImmutableDictionary();
+    }
+
+    /// <summary>Installs admitted <paramref name="definitions"/> as the catalogue until the returned scope is disposed, which restores
+    /// the catalogue it replaced, as <see cref="DeclaredPorts"/> scopes a port catalogue.</summary>
+    internal static IDisposable Scoped(IReadOnlyDictionary<PuzzleId, PuzzleDefinition> definitions)
+    {
+        ArgumentNullException.ThrowIfNull(definitions);
+        var scope = new Scope(_definitions);
+        _definitions = definitions.ToImmutableDictionary();
+        return scope;
+    }
+
+    private sealed class Scope(IReadOnlyDictionary<PuzzleId, PuzzleDefinition>? previous) : IDisposable
+    {
+        private bool _disposed;
+        public void Dispose()
+        {
+            if (_disposed) return;
+            _disposed = true;
+            _definitions = previous;
+        }
     }
 
     internal static Dictionary<PuzzleId, PuzzleDefinition> ReadDefinitions(ICoreServices core, IBundleServices bundle, string json)

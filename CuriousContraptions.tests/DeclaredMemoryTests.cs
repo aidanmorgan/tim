@@ -29,7 +29,7 @@ public sealed class DeclaredMemoryTests
         var counter = PlacedParts.Counter(new(7), 0, 1, 0, 0, 0, 0, 1, target);
         var bench = new WorkshopConstruction(new(1), WorkshopCadenceSettings.Default(), new(counter));
         var node = Assert.Single(WorkshopActivationCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, bench).Nodes.ToArray());
-        Assert.Equal(ActivationNodeKind.Counter, node.Kind);
+        Assert.Equal(ActivationNodeKind.PulseCount, node.Kind);
         Assert.Equal((uint)target, node.TargetCount);
         Assert.Equal(counter.Id, node.Owner);
         Assert.Equal(bench.Instances.Identities[counter.Id].Signals[new("signal")].Node, node.Id);
@@ -41,7 +41,7 @@ public sealed class DeclaredMemoryTests
     {
         var latch = PlacedParts.Latch(new(4), 0, 1, 0, 0, 0, 0, 1);
         var node = Assert.Single(WorkshopActivationCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, new(new(1), WorkshopCadenceSettings.Default(), new(latch))).Nodes.ToArray());
-        Assert.Equal(ActivationNodeKind.StateLatch, node.Kind);
+        Assert.Equal(ActivationNodeKind.Memory, node.Kind);
         Assert.Equal(latch.Id, node.Owner);
     }
 

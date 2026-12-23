@@ -21,7 +21,7 @@ public sealed class Fixture : ISliderElement
 
     /// <summary>An electrical PowerIn input port, which a driven slider requires.</summary>
     public static PortDescriptor PowerIn =>
-        new(PortId.PowerIn, SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("PowerIn", SocketGlyph.Text), null, Vector3.Zero, Vector3.UnitZ);
+        new(new PortId("PowerIn"), SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("PowerIn"), null, Vector3.Zero, Vector3.UnitZ);
 
     public static IReadOnlyList<ParameterDescriptor> SpringParameters =>
     [

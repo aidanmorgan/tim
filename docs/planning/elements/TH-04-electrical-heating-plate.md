@@ -36,7 +36,7 @@ Follows the delivered Battery shape for the electrical side (a static part with 
 - **Material (f32).** Friction 0.6, restitution 0.05, rolling resistance 0, on both colliders (matte ceramic, the Domino's friction, `elements/Domino/DominoElementDeclaration.cs:36`).
 - **Thermal node** (convention T2). `disc`: heat capacity 15.25 J/K (0.125 kg of steel at 122 J/(kg·K), T11); initial temperature ambient; ambient conductance 0.5 W/K; face `col_disc`, face conductance 64 W/K (metal). The plinth declares no node and no face, so it neither stores nor passes heat.
 - **Supply.** One consumer node `heater` with one heat target: node `disc`, demand 120 W (fixed). The energy granted over a tick's substeps is credited to `disc` in that tick's thermal step (T4, T8). No node rating.
-- **Port.** `PortId.PowerIn`, `SimulationDomain.Electrical`, `PortDirection.Input`, `PortRole.PowerIn`, at (−0.30, 0.10, 0) facing −X. No signal input: switching is the circuit's job (a Battery's `enabled` run control or a switch part).
+- **Port.** `PowerIn`, `SimulationDomain.Electrical`, `PortDirection.Input`, `PortRole.PowerIn`, at (−0.30, 0.10, 0) facing −X. No signal input: switching is the circuit's job (a Battery's `enabled` run control or a switch part).
 - **Parameters.** None. The 120 W rating is fixed for this kind (D13).
 - **Stores.** None of its own: the energy comes from the supply network.
 - **Presentation bindings.** `Visual/Disc` emission ← committed temperature of `disc`, 288 K to 528 K mapped to 0 to 1; `Visual/Mark_0`, `Visual/Mark_1`, `Visual/Mark_2` albedo navy → gold when the committed temperature passes 330 K, 400 K and 470 K. Both need the temperature driver of section 3.

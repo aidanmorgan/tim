@@ -292,7 +292,7 @@ public sealed class ContactWorkInstanceTests
         var battery = PlacedParts.Battery(Source, 3, 1, 0, powerLimit: 10f);
         var bench = Drop(new PartId("bowling"), 6, 8f);
         bench = bench with { Instances = bench.Instances.With(battery) };
-        if (wired) bench = bench with { Connections = new(new WorkshopConnection(Source, PortId.Supply, Owner, PortId.PowerIn,
+        if (wired) bench = bench with { Connections = new(new WorkshopConnection(Source, new PortId("Supply"), Owner, new PortId("PowerIn"),
             WorkshopConnectionDomain.Electrical)) };
         var scene = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, bench, new(1, 2));
         Assert.Equal(wired ? 1 : 0, scene.Electrical.Bindings.Length);
@@ -316,7 +316,7 @@ public sealed class ContactWorkInstanceTests
         bench = bench with
         {
             Instances = bench.Instances.With(PlacedParts.Battery(Source, 3, 1, 0, powerLimit: 120f)),
-            Connections = new(new WorkshopConnection(Source, PortId.Supply, Owner, PortId.PowerIn, WorkshopConnectionDomain.Electrical))
+            Connections = new(new WorkshopConnection(Source, new PortId("Supply"), Owner, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical))
         };
         await using var harness = await WorkshopIntegrationHarness.Running(bench);
         for (var tick = 0; tick < 10 * TicksPerSecond && harness.Committed.ContactWorks[0].OccurrenceCount == 0; tick++)
@@ -340,8 +340,8 @@ public sealed class ContactWorkInstanceTests
         var battery = PlacedParts.Battery(Source, 3, 1, 0);
         var toggle = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("switch"), new(4), 5, 1, 0, 0, 0, 0, 1);
         var bench = Free(PlacedParts.Bumper(Owner, 0, 3, 0), battery, toggle) with { Connections = new(
-            new WorkshopConnection(Source, PortId.Supply, toggle.Id, PortId.PowerIn, WorkshopConnectionDomain.Electrical),
-            new WorkshopConnection(toggle.Id, PortId.Supply, Owner, PortId.PowerIn, WorkshopConnectionDomain.Electrical)) };
+            new WorkshopConnection(Source, new PortId("Supply"), toggle.Id, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical),
+            new WorkshopConnection(toggle.Id, new PortId("Supply"), Owner, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical)) };
         var scene = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, bench, new(1, 2));
         Assert.Equal(1, scene.Electrical.Bindings.Length);
         var binding = scene.Electrical.Bindings[0];
@@ -362,8 +362,8 @@ public sealed class ContactWorkInstanceTests
             PlacedParts.Bumper(Owner, 0, 3, 0, (float)(strength), qz: rotation.Z, qw: rotation.W),
             PlacedParts.Battery(Source, 3, 1, 0)) with
         {
-            Connections = new(new WorkshopConnection(Source, PortId.Supply, Owner,
-                PortId.PowerIn, WorkshopConnectionDomain.Electrical))
+            Connections = new(new WorkshopConnection(Source, new PortId("Supply"), Owner,
+                new PortId("PowerIn"), WorkshopConnectionDomain.Electrical))
         };
         var bench = Bench(.1);
         var scene = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, bench, new(1, 2));

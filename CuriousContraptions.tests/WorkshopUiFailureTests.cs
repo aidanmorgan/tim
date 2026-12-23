@@ -40,7 +40,7 @@ public sealed class WorkshopUiFailureTests
     public void AConnectionRuleRefusalIsATypedRejection()
     {
         // A missing source identity is invalid before port lookup; same-owner signal links are supported.
-        var link = new WorkshopConnection(default, PortId.ActivationOut, new(1), PortId.ActivationIn,
+        var link = new WorkshopConnection(default, new PortId("ActivationOut"), new(1), new PortId("ActivationIn"),
             WorkshopConnectionDomain.Activation);
         var error = Record.Exception(() => new WorkshopConnections(link).Validate(RuntimeTestServices.Core.Supply, WorkshopInstances.Empty));
         var rejection = Assert.IsType<WorkshopEditRejectedException>(error);

@@ -154,10 +154,10 @@ public sealed class WindmillAdmissionTests
             WindmillIntegrationTests.Windmill().Parameters);
         var construction = TennisBallTests.Scene(WindmillIntegrationTests.Windmill(), conveyor, other);
         await using var h = await WorkshopIntegrationHarness.Building(construction);
-        var good = new WorkshopConnection(new(2), PortId.Drive, conveyor.Id, PortId.DriveIn, WorkshopConnectionDomain.Mechanical);
+        var good = new WorkshopConnection(new(2), new PortId("Drive"), conveyor.Id, new PortId("DriveIn"), WorkshopConnectionDomain.Mechanical);
         var links = damage switch
         {
-            PortDamage.OutputToOutput => new[] { good with { Target = other.Id, Input = PortId.Drive } },
+            PortDamage.OutputToOutput => new[] { good with { Target = other.Id, Input = new PortId("Drive") } },
             PortDamage.ElectricalDomain => new[] { good with { Domain = WorkshopConnectionDomain.Electrical } },
             PortDamage.OccupiedInput => new[] { good, good with { Source = other.Id } },
             _ => throw new ArgumentOutOfRangeException(nameof(damage))

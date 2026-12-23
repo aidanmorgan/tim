@@ -79,7 +79,7 @@ public sealed class ComposedPhysicalObservationTests
             PlacedParts.Battery(new(1), 6, 5, 0), WorkshopInput.Generic(RuntimeTestServices.Bundle, part, new(2), 0, 5, 0, 0, 0, 0, 1),
             WorkshopInput.Generic(RuntimeTestServices.Bundle, new("powered_gate"), new(3), 10, 5, 0, 0, 0, 0, 1),
             WorkshopInput.Generic(RuntimeTestServices.Bundle, new("actuator_obstacle"), new(4), -2, 5.7f, 0, 0, 0, 0, 1)),
-            Connections: new(new WorkshopConnection(new(1), PortId.Supply, new(2), PortId.PowerIn, WorkshopConnectionDomain.Electrical)));
+            Connections: new(new WorkshopConnection(new(1), new PortId("Supply"), new(2), new PortId("PowerIn"), WorkshopConnectionDomain.Electrical)));
         await harness.Require(WorkshopCommandKind.Construct, bench);
         for (var i = 0; i < entry.Presentation.Bindings.Count; i++)
             Assert.Equal(entry.Presentation.Bindings[i].StateValues!.Value.State0, Sample(harness, i));
@@ -150,12 +150,12 @@ public sealed class ComposedPhysicalObservationTests
         for (var i = 0; i < 2; i++)
         {
             var port = entry.Ports.Single(row => row.Id == names[i]);
-            var start = new Vector3(i == 0 ? -3 : 3, 3, 0) + DeclaredPorts.Current.LocalPosition(weights[i], PortId.Tie);
-            var end = new Vector3(i == 0 ? -1 : 1, 3, 0) + DeclaredPorts.Current.LocalPosition(partners[i], PortId.Tie);
+            var start = new Vector3(i == 0 ? -3 : 3, 3, 0) + DeclaredPorts.Current.LocalPosition(weights[i], new PortId("Tie"));
+            var end = new Vector3(i == 0 ? -1 : 1, 3, 0) + DeclaredPorts.Current.LocalPosition(partners[i], new PortId("Tie"));
             var length = RopeGeometry.EvaluateRoute(start, end,
                 [new(new(0, 6, -.12f), Quaternion.Identity, port.GuideRadius, port.GuideOffset)], new RopeRouteWorkspace()).TotalLength;
-            links.Add(new(weights[i].Id, PortId.Tie, owner.Id, names[i], WorkshopConnectionDomain.Rope, length / 2));
-            links.Add(new(owner.Id, names[i], partners[i].Id, PortId.Tie, WorkshopConnectionDomain.Rope, length / 2));
+            links.Add(new(weights[i].Id, new PortId("Tie"), owner.Id, names[i], WorkshopConnectionDomain.Rope, length / 2));
+            links.Add(new(owner.Id, names[i], partners[i].Id, new PortId("Tie"), WorkshopConnectionDomain.Rope, length / 2));
         }
         return new(new(2), WorkshopCadenceSettings.Default(), new(owner, weights[0], weights[1], partners[0], partners[1],
             WorkshopInput.Generic(RuntimeTestServices.Bundle, new("pulley"), new(7), 7, 6, 0, 0, 0, 0, 1)), Connections: new(links.ToArray()));
@@ -181,7 +181,7 @@ public sealed class ComposedPhysicalObservationTests
         await harness.Run(); await harness.Advance(60);
         var ids = bench.Instances.Identities[new(2)].Guides.Values.ToHashSet();
         var guides = harness.Committed.Presentation.Guides.ToArray().Where(guide => ids.Contains(guide.Guide)).ToArray();
-        var foreignGuide = bench.Instances.Identities[new(7)].Guides[PortId.Tie];
+        var foreignGuide = bench.Instances.Identities[new(7)].Guides[new PortId("Tie")];
         Assert.Equal(0f, Assert.Single(harness.Committed.Presentation.Guides.ToArray(), guide => guide.Guide == foreignGuide).Angle);
         Assert.Equal(2, guides.Length);
         Assert.All(guides, guide => Assert.True(MathF.Abs(guide.Angle) > .01f, "Falling loads must visibly turn both declared guides."));

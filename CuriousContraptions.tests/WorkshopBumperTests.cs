@@ -54,7 +54,7 @@ public sealed class WorkshopBumperTests
         EditRefusal.Is(WorkshopEditRejection.InventoryExceeded, () => placed.WithInstance(RuntimeTestServices.Bundle, bumper with { Id = new(5) }).Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
         EditRefusal.Is(WorkshopEditRejection.InventoryUnsupported, () => placed.WithInstance(RuntimeTestServices.Bundle, bumper with { Locked = true }).Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
         EditRefusal.Is(WorkshopEditRejection.FixedPart, () => placed.WithInstance(RuntimeTestServices.Bundle, Payloads.First(construction) with { Locked = false }).Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
-        EditRefusal.Is(WorkshopEditRejection.PuzzleSettings, () => (placed with { Puzzle = placed.Puzzle with { InventoryCount = 2 } }).Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
+        EditRefusal.Is(WorkshopEditRejection.PuzzleSettings, () => (placed with { Puzzle = placed.Puzzle with { Inventory = new(placed.Puzzle.Inventory.Select(row => row with { Count = row.Count + 1 })) } }).Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
         EditRefusal.Is(WorkshopEditRejection.PuzzleSettings, () => (placed with { Puzzle = placed.Puzzle with { PlacementAssistance = PuzzleCatalogue.Definition(new("first_principles")).Placement } }).Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
         foreach (var precision in new float[] { 0f, .45f, 1f })
         {
@@ -88,7 +88,7 @@ public sealed class WorkshopBumperTests
         var malformedPuzzles = new[]
         {
             construction.Puzzle! with { Id = new PuzzleId("unknown") },
-            construction.Puzzle! with { InventoryCount = 2 },
+            construction.Puzzle! with { Inventory = new(construction.Puzzle.Inventory.Select(row => row with { Count = row.Count + 1 })) },
             construction.Puzzle! with { Precision = new(float.NaN) },
             construction.Puzzle! with { PlacementAssistance = PuzzleCatalogue.Definition(new("first_principles")).Placement }
         };
@@ -276,7 +276,7 @@ public sealed class WorkshopBumperTests
         var construction = Construction(8f);
         var bumper = Assert.IsType<WorkshopGenericInstance>(construction.Instances[1]);
         construction.WithInstance(RuntimeTestServices.Bundle, bumper with { Id = new(3) }).Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle); // No per-kind bumper count in free play.
-        Assert.False(DeclaredPorts.Current.Has(new PartId("bumper"), PortId.ActivationOut,
+        Assert.False(DeclaredPorts.Current.Has(new PartId("bumper"), new PortId("ActivationOut"),
             WorkshopConnectionDomain.Activation, WorkshopPortDirection.Output));
     }
 }

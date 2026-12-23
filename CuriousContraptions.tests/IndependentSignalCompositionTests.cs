@@ -68,10 +68,10 @@ public sealed class IndependentSignalCompositionTests
             Instance(Clock, 2, -3, "interval_seconds", .1f), Instance(Counter, 3, 0, "target_count", 2f),
             Instance(Delay, 4, 3, "delay_seconds", .1f), Instance(Memory, 5, 6)),
         Connections: new(
-            new(new(1), PortId.Supply, new(2), PortId.PowerIn, WorkshopConnectionDomain.Electrical),
-            new(new(2), PortId.ActivationOut, new(3), PortId.ActivationIn, WorkshopConnectionDomain.Activation),
-            new(new(3), PortId.ActivationOut, new(4), PortId.ActivationIn, WorkshopConnectionDomain.Activation),
-            new(new(4), PortId.ActivationOut, new(5), PortId.SetIn, WorkshopConnectionDomain.Activation)));
+            new(new(1), new PortId("Supply"), new(2), new PortId("PowerIn"), WorkshopConnectionDomain.Electrical),
+            new(new(2), new PortId("ActivationOut"), new(3), new PortId("ActivationIn"), WorkshopConnectionDomain.Activation),
+            new(new(3), new PortId("ActivationOut"), new(4), new PortId("ActivationIn"), WorkshopConnectionDomain.Activation),
+            new(new(4), new PortId("ActivationOut"), new(5), new PortId("SetIn"), WorkshopConnectionDomain.Activation)));
 
     private static ActivationLatch Latch(WorkshopRead read, ulong owner) =>
         Assert.Single(Enumerable.Range(0, read.Activations.Count).Select(i => read.Activations[i]), row => row.Owner == new GpuBodyId(owner));
@@ -351,8 +351,8 @@ public sealed class IndependentSignalCompositionTests
         using var ports = DeclaredPorts.Scoped(TestBundle.Ports.Extend(entries.Select(entry => (new PartId(entry.Metadata.Id), entry.Ports))));
         var bench = Bench(true);
         var links = bench.Connections.Where(link => connected || link.Target != new GpuBodyId(5)).ToList();
-        links.Add(new(new(1), PortId.Supply, new(5), PortId.PowerIn, WorkshopConnectionDomain.Electrical));
-        links.Add(new(new(5), PortId.Supply, new(6), PortId.PowerIn, WorkshopConnectionDomain.Electrical));
+        links.Add(new(new(1), new PortId("Supply"), new(5), new PortId("PowerIn"), WorkshopConnectionDomain.Electrical));
+        links.Add(new(new(5), new PortId("Supply"), new(6), new PortId("PowerIn"), WorkshopConnectionDomain.Electrical));
         bench = bench with
         {
             Instances = new([.. bench.Instances, WorkshopInput.Generic(RuntimeTestServices.Bundle, new("motor"), new(6), 9, 4, 0, 0, 0, 0, 1)]),
@@ -406,9 +406,9 @@ public sealed class IndependentSignalCompositionTests
         var lamp = PlacedParts.Lamp(new(5), 7, 4, 0, 0, 0, 0, 1);
         var links = new List<WorkshopConnection>
         {
-            new(new(4), PortId.ActivationOut, new(5), PortId.ActivationIn, WorkshopConnectionDomain.Activation)
+            new(new(4), new PortId("ActivationOut"), new(5), new PortId("ActivationIn"), WorkshopConnectionDomain.Activation)
         };
-        if (connected) links.Add(new(new(1), PortId.ActivationOut, new(4), PortId.ActivationIn, WorkshopConnectionDomain.Activation));
+        if (connected) links.Add(new(new(1), new PortId("ActivationOut"), new(4), new PortId("ActivationIn"), WorkshopConnectionDomain.Activation));
         var bench = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(),
             new(detector, ball, delay, lamp), Connections: new(links.ToArray()));
         await using var harness = await WorkshopIntegrationHarness.Running(bench);

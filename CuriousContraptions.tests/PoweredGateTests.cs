@@ -119,11 +119,11 @@ public sealed class PoweredGateTests(NativeSceneFixture godot)
         var ports = DeclaredPorts.Current.Of(new PartId("powered_gate"));
         Assert.Equal(1, ports.Length);
         var port = ports[0];
-        Assert.Equal(PortId.PowerIn, port.Id);
+        Assert.Equal(new PortId("PowerIn"), port.Id);
         Assert.Equal(WorkshopConnectionDomain.Electrical, port.Domain);
         Assert.Equal(WorkshopPortDirection.Input, port.Direction);
 
-        var localPos = DeclaredPorts.Current.LocalPosition(new PartId("powered_gate"), PortId.PowerIn);
+        var localPos = DeclaredPorts.Current.LocalPosition(new PartId("powered_gate"), new PortId("PowerIn"));
         Assert.Equal(new System.Numerics.Vector3(0f, 1.65f, 0.92f), localPos);
     }
 
@@ -137,12 +137,12 @@ public sealed class PoweredGateTests(NativeSceneFixture godot)
         var instances = new WorkshopInstances(gate, battery, switchPart);
 
         // Valid electrical connection from battery Supply to gate PowerIn
-        var validConn = new WorkshopConnection(battery.Id, PortId.Supply, gate.Id, PortId.PowerIn, WorkshopConnectionDomain.Electrical);
+        var validConn = new WorkshopConnection(battery.Id, new PortId("Supply"), gate.Id, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical);
         var validConnections = new WorkshopConnections(validConn);
         validConnections.Validate(RuntimeTestServices.Core.Supply, instances);
 
         // Invalid: Activation connection to gate PowerIn must be rejected
-        var invalidConn = new WorkshopConnection(switchPart.Id, PortId.ActivationOut, gate.Id, PortId.PowerIn, WorkshopConnectionDomain.Activation);
+        var invalidConn = new WorkshopConnection(switchPart.Id, new PortId("ActivationOut"), gate.Id, new PortId("PowerIn"), WorkshopConnectionDomain.Activation);
         var invalidConnections = new WorkshopConnections(invalidConn);
         EditRefusal.Is(WorkshopEditRejection.InvalidConnection, () => invalidConnections.Validate(RuntimeTestServices.Core.Supply, instances));
     }
@@ -194,7 +194,7 @@ public sealed class PoweredGateTests(NativeSceneFixture godot)
     }
 
     private static WorkshopConnection Supply(GpuBodyId source, GpuBodyId target) =>
-        new(source, PortId.Supply, target, PortId.PowerIn, WorkshopConnectionDomain.Electrical);
+        new(source, new PortId("Supply"), target, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical);
     private static WorkshopGenericInstance Gate(ulong id, double z = 0) =>
         WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("powered_gate"), new(id), 0, 0, (float)(z), 0, 0, 0, 1);
     private static WorkshopGenericInstance Battery(ulong id, ElectricalEnable enabled, double z = 0) =>

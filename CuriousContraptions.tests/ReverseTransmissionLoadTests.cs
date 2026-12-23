@@ -28,7 +28,7 @@ public sealed partial class ReverseTransmissionTests
             Metadata = template.Metadata with { Id = "finite_shaft_load" },
             Footprint = new(2, 1, 0, 1),
             Mechanical = template.Mechanical with { Hinges = [hinge], MovingBodyColliders = [template.Mechanical.MovingBodyColliders[0]], Transmissions = [] },
-            Ports = [template.Ports.Single(port => port.Id == PortId.DriveIn)],
+            Ports = [template.Ports.Single(port => port.Id == new PortId("DriveIn"))],
             Presentation = template.Presentation with { Bodies = [], Bindings = [] }
         };
         using var declared = DeclaredPhysics.Scoped([entry, SignedSource()]);
@@ -115,10 +115,10 @@ public sealed partial class ReverseTransmissionTests
     {
         await using var h = await WorkshopIntegrationHarness.Initialized(WorkshopCadenceSettings.Default());
         var template = SignedSource();
-        var drive = template.Ports.Single(port => port.Id == PortId.Drive);
+        var drive = template.Ports.Single(port => port.Id == new PortId("Drive"));
         var entry = template with { Metadata = template.Metadata with { Id = "supplied_shaft_load" },
-            Ports = template.Ports.Where(port => port.Id != PortId.Drive).Append(
-                drive with { Id = PortId.DriveIn, Direction = PortDirection.Input, Role = PortRole.DriveIn }).ToArray() };
+            Ports = template.Ports.Where(port => port.Id != new PortId("Drive")).Append(
+                drive with { Id = new PortId("DriveIn"), Direction = PortDirection.Input, Role = PortRole.DriveIn }).ToArray() };
         using var declared = DeclaredPhysics.Scoped([entry]);
         using var ports = DeclaredPorts.Scoped(ElementPortCatalogue.FromBundle(DeclaredPhysics.Entries.Values));
         var load = WorkshopInput.Generic(RuntimeTestServices.Bundle, new(entry.Metadata.Id), new(4), 5f, 4f, 0f, 0f, 0f, 0f, 1f,

@@ -195,8 +195,9 @@ describe('Story 9R.7: joined_pipe lesson (Meet in the middle)', () => {
         const { slot } = await driver.save();
         const puzzle = decodeSavedConstruction(slot).construction()!.puzzle()!;
         assert.deepEqual(CONTENT.inventory, { pipe: 1 });
-        assert.equal(puzzle.inventoryPart(), 'pipe');
-        assert.equal(puzzle.inventoryCount(), 1);
+        assert.equal(puzzle.inventoryLength(), 1);
+        assert.equal(puzzle.inventory(0)!.part(), 'pipe');
+        assert.equal(puzzle.inventory(0)!.count(), 1);
         // Three profiles (ball, receiver, pipe) of three f32 knots each, the saved assistance records (Story 9A.44).
         assert.equal(puzzle.assistanceLength(), 9);
         const profiles = [parts.ball.difficulty, parts.receiver.difficulty, CONTENT.solution[0].difficulty];

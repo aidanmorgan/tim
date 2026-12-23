@@ -21,12 +21,12 @@ public sealed partial class MechanicalLinkPresentationTests
         var motor = TestBundle.Entry(Motor);
         var source = motor with { Metadata = motor.Metadata with { Id = "mapped_shaft",
             Parameters = motor.Metadata.Parameters.Select(p => p.Key == "speed" ? p with { Minimum = -20f } : p).ToArray() },
-            Ports = motor.Ports.Select(p => p.Id == PortId.Drive ? p with {
+            Ports = motor.Ports.Select(p => p.Id == new PortId("Drive") ? p with {
                 MechanicalRim = new(new(1), new(.1f, .05f, .065f), Quaternion.Identity, .25f, -1.5f) } : p).ToArray() };
         var reverse = TestBundle.Entry(Reverse);
         var target = reverse with { Metadata = reverse.Metadata with { Id = "independent_shafts" },
             Mechanical = reverse.Mechanical! with { Transmissions = [] },
-            Ports = reverse.Ports.Select(p => p.Id == PortId.DriveIn ? p with {
+            Ports = reverse.Ports.Select(p => p.Id == new PortId("DriveIn") ? p with {
                 Coordinate = new(CoordinateKind.Revolute, 1), CoordinatePerRadian = -2f,
                 MechanicalRim = new(new(2), new(-.08f, .04f, .07f), Quaternion.Identity, .5f, 2.25f) } : p).ToArray() };
         Assert.Empty(BundleValidator.Validate([new("mapped source", source), new("independent target", target)]));

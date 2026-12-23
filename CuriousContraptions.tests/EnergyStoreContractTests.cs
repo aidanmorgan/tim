@@ -210,7 +210,7 @@ public sealed class EnergyStoreContractTests
         var reservoir = WorkshopInput.Generic(RuntimeTestServices.Bundle, new(entry.Metadata.Id), new(11), 0, 3, 0, 0, 0, 0, 1);
         var battery = PlacedParts.Battery(new(12), 3, 1, 0, powerLimit: 120f);
         var construction = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(), new([reservoir, battery]),
-            Connections: wired ? new(new WorkshopConnection(battery.Id, PortId.Supply, reservoir.Id, PortId.PowerIn, WorkshopConnectionDomain.Electrical)) : WorkshopConnections.Empty);
+            Connections: wired ? new(new WorkshopConnection(battery.Id, new PortId("Supply"), reservoir.Id, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical)) : WorkshopConnections.Empty);
         await harness.Require(WorkshopCommandKind.Construct, construction);
         await harness.Run();
         await harness.Advance(240);

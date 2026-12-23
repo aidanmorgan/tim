@@ -7,6 +7,7 @@ namespace CuriousContraptions.Elements.Battery;
 
 public sealed class BatteryElementDeclaration : ISupplyElement, ISceneGeometryElement
 {
+    private static readonly PortId Supply = new("Supply");
     public ElementPresentation Presentation => new(.8f, PresentationAxes.None,
         [
             new("Visual/Terminal", PresentationProperty.AlbedoRed, PresentationDriver.CommittedSupply, PresentationValueMapping.Identity, 85f / 255f, 247f / 255f, PresentationCurve.Linear, 0f, PresentationOverlap.Replace, 0f, SupplyNode: new("source")),
@@ -53,7 +54,7 @@ public sealed class BatteryElementDeclaration : ISupplyElement, ISceneGeometryEl
 
     public IReadOnlyList<PortDescriptor> Ports =>
     [
-        new(PortId.Supply, SimulationDomain.Electrical, PortDirection.Output, PortRole.Supply, new("Supply", SocketGlyph.Text), null, new Vector3(0f, .62f, 0f), Vector3.UnitY)
+        new(Supply, SimulationDomain.Electrical, PortDirection.Output, PortRole.Supply, new("Supply"), null, new Vector3(0f, .62f, 0f), Vector3.UnitY)
     ];
 
     public IReadOnlyList<SceneBodyGeometry> SceneBodies =>
@@ -69,6 +70,6 @@ public sealed class BatteryElementDeclaration : ISupplyElement, ISceneGeometryEl
         [new SupplySourceDescriptor(new("source"),
             new SupplySourceStoreDescriptor(new("capacity"), new("power_limit"), new("initial_charge"), new("enabled")))], [],
         [
-            new(PortId.Supply, new(new("source"), SupplyTerminal.Output))
+            new(Supply, new(new("source"), SupplyTerminal.Output))
         ]);
 }

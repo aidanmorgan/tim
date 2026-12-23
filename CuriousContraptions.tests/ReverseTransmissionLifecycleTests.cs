@@ -105,9 +105,9 @@ public sealed partial class ReverseTransmissionTests
     {
         var original = Simple();
         foreach (var link in new[] {
-            new WorkshopConnection(new(2), PortId.Drive, new(3), new("BeltIn"), WorkshopConnectionDomain.Mechanical),
-            new WorkshopConnection(new(2), new("ChainOut"), new(3), PortId.DriveIn, WorkshopConnectionDomain.Mechanical),
-            new WorkshopConnection(new(2), PortId.Drive, new(3), PortId.DriveIn, (WorkshopConnectionDomain)255) })
+            new WorkshopConnection(new(2), new PortId("Drive"), new(3), new("BeltIn"), WorkshopConnectionDomain.Mechanical),
+            new WorkshopConnection(new(2), new("ChainOut"), new(3), new PortId("DriveIn"), WorkshopConnectionDomain.Mechanical),
+            new WorkshopConnection(new(2), new PortId("Drive"), new(3), new PortId("DriveIn"), (WorkshopConnectionDomain)255) })
         {
             var invalid = original with { Connections = new(Power(2), link) };
             Assert.Throws<WorkshopEditRejectedException>(() => invalid.Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
@@ -126,7 +126,7 @@ public sealed partial class ReverseTransmissionTests
         var conveyor = Part(new("conveyor"), 6, 11f);
         var construction = original with { Instances = new(original.Instances.Append(clutch).Append(coil).Append(conveyor).ToArray()),
             Connections = original.Connections.With(Drive(3, 4)).With(Drive(4, 6)).With(
-                new(new(5), PortId.Supply, new(4), PortId.PowerIn, WorkshopConnectionDomain.Electrical)) };
+                new(new(5), new PortId("Supply"), new(4), new PortId("PowerIn"), WorkshopConnectionDomain.Electrical)) };
         await using var h = await WorkshopIntegrationHarness.Running(construction);
         await h.Advance(120);
         Assert.True(Coordinate(h, new(4), 1).Speed < -1f);

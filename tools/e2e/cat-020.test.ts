@@ -75,7 +75,7 @@ function assertCounterWiring(bytes: Uint8Array, gateSlot: number, ballSlot: numb
 }
 
 function counterRow(snapshot: RunResetSnapshot) {
-    const rows = snapshot.activationMemory.filter(row => row.kind === ActivationNodeKind.Counter);
+    const rows = snapshot.activationMemory.filter(row => row.kind === ActivationNodeKind.PulseCount);
     assert.equal(rows.length, 1, `Expected one committed counter row, got ${rows.length}`);
     return rows[0];
 }

@@ -102,7 +102,7 @@ public sealed class RetentionRequestTests
         var timer = new ActivationNodeDeclaration(new(2), new(2), ActivationNodeKind.Timer, default, 12);
         var request = new ActivationNodeDeclaration(new(3), new(3), ActivationNodeKind.PhysicalRequest, default,
             RequestTarget: PhysicalRequestTarget.ForRetention(new(11)), RequestOperation: PhysicalRequestOperation.Release);
-        var lamp = new ActivationNodeDeclaration(new(4), new(4), ActivationNodeKind.LevelIndicator, default);
+        var lamp = new ActivationNodeDeclaration(new(4), new(4), ActivationNodeKind.Level, default);
         ActivationEdge Routed(ActivationNodeId from, ActivationNodeId to) => new(from, to, PortRole.ActivationIn);
         _ = new ActivationNetwork([source, timer, request], [Routed(source.Id, timer.Id), Routed(timer.Id, request.Id)]);
         Assert.Throws<ArgumentException>(() => new ActivationNetwork([source, request with { RequestOperation = null }],
@@ -135,7 +135,7 @@ public sealed class RetentionRequestTests
             WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("wound_spring"), new(3), 4, 4, 0, 0, 0, 0, 1),
             WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("switch"), new(5), 0, 1, 0, 0, 0, 0, 1));
         var construction = new WorkshopConstruction(new(1), WorkshopCadenceSettings.Default(), instances, Connections: new(
-            new WorkshopConnection(new(2), PortId.ActivationOut, new(3), PortId.ActivationIn, WorkshopConnectionDomain.Activation)));
+            new WorkshopConnection(new(2), new PortId("ActivationOut"), new(3), new PortId("ActivationIn"), WorkshopConnectionDomain.Activation)));
         var scene = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction, new(1, 2));
         var network = WorkshopActivationCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction);
         var press = new ContactTriggerRead(instances.Identities[new(2)].Signals[new("signal")].Trigger, new(2), new(1), 1,

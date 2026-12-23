@@ -84,8 +84,7 @@ public sealed class WorkbenchCapacityTests
     {
         // Fixture identities sit far above the shared test counter so WithInstance appends rather than replaces.
         var first = PuzzleCatalogue.Create(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, new("first_principles"), new(1), WorkshopCadenceSettings.Default(), new(100001), new(.5f));
-        Assert.Equal(new PartId("ramp"), first.Puzzle.InventoryPart);
-        Assert.Equal(2u, first.Puzzle.InventoryCount);
+        Assert.Equal([new PuzzleInventoryRow(new PartId("ramp"), 2)], first.Puzzle.Inventory);
         var ramps = first.WithInstance(RuntimeTestServices.Bundle, Make(new PartId("ramp"), 0)).WithInstance(RuntimeTestServices.Bundle, Make(new PartId("ramp"), 1));
         ramps.Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle);
         EditRefusal.Is(WorkshopEditRejection.InventoryExceeded, () => ramps.WithInstance(RuntimeTestServices.Bundle, Make(new PartId("ramp"), 2)).Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
@@ -93,8 +92,7 @@ public sealed class WorkbenchCapacityTests
         EditRefusal.Is(WorkshopEditRejection.InventoryUnsupported, () => first.WithInstance(RuntimeTestServices.Bundle, Make(new PartId("wall"), 4)).Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
 
         var delayed = PuzzleCatalogue.Create(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, new("delayed_signal"), new(1), WorkshopCadenceSettings.Default(), new(100001), new(.5f));
-        Assert.Equal(new PartId("delay"), delayed.Puzzle.InventoryPart);
-        Assert.Equal(1u, delayed.Puzzle.InventoryCount);
+        Assert.Equal([new PuzzleInventoryRow(new PartId("delay"), 1)], delayed.Puzzle.Inventory);
         var delay = delayed.WithInstance(RuntimeTestServices.Bundle, Make(new PartId("delay"), 0));
         delay.Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle);
         EditRefusal.Is(WorkshopEditRejection.InventoryExceeded, () => delay.WithInstance(RuntimeTestServices.Bundle, Make(new PartId("delay"), 1)).Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));

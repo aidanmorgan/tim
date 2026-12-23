@@ -36,12 +36,12 @@ public sealed class FanIntegrationTests
         if (mode == Supply.Electrical)
         {
             parts.Add(battery);
-            if (payable) links.Add(new(battery.Id, PortId.Supply, fan.Id, PortId.PowerIn, WorkshopConnectionDomain.Electrical));
+            if (payable) links.Add(new(battery.Id, new PortId("Supply"), fan.Id, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical));
         }
         if (mode == Supply.Shaft)
         {
             parts.Add(motor);
-            if (payable) links.Add(new(motor.Id, PortId.Drive, fan.Id, PortId.DriveIn, WorkshopConnectionDomain.Mechanical));
+            if (payable) links.Add(new(motor.Id, new PortId("Drive"), fan.Id, new PortId("DriveIn"), WorkshopConnectionDomain.Mechanical));
         }
         var construction = TennisBallTests.Scene(parts.ToArray()) with { Connections = new(links.ToArray()) };
         await using var h = await WorkshopIntegrationHarness.Initialized(construction.Settings);
@@ -119,7 +119,7 @@ public sealed class FanIntegrationTests
         var construction = TennisBallTests.Scene(fan, ball, battery) with
         {
             Connections = mode == Supply.Electrical
-                ? new([new(battery.Id, PortId.Supply, fan.Id, PortId.PowerIn, WorkshopConnectionDomain.Electrical)]) : new([])
+                ? new([new(battery.Id, new PortId("Supply"), fan.Id, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical)]) : new([])
         };
         await using var h = await WorkshopIntegrationHarness.Initialized(construction.Settings);
         var entry = TestBundle.Entry(new("fan"));
@@ -205,7 +205,7 @@ public sealed class FanIntegrationTests
         var fan = Fan(Supply.Electrical, powered: false);
         var battery = LargeTestBattery(1200, enabled);
         var construction = TennisBallTests.Scene(fan, battery) with
-        { Connections = new([new(battery.Id, PortId.Supply, fan.Id, PortId.PowerIn, WorkshopConnectionDomain.Electrical)]) };
+        { Connections = new([new(battery.Id, new PortId("Supply"), fan.Id, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical)]) };
         await using var h = await WorkshopIntegrationHarness.Initialized(construction.Settings);
         var entry = TestBundle.Entry(new("fan"));
         var stores = Enumerable.Range(0, 1000).Select(i => new EnergyStoreDescriptor(new((uint)(3 * i + 11)), new(0),
@@ -267,7 +267,7 @@ public sealed class FanIntegrationTests
         var fan = Fan(Supply.Electrical, powered: false);
         var battery = LargeTestBattery(1200, enabled);
         var construction = TennisBallTests.Scene(fan, battery) with
-        { Connections = new([new(battery.Id, PortId.Supply, fan.Id, PortId.PowerIn, WorkshopConnectionDomain.Electrical)]) };
+        { Connections = new([new(battery.Id, new PortId("Supply"), fan.Id, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical)]) };
         await using var h = await WorkshopIntegrationHarness.Initialized(construction.Settings);
         var entry = TestBundle.Entry(new("fan"));
         entry = entry with
@@ -389,7 +389,7 @@ public sealed class FanIntegrationTests
         var battery = PlacedParts.Battery(new(3), -6, 5, 0);
         var construction = TennisBallTests.Scene(fan, inactive, battery) with
         {
-            Connections = new([new(battery.Id, PortId.Supply, fan.Id, PortId.PowerIn, WorkshopConnectionDomain.Electrical)])
+            Connections = new([new(battery.Id, new PortId("Supply"), fan.Id, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical)])
         };
         await using var h = await WorkshopIntegrationHarness.Running(construction);
         await h.Advance(2);
@@ -575,7 +575,7 @@ public sealed class FanIntegrationTests
         var construction = TennisBallTests.Scene(Fan(Supply.Electrical), TennisBallTests.Ball(id: 2, x: 2, y: 5), battery);
         if (wired) construction = construction with
         {
-            Connections = new(new WorkshopConnection(battery.Id, PortId.Supply, new(1), PortId.PowerIn, WorkshopConnectionDomain.Electrical))
+            Connections = new(new WorkshopConnection(battery.Id, new PortId("Supply"), new(1), new PortId("PowerIn"), WorkshopConnectionDomain.Electrical))
         };
         await using var h = await WorkshopIntegrationHarness.Running(construction);
         var initial = h.Committed.Electrical[0].Remaining.Value;
@@ -610,9 +610,9 @@ public sealed class FanIntegrationTests
         var battery = PlacedParts.Battery(new(4), -6, 5, 0);
         var links = new List<WorkshopConnection>
         {
-            new(battery.Id, PortId.Supply, motor.Id, PortId.PowerIn, WorkshopConnectionDomain.Electrical)
+            new(battery.Id, new PortId("Supply"), motor.Id, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical)
         };
-        if (connected) links.Add(new(motor.Id, PortId.Drive, new(1), PortId.DriveIn, WorkshopConnectionDomain.Mechanical));
+        if (connected) links.Add(new(motor.Id, new PortId("Drive"), new(1), new PortId("DriveIn"), WorkshopConnectionDomain.Mechanical));
         await using var h = await WorkshopIntegrationHarness.Running(
             TennisBallTests.Scene(Fan(Supply.Shaft), TennisBallTests.Ball(id: 2, x: exposed ? 2 : -2, y: 5, drag: 0), motor, battery)
                 with { Connections = new(links.ToArray()) });

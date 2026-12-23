@@ -1122,7 +1122,7 @@ public sealed class WireConformanceTests
                 Electrical = new([new(new(24), owner, new(8f, MathF.ScaleB(1f, -21)), new(.5f), ElectricalEnable.Enabled, 2, new(60f), ElectricalSourcePayment.Store)]),
                 DriveTargets = new([new(new(25), frame, -1.25f)]),
                 Presentation = presentation,
-                Memory = new([new(new(32), ActivationNodeKind.Counter, 3, new(2, 0f), OscillatorPhase.Stopped, 0)]),
+                Memory = new([new(new(32), ActivationNodeKind.PulseCount, 3, new(2, 0f), OscillatorPhase.Stopped, 0)]),
                 ChamberRegions = new([new(region, frame, ChamberPhase.Seated, 1, owner, default)]),
                 FiniteWorkActuators = new([new(new(35), energy, region, 1, FiniteWorkRequestResult.Fired, owner, new(.375f), FiniteWorkClearance.Clear)]),
                 GasStores = new([new(new(36), owner, new(.25f, .5f, 8f), GasOutletPhase.Open,

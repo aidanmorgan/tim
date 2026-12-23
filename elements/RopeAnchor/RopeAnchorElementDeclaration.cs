@@ -6,6 +6,7 @@ namespace CuriousContraptions.Elements.RopeAnchor;
 
 public sealed class RopeAnchorElementDeclaration : IMechanicalElement, ISceneGeometryElement
 {
+    private static readonly PortId Tie = new("Tie");
     public ElementMetadata Metadata => new(Id: "rope_anchor", Category: ElementCategory.Motion, DisplayName: "Rope anchor",
         Description: "A fixed tie-off for a rope. Connect a load to suspend it or make a pendulum.",
         Color: new(.84f, .61f, .28f, 1f), PaletteOrder: 32, IconPath: "res://elements/RopeAnchor/icon.svg",
@@ -14,7 +15,7 @@ public sealed class RopeAnchorElementDeclaration : IMechanicalElement, ISceneGeo
     public ElementFootprint Footprint => new(1, 0, 0, 0);
     public IReadOnlyList<PortDescriptor> Ports =>
     [
-        new(PortId.Tie, SimulationDomain.Rope, PortDirection.Bidirectional, PortRole.Tie, new("Tie", SocketGlyph.Text), null,
+        new(Tie, SimulationDomain.Rope, PortDirection.Bidirectional, PortRole.Tie, new("Tie"), null,
             new(0f, 0f, .18f), Vector3.UnitZ, RopeAttachmentRole.Anchor)
     ];
     public IReadOnlyList<SceneBodyGeometry> SceneBodies => [new(".", new(1f, .3f, 0f, .1f))];

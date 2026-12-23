@@ -31,7 +31,7 @@ Delivered declaration, read from `elements/Domino/DominoElementDeclaration.cs`. 
 - **Material.** Restitution 0.05, friction 0.6, rolling resistance 0, bounce threshold 0.1 m/s (`:36`).
 - **Centre of mass (approved by owner decision 8; delivered by CAT-023c).** Local offset (0, −0.05, 0) m, a fixed declared value with no parameter. The principal moments keep the homogeneous values: the parallel-axis difference m·d² is 0.001 kg·m², 2.4 % of the 0.0424 kg·m² centroidal moment about the tipping direction, and no gameplay depends on it. Reason for the value: it raises the static tipping angle about a bottom long edge from atan(0.125/0.55) = 12.8° to atan(0.125/0.50) = 14.0°, so a standing tile forgives a slightly harder nudge, while every delivered cascade strike (which rotates the tile well past 30°) still topples it.
 - **Parameters.** None (`:23`). Size and mass are fixed per kind (decision D13).
-- **Ports.** `PortId.ActivationOut`, role `ActivationOut`, domain Signal, output, pulse, at (0, 0.55, 0) facing +Y (`:29`). No input.
+- **Ports.** `ActivationOut`, role `ActivationOut`, domain Signal, output, pulse, at (0, 0.55, 0) facing +Y (`:29`). No input.
 - **Signal.** One `SignalOrientationDescriptor` on body 0 with threshold 45° (`:59`), bound to the port (`:63`); event `TriggerActivated` (`:39`).
 - **Stores, constraints, presentation bindings.** None (`:11`–`:12`). Presentation scale 0.6.
 - **Palette.** Category Motion, order 9, id `domino`, title "Domino" (`:15`–`:20`).

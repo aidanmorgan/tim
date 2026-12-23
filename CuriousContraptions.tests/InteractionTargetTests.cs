@@ -87,7 +87,7 @@ public sealed class InteractionTargetTests
     {
         var ballA = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("ball"), new GpuBodyId(10), -2, 4, 0, 0, 0, 0, 1);
         var instances = new WorkshopInstances(ballA);
-        var puzzle = new WorkshopPuzzle(new("test"), WorkshopPlacementMode.Manual, new(1f), default, 0, default, default, default, default, InteractionTarget: new GpuBodyId(10));
+        var puzzle = new WorkshopPuzzle(new("test"), WorkshopPlacementMode.Manual, new(1f), default, default, default, default, default, InteractionTarget: new GpuBodyId(10));
 
         Assert.Equal(new BodyTargetSet(BodyTargetKind.AllPayloads, default),
             WorkshopPhysicsCompiler.ResolveTarget(TargetSelector.AllPayloads, default, instances));

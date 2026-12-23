@@ -4138,7 +4138,7 @@ public sealed class WorkshopObservationTests
             new([new(new("speed"), 6f), new(new("torque"), 20f)]));
         var battery = PlacedParts.Battery(new(12), 3, 4, 0);
         var scene = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(), new(motor, battery),
-            Connections: new(new WorkshopConnection(battery.Id, PortId.Supply, motor.Id, PortId.PowerIn, WorkshopConnectionDomain.Electrical)));
+            Connections: new(new WorkshopConnection(battery.Id, new PortId("Supply"), motor.Id, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical)));
         await transport.Construct(scene);
         transport.HoldNextAcknowledgement = true;
         var held = client.Execute(WorkshopCommandKind.Save);
@@ -4186,7 +4186,7 @@ public sealed class WorkshopObservationTests
             new(new(revision), WorkshopCadenceSettings.Default(),
                 new(WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("bowling"), new(5), 0, 6, 0, 0, 0, 0, 1),
                     PlacedParts.Bumper(new(owner), 0, 3, 0, 8f), PlacedParts.Battery(new(3), 3, 1, 0)),
-                Connections: new(new WorkshopConnection(new(3), PortId.Supply, new(owner), PortId.PowerIn, WorkshopConnectionDomain.Electrical)));
+                Connections: new(new WorkshopConnection(new(3), new PortId("Supply"), new(owner), new PortId("PowerIn"), WorkshopConnectionDomain.Electrical)));
         await transport.Construct(SceneWithWork(2, 6));
         transport.HoldNextAcknowledgement = true;
         var held = client.Execute(WorkshopCommandKind.Save);
@@ -4460,7 +4460,7 @@ public sealed class WorkshopObservationTests
         var construction = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(),
             new(WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("bowling"), new(5), 0, 6, 0, 0, 0, 0, 1),
                 PlacedParts.Bumper(new(6), 0, 3, 0, 8f), PlacedParts.Battery(new(3), 3, 1, 0)),
-            Connections: new(new WorkshopConnection(new(3), PortId.Supply, new(6), PortId.PowerIn, WorkshopConnectionDomain.Electrical)));
+            Connections: new(new WorkshopConnection(new(3), new PortId("Supply"), new(6), new PortId("PowerIn"), WorkshopConnectionDomain.Electrical)));
         await transport.Construct(construction);
         var client = transport.Client; var port = client.Observation;
         Assert.False(port.Query(port.Session, WorkshopObservationQuery.Committed).Value.Read.CarriesBalanceTransfer());
@@ -4523,7 +4523,7 @@ public sealed class WorkshopObservationTests
         var construction = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(),
             new(WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("bowling"), new(5), 0, 6, 0, 0, 0, 0, 1),
                 PlacedParts.Bumper(new(6), 0, 3, 0, 8f), PlacedParts.Battery(new(3), 3, 1, 0)),
-            Connections: new(new WorkshopConnection(new(3), PortId.Supply, new(6), PortId.PowerIn, WorkshopConnectionDomain.Electrical)));
+            Connections: new(new WorkshopConnection(new(3), new PortId("Supply"), new(6), new PortId("PowerIn"), WorkshopConnectionDomain.Electrical)));
         await transport.Construct(construction);
         var port = transport.Client.Observation;
         var first = true;
@@ -4635,8 +4635,8 @@ public sealed class WorkshopObservationTests
         var balanced = Assert.IsType<ExternalObject>(Assert.IsType<ExternalObject>(puzzle.Fields["primary"]).Fields["balanced"]);
         Assert.Equal(construction.Puzzle.PrimaryAssistance.Balanced.CaptureMargin.Value, balanced.Fields["captureMargin"]);
         Assert.Equal(11, balanced.Fields.Count);
-        var connected = construction with { Connections = new(new WorkshopConnection(new(1), PortId.ActivationOut,
-            new(2), PortId.ActivationIn, WorkshopConnectionDomain.Activation)) };
+        var connected = construction with { Connections = new(new WorkshopConnection(new(1), new PortId("ActivationOut"),
+            new(2), new PortId("ActivationIn"), WorkshopConnectionDomain.Activation)) };
         using var wired = WorkshopObservationProjection.Construction<ExternalObject>(new(command.Scene!.Identity, command with { Scene = null }, connected));
         var connection = Assert.Single(Assert.IsType<ExternalObject>(wired.Fields["connections"]).Items);
         Assert.Equal((int)WorkshopConnectionDomain.Activation, connection.Fields["domain"]);
@@ -4676,7 +4676,7 @@ public sealed class WorkshopObservationTests
         await transport.Construct(new(new(2), WorkshopCadenceSettings.Default(),
             new(WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("bowling"), new(5), 0, 6, 0, 0, 0, 0, 1),
                 PlacedParts.Bumper(new(6), 0, 3, 0, 8f), PlacedParts.Battery(new(3), 3, 1, 0)),
-            Connections: new(new WorkshopConnection(new(3), PortId.Supply, new(6), PortId.PowerIn, WorkshopConnectionDomain.Electrical))));
+            Connections: new(new WorkshopConnection(new(3), new PortId("Supply"), new(6), new PortId("PowerIn"), WorkshopConnectionDomain.Electrical))));
         var first = port.OpenEvents(port.Session).Value; var second = port.OpenEvents(port.Session).Value;
         SimulationEpoch previous = default;
         for (var run = 0; run < 2; run++)

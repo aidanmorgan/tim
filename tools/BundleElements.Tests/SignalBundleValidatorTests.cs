@@ -41,7 +41,7 @@ public sealed class SignalBundleValidatorTests
         Assert.Equal((.65f, .02f), (passage.ApertureRadius, passage.RearmClearance));
         Assert.Empty(Check(AddIndicator(detector)));
         Refused(lamp with { Signal = lamp.Signal! with { Ports = [new(new("unknown"), new(new("signal"), SignalTerminal.Input))] } });
-        Refused(lamp with { Signal = lamp.Signal! with { Ports = [new(PortId.ActivationIn, new(new("missing"), SignalTerminal.Input))] } });
+        Refused(lamp with { Signal = lamp.Signal! with { Ports = [new(new PortId("ActivationIn"), new(new("missing"), SignalTerminal.Input))] } });
         foreach (var (radius, clearance) in new[] { (.01f, .001f), (10f, 10f) })
             Assert.Empty(Check(With(detector, passage with { ApertureRadius = radius, RearmClearance = clearance })));
         foreach (var invalid in new[] { passage with { ApertureRadius = float.NaN }, passage with { ApertureRadius = .0099f },
@@ -107,7 +107,7 @@ public sealed class SignalBundleValidatorTests
             Refused(plate with { Colliders = plate.Colliders.Select((old, i) => i == 1 ? shape : old).ToArray() });
         Assert.Empty(Check(plate with { Mechanical = null })); // A collider-owning root without mechanical motion is static.
         Assert.Empty(Check(plate with { Mechanical = Entry("ball").Mechanical })); // A dynamic frame owns its load row (ENGINE-CONTACT-OBSERVATIONS D2).
-        var output = plate.Ports.Single(port => port.Id == PortId.ActivationOut);
+        var output = plate.Ports.Single(port => port.Id == new PortId("ActivationOut"));
         Refused(plate with { Ports = plate.Ports.Where(port => port != output).ToArray() });
         Refused(plate with { Ports = plate.Ports.Select(port => port == output ? port with { Signal = PortSignalKind.Pulse } : port).ToArray() });
     }
@@ -126,7 +126,7 @@ public sealed class SignalBundleValidatorTests
             parameter with { Kind = ParameterKind.WholeNumber }, parameter with { Minimum = 0 } })
             Refused(Parameter(clock, invalid));
         Assert.Empty(Check(Parameter(clock, parameter with { Minimum = float.Epsilon })));
-        Refused(clock with { Ports = clock.Ports.Where(port => port.Id != PortId.PowerIn).ToArray() });
+        Refused(clock with { Ports = clock.Ports.Where(port => port.Id != new PortId("PowerIn")).ToArray() });
         foreach (var id in new[] { "wall", "ball", "powered_gate" })
         {
             var physical = Entry(id);
@@ -187,13 +187,13 @@ public sealed class SignalBundleValidatorTests
         var latch = Entry("latch");
         Assert.Empty(Check(latch));
         Assert.Empty(Check(AddIndicator(latch)));
-        var reset = latch.Ports.Single(port => port.Id == PortId.ResetIn);
+        var reset = latch.Ports.Single(port => port.Id == new PortId("ResetIn"));
         Refused(latch with { Ports = latch.Ports.Where(port => port != reset).ToArray() });
         Refused(latch with { Ports = latch.Ports.Select(port => port == reset ? port with { Signal = PortSignalKind.Level } : port).ToArray() });
-        var output = latch.Ports.Single(port => port.Id == PortId.ActivationOut);
+        var output = latch.Ports.Single(port => port.Id == new PortId("ActivationOut"));
         Refused(latch with { Ports = latch.Ports.Select(port => port == output ? port with { Signal = PortSignalKind.Pulse } : port).ToArray() });
         Refused(latch with { Signal = latch.Signal! with { Ports = [.. latch.Signal.Ports, latch.Signal.Ports[0]] } });
-        Refused(latch with { Signal = latch.Signal! with { Ports = [new(PortId.SetIn, new(new("signal"), SignalTerminal.Input))] } });
+        Refused(latch with { Signal = latch.Signal! with { Ports = [new(new PortId("SetIn"), new(new("signal"), SignalTerminal.Input))] } });
         Assert.Empty(Check(latch with { Ports = latch.Ports.Where(p => p.Domain != SimulationDomain.Electrical).ToArray(), Electrical = null }));
         var contact = latch.Electrical!.SupplyGraph!.Nodes.OfType<CuriousContraptions.Abstractions.Electrical.SupplyContactDescriptor>().Single();
         Refused(latch with { Electrical = latch.Electrical with { SupplyGraph = latch.Electrical.SupplyGraph with { Nodes = [contact with { Control = new SignalStateContactControl(new("missing"), SignalContactState.Latched) }] } } });

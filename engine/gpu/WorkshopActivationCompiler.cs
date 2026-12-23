@@ -59,12 +59,12 @@ public static class WorkshopActivationCompiler
             [SignalNodeKind.ContactLoad] = CompileLoad,
             [SignalNodeKind.Timer] = CompileTimer,
             [SignalNodeKind.PulseCount] = static (in CompileInput input, SignalNodeDescriptor descriptor) =>
-                input.Declare(ActivationNodeKind.Counter) with
+                input.Declare(ActivationNodeKind.PulseCount) with
                 {
                     TargetCount = CounterTarget(input.Owner.Parameters[((SignalPulseCountDescriptor)descriptor).TargetParameter])
                 },
             [SignalNodeKind.PhysicalRequest] = CompileRequest,
-            [SignalNodeKind.Memory] = static (in CompileInput input, SignalNodeDescriptor _) => input.Declare(ActivationNodeKind.StateLatch),
+            [SignalNodeKind.Memory] = static (in CompileInput input, SignalNodeDescriptor _) => input.Declare(ActivationNodeKind.Memory),
             [SignalNodeKind.Indicator] = static (in CompileInput input, SignalNodeDescriptor _) =>
                 input.Declare(IndicatorKind(input.Node.Id, input.Graph)),
             [SignalNodeKind.Oscillator] = CompileOscillator,
@@ -158,5 +158,5 @@ public static class WorkshopActivationCompiler
     public static ActivationNodeKind IndicatorKind(ActivationNodeId id, WorkshopSignalGraph graph) =>
         graph.Edges.Any(edge => edge.Target == id && graph.Nodes.Any(node => node.Id == edge.Source &&
             SignalTerminals.Kind(node.Declaration, SignalTerminal.Output) == PortSignalKind.Level))
-            ? ActivationNodeKind.LevelIndicator : ActivationNodeKind.StickyFirstInput;
+            ? ActivationNodeKind.Level : ActivationNodeKind.StickyFirstInput;
 }

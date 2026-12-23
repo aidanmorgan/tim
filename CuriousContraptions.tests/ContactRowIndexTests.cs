@@ -316,7 +316,7 @@ public sealed class ContactRowIndexTests
         {
             Metadata = domino.Metadata with { Id = "owning_domino", Parameters = [.. domino.Metadata.Parameters, .. donor.Metadata.Parameters] },
             Ports = signalled
-                ? [.. domino.Ports.Where(port => port.Id != PortId.ActivationOut), .. donor.Ports.Where(port => port.Id == PortId.ActivationOut)]
+                ? [.. domino.Ports.Where(port => port.Id != new PortId("ActivationOut")), .. donor.Ports.Where(port => port.Id == new PortId("ActivationOut"))]
                 : domino.Ports,
             Events = signalled ? donor.Events : domino.Events,
             Signal = signal,
@@ -360,7 +360,7 @@ public sealed class ContactRowIndexTests
         var ball = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("bowling"), new(2), 0f, surface + 1.1f + .14f + .3f, 0f, 0, 0, 0, 1);
         var scene = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(),
             striker == StrikerCase.BallDropsOnTheTile ? new(tile, ball, lamp) : new(tile, lamp),
-            Connections: new(new WorkshopConnection(new(1), PortId.ActivationOut, new(3), PortId.ActivationIn, WorkshopConnectionDomain.Activation)));
+            Connections: new(new WorkshopConnection(new(1), new PortId("ActivationOut"), new(3), new PortId("ActivationIn"), WorkshopConnectionDomain.Activation)));
         await harness.Require(WorkshopCommandKind.Construct, scene);
         await harness.Run();
         var node = harness.Construction.Instances.Identities[new(1)].Signals[new("signal")].Node.Value;

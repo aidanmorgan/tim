@@ -87,7 +87,7 @@ public partial class Workshop
         if (!World.Construction.Puzzle.Id.IsAuthored)
         {
             _precisionText.Text = value < 33 ? "Forgiving" : value > 66 ? "Precise" : "Balanced";
-            _status.Text = "Free Workshop keeps the Receiver’s capture settings unchanged."; return;
+            _status.Text = "Free Workshop keeps the capture region's settings unchanged."; return;
         }
         if (!CanEdit) { _precision.SetValueNoSignal(World.Construction.Puzzle.Precision.Value * 100f); return; }
         try

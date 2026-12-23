@@ -194,7 +194,7 @@ public sealed class ContactObservationTests
     private static BundleEntry IntegrityBlock(IntegrityRepeat repeat = IntegrityRepeat.EveryStrike, float threshold = .5f)
     {
         var template = TestBundle.Entry(new("wall"));
-        var outlet = Assert.Single(TestBundle.Entry(new("ball_detector")).Ports, port => port.Id == PortId.ActivationOut);
+        var outlet = Assert.Single(TestBundle.Entry(new("ball_detector")).Ports, port => port.Id == new PortId("ActivationOut"));
         return template with
         {
             Metadata = template.Metadata with { Id = "integrity_block" },
@@ -202,7 +202,7 @@ public sealed class ContactObservationTests
             Ports = [outlet with { LocalPosition = new(0f, .1f, 0f) }],
             Events = [new(SimulationEventKind.IntegrityBroken, Integrity: new(1))],
             Signal = new([new SignalIntegrityDescriptor(new("signal"), new(1))], [],
-                [new(PortId.ActivationOut, new(new("signal"), SignalTerminal.Output))]),
+                [new(new PortId("ActivationOut"), new(new("signal"), SignalTerminal.Output))]),
             Mechanical = template.Mechanical! with
             {
                 IntegrityObservers = [new(new(1), new(0), ContactOwnerForm.Body, [], null, MechanicalValue.Fixed(threshold),
@@ -227,7 +227,7 @@ public sealed class ContactObservationTests
                 WorkshopInput.Generic(RuntimeTestServices.Bundle, new("bowling"), new(2), 0f, 1.4f + .14f + .3f, 0f, 0, 0, 0, 1),
                 WorkshopInput.Generic(RuntimeTestServices.Bundle, new("lamp"), new(3), 3f, 1f, 0f, 0, 0, 0, 1)),
             Connections: wired
-                ? new(new WorkshopConnection(new(1), PortId.ActivationOut, new(3), PortId.ActivationIn, WorkshopConnectionDomain.Activation))
+                ? new(new WorkshopConnection(new(1), new PortId("ActivationOut"), new(3), new PortId("ActivationIn"), WorkshopConnectionDomain.Activation))
                 : new());
         await harness.Require(WorkshopCommandKind.Construct, scene);
         await harness.Run();
@@ -408,8 +408,8 @@ public sealed class ContactObservationTests
         using var ports = DeclaredPorts.Scoped(TestBundle.Ports.Extend([(new PartId("integrity_block"), entry.Ports)]));
         var inputPort = input switch
         {
-            "ActivationIn" => PortId.ActivationIn,
-            "SetIn" => PortId.SetIn,
+            "ActivationIn" => new PortId("ActivationIn"),
+            "SetIn" => new PortId("SetIn"),
             _ => throw new ArgumentOutOfRangeException(nameof(input), input, "Undefined input port."),
         };
         InstanceParameterCollection? parameters = consumer == "counter" ? new([new(new("target_count"), 2)]) : null;
@@ -419,7 +419,7 @@ public sealed class ContactObservationTests
                 WorkshopInput.Generic(RuntimeTestServices.Bundle, new("bowling"), new(2), -.35f, 1.4f + .14f + .3f, 0f, 0, 0, 0, 1),
                 WorkshopInput.Generic(RuntimeTestServices.Bundle, new("bowling"), new(3), .35f, 1.4f + .14f + (together ? .3f : 1f), 0f, 0, 0, 0, 1),
                 WorkshopInput.Generic(RuntimeTestServices.Bundle, new(consumer), new(4), 8f, 1f, 8f, 0, 0, 0, 1, parameters)),
-            Connections: new(new WorkshopConnection(new(1), PortId.ActivationOut, new(4), inputPort, WorkshopConnectionDomain.Activation))));
+            Connections: new(new WorkshopConnection(new(1), new PortId("ActivationOut"), new(4), inputPort, WorkshopConnectionDomain.Activation))));
         await harness.Run();
         ActivationTimerState Timer(WorkshopRead read) => Enumerable.Range(0, read.Timers.Count).Select(i => read.Timers[i])
             .Single(row => row.Node == SignalTestNodes.Only(read.Activations, new(4)));
@@ -490,7 +490,7 @@ public sealed class ContactObservationTests
         WorkshopGenericInstance Counter(ulong id, float x) => WorkshopInput.Generic(RuntimeTestServices.Bundle, new("counter"), new(id),
             x, 1f, 0f, 0, 0, 0, 1, new([new(new("target_count"), 1)]));
         WorkshopConnection Wire(ulong from, ulong to) =>
-            new(new(from), PortId.ActivationOut, new(to), PortId.ActivationIn, WorkshopConnectionDomain.Activation);
+            new(new(from), new PortId("ActivationOut"), new(to), new PortId("ActivationIn"), WorkshopConnectionDomain.Activation);
         IWorkshopInstance[] parts = [
             WorkshopInput.Generic(RuntimeTestServices.Bundle, new("integrity_block"), new(1), 0f, 1f, 0f, 0, 0, 0, 1,
                 new([new(new("width"), 1), new(new("height"), .4f), new(new("thickness"), 1)])),
@@ -560,7 +560,7 @@ public sealed class ContactObservationTests
                 WorkshopInput.Generic(RuntimeTestServices.Bundle, new("bowling"), new(2), 0f, 3f, 0f, 0, 0, 0, 1),
                 WorkshopInput.Generic(RuntimeTestServices.Bundle, new("counter"), new(3), 3f, 1f, 0f, 0, 0, 0, 1,
                     new([new(new("target_count"), 2)]))),
-            Connections: new(new WorkshopConnection(new(1), PortId.ActivationOut, new(3), PortId.ActivationIn, WorkshopConnectionDomain.Activation)));
+            Connections: new(new WorkshopConnection(new(1), new PortId("ActivationOut"), new(3), new PortId("ActivationIn"), WorkshopConnectionDomain.Activation)));
         var compiled = CompiledSceneFixture.Compile(construction);
         var (network, scene) = (compiled.Activation, compiled.Physics);
         var observer = construction.Instances.Identities[new(1)].IntegrityObservers[new(1)];
@@ -624,7 +624,7 @@ public sealed class ContactObservationTests
                     new([new(new("width"), 1), new(new("height"), .4f), new(new("thickness"), 1)])),
                 WorkshopInput.Generic(RuntimeTestServices.Bundle, new("bowling"), new(2), 0f, 3f, 0f, 0, 0, 0, 1),
                 WorkshopInput.Generic(RuntimeTestServices.Bundle, new("lamp"), new(4), 6f, 1f, 0f, 0, 0, 0, 1)),
-            Connections: new(new WorkshopConnection(new(1), PortId.ActivationOut, new(4), PortId.ActivationIn, WorkshopConnectionDomain.Activation)));
+            Connections: new(new WorkshopConnection(new(1), new PortId("ActivationOut"), new(4), new PortId("ActivationIn"), WorkshopConnectionDomain.Activation)));
         var compiled = CompiledSceneFixture.Compile(construction);
         var (network, scene) = (compiled.Activation, compiled.Physics);
         var observer = construction.Instances.Identities[new(1)].IntegrityObservers[new(1)];

@@ -109,7 +109,7 @@ public sealed partial class MechanicalLinkPresentationTests
     {
         var entry = TestBundle.Entry(Motor);
         var ports = entry.Ports.ToArray();
-        var index = Array.FindIndex(ports, port => port.Id == PortId.Drive);
+        var index = Array.FindIndex(ports, port => port.Id == new PortId("Drive"));
         var rim = ports[index].MechanicalRim!.Value;
         rim = defect switch
         {

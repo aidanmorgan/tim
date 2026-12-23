@@ -178,8 +178,8 @@ public sealed class SelectionTests
         var bundle = ImpactContext.BundleElements(TestRepository.Read(ImpactContext.BundlePath));
         Assert.NotNull(bundle);
         var counter = bundle.Single(element => element.Part == new PartId("counter"));
-        Assert.Equal([new(PortId.ActivationIn, SimulationDomain.Signal, PortDirection.Input), new(PortId.ActivationOut, SimulationDomain.Signal, PortDirection.Output),
-            new(PortId.PowerIn, SimulationDomain.Electrical, PortDirection.Input), new ImpactContext.BundlePort(PortId.Supply, SimulationDomain.Electrical, PortDirection.Output)],
+        Assert.Equal([new(new PortId("ActivationIn"), SimulationDomain.Signal, PortDirection.Input), new(new PortId("ActivationOut"), SimulationDomain.Signal, PortDirection.Output),
+            new(new PortId("PowerIn"), SimulationDomain.Electrical, PortDirection.Input), new ImpactContext.BundlePort(new PortId("Supply"), SimulationDomain.Electrical, PortDirection.Output)],
             counter.Ports);
         Assert.Equal("res://elements/Counter/counter.tscn", counter.ScenePath);
     }

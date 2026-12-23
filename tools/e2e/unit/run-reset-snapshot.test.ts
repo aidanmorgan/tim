@@ -5,7 +5,7 @@ import { describe, test } from 'node:test';
 import * as flatbuffers from 'flatbuffers';
 import {
     AnimationCadence, AssistanceKnotRecordT, AtmospherePreset, CadenceSettingsRecordT, CapabilityPulseRateRecordT, CapabilityWorkshopCadenceSettingsRecordT,
-    ClockStampT, CommandOutcome, CompiledSceneRecordT, ConnectionRecordT, ElectricalEnable, InstanceRecordT, MemoryObservationRecordT, ParameterRecordT, PhysicalCommitRevisionRecordT,
+    ClockStampT, CommandOutcome, CompiledSceneRecordT, ConnectionRecordT, ElectricalEnable, InstanceRecordT, InventoryRecordT, MemoryObservationRecordT, ParameterRecordT, PhysicalCommitRevisionRecordT,
     PhysicalStepProfile, PresentationCadence, PuzzleRecordT, Quat4fT, ResponseKind, RunControlRecordT, SavedConstruction, SavedConstructionT,
     SimulationCadence, SimulationPhase, Vec3fT, Vec3iT, WireRootIdentifier, WorkshopConnectionDomain, WorkshopGoalKind, WorkshopResponse,
     WorkshopResponseT, ConstructionRecordT,
@@ -62,7 +62,8 @@ function saved(options: SaveOptions = {}): Uint8Array {
     });
     const receiver = Object.assign(new InstanceRecordT(), { id: RECEIVER, partId: 'basket', locked: true });
     const puzzle = Object.assign(new PuzzleRecordT(), {
-        id: 'snapshot-fixture', inventoryPart: 'pipe', inventoryCount: 1, goalKind: WorkshopGoalKind.Captured, goalBody: pipeId,
+        id: 'snapshot-fixture', inventory: [Object.assign(new InventoryRecordT(), { part: 'pipe', count: 1 })],
+        goalKind: WorkshopGoalKind.Captured, goalBody: pipeId,
         goalTarget: options.goalTarget ?? RECEIVER,
         assistance: [Object.assign(new AssistanceKnotRecordT(), { blend: options.assistanceBlend ?? .25 })],
     });

@@ -102,7 +102,8 @@ internal static class SaveFixture
     {
         if (!puzzle.Id.IsAuthored) return null;
         var id = builder.CreateString(puzzle.Id.Value);
-        var inventory = puzzle.InventoryPart == default ? default : builder.CreateString(puzzle.InventoryPart.Value);
+        var inventory = PuzzleRecord.CreateInventoryVector(builder, [.. puzzle.Inventory.Select(row =>
+            InventoryRecord.CreateInventoryRecord(builder, builder.CreateString(row.Part.Value), row.Count))]);
         var source = puzzle.Goal.SourceNode == default ? default : builder.CreateString(puzzle.Goal.SourceNode.Value);
         var target = puzzle.Goal.TargetNode == default ? default : builder.CreateString(puzzle.Goal.TargetNode.Value);
         AssistanceKnot[] knots =
@@ -122,8 +123,7 @@ internal static class SaveFixture
         PuzzleRecord.AddId(builder, id);
         PuzzleRecord.AddPlacement(builder, (uint)puzzle.Placement);
         PuzzleRecord.AddPrecision(builder, puzzle.Precision.Value);
-        PuzzleRecord.AddInventoryPart(builder, inventory);
-        PuzzleRecord.AddInventoryCount(builder, puzzle.InventoryCount);
+        PuzzleRecord.AddInventory(builder, inventory);
         PuzzleRecord.AddGoalKind(builder, (uint)puzzle.Goal.Kind);
         PuzzleRecord.AddGoalBody(builder, puzzle.Goal.Body.Value);
         PuzzleRecord.AddGoalTarget(builder, puzzle.Goal.Target.Value);

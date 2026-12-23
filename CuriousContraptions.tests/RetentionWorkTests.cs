@@ -30,7 +30,7 @@ public sealed class RetentionWorkTests
             Metadata = template.Metadata with { Id = "unfamiliar_reciprocal_work", Parameters = template.Metadata.Parameters
                 .Select(p => p.Key == "speed" ? p with { Minimum = -4f, Maximum = 4f, Default = -2f } : p).ToArray() },
             Footprint = new(3, movingSupport ? 3 : 2, 1, 1),
-            Ports = template.Ports.Where(p => p.Id == PortId.PowerIn).ToArray(),
+            Ports = template.Ports.Where(p => p.Id == new PortId("PowerIn")).ToArray(),
             Colliders = [collider],
             Mechanical = mechanical with { KinematicMode = movingSupport ? KinematicMode.Dynamic : KinematicMode.Static,
                 MassFrame = movingSupport ? MassFrameDeclaration.Constant(1f, Vector3.Zero, new(.2f), Quaternion.Identity, 0f, Vector3.Zero) : mechanical.MassFrame,
@@ -46,7 +46,7 @@ public sealed class RetentionWorkTests
         var construction = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(),
             new(PlacedParts.Battery(new(1), -4, 10, 0),
                 WorkshopInput.Generic(RuntimeTestServices.Bundle, new(entry.Metadata.Id), new(2), 0, 10, 0, 0, 0, 0, 1)),
-            Connections: new(new WorkshopConnection(new(1), PortId.Supply, new(2), PortId.PowerIn, WorkshopConnectionDomain.Electrical)));
+            Connections: new(new WorkshopConnection(new(1), new PortId("Supply"), new(2), new PortId("PowerIn"), WorkshopConnectionDomain.Electrical)));
         await harness.Require(WorkshopCommandKind.Construct, construction); await harness.Run();
         var scene = harness.Simulation.Scene.Physics;
         var origin = harness.Committed;

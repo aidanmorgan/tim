@@ -17,9 +17,9 @@ public sealed class EventRingProducerTests
     private static readonly double Half45 = Math.Sqrt(.5);
 
     private static WorkshopConnection Supply(GpuBodyId source, GpuBodyId target) =>
-        new(source, PortId.Supply, target, PortId.PowerIn, WorkshopConnectionDomain.Electrical);
+        new(source, new PortId("Supply"), target, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical);
     private static WorkshopConnection Signal(GpuBodyId source, GpuBodyId target, PortId input = default) =>
-        new(source, PortId.ActivationOut, target, input == default ? PortId.ActivationIn : input, WorkshopConnectionDomain.Activation);
+        new(source, new PortId("ActivationOut"), target, input == default ? new PortId("ActivationIn") : input, WorkshopConnectionDomain.Activation);
     private static WorkshopConstruction Bench(IWorkshopInstance[] instances, WorkshopConnection[] links, SimulationCadence cadence = SimulationCadence.Hz120) =>
         new(new(2), WorkshopCadenceSettings.Default() with { Simulation = cadence }, new(instances), Connections: new(links));
 
@@ -326,7 +326,7 @@ public sealed class EventRingProducerTests
         var latch = PlacedParts.Latch(new(3), 0, 3, 0, 0, 0, 0, 1);
         var battery = PlacedParts.Battery(new(4), -6, 3, 0);
         return Bench([set, reset, latch, battery], [Supply(battery.Id, set.Id), Supply(battery.Id, reset.Id),
-            Signal(set.Id, latch.Id, PortId.SetIn), Signal(reset.Id, latch.Id, PortId.ResetIn)]);
+            Signal(set.Id, latch.Id, new PortId("SetIn")), Signal(reset.Id, latch.Id, new PortId("ResetIn"))]);
     }
 
     [Fact]
@@ -351,7 +351,7 @@ public sealed class EventRingProducerTests
         var set = PlacedParts.Clock(new(1), -3, 3, 0, 0, 0, 0, 1, 1f);
         var latch = PlacedParts.Latch(new(3), 0, 3, 0, 0, 0, 0, 1);
         var battery = PlacedParts.Battery(new(4), -6, 3, 0);
-        await using var ring = await WorkshopIntegrationHarness.Running(Bench([set, latch, battery], [Supply(battery.Id, set.Id), Signal(set.Id, latch.Id, PortId.SetIn)]));
+        await using var ring = await WorkshopIntegrationHarness.Running(Bench([set, latch, battery], [Supply(battery.Id, set.Id), Signal(set.Id, latch.Id, new PortId("SetIn"))]));
         await ring.Advance(600);
         var memory = Assert.Single(ring.Of(SimulationEventKind.MemoryChanged));
         Assert.Equal((120UL, 1u, SignalSource(ring.Construction, new(3))), (memory.Tick, memory.Level, memory.Source.Value));
@@ -800,7 +800,7 @@ public sealed class EventRingProducerTests
             var part = PackageRuntimeParityTests.Placed(id);
             IWorkshopInstance[] parts = [part, WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("ball"), new(2), 6, 3, 0, 0, 0, 0, 1)];
             WorkshopConnection[] links = [];
-            if (DeclaredPorts.Current.Has(id, PortId.ActivationOut, WorkshopConnectionDomain.Activation, WorkshopPortDirection.Output))
+            if (DeclaredPorts.Current.Has(id, new PortId("ActivationOut"), WorkshopConnectionDomain.Activation, WorkshopPortDirection.Output))
             {
                 parts = [.. parts, PlacedParts.Lamp(new(3), -6, 3, 0, 0, 0, 0, 1)];
                 links = [Signal(part.Id, new(3))];
@@ -833,7 +833,7 @@ public sealed class EventRingProducerTests
             Assert.True(Produced(new(3))
                 .SequenceEqual(TestBundle.Entry(new PartId("lamp")).Events.Select(descriptor => descriptor.Kind)), $"{entry.Metadata.Id}: the wired lamp produces a record kind");
         }
-        Assert.Equal([ActivationNodeKind.StickyFirstInput, ActivationNodeKind.LevelIndicator], lampKinds.Order());
+        Assert.Equal([ActivationNodeKind.StickyFirstInput, ActivationNodeKind.Level], lampKinds.Order());
     }
 
     // ---------- no second producer: only the device's commit point and the worker's copy touch the ring ----------

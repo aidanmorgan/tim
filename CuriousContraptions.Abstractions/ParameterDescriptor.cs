@@ -46,8 +46,9 @@ public enum ParameterRunEdit : byte { BuildOnly, RunControl }
 
 /// <summary>The engine lane a RunControl parameter drives while Running or Paused (closed set; 0 is undefined). A RunControl parameter
 /// binds exactly one lane, resolved from its package's declared capabilities: a Source store's enable state is the SourceEnable lane,
-/// and a hinge drive's target speed is the RevoluteDriveTarget lane (its part declares exactly one driven hinge). The compiled
-/// run-control table names each row's lane.</summary>
+/// and a hinge drive's target speed is the RevoluteDriveTarget lane of the one driven hinge whose drive reads the parameter. A part
+/// may declare several driven hinges, each read by its own RunControl parameter. The compiled run-control table names each row's
+/// lane.</summary>
 public enum RunControlLane : byte { SourceEnable = 1, RevoluteDriveTarget = 2 }
 
 public readonly record struct ParameterDescriptor(

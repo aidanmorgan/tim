@@ -71,7 +71,7 @@ public sealed class LinearPusherTests(ITestOutputHelper output)
             Instances = new(machine.Instances.Append(WorkshopInput.Generic(RuntimeTestServices.Bundle,
                 new("powered_gate"), lowerConsumer, 10, 3, 0, 0, 0, 0, 1)).ToArray()),
             Connections = new(machine.Connections.Append(new WorkshopConnection(Pusher, new("RetractedOut"),
-                lowerConsumer, PortId.PowerIn, WorkshopConnectionDomain.Electrical)).ToArray())
+                lowerConsumer, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical)).ToArray())
         };
         var phases = await WorkshopIntegrationHarness.ObservePhases(machine,
             ([], 2),
@@ -277,7 +277,7 @@ public sealed class LinearPusherTests(ITestOutputHelper output)
             return machine with
             {
                 Instances = new(instances),
-                Connections = connected ? machine.Connections.With(new(new(8), PortId.Tie, new(6), PortId.Tie,
+                Connections = connected ? machine.Connections.With(new(new(8), new PortId("Tie"), new(6), new PortId("Tie"),
                     WorkshopConnectionDomain.Rope, 4.4f)) : machine.Connections
             };
         }
@@ -381,8 +381,8 @@ public sealed class LinearPusherTests(ITestOutputHelper output)
     public async Task OneSourceCanSupplyBothPowerAndCommandWithAnUnwiredCommandControl(bool commandConnected)
     {
         var machine = Machine(true, false, false);
-        var wires = new List<WorkshopConnection> { new(Power, PortId.Supply, Pusher, PortId.PowerIn, WorkshopConnectionDomain.Electrical) };
-        if (commandConnected) wires.Add(new(Power, PortId.Supply, Pusher, Extend, WorkshopConnectionDomain.Electrical));
+        var wires = new List<WorkshopConnection> { new(Power, new PortId("Supply"), Pusher, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical) };
+        if (commandConnected) wires.Add(new(Power, new PortId("Supply"), Pusher, Extend, WorkshopConnectionDomain.Electrical));
         machine = machine with { Connections = new(wires.ToArray()) };
         var reads = await WorkshopIntegrationHarness.Observe(machine, 240);
         Assert.True(Read(reads[^1]).SupplyClosed);
@@ -505,9 +505,9 @@ public sealed class LinearPusherTests(ITestOutputHelper output)
                 PlacedParts.Battery(Positive, -5, 3, 0, enabled: positive ? ElectricalEnable.Enabled : ElectricalEnable.Disabled),
                 PlacedParts.Battery(Negative, -7, 3, 0, enabled: negative ? ElectricalEnable.Enabled : ElectricalEnable.Disabled), gate),
             Connections: new(
-                new(Power, PortId.Supply, Pusher, PortId.PowerIn, WorkshopConnectionDomain.Electrical),
-                new(Positive, PortId.Supply, Pusher, Extend, WorkshopConnectionDomain.Electrical),
-                new(Negative, PortId.Supply, Pusher, Retract, WorkshopConnectionDomain.Electrical),
-                new(Pusher, Extended, Gate, PortId.PowerIn, WorkshopConnectionDomain.Electrical)));
+                new(Power, new PortId("Supply"), Pusher, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical),
+                new(Positive, new PortId("Supply"), Pusher, Extend, WorkshopConnectionDomain.Electrical),
+                new(Negative, new PortId("Supply"), Pusher, Retract, WorkshopConnectionDomain.Electrical),
+                new(Pusher, Extended, Gate, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical)));
     }
 }

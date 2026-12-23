@@ -7,6 +7,7 @@ namespace CuriousContraptions.Elements.SignalLamp;
 
 public sealed class SignalLampElementDeclaration : ISignalElement, ISceneGeometryElement
 {
+    private static readonly PortId ActivationIn = new("ActivationIn");
     public ElementPresentation Presentation => new(.65f, PresentationAxes.None,
         [
             new("Visual/Bulb", PresentationProperty.AlbedoRed, PresentationDriver.CommittedActivation, PresentationValueMapping.Identity, 85f / 255f, 1f, PresentationCurve.SmoothStep, .16f, PresentationOverlap.Replace, 0f, SignalNode: new("signal")),
@@ -33,7 +34,7 @@ public sealed class SignalLampElementDeclaration : ISignalElement, ISceneGeometr
     /// <summary>The only input that admits a level: a lamp then follows that one level output alone.</summary>
     public IReadOnlyList<PortDescriptor> Ports =>
     [
-        new(PortId.ActivationIn, SimulationDomain.Signal, PortDirection.Input, PortRole.ActivationIn, new("ActivationIn", SocketGlyph.Text), PortSignalKind.Level, Vector3.Zero, -Vector3.UnitY)
+        new(ActivationIn, SimulationDomain.Signal, PortDirection.Input, PortRole.ActivationIn, new("ActivationIn"), PortSignalKind.Level, Vector3.Zero, -Vector3.UnitY)
     ];
 
     public IReadOnlyList<SceneBodyGeometry> SceneBodies =>
@@ -52,6 +53,6 @@ public sealed class SignalLampElementDeclaration : ISignalElement, ISceneGeometr
     public IReadOnlyList<SignalEdge> SignalEdges => [];
     public IReadOnlyList<SignalPortBinding> SignalPorts =>
     [
-        new(PortId.ActivationIn, new(new("signal"), SignalTerminal.Input))
+        new(ActivationIn, new(new("signal"), SignalTerminal.Input))
     ];
 }

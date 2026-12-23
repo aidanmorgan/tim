@@ -70,7 +70,7 @@ public sealed class WireSchemaTextTests
             real[nameof(ResponseKind)].Members.Select(member => (member.Name, member.Value)));
         // The marked declarations are exactly the authored-construction and save records (S5c contract, "Authoring declarations").
         string[] authored = [nameof(CadenceSettingsRecord), nameof(ConnectionRecord), nameof(AssistanceKnotRecord), nameof(ParameterRecord),
-            nameof(InstanceRecord), nameof(IntegrityGoalRecord), nameof(PuzzleRecord), nameof(ConstructionRecord), nameof(SavedConstruction)];
+            nameof(InstanceRecord), nameof(IntegrityGoalRecord), nameof(InventoryRecord), nameof(PuzzleRecord), nameof(ConstructionRecord), nameof(SavedConstruction)];
         Assert.Equal(authored.Order(StringComparer.Ordinal),
             real.Declarations.Where(declaration => declaration.Authoring).Select(declaration => declaration.Name).Order(StringComparer.Ordinal));
 

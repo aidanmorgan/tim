@@ -8,7 +8,7 @@ public readonly record struct GpuOrientationSensorId(ulong Value);
 /// |⟨q, q₀⟩| ≤ cos(θ/2). Declared data evaluated by the shared solver; no element identity selects it.</summary>
 public readonly record struct OrientationThreshold(float CosineHalfAngle)
 {
-    /// <summary>The declared threshold angle range in degrees (Domino: 45°).</summary>
+    /// <summary>The declared threshold angle range in degrees.</summary>
     public const float MinimumDegrees = 4;
     public const float MaximumDegrees = 179;
     /// <summary>The f32 cosines of the bounding half-angles: the admitted range of the compiled lane.</summary>

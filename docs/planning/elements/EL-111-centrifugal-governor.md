@@ -51,7 +51,7 @@ The flyballs are smaller than first proposed (arm 0.3 m, ball radius 0.08 m) so 
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `spring_stiffness` | Real f32 | `ParameterUnit.NewtonPerMetre` | 40 | 10 | 100 | `BuildOnly` | out-of-range and non-finite refused |
 
-**Port.** One: `PortId.DriveIn`, `PortRole.DriveIn`, Mechanical, Input, at (0, 0.3, 0.3), normal +Z, revolute coordinate 0, `CoordinatePerRadian` +1 (the delivered convention; the legacy −1 is not carried forward), cosmetic rim radius 0.15 on body 0. No `Drive` output and no electrical port: nothing in the requirement row or the campaign row uses one (D19).
+**Port.** One: `DriveIn`, `PortRole.DriveIn`, Mechanical, Input, at (0, 0.3, 0.3), normal +Z, revolute coordinate 0, `CoordinatePerRadian` +1 (the delivered convention; the legacy −1 is not carried forward), cosmetic rim radius 0.15 on body 0. No `Drive` output and no electrical port: nothing in the requirement row or the campaign row uses one (D19).
 
 **Presentation.** Five body bindings: `Visual/Bracket` → 1, `Visual/InputWheel` → 2, `Visual/Spindle` → 3, `Visual/ArmA` → 4, `Visual/ArmB` → 5. No curves.
 

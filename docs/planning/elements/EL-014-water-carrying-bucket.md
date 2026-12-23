@@ -28,7 +28,7 @@ Closest delivered shapes: the Weight for a dynamic rope load with a tie (`elemen
 - **Material.** Family vessel material (EL-001).
 - **Store.** Local id 1 on body 0. Capacity 0.125 m³ (2 marks, 2 kg), plan area 0.25 m², floor datum (0, −0.22, 0). Open aperture 0.50 × 0.50 at y = +0.28, normal +Y (it moves with the body). Tilt retention by L11 with w = 0.5 and H = 0.5. Its store is also a thermal node (owner decision 20; [TH-04 section 11](TH-04-electrical-heating-plate.md#thermal-conventions), T2), starting at the ambient 288 K (T1) unless a level authors another; inflow mixes by mass, outflow leaves at the store's temperature, and no row here reads temperature.
 - **Displacement envelope (L12 a).** One box, the outer 0.58 × 0.56 × 0.58 (0.188 m³), so the bucket floats by its outline: empty it draws 0.5 / (16 × 0.336) = 0.093 m, and full (2.5 kg) 0.46 m of its 0.56 m.
-- **Port.** `PortId.Tie`, `SimulationDomain.Rope`, Bidirectional, `PortRole.Tie`, `RopeAttachmentRole.Load`, at (0, 0.49, 0), normal +Y: the top of the bail, above the centre of mass at every fill, so a hung bucket stays upright.
+- **Port.** `Tie`, `SimulationDomain.Rope`, Bidirectional, `PortRole.Tie`, `RopeAttachmentRole.Load`, at (0, 0.49, 0), normal +Y: the top of the bail, above the centre of mass at every fill, so a hung bucket stays upright.
 - **Mouths.** None.
 
 | Parameter | Type | Unit | Default | Min | Max | Editor policy |

@@ -115,7 +115,7 @@ public sealed class ElementPortCatalogue : IEquatable<ElementPortCatalogue>
             throw Refused(ElementPortRejection.UndefinedSocket, element, index, "A port needs an identity.");
         if (!ClosedSet.IsDefined(port.Role))
             throw Refused(ElementPortRejection.UndefinedSocket, element, index, $"names the undefined role {(uint)port.Role}");
-        if (string.IsNullOrWhiteSpace(port.Presentation.Label) || !ClosedSet.IsDefined(port.Presentation.Glyph))
+        if (string.IsNullOrWhiteSpace(port.Presentation.Label) || port.Presentation.GlyphPath is { } glyph && string.IsNullOrWhiteSpace(glyph))
             throw Refused(ElementPortRejection.UndefinedSocket, element, index, "declares missing or undefined socket presentation");
         if (!ConnectionDomains.TryGetDeclared(port.Domain, out var domain))
             throw Refused(ElementPortRejection.UnsupportedDomain, element, index, $"declares the domain {port.Domain}, which the engine does not connect");
@@ -214,12 +214,14 @@ public sealed class ElementPortCatalogue : IEquatable<ElementPortCatalogue>
         return false;
     }
 
-    /// <summary>Whether the element declares a port with this role, domain and direction.</summary>
-    public bool Has(PartId element, PortRole role, WorkshopConnectionDomain domain, WorkshopPortDirection direction)
+    /// <summary>Whether the element declares a port a rope attaches to: admission gives a port an attachment role exactly when its
+    /// domain carries rope attachment (<see cref="SimulationDomains.CarriesRopeAttachment"/>). An element the bundle does not
+    /// declare owns no port.</summary>
+    public bool HasRopeAttachment(PartId element)
     {
         if (!_ports.TryGetValue(element, out var ports)) return false;
         foreach (var port in ports)
-            if (port.Role == role && port.Domain == domain && port.Direction == direction) return true;
+            if (port.AttachmentRole != RopeAttachmentRole.None) return true;
         return false;
     }
 

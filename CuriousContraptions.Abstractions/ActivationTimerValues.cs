@@ -31,7 +31,7 @@ public readonly record struct ActivationOccurrenceRoute(ActivationNodeKind Emitt
             ActivationProvenance.Orientation, RequiresReadBody: true)),
         (ActivationOccurrenceKind.Passage, new(ActivationNodeKind.PassageSource, ActivationOccurrenceTiming.AtCause,
             ActivationProvenance.Passage, Repeats: true, RequiresReadBody: true)),
-        (ActivationOccurrenceKind.ThresholdReached, new(ActivationNodeKind.Counter, ActivationOccurrenceTiming.CanFollowCause,
+        (ActivationOccurrenceKind.ThresholdReached, new(ActivationNodeKind.PulseCount, ActivationOccurrenceTiming.CanFollowCause,
             Routed, Repeats: true)),
         (ActivationOccurrenceKind.OscillatorTick, new(ActivationNodeKind.Oscillator, ActivationOccurrenceTiming.AtCause,
             ActivationProvenance.Node, Repeats: true)),

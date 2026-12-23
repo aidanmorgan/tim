@@ -80,7 +80,7 @@ public sealed class WorkshopSpringboardTests(NativeSceneFixture godot)
             Assert.Equal(saved, WorkshopSaveCodec.Decode(RuntimeTestServices.Core.Codecs.Commands, RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, SaveFixture.Elements,WorkshopSaveCodec.Encode(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, saved)));
             Assert.Single(WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, next, new(1,2)).Prismatics.ToArray());
         }
-        EditRefusal.Is(WorkshopEditRejection.PuzzleSettings, () => (construction with { Puzzle = construction.Puzzle with { InventoryCount = 2 } }).Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
+        EditRefusal.Is(WorkshopEditRejection.PuzzleSettings, () => (construction with { Puzzle = construction.Puzzle with { Inventory = new([new(new PartId("spring"), 2)]) } }).Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
         EditRefusal.Is(WorkshopEditRejection.PuzzleSettings, () => (construction with { Puzzle = construction.Puzzle with { PlacementAssistance = default } }).Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
         if (ready)
         {

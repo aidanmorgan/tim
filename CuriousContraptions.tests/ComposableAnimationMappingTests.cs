@@ -308,8 +308,8 @@ public sealed class ComposableAnimationMappingTests(NativeSceneFixture godot)
         var construction = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(),
             new(setClock, battery, latch),
             Connections: new(
-                new(battery.Id, PortId.Supply, setClock.Id, PortId.PowerIn, WorkshopConnectionDomain.Electrical),
-                new(setClock.Id, PortId.ActivationOut, latch.Id, PortId.SetIn, WorkshopConnectionDomain.Activation)));
+                new(battery.Id, new PortId("Supply"), setClock.Id, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical),
+                new(setClock.Id, new PortId("ActivationOut"), latch.Id, new PortId("SetIn"), WorkshopConnectionDomain.Activation)));
 
         var reads = await WorkshopIntegrationHarness.Observe(construction, 30);
         var compiled = CompiledSceneFixture.Compile(construction);
@@ -460,7 +460,7 @@ public sealed class ComposableAnimationMappingTests(NativeSceneFixture godot)
         var customBindings = new PresentationBinding[]
         {
             new("Visual/Wheel", PresentationProperty.LocalRotationZ, PresentationDriver.CommittedWheelAngle, PresentationValueMapping.Identity,
-                0f, 2f, PresentationCurve.Linear, 0f, PresentationOverlap.Replace, 0f, GuidePort: PortId.Tie)
+                0f, 2f, PresentationCurve.Linear, 0f, PresentationOverlap.Replace, 0f, GuidePort: new PortId("Tie"))
         };
         var customPulley = template with { Metadata = template.Metadata with { Id = "custom_pulley" }, Presentation = template.Presentation with { Bindings = customBindings } };
         using var physics = DeclaredPhysics.Scoped([customPulley]);
@@ -518,8 +518,8 @@ public sealed class ComposableAnimationMappingTests(NativeSceneFixture godot)
         var construction = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(),
             new(trigger, ball, delay, lamp),
             Connections: new(
-                new(trigger.Id, PortId.ActivationOut, delay.Id, PortId.ActivationIn, WorkshopConnectionDomain.Activation),
-                new(delay.Id, PortId.ActivationOut, lamp.Id, PortId.ActivationIn, WorkshopConnectionDomain.Activation)));
+                new(trigger.Id, new PortId("ActivationOut"), delay.Id, new PortId("ActivationIn"), WorkshopConnectionDomain.Activation),
+                new(delay.Id, new PortId("ActivationOut"), lamp.Id, new PortId("ActivationIn"), WorkshopConnectionDomain.Activation)));
 
         var reads = await WorkshopIntegrationHarness.Observe(construction, 120);
         var compiled = CompiledSceneFixture.Compile(construction);

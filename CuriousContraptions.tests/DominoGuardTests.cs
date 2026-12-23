@@ -11,7 +11,7 @@ public sealed class DominoGuardTests
     private static readonly GpuBodyId End = new(2), Lamp = new(3);
 
     private static WorkshopConnection Signal(GpuBodyId source, GpuBodyId target) =>
-        new(source, PortId.ActivationOut, target, PortId.ActivationIn, WorkshopConnectionDomain.Activation);
+        new(source, new PortId("ActivationOut"), target, new PortId("ActivationIn"), WorkshopConnectionDomain.Activation);
     private static WorkshopConstruction Bench(IWorkshopInstance[] instances, params WorkshopConnection[] links) =>
         new(new(2), WorkshopCadenceSettings.Default(), new(instances), Connections: new(links));
 

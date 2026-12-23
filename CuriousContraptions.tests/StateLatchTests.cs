@@ -79,8 +79,11 @@ public sealed class StateLatchTests(NativeSceneFixture godot)
                 Assert.Equal(.125f, binding.Duration);
                 Assert.Equal(CuriousContraptions.Abstractions.PresentationCurve.SmoothStep, binding.Curve);
             });
-            // Icon-only socket choices: two distinct authored pictograms.
-            Assert.NotSame(WorkshopIcons.Pictogram("socket_set"), WorkshopIcons.Pictogram("socket_reset"));
+            // Icon-only socket choices: the latch package ships two distinct glyphs, and each loads as a socket icon.
+            var glyphs = DeclaredPorts.Current.Of(new PartId("latch")).ToArray().Select(port => port.Presentation.GlyphPath).OfType<string>().ToArray();
+            Assert.Equal(["res://elements/StateLatch/socket_set.svg", "res://elements/StateLatch/socket_reset.svg"], glyphs);
+            Assert.All(glyphs, glyph => Assert.NotNull(WorkshopIcons.Element(glyph)));
+            Assert.NotSame(WorkshopIcons.Element(glyphs[0]), WorkshopIcons.Element(glyphs[1]));
 
             for (var i = 0; i < part.Definition.Presentation.Bindings.Count; i++)
             {
@@ -132,20 +135,20 @@ public sealed class StateLatchTests(NativeSceneFixture godot)
     {
         var ports = DeclaredPorts.Current.Of(new PartId("latch")).ToArray();
         Assert.Equal(
-            [new WorkshopPort(PortId.SetIn, PortRole.SetIn, new("SetIn", SocketGlyph.Set), WorkshopConnectionDomain.Activation, WorkshopPortDirection.Input, WorkshopSignalKind.Pulse, new(-.45f, .72f, 0f)),
-             new WorkshopPort(PortId.ResetIn, PortRole.ResetIn, new("ResetIn", SocketGlyph.Reset), WorkshopConnectionDomain.Activation, WorkshopPortDirection.Input, WorkshopSignalKind.Pulse, new(.45f, .72f, 0f)),
-             new WorkshopPort(PortId.PowerIn, PortRole.PowerIn, new("PowerIn", SocketGlyph.Text), WorkshopConnectionDomain.Electrical, WorkshopPortDirection.Input, null, new(-.93f, 0f, 0f)),
-             new WorkshopPort(PortId.ActivationOut, PortRole.ActivationOut, new("ActivationOut", SocketGlyph.Text), WorkshopConnectionDomain.Activation, WorkshopPortDirection.Output, WorkshopSignalKind.Level, new(0f, -.56f, .38f)),
-             new WorkshopPort(PortId.Supply, PortRole.Supply, new("Supply", SocketGlyph.Text), WorkshopConnectionDomain.Electrical, WorkshopPortDirection.Output, null, new(.93f, 0f, 0f))], ports);
+            [new WorkshopPort(new PortId("SetIn"), PortRole.SetIn, new("SetIn", "res://elements/StateLatch/socket_set.svg"), WorkshopConnectionDomain.Activation, WorkshopPortDirection.Input, WorkshopSignalKind.Pulse, new(-.45f, .72f, 0f)),
+             new WorkshopPort(new PortId("ResetIn"), PortRole.ResetIn, new("ResetIn", "res://elements/StateLatch/socket_reset.svg"), WorkshopConnectionDomain.Activation, WorkshopPortDirection.Input, WorkshopSignalKind.Pulse, new(.45f, .72f, 0f)),
+             new WorkshopPort(new PortId("PowerIn"), PortRole.PowerIn, new("PowerIn"), WorkshopConnectionDomain.Electrical, WorkshopPortDirection.Input, null, new(-.93f, 0f, 0f)),
+             new WorkshopPort(new PortId("ActivationOut"), PortRole.ActivationOut, new("ActivationOut"), WorkshopConnectionDomain.Activation, WorkshopPortDirection.Output, WorkshopSignalKind.Level, new(0f, -.56f, .38f)),
+             new WorkshopPort(new PortId("Supply"), PortRole.Supply, new("Supply"), WorkshopConnectionDomain.Electrical, WorkshopPortDirection.Output, null, new(.93f, 0f, 0f))], ports);
         Assert.Equal(2u, (uint)PortRole.SetIn);
         Assert.Equal(3u, (uint)PortRole.ResetIn);
-        Assert.Equal(new System.Numerics.Vector3(-0.45f, 0.72f, 0f), DeclaredPorts.Current.LocalPosition(new PartId("latch"), PortId.SetIn));
-        Assert.Equal(new System.Numerics.Vector3(0.45f, 0.72f, 0f), DeclaredPorts.Current.LocalPosition(new PartId("latch"), PortId.ResetIn));
-        Assert.Equal(new System.Numerics.Vector3(-0.93f, 0f, 0f), DeclaredPorts.Current.LocalPosition(new PartId("latch"), PortId.PowerIn));
-        Assert.Equal(new System.Numerics.Vector3(0.93f, 0f, 0f), DeclaredPorts.Current.LocalPosition(new PartId("latch"), PortId.Supply));
-        Assert.Equal(new System.Numerics.Vector3(0f, -0.56f, 0.38f), DeclaredPorts.Current.LocalPosition(new PartId("latch"), PortId.ActivationOut));
+        Assert.Equal(new System.Numerics.Vector3(-0.45f, 0.72f, 0f), DeclaredPorts.Current.LocalPosition(new PartId("latch"), new PortId("SetIn")));
+        Assert.Equal(new System.Numerics.Vector3(0.45f, 0.72f, 0f), DeclaredPorts.Current.LocalPosition(new PartId("latch"), new PortId("ResetIn")));
+        Assert.Equal(new System.Numerics.Vector3(-0.93f, 0f, 0f), DeclaredPorts.Current.LocalPosition(new PartId("latch"), new PortId("PowerIn")));
+        Assert.Equal(new System.Numerics.Vector3(0.93f, 0f, 0f), DeclaredPorts.Current.LocalPosition(new PartId("latch"), new PortId("Supply")));
+        Assert.Equal(new System.Numerics.Vector3(0f, -0.56f, 0.38f), DeclaredPorts.Current.LocalPosition(new PartId("latch"), new PortId("ActivationOut")));
         Assert.Equal(ElementPortRejection.UndeclaredSocket,
-            Assert.Throws<ElementPortRejectedException>(() => DeclaredPorts.Current.LocalPosition(new PartId("latch"), PortId.ActivationIn)).Reason);
+            Assert.Throws<ElementPortRejectedException>(() => DeclaredPorts.Current.LocalPosition(new PartId("latch"), new PortId("ActivationIn"))).Reason);
     }
 
     [Fact]
@@ -157,19 +160,19 @@ public sealed class StateLatchTests(NativeSceneFixture godot)
         var hit = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("switch"), new(4), 0, 3, 0, 0, 0, 0, 1);
         var other = PlacedParts.Latch(new(5), 0, -3, 0, 0, 0, 0, 1);
         var instances = new WorkshopInstances(latch, lamp, counter, hit, other);
-        var output = Signal(latch.Id, lamp.Id, PortId.ActivationIn);
+        var output = Signal(latch.Id, lamp.Id, new PortId("ActivationIn"));
         new WorkshopConnections(output).Validate(RuntimeTestServices.Core.Supply, instances);
         // Story 9R.5: the latch shares the plate's level-output rule and its exact message.
-        foreach (var (target, input) in new[] { (counter.Id, PortId.ActivationIn), (other.Id, PortId.SetIn), (other.Id, PortId.ResetIn) })
-            Assert.Equal("A level output can only light a Signal lamp.", EditRefusal.Is(WorkshopEditRejection.LevelDrivesLevelInputOnly,
+        foreach (var (target, input) in new[] { (counter.Id, new PortId("ActivationIn")), (other.Id, new PortId("SetIn")), (other.Id, new PortId("ResetIn")) })
+            Assert.Equal("A level output connects only to an input that admits a level.", EditRefusal.Is(WorkshopEditRejection.LevelDrivesLevelInputOnly,
                 () => new WorkshopConnections(Signal(latch.Id, target, input)).Validate(RuntimeTestServices.Core.Supply, instances)).Message);
-        EditRefusal.Is(WorkshopEditRejection.LevelInputFollowsOneLevel, () => new WorkshopConnections(output, Signal(hit.Id, lamp.Id, PortId.ActivationIn)).Validate(RuntimeTestServices.Core.Supply, instances));
-        EditRefusal.Is(WorkshopEditRejection.LevelInputFollowsOneLevel, () => new WorkshopConnections(output, Signal(other.Id, lamp.Id, PortId.ActivationIn)).Validate(RuntimeTestServices.Core.Supply, instances));
+        EditRefusal.Is(WorkshopEditRejection.LevelInputFollowsOneLevel, () => new WorkshopConnections(output, Signal(hit.Id, lamp.Id, new PortId("ActivationIn"))).Validate(RuntimeTestServices.Core.Supply, instances));
+        EditRefusal.Is(WorkshopEditRejection.LevelInputFollowsOneLevel, () => new WorkshopConnections(output, Signal(other.Id, lamp.Id, new PortId("ActivationIn"))).Validate(RuntimeTestServices.Core.Supply, instances));
 
         // The save codec rejects an invalid stored shape atomically: a latch output aimed at a Counter.
         var valid = new WorkshopConstruction(new(1), WorkshopCadenceSettings.Default(), instances, Connections: new(output));
         var bytes = WorkshopSaveCodec.Encode(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, new(valid, new(6)));
-        var invalid = valid with { Connections = new(Signal(latch.Id, counter.Id, PortId.ActivationIn)) };
+        var invalid = valid with { Connections = new(Signal(latch.Id, counter.Id, new PortId("ActivationIn"))) };
         EditRefusal.Is(WorkshopEditRejection.LevelDrivesLevelInputOnly, () => WorkshopSaveCodec.Encode(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, new(invalid, new(6))));
         Assert.Equal(output, Assert.Single(WorkshopSaveCodec.Decode(RuntimeTestServices.Core.Codecs.Commands, RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, SaveFixture.Elements,bytes).Construction.Connections.ToArray()));
     }
@@ -186,12 +189,12 @@ public sealed class StateLatchTests(NativeSceneFixture godot)
         var construction = new WorkshopConstruction(new(1), WorkshopCadenceSettings.Default(),
             new(setClock, resetClock, latch, battery, lamp, sticky),
             Connections: new(Power(battery.Id, setClock.Id), Power(battery.Id, resetClock.Id),
-                Signal(setClock.Id, latch.Id, PortId.SetIn), Signal(resetClock.Id, latch.Id, PortId.ResetIn),
-                Signal(latch.Id, lamp.Id, PortId.ActivationIn), Signal(setClock.Id, sticky.Id, PortId.ActivationIn)));
+                Signal(setClock.Id, latch.Id, new PortId("SetIn")), Signal(resetClock.Id, latch.Id, new PortId("ResetIn")),
+                Signal(latch.Id, lamp.Id, new PortId("ActivationIn")), Signal(setClock.Id, sticky.Id, new PortId("ActivationIn"))));
         construction.Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle);
         var network = WorkshopActivationCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction);
         var nodes = network.Nodes.ToArray();
-        Assert.Equal(ActivationNodeKind.LevelIndicator, nodes.Single(node => node.Owner == lamp.Id).Kind);
+        Assert.Equal(ActivationNodeKind.Level, nodes.Single(node => node.Owner == lamp.Id).Kind);
         Assert.Equal(ActivationNodeKind.StickyFirstInput, nodes.Single(node => node.Owner == sticky.Id).Kind);
         var state = new ActivationCheckpoint(network.Clear(), network.ClearTimers(), network.ClearMemory());
         var batteryNode = construction.Instances.Identities[battery.Id].Supply.Values.First().Node;
@@ -220,13 +223,13 @@ public sealed class StateLatchTests(NativeSceneFixture godot)
         var battery = PlacedParts.Battery(new(4), -3, 2, 0);
         var second = PlacedParts.Battery(new(5), 3, 2, 0);
         var instances = new WorkshopInstances(source, latch, lamp, battery, second);
-        var set = Signal(source.Id, latch.Id, PortId.SetIn);
-        var reset = Signal(source.Id, latch.Id, PortId.ResetIn);
+        var set = Signal(source.Id, latch.Id, new PortId("SetIn"));
+        var reset = Signal(source.Id, latch.Id, new PortId("ResetIn"));
         var power = Power(battery.Id, latch.Id);
         new WorkshopConnections(set, reset, power).Validate(RuntimeTestServices.Core.Supply, instances);
 
-        EditRefusal.Is(WorkshopEditRejection.InvalidConnection, () => new WorkshopConnections(Signal(source.Id, latch.Id, PortId.ActivationIn)).Validate(RuntimeTestServices.Core.Supply, instances));
-        EditRefusal.Is(WorkshopEditRejection.InvalidConnection, () => new WorkshopConnections(Signal(source.Id, lamp.Id, PortId.SetIn)).Validate(RuntimeTestServices.Core.Supply, instances));
+        EditRefusal.Is(WorkshopEditRejection.InvalidConnection, () => new WorkshopConnections(Signal(source.Id, latch.Id, new PortId("ActivationIn"))).Validate(RuntimeTestServices.Core.Supply, instances));
+        EditRefusal.Is(WorkshopEditRejection.InvalidConnection, () => new WorkshopConnections(Signal(source.Id, lamp.Id, new PortId("SetIn"))).Validate(RuntimeTestServices.Core.Supply, instances));
         new WorkshopConnections(power, Power(second.Id, latch.Id)).Validate(RuntimeTestServices.Core.Supply, instances); // declared contacts admit source-seeded cycles/fan-in
         EditRefusal.Is(WorkshopEditRejection.InvalidConnection, () => new WorkshopConnections(power, power).Validate(RuntimeTestServices.Core.Supply, instances));
         EditRefusal.Is(WorkshopEditRejection.PowerInputSupplied, () => new WorkshopConnections(Power(battery.Id, source.Id), Power(second.Id, source.Id)).Validate(RuntimeTestServices.Core.Supply, instances));
@@ -244,10 +247,10 @@ public sealed class StateLatchTests(NativeSceneFixture godot)
         var construction = new WorkshopConstruction(new(1), WorkshopCadenceSettings.Default(),
             new(setClock, resetClock, latch, battery),
             Connections: new(Power(battery.Id, setClock.Id), Power(battery.Id, resetClock.Id),
-                Signal(setClock.Id, latch.Id, PortId.SetIn), Signal(resetClock.Id, latch.Id, PortId.ResetIn)));
+                Signal(setClock.Id, latch.Id, new PortId("SetIn")), Signal(resetClock.Id, latch.Id, new PortId("ResetIn"))));
         construction.Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle);
         var network = WorkshopActivationCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction);
-        Assert.Contains(network.Nodes.ToArray(), node => node.Owner == latch.Id && node.Kind == ActivationNodeKind.StateLatch);
+        Assert.Contains(network.Nodes.ToArray(), node => node.Owner == latch.Id && node.Kind == ActivationNodeKind.Memory);
         Assert.Equal(2, network.Edges.ToArray().Count(edge => edge.Target == construction.Instances.Identities[latch.Id].Signals[new("signal")].Node));
 
         var transitions = new List<(ulong Tick, ActivationTransition Transition)>();
@@ -281,14 +284,14 @@ public sealed class StateLatchTests(NativeSceneFixture godot)
         var latch = PlacedParts.Latch(new(2), 0, 0, 0, 0, 0, 0, 1);
         var battery = PlacedParts.Battery(new(3), -6, 0, 0);
         var construction = new WorkshopConstruction(new(1), WorkshopCadenceSettings.Default(), new(clock, latch, battery),
-            Connections: new(Power(battery.Id, clock.Id), Signal(clock.Id, latch.Id, PortId.SetIn), Signal(clock.Id, latch.Id, PortId.ResetIn)));
+            Connections: new(Power(battery.Id, clock.Id), Signal(clock.Id, latch.Id, new PortId("SetIn")), Signal(clock.Id, latch.Id, new PortId("ResetIn"))));
         construction.Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle);
         var batteryNode = construction.Instances.Identities[battery.Id].Supply.Values.First().Node;
         var phases = Run(WorkshopActivationCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction), batteryNode, 480, []);
         Assert.All(phases, phase => Assert.Equal(SimulationMemoryPhase.Off, phase));
 
         // Control: the same source on SetIn alone turns the latch On at its first pulse.
-        var control = construction with { Connections = new(Power(battery.Id, clock.Id), Signal(clock.Id, latch.Id, PortId.SetIn)) };
+        var control = construction with { Connections = new(Power(battery.Id, clock.Id), Signal(clock.Id, latch.Id, new PortId("SetIn"))) };
         var transitions = new List<(ulong Tick, ActivationTransition Transition)>();
         var controlPhases = Run(WorkshopActivationCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, control), batteryNode, 480, transitions);
         Assert.Equal(SimulationMemoryPhase.Off, controlPhases[118]);
@@ -360,7 +363,7 @@ public sealed class StateLatchTests(NativeSceneFixture godot)
 
     private static ActivationNodeDeclaration Source(IPhysicsSceneDeclaration scene, ulong id) =>
         new(new(id), new(id), ActivationNodeKind.ContactSource, ActivationTestTicks.ContactId(scene, new(id)));
-    private static ActivationNodeDeclaration Memory(ulong id) => new(new(id), new(id), ActivationNodeKind.StateLatch, default);
+    private static ActivationNodeDeclaration Memory(ulong id) => new(new(id), new(id), ActivationNodeKind.Memory, default);
     // One impact inside tick `tick` (4 substeps per tick): ordinal (tick − 1) · 4 + substep.
     private static ContactTriggerRead Hit(IPhysicsSceneDeclaration scene, ActivationNodeDeclaration source, ulong tick, uint substep = 2) =>
         ActivationTestTicks.Hit(scene, source.Owner, (uint)((tick - 1) * 4 + substep));
@@ -372,7 +375,7 @@ public sealed class StateLatchTests(NativeSceneFixture godot)
     public void Network_RejectsUntypedOrForeignLatchEdges()
     {
         var source = new ActivationNodeDeclaration(new(1), new(1), ActivationNodeKind.ContactSource, new(9));
-        var latch = new ActivationNodeDeclaration(new(2), new(2), ActivationNodeKind.StateLatch, default);
+        var latch = new ActivationNodeDeclaration(new(2), new(2), ActivationNodeKind.Memory, default);
         var lamp = new ActivationNodeDeclaration(new(3), new(3), ActivationNodeKind.StickyFirstInput, default);
         _ = new ActivationNetwork([source, latch, lamp], [new(source.Id, latch.Id, PortRole.SetIn), new(source.Id, latch.Id, PortRole.ResetIn), new(source.Id, lamp.Id, PortRole.ActivationIn)]);
         Assert.Throws<ArgumentException>(() => new ActivationNetwork([source, latch], [new(source.Id, latch.Id, PortRole.ActivationIn)]));
@@ -390,7 +393,7 @@ public sealed class StateLatchTests(NativeSceneFixture godot)
         var latch = PlacedParts.Latch(new(2), 0, 0, 0, 0, 0, 0, 1);
         var gate = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("powered_gate"), new(3), 4, 0, 0, 0, 0, 0, 1);
         var routed = new WorkshopConstruction(new(1), WorkshopCadenceSettings.Default(), new(battery, latch, gate),
-            Connections: new(Power(battery.Id, latch.Id), new(latch.Id, PortId.Supply, gate.Id, PortId.PowerIn, WorkshopConnectionDomain.Electrical)));
+            Connections: new(Power(battery.Id, latch.Id), new(latch.Id, new PortId("Supply"), gate.Id, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical)));
         routed.Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle);
         var scene = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, routed, new(1, 2));
         Assert.Equal(latch.Id,Assert.Single(scene.SupplyGraph.Nodes.ToArray(),node=>node.Kind==SupplyNodeKind.Contact).Owner);
@@ -411,7 +414,7 @@ public sealed class StateLatchTests(NativeSceneFixture godot)
 
 
         // Memory without a supply compiles no route; a battery wired straight to the gate compiles one Direct route (Story 9R.3).
-        var unsupplied = routed with { Connections = new(new WorkshopConnection(latch.Id, PortId.Supply, gate.Id, PortId.PowerIn, WorkshopConnectionDomain.Electrical)) };
+        var unsupplied = routed with { Connections = new(new WorkshopConnection(latch.Id, new PortId("Supply"), gate.Id, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical)) };
         var unsuppliedScene=WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, unsupplied,new(1,2));
         Assert.False(TickControlComposition.Compose(unsuppliedScene.SupplyGraph,on,_=>true, PlacedParts.InitialElectrical(unsuppliedScene), PlacedParts.InitialStores(unsuppliedScene)).Supplied(0));
         var direct=routed with {Connections=new(Power(battery.Id,gate.Id))};
@@ -421,7 +424,7 @@ public sealed class StateLatchTests(NativeSceneFixture godot)
         // A Counter's supply contact compiles the same route kind: closed only while its committed value is reached.
         var counter = PlacedParts.Counter(new(4), 0, 3, 0, 0, 0, 0, 1, 3);
         var counted = new WorkshopConstruction(new(1), WorkshopCadenceSettings.Default(), new(battery, counter, gate),
-            Connections: new(Power(battery.Id, counter.Id), new(counter.Id, PortId.Supply, gate.Id, PortId.PowerIn, WorkshopConnectionDomain.Electrical)));
+            Connections: new(Power(battery.Id, counter.Id), new(counter.Id, new PortId("Supply"), gate.Id, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical)));
         counted.Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle);
         var countedScene=WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, counted,new(1,2));
         Assert.Equal(counter.Id,Assert.Single(countedScene.SupplyGraph.Nodes.ToArray(),node=>node.Kind==SupplyNodeKind.Contact).Owner);
@@ -442,8 +445,8 @@ public sealed class StateLatchTests(NativeSceneFixture godot)
         var construction = new WorkshopConstruction(new(1), WorkshopCadenceSettings.Default(),
             new(plain, batteryA, batteryB, latchA, latchB, gateA, gateB),
             Connections: new(Power(batteryA.Id, latchA.Id), Power(batteryB.Id, latchB.Id),
-                new(latchA.Id, PortId.Supply, gateA.Id, PortId.PowerIn, WorkshopConnectionDomain.Electrical),
-                new(latchB.Id, PortId.Supply, gateB.Id, PortId.PowerIn, WorkshopConnectionDomain.Electrical)));
+                new(latchA.Id, new PortId("Supply"), gateA.Id, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical),
+                new(latchB.Id, new PortId("Supply"), gateB.Id, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical)));
         construction.Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle);
         var scene = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction, new(1, 2));
         int PrismaticOf(GpuBodyId gate)=>Array.FindIndex(scene.Prismatics.ToArray(),joint=>joint.BodyA==gate);
@@ -480,8 +483,8 @@ public sealed class StateLatchTests(NativeSceneFixture godot)
         var counter = PlacedParts.Counter(new(3), 0, 3, 0, 0, 0, 0, 1, 2);
         var battery = PlacedParts.Battery(new(4), -6, 0, 0);
         var construction = new WorkshopConstruction(new(1), WorkshopCadenceSettings.Default(), new(clock, latch, counter, battery),
-            Connections: new(Power(battery.Id, clock.Id), Signal(clock.Id, latch.Id, PortId.SetIn),
-                Signal(clock.Id, counter.Id, PortId.ActivationIn)));
+            Connections: new(Power(battery.Id, clock.Id), Signal(clock.Id, latch.Id, new PortId("SetIn")),
+                Signal(clock.Id, counter.Id, new PortId("ActivationIn"))));
         var network = WorkshopActivationCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction);
         var state = new ActivationCheckpoint(network.Clear(), network.ClearTimers(), network.ClearMemory());
         var batteryNode = construction.Instances.Identities[battery.Id].Supply.Values.First().Node;
@@ -524,14 +527,14 @@ public sealed class StateLatchTests(NativeSceneFixture godot)
         var battery = PlacedParts.Battery(new(4), -5, 0, 0);
         var gate = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("powered_gate"), new(5), 4, 0, 0, 0, 0, 0, 1);
         var construction = new WorkshopConstruction(new(9), WorkshopCadenceSettings.Default(), new(setSwitch, resetSwitch, latch, battery, gate),
-            Connections: new(Signal(setSwitch.Id, latch.Id, PortId.SetIn), Signal(resetSwitch.Id, latch.Id, PortId.ResetIn),
-                Power(battery.Id, latch.Id), new(latch.Id, PortId.Supply, gate.Id, PortId.PowerIn, WorkshopConnectionDomain.Electrical)));
+            Connections: new(Signal(setSwitch.Id, latch.Id, new PortId("SetIn")), Signal(resetSwitch.Id, latch.Id, new PortId("ResetIn")),
+                Power(battery.Id, latch.Id), new(latch.Id, new PortId("Supply"), gate.Id, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical)));
         construction.Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle);
 
         var command = new WorkshopCommand(new(1), WorkshopCommandKind.Construct, new(1), default, CompiledSceneFixture.Compile(construction),
             Session: new RuntimeSessionId(1, 2), Cadence: new(1), Projection: new(1));
         var decoded = WorkshopWireFlatBuffers.DecodeCommand(WorkshopWireFlatBuffers.EncodeCommand(command)).Scene!;
-        Assert.Equal(ActivationNodeKind.StateLatch, decoded.Activation.Nodes.ToArray().Single(node => node.Owner == latch.Id).Kind);
+        Assert.Equal(ActivationNodeKind.Memory, decoded.Activation.Nodes.ToArray().Single(node => node.Owner == latch.Id).Kind);
         Assert.Equal(2, decoded.Activation.Edges.Length);
         Assert.Equal(2, decoded.Physics.SupplyGraph.Edges.Length);
 
@@ -560,7 +563,7 @@ public sealed class StateLatchTests(NativeSceneFixture godot)
     private static SimulationMemoryPhase[] Run(IActivationProgram network, SupplyNodeId battery, int ticks,
         List<(ulong Tick, ActivationTransition Transition)> transitions)
     {
-        var latchOwner = network.Nodes.ToArray().Single(node => node.Kind == ActivationNodeKind.StateLatch).Owner;
+        var latchOwner = network.Nodes.ToArray().Single(node => node.Kind == ActivationNodeKind.Memory).Owner;
         var state = new ActivationCheckpoint(network.Clear(), network.ClearTimers(), network.ClearMemory());
         var electrical = new SupplyOutputRead([new(battery, true, true)]);
         var phases = new SimulationMemoryPhase[ticks];
@@ -574,8 +577,8 @@ public sealed class StateLatchTests(NativeSceneFixture godot)
     }
 
     private static WorkshopConnection Signal(GpuBodyId source, GpuBodyId target, PortId input) =>
-        new(source, PortId.ActivationOut, target, input, WorkshopConnectionDomain.Activation);
+        new(source, new PortId("ActivationOut"), target, input, WorkshopConnectionDomain.Activation);
 
     private static WorkshopConnection Power(GpuBodyId source, GpuBodyId target) =>
-        new(source, PortId.Supply, target, PortId.PowerIn, WorkshopConnectionDomain.Electrical);
+        new(source, new PortId("Supply"), target, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical);
 }

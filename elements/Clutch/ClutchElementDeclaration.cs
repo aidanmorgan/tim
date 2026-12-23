@@ -8,12 +8,15 @@ using CuriousContraptions.Abstractions.Mechanical;
 namespace CuriousContraptions.Elements.Clutch;
 
 /// <summary>The Clutch (CAT-018, Story 11.2a): an electrically actuated rotary coupling between two finite-inertia +Z shafts.
-/// Electrical power supplied on <see cref="PortId.PowerIn"/> linearly closes the internal transmission over <c>close_seconds</c>
+/// Electrical power supplied on <c>PowerIn</c> linearly closes the internal transmission over <c>close_seconds</c>
 /// [0.05, 2.0] s; only when <see cref="TransmissionEngagementPhase.Engaged"/> does it couple input and output shafts (ratio +1).
 /// Supply loss immediately enters <see cref="TransmissionEngagementPhase.Opening"/> and uncouples the shafts while each retains its own
 /// angular momentum subject only to bearing friction (0.02 N·m).</summary>
 public sealed class ClutchElementDeclaration : IHingeElement, IMechanicalTransmissionElement, ISupplyElement, ISceneGeometryElement
 {
+    private static readonly PortId DriveIn = new("DriveIn");
+    private static readonly PortId Drive = new("Drive");
+    private static readonly PortId PowerIn = new("PowerIn");
     private const float ShaftMass = .25f;
     private const float ShaftRadius = .28f;
     private const float ShaftWidth = .13f;
@@ -68,15 +71,15 @@ public sealed class ClutchElementDeclaration : IHingeElement, IMechanicalTransmi
 
     public IReadOnlyList<PortDescriptor> Ports =>
     [
-        new(PortId.DriveIn, SimulationDomain.Mechanical, PortDirection.Input, PortRole.DriveIn, new("DriveIn", SocketGlyph.Text), null,
+        new(DriveIn, SimulationDomain.Mechanical, PortDirection.Input, PortRole.DriveIn, new("DriveIn"), null,
             new Vector3(-.65f, 0f, .55f), Vector3.UnitZ,
             Coordinate: new CoordinateReference(CoordinateKind.Revolute, 0), CoordinatePerRadian: 1f,
             MechanicalRim: new(new(0), new(-.65f, 0f, .495f), Quaternion.Identity, .28f, 1f)),
-        new(PortId.Drive, SimulationDomain.Mechanical, PortDirection.Output, PortRole.Drive, new("Drive", SocketGlyph.Text), null,
+        new(Drive, SimulationDomain.Mechanical, PortDirection.Output, PortRole.Drive, new("Drive"), null,
             new Vector3(.65f, 0f, .55f), Vector3.UnitZ,
             Coordinate: new CoordinateReference(CoordinateKind.Revolute, 1), CoordinatePerRadian: 1f,
             MechanicalRim: new(new(0), new(.65f, 0f, .495f), Quaternion.Identity, .28f, 1f)),
-        new(PortId.PowerIn, SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("PowerIn", SocketGlyph.Text), null,
+        new(PowerIn, SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("PowerIn"), null,
             new Vector3(0f, -.35f, .5f), Vector3.UnitZ)
     ];
 
@@ -148,5 +151,5 @@ public sealed class ClutchElementDeclaration : IHingeElement, IMechanicalTransmi
 
     public SupplyGraphDescriptor SupplyGraph => new(
         [new SupplyConsumerDescriptor(new("consumer"), [new SupplyTransmissionTarget(CouplingId)])], [],
-        [new(PortId.PowerIn, new(new("consumer"), SupplyTerminal.PowerIn))]);
+        [new(PowerIn, new(new("consumer"), SupplyTerminal.PowerIn))]);
 }

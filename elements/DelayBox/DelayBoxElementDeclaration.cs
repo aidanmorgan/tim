@@ -9,6 +9,8 @@ namespace CuriousContraptions.Elements.DelayBox;
 /// output once. The duration is a typed parameter with the runtime's default and admitted range.</summary>
 public sealed class DelayBoxElementDeclaration : ISignalElement, ISceneGeometryElement
 {
+    private static readonly PortId ActivationIn = new("ActivationIn");
+    private static readonly PortId ActivationOut = new("ActivationOut");
     public ElementPresentation Presentation => new(.9f, PresentationAxes.None,
         [
             new("Visual/CountdownHand", PresentationProperty.LocalRotationZ, PresentationDriver.CommittedTimerProgress, PresentationValueMapping.Identity, 0f, -6.2831855f, PresentationCurve.Linear, 0f, PresentationOverlap.Replace, 0f, SignalNode: new("signal")),
@@ -35,8 +37,8 @@ public sealed class DelayBoxElementDeclaration : ISignalElement, ISceneGeometryE
 
     public IReadOnlyList<PortDescriptor> Ports =>
     [
-        new(PortId.ActivationIn, SimulationDomain.Signal, PortDirection.Input, PortRole.ActivationIn, new("ActivationIn", SocketGlyph.Text), PortSignalKind.Pulse, new Vector3(-.72f, 0f, 0f), -Vector3.UnitX),
-        new(PortId.ActivationOut, SimulationDomain.Signal, PortDirection.Output, PortRole.ActivationOut, new("ActivationOut", SocketGlyph.Text), PortSignalKind.Pulse, new Vector3(.72f, 0f, 0f), Vector3.UnitX)
+        new(ActivationIn, SimulationDomain.Signal, PortDirection.Input, PortRole.ActivationIn, new("ActivationIn"), PortSignalKind.Pulse, new Vector3(-.72f, 0f, 0f), -Vector3.UnitX),
+        new(ActivationOut, SimulationDomain.Signal, PortDirection.Output, PortRole.ActivationOut, new("ActivationOut"), PortSignalKind.Pulse, new Vector3(.72f, 0f, 0f), Vector3.UnitX)
     ];
 
     public IReadOnlyList<SceneBodyGeometry> SceneBodies =>
@@ -53,7 +55,7 @@ public sealed class DelayBoxElementDeclaration : ISignalElement, ISceneGeometryE
     public IReadOnlyList<SignalEdge> SignalEdges => [];
     public IReadOnlyList<SignalPortBinding> SignalPorts =>
     [
-        new(PortId.ActivationIn, new(new("signal"), SignalTerminal.Input)),
-        new(PortId.ActivationOut, new(new("signal"), SignalTerminal.Output))
+        new(ActivationIn, new(new("signal"), SignalTerminal.Input)),
+        new(ActivationOut, new(new("signal"), SignalTerminal.Output))
     ];
 }

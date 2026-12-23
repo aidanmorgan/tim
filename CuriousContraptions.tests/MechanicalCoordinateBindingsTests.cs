@@ -81,17 +81,17 @@ public sealed class MechanicalCoordinateBindingsTests
                 SupplyGraph = new(
                     [new SupplyConsumerDescriptor(new("consumer"), [new SupplyDriveTarget(new(CoordinateKind.Revolute, 1))])],
                     [],
-                    [new(PortId.PowerIn, new(new("consumer"), SupplyTerminal.PowerIn))])
+                    [new(new PortId("PowerIn"), new(new("consumer"), SupplyTerminal.PowerIn))])
             },
             Footprint = new ElementFootprint(Bodies: 4, MovingBodies: 3, PrismaticConstraints: 1, RevoluteConstraints: 2),
             Mechanical = mixedMechanical,
             Ports =
             [
                 new PortDescriptor(
-                    Id: PortId.PowerIn,
+                    Id: new PortId("PowerIn"),
                     Domain: SimulationDomain.Electrical,
                     Direction: PortDirection.Input,
-                    Role: PortRole.PowerIn, Presentation: new("PowerIn", SocketGlyph.Text),
+                    Role: PortRole.PowerIn, Presentation: new("PowerIn"),
                     Signal: null,
                     LocalPosition: new Vector3(-0.55f, 0f, 0f),
                     Normal: -Vector3.UnitX),
@@ -99,7 +99,7 @@ public sealed class MechanicalCoordinateBindingsTests
                     Id: new PortId("mech_drive"),
                     Domain: SimulationDomain.Mechanical,
                     Direction: PortDirection.Output,
-                    Role: PortRole.Drive, Presentation: new("Drive", SocketGlyph.Text),
+                    Role: PortRole.Drive, Presentation: new("Drive"),
                     Signal: null,
                     LocalPosition: Vector3.Zero,
                     Normal: Vector3.UnitZ,
@@ -138,7 +138,7 @@ public sealed class MechanicalCoordinateBindingsTests
                     Id: new PortId("mech_in"),
                     Domain: SimulationDomain.Mechanical,
                     Direction: PortDirection.Input,
-                    Role: PortRole.DriveIn, Presentation: new("DriveIn", SocketGlyph.Text),
+                    Role: PortRole.DriveIn, Presentation: new("DriveIn"),
                     Signal: null,
                     LocalPosition: Vector3.Zero,
                     Normal: Vector3.UnitZ,
@@ -318,7 +318,7 @@ public sealed class MechanicalCoordinateBindingsTests
             Id: new PortId("bad_slider_mech"),
             Domain: SimulationDomain.Mechanical,
             Direction: PortDirection.Output,
-            Role: PortRole.Drive, Presentation: new("Drive", SocketGlyph.Text),
+            Role: PortRole.Drive, Presentation: new("Drive"),
             Signal: null,
             LocalPosition: Vector3.Zero,
             Normal: Vector3.UnitZ,
@@ -342,7 +342,7 @@ public sealed class MechanicalCoordinateBindingsTests
             Id: new PortId("out_of_range_mech"),
             Domain: SimulationDomain.Mechanical,
             Direction: PortDirection.Output,
-            Role: PortRole.Drive, Presentation: new("Drive", SocketGlyph.Text),
+            Role: PortRole.Drive, Presentation: new("Drive"),
             Signal: null,
             LocalPosition: Vector3.Zero,
             Normal: Vector3.UnitZ,
@@ -376,7 +376,7 @@ public sealed class MechanicalCoordinateBindingsTests
             Id: new PortId("no_hinges_mech"),
             Domain: SimulationDomain.Mechanical,
             Direction: PortDirection.Output,
-            Role: PortRole.Drive, Presentation: new("Drive", SocketGlyph.Text),
+            Role: PortRole.Drive, Presentation: new("Drive"),
             Signal: null,
             LocalPosition: Vector3.Zero,
             Normal: Vector3.UnitZ,
@@ -397,7 +397,7 @@ public sealed class MechanicalCoordinateBindingsTests
             Id: new PortId("null_coord_mech"),
             Domain: SimulationDomain.Mechanical,
             Direction: PortDirection.Output,
-            Role: PortRole.Drive, Presentation: new("Drive", SocketGlyph.Text),
+            Role: PortRole.Drive, Presentation: new("Drive"),
             Signal: null,
             LocalPosition: Vector3.Zero,
             Normal: Vector3.UnitZ,
@@ -421,7 +421,7 @@ public sealed class MechanicalCoordinateBindingsTests
             Id: new PortId("zero_ratio_mech"),
             Domain: SimulationDomain.Mechanical,
             Direction: PortDirection.Output,
-            Role: PortRole.Drive, Presentation: new("Drive", SocketGlyph.Text),
+            Role: PortRole.Drive, Presentation: new("Drive"),
             Signal: null,
             LocalPosition: Vector3.Zero,
             Normal: Vector3.UnitZ,
@@ -445,7 +445,7 @@ public sealed class MechanicalCoordinateBindingsTests
             Id: new PortId("bad_signal"),
             Domain: SimulationDomain.Signal,
             Direction: PortDirection.Output,
-            Role: PortRole.ActivationOut, Presentation: new("ActivationOut", SocketGlyph.Text),
+            Role: PortRole.ActivationOut, Presentation: new("ActivationOut"),
             Signal: PortSignalKind.Pulse,
             LocalPosition: Vector3.Zero,
             Normal: Vector3.UnitZ,
@@ -488,13 +488,13 @@ public sealed class MechanicalCoordinateBindingsTests
         Assert.Equal(WorkshopEditRejection.InvalidConnection, ex1.Reason);
 
         // 2. Cross-domain: Drive to Electrical PowerIn
-        var crossDomain = new WorkshopConnection(driver1.Id, new PortId("mech_drive"), driver2.Id, PortId.PowerIn, WorkshopConnectionDomain.Mechanical);
+        var crossDomain = new WorkshopConnection(driver1.Id, new PortId("mech_drive"), driver2.Id, new PortId("PowerIn"), WorkshopConnectionDomain.Mechanical);
         var ex2 = Assert.Throws<WorkshopEditRejectedException>(() =>
             new WorkshopConstruction(new(1), WorkshopCadenceSettings.Default(), new([driver1, driver2]), Connections: new([crossDomain])).Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
         Assert.Equal(WorkshopEditRejection.InvalidConnection, ex2.Reason);
 
         // 3. Self-connection: driver1 connecting to driver1
-        var selfConn = new WorkshopConnection(driver1.Id, new PortId("mech_drive"), driver1.Id, PortId.PowerIn, WorkshopConnectionDomain.Mechanical);
+        var selfConn = new WorkshopConnection(driver1.Id, new PortId("mech_drive"), driver1.Id, new PortId("PowerIn"), WorkshopConnectionDomain.Mechanical);
         var ex3 = Assert.Throws<WorkshopEditRejectedException>(() =>
             new WorkshopConstruction(new(1), WorkshopCadenceSettings.Default(), new([driver1]), Connections: new([selfConn])).Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
         Assert.Equal(WorkshopEditRejection.InvalidConnection, ex3.Reason);
@@ -520,7 +520,7 @@ public sealed class MechanicalCoordinateBindingsTests
             Id: new PortId("mech_drive"),
             Domain: SimulationDomain.Mechanical,
             Direction: PortDirection.Output,
-            Role: PortRole.Drive, Presentation: new("Drive", SocketGlyph.Text),
+            Role: PortRole.Drive, Presentation: new("Drive"),
             Signal: null,
             LocalPosition: Vector3.Zero,
             Normal: Vector3.UnitZ,
@@ -531,7 +531,7 @@ public sealed class MechanicalCoordinateBindingsTests
             Id: new PortId("mech_in"),
             Domain: SimulationDomain.Mechanical,
             Direction: PortDirection.Input,
-            Role: PortRole.DriveIn, Presentation: new("DriveIn", SocketGlyph.Text),
+            Role: PortRole.DriveIn, Presentation: new("DriveIn"),
             Signal: null,
             LocalPosition: Vector3.Zero,
             Normal: Vector3.UnitZ,
@@ -571,7 +571,7 @@ public sealed class MechanicalCoordinateBindingsTests
         var driver = WorkshopInput.Generic(RuntimeTestServices.Bundle, driverPart, new(2), 3, 4, 0, 0, 0, 0, 1);
         var driven = WorkshopInput.Generic(RuntimeTestServices.Bundle, drivenPart, new(3), 6, 4, 0, 0, 0, 0, 1);
 
-        var powerWire = new WorkshopConnection(battery.Id, PortId.Supply, driver.Id, PortId.PowerIn, WorkshopConnectionDomain.Electrical);
+        var powerWire = new WorkshopConnection(battery.Id, new PortId("Supply"), driver.Id, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical);
         var mechWire = new WorkshopConnection(driver.Id, new PortId("mech_drive"), driven.Id, new PortId("mech_in"), WorkshopConnectionDomain.Mechanical);
 
         var construction = new WorkshopConstruction(
@@ -610,7 +610,7 @@ public sealed class MechanicalCoordinateBindingsTests
             Id: new PortId("mech_drive"),
             Domain: SimulationDomain.Mechanical,
             Direction: PortDirection.Output,
-            Role: PortRole.Drive, Presentation: new("Drive", SocketGlyph.Text),
+            Role: PortRole.Drive, Presentation: new("Drive"),
             Signal: null,
             LocalPosition: Vector3.Zero,
             Normal: Vector3.UnitZ,
@@ -622,7 +622,7 @@ public sealed class MechanicalCoordinateBindingsTests
             Id: new PortId("mech_in"),
             Domain: SimulationDomain.Mechanical,
             Direction: PortDirection.Input,
-            Role: PortRole.DriveIn, Presentation: new("DriveIn", SocketGlyph.Text),
+            Role: PortRole.DriveIn, Presentation: new("DriveIn"),
             Signal: null,
             LocalPosition: Vector3.Zero,
             Normal: Vector3.UnitZ,
@@ -662,7 +662,7 @@ public sealed class MechanicalCoordinateBindingsTests
         var driver = WorkshopInput.Generic(RuntimeTestServices.Bundle, driverPart, new(2), 3, 4, 0, 0, 0, 0, 1);
         var driven = WorkshopInput.Generic(RuntimeTestServices.Bundle, drivenPart, new(3), 6, 4, 0, 0, 0, 0, 1);
 
-        var powerWire = new WorkshopConnection(battery.Id, PortId.Supply, driver.Id, PortId.PowerIn, WorkshopConnectionDomain.Electrical);
+        var powerWire = new WorkshopConnection(battery.Id, new PortId("Supply"), driver.Id, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical);
         var mechWire = new WorkshopConnection(driver.Id, new PortId("mech_drive"), driven.Id, new PortId("mech_in"), WorkshopConnectionDomain.Mechanical);
 
         var construction = new WorkshopConstruction(
@@ -794,7 +794,7 @@ public sealed class MechanicalCoordinateBindingsTests
         }
         var source = Place(MixedDriverPart, new(2), new(0, 4, 0));
         var target = Place(DrivenPart, new(3), new(4, 4, 0));
-        var links = new WorkshopConnections(new WorkshopConnection(battery.Id, PortId.Supply, source.Id, PortId.PowerIn, WorkshopConnectionDomain.Electrical));
+        var links = new WorkshopConnections(new WorkshopConnection(battery.Id, new PortId("Supply"), source.Id, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical));
         if (connected) links = links.With(new(source.Id, MechanicalOutput, target.Id, MechanicalInput, WorkshopConnectionDomain.Mechanical));
         var construction = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(),
             reorder ? new(target, source, battery) : new(battery, source, target), Connections: links);

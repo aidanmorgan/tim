@@ -82,10 +82,10 @@ internal sealed partial class WorkshopPhysicsEngine
     /// <summary>The gather's enabled, flowing sources in slot order, each with its branches' run of <see cref="_airflowBranches"/>.</summary>
     private readonly List<(int Source, int Start, int Count)> _airflowSourceRanges = [];
 
-    /// <summary>One sample inside a source's cone, awaiting the source's batched line-of-sight cast: receiver <c>Receiver</c>'s sample
-    /// (<c>Capture</c> −1) or rotary capture <c>Capture</c>'s (<c>Receiver</c> −1), at world <c>Point</c>, its declaration at
+    /// <summary>One sample inside a source's cone, awaiting the source's batched line-of-sight cast: airflow receiver
+    /// <c>ReceiverIndex</c>'s sample (<c>Capture</c> −1) or rotary capture <c>Capture</c>'s (<c>ReceiverIndex</c> −1), at world <c>Point</c>, its declaration at
     /// <c>SampleOffset</c>.</summary>
-    private readonly record struct AirflowSampleHit(int Receiver, int Capture, int SampleOffset, Vector3 Point);
+    private readonly record struct AirflowSampleHit(int ReceiverIndex, int Capture, int SampleOffset, Vector3 Point);
     private readonly List<AirflowSampleHit> _airflowHits = [];
     private readonly List<(Vector3 From, Vector3 To)> _airflowSegments = [];
     private readonly QueryResults<SegmentCrossing> _airflowCrossings = new();
@@ -167,7 +167,7 @@ internal sealed partial class WorkshopPhysicsEngine
             {
                 var hit = _airflowHits[i];
                 if (AirflowBlocked(world, layout, row, hit, _airflowCrossings.Of(i))) continue;
-                if (hit.Receiver >= 0) AddReceiverBranch(world, row, source, frame, hit, axis, flow, pressure, seconds);
+                if (hit.ReceiverIndex >= 0) AddReceiverBranch(world, row, source, frame, hit, axis, flow, pressure, seconds);
                 else AddRotaryBranch(world, row, source, frame, hit, axis, flow, pressure, seconds);
             }
             _airflowSourceRanges.Add((source, start, _airflowBranches.Count - start));
@@ -222,7 +222,7 @@ internal sealed partial class WorkshopPhysicsEngine
     private void AddReceiverBranch(ReadOnlySpan<byte> world, ReadOnlySpan<byte> sourceRow, int source, SimBody frame, AirflowSampleHit hit,
         Vector3 axis, float flow, float pressure, float seconds)
     {
-        var body = _colliderPool[_receiverCollider[hit.Receiver]].Body;
+        var body = _colliderPool[_receiverCollider[hit.ReceiverIndex]].Body;
         var speed = ConicalAirflow.RelativeSpeed(hit.Point, axis, body.CentreOfMass, body.LinearVelocity,
             body.AngularVelocity, frame.CentreOfMass, frame.LinearVelocity, frame.AngularVelocity);
         var impulse = ConicalAirflow.Impulse(ReadF32(sourceRow, PhysicsGpuAbi.AirflowForceOffset),
@@ -255,7 +255,7 @@ internal sealed partial class WorkshopPhysicsEngine
     private bool AirflowBlocked(ReadOnlySpan<byte> world, PhysicsWorldLayout layout, ReadOnlySpan<byte> sourceRow, AirflowSampleHit hit,
         ReadOnlySpan<SegmentCrossing> crossings)
     {
-        var receiver = hit.Receiver >= 0 ? _receiverCollider[hit.Receiver] : -1;
+        var receiver = hit.ReceiverIndex >= 0 ? _receiverCollider[hit.ReceiverIndex] : -1;
         var (captureFirst, captureCount) = (0, 0);
         if (hit.Capture >= 0)
         {

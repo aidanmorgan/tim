@@ -641,7 +641,11 @@ public static class BundleValidator
             }
             Defined(path + ".Role", port.Role);
             Text(path + ".Presentation.Label", port.Presentation.Label);
-            Defined(path + ".Presentation.Glyph", port.Presentation.Glyph);
+            if (port.Presentation.GlyphPath is { } glyph)
+            {
+                Text(path + ".Presentation.GlyphPath", glyph);
+                Resource(path + ".Presentation.GlyphPath", glyph);
+            }
             Defined(path + ".Domain", port.Domain);
             Defined(path + ".Direction", port.Direction);
             if (port.Signal is { } signal) Defined(path + ".Signal", signal);

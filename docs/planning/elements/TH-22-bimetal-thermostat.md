@@ -39,7 +39,7 @@ Follows the delivered Hold timer for the switched supply path (`PowerIn` and `Su
 - **Thermal node** (T2). `strip` on body 0: 4.8 J/K (0.05 kg of copper at 96 J/(kg·K)); ambient conductance 0.16 W/K (2.5 × 0.064 m²); face `col_base`, 64 W/K.
 - **Expansion binding** (T6). Node `strip` → slider 0: x₀ = k·(T − 288 K) with k = 0.005 m/K × the `strip` option index (the delivered product value, `MechanicalValue.Multiply`, `CuriousContraptions.Abstractions/MechanicalContractValues.cs:173`); stiffness 200 N/m; force limit 5 N.
 - **Supply.** One contact node `contact`, closed while slider 0 is at its upper endpoint (`PrismaticContactControl`, `CuriousContraptions.Abstractions/SignalContactControl.cs:13`) and released only after the tip has retreated a declared 0.012 m (release travel; section 3, C2). No node rating, as the Hold timer's.
-- **Ports.** `PortId.PowerIn` (Electrical, Input, `PortRole.PowerIn`) at (−0.15, 0.05, 0) facing −X; `PortId.Supply` (Electrical, Output, `PortRole.Supply`) at (0.15, 0.05, 0) facing +X. No signal port.
+- **Ports.** `PowerIn` (Electrical, Input, `PortRole.PowerIn`) at (−0.15, 0.05, 0) facing −X; `Supply` (Electrical, Output, `PortRole.Supply`) at (0.15, 0.05, 0) facing +X. No signal port.
 - **Parameters.**
 
   | Name | Kind | Unit | Default | Options | Editor policy |

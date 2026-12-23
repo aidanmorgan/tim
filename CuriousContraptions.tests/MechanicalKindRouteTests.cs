@@ -233,14 +233,14 @@ public sealed class MechanicalKindRouteTests
         if (supply == FanIntegrationTests.Supply.Electrical)
         {
             parts.Add(PlacedParts.Battery(new(3), -6, 5, 0));
-            if (paid) links.Add(new(new(3), PortId.Supply, fan.Id, PortId.PowerIn, WorkshopConnectionDomain.Electrical));
+            if (paid) links.Add(new(new(3), new PortId("Supply"), fan.Id, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical));
         }
         if (supply == FanIntegrationTests.Supply.Shaft)
         {
             parts.Add(Part("motor", 4, -3, 5));
             parts.Add(PlacedParts.Battery(new(5), -7, 9, 0));
-            links.Add(new(new(5), PortId.Supply, new(4), PortId.PowerIn, WorkshopConnectionDomain.Electrical));
-            if (paid) links.Add(new(new(4), PortId.Drive, fan.Id, PortId.DriveIn, WorkshopConnectionDomain.Mechanical));
+            links.Add(new(new(5), new PortId("Supply"), new(4), new PortId("PowerIn"), WorkshopConnectionDomain.Electrical));
+            if (paid) links.Add(new(new(4), new PortId("Drive"), fan.Id, new PortId("DriveIn"), WorkshopConnectionDomain.Mechanical));
         }
         var construction = TennisBallTests.Scene(parts.ToArray()) with { Connections = new(links.ToArray()) };
         await using var h = await WorkshopIntegrationHarness.Initialized(construction.Settings);
@@ -284,7 +284,7 @@ public sealed class MechanicalKindRouteTests
     /// <summary>The bodies the selector selects, by both membership paths, which must agree.</summary>
     private static ulong[] Selected(TargetSelector selector, ulong interactionTarget, params WorkshopGenericInstance[] parts)
     {
-        var puzzle = new WorkshopPuzzle(new("test"), WorkshopPlacementMode.Manual, new(1f), default, 0, default, default, default, default,
+        var puzzle = new WorkshopPuzzle(new("test"), WorkshopPlacementMode.Manual, new(1f), default, default, default, default, default,
             InteractionTarget: new GpuBodyId(interactionTarget));
         var instances = new WorkshopInstances(parts.Cast<IWorkshopInstance>().ToArray());
         var targets = WorkshopPhysicsCompiler.ResolveTarget(selector, puzzle, instances);

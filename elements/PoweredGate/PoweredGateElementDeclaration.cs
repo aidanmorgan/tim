@@ -13,6 +13,7 @@ namespace CuriousContraptions.Elements.PoweredGate;
 /// indicator spheres. The 0.78 m collars are not yet solid: they need a ring kind (engine-hollow-shapes).</summary>
 public sealed class PoweredGateElementDeclaration : ISliderElement, ISupplyElement, ISceneGeometryElement
 {
+    private static readonly PortId PowerIn = new("PowerIn");
     public ElementPresentation Presentation => new(1.5f, PresentationAxes.None,
         [
             new("Visual/Visual_Indicator", PresentationProperty.AlbedoRed, PresentationDriver.CommittedActuatorState, PresentationValueMapping.StateValues, 0f, 1f, PresentationCurve.Linear, 0f, PresentationOverlap.Replace, 0f, Actuator: new(CoordinateKind.Prismatic, 0), StateValues: new(85f / 255f, 247f / 255f, 232f / 255f)),
@@ -35,7 +36,7 @@ public sealed class PoweredGateElementDeclaration : ISliderElement, ISupplyEleme
 
     public IReadOnlyList<PortDescriptor> Ports =>
     [
-        new(PortId.PowerIn, SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("PowerIn", SocketGlyph.Text), null, new Vector3(0f, 1.65f, .92f), Vector3.UnitZ)
+        new(PowerIn, SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("PowerIn"), null, new Vector3(0f, 1.65f, .92f), Vector3.UnitZ)
     ];
 
     /// <summary>The frame and the blade both take the gate's documented contact material (CAT-051 §2): restitution 0.1, friction 0.3,
@@ -85,5 +86,5 @@ public sealed class PoweredGateElementDeclaration : ISliderElement, ISupplyEleme
 
     public SupplyGraphDescriptor SupplyGraph => new(
         [new SupplyConsumerDescriptor(new("consumer"), [new SupplyDriveTarget(new(CoordinateKind.Prismatic, 0))])], [],
-        [new(PortId.PowerIn, new(new("consumer"), SupplyTerminal.PowerIn))]);
+        [new(PowerIn, new(new("consumer"), SupplyTerminal.PowerIn))]);
 }

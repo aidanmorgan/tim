@@ -174,7 +174,7 @@ internal static class WorkshopSavePrevalidation
         var minimumGoalSeconds = p.GoalDelay;
         if (precision < 0f || precision > 1f || !GoalRoute.AdmitsMinimumDuration(new(minimumGoalSeconds)))
             throw Refuse(WorkshopSaveRejection.OutOfRange, "The saved puzzle precision or goal delay is outside its range.");
-        if (p.InventoryPart is { } inventory) Element(inventory, elements, "The saved puzzle's inventory");
+        for (var i = 0; i < p.InventoryLength; i++) Element(p.Inventory(i)!.Value.Part, elements, $"The saved puzzle's inventory row {i}");
         CheckGoal(p, goalRoute);
     }
 

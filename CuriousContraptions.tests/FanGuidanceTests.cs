@@ -77,7 +77,7 @@ public sealed class FanGuidanceTests
         var striker = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("ball"), new(4), -4, 3, 0, 0, 0, 0, 1);
         var construction = TennisBallTests.Scene(fan, cargo, trigger, striker);
         if (connected) construction = construction with { Connections = new(new WorkshopConnection(
-            trigger.Id, PortId.ActivationOut, fan.Id, PortId.ActivationIn, WorkshopConnectionDomain.Activation)) };
+            trigger.Id, new PortId("ActivationOut"), fan.Id, new PortId("ActivationIn"), WorkshopConnectionDomain.Activation)) };
         await using var h = await WorkshopIntegrationHarness.Running(construction);
         var occurred = false;
         for (var tick = 0; tick < 120; tick++)
@@ -148,7 +148,7 @@ public sealed class FanGuidanceTests
         if (control != Control.NoBattery)
         {
             parts.Add(battery);
-            connections = new(new WorkshopConnection(battery.Id, PortId.Supply, fan.Id, PortId.PowerIn, WorkshopConnectionDomain.Electrical));
+            connections = new(new WorkshopConnection(battery.Id, new PortId("Supply"), fan.Id, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical));
         }
         if (control == Control.SolidWall)
             parts.Add(WorkshopInput.Generic(RuntimeTestServices.Bundle, new("wall"), new(5), 1, 5, 0,

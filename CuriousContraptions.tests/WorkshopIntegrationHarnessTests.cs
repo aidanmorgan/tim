@@ -157,7 +157,7 @@ public sealed class WorkshopIntegrationHarnessTests
         var gate = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("powered_gate"), new(1), 0, 3, 0, 0, 0, 0, 1);
         var battery = PlacedParts.Battery(new(2), 3, 3, 0);
         return new(new(2), settings, new(gate, battery), Connections: wired
-            ? new(new WorkshopConnection(battery.Id, PortId.Supply, gate.Id, PortId.PowerIn, WorkshopConnectionDomain.Electrical)) : new());
+            ? new(new WorkshopConnection(battery.Id, new PortId("Supply"), gate.Id, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical)) : new());
     }
 
     [Theory]
@@ -234,7 +234,7 @@ public sealed class WorkshopIntegrationHarnessTests
         var invalid = harness.Construction with
         {
             Revision = new(harness.Construction.Revision.Value + 1),
-            Connections = new(new WorkshopConnection(new(2), PortId.Supply, new(999), PortId.PowerIn,
+            Connections = new(new WorkshopConnection(new(2), new PortId("Supply"), new(999), new PortId("PowerIn"),
                 WorkshopConnectionDomain.Electrical))
         };
         var refusal = await Assert.ThrowsAsync<WorkshopEditRejectedException>(() => harness.Execute(WorkshopCommandKind.Construct, invalid));
@@ -705,7 +705,7 @@ public sealed class WorkshopIntegrationStartupTests(NativeSceneFixture godot)
             await Place(new("battery"), new(-4, 3, 0));
             var cannon = Assert.IsType<WorkshopGenericInstance>(scene.World.Construction.Instances[0]);
             var battery = scene.World.Construction.Instances[1];
-            await scene.ChangeConnectionAsync(new(battery.Id, PortId.Supply, cannon.Id, PortId.PowerIn, WorkshopConnectionDomain.Electrical), true);
+            await scene.ChangeConnectionAsync(new(battery.Id, new PortId("Supply"), cannon.Id, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical), true);
             var parameters = cannon.Parameters.ToDictionary();
             parameters[new("capacity")] = 60f;
             await scene.ApplyDeclaredParametersAsync(cannon.Id, new(parameters));
@@ -836,7 +836,7 @@ public sealed class WorkshopIntegrationStartupTests(NativeSceneFixture godot)
             var a = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("rope_anchor"), new(1), 0, 6, -.18f, 0, 0, 0, 1);
             var b = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("rope_anchor"), new(2), 0, 3, -.18f, 0, 0, 0, 1);
             var construction = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(), new(a, b),
-                Connections: new(WorkshopConnections.MeasureRope(RuntimeTestServices.Core.Supply, new(a, b), a.Id, b.Id, PortId.Tie, PortId.Tie)));
+                Connections: new(WorkshopConnections.MeasureRope(RuntimeTestServices.Core.Supply, new(a, b), a.Id, b.Id, new PortId("Tie"), new PortId("Tie"))));
             await scene.World.ReplaceConstruction(construction);
             var compiled = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction, new(1, 2));
             var span = Assert.Single(compiled.TensileSpans.ToArray());
@@ -895,11 +895,11 @@ public sealed class WorkshopIntegrationStartupTests(NativeSceneFixture godot)
             var b = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("rope_anchor"), new(3), 4, 6, -.18f, 0, 0, 0, 1);
             var instances = new WorkshopInstances(a, pulley, b);
             var conn1 = reversed
-                ? WorkshopConnections.MeasureRope(RuntimeTestServices.Core.Supply, instances, pulley.Id, a.Id, PortId.Tie, PortId.Tie)
-                : WorkshopConnections.MeasureRope(RuntimeTestServices.Core.Supply, instances, a.Id, pulley.Id, PortId.Tie, PortId.Tie);
+                ? WorkshopConnections.MeasureRope(RuntimeTestServices.Core.Supply, instances, pulley.Id, a.Id, new PortId("Tie"), new PortId("Tie"))
+                : WorkshopConnections.MeasureRope(RuntimeTestServices.Core.Supply, instances, a.Id, pulley.Id, new PortId("Tie"), new PortId("Tie"));
             var conn2 = reversed
-                ? WorkshopConnections.MeasureRope(RuntimeTestServices.Core.Supply, instances, b.Id, pulley.Id, PortId.Tie, PortId.Tie)
-                : WorkshopConnections.MeasureRope(RuntimeTestServices.Core.Supply, instances, pulley.Id, b.Id, PortId.Tie, PortId.Tie);
+                ? WorkshopConnections.MeasureRope(RuntimeTestServices.Core.Supply, instances, b.Id, pulley.Id, new PortId("Tie"), new PortId("Tie"))
+                : WorkshopConnections.MeasureRope(RuntimeTestServices.Core.Supply, instances, pulley.Id, b.Id, new PortId("Tie"), new PortId("Tie"));
             var construction = new WorkshopConstruction(new(3), WorkshopCadenceSettings.Default(), instances,
                 Connections: new([conn1, conn2]));
             await scene.World.ReplaceConstruction(construction);
@@ -939,7 +939,7 @@ public sealed class WorkshopIntegrationStartupTests(NativeSceneFixture godot)
             var anchor = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("rope_anchor"), new(1), 0, 6, -.18f, 0, 0, 0, 1);
             var weight = WeightTests.Placed(2, 1, 2, 0, 4);
             await scene.World.ReplaceConstruction(new(new(2), WorkshopCadenceSettings.Default(), new(anchor, weight)));
-            await scene.ChangeConnectionAsync(new(anchor.Id, PortId.Tie, weight.Id, PortId.Tie, WorkshopConnectionDomain.Rope), true);
+            await scene.ChangeConnectionAsync(new(anchor.Id, new PortId("Tie"), weight.Id, new PortId("Tie"), WorkshopConnectionDomain.Rope), true);
             var link = Assert.Single(scene.World.Construction.Connections);
             void Frame() { scene.World._Process(0); scene._Process(0); }
             Frame();
@@ -1023,7 +1023,7 @@ public sealed class WorkshopIntegrationStartupTests(NativeSceneFixture godot)
             var anchor = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("rope_anchor"), new(1), 0, 6, -.18f, 0, 0, 0, 1);
             var weight = WeightTests.Placed(2, 0, 2, 0, 4);
             await scene.World.ReplaceConstruction(new(new(2), WorkshopCadenceSettings.Default(), new(anchor, weight)));
-            var request = new WorkshopConnection(anchor.Id, PortId.Tie, weight.Id, PortId.Tie, WorkshopConnectionDomain.Rope);
+            var request = new WorkshopConnection(anchor.Id, new PortId("Tie"), weight.Id, new PortId("Tie"), WorkshopConnectionDomain.Rope);
             await scene.ChangeConnectionAsync(request, true);
             var connected = Assert.Single(scene.World.Construction.Connections);
             // Anchor eye is y=6; the four-kilogram load eye is y=2+0.57710344.
@@ -1188,7 +1188,7 @@ public sealed class WorkshopIntegrationStartupTests(NativeSceneFixture godot)
             Assert.Equal(0, Assert.IsType<WorkshopGenericInstance>(scene.World.Construction.Instances[1]).Parameters[new("enabled")]);
             await scene.UndoAsync();
             Assert.Equal(1, Assert.IsType<WorkshopGenericInstance>(scene.World.Construction.Instances[1]).Parameters[new("enabled")]);
-            var link = new WorkshopConnection(source.Id, PortId.Supply, instances[0].Id, PortId.PowerIn, WorkshopConnectionDomain.Electrical);
+            var link = new WorkshopConnection(source.Id, new PortId("Supply"), instances[0].Id, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical);
             await scene.ChangeConnectionAsync(link, true);
             Assert.Single(scene.World.Construction.Connections);
             await scene.ChangeConnectionAsync(link, false);

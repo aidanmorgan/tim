@@ -240,7 +240,7 @@ public sealed class BundleValidatorTests
                 Electrical = new(
                     new SupplyGraphDescriptor(
                         [new SupplyConsumerDescriptor(new("consumer"), targets)], [],
-                        [new(PortId.PowerIn, new(new("consumer"), SupplyTerminal.PowerIn))]))
+                        [new(new PortId("PowerIn"), new(new("consumer"), SupplyTerminal.PowerIn))]))
             };
             return Bundle.BundleValidator.Validate([new("Fixture", candidate with { Presentation = candidate.Presentation with { Bindings = [binding] } })]);
         }
@@ -267,7 +267,7 @@ public sealed class BundleValidatorTests
             Electrical = new(
                 new SupplyGraphDescriptor(
                     [new SupplyConsumerDescriptor(new("consumer"), [new SupplyDriveTarget(new(CoordinateKind.Prismatic, 0))])], [],
-                    [new(PortId.PowerIn, new(new("consumer"), SupplyTerminal.PowerIn))]))
+                    [new(new PortId("PowerIn"), new(new("consumer"), SupplyTerminal.PowerIn))]))
         })]);
         Assert.Empty(UnitErrors(ParameterUnit.Newton));
         var refused = Assert.Single(UnitErrors(ParameterUnit.Watt));
@@ -293,7 +293,7 @@ public sealed class BundleValidatorTests
                 Electrical = new(
                     new SupplyGraphDescriptor(
                         [new SupplyConsumerDescriptor(new("consumer"), targets)], [],
-                        [new(PortId.PowerIn, new(new("consumer"), SupplyTerminal.PowerIn))]))
+                        [new(new PortId("PowerIn"), new(new("consumer"), SupplyTerminal.PowerIn))]))
             };
             return Bundle.BundleValidator.Validate([new("Fixture", candidate with { Presentation = candidate.Presentation with { Bindings = [binding] } })]);
         }
@@ -307,7 +307,7 @@ public sealed class BundleValidatorTests
         var binding = new PresentationBinding("Visual/Socket", PresentationProperty.AlbedoRed,
             PresentationDriver.CommittedElectricalSocket, PresentationValueMapping.Identity,
             0f, 1f, PresentationCurve.SmoothStep, .2f, PresentationOverlap.Replace, 0f,
-            Socket: PortId.PowerIn);
+            Socket: new PortId("PowerIn"));
 
         var logicGate = Bundle.BundleSchema.Entry(new CuriousContraptions.Elements.BothGate.BothGateElementDeclaration());
         var validErrors = Bundle.BundleValidator.Validate([new("both_gate", logicGate with { Presentation = logicGate.Presentation with { Bindings = [binding] } })]);
@@ -487,9 +487,9 @@ public sealed class BundleValidatorTests
         var entry = FixtureBake.Entry(new Fixture
         {
             Parameters = [new("speed", ParameterUnit.MetrePerSecond, ParameterKind.Real, 0f, 64f, .8f, [], ParameterEditorPolicy.Clamp)],
-            Ports = [new(PortId.ActivationOut, SimulationDomain.Signal, PortDirection.Output, PortRole.ActivationOut, new("ActivationOut", SocketGlyph.Text), PortSignalKind.Pulse, Vector3.Zero, Vector3.UnitX)]
+            Ports = [new(new PortId("ActivationOut"), SimulationDomain.Signal, PortDirection.Output, PortRole.ActivationOut, new("ActivationOut"), PortSignalKind.Pulse, Vector3.Zero, Vector3.UnitX)]
         }) with { Domains = [SimulationDomain.Signal], Mechanical = null,
-            Signal = new([new SignalContactDescriptor(new("signal"), new(0), new("speed"), new(TargetSelectorKind.AllDynamic))], [], [new(PortId.ActivationOut, new(new("signal"), SignalTerminal.Output))]) };
+            Signal = new([new SignalContactDescriptor(new("signal"), new(0), new("speed"), new(TargetSelectorKind.AllDynamic))], [], [new(new PortId("ActivationOut"), new(new("signal"), SignalTerminal.Output))]) };
         static IReadOnlyList<Bundle.BundleError> Check(Bundle.BundleEntry candidate) => Bundle.BundleValidator.Validate([new("Fixture", candidate)]);
         Assert.Empty(Check(entry));
         Assert.NotEmpty(Check(entry with { Signal = entry.Signal! with { Nodes = [new SignalContactDescriptor(new("signal"), new(0), new("unknown"), new(TargetSelectorKind.AllDynamic))] } }));
@@ -512,12 +512,12 @@ public sealed class BundleValidatorTests
         {
             Parameters = [new("seconds", ParameterUnit.Second, ParameterKind.Real, .1f, 12f, 1f, [])],
             Ports = [
-                new(PortId.ActivationIn, SimulationDomain.Signal, PortDirection.Input, PortRole.ActivationIn, new("ActivationIn", SocketGlyph.Text), PortSignalKind.Pulse, Vector3.Zero, Vector3.UnitX),
-                new(PortId.ActivationOut, SimulationDomain.Signal, PortDirection.Output, PortRole.ActivationOut, new("ActivationOut", SocketGlyph.Text), PortSignalKind.Pulse, Vector3.Zero, Vector3.UnitX)]
+                new(new PortId("ActivationIn"), SimulationDomain.Signal, PortDirection.Input, PortRole.ActivationIn, new("ActivationIn"), PortSignalKind.Pulse, Vector3.Zero, Vector3.UnitX),
+                new(new PortId("ActivationOut"), SimulationDomain.Signal, PortDirection.Output, PortRole.ActivationOut, new("ActivationOut"), PortSignalKind.Pulse, Vector3.Zero, Vector3.UnitX)]
         }) with
         {
             Domains = [SimulationDomain.Signal], Mechanical = null,
-            Signal = new([new SignalTimerDescriptor(new("signal"), new("seconds"), TimerCompletionPolicy.Latch, TimerBoundary.BeforePhysics, TimerElapsedSignal.Activation)], [], [new(PortId.ActivationIn, new(new("signal"), SignalTerminal.Input)), new(PortId.ActivationOut, new(new("signal"), SignalTerminal.Output))])
+            Signal = new([new SignalTimerDescriptor(new("signal"), new("seconds"), TimerCompletionPolicy.Latch, TimerBoundary.BeforePhysics, TimerElapsedSignal.Activation)], [], [new(new PortId("ActivationIn"), new(new("signal"), SignalTerminal.Input)), new(new PortId("ActivationOut"), new(new("signal"), SignalTerminal.Output))])
         };
         static IReadOnlyList<Bundle.BundleError> Check(Bundle.BundleEntry entry) =>
             Bundle.BundleValidator.Validate([new("Fixture", entry)]);
@@ -533,8 +533,8 @@ public sealed class BundleValidatorTests
             Assert.NotEmpty(Check(timer with { Signal = timer.Signal! with { Nodes = [policy] } }));
         var silent = timer with
         {
-            Ports = timer.Ports.Where(port => port.Id != PortId.ActivationOut).ToArray(),
-            Signal = timer.Signal! with { Nodes = [new SignalTimerDescriptor(new("signal"), new("seconds"), TimerCompletionPolicy.Rearm, TimerBoundary.BeforeNetworks, TimerElapsedSignal.None)], Ports = [new(PortId.ActivationIn, new(new("signal"), SignalTerminal.Input))] }
+            Ports = timer.Ports.Where(port => port.Id != new PortId("ActivationOut")).ToArray(),
+            Signal = timer.Signal! with { Nodes = [new SignalTimerDescriptor(new("signal"), new("seconds"), TimerCompletionPolicy.Rearm, TimerBoundary.BeforeNetworks, TimerElapsedSignal.None)], Ports = [new(new PortId("ActivationIn"), new(new("signal"), SignalTerminal.Input))] }
         };
         Assert.Empty(Check(silent));
         Assert.NotEmpty(Check(silent with { Ports = [] }));
@@ -546,9 +546,9 @@ public sealed class BundleValidatorTests
         {
             Domains = [SimulationDomain.Electrical], Signal = null,
             Metadata = timer.Metadata with { Parameters = StoreParameters },
-            Ports = [new(PortId.Supply, SimulationDomain.Electrical, PortDirection.Output, PortRole.Supply, new("Supply", SocketGlyph.Text), null, Vector3.Zero, Vector3.UnitX)],
+            Ports = [new(new PortId("Supply"), SimulationDomain.Electrical, PortDirection.Output, PortRole.Supply, new("Supply"), null, Vector3.Zero, Vector3.UnitX)],
             Electrical = new(
-                new SupplyGraphDescriptor([new SupplySourceDescriptor(new("source"), Store)], [], [new(PortId.Supply, new(new("source"), SupplyTerminal.Output))]))
+                new SupplyGraphDescriptor([new SupplySourceDescriptor(new("source"), Store)], [], [new(new PortId("Supply"), new(new("source"), SupplyTerminal.Output))]))
         };
         PortId first = new("FirstIn"), second = new("SecondIn");
         LocalSupplyInputId[] inputs = [new("first"), new("second")];
@@ -556,18 +556,18 @@ public sealed class BundleValidatorTests
         {
             Metadata=timer.Metadata,
             Ports=[
-                new(first,SimulationDomain.Electrical,PortDirection.Input,PortRole.PowerIn, new("FirstIn", SocketGlyph.First),null,Vector3.Zero,Vector3.UnitX),
-                new(second,SimulationDomain.Electrical,PortDirection.Input,PortRole.PowerIn, new("SecondIn", SocketGlyph.Second),null,Vector3.Zero,Vector3.UnitX),
-                new(PortId.PowerIn,SimulationDomain.Electrical,PortDirection.Input,PortRole.PowerIn, new("PowerIn", SocketGlyph.Text),null,Vector3.Zero,Vector3.UnitX),
-                new(PortId.Supply,SimulationDomain.Electrical,PortDirection.Output,PortRole.Supply, new("Supply", SocketGlyph.Text),null,Vector3.Zero,Vector3.UnitX)],
+                new(first,SimulationDomain.Electrical,PortDirection.Input,PortRole.PowerIn, new("FirstIn"),null,Vector3.Zero,Vector3.UnitX),
+                new(second,SimulationDomain.Electrical,PortDirection.Input,PortRole.PowerIn, new("SecondIn"),null,Vector3.Zero,Vector3.UnitX),
+                new(new PortId("PowerIn"),SimulationDomain.Electrical,PortDirection.Input,PortRole.PowerIn, new("PowerIn"),null,Vector3.Zero,Vector3.UnitX),
+                new(new PortId("Supply"),SimulationDomain.Electrical,PortDirection.Output,PortRole.Supply, new("Supply"),null,Vector3.Zero,Vector3.UnitX)],
             Electrical=new(
                 new SupplyGraphDescriptor(
                     [new SupplyLogicDescriptor(new("logic"), Abstractions.Electrical.LogicGateOperation.And, inputs)], [],
                     [
-                        new(PortId.PowerIn, new(new("logic"), SupplyTerminal.PowerIn)),
+                        new(new PortId("PowerIn"), new(new("logic"), SupplyTerminal.PowerIn)),
                         new(first, new(new("logic"), SupplyTerminal.Input, inputs[0])),
                         new(second, new(new("logic"), SupplyTerminal.Input, inputs[1])),
-                        new(PortId.Supply, new(new("logic"), SupplyTerminal.Output))
+                        new(new PortId("Supply"), new(new("logic"), SupplyTerminal.Output))
                     ]))
         };
         Assert.Empty(Check(logic));
@@ -618,9 +618,9 @@ public sealed class BundleValidatorTests
         return entry with
         {
             Domains = [SimulationDomain.Mechanical, SimulationDomain.Electrical],
-            Ports = [new(PortId.Supply, SimulationDomain.Electrical, PortDirection.Output, PortRole.Supply, new("Supply", SocketGlyph.Text), null, Vector3.Zero, Vector3.UnitX)],
+            Ports = [new(new PortId("Supply"), SimulationDomain.Electrical, PortDirection.Output, PortRole.Supply, new("Supply"), null, Vector3.Zero, Vector3.UnitX)],
             Electrical = store is null ? null : new(
-                new SupplyGraphDescriptor([new SupplySourceDescriptor(new("source"), store)], [], [new(PortId.Supply, new(new("source"), SupplyTerminal.Output))]))
+                new SupplyGraphDescriptor([new SupplySourceDescriptor(new("source"), store)], [], [new(new PortId("Supply"), new(new("source"), SupplyTerminal.Output))]))
         };
     }
 
@@ -822,13 +822,13 @@ public sealed class BundleValidatorTests
     [Fact]
     public void APortNormalMustBeAUnitDirection()
     {
-        PortDescriptor Port(Vector3 normal) => new(PortId.PowerIn, SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("PowerIn", SocketGlyph.Text), null,
+        PortDescriptor Port(Vector3 normal) => new(new PortId("PowerIn"), SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("PowerIn"), null,
             Vector3.Zero, normal);
         var entry = FixtureBake.Entry(new Fixture { Ports = [Port(-Vector3.UnitY)] }) with
         {
             Electrical = new(
                 new SupplyGraphDescriptor([new SupplyConsumerDescriptor(new("c"), [])], [],
-                    [new(PortId.PowerIn, new(new("c"), SupplyTerminal.PowerIn))]))
+                    [new(new PortId("PowerIn"), new(new("c"), SupplyTerminal.PowerIn))]))
         };
         Assert.Empty(Bundle.BundleValidator.Validate([new("Fixture", entry)]));
         Assert.Equal(["BUNDLE006 FixtureNormal.Ports[0].Normal: outside its declared range"],
@@ -856,6 +856,32 @@ public sealed class BundleValidatorTests
             Assert.Equal(["BUNDLE009 Fixture.Metadata.IconPath: 'res://elements/Other/icon.svg' is not a file in elements/Fixture/"],
                 PackageValidator.Assets(root, [new("Fixture", new Fixture { IconPath = "res://elements/Other/icon.svg" })])
                     .Select(error => error.ToString()));
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    /// <summary>ENGINE-CAPABILITY-INSTANCES Q6: a socket glyph is an SVG its own package ships. A glyph file the package does not have,
+    /// or one in another package, fails the bundle build; a socket with no glyph (it shows its label) needs no asset.</summary>
+    [Fact]
+    public void ASocketGlyphIsAnAssetItsOwnPackageShips()
+    {
+        var root = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path.Combine(root, "elements", "Fixture"));
+        Directory.CreateDirectory(Path.Combine(root, "elements", "Other"));
+        try
+        {
+            foreach (var file in new[] { "fixture.tscn", "icon.svg" }) File.WriteAllText(Path.Combine(root, "elements", "Fixture", file), "");
+            File.WriteAllText(Path.Combine(root, "elements", "Other", "socket_power.svg"), "");
+            BundlePackage[] Package(string? glyph) =>
+                [new("Fixture", new Fixture { Ports = [Fixture.PowerIn with { Presentation = new("PowerIn", glyph) }] })];
+            string[] Errors(string? glyph) => [.. PackageValidator.Assets(root, Package(glyph)).Select(error => error.ToString())];
+            Assert.Empty(Errors(null));
+            Assert.Equal(["BUNDLE009 Fixture.Ports[0].Presentation.GlyphPath: 'res://elements/Fixture/socket_power.svg' is not a file in elements/Fixture/"],
+                Errors("res://elements/Fixture/socket_power.svg"));
+            File.WriteAllText(Path.Combine(root, "elements", "Fixture", "socket_power.svg"), "");
+            Assert.Empty(Errors("res://elements/Fixture/socket_power.svg"));
+            Assert.Equal(["BUNDLE009 Fixture.Ports[0].Presentation.GlyphPath: 'res://elements/Other/socket_power.svg' is not a file in elements/Fixture/"],
+                Errors("res://elements/Other/socket_power.svg"));
         }
         finally { Directory.Delete(root, true); }
     }
@@ -1048,7 +1074,7 @@ public sealed class BundleValidatorTests
             Electrical = new(
                 new SupplyGraphDescriptor(
                     [new SupplyConsumerDescriptor(new("consumer"), targets)], [],
-                    [new(PortId.PowerIn, new(new("consumer"), SupplyTerminal.PowerIn))]))
+                    [new(new PortId("PowerIn"), new(new("consumer"), SupplyTerminal.PowerIn))]))
         };
         return Bundle.BundleValidator.Validate([new("FixtureDrive", entry)])
             .Select(error => error.ToString()).ToArray();
@@ -1209,11 +1235,11 @@ public sealed class BundleValidatorTests
         Assert.Contains(Check(With(lever, driven)), error => error.Code == Bundle.BundleErrorCode.OutOfRange && (error.Detail.EndsWith("SupplyGraph.Missing", StringComparison.Ordinal) || error.Detail.EndsWith("Drive.MissingConsumer", StringComparison.Ordinal)));
         var powered = lever with
         {
-            Ports = [.. lever.Ports, new(PortId.PowerIn, SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("PowerIn", SocketGlyph.Text), null, Vector3.Zero, Vector3.UnitZ)],
+            Ports = [.. lever.Ports, new(new PortId("PowerIn"), SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("PowerIn"), null, Vector3.Zero, Vector3.UnitZ)],
             Electrical = new(
                 new SupplyGraphDescriptor(
                     [new SupplyConsumerDescriptor(new("consumer"), [new SupplyDriveTarget(new(CoordinateKind.Revolute, 0))])], [],
-                    [new(PortId.PowerIn, new(new("consumer"), SupplyTerminal.PowerIn))]))
+                    [new(new PortId("PowerIn"), new(new("consumer"), SupplyTerminal.PowerIn))]))
         };
         RevoluteHingeDescriptor Drive(float target, float torque, float maxSpeed = 128f) =>
             full with { Drive = new(MechanicalValue.Fixed(target), MechanicalValue.Fixed(torque), MechanicalValue.Fixed(maxSpeed)) };
@@ -1277,13 +1303,13 @@ public sealed class BundleValidatorTests
         };
         var driven = lever with
         {
-            Ports = [.. lever.Ports, new(PortId.PowerIn, SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("PowerIn", SocketGlyph.Text), null, Vector3.Zero, Vector3.UnitZ)],
+            Ports = [.. lever.Ports, new(new PortId("PowerIn"), SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("PowerIn"), null, Vector3.Zero, Vector3.UnitZ)],
             Mechanical = lever.Mechanical with { Hinges = [hinge] },
             Electrical = new(
                 new SupplyGraphDescriptor(
                     [new SupplyConsumerDescriptor(new("consumer"), [new SupplyDriveTarget(new(CoordinateKind.Revolute, 0))])],
                     [],
-                    [new(PortId.PowerIn, new(new("consumer"), SupplyTerminal.PowerIn))]))
+                    [new(new PortId("PowerIn"), new(new("consumer"), SupplyTerminal.PowerIn))]))
         };
         Assert.Empty(Check(driven));
         Assert.True(RefusesDrive(driven with { Electrical = contact }));

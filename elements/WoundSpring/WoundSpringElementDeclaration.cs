@@ -8,6 +8,8 @@ namespace CuriousContraptions.Elements.WoundSpring;
 public sealed class WoundSpringElementDeclaration : ISliderElement, IHingeElement,
     IMechanicalTransmissionElement, IPrismaticRetentionElement, ISignalElement, ISceneGeometryElement
 {
+    private static readonly PortId DriveIn = new("DriveIn");
+    private static readonly PortId ActivationIn = new("ActivationIn");
     public ElementMetadata Metadata => new(Id: "wound_spring", ElementCategory.Motion, "Wound spring",
         "A belt winds a finite spring. Its latch holds charge after power stops; a separate trigger releases the guided plunger.",
         new(.4f, .72f, .79f, 1f), 41, "res://elements/WoundSpring/icon.svg",
@@ -55,17 +57,17 @@ public sealed class WoundSpringElementDeclaration : ISliderElement, IHingeElemen
         [new(new(1), new(CoordinateKind.Prismatic, 0), new(1))];
     public IReadOnlyList<PortDescriptor> Ports =>
     [
-        new(PortId.DriveIn, SimulationDomain.Mechanical, PortDirection.Input, PortRole.DriveIn,
-            new("DriveIn", SocketGlyph.Text), null, new(-.62f, -.55f, .55f), Vector3.UnitZ,
+        new(DriveIn, SimulationDomain.Mechanical, PortDirection.Input, PortRole.DriveIn,
+            new("DriveIn"), null, new(-.62f, -.55f, .55f), Vector3.UnitZ,
             Coordinate: new(CoordinateKind.Revolute, 0), CoordinatePerRadian: -1f,
             MechanicalRim: new(new(0), new(-.62f, -.55f, .55f), Quaternion.Identity, .26f, 1f)),
-        new(PortId.ActivationIn, SimulationDomain.Signal, PortDirection.Input, PortRole.ActivationIn,
-            new("ActivationIn", SocketGlyph.Text), PortSignalKind.Pulse, new(.62f, -.55f, .55f), Vector3.UnitZ)
+        new(ActivationIn, SimulationDomain.Signal, PortDirection.Input, PortRole.ActivationIn,
+            new("ActivationIn"), PortSignalKind.Pulse, new(.62f, -.55f, .55f), Vector3.UnitZ)
     ];
     public IReadOnlyList<SignalNodeDescriptor> SignalNodes =>
         [new SignalPhysicalRequestDescriptor(new("release"), CuriousContraptions.Gpu.LocalPhysicalRequestTarget.ForRetention(new(1)), PhysicalRequestOperation.Release)];
     public IReadOnlyList<SignalEdge> SignalEdges => [];
-    public IReadOnlyList<SignalPortBinding> SignalPorts => [new(PortId.ActivationIn, new(new("release"), SignalTerminal.Input))];
+    public IReadOnlyList<SignalPortBinding> SignalPorts => [new(ActivationIn, new(new("release"), SignalTerminal.Input))];
     public ElementPresentation Presentation => new(1.25f, PresentationAxes.None,
         [new("Visual/Latch", PresentationProperty.LocalRotationZ, PresentationDriver.CommittedRetentionReleased,
             PresentationValueMapping.Identity, 0f, -.65f, PresentationCurve.Linear, .08125f,

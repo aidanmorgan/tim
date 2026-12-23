@@ -9,6 +9,9 @@ namespace CuriousContraptions.Elements.PressurePlate;
 
 public sealed class PressurePlateElementDeclaration : IMechanicalElement, ISupplyElement, ISignalElement, ISceneGeometryElement
 {
+    private static readonly PortId PowerIn = new("PowerIn");
+    private static readonly PortId ActivationOut = new("ActivationOut");
+    private static readonly PortId Supply = new("Supply");
     public ElementPresentation Presentation => new(1.5f, PresentationAxes.None,
         [
             new("Visual/Stud_0", PresentationProperty.AlbedoRed, PresentationDriver.CommittedContactLoadPhase, PresentationValueMapping.StateValues, 0f, 1f, PresentationCurve.Linear, 0f, PresentationOverlap.Replace, 0f, SignalNode: new("signal"), StateValues: new(85f / 255f, 247f / 255f, 232f / 255f)),
@@ -44,9 +47,9 @@ public sealed class PressurePlateElementDeclaration : IMechanicalElement, ISuppl
     /// <summary>Story 9R.5 D3/D4: the level ActivationOut on the +Z edge, level with the supply sockets, precedes Supply.</summary>
     public IReadOnlyList<PortDescriptor> Ports =>
     [
-        new(PortId.PowerIn, SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("PowerIn", SocketGlyph.Text), null, new Vector3(-1.18f, -.08f, 0f), -Vector3.UnitX),
-        new(PortId.ActivationOut, SimulationDomain.Signal, PortDirection.Output, PortRole.ActivationOut, new("ActivationOut", SocketGlyph.Text), PortSignalKind.Level, new Vector3(0f, -.08f, 1.18f), Vector3.UnitZ),
-        new(PortId.Supply, SimulationDomain.Electrical, PortDirection.Output, PortRole.Supply, new("Supply", SocketGlyph.Text), null, new Vector3(1.18f, -.08f, 0f), Vector3.UnitX)
+        new(PowerIn, SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("PowerIn"), null, new Vector3(-1.18f, -.08f, 0f), -Vector3.UnitX),
+        new(ActivationOut, SimulationDomain.Signal, PortDirection.Output, PortRole.ActivationOut, new("ActivationOut"), PortSignalKind.Level, new Vector3(0f, -.08f, 1.18f), Vector3.UnitZ),
+        new(Supply, SimulationDomain.Electrical, PortDirection.Output, PortRole.Supply, new("Supply"), null, new Vector3(1.18f, -.08f, 0f), Vector3.UnitX)
     ];
 
     public IReadOnlyList<SceneBodyGeometry> SceneBodies =>
@@ -75,8 +78,8 @@ public sealed class PressurePlateElementDeclaration : IMechanicalElement, ISuppl
     public SupplyGraphDescriptor SupplyGraph => new(
         [new SupplyContactDescriptor(new("contact"), new SignalStateContactControl(new("signal"), SignalContactState.Latched))], [],
         [
-            new(PortId.PowerIn, new(new("contact"), SupplyTerminal.PowerIn)),
-            new(PortId.Supply, new(new("contact"), SupplyTerminal.Output))
+            new(PowerIn, new(new("contact"), SupplyTerminal.PowerIn)),
+            new(Supply, new(new("contact"), SupplyTerminal.Output))
         ]);
 
 
@@ -86,6 +89,6 @@ public sealed class PressurePlateElementDeclaration : IMechanicalElement, ISuppl
     public IReadOnlyList<SignalEdge> SignalEdges => [];
     public IReadOnlyList<SignalPortBinding> SignalPorts =>
     [
-        new(PortId.ActivationOut, new(new("signal"), SignalTerminal.Output))
+        new(ActivationOut, new(new("signal"), SignalTerminal.Output))
     ];
 }

@@ -8,6 +8,10 @@ namespace CuriousContraptions.Elements.Counter;
 
 public sealed class CounterElementDeclaration : ISignalElement, ISupplyElement, ISceneGeometryElement
 {
+    private static readonly PortId ActivationIn = new("ActivationIn");
+    private static readonly PortId ActivationOut = new("ActivationOut");
+    private static readonly PortId PowerIn = new("PowerIn");
+    private static readonly PortId Supply = new("Supply");
     public ElementPresentation Presentation => new(1.2f, PresentationAxes.None,
         [
             new("Visual/DotLamp_0", PresentationProperty.AlbedoRed, PresentationDriver.CommittedCount, PresentationValueMapping.Identity, 85f / 255f, 247f / 255f, PresentationCurve.SmoothStep, .1f, PresentationOverlap.Replace, 1f, SignalNode: new("signal")),
@@ -57,10 +61,10 @@ public sealed class CounterElementDeclaration : ISignalElement, ISupplyElement, 
 
     public IReadOnlyList<PortDescriptor> Ports =>
     [
-        new(PortId.ActivationIn, SimulationDomain.Signal, PortDirection.Input, PortRole.ActivationIn, new("ActivationIn", SocketGlyph.Text), PortSignalKind.Pulse, new Vector3(0f, .72f, .1f), Vector3.UnitY),
-        new(PortId.ActivationOut, SimulationDomain.Signal, PortDirection.Output, PortRole.ActivationOut, new("ActivationOut", SocketGlyph.Text), PortSignalKind.Pulse, new Vector3(0f, -.72f, .1f), -Vector3.UnitY),
-        new(PortId.PowerIn, SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("PowerIn", SocketGlyph.Text), null, new Vector3(-.93f, 0f, 0f), -Vector3.UnitX),
-        new(PortId.Supply, SimulationDomain.Electrical, PortDirection.Output, PortRole.Supply, new("Supply", SocketGlyph.Text), null, new Vector3(.93f, 0f, 0f), Vector3.UnitX)
+        new(ActivationIn, SimulationDomain.Signal, PortDirection.Input, PortRole.ActivationIn, new("ActivationIn"), PortSignalKind.Pulse, new Vector3(0f, .72f, .1f), Vector3.UnitY),
+        new(ActivationOut, SimulationDomain.Signal, PortDirection.Output, PortRole.ActivationOut, new("ActivationOut"), PortSignalKind.Pulse, new Vector3(0f, -.72f, .1f), -Vector3.UnitY),
+        new(PowerIn, SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("PowerIn"), null, new Vector3(-.93f, 0f, 0f), -Vector3.UnitX),
+        new(Supply, SimulationDomain.Electrical, PortDirection.Output, PortRole.Supply, new("Supply"), null, new Vector3(.93f, 0f, 0f), Vector3.UnitX)
     ];
 
     public IReadOnlyList<SceneBodyGeometry> SceneBodies =>
@@ -78,14 +82,14 @@ public sealed class CounterElementDeclaration : ISignalElement, ISupplyElement, 
     public IReadOnlyList<SignalEdge> SignalEdges => [];
     public IReadOnlyList<SignalPortBinding> SignalPorts =>
     [
-        new(PortId.ActivationIn, new(new("signal"), SignalTerminal.Input)),
-        new(PortId.ActivationOut, new(new("signal"), SignalTerminal.Output))
+        new(ActivationIn, new(new("signal"), SignalTerminal.Input)),
+        new(ActivationOut, new(new("signal"), SignalTerminal.Output))
     ];
 
     public SupplyGraphDescriptor SupplyGraph => new(
         [new SupplyContactDescriptor(new("contact"), new SignalStateContactControl(new("signal"), SignalContactState.Latched))], [],
         [
-            new(PortId.PowerIn, new(new("contact"), SupplyTerminal.PowerIn)),
-            new(PortId.Supply, new(new("contact"), SupplyTerminal.Output))
+            new(PowerIn, new(new("contact"), SupplyTerminal.PowerIn)),
+            new(Supply, new(new("contact"), SupplyTerminal.Output))
         ]);
 }

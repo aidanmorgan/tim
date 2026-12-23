@@ -70,8 +70,8 @@ public sealed class DeviceDiscardRetryTests(ITestOutputHelper output)
                 new([new(new("length"), 3f), new(new("width"), 1.2f), new(new("surface_per_radian"), .6666667f)])),
             WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("ball"), ball, -.5f, 4f + .12f + .34f, 0f, 0, 0, 0, 1),
         ], reversed,
-            new(battery, PortId.Supply, motor, PortId.PowerIn, WorkshopConnectionDomain.Electrical),
-            new(motor, PortId.Drive, conveyor, PortId.DriveIn, WorkshopConnectionDomain.Mechanical));
+            new(battery, new PortId("Supply"), motor, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical),
+            new(motor, new PortId("Drive"), conveyor, new PortId("DriveIn"), WorkshopConnectionDomain.Mechanical));
         return new(rig, [(ball, .34f), (Rotor(rig, 3), MathF.Sqrt(.16f * .16f + .65f * .65f)), (Rotor(rig, 2), MotorRotorReach)],
             battery, Settle + 1, null,
             "defect: the belt's friction patch warm-started with the discarded driven tick's last impulse, sliding at its Coulomb bound " +
@@ -99,8 +99,8 @@ public sealed class DeviceDiscardRetryTests(ITestOutputHelper output)
             new([new(new("speed"), 6), new(new("torque"), 20)]));
         var rig = Ordered([FanIntegrationTests.Fan(FanIntegrationTests.Supply.Shaft), WindmillIntegrationTests.Windmill(), motor, battery],
             reversed,
-            new(battery.Id, PortId.Supply, motor.Id, PortId.PowerIn, WorkshopConnectionDomain.Electrical),
-            new(motor.Id, PortId.Drive, new(1), PortId.DriveIn, WorkshopConnectionDomain.Mechanical));
+            new(battery.Id, new PortId("Supply"), motor.Id, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical),
+            new(motor.Id, new PortId("Drive"), new(1), new PortId("DriveIn"), WorkshopConnectionDomain.Mechanical));
         return new(rig, [(Rotor(rig, 3), MotorRotorReach), (Rotor(rig, 1), .14f), (Rotor(rig, 2), .669f)], battery.Id, Settle + 1, null,
             "defect: the discarded tick's last shaft allowance, 18 N·m × h × 0.69 rad/s = 25.7 mJ (h = 1/480 s; the shaft spins up " +
             "(20 − 18 − 0.05) N·m × h ÷ 0.02368 kg·m² = 0.17 rad/s a substep), carried into the retry blows 25.7 mJ ÷ (12 m/s × h) = " +
@@ -137,9 +137,9 @@ public sealed class DeviceDiscardRetryTests(ITestOutputHelper output)
             PlacedParts.Clock(clock, -4, 3, 0, 0, 0, 0, 1, .1f),
             PlacedParts.Battery(battery, -7, 3, 0),
         ], reversed,
-            new(battery, PortId.Supply, clock, PortId.PowerIn, WorkshopConnectionDomain.Electrical),
-            new(clock, PortId.ActivationOut, cannon, PortId.ActivationIn, WorkshopConnectionDomain.Activation),
-            new(battery, PortId.Supply, cannon, PortId.PowerIn, WorkshopConnectionDomain.Electrical));
+            new(battery, new PortId("Supply"), clock, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical),
+            new(clock, new PortId("ActivationOut"), cannon, new PortId("ActivationIn"), WorkshopConnectionDomain.Activation),
+            new(battery, new PortId("Supply"), cannon, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical));
         return new(rig, [(ball, .34f)], null, 480, read => read.FiniteWorkActuators[0].LastResult == FiniteWorkRequestResult.Fired,
             "defect: the discarded release's chamber departure carried makes the retried release read Busy and leaves the 1 kg ball " +
             "in the barrel, about 7.9 m/s below the fresh Run's launch (95 J over 12 m/s, CannonIntegrationTests); correct: Fired, the " +
@@ -185,8 +185,8 @@ public sealed class DeviceDiscardRetryTests(ITestOutputHelper output)
                 new([new(new("length"), 3f), new(new("width"), 1.2f), new(new("surface_per_radian"), .6666667f)])),
             WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("bowling"), ball, -1f, 4f + .12f + .28f, 0f, 0, 0, 0, 1),
         ], reversed,
-            new(battery, PortId.Supply, motor, PortId.PowerIn, WorkshopConnectionDomain.Electrical),
-            new(motor, PortId.Drive, conveyor, PortId.DriveIn, WorkshopConnectionDomain.Mechanical));
+            new(battery, new PortId("Supply"), motor, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical),
+            new(motor, new PortId("Drive"), conveyor, new PortId("DriveIn"), WorkshopConnectionDomain.Mechanical));
         const string keepDefect =
             "defect: a no-op Keep leaves the warm store's kept copy empty, so the discard restores none and the retried tick's friction " +
             "patch starts cold; its one projected sweep a substep restores q = a ÷ (a + c) = 0.0124 of the patch's error (a = 1/m + " +

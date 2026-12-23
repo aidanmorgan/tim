@@ -91,7 +91,7 @@ public sealed class ComposedPhysicalSignalTests
         var bench = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(), new(
             PlacedParts.Battery(new(1), -4, 3, 0, enabled: supplied ? ElectricalEnable.Enabled : ElectricalEnable.Disabled),
             WorkshopInput.Generic(RuntimeTestServices.Bundle, part, new(2), 0, 3, 0, 0, 0, 0, 1)),
-            Connections: new(new WorkshopConnection(new(1), PortId.Supply, new(2), PortId.PowerIn, WorkshopConnectionDomain.Electrical)));
+            Connections: new(new WorkshopConnection(new(1), new PortId("Supply"), new(2), new PortId("PowerIn"), WorkshopConnectionDomain.Electrical)));
         await harness.Require(WorkshopCommandKind.Construct, bench);
         await harness.Run();
         var child = bench.Instances.Identities[new(2)].Hinges[0].Body;
@@ -224,7 +224,7 @@ public sealed class ComposedPhysicalSignalTests
                 [.. original.Metadata.Parameters, new("delay_seconds", ParameterUnit.Second, ParameterKind.Real, .01f, 4f, .25f, []),
                  new("target", ParameterUnit.None, ParameterKind.WholeNumber, 1, 8, 1, [])] },
             Ports = [.. original.Ports, new(new("delay_in"), SimulationDomain.Signal, PortDirection.Input,
-                PortRole.ActivationIn, new("ActivationIn", SocketGlyph.Text), PortSignalKind.Pulse, Vector3.Zero, Vector3.UnitY)],
+                PortRole.ActivationIn, new("ActivationIn"), PortSignalKind.Pulse, Vector3.Zero, Vector3.UnitY)],
             Signal = original.Signal with { Nodes = reverse ? nodes.Reverse().ToArray() : nodes,
                 Edges = reverse ? edges.Reverse().ToArray() : edges,
                 Ports = [.. original.Signal.Ports, new(new("delay_in"), new(new("delay"), SignalTerminal.Input))] },
@@ -258,7 +258,7 @@ public sealed class ComposedPhysicalSignalTests
         var bench = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(), new(
             WorkshopInput.Generic(RuntimeTestServices.Bundle, part, new(2), 0, floor + .62f, 0, 0, 0, -half, half),
             WorkshopInput.Generic(RuntimeTestServices.Bundle, new("ball"), new(3), 0, floor + 3.34f, 0, 0, 0, 0, 1)),
-            Connections: connected ? new(new WorkshopConnection(new(2), PortId.ActivationOut, new(2), new("delay_in"),
+            Connections: connected ? new(new WorkshopConnection(new(2), new PortId("ActivationOut"), new(2), new("delay_in"),
                 WorkshopConnectionDomain.Activation)) : WorkshopConnections.Empty);
         await harness.Require(WorkshopCommandKind.Construct, bench);
         for (var run = 0; run < 2; run++)

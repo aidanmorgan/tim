@@ -10,7 +10,7 @@ public sealed class DominoEffectTests
     private const double Upright = -0.46 + .55;
     private static WorkshopConstruction Lesson(float precision = default) =>
         PuzzleCatalogue.Create(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, new("domino_effect"), new(1), WorkshopCadenceSettings.Default(), new(1), new(precision));
-    private static readonly WorkshopConnection EndToLamp = new(new(2), PortId.ActivationOut, new(3), PortId.ActivationIn, WorkshopConnectionDomain.Activation);
+    private static readonly WorkshopConnection EndToLamp = new(new(2), new PortId("ActivationOut"), new(3), new PortId("ActivationIn"), WorkshopConnectionDomain.Activation);
     private static WorkshopConstruction Solved(WorkshopConstruction lesson)
     {
         var result = lesson;
@@ -23,8 +23,7 @@ public sealed class DominoEffectTests
     {
         var lesson = Lesson(.45f);
         Assert.Equal(new PuzzleId("domino_effect"), lesson.Puzzle.Id);
-        Assert.Equal(new PartId("domino"), lesson.Puzzle.InventoryPart);
-        Assert.Equal(4u, lesson.Puzzle.InventoryCount);
+        Assert.Equal([new PuzzleInventoryRow(new PartId("domino"), 4)], lesson.Puzzle.Inventory);
         Assert.Equal(new WorkshopGoal(WorkshopGoalKind.ActivatedAfter, new(2), new(3), new("signal"), new("signal"), new(0f)), lesson.Puzzle.Goal);
         Assert.All(lesson.Instances, instance => Assert.True(instance.Locked));
         var ball = Payloads.First(lesson); var end = lesson.Instances.Single(instance => instance.PartId == new PartId("domino")); var lamp = lesson.Instances.Single(instance => instance.PartId == new PartId("lamp"));
@@ -71,12 +70,12 @@ public sealed class DominoEffectTests
         EditRefusal.Is(WorkshopEditRejection.FixedPart, () => lesson.WithInstance(RuntimeTestServices.Bundle, Payloads.First(lesson) with { Locked = false }).Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
         EditRefusal.Is(WorkshopEditRejection.FixedPart, () => lesson.WithInstance(RuntimeTestServices.Bundle, PlacedParts.Domino(new(2), .5f, .09f, 0, 0, 0, 0, 1, locked: true)).Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
         EditRefusal.Is(WorkshopEditRejection.FixedPart, () => lesson.WithoutInstance(new(2)).Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
-        EditRefusal.Is(WorkshopEditRejection.PuzzleSettings, () => (lesson with { Puzzle = lesson.Puzzle with { InventoryCount = 3 } }).Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
+        EditRefusal.Is(WorkshopEditRejection.PuzzleSettings, () => (lesson with { Puzzle = lesson.Puzzle with { Inventory = new([new(new PartId("domino"), 3)]) } }).Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
         EditRefusal.Is(WorkshopEditRejection.PuzzleSettings, () => (lesson with { Puzzle = lesson.Puzzle with { Goal = lesson.Puzzle.Goal with { MinimumDuration = new(.5f) } } }).Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
         Assert.Equal(new PuzzleId("delayed_signal"), PuzzleCatalogue.WithPrecision(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, PuzzleCatalogue.Create(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, new("delayed_signal"), new(1), WorkshopCadenceSettings.Default(), new(1), new(0f)), new(.5f)).Puzzle.Id);
         Assert.Equal(.5f, PuzzleCatalogue.WithPrecision(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, lesson, new(.5f)).Puzzle.Precision.Value);
         // A Domino offers no activation input: wiring into one is rejected before any admission.
-        var intoDomino = new WorkshopConnection(new(3), PortId.ActivationOut, new(2), PortId.ActivationIn, WorkshopConnectionDomain.Activation);
+        var intoDomino = new WorkshopConnection(new(3), new PortId("ActivationOut"), new(2), new PortId("ActivationIn"), WorkshopConnectionDomain.Activation);
         EditRefusal.Is(WorkshopEditRejection.InvalidConnection, () => (lesson with { Connections = new(intoDomino) }).Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
     }
 

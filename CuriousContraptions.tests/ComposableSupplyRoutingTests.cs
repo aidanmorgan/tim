@@ -36,7 +36,7 @@ public sealed class ComposableSupplyRoutingTests
     private static readonly PartId DualSourcePart = new("unfamiliar_dual_source");
 
     private static WorkshopConnection Power(ulong source, ulong target) =>
-        new(new(source), PortId.Supply, new(target), PortId.PowerIn, WorkshopConnectionDomain.Electrical);
+        new(new(source), new PortId("Supply"), new(target), new PortId("PowerIn"), WorkshopConnectionDomain.Electrical);
 
     private static WorkshopConnection Wire(ulong source, PortId outPort, ulong target, PortId inPort) =>
         new(new(source), outPort, new(target), inPort, WorkshopConnectionDomain.Electrical);
@@ -77,8 +77,8 @@ public sealed class ComposableSupplyRoutingTests
             Electrical = new ElectricalPayload(supplyGraph),
             Ports =
             [
-                new PortDescriptor(new PortId("supply_low"), SimulationDomain.Electrical, PortDirection.Output, PortRole.Supply, new("Supply", SocketGlyph.Text), null, new Vector3(0.5f, 0f, 0f), Vector3.UnitX),
-                new PortDescriptor(new PortId("supply_high"), SimulationDomain.Electrical, PortDirection.Output, PortRole.Supply, new("Supply", SocketGlyph.Text), null, new Vector3(-0.5f, 0f, 0f), -Vector3.UnitX)
+                new PortDescriptor(new PortId("supply_low"), SimulationDomain.Electrical, PortDirection.Output, PortRole.Supply, new("Supply"), null, new Vector3(0.5f, 0f, 0f), Vector3.UnitX),
+                new PortDescriptor(new PortId("supply_high"), SimulationDomain.Electrical, PortDirection.Output, PortRole.Supply, new("Supply"), null, new Vector3(-0.5f, 0f, 0f), -Vector3.UnitX)
             ],
             Presentation = new ElementPresentation(1f, PresentationAxes.None, [], [], [], [])
         };
@@ -289,9 +289,9 @@ public sealed class ComposableSupplyRoutingTests
             WorkshopCadenceSettings.Default(),
             new([batteryA, batteryB, bothGate, bumper, ball]),
             Connections: new(
-                Wire(1, PortId.Supply, 3, PortId.PowerIn),
-                Wire(2, PortId.Supply, 3, GatePorts.First),
-                Wire(2, PortId.Supply, 3, GatePorts.Second),
+                Wire(1, new PortId("Supply"), 3, new PortId("PowerIn")),
+                Wire(2, new PortId("Supply"), 3, GatePorts.First),
+                Wire(2, new PortId("Supply"), 3, GatePorts.Second),
                 Power(3, 4)));
 
         var scene = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction, new(1, 2));
@@ -379,7 +379,7 @@ public sealed class ComposableSupplyRoutingTests
             new(2),
             WorkshopCadenceSettings.Default(),
             new([nand]),
-            Connections: new(Wire(1, PortId.Supply, 1, GatePorts.First)));
+            Connections: new(Wire(1, new PortId("Supply"), 1, GatePorts.First)));
 
         Assert.Throws<WorkshopEditRejectedException>(() =>
             loopConstruction.Connections.Validate(RuntimeTestServices.Core.Supply, loopConstruction.Instances));

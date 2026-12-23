@@ -555,7 +555,7 @@ public sealed class WorkshopSaveTests
         Assert.True(Payloads.First(construction).Locked); Assert.True(((WorkshopGenericInstance)construction.Instances.Single(instance => instance.PartId == new PartId("basket"))).Locked);
         Assert.Equal(new GpuBodyId(11), construction.Puzzle.Goal.Body);
         Assert.Equal(new GpuBodyId(12), construction.Puzzle.Goal.Target);
-        Assert.Equal(2u, construction.Puzzle.InventoryCount);
+        Assert.Equal([new PuzzleInventoryRow(new PartId("ramp"), 2)], construction.Puzzle.Inventory);
         var updated = PuzzleCatalogue.WithPrecision(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, construction, new(.5f));
         Assert.Equal(a, updated.Instances[2]); Assert.Equal(b, updated.Instances[3]);
         Assert.Equal(construction.Puzzle.Goal, updated.Puzzle.Goal);
@@ -592,7 +592,7 @@ public sealed class WorkshopSaveTests
             PuzzleDamage.Id => construction with { Puzzle = puzzle with { Id = new PuzzleId("unknown") } },
             PuzzleDamage.Mode => construction with { Puzzle = puzzle with { Placement = (WorkshopPlacementMode)999 } },
             PuzzleDamage.Precision => construction with { Puzzle = puzzle with { Precision = new(float.NaN) } },
-            PuzzleDamage.Inventory => construction with { Puzzle = puzzle with { InventoryCount = 3 } },
+            PuzzleDamage.Inventory => construction with { Puzzle = puzzle with { Inventory = new([new(new PartId("ramp"), 3)]) } },
             PuzzleDamage.Body => construction with { Puzzle = puzzle with { Goal = puzzle.Goal with { Body = new(9) } } },
             PuzzleDamage.Target => construction with { Puzzle = puzzle with { Goal = puzzle.Goal with { Target = new(9) } } },
             PuzzleDamage.Profile => construction with { Puzzle = puzzle with { TargetAssistance = default } },
@@ -677,8 +677,8 @@ public sealed class WorkshopSaveTests
     {
         var trigger = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("switch"), new(2), 0, 1, 0, 0, 0, 0, 1);
         var lamp = PlacedParts.Lamp(new(3), 3, 1, 0, 0, 0, 0, 1);
-        var link = new WorkshopConnection(trigger.Id, PortId.ActivationOut, lamp.Id,
-            PortId.ActivationIn, WorkshopConnectionDomain.Activation);
+        var link = new WorkshopConnection(trigger.Id, new PortId("ActivationOut"), lamp.Id,
+            new PortId("ActivationIn"), WorkshopConnectionDomain.Activation);
         return new(new(new(4), WorkshopCadenceSettings.Default(), new(trigger, lamp), Connections: new(link)), new(4));
     }
 
@@ -705,8 +705,8 @@ public sealed class WorkshopSaveTests
         {
             link with { Domain = WorkshopConnectionDomain.Electrical },
             link with { Domain = (WorkshopConnectionDomain)99 },
-            link with { Output = PortId.PowerIn },
-            link with { Input = PortId.Supply },
+            link with { Output = new PortId("PowerIn") },
+            link with { Input = new PortId("Supply") },
             link with { Source = link.Target, Target = link.Source },
             link with { Target = new(99) }, link with { Target = link.Source },
             link with { Input = new PortId("invalid") }

@@ -19,8 +19,8 @@ public static class WorkshopIcons
         return texture;
     }
 
-    /// <summary>An element's palette icon: the icon.svg its package ships (ElementMetadata.IconPath, Story 9A.18), exported byte for
-    /// byte and rasterised at twice its 24 px design size, as the UI pictograms are.</summary>
+    /// <summary>An SVG an element package ships: its palette icon (ElementMetadata.IconPath, Story 9A.18) or a socket glyph
+    /// (SocketPresentation.GlyphPath), exported byte for byte and rasterised at twice its 24 px design size, as the UI pictograms are.</summary>
     public static Texture2D Element(string iconPath)
     {
         var key = "element:" + iconPath;
@@ -31,27 +31,15 @@ public static class WorkshopIcons
         return texture;
     }
 
-    // Small original vector pictograms for UI controls and socket choices share the toolbar's stroke and palette. Element icons ship
-    // in their packages (Element); no element is drawn here.
+    // Small original vector pictograms for UI controls share the toolbar's stroke and palette. Element icons and socket glyphs ship
+    // in their packages (Element); no element or socket is drawn here.
     public static Texture2D Pictogram(string kind)
     {
         var key = "pictogram:" + kind;
         if (Cache.TryGetValue(key, out var cached)) return cached;
         var drawing = kind switch
         {
-            "extend_input" => "<path d='M3 8h7v8H3zM10 12h11m-4-4 4 4-4 4'/>",
-            "retract_input" => "<path d='M3 8h7v8H3zM21 12H11m4-4-4 4 4 4'/>",
-            "extended_output" => "<path d='M2 7h7v10H2zM9 12h11M20 7v10M14 3h7m-3-2 3 2-3 2'/>",
-            "retracted_output" => "<path d='M2 7h7v10H2zM9 12h3M12 7v10M21 3h-7m3-2-3 2 3 2'/>",
             "resize" => "<path d='M4 9V4h5M15 20h5v-5M4 4l6 6m4 4 6 6'/><rect x='9' y='9' width='6' height='6'/>",
-            // The Set and Reset socket choices mirror the on-part tactile marks: a raised bar for Set, a hollow ring for Reset.
-            "socket_power" => "<path d='M12 3v8m-5-5a8 8 0 1 0 10 0' stroke-width='2.5'/>",
-            "socket_set" => "<rect x='9.5' y='3' width='5' height='18' rx='1.5' fill='#293954'/>",
-            "socket_reset" => "<circle cx='12' cy='12' r='7.5' stroke-width='3'/>",
-            "set_input" => "<circle cx='12' cy='12' r='9'/><path d='M12 7v10'/>",
-            "reset_input" => "<circle cx='12' cy='12' r='9'/><circle cx='12' cy='12' r='4'/>",
-            "first_input" => "<circle cx='12' cy='12' r='9'/><path d='M12 7v10'/>",
-            "second_input" => "<circle cx='12' cy='12' r='9'/><path d='M9 7v10M15 7v10'/>",
             "move" => "<path d='M12 2v20M2 12h20M9 5l3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3M19 9l3 3-3 3'/>",
             "front" => "<rect x='3' y='3' width='18' height='18' rx='2'/><path d='M3 16h18'/>",
             "cube" => "<path d='m12 2 9 5v10l-9 5-9-5V7Zm0 10L3 7m9 5 9-5m-9 5v10'/>",

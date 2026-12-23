@@ -29,7 +29,7 @@ Follows the delivered Domino shape (a dynamic part with one signal node and one 
 - **Material (f32).** Friction 0.6, restitution 0.05, rolling resistance 0.
 - **Thermal node.** `body`: heat capacity 10.5 J/K (0.05 kg of ceramic at 210 J/(kg·K), declared; the rigid mass is larger so the puck sits firmly), initial temperature ambient, ambient conductance 0.45 W/K (the 0.18 m² top × 2.5).
 - **Signal node.** `reached`: a threshold node over the committed temperature of `body` (T7). On level `threshold`; off level `threshold` − 5 K; it asserts only after the temperature has stayed at or above the on level for `dwell` seconds without a dip, and releases at once below the off level.
-- **Port.** `PortId.ActivationOut`, `SimulationDomain.Signal`, `PortDirection.Output`, `PortRole.ActivationOut`, `PortSignalKind.Level`, at (0, 0.04, 0) facing +Y. A signal, never power.
+- **Port.** `ActivationOut`, `SimulationDomain.Signal`, `PortDirection.Output`, `PortRole.ActivationOut`, `PortSignalKind.Level`, at (0, 0.04, 0) facing +Y. A signal, never power.
 - **Goal.** A level's goal is a plain activation goal that names this instance's node `reached`, the way an activation goal names a signal node today (`goal.TargetNode`, read at `CuriousContraptions.tests/GoalSignalSelectorTests.cs:37`). The dwell has one home: the signal node's assert hold (ENGINE-SIGNAL-NODES). It is not a goal hold: hold goals belong to `engine-goal-count-window-hold` (owner decision 12), and this part needs none. No goal kind is added and the goal evaluator learns nothing about temperature.
 - **Parameters.**
 

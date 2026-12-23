@@ -27,7 +27,7 @@ This table is the current declaration (`elements/RopeAnchor/RopeAnchorElementDec
 | Colliders | collider 0, `col_mount`: box 0.55 × 0.55 × 0.16 m centred at (0, 0, −0.12), so its front face is at z −0.04. Collider 1, `col_visual_eye` (visible-solid remainder part A): a full torus of centreline 0.2 m and tube 0.0275 m centred at (0, 0, 0.18) with its axis along Z, a hidden `MeshInstance3D` that shares the mesh resource and transform of `Visual_Eye`; the same static material | `rope_anchor.tscn:19`–`:20`, `:32`–`:34`, `:36`–`:39` |
 | Material | restitution 1, friction 0.3, rolling resistance 0, bounce threshold 0.1 m/s | `:21` |
 | Parameters | none. Rope length is a value of the connection (0.05–200 m, measured at connect time), not of the anchor | `:12` |
-| Port | `PortId.Tie`, domain Rope, Bidirectional, role `Tie`, attachment `Anchor`, position (0, 0, 0.18), normal +Z | `:17`–`:18` |
+| Port | `Tie`, domain Rope, Bidirectional, role `Tie`, attachment `Anchor`, position (0, 0, 0.18), normal +Z | `:17`–`:18` |
 | Stores, events, payload, presentation bindings | none; pick radius 0.55 m | `:13`, `:22`, `:25` |
 | Palette | category Motion, order 32, colour (0.84, 0.61, 0.28) | `:9`–`:12` |
 

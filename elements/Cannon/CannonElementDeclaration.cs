@@ -11,6 +11,8 @@ namespace CuriousContraptions.Elements.Cannon;
 public sealed class CannonElementDeclaration : IEnergyStoreElement, IChamberRegionElement,
     IFiniteWorkActuatorElement, ISupplyElement, ISignalElement, ISceneGeometryElement
 {
+    private static readonly PortId PowerIn = new("PowerIn");
+    private static readonly PortId ActivationIn = new("ActivationIn");
     public ElementMetadata Metadata => new(Id: "cannon", Category: ElementCategory.Motion, DisplayName: "Toy cannon",
         Description: "Load a ball through the open muzzle. A separate electrical supply charges the finite store; an activation fires only a fully charged, seated single ball through a clear muzzle. Empty or obstructed attempts retain charge. It never creates ammunition.",
         Color: new(.4f, .72f, .79f, 1f), PaletteOrder: 42, IconPath: "res://elements/Cannon/icon.svg", ScenePath: "res://elements/Cannon/cannon.tscn",
@@ -33,19 +35,19 @@ public sealed class CannonElementDeclaration : IEnergyStoreElement, IChamberRegi
         [new(new(1), new(1), new(1), MechanicalValue.Fixed(12f), .02f)];
     public IReadOnlyList<PortDescriptor> Ports =>
     [
-        new(PortId.PowerIn, SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn,
-            new("PowerIn", SocketGlyph.Text), null, new(-.45f, -.55f, .55f), Vector3.UnitZ),
-        new(PortId.ActivationIn, SimulationDomain.Signal, PortDirection.Input, PortRole.ActivationIn,
-            new("ActivationIn", SocketGlyph.Text), PortSignalKind.Pulse, new(.15f, -.55f, .55f), Vector3.UnitZ)
+        new(PowerIn, SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn,
+            new("PowerIn"), null, new(-.45f, -.55f, .55f), Vector3.UnitZ),
+        new(ActivationIn, SimulationDomain.Signal, PortDirection.Input, PortRole.ActivationIn,
+            new("ActivationIn"), PortSignalKind.Pulse, new(.15f, -.55f, .55f), Vector3.UnitZ)
     ];
     public SupplyGraphDescriptor SupplyGraph => new(
         [new SupplyConsumerDescriptor(new("charge"), [new SupplyEnergyStoreTarget(new(1))])], [],
-        [new(PortId.PowerIn, new(new("charge"), SupplyTerminal.PowerIn))]);
+        [new(PowerIn, new(new("charge"), SupplyTerminal.PowerIn))]);
     public IReadOnlyList<SignalNodeDescriptor> SignalNodes =>
         [new SignalPhysicalRequestDescriptor(new("release"), LocalPhysicalRequestTarget.ForActuator(new(1)), PhysicalRequestOperation.Release)];
     public IReadOnlyList<SignalEdge> SignalEdges => [];
     public IReadOnlyList<SignalPortBinding> SignalPorts =>
-        [new(PortId.ActivationIn, new(new("release"), SignalTerminal.Input))];
+        [new(ActivationIn, new(new("release"), SignalTerminal.Input))];
     public IReadOnlyList<EventDescriptor> Events => [new(SimulationEventKind.FiniteWorkReleased, FiniteWork: new(1))];
     public ElementPresentation Presentation => new(1.1f, PresentationAxes.None,
     [

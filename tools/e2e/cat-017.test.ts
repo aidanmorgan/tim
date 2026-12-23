@@ -95,7 +95,7 @@ function row(snapshot: RunResetSnapshot, kind: ActivationNodeKind) {
 function assertClockStopped(snapshot: RunResetSnapshot): void {
     const clock = row(snapshot, ActivationNodeKind.Oscillator);
     assert.deepEqual([clock.phase, clock.dueTick, clock.count], [OscillatorPhase.Stopped, 0n, 0], 'Reset: clock stopped, no due tick, no pulses');
-    assert.equal(row(snapshot, ActivationNodeKind.Counter).count, 0, 'Reset: counter count 0');
+    assert.equal(row(snapshot, ActivationNodeKind.PulseCount).count, 0, 'Reset: counter count 0');
 }
 
 function pulseState(memory: ReturnType<typeof row>) {
@@ -207,7 +207,7 @@ describe('CAT-017: System Clock Periodic Pulse Generator E2E', () => {
         assert.ok(finalBall.px > 0.15, `${label}: ball must traverse through gate bore downstream, got px=${finalBall.px}`);
         assert.ok(finalBall.vx > 0.2, `${label}: ball should exit with positive velocity down slope, got vx=${finalBall.vx}`);
         // The committed counter reached its target from committed clock pulses.
-        assert.ok(row(paused, ActivationNodeKind.Counter).count >= 3, `${label}: committed counter count reaches the target 3`);
+        assert.ok(row(paused, ActivationNodeKind.PulseCount).count >= 3, `${label}: committed counter count reaches the target 3`);
         assert.equal(row(paused, ActivationNodeKind.Oscillator).phase, OscillatorPhase.Running, `${label}: the powered clock is running`);
     }
 
@@ -251,7 +251,7 @@ describe('CAT-017: System Clock Periodic Pulse Generator E2E', () => {
         assert.ok(finalBall.px < 0.2, `Upstream ball must remain stopped upstream, got px=${finalBall.px}`);
         assert.ok(finalBall.py > 2.8, `Upstream ball must remain stopped upstream at height, got py=${finalBall.py}`);
         // Boundary: the committed counter is at target - 1 before the Reset.
-        assert.equal(row(paused, ActivationNodeKind.Counter).count, 2, 'Counter at target - 1 (2 of 3) before Reset');
+        assert.equal(row(paused, ActivationNodeKind.PulseCount).count, 2, 'Counter at target - 1 (2 of 3) before Reset');
 
         await resetMatches(s0);
         assert.equal(errors.length, 0, `Zero errors expected, got: ${errors.join('; ')}`);
@@ -279,7 +279,7 @@ describe('CAT-017: System Clock Periodic Pulse Generator E2E', () => {
         const stepped = await driver.stepSimulation();
         assert.equal(stepped.tick, paused.tick + 1n, 'A 2.0 s pause commits no tick');
         assert.deepEqual(pulseState(row(stepped, ActivationNodeKind.Oscillator)), pulseState(clock), 'A 2.0 s pause adds no pulse and no phase advance');
-        assert.deepEqual(pulseState(row(stepped, ActivationNodeKind.Counter)), pulseState(row(paused, ActivationNodeKind.Counter)), 'No pulse reaches the counter while paused');
+        assert.deepEqual(pulseState(row(stepped, ActivationNodeKind.PulseCount)), pulseState(row(paused, ActivationNodeKind.PulseCount)), 'No pulse reaches the counter while paused');
 
         await resetMatches(s0);
         // After Reset (phase 0), a new run's first pulse is committed at tick 120 (1.0 s): the counter's last input is that tick's
@@ -288,7 +288,7 @@ describe('CAT-017: System Clock Periodic Pulse Generator E2E', () => {
         const rerun = await driver.expectRunAdvanced(s0);
         const restarted = row(rerun, ActivationNodeKind.Oscillator);
         assert.deepEqual([restarted.phase, restarted.count, restarted.dueTick], [OscillatorPhase.Running, 1, 240n], 'After Reset: one pulse, the next due at tick 240');
-        assert.equal(row(rerun, ActivationNodeKind.Counter).lastOrdinal, 480, 'After Reset the first pulse is committed at tick 120');
+        assert.equal(row(rerun, ActivationNodeKind.PulseCount).lastOrdinal, 480, 'After Reset the first pulse is committed at tick 120');
         await resetMatches(s0);
         assert.equal(errors.length, 0, `Zero errors expected, got: ${errors.join('; ')}`);
     });

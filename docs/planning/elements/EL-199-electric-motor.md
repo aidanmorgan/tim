@@ -44,7 +44,7 @@ Delivered declaration, read from `elements/Motor/MotorElementDeclaration.cs`. No
   | `torque` | N·m | 0.1 | 100 | 20 | build-only |
 
   (`:41`–`:44`). The harvest's "> 0 to 100" torque range is superseded: the floor is 0.1 N·m, twice the bearing friction, so the weakest Motor still starts.
-- **Ports.** `PortId.PowerIn` (role `PowerIn`, Electrical, input) at (−0.55, 0, 0) facing −X; `PortId.Drive` (role `Drive`, Mechanical, output) at (0, 0, 0.65) facing +Z on revolute coordinate 0 with +1 coordinate per radian and a 0.3 m rim (`:51`–`:54`). The harvest's "−1 per radian" is superseded.
+- **Ports.** `PowerIn` (role `PowerIn`, Electrical, input) at (−0.55, 0, 0) facing −X; `Drive` (role `Drive`, Mechanical, output) at (0, 0, 0.65) facing +Z on revolute coordinate 0 with +1 coordinate per radian and a 0.3 m rim (`:51`–`:54`). The harvest's "−1 per radian" is superseded.
 - **Supply.** One consumer whose target is the revolute drive, bound to `PowerIn` (`:120`–`:122`). No electrical node: the inert node and its unread ratings were deleted (D6; resolved by ENGINE-SUPPLY-DEMAND).
 - **Stores.** None.
 - **Presentation.** Rotor follows its body; `Visual/Lamp` blends slate `#556573` to gold `#f7cb52` over 0.1 s (SmoothStep) on the committed drive supply (`:23`–`:28`).

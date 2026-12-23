@@ -49,7 +49,7 @@ public sealed class PackageRuntimeParityTests(NativeSceneFixture godot)
         // The compiler declares this threshold on a wired tile's orientation sensor.
         var wiredTile = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, new WorkshopConstruction(new ConstructionRevision(1), WorkshopCadenceSettings.Default(),
             new WorkshopInstances(PlacedParts.Domino(new(1), 0, 3, 0, 0, 0, 0, 1), PlacedParts.Lamp(new(2), 3, 1, 0, 0, 0, 0, 1)),
-            Connections: new(new WorkshopConnection(new(1), PortId.ActivationOut, new(2), PortId.ActivationIn,
+            Connections: new(new WorkshopConnection(new(1), new PortId("ActivationOut"), new(2), new PortId("ActivationIn"),
                 WorkshopConnectionDomain.Activation))), new(1, 2));
         var compiledDegrees = 2 * Math.Acos((double)Assert.Single(wiredTile.OrientationSensors.ToArray()).Threshold.CosineHalfAngle) * 180 / Math.PI;
         var declaredDegrees = domino.SignalNodes.OfType<Abstractions.Signal.SignalOrientationDescriptor>().Single().ThresholdDegrees;
@@ -69,7 +69,7 @@ public sealed class PackageRuntimeParityTests(NativeSceneFixture godot)
         // Story 9A.22: every package's declared event kinds equal its compiled rows' kinds (EventRingProducerTests).
         // C-Lamp+Detector: the lamp's declared indicator input selects its node, and the detector's declared f32 aperture is the
         // compiled passage sensor's radius and rearm clearance, as numeric f32 values.
-        Assert.Equal(Abstractions.PortId.ActivationIn, Assert.Single(((Abstractions.Signal.ISignalElement)packages["lamp"]).SignalPorts).Port);
+        Assert.Equal(new Abstractions.PortId("ActivationIn"), Assert.Single(((Abstractions.Signal.ISignalElement)packages["lamp"]).SignalPorts).Port);
         var aperture = ((Abstractions.Signal.ISignalElement)packages["ball_detector"]).SignalNodes.OfType<Abstractions.Signal.SignalPassageDescriptor>().Single();
         Assert.Equal((.65f, .02f), (aperture.ApertureRadius, aperture.RearmClearance));
         var sensor = Assert.Single(WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, new WorkshopConstruction(new ConstructionRevision(1),

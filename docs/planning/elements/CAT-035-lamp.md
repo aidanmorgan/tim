@@ -24,7 +24,7 @@ Delivered declaration: `elements/SignalLamp/SignalLampElementDeclaration.cs`; sc
 | Colliders | Three, on that body, as hidden `col_` nodes. `col_0_0`: box, half extents (0.425, 0.1, 0.425) m at (0, −0.35, 0), the base. `col_0_1`: sphere, radius 0.43 m at (0, 0.22, 0), the bulb. `col_0_2`: cylinder, radius 0.18 m, height 0.3 m, axis Y, at (0, −0.17, 0), the stem (`lamp.tscn:30`–`38`, `:59`–`75`). |
 | Material (f32) | restitution 1, friction 0.3, rolling resistance 0, bounce threshold 0.1 m/s (`:44`). Pair restitution is the product of the two materials, so 1 is the neutral value: a ball leaves the lamp at its own restitution. |
 | Parameters | none (`:30`); the editor shows no panel. |
-| Port | One: `PortId.ActivationIn`, domain Signal, direction Input, role `ActivationIn`, signal kind Level, at the origin, facing −Y (`:37`). No electrical port; the requirement forbids fabricating a `PowerIn`. |
+| Port | One: `ActivationIn`, domain Signal, direction Input, role `ActivationIn`, signal kind Level, at the origin, facing −Y (`:37`). No electrical port; the requirement forbids fabricating a `PowerIn`. |
 | Signal node | One: `SignalIndicatorDescriptor` (record at `CuriousContraptions.Abstractions/SignalContractValues.cs:53`), id `signal` (`:60`), bound to `ActivationIn` as the node's input terminal (`:62`–`65`). No signal edges (`:61`). |
 | Electrical node | None. The inert `lamp_bulb` node, which no port could supply and no behaviour read, was deleted with its ratings (D6; resolved by ENGINE-SUPPLY-DEMAND). |
 | Stores, joints, sensors | none. |

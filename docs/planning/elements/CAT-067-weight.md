@@ -30,7 +30,7 @@ This table is the current declaration (`elements/Weight/WeightElementDeclaration
 | Mass and inertia | mass = `mass`; solid-cylinder moments (transverse, axial, transverse) as polynomials of `mass`; centre of mass at the half-height; gravity (0, −9.81, 0); the added colliders contribute no mass | `:96`–`:107` |
 | Material | restitution 0.08, friction 0.3, rolling resistance 0.03, bounce threshold 0.1 m/s; no drag | `:52` |
 | Parameter | `mass`, Real, kg, default 4, minimum 0.25, maximum 8, editor policy Clamp, Build only | `:33`–`:34` |
-| Port | `PortId.Tie`, domain Rope, Bidirectional, role `Tie`, attachment `Load`, normal +Y, position (0, 0.5771 × (0.136734 × mass + 0.453070), 0): 0.5771 m at 4 kg | `:39`–`:45` |
+| Port | `Tie`, domain Rope, Bidirectional, role `Tie`, attachment `Load`, normal +Y, position (0, 0.5771 × (0.136734 × mass + 0.453070), 0): 0.5771 m at 4 kg | `:39`–`:45` |
 | Stores, events, payload | none; `PayloadPolicy.None` | `:81`, `:93` |
 | Presentation | `Visual` uniform scale = 0.136734 × mass + 0.453070; pick radius 0.7 m | `:14`–`:20` |
 | Palette | category Motion, order 31, colour (0.27, 0.39, 0.61) | `:22`–`:30` |

@@ -8,7 +8,7 @@ public static class ActivationMemoryTransitions
     {
         memory.Validate();
         time.Validate();
-        if (memory.Kind != ActivationNodeKind.Counter || target == 0 || time < memory.Last)
+        if (memory.Kind != ActivationNodeKind.PulseCount || target == 0 || time < memory.Last)
             throw new ArgumentException("Invalid counter transition.");
         var count = memory.Count == uint.MaxValue ? memory.Count : memory.Count + 1;
         return (memory with { Count = count, Last = time }, memory.Count < target && count >= target);

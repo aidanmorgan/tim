@@ -206,7 +206,7 @@ Checked against `elements/Counter`, its scene and its tests on published main `8
 **Residuals.**
 - **Count past the target.** Decided; see repairs 1 and 2 in section 3: `ENGINE-SIGNAL-NODES` (saturating-count row). It is no longer an owner item.
 - **Floating foot, face panel and sockets.** Required scene-data repair, [repair 3](#repair-3-seated-foot-face-panel-and-sockets) in section 3; no engine capability, owned by repair part D after the engine programme (coordinator decision 33).
-- **Required forward-only refactors.** Rename `ActivationNodeKind.Counter` to `PulseCount` (and `StateLatch` to `Memory`), owned by `ENGINE-CAPABILITY-INSTANCES` (audit E1); the unread `ElectricalNodes` ratings were deleted with the type (D6; resolved by ENGINE-SUPPLY-DEMAND).
+- **Forward-only refactors.** The pulse-count node kind is `ActivationNodeKind.PulseCount` (and the memory kind `Memory`), renamed by `ENGINE-CAPABILITY-INSTANCES` B2b (audit E1); the unread `ElectricalNodes` ratings were deleted with the type (D6; resolved by ENGINE-SUPPLY-DEMAND).
 - Requirement row CAT-020 stays unchecked until the post-catalogue browser phase.
 - **Later row owned here (coordinator decisions 36 and 41).** [CAT-051](CAT-051-powered_gate.md) fact 23, counter half (`CounterTests.cs:46–70` at harvest commit `a6c914e`): a Counter powers the Powered gate only at its target and only with supply. It is a cross-part row owned by this part's slice, because the Counter is taught at 26, after the gate at 24; CAT-051 keeps the fact's text.
 

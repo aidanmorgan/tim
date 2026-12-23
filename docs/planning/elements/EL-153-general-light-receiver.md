@@ -29,7 +29,7 @@ Shape followed: the receiver family ([CAT-056's declaration](CAT-056-red_receive
 | Colliders | Plate box 0.22 × 1.2 × 1.2 m at the origin; foot box 0.9 × 0.16 × 1.2 m at (0, −0.68, 0); two socket spheres r 0.075 m at the ports. Four colliders, all Absorb. |
 | Receiver **(optics)** | Rectangle aperture = the whole −X face, 1.2 × 1.2 m, area 1.44 m², front face only. Nine samples at (−0.11, y, z) for y, z ∈ {−0.35, 0, 0.35}, weight 1/9 each. Sensed set all three channels; strength = WeightedSum with weights 1/3 (the mean); no purity. It commits its reading and its strength. |
 | Signal graph **(ENGINE-SIGNAL-NODES)** | One threshold node `lit` over the committed strength: on at `threshold`, release ratio 0.9. No signal port. |
-| Ports | `PortId.PowerIn`, Electrical, Input, at (0, −0.5, 0.6), normal +Z. `PortId.Supply`, Electrical, Output, at (0, −0.5, −0.6), normal −Z. |
+| Ports | `PowerIn`, Electrical, Input, at (0, −0.5, 0.6), normal +Z. `Supply`, Electrical, Output, at (0, −0.5, −0.6), normal −Z. |
 | Supply graph | One `SupplyContactDescriptor` with the delivered signal-state control (`SignalStateContactControl`, `CuriousContraptions.Abstractions/SignalContactControl.cs:12`) on `lit`, bound `PowerIn` and `Supply` |
 | Parameters | `threshold`: Real, `ParameterUnit.Watt`, minimum 1, maximum 30, default 8, reject, build-only. The mean channel power received over the face. |
 | Stores | None. |

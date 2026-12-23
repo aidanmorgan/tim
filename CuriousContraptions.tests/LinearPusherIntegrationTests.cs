@@ -25,13 +25,13 @@ public sealed class LinearPusherIntegrationTests
             Part("hold_timer", 9, new(-3, 2, 3), new KeyValuePair<ParameterId, float>(new("hold_seconds"), 6f)),
             Part("pipe", 10, new(2.19f, 4.77f, 0), new KeyValuePair<ParameterId, float>(new("length"), 1f)));
         var links = new WorkshopConnections(
-            new(new(2), PortId.Supply, new(3), PortId.PowerIn, WorkshopConnectionDomain.Electrical),
-            new(new(2), PortId.Supply, new(1), PortId.PowerIn, WorkshopConnectionDomain.Electrical),
-            new(new(2), PortId.Supply, new(9), PortId.PowerIn, WorkshopConnectionDomain.Electrical),
-            new(new(3), PortId.Drive, new(4), PortId.DriveIn, WorkshopConnectionDomain.Mechanical),
-            new(new(6), PortId.ActivationOut, new(8), PortId.ActivationIn, WorkshopConnectionDomain.Activation),
-            new(new(8), PortId.ActivationOut, new(9), PortId.ActivationIn, WorkshopConnectionDomain.Activation));
-        if (connected) links = links.With(new(new(9), PortId.Supply, new(1), new("ExtendIn"), WorkshopConnectionDomain.Electrical));
+            new(new(2), new PortId("Supply"), new(3), new PortId("PowerIn"), WorkshopConnectionDomain.Electrical),
+            new(new(2), new PortId("Supply"), new(1), new PortId("PowerIn"), WorkshopConnectionDomain.Electrical),
+            new(new(2), new PortId("Supply"), new(9), new PortId("PowerIn"), WorkshopConnectionDomain.Electrical),
+            new(new(3), new PortId("Drive"), new(4), new PortId("DriveIn"), WorkshopConnectionDomain.Mechanical),
+            new(new(6), new PortId("ActivationOut"), new(8), new PortId("ActivationIn"), WorkshopConnectionDomain.Activation),
+            new(new(8), new PortId("ActivationOut"), new(9), new PortId("ActivationIn"), WorkshopConnectionDomain.Activation));
+        if (connected) links = links.With(new(new(9), new PortId("Supply"), new(1), new("ExtendIn"), WorkshopConnectionDomain.Electrical));
         return new(new(2), WorkshopCadenceSettings.Default(), parts, Connections: links);
     }
     private static Vector3 Cargo(WorkshopRead read)

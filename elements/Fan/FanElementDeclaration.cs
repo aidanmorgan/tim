@@ -10,6 +10,9 @@ namespace CuriousContraptions.Elements.Fan;
 public sealed class FanElementDeclaration : IHingeElement, IEnergyStoreElement, IAirflowSourceElement,
     ISupplyElement, ISignalElement, ISceneGeometryElement
 {
+    private static readonly PortId DriveIn = new("DriveIn");
+    private static readonly PortId ActivationIn = new("ActivationIn");
+    private static readonly PortId PowerIn = new("PowerIn");
     private enum SupplyMode { SelfContained, Electrical, Shaft }
     private static ChoicePredicate Select(SupplyMode mode) => new(new("supply"), (int)mode);
     private static readonly Quaternion AxisFrame = new(0, MathF.Sqrt(.5f), 0, MathF.Sqrt(.5f));
@@ -55,29 +58,29 @@ public sealed class FanElementDeclaration : IHingeElement, IEnergyStoreElement, 
              // 2026): P_shaft is the jet's power rating, force × 12 m/s (108 W at the default 9 N), and ω_r = 6 rad/s, the default
              // Motor speed, so τ_max = P_shaft / ω_r = force × 2 m (18 N·m at 9 N). A default Motor at 6 rad/s then pays the full
              // 108 W, today's best Motor-driven jet. ω_r is this package's tuning, retuned in CAT-028's slice.
-             new CoordinateAirflowInput(Select(SupplyMode.Shaft), new(CoordinateKind.Revolute, 0), PortId.DriveIn, -1,
+             new CoordinateAirflowInput(Select(SupplyMode.Shaft), new(CoordinateKind.Revolute, 0), DriveIn, -1,
                  ShaftPower: MechanicalValue.Multiply(MechanicalOperand.FromParameter("force", ParameterUnit.Newton),
                      MechanicalOperand.Fixed(12, ParameterUnit.MetrePerSecond)),
                  RatedShaftSpeed: MechanicalValue.Fixed(6)) { Enable = null }])];
 
     public IReadOnlyList<PortDescriptor> Ports =>
-        [new(PortId.ActivationIn, SimulationDomain.Signal, PortDirection.Input, PortRole.ActivationIn,
-            new("ActivationIn", SocketGlyph.Text), PortSignalKind.Pulse, Vector3.Zero, Vector3.UnitX,
+        [new(ActivationIn, SimulationDomain.Signal, PortDirection.Input, PortRole.ActivationIn,
+            new("ActivationIn"), PortSignalKind.Pulse, Vector3.Zero, Vector3.UnitX,
             Availability: Select(SupplyMode.SelfContained)),
-         new(PortId.PowerIn, SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn,
-            new("PowerIn", SocketGlyph.Text), null, new(-.3f, -.55f, 0), -Vector3.UnitX,
+         new(PowerIn, SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn,
+            new("PowerIn"), null, new(-.3f, -.55f, 0), -Vector3.UnitX,
             Availability: Select(SupplyMode.Electrical)),
-         new(PortId.DriveIn, SimulationDomain.Mechanical, PortDirection.Input, PortRole.DriveIn,
-            new("DriveIn", SocketGlyph.Text), null, new(-.7f, 0, 0), -Vector3.UnitX,
+         new(DriveIn, SimulationDomain.Mechanical, PortDirection.Input, PortRole.DriveIn,
+            new("DriveIn"), null, new(-.7f, 0, 0), -Vector3.UnitX,
             Coordinate: new(CoordinateKind.Revolute, 0), CoordinatePerRadian: -1,
             MechanicalRim: new(new(0), new(-.7f, 0, 0), new(0, -MathF.Sqrt(.5f), 0, MathF.Sqrt(.5f)), .14f, 1),
             Availability: Select(SupplyMode.Shaft))];
     public IReadOnlyList<SignalNodeDescriptor> SignalNodes => [new SignalMemoryDescriptor(new("enable"))];
     public IReadOnlyList<SignalEdge> SignalEdges => [];
-    public IReadOnlyList<SignalPortBinding> SignalPorts => [new(PortId.ActivationIn, new(new("enable"), SignalTerminal.Set))];
+    public IReadOnlyList<SignalPortBinding> SignalPorts => [new(ActivationIn, new(new("enable"), SignalTerminal.Set))];
     public SupplyGraphDescriptor SupplyGraph => new(
         [new SupplyConsumerDescriptor(new("consumer"), [new SupplyContinuousWorkTarget(new(1))])], [],
-        [new(PortId.PowerIn, new(new("consumer"), SupplyTerminal.PowerIn))]);
+        [new(PowerIn, new(new("consumer"), SupplyTerminal.PowerIn))]);
 
     public ElementPresentation Presentation => new(.75f, PresentationAxes.None,
         [FlowBinding(SupplyMode.SelfContained), FlowBinding(SupplyMode.Electrical),

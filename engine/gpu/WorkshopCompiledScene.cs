@@ -79,7 +79,7 @@ public sealed class WorkshopCompiledScene : ICompiledScene
         ValidateActivationReferences(owners, nodes);
         foreach (var source in Physics.AirflowSources)
             if (!owners.Contains(source.Owner) || source.Enable is { } enable &&
-                !nodes.Any(node => node.Id == enable && node.Owner == source.Owner && node.Kind == ActivationNodeKind.StateLatch))
+                !nodes.Any(node => node.Id == enable && node.Owner == source.Owner && node.Kind == ActivationNodeKind.Memory))
                 throw new ArgumentException("Airflow enable must resolve to its owner's exact state latch.");
         ValidatePresentation(owners, nodes);
     }

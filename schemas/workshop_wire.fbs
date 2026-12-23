@@ -101,7 +101,7 @@ enum PrismaticDrivePhase : ubyte {
 // ENGINE-CAPABILITY-INSTANCES D2: the closed sets whose values cross a worker or thread boundary in an encoded record. These are
 // declarations only; the fields that carry them stay raw until ENGINE-WIRE-ABI, and until then WireEnumMirrorTests checks each C#
 // owner against its declaration here, member for member. Each underlying type matches its C# owner's.
-enum ActivationNodeKind : uint32 { ContactSource = 1, StickyFirstInput = 2, Timer = 3, OrientationSource = 4, PassageSource = 5, Counter = 6, Oscillator = 7, StateLatch = 8, LevelIndicator = 9, ContactLoadSource = 10, PhysicalRequest = 11, IntegritySource = 12 }
+enum ActivationNodeKind : uint32 { ContactSource = 1, StickyFirstInput = 2, Timer = 3, OrientationSource = 4, PassageSource = 5, PulseCount = 6, Oscillator = 7, Memory = 8, Level = 9, ContactLoadSource = 10, PhysicalRequest = 11, IntegritySource = 12 }
 enum ActivationOccurrenceKind : uint32 { Contact = 1, TimerElapsed = 2, Orientation = 3, Passage = 4, ThresholdReached = 5, OscillatorTick = 6, ContactLoad = 7, Integrity = 8 }
 enum ActivationPhase : uint32 { Clear = 0, Latched = 1 }
 enum ActivationTimerPhase : uint32 { Ready = 0, Counting = 1, Finished = 2 }
@@ -123,7 +123,7 @@ enum LogicGateOperation : uint8 { And = 0, Nand = 1, Nor = 2, Or = 3, Xor = 4 }
 enum NativeClockProfile : uint32 { IsolatedWitnessedPerformanceNow = 2 }
 enum OscillatorPhase : uint32 { Stopped = 0, Running = 1 }
 enum PhysicalStepProfile : uint32 { Canonical480Hz = 1 }
-enum PortRole : uint32 { ActivationOut = 1, SetIn = 2, ResetIn = 3, ActivationIn = 4, Supply = 7, PowerIn = 8, Tie = 9, TieA = 10, TieB = 11, Drive = 12, DriveIn = 13 }
+enum PortRole : uint32 { ActivationOut = 1, SetIn = 2, ResetIn = 3, ActivationIn = 4, Supply = 7, PowerIn = 8, Tie = 9, Drive = 12, DriveIn = 13 }
 enum PosePublicationPreparation : int32 { Ready = 0, StorageUnavailable = 1 }
 enum PresentationCadence : uint32 { AdmittedDisplay = 0, Hz30 = 1, Hz60 = 2, Hz90 = 3, Hz120 = 4, Hz144 = 5 }
 enum ScheduleControlKind : uint32 { Prepare = 1, Commit = 3, Abort = 5 }
@@ -309,9 +309,9 @@ struct TimerRecord {
     cause_kind: uint32;
 }
 
-// Committed Counter / System Clock memory of one activation node (Story 9R.1 D3). kind is the ActivationNodeKind (Counter 6,
-// Oscillator 7); count is the counter's count or the clock's pulse count; last_* is the counter's last counted input time;
-// phase is the clock's OscillatorPhase (Stopped 0, Running 1) and due_tick its next pulse tick (0: none).
+// Committed pulse-count / oscillator memory of one activation node (Story 9R.1 D3). kind is the ActivationNodeKind (PulseCount 6,
+// Oscillator 7); count is the pulse-count node's count or the oscillator's pulse count; last_* is the pulse-count node's last
+// counted input time; phase is the oscillator's OscillatorPhase (Stopped 0, Running 1) and due_tick its next pulse tick (0: none).
 struct ActivationMemoryRecord {
     node: uint64;
     kind: uint32;
@@ -1439,12 +1439,18 @@ struct IntegrityGoalRecord (authoring) {
     observation: uint32;
 }
 
+// One authored inventory row: a bundle element and how many of it the player may place. A puzzle record carries its catalogue's
+// rows in declared order.
+table InventoryRecord (authoring) {
+    part: string (required);
+    count: uint32;
+}
+
 table PuzzleRecord (authoring) {
     id: string (required);
     placement: uint32;
     precision: float;
-    inventory_part: string;
-    inventory_count: uint32;
+    inventory: [InventoryRecord] (required);
     goal_kind: uint32;
     goal_body: uint64;
     goal_target: uint64;

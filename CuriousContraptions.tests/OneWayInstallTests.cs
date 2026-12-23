@@ -307,7 +307,7 @@ public sealed class OneWayInstallTests(NativeSceneFixture godot)
         var battery = PlacedParts.Battery(new(1), -2, 0, 0);
         var clock = PlacedParts.Clock(new(2), 0, 0, 0, 0, 0, 0, 1, 1.0f);
         await using var harness = await WorkshopIntegrationHarness.Running(new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(),
-            new([battery, clock]), Connections: new([new(battery.Id, PortId.Supply, clock.Id, PortId.PowerIn, WorkshopConnectionDomain.Electrical)])));
+            new([battery, clock]), Connections: new([new(battery.Id, new PortId("Supply"), clock.Id, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical)])));
         await harness.Advance(30);
         var read = harness.Committed;
         var scene = harness.Simulation.Scene;
@@ -340,8 +340,8 @@ public sealed class OneWayInstallTests(NativeSceneFixture godot)
         var counter = PlacedParts.Counter(new(3), 3, 3, 0, 0, 0, 0, 1, 3);
         await using var harness = await WorkshopIntegrationHarness.Running(new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(),
             new(battery, clock, counter),
-            Connections: new(new WorkshopConnection(battery.Id, PortId.Supply, clock.Id, PortId.PowerIn, WorkshopConnectionDomain.Electrical),
-                new WorkshopConnection(clock.Id, PortId.ActivationOut, counter.Id, PortId.ActivationIn, WorkshopConnectionDomain.Activation))));
+            Connections: new(new WorkshopConnection(battery.Id, new PortId("Supply"), clock.Id, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical),
+                new WorkshopConnection(clock.Id, new PortId("ActivationOut"), counter.Id, new PortId("ActivationIn"), WorkshopConnectionDomain.Activation))));
         await harness.Advance(121);
         var scene = harness.Simulation.Scene;
         var indicator = scene.Presentation.Single(track => track.Owner == counter.Id && track.Binding == 0);

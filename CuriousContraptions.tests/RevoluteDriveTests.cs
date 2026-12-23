@@ -777,13 +777,13 @@ public sealed class RevoluteDriveTests
         var lever = TestBundle.Entry(new PartId("impact_lever"));
         CuriousContraptions.Bundle.BundleEntry Driven(float target) => lever with
         {
-            Ports = [.. lever.Ports, new(CuriousContraptions.Abstractions.PortId.PowerIn, CuriousContraptions.Abstractions.SimulationDomain.Electrical,
-                CuriousContraptions.Abstractions.PortDirection.Input, CuriousContraptions.Abstractions.PortRole.PowerIn, new("PowerIn", CuriousContraptions.Abstractions.SocketGlyph.Text), null, Vector3.Zero, Vector3.UnitZ)],
+            Ports = [.. lever.Ports, new(new CuriousContraptions.Abstractions.PortId("PowerIn"), CuriousContraptions.Abstractions.SimulationDomain.Electrical,
+                CuriousContraptions.Abstractions.PortDirection.Input, CuriousContraptions.Abstractions.PortRole.PowerIn, new("PowerIn"), null, Vector3.Zero, Vector3.UnitZ)],
             Electrical = new CuriousContraptions.Bundle.ElectricalPayload(
                 new CuriousContraptions.Abstractions.Electrical.SupplyGraphDescriptor(
                     [new CuriousContraptions.Abstractions.Electrical.SupplyConsumerDescriptor(new("drive_cons"), [new CuriousContraptions.Abstractions.Electrical.SupplyDriveTarget(new(CuriousContraptions.Abstractions.CoordinateKind.Revolute, 0))])],
                     [],
-                    [new(CuriousContraptions.Abstractions.PortId.PowerIn, new(new("drive_cons"), CuriousContraptions.Abstractions.Electrical.SupplyTerminal.PowerIn))])),
+                    [new(new CuriousContraptions.Abstractions.PortId("PowerIn"), new(new("drive_cons"), CuriousContraptions.Abstractions.Electrical.SupplyTerminal.PowerIn))])),
             Mechanical = lever.Mechanical! with
             {
                 Hinges = [lever.Mechanical.Hinges[0] with

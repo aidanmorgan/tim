@@ -86,7 +86,7 @@ public sealed class DrivenSurfaceBindingTests
                 WorkshopInput.Generic(RuntimeTestServices.Bundle, Cargo, new(3), 0, 4.30f, 0, 0, 0, 0, 1)) :
                 new(PlacedParts.Battery(new(1), -4, 4, 0, enabled: ElectricalEnable.Enabled),
                 WorkshopInput.Generic(RuntimeTestServices.Bundle, Bed, new(2), 0, 4, 0, 0, 0, 0, 1)),
-            Connections: new(new WorkshopConnection(new(1), PortId.Supply, new(2), PortId.PowerIn, WorkshopConnectionDomain.Electrical)));
+            Connections: new(new WorkshopConnection(new(1), new PortId("Supply"), new(2), new PortId("PowerIn"), WorkshopConnectionDomain.Electrical)));
 
     [Theory]
     [InlineData(6f, BoxFace.PositiveY, false)]
@@ -146,7 +146,7 @@ public sealed class DrivenSurfaceBindingTests
                 WorkshopInput.Generic(RuntimeTestServices.Bundle, Bed, new(4), 0, 4, 3, 0, 0, 0, 1),
                 WorkshopInput.Generic(RuntimeTestServices.Bundle, Cargo, new(5), 0, 4.3f, 3, 0, 0, 0, 1)
             }).ToArray()),
-            Connections = initial.Connections.With(new(new(1), PortId.Supply, new(4), PortId.PowerIn, WorkshopConnectionDomain.Electrical))
+            Connections = initial.Connections.With(new(new(1), new PortId("Supply"), new(4), new PortId("PowerIn"), WorkshopConnectionDomain.Electrical))
         };
         await harness.Require(WorkshopCommandKind.Construct, construction);
         var authored = harness.Committed;
@@ -334,7 +334,7 @@ public sealed class DrivenSurfaceBindingTests
         var construction = initial with
         {
             Instances = new(initial.Instances.Append(WorkshopInput.Generic(RuntimeTestServices.Bundle, upperId, new(3), 0, 4.3f, 0, 0, 0, 0, 1)).ToArray()),
-            Connections = initial.Connections.With(new(new(1), PortId.Supply, new(3), PortId.PowerIn, WorkshopConnectionDomain.Electrical))
+            Connections = initial.Connections.With(new(new(1), new PortId("Supply"), new(3), new PortId("PowerIn"), WorkshopConnectionDomain.Electrical))
         };
         await harness.Require(WorkshopCommandKind.Construct, construction);
         await harness.Run();

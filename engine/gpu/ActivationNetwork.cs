@@ -40,7 +40,7 @@ public sealed class ActivationNetwork : IActivationProgram
     private readonly ActivationLatch[] _scratchValues;
     private readonly ActivationTimerState[] _scratchTimers;
     private readonly ActivationMemory[] _scratchRows;
-    private readonly StateLatchRequest[] _latchRequests;
+    private readonly MemoryRequest[] _latchRequests;
     private readonly ActivationOccurrence[] _latchSetBy;
     private ActivationOccurrence[] _pending;
     // Story 9A.22: the Physical stage's transitions, cleared at each Consume and copied into its checkpoint.
@@ -74,7 +74,7 @@ public sealed class ActivationNetwork : IActivationProgram
         _scratchValues = new ActivationLatch[_nodes.Length];
         _scratchTimers = new ActivationTimerState[_timers.Length];
         _scratchRows = new ActivationMemory[_memoryNodes.Length];
-        _latchRequests = new StateLatchRequest[_nodes.Length];
+        _latchRequests = new MemoryRequest[_nodes.Length];
         _latchSetBy = new ActivationOccurrence[_nodes.Length];
         _pending = new ActivationOccurrence[32];
         ValidateEdges();
@@ -210,8 +210,8 @@ public sealed class ActivationNetwork : IActivationProgram
         var first = latch.Occurrence;
         if (!evidence.Supports(this, slot, first, first, memory, window))
             throw new ArgumentException("Activation memory does not support its emitted pulse.");
-        if (memory.Kind == ActivationNodeKind.Counter && !SourceSupports(slot, first, checkpoint, window))
-            throw new ArgumentException("Counter activation does not own its emission.");
+        if (memory.Kind == ActivationNodeKind.PulseCount && !SourceSupports(slot, first, checkpoint, window))
+            throw new ArgumentException("Pulse-count activation does not own its emission.");
     }
 
     public PhysicsActivationRead Clear()
@@ -226,7 +226,7 @@ public sealed class ActivationNetwork : IActivationProgram
         for (var i = 0; i < _timers.Length; i++) values[i] = ActivationTimerState.Ready(_timers[i].Node);
         return new(values);
     }
-    /// <summary>The admitted memory rows: every Counter at count 0 with no counted input, every oscillator Stopped with no due tick, every passage cursor empty.</summary>
+    /// <summary>The admitted memory rows: every pulse-count node at count 0 with no counted input, every oscillator Stopped with no due tick, every passage cursor empty.</summary>
     public PhysicsMemoryRead ClearMemory()
     {
         var values = new ActivationMemory[_memoryNodes.Length];
@@ -258,20 +258,20 @@ public sealed class ActivationNetwork : IActivationProgram
     public uint GetCounterTarget(ActivationNodeId node)
     {
         for (var i = 0; i < _nodes.Length; i++)
-            if (_nodes[i].Id == node && _nodes[i].Kind == ActivationNodeKind.Counter)
+            if (_nodes[i].Id == node && _nodes[i].Kind == ActivationNodeKind.PulseCount)
                 return _nodes[i].TargetCount;
-        throw new ArgumentException("Counter not found for node.");
+        throw new ArgumentException("Pulse-count node not found.");
     }
     /// <summary>The exact memory node's committed state: On is Latched with the Set occurrence, Off is Clear.</summary>
     public SimulationMemoryPhase MemoryPhase(PhysicsActivationRead values, ActivationNodeId node)
     {
         ValidatePopulation(values, ClearTimers());
         for (var i = 0; i < _nodes.Length; i++)
-            if (_nodes[i].Id == node && _nodes[i].Kind == ActivationNodeKind.StateLatch)
+            if (_nodes[i].Id == node && _nodes[i].Kind == ActivationNodeKind.Memory)
                 return values[i].Phase == ActivationPhase.Latched ? SimulationMemoryPhase.On : SimulationMemoryPhase.Off;
         throw new ArgumentException("State latch not found for node.");
     }
-    /// <summary>A switched contact (State Latch, Counter or contact-load level) is closed exactly while its committed value is Latched.</summary>
+    /// <summary>A switched contact (memory, pulse-count or contact-load level) is closed exactly while its committed value is Latched.</summary>
     public bool ContactClosed(PhysicsActivationRead values, PhysicsTimerRead timers, SupplyNodeId id)
     {
         ValidatePopulation(values, timers);
@@ -325,8 +325,8 @@ public sealed class ActivationNetwork : IActivationProgram
         for (var i = 0; i < committedTimers.Count; i++) timers[i] = committedTimers[i];
         Array.Clear(_pending);
         _transitions.Clear();
-        // Requests routed to each State Latch within this tick; they resolve once at the boundary below.
-        Span<StateLatchRequest> latchRequests = _latchRequests; latchRequests.Clear();
+        // Requests routed to each memory node within this tick; they resolve once at the boundary below.
+        Span<MemoryRequest> latchRequests = _latchRequests; latchRequests.Clear();
         Span<ActivationOccurrence> latchSetBy = _latchSetBy; latchSetBy.Clear();
         var count = 0;
         var deferred = stage == EvaluationStage.Scheduled ? new List<ActivationOccurrence>(32) : null;
@@ -343,8 +343,8 @@ public sealed class ActivationNetwork : IActivationProgram
         {
             if (_routes[i].Input != ActivationInput.Latch) continue;
             var current = values[i].Phase == ActivationPhase.Latched ? SimulationMemoryPhase.On : SimulationMemoryPhase.Off;
-            var next = (latchRequests[i] & StateLatchRequest.Reset) != 0 ? SimulationMemoryPhase.Off :
-                (latchRequests[i] & StateLatchRequest.Set) != 0 ? SimulationMemoryPhase.On : current;
+            var next = (latchRequests[i] & MemoryRequest.Reset) != 0 ? SimulationMemoryPhase.Off :
+                (latchRequests[i] & MemoryRequest.Set) != 0 ? SimulationMemoryPhase.On : current;
             if (next == current) continue;
             values[i] = next == SimulationMemoryPhase.On ? ActivationLatch.From(_nodes[i], latchSetBy[i]) : ActivationLatch.Clear(_nodes[i]);
             _transitions.Add(new(ActivationTransitionKind.LevelChanged, _nodes[i].Id, values[i].Phase == ActivationPhase.Latched ? latchSetBy[i] : default,
@@ -438,7 +438,7 @@ public sealed class ActivationNetwork : IActivationProgram
         if (!SupportsSourcePulse(slot, route.Emitter, first, input, checkpoint, window)) return false;
         if (!NeedsAncestry(route.Emitter)) return true;
 
-        // Timer and Counter each retain one emission. Cache only those visited during
+        // Timer and pulse-count nodes each retain one emission. Cache only those visited during
         // this proof. A forged cyclic dependency cannot supply evidence for itself.
         var size = _nodes.Length;
         WitnessSlot[]? rented = null;
@@ -456,7 +456,7 @@ public sealed class ActivationNetwork : IActivationProgram
     }
 
     private static bool NeedsAncestry(ActivationNodeKind kind) =>
-        kind is ActivationNodeKind.Timer or ActivationNodeKind.Counter;
+        kind is ActivationNodeKind.Timer or ActivationNodeKind.PulseCount;
 
     private bool ProveAncestry(int slot, ActivationCheckpoint checkpoint, EmissionWindow window,
         Span<WitnessSlot> evidence)
@@ -671,8 +671,8 @@ public sealed class ActivationNetwork : IActivationProgram
             [ActivationNodeKind.Oscillator] = new(static (_, memory) => memory.Count != 0, ClockCanHaveEmitted,
                 static (network, slot, first, crossing, checkpoint, window) => network.MaxClockInputsBy(slot, first, crossing, checkpoint, window),
                 CountStoppedClockReceiptsBefore, CurrentClockPulse),
-            // The occurrence format permits repeats, but this Counter emits once at the threshold.
-            [ActivationNodeKind.Counter] = new(CounterEarned, CounterCanHaveEmitted, SingleReceiptUpper, NoAdditionalProvenReceipts),
+            // The occurrence format permits repeats, but a pulse-count node emits once at the threshold.
+            [ActivationNodeKind.PulseCount] = new(CounterEarned, CounterCanHaveEmitted, SingleReceiptUpper, NoAdditionalProvenReceipts),
             [ActivationNodeKind.IntegritySource] = new(static (_, memory) => memory.Count != 0, IntegrityCanHaveEmitted,
                 static (network, slot, first, crossing, checkpoint, _) => network.MaxIntegrityPulsesBy(slot, first, crossing, checkpoint),
                 NoAdditionalProvenReceipts, static (_, _, _, memory, _) => memory.Dispatched),
@@ -1093,7 +1093,7 @@ public sealed class ActivationNetwork : IActivationProgram
         }
     }
 
-    private void RouteOccurrences(Span<ActivationLatch> values, Span<ActivationMemory> rows, Span<ActivationTimerState> timers, Span<StateLatchRequest> latchRequests, Span<ActivationOccurrence> latchSetBy, SimulationTick boundary, EvaluationStage stage, ReadOnlySpan<ActivationOccurrence> scheduledOccurrences, List<ActivationOccurrence>? deferred, ref int count)
+    private void RouteOccurrences(Span<ActivationLatch> values, Span<ActivationMemory> rows, Span<ActivationTimerState> timers, Span<MemoryRequest> latchRequests, Span<ActivationOccurrence> latchSetBy, SimulationTick boundary, EvaluationStage stage, ReadOnlySpan<ActivationOccurrence> scheduledOccurrences, List<ActivationOccurrence>? deferred, ref int count)
     {
         var state = new InputState(values, rows, timers, latchRequests, latchSetBy, boundary);
         while (count != 0)
@@ -1143,12 +1143,12 @@ public sealed class ActivationNetwork : IActivationProgram
         stage == EvaluationStage.Scheduled ? early : !early || !scheduled.Contains(occurrence);
 
     private readonly ref struct InputState(Span<ActivationLatch> values, Span<ActivationMemory> rows,
-        Span<ActivationTimerState> timers, Span<StateLatchRequest> requests, Span<ActivationOccurrence> setBy, SimulationTick boundary)
+        Span<ActivationTimerState> timers, Span<MemoryRequest> requests, Span<ActivationOccurrence> setBy, SimulationTick boundary)
     {
         public readonly Span<ActivationLatch> Values = values;
         public readonly Span<ActivationMemory> Rows = rows;
         public readonly Span<ActivationTimerState> Timers = timers;
-        public readonly Span<StateLatchRequest> Requests = requests;
+        public readonly Span<MemoryRequest> Requests = requests;
         public readonly Span<ActivationOccurrence> SetBy = setBy;
         public readonly SimulationTick Boundary = boundary;
     }
@@ -1180,10 +1180,10 @@ public sealed class ActivationNetwork : IActivationProgram
     private static void LatchInput(ActivationNetwork network, int target, PortRole role, ActivationOccurrence occurrence,
         ref InputState state, ref int count)
     {
-        if (role == PortRole.ResetIn) state.Requests[target] |= StateLatchRequest.Reset;
-        else if ((state.Requests[target] & StateLatchRequest.Set) == 0 || Compare(occurrence, state.SetBy[target]) < 0)
+        if (role == PortRole.ResetIn) state.Requests[target] |= MemoryRequest.Reset;
+        else if ((state.Requests[target] & MemoryRequest.Set) == 0 || Compare(occurrence, state.SetBy[target]) < 0)
         {
-            state.Requests[target] |= StateLatchRequest.Set;
+            state.Requests[target] |= MemoryRequest.Set;
             state.SetBy[target] = occurrence;
         }
     }
@@ -1374,12 +1374,12 @@ public sealed class ActivationNetwork : IActivationProgram
             [ActivationNodeKind.PassageSource] = SelfOwned("Passage activation does not own its sensor."),
             [ActivationNodeKind.ContactLoadSource] = SelfOwned("Contact-load level does not own its row."),
             [ActivationNodeKind.IntegritySource] = SelfOwned("Integrity activation does not own its observer."),
-            [ActivationNodeKind.Counter] = SelfOwned("Counter activation does not own its emission."),
+            [ActivationNodeKind.PulseCount] = SelfOwned("Pulse-count activation does not own its emission."),
             [ActivationNodeKind.Oscillator] = SelfOwned("Oscillator activation does not own its emission."),
-            [ActivationNodeKind.StateLatch] = RequireSet,
+            [ActivationNodeKind.Memory] = RequireSet,
             [ActivationNodeKind.PhysicalRequest] = RequireCurrentRequest,
             [ActivationNodeKind.StickyFirstInput] = RequireFollowedRead,
-            [ActivationNodeKind.LevelIndicator] = RequireFollowedRead,
+            [ActivationNodeKind.Level] = RequireFollowedRead,
             [ActivationNodeKind.Timer] = static (_, _, _, _, _, _) => { }, // The transition is validated with its timer row.
         }.ToFrozenDictionary();
 
@@ -2050,9 +2050,9 @@ public sealed class ActivationNetwork : IActivationProgram
         ActivationOccurrence ceiling = default, ActivationOccurrence sharedRoot = default)
     {
         var slot = Slot(descendant.Emitter);
-        if (slot < 0 || _nodes[slot].Kind != ActivationNodeKind.Counter) return CounterPaths.None;
+        if (slot < 0 || _nodes[slot].Kind != ActivationNodeKind.PulseCount) return CounterPaths.None;
         // The traversal is local to this proof and stores no delivery history. Only equal-time
-        // derived observations need it. The admitted zero-delay Counter subgraph is acyclic.
+        // derived observations need it. The admitted zero-delay pulse-count subgraph is acyclic.
         var size = checked(_nodes.Length * 2);
         int[]? rented = null;
         Span<int> storage = size <= 128 ? stackalloc int[size] : (rented = ArrayPool<int>.Shared.Rent(size));
@@ -2088,7 +2088,7 @@ public sealed class ActivationNetwork : IActivationProgram
                 if (input == default) continue;
                 if (ceiling != default && input != sharedRoot && Compare(input, ceiling) >= 0) { paths |= CounterPaths.AfterCeiling; continue; }
                 if (edge.Source == upstream) { paths |= CounterPaths.Through; continue; }
-                if (_nodes[slot].Kind == ActivationNodeKind.Counter)
+                if (_nodes[slot].Kind == ActivationNodeKind.PulseCount)
                     AddCounterPath(slot, pending, seen, ref count);
                 else paths |= CounterPaths.Bypass;
             }

@@ -132,7 +132,7 @@ public sealed class DeclaredPresentationTests(NativeSceneFixture godot)
         var construction = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(), new(gate, battery))
         {
             Connections = connected
-                ? new(new WorkshopConnection(battery.Id, PortId.Supply, gate.Id, PortId.PowerIn, WorkshopConnectionDomain.Electrical))
+                ? new(new WorkshopConnection(battery.Id, new PortId("Supply"), gate.Id, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical))
                 : new()
         };
         var reads = await WorkshopIntegrationHarness.Observe(construction, 2);
@@ -249,8 +249,8 @@ public sealed class DeclaredPresentationTests(NativeSceneFixture godot)
         var counter = PlacedParts.Counter(new(3), 3, 3, 0, 0, 0, 0, 1, 3);
         var construction = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(), new(battery, clock, counter),
             Connections: new(
-                new WorkshopConnection(battery.Id, PortId.Supply, clock.Id, PortId.PowerIn, WorkshopConnectionDomain.Electrical),
-                new WorkshopConnection(clock.Id, PortId.ActivationOut, counter.Id, PortId.ActivationIn, WorkshopConnectionDomain.Activation)));
+                new WorkshopConnection(battery.Id, new PortId("Supply"), clock.Id, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical),
+                new WorkshopConnection(clock.Id, new PortId("ActivationOut"), counter.Id, new PortId("ActivationIn"), WorkshopConnectionDomain.Activation)));
         await using var harness = await WorkshopIntegrationHarness.Running(construction);
         await harness.Advance(1);
         var evaluator = harness.Presentation!;
@@ -336,8 +336,8 @@ public sealed class DeclaredPresentationTests(NativeSceneFixture godot)
         var clock = PlacedParts.Clock(new(2), 0, 3, 0, 0, 0, 0, 1, 1f);
         var counter = PlacedParts.Counter(new(3), 3, 3, 0, 0, 0, 0, 1, 3);
         var construction = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(), new(battery, clock, counter),
-            Connections: new(new WorkshopConnection(battery.Id, PortId.Supply, clock.Id, PortId.PowerIn, WorkshopConnectionDomain.Electrical),
-                new WorkshopConnection(clock.Id, PortId.ActivationOut, counter.Id, PortId.ActivationIn, WorkshopConnectionDomain.Activation)));
+            Connections: new(new WorkshopConnection(battery.Id, new PortId("Supply"), clock.Id, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical),
+                new WorkshopConnection(clock.Id, new PortId("ActivationOut"), counter.Id, new PortId("ActivationIn"), WorkshopConnectionDomain.Activation)));
         await using var harness = await WorkshopIntegrationHarness.Running(construction);
         await harness.Advance(30);
         var scene = harness.Simulation.Scene;
@@ -426,7 +426,7 @@ public sealed class DeclaredPresentationTests(NativeSceneFixture godot)
         var battery = PlacedParts.Battery(new(1), -3, 3, 0);
         var clock = PlacedParts.Clock(new(2), 0, 3, 0, 0, 0, 0, 1, .125f);
         var construction = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(), new(battery, clock),
-            Connections: new(new WorkshopConnection(battery.Id, PortId.Supply, clock.Id, PortId.PowerIn, WorkshopConnectionDomain.Electrical)));
+            Connections: new(new WorkshopConnection(battery.Id, new PortId("Supply"), clock.Id, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical)));
         await using var harness = await WorkshopIntegrationHarness.Running(construction);
         var installed = harness.Presentation!;
         var scene = harness.Simulation.Scene;
@@ -469,12 +469,12 @@ public sealed class DeclaredPresentationTests(NativeSceneFixture godot)
         var construction = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(),
             new(setClock, resetClock, latch, battery, lamp, delay),
             Connections: new(
-                new(battery.Id, PortId.Supply, setClock.Id, PortId.PowerIn, WorkshopConnectionDomain.Electrical),
-                new(battery.Id, PortId.Supply, resetClock.Id, PortId.PowerIn, WorkshopConnectionDomain.Electrical),
-                new(setClock.Id, PortId.ActivationOut, latch.Id, PortId.SetIn, WorkshopConnectionDomain.Activation),
-                new(resetClock.Id, PortId.ActivationOut, latch.Id, PortId.ResetIn, WorkshopConnectionDomain.Activation),
-                new(latch.Id, PortId.ActivationOut, lamp.Id, PortId.ActivationIn, WorkshopConnectionDomain.Activation),
-                new(setClock.Id, PortId.ActivationOut, delay.Id, PortId.ActivationIn, WorkshopConnectionDomain.Activation)));
+                new(battery.Id, new PortId("Supply"), setClock.Id, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical),
+                new(battery.Id, new PortId("Supply"), resetClock.Id, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical),
+                new(setClock.Id, new PortId("ActivationOut"), latch.Id, new PortId("SetIn"), WorkshopConnectionDomain.Activation),
+                new(resetClock.Id, new PortId("ActivationOut"), latch.Id, new PortId("ResetIn"), WorkshopConnectionDomain.Activation),
+                new(latch.Id, new PortId("ActivationOut"), lamp.Id, new PortId("ActivationIn"), WorkshopConnectionDomain.Activation),
+                new(setClock.Id, new PortId("ActivationOut"), delay.Id, new PortId("ActivationIn"), WorkshopConnectionDomain.Activation)));
         var reads = await WorkshopIntegrationHarness.Observe(construction, 180);
         var registry = new PartRegistry(RuntimeTestServices.Core.Presentation, RuntimeTestServices.Bundle); registry.Load();
         var latchPart = registry.Create(new PartId("latch"));
@@ -570,7 +570,7 @@ public sealed class DeclaredPresentationTests(NativeSceneFixture godot)
         var battery = PlacedParts.Battery(new(1), -3, 3, 0);
         var clock = PlacedParts.Clock(new(2), 0, 3, 0, 0, 0, 0, 1, .125f);
         var construction = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(), new(battery, clock),
-            Connections: new(new WorkshopConnection(battery.Id, PortId.Supply, clock.Id, PortId.PowerIn, WorkshopConnectionDomain.Electrical)));
+            Connections: new(new WorkshopConnection(battery.Id, new PortId("Supply"), clock.Id, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical)));
         await using var harness = await WorkshopIntegrationHarness.Running(construction);
         await harness.Advance(15);
         var scene = harness.Simulation.Scene;
@@ -771,7 +771,7 @@ public sealed class DeclaredPresentationTests(NativeSceneFixture godot)
         var clock = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("clock"), new(2), 0, 3, 0, 0, 0, 0, 1,
             new([new(new("interval_seconds"), .2f)]));
         var construction = new WorkshopConstruction(new(2), settings, new(PlacedParts.Battery(new(1), -3, 3, 0), clock),
-            Connections: new(new WorkshopConnection(new(1), PortId.Supply, new(2), PortId.PowerIn, WorkshopConnectionDomain.Electrical)));
+            Connections: new(new WorkshopConnection(new(1), new PortId("Supply"), new(2), new PortId("PowerIn"), WorkshopConnectionDomain.Electrical)));
         var reads = await WorkshopIntegrationHarness.Observe(construction, 12);
         var compiled = CompiledSceneFixture.Compile(construction);
         var evaluator = new WorkshopDeclaredPresentation(new CuriousContraptions.Presentation.AnimationServices(), compiled, Response(reads[1], 1));
@@ -794,7 +794,7 @@ public sealed class DeclaredPresentationTests(NativeSceneFixture godot)
             new([new(new("interval_seconds"), .2f)]));
         var construction = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(),
             new(PlacedParts.Battery(new(1), -3, 3, 0), clock),
-            Connections: new(new WorkshopConnection(new(1), PortId.Supply, new(2), PortId.PowerIn, WorkshopConnectionDomain.Electrical)));
+            Connections: new(new WorkshopConnection(new(1), new PortId("Supply"), new(2), new PortId("PowerIn"), WorkshopConnectionDomain.Electrical)));
         await using var harness = await WorkshopIntegrationHarness.Running(construction);
         await harness.AdvanceOne();
         var compiled = CompiledSceneFixture.Compile(construction);

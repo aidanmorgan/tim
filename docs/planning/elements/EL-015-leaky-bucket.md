@@ -21,7 +21,7 @@ Brought to build-ready detail on 22 November 2026 against checkout `8d1d68aa`. T
 
 Closest delivered shape: as EL-014.
 
-- **Interfaces, body, colliders, mass, inertia, material, tie port.** Exactly EL-014's: one dynamic body, eight boxes (the five shell slabs and the three-box bail; outer 0.58 × 0.56 × 0.58, interior 0.5 m cubed), shell 0.5 kg, Ix = Iz = 0.0271 and Iy = 0.0280 kg·m², family vessel material, `PortId.Tie` (Rope, Load). Tie at the top of the bail, (0, 0.49, 0); the same displacement envelope.
+- **Interfaces, body, colliders, mass, inertia, material, tie port.** Exactly EL-014's: one dynamic body, eight boxes (the five shell slabs and the three-box bail; outer 0.58 × 0.56 × 0.58, interior 0.5 m cubed), shell 0.5 kg, Ix = Iz = 0.0271 and Iy = 0.0280 kg·m², family vessel material, `Tie` (Rope, Load). Tie at the top of the bail, (0, 0.49, 0); the same displacement envelope.
 - **Store.** As EL-014: capacity 0.125 m³, plan area 0.25 m², floor datum (0, −0.22, 0), aperture 0.50 × 0.50 at y = +0.28. Its store is also a thermal node (owner decision 20; [TH-04 section 11](TH-04-electrical-heating-plate.md#thermal-conventions), T2), starting at the ambient 288 K (T1) unless a level authors another; inflow mixes by mass, outflow leaves at the store's temperature, and no row here reads temperature.
 - **Leak seat and outlet.** One seat between store 1 and a declared outlet (not a mouth) at (0, −0.28, 0), normal −Y, on the underside of the base. The head across the seat is the depth above the floor datum; the 0.06 m of base is not counted. Seat area = opening × 0.011310 m² (the area of a 0.06 m radius hole), with one opening per option of `leak` (L14 a).
 

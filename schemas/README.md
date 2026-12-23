@@ -20,7 +20,7 @@ owns the runtime codec (`WorkshopWireFlatBuffers`); neither worker receives auth
   and reports a typed `WireFaultReason` or `WorkshopSaveRejection`. Table verification for TypeScript belongs to `ENGINE-WIRE-ABI`.
 - The vendored verifier refuses a field the schema does not define, present or zero, at every table: a table's vtable may not be
   longer than its declared fields (THIRD-PARTY-NOTICES.md). The refusal is `VerifierRejected`.
-- Authored element identities are bundle strings (`InstanceRecord.part_id`, `PuzzleRecord.inventory_part`). Save admission validates them against the loaded bundle and refuses unknown identities with `WorkshopSaveRejection.UnknownElement`. Runtime installations contain only generic capabilities, numeric owners and compiled scene identities. Main retains authored capture metadata keyed by session and scene identity.
+- Authored element identities are bundle strings (`InstanceRecord.part_id`, `InventoryRecord.part` in a puzzle's `inventory` rows). Save admission validates them against the loaded bundle and refuses unknown identities with `WorkshopSaveRejection.UnknownElement`. Runtime installations contain only generic capabilities, numeric owners and compiled scene identities. Main retains authored capture metadata keyed by session and scene identity.
 - Every transport control is a typed command or query (Story 9A.3). A command naming a kind the game does not have is a
   `WireFaultReason.UnknownCommand` refusal naming it. The stopped memory observation is the `ObserveMemory` command; only its applied
   acknowledgement carries `WorkshopResponse.memory`. A withheld read receipt never stops a run (ENGINE-ONE-WAY-INSTALL D3), so no

@@ -9,14 +9,15 @@ using CuriousContraptions.Abstractions.Signal;
 namespace CuriousContraptions.Gpu;
 
 public readonly record struct ActivationNodeId(ulong Value);
-/// <summary>StickyFirstInput is a declared indicator's first-input-wins hold (never reset within a run); StateLatch is the bistable
-/// Set/Reset memory (CAT-037); LevelIndicator is a declared indicator whose input is wired from a level ActivationOut (the latch or
-/// a declared contact-load sensor), mirroring it. PassageSource is a declared passage aperture's crossing pulse.
+/// <summary>StickyFirstInput is a declared indicator's first-input-wins hold (never reset within a run); Memory is the bistable
+/// Set/Reset memory (CAT-037); Level is a declared indicator whose input is wired from a level ActivationOut (a memory node or
+/// a declared contact-load sensor), mirroring it. PulseCount counts its input pulses and emits once at its declared target.
+/// PassageSource is a declared passage aperture's crossing pulse.
 /// ContactLoadSource is a declared contact-load row's committed level (Story 9R.4 D3): Latched from its first Loaded tick until its
 /// committed release hold (Story 9R.5, ReleaseHoldTicks after the last Loaded tick) expires.
 /// IntegritySource is a declared integrity observer's occurrence pulse, one per occurrence in the tick after its commit.
 /// The kinds are distinct and share no name.</summary>
-public enum ActivationNodeKind : uint { ContactSource = 1, StickyFirstInput = 2, Timer = 3, OrientationSource = 4, PassageSource = 5, Counter = 6, Oscillator = 7, StateLatch = 8, LevelIndicator = 9, ContactLoadSource = 10, PhysicalRequest = 11, IntegritySource = 12 }
+public enum ActivationNodeKind : uint { ContactSource = 1, StickyFirstInput = 2, Timer = 3, OrientationSource = 4, PassageSource = 5, PulseCount = 6, Oscillator = 7, Memory = 8, Level = 9, ContactLoadSource = 10, PhysicalRequest = 11, IntegritySource = 12 }
 public enum ActivationSensor : byte { None, Contact, Orientation, Passage, ContactLoad, Integrity }
 public enum ActivationInput : byte { None, FirstOccurrence, Count, Timer, Latch, FollowLevel }
 
@@ -60,12 +61,12 @@ public readonly record struct ActivationNodeRoute
         (ActivationNodeKind.Timer, new(SignalNodeKind.Timer, ActivationInput.Timer, ActivationFields.Duration)),
         (ActivationNodeKind.OrientationSource, new(SignalNodeKind.Orientation)),
         (ActivationNodeKind.PassageSource, new(SignalNodeKind.Passage) { ValidateMemory = ActivationMemory.ValidatePassage }),
-        (ActivationNodeKind.Counter, new(SignalNodeKind.PulseCount, ActivationInput.Count,
+        (ActivationNodeKind.PulseCount, new(SignalNodeKind.PulseCount, ActivationInput.Count,
             ActivationFields.Count) { ValidateMemory = ActivationMemory.ValidateCount }),
         (ActivationNodeKind.Oscillator, new(SignalNodeKind.Oscillator, fields: ActivationFields.Interval | ActivationFields.Provider)
             { ValidateMemory = ActivationMemory.ValidateOscillator }),
-        (ActivationNodeKind.StateLatch, new(SignalNodeKind.Memory, ActivationInput.Latch, mutable: true)),
-        (ActivationNodeKind.LevelIndicator, new(SignalNodeKind.Indicator, ActivationInput.FollowLevel, mutable: true)),
+        (ActivationNodeKind.Memory, new(SignalNodeKind.Memory, ActivationInput.Latch, mutable: true)),
+        (ActivationNodeKind.Level, new(SignalNodeKind.Indicator, ActivationInput.FollowLevel, mutable: true)),
         (ActivationNodeKind.ContactLoadSource, new(SignalNodeKind.ContactLoad, fields: ActivationFields.Hold, mutable: true)
             { ValidateMemory = ActivationMemory.ValidateLoad }),
         (ActivationNodeKind.PhysicalRequest, new(SignalNodeKind.PhysicalRequest, ActivationInput.FirstOccurrence,
@@ -91,9 +92,9 @@ public readonly record struct ActivationNodeRoute
 public enum ActivationPhase : uint { Clear, Latched }
 /// <summary>The committed bistable state of one memory signal node (Sensors §2, the <c>Memory</c> node).</summary>
 public enum SimulationMemoryPhase : uint { Off = 0, On = 1 }
-/// <summary>Requests a State Latch accumulates within one tick; Reset dominates Set at the boundary.</summary>
+/// <summary>Requests a memory node accumulates within one tick; Reset dominates Set at the boundary.</summary>
 [Flags]
-public enum StateLatchRequest : uint { None = 0, Set = 1, Reset = 2 }
+public enum MemoryRequest : uint { None = 0, Set = 1, Reset = 2 }
 public readonly record struct ActivationNodeDeclaration(ActivationNodeId Id, GpuBodyId Owner,
     ActivationNodeKind Kind, GpuContactTriggerId Trigger, uint DurationTicks = 0, GpuOrientationSensorId Sensor = default, GpuPassageSensorId Passage = default, uint TargetCount = 0, uint IntervalTicks = 0, SupplyNodeId PowerProvider = default,
     GpuContactLoadSensorId ContactLoad = default, uint ReleaseHoldTicks = 0,
@@ -101,7 +102,7 @@ public readonly record struct ActivationNodeDeclaration(ActivationNodeId Id, Gpu
     TimerElapsedSignal ElapsedSignal = TimerElapsedSignal.Activation,
     PhysicalRequestTarget RequestTarget = default, PhysicalRequestOperation? RequestOperation = null,
     IntegrityObservationId Integrity = default);
-/// <summary>One routed signal; Input names the target socket (ActivationIn, or SetIn/ResetIn on a State Latch).</summary>
+/// <summary>One routed signal; Input names the target socket (ActivationIn, or SetIn/ResetIn on a memory node).</summary>
 public readonly record struct CompiledSignalContact(SupplyNodeId Contact, GpuBodyId Owner, ActivationNodeId Node, SignalContactState State);
 public readonly record struct ActivationEdge(ActivationNodeId Source, ActivationNodeId Target, PortRole Input);
 
@@ -172,7 +173,7 @@ public readonly struct ActivationTransitionRead
     public ActivationTransition this[int index] => index >= 0 && index < Count ? _values![index] : throw new ArgumentOutOfRangeException(nameof(index));
 }
 
-/// <summary>The committed discrete checkpoint: activations, timers and the Counter/oscillator memory rows (Story 9R.1 D3), with the
+/// <summary>The committed discrete checkpoint: activations, timers and the pulse-count and oscillator memory rows (Story 9R.1 D3), with the
 /// transitions the Physical stage made to reach it (empty at admission and in the scheduled stage; never committed).</summary>
 public readonly record struct ActivationCheckpoint(PhysicsActivationRead Activations, PhysicsTimerRead Timers,
     PhysicsMemoryRead Memory = default, ActivationTransitionRead Transitions = default);

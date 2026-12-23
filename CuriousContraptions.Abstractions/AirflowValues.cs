@@ -60,7 +60,7 @@ public sealed record CoordinateAirflowInput(ChoicePredicate? Selection, Coordina
     private protected override ContinuousWorkInputKind? DeclaredKind => ContinuousWorkInputKind.Coordinate;
 }
 
-/// <summary>One distributed receiver sample. Weight is dimensionless; position uses the declared sampling frame.</summary>
+/// <summary>One distributed receiver sample. The weight is dimensionless; position uses the declared sampling frame.</summary>
 public readonly record struct AirflowSample(Vector3 Position, float Weight);
 
 /// <summary>Package-owned cone and finite work inputs. Origin/radius/reach are metres, flow m/s, force N and power W.</summary>
@@ -171,7 +171,7 @@ public static class AirflowSampleValidation
         }
         // Admission arithmetic for dimensionless normalized weights, not a scene-motion tolerance.
         if (!float.IsFinite(sum) || MathF.Abs(sum - 1f) > 1e-5f)
-            throw new ArgumentException("Receiver sample weights must sum to one.");
+            throw new ArgumentException("Airflow sample weights must sum to one.");
     }
 
 }

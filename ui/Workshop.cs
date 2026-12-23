@@ -379,7 +379,7 @@ public partial class Workshop : Node3D
         _optionsContents.AddChild(Text("Forgiving                         Precise", 12, Muted));
         _friction = new CheckButton { Text = "More surface friction" };
         _friction.AddThemeColorOverride("font_color", Navy);
-        _friction.Toggled += _ => _status.Text = "The current GPU Workshop uses each ball’s declared material.";
+        _friction.Toggled += _ => _status.Text = "Each part keeps the friction its declared material gives it.";
         _optionsContents.AddChild(_friction);
         _depthText = Text("", 13, Muted);
         _depthText.Visible = false;
@@ -906,7 +906,7 @@ public partial class Workshop : Node3D
     {
         _hint.Text = World.Construction.Puzzle.Id.IsAuthored
             ? PuzzleCatalogue.Presentation(World.Construction.Puzzle.Id).Hint
-            : "Place the Basketball at two different heights and compare its fall.";
+            : "Place a ball at two different heights and compare its fall.";
         if (_hint.Visible) HideHint();
         else { _hint.Visible = true; RevealHint(); }
         _objectivePanel.Size = new(266, 0);

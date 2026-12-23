@@ -15,8 +15,8 @@ public sealed class WoundSpringArtTests(NativeSceneFixture godot)
         var motor = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("motor"), new(2), -3, 3, 2, 0, 0, 0, 1);
         var battery = PlacedParts.Battery(new(3), -5, 3, 2);
         var construction = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(), new(spring, motor, battery),
-            Connections: new(new WorkshopConnection(new(3), PortId.Supply, new(2), PortId.PowerIn, WorkshopConnectionDomain.Electrical),
-                new WorkshopConnection(new(2), PortId.Drive, new(1), PortId.DriveIn, WorkshopConnectionDomain.Mechanical)));
+            Connections: new(new WorkshopConnection(new(3), new PortId("Supply"), new(2), new PortId("PowerIn"), WorkshopConnectionDomain.Electrical),
+                new WorkshopConnection(new(2), new PortId("Drive"), new(1), new PortId("DriveIn"), WorkshopConnectionDomain.Mechanical)));
         var registry = new PartRegistry(RuntimeTestServices.Core.Presentation, RuntimeTestServices.Bundle);
         registry.Load();
         var root = new Node3D();

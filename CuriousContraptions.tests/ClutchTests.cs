@@ -78,10 +78,10 @@ public sealed partial class ClutchTests
         WorkshopInput.Generic(RuntimeTestServices.Bundle, BallId, new(id), x, y, z, 0f, 0f, 0f, 1f);
 
     private static WorkshopConnection Power(ulong source, ulong target) =>
-        new(new(source), PortId.Supply, new(target), PortId.PowerIn, WorkshopConnectionDomain.Electrical);
+        new(new(source), new PortId("Supply"), new(target), new PortId("PowerIn"), WorkshopConnectionDomain.Electrical);
 
     private static WorkshopConnection Drive(ulong source, ulong target) =>
-        new(new(source), PortId.Drive, new(target), PortId.DriveIn, WorkshopConnectionDomain.Mechanical);
+        new(new(source), new PortId("Drive"), new(target), new PortId("DriveIn"), WorkshopConnectionDomain.Mechanical);
 
     private static int RateHz(SimulationCadence cadence) => cadence switch
     {
@@ -170,21 +170,21 @@ public sealed partial class ClutchTests
 
         var ports = DeclaredPorts.Current.Of(ClutchId).ToArray();
         Assert.Equal(3, ports.Length);
-        var driveIn = Assert.Single(ports, p => p.Id == PortId.DriveIn);
+        var driveIn = Assert.Single(ports, p => p.Id == new PortId("DriveIn"));
         Assert.Equal(WorkshopConnectionDomain.Mechanical, driveIn.Domain);
         Assert.Equal(WorkshopPortDirection.Input, driveIn.Direction);
         Assert.Equal(new CoordinateReference(CoordinateKind.Revolute, 0), driveIn.Coordinate);
         Assert.Equal(1f, driveIn.CoordinatePerRadian);
         Assert.Equal(new Vector3(-0.65f, 0f, 0.55f), driveIn.LocalPosition);
 
-        var driveOut = Assert.Single(ports, p => p.Id == PortId.Drive);
+        var driveOut = Assert.Single(ports, p => p.Id == new PortId("Drive"));
         Assert.Equal(WorkshopConnectionDomain.Mechanical, driveOut.Domain);
         Assert.Equal(WorkshopPortDirection.Output, driveOut.Direction);
         Assert.Equal(new CoordinateReference(CoordinateKind.Revolute, 1), driveOut.Coordinate);
         Assert.Equal(1f, driveOut.CoordinatePerRadian);
         Assert.Equal(new Vector3(0.65f, 0f, 0.55f), driveOut.LocalPosition);
 
-        var powerIn = Assert.Single(ports, p => p.Id == PortId.PowerIn);
+        var powerIn = Assert.Single(ports, p => p.Id == new PortId("PowerIn"));
         Assert.Equal(WorkshopConnectionDomain.Electrical, powerIn.Domain);
         Assert.Equal(WorkshopPortDirection.Input, powerIn.Direction);
 
@@ -332,7 +332,7 @@ public sealed partial class ClutchTests
             }
         }).ToArray();
         hinges[0] = hinges[0] with { Drive = new(MechanicalValue.Fixed(targetSpeed), MechanicalValue.Fixed(20f), MechanicalValue.Fixed(targetSpeed)) };
-        var powerPort = template.Ports.Single(port => port.Id == PortId.PowerIn);
+        var powerPort = template.Ports.Single(port => port.Id == new PortId("PowerIn"));
         var entry = template with
         {
             Metadata = template.Metadata with { Id = "equal_inertia_probe", Parameters = [] },
@@ -359,8 +359,8 @@ public sealed partial class ClutchTests
             new(PlacedParts.Battery(new(1), -8f, RigY, 0f),
                 PlacedParts.Battery(new(2), -8f, RigY + 2f, 0f, enabled: ElectricalEnable.Disabled), part),
             Connections: new([
-                new(new(1), PortId.Supply, part.Id, drivePort, WorkshopConnectionDomain.Electrical),
-                new(new(2), PortId.Supply, part.Id, coilPort, WorkshopConnectionDomain.Electrical)]));
+                new(new(1), new PortId("Supply"), part.Id, drivePort, WorkshopConnectionDomain.Electrical),
+                new(new(2), new PortId("Supply"), part.Id, coilPort, WorkshopConnectionDomain.Electrical)]));
         await harness.Require(WorkshopCommandKind.Construct, construction);
         var physics = harness.Simulation.Scene.Physics;
         var identities = construction.Instances.Identities[part.Id];
@@ -555,10 +555,10 @@ public sealed partial class ClutchTests
 
         foreach (var badConn in new[]
         {
-            new WorkshopConnection(switchPart.Id, PortId.ActivationOut, clutch.Id, PortId.PowerIn, WorkshopConnectionDomain.Activation),
-            new WorkshopConnection(switchPart.Id, PortId.ActivationOut, clutch.Id, PortId.PowerIn, WorkshopConnectionDomain.Electrical),
-            new WorkshopConnection(battery.Id, PortId.Supply, clutch.Id, PortId.DriveIn, WorkshopConnectionDomain.Electrical),
-            new WorkshopConnection(battery.Id, PortId.Supply, clutch.Id, PortId.DriveIn, WorkshopConnectionDomain.Mechanical)
+            new WorkshopConnection(switchPart.Id, new PortId("ActivationOut"), clutch.Id, new PortId("PowerIn"), WorkshopConnectionDomain.Activation),
+            new WorkshopConnection(switchPart.Id, new PortId("ActivationOut"), clutch.Id, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical),
+            new WorkshopConnection(battery.Id, new PortId("Supply"), clutch.Id, new PortId("DriveIn"), WorkshopConnectionDomain.Electrical),
+            new WorkshopConnection(battery.Id, new PortId("Supply"), clutch.Id, new PortId("DriveIn"), WorkshopConnectionDomain.Mechanical)
         })
             EditRefusal.Is(WorkshopEditRejection.InvalidConnection,
                 () => new WorkshopConnections(badConn).Validate(RuntimeTestServices.Core.Supply, instances));
@@ -980,11 +980,11 @@ public sealed partial class ClutchTests
             Footprint = new(5, 4, 0, 4),
             Ports =
             [
-                new(PortId.DriveIn, SimulationDomain.Mechanical, PortDirection.Input, PortRole.DriveIn, new("DriveIn", SocketGlyph.Text), null,
+                new(new PortId("DriveIn"), SimulationDomain.Mechanical, PortDirection.Input, PortRole.DriveIn, new("DriveIn"), null,
                     new(-1.2f, 0f, 0.43f), Vector3.UnitZ, Coordinate: new(CoordinateKind.Revolute, 0), CoordinatePerRadian: 1f),
-                new(PortId.Drive, SimulationDomain.Mechanical, PortDirection.Output, PortRole.Drive, new("Drive", SocketGlyph.Text), null,
+                new(new PortId("Drive"), SimulationDomain.Mechanical, PortDirection.Output, PortRole.Drive, new("Drive"), null,
                     new(1.2f, -0.8f, 0.43f), Vector3.UnitZ, Coordinate: new(CoordinateKind.Revolute, 3), CoordinatePerRadian: 1f),
-                new(PortId.PowerIn, SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("PowerIn", SocketGlyph.Text), null,
+                new(new PortId("PowerIn"), SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("PowerIn"), null,
                     new(-0.55f, 0f, 0f), -Vector3.UnitX)
             ],
             Mechanical = template.Mechanical with
@@ -1003,7 +1003,7 @@ public sealed partial class ClutchTests
                 SupplyGraph = new(
                     [new SupplyConsumerDescriptor(new("consumer"), [new SupplyTransmissionTarget(new(1))])],
                     [],
-                    [new(PortId.PowerIn, new(new("consumer"), SupplyTerminal.PowerIn))])
+                    [new(new PortId("PowerIn"), new(new("consumer"), SupplyTerminal.PowerIn))])
             },
             Presentation = new(1, PresentationAxes.None, [],
             [
@@ -1118,7 +1118,7 @@ public sealed partial class ClutchTests
         var entry = template with
         {
             Metadata = template.Metadata with { Id = "synthetic_composed_clutch", PaletteOrder = 252, Parameters = [] },
-            Ports = [.. template.Ports.Where(p => p.Id != PortId.DriveIn)],
+            Ports = [.. template.Ports.Where(p => p.Id != new PortId("DriveIn"))],
             Mechanical = template.Mechanical with
             {
                 Hinges = [drivenInputHinge, template.Mechanical.Hinges[1]],
@@ -1131,7 +1131,7 @@ public sealed partial class ClutchTests
                     [new SupplyConsumerDescriptor(new("consumer"),
                         [new SupplyDriveTarget(new(CoordinateKind.Revolute, 0)), new SupplyTransmissionTarget(new(1))])],
                     [],
-                    [new(PortId.PowerIn, new(new("consumer"), SupplyTerminal.PowerIn))])
+                    [new(new PortId("PowerIn"), new(new("consumer"), SupplyTerminal.PowerIn))])
             }
         };
         Assert.Empty(BundleValidator.Validate([new("synthetic", entry)]));
@@ -1458,9 +1458,9 @@ public sealed class ClutchArtTests(NativeSceneFixture godot)
         var construction = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(),
             new(bMotor, bCoil, motor, clutch), default,
             new([
-                new(bMotor.Id, PortId.Supply, motor.Id, PortId.PowerIn, WorkshopConnectionDomain.Electrical),
-                new(bCoil.Id, PortId.Supply, clutch.Id, PortId.PowerIn, WorkshopConnectionDomain.Electrical),
-                new(motor.Id, PortId.Drive, clutch.Id, PortId.DriveIn, WorkshopConnectionDomain.Mechanical)
+                new(bMotor.Id, new PortId("Supply"), motor.Id, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical),
+                new(bCoil.Id, new PortId("Supply"), clutch.Id, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical),
+                new(motor.Id, new PortId("Drive"), clutch.Id, new PortId("DriveIn"), WorkshopConnectionDomain.Mechanical)
             ]));
 
         var registry = new PartRegistry(RuntimeTestServices.Core.Presentation, RuntimeTestServices.Bundle);

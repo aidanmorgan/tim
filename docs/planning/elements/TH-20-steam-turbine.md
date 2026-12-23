@@ -11,7 +11,7 @@ Rewritten on 22 November 2026 as one current text against checkout `spec-drafts`
 | ID / name / type | TH-20 · Steam turbine · Thermal |
 | Anchors | [requirements.md#thermal-20](../requirements.md#thermal-20) (task `sequence-task-454`); [named-elements.md#thermal-20](../invest/named-elements.md#thermal-20) |
 | Owner key / research | S584 · [TH-S07 heat to mechanical work](../../thermal-component-research.md#th-s07) |
-| Related identities | Shaft output as the delivered Windmill and Motor (`PortId.Drive`); vapour from [TH-17](TH-17-kettle.md); exhaust to [TH-18](TH-18-condenser.md). No CAT refines it. |
+| Related identities | Shaft output as the delivered Windmill and Motor (`Drive`); vapour from [TH-17](TH-17-kettle.md); exhaust to [TH-18](TH-18-condenser.md). No CAT refines it. |
 | Campaign | Intro 76; practice 77; reuse 87, 147 ([thermal allocation](../requirements.md#thermal-campaign-allocation)) |
 | Status | Not started. Blocked on the engine programme (owner decision 3a, 22 November 2026); ENGINE-GAS-NETWORK; ENGINE-CONNECTION-MATERIALS (solid strand: every row uses a hose, owner decision 1); ENGINE-RUN-LENGTH (rows need 140 s); and, for the rig only, ENGINE-LIQUID and ENGINE-THERMAL with TH-04 and TH-17. |
 
@@ -67,7 +67,7 @@ Bodies 2 (1 static, 1 dynamic); colliders 3 (2 boxes, 1 cylinder); revolute join
 | --- | --- | --- | --- | --- |
 | TH-04 R1, R5 | Colliders from art; typed ports | present | as TH-04 | as TH-04 (bodies read) |
 | U1 | A rotor on a continuous revolute hinge with a friction torque | present, untested here | `RevoluteHingeDescriptor`, `CuriousContraptions.Abstractions/MechanicalContractValues.cs:149` | `RevoluteHingeFrictionTests` (not opened) |
-| U2 | A mechanical `Drive` output bound to a revolute coordinate | present, untested here | `PortId.Drive` on the Windmill, `elements/Windmill/WindmillElementDeclaration.cs:47` | `FanIntegrationTests.MotorLinkUsesDeclaredInputSenseAndActualShaftTravel` (`CuriousContraptions.tests/FanIntegrationTests.cs:574`, not opened) |
+| U2 | A mechanical `Drive` output bound to a revolute coordinate | present, untested here | `Drive` on the Windmill, `elements/Windmill/WindmillElementDeclaration.cs:47` | `FanIntegrationTests.MotorLinkUsesDeclaredInputSenseAndActualShaftTravel` (`CuriousContraptions.tests/FanIntegrationTests.cs:574`, not opened) |
 | TH-17 W2 | One fluid port contract | narrower | as TH-17 | none for a network; owner ENGINE-GAS-NETWORK |
 | TH-17 W4 | Lines, a path with a declared throat, a venting output | **missing** | ENGINE-GAS-NETWORK | — |
 | U3 | A work target on a gas path that turns the flow's enthalpy drop into torque on a revolute coordinate by a declared efficiency and torque–speed law, and removes the committed shaft work from the flow | **missing** | ENGINE-GAS-NETWORK ("pressure doing work on a declared actuator … a declared prismatic or revolute coordinate"); the expanding direction and its law are a text gap (Batch N summary) | — |

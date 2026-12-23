@@ -81,7 +81,7 @@ public sealed class JoinedPipeTests
 
         var construction = Lesson(0f);
         var puzzle = construction.Puzzle;
-        Assert.Equal((new PuzzleId("joined_pipe"), new PartId("pipe"), 1u), (puzzle.Id, puzzle.InventoryPart, puzzle.InventoryCount));
+        Assert.Equal((new PuzzleId("joined_pipe"), new PuzzleInventory([new(new PartId("pipe"), 1)])), (puzzle.Id, puzzle.Inventory));
         var goal = level.GetProperty("goal");
         Assert.Equal(("Captured", "fixture_3", "fixture_1"), (goal.GetProperty("kind").GetString(), goal.GetProperty("target").GetString(), goal.GetProperty("source").GetString()));
         Assert.Equal((WorkshopGoalKind.Captured, BallId, ReceiverId), (puzzle.Goal.Kind, puzzle.Goal.Body, puzzle.Goal.Target));
@@ -190,7 +190,7 @@ public sealed class JoinedPipeTests
         EditRefusal.Is(WorkshopEditRejection.FixedPart, () => lesson.WithInstance(RuntimeTestServices.Bundle, bend with { PartId = new PartId("pipe_bend_45") }).Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
         EditRefusal.Is(WorkshopEditRejection.FixedPart, () => lesson.WithInstance(RuntimeTestServices.Bundle, Payloads.First(lesson) with { Locked = false }).Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
         EditRefusal.Is(WorkshopEditRejection.FixedPart, () => lesson.WithInstance(RuntimeTestServices.Bundle, ((WorkshopGenericInstance)lesson.Instances.Single(instance => instance.PartId == new PartId("basket"))) with { Locked = false }).Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
-        EditRefusal.Is(WorkshopEditRejection.PuzzleSettings, () => (lesson with { Puzzle = lesson.Puzzle with { InventoryCount = 2 } }).Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
+        EditRefusal.Is(WorkshopEditRejection.PuzzleSettings, () => (lesson with { Puzzle = lesson.Puzzle with { Inventory = new([new(new PartId("pipe"), 2)]) } }).Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
         EditRefusal.Is(WorkshopEditRejection.PuzzleSettings, () => (lesson with { Puzzle = lesson.Puzzle with { PlacementAssistance = PuzzleCatalogue.Definition(new("first_principles")).Placement } }).Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
     }
 

@@ -41,9 +41,9 @@ Closest delivered shapes: `elements/Pulley/PulleyElementDeclaration.cs` (guide p
   | `TieA` | Rope | Bidirectional | `TieA` | Guide, `GuideRadius` 0.4, `GuideOffset` (0, 0, 0) | (0, −0.4, 0), normal −Y | "Rope" |
   | `TieB` | Rope | Bidirectional | `TieB` | Load | (0, −0.65, 0), normal −Y | "Hook" |
 
-  `PortRole` is a closed enum with `Tie`, `TieA`, `TieB` (`CuriousContraptions.Abstractions/PortDescriptor.cs:30`–`:32`), so the load port is `PortRole.TieB` with `RopeAttachmentRole.Load` and the package-owned label "Hook", as the Impact lever declares its ties (`elements/ImpactLever/ImpactLeverElementDeclaration.cs:45`, `:56`). The groove is in the body's own plane (offset zero), unlike the wall-mounted Pulley's 0.12 m: a hanging block with an offset groove would be turned by its own rope.
+  Every rope port takes the one role `PortRole.Tie` (`CuriousContraptions.Abstractions/PortDescriptor.cs`) and is told apart by its package id, so the load port is `PortRole.Tie` with `RopeAttachmentRole.Load` and the package-owned label "Hook", as the Impact lever declares its ties (`elements/ImpactLever/ImpactLeverElementDeclaration.cs:45`, `:56`). The groove is in the body's own plane (offset zero), unlike the wall-mounted Pulley's 0.12 m: a hanging block with an offset groove would be turned by its own rope.
 - **Parameters.** None (D13). **Stores, events.** None.
-- **Presentation.** One binding, as the Pulley: `Visual/Wheel`, `LocalRotationZ`, driver `CommittedWheelAngle`, `GuidePort: PortId.TieA`. Pick radius 0.65 m.
+- **Presentation.** One binding, as the Pulley: `Visual/Wheel`, `LocalRotationZ`, driver `CommittedWheelAngle`, `GuidePort: TieA`. Pick radius 0.65 m.
 - **Catalogue.** Id `moving_pulley`, title "Moving pulley", description "A pulley that rides on its rope and carries a load on its hook.", category `ElementCategory.Motion` (the Pulley's; there is no Ropes category), palette order 107 (coordinator decision 36, [palette allocation](readiness/palette-allocation.md)), colour the Pulley's `#d69c47`.
 - **Footprint.** Bodies 1, moving bodies 1, no constraints.
 

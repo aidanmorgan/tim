@@ -103,8 +103,8 @@ public sealed class BallDetectorTests(NativeSceneFixture godot)
         var lamp = PlacedParts.Lamp(new GpuBodyId(20), 5, 3, 0, 0, 0, 0, 1);
         var ball = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("ball"),new GpuBodyId(2), 0, 10, 0, 0, 0, 0, 1);
         var connection = new WorkshopConnection(
-            new GpuBodyId(10), PortId.ActivationOut,
-            new GpuBodyId(20), PortId.ActivationIn,
+            new GpuBodyId(10), new PortId("ActivationOut"),
+            new GpuBodyId(20), new PortId("ActivationIn"),
             WorkshopConnectionDomain.Activation);
 
         var construction = new WorkshopConstruction(
@@ -170,7 +170,7 @@ public sealed class BallDetectorTests(NativeSceneFixture godot)
             new ConstructionRevision(1),
             WorkshopCadenceSettings.Default() with { Simulation = SimulationCadence.Hz60 },
             new WorkshopInstances(ball, detector, lamp),
-            Connections: new WorkshopConnections(new WorkshopConnection(detector.Id, PortId.ActivationOut, lamp.Id, PortId.ActivationIn,
+            Connections: new WorkshopConnections(new WorkshopConnection(detector.Id, new PortId("ActivationOut"), lamp.Id, new PortId("ActivationIn"),
                 WorkshopConnectionDomain.Activation)));
         var scene = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction, new(1, 2));
         var network = WorkshopActivationCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction);
@@ -276,8 +276,8 @@ public sealed class BallDetectorTests(NativeSceneFixture godot)
         var ball = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("ball"),new GpuBodyId(2), 0, 4, 0, 0, 0, 0, 1);
         var lamp = PlacedParts.Lamp(new GpuBodyId(20), 5, 3, 0, 0, 0, 0, 1);
         var connection = new WorkshopConnection(
-            new GpuBodyId(10), PortId.ActivationOut,
-            new GpuBodyId(20), PortId.ActivationIn,
+            new GpuBodyId(10), new PortId("ActivationOut"),
+            new GpuBodyId(20), new PortId("ActivationIn"),
             WorkshopConnectionDomain.Activation);
 
         var construction = new WorkshopConstruction(

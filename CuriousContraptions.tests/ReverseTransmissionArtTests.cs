@@ -56,7 +56,7 @@ public sealed class ReverseTransmissionArtTests(NativeSceneFixture godot)
             Assert.InRange(wheel.GlobalBasis.Y.Normalized().DistanceTo(wheelAxis), 0f, clearance / rim);
             Assert.True(spoke.GlobalBasis.X.Normalized().DistanceTo(spokeAxis) > clearance / rim, "the output wheel's spoke has not turned");
             var ids = construction.Instances.Identities[new(4)];
-            foreach (var pair in new[] { (Node: input, Id: ids.Hinges[0].Body, Port: PortId.DriveIn), (Node: output, Id: ids.Hinges[1].Body, Port: PortId.Drive) })
+            foreach (var pair in new[] { (Node: input, Id: ids.Hinges[0].Body, Port: new PortId("DriveIn")), (Node: output, Id: ids.Hinges[1].Body, Port: new PortId("Drive")) })
             {
                 Assert.True(h.Committed.Bodies.TryGet(pair.Id, out var body));
                 var centre = new Vector3((body.Body.Cell.X + body.Body.Local.X) / 16f,

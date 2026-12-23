@@ -8,6 +8,7 @@ namespace CuriousContraptions.Elements.Domino;
 
 public sealed class DominoElementDeclaration : IMechanicalElement, ISignalElement, ISceneGeometryElement
 {
+    private static readonly PortId ActivationOut = new("ActivationOut");
     public ElementPresentation Presentation => new(.6f, PresentationAxes.None,
         [], [], [], []);
 
@@ -26,7 +27,7 @@ public sealed class DominoElementDeclaration : IMechanicalElement, ISignalElemen
 
     public IReadOnlyList<PortDescriptor> Ports =>
     [
-        new(PortId.ActivationOut, SimulationDomain.Signal, PortDirection.Output, PortRole.ActivationOut, new("ActivationOut", SocketGlyph.Text), PortSignalKind.Pulse, new Vector3(0f, .55f, 0f), Vector3.UnitY)
+        new(ActivationOut, SimulationDomain.Signal, PortDirection.Output, PortRole.ActivationOut, new("ActivationOut"), PortSignalKind.Pulse, new Vector3(0f, .55f, 0f), Vector3.UnitY)
     ];
 
     public IReadOnlyList<SceneBodyGeometry> SceneBodies =>
@@ -58,6 +59,6 @@ public sealed class DominoElementDeclaration : IMechanicalElement, ISignalElemen
     public IReadOnlyList<SignalEdge> SignalEdges => [];
     public IReadOnlyList<SignalPortBinding> SignalPorts =>
     [
-        new(PortId.ActivationOut, new(new("signal"), SignalTerminal.Output))
+        new(ActivationOut, new(new("signal"), SignalTerminal.Output))
     ];
 }

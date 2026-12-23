@@ -22,6 +22,8 @@ public sealed class DirectionalCompositionTests(NativeSceneFixture godot)
     private static readonly Vector2[] Widths = [new(.04f, .05f), new(.07f, .06f)];
     private static readonly string[] Heads = ["Visual/CarriageA", "Visual/CarriageB"], Lamps = ["Visual/StatusA", "Visual/StatusB"];
     private static float Anchor(int i) => i == 0 ? .5f : -.5f;
+    // The fixture is composed from the Linear pusher, so its sockets show that package's shipped glyphs.
+    private static string Glyph(string name) => $"res://elements/LinearPusher/socket_{name}.svg";
     private static ColliderDescriptor Box(Vector3 half, Vector3 offset) => new(Shape.Box, half, offset,
         Quaternion.Identity, new(0, .3f, 0, .1f), 0);
 
@@ -33,7 +35,7 @@ public sealed class DirectionalCompositionTests(NativeSceneFixture godot)
         var nodes = new List<SupplyNodeDescriptor> { new SupplyJunctionDescriptor(new("bus")) };
         var edges = new List<SupplyConnection>();
         var ports = new List<PortDescriptor> { new(new("feed"), SimulationDomain.Electrical, PortDirection.Input,
-            PortRole.PowerIn, new("Feed", SocketGlyph.Power), null, Vector3.Zero, Vector3.UnitZ) };
+            PortRole.PowerIn, new("Feed", Glyph("power")), null, Vector3.Zero, Vector3.UnitZ) };
         var bindings = new List<SupplyPortBinding> { new(new("feed"), new(new("bus"), SupplyTerminal.PowerIn)) };
         for (var i = 0; i < 2; i++)
         {
@@ -47,7 +49,7 @@ public sealed class DirectionalCompositionTests(NativeSceneFixture godot)
             nodes.Add(new SupplyConsumerDescriptor(new("motor" + i), [new SupplyDriveTarget(new(CoordinateKind.Prismatic, i))]));
             nodes.Add(new SupplyConsumerDescriptor(new(Positive[i]), [])); nodes.Add(new SupplyConsumerDescriptor(new(Negative[i]), []));
             edges.Add(new(new(new("bus"), SupplyTerminal.Output), new(new("motor" + i), SupplyTerminal.PowerIn)));
-            foreach (var (id, glyph, role) in new[] { (Positive[i], SocketGlyph.Extend, PortRole.PowerIn), (Negative[i], SocketGlyph.Retract, PortRole.PowerIn) })
+            foreach (var (id, glyph, role) in new[] { (Positive[i], Glyph("extend"), PortRole.PowerIn), (Negative[i], Glyph("retract"), PortRole.PowerIn) })
             {
                 ports.Add(new(new(id), SimulationDomain.Electrical, PortDirection.Input, role, new(id, glyph), null, new(Anchor(i), 0, 0), Vector3.UnitZ));
                 bindings.Add(new(new(id), new(new(id), SupplyTerminal.PowerIn)));
@@ -58,7 +60,7 @@ public sealed class DirectionalCompositionTests(NativeSceneFixture godot)
                 nodes.Add(new SupplyContactDescriptor(new(id), new PrismaticContactControl(new(CoordinateKind.Prismatic, i), endpoint)));
                 edges.Add(new(new(new("bus"), SupplyTerminal.Output), new(new(id), SupplyTerminal.PowerIn)));
                 ports.Add(new(new(id), SimulationDomain.Electrical, PortDirection.Output, PortRole.Supply,
-                    new(id, endpoint == CoordinateEndpoint.Lower ? SocketGlyph.Retracted : SocketGlyph.Extended), null, new(Anchor(i), 0, 0), Vector3.UnitZ));
+                    new(id, Glyph(endpoint == CoordinateEndpoint.Lower ? "retracted" : "extended")), null, new(Anchor(i), 0, 0), Vector3.UnitZ));
                 bindings.Add(new(new(id), new(new(id), SupplyTerminal.Output)));
             }
         }
@@ -137,7 +139,7 @@ public sealed class DirectionalCompositionTests(NativeSceneFixture godot)
             var id = new GpuBodyId((ulong)(10 + i));
             instances.Add(PlacedParts.Battery(id, -5 - i * 2, 5, 0, enabled: i == 0 ? ElectricalEnable.Enabled : ElectricalEnable.Disabled));
             var socket = i == 0 ? "feed" : i == 1 ? Positive[0] : i == 2 ? Negative[0] : i == 3 ? Positive[1] : Negative[1];
-            links.Add(new(id, PortId.Supply, Owner, new(socket), WorkshopConnectionDomain.Electrical));
+            links.Add(new(id, new PortId("Supply"), Owner, new(socket), WorkshopConnectionDomain.Electrical));
         }
         for (var i = 0; i < 4; i++)
         {
@@ -145,7 +147,7 @@ public sealed class DirectionalCompositionTests(NativeSceneFixture godot)
             instances.Add(WorkshopInput.Generic(RuntimeTestServices.Bundle, new("powered_gate"), consumer,
                 10 + i * 3, 5, 10, 0, 0, 0, 1));
             links.Add(new(Owner, new((i % 2 == 0 ? "home" : "end") + i / 2), consumer,
-                PortId.PowerIn, WorkshopConnectionDomain.Electrical));
+                new PortId("PowerIn"), WorkshopConnectionDomain.Electrical));
         }
         var construction = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(), new(instances.ToArray()), Connections: new(links.ToArray()));
         await harness.Require(WorkshopCommandKind.Construct, construction);

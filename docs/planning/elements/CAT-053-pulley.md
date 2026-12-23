@@ -27,7 +27,7 @@ This table is the current declaration (`elements/Pulley/PulleyElementDeclaration
 | Colliders | 0 `col_mount` box 0.5 × 0.15 × 0.4 m; 1 `col_wheel` cylinder r 0.4 m, length 0.17 m (the true wheel, not the legacy sphere); 2 `col_post` (visible-solid remainder part A) box 0.12 × 0.55 × 0.12 m at (0, 0.3, −0.13); 3 `col_visual_rim` (part A) a full torus of centreline 0.4 m and tube 0.035 m centred at (0, 0, 0.1), axis Z, a hidden `MeshInstance3D` sharing the mesh resource and transform of `Visual_Rim` | `pulley.tscn:61`–`:76` |
 | Material | restitution 1, friction 0.3, rolling resistance 0, bounce threshold 0.1 m/s | `:26` |
 | Parameters | none | `:12` |
-| Port | `PortId.Tie`, domain Rope, Bidirectional, role `Tie`, attachment `Guide`, position (0, 0.4, 0.12), normal +Y, guide radius 0.4 m, guide offset (0, 0, 0.12) | `:21`–`:23` |
+| Port | `Tie`, domain Rope, Bidirectional, role `Tie`, attachment `Guide`, position (0, 0.4, 0.12), normal +Y, guide radius 0.4 m, guide offset (0, 0, 0.12) | `:21`–`:23` |
 | Stores, events, payload | none | `:27`, `:30` |
 | Presentation | `Visual/Wheel` local Z rotation driven by `CommittedWheelAngle` of guide port `Tie`, identity mapping; pick radius 0.65 m | `:13`–`:17` |
 | Palette | category Motion, order 33, colour (0.84, 0.61, 0.28) | `:9`–`:12` |

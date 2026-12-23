@@ -140,7 +140,7 @@ public sealed class BalloonTests
             0, 1, -.18f, 0, 0, 0, 1);
         var scene = TennisBallTests.Scene(Balloon(), anchor);
         WorkshopConstruction Tether(float length) => scene with { Connections = new(new WorkshopConnection(
-            new(2), PortId.Tie, new(1), PortId.Tie, WorkshopConnectionDomain.Rope, length)) };
+            new(2), new PortId("Tie"), new(1), new PortId("Tie"), WorkshopConnectionDomain.Rope, length)) };
         await using var taut = await WorkshopIntegrationHarness.Running(Tether(2));
         await using var slack = await WorkshopIntegrationHarness.Running(Tether(8));
         await using var free = await WorkshopIntegrationHarness.Running(scene);
@@ -168,7 +168,7 @@ public sealed class BalloonTests
             new([new(new("width"), 3), new(new("height"), .4f), new(new("thickness"), 2)]));
         var scene = TennisBallTests.Scene(Balloon(mass: 2, radius: carrierRadius, buoyancy: 16), anchor, ceiling) with
         {
-            Connections = new(new WorkshopConnection(new(2), PortId.Tie, new(1), PortId.Tie,
+            Connections = new(new WorkshopConnection(new(2), new PortId("Tie"), new(1), new PortId("Tie"),
                 WorkshopConnectionDomain.Rope, 5))
         };
         await using var h = await WorkshopIntegrationHarness.Running(scene);
@@ -179,7 +179,7 @@ public sealed class BalloonTests
         // its remains striking the anchor later publish nothing.
         var first = Assert.Single(h.Of(SimulationEventKind.IntegrityBroken));
         Assert.Equal((1u, h.Committed.IntegrityObservers[0].Ordinal), (first.Count, first.Ordinal));
-        Assert.Equal(System.Numerics.Vector3.Zero, DeclaredPorts.Current.LocalPosition(Balloon(), PortId.Tie));
+        Assert.Equal(System.Numerics.Vector3.Zero, DeclaredPorts.Current.LocalPosition(Balloon(), new PortId("Tie")));
         Assert.Equal(scene.Connections, h.Construction.Connections);
         // The highest centre at which a carrier of at most the declared radius could rest on the Rope anchor's eye: the eye's tube top plus that radius.
         Assert.True(Y(Body(h)) < eyeY + eyeRadius + eyeTube + carrierRadius, "After losing lift, the emptied carrier must have fallen from its start height of 3 to the Rope anchor's eye or below.");

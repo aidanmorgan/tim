@@ -12,13 +12,14 @@ namespace CuriousContraptions.Tests;
 public sealed class PackageLocalPortsTests
 {
     private static PortDescriptor Port(PortId id, SimulationDomain domain, PortDirection direction, PortRole role, PortSignalKind? signal, Vector3? position = null) =>
-        new(id, domain, direction, role, new(id.Value, SocketGlyph.Text), signal, position ?? Vector3.Zero, Vector3.UnitY);
+        new(id, domain, direction, role, new(id.Value), signal, position ?? Vector3.Zero, Vector3.UnitY);
 
     [Theory]
-    [InlineData(null, SocketGlyph.Text)]
-    [InlineData(" ", SocketGlyph.Text)]
-    [InlineData("Control", (SocketGlyph)255)]
-    public void MissingOrUnknownSocketPresentationRefusesWithoutReplacingInstalledCatalogue(string? label, SocketGlyph glyph)
+    [InlineData(null, null)]
+    [InlineData(" ", null)]
+    [InlineData("Control", "")]
+    [InlineData("Control", " ")]
+    public void MissingOrBlankSocketPresentationRefusesWithoutReplacingInstalledCatalogue(string? label, string? glyph)
     {
         var before = DeclaredPorts.Current;
         var port = Port(new("arbitrary"), SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, null)
@@ -81,13 +82,13 @@ public sealed class PackageLocalPortsTests
 
         var construction = new WorkshopConstruction(new(1), WorkshopCadenceSettings.Default(),
             new(battery, gate),
-            Connections: new(new WorkshopConnection(battery.Id, missingPort, gate.Id, PortId.PowerIn, WorkshopConnectionDomain.Electrical)));
+            Connections: new(new WorkshopConnection(battery.Id, missingPort, gate.Id, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical)));
 
         EditRefusal.Is(WorkshopEditRejection.InvalidConnection, () => construction.Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
 
         var missingTargetPort = new WorkshopConstruction(new(1), WorkshopCadenceSettings.Default(),
             new(battery, gate),
-            Connections: new(new WorkshopConnection(battery.Id, PortId.Supply, gate.Id, missingPort, WorkshopConnectionDomain.Electrical)));
+            Connections: new(new WorkshopConnection(battery.Id, new PortId("Supply"), gate.Id, missingPort, WorkshopConnectionDomain.Electrical)));
 
         EditRefusal.Is(WorkshopEditRejection.InvalidConnection, () => missingTargetPort.Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
     }
@@ -103,20 +104,20 @@ public sealed class PackageLocalPortsTests
         // Output to Output
         var outputToOutput = new WorkshopConstruction(new(1), WorkshopCadenceSettings.Default(),
             new(battery1, battery2),
-            Connections: new(new WorkshopConnection(battery1.Id, PortId.Supply, battery2.Id, PortId.Supply, WorkshopConnectionDomain.Electrical)));
+            Connections: new(new WorkshopConnection(battery1.Id, new PortId("Supply"), battery2.Id, new PortId("Supply"), WorkshopConnectionDomain.Electrical)));
         EditRefusal.Is(WorkshopEditRejection.InvalidConnection, () => outputToOutput.Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
 
         // Input to Input
         var inputToInput = new WorkshopConstruction(new(1), WorkshopCadenceSettings.Default(),
             new(gate1, gate2),
-            Connections: new(new WorkshopConnection(gate1.Id, PortId.PowerIn, gate2.Id, PortId.PowerIn, WorkshopConnectionDomain.Electrical)));
+            Connections: new(new WorkshopConnection(gate1.Id, new PortId("PowerIn"), gate2.Id, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical)));
         EditRefusal.Is(WorkshopEditRejection.InvalidConnection, () => inputToInput.Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
 
         // Wrong Domain (Signal port connected via Electrical domain)
         var lamp = PlacedParts.Lamp(new(6), 12, 1, 0, 0, 0, 0, 1);
         var wrongDomain = new WorkshopConstruction(new(1), WorkshopCadenceSettings.Default(),
             new(battery1, lamp),
-            Connections: new(new WorkshopConnection(battery1.Id, PortId.Supply, lamp.Id, PortId.ActivationIn, WorkshopConnectionDomain.Electrical)));
+            Connections: new(new WorkshopConnection(battery1.Id, new PortId("Supply"), lamp.Id, new PortId("ActivationIn"), WorkshopConnectionDomain.Electrical)));
         EditRefusal.Is(WorkshopEditRejection.InvalidConnection, () => wrongDomain.Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
     }
 
@@ -157,8 +158,8 @@ public sealed class PackageLocalPortsTests
         var lamp = PlacedParts.Lamp(new(3), 3, 1, 0, 0, 0, 0, 1);
 
         // Multiple activation feeds from same source to same input
-        var dupActivation1 = new WorkshopConnection(source.Id, outA, lamp.Id, PortId.ActivationIn, WorkshopConnectionDomain.Activation);
-        var dupActivation2 = new WorkshopConnection(source.Id, outB, lamp.Id, PortId.ActivationIn, WorkshopConnectionDomain.Activation);
+        var dupActivation1 = new WorkshopConnection(source.Id, outA, lamp.Id, new PortId("ActivationIn"), WorkshopConnectionDomain.Activation);
+        var dupActivation2 = new WorkshopConnection(source.Id, outB, lamp.Id, new PortId("ActivationIn"), WorkshopConnectionDomain.Activation);
 
         var dupActivationConstruction = new WorkshopConstruction(new(1), WorkshopCadenceSettings.Default(),
             new(source, lamp),
@@ -203,12 +204,12 @@ public sealed class PackageLocalPortsTests
 
         // ElementPortCatalogue.Admit rejects undefined/whitespace port id and undefined role
         var refusalEmptyId = Assert.Throws<ElementPortRejectedException>(() =>
-            ElementPortCatalogue.Declare([(new PartId("custom"), [new PortDescriptor(default, SimulationDomain.Signal, PortDirection.Output, PortRole.ActivationOut, new("ActivationOut", SocketGlyph.Text), PortSignalKind.Pulse, Vector3.Zero, Vector3.UnitY)])]));
+            ElementPortCatalogue.Declare([(new PartId("custom"), [new PortDescriptor(default, SimulationDomain.Signal, PortDirection.Output, PortRole.ActivationOut, new("ActivationOut"), PortSignalKind.Pulse, Vector3.Zero, Vector3.UnitY)])]));
         Assert.Equal(ElementPortRejection.UndefinedSocket, refusalEmptyId.Reason);
         Assert.Contains("A port needs an identity", refusalEmptyId.Message, StringComparison.Ordinal);
 
         var refusalUndefinedRole = Assert.Throws<ElementPortRejectedException>(() =>
-            ElementPortCatalogue.Declare([(new PartId("custom"), [new PortDescriptor(new PortId("p1"), SimulationDomain.Signal, PortDirection.Output, (PortRole)999, new("Invalid role", SocketGlyph.Text), PortSignalKind.Pulse, Vector3.Zero, Vector3.UnitY)])]));
+            ElementPortCatalogue.Declare([(new PartId("custom"), [new PortDescriptor(new PortId("p1"), SimulationDomain.Signal, PortDirection.Output, (PortRole)999, new("Invalid role"), PortSignalKind.Pulse, Vector3.Zero, Vector3.UnitY)])]));
         Assert.Equal(ElementPortRejection.UndefinedSocket, refusalUndefinedRole.Reason);
         Assert.Contains("names the undefined role 999", refusalUndefinedRole.Message, StringComparison.Ordinal);
     }
@@ -253,8 +254,8 @@ public sealed class PackageLocalPortsTests
         var lamp1 = PlacedParts.Lamp(new(3), 3, 1, 0, 0, 0, 0, 1);
         var lamp2 = PlacedParts.Lamp(new(4), 6, 1, 0, 0, 0, 0, 1);
 
-        var conn1 = new WorkshopConnection(trigger.Id, portA, lamp1.Id, PortId.ActivationIn, WorkshopConnectionDomain.Activation);
-        var conn2 = new WorkshopConnection(trigger.Id, portB, lamp2.Id, PortId.ActivationIn, WorkshopConnectionDomain.Activation);
+        var conn1 = new WorkshopConnection(trigger.Id, portA, lamp1.Id, new PortId("ActivationIn"), WorkshopConnectionDomain.Activation);
+        var conn2 = new WorkshopConnection(trigger.Id, portB, lamp2.Id, new PortId("ActivationIn"), WorkshopConnectionDomain.Activation);
 
         var construction = new WorkshopConstruction(new(1), WorkshopCadenceSettings.Default(),
             new(trigger, lamp1, lamp2),
@@ -271,9 +272,9 @@ public sealed class PackageLocalPortsTests
         Assert.Equal(conn1, decoded.Construction.Connections[0]);
         Assert.Equal(conn2, decoded.Construction.Connections[1]);
         Assert.Equal(portA, decoded.Construction.Connections[0].Output);
-        Assert.Equal(PortId.ActivationIn, decoded.Construction.Connections[0].Input);
+        Assert.Equal(new PortId("ActivationIn"), decoded.Construction.Connections[0].Input);
         Assert.Equal(portB, decoded.Construction.Connections[1].Output);
-        Assert.Equal(PortId.ActivationIn, decoded.Construction.Connections[1].Input);
+        Assert.Equal(new PortId("ActivationIn"), decoded.Construction.Connections[1].Input);
 
         var edges = WorkshopActivationCompiler.Edges(new WorkshopSignalGraph(construction.Instances, construction.Connections));
         Assert.Equal(2, edges.Length);
@@ -291,26 +292,26 @@ public sealed class PackageLocalPortsTests
         var counter = new PartId("counter");
         var motor = new PartId("motor");
 
-        Assert.True(TestBundle.Ports.Has(battery, PortId.Supply, WorkshopConnectionDomain.Electrical, WorkshopPortDirection.Output));
-        Assert.True(TestBundle.Ports.Has(lamp, PortId.ActivationIn, WorkshopConnectionDomain.Activation, WorkshopPortDirection.Input));
+        Assert.True(TestBundle.Ports.Has(battery, new PortId("Supply"), WorkshopConnectionDomain.Electrical, WorkshopPortDirection.Output));
+        Assert.True(TestBundle.Ports.Has(lamp, new PortId("ActivationIn"), WorkshopConnectionDomain.Activation, WorkshopPortDirection.Input));
         Assert.True(TestBundle.Ports.Has(gate, GatePorts.First, WorkshopConnectionDomain.Electrical, WorkshopPortDirection.Input));
         Assert.True(TestBundle.Ports.Has(gate, GatePorts.Second, WorkshopConnectionDomain.Electrical, WorkshopPortDirection.Input));
-        Assert.True(TestBundle.Ports.Has(gate, PortId.PowerIn, WorkshopConnectionDomain.Electrical, WorkshopPortDirection.Input));
-        Assert.True(TestBundle.Ports.Has(gate, PortId.Supply, WorkshopConnectionDomain.Electrical, WorkshopPortDirection.Output));
-        Assert.True(TestBundle.Ports.Has(latch, PortId.SetIn, WorkshopConnectionDomain.Activation, WorkshopPortDirection.Input));
-        Assert.True(TestBundle.Ports.Has(latch, PortId.ResetIn, WorkshopConnectionDomain.Activation, WorkshopPortDirection.Input));
-        Assert.True(TestBundle.Ports.Has(latch, PortId.ActivationOut, WorkshopConnectionDomain.Activation, WorkshopPortDirection.Output));
-        Assert.True(TestBundle.Ports.Has(counter, PortId.ActivationIn, WorkshopConnectionDomain.Activation, WorkshopPortDirection.Input));
-        Assert.True(TestBundle.Ports.Has(counter, PortId.ActivationOut, WorkshopConnectionDomain.Activation, WorkshopPortDirection.Output));
-        Assert.True(TestBundle.Ports.Has(motor, PortId.PowerIn, WorkshopConnectionDomain.Electrical, WorkshopPortDirection.Input));
+        Assert.True(TestBundle.Ports.Has(gate, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical, WorkshopPortDirection.Input));
+        Assert.True(TestBundle.Ports.Has(gate, new PortId("Supply"), WorkshopConnectionDomain.Electrical, WorkshopPortDirection.Output));
+        Assert.True(TestBundle.Ports.Has(latch, new PortId("SetIn"), WorkshopConnectionDomain.Activation, WorkshopPortDirection.Input));
+        Assert.True(TestBundle.Ports.Has(latch, new PortId("ResetIn"), WorkshopConnectionDomain.Activation, WorkshopPortDirection.Input));
+        Assert.True(TestBundle.Ports.Has(latch, new PortId("ActivationOut"), WorkshopConnectionDomain.Activation, WorkshopPortDirection.Output));
+        Assert.True(TestBundle.Ports.Has(counter, new PortId("ActivationIn"), WorkshopConnectionDomain.Activation, WorkshopPortDirection.Input));
+        Assert.True(TestBundle.Ports.Has(counter, new PortId("ActivationOut"), WorkshopConnectionDomain.Activation, WorkshopPortDirection.Output));
+        Assert.True(TestBundle.Ports.Has(motor, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical, WorkshopPortDirection.Input));
 
         // Placed parts connect and validate cleanly
         var b = PlacedParts.Battery(new(2), 0, 1, 0);
         var g = WorkshopInput.Generic(RuntimeTestServices.Bundle, gate, new(3), 3, 1, 0, 0, 0, 0, 1);
         var m = WorkshopInput.Generic(RuntimeTestServices.Bundle, motor, new(4), 6, 1, 0, 0, 0, 0, 1);
-        var wire1 = new WorkshopConnection(b.Id, PortId.Supply, g.Id, GatePorts.First, WorkshopConnectionDomain.Electrical);
-        var wire2 = new WorkshopConnection(b.Id, PortId.Supply, g.Id, GatePorts.Second, WorkshopConnectionDomain.Electrical);
-        var wire3 = new WorkshopConnection(g.Id, PortId.Supply, m.Id, PortId.PowerIn, WorkshopConnectionDomain.Electrical);
+        var wire1 = new WorkshopConnection(b.Id, new PortId("Supply"), g.Id, GatePorts.First, WorkshopConnectionDomain.Electrical);
+        var wire2 = new WorkshopConnection(b.Id, new PortId("Supply"), g.Id, GatePorts.Second, WorkshopConnectionDomain.Electrical);
+        var wire3 = new WorkshopConnection(g.Id, new PortId("Supply"), m.Id, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical);
 
         var construction = new WorkshopConstruction(new(1), WorkshopCadenceSettings.Default(),
             new(b, g, m),

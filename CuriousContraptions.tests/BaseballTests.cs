@@ -310,9 +310,9 @@ public sealed class BaseballTests(NativeSceneFixture godot, Xunit.ITestOutputHel
         var battery = PlacedParts.Battery(new(4), -7, 3, 0);
         var wires = new WorkshopConnection[]
         {
-            new(new(4), PortId.Supply, new(3), PortId.PowerIn, WorkshopConnectionDomain.Electrical),
-            new(new(3), PortId.ActivationOut, new(1), PortId.ActivationIn, WorkshopConnectionDomain.Activation),
-            new(new(4), PortId.Supply, new(1), PortId.PowerIn, WorkshopConnectionDomain.Electrical)
+            new(new(4), new PortId("Supply"), new(3), new PortId("PowerIn"), WorkshopConnectionDomain.Electrical),
+            new(new(3), new PortId("ActivationOut"), new(1), new PortId("ActivationIn"), WorkshopConnectionDomain.Activation),
+            new(new(4), new PortId("Supply"), new(1), new PortId("PowerIn"), WorkshopConnectionDomain.Electrical)
         };
         var construction = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(),
             new(cannon, ball, clock, battery), Connections: new(wires));
