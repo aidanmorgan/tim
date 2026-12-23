@@ -1380,7 +1380,16 @@ Implementer only; independent re-review follows. Both reviewers failed b7dcba42 
   - `docs/planning/invest/delivery-batches.md`, "written 21 November 2026 against published main `4f193bb2`" (the "written against <sha>" form): `:23` and `:269`.
   - Check: `git diff fc99f3c8 -- <the nine files>` is empty. No C1 code commit had touched them (`git diff 882833cc fc99f3c8` over them is empty). No "Current pointers" note was added or changed.
 - **Files kept, with the reason.**
-  - **Element cards (CAT, EL, GAP, RAD, TH).** Their headers were grouped by wording. Every form declares the card to be the current text, for example "one current text", "current contract for a delivered part", "build-ready revision … written against current code" and "Status (verified …)". Several cards were already updated by delivered slices on 23 and 24 December 2026. A checkout SHA in these headers records where a citation was read; no header calls the card dated, verbatim or probed at a SHA. The coordinator's earlier repair list (EL-103, CAT-001, CAT-004, CAT-014, EL-099) treated these cards as current. Judgement for the coordinator to confirm.
+  - **Element cards (CAT, EL, GAP, RAD, TH).** Their headers were grouped by wording; this is a judgement for the coordinator, who may overrule it per card.
+    - No card header calls the card dated or verbatim.
+    - Many headers say "one current text", "current contract for a delivered part" or "written against current code", and several cards were updated by delivered slices on 23 and 24 December 2026.
+    - Other headers only record where their citations were read, which comes close to "probed at <sha>":
+      - "every `path:line` outside section 4 was read in that checkout" (`8d1d68aa`): EL-058, EL-059, EL-060, EL-062;
+      - "Status (verified 22 November 2026 against `8d1d68aa`)" with no later update: CAT-022;
+      - "checked on 22 November 2026 against checkout `8d1d68aa`; published main is now `25df3cd5`": CAT-034, CAT-058, CAT-065, CAT-067;
+      - "Story 7.0 named-identity spec. Baseline commit `a6c914e`": EL-053 to EL-063 and EL-065 to EL-074;
+      - "brought to build-ready detail … against checkout `8d1d68aa`" with no current-text clause: CAT-012, CAT-021, CAT-029, CAT-032, CAT-036, CAT-038, CAT-040, CAT-056, CAT-059, CAT-068, CAT-072; EL-001, EL-014, EL-017, EL-021, EL-022, EL-023, EL-025, EL-029, EL-037, EL-040, EL-042, EL-044 to EL-047, EL-049 to EL-052, EL-126, EL-146, EL-153 to EL-155, EL-176, EL-179, EL-180, EL-210; RAD-06, RAD-07, RAD-08, RAD-10, RAD-13, RAD-14, RAD-20, RAD-21, RAD-22.
+    - These cards were kept too, because they are the build specs the catalogue is delivered from, not audit or review records. The coordinator's earlier repair list (EL-103, CAT-001, CAT-004, CAT-014, EL-099) treated element cards as current.
   - **Other files with no dated header:** the six not-done specs in `_bmad-output` (`spec-9r-4-…`, `spec-early-level-proof-batch-1`, `spec-elements-visible-solid-remainder-d`, `spec-engine-goal-evaluation`, `spec-family-ball-presets`, `spec-s7-coverage-named-identity-admission`), `docs/testing-guidance.md` and `TODO.md`.
   - **`readiness/engine-stories-index.md`:** a current index; the dated batch notes point to it for current story names.
   - **This run log:** E38 and E39 are unchanged.
@@ -1398,5 +1407,7 @@ Implementer only; independent re-review follows. Both reviewers failed b7dcba42 
   - **Grounding at ddc2b3b1.** Each name was found by `git grep`: `CapabilityInstanceSensorGuideTests.cs:143`, `:188` and `:310`, and `CapabilityTargetClassTests.cs:204`. `AdmissionRefusal.cs:178` is `CaptureFrameIsNotGoalTarget = 65`. The deleted name has no match there.
 - **Status rows.** The contract's C1 row, sprint-status, `TODO.md` and the engine stories index now point at E40.
 - **Re-run note.** When a round re-runs, `CSHARP_STATIC_GATE_BINLOGS` must point at the round's `binlogs` subdirectory, which holds the five build binlogs (for round r5, `.tools/g3a/round-r5/binlogs`), not at the round directory.
-- **Commit.** Docs-only records commit on 740b8aff through the unmodified pre-commit hook (`.tools/g3a/commit-records-r9.log`). No code changed, so the round on ddc2b3b1 stays authoritative.
+- **Commit.** Docs-only records commit 45773b56 on 740b8aff through the unmodified pre-commit hook (`.tools/g3a/commit-records-r9.log`). No code changed, so the round on ddc2b3b1 stays authoritative. The nine reverted files are byte-equal to ddc2b3b1 (`git diff --quiet ddc2b3b1 HEAD` over them exits 0).
+- **Amendment** (the next records commit, `.tools/g3a/commit-records-r10.log`). 45773b56 said that every card header declares the card current and that none reads as "probed at a SHA". That overstated it, so the element-card bullet above now names the borderline header forms and their cards.
+- **Process slip.** The hook log `.tools/g3a/commit-records-r9.log`, an ignored, uncommitted file, was written with the Write tool without Anvil validation first. Every committed write in E40 was validated with its exact text.
 - **Status.** C1 is in re-review on code candidate ddc2b3b1.
