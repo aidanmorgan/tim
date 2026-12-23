@@ -1070,7 +1070,7 @@ Implementer only; independent review follows. A fresh implementer built B2b from
   2. Glyph files sit at the package root as `socket_<name>.svg`. `WorkshopIcons.Element` loads them as it loads element icons. The four export presets' include filter gains `elements/*/*.svg`; no export was run, so that is unverified.
   3. The registry checks at load that each glyph file exists, as it does for the icon and scene.
   4. Test port ids are written inline as `new PortId("X")`, with no shared test table, so no alias of the deleted statics remains.
-  5. A save must carry its catalogue's rows exactly, in declared order. A difference in count, part or order is refused `PuzzleSettings`, the existing refusal for an inflated count.
+  5. A save must carry its catalogue's rows exactly, in declared order. A difference in count, part or order is refused `PuzzleSettings`, the existing refusal for an inflated count. `PuzzleInventoryTests` has rows for an inflated count and a missing row. A reordered list and a declared but different part go through the same sequence comparison, but no test row covers either.
   6. Product-named identifiers outside Q23's text scope stay (`CounterPaths`, `GetCounterTarget`, `StateLatchPhase`); the B2b delete list does not name them.
   7. `PuzzleCatalogue.Scoped` is a new internal scope, mirroring `DeclaredPorts.Scoped`, so a fixture puzzle runs through the real catalogue. It takes no lock, because the test assembly disables parallelization.
   8. The encoder writes `assistance` before `inventory`. That keeps the knot vector the save's last data before the identifier, as the ten-knot verifier test assumes. The decoded result is the same.
@@ -1089,7 +1089,7 @@ Implementer only; independent review follows. A fresh implementer built B2b from
     - Against E30's 9,867: 11 more, net, from B2b's test changes (BundleElements.Tests gained 1 and CuriousContraptions.tests 10).
     - The deferred filter excludes only the named browser methods.
   - **Registration filter:** 1,069 passed, 0 failed, 0 skipped. The 3 new rows are B2b's: the bundle glyph-asset fact, the rope-attachment fact and the registry glyph row.
-  - **Maintainability gate:** PASS, 0 violations (`contract=4745, model=4, intrusive=0`), both canary PASS lines.
+  - **Maintainability gate:** PASS, 0 violations (`contract=4745, model=4, intrusive=0`), both canary PASS lines. The contract-strength coupling count fell from E30's 4,777 to 4,745. It is a measured value, not a pinned count. No test pins it, and its cause was not traced; the B2b changes that removed cross-project references are the 11 shared `PortId` statics, which the 32 packages read, and the `SocketGlyph` enum and its converter.
   - **`git diff --check origin/main`:** exit 0.
   - **E2e `tsc --noEmit -p tools/e2e/tsconfig.json`:** tsc 5.9.3, exit 0, on clean HEAD b7dcba42 (`.tools/g2c/e2e-tsc-b7dcba42.log`). The browser e2e tests were not run (owner deferral).
 - **Unverified.** Remote build, Pages artifact and deployment (owner, 29 October). Browser behaviour, including the socket glyph rendering in Chrome. The export preset filter.
