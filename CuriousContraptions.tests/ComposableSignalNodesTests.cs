@@ -120,13 +120,13 @@ public sealed class ComposableSignalNodesTests
     [InlineData(float.PositiveInfinity)]
     [InlineData(float.NegativeInfinity)]
     public void CounterTargetRejectsValuesOutsideItsDiscreteDomain(float target) =>
-        Assert.Throws<ArgumentOutOfRangeException>(() => WorkshopActivationCompiler.CounterTarget(target));
+        Assert.Throws<ArgumentOutOfRangeException>(() => WorkshopActivationCompiler.PulseCountTarget(target));
 
     [Fact]
     public void CountLawAdmitsRepresentationBoundaryAndSaturatesWithoutRepeatedCrossing()
     {
         var predecessor = MathF.BitDecrement(4294967296f);
-        Assert.Equal(4294967040u, WorkshopActivationCompiler.CounterTarget(predecessor));
+        Assert.Equal(4294967040u, WorkshopActivationCompiler.PulseCountTarget(predecessor));
         var row = new ActivationMemory(new(71), ActivationNodeKind.PulseCount, uint.MaxValue - 1, new(4, 0), OscillatorPhase.Stopped, 0);
         var first = row.CountInput(uint.MaxValue, new(8, 0));
         Assert.True(first.Crossed);

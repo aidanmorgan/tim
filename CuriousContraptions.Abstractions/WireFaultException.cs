@@ -13,7 +13,7 @@ public enum WireFaultReason : uint
     UnknownIdentifier,
     /// <summary>The FlatBuffers verifier refused the buffer's offsets, vectors or strings.</summary>
     VerifierRejected,
-    /// <summary>A required field (a session, a committed read's motion, a counter's target) is absent.</summary>
+    /// <summary>A required field (a session, a committed read's motion, a pulse count's target) is absent.</summary>
     MissingField,
     /// <summary>A field holds a value outside its declared range.</summary>
     OutOfRange,

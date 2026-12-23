@@ -99,7 +99,7 @@ Map families, for navigation only (D14): AnimationEvaluation, AnimationLifecycle
 | A failed or discarded tick keeps the pending request | present | committed memory row | `StateLatchTests.Network_FailedOrDiscardedTickNeverCommitsAPendingSet` |
 | Wrong-kind connection refusal | present | typed sockets | `StateLatchTests.Network_RejectsUntypedOrForeignLatchEdges`; `StateLatchTests.Connections_AdmitOneSourceOnBothInputsAndRejectForeignSockets` |
 | Reset, save and load | present | `WorkshopSaveCodec` | `LatchSupplyFixtureTests.RunResetRestoresLatchOffBladeClosedAuthoredBattery`; `StateLatchTests.Persistence_BinaryFlatBuffersAndSaveCodecPreserveDistinctSockets` |
-| Rocker and lamp presentation | present | `PresentationDriver.CommittedActivation` | `StateLatchTests.PartRegistry_DiscoversLatchAndPresentationRestoresRestOnReset`; `StateLatchTests.Network_LevelIndicatorMirrorsLatchOnAndOff` |
+| Rocker and lamp presentation | present | `PresentationDriver.CommittedActivation` | `StateLatchTests.PartRegistry_DiscoversLatchAndPresentationRestoresRestOnReset`; `StateLatchTests.Network_LevelActivationMirrorsMemoryOnAndOff` |
 
 **Conformance (owner addendum, 22 November 2026): conforms with fixes.**
 - Declaration data only: holds. A search of `engine`, `ui` and every non-test `CuriousContraptions.*` project for the package id, class and namespace found no reference (`docs/planning/elements/readiness/audits/elements-batch-b.md` §5).
@@ -176,7 +176,7 @@ Authority: [CAT-037](../requirements.md#current-cat-037), [todo-267](../requirem
 
 ### Decided 18 Oct 2026 by coordinator under owner delegation (playability)
 
-- **ActivationOut drives Signal lamps only, as a level.** A lamp wired from a latch lights while the latch is On and goes dark when it is Off; occurrence consumers (Counter, Delay, another latch) reject the link with the typed refusal `LevelDrivesLevelInputOnly`, worded "A level output connects only to an input that admits a level." once `ENGINE-CAPABILITY-INSTANCES` rewords today's text (Story 9R.5: one rule on the declared output kind, shared with the Pressure Plate's level output) — rationale: a level shows remembered state at a glance, and edge-triggered semantics for occurrence parts are not defined.
+- **ActivationOut drives Signal lamps only, as a level.** A lamp wired from a latch lights while the latch is On and goes dark when it is Off; occurrence consumers (Counter, Delay, another latch) reject the link with the typed refusal `LevelDrivesLevelInputOnly`, worded "A level output connects only to an input that admits a level." (reworded by `ENGINE-CAPABILITY-INSTANCES` B2b; Story 9R.5: one rule on the declared output kind, shared with the Pressure Plate's level output) — rationale: a level shows remembered state at a glance, and edge-triggered semantics for occurrence parts are not defined.
 - **A lamp following a latch (any level output) takes no other signal** ("A lamp that follows a level output takes no other signal."). — rationale: one cause per indicator keeps cause and effect readable.
 - **ActivationOut socket at (0, −0.56, 0.38) on the lower front, gold sphere with a small navy downward chevron above it.** — rationale: output reads as "below the memory", away from the top Set/Reset controls and the side power sockets; no text or colour coding needed.
 - **Icon-only socket choices are a filled navy printed bar (Set) and a hollow navy ring (Reset), matching the on-part marks.** — rationale: the drawer choice and the part speak the same visual language.

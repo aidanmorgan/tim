@@ -645,6 +645,8 @@ public static class BundleValidator
             {
                 Text(path + ".Presentation.GlyphPath", glyph);
                 Resource(path + ".Presentation.GlyphPath", glyph);
+                if (!glyph.EndsWith(".svg", StringComparison.Ordinal))
+                    errors.Add(new(BundleErrorCode.UnresolvedReference, $"{source}.{path}.Presentation.GlyphPath: '{glyph}' is not an SVG"));
             }
             Defined(path + ".Domain", port.Domain);
             Defined(path + ".Direction", port.Direction);

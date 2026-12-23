@@ -2326,6 +2326,36 @@ public sealed class PalettePlacementTests(NativeSceneFixture godot)
         finally { Release(scene); }
     }
 
+    // ENGINE-CAPABILITY-INSTANCES Q8: the Load button refuses a stored save whose inventory rows differ from its catalogue's (wall × 2
+    // against the catalogue's wall × 1). Nothing reaches the authority and the bench keeps its construction; the same lesson with
+    // its catalogue's rows then loads through the same button.
+    [Fact]
+    public void ALoadWhoseInventoryDiffersFromItsCatalogueIsRefusedAndLeavesTheBenchUnchanged()
+    {
+        var store = new MemoryStore();
+        var (scene, client) = BenchScene(PuzzleInventoryTests.Ramp, PlacementAnswer.Applied, store);
+        try
+        {
+            using var catalogue = PuzzleCatalogue.Scoped(PuzzleInventoryTests.TwoRowCatalogue());
+            var lesson = PuzzleInventoryTests.Create(revision: 2);
+            var prior = scene.World.Construction;
+            var requests = client.EditCount;
+            store.Bytes = SaveFixture.Forged(lesson with { Puzzle = lesson.Puzzle with { Inventory = new([new(PuzzleInventoryTests.Ramp, 2),
+                new(PuzzleInventoryTests.Wall, 2)]) } }, 5000);
+            Action(scene, "Load");
+            Assert.Equal("Load rejected; construction unchanged. Authored puzzle settings changed.", VisibleStatus(scene));
+            Assert.Equal(prior, scene.World.Construction);
+            Assert.Equal(requests, client.EditCount);
+
+            store.Bytes = SaveFixture.Forged(lesson, 5000);
+            Action(scene, "Load");
+            Assert.Equal("Construction loaded. Ready to run.", VisibleStatus(scene));
+            Assert.Equal(lesson.Puzzle.Inventory, scene.World.Construction.Puzzle.Inventory);
+            Assert.Empty(godot.Errors.Drain());
+        }
+        finally { Release(scene); }
+    }
+
     [Theory]
     [InlineData(ActiveSelectedPreview.Slide, Key.Pageup, .5f)]
     [InlineData(ActiveSelectedPreview.Lift, Key.Pagedown, -.5f)]

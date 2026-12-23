@@ -826,7 +826,7 @@ public sealed class EventRingProducerTests
             var declared = entry.Events.Select(descriptor => descriptor.Kind).Order().ToArray();
             Assert.True(declared.SequenceEqual(produced),
                 $"{entry.Metadata.Id}: declares [{string.Join(", ", declared)}], its compiled rows produce [{string.Join(", ", produced)}]");
-            // Review F3: the wired lamp conforms in each of its wirings: a level indicator (fed by a memory or a load level) and a
+            // Review F3: the wired lamp conforms in each of its wirings: a level activation (fed by a memory or a load level) and a
             // first-input indicator (fed by a pulse) both declare and produce nothing.
             if (links.Length == 0) continue;
             lampKinds.Add(WorkshopActivationCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, Bench(parts, links)).Nodes.ToArray().Single(node => node.Owner == new GpuBodyId(3)).Kind);

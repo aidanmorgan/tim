@@ -19,7 +19,7 @@ public readonly record struct ActivationNodeId(ulong Value);
 /// The kinds are distinct and share no name.</summary>
 public enum ActivationNodeKind : uint { ContactSource = 1, StickyFirstInput = 2, Timer = 3, OrientationSource = 4, PassageSource = 5, PulseCount = 6, Oscillator = 7, Memory = 8, Level = 9, ContactLoadSource = 10, PhysicalRequest = 11, IntegritySource = 12 }
 public enum ActivationSensor : byte { None, Contact, Orientation, Passage, ContactLoad, Integrity }
-public enum ActivationInput : byte { None, FirstOccurrence, Count, Timer, Latch, FollowLevel }
+public enum ActivationInput : byte { None, FirstOccurrence, Count, Timer, Memory, FollowLevel }
 
 [Flags]
 public enum ActivationFields : byte { None = 0, Duration = 1, Count = 2, Interval = 4, Provider = 8, Hold = 16, Request = 32 }
@@ -65,7 +65,7 @@ public readonly record struct ActivationNodeRoute
             ActivationFields.Count) { ValidateMemory = ActivationMemory.ValidateCount }),
         (ActivationNodeKind.Oscillator, new(SignalNodeKind.Oscillator, fields: ActivationFields.Interval | ActivationFields.Provider)
             { ValidateMemory = ActivationMemory.ValidateOscillator }),
-        (ActivationNodeKind.Memory, new(SignalNodeKind.Memory, ActivationInput.Latch, mutable: true)),
+        (ActivationNodeKind.Memory, new(SignalNodeKind.Memory, ActivationInput.Memory, mutable: true)),
         (ActivationNodeKind.Level, new(SignalNodeKind.Indicator, ActivationInput.FollowLevel, mutable: true)),
         (ActivationNodeKind.ContactLoadSource, new(SignalNodeKind.ContactLoad, fields: ActivationFields.Hold, mutable: true)
             { ValidateMemory = ActivationMemory.ValidateLoad }),

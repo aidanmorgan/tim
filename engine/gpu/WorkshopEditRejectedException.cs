@@ -19,7 +19,7 @@ public enum WorkshopEditRejection : uint
     SaveSettingsMismatch,
     /// <summary>A connection is duplicated or does not join matching declared ports.</summary>
     InvalidConnection,
-    /// <summary>A level output (State Latch, Pressure Plate) may drive only an input that admits a level.</summary>
+    /// <summary>A level output may drive only an input that admits a level.</summary>
     LevelDrivesLevelInputOnly,
     /// <summary>An input that follows a level output takes no other signal.</summary>
     LevelInputFollowsOneLevel,

@@ -856,6 +856,12 @@ public sealed class BundleValidatorTests
             Assert.Equal(["BUNDLE009 Fixture.Metadata.IconPath: 'res://elements/Other/icon.svg' is not a file in elements/Fixture/"],
                 PackageValidator.Assets(root, [new("Fixture", new Fixture { IconPath = "res://elements/Other/icon.svg" })])
                     .Select(error => error.ToString()));
+            // A rooted segment after the package prefix (an empty segment, then the absolute path of another package's existing icon)
+            // names a file outside the package, which a bare file-exists check would find.
+            var rooted = "res://elements/Fixture/" + Path.Combine(root, "elements", "Other", "icon.svg");
+            Assert.Equal([$"BUNDLE009 Fixture.Metadata.IconPath: '{rooted}' is not a file in elements/Fixture/"],
+                PackageValidator.Assets(root, [new("Fixture", new Fixture { IconPath = rooted })])
+                    .Select(error => error.ToString()));
         }
         finally { Directory.Delete(root, true); }
     }
@@ -882,8 +888,32 @@ public sealed class BundleValidatorTests
             Assert.Empty(Errors("res://elements/Fixture/socket_power.svg"));
             Assert.Equal(["BUNDLE009 Fixture.Ports[0].Presentation.GlyphPath: 'res://elements/Other/socket_power.svg' is not a file in elements/Fixture/"],
                 Errors("res://elements/Other/socket_power.svg"));
+            // The package prefix alone does not admit a path: a parent step into another package, or a rooted segment, resolves
+            // outside elements/Fixture/ although each names an existing file.
+            Assert.Equal(["BUNDLE009 Fixture.Ports[0].Presentation.GlyphPath: 'res://elements/Fixture/../Other/socket_power.svg' is not a file in elements/Fixture/"],
+                Errors("res://elements/Fixture/../Other/socket_power.svg"));
+            var rooted = "res://elements/Fixture/" + Path.Combine(root, "elements", "Other", "socket_power.svg");
+            Assert.Equal([$"BUNDLE009 Fixture.Ports[0].Presentation.GlyphPath: '{rooted}' is not a file in elements/Fixture/"],
+                Errors(rooted));
         }
         finally { Directory.Delete(root, true); }
+    }
+
+    /// <summary>ENGINE-CAPABILITY-INSTANCES Q6: the bundle refuses a socket glyph path that is padded, outside res://elements/, steps to
+    /// a parent, uses a backslash, or names a file that is not an SVG. A package SVG path is admitted.</summary>
+    [Theory]
+    [InlineData(" res://elements/Fixture/socket_power.svg", Bundle.BundleErrorCode.EmptyText)]
+    [InlineData("res://assets/icons/socket_power.svg", Bundle.BundleErrorCode.UnresolvedReference)]
+    [InlineData("res://elements/Fixture/../Other/socket_power.svg", Bundle.BundleErrorCode.UnresolvedReference)]
+    [InlineData("res://elements/Fixture\\socket_power.svg", Bundle.BundleErrorCode.UnresolvedReference)]
+    [InlineData("res://elements/Fixture/socket_power.png", Bundle.BundleErrorCode.UnresolvedReference)]
+    public void AGlyphPathThatIsNotAPackageSvgIsRefusedByTheBundle(string glyph, Bundle.BundleErrorCode code)
+    {
+        static Bundle.BundleError[] GlyphErrors(string glyph) => [.. Bundle.BundleValidator.Validate([new("Fixture", FixtureBake.Entry(new Fixture
+            { Ports = [Fixture.PowerIn with { Presentation = new("PowerIn", glyph) }] }))])
+            .Where(error => error.Detail.Contains(".Presentation.GlyphPath", StringComparison.Ordinal))];
+        Assert.Contains(GlyphErrors(glyph), error => error.Code == code);
+        Assert.Empty(GlyphErrors("res://elements/Fixture/socket_power.svg"));
     }
 
     [Fact]

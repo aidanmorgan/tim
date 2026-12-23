@@ -125,30 +125,33 @@ public sealed class F32SaveBoundaryTests
         SaveFixture.Refused(WorkshopSaveRejection.OutOfRange, () => WorkshopSaveCodec.Decode(RuntimeTestServices.Core.Codecs.Commands, RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, SaveFixture.Elements, save));
     }
 
+    /// <summary>A save that really carries ten knot records is refused with its count at the save boundary and is a typed missing
+    /// field at the authoring boundary; the same lesson with nine records loads at both.</summary>
     [Fact]
-    public void TenKnotsAreRefusedByTheVerifierAtTheSaveBoundary()
+    public void ASaveCarryingTenKnotsIsRefusedWithItsCountAtBothBoundaries()
     {
-        // In a save the knot vector is the last data before the buffer's end (FlatBuffers writes back to front): a tenth 44-byte
-        // record lies past the end, so the verifier refuses the save before any field rule.
         var construction = Lesson("first_principles", .45f);
-        var encoded = WorkshopSaveCodec.Encode(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, new(construction, new(3)));
-        var first = encoded.AsSpan().IndexOf(Lanes(Knots(construction.Puzzle)[0]).SelectMany(value => BitConverter.GetBytes(value)).ToArray());
-        Assert.True(encoded.Length - (first + 9 * 44) < 44, "the tenth record would end past the save");
-        SaveFixture.Refused(WorkshopSaveRejection.VerifierRejected,
-            () => WorkshopSaveCodec.Decode(RuntimeTestServices.Core.Codecs.Commands, RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, SaveFixture.Elements, WithKnotCount(encoded, construction.Puzzle, 10)));
+        var ten = SaveFixture.Forged(construction, 3, assistanceKnots: 10);
+        var refusal = SaveFixture.Refused(WorkshopSaveRejection.MissingField,
+            () => WorkshopSaveCodec.Decode(RuntimeTestServices.Core.Codecs.Commands, RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, SaveFixture.Elements, ten));
+        Assert.Equal("This save cannot be loaded: The saved puzzle holds 10 assistance knots; a puzzle holds exactly nine.", refusal.Message);
+        Assert.Equal(WireFaultReason.MissingField, Assert.Throws<WireFaultException>(() => DecodeAuthoring(ten)).Reason);
+        var nine = SaveFixture.Forged(construction, 3);
+        Assert.Equal(construction, WorkshopSaveCodec.Decode(RuntimeTestServices.Core.Codecs.Commands, RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, SaveFixture.Elements, nine).Construction);
+        Assert.Equal(construction, DecodeAuthoring(nine));
     }
 
     [Theory]
     [InlineData(8u)]
-    [InlineData(10u)]
-    [InlineData(198u)]
+    [InlineData(1_000_000u)]
     public void AKnotCountOtherThanNineIsATypedWireFaultAtTheAuthoringBoundary(uint count)
     {
         var construction = Lesson("first_principles", .45f);
         var encoded = WorkshopSaveCodec.Encode(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, new(construction, new(3)));
         Assert.Equal(construction, DecodeAuthoring(encoded)); // control: nine knots decode
         var fault = Assert.Throws<WireFaultException>(() => DecodeAuthoring(WithKnotCount(encoded, construction.Puzzle, count)));
-        // Counts beyond the nine encoded records overrun this frame; a shorter vector reaches the authored count rule.
+        // A million 44-byte records exceed any save, wherever the vector lies, so the verifier refuses them; a shorter vector than
+        // nine lies within the frame and reaches the authored count rule.
         Assert.Equal(count > 9 ? WireFaultReason.VerifierRejected : WireFaultReason.MissingField, fault.Reason);
     }
 

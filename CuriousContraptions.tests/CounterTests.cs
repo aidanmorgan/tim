@@ -254,7 +254,7 @@ public sealed class CounterTests(NativeSceneFixture godot)
 
         var network = WorkshopActivationCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction);
         var counterNode = SignalTestNodes.Only(network, counter.Id);
-        var target = network.GetCounterTarget(counterNode);
+        var target = network.GetPulseCountTarget(counterNode);
         var counterContact = construction.Instances.Identities[counter.Id].Supply.Values.First().Node;
         var state = new ActivationCheckpoint(network.Clear(), network.ClearTimers(), network.ClearMemory());
 

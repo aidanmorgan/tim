@@ -540,7 +540,7 @@ public sealed class WorkshopSimulation : IWorkshopSimulation
         if (read.Timers.Count != timers.Count) throw new ArgumentException("Admission timer population changed.");
         for (var i = 0; i < timers.Count; i++)
             if (read.Timers[i] != timers[i]) throw new ArgumentException("Admission retained timer state.");
-        if (!read.Memory.HasSameBits(network.ClearMemory())) throw new ArgumentException("Admission retained counter or clock memory.");
+        if (!read.Memory.HasSameBits(network.ClearMemory())) throw new ArgumentException("Admission retained pulse-count or oscillator memory.");
         if (read.Activations.Count != initial.Count) throw new ArgumentException("Admission activation population changed.");
         for (var i = 0; i < initial.Count; i++)
             if (read.Activations[i] != initial[i]) throw new ArgumentException("Admission retained activation state.");
@@ -563,7 +563,7 @@ public sealed class WorkshopSimulation : IWorkshopSimulation
             throw new ArgumentException("Physical read population changed.");
         for (var i = 0; i < read.Memory.Count; i++)
             if (read.Memory[i].Node != source.Memory[i].Node || read.Memory[i].Kind != source.Memory[i].Kind)
-                throw new ArgumentException("Committed counter or clock memory identity changed.");
+                throw new ArgumentException("Committed pulse-count or oscillator memory identity changed.");
         read.ContactWorks.ValidateAdvance(source.ContactWorks);
         ValidateEnergyTransactionCounts(source, read);
         read.Electrical.ValidateAdvance(source.Electrical);

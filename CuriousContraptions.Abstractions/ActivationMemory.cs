@@ -63,7 +63,7 @@ public readonly record struct ActivationMemory(ActivationNodeId Node, Activation
     {
         RequireNoPassage(in memory);
         if (memory.Phase != OscillatorPhase.Stopped || memory.DueTick != 0)
-            throw new ArgumentException("A counter's memory has no oscillator phase.");
+            throw new ArgumentException("A pulse count's memory has no oscillator phase.");
     }
 
     internal static void ValidateLoad(in ActivationMemory memory)

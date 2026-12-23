@@ -24,11 +24,13 @@ internal static class SaveFixture
         return builder.SizedByteArray();
     }
 
-    /// <summary>A save of <paramref name="construction"/> encoded without its domain validation (a forged or tampered save).</summary>
-    public static byte[] Forged(WorkshopConstruction construction, ulong nextBodyId)
+    /// <summary>A save of <paramref name="construction"/> encoded without its domain validation (a forged or tampered save). Its
+    /// <paramref name="assistanceKnots"/> records repeat the puzzle's nine authored knots in order, so a count other than nine is a save
+    /// that really carries that many records.</summary>
+    public static byte[] Forged(WorkshopConstruction construction, ulong nextBodyId, int assistanceKnots = 9)
     {
         var builder = new FlatBufferBuilder(1024);
-        return Finish(builder, Record(builder, construction), nextBodyId);
+        return Finish(builder, Record(builder, construction, assistanceKnots: assistanceKnots), nextBodyId);
     }
 
     public static WorkshopSaveRejectedException Refused(WorkshopSaveRejection reason, Action decode)
@@ -43,11 +45,11 @@ internal static class SaveFixture
 
     /// <summary>Direct generated-wire fixture. Invalid field values are retained exactly; no production encoder bypass.</summary>
     public static Offset<ConstructionRecord> Record(FlatBufferBuilder builder, WorkshopConstruction construction,
-        IReadOnlyList<Connection>? storedConnections = null)
+        IReadOnlyList<Connection>? storedConnections = null, int assistanceKnots = 9)
     {
         var instances = construction.Instances.Select(instance => Instance(builder, instance)).ToArray();
         var instanceVector = ConstructionRecord.CreateInstancesVector(builder, instances);
-        var puzzle = Puzzle(builder, construction.Puzzle);
+        var puzzle = Puzzle(builder, construction.Puzzle, assistanceKnots);
         var connections = storedConnections ?? construction.Connections.Select(link => new Connection(link.Source.Value,
             link.Target.Value, (uint)link.Domain, Socket(construction, link.Source, link.Output),
             Socket(construction, link.Target, link.Input), link.RopeLength)).ToArray();
@@ -98,7 +100,7 @@ internal static class SaveFixture
         return InstanceRecord.EndInstanceRecord(builder);
     }
 
-    private static Offset<PuzzleRecord>? Puzzle(FlatBufferBuilder builder, WorkshopPuzzle puzzle)
+    private static Offset<PuzzleRecord>? Puzzle(FlatBufferBuilder builder, WorkshopPuzzle puzzle, int assistanceKnots)
     {
         if (!puzzle.Id.IsAuthored) return null;
         var id = builder.CreateString(puzzle.Id.Value);
@@ -106,12 +108,13 @@ internal static class SaveFixture
             InventoryRecord.CreateInventoryRecord(builder, builder.CreateString(row.Part.Value), row.Count))]);
         var source = puzzle.Goal.SourceNode == default ? default : builder.CreateString(puzzle.Goal.SourceNode.Value);
         var target = puzzle.Goal.TargetNode == default ? default : builder.CreateString(puzzle.Goal.TargetNode.Value);
-        AssistanceKnot[] knots =
+        AssistanceKnot[] authored =
         [
             puzzle.PrimaryAssistance.Forgiving, puzzle.PrimaryAssistance.Balanced, puzzle.PrimaryAssistance.Precise,
             puzzle.TargetAssistance.Forgiving, puzzle.TargetAssistance.Balanced, puzzle.TargetAssistance.Precise,
             puzzle.PlacementAssistance.Forgiving, puzzle.PlacementAssistance.Balanced, puzzle.PlacementAssistance.Precise
         ];
+        AssistanceKnot[] knots = [.. Enumerable.Range(0, assistanceKnots).Select(index => authored[index % authored.Length])];
         PuzzleRecord.StartAssistanceVector(builder, knots.Length);
         foreach (var knot in knots.Reverse())
             AssistanceKnotRecord.CreateAssistanceKnotRecord(builder, knot.Precision, knot.PositionWindow.Value,

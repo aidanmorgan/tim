@@ -849,7 +849,7 @@ public sealed class SignalRouteTests
         if (kind == ActivationNodeKind.Level)
         {
             var second = Node(ActivationNodeKind.ContactLoadSource, 84);
-            Assert.Equal("A level indicator follows exactly one level source.", Assert.Throws<ArgumentException>(() =>
+            Assert.Equal("A level activation follows exactly one level source.", Assert.Throws<ArgumentException>(() =>
                 new ActivationNetwork([node, partner, second], [incoming, incoming with { Source = second.Id }])).Message);
         }
 
@@ -903,7 +903,7 @@ public sealed class SignalRouteTests
         {
             case ActivationNodeKind.PulseCount:
                 (row with { Count = 2, Last = new(3, 0) }).Validate();
-                Assert.Equal("A counter's memory has no oscillator phase.", Assert.Throws<ArgumentException>(() =>
+                Assert.Equal("A pulse count's memory has no oscillator phase.", Assert.Throws<ArgumentException>(() =>
                     (row with { DueTick = 1 }).Validate()).Message);
                 break;
             case ActivationNodeKind.Oscillator:
@@ -1321,7 +1321,7 @@ public sealed class SignalRouteTests
         var live = ActivationTestTicks.Advance(network, scene.Physics, clear,
             [ContactHit(scene, setSource, firstBall, 4), ContactHit(scene, requestSource, secondBall, 4)], new(1), []);
 
-        const string badSet = "State latch memory is not owned by a routed Set.";
+        const string badSet = "Memory state is not owned by a routed Set.";
         const string badRequest = "Physical request is not owned by a routed occurrence.";
         var valid = WithCheckpoint(host.Committed, live);
         var set = Latch(live, setNode.Id).Occurrence;
@@ -1499,9 +1499,9 @@ public sealed class SignalRouteTests
             (valid with { Activations = ChangeLatch(valid.Activations, requestNode, ActivationLatch.Clear(requestNode)) },
                 "Physical request output was lost."),
             (valid with { Activations = ChangeLatch(valid.Activations, latchNode, ActivationLatch.Clear(latchNode)) },
-                "State latch output was lost after a routed Set."),
+                "Memory output was lost after a routed Set."),
             (valid with { Activations = ChangeLatch(valid.Activations, latchNode, ActivationLatch.From(latchNode, losing)) },
-                "State latch memory is not owned by a routed Set."),
+                "Memory state is not owned by a routed Set."),
             (valid with { Activations = ChangeLatch(valid.Activations, requestNode, ActivationLatch.From(requestNode, losing)) },
                 "Physical request is not owned by a routed occurrence."));
 
@@ -1511,11 +1511,11 @@ public sealed class SignalRouteTests
         var after = WithCheckpoint(host.Committed, cleared);
         AssertInstalledRefusals(scene, host.Latest, after,
             (after with { Activations = ChangeLatch(cleared.Activations, latchNode, Latch(active, latchNode.Id)) },
-                "State latch retained output after a routed Reset."));
+                "Memory retained output after a routed Reset."));
     }
 
     [Fact]
-    public async Task CounterInputRequiresEarnedThresholdAndInstalledMemory()
+    public async Task PulseCountInputRequiresEarnedThresholdAndInstalledMemory()
     {
         GpuBodyId first = new(41), second = new(42), count = new(43), hold = new(44), ball = new(45);
         var bench = Bench([Part("switch", first, 0), Part("switch", second, 4),
@@ -1897,7 +1897,7 @@ public sealed class SignalRouteTests
             valid with { Activations = ChangeLatch(valid.Activations, node, ActivationLatch.From(node, pulse)) };
         AssertInstalledRefusals(scene, host.Latest, valid,
             (Claim(sink, reached), "Physical request is not owned by a routed occurrence."),
-            (Claim(set, contact), "State latch memory is not owned by a routed Set."));
+            (Claim(set, contact), "Memory state is not owned by a routed Set."));
         var prompt = Deliver(scene, Deliver(scene, clear, new(1), old), new(2));
         Assert.Empty(PhysicalRequestComposition.Compose(network, prompt.Activations));
         Assert.Equal(Latch(late, source.Id), Latch(prompt, source.Id));
@@ -2499,7 +2499,7 @@ public sealed class SignalRouteTests
         var repeatedRead = WithCheckpoint(host.Committed, repeated);
         AssertInstalledRefusals(scene, host.Latest, repeatedRead,
             (repeatedRead with { Activations = ChangeLatch(repeatedRead.Activations, set, ActivationLatch.From(set, threshold)) },
-                "State latch memory is not owned by a routed Set."));
+                "Memory state is not owned by a routed Set."));
 
         var expired = DeliverWithPower(scene, repeated, new(repeat.Value + 1), supply);
         Assert.Equal(ActivationPhase.Clear, Latch(expired, requestNode.Id).Phase);
@@ -3033,7 +3033,7 @@ public sealed class SignalRouteTests
             ? (valid with { Activations = ChangeLatch(valid.Activations, count, ActivationLatch.From(count, crossing with { Cause = first.Cause })) },
                 "Pulse-count activation does not own its emission.")
             : (valid with { Activations = ChangeLatch(valid.Activations, target, ActivationLatch.From(target, crossing)) },
-                "State latch memory is not owned by a routed Set.");
+                "Memory state is not owned by a routed Set.");
         AssertInstalledRefusals(scene, host.Latest, valid, refused);
     }
 
@@ -3184,7 +3184,7 @@ public sealed class SignalRouteTests
             (WithCheckpoint(valid, ReplaceTimerRow(delivered, TimerFor(delivered, timer) with { Input = threshold })),
                 "Rearming timer read differs from its declaration or deadline."),
             (valid with { Activations = ChangeLatch(valid.Activations, latch, ActivationLatch.From(latch, setThreshold)) },
-                "State latch memory is not owned by a routed Set."));
+                "Memory state is not owned by a routed Set."));
 
         var next = new SimulationTick(boundary.Value + 1);
         var cleared = Cross(delivered, next);

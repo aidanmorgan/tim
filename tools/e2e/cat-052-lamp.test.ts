@@ -13,8 +13,8 @@
 // 3. Underweight control: a 0.4 kg Domino leaves the plate Underweight and the lamp dark. Reset matches.
 // 4. Bounce: a Basketball dropped about 2 m rebounds off the face (a non-qualifying tick after first contact) yet the lamp stays lit on
 //    every tick from first contact. Reset matches.
-// 5. Refusals: the plate's ActivationOut to a Counter, a Delay, and the latch's SetIn and ResetIn is refused with "A level output can only
-//    light a Signal lamp."; the latch's own ActivationOut to the Counter gives the identical refusal; no link is stored. Control: the
+// 5. Refusals: the plate's ActivationOut to a Counter, a Delay, and the latch's SetIn and ResetIn is refused with "A level output connects
+//    only to an input that admits a level."; the latch's own ActivationOut to the Counter gives the identical refusal; no link is stored. Control: the
 //    plate's ActivationOut to the lamp is admitted.
 // 6. Save / reload / Load preserves the activation_out wire and both supply links exactly; the loaded bench replays (lamp lit).
 import assert from 'node:assert/strict';
@@ -300,7 +300,7 @@ describe('CAT-052: a Pressure Plate ActivationOut lights a Signal lamp, held 0.1
         assert.equal(errors.length, 0, `Zero errors expected, got: ${errors.join('; ')}`);
     });
 
-    test('5. Refusals: the plate (and the latch) ActivationOut can only light a Signal lamp', { timeout: 150000 }, async () => {
+    test('5. Refusals: the plate (and the latch) ActivationOut connects only to an input that admits a level', { timeout: 150000 }, async () => {
         errors.length = 0;
         await driver.reload();
         for (const [tool, at] of [['pressure_plate', PLATE], ['counter', COUNTER], ['delay', DELAY], ['latch', LATCH], ['lamp', LAMP]] as const) {

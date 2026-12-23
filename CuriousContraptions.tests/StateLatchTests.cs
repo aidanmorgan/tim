@@ -79,11 +79,12 @@ public sealed class StateLatchTests(NativeSceneFixture godot)
                 Assert.Equal(.125f, binding.Duration);
                 Assert.Equal(CuriousContraptions.Abstractions.PresentationCurve.SmoothStep, binding.Curve);
             });
-            // Icon-only socket choices: the latch package ships two distinct glyphs, and each loads as a socket icon.
+            // Icon-only socket choices: the latch package ships two glyphs with different artwork, and each loads as a socket icon.
             var glyphs = DeclaredPorts.Current.Of(new PartId("latch")).ToArray().Select(port => port.Presentation.GlyphPath).OfType<string>().ToArray();
             Assert.Equal(["res://elements/StateLatch/socket_set.svg", "res://elements/StateLatch/socket_reset.svg"], glyphs);
             Assert.All(glyphs, glyph => Assert.NotNull(WorkshopIcons.Element(glyph)));
-            Assert.NotSame(WorkshopIcons.Element(glyphs[0]), WorkshopIcons.Element(glyphs[1]));
+            static string Artwork(string glyph) => File.ReadAllText(Path.Combine(twodog.Engine.ResolveProjectDir(), glyph["res://".Length..]));
+            Assert.NotEqual(Artwork(glyphs[0]), Artwork(glyphs[1]));
 
             for (var i = 0; i < part.Definition.Presentation.Bindings.Count; i++)
             {
@@ -178,7 +179,7 @@ public sealed class StateLatchTests(NativeSceneFixture godot)
     }
 
     [Fact]
-    public void Network_LevelIndicatorMirrorsLatchOnAndOff()
+    public void Network_LevelActivationMirrorsMemoryOnAndOff()
     {
         var setClock = PlacedParts.Clock(new(1), -3, 0, 0, 0, 0, 0, 1, 1f);
         var resetClock = PlacedParts.Clock(new(2), -3, 3, 0, 0, 0, 0, 1, 1.5f);
@@ -208,7 +209,7 @@ public sealed class StateLatchTests(NativeSceneFixture godot)
         {
             state = ActivationTestTicks.Advance(network, ActivationTestTicks.EmptyScene, state, [], new(tick), [], [], electrical);
             var on = network.MemoryPhase(state.Activations, SignalTestNodes.Only(network, latch.Id)) == SimulationMemoryPhase.On;
-            Assert.Equal(on, Lit(lamp.Id)); // the level indicator mirrors the latch every tick
+            Assert.Equal(on, Lit(lamp.Id)); // the level activation mirrors the memory every tick
             if (tick == 150) { Assert.True(on); }
             if (tick == 190) { Assert.False(on); Assert.True(Lit(sticky.Id)); } // Reset at 180 darkens the follower; the sticky lamp holds
         }

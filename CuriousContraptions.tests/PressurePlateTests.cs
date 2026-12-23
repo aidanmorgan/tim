@@ -771,7 +771,7 @@ public sealed class PressurePlateTests(NativeSceneFixture godot)
     }
 
     [Fact]
-    public void ThePlateCompilesItsLampAsALevelIndicatorWithATwelveTickReleaseHold()
+    public void ThePlateCompilesItsLampAsALevelActivationWithATwelveTickReleaseHold()
     {
         var plate = Plate(1, -4, 0, .5f); var lamp = LampAt(2); var sticky = LampAt(3, 3);
         var hit = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("switch"), new(4), 3, (float)(GateHeight), 3, 0, 0, 0, 1);
@@ -789,7 +789,7 @@ public sealed class PressurePlateTests(NativeSceneFixture godot)
     }
 
     [Fact]
-    public void TheNetworkAdmitsAContactLoadLevelOnlyIntoOneLevelIndicator()
+    public void TheNetworkAdmitsAContactLoadLevelOnlyIntoOneLevelActivation()
     {
         var level = new ActivationNodeDeclaration(new(1), new(1), ActivationNodeKind.ContactLoadSource, default, ContactLoad: new(9), ReleaseHoldTicks: 12);
         var lamp = new ActivationNodeDeclaration(new(2), new(2), ActivationNodeKind.Level, default);

@@ -145,12 +145,14 @@ public static class PackageValidator
             errors.Add(new(BundleErrorCode.MissingAsset, $"{package}.{field}: '{path}' is not a file in elements/{package}/"));
     }
 
+    // The file the resource path names, only when it resolves inside elements/{package}/: an empty or rooted segment
+    // ("res://elements/Fixture//etc/hosts") or a parent step normalises outside the package and names no package file.
     private static string? PackageFile(string root, string package, string resourcePath)
     {
         var prefix = $"res://elements/{package}/";
         if (!resourcePath.StartsWith(prefix, StringComparison.Ordinal)) return null;
-        var relative = resourcePath[prefix.Length..];
-        var file = Path.Combine(root, "elements", package, relative);
-        return File.Exists(file) ? file : null;
+        var directory = Path.GetFullPath(Path.Combine(root, "elements", package)) + Path.DirectorySeparatorChar;
+        var file = Path.GetFullPath(Path.Combine(directory, resourcePath[prefix.Length..]));
+        return file.StartsWith(directory, StringComparison.Ordinal) && File.Exists(file) ? file : null;
     }
 }

@@ -61,7 +61,7 @@ public static class WorkshopActivationCompiler
             [SignalNodeKind.PulseCount] = static (in CompileInput input, SignalNodeDescriptor descriptor) =>
                 input.Declare(ActivationNodeKind.PulseCount) with
                 {
-                    TargetCount = CounterTarget(input.Owner.Parameters[((SignalPulseCountDescriptor)descriptor).TargetParameter])
+                    TargetCount = PulseCountTarget(input.Owner.Parameters[((SignalPulseCountDescriptor)descriptor).TargetParameter])
                 },
             [SignalNodeKind.PhysicalRequest] = CompileRequest,
             [SignalNodeKind.Memory] = static (in CompileInput input, SignalNodeDescriptor _) => input.Declare(ActivationNodeKind.Memory),
@@ -148,7 +148,7 @@ public static class WorkshopActivationCompiler
         return construction.Instances.Identities[supplier.Id].Supply[sourceEndpoint.Node].Node;
     }
 
-    public static uint CounterTarget(float value)
+    public static uint PulseCountTarget(float value)
     {
         if (!float.IsFinite(value) || value < 1 || value >= 4294967296f || value != MathF.Truncate(value))
             throw new ArgumentOutOfRangeException(nameof(value));

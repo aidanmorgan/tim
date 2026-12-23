@@ -39,10 +39,10 @@ public static class WorkshopAuthoringFlatBuffers
         if (puzzle.Id.IsAuthored)
         {
             var puzzleIdOffset = builder.CreateString(puzzle.Id.Value);
-            var assistVec = EncodeAssistance(builder, puzzle);
             var inventoryRows = puzzle.Inventory.Select(row =>
                 InventoryRecord.CreateInventoryRecord(builder, builder.CreateString(row.Part.Value), row.Count)).ToArray();
             var inventoryVector = PuzzleRecord.CreateInventoryVector(builder, inventoryRows);
+            var assistVec = EncodeAssistance(builder, puzzle);
 
             var goalBody = puzzle.Goal.Body.Value;
             var sourceNode = puzzle.Goal.SourceNode != default ? builder.CreateString(puzzle.Goal.SourceNode.Value) : default;

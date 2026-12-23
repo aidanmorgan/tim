@@ -314,7 +314,7 @@ public interface IActivationProgram
     PhysicsTimerRead ClearTimers();
     PhysicsMemoryRead ClearMemory();
     ActivationMemory Memory(PhysicsMemoryRead values, ActivationNodeId node);
-    uint GetCounterTarget(ActivationNodeId node);
+    uint GetPulseCountTarget(ActivationNodeId node);
     SimulationMemoryPhase MemoryPhase(PhysicsActivationRead values, ActivationNodeId node);
     bool ContactClosed(PhysicsActivationRead values, PhysicsTimerRead timers, SupplyNodeId id);
     IActivationSchedule AdvanceScheduled(ActivationCheckpoint committed, SimulationTick boundary, IPhysicsSceneDeclaration scene);
