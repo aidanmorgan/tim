@@ -1352,7 +1352,7 @@ Implementer only; independent re-review follows. Both reviewers failed b7dcba42 
   - the dated ledger `deferred-work.md`;
   - the snapshots in `epics.md`, `architecture.md`, the conformance audit and the retro (`AGENTS.md`: historical artifacts remain unchanged evidence).
   Those records hold about 195 flagged citations.
-- **Open for the coordinator: content, not line numbers, and all older than C1.**
+- **Open for the coordinator: content, not line numbers.** Measured older than C1: EL-099:117, RAD-14:23, RAD-20:109 and TH-30:98, and TH-02:24 and TH-13:24. Each claim's subject reads the same at 882833cc and ddc2b3b1: the Receiver's `Occupancy` argument and the descriptor's occupancy field, the Powered gate's electrical members, no `480` in the Fan, no Receiver `Colliders` member. The other items are dated before C1 by the subagents' reading, which was not measured.
   - EL-067:41 cites a contact-regularisation site that no longer exists.
   - EL-099:117 still says the centre-in-volume rule is not declared. `ResidenceOccupancy.CentreInVolume` existed before C1, and `ENGINE-SENSOR-VOLUMES` is done.
   - EL-192:139 claims residence scans every dynamic body; it now uses spatial queries in `WorkshopPhysicsEngine.Sensors.cs`.
@@ -1364,6 +1364,6 @@ Implementer only; independent re-review follows. Both reviewers failed b7dcba42 
   - `WorkshopPhysicsEngine.cs` citations past the end of the file (CAT-016, CAT-023, CAT-063, CAT-065) and CAT-002:49.
   - Readiness and spec items with obsolete premises: batch-a, batch-b, batch-c, batch-e, batch-k, batch-o; `spec-engine-goal-evaluation` 87, 154 and 230; `spec-family-ball-presets` 140 and 141; `spec-9r-10` 117.
   - Drift in files C1 did not change, for example EL-062:51's `MechanicalContractValues.cs:89`/`:104`, EL-157:64 and EL-123:99.
-- **Process slips.** None in this round's writes. The four subagents and the implementer validated each write with the exact text first; one subagent's validation was refused because its search text did not match, and the corrected retry was allowed.
+- **Process slips.** Every docs write was validated with the exact text first; one subagent's validation was refused because its search text did not match, and the corrected retry was allowed. One slip: the CAT/GAP/RAD/TH subagent wrote three helper scripts (`cites.mjs`, `origin.mjs`, `unchanged.mjs`) in the session scratchpad with the Write tool, and edited one of them twice with Edit, without Anvil validation. It treated scratch files as outside the rule. They are read-only helpers outside the worktree and are not committed.
 - **Commit.** Docs-only records commit on f9094d37 through the unmodified pre-commit hook (`.tools/g3a/commit-records-r7.log`).
 - **Status.** C1 is in re-review on code candidate ddc2b3b1.
