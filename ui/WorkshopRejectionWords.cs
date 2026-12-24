@@ -27,8 +27,10 @@ internal static class WorkshopRejectionWords
             "This cannot be changed while the machine runs. Press Reset first.",
         WorkshopRejection.InvalidConstruction or WorkshopRejection.GpuAdmission =>
             "This machine cannot be built like that, so nothing changed. Try another place or setting.",
-        WorkshopRejection.Capacity => "This device could not keep up with the machine. Press Reset, or take some parts away.",
-        WorkshopRejection.InvalidRead or WorkshopRejection.Transport => Defect,
+        WorkshopRejection.Capacity => "This machine is too large for this device. Take some parts away.",
+        WorkshopRejection.InvalidRead => Defect,
+        // A newer installation may have taken the place of this one, which is no defect and is not logged.
+        WorkshopRejection.Transport => "That did not get through, so nothing changed. Try again.",
         WorkshopRejection.IdentityExhausted => "Something went wrong, and it was logged. Reload the page.",
         _ => throw new ArgumentOutOfRangeException(nameof(reason), reason, "Only a refusal has words.")
     };

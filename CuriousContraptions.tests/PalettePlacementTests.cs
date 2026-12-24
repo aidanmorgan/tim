@@ -5248,37 +5248,62 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
         finally { Release(scene); viewport.Free(); }
     }
 
-    // Failure excluded: a late Cancel claims that the request was carried out although it was refused, or hides what became of it.
+    // Failure excluded: on a slow device the page writes its waiting words or its state over the answer, so the player never learns
+    // why nothing happened; or a late Cancel claims that the request was carried out although it was refused.
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void ALateCancelLeavesItToTheRequestToSayWhatBecameOfIt(bool refused)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void ASlowAnswerStaysToBeRead(bool refused, bool lateCancel)
     {
         var (scene, client) = BenchScene(new PartId("weight"), PlacementAnswer.Applied);
         try
         {
+            scene._PhysicsProcess(0);
             if (refused) client.Answer = PlacementAnswer.Rejected;
-            Late(() => Assert.Empty(ClickBench(scene)));
+            Slow(() => Assert.Empty(ClickBench(scene)));
             Assert.Equal(refused ? 0 : 1, scene.World.Parts.Count);
             // The placed part is selected, and its prompt answers.
             Assert.StartsWith(refused ? "Placement rejected: InvalidConstruction" : "Drag to slide.", Status(scene), StringComparison.Ordinal);
-            Late(() => Press("▶  Run machine"));
+            Slow(() => Press("▶  Run machine"));
             Assert.Equal(refused ? WorkshopSimulationPhase.Building : WorkshopSimulationPhase.Running, scene.World.WorkshopPhase);
             Assert.Equal(refused ? Refused : "Reset restores the starting arrangement.", Status(scene));
+            if (!refused)
+            {
+                client.Answer = PlacementAnswer.Rejected;
+                Slow(() => Press("↶ Reset"));
+                Assert.Equal((WorkshopSimulationPhase.Running, Refused), (scene.World.WorkshopPhase, Status(scene)));
+            }
+            // Without a new answer the page says again what the machine does.
+            client.TransportState = WorkshopTransportState.Backpressure;
+            scene._PhysicsProcess(0);
+            Assert.NotEqual(Refused, Status(scene));
+            client.TransportState = WorkshopTransportState.Ready;
+            scene._PhysicsProcess(0);
+            Assert.Equal(refused ? "Choose a part. Arrows move; rings rotate." : "Reset restores the starting arrangement.", Status(scene));
             Assert.Empty(godot.Errors.Drain());
         }
         finally { Release(scene); }
 
-        void Late(Action request)
+        void Slow(Action request)
         {
             client.HoldNextCompletion = true;
             request();
             Assert.True(client.HasHeldCompletion);
+            client.TransportState = WorkshopTransportState.Backpressure;
+            scene._PhysicsProcess(0);
             client.TransportState = WorkshopTransportState.TimedOut;
-            Press("↶ Reset");
-            client.TransportState = WorkshopTransportState.Ready;
-            Assert.Equal("Too late to cancel.", Status(scene));
+            scene._PhysicsProcess(0);
+            if (lateCancel)
+            {
+                Press("↶ Reset");
+                scene._PhysicsProcess(0);
+                Assert.Equal("Too late to cancel.", Status(scene));
+            }
             client.Complete();
+            client.TransportState = WorkshopTransportState.Ready;
+            scene._PhysicsProcess(0);
         }
         void Press(string text) => ActionButton(scene, text).EmitSignal(Button.SignalName.Pressed);
     }

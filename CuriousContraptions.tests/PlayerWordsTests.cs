@@ -33,7 +33,21 @@ public sealed class PlayerWordsTests
         Assert.Equal("The machine changed in the meantime. Try again.",
             WorkshopRejectionWords.Of(new(WorkshopCommandOutcome.Superseded, WorkshopRejection.None)));
 
-    // Reset ends every stop but one. Failure excluded: a player told to reload loses the machine that Reset would have kept, or is
+    // Failure excluded: a player who is building is sent to Reset, which cannot make the machine smaller.
+    [Fact]
+    public void AMachineThatIsTooLargeNamesTheWayToMakeItSmaller()
+    {
+        var words = WorkshopRejectionWords.Of(new(WorkshopCommandOutcome.Rejected, WorkshopRejection.Capacity));
+        Assert.Contains("Take some parts away", words, StringComparison.Ordinal);
+        Assert.DoesNotContain("Reset", words, StringComparison.Ordinal);
+    }
+
+    // Failure excluded: the page claims a record that the simulation does not make for an installation that a newer one replaced.
+    [Fact]
+    public void ARequestThatDidNotArriveDoesNotClaimToBeLogged() => Assert.DoesNotContain("logged",
+        WorkshopRejectionWords.Of(new(WorkshopCommandOutcome.Rejected, WorkshopRejection.Transport)), StringComparison.Ordinal);
+
+    // Reset ends every stop but one.Failure excluded: a player told to reload loses the machine that Reset would have kept, or is
     // told to press a button that is disabled.
     [Theory]
     [InlineData(WorkshopRejection.None, true)]

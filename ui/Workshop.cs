@@ -40,7 +40,7 @@ public partial class Workshop : Node3D
     private PartId? _tool;
     private bool _dragging, _dragMoved, _orbiting, _inRun;
     private WorkshopSimulationPhase _displayedWorkshopPhase;
-    private WorkshopTransportState _displayedTransportState = WorkshopTransportState.Ready;
+    private string? _waitingWords;
     private Vector2 _dragPressScreen;
     private const float PartDragThresholdPixels = 6;
     private Metres _depth;
@@ -909,8 +909,6 @@ public partial class Workshop : Node3D
         RefreshRunControlObservation();
         _time.Text = $"{World.Ticks / (float)World.Construction.Settings.SimulationRate.Numerator:00.00} s";
         var transport = World.TransportState;
-        var transportChanged = transport != _displayedTransportState;
-        _displayedTransportState = transport;
         if (transport is WorkshopTransportState.Indeterminate or WorkshopTransportState.RecoveryBlocked)
         {
             _state.Text = "DISCONNECTED";
@@ -919,24 +917,33 @@ public partial class Workshop : Node3D
         }
         if (transport == WorkshopTransportState.TimedOut)
         {
-            _state.Text = "OPERATION TIMED OUT";
-            _status.Text = World.HasPendingCommand
+            ShowWaiting("OPERATION TIMED OUT", World.HasPendingCommand
                 ? "Reset requests Cancel for the original pending operation. Timeout does not imply rollback."
-                : "The GPU candidate is still pending. Reset requests recovery; reload the page if it cannot complete.";
+                : "The GPU candidate is still pending. Reset requests recovery; reload the page if it cannot complete.");
             return;
         }
         if (transport == WorkshopTransportState.Backpressure)
         {
-            _state.Text = "WAITING FOR WORKER";
-            _status.Text = "Reliable response exceeded 50 ms; simulation stops if unresolved for 500 ms.";
+            ShowWaiting("WAITING FOR WORKER", "Reliable response exceeded 50 ms; simulation stops if unresolved for 500 ms.");
             return;
         }
         // A physical read may supersede the original Run ACK before its await resumes.
-        // Reconcile on the committed transition, preserving later visible action rejections.
-        if (!_gpuPending && (World.WorkshopPhase != _displayedWorkshopPhase || transportChanged))
+        // Reconcile on the committed transition. Words written since the page began to wait are an answer, and stay.
+        var phaseChanged = World.WorkshopPhase != _displayedWorkshopPhase;
+        if (!_gpuPending && (phaseChanged || _waitingWords is not null))
         {
-            ReconcileCommittedUi(); RefreshPalette(); RefreshLayers(); RefreshLayerAppearance();
+            var answer = phaseChanged || _status.Text == _waitingWords ? null : _status.Text;
+            _waitingWords = null;
+            ShowCommittedUi(answer);
         }
+    }
+
+    /// <summary>Says once what the page waits for, so that an answer written in the meantime can be read.</summary>
+    private void ShowWaiting(string state, string words)
+    {
+        _state.Text = state;
+        if (_waitingWords == words) return;
+        _status.Text = _waitingWords = words;
     }
 
     private void ShowHint()

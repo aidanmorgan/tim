@@ -9,9 +9,19 @@ namespace CuriousContraptions;
 /// <summary>The page in layout units: its size, and what covers the bench on it.</summary>
 internal readonly record struct BenchPage(Vector2 Size, ImmutableArray<Rect2> Panels)
 {
-    public bool IsFree(Rect2 place) => new Rect2(Vector2.Zero, Size).Encloses(place) && !Panels.Any(panel => panel.Intersects(place));
-    public bool IsFree(Vector2 at) => new Rect2(Vector2.Zero, Size).HasPoint(at) && !Panels.Any(panel => panel.HasPoint(at));
-    public BenchPage With(Rect2 panel) => this with { Panels = Panels.Add(panel) };
+    public bool IsFree(Rect2 place)
+    {
+        if (!new Rect2(Vector2.Zero, Size).Encloses(place)) return false;
+        foreach (var panel in Panels) if (panel.Intersects(place)) return false;
+        return true;
+    }
+
+    public bool IsFree(Vector2 at)
+    {
+        if (!new Rect2(Vector2.Zero, Size).HasPoint(at)) return false;
+        foreach (var panel in Panels) if (panel.HasPoint(at)) return false;
+        return true;
+    }
 }
 
 /// <summary>A part as it is drawn on the page: its convex outline, and the middle of what can be seen of it, if anything can.</summary>
@@ -20,9 +30,12 @@ internal readonly record struct BenchShape(ImmutableArray<Vector2> Outline, Vect
 /// <summary>A socket to show: where it is on the page, and the size its written name takes.</summary>
 internal readonly record struct SocketView(Vector2 Socket, Vector2 Name);
 
-/// <summary>Where the points of one part stand, in the order of its sockets. Either every name has its place beside its point, or none
-/// has and <see cref="Rows"/> lists the points above the tools.</summary>
-internal readonly record struct PointLayout(Vector2 Middle, ImmutableArray<Vector2> Points, ImmutableArray<Rect2> Names, ImmutableArray<Rect2> Rows);
+/// <summary>A point that stands on the page with its name: the place of its socket among the sockets shown, and where both stand.</summary>
+internal readonly record struct StandingPoint(int Socket, Vector2 At, Rect2 Name);
+
+/// <summary>How the sockets of one part are shown: as points with their names, or in a list that stands for all of them and scrolls where
+/// it is lower than its rows. <paramref name="Looks"/> counts the places that were looked at.</summary>
+internal readonly record struct PointLayout(Vector2? Middle, ImmutableArray<StandingPoint> Points, Rect2? List, int Looks);
 
 internal enum BenchTarget { Bench, Part, Point }
 
@@ -40,14 +53,16 @@ internal static class BenchPoints
     /// <summary>The drawn mark reaches this far from its middle to each side.</summary>
     public const float MarkReach = 17;
     public const float RowHeight = 40;
-    private const float OutsideOutline = 20, NameGap = 4, Gap = 8, ListColumn = 200, LowPage = 500, UnderTopRow = 60;
-    private const int Directions = 36, NearRings = 5, FarRings = 40, SeenGrid = 24;
+    private const float OutsideOutline = 20, NameGap = 4, Gap = 8, ListWidth = 200, UnderTopRow = 60;
+    private const int Directions = 36, Rings = 8, SeenGrid = 12;
     // A point leaves its socket's side before it leaves the outline, and leaves the outline before it covers another part's middle.
-    private const float RingCost = 200, CoverCost = 10_000;
+    // It stays in its direction until another is better by more than Settled degrees.
+    private const float RingCost = 200, CoverCost = 10_000, Settled = 15;
 
-    /// <summary>The part as the page shows it. The outline is the convex hull of what is drawn.</summary>
+    /// <summary>The part as the page shows it. The outline is the convex hull of what is drawn; a part with nothing drawn has none.</summary>
     public static BenchShape Shape(BenchPage page, ImmutableArray<Vector2> outline)
     {
+        if (outline.IsEmpty) return new(outline, null);
         var centre = Centroid(outline);
         if (page.IsFree(centre)) return new(outline, centre);
         var low = outline.Aggregate((a, b) => a.Min(b));
@@ -55,93 +70,130 @@ internal static class BenchPoints
         var seen = new List<Vector2>();
         for (var x = 0; x <= SeenGrid; x++)
             for (var y = 0; y <= SeenGrid; y++)
-                if (low + step * new Vector2(x, y) is var at && Contains(outline, at) && page.IsFree(at)) seen.Add(at);
+                if (low + step * new Vector2(x, y) is var at && page.IsFree(at) && Contains(outline, at)) seen.Add(at);
         if (seen.Count == 0) return new(outline, null);
         var middle = seen.Aggregate((a, b) => a + b) / seen.Count;
         return new(outline, seen.MinBy(at => at.DistanceSquaredTo(middle)));
     }
 
-    /// <summary>The points of a part that can be seen, their names, or the list in place of the names. <paramref name="others"/> are the
-    /// middles of the other parts, <paramref name="standing"/> the points that already stand on the page, and
-    /// <paramref name="toolsTop"/> the upper edge of the tools the list stands above. Null when the points have no room at all.</summary>
-    public static PointLayout? Place(BenchPage page, float toolsTop, BenchShape part, ReadOnlySpan<SocketView> sockets,
-        ReadOnlySpan<Vector2> others, ReadOnlySpan<Vector2> standing)
+    /// <summary>How the sockets of a part are shown when it is selected and when a movement of the view has ended: every point with its
+    /// name, or the list alone. <paramref name="others"/> are the middles of the other parts, <paramref name="standing"/> the points of
+    /// another part that stand on the page, <paramref name="low"/> the upper edge of the controls at the bottom, and
+    /// <paramref name="shown"/> how the part is shown already.</summary>
+    public static PointLayout Place(BenchPage page, float low, BenchShape part, ReadOnlySpan<SocketView> sockets,
+        ReadOnlySpan<Vector2> others, ReadOnlySpan<Vector2> standing, PointLayout? shown = null)
     {
-        if (part.Middle is not { } middle) return null;
-        if (Points(page, part.Outline, middle, sockets, others, standing) is { } points &&
-            Names(page, middle, points, sockets, standing) is { } names)
-            return new(middle, points, names, []);
-        var rows = Rows(page, toolsTop, sockets.Length);
-        var beside = page.With(rows.Aggregate((a, b) => a.Merge(b)));
-        var left = Shape(beside, part.Outline).Middle ?? middle;
-        return Points(beside, part.Outline, left, sockets, others, standing) is { } listed ? new(left, listed, [], rows) : null;
+        var looks = 0;
+        var points = Stand(page, part, sockets, others, standing, shown, ref looks);
+        return points.Length == sockets.Length
+            ? new(part.Middle, points, null, looks)
+            : new(part.Middle, [], ListPlace(page, low, sockets.Length, part.Middle, standing, ref looks), looks);
+    }
+
+    /// <summary>How they are shown while the view moves: in the same form. A list keeps its place; a point without room is left out
+    /// until the movement ends.</summary>
+    public static PointLayout Follow(BenchPage page, BenchShape part, ReadOnlySpan<SocketView> sockets,
+        ReadOnlySpan<Vector2> others, ReadOnlySpan<Vector2> standing, PointLayout shown)
+    {
+        if (shown.List.HasValue) return shown with { Middle = part.Middle, Looks = 0 };
+        var looks = 0;
+        var points = Stand(page, part, sockets, others, standing, shown, ref looks);
+        return new(part.Middle, points, null, looks);
     }
 
     /// <summary>What a press takes: the nearest shown point within reach, else the nearest middle within reach, else the first part under
-    /// it, else the bench. <paramref name="parts"/> stand front to back.</summary>
+    /// it, else the bench. Points and parts stand front to back, and at one distance the front one is taken.</summary>
     public static BenchPress Press(Vector2 at, ReadOnlySpan<Vector2> points, ReadOnlySpan<BenchShape> parts)
     {
         BenchPress taken = new(BenchTarget.Bench, 0);
-        var nearest = Reach;
+        var nearest = float.PositiveInfinity;
         for (var i = 0; i < points.Length; i++)
-            if (at.DistanceTo(points[i]) is var distance && distance <= nearest) (taken, nearest) = (new(BenchTarget.Point, i), distance);
+            if (at.DistanceTo(points[i]) is var distance && distance <= Reach && distance < nearest)
+                (taken, nearest) = (new(BenchTarget.Point, i), distance);
         if (taken.Target == BenchTarget.Point) return taken;
         for (var i = 0; i < parts.Length; i++)
-            if (parts[i].Middle is { } middle && at.DistanceTo(middle) is var distance && distance <= nearest)
+            if (parts[i].Middle is { } middle && at.DistanceTo(middle) is var distance && distance <= Reach && distance < nearest)
                 (taken, nearest) = (new(BenchTarget.Part, i), distance);
         if (taken.Target == BenchTarget.Part) return taken;
         for (var i = 0; i < parts.Length; i++) if (Contains(parts[i].Outline, at)) return new(BenchTarget.Part, i);
         return taken;
     }
 
-    private readonly record struct Candidate(Vector2 At, float Cost);
+    private readonly record struct FreePlace(Vector2 At, float Direction, float Cost);
 
-    private static ImmutableArray<Vector2>? Points(BenchPage page, ImmutableArray<Vector2> outline, Vector2 middle,
-        ReadOnlySpan<SocketView> sockets, ReadOnlySpan<Vector2> others, ReadOnlySpan<Vector2> standing)
+    /// <summary>The points that find room, each with its name. The sockets choose one after the other the cheapest place that is left for
+    /// both, and none chooses twice, so the work grows with their number.</summary>
+    private static ImmutableArray<StandingPoint> Stand(BenchPage page, BenchShape part, ReadOnlySpan<SocketView> sockets,
+        ReadOnlySpan<Vector2> others, ReadOnlySpan<Vector2> standing, PointLayout? shown, ref int looks)
     {
-        // Nearly always the points find room near the part. Beside an edge or a panel they may have to stand farther off.
-        for (var rings = NearRings; rings <= FarRings; rings *= 2)
-            if (Points(FreePlaces(page, outline, middle, others, standing, rings), middle, sockets) is { } points) return points;
-        return null;
-    }
-
-    private static ImmutableArray<Vector2>? Points(List<(Candidate Place, float Direction)> free, Vector2 middle, ReadOnlySpan<SocketView> sockets)
-    {
-        var choices = new Candidate[sockets.Length][];
-        for (var i = 0; i < choices.Length; i++)
+        if (part.Middle is not { } middle) return [];
+        var free = FreePlaces(page, part.Outline, middle, others, standing, ref looks);
+        var points = ImmutableArray.CreateBuilder<StandingPoint>(sockets.Length);
+        var taken = new List<Rect2>(standing.Length + 2 * sockets.Length);
+        foreach (var at in standing) taken.Add(Mark(at));
+        for (var socket = 0; socket < sockets.Length; socket++)
         {
-            var side = sockets[i].Socket - middle;
+            var side = sockets[socket].Socket - middle;
             // A socket behind the middle of its part has no side: its point stands above.
             var wanted = side.LengthSquared() < 1 ? -Mathf.Pi / 2 : side.Angle();
-            choices[i] = [.. free.Select(place => place.Place with
+            var settled = Direction(shown, socket);
+            (StandingPoint? best, var least) = (null, float.PositiveInfinity);
+            foreach (var place in free)
             {
-                Cost = place.Place.Cost + Mathf.RadToDeg(Mathf.Abs(Mathf.AngleDifference(wanted, place.Direction)))
-            }).OrderBy(choice => choice.Cost)];
-            if (choices[i].Length == 0) return null;
+                looks++;
+                var cost = place.Cost + Mathf.RadToDeg(Mathf.Abs(Mathf.AngleDifference(wanted, place.Direction)));
+                if (settled is { } kept && Mathf.Abs(Mathf.AngleDifference(kept, place.Direction)) < Mathf.Pi / Directions) cost -= Settled;
+                if (cost >= least || Crowded(place.At, points) || Overlaps(taken, Mark(place.At))) continue;
+                if (NamePlace(page, taken, place.At, place.At.X >= middle.X, sockets[socket].Name) is { } name)
+                    (best, least) = (new(socket, place.At, name), cost);
+            }
+            if (best is not { } point) continue;
+            points.Add(point);
+            taken.Add(Mark(point.At));
+            taken.Add(point.Name);
         }
-        var search = new Search(choices);
-        search.Run(0, 0);
-        return search.Best is { } best ? [.. best] : null;
+        return points.ToImmutable();
     }
 
-    private static List<(Candidate Place, float Direction)> FreePlaces(BenchPage page, ImmutableArray<Vector2> outline, Vector2 middle,
-        ReadOnlySpan<Vector2> others, ReadOnlySpan<Vector2> standing, int rings)
+    private static Rect2 Mark(Vector2 at) => new(at - new Vector2(MarkReach, MarkReach), new(2 * MarkReach, 2 * MarkReach));
+
+    private static List<FreePlace> FreePlaces(BenchPage page, ImmutableArray<Vector2> outline, Vector2 middle,
+        ReadOnlySpan<Vector2> others, ReadOnlySpan<Vector2> standing, ref int looks)
     {
-        var mark = new Vector2(MarkReach, MarkReach);
-        var places = new List<(Candidate, float)>();
+        var places = new List<FreePlace>(Directions * Rings);
         for (var turn = 0; turn < Directions; turn++)
         {
             var direction = Mathf.Tau * turn / Directions;
             var ray = Vector2.FromAngle(direction);
             var distance = Mathf.Max(Apart, Edge(outline, middle, ray) + OutsideOutline);
-            for (var ring = 0; ring < rings; ring++)
+            for (var ring = 0; ring < Rings; ring++)
             {
+                looks++;
                 var at = middle + ray * (distance + ring * Reach);
-                if (!page.IsFree(new Rect2(at - mark, 2 * mark)) || Near(at, standing, Apart) != 0) continue;
-                places.Add((new(at, ring * RingCost + Near(at, others, Reach) * CoverCost), direction));
+                if (!page.IsFree(Mark(at)) || Near(at, standing, Apart) != 0) continue;
+                places.Add(new(at, direction, ring * RingCost + Near(at, others, Reach) * CoverCost));
             }
         }
         return places;
+    }
+
+    private static bool Crowded(Vector2 at, ImmutableArray<StandingPoint>.Builder points)
+    {
+        foreach (var point in points) if (at.DistanceTo(point.At) < Apart) return true;
+        return false;
+    }
+
+    private static Rect2? NamePlace(BenchPage page, List<Rect2> taken, Vector2 point, bool right, Vector2 size)
+    {
+        foreach (var name in Sides(point, right, size)) if (page.IsFree(name) && !Overlaps(taken, name)) return name;
+        return null;
+    }
+
+    private static float? Direction(PointLayout? shown, int socket)
+    {
+        if (shown is { Middle: { } middle } layout)
+            foreach (var point in layout.Points) if (point.Socket == socket) return (point.At - middle).Angle();
+        return null;
     }
 
     private static int Near(Vector2 at, ReadOnlySpan<Vector2> places, float reach)
@@ -151,57 +203,10 @@ internal static class BenchPoints
         return count;
     }
 
-    /// <summary>The cheapest places for all sockets together. Each socket's choices are in the order of their cost, so a branch ends as
-    /// soon as it cannot become better than the best found.</summary>
-    private sealed class Search(Candidate[][] choices)
+    private static bool Overlaps(List<Rect2> taken, Rect2 place)
     {
-        private readonly Vector2[] _placed = new Vector2[choices.Length];
-        private float _cost = float.PositiveInfinity;
-        public Vector2[]? Best { get; private set; }
-
-        public void Run(int socket, float spent)
-        {
-            if (socket == choices.Length)
-            {
-                (_cost, Best) = (spent, [.. _placed]);
-                return;
-            }
-            var rest = 0f;
-            for (var later = socket + 1; later < choices.Length; later++) rest += choices[later][0].Cost;
-            foreach (var choice in choices[socket])
-            {
-                if (spent + choice.Cost + rest >= _cost) return;
-                if (Near(choice.At, _placed.AsSpan(0, socket), Apart) != 0) continue;
-                _placed[socket] = choice.At;
-                Run(socket + 1, spent + choice.Cost);
-            }
-        }
-    }
-
-    /// <summary>A place for every name, or null when one finds none.</summary>
-    private static ImmutableArray<Rect2>? Names(BenchPage page, Vector2 middle, ImmutableArray<Vector2> points,
-        ReadOnlySpan<SocketView> sockets, ReadOnlySpan<Vector2> standing)
-    {
-        var mark = new Vector2(MarkReach, MarkReach);
-        Rect2[] marks = [.. points.Concat(standing.ToArray()).Select(point => new Rect2(point - mark, 2 * mark))];
-        var choices = new Rect2[points.Length][];
-        for (var i = 0; i < choices.Length; i++)
-            choices[i] = [.. Sides(points[i], points[i].X >= middle.X, sockets[i].Name)
-                .Where(name => page.IsFree(name) && !marks.Any(other => other.Intersects(name)))];
-        var names = new Rect2[points.Length];
-        return Fits(0) ? [.. names] : null;
-
-        bool Fits(int index)
-        {
-            if (index == names.Length) return true;
-            foreach (var name in choices[index])
-            {
-                if (names.AsSpan(0, index).ToArray().Any(other => other.Intersects(name))) continue;
-                names[index] = name;
-                if (Fits(index + 1)) return true;
-            }
-            return false;
-        }
+        foreach (var other in taken) if (other.Intersects(place)) return true;
+        return false;
     }
 
     /// <summary>Away from the part, above, below, towards the part.</summary>
@@ -212,17 +217,33 @@ internal static class BenchPoints
         return [Beside(right), new(point + new Vector2(-size.X / 2, -clear - size.Y), size), new(point + new Vector2(-size.X / 2, clear), size), Beside(!right)];
     }
 
-    private static ImmutableArray<Rect2> Rows(BenchPage page, float toolsTop, int count)
+    /// <summary>The highest list, and then the lowest place for it, that covers neither the part's middle nor a standing point. It is
+    /// less than half as wide as the page, so one side is always clear of the middle.</summary>
+    private static Rect2 ListPlace(BenchPage page, float low, int count, Vector2? middle, ReadOnlySpan<Vector2> standing, ref int looks)
     {
-        var fitting = Mathf.Max(1, (int)((toolsTop - Gap - UnderTopRow) / RowHeight));
-        var columns = (count + fitting - 1) / fitting;
-        var width = Mathf.Min(ListColumn, (page.Size.X - 2 * Gap) / columns);
-        var high = Mathf.Min(count, fitting);
-        // On a low page the parts stand in the middle and there is room beside them.
-        var left = page.Size.Y < LowPage ? Gap : (page.Size.X - width * columns) / 2;
-        var corner = new Vector2(left, toolsTop - Gap - high * RowHeight);
-        return [.. Enumerable.Range(0, count).Select(i =>
-            new Rect2(corner + new Vector2(i / high * width, i % high * RowHeight), new Vector2(width, RowHeight)))];
+        var width = Mathf.Min(ListWidth, page.Size.X / 2 - Gap - MarkReach);
+        var room = Mathf.Max(RowHeight, low - Gap - UnderTopRow);
+        var lefts = page.Panels.Select(panel => panel.End.X + Gap).Append(Gap).Append(page.Size.X - Gap - width)
+            .OrderByDescending(left => middle is { } part ? Mathf.Abs(left + width / 2 - part.X) : -left).ToArray();
+        for (var rows = Mathf.Clamp((int)(room / RowHeight), 1, count); rows > 0; rows--)
+            for (var top = low - Gap - rows * RowHeight; top >= UnderTopRow; top -= Gap)
+                foreach (var left in lefts)
+                {
+                    looks++;
+                    var list = new Rect2(left, top, width, rows * RowHeight);
+                    if (page.IsFree(list) && !Covers(list, middle, standing)) return list;
+                }
+        // No place is clear, so the list covers something rather than leave the player without it.
+        return new(Gap, Mathf.Max(0, low - Gap - RowHeight), width, RowHeight);
+    }
+
+    private static bool Covers(Rect2 list, Vector2? middle, ReadOnlySpan<Vector2> standing)
+    {
+        // A little less than a mark, because the list on the other half of the page stands exactly that far away.
+        var clear = list.Grow(MarkReach - .5f);
+        if (middle is { } part && clear.HasPoint(part)) return true;
+        foreach (var at in standing) if (clear.HasPoint(at)) return true;
+        return false;
     }
 
     private static Vector2 Centroid(ImmutableArray<Vector2> outline)
@@ -239,6 +260,7 @@ internal static class BenchPoints
         return Mathf.Abs(area) < 1e-3f ? outline.Aggregate((a, b) => a + b) / outline.Length : origin + sum / area;
     }
 
+    /// <summary>Whether a place is inside a convex outline. An outline without area contains nothing.</summary>
     private static bool Contains(ImmutableArray<Vector2> outline, Vector2 at)
     {
         var (left, right) = (false, false);
@@ -248,7 +270,7 @@ internal static class BenchPoints
             left |= side > 0;
             right |= side < 0;
         }
-        return !(left && right);
+        return left != right;
     }
 
     /// <summary>How far the outline reaches from a place inside it in one direction.</summary>
