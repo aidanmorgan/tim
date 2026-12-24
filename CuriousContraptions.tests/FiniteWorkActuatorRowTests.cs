@@ -337,45 +337,46 @@ public sealed class FiniteWorkActuatorRowTests
 
     // A Seated payload whose exit sweep is unresolved reads Obstructed, before Uncharged (Physics Core §5.5 precedence; failure
     // excluded: a launcher firing a load whose way out it cannot establish), on the precedence itself, since no Run stages an
-    // unresolved sweep; an unresolved seat is FiniteWorkResponseTests.AnUnresolvedSeatReadsObstructedBeforeUnchargedOrAmbiguous's Run.
+    // unresolved sweep; an unresolved occupancy is
+    // FiniteWorkResponseTests.AnUnresolvedOccupancyReadsObstructedBeforeUnchargedOrAmbiguous's Run.
     [Fact]
     public void AnUnresolvedExitSweepReadsObstructed() =>
         Assert.Equal(FiniteWorkRequestResult.Obstructed,
             FiniteWorkAdmission.Decide(false, ChamberPhase.Seated, FiniteWorkClearance.GeometryUnresolved, false, false, false));
 
-    // A departing region reads Busy before an unresolved seat test reads Obstructed (Physics Core §5.5 precedence: Busy, then
+    // A departing region reads Busy before an unresolved occupancy reads Obstructed (Physics Core §5.5 precedence: Busy, then
     // Obstructed for phase GeometryUnresolved; failure excluded: a launcher reporting its own departing shot as a geometry fault the
     // player cannot fix). Zero gravity, μ = 0, a static frame at y = 3 m (its collider 2 m below), a region of radius 0.625 m and
     // half-length 1 m along +y about it (y 2–4 m), containment allowance 0, a width window of 0.2–1.1 m, every dynamic body a target and
     // a full 20 J store. The 0.5 kg 0.25 m box seated 0.5 m up the axis is held by an end stop against the firing direction (the
     // joint-held rows' end stop), so its request at tick 1 fires, the box stays put and the departure lasts until the box has rested
-    // 0.5 s from the release. Below the region, the unresolved seat of FiniteWorkResponseTests.AnUnresolvedSeatReadsObstructedBeforeUnchargedOrAmbiguous:
-    // a 1 kg cylinder of radius 0.375 m and half-width 0.5 m, its axis turned onto z by the exact quaternion (½, ½, ½, ½), whose rim
-    // touches the region's wall exactly (√(0.5² + 0.375²) = 0.625 m), starts with its top 50 mm below the region and rises at 2 m/s;
-    // it is wholly inside the region from 0.4 s (tick 48) and reaches the box at 0.71 s (tick 85). Requested at tick 54 (0.45 s), inside
-    // the departure and with the seat test unresolved, the request reads Busy; requested again at tick 73 (0.61 s), after the departure
+    // 0.5 s from the release. The unresolved body is a sleeve like that of
+    // FiniteWorkResponseTests.AnUnresolvedOccupancyReadsObstructedBeforeUnchargedOrAmbiguous: 6 m long, it starts with its top 50 mm
+    // below the region and rises round it at 4 m/s, 1.1 to 1.8 mm clear of the region's wall, of which it covers 1.75 m by 0.45 s
+    // (tick 54) and all by 0.52 s (tick 62). Requested at tick 54, inside
+    // the departure and with the occupancy unresolved, the request reads Busy; requested again at tick 73 (0.61 s), after the departure
     // has ended (the joint-held rows fire again at that tick), the same geometry reads Obstructed with the region's committed phase
-    // GeometryUnresolved, the control that the seat test is unresolved without the departure. Neither request fires (occurrence count
+    // GeometryUnresolved, the control that the occupancy is unresolved without the departure. Neither request fires (occurrence count
     // 1) and the store keeps what it held. Prediction before the first Run: Busy at tick 54, Obstructed and GeometryUnresolved at
     // tick 73, the store at 20 J throughout.
     [Fact]
-    public void ADepartingRegionReadsBusyBeforeItsUnresolvedSeat()
+    public void ADepartingRegionReadsBusyBeforeItsUnresolvedOccupancy()
     {
         var scene = new LawScene(false);
         var frame = scene.StaticBox(new(0f, 3f, 0f), new(.1f), material: Frictionless, colliderOffset: new(0f, -2f, 0f));
         var box = scene.Box(new(0f, 3.5f, 0f), new(.125f), .5f, Frictionless, gravity: 0f);
         scene.Prismatic(frame, box, new(new(0f, .5f, 0f), Quaternion.Identity), ConstraintFrame.Identity, -1f, 0f, 0f, 0f,
             ConnectedCollision.Disabled);
-        scene.Cylinder(new(0f, 2f - .375f - .05f, 0f), .375f, .5f, 1f, Frictionless, new(.5f, .5f, .5f, .5f), new(0f, 2f, 0f),
-            gravity: 0f);
+        scene.DynamicHollow(ColliderShapeKind.Frustum, new(0f, 2f - 3f - .05f, 0f), Quaternion.Identity, .725f, new(.1f, 3f, .7268f),
+            Frictionless, 1f, new(3f, 1f, 3f), new(0f, 4f, 0f));
         var actuator = scene.FiniteWork(frame, box, Full, Full, targets: new(BodyTargetKind.AllDynamic, default),
             regionHalfExtents: new(.625f, 1f, .625f), minimumWidth: .2f, maximumWidth: 1.1f, containmentAllowance: 0f, maximumRelativeSpeed: 8f,
             targetSpeed: Target);
         var world = scene.Admit();
         var worlds = Ticks(world, 73, At(actuator, 1, 54, 73), frame);
         Assert.Equal((FiniteWorkRequestResult.Fired, 1u), (Actuator(worlds[0]).LastResult, Actuator(worlds[0]).OccurrenceCount));
-        // Precondition read from the committed region: Departing with the box departing and occupancy 0, the box and the cylinder
-        // both inside, so only an unresolved sample commits no occupant (a resolved one would count two).
+        // Precondition read from the committed region: Departing with the box departing and occupancy 0, the box still inside, so only
+        // an unresolved sample commits no occupant (a resolved one would count it).
         var departing = Assert.Single(PhysicsGpuAbi.ReadChamberRegions(worlds[53]));
         Assert.Equal((ChamberPhase.Departing, box, 0u), (departing.Phase, departing.Departing, departing.Occupancy));
         Assert.Equal((FiniteWorkRequestResult.Busy, 1u), (Actuator(worlds[53]).LastResult, Actuator(worlds[53]).OccurrenceCount));
