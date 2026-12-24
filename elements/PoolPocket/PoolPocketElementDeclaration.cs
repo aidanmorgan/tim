@@ -22,13 +22,13 @@ public sealed class PoolPocketElementDeclaration : IResidenceSensorElement, ISce
             Target: TargetSelector.OfClasses(new TargetClassId("capture-payload")))
     ];
 
-    /// <summary>The rim is slate and turns gold when a ball is pocketed: the ball itself is then out of sight in the cup. A pale rim is
-    /// already white in the workshop's light.</summary>
+    /// <summary>The rim is slate and turns gold when a ball is pocketed: the ball itself is then out of sight in the cup. It stays gold
+    /// until Reset. A pale rim is already white in the workshop's light.</summary>
     public ElementPresentation Presentation => new(.6f, PresentationAxes.None,
         [
-            new("Visual/Rim", PresentationProperty.AlbedoRed, PresentationDriver.Event, PresentationValueMapping.Identity, 85f / 255f, 247f / 255f, PresentationCurve.SmoothStep, .5f, PresentationOverlap.Replace, 0f, Event: SimulationEventKind.Captured),
-            new("Visual/Rim", PresentationProperty.AlbedoGreen, PresentationDriver.Event, PresentationValueMapping.Identity, 101f / 255f, 203f / 255f, PresentationCurve.SmoothStep, .5f, PresentationOverlap.Replace, 0f, Event: SimulationEventKind.Captured),
-            new("Visual/Rim", PresentationProperty.AlbedoBlue, PresentationDriver.Event, PresentationValueMapping.Identity, 115f / 255f, 82f / 255f, PresentationCurve.SmoothStep, .5f, PresentationOverlap.Replace, 0f, Event: SimulationEventKind.Captured)
+            new("Visual/Rim", PresentationProperty.AlbedoRed, PresentationDriver.Event, PresentationValueMapping.Identity, 85f / 255f, 247f / 255f, PresentationCurve.SmoothStep, .5f, PresentationOverlap.HoldFirst, 0f, Event: SimulationEventKind.Captured),
+            new("Visual/Rim", PresentationProperty.AlbedoGreen, PresentationDriver.Event, PresentationValueMapping.Identity, 101f / 255f, 203f / 255f, PresentationCurve.SmoothStep, .5f, PresentationOverlap.HoldFirst, 0f, Event: SimulationEventKind.Captured),
+            new("Visual/Rim", PresentationProperty.AlbedoBlue, PresentationDriver.Event, PresentationValueMapping.Identity, 115f / 255f, 82f / 255f, PresentationCurve.SmoothStep, .5f, PresentationOverlap.HoldFirst, 0f, Event: SimulationEventKind.Captured)
         ], [], [], []);
 
     public ElementMetadata Metadata => new(

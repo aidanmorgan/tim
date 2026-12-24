@@ -147,6 +147,8 @@ public sealed class ComposableAnimationMappingTests(NativeSceneFixture godot)
         Assert.True(PresentationDriverRules.Supports(driver, PresentationCurve.SmoothStep, 0.2f, PresentationOverlap.Replace));
         Assert.True(PresentationDriverRules.Supports(driver, PresentationCurve.CubicSmoothStep, 0.2f, PresentationOverlap.Replace));
         Assert.True(PresentationDriverRules.Supports(driver, PresentationCurve.SineSquaredPulse, 0.2f, PresentationOverlap.SaturatingSum));
+        Assert.True(PresentationDriverRules.Supports(driver, PresentationCurve.SmoothStep, 0.2f, PresentationOverlap.HoldFirst));
+        Assert.False(PresentationDriverRules.Supports(driver, PresentationCurve.SineSquaredPulse, 0.2f, PresentationOverlap.HoldFirst));
 
         Assert.False(PresentationDriverRules.Supports(driver, PresentationCurve.Linear, 0f, PresentationOverlap.Replace));
         Assert.False(PresentationDriverRules.Supports(driver, PresentationCurve.ExponentialFollow, 0f, PresentationOverlap.Replace));

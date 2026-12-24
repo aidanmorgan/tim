@@ -73,7 +73,7 @@ public sealed class PresentationRouteTests(NativeSceneFixture godot)
     {
         var replace = overlap == PresentationOverlap.Replace;
         if (kind == DriverClass.Event)
-            return duration > 0 && (replace
+            return duration > 0 && (replace || overlap == PresentationOverlap.HoldFirst
                 ? curve is PresentationCurve.SmoothStep or PresentationCurve.CubicSmoothStep
                 : curve is PresentationCurve.LinearDecay or PresentationCurve.SineSquaredPulse or PresentationCurve.SmoothRiseFall);
         if (!replace || duration < 0) return false;

@@ -77,7 +77,7 @@ Names, units and ranges are the Receiver's (`ReceiverElementDeclaration.cs:54`�
 
 ### Metadata and bindings
 
-Category `Goals`; display name "Pool pocket"; description "A hole with a cup under it. A ball is pocketed only when it has dropped in and settled."; colour (0.29, 0.67, 0.58) (the Receiver's, `#4aab94`); pick radius 0.6; palette order 201 (coordinator decision 36, [palette allocation](readiness/palette-allocation.md)). Presentation: `Visual/Rim` turns from slate `#556573` to gold `#f7cb52` on the `Captured` event (seen in Chrome on 24 December 2026, the Receiver's pale green is already white in the workshop's light, and the pocketed ball is out of sight in the cup) with the Receiver's halo binding form (`ReceiverElementDeclaration.cs:33`–`:38`: `PresentationDriver.Event`, `SmoothStep`, 0.5 s).
+Category `Goals`; display name "Pool pocket"; description "A hole with a cup under it. A ball is pocketed only when it has dropped in and settled."; colour (0.29, 0.67, 0.58) (the Receiver's, `#4aab94`); pick radius 0.6; palette order 201 (coordinator decision 36, [palette allocation](readiness/palette-allocation.md)). Presentation: `Visual/Rim` turns from slate `#556573` to gold `#f7cb52` on the first `Captured` event and stays gold until Reset (seen in Chrome on 24 December 2026, the Receiver's pale green is already white in the workshop's light, and the pocketed ball is out of sight in the cup) with the Receiver's halo binding form (`ReceiverElementDeclaration.cs:33`–`:38`: `PresentationDriver.Event`, `SmoothStep`, 0.5 s).
 
 ### Art and solidity
 
@@ -188,7 +188,7 @@ Needs the owner: none.
 
 1. **Declaration data only.** One static body, nine colliders, one residence sensor, three parameters, one event and one presentation binding group. No capture logic of its own.
 2. **Generic laws.** Contact and gravity put the ball in the cup; the general residence rule reports it. "Beside the opening" is geometry: the ball is not inside the declared volume.
-3. **Three layers.** Colliders: nine static hidden `col_` boxes. Visuals: nine box meshes matching them; one rim ring and the cloth flush on the block's top, and the throat flush on the sides of the opening. Animation: the rim's colour pulse on the committed `Captured` event; it reads committed state and writes nothing back.
+3. **Three layers.** Colliders: nine static hidden `col_` boxes. Visuals: nine box meshes matching them; one rim ring and the cloth flush on the block's top, and the throat flush on the sides of the opening. Animation: the rim's colour change on the first committed `Captured` event, held until Reset; it reads committed state and writes nothing back.
 4. **Flow and typing.** No ports; `TargetSelector`, the participation Choice and the event kind are typed; values are f32.
 5. **Flat state.** Bodies 1 (static); colliders 9 (boxes); joints 0; drives 0; sensors 1 (residence, one bounded volume); domain nodes 0; stores 0; presentation bindings 3 (the rim's three colour channels, as the Receiver's halo).
 6. **Performance.** Nine static primitives. The sensor is one bounded box; its per-tick cost is the sensor pass that `ENGINE-SENSOR-VOLUMES` and `ENGINE-SPATIAL-QUERIES` own. Nothing is cosmetic-only in physics.

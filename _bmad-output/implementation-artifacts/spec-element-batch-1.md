@@ -103,14 +103,11 @@ Each was made on 24 December 2026 by the implementer under coordinator delegatio
 10. **State colours are chosen as the player sees them.** In the workshop's light gold and ochre look alike and pale green is already white, so a met load on the tray is green, and the pocket's slate rim turns gold.
 
 11. **A met load is green on the Pressure plate too** (coordinator, 24 December 2026), so that one colour means one thing. The rule for all parts is stated once in [visual-and-ux-design.md](../../docs/design/visual-and-ux-design.md#colour-system).
+12. **One small general presentation feature is added: `PresentationOverlap.HoldFirst`** (coordinator, 24 December 2026; blind review, L1). The first event of a Run plays the cue, which holds its end value; later events change nothing until Reset. The Pool pocket's rim and the Receiver's halo use it. Before it, a second capture turned both back to their rest colour for 0.5 s.
 
 ## Before every merged round and every bundle
 
 `elements/SoccerBall/pentagon.obj` has a new import setting, and Godot does not always notice it. A copy of the tree that imported the old one fails `ItIsOneLightSphereWithPentagonsPrintedOnIt` or draws the old pentagons. Move `.godot/imported/pentagon.obj-*` out of `.godot/imported/` first, so that the mesh is imported again.
-
-## Known limit
-
-Each later capture in the same Pool pocket fades the gold rim from slate to gold again over 0.5 s (blind review, L1). An event cue always restarts from its first colour, and no declared overlap, zero-length cue, signal node or committed driver can hold a capture. It needs a general engine feature; it is not worked around here.
 
 ## Live playtest
 

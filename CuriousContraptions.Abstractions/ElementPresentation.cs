@@ -88,7 +88,13 @@ public readonly record struct PresentationFourStateValues(float State0, float St
 }
 
 public enum PresentationCurve : byte { Linear, SmoothStep, SineSquaredPulse, ExponentialFollow, LinearDecay, CubicSmoothStep, SmoothRiseFall, IntegratedRate }
-public enum PresentationOverlap : byte { Replace, SaturatingSum, Maximum, HyperbolicTangentSum }
+public enum PresentationOverlap : byte
+{
+    Replace, SaturatingSum, Maximum, HyperbolicTangentSum,
+    /// <summary>The first event of a Run plays the cue, which then holds its end value; later ones change nothing until Reset. Events
+    /// only.</summary>
+    HoldFirst
+}
 
 /// <summary>Package body ordinal: zero is the authored root; subsequent ordinals name declared child bodies.</summary>
 public readonly record struct PackageBodyIndex(int Value);
@@ -445,11 +451,12 @@ public static class PresentationDriverRules
     private static CurveRoute Impulse(AnimationImpulseCurve curve) =>
         new(PresentationDriverFamily.None, PresentationDriverFamily.Event, CurvePlayback.Impulse, impulse: curve);
 
-    private readonly record struct OverlapRoute(AnimationImpulseOverlap? Impulse);
+    private readonly record struct OverlapRoute(AnimationImpulseOverlap? Impulse, bool EventOnly = false);
     private static readonly FrozenDictionary<PresentationOverlap, OverlapRoute> Overlaps =
         new Dictionary<PresentationOverlap, OverlapRoute>
         {
             [PresentationOverlap.Replace] = new(null),
+            [PresentationOverlap.HoldFirst] = new(null, EventOnly: true),
             [PresentationOverlap.Maximum] = new(AnimationImpulseOverlap.Maximum),
             [PresentationOverlap.SaturatingSum] = new(AnimationImpulseOverlap.SaturatingSum),
             [PresentationOverlap.HyperbolicTangentSum] = new(AnimationImpulseOverlap.HyperbolicTangentSum)
@@ -485,6 +492,7 @@ public static class PresentationDriverRules
             return false;
 
         var family = driverRoute.Family;
+        if (overlapRoute.EventOnly && family != PresentationDriverFamily.Event) return false;
         if (duration == 0f) return (curveRoute.Instant & family) != 0;
         return duration > 0f && (curveRoute.Positive & family) != 0;
     }

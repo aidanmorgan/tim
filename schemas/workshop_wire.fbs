@@ -181,7 +181,7 @@ enum PhysicalRequestTargetKind : uint8 { None = 0, Retention = 1, FiniteWorkActu
 enum PresentationCurve : uint8 { Linear = 0, SmoothStep = 1, SineSquaredPulse = 2, ExponentialFollow = 3, LinearDecay = 4, CubicSmoothStep = 5, SmoothRiseFall = 6, IntegratedRate = 7 }
 enum PresentationDriver : uint8 { Event = 0, CommittedActivation = 1, CommittedCount = 2, CommittedOscillatorPhase = 3, CommittedTimerProgress = 5, CommittedTimerPhase = 6, CommittedSupply = 7, CommittedCharge = 8, CommittedActuatorDrive = 9, CommittedContactLoadPhase = 10, CommittedActuatorState = 11, CommittedTimerRemaining = 12, CommittedTimerActive = 13, CommittedElectricalSocket = 14, CommittedWheelAngle = 15, CommittedSurfaceDeflection = 16, CommittedTransmissionClosure = 17, CommittedTransmissionPhase = 18, CommittedRevoluteAngle = 19, CommittedPrismaticPhase = 20, CommittedRetentionReleased = 21, CommittedStoredFraction = 22, CommittedFiniteWorkState = 23, CommittedGasRadius = 24, CommittedFlowSpeed = 25 }
 enum PresentationEventMagnitude : uint8 { Any = 0, Positive = 1 }
-enum PresentationOverlap : uint8 { Replace = 0, SaturatingSum = 1, Maximum = 2, HyperbolicTangentSum = 3 }
+enum PresentationOverlap : uint8 { Replace = 0, SaturatingSum = 1, Maximum = 2, HyperbolicTangentSum = 3, HoldFirst = 4 }
 enum PresentationProperty : uint8 { LocalX = 0, LocalY = 1, LocalZ = 2, LocalRotationZ = 3, UniformScale = 4, ScaleX = 5, ScaleY = 6, ScaleZ = 7, AlbedoRed = 8, AlbedoGreen = 9, AlbedoBlue = 10, EmissionRed = 11, EmissionGreen = 12, EmissionBlue = 13, Visible = 14 }
 enum PresentationValueMapping : uint8 { Identity = 1, SineCyclesToUnit = 2, StateValues = 3, ClampToEndpoints = 4 }
 enum PrismaticInactiveResponse : uint8 { Free = 0, SelfLock = 1 }
