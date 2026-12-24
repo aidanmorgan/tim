@@ -11,8 +11,8 @@ roughness = 0.48
 albedo_color = Color(0.161, 0.224, 0.329, 1)
 roughness = 0.48
 
-[sub_resource type="StandardMaterial3D" id="Pale"]
-albedo_color = Color(0.741, 0.957, 0.741, 1)
+[sub_resource type="StandardMaterial3D" id="Slate"]
+albedo_color = Color(0.3333, 0.3961, 0.451, 1)
 roughness = 0.48
 
 [sub_resource type="StandardMaterial3D" id="Green"]
@@ -102,7 +102,7 @@ mesh = ExtResource("Mesh_Cloth")
 
 [node name="Rim" type="MeshInstance3D" parent="Visual"]
 position = Vector3(0, 0.0003, 0)
-material_override = SubResource("Pale")
+material_override = SubResource("Slate")
 mesh = ExtResource("Mesh_Rim")
 
 [node name="Throat" type="Node3D" parent="Visual"]

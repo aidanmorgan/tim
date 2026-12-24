@@ -15,12 +15,13 @@ public sealed class WeightTrayElementDeclaration : IMechanicalElement, ISupplyEl
     private static readonly PortId ActivationOut = new("ActivationOut");
     private static readonly PortId Supply = new("Supply");
 
-    /// <summary>The gauge is slate when the pan is empty, ochre when its load is short and gold when it is met.</summary>
+    /// <summary>The gauge is slate when the pan is empty, ochre when its load is short and green when it is met. Gold cannot be told from ochre
+    /// in the workshop's light.</summary>
     public ElementPresentation Presentation => new(1.1f, PresentationAxes.None,
         [
-            new("Visual/Gauge", PresentationProperty.AlbedoRed, PresentationDriver.CommittedContactLoadPhase, PresentationValueMapping.StateValues, 0f, 1f, PresentationCurve.Linear, 0f, PresentationOverlap.Replace, 0f, SignalNode: new("signal"), StateValues: new(85f / 255f, 247f / 255f, 232f / 255f)),
-            new("Visual/Gauge", PresentationProperty.AlbedoGreen, PresentationDriver.CommittedContactLoadPhase, PresentationValueMapping.StateValues, 0f, 1f, PresentationCurve.Linear, 0f, PresentationOverlap.Replace, 0f, SignalNode: new("signal"), StateValues: new(101f / 255f, 203f / 255f, 183f / 255f)),
-            new("Visual/Gauge", PresentationProperty.AlbedoBlue, PresentationDriver.CommittedContactLoadPhase, PresentationValueMapping.StateValues, 0f, 1f, PresentationCurve.Linear, 0f, PresentationOverlap.Replace, 0f, SignalNode: new("signal"), StateValues: new(115f / 255f, 82f / 255f, 100f / 255f))
+            new("Visual/Gauge", PresentationProperty.AlbedoRed, PresentationDriver.CommittedContactLoadPhase, PresentationValueMapping.StateValues, 0f, 1f, PresentationCurve.Linear, 0f, PresentationOverlap.Replace, 0f, SignalNode: new("signal"), StateValues: new(85f / 255f, 74f / 255f, 232f / 255f)),
+            new("Visual/Gauge", PresentationProperty.AlbedoGreen, PresentationDriver.CommittedContactLoadPhase, PresentationValueMapping.StateValues, 0f, 1f, PresentationCurve.Linear, 0f, PresentationOverlap.Replace, 0f, SignalNode: new("signal"), StateValues: new(101f / 255f, 171f / 255f, 183f / 255f)),
+            new("Visual/Gauge", PresentationProperty.AlbedoBlue, PresentationDriver.CommittedContactLoadPhase, PresentationValueMapping.StateValues, 0f, 1f, PresentationCurve.Linear, 0f, PresentationOverlap.Replace, 0f, SignalNode: new("signal"), StateValues: new(115f / 255f, 148f / 255f, 100f / 255f))
         ], [], [], []);
 
     public ElementMetadata Metadata => new(

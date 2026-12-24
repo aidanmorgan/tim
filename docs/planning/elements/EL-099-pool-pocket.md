@@ -77,7 +77,7 @@ Names, units and ranges are the Receiver's (`ReceiverElementDeclaration.cs:54`�
 
 ### Metadata and bindings
 
-Category `Goals`; display name "Pool pocket"; description "A hole with a cup under it. A ball is pocketed only when it has dropped in and settled."; colour (0.29, 0.67, 0.58) (the Receiver's, `#4aab94`); pick radius 0.6; palette order 201 (coordinator decision 36, [palette allocation](readiness/palette-allocation.md)). Presentation: `Visual/Rim` brightens to white on the `Captured` event with the Receiver's halo binding form (`ReceiverElementDeclaration.cs:33`–`:38`: `PresentationDriver.Event`, `SmoothStep`, 0.5 s).
+Category `Goals`; display name "Pool pocket"; description "A hole with a cup under it. A ball is pocketed only when it has dropped in and settled."; colour (0.29, 0.67, 0.58) (the Receiver's, `#4aab94`); pick radius 0.6; palette order 201 (coordinator decision 36, [palette allocation](readiness/palette-allocation.md)). Presentation: `Visual/Rim` turns from slate `#556573` to gold `#f7cb52` on the `Captured` event (seen in Chrome on 24 December 2026, the Receiver's pale green is already white in the workshop's light, and the pocketed ball is out of sight in the cup) with the Receiver's halo binding form (`ReceiverElementDeclaration.cs:33`–`:38`: `PresentationDriver.Event`, `SmoothStep`, 0.5 s).
 
 ### Art and solidity
 
@@ -87,7 +87,7 @@ No delivered package uses a texture, so every colour is its own mesh.
 | --- | --- | --- | --- |
 | `Visual/WallLeft`, `Visual/WallRight`, `Visual/WallFront`, `Visual/WallBack`, `Visual/Corner_0`…`Corner_3` | warm wood `#c28f52` boxes of the collider sizes | solid, one box collider each | nothing (static) |
 | `Visual/Floor` | navy `#293954` box of the collider size | solid, its box collider | nothing |
-| `Visual/Rim` | one pale green `#bdf4bd` eight-sided ring 0.04 m wide, flush on the block's top around the opening (the Receiver's capture colour) | decorative: flush | nothing; recoloured by the event binding |
+| `Visual/Rim` | one slate `#556573` eight-sided ring 0.04 m wide, flush on the block's top around the opening, like a real pocket's leather | decorative: flush | nothing; recoloured by the event binding |
 | `Visual/Cloth` | green `#4aab94`, the rest of the block's top, flush | decorative: flush | nothing |
 | `Visual/Throat` | eight navy `#293954` panels, 0.3 mm inside the sides of the opening, so the hole looks dark | decorative: flush | nothing |
 

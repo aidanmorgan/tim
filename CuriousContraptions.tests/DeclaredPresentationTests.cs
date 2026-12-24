@@ -291,14 +291,14 @@ public sealed class DeclaredPresentationTests(NativeSceneFixture godot)
     }
 
     [Theory]
-    // The Pressure plate shows its load on its studs and the Weight tray on its gauge.
-    [InlineData("pressure_plate", false, .5f, ContactLoadPhase.Empty, "Visual/Stud_0", "Visual/Stud_1", "Visual/Stud_2", "Visual/Stud_3")]
-    [InlineData("pressure_plate", true, 2f, ContactLoadPhase.Underweight, "Visual/Stud_0", "Visual/Stud_1", "Visual/Stud_2", "Visual/Stud_3")]
-    [InlineData("pressure_plate", true, .5f, ContactLoadPhase.Loaded, "Visual/Stud_0", "Visual/Stud_1", "Visual/Stud_2", "Visual/Stud_3")]
-    [InlineData("weight_tray", false, .5f, ContactLoadPhase.Empty, "Visual/Gauge")]
-    [InlineData("weight_tray", true, 2f, ContactLoadPhase.Underweight, "Visual/Gauge")]
-    [InlineData("weight_tray", true, .5f, ContactLoadPhase.Loaded, "Visual/Gauge")]
-    public async Task ALoadSensorsColourFollowsItsActualContactLoad(string scale, bool occupied, float minimum, ContactLoadPhase expected, params string[] coloured)
+    // The Pressure plate shows its load on its studs and the Weight tray on its gauge, whose met load is green.
+    [InlineData("pressure_plate", false, .5f, ContactLoadPhase.Empty, "#556573", "Visual/Stud_0", "Visual/Stud_1", "Visual/Stud_2", "Visual/Stud_3")]
+    [InlineData("pressure_plate", true, 2f, ContactLoadPhase.Underweight, "#e8b764", "Visual/Stud_0", "Visual/Stud_1", "Visual/Stud_2", "Visual/Stud_3")]
+    [InlineData("pressure_plate", true, .5f, ContactLoadPhase.Loaded, "#f7cb52", "Visual/Stud_0", "Visual/Stud_1", "Visual/Stud_2", "Visual/Stud_3")]
+    [InlineData("weight_tray", false, .5f, ContactLoadPhase.Empty, "#556573", "Visual/Gauge")]
+    [InlineData("weight_tray", true, 2f, ContactLoadPhase.Underweight, "#e8b764", "Visual/Gauge")]
+    [InlineData("weight_tray", true, .5f, ContactLoadPhase.Loaded, "#4aab94", "Visual/Gauge")]
+    public async Task ALoadSensorsColourFollowsItsActualContactLoad(string scale, bool occupied, float minimum, ContactLoadPhase expected, string colour, params string[] coloured)
     {
         var y = (double)WorkshopConstruction.WorkbenchSurface.Value + .22;
         var plate = PlayRun.Part(scale, 1, new(0, (float)y, 0), null, ("minimum_mass", minimum));
@@ -319,14 +319,7 @@ public sealed class DeclaredPresentationTests(NativeSceneFixture godot)
                 foreach (var sample in evaluator.Advance(AnimationTestTime.Seconds(Time(reads[i]))))
                     if (sample.Owner == plate.Id) part.ApplyDeclaredProperty(sample.Binding, sample.Value);
             }
-            var colour = new Color(expected switch
-            {
-                ContactLoadPhase.Empty => "#556573",
-                ContactLoadPhase.Underweight => "#e8b764",
-                ContactLoadPhase.Loaded => "#f7cb52",
-                _ => throw new ArgumentOutOfRangeException(nameof(expected))
-            });
-            foreach (var node in coloured) Assert.Equal(colour, Material(part, node).AlbedoColor);
+            foreach (var node in coloured) Assert.Equal(new Color(colour), Material(part, node).AlbedoColor);
         }
         finally { part.Free(); }
     }
