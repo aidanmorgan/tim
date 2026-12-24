@@ -208,6 +208,18 @@ public sealed partial class BrowserWorkshopClient
         if (_schedule?.World.WorldGeneration != schedule.World.WorldGeneration) RetireGoalFeedback();
         if (_schedule?.Revision != schedule.Revision) { _declaredSamples.Clear(); _mechanicalSamples.Clear(); _hintOrdinal = _goalOrdinal = 0; }
     }
+    /// <summary>Whether a world's Animation output names an installation whose Commit has not reached the browser yet. Each worker installs
+    /// on its own, so the Animation worker can publish for the next world first. That output is not drawn, because its scene is not
+    /// installed here; the worker publishes every channel again at each pulse, so the first output after the Commit is drawn.
+    /// Every installation takes the next projection and never an earlier world; any other order belongs to no installation.</summary>
+    private static bool PrecedesCommit(WorkshopSchedule active, CadenceRevision cadence, SimulationEpoch world, ulong projection)
+    {
+        var later = projection > active.World.Epoch.Value;
+        if (later ? world.Value < active.World.WorldGeneration.Value : cadence.Value > active.Revision.Value)
+            throw new ArgumentException("Foreign Animation installation.");
+        return later;
+    }
+
     private void ReceiveAnimation() => ReceiveAnimation(_transport.EventBytes(_id.Value));
     internal void ReceiveAnimation(byte[] bytes)
     {
@@ -217,8 +229,6 @@ public sealed partial class BrowserWorkshopClient
         var cadence = new CadenceRevision(BinaryPrimitives.ReadUInt64LittleEndian(bytes.AsSpan(24)));
         cadence.Validate();
         var sample = _core.Codecs.Animation.Read(bytes, Peer.Session, Peer.Generation, cadence, out var kind);
-        var active = _schedule ?? throw new InvalidOperationException("Animation output before schedule.");
-        if (cadence.Value > active.Revision.Value) throw new ArgumentException("Future Animation cadence.");
         // Reliable ACK belongs to its exact sent command even if a world transition has since retired its target.
         if (kind is AnimationOutputKind.Acknowledgement or AnimationOutputKind.Rejected)
         {
@@ -229,13 +239,21 @@ public sealed partial class BrowserWorkshopClient
             _animationPending = null;
             if (kind == AnimationOutputKind.Rejected) { RetryRejectedGoal(command); RetryDeclaredVisibility(command); return; }
         }
-        if (cadence.Value < active.Revision.Value) return;
+        if (_schedule is { } installed && cadence.Value < installed.Revision.Value) return;
         // Target ranges are declared identities: the fixed UI targets, then the declared (package binding) range. Every one-shot cue is
         // a declared binding the Animation worker drives from the event ring (Story 9A.25b); the main thread relays none.
+        var ui = sample.Target == _core.UiCurves.Hint.AnimationTarget || sample.Target == _core.UiCurves.Goal.AnimationTarget;
+        if (!ui && sample.Target.Value < _core.Presentation.TargetBase) throw new ArgumentException("Unowned animation output target.");
+        // A UI channel outlives worlds, so its installation is known by cadence alone.
+        if (_schedule is not { } active || (ui ? cadence.Value > active.Revision.Value
+            : PrecedesCommit(active, cadence, sample.World, sample.Generation)))
+        {
+            Diagnostics.Capture(() => new WorkshopAnimationDiagnostic(cadence, kind, sample));
+            return;
+        }
         if (sample.Target == _core.UiCurves.Hint.AnimationTarget) ReceiveHintSample(sample, kind);
         else if (sample.Target == _core.UiCurves.Goal.AnimationTarget) ReceiveGoalSample(sample, kind, active);
-        else if (sample.Target.Value >= _core.Presentation.TargetBase) ReceiveDeclaredSample(sample, kind, active);
-        else throw new ArgumentException("Unowned animation output target.");
+        else ReceiveDeclaredSample(sample, kind, active);
         Diagnostics.Capture(() => new WorkshopAnimationDiagnostic(cadence, kind, sample));
         // The JS ACK lease releases after this callback returns; next presentation pumps the next owner.
     }

@@ -22,6 +22,8 @@ public partial class MachineWorld
     private ulong _workshopWriteFrame;
     private uint _workshopPositionWrites;
     private WorkshopPresentationSample _workshopPresentation;
+    /// <summary>The newest sample presented while an edit waited for its answer: its parts are installed only with the answer.</summary>
+    private WorkshopPresentationSample? _editPresentation;
     public WorkshopPhase WorkshopPhase { get; private set; } = WorkshopPhase.Uninitialized;
     public WorkshopConstruction Construction { get; private set; } = new(new(1), WorkshopCadenceSettings.Default(), WorkshopInstances.Empty);
     public WorkshopRead WorkshopRead { get; private set; }
@@ -297,10 +299,18 @@ public partial class MachineWorld
 
     private void PresentWorkshopRead()
     {
-        if (_workshopClient is null || _workshopRemoved ||
-            (_workshopPending && WorkshopPhase == WorkshopPhase.Admitting)) return;
+        if (_workshopClient is null || _workshopRemoved) return;
+        var editing = _workshopPending && WorkshopPhase == WorkshopPhase.Admitting;
+        // The edit reports the retirement of its own transport.
+        if (editing && TransportRetired) return;
         try
         {
+            // An edit's wait holds the read and the poses, not the display frame: the hint and the shafts are still drawn.
+            if (editing)
+            {
+                if (_workshopClient.TryPresent(Engine.GetProcessFrames(), out var early)) _editPresentation = early;
+                return;
+            }
             if (_workshopClient.TryRead(out var response))
             {
                 if (response.Read.Epoch != _workshopClient.Epoch || response.Read.Epoch.Value < WorkshopRead.Epoch.Value ||
@@ -311,6 +321,9 @@ public partial class MachineWorld
             }
             foreach (var part in _parts) _workshopClient.SetDeclaredVisible(part.AuthoredId, part.IsVisibleInTree());
             var selected = _workshopClient.TryPresent(Engine.GetProcessFrames(), out var presentation);
+            if (!selected && _editPresentation is { } held && held.Evidence.WorldEpoch == _workshopClient.Epoch)
+                (selected, presentation) = (true, held);
+            _editPresentation = null;
             if (selected)
             {
                 var writes = _physicalPresentation.Apply(_parts, GlobalTransform, presentation.Bodies);

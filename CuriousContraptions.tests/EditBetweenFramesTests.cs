@@ -8,6 +8,7 @@ namespace CuriousContraptions.Tests;
 public sealed partial class PalettePlacementTests
 {
     private const long NanosecondsPerMillisecond = 1_000_000;
+    private static readonly float[] HintFade = [.4f, .7f];
 
     public enum PlayerEdit { Place, Drag, Raise, Lower, Turn, Tilt, Resize, Connect, Configure, Atmosphere, Undo, Remove, SwitchLesson, Load }
 
@@ -68,12 +69,76 @@ public sealed partial class PalettePlacementTests
 
             const string reversed = "Native browser clock retired or reversed.";
             Assert.Equal((WorkshopSimulationPhase.Faulted, reversed), (scene.World.WorkshopPhase, scene.World.WorkshopFault));
-            Assert.All(scene.Diagnostics.Snapshot().OfType<WorkshopFaultDiagnostic>(), fault => Assert.Equal(FaultSite.Presentation, fault.Site));
+            Assert.Equal(FaultSite.Presentation, Assert.Single(scene.Diagnostics.Snapshot().OfType<WorkshopFaultDiagnostic>()).Site);
         }
         finally { Release(scene); }
     }
 
-    /// <summary>A shaft is drawn in the display frame its newest Animation sample is for, and an edit's redraw between frames keeps it.
+    /// <summary>Display frames go on while an edit waits for the worker. Defect excluded: no frame begins until the answer comes, so a hint
+    /// shown just before the edit stays faint and then jumps.</summary>
+    [Fact]
+    public async Task AHintKeepsFadingInWhileAnEditWaitsForItsAnswer()
+    {
+        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        var scene = await LiveBench(transport);
+        try
+        {
+            foreach (var control in new[] { WorkshopUiControl.Goal, WorkshopUiControl.ShowHint })
+                Assert.Single(Descendants<Button>(scene), node => node.Name == WorkshopUiControlBoundary.NodeName(control))
+                    .EmitSignal(Button.SignalName.Pressed);
+            var hint = Assert.Single(Descendants<Label>(scene), node => node.Name == WorkshopUiControlBoundary.NodeName(WorkshopUiControl.Hint));
+            Assert.True(hint.IsVisibleInTree(), "precondition: the hint is shown");
+            var reveal = transport.Controls.Last(control => control.Target == RuntimeTestServices.Core.UiCurves.Hint.AnimationTarget);
+            transport.Output(reveal with { To = .1f }, AnimationOutputKind.Acknowledgement);
+            WorkerMessage(transport, 40);
+            godot.Engine.Iteration();
+            Assert.Equal(.1f, hint.Modulate.A);
+
+            var shown = new List<float>();
+            await HoldNativeEditorAcknowledgement(transport, () => ObserveEditorCompletion(() => Perform(scene, PlayerEdit.Raise)), () =>
+            {
+                ulong pulse = 0;
+                foreach (var opacity in HintFade)
+                {
+                    WorkerMessage(transport, 40);
+                    transport.Output(reveal with { To = opacity }, AnimationOutputKind.Sample, ++pulse);
+                    godot.Engine.Iteration();
+                    shown.Add(hint.Modulate.A);
+                }
+            });
+
+            Assert.Equal(HintFade, shown);
+            Assert.Null(scene.World.WorkshopFault);
+        }
+        finally { Release(scene); }
+    }
+
+    /// <summary>The bench presents the edited world once, however many frames began while the edit waited. Defect excluded: a waiting frame
+    /// uses up the new world's only pose sample, so the bench goes on answering for the world before the edit.</summary>
+    [Fact]
+    public async Task TheEditedWorldIsPresentedThoughAFrameBeganBeforeTheAnswer()
+    {
+        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        var scene = await LiveBench(transport);
+        try
+        {
+            await HoldNativeEditorAcknowledgement(transport, () => ObserveEditorCompletion(() => Perform(scene, PlayerEdit.Raise)), () =>
+            {
+                WorkerMessage(transport, 40);
+                godot.Engine.Iteration();
+            });
+            WorkerMessage(transport, 40);
+            godot.Engine.Iteration();
+
+            var observation = transport.Client.Observation;
+            Assert.Single(observation.Diagnostics(observation.Session, default).Value!.Select(receipt => receipt.Record)
+                .OfType<WorkshopPresentationDiagnostic>(),
+                record => record.Selected && record.Sample.Evidence.WorldEpoch == scene.World.WorkshopRead.Epoch);
+        }
+        finally { Release(scene); }
+    }
+
+    /// <summary>A shaft is drawn in the display frame its newest Animation sample is for, and a redraw between frames keeps it.
     /// Defects excluded: the Workshop draws before the world begins the frame, so the new sample is judged by the previous frame's
     /// time and the shaft vanishes for that frame; the redraw hides the shaft because no frame is in progress.</summary>
     [Fact]
