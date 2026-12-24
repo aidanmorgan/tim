@@ -240,21 +240,6 @@ public partial class Workshop : Node3D
         label.AddThemeColorOverride("font_color", color ?? Cream);
         return label;
     }
-    /// <summary>How far a finger may stray and still tap: 7 CSS pixels on an upright phone, 11 on a sideways one.</summary>
-    private const float FingerTapReach = 24;
-    /// <summary>A list that a finger scrolls by swiping, also over its buttons.</summary>
-    private static ScrollContainer SwipeList(string name) => new()
-    {
-        Name = name, HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, ScrollDeadzone = (int)FingerTapReach
-    };
-    /// <summary>The list also sees a press on its buttons, so a swipe scrolls it and only a tap presses the button. A choice opens when
-    /// the finger lifts, because at the press it is not known yet whether it swipes.</summary>
-    private static void LetSwipesThrough(Control list)
-    {
-        foreach (var button in list.FindChildren("*", "Button", true, false).OfType<Button>())
-            (button.MouseFilter, button.ActionMode) = (Control.MouseFilterEnum.Pass, BaseButton.ActionModeEnum.Release);
-    }
-
     private static WorkshopButton Button(string text, Action? action, bool accent = false, Texture2D? icon = null)
     {
         var button = new WorkshopButton { Text = text, CustomMinimumSize = new(40, 40), MouseDefaultCursorShape = Control.CursorShape.PointingHand };
@@ -333,7 +318,7 @@ public partial class Workshop : Node3D
         var left = Panel(new(24, 94), new(216, 0));
         _partDockContents = left;
         left.AddChild(Text("PARTS", 11, Muted));
-        _paletteScroll = SwipeList("PartsScroll");
+        _paletteScroll = new SwipeList { Name = "PartsScroll" };
         left.AddChild(_paletteScroll);
         _palette = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         _palette.AddThemeConstantOverride("separation", 7);
@@ -393,8 +378,7 @@ public partial class Workshop : Node3D
         var options = Panel(new(1020, 90), new(396, 680));
         _optionsPanel = options.GetParent<Control>();
         _optionsPanel.Name = "WorkshopMenu";
-        var optionsScroll = SwipeList("MenuScroll");
-        optionsScroll.CustomMinimumSize = new(360, 650);
+        var optionsScroll = new SwipeList { Name = "MenuScroll", CustomMinimumSize = new(360, 650) };
         options.AddChild(optionsScroll);
         _optionsContents = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         _optionsContents.AddThemeConstantOverride("separation", 10);
@@ -482,7 +466,6 @@ public partial class Workshop : Node3D
                 button.CustomMinimumSize = new(180, 40);
                 button.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
                 button.IconAlignment = HorizontalAlignment.Left;
-                button.MouseFilter = Control.MouseFilterEnum.Pass; // The list scrolls under a finger that swipes over a part.
                 // The single button owns the whole row. Decorative labels ignore
                 // mouse input so the name/count activate the same placement preview.
                 var row = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };

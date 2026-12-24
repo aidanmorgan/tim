@@ -18,7 +18,7 @@ public sealed partial class PalettePlacementTests
     {
         scene.CancelTool();
         Frame(scene);
-        var list = Assert.IsType<ScrollContainer>(Named(scene, "PartsScroll"));
+        var list = Named(scene, "PartsScroll");
         var rows = Descendants<Button>(list).ToArray();
         Assert.False(Shows(list, rows[^1]), "precondition: the list is longer than its window");
 
@@ -27,12 +27,54 @@ public sealed partial class PalettePlacementTests
         SwipeUntilShown(scene, list, rows[^1], -1);
         // At the end the list has nowhere to go; the finger still lifts over another name.
         Swipe(scene, Middle(rows[^1]), Middle(rows[^4]));
-        Assert.False(Descendants<Button>(scene).Single(button => Label(button) == "Cancel / deselect").IsVisibleInTree(), "a swipe chose a part");
+        Assert.False(HasChosen(scene), "a swipe chose a part");
 
         var last = rows[^1].GetMeta("part_kind").AsString();
         Tap(scene, Middle(rows[^1]));
         Tap(scene, Assert.Single(Descendants<Camera3D>(scene)).UnprojectPosition(new(0, 3f, 0)));
         Assert.Equal(last, Assert.Single(scene.World.Construction.Instances).PartId.Value);
+    });
+
+    /// <summary>A touch that lands on a list that still glides stops it and chooses nothing; the next tap chooses. failure: a player who
+    /// stops the list has a part in hand that happened to pass under the finger.</summary>
+    [Theory]
+    [InlineData(412, 915)]
+    [InlineData(915, 412)]
+    public void ATapOnAGlidingListOnlyStopsIt(int width, int height) => InWindow(new(width, height), scene =>
+    {
+        scene.CancelTool();
+        Frame(scene);
+        var list = Assert.IsAssignableFrom<ScrollContainer>(Named(scene, "PartsScroll"));
+        var from = Middle(MiddleButton(list));
+        Swipe(scene, from, from + new Vector2(0, -60), flung: true);
+        Assert.True(Moves(list), "precondition: the list glides on");
+
+        Tap(scene, Middle(MiddleButton(list)));
+        Assert.False(HasChosen(scene), "the touch that stopped the list chose a part");
+        Assert.False(Moves(list), "the list glides on under the finger");
+        Tap(scene, Middle(MiddleButton(list)));
+        Assert.True(HasChosen(scene), "a tap on the standing list chooses");
+    });
+
+    /// <summary>A finger that strays sideways or flatly down on one name chooses nothing and scrolls nothing. failure: it chooses the
+    /// part, although it was no tap.</summary>
+    [Theory]
+    [InlineData(412, 915, 0)]
+    [InlineData(412, 915, 15)]
+    [InlineData(915, 412, 0)]
+    [InlineData(915, 412, 15)]
+    public void AFingerThatStraysSidewaysOnANameChoosesNothing(int width, int height, float down) => InWindow(new(width, height), scene =>
+    {
+        scene.CancelTool();
+        Frame(scene);
+        var list = Assert.IsAssignableFrom<ScrollContainer>(Named(scene, "PartsScroll"));
+        var row = MiddleButton(list);
+        var to = row.GetGlobalTransformWithCanvas() * (row.Size / 2 + new Vector2(60, down));
+        Swipe(scene, Middle(row), to);
+        Assert.False(HasChosen(scene));
+        Assert.Equal(0, list.ScrollVertical);
+        Tap(scene, Middle(row));
+        Assert.True(HasChosen(scene), "control: a tap on the same name chooses");
     });
 
     /// <summary>A finger that leaves the list sideways chooses nothing and puts nothing down. failure: lifting it over the bench places
@@ -52,15 +94,15 @@ public sealed partial class PalettePlacementTests
 
     /// <summary>The menu scrolls under a finger on its buttons, which act on a tap alone. The Lift button keeps its drag. failure: the
     /// menu stands still, a swipe presses the button under it, or the menu slides away under a part being lifted.</summary>
-    [Fact]
-    public void TheMenuScrollsUnderAFingerAndLiftKeepsItsDrag() => InWindow(new(915, 412), scene =>
+    [Theory]
+    [InlineData(412, 915)]
+    [InlineData(915, 412)]
+    public void TheMenuScrollsUnderAFingerAndLiftKeepsItsDrag(int width, int height) => InWindow(new(width, height), scene =>
     {
         Tap(scene, Assert.Single(Descendants<Camera3D>(scene)).UnprojectPosition(new(0, 3f, 0)));
         var part = Assert.Single(scene.World.Parts);
-        Tap(scene, Middle(Named(scene, WorkshopUiControlBoundary.NodeName(WorkshopUiControl.Menu))));
-        var list = Assert.Single(Descendants<ScrollContainer>(Named(scene, "WorkshopMenu")));
-        Button Action(string label) => Assert.Single(Descendants<Button>(list), button => Label(button) == label);
-        var (fine, lift) = (Action("Fine rotate"), Action("↕ Lift"));
+        var list = OpenMenu(scene);
+        var (fine, lift) = (MenuButton(list, "Fine rotate"), MenuButton(list, "↕ Lift"));
         SwipeUntilShown(scene, list, fine, -1);
         Assert.False(lift.IsVisibleInTree(), "a swipe pressed the button");
         Tap(scene, Middle(fine));
@@ -75,33 +117,106 @@ public sealed partial class PalettePlacementTests
 
     /// <summary>A choice in the menu opens under a tap and stays shut under a swipe. failure: it opens at the press, over the menu that
     /// the finger is about to scroll, and takes every touch after it.</summary>
-    [Fact]
-    public void AChoiceInTheMenuOpensOnATapAndNotOnASwipe() => InWindow(new(915, 412), scene =>
+    [Theory]
+    [InlineData(412, 915)]
+    [InlineData(915, 412)]
+    public void AChoiceInTheMenuOpensOnATapAndNotOnASwipe(int width, int height) => InWindow(new(width, height), scene =>
     {
-        Tap(scene, Middle(Named(scene, WorkshopUiControlBoundary.NodeName(WorkshopUiControl.Menu))));
+        var list = OpenMenu(scene);
         var choice = Assert.IsType<OptionButton>(Named(scene, "Atmosphere"));
+        SwipeUntilShown(scene, list, choice, -1);
         Swipe(scene, Middle(choice), Middle(choice) + new Vector2(0, -200));
         Assert.False(choice.GetPopup().Visible);
-        SwipeUntilShown(scene, Assert.Single(Descendants<ScrollContainer>(Named(scene, "WorkshopMenu"))), choice, 1);
+        SwipeUntilShown(scene, list, choice, 1);
         Tap(scene, Middle(choice));
         Assert.True(choice.GetPopup().Visible);
         choice.GetPopup().Hide();
     });
 
+    /// <summary>A swipe that begins on the difficulty scrolls the menu and leaves the difficulty; a sideways drag and a tap set it.
+    /// failure: scrolling past it changes how the puzzle is judged, or it can no longer be set by a finger.</summary>
+    [Theory]
+    [InlineData(412, 915)]
+    [InlineData(915, 412)]
+    public void ASwipeFromTheDifficultyScrollsAndOnlyADragOrTapSetsIt(int width, int height) => InWindow(new(width, height), scene =>
+    {
+        var list = OpenMenuWithFineControls(scene);
+        var slider = Assert.Single(Descendants<HSlider>(list));
+        SwipeUntilShown(scene, list, slider, 1);
+        slider.Value = 10; // The finger lands on the middle, which stands for 50.
+        AssertScrollsFrom(scene, list, slider);
+        Assert.Equal(10, slider.Value);
+
+        SwipeUntilShown(scene, list, slider, 1);
+        var scrolled = list.ScrollVertical;
+        Swipe(scene, Middle(slider), slider.GetGlobalTransformWithCanvas() * new Vector2(slider.Size.X * .9f, slider.Size.Y / 2));
+        Assert.InRange(slider.Value, 75, 100);
+        Assert.Equal(scrolled, list.ScrollVertical);
+        Tap(scene, slider.GetGlobalTransformWithCanvas() * new Vector2(slider.Size.X * .2f, slider.Size.Y / 2));
+        Assert.InRange(slider.Value, 5, 35);
+    });
+
+    /// <summary>A swipe that begins on the depth field scrolls the menu and leaves the field alone; a tap starts writing in it. failure:
+    /// a swipe brings up the phone's keyboard over the menu.</summary>
+    [Theory]
+    [InlineData(412, 915)]
+    [InlineData(915, 412)]
+    public void ASwipeFromTheDepthFieldScrollsAndOnlyATapWritesInIt(int width, int height) => InWindow(new(width, height), scene =>
+    {
+        var list = OpenMenuWithFineControls(scene);
+        var field = Assert.IsType<SpinBox>(Named(scene, "LayerDepth")).GetLineEdit();
+        SwipeUntilShown(scene, list, field, -1);
+        AssertScrollsFrom(scene, list, field);
+        Assert.False(field.HasFocus());
+
+        SwipeUntilShown(scene, list, field, -1);
+        Tap(scene, Middle(field));
+        Assert.True(field.HasFocus());
+    });
+
+    private ScrollContainer OpenMenu(Workshop scene)
+    {
+        Tap(scene, Middle(Named(scene, WorkshopUiControlBoundary.NodeName(WorkshopUiControl.Menu))));
+        return Assert.Single(Descendants<ScrollContainer>(Named(scene, "WorkshopMenu")));
+    }
+    private ScrollContainer OpenMenuWithFineControls(Workshop scene)
+    {
+        var list = OpenMenu(scene);
+        var fine = MenuButton(list, "Fine rotate");
+        SwipeUntilShown(scene, list, fine, -1);
+        Tap(scene, Middle(fine));
+        return list;
+    }
+    private static Button MenuButton(Control list, string label) => Assert.Single(Descendants<Button>(list), button => Label(button) == label);
+
+    /// <summary>One of the two directions has room, whatever the list shows now.</summary>
+    private void AssertScrollsFrom(Workshop scene, ScrollContainer list, Control control)
+    {
+        var (before, from) = (list.ScrollVertical, Middle(control));
+        Swipe(scene, from, from + new Vector2(0, before > 100 ? 60 : -60));
+        Assert.NotEqual(before, list.ScrollVertical);
+    }
+
+    private static bool HasChosen(Workshop scene) =>
+        Descendants<Button>(scene).Single(button => Label(button) == "Cancel / deselect").IsVisibleInTree();
     /// <summary>What a button says; a pictogram keeps its words beside it.</summary>
     private static string Label(Button button) => button.HasMeta("action_label") ? button.GetMeta("action_label").AsString() : button.Text;
     private static bool Shows(Control list, Control row) => list.GetGlobalRect().Encloses(row.GetGlobalRect());
+    private static Button MiddleButton(Control list)
+    {
+        var shown = Descendants<Button>(list).Where(button => button.IsVisibleInTree() && Shows(list, button)).ToArray();
+        return shown[shown.Length / 2];
+    }
 
-    /// <summary>Swipes from the middle of a shown button, one after another as a player does, until the wanted one is in the list's
+    /// <summary>Swipes from the middle of a shown button, one after another as a player does, until the wanted control is in the list's
     /// window.</summary>
-    private void SwipeUntilShown(Workshop scene, Control list, Button wanted, int direction)
+    private void SwipeUntilShown(Workshop scene, Control list, Control wanted, int direction)
     {
         var swipes = 0;
         while (!Shows(list, wanted))
         {
-            Assert.True(++swipes <= 40, $"40 swipes did not bring {Label(wanted)} into the list");
-            var shown = Descendants<Button>(list).Where(button => button.IsVisibleInTree() && Shows(list, button)).ToArray();
-            var from = Middle(shown[shown.Length / 2]);
+            Assert.True(++swipes <= 40, $"40 swipes did not bring {wanted.Name} into the list");
+            var from = Middle(MiddleButton(list));
             Swipe(scene, from, from + new Vector2(0, direction * 200));
         }
     }
@@ -137,19 +252,31 @@ public sealed partial class PalettePlacementTests
         scene._Process(0);
         godot.Engine.Iteration();
     }
+    /// <summary>Whether the list moves by itself within the next frames.</summary>
+    private bool Moves(ScrollContainer list)
+    {
+        var before = list.ScrollVertical;
+        for (var frame = 0; frame < 30 && list.ScrollVertical == before; frame++) godot.Engine.Iteration();
+        return list.ScrollVertical != before;
+    }
     private void Tap(Workshop scene, Vector2 at)
     {
         Touch(at, true);
         Touch(at, false);
         Frame(scene);
     }
-    private void Swipe(Workshop scene, Vector2 from, Vector2 to)
+    /// <summary>A flung finger moves over several frames, so the list knows its speed and glides on after it.</summary>
+    private void Swipe(Workshop scene, Vector2 from, Vector2 to, bool flung = false)
     {
         Touch(from, true);
         const int steps = 12;
-        for (var step = 1; step <= steps; step++) Drag(from.Lerp(to, (step - 1f) / steps), from.Lerp(to, (float)step / steps));
+        for (var step = 1; step <= steps; step++)
+        {
+            Drag(from.Lerp(to, (step - 1f) / steps), from.Lerp(to, (float)step / steps));
+            if (flung) godot.Engine.Iteration();
+        }
         Touch(to, false);
-        Frame(scene);
+        if (!flung) Frame(scene);
     }
 
     // Fingers arrive in window pixels; the page's units come from the window's stretch.

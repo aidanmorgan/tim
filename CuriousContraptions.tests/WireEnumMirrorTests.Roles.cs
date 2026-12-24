@@ -197,6 +197,7 @@ public sealed partial class WireEnumMirrorTests
         "CuriousContraptions.Simulation.Rows.WakeCause",
         "CuriousContraptions.Simulation.SpatialTree",
         "CuriousContraptions.Simulation.WorkshopConstraintSolver.RollingSupport",
+        "CuriousContraptions.SwipeList.Finger",
         "CuriousContraptions.WorkshopUiControl",
         "CuriousContraptions.WorkshopVisualBinding.MaterialUse",
     ];
