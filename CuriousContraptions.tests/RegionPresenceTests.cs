@@ -34,7 +34,8 @@ public sealed class RegionPresenceTests
             var scene = new LawScene(bench: false);
             var frame = scene.StaticBox(new(0f, 3f, 0f), new(.1f), colliderOffset: new(0f, -2f, 0f));
             var turn = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, tilt);
-            const float half = .32f;
+            // A sensor of this size is admitted only with bodies up to 0.57 m across.
+            const float half = .25f;
             // How far below its centre the turned body reaches.
             var reach = half * (MathF.Cos(tilt) + MathF.Sin(tilt));
             var at = new Vector3(.03f, 3f + .55f + gap + (tilt == 0f ? half : reach), 0f);
@@ -52,23 +53,23 @@ public sealed class RegionPresenceTests
         }
     }
 
-    /// <summary>A sleeve 0.4 to 2.8 mm clear of a sensor's four 24 m edges, more length than one question can prove clear, is not in the
-    /// sensor; the same sleeve 60 mm in is. Its hole narrows below the sensor to the sensor's own reach, so it cannot be cleared as a
-    /// body in a hole. Defect: an undecided question read as presence → a goal is met from outside its volume.</summary>
+    /// <summary>A 1 m sensor counts a 0.57 m cube that reaches 20 mm in, and a scene with a 0.58 m cube is refused: dividing either
+    /// surface to the 10 mm a sensor may miss would then take more points than one question has. Defect: such a pair admitted → a goal
+    /// can miss a body that is plainly in it.</summary>
     [Theory]
-    [InlineData(0f, false)]
-    [InlineData(-.06f, true)]
-    public void ASensorDoesNotCountABodyItCannotPlaceInside(float shift, bool present)
+    [InlineData(.285f, true)]
+    [InlineData(.29f, false)]
+    public void ASensorIsAdmittedOnlyWithBodiesItCanAnswerFor(float half, bool admitted)
     {
         var scene = new LawScene(bench: false);
-        var frame = scene.StaticBox(Vector3.Zero, new(.1f));
-        var narrowest = .5f * MathF.Sqrt(2f) + shift;
-        var sleeve = scene.DynamicHollow(ColliderShapeKind.Frustum, Vector3.Zero, Quaternion.Identity, narrowest + .1f,
-            new(.1f, 16f, narrowest + .0032f + .1f), LawMaterial.Domino, 1f, new(86f, 1f, 86f));
-        var sensor = scene.Residence(frame, new(BodyTargetKind.AllDynamic, default), Vector3.Zero, new(-.5f, -12f, -.5f),
-            new(.5f, 12f, .5f), 2f, .02f, ResidenceOccupancy.ShapeOverlap);
-        var end = scene.Admit().Step(1);
-        Assert.Equal(present, end.Interactions.Capture(new(sensor, sleeve)).Residence.Phase != ResidencePhase.Outside);
+        var frame = scene.StaticBox(new(0f, -3f, 0f), new(.1f));
+        var body = scene.Box(new(.5f + half - .02f, 3f, 0f), new(half), 1f, LawMaterial.Domino, gravity: 0f);
+        var sensor = scene.Residence(frame, new(BodyTargetKind.AllDynamic, default), new(0f, 6f, 0f), new(-.5f), new(.5f), 2f, .02f,
+            ResidenceOccupancy.ShapeOverlap);
+        if (admitted)
+            Assert.NotEqual(ResidencePhase.Outside, scene.Admit().Step(1).Interactions.Capture(new(sensor, body)).Residence.Phase);
+        else
+            Assert.Equal(AdmissionRefusal.ResidenceRegionTooLarge, Assert.Throws<AdmissionRefusedException>(() => scene.Admit()).Reason);
     }
 
     public enum Rest { AgainstTheWall, NearTheExit }

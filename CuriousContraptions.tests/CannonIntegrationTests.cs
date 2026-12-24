@@ -138,6 +138,49 @@ public sealed class CannonIntegrationTests
         Assert.True(points.Max() <= 5_000, $"{points.Max()} points in tick {points.IndexOf(points.Max()) + 1}, {points[^1]} at rest");
     }
 
+    /// <summary>A powered cannon stands upright and leans 15° out of the bench's plane; a clock asks it for a shot every 4 s. A Tennis ball
+    /// of 0.34 m, dropped from above, comes to rest in the barrel and reads seated for the second before the first request. That request
+    /// fires it: half a second later it is farther up the barrel's line than the 1.2 m muzzle. The next request, at 8 s, finds an empty
+    /// barrel. No tick of its landing and rest takes more than a small part of its time in surface points. Defect: the whole chamber surface
+    /// searched beside the ball as it lands → many ticks' time in one tick, and the Run stops before the first shot.</summary>
+    [Fact]
+    public async Task ABallThatLandsInALeaningBarrelSeatsAndIsFired()
+    {
+        const int request = 4 * 120;
+        var leaning = Quaternion.CreateFromAxisAngle(Vector3.UnitX, 15f * MathF.PI / 180f) *
+            Quaternion.CreateFromAxisAngle(Vector3.UnitZ, MathF.PI / 2f);
+        var breech = new Vector3(0f, 1.6f, -3f);
+        IWorkshopInstance Set(string part, ulong id, Vector3 at, Quaternion turn, params (string Name, float Value)[] settings) =>
+            WorkshopInput.Generic(RuntimeTestServices.Bundle, new(part), new(id), at.X, at.Y, at.Z, turn.X, turn.Y, turn.Z, turn.W,
+                new InstanceParameterCollection([.. InstanceParameterCollection.Defaults(new(part)).Select(pair => new KeyValuePair<ParameterId, float>(
+                    pair.Key, settings.Where(setting => setting.Name == pair.Key.Value).Select(setting => setting.Value).DefaultIfEmpty(pair.Value).Single()))]));
+        var construction = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(), new(
+            Set("cannon", 1, breech, leaning, ("charge_power", 80f)),
+            Set("tennis", 2, new(0f, 4.5f, -2.6f), Quaternion.Identity, ("radius", .34f), ("bounce", 0f)),
+            PlacedParts.Clock(new(3), -4f, 3f, -1f, 0f, 0f, 0f, 1f, 4f), PlacedParts.Battery(new(4), -4f, .6f, -3f)), Connections: new(
+            new(new(4), new PortId("Supply"), new(1), new PortId("PowerIn"), WorkshopConnectionDomain.Electrical),
+            new(new(4), new PortId("Supply"), new(3), new PortId("PowerIn"), WorkshopConnectionDomain.Electrical),
+            new(new(3), new PortId("ActivationOut"), new(1), new PortId("ActivationIn"), WorkshopConnectionDomain.Activation)));
+        // The physics alone, up to the first request: a Run does not report its work.
+        var points = new List<long>();
+        SpatialQueryTests.StepFixture(WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction, new(1, 2)),
+            request, (_, diagnostics, _) => points.Add(diagnostics.RegionPoints + diagnostics.ExitSweepPoints));
+        Assert.True(points.Max() <= 5_000, $"{points.Max()} points in tick {points.IndexOf(points.Max()) + 1}");
+
+        await using var h = await WorkshopIntegrationHarness.Running(construction);
+        await h.Advance(request - 120);
+        foreach (var read in await h.Advance(119)) Assert.Equal(ChamberPhase.Seated, read.ChamberRegions[0].Phase);
+        Assert.Equal(0u, h.Committed.FiniteWorkActuators[0].OccurrenceCount);
+        await h.Advance(61);
+        Assert.Equal((1u, new GpuBodyId(2)), (h.Committed.FiniteWorkActuators[0].OccurrenceCount, h.Committed.FiniteWorkActuators[0].LastPayload));
+        Assert.True(h.Committed.Bodies.TryGet(new(2), out var ball));
+        var at = new Vector3(ball.Body.Cell.X + ball.Body.Local.X, ball.Body.Cell.Y + ball.Body.Local.Y, ball.Body.Cell.Z + ball.Body.Local.Z) / 16f;
+        var along = Vector3.Dot(at - breech, Vector3.Transform(Vector3.UnitX, leaning));
+        Assert.True(along > 1.2f, $"{along} m up the barrel's line half a second after the shot");
+        await h.Advance(request);
+        Assert.Equal((1u, FiniteWorkRequestResult.Empty), (h.Committed.FiniteWorkActuators[0].OccurrenceCount, h.Committed.FiniteWorkActuators[0].LastResult));
+    }
+
     /// <summary>A Weight, small to as large as the chamber admits, put into a cannon raised to 60° slides against the barrel's lower wall
     /// and reads seated in every tick of its second second, on under a small part of a tick's surface points. At 90° it stands where it
     /// was put, 20 mm off the axis. Defect: a load that touches the wall, 1 mm from the limit of the chamber, taken for one that sticks

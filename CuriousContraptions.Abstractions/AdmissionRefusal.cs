@@ -188,6 +188,10 @@ public enum AdmissionRefusal : byte
     /// <summary>A shaft-paid supply source whose efficiency η lies outside (0, 1] (S5): it would deliver more than its shaft gave up,
     /// or nothing.</summary>
     ShaftSourceEfficiencyOutsideRange = 68,
+
+    /// <summary>A shape-overlap residence sensor and a body it can count whose surfaces are both too large for one region question
+    /// (Physics Core §3.3): the sensor could miss a real overlap, and no one would see why.</summary>
+    ResidenceRegionTooLarge = 69,
 }
 
 /// <summary>Admission's typed refusal: the declaration is refused before any state changes, with its <see cref="AdmissionRefusal"/>.

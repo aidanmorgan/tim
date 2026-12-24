@@ -101,13 +101,18 @@ deferred: []
 - **A load near the wall of a hole it passes through** was refused: a Weight entering the Straight pipe 20 mm from its wall, and a 0.42 m cylinder through a 0.48 m bore. The same farthest reach decides these: a solid that stays inside the hole's radius is clear.
 - **A sensor counted a body whose overlap was unresolved.** It now counts only a body found to overlap, as a chamber does.
 
-**A region question at the limit.** When an undecided piece is wider than 10 mm, a real overlap that deep may have been missed. A sensor then does not count the body, and a chamber reads `GeometryUnresolved` and refuses the shot. No shipped part got there: 2,000 random poses of every solid of every shipped dynamic part, at the ends of each setting's range, against the Toy cannon's chamber and every shipped sensor gave no unresolved answer. The test needs a 24 m sensor, and there even an overlap of 20 mm stays unresolved.
+**A region question at the limit.** When an undecided piece is wider than 10 mm, a real overlap that deep may have been missed, and a chamber reads `GeometryUnresolved` and refuses the shot. The limit as a size:
+- A ball is always decided. So is any body when it or the region is at most a cube of 0.57 m a side, or another shape that takes as few points. An overlap missed there is less than 10 mm deep.
+- When both are larger, a sensor could miss a body without a sign. Admission refuses that pair with `ResidenceRegionTooLarge`. The size is a worst case: most larger pairs would be decided too.
+- No shipped part asks a sensor this question. The one shipped sensor, the Receiver's, checks whether a ball's centre is inside. In the probe, 2,000 random poses of every solid of every shipped dynamic part, at the ends of each setting's range, against the Toy cannon's chamber and against the Receiver's box, which is harder than its real rule, gave no unresolved answer.
 
 **Shots.** Every shipped dynamic part, at the ends of each setting's range (a Weight at eight masses), was put into the Toy cannon at 0°, 60° and 90° before this change. No chamber and no shot read unresolved: every load, while seated, had a clear way out, and those still seated when the shot was asked for were fired. The others were the wrong size, jammed across the barrel, or balloons that floated out first.
 
 **Measured** (native Debug, loaded Mac): a Weight of 2.9 to 5.2 kg dropped into a barrel takes a median of 1.1 to 1.8 ms a tick at 90°, and 1.5 to 6.3 ms at 60°, where it jams across the barrel. The medians before this change were the same within the spread between runs, so the review's estimate of up to 470,000 points a question was not reproduced in play. Single ticks of 30 to 240 ms occurred before and after. Two runs of the same work had them at different ticks, so they look like load on the Mac; that was not proved.
 
-**Tests.** Seen failing first: the exact touch, the posts at 0.4 and 0.8 rad, the four holes, and the sensor beside the sleeve. The farthest-reach and Weight rows were written with the fix and not run against the old code; they guard the new answer.
+**A cannon that leans out of the bench's plane.** On the live build this machine (a Battery, a Repeating clock, the cannon and a 0.34 m Tennis ball) stopped with "Capacity" in 6 of 6 browser runs, at 0.97 to 0.98 s, as the ball landed. Natively, without the clock's signals, the unrepaired simulation fell more than 100 ms behind at 0.98 to 1.04 s in 3 of 3 runs, and the repaired one never did in 3. Over 208 cases (five loads of balls and three of Weights, 13 attitudes, two starting places, 2 s each) 115 fell that far behind before and none after. Which of the repairs above cures this machine was not separated. The repaired browser build has not been tried yet.
+
+**Tests.** Seen failing first: the exact touch, the posts at 0.4 and 0.8 rad, the four holes, and the sensor with a body too large for it, which was admitted. The farthest-reach and Weight rows were written with the fix and not run against the old code; they guard the new answer.
 
 | Row | Proof |
 | :-- | :-- |
@@ -115,8 +120,9 @@ deferred: []
 | A cylinder, tube, cone, ring and arc in any attitude is contained by its farthest material, within 1 mm | `MaterialSweepTests.ASolidIsContainedByItsFarthestMaterial` |
 | A parallel post 2 and 10 mm off is cleared on whichever side it stands | `MaterialSweepTests.AParallelCylinderIsClearedOnWhicheverSideItStands` |
 | A cylinder and a ring pass a tube's and a cone's hole 2 and 20 mm from its wall | `MaterialSweepTests.ABodyBesideTheWallOfAHoleItPassesThroughIsClear` |
-| A sensor does not count a body it cannot place inside | `RegionPresenceTests.ASensorDoesNotCountABodyItCannotPlaceInside` |
+| A 1 m sensor counts a 0.57 m cube, and is refused with a 0.58 m one | `RegionPresenceTests.ASensorIsAdmittedOnlyWithBodiesItCanAnswerFor` |
 | A Weight against the wall of a barrel at 60°, and standing in one at 90°, reads seated | `CannonIntegrationTests.AWeightAgainstTheBarrelsWallIsSeated` |
+| A 0.34 m Tennis ball that lands in a barrel leaning 15° out of the bench's plane seats, is fired by the clock at 4 s, and the request at 8 s finds the barrel empty | `CannonIntegrationTests.ABallThatLandsInALeaningBarrelSeatsAndIsFired` |
 | An unresolved occupancy reads Obstructed before Uncharged or Ambiguous, and after Busy. The staged body is now a sleeve, because the seat test leaves nothing unresolved | `FiniteWorkResponseTests`, `FiniteWorkActuatorRowTests` |
 
 **What a player sees.** A shot into a pipe or past a post is no longer refused for passing close to it.

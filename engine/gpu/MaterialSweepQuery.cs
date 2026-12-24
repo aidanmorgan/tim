@@ -61,7 +61,7 @@ public sealed class MaterialSweepQuery
         if (Apart(moving, obstacle, translation) || InHole(moving, obstacle, translation) || InHole(obstacle, moving, -translation))
             return MaterialQueryResult.Clear;
         if (CentreMeets(moving, obstacle, translation) || CentreMeets(obstacle, moving, -translation)) return MaterialQueryResult.Intersecting;
-        return SurfaceArea(moving) <= SurfaceArea(obstacle)
+        return PointsToGraze(moving) <= PointsToGraze(obstacle)
             ? Boundary(moving, obstacle, translation, out depth)
             : Boundary(obstacle, moving, -translation, out depth);
     }
@@ -185,16 +185,30 @@ public sealed class MaterialSweepQuery
         return false;
     }
 
-    /// <summary>A size that ranks two surfaces for division: the sum of the patches' greatest lengths along u times along v.</summary>
-    private static float SurfaceArea(HollowPartner solid)
+    /// <summary>Whether two finite solids at rest are answered in every position: one of them is a sphere, or the centres of both solids'
+    /// patches and the division of the solid that takes fewer points fit in one question.</summary>
+    public static bool AlwaysAnswers(HollowPartner first, HollowPartner second)
     {
-        var area = 0f;
+        var divided = Math.Min(PointsToGraze(first), PointsToGraze(second));
+        return divided == 0 || divided + MaterialSurface.Count(first) + MaterialSurface.Count(second) <= PointLimit;
+    }
+
+    /// <summary>The most points a solid's surface takes before no undecided piece of it reaches wider than <see cref="GrazeMetres"/>; none
+    /// for a sphere, which its centre decides. The solid of a pair that takes fewer is divided.</summary>
+    private static long PointsToGraze(HollowPartner solid)
+    {
+        if (solid.Shape == ColliderShapeKind.Sphere) return 0;
+        var points = 0L;
         for (var face = 0; face < MaterialSurface.Count(solid); face++)
         {
-            var lengths = new MaterialSurface(solid, face).DerivativeBounds;
-            area += lengths.X * lengths.Y;
+            var extent = .5f * new Vector3(new MaterialSurface(solid, face).DerivativeBounds, 0f);
+            for (var pieces = 1L; Radius(extent) > GrazeMetres; pieces *= 2)
+            {
+                points += pieces;
+                extent = extent.X >= extent.Y ? extent with { X = .5f * extent.X } : extent with { Y = .5f * extent.Y };
+            }
         }
-        return area;
+        return points;
     }
 
     /// <summary>Whether any point of the source's surface meets the target along the translation. One surface decides the pair: solids that
