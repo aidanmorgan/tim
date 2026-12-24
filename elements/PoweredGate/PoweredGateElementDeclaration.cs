@@ -36,7 +36,7 @@ public sealed class PoweredGateElementDeclaration : ISliderElement, ISupplyEleme
 
     public IReadOnlyList<PortDescriptor> Ports =>
     [
-        new(PowerIn, SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("PowerIn"), null, new Vector3(0f, 1.65f, .92f), Vector3.UnitZ)
+        new(PowerIn, SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("Power in"), null, new Vector3(0f, 1.65f, .92f), Vector3.UnitZ)
     ];
 
     /// <summary>The frame and the blade both take the gate's documented contact material (CAT-051 §2): restitution 0.1, friction 0.3,

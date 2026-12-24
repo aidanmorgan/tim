@@ -30,15 +30,15 @@ public sealed class DelayBoxElementDeclaration : ISignalElement, ISceneGeometryE
         ScenePath: "res://elements/DelayBox/delay.tscn",
         Parameters:
         [
-            new("delay_seconds", ParameterUnit.Second, ParameterKind.Real, Minimum: 0.1f, Maximum: 12f, Default: 1f, Options: [])
+            new("delay_seconds", "Delay", ParameterUnit.Second, ParameterKind.Real, Minimum: 0.1f, Maximum: 12f, Default: 1f, Options: [])
         ]);
 
     public ElementFootprint Footprint => new(Bodies: 1, MovingBodies: 0, PrismaticConstraints: 0, RevoluteConstraints: 0);
 
     public IReadOnlyList<PortDescriptor> Ports =>
     [
-        new(ActivationIn, SimulationDomain.Signal, PortDirection.Input, PortRole.ActivationIn, new("ActivationIn"), PortSignalKind.Pulse, new Vector3(-.72f, 0f, 0f), -Vector3.UnitX),
-        new(ActivationOut, SimulationDomain.Signal, PortDirection.Output, PortRole.ActivationOut, new("ActivationOut"), PortSignalKind.Pulse, new Vector3(.72f, 0f, 0f), Vector3.UnitX)
+        new(ActivationIn, SimulationDomain.Signal, PortDirection.Input, PortRole.ActivationIn, new("Start"), PortSignalKind.Pulse, new Vector3(-.72f, 0f, 0f), -Vector3.UnitX),
+        new(ActivationOut, SimulationDomain.Signal, PortDirection.Output, PortRole.ActivationOut, new("Signal out"), PortSignalKind.Pulse, new Vector3(.72f, 0f, 0f), Vector3.UnitX)
     ];
 
     public IReadOnlyList<SceneBodyGeometry> SceneBodies =>

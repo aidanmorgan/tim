@@ -799,7 +799,7 @@ public partial class Workshop : Node3D
             var result = await World.RunWorkshop();
             if (_workshopUiRemoved) return;
             if (!result.Applicable) return;
-            if (result.Result.Outcome != WorkshopCommandOutcome.Applied) { _status.Text = $"Run rejected: {result.Result.Reason}"; return; }
+            if (result.Result.Outcome != WorkshopCommandOutcome.Applied) { _status.Text = WorkshopRejectionWords.Of(result.Result.Reason); return; }
             _inRun = true;
             WorkshopIcons.Apply(_run, "■  Back to building");
             _state.Text = "MACHINE RUNNING";
@@ -828,7 +828,7 @@ public partial class Workshop : Node3D
             try
             {
                 var cancelled = await World.CancelPendingWorkshop();
-                if (!_workshopUiRemoved && cancelled.Applicable) _status.Text = $"Cancel outcome: {cancelled.Result.Outcome}. The original request remains tracked.";
+                if (!_workshopUiRemoved && cancelled.Applicable) _status.Text = WorkshopRejectionWords.OfCancel(cancelled.Result);
             }
             catch (Exception error) { var failure = WorkshopUiFailure.Report(error, Diagnostics); if (!_workshopUiRemoved) _status.Text = failure; }
             finally { _cancelPending = false; }
@@ -840,7 +840,7 @@ public partial class Workshop : Node3D
             var result = await World.ResetWorkshop();
             if (_workshopUiRemoved) return;
             if (!result.Applicable) return;
-            if (result.Result.Outcome != WorkshopCommandOutcome.Applied) { _status.Text = $"Reset rejected: {result.Result.Reason}"; return; }
+            if (result.Result.Outcome != WorkshopCommandOutcome.Applied) { _status.Text = WorkshopRejectionWords.Of(result.Result.Reason); return; }
             ResetUiAnimations(); _inRun = false; SetBuildUi();
         }
         catch (Exception error) { var failure = WorkshopUiFailure.Report(error, Diagnostics); if (!_workshopUiRemoved) _status.Text = failure; }
@@ -878,7 +878,7 @@ public partial class Workshop : Node3D
         {
             WorkshopSimulationPhase.Paused => "Paused. Step advances one tick; Resume continues from here.",
             WorkshopSimulationPhase.Completed => $"{World.Construction.Settings.RunLength.Seconds:0.##} s elapsed. Reset to build again.",
-            WorkshopSimulationPhase.Faulted => World.WorkshopFault ?? "The GPU simulation stopped. Reset to retry.",
+            WorkshopSimulationPhase.Faulted => WorkshopRejectionWords.Stopped(World.AuthorityFault),
             _ => "Reset restores the starting arrangement."
         };
     }
@@ -887,7 +887,7 @@ public partial class Workshop : Node3D
     {
         WorkshopIcons.Apply(_run, "▶  Run machine");
         RefreshRecoveryControls();
-        _state.Text = _gpuPending ? "GPU PENDING" : "BUILD MODE";
+        _state.Text = _gpuPending ? "ONE MOMENT" :"BUILD MODE";
         _precision.Editable = !_gpuPending;
         _friction.Disabled = true;
         _status.Text = "Choose a part. Arrows move; rings rotate.";
@@ -903,8 +903,8 @@ public partial class Workshop : Node3D
         _displayedTransportState = transport;
         if (transport is WorkshopTransportState.Indeterminate or WorkshopTransportState.RecoveryBlocked)
         {
-            _state.Text = transport == WorkshopTransportState.Indeterminate ? "OPERATION INDETERMINATE" : "RECOVERY BLOCKED";
-            _status.Text = "Worker session retired. Reload the page; unacknowledged commands were not assumed rolled back.";
+            _state.Text = "DISCONNECTED";
+            _status.Text = "The machine no longer answers. Reload the page. Your last change may be lost.";
             return;
         }
         if (transport == WorkshopTransportState.TimedOut)

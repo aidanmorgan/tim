@@ -357,7 +357,7 @@ public sealed partial class SupplyDemandTests
     public void AStandingDrawNamesOnePositiveWattParameterAndAConsumerDeclaresAtMostOne()
     {
         var battery = TestBundle.Entry(new PartId("battery"));
-        ParameterDescriptor Watt(string key, float minimum) => new(key, ParameterUnit.Watt, ParameterKind.Real, Minimum: minimum,
+        ParameterDescriptor Watt(string key, float minimum) => new(key, key, ParameterUnit.Watt,ParameterKind.Real, Minimum: minimum,
             Maximum: 50f, Default: 20f, Options: [], EditorPolicy: ParameterEditorPolicy.Clamp);
         IReadOnlyList<BundleError> Validate(params SupplyTarget[] targets) => SupplyBundleValidation.Validate(battery with
         {

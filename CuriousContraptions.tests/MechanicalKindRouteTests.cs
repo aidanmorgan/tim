@@ -470,11 +470,11 @@ public sealed class MechanicalKindRouteTests
     };
 
     private static ParameterDescriptor Real(string key, ParameterUnit unit, float minimum, float maximum, float value) =>
-        new(key, unit, ParameterKind.Real, minimum, maximum, value, []);
+        new(key, key.Replace('_', ' '), unit, ParameterKind.Real, minimum, maximum, value, []);
 
     /// <summary>The package's parameter <paramref name="key"/> copied as g4, so its unit, range and edit policy fit the field.</summary>
     private static ParameterDescriptor Renamed(BundleEntry entry, string key) =>
-        entry.Metadata.Parameters.Single(parameter => parameter.Key == key) with { Key = "g4" };
+        entry.Metadata.Parameters.Single(parameter => parameter.Key == key) with { Key = "g4", Label = "Renamed" };
 
     private static BundleEntry WithParameters(BundleEntry entry, params ParameterDescriptor[] added) =>
         entry with { Metadata = entry.Metadata with { Parameters = [.. entry.Metadata.Parameters, .. added] } };

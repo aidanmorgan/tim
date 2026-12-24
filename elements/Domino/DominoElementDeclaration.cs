@@ -27,7 +27,7 @@ public sealed class DominoElementDeclaration : IMechanicalElement, ISignalElemen
 
     public IReadOnlyList<PortDescriptor> Ports =>
     [
-        new(ActivationOut, SimulationDomain.Signal, PortDirection.Output, PortRole.ActivationOut, new("ActivationOut"), PortSignalKind.Pulse, new Vector3(0f, .55f, 0f), Vector3.UnitY)
+        new(ActivationOut, SimulationDomain.Signal, PortDirection.Output, PortRole.ActivationOut, new("Signal out"), PortSignalKind.Pulse, new Vector3(0f, .55f, 0f), Vector3.UnitY)
     ];
 
     public IReadOnlyList<SceneBodyGeometry> SceneBodies =>

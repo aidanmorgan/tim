@@ -108,9 +108,9 @@ public sealed class PressurePlateTests(NativeSceneFixture godot)
     {
         // Story 9R.5 D4: ActivationOut (a level) is listed before Supply, as on the latch, so the drawer keeps the Supply row.
         Assert.Equal(
-            [new WorkshopPort(new PortId("PowerIn"), PortRole.PowerIn, new("PowerIn"), WorkshopConnectionDomain.Electrical, WorkshopPortDirection.Input, null, new(-1.18f, -.08f, 0f)),
-             new WorkshopPort(new PortId("ActivationOut"), PortRole.ActivationOut, new("ActivationOut"), WorkshopConnectionDomain.Activation, WorkshopPortDirection.Output, WorkshopSignalKind.Level, new(0f, -.08f, 1.18f)),
-             new WorkshopPort(new PortId("Supply"), PortRole.Supply, new("Supply"), WorkshopConnectionDomain.Electrical, WorkshopPortDirection.Output, null, new(1.18f, -.08f, 0f))],
+            [new WorkshopPort(new PortId("PowerIn"), PortRole.PowerIn, new("Power in"), WorkshopConnectionDomain.Electrical, WorkshopPortDirection.Input, null, new(-1.18f, -.08f, 0f)),
+             new WorkshopPort(new PortId("ActivationOut"), PortRole.ActivationOut, new("Signal out"), WorkshopConnectionDomain.Activation, WorkshopPortDirection.Output, WorkshopSignalKind.Level, new(0f, -.08f, 1.18f)),
+             new WorkshopPort(new PortId("Supply"), PortRole.Supply, new("Power out"), WorkshopConnectionDomain.Electrical, WorkshopPortDirection.Output, null, new(1.18f, -.08f, 0f))],
             DeclaredPorts.Current.Of(new PartId("pressure_plate")).ToArray());
         Assert.Equal(new Vector3(-1.18f, -0.08f, 0f), DeclaredPorts.Current.LocalPosition(new PartId("pressure_plate"), new PortId("PowerIn")));
         Assert.Equal(new Vector3(1.18f, -0.08f, 0f), DeclaredPorts.Current.LocalPosition(new PartId("pressure_plate"), new PortId("Supply")));

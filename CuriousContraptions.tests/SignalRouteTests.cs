@@ -3348,7 +3348,7 @@ public sealed class SignalRouteTests
         const string unused = "fixture_parameter";
         var isolated = entry with
         {
-            Metadata = entry.Metadata with { Parameters = [.. entry.Metadata.Parameters, new(unused, ParameterUnit.Second, ParameterKind.Real, .1f, 2f, 1f, [])] },
+            Metadata = entry.Metadata with { Parameters = [.. entry.Metadata.Parameters, new(unused, "Fixture parameter", ParameterUnit.Second, ParameterKind.Real, .1f, 2f, 1f, [])] },
             Mechanical = null, Electrical = null, Ports = [], MaterialBindings = [], ColliderBindings = [], SnapSockets = null,
             Presentation = entry.Presentation with { Bindings = [], Parameters = [], Sizing = null }
         };
@@ -3375,8 +3375,8 @@ public sealed class SignalRouteTests
         var fixture = original with
         {
             Metadata = original.Metadata with { Id = part.Value, PaletteOrder = 500,
-                Parameters = [new("fast_seconds", ParameterUnit.Second, ParameterKind.Real, .1f, 2f, .1f, []),
-                    new("slow_seconds", ParameterUnit.Second, ParameterKind.Real, .1f, 2f, .2f, [])] },
+                Parameters = [new("fast_seconds", "Fast seconds", ParameterUnit.Second, ParameterKind.Real, .1f, 2f, .1f, []),
+                    new("slow_seconds", "Slow seconds", ParameterUnit.Second, ParameterKind.Real, .1f, 2f, .2f, [])] },
             Ports = original.Ports.Where(port => port.Domain == SimulationDomain.Electrical).ToArray(),
             Signal = new(nodes, [Edge(fast), Edge(slow)], []),
             Events = [new(SimulationEventKind.TriggerActivated, fast), new(SimulationEventKind.TriggerActivated, slow), new(SimulationEventKind.MemoryChanged, memory)],

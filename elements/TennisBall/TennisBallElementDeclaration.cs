@@ -13,11 +13,11 @@ public sealed class TennisBallElementDeclaration : ITargetClassElement, ISceneGe
         Description: "A lightweight, high-bounce ball with configurable material.", Color: new(184f / 255f, 219f / 255f, 89f / 255f, 1f),
         PaletteOrder: 64, IconPath: "res://elements/TennisBall/icon.svg", ScenePath: "res://elements/TennisBall/tennis.tscn",
         Parameters: [
-            new("mass", ParameterUnit.Kilogram, ParameterKind.Real, 1f / 1024f, 1024f, .35f, []),
-            new("bounce", ParameterUnit.None, ParameterKind.Real, 0f, 1f, .85f, []),
-            new("radius", ParameterUnit.Metre, ParameterKind.Real, 1f / 16f, 16f, .25f, []),
-            new("buoyancy", ParameterUnit.MetrePerSecondSquared, ParameterKind.Real, 0f, 16f, 0f, []),
-            new("drag", ParameterUnit.InverseSecond, ParameterKind.Real, 0f, .125f, .04f, [])
+            new("mass", "Mass", ParameterUnit.Kilogram, ParameterKind.Real, 1f / 1024f, 1024f, .35f, []),
+            new("bounce", "Bounce", ParameterUnit.None, ParameterKind.Real, 0f, 1f, .85f, []),
+            new("radius", "Radius", ParameterUnit.Metre, ParameterKind.Real, 1f / 16f, 16f, .25f, []),
+            new("buoyancy", "Lift", ParameterUnit.MetrePerSecondSquared, ParameterKind.Real, 0f, 16f, 0f, []),
+            new("drag", "Air drag", ParameterUnit.InverseSecond, ParameterKind.Real, 0f, .125f, .04f, [])
         ]);
 
     public ElementPresentation Presentation => new(.35f, PresentationAxes.None, [], [], [],

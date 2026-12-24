@@ -125,7 +125,7 @@ public partial class Workshop
                 _queuedCuts.Add((epoch, span));
                 _status.Text = "Cut queued. It takes effect on the next physical step.";
             }
-            else _status.Text = "Rope cut refused: " + completion.Result.Reason;
+            else _status.Text = WorkshopRejectionWords.Of(completion.Result.Reason);
             RefreshConnectionChoices();
             return;
         }

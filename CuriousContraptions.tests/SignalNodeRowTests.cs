@@ -24,8 +24,8 @@ public sealed class SignalNodeRowTests
     private static SupplyConnection Feed(string source, string target) =>
         new(new(new(source), SupplyTerminal.Output), new(new(target), SupplyTerminal.PowerIn));
     private static ParameterDescriptor Seconds(string key, float value, float minimum = .01f) =>
-        new(key, ParameterUnit.Second, ParameterKind.Real, minimum, 4f, value, []);
-    private static ParameterDescriptor Target(uint value) => new("target", ParameterUnit.None, ParameterKind.WholeNumber, 1, 100, value, []);
+        new(key, key.Replace('_', ' '), ParameterUnit.Second,ParameterKind.Real, minimum, 4f, value, []);
+    private static ParameterDescriptor Target(uint value) => new("target", "Target", ParameterUnit.None, ParameterKind.WholeNumber, 1, 100, value, []);
     private static PortId Socket(int index) => new($"Socket{index}");
     private static SignalSupplyEdgeDescriptor Edge(string id, string supply, EdgePolarity polarity) => new(new(id), new(supply), polarity);
 
@@ -243,7 +243,7 @@ public sealed class SignalNodeRowTests
             [new SupplyJunctionDescriptor(new("power")), new SupplyConsumerDescriptor(new("button"), []), new SupplyConsumerDescriptor(new("gated"), []),
                 new SupplyContactDescriptor(new("contact"), new ChoiceContactControl(new("mode"), options))],
             [Feed("power", "contact"), Feed("contact", "gated")], ["power", "button"], Seconds("interval", .1f),
-            new ParameterDescriptor("mode", ParameterUnit.None, ParameterKind.Choice, 0, 2, 0, ["Off", "On", "Follow"]));
+            new ParameterDescriptor("mode", "Mode", ParameterUnit.None, ParameterKind.Choice, 0, 2, 0, ["Off", "On", "Follow"]));
     private static readonly ContactOption Off = new("Off", new FixedContactControl(false)), On1 = new("On", new FixedContactControl(true)),
         Follow = new("Follow", new SignalStateContactControl(new("held"), SignalContactState.Latched));
 
@@ -530,7 +530,7 @@ public sealed class SignalNodeRowTests
     public Task AThresholdOnAStandingDrawReadsWhatItWasGranted(float offered, bool alone, bool shared)
     {
         SupplyConsumerDescriptor Coil(string id) => new(new(id), [new SupplyStandingDrawTarget(new($"{id}_demand"))]);
-        ParameterDescriptor Demand(string id) => new($"{id}_demand", ParameterUnit.Watt, ParameterKind.Real, 1f, 50f, 24f, []);
+        ParameterDescriptor Demand(string id) => new($"{id}_demand", $"{id.Replace('_', ' ')} demand", ParameterUnit.Watt, ParameterKind.Real, 1f, 50f, 24f, []);
         var holds = new SignalThresholdDescriptor(new("holds"), new ConsumerGrantObservation(new("coil")), ThresholdSense.AtOrAbove,
             MechanicalValue.Fixed(12f), ThresholdLevel.OfOn(.75f));
         var idle = new SignalThresholdDescriptor(new("idle"), new ConsumerGrantObservation(new("loose")), ThresholdSense.AtOrBelow,
@@ -573,7 +573,7 @@ public sealed class SignalNodeRowTests
         return On(Entry([.. ratings.SelectMany((watts, i) => new[] { Reaches($"full_{i}", i, watts), Reaches($"most_{i}", i, .8f * watts) })], [],
                 [new SupplyJunctionDescriptor(new("power")), .. coils.Select(id => new SupplyConsumerDescriptor(new(id), [new SupplyStandingDrawTarget(new($"{id}_demand"))]))],
                 [.. coils.Select(id => Feed("power", id))], ["power"],
-                [.. coils.Zip(ratings, (id, watts) => new ParameterDescriptor($"{id}_demand", ParameterUnit.Watt, ParameterKind.Real, 1f, 480f, watts, []))]),
+                [.. coils.Zip(ratings, (id, watts) => new ParameterDescriptor($"{id}_demand", $"{id.Replace('_', ' ')} demand", ParameterUnit.Watt, ParameterKind.Real, 1f, 480f, watts, []))]),
             [ElectricalEnable.Enabled], async harness =>
             {
                 await harness.Advance(5);
@@ -627,7 +627,7 @@ public sealed class SignalNodeRowTests
         return Entry([.. all.SelectMany(i => new[] { Reaches($"full_{i}", i, watts), Reaches($"most_{i}", i, .7f * watts) })], [],
             [new SupplyJunctionDescriptor(new("power")), .. all.Select(i => new SupplyConsumerDescriptor(new($"coil_{i}"), [new SupplyStandingDrawTarget(new($"demand_{i}"))]))],
             [.. all.Select(i => Feed("power", $"coil_{i}"))], ["power"],
-            [.. all.Select(i => new ParameterDescriptor($"demand_{i}", ParameterUnit.Watt, ParameterKind.Real, 1f, 50f, watts, []))]);
+            [.. all.Select(i => new ParameterDescriptor($"demand_{i}", $"Demand {i}", ParameterUnit.Watt, ParameterKind.Real, 1f, 50f, watts, []))]);
     }
 
     /// <summary>A brake holds while its 24 W coil is granted at most 5 W, after an assert hold of 0.5 s, and a counter takes the pulse of
@@ -643,7 +643,7 @@ public sealed class SignalNodeRowTests
                     ThresholdLevel.At(MechanicalValue.Fixed(5f)), AssertHold: MechanicalValue.Fixed(.5f), Crossing: EdgePolarity.Falling),
                     new SignalPulseCountDescriptor(new("count"), new("target"))], [Wire("brake", "count", output: SignalTerminal.Crossing)],
                 [new SupplyConsumerDescriptor(new("coil"), [new SupplyStandingDrawTarget(new("coil_demand"))])], [], ["coil"],
-                Target(100), new ParameterDescriptor("coil_demand", ParameterUnit.Watt, ParameterKind.Real, 1f, 50f, 24f, [])),
+                Target(100), new ParameterDescriptor("coil_demand", "Coil demand", ParameterUnit.Watt, ParameterKind.Real, 1f, 50f, 24f, [])),
             [battery], async harness =>
             {
                 var dead = battery == ElectricalEnable.Disabled;

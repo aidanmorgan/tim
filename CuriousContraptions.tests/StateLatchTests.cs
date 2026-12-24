@@ -136,11 +136,11 @@ public sealed class StateLatchTests(NativeSceneFixture godot)
     {
         var ports = DeclaredPorts.Current.Of(new PartId("latch")).ToArray();
         Assert.Equal(
-            [new WorkshopPort(new PortId("SetIn"), PortRole.SetIn, new("SetIn", "res://elements/StateLatch/socket_set.svg"), WorkshopConnectionDomain.Activation, WorkshopPortDirection.Input, WorkshopSignalKind.Pulse, new(-.45f, .72f, 0f)),
-             new WorkshopPort(new PortId("ResetIn"), PortRole.ResetIn, new("ResetIn", "res://elements/StateLatch/socket_reset.svg"), WorkshopConnectionDomain.Activation, WorkshopPortDirection.Input, WorkshopSignalKind.Pulse, new(.45f, .72f, 0f)),
-             new WorkshopPort(new PortId("PowerIn"), PortRole.PowerIn, new("PowerIn"), WorkshopConnectionDomain.Electrical, WorkshopPortDirection.Input, null, new(-.93f, 0f, 0f)),
-             new WorkshopPort(new PortId("ActivationOut"), PortRole.ActivationOut, new("ActivationOut"), WorkshopConnectionDomain.Activation, WorkshopPortDirection.Output, WorkshopSignalKind.Level, new(0f, -.56f, .38f)),
-             new WorkshopPort(new PortId("Supply"), PortRole.Supply, new("Supply"), WorkshopConnectionDomain.Electrical, WorkshopPortDirection.Output, null, new(.93f, 0f, 0f))], ports);
+            [new WorkshopPort(new PortId("SetIn"), PortRole.SetIn, new("Set","res://elements/StateLatch/socket_set.svg"), WorkshopConnectionDomain.Activation, WorkshopPortDirection.Input, WorkshopSignalKind.Pulse, new(-.45f, .72f, 0f)),
+             new WorkshopPort(new PortId("ResetIn"), PortRole.ResetIn, new("Reset","res://elements/StateLatch/socket_reset.svg"), WorkshopConnectionDomain.Activation, WorkshopPortDirection.Input, WorkshopSignalKind.Pulse, new(.45f, .72f, 0f)),
+             new WorkshopPort(new PortId("PowerIn"), PortRole.PowerIn, new("Power in"), WorkshopConnectionDomain.Electrical, WorkshopPortDirection.Input, null, new(-.93f, 0f, 0f)),
+             new WorkshopPort(new PortId("ActivationOut"), PortRole.ActivationOut, new("Signal out"), WorkshopConnectionDomain.Activation, WorkshopPortDirection.Output, WorkshopSignalKind.Level, new(0f, -.56f, .38f)),
+             new WorkshopPort(new PortId("Supply"), PortRole.Supply, new("Power out"), WorkshopConnectionDomain.Electrical, WorkshopPortDirection.Output, null, new(.93f, 0f, 0f))], ports);
         Assert.Equal(2u, (uint)PortRole.SetIn);
         Assert.Equal(3u, (uint)PortRole.ResetIn);
         Assert.Equal(new System.Numerics.Vector3(-0.45f, 0.72f, 0f), DeclaredPorts.Current.LocalPosition(new PartId("latch"), new PortId("SetIn")));

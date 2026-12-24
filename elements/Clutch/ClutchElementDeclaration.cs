@@ -64,22 +64,22 @@ public sealed class ClutchElementDeclaration : IHingeElement, IMechanicalTransmi
         ScenePath: "res://elements/Clutch/clutch.tscn",
         Parameters:
         [
-            new("close_seconds", ParameterUnit.Second, ParameterKind.Real, Minimum: .05f, Maximum: 2f, Default: .2f, Options: [])
+            new("close_seconds", "Time to close", ParameterUnit.Second, ParameterKind.Real, Minimum: .05f, Maximum: 2f, Default: .2f, Options: [])
         ]);
 
     public ElementFootprint Footprint => new(Bodies: 3, MovingBodies: 2, PrismaticConstraints: 0, RevoluteConstraints: 2);
 
     public IReadOnlyList<PortDescriptor> Ports =>
     [
-        new(DriveIn, SimulationDomain.Mechanical, PortDirection.Input, PortRole.DriveIn, new("DriveIn"), null,
+        new(DriveIn, SimulationDomain.Mechanical, PortDirection.Input, PortRole.DriveIn, new("Turning in"), null,
             new Vector3(-.65f, 0f, .55f), Vector3.UnitZ,
             Coordinate: new CoordinateReference(CoordinateKind.Revolute, 0), CoordinatePerRadian: 1f,
             MechanicalRim: new(new(0), new(-.65f, 0f, .495f), Quaternion.Identity, .28f, 1f)),
-        new(Drive, SimulationDomain.Mechanical, PortDirection.Output, PortRole.Drive, new("Drive"), null,
+        new(Drive, SimulationDomain.Mechanical, PortDirection.Output, PortRole.Drive, new("Turning out"), null,
             new Vector3(.65f, 0f, .55f), Vector3.UnitZ,
             Coordinate: new CoordinateReference(CoordinateKind.Revolute, 1), CoordinatePerRadian: 1f,
             MechanicalRim: new(new(0), new(.65f, 0f, .495f), Quaternion.Identity, .28f, 1f)),
-        new(PowerIn, SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("PowerIn"), null,
+        new(PowerIn, SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("Power in"), null,
             new Vector3(0f, -.35f, .5f), Vector3.UnitZ)
     ];
 

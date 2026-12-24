@@ -20,11 +20,11 @@ public sealed class BalloonElementDeclaration : ITargetClassElement, ISceneGeome
         Color: new(237f / 255f, 99f / 255f, 120f / 255f, 1), PaletteOrder: 65,
         IconPath: "res://elements/Balloon/icon.svg", ScenePath: "res://elements/Balloon/balloon.tscn",
         Parameters: [
-            new("mass", ParameterUnit.Kilogram, ParameterKind.Real, .125f, 8, .5f, []),
-            new("bounce", ParameterUnit.None, ParameterKind.Real, 0, 1, .2f, []),
-            new("radius", ParameterUnit.Metre, ParameterKind.Real, .18f, .5f, .36f, []),
-            new("buoyancy", ParameterUnit.MetrePerSecondSquared, ParameterKind.Real, 0, 16, 11.5f, []),
-            new("drag", ParameterUnit.InverseSecond, ParameterKind.Real, 0, 4, .4f, [])
+            new("mass", "Mass", ParameterUnit.Kilogram, ParameterKind.Real, .125f, 8, .5f, []),
+            new("bounce", "Bounce", ParameterUnit.None, ParameterKind.Real, 0, 1, .2f, []),
+            new("radius", "Radius", ParameterUnit.Metre, ParameterKind.Real, .18f, .5f, .36f, []),
+            new("buoyancy", "Lift", ParameterUnit.MetrePerSecondSquared, ParameterKind.Real, 0, 16, 11.5f, []),
+            new("drag", "Air drag", ParameterUnit.InverseSecond, ParameterKind.Real, 0, 4, .4f, [])
         ]);
     public ElementPresentation Presentation => new(.45f, PresentationAxes.None,
         [

@@ -13,8 +13,8 @@ public sealed class MechanicalProductAdmissionTests
         var source = FixtureBake.Entry(new Fixture
         {
             Parameters = [.. Fixture.SpringParameters,
-                new("force", forceUnit, ParameterKind.Real, minimumForce, maximumForce, minimumForce, []),
-                new("speed", ParameterUnit.MetrePerSecond, ParameterKind.Real, .25f, 4f, 1.5f, [])],
+                new("force", "Force", forceUnit, ParameterKind.Real, minimumForce, maximumForce, minimumForce, []),
+                new("speed", "Speed", ParameterUnit.MetrePerSecond, ParameterKind.Real, .25f, 4f, 1.5f, [])],
             Ports = [Fixture.PowerIn],
             Sliders = [Fixture.Slider() with { Drive = Fixture.Drive() with { MaxPower = power } }]
         });
@@ -109,7 +109,7 @@ public sealed class MechanicalProductAdmissionTests
         entry = entry with
         {
             Metadata = entry.Metadata with { Parameters = [.. entry.Metadata.Parameters,
-                new("end", ParameterUnit.Metre, ParameterKind.Real, -.1f, 1f, 1f, [])] },
+                new("end", "End", ParameterUnit.Metre, ParameterKind.Real, -.1f, 1f, 1f, [])] },
             Mechanical = entry.Mechanical with { Sliders = [slider] }, Electrical = null, Ports = []
         };
         Assert.Contains(BundleValidator.Validate([new("fixture", entry)]),
@@ -130,7 +130,7 @@ public sealed class MechanicalProductAdmissionTests
         entry = entry with
         {
             Metadata = entry.Metadata with { Parameters = [.. entry.Metadata.Parameters,
-                new("stroke", ParameterUnit.Metre, ParameterKind.Real, .25f, 3f, 2.4f, [])] },
+                new("stroke", "Stroke", ParameterUnit.Metre, ParameterKind.Real, .25f, 3f, 2.4f, [])] },
             Mechanical = entry.Mechanical with { Sliders = [slider] }
         };
         Assert.Empty(BundleValidator.Validate([new("fixture", entry)]));

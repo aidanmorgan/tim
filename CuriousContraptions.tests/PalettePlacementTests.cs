@@ -441,15 +441,15 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             IEnumerable<Button> Buttons()=>choices.GetChildren().OfType<Button>();
             void Press(string label)=>Assert.Single(Buttons(),button=>button.Text==label).EmitSignal(Button.SignalName.Pressed);
             void SelectSource()=>Assert.Empty(Select(scene,source));
-            SelectSource();Assert.Contains(Buttons(),button=>button.Text=="Connect ActivationOut");Assert.Contains(Buttons(),button=>button.Text=="Connect Supply");var commands=client.EditCount;
-            Press("Connect Supply");Assert.Empty(Target(scene,gate));
+            SelectSource();Assert.Contains(Buttons(),button=>button.Text=="Connect Signal out");Assert.Contains(Buttons(),button=>button.Text=="Connect Power out");var commands=client.EditCount;
+            Press("Connect Power out");Assert.Empty(Target(scene,gate));
             Assert.Single(Buttons());Assert.Empty(Cancel(scene));
             Assert.Equal(commands,client.EditCount);Assert.Empty(scene.World.Construction.Connections);
-            SelectSource();Press("Connect ActivationOut");Assert.Empty(Target(scene,gate));Assert.Empty(Buttons());
-            Assert.Empty(Target(scene,lamp));Press("ActivationOut to ActivationIn");
+            SelectSource();Press("Connect Signal out");Assert.Empty(Target(scene,gate));Assert.Empty(Buttons());
+            Assert.Empty(Target(scene,lamp));Press("Signal out to Signal in");
             Assert.Equal(WorkshopConnectionDomain.Activation,Assert.Single(scene.World.Construction.Connections).Domain);
             Assert.Empty(Undo(scene));Assert.Empty(scene.World.Construction.Connections);
-            SelectSource();Press("Connect Supply");Assert.Empty(Target(scene,gate));Press("Supply to PowerIn");
+            SelectSource();Press("Connect Power out");Assert.Empty(Target(scene,gate));Press("Power out to Power in");
             var link=Assert.Single(scene.World.Construction.Connections);Assert.Equal(WorkshopConnectionDomain.Electrical,link.Domain);Assert.Equal(gate.AuthoredId,link.Target);
             Assert.Empty(Undo(scene));Assert.Empty(scene.World.Construction.Connections);
             Assert.Empty(godot.Errors.Drain());
@@ -532,31 +532,31 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             void ChooseInput()
             {
                 Assert.Empty(Select(scene, battery));
-                Choice("Supply").EmitSignal(Button.SignalName.Pressed);
+                Choice("Power out").EmitSignal(Button.SignalName.Pressed);
                 Assert.Empty(Target(scene, pusher));
             }
             ChooseInput();
             Assert.Equal(3, Buttons().Count());
             Assert.All(Buttons(), button => { Assert.NotNull(button.Icon); Assert.Equal(button.TooltipText, button.AccessibilityName); });
-            Assert.NotSame(Choice("Extend").Icon, Choice("Retract").Icon);
+            Assert.NotSame(Choice("Push out").Icon, Choice("Pull back").Icon);
             var edits = client.EditCount;
             Assert.Empty(Cancel(scene));
             Assert.Equal(edits, client.EditCount);
-            foreach (var (label, id) in new[] { ("Extend", "ExtendIn"), ("Retract", "RetractIn"), ("PowerIn", "PowerIn") })
+            foreach (var (label, id) in new[] { ("Push out", "ExtendIn"), ("Pull back", "RetractIn"), ("Power in", "PowerIn") })
             {
                 ChooseInput(); Choice(label).EmitSignal(Button.SignalName.Pressed);
                 Assert.Equal(unfamiliar ? names[new(id)] : new PortId(id), Assert.Single(scene.World.Construction.Connections).Input);
                 Assert.Empty(Undo(scene));
                 Assert.Empty(scene.World.Construction.Connections);
             }
-            foreach (var (label, id) in new[] { ("Extended", "ExtendedOut"), ("Retracted", "RetractedOut") })
+            foreach (var (label, id) in new[] { ("Power when out", "ExtendedOut"), ("Power when in", "RetractedOut") })
             {
                 Assert.Empty(Select(scene, pusher));
                 Assert.NotNull(Choice(label).Icon);
                 Assert.Equal(label, Choice(label).AccessibilityName);
-                Assert.NotSame(Choice("Extended").Icon, Choice("Retracted").Icon);
+                Assert.NotSame(Choice("Power when out").Icon, Choice("Power when in").Icon);
                 Choice(label).EmitSignal(Button.SignalName.Pressed);
-                Assert.Empty(Target(scene, gate)); Choice("PowerIn").EmitSignal(Button.SignalName.Pressed);
+                Assert.Empty(Target(scene, gate)); Choice("Power in").EmitSignal(Button.SignalName.Pressed);
                 Assert.Equal(unfamiliar ? names[new(id)] : new PortId(id), Assert.Single(scene.World.Construction.Connections).Output);
                 Assert.Empty(Undo(scene));
                 Assert.Empty(scene.World.Construction.Connections);
@@ -581,7 +581,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             void Choose()
             {
                 Assert.Empty(Select(scene,source));
-                Assert.Single(Buttons(),button=>button.Text=="Connect Supply").EmitSignal(Button.SignalName.Pressed);
+                Assert.Single(Buttons(),button=>button.Text=="Connect Power out").EmitSignal(Button.SignalName.Pressed);
                 Assert.Empty(Target(scene,gate));
             }
             var commands=client.EditCount;
@@ -630,7 +630,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             IEnumerable<Button> Buttons()=>choices.GetChildren().OfType<Button>();
             MachinePart Part(GpuBodyId id)=>scene.World.Parts.Single(part=>part.AuthoredId==id);
             Assert.Empty(Select(scene,Part(closing.Source)));
-            Assert.Single(Buttons(),button=>button.Text=="Connect Supply").EmitSignal(Button.SignalName.Pressed);
+            Assert.Single(Buttons(),button=>button.Text=="Connect Power out").EmitSignal(Button.SignalName.Pressed);
             Assert.Empty(Target(scene,Part(closing.Target)));
             Assert.Equal(3,Buttons().Count()); // first, second and bottom supply: no default socket
             Assert.All(Buttons(),button=>Assert.NotNull(button.Icon));
@@ -671,7 +671,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             IEnumerable<Button> Buttons()=>choices.GetChildren().OfType<Button>();
             MachinePart Part(GpuBodyId id)=>scene.World.Parts.Single(part=>part.AuthoredId==id);
             Assert.Empty(Select(scene,Part(closing.Source)));
-            Assert.Single(Buttons(),button=>button.Text=="Connect Supply").EmitSignal(Button.SignalName.Pressed);
+            Assert.Single(Buttons(),button=>button.Text=="Connect Power out").EmitSignal(Button.SignalName.Pressed);
             Assert.Empty(Target(scene,Part(closing.Target)));
             Assert.Equal(3,Buttons().Count()); // first, second and bottom supply: no default socket
             Assert.All(Buttons(),button=>Assert.NotNull(button.Icon));
@@ -712,7 +712,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             IEnumerable<Button> Buttons()=>choices.GetChildren().OfType<Button>();
             MachinePart Part(GpuBodyId id)=>scene.World.Parts.Single(part=>part.AuthoredId==id);
             Assert.Empty(Select(scene,Part(closing.Source)));
-            Assert.Single(Buttons(),button=>button.Text=="Connect Supply").EmitSignal(Button.SignalName.Pressed);
+            Assert.Single(Buttons(),button=>button.Text=="Connect Power out").EmitSignal(Button.SignalName.Pressed);
             Assert.Empty(Target(scene,Part(closing.Target)));
             Assert.Equal(3,Buttons().Count()); // first, second and bottom supply: no default socket
             Assert.All(Buttons(),button=>Assert.NotNull(button.Icon));
@@ -763,7 +763,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             IEnumerable<Button> Buttons()=>choices.GetChildren().OfType<Button>();
             MachinePart Part(GpuBodyId id)=>scene.World.Parts.Single(part=>part.AuthoredId==id);
             Assert.Empty(Select(scene,Part(closing.Source)));
-            Assert.Single(Buttons(),button=>button.Text=="Connect Supply").EmitSignal(Button.SignalName.Pressed);
+            Assert.Single(Buttons(),button=>button.Text=="Connect Power out").EmitSignal(Button.SignalName.Pressed);
             Assert.Empty(Target(scene,Part(closing.Target)));
             Assert.Equal(3,Buttons().Count()); // first, second and bottom supply: no default socket
             Assert.All(Buttons(),button=>Assert.NotNull(button.Icon));
@@ -1227,7 +1227,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             var changed = motor with
             {
                 Metadata = motor.Metadata with { Parameters = motor.Metadata.Parameters.Append(
-                    new ParameterDescriptor("travel", ParameterUnit.MetrePerRadian, ParameterKind.Real, .1f, .3f, .2f, [],
+                    new ParameterDescriptor("travel", "Travel", ParameterUnit.MetrePerRadian, ParameterKind.Real, .1f, .3f, .2f, [],
                         EditorPolicy: ParameterEditorPolicy.Reject)).ToArray() },
                 Mechanical = motor.Mechanical! with { DrivenSurfaces =
                     [new(new(1), new(0), new(collider), CuriousContraptions.Abstractions.Mechanical.BoxFace.PositiveY,
@@ -1555,7 +1555,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             var pulley = scene.World.Registry.Physics.Single(entry => entry.Metadata.Id == id.Value);
             var changed = pulley with
             {
-                Metadata = pulley.Metadata with { Parameters = [new(key, ParameterUnit.None, ParameterKind.Real, 0f, 2f, .25f, [])] },
+                Metadata = pulley.Metadata with { Parameters = [new(key, "Probe", ParameterUnit.None, ParameterKind.Real, 0f, 2f, .25f, [])] },
                 Presentation = pulley.Presentation with
                 {
                     Parameters = [new(meshPath, PresentationProperty.AlbedoRed, key, 1f, 0f)]
@@ -2566,7 +2566,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
         var entry = stock with
         {
             Metadata = stock.Metadata with { Parameters = [.. stock.Metadata.Parameters,
-                new(BoardWidth, ParameterUnit.Metre, ParameterKind.Real, .5f, 2.5f, 1f, [])] },
+                new(BoardWidth, "Board width", ParameterUnit.Metre, ParameterKind.Real, .5f, 2.5f, 1f, [])] },
             Presentation = stock.Presentation with
             {
                 ResizeAxes = PresentationAxes.X,
@@ -2622,7 +2622,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             Assert.Equal(FaultSite.UiHandler, diagnostic.Site);
             Assert.Equal(WorkshopFaultKind.Fault, diagnostic.Kind);
             Assert.Contains("worker disconnected", diagnostic.Detail, StringComparison.Ordinal);
-            Assert.Contains("worker disconnected", Status(scene), StringComparison.Ordinal);
+            Assert.Equal("Something went wrong, and it was logged. Try again, or press Reset.", Status(scene));
             Assert.Equal(art, (part.Transform, child.Transform, span.Transform));
             Assert.Empty(godot.Errors.Drain());
             Assert.Equal(accepted, scene.World.Construction);
@@ -3226,8 +3226,8 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
                 Press("Configure");
                 var powered = Assert.Single(Descendants<OptionButton>(choices), x => x.Name == "powered");
                 Assert.Equal(2, powered.ItemCount);
-                Assert.Equal("Self-contained: Off", powered.GetItemText(0));
-                Assert.Equal("Self-contained: On", powered.GetItemText(1));
+                Assert.Equal("Off", powered.GetItemText(0));
+                Assert.Equal("On", powered.GetItemText(1));
                 Assert.Equal(mode, Assert.Single(Descendants<OptionButton>(choices), x => x.Name == "supply").Selected);
                 var prior = scene.World.Construction;
                 var force = Assert.Single(Descendants<LineEdit>(choices), x => x.Name == "force");
@@ -3452,8 +3452,8 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             var message = reason switch
             {
                 WorkshopRejection.InvalidConstruction => "Placement rejected: InvalidConstruction",
-                WorkshopRejection.IdentityExhausted => "The GPU simulation stopped: IdentityExhausted. Reload to continue.",
-                _ => "The GPU simulation stopped: InvalidRead. Reset to retry."
+                WorkshopRejection.IdentityExhausted => "Something went wrong, and it was logged. Reload the page.",
+                _ => "Something went wrong, and it was logged. Try again, or press Reset."
             };
             Assert.Equal(message, VisibleStatus(scene));
             Assert.Equal(stopped ? WorkshopSimulationPhase.Faulted : WorkshopSimulationPhase.Building, scene.World.WorkshopPhase);
@@ -3842,7 +3842,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
         var metadata = entry.Metadata;
         if (joint != InstalledSpanJoint.SpringboardSlider)
             metadata = metadata with { Parameters = [.. metadata.Parameters,
-                new(parameter.Value, hinge ? ParameterUnit.None : ParameterUnit.Metre, ParameterKind.Real, 0f, hinge ? 90f : .2f, 0f, [])] };
+                new(parameter.Value, "Probe", hinge ? ParameterUnit.None : ParameterUnit.Metre, ParameterKind.Real, 0f, hinge ? 90f : .2f, 0f, [])] };
         if (defaultCompression != 0f)
             metadata = metadata with { Parameters = metadata.Parameters.Select(descriptor => descriptor.Key == parameter.Value
                 ? descriptor with { Default = defaultCompression } : descriptor).ToArray() };
@@ -4774,7 +4774,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             if (reason == WorkshopRejection.IdentityExhausted) AssertTerminalRecovery(scene, client);
             else
             {
-                Assert.Equal("The GPU simulation stopped: InvalidRead. Reset to retry.", VisibleStatus(scene));
+                Assert.Equal("Something went wrong, and it was logged. Try again, or press Reset.", VisibleStatus(scene));
                 Assert.False(RunButton(scene).Disabled);
                 var reset = ActionButton(scene, "↶ Reset");
                 Assert.True(reset.IsVisibleInTree());
@@ -4791,7 +4791,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
 
     private static void AssertTerminalRecovery(Workshop scene, PlacementClient client)
     {
-        const string recovery = "The GPU simulation stopped: IdentityExhausted. Reload to continue.";
+        const string recovery = "Something went wrong, and it was logged. Reload the page.";
         Assert.Equal(WorkshopSimulationPhase.Faulted, scene.World.WorkshopPhase);
         Assert.Equal(WorkshopRejection.IdentityExhausted, scene.World.AuthorityFault);
         Assert.Equal(recovery, VisibleStatus(scene));
@@ -4826,14 +4826,14 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             var previous = scene.World.Construction;
             client.Answer = PlacementAnswer.Faulted;
             Action(scene, "Turn 90°");
-            Assert.Equal("The GPU simulation stopped: InvalidRead. Reset to retry.", VisibleStatus(scene));
+            Assert.Equal("Something went wrong, and it was logged. Try again, or press Reset.", VisibleStatus(scene));
             Action(scene, "Menu");
             var reset = ActionButton(scene, "↶ Reset");
             Assert.True(reset.IsVisibleInTree());
             Assert.False(reset.Disabled);
             client.Answer = PlacementAnswer.Exhausted;
             reset.EmitSignal(Button.SignalName.Pressed);
-            const string recovery = "The GPU simulation stopped: IdentityExhausted. Reload to continue.";
+            const string recovery = "Something went wrong, and it was logged. Reload the page.";
             Assert.Equal(WorkshopSimulationPhase.Faulted, scene.World.WorkshopPhase);
             Assert.Equal(WorkshopRejection.IdentityExhausted, scene.World.AuthorityFault);
             Assert.Equal(recovery, VisibleStatus(scene));
@@ -5568,7 +5568,8 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             Assert.Equal((int)AtmospherePreset.Standard, picker.GetSelectedId());
             var diagnostic = Assert.IsType<WorkshopFaultDiagnostic>(Assert.Single(scene.Diagnostics.Snapshot()));
             Assert.Equal(fault ? WorkshopFaultKind.Fault : WorkshopFaultKind.Rejection, diagnostic.Kind);
-            Assert.Contains(fault ? "atmosphere transport defect" : refused, Status(scene), StringComparison.Ordinal);
+            Assert.Contains(fault ? "atmosphere transport defect" : refused, diagnostic.Detail, StringComparison.Ordinal);
+            Assert.Contains(fault ? "Something went wrong, and it was logged. Try again, or press Reset." : refused, Status(scene), StringComparison.Ordinal);
             var commands = client.EditCount;
             Assert.Empty(Undo(scene));
             Assert.Equal(commands, client.EditCount);

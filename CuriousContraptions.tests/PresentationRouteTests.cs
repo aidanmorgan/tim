@@ -1202,7 +1202,7 @@ public sealed class PresentationRouteTests(NativeSceneFixture godot)
     {
         var pulley = DeclaredPhysics.Of(new("pulley"));
         var original = Assert.Single(pulley.Presentation.Bindings);
-        var parameter = new ParameterDescriptor("writer_choice", ParameterUnit.None, ParameterKind.Choice, 0, 1, 0, ["Uniform", "Axes"]);
+        var parameter = new ParameterDescriptor("writer_choice", "Writer choice", ParameterUnit.None, ParameterKind.Choice, 0, 1, 0, ["Uniform", "Axes"]);
         PresentationBinding Scale(PresentationProperty property, float scale, int? option = null) =>
             original with { Property = property, From = scale, To = scale + 1f, Mapping = PresentationValueMapping.ClampToEndpoints,
                 Selection = option is { } value ? new(new(parameter.Key), value) : null };
@@ -1327,7 +1327,7 @@ public sealed class PresentationRouteTests(NativeSceneFixture godot)
         const string alias = "Visual/../Visual/Wheel";
         var pulley = DeclaredPhysics.Of(new("pulley"));
         var original = Assert.Single(pulley.Presentation.Bindings);
-        var parameter = new ParameterDescriptor("resize_probe", ParameterUnit.None, ParameterKind.Real, 1f, 4f, 2f, []);
+        var parameter = new ParameterDescriptor("resize_probe", "Resize probe", ParameterUnit.None, ParameterKind.Real, 1f, 4f, 2f, []);
         PresentationBinding Scale(string path, PresentationProperty property) =>
             original with { Node = path, Property = property, From = 3, To = 4, Mapping = PresentationValueMapping.ClampToEndpoints };
         var bindings = scenario switch
@@ -1401,7 +1401,7 @@ public sealed class PresentationRouteTests(NativeSceneFixture godot)
         var late = original with { Property = PresentationProperty.LocalX };
         var entry = pulley with
         {
-            Metadata = pulley.Metadata with { Parameters = [new("size", ParameterUnit.Metre, ParameterKind.Real, 1, 2, 1, [])] },
+            Metadata = pulley.Metadata with { Parameters = [new("size", "Size", ParameterUnit.Metre, ParameterKind.Real, 1, 2, 1, [])] },
             Presentation = pulley.Presentation with
             {
                 Bindings = malformedChoice ? [committed, late with { Selection = new(new("size"), 0) }] : [committed, late, late],
@@ -1420,7 +1420,7 @@ public sealed class PresentationRouteTests(NativeSceneFixture godot)
         var binding = Assert.Single(pulley.Presentation.Bindings);
         var entry = pulley with
         {
-            Metadata = pulley.Metadata with { Parameters = [new("size", ParameterUnit.Metre, ParameterKind.Real, 1, 2, 1, [])] },
+            Metadata = pulley.Metadata with { Parameters = [new("size", "Size", ParameterUnit.Metre, ParameterKind.Real, 1, 2, 1, [])] },
             Presentation = pulley.Presentation with
             {
                 Parameters =
@@ -1752,7 +1752,7 @@ public sealed class PresentationRouteTests(NativeSceneFixture godot)
             Assert.Equal(Error.Ok, packed.Pack(artwork));
             BundleEntry Candidate(string target) => entry with
             {
-                Metadata = entry.Metadata with { Parameters = [new("offset", ParameterUnit.Metre, ParameterKind.Real, 0f, 1f, .5f, [])] },
+                Metadata = entry.Metadata with { Parameters = [new("offset", "Offset", ParameterUnit.Metre, ParameterKind.Real, 0f, 1f, .5f, [])] },
                 Presentation = entry.Presentation with
                 {
                     Bodies = bodies, Parameters = [new(target, PresentationProperty.LocalX, "offset", 1f, 0f)]
@@ -3002,8 +3002,8 @@ public sealed class PresentationRouteTests(NativeSceneFixture godot)
         {
             Metadata = pulley.Metadata with { Parameters =
             [
-                new("size", ParameterUnit.Metre, ParameterKind.Real, 0f, 4f, 2f, []),
-                new("tint", ParameterUnit.None, ParameterKind.Real, 0f, 2f, .25f, [])
+                new("size", "Size", ParameterUnit.Metre, ParameterKind.Real, 0f, 4f, 2f, []),
+                new("tint", "Tint", ParameterUnit.None, ParameterKind.Real, 0f, 2f, .25f, [])
             ] },
             Presentation = pulley.Presentation with
             {
@@ -3093,7 +3093,7 @@ public sealed class PresentationRouteTests(NativeSceneFixture godot)
             _ => ParameterKind.Real
         };
         var discreteControl = kind is ParameterKind.Boolean or ParameterKind.Choice;
-        var key = new ParameterDescriptor("size", ParameterUnit.None, kind, 0, discreteControl ? 1 : 4, 1,
+        var key = new ParameterDescriptor("size", "Size", ParameterUnit.None, kind, 0, discreteControl ? 1 : 4, 1,
             kind == ParameterKind.Choice ? ["Short", "Long"] : []);
         var entry = pulley with
         {
@@ -3155,7 +3155,7 @@ public sealed class PresentationRouteTests(NativeSceneFixture godot)
         var pulley = DeclaredPhysics.Of(new("pulley"));
         var entry = pulley with
         {
-            Metadata = pulley.Metadata with { Parameters = [new(parameter, ParameterUnit.None, ParameterKind.Real, 0, 2, 2, [])] },
+            Metadata = pulley.Metadata with { Parameters = [new(parameter, "Tint", ParameterUnit.None, ParameterKind.Real, 0, 2, 2, [])] },
             Presentation = pulley.Presentation with
             {
                 Parameters =
@@ -3211,8 +3211,8 @@ public sealed class PresentationRouteTests(NativeSceneFixture godot)
         {
             Metadata = pulley.Metadata with { Parameters =
             [
-                new("width_probe", ParameterUnit.Metre, ParameterKind.WholeNumber, 2f, 6f, 2f, []),
-                new("offset_probe", ParameterUnit.Metre, ParameterKind.Real, 0f, 1f, .25f, [])
+                new("width_probe", "Width probe", ParameterUnit.Metre, ParameterKind.WholeNumber, 2f, 6f, 2f, []),
+                new("offset_probe", "Offset probe", ParameterUnit.Metre, ParameterKind.Real, 0f, 1f, .25f, [])
             ] },
             Presentation = pulley.Presentation with
             {
@@ -3514,8 +3514,8 @@ public sealed class PresentationRouteTests(NativeSceneFixture godot)
         {
             Metadata = pulley.Metadata with { Parameters =
             [
-                new(tint, ParameterUnit.None, ParameterKind.Real, 0f, 1f, .25f, []),
-                new(glow, ParameterUnit.None, ParameterKind.Real, 0f, 1f, .125f, [])
+                new(tint, "Tint", ParameterUnit.None, ParameterKind.Real, 0f, 1f, .25f, []),
+                new(glow, "Glow", ParameterUnit.None, ParameterKind.Real, 0f, 1f, .125f, [])
             ] },
             Presentation = pulley.Presentation with { Parameters =
             [

@@ -37,7 +37,7 @@ public sealed class DrivenSurfaceBindingTests
         return motor with
         {
             Metadata = motor.Metadata with { Id = Bed.Value, Parameters =
-                [new("speed", ParameterUnit.RadianPerSecond, ParameterKind.Real, -10f, 10f, speed, [], RunEdit: ParameterRunEdit.RunControl)],
+                [new("speed", "Speed", ParameterUnit.RadianPerSecond, ParameterKind.Real, -10f, 10f, speed, [], RunEdit: ParameterRunEdit.RunControl)],
                 PaletteOrder = 201 },
             Colliders = [Box(new(2, .15f, .5f), Vector3.Zero)],
             ColliderBindings = [],
@@ -568,7 +568,7 @@ public sealed class DrivenSurfaceBindingTests
         bed = bed with
         {
             Metadata = bed.Metadata with { Parameters = bed.Metadata.Parameters.Append(
-                new ParameterDescriptor("travel", ParameterUnit.MetrePerRadian, ParameterKind.Real, .1f, .3f, .2f, [], RunEdit: edit)).ToArray() },
+                new ParameterDescriptor("travel", "Travel", ParameterUnit.MetrePerRadian, ParameterKind.Real, .1f, .3f, .2f, [], RunEdit: edit)).ToArray() },
             Mechanical = bed.Mechanical! with
             { DrivenSurfaces = [bed.Mechanical.DrivenSurfaces[0] with { TravelPerRadian = MechanicalValue.FromParameter("travel") }] }
         };
@@ -668,7 +668,7 @@ public sealed class DrivenSurfaceBindingTests
         return bed with
         {
             Metadata = bed.Metadata with { Parameters = bed.Metadata.Parameters.Append(
-                new ParameterDescriptor("travel", ParameterUnit.MetrePerRadian, ParameterKind.Real, .1f, .3f, .2f, [],
+                new ParameterDescriptor("travel", "Travel", ParameterUnit.MetrePerRadian, ParameterKind.Real, .1f, .3f, .2f, [],
                     EditorPolicy: ParameterEditorPolicy.Reject)).ToArray() },
             Mechanical = bed.Mechanical! with { DrivenSurfaces =
                 [bed.Mechanical.DrivenSurfaces[0] with { TravelPerRadian = MechanicalValue.FromParameter("travel") }] }

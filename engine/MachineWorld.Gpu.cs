@@ -27,7 +27,7 @@ public partial class MachineWorld
     public WorkshopPhase WorkshopPhase { get; private set; } = WorkshopPhase.Uninitialized;
     public WorkshopConstruction Construction { get; private set; } = new(new(1), WorkshopCadenceSettings.Default(), WorkshopInstances.Empty);
     public WorkshopRead WorkshopRead { get; private set; }
-    public string? WorkshopFault { get; private set; }
+    /// <summary>Why the simulation stopped itself; None while it did not, and for a stop by an exception, which the diagnostics name.</summary>
     internal WorkshopRejection AuthorityFault { get; private set; }
     public bool HasPendingCommand => _workshopClient?.Pending is not null;
     public WorkshopTransportState TransportState => _workshopClient?.TransportState ?? WorkshopTransportState.Ready;
@@ -41,7 +41,6 @@ public partial class MachineWorld
         {
             WorkshopPhase = response.Phase;
             Running = response.Phase == WorkshopPhase.Running;
-            WorkshopFault = "Pending candidate cancelled. Its original result remains tracked; Reset after completion or reload if recovery is blocked.";
         }
         return new(response.Result, delivery.Applicable);
     }
@@ -82,9 +81,9 @@ public partial class MachineWorld
             WorkshopRead = new(client.Epoch, new(0), new(0), default);
             WorkshopPhase = WorkshopPhase.Building;
         }
-        catch (Exception error)
+        catch
         {
-            if (!_workshopRemoved) { WorkshopPhase = WorkshopPhase.Faulted; WorkshopFault = error.Message; }
+            if (!_workshopRemoved) WorkshopPhase = WorkshopPhase.Faulted;
             throw;
         }
     }
@@ -227,12 +226,11 @@ public partial class MachineWorld
             if (!_workshopRemoved) WorkshopPhase = previous;
             throw;
         }
-        catch (Exception error)
+        catch
         {
             if (!_workshopRemoved)
             {
                 WorkshopPhase = WorkshopPhase.Faulted;
-                WorkshopFault = error.Message;
                 Running = false;
             }
             throw;
@@ -257,7 +255,6 @@ public partial class MachineWorld
             ApplyFirstCommittedSamples();
         }
         Construction = Construction with { Settings = settings };
-        WorkshopFault = null;
         AuthorityFault = WorkshopRejection.None;
         ApplyWorkshopRead(response.Read);
     }
@@ -275,8 +272,6 @@ public partial class MachineWorld
         WorkshopPhase = WorkshopPhase.Faulted;
         Running = false;
         AuthorityFault = reason;
-        var recovery = reason == WorkshopRejection.IdentityExhausted ? "Reload to continue." : "Reset to retry.";
-        WorkshopFault = $"The GPU simulation stopped: {reason}. {recovery}";
     }
 
     /// <summary>The presentation telemetry's body: the puzzle's declared interaction body when it names one (Sensors §3, Capture
@@ -347,7 +342,7 @@ public partial class MachineWorld
         }
         catch (Exception error)
         {
-            WorkshopPhase = WorkshopPhase.Faulted; WorkshopFault = error.Message; Running = false;
+            WorkshopPhase = WorkshopPhase.Faulted; Running = false;
             // A retired transport already reported its fault; the presentation stopping with it is not a second one.
             if (TransportRetired) Diagnostics.AfterRetirement(FaultSite.Presentation, error);
             else Diagnostics.Fault(FaultSite.Presentation, error);

@@ -547,7 +547,7 @@
     "title": "A little lightbulb moment",
     "subtitle": "11 / Impact & power",
     "description": "Use a switch to turn on the signal lamp. Place it under the bowling ball, then connect the switch to the lamp.",
-    "hint": "Select the switch, choose Connect, then click the lamp. The cable shows where the power will go.",
+    "hint": "Select the switch, choose Connect Signal out, then choose the lamp. The wire shows where the signal will go.",
     "inventory": {
       "switch": 1
     },
@@ -1443,8 +1443,8 @@
       "order": 6,
       "title": "Spring forward",
       "task": "Catch the falling ball’s energy in a springboard and return it toward the receiver.",
-      "hint": "Tilt the springboard toward the receiver. Let the falling ball compress it, or add initial compression near the ball for a finite launch.",
-      "status": "Place and tilt the springboard. Initial compression is optional stored energy; release needs no wire.",
+      "hint": "Tilt the springboard toward the receiver. Let the falling ball compress it, or place it near the ball and set Pressed at start.",
+      "status": "Place and tilt the springboard. Pressed at start is optional stored energy; release needs no wire.",
       "precision_status": "Receiver assistance updated. Placement remains manual."
     }
   },
@@ -1454,7 +1454,7 @@
     "title": "A different perspective",
     "subtitle": "11b / Think in depth",
     "description": "The receiver is in front of the ball. Orbit the camera, change the work plane, and rotate a fan to move the ball through depth.",
-    "hint": "The ball starts at depth -2; the receiver is at +2. Turn the fan 90° around its vertical axis. Right-drag to inspect.",
+    "hint": "The ball starts at depth -2; the receiver is at +2. Turn the fan 90° around its vertical axis. Turn the view to look from the side.",
     "inventory": {
       "fan": 1
     },
@@ -3493,7 +3493,7 @@
     "title": "Bounce into depth",
     "subtitle": "06 / Round rebounds",
     "description": "Send the ball across the workbench's depth with a round bumper.",
-    "hint": "Orbit with Q/E to see the route. Offset the bumper toward the front so the ball rebounds toward the receiver behind it.",
+    "hint": "Turn the view to see the route. Offset the bumper toward the front so the ball rebounds toward the receiver behind it.",
     "inventory": [
       {
         "part": "bumper",
@@ -3953,8 +3953,8 @@
       "order": 4,
       "title": "Bounce into depth",
       "task": "Use the bumper to bounce the ball through depth into the receiver.",
-      "hint": "Use Q/E to orbit. Put the bumper in front of the falling ball to send it toward the receiver behind.",
-      "status": "Orbit with Q/E and place the bumper in depth. Manual placement; physical nudging is not yet supported.",
+      "hint": "Turn the view to look from the side. Put the bumper in front of the falling ball to send it toward the receiver behind.",
+      "status": "Turn the view and place the bumper in depth. Manual placement; physical nudging is not yet supported.",
       "precision_status": "Receiver assistance updated. Placement remains manual."
     }
   },
@@ -4554,7 +4554,7 @@
     "title": "A turn for the better",
     "subtitle": "12 / Electrical supply",
     "description": "Make the motor complete a full turn. It needs a battery, not an activation signal.",
-    "hint": "Place a battery, select it and choose Connect. Click the motor, then Run.",
+    "hint": "Place a battery, select it and choose Connect Power out. Choose the motor, then Run.",
     "inventory": {
       "battery": 1
     },
@@ -8239,7 +8239,7 @@
       "title": "Wait for it",
       "task": "Light the lamp only after the delay box finishes its countdown.",
       "hint": "Connect the switch to the delay, then the delay to the lamp. A trigger starts the one-second countdown; further triggers are ignored until Reset.",
-      "status": "Place the Delay and connect its activation sockets. Run tests the signal; Reset lets you retry.",
+      "status": "Place the Delay. Connect the switch to it, and it to the lamp. Run tests the signal; Reset lets you retry.",
       "precision_status": "Switch sensitivity updated. Delay placement remains manual."
     }
   },

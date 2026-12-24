@@ -157,12 +157,14 @@ The option names of a choice are shown today and stay, except the Fan's "Self-co
 | `RunControlOutOfRange` | "This number is outside the range shown." |
 | `UnknownRunControl`, `ForeignRunControl`, `RunControlKindMismatch` | "This cannot be changed while the machine runs." |
 | `InvalidConstruction` | "This machine cannot be built like that." |
-| `Capacity` | "The machine is too large for this device." |
+| `Capacity` | "This device could not keep up with the machine. Press Reset, or take some parts away." Today it also stops a run on a device that falls behind. When `play-faults-1` has removed that stop, it only refuses a machine, and whoever merges second writes "This machine is too large for this device. Take some parts away." |
 | `GpuAdmission`, `InvalidRead`, `Transport` | "Something went wrong, and it was logged. Try again, or press Reset." |
 | `IdentityExhausted` | "Something went wrong, and it was logged. Reload the page." |
 | `None` | no words: asking for them is a defect |
 
 **A simulation that stopped.** The status line then says "The GPU simulation stopped: InvalidRead. Reset to retry." (`MachineWorld.Gpu.cs:278`, with a second text of its own at `Workshop.cs:881`). Both texts go. The page asks the same function for `World.AuthorityFault`. A stop without such a value (an exception in the page itself) says the words of `InvalidRead`; its cause is in the log, as today.
+
+**A lost worker.** "OPERATION INDETERMINATE" and "RECOVERY BLOCKED" become "DISCONNECTED", with "The machine no longer answers. Reload the page. Your last change may be lost." "GPU PENDING" becomes "ONE MOMENT". The words for a worker that is only slow belong to `play-faults-1`, which has changed them.
 
 The four sentences for a refused place (`WorkshopBenchPlacement`) lose their "Placement rejected: ": "The part would reach outside the bench there.", and so on. "Cancel outcome: ..." becomes "Cancelled." or, when the change had already been made, "Too late to cancel. Undo takes it back."
 
@@ -176,6 +178,7 @@ The same words are used for mouse and finger. Phone-play adds "Escape cancels." 
 | `battery_motor` hint | "Place a battery, select it and choose Connect. Click the motor, then Run." | "Place a battery, select it and choose Connect Power out. Choose the motor, then Run." |
 | `third_dimension` hint | "... Right-drag to inspect." | "... Turn the view to look from the side." |
 | `bumper_depth` hint, task and status | "Orbit with Q/E ...", "Use Q/E to orbit." | "Turn the view ..." |
+| `spring_forward` hint and status | "... or add initial compression near the ball for a finite launch."; "Initial compression is optional stored energy ..." | "... or place it near the ball and set Pressed at start."; "Pressed at start is optional stored energy ..." |
 | `delayed_signal` status | "Place the Delay and connect its activation sockets." | "Place the Delay. Connect the switch to it, and it to the lamp." |
 
 All other lesson texts are read once for "click", identifiers and names of keys. 1b replaces "choose Connect ..." in the first two.
@@ -213,7 +216,7 @@ Phone-play's help says that a selected part shows rings. That is still true in t
 | `SupplyControlPortRouteTests.EveryConnectionDomainValidatesAndTalksAsToday`, `ReverseTransmissionArtTests.NativeSceneAppliesWheelPosesConveyorWitnessAndEvaluatedLinkArtwork` | the prompts |
 | `PalettePlacementTests` (3229, 3230) and `PackageRuntimeParityTests` (670, 671) | the Fan's old option names |
 | `PalettePlacementTests`, a stopped simulation (3455, 3456, 4777, 4794, 4829, 4836) and a refused machine (3454) | the sentences of the table |
-| Tests that build a `ParameterDescriptor`. In `CuriousContraptions.tests`: `CapabilityInstanceSensorGuideTests`, `ClutchGeneralityTests`, `ComposableSignalNodesTests`, `ComposableSupplyRoutingTests`, `ComposedPhysicalSignalTests`, `ContactObservationTests`, `DrivenSurfaceBindingTests`, `EnergyStoreContractTests`, `ExactCapabilityControlsTests`, `PalettePlacementTests`, `ParameterizedBodyIntegrationTests`, `PresentationRouteTests`, `SensorVolumeTests`, `ShaftSupplyTests`, `SignalNodeRowTests`, `SignalRouteTests`, `SupplyDemandTests`, `WeightTests`, `WoundSpringContractTests`, `WoundSpringControlTests`. In `tools/BundleElements.Tests`: `Fixtures`, `BundleValidatorTests`, `InventoryMassTests`, `MechanicalProductAdmissionTests`, `ParameterizedMassTests` | each gives a label; `BundleValidatorTests` gets the four refusals of a bad label |
+| Tests that build a `ParameterDescriptor`. In `CuriousContraptions.tests`: `CapabilityInstanceSensorGuideTests`, `ClutchGeneralityTests`, `ComposableSignalNodesTests`, `ComposableSupplyRoutingTests`, `ComposedPhysicalSignalTests`, `ContactObservationTests`, `DrivenSurfaceBindingTests`, `EnergyStoreContractTests`, `ExactCapabilityControlsTests`, `MechanicalKindRouteTests`, `PalettePlacementTests`, `ParameterizedBodyIntegrationTests`, `PresentationRouteTests`, `SensorVolumeTests`, `ShaftSupplyTests`, `SignalNodeRowTests`, `SignalRouteTests`, `SupplyDemandTests`, `WeightTests`, `WoundSpringContractTests`, `WoundSpringControlTests`. In `tools/BundleElements.Tests`: `Fixtures`, `BundleValidatorTests`, `InventoryMassTests`, `MechanicalProductAdmissionTests`, `ParameterizedMassTests` | each gives a label; `BundleValidatorTests` gets the four refusals of a bad label |
 | `WorkshopIntegrationStartupTests` (in `WorkshopIntegrationHarnessTests.cs`) | status texts and button words |
 | Browser suites and `workshop-driver.ts` | They press fixed places in the parts panel; the driver finds the moved tools. Deferred until the browser phase: they must compile, they are not run |
 
@@ -260,4 +263,4 @@ A browser with touch is not a phone, and the run log says so.
 - **Commits:** the merge with the decisions of the table (A29); the repairs (A20 to A28); tools, names and words (A14, A18, A19). One candidate for review.
 - **Tests, in proportion:** the page classes, the bundle and package tests and the guards, chosen by class name and not by file name. One full round, because the merge joins two lanes that both changed shared page code and the bundle gains a field. Then Chrome.
 - **Not in this slice:** points, drawing, and hiding the rings (1b).
-- **Planning gate:** not yet approved.
+- **Planning gate:** approved on 25 December 2026 by the informed reviewer at `5ffbae89`.

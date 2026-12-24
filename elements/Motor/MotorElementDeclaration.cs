@@ -40,18 +40,18 @@ public sealed class MotorElementDeclaration : IHingeElement, ISupplyElement, ISc
         ScenePath: "res://elements/Motor/motor.tscn",
         Parameters:
         [
-            new("speed", ParameterUnit.RadianPerSecond, ParameterKind.Real, Minimum: 0f, Maximum: 20f, Default: 6f, Options: [],
+            new("speed", "Speed", ParameterUnit.RadianPerSecond, ParameterKind.Real, Minimum: 0f, Maximum: 20f, Default: 6f, Options: [],
                 RunEdit: ParameterRunEdit.RunControl),
             // The floor is twice the bearing friction, so the weakest Motor still starts (CAT-042 §6).
-            new("torque", ParameterUnit.NewtonMetre, ParameterKind.Real, Minimum: .1f, Maximum: 100f, Default: 20f, Options: [])
+            new("torque", "Torque", ParameterUnit.NewtonMetre, ParameterKind.Real, Minimum: .1f, Maximum: 100f, Default: 20f, Options: [])
         ]);
 
     public ElementFootprint Footprint => new(Bodies: 2, MovingBodies: 1, PrismaticConstraints: 0, RevoluteConstraints: 1);
 
     public IReadOnlyList<PortDescriptor> Ports =>
     [
-        new(PowerIn, SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("PowerIn"), null, new Vector3(-.55f, 0f, 0f), -Vector3.UnitX),
-        new(Drive, SimulationDomain.Mechanical, PortDirection.Output, PortRole.Drive, new("Drive"), null, new Vector3(0f, 0f, .65f), Vector3.UnitZ,
+        new(PowerIn, SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("Power in"), null, new Vector3(-.55f, 0f, 0f), -Vector3.UnitX),
+        new(Drive, SimulationDomain.Mechanical, PortDirection.Output, PortRole.Drive, new("Turning out"), null, new Vector3(0f, 0f, .65f), Vector3.UnitZ,
             Coordinate: new CoordinateReference(CoordinateKind.Revolute, 0), CoordinatePerRadian: 1f,
             MechanicalRim: new(new(0), new(0f, 0f, .605f), Quaternion.Identity, .3f, 1f))
     ];

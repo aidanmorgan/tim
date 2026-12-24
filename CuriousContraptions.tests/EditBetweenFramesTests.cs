@@ -45,7 +45,7 @@ public sealed partial class PalettePlacementTests
             WorkerMessage(transport, 5);
             godot.Engine.Iteration();
 
-            Assert.Equal((WorkshopSimulationPhase.Building, null), (scene.World.WorkshopPhase, scene.World.WorkshopFault));
+            Assert.Equal(WorkshopSimulationPhase.Building, scene.World.WorkshopPhase);
             Assert.Empty(scene.Diagnostics.Snapshot().OfType<WorkshopFaultDiagnostic>());
             Assert.False(LevelPicker(scene).Disabled, "the bench no longer accepts edits");
             Assert.Equal(edited, scene.World.Construction);
@@ -67,9 +67,10 @@ public sealed partial class PalettePlacementTests
             transport.ReverseBrowserClock(1);
             godot.Engine.Iteration();
 
-            const string reversed = "Native browser clock retired or reversed.";
-            Assert.Equal((WorkshopSimulationPhase.Faulted, reversed), (scene.World.WorkshopPhase, scene.World.WorkshopFault));
-            Assert.Equal(FaultSite.Presentation, Assert.Single(scene.Diagnostics.Snapshot().OfType<WorkshopFaultDiagnostic>()).Site);
+            Assert.Equal(WorkshopSimulationPhase.Faulted, scene.World.WorkshopPhase);
+            var fault = Assert.Single(scene.Diagnostics.Snapshot().OfType<WorkshopFaultDiagnostic>());
+            Assert.Equal(FaultSite.Presentation, fault.Site);
+            Assert.Contains("Native browser clock retired or reversed.", fault.Detail, StringComparison.Ordinal);
         }
         finally { Release(scene); }
     }
@@ -108,7 +109,7 @@ public sealed partial class PalettePlacementTests
             });
 
             Assert.Equal(HintFade, shown);
-            Assert.Null(scene.World.WorkshopFault);
+            Assert.NotEqual(WorkshopSimulationPhase.Faulted, scene.World.WorkshopPhase);
         }
         finally { Release(scene); }
     }
@@ -165,7 +166,7 @@ public sealed partial class PalettePlacementTests
             WorkerMessage(transport, 5);
             scene.RefreshConnectionArtwork(scene.World.WorkshopRead.Presentation.Ropes);
             Assert.Contains(drawn, DrawnShaftEnds(scene));
-            Assert.Null(scene.World.WorkshopFault);
+            Assert.NotEqual(WorkshopSimulationPhase.Faulted, scene.World.WorkshopPhase);
             Assert.Empty(godot.Errors.Drain());
         }
         finally { Release(scene); }
@@ -205,7 +206,7 @@ public sealed partial class PalettePlacementTests
                 { Connections = new(ReverseTransmissionTests.Power(2)) })).Result.Outcome);
             scene.RefreshConnectionArtwork(scene.World.WorkshopRead.Presentation.Ropes);
             Assert.Empty(DrawnShaftEnds(scene));
-            Assert.Null(scene.World.WorkshopFault);
+            Assert.NotEqual(WorkshopSimulationPhase.Faulted, scene.World.WorkshopPhase);
         }
         finally
         {
@@ -308,7 +309,7 @@ public sealed partial class PalettePlacementTests
             scene.SetPhysicsProcess(true);
             WorkerMessage(transport, 40);
             godot.Engine.Iteration();
-            Assert.Null(scene.World.WorkshopFault);
+            Assert.NotEqual(WorkshopSimulationPhase.Faulted, scene.World.WorkshopPhase);
             return scene;
         }
         catch { Release(scene); throw; }
