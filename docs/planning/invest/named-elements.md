@@ -547,7 +547,7 @@ Owner **S343**. Individual named outcome, modes, proof and publication retained.
 
 Owner **S367**. Individual named outcome, modes, proof and publication retained. **Exact source outcome:** Oversized object remains blocked; identity labels do not select passage. Apply the shared visual, generic-interaction, campaign and per-element proof contracts above.
 
-**Delivery slice:** `named-el-058` under canonical **S367**. [EL-058 declaration, prerequisites, controls, boundaries and decisions](../elements/EL-058-size-grate.md). Entry decisions and collaborator integration remain owned by this slice under the execution contract. **Backlog:** implementation and native proof must be established; declaration readiness alone is not completion.
+**Delivery slice:** `named-el-058` under canonical **S367**. [EL-058 declaration, prerequisites, controls, boundaries and decisions](../elements/EL-058-size-grate.md). Entry decisions and collaborator integration remain owned by this slice under the execution contract. **Implementation:** the declaration and its native proof in `SizeGrateTests` establish four bars that drop a ball narrower than their slots and carry a wider one by contact alone; pitched, they roll the wide ones off the open tips. Independent review and publication remain in the [batch contract](../../../_bmad-output/implementation-artifacts/spec-element-batch-1.md). Actual Chrome qualification is pending post-catalogue.
 
 [Full specification and all variants](../requirements.md#element-058).
 

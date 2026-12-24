@@ -154,6 +154,9 @@ public sealed class VisibleSolidColliderTests
         // The gauge is printed on the rim's front face and the balance on the pan.
         [new PartId("weight_tray")] = new(["Visual/Pedestal", "Visual/Pan", "Visual/Rim_0", "Visual/Rim_1", "Visual/Rim_2", "Visual/Rim_3",
             "Visual/Socket_PowerIn", "Visual/Socket_Supply", "Visual/Socket_ActivationOut"], null, [], ["Visual/Gauge", "Visual/ScaleMark/*"], []),
+        // The gauge mark is printed on the head rail.
+        [new PartId("size_grate")] = new(["Visual/Tine_0", "Visual/Tine_1", "Visual/Tine_2", "Visual/Tine_3", "Visual/HeadRail"], null, [],
+            ["Visual/GaugeMark/*"], []),
         // The gold band is printed flush (CannonballTests).
         [new PartId("cannonball")] = new(["Visual/Visual_Sphere"], null, [], ["Visual/Visual_Band"], []),
         // The base lies inside the head; the impact ring is scaled by the impact cue. The upper ring is the

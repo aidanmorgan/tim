@@ -591,6 +591,7 @@ public sealed class PackageRuntimeParityTests(NativeSceneFixture godot)
             ],
             "cradle" => [("outlet_width", ParameterUnit.Metre, ParameterKind.Real, Lane.Single, 0f, Generic(new PartId("cradle"), "outlet_width"), [])],
             "weight_tray" => [("minimum_mass", ParameterUnit.Kilogram, ParameterKind.Real, Lane.Single, 2f, Generic(new PartId("weight_tray"), "minimum_mass"), [])],
+            "size_grate" => [("opening", ParameterUnit.Metre, ParameterKind.Real, Lane.Single, .62f, Generic(new PartId("size_grate"), "opening"), [])],
             "spring" =>
             [
                 ("stiffness", ParameterUnit.NewtonPerMetre, ParameterKind.Real, Lane.Single, 400f, Generic(new PartId("spring"), "stiffness"), []),
