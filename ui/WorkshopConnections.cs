@@ -53,14 +53,13 @@ public partial class Workshop
         if (!CanEdit)
         {
             if (World.WorkshopPhase is WorkshopSimulationPhase.Running or WorkshopSimulationPhase.Paused)
-                foreach (var rope in World.WorkshopRead.Presentation.Ropes)
+                foreach (var link in World.Construction.Connections)
                 {
-                    if (rope.BodyA != part.AuthoredId && rope.BodyB != part.AuthoredId) continue;
-                    var span = rope.Id;
-                    var queued = _queuedCuts.Contains((World.WorkshopRead.Epoch, span));
+                    if (!ConnectionViewOf(link.Domain).RopeSpan || (link.Source != part.AuthoredId && link.Target != part.AuthoredId)) continue;
+                    if (Observed(World.RopeOf(link).Span, World.WorkshopRead.Presentation.Ropes) is not { } rope) continue;
+                    var queued = _queuedCuts.Contains((World.WorkshopRead.Epoch, rope.Id));
                     var button = SignalButton(queued ? "Cut queued" : rope.Integrity == RopeIntegrity.Cut ? "Rope cut" : "Cut rope",
-                        () => ChangeConnection(World.Construction.Connections.Single(link => ConnectionViewOf(link.Domain).RopeSpan &&
-                            ((link.Source == rope.BodyA && link.Target == rope.BodyB) || (link.Source == rope.BodyB && link.Target == rope.BodyA))), false));
+                        () => ChangeConnection(link, false));
                     button.Disabled = queued || rope.Integrity == RopeIntegrity.Cut;
                     _connectionChoices.AddChild(button);
                 }
@@ -115,8 +114,7 @@ public partial class Workshop
         if (!add && ConnectionViewOf(link.Domain).RopeSpan &&
             World.WorkshopPhase is WorkshopSimulationPhase.Running or WorkshopSimulationPhase.Paused)
         {
-            var span = World.WorkshopRead.Presentation.Ropes.ToArray().Single(rope =>
-                (rope.BodyA == link.Source && rope.BodyB == link.Target) || (rope.BodyA == link.Target && rope.BodyB == link.Source)).Id;
+            var span = World.RopeOf(link).Span;
             var epoch = World.WorkshopRead.Epoch;
             var completion = await World.CutRope(span);
             if (_workshopUiRemoved || !completion.Applicable) return;
@@ -153,6 +151,13 @@ public partial class Workshop
         return part.ToGlobal(new(position.X, position.Y, position.Z));
     }
 
+    private static RopeSpanRead? Observed(RopeSpanId span, ReadOnlySpan<RopeSpanRead> ropes)
+    {
+        foreach (var rope in ropes)
+            if (rope.Id == span) return rope;
+        return null;
+    }
+
     internal void RefreshConnectionArtwork(ReadOnlySpan<RopeSpanRead> ropes)
     {
         ReconcileQueuedCuts();
@@ -180,11 +185,8 @@ public partial class Workshop
             var targetPart = World.Parts.Single(part => part.AuthoredId == link.Target);
             var isSourceGuide = IsGuide(sourcePart.Definition.PartId, link.Output);
             var isTargetGuide = IsGuide(targetPart.Definition.PartId, link.Input);
-            RopeSpanRead? observed = null;
-            foreach (var rope in ropes)
-                if ((rope.BodyA == link.Source && rope.BodyB == link.Target) ||
-                    (rope.BodyA == link.Target && rope.BodyB == link.Source)) { observed = rope; break; }
-            if (observed is not { } committed)
+            var (span, fromSource) = World.RopeOf(link);
+            if (Observed(span, ropes) is not { } committed)
             {
                 _status.Text = WorkshopUiFailure.Report(new WireFaultException(WireFaultReason.MissingField,
                     "Missing committed rope observation; rope artwork cannot be displayed."), Diagnostics);
@@ -198,8 +200,7 @@ public partial class Workshop
             for (var i = 1; i < points.Length; i++)
                 DrawConnectionSegment(_connectionArtwork, ref segmentCount, new(points[i - 1].X, points[i - 1].Y, points[i - 1].Z),
                     new(points[i].X, points[i].Y, points[i].Z), new(colour), view.Width, state != RopeState.Open || i % 2 == 1);
-            var startIsGuide = committed.BodyA == link.Source ? isSourceGuide : isTargetGuide;
-            var endIsGuide = committed.BodyB == link.Target ? isTargetGuide : isSourceGuide;
+            var (startIsGuide, endIsGuide) = fromSource ? (isSourceGuide, isTargetGuide) : (isTargetGuide, isSourceGuide);
             if (!startIsGuide) DrawConnectionKnot(_connectionArtwork, ref knotCount, start);
             if (!endIsGuide) DrawConnectionKnot(_connectionArtwork, ref knotCount, end);
         }
