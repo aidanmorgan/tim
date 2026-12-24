@@ -225,6 +225,14 @@ public sealed class ElementPortCatalogue : IEquatable<ElementPortCatalogue>
         return false;
     }
 
+    /// <summary>What a rope finds at one port: how it holds there, and which of the element's bodies it holds.</summary>
+    public RopeTopology.Attachment Attachment(PartId element, PortId portId)
+    {
+        foreach (var port in Of(element))
+            if (port.Id == portId) return new(port.AttachmentRole, port.Body);
+        throw new ElementPortRejectedException(ElementPortRejection.UndeclaredSocket, $"'{element}' declares no port '{portId}'.");
+    }
+
     /// <summary>The declared role of one port.</summary>
     public PortRole Role(PartId element, PortId portId)
     {

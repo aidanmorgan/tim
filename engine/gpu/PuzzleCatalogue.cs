@@ -22,6 +22,10 @@ public static class PuzzleCatalogue
 
     public static PuzzlePresentation Presentation(PuzzleId id) => Definition(id).Presentation;
 
+    /// <summary>Whether a player may connect parts here: always in the Free Workshop, and in a puzzle whose definition allows it.</summary>
+    internal static bool AllowsConnections(WorkshopPuzzle puzzle, PuzzleDefinition? definition = null) =>
+        !puzzle.Id.IsAuthored || (definition ?? Definition(puzzle.Id)).ConnectionsAllowed;
+
     public static WorkshopConstruction Create(ISupplyQueries supply, IBundleServices bundle, PuzzleId id, ConstructionRevision revision,
         WorkshopCadenceSettings settings, GpuBodyId first, PuzzlePrecision precision) =>
         Create(Definition(id), supply, bundle, revision, settings, first, precision);
@@ -107,8 +111,7 @@ public static class PuzzleCatalogue
             puzzle.Inventory != definition.CarriedInventory() ||
             construction.Settings.RunLength != definition.RunLength ||
             puzzle.PrimaryAssistance != definition.Primary || puzzle.TargetAssistance != definition.Target ||
-            puzzle.PlacementAssistance != definition.Placement ||
-            (!definition.ConnectionsAllowed && construction.Connections.Count != 0))
+            puzzle.PlacementAssistance != definition.Placement)
             Reject(WorkshopEditRejection.PuzzleSettings, "Authored puzzle settings changed.");
         var sourceIndex = Array.FindIndex(definition.Placements.ToArray(), row => row.Slot == definition.Goal.Source);
         var source = new GpuBodyId(FixtureAnchor(construction));

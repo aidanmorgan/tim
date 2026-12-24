@@ -134,7 +134,7 @@ public sealed class PressurePlateTests(NativeSceneFixture godot)
         // Invalid: Activation connection to plate PowerIn must be rejected
         var invalidConn = new WorkshopConnection(switchPart.Id, new PortId("ActivationOut"), plate.Id, new PortId("PowerIn"), WorkshopConnectionDomain.Activation);
         var invalidConnections = new WorkshopConnections(invalidConn);
-        EditRefusal.Is(WorkshopEditRejection.InvalidConnection, () => invalidConnections.Validate(RuntimeTestServices.Core.Supply, instances));
+        EditRefusal.Is(WorkshopEditRejection.SocketKindDiffers, () => invalidConnections.Validate(RuntimeTestServices.Core.Supply, instances));
     }
 
     // Decision (h): the declared minimum_mass admits [0.1, 16] kg inclusively; the next f32 beyond either end, a non-finite or a

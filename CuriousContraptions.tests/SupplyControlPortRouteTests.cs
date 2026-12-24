@@ -569,9 +569,9 @@ public sealed class SupplyControlPortRouteTests
             case "undefined direction": Assert.Equal(ElementPortRejection.UnsupportedDirection, Rejected(signalPort with { Direction = (PortDirection)9 })); break;
             case "undefined signal kind": Assert.Equal(ElementPortRejection.SignalKindDisagrees, Rejected(signalPort with { Signal = (PortSignalKind)9 })); break;
             case "connection domain":
-                Assert.Equal("Unsupported or duplicate connection.", EditRefusal.Is(WorkshopEditRejection.InvalidConnection, () =>
+                EditRefusal.Is(WorkshopEditRejection.MalformedConnection, () =>
                     new WorkshopConnections(new WorkshopConnection(new(1), new PortId("Supply"), new(2), new PortId("PowerIn"), 0)).Validate(RuntimeTestServices.Core.Supply,
-                        LaneBench(RunControlLane.SourceEnable).Instances)).Message);
+                        LaneBench(RunControlLane.SourceEnable).Instances));
                 break;
             case "connection view": Parameter("domain", () => Workshop.ConnectionViewOf(0)); Parameter("domain", () => Workshop.ConnectionPrompt(0)); break;
             case "parameter unit":
@@ -656,15 +656,13 @@ public sealed class SupplyControlPortRouteTests
     private static void Validate(params WorkshopConnection[] links) =>
         new WorkshopConnections(links).Validate(RuntimeTestServices.Core.Supply, Parts.Value);
 
-    private static void RefusedAs(string message, params WorkshopConnection[] links) =>
-        Assert.Equal(message, EditRefusal.Is(WorkshopEditRejection.InvalidConnection, () => Validate(links)).Message);
-
-    private const string NoMatchingPorts = "Connection does not own matching declared ports.";
+    private static void RefusedAs(WorkshopEditRejection cause, params WorkshopConnection[] links) =>
+        EditRefusal.Is(cause, () => Validate(links));
 
     public static TheoryData<WorkshopConnectionDomain> ConnectionDomainValues => new(Enum.GetValues<WorkshopConnectionDomain>());
 
     /// <summary>E7: each domain admits its real connection; the same ports under another domain, and (except the bidirectional rope)
-    /// the pair swapped, are refused as not owning matching declared ports. The Workshop's prompt, labels, status text and drawn link
+    /// the pair swapped, are refused as no connection that two sockets could give. The Workshop's prompt, labels, status text and drawn link
     /// are the values written here.</summary>
     [Theory]
     [MemberData(nameof(ConnectionDomainValues))]
@@ -690,9 +688,9 @@ public sealed class SupplyControlPortRouteTests
                     "Shaft disconnected.", null, 0f, false)),
         };
         Validate(real);
-        RefusedAs(NoMatchingPorts, real with { Domain = other, RopeLength = null });
+        RefusedAs(WorkshopEditRejection.MalformedConnection,real with { Domain = other, RopeLength = null });
         if (domain != WorkshopConnectionDomain.Rope)
-            RefusedAs(NoMatchingPorts, real with { Source = real.Target, Output = real.Input, Target = real.Source, Input = real.Output });
+            RefusedAs(WorkshopEditRejection.MalformedConnection,real with { Source = real.Target, Output = real.Input, Target = real.Source, Input = real.Output });
         Assert.Equal(expected, Workshop.ConnectionViewOf(domain));
         Assert.Equal((expected.Prompt, expected.Disconnect), (Workshop.ConnectionPrompt(domain), Workshop.DisconnectLabel(domain)));
     }
@@ -710,24 +708,23 @@ public sealed class SupplyControlPortRouteTests
     {
         var rope = new WorkshopConnection(new(8), new PortId("Tie"), new(9), new PortId("Tie"), WorkshopConnectionDomain.Rope, 3f);
         var drive = new WorkshopConnection(new(6), new PortId("Drive"), new(7), new PortId("DriveIn"), WorkshopConnectionDomain.Mechanical);
-        const string RopeLength = "Rope length must be between 0.05 and 200 metres.";
         switch (rule)
         {
             case "level output into a pulse input":
                 Validate(new WorkshopConnection(new(1), new PortId("ActivationOut"), new(2), new PortId("ActivationIn"), WorkshopConnectionDomain.Activation));
-                Assert.Equal("A level output connects only to an input that admits a level.", EditRefusal.Is(WorkshopEditRejection.LevelDrivesLevelInputOnly, () =>
-                    Validate(new WorkshopConnection(new(3), new PortId("ActivationOut"), new(2), new PortId("ActivationIn"), WorkshopConnectionDomain.Activation))).Message);
+                RefusedAs(WorkshopEditRejection.LevelDrivesLevelInputOnly,
+                    new WorkshopConnection(new(3), new PortId("ActivationOut"), new(2), new PortId("ActivationIn"), WorkshopConnectionDomain.Activation));
                 break;
-            case "rope shorter than 0.05 m": Validate(rope with { RopeLength = .05f }); RefusedAs(RopeLength, rope with { RopeLength = .04f }); break;
-            case "rope longer than 200 m": Validate(rope with { RopeLength = 200f }); RefusedAs(RopeLength, rope with { RopeLength = 201f }); break;
+            case "rope shorter than 0.05 m": Validate(rope with { RopeLength = .05f }); RefusedAs(WorkshopEditRejection.RopeTooShort, rope with { RopeLength = .04f }); break;
+            case "rope longer than 200 m": Validate(rope with { RopeLength = 200f }); RefusedAs(WorkshopEditRejection.RopeTooLong, rope with { RopeLength = 201f }); break;
             case "length on a non-rope link":
                 var supply = new WorkshopConnection(new(4), new PortId("Supply"), new(5), new PortId("PowerIn"), WorkshopConnectionDomain.Electrical);
                 Validate(supply);
-                RefusedAs("Only rope connections carry length.", supply with { RopeLength = 1f });
+                RefusedAs(WorkshopEditRejection.MalformedConnection,supply with { RopeLength = 1f });
                 break;
             default:
                 Validate(drive);
-                RefusedAs("Duplicate mechanical drive connection to the same coordinate role.", drive, drive with { Source = new(10) });
+                RefusedAs(WorkshopEditRejection.DriveInputTaken,drive, drive with { Source = new(10) });
                 break;
         }
     }
@@ -750,10 +747,10 @@ public sealed class SupplyControlPortRouteTests
         switch (direction)
         {
             case WorkshopPortDirection.Input:
-                RefusedAs(NoMatchingPorts, new WorkshopConnection(new(5), new PortId("PowerIn"), new(7), new PortId("PowerIn"), WorkshopConnectionDomain.Electrical));
+                RefusedAs(WorkshopEditRejection.SocketDirectionSame, new WorkshopConnection(new(5), new PortId("PowerIn"), new(7), new PortId("PowerIn"), WorkshopConnectionDomain.Electrical));
                 break;
             case WorkshopPortDirection.Output:
-                RefusedAs(NoMatchingPorts, new WorkshopConnection(new(6), new PortId("Drive"), new(10), new PortId("Drive"), WorkshopConnectionDomain.Mechanical));
+                RefusedAs(WorkshopEditRejection.SocketDirectionSame, new WorkshopConnection(new(6), new PortId("Drive"), new(10), new PortId("Drive"), WorkshopConnectionDomain.Mechanical));
                 break;
             default:
                 Validate(new WorkshopConnection(new(9), new PortId("Tie"), new(8), new PortId("Tie"), WorkshopConnectionDomain.Rope, 3f));

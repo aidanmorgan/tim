@@ -271,19 +271,15 @@ public sealed class LampDetectorGuardTests
         var level = Signal(latch.Id, lamp.Id);
         new WorkshopConnections(level).Validate(RuntimeTestServices.Core.Supply, instances);
         new WorkshopConnections(Signal(hit.Id, lamp.Id), Signal(detector.Id, lamp.Id)).Validate(RuntimeTestServices.Core.Supply, instances); // pulses may share a lamp
-        static void Refused(uint ordinal, string message, Action edit)
-        {
-            var refusal = Assert.Throws<WorkshopEditRejectedException>(edit);
-            Assert.Equal((ordinal, message), ((uint)refusal.Reason, refusal.Message));
-        }
+        static void Refused(WorkshopEditRejection reason, string message, Action edit) => Assert.Equal(message, EditRefusal.Is(reason, edit).Message);
         const string one = "A level input takes exactly one source.";
-        Refused(8, one, () => new WorkshopConnections(level, Signal(hit.Id, lamp.Id)).Validate(RuntimeTestServices.Core.Supply, instances));
-        Refused(8, one, () => new WorkshopConnections(level, Signal(detector.Id, lamp.Id)).Validate(RuntimeTestServices.Core.Supply, instances));
-        Refused(8, one, () => new WorkshopConnections(level, Signal(other.Id, lamp.Id)).Validate(RuntimeTestServices.Core.Supply, instances));
-        Refused(7, "A level output connects only to an input that admits a level.", () => new WorkshopConnections(Signal(latch.Id, counter.Id)).Validate(RuntimeTestServices.Core.Supply, instances));
+        Refused(WorkshopEditRejection.LevelInputFollowsOneLevel, one, () => new WorkshopConnections(level, Signal(hit.Id, lamp.Id)).Validate(RuntimeTestServices.Core.Supply, instances));
+        Refused(WorkshopEditRejection.LevelInputFollowsOneLevel, one, () => new WorkshopConnections(level, Signal(detector.Id, lamp.Id)).Validate(RuntimeTestServices.Core.Supply, instances));
+        Refused(WorkshopEditRejection.LevelInputFollowsOneLevel, one, () => new WorkshopConnections(level, Signal(other.Id, lamp.Id)).Validate(RuntimeTestServices.Core.Supply, instances));
+        Refused(WorkshopEditRejection.LevelDrivesLevelInputOnly, "A level output connects only to an input that admits a level.", () => new WorkshopConnections(Signal(latch.Id, counter.Id)).Validate(RuntimeTestServices.Core.Supply, instances));
         // The save boundary refuses the same shape atomically, and a valid level-fed lamp's wire survives Save/Load.
         var valid = new WorkshopConstruction(new(1), WorkshopCadenceSettings.Default(), instances, Connections: new(level));
-        Refused(8, one, () => WorkshopSaveCodec.Encode(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, new(valid with { Connections = new(level, Signal(hit.Id, lamp.Id)) }, new(7))));
+        Refused(WorkshopEditRejection.LevelInputFollowsOneLevel, one, () => WorkshopSaveCodec.Encode(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, new(valid with { Connections = new(level, Signal(hit.Id, lamp.Id)) }, new(7))));
         Assert.Equal(level, Assert.Single(WorkshopSaveCodec.Decode(RuntimeTestServices.Core.Codecs.Commands, RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, SaveFixture.Elements, WorkshopSaveCodec.Encode(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, new(valid, new(7))))
             .Construction.Connections.ToArray()));
     }

@@ -348,8 +348,9 @@ public sealed class SupplySelfEdgeTests
             _ => throw new ArgumentOutOfRangeException(nameof(fault))
         };
         Assert.Equal(good, Topology(nodes, good).Edges);
-        Assert.Equal(SupplyTopologyRefusal.InvalidConnection,
-            Assert.Throws<SupplyTopologyException>(() => Topology(nodes, [.. good, bad])).Reason);
+        // An edge the graph already has is a good edge given twice, so it has its own reason.
+        var reason = fault is BadEdge.Duplicate or BadEdge.DuplicateSelf ? SupplyTopologyRefusal.DuplicateConnection : SupplyTopologyRefusal.InvalidConnection;
+        Assert.Equal(reason, Assert.Throws<SupplyTopologyException>(() => Topology(nodes, [.. good, bad])).Reason);
     }
 
     /// <summary><paramref name="entry"/> with <paramref name="edges"/> added to its declared supply graph.</summary>

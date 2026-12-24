@@ -84,13 +84,13 @@ public sealed class PackageLocalPortsTests
             new(battery, gate),
             Connections: new(new WorkshopConnection(battery.Id, missingPort, gate.Id, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical)));
 
-        EditRefusal.Is(WorkshopEditRejection.InvalidConnection, () => construction.Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
+        EditRefusal.Is(WorkshopEditRejection.MalformedConnection, () => construction.Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
 
         var missingTargetPort = new WorkshopConstruction(new(1), WorkshopCadenceSettings.Default(),
             new(battery, gate),
             Connections: new(new WorkshopConnection(battery.Id, new PortId("Supply"), gate.Id, missingPort, WorkshopConnectionDomain.Electrical)));
 
-        EditRefusal.Is(WorkshopEditRejection.InvalidConnection, () => missingTargetPort.Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
+        EditRefusal.Is(WorkshopEditRejection.MalformedConnection, () => missingTargetPort.Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
     }
 
     [Fact]
@@ -105,20 +105,20 @@ public sealed class PackageLocalPortsTests
         var outputToOutput = new WorkshopConstruction(new(1), WorkshopCadenceSettings.Default(),
             new(battery1, battery2),
             Connections: new(new WorkshopConnection(battery1.Id, new PortId("Supply"), battery2.Id, new PortId("Supply"), WorkshopConnectionDomain.Electrical)));
-        EditRefusal.Is(WorkshopEditRejection.InvalidConnection, () => outputToOutput.Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
+        EditRefusal.Is(WorkshopEditRejection.SocketDirectionSame, () => outputToOutput.Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
 
         // Input to Input
         var inputToInput = new WorkshopConstruction(new(1), WorkshopCadenceSettings.Default(),
             new(gate1, gate2),
             Connections: new(new WorkshopConnection(gate1.Id, new PortId("PowerIn"), gate2.Id, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical)));
-        EditRefusal.Is(WorkshopEditRejection.InvalidConnection, () => inputToInput.Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
+        EditRefusal.Is(WorkshopEditRejection.SocketDirectionSame, () => inputToInput.Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
 
         // Wrong Domain (Signal port connected via Electrical domain)
         var lamp = PlacedParts.Lamp(new(6), 12, 1, 0, 0, 0, 0, 1);
         var wrongDomain = new WorkshopConstruction(new(1), WorkshopCadenceSettings.Default(),
             new(battery1, lamp),
             Connections: new(new WorkshopConnection(battery1.Id, new PortId("Supply"), lamp.Id, new PortId("ActivationIn"), WorkshopConnectionDomain.Electrical)));
-        EditRefusal.Is(WorkshopEditRejection.InvalidConnection, () => wrongDomain.Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
+        EditRefusal.Is(WorkshopEditRejection.SocketKindDiffers, () => wrongDomain.Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
     }
 
     [Fact]
@@ -171,7 +171,7 @@ public sealed class PackageLocalPortsTests
         Assert.Equal(dupActivationConstruction.Instances.Identities[source.Id].Signals[new("signal")].Node, edge.Source);
         Assert.Equal(dupActivationConstruction.Instances.Identities[lamp.Id].Signals[new("signal")].Node, edge.Target);
         var duplicate = dupActivationConstruction with { Connections = new(dupActivation1, dupActivation1) };
-        EditRefusal.Is(WorkshopEditRejection.InvalidConnection, () => duplicate.Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
+        EditRefusal.Is(WorkshopEditRejection.AlreadyConnected, () => duplicate.Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
 
         // Multiple electrical feeds from same source to same input
         var gate = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("both_gate"), new(4), 6, 1, 0, 0, 0, 0, 1);
@@ -182,9 +182,7 @@ public sealed class PackageLocalPortsTests
             new(source, gate),
             Connections: new(dupElec1, dupElec2));
 
-        var elecRefusal = Assert.Throws<WorkshopEditRejectedException>(() => dupElecConstruction.Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
-        Assert.Equal(WorkshopEditRejection.InvalidConnection, elecRefusal.Reason);
-        Assert.Contains("Unsupported or duplicate resolved supply edge", elecRefusal.Message, StringComparison.Ordinal);
+        EditRefusal.Is(WorkshopEditRejection.AlreadyConnected, () => dupElecConstruction.Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
     }
 
     [Fact]

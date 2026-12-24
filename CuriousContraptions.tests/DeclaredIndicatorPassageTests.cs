@@ -287,11 +287,10 @@ public sealed class DeclaredIndicatorPassageTests
         Assert.Equal(loaded, WorkshopAuthoringFlatBuffers.MapInstance(WorkshopSaveCodec.Open(RuntimeTestServices.Core.Codecs.Commands, bare).Construction!.Value.Instances(0)!.Value));
     }
 
-    // D5: the two level-wiring refusals keep their ordinals and display text under their capability names.
+    // D5: the two level-wiring refusals keep their display text under their capability names.
     [Fact]
-    public void TheLevelWiringRefusalsKeepTheirOrdinalsAndText()
+    public void TheLevelWiringRefusalsKeepTheirText()
     {
-        Assert.Equal((7u, 8u), ((uint)WorkshopEditRejection.LevelDrivesLevelInputOnly, (uint)WorkshopEditRejection.LevelInputFollowsOneLevel));
         var latch = PlacedParts.Latch(new(1), 0, 0, 0, 0, 0, 0, 1);
         var lamp = PlacedParts.Lamp(new(2), 3, 0, 0, 0, 0, 0, 1);
         var counter = PlacedParts.Counter(new(3), -3, 0, 0, 0, 0, 0, 1, 3);

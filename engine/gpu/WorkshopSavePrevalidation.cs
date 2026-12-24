@@ -146,15 +146,12 @@ internal static class WorkshopSavePrevalidation
                 throw Refuse(WorkshopSaveRejection.OutOfRange, "Unowned saved rope length.");
             links[i] = connection;
         }
-        // The connection rules themselves (WorkshopConnections), over the saved part identities: their typed refusal is this one.
+        // The one question of what fits (ConnectionAdmission), over the saved parts: its typed refusal is this one's cause.
         try
         {
-            var connections = new WorkshopConnections(links);
-            connections.Validate(id => parts.TryGetValue(id, out var part) ? part : null);
-            WorkshopSignalGraph.Validate(parts, connections);
             var instances = new IWorkshopInstance[record.InstancesLength];
             for (var i = 0; i < instances.Length; i++) instances[i] = WorkshopAuthoringFlatBuffers.MapInstance(record.Instances(i)!.Value);
-            connections.Validate(supply, new WorkshopInstances(instances));
+            new WorkshopConnections(links).Validate(supply, new WorkshopInstances(instances));
         }
         catch (WorkshopEditRejectedException refusal)
         {

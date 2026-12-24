@@ -125,7 +125,7 @@ What the engine and the package schema must supply:
 | Need | Why | Slice |
 | :--- | :--- | :--- |
 | An answer to "this construction, minus these connections, plus these: does it fit, or which cause?", and the same for one socket against many | Rules 2.3, 2.6, 3, 4.2 and 6 | 0 |
-| One value of a closed enum for each cause in rule 6, with the identities of what was refused and what is in the way | `WorkshopEditRejection.InvalidConnection` covers most of them today, and names nobody | 0 |
+| One value of a closed enum for each cause in rule 6, with the identities of what was refused and what is in the way | A refusal that does not say who is in the way cannot be shown at the finger. The values are in `WorkshopEditRejection`; a planning row that still says `InvalidConnection` means the value that the [table of causes](../../_bmad-output/implementation-artifacts/spec-play-connect-0.md#the-refusal) gives for its case | 0 |
 | The connection of each drawn leg, by both sockets | Today the page finds a rope by its two parts, which fails when two ropes run between the same two | 2 |
 | `SocketNeed` on `PortDescriptor`: `Optional` or `Required`, written by every package and carried by the bundle | Rule 7 cannot be derived: a gate with one free input still works | 4 |
 

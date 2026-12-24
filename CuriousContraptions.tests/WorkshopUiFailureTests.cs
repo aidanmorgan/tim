@@ -44,9 +44,9 @@ public sealed class WorkshopUiFailureTests
             WorkshopConnectionDomain.Activation);
         var error = Record.Exception(() => new WorkshopConnections(link).Validate(RuntimeTestServices.Core.Supply, WorkshopInstances.Empty));
         var rejection = Assert.IsType<WorkshopEditRejectedException>(error);
-        Assert.Equal(WorkshopEditRejection.InvalidConnection, rejection.Reason);
+        Assert.Equal(WorkshopEditRejection.MalformedConnection, rejection.Reason);
         var (status, diagnostic) = Report(rejection);
-        Assert.Equal("Unsupported or duplicate connection.", status);
+        Assert.Equal("That is not a connection between two declared sockets.", status);
         Assert.Equal(WorkshopFaultKind.Rejection, diagnostic.Kind);
         Assert.Equal(typeof(WorkshopEditRejectedException).FullName, diagnostic.ExceptionType);
     }

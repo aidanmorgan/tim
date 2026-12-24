@@ -239,7 +239,7 @@ public sealed class WorkshopIntegrationHarnessTests
                 WorkshopConnectionDomain.Electrical))
         };
         var refusal = await Assert.ThrowsAsync<WorkshopEditRejectedException>(() => harness.Execute(WorkshopCommandKind.Construct, invalid));
-        Assert.Equal(WorkshopEditRejection.InvalidConnection, refusal.Reason);
+        Assert.Equal(WorkshopEditRejection.MalformedConnection, refusal.Reason);
         Assert.Equal(beforeInvalid.Revision, harness.Committed.Revision);
         Assert.Equal(beforeInvalid.Epoch, harness.Committed.Epoch);
         var measured = await harness.Execute(WorkshopCommandKind.ObserveMemory);
@@ -837,7 +837,7 @@ public sealed class WorkshopIntegrationStartupTests(NativeSceneFixture godot)
             var a = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("rope_anchor"), new(1), 0, 6, -.18f, 0, 0, 0, 1);
             var b = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("rope_anchor"), new(2), 0, 3, -.18f, 0, 0, 0, 1);
             var construction = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(), new(a, b),
-                Connections: new(WorkshopConnections.MeasureRope(RuntimeTestServices.Core.Supply, new(a, b), a.Id, b.Id, new PortId("Tie"), new PortId("Tie"))));
+                Connections: new(WorkshopConnections.MeasureRope(new(a, b), a.Id, b.Id, new PortId("Tie"), new PortId("Tie"))));
             await scene.World.ReplaceConstruction(construction);
             var compiled = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction, new(1, 2));
             var span = Assert.Single(compiled.TensileSpans.ToArray());
@@ -896,11 +896,11 @@ public sealed class WorkshopIntegrationStartupTests(NativeSceneFixture godot)
             var b = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("rope_anchor"), new(3), 4, 6, -.18f, 0, 0, 0, 1);
             var instances = new WorkshopInstances(a, pulley, b);
             var conn1 = reversed
-                ? WorkshopConnections.MeasureRope(RuntimeTestServices.Core.Supply, instances, pulley.Id, a.Id, new PortId("Tie"), new PortId("Tie"))
-                : WorkshopConnections.MeasureRope(RuntimeTestServices.Core.Supply, instances, a.Id, pulley.Id, new PortId("Tie"), new PortId("Tie"));
+                ? WorkshopConnections.MeasureRope(instances, pulley.Id, a.Id, new PortId("Tie"), new PortId("Tie"))
+                : WorkshopConnections.MeasureRope(instances, a.Id, pulley.Id, new PortId("Tie"), new PortId("Tie"));
             var conn2 = reversed
-                ? WorkshopConnections.MeasureRope(RuntimeTestServices.Core.Supply, instances, b.Id, pulley.Id, new PortId("Tie"), new PortId("Tie"))
-                : WorkshopConnections.MeasureRope(RuntimeTestServices.Core.Supply, instances, pulley.Id, b.Id, new PortId("Tie"), new PortId("Tie"));
+                ? WorkshopConnections.MeasureRope(instances, b.Id, pulley.Id, new PortId("Tie"), new PortId("Tie"))
+                : WorkshopConnections.MeasureRope(instances, pulley.Id, b.Id, new PortId("Tie"), new PortId("Tie"));
             var construction = new WorkshopConstruction(new(3), WorkshopCadenceSettings.Default(), instances,
                 Connections: new([conn1, conn2]));
             await scene.World.ReplaceConstruction(construction);

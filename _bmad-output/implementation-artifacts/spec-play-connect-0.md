@@ -3,8 +3,8 @@ id: SPEC-play-connect-0
 title: 'What fits, and why not: one typed answer for a changed machine (PLAY-CONNECT-0)'
 type: 'feature'
 created: '2026-12-24'
-status: 'draft'
-baseline_revision: 'engine-signal-nodes 01f3865a; merge the published main that contains it once, before the build'
+status: 'in-review'
+baseline_revision: 'bed5c2e9c9e8c55b5ff1f39f1ead73886ec0dd81, merged as ba16f611'
 companions:
   - '{project-root}/_bmad/custom/project-engineering-contract.md'
   - '{project-root}/_bmad/custom/element-free-engine-design.md'
@@ -33,7 +33,7 @@ Minus and plus cover every gesture: a new strand is one plus; moving an end is o
 
 It carries the cause, both ends (part and socket), which end is at fault or neither, and what is in the way: the connections, and the part, which may stand further down the wire. Identities are typed. It has no text; words belong to PLAY-CONNECT-3.
 
-**Order of the ends.** The giving end is first. Where not exactly one end gives (two rope ends, or both give or both take), the end with the lower part identity is first, then the lower socket id. A question may start from either end; the answer has this order.
+**Order of the ends.** The giving end is first. A socket gives when it is declared `PortDirection.Output`; a rope tie, `Bidirectional`, neither gives nor takes. Where not exactly one end gives (two rope ends, or both give or both take), the end with the lower part identity is first, then the lower socket id. A question may start from either end; the answer has this order.
 
 **Which end is at fault.** The end without a socket (row 2), switched off (5), or full (12); if that is true of both, the first. The taking end in rows 7, 8, 10, 13, 14 and for `DriveInputTaken`; the giving end for `DriveOutputTaken`. Neither in the other rows.
 
@@ -111,11 +111,39 @@ Native tests with the loaded bundle and the real engine; one scenario for each r
 - **Forward-only change (E5):** `InvalidConnection` and its producers go. The assertions that name it (about 60) change to the exact cause; none is loosened to "refused". No alias.
 - **Interim, stated:** until PLAY-CONNECT-3 the page may show a refusal as exception text. `ChooseConnectionTarget` in `ui/WorkshopConnections.cs`, today's second and weaker rule for what fits, is deleted by PLAY-CONNECT-1. No page file changes here.
 - **Maintainability (E9):** the rule has its own file; `WorkshopConnections` does not grow by it.
-- **Prerequisites and uncertainty:** signal nodes is published. Row 16 comes from reading, not from a run: the edit accepts an Impact lever tied over a Pulley to its own other end, but both ties are on the lever's body 1, and `PhysicsDeclarations.ValidateTensileRoutes` refuses a rope that meets any body twice. A12 is written first to confirm it.
+- **Prerequisites and uncertainty:** signal nodes is published. Row 16 is confirmed by a run on the unchanged engine: the edit accepted an Impact lever tied over a Pulley to its own other end, and the physics scene refused it, because both ties are on the lever's body 1 (`PhysicsDeclarations.ValidateTensileRoutes`). The same rope to a second lever compiled.
 - **Capability probe:** none; A12 and A13 are the first tests written.
 - **Delivery shape and review tier:** one candidate. A shared engine change, so one full local round on the merged commit.
 - **Required now:** A1 to A13. **Deferred:** everything the player sees, and browser proof.
-- **Planning gate:** Incomplete until the independent reviewer has passed the repaired documents.
+- **Planning gate:** Pass for e012f773.
+
+## Code map
+
+| File | What it holds, and who reads it |
+| :--- | :--- |
+| `engine/gpu/ConnectionAdmission.cs` | The question, the offers, letting go on a part, the commit (`Require`), and the causes in their order. Read by `WorkshopConstruction.Validate`, `WorkshopConnections.Validate` and `WorkshopSavePrevalidation`; by the page from PLAY-CONNECT-1 |
+| `engine/gpu/ConnectionSocketRule.cs` | The socket-to-socket part |
+| `engine/gpu/ConnectionMachine.cs`, `engine/gpu/ConnectionLaws.cs` | The prepared machine, and for each kind a translation to its graph law |
+| `engine/gpu/WorkshopConnectionRoutes.cs` | One row for each kind: directions, usable sockets, pair rule, law |
+| `engine/gpu/SupplyAdmission.cs`, `SignalAdmission` in `SignalTopology.cs`, `RopeTopology.Admission` | Each graph law, written as one step: why one more edge does not fit. `SupplyTopology`, `SignalTopology` and `RopeTopology` admit a whole graph by the same step, edge after edge. Read by the worker's scene admission and the compilers too |
+
+One law moved with this: "two sources reach a storage, a work or a standing draw" was in the bindings of `WorkshopSupplyCompiler`, and is now in `SupplyTopology` (`ConsumerSources`), so a decoded scene is held to it as well.
+
+## Acceptance to tests
+
+| Row | Test |
+| :--- | :--- |
+| A1, A2 | `ConnectionCatalogueTests.QuestionAndCommitAgreeForEveryPairOfSockets`, `QuestionAndCommitAgreeInABusyMachine` |
+| A3 | `ConnectionAdmissionTests.AMovedEndFitsWhereItWasAndWhereItIsFree` |
+| A4 | `ConnectionAdmissionTests.ARopeGoesOverAGuideInOneChange` |
+| A5 | `ConnectionCatalogueTests.AQuestionChangesNothing` |
+| A6 | `ConnectionCatalogueTests.OffersAreTheSingleQuestions` |
+| A7 | `ConnectionAdmissionTests.APuzzleWithoutConnectionsOffersNone` |
+| A8, A9 | `ConnectionAdmissionTests.EachCauseNamesWhatIsInTheWay` (one case for each value), `ASignalLoopNamesItsParts`, `ARopeOverTwoGuidesOfOneBodyMeetsItTwice`, `ARecordTurnedRoundOrOfAWrongKindIsMalformed` |
+| A10 | `ConnectionAdmissionTests.LettingGoOnAPartTellsTheNearestSocket` |
+| A11 | `ConnectionAdmissionTests.UnknownPartsGetTheirAnswers` |
+| A12 | `ConnectionCatalogueTests.WhatFitsCanRun` |
+| A13 | `ConnectionOfferCostTests.OffersInALargeMachineComeBeforeAPlayerWaitsForThem`: 156 parts, 304 sockets, 193 connections; medians 0.8 to 1.6 ms for the four sockets when run alone, worst 15.2 ms (the first question), about 0.8 MiB for each question; debug build, development computer |
 
 ## Neighbour lanes
 

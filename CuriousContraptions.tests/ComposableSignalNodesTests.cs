@@ -514,8 +514,8 @@ public sealed class ComposableSignalNodesTests
         Assert.Equal(bench, WorkshopSaveCodec.Decode(RuntimeTestServices.Core.Codecs.Commands, RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, SaveFixture.Elements.Append(Part).ToHashSet(), SaveFixture.Forged(bench, 5)).Construction);
         var closing = new WorkshopConnection(new(2), new("b_out"), new(2), new("a_in"), WorkshopConnectionDomain.Activation);
         var invalid = bench with { Revision = new(3), Connections = bench.Connections.With(closing) };
-        EditRefusal.Is(WorkshopEditRejection.InvalidConnection, () => invalid.Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
-        EditRefusal.Is(WorkshopEditRejection.InvalidConnection, () => harness.Command(WorkshopCommandKind.Construct, invalid));
+        EditRefusal.Is(WorkshopEditRejection.NonmonotoneFeedback, () => invalid.Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
+        EditRefusal.Is(WorkshopEditRejection.NonmonotoneFeedback, () => harness.Command(WorkshopCommandKind.Construct, invalid));
         SaveFixture.Refused(WorkshopSaveRejection.InvalidConnection,
             () => WorkshopSaveCodec.Decode(RuntimeTestServices.Core.Codecs.Commands, RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, SaveFixture.Elements.Append(Part).ToHashSet(), SaveFixture.Forged(invalid, 5)));
         var network = harness.Simulation.Scene.Activation;

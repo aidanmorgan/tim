@@ -267,7 +267,7 @@ public sealed class ComposableSupplyRoutingTests
                 Power(3, 2),
                 Power(2, 4)));
 
-        EditRefusal.Is(WorkshopEditRejection.PowerInputSupplied, () =>
+        EditRefusal.Is(WorkshopEditRejection.SecondPowerSource, () =>
             WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction, new(1, 2)));
     }
 

@@ -134,7 +134,7 @@ public partial class Workshop
         {
             if (add && ConnectionDomains.TryGet(link.Domain, out var connection) && connection.CarriesLength)
             {
-                link = CuriousContraptions.Gpu.WorkshopConnections.MeasureRope(_core.Supply, World.Construction.Instances, link.Source, link.Target, link.Output, link.Input);
+                link = CuriousContraptions.Gpu.WorkshopConnections.MeasureRope(World.Construction.Instances, link.Source, link.Target, link.Output, link.Input);
             }
             var previous = World.Construction;
             var next = previous with { Connections = add ? previous.Connections.With(link) : previous.Connections.Without(link) };

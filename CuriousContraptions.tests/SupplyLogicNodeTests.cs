@@ -228,12 +228,14 @@ public sealed class SupplyLogicNodeTests
     {
         var expected = new Dictionary<SupplyTopologyRefusal, WorkshopEditRejection>
         {
-            [SupplyTopologyRefusal.InvalidConnection] = WorkshopEditRejection.InvalidConnection,
+            [SupplyTopologyRefusal.InvalidConnection] = WorkshopEditRejection.MalformedConnection,
+            [SupplyTopologyRefusal.DuplicateConnection] = WorkshopEditRejection.AlreadyConnected,
+            [SupplyTopologyRefusal.ConsumerSources] = WorkshopEditRejection.SecondPowerSource,
             [SupplyTopologyRefusal.InputSupplied] = WorkshopEditRejection.PowerInputSupplied,
             [SupplyTopologyRefusal.NonmonotoneFeedback] = WorkshopEditRejection.NonmonotoneFeedback,
-            [SupplyTopologyRefusal.DriveStores] = WorkshopEditRejection.PowerInputSupplied,
+            [SupplyTopologyRefusal.DriveStores] = WorkshopEditRejection.SecondPowerSource,
             [SupplyTopologyRefusal.StoreRouteTarget] = WorkshopEditRejection.StoreRouteTarget,
-            [SupplyTopologyRefusal.StandingDrawSource] = WorkshopEditRejection.PowerInputSupplied,
+            [SupplyTopologyRefusal.StandingDrawSource] = WorkshopEditRejection.MalformedConnection,
             [SupplyTopologyRefusal.LogicInputsExceeded] = WorkshopEditRejection.LogicInputsExceeded,
         };
         Assert.Equal(Enum.GetValues<SupplyTopologyRefusal>().Order(), expected.Keys.Order());

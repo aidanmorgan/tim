@@ -228,12 +228,12 @@ public sealed class StateLatchTests(NativeSceneFixture godot)
         var power = Power(battery.Id, latch.Id);
         new WorkshopConnections(set, reset, power).Validate(RuntimeTestServices.Core.Supply, instances);
 
-        EditRefusal.Is(WorkshopEditRejection.InvalidConnection, () => new WorkshopConnections(Signal(source.Id, latch.Id, new PortId("ActivationIn"))).Validate(RuntimeTestServices.Core.Supply, instances));
-        EditRefusal.Is(WorkshopEditRejection.InvalidConnection, () => new WorkshopConnections(Signal(source.Id, lamp.Id, new PortId("SetIn"))).Validate(RuntimeTestServices.Core.Supply, instances));
+        EditRefusal.Is(WorkshopEditRejection.MalformedConnection, () => new WorkshopConnections(Signal(source.Id, latch.Id, new PortId("ActivationIn"))).Validate(RuntimeTestServices.Core.Supply, instances));
+        EditRefusal.Is(WorkshopEditRejection.MalformedConnection, () => new WorkshopConnections(Signal(source.Id, lamp.Id, new PortId("SetIn"))).Validate(RuntimeTestServices.Core.Supply, instances));
         new WorkshopConnections(power, Power(second.Id, latch.Id)).Validate(RuntimeTestServices.Core.Supply, instances); // declared contacts admit source-seeded cycles/fan-in
-        EditRefusal.Is(WorkshopEditRejection.InvalidConnection, () => new WorkshopConnections(power, power).Validate(RuntimeTestServices.Core.Supply, instances));
+        EditRefusal.Is(WorkshopEditRejection.AlreadyConnected, () => new WorkshopConnections(power, power).Validate(RuntimeTestServices.Core.Supply, instances));
         EditRefusal.Is(WorkshopEditRejection.PowerInputSupplied, () => new WorkshopConnections(Power(battery.Id, source.Id), Power(second.Id, source.Id)).Validate(RuntimeTestServices.Core.Supply, instances));
-        EditRefusal.Is(WorkshopEditRejection.InvalidConnection, () => new WorkshopConnections(set with { Domain = WorkshopConnectionDomain.Electrical }).Validate(RuntimeTestServices.Core.Supply, instances));
+        EditRefusal.Is(WorkshopEditRejection.MalformedConnection, () => new WorkshopConnections(set with { Domain = WorkshopConnectionDomain.Electrical }).Validate(RuntimeTestServices.Core.Supply, instances));
     }
 
     [Fact]
