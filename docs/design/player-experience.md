@@ -23,7 +23,7 @@ This document says how a player connects parts, sees what is connected, changes 
 2. Points stand just outside the part's outline on the screen, each on the side where its socket is, with a thin line to the true place and the socket's declared name beside it. The middle of the part stays free: a finger there drags the part, at the default zoom of an upright phone too.
 3. A point keeps one size on the screen at every zoom. A press within half a finger's width (24 layout units) of its middle takes it. Points that would stand closer than that move apart.
 4. Points are the first thing a selected part shows. The rings and arrows for turning and moving appear only after the player chooses Turn or Move, and the points go away while they show.
-5. The tools of a selected part (Move, Turn, Settings, Remove) have words. Where the parts list is a drawer they stand in one row directly above Run, within reach of the thumb that holds the phone.
+5. The tools of a selected part (Move, Turn, Settings, Remove, and Resize where the part can be resized) have words. Where the parts list is a drawer they stand in one row directly above Run, within reach of the thumb that holds the phone.
 
 <a id="drawing"></a>
 ### 2. Drawing a strand
@@ -125,7 +125,7 @@ What the engine and the package schema must supply:
 | Need | Why | Slice |
 | :--- | :--- | :--- |
 | An answer to "this construction, minus these connections, plus these: does it fit, or which cause?", and the same for one socket against many | Rules 2.3, 2.6, 3, 4.2 and 6 | 0 |
-| One value of a closed enum for each cause in rule 6, with the identities of what was refused and what is in the way | A refusal that does not say who is in the way cannot be shown at the finger. The values are in `WorkshopEditRejection`; a planning row that still says `InvalidConnection` means the value that the [table of causes](../../_bmad-output/implementation-artifacts/spec-play-connect-0.md#the-refusal) gives for its case | 0 |
+| One value of a closed enum for each cause in rule 6, with the identities of what was refused and what is in the way | A refusal that does not say who is in the way cannot be shown at the finger. The values are in `WorkshopEditRejection`; the [table of causes](../../_bmad-output/implementation-artifacts/spec-play-connect-0.md#the-refusal) says which case gets which | 0 |
 | The connection of each drawn leg, by both sockets | Today the page finds a rope by its two parts, which fails when two ropes run between the same two | 2 |
 | `SocketNeed` on `PortDescriptor`: `Optional` or `Required`, written by every package and carried by the bundle | Rule 7 cannot be derived: a gate with one free input still works | 4 |
 
@@ -139,8 +139,8 @@ In this order:
 | Slice | Rules | What it deletes |
 | :--- | :--- | :--- |
 | `PLAY-CONNECT-0` What fits ([spec](../../_bmad-output/implementation-artifacts/spec-play-connect-0.md)) | The engine's part of 2 to 6; nothing new to see | The shared `InvalidConnection` cause; validation by trying the whole machine |
-| `PLAY-CONNECT-1` Points and drawing, with the phone layout of the tools | 1, 2, 5, plain names | The "Connect" and "A to B" buttons in the parts panel, with `ChooseConnectionTarget`, today's second rule for what fits; rings on selection; identifiers as names |
-| `PLAY-CONNECT-2` Strands | 4, the kinds' look | The "Disconnect" and "Cut rope" buttons; finding a rope by its two parts; one colour for power and belts |
+| `PLAY-CONNECT-1` Points and drawing, with the phone layout of the tools ([spec](../../_bmad-output/implementation-artifacts/spec-play-connect-1.md)) | 1, 2, 5, plain names, the kinds' marks and colours | The "Connect" and "A to B" buttons in the parts panel, with `ChooseConnectionTarget`, today's second rule for what fits; rings on selection; identifiers as names; the pictures of single sockets; one colour for power and belts |
+| `PLAY-CONNECT-2` Strands | 4, the kinds' strands | The "Disconnect" and "Cut rope" buttons; finding a rope by its two parts |
 | `PLAY-CONNECT-3` Reasons, the words only | 6 | Technical refusal texts for connections. Until then the page may show them |
 | `PLAY-CONNECT-5` Ropes over pulleys | 3 | |
 | `PLAY-CONNECT-4` What is missing | 7, `SocketNeed` | |
