@@ -120,3 +120,14 @@ Every commit used the normal hook. Independent review has not run. Browser quali
   - Tipsy platform: a Basketball dropped on the middle stayed and the plank stayed level; one dropped 0.8 m out tipped it and rolled off, and the plank stayed tipped.
 - **Found by that play, repaired in `ef306f7b`:** the tray's ochre and gold looked the same, and the pocket's pale rim was already white, so its capture did not show. The Pressure plate uses the same ochre and gold on its studs; it is not part of this batch and was not looked at.
 - **Not played in Chrome:** the Pool ball's head-on hit, the Cannonball fired from the Toy cannon, the tray wired to a gate, the grate with a wider opening, and a phone. The native tests cover the first four except as seen on screen.
+
+## E11 Pressure plate colours and review round 2
+
+24 December 2026. The informed and the blind review of `ef306f7b` found no gameplay defect.
+
+- **Pressure plate, seen in Chrome** on the bundle of `ef306f7b`, angled view, two runs, each Reset back to the same picture: a Pool ball (0.4 kg, below the plate's 0.5 kg) and a Bowling ball both turned the studs yellow, sampled `#ffff8c` and `#ffff70`; empty studs are grey. A met load is now green, as on the tray. Not yet seen in Chrome: that needs the bundle after the merge.
+- **F1, Pool pocket.** The ball beside the opening stood 0.17 m from it after the hole became eight-sided. It now stands on a wall's top, 0.055 m from the edge. The control ball starts in the hole's mouth, because at the old height the two would overlap.
+- **F2 and L2, Capture cradle.** The 8 m/s figures of E2 and E9 were measured on the old shape. They are deleted from the element page and the contract, not measured again. The page now says that the posts are the doorway's edges, that the side rails are 0.12 m high and that the posts stop a sideways knock (blind review).
+- **F3, Weight tray.** The page's last "gold loaded" is corrected.
+- **L1, Pool pocket, not repaired:** a later capture replays the rim from slate to gold. The declarations cannot say "stay gold"; see the contract's known limit.
+- **Slip.** The first run after the plate change failed one test, `PlateCubicRateEightAndResetUseCommittedSimulation`, which also named the old gold. Corrected, then 249 passed, 0 failed.

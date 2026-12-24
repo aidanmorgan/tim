@@ -24,17 +24,18 @@ public sealed class PoolPocketTests(NativeSceneFixture godot)
         Assert.Single(run.Of(SimulationEventKind.Captured));
     }
 
-    // A2. The named outcome: a ball beside the hole is not pocketed, on the table or on the pocket's own corner 0.05 m from the edge, in the
-    // run that pockets the ball in the hole. Defect: a volume that reaches past the hole or up to the rim.
+    // A2. The named outcome: a ball beside the hole is not pocketed, on the table or on the top of the pocket's own wall 0.055 m from the
+    // edge, in the run that pockets the ball in the hole. That ball starts in the hole's mouth, clear of the one on the wall. Defect: a
+    // volume that reaches past the hole or up to the rim.
     [Fact]
     public async Task ABallBesideTheOpeningIsNotPocketed()
     {
-        await using var run = await PlayRun.Running([.. Setting(), Ball("pool_ball", 8, 0, Pool, 0), Ball("pool_ball", 9, .285f, Pool, .285f),
+        await using var run = await PlayRun.Running([.. Setting(), Ball("pool_ball", 8, 0, -.15f, 0), Ball("pool_ball", 9, .285f, Pool, 0),
             Ball("pool_ball", 10, -.7f, Pool, 0)]);
-        Assert.True(await run.Until(5 * PlayRun.Hz, () => run.Captured(8)), "control: the ball over the hole is pocketed");
+        Assert.True(await run.Until(5 * PlayRun.Hz, () => run.Captured(8)), "control: the ball in the hole is pocketed");
         await run.Advance(3 * PlayRun.Hz);
         Assert.False(run.Captured(9) || run.Captured(10));
-        Assert.InRange(Vector3.Distance(Local(run, 9), new(.285f, Pool, .285f)), 0f, .01f);
+        Assert.InRange(Vector3.Distance(Local(run, 9), new(.285f, Pool, 0)), 0f, .01f);
         Assert.InRange(Vector3.Distance(Local(run, 10), new(-.7f, Pool, 0)), 0f, .01f);
     }
 

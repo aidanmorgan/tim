@@ -50,7 +50,8 @@ deferred: []
 | `71def641` | Merge of main `85929552`, with review finding M1 |
 | `3ac91fac` | Five parts look like the real thing: EL-077, EL-098, EL-099, EL-091, EL-058 |
 | `2b6a89d5` | EL-216 looks like a cradle. The full round ran on this commit |
-| `ef306f7b` | The colours of EL-059's gauge and EL-099's rim can be told apart in play. Candidate for re-review |
+| `ef306f7b` | The colours of EL-059's gauge and EL-099's rim can be told apart in play. Candidate of review round 2 |
+| `b861c82e` | The Pressure plate shows a met load in green. The repairs of review round 2 follow it |
 
 ## Elements
 
@@ -93,13 +94,23 @@ Each was made on 24 December 2026 by the implementer under coordinator delegatio
 1. **Ball markings are printed flush with no collider** on the Soccer ball and the Cannonball, replacing the proud bands planned on 21 November (owner, 16 December 2026: ball markings are cosmetic).
 2. **The Soccer ball and the Cannonball are delivered here, not in their own Family slice.** [spec-family-ball-presets.md](spec-family-ball-presets.md) is superseded; completion-ledger row DC-22 is closed.
 3. **The Pool pocket decides occupancy by the ball's centre**, so a ball resting on a pocketed one is not counted.
-4. **The Capture cradle's claim that a nudge removes a perched Basketball was wrong and is corrected.** Knocked straight at a wall at 8 m/s it hops 0.23 m and drops back; at 12 m/s it leaves, which `CradleTests` now proves against a 4 m/s knock. Towards a corner it already leaves at 8 m/s.
+4. **The Capture cradle's claim that a nudge removes a perched Basketball was wrong and is corrected.** Knocked towards an end at 4 m/s it settles on the rim again; at 12 m/s it leaves. `CradleTests` proves both. Knocked sideways, it is stopped by the posts.
 5. **The Tipsy platform's deck has rolling resistance 0.01**, because without it a Tennis ball the deck should hold crept outward, 0.08 m in 20 s, toward the point where it tips.
 6. **The supply allocation test is repaired in this batch**, though its defect is not the batch's: it fails on the baseline, and a round with a failure cannot be accepted.
 7. **The Tipsy platform may stop part-way** (coordinator ruling under owner delegation, after the blind review). Its own weight gives at most 0.62 N·m against 2.5 N·m of pivot friction, so only a load moves it.
 8. **Neither the Capture cradle nor the Size grate offers a snap socket.** Under sub-slice C3's rule a socket is a round bore that joins another part's bore; the cradle has an open top and a square doorway, and the grate has open slots. Their empty `TubeMouthBindings` lines were deleted in the merge of main `85929552`, with nothing in their place (review finding M1).
 9. **Parts were redrawn to look like the real thing** (owner, 24 December 2026). The Pool ball is an 8-ball, the Cannonball plain iron with a seam, the pocket an eight-sided dark hole in green cloth, the grate has iron bars, and the cradle has end boards, posts and low rails. Visible stays solid and markings stay flush.
 10. **State colours are chosen as the player sees them.** In the workshop's light gold and ochre look alike and pale green is already white, so a met load on the tray is green, and the pocket's slate rim turns gold.
+
+11. **A met load is green on the Pressure plate too** (coordinator, 24 December 2026), so that one colour means one thing. The rule for all parts is stated once in [visual-and-ux-design.md](../../docs/design/visual-and-ux-design.md#colour-system).
+
+## Before every merged round and every bundle
+
+`elements/SoccerBall/pentagon.obj` has a new import setting, and Godot does not always notice it. A copy of the tree that imported the old one fails `ItIsOneLightSphereWithPentagonsPrintedOnIt` or draws the old pentagons. Move `.godot/imported/pentagon.obj-*` out of `.godot/imported/` first, so that the mesh is imported again.
+
+## Known limit
+
+Each later capture in the same Pool pocket fades the gold rim from slate to gold again over 0.5 s (blind review, L1). An event cue always restarts from its first colour, and no declared overlap, zero-length cue, signal node or committed driver can hold a capture. It needs a general engine feature; it is not worked around here.
 
 ## Live playtest
 
@@ -118,4 +129,4 @@ From publication this batch is **published, live playtest pending** ([rule](../.
 
 ## Evidence
 
-[Run log](run-logs/spec-element-batch-1.md): probes E1 to E5, slips E6, rounds E7 and E8, review round 1 and its repairs E9, the merge, looks, last full round and Chrome play E10. Full round on `2b6a89d5`: 10,242 passed, 0 failed, 0 skipped. `ef306f7b` came after it and changes only the declared colours of two parts and the test of one; its affected classes passed (466 passed, 0 failed, 0 skipped). The maintainability check fails on one engine method that came with main and that this batch does not touch (E10). The repairs and the new looks have not been re-reviewed. The batch is not published.
+[Run log](run-logs/spec-element-batch-1.md): probes E1 to E5, slips E6, rounds E7 and E8, review round 1 and its repairs E9, the merge, looks, last full round and Chrome play E10. Full round on `2b6a89d5`: 10,242 passed, 0 failed, 0 skipped. `ef306f7b` came after it and changes only the declared colours of two parts and the test of one; its affected classes passed (466 passed, 0 failed, 0 skipped). The maintainability check fails on one engine method that came with main and that this batch does not touch (E10). Review round 2 read `ef306f7b` and found no gameplay defect; the plate change and that round's repairs (E11) wait for a reading of their diff. The batch is not published.
