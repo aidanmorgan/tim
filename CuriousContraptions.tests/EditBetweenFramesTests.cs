@@ -172,7 +172,7 @@ public sealed partial class PalettePlacementTests
     }
 
     /// <summary>A belt stands at its wheels in every drawn frame of an edit that moves one of them. Defect excluded: the parts wait for the
-    /// edit's answer while the belt changes at the Commit, so a frame between the two draws the belt beside its wheel.</summary>
+    /// edit's answer while the belt changes at the Commit, so a frame between the two draws the belt beside its wheel; or a disconnected belt stays on the bench.</summary>
     [Fact]
     public async Task ABeltMovesInTheSameFrameAsThePartAnEditMoves()
     {
@@ -200,6 +200,11 @@ public sealed partial class PalettePlacementTests
             WorkerMessage(transport, 40);
             godot.Engine.Iteration();
             AssertDrawnTogetherAt(3f);
+
+            Assert.Equal(WorkshopCommandOutcome.Applied, (await scene.World.ReplaceConstruction(scene.World.Construction with
+                { Connections = new(ReverseTransmissionTests.Power(2)) })).Result.Outcome);
+            scene.RefreshConnectionArtwork(scene.World.WorkshopRead.Presentation.Ropes);
+            Assert.Empty(DrawnShaftEnds(scene));
             Assert.Null(scene.World.WorkshopFault);
         }
         finally

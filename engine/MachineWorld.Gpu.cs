@@ -305,7 +305,7 @@ public partial class MachineWorld
         if (editing && TransportRetired) return;
         try
         {
-            // An edit's wait holds the read and the poses, not the display frame: the hint and the shafts are still drawn.
+            // An edit's wait holds the read, the poses and the belts with them, not the display frame: the hint still fades.
             if (editing)
             {
                 if (_workshopClient.TryPresent(Engine.GetProcessFrames(), out var early)) _editPresentation = early;
