@@ -613,6 +613,7 @@ development_status:
   engine-capability-instances-d: ready-for-dev # G4 presentation: axes, joint motion, coordinate drivers, wrap and normalize
   engine-capability-instances-e: ready-for-dev # G5 names: the GPU rename and the part-name guard; published last
   pages-build-race: review # Pages gate failed at random on tools/EnumMirror; fix 8c383562, contract spec-pages-build-race.md; unpushed, independent review pending
+  drag-clock-hotfix: review # published, live playtest pending; an edit no longer stops the bench (7b368b41) and a belt is drawn with its wheels in every frame (dd9db038); contract spec-drag-clock-hotfix.md
   engine-wire-abi: backlog # order 8a (owner decision 24k): generated boundary records, pose ring feeds the renderer
   engine-wasm-threads: backlog # order 8b (owner decision 24k): threaded WASM over shared memory; first slice proves it with the AOT build
   engine-instanced-rendering: backlog # order 8c (coordinator decision 40): instanced draw batches on WebGL 2 and WebGPU fed by the pose ring

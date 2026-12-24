@@ -39,3 +39,8 @@ Append-only. Contract: [spec-drag-clock-hotfix.md](../spec-drag-clock-hotfix.md)
 - Chrome on the release bundle of `dd9db038`: 0 of 1,229 browser frames apart in 8 Undos, and 42 of 42 pictures.
 - The same bundle, every browser frame counted in two passes: 33,871 frames, none without the connected belt. They cover an idle bench, six rounds of edit, Run, Pause, four Steps, Resume and Reset, two whole Runs to their end at 30 seconds with Reset, and two pauses of the page in each pass. After Disconnect shaft no belt pixel was left. No faults or console problems.
 - Both reviewers passed `dd9db038`; the informed Pass was conditional on this Chrome run.
+
+## E7 Final code
+
+- On `e49c9e2c`, whose code is that of `6cfb9c50`: the reviewer's class list with the static-gate and source-scan classes and fresh matching compiler logs, 1,585/0/0.
+- The commits after it change records only. main is `f0cac51b`, already merged in `d0bd511e`, so the publication is a fast-forward by the coordinator. The live playtest is pending.

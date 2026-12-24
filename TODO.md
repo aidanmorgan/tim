@@ -81,4 +81,6 @@ Publication receipts not yet in their own run logs, recorded here from the publi
 
 **Lane `pages-build-race`.** The random Pages build failure on `tools/EnumMirror` is fixed at `8c383562` (unpushed). Next: independent review, then publication and a check that the Pages run deploys. [Contract](_bmad-output/implementation-artifacts/spec-pages-build-race.md)
 
+**Lane `drag-clock-hotfix`.** Published, live playtest pending. Editing a part no longer stops the bench (`7b368b41`), and a belt is drawn with its wheels in every frame (`dd9db038`). Next: a playtest of the live page with mouse and keyboard. [Contract](_bmad-output/implementation-artifacts/spec-drag-clock-hotfix.md)
+
 **Evidence / limits:** pinned toolchain SDK 10.0.403 with `wasm-tools` and Node 26.12.1 under `$HOME/.local/share/tim-toolchain`; logs per slice under `$HOME/.local/share/tim-toolchain/logs/<slice>/`. Browser qualification is deferred to the post-catalogue E2E phase. CI owns the Release worker bundles and web publish. Remote production build, Pages artifact, deployment, performance and release qualification remain unverified.

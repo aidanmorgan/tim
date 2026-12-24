@@ -2,7 +2,7 @@
 title: 'An edit leaves the bench running, and a belt is drawn with its wheels in every frame'
 type: 'bugfix'
 created: '2026-12-24'
-status: 'published in part (7b368b41); belt commits await the merge; live playtest pending'
+status: 'published, live playtest pending'
 baseline_revision: '05d73c1a and 8be01611 merged for the first publication, f0cac51b for the belt'
 ---
 

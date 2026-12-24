@@ -997,3 +997,18 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **rationale:** new work queued by the coordinator on 24 December 2026, under owner delegation. It is not a deferred review finding, and C1 does not own it.
 - **destination:** a docs cleanup slice that corrects each claim against current code.
 - **status:** open.
+
+### While a connected part is dragged, its belt should follow the preview (drag clock hotfix, 24 December 2026)
+
+- **source_spec:** `_bmad-output/implementation-artifacts/spec-drag-clock-hotfix.md` (known limits; run log E6).
+- **summary:** a wish for play. While a player drags a Motor or a Conveyor, the part follows the pointer and its belt stays at the installed place until the drop is committed.
+- **evidence:** the preview is the installed part's own node, moved by the pointer in `Workshop` (`ui/Workshop.cs`, `_selected.Position = ClampPlacement(...)`). The belt is drawn from `MachineWorld.MechanicalFrames`, whose geometry is computed from the committed physics state, so no preview position reaches it. Supply cables do follow, because they are drawn between the parts' nodes.
+- **destination:** a later slice for editing comfort; the coordinator chooses it.
+- **status:** open.
+
+### Part animation, hint and goal channels keep only their newest sample (drag clock hotfix, 24 December 2026)
+
+- **source_spec:** `_bmad-output/implementation-artifacts/spec-drag-clock-hotfix.md` (known limits).
+- **summary:** a sample that is ahead of the drawn frame can be replaced before its time is shown, as happened to the belt. That is safe while animation does not run faster than presentation, and no control in `ui/` changes these rates.
+- **destination:** the slice that adds a control for either rate; it gives these channels the belt's queue.
+- **status:** open.
