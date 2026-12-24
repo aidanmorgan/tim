@@ -30,6 +30,41 @@ internal static class PlayRun
 
     public static Task<WorkshopIntegrationHarness> Running(params IWorkshopInstance[] parts) => WorkshopIntegrationHarness.Running(Scene(parts));
 
+    public static WorkshopConstruction Wired(IWorkshopInstance[] parts, params WorkshopConnection[] wires) =>
+        new(new(2), WorkshopCadenceSettings.Default(), new(parts), Connections: new(wires));
+
+    /// <summary>An electrical wire from a part's Supply to another's PowerIn.</summary>
+    public static WorkshopConnection Supply(ulong from, ulong to) =>
+        new(new(from), new PortId("Supply"), new(to), new PortId("PowerIn"), WorkshopConnectionDomain.Electrical);
+
+    /// <summary>An activation wire from a part's ActivationOut to another's ActivationIn.</summary>
+    public static WorkshopConnection Signal(ulong from, ulong to) =>
+        new(new(from), new PortId("ActivationOut"), new(to), new PortId("ActivationIn"), WorkshopConnectionDomain.Activation);
+
+    /// <summary>The compiled production solver with some bodies already moving, which a placed construction cannot express.</summary>
+    public static LawWorld Thrown(WorkshopConstruction construction, params (ulong Id, Vector3 Velocity)[] moving)
+    {
+        var scene = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction, new(1, 2));
+        var world = new LawWorld(scene, PhysicsGpuAbi.Admission(scene, new(1),
+            new(SimulationCadence.Hz120, PhysicalStepProfile.Canonical480Hz, new(1))), SimulationCadence.Hz120);
+        foreach (var (id, velocity) in moving) world.SetVelocity(new(id), velocity, Vector3.Zero);
+        return world;
+    }
+
+    /// <summary>A part with these parameter values is refused when it is placed, when it is loaded from a save and when it arrives as a
+    /// command.</summary>
+    public static void RefusesParameters(string part, WorkshopSaveRejection save, params (string Key, float Value)[] values)
+    {
+        Assert.Throws<ArgumentException>(() => WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId(part), new(1), 0, 3, 0, 0, 0, 0, 1,
+            new(values.ToDictionary(v => new ParameterId(v.Key), v => v.Value))));
+        var bytes = PayloadInstanceTests.GenericSave(part, values);
+        SaveFixture.Refused(save, () => WorkshopSaveCodec.Decode(RuntimeTestServices.Core.Codecs.Commands,
+            RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, SaveFixture.Elements, bytes));
+        var record = WorkshopSaveCodec.Open(RuntimeTestServices.Core.Codecs.Commands, bytes).Construction!.Value.Instances(0)!.Value;
+        Assert.Equal(WireFaultReason.OutOfRange,
+            Assert.Throws<WireFaultException>(() => WorkshopAuthoringFlatBuffers.MapInstance(record)).Reason);
+    }
+
     /// <summary>The construction after a save and a load through the save codec.</summary>
     public static WorkshopConstruction Reloaded(WorkshopConstruction construction) => WorkshopSaveCodec.Decode(
         RuntimeTestServices.Core.Codecs.Commands, RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, SaveFixture.Elements,
@@ -230,6 +265,36 @@ internal static class BallRuns
                 Assert.InRange(radii.Max(), r + .0001f, r + print);
                 Assert.InRange(radii.Count(v => v < r) / (float)radii.Length, 0f, hidden);
                 Assert.NotEqual(Colour(ball), Colour(mark));
+            }
+            Assert.Empty(godot.Errors.Drain());
+        }
+        finally { node.GetParent()?.RemoveChild(node); node.Free(); }
+    }
+
+    /// <summary>Each marking is printed on a flat face of a part (a point of the face and its outward normal, in the part's own space): it
+    /// lies on the face to half a millimetre outside it (the print bound of FaceMarkingTests), and its front can be seen. A proud, buried
+    /// or reversed marking each fail.</summary>
+    public static void AssertPrintedFlat(NativeSceneFixture godot, string part, Godot.Vector3 face, Godot.Vector3 normal, params string[] prints)
+    {
+        var registry = new PartRegistry(RuntimeTestServices.Core.Presentation, RuntimeTestServices.Bundle);
+        registry.Load();
+        var node = registry.Create(new PartId(part));
+        try
+        {
+            godot.Tree.Root.AddChild(node);
+            node.EnsureConstructed();
+            Assert.NotNull(WorkshopIcons.Element(node.Definition.IconPath));
+            foreach (var path in prints)
+            {
+                var mark = node.GetNode<MeshInstance3D>(path);
+                var toPart = node.GlobalTransform.AffineInverse() * mark.GlobalTransform;
+                var corners = mark.Mesh!.GetFaces().Select(v => toPart * v).ToArray();
+                // Ten micrometres covers transform rounding at metre scale.
+                Assert.All(corners, v => Assert.InRange((v - face).Dot(normal), -.00001f, .0005f + .00001f));
+                var seen = 0f;
+                for (var i = 0; i < corners.Length; i += 3) // Godot's front faces wind clockwise
+                    seen += MathF.Max(0, (corners[i + 2] - corners[i]).Cross(corners[i + 1] - corners[i]).Dot(normal) / 2);
+                Assert.True(seen > .001f, $"{path} shows {seen} m² of its face"); // 0.03 m square: smaller cannot be made out
             }
             Assert.Empty(godot.Errors.Drain());
         }

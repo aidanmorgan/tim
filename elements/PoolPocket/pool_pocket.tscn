@@ -1,0 +1,90 @@
+[gd_scene load_steps=11 format=3]
+
+[ext_resource type="ArrayMesh" path="res://elements/PoolPocket/rim.obj" id="Mesh_Rim"]
+
+[sub_resource type="StandardMaterial3D" id="Wood"]
+albedo_color = Color(0.76, 0.56, 0.32, 1)
+roughness = 0.48
+
+[sub_resource type="StandardMaterial3D" id="Navy"]
+albedo_color = Color(0.161, 0.224, 0.329, 1)
+roughness = 0.48
+
+[sub_resource type="StandardMaterial3D" id="Pale"]
+albedo_color = Color(0.741, 0.957, 0.741, 1)
+roughness = 0.48
+
+[sub_resource type="BoxMesh" id="Mesh_Floor"]
+material = SubResource("Navy")
+size = Vector3(0.7, 0.08, 0.7)
+
+[sub_resource type="BoxMesh" id="Mesh_Side"]
+material = SubResource("Wood")
+size = Vector3(0.12, 0.6, 0.7)
+
+[sub_resource type="BoxMesh" id="Mesh_End"]
+material = SubResource("Wood")
+size = Vector3(0.46, 0.6, 0.12)
+
+[sub_resource type="BoxShape3D" id="Shape_Floor"]
+size = Vector3(0.7, 0.08, 0.7)
+
+[sub_resource type="BoxShape3D" id="Shape_Side"]
+size = Vector3(0.12, 0.6, 0.7)
+
+[sub_resource type="BoxShape3D" id="Shape_End"]
+size = Vector3(0.46, 0.6, 0.12)
+
+[node name="pool_pocket" type="Node3D"]
+
+[node name="Visual" type="Node3D" parent="."]
+
+[node name="Floor" type="MeshInstance3D" parent="Visual"]
+position = Vector3(0, -0.64, 0)
+mesh = SubResource("Mesh_Floor")
+
+[node name="WallLeft" type="MeshInstance3D" parent="Visual"]
+position = Vector3(-0.29, -0.3, 0)
+mesh = SubResource("Mesh_Side")
+
+[node name="WallRight" type="MeshInstance3D" parent="Visual"]
+position = Vector3(0.29, -0.3, 0)
+mesh = SubResource("Mesh_Side")
+
+[node name="WallBack" type="MeshInstance3D" parent="Visual"]
+position = Vector3(0, -0.3, -0.29)
+mesh = SubResource("Mesh_End")
+
+[node name="WallFront" type="MeshInstance3D" parent="Visual"]
+position = Vector3(0, -0.3, 0.29)
+mesh = SubResource("Mesh_End")
+
+[node name="Rim" type="MeshInstance3D" parent="Visual"]
+position = Vector3(0, 0.0003, 0)
+material_override = SubResource("Pale")
+mesh = ExtResource("Mesh_Rim")
+
+[node name="col_floor" type="CollisionShape3D" parent="."]
+position = Vector3(0, -0.64, 0)
+visible = false
+shape = SubResource("Shape_Floor")
+
+[node name="col_left" type="CollisionShape3D" parent="."]
+position = Vector3(-0.29, -0.3, 0)
+visible = false
+shape = SubResource("Shape_Side")
+
+[node name="col_right" type="CollisionShape3D" parent="."]
+position = Vector3(0.29, -0.3, 0)
+visible = false
+shape = SubResource("Shape_Side")
+
+[node name="col_back" type="CollisionShape3D" parent="."]
+position = Vector3(0, -0.3, -0.29)
+visible = false
+shape = SubResource("Shape_End")
+
+[node name="col_front" type="CollisionShape3D" parent="."]
+position = Vector3(0, -0.3, 0.29)
+visible = false
+shape = SubResource("Shape_End")

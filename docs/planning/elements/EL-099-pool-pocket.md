@@ -12,9 +12,9 @@
 | Anchors | [requirements.md#element-099](../requirements.md#element-099) (task `sequence-task-652`); [named entry](../invest/named-elements.md#element-099); scope index [todo-227](../requirements.md#todo-227) |
 | Proof owner | S669 |
 | Disposition | To deliver as a single element. It uses the declaration shape of the delivered Receiver (`basket`) but is not a duplicate: it is a sunk cup whose rim is flush with a table bed, its opening admits only the smallest ball, it has no guiding force region, and its capture volume lies wholly below the rim. |
-| Planned package | id `pool_pocket`, directory `elements/PoolPocket/`, class `PoolPocketElementDeclaration` |
+| Package | id `pool_pocket`, directory `elements/PoolPocket/`, class `PoolPocketElementDeclaration` |
 | Refines / extends | [CAT-004 Receiver](CAT-004-basket.md) (walls and residence capture); contrasts with [CAT-002 Ball detector](CAT-002-ball_detector.md) (passage only) |
-| Status | not started; blocked on the engine programme (owner decision 3a; of it, `ENGINE-SENSOR-VOLUMES` changes this part's sensor declaration), then S7 |
+| Status | implemented 24 December 2026 in element batch 1; browser qualification is pending. A level goal that counts pocketed balls waits for the goal engine slices |
 
 ## 2. Declaration
 
@@ -54,7 +54,7 @@ One `ResidenceSensorDescriptor` in a `ResidenceSensors` list of one (`CuriousCon
 | Field | Value | Reason |
 | --- | --- | --- |
 | Volume | minimum (−0.23, −0.60, −0.23), maximum (0.23, −0.215625, 0.23) | the cup's interior from its floor; with the fixed upper margin below, the sensed top is −0.215625 + 0.015625 = −0.20, 0.20 m below the rim |
-| Occupancy rule | centre in volume | today's rule: the body's position point is tested (`CuriousContraptions.Simulation/WorkshopPhysicsEngine.Sensors.cs:97`–`:98`). `ENGINE-SENSOR-VOLUMES` makes occupancy shape overlap "as the declaration states"; this sensor is declared centre-in-volume under it |
+| Occupancy rule | `ResidenceOccupancy.CentreInVolume` | a second ball standing on the first overlaps the volume by its shape, so the centre decides |
 | Speed limit | parameter `capture_speed_limit` | |
 | Dwell | parameter `capture_dwell` | |
 | Participation | parameter `capture_participation` | required by the bundle validator (`CuriousContraptions.Bundle/BundleValidator.cs:634`–`:639`) |
@@ -86,7 +86,7 @@ No delivered package uses a texture, so every colour is its own mesh.
 | --- | --- | --- | --- |
 | `Visual/WallLeft`, `Visual/WallRight`, `Visual/WallFront`, `Visual/WallBack` | warm wood `#c28f52` boxes of the collider sizes | solid, one box collider each | nothing (static) |
 | `Visual/Floor` | navy `#293954` box of the collider size | solid, its box collider | nothing |
-| `Visual/Rim` | four pale green `#bdf4bd` strips 0.04 m wide set flush in the walls' top faces around the opening (coplanar with y = 0; the Receiver's capture colour) | decorative: flush | nothing; recoloured by the event binding |
+| `Visual/Rim` | one pale green `#bdf4bd` square ring 0.04 m wide, flush on the walls' top faces around the opening (the Receiver's capture colour) | decorative: flush | nothing; recoloured by the event binding |
 
 Nothing stands above the bed plane. Icon: a square hole seen from above with a ball half-way in. It differs from the Receiver at a glance by being sunk flush with a surface, with no standing walls, lowered front lip or halo ring.
 
@@ -94,13 +94,13 @@ Nothing stands above the bed plane. Icon: a square hole seen from above with a b
 
 Laws: contact and friction for the walls and floor; gravity on the ball; the general residence rule (a payload inside the volume, slower than the limit, for the dwell, commits one capture, latched until Reset).
 
-- **Dropping in.** A ball crossing the 0.46 m opening at speed v is unsupported for about 0.46 ÷ v seconds and falls ½ g t² in that time. At 1 m/s that is 0.46 s, long enough to fall a metre, so it drops straight in. At 4 m/s it falls 0.5 × 9.81 × 0.115² = 0.065 m, meets the far wall's top edge above its own centre line and hops out. A fast ball skipping the pocket is real behaviour and a puzzle lesson; nothing forces it in.
+- **Dropping in.** A ball crossing the 0.46 m opening at speed v is unsupported for about 0.46 ÷ v seconds and falls ½ g t² in that time. At 1 m/s that is 0.46 s, long enough to fall a metre, so it drops straight in. At 4 m/s it falls 0.5 × 9.81 × 0.115² = 0.065 m, meets the far wall's top edge above its own centre line and hops out. At the measured speeds a Pool ball rolled at the middle of the opening drops in up to 2.1 m/s and crosses it at 2.8 m/s and above. A fast ball skipping the pocket is real behaviour and a puzzle lesson; nothing forces it in.
 - **Settling.** From bed height the ball's centre falls 0.60 m (from y = +0.20 to y = −0.40), so it meets the floor at √(2 × 9.81 × 0.60) = 3.4 m/s; with restitution 0.09 the first rebound is 0.31 m/s, which rises 5 mm. The ball is under the 1.5 m/s limit immediately after its first contact and is captured about `capture_dwell` later.
 - **Beside the opening.** A Pool ball at rest on a wall top or on the bed has its centre at y = +0.20, 0.40 m above the top of the sensed volume, and its lowest point at y = 0. It is never pocketed, whatever its name.
 - **Too large.** A Tennis ball set on the opening rests on the inner edges with its centre √(0.25² − 0.23²) = 0.098 m above the rim; a Basketball's centre is √(0.34² − 0.23²) = 0.25 m above it. Neither is in the volume (Sensor, above).
-- **Tick order.** Today the residence phase is evaluated after the physics step and its `Captured` event is committed with that tick's state; `ENGINE-SENSOR-VOLUMES` moves the evaluation inside the tick. No signal leaves this part.
+- **Tick order.** Occupancy is evaluated at every substep's end and the `Captured` event is committed with that tick's state ([Sensors](../../design/sensors-controllers-and-events.md)). No signal leaves this part.
 
-Residence sensing is a scene-proportional pass today; `ENGINE-SENSOR-VOLUMES` (with `ENGINE-SPATIAL-QUERIES` for its candidates) owns its cost and its rule. This part declares one bounded volume and designs around nothing.
+Residence sensing visits this part's one bounded volume; the part designs around nothing.
 
 ## 3. Engine capabilities
 
@@ -112,11 +112,11 @@ Map row families: ContactImpulse, EnvironmentState, FiniteLedger, GeometryQuery,
 | Residence sensor over all payloads: capture when inside, never when shifted outside | present | `MechanicalContractValues.cs:195`; the same test † (its shifted rows are the control) |
 | Several capture owners, each with its own payload, and Reset replay | present | `CompoundCaptureOwnershipTests.DistantReceiversCaptureTheirOwnPayloadsWithSparseStateAndResetReplay` † (`CuriousContraptions.tests/CompoundMassAndRollingTests.cs:567`) |
 | `Captured` event driving a presentation binding | present | `ReceiverElementDeclaration.cs:33`–`:38`, `:71`; exercised only through the Receiver (body of a presentation test not opened) |
-| A residence sensor declared without a planar guide | present, untested | `IResidenceSensorElement` and `IPlanarGuideElement` are separate interfaces (`MechanicalContracts.cs:30`, `:35`), but the only delivered residence package declares both |
-| An upper margin that is a fixed value rather than a parameter | present, untested | the validator takes a `MechanicalValue` (`BundleValidator.cs:631`); the Receiver binds a parameter |
-| Occupancy rule stated by the declaration (centre in volume) | narrower | today the centre test is the only rule and is not declared (`WorkshopPhysicsEngine.Sensors.cs:97`–`:98`); owner `ENGINE-SENSOR-VOLUMES` |
+| A residence sensor declared without a planar guide | present | `PoolPocketTests.ABallThatDropsInAndSettlesIsPocketed` |
+| An upper margin that is a fixed value rather than a parameter | present | the same test; `PoolPocketTests.ParametersOutsideTheirRangesAreRefused` refuses an added `capture_margin` |
+| Occupancy rule stated by the declaration (centre in volume) | present | `ResidenceOccupancy`; `PoolPocketTests.ASecondBallIsNotPocketedOnTopOfTheFirst` |
 | A level goal that names this part's capture | narrower | today one goal per level of kind Captured, ActivatedAfter or IntegrityBroken (`engine/gpu/WorkshopPuzzle.cs:9`); owned by the goal engine slices (`engine-goal-evaluation` and its siblings). A search of `engine/`, `CuriousContraptions.Simulation`, `CuriousContraptions.Core` and `CuriousContraptions.Bundle` for the literal `"basket"` found nothing, so capture is not tied to the Receiver's id in code |
-| Coverage admits a named-identity package | narrower | owner: coverage follow-on story S7 (section 7) |
+| Coverage admits a named-identity package | present | the reader binds a package through its own requirement anchor (`tools/Coverage/NamedPackageSources.cs`) |
 
 Nothing is missing for the part itself.
 
@@ -135,15 +135,15 @@ Nothing is missing for the part itself.
 
 ## 5. Acceptance outline
 
-Requirement row: [element-099](../requirements.md#element-099). Planned test class `PoolPocketTests`. The table is a Wall laid flat with a 0.70 m gap that the pocket fills, its rim level with the bed. "Pocketed" means the part's capture latch is Latched for that ball. Until EL-098 is published the rows use a Tennis ball set to radius 0.2 m in place of the Pool ball.
+Requirement row: [element-099](../requirements.md#element-099). Tests are in `PoolPocketTests`. The table is four Walls laid flat around the pocket, its rim level with the bed; shots roll down two Ramps at 8° onto it. "Pocketed" means the part's capture latch is Latched for that ball.
 
-| # | Given / When / Then | Planned test | Control | Boundary and tolerance |
+| # | Given / When / Then | Test | Control | Boundary and tolerance |
 | --- | --- | --- | --- | --- |
-| A1 | Given a Pool ball rolling at 1 m/s toward the opening, then it drops in, rests on the cup floor and is pocketed once | `ABallThatDropsInAndSettlesIsPocketed` | A2 | its centre ends within 0.02 m of y = −0.40; one `Captured` event; 5 s stall guard |
+| A1 | Given a Pool ball rolling at about 0.7 m/s toward the opening, then it drops in, rests on the cup floor and is pocketed once | `ABallThatDropsInAndSettlesIsPocketed` | A2 | its centre ends within 0.02 m of y = −0.40; one `Captured` event; 5 s stall guard |
 | A2 | Given a Pool ball at rest on the bed 0.05 m beside the opening, and another on a wall top, then neither is pocketed during a 5 s run in which A1's ball is | `ABallBesideTheOpeningIsNotPocketed` | A1's ball in the same run | they move less than 1 cm |
-| A3 | Given Pool balls crossing the opening at 1, 2, 4 and 6 m/s, then each is pocketed if and only if its centre ends below y = −0.20 inside the cup | `OnlyABallPhysicallyInTheCupIsEverPocketed` (theory) | the 1 m/s row is pocketed | no speed is asserted to skip; the assertion is the equivalence, so the test holds whichever speeds hop out |
+| A3 | Given Pool balls crossing the opening at about 0.7, 1.6 and 3.4 m/s, then each is pocketed if and only if it ends inside the cup | `OnlyABallPhysicallyInTheCupIsEverPocketed` (theory) | the 0.7 m/s row is pocketed | no speed is asserted to skip; the assertion is the equivalence, so the test holds whichever speeds hop out |
 | A4 | Given a default Tennis ball (0.50 m) rolled over the opening or set down on it, then it stays on the rim and is not pocketed; likewise a Basketball | `ABallTooLargeForTheOpeningStaysOut` | a Pool ball in the same place drops in and is pocketed | Tennis ball centre at least 0.05 m above y = 0 at rest (predicted 0.098 m); Basketball at least 0.20 m (predicted 0.25 m) |
-| A5 | Given a second Pool ball rolled in after the first is pocketed, then it comes to rest on the first, is not pocketed, and the first stays pocketed exactly once | `ASecondBallRestsOnTheFirstAndIsNotPocketed` | the first ball | one `Captured` event in the run; the second ball's centre ends above y = −0.10 (predicted about 0: 0.40 m above the first, less at most 5 mm for the 0.06 m of sideways play) |
+| A5 | Given a second Pool ball set on a pocketed one, then it comes to rest on the first, is not pocketed, and the first stays pocketed exactly once | `ASecondBallIsNotPocketedOnTopOfTheFirst` | the first ball | one `Captured` event in the run; the second ball's centre ends above y = −0.10 (predicted about 0: 0.40 m above the first, less at most 5 mm for the 0.06 m of sideways play) |
 | A6 | Given `capture_participation` Disabled, then a ball that drops in is held by the cup and not pocketed | `ADisabledPocketStillHoldsTheBallButReportsNothing` | Enabled | — |
 | A7 | Given each Real parameter one step outside its range, `capture_participation` 2, or an added `capture_margin`, in an edit or a save, then it is refused with the typed reason | `ParametersOutsideTheirRangesAreRefused` | the range ends are admitted | — |
 | A8 | Given Run, Reset, save and load, then the latch is clear, the balls are back, parameters survive, and a second Run repeats A1 | `ResetSaveAndLoadClearTheLatchAndTheShotRepeats` | — | generic row: `CatalogueIntegrationTests.EveryAdmittedDeclarationRetainsAuthoredStateAcrossRunResetSaveLoad` |
@@ -161,12 +161,11 @@ One pocket holds one settled Pool ball below the volume's top (the cup is 0.60 m
 
 ### Delivery
 
-- **Shape.** Single element, after the Pool ball EL-098 (both taught at 8) and before the Pool cue EL-097 (44a), in campaign first-teaching order (owner decision 24a).
-- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a, 22 November 2026), which precedes every further element: of it `ENGINE-SENSOR-VOLUMES` fixes the form of this part's sensor (occupancy rule declared, sensor by local id, in-tick evaluation); then S7; EL-098, delivered just before it.
-- **Form.** Port roles, node arity, target masks and mouth identities are written in the form `ENGINE-CAPABILITY-INSTANCES` leaves; the names here are today's (`TargetSelector.OfClasses` over the `capture-payload` class and the `ResidenceSensors` list, both from sub-slice C1, and the fixed `Disabled`/`Enabled` participation Choice).
-- **Files.** `elements/PoolPocket/` (project, declaration and `.uid`, `pool_pocket.tscn`, `icon.svg` and its import file); `CuriousContraptions.tests/PoolPocketTests.cs`; one `CuriousContraptions.slnx` line; until S3, the hand lists a new package still edits; the ledger row; the binding section once S7 admits it.
-- **Review tier.** Engine tier, because of the two *present, untested* rows; data-only if the probe finds exercising tests.
-- **Disqualifiers the probe re-checks.** A residence sensor that cannot be declared without a planar guide or with a fixed upper margin; a sensor story that offers no centre-in-volume declaration; a capture latch or goal reader that assumes one capture owner kind; a part that cannot be placed with its body below its origin plane.
+- **Shape.** One element of element batch 1, with its own commit and tests.
+- **Prerequisites.** None open. An element is built once its own engine features are delivered (owner, 24 December 2026).
+- **Files.** `elements/PoolPocket/`; `CuriousContraptions.tests/PoolPocketTests.cs`; rows in `VisibleSolidColliderTests` and `PackageRuntimeParityTests`; one `CuriousContraptions.slnx` line; the ledger row.
+- **Review tier.** Engine tier, with the rest of its batch.
+- **Disqualifiers the probe re-checked.** None occurred: the sensor declares without a guide, with a fixed margin and the centre rule, and the part places with its body below its origin.
 
 ## 6. Open questions
 
@@ -185,7 +184,7 @@ Needs the owner: none.
 
 1. **Declaration data only.** One static body, five colliders, one residence sensor, three parameters, one event and one presentation binding group. No capture logic of its own.
 2. **Generic laws.** Contact and gravity put the ball in the cup; the general residence rule reports it. "Beside the opening" is geometry: the ball is not inside the declared volume.
-3. **Three layers.** Colliders: five static hidden `col_` boxes. Visuals: five box meshes matching them; four rim strips flush in the wall tops. Animation: the rim's colour pulse on the committed `Captured` event; it reads committed state and writes nothing back.
+3. **Three layers.** Colliders: five static hidden `col_` boxes. Visuals: five box meshes matching them; one rim ring flush on the wall tops. Animation: the rim's colour pulse on the committed `Captured` event; it reads committed state and writes nothing back.
 4. **Flow and typing.** No ports; `TargetSelector`, the participation Choice and the event kind are typed; values are f32.
 5. **Flat state.** Bodies 1 (static); colliders 5 (boxes); joints 0; drives 0; sensors 1 (residence, one bounded volume); domain nodes 0; stores 0; presentation bindings 3 (the rim's three colour channels, as the Receiver's halo).
 6. **Performance.** Five static primitives, the Receiver's count. The sensor is one bounded box; its per-tick cost is the sensor pass that `ENGINE-SENSOR-VOLUMES` and `ENGINE-SPATIAL-QUERIES` own. Nothing is cosmetic-only in physics.
@@ -193,16 +192,10 @@ Needs the owner: none.
 
 **Verdict: conforms** (the audit's fixes of 22 November 2026 are applied: the 0.46 m opening, the declared occupancy rule, no margin parameter, the parameter table).
 
-## 7. Coverage binding (planned, not yet live)
+## Package source binding
 
-Published main binds a named-identity package through a final section of the identity's spec headed "Package source binding", read by `tools/Coverage/NamedPackageSources.cs` (pattern: EL-239 Baseball). The section is not written here: the reader parses every spec that carries that heading and fails the coverage run when a field does not resolve. **Blocked on the coverage follow-on story S7.**
-
-| Field | Planned value |
-| --- | --- |
-| Package | `pool_pocket` |
-| Named identity | EL-099, `../invest/named-elements.md#element-099` |
-| Acceptance | `todo-227`, `sequence-task-652` |
-| Decision | S669, `../invest/scope-corrections.md#s669` |
-| Mode records | `Configuration=Fixed` |
-
-Its sequence task exists: `sequence-task-652` stands beside the `element-099` anchor (`docs/planning/requirements.md:5187`–`:5189`). What the reader lacks today: `scope-corrections.md` has no `s669` block; and the reader wants the todo and the task adjacent in one row, while `todo-227` is a scope index shared by thirteen identities (`:6389`) apart from the task.
+**Package:** pool_pocket.
+**Named identity:** [EL-099](../invest/named-elements.md#element-099).
+**Acceptance:** [element-099](../requirements.md#element-099), [sequence-task-652](../requirements.md#sequence-task-652).
+**Decision:** [S669](../invest/scope-corrections.md#s669).
+**Mode records:** Configuration=Adjustable.

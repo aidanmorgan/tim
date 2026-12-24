@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://b5rxjsdkrhmeu"
+path="res://.godot/imported/rim.obj-ac6f37fda0a6dd0625efd2da2d51788f.mesh"
+
+[deps]
+
+files=["res://.godot/imported/rim.obj-ac6f37fda0a6dd0625efd2da2d51788f.mesh"]
+
+source_file="res://elements/PoolPocket/rim.obj"
+dest_files=["res://.godot/imported/rim.obj-ac6f37fda0a6dd0625efd2da2d51788f.mesh", "res://.godot/imported/rim.obj-ac6f37fda0a6dd0625efd2da2d51788f.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false
