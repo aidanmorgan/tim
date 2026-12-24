@@ -64,6 +64,46 @@ Freeze a finite sensing region and allowed physical intent from the source's cha
 
 Freeze the Escaping character's bounded avoidance: a visible hazard produces the declared move-away, an absent hazard or blocked perception produces none. S653-I demonstrates that route. No scripted escape or new safe-arrival goal.
 
+<a id="s367"></a>
+### S367 · Size grate: openings decide, never identity
+
+The Size grate (EL-058) is one static body whose opening is an authored width. What passes is decided by the cargo's own collider against the bars: two balls of different size over one opening, then the same two over a wider one. No rule reads a part's identity or size.
+
+<a id="s368"></a>
+### S368 · Weight tray: only the supported load counts
+
+The Weight tray (EL-059) is a small pan that switches at an authored mass. The load is the measured contact support on the pan's face. An object beside the tray, or resting on its rim alone, adds nothing.
+
+<a id="s382"></a>
+### S382 · Capture cradle: holding is a shape
+
+The Capture cradle (EL-216) holds cargo with a floor and walls only. It has no sensor, no attraction and no attachment: oversize or fast cargo escapes, and a separately placed gate releases cargo through the cradle's open side.
+
+<a id="s647"></a>
+### S647 · Soccer ball: the light, lively preset
+
+The Soccer ball (EL-077) is adopted as a fixed preset because a player can see it bounce higher than the Basketball and see one of them leave a default Pressure plate off. It has no parameters, and its printed band is a marking with no collider.
+
+<a id="s661"></a>
+### S661 · Cannonball: heavy cargo with no launcher rule
+
+The Cannonball (EL-091) is adopted as a fixed heavy preset that fits the Toy cannon. Launchers move it by the same contact and work rules as every other ball, so it leaves far slower. No launcher, target or engine rule names it.
+
+<a id="s666"></a>
+### S666 · Tipsy platform: load position tips it
+
+The Tipsy platform (EL-096) is a deck on a passive hinge with friction. An offset load tips it, and a centred or balanced load leaves it level. It has no timer, drive or trigger.
+
+<a id="s668"></a>
+### S668 · Pool ball: ordinary gravity only
+
+The Pool ball (EL-098) is adopted as a small, hard, lively ball under ordinary gravity. The no-gravity historical variant is not adopted: it would need its own explicitly fictional field rule, and the bank shot reads correctly without it.
+
+<a id="s669"></a>
+### S669 · Pool pocket: a real opening with a cup
+
+The Pool pocket (EL-099) is a real opening over a walled cup. It reports a capture only for a ball that has dropped through the opening and settled in the cup. It does not attract, guide or hold a ball, and a ball beside the opening is not pocketed.
+
 <a id="law-granular-i"></a>
 ### LAW-GRANULAR-I · Aggregate supporting capability
 
