@@ -189,7 +189,7 @@ internal static class SupplyBundleValidation
                 refuse("Port.Terminal");
         }
         if (entry.Ports.Any(port => port.Domain == SimulationDomain.Electrical && !bound.Contains(port.Id))) refuse("Port.Missing");
-        // Each declared input of a logic node is fed: by one port, or by an edge from another node of the package. Two ports never
+        // Each declared input of a logic node is fed: by one port, or by an internal edge of the package. Two ports never
         // bind one input. Whether an input is a socket is the package's composition, not an engine rule.
         foreach (var logic in graph.Nodes.OfType<SupplyLogicDescriptor>())
             foreach (var input in logic.Inputs ?? [])
@@ -215,7 +215,7 @@ internal static class SupplyBundleValidation
         foreach (var edge in graph.Edges)
         {
             if (!nodes.TryGetValue(edge.Source.Node, out var source) || !nodes.TryGetValue(edge.Target.Node, out var target) ||
-                source.Id == target.Id || !SupplyTerminals.CanConnect(source, edge.Source, target, edge.Target) ||
+                !SupplyTerminals.CanConnect(source, edge.Source, target, edge.Target) ||
                 !NamesDeclaredInput(source, edge.Source) || !NamesDeclaredInput(target, edge.Target) || !seen.Add(edge))
             { refuse("Edge.Terminal"); continue; }
             if (target is SupplyConsumerDescriptor && !consumed.Add(target.Id)) refuse("Consumer.FanIn");

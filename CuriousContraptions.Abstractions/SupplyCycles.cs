@@ -6,7 +6,7 @@ namespace CuriousContraptions.Gpu;
 
 /// <summary>Directed cycles of the declared electrical topology. Only monotone rules may share one: a gate that more input power can
 /// switch off (a nonmonotone gate) has no settled zero-delay state on a loop, so connection validation refuses such a loop before any
-/// solve, even when only an open contact closes it.</summary>
+/// solve, even when only an open contact closes it. A self-edge, a node's output into its own input, is a one-node cycle.</summary>
 public static class SupplyCycles
 {
     /// <summary>Whether more powered inputs can never unpower the output. Only monotone rules may share a directed cycle.</summary>
