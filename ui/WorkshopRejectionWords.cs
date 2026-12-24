@@ -50,6 +50,8 @@ internal static class WorkshopRejectionWords
     {
         { Outcome: WorkshopCommandOutcome.Applied } => "Cancelled.",
         { Reason: WorkshopRejection.AlreadyCommitted or WorkshopRejection.StaleGeneration } => "Too late to cancel.",
+        // The request itself goes on, and nothing is logged.
+        { Reason: WorkshopRejection.IdentityExhausted } => "This can no longer be cancelled. Wait for the answer, or reload the page.",
         _ => Of(result)
     };
 }

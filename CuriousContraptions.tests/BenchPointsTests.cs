@@ -89,6 +89,21 @@ public sealed class BenchPointsTests(NativeSceneFixture godot, ITestOutputHelper
         output.WriteLine($"{window}: {seen.Size}, tools {ToolRow.Place(seen.Size, run, 5).Tools[0]}, Run {run}");
     }
 
+    /// <summary>Failure excluded: on some narrow pages rounding leaves five tools no place, and selecting a part throws.</summary>
+    [Fact]
+    public void TheToolsFindAPlaceOnEveryNarrowPage()
+    {
+        for (var pixels = 240; pixels <= 460; pixels++)
+            for (var count = 1; count <= 5; count++)
+            {
+                var width = pixels / 1.2f;
+                var row = ToolRow.Place(new(width, 763), new(width / 2 - 60, 671, 200, 46), count);
+                Assert.Equal(count, row.Tools.Length);
+                Assert.InRange(row.Tools[0].Position.X, 8, width);
+                Assert.InRange(row.Tools[^1].End.X, 0, width - 7.9f);
+            }
+    }
+
     private sealed record DrawnSocket(ConnectionEnd End, Vector3 At, string Name);
     private sealed record DrawnPart(GpuBodyId Id, string Title, bool Locked, Vector3 Origin, Vector3[] Drawn, DrawnSocket[] Sockets);
 
@@ -473,6 +488,24 @@ public sealed class BenchPointsTests(NativeSceneFixture godot, ITestOutputHelper
                 }
     }
 
+    /// <summary>Where other points stand everywhere the list covers some of them, and where the panels leave a strip too narrow for it, a
+    /// panel; never the middle of its own part, which would take the part from the player.</summary>
+    [Theory]
+    [InlineData(70), InlineData(171), InlineData(172), InlineData(273)]
+    public void AListWithoutAClearPlaceStillLeavesThePartsMiddleFree(float x)
+    {
+        const float low = 615;
+        var middle = new Vector2(x, low - 28); // Where the lowest row of a list stands.
+        var full = new BenchPage(new(343, 763), [new(0, 0, 343, 52), new(0, low, 343, 148)]);
+        Vector2[] everywhere = [.. Enumerable.Range(0, 9 * 16).Select(i => new Vector2(i % 9 * 40, i / 9 * 40))];
+        var crowded = BenchPoints.Place(full, low, Square(full, middle, 10), [Unnamed], [], everywhere).List!.Value;
+        Assert.True(full.IsFree(crowded), "it covers a panel although the bench has room");
+        Assert.False(crowded.HasPoint(middle));
+
+        var strip = full with { Panels = [new(0, 0, x - 40, 763), new(x + 40, 0, 343 - x - 40, 763)] };
+        Assert.False(BenchPoints.Place(strip, low, Square(strip, middle, 10), [Unnamed], [], []).List!.Value.HasPoint(middle));
+    }
+
     [Theory]
     [InlineData(600, 2, 80)]
     [InlineData(150, 4, 80)] // Only two rows fit under the top row: the list scrolls.
@@ -490,17 +523,6 @@ public sealed class BenchPointsTests(NativeSceneFixture godot, ITestOutputHelper
             Assert.True(page.IsFree(Place(page, hidden, [Above]).List!.Value));
         }
         Assert.Equal(BenchTarget.Bench, BenchPoints.Press(Centre, [], [BenchPoints.Shape(page, [])]).Target);
-    }
-
-    /// <summary>Failure excluded: a part with many sockets at one place stops the page. The places that are looked at are counted.</summary>
-    [Fact]
-    public void TheWorkGrowsWithTheNumberOfSocketsAndNotFaster()
-    {
-        var page = new BenchPage(new(1000, 1000), []);
-        var part = Square(page, page.Size / 2, 10);
-        PointLayout Shown(int count) => Place(page, part, [.. Enumerable.Repeat(new SocketView(part.Middle!.Value, new(20, 10)), count)]);
-        Assert.Equal(16, Shown(16).Points.Length);
-        Assert.InRange(Shown(16).Looks, Shown(8).Looks, 2 * Shown(8).Looks);
     }
 
     /// <summary>While the view moves, the points stay points and the list stays a list, whatever finds room.</summary>

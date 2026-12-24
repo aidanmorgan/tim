@@ -40,7 +40,7 @@ public partial class Workshop : Node3D
     private PartId? _tool;
     private bool _dragging, _dragMoved, _orbiting, _inRun;
     private WorkshopSimulationPhase _displayedWorkshopPhase;
-    private string? _waitingWords;
+    private (WorkshopTransportState Transport, string Words)? _waiting;
     private Vector2 _dragPressScreen;
     private const float PartDragThresholdPixels = 6;
     private Metres _depth;
@@ -917,33 +917,34 @@ public partial class Workshop : Node3D
         }
         if (transport == WorkshopTransportState.TimedOut)
         {
-            ShowWaiting("OPERATION TIMED OUT", World.HasPendingCommand
+            ShowWaiting(transport, "OPERATION TIMED OUT",World.HasPendingCommand
                 ? "Reset requests Cancel for the original pending operation. Timeout does not imply rollback."
                 : "The GPU candidate is still pending. Reset requests recovery; reload the page if it cannot complete.");
             return;
         }
         if (transport == WorkshopTransportState.Backpressure)
         {
-            ShowWaiting("WAITING FOR WORKER", "Reliable response exceeded 50 ms; simulation stops if unresolved for 500 ms.");
+            ShowWaiting(transport, "WAITING FOR WORKER","Reliable response exceeded 50 ms; simulation stops if unresolved for 500 ms.");
             return;
         }
         // A physical read may supersede the original Run ACK before its await resumes.
         // Reconcile on the committed transition. Words written since the page began to wait are an answer, and stay.
         var phaseChanged = World.WorkshopPhase != _displayedWorkshopPhase;
-        if (!_gpuPending && (phaseChanged || _waitingWords is not null))
+        if (!_gpuPending && (phaseChanged || _waiting is not null))
         {
-            var answer = phaseChanged || _status.Text == _waitingWords ? null : _status.Text;
-            _waitingWords = null;
+            var answer = phaseChanged || _status.Text == _waiting?.Words ? null : _status.Text;
+            _waiting = null;
             ShowCommittedUi(answer);
         }
     }
 
-    /// <summary>Says once what the page waits for, so that an answer written in the meantime can be read.</summary>
-    private void ShowWaiting(string state, string words)
+    /// <summary>Says once in each transport state what the page waits for, so that an answer written in the meantime can be read.</summary>
+    private void ShowWaiting(WorkshopTransportState transport, string state, string words)
     {
         _state.Text = state;
-        if (_waitingWords == words) return;
-        _status.Text = _waitingWords = words;
+        if (_waiting?.Transport == transport) return;
+        _waiting = (transport, words);
+        _status.Text = words;
     }
 
     private void ShowHint()

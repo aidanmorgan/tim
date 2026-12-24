@@ -47,7 +47,7 @@ public sealed class PlayerWordsTests
     public void ARequestThatDidNotArriveDoesNotClaimToBeLogged() => Assert.DoesNotContain("logged",
         WorkshopRejectionWords.Of(new(WorkshopCommandOutcome.Rejected, WorkshopRejection.Transport)), StringComparison.Ordinal);
 
-    // Reset ends every stop but one.Failure excluded: a player told to reload loses the machine that Reset would have kept, or is
+    // Reset ends every stop but one. Failure excluded: a player told to reload loses the machine that Reset would have kept, or is
     // told to press a button that is disabled.
     [Theory]
     [InlineData(WorkshopRejection.None, true)]
@@ -70,6 +70,7 @@ public sealed class PlayerWordsTests
     [InlineData(WorkshopCommandOutcome.Applied, WorkshopRejection.None, "Cancelled.")]
     [InlineData(WorkshopCommandOutcome.Rejected, WorkshopRejection.AlreadyCommitted, "Too late to cancel.")]
     [InlineData(WorkshopCommandOutcome.Rejected, WorkshopRejection.StaleGeneration, "Too late to cancel.")]
+    [InlineData(WorkshopCommandOutcome.Rejected, WorkshopRejection.IdentityExhausted, "This can no longer be cancelled. Wait for the answer, or reload the page.")]
     public void CancelSaysOnlyWhetherItCameInTime(WorkshopCommandOutcome outcome, WorkshopRejection reason, string words) =>
         Assert.Equal(words, WorkshopRejectionWords.OfCancel(new(outcome, reason)));
 

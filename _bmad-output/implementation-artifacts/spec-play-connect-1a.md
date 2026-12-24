@@ -157,7 +157,7 @@ The option names of a choice are shown today and stay, except the Fan's "Self-co
 | `RunControlOutOfRange` | "This number is outside the range shown." |
 | `UnknownRunControl`, `ForeignRunControl`, `RunControlKindMismatch` | "This cannot be changed while the machine runs. Press Reset first." |
 | `InvalidConstruction`, `GpuAdmission` | "This machine cannot be built like that, so nothing changed. Try another place or setting." The refused part is not on the bench, so there is nothing to remove |
-| `Capacity` | "This machine is too large for this device. Take some parts away." A run that a slow device stops has words of its own (below), until `play-faults-1` has removed that stop |
+| `Capacity` | "This machine is too large for this device. Take some parts away." A Reset can also be refused for this reason, and then no part can be taken away, so the second part of 1a gives a refused Reset words of its own. A run that a slow device stops has words of its own (below), until `play-faults-1` has removed that stop |
 | `InvalidRead` | "Something went wrong, and it was logged. Try again, or press Reset." |
 | `Transport` | "That did not get through, so nothing changed. Try again." The simulation records no cause when a newer installation took the place of this one, so the words claim none |
 | `IdentityExhausted` | "Something went wrong, and it was logged. Reload the page." |
@@ -177,7 +177,7 @@ The option names of a choice are shown today and stay, except the Fan's "Self-co
 
 The four sentences for a refused place (`WorkshopBenchPlacement`) lose their "Placement rejected: ": "The part would reach outside the bench there.", and so on. "Placement rejected: " before the name of a reason (`WorkshopGpu.cs:98`) and before a reported exception (`Workshop.cs:677`) goes too, and `WorkshopRejectionWords.Of` gives the words, for `Cancelled` as well. The placement lane changes both lines, so this is done in the second part, when placement is on main.
 
-"Cancel outcome: ..." becomes "Cancelled." or, when the request had already been answered or replaced, "Too late to cancel." It says no more, because the worker gives the same answer whether the request was carried out or refused. What became of the request is said by its own answer.
+"Cancel outcome: ..." becomes "Cancelled." or, when the request had already been answered or replaced, "Too late to cancel." It says no more, because the worker gives the same answer whether the request was carried out or refused. What became of the request is said by its own answer. When the session has no number left for the Cancel itself, the request goes on and nothing is logged, so the page says "This can no longer be cancelled. Wait for the answer, or reload the page."
 
 The same words are used for mouse and finger. Phone-play adds "Escape cancels." only where a keyboard is in use; that stays.
 

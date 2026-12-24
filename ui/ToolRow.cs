@@ -28,7 +28,8 @@ internal readonly record struct ToolRow(ImmutableArray<Rect2> Tools, Rect2 Run, 
         }
         width = Mathf.Min(width, (page.X - 2 * Gap) / count);
         var all = count * width;
-        var left = Mathf.Clamp(run.Position.X + run.Size.X / 2 - all / 2, Gap, page.X - Gap - all);
+        // On a narrow page the tools fill the width, and rounding may leave their right end a hair short of it.
+        var left = Mathf.Max(Gap, Mathf.Min(run.Position.X + run.Size.X / 2 - all / 2, page.X - Gap - all));
         return Row(left, run.Position.Y - Gap - Height, width);
 
         ToolRow Row(float start, float top, float each) =>

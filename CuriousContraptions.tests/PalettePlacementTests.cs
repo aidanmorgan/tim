@@ -5302,6 +5302,8 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
                 Assert.Equal("Too late to cancel.", Status(scene));
             }
             client.Complete();
+            // The answer ends the request at once, but the client's timer reports it a little later.
+            scene._PhysicsProcess(0);
             client.TransportState = WorkshopTransportState.Ready;
             scene._PhysicsProcess(0);
         }
@@ -5785,7 +5787,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
         public WorkshopResponse LastAcknowledgement { get; private set; }
         public WorkshopResponse? NextRead { get; set; }
         public WorkshopPresentationSample? NextPresent { get; set; }
-        public WorkshopCommandIdentity? Pending => null;
+        public WorkshopCommandIdentity? Pending => _held is null ? null : default(WorkshopCommandIdentity);
         public WorkshopTransportState TransportState { get; set; } = WorkshopTransportState.Ready;
         public void ControlUi(WorkshopUiTarget target, AnimationControlKind kind, bool visible) { }
         public bool TryUiFrame(WorkshopPresentationSample physical, WorkshopUiTarget target, out AnimationOpacity opacity) { opacity = default; return false; }
