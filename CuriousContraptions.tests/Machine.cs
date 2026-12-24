@@ -38,6 +38,9 @@ internal sealed class Machine : IAsyncDisposable
     public static WorkshopConnection Shaft(ulong from, ulong to) =>
         new(new(from), new PortId("Drive"), new(to), new PortId("DriveIn"), WorkshopConnectionDomain.Mechanical);
 
+    /// <summary>An Impact switch and the ball that falls 2 m onto it, which activates it once about half a second into the Run.</summary>
+    public static IWorkshopInstance[] Struck(ulong ball, ulong trigger, Vector3 at) => [Part("ball", ball, at + new Vector3(0, 2, 0)), Part("switch", trigger, at)];
+
     public static WorkshopConstruction Scene(IWorkshopInstance[] parts, params WorkshopConnection[] wires) =>
         new(new(2), WorkshopCadenceSettings.Default(), new(parts), Connections: new(wires));
 

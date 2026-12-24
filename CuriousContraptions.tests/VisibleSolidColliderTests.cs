@@ -220,6 +220,11 @@ public sealed class VisibleSolidColliderTests
         // EL-233 Generator: the rotor turns on its hinge (its own body); the lamp is printed on the housing, the stripe on the rotor's face.
         [new PartId("dynamo")] = new(["Visual/Base", "Visual/Body", "Visual/Fin0", "Visual/Fin1", "Visual/Fin2", "Visual/Fin3",
             "Visual/Bearing", "Visual/Stud", "Visual/Rotor/Wheel"], null, [], ["Visual/Lamp", "Visual/Rotor/Stripe"], ["Visual/Rotor"]),
+        // EL-237 Boxing glove: the glove, its thumb and its cuff slide on their own body; the arm is drawn by the glove's span binding and is
+        // its clipped extrusion collider; the lamp and the cooldown bar are printed on the housing.
+        [new PartId("boxing_glove")] = new(["Visual/Foot", "Visual/Housing", "Visual/Socket_PowerIn", "Visual/Socket_ActivationIn",
+            "Visual/Glove/Surface", "Visual/Glove/Thumb", "Visual/Glove/Cuff"], null, [],
+            ["Visual/Indicator", "Visual/Track", "Visual/Remaining/Bar"], ["Visual/Glove"], Spanned: ["Visual/Arm"]),
         // The bed is drawn by its deflection binding.
         [new PartId("trampoline")] = new(["Visual/Visual_BackPlate", "Visual/Visual_SideLeft", "Visual/Visual_SideRight", "Visual/Visual_EndFront",
             "Visual/Visual_EndBack", .. Enumerable.Range(0, 4).Select(i => $"Visual/Visual_Post{i}"),
