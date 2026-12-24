@@ -33,7 +33,7 @@ This document says how a player connects parts, sees what is connected, changes 
 3. While a strand is in hand, every point that fits is shown and lit on every part. Parts without one fade. The strand runs from its point to the finger or pointer. Power and signals may return to their own part, so that part's fitting points light as well. Points may light one after the other when the machine is large.
 4. Where lit points of one part would overlap, the part shows one lit mark, and rule 2.6 applies to it. Between parts, the nearest point wins.
 5. Near a lit point the strand snaps to it, and the words "<part>: <point>" stand clear of the finger. Letting go or tapping there connects.
-6. Letting go on, or tapping, the body of a part with one lit point connects to that point. With more than one, the strand stays in hand and only that part's points stay lit, with their names: the player chooses one. The game never chooses between two that fit.
+6. Letting go on, or tapping, the body of a part with one lit point connects to that point. With more than one, the strand stays in hand and only that part's points stay lit, with their names: the player chooses one. Points that were one mark (rule 2.4) spread now as in rule 1.3, and do not become one mark again while this strand is in hand. The game never chooses between two that fit.
 7. A tap on empty bench, `Escape`, the Cancel button or a cancelled touch puts the strand away. Letting go of a drag over empty bench does not: the strand stays in hand. Putting it away changes nothing, except that legs already laid stay (rule 3.2).
 8. Two fingers move the view while a strand is in hand. When a second finger comes down during a drag, no lift connects, and the strand stays in hand. After a point was tapped, one finger moves the view too.
 9. Undo, Run, Remove and Settings first put the strand away and then do their work.
@@ -65,7 +65,7 @@ The first of these that lies under the press: a panel or button; a point of the 
 
 1. The reason stands at the finger or pointer and on the status line, in the panel that refused edits already use. It names the part and says what it takes. A second line names at most two parts of the present inventory that take this kind, found from their declared sockets. It says "takes", because only the bench can tell whether one fits.
 2. The strand stays in hand after a refusal, so that the player can go on to another part.
-3. The engine gives one typed cause for each reason, with the part and socket refused and the part and connections in the way. The words belong to the cause. No text of an exception is shown.
+3. The engine gives one typed cause for each reason, with both ends, the end at fault if there is one, and the part and connections in the way. The words belong to the cause. No text of an exception is shown.
 4. When several causes apply, the first in this table counts. When the sockets of a part fail for different reasons, the cause furthest down counts: that socket came nearest to fitting.
 
 | Cause | Words |
@@ -87,9 +87,9 @@ The first of these that lies under the press: a panel or button; a point of the 
 | A lasting signal where short ones arrive | "This already gets short signals. One that stays on needs it alone." |
 | A rope too short or too long | "These are too close for a rope." / "These are too far apart for a rope." |
 | A rope that closes a ring | "A rope needs two ends." |
-| A rope with both ends on one part | "Both ends of this rope are on Impact lever." |
+| A rope that meets one part twice | "This rope would meet Impact lever twice." |
 | A loop that cannot settle | "This would never settle." |
-| A second power source down the wire | "Bumper takes power from one source only." |
+| A second power source down the wire | "Bumper takes power from one source only." Slice 3 finds other words for a part that only two power stores may not feed, such as Electric motor: two batteries may feed it. |
 | A power store that cannot feed this | "<part> cannot run on stored power." |
 
 A fault that no player can cause has its own defect value and no words. The values, their order and an example of each are in the [spec of PLAY-CONNECT-0](../../_bmad-output/implementation-artifacts/spec-play-connect-0.md).
