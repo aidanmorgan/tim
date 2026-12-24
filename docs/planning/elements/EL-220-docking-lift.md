@@ -72,7 +72,7 @@ Icon: a tray on a vertical mast with up and down arrows. It differs from the Lin
 | Blocked phase on obstruction | present | `MechanicalContractValues.cs:87` | `LinearPusherTests.ObstructionStopsTheHeadAndReportsBlockedWhileAnAdjacentWallDoesNot` |
 | Command slew within declared acceleration | present | `MechanicalContractValues.cs:92` | `DirectionalPrismaticTests.StartupIsNotBlockedAndCommandSlewDoesNotExceedDeclaredAcceleration` |
 | Stroke bound to a parameter | present | `LinearPusherElementDeclaration.cs:30` | `LinearPusherTests.ParameterEndpointsCompileAndProduceUsefulMotion` |
-| Collider dimension bound to a parameter | present | `SceneGeometry.cs:29`; `elements/Pipe/PipeElementDeclaration.cs:46` | `HollowElementTests.ABallRollsThroughAStraightPipeOfEveryLengthOnItsWallWithoutCatching` |
+| Collider dimension bound to a parameter | present | `SceneGeometry.cs:29`; `elements/Pipe/PipeElementDeclaration.cs:50`–`:55` | `HollowElementTests.ABallRollsThroughAStraightPipeOfEveryLengthOnItsWallWithoutCatching` |
 | A compound moving body (tray and lips) on a slider | present | `MechanicalContractValues.cs:104` | `LinearPusherTests.CargoTransferResetRestoresEveryAuthoredBodyAndSemanticReplay` |
 | **A supplied drive's committed work debited from its source, its draw bounded by the Battery's `power_limit`** | **missing** | drive supply is binary (`_bmad-output/implementation-artifacts/deferred-work.md:211`) | Owner: `ENGINE-ROW-KERNEL` (sprint key `engine-row-kernel`) |
 

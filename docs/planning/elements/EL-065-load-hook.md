@@ -24,7 +24,7 @@ Story 7.0 named-identity spec. Baseline commit `a6c914e`. Legacy citations use `
 
 ## 2. Declaration
 
-Follows the delivered **Weight** shape: a dynamic root body with several colliders, a declared mass frame and one `Load` Tie (`elements/Weight/WeightElementDeclaration.cs:12`, `:43`–`:44`, `:94`).
+Follows the delivered **Weight** shape: a dynamic root body with several colliders, a declared mass frame and one `Load` Tie (`elements/Weight/WeightElementDeclaration.cs:12`, `:43`–`:44`, `:92`).
 
 **Interfaces.** `IMechanicalElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:7`) and `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`). `KinematicMode.Dynamic`, no target class, domains Mechanical and Rope.
 

@@ -19,11 +19,11 @@ Story 7.0 named-identity spec (Batch J). Baseline commit `a6c914e`; every `path@
 | Planned package | id `spiral_tube`, directory `elements/SpiralTube/`, class `SpiralTubeElementDeclaration` |
 | Refines / extends | No CAT spec. Extends the clear-tube kit: [CAT-048 pipe](CAT-048-pipe.md), [CAT-049 45° bend](CAT-049-pipe_bend_45.md), [CAT-050 90° bend](CAT-050-pipe_bend_90.md) |
 | Related | EL-108 Powered airlift, EL-109 Speed-sensitive trapdoor (same scope index) |
-| Status | Not started; blocked on the engine programme (owner decision 3a), relying most on ENGINE-SPATIAL-QUERIES and ENGINE-CAPABILITY-INSTANCES (`TubeEnd` snapping); then S7. |
+| Status | Not started; blocked on the engine programme (owner decision 3a), relying most on ENGINE-SPATIAL-QUERIES and ENGINE-CAPABILITY-INSTANCES (declared snap sockets); then S7. |
 
 ## 2. Declaration
 
-Follow the delivered 90° bend (`elements/PipeBend90/PipeBend90ElementDeclaration.cs:11`): the package implements `IMechanicalElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:7`) and `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`), with `KinematicMode.Static`, no target class, a zero constant mass frame, no ports, no events, no stores and `SupportedDomains = Mechanical`. Footprint: 1 body, 0 moving, 0 constraints.
+Follow the delivered 90° bend (`elements/PipeBend90/PipeBend90ElementDeclaration.cs:11`): the package implements `IMechanicalElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:7`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`) and `ISnapSocketElement` (`SceneGeometry.cs:73`), with `KinematicMode.Static`, no target class, a zero constant mass frame, no ports, no events, no stores and `SupportedDomains = Mechanical`. Footprint: 1 body, 0 moving, 0 constraints.
 
 ### Bodies and colliders
 
@@ -35,7 +35,7 @@ One static body. The spiral is **four half-turn torus arcs**, not a helix: the e
 | `col_stub_start`, `col_stub_end` | Tube | inner 0.65, outer 0.70, length 0.09, from each end arc to its mouth |
 | `col_collar_start`, `col_collar_end` | Torus ring, the bend's `Mesh_Collar` (`elements/PipeBend90/pipe_bend_90.tscn:36`–`:39`) | inner radius 0.65, outer radius 0.78 |
 
-Scene encoding is the bend's: hidden `col_*` meshes with sweep and wall metadata (`elements/PipeBend90/pipe_bend_90.tscn:136`–`:142`, read by `tools/BundleElements/SceneGeometryExtractor.cs:229`), and two mouth locators `Loc_Port_mouth_start` / `Loc_Port_mouth_end` with `metadata/bore_radius = 0.65` (`pipe_bend_90.tscn:128`).
+Scene encoding is the bend's: hidden `col_*` meshes with sweep and wall metadata (`elements/PipeBend90/pipe_bend_90.tscn:136`–`:142`, read by `tools/BundleElements/SceneGeometryExtractor.cs:243`), and two socket locators `Loc_Socket_start` / `Loc_Socket_end` with `metadata/bore_radius = 0.65` (`pipe_bend_90.tscn:128`).
 
 Resulting part: two full turns, 3.2 m total drop, 1.6 m between coils (wall-to-wall gap 0.20 m; the 0.78 m collars sit only at the mouths and clear the neighbouring coil by 0.12 m), footprint 4.6 × 4.6 m, centreline path 20.1 m. `Inlet` is at the top and `Outlet` 3.2 m directly below it; both are horizontal and face opposite ways, so each joins a level pipe.
 
@@ -71,7 +71,7 @@ Map row families: ContactImpulse, EnvironmentState, FiniteLedger, GeometryQuery,
 
 | Capability | Status | Evidence |
 | --- | --- | --- |
-| Static hollow torus segment with bore and wall | present | `PhysicsDeclarationValues.cs:12`; `PipeBend90Tests.WorkshopPhysicsCompiler_CompilesPipeBend90IntoStaticBodyWithItsHollowColliders` (`CuriousContraptions.tests/PipeBend90Tests.cs:90`) |
+| Static hollow torus segment with bore and wall | present | `PhysicsDeclarationValues.cs:12`; `PipeBend90Tests.WorkshopPhysicsCompiler_CompilesPipeBend90IntoStaticBodyWithItsHollowColliders` (`CuriousContraptions.tests/PipeBend90Tests.cs:88`) |
 | A ball rolling through a torus bore with rolling loss | present | `HollowElementTests.ABallDroppedIntoABendRidesItsOuterWallAndLeavesAtTheDerivedSpeed` (`CuriousContraptions.tests/HollowElementTests.cs:356`) |
 | Several hollow colliders in tilted local frames on one static body, a ball riding the bore floor with gravity near the torus axis | present, untested | bend scene (`pipe_bend_90.tscn:136`); `HollowBoundsTests.NearAxisFramesKeepTheirTransverseSurfaceExtent` (`CuriousContraptions.tests/HollowBoundsTests.cs:11`) is a bounds test, and the only traversal test (`HollowElementTests.cs:356`) keeps gravity in the torus plane |
 | Tube mouths that snap to the pipe kit, step-free joint | present | `TubeMouthSnapTests.APipeSnapsOntoTheEndMouthOfEveryTubePart` (`CuriousContraptions.tests/TubeMouthSnapTests.cs:184`); `HollowElementTests.ABallCrossesASnappedStraightOrFunnelToBendJointWithoutAStep` (`HollowElementTests.cs:24`) |
@@ -125,7 +125,7 @@ No ports and no parameters, so the wrong-kind connection and parameter refusals 
 ### Delivery
 
 - **Shape.** Single element slice. It is not classified in delivery batches section 1; it belongs in 1b beside the metal ball pipes.
-- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), which includes ENGINE-SPATIAL-QUERIES and ENGINE-CAPABILITY-INSTANCES (`TubeEnd` snapping); then S7 (the coverage follow-on, which widens the reader, owner decision 15). S2–S4 reduce the slice but do not block it.
+- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), which includes ENGINE-SPATIAL-QUERIES and ENGINE-CAPABILITY-INSTANCES (declared snap sockets); then S7 (the coverage follow-on, which widens the reader, owner decision 15). S2–S4 reduce the slice but do not block it.
 - **Files.** `elements/SpiralTube/` (`SpiralTube.csproj`, `SpiralTubeElementDeclaration.cs`, `spiral_tube.tscn`, `icon.svg`); `CuriousContraptions.tests/SpiralTubeTests.cs` (compiled by the test project's one `*.cs` rule); one line in `CuriousContraptions.slnx`; the id added to the tube-part rows of `TubeMouthSnapTests`; the binding section of section 7 once S7 admits it. Until S3 lands: the trim-analysis list and the placement switch. Registry, bundle, palette, capacity, coverage membership and impact tables are derived (`spec-registration-derivation.md`).
 - **Review tier.** Engine tier, because of the two *present, untested* rows. If the planning probe finds or adds a traversal test of a tilted arc at sweep π first, the slice is data-only.
 - **Disqualifiers the probe re-checks.** A half-turn arc that a rolling ball cannot traverse (a seam at 180°); a ball stalling at a joint when fed at 1 m/s (then raise the tilt, not the engine); the placement bounds refusing a 4.6 m part on lesson benches.

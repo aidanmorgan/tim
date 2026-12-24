@@ -77,7 +77,7 @@ Files harvested: `parts/MotorPart.cs`, `parts/ClutchPart.cs`, `parts/ConveyorPar
 ### Behaviour and numbers
 
 - **Laws.** Contact, Coulomb friction and rolling resistance on a rigid cylinder. No drive of any kind is declared, which is the whole of "no hidden drive".
-- **Grip on a Ramp.** The Ramp's friction is 0.3 (`elements/Ramp/RampElementDeclaration.cs:54`–`:57`), so the pair's is √(0.8·0.3) = 0.49. A solid cylinder rolls without slipping while tan θ ≤ 3μ: up to atan(1.47) = 55.8°. On a 60° Ramp (tan θ / 3 = 0.577 > 0.49) it slips.
+- **Grip on a Ramp.** The Ramp's friction is 0.3 (`elements/Ramp/RampElementDeclaration.cs:52`–`:55`), so the pair's is √(0.8·0.3) = 0.49. A solid cylinder rolls without slipping while tan θ ≤ 3μ: up to atan(1.47) = 55.8°. On a 60° Ramp (tan θ / 3 = 0.577 > 0.49) it slips.
 - **Rolling resistance of a pair.** The engine takes the larger of the two colliders' coefficients (`CuriousContraptions.Simulation/WorkshopConstraintSolver.cs:231`), so on a Ramp or bench that declares less than 0.03 the wheel's own value applies.
 - **Down a 10° Ramp, 2 m.** Without rolling resistance a = (2/3)·g·sin 10° = 1.14 m/s². Resistance removes (2/3)·0.03·g·cos 10° = 0.19 m/s², leaving about 0.94 m/s² and 1.9 m/s at the foot.
 - **On the level.** Deceleration (2/3)·0.03·g = 0.196 m/s² (the law the delivered test states): from 1.9 m/s the wheel stops in about 10 s after about 9.5 m.

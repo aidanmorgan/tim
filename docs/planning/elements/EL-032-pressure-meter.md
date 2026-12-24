@@ -43,7 +43,7 @@ The limits are 0.10 m and 3.0 m of depth (101 325 + 156.96 × 0.10 = 101 340.7, 
 | `Visual/Dial` | Cream face with navy `#293954` ticks and a printed "P" in a ring | decorative: printed flat | nothing |
 | `Visual/Needle` | Gold `#f7cb52` needle, flush | decorative: printed flat, moved by a binding | presentation binding |
 | `Visual/Lamp` | Flush disc on the face | decorative: printed flat (glow) | presentation binding |
-| `Loc_Port_mouth_start`, `Loc_Port_PowerIn`, `Loc_Port_Supply` | Locators | none | nothing |
+| `Loc_Socket_start`, `Loc_Port_PowerIn`, `Loc_Port_Supply` | Locators | none | nothing |
 
 Icon: a stub of pipe, closed at one end, carrying a square dial with a "P". It differs from the other meters by the glyph and the closed end.
 
@@ -64,7 +64,7 @@ Icon: a stub of pipe, closed at one end, carrying a square dial with a "P". It d
 | --- | --- | --- |
 | W1, W2 body and Tube; W17 switched route; W22, W23 authored state and refusals | present | as EL-030 |
 | W4 fluid port contract | present, untested | fitting and socket |
-| W3 snap sockets | narrower: socket count, package-local ids, capture distance 0.20 m and angle 20°, and outlets that are not joinable are `ENGINE-CAPABILITY-INSTANCES`; compiling joins to edges is `ENGINE-LIQUID`; the port record is `ENGINE-GAS-NETWORK` | 1 socket, 0 immersed ports, 0 outlets |
+| W3 snap sockets | narrower: socket count, package-local ids, capture distance 0.20 m and angle 20°, and outlets that are not joinable are delivered (`ENGINE-CAPABILITY-INSTANCES` C3; `SnapSocketTests`); compiling joins to edges is `ENGINE-LIQUID`; the port record is `ENGINE-GAS-NETWORK` | 1 socket, 0 immersed ports, 0 outlets |
 | W16 threshold node on a committed scalar | narrower | `ENGINE-SIGNAL-NODES` |
 | Lamp from the threshold node's committed phase | narrower | delivered for contact-load nodes (EL-030's row); general threshold node: `ENGINE-SIGNAL-NODES` |
 | W7 fitting; the committed node pressure (L13) as a threshold input | missing | `ENGINE-LIQUID` |

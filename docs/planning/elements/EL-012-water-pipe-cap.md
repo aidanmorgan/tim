@@ -35,7 +35,7 @@ Closest delivered shape: a one-collider static part; the solid Cylinder is the W
 | --- | --- | --- | --- |
 | `Visual/Cap` | Cylinder radius 0.15, length 0.10, navy `#293954` | solid; the Cylinder collider | body pose (static) |
 | `Visual/Band` | Cream `#fff8e9` band round the rim, flush | decorative: printed flat | nothing |
-| `Loc_Port_mouth_start` | Locator, bore 0.10 | none | nothing |
+| `Loc_Socket_start` | Locator, bore 0.10 | none | nothing |
 
 Icon: a dark round cap with a pale band. It differs from every other kit piece by being a closed dark disc; "closed" reads from shape and contrast.
 
@@ -53,7 +53,7 @@ Icon: a dark round cap with a pale band. It differs from every other kit piece b
 | W1 static body; W21 solid Cylinder collider | present | body |
 | W22 authored state | present | pose |
 | W4 fluid port contract | present, untested | fitting and mouth |
-| W3 tube mouth, snap and occupied-mouth rule | narrower | the occupancy that makes a cap work while building is delivered and tested (`TubeMouthSnapTests.AnOccupiedMouthIsNotACandidate`); a part with a single mouth socket is `ENGINE-CAPABILITY-INSTANCES`'; the compiled join is `ENGINE-LIQUID`'s |
+| W3 tube mouth, snap and occupied-mouth rule | narrower | the occupancy that makes a cap work while building is delivered and tested (`TubeMouthSnapTests.AnOccupiedMouthIsNotACandidate`); a part with a single mouth socket is declarable (delivered by `ENGINE-CAPABILITY-INSTANCES` C3); the compiled join is `ENGINE-LIQUID`'s |
 | W7 fitting flow balance | missing | `ENGINE-LIQUID` |
 
 Counts: 3 present, 1 untested, 1 narrower, 1 missing; one owner.

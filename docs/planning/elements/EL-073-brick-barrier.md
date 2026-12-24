@@ -26,7 +26,7 @@ Story 7.0 named-identity spec. Baseline commit `a6c914e`. Legacy citations use `
 The declaration is the Wall's, `elements/Wall/WallElementDeclaration.cs:8`, with different metadata, default dimensions, material values and art. The two family members and the Wall share every interface, collider, binding and parameter key; they differ only in declared values.
 
 - **Interfaces.** `IMechanicalElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:7`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`), `IParameterizedGeometryElement` (`SceneGeometry.cs:29`).
-- **Body and collider.** One static body, mass 0, footprint 1 body and 0 moving (`WallElementDeclaration.cs:33`, `:58`–`:66`). One Box collider whose half-extents are bound to the parameters: half-extent X = 0.5·`width`, Y = 0.5·`height`, Z = 0.5·`thickness` (`WallElementDeclaration.cs:40`–`:45`).
+- **Body and collider.** One static body, mass 0, footprint 1 body and 0 moving (`WallElementDeclaration.cs:33`, `:56`–`:64`). One Box collider whose half-extents are bound to the parameters: half-extent X = 0.5·`width`, Y = 0.5·`height`, Z = 0.5·`thickness` (`WallElementDeclaration.cs:38`–`:43`).
 - **Material** (restitution, friction, rolling resistance, bounce threshold, `CuriousContraptions.Abstractions/ColliderDescriptor.cs:21`): `new(0.3f, 0.8f, 0f, 0.1f)`. The Wall is `new(1f, 0.3f, 0f, 0.1f)` (`WallElementDeclaration.cs:51`); wood is `new(0.6f, 0.4f, 0f, 0.1f)`.
 - **Ports, stores, sensors, events.** None.
 
@@ -66,7 +66,7 @@ Colours: body coral `#d96b58` (approved palette, `DESIGN.md:80`); mortar cream `
 
 | Capability | Status | Symbol | Exercising test |
 | --- | --- | --- | --- |
-| Static box from scene geometry with parameter-bound extents | *present* | `ColliderParameterBinding` `SceneGeometry.cs:27`; `WallElementDeclaration.cs:40` | `CuriousContraptions.tests/WorkshopWallTests.cs:15` (default and both limits), `:161` |
+| Static box from scene geometry with parameter-bound extents | *present* | `ColliderParameterBinding` `SceneGeometry.cs:27`; `WallElementDeclaration.cs:38` | `CuriousContraptions.tests/WorkshopWallTests.cs:15` (default and both limits), `:161` |
 | A rotated static box blocks a moving ball; absent, it does not | *present* | — | `WorkshopWallTests.cs:88` |
 | Per-package static contact material: product restitution | *present* | `SceneBodyGeometry` `SceneGeometry.cs:8` | `CuriousContraptions.tests/VisibleSolidColliderTests.cs:860` (Wall, 1.0) and `:685` (statics at 0.055 to 0.15) |
 | Per-collider friction under the geometric-mean law | *present* | `MaterialProperties` `ColliderDescriptor.cs:21` | `CuriousContraptions.tests/CompoundMassAndRollingTests.cs:83`, `:19` (rough and smooth supports) |

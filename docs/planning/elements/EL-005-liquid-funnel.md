@@ -39,7 +39,7 @@ Closest delivered shape: the ball Funnel, a static Frustum wall with a Tube stub
 | `Visual/Stub` | Tube 0.06 long, outer radius 0.14, navy `#293954` | solid, hollow; the Tube collider | body pose |
 | `Visual/RimBand` | Gold `#f7cb52` band at the rim, flush with the shell | decorative: printed flat | nothing |
 | `Visual/Water` | Cone-shaped fill, cyan `#66b8c9`, alpha 0.16 | decorative: enclosed, moved by a binding | presentation binding |
-| `Loc_Port_mouth_end` | Locator, bore 0.10 | none | nothing |
+| `Loc_Socket_end` | Locator, bore 0.10 | none | nothing |
 
 Icon: a cream cone with a narrow spout and a waterline. It differs from the ball Funnel (clear teal, lying on its side, far larger) by being opaque, upright and small.
 
@@ -85,7 +85,7 @@ Counts: 3 present, 1 untested, 1 narrower, 5 missing; one owner.
 | # | Fact | Citation | Disposition |
 | --- | --- | --- | --- |
 | 1 | Ball funnel: half-length 0.9 m, inlet radius 1.3 m, shell 0.05 m; mouths on the axis beyond each collar; contact material (0.15, 0.1, 0.3). | `parts/FunnelPart.cs@a6c914e:L6-L17` | Not the dimensions (CAT-030 owns them). Carry forward the pattern: a wide inlet and a standard-bore outlet mouth. |
-| 2 | Mouth record: id, position at the outside face, outward normal, bore radius. | `engine/TubeMouth.cs@a6c914e:L6-L14` | Carried forward; it is the delivered `TubeMouthDescriptor` (L5). |
+| 2 | Mouth record: id, position at the outside face, outward normal, bore radius. | `engine/TubeMouth.cs@a6c914e:L6-L14` | Carried forward; it is the delivered `SnapSocketDescriptor` with its `Loc_Socket_<Id>` locator (L5). |
 
 **Files harvested:** `parts/FunnelPart.cs`, `engine/TubeMouth.cs`.
 

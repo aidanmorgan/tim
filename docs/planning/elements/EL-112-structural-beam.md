@@ -22,7 +22,7 @@ Rewritten on 22 November 2026 as one current text (Batch M). Citations of the fo
 
 ### Declaration to write
 
-Closest delivered shapes: `elements/Wall/` (a box resized by a parameter, `WallElementDeclaration.cs:40`–`:45`) and `elements/Weight/` (a dynamic body whose mass, size and rope tie follow one parameter, `WeightElementDeclaration.cs:39`–`:60`). The attachment descriptors do not exist yet; their names and fields are fixed by the engine story's Code Map and this subsection is then corrected to them.
+Closest delivered shapes: `elements/Wall/` (a box resized by a parameter, `WallElementDeclaration.cs:38`–`:43`) and `elements/Weight/` (a dynamic body whose mass, size and rope tie follow one parameter, `WeightElementDeclaration.cs:39`–`:60`). The attachment descriptors do not exist yet; their names and fields are fixed by the engine story's Code Map and this subsection is then corrected to them.
 
 **Attachment model (starting; fixed by ENGINE-ASSEMBLY-JOINTS).** Sockets are built on `AnchorPointDescriptor` (`CuriousContraptions.Abstractions/MechanicalContractValues.cs:63`), whose `Name` is a string today; the story gives every socket a typed id and a role enum. A *point* is a socket that declares nothing. A *mount* is a socket that declares the joint it makes (fixed or pin; the fixed joint law itself is owned by `ENGINE-JOINT-KINDS`) and, where stated, a commanded release or a load limit. A player-made connection joins one mount to one point of another placed part; several mounts may share one point (a frame corner). This is the model [EL-185](EL-185-releasable-assembly-joint.md) and [EL-186](EL-186-temporary-bridge.md) use.
 

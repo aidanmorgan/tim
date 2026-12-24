@@ -49,7 +49,7 @@ Closest delivered shape: the Fan, a static housing with a hinged rotor, a `suppl
 | `Visual/Impeller` | Three-blade glyph on a printed window on the top face, flush | decorative: printed flat, turned by a binding | presentation binding |
 | `Visual/Lamp` | Flush disc on the top face | decorative: printed flat (glow) | presentation binding |
 | `Visual/PortRings` | Navy rings round both mouths, flush | decorative: printed flat | nothing |
-| `Loc_Port_mouth_start`, `Loc_Port_mouth_end`, `Loc_Port_PowerIn`, `Loc_Port_DriveIn` | Locators | none | body pose |
+| `Loc_Socket_start`, `Loc_Socket_end`, `Loc_Port_PowerIn`, `Loc_Port_DriveIn` | Locators | none | body pose |
 
 Icon: a box with a pulley disc and two port rings at different heights. It differs from the Motor (a housing with a shaft) by its two water ports and impeller glyph. Running reads from the impeller's motion, not from the lamp colour alone.
 

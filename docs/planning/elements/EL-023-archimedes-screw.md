@@ -78,7 +78,7 @@ Map families (navigation only, D14): ElectricalPower, EnvironmentState, FiniteLe
 | W22 authored state, wire refusal | present | pose, `DriveIn` |
 | W4 fluid port contract | present, untested | fitting, immersed port, outlet |
 | A hinge whose base frame is turned 30° off the body axes | present, untested | `HingeFrame` carries a rotation (`MechanicalContractValues.cs:118-120`); no delivered test turns a hinge off a body axis. A8 is its first proof |
-| W3 sockets and locators | narrower: socket count, package-local ids, capture distance 0.20 m and angle 20°, and outlets that are not joinable are `ENGINE-CAPABILITY-INSTANCES`; compiling joins to edges is `ENGINE-LIQUID`; the port record is `ENGINE-GAS-NETWORK`. This part: 0 sockets, 1 immersed port, 1 outlet | intake, outlet |
+| W3 sockets and locators | narrower: socket count, package-local ids, capture distance 0.20 m and angle 20°, and outlets that are not joinable are delivered (`ENGINE-CAPABILITY-INSTANCES` C3; `SnapSocketTests`); compiling joins to edges is `ENGINE-LIQUID`; the port record is `ENGINE-GAS-NETWORK`. This part: 0 sockets, 1 immersed port, 1 outlet | intake, outlet |
 | W7 fitting, flow and the crest rule with granted head (A9); W8 free end and stream | missing | `ENGINE-LIQUID` |
 | W15 work target on a liquid edge from shaft work, in a declared sense; open when ungranted | missing | `ENGINE-LIQUID` |
 | Immersed port (L5) | missing | `ENGINE-LIQUID` |

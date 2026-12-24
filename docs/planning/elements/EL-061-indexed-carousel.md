@@ -102,7 +102,7 @@ Colours (`DESIGN.md:80`, `:242`): floor and post Navy `#1c2836`, fence Sky Blue 
 
 | Capability | Status | Symbol | Exercising test or owning story |
 | --- | --- | --- | --- |
-| Static multi-box body including a ring of chord boxes | *present* | `ISceneGeometryElement` `SceneGeometry.cs:10`; Powered gate's 16-box sleeve `elements/PoweredGate/PoweredGateElementDeclaration.cs:10`–`:13` | `CuriousContraptions.tests/PoweredGateTests.cs:109` |
+| Static multi-box body including a ring of chord boxes | *present* | `ISceneGeometryElement` `SceneGeometry.cs:10`; Powered gate's 16-box sleeve `elements/PoweredGate/PoweredGateElementDeclaration.cs:10`–`:13` | `CuriousContraptions.tests/PoweredGateTests.cs:107` |
 | Continuous hinge carrying a multi-collider body | *present* | `RevoluteHingeDescriptor` `CuriousContraptions.Abstractions/MechanicalContractValues.cs:149`; `RevoluteTravel.Continuous` `:132` | `CuriousContraptions.tests/RevoluteDriveTests.cs:195`; `CuriousContraptions.tests/PackageRuntimeParityTests.cs:220` |
 | Hinge Coulomb friction that holds below its torque | *present* | `FrictionTorque` `MechanicalContractValues.cs:158` | `CuriousContraptions.tests/RevoluteHingeFrictionTests.cs:77` |
 | A revolute drive enabled by the package's own `PowerIn` | *present* | `SupplyDriveTarget` `SupplyContractValues.cs:52` | `CuriousContraptions.tests/MotorTests.cs:990`, `:361` |
@@ -165,7 +165,7 @@ Planned tests are in `IndexedCarouselTests`. "Angle" is the committed rotor hing
 | C10 | Wrong-kind connections refused: an electrical wire into `ActivationIn`, an activation wire into `PowerIn`, a Level output into `ActivationIn`, an activation wire from `IndexedOut` | S4 row R5 once delivered, else `ConnectionsAcceptTheirOwnKindOnly` (pattern `CuriousContraptions.tests/ConveyorTests.cs:529`) | the rig's links are admitted | — | exact refusal |
 | C11 | Parameter refusal | not applicable: no parameters. S4 row R2 has nothing to run | — | — | — |
 | C12 | Reset, and save then load, taken mid-step restore angle 0, step count 0, both balls and wires, and a second Run repeats C1; a pulse sent in the tick before Reset fires nothing afterwards | `ResetAndSaveLoadRestoreTheRotorAndCargo`; placed alone: `CatalogueIntegrationTests.cs:273` | — | — | authored state as the generic test compares it |
-| C13 | Rotor art follows its body; every solid node has its collider; the fence has no collider in the station opening; the lamp follows the committed drive state | `IndexedCarouselArtTests.ArtFollowsBodiesAndCollidersMatch` (pattern `MotorTests.cs:1075`, `PoweredGateTests.cs:109`) | — | — | exact counts; pose within 1 mm |
+| C13 | Rotor art follows its body; every solid node has its collider; the fence has no collider in the station opening; the lamp follows the committed drive state | `IndexedCarouselArtTests.ArtFollowsBodiesAndCollidersMatch` (pattern `MotorTests.cs:1075`, `PoweredGateTests.cs:107`) | — | — | exact counts; pose within 1 mm |
 
 The interlock window (closed at 1.5° and open at 4.5° from an index) and the drive's stop accuracy are qualified on the engine story's own fixtures, which can set a start angle; a package cannot.
 

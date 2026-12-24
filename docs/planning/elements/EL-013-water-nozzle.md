@@ -36,7 +36,7 @@ Closest delivered shape: the ball Funnel's Frustum wall (`elements/Funnel/Funnel
 | --- | --- | --- | --- |
 | `Visual/Cone` | Frustum as the collider, gold `#f7cb52` | solid, hollow; the Frustum collider | body pose (static) |
 | `Visual/TipBand` | Navy `#293954` band at the tip, flush | decorative: printed flat | nothing |
-| `Loc_Port_mouth_start` | Locator, bore 0.10 | none | nothing |
+| `Loc_Socket_start` | Locator, bore 0.10 | none | nothing |
 | `Loc_Outlet` | Locator at the exit | none | nothing |
 
 Icon: a gold cone narrowing to a dark tip. It differs from the Water funnel (wide, cream, open on top) by being a small closed cone on a pipe axis.

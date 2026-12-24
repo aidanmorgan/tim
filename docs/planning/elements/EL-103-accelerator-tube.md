@@ -34,7 +34,7 @@ One static body, tube axis along local +X, length fixed at 3.6 m (the Clear pipe
 | Drive ring A, drive ring B | Torus, full sweep | centreline 0.74, tube radius 0.04 (spans 0.70 to 0.78), at x = −0.6 and x = +0.6 |
 | Socket | Sphere | radius 0.06 at (0, 0.75, 0): it sits on the shell (outer radius 0.70), spanning 0.69 to 0.81 |
 
-Material: restitution 0.15, friction 0.3, rolling resistance 0, bounce threshold 0.1 m/s (`PipeElementDeclaration.cs:62`). Two mouths, `TubeEnd.Start` at x = −1.89 and `TubeEnd.End` at x = +1.89, bore radius 0.65: they snap to every delivered tube part.
+Material: restitution 0.15, friction 0.3, rolling resistance 0, bounce threshold 0.1 m/s (`PipeElementDeclaration.cs:62`). Two sockets, `start` at x = −1.89 and `end` at x = +1.89, bore radius 0.65: they snap to every delivered tube part.
 
 ### Field source (one, declared)
 
@@ -100,7 +100,7 @@ Map row families: ContactImpulse, ElectricalPower, EnvironmentState, FiniteLedge
 | Capability | Status | Evidence |
 | --- | --- | --- |
 | Static hollow Tube with Torus collars; a ball rolls through on the wall | present | `HollowElementTests.ABallRollsThroughAStraightPipeOfEveryLengthOnItsWallWithoutCatching` (`CuriousContraptions.tests/HollowElementTests.cs:299`) |
-| Mouths with bore 0.65 snap to tube parts | present | `TubeMouthSnapTests.BoresMustBeEqualWithin1EMinus6Metres` (`CuriousContraptions.tests/TubeMouthSnapTests.cs:269`) |
+| Mouths with bore 0.65 snap to tube parts | present | `TubeMouthSnapTests.BoresMustBeEqualWithin1EMinus6Metres` (`CuriousContraptions.tests/TubeMouthSnapTests.cs:270`) |
 | A supply consumer that pays only for work delivered, from a wired Battery, and nothing when unwired | narrower: it exists for airflow work only | `SupplyContinuousWorkTarget` (`SupplyContractValues.cs:50`); `FanIntegrationTests.ElectricalModePaysOnlyExposedWorkAndNeverUsesSelfContainedEnergy` (`CuriousContraptions.tests/FanIntegrationTests.cs:540`): debit within [work, 1.01 × work], zero unwired |
 | Several demands on one source scaled together within its bounds | narrower: airflow only | `AirflowStep.Allocate` within `AirflowStep.GrantedLimit` (`CuriousContraptions.Simulation/Rows/AirflowStep.cs`); `AirflowRuntimeTests.OpposingJetsUseOneCoupledVelocity` (`CuriousContraptions.tests/AirflowGeneralityTests.cs:162`) |
 | Target selection of payload bodies | present, untested here | `BodyTargetKind.Classes` (`ContactWorkDeclarationValues.cs:44`), which selects the bodies of the named target classes; no test body was opened for it here. `ENGINE-CAPABILITY-INSTANCES` sub-slice C1 replaced the fixed payload kind with these class masks and sized them to the scene |
@@ -156,7 +156,7 @@ Requirement row: [element-103](../requirements.md#element-103). Planned test cla
 
 - **Shape.** Single element slice.
 - **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a; of its stories this part leans on `ENGINE-SPATIAL-QUERIES` for membership candidates and `ENGINE-SUPPLY-DEMAND` for the debit); then `ENGINE-FIELD-FORCE` in the text of section 3; then S7.
-- **Form.** Port roles, node arity, target masks and mouth identities are written in the form `ENGINE-CAPABILITY-INSTANCES` leaves; the names here are today's (the `capture-payload` class selector, `TubeEnd`, `PowerIn`).
+- **Form.** Port roles, node arity and target masks are written in the form `ENGINE-CAPABILITY-INSTANCES` leaves; the mouths are the delivered sockets `start` and `end`; the names here are today's (the `capture-payload` class selector, `PowerIn`).
 - **Files.** `elements/AcceleratorTube/` (project, declaration, `accelerator_tube.tscn`, `icon.svg`); `CuriousContraptions.tests/AcceleratorTubeTests.cs`; one `CuriousContraptions.slnx` line; until S3, the remaining per-package lists.
 - **Review tier.** Data-only if the engine story publishes every missing row with tests and the two *present, untested* rows gain tests there; otherwise engine.
 - **Disqualifiers the probe re-checks.** `ENGINE-FIELD-FORCE` delivered with property-only selection, without a cylinder region, or without PaidWork; membership found by a pass over every body.

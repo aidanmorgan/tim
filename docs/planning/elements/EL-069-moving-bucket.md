@@ -26,7 +26,7 @@ Story 7.0 named-identity spec. Baseline commit `a6c914e`. Legacy citations use `
 The declaration follows the Weight, `elements/Weight/WeightElementDeclaration.cs:12`: one dynamic body with several scene colliders, a declared mass frame and a rope `Tie` with the Load role. Local frame: origin at the centre of the base, +Y up the axis.
 
 - **Interfaces.** `IMechanicalElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:7`) and `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`). No parameterised geometry.
-- **Body.** One dynamic body (`KinematicMode.Dynamic`), footprint 1 body and 1 moving, no target class, supported domains Mechanical and Rope (`WeightElementDeclaration.cs:38`, `:82`–`:84`).
+- **Body.** One dynamic body (`KinematicMode.Dynamic`), footprint 1 body and 1 moving, no target class, supported domains Mechanical and Rope (`WeightElementDeclaration.cs:38`, `:80`–`:82`).
 
 | # | Collider | Shape and dimensions (m) | Local pose |
 | --- | --- | --- | --- |
@@ -82,7 +82,7 @@ Every drawn part is solid: rim, bail and lug each have a collider (owner rule, v
 
 | Capability | Status | Symbol | Exercising test |
 | --- | --- | --- | --- |
-| Dynamic body with several child colliders and a declared mass frame | *present* | `MassFrameDeclaration` `CuriousContraptions.Abstractions/MassFrameValues.cs:38`; `WeightElementDeclaration.cs:94` | `CuriousContraptions.tests/WeightTests.cs:139`; `CuriousContraptions.tests/CompoundMassAndRollingTests.cs:221`, `:19` |
+| Dynamic body with several child colliders and a declared mass frame | *present* | `MassFrameDeclaration` `CuriousContraptions.Abstractions/MassFrameValues.cs:38`; `WeightElementDeclaration.cs:92` | `CuriousContraptions.tests/WeightTests.cs:139`; `CuriousContraptions.tests/CompoundMassAndRollingTests.cs:221`, `:19` |
 | Tube, Torus and Frustum colliders on a dynamic body | *present* | `ColliderShapeKind` `CuriousContraptions.Abstractions/PhysicsDeclarationValues.cs:12` (its comment at `:9`–`:11` says static or dynamic bodies, corrected in `dbaacad1`); dynamic hollow support `CuriousContraptions.Simulation/WorkshopConstraintSolver.cs:161` | `CuriousContraptions.tests/WorkshopPhysicsLawHollowTests.cs:893` (needs an explicit mass frame), `:1338`, `:1371`; `CompoundMassAndRollingTests.cs:114` (hollow child of a compound body); delivered: the Weight's eye, `elements/Weight/weight.tscn:91`, tested at `CompoundMassAndRollingTests.cs:404` |
 | A sphere enters a frustum bore and rests inside its wall | *present* | hollow narrowphase `CuriousContraptions.Simulation/WorkshopCollisionKernels.cs:1957` | `CuriousContraptions.tests/HollowElementTests.cs:437`; `WorkshopPhysicsLawHollowTests.cs:526` |
 | Rope Load port on a dynamic body; tension-only span | *present* | `RopeAttachmentRole` `CuriousContraptions.Abstractions/PortDescriptor.cs:73`; `TensileSpanDeclaration` `CuriousContraptions.Abstractions/TensileSpanDeclarationValues.cs:25` | `CuriousContraptions.tests/RopeTests.cs:21`, `:34`; `WeightTests.cs:1153` (counterweight over a pulley) |

@@ -34,7 +34,7 @@ Closest shape: the Siphon. The wick is rigid: a stiff porous bar bent over a rim
 | Node | Mesh and size | Class | Moved by |
 | --- | --- | --- | --- |
 | `Visual/Wick` | Thin inverted U, the three boxes above, cream `#fff8e9` with ochre `#c28f52` cross-hatching printed flat; tints cyan when wet | solid; the three box colliders | body pose (static); colour by a presentation binding |
-| `Loc_Port_mouth_start`, `Loc_Port_mouth_end` | Immersed-port locators | none | nothing |
+| `Loc_Immersed_start`, `Loc_Immersed_end` | Immersed-port locators | none | nothing |
 
 Icon: a thin hatched inverted U with a drop at the long end. It differs from the Siphon (thick, clear, gold ring) by thickness and hatching.
 
@@ -61,7 +61,7 @@ Map families (navigation only, D14): CapillaryTransport, EnvironmentState, Finit
 | W1 static body and colliders | present | body |
 | W22 authored state | present | pose |
 | W4 fluid port contract | present, untested | fitting |
-| W3 sockets and joins | narrower: socket count, package-local ids, capture distance 0.20 m and angle 20°, and outlets that are not joinable are `ENGINE-CAPABILITY-INSTANCES`; compiling joins to edges is `ENGINE-LIQUID`; the port record is `ENGINE-GAS-NETWORK` | 0 sockets, 2 immersed ports, 0 outlets; the immersed-port locators are `ENGINE-CAPABILITY-INSTANCES` |
+| W3 sockets and joins | narrower: socket count, package-local ids, capture distance 0.20 m and angle 20°, and outlets that are not joinable are delivered (`ENGINE-CAPABILITY-INSTANCES` C3; `SnapSocketTests`); compiling joins to edges is `ENGINE-LIQUID`; the port record is `ENGINE-GAS-NETWORK` | 0 sockets, 2 immersed ports, 0 outlets; the immersed-port locators are delivered (`ENGINE-CAPABILITY-INSTANCES` C3; `SceneGeometryExtractorTests`), their runtime behaviour waits for `ENGINE-LIQUID` |
 | W7 fittings, apertures, flow; W8 free end | missing | `ENGINE-LIQUID` |
 | Immersed mouth resolved by the innermost interior (L5, A1) | missing | `ENGINE-LIQUID`; its point query is `ENGINE-SPATIAL-QUERIES` |
 | Crested fitting with a self-priming rate and no lift limit (L3, L7, A9) | missing | `ENGINE-LIQUID` |

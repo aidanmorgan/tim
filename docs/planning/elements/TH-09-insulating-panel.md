@@ -21,7 +21,7 @@ Rewritten on 22 November 2026 as one current text against checkout `spec-drafts`
 
 ## 2. Declaration
 
-Follows the delivered Wall for parameter-bound colliders and art on one static body (`elements/Wall/WallElementDeclaration.cs:11-13`, `:40-45`).
+Follows the delivered Wall for parameter-bound colliders and art on one static body (`elements/Wall/WallElementDeclaration.cs:11-13`, `:38-43`).
 
 - **Interfaces.** `IMechanicalElement`, `ISceneGeometryElement`, `IParameterizedGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:29`), and the thermal-node contract of ENGINE-THERMAL.
 - **Body.** One static body (`KinematicMode.Static`, zero static mass frame), a slab lying flat: 1.0 m (X) × `thickness` (Y) × 0.8 m (Z), origin at its centre. The player places it with its lower face touching the face it insulates (the Heating plate's disc top at 0.21 m, a static-on-static pair resolved once at Run, T3); cargo rests on its upper face. It is static because thermal links come from touch, not from a narrowphase contact (coordinator decision 21; audit N3); the earlier dynamic panel, made loose only to obtain a contact, is withdrawn.

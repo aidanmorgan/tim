@@ -77,7 +77,7 @@ Map families (navigation only, D14): ElectricalPower, EnvironmentState, FiniteLe
 | W4 fluid port contract | present, untested | fitting |
 | `CommittedElectricalSocket` lamp on a socket bound to a logic node (`SupplyBundleValidation.cs:186`–`:196`) | present, untested | lamps (no test of this lamp form on a part other than a gate was opened) |
 | A logic node with one unbound condition terminal (`SupplyBundleValidation.cs:63`–`:65`, `:151`; `engine/gpu/SupplyRoute.cs:370`–`:376`) | present, untested | `SecondIn` unbound; no test covers a one-condition node, rows E1 to E3 and E9 are its first |
-| W3 sockets and joins | narrower: socket count, package-local ids, capture distance 0.20 m and angle 20°, and outlets that are not joinable are `ENGINE-CAPABILITY-INSTANCES`; compiling joins to edges is `ENGINE-LIQUID`; the port record is `ENGINE-GAS-NETWORK` | 2 sockets (`Start`, `End`), 0 immersed ports, 0 outlets |
+| W3 sockets and joins | narrower: the socket declarations (count, package-local ids, capture distance 0.20 m and angle 20°, outlets that never snap) are delivered (`SnapSocketTests`); compiling joins to edges is `ENGINE-LIQUID`; the port record is `ENGINE-GAS-NETWORK` | 2 sockets (`Start`, `End`), 0 immersed ports, 0 outlets |
 | G8 spring rest coordinate outside the travel | narrower: refused today (`MechanicalValueDomain.cs:81`) | `ENGINE-JOINT-KINDS` |
 | W7 fitting, seat, flow; W8 free end | missing | `ENGINE-LIQUID` |
 | W14 seat opening from a committed prismatic coordinate | missing | `ENGINE-LIQUID` |

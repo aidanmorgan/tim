@@ -77,9 +77,9 @@ Map row families: ContactImpulse, EnvironmentState, FiniteLedger, FiniteWorkActu
 
 | Capability | Status | Evidence |
 | --- | --- | --- |
-| Static body with several box colliders, some yawed, extracted from the scene | present | `CuriousContraptions.Abstractions/ColliderDescriptor.cs:40`; `PoweredGateTests.PoweredGateScene_ExtractsItsSleeveCollarsFrameSocketsAndThreePortLocators` (`CuriousContraptions.tests/PoweredGateTests.cs:56`) |
+| Static body with several box colliders, some yawed, extracted from the scene | present | `CuriousContraptions.Abstractions/ColliderDescriptor.cs:40`; `PoweredGateTests.PoweredGateScene_ExtractsItsSleeveCollarsFrameSocketsPortAndTwoMouthLocators` (`CuriousContraptions.tests/PoweredGateTests.cs:56`) |
 | A collider offset bound to a Real parameter | present | `SceneGeometry.cs:27`; `PipeElementDeclaration.cs:53`; `WorkshopPipeLengthTests.TheShellTubeSpansTheLengthToBothMouthsAndTheCollarsFollowItsEnds` (`CuriousContraptions.tests/WorkshopPipeLengthTests.cs:54`) |
-| Art moved by the same parameter | present | `PipeElementDeclaration.cs:22`; `WorkshopPipeLengthTests.ArtworkAndPickRadiusFollowTheLength` (`WorkshopPipeLengthTests.cs:139`) |
+| Art moved by the same parameter | present | `PipeElementDeclaration.cs:22`; `WorkshopPipeLengthTests.ArtworkAndPickRadiusFollowTheLength` (`WorkshopPipeLengthTests.cs:144`) |
 | Parameter survives save, wire and refusal | present | `WorkshopPipeLengthTests.TheSaveCodecRoundTripsTheLength` (`:227`), `LengthsOutsideOneToEightMetresAreRejected` (`:34`) |
 
 Not used, recorded so nobody plans on it: a collider pose selected by a Choice parameter does not exist today (the binding is Real-only; its owner is ENGINE-PARAMETER-BOUND-FRAMES, Choice clause), and neither does a parameter-rotated collider (`GeometryComponent` has extents, offsets and radius only). The design above needs neither. Nothing is missing; the stale harvest row asking for "a typed selection field in the construction record" is superseded by the generic parameter.

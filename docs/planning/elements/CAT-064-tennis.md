@@ -29,13 +29,13 @@ All five are `Real`, build-only, with the default editor policy, and persist can
 
 | Item | Declaration |
 | --- | --- |
-| Body | one dynamic body; footprint 1 body, 1 moving, no constraints (`Decl:25`, `:43`); gravity (0, −9.81, 0) and no body drag (`Decl:52`) |
+| Body | one dynamic body; footprint 1 body, 1 moving, no constraints (`Decl:25`, `:42`); gravity (0, −9.81, 0) and no body drag (`Decl:52`) |
 | Collider | one sphere whose half-extents are bound to `radius` (`Decl:32`–`:37`) |
 | Material | restitution bound to `bounce` (default 0.85); friction 0.3, rolling resistance 0, bounce threshold 0.1 m/s (`Decl:31`, `:38`–`:39`). Rolling arrest by resistance is not promised |
 | Mass frame | declared mass; moments 0.4 × mass × radius² (`Decl:47`–`:50`) |
 | Ambient load | `buoyancy` (upward) and `drag`, scaled by the scene's atmosphere preset: relative pressure 1 in Standard, 0 in Vacuum (`Decl:54`–`:56`) |
 | Airflow receiver | one, on the sphere: four collider-normalised samples of weight 0.25 (`Decl:27`–`:30`) |
-| Target class | carries the `capture-payload` target class (`Decl:45`). No ports, stores, sensors or events |
+| Target class | carries the `capture-payload` target class (`Decl:44`). No ports, stores, sensors or events |
 | Presentation | `Visual` uniform scale = `radius` × 4, a build-time geometry binding (`Decl:24`) |
 
 Scale decision (coordinator, 19 November 2026): the gameplay scale 0.35 kg and 0.25 m is kept because the one-ball and two-ball load control at a 0.5 kg plate depends on it; restitution is 0.85 as Story 12.1 states.
@@ -59,7 +59,7 @@ Icon: a yellow disc with one cream seam arc. At a glance it differs from the Bas
 | Parameter-bound restitution | present | `IParameterizedMaterialElement` (`CuriousContraptions.Abstractions/MaterialParameterBinding.cs:10`); `TennisBallTests.TennisReboundsAboveMatchedHeavierBallsAndSettlesOnTheBench` (`:84`) |
 | Ambient buoyancy and drag | present | `IAmbientLoadElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:135`); `TennisBallTests.ConfiguredBuoyancyAndDragChangeMotionAndResetRestoresAuthoredState` (`:58`) |
 | Airflow receiver | present | `IAirflowReceiverElement` (`MechanicalContracts.cs:50`); `FanGuidanceTests.ElectricalConeGuidesFallingTennisToReceiverWithMatchedControls` (`CuriousContraptions.tests/FanGuidanceTests.cs:132`) |
-| Capture payload | present | carries the `capture-payload` target class (`elements/TennisBall/TennisBallElementDeclaration.cs:45`); `TennisInteractionTests.ReceiverCapturesOnlyTheAlignedTennisPayload` (`CuriousContraptions.tests/TennisInteractionTests.cs:11`); `CapabilityTargetClassTests.TheReceiverCapturesTheCapturePayloadClassAndNotAClasslessWeight` (`CuriousContraptions.tests/CapabilityTargetClassTests.cs:51`) |
+| Capture payload | present | carries the `capture-payload` target class (`elements/TennisBall/TennisBallElementDeclaration.cs:44`); `TennisInteractionTests.ReceiverCapturesOnlyTheAlignedTennisPayload` (`CuriousContraptions.tests/TennisInteractionTests.cs:11`); `CapabilityTargetClassTests.TheReceiverCapturesTheCapturePayloadClassAndNotAClasslessWeight` (`CuriousContraptions.tests/CapabilityTargetClassTests.cs:51`) |
 
 Counts: 5 present, 0 untested, 0 narrower, 0 missing.
 
