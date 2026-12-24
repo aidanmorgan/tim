@@ -35,8 +35,8 @@ public static partial class PhysicsGpuAbi
     public const int ElectricalBindingStorageOffset = 4;
     private const int ElectricalBindingPaddingOffset = 8;
     public const int StandingDrawBytes = 16;
-    // Standing-draw row (D5): source slot and f32 power, fixed at admission; then the state: the f32 work debited from the source for
-    // the draw this tick, and zero padding.
+    // Standing-draw row (D5): source slot and f32 power, fixed at admission; then the state: the f32 work granted to the
+    // draw this tick, and zero padding.
     public const int StandingDrawSourceOffset = 0;
     public const int StandingDrawPowerOffset = 4;
     public const int StandingDrawDeclarationBytes = 8;

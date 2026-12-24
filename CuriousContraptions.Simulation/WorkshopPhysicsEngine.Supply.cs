@@ -60,8 +60,8 @@ internal sealed partial class WorkshopPhysicsEngine
     /// drive whose route to it is closed (its share of the drive's request, <see cref="DriveRequest.Split"/> over its paying sources by
     /// rated power). An empty source offers nothing. Then the part
     /// of each drive's request its sources could not grant goes to its sources that still offer something, by water-filling under the
-    /// same reservation rule (<see cref="ReSplitUnmetShares"/>; Multi-Domain §1, unmet share). Storage is credited at once and a standing
-    /// draw's grant is debited whole at once; each other lane's grant is spent across the tick's substeps through
+    /// same reservation rule (<see cref="ReSplitUnmetShares"/>; Multi-Domain §1, unmet share). Storage is credited at once, and a standing
+    /// draw commits its grant at once, which the source pays up to what it holds; each other lane's grant is spent across the tick's substeps through
     /// <see cref="LedgerProvision"/> and paid at L8 from what the ledger debits. A drive whose closed route reaches a powered store node
     /// also names that store (<see cref="PhysicsTickInputs.DriveStores"/>) as its row's store payer (D1).</summary>
     private void GrantTickSupply(Span<byte> world, PhysicsWorldLayout layout, PhysicsTickInputs inputs, float seconds)

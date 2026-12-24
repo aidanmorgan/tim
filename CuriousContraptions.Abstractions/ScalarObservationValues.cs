@@ -24,7 +24,7 @@ public enum ScalarObservationKind : uint
     StoreFraction = 7,
     /// <summary>A store-paid electrical source's remaining charge over its capacity.</summary>
     SourceFraction = 8,
-    /// <summary>A standing-draw consumer's grant (W): the work its source paid for it in the committed tick, over the tick.</summary>
+    /// <summary>A standing-draw consumer's grant (W): the work granted to it in the committed tick, over the tick.</summary>
     ConsumerGrant = 9
 }
 

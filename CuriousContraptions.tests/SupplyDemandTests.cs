@@ -474,8 +474,8 @@ public sealed partial class SupplyDemandTests
     // Draws commit their grants, so together they may claim more than their source held only by the rounding of their sum. 400 mixes of 1
     // to 12 draws of 0.1 to 10 W each advance one tick on a source that holds what the mix needs in that tick, up to three rounding steps
     // less, or 1 % less. The claims pass what left the source's balance by at most 3e-7 of what it held: an f32 rounding step (1.2e-7)
-    // each for the requests and the budget, and a rounding of the sum that compares them (0.6e-7). The balance never falls below zero,
-    // and the candidate check admits the tick (failures: draws that light a lamp with work no source had; a rounding step that stops the
+    // each for the requests and the budget, and a rounding of the sum that compares them (0.6e-7); it covers these 1 to 12 draws on a battery,
+    // not dozens of loads or a generator. The balance never falls below zero, and the candidate check admits the tick (failures: draws that light a lamp with work no source had; a rounding step that stops the
     // Run). When 1 % is missing every draw reads short of its request (failure: a shortage the grant hides).
     [Fact]
     public void DrawsClaimNoMoreThanTheirSourceHeldApartFromRounding()

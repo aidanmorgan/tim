@@ -133,7 +133,7 @@ public readonly record struct ElectricalShaftPayment(RevoluteConstraintId Coordi
 public readonly record struct ElectricalStorageBinding(ElectricalSourceId Source, EnergyStoreId Storage, SupplyNodeId Route);
 
 /// <summary>A standing draw bound to its one potential source (D5): while consumer node <see cref="Route"/> is powered it requests
-/// <see cref="Power"/> × the tick from <see cref="Source"/>, debited whole at grant.</summary>
+/// <see cref="Power"/> × the tick from <see cref="Source"/>, committed whole at grant.</summary>
 public readonly record struct StandingDrawBinding(ElectricalSourceId Source, SupplyNodeId Route, Watts Power)
 {
     /// <summary>A named source and route and a finite positive power.</summary>
