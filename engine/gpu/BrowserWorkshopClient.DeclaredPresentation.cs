@@ -8,11 +8,21 @@ namespace CuriousContraptions.Gpu;
 
 public sealed partial class BrowserWorkshopClient
 {
-    private readonly HashSet<AnimationTargetId> _mechanicalTargets = new();
-    /// <summary>Each link's samples in pulse order. Bodies are shown one display delay behind the newest sample, so the samples
-    /// inside that delay wait here until their time is shown.</summary>
+    /// <summary>Each installed link's samples in pulse order. The first is the one shown: its installation's committed endpoint, until a
+    /// later sample's time is shown. Bodies are shown one display delay behind the newest sample, so the samples inside that delay
+    /// wait here.</summary>
     private readonly Dictionary<AnimationTargetId, List<MechanicalLinkSample>> _mechanicalSamples = new();
     private readonly List<MechanicalLinkGeometry> _mechanicalFrame = new();
+
+    /// <summary>Every installation starts each of its links at its committed endpoint, as it does each body, so the belt and its wheels
+    /// change together. The endpoint stands for the pulse already due at the installation; the worker's first is the next one.</summary>
+    private void InstallMechanicalLinks(WorkshopSchedule schedule, IReadOnlyList<MechanicalLinkGeometry> endpoint)
+    {
+        _mechanicalSamples.Clear();
+        foreach (var geometry in endpoint)
+            _mechanicalSamples.Add(geometry.Target, [new(schedule.World.WorldGeneration, schedule.World.Epoch.Value,
+                new(schedule.FirstAnimation.Value - 1), schedule.InstalledAt, geometry)]);
+    }
 
     private void ReceiveMechanicalGeometry(byte[] bytes)
     {
@@ -25,7 +35,7 @@ public sealed partial class BrowserWorkshopClient
             sample.World.Value < active.World.WorldGeneration.Value ||
             (sample.World == active.World.WorldGeneration && sample.Generation < active.World.Epoch.Value)) return;
         if (sample.World != active.World.WorldGeneration || sample.Generation != active.World.Epoch.Value ||
-            !_mechanicalTargets.Contains(sample.Geometry.Target))
+            !_mechanicalSamples.TryGetValue(sample.Geometry.Target, out var samples))
             throw new ArgumentException("Foreign geometry sample.");
         // While the clock renews, the sample's time cannot be checked and no display frame is admitted; the next pulse publishes the link again.
         if (!Clock.TryMasterNow(_transport.EventTime(_id.Value), out var now)) return;
@@ -34,16 +44,15 @@ public sealed partial class BrowserWorkshopClient
             _core.Scheduling.Deadline(active.Settings.AnimationRate, sample.Pulse).Value > sample.AppliedAt.Value ||
             sample.Geometry.Tick.Value < active.World.AnchorTick.Value ||
             sample.Geometry.Tick.Value > _core.Scheduling.DueTick(active.World, active.Settings, sample.AppliedAt).Value ||
-            (_mechanicalSamples.TryGetValue(sample.Geometry.Target, out var samples) &&
-                (sample.Pulse.Value <= samples[^1].Pulse.Value || sample.Geometry.Tick.Value < samples[^1].Geometry.Tick.Value)))
+            sample.Pulse.Value <= samples[^1].Pulse.Value || sample.Geometry.Tick.Value < samples[^1].Geometry.Tick.Value)
             throw new ArgumentException("Geometry sample is outside its installation's time or reversed.");
-        if (samples is null) _mechanicalSamples.Add(sample.Geometry.Target, samples = new(4));
         samples.Add(sample);
         // While no frame or pose advances, the shown sample stays and those waiting behind it are kept no longer than the poses' own stale limit.
         while (samples.Count > 2 && samples[2].AppliedAt.Value <= now.Lower - WorkshopPoseHistory.StaleNanoseconds) samples.RemoveAt(1);
     }
 
-    /// <summary>Each link's newest geometry that is not later than the frame's time or the physics time shown with it.</summary>
+    /// <summary>Each installed link's newest geometry that is not later than the frame's time or the physics time shown with it, or its
+    /// installation's endpoint while there is none.</summary>
     public IReadOnlyList<MechanicalLinkGeometry> MechanicalFrames(WorkshopPresentationSample physical)
     {
         _mechanicalFrame.Clear();
@@ -53,7 +62,7 @@ public sealed partial class BrowserWorkshopClient
         foreach (var samples in _mechanicalSamples.Values)
         {
             while (samples.Count > 1 && Shown(samples[1])) samples.RemoveAt(0);
-            if (Shown(samples[0])) _mechanicalFrame.Add(samples[0].Geometry);
+            _mechanicalFrame.Add(samples[0].Geometry);
         }
         return _mechanicalFrame;
     }
@@ -132,8 +141,6 @@ public sealed partial class BrowserWorkshopClient
 
     private void InstallDeclaredTargets(ICompiledScene construction)
     {
-        _mechanicalTargets.Clear(); _mechanicalSamples.Clear(); _mechanicalFrame.Clear();
-        foreach (var link in construction.MechanicalLinks) _mechanicalTargets.Add(link.Target);
         _declaredTargets.Clear(); _declaredSamples.Clear(); _declaredVisibility.Clear(); _declaredVisibilitySent.Clear();
         foreach (var target in _core.Presentation.Targets(construction))
             _declaredTargets.Add(target.Target, (target.Owner, target.Binding));

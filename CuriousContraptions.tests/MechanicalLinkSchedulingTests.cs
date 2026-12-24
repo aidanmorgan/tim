@@ -58,6 +58,55 @@ public sealed partial class MechanicalLinkPresentationTests
             paused with { World = paused.World with { Epoch = new(paused.World.Epoch.Value + 1) } }, pausePulse, pauseTime));
     }
 
+    /// <summary>A belt is there from its installation's first frame, at the same committed state as its wheels, and a disconnected belt goes
+    /// at once. Defect excluded: an installation starts without belts, so every edit, Run, Pause, Step, Resume and Reset makes them
+    /// blink until the Animation worker's first sample is due.</summary>
+    [Fact]
+    public async Task EveryInstallationStartsWithItsOwnBelts()
+    {
+        using var session = new WorkshopActivationAnimationTests.NativeClient();
+        MechanicalLinkGeometry Belt()
+        {
+            var installed = Assert.Single(session.Client.MechanicalFrames(default));
+            session.Frame();
+            Assert.Equal(installed.Tick, Assert.Single(session.Client.MechanicalFrames(default)).Tick);
+            Assert.Equal(session.Committed.Tick, installed.Tick);
+            return installed;
+        }
+        async Task<MechanicalLinkGeometry> After(WorkshopCommandKind kind)
+        {
+            Assert.Equal(WorkshopCommandOutcome.Applied, (await session.Client.Execute(kind)).Response.Result.Outcome);
+            return Belt();
+        }
+        var bench = Construction(Quaternion.Identity, new(0f, 4f, 0f));
+        await session.Construct(bench);
+        var built = Belt();
+
+        session.HoldPreparation = true;
+        var edit = session.Construct(Construction(Quaternion.Identity, new(1f, 4f, 0f)));
+        Assert.False(edit.IsCompleted);
+        session.Frame();
+        var waiting = session.Client.MechanicalFrames(default).ToArray();
+        session.HoldPreparation = false;
+        session.CompletePreparation();
+        await edit;
+        Assert.Equal(built.TargetMarker, Assert.Single(waiting).TargetMarker);
+        Assert.True(Belt().TargetMarker.X > built.TargetMarker.X + .5f, "The belt must follow the part that moved by 1 m.");
+
+        await session.Construct(bench);
+        Assert.Equal(built.SourceMarker, (await After(WorkshopCommandKind.Run)).SourceMarker);
+        await session.Advance(60);
+        var paused = await After(WorkshopCommandKind.Pause);
+        Assert.NotEqual(built.SourceMarker, paused.SourceMarker);
+        for (ulong step = 1; step <= 3; step++)
+            Assert.Equal(paused.Tick.Value + step, (await After(WorkshopCommandKind.Step)).Tick.Value);
+        Assert.Equal(paused.Tick.Value + 3, (await After(WorkshopCommandKind.Resume)).Tick.Value);
+        Assert.Equal(built.SourceMarker, (await After(WorkshopCommandKind.Reset)).SourceMarker);
+
+        await session.Construct(bench with { Connections = new(ReverseTransmissionTests.Power(2)) });
+        Assert.Empty(session.Client.MechanicalFrames(default));
+    }
+
     public enum BeltBench { Building, Running, RunningWithHeldPoses, AfterReset }
 
     /// <summary>The worker's sample for a pulse is always a little newer than the frame drawn next to it, and a running bench is shown one

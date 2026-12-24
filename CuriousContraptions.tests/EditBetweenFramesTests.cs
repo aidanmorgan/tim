@@ -140,7 +140,7 @@ public sealed partial class PalettePlacementTests
 
     /// <summary>A shaft is drawn in the display frame its newest Animation sample is for, and a redraw between frames keeps it.
     /// Defects excluded: the Workshop draws before the world begins the frame, so the new sample is judged by the previous frame's
-    /// time and the shaft vanishes for that frame; the redraw hides the shaft because no frame is in progress.</summary>
+    /// time and the shaft stays behind for that frame; the redraw hides the shaft because no frame is in progress.</summary>
     [Fact]
     public async Task AShaftIsDrawnInItsOwnFrameAndThroughARedrawBetweenFrames()
     {
@@ -159,36 +159,40 @@ public sealed partial class PalettePlacementTests
             });
             Assert.Equal(WorkshopCommandOutcome.Applied, completion.Result.Outcome);
             scene.SetProcess(true);
+            var delivered = new System.Numerics.Vector3(-2f, 6f, 1f);
+            var drawn = scene.World.ToGlobal(new(delivered.X, delivered.Y, delivered.Z));
             WorkerMessage(transport, 40);
             godot.Engine.Iteration();
-            Assert.Equal(0, DrawnShaftEnds());
+            Assert.Equal(2, DrawnShaftEnds().Length);
+            Assert.DoesNotContain(drawn, DrawnShaftEnds());
 
             WorkerMessage(transport, 40);
-            DeliverShaftSample(transport);
+            DeliverShaftSample(transport, delivered);
             godot.Engine.Iteration();
-            Assert.Equal(2, DrawnShaftEnds());
+            Assert.Contains(drawn, DrawnShaftEnds());
 
             WorkerMessage(transport, 5);
             scene.RefreshConnectionArtwork(scene.World.WorkshopRead.Presentation.Ropes);
-            Assert.Equal(2, DrawnShaftEnds());
+            Assert.Contains(drawn, DrawnShaftEnds());
             Assert.Null(scene.World.WorkshopFault);
             Assert.Empty(godot.Errors.Drain());
         }
         finally { Release(scene); }
 
-        int DrawnShaftEnds() => scene.GetNode<Node3D>("WorkshopConnections").GetChildren().OfType<MeshInstance3D>()
-            .Count(node => node.Mesh is SphereMesh && node.Visible);
+        Vector3[] DrawnShaftEnds() => scene.GetNode<Node3D>("WorkshopConnections").GetChildren().OfType<MeshInstance3D>()
+            .Where(node => node.Mesh is SphereMesh && node.Visible).Select(node => node.Position).ToArray();
     }
 
-    /// <summary>The Animation worker's geometry for its newest due pulse, one millisecond clear of a pulse boundary.</summary>
-    private static void DeliverShaftSample(WorkshopActivationAnimationTests.NativeClient transport)
+    /// <summary>The Animation worker's geometry for its newest due pulse, one millisecond clear of a pulse boundary, with one end where no
+    /// installed shaft has it.</summary>
+    private static void DeliverShaftSample(WorkshopActivationAnimationTests.NativeClient transport, System.Numerics.Vector3 end)
     {
         var schedule = transport.Schedule;
         var scheduling = RuntimeTestServices.Core.Scheduling;
         var rate = schedule.Settings.AnimationRate;
         var pulse = scheduling.Due(rate, new(transport.NativeNow().Value - schedule.MasterNativeOrigin.Value - NanosecondsPerMillisecond));
         var geometry = MechanicalLinkPresentation.Evaluate(Assert.Single(transport.InstalledScene.MechanicalLinks),
-            transport.Committed, transport.InstalledScene.Physics);
+            transport.Committed, transport.InstalledScene.Physics) with { SourceMarker = end };
         transport.Client.ReceiveAnimation(RuntimeTestServices.Core.Codecs.Animation.Geometry(new(101, 206), new(1), schedule.Revision,
             new(transport.Committed.Epoch, schedule.World.Epoch.Value, pulse, scheduling.Deadline(rate, pulse), geometry)));
     }

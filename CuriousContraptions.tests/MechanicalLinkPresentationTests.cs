@@ -204,9 +204,10 @@ public sealed partial class MechanicalLinkPresentationTests
         Assert.Same(admitted, Assert.Single(session.Client.MechanicalFrames(physical)));
         await session.Client.Execute(WorkshopCommandKind.Reset);
         session.Frame();
-        Assert.Empty(session.Client.MechanicalFrames(physical));
+        var installed = Assert.Single(session.Client.MechanicalFrames(physical));
+        Assert.Equal(0ul, installed.Tick.Value);
         session.Client.ReceiveAnimation(Encode(valid));
-        Assert.Empty(session.Client.MechanicalFrames(physical));
+        Assert.Same(installed, Assert.Single(session.Client.MechanicalFrames(physical)));
         var currentSchedule = session.Schedule;
         var currentRoute = MechanicalLinkPresentation.Evaluate(Assert.Single(session.InstalledScene.MechanicalLinks),
             session.Committed, session.InstalledScene.Physics);
@@ -216,6 +217,7 @@ public sealed partial class MechanicalLinkPresentationTests
         session.Client.ReceiveAnimation(codec.Geometry(new(101, 206), new(1), currentSchedule.Revision, current));
         var resetPhysical = physical with { SimulationTime = new(new(0)) };
         var resetFrame = Assert.Single(session.Client.MechanicalFrames(resetPhysical));
+        Assert.NotSame(installed, resetFrame);
         session.Client.ReceiveAnimation(Encode(valid));
         Assert.Same(resetFrame, Assert.Single(session.Client.MechanicalFrames(resetPhysical)));
     }
