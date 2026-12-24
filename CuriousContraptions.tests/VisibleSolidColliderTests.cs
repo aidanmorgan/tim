@@ -142,6 +142,8 @@ public sealed class VisibleSolidColliderTests
         [new PartId("bowling")] = new(["Visual/Visual_Sphere"], null, [], [], []),
         // The seam is printed flush with no collider (owner decision 24i), as owner decision 11 rules for the planned Pool ball's stripe.
         [new PartId("tennis")] = new(["Visual/Felt"], null, [], ["Visual/Seam"], []),
+        // The pentagons are printed flush with no collider (SoccerBallTests holds the print to 0.5 mm).
+        [new PartId("soccer")] = new(["Visual/Visual_Sphere"], null, [], ["Visual/Patch_*"], []),
         // The base lies inside the head; the impact ring is scaled by the impact cue. The upper ring is the
         // drawn full torus (engine-hollow-shapes).
         [new PartId("bumper")] = new(["Visual/BumperHead", "Visual/Visual_Cap"], ["Visual/Visual_Ring2"], [], ["Visual/Visual_Base", "Visual/ImpactRing"], []),
