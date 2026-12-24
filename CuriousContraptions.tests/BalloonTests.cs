@@ -322,6 +322,7 @@ public sealed class BalloonTests
             CuriousContraptions.Wire.CadenceSettingsRecord.CreateCadenceSettingsRecord(builder,
                 (uint)settings.Simulation, (uint)settings.Physical, (uint)settings.Animation, (uint)settings.Presentation,
                 settings.PresentationRate.Numerator, settings.PresentationRate.Denominator));
+        CuriousContraptions.Wire.ConstructionRecord.AddRunLength(builder, settings.RunLength.Seconds);
         var bytes = SaveFixture.Finish(builder, CuriousContraptions.Wire.ConstructionRecord.EndConstructionRecord(builder), 1);
         SaveFixture.Refused(WorkshopSaveRejection.MissingField, () => WorkshopSaveCodec.Decode(
             RuntimeTestServices.Core.Codecs.Commands, RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle,

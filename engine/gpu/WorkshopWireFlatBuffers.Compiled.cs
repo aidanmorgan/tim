@@ -964,6 +964,7 @@ public static partial class WorkshopWireFlatBuffers
         W.CapabilityWorkshopCadenceSettingsRecord.AddAnimation(b, (uint)value.Animation);
         W.CapabilityWorkshopCadenceSettingsRecord.AddPresentation(b, (uint)value.Presentation);
         W.CapabilityWorkshopCadenceSettingsRecord.AddPresentationRate(b, presentation_rate);
+        W.CapabilityWorkshopCadenceSettingsRecord.AddRunLength(b, value.RunLength.Seconds);
         return W.CapabilityWorkshopCadenceSettingsRecord.EndCapabilityWorkshopCadenceSettingsRecord(b);
     }
 
@@ -972,7 +973,8 @@ public static partial class WorkshopWireFlatBuffers
         ObservationEnum<CuriousContraptions.Gpu.PhysicalStepProfile>(row.Physical),
         ObservationEnum<CuriousContraptions.Gpu.AnimationCadence>(row.Animation),
         ObservationEnum<CuriousContraptions.Gpu.PresentationCadence>(row.Presentation),
-        DecodeCapabilityPulseRateRecord(Required(row.PresentationRate, "PresentationRate")));
+        DecodeCapabilityPulseRateRecord(Required(row.PresentationRate, "PresentationRate")),
+        new(row.RunLength));
 
     private static Offset<W.CapabilityPulseRateRecord> EncodeCapabilityPulseRateRecord(FlatBufferBuilder b, CuriousContraptions.Gpu.PulseRate value)
     {

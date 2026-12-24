@@ -3056,9 +3056,10 @@ public sealed class SignalRouteTests
         var json = ReadAuthored();
         var authored = json.Single(item => item!["id"]!.GetValue<string>() == id.Value)!;
         authored["goal"]!["minimum_seconds"] = seconds;
+        authored["run_seconds"] = 300f; // the longest Run, so that only the goal's own range decides
         var original = PuzzleCatalogue.CreateSolution(core.Supply, bundle, id, new(1), WorkshopCadenceSettings.Default(), new(1), new(.45f));
         var goal = original.Puzzle.Goal with { MinimumDuration = new(seconds) };
-        var bench = original with { Puzzle = original.Puzzle with { Goal = goal } };
+        var bench = original with { Puzzle = original.Puzzle with { Goal = goal }, Settings = original.Settings with { RunLength = new(300f) } };
 
         if (!admitted)
         {
@@ -3080,7 +3081,7 @@ public sealed class SignalRouteTests
         var catalogue = Assert.Throws<WorkshopEditRejectedException>(() =>
             WorkshopSaveCodec.Decode(core.Codecs.Commands, core.Supply, bundle, SaveFixture.Elements, encoded));
         Assert.Equal(WorkshopEditRejection.PuzzleSettings, catalogue.Reason);
-        Assert.Equal("Authored goal changed.", catalogue.Message);
+        Assert.Equal("Authored puzzle settings changed.", catalogue.Message);
     }
 
     private static void AssertGoalDurationRefusals(JsonArray authored, WorkshopConstruction bench, WorkshopGoal goal)

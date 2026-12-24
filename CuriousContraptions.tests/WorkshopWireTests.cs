@@ -351,7 +351,7 @@ public sealed class WorkshopWireTests
         settings.Validate();
         Assert.Equal(substeps, settings.PhysicalStepsPerCommit);
         Assert.Equal(ticks, settings.RunTickLimit);
-        Assert.Equal(WorkshopCadenceSettings.PhysicalOrdinalLimit, ticks * substeps);
+        Assert.Equal(14_400UL, ticks * substeps); // 30 s of 480 Hz physical steps at every cadence
         Assert.Equal(new MasterTimeNanoseconds(30_000_000_000),
             WorkshopPulse.Deadline(settings.SimulationRate, new(ticks)));
     }
@@ -423,7 +423,7 @@ public sealed class WorkshopWireTests
         Assert.Throws<ArgumentException>(() => (settings with { Physical = (PhysicalStepProfile)0 }).Validate());
         Assert.Throws<ArgumentException>(() => (settings with { Animation = (AnimationCadence)99 }).Validate());
         Assert.Throws<ArgumentException>(() => (settings with { Presentation = (PresentationCadence)99 }).Validate());
-        foreach (var offset in new[] { 0, 24, 28 }) // an unknown simulation cadence, then each padding word
+        foreach (var offset in new[] { 0, 28 }) // an unknown simulation cadence, then the padding word
         {
             var malformed = (byte[])bytes.Clone();
             BinaryPrimitives.WriteUInt32LittleEndian(malformed.AsSpan(offset), 99);

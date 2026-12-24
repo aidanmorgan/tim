@@ -1061,6 +1061,7 @@ table CapabilityWorkshopCadenceSettingsRecord {
     animation: uint;
     presentation: uint;
     presentation_rate: CapabilityPulseRateRecord (required);
+    run_length: float;
 }
 
 table CapabilityPulseRateRecord {
@@ -1494,6 +1495,7 @@ table ConstructionRecord (authoring) {
     instances: [InstanceRecord];
     connections: [ConnectionRecord];
     atmosphere: uint32 = null;
+    run_length: float = null;
 }
 
 table SavedConstruction (authoring) {

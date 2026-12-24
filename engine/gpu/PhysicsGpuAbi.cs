@@ -200,8 +200,7 @@ public static partial class PhysicsGpuAbi
     {
         if (ReadFailure(data) != PhysicsFailure.None) throw new ArgumentException("Candidate is not committed.");
         var profile = ReadProfile(data); var epoch = R64(data, HeaderEpochOffset); var tick = R64(data, HeaderTickOffset);
-        if (epoch == 0 || tick > profile.RunTickLimit ||
-            R32(data, HeaderSourceOrdinalOffset) != checked((uint)(tick * profile.Substeps)))
+        if (epoch == 0 || !OrdinalMatchesTick(data, tick, profile.Substeps))
             throw new ArgumentException("Invalid generic physical time.");
         var layout = Layout(data);
         // Exactly the world's declared dynamic population; the read set owns this array.
@@ -352,9 +351,9 @@ public static partial class PhysicsGpuAbi
         ValidateCommitProgression(source, expectedTick, revision, priorTick);
         // The header's identity, scene counts and profile are fixed; status, failure, tick, ordinal and capture change.
         // Both worlds passed Header() against their own length, so equal collider counts (compared below) mean equal lengths.
-        if (expectedTick.Value > profile.RunTickLimit || R64(candidate, HeaderTickOffset) != expectedTick.Value ||
+        if (R64(candidate, HeaderTickOffset) != expectedTick.Value ||
             candidate.Length != source.Length ||
-            R32(candidate, HeaderSourceOrdinalOffset) != checked((uint)(expectedTick.Value * profile.Substeps)) ||
+            !OrdinalMatchesTick(candidate, expectedTick.Value, profile.Substeps) ||
             !candidate[..HeaderStatusOffset].SequenceEqual(source[..HeaderStatusOffset]) ||
             !candidate[HeaderBodyCountOffset..HeaderTickOffset].SequenceEqual(source[HeaderBodyCountOffset..HeaderTickOffset]) ||
             !candidate[HeaderCadenceOffset..HeaderSourceOrdinalOffset].SequenceEqual(source[HeaderCadenceOffset..HeaderSourceOrdinalOffset]) ||
@@ -577,6 +576,11 @@ public static partial class PhysicsGpuAbi
             !AllZero(data[HeaderPaddingOffset..HeaderBytes]))
             throw new ArgumentException("Unsupported generic physics record.");
     }
+
+    /// <summary>The world's time is one tick and its physical ordinal, inside the ordinal's own range. How long a Run lasts is the
+    /// level's rule, enforced where the Run advances (<see cref="WorkshopSimulation"/>).</summary>
+    private static bool OrdinalMatchesTick(ReadOnlySpan<byte> data, ulong tick, uint substeps) =>
+        tick <= uint.MaxValue / substeps && R32(data, HeaderSourceOrdinalOffset) == tick * substeps;
     private static bool AllZero(ReadOnlySpan<byte> bytes) => bytes.IndexOfAnyExcept((byte)0) < 0;
     private static uint BodySlot(IPhysicsSceneDeclaration scene, GpuBodyId id) => (uint)scene.Layout.GetBodySlot(id);
     private static uint MaterialSlot(IPhysicsSceneDeclaration scene, GpuMaterialId id) => (uint)scene.Layout.GetMaterialSlot(id);

@@ -54,6 +54,7 @@ internal static class WorkshopObservationProjection
         value.SetProperty("animation", EnumValue(source.Settings.Animation)); value.SetProperty("presentation", EnumValue(source.Settings.Presentation));
         value.SetProperty("presentationNumerator", source.Settings.PresentationRate.Numerator);
         value.SetProperty("presentationDenominator", source.Settings.PresentationRate.Denominator);
+        value.SetProperty("runLength", source.Settings.RunLength.Seconds);
         using var instances = T.Array();
         foreach (var instance in source.Instances)
         {

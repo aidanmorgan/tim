@@ -13,7 +13,6 @@ public readonly record struct WorkshopGpuProfile(
         SimulationCadence.Hz240 => 2,
         _ => throw new InvalidOperationException("Undefined GPU simulation cadence.")
     };
-    public ulong RunTickLimit => WorkshopCadenceSettings.PhysicalOrdinalLimit / Substeps;
     public void Validate()
     {
         Revision.Validate();

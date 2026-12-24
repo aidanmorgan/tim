@@ -145,7 +145,7 @@ public sealed class WorkshopFormatTests
         WorkshopCadenceWire.Write(WorkshopCadenceSettings.Default(), settings);
         Assert.Equal(WorkshopCadenceSettings.Default(), WorkshopCadenceWire.Read(settings)); // control
         Assert.Equal((uint)WorkshopCadenceSettings.Default().Simulation, BinaryPrimitives.ReadUInt32LittleEndian(settings));
-        settings[24] = 1;
+        settings[28] = 1;
         Assert.Throws<ArgumentException>(() => WorkshopCadenceWire.Read(settings));
     }
 }

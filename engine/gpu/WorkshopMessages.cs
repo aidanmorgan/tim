@@ -34,8 +34,8 @@ public static class WorkshopMessages
         for (var i = 0; i < read.Captures.Count; i++)
         {
             var value = read.Captures[i]; value.Validate();
-            if (!read.Bodies.TryGet(value.Target,out _) || value.EventOrdinal > WorkshopCadenceSettings.PhysicalOrdinalLimit)
-                throw new ArgumentException("Capture time exceeds the world duration.");
+            if (!read.Bodies.TryGet(value.Target,out _) || value.EventOrdinal > read.Tick.Value * 8)
+                throw new ArgumentException("Capture time exceeds the committed world time.");
         }
     }
 

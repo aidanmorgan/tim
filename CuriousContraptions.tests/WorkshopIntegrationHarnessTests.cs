@@ -23,7 +23,8 @@ public sealed class WorkshopIntegrationHarnessTests
         var refusal = await Assert.ThrowsAsync<WorkshopEditRejectedException>(() =>
             WorkshopIntegrationHarness.Building(overlap, value => acquired = value));
         Assert.Equal(WorkshopEditRejection.InitialOverlap, refusal.Reason);
-        Assert.Contains(nameof(WorkshopPhysicsCompiler), refusal.StackTrace);
+        // The compile's own trace survives cleanup. Its entry point is named: optimized code inlines the small calls below it.
+        Assert.Contains(nameof(WorkshopSceneCompiler), refusal.StackTrace);
         Assert.False(refusal.Data.Contains(WorkshopIntegrationHarness.CleanupFailureDiagnostic));
         var rejected = Assert.IsType<WorkshopIntegrationHarness>(acquired);
         Assert.Equal(WorkshopSimulationPhase.Disposed, rejected.Simulation.Phase);

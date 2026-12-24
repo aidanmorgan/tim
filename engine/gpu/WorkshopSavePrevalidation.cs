@@ -49,11 +49,15 @@ internal static class WorkshopSavePrevalidation
         if (!ClosedSet.IsDefined((AtmospherePreset)atmosphere))
             throw Refuse(WorkshopSaveRejection.UndefinedEnum, "The save names an unknown atmosphere.");
         var s = record.Settings ?? throw Refuse(WorkshopSaveRejection.MissingField, "The save has no simulation settings.");
+        var runLength = new RunLength(record.RunLength ?? throw Refuse(WorkshopSaveRejection.MissingField, "The save has no Run length."));
         var settings = new WorkshopCadenceSettings((SimulationCadence)s.Simulation, (PhysicalStepProfile)s.Physical,
-            (AnimationCadence)s.Animation, (PresentationCadence)s.Presentation, new PulseRate(s.PresentationRateNumerator, s.PresentationRateDenominator));
+            (AnimationCadence)s.Animation, (PresentationCadence)s.Presentation, new PulseRate(s.PresentationRateNumerator, s.PresentationRateDenominator), runLength);
         if (!ClosedSet.IsDefined(settings.Simulation) || !ClosedSet.IsDefined(settings.Physical) || !ClosedSet.IsDefined(settings.Animation) || !ClosedSet.IsDefined(settings.Presentation))
             throw Refuse(WorkshopSaveRejection.UndefinedEnum, "The save names an undefined cadence.");
         if (settings.Rejection() is { } reason) throw Refuse(WorkshopSaveRejection.OutOfRange, reason);
+        if (runLength.Refusal is { } refusal)
+            throw Refuse(refusal == AdmissionRefusal.NonFiniteRunLength ? WorkshopSaveRejection.NonFinite : WorkshopSaveRejection.OutOfRange,
+                "The save's Run length is not admitted.");
     }
 
     // ---------- instances ----------
@@ -174,6 +178,8 @@ internal static class WorkshopSavePrevalidation
         var minimumGoalSeconds = p.GoalDelay;
         if (precision < 0f || precision > 1f || !GoalRoute.AdmitsMinimumDuration(new(minimumGoalSeconds)))
             throw Refuse(WorkshopSaveRejection.OutOfRange, "The saved puzzle precision or goal delay is outside its range.");
+        if (!new RunLength(record.RunLength!.Value).AdmitsHold(new(minimumGoalSeconds)))
+            throw Refuse(WorkshopSaveRejection.OutOfRange, "The saved goal must hold for at least the whole Run.");
         for (var i = 0; i < p.InventoryLength; i++) Element(p.Inventory(i)!.Value.Part, elements, $"The saved puzzle's inventory row {i}");
         CheckGoal(p, goalRoute);
     }

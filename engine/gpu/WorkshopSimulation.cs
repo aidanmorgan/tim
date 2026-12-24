@@ -281,7 +281,7 @@ public sealed class WorkshopSimulation : IWorkshopSimulation
     {
         if (!CanAdvanceRevision(out var nextRevision)) return new(WorkshopCommandOutcome.Faulted, WorkshopRejection.IdentityExhausted);
         if (Phase != (step ? WorkshopSimulationPhase.Paused : WorkshopSimulationPhase.Running)) return Reject(WorkshopRejection.WrongPhase);
-        if (Committed.Tick.Value >= Profile.RunTickLimit) return Reject(WorkshopRejection.WrongPhase);
+        if (Committed.Tick.Value >= Scene.Settings.RunTickLimit) return Reject(WorkshopRejection.WrongPhase);
         if (_pending != 0) return Reject(WorkshopRejection.Busy);
         var source = Committed;
         if (!Begin(step ? WorkshopSimulationPhase.Paused : WorkshopSimulationPhase.Running, false, out var owner, out _))
@@ -294,7 +294,7 @@ public sealed class WorkshopSimulation : IWorkshopSimulation
             if (!Owns(owner)) return Superseded(owner);
             ValidateAdvancedRead(source, read);
             read = CaptureForCommit(read with { Revision = nextRevision });
-            var phase = step ? WorkshopSchedule.StepEndpointPhase(read.Tick, Profile.RunTickLimit) : WorkshopSimulationPhase.Running;
+            var phase = step ? WorkshopSchedule.StepEndpointPhase(read.Tick, Scene.Settings.RunTickLimit) : WorkshopSimulationPhase.Running;
             if (step) await _installation.Prepare(new(owner), read, Scene, Profile, phase);
             if (!Owns(owner)) return Superseded(owner);
             _device.Commit(new(owner));
@@ -386,7 +386,7 @@ public sealed class WorkshopSimulation : IWorkshopSimulation
 
     public async ValueTask CompleteRun()
     {
-        if (Phase != WorkshopSimulationPhase.Running || _pending != 0 || Committed.Tick.Value != Profile.RunTickLimit)
+        if (Phase != WorkshopSimulationPhase.Running || _pending != 0 || Committed.Tick.Value != Scene.Settings.RunTickLimit)
             throw new InvalidOperationException("Only the committed Workshop timeout may complete a Run.");
         if (!Begin(WorkshopSimulationPhase.Running, false, out var owner, out _)) throw new InvalidOperationException("Completion owner exhausted.");
         try

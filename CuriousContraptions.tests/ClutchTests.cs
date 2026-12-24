@@ -1403,6 +1403,7 @@ public sealed partial class ClutchTests
             CuriousContraptions.Wire.CadenceSettingsRecord.CreateCadenceSettingsRecord(
                 builder, (uint)s.Simulation, (uint)s.Physical, (uint)s.Animation, (uint)s.Presentation,
                 s.PresentationRate.Numerator, s.PresentationRate.Denominator));
+        CuriousContraptions.Wire.ConstructionRecord.AddRunLength(builder, s.RunLength.Seconds);
         CuriousContraptions.Wire.ConstructionRecord.AddInstances(builder, instancesVector);
         var crOffset = CuriousContraptions.Wire.ConstructionRecord.EndConstructionRecord(builder);
         return SaveFixture.Finish(builder, crOffset, save.NextBodyId.Value);

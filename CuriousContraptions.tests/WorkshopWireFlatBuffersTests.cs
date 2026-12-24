@@ -35,6 +35,7 @@ public sealed class WorkshopWireFlatBuffersTests
         CuriousContraptions.Wire.ConstructionRecord.AddSettings(builder, CuriousContraptions.Wire.CadenceSettingsRecord.CreateCadenceSettingsRecord(
             builder, (uint)settings.Simulation, (uint)settings.Physical, (uint)settings.Animation,
             (uint)settings.Presentation, settings.PresentationRate.Numerator, settings.PresentationRate.Denominator));
+        CuriousContraptions.Wire.ConstructionRecord.AddRunLength(builder, settings.RunLength.Seconds);
         var construction = CuriousContraptions.Wire.ConstructionRecord.EndConstructionRecord(builder);
         CuriousContraptions.Wire.SavedConstruction.StartSavedConstruction(builder);
         CuriousContraptions.Wire.SavedConstruction.AddConstruction(builder, construction);
@@ -91,7 +92,7 @@ public sealed class WorkshopWireFlatBuffersTests
     {
         var settings = new WorkshopCadenceSettings(
             SimulationCadence.Hz120, PhysicalStepProfile.Canonical480Hz,
-            AnimationCadence.Hz30, PresentationCadence.Hz60, new(60, 1));
+            AnimationCadence.Hz30, PresentationCadence.Hz60, new(60, 1), new(45f));
         var cmd = new WorkshopCommand(new(2), WorkshopCommandKind.ConfigureCadence, new(1), new(5), CompiledSceneFixture.Compile(new(new(1), settings, WorkshopInstances.Empty)),
             Session: Session, Cadence: new(1), Projection: new(1));
         var encoded = WorkshopWireFlatBuffers.EncodeCommand(cmd);
@@ -290,6 +291,7 @@ public sealed class WorkshopWireFlatBuffersTests
         CuriousContraptions.Wire.ConstructionRecord.AddSettings(builder, CuriousContraptions.Wire.CadenceSettingsRecord.CreateCadenceSettingsRecord(
             builder, (uint)settings.Simulation, (uint)settings.Physical,
             (uint)settings.Animation, (uint)settings.Presentation, settings.PresentationRate.Numerator, settings.PresentationRate.Denominator));
+        CuriousContraptions.Wire.ConstructionRecord.AddRunLength(builder, settings.RunLength.Seconds);
         CuriousContraptions.Wire.ConstructionRecord.AddInstances(builder, instances);
         builder.Finish(CuriousContraptions.Wire.ConstructionRecord.EndConstructionRecord(builder).Value);
         var bytes = builder.SizedByteArray();

@@ -177,6 +177,15 @@ public enum AdmissionRefusal : byte
     /// Selection): the goal can be satisfied only when the sensor's frame body is the goal's target, so it would never be solved.</summary>
     CaptureFrameIsNotGoalTarget = 65,
 
+    /// <summary>A level whose declared Run length is not a finite number.</summary>
+    NonFiniteRunLength = 66,
+
+    /// <summary>A level whose declared Run length is absent, not above zero, or longer than the longest admitted Run.</summary>
+    RunLengthOutsideRange = 67,
+
+    /// <summary>A goal that must hold for at least the level's whole Run: the Run ends first, so it would never be solved.</summary>
+    GoalHoldNotShorterThanRun = 68,
+
     /// <summary>A threshold node that names no defined observation (Sensors §2, Threshold Node).</summary>
     UndefinedThresholdObservation = 69,
 
@@ -190,6 +199,9 @@ public enum AdmissionRefusal : byte
     /// <summary>A threshold over a contact load whose release hold is shorter than 0.1 s, the game-grade envelope's Launch window
     /// (Sensors §2, Threshold Node): a resting body's hop would release its load.</summary>
     ContactLoadReleaseBelowFloor = 72,
+
+    /// <summary>A threshold hold that is unreadable, negative or longer than the longest admitted Run: no Run could ever complete it.</summary>
+    ThresholdHoldOutsideRange = 73,
 }
 
 /// <summary>Admission's typed refusal: the declaration is refused before any state changes, with its <see cref="AdmissionRefusal"/>.

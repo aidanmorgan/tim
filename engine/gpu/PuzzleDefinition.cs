@@ -45,7 +45,7 @@ internal sealed record PuzzleDefinition(PuzzleContentEntry Entry,
     ImmutableArray<AuthoredPlacement> Placements, ImmutableArray<AuthoredPlacement> Solution,
     ImmutableArray<AuthoredConnection> SolutionConnections, ImmutableArray<AuthoredInventory> Inventory,
     AuthoredGoal Goal, AuthoredGoalTarget GoalTarget, bool ConnectionsAllowed, PuzzlePresentation Presentation, AssistanceProfile Primary,
-    AssistanceProfile Target, AssistanceProfile Placement, AssistanceProfile Secondary,
+    AssistanceProfile Target, AssistanceProfile Placement, AssistanceProfile Secondary, RunLength RunLength,
     AuthoredSlot? InteractionTarget = null)
 {
     internal ImmutableArray<IWorkshopInstance> CreateInstances(IBundleServices bundle, GpuBodyId first, PuzzlePrecision precision)
@@ -81,7 +81,7 @@ internal sealed record PuzzleDefinition(PuzzleContentEntry Entry,
             InteractionTarget: interactionBody);
         var connections = new WorkshopConnections(SolutionConnections.Select(row =>
             new WorkshopConnection(ids[row.Source], row.Output, ids[row.Target], row.Input, row.Domain)).ToArray());
-        return new(revision, settings, new(instances), puzzle, connections);
+        return new(revision, settings with { RunLength = RunLength }, new(instances), puzzle, connections);
     }
 
     internal PartInventoryDictionary InventoryRows() =>
@@ -105,24 +105,29 @@ internal static class PuzzleDefinitionReader
     private static bool Declares(PartId part, SignalNodeId node) =>
         DeclaredPhysics.Of(part).Signal?.Nodes.Any(row => row.Id == node) == true;
 
+    /// <summary>The level's declared Run length; a level that declares none takes the settings' default.</summary>
+    private static RunLength ParseRunLength(Dictionary<string, JsonElement> fields, string where)
+    {
+        if (!fields.TryGetValue("run_seconds", out var declared)) return WorkshopCadenceSettings.Default().RunLength;
+        var length = new RunLength(AuthoredInstanceReader.Number(declared, where + ".run_seconds"));
+        return length.Refusal is { } refusal
+            ? throw PuzzleContentReader.Invalid(where, "run_seconds", "unsupported Run length", new AdmissionRefusedException(refusal))
+            : length;
+    }
+
     internal static PuzzleDefinition Parse(ICoreServices core, IBundleServices bundle, PuzzleContentEntry entry)
     {
         if (entry.Availability != PuzzleAvailability.Playable)
             throw PuzzleContentReader.Invalid(entry.Id.Value, "availability", "puzzle is not playable");
         var where = entry.Id.Value;
         var fields = PuzzleContentReader.Fields(entry.Declaration, where);
-        AuthoredSlot? interactionTarget = null;
-        if (fields.ContainsKey("interaction_target"))
-        {
-            AuthoredInstanceReader.Require(fields, where, "id", "availability", "title", "subtitle", "description", "hint",
-                "inventory", "solution", "solution_connections", "placements", "goal", "connections_allowed", "profiles", "presentation", "interaction_target");
-            interactionTarget = new AuthoredSlot(PuzzleContentReader.Text(fields, "interaction_target", where));
-        }
-        else
-        {
-            AuthoredInstanceReader.Require(fields, where, "id", "availability", "title", "subtitle", "description", "hint",
-                "inventory", "solution", "solution_connections", "placements", "goal", "connections_allowed", "profiles", "presentation");
-        }
+        string[] optional = ["interaction_target", "run_seconds"];
+        AuthoredInstanceReader.Require(fields, where, ["id", "availability", "title", "subtitle", "description", "hint",
+            "inventory", "solution", "solution_connections", "placements", "goal", "connections_allowed", "profiles", "presentation",
+            .. optional.Where(fields.ContainsKey)]);
+        AuthoredSlot? interactionTarget = fields.ContainsKey("interaction_target")
+            ? new AuthoredSlot(PuzzleContentReader.Text(fields, "interaction_target", where)) : null;
+        var runLength = ParseRunLength(fields, where);
         var placements = ImmutableArray.CreateBuilder<AuthoredPlacement>();
         var slots = new HashSet<AuthoredSlot>(16);
         foreach (var row in AuthoredInstanceReader.Rows(fields["placements"], where + ".placements"))
@@ -138,6 +143,9 @@ internal static class PuzzleDefinitionReader
             throw PuzzleContentReader.Invalid(where, "interaction_target", "unknown placement slot");
         var inventory = ParseInventory(bundle, fields["inventory"], where);
         var authored = ParseGoal(fields["goal"], slots, placements, inventory, where);
+        if (!runLength.AdmitsHold(new(authored.Goal.MinimumSeconds)))
+            throw PuzzleContentReader.Invalid(where, "goal.minimum_seconds", "the goal must hold for at least the whole Run",
+                new AdmissionRefusedException(AdmissionRefusal.GoalHoldNotShorterThanRun));
         var solution = ParseSolution(bundle, fields["solution"], slots, inventory, authored, where);
         var connections = ImmutableArray.CreateBuilder<AuthoredConnection>();
         foreach (var row in AuthoredInstanceReader.Rows(fields["solution_connections"], where))
@@ -170,7 +178,7 @@ internal static class PuzzleDefinitionReader
             AuthoredInstanceReader.Profile(profiles["target"], where),
             AuthoredInstanceReader.Profile(profiles["placement"], where),
             AuthoredInstanceReader.Profile(profiles["secondary"], where),
-            interactionTarget);
+            runLength, interactionTarget);
         var complete = definition.CreateSolution(bundle, new(1), WorkshopCadenceSettings.Default(), new(1), new(.45f));
         complete.Instances.Validate(bundle);
         complete.Connections.Validate(core.Supply, complete.Instances);

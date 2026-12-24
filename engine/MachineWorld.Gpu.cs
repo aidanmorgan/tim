@@ -121,7 +121,12 @@ public partial class MachineWorld
         if (_workshopPending || WorkshopPhase != WorkshopPhase.Building)
             return new(new(WorkshopCommandOutcome.Rejected, WorkshopRejection.Busy), false);
         if (ConstructionRevisionRefusal(Construction.Revision, _workshopRemoved) is { } refusal) return refusal;
-        var next = proposed with { Revision = new(Construction.Revision.Value + 1), Settings = Construction.Settings };
+        // The session keeps its cadence; the level brings its own Run length.
+        var next = proposed with
+        {
+            Revision = new(Construction.Revision.Value + 1),
+            Settings = Construction.Settings with { RunLength = proposed.Settings.RunLength },
+        };
         next.Validate(Core.Supply, Bundle);
         try
         {
