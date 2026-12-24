@@ -630,6 +630,10 @@ public sealed class PackageRuntimeParityTests(NativeSceneFixture godot)
                 ("punch_speed", ParameterUnit.MetrePerSecond, ParameterKind.Real, Lane.Single, 3f, Generic(new("boxing_glove"), "punch_speed"), []),
                 ("cooldown_seconds", ParameterUnit.Second, ParameterKind.Real, Lane.Single, .6f, Generic(new("boxing_glove"), "cooldown_seconds"), [])
             ],
+            "flipper" =>
+            [
+                ("strike_speed", ParameterUnit.RadianPerSecond, ParameterKind.Real, Lane.Single, 5f, Generic(new("flipper"), "strike_speed"), [])
+            ],
             "dynamo" =>
             [
                 ("power_limit", ParameterUnit.Watt, ParameterKind.Real, Lane.Single, 120f, Generic(new("dynamo"), "power_limit"), []),

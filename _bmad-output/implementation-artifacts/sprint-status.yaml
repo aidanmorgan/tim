@@ -792,7 +792,7 @@ development_status:
   named-el-219: backlog # element-219
   named-el-220: backlog # element-220
   named-el-221: backlog # element-221
-  named-el-222: backlog # element-222
+  named-el-222: review # element-222; package flipper built in element batch 2 (spec-element-batch-2.md); browser pending
   named-el-223: done # element-223; published 8dffd37c (20 December 2026, SnapshotApproval Pass, full round 9,056/0/0; receipt in spec-el-223-passive-impact-scoop.md); CI, Pages and deploy unverified; browser qualification pending post-catalogue
   named-el-224: backlog # element-224
   named-el-225: backlog # element-225

@@ -225,6 +225,9 @@ public sealed class VisibleSolidColliderTests
         [new PartId("boxing_glove")] = new(["Visual/Foot", "Visual/Housing", "Visual/Socket_PowerIn", "Visual/Socket_ActivationIn",
             "Visual/Glove/Surface", "Visual/Glove/Thumb", "Visual/Glove/Cuff"], null, [],
             ["Visual/Indicator", "Visual/Track", "Visual/Remaining/Bar"], ["Visual/Glove"], Spanned: ["Visual/Arm"]),
+        // EL-222 Flipper: the paddle, its hub and its tip turn on their own body; the axle passes through the hub; the lamp is printed.
+        [new PartId("flipper")] = new(["Visual/Foot", "Visual/CheekFront", "Visual/CheekBack", "Visual/Axle", "Visual/Socket_PowerIn", "Visual/Socket_StrikeIn",
+            "Visual/Paddle/Board", "Visual/Paddle/Hub", "Visual/Paddle/Tip"], null, [], ["Visual/Lamp"], ["Visual/Paddle"]),
         // The bed is drawn by its deflection binding.
         [new PartId("trampoline")] = new(["Visual/Visual_BackPlate", "Visual/Visual_SideLeft", "Visual/Visual_SideRight", "Visual/Visual_EndFront",
             "Visual/Visual_EndBack", .. Enumerable.Range(0, 4).Select(i => $"Visual/Visual_Post{i}"),
