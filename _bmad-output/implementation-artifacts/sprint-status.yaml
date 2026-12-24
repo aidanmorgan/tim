@@ -629,11 +629,11 @@ development_status:
   engine-joint-kinds: backlog
   engine-mechanical-link-kinds: backlog
   engine-tensile-extensions: backlog
-  engine-signal-nodes: in-progress # contract spec-engine-signal-nodes.md; branch engine-signal-nodes, lane-signal-nodes, from published main 7a349f88 (24 December 2026)
+  engine-signal-nodes: review # contract spec-engine-signal-nodes.md; branch engine-signal-nodes, lane-signal-nodes, from published main 7a349f88 (24 December 2026)
   engine-compliant-friction: backlog
   engine-parameter-bound-frames: backlog
   engine-profile-collider: backlog
-  engine-run-length: in-progress # delivered with engine-signal-nodes, same contract and branch
+  engine-run-length: review # delivered with engine-signal-nodes, same contract and branch
   engine-connection-materials: backlog
   # Order 23, ENGINE-GOALS: five slices (owner decision 12); order: current programme.
   engine-goal-evaluation: backlog # drafted: spec-engine-goal-evaluation.md (also waits for S5)

@@ -1,0 +1,82 @@
+# Run log: ENGINE-SIGNAL-NODES and ENGINE-RUN-LENGTH
+
+Append-only. Contract: [spec-engine-signal-nodes.md](../spec-engine-signal-nodes.md).
+
+## E1 Candidate history
+
+24 December 2026, branch `engine-signal-nodes`, worktree `lane-signal-nodes`, base `7a349f88`. Not pushed.
+
+| Commit | Content | Hook |
+| --- | --- | --- |
+| `12f3c9a2` | Owner decisions 24an and 24ao, docs only | 154 passed |
+| `3e3a9b07` | Self-edge row (taken from `2b243478`) | run on the original commit |
+| `96826ab0` | Signal rows, outlet wiring | 154 passed, 0 skipped |
+| `40122b35` | Run length (taken from `ad4c9721`; one conflict, `AdmissionRefusal.cs`, both number ranges kept) | no hook test run seen in the cherry-pick's log; the next commit's hook covers the combined tree |
+
+The self-edge row and the run length were built by two helper agents and combined here. Their own rounds (1,520 passed in the affected classes; 9,918 passed and 1 failed, then repaired) were not repeated separately.
+
+## E2 Defects found while building
+
+- The Linear pusher declared no `LevelChanged` events.
+- A supply contact without exactly one control failed only during a Run. Scene admission now refuses it.
+- Typed threshold refusals did not carry `BundleErrorCode.AdmissionRefused`.
+
+## E3 Probes
+
+Scratch programs, deleted afterwards and never committed.
+
+| Probe | Result |
+| --- | --- |
+| 400 random 14-node networks, 60 ticks, three declaration orders each | 0 differences over 21,026 distinct states; every committed read validated |
+| Threshold holds of 0, 10⁻⁹, 0.1, 300 and 10⁶ s | Compiled |
+| Threshold hold of 10¹⁰ s and above | **Defect:** the bundle admitted it and compile overflowed. Holds are now bounded by the longest Run at both boundaries |
+| One level into 5,000 lamps | All lit; 0.35 ms per tick |
+| Ring of 200 zero-delay timers | Exactly one counting in every tick |
+| 17 malformed declarations | All refused with a named error; none threw anything else |
+| Nodes with no inputs | The probe program ended at an unwired Level indicator, which is refused as designed. Committed tests cover the rest: `AnElementPlacedAloneKeepsItsEventOrderResetsAndReplays` runs every shipped part unwired (count, memory, one-shot and hold timers, clock, thresholds), and `ABooleanNodeCombinesItsLevelsAndAChainSettlesWithinTheTick` has an unwired input |
+| Element names in the new engine code | None |
+| Second copies of the hold, stop-distance or phase rules | None found |
+
+Cycles, self-edges, equal-instant pulses, a level across Reset, saturation, discarded ticks and Run end are covered by the committed tests named in the contract.
+
+## E4 Whole main project, before the last repairs
+
+9,120 tests: 9,112 passed, 8 failed, 0 skipped (23 min 27 s). An earlier guard run had 14 failures. Causes:
+
+- **Guards:** a doc comment containing a quoted port name, a comment containing the word reserved for 16-bit floats, an enum conversion helper (deleted), and the orientation-row reader's new file, whose path is updated in `WireEnumMirrorTests` without widening the list.
+- **Tests that stated the old rules:** migrated, see E5.
+
+## E5 Tests changed or deleted
+
+**Deleted because the behaviour is gone (equal-time ancestry order):** in `SignalRouteTests`, `InvalidDeferredTailLeavesCheckpointRetryable`, `SameTimeDerivedPulseRetainsTheFirstRoutedInput`, `GeneratedEqualTimeInputsPreserveOnlyProvenPrecedence`, `HoldReceivesDirectContactBeforeItsCounterDerivative`, `ClockDerivedCrossingIncludes…`, `TwoClockDerivativesAndAHistoricalContact…`, `DerivativesWithOneGeneratedRoot…`, `CurrentRawFanoutKeeps…`, `LatchingTimerDueRequiresAnEarnedCounter`, `CounterCannotNameAnUnwiredPassageRoot`. `PulsesOfOneInstantResolveToTheLowestEmitter` states the new rule.
+
+**Deleted because covered elsewhere:**
+- `HoldAdmitsBothRealHistories…` and `LateContactAndCounterRequestsClear…`, by `ExactPassageCrossingWins…` and `ASetIsRetainedAndARequestLastsOneTick`;
+- `ContactObservationTests.APulseDatedBeforeTheSourcesFirstIsRefused`;
+- `PresentationRouteTests.AStorelessObserversIntegrityCueBindsItsOwnInstanceOnly`, by `AdmissionPreservesReferences(Event, IntegrityBroken)`.
+
+**Refusals removed with the ancestry proof:** a committed read no longer refuses a state only because an earlier tick could not have led to it (decision D2).
+- `HoldTimerTests`: the timer started one tick early with a matching input, and the timer that became ready early. The test is renamed `TheCoordinatorRefusesATimerThatContradictsItsInputItsDurationOrItsIdentity`.
+- `ContactActivationTests`: a lamp still clear although its switch is latched.
+- `OrientationSensorTests`: forged ancestry.
+- A pulse from a wrongly chosen but wired source is accepted too.
+
+**Migrated to the new rules:**
+- `MemoryGuardTests`: a count stops at its target.
+- `ClockGuardTests`: supply is named by the local node.
+- `F32BehaviourIdentityTests`: a burst and a level are now possible causes. A part placed alone may hold a level over its own slider.
+- `CompiledSceneBoundaryTests`: driver code 26.
+- `BalloonTests` and the gas tests: the store is whole when the rupture commits, and the outlet opens in the next tick.
+- `EventRingProducerTests`: kinds compared as a set.
+- `ComposableSignalNodesTests.CountLaw…`: replaced by the saturating law.
+- `SupplyControlPortRouteTests` and `WorkshopPhysicsLawTests`: the coordinate-contact cases are removed with that contact kind.
+
+**Run length:** save, wire, format, trace, lesson and bundle fixtures now declare it.
+
+## E6 Notes for the reviewers
+
+- In the strike test the body launches 0.2 mm off its nominal path. This is the solver's speculative slop.
+- A package input fed only by its own gate's output passes bundle admission (S8). It never powers itself.
+- `_bmad/custom/bmad-loop-protocol.md` lines 42, 46 and 259 still state older rules. They are outside this slice.
+- The playtest pose trace keeps every tick, so a 300 s Run makes a proportionally longer trace.
+- **Slips:** some documentation edits, several test edits, `ScalarObservationValues.cs`, `SignalNodeNetworkTests.cs`, a probe and the helper scripts were not validated by Anvil as their exact final text before writing.

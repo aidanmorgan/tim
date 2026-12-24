@@ -33,11 +33,11 @@ The one current text of every engine story is in [epics.md, "Engine-first capabi
 | 14 | ENGINE-JOINT-KINDS | `engine-joint-kinds` | 1a, 5 | 39 | Backlog (carries the `Continuous` revolute position drive's wrap and its typed `WakeRequest` on a new command, from ENGINE-ISLANDS-SLEEP, ruling R1) |
 | 15 | ENGINE-MECHANICAL-LINKS | `engine-mechanical-link-kinds` | 22 | 4 | Backlog |
 | 16 | ENGINE-TENSILE-EXTENSIONS | `engine-tensile-extensions` | 1a, 2, 14, 22 (cutting clause) | 8, and 2 conditional on their probe | Backlog |
-| 17 | ENGINE-SIGNAL-NODES | `engine-signal-nodes` | 3, 8 (sub-slices A and B) | 70; and ENGINE-FRACTURE (order 27) | Backlog; its self-edge row's slice text is in `epics.md` ("Slice: self-edge row", under this story); the separate drafted contract was retired 23 November 2026 |
+| 17 | ENGINE-SIGNAL-NODES | `engine-signal-nodes` | 3, 8 (sub-slices A and B) | 70; and ENGINE-FRACTURE (order 27) | In review, all rows with the self-edge row ([contract](../../../../_bmad-output/implementation-artifacts/spec-engine-signal-nodes.md)) |
 | 18 | ENGINE-COMPLIANT-FRICTION | `engine-compliant-friction` | 2, 8 | 2 | Backlog |
 | 19 | ENGINE-PARAMETER-BOUND-FRAMES | `engine-parameter-bound-frames` | 8, 11 | 37 | Backlog |
 | 20 | ENGINE-PROFILE-COLLIDER | `engine-profile-collider` | 2 | 1 (conditional) | Backlog |
-| 21 | ENGINE-RUN-LENGTH | `engine-run-length` | 6 | 33 | Backlog |
+| 21 | ENGINE-RUN-LENGTH | `engine-run-length` | 6 | 33 | In review, same contract as order 17 |
 | 22 | ENGINE-CONNECTION-MATERIALS | `engine-connection-materials` | 2, 8 | 22 | Backlog |
 | 23 | ENGINE-GOALS (five slices) | `engine-goal-evaluation`, `engine-goal-supplied-occurrence`, `engine-goal-progress-observation`, `engine-goal-ordered-events`, `engine-goal-count-window-hold` | 4, S5, 21 | 12, and every multi-goal level | Backlog; first slice drafted (`spec-engine-goal-evaluation.md`, draft, lists all five) |
 | 24 | ENGINE-OPTICAL | `engine-optical-propagation` | 2, 7, 13, 17 | 91 (including the radiation identities that share its solve) | Backlog |
