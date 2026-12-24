@@ -891,7 +891,7 @@ Owner **S665**. Individual named outcome, modes, proof and publication retained.
 
 Owner **S666**. Individual named outcome, modes, proof and publication retained. **Exact source outcome:** Balanced or constrained platform does not tip on a timer. Apply the shared visual, generic-interaction, campaign and per-element proof contracts above.
 
-**Delivery slice:** `named-el-096` under canonical **S666**. [EL-096 declaration, prerequisites, controls, boundaries and decisions](../elements/EL-096-tipsy-platform.md). Entry decisions and collaborator integration remain owned by this slice under the execution contract. **Backlog:** implementation and native proof must be established; declaration readiness alone is not completion.
+**Delivery slice:** `named-el-096` under canonical **S666**. [EL-096 declaration, prerequisites, controls, boundaries and decisions](../elements/EL-096-tipsy-platform.md). Entry decisions and collaborator integration remain owned by this slice under the execution contract. **Implementation:** the declaration and its native proof in `TipsyPlatformTests` establish a plank on a stiff pivot that a resting load tips, or never does, by its mass times its offset alone; a prop under the loaded end holds it and a tipped plank stays tipped. Independent review and publication remain in the [batch contract](../../../_bmad-output/implementation-artifacts/spec-element-batch-1.md). Actual Chrome qualification is pending post-catalogue.
 
 [Full specification and all variants](../requirements.md#element-096).
 

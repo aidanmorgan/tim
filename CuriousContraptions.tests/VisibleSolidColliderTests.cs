@@ -157,6 +157,8 @@ public sealed class VisibleSolidColliderTests
         // The gauge mark is printed on the head rail.
         [new PartId("size_grate")] = new(["Visual/Tine_0", "Visual/Tine_1", "Visual/Tine_2", "Visual/Tine_3", "Visual/HeadRail"], null, [],
             ["Visual/GaugeMark/*"], []),
+        // The centre mark is printed on the plank.
+        [new PartId("tipsy_platform")] = new(["Visual/Ridge", "Visual/Cap", "Visual/Deck/Plank"], null, [], ["Visual/Deck/CentreMark"], ["Visual/Deck"]),
         // The gold band is printed flush (CannonballTests).
         [new PartId("cannonball")] = new(["Visual/Visual_Sphere"], null, [], ["Visual/Visual_Band"], []),
         // The base lies inside the head; the impact ring is scaled by the impact cue. The upper ring is the

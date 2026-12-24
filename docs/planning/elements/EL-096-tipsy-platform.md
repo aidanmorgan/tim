@@ -12,9 +12,9 @@
 | Anchor | [requirements.md#element-096](../requirements.md#element-096); [named entry](../invest/named-elements.md#element-096); scope index [todo-219](../requirements.md#todo-219) (shared with TH-33, TH-35, TH-36); [sequence-task-649](../requirements.md#sequence-task-649) |
 | Proof owner | S666 |
 | Disposition | To deliver as a single element. Not a duplicate of the delivered Impact lever (`impact_lever`): it has no rope ports and no parameters, a different deck, pivot friction and travel, and a centre of mass above the pivot, so a tipped deck stays tipped. Not a Family member: no sibling shares its shape. |
-| Planned package | id `tipsy_platform`, directory `elements/TipsyPlatform/`, class `TipsyPlatformElementDeclaration` |
+| Package | id `tipsy_platform`, directory `elements/TipsyPlatform/`, class `TipsyPlatformElementDeclaration` |
 | Refines / extends | No CAT spec. Declaration shape of [CAT-034 Impact lever](CAT-034-impact_lever.md) (`elements/ImpactLever/ImpactLeverElementDeclaration.cs:12`) |
-| Status | not started; blocked on the engine programme (owner decision 3a), then S7 |
+| Status | implemented 24 December 2026 in element batch 1; browser qualification is pending |
 
 ## 2. Declaration
 
@@ -26,7 +26,7 @@ The package implements `IHingeElement` (`CuriousContraptions.Abstractions.Mechan
 | --- | --- | --- | --- | --- |
 | 0, static | ridge | box 0.2 × 0.55 × 0.8 | (0, 0.275, 0) | 1, 0.3, 0, 0.1 (the Impact lever's base, `ImpactLeverElementDeclaration.cs:69`) |
 | 0, static | pivot cap | cylinder radius 0.0625, half-length 0.4, axis Z | (0, 0.60, 0) | as the ridge |
-| 1, dynamic | deck | box 2.4 × 0.12 × 0.8 | (0, 0.7225, 0) at rest | 0.05, 0.6, 0, 0.1 (**starting value**: a wooden plank; grippy so a resting ball does not slide) |
+| 1, dynamic | deck | box 2.4 × 0.12 × 0.8 | (0, 0.7225, 0) at rest | 0.05, 0.6, 0.01, 0.1 (**starting value**: a wooden plank; grippy so a resting ball does not slide, with a little rolling resistance so that a ball with none of its own stays where it was put) |
 
 The cap's radius is the smallest admitted cylinder radius, 1/16 m (`CuriousContraptions.Abstractions/PhysicsDeclarationValues.cs:240`). Its axis is the hinge axis, so the deck's underside stays tangent to the cap at every angle and nothing drawn interpenetrates; the cap's lower half is sunk in the ridge's top. Deck mass 1.5 kg (**starting value**); centre of mass at the deck centre, 0.0625 + 0.06 = 0.1225 m above the pivot; principal moments (box law) 1.5·(0.12² + 0.8²)/12 = 0.082, 1.5·(2.4² + 0.8²)/12 = 0.80 and 1.5·(2.4² + 0.12²)/12 = 0.722 kg·m² about X, Y and Z; gravity (0, −9.81, 0).
 
@@ -56,6 +56,7 @@ Icon: a plank balanced on a narrow post with a small curved arrow at one end. It
 All behaviour is the revolute joint law with Coulomb friction, joint limits and contact; nothing is timed.
 
 - **Tipping threshold.** A load of mass m resting at offset x on the level deck applies m·g·x about the pivot. The pivot holds while that is below 2.5 N·m and turns above it. Threshold offsets: Bowling ball (4 kg) 2.5/(4 × 9.81) = 0.064 m; Basketball (1 kg) 0.255 m; Tennis ball (0.35 kg, `elements/TennisBall/TennisBallElementDeclaration.cs:16`) 0.728 m. 2.5 N·m is a **starting value** chosen so a Basketball holds at 0.20 m (1.96 N·m, 22 % under) and tips at 0.30 m (2.94 N·m, 18 % over). The audit re-derived these thresholds and they hold.
+- **A held load stays put.** The deck held by friction still settles about 10⁻⁴ rad under a load. With no rolling resistance a Tennis ball, which has none either, crept 0.08 m outward in 20 s and would have reached its threshold: a tip on a timer. The deck's 0.01 holds it.
 - **Why "tipsy".** Once the deck turns by θ, the deck's own weight adds 1.5 × 9.81 × 0.1225 × sin θ = 1.80·sin θ N·m and a ball on it adds more as it rolls outward, so a deck that starts to tip runs to its stop. Unloaded at the stop the deck's own torque is 1.80 × sin 20° = 0.62 N·m, below the friction torque, so it stays tipped until Reset. A lever balanced on its pivot does neither.
 - **A dropped load tips more easily than a resting one.** A Basketball dropped from 1 m lands at 4.4 m/s; at 0.20 m off centre its angular impulse of about 1 N·m·s gives the deck (0.722 + 1.5 × 0.1225² = 0.745 kg·m² about the pivot) about 1.4 rad/s, which friction cannot stop before the ball rolls. The threshold rows therefore start with the ball at rest on the deck; the drop row uses a centred ball, whose angular impulse is zero.
 - **Stops.** At ±20° the deck's end is 1.2 × sin 20° = 0.41 m lower; its lowest corner is about 0.25 m above the bench, so the joint limit, not the bench, stops it.
@@ -92,17 +93,17 @@ Nothing is missing, narrower or untested for this part. A free plank resting on 
 
 ## 5. Acceptance outline
 
-Requirement row: [element-096](../requirements.md#element-096). Planned test class `TipsyPlatformTests`; θ is the committed deck angle. Angle tolerances follow the Impact lever's delivered tests: 0.01 rad for "held", 0.05 rad at a stop.
+Requirement row: [element-096](../requirements.md#element-096). Tests are in `TipsyPlatformTests`; θ is the committed deck angle. Angle tolerances follow the Impact lever's delivered tests: 0.01 rad for "held", 0.05 rad at a stop.
 
-| # | Given / When / Then | Planned test | Control | Boundary and tolerance |
+| # | Given / When / Then | Test | Control | Boundary and tolerance |
 | --- | --- | --- | --- | --- |
-| A1 | Given a Basketball at rest on the deck 0.30 m off centre, when Run starts, then the deck turns to its stop on that side and the ball leaves the deck | `AnOffsetRestingLoadTipsTheDeckToItsStop` | A2 | θ within 0.05 rad of ±0.349 inside a 5 s guard |
-| A2 | Given the same ball 0.20 m off centre, then the deck stays level for the whole Run limit | `ALoadInsideTheThresholdNeverTipsTheDeck` | A1 | max abs θ ≤ 0.01 rad at every tick; this is the "not on a timer" criterion |
+| A1 | Given a Basketball at rest on the deck 0.30 m off centre, when Run starts, then the deck turns to its stop on that side and the ball leaves the deck | `AnOffsetRestingLoadTipsTheDeckToItsStopAndItStaysTipped` | A2 | θ within 0.05 rad of ±0.349 inside a 5 s guard |
+| A2 | Given the same ball 0.20 m off centre, then the deck stays level for the whole Run limit | `MassTimesOffsetDecidesTipping` | A1 | max abs θ ≤ 0.01 rad at every tick; this is the "not on a timer" criterion |
 | A3 | Given a Basketball dropped from 1 m onto the deck centre, then the deck stays level and the ball rests | `ACentredDroppedLoadLeavesTheDeckLevel` | the same drop 0.6 m off centre tips it | max abs θ ≤ 0.02 rad for the Run limit |
 | A4 | Given A1 with a Wall standing under the loaded end, then the deck does not tip | `APropUnderTheLoadedEndPreventsTipping` | A1 | max abs θ ≤ 0.02 rad (the prop's contact clearance) |
-| A5 | Given each load at rest, then mass × offset decides: a Tennis ball holds at 0.60 m and tips at 0.90 m; a Bowling ball tips at 0.10 m | `MassTimesOffsetDecidesTipping` (theory) | each row's opposite | each case is at least 18 % from 2.5 N·m |
+| A5 | Given each load at rest, then mass × offset decides: a Tennis ball holds at 0.60 m and tips at 0.90 m; a Bowling ball holds at 0.05 m and tips at 0.10 m | `MassTimesOffsetDecidesTipping` (theory) | each row's opposite | each case is at least 18 % from 2.5 N·m |
 | A6 | Given a Bowling ball dropped from 2 m onto the deck end, then the deck stops at its limit | `TheStopsArrestAHardImpact` | — | abs θ never above 0.349 + 0.05 rad |
-| A7 | Given A1 after the ball has left, then the deck stays tipped | `ATippedDeckStaysTipped` | — | θ within 0.05 rad of the stop for 5 s |
+| A7 | Given A1 after the ball has left, then the deck stays tipped | `AnOffsetRestingLoadTipsTheDeckToItsStopAndItStaysTipped` | — | θ within 0.05 rad of the stop for 5 s |
 | A8 | Reset returns θ to 0 and the deck to its authored pose; save and load keep the placement | `ResetAndSaveLoadRestoreTheLevelDeck` | — | generic row: `CatalogueIntegrationTests.EveryAdmittedDeclarationRetainsAuthoredStateAcrossRunResetSaveLoad` (`CuriousContraptions.tests/CatalogueIntegrationTests.cs:273`) |
 
 The part has no ports and no parameters, so wrong-kind connection and parameter refusals do not apply; the conformance suite (S4) covers "no port accepts a connection" generically when it lands. Every row fits the default 30 s Run length.
@@ -116,12 +117,11 @@ The part has no ports and no parameters, so wrong-kind connection and parameter 
 
 ### Delivery
 
-- **Shape.** Single element slice.
-- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a); no further engine story; then S7. S3 preferred.
-- **Files.** `elements/TipsyPlatform/` (project, declaration, `tipsy_platform.tscn`, `icon.svg`); `CuriousContraptions.tests/TipsyPlatformTests.cs` (compiled by the test project's one `*.cs` rule); one `CuriousContraptions.slnx` line; the binding section once S7 admits it; until S3, the remaining per-package lists.
-- **Form.** Port roles, node arity, target masks and mouth identities are written in the form ENGINE-CAPABILITY-INSTANCES leaves; the names here are today's. This part has none of them; its hinge and presentation follow whatever form that story leaves for declared joint frames.
-- **Review tier.** Data-only: every capability is present and tested.
-- **Disqualifiers the probe re-checks.** The Basketball's delivered mass; a resting ball that creeps on a level deck (then the threshold rows use a Weight); a hinge body whose centre of mass may not sit off the pivot.
+- **Shape.** One element of element batch 1, with its own commit and tests.
+- **Prerequisites.** None open. An element is built once its own engine features are delivered (owner, 24 December 2026).
+- **Files.** `elements/TipsyPlatform/`; `CuriousContraptions.tests/TipsyPlatformTests.cs`; rows in `VisibleSolidColliderTests` and `WorkshopPhysicsLawTests`; one `CuriousContraptions.slnx` line; the ledger row.
+- **Review tier.** Engine tier, with the rest of its batch.
+- **Disqualifiers the probe re-checked.** A resting ball did creep on the level deck; the deck's rolling resistance (section 2) stops it. The others did not occur.
 
 ## 6. Open questions
 
@@ -149,16 +149,10 @@ Checked against the owner addendum of 22 November 2026 (AGENTS.md element-free e
 
 **Verdict: conforms.**
 
-## 7. Coverage binding (planned, not yet live)
+## Package source binding
 
-Published main binds a named-identity package through a final section of the identity's spec headed "Package source binding", read by `tools/Coverage/NamedPackageSources.cs` (pattern: EL-239 Baseball). The section is not written here: the reader parses every spec that carries that heading and fails the whole coverage run when a field does not resolve. **Blocked on the coverage follow-on story S7.**
-
-| Field | Planned value |
-| --- | --- |
-| Package | `tipsy_platform` |
-| Named identity | EL-096, `../invest/named-elements.md#element-096` |
-| Acceptance | `todo-219`, `sequence-task-649` (`docs/planning/requirements.md:5165`) |
-| Decision | S666, `../invest/scope-corrections.md#s666` |
-| Mode records | `Configuration=Fixed` |
-
-What it lacks today: `scope-corrections.md` has no `s666` block; `todo-219` is a scope index shared by EL-096 and three thermal identities, and `sequence-task-649` is anchored beside the element row, not beside that todo, which is the pairing the reader expects.
+**Package:** tipsy_platform.
+**Named identity:** [EL-096](../invest/named-elements.md#element-096).
+**Acceptance:** [element-096](../requirements.md#element-096), [sequence-task-649](../requirements.md#sequence-task-649).
+**Decision:** [S666](../invest/scope-corrections.md#s666).
+**Mode records:** Configuration=Fixed.

@@ -1041,6 +1041,8 @@ public sealed class WorkshopPhysicsLawTests
         "_rotaryCapturePool", "_tensilePool", "_pool", "pool", "Pool",
         // The length of a buffer, not the Size grate.
         "size",
+        // The runtime's own attribute for the browser build, not the Tipsy platform.
+        "SupportedOSPlatform",
         "ElectricalSupply", "ElectricalSources", "ElectricalBindings", "ElectricalSourceOffset", "ElectricalBindingOffset",
         // Story 9A.44: the generic electrical-supply capability's named record fields (every supply source and storage route).
         "ElectricalSourceEnableOffset", "ElectricalSourceRemainingOffset", "ElectricalSourceMaximumPowerOffset", "ElectricalSourceDebitOffset",
@@ -1187,6 +1189,8 @@ public sealed class WorkshopPhysicsLawTests
     [InlineData("poolFriction", true)]               // any other pool name is the Pool ball or the Pool pocket
     [InlineData("size", false)]                      // a buffer length
     [InlineData("sizeOpening", true)]                // any other size name is the Size grate
+    [InlineData("SupportedOSPlatform", false)]       // the runtime's attribute
+    [InlineData("platformTilt", true)]               // any other platform name is the Tipsy platform
     [InlineData("Latch", true)]
     [InlineData("latchSpecificForce", true)]
     [InlineData("Spring", true)]                  // a bare Spring token is still the spring family

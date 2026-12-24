@@ -66,6 +66,7 @@
     <Project Path="elements/Cradle/Cradle.csproj" />
     <Project Path="elements/WeightTray/WeightTray.csproj" />
     <Project Path="elements/SizeGrate/SizeGrate.csproj" />
+    <Project Path="elements/TipsyPlatform/TipsyPlatform.csproj" />
   </Folder>
   <Folder Name="/tools/">
     <Project Path="tools/BundleElements/BundleElements.csproj" />
