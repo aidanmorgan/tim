@@ -484,7 +484,8 @@ public sealed class PhysicsSceneDeclaration : IPhysicsSceneDeclaration
         foreach (var collider in colliders)
         {
             var body = bodies[collider.Body];
-            if (body.Motion == RigidMotionKind.Dynamic && body.Id != sensor.Frame && sensor.Targets.Contains(body.Id, body.Classes) &&
+            if (collider.Participation != CollisionParticipation.Disabled && body.Motion == RigidMotionKind.Dynamic &&
+                body.Id != sensor.Frame && sensor.Targets.Contains(body.Id, body.Classes) &&
                 !MaterialSweepQuery.AlwaysAnswers(region, Solid(collider.Shape, collider.Radius.Value, collider.HalfExtents.X,
                     collider.HalfExtents.Y, collider.HalfExtents.Z))) return false;
         }

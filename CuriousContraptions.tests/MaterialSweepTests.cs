@@ -299,7 +299,8 @@ public sealed class MaterialSweepTests
 
     /// <summary>Whatever its shape, attitude and place, a solid is in a cylinder 1 mm wider than its farthest material from the axis and
     /// not in one 1 mm narrower. The farthest material is the farthest of its surface points on a grid that misses the true farthest by
-    /// under 0.3 mm. The arcs are swept from a sixth of a turn to four sixths and round, so the farthest lies on the round and on an end.
+    /// under 0.3 mm. The arcs are swept from an eighth of a turn to the half that admission allows, and round, so the farthest lies on the
+    /// round and on an end.
     /// Defect: a rim or an arc's end left out of the reach → a launcher that fires a load jammed across its barrel.</summary>
     [Theory]
     [InlineData(ColliderShapeKind.Cylinder)]
@@ -317,7 +318,7 @@ public sealed class MaterialSweepTests
             var shape = kind switch
             {
                 ColliderShapeKind.Torus => Shape(kind, Vector3.Zero, radius: .3f, x: .02f, y: .08f,
-                    z: trial % 5 == 0 ? ColliderDeclaration.FullSweep : trial % 5 * MathF.PI / 3f),
+                    z: trial % 5 == 0 ? ColliderDeclaration.FullSweep : trial % 5 * MathF.PI / 4f),
                 ColliderShapeKind.Frustum => Shape(kind, Vector3.Zero, radius: .25f, x: .05f, y: .25f, z: .35f),
                 _ => Shape(kind, Vector3.Zero, radius: .3f, x: .2f, y: .25f)
             };

@@ -141,8 +141,9 @@ public sealed class CannonIntegrationTests
     /// <summary>A powered cannon stands upright and leans 15° out of the bench's plane; a clock asks it for a shot every 4 s. A Tennis ball
     /// of 0.34 m, dropped from above, comes to rest in the barrel and reads seated for the second before the first request. That request
     /// fires it: half a second later it is farther up the barrel's line than the 1.2 m muzzle. The next request, at 8 s, finds an empty
-    /// barrel. No tick of its landing and rest takes more than a small part of its time in surface points. Defect: the whole chamber surface
-    /// searched beside the ball as it lands → many ticks' time in one tick, and the Run stops before the first shot.</summary>
+    /// barrel. The points counted are those of the questions "what is in the chamber" and "is the way out clear"; the contact search and
+    /// the seat test are not in them, so this does not guard the time those take. Defect: a ball in a barrel out of the bench's plane
+    /// read as absent or as sticking out → no shot; one of the two questions taken to its limit → a slow tick.</summary>
     [Fact]
     public async Task ABallThatLandsInALeaningBarrelSeatsAndIsFired()
     {

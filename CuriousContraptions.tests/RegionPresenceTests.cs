@@ -72,6 +72,20 @@ public sealed class RegionPresenceTests
             Assert.Equal(AdmissionRefusal.ResidenceRegionTooLarge, Assert.Throws<AdmissionRefusedException>(() => scene.Admit()).Reason);
     }
 
+    /// <summary>The same sensor counts a 0.57 m cube that also has a collider of 0.58 m which takes no part in contacts. Defect: a collider the
+    /// sensor never asks about decides the size limit → a part it can answer for is refused.</summary>
+    [Fact]
+    public void AColliderThatTakesNoPartDoesNotDecideTheSensorsLimit()
+    {
+        var scene = new LawScene(bench: false);
+        var frame = scene.StaticBox(new(0f, -3f, 0f), new(.1f));
+        var body = scene.Box(new(.765f, 3f, 0f), new(.285f), 1f, LawMaterial.Domino, gravity: 0f);
+        scene.DisableCollision(scene.ChildCollider(body, ColliderShapeKind.Box, new(1f, 0f, 0f), 0f, new(.29f)));
+        var sensor = scene.Residence(frame, new(BodyTargetKind.AllDynamic, default), new(0f, 6f, 0f), new(-.5f), new(.5f), 2f, .02f,
+            ResidenceOccupancy.ShapeOverlap);
+        Assert.NotEqual(ResidencePhase.Outside, scene.Admit().Step(1).Interactions.Capture(new(sensor, body)).Residence.Phase);
+    }
+
     public enum Rest { AgainstTheWall, NearTheExit }
 
     /// <summary>A box and a cylinder at rest on a chamber's floor, against its wall or with their top 1 mm under its exit, read seated and
