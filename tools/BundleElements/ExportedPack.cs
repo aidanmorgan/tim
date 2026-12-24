@@ -9,7 +9,7 @@ namespace CuriousContraptions.BundleElements;
 public sealed class ExportedPack
 {
     private const uint Magic = 0x43504447; // "GDPC", little endian
-    private const uint FormatVersion = 4; // Godot 4.7
+    private const uint PackFormat = 4; // Godot 4.7
     private const uint RelativeFileBase = 2; // The only pack flag an unencrypted export sets.
     private const string BundleFile = "elements/elements.bundle.json";
     private const string Scheme = "res://";
@@ -24,8 +24,8 @@ public sealed class ExportedPack
         _pack = pack;
         using var reader = new BinaryReader(pack, Encoding.UTF8, leaveOpen: true);
         if (reader.ReadUInt32() != Magic) throw new InvalidDataException("it is not a Godot pack");
-        var version = reader.ReadUInt32();
-        if (version != FormatVersion) throw new InvalidDataException($"its pack format is {version}, not {FormatVersion}");
+        var format = reader.ReadUInt32();
+        if (format != PackFormat) throw new InvalidDataException($"its pack format is {format}, not {PackFormat}");
         for (var part = 0; part < 3; part++) reader.ReadUInt32(); // The engine's major, minor and patch numbers.
         var flags = reader.ReadUInt32();
         if (flags != RelativeFileBase) throw new InvalidDataException($"its pack flags are {flags}, not {RelativeFileBase}");

@@ -41,7 +41,7 @@ public sealed partial class MechanicalLinkPresentationTests
         session.Frame();
         var physical = new WorkshopPresentationSample(default, new(observation.Value + schedule.MasterNativeOrigin.Value),
             new(new(sample.Geometry.Tick.Value * schedule.Settings.PhysicalStepsPerCommit)), PresentationQuality.Terminal);
-        Assert.Equal(sample.Geometry.Tick, Assert.Single(session.Client.MechanicalFrames(session.FrameNumber, physical)).Tick);
+        Assert.Equal(sample.Geometry.Tick, Assert.Single(session.Client.MechanicalFrames(physical)).Tick);
         await session.Client.Execute(WorkshopCommandKind.Pause);
         var paused = session.Schedule;
         var pausePulse = paused.FirstAnimation;

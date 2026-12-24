@@ -14,32 +14,34 @@ public sealed partial class BrowserWorkshopClient
 
     private void ReceiveMechanicalGeometry(byte[] bytes)
     {
-        var active = _schedule ?? throw new InvalidOperationException("Geometry before schedule.");
         var cadence = new CadenceRevision(BinaryPrimitives.ReadUInt64LittleEndian(bytes.AsSpan(24)));
         cadence.Validate();
         var sample = _core.Codecs.Animation.ReadGeometry(bytes, Peer.Session, Peer.Generation, cadence);
+        if (_schedule is not { } active) return;
         // Recognized current-format output can still be in flight when its installation retires.
-        if (cadence.Value < active.Revision.Value || sample.World.Value < active.World.WorldGeneration.Value ||
+        if (cadence.Value < active.Revision.Value || PrecedesCommit(active, cadence, sample.World, sample.Generation) ||
+            sample.World.Value < active.World.WorldGeneration.Value ||
             (sample.World == active.World.WorldGeneration && sample.Generation < active.World.Epoch.Value)) return;
-        if (cadence != active.Revision) throw new ArgumentException("Future geometry cadence.");
         if (sample.World != active.World.WorldGeneration || sample.Generation != active.World.Epoch.Value ||
-            !_mechanicalTargets.Contains(sample.Geometry.Target) ||
-            !Clock.TryMasterNow(_transport.EventTime(_id.Value), out var now) ||
-            sample.AppliedAt.Value < active.InstalledAt.Value || sample.AppliedAt.Value > now.Upper ||
+            !_mechanicalTargets.Contains(sample.Geometry.Target))
+            throw new ArgumentException("Foreign geometry sample.");
+        // While the clock renews, the sample's time cannot be checked and no display frame is admitted; the next pulse publishes the link again.
+        if (!Clock.TryMasterNow(_transport.EventTime(_id.Value), out var now)) return;
+        if (sample.AppliedAt.Value < active.InstalledAt.Value || sample.AppliedAt.Value > now.Upper ||
             sample.Pulse.Value < active.FirstAnimation.Value ||
             _core.Scheduling.Deadline(active.Settings.AnimationRate, sample.Pulse).Value > sample.AppliedAt.Value ||
             sample.Geometry.Tick.Value < active.World.AnchorTick.Value ||
             sample.Geometry.Tick.Value > _core.Scheduling.DueTick(active.World, active.Settings, sample.AppliedAt).Value ||
             (_mechanicalSamples.TryGetValue(sample.Geometry.Target, out var previous) &&
                 (sample.Pulse.Value <= previous.Pulse.Value || sample.Geometry.Tick.Value < previous.Geometry.Tick.Value)))
-            throw new ArgumentException("Foreign or reversed geometry sample.");
+            throw new ArgumentException("Geometry sample is outside its installation's time or reversed.");
         _mechanicalSamples[sample.Geometry.Target] = sample;
     }
 
-    public IReadOnlyList<MechanicalLinkGeometry> MechanicalFrames(ulong frame, WorkshopPresentationSample physical)
+    public IReadOnlyList<MechanicalLinkGeometry> MechanicalFrames(WorkshopPresentationSample physical)
     {
         _mechanicalFrame.Clear();
-        if (!AdmitPresentationFrame(frame) || _schedule is not { } active) return _mechanicalFrame;
+        if (_schedule is not { } active) return _mechanicalFrame;
         foreach (var sample in _mechanicalSamples.Values)
             if (sample.World == active.World.WorldGeneration && sample.Generation == active.World.Epoch.Value &&
                 sample.AppliedAt.Value <= _frameMaster.Value &&
@@ -154,12 +156,12 @@ public sealed partial class BrowserWorkshopClient
         _declaredSamples[sample.Target] = sample;
     }
 
-    public bool TryDeclaredFrame(ulong frame, WorkshopPresentationSample physical, GpuBodyId owner,
+    public bool TryDeclaredFrame(WorkshopPresentationSample physical, GpuBodyId owner,
         out IReadOnlyList<DeclaredPresentationSample> samples)
     {
         ObjectDisposedException.ThrowIf(_disposed, this); ThrowIfTransportFailed();
         _declaredFrame.Clear(); samples = _declaredFrame;
-        if (!AdmitPresentationFrame(frame) || _schedule is not { } active) return false;
+        if (!_frameAdmitted || _schedule is not { } active) return false;
         foreach (var item in _declaredSamples)
         {
             var binding = _declaredTargets[item.Key]; var sample = item.Value;

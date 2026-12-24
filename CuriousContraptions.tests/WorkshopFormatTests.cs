@@ -45,6 +45,7 @@ public sealed class WorkshopFormatTests
             ["CuriousContraptions.Simulation/Program.cs"] = ["Versioning"],
             ["CuriousContraptions.Animation.Worker/Program.cs"] = ["Versioning"],
             ["engine/gpu/BrowserWorkshopObservation.cs"] = ["Versioning"],
+            ["engine/gpu/BrowserWorkshopStartup.cs"] = ["Versioning"],
             ["CuriousContraptions.web/wwwroot/native-clock.ts"] = ["fullVersionList", "version"],
             // The sentence that tells the player a new version of the game has been published.
             ["CuriousContraptions.web/wwwroot/workshop-bootstrap.ts"] = ["version"],

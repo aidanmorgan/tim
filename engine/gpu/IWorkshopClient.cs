@@ -14,12 +14,13 @@ internal interface IWorkshopClient : IAsyncDisposable
     /// <summary>Queue one player control for a Control-fed UI target; it is sent when the single animation lease is free.</summary>
     void ControlUi(WorkshopUiTarget target, AnimationControlKind kind, bool visible);
     /// <summary>One sampled opacity for a declared UI target, at most once per admitted display frame.</summary>
-    bool TryUiFrame(ulong frame, WorkshopPresentationSample physical, WorkshopUiTarget target, out AnimationOpacity opacity);
+    bool TryUiFrame(WorkshopPresentationSample physical, WorkshopUiTarget target, out AnimationOpacity opacity);
     void SetDeclaredVisible(GpuBodyId owner, bool visible);
-    bool TryDeclaredFrame(ulong frame, WorkshopPresentationSample physical, GpuBodyId owner, out IReadOnlyList<DeclaredPresentationSample> samples);
+    bool TryDeclaredFrame(WorkshopPresentationSample physical, GpuBodyId owner, out IReadOnlyList<DeclaredPresentationSample> samples);
     /// <summary>The owner's first committed samples at the current authored installation (Configure or Reset; ENGINE-ONE-WAY-INSTALL D8).</summary>
     IReadOnlyList<DeclaredPresentationSample> FirstCommittedSamples(GpuBodyId owner);
-    IReadOnlyList<MechanicalLinkGeometry> MechanicalFrames(ulong frame, WorkshopPresentationSample physical);
+    /// <summary>The mechanical links' geometry at the last admitted display frame.</summary>
+    IReadOnlyList<MechanicalLinkGeometry> MechanicalFrames(WorkshopPresentationSample physical);
     SimulationEpoch Epoch { get; }
     AuthorityRevision Revision { get; }
     WorkshopCommandIdentity? Pending { get; }
@@ -30,6 +31,9 @@ internal interface IWorkshopClient : IAsyncDisposable
         WorkshopCommandIdentity? target = null, WorkshopCadenceSettings? settings = null, WorkshopRunControl? runControl = null, RopeSpanId? cut = null, Action<ICompiledScene>? beforeConstruct = null);
     Task<WorkshopDelivery> CancelPending();
     bool TryRead(out WorkshopResponse response);
+    /// <summary>Begins the display frame: the only call that admits one and observes the presentation clock. The world makes it at most
+    /// once in each frame, also while an edit waits for its answer, and before any other node draws. The other presentation reads answer
+    /// for the last admitted frame, never observe the clock, and may run between frames.</summary>
     bool TryPresent(ulong frame, out WorkshopPresentationSample sample);
     void RecordPresentation(WorkshopPresentationSample sample, bool selected, PresentationScene scene);
 }

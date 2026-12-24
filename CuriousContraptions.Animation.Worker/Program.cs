@@ -352,6 +352,13 @@ public static partial class Program
     [JSExport]
     public static void AnimationControl(byte[] bytes)
     {
+        if (ReceiveAnimationControl(bytes, CaptureNativeTime()) is { } reply) SendOutput(reply);
+    }
+
+    /// <summary>Applies one main-thread control and returns the reply that settles its lease: an Acknowledgement, or a Rejected when
+    /// the control's installation has retired. A deferred control has no reply until it is released.</summary>
+    public static byte[]? ReceiveAnimationControl(byte[] bytes, MonotonicNanoseconds received)
+    {
         if (_schedule is not { } schedule || bytes.Length != Core.Codecs.Animation.ControlBytes)
             throw new InvalidOperationException("Animation installation is not available.");
         var cadence = new CadenceRevision(BinaryPrimitives.ReadUInt64LittleEndian(bytes.AsSpan(Core.Codecs.Animation.CadenceOffset)));
@@ -363,13 +370,13 @@ public static partial class Program
         if (_prepared is not null)
         {
             Deferred.Hold(bytes, AnimationDeferralCause.Preparation);
-            return;
+            return null;
         }
         if (cadence.Value < schedule.Revision.Value ||
             (control.World.Value != 0 && control.World != schedule.World.WorldGeneration))
         {
             _commandSequence = control.Sequence;
-            Emit(AnimationOutputKind.Rejected, control.Sequence, control, control.From, cadence); return;
+            return Encode(AnimationOutputKind.Rejected, control.Sequence, control, control.From, cadence);
         }
         if (control.Target.Value >= Core.Presentation.TargetBase)
         {
@@ -378,16 +385,15 @@ public static partial class Program
                 throw new ArgumentException("Foreign declared visibility control.");
             _declared.SetVisible(control.Target, control.Property, control.Visible);
             _commandSequence = control.Sequence;
-            Emit(AnimationOutputKind.Acknowledgement, control.Sequence, control, control.From);
-            return;
+            return Encode(AnimationOutputKind.Acknowledgement, control.Sequence, control, control.From);
         }
         Controls.Validate(control);
-        if (!Clock.TryMasterNow(Core.Clocks.FromMilliseconds(NativeMilliseconds()), out var now))
+        if (!Clock.TryMasterNow(received, out var now))
         {
             // A recalibrating mapping (counted ClockRecalibrated diagnostics) has no master time yet: the control
             // waits unapplied and unacknowledged, so the browser sends no other, until the mapping requalifies (Story 9.4b).
             Deferred.Hold(bytes, AnimationDeferralCause.Recalibrating);
-            return;
+            return null;
         }
         var applied = Controls.Apply(control,
             PhysicalTime.FromNanoseconds(checked((long)now.Lower)));
@@ -398,10 +404,14 @@ public static partial class Program
             _appliedMoment = new(Math.Max(_appliedMoment.Value, checked((long)now.Lower)));
         }
         _commandSequence = control.Sequence;
-        Emit(AnimationOutputKind.Acknowledgement, control.Sequence, control, applied.Value);
+        return Encode(AnimationOutputKind.Acknowledgement, control.Sequence, control, applied.Value);
     }
 
-    private static void Emit(AnimationOutputKind kind, ulong ordinal, WorkshopAnimationControl control, float channel, CadenceRevision? cadence = null)
+    private static void Emit(AnimationOutputKind kind, ulong ordinal, WorkshopAnimationControl control, float channel) =>
+        SendOutput(Encode(kind, ordinal, control, channel));
+
+    /// <summary>Writes one output record into the worker's one output buffer, which the next record overwrites.</summary>
+    private static byte[] Encode(AnimationOutputKind kind, ulong ordinal, WorkshopAnimationControl control, float channel, CadenceRevision? cadence = null)
     {
         _ = Core.Codecs.Animation.Value(control.Property, channel);
         Output.AsSpan().Clear();
@@ -418,6 +428,6 @@ public static partial class Program
         BinaryPrimitives.WriteUInt64LittleEndian(Output.AsSpan(Core.Codecs.Animation.OutputWorldOffset), control.World.Value);
         BinaryPrimitives.WriteUInt32LittleEndian(Output.AsSpan(Core.Codecs.Animation.OutputEventOrdinalOffset), control.EventOrdinal);
         BinaryPrimitives.WriteSingleLittleEndian(Output.AsSpan(Core.Codecs.Animation.OutputEventPhaseOffset), control.EventPhase);
-        SendOutput(Output);
+        return Output;
     }
 }
