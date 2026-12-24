@@ -126,7 +126,7 @@ public sealed class BasketballResourceTests(NativeSceneFixture godot)
             foreach(var (phase,progress,colour) in new[] {
                 (ActivationTimerPhase.Ready,0f,new Color("#556573")),
                 (ActivationTimerPhase.Counting,.25f,new Color("#e8b764")),
-                (ActivationTimerPhase.Finished,1f,new Color("#f7cb52")) })
+                (ActivationTimerPhase.Finished,1f,new Color("#4aab94")) })
             {
                 for (var i = 0; i < delay.Definition.Presentation.Bindings.Count; i++)
                 {

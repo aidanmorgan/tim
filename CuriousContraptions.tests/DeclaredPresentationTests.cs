@@ -169,7 +169,7 @@ public sealed class DeclaredPresentationTests(NativeSceneFixture godot)
             Assert.Equal(new Color("#556573"), controlMaterial.AlbedoColor);
             Assert.Equal(authoredColour, authoredMaterial.AlbedoColor);
             Assert.Equal(authoredMaterial.EmissionEnabled, material.EmissionEnabled);
-            Assert.Equal(new Color(drive.IsBlocked() ? "#e8b764" : connected ? "#f7cb52" : "#556573"), material.AlbedoColor);
+            Assert.Equal(new Color(drive.IsBlocked() ? "#e8b764" : connected ? "#4aab94" : "#556573"), material.AlbedoColor);
             part.ResetPhysicalVisuals();
             Assert.Equal(new Color("#556573"), Assert.IsType<StandardMaterial3D>(indicator.MaterialOverride).AlbedoColor);
             Assert.Equal(new Color("#556573"), controlMaterial.AlbedoColor);
@@ -500,7 +500,7 @@ public sealed class DeclaredPresentationTests(NativeSceneFixture godot)
             Assert.Equal(new Color("#556573"), Material(latchPart, "Visual/IndicatorLamp").AlbedoColor);
             Assert.Equal(new Color("#556573"), Material(lampPart, "Visual/Bulb").AlbedoColor);
             Assert.Equal(Colors.Black, Material(lampPart, "Visual/Bulb").Emission);
-            foreach (var (tick, expected, progress) in new[] { (0, "#556573", 0f), (150, "#e8b764", .5f), (180, "#f7cb52", 1f) })
+            foreach (var (tick, expected, progress) in new[] { (0, "#556573", 0f), (150, "#e8b764", .5f), (180, "#4aab94", 1f) })
             {
                 var at = new WorkshopDeclaredPresentation(new CuriousContraptions.Presentation.AnimationServices(), CompiledSceneFixture.Compile(construction), Response(reads[tick], 1));
                 var samples = at.Advance(AnimationTestTime.Seconds(Time(reads[tick])));

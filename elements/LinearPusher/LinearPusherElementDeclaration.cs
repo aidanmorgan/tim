@@ -71,9 +71,9 @@ public sealed class LinearPusherElementDeclaration : ISliderElement, ISupplyElem
          new(new("RetractedOut"), new(new("lower"), SupplyTerminal.Output)),
          new(new("ExtendedOut"), new(new("upper"), SupplyTerminal.Output))]);
     public ElementPresentation Presentation => new(1.3f, PresentationAxes.None,
-        [Indicator(PresentationProperty.AlbedoRed, .333f, .4f, .969f),
-         Indicator(PresentationProperty.AlbedoGreen, .396f, .72f, .796f),
-         Indicator(PresentationProperty.AlbedoBlue, .451f, .79f, .322f)],
+        [Indicator(PresentationProperty.AlbedoRed, .333f, .4f, 232f / 255f),
+         Indicator(PresentationProperty.AlbedoGreen, .396f, .72f, 183f / 255f),
+         Indicator(PresentationProperty.AlbedoBlue, .451f, .79f, 100f / 255f)],
         [new("Visual/Head", new(1), Vector3.Zero)],
         [new("Visual/Head", Vector3.Zero, "Visual/Rod", new(.6f, 0, 0), .25f)], []);
     private static PresentationBinding Indicator(PresentationProperty property, float held, float moving, float blocked) =>

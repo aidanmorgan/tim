@@ -545,12 +545,12 @@ public sealed class ComposableAnimationMappingTests(NativeSceneFixture godot)
         Assert.Equal(183f / 255f, Scalar(countingSamples, delay.Id, 2), 3);
         Assert.Equal(100f / 255f, Scalar(countingSamples, delay.Id, 3), 3);
 
-        // Finished (State2) -> Red=247, Green=203, Blue=82
+        // Finished (State2) -> Red=74, Green=171, Blue=148
         delayPresentation.Accept(Response(finishedRead, 3));
         var finishedSamples = delayPresentation.Advance(AnimationTestTime.Seconds(Time(finishedRead)));
-        Assert.Equal(247f / 255f, Scalar(finishedSamples, delay.Id, 1), 3);
-        Assert.Equal(203f / 255f, Scalar(finishedSamples, delay.Id, 2), 3);
-        Assert.Equal(82f / 255f, Scalar(finishedSamples, delay.Id, 3), 3);
+        Assert.Equal(74f / 255f, Scalar(finishedSamples, delay.Id, 1), 3);
+        Assert.Equal(171f / 255f, Scalar(finishedSamples, delay.Id, 2), 3);
+        Assert.Equal(148f / 255f, Scalar(finishedSamples, delay.Id, 3), 3);
 
         // 2. PressurePlate (ContactLoadPhase): Empty -> Loaded -> Underweight
         var plate = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("pressure_plate"), new(10), 0, 0, 0, 0, 0, 0, 1);

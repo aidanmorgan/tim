@@ -31,7 +31,7 @@ Read from `elements/PoweredGate/PoweredGateElementDeclaration.cs` and `powered_g
 - **Parameters, stores, events.** None (`:32`, `:52`).
 - **Ports.** `PowerIn`: `PortRole.PowerIn`, Electrical, Input, at (0, 1.65, 0.92), normal +Z; its supply consumer's target is the slider drive (`:36`–`:39`, `:88`–`:90`). Two tube mouths, Start at (−0.49, 0, 0) facing −X and End at (0.49, 0, 0) facing +X, bore radius 0.65 m, are scene locators (`Loc_Socket_start`, `Loc_Socket_end`), not connection ports.
 - **Electrical node.** None: the `motor` node and its unread 20 W rating were deleted, leaving the drive's 120 W bound as the only power bound (D6; resolved by ENGINE-SUPPLY-DEMAND). Supply is on/off.
-- **Presentation (`:16`–`:21`).** Pick radius 1.5 m; `Visual/Blade` follows body 1; the indicator takes one colour per `CommittedActuatorState`: slate `#556573` unpowered, gold `#f7cb52` powered, ochre `#e8b764` blocked.
+- **Presentation (`:16`–`:21`).** Pick radius 1.5 m; `Visual/Blade` follows body 1; the indicator takes one colour per `CommittedActuatorState`: slate `#556573` unpowered, green `#4aab94` powered, ochre `#e8b764` blocked.
 
 The declaration's own summary comment (`:10`–`:13`) still describes the deleted 16-box sleeve ring and says the collars are not yet solid. The scene and the tests are as stated here; the comment is stale and is corrected by the next slice that edits the package.
 
