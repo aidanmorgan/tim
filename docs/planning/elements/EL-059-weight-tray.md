@@ -18,10 +18,10 @@ Deepened to build-ready detail on 21 November 2026 against checkout `8d1d68aa`; 
 | CAT spec refined or extended | Refines [CAT-052 pressure plate](CAT-052-pressure_plate.md) (delivered, `elements/PressurePlate/`): the same contact-load sensing on a rimmed pan |
 | Related identities | [EL-058 size grate](EL-058-size-grate.md) (sorts by size; this sorts by mass), [EL-060 electromagnet](EL-060-electromagnet.md) (by material), [EL-069 moving bucket](EL-069-moving-bucket.md) |
 | Roadmap story | [EL-059 delivery slice](../invest/named-elements.md#element-059); canonical proof owner and prerequisite decisions are recorded there. |
-| Status | Not started; blocked on the engine programme (owner decision 3a), relying most on ENGINE-CONTACT-OBSERVATIONS (its contact load) and ENGINE-SUPPLY-DEMAND (the supply it switches) (ENGINE-ISLANDS-SLEEP, weighed cargo at rest, is delivered, `f28772b1`); then S7. No package exists (`elements/` has no `WeightTray`). Planning spec at build-ready detail |
+| Status | implemented 24 December 2026 in element batch 1; browser qualification is pending |
 | Disposition | To deliver as a single element: a **variant** of the delivered Pressure plate, **not a Duplicate closure** (deltas below) |
-| Planned package | id `weight_tray`, directory `elements/WeightTray/`, class `WeightTrayElementDeclaration` |
-| Coverage binding | Planned, not yet live (section 7); blocked on S7. No CAT number |
+| Package | id `weight_tray`, directory `elements/WeightTray/`, class `WeightTrayElementDeclaration` |
+| Coverage binding | The last section of this spec. No CAT number |
 | delivery-batches class | **Not classified**: EL-059 appears in none of sections 1a, 1b, 1c, 2a, 2b or 2c of `delivery-batches.md` and falls under its "Not classified here … need their domain's engine slice" line. **Corrected**: it needs no engine slice of its own beyond the engine programme (owner decision 3a). It belongs in 2c beside the other refinements, with the residual "a rim that holds rolling cargo on the sensing face; default threshold 2 kg" |
 
 **Duplicate or variant.** The coordinator asked for a judgement by any behaviour, parameter, port, mode or acceptance delta. The sensing rule, the three ports and the parameter key are the plate's. The deltas are:
@@ -148,22 +148,22 @@ Requirement row: [element-059](../requirements.md#element-059).
 
 - **Chrome UI recipe (pending, post-catalogue).** Place a Weight tray, a Battery and a Powered gate; wire Battery → tray `PowerIn`, tray `Supply` → gate `PowerIn`; set `minimum_mass` 2 kg; place a Bowling ball above the tray and a Basketball on the bench beside it. Verify placement, threshold and wires. Run: the gate opens after the Bowling ball settles; swapping the two balls leaves it closed.
 
-Planned tests are in `WeightTrayTests` unless named otherwise. "Gate" is a Powered gate wired as in the recipe; its supplied state is the observed result.
+Tests are in `WeightTrayTests` unless named otherwise. "Gate" is a Powered gate wired as in the recipe; its supplied state is the observed result.
 
-| Row | Given / when / then | Planned test | Control | Boundary | Tolerance and stall guard |
+| Row | Given / when / then | Test | Control | Boundary | Tolerance and stall guard |
 | --- | --- | --- | --- | --- | --- |
 | T1 | A Bowling ball settles in the tray at 2 kg. Then the phase is Loaded and the gate is supplied | `AHeavyBallLoadsTheTrayAndOpensItsGate` | a Basketball: Underweight, gate never supplied | — | exact phase and supplied flag; guard 5 s |
 | T2 | Requirement outcome: a Bowling ball at rest on the bench touching the outside of the rim, tray empty. Then the phase is Empty and the gate is never supplied | `ABallBesideTheTrayContributesNothing` | T1 | a second ball inside and underweight: the outside ball adds nothing to it | exact; observed 5 s |
-| T3 | The threshold is inclusive: a 4 kg load at `minimum_mass` 4 is Loaded; at the next f32 above 4 it is Underweight | `TheThresholdIsInclusive` (pattern `PressurePlateTests.cs:443`) | — | one f32 step, an explicit admission threshold | exact |
-| T4 | Two Bowling balls at `minimum_mass` 8 are Loaded; one is Underweight | `LoadsOnTheFaceSum` | one ball | — | exact; guard 5 s |
-| T5 | The variant's delta: a Bowling ball lands on the face with 0.8 m/s sideways speed. Then it stays in the tray and the level stays high | `ARollingBallIsHeldAndWeighed` | the same ball and pose on a Pressure plate rolls off and that plate's level drops | — | level high on every tick from 2 s to 10 s; the plate's level low by 10 s |
+| T3 | The threshold is inclusive: a 4 kg load at `minimum_mass` 4 is Loaded; at the next f32 above 4 it is Underweight | `TheMassesAddUpAndTheThresholdIsInclusive` | — | one f32 step, an explicit admission threshold | exact |
+| T4 | Two Bowling balls at `minimum_mass` 8 are Loaded; one is Underweight | `TheMassesAddUpAndTheThresholdIsInclusive` | one ball | — | exact; guard 5 s |
+| T5 | The variant's delta: a Bowling ball rolls off a Ramp onto the face at about 1 m/s. Then it stays in the tray and the level stays high | `ARollingBallIsHeldAndWeighed` | the same ball from the same Ramp onto a Pressure plate rolls off and that plate's level drops | — | level high on every tick from 2 s to 12 s after it first rises; the plate's is not |
 | T6 | CAT-052 rules retained: two flat Dominoes stacked read 0.4 kg; a ball in the corner touching floor and two rim walls counts once | `OnlyDirectFloorContactCounts` | two Dominoes side by side read 0.8 kg | — | exact phase at `minimum_mass` 0.5 |
-| T7 | A Signal lamp on `ActivationOut` is lit exactly while the level is high | `TheLevelOutputLightsALamp` (pattern `PressurePlateTests.cs:717`) | unloaded tray: dark | — | exact per tick |
-| T8 | A loaded tray with no battery leaves the gate unsupplied | `ALoadedTrayWithoutSupplyPowersNothing` (pattern `PressurePlateTests.cs:679`) | T1 | — | exact |
-| T9 | Wrong-kind connections are refused: an activation wire into `PowerIn`, an electrical wire from `ActivationOut` | S4 row R5 once delivered, else `ConnectionsAcceptTheirOwnKindOnly` (pattern `PressurePlateTests.cs:119`) | the recipe's wires are admitted | — | exact refusal |
-| T10 | `minimum_mass` below 0.1, above 16 or missing is refused at every seam; 0.1 and 16 admitted | S4 row R2 once delivered, else `AnOutOfRangeMinimumMassIsRefused` (pattern `DeclaredContactLoadTests.cs:106`) | bounds admitted | one f32 step outside | exact refusal |
+| T7 | A Signal lamp on `ActivationOut` is lit exactly while the level is high | `TheLevelLightsALampAndPowersNothingWithoutABattery` | unloaded tray: dark | — | exact per tick |
+| T8 | A loaded tray with no battery leaves the gate unsupplied | `TheLevelLightsALampAndPowersNothingWithoutABattery` | T1 | — | exact |
+| T9 | Wrong-kind connections are refused: an activation wire into `PowerIn`, an electrical wire from `ActivationOut` | `ConnectionsAcceptTheirOwnKindOnly` | the recipe's wires are admitted | — | exact refusal |
+| T10 | `minimum_mass` below 0.1, above 16 or missing is refused when placed, saved and commanded; 0.1 and 16 admitted | `AnOutOfRangeMinimumMassIsRefused` | bounds admitted | one f32 step outside | exact refusal |
 | T11 | Run, Reset, save and load with `minimum_mass` 3 and the recipe's wires restore pose, phase, gate and parameter | `ResetAndSaveLoadRestoreTheTray`; placed alone: `CatalogueIntegrationTests.cs:273` | — | — | authored state as the generic test compares it |
-| T12 | Every solid art node has its collider and the sockets collide | `WeightTrayArtTests.SceneCollidersMatchTheArt` (pattern `PressurePlateTests.cs:56`) | — | — | exact counts and sizes |
+| T12 | Every solid art node has its collider, the marks are printed flat and the gauge shows the load's phase | `VisibleSolidColliderTests`, `TheGaugeAndTheBalanceArePrintedFlat`, `DeclaredPresentationTests.ALoadSensorsColourFollowsItsActualContactLoad` | — | — | exact counts and sizes |
 
 ## 6. Open questions
 
@@ -188,25 +188,18 @@ None. For information only: if the owner wants a numeric weight read-out, that i
 - **Campaign.** First use levels 91–100 as "weight tray/material sorter", reuse 111–120 and 136–150 (`docs/planning/invest/campaign-reservations.md:75`); the plate's control contract from levels 21–40 is its stated prerequisite. Owner decision 24e moves the first use to level **25** in chapter 3, beside the Pressure plate ([per-level allocation](readiness/campaign-coverage.md#6-per-level-allocation-and-progression-check-owner-decisions-24e-and-24f)).
 - **S8.** A lesson that places the tray needs the lesson-fixture story S8 first.
 
-### Coverage binding (planned, not yet live)
-
-Published main binds a named-identity package through a final section of the identity's spec headed "Package source binding", read by `tools/Coverage/NamedPackageSources.cs` (on `origin/main`, `25df3cd5`; pattern: EL-239 Baseball). The section is not written here: the reader parses every EL spec that carries that heading and refuses one whose preconditions fail. **Blocked on the coverage follow-on story S7.**
-
-| Field | Planned value |
-| --- | --- |
-| Package | `weight_tray` |
-| Named identity | EL-059, `../invest/named-elements.md#element-059` |
-| Acceptance | `todo-320` and `sequence-task-612` |
-| Decision | S368; `scope-corrections.md` has no `s368` block |
-| Mode records | `Configuration=Adjustable` (it declares a parameter; confirmed at slice planning) |
-
-What it lacks today: an `s368` anchor block in `docs/planning/invest/scope-corrections.md`, and its todo-320 anchor is a scope index, not immediately followed by its sequence-task-612 anchor in `requirements.md`. S7 widens the reader (owner decision 15), including for companion packages and TH, RAD and GAP identities.
-
 ## 8. Delivery
 
 - **Slice shape.** One element; declaration data, scene, icon and tests.
-- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), which includes ENGINE-CONTACT-OBSERVATIONS and ENGINE-SUPPLY-DEMAND (ENGINE-ISLANDS-SLEEP is delivered, `f28772b1`); then S7 (the coverage follow-on, which widens the reader, owner decision 15). S3 only shortens the edit list. No engine story of its own.
-- **Files added.** `elements/WeightTray/WeightTray.csproj`, `WeightTrayElementDeclaration.cs`, `weight_tray.tscn`, `icon.svg`; `CuriousContraptions.tests/WeightTrayTests.cs`, `WeightTrayArtTests.cs`.
-- **Files edited.** No test-project edit (published main compiles every top-level `*.cs` by one rule); until S3, `CuriousContraptions.slnx`, the trim list at `CuriousContraptions.tests/CSharpStaticGateTests.cs:703` and the parameter and placement switches at `CuriousContraptions.tests/PackageRuntimeParityTests.cs:535` and `:642` (generic list at `:654`; the plate has its own arm at `:562`); at delivery the binding section of section 7; this spec and `TODO.md`.
-- **Review tier.** Data-only (Verification Gap, Forward-Only Auditor, Element-Free Engine Auditor): every capability is present with a cited test.
-- **Disqualifiers the probe must re-check.** That the baked collider order puts the pan floor at index 1 (or the declaration names the index the scene bakes); that a second package declaring `SignalContactLoadDescriptor` compiles its own row beside the plate's (`DeclaredContactLoadTests.cs:22` asserts per plate; `ComposedPhysicalSignalTests.cs:121` covers a synthetic package); that no test or tool keys the contact-load path on the id `pressure_plate`. Any of these failing makes the slice engine tier and is repaired in the engine, never by a tray-specific branch.
+- **Prerequisites.** None open. An element is built once its own engine features are delivered (owner, 24 December 2026).
+- **Files.** `elements/WeightTray/`; `CuriousContraptions.tests/WeightTrayTests.cs`; rows in `DeclaredPresentationTests`, `VisibleSolidColliderTests` and `PackageRuntimeParityTests`; one `CuriousContraptions.slnx` line; the ledger row.
+- **Review tier.** Engine tier, with the rest of its batch.
+- **Disqualifiers the probe re-checked.** None occurred: the pan floor is the collider the sensor names, and the tray weighs beside a Pressure plate with no code of its own.
+
+## Package source binding
+
+**Package:** weight_tray.
+**Named identity:** [EL-059](../invest/named-elements.md#element-059).
+**Acceptance:** [element-059](../requirements.md#element-059), [sequence-task-612](../requirements.md#sequence-task-612).
+**Decision:** [S368](../invest/scope-corrections.md#s368).
+**Mode records:** Configuration=Adjustable.

@@ -556,7 +556,7 @@ Owner **S367**. Individual named outcome, modes, proof and publication retained.
 
 Owner **S368**. Individual named outcome, modes, proof and publication retained. **Exact source outcome:** An object beside the tray cannot contribute weight. Apply the shared visual, generic-interaction, campaign and per-element proof contracts above.
 
-**Delivery slice:** `named-el-059` under canonical **S368**. [EL-059 declaration, prerequisites, controls, boundaries and decisions](../elements/EL-059-weight-tray.md). Also retains [CAT-052 acceptance](../elements/CAT-052-pressure_plate.md); a refinement does not waive distinct behavior. Entry decisions and collaborator integration remain owned by this slice under the execution contract. **Backlog:** implementation and native proof must be established; declaration readiness alone is not completion.
+**Delivery slice:** `named-el-059` under canonical **S368**. [EL-059 declaration, prerequisites, controls, boundaries and decisions](../elements/EL-059-weight-tray.md). Also retains [CAT-052 acceptance](../elements/CAT-052-pressure_plate.md); a refinement does not waive distinct behavior. Entry decisions and collaborator integration remain owned by this slice under the execution contract. **Implementation:** the declaration and its native proof in `WeightTrayTests` establish a rimmed pan that weighs only what rests in it by the Pressure plate's contact-load rule, and keeps a rolling ball that the plate loses. Independent review and publication remain in the [batch contract](../../../_bmad-output/implementation-artifacts/spec-element-batch-1.md). Actual Chrome qualification is pending post-catalogue.
 
 [Full specification and all variants](../requirements.md#element-059).
 

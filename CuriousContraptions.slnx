@@ -64,6 +64,7 @@
     <Project Path="elements/PoolPocket/PoolPocket.csproj" />
     <Project Path="elements/Cannonball/Cannonball.csproj" />
     <Project Path="elements/Cradle/Cradle.csproj" />
+    <Project Path="elements/WeightTray/WeightTray.csproj" />
   </Folder>
   <Folder Name="/tools/">
     <Project Path="tools/BundleElements/BundleElements.csproj" />

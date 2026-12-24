@@ -291,13 +291,17 @@ public sealed class DeclaredPresentationTests(NativeSceneFixture godot)
     }
 
     [Theory]
-    [InlineData(false, .5f, ContactLoadPhase.Empty)]
-    [InlineData(true, 2f, ContactLoadPhase.Underweight)]
-    [InlineData(true, .5f, ContactLoadPhase.Loaded)]
-    public async Task PlateNativeColourFollowsActualContactLoad(bool occupied, float minimum, ContactLoadPhase expected)
+    // The Pressure plate shows its load on its studs and the Weight tray on its gauge.
+    [InlineData("pressure_plate", false, .5f, ContactLoadPhase.Empty, "Visual/Stud_0", "Visual/Stud_1", "Visual/Stud_2", "Visual/Stud_3")]
+    [InlineData("pressure_plate", true, 2f, ContactLoadPhase.Underweight, "Visual/Stud_0", "Visual/Stud_1", "Visual/Stud_2", "Visual/Stud_3")]
+    [InlineData("pressure_plate", true, .5f, ContactLoadPhase.Loaded, "Visual/Stud_0", "Visual/Stud_1", "Visual/Stud_2", "Visual/Stud_3")]
+    [InlineData("weight_tray", false, .5f, ContactLoadPhase.Empty, "Visual/Gauge")]
+    [InlineData("weight_tray", true, 2f, ContactLoadPhase.Underweight, "Visual/Gauge")]
+    [InlineData("weight_tray", true, .5f, ContactLoadPhase.Loaded, "Visual/Gauge")]
+    public async Task ALoadSensorsColourFollowsItsActualContactLoad(string scale, bool occupied, float minimum, ContactLoadPhase expected, params string[] coloured)
     {
         var y = (double)WorkshopConstruction.WorkbenchSurface.Value + .22;
-        var plate = PlacedParts.Plate(new(1), 0, (float)(y), 0, (float)(minimum));
+        var plate = PlayRun.Part(scale, 1, new(0, (float)y, 0), null, ("minimum_mass", minimum));
         var ball = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("ball"),new(2), 0, (float)(y + .08 + .35), 0, 0, 0, 0, 1);
         var construction = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(),
             occupied ? new(plate, ball) : new(plate));
@@ -305,7 +309,7 @@ public sealed class DeclaredPresentationTests(NativeSceneFixture godot)
         Assert.Equal(expected, Assert.Single(reads[^1].Presentation.Loads.ToArray()).Phase);
         var evaluator = new WorkshopDeclaredPresentation(new CuriousContraptions.Presentation.AnimationServices(), CompiledSceneFixture.Compile(construction), Response(reads[1], 1));
         var registry = new PartRegistry(RuntimeTestServices.Core.Presentation, RuntimeTestServices.Bundle); registry.Load();
-        var part = registry.Create(new PartId("pressure_plate"));
+        var part = registry.Create(new PartId(scale));
         try
         {
             godot.Tree.Root.AddChild(part);
@@ -322,8 +326,7 @@ public sealed class DeclaredPresentationTests(NativeSceneFixture godot)
                 ContactLoadPhase.Loaded => "#f7cb52",
                 _ => throw new ArgumentOutOfRangeException(nameof(expected))
             });
-            for (var stud = 0; stud < 4; stud++)
-                Assert.Equal(colour, Material(part, $"Visual/Stud_{stud}").AlbedoColor);
+            foreach (var node in coloured) Assert.Equal(colour, Material(part, node).AlbedoColor);
         }
         finally { part.Free(); }
     }
