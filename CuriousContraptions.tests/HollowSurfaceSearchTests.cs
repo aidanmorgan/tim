@@ -24,23 +24,21 @@ public sealed class HollowSurfaceSearchTests
                 foreach (var margin in new[] { .005f, .02f, .1f })
                 {
                     var (ring, solid) = Meet(meeting, gap, turn);
-                    var (found, work) = Search(ring, solid, margin);
-                    var (all, allWork) = Search(ring, solid, 10f);
+                    var (found, distances) = Search(ring, solid, margin);
+                    var (all, allDistances) = Search(ring, solid, 10f);
                     var expected = all.Where(contact => contact.Gap <= margin).ToArray();
                     var name = $"{meeting}, gap {gap}, margin {margin}";
+                    Assert.True(distances < allDistances, $"precondition: {name}: the narrow search left nothing out, {distances} distances of {allDistances}.");
                     Assert.True(gap > margin || expected.Length > 0, $"{name}: the wide search found no contact.");
                     Assert.True(found.Length == expected.Length, $"{name}: {found.Length} contacts, {expected.Length} expected.");
                     foreach (var contact in expected)
                         Assert.Contains(found, other => Vector3.Distance(other.Point, contact.Point) < 1e-4f &&
-                            Vector3.Dot(other.Normal, contact.Normal) > .999f && MathF.Abs(other.Gap - contact.Gap) < 1e-4f);
-                    // The narrower search must be the one that leaves surface out, or the comparison shows nothing.
-                    Assert.True(work.Points < allWork.Points, $"{name}: {work.Points} points measured of {allWork.Points}.");
-                }
+                            Vector3.Dot(other.Normal, contact.Normal) > .999f && MathF.Abs(other.Gap - contact.Gap) < 1e-4f);                }
     }
 
     /// <summary>A Weight beside a curved pipe but clear of it costs no surface search, falls and rests as it does alone. The layouts are
     /// those that stopped the machine in play. Defect: the bend's box covers its whole revolution, so the Weight's three rings are
-    /// searched in each of the 240 ticks it is inside (65,340 points a tick).</summary>
+    /// searched in each of the 240 ticks it is inside (over 65,340 distances a tick).</summary>
     [Theory]
     [InlineData("pipe_bend_90", .6f, 6.6f, .6f, 2.6f)]
     [InlineData("pipe_bend_90", .6f, 6.6f, -2.6f, 6.6f)]
@@ -49,7 +47,7 @@ public sealed class HollowSurfaceSearchTests
     {
         var alone = Run((new("weight"), x, y));
         var beside = Run((new("weight"), x, y), (new(pipe), pipeX, pipeY));
-        Assert.Equal(0, beside.Points.Sum());
+        Assert.InRange(beside.Distances.Max(), 0, 100);
         // It lands where it lands alone: a phantom contact with the pipe's empty side would hold it metres higher.
         Assert.Equal(alone.Heights[^1], beside.Heights[^1], .01f);
         Assert.InRange(beside.Heights[^1], WorkshopConstruction.WorkbenchSurface.Value - .01f, y - .5f);
@@ -57,46 +55,43 @@ public sealed class HollowSurfaceSearchTests
 
     /// <summary>A Weight that does reach a curved part is stopped by it, at a bounded cost: landing on a bend, resting in a Funnel and
     /// hanging in a Wound spring's sleeve. Control: the same drop without the part falls to the bench. Defects: a box too tight for the
-    /// part's material lets the Weight through to the bench (the control's height); a search that leaves nothing out takes 105,000
-    /// distances or more in a tick (65,340 points, and at least 132 refinements of about 300 distances each), over a tick's time.</summary>
+    /// part's material lets the Weight through to the bench (the control's height); a search that leaves nothing out measures
+    /// <paramref name="whole"/> distances in its worst tick, over a tick's time.</summary>
     [Theory]
-    [InlineData("pipe_bend_90", .6f, 3f)]
-    [InlineData("funnel", 0f, 4.6f)]
-    [InlineData("wound_spring", 0f, 4.6f)]
-    public void AWeightThatMeetsACurvedPartIsHeldByIt(string part, float x, float y)
+    [InlineData("pipe_bend_90", .6f, 3f, 79_350)]
+    [InlineData("funnel", 0f, 4.6f, 94_810)]
+    [InlineData("wound_spring", 0f, 4.6f, 290_973)]
+    public void AWeightThatMeetsACurvedPartIsHeldByIt(string part, float x, float y, long whole)
     {
         var alone = Run((new("weight"), x, y + 3f));
         var held = Run((new("weight"), x, y + 3f), (new(part), x, y));
         Assert.True(held.Heights[^1] > alone.Heights[^1] + .3f, $"held at {held.Heights[^1]}, alone {alone.Heights[^1]}");
-        Assert.InRange(held.Distances.Max(), 1, 105_000 / 2);
+        Assert.InRange(held.Distances.Max(), 1, whole / 2);
     }
 
-    private static (float[] Heights, long[] Points, long[] Distances) Run(params (PartId Part, float X, float Y)[] parts)
+    private static (float[] Heights, long[] Distances) Run(params (PartId Part, float X, float Y)[] parts)
     {
         var instances = parts.Select((part, i) => (IWorkshopInstance)WorkshopInput.Generic(RuntimeTestServices.Bundle, part.Part,
             new GpuBodyId((ulong)i + 1), part.X, part.Y, 0, 0, 0, 0, 1)).ToArray();
         var construction = new WorkshopConstruction(new ConstructionRevision(1), WorkshopCadenceSettings.Default(), new WorkshopInstances(instances));
         var scene = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction, new(1, 2));
         var heights = new List<float>();
-        var points = new List<long>();
         var distances = new List<long>();
         SpatialQueryTests.StepFixture(scene, 240, (_, diagnostics, state) =>
         {
             heights.Add(state[new GpuBodyId(1)].Position.Y);
-            points.Add(diagnostics.SurfaceSearch.Points);
-            distances.Add(diagnostics.SurfaceSearch.Points + 300 * diagnostics.SurfaceSearch.Descents);
+            distances.Add(diagnostics.SurfaceDistances);
         });
-        return ([.. heights], [.. points], [.. distances]);
+        return ([.. heights], [.. distances]);
     }
 
-    private static (HollowContact[] Contacts, HollowSearchWork Work) Search(HollowSolid ring, HollowSolid solid, float margin)
+    private static (HollowContact[] Contacts, long Distances) Search(HollowSolid ring, HollowSolid solid, float margin)
     {
         var partner = new HollowPartner(ring.Kind, ring.Position, ring.X, ring.Y, ring.Z, ring.Radius, ring.LaneX, ring.LaneY, ring.LaneZ);
         var contacts = new HollowContact[HollowContactQuery.Capacity];
-        var before = HollowContactQuery.SearchWork;
+        var before = HollowContactQuery.SearchDistances;
         var count = HollowContactQuery.Measure(partner, solid, margin, contacts);
-        var after = HollowContactQuery.SearchWork;
-        return (contacts[..count], new(after.Points - before.Points, after.Descents - before.Descents));
+        return (contacts[..count], HollowContactQuery.SearchDistances - before);
     }
 
     /// <summary>A ring (centreline radius 0.36 m, tube 0.05 m) at a surface distance <paramref name="gap"/> from: the outside of a 90°

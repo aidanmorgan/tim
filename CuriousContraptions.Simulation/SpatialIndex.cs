@@ -93,7 +93,7 @@ internal sealed class SpatialIndex(SolverDiagnostics diagnostics)
         }
         (_previousSlots, _slots) = (_slots, slots);
         Array.Clear(_movingStatic, 0, slots);
-        Array.Clear(_sampleFixed, 0, slots);
+        Array.Fill(_sampleFixed, NoSamples, 0, slots);
         Array.Clear(_sampleScaled, 0, slots);
     }
 
@@ -278,6 +278,9 @@ internal sealed class SpatialIndex(SolverDiagnostics diagnostics)
 
     private static (int, int) BodyPair(int a, int b) => a < b ? (a, b) : (b, a);
 
+    /// <summary>The declared fixed length of a collider nothing is sampled on; a sample at the collider's centre declares 0.</summary>
+    private const float NoSamples = -1f;
+
     /// <summary>Collider <paramref name="slot"/>'s sample reach at its current extent and tight box, stored and returned: the declared
     /// reach from its centre, plus the centre's distance from the box (an arc's centre lies outside its material's box).</summary>
     private float RefreshSampleReach(int slot, SimCollider collider)
@@ -285,7 +288,7 @@ internal sealed class SpatialIndex(SolverDiagnostics diagnostics)
         var declared = _sampleScaled[slot] > 0f
             ? MathF.Max(_sampleFixed[slot], _sampleScaled[slot] * WorkshopCollisionKernels.ColliderExtent(collider))
             : _sampleFixed[slot];
-        if (!(declared > 0f)) return _sampleReach[slot] = 0f;
+        if (!(declared >= 0f)) return _sampleReach[slot] = 0f;
         var centre = WorkshopCollisionKernels.Partner(collider).Position;
         var outside = Vector3.Max(Vector3.Max(_min[slot] - centre, centre - _max[slot]), Vector3.Zero).Length();
         return _sampleReach[slot] = declared + outside;

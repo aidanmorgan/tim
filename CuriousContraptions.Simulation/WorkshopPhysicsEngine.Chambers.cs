@@ -165,7 +165,9 @@ internal sealed partial class WorkshopPhysicsEngine
 
     /// <summary>Whether the payload's complete participating material can translate along the region's exit direction until its rearmost
     /// support clears the exit face by the padding: the obstacles are the colliders whose tight boxes meet the payload's swept box (each
-    /// moving collider's box at both ends of the translation, grown by the material query's separation), each then swept exactly.</summary>
+    /// moving collider's box at both ends of the translation, grown by the material query's separation), each then swept exactly. The
+    /// first pair whose sweep is not clear decides: a shot blocked or unresolved is refused either way, so no question measures more
+    /// than its clear pairs and one <see cref="MaterialSweepQuery.PointLimit"/>.</summary>
     private MaterialQueryResult PayloadExitClearance(SimBody payload, SimBody frame, ChamberGeometry region, float padding)
     {
         var moving = Spatial.BodyColliders(payload.BodySlot);
@@ -194,7 +196,15 @@ internal sealed partial class WorkshopPhysicsEngine
         var cull = new Vector3(2f * PhysicalTolerance.ContactSeparationMetres);
         _clearanceObstacles.Clear();
         Spatial.Overlapping(min - cull, max + cull, _clearanceObstacles, QueryUser.Chambers);
-        var unresolved = false;
+        var measured = _materialQueries.SweepPoints;
+        var result = FirstObstruction(payload, frame, moving, translation);
+        Spatial.Diagnostics.RecordExitSweep(_materialQueries.SweepPoints - measured);
+        return result;
+    }
+
+    /// <summary>The first answer other than clear of a payload's enabled colliders swept against <see cref="_clearanceObstacles"/>.</summary>
+    private MaterialQueryResult FirstObstruction(SimBody payload, SimBody frame, ReadOnlySpan<int> moving, Vector3 translation)
+    {
         foreach (var slot in moving)
         {
             var mover = _colliderPool[slot];
@@ -206,11 +216,10 @@ internal sealed partial class WorkshopPhysicsEngine
                 if (obstacle.Body == payload || obstacle.Body == frame ||
                     obstacle.Participation == CollisionParticipation.Disabled) continue;
                 var result = _materialQueries.SweepMaterial(shape, WorkshopCollisionKernels.Partner(obstacle), translation);
-                if (result == MaterialQueryResult.Intersecting) return result;
-                unresolved |= result == MaterialQueryResult.Unresolved;
+                if (result != MaterialQueryResult.Clear) return result;
             }
         }
-        return unresolved ? MaterialQueryResult.Unresolved : MaterialQueryResult.Clear;
+        return MaterialQueryResult.Clear;
     }
 
     /// <summary>A chamber region posed in the world (D14): its material partner (a box's half sizes, or a cylinder's radius and half

@@ -76,8 +76,7 @@ internal sealed class SpatialQueries(SpatialIndex index, MaterialQueryWorkspace 
     public SpatialIndex Index { get; } = index;
 
     /// <summary>Per finite region, every enabled collider whose material intersects it, or whose overlap is unresolved, by the shared
-    /// material query at zero translation with the region as the swept side (it is always finite, and the query tests both sides'
-    /// boundaries, so the order does not change its answer), ascending by slot.</summary>
+    /// material query's overlap question (<see cref="MaterialSweepQuery.Overlaps"/>), ascending by slot.</summary>
     public void Region(ReadOnlySpan<HollowPartner> regions, QueryResults<RegionHit> results, QueryUser user)
     {
         results.Clear();
@@ -92,7 +91,7 @@ internal sealed class SpatialQueries(SpatialIndex index, MaterialQueryWorkspace 
             {
                 var collider = Index.Collider(slot)!;
                 if (collider.Participation == CollisionParticipation.Disabled) continue;
-                var result = material.SweepMaterial(region, WorkshopCollisionKernels.Partner(collider), Vector3.Zero);
+                var result = material.OverlapsMaterial(region, WorkshopCollisionKernels.Partner(collider));
                 if (result != MaterialQueryResult.Clear) results.Add(new(slot, result));
             }
         }

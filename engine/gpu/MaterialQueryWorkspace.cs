@@ -13,6 +13,9 @@ public sealed class MaterialQueryWorkspace
     public MaterialQueryResult SweepMaterial(HollowPartner moving, HollowPartner obstacle, Vector3 translation) =>
         _sweep.Sweep(moving, obstacle, translation);
 
+    /// <summary>Whether a solid is in a region (<see cref="MaterialSweepQuery.Overlaps"/>).</summary>
+    public MaterialQueryResult OverlapsMaterial(HollowPartner region, HollowPartner solid) => _sweep.Overlaps(region, solid);
+
     /// <summary>The surface points this workspace's sweeps have measured (<see cref="MaterialSweepQuery.Measured"/>).</summary>
     public long SweepPoints => _sweep.Measured;
 

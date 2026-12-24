@@ -1,5 +1,3 @@
-using CuriousContraptions.Gpu;
-
 namespace CuriousContraptions.Simulation.Rows;
 
 /// <summary>One L6 <c>Solve(view, pass)</c> call: its substep, its pass, and the row and body counts of the island or restitution group
@@ -34,10 +32,12 @@ internal sealed class SolverDiagnostics
     public float ResidualRadians { get; private set; }
     public long CandidatePairs { get; private set; }
     public long ContactsProduced { get; private set; }
-    /// <summary>The tick's hollow pair search work, over its substeps (Hollow SDF Geometry §3).</summary>
-    public HollowSearchWork SurfaceSearch { get; private set; }
+    /// <summary>The distances the tick's hollow pair searches measured, over its substeps (Hollow SDF Geometry §3).</summary>
+    public long SurfaceDistances { get; private set; }
     /// <summary>The surface points the tick's region queries measured, over its substeps and its post-substep evaluation.</summary>
     public long RegionPoints { get; private set; }
+    /// <summary>The surface points the tick's payload exit sweeps measured, for its release requests and its post-substep evaluation.</summary>
+    public long ExitSweepPoints { get; private set; }
     /// <summary>The tick's dynamic-tree leaves reinserted because their margin box left their fat box (ENGINE-SPATIAL-QUERIES D4).</summary>
     public long Reinsertions { get; private set; }
     public long AllocatedBytes { get; private set; }
@@ -99,7 +99,7 @@ internal sealed class SolverDiagnostics
     {
         _solveCount = 0; _shortfallCount = 0; _substep = -1; Substeps = 0;
         ResidualMetres = 0f; ResidualRadians = 0f; CandidatePairs = 0; ContactsProduced = 0; AllocatedBytes = 0;
-        Reinsertions = 0; SurfaceSearch = default; RegionPoints = 0;
+        Reinsertions = 0; SurfaceDistances = 0; RegionPoints = 0; ExitSweepPoints = 0;
         Array.Clear(_visits);
         Array.Clear(_rowEntries); Array.Clear(_rowContacts);
         _open = true;
@@ -151,12 +151,14 @@ internal sealed class SolverDiagnostics
         _rowContacts[(int)kind] += delivered;
     }
 
-    /// <summary>Adds one L3 pass's hollow surface search work.</summary>
-    public void RecordSurfaceSearch(HollowSearchWork before, HollowSearchWork after) =>
-        SurfaceSearch = new(SurfaceSearch.Points + after.Points - before.Points, SurfaceSearch.Descents + after.Descents - before.Descents);
+    /// <summary>Adds one L3 pass's hollow surface distances.</summary>
+    public void RecordSurfaceSearch(long distances) => SurfaceDistances += distances;
 
     /// <summary>Adds one region query's surface points.</summary>
     public void RecordRegionSweep(long points) => RegionPoints += points;
+
+    /// <summary>Adds one payload exit sweep's surface points.</summary>
+    public void RecordExitSweep(long points) => ExitSweepPoints += points;
 
     /// <summary>Counts one dynamic-tree reinsertion.</summary>
     public void RecordReinsertion() => Reinsertions++;

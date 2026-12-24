@@ -110,30 +110,32 @@ public sealed class CannonIntegrationTests
         Assert.Equal(0f, h.Committed.EnergyStores[0].Energy.Value);
     }
 
-    /// <summary>A Basketball dropped into an upright cannon comes to rest in the barrel, and asking whether it is there adds little to
-    /// any tick of its last second there: about five questions a tick, each answered within the 100 points
-    /// <c>MaterialSweepTests.ABallRestingInARegionIsFoundAtOnce</c> allows. Control: the same cannon with the ball dropped beside it,
-    /// whose own colliders are all its chamber finds. Defect: searching the whole chamber surface beside the resting ball → hundreds of
-    /// thousands of points a tick, several ticks' time, which stops a Run.</summary>
-    [Fact]
-    public void ALoadedBallCostsLittleToFind()
+    /// <summary>A ball dropped into a raised cannon comes to rest in its barrel, the chamber reports that ball, and no tick on the way or at
+    /// rest spends more surface points on asking than a small part of a tick's time. The rows are balls smaller than the barrel by a
+    /// little and by a lot, the Baseball with its raised band, at two angles a player loads from above. Defect: searching the whole
+    /// chamber surface beside a ball near it → tens to hundreds of thousands of points a tick, several ticks' time, which stops a Run.</summary>
+    [Theory]
+    [InlineData("ball", 60f)]
+    [InlineData("ball", 90f)]
+    [InlineData("tennis", 60f)]
+    [InlineData("tennis", 90f)]
+    [InlineData("baseball", 60f)]
+    [InlineData("baseball", 90f)]
+    public void ABallLoadedIntoARaisedCannonIsFoundAtLittleCost(string ball, float degrees)
     {
-        var (loaded, aside) = (Drop(.3f), Drop(4f));
-        Assert.InRange(loaded.Height, aside.Height + .3f, 4f);
-        var (resting, empty) = (loaded.Points[^120..].Max(), aside.Points[^120..].Max());
-        Assert.True(resting > empty && resting <= empty + 500, $"{resting} points a tick with the ball loaded, {empty} with it aside");
-
-        static (float Height, long[] Points) Drop(float x)
-        {
-            var upright = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, MathF.PI / 2f);
-            var scene = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle,
-                new(new(1), WorkshopCadenceSettings.Default(), new(
-                    WorkshopInput.Generic(RuntimeTestServices.Bundle, new("cannon"), new(1), 0f, 1.6f, 0f, upright.X, upright.Y, upright.Z, upright.W),
-                    WorkshopInput.Generic(RuntimeTestServices.Bundle, new("ball"), new(2), x, 4f, 0f, 0f, 0f, 0f, 1f))), new(1, 2));
-            var points = new List<long>();
-            var end = SpatialQueryTests.StepFixture(scene, 360, (_, diagnostics, _) => points.Add(diagnostics.RegionPoints));
-            return (end[new GpuBodyId(2)].Position.Y, [.. points]);
-        }
+        var angle = degrees * MathF.PI / 180f;
+        var raised = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, angle);
+        // Above the muzzle, which lies up the barrel from the cannon's origin.
+        var above = new Vector3(1.2f * MathF.Cos(angle), 1.6f + 2f, 0f);
+        var scene = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle,
+            new(new(1), WorkshopCadenceSettings.Default(), new(
+                WorkshopInput.Generic(RuntimeTestServices.Bundle, new("cannon"), new(1), 0f, 1.6f, 0f, raised.X, raised.Y, raised.Z, raised.W),
+                WorkshopInput.Generic(RuntimeTestServices.Bundle, new(ball), new(2), above.X, above.Y, 0f, 0f, 0f, 0f, 1f))), new(1, 2));
+        var points = new List<long>();
+        var end = SpatialQueryTests.StepFixture(scene, 480, (_, diagnostics, _) => points.Add(diagnostics.RegionPoints + diagnostics.ExitSweepPoints));
+        var chamber = Assert.Single(PhysicsGpuAbi.ReadChamberRegions(end.World));
+        Assert.Equal((new GpuBodyId(2), 1u), (chamber.Candidate, chamber.Occupancy));
+        Assert.True(points.Max() <= 5_000, $"{points.Max()} points in tick {points.IndexOf(points.Max()) + 1}, {points[^1]} at rest");
     }
 
     [Fact]

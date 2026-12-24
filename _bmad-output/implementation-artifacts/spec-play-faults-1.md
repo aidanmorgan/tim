@@ -31,18 +31,22 @@ deferred: []
 **Fix.**
 - A torus's box is its extent along each world axis over the swept material.
 - The search leaves out a patch only when its centre's distance, less the patch's half extents, exceeds the pair's margin. A distance changes by at most the length moved, so nothing left out can be within the margin. The margin already includes closing speed and rotation over the substep.
-- The per-tick count of points measured and minima refined joins the solver diagnostics.
+- The per-tick count of distances measured joins the solver diagnostics.
 
-**Tests.** Each was seen failing without the fix, except the Wound spring case of the last row, added afterwards: its unfixed cost was measured (65,340 points and 1,416 refinements a tick, about ten times the test's limit) but the test itself was not run against the old code.
+**Tests.** Each was seen failing without the fix, for these reasons:
+- The three rows of `ASearchFindsEveryContactWithinItsMargin` failed only because nothing was left out (their precondition). They found the right contacts before and after, so they guard the fix and do not show the fault.
+- The bend and Funnel rows of the last test first failed under an earlier limit. All three rows were later run with nothing left out: 79,350 distances in the worst tick for the bend, 94,810 for the Funnel and 290,973 for the Wound spring. Each row's limit is half its own figure.
 
 | Row | Proof |
 | :-- | :-- |
 | The box holds the material and nothing far beyond it, for six sweeps at four attitudes | `HollowBoundsTests.ArcBoundsHoldTheMaterialAndNothingBeyondIt` |
 | The search finds the same contacts as one that leaves nothing out | `HollowSurfaceSearchTests.ASearchFindsEveryContactWithinItsMargin` |
-| A Weight clear of a bend costs no surface search | `HollowSurfaceSearchTests.AWeightClearOfACurvedPipeCostsNoSurfaceSearch` |
+| A Weight clear of a bend costs almost no surface search | `HollowSurfaceSearchTests.AWeightClearOfACurvedPipeCostsNoSurfaceSearch` |
 | A Weight that meets a curved part is held by it, at a bounded cost | `HollowSurfaceSearchTests.AWeightThatMeetsACurvedPartIsHeldByIt` |
 
 **What a player sees.** A Weight beside, below or above a curved part no longer stops the machine. Contacts are unchanged.
+
+**Accepted.** A Weight falling into a bend's mouth still takes 10.5 ms in its worst tick (native, loaded Mac). At a margin of exactly 0 rounding can drop a supporting pair (2 of 21,381 in review, older than this change). Only the check for overlapping starts and placements uses 0. It refuses a start when the deepest witness or any found pair lies deeper than its slop, so a dropped pair could matter only if it were deeper than every witness; in both cases found the deepest gap was right.
 
 ## Fault 1b: a ball resting in a chamber
 
@@ -50,18 +54,46 @@ deferred: []
 
 **Fix.** Test one centre point of each patch on both solids before subdividing. A point inside the other solid already proves the overlap, so no answer changes. The tick's region query points join the solver diagnostics.
 
-**Tests.** Both were seen failing without the fix (509,640 points in one tick for the loaded cannon).
+**Tests.** Both were seen failing without the fix: the loaded cannon with 509,640 points in one tick, and `ABallRestingInARegionIsFoundAtOnce` only with the region asked first (the ball first was already quick).
 
 | Row | Proof |
 | :-- | :-- |
 | A ball resting in a region is found after a few points; a ball outside is clear | `MaterialSweepTests.ABallRestingInARegionIsFoundAtOnce` |
-| A Basketball at rest in an upright cannon costs little in every tick; one dropped beside it costs nothing. On its way in, one tick still takes 6,706 points, which the next commit covers | `CannonIntegrationTests.ALoadedBallCostsLittleToFind` |
-
-**Not covered here.** A ball just clear of a region still divides the whole surface (0.25 mm from an end face: 28 million points). Its fix is the next commit.
+| A Basketball at rest in an upright cannon costs little in every tick. Replaced in fault 1c by a test of the whole drop for three balls at two angles | `CannonIntegrationTests.ALoadedBallCostsLittleToFind`, then `ABallLoadedIntoARaisedCannonIsFoundAtLittleCost` |
 
 **What a player sees.** Loading a ball into the Toy cannon no longer stops the machine.
 
-## Fault 1c: one pause ends a Run
+## Fault 1c: a near miss costs without limit
+
+**Cause.** To prove two solids clear, the query divided both surfaces until every piece was farther away than its own size. The nearer they lay, the more pieces: a ball 0.25 mm above a chamber's end took 28 million points (0.8 s), and one 0.201 mm above it 11 billion (over 8 minutes). A Baseball on its way into a cannon at 60° took 84,536 points in one tick.
+
+**Fix.** The rule is in Physics Core section 3.3 item 2.
+- A sphere is decided by one distance from its centre, or by the least distance from its path when it moves.
+- A pair with a direction along which the two stay apart is clear at once. This decides flat faces near each other.
+- Otherwise only one surface, the smaller, is divided, widest piece first. Solids that meet, neither inside the other, each have surface within the margin of the other, so one surface decides; a solid wholly inside the other is found by the centre points asked first. The order of asking no longer matters.
+- A question measures at most 16,384 points. For "is this body in this region?" a stopped search has shown that no point of the divided surface lies 10 mm inside the other solid, and that graze is clear. A shot's exit sweep stays cautious: unresolved, and the shot is refused.
+- An exit sweep of many pairs stops at its first pair that is not clear, and its points are counted (`ExitSweepPoints`).
+- Found while testing fault 1: a fan did not push a curved part sampled exactly at its arc's centre, because a reach of 0 meant "no samples". No samples is now its own value.
+
+**Measured** (points, one question): a 0.3 m box through a 0.48 m bore 73,896 before and 9,408 after; a 0.42 m cylinder through a 0.65 m pipe 21,792 and 2,756; over 1,500 random box, cylinder and hollow pairs near a region at most 5,621, none unresolved and none changed by the order of asking. A loaded Weight's worst tick is about 7 ms.
+
+**Known limit.** A 0.42 m cylinder shot 4 m through a 0.48 m bore, 60 mm of clearance all round, still reaches the limit, so that shot would be refused. The same payload through the catalogue's 0.65 m pipe is clear.
+
+**Tests.** Seen failing against the committed search: the near-ball rows, the four boundary rows, the graze test and the cannon rows at 60° (10,691 to 84,536 points in one tick against 5,000). The fan row at the arc's centre failed before its repair. The upright cannon rows, the presence rows and the at-rest rows pass before and after: they guard the new limit's answer.
+
+| Row | Proof |
+| :-- | :-- |
+| A ball 1, 0.25 and 0.201 mm from a region's end, side and edge is clear and one at 0.199 mm meets it, still or passing | `MaterialSweepTests.ABallNearARegionIsDecidedAtLittleCost` |
+| A box or cylinder just outside a region is not in it and one 20 mm in is, whichever is asked first | `MaterialSweepTests.ABodyAtARegionsBoundaryIsDecidedWhicheverIsAskedFirst` |
+| A question stopped at its limit leaves out only a graze, and a sweep stays unresolved | `MaterialSweepTests.AQuestionStoppedAtItsLimitLeavesOutOnlyAGraze` |
+| A chamber and a sensor see a body that reaches inside and not one 1 mm short | `RegionPresenceTests.ABodyIsInARegionOnlyWhenItReachesInside` |
+| A box and a cylinder at rest against a chamber's wall or under its exit read ready and fire | `RegionPresenceTests.ABodyAtRestInAChamberIsReadyAndFires` |
+| A Basketball, Tennis ball and Baseball dropped into a cannon at 60° and 90° are reported, at little cost in every tick. A ball beside the cannon is not free either: the cannon's own colliders lie in its chamber's box and are asked about | `CannonIntegrationTests.ABallLoadedIntoARaisedCannonIsFoundAtLittleCost` |
+| A fan pushes an arc sampled at and near its centre, metres from its material | `SpatialQueryTests.AFanPushesACurvedPartSampledAwayFromItsMaterial` |
+
+**What a player sees.** Loading any ball into the Toy cannon, or stopping just short of a sensor, no longer stops the machine.
+
+## Fault 1d: one pause ends a Run
 
 **Fix.** Designed separately with the coordinator before any code.
 

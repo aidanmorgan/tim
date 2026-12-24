@@ -21,9 +21,6 @@ public enum MaterialContainmentResult : byte { Outside, Inside, Unresolved }
 public enum HollowContactSupport : byte { Material, Axis, Witness }
 public readonly record struct HollowContact(Vector3 Normal, Vector3 Point, float Gap, int Feature, HollowContactSupport Support);
 
-/// <summary>A hollow pair search's work (Hollow SDF Geometry §3): the surface points it measured on its grids and the minima it refined.</summary>
-public readonly record struct HollowSearchWork(long Points, long Descents);
-
 public enum RopeWinding { Clockwise = -1, CounterClockwise = 1 }
 
 public readonly record struct RouteGuideFrame(

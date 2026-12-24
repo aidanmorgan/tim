@@ -93,6 +93,97 @@ public sealed class MaterialSweepTests(ITestOutputHelper output)
         Assert.Equal(MaterialQueryResult.Intersecting, Query(ball with { Position = new(.7f, -1f, 0f) }, hollow, 2f * Vector3.UnitY));
     }
 
+    public enum Approach { FlatEnd, RoundSide, Edge }
+
+    /// <summary>A ball short of touching a region is clear and one just within the 0.2 mm margin meets it, whichever is asked first and
+    /// whether it is still or passes that close on its way, and no answer takes more than a few thousand points. Defects: dividing the
+    /// surface to prove the clearance → 436,000 points at 1 mm and 11 billion at 0.201 mm from the flat end; a pass checked only at its
+    /// ends → clear at 0.199 mm.</summary>
+    [Theory]
+    [InlineData(Approach.FlatEnd)]
+    [InlineData(Approach.RoundSide)]
+    [InlineData(Approach.Edge)]
+    public void ABallNearARegionIsDecidedAtLittleCost(Approach approach)
+    {
+        var region = Shape(ColliderShapeKind.Cylinder, Vector3.Zero, radius: .48f, y: .55f);
+        // The region's point nearest the ball, the way out of it there, and a way past it.
+        var (on, away, past) = approach switch
+        {
+            Approach.FlatEnd => (new Vector3(.1f, .55f, 0f), Vector3.UnitY, Vector3.UnitX),
+            Approach.RoundSide => (new Vector3(.48f, .1f, 0f), Vector3.UnitX, Vector3.UnitZ),
+            Approach.Edge => (new Vector3(.48f, .55f, 0f), Vector3.Normalize(new Vector3(1f, 1f, 0f)), Vector3.UnitZ),
+            _ => throw new ArgumentOutOfRangeException(nameof(approach))
+        };
+        foreach (var (gap, expected) in new[] { (.001f, MaterialQueryResult.Clear), (.00025f, MaterialQueryResult.Clear),
+            (.000201f, MaterialQueryResult.Clear), (.000199f, MaterialQueryResult.Intersecting), (-.001f, MaterialQueryResult.Intersecting) })
+        {
+            var ball = Shape(ColliderShapeKind.Sphere, on + (.34f + gap) * away, radius: .34f);
+            var passing = ball with { Position = ball.Position - 1.3f * past };
+            Decides(expected, ball, region, Vector3.Zero, gap);
+            Decides(expected, region, ball, Vector3.Zero, gap);
+            Decides(expected, passing, region, 3f * past, gap);
+        }
+
+        void Decides(MaterialQueryResult expected, HollowPartner moving, HollowPartner obstacle, Vector3 translation, float gap)
+        {
+            var before = _queries.SweepPoints;
+            var result = Query(moving, obstacle, translation);
+            var points = _queries.SweepPoints - before;
+            Assert.True(result == expected && points <= 5_000, $"{gap * 1000f} mm, {moving.Shape} moving {translation}: {result}, {points} points");
+        }
+    }
+
+    /// <summary>A box or cylinder a quarter of a millimetre short of a region is not in it and one 20 mm in is, over its end and beside
+    /// it, level and tilted, whichever of the two is asked first, and no question measures more than the 16,384 points of its limit
+    /// (Physics Core §3.3). Defects: a near miss left undecided, which a sensor counts as present; an answer that depends on the order.</summary>
+    [Theory]
+    [InlineData(ColliderShapeKind.Box, ColliderShapeKind.Box)]
+    [InlineData(ColliderShapeKind.Box, ColliderShapeKind.Cylinder)]
+    [InlineData(ColliderShapeKind.Cylinder, ColliderShapeKind.Box)]
+    [InlineData(ColliderShapeKind.Cylinder, ColliderShapeKind.Cylinder)]
+    public void ABodyAtARegionsBoundaryIsDecidedWhicheverIsAskedFirst(ColliderShapeKind regionKind, ColliderShapeKind bodyKind)
+    {
+        var region = Shape(regionKind, Vector3.Zero, radius: .48f, x: .48f, y: .55f, z: .48f);
+        var side = regionKind == ColliderShapeKind.Box ? Vector3.UnitX : new Vector3(MathF.Cos(.5f), 0f, MathF.Sin(.5f));
+        foreach (var angle in new[] { 0f, .3f })
+            foreach (var (on, away) in new[] { (new Vector3(.1f, .55f, .05f), Vector3.UnitY), (.48f * side + .1f * Vector3.UnitY, side) })
+                foreach (var (gap, expected) in new[] { (.001f, MaterialQueryResult.Clear), (.00025f, MaterialQueryResult.Clear),
+                    (-.02f, MaterialQueryResult.Intersecting) })
+                {
+                    var body = Turn(Shape(bodyKind, Vector3.Zero, radius: .3f, x: .3f, y: .3f, z: .3f),
+                        Quaternion.CreateFromAxisAngle(Vector3.Normalize(new Vector3(1f, 2f, 3f)), angle));
+                    // The body's point nearest the region lies the gap out from the region's face.
+                    body = body with { Position = on + gap * away - MaterialSupport.Point(body, -away) };
+                    foreach (var (first, second) in new[] { (region, body), (body, region) })
+                    {
+                        var before = _queries.SweepPoints;
+                        var result = _queries.OverlapsMaterial(first, second);
+                        var points = _queries.SweepPoints - before;
+                        Assert.True(result == expected && points <= 16_384,
+                            $"{gap * 1000f} mm along {away}, turned {angle}, {first.Shape} first: {result}, {points} points");
+                    }
+                }
+    }
+
+    /// <summary>A sleeve 1 mm clear all round a region takes more points to prove clear than a question may measure. The search has by
+    /// then shown that any overlap is under 10 mm deep, so the sleeve is not in the region; whether something may pass that close on its
+    /// way stays undecided, which refuses a shot. Control: a sleeve 20 mm into the region is in it. Defects: a question without a limit
+    /// → millions of points; a sleeve beside a region read as in it.</summary>
+    [Fact]
+    public void AQuestionStoppedAtItsLimitLeavesOutOnlyAGraze()
+    {
+        var region = Shape(ColliderShapeKind.Cylinder, Vector3.Zero, radius: .48f, y: .55f);
+        var sleeve = Shape(ColliderShapeKind.Tube, Vector3.Zero, radius: .6f, x: .481f, y: .1f);
+        foreach (var (first, second) in new[] { (region, sleeve), (sleeve, region) })
+        {
+            var before = _queries.SweepPoints;
+            Assert.Equal(MaterialQueryResult.Clear, _queries.OverlapsMaterial(first, second));
+            Assert.Equal(MaterialQueryResult.Unresolved, Query(first, second, Vector3.Zero));
+            Assert.InRange(_queries.SweepPoints - before, 1, 2 * 16_384);
+        }
+        Assert.Equal(MaterialQueryResult.Intersecting, _queries.OverlapsMaterial(region, sleeve with { Hx = .46f }));
+    }
+
     [Fact]
     public void PlaneSweepUsesWholeShapeSupport()
     {

@@ -1202,6 +1202,30 @@ public sealed class SpatialQueryTests
         Assert.InRange(work, half * .99f, half);
     }
 
+    /// <summary>A fan pushes a curved part by the points declared on it, which may lie far from its material: a 45° arc of radius 3 m
+    /// whose centre is on the fan's axis and whose material is over 2 m to the side, outside the stream's box, sampled at its centre
+    /// and 0.2 m from it. Control: the same arc raised 1.5 m, its samples out of the stream, stays at rest. Defect: receivers looked
+    /// for only around their material → the arc is never pushed.</summary>
+    [Theory]
+    [InlineData(0f)]
+    [InlineData(.2f)]
+    public void AFanPushesACurvedPartSampledAwayFromItsMaterial(float offset)
+    {
+        Assert.True(Pushed(0f) > 0f);
+        Assert.Equal(0f, Pushed(1.5f));
+
+        float Pushed(float raised)
+        {
+            var scene = new LawScene(false);
+            var frame = scene.StaticBox(new(0, 5, 0), new(.1f));
+            var arc = scene.DynamicHollow(ColliderShapeKind.Torus, new(2, 5 + raised, 0), Quaternion.CreateFromAxisAngle(Vector3.UnitZ, MathF.PI / 2f),
+                3f, new(.05f, .1f, MathF.PI / 4f), LawMaterial.Bench, 1f, new(5f));
+            scene.Airflow(frame, new(ContinuousWorkInputKind.Store, scene.EnergyStore(frame, 10, 10), default, default, 0, true));
+            scene.AirflowTarget(arc, new AirflowSample(offset * Vector3.UnitY, 1));
+            return scene.Admit().Step(1)[arc].Velocity.X;
+        }
+    }
+
     // ---- E9: exit clearance, through a Run ------------------------------------------------------------------------------------------
 
     public enum ExitObstacle { InPath, BesidePath, OnFrame }
