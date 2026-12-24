@@ -582,11 +582,12 @@ public partial class Workshop : Node3D
             }
             if (motion.Position == _dragPressScreen)
             {
+                _dragSearch = null;
                 _selected.Transform = _pointerStart;
                 RefreshLayerAppearance();
                 return;
             }
-            DragSelected(_selected, motion.Position);
+            DragSelected(_selected, motion.Position, SearchTime);
             RefreshLayerAppearance();
         }
     }
@@ -648,9 +649,7 @@ public partial class Workshop : Node3D
         if (_tool is not null)
         {
             if (Remaining(_tool.Value).Exhausted) { Refuse("There are no more of these parts to place."); return; }
-            if (PointerPlacement(_tool.Value, screen) is not { } composed)
-            { Refuse(WorkshopBenchPlacement.RefusalMessage(PlacementRefusal.OutsideBench)); return; }
-            await PlaceAsync(_tool.Value, composed, _preview?.Dimensions);
+            await PlaceAsync(_tool.Value, PointerPlacement(_tool.Value, screen, TimeSpan.MaxValue)!.Value, _preview?.Dimensions);
         }
         else
         {
@@ -660,6 +659,7 @@ public partial class Workshop : Node3D
                 _dragging = true;
                 _dragMoved = false;
                 _dragPressScreen = screen;
+                _dragSearch = null;
                 GrabSelected(_selected, screen);
                 _depth = new(_selected.Position.Z);
                 ChangeDepth(0);

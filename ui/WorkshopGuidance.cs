@@ -265,23 +265,24 @@ public partial class Workshop
 
     /// <summary>What a click at the pointer puts down, and what the preview shows (Story 9R.6, F.6 F-1): in the angled view the part
     /// stands on what lies under the pointer, or is held above it by the height control; in the front view its centre is at the pointer
-    /// on the chosen depth. Null where the pointer is off the bench.</summary>
-    private ComposedPlacement? PointerPlacement(PartId part, Vector2 screen)
+    /// on the chosen depth. Null while <paramref name="time"/> was not enough to finish the search for a place.</summary>
+    private ComposedPlacement? PointerPlacement(PartId part, Vector2 screen, TimeSpan time)
     {
         var mover = new SnapMover(part, _nextId, false, World.CaptureParameters(part, _nextId, _preview?.Dimensions));
         var (definitions, placed) = (World.Registry.Definitions, World.Construction.Instances);
+        var outside = new ComposedPlacement(default, PreviewRotation(), null, PlacementRefusal.OutsideBench);
         if (_buildView)
             return WorkPoint(screen, (float)_depth.Value) is { } at && PlacementPose.Inside(at)
-                ? World.Placement.Compose(definitions, placed, mover, at, PreviewRotation()) : null;
+                ? World.Placement.Compose(definitions, placed, mover, at, PreviewRotation()) : outside;
         return SurfaceUnder(mover, screen) is { } pointed && Workbench.Over(pointed.Point)
-            ? World.Placement.PutDown(definitions, placed, mover, pointed, (float)_placementRise.Value, PreviewRotation()) : null;
+            ? World.Placement.PutDown(definitions, placed, mover, pointed, (float)_placementRise.Value, PreviewRotation(), time) : outside;
     }
 
-    private PointedSurface? SurfaceUnder(SnapMover mover, Vector2 screen, HashSet<int>? hiding = null) =>
-        World.Placement.Under(World.Construction.Instances, mover.Body, _camera.ProjectRayOrigin(screen), _camera.ProjectRayNormal(screen), hiding);
+    private PointedSurface? SurfaceUnder(SnapMover mover, Vector2 screen, GrabbedFoot? grabbed = null) =>
+        World.Placement.Under(World.Construction.Instances, mover.Body, _camera.ProjectRayOrigin(screen), _camera.ProjectRayNormal(screen), grabbed);
 
-    /// <summary>What hid the grabbed part's foot when it was grabbed: the drag looks through it until the pointer leaves it.</summary>
-    private HashSet<int> _grabHiding = [];
+    /// <summary>Where the grabbed part stood, and what hid that place: the drag looks through it until the pointer leaves it.</summary>
+    private GrabbedFoot? _grabbedFoot;
 
     private SnapMover Mover(MachinePart part) => new(part.PartId, part.AuthoredId, part.Locked,
         World.CaptureParameters(part.PartId, part.AuthoredId, part.Dimensions));
@@ -295,12 +296,17 @@ public partial class Workshop
         _grabOffset = WorkPoint(screen, part.Position.Z) is { } grabbed ? part.Position - grabbed : Vector3.Zero;
         var (below, raised) = World.Placement.Held(World.Construction.Instances, Mover(part), part.Position, part.Quaternion);
         (_grabScreen, _grabRise) = (_camera.UnprojectPosition(below.Point) - screen, new(raised));
-        _grabHiding = World.Placement.Hiding(World.Construction.Instances, part.AuthoredId, _camera.ProjectRayOrigin(screen + _grabScreen), below.Point);
+        _grabbedFoot = World.Placement.Grab(World.Construction.Instances, part.AuthoredId, _camera.ProjectRayOrigin(screen + _grabScreen), below);
     }
 
-    /// <summary>A dragged part follows the placing rule of the view: a new part put down at the pointer goes to the same place.</summary>
-    private void DragSelected(MachinePart part, Vector2 screen)
+    /// <summary>The pointer of a drag whose search for a place is not finished yet: the next frames go on with it, and the release ends it.</summary>
+    private Vector2? _dragSearch;
+
+    /// <summary>A dragged part follows the placing rule of the view: a new part put down at the pointer goes to the same place. While
+    /// <paramref name="time"/> was not enough to find it, the part stays at its last place.</summary>
+    private void DragSelected(MachinePart part, Vector2 screen, TimeSpan time)
     {
+        _dragSearch = null;
         if (_buildView)
         {
             if (WorkPoint(screen, _pointerStart.Origin.Z) is not { } point) return;
@@ -309,9 +315,13 @@ public partial class Workshop
             return;
         }
         var mover = Mover(part);
-        if (SurfaceUnder(mover, screen + _grabScreen, _grabHiding) is not { } pointed) return;
-        var pose = World.Placement.PutDown(World.Registry.Definitions, World.Construction.Instances, mover, pointed, (float)_grabRise.Value,
-            _pointerStart.Basis.GetRotationQuaternion());
+        if (SurfaceUnder(mover, screen + _grabScreen, _grabbedFoot) is not { } pointed) return;
+        if (World.Placement.PutDown(World.Registry.Definitions, World.Construction.Instances, mover, pointed, (float)_grabRise.Value,
+                _pointerStart.Basis.GetRotationQuaternion(), time) is not { } pose)
+        {
+            _dragSearch = screen;
+            return;
+        }
         // A part with no room here stays at its last place and says why until the pointer finds one.
         _refusal.Visible = false;
         if (pose.Refusal != PlacementRefusal.None) { Refuse(WorkshopBenchPlacement.RefusalMessage(pose.Refusal)); return; }
@@ -384,10 +394,14 @@ public partial class Workshop
         ResizePartsToolbox();
     }
 
+    /// <summary>The time in one frame for the search for a free place: with it a frame stays under 33 ms on the page.</summary>
+    internal TimeSpan SearchTime { get; set; } = TimeSpan.FromMilliseconds(8);
+
     private void RefreshPlacementPreview()
     {
         if (_preview == null)
         {
+            if (_dragging && _dragSearch is { } pointer && _selected is { Locked: false } dragged && CanEdit) DragSelected(dragged, pointer, SearchTime);
             // A part moved by the pointer shows the joint it would snap to on release.
             var moved = _rotationGizmo is { MoveMode: true, HasPointerChange: true } ? _selected : MovedPointerTarget();
             ShowSnap(moved is null ? null : MoveSnap(moved));
@@ -419,15 +433,21 @@ public partial class Workshop
     }
 
     /// <summary>The placement preview at a screen point: the composed pose the click would place, hidden when the pointer is off the
-    /// bench or the composed pose is refused (the click refuses the same pose). Presentation only: it issues no command.</summary>
+    /// bench or the composed pose is refused (the click refuses the same pose). While the search for a place goes on the preview
+    /// stays as it was. Presentation only: it issues no command.</summary>
     private void ShowPreviewAt(Vector2? screen)
     {
         if (_preview == null) return;
-        var composed = CanEdit && screen is { } at && _tool is { } tool ? PointerPlacement(tool, at) : null;
-        var valid = composed is { Refusal: PlacementRefusal.None };
-        _preview.Visible = valid;
-        if (valid && composed is { } pose) (_preview.Position, _preview.Quaternion) = (pose.Position, pose.Rotation);
-        ShowSnap(valid ? composed!.Value.Snap : null);
+        if (!CanEdit || screen is not { } at || _tool is not { } tool)
+        {
+            _preview.Visible = false;
+            ShowSnap(null);
+            return;
+        }
+        if (PointerPlacement(tool, at, SearchTime) is not { } composed) return;
+        _preview.Visible = composed.Refusal == PlacementRefusal.None;
+        if (_preview.Visible) (_preview.Position, _preview.Quaternion) = (composed.Position, composed.Rotation);
+        ShowSnap(_preview.Visible ? composed.Snap : null);
     }
 
     private void OrbitQuarter(int direction)
@@ -554,6 +574,8 @@ public partial class Workshop
 
     private void CompletePointerEdit()
     {
+        // The release waits for the search, so that the part goes where the pointer is.
+        if (_dragging && _dragSearch is { } pointer && _selected is { Locked: false } dragged && CanEdit) DragSelected(dragged, pointer, TimeSpan.MaxValue);
         if (MovedPointerTarget() is not { } moved) return;
         var start = _pointerStart;
         CommitSelected(() => moved.Transform = start, dock: true);
