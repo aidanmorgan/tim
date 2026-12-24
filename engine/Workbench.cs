@@ -12,4 +12,7 @@ public static class Workbench
     public static readonly RenderBox Deck = new(
         new(0, WorkshopConstruction.WorkbenchSurface.Value - .03f, 0),
         new(8.4f, .03f, 4.9f));
+
+    /// <summary>Whether a point lies over the drawn bench top.</summary>
+    public static bool Over(Vector3 point) => MathF.Abs(point.X) <= Deck.HalfExtent.X && MathF.Abs(point.Z) <= Deck.HalfExtent.Z;
 }

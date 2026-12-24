@@ -1024,3 +1024,30 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **rationale:** the repair is in the engine or the placing rule, and this slice may change lesson data only. The cause of the excessive speed was not investigated.
 - **destination:** the next engine contact slice; for the coordinator to schedule, because a player can reach it.
 - **status:** open.
+
+### PLACEMENT-ASSISTANCE: parts do not glide into place at Run (lesson-goal-hotfix, 24 December 2026)
+
+- **source_spec:** `docs/design/difficulty-and-assistance.md` section 2 and `docs/design/visual-and-ux-design.md` section 6 (Difficulty Assistance Blend).
+- **summary:** the design says that a movable static part put down near its place glides there at Run. Every lesson carries the data for it (`position_window`, `rotation_window`, `max_position_correction`, `max_rotation_correction`, `blend`), but no simulation code reads it. Only the Receiver's guidance uses the profile.
+- **evidence:** `engine/PartAssistance.cs` held the quintic blend from ca84a4cb (27 September 2026). cf46eb99, "purge verified non-pipe legacy implementation" (10 October 2026), deleted it without a replacement. Today only templates, codecs, saves and tests name the fields.
+- **rationale:** a feature of its own, not part of the opening view; the lessons must forgive a miss without it.
+- **destination:** its own story, owner this lane, after the Bumper repair. It also lists other features that cf46eb99 removed and the design still describes.
+- **status:** open.
+
+### BENCH-EDGE: a ball rolls on in the air beyond the bench (lesson-goal-hotfix, 24 December 2026)
+
+- **source_spec:** `docs/design/visual-and-ux-design.md`, Workbench: a solid tabletop of 16.8 x 0.06 x 9.8 m.
+- **summary:** a ball that rolls off the bench goes on at bench height over an unseen floor. The solid must end where the drawn bench ends, and the ball must fall. What becomes of a body that falls for ever needs a defined answer; the design is to be searched for one first.
+- **evidence:** live playtest: a Basketball that rolls off the front slows and stops in mid-air after about 16 s.
+- **rationale:** a change of the shared physics scene, outside the opening view.
+- **destination:** its own story, owner this lane, after the second page commit.
+- **status:** open.
+
+### KEEP-WORK: a reload loses the lesson and the machine (lesson-goal-hotfix, 24 December 2026)
+
+- **source_spec:** `docs/design/scene-graph-and-compilation.md` section on construction-only `Save`. It defines when a save is admitted and what it holds. A search of `docs/design` and the requirements on 24 December 2026 found no rule for what a reload or a return visit opens.
+- **summary:** after a reload the player finds an empty Free workshop: neither the lesson they were in nor the machine they were building. A saved machine returns only through Load.
+- **evidence:** live playtest by the playtest lane.
+- **rationale:** the design has no answer yet, so it needs a design decision first; the opening view does not depend on it.
+- **destination:** its own story, for the coordinator to schedule. Its first step is that decision.
+- **status:** open.

@@ -239,7 +239,7 @@ public sealed partial class PalettePlacementTests
             case PlayerEdit.Place:
                 Choose(scene, new("rope_anchor"));
                 using (var click = new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true,
-                    Position = Assert.Single(Descendants<Camera3D>(scene)).UnprojectPosition(new Vector3(-5.8f, 3f, 0f)) })
+                    Position = Assert.Single(Descendants<Camera3D>(scene)).UnprojectPosition(BenchMiddle with { X = -5.8f }) })
                     scene._UnhandledInput(click);
                 break;
             case PlayerEdit.Drag: PerformSelectedPoseGesture(scene, wall, SelectedPoseGesture.Slide); break;

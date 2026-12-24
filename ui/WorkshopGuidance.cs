@@ -19,15 +19,20 @@ public partial class Workshop
     }
 
     private CanonicalRotation _previewOrientation = CanonicalRotation.Identity;
-    private Vector3 _grabOffset;
+    private Vector3 _grabOffset, _cameraFocus = AngledFocus;
+    private Vector2 _grabScreen;
+    private float _cameraAside = AngledAside;
     private Node3D _workGrid = null!;
     private OptionButton _layers = null!;
     private SpinBox _layerDepth = null!;
     private Label _buildHelp = null!;
     private bool _buildView, _updatingLayers, _lifting;
-    private Metres _placementHeight = new(3f);
+    /// <summary>How far above its standing place the chosen part is held by the height control.</summary>
+    private Metres _placementRise;
+    private Metres _liftStartRise, _grabRise;
+    /// <summary>Where the pointer last was over the bench: the preview stays there while the pointer is over the menu.</summary>
+    private Vector2? _previewScreen;
     private Vector2 _liftStartMouse, _liftScreenAxis;
-    private Vector3 _liftStartPosition;
     private Control _partTools = null!;
     private PlacementShadows _placementShadows = null!;
     private RotationGizmo _rotationGizmo = null!;
@@ -146,24 +151,21 @@ public partial class Workshop
         parent.AddChild(row);
     }
 
-    private static bool PlacementInside(Vector3 point) => global::CuriousContraptions.PlacementPose.Inside(point);
-
-    private Vector3 ClampPlacement(Vector3 point, float fixedAxis)
-    {
-        var result = new Vector3(Mathf.Clamp(point.X, -7, 7), Mathf.Clamp(point.Y, 0, 9),
-            Mathf.Clamp(point.Z, -4, 4)).Snapped(Vector3.One * .1f);
-        if (_buildView) result.Z = fixedAxis; else result.Y = fixedAxis;
-        return result;
-    }
+    private static readonly Vector3 FrontFocus = new(0f, 3.6f, 0f), AngledFocus = new(0f, 1.9f, 0f);
+    private const float FrontZoom = 13.8f, AngledZoom = 16.6f;
+    /// <summary>How far the angled view moves the bench aside from the parts panel, as a part of the view's height.</summary>
+    private const float AngledAside = .1355f;
 
     private void SetBuildView(bool build)
     {
+        _cameraFocus = build ? FrontFocus : AngledFocus;
+        _cameraAside = build ? 0f : AngledAside;
         _buildView = build;
         _cameraPan = Vector3.Zero;
         ClearCameraMotion();
         _azimuth = build ? 0 : .6f;
         _elevation = build ? 0 : .48f;
-        _zoom = 13.8f;
+        _zoom = build ? FrontZoom : AngledZoom;
         _orbiting = _dragging = _lifting = false;
         UpdateCamera();
         RefreshLayerAppearance();
@@ -260,21 +262,58 @@ public partial class Workshop
     private Quaternion PreviewRotation() =>
         new(_previewOrientation.X, _previewOrientation.Y, _previewOrientation.Z, _previewOrientation.W);
 
-    /// <summary>The placement pose of a new part at a bench point, shared by the preview and the click (Story 9R.6, F.6 F-1): in idle
-    /// construction the one engine composition (grid, then a snap-socket join, otherwise rest on a part beneath); otherwise the
-    /// 0.1 grid.</summary>
-    private ComposedPlacement PlacementPose(PartId part, Vector3 at)
+    /// <summary>What a click at the pointer puts down, and what the preview shows (Story 9R.6, F.6 F-1): in the angled view the part
+    /// stands on what lies under the pointer, or is held above it by the height control; in the front view its centre is at the pointer
+    /// on the chosen depth. Null where the pointer is off the bench.</summary>
+    private ComposedPlacement? PointerPlacement(PartId part, Vector2 screen)
     {
-        var rotation = PreviewRotation();
-        var parameters = World.CaptureParameters(part, _nextId, _preview?.Dimensions);
-        return World.Placement.Compose(World.Registry.Definitions, World.Construction.Instances,
-            new(part, _nextId, false, parameters), at, rotation);
+        var mover = new SnapMover(part, _nextId, false, World.CaptureParameters(part, _nextId, _preview?.Dimensions));
+        var (definitions, placed) = (World.Registry.Definitions, World.Construction.Instances);
+        if (_buildView)
+            return WorkPoint(screen, (float)_depth.Value) is { } at && PlacementPose.Inside(at)
+                ? World.Placement.Compose(definitions, placed, mover, at, PreviewRotation()) : null;
+        return SurfaceUnder(mover, screen) is { } onto && Workbench.Over(onto)
+            ? World.Placement.PutDown(definitions, placed, mover, onto, (float)_placementRise.Value, PreviewRotation()) : null;
+    }
+
+    private Vector3? SurfaceUnder(SnapMover mover, Vector2 screen) => World.Placement.Under(World.Construction.Instances, mover.Body,
+        _camera.ProjectRayOrigin(screen), _camera.ProjectRayNormal(screen));
+
+    private SnapMover Mover(MachinePart part) => new(part.PartId, part.AuthoredId, part.Locked,
+        World.CaptureParameters(part.PartId, part.AuthoredId, part.Dimensions));
+
+    /// <summary>The lowest height a part may be moved to: standing on the bench top, or where it already is.</summary>
+    private float Lowest(MachinePart part) => Mathf.Min(part.Position.Y, World.Placement.Footing(Mover(part), part.Quaternion));
+
+    private void GrabSelected(MachinePart part, Vector2 screen)
+    {
+        _pointerStart = part.Transform;
+        _grabOffset = WorkPoint(screen, part.Position.Z) is { } grabbed ? part.Position - grabbed : Vector3.Zero;
+        var (onto, raised) = World.Placement.Held(World.Construction.Instances, Mover(part), part.Position, part.Quaternion);
+        (_grabScreen, _grabRise) = (_camera.UnprojectPosition(onto) - screen, new(raised));
+    }
+
+    /// <summary>A dragged part follows the placing rule of the view: a new part put down at the pointer goes to the same place.</summary>
+    private void DragSelected(MachinePart part, Vector2 screen)
+    {
+        if (_buildView)
+        {
+            if (WorkPoint(screen, _pointerStart.Origin.Z) is not { } point) return;
+            var at = (point + _grabOffset).Clamp(new Vector3(-7, Mathf.Min(0f, _pointerStart.Origin.Y), -4), new Vector3(7, 9, 4));
+            part.Position = at.Snapped(Vector3.One * PlacementPose.Grid) with { Z = _pointerStart.Origin.Z };
+            return;
+        }
+        var mover = Mover(part);
+        if (SurfaceUnder(mover, screen + _grabScreen) is not { } onto) return;
+        var pose = World.Placement.PutDown(World.Registry.Definitions, World.Construction.Instances, mover, onto, (float)_grabRise.Value,
+            _pointerStart.Basis.GetRotationQuaternion());
+        if (pose.Refusal != PlacementRefusal.None) return;
+        part.Transform = pose.Snap is null ? _pointerStart with { Origin = pose.Position } : new(new Basis(pose.Rotation), pose.Position);
     }
 
     /// <summary>The snap a moved part would take on release (D4): never for a locked part, and only in idle construction.</summary>
     private SnapJoin? MoveSnap(MachinePart part) => CanEdit
-        ? SnapSockets.Find(World.Registry.Definitions, World.Construction.Instances, new(part.PartId, part.AuthoredId, part.Locked, World.CaptureParameters(part.PartId, part.AuthoredId, part.Dimensions)),
-            part.Position, part.Quaternion)
+        ? SnapSockets.Find(World.Registry.Definitions, World.Construction.Instances, Mover(part), part.Position, part.Quaternion)
         : null;
 
     private static readonly Color SnapGold = new("#f7cb52");
@@ -342,13 +381,14 @@ public partial class Workshop
     {
         if (_preview == null)
         {
-            // A dragged part shows the joint it would snap to on release; its body is not moved until then.
-            ShowSnap(MovedPointerTarget() is { } moved ? MoveSnap(moved) : null);
+            // A part moved by the pointer shows the joint it would snap to on release.
+            var moved = _rotationGizmo is { MoveMode: true, HasPointerChange: true } ? _selected : MovedPointerTarget();
+            ShowSnap(moved is null ? null : MoveSnap(moved));
             return;
         }
         if (!CanEdit) { ShowPreviewAt(null); return; }
-        if (_lifting || GetViewport().GuiGetHoveredControl() != null) { ShowSnap(null); return; }
-        ShowPreviewAt(WorkPoint(GetViewport().GetMousePosition(), _buildView ? (float)_depth.Value : (float)_placementHeight.Value));
+        if (!_lifting && GetViewport().GuiGetHoveredControl() == null) _previewScreen = GetViewport().GetMousePosition();
+        ShowPreviewAt(_previewScreen);
     }
 
     private void RefreshToolVisibility()
@@ -371,12 +411,12 @@ public partial class Workshop
         _rotateModeButton.ButtonPressed = !_rotationGizmo.MoveMode && !_rotationGizmo.ResizeMode;
     }
 
-    /// <summary>The placement preview at a bench point: the composed pose the click would place, hidden when the point is outside the
+    /// <summary>The placement preview at a screen point: the composed pose the click would place, hidden when the pointer is off the
     /// bench or the composed pose is refused (the click refuses the same pose). Presentation only: it issues no command.</summary>
-    private void ShowPreviewAt(Vector3? point)
+    private void ShowPreviewAt(Vector2? screen)
     {
         if (_preview == null) return;
-        ComposedPlacement? composed = CanEdit && point is { } at && PlacementInside(at) && _tool is { } tool ? PlacementPose(tool, at) : null;
+        var composed = CanEdit && screen is { } at && _tool is { } tool ? PointerPlacement(tool, at) : null;
         var valid = composed is { Refusal: PlacementRefusal.None };
         _preview.Visible = valid;
         if (valid && composed is { } pose) (_preview.Position, _preview.Quaternion) = (pose.Position, pose.Rotation);
@@ -398,14 +438,15 @@ public partial class Workshop
         if (!CanEdit) return;
         var target = _preview ?? _selected;
         if (target is not { Locked: false }) { Refuse("Choose a part to place, or select a movable part first."); return; }
-        if (_preview is null) CancelPosePreview();
-        // A preview steps its placement plane, which it may not have reached yet while the pointer is over the menu.
-        var height = _preview != null ? (float)_placementHeight.Value : target.Position.Y;
-        var position = new Vector3(target.Position.X, Mathf.Clamp(height + amount, 0, 9), target.Position.Z);
-        _placementHeight = new(position.Y);
-        if (_preview != null) target.Position = position;
-        else CommitSelectedPosition(target, position);
-        
+        if (_preview is not null) { RaisePreview(_placementRise.Value + amount); return; }
+        CancelPosePreview();
+        CommitSelectedPosition(target, target.Position with { Y = Mathf.Clamp(target.Position.Y + amount, Lowest(target), 9) });
+    }
+
+    private void RaisePreview(float rise)
+    {
+        _placementRise = new(Mathf.Clamp(rise, 0f, 9f));
+        ShowPreviewAt(_previewScreen);
     }
 
     private void BeginLift(Vector2 screen)
@@ -416,7 +457,8 @@ public partial class Workshop
         _lifting = true;
         _dragging = _orbiting = false;
         _liftStartMouse = screen;
-        _liftStartPosition = target.Position;
+        _pointerStart = target.Transform;
+        _liftStartRise = _placementRise;
         _liftScreenAxis = _camera.UnprojectPosition(target.Position + Vector3.Up) - _camera.UnprojectPosition(target.Position);
     }
 
@@ -479,26 +521,25 @@ public partial class Workshop
     {
         if (_rotationGizmo == null) return;
         if (!cancel && _rotationGizmo.HasPointerChange)
-            CommitSelected(() => _rotationGizmo.End(true));
+            CommitSelected(() => _rotationGizmo.End(true), dock: _rotationGizmo.MoveMode);
         else
             _rotationGizmo.End(cancel);
         RefreshLayers();
         
     }
 
-    private Vector3 _dragStartPosition;
-
-    private Vector3 PointerStartPosition => _lifting ? _liftStartPosition : _dragStartPosition;
+    /// <summary>The pose from which the pointer slides or lifts the selected part.</summary>
+    private Transform3D _pointerStart;
 
     private MachinePart? MovedPointerTarget()
     {
         if (_preview is not null || _selected is not { Locked: false } part || !(_lifting || (_dragging && _dragMoved))) return null;
-        return part.Position != PointerStartPosition ? part : null;
+        return part.Transform != _pointerStart ? part : null;
     }
 
     private void CancelPosePreview()
     {
-        if (MovedPointerTarget() is { } part) part.Position = PointerStartPosition;
+        if (MovedPointerTarget() is { } part) part.Transform = _pointerStart;
         _dragging = _lifting = false;
         if (_rotationGizmo.Dragging) EndGizmo(true);
         ShowSnap(null);
@@ -507,8 +548,8 @@ public partial class Workshop
     private void CompletePointerEdit()
     {
         if (MovedPointerTarget() is not { } moved) return;
-        var start = PointerStartPosition;
-        CommitSelected(() => moved.Position = start, dock: true);
+        var start = _pointerStart;
+        CommitSelected(() => moved.Transform = start, dock: true);
     }
 
     // Release must be seen even when the pointer ends a drag over a UI panel.
@@ -554,9 +595,9 @@ public partial class Workshop
             if (target is { Locked: false } && _liftScreenAxis.LengthSquared() > 1)
             {
                 var rise = (motion.Position - _liftStartMouse).Dot(_liftScreenAxis) / _liftScreenAxis.LengthSquared();
-                target.Position = new(_liftStartPosition.X, Mathf.Clamp(_liftStartPosition.Y + rise, 0, 9), _liftStartPosition.Z);
-                _placementHeight = new(target.Position.Y);
-                
+                var start = _pointerStart.Origin;
+                if (_preview is not null) RaisePreview(_liftStartRise.Value + rise);
+                else target.Position = start with { Y = Mathf.Clamp(start.Y + rise, Mathf.Min(start.Y, Lowest(target)), 9) };
             }
         }
         if (@event is InputEventMouseButton { Pressed: false } mouse)

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using CuriousContraptions.Abstractions.Mechanical;
 using CuriousContraptions.Bundle;
 using CuriousContraptions.Gpu;
@@ -41,22 +42,30 @@ public sealed class PlacementPose(ICoreGeometry geometry, IBundleServices bundle
         float.IsFinite(point.X) && float.IsFinite(point.Y) && float.IsFinite(point.Z) &&
         point.Z >= -4 && point.Z <= 4 && point.X >= -7 && point.X <= 7 && point.Y >= 0 && point.Y <= 9;
 
-    /// <summary>Whether every posed collider's world-space extent lies in the bench volume: x ∈ [−7, 7] and z ∈ [−4, 4] m, and from the
-    /// bench surface (less the contact slop a resting body may touch it by) up to 9 m.</summary>
+    private static readonly Vector3 BenchLow = new(-7f, WorkshopConstruction.WorkbenchSurface.Value, -4f);
+    private static readonly Vector3 BenchHigh = new(7f, 9f, 4f);
+
+    /// <summary>Whether the colliders' world-space extent lies in the bench volume: x ∈ [−7, 7], y from the bench surface to 9 and
+    /// z ∈ [−4, 4] m, each less the contact slop a touching body may reach past it.</summary>
     private bool Within(Posed[] shapes)
     {
-        var bench = WorkshopConstruction.WorkbenchSurface.Value - ContactSlop;
+        var (min, max) = Extent(shapes);
+        var (below, beyond) = (BenchLow - min, max - BenchHigh);
+        return min.IsFinite() && max.IsFinite() && MathF.Max(MathF.Max(MathF.Max(below.X, below.Y), below.Z),
+            MathF.Max(MathF.Max(beyond.X, beyond.Y), beyond.Z)) <= ContactSlop;
+    }
+
+    private static (Vector3 Min, Vector3 Max) Extent(Posed[] shapes)
+    {
+        var (min, max) = (Vector3.Inf, -Vector3.Inf);
         foreach (var shape in shapes)
         {
-            var min = shape.Centre - new Vector3(shape.SupportDistance(Vector3.Left), shape.SupportDistance(Vector3.Down),
-                shape.SupportDistance(Vector3.Forward));
-            var max = shape.Centre + new Vector3(shape.SupportDistance(Vector3.Right), shape.SupportDistance(Vector3.Up),
-                shape.SupportDistance(Vector3.Back));
-            if (!float.IsFinite(min.X + min.Y + min.Z + max.X + max.Y + max.Z) ||
-                min.X < -7 || max.X > 7 || min.Z < -4 || max.Z > 4 || min.Y < bench || max.Y > 9)
-                return false;
+            min = min.Min(shape.Centre - new Vector3(shape.SupportDistance(Vector3.Left), shape.SupportDistance(Vector3.Down),
+                shape.SupportDistance(Vector3.Forward)));
+            max = max.Max(shape.Centre + new Vector3(shape.SupportDistance(Vector3.Right), shape.SupportDistance(Vector3.Up),
+                shape.SupportDistance(Vector3.Back)));
         }
-        return true;
+        return (min, max);
     }
 
     /// <summary>One placement shape's row (S6f, owner decision 24h): whether it is hollow (measured by its posed solid), round (a sphere,
@@ -122,9 +131,10 @@ public sealed class PlacementPose(ICoreGeometry geometry, IBundleServices bundle
         /// <summary>The shape's world vertical half-extent: its centre to its top.</summary>
         public float Height => SupportDistance(Vector3.Up);
         public float Reach => Row.Reach(this);
-        public Posed Lift(float distance)
+        public Posed Lift(float distance) => Moved(Vector3.Up * distance);
+        public Posed Moved(Vector3 distance)
         {
-            var centre = Centre + Vector3.Up * distance;
+            var centre = Centre + distance;
             return this with { Centre = centre, Solid = Row.Hollow
                 ? new(Solid.Kind, Numeric(centre), Solid.X, Solid.Y, Solid.Z, Solid.Radius, Solid.LaneX, Solid.LaneY, Solid.LaneZ)
                 : default };
@@ -150,6 +160,166 @@ public sealed class PlacementPose(ICoreGeometry geometry, IBundleServices bundle
             : Bounded(candidate.Part, position, rotation.Normalized(), PlacementRefusal.OutsideBench));
     }
 
+    /// <summary>A pointer ray this near a collider meets it (m).</summary>
+    private const float PointerReach = .001f;
+    /// <summary>A part stands on a surface that leans up to 60 degrees; a steeper one is a side.</summary>
+    private const float StandingLean = .5f;
+    /// <summary>How far out from a side the way down to its foot is looked for (m).</summary>
+    private const float SideClearance = .05f;
+    /// <summary>How often the way down may meet another side before the last point met is taken.</summary>
+    private const int SideSteps = 64;
+
+    /// <summary>The point a part put down at the pointer stands on: the first point of the bench top's level, or of another part's
+    /// collider, that the ray meets. Under a side, too steep to stand on, it is the first standing surface below. Null for a ray that
+    /// does not look down.</summary>
+    public Vector3? Under(IReadOnlyList<IWorkshopInstance> placed, GpuBodyId candidate, Vector3 origin, Vector3 direction)
+    {
+        ArgumentNullException.ThrowIfNull(placed);
+        var ray = direction.Normalized();
+        if (!(ray.Y < 0f)) return null;
+        return Standing(Geometry(placed, candidate, everyPart: true), origin, ray);
+    }
+
+    private Vector3 Standing(List<(GpuBodyId Owner, Posed Shape)> shapes, Vector3 origin, Vector3 ray)
+    {
+        var (point, outward) = Met(shapes, origin, ray);
+        for (var step = 0; step < SideSteps && outward.Y < StandingLean; step++)
+            (point, outward) = Met(shapes, point + outward * SideClearance, Vector3.Down);
+        return point;
+    }
+
+    /// <summary>The first surface point a downward ray meets, and that surface's outward normal. Each step along the ray is the
+    /// collider's own distance, so it never passes a surface.</summary>
+    private (Vector3 Point, Vector3 Outward) Met(List<(GpuBodyId Owner, Posed Shape)> shapes, Vector3 origin, Vector3 ray)
+    {
+        var reach = (BenchLow.Y - origin.Y) / ray.Y;
+        var (point, outward) = ((origin + ray * reach) with { Y = BenchLow.Y }, Vector3.Up);
+        foreach (var (_, shape) in shapes)
+        {
+            var middle = (shape.Centre - origin).Dot(ray);
+            if ((origin + ray * middle).DistanceTo(shape.Centre) > shape.Reach + PointerReach) continue;
+            var end = MathF.Min(reach, middle + shape.Reach);
+            for (var at = MathF.Max(0f, middle - shape.Reach - PointerReach); at < end;)
+            {
+                var distance = geometry.SurfaceDistance(shape.Partner, Numeric(origin + ray * at), out var surface, out var normal);
+                if (distance <= PointerReach)
+                {
+                    (reach, point, outward) = (at, ToGodot(surface), ToGodot(normal));
+                    break;
+                }
+                at += distance;
+            }
+        }
+        return (point, outward);
+    }
+
+    /// <summary>The pose of a part put down on the point under the pointer: x and z on the grid, moved inside the bench where the part
+    /// is too wide for its edge, standing at the point's height. Where that place is taken it stands beside the part in its way, still
+    /// over the pointer and on the same level, or at the nearest free height above, whichever is nearer. <paramref name="raised"/>
+    /// lifts it from there to a grid height. A snap socket in reach joins it, as on every placement path.</summary>
+    public ComposedPlacement PutDown(IReadOnlyDictionary<PartId, PartDefinition> definitions, IReadOnlyList<IWorkshopInstance> placed,
+        SnapMover candidate, Vector3 onto, float raised, Quaternion rotation)
+    {
+        ArgumentNullException.ThrowIfNull(placed);
+        rotation = rotation.Normalized();
+        if (Stander(placed, candidate, onto, rotation) is not { } part)
+            return new(new(Mathf.Snapped(onto.X, Grid), onto.Y + raised, Mathf.Snapped(onto.Z, Grid)), rotation, null, PlacementRefusal.None);
+        ComposedPlacement? Joined(Vector3 at) => SnapSockets.Find(definitions, placed, candidate, at, rotation) is { } joined
+            ? new(joined.Position, joined.Rotation, joined, Within(Pose(Colliders(candidate), joined.Position, joined.Rotation))
+                ? PlacementRefusal.None : PlacementRefusal.SnapOutsideBench)
+            : null;
+        if (Joined(Raise(part.At, raised)) is { } beside) return beside;
+        var stand = Clear(part, part.At, held: false);
+        if (raised > 0f) stand = Clear(part, Raise(stand, raised), held: true);
+        return Joined(stand) ?? new(stand, rotation, null,
+            Within(Array.ConvertAll(part.Shapes, shape => shape.Moved(stand - part.Onto))) ? PlacementRefusal.None : PlacementRefusal.OutsideBench);
+    }
+
+    /// <summary>The surface point below a placed part, and how far above its standing place there it is held (m): zero for one that
+    /// stands. <see cref="PutDown"/> at that point, raised as far, gives the part its place back.</summary>
+    public (Vector3 Onto, float Raised) Held(IReadOnlyList<IWorkshopInstance> placed, SnapMover candidate, Vector3 position, Quaternion rotation)
+    {
+        ArgumentNullException.ThrowIfNull(placed);
+        var foot = position with { Y = position.Y - Footing(candidate, rotation) + BenchLow.Y };
+        var onto = Standing(Geometry(placed, candidate.Body, everyPart: true), foot, Vector3.Down);
+        if (Stander(placed, candidate, onto, rotation.Normalized()) is not { } part) return (onto, 0f);
+        var raised = position.Y - Clear(part, part.At, held: false).Y;
+        return (onto, raised > Grid * .5f ? raised : 0f);
+    }
+
+    /// <summary>The height of a part's origin when it stands on the bench top (m).</summary>
+    public float Footing(SnapMover candidate, Quaternion rotation) =>
+        DeclaredPhysics.Contains(candidate.Part) && Pose(Colliders(candidate), Vector3.Zero, rotation.Normalized()) is { Length: > 0 } shapes
+            ? BenchLow.Y - Extent(shapes).Min.Y : BenchLow.Y;
+
+    /// <summary>A height within this part of a grid step above a grid height is that grid height.</summary>
+    private const float GridRounding = .01f;
+
+    private static Vector3 Raise(Vector3 at, float raised) =>
+        raised > 0f ? at with { Y = MathF.Ceiling((at.Y + raised) / Grid - GridRounding) * Grid } : at;
+
+    private IReadOnlyList<ColliderDescriptor> Colliders(SnapMover candidate) =>
+        bundle.Colliders(DeclaredPhysics.Of(candidate.Part), candidate.Parameters?.ToBundleValues());
+
+    /// <summary>A part being put down: its colliders with its origin on the pointer's point, the origin at which it stands there, the
+    /// first and last grid places at which its width stays on the bench, half its width and depth, and the other parts' colliders.</summary>
+    private readonly record struct Standee(Posed[] Shapes, Vector3 Onto, Vector3 At, Vector3 Low, Vector3 High, Vector3 Half,
+        List<(GpuBodyId Owner, Posed Shape)> Others);
+
+    private Standee? Stander(IReadOnlyList<IWorkshopInstance> placed, SnapMover candidate, Vector3 onto, Quaternion rotation)
+    {
+        // An undeclared part, or one without a collider, has no geometry to stand; capturing it is the placement's own typed refusal.
+        if (!DeclaredPhysics.Contains(candidate.Part) || Pose(Colliders(candidate), onto, rotation) is not { Length: > 0 } shapes) return null;
+        var (min, max) = Extent(shapes);
+        var low = ((BenchLow - (min - onto)) / Grid - Vector3.One * GridRounding).Ceil() * Grid;
+        var high = ((BenchHigh - (max - onto)) / Grid + Vector3.One * GridRounding).Floor() * Grid;
+        static float Inside(float at, float least, float most) => MathF.Max(least, MathF.Min(most, Mathf.Snapped(at, Grid)));
+        var at = new Vector3(Inside(onto.X, low.X, high.X), onto.Y + onto.Y - min.Y, Inside(onto.Z, low.Z, high.Z));
+        return new(shapes, onto, at, low, high, (max - min) * .5f, Geometry(placed, candidate.Body, everyPart: true));
+    }
+
+    /// <summary>How far apart the heights tried above a taken place are (m): a free gap lower than this may be passed over.</summary>
+    private const float ClearanceStep = .05f;
+
+    /// <summary>The place nearest <paramref name="at"/> where the part overlaps no other: there, beside what is in the way, or above
+    /// it. Unless the part is <paramref name="held"/> in the air, a place beside has the pointer's surface under the part's centre.</summary>
+    private Vector3 Clear(Standee part, Vector3 at, bool held)
+    {
+        bool Taken(Vector3 place)
+        {
+            foreach (var shape in part.Shapes)
+            {
+                var moved = shape.Moved(place - part.Onto);
+                foreach (var (_, other) in part.Others)
+                    if (moved.Centre.DistanceTo(other.Centre) < moved.Reach + other.Reach && Overlaps(moved, other, 0f)) return true;
+            }
+            return false;
+        }
+        bool Level(Vector3 place) =>
+            MathF.Abs(Met(part.Others, new(place.X, part.Onto.Y + PointerReach * 2f, place.Z), Vector3.Down).Point.Y - part.Onto.Y) <= PointerReach;
+        if (!Taken(at)) return at;
+        var (taken, free) = (at.Y, at.Y + ClearanceStep);
+        while (Taken(at with { Y = free })) (taken, free) = (free, free + ClearanceStep);
+        while (free - taken > ContactSlop * .5f)
+        {
+            var middle = taken + (free - taken) * .5f;
+            if (Taken(at with { Y = middle })) taken = middle; else free = middle;
+        }
+        var above = at with { Y = free };
+        if (free - at.Y <= Grid) return above;
+        var beside = new List<Vector3>();
+        for (var x = -MathF.Floor(part.Half.X / Grid); x <= part.Half.X / Grid; x++)
+            for (var z = -MathF.Floor(part.Half.Z / Grid); z <= part.Half.Z / Grid; z++)
+            {
+                var place = at + new Vector3(x * Grid, 0f, z * Grid);
+                if (at.DistanceTo(place) < free - at.Y && place.X >= part.Low.X - PointerReach && place.X <= part.High.X + PointerReach &&
+                    place.Z >= part.Low.Z - PointerReach && place.Z <= part.High.Z + PointerReach) beside.Add(place);
+            }
+        foreach (var place in beside.OrderBy(place => at.DistanceSquaredTo(place)))
+            if (!Taken(place) && (held || Level(place))) return place;
+        return above;
+    }
+
     /// <summary>The one bench-volume rule of every placement path (snap, grid and rest): the part's declared colliders at its default
     /// parameters, posed at the final pose, must lie in the bench volume (<see cref="Within"/>), or the pose is refused with the path's
     /// <paramref name="outside"/> reason. An undeclared part, or one that declares no collider, has no geometry to bound; capturing an
@@ -173,7 +343,7 @@ public sealed class PlacementPose(ICoreGeometry geometry, IBundleServices bundle
             bottom = MathF.Min(bottom, shape.Centre.Y - shape.SupportDistance(Vector3.Down));
             top = MathF.Max(top, shape.Centre.Y + shape.Height);
         }
-        var statics = StaticRestGeometry(placed, candidate.Body);
+        var statics = Geometry(placed, candidate.Body, everyPart: false);
         float? rest = null;
         var owner = default(GpuBodyId);
         foreach (var item in statics)
@@ -204,19 +374,20 @@ public sealed class PlacementPose(ICoreGeometry geometry, IBundleServices bundle
         return (lifted, PlacementRefusal.None);
     }
 
-    private List<(GpuBodyId Owner, Posed Shape)> StaticRestGeometry(IReadOnlyList<IWorkshopInstance> placed, GpuBodyId candidate)
+    /// <summary>The posed colliders of the placed parts other than the candidate: of every part, or of the Static ones only.</summary>
+    private List<(GpuBodyId Owner, Posed Shape)> Geometry(IReadOnlyList<IWorkshopInstance> placed, GpuBodyId candidate, bool everyPart)
     {
-        var statics = new List<(GpuBodyId Owner, Posed Shape)>(32);
+        var found = new List<(GpuBodyId Owner, Posed Shape)>(32);
         foreach (var instance in placed)
         {
             if (instance.Id == candidate) continue;
             var other = DeclaredPhysics.Of(instance.PartId);
-            if ((other.Mechanical?.KinematicMode ?? KinematicMode.Static) != KinematicMode.Static) continue;
+            if (!everyPart && (other.Mechanical?.KinematicMode ?? KinematicMode.Static) != KinematicMode.Static) continue;
             var (position, turn) = SnapSockets.Pose(instance);
             foreach (var shape in Pose(bundle.Colliders(other, DeclaredPhysics.Parameters(instance)), position, turn))
-                statics.Add((instance.Id, shape));
+                found.Add((instance.Id, shape));
         }
-        return statics;
+        return found;
     }
 
     private Posed[] Pose(IReadOnlyList<ColliderDescriptor> colliders, Vector3 position, Quaternion turn)

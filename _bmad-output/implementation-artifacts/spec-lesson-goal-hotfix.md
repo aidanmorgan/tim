@@ -57,3 +57,23 @@ A lesson's authored answer must be a machine the pointer can build: on the 0.1 m
 - **Refused edits:** some said nothing (a click outside the bench), and the rest only spoke in small print at the bottom, without naming a part. Every refused placing, moving, turning, sizing and connecting now says why beside the pointer and on the status line. An overlap names both parts: `InitialOverlapAdmission` reports the two bodies it found, and the page turns them into part names. The admission rule is unchanged.
 - **Console error "Inner radius and outer radius cannot be the same":** it came from a part's selection ring, not from the scoop. The ring's two radii were changed one after the other on a live mesh, so growing a Ramp from 3 to 3.1 m made them equal for a moment. A resized part now gets a new ring mesh; the joint marker does the same.
 - **Tests:** `PalettePlacementTests` covers the ring, the click outside the bench and the panel width; `WorkshopIntegrationHarnessTests` covers the named overlap.
+- **Totals for 0c75794c:** 2105 passed, 0 failed, 0 skipped, and the commit hook 161 passed. That round left out both lesson classes because of a fault in the scratch script; the reviewer ran them on the same commit: 76 passed.
+
+## 9. A part stands where the player points
+**Not met yet:** the owner's instruction is "Everything should open in the angled 3d view" (24 December 2026). In this commit the 15 lessons still open in the front view. The next commit of this slice (commit B) opens them angled and gives their answers room for error in that view.
+
+**Fault:** in the angled view the pointer was taken to a plane 3 m above the bench. A click on the bench reached that plane metres away. On the live page a click on the middle of the bench placed 0 of the 46 parts, without a preview or a reason, and 102 of 135 places on the bench refused a small part.
+
+**Rule** (`PlacementPose.Under` and `PutDown`), for a new part and for a dragged one:
+- It stands on the first surface under the pointer: the bench top or another part. On a side too steep to stand on, it goes to the foot of that side.
+- A part that would reach past the bench is moved inside. The preview shows the moved place before the click.
+- Where the place is taken it stands beside the part in its way, or on top of it, whichever is nearer. A pipe mouth in reach joins first.
+- The height control holds the part above that place.
+- A click never does nothing: it puts the part down or says why, also beside the bench. A press needs no movement before it, so a finger works too.
+- The front view keeps its own rule: the pointer is the part's centre at the chosen depth.
+
+**Also here:** the opening camera shows the whole bench clear of the panels; the depth starts at 0 on every change of level; a part moved by its arrow joins a pipe it reaches.
+
+- **Tests:** `PutDownTests` covers the rule. `PalettePlacementTests` covers the 135 places from the opening and a turned camera, every part on the bench and on a Conveyor, a dragged part, the height control, the arrow that joins, the opening camera in three window sizes, the depth, and a finger at 412 x 915. Round: 2253 passed, 0 failed, 0 skipped; every class of the list was found by name in the results.
+- **Chrome** (release bundle, 1440 x 900, pointing only): 46 of 46 parts at the bench's middle, back and front and on a Conveyor, each with a preview; a Basketball at 40 of 40 places. A Basketball put on a Conveyor driven by a Motor was carried off its end. A ball dragged onto a Wall stood on it; a click beside the bench said why. After a turn of the camera the first click placed the part in "Bounce into depth", "The domino effect" and "A change of lift". With touch at 412 x 915, tap, refusal and drag worked. No console errors.
+- **Limits:** on a phone the page is a strip 412 px wide with very small words; the phone lane owns that. A Conveyor without a Motor carries nothing.

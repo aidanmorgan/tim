@@ -65,7 +65,7 @@ public partial class Workshop
         var precision = PrecisionInput(_precision.Value);
         _precisionText.Text = precision < 33 ? "Forgiving" : precision > 66 ? "Precise" : "Balanced";
         SetBuildUi(); RefreshPalette(); RefreshLayers();
-        _placementHeight = new(3f); SetBuildView(authored);
+        SetLayer(0f); SetBuildView(authored);
         if (presentation is not null) _status.Text = presentation.Status;
     }
 

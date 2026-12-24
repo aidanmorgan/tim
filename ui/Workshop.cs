@@ -44,7 +44,7 @@ public partial class Workshop : Node3D
     private Vector2 _dragPressScreen;
     private const float PartDragThresholdPixels = 6;
     private Metres _depth;
-    private float _azimuth, _elevation, _zoom = 13.8f;
+    private float _azimuth, _elevation, _zoom = AngledZoom;
     private GpuBodyId _nextId = new(1);
     private IReadOnlyDictionary<PartId, PartAllowance> _inventory = new Dictionary<PartId, PartAllowance>(16);
     private readonly List<WorkshopConstruction> _undo = new(16);
@@ -188,12 +188,16 @@ public partial class Workshop : Node3D
         AddChild(_camera);
         UpdateCamera();
     }
+    /// <summary>The window shape the views are made for (width over height). A narrower window shows as much from side to side.</summary>
+    private const float ViewAspect = 1.6f;
     private void UpdateCamera()
     {
-        var focus = new Vector3(0, 3.6f, 0) + _cameraPan;
+        var focus = _cameraFocus + _cameraPan;
+        var window = GetViewport().GetVisibleRect().Size;
         _camera.Position = focus + new Vector3(Mathf.Sin(_azimuth) * Mathf.Cos(_elevation), Mathf.Sin(_elevation), Mathf.Cos(_azimuth) * Mathf.Cos(_elevation)) * 26;
         _camera.LookAt(focus);
-        _camera.Size = _zoom;
+        _camera.Size = _zoom * Mathf.Max(1f, ViewAspect * window.Y / window.X);
+        _camera.HOffset = -_cameraAside * _zoom;
     }
     private static StyleBoxFlat Style(Color color, Color border = default)
     {
@@ -413,6 +417,7 @@ public partial class Workshop : Node3D
         _mainActions.Position = new(layout.X / 2 - 60, layout.Y - 88);
         _status.Position = new(layout.X / 2 - 240, layout.Y - 32);
         ResizePartsToolbox();
+        UpdateCamera();
     }
 
     private const float RefusalWidth = 240;
@@ -498,7 +503,8 @@ public partial class Workshop : Node3D
         if (!CanEdit) return;
         ClearPreview();
         _previewOrientation = CanonicalRotation.Identity;
-        _placementHeight = new(3f);
+        _placementRise = default;
+        _previewScreen = null;
         _tool = id;
         Select(null);
         _detail.Text = World.Registry.Definitions[id].Title;
@@ -552,6 +558,7 @@ public partial class Workshop : Node3D
         {
             if (!mouse.Pressed) _dragging = _lifting = false;
             else if (CanEdit) Click(mouse.Position);
+            else if (_tool is not null && _gpuPending) Refuse("The last change is still being checked. Click again in a moment.");
             else if (_inRun && !_gpuPending) Select(Pick(mouse.Position));
         }
     }
@@ -574,16 +581,12 @@ public partial class Workshop : Node3D
             }
             if (motion.Position == _dragPressScreen)
             {
-                _selected.Position = _dragStartPosition;
+                _selected.Transform = _pointerStart;
                 RefreshLayerAppearance();
                 return;
             }
-            var point = WorkPoint(motion.Position, _buildView ? _selected.Position.Z : _selected.Position.Y);
-            if (point is { } at)
-            {
-                _selected.Position = ClampPlacement(at + _grabOffset, _buildView ? _selected.Position.Z : _selected.Position.Y);
-                RefreshLayerAppearance();
-            }
+            DragSelected(_selected, motion.Position);
+            RefreshLayerAppearance();
         }
     }
 
@@ -609,8 +612,9 @@ public partial class Workshop : Node3D
         }
     }
 
+    /// <summary>The point under the pointer on the front view's upright plane at one depth.</summary>
     private Vector3? WorkPoint(Vector2 screen, float z) =>
-        new Plane(_buildView ? Vector3.Back : Vector3.Up, z).IntersectsRay(_camera.ProjectRayOrigin(screen), _camera.ProjectRayNormal(screen));
+        new Plane(Vector3.Back, z).IntersectsRay(_camera.ProjectRayOrigin(screen), _camera.ProjectRayNormal(screen));
     private MachinePart? Pick(Vector2 screen)
     {
         MachinePart? closest = null;
@@ -634,7 +638,7 @@ public partial class Workshop : Node3D
     private async Task ClickAsync(Vector2 screen)
     {
         if (_linkSource is not null) { ChooseConnectionTarget(Pick(screen)); return; }
-        if (_tool is null && _rotationGizmo.Begin(_camera, screen))
+        if (_tool is null && _rotationGizmo.Begin(_camera, screen, _selected is { } held ? Lowest(held) : 0f))
         {
             _dragging = _lifting = _orbiting = false;
             _status.Text = _rotationGizmo.ResizeMode ? "Drag a square to stretch. Shift snaps; Escape cancels." : _rotationGizmo.MoveMode ? "Drag an arrow. Shift aligns to 0.1; Escape cancels." : "Drag to rotate. Shift snaps; Escape cancels.";
@@ -642,10 +646,10 @@ public partial class Workshop : Node3D
         }
         if (_tool is not null)
         {
-            if (Remaining(_tool.Value).Exhausted) return;
-            if (WorkPoint(screen, _buildView ? (float)_depth.Value : (float)_placementHeight.Value) is not { } at || !PlacementInside(at))
+            if (Remaining(_tool.Value).Exhausted) { Refuse("There are no more of these parts to place."); return; }
+            if (PointerPlacement(_tool.Value, screen) is not { } composed)
             { Refuse(WorkshopBenchPlacement.RefusalMessage(PlacementRefusal.OutsideBench)); return; }
-            await PlaceAsync(_tool.Value, PlacementPose(_tool.Value, at), _preview?.Dimensions);
+            await PlaceAsync(_tool.Value, composed, _preview?.Dimensions);
         }
         else
         {
@@ -655,8 +659,7 @@ public partial class Workshop : Node3D
                 _dragging = true;
                 _dragMoved = false;
                 _dragPressScreen = screen;
-                _dragStartPosition = _selected.Position;
-                _grabOffset = WorkPoint(screen, _buildView ? _selected.Position.Z : _selected.Position.Y) is { } grabbed ? _selected.Position - grabbed : Vector3.Zero;
+                GrabSelected(_selected, screen);
                 _depth = new(_selected.Position.Z);
                 ChangeDepth(0);
             }
