@@ -250,14 +250,10 @@ public sealed partial class BrowserWorkshopClient
         // A UI channel outlives worlds, so its installation is known by cadence alone.
         if (_schedule is not { } active || (ui ? cadence.Value > active.Revision.Value
             : PrecedesCommit(active, cadence, sample.World, sample.Generation)))
-        {
-            Diagnostics.Capture(() => new WorkshopAnimationDiagnostic(cadence, kind, sample));
             return;
-        }
         if (sample.Target == _core.UiCurves.Hint.AnimationTarget) ReceiveHintSample(sample, kind);
         else if (sample.Target == _core.UiCurves.Goal.AnimationTarget) ReceiveGoalSample(sample, kind, active);
         else ReceiveDeclaredSample(sample, kind, active);
-        Diagnostics.Capture(() => new WorkshopAnimationDiagnostic(cadence, kind, sample));
         // The JS ACK lease releases after this callback returns; next presentation pumps the next owner.
     }
     /// <summary>The presentation clock's one observation. Only <see cref="TryPresent"/> makes it, once for each display frame, and uses it

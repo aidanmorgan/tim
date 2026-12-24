@@ -551,20 +551,18 @@ table DerivationObservation {
 table DeferralObservation { cause:uint32; count:uint64; }
 table DebtObservation { tick:uint64; }
 table TickFailureObservation { outcome:uint32; reason:uint32; fault:uint32; }
-table TransferObservation { response:[uint8] (required); }
 table TraceSampleObservation { record:[uint8] (required); }
 table CaptureObservation {
     kind:uint32; stage:uint32; identity:uint64; epoch:uint64; cadence:uint32; physical:uint32; revision:uint64;
     end:uint32; status:uint32; expected_count:int32; count:int32; chunk:int32; chunks:int32; first:int32;
     scene:uint64 = null; session:[uint8] (required); samples:[TraceSampleObservation] (required); milliseconds:[double] (required);
 }
-enum ObservationPayload: uint8 { None, Fault, Recalibration, RejectedClock, LateRenewal, WideOffset, Derivation, Deferral, Debt, TickFailure, Transfer, Capture }
+enum ObservationPayload: uint8 { None, Fault, Recalibration, RejectedClock, LateRenewal, WideOffset, Derivation, Deferral, Debt, TickFailure, Capture }
 table DiagnosticObservation {
     kind:ObservationPayload;
     fault:FaultObservation; recalibration:RecalibrationObservation; rejected_clock:RejectedClockObservation;
     late_renewal:LateRenewalObservation; wide_offset:WideOffsetObservation; derivation:DerivationObservation;
-    deferral:DeferralObservation; debt:DebtObservation; tick_failure:TickFailureObservation;
-    transfer:TransferObservation; capture:CaptureObservation;
+    deferral:DeferralObservation; debt:DebtObservation; tick_failure:TickFailureObservation; capture:CaptureObservation;
 }
 table WorkshopObservationBatch {
     session:[uint8] (required); role:uint32; records:[DiagnosticObservation] (required); incomplete:string;

@@ -1393,7 +1393,7 @@ public sealed class WorkerHostStartupTests
         Assert.Null(journal.Incomplete);
         journal.Fault(FaultSite.WorkerEnvelope,
             new WorkerEnvelopeRejectedException(WorkerEnvelopeRejection.UnknownEnvelope, ["another"]));
-        Assert.Equal(2, journal.Count);
+        Assert.Equal(2, journal.Snapshot().Length);
         Assert.Equal(first, journal.Snapshot()[0]);
         Assert.Null(journal.Incomplete);
     }

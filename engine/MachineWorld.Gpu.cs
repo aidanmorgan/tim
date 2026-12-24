@@ -19,8 +19,6 @@ public partial class MachineWorld
     private bool _workshopPending;
     private bool _workshopRemoved;
     private ulong _workshopOperation;
-    private ulong _workshopWriteFrame;
-    private uint _workshopPositionWrites;
     private WorkshopPresentationSample _workshopPresentation;
     /// <summary>The newest sample presented while an edit waited for its answer: its parts are installed only with the answer.</summary>
     private WorkshopPresentationSample? _editPresentation;
@@ -65,6 +63,9 @@ public partial class MachineWorld
     /// <summary>The belts to draw. They change only with the parts they join: when an authored installation places the parts, and with each
     /// pose sample applied to them.</summary>
     public System.Collections.Generic.IReadOnlyList<CuriousContraptions.Abstractions.MechanicalLinkGeometry> MechanicalFrames { get; private set; } = [];
+
+    /// <summary>The world that the last presented sample shows.</summary>
+    internal SimulationEpoch ShownEpoch => _workshopPresentation.Evidence.WorldEpoch;
 
     public Task InitializeWorkshop() => InitializeWorkshop(async () => await BrowserWorkshopClient.Create(Core, Bundle));
 
@@ -279,29 +280,6 @@ public partial class MachineWorld
         WorkshopFault = $"The GPU simulation stopped: {reason}. {recovery}";
     }
 
-    /// <summary>The presentation telemetry's body: the puzzle's declared interaction body when it names one (Sensors §3, Capture
-    /// Target Selection); otherwise the lowest-identity body that a compiled residence sensor or planar guide admits; no body (zero)
-    /// while there is none. A class no selector names gives a body no part in it, and collision geometry never decides it.</summary>
-    internal static GpuBodyId TelemetryBody(WorkshopPuzzle puzzle, IPhysicsSceneDeclaration physics)
-    {
-        ArgumentNullException.ThrowIfNull(physics);
-        if (puzzle.InteractionTarget != default) return puzzle.InteractionTarget;
-        var tracked = default(GpuBodyId);
-        foreach (var body in physics.Bodies)
-            if ((tracked == default || body.Id.Value < tracked.Value) && SelectedByCapture(physics, body)) tracked = body.Id;
-        return tracked;
-    }
-
-    private static bool SelectedByCapture(IPhysicsSceneDeclaration physics, in RigidBodyDeclaration body)
-    {
-        if (body.Motion != RigidMotionKind.Dynamic) return false;
-        foreach (var sensor in physics.Sensors)
-            if (sensor.Targets.Contains(body.Id, body.Classes)) return true;
-        foreach (var guide in physics.Guides)
-            if (guide.Targets.Contains(body.Id, body.Classes)) return true;
-        return false;
-    }
-
     private void PresentWorkshopRead()
     {
         if (_workshopClient is null || _workshopRemoved) return;
@@ -331,19 +309,14 @@ public partial class MachineWorld
             _editPresentation = null;
             if (selected)
             {
-                var writes = _physicalPresentation.Apply(_parts, GlobalTransform, presentation.Bodies);
+                _physicalPresentation.Apply(_parts, GlobalTransform, presentation.Bodies);
                 _workshopPresentation = presentation;
                 DisplaySimulationTime = presentation.SimulationTime.Time;
                 MechanicalFrames = _workshopClient.MechanicalFrames(presentation);
-                var writeFrame = Engine.GetProcessFrames();
-                if (writeFrame != _workshopWriteFrame) { _workshopWriteFrame = writeFrame; _workshopPositionWrites = 0; }
-                _workshopPositionWrites = checked(_workshopPositionWrites + writes);
             }
-            var frame = Engine.GetProcessFrames();
             foreach (var part in _parts)
                 if (_workshopClient.TryDeclaredFrame(_workshopPresentation, part.AuthoredId, out var declared))
                     foreach (var property in declared) part.ApplyDeclaredProperty(property.Binding, property.Value);
-            RecordTelemetry(_workshopClient, presentation, selected, frame);
         }
         catch (Exception error)
         {
@@ -352,18 +325,6 @@ public partial class MachineWorld
             if (TransportRetired) Diagnostics.AfterRetirement(FaultSite.Presentation, error);
             else Diagnostics.Fault(FaultSite.Presentation, error);
         }
-    }
-
-    /// <summary>Telemetry follows the puzzle's interaction body, else the lowest-identity body a capture selector admits.</summary>
-    private void RecordTelemetry(IWorkshopClient client, WorkshopPresentationSample presentation, bool selected, ulong frame)
-    {
-        var tracked = TelemetryBody(Construction.Puzzle, _installedPhysics);
-        var followed = _parts.FirstOrDefault(part => part.AuthoredId == tracked);
-        var position = followed?.Position ?? Vector3.Zero;
-        var rotation = followed?.Quaternion ?? Quaternion.Identity;
-        client.RecordPresentation(presentation, selected, new(frame,
-            frame == _workshopWriteFrame ? _workshopPositionWrites : 0u, checked((uint)_parts.Count), DisplaySimulationTime,
-            position.X, position.Y, position.Z, rotation.X, rotation.Y, rotation.Z, rotation.W));
     }
 
     private void ApplyPublishedWorkshopRead(WorkshopResponse response)

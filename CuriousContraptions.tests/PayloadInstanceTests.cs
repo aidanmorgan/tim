@@ -95,39 +95,6 @@ public sealed class PayloadInstanceTests
         Assert.All(scene.Sensors.ToArray(), s => Assert.Equal(receiver.Id, s.Frame));
     }
 
-    // Presentation telemetry follows the puzzle's interaction body when it names one; otherwise the lowest-identity body that a
-    // compiled capture selector admits, whatever the instance order; and no body (zero) without one. Failure: telemetry follows a
-    // body only because it carries some class (a class no selector names), or ignores the declared interaction body.
-    [Fact]
-    public void TelemetryFollowsTheInteractionBodyOrTheLowestSelectedBody()
-    {
-        var receiver = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("basket"), new(5), 0, 1, 0, 0, 0, 0, 1);
-        var domino = PlacedParts.Domino(new(2), 3, .1f, 0, 0, 0, 0, 1);
-        var bowling = Place(new PartId("bowling"), 7, -2, 3, 0);
-        var ball = Place(new PartId("ball"), 3, 2, 3, 0);
-        GpuBodyId Telemetry(WorkshopPuzzle puzzle, params IWorkshopInstance[] parts) => MachineWorld.TelemetryBody(puzzle,
-            WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, Free(parts), new(1, 2)));
-
-        Assert.Equal(new GpuBodyId(3), Telemetry(default, bowling, domino, ball, receiver));
-        Assert.Equal(new GpuBodyId(7), Telemetry(default, domino, bowling, receiver));
-        Assert.Equal(default, Telemetry(default, domino, receiver));
-        Assert.Equal(default, Telemetry(default, bowling, ball)); // no selector names their class
-        Assert.Equal(new GpuBodyId(7), Telemetry(default(WorkshopPuzzle) with { InteractionTarget = new(7) }, ball, bowling, receiver));
-
-        // A Ball whose only class no selector names is not followed, though it has the lowest identity and a class.
-        var source = TestBundle.Entry(new PartId("ball"));
-        var unselected = source with
-        {
-            Metadata = source.Metadata with { Id = "unselected_ball", PaletteOrder = 954 },
-            Mechanical = source.Mechanical! with { TargetClasses = [new CuriousContraptions.Abstractions.TargetClassId("unselected-class")] }
-        };
-        using var physics = DeclaredPhysics.Scoped([unselected]);
-        using var ports = DeclaredPorts.Scoped(TestBundle.Ports.Extend([(new(unselected.Metadata.Id), unselected.Ports)]));
-        var lowest = Place(new PartId(unselected.Metadata.Id), 1, 4, 3, 0);
-        Assert.Equal(new GpuBodyId(3), Telemetry(default, lowest, ball, receiver));
-        Assert.Equal(default, Telemetry(default, lowest, domino, receiver));
-    }
-
     // Control: class membership excludes a Domino even though it is dynamic.
     [Fact]
     public void AReceiverPolicyExcludesNonPayloadBodiesWithoutAllocatingPairState()

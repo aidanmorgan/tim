@@ -49,6 +49,7 @@ Zero Godot instances or managed heap references cross worker boundaries; every m
 ## 3. Demand-Grown Storage, Leases & Credits
 
 - **Demand-Grown Capacity:** Transport pools, requests, command results, queries, occurrences (`32` default), pose slots, and animation batches start at category defaults and grow geometrically at `75%` watermarks from actual demand (never worst-case fixed limits; data and control pools never borrow across categories).
+- **Session Records:** A list that goes on for as long as the page is open has a fixed store. The diagnostics journal keeps the newest `128` records of each kind, in the page and in each worker, and the page keeps the newest `128` command receipts. A reader gets the entries after its cursor that are still kept, and the count of those that are not. Nothing is recorded per tick, animation sample or display frame. The authored scene of a recorded Run is kept for as long as that Run's capture.
 - **Command Lease & Credit Ledger:** Tracks `(edge, session, nonreused BufferId, sequence, bytes, category, phase)` for reliable commands and query transfers. Recipients return exact `Credit` allocations (zero padding, no reverse-edge credit) ahead of new sends; reliable result/event storage reserves **before** physical commit. Transport arrival never frees a semantic command lease before C# validates complete identity/payload admission.
 
 ---

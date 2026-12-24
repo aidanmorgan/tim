@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using CuriousContraptions.Abstractions;
 
 namespace CuriousContraptions.Gpu;
@@ -7,7 +8,8 @@ namespace CuriousContraptions.Gpu;
 public readonly record struct WorkshopObservationCursor(RuntimeSessionId Session, ulong Value);
 public readonly record struct WorkshopCommandReceipt(WorkshopObservationOrdinal Ordinal, RuntimeSessionId Session,
     CommandSequence Sequence, WorkshopCommandKind Kind, WorkshopCommandResult Result, bool AppliedToPresentation);
-public readonly record struct WorkshopObservationResult<T>(WorkshopObservationRefusal Refusal, T? Value);
+/// <summary>An answer of the port. <paramref name="Dropped"/> counts the entries after the reader's cursor that are no longer kept.</summary>
+public readonly record struct WorkshopObservationResult<T>(WorkshopObservationRefusal Refusal, T? Value, ulong Dropped = 0);
 public readonly record struct WorkshopObservationTerminal(string Detail);
 public readonly record struct WorkshopAuthoredScene(CompiledSceneId Scene, WorkshopCommand Command, WorkshopConstruction Construction);
 
@@ -30,8 +32,8 @@ internal sealed class WorkshopObservation : IWorkshopObservation
 {
     private readonly IWorkshopDiagnostics _diagnostics;
     private readonly ICoreServices _core;
-    private readonly List<WorkshopCommandReceipt> _receipts = new(32);
-    private readonly HashSet<CommandSequence> _received = new(32);
+    private readonly NewestRecords<WorkshopCommandReceipt> _receipts = new();
+    private ulong _newestReceipt;
     private readonly Dictionary<ulong, int> _events = new(4);
     private Func<int>? _openEvents;
     private Func<int, SimulationEpoch, byte[]>? _readEvents;
@@ -40,7 +42,8 @@ internal sealed class WorkshopObservation : IWorkshopObservation
     private WorkshopResponse? _committed;
     private readonly Dictionary<CompiledSceneId, WorkshopAuthoredScene> _authored = new();
     private readonly HashSet<CompiledSceneId> _pendingScenes = new();
-    private readonly HashSet<CompiledSceneId> _captureScenes = new();
+    /// <summary>The scene of each Run whose capture is still to come or still kept, oldest first.</summary>
+    private readonly Queue<CompiledSceneId> _captureScenes = new();
     private readonly Dictionary<CommandSequence, CompiledSceneId> _pendingRuns = new();
     private CompiledSceneId? _activeScene;
     private SimulationEpoch _epoch;
@@ -52,6 +55,7 @@ internal sealed class WorkshopObservation : IWorkshopObservation
     {
         session.Validate(); _core = core; Session = session; _diagnostics = diagnostics;
         diagnostics.BecameIncomplete += Retire;
+        diagnostics.Dropped += ReleaseCaptureScene;
         if (diagnostics.Incomplete is { } detail) Retire(detail);
     }
 
@@ -100,6 +104,14 @@ internal sealed class WorkshopObservation : IWorkshopObservation
         ReleaseUnusedScenes();
     }
 
+    /// <summary>A Run's last record that names its scene is the beginning of its step times. When that one has gone, so may the scene, and
+    /// with it those of earlier Runs.</summary>
+    private void ReleaseCaptureScene(WorkshopDiagnostic dropped)
+    {
+        if (dropped is not WorkshopCaptureDiagnostic { Kind: WorkshopCaptureKind.Timing, Scene: { } scene } || !_captureScenes.Contains(scene)) return;
+        while (_captureScenes.Dequeue() != scene) { }
+    }
+
     private void ReleaseUnusedScenes()
     {
         foreach (var entry in _authored)
@@ -122,8 +134,9 @@ internal sealed class WorkshopObservation : IWorkshopObservation
         if (Terminal is not null) return;
         try
         {
-            if (!_received.Add(command.Sequence)) return;
-            _receipts.Add(new(new((ulong)_receipts.Count + 1), Session, command.Sequence, command.Kind, response.Result, applicable));
+            foreach (var kept in _receipts.After(0)) if (kept.Entry.Sequence == command.Sequence) return;
+            var ordinal = ++_newestReceipt;
+            _receipts.Add(ordinal, new(new(ordinal), Session, command.Sequence, command.Kind, response.Result, applicable), out _);
         }
         catch (OutOfMemoryException error)
         {
@@ -144,7 +157,7 @@ internal sealed class WorkshopObservation : IWorkshopObservation
                     Retire("Run installation has no original authored scene association.");
                     return;
                 }
-                _captureScenes.Add(captureScene);
+                _captureScenes.Enqueue(captureScene);
             }
             catch (OutOfMemoryException error)
             {
@@ -170,17 +183,15 @@ internal sealed class WorkshopObservation : IWorkshopObservation
     {
         var refusal = Validate(session);
         if (refusal != WorkshopObservationRefusal.None) return new(refusal, null);
-        if (after.Value > (ulong)_diagnostics.Count) return new(WorkshopObservationRefusal.InvalidCursor, null);
-        var records = _diagnostics.Since((int)after.Value);
-        foreach (var record in records)
-            if (record is WorkshopCaptureDiagnostic capture && (capture.Session != Session || capture.Scene is { } scene && !_authored.ContainsKey(scene)))
+        if (after.Value > _diagnostics.Newest.Value) return new(WorkshopObservationRefusal.InvalidCursor, null);
+        var receipts = _diagnostics.Since(after);
+        foreach (var receipt in receipts)
+            if (receipt.Record is WorkshopCaptureDiagnostic capture && (capture.Session != Session || capture.Scene is { } scene && !_authored.ContainsKey(scene)))
             {
                 Retire("Capture has no original authored scene association.");
                 return new(WorkshopObservationRefusal.NotCommitted, null);
             }
-        var receipts = new WorkshopDiagnosticReceipt[records.Length];
-        for (var i = 0; i < records.Length; i++) receipts[i] = new(new(after.Value + (ulong)i + 1), records[i]);
-        return new(WorkshopObservationRefusal.None, receipts);
+        return new(WorkshopObservationRefusal.None, receipts, _diagnostics.Newest.Value - after.Value - (ulong)receipts.Length);
     }
 
     public WorkshopObservationResult<WorkshopResponse> Query(RuntimeSessionId session, WorkshopObservationQuery query)
@@ -196,8 +207,9 @@ internal sealed class WorkshopObservation : IWorkshopObservation
     {
         var refusal = Validate(session);
         if (refusal != WorkshopObservationRefusal.None) return new(refusal, null);
-        if (after.Value > (ulong)_receipts.Count) return new(WorkshopObservationRefusal.InvalidCursor, null);
-        return new(WorkshopObservationRefusal.None, _receipts.GetRange((int)after.Value, _receipts.Count - (int)after.Value).ToArray());
+        if (after.Value > _newestReceipt) return new(WorkshopObservationRefusal.InvalidCursor, null);
+        WorkshopCommandReceipt[] receipts = [.. _receipts.After(after.Value).Select(kept => kept.Entry)];
+        return new(WorkshopObservationRefusal.None, receipts, _newestReceipt - after.Value - (ulong)receipts.Length);
     }
 
     public WorkshopObservationResult<WorkshopObservationCursor> OpenEvents(RuntimeSessionId session)
@@ -235,6 +247,7 @@ internal sealed class WorkshopObservation : IWorkshopObservation
         if (_terminal is not null) return;
         _terminal = new(detail);
         _diagnostics.BecameIncomplete -= Retire;
+        _diagnostics.Dropped -= ReleaseCaptureScene;
         foreach (var transport in _events.Values)
         {
             try { _closeEvents!(transport); }
