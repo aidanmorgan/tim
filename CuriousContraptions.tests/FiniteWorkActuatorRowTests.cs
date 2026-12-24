@@ -528,8 +528,8 @@ public sealed class FiniteWorkActuatorRowTests
             Mapping = PresentationValueMapping.StateValues, From = 0f, To = 1f, FiniteWorkValues = new(0f, 1f, 2f, 3f, 4f, 5f) };
         CompiledPresentationTrack[] tracks =
         [
-            new(new(WorkshopDeclaredPresentation.TargetBase), frame, 0, fraction, default, 0f, Store: store),
-            new(new(WorkshopDeclaredPresentation.TargetBase + 1), frame, 1, availability, default, 0f, FiniteWork: actuator, Store: store)
+            new(new(CuriousContraptions.Presentation.AnimationTargets.DeclaredBase), frame, 0, fraction, default, 0f, Store: store),
+            new(new(CuriousContraptions.Presentation.AnimationTargets.DeclaredBase + 1), frame, 1, availability, default, 0f, FiniteWork: actuator, Store: store)
         ];
         var settings = WorkshopCadenceSettings.Default();
         var compiled = RuntimeTestServices.Core.CreateScene(new(1), new(1), settings, world.Scene,

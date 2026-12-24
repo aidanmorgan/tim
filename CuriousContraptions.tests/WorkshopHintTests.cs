@@ -226,8 +226,11 @@ public sealed class WorkshopHintTests(NativeSceneFixture godot) : IAsyncDisposab
             Assert.Equal(new Color(.2f, .4f, .6f, .5f), label.Modulate);
             new WorkshopUiBinding(RuntimeTestServices.Core.UiCurves, WorkshopUiTarget.Hint, label).ApplyNeutral();
             Assert.Equal(new Color(.2f, .4f, .6f, 1), label.Modulate);
-            Assert.Equal(new AnimationTargetId(1), RuntimeTestServices.Core.UiCurves.Hint.AnimationTarget);
-            Assert.Equal(new AnimationTargetId(ulong.MaxValue), RuntimeTestServices.Core.UiCurves.Goal.AnimationTarget);
+            // Every UI target is its own, below the parts' range: the Animation worker takes any target from there up for a part's.
+            var targets = Enum.GetValues<WorkshopUiTarget>().Where(target => target != WorkshopUiTarget.None)
+                .Select(target => RuntimeTestServices.Core.UiCurves.CurveFor(target).AnimationTarget).ToArray();
+            Assert.Equal(targets.Length, targets.Distinct().Count());
+            Assert.All(targets, target => Assert.True(target.Value < RuntimeTestServices.Core.Presentation.TargetBase));
             Assert.Throws<ArgumentException>(() => (RuntimeTestServices.Core.UiCurves.Hint with { Duration = (float)0 }).Validate());
             Assert.Throws<ArgumentException>(() => (RuntimeTestServices.Core.UiCurves.Goal with { Neutral = (float)1.5 }).Validate());
             Assert.Throws<ArgumentException>(() => (RuntimeTestServices.Core.UiCurves.Goal with { Target = WorkshopUiTarget.None }).Validate());
@@ -333,6 +336,20 @@ public sealed class WorkshopHintTests(NativeSceneFixture godot) : IAsyncDisposab
     }
 
     [Fact]
+    public void SolvedStandsClearOfTheLevelPicker()
+    {
+        var scene = Scene();
+        try
+        {
+            // Defect: SOLVED drawn across the picker's right edge, where the lesson's name and the words cover each other.
+            var picker = Control<OptionButton>(scene, WorkshopUiControl.LevelPicker);
+            var solved = Control<Label>(scene, WorkshopUiControl.Solved);
+            Assert.True(solved.Position.X > picker.Position.X + picker.Size.X);
+        }
+        finally { Release(scene); }
+    }
+
+    [Fact]
     public void ClickingTheLevelPickerLeavesKeyboardFocusWithTheWorkshopShortcuts()
     {
         // A focused OptionButton consumes Space (ui_accept) before Workshop._UnhandledInput, so Run/Reset would never fire.
@@ -388,7 +405,7 @@ public sealed class WorkshopHintTests(NativeSceneFixture godot) : IAsyncDisposab
             if (LeaseBusy) { Queued = kind; return; } // The real client queues behind the single lease; it never throws here.
             if (kind is AnimationControlKind.Hide or AnimationControlKind.Reveal) Next = null;
         }
-        public bool TryUiFrame(ulong frame, WorkshopPresentationSample physical, WorkshopUiTarget target, out AnimationOpacity opacity)
+        public bool TryUiFrame(WorkshopPresentationSample physical, WorkshopUiTarget target, out AnimationOpacity opacity)
         {
             var sample = target == WorkshopUiTarget.Goal ? Goal : Next;
             if (Disposed || sample is not { } value) { opacity = default; return false; }
@@ -406,9 +423,9 @@ public sealed class WorkshopHintTests(NativeSceneFixture godot) : IAsyncDisposab
             Epoch = new(Epoch.Value + 1);
             return Task.FromResult(new WorkshopDelivery(Response(WorkshopSimulationPhase.Building), true));
         }
-        public System.Collections.Generic.IReadOnlyList<CuriousContraptions.Abstractions.MechanicalLinkGeometry> MechanicalFrames(ulong frame, WorkshopPresentationSample physical) => [];
+        public System.Collections.Generic.IReadOnlyList<CuriousContraptions.Abstractions.MechanicalLinkGeometry> MechanicalFrames(WorkshopPresentationSample physical) => [];
         public void SetDeclaredVisible(GpuBodyId owner, bool visible) { }
-        public bool TryDeclaredFrame(ulong frame, WorkshopPresentationSample physical, GpuBodyId owner, out System.Collections.Generic.IReadOnlyList<DeclaredPresentationSample> samples) { samples = System.Array.Empty<DeclaredPresentationSample>(); return false; }
+        public bool TryDeclaredFrame(WorkshopPresentationSample physical, GpuBodyId owner, out System.Collections.Generic.IReadOnlyList<DeclaredPresentationSample> samples) { samples = System.Array.Empty<DeclaredPresentationSample>(); return false; }
         public System.Collections.Generic.IReadOnlyList<DeclaredPresentationSample> FirstCommittedSamples(GpuBodyId owner) => System.Array.Empty<DeclaredPresentationSample>();
         public Task<WorkshopDelivery> CancelPending() => throw new InvalidOperationException("No command is pending.");
         public ValueTask DisposeAsync() { Disposed = true; Next = null; return ValueTask.CompletedTask; }

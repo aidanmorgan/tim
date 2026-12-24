@@ -22,6 +22,8 @@ public partial class MachineWorld
     private ulong _workshopWriteFrame;
     private uint _workshopPositionWrites;
     private WorkshopPresentationSample _workshopPresentation;
+    /// <summary>The newest sample presented while an edit waited for its answer: its parts are installed only with the answer.</summary>
+    private WorkshopPresentationSample? _editPresentation;
     public WorkshopPhase WorkshopPhase { get; private set; } = WorkshopPhase.Uninitialized;
     public WorkshopConstruction Construction { get; private set; } = new(new(1), WorkshopCadenceSettings.Default(), WorkshopInstances.Empty);
     public WorkshopRead WorkshopRead { get; private set; }
@@ -58,11 +60,11 @@ public partial class MachineWorld
     {
         opacity = default;
         return _workshopClient is not null && !TransportRetired &&
-            _workshopClient.TryUiFrame(Engine.GetProcessFrames(), _workshopPresentation, target, out opacity);
+            _workshopClient.TryUiFrame(_workshopPresentation, target, out opacity);
     }
-    public System.Collections.Generic.IReadOnlyList<CuriousContraptions.Abstractions.MechanicalLinkGeometry> MechanicalFrames() =>
-        _workshopClient is not null && !TransportRetired
-            ? _workshopClient.MechanicalFrames(Engine.GetProcessFrames(), _workshopPresentation) : [];
+    /// <summary>The belts to draw. They change only with the parts they join: when an authored installation places the parts, and with each
+    /// pose sample applied to them.</summary>
+    public System.Collections.Generic.IReadOnlyList<CuriousContraptions.Abstractions.MechanicalLinkGeometry> MechanicalFrames { get; private set; } = [];
 
     public Task InitializeWorkshop() => InitializeWorkshop(async () => await BrowserWorkshopClient.Create(Core, Bundle));
 
@@ -297,10 +299,18 @@ public partial class MachineWorld
 
     private void PresentWorkshopRead()
     {
-        if (_workshopClient is null || _workshopRemoved ||
-            (_workshopPending && WorkshopPhase == WorkshopPhase.Admitting)) return;
+        if (_workshopClient is null || _workshopRemoved) return;
+        var editing = _workshopPending && WorkshopPhase == WorkshopPhase.Admitting;
+        // The edit reports the retirement of its own transport.
+        if (editing && TransportRetired) return;
         try
         {
+            // An edit's wait holds the read, the poses and the belts with them, not the display frame: the hint still fades.
+            if (editing)
+            {
+                if (_workshopClient.TryPresent(Engine.GetProcessFrames(), out var early)) _editPresentation = early;
+                return;
+            }
             if (_workshopClient.TryRead(out var response))
             {
                 if (response.Read.Epoch != _workshopClient.Epoch || response.Read.Epoch.Value < WorkshopRead.Epoch.Value ||
@@ -311,18 +321,22 @@ public partial class MachineWorld
             }
             foreach (var part in _parts) _workshopClient.SetDeclaredVisible(part.AuthoredId, part.IsVisibleInTree());
             var selected = _workshopClient.TryPresent(Engine.GetProcessFrames(), out var presentation);
+            if (!selected && _editPresentation is { } held && held.Evidence.WorldEpoch == _workshopClient.Epoch)
+                (selected, presentation) = (true, held);
+            _editPresentation = null;
             if (selected)
             {
                 var writes = _physicalPresentation.Apply(_parts, GlobalTransform, presentation.Bodies);
                 _workshopPresentation = presentation;
                 DisplaySimulationTime = presentation.SimulationTime.Time;
+                MechanicalFrames = _workshopClient.MechanicalFrames(presentation);
                 var writeFrame = Engine.GetProcessFrames();
                 if (writeFrame != _workshopWriteFrame) { _workshopWriteFrame = writeFrame; _workshopPositionWrites = 0; }
                 _workshopPositionWrites = checked(_workshopPositionWrites + writes);
             }
             var frame = Engine.GetProcessFrames();
             foreach (var part in _parts)
-                if (_workshopClient.TryDeclaredFrame(frame, _workshopPresentation, part.AuthoredId, out var declared))
+                if (_workshopClient.TryDeclaredFrame(_workshopPresentation, part.AuthoredId, out var declared))
                     foreach (var property in declared) part.ApplyDeclaredProperty(property.Binding, property.Value);
             // Telemetry follows the puzzle's interaction body, else the lowest-identity body a capture selector admits.
             var tracked = TelemetryBody(Construction.Puzzle, _installedPhysics);
@@ -459,14 +473,16 @@ public partial class MachineWorld
         foreach (var part in _parts) part.ResetPhysicalVisuals();
     }
 
-    /// <summary>An authored installation (Construct or Reset) draws every installed part's first committed samples in the continuation
-    /// that installs it, before the next drawn frame, so no part shows the zero-input projection (ENGINE-ONE-WAY-INSTALL D8).</summary>
+    /// <summary>An authored installation (Construct or Reset) draws every installed part's first committed samples and its belts in the
+    /// continuation that installs it, before the next drawn frame, so no part shows the zero-input projection
+    /// (ENGINE-ONE-WAY-INSTALL D8).</summary>
     private void ApplyFirstCommittedSamples()
     {
         var client = _workshopClient ?? throw new InvalidOperationException("GPU worker is not ready.");
         foreach (var part in _parts)
             foreach (var sample in client.FirstCommittedSamples(part.AuthoredId))
                 part.ApplyDeclaredProperty(sample.Binding, sample.Value);
+        MechanicalFrames = client.MechanicalFrames(_workshopPresentation);
     }
 
 
