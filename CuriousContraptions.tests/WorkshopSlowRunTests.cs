@@ -283,7 +283,7 @@ public sealed class WorkshopSlowRunTests(ITestOutputHelper output)
     public async Task BeltsAndDeclaredPartsAreBackWithTheBodiesSoonAfterAPause(int pause)
     {
         foreach (var tickMilliseconds in new[] { 1, 4, 7 })
-            foreach (var frameAfterPulse in new[] { 1, 5, 10, 16 })
+            foreach (var frameAfterPulse in new[] { 0, 1, 5, 10, 16 })
             {
                 using var page = new Page(tick => (tick == 60 ? pause : tickMilliseconds) * Millisecond, frameAfterPulse * Millisecond);
                 await page.Run();

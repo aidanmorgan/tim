@@ -161,7 +161,7 @@ deferred: []
 | The line is inside a page of 412 × 915, with letters at their full size, and goes with a Pause | `PalettePlacementTests.TheSlowLineFitsAPhoneAndGoesWithAPause` |
 | Lost time travels on the wire; a negative total, or one without a run, is refused | `WireConformanceTests.LostTimeTravelsOnlyWithTheRunItBelongsTo` |
 
-**Open limit: belts and declared parts after a pause.** This is not a pass. They are evaluated in the Animation worker at its own pulse, so while a run makes good a pause they are further behind the bodies than one pulse. Measured natively over pauses of 50, 200 and 1,000 ms, ticks that cost 1, 4 and 7 ms, and frames 1, 5, 10 and 16 ms after the pulse (`BeltsAndDeclaredPartsAreBackWithTheBodiesSoonAfterAPause` writes the numbers):
+**Open limit: belts and declared parts after a pause.** This is not a pass. They are evaluated in the Animation worker at its own pulse, so while a run makes good a pause they are further behind the bodies than one pulse. Measured natively over pauses of 50, 200 and 1,000 ms, ticks that cost 1, 4 and 7 ms, and frames 0, 1, 5, 10 and 16 ms after the pulse (`BeltsAndDeclaredPartsAreBackWithTheBodiesSoonAfterAPause` writes the numbers):
 
 | Pause | Belt, worst | Declared part, worst | More than one pulse behind |
 | :-- | :-- | :-- | :-- |
@@ -174,6 +174,24 @@ Both are back within one pulse at most three pulses (50 ms) after the simulation
 What a player could see of it: on parts that stand still, only the turning of the belt's marks or a lamp is late, for a frame or two. A belt whose ends move is the visible case: its end can stand off its wheel for that long. ENGINE-ONE-TICK removes the limit (see `deferred-work.md`).
 
 **What a player sees.** A machine that is too much for the device runs slowly and smoothly to its end, with a quiet line that says so, where it used to freeze, jump and stop with "Capacity". After a pause of the device the run goes on. Not tried in a browser yet, and not on a phone.
+
+## Fault 1f: a lamp, a hint or SOLVED! can stand still
+
+**Cause.** The page kept only the newest sample of a declared part, of the hint and of the goal banner, and skipped it while its time lay ahead of the frame. When the frames come with the Animation worker's pulses, or the page's clock is a few milliseconds behind, every sample lies ahead when it is looked at, and the next one replaces it. The part then stands still for the whole run, and SOLVED! does not appear until the worker stops sending.
+
+**Fix.** Each of these channels keeps its samples in order (`ChannelSamples`). The one that is due stays shown until the next one is due. Samples wait no longer than the poses' stale limit of 50 ms.
+
+**Tests.** `AnimationChannelTests` draws one frame a pulse: 1 ms before the pulse, on it, 1 ms and 5 ms after it, each with the page's clock 8 ms behind, right and 8 ms ahead. Every frame must show a newer sample than the one before, at most one pulse old. Seen failing first for all three, with the frames on the pulse, and with the clock 8 ms behind after it.
+
+**Bound of the queue.** A channel keeps one sample that is due and those of the 50 ms before its newest: at most 4 at the 60 Hz of the Animation worker, 7 at 120 Hz. This holds without any frame, as in a hidden tab.
+
+| Row | Proof |
+| :-- | :-- |
+| A declared part, the hint and SOLVED! move in every frame | `ADeclaredPartMovesInEveryFrame`, `TheHintFadesInEveryFrame`, `SolvedAppearsInEveryFrame` |
+| After two seconds without a frame the present state is shown | `AfterATimeWithoutFramesAPartShowsItsPresentState` |
+| The lag after a pause holds with the frames on the pulse too | `WorkshopSlowRunTests.BeltsAndDeclaredPartsAreBackWithTheBodiesSoonAfterAPause` |
+
+**What a player sees.** Lamps, turning wheels, the fading hint and SOLVED! move on every device. Before, whether they did depended on when the page's frames happened to fall.
 
 ## Deferred to the lesson lane: a refused placement says nothing
 

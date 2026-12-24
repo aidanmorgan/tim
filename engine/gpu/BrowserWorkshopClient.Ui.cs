@@ -11,12 +11,11 @@ public sealed partial class BrowserWorkshopClient
     /// <summary>Bounded by construction: at most one Reveal/Hide and one Visibility per Control-fed target.</summary>
     private readonly List<UiRequest> _uiQueue = new(16);
     private ulong _hintGeneration, _hintOrdinal;
-    private WorkshopAnimationSample? _hintSample;
+    private readonly ChannelSamples _hintSamples = new(), _goalSamples = new();
     private bool _frameHintTaken;
     /// <summary>True while the last sent control hid the target; a hidden target applies no further samples.</summary>
     private bool _uiControlHidden;
     private ActivationTime? _goalRequested;
-    private WorkshopAnimationSample? _goalSample;
     private ulong _goalOrdinal;
     private bool _goalRetry, _frameGoalTaken;
 
@@ -49,7 +48,7 @@ public sealed partial class BrowserWorkshopClient
             // The generation is owned with the lease; a faulted send faults the transport rather than reviving an older clip.
             _hintGeneration = generation;
             _uiControlHidden = request.Kind == AnimationControlKind.Hide || !request.Visible;
-            if (request.Kind != AnimationControlKind.Visibility) _hintSample = null;
+            if (request.Kind != AnimationControlKind.Visibility) _hintSamples.Clear();
             SendAnimation(control, schedule);
         }
     }
@@ -64,13 +63,13 @@ public sealed partial class BrowserWorkshopClient
             if (sample.Pulse.Value <= _hintOrdinal) throw new ArgumentException("Reversed UI publication.");
             _hintOrdinal = sample.Pulse.Value;
         }
-        _hintSample = sample;
+        _hintSamples.Add(sample);
     }
     /// <summary>Story 9A.23 D8: the main thread's own event ring read (the shared reader), for the installed world's epoch.</summary>
 
     private WorkshopGoalWake? _goalWake;
     private void RetireGoalFeedback()
-    { _goalRequested = null; _goalSample = null; _goalOrdinal = 0; _goalRetry = false; _goalWake = null; }
+    { _goalRequested = null; _goalSamples.Clear(); _goalOrdinal = 0; _goalRetry = false; _goalWake = null; }
     private void RetryRejectedGoal(WorkshopAnimationControl command)
     {
         if (command.Target == _core.UiCurves.Goal.AnimationTarget && command.World == Epoch && _goalRequested is { } occurrence &&
@@ -108,7 +107,7 @@ public sealed partial class BrowserWorkshopClient
             if (sample.Pulse.Value <= _goalOrdinal) throw new ArgumentException("Reversed goal publication.");
             _goalOrdinal = sample.Pulse.Value;
         }
-        _goalSample = sample;
+        _goalSamples.Add(sample);
     }
     public bool TryUiFrame(WorkshopPresentationSample physical, WorkshopUiTarget target, out AnimationOpacity opacity)
     {
@@ -128,19 +127,19 @@ public sealed partial class BrowserWorkshopClient
     {
         opacity = default;
         if (target != WorkshopUiTarget.Hint || _uiControlHidden || _frameHintTaken ||
-            _hintSample is not { } sample || sample.AppliedAt.Value > _frameMaster.Value) return false;
-        _frameHintTaken = true; _hintSample = null;
+            !_hintSamples.TryDue(_frameMaster, out var sample)) return false;
+        _frameHintTaken = true; _hintSamples.RemoveDue();
         opacity = new(sample.Value); return true;
     }
     private bool TryUiGoalSample(WorkshopPresentationSample physical, out AnimationOpacity opacity)
     {
         opacity = default;
         if (_frameGoalTaken || physical.Evidence.WorldEpoch != Epoch || physical.FeedbackCapture is null ||
-            _goalSample is not { } sample || sample.World != Epoch || sample.AppliedAt.Value > _frameMaster.Value ||
+            !_goalSamples.TryDue(_frameMaster, out var sample) || sample.World != Epoch ||
             _goalRequested is not { } occurrence ||
             WorkshopGoalEvaluator.Occurrence(_construction.Puzzle.Goal, physical, _construction.Instances.Identities, InstalledPhysics) != occurrence)
             return false;
-        _frameGoalTaken = true; _goalSample = null;
+        _frameGoalTaken = true; _goalSamples.RemoveDue();
         opacity = new(sample.Value); return true;
     }
 }

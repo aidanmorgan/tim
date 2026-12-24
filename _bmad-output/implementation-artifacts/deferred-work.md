@@ -1028,4 +1028,4 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **source_spec:** `_bmad-output/implementation-artifacts/spec-drag-clock-hotfix.md` (known limits).
 - **summary:** a sample that is ahead of the drawn frame can be replaced before its time is shown, as happened to the belt. That is safe while animation does not run faster than presentation, and no control in `ui/` changes these rates.
 - **destination:** the slice that adds a control for either rate; it gives these channels the belt's queue.
-- **status:** open.
+- **status:** closed by play faults (Fault 1f, 24 December 2026). It was not safe at equal rates either: with the frames on the worker's pulses, or the page's clock behind, every sample was replaced before it was shown. Each channel now keeps its samples in order.
