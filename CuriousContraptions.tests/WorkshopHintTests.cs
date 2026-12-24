@@ -336,6 +336,20 @@ public sealed class WorkshopHintTests(NativeSceneFixture godot) : IAsyncDisposab
     }
 
     [Fact]
+    public void SolvedStandsClearOfTheLevelPicker()
+    {
+        var scene = Scene();
+        try
+        {
+            // Defect: SOLVED drawn across the picker's right edge, where the lesson's name and the words cover each other.
+            var picker = Control<OptionButton>(scene, WorkshopUiControl.LevelPicker);
+            var solved = Control<Label>(scene, WorkshopUiControl.Solved);
+            Assert.True(solved.Position.X > picker.Position.X + picker.Size.X);
+        }
+        finally { Release(scene); }
+    }
+
+    [Fact]
     public void ClickingTheLevelPickerLeavesKeyboardFocusWithTheWorkshopShortcuts()
     {
         // A focused OptionButton consumes Space (ui_accept) before Workshop._UnhandledInput, so Run/Reset would never fire.

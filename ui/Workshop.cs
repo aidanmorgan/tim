@@ -354,7 +354,7 @@ public partial class Workshop : Node3D
         _status.MouseFilter = Control.MouseFilterEnum.Ignore;
         _canvas.AddChild(_status);
         _success = Text("SOLVED!", 26, Mint); _success.Name = WorkshopUiControlBoundary.NodeName(WorkshopUiControl.Solved);
-        _success.Position = new(850, 30); _canvas.AddChild(_success);
+        _canvas.AddChild(_success);
         // Secondary actions live in one scrollable menu, closed by default.
         var options = Panel(new(1020, 90), new(396, 680));
         _optionsPanel = options.GetParent<Control>();
@@ -398,6 +398,7 @@ public partial class Workshop : Node3D
         _canvas.Transform = new Transform2D(0, Vector2.One * factor, 0, Vector2.Zero);
         var layout = size / factor;
         _picker.Position = new(layout.X / 2 - 175, 24);
+        _success.Position = new(_picker.Position.X + _picker.Size.X + 30, 30);
         _menuButton.Position = new(layout.X - 68, 24);
         _goalButton.Position = new(layout.X - 122, 24);
         _optionsPanel.Position = new(layout.X - 420, 94);
