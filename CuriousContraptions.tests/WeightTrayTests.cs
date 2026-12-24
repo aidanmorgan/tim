@@ -76,6 +76,43 @@ public sealed class WeightTrayTests(NativeSceneFixture godot)
         Assert.Equal(ContactLoadPhase.Underweight, await Settled(4.5f, InPan("bowling", 5, .42f, Bowling, .42f)));
     }
 
+    // T13. A 4 kg Weight standing on the rim's top presses straight down on the tray without touching the pan, and is not weighed; standing in
+    // the pan it is. Defect: a sensor that takes any upward contact with the tray as its load.
+    [Theory]
+    [InlineData(.74f, .18f, ContactLoadPhase.Empty)]
+    [InlineData(0f, Face, ContactLoadPhase.Loaded)]
+    public async Task ALoadStandingOnTheRimAloneIsNotWeighed(float x, float height, ContactLoadPhase phase)
+    {
+        var stands = Tray + new Vector3(x, height, 0);
+        await using var run = await WorkshopIntegrationHarness.Running(Circuit(2f, PlayRun.Part("weight", 5, stands, null, ("mass", 4f))));
+        var placed = run.Position(5);
+        var ever = false;
+        await run.Until(3 * PlayRun.Hz, () => { ever |= Load(run).Phase == ContactLoadPhase.Loaded; return false; });
+        Assert.Equal((phase, phase == ContactLoadPhase.Loaded), (Load(run).Phase, ever));
+        Assert.InRange(Vector3.Distance(run.Position(5), placed), 0f, .01f); // it still stands where it was put
+    }
+
+    // T14. A Pool ball dropped 3 m bounces clear of the pan for longer than the level is held, so the level comes on, goes off and comes on
+    // again to stay. A Bowling ball barely bounces and keeps it on. A Pressure plate does the same with both. Defect: a level that latches at
+    // the first touch, or one that never settles.
+    [Theory]
+    [InlineData("weight_tray", "pool_ball", .2f, true)]
+    [InlineData("weight_tray", "bowling", Bowling, false)]
+    [InlineData("pressure_plate", "pool_ball", .2f, true)]
+    [InlineData("pressure_plate", "bowling", Bowling, false)]
+    public async Task ALivelyDropSwitchesTheLevelOnOffAndOnAgain(string scale, string part, float radius, bool bounces)
+    {
+        await using var run = await PlayRun.Running(PlayRun.Part(scale, 1, Tray, null, ("minimum_mass", .3f)), InPan(part, 5, 0, radius + 3, 0));
+        List<bool> levels = [run.Switched(1)];
+        await run.Until(5 * PlayRun.Hz, () =>
+        {
+            if (run.Switched(1) != levels[^1]) levels.Add(!levels[^1]);
+            return false;
+        });
+        bool[] expected = bounces ? [false, true, false, true] : [false, true];
+        Assert.Equal(expected, levels);
+    }
+
     // T7 and T8. The lamp is lit exactly while the tray's level is on, dark before the ball lands; without a battery the tray still weighs and
     // lights the lamp, but its gate stays shut.
     [Fact]
