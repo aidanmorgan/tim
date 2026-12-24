@@ -18,9 +18,9 @@ public sealed class TrapDoorElementDeclaration : IHingeElement, ISceneGeometryEl
     private const float MomentZ = Plate * (PlateLength * PlateLength + PlateThickness * PlateThickness) / 12f + Weights * (WeightLength * WeightLength + WeightHeight * WeightHeight) / 12f + Along;
     private static readonly ParameterId Counterweight = new("counterweight");
 
-    public ElementMetadata Metadata => new("trap_door", ElementCategory.Motion, "Trap door",
+    public ElementMetadata Metadata => new(Id: "trap_door", ElementCategory.Motion, "Trap door",
         "Light balls roll across. A ball heavy enough to lift the weights tips the door and drops through, and the weights close it again.",
-        new(.851f, .62f, .196f, 1f), 120, "res://elements/TrapDoor/icon.svg", "res://elements/TrapDoor/trap_door.tscn",
+        new(.851f, .62f, .196f, 1f), 120, "res://elements/TrapDoor/icon.svg", ScenePath: "res://elements/TrapDoor/trap_door.tscn",
         [new("counterweight", ParameterUnit.Kilogram, ParameterKind.Real, 1f, 12f, 6f, [])]);
     public ElementFootprint Footprint => new(2, 1, 0, 1);
     public SimulationDomain SupportedDomains => SimulationDomain.Mechanical;

@@ -15,9 +15,9 @@ public sealed class MouseMotorElementDeclaration : IHingeElement, ISupplyElement
     private static readonly LocalSupplyNodeId Stamina = new("stamina"), Running = new("running"), Drive = new("drive");
     private static readonly CoordinateReference Wheel = new(CoordinateKind.Revolute, 0);
 
-    public ElementMetadata Metadata => new("mouse_motor", ElementCategory.Power, "Mouse motor",
+    public ElementMetadata Metadata => new(Id: "mouse_motor", ElementCategory.Power, "Mouse motor",
         "A knock on the red pad wakes the mouse, which turns the wheel for a set time. It ignores knocks while it runs, and it runs only while its stamina lasts.",
-        new(.494f, .737f, .831f, 1f), 307, "res://elements/MouseMotor/icon.svg", "res://elements/MouseMotor/mouse_motor.tscn",
+        new(.494f, .737f, .831f, 1f), 307, "res://elements/MouseMotor/icon.svg", ScenePath: "res://elements/MouseMotor/mouse_motor.tscn",
         [new("run_seconds", ParameterUnit.Second, ParameterKind.Real, .5f, 12f, 3f, []),
          new("speed", ParameterUnit.RadianPerSecond, ParameterKind.Real, 0f, 12f, 6f, []),
          new("trigger_threshold", ParameterUnit.MetrePerSecond, ParameterKind.Real, 0f, 64f, .8f, [], ParameterEditorPolicy.Clamp),

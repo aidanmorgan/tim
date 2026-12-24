@@ -17,9 +17,9 @@ public sealed class BoxingGloveElementDeclaration : ISliderElement, ISupplyEleme
     // The slider's axis is its frame's Y; this turns it to the part's +X.
     private static readonly Quaternion Axis = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, -MathF.PI / 2f);
 
-    public ElementMetadata Metadata => new("boxing_glove", ElementCategory.Power, "Boxing glove",
+    public ElementMetadata Metadata => new(Id: "boxing_glove", ElementCategory.Power, "Boxing glove",
         "One activation throws the glove out and holds it there for the cooldown; then a spring brings it home. It ignores activations until it is ready again.",
-        new(.851f, .42f, .345f, 1f), 309, "res://elements/BoxingGlove/icon.svg", "res://elements/BoxingGlove/boxing_glove.tscn",
+        new(.851f, .42f, .345f, 1f), 309, "res://elements/BoxingGlove/icon.svg", ScenePath: "res://elements/BoxingGlove/boxing_glove.tscn",
         [new("reach", ParameterUnit.Metre, ParameterKind.Real, .3f, 1.2f, .8f, []),
          new("punch_speed", ParameterUnit.MetrePerSecond, ParameterKind.Real, 2f, 8f, 3f, []),
          new("cooldown_seconds", ParameterUnit.Second, ParameterKind.Real, .3f, 5f, .6f, [])]);

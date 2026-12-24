@@ -17,9 +17,9 @@ public sealed class ReloadShuttleElementDeclaration : ISliderElement, ISupplyEle
     private static readonly CoordinateReference Pocket = new(CoordinateKind.Prismatic, 0);
     private static readonly Quaternion AxialFrame = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, -MathF.PI / 2f);
 
-    public ElementMetadata Metadata => new("reload_shuttle", ElementCategory.Motion, "Reload shuttle",
+    public ElementMetadata Metadata => new(Id: "reload_shuttle", ElementCategory.Motion, "Reload shuttle",
         "Moves one waiting ball at a time to its outlet while its supply, its advance command and its launcher-returned input are on. It waits while a ball is still at the outlet.",
-        new(.494f, .737f, .831f, 1f), 135, "res://elements/ReloadShuttle/icon.svg", "res://elements/ReloadShuttle/reload_shuttle.tscn",
+        new(.494f, .737f, .831f, 1f), 135, "res://elements/ReloadShuttle/icon.svg", ScenePath: "res://elements/ReloadShuttle/reload_shuttle.tscn",
         [new("speed", ParameterUnit.MetrePerSecond, ParameterKind.Real, .5f, 2f, 1f, []),
          new("force", ParameterUnit.Newton, ParameterKind.Real, 10f, 80f, 40f, []),
          new("minimum_mass", ParameterUnit.Kilogram, ParameterKind.Real, .1f, 1f, .1f, [])]);

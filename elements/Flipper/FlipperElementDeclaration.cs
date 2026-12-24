@@ -14,9 +14,9 @@ public sealed class FlipperElementDeclaration : IHingeElement, ISupplyElement, I
     private static readonly LocalSupplyInputId Supplied = new("supplied"), Strike = new("strike");
     private static readonly CoordinateReference Pivot = new(CoordinateKind.Revolute, 0);
 
-    public ElementMetadata Metadata => new("flipper", ElementCategory.Power, "Flipper",
+    public ElementMetadata Metadata => new(Id: "flipper", ElementCategory.Power, "Flipper",
         "A strike command throws the paddle up and holds it there. When the command or the power goes, a spring brings it back.",
-        new(.851f, .42f, .345f, 1f), 310, "res://elements/Flipper/icon.svg", "res://elements/Flipper/flipper.tscn",
+        new(.851f, .42f, .345f, 1f), 310, "res://elements/Flipper/icon.svg", ScenePath: "res://elements/Flipper/flipper.tscn",
         [new("strike_speed", ParameterUnit.RadianPerSecond, ParameterKind.Real, 2f, 8f, 5f, [])]);
     public ElementFootprint Footprint => new(2, 1, 0, 1);
     public SimulationDomain SupportedDomains => SimulationDomain.Mechanical | SimulationDomain.Electrical;
