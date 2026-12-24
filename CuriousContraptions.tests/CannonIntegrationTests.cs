@@ -110,6 +110,32 @@ public sealed class CannonIntegrationTests
         Assert.Equal(0f, h.Committed.EnergyStores[0].Energy.Value);
     }
 
+    /// <summary>A Basketball dropped into an upright cannon comes to rest in the barrel, and asking whether it is there adds little to
+    /// any tick of its last second there: about five questions a tick, each answered within the 100 points
+    /// <c>MaterialSweepTests.ABallRestingInARegionIsFoundAtOnce</c> allows. Control: the same cannon with the ball dropped beside it,
+    /// whose own colliders are all its chamber finds. Defect: searching the whole chamber surface beside the resting ball → hundreds of
+    /// thousands of points a tick, several ticks' time, which stops a Run.</summary>
+    [Fact]
+    public void ALoadedBallCostsLittleToFind()
+    {
+        var (loaded, aside) = (Drop(.3f), Drop(4f));
+        Assert.InRange(loaded.Height, aside.Height + .3f, 4f);
+        var (resting, empty) = (loaded.Points[^120..].Max(), aside.Points[^120..].Max());
+        Assert.True(resting > empty && resting <= empty + 500, $"{resting} points a tick with the ball loaded, {empty} with it aside");
+
+        static (float Height, long[] Points) Drop(float x)
+        {
+            var upright = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, MathF.PI / 2f);
+            var scene = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle,
+                new(new(1), WorkshopCadenceSettings.Default(), new(
+                    WorkshopInput.Generic(RuntimeTestServices.Bundle, new("cannon"), new(1), 0f, 1.6f, 0f, upright.X, upright.Y, upright.Z, upright.W),
+                    WorkshopInput.Generic(RuntimeTestServices.Bundle, new("ball"), new(2), x, 4f, 0f, 0f, 0f, 0f, 1f))), new(1, 2));
+            var points = new List<long>();
+            var end = SpatialQueryTests.StepFixture(scene, 360, (_, diagnostics, _) => points.Add(diagnostics.RegionPoints));
+            return (end[new GpuBodyId(2)].Position.Y, [.. points]);
+        }
+    }
+
     [Fact]
     public async Task TwoPhysicalOccupantsPresentUnavailableAndResetToEmpty()
     {

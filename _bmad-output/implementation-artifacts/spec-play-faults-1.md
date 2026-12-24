@@ -48,7 +48,18 @@ deferred: []
 
 **Cause.** The shared material sweep subdivides the first solid's whole surface before it looks at the second, so a ball resting a contact tolerance from the chamber's boundary costs milliseconds per question although the two plainly overlap.
 
-**Fix.** Test one centre point of each patch on both solids before subdividing. A point inside the other solid already proves the overlap, so no answer changes.
+**Fix.** Test one centre point of each patch on both solids before subdividing. A point inside the other solid already proves the overlap, so no answer changes. The tick's region query points join the solver diagnostics.
+
+**Tests.** Both were seen failing without the fix (509,640 points in one tick for the loaded cannon).
+
+| Row | Proof |
+| :-- | :-- |
+| A ball resting in a region is found after a few points; a ball outside is clear | `MaterialSweepTests.ABallRestingInARegionIsFoundAtOnce` |
+| A Basketball at rest in an upright cannon costs little in every tick; one dropped beside it costs nothing. On its way in, one tick still takes 6,706 points, which the next commit covers | `CannonIntegrationTests.ALoadedBallCostsLittleToFind` |
+
+**Not covered here.** A ball just clear of a region still divides the whole surface (0.25 mm from an end face: 28 million points). Its fix is the next commit.
+
+**What a player sees.** Loading a ball into the Toy cannon no longer stops the machine.
 
 ## Fault 1c: one pause ends a Run
 

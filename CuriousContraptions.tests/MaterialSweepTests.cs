@@ -51,6 +51,23 @@ public sealed class MaterialSweepTests(ITestOutputHelper output)
         Assert.Equal(MaterialQueryResult.Clear, Query(small with { Position = new(2f, 0f, 0f) }, large, distance * Vector3.UnitX));
     }
 
+    /// <summary>A ball resting in a region just clear of its end face plainly overlaps it, and the query says so after a few points,
+    /// whichever side it is asked from. Control: the same ball a centimetre outside that face is clear. Defect: searching all of the
+    /// region's surface, 0.21 mm from the ball, before looking at the ball's → thousands of points.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ABallRestingInARegionIsFoundAtOnce(bool regionFirst)
+    {
+        var region = Shape(ColliderShapeKind.Cylinder, Vector3.Zero, radius: .48f, y: .55f);
+        var resting = Shape(ColliderShapeKind.Sphere, new(0f, -.55f + .00021f + .34f, 0f), radius: .34f);
+        var outside = resting with { Position = new(0f, -.55f - .01f - .34f, 0f) };
+        var before = _queries.SweepPoints;
+        Assert.Equal(MaterialQueryResult.Intersecting, regionFirst ? Query(region, resting, Vector3.Zero) : Query(resting, region, Vector3.Zero));
+        Assert.InRange(_queries.SweepPoints - before, 1, 100);
+        Assert.Equal(MaterialQueryResult.Clear, regionFirst ? Query(region, outside, Vector3.Zero) : Query(outside, region, Vector3.Zero));
+    }
+
     [Theory]
     [InlineData(ColliderShapeKind.Sphere)]
     [InlineData(ColliderShapeKind.Box)]

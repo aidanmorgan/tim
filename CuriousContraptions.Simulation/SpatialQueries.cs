@@ -81,6 +81,7 @@ internal sealed class SpatialQueries(SpatialIndex index, MaterialQueryWorkspace 
     public void Region(ReadOnlySpan<HollowPartner> regions, QueryResults<RegionHit> results, QueryUser user)
     {
         results.Clear();
+        var measured = material.SweepPoints;
         foreach (var region in regions)
         {
             results.BeginInput();
@@ -95,6 +96,7 @@ internal sealed class SpatialQueries(SpatialIndex index, MaterialQueryWorkspace 
                 if (result != MaterialQueryResult.Clear) results.Add(new(slot, result));
             }
         }
+        Index.Diagnostics.RecordRegionSweep(material.SweepPoints - measured);
     }
 
     /// <summary>Per point, every enabled collider whose closed material contains it (its kind's signed distance at most zero; a hollow

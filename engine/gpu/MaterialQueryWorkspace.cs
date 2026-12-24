@@ -13,6 +13,9 @@ public sealed class MaterialQueryWorkspace
     public MaterialQueryResult SweepMaterial(HollowPartner moving, HollowPartner obstacle, Vector3 translation) =>
         _sweep.Sweep(moving, obstacle, translation);
 
+    /// <summary>The surface points this workspace's sweeps have measured (<see cref="MaterialSweepQuery.Measured"/>).</summary>
+    public long SweepPoints => _sweep.Measured;
+
     /// <summary>Complete material containment in a chamber region (ENGINE-CAPABILITY-INSTANCES D14), with its boundary allowance: a
     /// cylinder through its exact query; a box by the material's support along each of its six face normals, exact because a box is
     /// convex, so it holds the material exactly when it holds the material's convex hull.</summary>
