@@ -140,6 +140,16 @@ const GODOT_THREADS_ENABLED = false;
         try { Engine.unload(); } catch (cleanupError) { console.error(cleanupError); }
         displayFailureNotice(error);
     }
+    // The engine's loader never settles its init promise when a download or the .NET runtime fails: the browser only reports an
+    // unhandled rejection. So while the game is starting, an unhandled failure of the page's own code is a failed start. A failure
+    // whose stack names only other origins belongs to a browser extension and stops nothing.
+    const site = new URL('./', document.baseURI).href;
+    const ownFailure = (error: unknown) => !(error instanceof Error && error.stack?.includes('://') && !error.stack.includes(site));
+    const rejected = (event: PromiseRejectionEvent) => { if (ownFailure(event.reason)) stopIsolation(event.reason); };
+    // An error event without an error is a browser notice, such as a delayed resize report.
+    const thrown = (event: ErrorEvent) => { if (event.error && ownFailure(event.error)) stopIsolation(event.error); };
+    addEventListener('unhandledrejection', rejected);
+    addEventListener('error', thrown);
     if (!await prepareIsolation(failStartup)) return;
 
     // Published uncompressed sizes define the one download-progress path.
@@ -160,6 +170,8 @@ const GODOT_THREADS_ENABLED = false;
             await engine.start({ 'args': ['--main-pack', 'godot.pck'].concat(GODOT_CONFIG['args']) });
             requireIsolation();
             await waitForQualification();
+            removeEventListener('unhandledrejection', rejected);
+            removeEventListener('error', thrown);
             reportTimings();
             setStatusMode(StatusMode.Hidden);
         })

@@ -9,8 +9,14 @@ import { CommittedReadAdmission } from '../../tools/e2e/.enums/mirrored.js';
 import { EventRingCursor, eventDelivery } from '../event-ring-cursor.js';
 import { CommittedReadSlotReader } from '../committed-read-slot.js';
 
-await admitNativeClock();
-const runtime = await dotnet.create();
+// A rejected module evaluation raises no error event on the page, so a runtime that cannot load reports itself.
+function loadFailed(error: unknown): never {
+    self.postMessage({ failure: true, detail: 'The animation could not load. ' + String(error) });
+    self.close();
+    throw error;
+}
+await admitNativeClock().catch(loadFailed);
+const runtime = await dotnet.create().catch(loadFailed);
 interface AnimationHost {
     Reply(bytes: Uint8Array, now: number): void;
     Bootstrap(bytes: Uint8Array): void;
@@ -102,7 +108,7 @@ runtime.setModuleImports<AnimationImports>('workshopAnimation', {
         if (!qualified) { qualified = true; self.postMessage({ qualified: true }); }
     }
 });
-const exports = await runtime.getAssemblyExports<AnimationExports>(runtime.getConfig().mainAssemblyName);
+const exports = await runtime.getAssemblyExports<AnimationExports>(runtime.getConfig().mainAssemblyName).catch(loadFailed);
 host = exports.CuriousContraptions.Animation.Worker.Program;
 self.onmessage = event => {
     if (disposed) { closeUnownedPorts(event.ports); return; }

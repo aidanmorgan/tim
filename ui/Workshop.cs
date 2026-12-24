@@ -82,6 +82,14 @@ public partial class Workshop : Node3D
         get => _showStartupFailure ?? (reason => OperatingSystem.IsBrowser() ? BrowserWorkshopStartup.Fail(reason) : Task.CompletedTask);
         set => _showStartupFailure = value;
     }
+    private Func<Task>? _completeStartup;
+    /// <summary>Tells the page that the game has started, so its loading screen leaves. A native window has no such screen.</summary>
+    internal Func<Task> CompleteStartup
+    {
+        get => _completeStartup ?? (() => OperatingSystem.IsBrowser() ? BrowserWorkshopStartup.Complete() : Task.CompletedTask);
+        set => _completeStartup = value;
+    }
+    internal Func<ICoreServices> CoreProvider { get; set; } = RuntimeProviders.Core;
     internal Task Startup { get; private set; } = Task.CompletedTask;
     internal IWorkshopSaveStore SaveStore { get; set; } = new BrowserWorkshopSaveStore();
 
@@ -99,21 +107,33 @@ public partial class Workshop : Node3D
 
     private async Task ReadyAsync()
     {
-        ICoreServices core;
-        IBundleServices bundle;
-        try { core = RuntimeProviders.Core(); bundle = RuntimeProviders.Bundle(); }
+        // The one boundary of a start: whatever stops it is logged in full, and the player is told the reason.
+        try { await StartWorkshop(); }
         catch (EngineProviderException error)
         {
             RefuseStartup(error);
             await ShowStartupFailure(error.Message);
-            return;
         }
+        catch (Exception error)
+        {
+            // Without a machine there is nothing to process or draw.
+            if (World is null) ProcessMode = ProcessModeEnum.Disabled;
+            // Once diagnostics exist, StartWorkshop has recorded the failure as a fault.
+            if (Diagnostics is null) GD.PushError(error.ToString());
+            await ShowStartupFailure(error.Message);
+        }
+    }
+
+    private async Task StartWorkshop()
+    {
+        var core = CoreProvider();
+        var bundle = RuntimeProviders.Bundle();
         var diagnostics = core.CreateDiagnostics();
         _core = core; _bundle = bundle; Diagnostics = diagnostics;
-        _observation = WorkshopObservation.Begin(core, diagnostics);
         var unavailable = "INTERFACE UNAVAILABLE";
         try
         {
+            _observation = WorkshopObservation.Begin(core, diagnostics);
             World = new MachineWorld { Core = core, Bundle = bundle, Registry = new(core.Presentation, bundle), Placement = new(core.Geometry, bundle), Name = "Machine", Diagnostics = diagnostics };
             AddChild(World);
             MakeStage();
@@ -141,18 +161,21 @@ public partial class Workshop : Node3D
             await World.InitializeWorkshop(ClientFactory);
             if (_workshopUiRemoved) return;
             _gpuPending = false;
+            unavailable = "INTERFACE UNAVAILABLE";
             SetBuildUi(); RefreshPalette(); RefreshLayers();
+            // Only a built interface is a started game: until here a failure still replaces the loading screen.
+            await CompleteStartup();
         }
         catch (Exception error)
         {
-            // A Workshop that cannot start is a fault, not a refused edit.
+            // A Workshop that cannot start is a fault, not a refused edit. ReadyAsync tells the player.
             Diagnostics.Fault(FaultSite.Startup, error);
-            _observation.Retire(error.ToString());
+            _observation?.Retire(error.ToString());
             if (_workshopUiRemoved) return;
             // The labels do not exist yet when making the interface is what failed.
             if (_status is not null) _status.Text = error.Message;
             if (_state is not null) _state.Text = unavailable;
-            await ShowStartupFailure(error.Message);
+            throw;
         }
     }
 

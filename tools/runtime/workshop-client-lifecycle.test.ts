@@ -112,7 +112,7 @@ async function clientHarness(loadRuntimes = true, failAnimationConstructor = fal
     await Promise.resolve();
     assert.equal(intervals.size, 0, 'creation must not schedule managed service');
     if (!failAnimationConstructor) assert.equal(workers.length, 2, 'both runtime loads start concurrently');
-    assert.equal(timers.size, 0, 'asset loading is outside the qualification timer');
+    assert.ok([...timers.values()].every(timer => timer.delay !== 5000), 'asset loading is outside the qualification timer');
     const runtimeReady = (index: number) => workers[index].onmessage({ data: { awaitingBootstrap: true } });
     if (loadRuntimes && !failAnimationConstructor) { runtimeReady(0); runtimeReady(1); }
     const startup = () => [...timers.values()].find(timer => timer.delay === 5000);
@@ -209,6 +209,29 @@ test('duplicate activation preserves the one original timer and owner state', as
     assert.equal(h.intervals.size, 1); assert.equal([...h.intervals.values()][0], timer);
     h.tick(); assert.deepEqual(h.probes, [id]); assert.equal(h.api.status(id), WorkshopTransportState.Ready);
     h.api.dispose(id);
+});
+
+// Defect: a worker that neither reports ready nor fails leaves the player on the loading screen for ever. Correct: the start ends,
+// but not while a slow connection can still be downloading (the 37 MB of the two workers take 5 minutes at 1 Mbit/s).
+test('a worker that never reports ready ends the start after a slow download would have finished', async () => {
+    const h = await clientHarness(false);
+    h.runtimeReady(0);
+    const [stall, ...others] = h.timers.values();
+    assert.equal(others.length, 0); assert.ok(stall.delay > 5 * 60_000);
+    stall.callback();
+    await assert.rejects(h.creation, /StartupFailed: the simulation did not load/);
+    assert.ok(h.workers.every(worker => worker.terminated)); assert.equal(h.intervals.size, 0);
+});
+test('workers that both report ready leave only the qualification deadline', async () => {
+    const h = await clientHarness();
+    assert.deepEqual([...h.timers.values()].map(timer => timer.delay), [5000]);
+    h.api.dispose(1); await assert.rejects(h.creation);
+});
+for (const index of [0, 1]) test(`worker ${index} that reports a failed load rejects the start with its reason`, async () => {
+    const h = await clientHarness(false);
+    h.workers[index].onmessage({ data: { failure: true, detail: 'The runtime could not load. Error: download failed' } });
+    await assert.rejects(h.creation, /could not load.*download failed/);
+    assert.ok(h.workers.every(worker => worker.terminated));
 });
 
 test('startup timeout before worker readiness rejects creation and activation', async () => {

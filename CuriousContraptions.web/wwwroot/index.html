@@ -141,8 +141,20 @@
         <div id="status-notice" role="alert"></div>
     </div>
 
-    <script src="godot.js"></script>
-    <script type="module" src="workshop-bootstrap.js"></script>
+    <script>
+        // A start script that cannot be loaded leaves no code running to report it, so the page shows the reason in the same notice.
+        function startScriptUnavailable(script) {
+            const reason = 'The game could not start.\n' + script.getAttribute('src') + ' could not be loaded. Check the connection, then reload the page.';
+            console.error(reason);
+            document.getElementById('status-splash').style.display = 'none';
+            document.getElementById('status-progress').style.display = 'none';
+            const notice = document.getElementById('status-notice');
+            notice.textContent = reason;
+            notice.style.display = 'block';
+        }
+    </script>
+    <script src="godot.js" onerror="startScriptUnavailable(this)"></script>
+    <script type="module" src="workshop-bootstrap.js" onerror="startScriptUnavailable(this)"></script>
 </body>
 
 </html>

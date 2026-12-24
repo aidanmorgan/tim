@@ -27,7 +27,7 @@ function envelope(value: unknown): Record<string, unknown> {
 }
 
 import { admitNativeClock, nativeNow } from './native-clock.js';
-import { requireIsolation, watchIsolation, isolationQualified, stopIsolation } from './workshop-isolation.js';
+import { requireIsolation, watchIsolation, stopIsolation } from './workshop-isolation.js';
 import { createClockRing, attachClockRing, requestReply, heartbeat } from './clock-ring.js';
 // Generated const enums (schema and [MirroredToTypeScript]): their members are inlined, so this shipped module keeps no runtime import.
 import { AnimationOutputKind, NativeClockProfile, WorkshopCaptureMode, WorkshopRuntimeRole } from '../../tools/e2e/.wire/curious-contraptions/wire.js';
@@ -37,6 +37,10 @@ import { EventRingCursor, eventDelivery } from './event-ring-cursor.js';
 // The Animation output record fields this client reads, owned by WorkshopAnimationWire (WorkerAbiTests pins each one).
 const ANIMATION_OUTPUT_BYTES = 104;            // WorkshopAnimationWire.OutputBytes
 const ANIMATION_OUTPUT_KIND_OFFSET = 60;       // WorkshopAnimationWire.OutputKindOffset
+
+// Stall guard for a worker that neither reports ready nor fails. The two workers download about 37 MB uncompressed, which ten minutes
+// allows at 0.5 Mbit/s; the page has by then already downloaded the larger engine over the same connection.
+const WORKER_LOAD_STALL_MILLISECONDS = 600000;
 
 const clients = new Map<number, Client>();
 let nextClient = 1, retiredSession = false, creating = false;
@@ -199,10 +203,13 @@ export async function create(bootstrapBytes: Uint8Array, clockAbi: number[], cap
             let bootstrapStarted = false, animationBootstrapped = false;
             const animation = new Worker(new URL('./animation/worker.js', document.baseURI), { type: 'module' });
             client.animation = animation;
+            client.startup = setTimeout(() => fail(client, new Error('StartupFailed: the simulation did not load within ten minutes. Check the connection, then reload the page.')),
+                WORKER_LOAD_STALL_MILLISECONDS);
             function beginBootstrap() {
                 if (client.failure || !clients.has(client.id) || bootstrapStarted || !simulationAwaiting || !animationAwaiting) return;
                 bootstrapStarted = true;
                 // Download/runtime loading precedes qualification; the same bounded handshake starts once both can participate.
+                clearTimeout(client.startup);
                 client.startup = setTimeout(() => fail(client, new Error('StartupFailed: usable GPU and clock qualification exceeded five seconds.')), 5000);
                 const bootstrap = new Uint8Array(bootstrapBytes);
                 const postData = { bootstrap, captureMode, clockRing: client.clockRing, poseRing };
@@ -423,7 +430,7 @@ export function probe(id: number, bytes: Uint8Array) {
 }
 export function qualified(id: number) {
     const client = owner(id);
-    isolationQualified();
+    requireIsolation();
     clearTimeout(client.startup);
 }
 export function status(id: number) { return owner(id).state; }

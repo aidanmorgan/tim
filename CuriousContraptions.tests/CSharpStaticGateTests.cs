@@ -1545,6 +1545,18 @@ public sealed class CSharpStaticGateTests
     public void CiKeepsTheSameRestoreAndBuilds(string fragment) =>
         Assert.Contains(fragment, Read(".github/workflows/pages.yml"), StringComparison.Ordinal);
 
+    // A pack without a file its catalogue names cannot start for any player, so it is refused between its publish and its upload.
+    [Fact]
+    public void ThePublishedPackIsCheckedBeforeItIsUploaded()
+    {
+        var workflow = Read(".github/workflows/pages.yml");
+        int At(string line) => Assert.Single(Regex.Matches(workflow, "^ +" + Regex.Escape(line) + "$", RegexOptions.Multiline)).Index;
+        var publish = At("run: dotnet publish CuriousContraptions.web -c Release --nologo -p:PlaytestDiagnostics=false");
+        var check = At("dotnet run --project tools/BundleElements --no-build -- --check-pack CuriousContraptions.web/AppBundle/godot.pck");
+        var upload = At("- uses: actions/upload-pages-artifact@v3");
+        Assert.True(publish < check && check < upload, $"publish at {publish}, check at {check}, upload at {upload}");
+    }
+
     // Only main deploys: the Pages artifact upload and the deploy job are both conditioned on it.
     [Fact]
     public void OnlyMainDeploys()

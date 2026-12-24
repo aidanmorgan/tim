@@ -1165,6 +1165,43 @@ public sealed class WorkshopIntegrationStartupTests(NativeSceneFixture godot)
         finally { scene.Free(); godot.Engine.Iteration(); }
     }
 
+    // Defect: the page counts the game as started when its workers are ready, so an interface that then cannot be built (an unreadable
+    // icon) leaves an empty workshop with no word that it did not start. Correct: the start completes only over a built interface.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TheStartCompletesOnlyOnceTheInterfaceIsBuilt(bool interfaceFails)
+    {
+        var scene = Scene();
+        await using var harness = await WorkshopIntegrationHarness.Initialized(WorkshopCadenceSettings.Default());
+        var shown = new List<string>();
+        var partsAtCompletion = new List<int>();
+        scene.ShowStartupFailure = message => { shown.Add(message); return Task.CompletedTask; };
+        scene.CompleteStartup = () => { partsAtCompletion.Add(Descendants(scene).Count(node => node.HasMeta("part_kind"))); return Task.CompletedTask; };
+        scene.ClientFactory = () =>
+        {
+            if (interfaceFails) scene.FindChild("PartsScroll", true, false).Free();
+            return Task.FromResult<IWorkshopClient>(new WorkshopIntegrationClient(harness));
+        };
+        godot.Tree.Root.AddChild(scene);
+        try
+        {
+            await scene.Startup;
+            if (interfaceFails)
+            {
+                Assert.Empty(partsAtCompletion);
+                Assert.Single(shown);
+                Assert.True(HasLabel(scene, "INTERFACE UNAVAILABLE"));
+            }
+            else
+            {
+                Assert.Equal(scene.World.Registry.Definitions.Count, Assert.Single(partsAtCompletion));
+                Assert.Empty(shown);
+            }
+        }
+        finally { scene.Free(); godot.Engine.Iteration(); }
+    }
+
     [Theory]
     [InlineData(SimulationCadence.Hz60)]
     [InlineData(SimulationCadence.Hz120)]

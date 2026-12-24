@@ -55,7 +55,7 @@ Zero Godot instances or managed heap references cross worker boundaries; every m
 <a id="lifecycle-and-atomicity"></a>
 ## 4. Host Lifecycle State Machine & Atomicity
 
-Host modes: `Building`, `Running`, `Paused`, `Completed`, `Faulted` (Session: `Starting`, `Ready`, `Recovering`, `Renewing`, `Disposed`, `Unsupported`). Startup begins at generation `1`, revision `0`, tick `0`.
+Host modes: `Building`, `Running`, `Paused`, `Completed`, `Faulted` (Session: `Starting`, `Ready`, `Recovering`, `Renewing`, `Disposed`, `Unsupported`). Startup begins at generation `1`, revision `0`, tick `0`. The page's loading screen leaves only when the interface is built, and a failed start replaces it with the reason.
 
 | Command | Building | Running | Paused | Completed | Faulted |
 | :--- | :--- | :--- | :--- | :--- | :--- |

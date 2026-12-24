@@ -9,8 +9,14 @@ import { attachClockRing, deriveExchange, qualifyDerivation, writeDerivation, be
 import { EventRingMemory } from '../event-ring-cursor.js';
 import { CommittedReadSlotWriter, readIdentityPublication } from '../committed-read-slot.js';
 
-await admitNativeClock();
-const runtime = await dotnet.create();
+// A rejected module evaluation raises no error event on the page, so a runtime that cannot load reports itself.
+function loadFailed(error: unknown): never {
+    self.postMessage({ failure: true, detail: 'The simulation could not load. ' + String(error) });
+    self.close();
+    throw error;
+}
+await admitNativeClock().catch(loadFailed);
+const runtime = await dotnet.create().catch(loadFailed);
 let host: ManagedHost;
 let activeRequests = 0, observationPending = false;
 let animationPort: MessagePort | undefined, clockMaster: Worker | undefined;
@@ -361,7 +367,7 @@ function rejectEnvelope(keys: string[], ports: readonly MessagePort[]) {
     self.postMessage({ rejected: true, detail: host.RejectUnknownEnvelope(keys) });
 }
 
-const exports = await runtime.getAssemblyExports(runtime.getConfig().mainAssemblyName);
+const exports = await runtime.getAssemblyExports(runtime.getConfig().mainAssemblyName).catch(loadFailed);
 host = exports.CuriousContraptions.Simulation.Program;
 try {
     host.InitializeHost();
