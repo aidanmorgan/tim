@@ -197,3 +197,33 @@ Cycles, self-edges, equal-instant pulses, a level across Reset, saturation, disc
 | Diff check | exit 0 |
 
 - Not run before the commit: the full round, registration, maintainability and `tsc`. They run on the merge commit.
+
+## E12 Full round on the merge commit, and one repair after it
+
+24 December 2026. The round ran on the merge commit `df5c4fbfc85c6176d8f337c49d9517c4b5325323`, with a clean tree before and after.
+
+| Check on `df5c4fbf` | Result |
+| --- | --- |
+| Five builds | exit 0, 0 warnings |
+| Main tests | 9,324 passed |
+| E2eRunner | 378 passed |
+| BundleElements | 366 passed |
+| Coverage | 135 passed |
+| WorkerAotGuard | 17 passed |
+| **All projects** | **10,220 passed, 0 failed, 0 skipped** |
+| Registration filter | 1,265 passed, 0 failed, 0 skipped |
+| Diff check, `tsc` | exit 0 |
+| Commit hook | 162 passed, 0 skipped |
+| Maintainability | **failed, 1 violation**: `MachineWorld.PresentWorkshopRead` has complexity 29, limit 25 |
+
+**Repair.** The violation came from main: its drag hotfix grew that method, and this branch does not change it. The telemetry block moved unchanged into its own method, `RecordTelemetry`, still inside the same `try`.
+
+| Check, on the repaired code | Result |
+| --- | --- |
+| Five builds | exit 0, 0 warnings |
+| Static guard classes | 958 passed, 0 failed, 0 skipped |
+| Presentation, palette, hint, installation, link and catalogue classes | 1,033 passed, 0 failed, 0 skipped |
+| Maintainability, diff check | 0 violations, exit 0 |
+
+- The full round was not repeated after this repair.
+- Not run: browser tests, the Release worker build and the web publish.
