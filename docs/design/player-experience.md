@@ -23,7 +23,7 @@ This document says how a player connects parts, sees what is connected, changes 
 2. Points stand just outside the part's outline on the screen, each on the side where its socket is, with a thin line to the true place and the socket's declared name beside it. The middle of the part stays free: a finger there drags the part, at the default zoom of an upright phone too.
 3. A point keeps one size on the screen at every zoom. A press within half a finger's width (24 layout units) of its middle takes it. Points that would stand closer than 48 units move apart, so that their places to press do not overlap. Where the names find no room beside the points, a list of the points with their marks and names stands above the tools and does the same.
 4. Points are the first thing a selected part shows. The rings and arrows for turning and moving appear only after the player chooses Turn or Move, and the points go away while they show.
-5. The tools of a selected part (Move, Turn, Settings, Remove, and Resize where the part can be resized) have words. Where the parts list is a drawer they stand in one row directly above Run, within reach of the thumb that holds the phone.
+5. The tools of a selected part (Move, Turn, Settings, Remove, and Resize where the part can be resized) have words. Where the parts list is a drawer they stand in one row directly above Run, within reach of the thumb that holds the phone; on a page lower than 500 units they stand to the left of Run in the same row, so that they hide no part.
 
 <a id="drawing"></a>
 ### 2. Drawing a strand

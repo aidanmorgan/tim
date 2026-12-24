@@ -33,7 +33,7 @@ The row numbers are shared with 1b, so that each row has one number for both sli
 
 **Merge.** Phone-play is merged into this slice and is not published on its own. The ten contradictions below are settled in the merge commit.
 
-**Tools.** Move, Turn, Settings, Remove, each with its picture and word. A part that can be resized has Resize as a fifth. The words are 12 units high. On a drawer page they are one row directly above Run; on a wide page they stand in the parts panel where they stand today.
+**Tools.** Move, Turn, Settings, Remove, each with its picture and word. A part that can be resized has Resize as a fifth. The words are 12 units high. On a drawer page they are one row directly above Run, and on a page lower than 500 units one row to the left of Run, at its height, because above it they would hide parts of the lessons (measured for 1b); on a wide page they stand in the parts panel where they stand today.
 
 **Rings stay.** A selected part shows its rings, as today, and Turn is the pressed tool. That changes in 1b, together with the points.
 
@@ -227,7 +227,7 @@ The playtest lane's own scripts press the old buttons. That lane must hear of th
 Native scenarios on the real page scene and the real engine unless a row says Chrome. Sizes are layout units.
 
 **Tools and words**
-- **A14** On a drawer page the tools are one row directly above Run, each at least 40 high, with words; on a wide page they stand in the panel. No tool covers another control. The table "Which tools show when" holds for an unlocked and a locked part with sockets, a locked part with settings and nothing to connect (Settings shows, each value can be read and none changed), a locked part with nothing to set or connect, in Build and in Run. On a drawer page, all by touch, following the five steps above with the panel's state checked at each one:
+- **A14** On a drawer page the tools are one row directly above Run, or beside it on a page lower than 500 units, each at least 40 high, with words; on a wide page they stand in the panel. No tool covers another control. The table "Which tools show when" holds for an unlocked and a locked part with sockets, a locked part with settings and nothing to connect (Settings shows, each value can be read and none changed), a locked part with nothing to set or connect, in Build and in Run. On a drawer page, all by touch, following the five steps above with the panel's state checked at each one:
   - battery to motor; and from a **locked** Impact switch to a Delay and from the Delay to a **locked** lamp;
   - to a Set/Reset latch, where Set and Reset are both offered and Reset is chosen;
   - Cancel after step 2, and again after step 3: the machine is equal to itself, and the tool row is back;

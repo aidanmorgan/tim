@@ -48,6 +48,7 @@
         <Compile Include="ui/Workshop.cs" />
         <Compile Include="ui/WorkshopUiFailure.cs" />
         <Compile Include="ui/WorkshopRejectionWords.cs" />
+        <Compile Include="ui/BenchPoints.cs" />
         <Compile Include="ui/WorkshopGpu.cs" />
         <Compile Include="ui/WorkshopConnections.cs" />
         <Compile Include="ui/WorkshopConfiguration.cs" />
