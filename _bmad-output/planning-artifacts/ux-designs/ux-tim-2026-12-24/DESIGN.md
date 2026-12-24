@@ -48,7 +48,7 @@ Names of points use `{typography.point-name}`, so on a phone they are about 17 C
 
 ## Layout & Spacing
 
-Sizes are layout units. On a small page one unit is 1.2 CSS pixels, so a mark is 34 pixels wide and is pressed within 29 pixels of its middle: a 58 pixel target. At the default zoom of an upright phone that covers about 3 m of the bench (calculated in the review, not measured), more than most parts. So marks stand outside the part's outline and leave its middle free for dragging it.
+Sizes are layout units. On a small page one unit is 1.2 CSS pixels, so a mark is 34 pixels wide and is pressed within 29 pixels of its middle: a 58 pixel target. At the default zoom of an upright phone that covers about 3 m of the bench (calculated in the review, not measured), more than most parts. So the points of the selected part stand outside its outline and leave its middle free for dragging it. Parts stand closer together than that (median 34 units between neighbours in the lessons on an upright phone, measured in a review), so with a strand in hand every other part that fits has one mark on itself, and only the part that was chosen spreads its points.
 
 ## Elevation & Depth
 
@@ -60,7 +60,7 @@ Square, diamond, circle, hexagon: they differ without colour, and at 20 units.
 
 ## Components
 
-See the pictures: [part selected](mockups/1-part-selected-desktop.png), [wire being drawn](mockups/2-wire-being-drawn-desktop.png), [refusal](mockups/3-refusal-desktop.png), [connected machine](mockups/4-connected-machine-desktop.png), [the four kinds](mockups/5-four-kinds.png); each moment also for a [phone](mockups/1-part-selected-phone.png). The left side is a real picture of the live game, the right side is drawn over one. The pictures were made before the review: they show marks at the sockets, and one older sentence. The rules count.
+See the pictures: [part selected](mockups/1-part-selected-desktop.png), [wire being drawn](mockups/2-wire-being-drawn-desktop.png), [refusal](mockups/3-refusal-desktop.png), [connected machine](mockups/4-connected-machine-desktop.png), [the four kinds](mockups/5-four-kinds.png); each moment also for a [phone](mockups/1-part-selected-phone.png). The left side is a real picture of the live game, the right side is drawn over one. The first two moments, and the refusal with a mouse, were redrawn on 25 December 2026 with one mark on each part that fits. The other pictures are older: they show marks at the sockets, and one older sentence. The rules count.
 
 ## Do's and Don'ts
 

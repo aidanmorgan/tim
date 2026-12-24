@@ -21,7 +21,7 @@ This document says how a player connects parts, sees what is connected, changes 
 
 1. Selecting a part in Build shows a point for each of its sockets that the present settings make available. A puzzle that allows no connections shows no points and no open marks.
 2. Points stand just outside the part's outline on the screen, each on the side where its socket is, with a thin line to the true place and the socket's declared name beside it. The middle of the part stays free: a finger there drags the part, at the default zoom of an upright phone too.
-3. A point keeps one size on the screen at every zoom. A press within half a finger's width (24 layout units) of its middle takes it. Points that would stand closer than that move apart.
+3. A point keeps one size on the screen at every zoom. A press within half a finger's width (24 layout units) of its middle takes it. Points that would stand closer than 48 units move apart, so that their places to press do not overlap. Where the names find no room beside the points, a list of the points with their marks and names stands above the tools and does the same.
 4. Points are the first thing a selected part shows. The rings and arrows for turning and moving appear only after the player chooses Turn or Move, and the points go away while they show.
 5. The tools of a selected part (Move, Turn, Settings, Remove, and Resize where the part can be resized) have words. Where the parts list is a drawer they stand in one row directly above Run, within reach of the thumb that holds the phone.
 
@@ -30,11 +30,11 @@ This document says how a player connects parts, sees what is connected, changes 
 
 1. A strand starts at any point, whether it gives or takes. The game puts the giving end first when it makes the connection.
 2. **Two taps and one drag are equal.** Tap a point and tap where it should go, or drag from the point and let go there. Nothing needs a drag, a hover or a second hand.
-3. While a strand is in hand, every point that fits is shown and lit on every part. Parts without one fade. The strand runs from its point to the finger or pointer. Power and signals may return to their own part, so that part's fitting points light as well. Points may light one after the other when the machine is large.
-4. Where lit points of one part would overlap, the part shows one lit mark, and rule 2.6 applies to it. Between parts, the nearest point wins.
-5. Near a lit point the strand snaps to it, and the words "<part>: <point>" stand clear of the finger. Letting go or tapping there connects.
-6. Letting go on, or tapping, the body of a part with one lit point connects to that point. With more than one, the strand stays in hand and only that part's points stay lit, with their names: the player chooses one. Points that were one mark (rule 2.4) spread now as in rule 1.3, and do not become one mark again while this strand is in hand. The game never chooses between two that fit.
-7. A tap on empty bench, `Escape`, the Cancel button or a cancelled touch puts the strand away. Letting go of a drag over empty bench does not: the strand stays in hand. Putting it away changes nothing, except that legs already laid stay (rule 3.2).
+3. While a strand is in hand, every part with a point that fits shows one lit mark on the part itself, and the other parts fade. Parts stand too close together for points around each of them. The strand runs from its point to the finger or pointer. Power and signals may return to their own part, so that part's fitting points light as well. In a large machine the parts are judged one after the other: a part not judged yet is neither lit nor faded, and can still be chosen.
+4. A press belongs to the nearest lit point, mark or middle of a part within 24 units, and otherwise to the part under it. A press on the middle of a part always means that part. The name of what would be taken shows before the finger is lifted.
+5. Near a lit point or mark the strand snaps to it, and the words "<part>: <point>" stand clear of the finger. Letting go or tapping there connects.
+6. Letting go on, or tapping, a part with one point that fits connects to that point. With more than one, the strand stays in hand and only that part's points are shown, spread as in rule 1.3 and lit, with their names: the player chooses one. A tap on the middle of that part brings the marks of all parts back. The game never chooses between two that fit. Letting go on the starting point or on the starting part itself keeps the strand in hand.
+7. A tap on empty bench, `Escape`, the Cancel button or a cancelled touch puts the strand away; a cancelled touch never connects. While parts are still being judged a tap on empty bench does not, because a mark may be about to appear there. Letting go of a drag over empty bench does not: the strand stays in hand. Putting it away changes nothing, except that legs already laid stay (rule 3.2).
 8. Two fingers move the view while a strand is in hand. When a second finger comes down during a drag, no lift connects, and the strand stays in hand. After a point was tapped, one finger moves the view too.
 9. Undo, Run, Remove and Settings first put the strand away and then do their work.
 10. Each finished strand is one step of Undo. The status line says what Undo took back.
@@ -111,7 +111,7 @@ A fault that no player can cause has its own defect value and no words. The valu
 <a id="keyboard"></a>
 ### 9. Keyboard
 
-On the bench, `Tab` and `Shift+Tab` go from part to part, then with `Enter` into the points of the selected part. `Enter` takes the point in hand, `Tab` then goes through the lit points only, and `Enter` connects. `Escape` goes one step back. The words beside a point are the words a pointer would show.
+On the bench, `Tab` and `Shift+Tab` go from part to part, then with `Enter` into the points of the selected part. `Enter` takes the point in hand, `Tab` then goes through the lit points and marks only, and `Enter` connects. `Escape` goes one step back. The words beside a point are the words a pointer would show.
 
 <a id="generic"></a>
 ## Nothing names a part
@@ -139,13 +139,14 @@ In this order:
 | Slice | Rules | What it deletes |
 | :--- | :--- | :--- |
 | `PLAY-CONNECT-0` What fits ([spec](../../_bmad-output/implementation-artifacts/spec-play-connect-0.md)) | The engine's part of 2 to 6; nothing new to see | The shared `InvalidConnection` cause; validation by trying the whole machine |
-| `PLAY-CONNECT-1` Points and drawing, with the phone layout of the tools ([spec](../../_bmad-output/implementation-artifacts/spec-play-connect-1.md)) | 1, 2, 5, plain names, the kinds' marks and colours | The "Connect" and "A to B" buttons in the parts panel, with `ChooseConnectionTarget`, today's second rule for what fits; rings on selection; identifiers as names; the pictures of single sockets; one colour for power and belts |
+| `PLAY-CONNECT-1a` A sound phone page with plain names ([spec](../../_bmad-output/implementation-artifacts/spec-play-connect-1a.md)) | 1.5, plain names | Identifiers as names and in prompts; "click" in the page's and the lessons' words; the engine's own popup lists; the second scaling of the page |
+| `PLAY-CONNECT-1b` Points and drawing ([spec](../../_bmad-output/implementation-artifacts/spec-play-connect-1b.md)) | 1, 2, 5, the kinds' marks and colours | The "Connect" and "A to B" buttons in the parts panel, with `ChooseConnectionTarget`, today's second rule for what fits; rings on selection; the pictures of single sockets; one colour for power and belts |
 | `PLAY-CONNECT-2` Strands | 4, the kinds' strands | The "Disconnect" and "Cut rope" buttons; finding a rope by its two parts |
 | `PLAY-CONNECT-3` Reasons, the words only | 6 | Technical refusal texts for connections. Until then the page may show them |
 | `PLAY-CONNECT-5` Ropes over pulleys | 3 | |
 | `PLAY-CONNECT-4` What is missing | 7, `SocketNeed` | |
 | `PLAY-CONNECT-6` Help and keyboard | 8, 9 | Lesson hints that explain the controls |
 
-Slices 1 and 2 follow the placement lane.
+Slices 1a, 1b and 2 follow the placement lane. Slice 1a does not need slice 0.
 
 Slice 0 is complete when its native acceptance rows pass. Every other slice is complete when its cases pass on the live site with human controls only, at 412 × 915 and 915 × 412 with touch and at 1440 × 900 with a mouse. The cases, the evidence and the reasons for these choices are in the [working experience document](../../_bmad-output/planning-artifacts/ux-designs/ux-tim-2026-12-24/EXPERIENCE.md).

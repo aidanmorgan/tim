@@ -19,7 +19,7 @@ sources:
 
 ## Why
 
-A player cannot see where a wire, rope or belt can go, and a refusal does not say what is wrong. The [player experience contract](../../docs/design/player-experience.md) needs one engine answer for both. Today the engine can only try a whole machine and throw, one value (`WorkshopEditRejection.InvalidConnection`) stands for most reasons, and no refusal says which part is in the way. The page sees no new marks until PLAY-CONNECT-1.
+A player cannot see where a wire, rope or belt can go, and a refusal does not say what is wrong. The [player experience contract](../../docs/design/player-experience.md) needs one engine answer for both. Today the engine can only try a whole machine and throw, one value (`WorkshopEditRejection.InvalidConnection`) stands for most reasons, and no refusal says which part is in the way. The page sees no new marks until PLAY-CONNECT-1b.
 
 ## Capabilities
 
@@ -97,7 +97,7 @@ Native tests with the loaded bundle and the real engine; one scenario for each r
 - **A10 One part, several reasons.** Dropping power on a Motor that has power says `PowerInputSupplied`, not that its turning socket is of another kind.
 - **A11 Unknown parts.** Test packages with sockets of existing kinds, declared in either order, get the expected answers without an engine change.
 - **A12 What fits can run.** Each fitting machine of A1 and A2 compiles to a physics scene.
-- **A13 Cost.** With about 150 delivered parts and 300 sockets, connected in all four kinds, the run log records the median, the worst time and the allocation of the offers for a power, a signal, a rope and a turning socket. The aim is a median of 10 ms on the development computer, a tenfold margin to the 100 ms for visible feedback; above it the design is revised before review. The test fails only when the median is above 100 ms, as a stall guard; the worst time is recorded, not judged. Nothing is claimed for a browser or phone: PLAY-CONNECT-1 measures there.
+- **A13 Cost.** With about 150 delivered parts and 300 sockets, connected in all four kinds, the run log records the median, the worst time and the allocation of the offers for a power, a signal, a rope and a turning socket. The aim is a median of 10 ms on the development computer, a tenfold margin to the 100 ms for visible feedback; above it the design is revised before review. The test fails only when the median is above 100 ms, as a stall guard; the worst time is recorded, not judged. Nothing is claimed for a browser or phone: PLAY-CONNECT-1b measures there.
 
 ## Constraints
 
@@ -109,7 +109,7 @@ Native tests with the loaded bundle and the real engine; one scenario for each r
 - **Cost:** the whole validation is never run per candidate. The socket rule goes first; the machine rule judges the survivors over one graph, prepared once for each question. Portions let a slow page light its points progressively.
 - **Generality (E1, E7):** A1, A2, A8 and A11.
 - **Forward-only change (E5):** `InvalidConnection` and its producers go. The assertions that name it (about 60) change to the exact cause; none is loosened to "refused". No alias.
-- **Interim, stated:** until PLAY-CONNECT-3 the page may show a refusal as exception text. `ChooseConnectionTarget` in `ui/WorkshopConnections.cs`, today's second and weaker rule for what fits, is deleted by PLAY-CONNECT-1. No page file changes here.
+- **Interim, stated:** until PLAY-CONNECT-3 the page may show a refusal as exception text. `ChooseConnectionTarget` in `ui/WorkshopConnections.cs`, today's second and weaker rule for what fits, is deleted by PLAY-CONNECT-1b. No page file changes here.
 - **Maintainability (E9):** the rule has its own file; `WorkshopConnections` does not grow by it.
 - **Prerequisites and uncertainty:** signal nodes is published. Row 16 is confirmed by a run on the unchanged engine: the edit accepted an Impact lever tied over a Pulley to its own other end, and the physics scene refused it, because both ties are on the lever's body 1 (`PhysicsDeclarations.ValidateTensileRoutes`). The same rope to a second lever compiled.
 - **Capability probe:** none; A12 and A13 are the first tests written.
@@ -121,7 +121,7 @@ Native tests with the loaded bundle and the real engine; one scenario for each r
 
 | File | What it holds, and who reads it |
 | :--- | :--- |
-| `engine/gpu/ConnectionAdmission.cs` | The question, the offers, letting go on a part, the commit (`Require`), and the causes in their order. Read by `WorkshopConstruction.Validate`, `WorkshopConnections.Validate` and `WorkshopSavePrevalidation`; by the page from PLAY-CONNECT-1 |
+| `engine/gpu/ConnectionAdmission.cs` | The question, the offers, letting go on a part, the commit (`Require`), and the causes in their order. Read by `WorkshopConstruction.Validate`, `WorkshopConnections.Validate` and `WorkshopSavePrevalidation`; by the page from PLAY-CONNECT-1b |
 | `engine/gpu/ConnectionSocketRule.cs` | The socket-to-socket part |
 | `engine/gpu/ConnectionMachine.cs`, `engine/gpu/ConnectionLaws.cs` | The prepared machine, and for each kind a translation to its graph law |
 | `engine/gpu/WorkshopConnectionRoutes.cs` | One row for each kind: directions, usable sockets, pair rule, law |
@@ -158,7 +158,7 @@ New parts are covered by A1 without a change to its test. Batch 1 (seen at f5e9a
 
 ## Success signal
 
-PLAY-CONNECT-1 can light the right points and PLAY-CONNECT-3 can write one sentence for each cause, and neither decides for itself what fits.
+PLAY-CONNECT-1b can light the right points and PLAY-CONNECT-3 can write one sentence for each cause, and neither decides for itself what fits.
 
 ## Assumptions
 
