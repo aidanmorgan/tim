@@ -11,7 +11,7 @@ export type ShowStage = (stage: LoadingStage, done?: number, total?: number) => 
 const scope = new URL('./', document.baseURI);
 const script = new URL('workshop-isolation-worker.js', scope);
 const waitingUpdateMessage = 'A waiting isolation policy requires closing all game tabs and windows, including this one, then reopening the game.';
-const previousVersionMessage = 'The site is still delivering parts of the previous version of the game. Wait a minute, then reload the page.';
+const oldPartsMessage = 'The site is still delivering old parts of the game. Wait a minute, then reload the page.';
 const unsupportedPolicyMessage = 'Unsupported Workshop isolation policy.';
 const markerKey = 'workshop-start:' + scope.pathname;
 // The start that this page belongs to, kept across its reloads. Each kind of reload can be spent once; a new start has them all.
@@ -128,7 +128,7 @@ async function admitChangedWorker(attempt: StartAttempt, changed: ServiceWorker 
     // The browser can stop the worker after it has taken over and before it answers: then only its state tells.
     const answer = await Promise.race([ask(changed), reached(changed, 'activated', 'redundant')]);
     if (answer) {
-        if (!('takesOver' in answer)) throw new Error(previousVersionMessage);
+        if (!('takesOver' in answer)) throw new Error(oldPartsMessage);
         if (answer.takesOver !== true) throw new Error(waitingUpdateMessage);
         reportStage(LoadingStage.NewBuild);
         await reached(changed, 'activated', 'redundant');

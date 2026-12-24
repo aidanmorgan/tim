@@ -222,7 +222,7 @@ test('a changed worker that is stopped before it answers still loads the page ag
 // Defect: while the site still serves the worker of the previous version, a player with one window is told to close all of them.
 test('a worker of the previous version is refused with the advice to wait and reload', async () => {
     const h = await harness({ installing: Changed.PreviousVersion }); assert.equal(await h.prepare(), false); assert.equal(h.reloads, 0);
-    assert.match(h.failures[0].message, /previous version.*Wait a minute, then reload the page/); assert.doesNotMatch(h.failures[0].message, /clos/);
+    assert.match(h.failures[0].message, /old parts of the game.*Wait a minute, then reload the page/); assert.doesNotMatch(h.failures[0].message, /clos/);
 });
 // Defect: without a service worker the page forgets that a new build has restarted it, and two builds by turns restart it without end.
 test('a browser without service workers starts again for a new build only once', async () => {
