@@ -19,7 +19,8 @@ internal interface IWorkshopClient : IAsyncDisposable
     bool TryDeclaredFrame(WorkshopPresentationSample physical, GpuBodyId owner, out IReadOnlyList<DeclaredPresentationSample> samples);
     /// <summary>The owner's first committed samples at the current authored installation (Configure or Reset; ENGINE-ONE-WAY-INSTALL D8).</summary>
     IReadOnlyList<DeclaredPresentationSample> FirstCommittedSamples(GpuBodyId owner);
-    /// <summary>The mechanical links' geometry at the last admitted display frame.</summary>
+    /// <summary>The installed mechanical links' geometry at the last admitted display frame, valid until the next call. The world takes it
+    /// when it places or poses the parts the links join.</summary>
     IReadOnlyList<MechanicalLinkGeometry> MechanicalFrames(WorkshopPresentationSample physical);
     SimulationEpoch Epoch { get; }
     AuthorityRevision Revision { get; }

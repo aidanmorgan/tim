@@ -62,9 +62,9 @@ public partial class MachineWorld
         return _workshopClient is not null && !TransportRetired &&
             _workshopClient.TryUiFrame(_workshopPresentation, target, out opacity);
     }
-    public System.Collections.Generic.IReadOnlyList<CuriousContraptions.Abstractions.MechanicalLinkGeometry> MechanicalFrames() =>
-        _workshopClient is not null && !TransportRetired
-            ? _workshopClient.MechanicalFrames(_workshopPresentation) : [];
+    /// <summary>The belts to draw. They change only with the parts they join: when an authored installation places the parts, and with each
+    /// pose sample applied to them.</summary>
+    public System.Collections.Generic.IReadOnlyList<CuriousContraptions.Abstractions.MechanicalLinkGeometry> MechanicalFrames { get; private set; } = [];
 
     public Task InitializeWorkshop() => InitializeWorkshop(async () => await BrowserWorkshopClient.Create(Core, Bundle));
 
@@ -329,6 +329,7 @@ public partial class MachineWorld
                 var writes = _physicalPresentation.Apply(_parts, GlobalTransform, presentation.Bodies);
                 _workshopPresentation = presentation;
                 DisplaySimulationTime = presentation.SimulationTime.Time;
+                MechanicalFrames = _workshopClient.MechanicalFrames(presentation);
                 var writeFrame = Engine.GetProcessFrames();
                 if (writeFrame != _workshopWriteFrame) { _workshopWriteFrame = writeFrame; _workshopPositionWrites = 0; }
                 _workshopPositionWrites = checked(_workshopPositionWrites + writes);
@@ -472,14 +473,16 @@ public partial class MachineWorld
         foreach (var part in _parts) part.ResetPhysicalVisuals();
     }
 
-    /// <summary>An authored installation (Construct or Reset) draws every installed part's first committed samples in the continuation
-    /// that installs it, before the next drawn frame, so no part shows the zero-input projection (ENGINE-ONE-WAY-INSTALL D8).</summary>
+    /// <summary>An authored installation (Construct or Reset) draws every installed part's first committed samples and its belts in the
+    /// continuation that installs it, before the next drawn frame, so no part shows the zero-input projection
+    /// (ENGINE-ONE-WAY-INSTALL D8).</summary>
     private void ApplyFirstCommittedSamples()
     {
         var client = _workshopClient ?? throw new InvalidOperationException("GPU worker is not ready.");
         foreach (var part in _parts)
             foreach (var sample in client.FirstCommittedSamples(part.AuthoredId))
                 part.ApplyDeclaredProperty(sample.Binding, sample.Value);
+        MechanicalFrames = client.MechanicalFrames(_workshopPresentation);
     }
 
 

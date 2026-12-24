@@ -59,8 +59,8 @@ public sealed partial class MechanicalLinkPresentationTests
     }
 
     /// <summary>A belt is there from its installation's first frame, at the same committed state as its wheels, and a disconnected belt goes
-    /// at once. Defect excluded: an installation starts without belts, so every edit, Run, Pause, Step, Resume and Reset makes them
-    /// blink until the Animation worker's first sample is due.</summary>
+    /// at once. Defect excluded: an installation starts without belts, so every edit, Run, Pause, Step, Resume, completion and Reset
+    /// makes them blink until the Animation worker's first sample is due.</summary>
     [Fact]
     public async Task EveryInstallationStartsWithItsOwnBelts()
     {
@@ -98,9 +98,17 @@ public sealed partial class MechanicalLinkPresentationTests
         await session.Advance(60);
         var paused = await After(WorkshopCommandKind.Pause);
         Assert.NotEqual(built.SourceMarker, paused.SourceMarker);
+        var refused = await session.Client.Execute(WorkshopCommandKind.Construct, Construction(Quaternion.Identity, new(1f, 4f, 0f)) with
+            { Revision = new(session.InstalledScene.Revision.Value + 1) });
+        Assert.Equal(WorkshopCommandOutcome.Rejected, refused.Response.Result.Outcome);
+        Assert.Equal(paused.TargetMarker, Belt().TargetMarker);
         for (ulong step = 1; step <= 3; step++)
             Assert.Equal(paused.Tick.Value + step, (await After(WorkshopCommandKind.Step)).Tick.Value);
         Assert.Equal(paused.Tick.Value + 3, (await After(WorkshopCommandKind.Resume)).Tick.Value);
+        var limit = session.Schedule.Settings.RunTickLimit;
+        await session.Advance(checked((int)(limit - session.Committed.Tick.Value)));
+        await session.CompleteRun();
+        Assert.Equal(limit, Belt().Tick.Value);
         Assert.Equal(built.SourceMarker, (await After(WorkshopCommandKind.Reset)).SourceMarker);
 
         await session.Construct(bench with { Connections = new(ReverseTransmissionTests.Power(2)) });
