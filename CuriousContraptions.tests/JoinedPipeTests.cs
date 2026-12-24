@@ -51,11 +51,11 @@ public sealed class JoinedPipeTests
         var bend = lesson.Instances.Single(instance => instance.PartId == new PartId("pipe_bend_90"));
         var bendAt = new Vector3((float)((bend.Cell.X + (double)bend.Local.X) / 16), (float)((bend.Cell.Y + (double)bend.Local.Y) / 16), 0);
         var bendTurn = new Quaternion(bend.Rotation.X, bend.Rotation.Y, bend.Rotation.Z, bend.Rotation.W);
-        var mouth = bendAt + bendTurn * TubeMouthSnap.LocalMouth(definitions[new PartId("pipe_bend_90")], TubeMouthEnd.Start, null);
+        var mouth = bendAt + bendTurn * TubeMouths.Of(definitions[new PartId("pipe_bend_90")], TubeMouths.Start).Position;
         var offered = mouth - rotation * new Vector3((length * .5f + .09f), 0, 0) + new Vector3(-.06f, .08f, 0);
-        var snap = TubeMouthSnap.Find(definitions, lesson.Instances, new(new PartId("pipe"), PipeId, false, parameters), offered, rotation);
+        var snap = SnapSockets.Find(definitions, lesson.Instances, new(new PartId("pipe"), PipeId, false, parameters), offered, rotation);
         Assert.NotNull(snap);
-        Assert.Equal((BendId, TubeMouthEnd.Start, TubeMouthEnd.End), (snap.Value.TargetBody, snap.Value.TargetMouth, snap.Value.MoverMouth));
+        Assert.Equal((BendId, TubeMouths.Start, TubeMouths.End), (snap.Value.TargetBody, snap.Value.TargetSocket, snap.Value.MoverSocket));
         return PipeAt(snap.Value.Position, snap.Value.Rotation, length);
     }
 
@@ -127,7 +127,7 @@ public sealed class JoinedPipeTests
         // The bounding radius is the Basketball's sphere, its only solid (its seam is printed, owner ruling of 16 December 2026).
         var ballRadius = Assert.Single(ballShapes, shape => shape.ShapeKind == ColliderShapeKind.Sphere).Radius;
         var bend = lesson.Instances.Single(row => row.Id == BendId);
-        var bendMouth = definitions[bend.PartId].Mouths(null).Values.Single(row => row.Mouth == TubeMouthEnd.Start);
+        var bendMouth = TubeMouths.Of(definitions[bend.PartId], TubeMouths.Start);
         static Vector3 Position(IWorkshopInstance part) => new((part.Cell.X + part.Local.X) / 16,
             (part.Cell.Y + part.Local.Y) / 16, (part.Cell.Z + part.Local.Z) / 16);
         static Quaternion Rotation(IWorkshopInstance part) => new(part.Rotation.X, part.Rotation.Y, part.Rotation.Z, part.Rotation.W);
@@ -135,13 +135,12 @@ public sealed class JoinedPipeTests
         var intoBend = -(Rotation(bend) * bendMouth.Rotation * Vector3.Right);
         foreach (var pipe in new[] { Snapped(lesson, 2), Assert.IsType<WorkshopGenericInstance>(authored.Instances.Single(row => row.Id == PipeId)) })
         {
-            var mouths = definitions[pipe.PartId].Mouths(pipe.Parameters).Values;
-            var lower = mouths.Single(row => row.Mouth == TubeMouthEnd.End);
-            var upper = mouths.Single(row => row.Mouth == TubeMouthEnd.Start);
+            var lower = TubeMouths.Of(definitions[pipe.PartId], TubeMouths.End, pipe.Parameters);
+            var upper = TubeMouths.Of(definitions[pipe.PartId], TubeMouths.Start, pipe.Parameters);
             var lowerAt = Position(pipe) + Rotation(pipe) * lower.Position;
             var upperAt = Position(pipe) + Rotation(pipe) * upper.Position;
             var direction = Rotation(pipe) * lower.Rotation * Vector3.Right;
-            var clearance = MathF.Min(lower.BoreRadius!.Value, bendMouth.BoreRadius!.Value) - ballRadius;
+            var clearance = MathF.Min(lower.BoreRadius, bendMouth.BoreRadius) - ballRadius;
             Assert.True(clearance > 0);
             // Centre mismatch plus axis displacement over one ball diameter must fit inside the available bore clearance.
             Assert.True(lowerAt.DistanceTo(joint) + 2 * ballRadius * (direction - intoBend).Length() < clearance);
@@ -151,7 +150,7 @@ public sealed class JoinedPipeTests
             Assert.True(entryNormal.Y > 0);
             var drop = Position(ball);
             drop.Y = upperAt.Y - ((drop.X - upperAt.X) * entryNormal.X + (drop.Z - upperAt.Z) * entryNormal.Z) / entryNormal.Y;
-            Assert.True(drop.DistanceTo(upperAt) + ballRadius / entryNormal.Y < upper.BoreRadius!.Value,
+            Assert.True(drop.DistanceTo(upperAt) + ballRadius / entryNormal.Y < upper.BoreRadius,
                 "The falling ball's footprint must fit through the upper mouth.");
         }
     }
@@ -276,7 +275,7 @@ public sealed class JoinedPipeTests
         var snapped = Snapped(lesson, 2);
         var unsnapped = PipeAt(UnsnappedPosition(snapped), Rz(-45), 2);
         var definitions = Definitions();
-        Assert.Null(TubeMouthSnap.Find(definitions, lesson.Instances, new(new PartId("pipe"), PipeId, false, unsnapped.Parameters),
+        Assert.Null(SnapSockets.Find(definitions, lesson.Instances, new(new PartId("pipe"), PipeId, false, unsnapped.Parameters),
             UnsnappedPosition(snapped), Rz(-45)));
         var bench = lesson.WithInstance(RuntimeTestServices.Bundle, unsnapped);
         var (_, run, _, scene) = await WorkshopIntegrationHarness.ObserveReset(bench, RunTicks);

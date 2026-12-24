@@ -1,5 +1,7 @@
 using System;
 using Google.FlatBuffers;
+using CuriousContraptions.Abstractions;
+using CuriousContraptions.Abstractions.Mechanical;
 using W = CuriousContraptions.Wire;
 
 namespace CuriousContraptions.Gpu;
@@ -14,14 +16,16 @@ public static partial class WorkshopWireFlatBuffers
             var value = regions[i];
             var targets = EncodeCapabilityBodyTargetSetRecord(builder, value.Targets);
             var pose = EncodeCapabilityRigidLocalPoseRecord(builder, value.Pose);
+            var halfExtents = EncodeCapabilityMetreVectorRecord(builder, value.HalfExtents);
             W.ChamberRegionDeclarationRecord.StartChamberRegionDeclarationRecord(builder);
             W.ChamberRegionDeclarationRecord.AddId(builder, value.Id.Value);
             W.ChamberRegionDeclarationRecord.AddFrame(builder, value.Frame.Value);
             W.ChamberRegionDeclarationRecord.AddParticipationCollider(builder, value.ParticipationCollider.Value);
             W.ChamberRegionDeclarationRecord.AddTargets(builder, targets);
             W.ChamberRegionDeclarationRecord.AddPose(builder, pose);
-            W.ChamberRegionDeclarationRecord.AddRadius(builder, value.Radius);
-            W.ChamberRegionDeclarationRecord.AddHalfLength(builder, value.HalfLength);
+            W.ChamberRegionDeclarationRecord.AddShape(builder, (uint)value.Shape);
+            W.ChamberRegionDeclarationRecord.AddHalfExtents(builder, halfExtents);
+            W.ChamberRegionDeclarationRecord.AddExit(builder, (byte)value.Exit);
             W.ChamberRegionDeclarationRecord.AddMinimumWidth(builder, value.MinimumWidth);
             W.ChamberRegionDeclarationRecord.AddMaximumWidth(builder, value.MaximumWidth);
             W.ChamberRegionDeclarationRecord.AddContainmentAllowance(builder, value.ContainmentAllowance);
@@ -40,7 +44,8 @@ public static partial class WorkshopWireFlatBuffers
             var row = scene.ChamberRegions(i)!.Value;
             values[i] = new(new(row.Id), new(row.Frame), new(row.ParticipationCollider),
                 DecodeCapabilityBodyTargetSetRecord(Required(row.Targets, "Targets")),
-                DecodeCapabilityRigidLocalPoseRecord(Required(row.Pose, "Pose")), row.Radius, row.HalfLength,
+                DecodeCapabilityRigidLocalPoseRecord(Required(row.Pose, "Pose")), ObservationEnum<ColliderShapeKind>(row.Shape),
+                DecodeCapabilityMetreVectorRecord(Required(row.HalfExtents, "HalfExtents")), ObservationEnum<BoxFace>(row.Exit),
                 row.MinimumWidth, row.MaximumWidth, row.ContainmentAllowance, row.MaximumRelativeSpeed,
                 ObservationEnum<SensorParticipation>(row.Participation));
         }

@@ -49,7 +49,6 @@ public sealed class BalloonElementDeclaration : ITargetClassElement, ISceneGeome
          new(0, GeometryComponent.HalfExtentZ, "radius", 1, 0)];
     public IReadOnlyList<MaterialParameterBinding> MaterialBindings =>
         [new(new(0), MaterialComponent.Restitution, new("bounce"))];
-    public IReadOnlyList<TubeMouthParameterBinding> TubeMouthBindings => [];
     public IReadOnlyList<EventDescriptor> Events => [new(SimulationEventKind.IntegrityBroken, Integrity: new(1))];
     public SimulationDomain SupportedDomains => SimulationDomain.Mechanical | SimulationDomain.Rope;
     public KinematicMode KinematicMode => KinematicMode.Dynamic;

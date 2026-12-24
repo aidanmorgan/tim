@@ -24,7 +24,7 @@ public sealed class BundleRoundTripTests
         return discovered.Packages.Single(entry => entry.Package == package).Declaration;
     }
 
-    /// <summary>The bundle text of the declaration's entry before the scene bake, which only adds colliders and tube mouths.</summary>
+    /// <summary>The bundle text of the declaration's entry before the scene bake, which only adds colliders and snap-socket locators.</summary>
     private static string Write(IPuzzleElementDeclaration declaration) => BundleSchema.WriteEntries([BundleSchema.Entry(declaration)]);
 
     [Theory]
@@ -373,6 +373,13 @@ public sealed class BundleRoundTripTests
         {
             AssertSame(fluid.FluidProperties, entry.Fluid!.Properties, "FluidProperties");
             AssertSame(fluid.FluidPorts, entry.Fluid.Ports, "FluidPorts");
+        }
+        Assert.Equal(declaration is ISnapSocketElement, entry.SnapSockets is not null);
+        if (declaration is ISnapSocketElement snapping)
+        {
+            AssertSame(snapping.SnapSockets, entry.SnapSockets!.Sockets, "Sockets");
+            AssertSame(snapping.ImmersedPorts, entry.SnapSockets.ImmersedPorts, "ImmersedPorts");
+            AssertSame(snapping.SocketBindings, entry.SnapSockets.Bindings, "SocketBindings");
         }
     }
 

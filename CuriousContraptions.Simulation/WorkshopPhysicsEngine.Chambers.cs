@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Numerics;
 using CuriousContraptions.Abstractions;
+using CuriousContraptions.Abstractions.Mechanical;
 using CuriousContraptions.Gpu;
 using CuriousContraptions.Simulation.Rows;
 
@@ -66,7 +67,7 @@ internal sealed partial class WorkshopPhysicsEngine
             return;
         }
         var region = ChamberShape(row, frame);
-        var occupancy = ChamberOccupancy(world, in layout, row, region, frame);
+        var occupancy = ChamberOccupancy(world, in layout, row, region.Partner, frame);
         var phase = occupancy.Unresolved ? ChamberPhase.GeometryUnresolved : occupancy.Count switch
         {
             0 => ChamberPhase.Empty,
@@ -131,24 +132,27 @@ internal sealed partial class WorkshopPhysicsEngine
         return false;
     }
 
-    private ChamberPhase SeatInChamber(ReadOnlySpan<byte> row, HollowPartner region, SimBody frame, SimBody payload)
+    /// <summary>Whether the region's one occupant is seated: its material inside the region, both of its support widths across the
+    /// exit's two transverse axes within the declared range (D14), and its speed relative to the carrier within the declared limit.</summary>
+    private ChamberPhase SeatInChamber(ReadOnlySpan<byte> row, ChamberGeometry region, SimBody frame, SimBody payload)
     {
         var allowance = ReadF32(row, PhysicsGpuAbi.ChamberAllowanceOffset);
         var minimum = new Vector2(float.PositiveInfinity); var maximum = new Vector2(float.NegativeInfinity);
         var inside = true;
+        var centre = region.Partner.Position;
         foreach (var slot in Spatial.BodyColliders(payload.BodySlot))
         {
             var collider = _colliderPool[slot];
             if (collider.Participation == CollisionParticipation.Disabled) continue;
             var shape = WorkshopCollisionKernels.Partner(collider);
             // The occupancy has resolved every occupant's containment (ChamberOccupancy).
-            inside &= _materialQueries.ContainsMaterial(region, shape, allowance) == MaterialContainmentResult.Inside;
+            inside &= _materialQueries.ContainsMaterial(region.Partner, shape, allowance) == MaterialContainmentResult.Inside;
             minimum = Vector2.Min(minimum, new(
-                Vector3.Dot(MaterialSupport.Point(shape, -region.U0) - region.Position, region.U0),
-                Vector3.Dot(MaterialSupport.Point(shape, -region.U2) - region.Position, region.U2)));
+                Vector3.Dot(MaterialSupport.Point(shape, -region.Across) - centre, region.Across),
+                Vector3.Dot(MaterialSupport.Point(shape, -region.Beside) - centre, region.Beside)));
             maximum = Vector2.Max(maximum, new(
-                Vector3.Dot(MaterialSupport.Point(shape, region.U0) - region.Position, region.U0),
-                Vector3.Dot(MaterialSupport.Point(shape, region.U2) - region.Position, region.U2)));
+                Vector3.Dot(MaterialSupport.Point(shape, region.Across) - centre, region.Across),
+                Vector3.Dot(MaterialSupport.Point(shape, region.Beside) - centre, region.Beside)));
         }
         var width = maximum - minimum;
         var low = ReadF32(row, PhysicsGpuAbi.ChamberMinimumWidthOffset);
@@ -159,10 +163,10 @@ internal sealed partial class WorkshopPhysicsEngine
             relativeSpeed <= ReadF32(row, PhysicsGpuAbi.ChamberSpeedOffset) ? ChamberPhase.Seated : ChamberPhase.Loading;
     }
 
-    /// <summary>Whether the payload's complete participating material can translate along the region's axis until its rearmost support
-    /// clears the muzzle by the padding: the obstacles are the colliders whose tight boxes meet the payload's swept box (each moving
-    /// collider's box at both ends of the translation, grown by the material query's separation), each then swept exactly.</summary>
-    private MaterialQueryResult PayloadExitClearance(SimBody payload, SimBody frame, HollowPartner region, float padding)
+    /// <summary>Whether the payload's complete participating material can translate along the region's exit direction until its rearmost
+    /// support clears the exit face by the padding: the obstacles are the colliders whose tight boxes meet the payload's swept box (each
+    /// moving collider's box at both ends of the translation, grown by the material query's separation), each then swept exactly.</summary>
+    private MaterialQueryResult PayloadExitClearance(SimBody payload, SimBody frame, ChamberGeometry region, float padding)
     {
         var moving = Spatial.BodyColliders(payload.BodySlot);
         var rear = float.PositiveInfinity;
@@ -170,13 +174,13 @@ internal sealed partial class WorkshopPhysicsEngine
         {
             var collider = _colliderPool[slot];
             if (collider.Participation == CollisionParticipation.Disabled) continue;
-            var support = MaterialSupport.Point(WorkshopCollisionKernels.Partner(collider), -region.U1);
-            rear = MathF.Min(rear, Vector3.Dot(support - region.Position, region.U1));
+            var support = MaterialSupport.Point(WorkshopCollisionKernels.Partner(collider), -region.Exit);
+            rear = MathF.Min(rear, Vector3.Dot(support - region.Partner.Position, region.Exit));
         }
-        // Translate the complete participating material until its rearmost support clears the muzzle.
-        var distance = MathF.Max(0f, region.Hy - rear + padding);
+        // Translate the complete participating material until its rearmost support clears the exit face.
+        var distance = MathF.Max(0f, region.Reach - rear + padding);
         if (!float.IsFinite(distance)) return MaterialQueryResult.Unresolved;
-        var translation = region.U1 * distance;
+        var translation = region.Exit * distance;
         var (min, max) = (new Vector3(float.PositiveInfinity), new Vector3(float.NegativeInfinity));
         foreach (var slot in moving)
         {
@@ -209,13 +213,47 @@ internal sealed partial class WorkshopPhysicsEngine
         return unresolved ? MaterialQueryResult.Unresolved : MaterialQueryResult.Clear;
     }
 
-    private static HollowPartner ChamberShape(ReadOnlySpan<byte> row, SimBody frame)
+    /// <summary>A chamber region posed in the world (D14): its material partner (a box's half sizes, or a cylinder's radius and half
+    /// length about its local +Y), its exit direction (the declared face's outward normal), its reach (its half-extent along the exit)
+    /// and the exit's two transverse axes, on which a payload's widths are measured.</summary>
+    private readonly record struct ChamberGeometry(HollowPartner Partner, Vector3 Exit, float Reach, Vector3 Across, Vector3 Beside)
+    {
+        /// <summary>Whether <paramref name="point"/> lies inside the region's closed volume.</summary>
+        public bool Contains(Vector3 point)
+        {
+            var offset = point - Partner.Position;
+            var x = Vector3.Dot(offset, Partner.U0); var y = Vector3.Dot(offset, Partner.U1); var z = Vector3.Dot(offset, Partner.U2);
+            return Partner.Shape == ColliderShapeKind.Box
+                ? MathF.Abs(x) <= Partner.Hx && MathF.Abs(y) <= Partner.Hy && MathF.Abs(z) <= Partner.Hz
+                : MathF.Abs(y) <= Partner.Hy && MathF.Sqrt(x * x + z * z) <= Partner.Radius;
+        }
+    }
+
+    private static ChamberGeometry ChamberShape(ReadOnlySpan<byte> row, SimBody frame)
     {
         var (position, rotation) = ReadPose(row, PhysicsGpuAbi.ChamberPoseOffset);
         var turn = Quaternion.Normalize(Quaternion.Multiply(frame.Rotation, rotation));
-        return new(CuriousContraptions.Abstractions.ColliderShapeKind.Cylinder, frame.Position + Vector3.Transform(position, frame.Rotation),
-            Vector3.Transform(Vector3.UnitX, turn), Vector3.Transform(Vector3.UnitY, turn), Vector3.Transform(Vector3.UnitZ, turn),
-            ReadF32(row, PhysicsGpuAbi.ChamberRadiusOffset), 0f, ReadF32(row, PhysicsGpuAbi.ChamberHalfLengthOffset), 0f);
+        var centre = frame.Position + Vector3.Transform(position, frame.Rotation);
+        var (u0, u1, u2) = (Vector3.Transform(Vector3.UnitX, turn), Vector3.Transform(Vector3.UnitY, turn), Vector3.Transform(Vector3.UnitZ, turn));
+        var half = new Vector3(ReadF32(row, PhysicsGpuAbi.ChamberHalfExtentsOffset), ReadF32(row, PhysicsGpuAbi.ChamberHalfExtentsOffset + 4),
+            ReadF32(row, PhysicsGpuAbi.ChamberHalfExtentsOffset + 8));
+        var partner = (ColliderShapeKind)ReadU32(row, PhysicsGpuAbi.ChamberShapeOffset) switch
+        {
+            ColliderShapeKind.Box => new HollowPartner(ColliderShapeKind.Box, centre, u0, u1, u2, 0f, half.X, half.Y, half.Z),
+            ColliderShapeKind.Cylinder => new HollowPartner(ColliderShapeKind.Cylinder, centre, u0, u1, u2, half.X, 0f, half.Y, 0f),
+            _ => throw new InvalidOperationException("A chamber region is a box or a cylinder.")
+        };
+        var (exit, reach, across, beside) = (BoxFace)ReadU32(row, PhysicsGpuAbi.ChamberExitOffset) switch
+        {
+            BoxFace.PositiveX => (u0, half.X, u1, u2),
+            BoxFace.NegativeX => (-u0, half.X, u1, u2),
+            BoxFace.PositiveY => (u1, half.Y, u0, u2),
+            BoxFace.NegativeY => (-u1, half.Y, u0, u2),
+            BoxFace.PositiveZ => (u2, half.Z, u0, u1),
+            BoxFace.NegativeZ => (-u2, half.Z, u0, u1),
+            _ => throw new InvalidOperationException("Undefined chamber exit face.")
+        };
+        return new(partner, exit, reach, across, beside);
     }
 
     private static void WriteChamber(Span<byte> row, ChamberPhase phase, uint count, uint candidate, uint departing)

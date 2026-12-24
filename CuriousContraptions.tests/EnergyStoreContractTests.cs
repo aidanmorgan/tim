@@ -65,7 +65,7 @@ public sealed class EnergyStoreContractTests
         var region = new ChamberRegionDeclaration(new(original.NextIdentity + 1), root,
             original.Colliders.ToArray().First(collider => collider.Body == root).Id,
             new(BodyTargetKind.AllDynamic, default), new(new(0f, 0f, 0f), new(0f, 0f, 0f, 1f)),
-            .48f, .55f, .6f, .84f, .001f, 1f, SensorParticipation.Enabled);
+            ColliderShapeKind.Cylinder, new(.48f, .55f, .48f), BoxFace.PositiveY, .6f, .84f, .001f, 1f, SensorParticipation.Enabled);
         ICompiledScene Install(GpuBodyId reservoirOwner)
         {
             var physics = new PhysicsSceneDeclaration(original.Document, original.NextIdentity + 4,

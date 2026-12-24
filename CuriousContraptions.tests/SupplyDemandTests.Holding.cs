@@ -139,7 +139,7 @@ public sealed partial class SupplyDemandTests
         var carrier = scene.StaticBox(new(0f, 3f, 0f), new(.1f), colliderOffset: new(0f, -2f, 0f));
         var box = scene.Box(new(0f, 3f, 0f), new(.125f), .5f, new(0f, 0f, 0f, 0f), gravity: 0f);
         var store = scene.EnergyStore(carrier, 1f, 1f);
-        var actuator = scene.FiniteWork(carrier, box, 1f, 1f, regionRadius: .3f, halfLength: .3f, minimumWidth: .2f, maximumWidth: .3f,
+        var actuator = scene.FiniteWork(carrier, box, 1f, 1f, regionHalfExtents: new(.3f), minimumWidth: .2f, maximumWidth: .3f,
             containmentAllowance: .002f, maximumRelativeSpeed: 8f, sharedStore: store, targetSpeed: 6f);
         scene.ConsumerFedBy(frame, scene.StoreNode(carrier, store), SupplyConsumer.Prismatic(joint));
         var world = scene.Admit();

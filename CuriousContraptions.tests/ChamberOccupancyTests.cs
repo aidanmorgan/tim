@@ -93,7 +93,8 @@ public sealed class ChamberOccupancyTests
             }).ToArray(),
             Mechanical = wall.Mechanical! with
             {
-                ChamberRegions = [new(new(1), new(0), new(0), Vector3.Zero, Quaternion.Identity, .48f, .55f, .6f, .84f, .001f, 1f)]
+                ChamberRegions = [new(new(1), new(0), new(0), Vector3.Zero, Quaternion.Identity, Shape.Cylinder, new(.48f, .55f, .48f),
+                    BoxFace.PositiveY, .6f, .84f, .001f, 1f)]
             }
         };
         var ball = TestBundle.Entry(new("ball"));

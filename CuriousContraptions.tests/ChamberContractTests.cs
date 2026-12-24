@@ -102,8 +102,10 @@ public sealed class ChamberContractTests
         ];
         ChamberRegionDescriptor[] regions =
         [
-            new(new(9), new(0), new(0), new(-.2f, 0f, 0f), Quaternion.Identity, .48f, .55f, .6f, .84f, .001f, 1f),
-            new(new(3), new(0), new(0), new(.2f, 0f, 0f), Quaternion.Identity, .8f, .9f, .2f, .7f, .002f, .25f)
+            new(new(9), new(0), new(0), new(-.2f, 0f, 0f), Quaternion.Identity, ColliderShapeKind.Cylinder, new(.48f, .55f, .48f),
+                BoxFace.PositiveY, .6f, .84f, .001f, 1f),
+            new(new(3), new(0), new(0), new(.2f, 0f, 0f), Quaternion.Identity, ColliderShapeKind.Box, new(.8f, .9f, .7f),
+                BoxFace.NegativeX, .2f, .7f, .002f, .25f)
         ];
         FiniteWorkActuatorDescriptor[] actuators =
         [
@@ -141,7 +143,9 @@ public sealed class ChamberContractTests
         var ids = construction.Instances.Identities[instance.Id];
         var scene = WorkshopSceneCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction, new(19, 23), new(2));
         var region = Assert.Single(scene.Physics.ChamberRegions.ToArray(), value => value.Id == ids.ChamberRegions[new(3)]);
-        Assert.Equal(.8f, region.Radius); Assert.Equal(.9f, region.HalfLength);
+        // The declared box shape, its three half extents and its exit face reach the compiled scene unchanged (D14).
+        Assert.Equal(ColliderShapeKind.Box, region.Shape); Assert.Equal(new MetreVector(.8f, .9f, .7f), region.HalfExtents);
+        Assert.Equal(BoxFace.NegativeX, region.Exit);
         Assert.Equal(.2f, region.MinimumWidth); Assert.Equal(.7f, region.MaximumWidth);
         var actuator = Assert.Single(scene.Physics.FiniteWorkActuators.ToArray(), value => value.Id == ids.FiniteWorkActuators[new(3)]);
         Assert.Equal(ids.EnergyStores[new(9)], actuator.Store); Assert.Equal(region.Id, actuator.Region);

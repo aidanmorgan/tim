@@ -1,5 +1,5 @@
 // Story 9R.6: tube-mouth geometry read back from a Run/Reset snapshot's saved construction (tools/e2e/run-reset-snapshot.ts).
-// The mouth table restates each scene's declared Loc_Port_mouth_* locator (position, outward local +X) as the expected data;
+// The mouth table restates each scene's declared Loc_Socket_* locator (position, outward local +X) as the expected data;
 // the committed pose of an instance is (cell + local) / 16 with its decoded f32 rotation.
 import assert from 'node:assert/strict';
 import { snapshotValue, type RunResetSnapshot } from './run-reset-snapshot.ts';

@@ -36,7 +36,7 @@ public sealed class HollowElementTests
             : WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("pipe"),First, (float)(origin.X), (float)(origin.Y), (float)(origin.Z), (float)(turn.X), (float)(turn.Y), (float)(turn.Z), (float)(turn.W));
         var joint = origin + (funnel ? .99f : 1.89f) * axis;
         var near = joint - NumVector3.Transform(new NumVector3(-1.00844f, .182689f, 0), turn);
-        var snap = TubeMouthSnap.Find(registry.Definitions, [first], new(new PartId("pipe_bend_45"), Second, false),
+        var snap = SnapSockets.Find(registry.Definitions, [first], new(new PartId("pipe_bend_45"), Second, false),
             new(near.X, near.Y, near.Z), new(turn.X, turn.Y, turn.Z, turn.W));
         Assert.NotNull(snap);
         var pose = snap.Value;
@@ -314,7 +314,7 @@ public sealed class HollowElementTests
         var axis = NumVector3.Transform(NumVector3.UnitX, tilt);
         var godotTilt = new Godot.Quaternion(tilt.X, tilt.Y, tilt.Z, tilt.W);
         var near = centre + 3.9f * axis;
-        var snap = TubeMouthSnap.Find(registry.Definitions, [first], new(new PartId("pipe"), Second, false, InstanceParameterCollection.Defaults(new("pipe"))),
+        var snap = SnapSockets.Find(registry.Definitions, [first], new(new PartId("pipe"), Second, false, InstanceParameterCollection.Defaults(new("pipe"))),
             new Godot.Vector3(near.X, near.Y, near.Z), godotTilt);
         Assert.NotNull(snap);
         var pose = snap.Value;
@@ -538,7 +538,7 @@ public sealed class HollowElementTests
         await ring.Reset();
         Assert.Equal(construction.Instances, ring.Construction.Instances);
         Assert.Equal(construction.Connections, ring.Construction.Connections);
-        var (authored, _) = TubeMouthSnap.Pose(construction.Instances.Single(instance => instance.Id == Ball));
+        var (authored, _) = SnapSockets.Pose(construction.Instances.Single(instance => instance.Id == Ball));
         var restored = Read(ring.Committed);
         Assert.InRange(NumVector3.Distance(restored.Position, new(authored.X, authored.Y, authored.Z)), 0, 1e-6f);
         Assert.Equal(0, restored.Speed);

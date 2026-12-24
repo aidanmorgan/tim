@@ -57,24 +57,11 @@ public sealed class PartDefinition
 
     public IReadOnlyList<ExtractedCollider> Colliders => _bundle.Colliders(_physics).Select(ExtractedCollider.Admit).ToArray();
 
-    public IReadOnlyDictionary<string, ExtractedPortLocator> PortLocators => Mouths(null);
-
-    public IReadOnlyDictionary<string, ExtractedPortLocator> Mouths(InstanceParameterCollection? parameters)
+    /// <summary>The part's snap sockets at <paramref name="parameters"/> (ENGINE-CAPABILITY-INSTANCES D15), in declaration order, each
+    /// with its locator's part-local pose and bore and its offset bindings applied; none for a part without the capability.</summary>
+    public IReadOnlyList<SnapSocket> Sockets(InstanceParameterCollection? parameters)
     {
         parameters?.Validate(Parameters);
-        return _bundle.Mouths(_physics, parameters?.ToBundleValues()).ToDictionary(mouth => mouth.End switch
-        {
-            TubeEnd.Start => "mouth_start",
-            TubeEnd.End => "mouth_end",
-            _ => throw new ArgumentException("Undefined tube end.")
-        }, mouth => new ExtractedPortLocator(mouth.End == TubeEnd.Start ? "mouth_start" : "mouth_end",
-            new(mouth.Position.X, mouth.Position.Y, mouth.Position.Z),
-            new(mouth.Rotation.X, mouth.Rotation.Y, mouth.Rotation.Z, mouth.Rotation.W),
-            mouth.End == TubeEnd.Start ? TubeMouthEnd.Start : TubeMouthEnd.End, mouth.BoreRadius));
+        return _bundle.Sockets(_physics, parameters?.ToBundleValues());
     }
 }
-
-public enum TubeMouthEnd { Start = 1, End = 2 }
-
-public readonly record struct ExtractedPortLocator(
-    string PortId, Vector3 Position, Quaternion Rotation, TubeMouthEnd? Mouth = null, float? BoreRadius = null);

@@ -570,8 +570,8 @@ public static partial class WorkshopPhysicsCompiler
                     chamberRegions.Add(new(rows.ChamberRegions[region.Id], identities.Body(owner.Id, region.Frame),
                         identities.Collider(owner.Id, region.Frame, region.ParticipationCollider),
                         ResolveTarget(region.Target, construction.Puzzle, construction.Instances), pose,
-                        region.Radius, region.HalfLength, region.MinimumWidth, region.MaximumWidth, region.ContainmentAllowance,
-                        region.MaximumRelativeSpeed, region.Participation));
+                        region.Shape, new(region.HalfExtents.X, region.HalfExtents.Y, region.HalfExtents.Z), region.Exit, region.MinimumWidth,
+                        region.MaximumWidth, region.ContainmentAllowance, region.MaximumRelativeSpeed, region.Participation));
                 }
                 foreach (var actuator in mechanical?.FiniteWorkActuators ?? [])
                     finiteWorkActuators.Add(new(rows.FiniteWorkActuators[actuator.Id], rows.EnergyStores[actuator.Store],

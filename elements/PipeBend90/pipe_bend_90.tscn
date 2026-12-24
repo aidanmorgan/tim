@@ -126,11 +126,11 @@ mesh = SubResource("Mesh_Collar")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.702944, -1.697056, 0)
 mesh = SubResource("Mesh_Collar")
 
-[node name="Loc_Port_mouth_start" type="Node3D" parent="."]
+[node name="Loc_Socket_start" type="Node3D" parent="."]
 transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, -1.787056, 0.702944, 0)
 metadata/bore_radius = 0.65
 
-[node name="Loc_Port_mouth_end" type="Node3D" parent="."]
+[node name="Loc_Socket_end" type="Node3D" parent="."]
 transform = Transform3D(0, 1, 0, -1, 0, 0, 0, 0, 1, 0.702944, -1.787056, 0)
 metadata/bore_radius = 0.65
 

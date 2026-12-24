@@ -37,7 +37,6 @@ public sealed class TennisBallElementDeclaration : ITargetClassElement, ISceneGe
     ];
     public IReadOnlyList<MaterialParameterBinding> MaterialBindings =>
         [new(new(0), MaterialComponent.Restitution, new("bounce"))];
-    public IReadOnlyList<TubeMouthParameterBinding> TubeMouthBindings => [];
     public IReadOnlyList<EventDescriptor> Events => [];
     public SimulationDomain SupportedDomains => SimulationDomain.Mechanical;
     public KinematicMode KinematicMode => KinematicMode.Dynamic;

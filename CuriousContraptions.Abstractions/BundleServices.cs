@@ -25,8 +25,7 @@ public sealed record BundleEntry(
     SignalPayload? Signal,
     FluidPayload? Fluid,
     IReadOnlyList<ColliderParameterBinding> ColliderBindings,
-    IReadOnlyList<TubeMouthDescriptor> TubeMouths,
-    IReadOnlyList<TubeMouthParameterBinding> TubeMouthBindings,
+    SnapSocketPayload? SnapSockets,
     ElementPresentation Presentation)
 {
     [System.Text.Json.Serialization.JsonRequired]
@@ -114,10 +113,11 @@ public enum BundleErrorCode
     DuplicatePaletteOrder = 8,
     MissingAsset = 9,
     EmptyText = 10,
-    /// <summary>A scene's <c>Loc_Port_</c> locator names neither a declared socket nor a tube mouth (Story 9A.17), or a locator or tube
-    /// mouth is stated twice.</summary>
+    /// <summary>A scene's <c>Loc_Port_</c> locator names no declared port (Story 9A.17), a <c>Loc_Socket_</c> or <c>Loc_Immersed_</c>
+    /// locator names no declared snap socket or immersed port (D15), or a locator is stated twice.</summary>
     UndeclaredPortLocator = 11,
-    /// <summary>A declared port has no <c>Loc_Port_&lt;socket&gt;</c> locator in its element's scene.</summary>
+    /// <summary>A declared port has no <c>Loc_Port_&lt;socket&gt;</c> locator in its element's scene, or a declared snap socket or
+    /// immersed port has no <c>Loc_Socket_&lt;Id&gt;</c> or <c>Loc_Immersed_&lt;Id&gt;</c> locator.</summary>
     MissingPortLocator = 12,
     /// <summary>A port's locator is not at the declared anchor or is not a direct child of its owning body's scene root, or a
     /// <c>Loc_Port_</c> node is a scene root. A locator pose the scene parser cannot read is refused under the parser's code, naming the
@@ -134,7 +134,7 @@ public enum BundleErrorCode
     /// <summary>Scene syntax the build cannot read: a malformed section, value, number or quaternion; a line that is neither blank, a
     /// comment, a section header nor a one-line <c>key = value</c>, or a line before the first section; a section attribute or value
     /// stated twice; a sub-resource without its id or type; a node without a valid name; a root that is not a Node3D; a transform that
-    /// cannot be decomposed; a cylinder cap that is neither true nor false; or a tube mouth without its bore.</summary>
+    /// cannot be decomposed; a cylinder cap that is neither true nor false; or a snap-socket locator without its bore.</summary>
     MalformedScene = 17,
     /// <summary>A collider proxy the build cannot take as authored: an unsupported node or shape kind (including <c>col_capsule</c> and
     /// <c>col_hull</c>), a shape that is not a local sub-resource, a shape value left to its default, a nonuniform scale the shape cannot
@@ -151,7 +151,10 @@ public enum BundleErrorCode
     /// <summary>A <c>col_</c> mesh collider proxy that would be drawn: its <c>MeshInstance3D</c> does not carry <c>visible = false</c>
     /// (ENGINE-CAPABILITY-INSTANCES D4). A proxy is collision geometry only; visible art is never taken as a collider. A
     /// <c>CollisionShape3D</c> proxy is never drawn.</summary>
-    VisibleColliderProxy = 21
+    VisibleColliderProxy = 21,
+    /// <summary>A <see cref="SocketParameterBinding"/> drives a component other than <c>OffsetX</c>, <c>OffsetY</c> or <c>OffsetZ</c>: a
+    /// socket's binding moves its locator and never resizes anything (D15).</summary>
+    SocketBindingComponentNotOffset = 22
 }
 
 /// <summary>One validation failure, naming the entry's source (its package, or its element id in a loaded bundle) and the field.</summary>
@@ -176,7 +179,7 @@ public interface IBundleServices
     IReadOnlyDictionary<string, float> Parameters(BundleEntry entry, IReadOnlyDictionary<string, float>? supplied = null);
     IReadOnlyList<ColliderDescriptor> Colliders(BundleEntry entry, IReadOnlyDictionary<string, float>? supplied = null);
     IReadOnlyList<ColliderDescriptor> BodyColliders(BundleEntry entry, PackageBodyIndex body, IReadOnlyDictionary<string, float>? supplied = null);
-    IReadOnlyList<TubeMouthDescriptor> Mouths(BundleEntry entry, IReadOnlyDictionary<string, float>? supplied = null);
+    IReadOnlyList<SnapSocket> Sockets(BundleEntry entry, IReadOnlyDictionary<string, float>? supplied = null);
     IReadOnlyList<RunControlLane> Lanes(BundleEntry entry, string key);
     bool IsBoundToNonLane(BundleEntry entry, string key);
 }

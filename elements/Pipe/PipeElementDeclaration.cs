@@ -10,7 +10,7 @@ namespace CuriousContraptions.Elements.Pipe;
 /// are true hollow shapes (engine-hollow-shapes): the shell is a Tube between the 0.65 m bore and the drawn 0.7 m wall, reaching both
 /// mouths (length + 0.18 m), so two snapped pipes' bores meet at the shared mouth plane; each collar is the drawn full torus (centreline
 /// 0.715 m, tube 0.065 m) at its end of the length.</summary>
-public sealed class PipeElementDeclaration : IMechanicalElement, ISceneGeometryElement, IParameterizedGeometryElement
+public sealed class PipeElementDeclaration : IMechanicalElement, ISceneGeometryElement, IParameterizedGeometryElement, ISnapSocketElement
 {
     private const float DefaultLength = 3.6f;
     /// <summary>Each mouth lies this far beyond its collar: the shell reaches it.</summary>
@@ -43,8 +43,8 @@ public sealed class PipeElementDeclaration : IMechanicalElement, ISceneGeometryE
 
     public IReadOnlyList<PortDescriptor> Ports => [];
 
-    public IReadOnlyList<TubeMouthParameterBinding> TubeMouthBindings => [new(TubeEnd.Start, "length", new Vector3(-.5f, 0f, 0f), new Vector3(-MouthReach, 0f, 0f)),
-        new(TubeEnd.End, "length", new Vector3(.5f, 0f, 0f), new Vector3(MouthReach, 0f, 0f))];
+    public IReadOnlyList<SocketParameterBinding> SocketBindings => [new(new("start"), GeometryComponent.OffsetX, "length", -.5f, -MouthReach),
+        new(new("end"), GeometryComponent.OffsetX, "length", .5f, MouthReach)];
 
     /// <summary>The shell Tube's half-length (its Y lane) reaches both mouths; the collars follow the length's ends.</summary>
     public IReadOnlyList<ColliderParameterBinding> ColliderBindings =>
@@ -76,4 +76,9 @@ public sealed class PipeElementDeclaration : IMechanicalElement, ISceneGeometryE
 
     public IReadOnlyList<AnchorPointDescriptor> AnchorPoints => [];
 
+    /// <summary>Both mouths join a compatible tube mouth within 0.45 m and 20° (CAT-048 facts 9–11).</summary>
+    public IReadOnlyList<SnapSocketDescriptor> SnapSockets =>
+        [new(new("start"), SnapSocketKind.Joinable, .45f, MathF.PI / 9f), new(new("end"), SnapSocketKind.Joinable, .45f, MathF.PI / 9f)];
+
+    public IReadOnlyList<LocalImmersedPortId> ImmersedPorts => [];
 }

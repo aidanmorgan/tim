@@ -118,7 +118,7 @@ public sealed partial class WireEnumMirrorTests
         "CuriousContraptions.Abstractions.Signal.SignalTerminal",
         "CuriousContraptions.Abstractions.Signal.SignalTopologyRejection",
         "CuriousContraptions.Abstractions.SignalEventMagnitude",
-        "CuriousContraptions.Abstractions.TubeEnd",
+        "CuriousContraptions.Abstractions.SnapSocketKind",
         "CuriousContraptions.Gpu.ActivationFields",
         "CuriousContraptions.Gpu.ActivationInput",
         "CuriousContraptions.Gpu.ActivationNetwork.EvaluationStage",
@@ -197,7 +197,6 @@ public sealed partial class WireEnumMirrorTests
         "CuriousContraptions.Simulation.Rows.WakeCause",
         "CuriousContraptions.Simulation.SpatialTree",
         "CuriousContraptions.Simulation.WorkshopConstraintSolver.RollingSupport",
-        "CuriousContraptions.TubeMouthEnd",
         "CuriousContraptions.WorkshopUiControl",
         "CuriousContraptions.WorkshopVisualBinding.MaterialUse",
     ];

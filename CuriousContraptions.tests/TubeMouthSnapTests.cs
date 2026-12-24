@@ -2,14 +2,15 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using CuriousContraptions.Abstractions;
 using CuriousContraptions.Gpu;
 using Godot;
 
 namespace CuriousContraptions.Tests;
 
-/// <summary>Story 9R.6: typed tube-mouth snapping. Mouths are declared on each element's own scene (a `Loc_Port_mouth_*` locator
-/// whose local +X is the outward axis, with `metadata/bore_radius`); the pure main-thread query <see cref="TubeMouthSnap.Find"/>
-/// proposes a snapped pose. Every applied pose is checked after the canonical f32 cell/local/rotation capture.</summary>
+/// <summary>Story 9R.6: the tube family's snapping. Each part declares its two mouths as joinable snap sockets, 0.45 m and 20° (D15),
+/// posed by its scene's `Loc_Socket_*` locators (local +X outward, `metadata/bore_radius`); the pure main-thread query
+/// <see cref="SnapSockets.Find"/> proposes a pose. Every applied pose is checked after the canonical f32 cell/local/rotation capture.</summary>
 [Collection<NativeSceneCollectionDefinition>]
 public sealed class TubeMouthSnapTests
 {
@@ -28,8 +29,7 @@ public sealed class TubeMouthSnapTests
     private static Quaternion Rz(float degrees) => new(Vector3.Back, Mathf.DegToRad(degrees));
     private static Quaternion Rx(float degrees) => new(Vector3.Right, Mathf.DegToRad(degrees));
 
-    private static ExtractedPortLocator Mouth(PartDefinition definition, TubeMouthEnd end) =>
-        definition.PortLocators.Values.Single(locator => locator.Mouth == end);
+    private static TubeMouth Mouth(PartDefinition definition, LocalSnapSocketId end) => TubeMouths.Of(definition, end);
 
     /// <summary>The committed pose of an instance, computed independently of the query: (cell + local) / 16 and its f32 rotation.</summary>
     private static (Vector3 Position, Quaternion Rotation) Pose(IWorkshopInstance instance) =>
@@ -38,7 +38,7 @@ public sealed class TubeMouthSnapTests
          new Quaternion(instance.Rotation.X, instance.Rotation.Y, instance.Rotation.Z, instance.Rotation.W).Normalized());
 
     private static (Vector3 Position, Vector3 Outward) World(IReadOnlyDictionary<PartId, PartDefinition> definitions,
-        IWorkshopInstance instance, TubeMouthEnd end)
+        IWorkshopInstance instance, LocalSnapSocketId end)
     {
         var (position, rotation) = Pose(instance);
         var mouth = Mouth(definitions[instance.PartId], end);
@@ -62,22 +62,22 @@ public sealed class TubeMouthSnapTests
     }
 
     /// <summary>The mover pose that puts its `end` mouth at `mouthAt` with rotation `rotation`.</summary>
-    private static Vector3 PlaceMouth(IReadOnlyDictionary<PartId, PartDefinition> definitions, PartId part, TubeMouthEnd end,
+    private static Vector3 PlaceMouth(IReadOnlyDictionary<PartId, PartDefinition> definitions, PartId part, LocalSnapSocketId end,
         Vector3 mouthAt, Quaternion rotation) => mouthAt - rotation * Mouth(definitions[part], end).Position;
 
-    private static TubeMouthSnapResult? Find(IReadOnlyDictionary<PartId, PartDefinition> definitions, IReadOnlyList<IWorkshopInstance> placed,
+    private static SnapJoin? Find(IReadOnlyDictionary<PartId, PartDefinition> definitions, IReadOnlyList<IWorkshopInstance> placed,
         PartId part, ulong id, Vector3 position, Quaternion rotation, bool locked = false) =>
-        TubeMouthSnap.Find(definitions, placed, new TubeMouthMover(part, new(id), locked, part == new PartId("pipe") ? InstanceParameterCollection.Defaults(new("pipe")) : null),
+        SnapSockets.Find(definitions, placed, new SnapMover(part, new(id), locked, part == new PartId("pipe") ? InstanceParameterCollection.Defaults(new("pipe")) : null),
             position, rotation);
 
     /// <summary>The snapped pose after the canonical capture: both mouths coincide within 1e-4 m and face opposite.</summary>
     private static IWorkshopInstance AssertJoined(IReadOnlyDictionary<PartId, PartDefinition> definitions, IReadOnlyList<IWorkshopInstance> placed,
-        TubeMouthSnapResult snap, PartId part, ulong id)
+        SnapJoin snap, PartId part, ulong id)
     {
         var applied = Tube(definitions, part, id, snap.Position, snap.Rotation);
         var target = placed.Single(instance => instance.Id == snap.TargetBody);
-        var (at, outward) = World(definitions, target, snap.TargetMouth);
-        var (moverAt, moverOutward) = World(definitions, applied, snap.MoverMouth);
+        var (at, outward) = World(definitions, target, snap.TargetSocket);
+        var (moverAt, moverOutward) = World(definitions, applied, snap.MoverSocket);
         Assert.True(at.DistanceTo(moverAt) <= 1e-4f, $"mouths {at} and {moverAt} are {at.DistanceTo(moverAt)} m apart");
         Assert.True(outward.Dot(moverOutward) < -.9999f, $"mouths face {outward} and {moverOutward}");
         return applied;
@@ -87,20 +87,20 @@ public sealed class TubeMouthSnapTests
     public void EveryTubePartDeclaresAStartAndEndMouthWithABoreFacingOutward()
     {
         var definitions = Definitions();
-        var declared = definitions.Values.Where(definition => definition.PortLocators.Values.Any(locator => locator.Mouth is not null))
+        var declared = definitions.Values.Where(definition => definition.Sockets(null).Count > 0)
             .Select(definition => definition.PartId).OrderBy(id => id).ToArray();
         Assert.Equal(TubeParts.OrderBy(id => id).ToArray(), declared);
         foreach (var part in TubeParts)
         {
-            var mouths = definitions[part].PortLocators.Values.Where(locator => locator.Mouth is not null).ToArray();
-            Assert.Equal([TubeMouthEnd.Start, TubeMouthEnd.End], mouths.Select(m => m.Mouth!.Value).OrderBy(m => m).ToArray());
-            var start = Mouth(definitions[part], TubeMouthEnd.Start);
-            var end = Mouth(definitions[part], TubeMouthEnd.End);
+            Assert.Equal([(TubeMouths.Start, SnapSocketKind.Joinable, .45f), (TubeMouths.End, SnapSocketKind.Joinable, .45f)],
+                definitions[part].Sockets(null).Select(socket => (socket.Id, socket.Kind, socket.CaptureDistance)).ToArray());
+            var start = Mouth(definitions[part], TubeMouths.Start);
+            var end = Mouth(definitions[part], TubeMouths.End);
             var startOutward = start.Rotation * Vector3.Right;
             var endOutward = end.Rotation * Vector3.Right;
             // Local +X of each mouth locator points away from the part: out of the tube, never into its bore.
-            Assert.True(startOutward.Dot(start.Position - end.Position) > 0, $"{part} mouth_start faces {startOutward}, into the part");
-            Assert.True(endOutward.Dot(end.Position - start.Position) > 0, $"{part} mouth_end faces {endOutward}, into the part");
+            Assert.True(startOutward.Dot(start.Position - end.Position) > 0, $"{part} start mouth faces {startOutward}, into the part");
+            Assert.True(endOutward.Dot(end.Position - start.Position) > 0, $"{part} end mouth faces {endOutward}, into the part");
             Assert.Equal(part == new PartId("funnel") ? FunnelInletBore : StandardBore, start.BoreRadius);
             Assert.Equal(StandardBore, end.BoreRadius);
         }
@@ -110,8 +110,8 @@ public sealed class TubeMouthSnapTests
     public void PipeMouthsSitAtTheOuterCollarFaces()
     {
         var pipe = Definitions()[new PartId("pipe")];
-        Assert.True(Mouth(pipe, TubeMouthEnd.Start).Position.IsEqualApprox(new(-1.89f, 0, 0)));
-        Assert.True(Mouth(pipe, TubeMouthEnd.End).Position.IsEqualApprox(new(1.89f, 0, 0)));
+        Assert.True(Mouth(pipe, TubeMouths.Start).Position.IsEqualApprox(new(-1.89f, 0, 0)));
+        Assert.True(Mouth(pipe, TubeMouths.End).Position.IsEqualApprox(new(1.89f, 0, 0)));
     }
 
     [Fact]
@@ -122,12 +122,12 @@ public sealed class TubeMouthSnapTests
         IReadOnlyList<IWorkshopInstance> placed = [target];
         // 0.1 m off the free end mouth, turned 0.08 rad about Z, with a 30° roll about the tube's own axis.
         var rotation = (new Quaternion(Vector3.Back, .08f) * Rx(30)).Normalized();
-        var position = PlaceMouth(definitions, new PartId("pipe"), TubeMouthEnd.Start, new(1.99f, 3, 0), rotation);
+        var position = PlaceMouth(definitions, new PartId("pipe"), TubeMouths.Start, new(1.99f, 3, 0), rotation);
 
         var snap = Find(definitions, placed, new PartId("pipe"), 2, position, rotation);
 
         Assert.NotNull(snap);
-        Assert.Equal((new GpuBodyId(1), TubeMouthEnd.End, TubeMouthEnd.Start), (snap.Value.TargetBody, snap.Value.TargetMouth, snap.Value.MoverMouth));
+        Assert.Equal((new GpuBodyId(1), TubeMouths.End, TubeMouths.Start), (snap.Value.TargetBody, snap.Value.TargetSocket, snap.Value.MoverSocket));
         // The shortest arc only removes the 0.08 rad misalignment: the roll about the axis survives.
         Assert.True(Mathf.Abs(snap.Value.Rotation.Dot(Rx(30))) > 1 - 1e-6f, $"snapped rotation {snap.Value.Rotation}");
         var applied = AssertJoined(definitions, placed, snap.Value, new PartId("pipe"), 2);
@@ -142,7 +142,7 @@ public sealed class TubeMouthSnapTests
     {
         var definitions = Definitions();
         IReadOnlyList<IWorkshopInstance> placed = [Tube(definitions, new PartId("pipe"), 1, new(0, 3, 0), Quaternion.Identity)];
-        var position = PlaceMouth(definitions, new PartId("pipe"), TubeMouthEnd.Start, new(1.89f + offset, 3, 0), Quaternion.Identity);
+        var position = PlaceMouth(definitions, new PartId("pipe"), TubeMouths.Start, new(1.89f + offset, 3, 0), Quaternion.Identity);
         var snap = Find(definitions, placed, new PartId("pipe"), 2, position, Quaternion.Identity);
         Assert.Equal(snaps, snap is not null);
         if (snap is { } joined) AssertJoined(definitions, placed, joined, new PartId("pipe"), 2);
@@ -157,7 +157,7 @@ public sealed class TubeMouthSnapTests
         var definitions = Definitions();
         IReadOnlyList<IWorkshopInstance> placed = [Tube(definitions, new PartId("pipe"), 1, new(0, 3, 0), Quaternion.Identity)];
         var rotation = Rz(degrees);
-        var position = PlaceMouth(definitions, new PartId("pipe"), TubeMouthEnd.Start, new(1.89f, 3, 0), rotation);
+        var position = PlaceMouth(definitions, new PartId("pipe"), TubeMouths.Start, new(1.89f, 3, 0), rotation);
         var snap = Find(definitions, placed, new PartId("pipe"), 2, position, rotation);
         Assert.Equal(snaps, snap is not null);
         if (snap is { } joined) AssertJoined(definitions, placed, joined, new PartId("pipe"), 2);
@@ -169,7 +169,7 @@ public sealed class TubeMouthSnapTests
         var definitions = Definitions();
         var first = Tube(definitions, new PartId("pipe"), 1, new(0, 3, 0), Quaternion.Identity);
         var joined = Tube(definitions, new PartId("pipe"), 2, new(3.78f, 3, 0), Quaternion.Identity);
-        var position = PlaceMouth(definitions, new PartId("pipe"), TubeMouthEnd.Start, new(1.99f, 3, 0), Quaternion.Identity);
+        var position = PlaceMouth(definitions, new PartId("pipe"), TubeMouths.Start, new(1.99f, 3, 0), Quaternion.Identity);
 
         Assert.NotNull(Find(definitions, [first], new PartId("pipe"), 3, position, Quaternion.Identity)); // control: the mouth is free
         Assert.Null(Find(definitions, [first, joined], new PartId("pipe"), 3, position, Quaternion.Identity));
@@ -186,16 +186,16 @@ public sealed class TubeMouthSnapTests
         var definitions = Definitions();
         var part = new PartId(id);
         IReadOnlyList<IWorkshopInstance> placed = [Tube(definitions, part, 1, new(0, 3, 0), Quaternion.Identity)];
-        var (at, outward) = World(definitions, placed[0], TubeMouthEnd.End);
+        var (at, outward) = World(definitions, placed[0], TubeMouths.End);
         // The pipe's start mouth faces -X: turn its +X onto the target's outward axis, then 5° off it.
         var rotation = (new Quaternion(Vector3.Back, Mathf.DegToRad(5)) * new Quaternion(Vector3.Right, outward)).Normalized();
         var offset = outward.Cross(Vector3.Back).Normalized() * .1f;
-        var position = PlaceMouth(definitions, new PartId("pipe"), TubeMouthEnd.Start, at + offset, rotation);
+        var position = PlaceMouth(definitions, new PartId("pipe"), TubeMouths.Start, at + offset, rotation);
 
         var snap = Find(definitions, placed, new PartId("pipe"), 2, position, rotation);
 
         Assert.NotNull(snap);
-        Assert.Equal((new GpuBodyId(1), TubeMouthEnd.End, TubeMouthEnd.Start), (snap.Value.TargetBody, snap.Value.TargetMouth, snap.Value.MoverMouth));
+        Assert.Equal((new GpuBodyId(1), TubeMouths.End, TubeMouths.Start), (snap.Value.TargetBody, snap.Value.TargetSocket, snap.Value.MoverSocket));
         AssertJoined(definitions, placed, snap.Value, new PartId("pipe"), 2);
     }
 
@@ -204,10 +204,10 @@ public sealed class TubeMouthSnapTests
     {
         var definitions = Definitions();
         IReadOnlyList<IWorkshopInstance> placed = [Tube(definitions, new PartId("pipe"), 1, new(0, 3, 0), Quaternion.Identity)];
-        var position = PlaceMouth(definitions, new PartId("powered_gate"), TubeMouthEnd.Start, new(2, 3.05f, 0), Quaternion.Identity);
+        var position = PlaceMouth(definitions, new PartId("powered_gate"), TubeMouths.Start, new(2, 3.05f, 0), Quaternion.Identity);
         var snap = Find(definitions, placed, new PartId("powered_gate"), 2, position, Quaternion.Identity);
         Assert.NotNull(snap);
-        Assert.Equal((TubeMouthEnd.End, TubeMouthEnd.Start), (snap.Value.TargetMouth, snap.Value.MoverMouth));
+        Assert.Equal((TubeMouths.End, TubeMouths.Start), (snap.Value.TargetSocket, snap.Value.MoverSocket));
         AssertJoined(definitions, placed, snap.Value, new PartId("powered_gate"), 2);
     }
 
@@ -215,7 +215,7 @@ public sealed class TubeMouthSnapTests
     public void ALockedMoverNeverSnapsAndALockedTargetsFreeMouthDoes()
     {
         var definitions = Definitions();
-        var position = PlaceMouth(definitions, new PartId("pipe"), TubeMouthEnd.Start, new(1.99f, 3, 0), Quaternion.Identity);
+        var position = PlaceMouth(definitions, new PartId("pipe"), TubeMouths.Start, new(1.99f, 3, 0), Quaternion.Identity);
         IReadOnlyList<IWorkshopInstance> free = [Tube(definitions, new PartId("pipe"), 1, new(0, 3, 0), Quaternion.Identity)];
         Assert.Null(Find(definitions, free, new PartId("pipe"), 2, position, Quaternion.Identity, locked: true));
 
@@ -236,7 +236,7 @@ public sealed class TubeMouthSnapTests
         Assert.Null(Find(definitions, placed, new PartId("pipe"), 2, new(-2.95f, 5, 0), Quaternion.Identity));
         var snap = Find(definitions, placed, new PartId("pipe"), 2, new(2.95f, 5, 0), Quaternion.Identity);
         Assert.NotNull(snap);
-        Assert.Equal(TubeMouthEnd.End, snap.Value.TargetMouth);
+        Assert.Equal(TubeMouths.End, snap.Value.TargetSocket);
         AssertJoined(definitions, placed, snap.Value, new PartId("pipe"), 2);
     }
 
@@ -250,13 +250,14 @@ public sealed class TubeMouthSnapTests
         {
             Metadata = template.Metadata with { Id = id },
             ColliderBindings = [],
-            TubeMouthBindings = [],
-            TubeMouths =
-            [
-                new(CuriousContraptions.Abstractions.TubeEnd.Start, new(-1, 0, 0), new(0, 1, 0, 0), bore),
-                new(CuriousContraptions.Abstractions.TubeEnd.End, new(endAt.X, endAt.Y, endAt.Z),
-                    new(endTurn.X, endTurn.Y, endTurn.Z, endTurn.W), bore)
-            ]
+            SnapSockets = new([new(TubeMouths.Start, SnapSocketKind.Joinable, .45f, .35f), new(TubeMouths.End, SnapSocketKind.Joinable, .45f, .35f)], [], [])
+            {
+                SocketLocators =
+                [
+                    new(TubeMouths.Start, new(-1, 0, 0), new(0, 1, 0, 0), bore),
+                    new(TubeMouths.End, new(endAt.X, endAt.Y, endAt.Z), new(endTurn.X, endTurn.Y, endTurn.Z, endTurn.W), bore)
+                ]
+            }
         };
         var definition = new PartDefinition(RuntimeTestServices.Bundle, new PartId(id), id, id, CuriousContraptions.Abstractions.ElementCategory.Motion, Colors.White,
             "res://elements/Pipe/icon.svg", null, physics);
@@ -301,25 +302,26 @@ public sealed class TubeMouthSnapTests
         // PartDefinition admission is the public boundary; do not bypass it to construct an impossible query input.
         var refusal = Assert.Throws<ArgumentException>(() => TestTube("invalid_bore", bore));
         Assert.Contains("BUNDLE002", refusal.Message);
-        Assert.Contains("TubeMouths.BoreRadius: not finite", refusal.Message);
+        Assert.Contains("SnapSockets.SocketLocators.start.BoreRadius", refusal.Message);
     }
 
     [Fact]
-    public void EqualCandidatesBreakTiesByLowerPartIdThenStartBeforeEnd()
+    public void EqualCandidatesBreakTiesByLowerPartIdThenLowerSocketId()
     {
         var definitions = Definitions();
         var higher = Tube(definitions, new PartId("pipe"), 5, new(0, 3, 0), Quaternion.Identity);
         var lower = Tube(definitions, new PartId("pipe"), 4, new(0, 3, 0), Quaternion.Identity);
-        var position = PlaceMouth(definitions, new PartId("pipe"), TubeMouthEnd.Start, new(1.99f, 3, 0), Quaternion.Identity);
+        var position = PlaceMouth(definitions, new PartId("pipe"), TubeMouths.Start, new(1.99f, 3, 0), Quaternion.Identity);
         Assert.Equal(new GpuBodyId(4), Find(definitions, [higher, lower], new PartId("pipe"), 6, position, Quaternion.Identity)!.Value.TargetBody);
         Assert.Equal(new GpuBodyId(4), Find(definitions, [lower, higher], new PartId("pipe"), 6, position, Quaternion.Identity)!.Value.TargetBody);
 
-        // A mover whose two mouths coincide and face the same way: its start mouth is chosen before its end mouth.
+        // A mover whose two mouths have the same pose, component for component (a half turn made from an angle is an f32 step off, which
+        // the smaller angle would decide): the ordinally lower id, "end", wins although "start" is declared first.
         var target = TestTube("tie_target", StandardBore);
-        var twin = TestTube("tie_twin", StandardBore, new(-1, 0, 0), new Quaternion(Vector3.Up, Mathf.Pi));
+        var twin = TestTube("tie_twin", StandardBore, new(-1, 0, 0), new Quaternion(0, 1, 0, 0));
         var custom = new Dictionary<PartId, PartDefinition> { [target.PartId] = target, [twin.PartId] = twin };
         IReadOnlyList<IWorkshopInstance> one = [Tube(custom, target.PartId, 1, new(0, 3, 0), Quaternion.Identity)];
-        Assert.Equal(TubeMouthEnd.Start, Find(custom, one, twin.PartId, 2, new(2.1f, 3, 0), Quaternion.Identity)!.Value.MoverMouth);
+        Assert.Equal(TubeMouths.End, Find(custom, one, twin.PartId, 2, new(2.1f, 3, 0), Quaternion.Identity)!.Value.MoverSocket);
     }
 
     [Fact]
@@ -329,7 +331,7 @@ public sealed class TubeMouthSnapTests
         var first = Tube(definitions, new PartId("pipe"), 1, new(0, 3, 0), Quaternion.Identity);
         // The moving pipe's committed pose already occupies the end mouth; while it is dragged, that pose neither occupies nor competes.
         var moving = Tube(definitions, new PartId("pipe"), 2, new(3.78f, 3, 0), Quaternion.Identity);
-        var position = PlaceMouth(definitions, new PartId("pipe"), TubeMouthEnd.Start, new(2.1f, 3.1f, 0), Quaternion.Identity);
+        var position = PlaceMouth(definitions, new PartId("pipe"), TubeMouths.Start, new(2.1f, 3.1f, 0), Quaternion.Identity);
         var snap = Find(definitions, [first, moving], new PartId("pipe"), 2, position, Quaternion.Identity);
         Assert.NotNull(snap);
         Assert.Equal(new GpuBodyId(1), snap.Value.TargetBody);
@@ -369,15 +371,15 @@ public sealed class TubeMouthSnapTests
         };
         // The first tube's start mouth points up; the second is offered near its end mouth, a little off and turned.
         var upstream = Tube(definitions, first, 2, new(0, height, 0), Rz(-90));
-        var (joint0, _) = World(definitions, upstream, TubeMouthEnd.End);
+        var (joint0, _) = World(definitions, upstream, TubeMouths.End);
         var offered = (Rz(4) * secondRotation).Normalized();
-        var near = PlaceMouth(definitions, second, TubeMouthEnd.Start, joint0 + new Vector3(.12f, -.08f, .05f), offered);
+        var near = PlaceMouth(definitions, second, TubeMouths.Start, joint0 + new Vector3(.12f, -.08f, .05f), offered);
         var snap = Find(definitions, [upstream], second, 3, near, offered);
         Assert.NotNull(snap);
-        Assert.Equal((new GpuBodyId(2), TubeMouthEnd.End, TubeMouthEnd.Start), (snap.Value.TargetBody, snap.Value.TargetMouth, snap.Value.MoverMouth));
+        Assert.Equal((new GpuBodyId(2), TubeMouths.End, TubeMouths.Start), (snap.Value.TargetBody, snap.Value.TargetSocket, snap.Value.MoverSocket));
         var downstream = AssertJoined(definitions, [upstream], snap.Value, second, 3);
-        var (entry, _) = World(definitions, upstream, TubeMouthEnd.Start);
-        var (exit, exitOutward) = World(definitions, downstream, TubeMouthEnd.End);
+        var (entry, _) = World(definitions, upstream, TubeMouths.Start);
+        var (exit, exitOutward) = World(definitions, downstream, TubeMouths.End);
         var drop = entry + new Vector3(joint == Joint.FunnelOutletToPipe ? .3f : 0, .6f, 0);
         var ball = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("ball"),new(1), (float)(drop.X), (float)(drop.Y), (float)(drop.Z), 0, 0, 0, 1);
         return (new(new(2), WorkshopCadenceSettings.Default(), new(ball, upstream, downstream)), entry, exit, exitOutward);

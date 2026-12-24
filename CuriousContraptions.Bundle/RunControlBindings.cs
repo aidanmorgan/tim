@@ -70,7 +70,7 @@ public static class RunControlBindings
     private static bool IsBoundToDeclarations(BundleEntry entry, string key) =>
         entry.MaterialBindings.Any(b => b.Parameter.Value == key) ||
         entry.ColliderBindings.Any(b => b.Parameter == key) ||
-        entry.TubeMouthBindings.Any(b => b.Parameter == key) ||
+        entry.SnapSockets?.Bindings.Any(b => b.Parameter == key) == true ||
         entry.Presentation.Parameters.Any(p => p.Parameter == key) ||
         entry.Presentation.Sizing?.Parameters.Any(p => p.Parameter == key) == true ||
         entry.Ports.Any(p => p.PositionBinding?.Parameter.Value == key);

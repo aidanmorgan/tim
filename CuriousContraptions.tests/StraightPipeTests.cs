@@ -54,7 +54,7 @@ public sealed class StraightPipeTests(NativeSceneFixture godot)
     }
 
     [Fact]
-    public void PipeScene_ExtractsItsShellTubeTwoCollarToriAndTwoMouthPortLocators()
+    public void PipeScene_ExtractsItsShellTubeTwoCollarToriAndTwoMouthLocators()
     {
         var packedScene = WorkshopResources.LoadScene("res://elements/Pipe/pipe.tscn");
         Assert.NotNull(packedScene);
@@ -64,21 +64,19 @@ public sealed class StraightPipeTests(NativeSceneFixture godot)
             var (colliders, ports) = TestBundle.SceneGeometry(instance);
             AssertPipeColliders(colliders);
 
-            // 2 port locators: mouth_start and mouth_end
-            Assert.Equal(2, ports.Count);
-            Assert.True(ports.ContainsKey("mouth_start"));
-            Assert.True(ports.ContainsKey("mouth_end"));
+            // The two snap sockets, start and end; no port.
+            Assert.Empty(ports);
+            var sockets = TestBundle.SceneSockets(instance);
+            Assert.Equal(2, sockets.Count);
 
-            var start = ports["mouth_start"];
-            Assert.Equal("mouth_start", start.PortId);
+            var start = sockets[TubeMouths.Start];
             // Story 9R.6: mouths sit at the outer collar faces, ±(1.8 + 0.09) (CAT-048 fact 21), each with the common bore.
             Assert.True(MathF.Abs(start.Position.X - (-1.89f)) < 0.001f);
             Assert.Equal(0.65f, start.BoreRadius);
             Assert.True(MathF.Abs(start.Position.Y) < 0.001f);
             Assert.True(MathF.Abs(start.Position.Z) < 0.001f);
 
-            var end = ports["mouth_end"];
-            Assert.Equal("mouth_end", end.PortId);
+            var end = sockets[TubeMouths.End];
             Assert.True(MathF.Abs(end.Position.X - 1.89f) < 0.001f);
             Assert.Equal(0.65f, end.BoreRadius);
             Assert.True(MathF.Abs(end.Position.Y) < 0.001f);
@@ -167,7 +165,7 @@ public sealed class StraightPipeTests(NativeSceneFixture godot)
     public void BoreGeometry_MatchesTheDeclaredMouths()
     {
         var colliders = DeclaredPhysics.Colliders(RuntimeTestServices.Bundle, new PartId("pipe"));
-        var bore = TestBundle.Entry(new PartId("pipe")).TubeMouths.Select(m => m.BoreRadius).Distinct().Single();
+        var bore = TubeMouths.Bores(TestBundle.Entry(new PartId("pipe"))).Distinct().Single();
         Assert.True(MathF.Abs(colliders[0].HalfExtents.X - bore) <= 1e-6f, $"the shell's bore {colliders[0].HalfExtents.X} is not {bore}");
         foreach (var collar in colliders.Skip(1))
             Assert.True(MathF.Abs(collar.Radius - collar.HalfExtents.Y - bore) <= 1e-6f, $"a collar reaches {collar.Radius - collar.HalfExtents.Y}");

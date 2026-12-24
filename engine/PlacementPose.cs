@@ -15,11 +15,11 @@ namespace CuriousContraptions;
 /// a lower top into a higher box).</summary>
 public enum PlacementRefusal : byte { None, OutsideBench, IntoPart, RestOutsideBench, SnapOutsideBench }
 
-/// <summary>A composed placement: the pose, the tube-mouth snap that produced it (if any) and whether the pose is refused.</summary>
-public readonly record struct ComposedPlacement(Vector3 Position, Quaternion Rotation, TubeMouthSnapResult? Snap, PlacementRefusal Refusal);
+/// <summary>A composed placement: the pose, the snap-socket join that produced it (if any) and whether the pose is refused.</summary>
+public readonly record struct ComposedPlacement(Vector3 Position, Quaternion Rotation, SnapJoin? Snap, PlacementRefusal Refusal);
 
 /// <summary>The pose a new part takes at a bench point (F.6 F-1), one pure main-thread composition shared by the preview, the click
-/// and the native tests: the 0.1 m grid, then a typed tube-mouth snap when one exists (Story 9R.6), otherwise rest. Rest lifts a
+/// and the native tests: the 0.1 m grid, then a snap-socket join when one exists (D15), otherwise rest. Rest lifts a
 /// Dynamic part that truly overlaps a Static part's collider whose top is flat and horizontal (a box face or an upright cylinder's
 /// cap), lies within the part's vertical extent and lies under the part's x–z centre. The highest such top selects its owner; the
 /// complete owner union supplies the vertical rest height. x, z and rotation are unchanged. A lifted pose is admitted only when it is clear of every Static part (beyond a 10⁻⁴ m
@@ -139,11 +139,11 @@ public sealed class PlacementPose(ICoreGeometry geometry, IBundleServices bundle
     }
 
     public ComposedPlacement Compose(IReadOnlyDictionary<PartId, PartDefinition> definitions,
-        IReadOnlyList<IWorkshopInstance> placed, TubeMouthMover candidate, Vector3 at, Quaternion rotation)
+        IReadOnlyList<IWorkshopInstance> placed, SnapMover candidate, Vector3 at, Quaternion rotation)
     {
         ArgumentNullException.ThrowIfNull(placed);
         var grid = at.Snapped(Vector3.One * Grid);
-        if (TubeMouthSnap.Find(definitions, placed, candidate, grid, rotation) is { } joined)
+        if (SnapSockets.Find(definitions, placed, candidate, grid, rotation) is { } joined)
             return new(joined.Position, joined.Rotation, joined, Bounded(candidate.Part, joined.Position, joined.Rotation, PlacementRefusal.SnapOutsideBench));
         var (position, refusal) = Rest(placed, candidate, grid, rotation.Normalized());
         return new(position, rotation, null, refusal != PlacementRefusal.None ? refusal
@@ -159,7 +159,7 @@ public sealed class PlacementPose(ICoreGeometry geometry, IBundleServices bundle
         Within(Pose(bundle.Colliders(DeclaredPhysics.Of(part)), position, rotation))
             ? PlacementRefusal.None : outside;
 
-    private (Vector3 Position, PlacementRefusal Refusal) Rest(IReadOnlyList<IWorkshopInstance> placed, TubeMouthMover candidate,
+    private (Vector3 Position, PlacementRefusal Refusal) Rest(IReadOnlyList<IWorkshopInstance> placed, SnapMover candidate,
         Vector3 at, Quaternion rotation)
     {
         // An undeclared part has no geometry to rest; capturing it is the placement's own typed refusal.
@@ -212,7 +212,7 @@ public sealed class PlacementPose(ICoreGeometry geometry, IBundleServices bundle
             if (instance.Id == candidate) continue;
             var other = DeclaredPhysics.Of(instance.PartId);
             if ((other.Mechanical?.KinematicMode ?? KinematicMode.Static) != KinematicMode.Static) continue;
-            var (position, turn) = TubeMouthSnap.Pose(instance);
+            var (position, turn) = SnapSockets.Pose(instance);
             foreach (var shape in Pose(bundle.Colliders(other, DeclaredPhysics.Parameters(instance)), position, turn))
                 statics.Add((instance.Id, shape));
         }

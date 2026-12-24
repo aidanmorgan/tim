@@ -13,19 +13,13 @@ public sealed record BundlePackage(string Package, IPuzzleElementDeclaration Dec
 /// locators agree with its declared ports (Story 9A.17).</summary>
 public static class PackageValidator
 {
-    /// <summary>The scene-resource naming boundary: a locator is <c>Loc_Port_&lt;name&gt;</c>, where the name is a declared socket's
-    /// <see cref="PortId"/> or a tube mouth (<see cref="TubeMouth"/>).</summary>
+    /// <summary>The scene-resource naming boundary: a port locator is <c>Loc_Port_&lt;name&gt;</c>, where the name is a declared
+    /// port's <see cref="PortId"/>.</summary>
     internal const string LocatorPrefix = "Loc_Port_";
-
-    /// <summary>The one tube-mouth naming rule (Story 9R.6), read by the locator check and by the scene extractor: a name with the
-    /// <c>mouth_</c> prefix names a tube mouth, never a declared socket, and the only tube mouths are <c>mouth_start</c> and
-    /// <c>mouth_end</c>. Returns whether <paramref name="name"/> has the prefix; <paramref name="end"/> is the end it names, or null
-    /// for a prefixed name that names neither end, which both refuse.</summary>
-    internal static bool TubeMouth(string name, out TubeEnd? end)
-    {
-        end = name switch { "mouth_start" => TubeEnd.Start, "mouth_end" => TubeEnd.End, _ => null };
-        return name.StartsWith("mouth_", StringComparison.Ordinal);
-    }
+    /// <summary>A snap socket's locator is <c>Loc_Socket_&lt;Id&gt;</c> (ENGINE-CAPABILITY-INSTANCES D15).</summary>
+    internal const string SocketLocatorPrefix = "Loc_Socket_";
+    /// <summary>An immersed port's locator is <c>Loc_Immersed_&lt;Id&gt;</c> (D15).</summary>
+    internal const string ImmersedLocatorPrefix = "Loc_Immersed_";
 
     /// <summary>The f32 rounding a scene's decimal text may differ from the declared anchor by (metres).</summary>
     private const float AnchorTolerance = 1e-5f;
@@ -52,9 +46,9 @@ public static class PackageValidator
     /// by the one scene parser (<see cref="SceneGeometryExtractor.Locators"/>); scene text it cannot read is refused under the
     /// parser's code. A scene keeps a socket locator only under its typed socket's exact name, as a direct child of its owning body's
     /// scene root (the scene root for body 0, <see cref="ISceneGeometryElement.SceneBodies"/>[Body].Root otherwise, Story 10.3a), at
-    /// the declared anchor in that body's frame; a port naming no declared scene body, or taking a tube-mouth name, is refused; every
-    /// declared port has its locator; and the only other locators are the two tube mouths. A scene that is not a package file is
-    /// reported by <see cref="Assets"/> and skipped here.</summary>
+    /// the declared anchor in that body's frame; a port naming no declared scene body is refused; and every declared port has its
+    /// locator. Snap-socket and immersed-port locators are baked by the extractor and admitted by the bundle validator. A scene that is
+    /// not a package file is reported by <see cref="Assets"/> and skipped here.</summary>
     public static IReadOnlyList<BundleError> Locators(string root, IReadOnlyList<BundlePackage> packages)
     {
         ArgumentNullException.ThrowIfNull(packages);
@@ -80,8 +74,7 @@ public static class PackageValidator
         return errors;
     }
 
-    /// <summary>The scene's locators by name, after refusing a name stated twice, a tube-mouth name that names neither end, and any
-    /// other name that names no declared socket.</summary>
+    /// <summary>The scene's port locators by name, after refusing a name stated twice and a name that names no declared port.</summary>
     private static Dictionary<string, SceneGeometryExtractor.SceneLocator> SceneLocatorErrors(BundlePackage package,
         IReadOnlyList<SceneGeometryExtractor.SceneLocator> read, List<BundleError> errors)
     {
@@ -91,20 +84,14 @@ public static class PackageValidator
         {
             if (!locators.TryAdd(locator.Name, locator))
                 errors.Add(new(BundleErrorCode.UndeclaredPortLocator, $"{scene}: {LocatorPrefix}{locator.Name} appears more than once"));
-            else if (TubeMouth(locator.Name, out var end))
-            {
-                if (end is null)
-                    errors.Add(new(BundleErrorCode.UndeclaredPortLocator,
-                        $"{scene}: {LocatorPrefix}{locator.Name} names no tube mouth; the mouth_ prefix names mouth_start or mouth_end only"));
-            }
             else if (!package.Declaration.Ports.Any(port => port.Id.Value == locator.Name))
-                errors.Add(new(BundleErrorCode.UndeclaredPortLocator, $"{scene}: {LocatorPrefix}{locator.Name} names no declared socket or tube mouth"));
+                errors.Add(new(BundleErrorCode.UndeclaredPortLocator, $"{scene}: {LocatorPrefix}{locator.Name} names no declared port"));
         }
         return locators;
     }
 
-    /// <summary>The refusals of declared port <paramref name="index"/>: a tube-mouth name, an undeclared scene body, a missing
-    /// locator, or a locator outside its body root or away from the declared anchor.</summary>
+    /// <summary>The refusals of declared port <paramref name="index"/>: an undeclared scene body, a missing locator, or a locator
+    /// outside its body root or away from the declared anchor.</summary>
     private static void PortLocatorErrors(BundlePackage package, int index, Dictionary<string, SceneGeometryExtractor.SceneLocator> locators,
         List<BundleError> errors)
     {
@@ -112,11 +99,6 @@ public static class PackageValidator
         var name = port.Id.Value;
         if (string.IsNullOrWhiteSpace(name)) return;
         var where = $"{package.Package}.Ports[{index}]";
-        if (TubeMouth(name, out _))
-        {
-            errors.Add(new(BundleErrorCode.OutOfRange, $"{where}.Id: {name} takes the mouth_ prefix, which names a tube mouth, never a socket"));
-            return;
-        }
         string expectedParent;
         if (port.Body.Value == 0) expectedParent = ".";
         else if (port.Body.Value > 0 && port.Body.Value < package.Declaration.SceneBodies.Count)

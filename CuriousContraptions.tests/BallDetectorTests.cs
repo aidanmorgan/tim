@@ -41,7 +41,7 @@ public sealed class BallDetectorTests(NativeSceneFixture godot)
     }
 
     [Fact]
-    public void BallDetectorScene_ExtractsItsCollarTubeHousingSocketIndicatorAndThreePortLocators()
+    public void BallDetectorScene_ExtractsItsCollarTubeHousingSocketIndicatorPortAndTwoMouthLocators()
     {
         var packedScene = WorkshopResources.LoadScene("res://elements/BallDetector/ball_detector.tscn");
         Assert.NotNull(packedScene);
@@ -66,26 +66,21 @@ public sealed class BallDetectorTests(NativeSceneFixture godot)
             Assert.Equal(0.93f, housing.LocalPose.Translation.Y);
             Assert.Equal(0f, housing.LocalPose.Translation.Z);
 
-            // 3 port locators: ActivationOut, mouth_start, mouth_end
-            Assert.Equal(3, ports.Count);
-            Assert.True(ports.ContainsKey("ActivationOut"));
-            Assert.True(ports.ContainsKey("mouth_start"));
-            Assert.True(ports.ContainsKey("mouth_end"));
+            // 1 port locator, ActivationOut, and the two snap sockets.
+            var actOut = Assert.Single(ports);
+            Assert.Equal("ActivationOut", actOut.Key);
+            Assert.True(MathF.Abs(actOut.Value.Position.X) < 0.001f);
+            Assert.True(MathF.Abs(actOut.Value.Position.Y - 1.12f) < 0.001f);
+            Assert.True(MathF.Abs(actOut.Value.Position.Z) < 0.001f);
 
-            var actOut = ports["ActivationOut"];
-            Assert.Equal("ActivationOut", actOut.PortId);
-            Assert.True(MathF.Abs(actOut.Position.X) < 0.001f);
-            Assert.True(MathF.Abs(actOut.Position.Y - 1.12f) < 0.001f);
-            Assert.True(MathF.Abs(actOut.Position.Z) < 0.001f);
-
-            var start = ports["mouth_start"];
-            Assert.Equal("mouth_start", start.PortId);
+            var sockets = TestBundle.SceneSockets(instance);
+            Assert.Equal(2, sockets.Count);
+            var start = sockets[TubeMouths.Start];
             Assert.True(MathF.Abs(start.Position.X - (-0.28f)) < 0.001f);
             Assert.True(MathF.Abs(start.Position.Y) < 0.001f);
             Assert.True(MathF.Abs(start.Position.Z) < 0.001f);
 
-            var end = ports["mouth_end"];
-            Assert.Equal("mouth_end", end.PortId);
+            var end = sockets[TubeMouths.End];
             Assert.True(MathF.Abs(end.Position.X - 0.28f) < 0.001f);
             Assert.True(MathF.Abs(end.Position.Y) < 0.001f);
             Assert.True(MathF.Abs(end.Position.Z) < 0.001f);

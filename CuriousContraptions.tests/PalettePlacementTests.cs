@@ -5019,8 +5019,8 @@ public sealed class PalettePlacementTests(NativeSceneFixture godot)
         try
         {
             var definitions = scene.World.Registry.Definitions;
-            var inlet = definitions[detector].PortLocators.Values.Single(port => port.Mouth == TubeMouthEnd.Start).Position;
-            var outlet = definitions[pipe].PortLocators.Values.Single(port => port.Mouth == TubeMouthEnd.End).Position;
+            var inlet = TubeMouths.Of(definitions[detector], TubeMouths.Start).Position;
+            var outlet = TubeMouths.Of(definitions[pipe], TubeMouths.End).Position;
             var joined = new Vector3(.057f, 3f, 0f);
             var tube = joined + inlet - outlet;
             var source = WorkshopInput.Generic(RuntimeTestServices.Bundle, pipe, new(90), tube.X, tube.Y, tube.Z, 0f, 0f, 0f, 1f);
@@ -5040,7 +5040,7 @@ public sealed class PalettePlacementTests(NativeSceneFixture godot)
             }
             Assert.Empty(Select(scene, part));
             SlideTo(movedPointer);
-            var marker = Assert.Single(Descendants<MeshInstance3D>(scene), mesh => mesh.Name == "TubeMouthSnap");
+            var marker = Assert.Single(Descendants<MeshInstance3D>(scene), mesh => mesh.Name == "SnapSocketMarker");
             Assert.True(marker.Visible);
             SlideTo(initialPointer);
             Assert.False(marker.Visible);
@@ -5200,8 +5200,8 @@ public sealed class PalettePlacementTests(NativeSceneFixture godot)
         try
         {
             var definitions = scene.World.Registry.Definitions;
-            var start = definitions[detector].PortLocators.Values.Single(port => port.Mouth == TubeMouthEnd.Start).Position;
-            var end = definitions[pipe].PortLocators.Values.Single(port => port.Mouth == TubeMouthEnd.End).Position;
+            var start = TubeMouths.Of(definitions[detector], TubeMouths.Start).Position;
+            var end = TubeMouths.Of(definitions[pipe], TubeMouths.End).Position;
             var expected = new Vector3(.057f, 3f, 0f);
             var socket = expected + start - end;
             var source = WorkshopInput.Generic(RuntimeTestServices.Bundle, pipe, new(90), socket.X, socket.Y, socket.Z, 0f, 0f, 0f, 1f);
@@ -5212,7 +5212,7 @@ public sealed class PalettePlacementTests(NativeSceneFixture godot)
             viewport.PushInput(pointer, true);
             scene._Process(0);
             var preview = Assert.Single(Descendants<MachinePart>(scene).Except(scene.World.Parts));
-            var marker = Assert.Single(Descendants<MeshInstance3D>(scene), mesh => mesh.Name == "TubeMouthSnap");
+            var marker = Assert.Single(Descendants<MeshInstance3D>(scene), mesh => mesh.Name == "SnapSocketMarker");
             var shadows = Assert.Single(Descendants<PlacementShadows>(scene));
             var dashes = Assert.IsType<ImmediateMesh>(shadows.GetNode<MeshInstance3D>("Projection_" + preview.Uid).Mesh);
             Assert.True(preview.Visible && marker.Visible);

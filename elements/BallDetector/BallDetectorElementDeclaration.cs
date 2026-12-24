@@ -11,7 +11,7 @@ namespace CuriousContraptions.Elements.BallDetector;
 /// 0.65 m bore to the drawn 0.82 m collar, its tangential width 2 · 0.82 · tan(π/16) so the outer faces meet and the end faces are
 /// closed; the sensor housing above it; and the ActivationOut socket and indicator spheres. A true ring kind replaces the boxes in
 /// engine-hollow-shapes.</summary>
-public sealed class BallDetectorElementDeclaration : IMechanicalElement, ISignalElement, ISceneGeometryElement
+public sealed class BallDetectorElementDeclaration : IMechanicalElement, ISignalElement, ISceneGeometryElement, ISnapSocketElement
 {
     private static readonly PortId ActivationOut = new("ActivationOut");
     public ElementPresentation Presentation => new(1.15f, PresentationAxes.None,
@@ -70,4 +70,10 @@ public sealed class BallDetectorElementDeclaration : IMechanicalElement, ISignal
     [
         new(ActivationOut, new(new("signal"), SignalTerminal.Output))
     ];
+
+    /// <summary>Both collar mouths join a compatible tube mouth within 0.45 m and 20°.</summary>
+    public IReadOnlyList<SnapSocketDescriptor> SnapSockets =>
+        [new(new("start"), SnapSocketKind.Joinable, .45f, MathF.PI / 9f), new(new("end"), SnapSocketKind.Joinable, .45f, MathF.PI / 9f)];
+    public IReadOnlyList<LocalImmersedPortId> ImmersedPorts => [];
+    public IReadOnlyList<SocketParameterBinding> SocketBindings => [];
 }

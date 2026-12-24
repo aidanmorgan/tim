@@ -10,7 +10,7 @@ namespace CuriousContraptions.Elements.Funnel;
 /// bore. Its colliders are true hollow shapes (engine-hollow-shapes): the Frustum wall (outer 1.35 m at the inlet to 0.7 m at the outlet,
 /// radial wall 0.05 m) between its collars, a 9 cm Tube stub from each collar to its mouth (bores 1.3 and 0.65 m), and the two drawn
 /// torus collars. Restitution 0.15 (CAT-030).</summary>
-public sealed class FunnelElementDeclaration : IMechanicalElement, ISceneGeometryElement
+public sealed class FunnelElementDeclaration : IMechanicalElement, ISceneGeometryElement, ISnapSocketElement
 {
     public ElementPresentation Presentation => new(1.75f, PresentationAxes.None,
         [], [], [], []);
@@ -51,4 +51,9 @@ public sealed class FunnelElementDeclaration : IMechanicalElement, ISceneGeometr
 
     public IReadOnlyList<AnchorPointDescriptor> AnchorPoints => [];
 
+    /// <summary>The wide inlet and the outlet each join a compatible tube mouth within 0.45 m and 20°.</summary>
+    public IReadOnlyList<SnapSocketDescriptor> SnapSockets =>
+        [new(new("start"), SnapSocketKind.Joinable, .45f, MathF.PI / 9f), new(new("end"), SnapSocketKind.Joinable, .45f, MathF.PI / 9f)];
+    public IReadOnlyList<LocalImmersedPortId> ImmersedPorts => [];
+    public IReadOnlyList<SocketParameterBinding> SocketBindings => [];
 }

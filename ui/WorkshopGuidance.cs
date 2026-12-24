@@ -261,7 +261,7 @@ public partial class Workshop
         new(_previewOrientation.X, _previewOrientation.Y, _previewOrientation.Z, _previewOrientation.W);
 
     /// <summary>The placement pose of a new part at a bench point, shared by the preview and the click (Story 9R.6, F.6 F-1): in idle
-    /// construction the one engine composition (grid, then a typed tube-mouth snap, otherwise rest on a part beneath); otherwise the
+    /// construction the one engine composition (grid, then a snap-socket join, otherwise rest on a part beneath); otherwise the
     /// 0.1 grid.</summary>
     private ComposedPlacement PlacementPose(PartId part, Vector3 at)
     {
@@ -272,19 +272,19 @@ public partial class Workshop
     }
 
     /// <summary>The snap a moved part would take on release (D4): never for a locked part, and only in idle construction.</summary>
-    private TubeMouthSnapResult? MoveSnap(MachinePart part) => CanEdit
-        ? TubeMouthSnap.Find(World.Registry.Definitions, World.Construction.Instances, new(part.PartId, part.AuthoredId, part.Locked, World.CaptureParameters(part.PartId, part.AuthoredId, part.Dimensions)),
+    private SnapJoin? MoveSnap(MachinePart part) => CanEdit
+        ? SnapSockets.Find(World.Registry.Definitions, World.Construction.Instances, new(part.PartId, part.AuthoredId, part.Locked, World.CaptureParameters(part.PartId, part.AuthoredId, part.Dimensions)),
             part.Position, part.Quaternion)
         : null;
 
     private static readonly Color SnapGold = new("#f7cb52");
     private MeshInstance3D? _snapMarker;
     /// <summary>A gold ring at the joint the preview or drag would snap to; presentation only, never a World part.</summary>
-    private void ShowSnap(TubeMouthSnapResult? snap)
+    private void ShowSnap(SnapJoin? snap)
     {
         if (snap is not { } joined) { if (_snapMarker != null) _snapMarker.Visible = false; return; }
         _snapMarker ??= WorkshopArtwork.Ring(this, .86f, .05f, SnapGold);
-        _snapMarker.Name = "TubeMouthSnap";
+        _snapMarker.Name = "SnapSocketMarker";
         _snapMarker.Position = joined.Joint;
         // The ring is symmetric: an axis pointing straight down needs no turn.
         _snapMarker.Quaternion = joined.Axis.Dot(Vector3.Up) > -.999f ? new Quaternion(Vector3.Up, joined.Axis.Normalized()) : Quaternion.Identity;
