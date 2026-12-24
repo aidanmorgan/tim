@@ -740,8 +740,8 @@ development_status:
   named-el-055: backlog # element-055
   named-el-056: backlog # element-056
   named-el-057: backlog # element-057
-  named-el-058: backlog # element-058
-  named-el-059: backlog # element-059
+  named-el-058: review # element-058; element batch 1 (spec-element-batch-1.md), 466cf83b; full round 10,099/0/0 on d0e527d9; independent review pending, not published; browser qualification pending post-catalogue
+  named-el-059: review # element-059; element batch 1 (spec-element-batch-1.md), 09bddb45; full round 10,099/0/0 on d0e527d9; independent review pending, not published; browser qualification pending post-catalogue
   named-el-060: backlog # element-060
   named-el-061: backlog # element-061
   named-el-062: backlog # element-062
@@ -785,7 +785,7 @@ development_status:
   named-el-207: backlog # element-207
   named-el-209: backlog # element-209
   named-el-215: backlog # element-215
-  named-el-216: backlog # element-216
+  named-el-216: review # element-216; element batch 1 (spec-element-batch-1.md), a6c440a1; full round 10,099/0/0 on d0e527d9; independent review pending, not published; browser qualification pending post-catalogue
   # Campaign-taught parts ledgered 21 Nov 2026 (owner decision); named-elements.md EL-217 to EL-241.
   named-el-217: backlog # element-217
   named-el-218: backlog # element-218
@@ -843,7 +843,7 @@ development_status:
   named-el-214: backlog # element-214
   named-el-075: backlog # element-075
   named-el-076: backlog # element-076
-  named-el-077: backlog # element-077
+  named-el-077: review # element-077; element batch 1 (spec-element-batch-1.md), 5837a59d; full round 10,099/0/0 on d0e527d9; independent review pending, not published; browser qualification pending post-catalogue
   named-el-078: backlog # element-078
   named-el-079: backlog # element-079
   named-el-080: backlog # element-080
@@ -857,15 +857,15 @@ development_status:
   named-el-088: backlog # element-088
   named-el-089: backlog # element-089
   named-el-090: backlog # element-090
-  named-el-091: backlog # element-091
+  named-el-091: review # element-091; element batch 1 (spec-element-batch-1.md), f8d84d24; full round 10,099/0/0 on d0e527d9; independent review pending, not published; browser qualification pending post-catalogue
   named-el-092: backlog # element-092
   named-el-093: backlog # element-093
   named-el-094: backlog # element-094
   named-el-095: backlog # element-095
-  named-el-096: backlog # element-096
+  named-el-096: review # element-096; element batch 1 (spec-element-batch-1.md), 1a4fdb55; full round 10,099/0/0 on d0e527d9; independent review pending, not published; browser qualification pending post-catalogue
   named-el-097: backlog # element-097
-  named-el-098: backlog # element-098
-  named-el-099: backlog # element-099
+  named-el-098: review # element-098; element batch 1 (spec-element-batch-1.md), 162128b4; full round 10,099/0/0 on d0e527d9; independent review pending, not published; browser qualification pending post-catalogue
+  named-el-099: review # element-099; element batch 1 (spec-element-batch-1.md), 2b6ae51a; full round 10,099/0/0 on d0e527d9; independent review pending, not published; browser qualification pending post-catalogue
   named-el-100: backlog # element-100
   named-el-101: backlog # element-101
   named-el-102: backlog # element-102

@@ -1,0 +1,90 @@
+# Run log: element batch 1
+
+Append-only. Contract: [spec-element-batch-1.md](../spec-element-batch-1.md). Entries are cited by anchor; nobody reads this file in full.
+
+The probes in E1 to E5 ran on 24 December 2026 on the real compiled solver, before the element commits. They are observations, not acceptance: the committed tests carry the acceptance. The probe source was scratch and is not in the tree. "Leaves" and "holds" describe the ball at the end of the probe.
+
+## E1 Balls
+
+| Quantity | Soccer | Pool | Cannonball | Basketball | Bowling |
+| --- | --- | --- | --- | --- | --- |
+| Rebound after a 3 m drop, fraction of the height | 0.404 | 0.770 | 0.006 | 0.290 | 0.019 |
+| Time to rest from 3 m/s on the bench | 11.9 s | 27.9 s | 16.7 s | 10.5 s | 11.9 s |
+| Distance in that time | 16.9 m | 36.4 m | 23.1 m | 15.0 m | 16.9 m |
+| Speed off a 10° Ramp, then 4 s later (m/s) | 2.39, 0.68 | 2.09, 1.34 | 2.37, 1.01 | 2.43, 0.51 | 2.22, 0.68 |
+| Toy cannon, 114 J: speed and work charged | 11.94 m/s, 64.9 J | never seats | 1.50 m/s, 14.9 J | 9.42 m/s, 90.1 J | never seats |
+| Default Bumper, speed leaving (m/s) | 7.9 | 7.9 | 1.74 | 7.9 | 2.78 |
+
+- Every ball slept about 0.5 s after coming to rest. The Tennis ball never seats in the cannon either.
+- Head-on, struck and striker speeds as fractions of the incoming speed: Pool 0.85 to 0.87 and 0.095, Soccer 0.65 to 0.67 and 0.29, Basketball 0.60 and 0.35. No hit gained energy.
+- A rack of 15 Pool balls broken at 8 m/s gained no energy, hopped at most 0.26 m and was at rest within 30 s.
+- Shots at thin walls at 12 to 60 m/s did not tunnel. Drops from 60 m did not sink into the bench.
+- A Bumper of strength 0 returned the Cannonball at 0.40 m/s.
+
+**Engine behaviour seen here that is older than this batch.**
+- A ball spinning in place about the vertical axis never slows. Every ball does this, delivered ones included: contacts have no torsional friction.
+- Balls piled in a Receiver keep small residual spins and stay awake. Basketballs do too.
+
+## E2 Pool pocket and Capture cradle
+
+- *Pocket, one ball.* A centred Pool ball is captured up to 2.13 m/s and crosses at 2.78 m/s and above; 0.1 m off centre it is captured up to 1.6 m/s. Falls of 1, 5 and 20 m are captured.
+- *Pocket, other balls.* A second Pool ball rolled onto an occupied pocket rests on the first and is not captured; dropped from 0.4 m above it, it bounces out. A Tennis ball rests 0.097 m and a Basketball 0.250 m above the opening; neither is captured.
+- *Pocket, turned.* It captures at a 20° tilt and at 45° of yaw, and not at a tilt of 45°, 90° or 180°.
+- *Cradle, arrivals.* Every ball probed stays when it arrives at 1 m/s or less. At 2 m/s all leave except the Basketball, which leaves at 3 m/s.
+- *Cradle, knocks.* A perched Soccer ball, Cannonball or Basketball stays when knocked at up to 8 m/s. Struck by a Cannonball at up to 25 m/s, nothing penetrated.
+- *Cradle, outlet.* A Powered gate holds the ball in the outlet and releases it when supplied. Width 0 keeps it.
+
+## E3 Weight tray and Size grate
+
+- *Tray.* It holds balls arriving at up to about 1.6 m/s (Pool to 2.17; the Tennis ball was lost at 1.82). At about 2 m/s balls cross it.
+- *Tray, turned.* At pitches of 0 to 10° it still weighs; at 90° and 180° it reads empty. A Bowling ball dropped from 8 m does not trip a 16 kg threshold.
+- *Grate.* A Bowling ball (0.56 m) passes at an opening of 0.56 and above and is carried at 0.52. A Basketball (0.68 m) is carried up to 0.64 and passes at 0.68. A Basketball, Soccer ball or Cannonball arriving at up to 30 m/s does not pass between the tines.
+- *Grate, pitched.* At 10° the wide ball leaves beyond the tips. At 5° a Soccer ball was still rolling after 15 s.
+
+## E4 Tipsy platform
+
+| Load | Holds at (m from centre) | Tips at |
+| --- | --- | --- |
+| Basketball | 0.20 and less | 0.30 |
+| Tennis ball | 0.60 | 0.90 |
+| Pool ball | 0.60 | 0.90 |
+| Soccer ball | 0.20 | 0.60 |
+| Bowling ball | 0.05 | 0.10 |
+| Cannonball | centred only | 0.05, the smallest offset probed |
+
+Struck at 20 m/s, the deck stopped at its 0.3491 rad stop. With the deck's delivered rolling resistance every held load slept; before it, a Tennis ball at 0.60 m crept 0.08 m outward and stayed awake.
+
+## E5 Placement
+
+Placing a part 100 m or 1000 m away is refused as out of range. Near the origin and at a yaw of 35° each part does its job. On a part placed upside down, balls rest or roll off; none sank.
+
+## E6 Slips, all repaired before the commit concerned unless stated
+
+- The first run of the five classes written first gave 264 passed and 5 failed of 269; all five were fixed. Slips found in that run or the probes around it: stacked dominoes that overlapped, a grate test that expected the ball to cross too far out, a Basketball shot too short to reach the pocket, the wrong cradle claim (contract decision 4) and the creeping Tennis ball (contract decision 5).
+- The Size grate's head rail was scaled twice; its mesh is now authored at full length.
+- A probe reported a fault after tick 3600. That was the probe running past the 30 s Run limit.
+- The first Soccer ball commit was refused by the hook because later elements' source files were untracked. Each element was then staged with the later ones moved aside.
+- The Pool pocket was not added to `EventRingConsumerTests`' list of packages with event cues. The full round found it (E7). The commit message of `4134892e` says the pocket's cup flashes; it is the rim.
+
+## E7 First full round, on `1a4fdb55`: failed
+
+24 December 2026, logs in `.tools/eb1/round-1a4fdb55/` (git-ignored). Builds, static guards, registration filter, maintainability, diff-check and tsc passed. Full round: 10,097 passed, 2 failed, 0 skipped.
+
+1. `EventRingConsumerTests.TheBundleRefusesEveryMalformedEventBinding`: the list above. Repaired in `4134892e`.
+2. `SupplyLogicNodeTests.ASteadySupplySolveAllocatesNothingPerLogicInput`: expected 1344 B, got 1152 B. **Not caused by this batch, and the solver is correct.**
+   - It failed alone on an untouched build of `deee7d62`, 3 times of 3, with the same numbers. It also failed with tiered compilation, PGO, quick JIT and object stack allocation each turned off.
+   - Measured there: Junction solve 1096 B, gate solve 1152 B, one-row array 248 B in the first window and 56 B in a second one. 1096 + 56 = 1152.
+   - The extra 192 B equals the test class's six static arrays at 32 B each. The array's window stored into a static field, so when no other test of the class had touched the statics, their initialiser ran inside it.
+   - The test therefore passes or fails by which test of its class runs first. That explains a pass in earlier rounds; those runs' orders were not inspected.
+   - Repaired in `d0e527d9`: the sink is a captured local. Run alone, the test now passes. No other allocation window stores into a static field.
+
+## E8 Full round on `d0e527d9`
+
+24 December 2026, `.tools/eb1/round.sh` into `.tools/eb1/round/` (git-ignored), HEAD `d0e527d9` and a clean tree before and after; origin/main `9ac2ebc0`, which this branch has not merged.
+- Five builds (playtest, solution, web, CheckStagedTests, VerifyPolicy): 0 warnings, 0 errors.
+- Static guards first (HalfPrecisionGuard, CSharpStaticGate with this round's binlogs, WireEnumMirror): 256 passed, 0 failed, 0 skipped.
+- Full round: 10,099 passed, 0 failed, 0 skipped (CuriousContraptions.tests 9,203; E2eRunner.Tests 375; BundleElements.Tests 364; Coverage.Tests 140; WorkerAotGuard.Tests 17).
+- Registration filter, with the eight new classes: 1,210 passed, 0 failed, 0 skipped (768, 97, 236, 92, 17).
+- Maintainability: 0 violations. `git diff --check` against origin/main and against `deee7d62`: exit 0. `tsc --noEmit -p tools/e2e/tsconfig.json` (5.9.3): exit 0.
+
+Every commit used the normal hook. Independent review has not run. Browser qualification is pending until post-catalogue E2E.
