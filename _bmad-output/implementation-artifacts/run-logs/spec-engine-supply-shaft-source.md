@@ -25,3 +25,13 @@ SS1's excess bound is the last substep's delivery, 60 W ÷ 480 Hz = 0.125 J, not
 **Measured on the engine** (law rigs, first complete run): SS1 59.493 J / 74.228 J; SS2 29.750 J / 37.108 J; SS6 excess −0.0305 J; SS7 59.000, 59.500 and 59.750 J; SS8 2.0687 J debited, 2.5768 J lost (2.5859 J owed). They agree with E1's law.
 
 **SS5's departure.** The holding case first failed at 0.67 mm against the story's 0.5 mm from the start. Cause: the first tick is unsupplied by S3 (free fall of 8.3 ms, then the drive's stop), and Constraints §2 leaves an arrived drive where it is until its error passes 1 mm. From 0.25 s the load stayed within 0.5 mm of the catch. The test now measures the hold from the catch; no engine change.
+
+## E3 Full round on `95e8ada8`
+
+24 December 2026, `.tools/ss/round.sh` into `.tools/ss/round/` (git-ignored), HEAD `95e8ada8` and a clean tree before and after; origin/main `7a349f88`.
+- Five builds (playtest, solution, web, CheckStagedTests, VerifyPolicy): 0 warnings, 0 errors.
+- Full round: 9,923 passed, 0 failed, 0 skipped (CuriousContraptions.tests 9,048; E2eRunner.Tests 375; BundleElements.Tests 348; Coverage.Tests 135; WorkerAotGuard.Tests 17).
+- Registration filter with `ShaftSupplyTests` added: 1,113 passed, 0 failed, 0 skipped (692, 97, 220, 87, 17).
+- Maintainability: 0 violations. `git diff --check origin/main`: exit 0. `tsc --noEmit -p tools/e2e/tsconfig.json` (5.9.3): exit 0.
+
+The commit used the normal hook (154 passed, 0 skipped); its output is in `.tools/ss/hook-95e8ada8.log` with the temp directory names replaced. Independent review has not run. Browser qualification is pending until post-catalogue E2E.

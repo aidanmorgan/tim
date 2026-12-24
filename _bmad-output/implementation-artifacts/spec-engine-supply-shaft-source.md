@@ -2,7 +2,7 @@
 title: 'A supply source paid by shaft work (ENGINE-SUPPLY-SHAFT-SOURCE)'
 type: 'feature'
 created: '2026-12-24'
-status: 'in-progress'
+status: 'in-review'
 baseline_revision: '7a349f880c47151e80a1722cb07dfa72a787d3fd (origin/main)'
 review_loop_iteration: 0
 context:
