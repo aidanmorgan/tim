@@ -58,6 +58,59 @@ public sealed partial class MechanicalLinkPresentationTests
             paused with { World = paused.World with { Epoch = new(paused.World.Epoch.Value + 1) } }, pausePulse, pauseTime));
     }
 
+    public enum BeltBench { Building, Running, RunningWithHeldPoses, AfterReset }
+
+    /// <summary>The worker's sample for a pulse is always a little newer than the frame drawn next to it, and a running bench is shown one
+    /// pulse behind it. Defects excluded: only the newest sample is kept, so each is replaced before its time is shown and the belt is
+    /// missing between its wheels; and the shown sample is dropped as too old while the poses beside it wait.</summary>
+    [Theory]
+    [InlineData(BeltBench.Building)]
+    [InlineData(BeltBench.Running)]
+    [InlineData(BeltBench.RunningWithHeldPoses)]
+    [InlineData(BeltBench.AfterReset)]
+    public async Task TheBeltIsDrawnInEveryFrameThoughItsNewestSampleIsAhead(BeltBench bench)
+    {
+        var running = bench is BeltBench.Running or BeltBench.RunningWithHeldPoses;
+        using var session = new WorkshopActivationAnimationTests.NativeClient();
+        await session.Construct(Construction(Quaternion.Identity, new(0f, 4f, 0f)));
+        if (bench != BeltBench.Building) await session.Client.Execute(WorkshopCommandKind.Run);
+        if (bench == BeltBench.AfterReset)
+        {
+            await session.Advance(12);
+            await session.Client.Execute(WorkshopCommandKind.Reset);
+        }
+        var schedule = session.Schedule;
+        var core = RuntimeTestServices.Core;
+        var rate = schedule.Settings.AnimationRate;
+        const long millisecond = 1_000_000;
+        // At least one whole pulse ahead, so a running bench has a tick due at every sample.
+        var first = core.Scheduling.Due(rate, new(session.NativeNow().Value - schedule.MasterNativeOrigin.Value)).Value + 2;
+        // The first samples come due after the frame's own pulse and the pulse the poses are behind.
+        var settled = first + 4;
+        var physical = default(WorkshopPresentationSample);
+        var drawn = new List<ulong>();
+        for (var pulse = first; pulse < first + 12; pulse++)
+        {
+            var deadline = core.Scheduling.Deadline(rate, new(pulse)).Value;
+            var observed = new MasterTimeNanoseconds(deadline + millisecond);
+            if (running) await session.Advance(
+                (int)(core.Scheduling.DueTick(schedule.World, schedule.Settings, observed).Value - session.Committed.Tick.Value));
+            session.AdvanceBrowserClockTo(new(schedule.MasterNativeOrigin.Value + deadline + 3 * millisecond));
+            var geometry = MechanicalLinkPresentation.Evaluate(Assert.Single(session.InstalledScene.MechanicalLinks),
+                session.Committed, session.InstalledScene.Physics);
+            session.Client.ReceiveAnimation(core.Codecs.Animation.Geometry(new(101, 206), new(1), schedule.Revision,
+                new(schedule.World.WorldGeneration, schedule.World.Epoch.Value, new(pulse), observed, geometry)));
+            if (session.Client.TryPresent(1_000 + pulse, out var sample)) physical = sample;
+            if (running && (bench == BeltBench.Running || pulse <= settled))
+                physical = physical with { SimulationTime = new(PhysicalTime.FromNanoseconds(
+                    core.Scheduling.Deadline(rate, new(pulse - 1)).Value - schedule.World.AnchorMaster.Value)) };
+            if (pulse < settled) continue;
+            drawn.Add(Assert.Single(session.Client.MechanicalFrames(physical)).Tick.Value);
+        }
+        Assert.Equal(bench == BeltBench.Running, drawn[^1] > drawn[0]);
+        Assert.Equal(drawn.Order(), drawn);
+    }
+
     [Theory]
     [InlineData(16f, float.MaxValue, float.MaxValue, 11f, 9f)]
     [InlineData(16f, -float.MaxValue, float.MaxValue, 11f, 2f)]

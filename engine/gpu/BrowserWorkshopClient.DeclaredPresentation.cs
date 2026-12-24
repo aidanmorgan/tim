@@ -9,7 +9,9 @@ namespace CuriousContraptions.Gpu;
 public sealed partial class BrowserWorkshopClient
 {
     private readonly HashSet<AnimationTargetId> _mechanicalTargets = new();
-    private readonly Dictionary<AnimationTargetId, MechanicalLinkSample> _mechanicalSamples = new();
+    /// <summary>Each link's samples in pulse order. Bodies are shown one display delay behind the newest sample, so the samples
+    /// inside that delay wait here until their time is shown.</summary>
+    private readonly Dictionary<AnimationTargetId, List<MechanicalLinkSample>> _mechanicalSamples = new();
     private readonly List<MechanicalLinkGeometry> _mechanicalFrame = new();
 
     private void ReceiveMechanicalGeometry(byte[] bytes)
@@ -32,21 +34,27 @@ public sealed partial class BrowserWorkshopClient
             _core.Scheduling.Deadline(active.Settings.AnimationRate, sample.Pulse).Value > sample.AppliedAt.Value ||
             sample.Geometry.Tick.Value < active.World.AnchorTick.Value ||
             sample.Geometry.Tick.Value > _core.Scheduling.DueTick(active.World, active.Settings, sample.AppliedAt).Value ||
-            (_mechanicalSamples.TryGetValue(sample.Geometry.Target, out var previous) &&
-                (sample.Pulse.Value <= previous.Pulse.Value || sample.Geometry.Tick.Value < previous.Geometry.Tick.Value)))
+            (_mechanicalSamples.TryGetValue(sample.Geometry.Target, out var samples) &&
+                (sample.Pulse.Value <= samples[^1].Pulse.Value || sample.Geometry.Tick.Value < samples[^1].Geometry.Tick.Value)))
             throw new ArgumentException("Geometry sample is outside its installation's time or reversed.");
-        _mechanicalSamples[sample.Geometry.Target] = sample;
+        if (samples is null) _mechanicalSamples.Add(sample.Geometry.Target, samples = new(4));
+        samples.Add(sample);
+        // While no frame or pose advances, the shown sample stays and those waiting behind it are kept no longer than the poses' own stale limit.
+        while (samples.Count > 2 && samples[2].AppliedAt.Value <= now.Lower - WorkshopPoseHistory.StaleNanoseconds) samples.RemoveAt(1);
     }
 
+    /// <summary>Each link's newest geometry that is not later than the frame's time or the physics time shown with it.</summary>
     public IReadOnlyList<MechanicalLinkGeometry> MechanicalFrames(WorkshopPresentationSample physical)
     {
         _mechanicalFrame.Clear();
         if (_schedule is not { } active) return _mechanicalFrame;
-        foreach (var sample in _mechanicalSamples.Values)
-            if (sample.World == active.World.WorldGeneration && sample.Generation == active.World.Epoch.Value &&
-                sample.AppliedAt.Value <= _frameMaster.Value &&
-                new PhysicalTime(checked(sample.Geometry.Tick.Value * active.Settings.PhysicalStepsPerCommit)) <= physical.SimulationTime.Time)
-                _mechanicalFrame.Add(sample.Geometry);
+        bool Shown(MechanicalLinkSample sample) => sample.AppliedAt.Value <= _frameMaster.Value &&
+            new PhysicalTime(checked(sample.Geometry.Tick.Value * active.Settings.PhysicalStepsPerCommit)) <= physical.SimulationTime.Time;
+        foreach (var samples in _mechanicalSamples.Values)
+        {
+            while (samples.Count > 1 && Shown(samples[1])) samples.RemoveAt(0);
+            if (Shown(samples[0])) _mechanicalFrame.Add(samples[0].Geometry);
+        }
         return _mechanicalFrame;
     }
 
