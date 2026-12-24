@@ -65,18 +65,34 @@ public sealed class CradleTests(NativeSceneFixture godot)
         }
     }
 
-    // A5. With its side open the ball rolls out by itself, a separate closed Powered gate holds it in its mouth, and supplying the gate
-    // lets it through. A closed side keeps it whatever the gate does. Defect: a floor too flat to start the ball, a step it cannot cross, or
-    // a gate that does not hold it.
+    // A8. Nothing holds the perched Basketball: a gentle knock leaves it on the rim, an energetic one frees it. Defect: an attachment or a
+    // pull towards the cup → neither frees it; a rim that is not solid → the gentle one drops it in or off.
     [Theory]
-    [InlineData(.62f, false)]
-    [InlineData(.62f, true)]
-    [InlineData(0f, true)]
-    public async Task ASeparatelyPlacedGateReleasesTheCargo(float outlet, bool supplied)
+    [InlineData(4f, false)]
+    [InlineData(12f, true)]
+    public void AnOversizeBallIsFreedOnlyByAnEnergeticKnock(float knock, bool freed)
     {
-        IWorkshopInstance[] parts = [PlayRun.Part("cradle", 1, Cup, null, ("outlet_width", outlet)), PlayRun.Part("bowling", 2, Cup + new Vector3(0, .3f, 0)),
-            PlayRun.Part("powered_gate", 3, Cup + new Vector3(.95f, .56f, 0), PlayRun.Turn(Vector3.UnitZ, -5)), PlacedParts.Battery(new(4), 4, 1, 4)];
-        await using var run = await WorkshopIntegrationHarness.Running(supplied ? PlayRun.Wired(parts, PlayRun.Supply(4, 3)) : PlayRun.Scene(parts));
+        var end = PlayRun.Thrown(PlayRun.Scene(PlayRun.Part("cradle", 1, Cup), PlayRun.Part("ball", 2, Cup + new Vector3(0, .44f, 0))),
+            (2, new(knock, 0, 0))).Step(5 * PlayRun.Hz)[new(2)];
+        var at = end.Position - Cup;
+        if (freed) Assert.True(at.X > Outside && at.Y < 0, $"ended at {at}");
+        else Assert.True(MathF.Abs(at.X) < Inside && MathF.Abs(at.Z) < Inside && at.Y > Rim && end.Speed < .05f, $"ended at {at}, {end.Speed} m/s");
+    }
+
+    // A5. With its side open the ball rolls out by itself and straight on when no gate is placed. A separate closed Powered gate holds it in
+    // its mouth, and supplying the gate lets it through. A closed side keeps it whatever the gate does. Defect: a floor too flat to start
+    // the ball, a step it cannot cross, or a gate that does not hold it.
+    [Theory]
+    [InlineData(.62f, false, false)]
+    [InlineData(.62f, true, false)]
+    [InlineData(.62f, true, true)]
+    [InlineData(0f, true, true)]
+    public async Task ASeparatelyPlacedGateReleasesTheCargo(float outlet, bool gated, bool supplied)
+    {
+        List<IWorkshopInstance> parts = [PlayRun.Part("cradle", 1, Cup, null, ("outlet_width", outlet)), PlayRun.Part("bowling", 2, Cup + new Vector3(0, .3f, 0)),
+            PlacedParts.Battery(new(4), 4, 1, 4)];
+        if (gated) parts.Add(PlayRun.Part("powered_gate", 3, Cup + new Vector3(.95f, .56f, 0), PlayRun.Turn(Vector3.UnitZ, -5)));
+        await using var run = await WorkshopIntegrationHarness.Running(supplied ? PlayRun.Wired([.. parts], PlayRun.Supply(4, 3)) : PlayRun.Scene([.. parts]));
         await run.Advance(3 * PlayRun.Hz);
         const float blade = .95f;
         if (outlet == 0)
@@ -84,7 +100,7 @@ public sealed class CradleTests(NativeSceneFixture godot)
             await run.Advance(3 * PlayRun.Hz);
             Assert.InRange((run.Position(2) - Cup).X, -Inside, Inside);
         }
-        else if (supplied)
+        else if (supplied || !gated)
             Assert.True(await run.Until(5 * PlayRun.Hz, () => (run.Position(2) - Cup).X > blade + .49f), $"stopped at {run.Position(2) - Cup}");
         else
         {
