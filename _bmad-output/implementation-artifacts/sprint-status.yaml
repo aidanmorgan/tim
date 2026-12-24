@@ -632,7 +632,7 @@ development_status:
   engine-joint-kinds: backlog
   engine-mechanical-link-kinds: backlog
   engine-tensile-extensions: backlog
-  engine-signal-nodes: review # contract spec-engine-signal-nodes.md; branch engine-signal-nodes, lane-signal-nodes, from published main 7a349f88 (24 December 2026); both reviewers passed 89e40c1f; main 85929552 merged with one later engine change (run log E11), to be reviewed on the merge commit; unpushed
+  engine-signal-nodes: review # contract spec-engine-signal-nodes.md; branch engine-signal-nodes, lane-signal-nodes, from published main 7a349f88 (24 December 2026); mains 85929552 and 2f2e3e36 merged; SnapshotApproval on 01f3865a, full round 10,237/0/0, Chrome trial passed (run log E11 to E14); unpushed
   engine-compliant-friction: backlog
   engine-parameter-bound-frames: backlog
   engine-profile-collider: backlog

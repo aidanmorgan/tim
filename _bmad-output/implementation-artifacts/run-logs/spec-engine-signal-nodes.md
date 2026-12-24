@@ -230,7 +230,7 @@ Cycles, self-edges, equal-instant pulses, a level across Reset, saturation, disc
 
 ## E13 Both verdicts, and the merge with main `2f2e3e36`
 
-24 December 2026. Both reviewers passed the code and tests of `3abfcf52`. Each found one Low: text that still described the old rule for a standing draw. `4dbc91ac` corrects it in comments and one design sentence. Main `2f2e3e360a3cf9603ed320414288f3f96c53fb3c` is then merged into `4dbc91ac`.
+24 December 2026. The blind review passed the code and tests of `3abfcf52` with one Low. The informed review passed its five items and ended Fail on one finding alone, R4-1, the same Low: text that still described the old rule for a standing draw. `4dbc91ac` corrects it in comments and one design sentence. Main `2f2e3e360a3cf9603ed320414288f3f96c53fb3c` is then merged into `4dbc91ac`.
 
 - *Conflict.* `TODO.md` only: main's paragraph on its own lane, this branch's paragraph on this one.
 - *Merged without a conflict, read line by line.* `workshop_wire.fbs`, `WorkshopObservationProjection.cs`, `workshop-observation.ts` and `WorkshopWireTests.cs`. Main adds the clock derivation's uncertainty to the reply observation and widens the recovery scenarios. This branch changes the signal, threshold and run length records. No line of one side reads a field of the other. The records `deferred-work.md` and `sprint-status.yaml` keep both sides' entries.
@@ -248,4 +248,53 @@ Cycles, self-edges, equal-instant pulses, a level across Reset, saturation, disc
 | `native-clock.ts`, `PhysicsGpuAbi.Electrical.cs`, `PhysicsElectricalRead.cs`, `ScalarObservationValues.cs`, `SupplyContractValues.cs`, `ElectricalSourceValues.cs` | Comments only | `df5c4fbf`, `4dbc91ac` |
 | The merge with `2f2e3e36` | None | |
 
-- The full round, registration, maintainability and `tsc` run on the merge commit. Browser behaviour and everything remote are unverified.
+- The full round, registration, maintainability and `tsc` ran on the merge commit `01f3865a`: E14.
+
+## E14 Full round, approval and Chrome trial on `01f3865a`
+
+24 and 25 December 2026, on `01f3865a7ac9bee818d78b240ed531f3f7651ff5`, with a clean tree before and after.
+
+| Check on `01f3865a` | Result |
+| --- | --- |
+| Five builds, with matching compiler logs | exit 0, 0 warnings |
+| Main tests | 9,341 passed |
+| E2eRunner | 378 passed |
+| BundleElements | 366 passed |
+| Coverage | 135 passed |
+| WorkerAotGuard | 17 passed |
+| **All projects** | **10,237 passed, 0 failed, 0 skipped** |
+| Registration filter | 1,265 passed, 0 failed, 0 skipped |
+| Maintainability | 0 violations |
+| Diff check, `tsc` | exit 0 |
+| Commit hook | 162 passed, 0 skipped |
+
+**Approval.** The coordinator granted SnapshotApproval on `01f3865a`. It extends to the records commit that adds this entry.
+
+**Chrome trial.** The Release bundle was published from `01f3865a` and served locally. The machines were built and run with pointer, keyboard and visible controls only, in the angled 3D view of a desktop window, one browser at a time.
+
+| Machine | Seen in the final run |
+| --- | --- |
+| Struck switch and untouched switch | The struck one starts its Fan and lights its lamp; the untouched one does neither |
+| Exactly-one gate, all four inputs, and one without supply | The Fan turns for the first or the second input only |
+| Latch, reset by a Delay | The Fan starts, then stops |
+| Hold timer and Delay | The Fan stops after the hold; the delayed lamp lights after the direct one |
+| Three 108 W electrical Fans on a 324 W Battery | All three turn |
+| Three Motors with shaft-driven Fans on a 330 W Battery (added) | All three turn |
+| Small and full Battery, each with a Motor and a shaft-driven Fan | The Fan on the small one stops; the other keeps turning |
+| Switch machine after Reset, and after Save, page reload and Load | Same picture and same behaviour each time |
+| Lesson *Wait for it* | Solved |
+
+**Every stopped attempt.** None was a fault of the game, and the game reported no fault or console problem in any attempt.
+
+| Attempt | Cause | Correction |
+| --- | --- | --- |
+| Switch machine, first try | The script loader added a helper that does not exist inside the page | Run without that loader |
+| Exactly-one gate, first try | The script placed the Battery behind the parts panel | Battery moved |
+| Three electrical Fans, first try: one Fan read as still for a moment | The blades look the same every 116 ms, close to the time between two looks | Five looks at uneven times |
+| Flat Battery, first try: the Fan never stopped | The script expected a Fan to use its rated power in empty air. A jet pays only for its work on what it blows at, so the Battery stayed full | A Motor and a shaft-driven Fan, which use 108 W |
+| Save and Load, first try: 1.83 % of the picture differed | The picture included the parts panel, which had scrolled | Only the bench is compared |
+
+- The switch, gate, latch, timer and lesson machines ran before the look times were corrected. They were not repeated; the switch machine ran again inside the Save and Load one.
+- *Not played:* the other four gates, the Counter, the Pressure plate, the Linear pusher, the Battery switched during a Run, the Clutch, the other four lessons and the end of an unsolved Run. They follow publication.
+- *Not tested:* a phone, touch, and the frame rate.
+- Remote build, Pages and deployment are unverified. Browser qualification is pending until the post-catalogue phase.
