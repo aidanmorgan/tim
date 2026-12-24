@@ -338,6 +338,111 @@ public sealed class MaterialSweepTests
         }
     }
 
+    private static readonly float[] AlmostSquare = [0f, 1e-7f, 1e-6f, 3e-6f, 1e-5f, 1e-4f, 1e-3f];
+
+    /// <summary>From exactly along its axis to a milliradian off it, a solid's support point is on the solid and as far that way as its
+    /// farthest surface point on a grid that misses the true farthest by under 0.3 mm. Defect: the way across the axis taken as what is
+    /// left of an almost axial direction, which is mostly rounding → a support point up to 0.3 m off the solid.</summary>
+    [Theory]
+    [InlineData(ColliderShapeKind.Cylinder)]
+    [InlineData(ColliderShapeKind.Tube)]
+    [InlineData(ColliderShapeKind.Frustum)]
+    [InlineData(ColliderShapeKind.Torus)]
+    public void ASupportAlmostAlongTheAxisIsTheFarthestMaterial(ColliderShapeKind kind)
+    {
+        var random = new Random(13);
+        foreach (var tilt in AlmostSquare)
+            for (var trial = 0; trial < 24; trial++)
+            {
+                var shape = Turn(Sample(kind, segment: trial % 2 == 1), AnyTurn(random));
+                var direction = Vector3.Normalize((trial % 3 == 0 ? -shape.U1 : shape.U1) + tilt * AnyAcross(shape, random));
+                var support = MaterialSupport.Point(shape, direction);
+                var off = HollowContactQuery.SurfaceDistance(shape, support, out _, out _);
+                var beyond = Vector3.Dot(support, direction) - Farthest(shape, direction);
+                Assert.True(MathF.Abs(off) < .0002f && MathF.Abs(beyond) < .001f,
+                    $"tilt {tilt}: {off * 1000f} mm off the solid, {beyond * 1000f} mm beyond the farthest");
+            }
+    }
+
+    /// <summary>An almost upright tube, cone or ring whose lowest point is 2 mm above a floor or a box has its nearest contact there, and
+    /// none that is closer. Defect: the same support point off the solid → contact 2 mm short read as hundreds of millimetres deep.</summary>
+    [Theory]
+    [InlineData(ColliderShapeKind.Tube, ColliderShapeKind.Plane)]
+    [InlineData(ColliderShapeKind.Tube, ColliderShapeKind.Box)]
+    [InlineData(ColliderShapeKind.Frustum, ColliderShapeKind.Plane)]
+    [InlineData(ColliderShapeKind.Frustum, ColliderShapeKind.Box)]
+    [InlineData(ColliderShapeKind.Torus, ColliderShapeKind.Plane)]
+    [InlineData(ColliderShapeKind.Torus, ColliderShapeKind.Box)]
+    public void AnAlmostUprightHollowSolidTouchesAFloorWhereItIs(ColliderShapeKind kind, ColliderShapeKind floorKind)
+    {
+        var random = new Random(19);
+        var contacts = new HollowContact[HollowContactQuery.Capacity];
+        var floor = floorKind == ColliderShapeKind.Plane ? Shape(floorKind, Vector3.Zero) : Shape(floorKind, -.5f * Vector3.UnitY, x: 2f, y: .5f, z: 2f);
+        foreach (var tilt in AlmostSquare)
+            for (var trial = 0; trial < 24; trial++)
+            {
+                var turn = AnyTurn(random);
+                var ground = Turn(floor, turn);
+                var shape = Sample(kind, segment: false);
+                shape = Turn(Turn(shape, Quaternion.CreateFromAxisAngle(AnyAcross(shape, random), tilt)), turn);
+                shape = shape with { Position = (.002f + Farthest(shape, -ground.U1)) * ground.U1 };
+                var count = HollowContactQuery.Measure(ground, ShapeGeometry.Solid(shape), .01f, contacts);
+                var nearest = contacts.Take(count).Select(contact => contact.Gap).DefaultIfEmpty(float.NaN).Min();
+                Assert.True(MathF.Abs(nearest - .002f) < .001f, $"tilt {tilt}: nearest contact {nearest * 1000f} mm");
+            }
+    }
+
+    /// <summary>A cylinder leaning by a few millionths of a radian, as a Weight does when it has come to rest, is carried end on against
+    /// the wall of a tube or cone. It meets a wall that stands 5 mm or more in its way, and clears one 5 mm short of it. Defect: the
+    /// two called apart along their nearly common axis → a cannon fires a Weight into a pipe.</summary>
+    [Theory]
+    [InlineData(ColliderShapeKind.Tube)]
+    [InlineData(ColliderShapeKind.Frustum)]
+    public void AnAlmostSquareCylinderMeetsTheWallInItsWay(ColliderShapeKind kind)
+    {
+        var random = new Random(17);
+        foreach (var tilt in AlmostSquare)
+            for (var trial = 0; trial < 40; trial++)
+            {
+                var cylinder = Shape(ColliderShapeKind.Cylinder, Vector3.Zero, radius: .36f, y: .28f);
+                cylinder = Turn(cylinder, Quaternion.CreateFromAxisAngle(AnyAcross(cylinder, random), tilt));
+                var turn = AnyTurn(random);
+                foreach (var (inWay, expected) in new[] { (-.005f, MaterialQueryResult.Clear), (.005f, MaterialQueryResult.Intersecting),
+                    (.05f, MaterialQueryResult.Intersecting), (.25f, MaterialQueryResult.Intersecting) })
+                {
+                    // The wall's lower end passes over the cylinder's middle; the cylinder's upper end travels 1 m, to 1.28 m.
+                    var wall = Sample(kind, segment: false) with { Position = new(.675f, 1.28f - inWay + .5f, 0f) };
+                    var result = Query(Turn(cylinder, turn), Turn(wall, turn), Vector3.Transform(Vector3.UnitY, turn));
+                    Assert.True(result == expected, $"tilt {tilt}, {inWay * 1000f} mm in the way: {result}");
+                }
+            }
+    }
+
+    private static HollowPartner Sample(ColliderShapeKind kind, bool segment) => kind switch
+    {
+        ColliderShapeKind.Torus => Shape(kind, Vector3.Zero, radius: .6f, x: .02f, y: .2f, z: segment ? MathF.PI / 2f : ColliderDeclaration.FullSweep),
+        ColliderShapeKind.Frustum => Shape(kind, Vector3.Zero, radius: .7f, x: .05f, y: .5f, z: .6f),
+        _ => Shape(kind, Vector3.Zero, radius: .7f, x: .65f, y: .5f)
+    };
+
+    private static Vector3 AnyAcross(HollowPartner shape, Random random)
+    {
+        var (sin, cos) = MathF.SinCos(MathF.Tau * random.NextSingle());
+        return cos * shape.U0 + sin * shape.U2;
+    }
+
+    /// <summary>How far a solid's surface points on a dense grid reach along a direction.</summary>
+    private static float Farthest(HollowPartner shape, Vector3 direction)
+    {
+        const int grid = 128;
+        var farthest = float.NegativeInfinity;
+        for (var face = 0; face < MaterialSurface.Count(shape); face++)
+            for (var u = 0; u <= grid; u++)
+                for (var v = 0; v <= grid; v++)
+                    farthest = MathF.Max(farthest, Vector3.Dot(new MaterialSurface(shape, face).Point((float)u / grid, (float)v / grid), direction));
+        return farthest;
+    }
+
     [Fact]
     public void ReusedWorkspaceDiscardsPendingCellsAfterEarlyReturns()
     {
@@ -352,6 +457,9 @@ public sealed class MaterialSweepTests
 
     private MaterialQueryResult Query(HollowPartner moving, HollowPartner obstacle, Vector3 translation) =>
         _queries.SweepMaterial(moving, obstacle, translation);
+
+    private static Quaternion AnyTurn(Random random) => Quaternion.CreateFromYawPitchRoll(
+        MathF.Tau * random.NextSingle(), MathF.Tau * random.NextSingle(), MathF.Tau * random.NextSingle());
 
     private static HollowPartner Turn(HollowPartner shape, Quaternion turn) => shape with
     {

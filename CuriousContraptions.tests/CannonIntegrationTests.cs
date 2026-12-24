@@ -113,7 +113,7 @@ public sealed class CannonIntegrationTests
     /// <summary>A ball dropped into a raised cannon comes to rest in its barrel, the chamber reports that ball, and no tick on the way or at
     /// rest spends more surface points on asking than a small part of a tick's time. The rows are balls smaller than the barrel by a
     /// little and by a lot, the Baseball with its raised band, at two angles a player loads from above. Defect: searching the whole
-    /// chamber surface beside a ball near it → tens to hundreds of thousands of points a tick, several ticks' time, which stops a Run.</summary>
+    /// chamber surface beside a ball near it → tens to hundreds of thousands of points a tick, several ticks' time → the Run falls behind.</summary>
     [Theory]
     [InlineData("ball", 60f)]
     [InlineData("ball", 90f)]

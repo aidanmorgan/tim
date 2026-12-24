@@ -146,12 +146,46 @@ deferred: []
 
 | Behaviour | Test |
 | :-- | :-- |
-| A ball, loose to tight, lying in or dropped into any catalogue part's hole costs at most 5,000 surface points a tick | `BallInHollowPartTests.ABallInAPartsHoleIsAskedAboutAtLittleCost` |
+| Finding what a chamber holds costs at most 5,000 surface points a tick, for a ball, loose to tight, lying in or dropped into the hole of any catalogue part with a chamber (today only the Toy cannon, which needs 80; one question that runs to its limit measures 16,384) | `BallInHollowPartTests.ABallInAChamberIsAskedAboutAtLittleCost` |
 | A level cannon fires a ball that lies wholly in its chamber, and refuses one that sticks 10 mm out | `BallInHollowPartTests.ALevelCannonFiresOnlyABallWhollyInItsChamber` |
 
 The points are counted by a counter that came with 1b, so the first test cannot run on the code before it; the table above is the proof that the fault was there.
 
+**What is settled and what is not.** The saves and the table are native measurements of machines that stand still. The repaired browser build is played on the commit that is published.
+
 **Open.** The stop itself remains until the slow-run change (1d) is published: a machine that is slow for another reason still ends its Run.
+
+## Fault 1g: an almost square load was called clear of a wall
+
+**What a player would see.** The Toy cannon fires a Weight into a pipe that stands in its way, or a pipe that stands almost upright is pushed as if it lay deep in the floor. Both were found by review and native tests, not in play.
+
+**Cause.** The support point of a tube or cone, its farthest point in a direction, needs the part of that direction that lies across its axis. That part was what is left of the direction without its axial part. For a direction a few millionths of a radian off the axis, what is left is mostly rounding, much of it along the axis. The support point then lay up to 0.3 m from where it belongs. The review found 317 of 8,156 shots of a Weight wrongly called clear at 1e-6 rad, and none when exactly square.
+
+**Repair.** The part across the axis is built from the solid's own X and Z (`HollowSolid.RadialUnit`), as it already was for a cylinder. Shots, containment, contacts and placement all use this one function. `HollowSolid.CurvedSupport`, which held the same mistake and had no caller, is deleted.
+
+**Tests.** All eight tube and cone rows failed before the repair at 1e-6 rad: the support point was 269 mm short, a contact 2 mm above the floor read 85 mm deep, and a wall 5 mm in the way was called clear. The cylinder and ring rows are controls and passed.
+
+| Behaviour | Test |
+| :-- | :-- |
+| From 0 to a milliradian off its axis, a solid's support point is its farthest material | `MaterialSweepTests.ASupportAlmostAlongTheAxisIsTheFarthestMaterial` |
+| An almost upright tube, cone or ring 2 mm above a floor or a box has its nearest contact there | `MaterialSweepTests.AnAlmostUprightHollowSolidTouchesAFloorWhereItIs` |
+| An almost square cylinder meets a tube's or cone's wall that stands in its way, and clears one 5 mm short of it | `MaterialSweepTests.AnAlmostSquareCylinderMeetsTheWallInItsWay` |
+
+## Open: what a Weight in a cannon costs
+
+A Weight that lies in a barrel is still dear. This change does not cure it. Medians in milliseconds a tick after the first two seconds (native Debug, the same day and Mac; two rounds of main and four of 1a to 1f, each after a first round that is not counted):
+
+| Pose | Main `727a140a` | With 1a to 1f |
+| :-- | :-- | :-- |
+| Weight, level barrel, at the breech | 10.9 to 17.2 | 1.6 to 2.1 |
+| Weight, 30 degrees, middle | 16.9 to 34.9 | 2.6 to 3.3 |
+| Weight, 30 degrees, mouth | 10.3 to 13.0 | 2.9 to 3.2 |
+| Weight, 60 degrees, mouth | 15.7 to 17.2 | 2.6 to 2.8 |
+| Weight in a Wound spring | 4.7 to 5.6 | 1.0 to 1.1 |
+| Domino hanging out of a barrel at 30 degrees | 0.31 to 0.33 | 1.1 to 1.2 |
+
+- What is left for the Weight is the contact query of its ring against the barrel, 34,000 to 56,000 surface distances a tick by the review's count. The change to that query (box and cylinder against hollow solids) comes directly after the slow-run change and takes these poses as its acceptance.
+- **The Domino is dearer than before.** The question what the chamber holds takes 17,835 points a tick, because it divides the widest piece first and the Domino only reaches a corner into the chamber. That order is what tells how deep an overlap a stopped question can have missed. Open with the same change.
 
 ## Fault 1d: one pause ends a Run
 

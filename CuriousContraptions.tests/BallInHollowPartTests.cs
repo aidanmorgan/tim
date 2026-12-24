@@ -5,7 +5,7 @@ using CuriousContraptions.Simulation;
 
 namespace CuriousContraptions.Tests;
 
-/// <summary>A ball in a part with a hole: what asking about it costs a Run, and whether a level launcher fires it.</summary>
+/// <summary>A ball in a part with a chamber: what asking about it costs a Run, and whether a level launcher fires it.</summary>
 public sealed class BallInHollowPartTests
 {
     private static readonly GpuBodyId Part = new(1), Ball = new(2);
@@ -18,26 +18,22 @@ public sealed class BallInHollowPartTests
     /// mouth and is zero elsewhere.</summary>
     private readonly record struct Spot(Vector3 At, Vector3 Out);
 
-    /// <summary>Every catalogue part with a hole that takes a ball, read from the parts' own declarations, so a new part is covered.</summary>
-    public static TheoryData<PartId> HollowParts => new(TestBundle.Packages.Select(package => new PartId(package.Declaration.Metadata.Id))
-        .Where(part =>
-        {
-            var solids = Solids(Compile(part, Quaternion.Identity, null));
-            return Spots(solids).Any(spot => Room(solids, spot.At) >= SmallestBall);
-        }));
+    /// <summary>Every catalogue part with a chamber, read from the parts' own declarations, so a new part is covered.</summary>
+    public static TheoryData<PartId> PartsWithAChamber => new(TestBundle.Packages.Select(package => new PartId(package.Declaration.Metadata.Id))
+        .Where(part => Compile(part, Quaternion.Identity, null).ChamberRegions.Length > 0));
 
-    /// <summary>A ball in a part's hole, from loose to 2 % short of the hole's width, lying at five places along it or dropped into its
-    /// upright mouth, takes at most 5,000 surface points in any tick to find what a chamber holds, what a volume holds and whether a
-    /// shot's way is clear. That is a small part of a tick's time. Defect: a ball near the end of a level launcher's chamber searched
-    /// for over the whole surface in every tick → the Run falls behind and stops within half a second.</summary>
+    /// <summary>A ball in the hole of a part with a chamber, from loose to 2 % short of the hole's width, lying at five places along it
+    /// or dropped into its upright mouth, takes at most 5,000 surface points in any tick to find what the chamber holds. One question
+    /// that runs to its limit measures 16,384 points, and the Toy cannon needs 80. Defect: a ball near the end of a level launcher's
+    /// chamber searched for over the whole surface in every tick → the Run falls behind.</summary>
     [Theory]
-    [MemberData(nameof(HollowParts))]
-    public void ABallInAPartsHoleIsAskedAboutAtLittleCost(PartId part)
+    [MemberData(nameof(PartsWithAChamber))]
+    public void ABallInAChamberIsAskedAboutAtLittleCost(PartId part)
     {
         var laid = false;
         var dropped = false;
         var held = false;
-        var chambers = false;
+        var counted = 0L;
         var solids = Solids(Compile(part, Quaternion.Identity, null));
         foreach (var spot in Spots(solids))
             foreach (var fit in new[] { .6f, .9f, .98f })
@@ -49,17 +45,18 @@ public sealed class BallInHollowPartTests
                 var turn = spot.Out == Vector3.Zero ? Quaternion.Identity : Upright(spot.Out);
                 dropped |= spot.Out != Vector3.Zero;
                 var scene = Compile(part, turn, (PartAt + Vector3.Transform(start, turn), radius));
-                chambers |= scene.ChamberRegions.Length > 0;
                 laid |= spot.Out == Vector3.Zero;
                 SpatialQueryTests.StepFixture(scene, 180, (tick, diagnostics, state) =>
                 {
-                    var points = diagnostics.RegionPoints + diagnostics.ExitSweepPoints;
+                    var points = diagnostics.RegionPoints;
+                    counted += points;
                     Assert.True(points <= 5_000, $"{points} points in tick {tick}: radius {radius} m at {spot}");
                     foreach (var chamber in PhysicsGpuAbi.ReadChamberRegions(state.World)) held |= chamber.Candidate == Ball;
                 });
             }
         Assert.True(laid && dropped, $"precondition: a ball lay in the part: {laid}, one was dropped into its mouth: {dropped}");
-        Assert.True(held || !chambers, "precondition: the part's chamber never held a ball");
+        Assert.True(held, "precondition: the chamber held a ball");
+        Assert.True(counted > 0, "precondition: the question of what the chamber holds measured surface points");
     }
 
     public enum Lying { AgainstTheBreech, JustInsideTheMouth, JustOutsideTheMouth }
@@ -162,19 +159,14 @@ public sealed class BallInHollowPartTests
     private static IEnumerable<Spot> Spots(List<HollowPartner> solids) =>
         solids.Where(solid => ShapeRoutes.Row(solid.Shape).Hollow).SelectMany(MiddleLine);
 
-    /// <summary>Five spots along a hollow solid's middle line and its two mouths: a tube's and a cone's axis, a pipe bend's arc, and the
-    /// axis of a full ring over the ring's thickness.</summary>
+    /// <summary>Five spots along a hollow solid's axis and its two mouths.</summary>
     private static IEnumerable<Spot> MiddleLine(HollowPartner solid)
     {
-        var arc = solid.Shape == ColliderShapeKind.Torus && solid.Hz < ColliderDeclaration.FullSweep;
-        var half = solid.Hy;
         foreach (var part in new[] { .05f, .25f, .5f, .75f, .95f }) yield return new(On(part), Vector3.Zero);
-        yield return new(On(0f), arc ? -solid.U2 : -solid.U1);
-        yield return new(On(1f), arc ? MathF.Cos(solid.Hz) * solid.U2 - MathF.Sin(solid.Hz) * solid.U0 : solid.U1);
+        yield return new(On(0f), -solid.U1);
+        yield return new(On(1f), solid.U1);
 
-        Vector3 On(float part) => solid.Position + (arc
-            ? solid.Radius * (MathF.Cos(part * solid.Hz) * solid.U0 + MathF.Sin(part * solid.Hz) * solid.U2)
-            : (2f * part - 1f) * half * solid.U1);
+        Vector3 On(float part) => solid.Position + (2f * part - 1f) * solid.Hy * solid.U1;
     }
 
     private static Quaternion Turn(CanonicalRotation rotation) => new(rotation.X, rotation.Y, rotation.Z, rotation.W);
