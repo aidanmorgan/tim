@@ -4,9 +4,9 @@ using System.Collections.Immutable;
 namespace CuriousContraptions.Tests;
 
 /// <summary>
-/// Story 9.4b P10 and Murdoch-2 H2/M1: the Simulation never trusts the clock master's derived domain once. Only an
-/// exchange whose bracket is at most 2 x bound wide is evidence. Startup needs sixteen such consistent exchanges within an
-/// attempt budget and refuses an inconsistent one; a running session slews a small measured drift under the same epoch
+/// Story 9.4b P10 and Murdoch-2 H2/M1: the Simulation never trusts the clock master's derived domain once. How long the
+/// device takes to answer is measured and carried with every reply, never required to be short; only an exchange longer than an
+/// asker waits is no evidence. A running session slews a small measured drift under the same epoch
 /// (requester mappings keep their calibration) and re-derives a large one under a new epoch (every requester mapping
 /// recalibrates as counted, typed telemetry). Unanswered and inconclusive checks are counted, never fatal. Every other
 /// loss of a mapping's calibration is a counted recalibration too.
@@ -45,28 +45,29 @@ public sealed class WorkshopClockDerivationTests
     }
 
     [Fact]
-    public void StartupCountsOnlyNarrowConsistentExchangesAtTheBoundAndRetriesWideOrMissingOnes()
+    public void StartupCountsEveryExchangeWithinTheWaitAndRetriesLongerOrMissingOnes()
     {
         var derivation = new WorkshopClockDerivation();
         Assert.Equal(ClockDerivationOutcome.Consistent, derivation.Qualify(new(100000000, 100000000 - Bound, 100010000, Initial))); // lower edge
         Assert.Equal(ClockDerivationOutcome.Consistent, derivation.Qualify(new(100000000, 100010000 + Bound, 100010000, Initial))); // upper edge
-        // Murdoch-2 H2: a bracket wider than 2 x bound proves nothing, even with the master inside it; it is retried.
-        Assert.Equal(ClockDerivationOutcome.Inconclusive, derivation.Qualify(new(100000000, 100500000, 102000000, Initial)));
+        // Longer than an asker waits: no evidence, even with the master inside it; it is retried.
+        Assert.Equal(ClockDerivationOutcome.Inconclusive, derivation.Qualify(new(100000000, 100500000, 102000001, Initial)));
         Assert.Equal(ClockDerivationOutcome.Consistent,
-            derivation.Qualify(new(0, 10000, WorkshopClockDerivation.MaximumBracketNanoseconds, Initial))); // widest narrow bracket
+            derivation.Qualify(new(0, 10000, WorkshopClockDerivation.MaximumBracketNanoseconds, Initial))); // the longest that is evidence
         derivation.QualificationMissed();
         Assert.Equal((3, 4, 1, 1), (derivation.Qualified, derivation.StartupAttempts, derivation.StartupInconclusive, derivation.StartupUnanswered));
         // Blind hunter 9: a narrow exchange admitting no correction in common with the others (scheduling jitter) is an
         // outlier, set aside within a bounded allowance instead of refusing the session.
         Assert.Equal(ClockDerivationOutcome.Consistent, derivation.Qualify(new(100000000, 100000000 - Bound - 1, 100010000, Initial)));
-        Assert.Equal((3, 1), (derivation.Qualified, derivation.StartupOutliers));
+        Assert.Equal(4, derivation.Qualified);
         Assert.False(derivation.IsQualified);
         var (output, _) = Capture(derivation.Diagnostics, () =>
         {
-            for (var i = 3; i < WorkshopClockDerivation.StartupExchanges; i++) derivation.Qualify(new(100000000, 100005000, 100010000, Initial));
+            for (var i = 4; i < WorkshopClockDerivation.StartupExchanges; i++) derivation.Qualify(new(100000000, 100005000, 100010000, Initial));
             return 0;
         });
         Assert.True(derivation.IsQualified);
+        Assert.Equal(1, derivation.StartupOutliers);
         Assert.Contains(output, record => record is ClockDerivationDiagnostic { Report: ClockDerivationReport.Startup }); // the startup counters are typed telemetry
         Assert.Equal(1, Assert.IsType<ClockDerivationDiagnostic>(Assert.Single(output)).StartupInconclusive);
         Assert.Throws<InvalidOperationException>(() => derivation.Qualify(new(100000000, 100005000, 100010000, Initial)));
@@ -178,7 +179,7 @@ public sealed class WorkshopClockDerivationTests
         Assert.Contains(ClockDerivationOutcome.Slewed, outcomes);
         Assert.Equal(rederives, outcomes.Contains(ClockDerivationOutcome.Rederived));
         var final = origin + driftPerCheck * 60;
-        var lag = half + Bound; // a check corrects only once its reading leaves the bracket by more than the bound
+        var lag = half + derivation.Uncertainty; // a check corrects only once its reading leaves the bracket by more than the uncertainty
         if (!rederives)
         {
             Assert.Equal(Initial, derivation.Epoch);
@@ -197,7 +198,7 @@ public sealed class WorkshopClockDerivationTests
     {
         // Two masters 1 ms apart in turn: no correction is admitted by all but at most StartupOutlierLimit exchanges.
         var derivation = new WorkshopClockDerivation();
-        for (var i = 0; i < 2 * WorkshopClockDerivation.StartupOutlierLimit + 1; i++)
+        for (var i = 0; i < WorkshopClockDerivation.StartupExchanges - 1; i++)
             derivation.Qualify(new(100000000 + i, 100000000 + i + 5000 + (i % 2) * 1_000_000, 100000000 + i + 10000, Initial));
         var error = Assert.Throws<InvalidOperationException>(() => derivation.Qualify(new(200000000, 201005000, 200010000, Initial)));
         Assert.Contains("not a stable offset within the nanosecond bound", error.Message);
@@ -210,7 +211,7 @@ public sealed class WorkshopClockDerivationTests
         Capture(derivation.Diagnostics, () =>
         {
             derivation.Qualify(new(99000000, 99500000, 99010000, Initial)); // 0.49 ms late: no correction in common with the others
-            for (var i = 0; i < WorkshopClockDerivation.StartupExchanges; i++)
+            for (var i = 1; i < WorkshopClockDerivation.StartupExchanges; i++)
                 derivation.Qualify(new(100000000 + i, 100000000 + i + 7812, 100000000 + i + 15624, Initial));
             return 0;
         });
@@ -227,12 +228,144 @@ public sealed class WorkshopClockDerivationTests
         for (var i = 0; i < 30_000; i++) // a minute of 2 ms waits, with a slow answer after each
         {
             derivation.QualificationMissed();
-            Assert.Equal(ClockDerivationOutcome.Inconclusive, derivation.Qualify(new(100000000, 100500000, 102000000, Initial)));
+            Assert.Equal(ClockDerivationOutcome.Inconclusive, derivation.Qualify(new(100000000, 100500000, 102000001, Initial)));
         }
         Assert.False(derivation.IsQualified);
         for (var i = 0; i < WorkshopClockDerivation.StartupExchanges; i++)
             derivation.Qualify(new(100000000 + i, 100000000 + i + 7812, 100000000 + i + 15624, Initial));
         Assert.True(derivation.IsQualified);
+    }
+
+    // Defect: a phone that needs 100 to 600 us to wake a waiting worker is refused, although it answers steadily.
+    [Theory]
+    [InlineData(40_000L)]
+    [InlineData(100_000L)]
+    [InlineData(300_000L)]
+    [InlineData(600_000L)]
+    public void ADeviceThatIsNeverFastStartsAndItsClockCarriesHowFarItMayBeOff(long roundTrip)
+    {
+        var derivation = new WorkshopClockDerivation();
+        for (var i = 0; i < WorkshopClockDerivation.StartupExchanges; i++)
+            derivation.Qualify(new(100_000_000 + i, 100_000_000 + i + roundTrip / 2, 100_000_000 + i + roundTrip, Initial));
+        Assert.True(derivation.IsQualified);
+        // The master may have read its clock at any moment of the round trip.
+        Assert.InRange(derivation.Uncertainty, roundTrip / 2, roundTrip / 2 + Bound);
+    }
+
+    // Defect: slow answers around a fast one make the clock of the whole session as uncertain as they are.
+    [Fact]
+    public void OneFastAnswerAmongManySlowOnesDecidesHowFarTheClockMayBeOff()
+    {
+        var derivation = new WorkshopClockDerivation();
+        for (var i = 0; i < WorkshopClockDerivation.StartupExchanges; i++)
+        {
+            var roundTrip = i == 40 ? 10_000L : 1_500_000L;
+            derivation.Qualify(new(100_000_000 + i, 100_000_000 + i + roundTrip / 2, 100_000_000 + i + roundTrip, Initial));
+        }
+        Assert.InRange(derivation.Uncertainty, 5_000, 5_000 + Bound);
+    }
+
+    /// <summary>A device seen from outside: <c>time</c> is the simulation's clock, which the master's stamps must follow. Its clock
+    /// context reads 27.5 us early and drifts 20 ppm; the requester's clock has its own origin and drifts 100 ppm. An exchange takes
+    /// <paramref name="usual"/>, every <paramref name="every"/>th one <paramref name="other"/>, and the wake that costs the time falls in turn
+    /// before the answer, after it and on both sides. Clocks are read in steps of <paramref name="tick"/>.</summary>
+    private sealed class AnsweringDevice(long usual, long other, int every, long tick)
+    {
+        private const long WaitNanoseconds = WorkshopClockDerivation.ExchangeTimeoutMilliseconds * 1_000_000L;
+        private int _checks, _probes;
+        public WorkshopClockDerivation Derivation { get; } = new();
+        public WorkshopClockMapping Mapping { get; } = new(Peer);
+
+        private long Read(long time) => time / tick * tick;
+        private long Master(long time) => Read(time - 27_500 + time / 50_000) + Derivation.Correction;
+        public MonotonicNanoseconds Requester(long time) => new(Read(7_000_000 + time + time / 10_000));
+        private (long Out, long RoundTrip) Next(ref int count)
+        {
+            var roundTrip = ++count % every == 0 ? other : usual;
+            return (roundTrip * (count % 3) / 2, roundTrip);
+        }
+        private ClockDerivationExchange? Exchange(long time, out long taken)
+        {
+            var (outward, roundTrip) = Next(ref _checks);
+            taken = Math.Min(roundTrip, WaitNanoseconds);
+            return roundTrip > WaitNanoseconds ? null : new(Read(time), Master(time + outward), Read(time + roundTrip), Derivation.Epoch);
+        }
+        public long Start(long time)
+        {
+            while (!Derivation.IsQualified)
+            {
+                if (Exchange(time, out var taken) is { } exchange) Derivation.Qualify(exchange); else Derivation.QualificationMissed();
+                time += taken;
+            }
+            _ = Derivation.StartupCorrection;
+            Derivation.Adopt(Initial);
+            return time;
+        }
+        /// <summary>The simulation's periodic check: up to four exchanges in one wait, of which the narrowest counts.</summary>
+        public void Check(long time)
+        {
+            ClockDerivationExchange? best = null;
+            var spent = 0L;
+            for (var i = 0; i < WorkshopClockDerivation.CheckExchangeLimit && spent < WaitNanoseconds; i++)
+            {
+                var exchange = Exchange(time + spent, out var taken);
+                spent += taken;
+                if (exchange is not { } answered || spent > WaitNanoseconds) break;
+                if (best is not { } kept || answered.After - answered.Before < kept.After - kept.Before) best = answered;
+                if (Derivation.IsNarrow(answered)) break;
+            }
+            if (best is not { } used) { Derivation.Missed(); return; }
+            var outcome = Derivation.Check(used, out _);
+            if (outcome == ClockDerivationOutcome.Slewed) Derivation.Adopt(Derivation.Epoch);
+            if (outcome == ClockDerivationOutcome.Rederived) Derivation.Adopt(new(Derivation.Epoch.Value + 1));
+        }
+        public void Probe(long time)
+        {
+            if (Mapping.BeginProbe(Requester(time)) is not { } probe) return;
+            var (outward, roundTrip) = Next(ref _probes);
+            var master = new MonotonicNanoseconds(Master(time + outward));
+            Mapping.Receive(new(probe, master, master, Requester(time + roundTrip), Derivation.Epoch) { DerivationUncertainty = checked((uint)Derivation.Uncertainty) });
+        }
+    }
+
+    // The owner's phone. Defects: the start is refused; the game starts but matches its clocks again and again (the picture
+    // stops each time); a change from one slow exchange to another moves the picture back or holds it.
+    [Theory]
+    [InlineData(40_000L, 40_000L, 1, 1L)]
+    [InlineData(100_000L, 100_000L, 1, 1L)]
+    [InlineData(300_000L, 300_000L, 1, 1L)]
+    [InlineData(600_000L, 600_000L, 1, 1L)]
+    [InlineData(100_000L, 2_000_000L, 5, 1L)] // now and then the device answers in 2 to 5 ms
+    [InlineData(100_000L, 5_000_000L, 7, 1L)]
+    [InlineData(600_000L, 5_000_000L, 4, 1L)]
+    [InlineData(1_000_000L, 5_000_000L, 2, 1L)] // and every second time
+    [InlineData(600_000L, 40_000L, 16, 1L)]
+    [InlineData(100_000L, 100_000L, 1, 20_000L)] // a browser whose clock moves in steps of 20 us
+    [InlineData(600_000L, 5_000_000L, 4, 20_000L)]
+    public void ASlowDeviceStartsAndItsPictureMovesForwardInEveryFrame(long usual, long other, int every, long tick)
+    {
+        foreach (var frame in new[] { 16_666_667L, 8_333_333L })
+        {
+            var device = new AnsweringDevice(usual, other, every, tick);
+            var time = device.Start(100_000_000);
+            var nextCheck = time;
+            long? shown = null;
+            for (var end = time + 20_000_000_000; time < end; time += frame)
+            {
+                if (time >= nextCheck) { device.Check(time); nextCheck += WorkshopClockDerivation.CheckIntervalMilliseconds * 1_000_000L; }
+                var matched = device.Mapping.TryMasterNow(device.Requester(time), out var now);
+                Assert.True(matched || shown is null, $"The picture stopped at {time}: {device.Mapping.State}.");
+                if (matched)
+                {
+                    Assert.True(now.Lower <= time && time <= now.Upper, $"At {time} the clock was taken for [{now.Lower}, {now.Upper}].");
+                    Assert.True(shown is null || now.Lower > shown, $"The picture did not move forward at {time}.");
+                    shown = (long)now.Lower;
+                }
+                device.Probe(time);
+            }
+            Assert.NotNull(shown);
+            Assert.Equal((0UL, 0UL), (device.Mapping.Recalibrations, device.Derivation.Rederivations));
+        }
     }
 
     [Theory]
@@ -256,10 +389,10 @@ public sealed class WorkshopClockDerivationTests
     }
 
     [Fact]
-    public void AWideBracketWithTheMasterInsideIsInconclusiveNotConsistent()
+    public void AnExchangeLongerThanTheWaitIsInconclusiveEvenWithTheMasterInside()
     {
         var derivation = Qualified();
-        Assert.Equal(ClockDerivationOutcome.Inconclusive, derivation.Check(new(500000000, 500500000, 502000000, Initial), out var correction));
+        Assert.Equal(ClockDerivationOutcome.Inconclusive, derivation.Check(new(500000000, 500500000, 502000001, Initial), out var correction));
         Assert.Equal((0L, 1UL), (correction, derivation.Inconclusive));
     }
 
@@ -269,7 +402,7 @@ public sealed class WorkshopClockDerivationTests
     public void ASmallDriftSlewsUnderTheSameEpochByAtMostOneStepPerCheckUntilConsistent()
     {
         var derivation = Qualified();
-        const long drift = 30000; // the master reads 30 us late: beyond the bound, within the re-derivation threshold
+        const long drift = 50000; // the master reads 50 us late: more than its uncertainty hides, within the re-derivation threshold
         var outcomes = new List<ClockDerivationOutcome>();
         for (var check = 0; check < 10; check++)
         {
@@ -279,14 +412,14 @@ public sealed class WorkshopClockDerivationTests
             outcomes.Add(outcome);
             if (outcome == ClockDerivationOutcome.Slewed)
             {
-                Assert.InRange(derivation.Correction - correction, Step, Step);
+                Assert.InRange(derivation.Correction - correction, 1, Step);
                 derivation.Adopt(derivation.Epoch);
             }
         }
         Assert.Equal(Initial, derivation.Epoch);
         Assert.Equal(ClockDerivationOutcome.Slewed, outcomes[0]);
         Assert.Equal(ClockDerivationOutcome.Consistent, outcomes[^1]);
-        Assert.InRange(derivation.Correction, -drift - Step, -drift + Bound);
+        Assert.InRange(derivation.Correction, -drift, -drift + 4000 + derivation.Uncertainty);
         Assert.Equal(0UL, derivation.Rederivations);
         Assert.Throws<InvalidOperationException>(() => derivation.Adopt(new(1)));
     }
@@ -307,6 +440,8 @@ public sealed class WorkshopClockDerivationTests
         Assert.Throws<InvalidOperationException>(() => derivation.Adopt(Initial));
         derivation.Adopt(new(1));
         Assert.Equal((new ClockDerivationEpoch(1), result.Item2), (derivation.Epoch, derivation.Correction));
+        // The new correction is as uncertain as the one exchange it rests on.
+        Assert.InRange(derivation.Uncertainty, 4000, 4000 + Bound);
         // An exchange still stamped under the old epoch is a protocol violation, not a drift.
         Assert.Throws<InvalidOperationException>(() => derivation.Check(new(600000000, 600004000, 600008000, Initial), out _));
         Assert.Equal(ClockDerivationOutcome.Consistent, derivation.Check(new(600000000, 600004000, 600008000, new(1)), out _));
@@ -319,8 +454,8 @@ public sealed class WorkshopClockDerivationTests
         var derivation = Qualified();
         var (output, outcomes) = Capture(derivation.Diagnostics, () => new[]
         {
-            derivation.Check(new(500000000, 503000000, 501000000, Initial), out _),
-            derivation.Check(new(510000000, 513000000, 511000000, Initial), out _),
+            derivation.Check(new(500000000, 503000000, 502000001, Initial), out _),
+            derivation.Check(new(510000000, 513000000, 512000001, Initial), out _),
         });
         Assert.Equal(new[] { ClockDerivationOutcome.Inconclusive, ClockDerivationOutcome.Inconclusive }, outcomes);
         Assert.Single(output);
@@ -383,12 +518,12 @@ public sealed class WorkshopClockDerivationTests
         Assert.Throws<ArgumentException>(() => ClockDerivationWire.DecodeExchange(bytes.AsSpan(1)));
         bytes[28] = 1;
         Assert.Throws<ArgumentException>(() => ClockDerivationWire.DecodeExchange(bytes));
-        var correction = ClockDerivationWire.EncodeCorrection(long.MinValue, ClockDerivationOutcome.Rederived);
+        var correction = ClockDerivationWire.EncodeCorrection(long.MinValue, 23_612, ClockDerivationOutcome.Rederived);
         Assert.Equal(16, correction.Length);
         Assert.Equal(long.MinValue, System.Buffers.Binary.BinaryPrimitives.ReadInt64LittleEndian(correction));
         Assert.Equal((uint)ClockDerivationOutcome.Rederived, System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(correction.AsSpan(8)));
-        Assert.Equal(0u, System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(correction.AsSpan(12)));
-        Assert.Throws<ArgumentOutOfRangeException>(() => ClockDerivationWire.EncodeCorrection(0, ClockDerivationOutcome.Inconclusive));
+        Assert.Equal(23_612u, System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(correction.AsSpan(12)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ClockDerivationWire.EncodeCorrection(0, 0, ClockDerivationOutcome.Inconclusive));
     }
 
     // ---- requester mappings ----
@@ -566,7 +701,7 @@ public sealed class WorkshopClockDerivationTests
     [InlineData(WorkshopClockMapping.RecoveryProbeLimit - 1)]
     public void ANarrowConsistentExchangeAfterWideOnesRenewsExactlyOnce(int wide)
     {
-        const long resumed = 770_000_000, roundTrip = 2_000_000;
+        const long resumed = 770_000_000, roundTrip = 7_200_000;
         var map = Stalled(resumed);
         var epoch = map.DisplayEpoch;
         var now = resumed;
@@ -590,7 +725,7 @@ public sealed class WorkshopClockDerivationTests
     [Fact]
     public void ARenewalWhoseEveryExchangeIsTooWideExhaustsItsBudgetAsARecalibration()
     {
-        const long resumed = 770_000_000, roundTrip = 2_000_000;
+        const long resumed = 770_000_000, roundTrip = 7_200_000;
         var map = Stalled(resumed);
         var now = resumed;
         for (var i = 0; i < WorkshopClockMapping.RecoveryProbeLimit - 1; i++, now += roundTrip)
@@ -612,7 +747,7 @@ public sealed class WorkshopClockDerivationTests
     {
         const long resumed = 770_000_000;
         var map = Stalled(resumed);
-        Assert.Equal(ClockProbeOutcome.Inconclusive, Renew(map, resumed, 2_000_000, 50_000_000).Observation.Outcome);
+        Assert.Equal(ClockProbeOutcome.Inconclusive, Renew(map, resumed, 7_200_000, 50_000_000).Observation.Outcome);
         Capture(map.Diagnostics, () => { map.Observe(new(resumed + WorkshopClockMapping.RecoveryLifetime + beyond)); return 0; });
         Assert.Equal(elapsed ? (ClockMappingState.Expired, 1UL) : (ClockMappingState.Renewing, 0UL), (map.State, map.Recalibrations));
         if (elapsed) Assert.Equal(ClockRecalibrationCause.Elapsed, map.LastRecalibration!.Value.Cause);
@@ -626,12 +761,12 @@ public sealed class WorkshopClockDerivationTests
     public void TheRenewalWidthBoundIsTheRefreshHorizonQualification(long wider, bool renews)
     {
         const long resumed = 770_000_000, u = 100_000;
-        // A round trip r admits [X - r/2 - 2u, X + r/2 + 2u] (r even); the bound is r + 4u + 2 * 125 us + 2u <= 2 ms.
+        // A round trip r admits [X - r/2 - 2u, X + r/2 + 2u] (r even); the bound is r + 4u + 2 * 125 us + 2u <= 8 ms.
         var roundTrip = WorkshopClockMapping.MaximumMappedWidth - 2 * (long)TimestampUncertainty.Maximum
             - 2 * 125_000 - 4 * u + 2 * wider;
         var map = Stalled(resumed);
         var (_, observation) = Renew(map, resumed, roundTrip, 50_000_000);
-        Assert.Equal(1_550_000 + 2 * wider, observation.Offset.Width);
+        Assert.Equal(7_550_000 + 2 * wider, observation.Offset.Width);
         Assert.Equal(renews ? ClockProbeOutcome.Accepted : ClockProbeOutcome.Inconclusive, observation.Outcome);
         Assert.Equal((renews ? 1UL : 0UL, 0UL), (map.LateRenewals, map.Recalibrations));
     }
@@ -677,8 +812,8 @@ public sealed class WorkshopClockDerivationTests
     [Theory]
     [InlineData(10_070_000_000L, 4_000_000L)]    // 10 s stall, a 4 ms move
     [InlineData(120_070_000_000L, 50_000_000L)]  // 2 min stall, a 50 ms move
-    [InlineData(1_570_000_000L, 1_000_000L)]     // 1.5 s stall, a 1 ms move
-    [InlineData(1_570_000_000L, 0L)]             // 1.5 s stall, no move: the old mapping can no longer vouch for it
+    [InlineData(7_570_000_000L, 1_000_000L)]     // 7.5 s stall, a 1 ms move
+    [InlineData(7_570_000_000L, 0L)]             // 7.5 s stall, no move: the old mapping can no longer vouch for it
     public void AfterAStallPastTheBoundAConcludingExchangeRecalibratesNeverRenews(long resumed, long move)
     {
         var map = Stalled(resumed);
@@ -693,13 +828,13 @@ public sealed class WorkshopClockDerivationTests
     }
 
     // The boundary: Ready's newest slot is 400,000 ns wide (answered at 70 ms); drift-widened by 500 ppm of its age
-    // plus 200,000 ns it fits 2,000,000 ns exactly at an age of 1.4 s; one nanosecond later it does not.
+    // plus 200,000 ns it fits 8,000,000 ns exactly at an age of 7.4 s; one nanosecond later it does not.
     [Theory]
     [InlineData(0L, true)]
     [InlineData(1L, false)]
     public void TheOldMappingWidthBoundIsExactlyTheMappedWidth(long beyond, bool renews)
     {
-        var resumed = 70_000_000 + 1_400_000_000 + beyond;
+        var resumed = 70_000_000 + 7_400_000_000 + beyond;
         var map = Stalled(resumed);
         Renew(map, resumed, 0, 50_000_000);
         Assert.Equal((renews ? 1UL : 0UL, renews ? 0UL : 1UL), (map.LateRenewals, map.Recalibrations));
@@ -708,11 +843,11 @@ public sealed class WorkshopClockDerivationTests
 
     // R5-02: the ceilinged drift widens both sides together, so an even-width slot steps 2 ns at a time and cannot tell
     // the bound from one 1 ns looser. An odd-width slot can: the newest slot's round trip is 1 ns (400,001 ns wide), so
-    // at an age of 1.4 s it widens to exactly 2,000,001 ns with the sample allowance, one over the bound, and the lapse
-    // recalibrates; 2,000 ns younger (drift 699,999 ns a side) it is 1,999,999 ns and renews.
+    // at an age of 7.4 s it widens to exactly 8,000,001 ns with the sample allowance, one over the bound, and the lapse
+    // recalibrates; 2,000 ns younger (drift 3,699,999 ns a side) it is 7,999,999 ns and renews.
     [Theory]
-    [InlineData(1_400_000_000L, false)]
-    [InlineData(1_399_998_000L, true)]
+    [InlineData(7_400_000_000L, false)]
+    [InlineData(7_399_998_000L, true)]
     public void AnOddWidthOldMappingIsBoundToTheNanosecond(long age, bool renews)
     {
         var map = new WorkshopClockMapping(Peer);
@@ -740,8 +875,8 @@ public sealed class WorkshopClockDerivationTests
         long now = 70_000_000 + WorkshopClockMapping.MappingLifetime + 1;
         map.Observe(new(now));
         Assert.Equal(ClockMappingState.Renewing, map.State);
-        for (var i = 0; i < WorkshopClockMapping.RecoveryProbeLimit - 1; i++, now += 2_000_000)
-            Assert.Equal(ClockProbeOutcome.Inconclusive, Renew(map, now, 2_000_000, 50_000_000).Observation.Outcome);
+        for (var i = 0; i < WorkshopClockMapping.RecoveryProbeLimit - 1; i++, now += 7_200_000)
+            Assert.Equal(ClockProbeOutcome.Inconclusive, Renew(map, now, 7_200_000, 50_000_000).Observation.Outcome);
         var (renewal, last) = Renew(map, now, 0, 50_000_000);
         Assert.Equal(ClockProbeOutcome.Accepted, last.Outcome);
         Assert.Equal((ClockMappingState.Ready, 1UL, 0UL), (map.State, map.LateRenewals, map.Recalibrations));
@@ -851,15 +986,17 @@ public sealed class WorkshopClockDerivationTests
         Assert.Equal(ClockRecalibrationCause.ProfileRange, Assert.IsType<ClockRecalibrationDiagnostic>(Assert.Single(output)).Cause);
     }
 
-    // Verification gap V3: a derivation epoch beyond 32 bits is a malformed reply, never truncated.
+    // Defect: a reply without the uncertainty of its derivation, or with a damaged one, is mapped as if its stamps were exact or useless.
     [Fact]
-    public void AReplyDerivationEpochAboveThirtyTwoBitsIsRejected()
+    public void AReplyCarriesHowFarItsDerivationMayBeOffAndRefusesMoreThanAnyExchangeAllows()
     {
+        const uint largest = (uint)WorkshopClockDerivation.MaximumUncertaintyNanoseconds;
         var map = Ready(Initial);
         var probe = map.BeginProbe(new(320_000_000))!.Value;
-        var reply = WorkshopClockWire.EncodeReply(WorkshopClockWire.EncodeProbe(probe, Peer), Peer, new(370_000_000), new(370_000_000), new(uint.MaxValue));
-        Assert.Equal(new ClockDerivationEpoch(uint.MaxValue), WorkshopClockWire.DecodeReply(reply, Peer, new(320_000_000)).Derivation); // control
-        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(reply.AsSpan(100), 1); // the epoch's high word
+        var reply = WorkshopClockWire.EncodeReply(WorkshopClockWire.EncodeProbe(probe, Peer), Peer, new(370_000_000), new(370_000_000), new(uint.MaxValue), largest);
+        var decoded = WorkshopClockWire.DecodeReply(reply, Peer, new(320_000_000));
+        Assert.Equal((new ClockDerivationEpoch(uint.MaxValue), largest), (decoded.Derivation, decoded.DerivationUncertainty)); // control
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(reply.AsSpan(100), largest + 1);
         Assert.Contains("out of range", Assert.Throws<ArgumentException>(() => WorkshopClockWire.DecodeReply(reply, Peer, new(320_000_000))).Message);
     }
 
@@ -869,19 +1006,19 @@ public sealed class WorkshopClockDerivationTests
     [Theory]
     [InlineData("reversed stamps")]
     [InlineData("truncated")]
-    [InlineData("epoch beyond 32 bits")]
+    [InlineData("uncertainty out of range")]
     [InlineData("foreign session")]
     public void EachMalformedReplyIsExactlyOneCountedTypedRejectionThatLeavesThePendingProbeToExpire(string corruption)
     {
         var map = Ready(Initial);
         var probe = map.BeginProbe(new(320_000_000))!.Value;
-        var reply = WorkshopClockWire.EncodeReply(WorkshopClockWire.EncodeProbe(probe, Peer), Peer, new(370_000_000), new(370_000_000), Initial);
+        var reply = WorkshopClockWire.EncodeReply(WorkshopClockWire.EncodeProbe(probe, Peer), Peer, new(370_000_000), new(370_000_000), Initial, 0);
         // Corruptions the master's checks would never send (clock-ring.js encodeReply refuses them).
         var corrupted = corruption switch
         {
             "reversed stamps" => Patch(reply, 88, 369_999_999),
             "truncated" => reply[..(WorkshopClockWire.ReplyBytes - 8)],
-            "epoch beyond 32 bits" => Patch(reply, 96, 1L << 32),
+            "uncertainty out of range" => Patch(reply, 96, (WorkshopClockDerivation.MaximumUncertaintyNanoseconds + 1) << 32),
             "foreign session" => Patch(reply, 8, 99),
             _ => throw new ArgumentOutOfRangeException(nameof(corruption)),
         };

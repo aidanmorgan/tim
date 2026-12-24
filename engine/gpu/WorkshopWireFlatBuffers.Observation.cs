@@ -222,7 +222,7 @@ public static partial class WorkshopWireFlatBuffers
         var pending = d.Pending is { } p ? W.RecalibrationObservation.CreatePendingVector(b, WorkshopClockWire.EncodeProbe(p, d.Peer)) : default;
         var reply = d.Reply is { } r ? W.ReplyObservation.CreateReplyObservation(b,
             W.ReplyObservation.CreateProbeVector(b, WorkshopClockWire.EncodeProbe(r.Probe, d.Peer)),
-            r.MasterReceived.Value, r.MasterSent.Value, r.RequesterReceived.Value, r.Derivation.Value) : default;
+            r.MasterReceived.Value, r.MasterSent.Value, r.RequesterReceived.Value, r.Derivation.Value, r.DerivationUncertainty) : default;
         W.RecalibrationObservation.StartSlotsVector(b, d.Slots.Length);
         for (var i = d.Slots.Length - 1; i >= 0; i--)
         {
@@ -300,7 +300,7 @@ public static partial class WorkshopWireFlatBuffers
             recalibration.DisplayEpoch, new(recalibration.At), new(recalibration.RecoveryStarted), recalibration.RecoverySends,
             recalibration.PendingLength == 0 ? null : WorkshopClockWire.DecodeProbe(recalibration.GetPendingArray(), peer),
             recalibration.Reply is { } reply ? new ClockReply(WorkshopClockWire.DecodeProbe(reply.GetProbeArray(), peer),
-                new(reply.MasterReceived), new(reply.MasterSent), new(reply.Received), new(reply.Derivation)) : null,
+                new(reply.MasterReceived), new(reply.MasterSent), new(reply.Received), new(reply.Derivation)) { DerivationUncertainty = reply.DerivationUncertainty } : null,
             slots.MoveToImmutable());
     }
 
@@ -366,7 +366,7 @@ public static partial class WorkshopWireFlatBuffers
         Defined(d.Report); Defined(d.Outcome);
         if (d.Qualified < 0 || d.StartupAttempts < 0 || d.StartupOutliers < 0 || d.StartupInconclusive < 0 || d.StartupUnanswered < 0 ||
             d.AdmittedLower.HasValue != d.AdmittedUpper.HasValue || d.AdmittedLower > d.AdmittedUpper) throw new ArgumentException("Invalid derivation.");
-        if (d.Exchange is { } exchange) _ = WorkshopClockDerivation.IsNarrow(exchange);
+        if (d.Exchange is { } exchange) WorkshopClockDerivation.Validate(exchange);
     }
 
     private static void ValidateDiagnostic(ClockWideOffsetDiagnostic d)

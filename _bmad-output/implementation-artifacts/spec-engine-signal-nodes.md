@@ -155,6 +155,7 @@ Second round, 24 December 2026, on `a09b749d`. The informed recheck closed F1 to
 | A2 (Low), on `5787964d`: the allocator's summary misstated who pays the rounding | Corrected to match run log E9 |
 | Accepted (coordinator ruling, 24 December 2026, under owner delegation): in a source's last supplied tick an airflow or drive lane may do a rounding step of work unpaid | Within the game-grade tolerance; the blind review confirmed that it never repeats in a shipped part |
 | Found in the merge with main `85929552`: three 5 W coils on a 15 W shaft-paid source left the last one a rounding step below its rating on every tick, because such a source holds only one tick's work | Coordinator ruling: a standing draw commits its grant, and the source still pays no more than it holds. New engine code after both approvals. `ShaftSupplyTests.CoilsThatAddUpToAGeneratorsRatingEachReadFullPower`, `SupplyDemandTests.DrawsClaimNoMoreThanTheirSourceHeldApartFromRounding`, `SignalNodeRowTests.CoilsReadFullPowerOnlyWhileTheirBatteryCanPayThem` |
+| Low, both reviews of `3abfcf52` (both Pass on code and tests): summaries and one design sentence still said a standing draw's debit is what its source paid | Corrected in `4dbc91ac`, comments and one design sentence only; the 3e-7 bound's note names the draws it covers |
 | Test gain: the random networks lacked topples and breaks | Added, with a check that every pulsing kind, threshold crossings included, lit a lamp |
 
 ## Verification

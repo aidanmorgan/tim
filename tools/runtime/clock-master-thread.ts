@@ -6,4 +6,4 @@ const clock = ring.attachClockRing(data.buffer);
 let now = 1_500_000n;
 ring.serveRequests(clock, data.peers, () => (now += 1000n));
 parentPort!.postMessage('ready');
-for (;;) ring.awaitRequest(clock, ring.serveRequests(clock, data.peers, () => (now += 1000n)));
+for (;;) ring.awaitRequest(clock, ring.serveRequests(clock, data.peers, () => (now += 1000n)), () => performance.now());

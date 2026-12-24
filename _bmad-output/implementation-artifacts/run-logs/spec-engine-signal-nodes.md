@@ -227,3 +227,25 @@ Cycles, self-edges, equal-instant pulses, a level across Reset, saturation, disc
 
 - The full round was not repeated after this repair.
 - Not run: browser tests, the Release worker build and the web publish.
+
+## E13 Both verdicts, and the merge with main `2f2e3e36`
+
+24 December 2026. Both reviewers passed the code and tests of `3abfcf52`. Each found one Low: text that still described the old rule for a standing draw. `4dbc91ac` corrects it in comments and one design sentence. Main `2f2e3e360a3cf9603ed320414288f3f96c53fb3c` is then merged into `4dbc91ac`.
+
+- *Conflict.* `TODO.md` only: main's paragraph on its own lane, this branch's paragraph on this one.
+- *Merged without a conflict, read line by line.* `workshop_wire.fbs`, `WorkshopObservationProjection.cs`, `workshop-observation.ts` and `WorkshopWireTests.cs`. Main adds the clock derivation's uncertainty to the reply observation and widens the recovery scenarios. This branch changes the signal, threshold and run length records. No line of one side reads a field of the other. The records `deferred-work.md` and `sprint-status.yaml` keep both sides' entries.
+- *Refusal numbers.* Main still ends at 68; this branch's are 69 to 76.
+- *Playable levels.* All 15 state `run_seconds`.
+
+**Source lines this branch added in or after its merges.** Everything else in the merged tree is main's text or was in `89e40c1f`.
+
+| File | Line | Commit |
+| --- | --- | --- |
+| `WorkshopPhysicsEngine.Supply.cs`, `GrantTickSupply` | A standing draw's debit is its grant; the source is paid through `SourcePayment` as before | `df5c4fbf` |
+| `ScalarObservations.cs` | A source's charge level needs a payment kind that holds a balance | `df5c4fbf` |
+| `AdmissionRefusal.cs` | Numbers 69 to 76 | `df5c4fbf` |
+| `MachineWorld.Gpu.cs` | `RecordTelemetry`, moved out of `PresentWorkshopRead` unchanged | `3abfcf52` |
+| `native-clock.ts`, `PhysicsGpuAbi.Electrical.cs`, `PhysicsElectricalRead.cs`, `ScalarObservationValues.cs`, `SupplyContractValues.cs`, `ElectricalSourceValues.cs` | Comments only | `df5c4fbf`, `4dbc91ac` |
+| The merge with `2f2e3e36` | None | |
+
+- The full round, registration, maintainability and `tsc` run on the merge commit. Browser behaviour and everything remote are unverified.

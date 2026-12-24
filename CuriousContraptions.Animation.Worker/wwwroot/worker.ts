@@ -86,10 +86,10 @@ runtime.setModuleImports<AnimationImports>('workshopAnimation', {
     observation(bytes) { const observation = new Uint8Array(bytes); self.postMessage({ observation }, [observation.buffer]); },
     now: nativeNow,
     probe(bytes) {
-        // The Simulation-owned clock master answers through the clock ring; the reply is received when the wait resolves.
-        requestReply(requireClock(), WorkshopRuntimeRole.Animation, new Uint8Array(bytes)).then(reply => {
+        // The Simulation-owned clock master answers through the clock ring; the reply is received when its answer is seen.
+        requestReply(requireClock(), WorkshopRuntimeRole.Animation, new Uint8Array(bytes), nativeNow).then(reply => {
             if (!reply || disposed) return;
-            try { host.Reply(reply, nativeNow()); } catch (error) { fail(error); }
+            try { host.Reply(reply.bytes, reply.received); } catch (error) { fail(error); }
         }, error => { if (!disposed) fail(error); });
     },
     output(bytes) {

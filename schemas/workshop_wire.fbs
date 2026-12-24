@@ -530,7 +530,7 @@ struct ObservationInterval { lower_low:uint64; lower_high:int64; upper_low:uint6
 struct ObservationSlot { receipt:int64; sequence:uint64; interval:ObservationInterval; }
 struct ObservationExchange { before:int64; master:int64; after:int64; epoch:uint32; }
 table FaultObservation { kind:uint32; site:uint32; exception_type:string (required); detail:string (required); }
-table ReplyObservation { probe:[uint8] (required); master_received:int64; master_sent:int64; received:int64; derivation:uint32; }
+table ReplyObservation { probe:[uint8] (required); master_received:int64; master_sent:int64; received:int64; derivation:uint32; derivation_uncertainty:uint32; }
 table RecalibrationObservation {
     peer:[uint8] (required); cause:uint32; count:uint64; state_before:uint32;
     has_derivation:bool; derivation:uint32; display_epoch:uint64; at:int64;

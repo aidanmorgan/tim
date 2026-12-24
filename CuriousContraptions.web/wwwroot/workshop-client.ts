@@ -18,6 +18,8 @@ interface Client {
     bootstrapReject?: ((error: unknown) => void) | null; animationReady?: boolean; animationQualified?: boolean;
     hintPending?: boolean;
     workerProfile?: Float64Array; liveness?: { beats: number; since: number; serviced: number };
+    /** When this page began to match its clock to the simulation's, until its first command; and whether the loading screen says so. */
+    matchingSince?: number; matchingShown?: boolean;
     eventBytes?: Uint8Array;
     eventReadIdentity?: Uint8Array; eventReceived?: number;
 }
@@ -107,6 +109,13 @@ function failAnimation(client: Client, error: unknown) {
     animation.terminate();
     client.animation = undefined; client.hintPending = false;
     client.animationRetiredCallback(failureDetail(error));
+}
+// A device that answers slowly can take long to match its clocks. After this long the loading screen says so; nothing stops.
+const MatchingClocksMilliseconds = 3000;
+function showMatching(client: Client, matching: boolean) {
+    if ((client.matchingShown ?? false) === matching) return;
+    client.matchingShown = matching;
+    reportStage(matching ? LoadingStage.MatchingClocks : LoadingStage.StartingWorkshop);
 }
 function deliver(client: Client, bytes: Uint8Array, received: number, callback: () => void) {
     if (client.eventBytes) throw new Error('Reentrant worker delivery is unsupported.');
@@ -261,6 +270,8 @@ export async function create(bootstrapBytes: Uint8Array, clockAbi: number[], cap
                         receiveWorkerResponse(client, worker, message, received, physicalRead);
                     } else if (typeof message.filesLoaded === 'number') {
                         filesLoaded.simulation = message.filesLoaded; reportFiles();
+                    } else if (message.matchingClocks === true) {
+                        showMatching(client, true);
                     } else if (message.awaitingBootstrap === true) {
                         if (simulationAwaiting) throw new Error('Duplicate Simulation runtime readiness.');
                         simulationAwaiting = true;
@@ -290,6 +301,7 @@ export async function create(bootstrapBytes: Uint8Array, clockAbi: number[], cap
                         worker.postMessage({ animationPort: channel.port1 }, [channel.port1]);
                         client.workerProfile = profile;
                         readyReceived = true;
+                        showMatching(client, false);
                         client.bootstrapReject = null;
                         resolve();
                     } else if (message.animationPeer instanceof Uint8Array) {
@@ -376,6 +388,7 @@ export function activate(id: number) {
         throw new Error('Workshop service activation requires one ready owner.');
     const started = now();
     client.liveness = { beats: heartbeat(client.clock!), since: started, serviced: started };
+    client.matchingSince = started;
     client.service = setInterval(() => {
         if (client.failure) return;
         try {
@@ -384,6 +397,7 @@ export function activate(id: number) {
             // bounds as counted telemetry (Story 9.4b, game-grade envelope).
             client.serviceCallback();
             checkSimulationLiveness(client, current);
+            if (client.matchingSince !== undefined && current - client.matchingSince > MatchingClocksMilliseconds) showMatching(client, true);
             const oldest = oldestCommandAge(client, current);
             client.state = oldest > 2000 ? WorkshopTransportState.TimedOut
                 : oldest > 50 ? WorkshopTransportState.Backpressure : WorkshopTransportState.Ready;
@@ -420,10 +434,10 @@ export function probe(id: number, bytes: Uint8Array) {
     const client = owner(id);
     if (client.failure) throw client.failure;
     // The Simulation-owned clock master answers through the clock ring, never the Simulation's busy event loop.
-    // The reply is received when the wait resolves and is delivered under the same clock lease as before.
-    requestReply(client.clock!, WorkshopRuntimeRole.Browser, new Uint8Array(bytes)).then(reply => {
+    // The reply is received when its answer is seen and is delivered under the same clock lease as before.
+    requestReply(client.clock!, WorkshopRuntimeRole.Browser, new Uint8Array(bytes), now).then(reply => {
         if (!reply || client.failure || !clients.has(client.id)) return;
-        try { deliver(client, reply, now(), client.clockReplyCallback); }
+        try { deliver(client, reply.bytes, reply.received, client.clockReplyCallback); }
         catch (error) { fail(client, error); }
     }, error => {
         if (client.failure || !clients.has(client.id)) return;
@@ -441,6 +455,8 @@ export function captureMode(id: number) { return owner(id).captureMode; }
 export function send(id: number, bytes: Uint8Array, sequenceBytes: Uint8Array, arrived: () => void) {
     const client = owner(id);
     if (client.failure) return Promise.reject(client.failure);
+    client.matchingSince = undefined; // C# sends its first command only once every clock is matched.
+    showMatching(client, false);
     const key = sequence(new Uint8Array(sequenceBytes));
     if (client.pending.size + client.acknowledgements.size >= 2 || client.pending.has(key) || client.acknowledgements.has(key))
         return Promise.reject(new Error('Workshop transport capacity or identity violation.'));

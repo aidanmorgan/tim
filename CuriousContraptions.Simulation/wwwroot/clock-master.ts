@@ -30,7 +30,7 @@ self.onmessage = event => {
         const originOffset = nanoseconds(performance.timeOrigin) - nanoseconds(simulationOrigin);
         const derivedNow = () => originOffset + nanoseconds(nativeNow());
         self.postMessage({ ready: true });
-        for (;;) awaitRequest(clock, serveRequests(clock, peers, derivedNow));
+        for (;;) awaitRequest(clock, serveRequests(clock, peers, derivedNow), nativeNow);
     } catch (error) { self.postMessage({ failure: true, detail: String(error) }); }
 };
 self.postMessage({ awaitingBootstrap: true });

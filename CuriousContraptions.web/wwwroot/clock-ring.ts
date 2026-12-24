@@ -6,20 +6,26 @@ export interface ClockExchange { before: bigint; master: bigint; after: bigint; 
 // Simulation-owned clock master context, through one SharedArrayBuffer with one request/reply slot per role.
 // The master context never runs solver work, so a probe is stamped when it arrives, not when the Simulation's event
 // loop next becomes free (Story 9.4b R5). The reply is the receipt: it carries the probe's own session, generation,
-// role and sequence, plus the master derivation epoch its stamps were taken under. Each slot owns at most one
-// outstanding exchange; a reply is consumed exactly once.
+// role and sequence, plus the master derivation epoch its stamps were taken under and how far that derivation may be off.
+// Each slot owns at most one outstanding exchange; a reply is consumed exactly once.
 //
 // Header (32 bytes): doorbell, zero padding, derivation seqlock word (odd while the Simulation writes), derivation
-// epoch, Simulation heartbeat, reserved, and the signed i64 nanosecond correction the master adds to every stamp.
+// epoch, Simulation heartbeat, derivation uncertainty in nanoseconds, and the signed i64 nanosecond correction the master
+// adds to every stamp.
 export const ClockRingBytes = 1024;
 export const PeerBytes = 64, ProbeBytes = 80, ReplyBytes = 104;
 // A requester waits for its reply at most WorkshopClockMapping.ProbeLifetime (250 ms): the mapping expires the probe
 // then, so the wait is released instead of lingering after a failure or disposal (pinned by WorkerAbiTests).
 export const ReplyWaitMilliseconds = 250;
+// An asker watches the slot this long before it sleeps. To wake a sleeping context takes a phone from tens of microseconds to
+// milliseconds, and that time is part of the measured exchange; an asker that is still awake sees the answer at once.
+export const AnswerWatchMilliseconds = 1;
+// The master watches for the next request this long after each answer, so exchanges in a row do not have to wake it.
+export const RequestWatchMilliseconds = 0.25;
 // Slots by WorkshopRuntimeRole: Browser and Animation request master time; the Simulation slot carries its derivation check.
 
 // Int32 word indices; BigInt64 index 3 = bytes 24..31.
-const Doorbell = 0, DerivationSequence = 2, DerivationEpoch = 3, Heartbeat = 4, CorrectionBits = 3;
+const Doorbell = 0, DerivationSequence = 2, DerivationEpoch = 3, Heartbeat = 4, DerivationUncertainty = 5, CorrectionBits = 3;
 const HeaderBytes = 32, SlotBytes = 256, ProbeOffset = 8, ReplyOffset = 96;
 const SlotOrder: Partial<Record<WorkshopRuntimeRole, number>> = Object.freeze({ [WorkshopRuntimeRole.Browser]: 0, [WorkshopRuntimeRole.Animation]: 1, [WorkshopRuntimeRole.Simulation]: 2 });
 
@@ -48,6 +54,13 @@ function ring(bell: ClockRing) {
     Atomics.notify(bell.words, Doorbell);
 }
 
+/** Whether the word stopped holding `value` within `milliseconds`, watched without sleeping. */
+function watch(clock: ClockRing, index: number, value: number, now: () => number, milliseconds: number) {
+    const end = now() + milliseconds;
+    while (Atomics.load(clock.words, index) === value) if (now() >= end) return false;
+    return true;
+}
+
 function sameProbe(clock: ClockRing, base: number, probe: Uint8Array) {
     for (let i = 0; i < ProbeBytes; i++) if (clock.bytes[base + ProbeOffset + i] !== probe[i]) return false;
     return true;
@@ -59,10 +72,11 @@ function signedNanoseconds(value: bigint) {
         throw new RangeError('Invalid integral nanosecond value.');
     return value;
 }
+const isWord = (value: number) => Number.isInteger(value) && value >= 0 && value <= 0xffffffff;
 export function encodeDerivationExchange(exchange: ClockExchange) {
     const { before, master, after, epoch } = exchange;
     signedNanoseconds(before); signedNanoseconds(master); signedNanoseconds(after);
-    if (before < 0n || master < 0n || after < before || !Number.isInteger(epoch) || epoch < 0 || epoch > 0xffffffff)
+    if (before < 0n || master < 0n || after < before || !isWord(epoch))
         throw new RangeError('Invalid clock derivation exchange.');
     const bytes = new Uint8Array(32), view = new DataView(bytes.buffer);
     view.setBigInt64(0, before, true); view.setBigInt64(8, master, true); view.setBigInt64(16, after, true);
@@ -73,10 +87,9 @@ export function decodeDerivationCorrection(bytes: Uint8Array) {
     if (bytes.length !== 16) throw new RangeError('Unsupported clock correction envelope.');
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     const outcome = view.getUint32(8, true);
-    if (view.getUint32(12, true) !== 0 || (outcome !== ClockDerivationOutcome.Consistent &&
-        outcome !== ClockDerivationOutcome.Slewed && outcome !== ClockDerivationOutcome.Rederived))
+    if (outcome !== ClockDerivationOutcome.Consistent && outcome !== ClockDerivationOutcome.Slewed && outcome !== ClockDerivationOutcome.Rederived)
         throw new RangeError('Invalid clock correction outcome.');
-    return { correction: view.getBigInt64(0, true), outcome };
+    return { correction: view.getBigInt64(0, true), uncertainty: view.getUint32(12, true), outcome };
 }
 
 /** Master: the current derivation, read under the seqlock so a correction and its epoch are never torn apart. */
@@ -86,17 +99,20 @@ export function readDerivation(clock: ClockRing) {
         if ((begin & 1) !== 0) continue;
         const epoch = Atomics.load(clock.words, DerivationEpoch);
         const correction = Atomics.load(clock.wide, CorrectionBits);
-        if (Atomics.load(clock.words, DerivationSequence) === begin) return { epoch, correction };
+        const uncertainty = Atomics.load(clock.words, DerivationUncertainty) >>> 0;
+        if (Atomics.load(clock.words, DerivationSequence) === begin) return { epoch, correction, uncertainty };
     }
 }
 
 /**
- * Simulation (the single writer): installs a derivation correction and returns the epoch it is stamped under. A slew
+ * Simulation (the single writer): installs a derivation correction and its uncertainty in nanoseconds, and returns the epoch
+ * it is stamped under. A slew
  * keeps the epoch (requester mappings absorb it within their drift budget); a re-derivation advances it, so every
  * requester recalibrates on its next reply.
  */
-export function writeDerivation(clock: ClockRing, correction: bigint, rederive: boolean) {
+export function writeDerivation(clock: ClockRing, correction: bigint, uncertainty: number, rederive: boolean) {
     signedNanoseconds(correction);
+    if (!isWord(uncertainty)) throw new RangeError('Invalid clock derivation uncertainty.');
     if (typeof rederive !== 'boolean') throw new Error('A clock derivation write must say whether it re-derives.');
     const begin = Atomics.load(clock.words, DerivationSequence);
     if ((begin & 1) !== 0) throw new Error('A clock derivation write is already in progress.');
@@ -104,6 +120,7 @@ export function writeDerivation(clock: ClockRing, correction: bigint, rederive: 
     if (begin >= 0x7ffffffd || (rederive && epoch >= 0x7fffffff)) throw new Error('Clock derivation sequence exhausted.');
     Atomics.store(clock.words, DerivationSequence, begin + 1);
     Atomics.store(clock.wide, CorrectionBits, correction);
+    Atomics.store(clock.words, DerivationUncertainty, uncertainty);
     if (rederive) Atomics.store(clock.words, DerivationEpoch, epoch + 1);
     Atomics.store(clock.words, DerivationSequence, begin + 2);
     return rederive ? epoch + 1 : epoch;
@@ -115,15 +132,18 @@ export function beat(clock: ClockRing) { Atomics.add(clock.words, Heartbeat, 1);
 /** Browser: the Simulation's liveness count; it stops advancing only if the Simulation's event loop stops running. */
 export function heartbeat(clock: ClockRing) { return Atomics.load(clock.words, Heartbeat); }
 
+/** A reply and the requester's native milliseconds at which it saw the answer; what the requester does before it takes the reply up is no
+ * part of the exchange. */
+export interface ClockAnswer { bytes: Uint8Array; received: number; }
 /**
- * Requester: posts one probe and resolves with its reply bytes, consuming the slot, or with null when the probe was not
+ * Requester: posts one probe and resolves with its answer, consuming the slot, or with null when the probe was not
  * answered as sent. Null covers two cases. A newer probe of the same requester superseded it (its mapping expired the
  * old probe; the stale answer is discarded unread). Or the master has not yet served the previous probe, so this one
  * is not written at all: an unserved request is never overwritten (the master may be reading it), and the requester's
  * mapping times the unsent probe out, then recovers or recalibrates as counted telemetry (game-grade envelope). A
  * rejected probe does not own this session clock: that is a protocol violation, never a lapse, and fails explicitly.
  */
-export function requestReply(clock: ClockRing, role: WorkshopRuntimeRole, probe: Uint8Array) {
+export function requestReply(clock: ClockRing, role: WorkshopRuntimeRole, probe: Uint8Array, now: () => number): Promise<ClockAnswer | null> {
     if (role === WorkshopRuntimeRole.Simulation) throw new Error('The Simulation slot carries no probe.');
     if (!(probe instanceof Uint8Array) || probe.length !== ProbeBytes) throw new Error('Invalid clock probe width.');
     const state = stateIndex(role), base = slotBase(role);
@@ -135,19 +155,25 @@ export function requestReply(clock: ClockRing, role: WorkshopRuntimeRole, probe:
     ring(clock);
     const owned = probe.slice();
     const settle = () => {
+        const received = now();
         if (!sameProbe(clock, base, owned)) return null;
         const outcome = Atomics.load(clock.words, state);
         if (outcome === ClockSlotState.Replied) {
-            const reply = clock.bytes.slice(base + ReplyOffset, base + ReplyOffset + ReplyBytes);
+            const bytes = clock.bytes.slice(base + ReplyOffset, base + ReplyOffset + ReplyBytes);
             Atomics.store(clock.words, state, ClockSlotState.Idle);
-            return reply;
+            return { bytes, received };
         }
         throw new Error(outcome === ClockSlotState.Rejected ? 'Clock master rejected a probe that does not own this session clock.'
             : 'Clock slot left its owned exchange.');
     };
-    const wait = Atomics.waitAsync(clock.words, state, ClockSlotState.Requested, ReplyWaitMilliseconds);
-    return wait.async ? wait.value.then(result => result === 'timed-out' && Atomics.load(clock.words, state) === ClockSlotState.Requested
-        ? null : settle()) : Promise.resolve().then(settle);
+    const answer = async () => {
+        if (!watch(clock, state, ClockSlotState.Requested, now, AnswerWatchMilliseconds)) {
+            const wait = Atomics.waitAsync(clock.words, state, ClockSlotState.Requested, ReplyWaitMilliseconds);
+            if (wait.async && await wait.value === 'timed-out' && Atomics.load(clock.words, state) === ClockSlotState.Requested) return null;
+        }
+        return settle();
+    };
+    return answer();
 }
 
 /** Exact port of WorkshopNativeClock.FromMilliseconds: round-half-even integer nanoseconds of an IEEE double. */
@@ -180,18 +206,19 @@ export function probeOwnsPeer(probe: Uint8Array, peer: Uint8Array) {
     return view.getBigUint64(64, true) !== 0n && view.getBigInt64(72, true) >= 0n;
 }
 
-/** Master: WorkshopClockWire.EncodeReply. The probe is copied unchanged, then the two master stamps and their epoch. */
-export function encodeReply(probe: Uint8Array, peer: Uint8Array, received: bigint, sent: bigint, epoch: number) {
+/** Master: WorkshopClockWire.EncodeReply. The probe is copied unchanged, then the two master stamps, their epoch and uncertainty. */
+export function encodeReply(probe: Uint8Array, peer: Uint8Array, received: bigint, sent: bigint, epoch: number, uncertainty: number) {
     const origin = new DataView(peer.buffer, peer.byteOffset, peer.byteLength).getBigInt64(32, true);
     if (typeof received !== 'bigint' || typeof sent !== 'bigint' || received > MaximumStamp || sent > MaximumStamp ||
-        !probeOwnsPeer(probe, peer) || received < origin || sent < received || !Number.isSafeInteger(epoch) || epoch < 0)
+        !probeOwnsPeer(probe, peer) || received < origin || sent < received || !isWord(epoch) || !isWord(uncertainty))
         return null;
     const reply = new Uint8Array(ReplyBytes);
     reply.set(probe, 0);
     const view = new DataView(reply.buffer);
     view.setBigInt64(80, received, true);
     view.setBigInt64(88, sent, true);
-    view.setBigUint64(96, BigInt(epoch), true);
+    view.setUint32(96, epoch, true);
+    view.setUint32(100, uncertainty, true);
     return reply;
 }
 
@@ -206,7 +233,7 @@ export function serveRequests(clock: ClockRing, peers: Readonly<Partial<Record<W
     for (const role of [WorkshopRuntimeRole.Browser, WorkshopRuntimeRole.Animation, WorkshopRuntimeRole.Simulation]) {
         const state = stateIndex(role), base = slotBase(role);
         if (Atomics.load(clock.words, state) !== ClockSlotState.Requested) continue;
-        const { epoch, correction } = readDerivation(clock);
+        const { epoch, correction, uncertainty } = readDerivation(clock);
         const masterNow = () => {
             const value = signedNanoseconds(signedNanoseconds(derivedNow()) + correction);
             if (value < 0n) throw new Error('Clock master reading precedes the Simulation origin.');
@@ -220,7 +247,7 @@ export function serveRequests(clock: ClockRing, peers: Readonly<Partial<Record<W
             const received = masterNow();
             const probe = clock.bytes.slice(base + ProbeOffset, base + ProbeOffset + ProbeBytes);
             const peer = peers[role];
-            const reply = peer ? encodeReply(probe, peer, received, masterNow(), epoch) : null;
+            const reply = peer ? encodeReply(probe, peer, received, masterNow(), epoch, uncertainty) : null;
             if (reply) clock.bytes.set(reply, base + ReplyOffset);
             Atomics.store(clock.words, state, reply ? ClockSlotState.Replied : ClockSlotState.Rejected);
         }
@@ -229,9 +256,9 @@ export function serveRequests(clock: ClockRing, peers: Readonly<Partial<Record<W
     return seen;
 }
 
-/** Master: blocks until a requester rings after `seen`. Only a dedicated clock context may block. */
-export function awaitRequest(clock: ClockRing, seen: number) {
-    Atomics.wait(clock.words, Doorbell, seen);
+/** Master: watches for a request after `seen`, then blocks until a requester rings. Only a dedicated clock context may block. */
+export function awaitRequest(clock: ClockRing, seen: number, now: () => number) {
+    if (!watch(clock, Doorbell, seen, now, RequestWatchMilliseconds)) Atomics.wait(clock.words, Doorbell, seen);
 }
 
 // Slow or missing answers in a row before a turn of the event loop. A master that has slept answers its first request late, so an
@@ -243,7 +270,7 @@ const ExchangesBetweenTurns = 4;
  * slot, and the next attempt waits for the master to serve that stale request (or times out again) instead of counting
  * a miss at once. A master that answers late or slowly has no limit. After every few such answers in a row
  * `host.turn()` gives the event loop a turn, so a master that failed is heard and `host.retired()` ends the loop.
- * `host.qualify` returns whether the exchange was narrow.
+ * `host.qualify` returns whether the exchange was evidence.
  */
 export async function qualifyDerivation(clock: ClockRing, now: () => number, timeoutMilliseconds: number, host: { qualified(): boolean; qualify(exchange: ClockExchange): boolean; missed(): void; turn(): Promise<void>; retired(): boolean }) {
     const state = stateIndex(WorkshopRuntimeRole.Simulation);
@@ -273,10 +300,11 @@ export function deriveExchange(clock: ClockRing, now: () => number, timeoutMilli
     // A late answer to an exchange that timed out is consumed unread before a new exchange is posted.
     if (Atomics.load(clock.words, state) === ClockSlotState.Replied) Atomics.store(clock.words, state, ClockSlotState.Idle);
     if (Atomics.load(clock.words, state) !== ClockSlotState.Idle) throw new Error('Clock derivation slot left its owned exchange.');
-    const before = nanoseconds(now());
+    const started = now(), before = nanoseconds(started);
     Atomics.store(clock.words, state, ClockSlotState.Requested);
     ring(clock);
-    if (Atomics.wait(clock.words, state, ClockSlotState.Requested, timeoutMilliseconds) === 'timed-out') return null;
+    if (!watch(clock, state, ClockSlotState.Requested, now, Math.min(AnswerWatchMilliseconds, timeoutMilliseconds)) &&
+        Atomics.wait(clock.words, state, ClockSlotState.Requested, Math.max(0, timeoutMilliseconds - (now() - started))) === 'timed-out') return null;
     const after = nanoseconds(now());
     if (Atomics.load(clock.words, state) !== ClockSlotState.Replied) throw new Error('Clock derivation slot left its owned exchange.');
     const master = clock.view.getBigInt64(base + ReplyOffset, true);
