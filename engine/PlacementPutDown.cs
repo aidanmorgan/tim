@@ -49,7 +49,7 @@ public sealed partial class PlacementPose
     /// <summary>A drag that ends no further than this from the foot, on the level of the foot (m), is a small one and stays on the surface the
     /// part stands on, whatever the pointer meets before it: what lies beside a part in the picture may stand metres before it.</summary>
     private const float SmallDrag = .3f;
-    /// <summary>Half the thickness a stretched bed counts with (m): its top is what a part stands on.</summary>
+    /// <summary>A stretched bed counts as this thick to each side of its middle (m): its top is what a part stands on.</summary>
     private const float BedHalfThickness = .005f;
     /// <summary>The most a part is lifted off the point pointed at to stand clear of the part it stands on (m), as a ball between the arms
     /// of a scoop or on a slope. A part that must rise further has no room there.</summary>
@@ -146,22 +146,18 @@ public sealed partial class PlacementPose
         var level = origin + ray * ((foot.Point.Y - origin.Y) / ray.Y);
         var moved = level.DistanceTo(foot.Point);
         grabbed.Left |= far && moved > SmallDrag;
-        // A pointer that has not moved means the very surface the part stands on, also where that is an edge.
-        if (!grabbed.Left && moved < GridRounding) return Inward(shapes, foot, foot.Facing) with { Only = true };
         var end = origin + ray * ((BenchLow.Y - origin.Y) / ray.Y);
         hiding.RemoveWhere(part => !Near(Array.FindAll(shapes, shape => shape.Owner == part), origin, end));
-        // The surface at the height of the foot, also where the part stands behind a wall of what it stands on, as in a Basket.
-        PointedSurface Lower(Predicate<Neighbour> counts) =>
-            Inward(shapes, First(Array.FindAll(shapes, counts), level + Vector3.Up * SlopeRise, Vector3.Down, viewer), viewer);
         if (!grabbed.Left)
         {
-            var on = Lower(shape => shape.Owner == foot.Owner);
-            var same = on.Owner == foot.Owner && on.Face == PointedFace.Top && MathF.Abs(on.Point.Y - foot.Point.Y) <= SlopeRise;
-            return (same ? on : foot with { Point = level }) with { Only = true };
+            var on = Inward(shapes, foot, foot.Facing);
+            return on with { Point = level with { Y = on.Point.Y }, Only = true };
         }
         var pointed = First(Array.FindAll(shapes, shape => !hiding.Contains(shape.Owner)), origin, ray, viewer);
-        return hiding.Contains(foot.Owner) && pointed.Point.Y <= foot.Point.Y + PointerReach
-            ? Lower(shape => shape.Owner == foot.Owner || !hiding.Contains(shape.Owner)) : Inward(shapes, pointed, viewer);
+        if (!hiding.Contains(foot.Owner) || pointed.Point.Y > foot.Point.Y + PointerReach) return Inward(shapes, pointed, viewer);
+        // The surface at the height of the foot, also where the part stands behind a wall of what it stands on, as in a Basket.
+        var seen = Array.FindAll(shapes, shape => shape.Owner == foot.Owner || !hiding.Contains(shape.Owner));
+        return Inward(shapes, First(seen, level + Vector3.Up * SlopeRise, Vector3.Down, viewer), viewer);
     }
 
     /// <summary>Whether a pointer's ray, down to the bench at <paramref name="end"/>, passes the box around a part's colliders: a pointer in an
@@ -242,6 +238,10 @@ public sealed partial class PlacementPose
                 else if (free.Value) yield return pose;
         }
         var ways = new List<(PointedSurface On, Vector3? Stand)>();
+        if (pointed.Only && raised <= 0f)
+            foreach (var near in OnOwnTop(part, pointed))
+                if (near is { } top) pointed = top;
+                else yield return null;
         foreach (var way in Ways(part, pointed))
         {
             ways.Add(way);
@@ -263,7 +263,8 @@ public sealed partial class PlacementPose
         var hollow = new List<HollowPlace>();
         var place = held;
         if (place is null)
-            foreach (var found in (raised > 0f ? Beside(part, wanted, on: null, front: null, hollow) : Place(part, ways, hollow)).Concat(InHollow(hollow)))
+            foreach (var found in (raised > 0f ? Beside(part, wanted, on: null, front: null, hollow) : Place(part, ways, hollow)).Concat(InHollow(hollow))
+                .Concat(pointed.Only ? Back(part, wanted, raised > 0f ? null : pointed) : []))
             {
                 place = found;
                 if (place is not null) break;
@@ -336,6 +337,59 @@ public sealed partial class PlacementPose
                     else if (free.Value) yield return place;
             if (stand is { } standing && part.Kept(standing) is { } now) yield return now;
             foreach (var beside in Beside(part, part.At(on.Point), on, index > 0 ? on.Point : null, hollow)) yield return beside;
+        }
+    }
+
+    /// <summary>For a small drag, the grid place nearest to the pointer at which the part's centre is over the surface it stands on, at about the
+    /// height of its foot. On a small page the pointer may be metres past the edge of that surface. Null is a pause.</summary>
+    private IEnumerable<PointedSurface?> OnOwnTop(Standee part, PointedSurface pointed)
+    {
+        var target = part.At(pointed.Point);
+        if (pointed.Owner == default || part.Stands is not { } now ||
+            MathF.Abs(target.X - now.X) <= HalfGrid && MathF.Abs(target.Z - now.Z) <= HalfGrid) yield break;
+        var own = Array.FindAll(part.Others, other => other.Owner == pointed.Owner);
+        Vector3? Top(float x, float z) => First(own, new(x, pointed.Point.Y + SlopeRise, z), Vector3.Down, pointed.Facing) is var top &&
+            top.Owner == pointed.Owner && top.Face == PointedFace.Top && MathF.Abs(top.Point.Y - pointed.Point.Y) <= SlopeRise ? top.Point : null;
+        if (Top(target.X, target.Z) is { } here)
+        {
+            yield return pointed with { Point = here, Face = PointedFace.Top };
+            yield break;
+        }
+        // From far away the grid places along a slanting edge are all about as near, so they are measured from the point of the part itself
+        // that is nearest to the pointer.
+        var reach = float.PositiveInfinity;
+        foreach (var shape in own)
+        {
+            var distance = geometry.SurfaceDistance(shape.Shape.Partner, Numeric(pointed.Point), out var surface, out _);
+            if (distance < reach) (reach, target) = (distance, ToGodot(surface));
+        }
+        static int[] Outward(float low, float high, float from)
+        {
+            var (first, last) = ((int)MathF.Ceiling(low / Grid - GridRounding), (int)MathF.Floor(high / Grid + GridRounding));
+            return [.. Enumerable.Range(first, Math.Max(0, last - first + 1)).OrderBy(step => MathF.Abs(step * Grid - from))];
+        }
+        var rows = Outward(MathF.Max(part.Low.X, own.Min(shape => shape.Min.X)), MathF.Min(part.High.X, own.Max(shape => shape.Max.X)), target.X);
+        var columns = Outward(MathF.Max(part.Low.Z, own.Min(shape => shape.Min.Z)), MathF.Min(part.High.Z, own.Max(shape => shape.Max.Z)), target.Z);
+        var (nearest, best) = (now with { Y = pointed.Point.Y }, float.PositiveInfinity);
+        foreach (var row in rows)
+            foreach (var column in columns)
+            {
+                var way = new Vector2(row * Grid - target.X, column * Grid - target.Z).LengthSquared();
+                if (way >= best) break;
+                yield return null;
+                if (Top(row * Grid, column * Grid) is { } top) (nearest, best) = (top, way);
+            }
+        yield return pointed with { Point = nearest, Face = PointedFace.Top };
+    }
+
+    /// <summary>For a small drag with no free place within reach of the pointer, the search again from further and further back towards the
+    /// place where the part stands, so that it does not go past free places.</summary>
+    private IEnumerable<Vector3?> Back(Standee part, Vector3 from, PointedSurface? on)
+    {
+        while (part.Stands is { } now && now with { Y = from.Y } is var home && from != home)
+        {
+            from = from.MoveToward(home, Aside);
+            foreach (var beside in Beside(part, from, on, front: null, [])) yield return beside;
         }
     }
 
@@ -421,12 +475,14 @@ public sealed partial class PlacementPose
     private IEnumerable<Vector3?> Beside(Standee part, Vector3 at, PointedSurface? on, Vector3? front, List<HollowPlace> hollow)
     {
         const int side = 2 * MostSteps + 1;
+        // Whether the part stands clear on its own surface is asked place by place in a small drag, because its height may differ.
+        var others = on is { Only: true, Owner: var below } ? Array.FindAll(part.Others, other => other.Owner != below) : part.Others;
         var (taken, boxed, solids, hollows) = (new bool[side * side], new bool[side * side], new List<Pair>(), new List<Pair>());
         for (var i = 0; i < part.Solids.Length; i++)
         {
             var solid = part.Solids[i].Moved(at);
             var (min, max) = Extent([solid]);
-            foreach (var other in part.Others)
+            foreach (var other in others)
             {
                 // Two upright boxes overlap by more than the forgiven depth exactly where their extents do; all others are asked in turn.
                 var boxes = Upright(solid) && Upright(other.Solid);
@@ -448,7 +504,7 @@ public sealed partial class PlacementPose
             taken[((int)MathF.Round(way.X) + MostSteps) * side + (int)MathF.Round(way.Z) + MostSteps] = false;
         // What lies at the level the part stands on: the only shapes that can be under its centre there.
         var level = on is { } stood ? Array.FindAll(part.Others, other =>
-            other.Min.Y <= stood.Point.Y + PointerReach * 2f && other.Max.Y >= stood.Point.Y - PointerReach) : [];
+            other.Min.Y <= stood.Point.Y + Uneven(stood) + PointerReach && other.Max.Y >= stood.Point.Y - Uneven(stood)) : [];
         Vector3? behind = null;
         foreach (var (x, z) in Steps)
         {
@@ -460,7 +516,21 @@ public sealed partial class PlacementPose
             if (part.Kept(place) is { } now) yield return now;
             yield return null;
             var hidden = front is { } foot && (place - foot).Dot(on!.Value.Facing) < 0f;
-            if (hidden && behind is not null || on is { } surface && !Over(level, surface, place)) continue;
+            if (hidden && behind is not null) continue;
+            if (on is { } surface)
+            {
+                if (Over(level, surface, place) is not { } under) continue;
+                if (surface.Only)
+                {
+                    if (Rise(part, surface with { Point = under }) is not { } stand) continue;
+                    if (MathF.Abs(stand.Y - place.Y) > SureMargin)
+                    {
+                        // On a sloping or curved top the part stands at the height of that place, clear of all others.
+                        if (NotSettled(part.Shapes, stand, others, ContactSlop * .5f) is { Count: 0 }) yield return stand;
+                        continue;
+                    }
+                }
+            }
             if (solids.Exists(pair => Meet(pair, aside))) continue;
             if (boxed[(x + MostSteps) * side + z + MostSteps] || hollows.Exists(pair => !pair.Boxes && Meet(pair, aside)))
                 hollow.Add(new(place, aside, hollows, hidden));
@@ -480,14 +550,20 @@ public sealed partial class PlacementPose
 
     private static bool Along(Vector3 axis) => MathF.Max(MathF.Abs(axis.X), MathF.Max(MathF.Abs(axis.Y), MathF.Abs(axis.Z))) > .999999f;
 
-    /// <summary>Whether a place is over the surface a part is put down on, and not over another one at that height.</summary>
-    private bool Over(Neighbour[] level, PointedSurface surface, Vector3 place)
+    /// <summary>The point below a place on the surface a part is put down on, or null where the place is not over it or over another one at
+    /// that height.</summary>
+    private Vector3? Over(Neighbour[] level, PointedSurface surface, Vector3 place)
     {
         var here = Array.FindAll(level, other => place.X >= other.Min.X && place.X <= other.Max.X && place.Z >= other.Min.Z && place.Z <= other.Max.Z);
-        if (here.Length == 0) return surface.Owner == default;
-        var below = First(here, place with { Y = surface.Point.Y + PointerReach * 2f }, Vector3.Down, surface.Facing);
-        return below.Owner == surface.Owner && below.Face == PointedFace.Top && MathF.Abs(below.Point.Y - surface.Point.Y) <= PointerReach;
+        if (here.Length == 0) return surface.Owner == default ? place with { Y = surface.Point.Y } : null;
+        var below = First(here, place with { Y = surface.Point.Y + Uneven(surface) + PointerReach }, Vector3.Down, surface.Facing);
+        return below.Owner == surface.Owner && below.Face == PointedFace.Top && MathF.Abs(below.Point.Y - surface.Point.Y) <= Uneven(surface)
+            ? below.Point : null;
     }
+
+    /// <summary>How much higher or lower than the point pointed at the same surface may be aside (m): a small drag follows a sloping or curved
+    /// top.</summary>
+    private static float Uneven(PointedSurface surface) => surface.Only ? SlopeRise : PointerReach;
 
     /// <summary>The nearest of the places that only the solids around hollow parts take at which distance alone shows the drawn shapes
     /// apart: the exact test is too dear for a search. Those before the side pointed at come first.</summary>
@@ -579,7 +655,7 @@ public sealed partial class PlacementPose
     private bool? SurelyApart(HollowPartner one, HollowPartner other, Vector3 low, Vector3 high, ref int most, out Vector3 close)
     {
         close = default;
-        var cells = new Stack<(Vector3 Centre, Vector3 Half)>();
+        var cells = new Stack<(Vector3 Centre, Vector3 HalfSize)>();
         cells.Push(((low + high) * .5f, (high - low) * .5f));
         while (cells.TryPop(out var cell))
         {

@@ -252,8 +252,9 @@ public sealed class PutDownTests
     }
 
     /// <summary>A drag as the game takes it: the pointer begins at the part's foot. The opening view shows 16.6 m on 900 pixels, so 8 pixels are
-    /// 0.15 m in the picture, and a drag of 24 pixels or more is no nudge any more.</summary>
-    private static ComposedPlacement Dragged(PartRegistry registry, IWorkshopInstance[] placed, IWorkshopInstance part, Vector3 picture)
+    /// 0.15 m in the picture, and a drag of 24 pixels or more is no nudge any more. <paramref name="page"/> is how many pixels of that
+    /// view one pixel of the page shows.</summary>
+    private static ComposedPlacement Dragged(PartRegistry registry, IWorkshopInstance[] placed, IWorkshopInstance part, Vector3 picture, float page = 1f)
     {
         var place = RuntimeTestServices.Placement;
         var mover = new SnapMover(part.PartId, part.Id, false);
@@ -261,9 +262,18 @@ public sealed class PutDownTests
         var (below, raised) = place.Held(placed, mover, at, turn);
         var grabbed = place.Grab(placed, part.Id, below.Point - Look * 20f, below);
         var pointed = Assert.NotNull(place.Under(placed, part.Id, below.Point + picture - Look * 20f, Look, grabbed,
-            far: picture.Length() >= 24f * 16.6f / 900f));
+            far: picture.Length() >= 24f * page * 16.6f / 900f));
         return place.PutDown(registry.Definitions, placed, mover, pointed, raised, turn);
     }
+
+    /// <summary>The highest place of a part's top, seen straight from above, nearest to the bench's middle.</summary>
+    private static PointedSurface Highest(IWorkshopInstance stand) =>
+        (from x in Enumerable.Range(-20, 41)
+         from z in Enumerable.Range(-20, 41)
+         let seen = RuntimeTestServices.Placement.Under([stand], new(99), new(x * .1f, 20f, z * .1f), Vector3.Down)!.Value
+         where seen.Face == PointedFace.Top
+         orderby -MathF.Round(seen.Point.Y, 2), x * x + z * z
+         select seen).First();
 
     private static Vector3[] SmallDrags()
     {
@@ -287,13 +297,7 @@ public sealed class PutDownTests
         var registry = Registry();
         var (place, id, wrong) = (RuntimeTestServices.Placement, new PartId(above), new List<string>());
         var stand = Placed(new(below), 1, PutDown(new(below), new(0f, Bench, 0f), [], registry: registry));
-        // The highest place of the top, seen straight from above.
-        var top = (from x in Enumerable.Range(-20, 41)
-                   from z in Enumerable.Range(-20, 41)
-                   let seen = place.Under([stand], new(99), new(x * .1f, 20f, z * .1f), Vector3.Down)!.Value
-                   where seen.Face == PointedFace.Top
-                   orderby -MathF.Round(seen.Point.Y, 2), x * x + z * z
-                   select seen).First();
+        var top = Highest(stand);
         var made = place.PutDown(registry.Definitions, [stand], new(id, new(99), false), top, 0f, Quaternion.Identity);
         Assert.Equal(PlacementRefusal.None, made.Refusal);
         Assert.True(made.Position.Y > Bench + .5f, $"{above} on {below} stands at {made.Position}");
@@ -311,6 +315,85 @@ public sealed class PutDownTests
         var off = Dragged(registry, [stand, part], part, new Vector3(0f, Bench, 3f) - top.Point);
         var foot = PutDown(id, new(0f, Bench, 3f), [stand], registry: registry);
         Assert.InRange(off.Position.DistanceTo(foot.Position), 0f, .3f);
+    }
+
+    public enum TopShape { NarrowWall, WideWall, TurnedWall, Ramp, Bend45, Bend90, Funnel, Pusher }
+
+    private static WorkshopGenericInstance Stand(TopShape shape, PartRegistry registry)
+    {
+        static WorkshopGenericInstance Standing(float depth, float turn) => WorkshopInput.Generic(RuntimeTestServices.Bundle, Wall, new(1),
+            0f, Bench + 1f, 0f, 0f, MathF.Sin(turn * .5f), 0f, MathF.Cos(turn * .5f), WallFixture.Values(3f, 2f, depth));
+        WorkshopGenericInstance Of(string part) => Placed(new(part), 1, PutDown(new(part), new(0f, Bench, 0f), [], registry: registry));
+        return shape switch
+        {
+            TopShape.NarrowWall => Standing(.25f, 0f),
+            TopShape.WideWall => Standing(2f, 0f),
+            TopShape.TurnedWall => Standing(.25f, MathF.PI / 6f),
+            TopShape.Ramp => Of("ramp"),
+            TopShape.Bend45 => Of("pipe_bend_45"),
+            TopShape.Bend90 => Of("pipe_bend_90"),
+            TopShape.Funnel => Of("funnel"),
+            TopShape.Pusher => Of("linear_pusher"),
+            _ => throw new ArgumentOutOfRangeException(nameof(shape), shape, "Unknown top.")
+        };
+    }
+
+    /// <summary>A part on a top is dragged slowly by up to 23 pixels of an upright phone's page, 412 wide for a picture 1440 wide: 1.45 m in
+    /// the picture and 3.2 m on the level of its foot, far past the edge of every top here. It stays at the height of its place and
+    /// follows the pointer along the edge. One step of the pointer is at most 0.11 m on that level, so the part, on its grid and round a
+    /// corner, never moves more than half a metre at once. failure: it slides along the top and jumps back to its start, as a Motor
+    /// did, which stands lifted over the pusher's barrel.</summary>
+    [Theory]
+    [InlineData(TopShape.NarrowWall, "ball")]
+    [InlineData(TopShape.WideWall, "ball")]
+    [InlineData(TopShape.TurnedWall, "ball")]
+    [InlineData(TopShape.Ramp, "ball")]
+    [InlineData(TopShape.Bend45, "ball")]
+    [InlineData(TopShape.Bend90, "ball")]
+    [InlineData(TopShape.Funnel, "ball")]
+    [InlineData(TopShape.Pusher, "motor")]
+    public void ASlowNudgeOnASmallPageNeverJumps(TopShape shape, string above)
+    {
+        var registry = Registry();
+        var stand = Stand(shape, registry);
+        var made = RuntimeTestServices.Placement.PutDown(registry.Definitions, [stand], new(new(above), new(99), false), Highest(stand), 0f, Quaternion.Identity);
+        Assert.Equal(PlacementRefusal.None, made.Refusal);
+        var part = Placed(new(above), 2, made);
+        var right = Look.Cross(Vector3.Up).Normalized();
+        var up = right.Cross(Look).Normalized();
+        var wrong = new List<string>();
+        for (var way = 0; way < 16; way++)
+        {
+            var (sin, cos) = MathF.SinCos(way * MathF.PI / 8f);
+            var last = made.Position;
+            for (var length = .05f; length < 1.46f; length += .05f)
+            {
+                var picture = (right * cos + up * sin) * length;
+                var now = Dragged(registry, [stand, part], part, picture, page: 1440f / 412f);
+                if (now.Refusal != PlacementRefusal.None || MathF.Abs(now.Position.Y - made.Position.Y) > LargestLift ||
+                    now.Position.DistanceTo(last) > .5f) wrong.Add($"way {way} at {length:0.00}: {last} to {now.Position} {now.Refusal}");
+                last = now.Position;
+            }
+        }
+        Assert.True(wrong.Count == 0, string.Join("\n", wrong));
+    }
+
+    /// <summary>A long Wall's top is full of balls round the place pointed at, for more than the 2.5 m of one search. The ball in hand goes to the
+    /// free end nearer to it. failure: it goes past that place back to its start.</summary>
+    [Fact]
+    public void ANudgeOnACrowdedTopStopsAtTheFreePlaceNearestToThePointer()
+    {
+        const float top = Bench + 1f;
+        var registry = Registry();
+        // Balls from x -4 to 1.6, the one in hand at 3.5: free from about 2.3 on.
+        IWorkshopInstance[] bench = [Block(1, new(0f, Bench + .5f, 0f), new(8f, 1f, .3f)),
+            .. Enumerable.Range(0, 9).Select(i => Placed(Ball, (ulong)i + 10, new(new(-4f + i * .7f, top + Radius, 0f), Quaternion.Identity, null, PlacementRefusal.None)))];
+        var part = Placed(Ball, 2, new(new(3.5f, top + Radius, 0f), Quaternion.Identity, null, PlacementRefusal.None));
+        // To x -2 on the level, as on a page drawn very small.
+        var made = Dragged(registry, [.. bench, part], part, new(-5.5f, 0f, 0f), page: 100f);
+        Assert.Equal(PlacementRefusal.None, made.Refusal);
+        Assert.InRange(made.Position.Y, top + Radius - Touching, top + Radius + Touching);
+        Assert.InRange(made.Position.X, 1.6f + Radius * 2f - .1f, 1.6f + Radius * 2f + .11f);
     }
 
     /// <summary>A Basketball stands on the bench behind every part in turn, from hidden to half in sight. A small drag moves it a

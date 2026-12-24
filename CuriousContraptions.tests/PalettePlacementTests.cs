@@ -5913,10 +5913,11 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
     /// and fro at the limit, or the block can never be reached.</summary>
     [Theory]
     [InlineData(1440, 900, true)]
-    [InlineData(412, 915, false)]
+    [InlineData(412, 258, false)]
     public void ADragNudgesUntilItHasLeftTheFootAndThenThePointerDecides(int width, int height, bool mouse)
     {
-        var viewport = new SubViewport { Size = new(width, height), HandleInputLocally = true };
+        // As on the page, the game's picture is 1440 wide and drawn into the width there is.
+        var viewport = new SubViewport { Size = new(width, height), Size2DOverride = new(1440, 900), Size2DOverrideStretch = true, HandleInputLocally = true };
         godot.Tree.Root.AddChild(viewport);
         var ball = new PartId("ball");
         var (scene, _) = BenchScene(ball, PlacementAnswer.Applied, viewport: viewport);
@@ -5960,13 +5961,16 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
         finally { Release(scene); viewport.Free(); }
     }
 
-    /// <summary>A ball on a Wall 0.25 m deep, dragged by pixels of the page: up to 23 of them nudge it and leave it on the Wall, whichever way, also
-    /// where the page is drawn as small as on a phone and the same way covers a much longer one on the bench. 60 of them take it off.
-    /// failure: a finger's tremble throws the ball 2 m down, or only on a phone.</summary>
+    /// <summary>A ball on a Wall, dragged by pixels of the page: up to 23.9 of them nudge it to the place on the Wall nearest to the pointer,
+    /// whichever way, also zoomed out and where the page is drawn as small as on a phone and the same way covers a much longer one on
+    /// the bench. 60 of them take it off, and back at the press it is back. failure: a finger's tremble throws the ball 2 m down, or it
+    /// slides along the Wall and jumps back to its start.</summary>
     [Theory]
-    [InlineData(1440, 900)]
-    [InlineData(412, 258)]
-    public void ANudgeInPagePixelsLeavesABallOnItsWall(int width, int height)
+    [InlineData(1440, 900, .25f, 0)]
+    [InlineData(1440, 900, 2f, 10)]
+    [InlineData(412, 258, .25f, 0)]
+    [InlineData(412, 258, 2f, 10)]
+    public void ANudgeInPagePixelsLeavesABallOnItsWall(int width, int height, float depth, int zoomedOut)
     {
         var viewport = new SubViewport { Size = new(width, height), Size2DOverride = new(1440, 900), Size2DOverrideStretch = true, HandleInputLocally = true };
         godot.Tree.Root.AddChild(viewport);
@@ -5975,14 +5979,20 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
         try
         {
             const float top = 2f;
-            var wall = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("wall"), new(50), 0f, 1f, 0f, 0, 0, 0, 1, WallFixture.Values(3f, 2f, .25f));
+            var wall = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("wall"), new(50), 0f, 1f, 0f, 0, 0, 0, 1, WallFixture.Values(3f, 2f, depth));
             var standing = new Vector3(0f, top + .34f, 0f);
             var before = WorkshopInput.Generic(RuntimeTestServices.Bundle, ball, new(51), standing.X, standing.Y, standing.Z, 0, 0, 0, 1);
             Install(scene, scene.World.Construction with { Instances = new(wall, before) });
             godot.Engine.Iteration();
             Assert.Empty(Cancel(scene));
             var part = scene.World.Parts.Single(part => part.PartId == ball);
-            var grabbed = Assert.Single(Descendants<Camera3D>(scene)).UnprojectPosition(standing);
+            var camera = Assert.Single(Descendants<Camera3D>(scene));
+            for (var turn = 0; turn < zoomedOut; turn++)
+            {
+                using var wheel = new InputEventMouseButton { ButtonIndex = MouseButton.WheelDown, Pressed = true, Position = new(720, 450), GlobalPosition = new(720, 450) };
+                viewport.PushInput(wheel, true);
+            }
+            var (grabbed, foot) = (camera.UnprojectPosition(standing), camera.UnprojectPosition(new(0f, top, 0f)));
             void Press(Vector2 at, bool down)
             {
                 using var press = new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = down, Position = at, GlobalPosition = at };
@@ -5997,15 +6007,22 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             }
 
             Press(grabbed, true);
-            foreach (var pixels in new[] { 8f, 23f })
-                foreach (var way in new Vector2[] { new(0, -1), new(0, 1), new(-1, 0), new(1, 0), new(.7f, .7f), new(-.7f, -.7f) })
+            foreach (var way in new Vector2[] { new(0, -1), new(0, 1), new(-1, 0), new(1, 0), new(.7f, .7f), new(-.7f, -.7f) })
+                foreach (var pixels in new[] { 8f, 13f, 18f, 23f, 23.9f })
                 {
                     MoveBy(way * pixels);
+                    // The place on the Wall's top nearest to the pointer, within the grid's diagonal.
+                    var at = foot + way * pixels * (1440f / width);
+                    var level = new Plane(Vector3.Up, top).IntersectsRay(camera.ProjectRayOrigin(at), camera.ProjectRayNormal(at))!.Value;
+                    var nearest = new Vector3(Mathf.Clamp(level.X, -1.5f, 1.5f), standing.Y, Mathf.Clamp(level.Z, -depth / 2f, depth / 2f));
                     Assert.InRange(part.Position.Y, standing.Y - .002f, standing.Y + .002f);
-                    Assert.InRange(part.Position.Z, -.125f, .125f);
+                    Assert.InRange(part.Position.DistanceTo(nearest), 0f, .15f);
                 }
             MoveBy(new(0, 60));
             Assert.InRange(part.Position.Y, BallStanding - .002f, BallStanding + .002f);
+            // Back within the few pixels that begin a drag, the part is back.
+            MoveBy(new Vector2(3f, 4f) * (width / 1440f));
+            Assert.Equal(standing, part.Position);
             Assert.Empty(godot.Errors.Drain());
         }
         finally { Release(scene); viewport.Free(); }
@@ -6267,7 +6284,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             var title = PuzzleCatalogue.Presentation(new("first_principles")).Title;
             picker.EmitSignal(OptionButton.SignalName.ItemSelected, Enumerable.Range(0, picker.ItemCount).Single(i => picker.GetItemText(i) == title));
             Assert.Equal(new PuzzleId("first_principles"), scene.World.Construction.Puzzle.Id);
-            Assert.InRange(depth.Value, -.05, .05); // Half a grid step: what a player reads as 0.
+            Assert.InRange(depth.Value, -.05, .05); // Within half a grid step: what a player reads as 0.
             Assert.Empty(godot.Errors.Drain());
         }
         finally { Release(scene); }

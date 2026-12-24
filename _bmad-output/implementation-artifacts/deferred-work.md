@@ -1047,7 +1047,7 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 
 - **source_spec:** `spec-lesson-goal-hotfix.md` section 9, "One search in portions"; the frame limit there is 100 ms.
 - **summary:** a Pipe in hand that comes near another pipe's end needs one exact overlap test of two hollow shapes. The placement search can pause only between such tests. The query itself has to become cheaper.
-- **evidence:** Chrome, release build, 36 parts, on a Mac only: one frame in about 300 with a Pipe in hand took 100 to 167 ms, all others at most 33 ms. A press straight after a movement took up to 250 ms, with a Funnel in hand. Natively that test takes about 1.7 ms; that it is the cause of the long frame follows from native timing, not from a measurement in the page. No real phone was measured.
+- **evidence:** Chrome, release build, 36 parts, on a Mac only: one frame in about 300 with a Pipe in hand took 100 to 167 ms, all others at most 33 ms. A press straight after a movement took up to 350 ms, with a Funnel in hand. With the processor slowed 4 times, the preview of a hollow part stood still for up to 4.8 s while the pointer kept moving. Natively that test takes about 1.7 ms; that it is the cause of the long frame follows from native timing, not from a measurement in the page. No real phone was measured.
 - **rationale:** the query belongs to the shared physics engine, outside the opening view.
 - **destination:** the engine performance stories.
 - **status:** open; accepted by the coordinator for this slice.

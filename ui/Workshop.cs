@@ -575,12 +575,11 @@ public partial class Workshop : Node3D
         }
         else if (_dragging && _selected is { Locked: false } && CanEdit)
         {
-            if (!_dragMoved)
-            {
-                if (motion.Position.DistanceTo(_dragPressScreen) < PartDragThresholdPixels) return;
-                _dragMoved = true;
-            }
-            if (motion.Position == _dragPressScreen)
+            var atPress = motion.Position.DistanceTo(_dragPressScreen) < PartDragThresholdPixels;
+            if (atPress && !_dragMoved) return;
+            _dragMoved = true;
+            // Back where it was pressed, the part is back where it stood.
+            if (atPress)
             {
                 _dragSearch = null;
                 _selected.Transform = _pointerStart;
