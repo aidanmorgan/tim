@@ -118,6 +118,8 @@ public partial class Workshop
         _removeButton = Button("Remove", DeleteSelected);
         actions.AddChild(_removeButton);
         contextual.AddChild(actions);
+        LetSwipesThrough(_optionsContents);
+        lift.MouseFilter = Control.MouseFilterEnum.Stop; // A drag on this button lifts the part.
     }
 
     private void SetGizmoMode(bool move)

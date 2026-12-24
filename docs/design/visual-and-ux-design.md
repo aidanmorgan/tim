@@ -126,7 +126,7 @@ Minimal, generous HUD framing (`system-ui, -apple-system, sans-serif`) at the `1
 
 All buttons render sharp SVG-derived vector icons (never Unicode emoji or icon fonts), preserving Lucide/Feather MIT/ISC attribution in [assets/icons/LICENSE.txt](../../assets/icons/LICENSE.txt):
 - Toolbar SVGs: `24 × 24` viewBox, `#293954` stroke, `2.0` round caps/joins (custom part/move/front/cube pictograms: `1.7` stroke rasterised at `2×`), displayed at `<= 20 px` (`64 × 40` paired source/target selector buttons `42 px` combined width).
-- Each inventory row combines its part pictogram, label, and count inside a single accessible click target, scrolling overflow smoothly and disabling exhausted items.
+- Each inventory row combines its part pictogram, label, and count inside a single accessible click target, scrolling overflow smoothly and disabling exhausted items. In this list and in the menu a finger that swipes scrolls, also when it lands on a button, and presses nothing; a tap presses the button. The Lift button alone keeps its drag.
 
 ---
 
