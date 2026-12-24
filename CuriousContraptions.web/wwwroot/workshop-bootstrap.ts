@@ -41,6 +41,7 @@ const GODOT_THREADS_ENABLED = false;
     performance.mark('2dog:boot');
 
     const statusOverlay = document.getElementById('status')!;
+    const statusSplash = document.getElementById('status-splash')!;
     const statusProgress = document.getElementById('status-progress') as HTMLProgressElement;
     const statusNotice = document.getElementById('status-notice')!;
 
@@ -56,6 +57,7 @@ const GODOT_THREADS_ENABLED = false;
             initializing = false;
             return;
         }
+        statusSplash.style.display = mode === StatusMode.Notice ? 'none' : 'block';
         statusProgress.style.display = mode === StatusMode.Progress ? 'block' : 'none';
         statusNotice.style.display = mode === StatusMode.Notice ? 'block' : 'none';
         statusMode = mode;
@@ -63,12 +65,15 @@ const GODOT_THREADS_ENABLED = false;
 
     function displayFailureNotice(err: unknown) {
         console.error(err);
-        if (!statusOverlay.isConnected) document.body.appendChild(statusOverlay);
+        // The loading screen leaves only when the game has started, so a failure under it is a failed start.
+        const starting = statusOverlay.isConnected;
+        if (!starting) document.body.appendChild(statusOverlay);
         initializing = true;
         statusMode = StatusMode.Initial;
         const description = err instanceof Error ? err.message : String(err);
-        statusNotice.textContent = typeof description === 'string' && description.trim().length > 0
+        const reason = typeof description === 'string' && description.trim().length > 0
             ? description : 'Workshop stopped because an error did not include a description. Reload the page to try again.';
+        statusNotice.textContent = starting ? 'The game could not start.\n' + reason : reason;
         setStatusMode(StatusMode.Notice);
         initializing = false;
     }

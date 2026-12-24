@@ -48,6 +48,8 @@ jobs:
           test -s CuriousContraptions.web/AppBundle/godot.wasm
           test -s CuriousContraptions.web/AppBundle/godot.pck
           test -s CuriousContraptions.web/AppBundle/_framework/dotnet.js
+          # Every scene, icon and glyph the exported catalogue names is in the pack: a game missing one cannot start.
+          dotnet run --project tools/BundleElements --no-build -- --check-pack CuriousContraptions.web/AppBundle/godot.pck
           touch CuriousContraptions.web/AppBundle/.nojekyll
       - name: Record reusable browser artifact
         run: |
