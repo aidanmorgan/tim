@@ -63,3 +63,13 @@ The commit used the normal hook (154 passed, 0 skipped); its output is in `.tool
 **Jets do not share the defect.** A jet spends only what its row absorbed in the previous substep and nothing in a Run's first substep, so it never delivers first (SS19).
 
 **SS5** is unchanged: the load is caught 0.6714 mm down, after the one unsupplied tick, and ends 0.6714 mm down.
+
+## E5 Full round on `14ae8d13`
+
+24 December 2026, `.tools/ss/round.sh` into `.tools/ss/round-r2/` (git-ignored), HEAD `14ae8d13` and a clean tree before and after; origin/main `7a349f88`.
+- Five builds (playtest, solution, web, CheckStagedTests, VerifyPolicy): 0 warnings, 0 errors.
+- Full round: 9,947 passed, 0 failed, 0 skipped (CuriousContraptions.tests 9,072; E2eRunner.Tests 375; BundleElements.Tests 348; Coverage.Tests 135; WorkerAotGuard.Tests 17).
+- Registration filter: 1,137 passed, 0 failed, 0 skipped (716, 97, 220, 87, 17).
+- Maintainability: 0 violations. `git diff --check origin/main`: exit 0. `tsc --noEmit -p tools/e2e/tsconfig.json` (5.9.3): exit 0.
+
+The commit used the normal hook (154 passed, 0 skipped); its output is in `.tools/ss/hook-14ae8d13.log` with the temp directory names replaced. Re-review has not run. Browser qualification is pending until post-catalogue E2E.
