@@ -18,7 +18,7 @@ Build-ready plan for an undelivered part, repaired on 22 November 2026 after the
 
 ## 2. Declaration
 
-The closest delivered shape is the Powered gate (`elements/PoweredGate/PoweredGateElementDeclaration.cs:14`–`:94`): a static frame, a sprung blade on a supplied prismatic drive, one `PowerIn`. The shutter follows it and differs only in the values below. Values marked proposed are starting values (D1).
+The closest delivered shape is the Powered gate (`elements/PoweredGate/PoweredGateElementDeclaration.cs:14`–`:93`): a static frame, a sprung blade on a supplied prismatic drive, one `PowerIn`. The shutter follows it and differs only in the values below. Values marked proposed are starting values (D1).
 
 **Geometry decision (coordinator, 22 November 2026, under the owner's standing delegation).** The legacy frame left 0.425 m of open space above the closed blade and 4 cm slits beside it, so a closed shutter did not block every beam through its frame. The frame is resized so that the opening is exactly the blade, and the space the open blade rises into is closed by a back plate behind it: a closed blade leaves no gap above, below or beside it. The raised blade stands in front of the plate between tall rails, with nothing in front of it, so a rope can rise from its face. Reason: "optical blocking follows actual blade pose" must mean that a closed shutter blocks; and ropes are solid (owner decision, 22 November 2026), so a rope may not pass through a housing.
 

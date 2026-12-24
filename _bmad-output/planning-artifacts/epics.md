@@ -5380,7 +5380,7 @@ Each story below lands before the first element that needs it; where an earlier-
 
 *Outcome:* a convex profile or sector extruded along one axis is an admitted collider kind on hinge- or slider-carried bodies, with the same contact law as the other primitives.
 
-*Present today:* sphere, box, plane, cylinder, tube, frustum and torus (`SIM/WorkshopCollisionKernels.cs:1999-2028`; `GPU/HollowContactQuery.cs:50-52`); hull and capsule proxies are refused at bundle time (`tools/BundleElements/SceneGeometryExtractor.cs:103-106`).
+*Present today:* sphere, box, plane, cylinder, tube, frustum and torus (`SIM/WorkshopCollisionKernels.cs:1999-2028`; `GPU/HollowContactQuery.cs:50-52`); hull and capsule proxies are refused at bundle time (`tools/BundleElements/SceneGeometryExtractor.cs:121-124`).
 
 *Contract:* a declared convex polygon and extrusion length, compiled to the flat collider tables, with support-function narrowphase against every admitted kind and segment-cast crossings.
 

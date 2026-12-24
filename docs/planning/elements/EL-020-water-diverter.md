@@ -60,7 +60,7 @@ Icon: a cream Y with a pointer. It differs from the Water T (a right-angle stub,
 | W22, W23 authored state, refusals | present | `selected` |
 | W4 fluid port contract | present, untested | fitting and mouth roles |
 | Parameter-driven art (`PresentationParameterBinding`) | present, untested | pointer; no test of a parameter-driven rotation was opened |
-| W3 mouth sockets and snap | narrower | a part declares one to four snap sockets, so the third mouth is declarable (delivered by `ENGINE-CAPABILITY-INSTANCES` C3, as EL-011); the join is not compiled to an edge (`ENGINE-LIQUID`) |
+| W3 mouth sockets and snap | narrower | a part declares one to eight snap sockets, so the third mouth is declarable (delivered by `ENGINE-CAPABILITY-INSTANCES` C3, as EL-011); the join is not compiled to an edge (`ENGINE-LIQUID`) |
 | W7 fitting with seats; W8 free end | missing | `ENGINE-LIQUID` |
 | W14 seat opening per Choice option | missing | `ENGINE-LIQUID` (gap) |
 

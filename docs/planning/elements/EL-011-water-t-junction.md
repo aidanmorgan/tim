@@ -57,7 +57,7 @@ The T is one fitting: it has one head, and each opening that leaves it obeys L7.
 | W1 static body; W2 Tube colliders | present | body |
 | W22 authored state | present | pose |
 | W4 fluid port contract | present, untested | fitting |
-| W3 tube mouths and snap | narrower | a part declares one to four snap sockets with package-local ids, so a third mouth is declarable (delivered by `ENGINE-CAPABILITY-INSTANCES` C3: `SnapSocketDescriptor`, `CuriousContraptions.Abstractions/SceneGeometry.cs:65`; admitted at `CuriousContraptions.Bundle/SnapSocketValidation.cs:16`); the join is not compiled to an edge (`ENGINE-LIQUID`) |
+| W3 tube mouths and snap | narrower | a part declares one to eight snap sockets with package-local ids, so a third mouth is declarable (delivered by `ENGINE-CAPABILITY-INSTANCES` C3: `SnapSocketDescriptor`, `CuriousContraptions.Abstractions/SceneGeometry.cs:65`; admitted at `CuriousContraptions.Bundle/SnapSocketValidation.cs:17`); the join is not compiled to an edge (`ENGINE-LIQUID`) |
 | W7 fitting flow balance with more than two openings | missing | `ENGINE-LIQUID` |
 | W8 free ends | missing | `ENGINE-LIQUID` |
 

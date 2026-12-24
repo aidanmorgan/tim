@@ -61,7 +61,7 @@ Map families (navigation only, D14): CapillaryTransport, EnvironmentState, Finit
 | W1 static body and colliders | present | body |
 | W22 authored state | present | pose |
 | W4 fluid port contract | present, untested | fitting |
-| W3 sockets and joins | narrower: socket count, package-local ids, capture distance 0.20 m and angle 20°, and outlets that are not joinable are delivered (`ENGINE-CAPABILITY-INSTANCES` C3; `SnapSocketTests`); compiling joins to edges is `ENGINE-LIQUID`; the port record is `ENGINE-GAS-NETWORK` | 0 sockets, 2 immersed ports, 0 outlets; the immersed-port locators are delivered (`ENGINE-CAPABILITY-INSTANCES` C3; `SceneGeometryExtractorTests`), their runtime behaviour waits for `ENGINE-LIQUID` |
+| W3 sockets and joins | narrower: socket count, package-local ids, capture distance 0.20 m and angle 20°, and outlets that are not joinable are delivered (`ENGINE-CAPABILITY-INSTANCES` C3; `SnapSocketTests`); compiling joins to edges is `ENGINE-LIQUID`; the port record is `ENGINE-GAS-NETWORK` | 0 sockets, 2 immersed ports, 0 outlets; a part with immersed ports and no socket is admitted with their locators (`ENGINE-CAPABILITY-INSTANCES` C3; `SceneGeometryExtractorTests.APartWithImmersedPortsAndNoSocketIsAdmitted`), their runtime behaviour waits for `ENGINE-LIQUID` |
 | W7 fittings, apertures, flow; W8 free end | missing | `ENGINE-LIQUID` |
 | Immersed mouth resolved by the innermost interior (L5, A1) | missing | `ENGINE-LIQUID`; its point query is `ENGINE-SPATIAL-QUERIES` |
 | Crested fitting with a self-priming rate and no lift limit (L3, L7, A9) | missing | `ENGINE-LIQUID` |

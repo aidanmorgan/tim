@@ -27,7 +27,7 @@ The declaration is the Wall's, `elements/Wall/WallElementDeclaration.cs:8`, with
 
 - **Interfaces.** `IMechanicalElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:7`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`), `IParameterizedGeometryElement` (`SceneGeometry.cs:29`).
 - **Body and collider.** One static body, mass 0, footprint 1 body and 0 moving. One Box collider with half-extents 0.5·`width`, 0.5·`height`, 0.5·`thickness` (`WallElementDeclaration.cs:38`–`:43`).
-- **Material** (restitution, friction, rolling resistance, bounce threshold, `CuriousContraptions.Abstractions/ColliderDescriptor.cs:21`): `new(0.6f, 0.4f, 0f, 0.1f)`. Brick is `new(0.3f, 0.8f, 0f, 0.1f)`; the Wall is `new(1f, 0.3f, 0f, 0.1f)` (`WallElementDeclaration.cs:51`). No two of the three share a restitution or a friction value.
+- **Material** (restitution, friction, rolling resistance, bounce threshold, `CuriousContraptions.Abstractions/ColliderDescriptor.cs:21`): `new(0.6f, 0.4f, 0f, 0.1f)`. Brick is `new(0.3f, 0.8f, 0f, 0.1f)`; the Wall is `new(1f, 0.3f, 0f, 0.1f)` (`WallElementDeclaration.cs:47`). No two of the three share a restitution or a friction value.
 - **Ports, sensors, events.** None. Ignition is a material response to thermal state, not a port.
 - **Stores.** None today. The finite fuel store arrives with the combustible criterion.
 

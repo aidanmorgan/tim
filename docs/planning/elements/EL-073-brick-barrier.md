@@ -27,7 +27,7 @@ The declaration is the Wall's, `elements/Wall/WallElementDeclaration.cs:8`, with
 
 - **Interfaces.** `IMechanicalElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:7`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`), `IParameterizedGeometryElement` (`SceneGeometry.cs:29`).
 - **Body and collider.** One static body, mass 0, footprint 1 body and 0 moving (`WallElementDeclaration.cs:33`, `:56`–`:64`). One Box collider whose half-extents are bound to the parameters: half-extent X = 0.5·`width`, Y = 0.5·`height`, Z = 0.5·`thickness` (`WallElementDeclaration.cs:38`–`:43`).
-- **Material** (restitution, friction, rolling resistance, bounce threshold, `CuriousContraptions.Abstractions/ColliderDescriptor.cs:21`): `new(0.3f, 0.8f, 0f, 0.1f)`. The Wall is `new(1f, 0.3f, 0f, 0.1f)` (`WallElementDeclaration.cs:51`); wood is `new(0.6f, 0.4f, 0f, 0.1f)`.
+- **Material** (restitution, friction, rolling resistance, bounce threshold, `CuriousContraptions.Abstractions/ColliderDescriptor.cs:21`): `new(0.3f, 0.8f, 0f, 0.1f)`. The Wall is `new(1f, 0.3f, 0f, 0.1f)` (`WallElementDeclaration.cs:47`); wood is `new(0.6f, 0.4f, 0f, 0.1f)`.
 - **Ports, stores, sensors, events.** None.
 
 | Parameter | Kind | Unit | Default | Min | Max | Editor policy | Run edit |
