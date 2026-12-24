@@ -23,8 +23,16 @@ baseline_revision: '05d73c1a (first publication of this fix, on origin/main)'
 | L5 | A clock worker that fails, before or during its answers, still shows its reason | `worker-load-failure`, `workshop-observation` |
 | L6 | A failed download, worker or engine start shows its reason | `workshop-bootstrap`, `worker-load-failure`; Chrome with blocked files |
 | L7 | A hard reload uses the one planned reload; if it is spent, the page says why | `workshop-isolation` harness; Chrome Shift+Reload |
+| L8 | A player who returns after a deployment gets the new build, also with the old worker and old pages in the browser | `isolation-worker`, `workshop-isolation` harnesses; Chrome with two builds swapped on a server that caches like Pages |
+| L9 | A deployment during a start restarts it once with the new build and says so; a second mismatch asks for a reload in plain words; no loop | `workshop-bootstrap`, `workshop-isolation`; Chrome swap during the download |
+| L10 | A changed worker never ends a game that is being played | `isolation-worker` harness; Chrome with two windows |
+| L11 | A page without a build mark cannot be deployed | The publish refuses it, and the "Check static deployment" step looks for the mark |
+| L12 | A clock worker that answers slowly after each pause still lets the game start, and one that fails is still heard | `workshop-clock-ring`, `workshop-observation` harnesses |
+| L13 | On a busy computer a check of the browser clock never holds the game up | `native-clock` harness |
 
-**The one silent case.** A worker caught in an endless loop while the game starts leaves the loading screen up. No browser reports it, and a time limit would refuse slow devices.
+**Files of two builds.** The live site showed this after `8be01611`: a player who had visited minutes before got "Failed to fetch" for the game's own files and an endless loading bar. The browser kept the old file list, with its checksums, for the ten minutes that Pages allows, and .NET fetched the new files. The design text says how one start now keeps to one build.
+
+**The two silent cases.** A worker caught in an endless loop while the game starts leaves the loading screen up. No browser reports it, and a time limit would refuse slow devices. So does a device that never completes one clock exchange within 31.6 µs. The design text says why that width is not raised.
 
 **The page's own clock wait** in `BrowserWorkshopClient.Create` has no end either. A reply is unusable there for three reasons. It came late or its round trip was wide, which is slowness and passes. It disagrees with earlier replies, which starts the calibration again. Or it carries another identity, which only a defect in our own code can cause: one worker answers one page. A worker that stops ends the wait with its reason, because the loop checks for a failed transport on every turn.
 

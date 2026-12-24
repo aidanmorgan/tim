@@ -4,7 +4,10 @@ import { NativeClockProfile } from '../../tools/e2e/.wire/curious-contraptions/w
 // isolation: no browser identity pin. UA-CH identity, where available, is logged as evidence only.
 // Conservative error 84.1255us; declaration stays 100us. A small increment alone never qualifies.
 enum Phase { fresh, admitting, ready, retired }
-let phase: Phase = Phase.fresh, last = 0, qualifiedAt = 0, triedAt = 0, witnessDelta = 0, renewals = 0;
+// A verdict takes 4096 readings, well under a millisecond on a free device. On a busy one a check stops after a millisecond and the
+// next goes on, so that checking never holds the game up.
+const VERDICT_READS = 4096, CHECK_MILLISECONDS = 1, CHECK_INTERVAL_MILLISECONDS = 250;
+let phase: Phase = Phase.fresh, last = 0, qualifiedAt = 0, checkedAt = 0, witnessDelta = 0, renewals = 0, pairs = 0, repeats = 0;
 function reject(message: string): never {
     phase = Phase.retired;
     throw new Error('Unsupported native clock: ' + message);
@@ -19,24 +22,28 @@ function read() {
 }
 /** True when an adjacent pair of readings shows the clock's fine step; false when a busy device read too slowly to tell. */
 function qualify(start: number): boolean {
-    let previous = start, repeated = false;
-    triedAt = start;
-    // Including the caller's anchor, at most 4096 native reads. Scheduling gaps do not
-    // prove coarse precision; only a fresh adjacent pair can qualify after any gap.
-    for (let i = 1; i < 4096; i++) {
+    let previous = start;
+    // Scheduling gaps do not prove coarse precision; only a fresh adjacent pair can qualify after any gap.
+    while (pairs < VERDICT_READS && previous - start < CHECK_MILLISECONDS) {
         const current = read();
         const delta = current - previous;
         if (delta > 0 && delta <= 0.007) {
-            qualifiedAt = current;
+            qualifiedAt = checkedAt = current;
             witnessDelta = delta;
             renewals++;
+            pairs = repeats = 0;
             return true;
         }
-        repeated ||= delta === 0;
+        pairs++;
+        if (delta === 0) repeats++;
         previous = current;
     }
-    // A repeated reading shows that reading is faster than the clock's step, so a fine step would have been seen.
-    if (repeated) reject('its steps are too coarse.');
+    checkedAt = last;
+    if (pairs >= VERDICT_READS) {
+        // Mostly repeated readings show that reading is faster than the clock's step, so a fine step would have been seen.
+        if (repeats * 2 > pairs) reject('its steps are too coarse.');
+        pairs = repeats = 0;
+    }
     return false;
 }
 async function describeSource() {
@@ -62,8 +69,8 @@ export async function admitNativeClock() {
 export function nativeNow() {
     if (phase !== Phase.ready) throw new Error('Native clock has not qualified.');
     const current = read();
-    if (current - triedAt <= 250) return current;
-    qualify(current); // too busy to tell: the earlier qualification stands until the next try
+    if (current - checkedAt <= CHECK_INTERVAL_MILLISECONDS) return current;
+    qualify(current); // too busy to tell: the earlier qualification stands, and the next check goes on
     return last;
 }
 export function nativeClockEvidence() {

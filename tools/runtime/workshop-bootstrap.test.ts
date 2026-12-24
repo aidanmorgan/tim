@@ -25,8 +25,11 @@ const lostFailures = new Map<Scenario, { event: string; failure(): PageEvent; re
         reason: /engine stopped: Program terminated with exit\(1\)/ }]
 ]);
 const gameRefusal = "The element bundle is invalid: 'res://elements/Fixture/icon.svg' does not exist.";
-async function boot(scenario: Scenario) {
-    let resolveDone!: () => void, started = 0, quitted = 0, loaded = 0, failure: unknown, receivedSizes: unknown;
+/** What a deployment does to a start: this page's mark, the mark that the site then shows (null: it cannot be asked), whether this start is already the
+ * restarted one, and the failure of a download. */
+interface Deployment { mark?: string; site?: string | null; restarted?: boolean; download?: Error; }
+async function boot(scenario: Scenario, { mark = 'A', site = mark, restarted = false, download }: Deployment = {}) {
+    let resolveDone!: () => void, started = 0, quitted = 0, loaded = 0, reloads = 0, failure: unknown, receivedSizes: unknown;
     const done = new Promise<void>(resolve => { resolveDone = resolve; });
     const overlay = { isConnected: true, remove() { this.isConnected = false; resolveDone(); } };
     const splash = { style: { display: '' } };
@@ -34,11 +37,11 @@ async function boot(scenario: Scenario) {
     const notice = { style: { display: '' }, value: '', set textContent(value: string) { this.value = value; resolveDone(); } };
     // The loading text as the player reads it, one entry for each change, and what a screen reader is told.
     const shown: string[] = [], announced: string[] = [], timers: (() => void)[] = [];
-    const text = { style: { display: '' } }, slow = { textContent: '' };
+    const text = { style: { display: '' } }, slow = { textContent: '' }, reload = { hidden: true };
     const stage = { value: 'Preparing your browser', get textContent() { return this.value; }, set textContent(value: string) { this.value = value; announced.push(value); } };
     const amount = { set textContent(value: string) { const line = stage.value + value; if (shown.at(-1) !== line) shown.push(line); } };
     const elements: Record<string, object> = { 'status': overlay, 'status-splash': splash, 'status-progress': progress, 'status-notice': notice,
-        'status-text': text, 'status-stage': stage, 'status-amount': amount, 'status-slow': slow };
+        'status-text': text, 'status-stage': stage, 'status-amount': amount, 'status-slow': slow, 'status-reload': reload };
     const listeners = new Map<string, Set<(event: PageEvent) => void>>();
     const raise = (name: string, event: PageEvent) => { for (const listener of [...listeners.get(name) ?? []]) listener(event); };
     const controller = { scriptURL: scenario === Scenario.WrongController ? 'https://game.test/wrong.js' : 'https://game.test/workshop-isolation-worker.js',
@@ -47,20 +50,24 @@ async function boot(scenario: Scenario) {
         } };
     class Port { onmessage?: (event: { data: unknown }) => void; close() {} }
     const context = vm.createContext({
-        URL, URLSearchParams, Error, Promise, performance: { timeOrigin: 1000, now: () => 1, mark() {}, measure: () => ({ duration: 1 }), getEntriesByType: () => [] },
-        document: { baseURI: 'https://game.test/', getElementById: (id: string) => elements[id],
+        URL, URLSearchParams, Error, TypeError, Promise, performance: { timeOrigin: 1000, now: () => 1, mark() {}, measure: () => ({ duration: 1 }), getEntriesByType: () => [] },
+        document: { baseURI: 'https://game.test/', getElementById: (id: string) => elements[id], querySelector: () => ({ content: mark }),
             body: { appendChild() { overlay.isConnected = true; } } },
-        location: { search: '', reload() { throw Error('unexpected reload'); } },
-        sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+        location: { search: '', reload() { reloads++; resolveDone(); } },
+        sessionStorage: { getItem: () => restarted ? JSON.stringify({ startedAt: 1, lastNavigation: 1, isolationReload: false, workerReload: false, newBuildRestart: true }) : null, setItem() {}, removeItem() {} },
         isSecureContext: true, crossOriginIsolated: true,
-        navigator: { serviceWorker: { controller, addEventListener() {}, removeEventListener() {}, register: async () => ({
-            scope: 'https://game.test/', update: async () => {}, installing: null, waiting: scenario === Scenario.Waiting ? {} : null }) } },
+        navigator: { locks: { request() {} }, serviceWorker: { controller, addEventListener() {}, removeEventListener() {}, register: async () => ({
+            scope: 'https://game.test/', update: async () => {}, installing: null, active: controller, waiting: scenario === Scenario.Waiting ? controller : null }) } },
         MessageChannel: class { port1 = new Port(); port2 = { peer: this.port1, close() {} }; },
         setTimeout: (callback: () => void) => timers.push(callback), clearTimeout() {},
         addEventListener(name: string, listener: (event: PageEvent) => void) { listeners.set(name, (listeners.get(name) ?? new Set()).add(listener)); },
         removeEventListener(name: string, listener: (event: PageEvent) => void) { listeners.get(name)?.delete(listener); },
         console: { error(value: unknown) { failure = value; }, log() {} },
-        fetch: async () => {
+        fetch: async (address: string) => {
+            if (address === 'https://game.test/') {
+                if (site === null) throw Error('network unavailable');
+                return { ok: true, text: async () => `<meta name="build" content="${site}">` };
+            }
             if (scenario === Scenario.NetworkFailure) throw Error('network unavailable');
             return { ok: scenario !== Scenario.HttpFailure, json: async () => {
                 if (scenario === Scenario.InvalidJson) throw new SyntaxError('invalid JSON');
@@ -75,7 +82,7 @@ async function boot(scenario: Scenario) {
                 this.config.onProgress(12_100_000, 0); // before the engine knows the total
                 for (const bytes of [12_100_000, 12_300_000, 53_400_458]) this.config.onProgress(bytes, 53_400_458);
                 for (const expired of timers.splice(0)) expired(); // a very slow download: every timer of the start has run out
-                if (scenario === Scenario.EngineFailure) throw Error('engine initialization failed');
+                if (scenario === Scenario.EngineFailure) throw download ?? Error('engine initialization failed');
                 // The engine's loader drops its own rejection: init never settles and only the page hears of the failure.
                 const lost = lostFailures.get(scenario);
                 if (lost) { setImmediate(() => raise(lost.event, lost.failure())); await new Promise(() => {}); }
@@ -107,7 +114,8 @@ async function boot(scenario: Scenario) {
     const api = isolation.namespace as unknown as Isolation;
     const bootstrap = new vm.SourceTextModule(bootstrapSource, { context });
     await bootstrap.link(() => isolation); await bootstrap.evaluate(); await done;
-    return { overlay, splash, progress, notice, text, slow, shown, announced, started, quitted, loaded, failure, receivedSizes, raise,
+    await new Promise(resolve => setImmediate(resolve)); // the site has been asked for its build
+    return { overlay, splash, progress, notice, text, slow, reload, reloads, shown, announced, started, quitted, loaded, failure, receivedSizes, raise,
         bootstrap: bootstrap.namespace as unknown as typeof import('../../CuriousContraptions.web/wwwroot/workshop-bootstrap.js') };
 }
 test('actual bootstrap isolates before start, renders progress and hides after qualification', async () => {
@@ -130,7 +138,41 @@ for (const scenario of [Scenario.Waiting, Scenario.WrongController]) test('actua
 });
 test('engine failure retires startup and displays the cause', async () => {
     const h = await boot(Scenario.EngineFailure); assert.equal(h.started, 0); assert.equal(h.quitted, 1);
-    assert.match(h.notice.value, /engine initialization failed/); assert.equal(h.overlay.isConnected, true);
+    assert.match(h.notice.value, /engine initialization failed/); assert.equal(h.overlay.isConnected, true); assert.equal(h.reload.hidden, false);
+});
+const newBuild = 'A new version of the game has been published: loading it';
+// Defect: a deployment during the download leaves the player with an error, or with a game made of two builds.
+test('a deployment while the game loads starts it again with the new build and says so', async () => {
+    const h = await boot(Scenario.Ready, { site: 'B' }); assert.equal(h.reloads, 1);
+    assert.equal(h.overlay.isConnected, true); assert.equal(h.shown.at(-1), newBuild); assert.equal(h.failure, undefined);
+});
+test('a start that fails because of a deployment starts again with the new build and says so', async () => {
+    const h = await boot(Scenario.EngineFailure, { site: 'B' }); assert.equal(h.reloads, 1);
+    assert.equal(h.notice.value, newBuild); assert.equal(h.reload.hidden, true);
+});
+// GitHub's edge caches can serve files of two builds side by side for some minutes.
+const mixed: [string, Scenario, string, RegExp][] = [['whose files do not fit together', Scenario.EngineFailure, 'A', /\(engine initialization failed\)$/],
+    ['that fails while the site changes again', Scenario.EngineFailure, 'C', /reload the page\.$/], ['that loads while the site changes again', Scenario.Ready, 'C', /reload the page\.$/]];
+for (const [name, scenario, site, ending] of mixed)
+    test(`a restarted game ${name} asks the player to reload in a minute, without a loop`, async () => {
+        const h = await boot(scenario, { site, restarted: true }); assert.equal(h.reloads, 0);
+        assert.match(h.notice.value, /^The game has just been updated.*Wait a minute/); assert.match(h.notice.value, ending); assert.equal(h.reload.hidden, false);
+    });
+// Defect: minutes after a deployment an edge cache still serves one old file to the new page, and the player reads only "Failed to fetch".
+// A build's mark is the time of publishing: 639337055511216000 is 24 December 2026, 10:39:11.121 UTC, in 0.1 microseconds since the year 1.
+const markOf = (minutesAgo: number) => String(639337055511216000n + BigInt(Date.now() - minutesAgo * 60000 - Date.UTC(2026, 11, 24, 10, 39, 11, 121)) * 10000n);
+test('a download that fails just after the game was published asks the player to reload in a minute', async () => {
+    const h = await boot(Scenario.EngineFailure, { mark: markOf(5), download: new TypeError('Failed to fetch') }); assert.equal(h.reloads, 0);
+    assert.match(h.notice.value, /^The game has just been updated.*Wait a minute[^]*\(Failed to fetch\)$/); assert.equal(h.reload.hidden, false);
+});
+for (const [name, minutesAgo, download] of [['a download that fails hours after the game was published', 300, new TypeError('Failed to fetch')],
+    ['another failure just after the game was published', 5, new Error('This browser is not supported.')]] as const)
+    test(name + ' shows its own reason', async () => {
+        const h = await boot(Scenario.EngineFailure, { mark: markOf(minutesAgo), download }); assert.equal(h.reloads, 0);
+        assert.equal(h.notice.value, 'The game could not start.\n' + download.message);
+    });
+test('a game that has loaded starts even when the site cannot be asked for its build', async () => {
+    const h = await boot(Scenario.Ready, { site: null }); assert.equal(h.overlay.isConnected, false); assert.equal(h.failure, undefined); assert.equal(h.reloads, 0);
 });
 // Defect: the loading screen stays up for ever over the reason. Correct: it stops and the player reads the reason.
 test('a game that refuses to start after the engine has started replaces the loading screen with the reason', async () => {
@@ -174,19 +216,34 @@ test('a start script that cannot be loaded replaces the loading screen with the 
     for (const script of loaded) {
         const source = /src="([^"]*)"/.exec(script[1])![1], handler = /onerror="([^"]*)"/.exec(script[1]);
         assert.ok(handler, source + ' has no failure handler');
-        const elements = new Map(['status-splash', 'status-progress', 'status-text', 'status-notice'].map(id => [id, { style: { display: '' }, textContent: '' }]));
-        const errors: string[] = [];
-        const context = vm.createContext({ document: { getElementById: (id: string) => elements.get(id) }, console: { error: (text: string) => errors.push(text) },
-            element: { getAttribute: () => source } });
-        for (const inline of scripts.filter(candidate => !candidate[1].includes('src='))) vm.runInContext(inline[2], context);
-        vm.runInContext(`(function () { ${handler[1]} }).call(element)`, context);
-        assert.equal(elements.get('status-splash')!.style.display, 'none'); assert.equal(elements.get('status-progress')!.style.display, 'none');
-        assert.equal(elements.get('status-text')!.style.display, 'none');
-        assert.equal(elements.get('status-notice')!.style.display, 'block');
-        assert.ok(elements.get('status-notice')!.textContent.startsWith('The game could not start.\n' + source));
-        assert.equal(errors.length, 1);
+        const h = inlineScript(page);
+        vm.runInContext(handler[1], h.context);
+        assert.equal(h.element('status-splash').style.display, 'none'); assert.equal(h.element('status-progress').style.display, 'none');
+        assert.equal(h.element('status-text').style.display, 'none');
+        assert.equal(h.element('status-notice').style.display, 'block'); assert.equal(h.element('status-reload').hidden, false);
+        assert.ok(h.element('status-notice').textContent.startsWith('The game could not start.\n' + source));
+        assert.equal(h.errors.length, 1);
     }
 });
+// Defect: scripts of two builds do not link, so no code of the game runs and nothing replaces the loading screen.
+test('start scripts that do not fit together replace the loading screen with the reason', () => {
+    const h = inlineScript(readFileSync('CuriousContraptions.web/wwwroot/index.html', 'utf8'));
+    const mismatch: unknown = vm.runInContext(`new SyntaxError("no export named 'x'")`, h.context);
+    h.raise({ error: mismatch, message: "no export named 'x'", filename: 'chrome-extension://wallet/inject.js' });
+    assert.equal(h.element('status-notice').style.display, '', 'an extension is not the game');
+    h.raise({ error: mismatch, message: "no export named 'x'", filename: 'https://game.test/workshop-bootstrap.js' });
+    assert.equal(h.element('status-notice').style.display, 'block'); assert.match(h.element('status-notice').textContent, /do not fit together.*Reload the page/);
+});
+/** Runs the page's own inline script over scripted elements. */
+function inlineScript(page: string) {
+    const elements = new Map(['status-splash', 'status-progress', 'status-text', 'status-notice', 'status-reload'].map(id => [id, { style: { display: '' }, textContent: '', hidden: true }]));
+    const element = (id: string) => { const found = elements.get(id); assert.ok(found, id); return found; };
+    const errors: string[] = []; let raise: (event: { error: unknown; message: string; filename: string }) => void = () => {};
+    const context = vm.createContext({ URL, document: { baseURI: 'https://game.test/', getElementById: element }, console: { error: (text: string) => errors.push(text) },
+        addEventListener: (_name: string, listener: typeof raise) => { raise = listener; } });
+    for (const inline of page.matchAll(/<script>([^]*?)<\/script>/g)) vm.runInContext(inline[1], context);
+    return { element, errors, context, raise: (event: Parameters<typeof raise>[0]) => raise(event) };
+}
 
 for (const scenario of [Scenario.HttpFailure, Scenario.NetworkFailure, Scenario.InvalidJson, Scenario.InvalidManifest])
     test('manifest refusal stops startup with typed visible cause ' + scenario, async () => {

@@ -1379,6 +1379,7 @@ public sealed class CSharpStaticGateTests
         ["CuriousContraptions.web/CuriousContraptions.web.csproj:CopyWorkshopWorker"] = "a79e7cea3d9c83d7642e5b82656d7f08bb2c5d44a0ced5402ac1bf623f1c00dc",
         ["CuriousContraptions.web/CuriousContraptions.web.csproj:BuildWorkshopAnimation"] = "d1774dd011e62892eebfb5ac80cf83b6c9edc67afa35e69de9545270f6cf5f2a",
         ["CuriousContraptions.web/CuriousContraptions.web.csproj:CopyWorkshopAnimation"] = "e338b57574b2bc439c31ded9d4dc3b3dabd2881a01122ceadef0198dce43edbb",
+        ["CuriousContraptions.web/CuriousContraptions.web.csproj:MarkPublishedBuild"] = "a23746b2f1c14d912d969efe789e1bd5057dc620ef43669110f241f062bbe590",
         ["CuriousContraptions.web/CuriousContraptions.web.csproj:DeepClean"] = "274968494e58e10a4602963871d8ad2b716955c4601dbe50acf0d596cc220c86",
         // Story 9A.4: the element bundle is generated after every BundleElements build and before the export and publish
         // (no compile settings; the generator runs as a separate process). Story 9A.14 moved its output to

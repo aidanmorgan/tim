@@ -170,16 +170,16 @@ async function startClockMaster(ringBuffer: SharedArrayBuffer, browserPeer: Uint
     context.onmessage = (message: MessageEvent<Record<string, unknown>>) =>
         retire('Clock master failed: ' + (message.data?.detail ?? 'unknown envelope'));
     context.onerror = event => retire('Clock master failed: ' + (event.message || 'context error'));
-    // A slow or missing answer is counted and tried again after a turn of this loop, in which a master that failed is heard.
-    const turn = () => new Promise<void>(resolve => setTimeout(resolve));
+    // Slow and missing answers are counted and tried again without limit; a master that failed is heard in a turn between them.
     await qualifyDerivation(clock, clockNow, exchangeTimeout, {
         qualified: () => host.ClockDerivationQualified(),
-        qualify: async exchange => {
+        qualify: exchange => {
             const bytes = encodeDerivationExchange(exchange);
             host.QualifyClockDerivation(bytes);
-            if (!host.ClockDerivationExchangeNarrow(bytes)) await turn();
+            return host.ClockDerivationExchangeNarrow(bytes);
         },
-        missed: () => { host.ClockDerivationQualificationMissed(); return turn(); },
+        missed: () => host.ClockDerivationQualificationMissed(),
+        turn: () => new Promise(resolve => setTimeout(resolve)),
         retired: () => disposed
     });
     if (disposed) return;

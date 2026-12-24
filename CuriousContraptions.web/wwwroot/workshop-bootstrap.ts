@@ -26,7 +26,8 @@ async function loadManifest(): Promise<Record<string, number>> {
     }
     return sizes;
 }
-import { prepareIsolation, waitForQualification, stopIsolation, requireIsolation, reportStage, startupMilliseconds, LoadingStage } from './workshop-isolation.js';
+import { prepareIsolation, waitForQualification, stopIsolation, requireIsolation, reportStage, startupMilliseconds, restartForNewBuild,
+    restartedForNewBuild, publishedRecently, LoadingStage, NewBuild } from './workshop-isolation.js';
 const STAGE_WORDS: Readonly<Record<LoadingStage, string>> = {
     [LoadingStage.Preparing]: 'Preparing your browser',
     [LoadingStage.PreparingWithReload]: 'Preparing your browser (the page reloads once)',
@@ -35,8 +36,17 @@ const STAGE_WORDS: Readonly<Record<LoadingStage, string>> = {
     [LoadingStage.LoadingEngine]: 'Loading the game engine',
     [LoadingStage.UnpackingParts]: 'Unpacking the parts',
     [LoadingStage.DownloadingSimulation]: 'Downloading the simulation',
-    [LoadingStage.StartingWorkshop]: 'Starting the workshop'
+    [LoadingStage.StartingWorkshop]: 'Starting the workshop',
+    [LoadingStage.NewBuild]: 'A new version of the game has been published: loading it'
 };
+/** The site can serve files of two builds for some minutes after a deployment. That is not a fault: the player loads the page again. */
+class NewBuildArriving extends Error {
+    constructor(detail?: string) {
+        super('The game has just been updated, and some of its new files may not have arrived yet. Wait a minute, then reload the page.'
+            + (detail ? `\n(${detail})` : ''));
+        this.name = 'NewBuildArriving';
+    }
+}
 // Information only: nothing stops when this line appears.
 const SLOW_START_MILLISECONDS = 20000;
 const SLOW_START_WORDS = 'This can take a few minutes on a slow connection. You can leave this page open.';
@@ -57,6 +67,7 @@ const GODOT_THREADS_ENABLED = false;
     const statusSplash = document.getElementById('status-splash')!;
     const statusProgress = document.getElementById('status-progress') as HTMLProgressElement;
     const statusNotice = document.getElementById('status-notice')!;
+    const statusReload = document.getElementById('status-reload')!;
     const statusText = document.getElementById('status-text')!;
     const statusStage = document.getElementById('status-stage')!;
     const statusAmount = document.getElementById('status-amount')!;
@@ -97,6 +108,7 @@ const GODOT_THREADS_ENABLED = false;
         statusSplash.style.display = mode === StatusMode.Notice ? 'none' : 'block';
         statusProgress.style.display = mode === StatusMode.Progress ? 'block' : 'none';
         statusNotice.style.display = mode === StatusMode.Notice ? 'block' : 'none';
+        statusReload.hidden = mode !== StatusMode.Notice;
         statusMode = mode;
     }
 
@@ -110,7 +122,7 @@ const GODOT_THREADS_ENABLED = false;
         const description = err instanceof Error ? err.message : String(err);
         const reason = typeof description === 'string' && description.trim().length > 0
             ? description : 'Workshop stopped because an error did not include a description. Reload the page to try again.';
-        statusNotice.textContent = starting ? 'The game could not start.\n' + reason : reason;
+        statusNotice.textContent = starting && !(err instanceof NewBuildArriving) ?'The game could not start.\n' + reason : reason;
         setStatusMode(StatusMode.Notice);
         initializing = false;
     }
@@ -169,7 +181,20 @@ const GODOT_THREADS_ENABLED = false;
         activeEngine = undefined;
         try { retiring?.requestQuit(); } catch (cleanupError) { console.error(cleanupError); }
         try { Engine.unload(); } catch (cleanupError) { console.error(cleanupError); }
+        const starting = statusOverlay.isConnected;
         displayFailureNotice(error);
+        if (starting && !(error instanceof NewBuildArriving)) void explainNewBuild(error);
+    }
+    // A deployment during the start gives it the files of two builds. The new build is the cure, so the reason makes way for it.
+    async function explainNewBuild(error: unknown) {
+        const build = await restartForNewBuild();
+        if (build === NewBuild.Restarting) {
+            statusNotice.textContent = STAGE_WORDS[LoadingStage.NewBuild];
+            statusReload.hidden = true;
+        } else if (build === NewBuild.Arriving) displayFailureNotice(new NewBuildArriving());
+        // The browser reports a file that does not fit its build, like any failed download, as a TypeError.
+        else if (restartedForNewBuild() || (error instanceof TypeError && publishedRecently()))
+            displayFailureNotice(new NewBuildArriving(error instanceof Error ? error.message : String(error)));
     }
     // The engine's loader never settles its init promise when a download or the .NET runtime fails: the browser only reports an
     // unhandled rejection. So until the loader settles, an unhandled rejection is a failed start, and until the game is ready so is an
@@ -214,6 +239,10 @@ const GODOT_THREADS_ENABLED = false;
             await engine.start({ 'args': ['--main-pack', 'godot.pck'].concat(GODOT_CONFIG['args']) });
             requireIsolation();
             await waitForQualification();
+            // Every file has arrived. If the site still has this page's build, they all came from it.
+            const build = await restartForNewBuild();
+            if (build === NewBuild.Restarting) { showStage(LoadingStage.NewBuild); return; }
+            if (build === NewBuild.Arriving) throw new NewBuildArriving();
             removeEventListener('error', thrown);
             reportTimings();
             setStatusMode(StatusMode.Hidden);

@@ -64,7 +64,17 @@ Host modes: `Building`, `Running`, `Paused`, `Completed`, `Faulted` (Session: `S
 2. "Downloading the game: 12 of 53 MB", with the bytes that have arrived; then "Loading the game engine" and "Unpacking the parts".
 3. "Downloading the simulation (34 files so far)", without a total, because the runtime finds its files as it loads; then "Starting the workshop".
 
-Progress is never invented. After 20 seconds one calm line adds that a slow connection can take a few minutes and that the page can stay open; it stops nothing. Screen readers hear each new stage once, politely, and not the amounts. A hard reload loads the page without its isolation worker and uses the same one planned reload. One failure is silent, because no browser reports it: a worker caught in an endless loop while the game starts leaves the loading screen up.
+Progress is never invented. After 20 seconds one calm line adds that a slow connection can take a few minutes and that the page can stay open; it stops nothing. Screen readers hear each new stage once, politely, and not the amounts. A hard reload loads the page without its isolation worker, so the page reloads itself once.
+
+Two cases leave the loading screen up without a reason, and both are accepted:
+- A worker is caught in an endless loop while the game starts. No browser reports it.
+- A device never completes one clock exchange between two workers within 31.6 µs. That width is what the declared 100 µs timestamp uncertainty leaves after the browser clock's own error. A wider one would widen the uncertainty of every timestamp and take the same width from the 2 ms in which the browser and Animation must map the clock, so it would cost other slow devices their start.
+
+**One start uses the files of one build.** A deployment replaces files under the same names, and the site lets a browser keep each for ten minutes.
+- The isolation worker checks every file with the site before it is used. An unchanged file costs a short answer.
+- Each publish marks its page. When everything has loaded, and when a start fails, the page asks the site for the current mark. If it has changed, the page starts again once and says "A new version of the game has been published: loading it".
+- The site can serve files of both builds for some minutes. If the restarted game fails or finds yet another mark, or if a download fails within half an hour of publishing, the page asks the player to wait a minute and reload, with a Reload button. It never loops. A loaded game starts even if the site cannot be asked.
+- A changed isolation worker takes over at once and loads the window again, but only when that is the one open game window and it is not being played. Otherwise it waits, and a new window says that the others must be closed first.
 
 | Command | Building | Running | Paused | Completed | Faulted |
 | :--- | :--- | :--- | :--- | :--- | :--- |
