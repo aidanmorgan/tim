@@ -43,14 +43,14 @@ public sealed class LaunchLessonSolveTests
             Route.SpringCharged => Lesson("spring_forward", 1).WithInstance(RuntimeTestServices.Bundle, ChargedSpring(.2f)),
             Route.SpringZero => Lesson("spring_forward", 1).WithInstance(RuntimeTestServices.Bundle, ChargedSpring(0)),
             Route.SpringAway => Lesson("spring_forward", 1).WithInstance(RuntimeTestServices.Bundle, ChargedSpring(.2f, away: true)),
-            Route.SidekickPaid => Lesson("bumper_sidekick", .45).WithInstance(RuntimeTestServices.Bundle, PlacedParts.Bumper(Player, -3.35f, 1.5f, 0)),
-            Route.SidekickUnpaid => Lesson("bumper_sidekick", .45).WithInstance(RuntimeTestServices.Bundle, PlacedParts.Bumper(Player, -3.35f, 1.5f, 0, strength: 0f)),
-            Route.DepthPaid => Lesson("bumper_depth", .45).WithInstance(RuntimeTestServices.Bundle, PlacedParts.Bumper(Player, 0, 1.5f, 3.35f)),
-            Route.DepthMiss => Lesson("bumper_depth", .45).WithInstance(RuntimeTestServices.Bundle, PlacedParts.Bumper(Player, 0, 1.5f, 0)),
-            Route.WallPaid => Lesson("wall_and_bumper", .45).WithInstance(RuntimeTestServices.Bundle, PlacedParts.Bumper(Player, -3.35f, 1.5f, 0))
-                .WithInstance(RuntimeTestServices.Bundle, WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("wall"), new(4), -1.75f, 4, 0, 0, 0, 0, 1,
+            Route.SidekickPaid => Lesson("bumper_sidekick", .45).WithInstance(RuntimeTestServices.Bundle, PlacedParts.Bumper(Player, -3.5f, 2f, 0)),
+            Route.SidekickUnpaid => Lesson("bumper_sidekick", .45).WithInstance(RuntimeTestServices.Bundle, PlacedParts.Bumper(Player, -3.5f, 2f, 0, strength: 0f)),
+            Route.DepthPaid => Lesson("bumper_depth", .45).WithInstance(RuntimeTestServices.Bundle, PlacedParts.Bumper(Player, 0, 2.1f, 3.1f)),
+            Route.DepthMiss => Lesson("bumper_depth", .45).WithInstance(RuntimeTestServices.Bundle, PlacedParts.Bumper(Player, 0, 2.1f, 0)),
+            Route.WallPaid => Lesson("wall_and_bumper", .45).WithInstance(RuntimeTestServices.Bundle, PlacedParts.Bumper(Player, -3.5f, 1.4f, 0))
+                .WithInstance(RuntimeTestServices.Bundle, WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("wall"), new(4), -1.8f, 4, 0, 0, 0, 0, 1,
                     new([new(new("width"), .4f), new(new("height"), 6f), new(new("thickness"), 1.5f)]))),
-            Route.WallMiss => Lesson("wall_and_bumper", .45).WithInstance(RuntimeTestServices.Bundle, PlacedParts.Bumper(Player, -3.35f, 1.5f, 0)),
+            Route.WallMiss => Lesson("wall_and_bumper", .45).WithInstance(RuntimeTestServices.Bundle, PlacedParts.Bumper(Player, -3.5f, 1.4f, 0)),
             Route.ReadyReceiver => Lesson("ready_to_rebound", .45).WithInstance(RuntimeTestServices.Bundle, WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("basket"), Player, 1.8f, 1.3f, 0, 0, 0, 0, 1)),
             Route.ReadyMissingReceiver => Lesson("ready_to_rebound", .45),
             _ => throw new ArgumentOutOfRangeException(nameof(route))
@@ -80,9 +80,8 @@ public sealed class LaunchLessonSolveTests
         run.Count != 0 && run.Any(read => WorkshopGoalEvaluator.Occurrence(construction.Puzzle.Goal, read, run[0].Epoch,
             construction.Instances.Identities, scene) is not null);
 
-    // The authored solution of every placement-launch lesson solves at every precision (the bumper rows were corrected from x/z 3.2 to
-    // 3.3 on 22 Oct 2026: at 3.2 the 0.2 m offset under the falling ball misses the Receiver on main 55ee05b9 and here alike,
-    // evidence-c-bumper-spring/lesson-pose/). domino_effect's rows were corrected on 23 Oct 2026 (9A.32): the legacy tiles at
+    // The authored solution of every placement-launch lesson solves at every precision, from places the pointer can reach
+    // (LessonAnswerPlacementTests). domino_effect's rows were corrected on 23 Oct 2026 (9A.32): the legacy tiles at
     // x = -2.4…0, y = 1 lay 2 m from the falling Basketball and the last overlapped the end tile, so the chain never started; the four
     // tiles now stand at x = -4…-1 on the bench and the end tile is wired to the lamp (evidence-9a-32/candidate/domino-effect-solution/).
     // The restitution slice (24 Oct 2026) extends the guard to every Playable lesson whose content has an authored solution.

@@ -997,3 +997,30 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **rationale:** new work queued by the coordinator on 24 December 2026, under owner delegation. It is not a deferred review finding, and C1 does not own it.
 - **destination:** a docs cleanup slice that corrects each claim against current code.
 - **status:** open.
+
+### A dead Animation worker tells the player nothing (lesson-goal-hotfix, 24 December 2026)
+
+- **source_spec:** `_bmad-output/implementation-artifacts/spec-lesson-goal-hotfix.md` (sections 1 and 2; blind review note).
+- **summary:** when the qualified Animation worker refuses a control or fails, `failAnimation` (`CuriousContraptions.web/wwwroot/workshop-client.ts`) terminates it, and the only report is a presentation-fault diagnostic. The session runs on. From then on every declared animation stands still, and "SOLVED!" can never appear, because its opacity comes from that worker. A solved lesson then looks unsolved.
+- **evidence:** this is how the shipped game behaved before f0cac51b: every lesson lost its goal message and part animation at the moment of solving, and nothing on screen said so.
+- **rationale:** the hotfix removed the known cause of the failure. What the player should be told, and whether the goal message should depend on a cosmetic worker, is a design decision.
+- **destination:** the next Animation worker lifecycle slice.
+- **status:** open.
+
+### A control can reach the Animation worker before the installation it names (lesson-goal-hotfix, 24 December 2026)
+
+- **source_spec:** `_bmad-output/implementation-artifacts/spec-lesson-goal-hotfix.md` (section 2).
+- **summary:** `ReceiveAnimationControl` (`CuriousContraptions.Animation.Worker/Program.cs`) throws "Foreign channel control." for a control whose cadence or world is newer than the installed schedule, and that retires the worker. The main thread learns of a new installation by the Simulation worker's `postMessage`; the Animation worker learns of it by its own `MessagePort`. The browser does not order two channels, so a control sent at once after a commit may arrive first.
+- **evidence:** found by reading. It has not been seen in Chrome. The native test client delivers both in step, so no native test can show it.
+- **rationale:** ordering across the channels is a protocol change, outside the hotfix.
+- **destination:** the next Animation worker lifecycle slice, with the entry above.
+- **status:** open.
+
+### A Bumper put down slightly overlapping the ball stops the Run (lesson-goal-hotfix, 24 December 2026)
+
+- **source_spec:** `_bmad-output/implementation-artifacts/spec-lesson-goal-hotfix.md` (section 7).
+- **summary:** the bench accepts a Bumper that slightly overlaps a ball. On Run the simulation stops and the player reads "The GPU simulation stopped: InvalidRead. Reset to retry.". Natively the refusal is "Contact speed exceeds its admitted domain." from `ContactSpeed.Validate` (`ContactWorkDeclarationValues.cs`).
+- **evidence:** "A little sidekick", ball at (-3, 4): Bumper at (-3.4, 3.1) in Chrome, stopped at 0.25 s; the same place and (-3.3, 3.1), and x -3.5 to -3.3 at y 3.2, natively. It also happens with the ball at y 3 and 3.4, so it does not come from the lesson's new layout.
+- **rationale:** the repair is in the engine or the placing rule, and this slice may change lesson data only. The cause of the excessive speed was not investigated.
+- **destination:** the next engine contact slice; for the coordinator to schedule, because a player can reach it.
+- **status:** open.

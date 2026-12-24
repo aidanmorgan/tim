@@ -20,9 +20,34 @@ The target dates from 5a4bf5d9 (9 October 2026) and the worker's range rule from
 | --- | --- |
 | SOLVED! shows at full opacity for each goal kind (captured, activated after, integrity broken), at no earlier frame; Reset clears it; a second solve shows it again | `ASolvedLessonShowsSolvedThroughTheRealAnimationWorkerUntilReset` |
 | The worker accepts every hint control and part visibility control before Run, during Run and after Reset | `TheRealAnimationWorkerAcceptsEveryHintAndPartVisibilityControlAcrossRunAndReset` |
-| Every UI target is distinct and below the package base; SOLVED! stands clear of the level picker | `WorkshopHintTests` |
+| Every UI target is distinct and below the package base; SOLVED! stands clear of the level picker and the Goal button | `WorkshopHintTests` |
 | All 15 lessons reach their goal, and not with a part missing | `LaunchLessonSolveTests` |
-| In Chrome, with mouse and keyboard on the release bundle: lessons of each goal kind show SOLVED!, the lamp lights, the Balloon shrinks, an unsolved machine shows nothing | manual check |
+| In Chrome, with mouse and keyboard on the release bundle: lessons of each goal kind show SOLVED!, the lamp lights, the Balloon shrinks, an unsolved machine shows nothing | manual check, section 6 |
 
 ## 5. What a player sees
 Solving a lesson fades in "SOLVED!" while the machine keeps running and animating. Reset clears it and returns to building, where the level picker opens the next lesson.
+
+## 6. Evidence for f0cac51b
+- **Tests:** 1172 passed, 0 failed, 0 skipped on the merged code; the commit hook ran 161 passed, 0 skipped.
+- **Chrome, solved:** ten lessons showed "SOLVED!" and Reset cleared it: First principles, Wait for it, The domino effect, Through the looking tube, Around the corner, Ready to rebound, Spring forward, A change of lift, A gentle turn and A little sidekick. The sidekick result, with the Bumper at (-3.5, 1.0) and (-3.8, 2.2), is not in a saved log.
+- **Chrome, not solved:** "A little sidekick" was unsolved at the first position tried, (-3.31, 1.5), and at all six positions in `chrome3.log`. That led to section 7.
+- **Two cases read WRONG in the log:** `lift-close` and `lift-touch` solved "A change of lift" where the script expected no solve. The coordinator ruled that such a drop may solve the lesson, so the expectation was wrong and the lesson is unchanged.
+- **Empty machines** showed nothing. There were no faults and no console errors.
+- **Publication:** both reviews passed and f0cac51b is on main (24 December 2026). The implementer has not checked its build, Pages artifact or deployment.
+
+## 7. Lessons that needed luck
+A lesson's authored answer must be a machine the pointer can build: on the 0.1 m grid, turned in 5° steps, inside the bench, overlapping nothing, and winning. Five of the 15 lessons failed that. Only lesson data changed; hints, texts, order and what each lesson teaches did not.
+
+| Lesson | Fault | Change |
+| --- | --- | --- |
+| A little sidekick | Bumper off the grid; few places won | ball lower (-3, 4); Receiver farther (4.3, 0.9); Bumper (-3.5, 2.0) |
+| Bounce into depth | Bumper outside the bench | ball (0, 3.4, 2.6); Receiver (0, 2.4, -3.1); Bumper (0, 2.1, 3.1), unturned |
+| Build the rebound | Bumper off the grid | Bumper (-3.5, 1.4); Wall (-1.8, 4) |
+| Meet in the middle | Pipe turned -37.5° | Pipe turned -40° |
+| Wind, then release | the upright spring overlapped the ball when put down | ball raised to y 4.8; answer unchanged |
+
+- **Winning area**, over the same 234 Bumper places (0 to 0.8 m aside, height 0.5 to 3.0 m, precision .45): "A little sidekick" 8 before, 82 after; "Bounce into depth" 8 before, all outside the bench, 49 after.
+- **Neighbours:** in both lessons and "Build the rebound", all eight places around the Bumper's answer win at precision .45, and none straight under the ball does.
+- **Limits:** "Wind, then release" wins at 24 of 25 places near the answer, but one 5° step either way mostly loses, because the throw moves about 1 m per step. A Wall leaned 5° in "Build the rebound" mostly loses. "Meet in the middle" wins at 25 of 25 places at -40°, 20 at -45° and 10 at -35°.
+- **Tests:** `LessonAnswerPlacementTests` builds all 15 answers by the pointer's rules and runs them, and holds the Bumper lessons to at least six winning neighbours of eight.
+- **Chrome** (release bundle, mouse and keyboard): "A little sidekick" solved at (-3.5, 2), (-3.6, 1.9) and (-3.4, 2.1), and not at (-3, 2); "Bounce into depth" solved at z, y of (3.1, 2.1), (3, 2.2) and (3.2, 2); Build the rebound, Meet in the middle, Wind, then release, Saved for later and Through the looking tube solved. Reset cleared the message each time. One further case, a Bumper overlapping the ball, stopped the Run; it is in deferred work.

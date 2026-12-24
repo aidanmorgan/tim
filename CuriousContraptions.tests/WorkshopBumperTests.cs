@@ -132,7 +132,8 @@ public sealed class WorkshopBumperTests
         AuthoredContentAssertions.Profile(level.GetProperty("placements")[0].GetProperty("instance").GetProperty("assistance"), construction.Puzzle.PrimaryAssistance);
         AuthoredContentAssertions.Profile(level.GetProperty("placements")[1].GetProperty("instance").GetProperty("assistance"), construction.Puzzle.TargetAssistance);
         AuthoredContentAssertions.Profile(level.GetProperty("solution")[0].GetProperty("instance").GetProperty("assistance"), construction.Puzzle.PlacementAssistance);
-        Assert.Equal(WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("ball"),new(1), -3, 5, 0, 0, 0, 0, 1) with { Locked = true }, Payloads.Find(construction));
+        AuthoredContentAssertions.Placement(level.GetProperty("placements")[0].GetProperty("instance"), Payloads.First(construction));
+        Assert.True(Payloads.First(construction).Locked);
         AuthoredContentAssertions.Placement(level.GetProperty("placements")[1].GetProperty("instance"), ((WorkshopGenericInstance)construction.Instances.Single(instance => instance.PartId == new PartId("basket"))));
         var bumper = new WorkshopGenericInstance(new PartId("bumper"), new(3), new(-51, 24, 0), default, CanonicalRotation.Identity)
             { Parameters = InstanceParameterCollection.Defaults(new PartId("bumper")) };

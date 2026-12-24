@@ -336,15 +336,18 @@ public sealed class WorkshopHintTests(NativeSceneFixture godot) : IAsyncDisposab
     }
 
     [Fact]
-    public void SolvedStandsClearOfTheLevelPicker()
+    public void SolvedStandsBetweenTheLevelPickerAndTheGoalButtonClearOfBoth()
     {
         var scene = Scene();
         try
         {
-            // Defect: SOLVED drawn across the picker's right edge, where the lesson's name and the words cover each other.
+            // Defect: SOLVED drawn across the picker's right edge, where the lesson's name and the words cover each other, or
+            // pushed so far right that it covers the Goal button.
             var picker = Control<OptionButton>(scene, WorkshopUiControl.LevelPicker);
             var solved = Control<Label>(scene, WorkshopUiControl.Solved);
+            var goal = Control<Button>(scene, WorkshopUiControl.Goal);
             Assert.True(solved.Position.X > picker.Position.X + picker.Size.X);
+            Assert.True(solved.Position.X + solved.GetCombinedMinimumSize().X < goal.Position.X);
         }
         finally { Release(scene); }
     }

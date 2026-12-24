@@ -92,7 +92,7 @@ Browser assigns strictly monotonically increasing `AnimationInstanceId` values p
 
 - **Package Event Cues (`PresentationDriver.Event`):** Bind capability-scoped `SimulationEventKind` records and magnitude filters (`SmoothStep + Replace` or `SineSquaredPulse + SaturatingSum`). At the start of each Animation `Service` turn, `event-ring-cursor.js` passes new whole records directly into `WorkshopDeclaredPresentation.AcceptEvents`, launching cues from physical `EventTime` (`AnimationBatch`). `Run`/`Reset` restore rest states; `Pause`/`Resume`/`Step`/cadence changes preserve active cursors.
 - **Target Identity Ranges:** `1` = `Hint` (`WorkshopUiBinding`), `2` = `Goal` (`WorkshopGoalWake`), `5·2³² + index` = package bindings (`WorkshopDeclaredPresentation.Targets`). `AnimationTargets` is the one table both the main thread and the Animation worker read: every fixed UI target lies below the package base, and that boundary alone routes a control or an output.
-- **UI Bindings (`WorkshopUiBinding`):** Sole opacity writer driving `Hint` / `Goal` fades via coalesced `IWorkshopClient` controls, outputting `CCGOAL_SOLVED <epoch>` once on goal completion.
+- **UI Bindings (`WorkshopUiBinding`):** Sole opacity writer driving `Hint` / `Goal` fades via coalesced `IWorkshopClient` controls.
 
 ---
 
