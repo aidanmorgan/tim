@@ -804,7 +804,7 @@ development_status:
   named-el-231: backlog # element-231
   named-el-232: backlog # element-232
   named-el-233: review # element-233; package dynamo built in element batch 2 (spec-element-batch-2.md); browser pending
-  named-el-234: backlog # element-234
+  named-el-234: review # element-234; package mouse_motor built in element batch 2 (spec-element-batch-2.md); browser pending
   named-el-235: backlog # element-235
   named-el-236: backlog # element-236
   named-el-237: review # element-237; package boxing_glove built in element batch 2 (spec-element-batch-2.md); browser pending

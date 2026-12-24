@@ -634,6 +634,17 @@ public sealed class PackageRuntimeParityTests(NativeSceneFixture godot)
             [
                 ("strike_speed", ParameterUnit.RadianPerSecond, ParameterKind.Real, Lane.Single, 5f, Generic(new("flipper"), "strike_speed"), [])
             ],
+            "mouse_motor" =>
+            [
+                ("run_seconds", ParameterUnit.Second, ParameterKind.Real, Lane.Single, 3f, Generic(new("mouse_motor"), "run_seconds"), []),
+                ("speed", ParameterUnit.RadianPerSecond, ParameterKind.Real, Lane.Single, 6f, Generic(new("mouse_motor"), "speed"), []),
+                ("trigger_threshold", ParameterUnit.MetrePerSecond, ParameterKind.Real, Lane.Single, .8f, Generic(new("mouse_motor"), "trigger_threshold"), []),
+                ("stamina", ParameterUnit.Joule, ParameterKind.Real, Lane.Single, 400f, Generic(new("mouse_motor"), "stamina"), []),
+                ("power", ParameterUnit.Watt, ParameterKind.Real, Lane.Single, 48f, Generic(new("mouse_motor"), "power"), []),
+                ("initial_charge", ParameterUnit.None, ParameterKind.Real, Lane.Single, 1f, Generic(new("mouse_motor"), "initial_charge"), []),
+                ("enabled", ParameterUnit.None, ParameterKind.Choice, Lane.Whole, Array.IndexOf(enables, ElectricalEnable.Enabled),
+                    Generic(new("mouse_motor"), "enabled"), Enum.GetNames<ElectricalEnable>())
+            ],
             "dynamo" =>
             [
                 ("power_limit", ParameterUnit.Watt, ParameterKind.Real, Lane.Single, 120f, Generic(new("dynamo"), "power_limit"), []),

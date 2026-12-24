@@ -228,6 +228,12 @@ public sealed class VisibleSolidColliderTests
         // EL-222 Flipper: the paddle, its hub and its tip turn on their own body; the axle passes through the hub; the lamp is printed.
         [new PartId("flipper")] = new(["Visual/Foot", "Visual/CheekFront", "Visual/CheekBack", "Visual/Axle", "Visual/Socket_PowerIn", "Visual/Socket_StrikeIn",
             "Visual/Paddle/Board", "Visual/Paddle/Hub", "Visual/Paddle/Tip"], null, [], ["Visual/Lamp"], ["Visual/Paddle"]),
+        // EL-234 Mouse motor: the wheel turns on its hinge (its own body); the mouse sits on the cage and is solid; the lamp, the bars and the
+        // stamina marks are printed on the cage, the spokes on the wheel's face.
+        [new PartId("mouse_motor")] = new(["Visual/Foot", "Visual/Cage", "Visual/Pad", "Visual/Bearing", "Visual/MouseBody", "Visual/MouseHead",
+            "Visual/MouseEarLeft", "Visual/MouseEarRight", "Visual/MouseNose", "Visual/Wheel/Disc"], null, [],
+            ["Visual/Lamp", "Visual/Bar0", "Visual/Bar1", .. Enumerable.Range(0, 4).Select(i => $"Visual/Mark{i}"), "Visual/Wheel/Spoke0", "Visual/Wheel/Spoke1"],
+            ["Visual/Wheel"]),
         // The bed is drawn by its deflection binding.
         [new PartId("trampoline")] = new(["Visual/Visual_BackPlate", "Visual/Visual_SideLeft", "Visual/Visual_SideRight", "Visual/Visual_EndFront",
             "Visual/Visual_EndBack", .. Enumerable.Range(0, 4).Select(i => $"Visual/Visual_Post{i}"),
