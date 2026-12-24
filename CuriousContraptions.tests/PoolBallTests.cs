@@ -20,18 +20,21 @@ public sealed class PoolBallTests(NativeSceneFixture godot)
     }
 
     // A2. The rebound fraction is the square of the ball's own bounce, less drag: about 0.77 (0.9²) against the Basketball's 0.29 (0.55²).
-    // A margin of 0.3 is a peak 0.8 m higher on this fall. Defect: a common ball's bounce copied in → no margin. It still comes to rest
+    // A margin of 0.3 is a peak 0.8 m higher on this fall. Defect: a common ball's bounce copied in → no margin. Both still come to rest
     // inside a 30-second Run.
     [Fact]
     public async Task ItReboundsFarHigherThanABasketballAndRests()
     {
         var pool = await BallRuns.Drop(Pool, Radius, settle: 25 * PlayRun.Hz);
-        var basketball = await BallRuns.Drop("ball", BasketballRadius, settle: PlayRun.Hz);
+        var basketball = await BallRuns.Drop("ball", BasketballRadius, settle: 15 * PlayRun.Hz);
         Assert.InRange(pool.Fraction, .68f, .84f);
         Assert.True(pool.Fraction >= basketball.Fraction + .3f, $"{pool.Fraction} against the Basketball's {basketball.Fraction}");
-        Assert.InRange(pool.RestHeight, -.001f, .001f);
-        Assert.InRange(pool.LastSpeed, 0f, .01f);
-        Assert.InRange(pool.LastSpin, 0f, .05f);
+        Assert.All([pool, basketball], ball =>
+        {
+            Assert.InRange(ball.RestHeight, -.001f, .001f);
+            Assert.InRange(ball.LastSpeed, 0f, .01f);
+            Assert.InRange(ball.LastSpin, 0f, .05f);
+        });
     }
 
     // A3 and A6. A ball rolls off a Ramp into a resting one. Between equal balls the struck one leaves with (1 + e)/2 of the speed and the
@@ -70,6 +73,16 @@ public sealed class PoolBallTests(NativeSceneFixture godot)
         Assert.True(pool.Beyond > basketball.Beyond + 2 * Radius, $"reached {pool.Beyond} against {basketball.Beyond} m");
         Assert.True(pool.Later < pool.Leaving - .1f, "it must still slow down");
         Assert.InRange(pool.Side, 0f, .05f); // it rolls straight
+    }
+
+    // A10. It is too small to seat in the Toy cannon, so a charged cannon refuses to fire it. Defect: a ball as wide as the Basketball → fired.
+    // CannonballTests and SoccerBallTests fire their balls from the same cannon.
+    [Fact]
+    public async Task TheCannonRefusesIt()
+    {
+        var shot = await CannonballTests.Fire(Pool, powered: true);
+        Assert.Equal((false, 0u, 0f, FiniteWorkRequestResult.Unseated), (shot.Seated, shot.Shots, shot.Released, shot.Result));
+        Assert.InRange(shot.Speed, 0f, .1f);
     }
 
     // A7. One 0.4 kg ball is under the default 0.5 kg and two are over it; a 0.4 kg minimum admits one. Defect: a mass of 0.5 kg or more.

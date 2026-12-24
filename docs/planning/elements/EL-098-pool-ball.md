@@ -52,7 +52,7 @@ Owner decision, 22 November 2026 (decision 11): the Pool ball has a flat mark, f
 | `Visual/Visual_Sphere` | sphere, radius 0.20, cream `#fff8e9`, satin | solid: `col_0_0` | body pose |
 | `Visual/Visual_Side` | half dome, radius 0.2003, navy `#293954`, satin | printed marking, no collider | body pose |
 
-The two-tone ball turns with the body, so rolling and spin are visible. Icon: a disc split cream and navy. At a glance it differs from the Soccer ball and Baseball by having no raised band and by being the smallest ball, and from the Bowling ball by its split body.
+The two-tone ball turns with the body, so rolling and spin are visible. Icon: a disc split cream and navy. At a glance it differs from every other ball by being the smallest and by its split body: the Soccer ball has pentagons and the Baseball a seam.
 
 Why flat (the audit's check, kept here): a band proud by h meets the bed at θ = acos(R ÷ (R + h)) ahead of the contact point. For R 0.20 m and h 0.01 m at 2.7 m/s, θ = 17.8°, the band strikes at 0.86 m/s and the ball hops about 9 cm and loses roughly 39 % of its spin, up to twice per 1.26 m. Rows A3 to A6 could not be met with a band.
 
@@ -116,7 +116,8 @@ Requirement row: [element-098](../requirements.md#element-098). Tests are in `Po
 | A6 | Given a Pool ball at rest on the bed beside a moving one that misses it, then it moves less than 1 cm in 600 ticks | the A3 test | A3 | 1 cm is under 3 % of its width |
 | A7 | Given one ball on a default Pressure plate, then the plate stays off; two switch it | `OneBallLeavesADefaultPlateOffAndTwoSwitchIt` | two balls | minimum set to 0.4 kg: one ball switches it (inclusive) |
 | A8 | Given Run, Reset, save and load, then pose and kind are restored and the second Run repeats A3's outcome | `ResetSaveAndLoadRestoreItAndTheShotRepeats` | — | a save naming `pool_ball` with any parameter is refused atomically (typed `OutOfRange`) |
-| A9 | Given the package in the bundle, then registry, palette, save and worker admission accept it; the navy side is classified as a printed marking on the one solid sphere | rows added to `PackageRuntimeParityTests`, `VisibleSolidColliderTests`, `BasketballResourceTests` | — | — |
+| A9 | Given the package in the bundle, then registry, palette, save and worker admission accept it; the navy side is classified as a printed marking on the one solid sphere | a row in `VisibleSolidColliderTests`; the tests that run over every package in the bundle (`PackageRuntimeParityTests`, `CatalogueIntegrationTests`) | — | — |
+| A10 | Given a Pool ball in the Toy cannon with the store charged, then it never seats and the request is refused `Unseated` | `TheCannonRefusesIt` | the Soccer ball and the Cannonball are fired by the same cannon | no shot and no work released |
 
 "Planar-table constraints define rolling behaviour" is A3–A6: on a bed between cushions the ball's motion follows from its declared material alone. No ports, so no connection refusal applies; parameter refusal is in A8. Generic lifecycle: `CatalogueIntegrationTests.EveryAdmittedDeclarationRetainsAuthoredStateAcrossRunResetSaveLoad` (`CuriousContraptions.tests/CatalogueIntegrationTests.cs:273`). Retained CAT-001 acceptance (gravity, rolling, bounce, momentum, rest): A2–A6. The cue and pocket rows that use this ball are EL-097 A1–A2 and EL-099 A1–A4; they run in those slices.
 
