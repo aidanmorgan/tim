@@ -1,5 +1,6 @@
 using CuriousContraptions.Gpu;
 using Godot;
+using ParameterId = CuriousContraptions.Abstractions.ParameterId;
 
 namespace CuriousContraptions.Tests;
 
@@ -18,15 +19,34 @@ public sealed class PutDownTests
     private static WorkshopGenericInstance Block(ulong id, Vector3 centre, Vector3 size) => WorkshopInput.Generic(RuntimeTestServices.Bundle, Wall,
         new(id), centre.X, centre.Y, centre.Z, 0, 0, 0, 1, WallFixture.Values(size.X, size.Y, size.Z));
 
-    private static ComposedPlacement PutDown(PartId part, Vector3 target, IWorkshopInstance[] placed, float raised = 0f,
-        InstanceParameterCollection? parameters = null)
+    private static PartRegistry Registry()
     {
         var registry = new PartRegistry(RuntimeTestServices.Core.Presentation, RuntimeTestServices.Bundle);
         registry.Load();
-        var placement = RuntimeTestServices.Placement;
-        var mover = new SnapMover(part, new(99), false, parameters);
-        var onto = Assert.NotNull(placement.Under(placed, mover.Body, target - Look * 20f, Look));
-        return placement.PutDown(registry.Definitions, placed, mover, onto, raised, Quaternion.Identity);
+        return registry;
+    }
+
+    private static PointedSurface Pointed(Vector3 target, IWorkshopInstance[] placed) =>
+        Assert.NotNull(RuntimeTestServices.Placement.Under(placed, new(99), target - Look * 20f, Look));
+
+    private static ComposedPlacement PutDown(PartId part, Vector3 target, IWorkshopInstance[] placed, float raised = 0f,
+        InstanceParameterCollection? parameters = null, PartRegistry? registry = null) =>
+        RuntimeTestServices.Placement.PutDown((registry ?? Registry()).Definitions, placed, new(part, new(99), false, parameters),
+            Pointed(target, placed), raised, Quaternion.Identity);
+
+    private static WorkshopGenericInstance Placed(PartId part, ulong id, ComposedPlacement at) => WorkshopInput.Generic(RuntimeTestServices.Bundle, part,
+        new(id), at.Position.X, at.Position.Y, at.Position.Z, at.Rotation.X, at.Rotation.Y, at.Rotation.Z, at.Rotation.W);
+
+    /// <summary>The words with which the game refuses a construction, or null when it takes it.</summary>
+    private static string? Refusal(params IWorkshopInstance[] parts)
+    {
+        try
+        {
+            WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle,
+                new(new(1), WorkshopCadenceSettings.Default(), new(parts)), new(1, 2));
+            return null;
+        }
+        catch (WorkshopEditRejectedException refused) { return refused.Message; }
     }
 
     /// <summary>failure: the ball is left at the height of a plane in the air, sinks into the Wall, or lands where the pointer is not.</summary>
@@ -85,9 +105,293 @@ public sealed class PutDownTests
         var made = PutDown(Ball, new(0f, 1f, 0f), placed, raised);
         Assert.InRange(made.Position.Y, 1f + Radius + raised - Touching, 1f + Radius + raised + .1f);
         var mover = new SnapMover(Ball, new(99), false);
-        var (onto, held) = RuntimeTestServices.Placement.Held(placed, mover, made.Position, made.Rotation);
-        var again = PutDown(Ball, onto, placed, held);
+        var (below, held) = RuntimeTestServices.Placement.Held(placed, mover, made.Position, made.Rotation);
+        var again = PutDown(Ball, below.Point, placed, held);
         Assert.InRange(again.Position.DistanceTo(made.Position), 0f, Touching);
+    }
+
+    /// <summary>Beside every part, a ball goes where the pointer is, and the game takes it there: on the bench when the pointer is on the
+    /// bench or on a side, and at the pointer's height or a little above it on a top. Every part stands on the bench's middle in turn,
+    /// with its plates, arms, wheels and doors as they are at the start of a Run. failure: the preview shows a place that the click then
+    /// refuses, or the ball climbs onto a part that the pointer is not on (a Basketball beside a 1 m part stands 1 m too high).</summary>
+    [Fact]
+    public void BesideEveryPartTheBallGoesWhereThePointerIsAndIsAccepted()
+    {
+        var registry = Registry();
+        var wrong = new List<string>();
+        foreach (var id in registry.Definitions.Keys)
+        {
+            var other = Placed(id, 1, PutDown(id, new(0f, Bench, 0f), [], registry: registry));
+            for (var x = -1.5f; x <= 1.5f; x += .3f)
+                for (var z = -1.5f; z <= 1.5f; z += .3f)
+                {
+                    var pointed = Pointed(new(x, Bench, z), [other]);
+                    var made = PutDown(Ball, new(x, Bench, z), [other], registry: registry);
+                    var foot = made.Position.Y - Radius;
+                    var onBench = MathF.Abs(foot - Bench) <= Touching;
+                    if (made.Refusal != PlacementRefusal.None) wrong.Add($"{id} at {x}, {z}: {made.Refusal}");
+                    else if (!onBench && (pointed.Owner == default || pointed.Face == PointedFace.Side || foot < pointed.Point.Y - Touching ||
+                        foot > pointed.Point.Y + 2f * Radius))
+                        wrong.Add($"{id} at {x}, {z}: pointer at {pointed.Point}, ball at {made.Position}");
+                    else if (Refusal(other, Placed(Ball, 2, made)) is { } words) wrong.Add($"{id} at {x}, {z}: {words}");
+                }
+        }
+        Assert.True(wrong.Count == 0, string.Join("\n", wrong));
+    }
+
+    /// <summary>Every part put down with the pointer on the middle of every other part gets a place, and the game takes it. failure: a
+    /// part in hand, or its moving piece, is shown inside the other and refused by the click.</summary>
+    [Fact]
+    public void EveryPartFindsAnAcceptedPlaceAtEveryOther()
+    {
+        var registry = Registry();
+        var wrong = new List<string>();
+        foreach (var support in registry.Definitions.Keys)
+        {
+            var other = Placed(support, 1, PutDown(support, new(0f, Bench, 0f), [], registry: registry));
+            var middle = SnapSockets.Pose(other).Position;
+            foreach (var id in registry.Definitions.Keys)
+            {
+                var made = PutDown(id, middle, [other], registry: registry);
+                if (made.Refusal != PlacementRefusal.None) wrong.Add($"{id} at {support}: {made.Refusal}");
+                else if (Refusal(other, Placed(id, 2, made)) is { } words) wrong.Add($"{id} at {support}, {made.Position}: {words}");
+            }
+        }
+        Assert.True(wrong.Count == 0, string.Join("\n", wrong));
+    }
+
+    /// <summary>With the pointer on the bare bench a part stays on the bench: beside a Bumper, beside a Pipe that lies there, and in a
+    /// 0.5 m slot between two walls 4 m high, too narrow for a ball of 0.68 m. failure: it stands on the Bumper, the Pipe or a wall.</summary>
+    [Fact]
+    public void APartPointedAtTheBareBenchNeverClimbs()
+    {
+        var registry = Registry();
+        WorkshopGenericInstance Other(string id) => Placed(new(id), 1, PutDown(new(id), new(0f, Bench, 0f), [], registry: registry));
+        var walls = new IWorkshopInstance[]
+        {
+            Block(1, new(-.35f, Bench + 2f, 0f), new(.4f, 4f, 1f)), // Its inner side is at x -0.15,
+            Block(2, new(.75f, Bench + 2f, 0f), new(.8f, 4f, 1f))   // and this one's at x 0.35.
+        };
+        var conveyor = new PartId("conveyor");
+        foreach (var (part, target, placed) in new[]
+        {
+            (Ball, new Vector3(0f, Bench, .33f), new IWorkshopInstance[] { Other("bumper") }),
+            (conveyor, new Vector3(0f, Bench, .8f), [Other("pipe")]),
+            (Ball, new Vector3(.1f, Bench, .3f), walls)
+        })
+        {
+            // The place is asked for at the bench itself, as if the player saw it past what stands there.
+            var bare = new PointedSurface(target, default, PointedFace.Top, Vector3.Back);
+            ComposedPlacement At(IWorkshopInstance[] bench) => RuntimeTestServices.Placement.PutDown(registry.Definitions, bench,
+                new(part, new(99), false), bare, 0f, Quaternion.Identity);
+            var (made, alone) = (At(placed), At([]));
+            Assert.Equal(PlacementRefusal.None, made.Refusal);
+            Assert.InRange(made.Position.Y, alone.Position.Y - Touching, alone.Position.Y + Touching);
+            // The way out is at most half the part and half the thing in its way.
+            Assert.InRange(made.Position.DistanceTo(alone.Position), 0f, 1.5f);
+        }
+    }
+
+    /// <summary>A Clear pipe 1 m long, lying along the bench, stands under the arch of a 90 degree bend. The arch's wall begins 1.62 m from
+    /// its middle, which is 0.09 m above the bench, and the pipe's highest corner is 0.5 m aside and 1.56 m up: 1.55 m from that middle.
+    /// 1.5 m further along the wall itself is in the way. failure: the bend counts as the solid box around it, and the pipe is pushed out
+    /// from under the arch; or it is put down through the wall.</summary>
+    [Fact]
+    public void APipeStandsUnderTheArchOfABend()
+    {
+        var registry = Registry();
+        var bend = Placed(new("pipe_bend_90"), 1, PutDown(new("pipe_bend_90"), new(0f, Bench, 0f), [], registry: registry));
+        var pipe = new SnapMover(new("pipe"), new(99), false, new InstanceParameterCollection([new(new ParameterId("length"), 1f)]));
+        ComposedPlacement At(float x, params IWorkshopInstance[] placed) => RuntimeTestServices.Placement.PutDown(registry.Definitions, placed, pipe,
+            new(new(x, Bench, 0f), default, PointedFace.Top, Vector3.Back), 0f, Quaternion.Identity);
+        var middle = SnapSockets.Pose(bend).Position.X - 1.7f;
+        Assert.InRange(At(middle, bend).Position.DistanceTo(At(middle).Position), 0f, Touching);
+        Assert.InRange(At(middle + 1.5f, bend).Position.DistanceTo(At(middle + 1.5f).Position), .1f, float.PositiveInfinity);
+    }
+
+    /// <summary>A hollow part that already stands close to another one, or through it, as the game allows for two fixed parts, moves one
+    /// grid step with the pointer or stays. failure: a small drag throws it out of the other part, metres aside.</summary>
+    [Fact]
+    public void ASmallDragOutOfACloseFitThrowsNothingAside()
+    {
+        var registry = Registry();
+        var (wrong, fitted) = (new List<string>(), 0);
+        foreach (var (part, beside) in new[]
+        {
+            ("pipe", "ball_detector"), ("funnel", "pipe"), ("pipe", "funnel"), ("pipe_bend_45", "pipe"), ("pipe_bend_90", "ball_detector"), ("pipe", "basket")
+        })
+        {
+            var other = Placed(new(beside), 1, PutDown(new(beside), new(0f, Bench, 0f), [], registry: registry));
+            for (var x = -1.8f; x <= 1.8f; x += .3f)
+                for (var z = -1.8f; z <= 1.8f; z += .3f)
+                {
+                    ComposedPlacement At(Vector3 point, params IWorkshopInstance[] placed) => RuntimeTestServices.Placement.PutDown(registry.Definitions, placed,
+                        new(new(part), new(99), false), new(point, default, PointedFace.Top, Vector3.Back), 0f, Quaternion.Identity);
+                    var alone = At(new(x, Bench, z));
+                    var standing = Placed(new(part), 99, alone);
+                    if (Refusal(other, standing) is not null) continue;
+                    fitted++;
+                    foreach (var step in new[] { Vector3.Left, Vector3.Right, Vector3.Forward, Vector3.Back })
+                    {
+                        var dragged = At(new Vector3(x, Bench, z) + step * .1f, other, standing);
+                        if (dragged.Snap is null && dragged.Position.DistanceTo(alone.Position) > .15f)
+                            wrong.Add($"{part} by {beside} from {alone.Position}: thrown to {dragged.Position}");
+                    }
+                }
+        }
+        Assert.True(wrong.Count == 0, string.Join("\n", wrong));
+        Assert.True(fitted > 100, $"{fitted} places fitted");
+    }
+
+    /// <summary>Pointed at a Basket's floor or at the inside of its back wall, a ball stands on that floor: the opening is 1.38 m wide,
+    /// twice the ball. failure: the ball lands on the bench in front of the Basket.</summary>
+    [Fact]
+    public void ABallPointedIntoABasketStandsInIt()
+    {
+        var registry = Registry();
+        var basket = Placed(new("basket"), 1, PutDown(new("basket"), new(0f, Bench, 0f), [], registry: registry));
+        // Further right, the near wall, 1 m high, hides the inside: the pointer is then on the Basket's outside.
+        foreach (var target in new Vector3[]
+        {
+            new(-.6f, Bench + .15f, -.4f), new(-.45f, Bench + .15f, -.4f), new(-.3f, Bench + .15f, -.4f),
+            new(-.6f, Bench + .4f, -.69f), new(-.3f, Bench + .4f, -.69f), new(-.1f, Bench + .4f, -.69f)
+        })
+        {
+            var made = PutDown(Ball, target, [basket], registry: registry);
+            Assert.Equal(PlacementRefusal.None, made.Refusal);
+            Assert.InRange(made.Position.X, -.36f, .36f);
+            Assert.InRange(made.Position.Z, -.36f, .36f);
+            Assert.InRange(made.Position.Y, Bench + Radius, Bench + Radius + .25f);
+        }
+    }
+
+    /// <summary>A 1 m post on a 1.2 m wide block leaves a rim 0.1 m wide. Pointed at the rim, a ball has no room on the block, and says
+    /// so. failure: it stands on the post, which the pointer is not on, or half inside it.</summary>
+    [Fact]
+    public void APartWithNoRoomOnTheTopPointedAtIsRefused()
+    {
+        var placed = new IWorkshopInstance[]
+        {
+            Block(1, new(0f, Bench + .5f, 0f), new(1.2f, 1f, 1.2f)), Block(2, new(0f, Bench + 1.5f, 0f), new(1f, 1f, 1f))
+        };
+        Assert.Equal(PlacementRefusal.NoRoom, PutDown(Ball, new(0f, Bench + 1f, .55f), placed).Refusal);
+    }
+
+    /// <summary>The quick check that stands before the exact one for two hollow shapes never contradicts it: over 2,700 poses of a pipe's
+    /// wall, a Funnel's cone and a bend's arc against each other, from far apart to deep inside each other. It leaves a close case open,
+    /// and settles more than half. failure: a part is put down through a thin wall and the game refuses it, or a free place counts as taken.</summary>
+    [Fact]
+    public void TheQuickCheckNeverContradictsTheExactOne()
+    {
+        var (geometry, placement) = (RuntimeTestServices.Core.Geometry, RuntimeTestServices.Placement);
+        var (x, y, z) = (System.Numerics.Vector3.UnitX, System.Numerics.Vector3.UnitY, System.Numerics.Vector3.UnitZ);
+        HollowPartner[] shapes =
+        [
+            new(ColliderShapeKind.Tube, default, x, y, z, .7f, .65f, 1.89f, 0f), new(ColliderShapeKind.Frustum, default, x, y, z, 1.35f, .05f, .9f, .7f),
+            new(ColliderShapeKind.Torus, default, x, y, z, 2.4f, .65f, .7f, MathF.PI / 4f)
+        ];
+        float[] reaches = [2.1f, 1.7f, 3.2f];
+        var random = new Random(24);
+        System.Numerics.Vector3 Any(float most) => new System.Numerics.Vector3(random.NextSingle() - .5f, random.NextSingle() - .5f, random.NextSingle() - .5f) * 2f * most;
+        var (wrong, apart, joined, open) = (new List<string>(), 0, 0, 0);
+        for (var hollow = 0; hollow < shapes.Length; hollow++)
+            for (var other = 0; other < shapes.Length; other++)
+                for (var i = 0; i < 300; i++)
+                {
+                    var turn = System.Numerics.Quaternion.Normalize(new(Any(1f), random.NextSingle() + .1f));
+                    System.Numerics.Vector3 Turned(System.Numerics.Vector3 axis) => System.Numerics.Vector3.Transform(axis, turn);
+                    var solid = shapes[hollow];
+                    var moved = shapes[other] with { Position = Any(reaches[hollow] * .8f), U0 = Turned(x), U1 = Turned(y), U2 = Turned(z) };
+                    var at = new Vector3(moved.Position.X, moved.Position.Y, moved.Position.Z);
+                    var (low, high) = ((at - Vector3.One * reaches[other]).Max(-Vector3.One * reaches[hollow]), (at + Vector3.One * reaches[other]).Min(Vector3.One * reaches[hollow]));
+                    var exact = geometry.HollowOverlaps(moved, new(solid.Shape, solid.Position, solid.U0, solid.U1, solid.U2, solid.Radius, solid.Hx, solid.Hy, solid.Hz),
+                        placement.ContactSlop * .5f);
+                    switch (placement.SurelyApart(moved, solid, low, high))
+                    {
+                        case null: open++; break;
+                        case true: apart++; if (exact) wrong.Add($"{moved} is said to be apart from {solid.Shape}"); break;
+                        case false: joined++; if (!exact) wrong.Add($"{moved} is said to be in {solid.Shape}"); break;
+                    }
+                }
+        Assert.True(wrong.Count == 0, $"{wrong.Count} wrong\n{string.Join("\n", wrong.Take(20))}");
+        Assert.True(apart > 100 && joined > 100 && open < apart + joined, $"{apart} apart, {joined} joined, {open} open");
+    }
+
+    /// <summary>With the pointer on the side of a Wall and every place before that side taken, a ball goes to the free bench behind the
+    /// Wall, 0.6 m from its foot. failure: "There is no room for this part here", with free bench close by.</summary>
+    [Fact]
+    public void APartGoesBehindWhenTheSidePointedAtIsFull()
+    {
+        var placed = new IWorkshopInstance[]
+        {
+            // Before the Wall, a block fills the bench up to its front edge.
+            Block(1, new(0f, Bench + 1f, 2f), new(6f, 2f, .2f)), Block(2, new(0f, Bench + .2f, 3.2f), new(8f, .4f, 2f))
+        };
+        var made = PutDown(Ball, new(0f, Bench + 1.5f, 2.1f), placed);
+        Assert.Equal(PlacementRefusal.None, made.Refusal);
+        Assert.InRange(made.Position.Y, Bench + Radius - Touching, Bench + Radius + Touching);
+        Assert.InRange(made.Position.DistanceTo(new(0f, Bench + Radius, 2f)), 0f, 1f);
+    }
+
+    /// <summary>The preview asks for a place on every frame. Architecture guard (spec-lesson-goal-hotfix section 9): among 30 parts one
+    /// place costs at most 100 exact tests of a solid against a hollow shape (about 0.02 ms each, so 2 ms), whatever part is in hand,
+    /// and at most 12 of two hollow shapes (about 1 ms each), one for each pair at the place pointed at; an unchanged pointer, part and
+    /// bench cost none at all.
+    /// failure: a held Pipe costs hundreds of them on every frame, and the page stands still.</summary>
+    [Fact]
+    public void AHeldPartCostsFewHollowTestsAmongThirtyParts()
+    {
+        var registry = Registry();
+        var geometry = new CountingGeometry(RuntimeTestServices.Core.Geometry);
+        var placement = new PlacementPose(geometry, RuntimeTestServices.Bundle);
+        IWorkshopInstance[] machine = [];
+        foreach (var id in registry.Definitions.Keys.Take(30))
+        {
+            var next = machine.Length + 1;
+            var made = PutDown(id, new(-6f + next % 7 * 2f, Bench, -3f + next % 5 * 1.5f), machine, registry: registry);
+            if (made.Refusal == PlacementRefusal.None) machine = [.. machine, Placed(id, (ulong)next, made)];
+        }
+        Assert.True(machine.Length >= 25, $"{machine.Length} parts on the bench");
+        var dearest = (Tests: 0, Where: "");
+        foreach (var id in new[] { "pipe", "pipe_bend_45", "pipe_bend_90", "funnel", "cannon", "ball" })
+            for (var x = -6f; x <= 6f; x += .5f)
+                for (var z = -3f; z <= 3f; z += .5f)
+                {
+                    var target = new Vector3(x, Bench, z);
+                    geometry.CountAgain();
+                    var pointed = Assert.NotNull(placement.Under(machine, new(99), target - Look * 20f, Look));
+                    var mover = new SnapMover(new(id), new(99), false);
+                    var made = placement.PutDown(registry.Definitions, machine, mover, pointed, 0f, Quaternion.Identity);
+                    if (geometry.HollowTests > dearest.Tests) dearest = (geometry.HollowTests, $"{id} at {target}");
+                    Assert.True(geometry.HollowPairs <= 12, $"{id} at {target}: {geometry.HollowPairs} hollow pairs");
+                    geometry.CountAgain();
+                    Assert.Equal(made, placement.PutDown(registry.Definitions, machine, mover, pointed, 0f, Quaternion.Identity));
+                    Assert.Equal(0, geometry.HollowTests);
+                }
+        Assert.True(dearest.Tests <= 100, $"{dearest.Where}: {dearest.Tests} hollow tests");
+    }
+
+    /// <summary>The production geometry, with its dearest question counted.</summary>
+    private sealed class CountingGeometry(ICoreGeometry real) : ICoreGeometry
+    {
+        public int HollowTests { get; private set; }
+        /// <summary>Those between two hollow shapes.</summary>
+        public int HollowPairs { get; private set; }
+        public void CountAgain() => (HollowTests, HollowPairs) = (0, 0);
+        public float PlacementSlop => real.PlacementSlop;
+        public float HollowReach(HollowSolidDeclaration declaration) => real.HollowReach(declaration);
+        public System.Numerics.Vector3 HollowSupportNear(HollowSolidDeclaration declaration, System.Numerics.Vector3 direction, System.Numerics.Vector3 near) =>
+            real.HollowSupportNear(declaration, direction, near);
+        public bool HollowOverlaps(HollowPartner partner, HollowSolidDeclaration declaration, float slop)
+        {
+            HollowTests++;
+            if (partner.Shape is ColliderShapeKind.Tube or ColliderShapeKind.Torus or ColliderShapeKind.Frustum) HollowPairs++;
+            return real.HollowOverlaps(partner, declaration, slop);
+        }
+        public float SurfaceDistance(HollowPartner partner, System.Numerics.Vector3 point, out System.Numerics.Vector3 surface,
+            out System.Numerics.Vector3 outward) => real.SurfaceDistance(partner, point, out surface, out outward);
+        public System.Numerics.Vector3[] EvaluateRope(System.Numerics.Vector3 from, System.Numerics.Vector3 destination, float maximum, RopeState state) =>
+            real.EvaluateRope(from, destination, maximum, state);
     }
 
     /// <summary>A pointer ray that does not look down meets no bench. failure: a part is put down far behind the player.</summary>

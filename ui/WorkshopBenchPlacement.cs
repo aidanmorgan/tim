@@ -24,6 +24,7 @@ public static class WorkshopBenchPlacement
         PlacementRefusal.SnapOutsideBench => "Placement rejected: joining the other part there would take this part outside the bench.",
         PlacementRefusal.RestOutsideBench => "Placement rejected: resting there would lift the part outside the bench.",
         PlacementRefusal.IntoPart => "Placement rejected: resting there would push the part into another part.",
+        PlacementRefusal.NoRoom => "There is no room for this part here. Point at a free place, or move something first.",
         _ => throw new ArgumentOutOfRangeException(nameof(refusal), refusal, "Only a refused pose has a refusal message.")
     };
 

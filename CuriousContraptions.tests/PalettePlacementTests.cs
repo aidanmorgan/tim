@@ -5774,6 +5774,87 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
         finally { Release(scene); }
     }
 
+    /// <summary>A Basketball whose foot is hidden behind a block, seen by the player, moves with a small drag and no further; once the
+    /// pointer has left the block, the block's top is a place like any other. failure: the ball jumps onto the block, 0.9 m away, at
+    /// the first movement, or can never be put on the block.</summary>
+    [Fact]
+    public void ASmallDragOfAPartBehindABlockDoesNotJump()
+    {
+        var ball = new PartId("ball");
+        var (scene, _) = BenchScene(ball, PlacementAnswer.Applied);
+        try
+        {
+            const float top = .54f;
+            var block = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("wall"), new(50), .4f, (top - .46f) / 2f, -.3f, 0, 0, 0, 1,
+                WallFixture.Values(1f, top + .46f, .4f));
+            var behind = WorkshopInput.Generic(RuntimeTestServices.Bundle, ball, new(51), 0f, BallStanding, -1f, 0, 0, 0, 1);
+            Install(scene, scene.World.Construction with { Instances = new(block, behind) });
+            var part = scene.World.Parts.Single(part => part.PartId == ball);
+            var camera = Assert.Single(Descendants<Camera3D>(scene));
+            Assert.Empty(Select(scene, part));
+            var grabbed = camera.UnprojectPosition(part.GlobalPosition);
+            var foot = camera.UnprojectPosition(part.Position with { Y = BenchMiddle.Y });
+            void MoveTo(Vector2 screen)
+            {
+                using var motion = new InputEventMouseMotion { Position = screen };
+                Assert.Empty(Input(scene, motion));
+            }
+
+            MoveTo(grabbed + new Vector2(8f, 0f)); // 8 pixels are 0.15 m at this distance.
+            Assert.InRange(part.Position.DistanceTo(new(0f, BallStanding, -1f)), 0f, .3f);
+            MoveTo(grabbed + camera.UnprojectPosition(new(-3f, BenchMiddle.Y, 1f)) - foot);
+            Assert.InRange(part.Position.DistanceTo(new(-3f, BallStanding, 1f)), 0f, .01f);
+            MoveTo(grabbed + camera.UnprojectPosition(new(.4f, top, -.3f)) - foot);
+            Assert.InRange(part.Position.DistanceTo(new(.4f, top + .34f, -.3f)), 0f, .01f);
+            Assert.Empty(EndGesture(scene, true));
+            Assert.Empty(godot.Errors.Drain());
+        }
+        finally { Release(scene); }
+    }
+
+    /// <summary>A click on the drawn plate of a Springboard, its moving piece, stands the Basketball on that plate, and the game takes
+    /// it. failure: the pointer passes through the plate and the ball lands on the bench 1.2 m behind it, or inside the plate.</summary>
+    [Fact]
+    public void AClickOnASpringboardsPlateStandsTheBallOnIt()
+    {
+        var (scene, _) = BenchScene(new("spring"), PlacementAnswer.Applied);
+        try
+        {
+            Assert.Empty(ClickBench(scene));
+            var drawn = Assert.NotNull(PlacementShadows.ArtworkBounds(Assert.Single(scene.World.Parts)));
+            var plate = drawn.GetCenter() with { Y = drawn.End.Y };
+            Choose(scene, new("ball"));
+            Assert.Empty(Click(scene, Assert.Single(Descendants<Camera3D>(scene)).UnprojectPosition(plate)));
+            var ball = scene.World.Parts.Single(part => part.PartId == new PartId("ball"));
+            Assert.InRange(ball.Position.DistanceTo(plate + Vector3.Up * .34f), 0f, GridMiss + .05f);
+            Assert.NotNull(WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, scene.World.Construction, new(1, 2)));
+            Assert.Empty(godot.Errors.Drain());
+        }
+        finally { Release(scene); }
+    }
+
+    /// <summary>A click on a placed part while its last change is still being checked says so. failure: the click does nothing and says
+    /// nothing, as if the part could not be selected.</summary>
+    [Fact]
+    public void AClickOnAPartDuringACheckSaysToWait()
+    {
+        var (scene, client) = BenchScene(new("ball"), PlacementAnswer.Applied);
+        try
+        {
+            Assert.Empty(ClickBench(scene));
+            var ball = Assert.Single(scene.World.Parts);
+            Assert.Empty(Select(scene, ball));
+            Assert.Empty(EndGesture(scene, false));
+            client.Answer = PlacementAnswer.Pending;
+            Action(scene, "↑");
+            Assert.Empty(Click(scene, Assert.Single(Descendants<Camera3D>(scene)).UnprojectPosition(ball.GlobalPosition)));
+            var notice = Assert.Single(Descendants<PanelContainer>(scene), panel => panel.Name == "Refusal");
+            Assert.True(notice.Visible);
+            Assert.Contains("still being checked", Assert.Single(Descendants<Label>(notice)).Text, StringComparison.Ordinal);
+        }
+        finally { Release(scene); }
+    }
+
     /// <summary>A finger does not move over the screen before it taps. On a phone (412 x 915) a tap on the bench puts the part down there,
     /// a tap beside the bench says why in words that fit the screen, and a finger drags a placed part like a pointer.
     /// failure: the page waits for a movement first, or the words are cut off.</summary>

@@ -2,6 +2,7 @@ using Godot;
 using CuriousContraptions.Abstractions;
 using CuriousContraptions.Gpu;
 using System;
+using System.Collections.Generic;
 using System.Linq;
 
 namespace CuriousContraptions;
@@ -272,12 +273,15 @@ public partial class Workshop
         if (_buildView)
             return WorkPoint(screen, (float)_depth.Value) is { } at && PlacementPose.Inside(at)
                 ? World.Placement.Compose(definitions, placed, mover, at, PreviewRotation()) : null;
-        return SurfaceUnder(mover, screen) is { } onto && Workbench.Over(onto)
-            ? World.Placement.PutDown(definitions, placed, mover, onto, (float)_placementRise.Value, PreviewRotation()) : null;
+        return SurfaceUnder(mover, screen) is { } pointed && Workbench.Over(pointed.Point)
+            ? World.Placement.PutDown(definitions, placed, mover, pointed, (float)_placementRise.Value, PreviewRotation()) : null;
     }
 
-    private Vector3? SurfaceUnder(SnapMover mover, Vector2 screen) => World.Placement.Under(World.Construction.Instances, mover.Body,
-        _camera.ProjectRayOrigin(screen), _camera.ProjectRayNormal(screen));
+    private PointedSurface? SurfaceUnder(SnapMover mover, Vector2 screen, HashSet<int>? hiding = null) =>
+        World.Placement.Under(World.Construction.Instances, mover.Body, _camera.ProjectRayOrigin(screen), _camera.ProjectRayNormal(screen), hiding);
+
+    /// <summary>What hid the grabbed part's foot when it was grabbed: the drag looks through it until the pointer leaves it.</summary>
+    private HashSet<int> _grabHiding = [];
 
     private SnapMover Mover(MachinePart part) => new(part.PartId, part.AuthoredId, part.Locked,
         World.CaptureParameters(part.PartId, part.AuthoredId, part.Dimensions));
@@ -289,8 +293,9 @@ public partial class Workshop
     {
         _pointerStart = part.Transform;
         _grabOffset = WorkPoint(screen, part.Position.Z) is { } grabbed ? part.Position - grabbed : Vector3.Zero;
-        var (onto, raised) = World.Placement.Held(World.Construction.Instances, Mover(part), part.Position, part.Quaternion);
-        (_grabScreen, _grabRise) = (_camera.UnprojectPosition(onto) - screen, new(raised));
+        var (below, raised) = World.Placement.Held(World.Construction.Instances, Mover(part), part.Position, part.Quaternion);
+        (_grabScreen, _grabRise) = (_camera.UnprojectPosition(below.Point) - screen, new(raised));
+        _grabHiding = World.Placement.Hiding(World.Construction.Instances, part.AuthoredId, _camera.ProjectRayOrigin(screen + _grabScreen), below.Point);
     }
 
     /// <summary>A dragged part follows the placing rule of the view: a new part put down at the pointer goes to the same place.</summary>
@@ -304,10 +309,12 @@ public partial class Workshop
             return;
         }
         var mover = Mover(part);
-        if (SurfaceUnder(mover, screen + _grabScreen) is not { } onto) return;
-        var pose = World.Placement.PutDown(World.Registry.Definitions, World.Construction.Instances, mover, onto, (float)_grabRise.Value,
+        if (SurfaceUnder(mover, screen + _grabScreen, _grabHiding) is not { } pointed) return;
+        var pose = World.Placement.PutDown(World.Registry.Definitions, World.Construction.Instances, mover, pointed, (float)_grabRise.Value,
             _pointerStart.Basis.GetRotationQuaternion());
-        if (pose.Refusal != PlacementRefusal.None) return;
+        // A part with no room here stays at its last place and says why until the pointer finds one.
+        _refusal.Visible = false;
+        if (pose.Refusal != PlacementRefusal.None) { Refuse(WorkshopBenchPlacement.RefusalMessage(pose.Refusal)); return; }
         part.Transform = pose.Snap is null ? _pointerStart with { Origin = pose.Position } : new(new Basis(pose.Rotation), pose.Position);
     }
 

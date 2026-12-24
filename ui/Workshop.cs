@@ -558,7 +558,8 @@ public partial class Workshop : Node3D
         {
             if (!mouse.Pressed) _dragging = _lifting = false;
             else if (CanEdit) Click(mouse.Position);
-            else if (_tool is not null && _gpuPending) Refuse("The last change is still being checked. Click again in a moment.");
+            else if (_gpuPending && !_inRun && (_tool is not null || Pick(mouse.Position) is not null))
+                Refuse("The last change is still being checked. Click again in a moment.");
             else if (_inRun && !_gpuPending) Select(Pick(mouse.Position));
         }
     }

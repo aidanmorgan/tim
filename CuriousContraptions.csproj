@@ -43,6 +43,7 @@
         <Compile Include="engine/WorkshopResources.cs" />
         <Compile Include="engine/SnapSockets.cs" />
         <Compile Include="engine/PlacementPose.cs" />
+        <Compile Include="engine/PlacementPutDown.cs" />
         <Compile Include="engine/Workbench.cs" />
         <Compile Include="engine/IResizablePart.cs" />
         <Compile Include="ui/Workshop.cs" />
