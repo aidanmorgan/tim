@@ -1073,8 +1073,11 @@ public sealed class WorkshopPhysicsLawTests
         // A source's declared capacity and its committed read, which hold the one empty test (Multi-Domain §1, empty source;
         // engine-drive-source-settlement), read by every source alike.
         "ElectricalSourceCapacityOffset", "ElectricalSourceRead",
-        // ENGINE-SUPPLY-DEMAND D4: the closed payment kind every source carries (Store or Unlimited), its route table and record field.
+        // ENGINE-SUPPLY-DEMAND D4: the closed payment kind every source carries (Store, Unlimited or Shaft), its route table and field.
         "ElectricalSourcePayment", "ElectricalSourcePayments", "ElectricalSourcePaymentRoute", "ElectricalSourcePaymentOffset",
+        // ENGINE-SUPPLY-SHAFT-SOURCE S1: a shaft-paid source's record fields: its shaft's hinge and ratings, and its collected work.
+        "ElectricalSourceShaftCoordinateOffset", "ElectricalSourceShaftTorqueOffset", "ElectricalSourceShaftCutInOffset",
+        "ElectricalSourceShaftEfficiencyOffset", "ElectricalSourceShaftCollectedOffset",
         // The device's and transport's reads of the committed world: the electrical domain's table, the signal network's Timer
         // node table (Sensors §2) and the declared joint-ratio rows, read to compose a tick's inputs; none names a part.
         "ReadElectrical", "PhysicsElectricalRead", "PhysicsTimerRead", "ReadMechanicalTransmission"];

@@ -736,6 +736,60 @@ public sealed class BundleValidatorTests
             { Bindings = unlimited.Presentation.Bindings.Where(binding => binding.Driver != PresentationDriver.CommittedCharge).ToArray() } }));
     }
 
+    // ENGINE-SUPPLY-SHAFT-SOURCE S5, S6: a source its shaft pays names five of its own typed parameters and one of its own hinges. Each
+    // out-of-domain rating, repeated or missing parameter, missing or sliding coordinate and charge binding is refused at its field
+    // (failures: a generator that creates energy, never brakes, brakes nothing, or shows a charge it does not hold); control, the
+    // Motor's hinge without its drive carrying a valid shaft source. Its ratings are fixed at build, its enable is the run-controlled lane.
+    [Fact]
+    public void AShaftSourceNamesFiveTypedParametersAndOneOfItsHinges()
+    {
+        ParameterDescriptor[] parameters =
+        [
+            new("rating", ParameterUnit.Watt, ParameterKind.Real, 1f, 200f, 60f, []),
+            new("brake", ParameterUnit.NewtonMetre, ParameterKind.Real, .1f, 100f, 10f, []),
+            new("cut_in", ParameterUnit.RadianPerSecond, ParameterKind.Real, .1f, 20f, 1f, []),
+            new("efficiency", ParameterUnit.None, ParameterKind.Real, .1f, 1f, .8f, []),
+            new("enabled", ParameterUnit.None, ParameterKind.Choice, 0f, 1f, 1f, ["Disabled", "Enabled"], RunEdit: ParameterRunEdit.RunControl)
+        ];
+        var shaft = new SupplySourceShaftDescriptor(new(CoordinateKind.Revolute, 0), new("rating"), new("brake"), new("cut_in"), new("efficiency"), new("enabled"));
+        var motor = Bundle.BundleSchema.Read(BundleGenerator.Generate(new CuriousContraptions.Bundle.BundleServices(), TestRepository.Root).Json!)
+            .Elements.Single(entry => entry.Metadata.Id == "motor");
+        var charge = motor.Presentation.Bindings[0] with { Driver = PresentationDriver.CommittedCharge, Actuator = null, SupplyNode = new("source") };
+        Bundle.BundleEntry Generator(IReadOnlyList<ParameterDescriptor> declared, SupplySourceShaftDescriptor payment) => motor with
+        {
+            Metadata = motor.Metadata with { Parameters = declared },
+            Mechanical = motor.Mechanical! with { Hinges = [motor.Mechanical.Hinges[0] with { Drive = null }] },
+            Electrical = new(new SupplyGraphDescriptor([new SupplySourceDescriptor(new("source"), payment)], [],
+                [new(new PortId("Supply"), new(new("source"), SupplyTerminal.Output))])),
+            Ports = [new(new PortId("Supply"), SimulationDomain.Electrical, PortDirection.Output, PortRole.Supply, new("Supply"), null, new(.55f, 0f, 0f), Vector3.UnitX)],
+            Presentation = motor.Presentation with { Bindings = [] }
+        };
+        ParameterDescriptor[] With(string key, Func<ParameterDescriptor, ParameterDescriptor> change) =>
+            [.. parameters.Select(parameter => parameter.Key == key ? change(parameter) : parameter)];
+        void Refused(string field, Bundle.BundleEntry entry) => Assert.Contains(Bundle.BundleValidator.Validate([new("Generator", entry)]),
+            error => error.Detail.Contains(field, StringComparison.Ordinal));
+
+        var valid = Generator(parameters, shaft);
+        Assert.Empty(Bundle.BundleValidator.Validate([new("Generator", valid)]));
+        Refused("Shaft.Efficiency", Generator(With("efficiency", p => p with { Minimum = 0f }), shaft));
+        Refused("Store.Domain", Generator(With("efficiency", p => p with { Maximum = 1.5f }), shaft));
+        Refused("Store.Domain", Generator(With("brake", p => p with { Minimum = 0f }), shaft));
+        Refused("Store.Domain", Generator(With("cut_in", p => p with { Minimum = 0f }), shaft));
+        Refused("Store.Domain", Generator(With("cut_in", p => p with { Unit = ParameterUnit.NewtonMetre }), shaft));
+        // Admission refuses a cut-in above the angular speed clamp, so a range that reaches past it is refused before a part can be placed.
+        Refused("Shaft.CutInSpeed", Generator(With("cut_in", p => p with { Maximum = 129f }), shaft));
+        Assert.Empty(Bundle.BundleValidator.Validate([new("Generator", Generator(With("cut_in", p => p with { Maximum = 128f }), shaft))]));
+        Refused("Store.Parameters", Generator(parameters, shaft with { CutInSpeed = new("brake") }));
+        Refused("Store.Reference", Generator(parameters, shaft with { MaxTorque = new("missing") }));
+        Refused("Shaft.Coordinate", Generator(parameters, shaft with { Coordinate = new(CoordinateKind.Revolute, 1) }));
+        Refused("Shaft.Coordinate", Generator(parameters, shaft with { Coordinate = new(CoordinateKind.Prismatic, 0) }));
+        Refused("Presentation.Charge", valid with { Presentation = valid.Presentation with { Bindings = [charge] } });
+        Assert.Equal([RunControlLane.SourceEnable], Bundle.RunControlBindings.Lanes(valid, "enabled"));
+        foreach (var rating in new[] { "rating", "brake", "cut_in", "efficiency" })
+            Assert.True(Bundle.RunControlBindings.IsBoundToNonLane(valid, rating), rating);
+        Assert.False(Bundle.RunControlBindings.IsBoundToNonLane(valid, "enabled"));
+    }
+
     // engine-run-control-table: a RunControl parameter binds exactly one run-controllable lane, found by the one generic resolver
     // (a Source store's enable state is the SourceEnable lane). A RunControl parameter bound to no lane, such as the store's capacity or
     // the enable of a part without a store, is refused. Several bindings: ADriveTargetRunControlBindsOneLaneOnAPartWithExactlyOneDrivenHinge.

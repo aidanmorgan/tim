@@ -13,10 +13,15 @@ public readonly record struct ElectricalSourceRead(ElectricalSourceId Id, GpuBod
 {
     public Joules Remaining => new(Balance.Display);
 
+    /// <summary>A shaft-paid source's collected work (S2): what its shaft has paid for and its consumers have not yet drawn, at most its
+    /// power limit over one tick, which it offers in the next tick; 0 at admission and for every other payment kind.</summary>
+    public Joules ShaftCollected { get; init; }
+
     /// <summary>Whether the source can pay, by its payment kind's row (<see cref="ElectricalSourcePaymentRoute.Charged"/>): a
     /// store-paid source while its balance is at least its minimum payable work, 2⁻¹⁸ of its capacity (Multi-Domain §1, empty source);
-    /// an unlimited source always. A source that is not charged closes no route, offers nothing and reads unavailable.</summary>
-    public bool Charged => ElectricalSourcePayments.Of(Payment).Charged(Balance, Capacity.Value);
+    /// a shaft-paid source while it holds collected work (S3); an unlimited source always. A source that is not charged
+    /// closes no route, offers nothing and reads unavailable.</summary>
+    public bool Charged => ElectricalSourcePayments.Of(Payment).Charged(Balance, Capacity.Value, ShaftCollected.Value);
 
     public bool Available => Enabled == ElectricalEnable.Enabled && Charged;
 
@@ -28,6 +33,9 @@ public readonly record struct ElectricalSourceRead(ElectricalSourceId Id, GpuBod
             throw new ArgumentException("Invalid electrical source capacity.");
         Balance.Validate(Capacity.Value);
         Debit.Validate(float.MaxValue);
+        ShaftCollected.Validate(float.MaxValue);
+        if (!ElectricalSourcePayments.Of(Payment).PaidByShaft && ShaftCollected.Value != 0f)
+            throw new ArgumentException("Only a shaft-paid source carries collected work.");
     }
 }
 
@@ -60,7 +68,7 @@ public readonly struct PhysicsElectricalRead
         for (var i = 0; i < Count; i++)
             if (this[i].Id != other[i].Id || this[i].Owner != other[i].Owner || this[i].Enabled != other[i].Enabled || this[i].Payment != other[i].Payment ||
                 this[i].Balance != other[i].Balance || this[i].Transactions != other[i].Transactions || !this[i].Debit.HasSameBits(other[i].Debit) ||
-                !this[i].Capacity.HasSameBits(other[i].Capacity)) return false;
+                !this[i].Capacity.HasSameBits(other[i].Capacity) || !this[i].ShaftCollected.HasSameBits(other[i].ShaftCollected)) return false;
         return true;
     }
 }

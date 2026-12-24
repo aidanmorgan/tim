@@ -97,7 +97,7 @@ Every bar, rail, post, guide and the eye has a collider (owner rule, visible = s
 
 Counts: 6 present, 2 present-untested, 0 narrower, 0 missing.
 
-**Considered and not used.** A hinged door needs a hinge child on a dynamic root, which the compiler accepts generically (`engine/gpu/WorkshopPhysicsCompiler.cs:245`–`:255`) but no package or test uses; the dynamic-support hinge belongs to ENGINE-JOINT-KINDS (owner decision 3a). A door commanded during a Run needs a hold on its revolute coordinate released by a physical request, or a revolute position drive, both *missing* and both ENGINE-JOINT-KINDS' (holds on a coordinate and their release; engine-stories-index C2; `ENGINE-ASSEMBLY-JOINTS`' commanded release removes only a connection or attachment, C33). Neither is required by the row.
+**Considered and not used.** A hinged door needs a hinge child on a dynamic root, which the compiler accepts generically (`engine/gpu/WorkshopPhysicsCompiler.cs:246`–`:256`) but no package or test uses; the dynamic-support hinge belongs to ENGINE-JOINT-KINDS (owner decision 3a). A door commanded during a Run needs a hold on its revolute coordinate released by a physical request, or a revolute position drive, both *missing* and both ENGINE-JOINT-KINDS' (holds on a coordinate and their release; engine-stories-index C2; `ENGINE-ASSEMBLY-JOINTS`' commanded release removes only a connection or attachment, C33). Neither is required by the row.
 
 **Element dependencies.** None undelivered: Rope anchor, Pulley, Weight and the balls are delivered.
 

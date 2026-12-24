@@ -104,6 +104,7 @@ internal sealed partial class WorkshopPhysicsEngine
         ContactObservations.AccumulateWindows(_rowTable, _rowPasses.Impulse, _bodyPool);
         CouplingRowAssembly.AccumulateWindows(_rowTable, _rowPasses.Impulse, _transmissions);
         CommitRowLedger(world, _rowLayout, _rowTickSubstep, dt);
+        CollectShaftWork(world, _rowLayout);
         WriteRowImpulses();
     }
 
@@ -249,7 +250,8 @@ internal sealed partial class WorkshopPhysicsEngine
 
     /// <summary>The row substep's prologue, its one order (Physics Core §4 steps 1–3): L2S (the servo commands, the bodies' substep-start
     /// velocities, the body loads: guides, membranes, gravity and drag, then the airflow step
-    /// (<see cref="RowAirflowStep"/>), which writes the rotary captures' row-source records and the shaft inputs), L3 on the
+    /// (<see cref="RowAirflowStep"/>), which writes the rotary captures' row-source records and the jets' shaft inputs, then the
+    /// shaft-paid supply sources' shaft inputs (<see cref="AddShaftSourceInputs"/>)), L3 on the
     /// substep-start poses (collider refresh, broadphase, narrowphase) and L4's row and body tables, with L3's counters for the diagnostics read.</summary>
     private void PrepareRowSubstep(ReadOnlySpan<byte> world, PhysicsWorldLayout layout, float dt, RowTable table, RowBodyTable bodies)
     {
@@ -266,6 +268,7 @@ internal sealed partial class WorkshopPhysicsEngine
         _rowSourceRecords.Clear();
         _rowSourceConsumers.Clear();
         RowAirflowStep(world, layout, _rowInputs, dt);
+        AddShaftSourceInputs(world, layout);
         Spatial.Sync();
         _contactWorkReleases.BeginSubstep(_rowTickSubstep);
         Spatial.Pairs(_candidatePairs);

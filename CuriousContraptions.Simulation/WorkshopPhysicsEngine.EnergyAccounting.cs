@@ -52,13 +52,16 @@ internal sealed partial class WorkshopPhysicsEngine
 
     /// <summary>A debit of <paramref name="work"/> on the source at <paramref name="offset"/>, by its payment row
     /// (<see cref="ElectricalSourcePaymentRoute.Paid"/>): a store-paid source pays up to its balance and its balance falls by what it
-    /// paid; an unlimited source pays all of it and keeps its balance. Either records what it paid as its debit. Returns the work paid.</summary>
+    /// paid; a shaft-paid source pays up to its collected work, which falls by what it paid; an unlimited source pays all of it and
+    /// keeps its balance. Each records what it paid as its debit. Returns the work paid.</summary>
     private static float SourcePayment(Span<byte> world, int offset, float work)
     {
         var route = SourceRoute(world, offset);
         var balance = SourceBalance(world, offset);
-        var paid = route.Paid(balance, work);
+        var collected = ReadF32(world, offset + PhysicsGpuAbi.ElectricalSourceShaftCollectedOffset);
+        var paid = route.Paid(balance, work, collected);
         if (paid == 0) return 0f;
+        if (route.PaidByShaft) WriteF32(world, offset + PhysicsGpuAbi.ElectricalSourceShaftCollectedOffset, collected - paid);
         if (route.HoldsBalance)
             WriteBalance(world, offset + PhysicsGpuAbi.ElectricalSourceRemainingOffset,
                 offset + PhysicsGpuAbi.ElectricalSourceRemainderOffset, balance.Debit(paid));

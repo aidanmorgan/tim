@@ -36,7 +36,7 @@ Families ([element map row](../general-engine-element-map.md); [binding](../../c
 
 | # | Capability | Mark | Symbol | Exercising test |
 | --- | --- | --- | --- | --- |
-| 1 | Declared finite source store from typed parameters | present | `elements/Battery/BatteryElementDeclaration.cs:71`; `ElectricalSourceValues.cs:12`–`:17` | `ElectricalSupplyTests.SourceDeclarationAdmitsFiniteEnergyIndependentlyOfProductCapacity` (`ElectricalSupplyTests.cs:294`) |
+| 1 | Declared finite source store from typed parameters | present | `elements/Battery/BatteryElementDeclaration.cs:71`; `ElectricalSourceValues.cs:14`–`:22` | `ElectricalSupplyTests.SourceDeclarationAdmitsFiniteEnergyIndependentlyOfProductCapacity` (`ElectricalSupplyTests.cs:294`) |
 | 2 | Proportional sharing within one phase allowance; never more than the initial store | present | `ElectricalSupply.Reserve`, `engine/gpu/ElectricalSupply.cs:11` | `ElectricalSupplyTests.UnequalDemandSharesProportionallyAndFullLoadReceivesNothing` (`:207`); `RepeatedAllocationCannotOverfillOrSpendMoreThanInitialSource` (`:269`) |
 | 3 | Unavailable or exhausted source leaves consumers unpowered | present | `engine/gpu/SupplyRoute.cs:77` | `ComposableSupplyRoutingTests.SourceUnavailableLeavesConsumersUnpowered` (`ComposableSupplyRoutingTests.cs:191`); `DirectRouteVsComposedRouteFiniteEnergyParity` (`:157`, an initially empty battery) |
 | 4 | Run-time enable through the run-control lane | present | `ParameterRunEdit.RunControl`, `CuriousContraptions.Abstractions/ParameterDescriptor.cs:44` | `MotorTests.EnablingTheBatteryDuringRunSpinsTheMotorUpFromRestAndLightsItsLamp` (`MotorTests.cs:361`) |

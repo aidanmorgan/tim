@@ -3,6 +3,7 @@ using CuriousContraptions.Abstractions;
 using System;
 using System.Collections.Frozen;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using System.Numerics;
 using CuriousContraptions.Abstractions.Mechanical;
@@ -532,7 +533,8 @@ public static partial class WorkshopPhysicsCompiler
         {
             foreach (var owner in construction.Instances.OfType<WorkshopGenericInstance>())
                 foreach (var source in (DeclaredPhysics.Of(owner.PartId).Electrical?.SupplyGraph.Nodes ?? []).OfType<SupplySourceDescriptor>())
-                    electricalSources.Add(ElectricalSourceFor(identities[owner.Id].Supply[source.Id].Source, owner.Id, source.Payment, owner.Parameters));
+                    electricalSources.Add(ElectricalSourceFor(identities[owner.Id].Supply[source.Id].Source, owner.Id, source.Payment, owner.Parameters,
+                        identities[owner.Id].Hinges));
         }
 
         private void CompileContactTriggers()
@@ -677,10 +679,11 @@ public static partial class WorkshopPhysicsCompiler
     }
 
     /// <summary>The source a declared Source compiles for one owner, from its own payment parameters as f32 (D4). A store-paid source
-    /// has its store's capacity and an initial energy of capacity × initial charge; an unlimited source has neither. The enable state
-    /// is the Choice index, 0 Disabled and 1 Enabled.</summary>
+    /// has its store's capacity and an initial energy of capacity × initial charge; an unlimited source has neither; a shaft-paid
+    /// source has neither and its shaft: the owner's compiled hinge its coordinate names (<paramref name="hinges"/>) and its torque,
+    /// cut-in and efficiency (S1). The enable state is the Choice index, 0 Disabled and 1 Enabled.</summary>
     internal static ElectricalSourceDeclaration ElectricalSourceFor(ElectricalSourceId identity, GpuBodyId owner, SupplySourcePayment payment,
-        InstanceParameterCollection parameters)
+        InstanceParameterCollection parameters, ImmutableArray<CompiledHingeIdentities> hinges)
     {
         var enabled = parameters[payment.Enable] switch
         {
@@ -694,6 +697,13 @@ public static partial class WorkshopPhysicsCompiler
                 parameters[store.InitialCharge], enabled, ElectricalSourcePayment.Store),
             SupplySourceUnlimitedDescriptor => new(identity, owner, new(0f), new(parameters[payment.PowerLimit]), 0f, enabled,
                 ElectricalSourcePayment.Unlimited),
+            SupplySourceShaftDescriptor shaft when shaft.Coordinate.Kind == CoordinateKind.Revolute &&
+                shaft.Coordinate.Index >= 0 && shaft.Coordinate.Index < hinges.Length =>
+                new(identity, owner, new(0f), new(parameters[payment.PowerLimit]), 0f, enabled, ElectricalSourcePayment.Shaft)
+                {
+                    Shaft = new(hinges[shaft.Coordinate.Index].Joint, parameters[shaft.MaxTorque], parameters[shaft.CutInSpeed],
+                        parameters[shaft.Efficiency])
+                },
             _ => throw new ArgumentException("Undefined declared source payment.")
         };
     }

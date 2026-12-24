@@ -987,6 +987,11 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
     - `delivery-batches.md:379`.
     - `EL-241:24` cites `PoweredGateElementDeclaration.cs:94`, past the end of the file, for a 20 W rating the declaration does not state.
     - `epics.md:4785` cites `SceneGeometryExtractor.cs:103` for a defect list whose subject has gone.
+  - **Found when C3 merged main `e1de3ceb`, older than both slices** (citations into files ENGINE-SUPPLY-SHAFT-SOURCE moved, which already missed their subject at 9014464e and are left as they were):
+    - `WorkshopPhysicsCompiler.cs`: CAT-023:56, CAT-063:98, EL-066:113, EL-068:110, EL-082:88 and :108, EL-083:76 and :94, EL-084:75, EL-086:90 and :111, EL-087:84 and :105, EL-109:40, EL-111:97, EL-117:66, EL-167:25, EL-168:25, EL-170:76, EL-171:25, EL-215:73 and `vertical-delivery.md:189`.
+    - `SupplyBundleValidation.cs`: EL-018:43, EL-030:90, EL-167:38, :78, :79 and :145, RAD-09:35 and :64, RAD-15:69, :70 and :72, and TH-30:43.
+    - `WorkshopPhysicsEngine.cs`: EL-067:41, EL-192:68 and :139, RAD-22:70 and `architecture.md:95`.
+    - The story records in `epics.md` cite many moved lines; they are planning inputs, re-read when their story is planned.
   - **Dated records stay as written.** The readiness batch summaries declare themselves dated, so their text is not rewritten (run log E40). A current pointer goes only into a record's existing "Current pointers" note, if it has one.
 - **rationale:** new work queued by the coordinator on 24 December 2026, under owner delegation. It is not a deferred review finding, and C1 does not own it.
 - **destination:** a docs cleanup slice that corrects each claim against current code.

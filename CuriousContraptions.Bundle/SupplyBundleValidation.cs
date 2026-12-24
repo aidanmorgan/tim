@@ -146,17 +146,36 @@ internal static class SupplyBundleValidation
     }
 
     /// <summary>A source's payment parameters by its kind (D4): a store-paid source names four distinct parameters (capacity J,
-    /// power limit W, initial charge in [0, 1] and the enable Choice); an unlimited source names only its power limit and enable.</summary>
+    /// power limit W, initial charge in [0, 1] and the enable Choice); an unlimited source names only its power limit and enable; a
+    /// shaft-paid source names five (power limit W, maximum torque N·m and cut-in speed rad/s, each positive and the cut-in at most
+    /// <see cref="AngularVelocity.MaximumSpeed"/>, efficiency in (0, 1] and the enable Choice) and one of its package's revolute
+    /// coordinates (ENGINE-SUPPLY-SHAFT-SOURCE S5).</summary>
     private static void ValidatePayment(BundleEntry entry, SupplySourcePayment? payment, Action<string> refuse)
     {
         if (payment is null || !payment.TryGetKind(out _)) { refuse("Source.Payment"); return; }
-        var store = payment as SupplySourceStoreDescriptor;
-        ParameterId[] keys = store is null ? [payment.PowerLimit, payment.Enable] : [store.Capacity, store.PowerLimit, store.InitialCharge, store.Enable];
-        if (keys.Any(key => key == default) || keys.Distinct().Count() != keys.Length) refuse("Store.Parameters");
-        if (store is not null)
+        ParameterId[] keys = payment switch
         {
-            ValidateReal(entry, store.Capacity, ParameterUnit.Joule, true, refuse);
-            ValidateReal(entry, store.InitialCharge, ParameterUnit.None, false, refuse);
+            SupplySourceStoreDescriptor store => [store.Capacity, store.PowerLimit, store.InitialCharge, store.Enable],
+            SupplySourceShaftDescriptor shaft => [shaft.PowerLimit, shaft.MaxTorque, shaft.CutInSpeed, shaft.Efficiency, shaft.Enable],
+            _ => [payment.PowerLimit, payment.Enable],
+        };
+        if (keys.Any(key => key == default) || keys.Distinct().Count() != keys.Length) refuse("Store.Parameters");
+        if (payment is SupplySourceStoreDescriptor stored)
+        {
+            ValidateReal(entry, stored.Capacity, ParameterUnit.Joule, true, refuse);
+            ValidateReal(entry, stored.InitialCharge, ParameterUnit.None, false, refuse);
+        }
+        if (payment is SupplySourceShaftDescriptor paid)
+        {
+            ValidateReal(entry, paid.MaxTorque, ParameterUnit.NewtonMetre, true, refuse);
+            ValidateReal(entry, paid.CutInSpeed, ParameterUnit.RadianPerSecond, true, refuse);
+            ValidateReal(entry, paid.Efficiency, ParameterUnit.None, false, refuse);
+            var efficiency = entry.Metadata.Parameters.Where(parameter => parameter.Key == paid.Efficiency.Value).ToArray();
+            if (efficiency.Length == 1 && !(efficiency[0].Minimum > 0f)) refuse("Shaft.Efficiency");
+            var cutIn = entry.Metadata.Parameters.Where(parameter => parameter.Key == paid.CutInSpeed.Value).ToArray();
+            if (cutIn.Length == 1 && !(cutIn[0].Maximum <= AngularVelocity.MaximumSpeed)) refuse("Shaft.CutInSpeed");
+            if (paid.Coordinate.Kind != CoordinateKind.Revolute || paid.Coordinate.Index < 0 ||
+                paid.Coordinate.Index >= (entry.Mechanical?.Hinges.Count ?? 0)) refuse("Shaft.Coordinate");
         }
         ValidateReal(entry, payment.PowerLimit, ParameterUnit.Watt, true, refuse);
         var enable = entry.Metadata.Parameters.Where(parameter => parameter.Key == payment.Enable.Value).ToArray();

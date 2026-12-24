@@ -76,7 +76,8 @@ public static class RunControlBindings
         entry.Ports.Any(p => p.PositionBinding?.Parameter.Value == key);
 
     /// <summary>Whether <paramref name="key"/> is one of a source's payment parameters other than its enable: a store-paid source's
-    /// capacity, power limit or initial charge, or an unlimited source's power limit.</summary>
+    /// capacity, power limit or initial charge, an unlimited source's power limit, or a shaft-paid source's power limit, torque,
+    /// cut-in speed or efficiency.</summary>
     private static bool IsBoundToElectrical(ElectricalPayload? electrical, string key)
     {
         if (electrical is null) return false;
@@ -85,7 +86,9 @@ public static class RunControlBindings
             if (node is not CuriousContraptions.Abstractions.Electrical.SupplySourceDescriptor { Payment: var payment }) continue;
             if (payment.PowerLimit.Value == key ||
                 payment is CuriousContraptions.Abstractions.Electrical.SupplySourceStoreDescriptor store &&
-                (store.Capacity.Value == key || store.InitialCharge.Value == key))
+                (store.Capacity.Value == key || store.InitialCharge.Value == key) ||
+                payment is CuriousContraptions.Abstractions.Electrical.SupplySourceShaftDescriptor shaft &&
+                (shaft.MaxTorque.Value == key || shaft.CutInSpeed.Value == key || shaft.Efficiency.Value == key))
                 return true;
         }
         return false;
