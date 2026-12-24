@@ -1110,3 +1110,19 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **evidence:** no shipped part reaches it, because none has more than four airflow samples. The blind reviewer's probe of both passes with four samples is `AJetPastBothItsLimitsPassesTheRead`, in the review checkout only.
 - **destination:** the first slice that adds a part with more than four airflow samples; it checks a jet on a fully loaded source.
 - **status:** open.
+
+### A flat disc pressed into a narrower ring reads far too deep (blind review of `82ef1e1c`, 25 December 2026)
+
+- **source_spec:** `_bmad-output/implementation-artifacts/spec-play-faults-1.md` (Fault 1g).
+- **summary:** a flat cylinder pressed more than about 10 mm into a thin ring that is narrower than itself reads far too deep, and sideways: 12 mm into the Linear pusher's ring reads 115 mm.
+- **evidence:** `HollowContactQuery.CollideCylinderHollow`, the side test on the cylinder's axis. The reviewer's probe found it; no play is known to press two parts that deep into each other. The code is older than this lane's changes.
+- **destination:** commit 10 of lane `play-faults` (box and cylinder against hollow solids), directly after the slow-run change.
+- **status:** open.
+
+### A long bend that leans slightly on a wide flat face reads up to 9 mm too high (blind review of `82ef1e1c`, 25 December 2026)
+
+- **source_spec:** `_bmad-output/implementation-artifacts/spec-play-faults-1.md` (Fault 1g).
+- **summary:** a bend with a sweep of 120 degrees or more that leans 1 to 2 degrees on a wide flat face has its nearest contact up to 9 mm too high.
+- **evidence:** the reviewer's contact probe; no shipped part is known to reach it. The code is older than this lane's changes.
+- **destination:** commit 10 of lane `play-faults` (box and cylinder against hollow solids), directly after the slow-run change.
+- **status:** open.

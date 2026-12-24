@@ -146,12 +146,71 @@ deferred: []
 
 | Behaviour | Test |
 | :-- | :-- |
-| A ball, loose to tight, lying in or dropped into any catalogue part's hole costs at most 5,000 surface points a tick | `BallInHollowPartTests.ABallInAPartsHoleIsAskedAboutAtLittleCost` |
+| Finding what a chamber holds costs at most 5,000 surface points a tick, for a ball, loose to tight, lying in or dropped into the hole of any catalogue part with a chamber (today only the Toy cannon, which needs 80; one question that runs to its limit measures 16,384) | `BallInHollowPartTests.ABallInAChamberIsAskedAboutAtLittleCost` |
 | A level cannon fires a ball that lies wholly in its chamber, and refuses one that sticks 10 mm out | `BallInHollowPartTests.ALevelCannonFiresOnlyABallWhollyInItsChamber` |
 
 The points are counted by a counter that came with 1b, so the first test cannot run on the code before it; the table above is the proof that the fault was there.
 
+**What is settled and what is not.** The saves and the table are native measurements of machines that stand still. The repaired browser build is played on the commit that is published.
+
 **Open.** The stop itself remains until the slow-run change (1d) is published: a machine that is slow for another reason still ends its Run.
+
+## Fault 1g: an almost square load was called clear of a wall
+
+**What a player would see.** The Toy cannon fires a Weight into a pipe that stands in its way, or a pipe that stands almost upright is pushed as if it lay deep in the floor. Both were found by review and native tests, not in play.
+
+**Cause.** The support point of a tube or cone, its farthest point in a direction, needs the part of that direction that lies across its axis. That part was what is left of the direction without its axial part. For a direction a few millionths of a radian off the axis, what is left is mostly rounding, much of it along the axis. The support point then lay up to 0.3 m from where it belongs. The review found 317 of 8,156 shots of a Weight wrongly called clear at 1e-6 rad, and none when exactly square.
+
+**Repair.** The part across the axis is built from the solid's own X and Z (`HollowSolid.RadialUnit`), as it already was for a cylinder. Shots, containment, contacts and placement all take a hollow solid's support point from this one function. A contact with a cylinder's rim or face finds its direction across the axis by its own function, which was right. `HollowSolid.CurvedSupport`, which held the same mistake and had no caller, is deleted.
+
+**Tests.** All eight tube and cone rows failed before the repair at 1e-6 rad: the support point was 269 mm short, a contact 2 mm above the floor read 85 mm deep, and a wall 5 mm in the way was called clear. The cylinder and ring rows are controls and passed.
+
+| Behaviour | Test |
+| :-- | :-- |
+| From 0 to a milliradian off its axis, a solid's support point is its farthest material | `MaterialSweepTests.ASupportAlmostAlongTheAxisIsTheFarthestMaterial` |
+| An almost upright tube, cone or ring 2 mm above a floor or a box has its nearest contact there | `MaterialSweepTests.AnAlmostUprightHollowSolidTouchesAFloorWhereItIs` |
+| An almost square cylinder meets a tube's or cone's wall that stands in its way, and clears one 5 mm short of it | `MaterialSweepTests.AnAlmostSquareCylinderMeetsTheWallInItsWay` |
+
+## Fault 1h: a body that hangs out of a cannon was dear to find
+
+**What was wrong.** 1a to 1f made one pose dearer than it was: a Domino that hangs out of a raised barrel cost 1.1 to 1.2 ms a tick, where main cost 0.31 to 0.33. Asking what the chamber holds took 17,850 surface points a tick there, and 11,840 to 15,375 for a Weight that hangs out.
+
+**Causes.** They differ. The Domino rests on the barrel's wall, which also bounds the chamber, so what the two share is about 0.4 mm thick, and dividing the widest piece of the surface first comes to it late. The Weight's main solid was found after 5 points; the rest proved that its thin trim ring lies about 1 mm clear of the chamber, which nobody needs to know once the Weight is found.
+
+**Repair.** The division first spends 512 of its 16,384 points on the piece nearest the other solid, and then starts anew, widest first. A stopped question therefore still knows that it missed no overlap 10 mm deep. A region no longer asks about the other colliders of a body that it has found.
+
+| Behaviour | Test |
+| :-- | :-- |
+| Finding a Domino or a Weight that lies hanging out of a raised barrel takes at most 5,000 points a tick (now 1,230 and 35). All three rows failed before | `BallInHollowPartTests.ABodyThatHangsOutOfAChamberIsFoundAtLittleCost` |
+| A question stopped at its limit leaves out only a graze, and measures no more than its limit | `MaterialSweepTests.AQuestionStoppedAtItsLimitLeavesOutOnlyAGraze` |
+| A region finds exactly the bodies that a question about every collider finds | `SpatialQueryTests.BoxRegionAndPointQueriesReturnExactlyTheirReference` |
+
+**Open.** While a body slides in and is a fraction of a millimetre from the chamber, single ticks still take up to 38,000 points, as they did before: at most 6 of 480 ticks in 54 poses of a Domino and a Weight. The test does not cover those ticks.
+
+**Open: a Weight put 0.16 m through the breech of a level cannon can still stop a Run.** The bench accepts the pose. In Chrome on the build of `1768a3a0`, one of 11 Runs that began in it stopped with "Capacity" at 0.31 s, on a loaded Mac; four of the 11 had a battery and a clock wired to the cannon, two of these also a pipe before it. It was the first Run of its page. The machine then stands still until Reset, while the page goes on drawing 60 frames a second. On the live page five of five stopped. Only the lateness stop ends the Run. Main is dearer in this pose (native Debug, the same Mac, two processes of each build with four rounds each; the first round of each process is shown apart, because everything is used there for the first time):
+
+| Ticks | Main `727a140a` | With 1a to 1h |
+| :-- | :-- | :-- |
+| 1 to 40, mean, first round of a process | 23.0 and 24.4 ms | 14.1 and 24.6 ms |
+| 1 to 40, mean, later rounds | 11.0 to 13.2 ms | 1.8 to 3.7 ms |
+| 41 to 240, median, all rounds | 5.3 to 6.3 ms | 1.7 to 2.4 ms |
+| from 241, median, all rounds | 5.2 to 6.1 ms | 1.7 to 2.3 ms |
+
+Main falls 100 ms behind in all eight rounds, at tick 1 in the first ones and at tick 25 to 27 in the later ones. The new build falls that far behind in four of eight: in both first rounds, at ticks 1 and 6, and in two later ones, after single ticks of 163 and 202 ms. Its counted work is steady: 42,800 to 47,000 surface distances and 20 region points a tick. So the cause of the slow ticks is not shown. Two candidates: the load on the machine, and the cost of using something for the first time in a page's first Run. Owner: the next publication, which removes the lateness stop and finds out which of the two it is.
+
+## Open: what a Weight in a cannon costs
+
+A Weight that lies in a barrel is still dear. This change does not cure it. Medians in milliseconds a tick after the first two seconds (native Debug, the same Mac; two rounds of main and four of 1a to 1f, each after a first round that is not counted):
+
+| Pose | Main `727a140a` | With 1a to 1f |
+| :-- | :-- | :-- |
+| Weight, level barrel, at the breech | 10.9 to 17.2 | 1.6 to 2.1 |
+| Weight, 30 degrees, middle | 16.9 to 34.9 | 2.6 to 3.3 |
+| Weight, 30 degrees, mouth | 10.3 to 13.0 | 2.9 to 3.2 |
+| Weight, 60 degrees, mouth | 15.7 to 17.2 | 2.6 to 2.8 |
+| Weight in a Wound spring | 4.7 to 5.6 | 1.0 to 1.1 |
+
+With 1h the Domino costs 0.23 ms, and a Basketball in a level barrel 0.02 where it cost 0.04 to 0.05. The Weight poses keep their cost. The counts show it, not the times, which scatter with the load on the Mac (at 60 degrees 3.1 to 4.6 ms in the newest rounds): with 1h the chamber's question takes 30 to 35 surface points a tick in the four barrel poses above, and the contact query of the Weight's ring against the barrel takes 34,584 to 56,348 surface distances, exactly as many as before 1h. The change to that query (box and cylinder against hollow solids) comes directly after the slow-run change and takes these poses as its acceptance.
 
 ## Fault 1d: one pause ends a Run
 

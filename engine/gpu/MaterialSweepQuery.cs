@@ -9,13 +9,19 @@ namespace CuriousContraptions.Gpu;
 /// <summary>Continuous translation of actual material, including hollow surfaces and nested solids (Physics Core §3.3).
 /// A sphere is every point within its radius of its centre, so its pairs measure the other solid's distance from that centre. Every other
 /// pair divides one solid's surface: interval radii use analytic patch derivative bounds and the signed distance field's unit Lipschitz
-/// bound, and an interval is discarded only when every point is separated by the shared contact margin. The widest interval is divided
-/// first, so a search that stops at <see cref="PointLimit"/> points knows how deep an overlap it can have missed.</summary>
+/// bound, and an interval is discarded only when every point is separated by the shared contact margin. For its first
+/// <see cref="NearestPoints"/> points the interval nearest the other solid is divided first, which finds a thin overlap; a pair still
+/// open is divided anew, widest interval first, so a search that stops at <see cref="PointLimit"/> points knows how deep an overlap it
+/// can have missed.</summary>
 public sealed class MaterialSweepQuery
 {
     /// <summary>The most points one question measures. Proving a clearance takes more the nearer it is to the contact margin, without
     /// end; at this limit a question costs a few milliseconds.</summary>
     public const int PointLimit = 1 << 14;
+
+    /// <summary>How many of them a division spends nearest interval first, before it starts anew. An overlap 0.1 mm thick on a 1 m face
+    /// lies some 13 halvings of each side deep, two points each; the rest is for ways that turn out wrong.</summary>
+    public const int NearestPoints = 512;
 
     /// <summary>The overlap an <see cref="Overlaps"/> question may leave out when it reaches <see cref="PointLimit"/>: no point of the
     /// divided surface lies this deep in the other solid.</summary>
@@ -23,6 +29,9 @@ public sealed class MaterialSweepQuery
 
     private const int TimeSteps = 32;
     private const float GoldenSection = .618034f;
+
+    /// <summary>Which open interval a division takes next: the one whose parent's centre lies nearest the target, or the widest.</summary>
+    private enum Division { Nearest, Widest }
 
     private readonly PriorityQueue<Cell, float> _pending = new();
     private long _limit;
@@ -61,9 +70,10 @@ public sealed class MaterialSweepQuery
         if (Apart(moving, obstacle, translation) || InHole(moving, obstacle, translation) || InHole(obstacle, moving, -translation))
             return MaterialQueryResult.Clear;
         if (CentreMeets(moving, obstacle, translation) || CentreMeets(obstacle, moving, -translation)) return MaterialQueryResult.Intersecting;
-        return PointsToGraze(moving) <= PointsToGraze(obstacle)
-            ? Boundary(moving, obstacle, translation, out depth)
-            : Boundary(obstacle, moving, -translation, out depth);
+        var (source, target, way) = PointsToGraze(moving) <= PointsToGraze(obstacle)
+            ? (moving, obstacle, translation) : (obstacle, moving, -translation);
+        var near = Boundary(source, target, way, Division.Nearest, Measured + NearestPoints, out _);
+        return near == MaterialQueryResult.Unresolved ? Boundary(source, target, way, Division.Widest, _limit, out depth) : near;
     }
 
     /// <summary>A sphere moving along a translation relative to another solid: they meet when the solid's distance from the centre's path
@@ -186,11 +196,11 @@ public sealed class MaterialSweepQuery
     }
 
     /// <summary>Whether two finite solids at rest are answered in every position: one of them is a sphere, or the centres of both solids'
-    /// patches and the division of the solid that takes fewer points fit in one question.</summary>
+    /// patches, the <see cref="NearestPoints"/> and the division of the solid that takes fewer points fit in one question.</summary>
     public static bool AlwaysAnswers(HollowPartner first, HollowPartner second)
     {
         var divided = Math.Min(PointsToGraze(first), PointsToGraze(second));
-        return divided == 0 || divided + MaterialSurface.Count(first) + MaterialSurface.Count(second) <= PointLimit;
+        return divided == 0 || divided + NearestPoints + MaterialSurface.Count(first) + MaterialSurface.Count(second) <= PointLimit;
     }
 
     /// <summary>The most points a solid's surface takes before no undecided piece of it reaches wider than <see cref="GrazeMetres"/>; none
@@ -213,8 +223,10 @@ public sealed class MaterialSweepQuery
 
     /// <summary>Whether any point of the source's surface meets the target along the translation. One surface decides the pair: solids that
     /// meet, neither wholly inside the other (<see cref="CentreMeets"/>), have points of each one's surface within the margin of the other.
-    /// A patch's u and v directions are perpendicular, so a cell's half diagonal bounds how far its points lie from its centre.</summary>
-    private MaterialQueryResult Boundary(HollowPartner source, HollowPartner target, Vector3 translation, out float depth)
+    /// A patch's u and v directions are perpendicular, so a cell's half diagonal bounds how far its points lie from its centre.
+    /// <paramref name="depth"/> is the greatest depth a division stopped at the limit leaves open, known only widest interval first.</summary>
+    private MaterialQueryResult Boundary(HollowPartner source, HollowPartner target, Vector3 translation, Division division, long limit,
+        out float depth)
     {
         depth = 0f;
         var length = translation.Length();
@@ -223,9 +235,9 @@ public sealed class MaterialSweepQuery
             Push(new(face, 0f, 1f, 0f, 1f, 0f, length > 0f ? 1f : 0f), float.MaxValue);
         while (_pending.TryDequeue(out var cell, out var widest))
         {
-            if (Measured >= _limit)
+            if (Measured >= limit)
             {
-                depth = MathF.Max(depth, -widest);
+                depth = division == Division.Widest ? MathF.Max(depth, -widest) : float.PositiveInfinity;
                 return MaterialQueryResult.Unresolved;
             }
             var patch = new MaterialSurface(source, cell.Face);
@@ -242,7 +254,9 @@ public sealed class MaterialSweepQuery
                 : extent.Y >= extent.Z ? (cell with { V0 = v }, cell with { V1 = v }, v, cell.V0, cell.V1, extent with { Y = .5f * extent.Y })
                 : (cell with { T0 = t }, cell with { T1 = t }, t, cell.T0, cell.T1, extent with { Z = .5f * extent.Z });
             if (middle == low || middle == high) { depth = MathF.Max(depth, radius); continue; }
-            Push(first, Radius(half)); Push(second, Radius(half));
+            // The queue gives the least key first.
+            var key = division == Division.Nearest ? distance : -Radius(half);
+            _pending.Enqueue(first, key); _pending.Enqueue(second, key);
         }
         return depth > 0f ? MaterialQueryResult.Unresolved : MaterialQueryResult.Clear;
     }

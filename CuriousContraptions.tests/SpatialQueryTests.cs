@@ -268,8 +268,8 @@ public sealed class SpatialQueryTests
     // ---- E2: box, region and point queries -------------------------------------------------------------------------------------
 
     /// <summary>The one box query (<see cref="SpatialIndex.Overlapping"/>) returns exactly the colliders whose tight boxes overlap each
-    /// box, enabled or not, ascending; the region query returns exactly the enabled colliders the shared material query at zero
-    /// translation meets, region first. That order is the production one for every kind (a region is always finite, and only a plane
+    /// box, enabled or not, ascending; the region query finds exactly the bodies of which the shared material query at zero translation
+    /// meets an enabled collider, each by such a collider, region first. That order is the production one for every kind (a region is always finite, and only a plane
     /// may not be the swept side), and for every finite kind it gives the same answer as the collider first, checked on every region
     /// and collider here (failure: an order-dependent answer, which would make a chamber's occupancy depend on the collider's kind).
     /// Point containment through the trees equals its answer over every enabled collider, and skips the disabled one.</summary>
@@ -305,10 +305,15 @@ public sealed class SpatialQueryTests
         var hits = 0;
         for (var i = 0; i < regions.Length; i++)
         {
-            var expected = scene.Present.Where(c => c.Participation == CollisionParticipation.Enabled)
-                .Select(c => new RegionHit(c.Index, material.SweepMaterial(regions[i], WorkshopCollisionKernels.Partner(c), Vector3.Zero)))
-                .Where(hit => hit.Result != MaterialQueryResult.Clear).ToArray();
-            Assert.Equal(expected, regionResults.Of(i).ToArray());
+            // A region's answer is about bodies: every body with a collider that meets it, once, by one collider that does, ascending by slot.
+            var expected = scene.Present.Where(c => c.Participation == CollisionParticipation.Enabled &&
+                material.SweepMaterial(regions[i], WorkshopCollisionKernels.Partner(c), Vector3.Zero) == MaterialQueryResult.Intersecting).ToArray();
+            var found = regionResults.Of(i).ToArray();
+            Assert.All(found, hit => Assert.Contains(expected, collider => hit == new RegionHit(collider.Index, MaterialQueryResult.Intersecting)));
+            var bodies = found.Select(hit => index.Collider(hit.Collider)!.Body).ToArray();
+            Assert.Equal(expected.Select(c => c.Body).ToHashSet(), bodies.ToHashSet());
+            Assert.Distinct(bodies);
+            Assert.Equal(found.Select(hit => hit.Collider).Order(), found.Select(hit => hit.Collider));
             hits += expected.Length;
             foreach (var collider in scene.Present.Where(c => c.Shape != ColliderShapeKind.Plane))
             {
