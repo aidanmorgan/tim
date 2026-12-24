@@ -192,7 +192,7 @@ public sealed class ChamberRegionShapeTests
         _ => throw new ArgumentOutOfRangeException(nameof(face))
     };
 
-    /// <summary>Half sizes with <paramref name="along"/> on the exit's axis and <paramref name="across"/> on the other two.</summary>
+    /// <summary>The half-extents with <paramref name="along"/> on the exit's axis and <paramref name="across"/> on the other two.</summary>
     private static Vector3 Along(BoxFace exit, float along, float across) => new Vector3(across) + (along - across) * Vector3.Abs(Outward(exit));
 
     /// <summary>A direction transverse to the exit: the next axis in X, Y, Z order, so +Y for an X exit.</summary>
