@@ -1,4 +1,5 @@
 using System.Numerics;
+using CuriousContraptions.Gpu;
 
 namespace CuriousContraptions.Tests;
 
@@ -31,9 +32,12 @@ public sealed class SoccerBallTests(NativeSceneFixture godot)
         Assert.True(soccer.Fraction >= basketball.Fraction + .06f, $"{soccer.Fraction} against the Basketball's {basketball.Fraction}");
         Assert.True(basketball.Fraction >= bowling.Fraction + .06f, $"{basketball.Fraction} against the Bowling ball's {bowling.Fraction}");
         // At rest: on the bench within a millimetre, neither moving nor spinning visibly for its last second.
-        Assert.InRange(soccer.RestHeight, -.001f, .001f);
-        Assert.InRange(soccer.LastSpeed, 0f, .01f);
-        Assert.InRange(soccer.LastSpin, 0f, .05f);
+        Assert.All([soccer, basketball, bowling], ball =>
+        {
+            Assert.InRange(ball.RestHeight, -.001f, .001f);
+            Assert.InRange(ball.LastSpeed, 0f, .01f);
+            Assert.InRange(ball.LastSpin, 0f, .05f);
+        });
     }
 
     // A3. One 0.45 kg ball is under the default 0.5 kg and two are over it; at a 0.45 kg minimum one ball is enough. Defect: a mass of
@@ -58,6 +62,28 @@ public sealed class SoccerBallTests(NativeSceneFixture godot)
         Assert.InRange(roll.Side, 0f, .05f); // it rolls straight: a flush print does not steer it
         await using var level = await PlayRun.Running(PlayRun.Part(Soccer, 1, new(0, PlayRun.Bench + Radius, 0)));
         Assert.InRange((await level.Motion(1, 5 * PlayRun.Hz)).Drift, 0f, .01f);
+    }
+
+    // A7. Off the same Ramp it runs further than a Basketball and is still the faster four seconds later. A tenth of a metre and a tenth of a
+    // metre a second can be seen side by side. Defect: the Basketball's rolling resistance copied in → it is no further and no faster.
+    [Fact]
+    public async Task ItRollsFurtherThanABasketball()
+    {
+        var soccer = await BallRuns.RollsOffARamp(Soccer, Radius);
+        var basketball = await BallRuns.RollsOffARamp("ball", .34f);
+        Assert.True(soccer.Beyond > basketball.Beyond + .1f, $"reached {soccer.Beyond} against {basketball.Beyond} m");
+        Assert.True(soccer.Later > basketball.Later + .1f, $"later {soccer.Later} against {basketball.Later} m/s");
+    }
+
+    // A8. It seats in the default Toy cannon and is fired, faster than the heavier Basketball. Defect: a ball too narrow for the chamber →
+    // never seated; the Basketball's mass copied in → no faster.
+    [Fact]
+    public async Task TheCannonFiresItFasterThanABasketball()
+    {
+        var soccer = await CannonballTests.Fire(Soccer, powered: true);
+        var basketball = await CannonballTests.Fire("ball", powered: true);
+        Assert.Equal((true, 1u, FiniteWorkRequestResult.Fired), (soccer.Seated, soccer.Shots, soccer.Result));
+        Assert.True(soccer.Speed > basketball.Speed + 1, $"left at {soccer.Speed} against {basketball.Speed} m/s");
     }
 
     // A5. A Receiver catches it, and not when it is 3 m to the side.
