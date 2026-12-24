@@ -54,6 +54,7 @@ internal static class WorkshopObservationProjection
         value.SetProperty("animation", EnumValue(source.Settings.Animation)); value.SetProperty("presentation", EnumValue(source.Settings.Presentation));
         value.SetProperty("presentationNumerator", source.Settings.PresentationRate.Numerator);
         value.SetProperty("presentationDenominator", source.Settings.PresentationRate.Denominator);
+        value.SetProperty("runLength", source.Settings.RunLength.Seconds);
         using var instances = T.Array();
         foreach (var instance in source.Instances)
         {
@@ -374,6 +375,7 @@ internal static class WorkshopObservationProjection
         value.SetProperty("masterSent", Exact(source.MasterSent.Value));
         value.SetProperty("received", Exact(source.RequesterReceived.Value));
         value.SetProperty("derivation", source.Derivation.Value);
+        value.SetProperty("derivationUncertainty", source.DerivationUncertainty);
         using var probe = Probe<T>(source.Probe); value.SetProperty("probe", probe);
         return value;
     }

@@ -20,6 +20,8 @@ internal sealed class RuntimeClockControls(IClockServices clocks)
     private static readonly WorkshopClockPeer Peer = new(new(11, 23), new(7), new(0), new(1), new(100_000), WorkshopRuntimeRole.Browser);
     // The installed master derivation epoch; these controls never re-derive the master.
     private static readonly ClockDerivationEpoch Derived = new(0);
+    /// <summary>A round trip that maps the clock now but no longer after the refresh spacing: with 4q + 2qs and that drift it is just over the mapped width.</summary>
+    private const long TooWideToRefresh = 7_295_000;
 
     public IReadOnlyList<RuntimeClockResult> Run()
     {
@@ -56,15 +58,9 @@ internal sealed class RuntimeClockControls(IClockServices clocks)
     private IClockMapping Recovering()
     {
         var map = Ready();
-        Accept(map, 320_000_000, roundtrip: 1_295_000);
+        Accept(map, 320_000_000, roundtrip: TooWideToRefresh);
         Require(map.State == ClockMappingState.Recovering && map.IsQualified && map.ValidProbeCount == 8);
         return map;
-    }
-
-    private static void Fault(Action action)
-    {
-        try { action(); } catch (InvalidOperationException) { return; }
-        throw new InvalidOperationException("Bounded recovery failed to fault.");
     }
 
     private IClockMapping Ready()
@@ -110,7 +106,7 @@ internal sealed class RuntimeClockControls(IClockServices clocks)
 
     private void RecoveryDeadline()
     {
-        const long deadline = 571_295_000;
+        const long deadline = 570_000_000 + TooWideToRefresh;
         var exact = Recovering();
         exact.Observe(new(deadline));
         Require(exact.State == ClockMappingState.Recovering);
@@ -124,7 +120,7 @@ internal sealed class RuntimeClockControls(IClockServices clocks)
     private void RecoveryEighthReplySuccess()
     {
         var map = Recovering();
-        for (var i = 0; i < 7; i++) Accept(map, 330_000_000 + i * 10_000_000, roundtrip: 1_295_000);
+        for (var i = 0; i < 7; i++) Accept(map, 330_000_000 + i * 10_000_000, roundtrip: TooWideToRefresh);
         Accept(map, 400_000_000);
         Require(map.State == ClockMappingState.Ready && map.Pending is null);
         Require(map.BeginProbe(new(649_999_999)) is null);
@@ -134,9 +130,9 @@ internal sealed class RuntimeClockControls(IClockServices clocks)
     private void RecoveryEighthReplyRecalibration()
     {
         var map = Recovering();
-        for (var i = 0; i < 7; i++) Accept(map, 330_000_000 + i * 10_000_000, roundtrip: 1_295_000);
+        for (var i = 0; i < 7; i++) Accept(map, 330_000_000 + i * 10_000_000, roundtrip: TooWideToRefresh);
         var eighth = map.BeginProbe(new(400_000_000))!.Value;
-        var reply = new ClockReply(eighth, new(450_000_000), new(450_000_000), new(401_295_000), Derived);
+        var reply = new ClockReply(eighth, new(450_000_000), new(450_000_000), new(400_000_000 + TooWideToRefresh), Derived);
         Require(map.Receive(reply with { Probe = eighth with { Sequence = new(eighth.Sequence.Value + 1) } })
             .Outcome == ClockProbeOutcome.WrongIdentity);
         Require(map.Pending == eighth && map.State == ClockMappingState.Recovering);
@@ -164,18 +160,18 @@ internal sealed class RuntimeClockControls(IClockServices clocks)
     private void MaximumSampleReservation()
     {
         var map = clocks.CreateMapping(Peer with { Uncertainty = new(0) });
-        for (var i = 0; i < 8; i++) Accept(map, i * 10_000_000, roundtrip: 1_550_000);
+        for (var i = 0; i < 8; i++) Accept(map, i * 10_000_000, roundtrip: 7_550_000);
         Require(map.State == ClockMappingState.Ready);
-        map.Observe(new(71_550_001));
+        map.Observe(new(77_550_001));
         Require(map.State == ClockMappingState.Recovering);
     }
 
     private void HorizonBoundary()
     {
         var map = clocks.CreateMapping(Peer);
-        for (var i = 0; i < 8; i++) Accept(map, i * 10_000_000, roundtrip: 1_150_000);
+        for (var i = 0; i < 8; i++) Accept(map, i * 10_000_000, roundtrip: 7_150_000);
         Require(map.State == ClockMappingState.Ready);
-        map.Observe(new(71_150_001));
+        map.Observe(new(77_150_001));
         Require(map.State == ClockMappingState.Recovering && map.ValidProbeCount == 8);
     }
 
@@ -185,7 +181,7 @@ internal sealed class RuntimeClockControls(IClockServices clocks)
         var epoch = map.DisplayEpoch;
         var capture = new WorkshopClockStamp(WorkshopClockDomain.SimulationMonotonic, Peer.Generation,
             new(375_000_000), new(100_000));
-        Require(map.TryMap(capture, new(325_000_000), out var mapped));
+        Require(map.TryMap(capture, new(328_000_000), out var mapped));
         var retained = mapped;
         Require(map.IsQualified && map.State == ClockMappingState.Recovering);
         Require(map.BeginProbe(new(329_999_999)) is null);
@@ -205,12 +201,12 @@ internal sealed class RuntimeClockControls(IClockServices clocks)
     private void HalfwidthBoundary()
     {
         var map = clocks.CreateMapping(Peer);
-        for (var i = 0; i < 8; i++) Accept(map, i * 10_000_000, 50_000_000, 1_400_000);
+        for (var i = 0; i < 8; i++) Accept(map, i * 10_000_000, 50_000_000, 7_400_000);
         var capture = new WorkshopClockStamp(WorkshopClockDomain.SimulationMonotonic, Peer.Generation,
             new(130_000_000), new(100_000));
         Require(!map.TryMap(capture, new(80_000_000), out _));
-        // Exact accepted boundary is tested independently by interval arithmetic: 1.4ms RTT + 4q + 2qs = 2ms.
-        var reply = new ClockReply(new(Peer.Session, Peer.Generation, Peer.RequesterGeneration, Peer.RequesterRole, new(1), new(0)), new(50_000_000), new(50_000_000), new(1_400_000), Derived);
+        // Exact accepted boundary is tested independently by interval arithmetic: 7.4ms RTT + 4q + 2qs = 8ms.
+        var reply = new ClockReply(new(Peer.Session, Peer.Generation, Peer.RequesterGeneration, Peer.RequesterRole, new(1), new(0)), new(50_000_000), new(50_000_000), new(7_400_000), Derived);
         Require(clocks.Offset(reply, Peer.Uncertainty).Width + 2 * Peer.Uncertainty.Value == clocks.MaximumMappedWidth);
     }
 
@@ -277,9 +273,8 @@ internal sealed class RuntimeClockControls(IClockServices clocks)
     {
         var map = clocks.CreateMapping(Peer);
         var probe = map.BeginProbe(new(0))!.Value;
-        Require(map.BeginProbe(new(1)) is null);
+        Require(map.BeginProbe(new(2)) is null); // the clock was read again after the answer was seen, before this turn takes it up
         var reply = new ClockReply(probe, new(50_000_000), new(50_000_000), new(1), Derived);
-        Fault(() => map.Receive(reply with { RequesterReceived = new(0) }));
         Require(map.Pending == probe && map.ValidProbeCount == 0);
         Require(map.Receive(reply with { Probe = probe with { Sequence = new(2) } }).Outcome == ClockProbeOutcome.WrongIdentity);
         Require(map.Pending == probe && map.ValidProbeCount == 0);

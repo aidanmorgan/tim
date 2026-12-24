@@ -36,13 +36,15 @@ public static partial class Program
 
     [JSExport] public static bool ClockDerivationQualified() => ClockDerivation.IsQualified;
 
+    /// <summary>Takes one startup exchange; false when it was too wide to be evidence.</summary>
     [JSExport]
-    public static void QualifyClockDerivation(byte[] exchange) =>
-        ClockDerivation.Qualify(Core.Codecs.Clocks.DecodeExchange(exchange));
+    public static bool QualifyClockDerivation(byte[] exchange) =>
+        ClockDerivation.Qualify(Core.Codecs.Clocks.DecodeExchange(exchange)) == ClockDerivationOutcome.Consistent;
 
     [JSExport] public static void ClockDerivationQualificationMissed() => ClockDerivation.QualificationMissed();
-    /// <summary>The derived startup correction the ring installs under the initial epoch before the session is admitted.</summary>
-    [JSExport] public static byte[] ClockDerivationStartupCorrection() => Core.Codecs.Clocks.EncodeCorrection(ClockDerivation.StartupCorrection, ClockDerivationOutcome.Consistent);
+    /// <summary>The derived startup correction and its uncertainty, which the ring installs under the initial epoch before the session is admitted.</summary>
+    [JSExport] public static byte[] ClockDerivationStartupCorrection() =>
+        Core.Codecs.Clocks.EncodeCorrection(ClockDerivation.StartupCorrection, ClockDerivation.Uncertainty, ClockDerivationOutcome.Consistent);
 
     /// <summary>An integral correction envelope, or no installation when the current mapping stands.</summary>
     [JSExport]
@@ -51,7 +53,7 @@ public static partial class Program
         var outcome = ClockDerivation.Check(Core.Codecs.Clocks.DecodeExchange(exchange), out var correction);
         return outcome switch
         {
-            ClockDerivationOutcome.Rederived or ClockDerivationOutcome.Slewed => Core.Codecs.Clocks.EncodeCorrection(correction, outcome),
+            ClockDerivationOutcome.Rederived or ClockDerivationOutcome.Slewed => Core.Codecs.Clocks.EncodeCorrection(correction, ClockDerivation.Uncertainty, outcome),
             ClockDerivationOutcome.Consistent or ClockDerivationOutcome.Inconclusive => [],
             _ => throw new InvalidOperationException("Unexpected clock derivation check outcome."),
         };
@@ -59,10 +61,10 @@ public static partial class Program
 
     [JSExport] public static void AdoptClockDerivation(int epoch) => ClockDerivation.Adopt(DerivationEpoch(epoch));
     [JSExport] public static void ClockDerivationMissed() => ClockDerivation.Missed();
-    /// <summary>Whether a running check's exchange is narrow enough to be evidence; a wide one is retried within the check.</summary>
+    /// <summary>Whether a running check's exchange is as narrow as the installed uncertainty; a wider one is retried within the check.</summary>
     [JSExport]
     public static bool ClockDerivationExchangeNarrow(byte[] exchange) =>
-        Core.Clocks.IsNarrow(Core.Codecs.Clocks.DecodeExchange(exchange));
+        ClockDerivation.IsNarrow(Core.Codecs.Clocks.DecodeExchange(exchange));
     [JSExport] public static void ClockDerivationRetried() => ClockDerivation.Retried();
 
     private static ClockDerivationEpoch DerivationEpoch(int epoch) => epoch >= 0 ? new((uint)epoch)

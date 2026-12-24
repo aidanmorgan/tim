@@ -47,3 +47,39 @@ Append-only. Contract: [spec-live-load-repair.md](../spec-live-load-repair.md). 
 - Rest of D1: the page also loads itself again when the changed worker becomes active without an answer, because the browser can stop it in between. N1: a worker of the previous version, from an edge cache, is refused with the advice to wait a minute and reload. The page now checks the site for its present worker before it asks a waiting one, so that this reload does not meet the old one again.
 - F7: the three-second rule is in the design text. The gap from marker to navigation start in Chrome was at most 0.2 ms at full speed (2 tries) and 2.1 ms on a processor slowed six times (3 tries), so the limit stays.
 - On the tree before its commit: solution build 0 warnings; the five Node harnesses of this repair passed 90 tests, with 0 failed and 0 skipped.
+
+## E7 Approval and publication of `85929552`
+
+- `08863322` merges main at `2fc9d29f`. `85929552` takes the word "version", which a source-scan test forbids there, out of one sentence. Checks on `85929552`: hook 162, source-scan classes 733 and Node harnesses 15 passed, with 0 failed and 0 skipped. Startup classes 93 and clock classes 909 passed on `08863322`.
+- Chrome through a gzip server at 180 kB/s: a first visit was usable after 182.4 s and a part was played. An earlier claim of play on two slow visits was false, because the page was still loading, and is withdrawn.
+- Both reviewers passed `85929552`. The coordinator pushed it at 2026-12-24T13:04:57Z as a fast-forward from `2fc9d29f`. Pages run 51590955963 built and deployed it; it was live at 13:17:25Z.
+- Live playtest: passed on a desktop and an emulated phone. With clock answers 60 to 900 µs late the game did not start. This was the known limit at publication, and E8 repairs it.
+
+## E8 A device that answers slowly keeps its clock: `812706fc`
+
+- Cause and rule: see the contract, "Clocks on a phone", and the design text.
+- Checks on `812706fc`: hook 162, source-scan classes 733, startup classes 93, clock classes 925 and Node harnesses 15 passed, with 0 failed and 0 skipped; LifecycleContract 510 checks, 0 failures; rebuilds 0 warnings.
+- Chrome, published bundle, first visits, with a clock worker that is late at every answer. "Mixed" is 100 to 600 µs, with 2 to 5 ms in 3 of 15 answers.
+
+  | Delay | `812706fc` | `85929552` |
+  | --- | --- | --- |
+  | none | usable after 6.5 s | not run in this round |
+  | 100 µs | usable after 6.4 s | not run |
+  | 300 µs | usable after 6.1 s | not usable in 60 s |
+  | 600 µs | usable after 6.9 s | not run |
+  | mixed | usable after 5.6 s | not usable in 60 s |
+  | 2 to 5 ms, only after the worker has slept | usable after 5.0 s | not run |
+  | 2 to 5 ms, always | not usable in 90 s; the page says why it waits | not run |
+
+- In each of the six runs that started, a part was placed, fell during Run and went back on Reset. No calibration started again. Drawn time never went back in about 560 frames for each run. In the first five, each hold that the log lists after the first moment of a run lasted one frame, also without a delay; the log cuts off the last ones of the mixed run.
+- Phone size, touch only: ready in 6.8 s at 412x915 and 915x412 with the mixed delay, where a part was placed and fell; ready in 6.6 s at 412x915 when late only after sleep.
+- Processor of the page slowed six times, three runs each: calibrations started again 5 times, and 39 times with `85929552`. The picture still halts for up to 1.3 s (5.5 s with `85929552`).
+- Slowed twenty times: usable after 81 to 119 s, but the picture stands still during the whole run, with `85929552` as well. The script reported movement there, which is false; its line about the frames is right.
+- The script is `.tools/hotfix/clock.ts` in the worktree `lane-hotfix-clock`, which git ignores. It needs `tsx` and an installed Playwright. The commands, for a published bundle on a local port:
+
+  ```
+  SLOWDOWN=6 node --import tsx clock.ts http://localhost:8101/ slow6 300
+  SLOWDOWN=20 node --import tsx clock.ts http://localhost:8101/ slow20 600
+  ```
+
+  The page's processor is slowed with DevTools, without attaching to the workers. The drawn time of each frame comes from the game's own frame records; equal times in neighbouring frames mean that the picture stands still.

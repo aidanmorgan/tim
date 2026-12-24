@@ -141,7 +141,8 @@ public sealed class BundleValidatorTests
         static IReadOnlyList<Bundle.BundleError> Check(Bundle.BundleEntry candidate) => Bundle.BundleValidator.Validate([new("Fixture", candidate)]);
         Assert.Empty(Check(With(work, strength)));
         Assert.Empty(Check(With(work, strength with { Maximum = 64f })));
-        foreach (var edge in new[] { work with { CooldownPhysicalSteps = 9 }, work with { CooldownPhysicalSteps = 14400 },
+        // The longest cooldown is the longest Run a level may declare: 300 s of 480 Hz physical steps.
+        foreach (var edge in new[] { work with { CooldownPhysicalSteps = 9 }, work with { CooldownPhysicalSteps = 144000 },
                      work with { Threshold = 0f }, work with { Threshold = 64f } })
             Assert.Empty(Check(With(edge, strength)));
         foreach (var (name, candidate) in new[]
@@ -157,7 +158,7 @@ public sealed class BundleValidatorTests
             ("threshold above admitted speed", With(work with { Threshold = 64.5f }, strength)),
             ("nonfinite threshold", With(work with { Threshold = float.PositiveInfinity }, strength)),
             ("short cooldown", With(work with { CooldownPhysicalSteps = 8 }, strength)),
-            ("long cooldown", With(work with { CooldownPhysicalSteps = 14401 }, strength)),
+            ("long cooldown", With(work with { CooldownPhysicalSteps = 144001 }, strength)),
             ("duplicate identity", With(work, strength) with { Mechanical = With(work, strength).Mechanical! with { ContactWorks = [work, work] } })
         }) Assert.True(Check(candidate).Any(error => error.Detail.Contains(".ContactWorks.", StringComparison.Ordinal)), name);
         // ENGINE-CONTACT-OBSERVATIONS D2: a work may be owned by a dynamic body; the same work on a dynamic element has no work error.

@@ -668,11 +668,6 @@ public static partial class WorkshopWireFlatBuffers
         W.CapabilitySupplyNodeDeclarationRecord.AddStandingDraw(b, value.StandingDraw.Value);
         W.CapabilitySupplyNodeDeclarationRecord.AddInputCount(b, (uint)value.InputCount);
         if (value.Operation is { } operation) W.CapabilitySupplyNodeDeclarationRecord.AddOperation(b, (uint)operation);
-        if (value.CoordinateContact is { } contact)
-        {
-            W.CapabilitySupplyNodeDeclarationRecord.AddCoordinateJoint(b, contact.Joint.Value);
-            W.CapabilitySupplyNodeDeclarationRecord.AddCoordinateEndpoint(b, (byte)contact.Endpoint);
-        }
         return W.CapabilitySupplyNodeDeclarationRecord.EndCapabilitySupplyNodeDeclarationRecord(b);
     }
 
@@ -683,20 +678,11 @@ public static partial class WorkshopWireFlatBuffers
         Enumerable.Range(0, row.ConsumersLength).Select(i => DecodeCapabilitySupplyConsumerRecord(Required(row.Consumers(i), "Consumers"))).ToImmutableArray(),
         row.Operation is { } operation ? ObservationEnum<CuriousContraptions.Abstractions.Electrical.LogicGateOperation>(operation) : null,
         Enumerable.Range(0, row.StoragesLength).Select(i => new EnergyStoreId(row.Storages(i))).ToImmutableArray(),
-        DecodeCoordinateContact(row),
         Enumerable.Range(0, row.ContinuousWorkLength).Select(i => new AirflowSourceId(row.ContinuousWork(i))).ToImmutableArray(),
         new EnergyStoreId(row.Store), new Watts(row.StandingDraw), DecodedCount(row.InputCount));
 
     /// <summary>A decoded count or position; one past the C# range decodes as −1, which supply admission refuses.</summary>
     private static int DecodedCount(uint value) => value > int.MaxValue ? -1 : (int)value;
-
-    private static PrismaticEndpointContact? DecodeCoordinateContact(W.CapabilitySupplyNodeDeclarationRecord row)
-    {
-        if (row.CoordinateEndpoint is { } endpoint)
-            return new(new(row.CoordinateJoint), ObservationEnum<CoordinateEndpoint>(endpoint));
-        if (row.CoordinateJoint != 0) throw new ArgumentException("Coordinate contact endpoint is missing.");
-        return null;
-    }
 
     private static Offset<W.CapabilitySupplyConsumerRecord> EncodeCapabilitySupplyConsumerRecord(FlatBufferBuilder b, CuriousContraptions.Gpu.SupplyConsumer value)
     {
@@ -813,6 +799,7 @@ public static partial class WorkshopWireFlatBuffers
 
     private static Offset<W.CapabilityActivationNodeDeclarationRecord> EncodeCapabilityActivationNodeDeclarationRecord(FlatBufferBuilder b, CuriousContraptions.Gpu.ActivationNodeDeclaration value)
     {
+        var threshold = value.Threshold is { } declared ? EncodeThresholdDeclarationRecord(b, declared) : default;
         W.CapabilityActivationNodeDeclarationRecord.StartCapabilityActivationNodeDeclarationRecord(b);
         W.CapabilityActivationNodeDeclarationRecord.AddId(b, value.Id.Value);
         W.CapabilityActivationNodeDeclarationRecord.AddOwner(b, value.Owner.Value);
@@ -823,19 +810,31 @@ public static partial class WorkshopWireFlatBuffers
         W.CapabilityActivationNodeDeclarationRecord.AddPassage(b, value.Passage.Value);
         W.CapabilityActivationNodeDeclarationRecord.AddTargetCount(b, value.TargetCount);
         W.CapabilityActivationNodeDeclarationRecord.AddIntervalTicks(b, value.IntervalTicks);
-        W.CapabilityActivationNodeDeclarationRecord.AddPowerProvider(b, value.PowerProvider.Value);
-        W.CapabilityActivationNodeDeclarationRecord.AddContactLoad(b, value.ContactLoad.Value);
-        W.CapabilityActivationNodeDeclarationRecord.AddReleaseHoldTicks(b, value.ReleaseHoldTicks);
+        W.CapabilityActivationNodeDeclarationRecord.AddSupply(b, value.Supply.Value);
         W.CapabilityActivationNodeDeclarationRecord.AddCompletion(b, (uint)value.Completion);
         W.CapabilityActivationNodeDeclarationRecord.AddBoundary(b, (uint)value.Boundary);
         W.CapabilityActivationNodeDeclarationRecord.AddElapsedSignal(b, (uint)value.ElapsedSignal);
         W.CapabilityActivationNodeDeclarationRecord.AddRequestTarget(b,
             W.PhysicalRequestTargetRecord.CreatePhysicalRequestTargetRecord(b, (uint)value.RequestTarget.Kind,
-                value.RequestTarget.Retention.Value, value.RequestTarget.Actuator.Value));
-        if (value.RequestOperation is { } operation) W.CapabilityActivationNodeDeclarationRecord.AddRequestOperation(b, (byte)operation);
+                value.RequestTarget.Retention.Value, value.RequestTarget.Actuator.Value, value.RequestTarget.GasStore.Value));
+        if (value.RequestOperation is { } request) W.CapabilityActivationNodeDeclarationRecord.AddRequestOperation(b, (byte)request);
         W.CapabilityActivationNodeDeclarationRecord.AddIntegrity(b, value.Integrity.Value);
+        if (value.Threshold.HasValue) W.CapabilityActivationNodeDeclarationRecord.AddThreshold(b, threshold);
+        if (value.Edge is { } polarity) W.CapabilityActivationNodeDeclarationRecord.AddEdge(b, (byte)polarity);
+        if (value.Operation is { } operation) W.CapabilityActivationNodeDeclarationRecord.AddOperation(b, (byte)operation);
+        W.CapabilityActivationNodeDeclarationRecord.AddInputCount(b, checked((uint)value.InputCount));
         return W.CapabilityActivationNodeDeclarationRecord.EndCapabilityActivationNodeDeclarationRecord(b);
     }
+
+    private static Offset<W.ThresholdDeclarationRecord> EncodeThresholdDeclarationRecord(FlatBufferBuilder b, ThresholdDeclaration value) =>
+        W.ThresholdDeclarationRecord.CreateThresholdDeclarationRecord(b, (uint)value.Observation.Kind, value.Observation.Target, (byte)value.Sense,
+            value.On, value.Off, value.Rearm, value.AssertHoldTicks, value.ReleaseHoldTicks, (byte?)value.Crossing);
+
+    private static ThresholdDeclaration DecodeThresholdDeclarationRecord(W.ThresholdDeclarationRecord row) => new(
+        ScalarObservation.Decoded(ObservationEnum<ScalarObservationKind>(row.Observation), row.Target),
+        ObservationEnum<CuriousContraptions.Abstractions.Signal.ThresholdSense>(row.Sense), row.On, row.Off, row.Rearm,
+        row.AssertHoldTicks, row.ReleaseHoldTicks,
+        row.Crossing is { } crossing ? ObservationEnum<CuriousContraptions.Abstractions.Signal.EdgePolarity>(crossing) : null);
 
     private static CuriousContraptions.Gpu.ActivationNodeDeclaration DecodeCapabilityActivationNodeDeclarationRecord(W.CapabilityActivationNodeDeclarationRecord row) => new(
         new CuriousContraptions.Gpu.ActivationNodeId(row.Id),
@@ -847,17 +846,19 @@ public static partial class WorkshopWireFlatBuffers
         new CuriousContraptions.Gpu.GpuPassageSensorId(row.Passage),
         row.TargetCount,
         row.IntervalTicks,
-        new SupplyNodeId(row.PowerProvider),
-        new CuriousContraptions.Gpu.GpuContactLoadSensorId(row.ContactLoad),
-        row.ReleaseHoldTicks,
+        new SupplyNodeId(row.Supply),
         ObservationEnum<CuriousContraptions.Abstractions.Signal.TimerCompletionPolicy>(row.Completion),
         ObservationEnum<CuriousContraptions.Abstractions.Signal.TimerBoundary>(row.Boundary),
         ObservationEnum<CuriousContraptions.Abstractions.Signal.TimerElapsedSignal>(row.ElapsedSignal),
-        DecodePhysicalRequestTarget(Required(row.RequestTarget, "RequestTarget")), row.RequestOperation is { } operation ? ObservationEnum<PhysicalRequestOperation>(operation) : null,
-        new CuriousContraptions.Gpu.IntegrityObservationId(row.Integrity));
+        DecodePhysicalRequestTarget(Required(row.RequestTarget, "RequestTarget")), row.RequestOperation is { } request ? ObservationEnum<PhysicalRequestOperation>(request) : null,
+        new CuriousContraptions.Gpu.IntegrityObservationId(row.Integrity),
+        row.Threshold is { } threshold ? DecodeThresholdDeclarationRecord(threshold) : null,
+        row.Edge is { } polarity ? ObservationEnum<CuriousContraptions.Abstractions.Signal.EdgePolarity>(polarity) : null,
+        row.Operation is { } operation ? ObservationEnum<CuriousContraptions.Abstractions.Electrical.LogicGateOperation>(operation) : null,
+        DecodedCount(row.InputCount));
 
     private static PhysicalRequestTarget DecodePhysicalRequestTarget(W.PhysicalRequestTargetRecord value) =>
-        new(ObservationEnum<PhysicalRequestTargetKind>(value.Kind), new(value.Retention), new(value.Actuator));
+        new(ObservationEnum<PhysicalRequestTargetKind>(value.Kind), new(value.Retention), new(value.Actuator), new(value.GasStore));
 
     private static Offset<W.CapabilityActivationEdgeRecord> EncodeCapabilityActivationEdgeRecord(FlatBufferBuilder b, CuriousContraptions.Gpu.ActivationEdge value)
     {
@@ -865,13 +866,14 @@ public static partial class WorkshopWireFlatBuffers
         W.CapabilityActivationEdgeRecord.AddSource(b, value.Source.Value);
         W.CapabilityActivationEdgeRecord.AddTarget(b, value.Target.Value);
         W.CapabilityActivationEdgeRecord.AddInput(b, (uint)value.Input);
+        W.CapabilityActivationEdgeRecord.AddInputOrdinal(b, checked((uint)value.InputOrdinal));
         return W.CapabilityActivationEdgeRecord.EndCapabilityActivationEdgeRecord(b);
     }
 
     private static CuriousContraptions.Gpu.ActivationEdge DecodeCapabilityActivationEdgeRecord(W.CapabilityActivationEdgeRecord row) => new(
         new CuriousContraptions.Gpu.ActivationNodeId(row.Source),
         new CuriousContraptions.Gpu.ActivationNodeId(row.Target),
-        ObservationEnum<CuriousContraptions.Abstractions.PortRole>(row.Input));
+        ObservationEnum<CuriousContraptions.Abstractions.PortRole>(row.Input), DecodedCount(row.InputOrdinal));
 
     private static Offset<W.CapabilityPassageSensorDeclarationRecord> EncodeCapabilityPassageSensorDeclarationRecord(FlatBufferBuilder b, CuriousContraptions.Gpu.PassageSensorDeclaration value)
     {
@@ -973,6 +975,7 @@ public static partial class WorkshopWireFlatBuffers
         W.CapabilityWorkshopCadenceSettingsRecord.AddAnimation(b, (uint)value.Animation);
         W.CapabilityWorkshopCadenceSettingsRecord.AddPresentation(b, (uint)value.Presentation);
         W.CapabilityWorkshopCadenceSettingsRecord.AddPresentationRate(b, presentation_rate);
+        W.CapabilityWorkshopCadenceSettingsRecord.AddRunLength(b, value.RunLength.Seconds);
         return W.CapabilityWorkshopCadenceSettingsRecord.EndCapabilityWorkshopCadenceSettingsRecord(b);
     }
 
@@ -981,7 +984,8 @@ public static partial class WorkshopWireFlatBuffers
         ObservationEnum<CuriousContraptions.Gpu.PhysicalStepProfile>(row.Physical),
         ObservationEnum<CuriousContraptions.Gpu.AnimationCadence>(row.Animation),
         ObservationEnum<CuriousContraptions.Gpu.PresentationCadence>(row.Presentation),
-        DecodeCapabilityPulseRateRecord(Required(row.PresentationRate, "PresentationRate")));
+        DecodeCapabilityPulseRateRecord(Required(row.PresentationRate, "PresentationRate")),
+        new(row.RunLength));
 
     private static Offset<W.CapabilityPulseRateRecord> EncodeCapabilityPulseRateRecord(FlatBufferBuilder b, CuriousContraptions.Gpu.PulseRate value)
     {

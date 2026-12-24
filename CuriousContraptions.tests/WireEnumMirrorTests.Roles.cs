@@ -114,19 +114,18 @@ public sealed partial class WireEnumMirrorTests
         "CuriousContraptions.Abstractions.PresentationStatePayload",
         "CuriousContraptions.Abstractions.RingSlotCopy",
         "CuriousContraptions.Abstractions.RopeAttachmentRole",
+        "CuriousContraptions.Abstractions.Signal.CoordinateMeasure",
         "CuriousContraptions.Abstractions.Signal.SignalNodeKind",
         "CuriousContraptions.Abstractions.Signal.SignalTerminal",
         "CuriousContraptions.Abstractions.Signal.SignalTopologyRejection",
+        "CuriousContraptions.Abstractions.Signal.ThresholdLevelKind",
         "CuriousContraptions.Abstractions.SignalEventMagnitude",
         "CuriousContraptions.Abstractions.SnapSocketKind",
         "CuriousContraptions.Gpu.ActivationFields",
         "CuriousContraptions.Gpu.ActivationInput",
-        "CuriousContraptions.Gpu.ActivationNetwork.EvaluationStage",
-        "CuriousContraptions.Gpu.ActivationNetwork.InputMatch",
-        "CuriousContraptions.Gpu.ActivationNetwork.OriginRefusal",
-        "CuriousContraptions.Gpu.ActivationNetwork.PulseCountPaths",
-        "CuriousContraptions.Gpu.ActivationNetwork.WitnessStatus",
+        "CuriousContraptions.Gpu.ActivationMemoryFields",
         "CuriousContraptions.Gpu.ActivationOccurrenceTiming",
+        "CuriousContraptions.Gpu.ActivationOrigins.OriginRefusal",
         "CuriousContraptions.Gpu.ActivationProvenance",
         "CuriousContraptions.Gpu.ActivationSensor",
         "CuriousContraptions.Gpu.ActivationTransitionKind",
@@ -147,7 +146,7 @@ public sealed partial class WireEnumMirrorTests
         "CuriousContraptions.Gpu.HollowContactSupport",
         "CuriousContraptions.Gpu.MaterialContainmentResult",
         "CuriousContraptions.Gpu.MaterialQueryResult",
-        "CuriousContraptions.Gpu.MemoryRequest",
+        "CuriousContraptions.Gpu.PhysicalRequestLane",
         "CuriousContraptions.Gpu.PartAllowanceKind",
         "CuriousContraptions.Gpu.PassageSensorPhase",
         "CuriousContraptions.Gpu.PresentationBoundary",
@@ -203,7 +202,7 @@ public sealed partial class WireEnumMirrorTests
 
     // engine/gpu files outside the world ABI types and the Simulation project that still run only in the Simulation worker and read
     // its world rows: the activation network evaluates orientation sensor rows, and a numerical failure is raised as an exception there.
-    private static readonly string[] WorldAbiConsumers = ["engine/gpu/ActivationNetwork.cs", "engine/gpu/PhysicsNumericalException.cs"];
+    private static readonly string[] WorldAbiConsumers = ["engine/gpu/ActivationSources.cs","engine/gpu/PhysicsNumericalException.cs"];
 
     // The canonical body codec's own files: its static codec, the runtime codec interface and the Core adapter that exposes it.
     private static readonly string[] CanonicalBodyCodecFiles =

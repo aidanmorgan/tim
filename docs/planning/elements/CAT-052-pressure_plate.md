@@ -65,7 +65,7 @@ Selection radius 1.5 (`:12`). Icon `elements/PressurePlate/icon.svg`. At a glanc
 |---|---|---|---|---|---|---|---|
 | `minimum_mass` | Real | kilogram | 0.1 | 16 | 0.5 | Reject (default) | Build-only |
 
-**Sensor node, supply node and event.** One signal node `signal`, a `SignalContactLoadDescriptor` (`:93`), with `ActivationOut` on its output (`:95–98`):
+**Sensor node, supply node and event.** One signal node `signal`, a `SignalThresholdDescriptor` over a `ContactLoadObservation`, with `ActivationOut` on its output:
 
 | Field | Value |
 |---|---|
@@ -77,7 +77,7 @@ Selection radius 1.5 (`:12`). Icon `elements/PressurePlate/icon.svg`. At a glanc
 | Release hold | 0.1 s, 12 ticks at 120 Hz |
 | Supporting colliders | 1 and 7 (the top and the ring) |
 
-One supply node `contact`, a `SupplyContactDescriptor` closed while `signal` is `Latched`, between `PowerIn` and `Supply` (`:78–83`). Event `ContactLoad` (`:60`). The former `ElectricalNodes` `Switch` row and its unread ratings were deleted; the supply graph is the whole electrical declaration (D6; resolved by ENGINE-SUPPLY-DEMAND).
+One supply node `contact`, a `SupplyContactDescriptor` closed while `signal` is `Asserted`, between `PowerIn` and `Supply`. Event `LevelChanged` on `signal`. The former `ElectricalNodes` `Switch` row and its unread ratings were deleted; the supply graph is the whole electrical declaration (D6; resolved by ENGINE-SUPPLY-DEMAND).
 
 **Compiled counts per instance.** 1 static body; 10 colliders (2 boxes, 7 spheres, 1 torus); 0 joints; 0 drives; 1 contact-load sensor row; 1 signal node with one committed memory row; 1 supply node; 0 stores; 3 ports; 12 bindings. All are fixed at compile.
 
@@ -95,14 +95,14 @@ Map families, for navigation only (D14): ContactImpulse, ElectricalPower, Enviro
 | It senses resting mass | contact-load sensor: each tick it sums the mass of each distinct dynamic body whose committed contact on a supporting collider lies in the region footprint, aligns with the normal and is within the contact distance or carried normal impulse; the phase is Empty, Underweight or Loaded by an inclusive comparison | the sensor fields above |
 | Its level comes on at once and releases after a hold | signal network level-source rule: high on the first Loaded tick; with n ticks since the last Loaded tick it stays high while n ≤ 11 and is low from n = 12 | release hold 0.1 s |
 | Its output is a level only a level indicator accepts | signal network level rule (`LevelDrivesLevelInputOnly`) | `PortSignalKind.Level` |
-| The contact is closed while the level is high | supply network contact rule | `SignalContactState.Latched` |
+| The contact is closed while the level is high | supply network contact rule | `SignalContactState.Asserted` |
 | Studs | presentation bindings on the committed load phase | the twelve bindings |
 
 **Capability probe.** 7 present, 0 untested, 0 narrower, 0 missing.
 
 | Capability | Status | Symbol | Test |
 |---|---|---|---|
-| Contact-load sensor: each directly touching body once, inclusive threshold | present | `SignalContactLoadDescriptor` (`CuriousContraptions.Abstractions/SignalContractValues.cs:58–60`) | `PressurePlateTests.ContactLoadSensorTracker_CountsEachBodyOnceAndSumsBodies`; `PressurePlateTests.OneDominoIsUnderweightAndTwoDominoesSum`; `PressurePlateTests.OnlyDirectContactCountsForAStack` |
+| Contact-load sensor: each directly touching body once, inclusive threshold | present | `SignalThresholdDescriptor` with `ContactLoadObservation` | `PressurePlateTests.ContactLoadSensorTracker_CountsEachBodyOnceAndSumsBodies`; `PressurePlateTests.OneDominoIsUnderweightAndTwoDominoesSum`; `PressurePlateTests.OnlyDirectContactCountsForAStack` |
 | Only the top face counts; rotated mounting | present | the same descriptor | `PressurePlateTests.ContactLoadSensorTracker_CountsOnlyRestingContactsOnTheFace`; `PressurePlateTests.ContactLoadSensorTracker_TransformsARotatedFrame` |
 | Per-instance threshold and its boundary | present | `ParameterDescriptor` range | `PressurePlateTests.TheInstanceMinimumMassDecidesItsOwnGate`; `PressurePlateTests.AMinimumOneF32AboveTheBodyMassStaysUnderweight`; `DeclaredContactLoadTests.AMissingOrOutOfRangeMinimumMassIsRefusedAtBothBoundaries` |
 | Held level: immediate on, 0.1 s release | present | release hold on the node | `PressurePlateTests.TheLevelIsHighOnTheFirstQualifyingTick`; `PressurePlateTests.ABounceGapOfElevenStaysLitAndTwelveShowsOneDarkTick`; `DeclaredContactLoadTests.TheHoldIsATenthOfASecondAtEachCadence` |

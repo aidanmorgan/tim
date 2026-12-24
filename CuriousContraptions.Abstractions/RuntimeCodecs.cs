@@ -25,7 +25,7 @@ public interface IClockCodec
     byte[] EncodeProbe(ClockProbe probe, WorkshopClockPeer peer);
     ClockProbe DecodeProbe(ReadOnlySpan<byte> data, WorkshopClockPeer peer);
     byte[] EncodeReply(ReadOnlySpan<byte> encodedProbe, WorkshopClockPeer peer,
-        MonotonicNanoseconds received, MonotonicNanoseconds sent, ClockDerivationEpoch derivation);
+        MonotonicNanoseconds received, MonotonicNanoseconds sent, ClockDerivationEpoch derivation, uint uncertainty);
     ClockReply DecodeReply(ReadOnlySpan<byte> data, WorkshopClockPeer peer, MonotonicNanoseconds received);
     ClockObservation? ReceiveEncoded(IClockMapping mapping, ReadOnlySpan<byte> bytes, MonotonicNanoseconds received);
     void WriteReceipt(WorkshopResponse response, Span<byte> destination);
@@ -34,7 +34,7 @@ public interface IClockCodec
     int ReplyBytes { get; }
     int ReceiptBytes { get; }
     ClockDerivationExchange DecodeExchange(ReadOnlySpan<byte> bytes);
-    byte[] EncodeCorrection(long correction, ClockDerivationOutcome outcome);
+    byte[] EncodeCorrection(long correction, long uncertainty, ClockDerivationOutcome outcome);
     int ExchangeBytes { get; }
     int CorrectionBytes { get; }
 }

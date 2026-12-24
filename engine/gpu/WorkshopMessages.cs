@@ -28,16 +28,20 @@ public static class WorkshopMessages
             if (value.Phase != ActivationPhase.Latched) continue;
             _ = ActivationOccurrenceRoute.TryGet(value.Kind, out var route); // PhysicsActivationRead admitted this occurrence.
             if ((route.RequiresReadBody && !read.Bodies.TryGet(value.Body, out _)) ||
-                value.EventOrdinal > read.Tick.Value * 8 || read.Tick.Value == 0)
+                value.EventOrdinal > read.Tick.Value * 8 || read.Tick.Value == 0 && !StatesLevel(route))
                 throw new ArgumentException("Activation event does not belong to a running physical world.");
         }
         for (var i = 0; i < read.Captures.Count; i++)
         {
             var value = read.Captures[i]; value.Validate();
-            if (!read.Bodies.TryGet(value.Target,out _) || value.EventOrdinal > WorkshopCadenceSettings.PhysicalOrdinalLimit)
-                throw new ArgumentException("Capture time exceeds the world duration.");
+            if (!read.Bodies.TryGet(value.Target,out _) || value.EventOrdinal > read.Tick.Value * 8)
+                throw new ArgumentException("Capture time exceeds the committed world time.");
         }
     }
+
+    /// <summary>Whether an occurrence states a level, which the authored world may already hold at admission; a pulse needs a tick.</summary>
+    private static bool StatesLevel(in ActivationOccurrenceRoute occurrence) =>
+        ActivationNodeRoute.TryGet(occurrence.Emitter, out var emitter) && emitter.Signal.Output == PortSignalKind.Level;
 
     internal static void ValidateElectricalAndDriveOwners(WorkshopRead read, IPhysicsSceneDeclaration scene)
     {

@@ -52,7 +52,7 @@ public sealed class WeightTrayElementDeclaration : IMechanicalElement, ISupplyEl
         new(".", new(0.1f, 0.3f, 0f, 0.1f))
     ];
 
-    public IReadOnlyList<EventDescriptor> Events => [new(SimulationEventKind.ContactLoad, new("signal"))];
+    public IReadOnlyList<EventDescriptor> Events => [new(SimulationEventKind.LevelChanged, new("signal"))];
 
     public SimulationDomain SupportedDomains => SimulationDomain.Mechanical | SimulationDomain.Electrical | SimulationDomain.Signal;
 
@@ -69,7 +69,7 @@ public sealed class WeightTrayElementDeclaration : IMechanicalElement, ISupplyEl
     public IReadOnlyList<AnchorPointDescriptor> AnchorPoints => [];
 
     public SupplyGraphDescriptor SupplyGraph => new(
-        [new SupplyContactDescriptor(new("contact"), new SignalStateContactControl(new("signal"), SignalContactState.Latched))], [],
+        [new SupplyContactDescriptor(new("contact"), new SignalStateContactControl(new("signal"), SignalContactState.Asserted))], [],
         [
             new(PowerIn, new(new("contact"), SupplyTerminal.PowerIn)),
             new(Supply, new(new("contact"), SupplyTerminal.Output))
@@ -77,7 +77,11 @@ public sealed class WeightTrayElementDeclaration : IMechanicalElement, ISupplyEl
 
     /// <summary>The pan's top face (collider 1) senses resting mass along its +Y normal. It names no other collider, so nothing resting on the rim counts.
     /// The level is held 0.1 s after the last qualifying contact, as on the Pressure plate.</summary>
-    public IReadOnlyList<SignalNodeDescriptor> SignalNodes => [new SignalContactLoadDescriptor(new("signal"), new(0), new("minimum_mass"), 1, Vector3.UnitY, 1f - 1e-6f, 1e-4f, 1e-6f, .1f, [1])];
+    public IReadOnlyList<SignalNodeDescriptor> SignalNodes =>
+    [
+        new SignalThresholdDescriptor(new("signal"), new ContactLoadObservation(new(0), 1, Vector3.UnitY, 1f - 1e-6f, 1e-4f, 1e-6f, [1]),
+            ThresholdSense.AtOrAbove, MechanicalValue.FromParameter("minimum_mass"), ThresholdLevel.OfOn(1f), ReleaseHold: MechanicalValue.Fixed(.1f))
+    ];
     public IReadOnlyList<SignalEdge> SignalEdges => [];
     public IReadOnlyList<SignalPortBinding> SignalPorts =>
     [

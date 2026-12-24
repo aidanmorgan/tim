@@ -611,16 +611,17 @@ public sealed class ComposableAnimationMappingTests(NativeSceneFixture godot)
     [MemberData(nameof(ContinuousCommittedDrivers))]
     public async Task EveryContinuousCommittedDriverHasACommittedQueryRoute(PresentationDriver driver)
     {
-        var registry = new PartRegistry(RuntimeTestServices.Core.Presentation, RuntimeTestServices.Bundle);
-        registry.Load();
-        var definition = registry.Definitions.Values.OrderBy(part => part.PartId)
-            .FirstOrDefault(part => part.Presentation.Bindings.Any(binding => binding.Driver == driver));
-        Assert.True(definition is not null, $"No registered part declares {driver}.");
+        await using var world = await WorkshopIntegrationHarness.Initialized(WorkshopCadenceSettings.Default());
+        // No package draws a contact's closure yet, so a latch whose first cue does stands in for one.
+        using var fixture = driver == PresentationDriver.CommittedContactClosed ? DeclaredPhysics.Scoped([PresentationRouteTests.ClosureLatch()]) : null;
+        var definition = DeclaredPhysics.Entries.Values.OrderBy(entry => entry.Metadata.Id, StringComparer.Ordinal)
+            .FirstOrDefault(entry => entry.Presentation.Bindings.Any(binding => binding.Driver == driver));
+        Assert.True(definition is not null, $"No part declares {driver}.");
         var binding = definition.Presentation.Bindings.TakeWhile(declaration => declaration.Driver != driver).Count();
 
-        var part = WorkshopInput.Generic(RuntimeTestServices.Bundle, definition.PartId, new(1), 0f, 3f, 0f, 0, 0, 0, 1);
+        var part = WorkshopInput.Generic(RuntimeTestServices.Bundle, new(definition.Metadata.Id), new(1), 0f, 3f, 0f, 0, 0, 0, 1);
         var construction = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(), new(part));
-        await using var world = await WorkshopIntegrationHarness.Building(construction);
+        await world.Require(WorkshopCommandKind.Construct, construction);
         var scene = world.Simulation.Scene;
         var track = Assert.Single(scene.Presentation, track =>
             track.Owner == part.Id && track.Binding == binding && track.Declaration.Driver == driver);
@@ -629,6 +630,29 @@ public sealed class ComposableAnimationMappingTests(NativeSceneFixture godot)
         var time = new PhysicalTime(checked(world.Committed.Tick.Value * scene.Settings.PhysicalStepsPerCommit));
         var sample = Assert.Single(presentation.Advance(time), sample => sample.Target == track.Target);
         Assert.Equal((part.Id, binding), (sample.Owner, sample.Binding));
+    }
+
+    /// <summary>A latch that no battery feeds draws its contact closed from the tick a clock sets it, and open before. Failure excluded: a
+    /// closure cue that shows the power behind the contact instead of the contact.</summary>
+    [Fact]
+    public async Task AContactIsDrawnClosedWhileItsControlHoldsThoughNoSupplyReachesIt()
+    {
+        var clock = PlacedParts.Clock(new(1), -3, 3, 0, 0, 0, 0, 1, .1f);
+        var battery = PlacedParts.Battery(new(2), -6, 3, 0);
+        var latch = PlacedParts.Latch(new(3), 0, 3, 0, 0, 0, 0, 1);
+        await using var world = await WorkshopIntegrationHarness.Initialized(WorkshopCadenceSettings.Default());
+        using var fixture = DeclaredPhysics.Scoped([PresentationRouteTests.ClosureLatch()]);
+        await world.Require(WorkshopCommandKind.Construct, new(new(2), WorkshopCadenceSettings.Default(), new(clock, battery, latch),
+            Connections: new(
+                new(battery.Id, new PortId("Supply"), clock.Id, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical),
+                new(clock.Id, new PortId("ActivationOut"), latch.Id, new PortId("SetIn"), WorkshopConnectionDomain.Activation))));
+        var presentation = Assert.IsType<WorkshopDeclaredPresentation>(world.Presentation);
+        await world.Run();
+        for (var tick = 1; tick <= 24; tick++)
+        {
+            await world.Advance(1);
+            Assert.Equal(tick >= 12 ? 1f : 0f, Scalar(presentation.Advance(AnimationTestTime.Seconds(Time(world.Committed))), latch.Id, 0));
+        }
     }
 
     [Fact]

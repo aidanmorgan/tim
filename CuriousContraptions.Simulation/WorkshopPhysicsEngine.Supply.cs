@@ -60,8 +60,8 @@ internal sealed partial class WorkshopPhysicsEngine
     /// drive whose route to it is closed (its share of the drive's request, <see cref="DriveRequest.Split"/> over its paying sources by
     /// rated power). An empty source offers nothing. Then the part
     /// of each drive's request its sources could not grant goes to its sources that still offer something, by water-filling under the
-    /// same reservation rule (<see cref="ReSplitUnmetShares"/>; Multi-Domain §1, unmet share). Storage is credited at once and a standing
-    /// draw's grant is debited whole at once; each other lane's grant is spent across the tick's substeps through
+    /// same reservation rule (<see cref="ReSplitUnmetShares"/>; Multi-Domain §1, unmet share). Storage is credited at once, and a standing
+    /// draw commits its grant at once, which the source pays up to what it holds; each other lane's grant is spent across the tick's substeps through
     /// <see cref="LedgerProvision"/> and paid at L8 from what the ledger debits. A drive whose closed route reaches a powered store node
     /// also names that store (<see cref="PhysicsTickInputs.DriveStores"/>) as its row's store payer (D1).</summary>
     private void GrantTickSupply(Span<byte> world, PhysicsWorldLayout layout, PhysicsTickInputs inputs, float seconds)
@@ -118,8 +118,14 @@ internal sealed partial class WorkshopPhysicsEngine
             ElectricalSupply.Reserve(enabled, offer, requests, grants);
             for (var i = 0; i < storage; i++)
                 StoreCredit(world, _storeIndices[i], SourcePayment(world, offset, grants[i]));
+            // A standing draw commits its grant, so draws that add up to a source's rating each read their whole rating. The source still
+            // pays no more than it holds. The two differ by the allocator's own rounding at most, because it grants no more than the offer
+            // apart from that, and nothing else spends the source between its offer and these payments.
             for (var d = 0; d < _drawRows.Count; d++)
-                WriteF32(world, _drawRows[d] + PhysicsGpuAbi.StandingDrawDebitOffset, SourcePayment(world, offset, grants[storage + d]));
+            {
+                SourcePayment(world, offset, grants[storage + d]);
+                WriteF32(world, _drawRows[d] + PhysicsGpuAbi.StandingDrawDebitOffset, grants[storage + d]);
+            }
             // Only a drive's paying sources' leftovers are read, and the tick inputs refuse a disabled source on a paying list.
             leftover[supply] = Leftover(offer, requests, grants);
             for (var k = 0; k < _sourceLanes.Count; k++)

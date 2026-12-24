@@ -46,7 +46,7 @@ Each rule is a statement about the general liquid network that `ENGINE-LIQUID` m
 
 ### Element declaration
 
-Closest delivered shapes: the Receiver for an open five-box vessel (`elements/Receiver/basket.tscn`, five `col_` nodes) and the Balloon for a part that owns a finite fluid store (`elements/Balloon/BalloonElementDeclaration.cs:63`).
+Closest delivered shapes: the Receiver for an open five-box vessel (`elements/Receiver/basket.tscn`, five `col_` nodes) and the Balloon for a part that owns a finite fluid store (`elements/Balloon/BalloonElementDeclaration.cs:64`).
 
 - **Interfaces.** `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`), `IMechanicalElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:7`) and the liquid store declaration on the one fluid port contract (today `IFluidElement`, `CuriousContraptions.Abstractions.Fluid/FluidContracts.cs:5`, which `ENGINE-GAS-NETWORK` reshapes).
 - **Body.** One static body `"."`, mass 0, `KinematicMode.Static`, no target class. Origin at the centre of the outer box.

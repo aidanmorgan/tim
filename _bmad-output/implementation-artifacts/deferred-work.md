@@ -1001,9 +1001,56 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 ### A wider clock exchange for slow computers (live-load-repair blind review C2, 24 December 2026)
 
 - **source_spec:** `_bmad-output/implementation-artifacts/spec-live-load-repair.md` (C2; run log E5).
-- **summary:** Measure a wider exchange, up to 63.2 µs, on a slow computer: about 95 of 1,400 µs left would be used, and slower computers could start. Today a device that never completes an exchange within `WorkshopClockDerivation.MaximumBracketNanoseconds` (31.6 µs) waits at "Starting the workshop".
-- **rationale:** the bound feeds the declared timestamp uncertainty, which counts six times in the 2 ms mapping limit, so it needs its own measurement and its own change.
-- **destination:** its own later clock slice. Owner: startup lane, after the live fixes.
+- **summary:** a device that never completed an exchange within 31.6 µs never started.
+- **status:** RESOLVED by `812706fc`: the width of an exchange is measured and carried, up to 2 ms (contract L15 to L17, run log E8).
+
+### Defect: a device that needs 2 ms or more for every clock answer never starts (live-load-repair, 24 December 2026)
+
+- **source_spec:** `_bmad-output/implementation-artifacts/spec-live-load-repair.md` (L15, L17; run log E8).
+- **summary:** it breaks the owner's rule "We shouldn't stop the game due to slowness". An exchange counts only when it ends within 2 ms, because the Simulation worker stands still while it asks. If none does, the start waits without end. After three seconds the page says that it matches the clocks and that reloading does not help.
+- **evidence:** Chrome with a clock worker that is 2 to 5 ms late at every answer: not usable after 90 s. If it is that late only after it has slept, as a phone is, the game starts in 5 s. All 500 exchanges on the owner's phone ended within 2 ms.
+- **destination:** ENGINE-ONE-TICK, which leaves no clock exchange at all. Accepted for `812706fc` only (coordinator, 24 December 2026).
+- **status:** open.
+
+### Defect: on a slow page a run plays but its picture stands still (live-load-repair, 24 December 2026)
+
+- **source_spec:** `_bmad-output/implementation-artifacts/spec-live-load-repair.md` (run log E8, with the script and its commands).
+- **summary:** the run timer counts while the parts hang where they were placed. The clock repair did not cause it: `85929552` does the same.
+- **evidence:** Chrome with the page's processor slowed twenty times: no drawn time passed in 6 of 6 runs (4 of `812706fc`, 2 of `85929552`). Slowed six times, the picture halts for 0.5 to 1.3 s with `812706fc` and for 0.6 to 5.5 s with `85929552`.
+- **cause:** probable, not proven. `WorkshopPoseHistory` keeps seven poses, 58 ms at 120 Hz. A page that handles them later than that finds no two poses around the time it wants to draw.
+- **destination:** the slow-run work and ENGINE-ONE-TICK. Owner: agent `a0172c2be9bc94caf`.
+- **status:** open.
+
+### Browsers whose clock moves in steps of 20 µs (live-load-repair, 24 December 2026)
+
+- **source_spec:** `_bmad-output/implementation-artifacts/spec-live-load-repair.md` (L15).
+- **summary:** Firefox and Safari have not been tried. A clock with 20 µs steps does not fit the declared 100 µs timestamp uncertainty, so that number itself must grow, and it is fixed in several places.
+- **destination:** the next clock slice. Owner: startup lane.
+- **status:** open.
+
+### A second window opened while a takeover is under way (live-load-repair blind review, Low, 24 December 2026)
+
+- **source_spec:** `_bmad-output/implementation-artifacts/spec-live-load-repair.md` (L10).
+- **summary:** the second window can be told to close windows or to reload, although neither is needed. One reload cures it.
+- **destination:** the next change of the isolation worker. Owner: startup lane.
+- **status:** open.
+
+### Memory and download size of the live game (24 December 2026)
+
+- **summary:** the game adds about 850 to 900 MB of memory in Chrome (one headless run; the page's own process held 643 MB). The engine's memory starts at 256 MB and each worker's at 32 MB. Every player downloads `_framework/dotnet.native.js.symbols`, 1.89 MB compressed and 19.44 MB unpacked, and the runtime keeps its text to name functions in error reports. Both workers already build without this file (`WasmEmitSymbolMap` is false); the web project does not set it.
+- **destination:** a later performance slice; the coordinator chooses it.
+- **status:** open.
+
+### The loading screen counts unpacked bytes (24 December 2026)
+
+- **summary:** "48 of 53 MB" counts the files as they are after unpacking. The player downloads much less and should read the real amount.
+- **destination:** the next change of the loading screen; the coordinator chooses it.
+- **status:** open.
+
+### Reading the observation port ends the game (24 December 2026)
+
+- **summary:** `freeze` (`CuriousContraptions.web/wwwroot/workshop-observation.ts:170`) freezes objects that .NET must still release, and the .NET runtime exits soon after a read ("Cannot assign to read only property 'Symbol(wasm cs_owned_js_handle)'"). No player code reads the port. `85929552` does the same.
+- **destination:** before the post-catalogue browser phase, whose suites read the port.
 - **status:** open.
 
 ### While a connected part is dragged, its belt should follow the preview (drag clock hotfix, 24 December 2026)
@@ -1019,4 +1066,12 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **source_spec:** `_bmad-output/implementation-artifacts/spec-drag-clock-hotfix.md` (known limits).
 - **summary:** a sample that is ahead of the drawn frame can be replaced before its time is shown, as happened to the belt. That is safe while animation does not run faster than presentation, and no control in `ui/` changes these rates.
 - **destination:** the slice that adds a control for either rate; it gives these channels the belt's queue.
+- **status:** open.
+
+### A jet's two allocations can each allow a rounding step (ENGINE-SIGNAL-NODES blind review, 24 December 2026)
+
+- **source_spec:** `_bmad-output/implementation-artifacts/spec-engine-signal-nodes.md` (Review Triage Log; run log E10).
+- **summary:** a supply-fed jet passes the shared allocator twice: once for its share of the source, once to share its own limit between the samples it reaches. Each pass may allow one rounding step over its budget, so a jet with many samples could add enough of them for the committed read's budget check to stop the Run.
+- **evidence:** no shipped part reaches it, because none has more than four airflow samples. The blind reviewer's probe of both passes with four samples is `AJetPastBothItsLimitsPassesTheRead`, in the review checkout only.
+- **destination:** the first slice that adds a part with more than four airflow samples; it checks a jet on a fully loaded source.
 - **status:** open.

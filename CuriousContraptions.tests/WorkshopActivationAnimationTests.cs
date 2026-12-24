@@ -960,7 +960,7 @@ public sealed class WorkshopActivationAnimationTests
         public void SendProbe(int client, byte[] probe)
         {
             var now = WorkshopNativeClock.FromMilliseconds(_milliseconds);
-            _event = WorkshopClockWire.EncodeReply(probe, _peer, now, now, _derivation);
+            _event = WorkshopClockWire.EncodeReply(probe, _peer, now, now, _derivation, 0);
             _clockReply();
         }
         public byte[] EventBytes(int client) => _event;

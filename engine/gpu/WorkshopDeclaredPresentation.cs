@@ -39,6 +39,7 @@ public sealed class WorkshopDeclaredPresentation : IWorkshopDeclaredPresentation
         public float Capacity;
         public ElectricalSourceId Source;
         public SupplyNodeId SupplyNode;
+        public required IActivationProgram Network;
         public IAnimationHandle? Handle;
         public float Input;
         public AnimationValue FollowTarget;
@@ -130,7 +131,7 @@ public sealed class WorkshopDeclaredPresentation : IWorkshopDeclaredPresentation
                 Discrete = driver.IsDiscrete ? DiscreteQueries[declaration.Driver] : null,
                 Capacity = binding.SourceCapacity, Actuator = binding.Actuator, Guide = binding.Guide, Source = binding.Source,
                 CoordinateOwner = binding.Actuator is { } actuator ? ActuatorOwner(construction.Physics, actuator) : default,
-                SupplyNode = binding.SupplyNode, Transmission = binding.Transmission, Retention = binding.Retention, FiniteWork = binding.FiniteWork, Store = binding.Store,
+                SupplyNode = binding.SupplyNode, Network = construction.Activation, Transmission = binding.Transmission, Retention = binding.Retention, FiniteWork = binding.FiniteWork, Store = binding.Store,
                 GasStore = gasShape.Store, DryRadius = gasShape.DryRadius, Integrity = binding.Integrity,
                 Airflow = binding.Airflow, RatePhase = curve.Playback == PresentationDriverRules.CurvePlayback.IntegratedRate ? new(time) : null,
                 StoreOwner = binding.Store == default ? default : construction.Physics.EnergyStores.ToArray().Single(value => value.Id == binding.Store).Owner,
@@ -446,6 +447,7 @@ public sealed class WorkshopDeclaredPresentation : IWorkshopDeclaredPresentation
             { PresentationDriver.CommittedTimerRemaining, QueryTimer },
             { PresentationDriver.CommittedTimerActive, QueryTimer },
             { PresentationDriver.CommittedElectricalSocket, QueryElectricalSocket },
+            { PresentationDriver.CommittedContactClosed, static (track, read) => track.Network.ContactClosed(read.Activations, read.Timers, track.SupplyNode) ? 1 : 0 },
             { PresentationDriver.CommittedSupply, QuerySource },
             { PresentationDriver.CommittedCharge, QuerySource },
             { PresentationDriver.CommittedRevoluteAngle, QueryRevoluteAngle },
@@ -523,18 +525,21 @@ public sealed class WorkshopDeclaredPresentation : IWorkshopDeclaredPresentation
             if (d.Driver == PresentationDriver.CommittedTimerActive)
                 return timer.Phase == ActivationTimerPhase.Counting ? 1 : 0;
             if (d.Driver == PresentationDriver.CommittedTimerRemaining)
-                return timer.Phase == ActivationTimerPhase.Counting
-                    ? Math.Clamp((float)(timer.DueTick - read.Tick.Value) / (timer.DueTick - timer.StartedTick), 0, 1) : 0;
+                return timer.Phase == ActivationTimerPhase.Counting ? 1 - Elapsed(timer, read.Tick) : 0;
             return timer.Phase switch
             {
                 ActivationTimerPhase.Ready => 0,
                 ActivationTimerPhase.Finished => 1,
-                ActivationTimerPhase.Counting => Math.Clamp((float)(read.Tick.Value - timer.StartedTick) / (timer.DueTick - timer.StartedTick), 0, 1),
+                ActivationTimerPhase.Counting => Elapsed(timer, read.Tick),
                 _ => throw new ArgumentException("Unknown timer phase.")
             };
         }
         throw new ArgumentException("Declared presentation query is absent from the committed read.");
     }
+
+    /// <summary>The part of a counting timer's duration that has passed; a zero duration has passed when it starts.</summary>
+    private static float Elapsed(ActivationTimerState timer, SimulationTick tick) => timer.DueTick == timer.StartedTick ? 1 :
+        Math.Clamp((float)(tick.Value - timer.StartedTick) / (timer.DueTick - timer.StartedTick), 0, 1);
 
     private static float QueryElectricalSocket(Track track, WorkshopRead read)
     {
@@ -587,7 +592,7 @@ public sealed class WorkshopDeclaredPresentation : IWorkshopDeclaredPresentation
     private static ContactLoadPhase QueryContactLoadPhase(Track track, WorkshopRead read)
     {
         foreach (var load in read.Presentation.Loads)
-            if (load.Sensor == track.Node.ContactLoad)
+            if (track.Node.Threshold is { } threshold && threshold.Observation == ScalarObservation.ContactLoad(load.Sensor))
                 return load.Phase;
         throw new ArgumentException("Declared presentation query is absent from the committed read.");
     }

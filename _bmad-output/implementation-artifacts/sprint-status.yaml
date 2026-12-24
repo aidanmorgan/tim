@@ -586,7 +586,7 @@ development_status:
   s6f-shape-pair-tables: done # published e8591251 (fast-forward from ebf5d773, 20 December 2026) after SnapshotApproval Pass; full round 9,224/0/0 on eb0cf697; receipt in spec-s6f-shape-pair-tables.md; coordinator decision 42 split the former S6f, its mechanical half is s6g; CI/Pages/deploy unverified; browser, performance (AC4 non-gating; box–plane allocation to ENGINE-TICK-ALLOCATION) and release qualification pending
   s6g-mechanical-kind-tables: done # published 848874a6 (fast-forward from 7501b7c3, 20 December 2026) after SnapshotApproval Pass; full round 9,313/0/0 on bc6fc1a0; receipt in spec-s6g-mechanical-kind-tables.md; closes S6; CI/Pages/deploy unverified; browser, performance (AC5 non-gating) and release qualification pending
   # Repair part D (coordinator decisions 33 and 37); order: current programme.
-  elements-visible-solid-remainder-d: backlog # drafted: spec-elements-visible-solid-remainder-d.md, status blocked on the engine programme
+  elements-visible-solid-remainder-d: backlog # drafted: spec-elements-visible-solid-remainder-d.md, after engine-capability-instances (owner decision 24an)
   face-marks-bindings-repair: backlog # the face-marks and bindings repair (Batches A and B; delivery-batches.md#repairs), right after repair part D at the end of step 2 of the current programme; no contract yet; order: current programme
   # Engine programme (owner decision 3a), orders 1-10 including 1a, 8a and 8b (owner decision 24k) and 8c (coordinator decision 40); order: current programme.
   doc-engine-status: done # lane 4 (owner decision 24q); spec-doc-engine-status.md; documents only
@@ -612,15 +612,16 @@ development_status:
   engine-capability-instances-c: in-progress # G3 mechanical lists, split before review into C1 (sensors, guides, target classes), C2 (surfaces) and C3 (regions, snap sockets), decided by the coordinator under owner delegation on 23 December 2026; C1 done (residence sensor and planar guide lists with frame bodies; one capture installation rule whose refusals carry AmbiguousCaptureSensor or CaptureFrameIsNotGoalTarget; scene-sized target classes replacing PayloadPolicy), published f8c3e975 (fast-forward from 882833cc on 24 December 2026) after SnapshotApproval by the informed reviewer, the blind reviewer passing; code candidate ddc2b3b1, full round 9,906/0/0, registration 1,096/0/0; remote build, Pages and deploy unverified (owner, 29 Oct); browser qualification pending until post-catalogue E2E; receipt in run log E41 (run logs E35-E41); C2 (surfaces) in repair; C3 (regions, snap sockets) done, published ae0070e8 (24 December 2026) after SnapshotApproval, code candidate 5d2c57e1, full round 10,008/0/0, registration 1,265/0/0; remote build, Pages and deploy unverified; browser qualification pending; receipt in C3 run log C3-E6
   engine-capability-instances-d: ready-for-dev # G4 presentation: axes, joint motion, coordinate drivers, wrap and normalize
   engine-capability-instances-e: ready-for-dev # G5 names: the GPU rename and the part-name guard; published last
-  pages-build-race: review # Pages gate failed at random on tools/EnumMirror; fix 8c383562, contract spec-pages-build-race.md; unpushed, independent review pending
+  pages-build-race: done # published 8be01611 (24 December 2026), run 51559319149 built and deployed it; the Pages gate failed at random on tools/EnumMirror; contract spec-pages-build-race.md
   drag-clock-hotfix: review # published, live playtest pending; an edit no longer stops the bench (7b368b41) and a belt is drawn with its wheels in every frame (dd9db038); contract spec-drag-clock-hotfix.md
+  # Orders 8a-10b, the performance stories: after the engine features that unlock elements, before the release checks (owner decision 24an, 24 December 2026).
   engine-wire-abi: backlog # order 8a (owner decision 24k): generated boundary records, pose ring feeds the renderer
   engine-wasm-threads: backlog # order 8b (owner decision 24k): threaded WASM over shared memory; first slice proves it with the AOT build
-  live-load-repair: review # the live game loads again (92ccdcc6, 05d73c1a published); start limits removed and every failure explained, contract spec-live-load-repair.md; unpushed, live playtest pending
+  live-load-repair: review # start limits removed and every failure explained, published 85929552 (24 December 2026) after both reviews passed, run 51590955963 built and deployed it; slow clocks of phones repaired in 812706fc, unpushed, reviews and phone playtest pending; contract spec-live-load-repair.md
   engine-instanced-rendering: backlog # order 8c (coordinator decision 40): instanced draw batches on WebGL 2 and WebGPU fed by the pose ring
   engine-tick-allocation: backlog
   engine-soa-simd: backlog
-  engine-large-island: backlog # order 10b (owner decision 24af): large-island cost and the wrong-face root cause; last story of the engine programme, placed 19 December 2026 by docs-planning-graph-consistency
+  engine-large-island: backlog # order 10b (owner decision 24af): large-island cost and the wrong-face root cause; the last of the performance stories (owner decision 24an)
   # Orders 11-13 (owner decision 18): ENGINE-GAS-NETWORK, ENGINE-LIQUID, ENGINE-THERMAL; order: current programme.
   engine-gas-network-store-record: backlog # first ENGINE-GAS-NETWORK slice: one store record (m, V, U) with a typed volume source; no contract yet (spec-engine-gas-network-axial-chamber.md P2, O-5); owner root coordinator
   engine-state-deltas: backlog # order: current programme (cluster 2)
@@ -631,11 +632,11 @@ development_status:
   engine-joint-kinds: backlog
   engine-mechanical-link-kinds: backlog
   engine-tensile-extensions: backlog
-  engine-signal-nodes: backlog # self-edge row slice text in epics.md (ENGINE-SIGNAL-NODES, "Slice: self-edge row")
+  engine-signal-nodes: review # contract spec-engine-signal-nodes.md; branch engine-signal-nodes, lane-signal-nodes, from published main 7a349f88 (24 December 2026); mains 85929552 and 2f2e3e36 merged; SnapshotApproval on 01f3865a, full round 10,237/0/0, Chrome trial passed (run log E11 to E14); unpushed
   engine-compliant-friction: backlog
   engine-parameter-bound-frames: backlog
   engine-profile-collider: backlog
-  engine-run-length: backlog
+  engine-run-length: review # delivered with engine-signal-nodes, same contract and branch
   engine-connection-materials: backlog
   # Order 23, ENGINE-GOALS: five slices (owner decision 12); order: current programme.
   engine-goal-evaluation: backlog # drafted: spec-engine-goal-evaluation.md (also waits for S5)
@@ -658,10 +659,9 @@ development_status:
   engine-surface-state: backlog
   engine-parameter-combinations: backlog
   engine-tunnel-qualification: backlog
+  engine-art-solidity: backlog # drafted contract spec-engine-art-solidity.md, waits for engine-capability-instances
+  engine-parallel-islands: backlog # conditional: only if engine-large-island's recorded multi-island after-figure (R1, and R2 while it topples) misses the REQ-04 tick target (epics.md#parallel-islands-trigger); then the last slice of row 4
   engine-spin-rest: backlog # order 39; after engine-capability-instances sub-slice C2 (coordinator ruling, 24 December 2026)
-  engine-art-solidity: backlog # drafted contract spec-engine-art-solidity.md, blocked until the programme
-  engine-parallel-islands: backlog # conditional: only if engine-large-island's recorded multi-island after-figure (R1, and R2 while it topples) misses the REQ-04 tick target (epics.md#parallel-islands-trigger); then the first slice of row 3
-
   # Complete named-element inventory. One behavior/variant slice per source identity,
   # except under AGENTS.md Family slice and Duplicate closure (21 Nov 2026); groupings in docs/planning/invest/delivery-batches.md.
   # Equivalent existing package/proof may be reused only after independent semantic/applicability review.

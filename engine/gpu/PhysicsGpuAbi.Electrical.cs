@@ -35,8 +35,8 @@ public static partial class PhysicsGpuAbi
     public const int ElectricalBindingStorageOffset = 4;
     private const int ElectricalBindingPaddingOffset = 8;
     public const int StandingDrawBytes = 16;
-    // Standing-draw row (D5): source slot and f32 power, fixed at admission; then the state: the f32 work debited from the source for
-    // the draw this tick, and zero padding.
+    // Standing-draw row (D5): source slot and f32 power, fixed at admission; then the state: the f32 work granted to the
+    // draw this tick, and zero padding.
     public const int StandingDrawSourceOffset = 0;
     public const int StandingDrawPowerOffset = 4;
     public const int StandingDrawDeclarationBytes = 8;
@@ -151,7 +151,7 @@ public static partial class PhysicsGpuAbi
         return new(default, ratings.Item1, ratings.Item2, ratings.Item3);
     }
 
-    /// <summary>Every standing draw's committed row (D5), in binding order: its source slot, power and the work debited for it in the
+    /// <summary>Every standing draw's committed row (D5), in binding order: its source slot, power and the work granted to it in the
     /// committed tick. A row naming no admitted source, a power outside the finite positive domain, a debit that is negative or not
     /// finite, or nonzero padding is refused.</summary>
     public static StandingDrawRead[] ReadStandingDraws(ReadOnlySpan<byte> data)

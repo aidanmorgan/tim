@@ -145,6 +145,8 @@ function disposeOwned() {
     readInFlight = undefined;
 }
 
+// A device that answers slowly can take long to match its clocks. After this long the loading screen says so; nothing stops.
+const MatchingClocksMilliseconds = 3000;
 // The clock master context answers every requester's probe through the clock ring; this worker never does (Story 9.4b).
 // Its stamps derive the Simulation's native time from the shared isolated time origin plus the derivation correction,
 // so this worker runs bounded synchronous exchanges with it (WorkshopClockDerivation): all startup exchanges must hold
@@ -171,21 +173,23 @@ async function startClockMaster(ringBuffer: SharedArrayBuffer, browserPeer: Uint
         retire('Clock master failed: ' + (message.data?.detail ?? 'unknown envelope'));
     context.onerror = event => retire('Clock master failed: ' + (event.message || 'context error'));
     // Slow and missing answers are counted and tried again without limit; a master that failed is heard in a turn between them.
+    const started = clockNow();
+    let told = false;
     await qualifyDerivation(clock, clockNow, exchangeTimeout, {
         qualified: () => host.ClockDerivationQualified(),
-        qualify: exchange => {
-            const bytes = encodeDerivationExchange(exchange);
-            host.QualifyClockDerivation(bytes);
-            return host.ClockDerivationExchangeNarrow(bytes);
-        },
+        qualify: exchange => host.QualifyClockDerivation(encodeDerivationExchange(exchange)),
         missed: () => host.ClockDerivationQualificationMissed(),
-        turn: () => new Promise(resolve => setTimeout(resolve)),
+        turn: () => {
+            if (!told && clockNow() - started > MatchingClocksMilliseconds) { told = true; self.postMessage({ matchingClocks: true }); }
+            return new Promise(resolve => setTimeout(resolve));
+        },
         retired: () => disposed
     });
     if (disposed) return;
     // The derived offset between the contexts' time origins is installed under the initial epoch before any requester
     // qualifies its mapping (this worker reports ready only after this returns).
-    host.AdoptClockDerivation(writeDerivation(clock, decodeDerivationCorrection(host.ClockDerivationStartupCorrection()).correction, false));
+    const startup = decodeDerivationCorrection(host.ClockDerivationStartupCorrection());
+    host.AdoptClockDerivation(writeDerivation(clock, startup.correction, startup.uncertainty, false));
     derivationCheck = setInterval(() => {
         if (disposed) return;
         try {
@@ -195,7 +199,7 @@ async function startClockMaster(ringBuffer: SharedArrayBuffer, browserPeer: Uint
             // The first exchange wakes a master context asleep since the last check and is often wide; a wide one is
             // retried back to back, so the check rests on a narrow exchange when the attempts allow. All exchanges of
             // one check share a single exchange timeout, so a check blocks this loop for at most that long; the check
-            // uses the narrow exchange, or else the last one answered.
+            // uses the narrowest one answered.
             const started = nanoseconds(clockNow());
             let exchange = deriveExchange(clock, clockNow, exchangeTimeout);
             for (let attempt = 1; exchange && attempt < checkExchanges &&
@@ -206,13 +210,13 @@ async function startClockMaster(ringBuffer: SharedArrayBuffer, browserPeer: Uint
                 host.ClockDerivationRetried();
                 const next = deriveExchange(clock, clockNow, remaining);
                 if (!next) break;
-                exchange = next;
+                if (next.after - next.before < exchange.after - exchange.before) exchange = next;
             }
             if (!exchange) { host.ClockDerivationMissed(); return; }
             const installation = host.CheckClockDerivation(encodeDerivationExchange(exchange));
             if (installation.length !== 0) {
                 const candidate = decodeDerivationCorrection(installation);
-                host.AdoptClockDerivation(writeDerivation(clock, candidate.correction, candidate.outcome === ClockDerivationOutcome.Rederived));
+                host.AdoptClockDerivation(writeDerivation(clock, candidate.correction, candidate.uncertainty, candidate.outcome === ClockDerivationOutcome.Rederived));
             }
         } catch (error) { retire('Clock derivation check failed: ' + String(error)); }
     }, checkInterval);

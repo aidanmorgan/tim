@@ -3,13 +3,14 @@ using System.Collections.Generic;
 using System.Numerics;
 using CuriousContraptions.Abstractions;
 using CuriousContraptions.Abstractions.Mechanical;
+using CuriousContraptions.Abstractions.Signal;
 using CuriousContraptions.Gpu;
 
 namespace CuriousContraptions.Elements.Balloon;
 
 public sealed class BalloonElementDeclaration : ITargetClassElement, ISceneGeometryElement,
     IParameterizedGeometryElement, IParameterizedMaterialElement, IGasStoreElement, IGasShapeElement,
-    IContactIntegrityElement, IAmbientLoadElement, IAirflowReceiverElement
+    IContactIntegrityElement, IAmbientLoadElement, IAirflowReceiverElement, ISignalElement
 {
     private static readonly PortId Tie = new("Tie");
     private const float DryRadius = .0625f;
@@ -50,7 +51,7 @@ public sealed class BalloonElementDeclaration : ITargetClassElement, ISceneGeome
     public IReadOnlyList<MaterialParameterBinding> MaterialBindings =>
         [new(new(0), MaterialComponent.Restitution, new("bounce"))];
     public IReadOnlyList<EventDescriptor> Events => [new(SimulationEventKind.IntegrityBroken, Integrity: new(1))];
-    public SimulationDomain SupportedDomains => SimulationDomain.Mechanical | SimulationDomain.Rope;
+    public SimulationDomain SupportedDomains => SimulationDomain.Mechanical | SimulationDomain.Rope | SimulationDomain.Signal;
     public KinematicMode KinematicMode => KinematicMode.Dynamic;
     /// <summary>A Receiver catches it: it carries the capture-payload class its sensor and guide select.</summary>
     public IReadOnlyList<TargetClassId> TargetClasses => [new("capture-payload")];
@@ -66,8 +67,14 @@ public sealed class BalloonElementDeclaration : ITargetClassElement, ISceneGeome
             102325, 300, 1000, .001f)];
     public IReadOnlyList<GasShapeDescriptor> GasShapes => [new(new(1), new(0), new(0), DryRadius)];
     public IReadOnlyList<ContactIntegrityDescriptor> IntegrityObservers =>
-        [new(new(1), new(0), ContactOwnerForm.Colliders, [new(0)], new LocalGasStoreId(1), MechanicalValue.Fixed(3), MechanicalValue.Fixed(.1f),
-            IntegrityRepeat.Once)];
+        [new(new(1), new(0), ContactOwnerForm.Colliders, [new(0)], MechanicalValue.Fixed(3), MechanicalValue.Fixed(.1f), IntegrityRepeat.Once)];
+    /// <summary>A burst opens the envelope's outlet.</summary>
+    public IReadOnlyList<SignalNodeDescriptor> SignalNodes =>
+        [new SignalIntegrityDescriptor(new("burst"), new(1)),
+         new SignalPhysicalRequestDescriptor(new("vent"), LocalPhysicalRequestTarget.ForGasOutlet(new(1)), PhysicalRequestOperation.Release)];
+    public IReadOnlyList<SignalEdge> SignalEdges =>
+        [new(new(new("burst"), SignalTerminal.Output), new(new("vent"), SignalTerminal.Input))];
+    public IReadOnlyList<SignalPortBinding> SignalPorts => [];
     public IReadOnlyList<AmbientLoadDescriptor> AmbientLoads =>
         [new(new(0), new(new ParameterId("buoyancy"), Vector3.Zero, Vector3.UnitY),
             new(new ParameterId("drag"), 0, 1, 0, 0), new LocalGasStoreId(1))];

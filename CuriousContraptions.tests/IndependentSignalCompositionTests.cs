@@ -131,7 +131,9 @@ public sealed class IndependentSignalCompositionTests
         }
         Assert.Equal(supplied ? ActivationPhase.Latched : ActivationPhase.Clear, Latch(harness.Committed, 5).Phase);
         var network = scene.Activation;
-        Assert.Equal(supplied ? 5U : 0U, network.Memory(harness.Committed.Memory, SignalTestNodes.Only(network, new(3))).Count);
+        // The clock's 0.5 s holds five 0.1 s pulses; the counter stops at its target of 2.
+        Assert.Equal(supplied ? 5U : 0U, network.Memory(harness.Committed.Memory, SignalTestNodes.Only(network, new(2))).Count);
+        Assert.Equal(supplied ? 2U : 0U, network.Memory(harness.Committed.Memory, SignalTestNodes.Only(network, new(3))).Count);
         if (supplied)
         {
             foreach (var id in new ulong[] { 2, 3, 4, 5 })
@@ -210,7 +212,7 @@ public sealed class IndependentSignalCompositionTests
             Assert.Equal(default, cause.Collider);
         }
         await harness.Advance(24);
-        Assert.Equal(connected ? 14u : 0u, Count());
+        Assert.Equal(connected ? 12u : 0u, Count()); // Two more pulses leave a full count at its target.
         Assert.Equal(connected ? 1 : 0, harness.Of(SimulationEventKind.ThresholdReached).Count());
         await harness.Reset();
         Assert.Equal(0u, Count());
@@ -296,7 +298,7 @@ public sealed class IndependentSignalCompositionTests
         Assert.Equal(before.Epoch, harness.Committed.Epoch);
         Assert.Equal(before.Tick, harness.Committed.Tick);
         await harness.Advance(12);
-        Assert.Equal(6U, harness.Simulation.Scene.Activation.Memory(harness.Committed.Memory, SignalTestNodes.Only(harness.Simulation.Scene.Activation, new(3))).Count);
+        Assert.Equal(6U, harness.Simulation.Scene.Activation.Memory(harness.Committed.Memory, SignalTestNodes.Only(harness.Simulation.Scene.Activation, new(2))).Count);
     }
 
     private static int FirstStruct<T>(Table root, string vector)

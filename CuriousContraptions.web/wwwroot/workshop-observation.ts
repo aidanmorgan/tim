@@ -83,7 +83,7 @@ export interface ObservedMechanicalTransmission { readonly transmission: string;
 export interface ObservedInterval { readonly lower: string; readonly upper: string; }
 export interface ObservedPeer { readonly sessionLow: string; readonly sessionHigh: string; readonly generation: string; readonly requesterGeneration: string; readonly role: WorkshopRuntimeRole; readonly origin: string; readonly uncertainty: string; }
 export interface ObservedProbe { readonly sessionLow: string; readonly sessionHigh: string; readonly generation: string; readonly requesterGeneration: string; readonly role: WorkshopRuntimeRole; readonly sequence: string; readonly sent: string; }
-export interface ObservedReply { readonly probe: ObservedProbe; readonly masterReceived: string; readonly masterSent: string; readonly received: string; readonly derivation: number; }
+export interface ObservedReply { readonly probe: ObservedProbe; readonly masterReceived: string; readonly masterSent: string; readonly received: string; readonly derivation: number; readonly derivationUncertainty: number; }
 export interface ObservedClockSlot extends ObservedInterval { readonly receipt: string; readonly sequence: string; }
 export interface FaultDiagnostic { readonly category: WorkshopDiagnosticCategory.Fault | WorkshopDiagnosticCategory.Rejection | WorkshopDiagnosticCategory.AfterRetirement; readonly kind: WorkshopFaultKind; readonly site: FaultSite; readonly exceptionType: string; readonly detail: string; }
 export interface RecalibrationDiagnostic { readonly category: WorkshopDiagnosticCategory.ClockRecalibrated; readonly peer: ObservedPeer; readonly cause: ClockRecalibrationCause; readonly count: string; readonly stateBefore: ClockMappingState; readonly derivation?: number; readonly displayEpoch: string; readonly at: string; readonly recoveryStarted: string; readonly recoverySends: number; readonly pending?: ObservedProbe; readonly reply?: ObservedReply; readonly slots: readonly ObservedClockSlot[]; }
@@ -119,7 +119,7 @@ export interface ObservedConstruction {
     readonly sequence: string; readonly kind: CommandKind; readonly expectedRevision: ExpectedRevisionKind; readonly authorityRevision: string;
     readonly puzzle: ObservedPuzzle;
     readonly revision: string; readonly simulation: SimulationCadence; readonly physical: PhysicalStepProfile; readonly animation: AnimationCadence; readonly presentation: PresentationCadence;
-    readonly presentationNumerator: number; readonly presentationDenominator: number;
+    readonly presentationNumerator: number; readonly presentationDenominator: number; readonly runLength: number;
     readonly instances: readonly { readonly id: string; readonly part: string; readonly locked: boolean; readonly cell: ObservationVector;
         readonly local: ObservationVector; readonly rotation: ObservationRotation;
         readonly parameters: readonly { readonly id: string; readonly value: number }[] }[];

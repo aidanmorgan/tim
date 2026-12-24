@@ -278,7 +278,7 @@ public static partial class WorkshopWireFlatBuffers
                     (uint)m.Dispatched.Kind, m.Dispatched.Emitter.Value, m.Dispatched.Time.Ordinal, m.Dispatched.Time.Phase,
                     m.Dispatched.Cause.Source.Value, m.Dispatched.Cause.Body.Value, m.Dispatched.Cause.Collider.Value,
                     m.Dispatched.Cause.Time.Ordinal, m.Dispatched.Cause.Time.Phase, m.Dispatched.Cause.ApproachSpeed.Value,
-                    (uint)m.Dispatched.Cause.Kind);
+                    (uint)m.Dispatched.Cause.Kind, m.Previous);
             }
             memoryOffset = builder.EndVector();
         }
@@ -990,7 +990,7 @@ public static partial class WorkshopWireFlatBuffers
                 new((ActivationOccurrenceKind)m.DispatchedKind, new(m.DispatchedEmitter),
                     new(m.DispatchedOrdinal, m.DispatchedPhase),
                     new(new(m.CauseSource), new(m.CauseBody), new(m.CauseCollider),
-                        new(m.CauseOrdinal, m.CausePhase), new(m.CauseSpeed), (ActivationCauseKind)m.CauseKind)), new(m.PassageSequence));
+                        new(m.CauseOrdinal, m.CausePhase), new(m.CauseSpeed), (ActivationCauseKind)m.CauseKind)), new(m.PassageSequence), m.Previous);
         }
 
         return memoryValues;

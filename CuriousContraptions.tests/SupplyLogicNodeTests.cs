@@ -15,7 +15,7 @@ namespace CuriousContraptions.Tests;
 /// and a Junction loop. Every outcome runs the production compiler, supply graph and Run.</summary>
 public sealed class SupplyLogicNodeTests
 {
-    private static readonly PartId Kind = new("s_condition_node_fixture");
+    internal static readonly PartId Kind = new("s_condition_node_fixture");
     private const ulong Gate = 10, Consumer = 11, PowerBattery = 9;
     private static readonly bool[] SuppliedThenUnsupplied = [true, false];
     // D6 word layouts: forty inputs all powered; the same with input 33 (bit 1 of word 1) unpowered; a two-input read with only
@@ -25,7 +25,7 @@ public sealed class SupplyLogicNodeTests
 
     /// <summary>A part with one logic node of <paramref name="operation"/> over <paramref name="count"/> declared inputs, socket
     /// <c>Condition{i}</c> bound to input <c>c{i}</c>; <paramref name="reversed"/> declares the input list in reverse order.</summary>
-    private static BundleEntry Entry(LogicGateOperation operation, int count, bool reversed = false)
+    internal static BundleEntry Entry(LogicGateOperation operation, int count, bool reversed = false)
     {
         var source = TestBundle.Entry(new PartId("both_gate"));
         var template = source.Ports.Single(port => port.Id == GatePorts.First);
@@ -45,13 +45,13 @@ public sealed class SupplyLogicNodeTests
         };
     }
 
-    private static PortId Socket(int i) => new($"Condition{i}");
-    private static LocalSupplyInputId Input(int i) => new($"c{i}");
+    internal static PortId Socket(int i) => new($"Condition{i}");
+    internal static LocalSupplyInputId Input(int i) => new($"c{i}");
     private static WorkshopConnection Link(ulong source, ulong target, PortId input) =>
         new(new(source), new PortId("Supply"), new(target), input, WorkshopConnectionDomain.Electrical);
 
     /// <summary>Runs <paramref name="act"/> with the admitted fixture part installed beside the delivered bundle, and only then.</summary>
-    private static T Scoped<T>(BundleEntry entry, Func<T> act)
+    internal static T Scoped<T>(BundleEntry entry, Func<T> act)
     {
         Assert.Empty(BundleValidator.Validate([new("fixture", entry)]));
         var entries = PartRegistry.Read(RuntimeTestServices.Bundle, BundleSchema.WriteEntries([entry]));
@@ -62,7 +62,7 @@ public sealed class SupplyLogicNodeTests
 
     /// <summary>Builds <paramref name="machine"/> with the fixture installed, runs it, and applies each phase's run controls before
     /// advancing that phase's ticks; returns each phase's committed reads.</summary>
-    private static async Task<List<List<WorkshopRead>>> RunPhases(BundleEntry entry, Func<WorkshopConstruction> machine,
+    internal static async Task<List<List<WorkshopRead>>> RunPhases(BundleEntry entry, Func<WorkshopConstruction> machine,
         params ((GpuBodyId Owner, RunControlValue Value)[] Controls, int Ticks)[] phases)
     {
         await using var harness = await WorkshopIntegrationHarness.Initialized(WorkshopCadenceSettings.Default());
