@@ -46,7 +46,7 @@ deferred: []
 
 **What a player sees.** A Weight beside, below or above a curved part no longer stops the machine. Contacts are unchanged.
 
-**Accepted.** A Weight falling into a bend's mouth still takes 10.5 ms in its worst tick (native, loaded Mac). At a margin of exactly 0 rounding can drop a supporting pair (2 of 21,381 in review, older than this change). Only the check for overlapping starts and placements uses 0. It refuses a start when the deepest witness or any found pair lies deeper than its slop, so a dropped pair could matter only if it were deeper than every witness; in both cases found the deepest gap was right.
+**Accepted.** A Weight falling into a bend's mouth still takes 10.5 ms in its worst tick (native, loaded Mac). At a margin of exactly 0 rounding can drop a supporting pair (2 of 21,381 in review, older than this change). Only the check for overlapping starts and placements uses 0. It refuses a start when the deepest witness or any found pair lies deeper than its slop, so a dropped pair could matter only if it were deeper than every witness; in all 21,381 contacts of the review, the two dropped pairs included, the deepest gap was right, so the overlap answer does not change.
 
 ## Fault 1b: a ball resting in a chamber
 
@@ -70,14 +70,14 @@ deferred: []
 **Fix.** The rule is in Physics Core section 3.3 item 2.
 - A sphere is decided by one distance from its centre, or by the least distance from its path when it moves.
 - A pair with a direction along which the two stay apart is clear at once. This decides flat faces near each other.
-- Otherwise only one surface, the smaller, is divided, widest piece first. Solids that meet, neither inside the other, each have surface within the margin of the other, so one surface decides; a solid wholly inside the other is found by the centre points asked first. The order of asking no longer matters.
+- Otherwise only one surface, the smaller, is divided, widest piece first. Solids that meet, neither inside the other, each have surface within the margin of the other, so one surface decides; a solid wholly inside the other is found by the centre points asked first. The order of asking changes no answer reached within the limit; at the limit two surfaces of equal size may still be divided differently.
 - A question measures at most 16,384 points. For "is this body in this region?" a stopped search has shown that no point of the divided surface lies 10 mm inside the other solid, and that graze is clear. A shot's exit sweep stays cautious: unresolved, and the shot is refused.
 - An exit sweep of many pairs stops at its first pair that is not clear, and its points are counted (`ExitSweepPoints`).
 - Found while testing fault 1: a fan did not push a curved part sampled exactly at its arc's centre, because a reach of 0 meant "no samples". No samples is now its own value.
 
 **Measured** (points, one question): a 0.3 m box through a 0.48 m bore 73,896 before and 9,408 after; a 0.42 m cylinder through a 0.65 m pipe 21,792 and 2,756; over 1,500 random box, cylinder and hollow pairs near a region at most 5,621, none unresolved and none changed by the order of asking. A loaded Weight's worst tick is about 7 ms.
 
-**Known limit.** A 0.42 m cylinder shot 4 m through a 0.48 m bore, 60 mm of clearance all round, still reaches the limit, so that shot would be refused. The same payload through the catalogue's 0.65 m pipe is clear.
+**Known limit.** A 0.42 m cylinder shot 4 m through a 0.48 m bore, 60 mm of clearance all round, still reached the limit, so that shot would be refused. Fault 1e removes this.
 
 **Tests.** Seen failing against the committed search: the near-ball rows, the four boundary rows, the graze test and the cannon rows at 60° (10,691 to 84,536 points in one tick against 5,000). The fan row at the arc's centre failed before its repair. The upright cannon rows, the presence rows and the at-rest rows pass before and after: they guard the new limit's answer.
 
@@ -93,15 +93,41 @@ deferred: []
 
 **What a player sees.** Loading any ball into the Toy cannon, or stopping just short of a sensor, no longer stops the machine.
 
+## Fault 1e: what the review of 1c found
+
+**Causes and fixes.**
+- **The seat test had no limit.** Whether a load lies inside a chamber was decided by dividing the load's surface, uncounted. The barrel's radius equals the chamber's, with 1 mm of allowance, so a load touching the wall was always near the boundary, and one that touched it exactly was "unresolved". Distance from an axis is convex, so a solid reaches farthest on a corner or a rim. The seat test now takes that farthest reach, in a fixed number of steps, for every shape and attitude. It always decides, so the third answer and its type are deleted.
+- **A shot past a parallel post** was allowed or refused by the side on which the post stood. The way from one centre to the other, across each solid's axis, is now also tried as a direction that keeps the two apart.
+- **A load near the wall of a hole it passes through** was refused: a Weight entering the Straight pipe 20 mm from its wall, and a 0.42 m cylinder through a 0.48 m bore. The same farthest reach decides these: a solid that stays inside the hole's radius is clear.
+- **A sensor counted a body whose overlap was unresolved.** It now counts only a body found to overlap, as a chamber does.
+
+**A region question at the limit.** When an undecided piece is wider than 10 mm, a real overlap that deep may have been missed. A sensor then does not count the body, and a chamber reads `GeometryUnresolved` and refuses the shot. No shipped part got there: 2,000 random poses of every solid of every shipped dynamic part, at the ends of each setting's range, against the Toy cannon's chamber and every shipped sensor gave no unresolved answer. The test needs a 24 m sensor, and there even an overlap of 20 mm stays unresolved.
+
+**Shots.** Every shipped dynamic part, at the ends of each setting's range (a Weight at eight masses), was put into the Toy cannon at 0°, 60° and 90° before this change. No chamber and no shot read unresolved: every load, while seated, had a clear way out, and those still seated when the shot was asked for were fired. The others were the wrong size, jammed across the barrel, or balloons that floated out first.
+
+**Measured** (native Debug, loaded Mac): a Weight of 2.9 to 5.2 kg dropped into a barrel takes a median of 1.1 to 1.8 ms a tick at 90°, and 1.5 to 6.3 ms at 60°, where it jams across the barrel. The medians before this change were the same within the spread between runs, so the review's estimate of up to 470,000 points a question was not reproduced in play. Single ticks of 30 to 240 ms occurred before and after. Two runs of the same work had them at different ticks, so they look like load on the Mac; that was not proved.
+
+**Tests.** Seen failing first: the exact touch, the posts at 0.4 and 0.8 rad, the four holes, and the sensor beside the sleeve. The farthest-reach and Weight rows were written with the fix and not run against the old code; they guard the new answer.
+
+| Row | Proof |
+| :-- | :-- |
+| A cylinder across a region that touches its wall is inside | `MaterialSweepTests.ACylinderAcrossARegionThatTouchesItsWallIsInside` |
+| A cylinder, tube, cone, ring and arc in any attitude is contained by its farthest material, within 1 mm | `MaterialSweepTests.ASolidIsContainedByItsFarthestMaterial` |
+| A parallel post 2 and 10 mm off is cleared on whichever side it stands | `MaterialSweepTests.AParallelCylinderIsClearedOnWhicheverSideItStands` |
+| A cylinder and a ring pass a tube's and a cone's hole 2 and 20 mm from its wall | `MaterialSweepTests.ABodyBesideTheWallOfAHoleItPassesThroughIsClear` |
+| A sensor does not count a body it cannot place inside | `RegionPresenceTests.ASensorDoesNotCountABodyItCannotPlaceInside` |
+| A Weight against the wall of a barrel at 60°, and standing in one at 90°, reads seated | `CannonIntegrationTests.AWeightAgainstTheBarrelsWallIsSeated` |
+| An unresolved occupancy reads Obstructed before Uncharged or Ambiguous, and after Busy. The staged body is now a sleeve, because the seat test leaves nothing unresolved | `FiniteWorkResponseTests`, `FiniteWorkActuatorRowTests` |
+
+**What a player sees.** A shot into a pipe or past a post is no longer refused for passing close to it.
+
 ## Fault 1d: one pause ends a Run
 
 **Fix.** Designed separately with the coordinator before any code.
 
-## Fault 2: a refused placement says nothing
+## Deferred to the lesson lane: a refused placement says nothing
 
-**Cause.** A click where the part would reach outside the bench returns without a message.
-
-**Fix.** Show the existing outside-the-bench refusal.
+`ui/Workshop.cs:619` returns without a message for three cases: no parts of that kind left, no bench point under the pointer, and a part that would reach outside the bench. The first may stay silent. The other two should show `WorkshopBenchPlacement.RefusalMessage(PlacementRefusal.OutsideBench)`. `PalettePlacementTests` has what a test needs: `BenchScene`, `Choose`, `Click`, `VisibleStatus` and `client.Commands`.
 
 ## Boundaries
 

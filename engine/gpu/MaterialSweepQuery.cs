@@ -58,7 +58,8 @@ public sealed class MaterialSweepQuery
         _limit = Measured + PointLimit;
         if (moving.Shape == ColliderShapeKind.Sphere) return SpherePair(moving, obstacle, translation);
         if (obstacle.Shape == ColliderShapeKind.Sphere) return SpherePair(obstacle, moving, -translation);
-        if (Apart(moving, obstacle, translation)) return MaterialQueryResult.Clear;
+        if (Apart(moving, obstacle, translation) || InHole(moving, obstacle, translation) || InHole(obstacle, moving, -translation))
+            return MaterialQueryResult.Clear;
         if (CentreMeets(moving, obstacle, translation) || CentreMeets(obstacle, moving, -translation)) return MaterialQueryResult.Intersecting;
         return SurfaceArea(moving) <= SurfaceArea(obstacle)
             ? Boundary(moving, obstacle, translation, out depth)
@@ -132,10 +133,13 @@ public sealed class MaterialSweepQuery
     }
 
     /// <summary>Whether some direction proves the pair clear: along it the solids' supports stay more than the contact margin apart
-    /// throughout the translation. The directions are both solids' axes, the translation and their cross products, which decide a pair
-    /// that faces each other flat however small its clearance, where dividing the surfaces would take millions of points.</summary>
+    /// throughout the translation. The directions are both solids' axes, the translation and their cross products, and the way from one
+    /// centre to the other across each solid's axis. They decide a pair that faces each other flat or round side to round side however
+    /// small its clearance, where dividing the surfaces would take millions of points.</summary>
     private static bool Apart(HollowPartner moving, HollowPartner obstacle, Vector3 translation)
     {
+        var between = moving.Position - obstacle.Position;
+        if (Along(Across(between, moving.U1)) || Along(Across(between, obstacle.U1))) return true;
         ReadOnlySpan<Vector3> axes = [moving.U0, moving.U1, moving.U2, obstacle.U0, obstacle.U1, obstacle.U2, translation];
         for (var i = 0; i < axes.Length; i++)
         {
@@ -144,6 +148,8 @@ public sealed class MaterialSweepQuery
                 if (Along(Vector3.Cross(axes[i], axes[j]))) return true;
         }
         return false;
+
+        static Vector3 Across(Vector3 way, Vector3 axis) => way - Vector3.Dot(way, axis) * axis;
 
         bool Along(Vector3 axis)
         {
@@ -154,6 +160,16 @@ public sealed class MaterialSweepQuery
         bool Beyond(Vector3 direction) =>
             Vector3.Dot(MaterialSupport.Point(moving, -direction) - MaterialSupport.Point(obstacle, direction), direction) +
             MathF.Min(0f, Vector3.Dot(translation, direction)) > PhysicalTolerance.ContactSeparationMetres;
+    }
+
+    /// <summary>Whether a solid stays in another's hole throughout the translation: no material of a ring, tube or cone lies nearer its
+    /// axis than its hole's radius (<see cref="ShapeGeometry.Hole"/>), and the solid's reach from that axis, greatest at an end of the
+    /// translation because a distance from a line is convex, stays more than the contact margin inside it.</summary>
+    private static bool InHole(HollowPartner solid, HollowPartner around, Vector3 translation)
+    {
+        var room = ShapeGeometry.Hole(around) - PhysicalTolerance.ContactSeparationMetres;
+        return room > 0f && CylindricalContainmentQuery.Reach(around, solid) < room &&
+            CylindricalContainmentQuery.Reach(around, solid with { Position = solid.Position + translation }) < room;
     }
 
     /// <summary>Whether the centre of any of the source's patches, halfway along the translation, lies in the target's material. Asked of
@@ -207,11 +223,11 @@ public sealed class MaterialSweepQuery
             if (!float.IsFinite(distance + radius)) { depth = float.PositiveInfinity; continue; }
             if (distance <= PhysicalTolerance.ContactSeparationMetres) return MaterialQueryResult.Intersecting;
             if (distance - radius > PhysicalTolerance.ContactSeparationMetres) continue;
-            var (first, second, middle, low, half) = extent.X >= extent.Y && extent.X >= extent.Z
-                ? (cell with { U0 = u }, cell with { U1 = u }, u, cell.U0, extent with { X = .5f * extent.X })
-                : extent.Y >= extent.Z ? (cell with { V0 = v }, cell with { V1 = v }, v, cell.V0, extent with { Y = .5f * extent.Y })
-                : (cell with { T0 = t }, cell with { T1 = t }, t, cell.T0, extent with { Z = .5f * extent.Z });
-            if (middle == low) { depth = MathF.Max(depth, radius); continue; }
+            var (first, second, middle, low, high, half) = extent.X >= extent.Y && extent.X >= extent.Z
+                ? (cell with { U0 = u }, cell with { U1 = u }, u, cell.U0, cell.U1, extent with { X = .5f * extent.X })
+                : extent.Y >= extent.Z ? (cell with { V0 = v }, cell with { V1 = v }, v, cell.V0, cell.V1, extent with { Y = .5f * extent.Y })
+                : (cell with { T0 = t }, cell with { T1 = t }, t, cell.T0, cell.T1, extent with { Z = .5f * extent.Z });
+            if (middle == low || middle == high) { depth = MathF.Max(depth, radius); continue; }
             Push(first, Radius(half)); Push(second, Radius(half));
         }
         return depth > 0f ? MaterialQueryResult.Unresolved : MaterialQueryResult.Clear;

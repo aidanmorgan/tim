@@ -20,8 +20,6 @@ internal readonly struct MaterialSurface(HollowPartner shape, int face)
             1 => new(2f * sizes.X, 2f * sizes.Z), _ => new(2f * sizes.X, 2f * sizes.Y) };
     }
 
-    internal static Vector2 SphereBounds(HollowPartner s) => new(MathF.Tau * s.Radius, MathF.PI * s.Radius);
-
     internal static Vector2 TorusBounds(HollowPartner s, int face)
     {
         var sweep = s.Hz == ColliderDeclaration.FullSweep ? MathF.Tau : s.Hz;
@@ -52,12 +50,6 @@ internal readonly struct MaterialSurface(HollowPartner shape, int face)
             1 => a * s.Hx * s.U0 + sign * s.Hy * s.U1 + b * s.Hz * s.U2,
             _ => a * s.Hx * s.U0 + b * s.Hy * s.U1 + sign * s.Hz * s.U2
         });
-    }
-
-    internal static Vector3 SpherePoint(HollowPartner s, float u, float v)
-    {
-        var latitude = MathF.PI * (v - .5f);
-        return s.Position + s.Radius * (MathF.Cos(latitude) * Radial(s, MathF.Tau * u) + MathF.Sin(latitude) * s.U1);
     }
 
     internal static Vector3 CylinderPoint(HollowPartner s, int face, float u, float v)

@@ -138,6 +138,40 @@ public sealed class CannonIntegrationTests
         Assert.True(points.Max() <= 5_000, $"{points.Max()} points in tick {points.IndexOf(points.Max()) + 1}, {points[^1]} at rest");
     }
 
+    /// <summary>A Weight, small to as large as the chamber admits, put into a cannon raised to 60° slides against the barrel's lower wall
+    /// and reads seated in every tick of its second second, on under a small part of a tick's surface points. At 90° it stands where it
+    /// was put, 20 mm off the axis. Defect: a load that touches the wall, 1 mm from the limit of the chamber, taken for one that sticks
+    /// out → the loaded cannon never fires.</summary>
+    [Theory]
+    [InlineData(2.9f, 60f)]
+    [InlineData(4f, 60f)]
+    [InlineData(5f, 60f)]
+    [InlineData(2.9f, 90f)]
+    [InlineData(5f, 90f)]
+    public void AWeightAgainstTheBarrelsWallIsSeated(float mass, float degrees)
+    {
+        var angle = degrees * MathF.PI / 180f;
+        var raised = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, angle);
+        // The Weight's axis along the barrel, its base just above the breech.
+        var along = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, angle - MathF.PI / 2f);
+        var muzzle = new Vector3(0f, 4f, 0f);
+        var at = muzzle + Vector3.Transform(new Vector3(.02f, -.545f, 0f), along);
+        var scene = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle,
+            new(new(1), WorkshopCadenceSettings.Default(), new(
+                WorkshopInput.Generic(RuntimeTestServices.Bundle, new("cannon"), new(1), muzzle.X, muzzle.Y, 0f, raised.X, raised.Y, raised.Z, raised.W),
+                WorkshopInput.Generic(RuntimeTestServices.Bundle, new("weight"), new(2), at.X, at.Y, 0f, along.X, along.Y, along.Z, along.W,
+                    new InstanceParameterCollection([new KeyValuePair<ParameterId, float>(new("mass"), mass)])))), new(1, 2));
+        var points = new List<long>();
+        var end = SpatialQueryTests.StepFixture(scene, 240, (tick, diagnostics, state) =>
+        {
+            points.Add(diagnostics.RegionPoints + diagnostics.ExitSweepPoints);
+            if (tick > 120) Assert.Equal(ChamberPhase.Seated, Assert.Single(PhysicsGpuAbi.ReadChamberRegions(state.World)).Phase);
+        });
+        var across = Vector3.Transform(end[new GpuBodyId(2)].Position - muzzle, Quaternion.Conjugate(along)).X;
+        Assert.True(degrees < 90f ? across > .05f : MathF.Abs(across - .02f) < .005f, $"rests {across} m off the axis");
+        Assert.True(points.Max() <= 5_000, $"{points.Max()} points in tick {points.IndexOf(points.Max()) + 1}");
+    }
+
     [Fact]
     public async Task TwoPhysicalOccupantsPresentUnavailableAndResetToEmpty()
     {

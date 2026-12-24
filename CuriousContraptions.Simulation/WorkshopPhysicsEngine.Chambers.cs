@@ -83,14 +83,13 @@ internal sealed partial class WorkshopPhysicsEngine
     private readonly record struct Occupancy(uint Count, uint Candidate, bool Unresolved);
 
     /// <summary>The region's occupants (Physics Core §5.5, finite-work actuator), geometry first: the occupancy is unresolved when any
-    /// target body's overlap with the region, or any occupant's containment in it, is unresolved, so an unresolved seat test reads
-    /// before the occupant count. Occupants are dynamic target bodies, so a region naming a static body has none and reads Empty. The
-    /// region query (ENGINE-SPATIAL-QUERIES D10) finds the colliders whose material meets the region; a body overlaps when any of its
-    /// colliders intersects, and is unresolved when none does and one is unresolved.</summary>
+    /// target body's overlap with the region is, which reads before the occupant count. Occupants are dynamic target bodies, so a
+    /// region naming a static body has none and reads Empty. The region query (ENGINE-SPATIAL-QUERIES D10) finds the colliders whose
+    /// material meets the region; a body overlaps when any of its colliders intersects, and is unresolved when none does and one is
+    /// unresolved.</summary>
     private Occupancy ChamberOccupancy(ReadOnlySpan<byte> world, in PhysicsWorldLayout layout, ReadOnlySpan<byte> row, HollowPartner region,
         SimBody frame)
     {
-        var allowance = ReadF32(row, PhysicsGpuAbi.ChamberAllowanceOffset);
         var rawTargetKind = ReadU32(row, PhysicsGpuAbi.ChamberTargetKindOffset);
         var target = ReadU32(row, PhysicsGpuAbi.ChamberTargetOffset);
         _queries.Region(new ReadOnlySpan<HollowPartner>(in region), _chamberHits, QueryUser.Chambers);
@@ -115,21 +114,8 @@ internal sealed partial class WorkshopPhysicsEngine
             if (overlap == MaterialQueryResult.Unresolved) { unresolved = true; continue; }
             count++;
             candidate = count == 1 ? (uint)body.BodySlot : PhysicsGpuAbi.NoBody;
-            unresolved |= ContainmentUnresolved(body, region, allowance);
         }
         return new(count, candidate, unresolved);
-    }
-
-    private bool ContainmentUnresolved(SimBody body, HollowPartner region, float allowance)
-    {
-        foreach (var slot in Spatial.BodyColliders(body.BodySlot))
-        {
-            var collider = _colliderPool[slot];
-            if (collider.Participation != CollisionParticipation.Disabled &&
-                _materialQueries.ContainsMaterial(region, WorkshopCollisionKernels.Partner(collider), allowance) == MaterialContainmentResult.Unresolved)
-                return true;
-        }
-        return false;
     }
 
     /// <summary>Whether the region's one occupant is seated: its material inside the region, both of its support widths across the
@@ -145,8 +131,7 @@ internal sealed partial class WorkshopPhysicsEngine
             var collider = _colliderPool[slot];
             if (collider.Participation == CollisionParticipation.Disabled) continue;
             var shape = WorkshopCollisionKernels.Partner(collider);
-            // The occupancy has resolved every occupant's containment (ChamberOccupancy).
-            inside &= _materialQueries.ContainsMaterial(region.Partner, shape, allowance) == MaterialContainmentResult.Inside;
+            inside &= MaterialQueryWorkspace.ContainsMaterial(region.Partner, shape, allowance);
             minimum = Vector2.Min(minimum, new(
                 Vector3.Dot(MaterialSupport.Point(shape, -region.Across) - centre, region.Across),
                 Vector3.Dot(MaterialSupport.Point(shape, -region.Beside) - centre, region.Beside)));

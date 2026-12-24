@@ -52,6 +52,25 @@ public sealed class RegionPresenceTests
         }
     }
 
+    /// <summary>A sleeve 0.4 to 2.8 mm clear of a sensor's four 24 m edges, more length than one question can prove clear, is not in the
+    /// sensor; the same sleeve 60 mm in is. Its hole narrows below the sensor to the sensor's own reach, so it cannot be cleared as a
+    /// body in a hole. Defect: an undecided question read as presence → a goal is met from outside its volume.</summary>
+    [Theory]
+    [InlineData(0f, false)]
+    [InlineData(-.06f, true)]
+    public void ASensorDoesNotCountABodyItCannotPlaceInside(float shift, bool present)
+    {
+        var scene = new LawScene(bench: false);
+        var frame = scene.StaticBox(Vector3.Zero, new(.1f));
+        var narrowest = .5f * MathF.Sqrt(2f) + shift;
+        var sleeve = scene.DynamicHollow(ColliderShapeKind.Frustum, Vector3.Zero, Quaternion.Identity, narrowest + .1f,
+            new(.1f, 16f, narrowest + .0032f + .1f), LawMaterial.Domino, 1f, new(86f, 1f, 86f));
+        var sensor = scene.Residence(frame, new(BodyTargetKind.AllDynamic, default), Vector3.Zero, new(-.5f, -12f, -.5f),
+            new(.5f, 12f, .5f), 2f, .02f, ResidenceOccupancy.ShapeOverlap);
+        var end = scene.Admit().Step(1);
+        Assert.Equal(present, end.Interactions.Capture(new(sensor, sleeve)).Residence.Phase != ResidencePhase.Outside);
+    }
+
     public enum Rest { AgainstTheWall, NearTheExit }
 
     /// <summary>A box and a cylinder at rest on a chamber's floor, against its wall or with their top 1 mm under its exit, read seated and

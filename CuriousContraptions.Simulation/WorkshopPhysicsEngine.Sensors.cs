@@ -55,8 +55,8 @@ internal sealed partial class WorkshopPhysicsEngine
     /// <summary>Every residence pair's level at the substep endpoint <paramref name="ordinal"/>. Per sensor, the candidates are the
     /// bodies whose collider the query service finds: for <see cref="ResidenceOccupancy.CentreInVolume"/> the index's box query over the
     /// volume's world box grown by the origin reach R and the slop, then the centre test; for <see cref="ResidenceOccupancy.ShapeOverlap"/>
-    /// the region query on the oriented box, where intersecting or unresolved material occupies. A target is admitted by the one
-    /// selector rule and is never the frame body. A pair not occupied at this endpoint (including a committed pair the queries no longer
+    /// the region query on the oriented box, where intersecting material occupies and an unresolved answer, a near miss too long to
+    /// measure, does not. A target is admitted by the one selector rule and is never the frame body. A pair not occupied at this endpoint (including a committed pair the queries no longer
     /// find) is Outside.</summary>
     private void EvaluateResidence(uint ordinal)
     {
@@ -86,7 +86,8 @@ internal sealed partial class WorkshopPhysicsEngine
                 foreach (var hit in _residenceHits.Of(0))
                 {
                     var body = Spatial.Collider(hit.Collider)!.Body;
-                    if (body.Motion == RigidMotionKind.Dynamic) _residenceBodies.Add(body.DynamicIndex);
+                    if (hit.Result == MaterialQueryResult.Intersecting && body.Motion == RigidMotionKind.Dynamic)
+                        _residenceBodies.Add(body.DynamicIndex);
                 }
             }
             foreach (var d in _residenceBodies.Items)

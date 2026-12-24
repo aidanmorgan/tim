@@ -3,7 +3,7 @@ using CuriousContraptions.Gpu;
 
 namespace CuriousContraptions.Tests;
 
-public sealed class MaterialSweepTests(ITestOutputHelper output)
+public sealed class MaterialSweepTests
 {
     private readonly MaterialQueryWorkspace _queries = new();
 
@@ -12,17 +12,14 @@ public sealed class MaterialSweepTests(ITestOutputHelper output)
         new(kind, position, Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ, radius, x, y, z);
 
     [Fact]
-    public void PerpendicularCurvedBoundaryCompletesWithoutFalseOutside()
+    public void ACylinderAcrossARegionThatTouchesItsWallIsInside()
     {
         var region = Shape(ColliderShapeKind.Cylinder, Vector3.Zero, radius: .625f, y: 1f);
         // Exact3-4-5 dimensions: sqrt(.375²+.5²)=.625. The whole finite cylinder
         // fits, with its circular rim touching the cylindrical query boundary.
         var payload = new HollowPartner(ColliderShapeKind.Cylinder, Vector3.Zero,
             -Vector3.UnitY, Vector3.UnitX, Vector3.UnitZ, .375f, 0f, .5f, 0f);
-        var result = _queries.ContainsMaterial(region, payload, 0f);
-        output.WriteLine($"Perpendicular curved containment: {result}");
-        Assert.True(result is MaterialContainmentResult.Inside or MaterialContainmentResult.Unresolved,
-            "An exactly contained curved shape may refuse an unresolved proof, but cannot report known outside material.");
+        Assert.True(MaterialQueryWorkspace.ContainsMaterial(region, payload, 0f));
     }
 
     [Theory]
@@ -165,23 +162,66 @@ public sealed class MaterialSweepTests(ITestOutputHelper output)
                 }
     }
 
-    /// <summary>A sleeve 1 mm clear all round a region takes more points to prove clear than a question may measure. The search has by
-    /// then shown that any overlap is under 10 mm deep, so the sleeve is not in the region; whether something may pass that close on its
-    /// way stays undecided, which refuses a shot. Control: a sleeve 20 mm into the region is in it. Defects: a question without a limit
-    /// → millions of points; a sleeve beside a region read as in it.</summary>
+    /// <summary>A cone nested 1 mm inside another takes more points to prove clear than a question may measure. The search has by then
+    /// shown that any overlap is under 10 mm deep, so neither is in the other; whether something may pass that close on its way stays
+    /// undecided, which refuses a shot. Control: the outer cone with its wall 20 mm thicker inward is in the inner one. Defects: a
+    /// question without a limit → millions of points; a body beside a region read as in it.</summary>
     [Fact]
     public void AQuestionStoppedAtItsLimitLeavesOutOnlyAGraze()
     {
-        var region = Shape(ColliderShapeKind.Cylinder, Vector3.Zero, radius: .48f, y: .55f);
-        var sleeve = Shape(ColliderShapeKind.Tube, Vector3.Zero, radius: .6f, x: .481f, y: .1f);
-        foreach (var (first, second) in new[] { (region, sleeve), (sleeve, region) })
+        // The walls slope 0.1 m over 0.5 m, so 1 mm across them is 1.02 mm along the radius.
+        var inner = Shape(ColliderShapeKind.Frustum, Vector3.Zero, radius: .15f, x: .05f, y: .25f, z: .25f);
+        var outer = Shape(ColliderShapeKind.Frustum, Vector3.Zero, radius: .20102f, x: .05f, y: .25f, z: .30102f);
+        foreach (var (first, second) in new[] { (inner, outer), (outer, inner) })
         {
             var before = _queries.SweepPoints;
             Assert.Equal(MaterialQueryResult.Clear, _queries.OverlapsMaterial(first, second));
             Assert.Equal(MaterialQueryResult.Unresolved, Query(first, second, Vector3.Zero));
             Assert.InRange(_queries.SweepPoints - before, 1, 2 * 16_384);
         }
-        Assert.Equal(MaterialQueryResult.Intersecting, _queries.OverlapsMaterial(region, sleeve with { Hx = .46f }));
+        Assert.Equal(MaterialQueryResult.Intersecting, _queries.OverlapsMaterial(inner, outer with { Hx = .07f }));
+    }
+
+    /// <summary>A cylinder carried past a parallel one clears it 2 and 10 mm off and meets it 5 mm in, on whichever side it stands.
+    /// Defect: a clearance shown along the mover's own axes only → a shot past a post is refused or allowed by the side it stands on.</summary>
+    [Theory]
+    [InlineData(0f)]
+    [InlineData(.4f)]
+    [InlineData(.8f)]
+    public void AParallelCylinderIsClearedOnWhicheverSideItStands(float side)
+    {
+        var moving = Shape(ColliderShapeKind.Cylinder, Vector3.Zero, radius: .3f, y: .3f);
+        MaterialQueryResult Past(float gap) => Query(moving, Shape(ColliderShapeKind.Cylinder,
+            new((.6f + gap) * MathF.Cos(side), 1f, (.6f + gap) * MathF.Sin(side)), radius: .3f, y: .5f), 1.5f * Vector3.UnitY);
+        Assert.Equal(MaterialQueryResult.Clear, Past(.002f));
+        Assert.Equal(MaterialQueryResult.Clear, Past(.01f));
+        Assert.Equal(MaterialQueryResult.Intersecting, Past(-.005f));
+    }
+
+    /// <summary>A cylinder and a ring carried 4 m through a tube's or cone's hole clear it 2 and 20 mm off its wall and meet it 5 mm in,
+    /// and so does the tube carried over them. Defect: a clearance shown only by dividing surfaces → a shot into a pipe is refused when
+    /// the payload enters it beside its wall.</summary>
+    [Theory]
+    [InlineData(ColliderShapeKind.Cylinder, ColliderShapeKind.Tube)]
+    [InlineData(ColliderShapeKind.Torus, ColliderShapeKind.Tube)]
+    [InlineData(ColliderShapeKind.Cylinder, ColliderShapeKind.Frustum)]
+    [InlineData(ColliderShapeKind.Torus, ColliderShapeKind.Frustum)]
+    public void ABodyBesideTheWallOfAHoleItPassesThroughIsClear(ColliderShapeKind kind, ColliderShapeKind around)
+    {
+        // Both reach 0.42 m from their axis; both holes are 0.48 m in radius where they are narrowest.
+        var body = kind == ColliderShapeKind.Torus
+            ? Shape(kind, -2f * Vector3.UnitY, radius: .37f, x: 0f, y: .05f, z: ColliderDeclaration.FullSweep)
+            : Shape(kind, -2f * Vector3.UnitY, radius: .42f, y: .3f);
+        var hole = around == ColliderShapeKind.Tube
+            ? Shape(around, Vector3.Zero, radius: .53f, x: .48f, y: 1f)
+            : Shape(around, Vector3.Zero, radius: .53f, x: .05f, y: 1f, z: .63f);
+        var along = 4f * Vector3.UnitY;
+        foreach (var (gap, expected) in new[] { (.002f, MaterialQueryResult.Clear), (.02f, MaterialQueryResult.Clear), (-.005f, MaterialQueryResult.Intersecting) })
+        {
+            var beside = body with { Position = body.Position + (.06f - gap) * Vector3.Normalize(new Vector3(1f, 0f, .4f)) };
+            Assert.Equal(expected, Query(beside, hole, along));
+            Assert.Equal(expected, Query(hole, beside, -along));
+        }
     }
 
     [Fact]
@@ -221,9 +261,9 @@ public sealed class MaterialSweepTests(ITestOutputHelper output)
             ColliderShapeKind.Frustum => Shape(kind, Vector3.Zero, radius: .25f, x: .05f, y: .25f, z: .35f),
             _ => Shape(kind, Vector3.Zero, radius: .3f, x: .25f, y: .25f, z: .25f)
         };
-        Assert.Equal(MaterialContainmentResult.Inside, _queries.ContainsMaterial(region, shape, .001f));
-        Assert.Equal(MaterialContainmentResult.Outside, _queries.ContainsMaterial(region, shape with { Position = new(.4f, 0f, 0f) }, .001f));
-        Assert.Equal(MaterialContainmentResult.Outside, _queries.ContainsMaterial(region, shape with { Position = new(0f, .5f, 0f) }, .001f));
+        Assert.True(MaterialQueryWorkspace.ContainsMaterial(region, shape, .001f));
+        Assert.False(MaterialQueryWorkspace.ContainsMaterial(region, shape with { Position = new(.4f, 0f, 0f) }, .001f));
+        Assert.False(MaterialQueryWorkspace.ContainsMaterial(region, shape with { Position = new(0f, .5f, 0f) }, .001f));
     }
 
     [Theory]
@@ -241,8 +281,8 @@ public sealed class MaterialSweepTests(ITestOutputHelper output)
         };
         // The entire outer cylindrical surface lies exactly on the admitted boundary;
         // this is inclusive geometry, not a scene tolerance or historical trajectory.
-        Assert.Equal(MaterialContainmentResult.Inside, _queries.ContainsMaterial(region, tube, 0f));
-        Assert.Equal(MaterialContainmentResult.Outside, _queries.ContainsMaterial(region, tube with { Position = new(.01f, 0f, 0f) }, 0f));
+        Assert.True(MaterialQueryWorkspace.ContainsMaterial(region, tube, 0f));
+        Assert.False(MaterialQueryWorkspace.ContainsMaterial(region, tube with { Position = new(.01f, 0f, 0f) }, 0f));
     }
 
     [Fact]
@@ -250,20 +290,56 @@ public sealed class MaterialSweepTests(ITestOutputHelper output)
     {
         var region = Shape(ColliderShapeKind.Cylinder, Vector3.Zero, radius: .48f, y: .55f);
         var box = Shape(ColliderShapeKind.Box, Vector3.Zero, x: .4f, y: .3f, z: .4f);
-        Assert.Equal(MaterialContainmentResult.Outside, _queries.ContainsMaterial(region, box, .001f));
+        Assert.False(MaterialQueryWorkspace.ContainsMaterial(region, box, .001f));
         var sphere = Shape(ColliderShapeKind.Sphere, Vector3.Zero, radius: .42f);
         Assert.Equal(.84f, Vector3.Dot(MaterialSupport.Point(sphere, Vector3.UnitX) -
             MaterialSupport.Point(sphere, -Vector3.UnitX), Vector3.UnitX));
-        Assert.Equal(MaterialContainmentResult.Inside, _queries.ContainsMaterial(region, sphere, .001f));
+        Assert.True(MaterialQueryWorkspace.ContainsMaterial(region, sphere, .001f));
+    }
+
+    /// <summary>Whatever its shape, attitude and place, a solid is in a cylinder 1 mm wider than its farthest material from the axis and
+    /// not in one 1 mm narrower. The farthest material is the farthest of its surface points on a grid that misses the true farthest by
+    /// under 0.3 mm. The arcs are swept from a sixth of a turn to four sixths and round, so the farthest lies on the round and on an end.
+    /// Defect: a rim or an arc's end left out of the reach → a launcher that fires a load jammed across its barrel.</summary>
+    [Theory]
+    [InlineData(ColliderShapeKind.Cylinder)]
+    [InlineData(ColliderShapeKind.Tube)]
+    [InlineData(ColliderShapeKind.Frustum)]
+    [InlineData(ColliderShapeKind.Torus)]
+    public void ASolidIsContainedByItsFarthestMaterial(ColliderShapeKind kind)
+    {
+        const int grid = 128;
+        var random = new Random(11);
+        float Next(float low, float high) => low + (high - low) * random.NextSingle();
+        for (var trial = 0; trial < 60; trial++)
+        {
+            var turn = trial % 4 == 0 ? Quaternion.Identity : Quaternion.CreateFromYawPitchRoll(Next(0f, 6.2f), Next(0f, 6.2f), Next(0f, 6.2f));
+            var shape = kind switch
+            {
+                ColliderShapeKind.Torus => Shape(kind, Vector3.Zero, radius: .3f, x: .02f, y: .08f,
+                    z: trial % 5 == 0 ? ColliderDeclaration.FullSweep : trial % 5 * MathF.PI / 3f),
+                ColliderShapeKind.Frustum => Shape(kind, Vector3.Zero, radius: .25f, x: .05f, y: .25f, z: .35f),
+                _ => Shape(kind, Vector3.Zero, radius: .3f, x: .2f, y: .25f)
+            };
+            shape = Turn(shape, turn) with { Position = trial % 3 == 0 ? Vector3.Zero : new(Next(-.3f, .3f), Next(-.3f, .3f), Next(-.3f, .3f)) };
+            var farthest = 0f;
+            for (var face = 0; face < MaterialSurface.Count(shape); face++)
+                for (var u = 0; u <= grid; u++)
+                    for (var v = 0; v <= grid; v++)
+                    {
+                        var point = new MaterialSurface(shape, face).Point((float)u / grid, (float)v / grid);
+                        farthest = MathF.Max(farthest, MathF.Sqrt(point.X * point.X + point.Z * point.Z));
+                    }
+            bool Contained(float radius) => MaterialQueryWorkspace.ContainsMaterial(
+                Shape(ColliderShapeKind.Cylinder, Vector3.Zero, radius: radius, y: 2f), shape, 0f);
+            Assert.True(Contained(farthest + .001f), $"trial {trial}: outside {farthest + .001f}");
+            Assert.False(Contained(farthest - .001f), $"trial {trial}: inside {farthest - .001f}");
+        }
     }
 
     [Fact]
     public void ReusedWorkspaceDiscardsPendingCellsAfterEarlyReturns()
     {
-        var region = Shape(ColliderShapeKind.Cylinder, Vector3.Zero, radius: .48f, y: .55f);
-        var tube = Shape(ColliderShapeKind.Tube, new(.4f, 0f, 0f), radius: .3f, x: .2f, y: .25f);
-        Assert.Equal(MaterialContainmentResult.Outside, _queries.ContainsMaterial(region, tube, .001f));
-        Assert.Equal(MaterialContainmentResult.Inside, _queries.ContainsMaterial(region, tube with { Position = Vector3.Zero }, .001f));
         var large = Shape(ColliderShapeKind.Box, Vector3.Zero, x: 1f, y: 1f, z: 1f);
         var small = Shape(ColliderShapeKind.Sphere, Vector3.Zero, radius: .05f);
         Assert.Equal(MaterialQueryResult.Intersecting, Query(large, small, Vector3.Zero));

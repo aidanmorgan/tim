@@ -33,7 +33,8 @@ public sealed class HollowSurfaceSearchTests
                     Assert.True(found.Length == expected.Length, $"{name}: {found.Length} contacts, {expected.Length} expected.");
                     foreach (var contact in expected)
                         Assert.Contains(found, other => Vector3.Distance(other.Point, contact.Point) < 1e-4f &&
-                            Vector3.Dot(other.Normal, contact.Normal) > .999f && MathF.Abs(other.Gap - contact.Gap) < 1e-4f);                }
+                            Vector3.Dot(other.Normal, contact.Normal) > .999f && MathF.Abs(other.Gap - contact.Gap) < 1e-4f);
+                }
     }
 
     /// <summary>A Weight beside a curved pipe but clear of it costs no surface search, falls and rests as it does alone. The layouts are
