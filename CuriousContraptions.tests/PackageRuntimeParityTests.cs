@@ -330,7 +330,7 @@ public sealed class PackageRuntimeParityTests(NativeSceneFixture godot)
                 // A moving body whose first solid does not define its inertia: the shares of its mass its boxes carry, in collider order, or
                 // null for a uniform density. The Trap door (EL-238 §2) is a light plate, a fifth of its mass, between two heavy weights; the
                 // two arms are counted with the weights.
-                var compounds = new Dictionary<string, double[]?> { ["passive_impact_scoop"] = null, ["trap_door"] = [.2, .4, .4, 0, 0] };
+                var compounds = new Dictionary<string, double[]?> { ["passive_impact_scoop"] = null, ["reload_shuttle"] = null, ["trap_door"] = [.2, .4, .4, 0, 0] };
                 if (compounds.TryGetValue(package.Declaration.Metadata.Id, out var stated))
                 {
                     // Defined-interface invariant (card §2): the moving body's declared mass frame is the compound of its visible boxes, to
@@ -648,6 +648,12 @@ public sealed class PackageRuntimeParityTests(NativeSceneFixture godot)
                 ("initial_charge", ParameterUnit.None, ParameterKind.Real, Lane.Single, 1f, Generic(new("mouse_motor"), "initial_charge"), []),
                 ("enabled", ParameterUnit.None, ParameterKind.Choice, Lane.Whole, Array.IndexOf(enables, ElectricalEnable.Enabled),
                     Generic(new("mouse_motor"), "enabled"), Enum.GetNames<ElectricalEnable>())
+            ],
+            "reload_shuttle" =>
+            [
+                ("speed", ParameterUnit.MetrePerSecond, ParameterKind.Real, Lane.Single, 1f, Generic(new("reload_shuttle"), "speed"), []),
+                ("force", ParameterUnit.Newton, ParameterKind.Real, Lane.Single, 40f, Generic(new("reload_shuttle"), "force"), []),
+                ("minimum_mass", ParameterUnit.Kilogram, ParameterKind.Real, Lane.Single, .1f, Generic(new("reload_shuttle"), "minimum_mass"), [])
             ],
             "trap_door" =>
             [

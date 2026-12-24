@@ -787,7 +787,7 @@ development_status:
   named-el-215: backlog # element-215
   named-el-216: backlog # element-216
   # Campaign-taught parts ledgered 21 Nov 2026 (owner decision); named-elements.md EL-217 to EL-241.
-  named-el-217: backlog # element-217
+  named-el-217: review # element-217; package reload_shuttle built in element batch 2 (spec-element-batch-2.md); browser pending
   named-el-218: backlog # element-218
   named-el-219: backlog # element-219
   named-el-220: backlog # element-220

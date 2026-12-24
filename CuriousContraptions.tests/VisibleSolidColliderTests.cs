@@ -238,6 +238,13 @@ public sealed class VisibleSolidColliderTests
         [new PartId("trap_door")] = new(["Visual/Entry", "Visual/Exit", "Visual/RailFront", "Visual/RailBack", "Visual/LedgeFront", "Visual/LedgeBack",
             "Visual/PinFront", "Visual/PinBack", "Visual/Door/Plate", "Visual/Door/WeightFront", "Visual/Door/WeightBack", "Visual/Door/ArmFront",
             "Visual/Door/ArmBack"], null, [], ["Visual/Door/Stripe0", "Visual/Door/Stripe1", "Visual/Door/Mark"], ["Visual/Door"]),
+        // EL-217 Reload shuttle: the pocket and its shutter slide on their own body; the three lamps are printed on the deck's edge.
+        [new PartId("reload_shuttle")] = new(["Visual/Pad", "Visual/Deck", "Visual/StripFront", "Visual/StripBack", "Visual/End", "Visual/CollarFront",
+            "Visual/CollarBack", "Visual/CollarLeft", "Visual/CollarRight", "Visual/PostFront", "Visual/PostBack", "Visual/Back", "Visual/Chute",
+            "Visual/LegFront", "Visual/LegBack", "Visual/RailFront", "Visual/RailBack", "Visual/Socket_PowerIn", "Visual/Socket_AdvanceIn",
+            "Visual/Socket_ReturnedIn", "Visual/Socket_HomeOut", "Visual/Socket_DeliveredOut", "Visual/Pocket/RearWall", "Visual/Pocket/LeadWall",
+            "Visual/Pocket/SideFront", "Visual/Pocket/SideBack", "Visual/Pocket/Shutter"], null, [],
+            ["Visual/MovingLamp", "Visual/AboardLamp", "Visual/OutletLamp"], ["Visual/Pocket"]),
         // The bed is drawn by its deflection binding.
         [new PartId("trampoline")] = new(["Visual/Visual_BackPlate", "Visual/Visual_SideLeft", "Visual/Visual_SideRight", "Visual/Visual_EndFront",
             "Visual/Visual_EndBack", .. Enumerable.Range(0, 4).Select(i => $"Visual/Visual_Post{i}"),

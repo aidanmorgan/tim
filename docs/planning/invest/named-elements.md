@@ -1994,7 +1994,7 @@ Owner **S382**. Individual named outcome, modes, proof and publication retained.
 <a id="element-217"></a>
 ### element-217 · EL-217 · Reload shuttle with chamber interlock. Type: Mechanical. Scope/evidence source: [existing record](../requirements.md#todo-398). A supplied sliding pocket advances one queued ball only when the chamber is empty and the launcher has returned.
 
-Owner: slice `named-el-217` (no earlier S owner). **Source outcome, summarised (the linked row governs):** queue, occupied pocket and jam are shown; overflow is never deleted. **Needs:** supplied prismatic drive, residence sensing and signal logic (present). **Campaign:** first use 41–50. **Backlog:** implementation and native proof must be established.
+Owner: slice `named-el-217` (no earlier S owner). **Source outcome, summarised (the linked row governs):** queue, occupied pocket and jam are shown; overflow is never deleted. **Needs:** supplied prismatic drive, passage and load sensing, and signal logic (present). **Campaign:** first use 41–50. **Implementation:** [Reload shuttle declaration and native proof](../elements/EL-217-reload-shuttle.md) establish a pocket that feeds one queued ball a stroke while its supply, its command and its launcher allow, waits while a ball is at its outlet, and loses none. Independent review and publication remain in the batch contract. Actual Chrome qualification is pending post-catalogue.
 
 <a id="element-218"></a>
 ### element-218 · EL-218 · Crank-slider. Type: Mechanical. Scope/evidence source: [existing record](../requirements.md#todo-423). A signed shaft input produces periodic linear strokes through a visible fixed-length rod and offset crank pin.
