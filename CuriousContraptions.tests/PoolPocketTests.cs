@@ -138,10 +138,19 @@ public sealed class PoolPocketTests(NativeSceneFixture godot)
         }
     }
 
-    // The rim is printed on the walls' tops, so nothing stands above the table to stop a ball.
+    // The rim and the cloth are printed on the block's top, so nothing stands above the table to stop a ball, and the dark throat is printed
+    // on all eight sides of the hole. Defect: a side left bare or facing into the block, which shows wood in the hole.
     [Fact]
-    public void TheRimIsPrintedLevelWithTheTable() =>
-        BallRuns.AssertPrintedFlat(godot, "pool_pocket", Godot.Vector3.Zero, Godot.Vector3.Up, "Visual/Rim");
+    public void TheRimAndClothAreLevelWithTheTableAndTheThroatLinesTheHole()
+    {
+        BallRuns.AssertPrintedFlat(godot, "pool_pocket", Godot.Vector3.Zero, Godot.Vector3.Up, "Visual/Rim", "Visual/Cloth");
+        for (var side = 0; side < 8; side++)
+        {
+            var (z, x) = MathF.SinCos(side * MathF.PI / 4);
+            var outward = new Godot.Vector3(x, 0, z);
+            BallRuns.AssertPrintedFlat(godot, "pool_pocket", .23f * outward, -outward, $"Visual/Throat/Side_{side}");
+        }
+    }
 
     private static Vector3 Local(WorkshopIntegrationHarness run, ulong id) => run.Position(id) - new Vector3(0, Table, 0);
 

@@ -7,7 +7,7 @@ using CuriousContraptions.Gpu;
 namespace CuriousContraptions.Elements.Cannonball;
 
 /// <summary>The Cannonball (EL-091): a 0.32 m, 6 kg iron ball, the heaviest ball. It seats in the Toy cannon, and every launcher moves it by
-/// the same contact and work rules as a light ball. Its gold band is printed flush, with no collider.</summary>
+/// the same contact and work rules as a light ball. Its casting seam is printed flush, with no collider.</summary>
 public sealed class CannonballElementDeclaration : ITargetClassElement, ISceneGeometryElement, IAmbientLoadElement, IAirflowReceiverElement
 {
     public ElementPresentation Presentation => new(.44f, PresentationAxes.None,
@@ -18,7 +18,7 @@ public sealed class CannonballElementDeclaration : ITargetClassElement, ISceneGe
         Category: ElementCategory.Motion,
         DisplayName: "Cannonball",
         Description: "A heavy iron ball. Launchers give it far less speed than a light ball.",
-        Color: new(0.3333f, 0.3961f, 0.451f, 1f),
+        Color: new(0.1451f, 0.2039f, 0.2941f, 1f),
         PaletteOrder: 134,
         IconPath: "res://elements/Cannonball/icon.svg",
         ScenePath: "res://elements/Cannonball/cannonball.tscn",

@@ -61,7 +61,7 @@ At the default the part is 2.34 m wide and 2.52 m long. The tips at z = +1.2 are
 | `Visual/HeadRail` | box (3·o + 0.48) × 0.12 × 0.12 | solid, collider 4 |
 | `Visual/GaugeMark` | a gold ball between two bars, printed flush on the head rail top | decorative: printed flat |
 
-Colours ([visual design](../../design/visual-and-ux-design.md#colour-system)): tines Cream `#fff8e9` (part-body cream, owner decision 4), head rail Navy `#293954`, gauge mark Gold `#f7cb52`. The earlier corner studs are dropped: a proud stud needs a collider. Icon: a four-tine comb seen from above with a small ball dropping through a slot and a large ball resting across two tines. At a glance it differs from the Wall by being open bars, not a slab, and from the Ramp by having no surface.
+Colours ([visual design](../../design/visual-and-ux-design.md#colour-system)): tines Slate `#556573`, as iron bars (owner, 24 December 2026: a part must be recognisable as the real thing; the part-body cream of owner decision 4 vanished against the cream bench), head rail Navy `#293954`, gauge mark Gold `#f7cb52`. The earlier corner studs are dropped: a proud stud needs a collider. Icon: a four-tine comb seen from above with a small ball dropping through a slot and a large ball resting across two tines. At a glance it differs from the Wall by being open bars, not a slab, and from the Ramp by having no surface.
 
 ### Behaviour and numbers
 

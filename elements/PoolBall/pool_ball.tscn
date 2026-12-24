@@ -1,5 +1,7 @@
 [gd_scene load_steps=6 format=3]
 
+[ext_resource type="ArrayMesh" path="res://elements/PoolBall/number.obj" id="Mesh_Number"]
+
 [sub_resource type="StandardMaterial3D" id="Cream"]
 albedo_color = Color(1, 0.9725, 0.9137, 1)
 roughness = 0.48
@@ -9,17 +11,10 @@ albedo_color = Color(0.1608, 0.2235, 0.3294, 1)
 roughness = 0.48
 
 [sub_resource type="SphereMesh" id="Ball"]
-material = SubResource("Cream")
+material = SubResource("Navy")
 radius = 0.2
 height = 0.4
 rings = 31
-
-[sub_resource type="SphereMesh" id="Side"]
-material = SubResource("Navy")
-radius = 0.2003
-height = 0.2003
-rings = 31
-is_hemisphere = true
 
 [sub_resource type="SphereShape3D" id="Collision"]
 radius = 0.2
@@ -31,8 +26,15 @@ radius = 0.2
 [node name="Visual_Sphere" type="MeshInstance3D" parent="Visual"]
 mesh = SubResource("Ball")
 
-[node name="Visual_Side" type="MeshInstance3D" parent="Visual"]
-mesh = SubResource("Side")
+[node name="Number_0" type="MeshInstance3D" parent="Visual"]
+transform = Transform3D(0.825336, -0.26074, 0.500835, 0, 0.886995, 0.461779, -0.564642, -0.381123, 0.732069, 0, 0, 0)
+material_override = SubResource("Cream")
+mesh = ExtResource("Mesh_Number")
+
+[node name="Number_1" type="MeshInstance3D" parent="Visual"]
+transform = Transform3D(-0.825336, -0.26074, -0.500835, 0, 0.886995, -0.461779, 0.564642, -0.381123, -0.732069, 0, 0, 0)
+material_override = SubResource("Cream")
+mesh = ExtResource("Mesh_Number")
 
 [node name="col_0_0" type="CollisionShape3D" parent="."]
 visible = false

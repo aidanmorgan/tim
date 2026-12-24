@@ -7,7 +7,7 @@ using CuriousContraptions.Gpu;
 namespace CuriousContraptions.Elements.PoolBall;
 
 /// <summary>The Pool ball (EL-098): a 0.20 m, 0.4 kg polished resin ball. It is the smallest and liveliest ball, passes on most of its speed
-/// in a head-on hit and rolls the furthest. Its navy side is printed flush, with no collider.</summary>
+/// in a head-on hit and rolls the furthest. It is an 8-ball: its two number discs are printed flush, with no collider.</summary>
 public sealed class PoolBallElementDeclaration : ITargetClassElement, ISceneGeometryElement, IAmbientLoadElement, IAirflowReceiverElement
 {
     public ElementPresentation Presentation => new(.3f, PresentationAxes.None,
@@ -18,7 +18,7 @@ public sealed class PoolBallElementDeclaration : ITargetClassElement, ISceneGeom
         Category: ElementCategory.Motion,
         DisplayName: "Pool ball",
         Description: "A small, hard, lively ball. Passes on nearly all its speed and rolls a long way.",
-        Color: new(1f, 0.9725f, 0.9137f, 1f),
+        Color: new(0.1608f, 0.2235f, 0.3294f, 1f),
         PaletteOrder: 103,
         IconPath: "res://elements/PoolBall/icon.svg",
         ScenePath: "res://elements/PoolBall/pool_ball.tscn",

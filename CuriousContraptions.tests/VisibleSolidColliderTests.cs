@@ -144,10 +144,11 @@ public sealed class VisibleSolidColliderTests
         [new PartId("tennis")] = new(["Visual/Felt"], null, [], ["Visual/Seam"], []),
         // The pentagons are printed flush with no collider (SoccerBallTests holds the print to 0.5 mm).
         [new PartId("soccer")] = new(["Visual/Visual_Sphere"], null, [], ["Visual/Patch_*"], []),
-        // The navy side is printed flush over the one whole sphere (PoolBallTests).
-        [new PartId("pool_ball")] = new(["Visual/Visual_Sphere"], null, [], ["Visual/Visual_Side"], []),
-        // The rim is printed on the walls' tops, level with the table.
-        [new PartId("pool_pocket")] = new(["Visual/Floor", "Visual/WallLeft", "Visual/WallRight", "Visual/WallBack", "Visual/WallFront"], null, [], ["Visual/Rim"], []),
+        // The two number discs are printed flush over the one whole sphere (PoolBallTests).
+        [new PartId("pool_ball")] = new(["Visual/Visual_Sphere"], null, [], ["Visual/Number_*"], []),
+        // The rim and cloth are printed on the block's top, level with the table, and the throat on the sides of the hole (PoolPocketTests).
+        [new PartId("pool_pocket")] = new(["Visual/Floor", "Visual/WallLeft", "Visual/WallRight", "Visual/WallBack", "Visual/WallFront",
+            "Visual/Corner_0", "Visual/Corner_1", "Visual/Corner_2", "Visual/Corner_3"], null, [], ["Visual/Rim", "Visual/Cloth", "Visual/Throat/*"], []),
         // The cream edges are printed on the walls' tops; the outlet panel follows its width.
         [new PartId("cradle")] = new(["Visual/Visual_Floor", "Visual/Visual_Back", "Visual/Visual_SideL", "Visual/Visual_SideR", "Visual/Visual_Outlet/Panel"],
             null, [], ["Visual/Edge_*", "Visual/Visual_Outlet/Edge"], []),
@@ -159,7 +160,7 @@ public sealed class VisibleSolidColliderTests
             ["Visual/GaugeMark/*"], []),
         // The centre mark is printed on the plank.
         [new PartId("tipsy_platform")] = new(["Visual/Ridge", "Visual/Cap", "Visual/Deck/Plank"], null, [], ["Visual/Deck/CentreMark"], ["Visual/Deck"]),
-        // The gold band is printed flush (CannonballTests).
+        // The casting seam is printed flush (CannonballTests).
         [new PartId("cannonball")] = new(["Visual/Visual_Sphere"], null, [], ["Visual/Visual_Band"], []),
         // The base lies inside the head; the impact ring is scaled by the impact cue. The upper ring is the
         // drawn full torus (engine-hollow-shapes).

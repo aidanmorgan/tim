@@ -10,13 +10,12 @@ public sealed class PoolBallTests(NativeSceneFixture godot)
     private const string Pool = "pool_ball";
     private const float Radius = .2f, BasketballRadius = .34f; // spec section 2
 
-    // A1. Defects: another ball's mass or material copied in; the navy side given a collider or standing proud of the ball. The side's mesh
-    // is a closed dome: about half its vertices are its flat face, inside the ball, where it is not seen.
+    // A1. Defects: another ball's mass or material copied in; a number disc given a collider, standing proud of the ball or sunk into it.
     [Fact]
-    public void ItIsOneSmallHardSphereWithOneSidePrintedNavy()
+    public void ItIsOneSmallHardSphereWithItsNumberPrintedOnIt()
     {
         BallRuns.CompilesAs(Pool, Radius, mass: .4f, restitution: .9f, friction: .2f, rolling: .01f);
-        BallRuns.AssertPrinted(godot, Pool, "Visual/Visual_Sphere", ["Visual/Visual_Side"], hidden: .5f);
+        BallRuns.AssertPrinted(godot, Pool, "Visual/Visual_Sphere", "Visual/Number_0", "Visual/Number_1");
     }
 
     // A2. The rebound fraction is the square of the ball's own bounce, less drag: about 0.77 (0.9²) against the Basketball's 0.29 (0.55²).

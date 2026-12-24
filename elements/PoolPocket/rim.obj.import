@@ -16,7 +16,7 @@ dest_files=["res://.godot/imported/rim.obj-ac6f37fda0a6dd0625efd2da2d51788f.mesh
 [params]
 
 generate_tangents=true
-generate_lods=true
+generate_lods=false
 generate_shadow_mesh=true
 generate_lightmap_uv2=false
 generate_lightmap_uv2_texel_size=0.2

@@ -16,7 +16,7 @@ public sealed class SoccerBallTests(NativeSceneFixture godot)
     public void ItIsOneLightSphereWithPentagonsPrintedOnIt()
     {
         BallRuns.CompilesAs(Soccer, Radius, mass: .45f, restitution: .65f, friction: .3f, rolling: .03f);
-        BallRuns.AssertPrinted(godot, Soccer, "Visual/Visual_Sphere", [.. Enumerable.Range(0, 12).Select(i => $"Visual/Patch_{i}")], hidden: 0f);
+        BallRuns.AssertPrinted(godot, Soccer, "Visual/Visual_Sphere", [.. Enumerable.Range(0, 12).Select(i => $"Visual/Patch_{i}")]);
     }
 
     // A2. The rebound fraction is the square of the ball's own bounce, less drag: about 0.39 (0.65²), 0.30 for the Basketball (0.55²) and

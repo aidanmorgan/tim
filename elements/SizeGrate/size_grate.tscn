@@ -1,7 +1,7 @@
 [gd_scene load_steps=10 format=3]
 
-[sub_resource type="StandardMaterial3D" id="Cream"]
-albedo_color = Color(1, 0.973, 0.914, 1)
+[sub_resource type="StandardMaterial3D" id="Slate"]
+albedo_color = Color(0.3333, 0.3961, 0.451, 1)
 roughness = 0.48
 
 [sub_resource type="StandardMaterial3D" id="Navy"]
@@ -13,7 +13,7 @@ albedo_color = Color(0.969, 0.796, 0.322, 1)
 roughness = 0.48
 
 [sub_resource type="BoxMesh" id="Mesh_Tine"]
-material = SubResource("Cream")
+material = SubResource("Slate")
 size = Vector3(0.12, 0.12, 2.4)
 
 [sub_resource type="BoxMesh" id="Mesh_HeadRail"]

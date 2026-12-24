@@ -17,7 +17,7 @@ public sealed class CannonballTests(NativeSceneFixture godot)
     public async Task ItIsOneHeavySphereWithAPrintedBandAndItBarelyRebounds()
     {
         BallRuns.CompilesAs(Iron, Radius, Mass, restitution: .08f, friction: .3f, rolling: .02f);
-        BallRuns.AssertPrinted(godot, Iron, "Visual/Visual_Sphere", ["Visual/Visual_Band"], hidden: 0f);
+        BallRuns.AssertPrinted(godot, Iron, "Visual/Visual_Sphere", "Visual/Visual_Band");
         var drop = await BallRuns.Drop(Iron, Radius, settle: 5 * PlayRun.Hz);
         Assert.InRange(drop.Fraction, 0f, .05f);
         Assert.InRange(drop.RestHeight, -.001f, .001f);

@@ -6,7 +6,7 @@ using CuriousContraptions.Gpu;
 
 namespace CuriousContraptions.Elements.PoolPocket;
 
-/// <summary>The Pool pocket (EL-099): a square hole with a cup under it, its rim level with the table around it. The sensed volume lies wholly
+/// <summary>The Pool pocket (EL-099): an eight-sided hole in a square block, level with the table around it. The sensed volume lies wholly
 /// below the rim, so only a ball that has dropped through the hole and settled in the cup is captured. The origin is the centre of the
 /// hole, in the plane of the table.</summary>
 public sealed class PoolPocketElementDeclaration : IResidenceSensorElement, ISceneGeometryElement

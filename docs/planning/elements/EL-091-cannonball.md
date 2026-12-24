@@ -40,16 +40,16 @@ The collider is a hidden `col_` node, separate from the drawn meshes. No joints,
 
 ### Metadata and bindings
 
-Category `Motion`; display name "Cannonball"; description "A heavy iron ball. Launchers give it far less speed than a light ball."; colour (85, 101, 115)/255; pick radius 0.44; palette order 134 (coordinator decision 36, [palette allocation](readiness/palette-allocation.md)). `Parameters: []`. No presentation bindings.
+Category `Motion`; display name "Cannonball"; description "A heavy iron ball. Launchers give it far less speed than a light ball."; colour (37, 52, 75)/255; pick radius 0.44; palette order 134 (coordinator decision 36, [palette allocation](readiness/palette-allocation.md)). `Parameters: []`. No presentation bindings.
 
 ### Art and solidity
 
 | Node | Mesh | Class | Moved by |
 | --- | --- | --- | --- |
-| `Visual/Visual_Sphere` | `SphereMesh` radius 0.32, slate `#556573`, satin | solid: `col_0_0` | body pose |
-| `Visual/Visual_Band` | open cylinder, radius 0.3202, 24 mm wide, turned 35° about Z, gold `#f7cb52` | printed marking, no collider | body pose |
+| `Visual/Visual_Sphere` | `SphereMesh` radius 0.32, dark iron `#25344b`, satin | solid: `col_0_0` | body pose |
+| `Visual/Visual_Band` | the casting seam: an open cylinder, radius 0.3202, 24 mm wide, turned 35° about Z, slate `#556573` | printed marking, no collider | body pose |
 
-Nothing is drawn more than 0.5 mm beyond 0.32 m. Icon: a slate disc with a gold band and a short fuse stub (icon only). At a glance it differs from the Bowling ball by its band (the Bowling ball declares none) and its larger size, not by colour alone.
+Nothing is drawn more than 0.5 mm beyond 0.32 m. The colours are plain cast iron, because a part must be recognisable as the real thing (owner, 24 December 2026); the earlier gold band read as an ornament. Icon: a dark iron disc with its seam. At a glance it differs from the Bowling ball by its seam (the Bowling ball declares none) and its larger size, not by colour alone.
 
 ### Behaviour and numbers
 
@@ -131,7 +131,7 @@ All resolved.
 1. **Mass 6 kg** is the starting value (D1); the hand calculations above show the cannon and the Bumper both move it at readable speeds.
 2. **No Pressure plate role** (D19; Family contract decision 4).
 3. **Distinctness from the Bowling ball** is proven by launch speed and cannon seating, not bounce (Family contract decision 6); the earlier control "the Bowling ball rebounds higher" is not an acceptance row.
-4. **Art:** one flush gold band with no collider (owner, 16 December 2026: ball markings are cosmetic); no fuse hole is drawn on the ball.
+4. **Art:** one flush casting seam with no collider (owner, 16 December 2026: ball markings are cosmetic); no fuse hole is drawn on the ball.
 
 Needs the owner: none.
 

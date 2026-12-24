@@ -1,6 +1,7 @@
-[gd_scene load_steps=11 format=3]
+[gd_scene load_steps=16 format=3]
 
 [ext_resource type="ArrayMesh" path="res://elements/PoolPocket/rim.obj" id="Mesh_Rim"]
+[ext_resource type="ArrayMesh" path="res://elements/PoolPocket/cloth.obj" id="Mesh_Cloth"]
 
 [sub_resource type="StandardMaterial3D" id="Wood"]
 albedo_color = Color(0.76, 0.56, 0.32, 1)
@@ -12,6 +13,10 @@ roughness = 0.48
 
 [sub_resource type="StandardMaterial3D" id="Pale"]
 albedo_color = Color(0.741, 0.957, 0.741, 1)
+roughness = 0.48
+
+[sub_resource type="StandardMaterial3D" id="Green"]
+albedo_color = Color(0.29, 0.67, 0.58, 1)
 roughness = 0.48
 
 [sub_resource type="BoxMesh" id="Mesh_Floor"]
@@ -26,6 +31,14 @@ size = Vector3(0.12, 0.6, 0.7)
 material = SubResource("Wood")
 size = Vector3(0.46, 0.6, 0.12)
 
+[sub_resource type="BoxMesh" id="Mesh_Corner"]
+material = SubResource("Wood")
+size = Vector3(0.095, 0.6, 0.1906)
+
+[sub_resource type="QuadMesh" id="Mesh_Throat"]
+material = SubResource("Navy")
+size = Vector2(0.1903, 0.6)
+
 [sub_resource type="BoxShape3D" id="Shape_Floor"]
 size = Vector3(0.7, 0.08, 0.7)
 
@@ -34,6 +47,9 @@ size = Vector3(0.12, 0.6, 0.7)
 
 [sub_resource type="BoxShape3D" id="Shape_End"]
 size = Vector3(0.46, 0.6, 0.12)
+
+[sub_resource type="BoxShape3D" id="Shape_Corner"]
+size = Vector3(0.095, 0.6, 0.1906)
 
 [node name="pool_pocket" type="Node3D"]
 
@@ -59,10 +75,70 @@ mesh = SubResource("Mesh_End")
 position = Vector3(0, -0.3, 0.29)
 mesh = SubResource("Mesh_End")
 
+[node name="Corner_0" type="MeshInstance3D" parent="Visual"]
+position = Vector3(0.196222, -0.3, 0.196222)
+quaternion = Quaternion(0, -0.3826834, 0, 0.9238795)
+mesh = SubResource("Mesh_Corner")
+
+[node name="Corner_1" type="MeshInstance3D" parent="Visual"]
+position = Vector3(-0.196222, -0.3, 0.196222)
+quaternion = Quaternion(0, 0.3826834, 0, 0.9238795)
+mesh = SubResource("Mesh_Corner")
+
+[node name="Corner_2" type="MeshInstance3D" parent="Visual"]
+position = Vector3(-0.196222, -0.3, -0.196222)
+quaternion = Quaternion(0, -0.3826834, 0, 0.9238795)
+mesh = SubResource("Mesh_Corner")
+
+[node name="Corner_3" type="MeshInstance3D" parent="Visual"]
+position = Vector3(0.196222, -0.3, -0.196222)
+quaternion = Quaternion(0, 0.3826834, 0, 0.9238795)
+mesh = SubResource("Mesh_Corner")
+
+[node name="Cloth" type="MeshInstance3D" parent="Visual"]
+position = Vector3(0, 0.0003, 0)
+material_override = SubResource("Green")
+mesh = ExtResource("Mesh_Cloth")
+
 [node name="Rim" type="MeshInstance3D" parent="Visual"]
 position = Vector3(0, 0.0003, 0)
 material_override = SubResource("Pale")
 mesh = ExtResource("Mesh_Rim")
+
+[node name="Throat" type="Node3D" parent="Visual"]
+position = Vector3(0, -0.3, 0)
+
+[node name="Side_0" type="MeshInstance3D" parent="Visual/Throat"]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 0.2297, 0, 0)
+mesh = SubResource("Mesh_Throat")
+
+[node name="Side_1" type="MeshInstance3D" parent="Visual/Throat"]
+transform = Transform3D(-0.7071068, 0, -0.7071068, 0, 1, 0, 0.7071068, 0, -0.7071068, 0.1624224, 0, 0.1624224)
+mesh = SubResource("Mesh_Throat")
+
+[node name="Side_2" type="MeshInstance3D" parent="Visual/Throat"]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 0, 0.2297)
+mesh = SubResource("Mesh_Throat")
+
+[node name="Side_3" type="MeshInstance3D" parent="Visual/Throat"]
+transform = Transform3D(-0.7071068, 0, 0.7071068, 0, 1, 0, -0.7071068, 0, -0.7071068, -0.1624224, 0, 0.1624224)
+mesh = SubResource("Mesh_Throat")
+
+[node name="Side_4" type="MeshInstance3D" parent="Visual/Throat"]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, -0.2297, 0, 0)
+mesh = SubResource("Mesh_Throat")
+
+[node name="Side_5" type="MeshInstance3D" parent="Visual/Throat"]
+transform = Transform3D(0.7071068, 0, 0.7071068, 0, 1, 0, -0.7071068, 0, 0.7071068, -0.1624224, 0, -0.1624224)
+mesh = SubResource("Mesh_Throat")
+
+[node name="Side_6" type="MeshInstance3D" parent="Visual/Throat"]
+position = Vector3(0, 0, -0.2297)
+mesh = SubResource("Mesh_Throat")
+
+[node name="Side_7" type="MeshInstance3D" parent="Visual/Throat"]
+transform = Transform3D(0.7071068, 0, -0.7071068, 0, 1, 0, 0.7071068, 0, 0.7071068, 0.1624224, 0, -0.1624224)
+mesh = SubResource("Mesh_Throat")
 
 [node name="col_floor" type="CollisionShape3D" parent="."]
 position = Vector3(0, -0.64, 0)
@@ -88,3 +164,27 @@ shape = SubResource("Shape_End")
 position = Vector3(0, -0.3, 0.29)
 visible = false
 shape = SubResource("Shape_End")
+
+[node name="col_corner_0" type="CollisionShape3D" parent="."]
+position = Vector3(0.196222, -0.3, 0.196222)
+quaternion = Quaternion(0, -0.3826834, 0, 0.9238795)
+visible = false
+shape = SubResource("Shape_Corner")
+
+[node name="col_corner_1" type="CollisionShape3D" parent="."]
+position = Vector3(-0.196222, -0.3, 0.196222)
+quaternion = Quaternion(0, 0.3826834, 0, 0.9238795)
+visible = false
+shape = SubResource("Shape_Corner")
+
+[node name="col_corner_2" type="CollisionShape3D" parent="."]
+position = Vector3(-0.196222, -0.3, -0.196222)
+quaternion = Quaternion(0, -0.3826834, 0, 0.9238795)
+visible = false
+shape = SubResource("Shape_Corner")
+
+[node name="col_corner_3" type="CollisionShape3D" parent="."]
+position = Vector3(0.196222, -0.3, -0.196222)
+quaternion = Quaternion(0, 0.3826834, 0, 0.9238795)
+visible = false
+shape = SubResource("Shape_Corner")

@@ -26,15 +26,16 @@ The part's origin is the centre of the opening, on the plane of the table bed (y
 
 ### Body and colliders
 
-One static body, five box colliders, each a hidden `col_` node (sizes are full extents in metres):
+One static body, nine box colliders, each a hidden `col_` node (sizes are full extents in metres):
 
 | Collider | Size | Centre | Note |
 | --- | --- | --- | --- |
 | Floor | 0.70 × 0.08 × 0.70 | (0, −0.64, 0) | its top is 0.60 m below the rim |
 | Walls ±X | 0.12 × 0.60 × 0.70 | (±0.29, −0.30, 0) | tops flush with the bed at y = 0; inner faces at x = ±0.23 |
 | Walls ±Z | 0.46 × 0.60 × 0.12 | (0, −0.30, ±0.29) | fit between the X walls; inner faces at z = ±0.23 |
+| Four corners | 0.095 × 0.60 × 0.1906 | (±0.196, −0.30, ±0.196), turned 45° about Y | each inner face is 0.23 m from the axis, so the opening has eight equal sides |
 
-Opening 0.46 × 0.46 m; outer footprint 0.70 × 0.70 m; wall thickness 0.12 m (the Receiver's). **Starting values**, sized against every delivered and planned ball:
+Opening 0.46 m across, eight-sided; outer footprint 0.70 × 0.70 m; wall thickness 0.12 m (the Receiver's). **Starting values**, sized against every delivered and planned ball:
 
 | Ball | Width | At the pocket |
 | --- | --- | --- |
@@ -43,7 +44,7 @@ Opening 0.46 × 0.46 m; outer footprint 0.70 × 0.70 m; wall thickness 0.12 m (t
 | Baseball | 0.52 m (radius 0.26 m, the repair contract's value, coordinator decision 36) | rests on the rim |
 | Bowling ball, Soccer ball, Cannonball, Basketball | 0.56–0.68 m | rest on the rim |
 
-The earlier 0.52 m opening equalled the repaired Baseball and let the 0.50 m Tennis ball through with 0.01 m a side; 0.46 m puts every ball of 0.50 m or more 0.04 m or more over the opening. The opening is square so that its outer edge meets Wall slabs without gaps. Material: restitution 0.1, friction 0.3, rolling resistance 0, bounce threshold 0.1 m/s (**starting values**: a dead cup, so a ball that drops in stays in; with a Pool ball the contact restitution is 0.1 × 0.9 = 0.09).
+The earlier 0.52 m opening equalled the repaired Baseball and let the 0.50 m Tennis ball through with 0.01 m a side; 0.46 m puts every ball of 0.50 m or more 0.04 m or more over the opening. The block is square so that its outer edge meets Wall slabs without gaps; the opening is eight-sided because a pool pocket is round (owner, 24 December 2026: a part must be recognisable as the real thing). Material: restitution 0.1, friction 0.3, rolling resistance 0, bounce threshold 0.1 m/s (**starting values**: a dead cup, so a ball that drops in stays in; with a Pool ball the contact restitution is 0.1 × 0.9 = 0.09).
 
 No joints, drives, stores or ports.
 
@@ -84,9 +85,11 @@ No delivered package uses a texture, so every colour is its own mesh.
 
 | Node | Mesh | Class | Moved by |
 | --- | --- | --- | --- |
-| `Visual/WallLeft`, `Visual/WallRight`, `Visual/WallFront`, `Visual/WallBack` | warm wood `#c28f52` boxes of the collider sizes | solid, one box collider each | nothing (static) |
+| `Visual/WallLeft`, `Visual/WallRight`, `Visual/WallFront`, `Visual/WallBack`, `Visual/Corner_0`…`Corner_3` | warm wood `#c28f52` boxes of the collider sizes | solid, one box collider each | nothing (static) |
 | `Visual/Floor` | navy `#293954` box of the collider size | solid, its box collider | nothing |
-| `Visual/Rim` | one pale green `#bdf4bd` square ring 0.04 m wide, flush on the walls' top faces around the opening (the Receiver's capture colour) | decorative: flush | nothing; recoloured by the event binding |
+| `Visual/Rim` | one pale green `#bdf4bd` eight-sided ring 0.04 m wide, flush on the block's top around the opening (the Receiver's capture colour) | decorative: flush | nothing; recoloured by the event binding |
+| `Visual/Cloth` | green `#4aab94`, the rest of the block's top, flush | decorative: flush | nothing |
+| `Visual/Throat` | eight navy `#293954` panels, 0.3 mm inside the sides of the opening, so the hole looks dark | decorative: flush | nothing |
 
 Nothing stands above the bed plane. Icon: the table's line with a cup below it, a ball half-way into the opening and an arrow pointing down (a side view). It differs from the Receiver at a glance by being sunk flush with a surface, with no standing walls, lowered front lip or halo ring.
 
@@ -108,7 +111,7 @@ Map row families: ContactImpulse, EnvironmentState, FiniteLedger, GeometryQuery,
 
 | Capability | Status | Evidence |
 | --- | --- | --- |
-| Static open container of five box colliders | present | `ReceiverElementDeclaration.cs:62`–`:69`; `PayloadInstanceTests.AReceiverCapturesEitherKindAndAShiftedMissNever` † (`CuriousContraptions.tests/PayloadInstanceTests.cs:259`) |
+| Static open container of box colliders | present | `ReceiverElementDeclaration.cs:62`–`:69`; `PayloadInstanceTests.AReceiverCapturesEitherKindAndAShiftedMissNever` † (`CuriousContraptions.tests/PayloadInstanceTests.cs:259`) |
 | Residence sensor over all payloads: capture when inside, never when shifted outside | present | `MechanicalContractValues.cs:195`; the same test † (its shifted rows are the control) |
 | Several capture owners, each with its own payload, and Reset replay | present | `CompoundCaptureOwnershipTests.DistantReceiversCaptureTheirOwnPayloadsWithSparseStateAndResetReplay` † (`CuriousContraptions.tests/CompoundMassAndRollingTests.cs:567`) |
 | `Captured` event driving a presentation binding | present | `ReceiverElementDeclaration.cs:33`–`:38`, `:71`; exercised only through the Receiver (body of a presentation test not opened) |
@@ -172,7 +175,7 @@ One pocket holds one settled Pool ball below the volume's top (the cup is 0.60 m
 
 All resolved.
 
-1. **Square opening.** Kept square although Tube and Frustum colliders exist: a square outer edge meets Wall slabs without gaps, and five boxes is the Receiver's count. Decided under the standing delegation.
+1. **Eight-sided opening in a square block.** A square outer edge meets Wall slabs without gaps, and the opening reads as a pool pocket. The same 0.46 m across decides which balls pass. The earlier square opening read as a crate. Decided under the standing delegation.
 2. **Which bodies count:** any body of the `capture-payload` target class that physically fits and settles (`TargetSelector.OfClasses(new TargetClassId("capture-payload"))`), as the Receiver. Names never enter; size is decided by the opening, which today admits only the Pool ball.
 3. **No `ActivationOut` port** (D19): no requirement or lesson uses it, and a Ball detector already gives a passage pulse.
 4. **One capture rule, residence only.** The earlier passage-then-residence composition is dropped: it would have been a second rule for the same outcome.
@@ -183,12 +186,12 @@ Needs the owner: none.
 
 ## Engine conformance (22 November 2026)
 
-1. **Declaration data only.** One static body, five colliders, one residence sensor, three parameters, one event and one presentation binding group. No capture logic of its own.
+1. **Declaration data only.** One static body, nine colliders, one residence sensor, three parameters, one event and one presentation binding group. No capture logic of its own.
 2. **Generic laws.** Contact and gravity put the ball in the cup; the general residence rule reports it. "Beside the opening" is geometry: the ball is not inside the declared volume.
-3. **Three layers.** Colliders: five static hidden `col_` boxes. Visuals: five box meshes matching them; one rim ring flush on the wall tops. Animation: the rim's colour pulse on the committed `Captured` event; it reads committed state and writes nothing back.
+3. **Three layers.** Colliders: nine static hidden `col_` boxes. Visuals: nine box meshes matching them; one rim ring and the cloth flush on the block's top, and the throat flush on the sides of the opening. Animation: the rim's colour pulse on the committed `Captured` event; it reads committed state and writes nothing back.
 4. **Flow and typing.** No ports; `TargetSelector`, the participation Choice and the event kind are typed; values are f32.
-5. **Flat state.** Bodies 1 (static); colliders 5 (boxes); joints 0; drives 0; sensors 1 (residence, one bounded volume); domain nodes 0; stores 0; presentation bindings 3 (the rim's three colour channels, as the Receiver's halo).
-6. **Performance.** Five static primitives, the Receiver's count. The sensor is one bounded box; its per-tick cost is the sensor pass that `ENGINE-SENSOR-VOLUMES` and `ENGINE-SPATIAL-QUERIES` own. Nothing is cosmetic-only in physics.
+5. **Flat state.** Bodies 1 (static); colliders 9 (boxes); joints 0; drives 0; sensors 1 (residence, one bounded volume); domain nodes 0; stores 0; presentation bindings 3 (the rim's three colour channels, as the Receiver's halo).
+6. **Performance.** Nine static primitives. The sensor is one bounded box; its per-tick cost is the sensor pass that `ENGINE-SENSOR-VOLUMES` and `ENGINE-SPATIAL-QUERIES` own. Nothing is cosmetic-only in physics.
 7. **Tests are scenarios.** Every row runs the production simulation; A3 is written as an equivalence between the physical state and the report.
 
 **Verdict: conforms** (the audit's fixes of 22 November 2026 are applied: the 0.46 m opening, the declared occupancy rule, no margin parameter, the parameter table).

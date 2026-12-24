@@ -241,11 +241,10 @@ internal static class BallRuns
         Assert.Equal(.04f, Assert.Single(scene.AmbientLoads.ToArray()).LinearDrag);
     }
 
-    /// <summary>The marking is printed on the ball: every marking vertex the player can see lies on the sphere to half a millimetre outside it
-    /// (the print bound of FaceMarkingTests), and the marking is not the ball's colour. A proud band, a buried marking and a marking of the
-    /// ball's own colour each fail. A closed print also has inner faces, which the sphere hides: its vertices inside the sphere, at most the
-    /// share <paramref name="hidden"/> of all.</summary>
-    public static void AssertPrinted(NativeSceneFixture godot, string part, string sphere, string[] prints, float hidden)
+    /// <summary>The marking is printed on the ball: every marking vertex lies on the sphere to half a millimetre outside it (the print bound of
+    /// FaceMarkingTests), and the marking is not the ball's colour. A proud band, a buried marking and a marking of the ball's own colour
+    /// each fail. So does a marking the importer simplifies at a distance: without its inner vertices it is flat, and the ball hides it.</summary>
+    public static void AssertPrinted(NativeSceneFixture godot, string part, string sphere, params string[] prints)
     {
         var registry = new PartRegistry(RuntimeTestServices.Core.Presentation, RuntimeTestServices.Bundle);
         registry.Load();
@@ -261,9 +260,16 @@ internal static class BallRuns
             foreach (var path in prints)
             {
                 var mark = node.GetNode<MeshInstance3D>(path);
-                var radii = VisibleSolidColliderTests.VerticesInRoot(node, mark).Select(v => v.Length()).ToArray();
+                // The mesh's own vertices: GetFaces rounds to 0.1 mm, a fifth of the print bound. The print is a child of the ball's own origin.
+                Assert.Equal(Godot.Transform3D.Identity, node.GetNode<Node3D>("Visual").Transform);
+                var radii = Enumerable.Range(0, mark.Mesh!.GetSurfaceCount())
+                    .SelectMany(s => mark.Mesh.SurfaceGetArrays(s)[(int)Mesh.ArrayType.Vertex].AsVector3Array())
+                    .Select(v => (mark.Transform * v).Length()).ToArray();
+                Assert.InRange(radii.Min(), r, r + print);
                 Assert.InRange(radii.Max(), r + .0001f, r + print);
-                Assert.InRange(radii.Count(v => v < r) / (float)radii.Length, 0f, hidden);
+                for (var surface = 0; surface < mark.Mesh.GetSurfaceCount(); surface++)
+                    Assert.False(RenderingServer.MeshGetSurface(mark.Mesh.GetRid(), surface).TryGetValue("lods", out var simpler)
+                        && simpler.AsGodotArray().Count > 0, $"{path} is simplified at a distance");
                 Assert.NotEqual(Colour(ball), Colour(mark));
             }
             Assert.Empty(godot.Errors.Drain());

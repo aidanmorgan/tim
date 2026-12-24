@@ -41,18 +41,18 @@ One collider. No joints, drives, stores, sensors, ports, events or parameters.
 
 ### Metadata and bindings
 
-Category `Motion`; display name "Pool ball"; description "A small, hard, lively ball. Passes on nearly all its speed and rolls a long way."; colour (255, 248, 233)/255; pick radius 0.3; palette order 103 (coordinator decision 36, [palette allocation](readiness/palette-allocation.md)). `Parameters: []`. No presentation bindings.
+Category `Motion`; display name "Pool ball"; description "A small, hard, lively ball. Passes on nearly all its speed and rolls a long way."; colour (41, 57, 84)/255; pick radius 0.3; palette order 103 (coordinator decision 36, [palette allocation](readiness/palette-allocation.md)). `Parameters: []`. No presentation bindings.
 
 ### Art and solidity
 
-Owner decision, 22 November 2026 (decision 11): the Pool ball has a flat mark, flush, with no band collider; this is an exception to the banded-ball rule for this ball only. No delivered package uses a texture, so the mark is made from geometry: the ball is drawn as one whole cream sphere of the collider's radius with a navy half dome 0.3 mm outside it, meeting on a great circle. Nothing stands proud of the sphere.
+Owner decision, 22 November 2026 (decision 11): the Pool ball has a flat mark, flush, with no band collider; this is an exception to the banded-ball rule for this ball only. Owner, 24 December 2026: a part must be recognisable as the real thing. The ball is therefore an 8-ball: a navy sphere with a cream number disc on two opposite sides, in which the ball itself shows through as an open 8. No delivered package uses a texture, so each disc is geometry, at most 0.45 mm outside the sphere.
 
 | Node | Mesh | Class | Moved by |
 | --- | --- | --- | --- |
-| `Visual/Visual_Sphere` | sphere, radius 0.20, cream `#fff8e9`, satin | solid: `col_0_0` | body pose |
-| `Visual/Visual_Side` | half dome, radius 0.2003, navy `#293954`, satin | printed marking, no collider | body pose |
+| `Visual/Visual_Sphere` | sphere, radius 0.20, navy `#293954`, satin | solid: `col_0_0` | body pose |
+| `Visual/Number_0`, `Visual/Number_1` | `number.obj`, a curved disc 0.208 m across with an open 8, cream `#fff8e9`, satin; imported without distance simplification, which would sink it into the ball | printed marking, no collider | body pose |
 
-The two-tone ball turns with the body, so rolling and spin are visible. Icon: a disc split cream and navy. At a glance it differs from every other ball by being the smallest and by its split body: the Soccer ball has pentagons and the Baseball a seam.
+The discs turn with the body, so rolling and spin are visible. One of them faces the default angled view when the ball is placed. Icon: a navy disc with a cream spot and an 8. At a glance it differs from every other ball by being the smallest and by its number: the Soccer ball has pentagons and the Baseball a seam.
 
 Why flat (the audit's check, kept here): a band proud by h meets the bed at θ = acos(R ÷ (R + h)) ahead of the contact point. For R 0.20 m and h 0.01 m at 2.7 m/s, θ = 17.8°, the band strikes at 0.86 m/s and the ball hops about 9 cm and loses roughly 39 % of its spin, up to twice per 1.26 m. Rows A3 to A6 could not be met with a band.
 
@@ -108,7 +108,7 @@ Requirement row: [element-098](../requirements.md#element-098). Tests are in `Po
 
 | # | Given / When / Then | Test | Control | Boundary and tolerance |
 | --- | --- | --- | --- | --- |
-| A1 | Given the palette entry, when compiled, then one dynamic sphere with the section 2 values and no parameters | `ItIsOneSmallHardSphereWithOneSidePrintedNavy` | — | authored constants compared exactly |
+| A1 | Given the palette entry, when compiled, then one dynamic sphere with the section 2 values and no parameters | `ItIsOneSmallHardSphereWithItsNumberPrintedOnIt` | — | authored constants compared exactly |
 | A2 | Given a Pool ball and a Basketball released with centres 3 m above the bench, then the Pool ball's fall fraction is 0.68–0.84 and exceeds the Basketball's by at least 0.3; both rest | `ItReboundsFarHigherThanABasketballAndRests` | the Basketball | predicted 0.76 against 0.28; 0.3 is over 0.8 m of peak height; rest within 3600 ticks as a stall guard (a lively ball bounces many times) |
 | A3 | Given one Pool ball rolling at 2–3 m/s head-on into a resting one on the bed, then at separation the struck ball has 0.80–0.95 of the incoming speed and the striker at most 0.20 | `AHeadOnHitPassesOnNearlyAllItsSpeedAndLeavesABystanderAlone` | two Basketballs in the same construction: the striker has at least 0.25 at separation | predicted 0.905 and 0.095 (Basketballs 0.35); read at separation because the slide changes both speeds within a tenth of a second |
 | A4 | Given a Pool ball rolling square into a Wall cushion, then at separation its normal speed is 0.80–0.92 of the incoming speed | `ACushionReturnsItNearlyAsFast` | a Bowling ball has under 0.3 | predicted 0.9 and 0.14 |
@@ -116,7 +116,7 @@ Requirement row: [element-098](../requirements.md#element-098). Tests are in `Po
 | A6 | Given a Pool ball at rest on the bed beside a moving one that misses it, then it moves less than 1 cm in 600 ticks | the A3 test | A3 | 1 cm is under 3 % of its width |
 | A7 | Given one ball on a default Pressure plate, then the plate stays off; two switch it | `OneBallLeavesADefaultPlateOffAndTwoSwitchIt` | two balls | minimum set to 0.4 kg: one ball switches it (inclusive) |
 | A8 | Given Run, Reset, save and load, then pose and kind are restored and the second Run repeats A3's outcome | `ResetSaveAndLoadRestoreItAndTheShotRepeats` | — | a save naming `pool_ball` with any parameter is refused atomically (typed `OutOfRange`) |
-| A9 | Given the package in the bundle, then registry, palette, save and worker admission accept it; the navy side is classified as a printed marking on the one solid sphere | a row in `VisibleSolidColliderTests`; the tests that run over every package in the bundle (`PackageRuntimeParityTests`, `CatalogueIntegrationTests`) | — | — |
+| A9 | Given the package in the bundle, then registry, palette, save and worker admission accept it; the number discs are classified as printed markings on the one solid sphere | a row in `VisibleSolidColliderTests`; the tests that run over every package in the bundle (`PackageRuntimeParityTests`, `CatalogueIntegrationTests`) | — | — |
 | A10 | Given a Pool ball in the Toy cannon with the store charged, then it never seats and the request is refused `Unseated` | `TheCannonRefusesIt` | the Soccer ball and the Cannonball are fired by the same cannon | no shot and no work released |
 
 "Planar-table constraints define rolling behaviour" is A3–A6: on a bed between cushions the ball's motion follows from its declared material alone. No ports, so no connection refusal applies; parameter refusal is in A8. Generic lifecycle: `CatalogueIntegrationTests.EveryAdmittedDeclarationRetainsAuthoredStateAcrossRunResetSaveLoad` (`CuriousContraptions.tests/CatalogueIntegrationTests.cs:273`). Retained CAT-001 acceptance (gravity, rolling, bounce, momentum, rest): A2–A6. The cue and pocket rows that use this ball are EL-097 A1–A2 and EL-099 A1–A4; they run in those slices.
@@ -132,7 +132,7 @@ Requirement row: [element-098](../requirements.md#element-098). Tests are in `Po
 - **Shape.** One element of element batch 1, with its own commit and tests.
 - **Prerequisites.** None open. An element is built once its own engine features are delivered (owner, 24 December 2026).
 - **Form.** Port roles, node arity, target masks and mouth identities are written in the form `ENGINE-CAPABILITY-INSTANCES` leaves; the names here are today's (this part declares only its target class, `capture-payload`, and an airflow receiver).
-- **Files.** `elements/PoolBall/` (project, declaration and `.uid`, `pool_ball.tscn` with the ball, its navy side and one hidden sphere collider, `icon.svg` and its import file; no texture file); `CuriousContraptions.tests/PoolBallTests.cs`; one `CuriousContraptions.slnx` line; the ball's row in `VisibleSolidColliderTests`; the solver identifiers that contain "pool" in `WorkshopPhysicsLawTests`; the ledger row; the binding section.
+- **Files.** `elements/PoolBall/` (project, declaration and `.uid`, `pool_ball.tscn` with the ball, its two number discs and one hidden sphere collider, `number.obj` and `icon.svg` with their import files; no texture file); `CuriousContraptions.tests/PoolBallTests.cs`; one `CuriousContraptions.slnx` line; the ball's row in `VisibleSolidColliderTests`; the solver identifiers that contain "pool" in `WorkshopPhysicsLawTests`; the ledger row; the binding section.
 - **Review tier.** Engine tier: its head-on hit was the first exercise of two high-restitution balls colliding.
 - **Disqualifiers the probe re-checks.** Two 0.9-restitution balls that gain energy or jitter in a head-on hit; a 0.20 m ball that fails a delivered small-collider admission bound; a bed made from a flat Wall that a rolling ball catches on; a visible-solid check that cannot classify two meshes against one collider.
 
@@ -144,7 +144,7 @@ All resolved.
 2. **Variant B:** not adopted ([S668](../invest/scope-corrections.md#s668)). The pool lessons use the normal table.
 3. **Ball-to-ball friction lower than ball-to-cloth:** already true through the geometric-mean rule; no per-pair material.
 4. **No `number` parameter** (D13, D19): no requirement or lesson uses it. Levels tell balls apart by instance.
-5. **Flat mark, no band collider:** owner decision, 22 November 2026 (decision 11), for this ball only. The mechanism is a half-dome mesh over the whole sphere, because no package has a textured material and the solidity check reads whole spheres.
+5. **Flat mark, no band collider:** owner decision, 22 November 2026 (decision 11), for this ball only. The mechanism is a curved mesh over the whole sphere, because no package has a textured material and the solidity check reads whole spheres.
 6. **Values:** starting values (D1).
 
 Needs the owner: none.
@@ -153,7 +153,7 @@ Needs the owner: none.
 
 1. **Declaration data only.** One body, one collider, a material, a mass frame, an ambient load and an airflow receiver. No constraint to a plane, no callback, no engine test on this package.
 2. **Generic laws.** Gravity, contact with restitution, friction, rolling resistance, drag. "Pool" behaviour is those laws with these values on a flat bed.
-3. **Three layers.** Colliders: one hidden sphere. Visuals: one whole sphere mesh that is that collider, and one flush half dome. Animation: none; the meshes follow the body pose.
+3. **Three layers.** Colliders: one hidden sphere. Visuals: one whole sphere mesh that is that collider, and two flush number discs. Animation: none; the meshes follow the body pose.
 4. **Flow and typing.** No ports, parameters or events; f32 constants.
 5. **Flat state.** Bodies 1 (dynamic); colliders 1 (sphere); joints 0; drives 0; sensors 0; domain nodes 0; stores 0; airflow receivers 1; ambient loads 1; presentation bindings 0.
 6. **Performance.** One primitive, fewer than the Basketball's two. A rack of fifteen is fifteen spheres in one island, which sleeps at rest under `ENGINE-ISLANDS-SLEEP`'s general rule ([Physics Core §5.3](../../design/physics-core-and-soa.md#sleep-rule)) and costs no solver time until a striking ball wakes it through the contact (revised 21 December 2026: delivered at `f28772b1`). Its speeds (under 8 m/s) are far below the 40 m/s of the delivered no-tunnelling test (`PayloadInstanceTests.cs:232`), though that test uses larger balls; the probe re-checks 0.20 m.
