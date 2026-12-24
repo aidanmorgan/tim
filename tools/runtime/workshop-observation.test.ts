@@ -396,6 +396,9 @@ test('a slow clock master costs counted missed checks, never a failure, and the 
     master.serve();
     boundary.tick(); assert.ok(derivation.record.checks > 0);
     assert.ok(beats() > beatsWhileSlow, 'the worker loop kept running its check turns');
+    const beforeTicks = beats();
+    boundary.imports.beat(); boundary.imports.beat();
+    assert.equal(beats() - beforeTicks, 2, 'each beat of the run loop reaches the page, also while no check turn runs');
     assert.equal(messages.filter(message => message.failure).length, 0);
     boundary.imports.dispose();
     console.log(JSON.stringify({ slowMasterMissesAreCounted: true }));

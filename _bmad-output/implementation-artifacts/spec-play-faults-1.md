@@ -155,7 +155,117 @@ The points are counted by a counter that came with 1b, so the first test cannot 
 
 ## Fault 1d: one pause ends a Run
 
-**Fix.** Designed separately with the coordinator before any code.
+**Cause.** Two rules made a late simulation visible in the worst way.
+
+- A run stopped with "Capacity" as soon as it was more than 100 ms late: after one long pause of the device, or on a device too slow for the machine.
+- The page drew the bodies 16.7 ms behind the master clock and only once a later read existed. While the simulation was later than that, the bodies stood still, and the ropes, taken from the newest read, moved on without them. The bodies then jumped.
+
+**Fix.** The rule is in the design, `worker-transport-and-lifecycle.md` section 5, "A slow run is never stopped for being slow".
+
+- A run that is more than 100 ms late gives time up until 33 ms are left. The loop judges this before each tick. No tick is skipped.
+- The total that a run has lost travels with every response, as the new field `lost_time` of the one schema file. It belongs to one installation and starts at zero there.
+- One rule, `WorkshopProjection.ShownTime`, says which moment to show. The page's pose history and the Animation worker both use it. A late picture shows the newest tick there is, and never goes back.
+- Ropes and the clock on screen come from the read that the bodies are drawn from.
+- A quiet line tells the player that the run is slow (`WorkshopSpeedWatch`).
+
+**Deleted.** The debt stop: `StopForDebt`, `ExceedsPhysicalDebt`, `CCGPU_DEBT_FAULT`, its diagnostic and its wire member; the browser tools' `DebtFault` signal and count; the pose history's wait for a later read. Design text: "`> 100 ms` simulation debt halts with `Capacity`" in section 5, "`100 ms` debt stop" in `performance-and-qualification.md`, the mention of `StopForDebt` in section 2, and in `requirements.md` "enter an explicit observable overload/pause state when the declared capacity is exceeded". "Capacity" is still reported for a refused allocation.
+
+**Tests.** Seen failing first: the late simulation at 45 and 90 ms ("the picture stood at 0"). The others were written with the fix. `WorkshopSlowRunTests` runs the production loop, the page's client and the Animation worker's evaluation on one clock, with a Weight on a rope beside a Motor that turns a belt.
+
+| Row | Proof |
+| :-- | :-- |
+| At a steady 80, 50 and 30 % of the speed the run goes on at that speed. In every frame the rope ends at its Weight, belt and declared parts are within one pulse of the bodies, nothing goes back or stands while ticks arrive, and no step is larger than the ticks that arrived | `ADeviceThatReachesPartOfTheSpeedRunsSteadilyAtThatSpeed` |
+| The same with every tick 20, 45 and 90 ms late, and nothing is lost | `APictureOfALateSimulationMovesWithEveryNewTick` |
+| 10 % of the speed for 30 s reaches the same positions as full speed (within 0.1 mm) and shows the line without a flicker | `AVerySlowDeviceReachesTheSameResultAndSaysThatItIsSlow` |
+| One pause of 500 to 1,000 ms that ends anywhere between two frames, and two in close succession, are followed by a calm run at full speed. A new total comes with its read, so this covers frames before and after it | `ALongPauseIsFollowedByACalmRunAtFullSpeed` |
+| Pauses of 20 to 90 ms again and again lose nothing | `ShortPausesAgainAndAgainStayCalmAndLoseNothing`, `WorkshopTickLoopTests` |
+| A Pause on its way while time is lost is accepted and holds the picture; Resume starts from nothing lost | `PauseAndResumeAfterLostTimeKeepTheMoment` |
+| Pause, Step, Reset and a minute without a frame neither show the line nor leave it standing, and a changing speed does not make it flicker | `TheSlowLineFollowsOnlyARunThatIsSeen`, `ASpeedThatChangesFromSecondToSecondDoesNotMakeTheSlowLineFlicker` |
+| The line is inside a page of 412 × 915, with letters at their full size, and goes with a Pause | `PalettePlacementTests.TheSlowLineFitsAPhoneAndGoesWithAPause` |
+| Lost time travels on the wire; a negative total, or one without a run, is refused | `WireConformanceTests.LostTimeTravelsOnlyWithTheRunItBelongsTo` |
+
+**Open limit: belts and declared parts after a pause.** This is not a pass. They are evaluated in the Animation worker at its own pulse, so while a run makes good a pause they are further behind the bodies than one pulse. Measured natively over pauses of 50, 200 and 1,000 ms, ticks that cost 1, 4 and 7 ms, and frames 0, 1, 5, 10 and 16 ms after the pulse (`BeltsAndDeclaredPartsAreBackWithTheBodiesSoonAfterAPause` writes the numbers):
+
+| Pause | Belt, worst | Declared part, worst | More than one pulse behind |
+| :-- | :-- | :-- | :-- |
+| 50 ms | 53 ms | 37 ms | at most 2 frames in a row |
+| 200 ms | 36 ms | 19 ms | at most 2 frames in a row |
+| 1,000 ms | 36 ms | 19 ms | at most 2 frames in a row |
+
+Both are back within one pulse at most three pulses (50 ms) after the simulation has caught up, and neither goes back. A belt is never ahead of its wheels. A declared part can be up to one pulse ahead, because the page draws bodies one display delay late and declared parts without it; that was so before.
+
+What a player could see of it: on parts that stand still, only the turning of the belt's marks or a lamp is late, for a frame or two. A belt whose ends move is the visible case: its end can stand off its wheel for that long. ENGINE-ONE-TICK removes the limit (see `deferred-work.md`).
+
+**What a player sees.** A machine that is too much for the device runs slowly and smoothly to its end, with a quiet line that says so, where it used to freeze, jump and stop with "Capacity". After a pause of the device the run goes on. Not tried in a browser yet, and not on a phone.
+
+## Fault 1f: a lamp, a hint or SOLVED! can stand still
+
+**Cause.** The page kept only the newest sample of a declared part, of the hint and of the goal banner, and skipped it while its time lay ahead of the frame. When the frames come with the Animation worker's pulses, or the page's clock is a few milliseconds behind, every sample lies ahead when it is looked at, and the next one replaces it. The part then stands still for the whole run, and SOLVED! does not appear until the worker stops sending.
+
+**Fix.** Each of these channels keeps its samples in order (`ChannelSamples`). The one that is due stays shown until the next one is due. Samples wait no longer than the poses' stale limit of 50 ms.
+
+**Tests.** `AnimationChannelTests` draws one frame a pulse: 1 ms before the pulse, on it, 1 ms and 5 ms after it, each with the page's clock 8 ms behind, right and 8 ms ahead. Every frame must show a newer sample than the one before, at most one pulse old. Seen failing first for all three, with the frames on the pulse, and with the clock 8 ms behind after it.
+
+**Bound of the queue.** A channel keeps one sample that is due and those of the 50 ms before its newest: at most 4 at the 60 Hz of the Animation worker, 7 at 120 Hz. This holds without any frame, as in a hidden tab.
+
+| Row | Proof |
+| :-- | :-- |
+| A declared part, the hint and SOLVED! move in every frame | `ADeclaredPartMovesInEveryFrame`, `TheHintFadesInEveryFrame`, `SolvedAppearsInEveryFrame` |
+| After two seconds without a frame the present state is shown | `AfterATimeWithoutFramesAPartShowsItsPresentState` |
+| The lag after a pause holds with the frames on the pulse too | `WorkshopSlowRunTests.BeltsAndDeclaredPartsAreBackWithTheBodiesSoonAfterAPause` |
+
+**What a player sees.** Lamps, turning wheels, the fading hint and SOLVED! move on every device. Before, whether they did depended on when the page's frames happened to fall.
+
+## Fault 1g: a long step ends the session
+
+The owner's rule: "We shouldn't stop the game due to slowness". It covers runs, sessions, the start, edits and saving. The time rules of the start are repaired on main and come in with the second merge.
+
+**Cause.** The page ended the session when Simulation's event loop had not run for 1,000 ms (`SimulationUnresponsive`). A slow device reaches that with one long step, or with four ticks of 250 ms in one turn, and the machine was gone.
+
+**Fix.** The rule is in the design, `worker-transport-and-lifecycle.md` section 5, "Time alone never ends a session".
+
+- The loop gives a sign of work before every tick. After 10 s without one the page says so and offers to reload. It ends nothing. The words go with the next sign.
+- A turn ends after four ticks, or after the tick with which it has taken 8 ms. Pause, Reset and an edit then wait for one tick at most.
+- The line that says that a run is slow now also appears on a device that draws less than one frame a second. Only five seconds without a frame count as sleep.
+- An edit or command that has to wait says "Waiting for the machine to answer.", and nothing below one second.
+
+**Deleted.** The 1,000 ms rule, its fault, its signal and column in the browser-test runner, and the screenshot of the ended session.
+
+**Tests.**
+
+| Row | Proof |
+| :-- | :-- |
+| A silence of 1.5 s goes on; 10 s show the words and end nothing; a page that slept shows nothing; a dead worker ends at once | `workshop-client-lifecycle.test.ts` |
+| Ticks of 5, 20 and 400 ms: a command waits for one of them at most, and the page hears of each | `WorkshopTickLoopTests.ACommandWaitsForOneSlowTickAtMostAndThePageHearsOfEach` |
+| A run survives a step of 1.5 s with its machine and is calm afterwards | `WorkshopSlowRunTests.ALongPauseIsFollowedByACalmRunAtFullSpeed` |
+| A Reset while the run is late puts bodies, rope, belt and blades back, and the next run is calm | `WorkshopSlowRunTests.AResetWhileTheRunIsLatePutsThePictureBackAndTheNextRunIsCalm` |
+| A run that ends late shows its last moment, whole, and keeps it | `WorkshopSlowRunTests.ARunThatEndsLateShowsItsLastMoment` |
+| 1.5 s between two frames: the slow line shows for a slow run and not for a run at full speed | `WorkshopSlowRunTests.TheSlowLineFollowsOnlyARunThatIsSeen` |
+| A page that answers the clock too late, draws seldom, or gets only every sixth read shows where the ball is in every frame that it draws | `WorkshopSlowRunTests.ASlowPageShowsWhereTheMachineIsInEveryFrameItDraws` |
+| A new clock keeps the picture | `WorkshopObservationTests.RepeatedRunningEndpointCommitsItsNewClockEpochAndKeepsThePicture` |
+| Four times as many standing parts take four times the work of a tick and no more | `StandingMachineWorkTests.TheWorkOfStandingPartsGrowsWithTheirNumber` |
+
+**The slowed page.** On a page slowed 20 times the run timer and the belts moved, but the ball hung still for the whole run. There were two causes:
+
+1. The page drew bodies only while its clock exchange with Simulation was qualified and the time at which each pose was made could be mapped to its own clock. A slow page answers too late for that. It now needs neither. A worker stamps what it sends before the page receives it, so each stamp is a time that the run has reached. The page paces itself by the later of that time and the clock.
+2. Simulation sends a busy page only the newest read. The page drew a moment between two reads only when they were one tick apart, and otherwise nothing. It now shows the later of the two.
+
+One existing test changed its setup, not its assertions: the bench `RunningWithHeldPoses` in `MechanicalLinkSchedulingTests` relied on a page that draws nothing without a clock. It now holds the poses itself.
+
+The declared part in `WorkshopSlowRunTests` is now a Fan. The test reads the moment of a frame from the angle at which the worker's own sample turns the blades, instead of computing that moment again.
+
+**In Chrome** (release bundle, loaded Mac, the page slowed after the start, the ball's height followed against the run clock):
+
+| Case | Published build 85929552 | This build |
+| :-- | :-- | :-- |
+| Page slowed 20 times, 3 runs | not measured; this lane's build before the repair hung for the whole run in 3 of 3 | the ball falls and rests; 5 of 389 drawn frames repeat the one before, never two in a row; one gap of 0.9 to 1.4 s without a new picture just after the start |
+| Page slowed 6 times, 3 runs | not measured; before the repair 90 of 511 frames repeated the one before | 13 of 1,420 repeat, at most two in a row; longest gap 0.3 to 0.4 s, at the start |
+| The playtest lane's 31 parts, 6 runs | run 1 stopped with "Capacity" before a moving picture of it was drawn | no stop, 100 % of real time, 60 frames a second |
+| 142 parts, 3 runs | stopped with "Capacity" in 3 of 3 | no stop, 55 % of real time, a frame each 22 ms, and the page says that it runs slowly |
+
+So the stop of the 31 standing parts was lateness: the same saved machine stops with the rule that ended a late run, and runs without it. Both machines were put into the browser's saved construction and opened with the Load button, because these builds cannot place parts on the bench by pointing at it. An ordinary tick costs the same number of processor instructions in both builds, to within 1 %.
+
+**What a player sees.** A machine that takes long for one step stands still for that time and goes on. It is not lost. On a slow page the parts move in every picture that the page manages to draw, and a large machine runs slower instead of stopping.
 
 ## Deferred to the lesson lane: a refused placement says nothing
 

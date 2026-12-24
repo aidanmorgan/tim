@@ -375,13 +375,11 @@ public sealed class WorkshopSimulation : IWorkshopSimulation
         return Applied();
     }
 
-    public void StopSimulation(WorkshopRejection reason)
+    public void StopForTransport()
     {
         if (_disposed) return;
-        if (reason is not (WorkshopRejection.Capacity or WorkshopRejection.Transport))
-            throw new ArgumentException("Unsupported scheduling fault.");
         Phase = WorkshopSimulationPhase.Faulted;
-        Fault = reason;
+        Fault = WorkshopRejection.Transport;
     }
 
     public async ValueTask CompleteRun()

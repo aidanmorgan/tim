@@ -10,6 +10,8 @@ public interface IWorkshopCommandHost
     RuntimeSessionId Session { get; }
     WorkshopSchedule? Schedule { get; }
     ClockGeneration Generation { get; }
+    /// <summary>What the installed run has given up so far.</summary>
+    LostTime Lost { get; }
     bool InstallationPending { get; }
     bool ReadsIdle { get; }
     IWorkshopCaptureClock Clock { get; }

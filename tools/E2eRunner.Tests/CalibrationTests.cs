@@ -8,8 +8,8 @@ public sealed class CalibrationTests
     private const long Memory = 64L * 1024 * 1024 * 1024;
     private const long Gib = 1024L * 1024 * 1024;
 
-    private static CalibrationTrial Trial(int workers, double wall, double fileMs, bool pass = true, int debt = 0, long rss = 4 * Gib) =>
-        new(workers, wall, pass, debt, rss, new Dictionary<string, double> { ["a"] = fileMs, ["b"] = fileMs / 2 });
+    private static CalibrationTrial Trial(int workers, double wall, double fileMs, bool pass = true, long rss = 4 * Gib) =>
+        new(workers, wall, pass, rss, new Dictionary<string, double> { ["a"] = fileMs, ["b"] = fileMs / 2 });
 
     private static readonly CalibrationTrial[] Typical =
         [Trial(1, 1200, 60000), Trial(2, 650, 70000), Trial(4, 380, 80000), Trial(6, 330, 90000), Trial(8, 320, 100000)];
@@ -20,13 +20,6 @@ public sealed class CalibrationTests
     [Fact]
     public void GainBelowTenPercentRejectsN() =>
         Assert.Contains(TrialRejection.GainBelowTenPercent, Calibration.Rejections(Typical[4], Typical, Memory));
-
-    [Fact]
-    public void DebtFaultRejectsN()
-    {
-        CalibrationTrial[] trials = [Typical[0], Typical[1], Typical[2], Trial(6, 330, 90000, debt: 1), Typical[4]];
-        Assert.Equal(4, Calibration.Choose(trials, Memory));
-    }
 
     [Fact]
     public void FailedFileRejectsN()

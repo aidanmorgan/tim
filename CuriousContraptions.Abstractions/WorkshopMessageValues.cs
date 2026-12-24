@@ -24,4 +24,4 @@ public readonly record struct WorkshopCommandIdentity(CommandSequence Sequence, 
 public readonly record struct WorkshopResponse(CommandSequence Sequence, WorkshopResponseKind Kind,
     WorkshopCommandResult Result, WorkshopSimulationPhase Phase, WorkshopRead Read, RuntimeSessionId Session = default, PublicationSequence Publication = default,
     CadenceRevision Cadence = default, ClockGeneration MasterGeneration = default,
-    ProjectionEpoch Projection = default, PulseOrdinal SourcePulse = default, WorkshopMemoryMeasurement? Memory = null, ICompiledScene? Scene = null);
+    ProjectionEpoch Projection = default, PulseOrdinal SourcePulse = default, WorkshopMemoryMeasurement? Memory = null, ICompiledScene? Scene = null, LostTime Lost = default);

@@ -126,10 +126,10 @@ export function writeDerivation(clock: ClockRing, correction: bigint, uncertaint
     return rederive ? epoch + 1 : epoch;
 }
 
-/** Simulation: one liveness beat from its own event loop, between tick turns. */
+/** Simulation: a sign that it works, before every tick and at every check of the clock. */
 export function beat(clock: ClockRing) { Atomics.add(clock.words, Heartbeat, 1); }
 
-/** Browser: the Simulation's liveness count; it stops advancing only if the Simulation's event loop stops running. */
+/** Browser: the number of those signs. While it stands still, one step of work is taking long; that never ends a session. */
 export function heartbeat(clock: ClockRing) { return Atomics.load(clock.words, Heartbeat); }
 
 /** A reply and the requester's native milliseconds at which it saw the answer; what the requester does before it takes the reply up is no

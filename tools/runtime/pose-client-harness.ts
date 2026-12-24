@@ -8,7 +8,7 @@ import { NativeClockProfile, WorkshopCaptureMode, WorkshopRuntimeRole } from '..
 import type * as ClientModule from '../../CuriousContraptions.web/wwwroot/workshop-client.js';
 
 type ClientApi = Pick<typeof ClientModule, 'create' | 'dispose' | 'status' | 'readEvents' | 'openObservationEvents' |
-    'readObservationEvents' | 'closeObservationEvents' | 'eventBytes' | 'eventReadIdentity' | 'qualified' |
+    'readObservationEvents' | 'closeObservationEvents' | 'eventBytes' | 'eventReadIdentity' |
     'send' | 'acknowledgement' | 'completeAcknowledgement'>;
 type PlatformConnection = {
     bootstrap: Uint8Array;

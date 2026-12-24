@@ -8,7 +8,7 @@ interface Client {
     serviceCallback(): void; clockReplyCallback(): void;
     observationCallback(): void; observationUnavailableCallback(detail: string): void;
     retiredCallback(detail: string): void; animationRetiredCallback(detail: string): void; pendingObservations: Uint8Array[];
-    service?: ReturnType<typeof setInterval>; started?: boolean; retirement?: ReturnType<typeof setTimeout>;
+    service?: ReturnType<typeof setInterval>; retirement?: ReturnType<typeof setTimeout>;
     clockRing?: SharedArrayBuffer; clock?: ClockRing; identity?: Uint8Array;
     clockAbi: { peerBytes: number; probeBytes: number; replyBytes: number };
     captureMode: number; events?: EventRingCursor;
@@ -17,7 +17,7 @@ interface Client {
     displayRate?: [number, number]; unwatchIsolation?: () => void;
     bootstrapReject?: ((error: unknown) => void) | null; animationReady?: boolean; animationQualified?: boolean;
     hintPending?: boolean;
-    workerProfile?: Float64Array; liveness?: { beats: number; since: number; serviced: number };
+    workerProfile?: Float64Array; silence?: { beats: number; milliseconds: number; seen: number };
     /** When this page began to match its clock to the simulation's, until its first command; and whether the loading screen says so. */
     matchingSince?: number; matchingShown?: boolean;
     eventBytes?: Uint8Array;
@@ -76,6 +76,7 @@ function fail(client: Client, error: unknown, retiring = false) {
     retiredSession = true;
     client.unwatchIsolation?.(); client.unwatchIsolation = undefined;
     clearInterval(client.service);
+    if (client.silence) showSilenceNotice(false);
     client.worker.onmessage = null;
     client.worker.onerror = null;
     client.worker.terminate();
@@ -358,23 +359,20 @@ export function bootstrap(id: number) {
     if (!client.identity) throw new Error('Master bootstrap is not available.');
     return client.identity;
 }
-// A Simulation whose own event loop has not run for this long is hung, not lapsed: its solver spins or its context died.
-// The dedicated clock master keeps answering in that case, so only the Simulation's ring heartbeat (advanced between its
-// tick turns, worker.js) proves it is alive. The window restarts whenever this service itself was not running (a
-// blocked or throttled Browser), so only the Simulation's silence can expire it.
-const SimulationLivenessMilliseconds = 1000, BrowserServiceGapMilliseconds = 250;
-function checkSimulationLiveness(client: Client, current: number) {
-    const beats = heartbeat(client.clock!);
-    // The bound holds for a started game only: a start has no time limit, and a slow device may prepare the simulation for longer.
-    if (!client.started || beats !== client.liveness!.beats || current - client.liveness!.serviced > BrowserServiceGapMilliseconds) {
-        client.liveness!.beats = beats; client.liveness!.since = current;
-    }
-    client.liveness!.serviced = current;
-    if (!document.hidden && current - client.liveness!.since > SimulationLivenessMilliseconds) {
-        const error = new Error(`The Simulation worker's event loop has not run for ${SimulationLivenessMilliseconds} ms.`);
-        error.name = 'SimulationUnresponsive';
-        throw error;
-    }
+// Time alone never ends a session: a slow device and a hung one look the same from here. The Simulation beats the clock ring before each
+// tick and between its turns. After a long silence the page says so and offers a reload; the player decides, and the next beat takes the
+// notice away. One look counts for a second at most, so the time in which the page itself slept does not count as silence.
+const SilenceNoticeMilliseconds = 10000, LongestLookMilliseconds = 1000;
+function watchSimulation(client: Client, current: number) {
+    const silence = client.silence!, beats = heartbeat(client.clock!);
+    if (beats !== silence.beats) { silence.beats = beats; silence.milliseconds = 0; }
+    else if (!document.hidden) silence.milliseconds += Math.min(current - silence.seen, LongestLookMilliseconds);
+    silence.seen = current;
+    showSilenceNotice(silence.milliseconds >= SilenceNoticeMilliseconds);
+}
+function showSilenceNotice(shown: boolean) {
+    const notice = document.getElementById('silence-notice')!;
+    if (notice.hidden === shown) notice.hidden = !shown;
 }
 function receiveObservation(client: Client, bytes: Uint8Array) {
     if (client.service === undefined) { client.pendingObservations.push(bytes); return; }
@@ -387,7 +385,7 @@ export function activate(id: number) {
     if (!client.workerProfile || client.service !== undefined)
         throw new Error('Workshop service activation requires one ready owner.');
     const started = now();
-    client.liveness = { beats: heartbeat(client.clock!), since: started, serviced: started };
+    client.silence = { beats: heartbeat(client.clock!), milliseconds: 0, seen: started };
     client.matchingSince = started;
     client.service = setInterval(() => {
         if (client.failure) return;
@@ -396,11 +394,12 @@ export function activate(id: number) {
             // A missing clock reply never faults the session: the C# mapping recalibrates on its lifetime and recovery
             // bounds as counted telemetry (Story 9.4b, game-grade envelope).
             client.serviceCallback();
-            checkSimulationLiveness(client, current);
+            watchSimulation(client, current);
             if (client.matchingSince !== undefined && current - client.matchingSince > MatchingClocksMilliseconds) showMatching(client, true);
+            // Words for the player only: neither state ends or refuses anything.
             const oldest = oldestCommandAge(client, current);
             client.state = oldest > 2000 ? WorkshopTransportState.TimedOut
-                : oldest > 50 ? WorkshopTransportState.Backpressure : WorkshopTransportState.Ready;
+                : oldest > 1000 ? WorkshopTransportState.Backpressure : WorkshopTransportState.Ready;
         } catch (error) { fail(client, error); }
     }, 10);
     for (const bytes of client.pendingObservations) receiveObservation(client, bytes);
@@ -443,11 +442,6 @@ export function probe(id: number, bytes: Uint8Array) {
         if (client.failure || !clients.has(client.id)) return;
         fail(client, error);
     });
-}
-export function qualified(id: number) {
-    const client = owner(id);
-    requireIsolation();
-    client.started = true;
 }
 export function status(id: number) { return owner(id).state; }
 export function captureMode(id: number) { return owner(id).captureMode; }

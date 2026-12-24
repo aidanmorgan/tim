@@ -885,6 +885,49 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
         finally { world.Free(); }
     }
 
+    /// <summary>A phone that is held upright. Defects excluded: a line that leaves the page or shrinks with the rest of the interface to
+    /// letters that nobody can read, and one that stands after a Pause.</summary>
+    [Fact]
+    public void TheSlowLineFitsAPhoneAndGoesWithAPause()
+    {
+        const int width = 412, height = 915;
+        var viewport = new SubViewport { Size = new(width, height), HandleInputLocally = true };
+        godot.Tree.Root.AddChild(viewport);
+        var (scene, client) = BenchScene(new PartId("ramp"), PlacementAnswer.Applied, viewport: viewport);
+        try
+        {
+            var now = 1_000_000_000L;
+            scene.FrameClock = () => new(now);
+            Assert.Empty(ClickBench(scene));
+            Phase(scene, WorkshopSimulationPhase.Running);
+            var line = Assert.Single(Descendants<Label>(scene), label => label.Name == "WorkshopSlowRun");
+            for (var tick = 1UL; tick <= 60; tick++) See(tick);
+            Assert.True(line.Visible);
+            var drawn = line.GetGlobalTransformWithCanvas() * new Rect2(Vector2.Zero, line.Size);
+            Assert.True(new Rect2(0, 0, width, height).Encloses(drawn), $"{drawn}");
+            Assert.InRange(drawn.Size.X / line.Size.X, .99f, 1.01f);
+            Phase(scene, WorkshopSimulationPhase.Paused);
+            now += 16_666_667;
+            scene._Process(0);
+            Assert.False(line.Visible);
+            Assert.Empty(godot.Errors.Drain());
+
+            // A tick every 100 ms, a twelfth of the speed.
+            void See(ulong tick)
+            {
+                now += 100_000_000;
+                client.NextRead = client.LastAcknowledgement with
+                {
+                    Sequence = default, Kind = WorkshopResponseKind.Read, Publication = new(tick),
+                    Read = client.LastAcknowledgement.Read with { Tick = new(tick), PhysicalRevision = new(tick) }
+                };
+                scene.World._Process(0);
+                scene._Process(0);
+            }
+        }
+        finally { Release(scene); viewport.Free(); }
+    }
+
     [Fact]
     public async Task ABenchPlacementDefectIsNotARejectionAndReachesTheHandlerBoundary()
     {

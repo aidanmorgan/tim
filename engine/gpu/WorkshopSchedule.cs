@@ -44,18 +44,6 @@ public static class WorkshopScheduleRules
         return result;
     }
 
-    /// <summary>Uncapped elapsed debt: a late final tick must not hide overload at the Run limit.</summary>
-    public static bool ExceedsPhysicalDebt(this WorkshopSchedule schedule, SimulationTick committedTick, MasterTimeNanoseconds masterNow)
-    {
-        schedule.Validate(); masterNow.Validate();
-        if (committedTick.Value < schedule.World.AnchorTick.Value || committedTick.Value > schedule.Settings.RunTickLimit ||
-            masterNow.Value < schedule.World.AnchorMaster.Value)
-            throw new ArgumentException("Invalid physical debt endpoint.");
-        if (schedule.World.Playback != WorldPlayback.Running) return false;
-        var elapsedScaled = checked((Int128)(masterNow.Value - schedule.World.AnchorMaster.Value) * schedule.Settings.SimulationRate.Numerator);
-        var committedScaled = checked((Int128)(committedTick.Value - schedule.World.AnchorTick.Value) * WorkshopPulse.NanosecondsPerSecond);
-        return elapsedScaled - committedScaled > (Int128)100_000_000 * schedule.Settings.SimulationRate.Numerator;
-    }
     public static void Match(this ScheduleControlHeader header, WorkshopSchedule schedule)
     {
         header.Validate(); schedule.Validate();

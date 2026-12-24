@@ -152,7 +152,6 @@ public sealed partial class BrowserWorkshopClient : IWorkshopClient
             var initialized = await client.Execute(WorkshopCommandKind.Initialize, settings: settings);
             if (initialized.Response.Result.Outcome != WorkshopCommandOutcome.Applied)
                 throw new InvalidOperationException("The WebGPU simulation worker could not initialize.");
-            client._transport.Qualified(client._id.Value);
             client._started = true;
             return client;
         }
@@ -770,6 +769,8 @@ public sealed partial class BrowserWorkshopClient : IWorkshopClient
         RetireWitnessedCuts(publication.Endpoint.PhysicalRevision);
         if (response.Result.Outcome == WorkshopCommandOutcome.Faulted)
             _orderedPhase = WorkshopSimulationPhase.Faulted;
+        if (response.Read.Capture is { } stamp)
+            _masterAhead = Math.Max(_masterAhead, checked((long)((Int128)stamp.Time.Value - stamp.Uncertainty.Value - Peer.MasterOrigin.Value - received.Value)));
         if (history is null) return;
         _observation.Commit(response);
         _history.Commit(history);
@@ -903,9 +904,6 @@ internal sealed partial class BrowserWorkshopTransport(IClockServices clocks) : 
     [JSImport("eventMilliseconds", "workshopClient")]
     private static partial double JsEventMilliseconds(int client);
     public MonotonicNanoseconds EventTime(int client) => clocks.FromMilliseconds(JsEventMilliseconds(client));
-    [JSImport("qualified", "workshopClient")]
-    private static partial void JsQualified(int client);
-    public void Qualified(int client) => JsQualified(client);
     [JSImport("status", "workshopClient")]
     private static partial int JsStatus(int client);
     public int Status(int client) => JsStatus(client);

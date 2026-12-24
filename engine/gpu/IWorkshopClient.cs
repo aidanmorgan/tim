@@ -73,7 +73,6 @@ internal interface IWorkshopBrowserTransport
     byte[] EventBytes(int client);
     byte[] EventReadIdentity(int client);
     MonotonicNanoseconds EventTime(int client);
-    void Qualified(int client);
     int Status(int client);
     Task Send(int client, byte[] command, byte[] sequence, Action arrived);
     byte[] Acknowledgement(int client, byte[] sequence);

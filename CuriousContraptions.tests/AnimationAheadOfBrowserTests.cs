@@ -75,24 +75,26 @@ public sealed class AnimationAheadOfBrowserTests
         Assert.Equal(new AnimationOpacity(.75f), opacity);
     }
 
-    /// <summary>A page that stood still for longer than a clock mapping lives must renew it before it can time a sample. Defect excluded:
-    /// the first geometry after the pause is refused, and declared animation ends.</summary>
+    /// <summary>A page that stood still for longer than a clock mapping lives has to renew it. A shaft is drawn meanwhile and afterwards.
+    /// Defects excluded: the first geometry after the pause is refused, and declared animation ends; or it is dropped, and the shaft
+    /// stands still until the clock is renewed.</summary>
     [Fact]
-    public async Task AShaftIsStillDrawnAfterGeometryThatArrivesWhileTheClockRenews()
+    public async Task AShaftIsDrawnWhileTheClockRenewsAndAfterIt()
     {
+        var later = new System.Numerics.Vector3(8f, 8f, 8f);
         using var session = new WorkshopActivationAnimationTests.NativeClient();
         await session.Construct(MechanicalLinkPresentationTests.Construction(System.Numerics.Quaternion.Identity, new(0f, 4f, 0f)));
         var schedule = session.Schedule;
 
         session.StallBrowser(600);
         session.Client.ReceiveAnimation(Shaft(session, schedule, schedule.FirstAnimation, Delivered));
-        Assert.NotEqual(Delivered, Assert.Single(session.Client.MechanicalFrames(default)).SourceMarker);
+        Assert.Equal(Delivered, Assert.Single(session.Client.MechanicalFrames(default)).SourceMarker);
 
         session.AdvanceBrowserClockTo(new(session.NativeNow().Value + 200_000_000));
         session.Frame();
-        session.Client.ReceiveAnimation(Shaft(session, schedule, new(schedule.FirstAnimation.Value + 1), Delivered));
+        session.Client.ReceiveAnimation(Shaft(session, schedule, new(schedule.FirstAnimation.Value + 1), later));
         session.Frame();
-        Assert.Equal(Delivered, Assert.Single(session.Client.MechanicalFrames(default)).SourceMarker);
+        Assert.Equal(later, Assert.Single(session.Client.MechanicalFrames(default)).SourceMarker);
     }
 
     // Control: an output whose identity no installation can have is refused, so a wrong route is never taken for an early one.

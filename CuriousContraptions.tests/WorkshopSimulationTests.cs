@@ -318,11 +318,9 @@ public sealed class WorkshopSimulationTests
         Assert.Equal(1UL, simulation.Committed.Tick.Value);
     }
 
-    // A scheduling fault stop (the former device-loss path's only surviving use, Story 9.4b) supersedes the in-flight
-    // tick and keeps the last committed read.
-    [Theory]
-    [InlineData(WorkshopRejection.Capacity)] [InlineData(WorkshopRejection.Transport)]
-    public async Task AFaultStopInvalidatesPendingCommitAndRetainsLastRead(WorkshopRejection reason)
+    // A lost connection supersedes the in-flight tick and keeps the last committed read.
+    [Fact]
+    public async Task AFaultStopInvalidatesPendingCommitAndRetainsLastRead()
     {
         await using var harness = Create(); var (simulation, device) = (harness.Simulation, harness.Device);
         await simulation.Initialize();
@@ -330,11 +328,11 @@ public sealed class WorkshopSimulationTests
         await run;
         var committed = simulation.Committed;
         var advance = simulation.Advance().AsTask();
-        simulation.StopSimulation(reason);
+        simulation.StopForTransport();
         device.CompleteAdvance(0);
         Assert.Equal(WorkshopCommandOutcome.Superseded, (await advance).Outcome);
         Assert.Equal(WorkshopSimulationPhase.Faulted, simulation.Phase);
-        Assert.Equal(reason, simulation.Fault);
+        Assert.Equal(WorkshopRejection.Transport, simulation.Fault);
         Assert.Equal(committed, simulation.Committed);
     }
 
@@ -1023,7 +1021,7 @@ public sealed class WorkshopSimulationTests
         simulation.CancelPending();
         Assert.Equal(committed, simulation.Committed.Capture);
         device.CompleteAdmission(0); await reset;
-        simulation.StopSimulation(WorkshopRejection.Capacity);
+        simulation.StopForTransport();
         Assert.Equal(committed, simulation.Committed.Capture);
     }
     [Fact]

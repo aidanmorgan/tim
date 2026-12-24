@@ -24,7 +24,10 @@ public partial class Workshop : Node3D
     private CanvasLayer _canvas = null!;
     private VBoxContainer _palette = null!;
     private ScrollContainer _paletteScroll = null!;
-    private Label _title = null!, _task = null!, _status = null!, _detail = null!, _state = null!, _precisionText = null!, _depthText = null!, _time = null!, _hint = null!;
+    private Label _title = null!, _task = null!, _status = null!, _detail = null!, _state = null!, _precisionText = null!, _depthText = null!, _time = null!, _hint = null!, _slowRun = null!;
+    private readonly WorkshopSpeedWatch _speed = new();
+    /// <summary>The wall time of a display frame.</summary>
+    internal Func<MonotonicNanoseconds> FrameClock { get; set; } = () => new(checked((long)Time.GetTicksUsec() * 1000));
     private Button _run = null!, _cancelButton = null!, _removeButton = null!;
     private Control _optionsPanel = null!, _objectivePanel = null!;
     private Button _hintButton = null!;
@@ -376,6 +379,13 @@ public partial class Workshop : Node3D
         _status.HorizontalAlignment = HorizontalAlignment.Center;
         _status.MouseFilter = Control.MouseFilterEnum.Ignore;
         _canvas.AddChild(_status);
+        _slowRun = Paragraph("Running slowly: this device needs more time for this machine.", 12, Muted, new(SlowRunWidth, 36));
+        _slowRun.Name = "WorkshopSlowRun";
+        _slowRun.HorizontalAlignment = HorizontalAlignment.Center;
+        _slowRun.VerticalAlignment = VerticalAlignment.Bottom;
+        _slowRun.MouseFilter = Control.MouseFilterEnum.Ignore;
+        _slowRun.Visible = false;
+        _canvas.AddChild(_slowRun);
         _success = Text("SOLVED!", 26, Mint); _success.Name = WorkshopUiControlBoundary.NodeName(WorkshopUiControl.Solved);
         _canvas.AddChild(_success);
         // Secondary actions live in one scrollable menu, closed by default.
@@ -428,8 +438,14 @@ public partial class Workshop : Node3D
         _objectivePanel.Position = new(layout.X - 290, 94);
         _mainActions.Position = new(layout.X / 2 - 60, layout.Y - 88);
         _status.Position = new(layout.X / 2 - 240, layout.Y - 32);
+        // On a small screen the whole interface shrinks; this line keeps the size of its letters there.
+        var shrunk = Mathf.Max(1, DisplayServer.ScreenGetScale() / (factor * GetViewport().GetStretchTransform().Scale.X));
+        _slowRun.Scale = Vector2.One * shrunk;
+        _slowRun.Position = new(layout.X / 2 - SlowRunWidth / 2 * shrunk, layout.Y - 96 - _slowRun.CustomMinimumSize.Y * shrunk);
         ResizePartsToolbox();
     }
+    /// <summary>In pixels of the page: it fits a phone that is held upright.</summary>
+    private const float SlowRunWidth = 360;
 
     private void ResizePartsToolbox()
     {
@@ -897,7 +913,6 @@ public partial class Workshop : Node3D
     private void RefreshPhysicsObservation()
     {
         RefreshRunControlObservation();
-        _time.Text = $"{World.Ticks / (float)World.Construction.Settings.SimulationRate.Numerator:00.00} s";
         var transport = World.TransportState;
         var transportChanged = transport != _displayedTransportState;
         _displayedTransportState = transport;
@@ -909,16 +924,14 @@ public partial class Workshop : Node3D
         }
         if (transport == WorkshopTransportState.TimedOut)
         {
-            _state.Text = "OPERATION TIMED OUT";
-            _status.Text = World.HasPendingCommand
-                ? "Reset requests Cancel for the original pending operation. Timeout does not imply rollback."
-                : "The GPU candidate is still pending. Reset requests recovery; reload the page if it cannot complete.";
+            _state.Text = "STILL WAITING";
+            _status.Text = "The machine has not answered yet. It goes on when it does. Reset asks it to stop.";
             return;
         }
         if (transport == WorkshopTransportState.Backpressure)
         {
-            _state.Text = "WAITING FOR WORKER";
-            _status.Text = "Reliable response exceeded 50 ms; simulation stops if unresolved for 500 ms.";
+            _state.Text = "WAITING";
+            _status.Text = "Waiting for the machine to answer.";
             return;
         }
         // A physical read may supersede the original Run ACK before its await resumes.

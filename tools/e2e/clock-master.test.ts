@@ -9,12 +9,8 @@ import { test } from 'node:test';
 import type { Worker } from 'playwright';
 import { decodeWorkshopResponse, encodeWorkshopCommand } from './workshop-wire.ts';
 import { ClockMappingState, CommandKind, CommandOutcome, SimulationPhase, WorkshopRejection, WorkshopRuntimeRole } from './.wire/curious-contraptions/wire.ts';
-import { SessionFault, WorkshopDriver, type WorkshopBodyPose } from './workshop-driver.ts';
+import { WorkshopDriver,type WorkshopBodyPose } from './workshop-driver.ts';
 
-// The retired-session screenshot is per-run evidence (tools/E2eRunner sets it in the run's output directory), never committed
-// evidence and never a repository-root file (Godot imports any root image).
-const SCREENSHOT = process.env.CLOCK_EVIDENCE_SCREENSHOT;
-if (!SCREENSHOT) throw new Error('CLOCK_EVIDENCE_SCREENSHOT is required: the file path for the retired-session screenshot.');
 const DutyMilliseconds = 20;
 const InjectionMilliseconds = 3000;
 
@@ -115,7 +111,7 @@ test('Clock probes are answered while the Simulation worker runs a 20 ms synchro
 
 // The same injection while a light scene Runs. The run loop executes at most four ticks per turn and yields through a
 // MessageChannel macrotask (WorkshopTickLoop), so a tick cheaper than 3.33 ms keeps up with the 20 ms of competing
-// work per turn (WorkshopTickLoopTests): no Capacity debt stop, no tick failure, no clock fault, poses keep publishing.
+// work per turn (WorkshopTickLoopTests): no tick failure, no clock fault, poses keep publishing.
 test('A running Basketball keeps up while the Simulation worker runs a 20 ms synchronous duty cycle (Running)', { timeout: 120000 }, async () => {
     const driver = await WorkshopDriver.launch();
     const failures: string[] = [];
@@ -123,7 +119,7 @@ test('A running Basketball keeps up while the Simulation worker runs a 20 ms syn
     driver.page.on('console', message => {
         const text = message.text();
         if (text.startsWith('CCGPU_CLOCK_RECALIBRATED')) recalibrations.push(text);
-        if (message.type() === 'error' || text.includes('CCGPU_TRANSPORT_FAILURE') || text.startsWith('CCGPU_DEBT_FAULT') ||
+        if (message.type() === 'error' || text.includes('CCGPU_TRANSPORT_FAILURE') ||
             text.startsWith('CCGPU_TICK_FAILED')) failures.push(text.slice(0, 160));
     });
     driver.page.on('pageerror', error => failures.push(error.message.slice(0, 160)));
@@ -144,7 +140,7 @@ test('A running Basketball keeps up while the Simulation worker runs a 20 ms syn
         } finally { await stopDutyCycle(worker); }
         console.log(JSON.stringify({ samples: timestamps.length, failures: failures.length, recalibrations: recalibrations.length,
             spanMs: Number(timestamps[timestamps.length - 1] - timestamps[0]) / 1e6, derivation: derivationEvidence(driver) }));
-        assert.deepEqual(failures, [], 'No debt stop, tick failure or transport failure while Running under the injected load');
+        assert.deepEqual(failures, [], 'No tick failure or transport failure while Running under the injected load');
         assert.equal(recalibrations.length, 0, 'No clock recalibration while Running under the injected load');
         for (let i = 1; i < timestamps.length; i++)
             assert.ok(timestamps[i] > timestamps[i - 1], `publication continues between samples ${i - 1} and ${i}`);
@@ -163,7 +159,7 @@ test('A running wired chain survives a 20 ms duty cycle on the Animation worker 
     driver.page.on('console', message => {
         const text = message.text();
         if (text.startsWith('CCGPU_ANIMATION_CONTROL_DEFERRED ')) deferrals.push(JSON.parse(text.slice('CCGPU_ANIMATION_CONTROL_DEFERRED '.length)));
-        if (message.type() === 'error' || text.includes('CCGPU_TRANSPORT_FAILURE') || text.startsWith('CCGPU_DEBT_FAULT') ||
+        if (message.type() === 'error' || text.includes('CCGPU_TRANSPORT_FAILURE') ||
             text.startsWith('CCGPU_TICK_FAILED')) failures.push(text.slice(0, 160));
     });
     driver.page.on('pageerror', error => failures.push(error.message.slice(0, 160)));
@@ -199,76 +195,36 @@ test('A running wired chain survives a 20 ms duty cycle on the Animation worker 
     } finally { await driver.close(); }
 });
 
-// Murdoch-2 H1 (Story 9.4b): the clock master keeps answering when the Simulation's own event loop hangs, so clock
-// replies cannot prove the Simulation alive; its ring heartbeat (one beat per 100 ms check turn) does. A 600 ms block
-// (reviewer probe B-sim-block600) stays within the 1000 ms liveness bound and the session continues. A solver spin
-// longer than the bound faults the session explicitly: one typed SimulationUnresponsive transport failure, and the
-// Workshop shows the retired session.
-test('A Simulation spin beyond the liveness bound faults the session as SimulationUnresponsive; a 600 ms block does not', { timeout: 150000 }, async () => {
-    const driver = await WorkshopDriver.launch();
-    const failures: { at: number; text: string }[] = [];
-    let spunAt = 0;
-    driver.page.on('console', message => {
-        const text = message.text();
-        if (message.type() === 'error' || text.includes('CCGPU_TRANSPORT_FAILURE')) failures.push({ at: Date.now() - spunAt, text });
+// Time alone never ends a session: however long one step of the simulation takes, the run goes on after it with its machine. It gives
+// up the time that it cannot make good (WorkshopTickLoop). After 10 s without a sign of work the page tells the player, and takes the
+// words away again when the work goes on.
+for (const [spin, told] of [[600, false], [4000, false], [13000, true]] as const) {
+    test(`A run goes on after the Simulation has worked on one step for ${spin} ms`, { timeout: 150000 }, async () => {
+        const driver = await WorkshopDriver.launch();
+        const failures: string[] = [];
+        driver.page.on('console', message => {
+            const text = message.text();
+            if (message.type() === 'error' || text.includes('CCGPU_TRANSPORT_FAILURE')) failures.push(text.slice(0, 200));
+        });
+        driver.page.on('pageerror', error => failures.push('pageerror ' + error.message));
+        try {
+            await driver.selectTool('basketball');
+            await driver.placeOnCanvas(720, 485);
+            await driver.run(0);
+            const before = await driver.readLatestPose();
+            assert.ok(before, 'the machine runs before the long step');
+            const notice = driver.page.locator('#silence-notice');
+            await blockSimulation(simulationWorker(driver), spin);
+            if (told) await notice.waitFor({ state: 'visible', timeout: spin });
+            await driver.page.waitForFunction(() => document.getElementById('silence-notice')?.hidden, undefined, { timeout: 2 * spin });
+            await driver.page.waitForTimeout(spin + 1000);
+            const after = await driver.readLatestPose();
+            assert.ok(after && BigInt(after.timestamp) > BigInt(before.timestamp), 'the same machine moves on after the long step');
+            assert.ok(await notice.isHidden(), 'nothing is said about a machine that answers');
+            assert.deepEqual(failures, []);
+        } finally { await driver.close(); }
     });
-    driver.page.on('pageerror', error => failures.push({ at: Date.now() - spunAt, text: 'pageerror ' + error.message }));
-    try {
-        // In Build (a Running world would take the contracted 100 ms Capacity debt stop after a 600 ms block).
-        const worker = simulationWorker(driver);
-        await blockSimulation(worker, 600);
-        await driver.page.waitForTimeout(2000);
-        assert.deepEqual(failures.map(f => f.text.slice(0, 160)), [], 'a 600 ms Simulation block stays within the liveness bound');
-        await driver.selectTool('basketball');
-        await driver.placeOnCanvas(720, 485);
-        await driver.run(0);
-        assert.ok(await driver.readLatestPose(), 'the session continues and Runs after the 600 ms block');
-        spunAt = Date.now();
-        const spinMs = 4000;
-        await blockSimulation(worker, spinMs);
-        for (const deadline = Date.now() + 6000; failures.length === 0 && Date.now() < deadline;) await driver.page.waitForTimeout(25);
-        await driver.page.waitForTimeout(1500); // the retired session reaches RecoveryBlocked on screen
-        await driver.page.screenshot({ path: SCREENSHOT });
-        const notice = await driver.page.locator('#status-notice[role="alert"]').textContent();
-        assert.equal(notice, "The Simulation worker's event loop has not run for 1000 ms.", 'the player sees the explicit fault');
-        assert.ok(await driver.page.locator('#status-notice').isVisible());
-        console.log(JSON.stringify({ firstFailureMs: failures[0]?.at ?? null, failures: failures.map(f => f.text.slice(0, 200)),
-            derivation: derivationEvidence(driver) }));
-        // One transport failure, and the page's failure notice (index.html displayFailureNotice logs the same error
-        // it shows the player); nothing else, in particular no engine-loop exception from the retired session.
-        assert.equal(failures.filter(f => f.text.includes('CCGPU_TRANSPORT_FAILURE')).length, 1, 'exactly one transport failure');
-        assert.match(failures[0].text, /CCGPU_TRANSPORT_FAILURE/);
-        assert.ok(failures.every(f => f.text.startsWith('CCGPU_TRANSPORT_FAILURE 3 SimulationUnresponsive: ') ||
-            f.text.startsWith('SimulationUnresponsive: ')), 'every reported failure is the typed SimulationUnresponsive fault');
-        // The last beat precedes the spin by at most one 100 ms check interval, so the fault cannot come before the
-        // bound; load only delays it. Its cause is the spin itself: it is reported while the Simulation is still
-        // spinning (blind hunter 13: a fixed 2000 ms upper edge measured the host's load, not the liveness bound).
-        assert.ok(failures[0].at >= 850 && failures[0].at < spinMs,
-            `the fault follows the 1000 ms liveness bound during the ${spinMs} ms spin, not a clock lapse (${failures[0].at} ms)`);
-    } finally { await driver.close(); }
-});
-
-// OD7 (Story 9R.0a): the contracted Capacity debt stop, declared. A 600 ms Simulation block while Running stays inside the 1000 ms
-// liveness bound, so the session is not retired, but the world owes more than 100 ms of ticks and stops with one typed
-// CCGPU_DEBT_FAULT (WorkshopTickLoop). Every session fails on an undeclared debt fault; this test declares the one it provokes, and
-// fails if it does not occur or if any other session fault does.
-test('A 600 ms Simulation block while Running takes the declared debt stop', { timeout: 120000 }, async () => {
-    const driver = await WorkshopDriver.launch();
-    let closed = false;
-    try {
-        await driver.selectTool('basketball');
-        await driver.placeOnCanvas(720, 485);
-        await driver.run(0);
-        assert.ok(await driver.readLatestPose(), 'the world is Running before the block');
-        await blockSimulation(simulationWorker(driver), 600);
-        await until(() => driver.debtFaults.length > 0, 5000, driver);
-        await driver.page.waitForTimeout(500);
-        console.log(JSON.stringify({ debtFaults: driver.debtFaults.map(line => line.slice(0, 200)) }));
-        assert.equal(driver.debtFaults.length, 1, 'exactly one debt stop');
-        closed = true;
-        await driver.closeExpecting(SessionFault.DebtFault);
-    } finally { if (!closed) await driver.close(); }
-});
+}
 
 // Murdoch-2 H2/M1 (Story 9.4b): the running derivation check is live, not inert. Skewing the Simulation's own native
 // reading by +0.05 ms (beyond the 0.0158 ms bound, below the 0.1 ms re-derivation threshold) is slewed back at most
@@ -470,7 +426,6 @@ test('Reliable reads coalesce for 400 ms and Reset preserves its in-flight recei
                 } else receive.call(self, event);
             };
         }));
-        assert.equal(driver.debtFaults.length, 0, '400 ms of coalescing stays below the reliable-read bound');
         // Reset has its own 250 ms schedule-drain budget (Program.Schedule.cs:141). Release this separate receipt
         // 50 ms after the actual Reset command begins, proving the ownership boundary inside that existing budget.
         const heldIdentity = await worker.evaluate(() => new Promise<number[]>(resolve => {
@@ -498,7 +453,6 @@ test('Reliable reads coalesce for 400 ms and Reset preserves its in-flight recei
         await driver.reset();
         assert.deepEqual(await worker.evaluate(() => (self as unknown as { releasedReceipt: number[] }).releasedReceipt),
             heldIdentity, 'the exact pre-Reset receipt was released after the actual Reset command began');
-        assert.equal(driver.debtFaults.length, 0, 'a delayed receipt never faults');
         await driver.run(200);
         assert.ok(await driver.readLatestPose(), 'Run resumes after the delayed pre-Reset receipt retires');
         await driver.reset();
@@ -524,9 +478,8 @@ test('A withheld reliable-read receipt never stops the real worker', { timeout: 
                 } else receive.call(self, event);
             };
         });
-        // ENGINE-ONE-WAY-INSTALL D3: the receipt is withheld past the former 500 ms stall bound; only physical debt stops a run.
+        // ENGINE-ONE-WAY-INSTALL D3: a withheld receipt never stops a run.
         await driver.page.waitForTimeout(1000);
-        assert.equal(driver.debtFaults.length, 0, 'a withheld receipt never faults the run');
         assert.ok(await driver.readLatestPose(), 'the run keeps publishing after the withheld receipt arrives');
     } finally { await driver.close(); }
 });

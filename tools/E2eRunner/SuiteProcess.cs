@@ -32,7 +32,6 @@ internal static class SuiteProcess
             if (parent[name] is string value) environment[name] = value;
         environment["E2E_PREVIEW_URL"] = previewUrl;
         environment["CLOCK_DERIVATION_LOG"] = Path.Combine(outputDirectory, label + ".derivations.jsonl");
-        environment["CLOCK_EVIDENCE_SCREENSHOT"] = Path.Combine(outputDirectory, "clock-master.simulation-unresponsive.png");
         environment["CAT015B_EVIDENCE_DIR"] = Path.Combine(evidenceRoot, label + "-cat015b");
         environment["PRELOAD_EVIDENCE_DIR"] = Path.Combine(evidenceRoot, label + "-preload");
         environment["SPRING_EVIDENCE_DIR"] = Path.Combine(evidenceRoot, label + "-spring");

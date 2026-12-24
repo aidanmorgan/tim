@@ -94,29 +94,29 @@ test('a clean close passes (control), and a finding is raised once, not again fo
 
 // OD7 (Story 9R.0a): a test that deliberately provokes one session fault declares it (WorkshopDriver.closeExpecting). The declared
 // fault must occur and is then the only fault that is not a finding; every other fault, and an undeclared one, still fails.
-const observed = (debt: string[], recalibrations: string[] = [], rejections: string[] = []) => new Map([[SessionFault.DebtFault, debt],
+const observed = (recalibrations: string[], rejections: string[] = []) => new Map([
     [SessionFault.ClockRecalibration, recalibrations], [SessionFault.ClockReplyRejected, rejections]]);
 test('a declared session fault that occurred is not a finding', () => {
-    assert.deepEqual(sessionFaultFindings(observed(['CCGPU_DEBT_FAULT: committedTick=9']), SessionFault.DebtFault), []);
+    assert.deepEqual(sessionFaultFindings(observed(['CCGPU_CLOCK_RECALIBRATED {}']), SessionFault.ClockRecalibration), []);
 });
 test('a declared session fault that did not occur is a finding', () => {
-    const findings = sessionFaultFindings(observed([]), SessionFault.DebtFault);
-    assert.deepEqual(findings.map(finding => finding.message), ['The session was expected to raise DebtFault, but it did not']);
+    const findings = sessionFaultFindings(observed([]), SessionFault.ClockRecalibration);
+    assert.deepEqual(findings.map(finding => finding.message), ['The session was expected to raise ClockRecalibration, but it did not']);
 });
 test('a different fault than the declared one is a finding, and the declared one is still required', () => {
-    const findings = sessionFaultFindings(observed([], ['CCGPU_CLOCK_RECALIBRATED {}']), SessionFault.DebtFault).map(finding => finding.message);
+    const findings = sessionFaultFindings(observed(['CCGPU_CLOCK_RECALIBRATED {}']), SessionFault.ClockReplyRejected).map(finding => finding.message);
     assert.equal(findings.length, 2);
     assert.match(findings[0], /recalibrated a clock mapping 1 time/);
-    assert.match(findings[1], /expected to raise DebtFault, but it did not/);
+    assert.match(findings[1], /expected to raise ClockReplyRejected, but it did not/);
 });
 test('a declared fault does not excuse another fault that also occurred', () => {
-    const findings = sessionFaultFindings(observed(['CCGPU_DEBT_FAULT: x'], [], ['CCGPU_CLOCK_REPLY_REJECTED {}']), SessionFault.DebtFault);
+    const findings = sessionFaultFindings(observed(['CCGPU_CLOCK_RECALIBRATED {}'], ['CCGPU_CLOCK_REPLY_REJECTED {}']), SessionFault.ClockRecalibration);
     assert.deepEqual(findings.map(finding => finding.message), ['The session rejected 1 malformed clock reply(ies); first: CCGPU_CLOCK_REPLY_REJECTED {}']);
 });
-test('an undeclared debt fault is a finding', () => {
-    const line = 'CCGPU_DEBT_FAULT: committedTick=9';
-    const findings = sessionFaultFindings(observed([line]));
-    assert.deepEqual(findings.map(finding => finding.message), [`The simulation stopped on 1 debt fault(s); first: ${line}`]);
+test('an undeclared session fault is a finding', () => {
+    const line = 'CCGPU_CLOCK_REPLY_REJECTED {}';
+    const findings = sessionFaultFindings(observed([], [line]));
+    assert.deepEqual(findings.map(finding => finding.message), [`The session rejected 1 malformed clock reply(ies); first: ${line}`]);
     assert.deepEqual(sessionFaultFindings(observed([])), [], 'no fault, nothing declared: no finding (control)');
 });
 test('unknown session faults are rejected', () => {

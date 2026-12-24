@@ -10,13 +10,12 @@ internal enum FileOutcome { Pass = 1, Fail, TimedOut, NotRun }
 internal enum FileFailure { NonZeroExit = 1, IncompletePlan, NoTests, FailedTests, CancelledTests, SkippedTests, TodoTests, NotOkLine, TimedOut }
 
 /// <summary>The signals the driver prints as `E2E_OBSERVED &lt;signal&gt; …` (workshop-driver.ts), counted per file.</summary>
-internal enum ObservedSignal { DebtFault = 1, ClockRecalibrated, ClockReplyRejected, ClockRenewedLate, ClockOffsetWide, SimulationUnresponsive }
+internal enum ObservedSignal { ClockRecalibrated = 1, ClockReplyRejected, ClockRenewedLate, ClockOffsetWide }
 
-/// <summary>One suite file's parsed TAP and console signals (the candidate-5 column names, plus debtFaults).</summary>
+/// <summary>One suite file's parsed TAP and console signals (the candidate-5 column names).</summary>
 internal sealed partial record TapResult(
     int Tests, int Pass, int Fail, int Cancelled, int Skipped, int Todo, int NotOk, bool PlanComplete,
-    int CloseFindings, int Unresponsive, int Rejected, int Recalibrated, int RenewedLate, int LateRenewalsReported, int WideOffset,
-    int DebtFaults)
+    int CloseFindings, int Rejected, int Recalibrated, int RenewedLate, int LateRenewalsReported, int WideOffset)
 {
     [GeneratedRegex(@"^# (tests|pass|fail|cancelled|skipped|todo) (\d+)\s*$", RegexOptions.Multiline)]
     private static partial Regex Counter();
@@ -47,10 +46,10 @@ internal sealed partial record TapResult(
             Tests: Math.Max(0, Count("tests") - synthetic), Pass: Count("pass"), Fail: Count("fail"), Cancelled: Count("cancelled"),
             Skipped: Count("skipped"), Todo: Count("todo"),
             NotOk: AnyNotOk().Count(tap), PlanComplete: planComplete,
-            CloseFindings: Lines("Session close finding"), Unresponsive: Signal(ObservedSignal.SimulationUnresponsive),
+            CloseFindings: Lines("Session close finding"),
             Rejected: Signal(ObservedSignal.ClockReplyRejected), Recalibrated: Signal(ObservedSignal.ClockRecalibrated),
             RenewedLate: Signal(ObservedSignal.ClockRenewedLate), LateRenewalsReported: Lines("Session clock late renewals"),
-            WideOffset: Signal(ObservedSignal.ClockOffsetWide), DebtFaults: Signal(ObservedSignal.DebtFault));
+            WideOffset: Signal(ObservedSignal.ClockOffsetWide));
     }
 
     private static bool IsFileEntry(string name, string suiteFileName) =>
