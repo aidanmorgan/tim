@@ -80,3 +80,24 @@ Cycles, self-edges, equal-instant pulses, a level across Reset, saturation, disc
 - `_bmad/custom/bmad-loop-protocol.md` lines 42, 46 and 259 still state older rules. They are outside this slice.
 - The playtest pose trace keeps every tick, so a 300 s Run makes a proportionally longer trace.
 - **Slips:** some documentation edits, several test edits, `ScalarObservationValues.cs`, `SignalNodeNetworkTests.cs`, a probe and the helper scripts were not validated by Anvil as their exact final text before writing.
+
+## E7 Full local round
+
+24 December 2026, on `4e66b89b` (last code commit `a6d22017`; `4e66b89b` adds records only). HEAD and the clean tree are the same before and after. Logs: `.tools/sn/round/` in the worktree.
+
+| Check | Result |
+| --- | --- |
+| Five builds | exit 0, 0 warnings |
+| Main tests | 9,120 passed |
+| E2eRunner | 375 passed |
+| BundleElements | 347 passed |
+| Coverage | 135 passed |
+| WorkerAotGuard | 17 passed |
+| **All projects** | **9,994 passed, 0 failed, 0 skipped** |
+| Registration filter | 1,192 passed, 0 failed, 0 skipped |
+| Maintainability | 0 violations |
+| Diff check, `tsc` | exit 0 |
+| Commit hooks on `a6d22017` and `4e66b89b` | 154 passed each, 0 skipped |
+
+- `origin/main` had moved to `9ac2ebc0` when the round ran. The branch is still based on `7a349f88`, so the merged tree is untested.
+- Not run: browser tests, the Release worker build and the web publish.
