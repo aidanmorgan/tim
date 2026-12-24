@@ -59,6 +59,33 @@ public sealed class BallInHollowPartTests
         Assert.True(counted > 0, "precondition: the question of what the chamber holds measured surface points");
     }
 
+    /// <summary>A Domino or a Weight laid into a raised cannon's mouth comes to rest hanging out of it, with a part of it in the chamber.
+    /// From 2 to 4 s, while it lies there, finding it takes at most 5,000 surface points in any tick. The angles are the barrel's rise in
+    /// the bench's plane and its lean out of it. Defects: a thin overlap found only by dividing the whole surface (the Domino), and a
+    /// body already found in the chamber asked about its trim ring 1 mm from the barrel's wall (the Weight) → the Run falls behind for
+    /// as long as the body lies there. The few ticks in which it slides in are not covered.</summary>
+    [Theory]
+    [InlineData("domino", 30f, 0f, .9f)]
+    [InlineData("weight", 30f, 0f, .5f)]
+    [InlineData("weight", 30f, 15f, .5f)]
+    public void ABodyThatHangsOutOfAChamberIsFoundAtLittleCost(string load, float rise, float lean, float along)
+    {
+        var turn = Quaternion.Normalize(Quaternion.CreateFromAxisAngle(Vector3.UnitX, lean * MathF.PI / 180f) *
+            Quaternion.CreateFromAxisAngle(Vector3.UnitZ, rise * MathF.PI / 180f));
+        // A Weight lies with its axis along the barrel; a Domino's length already does.
+        var lying = load == "weight" ? Quaternion.Normalize(turn * Quaternion.CreateFromAxisAngle(Vector3.UnitZ, -MathF.PI / 2f)) : turn;
+        var at = PartAt + Vector3.Transform(new(along, .02f, .01f), turn);
+        var scene = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, new(new(1), WorkshopCadenceSettings.Default(),
+            new(WorkshopInput.Generic(RuntimeTestServices.Bundle, new("cannon"), Part, PartAt.X, PartAt.Y, PartAt.Z, turn.X, turn.Y, turn.Z, turn.W),
+                WorkshopInput.Generic(RuntimeTestServices.Bundle, new(load), Ball, at.X, at.Y, at.Z, lying.X, lying.Y, lying.Z, lying.W))), new(1, 2));
+        SpatialQueryTests.StepFixture(scene, 480, (tick, diagnostics, state) =>
+        {
+            if (tick <= 240) return;
+            Assert.True(diagnostics.RegionPoints <= 5_000, $"{diagnostics.RegionPoints} points in tick {tick}");
+            Assert.Equal(Ball, Assert.Single(PhysicsGpuAbi.ReadChamberRegions(state.World)).Candidate);
+        });
+    }
+
     public enum Lying { AgainstTheBreech, JustInsideTheMouth, JustOutsideTheMouth }
 
     /// <summary>A powered, level cannon is asked for a shot after 4 s by a clock. A ball that lies wholly inside its 1.1 m chamber,

@@ -75,8 +75,10 @@ internal sealed class SpatialQueries(SpatialIndex index, MaterialQueryWorkspace 
 
     public SpatialIndex Index { get; } = index;
 
-    /// <summary>Per finite region, every enabled collider whose material intersects it, or whose overlap is unresolved, by the shared
-    /// material query's overlap question (<see cref="MaterialSweepQuery.Overlaps"/>), ascending by slot.</summary>
+    /// <summary>Per finite region, every body with an enabled collider whose material intersects it, or whose overlap is unresolved, by
+    /// the shared material query's overlap question (<see cref="MaterialSweepQuery.Overlaps"/>), ascending by collider slot. A body found
+    /// to intersect is asked about no further, so a thin trim that lies close along the region's wall costs nothing once the body's main
+    /// solid is found; the solid kinds are asked first, because they are found in fewer points than the hollow ones.</summary>
     public void Region(ReadOnlySpan<HollowPartner> regions, QueryResults<RegionHit> results, QueryUser user)
     {
         results.Clear();
@@ -87,15 +89,30 @@ internal sealed class SpatialQueries(SpatialIndex index, MaterialQueryWorkspace 
             PartnerBounds(region, out var min, out var max);
             _candidates.Clear();
             Index.Overlapping(min - new Vector3(Cull), max + new Vector3(Cull), _candidates, user);
-            foreach (var slot in _candidates)
-            {
-                var collider = Index.Collider(slot)!;
-                if (collider.Participation == CollisionParticipation.Disabled) continue;
-                var result = material.OverlapsMaterial(region, WorkshopCollisionKernels.Partner(collider));
-                if (result != MaterialQueryResult.Clear) results.Add(new(slot, result));
-            }
+            Ask(region, hollow: false, results);
+            Ask(region, hollow: true, results);
+            results.Current.Sort(static (a, b) => a.Collider.CompareTo(b.Collider));
         }
         Index.Diagnostics.RecordRegionSweep(material.SweepPoints - measured);
+    }
+
+    private void Ask(HollowPartner region, bool hollow, QueryResults<RegionHit> results)
+    {
+        foreach (var slot in _candidates)
+        {
+            var collider = Index.Collider(slot)!;
+            if (collider.Participation == CollisionParticipation.Disabled || ShapeRoutes.Row(collider.Shape).Hollow != hollow ||
+                Found(collider.Body, results.Current)) continue;
+            var result = material.OverlapsMaterial(region, WorkshopCollisionKernels.Partner(collider));
+            if (result != MaterialQueryResult.Clear) results.Add(new(slot, result));
+        }
+    }
+
+    private bool Found(SimBody body, ReadOnlySpan<RegionHit> hits)
+    {
+        foreach (var hit in hits)
+            if (hit.Result == MaterialQueryResult.Intersecting && Index.Collider(hit.Collider)!.Body == body) return true;
+        return false;
     }
 
     /// <summary>Per point, every enabled collider whose closed material contains it (its kind's signed distance at most zero; a hollow
