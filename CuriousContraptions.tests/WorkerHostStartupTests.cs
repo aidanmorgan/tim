@@ -1305,6 +1305,7 @@ public sealed class WorkerHostStartupTests
         private readonly Action<byte[], MonotonicNanoseconds> _receive;
         private readonly Func<MonotonicNanoseconds, byte[]?> _probe;
         private readonly Func<byte[], MonotonicNanoseconds, bool> _reply;
+        private readonly Func<byte[], MonotonicNanoseconds, byte[]?> _control;
         private readonly Func<string> _eventEpoch;
         private WorkshopClockPeer? _peer;
         private MonotonicNanoseconds _nextProbe;
@@ -1327,6 +1328,7 @@ public sealed class WorkerHostStartupTests
             _receive = Bind<Action<byte[], MonotonicNanoseconds>>("ReceiveScheduleControl");
             _probe = Bind<Func<MonotonicNanoseconds, byte[]?>>("CreateClockProbe");
             _reply = Bind<Func<byte[], MonotonicNanoseconds, bool>>("ReceiveClockReply");
+            _control = Bind<Func<byte[], MonotonicNanoseconds, byte[]?>>("ReceiveAnimationControl");
             _eventEpoch = Bind<Func<string>>("EventEpoch");
 
             T Bind<T>(string name) where T : Delegate =>
@@ -1367,6 +1369,12 @@ public sealed class WorkerHostStartupTests
         public void Receive(byte[] bytes, MonotonicNanoseconds received)
         {
             lock (_gate) _receive(bytes, received);
+        }
+
+        /// <summary>Delivers one main-thread animation control and returns the worker's own reply; none while the control is deferred.</summary>
+        public byte[]? Control(byte[] bytes, MonotonicNanoseconds received)
+        {
+            lock (_gate) return _control(bytes, received)?.ToArray();
         }
 
         public void Dispose() => _context.Unload();

@@ -226,8 +226,11 @@ public sealed class WorkshopHintTests(NativeSceneFixture godot) : IAsyncDisposab
             Assert.Equal(new Color(.2f, .4f, .6f, .5f), label.Modulate);
             new WorkshopUiBinding(RuntimeTestServices.Core.UiCurves, WorkshopUiTarget.Hint, label).ApplyNeutral();
             Assert.Equal(new Color(.2f, .4f, .6f, 1), label.Modulate);
-            Assert.Equal(new AnimationTargetId(1), RuntimeTestServices.Core.UiCurves.Hint.AnimationTarget);
-            Assert.Equal(new AnimationTargetId(ulong.MaxValue), RuntimeTestServices.Core.UiCurves.Goal.AnimationTarget);
+            // Every UI target is its own, below the parts' range: the Animation worker takes any target from there up for a part's.
+            var targets = Enum.GetValues<WorkshopUiTarget>().Where(target => target != WorkshopUiTarget.None)
+                .Select(target => RuntimeTestServices.Core.UiCurves.CurveFor(target).AnimationTarget).ToArray();
+            Assert.Equal(targets.Length, targets.Distinct().Count());
+            Assert.All(targets, target => Assert.True(target.Value < RuntimeTestServices.Core.Presentation.TargetBase));
             Assert.Throws<ArgumentException>(() => (RuntimeTestServices.Core.UiCurves.Hint with { Duration = (float)0 }).Validate());
             Assert.Throws<ArgumentException>(() => (RuntimeTestServices.Core.UiCurves.Goal with { Neutral = (float)1.5 }).Validate());
             Assert.Throws<ArgumentException>(() => (RuntimeTestServices.Core.UiCurves.Goal with { Target = WorkshopUiTarget.None }).Validate());

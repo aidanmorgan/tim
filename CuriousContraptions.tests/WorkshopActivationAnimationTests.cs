@@ -248,6 +248,101 @@ public sealed class WorkshopActivationAnimationTests
         session.Output(fresh, AnimationOutputKind.Acknowledgement);
     }
 
+    // One lesson per goal kind (Captured, ActivatedAfter, IntegrityBroken): the client's own control crosses to the real Animation
+    // worker and the worker's own reply comes back. Defect: a goal target inside the declared range makes the worker refuse the control,
+    // which retires it in a browser, so SOLVED never shows and every part stops animating; correct: SOLVED shows at full opacity.
+    [Theory]
+    [InlineData("first_principles")]
+    [InlineData("delayed_signal")]
+    [InlineData("burst_of_motion")]
+    public async Task ASolvedLessonShowsSolvedThroughTheRealAnimationWorkerUntilReset(string lesson)
+    {
+        using var session = new NativeClient();
+        await session.Construct(PuzzleCatalogue.CreateSolution(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle,
+            new(lesson), new(2), WorkshopCadenceSettings.Default(), new(1), new(.45f)));
+        session.QualifyAnimationClock();
+        Assert.False(ShowsSolved(session, out _));
+
+        await SolveUnshown(session);
+        Assert.Equal(AnimationOutputKind.Acknowledgement, session.AnswerFromAnimationWorker());
+        Assert.Equal(new AnimationOpacity(1f), await ShownOpacity(session));
+
+        await session.Client.Execute(WorkshopCommandKind.Reset);
+        Assert.False(ShowsSolved(session, out _));
+
+        // The reset world solves again, with a goal control of its own.
+        await SolveUnshown(session);
+        Assert.Equal(AnimationOutputKind.Acknowledgement, session.AnswerFromAnimationWorker());
+        Assert.Equal(new AnimationOpacity(1f), await ShownOpacity(session));
+    }
+
+    private static bool ShowsSolved(NativeClient session, out AnimationOpacity opacity) => ShowsSolved(session, out opacity, out _);
+
+    private static bool ShowsSolved(NativeClient session, out AnimationOpacity opacity, out bool moving)
+    {
+        session.FrameNow(out var sample);
+        moving = sample.Quality == PresentationQuality.Interpolated;
+        return session.Client.TryUiFrame(sample, WorkshopUiTarget.Goal, out opacity);
+    }
+
+    /// <summary>Runs to the goal control, a display frame after every delivered tick; the running machine is drawn and SOLVED shows in
+    /// none of those frames.</summary>
+    private static async Task SolveUnshown(NativeClient session)
+    {
+        Assert.Equal(WorkshopCommandOutcome.Applied, (await session.Client.Execute(WorkshopCommandKind.Run)).Response.Result.Outcome);
+        var before = session.Controls.Count;
+        var stall = 10 * WorkshopCadenceSettings.Default().SimulationRate.Numerator;
+        var drawn = false;
+        for (var tick = 0; tick < stall && session.Controls.Count == before; tick++)
+        {
+            await session.Advance(1);
+            Assert.False(ShowsSolved(session, out _, out var moving));
+            drawn |= moving;
+        }
+        Assert.Equal(WorkshopUiTarget.Goal, session.ControlledUiTarget());
+        Assert.True(drawn, "No running frame was drawn before the solve.");
+    }
+
+    /// <summary>The first shown SOLVED opacity, within a second of the worker's reply.</summary>
+    private static async Task<AnimationOpacity> ShownOpacity(NativeClient session)
+    {
+        for (var tick = 0; tick < WorkshopCadenceSettings.Default().SimulationRate.Numerator; tick++)
+        {
+            await session.Advance(1);
+            if (ShowsSolved(session, out var opacity)) return opacity;
+        }
+        throw new Xunit.Sdk.XunitException("SOLVED never showed.");
+    }
+
+    // Every other control the client sends: the hint's Reveal, Visibility and Hide before a Run, during it and after Reset, and a
+    // part's declared visibility. The real worker acknowledges each; a refused one would retire it and stop every animation.
+    [Fact]
+    public async Task TheRealAnimationWorkerAcceptsEveryHintAndPartVisibilityControlAcrossRunAndReset()
+    {
+        using var session = new NativeClient();
+        var battery = PlacedParts.Battery(new(1), 0, 1, 0);
+        await session.Construct(new(new(1), WorkshopCadenceSettings.Default(), new(battery)));
+        session.QualifyAnimationClock();
+        foreach (var transition in new WorkshopCommandKind?[] { null, WorkshopCommandKind.Run, WorkshopCommandKind.Reset })
+        {
+            if (transition is { } command)
+                Assert.Equal(WorkshopCommandOutcome.Applied, (await session.Client.Execute(command)).Response.Result.Outcome);
+            foreach (var (kind, visible) in new[] { (AnimationControlKind.Reveal, true), (AnimationControlKind.Visibility, false),
+                (AnimationControlKind.Visibility, true), (AnimationControlKind.Hide, false) })
+            {
+                session.Client.ControlUi(WorkshopUiTarget.Hint, kind, visible);
+                Assert.Equal((kind, visible), (session.Controls[^1].Kind, session.Controls[^1].Visible));
+                Assert.Equal(WorkshopUiTarget.Hint, session.ControlledUiTarget());
+                Assert.Equal(AnimationOutputKind.Acknowledgement, session.AnswerFromAnimationWorker());
+            }
+            session.Client.SetDeclaredVisible(battery.Id, false);
+            Assert.Equal(session.Declared(battery.Id, 0).Target, session.Controls[^1].Target);
+            Assert.Equal(AnimationOutputKind.Acknowledgement, session.AnswerFromAnimationWorker());
+            session.Client.SetDeclaredVisible(battery.Id, true);
+            Assert.Equal(AnimationOutputKind.Acknowledgement, session.AnswerFromAnimationWorker());
+        }
+    }
+
     [Fact]
     public async Task AuthoredNamedCaptureAppliesGoalOpacityOnlyToItsPresentedOccurrence()
     {
@@ -672,7 +767,14 @@ public sealed class WorkshopActivationAnimationTests
         /// <summary>One display frame in the world's order: the world presents, then the Workshop reads its UI frame.</summary>
         public bool Frame(out WorkshopPresentationSample sample)
         {
-            _milliseconds += 20; _service();
+            _milliseconds += 20;
+            return FrameNow(out sample);
+        }
+        /// <summary>One display frame at the browser's present time, which <see cref="Advance"/> keeps level with the worker's: the
+        /// display delay then lies inside the delivered motion, as it does in a browser fed by a running worker.</summary>
+        public bool FrameNow(out WorkshopPresentationSample sample)
+        {
+            _service();
             var presented = Client.TryPresent(++FrameNumber, out sample);
             Client.TryUiFrame(default, WorkshopUiTarget.Goal, out _);
             return presented;
@@ -869,8 +971,27 @@ public sealed class WorkshopActivationAnimationTests
         private InvalidOperationException? _retiredTransport;
         public int Status(int client) => (int)(_badPublication is not null || _retiredTransport is not null ||
             _startupFailure == WorkshopObservationTests.StartupFailure.Qualification ? WorkshopTransportState.Indeterminate : WorkshopTransportState.Ready);
-        public void SendAnimationControl(int client, byte[] bytes) =>
+        public void SendAnimationControl(int client, byte[] bytes)
+        {
             Controls.Add(WorkshopAnimationWire.ReadControl(bytes, Session, new(1), Schedule.Revision));
+            _unansweredControl = bytes;
+        }
+        private byte[]? _unansweredControl;
+        /// <summary>Passes the client's last control to the real Animation worker and the worker's own reply back to the client.</summary>
+        public AnimationOutputKind AnswerFromAnimationWorker()
+        {
+            var control = _unansweredControl ?? throw new InvalidOperationException("The client sent no animation control.");
+            _unansweredControl = null;
+            var reply = _world.ReplyToAnimationControl(control)
+                ?? throw new InvalidOperationException("The Animation worker deferred the control.");
+            _event = reply;
+            _animationOutput();
+            return (AnimationOutputKind)BinaryPrimitives.ReadUInt32LittleEndian(reply.AsSpan(WorkshopAnimationWire.OutputKindOffset));
+        }
+        /// <summary>The UI target the client's last control names.</summary>
+        public WorkshopUiTarget ControlledUiTarget() => Enum.GetValues<WorkshopUiTarget>()
+            .Single(target => target != WorkshopUiTarget.None &&
+                RuntimeTestServices.Core.UiCurves.CurveFor(target).AnimationTarget == Controls[^1].Target);
         public byte[] ReadEvents(int client, string epoch)
         {
             var generation = ulong.Parse(epoch, System.Globalization.CultureInfo.InvariantCulture);
