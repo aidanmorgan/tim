@@ -1,0 +1,41 @@
+[gd_scene load_steps=6 format=3]
+
+[sub_resource type="StandardMaterial3D" id="Slate"]
+albedo_color = Color(0.3333, 0.3961, 0.451, 1)
+roughness = 0.48
+
+[sub_resource type="StandardMaterial3D" id="Gold"]
+albedo_color = Color(0.9686, 0.7961, 0.3216, 1)
+roughness = 0.48
+
+[sub_resource type="SphereMesh" id="Ball"]
+material = SubResource("Slate")
+radius = 0.32
+height = 0.64
+
+[sub_resource type="CylinderMesh" id="Band"]
+material = SubResource("Gold")
+top_radius = 0.3202
+bottom_radius = 0.3202
+height = 0.024
+radial_segments = 128
+cap_top = false
+cap_bottom = false
+
+[sub_resource type="SphereShape3D" id="Collision"]
+radius = 0.32
+
+[node name="cannonball" type="Node3D"]
+
+[node name="Visual" type="Node3D" parent="."]
+
+[node name="Visual_Sphere" type="MeshInstance3D" parent="Visual"]
+mesh = SubResource("Ball")
+
+[node name="Visual_Band" type="MeshInstance3D" parent="Visual"]
+quaternion = Quaternion(0, 0, -0.3007058, 0.95371695)
+mesh = SubResource("Band")
+
+[node name="col_0_0" type="CollisionShape3D" parent="."]
+visible = false
+shape = SubResource("Collision")
