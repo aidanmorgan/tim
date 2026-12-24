@@ -2,6 +2,20 @@
 
 Every suite runs with installed Chrome against the production preview: the bundle `dotnet publish CuriousContraptions.web` writes (no `PlaytestDiagnostics` property: every suite runs only against the production build; the PlaytestDiagnostics variant adds diagnostic recording and is never a gate). The read-only observations the suites decode (`CCGPU` acknowledgements, `CCGPU_RETAINED` energy and event commits, `CCGPU_CLOCK_RECALIBRATED` and `CCGPU_CLOCK_DERIVATION` telemetry, the `globalThis.Workshop*` read hooks) ship in the production build until Story 9A.24 replaces them with the typed observation port. Read-only observations supplement actual UI construction; they are not test control hooks.
 
+## Playing the game: `playtest.ts`
+
+`playtest.ts` plays the game as a person would, with pointer, wheel and keyboard on the visible controls only, and judges it from the screen. It needs macOS (its text recognition reads the canvas) and installed Chrome. It is not a suite: no required run includes it. It takes its parts and lessons from the shipped lists, reads the status line after every action, and exits 1 on any wrong result, fault text or console, page or network problem.
+
+```sh
+node tools/e2e/playtest.ts                                                 # publish this tree, serve it, play it (run `npm ci` once first)
+node tools/e2e/playtest.ts --url https://aidanmorgan.github.io/tim/        # play the live site
+node tools/e2e/playtest.ts --smoke --part cannon --bundle <AppBundle>      # the short check before a push, with a closer look at named parts
+```
+
+To check a returning player, run it with `--smoke --profile <directory>` just before a deployment and again, with the same directory, just after it. That also does one Shift+Reload.
+
+Serving a bundle needs a built preview (`dotnet build tools/Preview`). The report and its pictures go to `.tools/playtest/<time>/`, or to `--out <directory>`. A person still judges motion from the pictures. `playtest-player.ts` is the player it uses.
+
 ## Running the suites: `tools/E2eRunner`
 
 The runner consumes an explicit CI artifact (`--artifact <A>`), validates its receipt, bundle and applicable production source before starting Preview or Chrome, then runs each `tools/e2e/*.test.ts` file in its own `node --test` process with its own Chrome, against its own preview on a free port, and writes one summary. It never retries a failed file into green.
