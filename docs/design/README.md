@@ -45,7 +45,8 @@ This directory (`docs/design/`) is the **single authoritative home for all syste
 | :---: | :--- | :--- |
 | **11** | [Difficulty & Bounded Assistance](difficulty-and-assistance.md) | Compile-time `Forgiving`/`Balanced`/`Precise` profiles, Run-start quintic placement blend (`6t⁵−15t⁴+10t³`), and declared `ForceRegion` / `PlanarGuide` receiver guides |
 | **12** | [Performance & Release Qualification](performance-and-qualification.md) | Parallel worker/GPU frame budgets (`p95 <= 2.5 ms` physics, `<= 2 ms` animation, `<= 1 ms` bridge, `30–144 Hz` pacing), zero steady-state allocations, instancing cost controls, and hardware scenario matrix |
-| **13** | [Visual & UX Design Direction](visual-and-ux-design.md) | Monument Valley-inspired colour system, typography, sculptural forms, contextual gizmos & dashed projections, mechanism cue behaviors, optical beam palette, and preservation checklist |
+| **13** | [Visual & UX Design Direction](visual-and-ux-design.md) | Monument Valley-inspired colour system, typography, sculptural forms, contextual gizmos & dashed projections, connection marks, mechanism cue behaviors, optical beam palette, and preservation checklist |
+| **14** | [Player Experience: Connecting Parts](player-experience.md) | Sockets as points on the bench, drawing and changing strands, plain reasons for refusals, missing connections, ropes over pulleys, first help and keyboard; what the engine must supply for them |
 
 ---
 

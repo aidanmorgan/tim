@@ -78,9 +78,26 @@ Values below are authored linear/sRGB source colours before lighting and display
 | Primary Run button normal / hover / pressed | `#f7cb52` / `#ffe38a` / `#dbae38` |
 | Shared style fallback border | `#867961` |
 | Selection ring | `#efffbd` |
-| Generic activation links | `#e8b764` |
 | Gizmo X / Y / Z | coral `#de7058` / green `#62aa78` / blue `#5b9cdb` |
 | Floor / back / side dashed projection outlines | ochre `#a5823b` / blue `#527c98` / terracotta `#a96f5c` |
+
+<a id="connection-kinds"></a>
+### Connection Kinds
+
+Each kind of connection has its own shape, colour and strand, so that colour is never the only difference. How a player uses them, and which slice builds them, is in [Player Experience](player-experience.md).
+
+| Kind | Mark | Colour | Strand |
+| :--- | :--- | :--- | :--- |
+| Power | Rounded square, bolt | coral `#de7058` | One thick wire |
+| Signal | Diamond, dot with two arcs | gold `#f7cb52` | One thin wire with still beads, two segments with `0.5 m` midpoint sag |
+| Rope | Circle, loop | brown `#9c743f`, twist `#d69c47` | Twisted rope; dashed while an end is loose |
+| Turning | Hexagon, turning arrow | navy `#293954` | Two taut strands with gold marks that follow the belt |
+
+- A filled mark gives, an open one (cream `#fff8e9` with a rim of the kind's colour) takes. Both ends of a rope are filled.
+- Every mark and strand has a navy `#293954` edge, so that it is clear on the pale bench and on the sky.
+- A mark is `28` layout units wide and is pressed within `24` units of its middle. It is drawn over the parts, never behind them. A lit mark stands in a ring of the selection colour `#efffbd`. A mark that only says something is missing is `20` units wide.
+- Names stand on the panel fill with `14 px` text, at least `28` units clear of a finger. A refusal has a coral edge.
+- Nothing pulses or flows along a strand.
 
 <a id="dynamic-part-discovery-and-catalog-palette"></a>
 ### Dynamic Part Discovery & Catalog Palette
@@ -120,7 +137,7 @@ Minimal, generous HUD framing (`system-ui, -apple-system, sans-serif`) at the `1
 ## 5. Icons (`assets/icons/`)
 
 All buttons render sharp SVG-derived vector icons (never Unicode emoji or icon fonts), preserving Lucide/Feather MIT/ISC attribution in [assets/icons/LICENSE.txt](../../assets/icons/LICENSE.txt):
-- Toolbar SVGs: `24 × 24` viewBox, `#293954` stroke, `2.0` round caps/joins (custom part/move/front/cube pictograms: `1.7` stroke rasterised at `2×`), displayed at `<= 20 px` (`64 × 40` paired source/target selector buttons `42 px` combined width).
+- Toolbar SVGs: `24 × 24` viewBox, `#293954` stroke, `2.0` round caps/joins (custom part/move/front/cube pictograms: `1.7` stroke rasterised at `2×`), displayed at `<= 20 px`.
 - Each inventory row combines its part pictogram, label, and count inside a single accessible click target, scrolling overflow smoothly and disabling exhausted items.
 
 ---
@@ -131,8 +148,8 @@ All buttons render sharp SVG-derived vector icons (never Unicode emoji or icon f
 - **Orthographic Camera:** Looks at `(0, 3.6, 0)` at distance `26`, azimuth `0.6 rad`, elevation `0.48 rad`, orthographic size `13.8`, zoom clamped to `8–22`. Right-drag orbits; WASD translates/strafes along current ground heading; `Q`/`E` orbits at `1.2 rad/s` (never rotates parts). Menu includes 45° step turns, Reset camera, and Advanced Front View (fading non-active depth layers to 75% transparency with `Page Up`/`Page Down` layer stepping).
 - **Placement Preview:** Selecting an inventory part spawns a **50% translucent ghost** on the default `Y = 3` workbench plane (`0.1` grid snap) without consuming inventory or affecting physics; `Cancel`/`Undo`/`Reset` stay predictable.
 - **Three-Plane Dashed Projections (Build Mode Only):** Every part and preview projects unfilled dashed bounds (`0.22 m` dash interval, `60%` drawn; `20%` darker when selected) onto transparent planes (`Floor Y = -0.42`, `Back Z = -4.65`, `Side X = -7.65`) and hides automatically during `Run`.
-- **Contextual World-Axis Gizmo & Resizing:** Single drawer switch selects Move (arrows) or Rotate (rings + sphere handles), plus local-axis square Resize handles only when a selected part supports resizing (`Wall`: `W 0.4–8`, `H 0.4–6`, `T 0.12–2 m`; `Clear Pipe`: `L 1–8 m` at constant `1.3` bore). Screen radius `>= 65 px`, handle grab radius `18 px` (rings `9 px`), active handle `1.4×` / ring `+35%` lightness, priority `10` depth-test off, `Shift` snaps `15°` / `0.1 m`, `Escape` cancels, and each completed drag records one atomic Undo step. Hidden on fixed fixtures and during `Run`.
-- **Wiring & Sockets:** Contextual wiring connects compatible port locators (`Loc_Port_<Id>` / `SocketWorld`), highlighting valid targets and offering paired icon choices whenever multiple compatible ports exist—never guessing silently.
+- **Contextual World-Axis Gizmo & Resizing:** Move shows arrows and Turn shows rings + sphere handles, each only after the player chooses that tool; a selected part shows its [connection points](player-experience.md#points) first. There are also local-axis square Resize handles only when a selected part supports resizing (`Wall`: `W 0.4–8`, `H 0.4–6`, `T 0.12–2 m`; `Clear Pipe`: `L 1–8 m` at constant `1.3` bore). Screen radius `>= 65 px`, handle grab radius `18 px` (rings `9 px`), active handle `1.4×` / ring `+35%` lightness, priority `10` depth-test off, `Shift` snaps `15°` / `0.1 m`, `Escape` cancels, and each completed drag records one atomic Undo step. Hidden on fixed fixtures and during `Run`.
+- **Connecting:** [Player Experience](player-experience.md) is the one rule for sockets, strands and refusals; [Connection Kinds](#connection-kinds) is how they look.
 - **Difficulty Assistance Blend:** Author-declared quintic `6t⁵ − 15t⁴ + 10t³` placement transitions at `Run` (`0.1 s` min duration, `0` on `Precise`) move visual and collider poses identically without player-facing nudge menus.
 
 ---
@@ -154,7 +171,7 @@ Physical laws live in [Requirements](../planning/requirements.md) and [Physics C
 | **Receiver (Basket)** | Pale green rim `#bdf4bd` scales with authored capture margin and illuminates white when latched. |
 | **Reverse transmission** | Two ochre wheels with navy/gold indices counter-rotate at `-1` ratio strictly matching solved shafts; clockwise defined from marked local `+Z` face invariant to placement rotation. |
 | **Mechanical link** | Taut closed navy twin strands + gold witness markers track dynamic wheel sockets; thin non-solid strand stays visually distinct from solid `Drive belt`/`Drive chain` materials (`ENGINE-CONNECTION-MATERIALS`). |
-| **Activation links** | Two gold segments with `0.5 m` midpoint sag; no flowing current pulses. |
+| **Signal links** | The [signal strand](#connection-kinds); no flowing current pulses. |
 | **Delay box** | Ochre box, cream 12-mark dial, navy sweep hand completing one clockwise turn per countdown, slate → ochre → gold lamp; opposite-side sockets. |
 | **Flashlight & Solar panel** | Gold torch body with cream lens collar, depressing button, and 4-shell translucent `15°` fading beam cone clipped by shared spatial rays; blue 9-cell solar panel with 4 gold power marks. |
 | **Rope systems** | Size-graded blue weights, ochre pulleys turning with travel, taut straight / slack curved spans, solid collision-matched `ConnectionMaterial` strands (dashed while unattached), and non-solid `ThinString`/thin wires distinguished visually. |
