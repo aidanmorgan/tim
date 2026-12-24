@@ -74,3 +74,31 @@ Append-only. Contract: [spec-engine-capability-instances.md](../spec-engine-capa
   The registration filter is the one C3-E3 used; `registration-filter.txt` and the head of `registration.log` hold its exact text. Maintainability violations 0; `git diff --check origin/main` exit 0; e2e `tsc` exit 0. Browser suites stay deferred by the declared filter.
 - **Process slips.** The static guards were not run before the first round, which cost that round. The guard run's own log (`.tools/g3c/guards-r3.log`) was written by a shell redirect, against the Edit/Write-only rule. The commit logs were written after the round, not straight after each commit.
 - **Remote.** `git ls-remote origin refs/heads/main` is `e1de3ceb10273ea1219009b41884012c7e1cadc4`, ahead of the base 7a349f88. Not merged, not pushed; the merged tree is not tested. Next: independent re-review.
+
+## C3-E5 Merge of main, full round and informed re-review documentation repair (24 December 2026)
+
+- **Merge.** `5d2c57e1673bd350367efd96287744996c51fa66` merges main `e1de3ceb10273ea1219009b41884012c7e1cadc4` (ENGINE-SUPPLY-SHAFT-SOURCE and its receipt) into 9014464e. One merge commit, no rebase; normal hook exit 0, hook tests 154/0/0 (`.tools/g3c/commit-merge-r4.log`, which shortens the list of snapshot names).
+- **Conflicts.** Three files, each on adjacent lines; both sides are kept:
+  - `TODO.md`: both lane paragraphs.
+  - `engine-stories-index.md`: main's published row 7a and C3's row 8.
+  - `docs/design/physics-core-and-soa.md`: main's shaft-paid resisting row, and C3's exit-face wording in the finite-work row.
+- **Automatic merges.** Read by hand; the two slices' hunks are disjoint and both present: `workshop_wire.fbs`, `WorkshopPhysicsCompiler.cs`, `RunControlBindings.cs`, `WorkshopPhysicsLawTests.cs`, `epics.md` and `sprint-status.yaml`. C3 changes no `AdmissionRefusal` number, row-capture file or electrical ABI file, so those are main's; refusal numbers stay unique up to 68. C3's ABI change is only in `PhysicsGpuAbi.Chambers.cs`. The enum wire-role tests pass on the merged tree.
+- **Citations.** 16 element cards whose citations main's slice moved now name the merged lines. EL-233 cites no file that C3 moved. Citations that had already missed their subject at 9014464e are listed in `deferred-work.md` and unchanged. The story records in `epics.md` were not swept.
+- **Pre-check** on the merged tree before the commit, while the card and `deferred-work.md` edits were being written: the static guards and both slices' affected classes, 2,291/0/0 (2,010 + 262 + 19); maintainability violations 0.
+- **Full local round** on `5d2c57e1`, tree clean before and after, HEAD unchanged; logs in `.tools/g3c/round-r4/`. Five builds with 0 warnings and 0 errors. Totals, passed/failed/skipped:
+
+  | Project | Full | Registration filter |
+  |---|---|---|
+  | CuriousContraptions.tests | 9,121/0/0 | 726/0/0 |
+  | E2eRunner.Tests | 375/0/0 | 97/0/0 |
+  | BundleElements.Tests | 360/0/0 | 338/0/0 |
+  | Coverage.Tests | 135/0/0 | 87/0/0 |
+  | WorkerAotGuard.Tests | 17/0/0 | 17/0/0 |
+  | Total | 10,008/0/0 | 1,265/0/0 |
+
+  The registration filter text equals round-r3's. Maintainability violations 0; `git diff --check origin/main` exit 0; e2e `tsc` exit 0. Browser suites stay deferred by the declared filter.
+- **Informed re-review** of 9014464e: code and tests pass; it failed on Markdown only. Repaired in this records commit, after the round:
+  - G1: `epics.md` states one to eight snap sockets, outlets included, and immersed ports as their own non-empty list, declared with or without sockets.
+  - G2: EL-073 and EL-074 cite `MaterialProperties` at `ColliderDescriptor.cs:23` (both places in each card). EL-107 cites the bend's arc at `:137`–`:143`, its bores at `:131` and `:135`, and the extractor's metadata read at `:249`. The collider-kind line in `epics.md` cites `ShapeRoutes.cs:47-61` and `HollowContactQuery.cs:57-69`. `decisions.md:122` cites `epics.md:934`.
+  - `deferred-work.md`: CAT-016 leaves the past-the-end list, and seven more cards with the old `MaterialProperties` line are added.
+- **Remote.** `git ls-remote origin refs/heads/main` is `e1de3ceb10273ea1219009b41884012c7e1cadc4`, the merged main. Not pushed. The blind re-review has not reported.

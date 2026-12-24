@@ -976,13 +976,14 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
     - `EL-192:139` says residence scans every dynamic body; it uses spatial queries in `WorkshopPhysicsEngine.Sensors.cs`.
     - The performance-gap rows in CAT-015, CAT-052 and CAT-063 name row-scan loops that are gone.
     - EL-070 to EL-074 call the parity test's `materials.Single` line a "placement switch".
-    - `WorkshopPhysicsEngine.cs` citations past the end of the file in CAT-016, CAT-023, CAT-063 and CAT-065, and `CAT-002:49`.
+    - `WorkshopPhysicsEngine.cs` citations past the end of the file in CAT-023, CAT-063 and CAT-065, and `CAT-002:49`.
     - Obsolete premises in the readiness summaries batch-a, batch-b, batch-c, batch-e, batch-k and batch-o, in `spec-engine-goal-evaluation` lines 87, 154 and 230, in `spec-family-ball-presets` lines 140 and 141, and in `spec-9r-10` line 117.
     - Drift in files C1 did not change, for example `EL-062:51`'s `MechanicalContractValues.cs:89`/`:104`, `EL-157:64` and `EL-123:99`.
   - **Found by C3's reviews, older than C3** (citations that miss their subject at 327abf11; C3 did not edit these lines):
     - EL-082, EL-083, EL-084, EL-086, EL-087 and EL-088 cite `BundleValidator.cs:616`–`:619`.
     - EL-077, EL-084, EL-098 and EL-191 cite the Wall's material at `WallElementDeclaration.cs:51`; it is at `:47`.
     - EL-118, EL-119, EL-190 and GAP-04 cite the Ramp's material at `RampElementDeclaration.cs:56`; it is at `:52`.
+    - CAT-048, EL-060, EL-069, EL-070, EL-071, EL-072 and EL-242 cite `MaterialProperties` at `ColliderDescriptor.cs:21`; it is at `:23`.
     - `EL-099:60` and `:116`, `EL-114:68`, `EL-117:65`, `EL-193:54` and `CAT-058:175`.
     - `delivery-batches.md:379`.
     - `EL-241:24` cites `PoweredGateElementDeclaration.cs:94`, past the end of the file, for a 20 W rating the declaration does not state.
