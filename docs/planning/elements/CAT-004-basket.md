@@ -31,7 +31,7 @@ Delivered declaration: `elements/Receiver/ReceiverElementDeclaration.cs`; scene 
 | Presentation bindings | Pick radius 0.85 m, no resize axes (`:33`). Four event bindings on `Visual/Visual_Halo`, each driven by `Captured`, smoothstep, 0.5 s, overlap `HoldFirst`, so a later capture leaves the halo white until Reset (`:35`–`38`): binding 0 `UniformScale` 1.02 to 1.02; bindings 1 to 3 `AlbedoRed`, `AlbedoGreen`, `AlbedoBlue` from (85, 101, 115)/255 to 1 (slate `#556573` to white). No parameter binding (`:39`). |
 | Catalogue | id `basket`, title Receiver, category Goals, palette order 2, colour (0.29, 0.67, 0.58) = Basket `#4aab94` (`DESIGN.md:229`), icon `res://elements/Receiver/icon.svg`, scene `res://elements/Receiver/basket.tscn` (`:34`–`41`). Any number may be placed; each keeps its own capture truth. |
 
-At a glance: the only open-topped green box with a lower front lip and a pale ring floating above its rim.
+At a glance: the only open-topped green box with a lower front lip and a slate ring floating above its rim.
 
 ## 3. Engine capabilities
 
