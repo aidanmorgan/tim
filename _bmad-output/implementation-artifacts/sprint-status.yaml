@@ -803,7 +803,7 @@ development_status:
   named-el-230: backlog # element-230
   named-el-231: backlog # element-231
   named-el-232: backlog # element-232
-  named-el-233: backlog # element-233
+  named-el-233: review # element-233; package dynamo built in element batch 2 (spec-element-batch-2.md); browser pending
   named-el-234: backlog # element-234
   named-el-235: backlog # element-235
   named-el-236: backlog # element-236

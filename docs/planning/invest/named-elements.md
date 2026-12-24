@@ -2074,7 +2074,7 @@ Owner **S347** (design decision before gear implementation), slice `named-el-232
 <a id="element-233"></a>
 ### element-233 · EL-233 · Generator. Type: Electrical. Scope/evidence source: [existing record](../requirements.md#todo-189). A driven shaft produces electrical output.
 
-Owner: slice `named-el-233` (no earlier S owner). **Source outcome, summarised (the linked row governs):** losing the shaft source stops dependent devices; no perpetual motor-generator loop. **Needs:** to be probed at planning. Electrical supply and shaft coordinates exist separately; a supply whose output is paid by shaft work is the gap to confirm. **Campaign:** first use 31–40. **Backlog:** implementation and native proof must be established.
+Owner: slice `named-el-233` (no earlier S owner). **Source outcome, summarised (the linked row governs):** losing the shaft source stops dependent devices; no perpetual motor-generator loop. **Needs:** the shaft-paid supply source (`ENGINE-SUPPLY-SHAFT-SOURCE`, present). **Campaign:** first use 31–40. **Implementation:** [Generator declaration and native proof](../elements/EL-233-generator.md) establish package `dynamo`: a turned shaft, either way round, opens a gate or runs a motor, the load brakes the shaft, the supply stops with the shaft, and a motor-generator pair runs down. Independent review and publication remain in the batch contract. Actual Chrome qualification is pending post-catalogue.
 
 <a id="element-234"></a>
 ### element-234 · EL-234 · Mouse motor. Type: Mechanical. Scope/evidence source: [existing record](../requirements.md#todo-188). An impact-started rotational drive that runs for an authored duration.

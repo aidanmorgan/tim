@@ -217,6 +217,9 @@ public sealed class VisibleSolidColliderTests
             "Visual/Swing/Arm0", "Visual/Swing/Arm1", "Visual/Swing/Side0", "Visual/Swing/Side1",
             .. new[] { "Floor", "Back", "Lip" }.SelectMany(n => Enumerable.Range(0, 3).Select(i => $"Visual/Swing/{n}{i}"))],
             null, [], [], ["Visual/Swing"]),
+        // EL-233 Generator: the rotor turns on its hinge (its own body); the lamp is printed on the housing, the stripe on the rotor's face.
+        [new PartId("dynamo")] = new(["Visual/Base", "Visual/Body", "Visual/Fin0", "Visual/Fin1", "Visual/Fin2", "Visual/Fin3",
+            "Visual/Bearing", "Visual/Stud", "Visual/Rotor/Wheel"], null, [], ["Visual/Lamp", "Visual/Rotor/Stripe"], ["Visual/Rotor"]),
         // The bed is drawn by its deflection binding.
         [new PartId("trampoline")] = new(["Visual/Visual_BackPlate", "Visual/Visual_SideLeft", "Visual/Visual_SideRight", "Visual/Visual_EndFront",
             "Visual/Visual_EndBack", .. Enumerable.Range(0, 4).Select(i => $"Visual/Visual_Post{i}"),

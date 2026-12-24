@@ -624,6 +624,15 @@ public sealed class PackageRuntimeParityTests(NativeSceneFixture godot)
                 ("speed", ParameterUnit.RadianPerSecond, ParameterKind.Real, Lane.Single, 6f, Generic(new PartId("motor"), "speed"), []),
                 ("torque", ParameterUnit.NewtonMetre, ParameterKind.Real, Lane.Single, 20f, Generic(new PartId("motor"), "torque"), [])
             ],
+            "dynamo" =>
+            [
+                ("power_limit", ParameterUnit.Watt, ParameterKind.Real, Lane.Single, 120f, Generic(new("dynamo"), "power_limit"), []),
+                ("max_torque", ParameterUnit.NewtonMetre, ParameterKind.Real, Lane.Single, 10f, Generic(new("dynamo"), "max_torque"), []),
+                ("cut_in", ParameterUnit.RadianPerSecond, ParameterKind.Real, Lane.Single, 1f, Generic(new("dynamo"), "cut_in"), []),
+                ("efficiency", ParameterUnit.None, ParameterKind.Real, Lane.Single, .8f, Generic(new("dynamo"), "efficiency"), []),
+                ("enabled", ParameterUnit.None, ParameterKind.Choice, Lane.Whole, Array.IndexOf(enables, ElectricalEnable.Enabled),
+                    Generic(new("dynamo"), "enabled"), Enum.GetNames<ElectricalEnable>())
+            ],
             "trampoline" =>
             [
                 ("tension", ParameterUnit.NewtonPerMetre, ParameterKind.Real, Lane.Single, 300f, Generic(new PartId("trampoline"), "tension"), []),
