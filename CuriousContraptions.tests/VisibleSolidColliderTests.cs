@@ -234,6 +234,10 @@ public sealed class VisibleSolidColliderTests
             "Visual/MouseEarLeft", "Visual/MouseEarRight", "Visual/MouseNose", "Visual/Wheel/Disc"], null, [],
             ["Visual/Lamp", "Visual/Bar0", "Visual/Bar1", .. Enumerable.Range(0, 4).Select(i => $"Visual/Mark{i}"), "Visual/Wheel/Spoke0", "Visual/Wheel/Spoke1"],
             ["Visual/Wheel"]),
+        // EL-238 Trap door: the plate, its arms and its weights turn on their own body; the stripes and the weight bar are printed.
+        [new PartId("trap_door")] = new(["Visual/Entry", "Visual/Exit", "Visual/RailFront", "Visual/RailBack", "Visual/LedgeFront", "Visual/LedgeBack",
+            "Visual/PinFront", "Visual/PinBack", "Visual/Door/Plate", "Visual/Door/WeightFront", "Visual/Door/WeightBack", "Visual/Door/ArmFront",
+            "Visual/Door/ArmBack"], null, [], ["Visual/Door/Stripe0", "Visual/Door/Stripe1", "Visual/Door/Mark"], ["Visual/Door"]),
         // The bed is drawn by its deflection binding.
         [new PartId("trampoline")] = new(["Visual/Visual_BackPlate", "Visual/Visual_SideLeft", "Visual/Visual_SideRight", "Visual/Visual_EndFront",
             "Visual/Visual_EndBack", .. Enumerable.Range(0, 4).Select(i => $"Visual/Visual_Post{i}"),

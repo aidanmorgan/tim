@@ -327,17 +327,21 @@ public sealed class PackageRuntimeParityTests(NativeSceneFixture godot)
                     };
                 }
                 var actualAxes = Axes(frame); var shapeAxes = Axes(pose);
-                if (package.Declaration.Metadata.Id == "passive_impact_scoop")
+                // A moving body whose first solid does not define its inertia: the shares of its mass its boxes carry, in collider order, or
+                // null for a uniform density. The Trap door (EL-238 §2) is a light plate, a fifth of its mass, between two heavy weights; the
+                // two arms are counted with the weights.
+                var compounds = new Dictionary<string, double[]?> { ["passive_impact_scoop"] = null, ["trap_door"] = [.2, .4, .4, 0, 0] };
+                if (compounds.TryGetValue(package.Declaration.Metadata.Id, out var stated))
                 {
-                    // Defined-interface invariant (card §2): the swing's declared mass frame is the uniform-density compound of its
-                    // visible boxes, to the declaration's stated figures. The expected tensor is the boxes' sum, each its share of the mass
+                    // Defined-interface invariant (card §2): the moving body's declared mass frame is the compound of its visible boxes, to
+                    // the declaration's stated figures. The expected tensor is the boxes' sum, each its stated share of the mass or its share
                     // by volume, turned by its pose and moved to the declared centre of mass. The declaration rounds the centre to 5e-5 m
                     // and the moments to 5e-6 kg·m², so the centroid bound is 1e-4 m (twice its rounding). The tensor bound is 3e-5 kg·m²:
                     // the moments' rounding plus the centre's, carried by the parallel axis (0.2 kg × 2 × 0.83 m × 5e-5 m = 1.7e-5).
                     var boxes = scene.Colliders.ToArray().Where(row => row.Body == body.Id).ToArray();
                     Assert.All(boxes, box => Assert.Equal(ColliderShapeKind.Box, box.Shape));
                     var volumes = boxes.Select(box => (double)box.HalfExtents.X * box.HalfExtents.Y * box.HalfExtents.Z).ToArray();
-                    var totalVolume = volumes.Sum();
+                    var shares = stated ?? [.. volumes.Select(volume => volume / volumes.Sum())];
                     var declared = body.MassProperties.LocalCentreOfMass;
                     double[] centre = [declared.X, declared.Y, declared.Z];
                     var compound = new double[3, 3];
@@ -345,7 +349,7 @@ public sealed class PackageRuntimeParityTests(NativeSceneFixture godot)
                     for (var index = 0; index < boxes.Length; index++)
                     {
                         var box = boxes[index];
-                        var share = m * volumes[index] / totalVolume;
+                        var share = m * shares[index];
                         double hx = box.HalfExtents.X, hy = box.HalfExtents.Y, hz = box.HalfExtents.Z;
                         double[] own = [share * (hy * hy + hz * hz) / 3, share * (hx * hx + hz * hz) / 3, share * (hx * hx + hy * hy) / 3];
                         double[] at = [box.Pose.Translation.X, box.Pose.Translation.Y, box.Pose.Translation.Z];
@@ -354,7 +358,7 @@ public sealed class PackageRuntimeParityTests(NativeSceneFixture godot)
                         var boxAxes = Axes(box.Pose.Rotation);
                         for (var row = 0; row < 3; row++)
                         {
-                            centroid[row] += volumes[index] * at[row] / totalVolume;
+                            centroid[row] += shares[index] * at[row];
                             for (var column = 0; column < 3; column++)
                             {
                                 for (var axis = 0; axis < 3; axis++) compound[row, column] += own[axis] * boxAxes[axis, row] * boxAxes[axis, column];
@@ -644,6 +648,10 @@ public sealed class PackageRuntimeParityTests(NativeSceneFixture godot)
                 ("initial_charge", ParameterUnit.None, ParameterKind.Real, Lane.Single, 1f, Generic(new("mouse_motor"), "initial_charge"), []),
                 ("enabled", ParameterUnit.None, ParameterKind.Choice, Lane.Whole, Array.IndexOf(enables, ElectricalEnable.Enabled),
                     Generic(new("mouse_motor"), "enabled"), Enum.GetNames<ElectricalEnable>())
+            ],
+            "trap_door" =>
+            [
+                ("counterweight", ParameterUnit.Kilogram, ParameterKind.Real, Lane.Single, 6f, Generic(new("trap_door"), "counterweight"), [])
             ],
             "dynamo" =>
             [

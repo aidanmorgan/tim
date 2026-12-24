@@ -116,7 +116,13 @@ internal sealed class Machine : IAsyncDisposable
         return new(w.X, w.Y, w.Z);
     }
 
-    /// <summary>The committed row of a part's one joint: its coordinate, speed and whether its drive is supplied.</summary>
+    public Quaternion Facing(ulong part, int body = 0)
+    {
+        var q = Read(part, body).Rotation;
+        return new(q.X, q.Y, q.Z, q.W);
+    }
+
+    /// <summary>The committed row of a part's one joint:its coordinate, speed and whether its drive is supplied.</summary>
     public ActuatorDriveRead Joint(ulong part) => Assert.Single(Run.Committed.Presentation.Actuators.ToArray(), row => row.Owner == new GpuBodyId(part));
 
     /// <summary>The committed row of a part's one electrical source.</summary>
