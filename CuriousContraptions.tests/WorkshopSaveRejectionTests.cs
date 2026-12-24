@@ -87,6 +87,7 @@ public sealed class WorkshopSaveRejectionTests
         ConstructionRecord.StartConstructionRecord(builder);
         ConstructionRecord.AddAtmosphere(builder, (uint)AtmospherePreset.Standard);
         ConstructionRecord.AddRevision(builder, save.Revision);
+        ConstructionRecord.AddRunLength(builder, settings.RunLength.Seconds);
         if (save.Settings)
             ConstructionRecord.AddSettings(builder, CadenceSettingsRecord.CreateCadenceSettingsRecord(builder,
                 save.Simulation == uint.MaxValue ? (uint)settings.Simulation : save.Simulation, (uint)settings.Physical,

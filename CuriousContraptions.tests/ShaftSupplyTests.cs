@@ -477,6 +477,56 @@ public sealed partial class ShaftSupplyTests(ITestOutputHelper output)
         Assert.InRange(Spin(), 6f * .98f, 6f * 1.02f);
     }
 
+    // Coils that together need exactly what a turned generator is rated for each read their whole rating on every tick of a second, once the
+    // shaft has run up for two, at each simulation rate. With one more coil none does, and each still reads 70 % of it (failure: a coil
+    // declared to act at full power that never acts, or chatters, on a generator that can carry it, because the refilled shaft work falls
+    // a rounding step short of the rating).
+    [Theory]
+    [InlineData(SimulationCadence.Hz60, 20f, 1, 1, true)]
+    [InlineData(SimulationCadence.Hz120, 20f, 1, 1, true)]
+    [InlineData(SimulationCadence.Hz240, 20f, 1, 1, true)]
+    [InlineData(SimulationCadence.Hz60, 5f, 3, 3, true)]
+    [InlineData(SimulationCadence.Hz120, 5f, 3, 3, true)]
+    [InlineData(SimulationCadence.Hz240, 5f, 3, 3, true)]
+    [InlineData(SimulationCadence.Hz120, 7f, 5, 5, true)]
+    [InlineData(SimulationCadence.Hz120, 5f, 3, 4, false)]
+    public async Task CoilsThatAddUpToAGeneratorsRatingEachReadFullPower(SimulationCadence cadence, float watts, int covered, int coils, bool full)
+    {
+        var settings = WorkshopCadenceSettings.Default() with { Simulation = cadence };
+        await using var harness = await WorkshopIntegrationHarness.Initialized(settings);
+        var load = Assert.Single(BundleSchema.Read(BundleSchema.WriteEntries([SignalNodeRowTests.Coils(coils, watts)])).Elements);
+        using var declared = DeclaredPhysics.Scoped([GeneratorPackage(), load]);
+        using var ports = DeclaredPorts.Scoped(ElementPortCatalogue.FromBundle(DeclaredPhysics.Entries.Values));
+        await harness.Require(WorkshopCommandKind.Construct, new WorkshopConstruction(new(2), settings, new([PlacedParts.Battery(Battery, -6, 5, 0),
+            WorkshopInput.Generic(RuntimeTestServices.Bundle, new("motor"), Turning, -3, 5, 0, 0, 0, 0, 1, new([new(new("speed"), 6f), new(new("torque"), 20f)])),
+            WorkshopInput.Generic(RuntimeTestServices.Bundle, new("unfamiliar_shaft_source"), Generator, 0, 5, 0, 0, 0, 0, 1,
+                new([new(new("rating"), covered * watts), new(new("brake"), 10f), new(new("cut_in"), 1f), new(new("efficiency"), .8f), new(new("enabled"), 1f)])),
+            WorkshopInput.Generic(RuntimeTestServices.Bundle, new(load.Metadata.Id), Lit, 3, 5, 0, 0, 0, 0, 1)]))
+        {
+            Connections = new(
+                new(Battery, new PortId("Supply"), Turning, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical),
+                new(Turning, new PortId("Drive"), Generator, new PortId("DriveIn"), WorkshopConnectionDomain.Mechanical),
+                new(Generator, new PortId("Supply"), Lit, Assert.Single(load.Ports).Id, WorkshopConnectionDomain.Electrical))
+        });
+        await harness.Run();
+        var ticksPerSecond = cadence switch
+        {
+            SimulationCadence.Hz60 => 60,
+            SimulationCadence.Hz120 => 120,
+            SimulationCadence.Hz240 => 240,
+            _ => throw new ArgumentOutOfRangeException(nameof(cadence))
+        };
+        await harness.Advance(2 * ticksPerSecond);
+        var nodes = harness.Construction.Instances.Identities[Lit].Signals;
+        for (var tick = 1; tick <= ticksPerSecond; tick++)
+        {
+            await harness.Advance(1);
+            for (var coil = 0; coil < coils; coil++)
+                Assert.Equal((tick, coil, full, true), (tick, coil, SignalNodeRowTests.Asserted(harness.Committed, nodes[new($"full_{coil}")].Node),
+                    SignalNodeRowTests.Asserted(harness.Committed, nodes[new($"most_{coil}")].Node)));
+        }
+    }
+
     // A saved machine with a shaft source loads as it was saved, and its generator supplies the second Motor as the authored one does
     // (failure: a rating, the enable or a connection lost in the save, which leaves the second Motor unsupplied or at another speed).
     [Fact]

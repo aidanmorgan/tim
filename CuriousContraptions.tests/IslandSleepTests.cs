@@ -394,8 +394,8 @@ public sealed class IslandSleepTests
 
     /// <summary>S17's scene on the bench: a 0.5 kg gas body (radius 0.2 m inflated, dry radius 1/16 m) and a 1 kg box of side 0.2 m
     /// resting on its top, each on a vertical prismatic guide to a static frame 2 m aside (so neither rolls nor tips), the gas body's
-    /// outlet of conductance <paramref name="conductance"/> opened by its first contact (integrity threshold 0). Returns the world, the
-    /// two bodies and the gas body's collider, whose committed radius is the body's current size.</summary>
+    /// outlet of conductance <paramref name="conductance"/> to be opened by its first contact (integrity threshold 0, wired by the
+    /// caller's Run). Returns the world, the two bodies and the gas body's collider, whose committed radius is the body's current size.</summary>
     private static (LawWorld World, GpuBodyId Gas, GpuBodyId Box, GpuColliderId Collider) BoxOnDeflatingGasBody(float conductance)
     {
         const float radius = .2f, dryRadius = .0625f;
@@ -422,7 +422,7 @@ public sealed class IslandSleepTests
         var scene = new PhysicsSceneDeclaration(source.Document, source.NextIdentity + 2, source.Bodies.ToArray(), colliders,
             source.Materials.ToArray(), [], [], prismatics: source.Prismatics.ToArray(), gasStores: [store],
             gasShapes: [new(store.Id, collider, dryRadius)], inventoryMasses: [new(owner, .5f - charge.Mass)],
-            integrityObservers: [new(new(source.NextIdentity + 1), owner, [collider], store.Id, 0f, 0f, IntegrityRepeat.Once)]);
+            integrityObservers: [new(new(source.NextIdentity + 1), owner, [collider], 0f, 0f, IntegrityRepeat.Once)]);
         var admitted = PhysicsGpuAbi.Admission(scene, new(1), new(SimulationCadence.Hz120, PhysicalStepProfile.Canonical480Hz, new(1)));
         return (new LawWorld(scene, admitted, SimulationCadence.Hz120), owner, box, collider);
     }
@@ -452,7 +452,7 @@ public sealed class IslandSleepTests
             if (tick < landed + 10 * tps) fastest = MathF.Max(fastest, -state[box].Velocity.Y);
             if (tick == landed + tps) early = -state[box].Velocity.Y;
             if (tick == landed + 10 * tps) late = -state[box].Velocity.Y;
-        });
+        }, edit: WiredOutlet.OpensOnBreak(world.Scene.GasStores[0].Id));
         Assert.True(fastest < .01f, $"precondition: the box sank at up to {fastest} m/s in the first 10 s");
         Assert.True((late - early) / 9f < 1e-5f, $"precondition: the box's sinking grew from {early} to {late} m/s over 9 s");
         Assert.Equal(GasInventoryPhase.Empty, Assert.Single(PhysicsGpuAbi.ReadGas(end.World)).State.Phase);

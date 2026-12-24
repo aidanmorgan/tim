@@ -58,20 +58,17 @@ internal static class GasCouplingDomain
     }
 
     /// <summary>An integrity observer: a unique identity; its owner form's colliders, each its owner body's (a listed set non-empty and
-    /// without repeats); an outlet, when named, of its owner and no other observer's; and a non-negative finite threshold (N·s) and
-    /// minimum approach (m/s) over every parameter value.</summary>
+    /// without repeats); and a non-negative finite threshold (N·s) and minimum approach (m/s) over every parameter value.</summary>
     private static void Integrity(BundleEntry entry, MechanicalPayload mechanical)
     {
         var ids = new HashSet<LocalIntegrityObservationId>();
-        var outlets = new HashSet<LocalGasStoreId>();
         foreach (var observer in mechanical.IntegrityObservers)
         {
-            if (observer.Store is { } store) _ = Store(mechanical, store, observer.Body);
             ContactRowColliders(entry, observer.Body, observer.Form, observer.Colliders);
-            if (observer.Id == default || !ids.Add(observer.Id) || observer.Store is { } outlet && !outlets.Add(outlet) ||
+            if (observer.Id == default || !ids.Add(observer.Id) ||
                 !NonNegative(observer.Threshold, entry, ParameterUnit.NewtonSecond) ||
                 !NonNegative(observer.MinimumApproachSpeed, entry, ParameterUnit.MetrePerSecond))
-                throw new ArgumentException("Invalid integrity identity, outlet writer or contact threshold.");
+                throw new ArgumentException("Invalid integrity identity or contact threshold.");
         }
     }
 

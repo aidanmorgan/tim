@@ -36,7 +36,7 @@ Story 7.0 Batch H named-identity spec. Legacy citations are pinned to `a6c914e` 
 
 ### Declaration detail (21 November 2026)
 
-Closest delivered shapes: Balloon for a gas store on a body (`elements/Balloon/BalloonElementDeclaration.cs:63`) and Battery for a static one-body part (`elements/Battery/BatteryElementDeclaration.cs:61`).
+Closest delivered shapes: Balloon for a gas store on a body (`elements/Balloon/BalloonElementDeclaration.cs:64`) and Battery for a static one-body part (`elements/Battery/BatteryElementDeclaration.cs:61`).
 
 - **Interfaces.** `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`), `IGasStoreElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:114`) and the one fluid port contract `ENGINE-GAS-NETWORK` keeps (today `IFluidElement`, `CuriousContraptions.Abstractions.Fluid/FluidContracts.cs:5`).
 - **Body.** One static scene body `"."`, mass 0, `KinematicMode.Static`, no target class. Surface values as Battery's `SceneBodyGeometry` (`elements/Battery/BatteryElementDeclaration.cs:63`): restitution 1, friction 0.3, rolling resistance 0, bounce threshold 0.1 m/s. Colliders are baked from the scene: the tank cylinder (r 0.35 m, length 1.1 m, axis X, centre (0, 0.2, 0)) the foot box (1.2 × 0.16 × 0.8 m, centre (0, −0.23, 0)) and the dial boss cylinder (r 0.18 m, length 0.06 m, axis Z, centre (0, 0.2, 0.33)).

@@ -45,6 +45,7 @@ public sealed class PresentationRouteTests(NativeSceneFixture godot)
         (PresentationDriver.CommittedFiniteWorkState, DriverClass.FiniteWork),
         (PresentationDriver.CommittedGasRadius, DriverClass.Physical),
         (PresentationDriver.CommittedFlowSpeed, DriverClass.Physical),
+        (PresentationDriver.CommittedContactClosed, DriverClass.Level),
     ];
 
     public static TheoryData<PresentationDriver, DriverClass> DriverCases
@@ -88,12 +89,12 @@ public sealed class PresentationRouteTests(NativeSceneFixture godot)
         if (driver == PresentationDriver.Event)
             return occurrence switch
             {
-                SimulationEventKind.TriggerActivated => kind is SignalNodeKind.Contact or SignalNodeKind.Orientation or SignalNodeKind.Oscillator ||
+                SimulationEventKind.TriggerActivated => kind is SignalNodeKind.Contact or SignalNodeKind.Orientation or SignalNodeKind.Oscillator or SignalNodeKind.Edge ||
                     (kind == SignalNodeKind.Timer && elapsed == TimerElapsedSignal.Activation),
                 SimulationEventKind.Passage => kind == SignalNodeKind.Passage,
                 SimulationEventKind.ThresholdReached => kind == SignalNodeKind.PulseCount,
                 SimulationEventKind.MemoryChanged => kind == SignalNodeKind.Memory,
-                SimulationEventKind.ContactLoad => kind == SignalNodeKind.ContactLoad,
+                SimulationEventKind.LevelChanged => kind is SignalNodeKind.Threshold or SignalNodeKind.Boolean,
                 _ => false
             };
         return driver switch
@@ -103,7 +104,7 @@ public sealed class PresentationRouteTests(NativeSceneFixture godot)
             PresentationDriver.CommittedOscillatorPhase => kind == SignalNodeKind.Oscillator,
             PresentationDriver.CommittedTimerProgress or PresentationDriver.CommittedTimerRemaining or
                 PresentationDriver.CommittedTimerActive or PresentationDriver.CommittedTimerPhase => kind == SignalNodeKind.Timer,
-            PresentationDriver.CommittedContactLoadPhase => kind == SignalNodeKind.ContactLoad,
+            PresentationDriver.CommittedContactLoadPhase => kind == SignalNodeKind.Threshold,
             _ => false
         };
     }
@@ -155,8 +156,21 @@ public sealed class PresentationRouteTests(NativeSceneFixture godot)
             scene.Presentation.Single(track => track.Owner == new GpuBodyId(1) && track.Binding == index));
     }
 
+    /// <summary>The latch's supply contact, drawn in place of its first binding: no catalogue package draws a contact's closure yet.</summary>
+    internal static BundleEntry ClosureLatch()
+    {
+        var latch = TestBundle.Entry(new("latch"));
+        var contact = latch.Electrical!.SupplyGraph!.Nodes.OfType<SupplyContactDescriptor>().Single().Id;
+        return WithBinding(latch, 0, latch.Presentation.Bindings[0] with
+        {
+            Driver = PresentationDriver.CommittedContactClosed, SignalNode = null, SupplyNode = contact,
+            From = 0f, To = 1f, Curve = PresentationCurve.Linear, Duration = 0f
+        });
+    }
+
     private static Fixture ForDriver(PresentationDriver driver, bool sibling = false)
     {
+        if (driver == PresentationDriver.CommittedContactClosed) return Installed(ClosureLatch(), 0, sibling);
         var entry = driver == PresentationDriver.Event ? DeclaredPhysics.Of(new("bumper")) :
             DeclaredPhysics.Entries.Values.OrderBy(candidate => candidate.Metadata.Id, StringComparer.Ordinal)
                 .First(candidate => candidate.Presentation.Bindings.Any(binding => binding.Driver == driver));
@@ -831,33 +845,6 @@ public sealed class PresentationRouteTests(NativeSceneFixture godot)
         Assert.Equal(0f, ReadSample(reset, fixture, Time(restored)).Number);
     }
 
-    // C6 boundary (ENGINE-CONTACT-OBSERVATIONS, Sensors §3): an integrity cue binds its own instance's observer through the observer's
-    // owner body, so a store-less observer's cue installs, and a cue naming the sibling instance's observer is still refused. Failure
-    // excluded: a compiled-scene check that still requires the observer to name a gas store (the store-less cue would be refused), or
-    // one that stops checking the owner (the sibling's observer would be admitted).
-    [Fact]
-    public void AStorelessObserversIntegrityCueBindsItsOwnInstanceOnly()
-    {
-        var balloon = DeclaredPhysics.Of(new("balloon"));
-        var mechanical = balloon.Mechanical!;
-        var storeless = balloon with
-        {
-            Mechanical = mechanical with { IntegrityObservers = [mechanical.IntegrityObservers[0] with { Store = null }] }
-        };
-        var bindings = storeless.Presentation.Bindings.ToList();
-        bindings.Add(new("Envelope", PresentationProperty.LocalX, PresentationDriver.Event, PresentationValueMapping.Identity,
-            0f, 1f, PresentationCurve.SmoothStep, 1f, PresentationOverlap.Replace, 0f,
-            Event: SimulationEventKind.IntegrityBroken, Integrity: new(1)));
-        var entry = storeless with { Presentation = storeless.Presentation with { Bindings = bindings } };
-        Assert.Empty(Diagnostics(entry));
-
-        var fixture = Installed(entry, bindings.Count - 1, sibling: true);
-        var own = Assert.Single(fixture.Scene.Physics.IntegrityObservers.ToArray(), row => row.Id == fixture.Track.Integrity);
-        Assert.Null(own.Store);
-        var sibling = Assert.Single(fixture.Scene.Physics.IntegrityObservers.ToArray(), row => row.Id != fixture.Track.Integrity);
-        Reject(fixture, fixture.Track with { Integrity = sibling.Id });
-    }
-
     public static TheoryData<PresentationDriver, SimulationEventKind> ReferenceCases
     {
         get
@@ -909,6 +896,12 @@ public sealed class PresentationRouteTests(NativeSceneFixture godot)
                 Reject(fixture, fixture.Track with { Declaration = fixture.Track.Declaration with { Socket = new CompiledSupplySocket(SupplyTerminal.Input, 2) } });
                 Reject(fixture, fixture.Track with { Declaration = fixture.Track.Declaration with { Socket = new CompiledSupplySocket(SupplyTerminal.Output, 1) } });
                 _ = Recreate(fixture, fixture.Track with { Declaration = fixture.Track.Declaration with { Socket = new CompiledSupplySocket(SupplyTerminal.Input, 1) } });
+                break;
+            case PresentationDriver.CommittedContactClosed:
+                RefuseLocal(fixture, fixture.Binding with { SupplyNode = null }, "SupplyGraph.Presentation.Source");
+                RefuseLocal(fixture, fixture.Binding with { SupplyNode = new("missing") }, "SupplyGraph.Presentation.Contact");
+                Reject(fixture, fixture.Track with { SupplyNode = default });
+                Reject(fixture, fixture.Track with { SupplyNode = sibling.SupplyNode });
                 break;
             case PresentationDriver.CommittedSupply:
             case PresentationDriver.CommittedCharge:

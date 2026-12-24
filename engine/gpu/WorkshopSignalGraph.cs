@@ -7,13 +7,14 @@ using CuriousContraptions.Abstractions.Signal;
 namespace CuriousContraptions.Gpu;
 
 public readonly record struct ResolvedSignalNode(GpuBodyId Owner, SignalNodeDescriptor Declaration, ActivationNodeId Id);
-public readonly record struct ResolvedSignalEdge(ActivationNodeId Source, ActivationNodeId Target, SignalTerminal Input);
+/// <summary>One resolved delivery: the source terminal's kind, the target terminal and the position of the input it names.</summary>
+public readonly record struct ResolvedSignalEdge(ActivationNodeId Source, PortSignalKind Kind, ActivationNodeId Target, SignalTerminal Input, int InputOrdinal);
 
 /// <summary>Resolves package-local and public routes into one canonical delivery graph.</summary>
 public sealed class WorkshopSignalGraph
 {
-    private readonly record struct LocalEdge((GpuBodyId Owner, SignalNodeId Local) Source,
-        (GpuBodyId Owner, SignalNodeId Local) Target, SignalTerminal Input);
+    private readonly record struct LocalEdge((GpuBodyId Owner, SignalNodeId Local) Source, PortSignalKind Kind,
+        (GpuBodyId Owner, SignalNodeId Local) Target, SignalTerminal Input, int InputOrdinal);
     private sealed record LocalGraph(Dictionary<(GpuBodyId Owner, SignalNodeId Local), SignalNodeDescriptor> Nodes,
         HashSet<LocalEdge> Edges);
 
@@ -25,8 +26,8 @@ public sealed class WorkshopSignalGraph
         var graph = Resolve(instances.ToDictionary(owner => owner.Id, owner => owner.PartId), connections);
         ActivationNodeId Id((GpuBodyId Owner, SignalNodeId Local) key) => instances.Identities[key.Owner].Signals[key.Local].Node;
         Nodes = graph.Nodes.Select(node => new ResolvedSignalNode(node.Key.Owner, node.Value, Id(node.Key))).ToArray();
-        Edges = graph.Edges.Select(edge => new ResolvedSignalEdge(Id(edge.Source), Id(edge.Target), edge.Input))
-            .OrderBy(edge => edge.Source.Value).ThenBy(edge => edge.Target.Value).ThenBy(edge => edge.Input).ToArray();
+        Edges = graph.Edges.Select(edge => new ResolvedSignalEdge(Id(edge.Source), edge.Kind, Id(edge.Target), edge.Input, edge.InputOrdinal))
+            .OrderBy(edge => edge.Source.Value).ThenBy(edge => edge.Target.Value).ThenBy(edge => edge.Input).ThenBy(edge => edge.InputOrdinal).ToArray();
     }
 
     /// <summary>Applies the same graph admission to saved owner/part identities before domain instances are constructed.</summary>
@@ -44,9 +45,10 @@ public sealed class WorkshopSignalGraph
         {
             if (!nodes.TryGetValue((from, output.Node), out var source) ||
                 !nodes.TryGetValue((to, input.Node), out var target) ||
-                !SignalTerminals.CanConnect(source, output, target, input))
+                !SignalTerminals.CanConnect(source, output, target, input) ||
+                SignalTerminals.Kind(source, output) is not { } kind || SignalTerminals.InputOrdinal(target, input) is not { } ordinal)
                 throw new WorkshopEditRejectedException(WorkshopEditRejection.InvalidConnection, "Unsupported signal terminal.");
-            edges.Add(new((from, output.Node), (to, input.Node), input.Terminal));
+            edges.Add(new((from, output.Node), kind, (to, input.Node), input.Terminal, ordinal));
         }
         foreach (var owner in parts)
             foreach (var edge in DeclaredPhysics.Of(owner.Value).Signal?.Edges ?? [])
@@ -63,10 +65,10 @@ public sealed class WorkshopSignalGraph
         var slots = graph.Nodes.Keys.Select((key, slot) => (key, slot)).ToDictionary(pair => pair.key, pair => pair.slot);
         try
         {
-            SignalTopology.Validate(graph.Nodes.Select(node => new SignalTopologyNode(slots[node.Key],
+            _ = SignalTopology.Validate(graph.Nodes.Select(node => new SignalTopologyNode(slots[node.Key],
                 SignalDescriptorRoute.Delays(node.Value))).ToArray(),
                 graph.Edges.Select(edge => new SignalTopologyEdge(slots[edge.Source], slots[edge.Target], edge.Input,
-                    SignalTerminals.Kind(graph.Nodes[edge.Source], SignalTerminal.Output) == PortSignalKind.Level)).ToArray());
+                    edge.Kind == PortSignalKind.Level, edge.InputOrdinal)).ToArray());
         }
         catch (SignalTopologyException error)
         {

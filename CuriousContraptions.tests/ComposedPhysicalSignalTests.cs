@@ -123,7 +123,8 @@ public sealed class ComposedPhysicalSignalTests
         await using var harness = await WorkshopIntegrationHarness.Initialized(WorkshopCadenceSettings.Default());
         PartId part = new("twin_load_faces");
         var original = TestBundle.Entry(new("pressure_plate"));
-        var sensor = Assert.IsType<SignalContactLoadDescriptor>(Assert.Single(original.Signal!.Nodes));
+        var sensor = Assert.IsType<SignalThresholdDescriptor>(Assert.Single(original.Signal!.Nodes));
+        var load = Assert.IsType<ContactLoadObservation>(sensor.Observation);
         var geometry = BundleGeometry.Colliders(original).ToArray();
         var entry = original with
         {
@@ -133,11 +134,11 @@ public sealed class ComposedPhysicalSignalTests
             ColliderBindings = [],
             Ports = original.Ports.Where(port => port.Domain == SimulationDomain.Electrical).ToArray(),
             Electrical = original.Electrical! with { SupplyGraph = original.Electrical!.SupplyGraph! with
-                { Nodes = [.. original.Electrical!.SupplyGraph!.Nodes.Select(node => node is SupplyContactDescriptor sc ? sc with { Control = new SignalStateContactControl(new("left"), SignalContactState.Latched) } : node)] } },
+                { Nodes = [.. original.Electrical!.SupplyGraph!.Nodes.Select(node => node is SupplyContactDescriptor sc ? sc with { Control = new SignalStateContactControl(new("left"), SignalContactState.Asserted) } : node)] } },
             Signal = new([sensor with { Id = new("left") },
-                sensor with { Id = new("right"), RegionCollider = sensor.RegionCollider + geometry.Length,
-                    SupportingColliders = sensor.SupportingColliders.Select(index => index + geometry.Length).ToArray() }], [], []),
-            Events = [new(SimulationEventKind.ContactLoad, new("left")), new(SimulationEventKind.ContactLoad, new("right"))],
+                sensor with { Id = new("right"), Observation = load with { RegionCollider = load.RegionCollider + geometry.Length,
+                    SupportingColliders = load.SupportingColliders.Select(index => index + geometry.Length).ToArray() } }], [], []),
+            Events = [new(SimulationEventKind.LevelChanged, new("left")), new(SimulationEventKind.LevelChanged, new("right"))],
             Presentation = original.Presentation with { Bindings =
                 [LoadBinding("LeftLoad", "left", -3, 7), LoadBinding("RightLoad", "right", -5, 11),
                  ActivationBinding("LeftActivation", "left", 13, 17), ActivationBinding("RightActivation", "right", 19, 23)],

@@ -54,7 +54,7 @@ public sealed class SystemClockElementDeclaration : ISignalElement, ISupplyEleme
 
 
     /// <summary>The pendulum pulses its ActivationOut once per declared interval while its PowerIn is supplied (CAT-017).</summary>
-    public IReadOnlyList<SignalNodeDescriptor> SignalNodes => [new SignalOscillatorDescriptor(new("signal"), new("interval_seconds"), PowerIn)];
+    public IReadOnlyList<SignalNodeDescriptor> SignalNodes => [new SignalOscillatorDescriptor(new("signal"), new("interval_seconds"), new("consumer"))];
     public IReadOnlyList<SignalEdge> SignalEdges => [];
     public IReadOnlyList<SignalPortBinding> SignalPorts =>
     [

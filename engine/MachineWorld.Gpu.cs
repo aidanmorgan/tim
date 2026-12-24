@@ -123,7 +123,12 @@ public partial class MachineWorld
         if (_workshopPending || WorkshopPhase != WorkshopPhase.Building)
             return new(new(WorkshopCommandOutcome.Rejected, WorkshopRejection.Busy), false);
         if (ConstructionRevisionRefusal(Construction.Revision, _workshopRemoved) is { } refusal) return refusal;
-        var next = proposed with { Revision = new(Construction.Revision.Value + 1), Settings = Construction.Settings };
+        // The session keeps its cadence; the level brings its own Run length.
+        var next = proposed with
+        {
+            Revision = new(Construction.Revision.Value + 1),
+            Settings = Construction.Settings with { RunLength = proposed.Settings.RunLength },
+        };
         next.Validate(Core.Supply, Bundle);
         try
         {
@@ -338,14 +343,7 @@ public partial class MachineWorld
             foreach (var part in _parts)
                 if (_workshopClient.TryDeclaredFrame(_workshopPresentation, part.AuthoredId, out var declared))
                     foreach (var property in declared) part.ApplyDeclaredProperty(property.Binding, property.Value);
-            // Telemetry follows the puzzle's interaction body, else the lowest-identity body a capture selector admits.
-            var tracked = TelemetryBody(Construction.Puzzle, _installedPhysics);
-            var followed = _parts.FirstOrDefault(part => part.AuthoredId == tracked);
-            var position = followed?.Position ?? Vector3.Zero;
-            var rotation = followed?.Quaternion ?? Quaternion.Identity;
-            _workshopClient.RecordPresentation(presentation, selected, new(frame,
-                frame == _workshopWriteFrame ? _workshopPositionWrites : 0u, checked((uint)_parts.Count), DisplaySimulationTime,
-                position.X, position.Y, position.Z, rotation.X, rotation.Y, rotation.Z, rotation.W));
+            RecordTelemetry(_workshopClient, presentation, selected, frame);
         }
         catch (Exception error)
         {
@@ -354,6 +352,18 @@ public partial class MachineWorld
             if (TransportRetired) Diagnostics.AfterRetirement(FaultSite.Presentation, error);
             else Diagnostics.Fault(FaultSite.Presentation, error);
         }
+    }
+
+    /// <summary>Telemetry follows the puzzle's interaction body, else the lowest-identity body a capture selector admits.</summary>
+    private void RecordTelemetry(IWorkshopClient client, WorkshopPresentationSample presentation, bool selected, ulong frame)
+    {
+        var tracked = TelemetryBody(Construction.Puzzle, _installedPhysics);
+        var followed = _parts.FirstOrDefault(part => part.AuthoredId == tracked);
+        var position = followed?.Position ?? Vector3.Zero;
+        var rotation = followed?.Quaternion ?? Quaternion.Identity;
+        client.RecordPresentation(presentation, selected, new(frame,
+            frame == _workshopWriteFrame ? _workshopPositionWrites : 0u, checked((uint)_parts.Count), DisplaySimulationTime,
+            position.X, position.Y, position.Z, rotation.X, rotation.Y, rotation.Z, rotation.W));
     }
 
     private void ApplyPublishedWorkshopRead(WorkshopResponse response)

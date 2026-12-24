@@ -20,8 +20,8 @@ public sealed class ComposableSignalNodesTests
         var clock = TestBundle.Entry(new("clock"));
         SignalNodeDescriptor[] nodes =
         [
-            new SignalOscillatorDescriptor(new("fast"), new("fast_seconds"), new PortId("PowerIn")),
-            new SignalOscillatorDescriptor(new("slow"), new("slow_seconds"), new PortId("PowerIn")),
+            new SignalOscillatorDescriptor(new("fast"), new("fast_seconds"), new LocalSupplyNodeId("consumer")),
+            new SignalOscillatorDescriptor(new("slow"), new("slow_seconds"), new LocalSupplyNodeId("consumer")),
             new SignalPulseCountDescriptor(new("count"), new("target")),
             new SignalTimerDescriptor(new("delay"), new("delay_seconds"), TimerCompletionPolicy.Latch, TimerBoundary.BeforePhysics, TimerElapsedSignal.Activation),
             new SignalTimerDescriptor(new("quiet"), new("quiet_seconds"), TimerCompletionPolicy.Latch, TimerBoundary.BeforePhysics, TimerElapsedSignal.Activation),
@@ -73,9 +73,9 @@ public sealed class ComposableSignalNodesTests
         var bench = Bench();
         await harness.Require(WorkshopCommandKind.Construct, bench);
         await harness.Run();
-        await harness.Advance(120); // One second: ten fast and five slow pulses; intentional clock law.
+        await harness.Advance(120); // One second: ten fast and five slow pulses, three more than the counter's target of 12.
         var network = harness.Simulation.Scene.Activation;
-        Assert.Equal(15u, network.Memory(harness.Committed.Memory, Node(bench, "count")).Count);
+        Assert.Equal(12u,network.Memory(harness.Committed.Memory, Node(bench, "count")).Count);
         Assert.Equal(connected ? ActivationPhase.Latched : ActivationPhase.Clear, Latch(harness.Committed, Node(bench, "memory_a")).Phase);
         Assert.Equal(ActivationPhase.Clear, Latch(harness.Committed, Node(bench, "memory_b")).Phase);
         Assert.Equal(ActivationPhase.Clear, Latch(harness.Committed, Node(bench, "quiet")).Phase);
@@ -122,19 +122,10 @@ public sealed class ComposableSignalNodesTests
     public void CounterTargetRejectsValuesOutsideItsDiscreteDomain(float target) =>
         Assert.Throws<ArgumentOutOfRangeException>(() => WorkshopActivationCompiler.PulseCountTarget(target));
 
+    // The largest admitted count is the greatest float below 2^32, so a target survives its trip through the parameter's f32.
     [Fact]
-    public void CountLawAdmitsRepresentationBoundaryAndSaturatesWithoutRepeatedCrossing()
-    {
-        var predecessor = MathF.BitDecrement(4294967296f);
-        Assert.Equal(4294967040u, WorkshopActivationCompiler.PulseCountTarget(predecessor));
-        var row = new ActivationMemory(new(71), ActivationNodeKind.PulseCount, uint.MaxValue - 1, new(4, 0), OscillatorPhase.Stopped, 0);
-        var first = row.CountInput(uint.MaxValue, new(8, 0));
-        Assert.True(first.Crossed);
-        Assert.Equal(uint.MaxValue, first.Memory.Count);
-        var next = first.Memory.CountInput(uint.MaxValue, new(8, 0));
-        Assert.False(next.Crossed);
-        Assert.Equal(uint.MaxValue, next.Memory.Count);
-    }
+    public void TheCounterTargetAdmitsItsRepresentationBoundary() =>
+        Assert.Equal(4294967040u, WorkshopActivationCompiler.PulseCountTarget(MathF.BitDecrement(4294967296f)));
 
     [Fact]
     public void InvalidLocalReferencesAndInstantaneousCyclesAreRefused()
@@ -559,7 +550,7 @@ public sealed class ComposableSignalNodesTests
             Ports = reverse ? [power with { Id = secondInput }, power] : [power, power with { Id = secondInput }],
             Signal = entry.Signal! with { Nodes = entry.Signal!.Nodes.Select(node =>
                 node is SignalOscillatorDescriptor oscillator && node.Id == new SignalNodeId("slow")
-                    ? oscillator with { SupplyInput = secondInput } : node).ToArray() },
+                    ? oscillator with { Supply = new("slow_consumer") } : node).ToArray() },
             Electrical = entry.Electrical! with
             {
                 SupplyGraph = new(

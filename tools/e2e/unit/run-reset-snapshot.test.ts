@@ -72,7 +72,7 @@ function saved(options: SaveOptions = {}): Uint8Array {
         presentation: PresentationCadence.Hz60, presentationRateNumerator: 60, presentationRateDenominator: 1,
     });
     const construction = Object.assign(new ConstructionRecordT(), {
-        revision: options.revision ?? 5n, settings, atmosphere: options.atmosphere ?? AtmospherePreset.Vacuum, puzzle, instances: [pipe, receiver],
+        revision: options.revision ?? 5n, settings, runLength: 30, atmosphere: options.atmosphere ?? AtmospherePreset.Vacuum, puzzle, instances: [pipe, receiver],
         connections: Array.from({ length: options.connections ?? 1 }, () => Object.assign(new ConnectionRecordT(), {
             source: pipeId, target: RECEIVER, domain: WorkshopConnectionDomain.Activation, fromSocket: 2, toSocket: options.toSocket ?? 3,
         })),

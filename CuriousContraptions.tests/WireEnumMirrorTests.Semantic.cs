@@ -350,7 +350,7 @@ public sealed partial class WireEnumMirrorTests
     [InlineData("engine/gpu/Reader.cs", "class Probe { public readonly record struct Copy(OrientationSensorPhase Phase); }",
         "binds CuriousContraptions.Gpu.OrientationSensorPhase")]
     [InlineData("CuriousContraptions.Simulation/Reader.cs", "class Probe { object M(System.ReadOnlySpan<byte> d) { var r = PhysicsGpuAbi.ReadOrientationSensor(d, 0); return r.Phase; } }", "")]
-    [InlineData("engine/gpu/ActivationNetwork.cs", "class Probe { object M() => OrientationSensorPhase.Armed; }", "")]
+    [InlineData("engine/gpu/ActivationSources.cs", "class Probe { object M() =>OrientationSensorPhase.Armed; }", "")]
     [InlineData("engine/gpu/Reader.cs", "class Probe { // OrientationSensorPhase PhysicsGpuAbi.ReadOrientationSensor\n string S = \"OrientationSensorPhase\"; }", "")]
     public void AWorldAbiInternalSetOrWorldReadOutsideTheSimulationWorkerIsALeak(string path, string source, string expected)
     {

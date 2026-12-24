@@ -2,6 +2,7 @@
   {
     "id": "first_principles",
     "availability": "Playable",
+    "run_seconds": 30,
     "title": "First principles",
     "subtitle": "01 / Gravity & direction",
     "description": "Guide the orange ball into the green receiver. Place the two ramps to build a path through the air.",
@@ -976,6 +977,7 @@
   {
     "id": "spring_forward",
     "availability": "Playable",
+    "run_seconds": 30,
     "title": "Spring forward",
     "subtitle": "02 / Stored energy",
     "description": "Catch the falling ball's energy in a springboard and return it toward the basket.",
@@ -1661,6 +1663,7 @@
   {
     "id": "domino_effect",
     "availability": "Playable",
+    "run_seconds": 30,
     "title": "The domino effect",
     "subtitle": "04 / Chain reactions",
     "description": "Make the fixed end domino fall. Fill the gap with four dominoes.",
@@ -3012,6 +3015,7 @@
   {
     "id": "bumper_sidekick",
     "availability": "Playable",
+    "run_seconds": 30,
     "interaction_target": "fixture_1",
     "title": "A little sidekick",
     "subtitle": "05 / Round rebounds",
@@ -3484,6 +3488,7 @@
   {
     "id": "bumper_depth",
     "availability": "Playable",
+    "run_seconds": 30,
     "interaction_target": "fixture_1",
     "title": "Bounce into depth",
     "subtitle": "06 / Round rebounds",
@@ -3956,6 +3961,7 @@
   {
     "id": "wall_and_bumper",
     "availability": "Playable",
+    "run_seconds": 30,
     "interaction_target": "fixture_1",
     "title": "Build the rebound",
     "subtitle": "07 / Build a barrier",
@@ -7705,6 +7711,7 @@
   {
     "id": "delayed_signal",
     "availability": "Playable",
+    "run_seconds": 30,
     "interaction_target": "fixture_1",
     "title": "Wait for it",
     "subtitle": "23a / Delayed commands",
@@ -8669,6 +8676,7 @@
   {
     "id": "clear_pipe",
     "availability": "Playable",
+    "run_seconds": 30,
     "title": "Through the looking tube",
     "subtitle": "21 / Hollow routes",
     "description": "Catch the falling ball inside the clear pipe and guide it down to the basket.",
@@ -9140,6 +9148,7 @@
   {
     "id": "gentle_bend",
     "availability": "Playable",
+    "run_seconds": 30,
     "title": "A gentle turn",
     "subtitle": "21a / Hollow routes",
     "description": "Guide the falling ball toward the basket with a 45-degree bend.",
@@ -9609,6 +9618,7 @@
   {
     "id": "quarter_bend",
     "availability": "Playable",
+    "run_seconds": 30,
     "title": "Around the corner",
     "subtitle": "22 / Hollow routes",
     "description": "Use a 90-degree bend to turn a vertical fall into a sideways delivery.",
@@ -10078,6 +10088,7 @@
   {
     "id": "joined_pipe",
     "availability": "Playable",
+    "run_seconds": 30,
     "title": "Meet in the middle",
     "subtitle": "22a / Joined routes",
     "description": "Join a short straight tube to the fixed bend so the falling ball reaches the receiver.",
@@ -13240,6 +13251,7 @@
   {
     "id": "wind_then_release",
     "availability": "Playable",
+    "run_seconds": 30,
     "interaction_target": "payload",
     "title": "Wind, then release",
     "subtitle": "41 / Stored energy",
@@ -14090,6 +14102,7 @@
   {
     "id": "saved_for_later",
     "availability": "Playable",
+    "run_seconds": 30,
     "interaction_target": "payload",
     "title": "Saved for later",
     "subtitle": "41a / Stored energy",
@@ -15309,6 +15322,7 @@
   {
     "id": "ready_to_rebound",
     "availability": "Playable",
+    "run_seconds": 30,
     "title": "Ready to rebound",
     "subtitle": "03a / Energy already stored",
     "description": "This springboard is already compressed. Place a basket to catch the ball when its stored energy is released.",
@@ -15872,6 +15886,7 @@
   {
     "id": "burst_of_motion",
     "availability": "Playable",
+    "run_seconds": 30,
     "title": "A change of lift",
     "subtitle": "09a / Impact & gas",
     "description": "Pop the rising balloon by placing the bowling ball above it.",

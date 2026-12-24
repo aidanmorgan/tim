@@ -87,6 +87,7 @@ public sealed class ConstructionDecodeBoundaryTests
         CuriousContraptions.Wire.ConstructionRecord.AddSettings(builder, CuriousContraptions.Wire.CadenceSettingsRecord.CreateCadenceSettingsRecord(
             builder, (uint)settings.Simulation, (uint)settings.Physical,
             (uint)settings.Animation, (uint)settings.Presentation, settings.PresentationRate.Numerator, settings.PresentationRate.Denominator));
+        CuriousContraptions.Wire.ConstructionRecord.AddRunLength(builder, settings.RunLength.Seconds);
         CuriousContraptions.Wire.ConstructionRecord.AddInstances(builder, instances);
         return CuriousContraptions.Wire.ConstructionRecord.EndConstructionRecord(builder);
     }
@@ -247,6 +248,7 @@ public sealed class ConstructionDecodeBoundaryTests
         CuriousContraptions.Wire.ConstructionRecord.AddSettings(builder, CuriousContraptions.Wire.CadenceSettingsRecord.CreateCadenceSettingsRecord(
             builder, (uint)settings.Simulation, (uint)settings.Physical,
             (uint)settings.Animation, (uint)settings.Presentation, settings.PresentationRate.Numerator, settings.PresentationRate.Denominator));
+        CuriousContraptions.Wire.ConstructionRecord.AddRunLength(builder, settings.RunLength.Seconds);
         CuriousContraptions.Wire.ConstructionRecord.AddInstances(builder, instances);
         CuriousContraptions.Wire.ConstructionRecord.AddConnections(builder, connections);
         var record = CuriousContraptions.Wire.ConstructionRecord.EndConstructionRecord(builder);

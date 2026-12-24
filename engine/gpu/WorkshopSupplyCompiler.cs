@@ -106,10 +106,7 @@ public static class WorkshopSupplyCompiler
         {
             SupplySourceDescriptor => new(ids.Node, owner, kind, ids.Source),
             SupplyStoreDescriptor store => new(ids.Node, owner, kind, Store: identities.EnergyStores[store.Store]),
-            SupplyContactDescriptor { Control: PrismaticContactControl endpoint } => new(ids.Node, owner, kind,
-                CoordinateContact: new(identities.Sliders[endpoint.Coordinate.Index].Joint, endpoint.Endpoint)),
-            SupplyContactDescriptor { Control: SignalStateContactControl } => new(ids.Node, owner, kind),
-            SupplyJunctionDescriptor => new(ids.Node, owner, kind),
+            SupplyContactDescriptor or SupplyJunctionDescriptor => new(ids.Node, owner, kind),
             SupplyLogicDescriptor logic => new(ids.Node, owner, kind, Operation: logic.Operation, InputCount: logic.Inputs.Count),
             SupplyConsumerDescriptor consumer => Consumer(owner, ids.Node, identities, parameters, consumer),
             _ => throw new ArgumentException("Unknown supply capability.")

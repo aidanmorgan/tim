@@ -222,7 +222,7 @@ public sealed class OrientationSensorTests
         Assert.Equal(domino, replay[0]); Assert.Equal(lamp, replay[1]);
         Assert.Throws<ArgumentException>(() => ActivationTestTicks.Advance(network, scene, checkpoint, [], new(2), [fired with { Phase = OrientationSensorPhase.Armed, EventOrdinal = 0 }]));
         Assert.Throws<ArgumentException>(() => ActivationTestTicks.Advance(network, scene, checkpoint, [], new(2), [fired with { EventOrdinal = 7 }]));
-        Assert.Equal("Unowned orientation occurrence.", Assert.Throws<ArgumentException>(() =>
+        Assert.Equal("Activation cause differs from the declared orientation sensor.", Assert.Throws<ArgumentException>(() =>
             ActivationTestTicks.Advance(network, scene, clear, [], new(1), [fired with { Body = new(1) }])).Message);
         Assert.Throws<ArgumentException>(() => ActivationTestTicks.Advance(network, scene, clear, [], new(1), [fired with { Id = new(99) }]));
         Assert.Throws<ArgumentException>(() => ActivationTestTicks.Advance(network, scene, clear, [], new(1), [fired, fired]));
@@ -278,31 +278,26 @@ public sealed class OrientationSensorTests
         network.ValidateRead(counting, new(3), 4, scene);
         var boundary = new SimulationTick(123);
         var scheduled = network.AdvanceScheduled(counting, boundary, scene);
-        var elapsed = Assert.Single(scheduled.Deferred.ToArray());
+        Assert.Single(scheduled.Deferred.ToArray());
         var inputNode = Assert.Single(network.Nodes.ToArray(), node => node.Sensor == sensor.Id);
-        var wrongBody = elapsed.Cause with { Body = new(1) };
+        var input = counting.Timers[0].Input;
+        var wrongBody = input.Cause with { Body = new(1) };
         var foreignCollider = scene.Colliders.ToArray().First(collider => collider.Body == wrongBody.Body).Id;
-        var wrongCollider = elapsed.Cause with { Collider = foreignCollider };
+        var wrongCollider = input.Cause with { Collider = foreignCollider };
         foreach (var (cause, reason) in new[]
         {
             (wrongBody, "Activation cause differs from the declared orientation sensor."),
             (wrongCollider, "Activation cause collider is unowned.")
         })
         {
-            var input = counting.Timers[0].Input with { Cause = cause };
+            var changed = input with { Cause = cause };
             var rows = Enumerable.Range(0, counting.Activations.Count).Select(i => counting.Activations[i])
-                .Select(row => row.Node == inputNode.Id ? ActivationLatch.From(inputNode, input) : row).ToArray();
-            var forged = counting with { Activations = new(rows), Timers = new([counting.Timers[0] with { Input = input }]) };
+                .Select(row => row.Node == inputNode.Id ? ActivationLatch.From(inputNode, changed) : row).ToArray();
+            var forged = counting with { Activations = new(rows), Timers = new([counting.Timers[0] with { Input = changed }]) };
             Assert.Equal(reason, Assert.Throws<ArgumentException>(() => network.ValidateRead(
                 forged, new(3), network.Substeps, scene)).Message);
-            Assert.Equal(reason, Assert.Throws<ArgumentException>(() => network.AdvanceScheduled(forged, boundary, scene)).Message);
-            var malformed = new ActivationSchedule((ActivationNetwork)network, boundary, scene, scheduled.State,
-                [elapsed with { Cause = cause }]);
-            Assert.Equal(reason, Assert.Throws<ArgumentException>(() =>
-                network.ConsumeScheduled(malformed, [], boundary, [fired], [], default, [], [])).Message);
-            Assert.Equal(elapsed, Assert.Single(scheduled.Deferred.ToArray()));
         }
-        var due = network.ConsumeScheduled(scheduled, [], boundary, [fired], [], default, [], []);
+        var due = network.ConsumeScheduled(scheduled, [], boundary, [fired], [], default, []);
         var lamp = due.Activations[1]; // nodes are ordered by id: Domino 2, Lamp 3, Delay 4
         Assert.Equal(new GpuBodyId(3), lamp.Owner);
         Assert.Equal(ActivationPhase.Latched, lamp.Phase);

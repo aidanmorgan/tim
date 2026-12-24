@@ -7,7 +7,7 @@ enum Phase { fresh, admitting, ready, retired }
 // A verdict takes at most 4096 readings, well under a millisecond on a free device. On a busy one a check stops after a millisecond and
 // the next goes on, so that checking never holds the game up.
 const VERDICT_READS = 4096, CHECK_MILLISECONDS = 1, CHECK_INTERVAL_MILLISECONDS = 250;
-// A fine step is at most 7 microseconds. Half a microsecond stays clear of rounding in a reading.
+// A fine step is at most 7 microseconds. A margin of 0.5 microseconds stays clear of rounding in a reading.
 const FINE_STEP = 0.007, ROUNDING = 0.0005;
 let phase: Phase = Phase.fresh, last = 0, qualifiedAt = 0, checkedAt = 0, witnessDelta = 0, renewals = 0, pairs = 0, lastDelta = NaN;
 function reject(message: string): never {

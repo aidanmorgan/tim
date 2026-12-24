@@ -9,14 +9,18 @@ namespace CuriousContraptions.Gpu;
 
 public enum SimulationCadence : uint { Hz60 = 1, Hz120 = 2, Hz240 = 3 }
 
-public enum ActivationOccurrenceKind : uint { Contact = 1, TimerElapsed = 2, Orientation = 3, Passage = 4, ThresholdReached = 5, OscillatorTick = 6, ContactLoad = 7, Integrity = 8 }
+public enum ActivationOccurrenceKind : uint { Contact = 1, TimerElapsed = 2, Orientation = 3, Passage = 4, ThresholdReached = 5, OscillatorTick = 6, LevelCrossed = 7, Integrity = 8, SupplyEdge = 9, LevelCombined = 10 }
 public enum ActivationOccurrenceTiming : byte { CanFollowCause, AtCause, AtBoundary }
 
 [Flags]
-public enum ActivationProvenance : byte { None = 0, Contact = 1, Orientation = 2, Passage = 4, ContactLoad = 8, Node = 16, Integrity = 32 }
+public enum ActivationProvenance : byte { None = 0, Contact = 1, Orientation = 2, Passage = 4, Node = 16, Integrity = 32 }
 
+/// <summary>What one occurrence kind is. <see cref="OriginatesCause"/>: its emitter is itself the cause it names (a clock, a threshold,
+/// an edge or a boolean node), so its cause is a node cause. <see cref="PrecedesPhysics"/>: its cause committed in an earlier tick, so a
+/// physical request it reaches acts in the tick that routes it.</summary>
 public readonly record struct ActivationOccurrenceRoute(ActivationNodeKind Emitter, ActivationOccurrenceTiming Timing,
-    ActivationProvenance Provenance, bool Repeats = false, bool RequiresReadBody = false)
+    ActivationProvenance Provenance, bool Repeats = false, bool RequiresReadBody = false, bool OriginatesCause = false,
+    bool PrecedesPhysics = false)
 {
     private const ActivationProvenance Routed = ActivationProvenance.Contact | ActivationProvenance.Orientation |
         ActivationProvenance.Passage | ActivationProvenance.Integrity | ActivationProvenance.Node;
@@ -26,7 +30,7 @@ public readonly record struct ActivationOccurrenceRoute(ActivationNodeKind Emitt
         default, // Zero has no occurrence.
         (ActivationOccurrenceKind.Contact, new(ActivationNodeKind.ContactSource, ActivationOccurrenceTiming.AtCause,
             ActivationProvenance.Contact, RequiresReadBody: true)),
-        (ActivationOccurrenceKind.TimerElapsed, new(ActivationNodeKind.Timer, ActivationOccurrenceTiming.AtBoundary, Routed)),
+        (ActivationOccurrenceKind.TimerElapsed, new(ActivationNodeKind.Timer, ActivationOccurrenceTiming.AtBoundary, Routed, Repeats: true)),
         (ActivationOccurrenceKind.Orientation, new(ActivationNodeKind.OrientationSource, ActivationOccurrenceTiming.AtCause,
             ActivationProvenance.Orientation, RequiresReadBody: true)),
         (ActivationOccurrenceKind.Passage, new(ActivationNodeKind.PassageSource, ActivationOccurrenceTiming.AtCause,
@@ -34,14 +38,26 @@ public readonly record struct ActivationOccurrenceRoute(ActivationNodeKind Emitt
         (ActivationOccurrenceKind.ThresholdReached, new(ActivationNodeKind.PulseCount, ActivationOccurrenceTiming.CanFollowCause,
             Routed, Repeats: true)),
         (ActivationOccurrenceKind.OscillatorTick, new(ActivationNodeKind.Oscillator, ActivationOccurrenceTiming.AtCause,
-            ActivationProvenance.Node, Repeats: true)),
-        (ActivationOccurrenceKind.ContactLoad, new(ActivationNodeKind.ContactLoadSource, ActivationOccurrenceTiming.AtCause,
-            ActivationProvenance.ContactLoad)),
+            ActivationProvenance.Node, Repeats: true, OriginatesCause: true)),
+        (ActivationOccurrenceKind.LevelCrossed, new(ActivationNodeKind.Threshold, ActivationOccurrenceTiming.AtCause,
+            ActivationProvenance.Node, Repeats: true, OriginatesCause: true)),
         // An integrity pulse is the occurrence's committed state read in the next tick: it falls at that tick's boundary, after its
         // cause (the occurrence's own substep in the tick before).
         (ActivationOccurrenceKind.Integrity, new(ActivationNodeKind.IntegritySource, ActivationOccurrenceTiming.AtBoundary,
-            ActivationProvenance.Integrity, Repeats: true)),
+            ActivationProvenance.Integrity, Repeats: true, PrecedesPhysics: true)),
+        (ActivationOccurrenceKind.SupplyEdge, new(ActivationNodeKind.Edge, ActivationOccurrenceTiming.AtCause,
+            ActivationProvenance.Node, Repeats: true, OriginatesCause: true)),
+        (ActivationOccurrenceKind.LevelCombined, new(ActivationNodeKind.Boolean, ActivationOccurrenceTiming.AtCause,
+            ActivationProvenance.Node, Repeats: true, OriginatesCause: true)),
     ];
+
+    /// <summary>Whether a node of <paramref name="kind"/> emits occurrences that name itself as their cause.</summary>
+    public static bool Originates(ActivationNodeKind kind)
+    {
+        foreach (var (_, route) in Routes)
+            if (route.OriginatesCause && route.Emitter == kind) return true;
+        return false;
+    }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static bool TryGet(ActivationOccurrenceKind kind, out ActivationOccurrenceRoute route)
@@ -128,33 +144,33 @@ public readonly record struct ActivationOccurrence(ActivationOccurrenceKind Kind
     }
 }
 
-public readonly record struct TimerCompletionRoute(TimerBoundary Boundary, TimerElapsedSignal ElapsedSignal,
-    ActivationTimerPhase Result)
+/// <summary>The admitted timer completions, one row per policy and elapsed signal: when the timer elapses within a tick, and the phase it
+/// takes then. A latching timer always signals; a rearming one may, and is ready again either way.</summary>
+public readonly record struct TimerCompletionRoute(TimerBoundary Boundary, ActivationTimerPhase Result)
 {
-    private static readonly FrozenDictionary<TimerCompletionPolicy, TimerCompletionRoute> Routes =
-        new Dictionary<TimerCompletionPolicy, TimerCompletionRoute>
+    private static readonly FrozenDictionary<(TimerCompletionPolicy, TimerElapsedSignal), TimerCompletionRoute> Routes =
+        new Dictionary<(TimerCompletionPolicy, TimerElapsedSignal), TimerCompletionRoute>
         {
-            [TimerCompletionPolicy.Latch] = new(TimerBoundary.BeforePhysics, TimerElapsedSignal.Activation,
-                ActivationTimerPhase.Finished),
-            [TimerCompletionPolicy.Rearm] = new(TimerBoundary.BeforeNetworks, TimerElapsedSignal.None,
-                ActivationTimerPhase.Ready),
+            [(TimerCompletionPolicy.Latch, TimerElapsedSignal.Activation)] = new(TimerBoundary.BeforePhysics, ActivationTimerPhase.Finished),
+            [(TimerCompletionPolicy.Rearm, TimerElapsedSignal.None)] = new(TimerBoundary.BeforeNetworks, ActivationTimerPhase.Ready),
+            [(TimerCompletionPolicy.Rearm, TimerElapsedSignal.Activation)] = new(TimerBoundary.BeforePhysics, ActivationTimerPhase.Ready),
         }.ToFrozenDictionary();
 
-    public static bool TryGet(TimerCompletionPolicy policy, out TimerCompletionRoute route) => Routes.TryGetValue(policy, out route);
+    public static bool TryGet(TimerCompletionPolicy policy, TimerElapsedSignal elapsed, out TimerCompletionRoute route) =>
+        Routes.TryGetValue((policy, elapsed), out route);
     public static bool Admits(TimerCompletionPolicy policy, TimerBoundary boundary, TimerElapsedSignal elapsed) =>
-        TryGet(policy, out var route) && route.Boundary == boundary && route.ElapsedSignal == elapsed;
+        TryGet(policy, elapsed, out var route) && route.Boundary == boundary;
 }
 
+/// <summary>One compiled timer. A zero duration is a zero delay: the timer is due at the first boundary strictly after its start.</summary>
 public readonly record struct ActivationTimerDeclaration(ActivationNodeId Node, uint DurationTicks,
     TimerCompletionPolicy Completion = TimerCompletionPolicy.Latch,
     TimerBoundary Boundary = TimerBoundary.BeforePhysics,
     TimerElapsedSignal ElapsedSignal = TimerElapsedSignal.Activation)
 {
-
-
     public void Validate()
     {
-        if (Node.Value == 0 || DurationTicks == 0 || !TimerCompletionRoute.Admits(Completion, Boundary, ElapsedSignal)) throw new ArgumentException("Invalid timer declaration.");
+        if (Node.Value == 0 || !TimerCompletionRoute.Admits(Completion, Boundary, ElapsedSignal)) throw new ArgumentException("Invalid timer declaration.");
     }
 }
 
@@ -174,10 +190,9 @@ public readonly record struct ActivationTimerState(ActivationNodeId Node, Activa
         else
         {
             Input.Validate();
-            if (DueTick <= StartedTick) throw new ArgumentException("Timer deadline is not positive.");
+            if (DueTick < StartedTick) throw new ArgumentException("Timer deadline precedes its start.");
         }
     }
-
 
 }
 

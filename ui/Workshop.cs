@@ -877,7 +877,7 @@ public partial class Workshop : Node3D
         _status.Text = phase switch
         {
             WorkshopSimulationPhase.Paused => "Paused. Step advances one tick; Resume continues from here.",
-            WorkshopSimulationPhase.Completed => "30 seconds elapsed. Reset to build again.",
+            WorkshopSimulationPhase.Completed => $"{World.Construction.Settings.RunLength.Seconds:0.##} s elapsed. Reset to build again.",
             WorkshopSimulationPhase.Faulted => World.WorkshopFault ?? "The GPU simulation stopped. Reset to retry.",
             _ => "Reset restores the starting arrangement."
         };
@@ -1005,7 +1005,7 @@ public partial class Workshop : Node3D
             // Browser storage is untrusted input: anything but an admissible save of the loaded bundle's elements is the save
             // codec's typed refusal.
             var saved = WorkshopSaveCodec.DecodeStored(_core.Codecs.Commands, _core.Supply, _bundle, World.Registry.Elements, encoded);
-            if (saved.Construction.Settings != World.Construction.Settings)
+            if (!saved.Construction.Settings.SameCadence(World.Construction.Settings))
                 throw new WorkshopEditRejectedException(WorkshopEditRejection.SaveSettingsMismatch, "This save uses different simulation settings.");
             // SubmitConstruction owns the existing GPU admission and installation barrier.
             var priorRevision = World.Construction.Revision;

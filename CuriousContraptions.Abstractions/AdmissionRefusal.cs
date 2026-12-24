@@ -188,6 +188,32 @@ public enum AdmissionRefusal : byte
     /// <summary>A shaft-paid supply source whose efficiency η lies outside (0, 1] (S5): it would deliver more than its shaft gave up,
     /// or nothing.</summary>
     ShaftSourceEfficiencyOutsideRange = 68,
+
+    /// <summary>A level whose declared Run length is not a finite number.</summary>
+    NonFiniteRunLength = 69,
+
+    /// <summary>A level whose declared Run length is absent, not above zero, or longer than the longest admitted Run.</summary>
+    RunLengthOutsideRange = 70,
+
+    /// <summary>A goal that must hold for at least the level's whole Run: the Run ends first, so it would never be solved.</summary>
+    GoalHoldNotShorterThanRun = 71,
+
+    /// <summary>A threshold node that names no defined observation (Sensors §2, Threshold Node).</summary>
+    UndefinedThresholdObservation = 72,
+
+    /// <summary>A threshold node whose sense or crossing polarity is not a defined member (Sensors §2, Threshold Node).</summary>
+    UndefinedThresholdRule = 73,
+
+    /// <summary>A threshold node with a non-finite level, an off level past its on level, or a re-arm level past its off level (Sensors
+    /// §2, Threshold Node): one value could both assert and release it.</summary>
+    ThresholdLevelsOutOfOrder = 74,
+
+    /// <summary>A threshold over a contact load whose release hold is shorter than 0.1 s, the game-grade envelope's Launch window
+    /// (Sensors §2, Threshold Node): a resting body's hop would release its load.</summary>
+    ContactLoadReleaseBelowFloor = 75,
+
+    /// <summary>A threshold hold that is unreadable, negative or longer than the longest admitted Run: no Run could ever complete it.</summary>
+    ThresholdHoldOutsideRange = 76,
 }
 
 /// <summary>Admission's typed refusal: the declaration is refused before any state changes, with its <see cref="AdmissionRefusal"/>.

@@ -140,6 +140,7 @@ public static class WorkshopAuthoringFlatBuffers
         ConstructionRecord.StartConstructionRecord(builder);
         ConstructionRecord.AddRevision(builder, construction.Revision.Value);
         ConstructionRecord.AddAtmosphere(builder, (uint)construction.Atmosphere);
+        ConstructionRecord.AddRunLength(builder, construction.Settings.RunLength.Seconds);
         ConstructionRecord.AddSettings(builder, CadenceSettingsRecord.CreateCadenceSettingsRecord(builder,
             (uint)construction.Settings.Simulation, (uint)construction.Settings.Physical, (uint)construction.Settings.Animation,
             (uint)construction.Settings.Presentation, construction.Settings.PresentationRate.Numerator, construction.Settings.PresentationRate.Denominator));
@@ -206,9 +207,10 @@ public static class WorkshopAuthoringFlatBuffers
             throw new WireFaultException(WireFaultReason.MissingField, "A construction requires its atmosphere selection.");
         if (!ClosedSet.IsDefined(atmosphere)) throw new WireFaultException(WireFaultReason.OutOfRange, "Unknown atmosphere selection.");
         var s = cr.Settings ?? throw new WireFaultException(WireFaultReason.MissingField, "A construction record requires its cadence settings.");
+        var runLength = cr.RunLength ?? throw new WireFaultException(WireFaultReason.MissingField, "A construction record requires its Run length.");
         var settings = new WorkshopCadenceSettings((SimulationCadence)s.Simulation, (PhysicalStepProfile)s.Physical,
             (AnimationCadence)s.Animation, (PresentationCadence)s.Presentation,
-            new PulseRate(s.PresentationRateNumerator, s.PresentationRateDenominator));
+            new PulseRate(s.PresentationRateNumerator, s.PresentationRateDenominator), new RunLength(runLength));
 
         WorkshopPuzzle puzzle = default;
         if (cr.Puzzle is { } p)

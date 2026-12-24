@@ -21,7 +21,7 @@ Rewritten on 22 November 2026 as one current text against checkout `spec-drafts`
 
 ## 2. Declaration
 
-Follows the delivered Springboard for the plate on its slider (`elements/Springboard/SpringboardElementDeclaration.cs:38-39`, `:65`) and the delivered Balloon for the gas store declaration (`elements/Balloon/BalloonElementDeclaration.cs:63-66`).
+Follows the delivered Springboard for the plate on its slider (`elements/Springboard/SpringboardElementDeclaration.cs:38-39`, `:65`) and the delivered Balloon for the gas store declaration (`elements/Balloon/BalloonElementDeclaration.cs:64-67`).
 
 - **Interfaces.** `ISliderElement`, `IGasStoreElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:20`, `:114`), `ISceneGeometryElement`, and the chamber, line-end and thermal contracts of the two engine stories.
 - **Bodies.** Body 0 static (neck and resting dome). Body 1 dynamic (top plate) on slider 0 along local Y, travel 0 to 0.08 m.

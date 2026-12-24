@@ -197,8 +197,7 @@ public sealed class ClockTests(NativeSceneFixture godot)
 
         var network = WorkshopActivationCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction);
         var state = new ActivationCheckpoint(network.Clear(), network.ClearTimers(), network.ClearMemory());
-        var batteryNode = construction.Instances.Identities[battery.Id].Supply.Values.First().Node;
-        var electrical = new SupplyOutputRead([new(batteryNode, true, true)]);
+        var electrical = ActivationTestTicks.Supply(network, powered: true);
 
         // 600 ticks = 5.0 seconds at 120 Hz
         var pulseTicks = new List<ulong>();
@@ -246,7 +245,7 @@ public sealed class ClockTests(NativeSceneFixture godot)
         // 600 ticks without power
         for (ulong tick = 1; tick <= 600; tick++)
         {
-            state = ActivationTestTicks.Advance(network, ActivationTestTicks.EmptyScene, state, [], new(tick), [], []);
+            state = ActivationTestTicks.Advance(network, ActivationTestTicks.EmptyScene, state, [], new(tick), [], [], ActivationTestTicks.Supply(network, powered: false));
         }
 
         Assert.Equal(OscillatorPhase.Stopped, network.Memory(state.Memory, SignalTestNodes.Only(network, clock.Id)).Phase);
@@ -271,9 +270,8 @@ public sealed class ClockTests(NativeSceneFixture godot)
 
         var network = WorkshopActivationCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction);
         var state = new ActivationCheckpoint(network.Clear(), network.ClearTimers(), network.ClearMemory());
-        var batteryNode2 = construction.Instances.Identities[battery.Id].Supply.Values.First().Node;
-        var powered = new SupplyOutputRead([new(batteryNode2, true, true)]);
-        var unpowered = new SupplyOutputRead([new(batteryNode2, false, false)]);
+        var powered = ActivationTestTicks.Supply(network, powered: true);
+        var unpowered = ActivationTestTicks.Supply(network, powered: false);
         void Step(ulong tick, SupplyOutputRead electrical)
         {
             state = ActivationTestTicks.Advance(network, ActivationTestTicks.EmptyScene, state, [], new(tick), [], [], electrical);
@@ -322,8 +320,7 @@ public sealed class ClockTests(NativeSceneFixture godot)
         var construction = new WorkshopConstruction(new(1), WorkshopCadenceSettings.Default(), new([battery, clock]),
             Connections: new([new WorkshopConnection(battery.Id, new PortId("Supply"), clock.Id, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical)]));
         var network = WorkshopActivationCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction);
-        var batteryNode3 = construction.Instances.Identities[battery.Id].Supply.Values.First().Node;
-        var powered = new SupplyOutputRead([new(batteryNode3, true, true)]);
+        var powered = ActivationTestTicks.Supply(network, powered: true);
         var cleared = network.Memory(network.ClearMemory(), SignalTestNodes.Only(network, clock.Id));
         Assert.Equal((OscillatorPhase.Stopped, 0UL, 0U), (cleared.Phase, cleared.DueTick, cleared.Count));
 
@@ -409,9 +406,10 @@ public sealed class ClockTests(NativeSceneFixture godot)
         AssertColour(PresentationProperty.AlbedoRed, 85, 247);
         AssertColour(PresentationProperty.AlbedoGreen, 101, 203);
         AssertColour(PresentationProperty.AlbedoBlue, 115, 82);
-        var expectedSourceNode = decoded.Physics.SupplyGraph.Nodes.ToArray().Single(n => n.Owner == battery.Id && n.Kind == SupplyNodeKind.Source).Id;
-        Assert.Equal(expectedSourceNode, node.PowerProvider);
-        Assert.Single(decoded.Physics.SupplyGraph.Edges.ToArray());
+        var consumer = decoded.Physics.SupplyGraph.Nodes.ToArray().Single(n => n.Owner == clock.Id && n.Kind == SupplyNodeKind.Consumer).Id;
+        Assert.Equal(consumer, node.Supply);
+        var wire = Assert.Single(decoded.Physics.SupplyGraph.Edges.ToArray());
+        Assert.Equal((battery.Id, consumer), (decoded.Physics.SupplyGraph.Nodes.ToArray().Single(n => n.Id == wire.Source).Owner, wire.Target));
 
         void AssertColour(PresentationProperty property, int idle, int lit)
         {

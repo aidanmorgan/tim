@@ -1067,3 +1067,11 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **summary:** a sample that is ahead of the drawn frame can be replaced before its time is shown, as happened to the belt. That is safe while animation does not run faster than presentation, and no control in `ui/` changes these rates.
 - **destination:** the slice that adds a control for either rate; it gives these channels the belt's queue.
 - **status:** open.
+
+### A jet's two allocations can each allow a rounding step (ENGINE-SIGNAL-NODES blind review, 24 December 2026)
+
+- **source_spec:** `_bmad-output/implementation-artifacts/spec-engine-signal-nodes.md` (Review Triage Log; run log E10).
+- **summary:** a supply-fed jet passes the shared allocator twice: once for its share of the source, once to share its own limit between the samples it reaches. Each pass may allow one rounding step over its budget, so a jet with many samples could add enough of them for the committed read's budget check to stop the Run.
+- **evidence:** no shipped part reaches it, because none has more than four airflow samples. The blind reviewer's probe of both passes with four samples is `AJetPastBothItsLimitsPassesTheRead`, in the review checkout only.
+- **destination:** the first slice that adds a part with more than four airflow samples; it checks a jet on a fully loaded source.
+- **status:** open.

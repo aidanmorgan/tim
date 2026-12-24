@@ -12,7 +12,7 @@ It adds no delivery rule. The rules it relies on are **Family slice**, **Duplica
 
 The order of work is the roadmap's [current programme](vertical-delivery.md#current-programme--repairs-the-engine-programme-every-element-then-browsers); this section does not restate it. Every structural story, Family slice, run member, closure review, refinement and Early level proof below takes its place there, each also after its own *Depends on* engine stories. S6b to S6g are replanned at dispatch from the published main that contains the slice before them (coordinator decision 43, 24 November 2026).
 
-Every row of sections 1 and 2 is therefore "after the engine programme (owner decision 3a)"; the tables name only the further stories each waits for.
+Every row of sections 1 and 2 starts as soon as the engine features it uses are delivered (owner decision 24an, 24 December 2026); the tables name the stories each waits for. "After the engine programme" in this document is read the same way.
 
 ## 1. Family slices and runs
 

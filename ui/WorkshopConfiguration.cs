@@ -284,6 +284,7 @@ public partial class Workshop
             [CuriousContraptions.Abstractions.ParameterUnit.InverseSecond] = "s⁻¹",
             [CuriousContraptions.Abstractions.ParameterUnit.RadianPerSecondPerNewton] = "rad/s/N",
             [CuriousContraptions.Abstractions.ParameterUnit.NewtonSecond] = "N·s",
+            [CuriousContraptions.Abstractions.ParameterUnit.Pascal] = "Pa",
             [CuriousContraptions.Abstractions.ParameterUnit.Metre] = "m",
             [CuriousContraptions.Abstractions.ParameterUnit.Kilogram] = "kg",
             [CuriousContraptions.Abstractions.ParameterUnit.Second] = "s",

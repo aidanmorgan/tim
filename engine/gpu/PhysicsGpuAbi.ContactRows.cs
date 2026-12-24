@@ -11,15 +11,14 @@ public static partial class PhysicsGpuAbi
     /// <summary>One collider-list row: the collider slot U32, then padding.</summary>
     public const int ContactRowColliderBytes = 16, ContactRowColliderSlotOffset = 0, ContactRowColliderPaddingOffset = 4;
 
-    // Integrity observer record (IntegrityObserverBytes): identity U64, owner body slot, collider-list start and count, gas store
-    // slot (NoStore when it opens none), f32 threshold (N·s) and minimum approach (m/s), and its IntegrityRepeat; then the committed
-    // state: phase, the first occurrence's ordinal and phase, and the occurrence count, which only rises (to at most 1 for Once). Its
-    // first IntegrityDeclarationBytes never change.
-    public const int IntegrityObserverBytes = 64;
+    // Integrity observer record (IntegrityObserverBytes): identity U64, owner body slot, collider-list start and count, f32 threshold
+    // (N·s) and minimum approach (m/s), and its IntegrityRepeat; then the committed state: phase, the first occurrence's ordinal and
+    // phase, and the occurrence count, which only rises (to at most 1 for Once). Its first IntegrityDeclarationBytes never change.
+    public const int IntegrityObserverBytes = 48;
     public const int IntegrityOwnerOffset = 8, IntegrityColliderStartOffset = 12, IntegrityColliderCountOffset = 16;
-    public const int IntegrityStoreOffset = 20, IntegrityThresholdOffset = 24, IntegritySpeedOffset = 28, IntegrityRepeatOffset = 32;
-    public const int IntegrityDeclarationBytes = 36, IntegrityPhaseOffset = 36, IntegrityOrdinalOffset = 40, IntegrityEventPhaseOffset = 44;
-    public const int IntegrityCountOffset = 48, IntegrityPaddingOffset = 52;
+    public const int IntegrityThresholdOffset = 20, IntegritySpeedOffset = 24, IntegrityRepeatOffset = 28;
+    public const int IntegrityDeclarationBytes = 32, IntegrityPhaseOffset = 32, IntegrityOrdinalOffset = 36, IntegrityEventPhaseOffset = 40;
+    public const int IntegrityCountOffset = 44;
 
     // Touch row record (ContactTouchBytes): identity U64, owner body slot, collider-list start and count, target kind, named target
     // slot (NoBody unless the target names one body), f32 gap tolerance (m); then the committed counts of touches begun and ended,
@@ -39,7 +38,6 @@ public static partial class PhysicsGpuAbi
             U64(row, RecordIdentityOffset, observer.Id.Value);
             U32(row, IntegrityOwnerOffset, BodySlot(scene, observer.Owner));
             listed = AdmitColliderList(world, scene, row, IntegrityColliderStartOffset, IntegrityColliderCountOffset, observer.Colliders, listed);
-            U32(row, IntegrityStoreOffset, observer.Store is { } store ? (uint)scene.Layout.GetGasStoreSlot(store) : NoStore);
             F32(row, IntegrityThresholdOffset, observer.Threshold); F32(row, IntegritySpeedOffset, observer.MinimumApproachSpeed);
             U32(row, IntegrityRepeatOffset, (uint)observer.Repeat);
         }
@@ -116,7 +114,7 @@ public static partial class PhysicsGpuAbi
             var offset = layout.IntegrityObserverOffset(i);
             var row = candidate.Slice(offset, IntegrityObserverBytes); var previous = source.Slice(offset, IntegrityObserverBytes);
             if (!row[..IntegrityDeclarationBytes].SequenceEqual(previous[..IntegrityDeclarationBytes]) ||
-                !AllZero(row[IntegrityPaddingOffset..]) || R32(row, IntegrityCountOffset) < R32(previous, IntegrityCountOffset) ||
+                R32(row, IntegrityCountOffset) < R32(previous, IntegrityCountOffset) ||
                 (R32(previous, IntegrityPhaseOffset) == (uint)IntegrityPhase.Broken &&
                  !row[IntegrityPhaseOffset..IntegrityCountOffset].SequenceEqual(previous[IntegrityPhaseOffset..IntegrityCountOffset])))
                 throw new ArgumentException("Integrity declaration or committed occurrence changed.");

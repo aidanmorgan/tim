@@ -281,7 +281,7 @@ public sealed class CompiledIdentityMap
             signals.Add(signal.Id, new(id,
                 route.Sensor == ActivationSensor.Contact ? new(Allocate()) : default,
                 route.Sensor == ActivationSensor.Orientation ? new(Allocate()) : default,
-                route.Sensor == ActivationSensor.ContactLoad ? new(Allocate()) : default,
+                signal is SignalThresholdDescriptor { Observation: ContactLoadObservation } ? new(Allocate()) : default,
                 route.Sensor == ActivationSensor.Passage ? new(Allocate()) : default));
         }
         return signals.ToImmutable();

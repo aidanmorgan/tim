@@ -119,7 +119,7 @@ export interface ObservedConstruction {
     readonly sequence: string; readonly kind: CommandKind; readonly expectedRevision: ExpectedRevisionKind; readonly authorityRevision: string;
     readonly puzzle: ObservedPuzzle;
     readonly revision: string; readonly simulation: SimulationCadence; readonly physical: PhysicalStepProfile; readonly animation: AnimationCadence; readonly presentation: PresentationCadence;
-    readonly presentationNumerator: number; readonly presentationDenominator: number;
+    readonly presentationNumerator: number; readonly presentationDenominator: number; readonly runLength: number;
     readonly instances: readonly { readonly id: string; readonly part: string; readonly locked: boolean; readonly cell: ObservationVector;
         readonly local: ObservationVector; readonly rotation: ObservationRotation;
         readonly parameters: readonly { readonly id: string; readonly value: number }[] }[];

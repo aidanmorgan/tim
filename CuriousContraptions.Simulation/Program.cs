@@ -258,7 +258,7 @@ public static partial class Program
         public bool Blocked => Simulation.HasPendingGpuOperation || ScheduleInstallation.Pending || Executor.Pending is not null;
         // Only physical debt stops a run: withheld read receipts never do (ENGINE-ONE-WAY-INSTALL D3).
         public bool DebtExceeded => Core.Scheduling.ExceedsPhysicalDebt(Schedule, Simulation.Committed.Tick, MasterNow());
-        public bool AtRunLimit => Simulation.Committed.Tick.Value == Simulation.Profile.RunTickLimit;
+        public bool AtRunLimit => Simulation.Committed.Tick.Value == Simulation.Scene.Settings.RunTickLimit;
         public bool CaughtUp => Simulation.Committed.Tick.Value >= Core.Scheduling.DueTick(Schedule.World, Schedule.Settings, MasterNow()).Value;
 
         public ValueTask StopForDebt()

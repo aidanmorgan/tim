@@ -69,7 +69,7 @@ The deck is open at its +X end. Two narrow rails under the deck's edges replace 
 
 Positions, all with normal −X, sockets tangent to the dock A post's −X face: `PowerIn` (−1.145, 0.05, 0), `ForwardIn` (−1.145, 0.05, −0.4), `ReturnIn` (−1.145, 0.05, 0.4), `DockAOut` (−1.145, 0.40, −0.4), `DockBOut` (−1.145, 0.40, 0.4). Commands sit low and dock outputs high, as the pusher separates its inputs from its end-switch outputs (`LinearPusherElementDeclaration.cs:42`–`:46`).
 
-**Supply.** The pusher's graph unchanged (`LinearPusherElementDeclaration.cs:51`–`:64`): a powered bus, a motor consumer targeting Prismatic 0, the two command consumers, and two `SupplyContactDescriptor`s with `PrismaticContactControl` Lower and Upper bound to `DockAOut` and `DockBOut`. No node ratings, as the pusher. No stores, no signal nodes, no events.
+**Supply.** The pusher's graph unchanged (`LinearPusherElementDeclaration.cs:51`–`:64`): a powered bus, a motor consumer targeting Prismatic 0, the two command consumers, and two `SupplyContactDescriptor`s bound to `DockAOut` and `DockBOut`, each controlled by the pusher's threshold node at that stop. No node ratings, as the pusher. No stores; the pusher's two threshold nodes and their `LevelChanged` events.
 
 **Presentation.** `PickRadius` 1.6. Body binding `Visual/Deck` → body 1. Parameter bindings: `Visual/Rail_0` and `Visual/Rail_1` each `ScaleX` (1, 1.6) and `LocalX` (0.5, 0); `Visual/DockB` `LocalX` (1, 0.95). `Visual/Indicator` albedo driven by `PresentationDriver.CommittedPrismaticPhase` with the pusher's held, moving and blocked colours (`LinearPusherElementDeclaration.cs:66`–`:74`).
 
@@ -109,7 +109,7 @@ Colours (`DESIGN.md:80`, `:239`): deck Cream `#fff8e9` (part-body cream, owner d
 | Prismatic slider between declared limits | *present* | `PrismaticSliderDescriptor` `MechanicalContractValues.cs:104`; `ISliderElement` `MechanicalContracts.cs:20` | `CuriousContraptions.tests/SliderInstanceTests.cs:61` |
 | Supplied directional drive with speed, acceleration, effort and power bounds | *present* | `PrismaticDriveDescriptor` `MechanicalContractValues.cs:89`; `PrismaticTargetSelection.Directional` `:84` | `CuriousContraptions.tests/DirectionalPrismaticTests.cs:19`, `:53`, `:93`; `LinearPusherTests.cs:52` |
 | Self-lock when unpowered or uncommanded | *present* | `PrismaticInactiveResponse.SelfLock` `MechanicalContractValues.cs:85` | `LinearPusherTests.cs:104`, `:38` |
-| Endpoint contacts as supplied outputs, with next-tick causality | *present* | `PrismaticContactControl` `CuriousContraptions.Abstractions/SignalContactControl.cs:13` | `LinearPusherTests.cs:65`, `:52` |
+| Endpoint contacts as supplied outputs, with next-tick causality | *present* | `SignalThresholdDescriptor` with `CoordinateObservation`; `SignalContactState.Asserted` | `LinearPusherTests.cs:65`, `:52` |
 | Obstruction stops the body and reports Blocked | *present* | `PrismaticDrivePhase.Blocked` `MechanicalContractValues.cs:87` | `LinearPusherTests.cs:125` |
 | Limit and target bound to a parameter | *present* up to 3 m | `MechanicalValue.FromParameter` `MechanicalContractValues.cs:171`; travel rule `CuriousContraptions.Bundle/MechanicalValueDomain.cs:62` (no upper cap) | `LinearPusherTests.cs:228` (0.25 and 3 m) |
 | The same over 3–6 m of travel | *present, untested* | as above | none; first exercised by row F10 |

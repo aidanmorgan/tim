@@ -83,7 +83,7 @@ public readonly record struct WorkshopProposalAdmission(ProjectionEpoch Projecti
         }
 
         var incumbent = current.World.WorldGeneration;
-        if (header.Revision == current.Revision && endpoint.Scene?.Settings != current.Settings)
+        if (header.Revision == current.Revision && !KeepsCadence(current.Settings, endpoint.Scene?.Settings, transition))
             throw new ArgumentException("Schedule proposal changes settings without changing cadence.");
         if (transition == ScheduleTransition.Configure && epoch == incumbent)
         {
@@ -97,6 +97,11 @@ public readonly record struct WorkshopProposalAdmission(ProjectionEpoch Projecti
             throw new ArgumentException("Schedule proposal differs from the installed route.");
         return Cadence;
     }
+
+    /// <summary>At one cadence revision only an authored level install may change a setting, and only the level's own Run length.</summary>
+    private static bool KeepsCadence(WorkshopCadenceSettings current, WorkshopCadenceSettings? proposed, ScheduleTransition transition) =>
+        proposed is { } settings &&
+        (transition == ScheduleTransition.Configure ? settings.SameCadence(current) : settings == current);
 }
 
 public readonly record struct ScheduleControlHeader(

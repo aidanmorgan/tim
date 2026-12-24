@@ -35,7 +35,6 @@ internal sealed class WorkshopGpuDevice(IWorkshopGpuTransport transport, Physics
     // Story 9R.5b: read scratch sized from the admitted world's populations, reallocated only when a world needs more (per Run).
     private ContactTriggerRead[] _triggerScratch = new ContactTriggerRead[4];
     private OrientationSensorRead[] _orientationScratch = new OrientationSensorRead[4];
-    private ContactLoadSensorRead[] _loadScratch = new ContactLoadSensorRead[4];
 
     /// <summary>A cleared span of exactly <paramref name="count"/> rows, growing the owned array only when it is too short.</summary>
     private static Span<T> Scratch<T>(ref T[] array, int count)
@@ -176,21 +175,22 @@ internal sealed class WorkshopGpuDevice(IWorkshopGpuTransport transport, Physics
             if (operation == WorkshopGpuOperation.Advance)
             {
                 if (controls is null) throw new ArgumentException("Advance requires tick controls.");
-                scheduled = network.AdvanceScheduled(new(_committedActivations, _committedTimers, _committedMemory), expectedTick, scene);
+                // D4: the integrity occurrences tick N committed pulse their nodes at tick N + 1, and act on its physics.
+                scheduled = network.AdvanceScheduled(new(_committedActivations, _committedTimers, _committedMemory), expectedTick, scene,
+                    _committedInteractions.IntegrityOccurredIn(new(expectedTick.Value - 1), profile.Substeps));
                 var checkpoint = scheduled.State;
-                var endpoints = FreezeEndpointContacts(supply.Graph, _committedWorld.Span);
-                contactClosed = id => endpoints.TryGetValue(id, out var closed) ? closed :
-                    network.ContactClosed(checkpoint.Activations, checkpoint.Timers, id);
+                contactClosed = id => network.ContactClosed(checkpoint.Activations, checkpoint.Timers, id);
                 inputs = TickControlComposition.Compose(supply.Graph, controls,
                     contactClosed,
                     PhysicsGpuAbi.ReadElectrical(_committedWorld.Span),
                     new PhysicsEnergyStoreRead(PhysicsGpuAbi.ReadEnergyStores(_committedWorld.Span)), supply.Airflow,
                     id => network.MemoryPhase(checkpoint.Activations, id) == SimulationMemoryPhase.On) with
-                { PhysicalRequests = PhysicalRequestComposition.Compose(network, _committedActivations) };
+                { PhysicalRequests = PhysicalRequestComposition.Compose(network, checkpoint.Activations) };
             }
             if(operation==WorkshopGpuOperation.Admit)
             {
-                _triggerScratch = new ContactTriggerRead[4]; _orientationScratch = new OrientationSensorRead[4]; _loadScratch = new ContactLoadSensorRead[4];
+                _triggerScratch = new ContactTriggerRead[4];
+                _orientationScratch = new OrientationSensorRead[4];
                 inputs = new([], [], supply.Graph.NeutralReads()) { Cuts = inputs.Cuts, Guides = inputs.Guides, AdmissionDrivenSurfaces = inputs.AdmissionDrivenSurfaces };
             }
             await EnsureInitialized();
@@ -212,17 +212,17 @@ internal sealed class WorkshopGpuDevice(IWorkshopGpuTransport transport, Physics
             Span<OrientationSensorRead> orientations = Scratch(ref _orientationScratch, orientationCount);
             for (var i = 0; i < orientationCount; i++) orientations[i] = PhysicsGpuAbi.ReadOrientationSensor(bytes.Span, i);
             var sourceRead = PhysicsGpuAbi.ReadElectrical(bytes.Span);
-            // Story 9R.4: every contact-load row's committed phase (tick N) feeds its plate's level; its route closes at tick N+1.
-            var loadCount = PhysicsGpuAbi.ReadContactLoadCount(bytes.Span);
-            Span<ContactLoadSensorRead> loads = Scratch(ref _loadScratch, loadCount);
-            for (var i = 0; i < loadCount; i++) loads[i] = PhysicsGpuAbi.ReadContactLoadSensor(bytes.Span, i);
-            var effectiveSupply = ResolveEffectiveSupply(operation, supply, controls, contactClosed, sourceRead,
-                new PhysicsEnergyStoreRead(PhysicsGpuAbi.ReadEnergyStores(bytes.Span)));
-            var logical = operation == WorkshopGpuOperation.Admit ? new ActivationCheckpoint(network.Clear(), network.ClearTimers(), network.ClearMemory()) :
+            var storeRead = new PhysicsEnergyStoreRead(PhysicsGpuAbi.ReadEnergyStores(bytes.Span));
+            var gasRead = new PhysicsGasRead(PhysicsGpuAbi.ReadGas(bytes.Span));
+            var presentation = PhysicsGpuAbi.ReadPresentation(bytes.Span, inputs, operation == WorkshopGpuOperation.Admit);
+            var effectiveSupply = ResolveEffectiveSupply(operation, supply, controls, contactClosed, sourceRead, storeRead);
+            // Each threshold reads tick N's committed scalar; what its level switches changes at tick N + 1.
+            var observations = ScalarObservations.Read(network.Nodes, new(scene, presentation, sourceRead, storeRead, gasRead,
+                PhysicsGpuAbi.ReadStandingDraws(bytes.Span), new(profile.Substeps * RevoluteRows.SubstepSeconds)));
+            var logical = operation == WorkshopGpuOperation.Admit ? network.Admit(observations) :
                 network.ConsumeScheduled(scheduled ?? throw new InvalidOperationException("Scheduled checkpoint missing."),
-                    triggers[..triggerCount], expectedTick, orientations[..orientationCount], _candidateInteractions.Passages.Fired.AsSpan(), effectiveSupply, loads[..loadCount],
-                    // D4: the integrity occurrences tick N committed pulse their nodes at tick N + 1.
-                    _committedInteractions.IntegrityOccurredIn(new(expectedTick.Value - 1), profile.Substeps));
+                    triggers[..triggerCount], expectedTick, orientations[..orientationCount], _candidateInteractions.Passages.Fired.AsSpan(),
+                    effectiveSupply, observations);
             _candidateActivations = logical.Activations; _candidateTimers = logical.Timers; _candidateMemory = logical.Memory;
             _candidateConstruction = construction; _candidateSupply = supply;
             // Story 9A.23 D9: the contact-work occurrence rows are device-private. They feed only the Impact records and the reservoir
@@ -245,7 +245,7 @@ internal sealed class WorkshopGpuDevice(IWorkshopGpuTransport transport, Physics
             else
             {
                 _candidateEvents = _committedEvents ?? throw new InvalidOperationException("No committed event rows.");
-                var records = _candidateEvents.Stage(expectedTick, _committedSources, sources, logical.Transitions, loads[..loadCount]);
+                var records = _candidateEvents.Stage(expectedTick, _committedSources, sources, logical.Transitions);
                 _outbox.PreparePhysicalCommit(validated.PhysicalRevision, BinaryPrimitives.ReadUInt32LittleEndian(bytes.Span.Slice(PhysicsGpuAbi.HeaderSourceOrdinalOffset)), records);
             }
             transport.PrepareEvents(_outbox.PreparedBatch);
@@ -254,12 +254,12 @@ internal sealed class WorkshopGpuDevice(IWorkshopGpuTransport transport, Physics
                 expectedTick, validated.PhysicalRevision, bodies,
                 Captures: _candidateCaptures, Activations: _candidateActivations, Timers: _candidateTimers,
                 Motion: validated.Motion, ContactWorks: contactWorks.Stores, Electrical: sourceRead, Memory: _candidateMemory,
-                Presentation: PhysicsGpuAbi.ReadPresentation(bytes.Span, inputs, operation == WorkshopGpuOperation.Admit),
+                Presentation: presentation,
                 DriveTargets: PhysicsGpuAbi.ReadDriveTargets(bytes.Span),
-                EnergyStores: new PhysicsEnergyStoreRead(PhysicsGpuAbi.ReadEnergyStores(bytes.Span)),
+                EnergyStores: storeRead,
                 ChamberRegions: new PhysicsChamberRead(PhysicsGpuAbi.ReadChamberRegions(bytes.Span)),
                 FiniteWorkActuators: actuators,
-                GasStores: new PhysicsGasRead(PhysicsGpuAbi.ReadGas(bytes.Span)),
+                GasStores: gasRead,
                 IntegrityObservers: integrity, Airflow: new PhysicsAirflowRead(PhysicsGpuAbi.ReadAirflow(bytes.Span)), CoordinateTravelObservers: coordinateTravel,
                 Residences: PhysicsGpuAbi.ReadResidences(_candidateInteractions));
             _candidateInputs = inputs with { AdmissionDrivenSurfaces = [], PhysicalRequests = [], Cuts = [] };
@@ -300,28 +300,6 @@ internal sealed class WorkshopGpuDevice(IWorkshopGpuTransport transport, Physics
         if (controls is null) throw new InvalidOperationException("Tick controls missing.");
         if (contactClosed is null) throw new InvalidOperationException("Frozen contact predicates missing.");
         return supply.Graph.Resolve(controls, contactClosed, sourceRead, storeRead).Outputs;
-    }
-
-    private static Dictionary<SupplyNodeId, bool> FreezeEndpointContacts(ICompiledSupplyGraph graph, ReadOnlySpan<byte> world)
-    {
-        var contacts = new Dictionary<SupplyNodeId, bool>();
-        var declarations = graph.Nodes.ToArray().Where(node => node.CoordinateContact.HasValue).ToArray();
-        if (declarations.Length == 0) return contacts;
-        var actuators = PhysicsGpuAbi.ReadPresentation(world, PhysicsTickInputs.Admission, admission: true).Actuators.ToArray();
-        foreach (var node in declarations)
-        {
-            var endpoint = node.CoordinateContact!.Value;
-            var actuator = actuators.Single(read => read.Drive == SupplyConsumer.Prismatic(endpoint.Joint));
-            contacts.Add(node.Id, endpoint.Endpoint switch
-            {
-                CuriousContraptions.Abstractions.CoordinateEndpoint.Lower =>
-                    actuator.Coordinate <= actuator.Lower + CuriousContraptions.Abstractions.PhysicalTolerance.ActuatorStopSlopMetres,
-                CuriousContraptions.Abstractions.CoordinateEndpoint.Upper =>
-                    actuator.Coordinate >= actuator.Upper - CuriousContraptions.Abstractions.PhysicalTolerance.ActuatorStopSlopMetres,
-                _ => throw new ArgumentException("Undefined coordinate endpoint.")
-            });
-        }
-        return contacts;
     }
 
     public void Commit(CommandSequence sequence)
@@ -380,7 +358,8 @@ internal sealed class WorkshopGpuDevice(IWorkshopGpuTransport transport, Physics
         _disposed = true;
         DisposeOperationLockIfIdle();
         _committedWorld = default; _candidateWorld = default;
-        _triggerScratch = []; _orientationScratch = []; _loadScratch = [];
+        _triggerScratch = [];
+        _orientationScratch = [];
         _candidateCaptures = default;
         _committedInteractions=PhysicsInteractionSnapshot.Empty; _candidateInteractions=PhysicsInteractionSnapshot.Empty;
         _committedActivations = default; _candidateActivations = default;

@@ -39,9 +39,6 @@ public sealed class SupplyTopology : ISupplyTopology
                 (!route.CarriesLoads || !float.IsFinite(node.StandingDraw.Value) || node.StandingDraw.Value < 0f))
                 throw new ArgumentException("A standing draw requires a consumer and a finite positive power.");
             ValidateLogic(node, route);
-            if (node.CoordinateContact is { } contact &&
-                (!route.CarriesCoordinateContact || contact.Joint.Value == 0 || !ClosedSet.IsDefined(contact.Endpoint)))
-                throw new ArgumentException("A coordinate contact requires a defined endpoint and exact joint.");
         }
         ValidateEdges(nodes, edges, slots);
         ValidateStoreRoutes(nodes, edges, slots);
@@ -87,7 +84,7 @@ public sealed class SupplyTopology : ISupplyTopology
         var consumers = new HashSet<SupplyNodeId>();
         foreach (var edge in edges)
         {
-            if (!slots.TryGetValue(edge.Source, out var from) || !slots.TryGetValue(edge.Target, out var to) || from == to ||
+            if (!slots.TryGetValue(edge.Source, out var from) || !slots.TryGetValue(edge.Target, out var to) ||
                 !seen.Add(edge) || !SupplyNodeRoutes.Connects(nodes[from].Kind, nodes[to].Kind, edge.Input) ||
                 !DeclaredOrdinal(edge, nodes[to]))
                 throw new SupplyTopologyException(SupplyTopologyRefusal.InvalidConnection, "Unsupported or duplicate resolved supply edge.");
@@ -99,17 +96,12 @@ public sealed class SupplyTopology : ISupplyTopology
         foreach (var component in SupplyCycles.Components(predecessors))
             if (SupplyCycles.Cyclic(component, predecessors) && component.Any(slot => !SupplyCycles.Monotone(nodes[slot].Operation)))
             {
-                var loop = component.Select(slot => nodes[slot].Owner).Where(owner => owner.Value != 0).Distinct().OrderBy(owner => owner.Value).ToArray();
-                if (loop.Length > 0)
-                {
-                    const int LoopPartsNamed = 4;
-                    var named = string.Join(", ", loop.Take(LoopPartsNamed).Select(owner => owner.Value));
-                    var rest = loop.Length > LoopPartsNamed ? $" and {loop.Length - LoopPartsNamed} more." : ".";
-                    throw new SupplyTopologyException(SupplyTopologyRefusal.NonmonotoneFeedback,
-                        $"Break the wire loop through parts {named}{rest} This gate's output cannot feed its own inputs.");
-                }
+                const int LoopPartsNamed = 4;
+                var loop = component.Select(slot => nodes[slot].Owner).Distinct().OrderBy(owner => owner.Value).ToArray();
+                var named = string.Join(", ", loop.Take(LoopPartsNamed).Select(owner => owner.Value));
+                var rest = loop.Length > LoopPartsNamed ? $" and {loop.Length - LoopPartsNamed} more." : ".";
                 throw new SupplyTopologyException(SupplyTopologyRefusal.NonmonotoneFeedback,
-                    "Break the wire loop through the nonmonotone supply capability.");
+                    $"Break the wire loop through parts {named}{rest} This gate's output cannot feed its own inputs.");
             }
     }
 
@@ -326,8 +318,6 @@ public sealed class CompiledSupplyGraph : ICompiledSupplyGraph
 
     private static (int, int[], int[]) AdmitContact(SupplyNodeDeclaration node, AdmissionContext context)
     {
-        if (node.CoordinateContact is { } endpoint && !context.Prismatics.ToArray().Any(joint => joint.Id == endpoint.Joint))
-            throw new ArgumentException("A coordinate contact names no admitted joint.");
         if (node.Source != default || !node.Consumers.IsDefaultOrEmpty || !node.Storages.IsDefaultOrEmpty || !node.ContinuousWork.IsDefaultOrEmpty)
             throw new ArgumentException("Electrical contact cannot carry a source or drive consumers.");
         return (-1, [], []);
@@ -422,8 +412,8 @@ public sealed class CompiledSupplyGraph : ICompiledSupplyGraph
     private static int DrivenSlot(int slot, bool supplied) =>
         slot >= 0 && supplied ? slot : throw new ArgumentException("Electrical consumer names no driven joint its node owns.");
 
-    /// <summary>Each edge as an input of its target node. SupplyTopology has already refused an unknown endpoint, a self edge, a
-    /// duplicate and an edge the node rows do not connect.</summary>
+    /// <summary>Each edge as an input of its target node. SupplyTopology has already refused an unknown endpoint, a duplicate
+    /// and an edge the node rows do not connect.</summary>
     private static void AdmitEdges(ReadOnlySpan<SupplyEdge> edges, System.Collections.Generic.Dictionary<SupplyNodeId, int> slots,
         System.Collections.Generic.List<(int Source, SupplyTerminal Input, int Ordinal)>[] inputs)
     {
@@ -557,8 +547,8 @@ public sealed class CompiledSupplyGraph : ICompiledSupplyGraph
     /// <summary>Each node's powered state for the candidate tick: a source by its enable and whether it is charged (Multi-Domain §1,
     /// empty source), a store node by whether its committed store passes the payable test (D1), a contact by its closure and its
     /// PowerIn, and every other node by its rule. Components in evaluation order: every input of a component is settled before it is
-    /// visited. A singleton is evaluated once. A cycle holds only monotone rules, so it settles at its least fixed point from
-    /// unpowered. No previous tick feeds this candidate's solution.</summary>
+    /// visited. A component without a cycle is evaluated once. A cycle, including a node that feeds itself, holds only monotone rules,
+    /// so it settles at its least fixed point from unpowered. No previous tick feeds this candidate's solution.</summary>
     private bool[] Powered(WorkshopTickControls controls, Func<SupplyNodeId,bool> contactClosed, PhysicsElectricalRead electrical,
         PhysicsEnergyStoreRead stores)
     {

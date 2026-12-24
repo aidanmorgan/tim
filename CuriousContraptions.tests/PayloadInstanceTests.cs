@@ -326,6 +326,7 @@ public sealed class PayloadInstanceTests
         ConstructionRecord.AddSettings(builder, CadenceSettingsRecord.CreateCadenceSettingsRecord(builder, (uint)settings.Simulation,
             (uint)settings.Physical, (uint)settings.Animation, (uint)settings.Presentation, settings.PresentationRate.Numerator,
             settings.PresentationRate.Denominator));
+        ConstructionRecord.AddRunLength(builder, settings.RunLength.Seconds);
         ConstructionRecord.AddInstances(builder, instances);
         return SaveFixture.Finish(builder, ConstructionRecord.EndConstructionRecord(builder), 2);
     }
@@ -406,6 +407,7 @@ public sealed class PayloadInstanceTests
         ConstructionRecord.AddSettings(builder, CadenceSettingsRecord.CreateCadenceSettingsRecord(builder, (uint)settings.Simulation,
             (uint)settings.Physical, (uint)settings.Animation, (uint)settings.Presentation, settings.PresentationRate.Numerator,
             settings.PresentationRate.Denominator));
+        ConstructionRecord.AddRunLength(builder, settings.RunLength.Seconds);
         ConstructionRecord.AddInstances(builder, instances);
         return SaveFixture.Finish(builder, ConstructionRecord.EndConstructionRecord(builder), 2);
     }

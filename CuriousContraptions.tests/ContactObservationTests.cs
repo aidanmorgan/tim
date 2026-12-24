@@ -205,7 +205,7 @@ public sealed class ContactObservationTests
                 [new(new PortId("ActivationOut"), new(new("signal"), SignalTerminal.Output))]),
             Mechanical = template.Mechanical! with
             {
-                IntegrityObservers = [new(new(1), new(0), ContactOwnerForm.Body, [], null, MechanicalValue.Fixed(threshold),
+                IntegrityObservers = [new(new(1), new(0), ContactOwnerForm.Body, [], MechanicalValue.Fixed(threshold),
                     MechanicalValue.Fixed(.5f), repeat)]
             }
         };
@@ -360,15 +360,18 @@ public sealed class ContactObservationTests
             broken.Where(record => record.Ordinal == broken[0].Ordinal).Select(record => (record.Count, record.Other)));
     }
 
-    public enum PulseResponse { FirstRead, SecondRead, FirstReadPlusOneSecond, HoldsFromFirstRead }
+    /// <summary>When a consumer answers the pulses. A physical request is spent by the tick that serves it, so
+    /// <see cref="ServedInFirstRead"/> is seen in its target's committed result, never as a latched row.</summary>
+    public enum PulseResponse { FirstRead, SecondRead, FirstReadPlusOneSecond, HoldsFromFirstRead, ServedInFirstRead }
 
     // C6 / D4 (repeat pulses, device, every catalogue activation input). Two Bowling balls fall onto the store-less observer, 0.3 m and
     // 1.0 m, so they strike in different ticks (about 0.25 s and 0.45 s). The observer publishes occurrence 1 for the first ball and 2
     // for the second, and its Integrity node drives one consumer placed well clear of the strike. The device validates every committed
     // read, so 2 s of Advance without a fault shows both pulses pass the read proof through that consumer. Each consumer's first
-    // latched row, at a tick boundary, lands where its declared behaviour puts it: a Lamp, a Latch set and the Fan, Cannon and Wound
-    // Spring requests at the first read (the first occurrence's tick + 1), a Counter of target 2 at the second read, and a 1 s Delay at
-    // the first read + 120 ticks. A Hold Timer (2 s window, rearming, no elapsed signal) latches no row; its window starts counting at
+    // latched row, at a tick boundary, lands where its declared behaviour puts it: a Lamp, a Latch set and the Fan request at the
+    // first read (the first occurrence's tick + 1), a Counter of target 2 at the second read, and a 1 s Delay at
+    // the first read + 120 ticks. The Cannon's and the Wound Spring's requests are served inside the first read, their results committed
+    // with it. A Hold Timer (2 s window, rearming, no elapsed signal) latches no row; its window starts counting at
     // the first read and the busy timer ignores the second pulse, so its start stays put. Failure excluded: a second strike that never
     // pulses, a counter that fires on the first, a timer that restarts on the second pulse, and a pulse proof that faults the Run once a
     // wired observer is struck twice.
@@ -379,8 +382,8 @@ public sealed class ContactObservationTests
     [InlineData("hold_timer", "ActivationIn", PulseResponse.HoldsFromFirstRead)]
     [InlineData("latch", "SetIn", PulseResponse.FirstRead)]
     [InlineData("fan", "ActivationIn", PulseResponse.FirstRead)]
-    [InlineData("cannon", "ActivationIn", PulseResponse.FirstRead)]
-    [InlineData("wound_spring", "ActivationIn", PulseResponse.FirstRead)]
+    [InlineData("cannon", "ActivationIn", PulseResponse.ServedInFirstRead)]
+    [InlineData("wound_spring", "ActivationIn", PulseResponse.ServedInFirstRead)]
     public Task EveryActivationInputAcceptsRepeatedIntegrityPulses(string consumer, string input, PulseResponse expected) =>
         StrikeTwiceInto(consumer, input, expected, together: false);
 
@@ -395,8 +398,8 @@ public sealed class ContactObservationTests
     [InlineData("hold_timer", "ActivationIn", PulseResponse.HoldsFromFirstRead)]
     [InlineData("latch", "SetIn", PulseResponse.FirstRead)]
     [InlineData("fan", "ActivationIn", PulseResponse.FirstRead)]
-    [InlineData("cannon", "ActivationIn", PulseResponse.FirstRead)]
-    [InlineData("wound_spring", "ActivationIn", PulseResponse.FirstRead)]
+    [InlineData("cannon", "ActivationIn", PulseResponse.ServedInFirstRead)]
+    [InlineData("wound_spring", "ActivationIn", PulseResponse.ServedInFirstRead)]
     public Task EveryActivationInputAcceptsTwoIntegrityPulsesInOneRead(string consumer, string input, PulseResponse expected) =>
         StrikeTwiceInto(consumer, input, expected, together: true);
 
@@ -423,6 +426,10 @@ public sealed class ContactObservationTests
         await harness.Run();
         ActivationTimerState Timer(WorkshopRead read) => Enumerable.Range(0, read.Timers.Count).Select(i => read.Timers[i])
             .Single(row => row.Node == SignalTestNodes.Only(read.Activations, new(4)));
+        bool Served(WorkshopRead read) => consumer == "cannon"
+            ? read.FiniteWorkActuators[0].LastResult is not null
+            : Assert.Single(read.Presentation.Retentions.ToArray()).RequestResult is not null;
+        var servedTick = 0;
         var latchedTick = 0; ActivationLatch latched = default;
         var countingTick = 0; ActivationTimerState started = default;
         for (var tick = 1; tick <= 2 * TicksPerSecond; tick++)
@@ -431,6 +438,7 @@ public sealed class ContactObservationTests
             var rows = Enumerable.Range(0, harness.Committed.Activations.Count).Select(i => harness.Committed.Activations[i])
                 .Where(latch => latch.Owner.Value == 4 && latch.Phase == ActivationPhase.Latched).ToArray();
             if (latchedTick == 0 && rows.Length != 0) (latchedTick, latched) = (tick, rows[0]);
+            if (expected == PulseResponse.ServedInFirstRead && servedTick == 0 && Served(harness.Committed)) servedTick = tick;
             if (expected != PulseResponse.HoldsFromFirstRead || countingTick != 0) continue;
             var timer = Timer(harness.Committed);
             if (timer.Phase == ActivationTimerPhase.Counting) (countingTick, started) = (tick, timer);
@@ -449,6 +457,11 @@ public sealed class ContactObservationTests
             Assert.Equal(((int)broken[0].Tick + 1, 2UL * TicksPerSecond), (countingTick, started.DueTick - started.StartedTick));
             Assert.Equal((ActivationTimerPhase.Counting, started.StartedTick), (final.Phase, final.StartedTick));
             Assert.Equal(0, latchedTick);
+            return;
+        }
+        if (expected == PulseResponse.ServedInFirstRead)
+        {
+            Assert.Equal((int)broken[0].Tick + 1, servedTick);
             return;
         }
         var predicted = expected switch
@@ -601,50 +614,36 @@ public sealed class ContactObservationTests
         Assert.Equal((ActivationPhase.Latched, 16u), (counter.Phase, counter.EventOrdinal));
     }
 
-    public enum PulseDateCase { AsRead, BeforeTheFirst }
-
-    // C6 / D4 (blind review F3). The integrity block's node drives a Lamp directly; the network reads occurrences 1, 2 and 3 at ticks
-    // 2, 4 and 6, so the source has three pulses (substeps 8, 16 and 24) and the Lamp latched the first, at substep 8. The checkpoint as
-    // read passes read validation; the same checkpoint with the Lamp's pulse dated substep 4, before the source's first pulse, is
-    // refused. With three pulses the source's count alone would admit a pulse between its first and latest, so the date is what
-    // refuses it. The refusal is observable through the read proof, whose source-latch check also orders an input after the first, so
-    // this case pins the refusal and does not isolate IntegrityCanHaveEmitted's own date check. Failure excluded: a downstream latch
-    // citing an integrity pulse earlier than any the source emitted admitted as lawful.
-    [Theory]
-    [InlineData(PulseDateCase.AsRead, false)]
-    [InlineData(PulseDateCase.BeforeTheFirst, true)]
-    public async Task APulseDatedBeforeTheSourcesFirstIsRefused(PulseDateCase date, bool refused)
+    // C6 / D4. A block struck three times has pulsed at substeps 8, 16 and 24; its latch keeps the first and its memory the latest. The
+    // checkpoint is admitted as produced, and refused when the latest pulse is dated substep 4, before the first. Failure excluded: a
+    // corrupt memory whose next delivery would hand every consumer a pulse older than the strike that broke the block.
+    [Fact]
+    public async Task ASourcesLatestPulseIsNeverOlderThanItsFirst()
     {
         await using var harness = await WorkshopIntegrationHarness.Initialized(WorkshopCadenceSettings.Default());
         var entry = IntegrityBlock();
         using var physics = DeclaredPhysics.Scoped([entry]);
         using var ports = DeclaredPorts.Scoped(TestBundle.Ports.Extend([(new PartId("integrity_block"), entry.Ports)]));
         var construction = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(), new(
-                WorkshopInput.Generic(RuntimeTestServices.Bundle, new("integrity_block"), new(1), 0f, 1f, 0f, 0, 0, 0, 1,
-                    new([new(new("width"), 1), new(new("height"), .4f), new(new("thickness"), 1)])),
-                WorkshopInput.Generic(RuntimeTestServices.Bundle, new("bowling"), new(2), 0f, 3f, 0f, 0, 0, 0, 1),
-                WorkshopInput.Generic(RuntimeTestServices.Bundle, new("lamp"), new(4), 6f, 1f, 0f, 0, 0, 0, 1)),
-            Connections: new(new WorkshopConnection(new(1), new PortId("ActivationOut"), new(4), new PortId("ActivationIn"), WorkshopConnectionDomain.Activation)));
+            WorkshopInput.Generic(RuntimeTestServices.Bundle, new("integrity_block"), new(1), 0f, 1f, 0f, 0, 0, 0, 1,
+                new([new(new("width"), 1), new(new("height"), .4f), new(new("thickness"), 1)])),
+            WorkshopInput.Generic(RuntimeTestServices.Bundle, new("bowling"), new(2), 0f, 3f, 0f, 0, 0, 0, 1)));
         var compiled = CompiledSceneFixture.Compile(construction);
         var (network, scene) = (compiled.Activation, compiled.Physics);
         var observer = construction.Instances.Identities[new(1)].IntegrityObservers[new(1)];
-        var node = construction.Instances.Identities[new(1)].Signals[new("signal")].Node;
-        var ball = new GpuBodyId(2);
         var state = new ActivationCheckpoint(network.Clear(), network.ClearTimers(), network.ClearMemory());
         for (var tick = 2u; tick <= 6u; tick++)
         {
-            IntegrityOccurrenceRead[] reads = tick % 2 == 0 ? [new(observer, ball, tick / 2, 4 * (tick - 1) - 1)] : [];
+            IntegrityOccurrenceRead[] reads = tick % 2 == 0 ? [new(observer, new(2), tick / 2, 4 * (tick - 1) - 1)] : [];
             state = ActivationTestTicks.Advance(network, scene, state, [], new(tick), [], integrity: reads);
             network.ValidateRead(state, new(tick), StepsPerTick, scene);
         }
-        Assert.Equal(3u, network.Memory(state.Memory, node).Count);
-        var latches = Enumerable.Range(0, state.Activations.Count).Select(i => state.Activations[i]).ToArray();
-        var lamp = Array.FindIndex(latches, latch => latch.Owner.Value == 4);
-        Assert.Equal((ActivationPhase.Latched, ActivationOccurrenceKind.Integrity, 8u), (latches[lamp].Phase, latches[lamp].Kind, latches[lamp].EventOrdinal));
-        if (date == PulseDateCase.BeforeTheFirst) latches[lamp] = latches[lamp] with { EventOrdinal = 4 };
-        var checkpoint = state with { Activations = new(latches) };
-        if (refused) Assert.Throws<ArgumentException>(() => network.ValidateRead(checkpoint, new(6), StepsPerTick, scene));
-        else network.ValidateRead(checkpoint, new(6), StepsPerTick, scene);
+        var latest = state.Memory[0];
+        Assert.Equal((3u, 8u, 24u), (latest.Count, state.Activations[0].EventOrdinal, latest.Dispatched.Time.Ordinal));
+        var early = new ActivationTime(4, 0f);
+        var older = latest with { Dispatched = latest.Dispatched with { Time = early, Cause = latest.Dispatched.Cause with { Time = new(3, 0f) } } };
+        Assert.Equal("A source's latest pulse differs from its first.", Assert.Throws<ArgumentException>(() =>
+            network.ValidateRead(state with { Memory = new([older]) }, new(6), StepsPerTick, scene)).Message);
     }
 
     // C6 (node admission). An Integrity node is admitted naming its element's own observer and refused naming an observer the element
@@ -830,9 +829,9 @@ public sealed class ContactObservationTests
     {
         var template = TestBundle.Entry(new("wall"));
         ContactIntegrityDescriptor[] observers = [
-            new(new(1), new(0), ContactOwnerForm.Body, [], null, MechanicalValue.FromParameter("first"), MechanicalValue.Fixed(.1f),
+            new(new(1), new(0), ContactOwnerForm.Body, [], MechanicalValue.FromParameter("first"), MechanicalValue.Fixed(.1f),
                 IntegrityRepeat.EveryStrike),
-            new(new(2), new(0), ContactOwnerForm.Body, [], null, MechanicalValue.FromParameter("second"), MechanicalValue.Fixed(.1f),
+            new(new(2), new(0), ContactOwnerForm.Body, [], MechanicalValue.FromParameter("second"), MechanicalValue.Fixed(.1f),
                 IntegrityRepeat.EveryStrike)];
         var entry = template with
         {
@@ -887,7 +886,7 @@ public sealed class ContactObservationTests
             Events = [new(SimulationEventKind.IntegrityBroken, Integrity: new(1))],
             Mechanical = template.Mechanical! with
             {
-                IntegrityObservers = [new(new(1), new(0), ContactOwnerForm.Body, [], null, MechanicalValue.Fixed(1f),
+                IntegrityObservers = [new(new(1), new(0), ContactOwnerForm.Body, [], MechanicalValue.Fixed(1f),
                     MechanicalValue.Fixed(.1f), repeat)]
             }
         };
@@ -1048,9 +1047,9 @@ public sealed class ContactObservationTests
             ContactRowAdmissionCase.TriggerOnADynamicOwner or ContactRowAdmissionCase.WorkOnADynamicOwner
                 or ContactRowAdmissionCase.LoadRowOnADynamicFrame => () => AdmitOnADynamicOwner(admission),
             ContactRowAdmissionCase.IntegrityRepeatOnce => () =>
-                new ContactIntegrityDeclaration(new(1), new(2), [new(3)], null, 1f, .1f, IntegrityRepeat.Once).Validate(),
+                new ContactIntegrityDeclaration(new(1), new(2), [new(3)], 1f, .1f, IntegrityRepeat.Once).Validate(),
             ContactRowAdmissionCase.IntegrityRepeatUndefined => () =>
-                new ContactIntegrityDeclaration(new(1), new(2), [new(3)], null, 1f, .1f, (IntegrityRepeat)3).Validate(),
+                new ContactIntegrityDeclaration(new(1), new(2), [new(3)], 1f, .1f, (IntegrityRepeat)3).Validate(),
             _ => throw new ArgumentOutOfRangeException(nameof(admission)),
         };
         if (refusal is { } reason) Assert.Equal(reason, Assert.Throws<AdmissionRefusedException>(admit).Reason);
@@ -1059,8 +1058,8 @@ public sealed class ContactObservationTests
 
     public enum ObserverBundleCase
     {
-        StorelessBodyObserver,
-        StorelessSetObserver,
+        BodyObserver,
+        SetObserver,
         EmptySet,
         ForeignCollider,
         RepeatedCollider,
@@ -1074,12 +1073,12 @@ public sealed class ContactObservationTests
 
     // C12 (bundle boundary). A wall element (one body, one collider) declares one integrity observer, or a collider stress
     // concentration; each case is admitted, refused with its typed reason, or refused as out of range or undefined, and the validator
-    // returns its errors rather than throwing. Failure excluded: a store-less observer refused, a malformed owner form or repeat
+    // returns its errors rather than throwing. Failure excluded: a well-formed observer refused, a malformed owner form or repeat
     // admitted or crashing validation, or a concentration below 1 admitted (it would weaken the struck body instead of concentrating
     // stress).
     [Theory]
-    [InlineData(ObserverBundleCase.StorelessBodyObserver, null, null)]
-    [InlineData(ObserverBundleCase.StorelessSetObserver, null, null)]
+    [InlineData(ObserverBundleCase.BodyObserver, null, null)]
+    [InlineData(ObserverBundleCase.SetObserver, null, null)]
     [InlineData(ObserverBundleCase.EmptySet, BundleErrorCode.AdmissionRefused, AdmissionRefusal.EmptyContactColliderSet)]
     [InlineData(ObserverBundleCase.ForeignCollider, BundleErrorCode.AdmissionRefused, AdmissionRefusal.ContactColliderOutsideOwner)]
     [InlineData(ObserverBundleCase.RepeatedCollider, BundleErrorCode.OutOfRange, null)]
@@ -1093,10 +1092,10 @@ public sealed class ContactObservationTests
     {
         var repeat = admission == ObserverBundleCase.UndefinedRepeat ? (IntegrityRepeat)0 : IntegrityRepeat.Once;
         ContactIntegrityDescriptor Observer(ContactOwnerForm form, params int[] colliders) => new(new(1), new(0), form,
-            [.. colliders.Select(c => new BodyColliderIndex(c))], null, MechanicalValue.Fixed(1f), MechanicalValue.Fixed(.1f), repeat);
+            [.. colliders.Select(c => new BodyColliderIndex(c))], MechanicalValue.Fixed(1f), MechanicalValue.Fixed(.1f), repeat);
         var observer = admission switch
         {
-            ObserverBundleCase.StorelessSetObserver => Observer(ContactOwnerForm.Colliders, 0),
+            ObserverBundleCase.SetObserver => Observer(ContactOwnerForm.Colliders, 0),
             ObserverBundleCase.EmptySet => Observer(ContactOwnerForm.Colliders),
             ObserverBundleCase.ForeignCollider => Observer(ContactOwnerForm.Colliders, 1),
             ObserverBundleCase.RepeatedCollider => Observer(ContactOwnerForm.Colliders, 0, 0),

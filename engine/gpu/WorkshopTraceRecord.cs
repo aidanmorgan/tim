@@ -25,7 +25,7 @@ public static class WorkshopTraceRecord
     public static byte[] Encode(WorkshopTraceSample read, WorkshopGpuProfile profile)
     {
         profile.Validate();
-        if (read.Epoch.Value == 0 || read.Tick.Value > profile.RunTickLimit)
+        if (read.Epoch.Value == 0)
             throw new ArgumentException("Unsupported diagnostic time.");
         read.Bodies.ValidateTime(read.Epoch, read.Tick);
         var b = new byte[ByteLength(read.Bodies.Count, read.Captures.Count)];
@@ -59,10 +59,10 @@ public static class WorkshopTraceRecord
     }
     public static WorkshopTraceSample Decode(ReadOnlySpan<byte> bytes)
     {
-        var profile = ReadProfile(bytes);
+        _ = ReadProfile(bytes); // admits the record's shape and profile
         var epoch = new SimulationEpoch(BinaryPrimitives.ReadUInt64LittleEndian(bytes[16..]));
         var tick = new SimulationTick(BinaryPrimitives.ReadUInt64LittleEndian(bytes[24..]));
-        if (epoch.Value == 0 || tick.Value > profile.RunTickLimit) throw new ArgumentException("Invalid trace time.");
+        if (epoch.Value == 0) throw new ArgumentException("Invalid trace time.");
         var bodies = new PhysicsBodyRead[(int)BinaryPrimitives.ReadUInt32LittleEndian(bytes[36..])];
         var captures = new CaptureLatch[(int)BinaryPrimitives.ReadUInt32LittleEndian(bytes[40..])];
         var offset = HeaderBytes;

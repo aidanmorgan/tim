@@ -448,6 +448,7 @@ public sealed class WorkshopSaveTests
         CuriousContraptions.Wire.ConstructionRecord.AddAtmosphere(builder, (uint)AtmospherePreset.Standard);
         CuriousContraptions.Wire.ConstructionRecord.AddRevision(builder, 1);
         var defCadence = WorkshopCadenceSettings.Default();
+        CuriousContraptions.Wire.ConstructionRecord.AddRunLength(builder, defCadence.RunLength.Seconds);
         CuriousContraptions.Wire.ConstructionRecord.AddSettings(builder, CuriousContraptions.Wire.CadenceSettingsRecord.CreateCadenceSettingsRecord(builder, (uint)defCadence.Simulation, (uint)defCadence.Physical, (uint)defCadence.Animation, (uint)defCadence.Presentation, defCadence.PresentationRate.Numerator, defCadence.PresentationRate.Denominator));
         CuriousContraptions.Wire.ConstructionRecord.AddInstances(builder, instancesOffset);
         var crOffset = CuriousContraptions.Wire.ConstructionRecord.EndConstructionRecord(builder);
@@ -784,6 +785,7 @@ public sealed class WorkshopSaveTests
         CuriousContraptions.Wire.ConstructionRecord.AddAtmosphere(builder, (uint)AtmospherePreset.Standard);
         CuriousContraptions.Wire.ConstructionRecord.AddRevision(builder, save.Construction.Revision.Value);
         var saveCadence = save.Construction.Settings;
+        CuriousContraptions.Wire.ConstructionRecord.AddRunLength(builder, saveCadence.RunLength.Seconds);
         CuriousContraptions.Wire.ConstructionRecord.AddSettings(builder, CuriousContraptions.Wire.CadenceSettingsRecord.CreateCadenceSettingsRecord(builder, (uint)saveCadence.Simulation, (uint)saveCadence.Physical, (uint)saveCadence.Animation, (uint)saveCadence.Presentation, saveCadence.PresentationRate.Numerator, saveCadence.PresentationRate.Denominator));
         CuriousContraptions.Wire.ConstructionRecord.AddInstances(builder, instancesVector);
         CuriousContraptions.Wire.ConstructionRecord.AddConnections(builder, connectionsVector);

@@ -202,7 +202,7 @@ public sealed class SupplyControlPortRouteTests
     }
 
     /// <summary>E1c: each kind admits its own fields (the unmodified scene) and refuses another kind's: a source identity, a logic
-    /// operation, a coordinate contact, a store; a source without its identity, a gate without its operation and a store node without its store are refused alike.</summary>
+    /// operation, a store; a source without its identity, a gate without its operation and a store node without its store are refused alike.</summary>
     [Theory]
     [MemberData(nameof(EntryPoints))]
     public void NodeKindsRefuseAnotherKindsFields(bool compiled)
@@ -218,7 +218,6 @@ public sealed class SupplyControlPortRouteTests
         const string Source = "A source capability requires a unique source.";
         const string Operation = "A logic capability requires a defined operation and two or more declared inputs.";
         const string Store = "A store capability requires a unique energy store.";
-        const string Contact = "A coordinate contact requires a defined endpoint and exact joint.";
         for (var i = 0; i < nodes.Length; i++)
         {
             var node = nodes[i];
@@ -229,8 +228,6 @@ public sealed class SupplyControlPortRouteTests
                 node.Kind == SupplyNodeKind.LogicGate ? (node with { InputCount = 1 }, Operation) : (node with { InputCount = 2 }, Operation),
                 node.Kind == SupplyNodeKind.Store ? (node with { Store = default }, Store) : (node with { Store = new(900) }, Store),
             };
-            if (node.Kind != SupplyNodeKind.Contact)
-                changes.Add((node with { CoordinateContact = new(new(1), CoordinateEndpoint.Lower) }, Contact));
             foreach (var (changed, message) in changes)
             {
                 var declared = (SupplyNodeDeclaration[])nodes.Clone();

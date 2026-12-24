@@ -39,7 +39,7 @@ public static class PuzzleCatalogue
         var puzzle = new WorkshopPuzzle(definition.Entry.Id, WorkshopPlacementMode.Manual, precision, definition.CarriedInventory(), definition.CreateGoal(identities),
             definition.Primary, definition.Target, definition.Placement,
             InteractionTarget: interactionBody);
-        var construction = new WorkshopConstruction(revision, settings, new(instances.ToArray()), puzzle);
+        var construction = new WorkshopConstruction(revision, settings with { RunLength = definition.RunLength }, new(instances.ToArray()), puzzle);
         construction.Validate(supply, bundle, definition);
         return construction;
     }
@@ -105,6 +105,7 @@ public static class PuzzleCatalogue
         var goal = puzzle.Goal.ValidateRoute();
         if (puzzle.Id != definition.Entry.Id || puzzle.Placement != WorkshopPlacementMode.Manual ||
             puzzle.Inventory != definition.CarriedInventory() ||
+            construction.Settings.RunLength != definition.RunLength ||
             puzzle.PrimaryAssistance != definition.Primary || puzzle.TargetAssistance != definition.Target ||
             puzzle.PlacementAssistance != definition.Placement ||
             (!definition.ConnectionsAllowed && construction.Connections.Count != 0))

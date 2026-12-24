@@ -198,8 +198,7 @@ public sealed class StateLatchTests(NativeSceneFixture godot)
         Assert.Equal(ActivationNodeKind.Level, nodes.Single(node => node.Owner == lamp.Id).Kind);
         Assert.Equal(ActivationNodeKind.StickyFirstInput, nodes.Single(node => node.Owner == sticky.Id).Kind);
         var state = new ActivationCheckpoint(network.Clear(), network.ClearTimers(), network.ClearMemory());
-        var batteryNode = construction.Instances.Identities[battery.Id].Supply.Values.First().Node;
-        var electrical = new SupplyOutputRead([new(batteryNode, true, true)]);
+        var electrical = ActivationTestTicks.Supply(network, powered: true);
         bool Lit(GpuBodyId owner)
         {
             for (var i = 0; i < state.Activations.Count; i++) if (state.Activations[i].Owner == owner) return state.Activations[i].Phase == ActivationPhase.Latched;
@@ -255,8 +254,7 @@ public sealed class StateLatchTests(NativeSceneFixture godot)
         Assert.Equal(2, network.Edges.ToArray().Count(edge => edge.Target == construction.Instances.Identities[latch.Id].Signals[new("signal")].Node));
 
         var transitions = new List<(ulong Tick, ActivationTransition Transition)>();
-        var batteryNode = construction.Instances.Identities[battery.Id].Supply.Values.First().Node;
-        var phases = Run(network, batteryNode, 600, transitions);
+        var phases = Run(network, 600, transitions);
 
         Assert.All(phases.Take(119), phase => Assert.Equal(SimulationMemoryPhase.Off, phase));
         Assert.All(phases.Skip(119).Take(60), phase => Assert.Equal(SimulationMemoryPhase.On, phase)); // ticks 120..179 held without input
@@ -287,14 +285,13 @@ public sealed class StateLatchTests(NativeSceneFixture godot)
         var construction = new WorkshopConstruction(new(1), WorkshopCadenceSettings.Default(), new(clock, latch, battery),
             Connections: new(Power(battery.Id, clock.Id), Signal(clock.Id, latch.Id, new PortId("SetIn")), Signal(clock.Id, latch.Id, new PortId("ResetIn"))));
         construction.Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle);
-        var batteryNode = construction.Instances.Identities[battery.Id].Supply.Values.First().Node;
-        var phases = Run(WorkshopActivationCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction), batteryNode, 480, []);
+        var phases = Run(WorkshopActivationCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction), 480, []);
         Assert.All(phases, phase => Assert.Equal(SimulationMemoryPhase.Off, phase));
 
         // Control: the same source on SetIn alone turns the latch On at its first pulse.
         var control = construction with { Connections = new(Power(battery.Id, clock.Id), Signal(clock.Id, latch.Id, new PortId("SetIn"))) };
         var transitions = new List<(ulong Tick, ActivationTransition Transition)>();
-        var controlPhases = Run(WorkshopActivationCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, control), batteryNode, 480, transitions);
+        var controlPhases = Run(WorkshopActivationCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, control), 480, transitions);
         Assert.Equal(SimulationMemoryPhase.Off, controlPhases[118]);
         Assert.Equal(SimulationMemoryPhase.On, controlPhases[119]);
         Assert.Equal(SimulationMemoryPhase.On, controlPhases[479]);
@@ -488,8 +485,7 @@ public sealed class StateLatchTests(NativeSceneFixture godot)
                 Signal(clock.Id, counter.Id, new PortId("ActivationIn"))));
         var network = WorkshopActivationCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction);
         var state = new ActivationCheckpoint(network.Clear(), network.ClearTimers(), network.ClearMemory());
-        var batteryNode = construction.Instances.Identities[battery.Id].Supply.Values.First().Node;
-        var electrical = new SupplyOutputRead([new(batteryNode, true, true)]);
+        var electrical = ActivationTestTicks.Supply(network, powered: true);
         var latchContact = construction.Instances.Identities[latch.Id].Supply.Values.First().Node;
         var counterContact = construction.Instances.Identities[counter.Id].Supply.Values.First().Node;
         var clockContact = construction.Instances.Identities[clock.Id].Supply.Values.First().Node;
@@ -561,12 +557,12 @@ public sealed class StateLatchTests(NativeSceneFixture godot)
         Assert.Equal(expected.Instances.Single(instance => instance.PartId == new PartId("latch")), latch);
     }
 
-    private static SimulationMemoryPhase[] Run(IActivationProgram network, SupplyNodeId battery, int ticks,
+    private static SimulationMemoryPhase[] Run(IActivationProgram network, int ticks,
         List<(ulong Tick, ActivationTransition Transition)> transitions)
     {
         var latchOwner = network.Nodes.ToArray().Single(node => node.Kind == ActivationNodeKind.Memory).Owner;
         var state = new ActivationCheckpoint(network.Clear(), network.ClearTimers(), network.ClearMemory());
-        var electrical = new SupplyOutputRead([new(battery, true, true)]);
+        var electrical = ActivationTestTicks.Supply(network, powered: true);
         var phases = new SimulationMemoryPhase[ticks];
         for (var tick = 1; tick <= ticks; tick++)
         {

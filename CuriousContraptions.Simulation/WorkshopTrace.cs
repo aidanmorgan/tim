@@ -11,7 +11,6 @@ internal sealed class WorkshopTrace : IWorkshopTrace
 {
     public IWorkshopDiagnostics Diagnostics { get; }
     public WorkshopTrace(IWorkshopDiagnostics? diagnostics = null) => Diagnostics = diagnostics ?? new WorkshopDiagnostics();
-    private const int Capacity = 7201;
     private const int ChunkRecords = 128;
     #if PLAYTEST
     private byte[] _records = new byte[16 * 1024];
@@ -42,8 +41,7 @@ internal sealed class WorkshopTrace : IWorkshopTrace
             if (construction.Settings.Simulation != profile.Cadence ||
                 construction.Settings.Physical != profile.Physical)
                 throw new ArgumentException("Trace construction and physical cadence differ.");
-            var expectedCount = checked((int)profile.RunTickLimit + 1);
-            if (expectedCount > Capacity) throw new ArgumentException("Trace profile exceeds its reservation.");
+            var expectedCount = checked((int)construction.Settings.RunTickLimit + 1);
             #if PLAYTEST
             var records = new byte[16 * 1024];
             var recordEnds = new int[32];
@@ -87,7 +85,7 @@ internal sealed class WorkshopTrace : IWorkshopTrace
             var first = _count == 0 ? 0 : _recordEnds[_count - 1];
             var end = checked(first + record.Length);
             var records = Expanded(_records, end, Array.MaxLength);
-            var ends = Expanded(_recordEnds, _count + 1, Capacity);
+            var ends = Expanded(_recordEnds, _count + 1, _expectedCount);
             record.CopyTo(records, first);
             ends[_count] = end;
             _records = records; _recordEnds = ends;
@@ -115,7 +113,7 @@ internal sealed class WorkshopTrace : IWorkshopTrace
         { _timingValid = false; return; }
         try
         {
-            _durations = Expanded(_durations, _durationCount + 1, Capacity - 1);
+            _durations = Expanded(_durations, _durationCount + 1, _expectedCount - 1);
             _durations[_durationCount++] = milliseconds;
         }
         catch (Exception error) when (error is OverflowException or OutOfMemoryException)

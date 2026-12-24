@@ -36,7 +36,9 @@ public enum PresentationDriver : byte
     CommittedStoredFraction,
     CommittedFiniteWorkState,
     CommittedGasRadius,
-    CommittedFlowSpeed
+    CommittedFlowSpeed,
+    /// <summary>Whether the named supply contact is closed, whatever supply reaches it.</summary>
+    CommittedContactClosed
 }
 
 public enum PresentationValueMapping : byte { Identity = 1, SineCyclesToUnit = 2, StateValues = 3, ClampToEndpoints = 4 }
@@ -146,7 +148,7 @@ public enum PresentationReference : ushort
 {
     None = 0, Signal = 1, Socket = 2, Source = 4, Guide = 8, Surface = 16, Airflow = 32,
     GasShape = 64, Integrity = 128, Work = 256, Store = 512, Retention = 1024,
-    Transmission = 2048
+    Transmission = 2048, Contact = 4096
 }
 
 public enum PresentationActuator : byte { None, JointDrive, RevoluteAngle, PrismaticDrive }
@@ -207,7 +209,7 @@ public static class PresentationDriverRules
             [PresentationDriver.CommittedSupply] = Level(PresentationReference.Source),
             [PresentationDriver.CommittedCharge] = Level(PresentationReference.Source),
             [PresentationDriver.CommittedActuatorDrive] = Level(PresentationReference.None, actuator: PresentationActuator.JointDrive),
-            [PresentationDriver.CommittedContactLoadPhase] = Discrete(PresentationStatePayload.ThreeState, PresentationReference.Signal, SignalNodeKind.ContactLoad),
+            [PresentationDriver.CommittedContactLoadPhase] = Discrete(PresentationStatePayload.ThreeState, PresentationReference.Signal, SignalNodeKind.Threshold),
             [PresentationDriver.CommittedActuatorState] = Discrete(PresentationStatePayload.ThreeState, PresentationReference.None, actuator: PresentationActuator.JointDrive),
             [PresentationDriver.CommittedTimerRemaining] = NormalizedPhysical(PresentationReference.Signal, SignalNodeKind.Timer),
             [PresentationDriver.CommittedTimerActive] = Level(PresentationReference.Signal, SignalNodeKind.Timer),
@@ -222,7 +224,8 @@ public static class PresentationDriverRules
             [PresentationDriver.CommittedStoredFraction] = NormalizedPhysical(PresentationReference.Store),
             [PresentationDriver.CommittedFiniteWorkState] = Discrete(PresentationStatePayload.FiniteWork, PresentationReference.Work),
             [PresentationDriver.CommittedGasRadius] = Physical(PresentationReference.GasShape),
-            [PresentationDriver.CommittedFlowSpeed] = Physical(PresentationReference.Airflow)
+            [PresentationDriver.CommittedFlowSpeed] = Physical(PresentationReference.Airflow),
+            [PresentationDriver.CommittedContactClosed] = Level(PresentationReference.Contact)
         }.ToFrozenDictionary();
 
     internal static readonly FrozenDictionary<SimulationEventKind, PresentationReference> EventReferences =

@@ -83,13 +83,14 @@ public static class WorkshopCadenceWire
         BinaryPrimitives.WriteUInt32LittleEndian(destination[12..], (uint)settings.Presentation);
         BinaryPrimitives.WriteUInt32LittleEndian(destination[16..], settings.PresentationRate.Numerator);
         BinaryPrimitives.WriteUInt32LittleEndian(destination[20..], settings.PresentationRate.Denominator);
+        BinaryPrimitives.WriteSingleLittleEndian(destination[24..], settings.RunLength.Seconds);
     }
 
-    /// <summary>Six u32 fields and 8 zero padding bytes (one bundle, one schema). Enum ranges and the canonical
-    /// ratio are checked by <see cref="WorkshopCadenceSettings.Validate"/>.</summary>
+    /// <summary>Six u32 fields, the f32 Run length and 4 zero padding bytes (one bundle, one schema). Enum ranges, the canonical
+    /// ratio and the Run length are checked by <see cref="WorkshopCadenceSettings.Validate"/>.</summary>
     public static WorkshopCadenceSettings Read(ReadOnlySpan<byte> source)
     {
-        if (source.Length != ByteLength || BinaryPrimitives.ReadUInt64LittleEndian(source[24..]) != 0)
+        if (source.Length != ByteLength || BinaryPrimitives.ReadUInt32LittleEndian(source[28..]) != 0)
             throw new ArgumentException("Unsupported settings shape.");
         var settings = new WorkshopCadenceSettings(
             (SimulationCadence)BinaryPrimitives.ReadUInt32LittleEndian(source),
@@ -97,7 +98,8 @@ public static class WorkshopCadenceWire
             (AnimationCadence)BinaryPrimitives.ReadUInt32LittleEndian(source[8..]),
             (PresentationCadence)BinaryPrimitives.ReadUInt32LittleEndian(source[12..]),
             new(BinaryPrimitives.ReadUInt32LittleEndian(source[16..]),
-                BinaryPrimitives.ReadUInt32LittleEndian(source[20..])));
+                BinaryPrimitives.ReadUInt32LittleEndian(source[20..])),
+            new(BinaryPrimitives.ReadSingleLittleEndian(source[24..])));
         settings.Validate();
         return settings;
     }

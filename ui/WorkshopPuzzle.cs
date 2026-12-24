@@ -31,7 +31,8 @@ public partial class Workshop
             var candidate = id.IsAuthored
                 ? PuzzleCatalogue.Create(_core.Supply, _bundle, id, World.Construction.Revision, World.Construction.Settings,
                     _nextId, new(PrecisionInput(_precision.Value) / 100f))
-                : new WorkshopConstruction(World.Construction.Revision, World.Construction.Settings, WorkshopInstances.Empty);
+                : new WorkshopConstruction(World.Construction.Revision, World.Construction.Settings with { RunLength = RunLength.Default },
+                    WorkshopInstances.Empty);
             if (!await SubmitConstruction(candidate))
             {
                 if (!_workshopUiRemoved) _picker.Select(CurrentPuzzleIndex);
