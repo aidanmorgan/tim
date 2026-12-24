@@ -48,7 +48,7 @@ async function boot(scenario: Scenario, { mark = 'A', site = mark, silence, rest
     const raise = (name: string, event: PageEvent) => { for (const listener of [...listeners.get(name) ?? []]) listener(event); };
     const controller = { scriptURL: scenario === Scenario.WrongController ? 'https://game.test/wrong.js' : 'https://game.test/workshop-isolation-worker.js', addEventListener() {},
         postMessage(_request: unknown, ports: { peer: { onmessage?: (event: { data: unknown }) => void } }[]) {
-            queueMicrotask(() => ports[0].peer.onmessage?.({ data: { policyReady: true } }));
+            queueMicrotask(() => ports[0].peer.onmessage?.({ data: { policyReady: true, takesOver: false } }));
         } };
     class Port { onmessage?: (event: { data: unknown }) => void; close() {} }
     const context = vm.createContext({
@@ -59,7 +59,7 @@ async function boot(scenario: Scenario, { mark = 'A', site = mark, silence, rest
         location: { search: '', reload() { reloads++; resolveDone(); } },
         sessionStorage: { getItem: () => restarted ? JSON.stringify({ startedAt: 1, lastNavigation: 1, isolationReload: false, workerReload: false, workerChange: false, newBuildRestart: true }) : null, setItem() {}, removeItem() {} },
         isSecureContext: true, crossOriginIsolated: true,
-        navigator: { locks: { request: async (_name: string, _options: object, held: () => Promise<never>) => held() }, serviceWorker: { controller, addEventListener() {}, removeEventListener() {}, register: async () => ({
+        navigator: { serviceWorker: { controller, addEventListener() {}, removeEventListener() {}, register: async () => ({
             scope: 'https://game.test/', update: async () => {}, installing: null, active: controller, waiting: scenario === Scenario.Waiting ? controller : null }) } },
         MessageChannel: class { port1 = new Port(); port2 = { peer: this.port1, close() {} }; },
         setTimeout: (callback: () => void) => timers.push(callback), clearTimeout() {},

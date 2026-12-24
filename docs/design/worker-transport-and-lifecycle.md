@@ -75,7 +75,9 @@ Two cases leave the loading screen up without a reason, and both are accepted:
 - The isolation worker checks every file with the site before it is used. An unchanged file costs a short answer.
 - Each publish marks its page. When everything has loaded, and when a start fails, the page asks the site for the current mark. If it has changed, the page starts again once and says "A new version of the game has been published: loading it".
 - The site can serve files of both builds for some minutes. The page asks the player to wait a minute and reload, with a Reload button, when the restarted game finds yet another mark, or when a file does not arrive or does not fit in a restarted game or within half an hour of publishing. Any other reason shows as it is, because it tells the player what to do. The page never loops. A loaded game waits at most five seconds for the site's answer and then starts.
-- A changed isolation worker takes over when the starting page asks it to, and that page then loads itself again, once in a start. While a second game window is open the worker waits, and the new window says that the others must be closed first. A page that holds no `workshop-page` lock cannot ask, so the worker takes over and loads it again itself.
+- A changed isolation worker waits until a starting page asks it to take over. That page then loads itself again, once in a start. While a second game window is open the worker goes on waiting, and the new window says that the others must be closed first.
+- If the site still delivers the isolation worker of the previous version, the page refuses it and says so: wait a minute, then reload. Each start first asks the site for its present worker, so that reload does not meet the old one again.
+- Each planned reload leaves a marker, so that a start spends each kind only once. A marker counts only when the page opens within three seconds of it, measured to the page's navigation start. An older one belongs to a start that has ended.
 
 | Command | Building | Running | Paused | Completed | Faulted |
 | :--- | :--- | :--- | :--- | :--- | :--- |

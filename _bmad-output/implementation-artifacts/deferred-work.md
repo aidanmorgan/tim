@@ -1003,5 +1003,5 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **source_spec:** `_bmad-output/implementation-artifacts/spec-live-load-repair.md` (C2; run log E5).
 - **summary:** Measure a wider exchange, up to 63.2 µs, on a slow computer: about 95 of 1,400 µs left would be used, and slower computers could start. Today a device that never completes an exchange within `WorkshopClockDerivation.MaximumBracketNanoseconds` (31.6 µs) waits at "Starting the workshop".
 - **rationale:** the bound feeds the declared timestamp uncertainty, which counts six times in the 2 ms mapping limit, so it needs its own measurement and its own change.
-- **destination:** its own later clock slice; no owner yet.
+- **destination:** its own later clock slice. Owner: startup lane, after the live fixes.
 - **status:** open.

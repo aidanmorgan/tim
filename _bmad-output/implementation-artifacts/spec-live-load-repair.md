@@ -23,9 +23,9 @@ baseline_revision: '05d73c1a (first publication of this fix, on origin/main)'
 | L5 | A clock worker that fails, before or during its answers, still shows its reason | `worker-load-failure`, `workshop-observation` |
 | L6 | A failed download, worker or engine start shows its reason | `workshop-bootstrap`, `worker-load-failure`; Chrome with blocked files |
 | L7 | A hard reload uses the one planned reload; if it is spent, the page says why; an earlier start's reload never counts | `workshop-isolation` harness; Chrome Shift+Reload |
-| L8 | A player who returns after a deployment gets the new build, also with the old worker and old pages in the browser | `isolation-worker`, `workshop-isolation` harnesses; Chrome with two builds swapped on a server that caches like Pages |
+| L8 | A player who returns after a deployment gets the new build. Once, a player whose browser still holds the page of a build before this change closes all game tabs or presses Shift+Reload | `isolation-worker`, `workshop-isolation` harnesses; Chrome with two builds swapped on a server that caches like Pages |
 | L9 | A deployment during a start restarts it once with the new build and says so; a second mismatch asks for a reload in plain words; no loop | `workshop-bootstrap`, `workshop-isolation`; Chrome swap during the download |
-| L10 | A changed worker never ends a game that is being played, and a page that lets one take over always loads again, once | `isolation-worker`, `workshop-isolation` harnesses; Chrome with two windows, a reload during play and Shift+Reload |
+| L10 | A changed worker never ends a game that is being played: it takes over only when a starting page asks, and that page always loads again, once. A worker of the previous version is refused with the advice to wait and reload | `isolation-worker`, `workshop-isolation` harnesses; Chrome with two windows, a reload during play, Shift+Reload and one old edge file |
 | L11 | A page without a build mark cannot be deployed | The publish refuses it, and the "Check static deployment" step looks for the mark |
 | L12 | A clock worker that answers slowly after each pause still lets the game start, and one that fails is still heard | `workshop-clock-ring`, `workshop-observation` harnesses |
 | L13 | On a busy computer a check of the browser clock never holds the game up | `native-clock` harness |

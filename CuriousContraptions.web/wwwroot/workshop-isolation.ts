@@ -1,6 +1,6 @@
 // The policy handshake is structural: one bundle ships the page and its worker, and the browser re-fetches the worker script on
-// every update (updateViaCache 'none'). Another deploy's changed worker takes over and loads this window again, or is refused below
-// while another game window is open. A controller answering in any other shape is refused by the handshake.
+// every update (updateViaCache 'none'). Another deploy's changed worker takes over when this page asks it, and the page loads itself
+// again; beside another game window it is refused below. A controller answering in any other shape is refused by the handshake.
 enum Phase { waiting, booting, qualified, failed }
 // What the loading screen says is happening. A start has no time limit: a slow one is explained, and only a reported failure ends it.
 export const enum LoadingStage { Preparing, PreparingWithReload, Reloaded, DownloadingGame, LoadingEngine, UnpackingParts, DownloadingSimulation, StartingWorkshop, NewBuild }
@@ -11,6 +11,7 @@ export type ShowStage = (stage: LoadingStage, done?: number, total?: number) => 
 const scope = new URL('./', document.baseURI);
 const script = new URL('workshop-isolation-worker.js', scope);
 const waitingUpdateMessage = 'A waiting isolation policy requires closing all game tabs and windows, including this one, then reopening the game.';
+const previousVersionMessage = 'The site is still delivering parts of the previous version of the game. Wait a minute, then reload the page.';
 const unsupportedPolicyMessage = 'Unsupported Workshop isolation policy.';
 const markerKey = 'workshop-start:' + scope.pathname;
 // The start that this page belongs to, kept across its reloads. Each kind of reload can be spent once; a new start has them all.
@@ -124,19 +125,16 @@ function reached(worker: ServiceWorker, ...states: ServiceWorkerState[]) {
 async function admitChangedWorker(attempt: StartAttempt, changed: ServiceWorker | null) {
     // The site can serve two workers by turns for some minutes. A start follows one change; another waits for a later start.
     if (!changed || attempt.workerChange) return false;
-    const answer = await Promise.race([ask(changed), reached(changed, 'redundant')]);
-    if (!answer) return false; // a newer worker has replaced it, and the present one still serves
-    if (!('takesOver' in answer) || answer.takesOver !== true) throw new Error(waitingUpdateMessage);
-    reportStage(LoadingStage.NewBuild);
-    await reached(changed, 'activated', 'redundant');
+    // The browser can stop the worker after it has taken over and before it answers: then only its state tells.
+    const answer = await Promise.race([ask(changed), reached(changed, 'activated', 'redundant')]);
+    if (answer) {
+        if (!('takesOver' in answer)) throw new Error(previousVersionMessage);
+        if (answer.takesOver !== true) throw new Error(waitingUpdateMessage);
+        reportStage(LoadingStage.NewBuild);
+        await reached(changed, 'activated', 'redundant');
+    } else if (changed.state === 'redundant') return false; // a newer worker has replaced it, and the present one still serves
     reload({ ...attempt, workerChange: true });
     return true;
-}
-/** Held until the page closes. It tells a changed worker that this page asks it to take over and loads itself again. */
-function holdPageLock() {
-    return new Promise<void>((held, refused) => {
-        navigator.locks.request('workshop-page:' + scope.pathname, { mode: 'shared' }, () => { held(); return new Promise<never>(() => {}); }).catch(refused);
-    });
 }
 function reload(attempt: StartAttempt) {
     sessionStorage.setItem(markerKey, JSON.stringify({ ...attempt, lastNavigation: navigationTime() }));
@@ -196,20 +194,19 @@ export async function prepareIsolation(displayFailure: (error: unknown) => void,
         reportStage(restarted || attempt.workerChange ? LoadingStage.NewBuild : attempt.isolationReload || attempt.workerReload ? LoadingStage.Reloaded
             : globalThis.crossOriginIsolated ? LoadingStage.Preparing : LoadingStage.PreparingWithReload);
         navigator.serviceWorker.addEventListener('controllerchange', changedController);
-        await bounded(holdPageLock());
         const registration = await bounded(navigator.serviceWorker.register(script.href,
             { scope: scope.href, updateViaCache: 'none' }));
         if (registration.scope !== scope.href) throw new Error('Unsupported isolation registration scope.');
-        if (registration.active && await bounded(admitChangedWorker(attempt, registration.waiting))) return false;
+        // First the site's present worker, so that one which has waited since an earlier visit is asked only if it is still that one.
+        const returning = !!registration.active;
+        if (returning) await bounded(registration.update());
+        const installing = registration.installing;
+        await bounded(waitForInstall(installing));
+        if (returning && await bounded(admitChangedWorker(attempt, installing ?? registration.waiting))) return false;
         // A hard reload (Shift+Reload) loads the page without its worker. That worker is already active and claims no page
         // again, so only an ordinary reload brings it back.
         if (!navigator.serviceWorker.controller && registration.active?.state === 'activated')
             return reloadOnce(attempt, 'workerReload', 'Unsupported: this page was loaded without its isolation worker. Reload the page in the ordinary way.');
-        const updating = navigator.serviceWorker.controller !== null;
-        if (updating) await bounded(registration.update());
-        const installing = registration.installing;
-        await bounded(waitForInstall(installing));
-        if (updating && await bounded(admitChangedWorker(attempt, installing ?? registration.waiting))) return false;
         controller = await bounded(waitForController());
         if (controller.scriptURL !== script.href)
             throw new Error('An unexpected service worker controls this game. Close all game tabs and windows, including this one, then reopen the game.');

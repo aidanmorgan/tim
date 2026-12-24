@@ -8,9 +8,10 @@ import { LoadingStage, NewBuild } from '../../CuriousContraptions.web/wwwroot/wo
 const source = readFileSync(new URL('../../CuriousContraptions.web/wwwroot/workshop-isolation.js', import.meta.url), 'utf8');
 type IsolationApi = typeof import('../../CuriousContraptions.web/wwwroot/workshop-isolation.js');
 interface Port { close(): void; onmessage?: ((event: { data: unknown }) => void) | null; }
-/** What a changed worker does when it is asked: it takes over and activates, takes over and is then replaced, must wait, or is replaced before it answers. */
-enum Changed { TakesOver, ReplacedAfterwards, Waits, Replaced }
-interface Options { isolated?: boolean; heldRegistration?: boolean; storage?: Map<string, string>; origin?: number; reply?: unknown; waiting?: Changed; installing?: Changed; wrongController?: boolean; waitingOnReply?: boolean; initiallyControlled?: boolean; hardReload?: boolean; serviceWorkers?: boolean; site?: Site; }
+/** What a changed worker does when it is asked: it takes over and activates, takes over and is then replaced, takes over and is stopped before it
+ * answers, must wait, is replaced before it answers, or answers as the worker of the previous version does. */
+enum Changed { TakesOver, ReplacedAfterwards, StoppedAfterwards, Waits, Replaced, PreviousVersion }
+interface Options { isolated?: boolean; heldRegistration?: boolean; storage?: Map<string, string>; origin?: number; reply?: unknown; waiting?: Changed; installing?: Changed; published?: Changed; wrongController?: boolean; waitingOnReply?: boolean; initiallyControlled?: boolean; hardReload?: boolean; serviceWorkers?: boolean; site?: Site; }
 type Site = (signal?: AbortSignal) => { ok: boolean; page: string } | Promise<never>;
 const page = (build: string) => `<head>\n    <meta name="build" content="${build}">\n</head>`;
 const changedWorker = (changed: Changed | undefined) => {
@@ -21,6 +22,8 @@ const changedWorker = (changed: Changed | undefined) => {
         postMessage(_request: unknown, ports: { peer: Port }[]) {
             const become = (state: string) => setImmediate(() => { worker.state = state; for (const callback of [...listeners]) callback(); });
             if (changed === Changed.Replaced) { become('redundant'); return; }
+            if (changed === Changed.StoppedAfterwards) { become('activated'); return; }
+            if (changed === Changed.PreviousVersion) { queueMicrotask(() => ports[0].peer.onmessage?.({ data: { policyReady: true } })); return; }
             queueMicrotask(() => ports[0].peer.onmessage?.({ data: { policyReady: true, takesOver: changed !== Changed.Waits } }));
             if (changed !== Changed.Waits) become(changed === Changed.TakesOver ? 'activated' : 'redundant');
         } };
@@ -28,13 +31,14 @@ const changedWorker = (changed: Changed | undefined) => {
 };
 
 async function harness({ isolated = true, heldRegistration = false, storage = new Map(), origin = 100000,
-    reply = { policyReady: true }, waiting = undefined, installing = undefined, wrongController = false, waitingOnReply = false, initiallyControlled = true, hardReload = false, serviceWorkers = true,
+    reply = { policyReady: true }, waiting = undefined, installing = undefined, published = undefined, wrongController = false, waitingOnReply = false, initiallyControlled = true, hardReload = false, serviceWorkers = true,
     site = () => ({ ok: true, page: page('A') }) }: Options = {}) {
     let elapsed = 0, nextTimer = 0, reloads = 0;
     const stages: LoadingStage[] = [];
     let admitRegistration = () => {}, refuseRegistration: (error: Error) => void = () => {};
     const registrationHeld = new Promise<void>((resolve, reject) => { admitRegistration = resolve; refuseRegistration = reject; });
-    const registration = { scope: 'https://example.test/tim/', update: async () => {}, installing: changedWorker(installing), waiting: changedWorker(waiting),
+    const registration = { scope: 'https://example.test/tim/', installing: changedWorker(installing), waiting: changedWorker(waiting),
+        update: async () => { if (published !== undefined) registration.waiting = changedWorker(published); },
         active: initiallyControlled ? { state: 'activated' } : undefined };
     const timers = new Map<number, () => void>(), listeners = new Map<string, Set<() => void>>(), failures: Error[] = [];
     const controller = {
@@ -55,7 +59,7 @@ async function harness({ isolated = true, heldRegistration = false, storage = ne
     const context = vm.createContext({
         URL, Map, Promise, Error, Array, Number, Math, JSON,
         document: { baseURI: 'https://example.test/tim/', querySelector: () => ({ content: 'A' }) },
-        navigator: { serviceWorker: serviceWorkers ? serviceWorker : undefined, locks: { request: async (_name: string, _options: object, held: () => Promise<never>) => held() } },
+        navigator: { serviceWorker: serviceWorkers ? serviceWorker : undefined },
         AbortSignal: { timeout: (milliseconds: number) => { assert.ok(milliseconds <= 10_000, 'a player hardly notices the wait'); const limit = new AbortController(); setImmediate(() => limit.abort()); return limit.signal; } },
         fetch: async (_address: string, { signal }: { signal?: AbortSignal }) => { const answer = await site(signal); return { ok: answer.ok, text: async () => answer.page }; },
         isSecureContext: true, crossOriginIsolated: isolated,
@@ -187,7 +191,8 @@ test('a marker that an earlier start left behind takes no reload from a later st
 // Defect: a deployment that changes the worker tells every returning player to close all game windows, or the page waits for ever for the
 // worker to load it again: the browser may stop that worker, and may refuse its navigation. So the page loads itself again.
 const takingOver: [string, Options][] = [['installs while the page starts', { installing: Changed.TakesOver }], ['already waits', { waiting: Changed.TakesOver }],
-    ['begins to wait during the handshake', { waitingOnReply: true }], ['is itself replaced at once', { waiting: Changed.ReplacedAfterwards }], ['waits behind a hard reload', { waiting: Changed.TakesOver, hardReload: true, isolated: false }]];
+    ['begins to wait during the handshake', { waitingOnReply: true }], ['is itself replaced at once', { waiting: Changed.ReplacedAfterwards }], ['waits behind a hard reload', { waiting: Changed.TakesOver, hardReload: true, isolated: false }],
+    ['replaces one of the previous version that waited', { waiting: Changed.PreviousVersion, published: Changed.TakesOver }]];
 for (const [name, options] of takingOver)
     test(`a changed worker that ${name} takes over, and the page says so and loads itself again once`, async () => {
         const storage = new Map(), h = await harness({ ...options, storage }); assert.equal(await h.prepare(), false);
@@ -207,6 +212,17 @@ test('a start follows one changed worker, and the next one waits for a later sta
 });
 test('a changed worker that is replaced before it answers does not hold the start up', async () => {
     const h = await harness({ waiting: Changed.Replaced }); assert.equal(await h.prepare(), true); assert.equal(h.failures.length, 0);
+});
+// Defect: the browser stops the worker between its takeover and its answer, and the page waits for ever.
+test('a changed worker that is stopped before it answers still loads the page again once', async () => {
+    const storage = new Map(), h = await harness({ waiting: Changed.StoppedAfterwards, storage }); assert.equal(await h.prepare(), false);
+    assert.equal(h.failures.length, 0); assert.equal(h.reloads, 1);
+    const next = await harness({ storage, origin: 101000 }); assert.equal(await next.prepare(), true); assert.equal(next.reloads, 0);
+});
+// Defect: while the site still serves the worker of the previous version, a player with one window is told to close all of them.
+test('a worker of the previous version is refused with the advice to wait and reload', async () => {
+    const h = await harness({ installing: Changed.PreviousVersion }); assert.equal(await h.prepare(), false); assert.equal(h.reloads, 0);
+    assert.match(h.failures[0].message, /previous version.*Wait a minute, then reload the page/); assert.doesNotMatch(h.failures[0].message, /clos/);
 });
 // Defect: without a service worker the page forgets that a new build has restarted it, and two builds by turns restart it without end.
 test('a browser without service workers starts again for a new build only once', async () => {
