@@ -84,7 +84,7 @@ Map families, for navigation only (D14): AnimationEvaluation, AnimationLifecycle
 | Loops | supply network cycle rule: a cycle of monotone nodes settles from unpowered each solve; a cycle holding a nonmonotone node is refused before any solve | the operation's monotonicity |
 | Lamps | presentation bindings on committed socket reads | the nine bindings |
 
-**Capability probe.** 6 present, 0 untested, 1 narrower, 0 missing.
+**Capability probe.** 7 present, 0 untested, 0 narrower, 0 missing.
 
 | Capability | Status | Symbol | Test |
 |---|---|---|---|
@@ -94,7 +94,7 @@ Map families, for navigation only (D14): AnimationEvaluation, AnimationLifecycle
 | Committed socket lamps | present | `PresentationDriver.CommittedElectricalSocket` | `BothGatePresentationTests.ThreeNativeLampsFollowCommittedInputsAndSupplyThroughHideAndReset` |
 | Proud parts collide; markings are flat | present | scene `col_*` nodes | `BothGateTests.EverySuppliedGateDeclaresItsBodyFootAndProudPartsInOrder`; `FaceMarkingTests.EveryPrintedSurfaceIsPresentFrontFacingAndAttachedToTheRotatingFace` |
 | Save, load and Reset | present | `WorkshopSaveCodec` | `BothGateTests.SeparateConditionsAndEnergyDriveActualConsumer` (decoded save equality, then Reset state, `BothGateTests.cs:64–81`) |
-| A node's own output wired to its own input | narrower | `SupplyTopology.ValidateEdges` refuses every self-edge as `InvalidConnection` (`engine/gpu/SupplyRoute.cs:50–54`) before the cycle rule runs | Requirement CAT-013 admits And cycles. Owner: `ENGINE-SIGNAL-NODES`, its self-edge rule row (owner decision 3a; row text in batch B readiness, gap 3) |
+| A node's own output wired to its own input | present | the cycle rule in `SupplyAdmission` (`engine/gpu/SupplyAdmission.cs`): a monotone gate is admitted, any other is refused as `NonmonotoneFeedback` | `SupplySelfEdgeTests.ASelfEdgeOnAMonotoneLogicNodeIsAdmittedAndNeverPowersItself`; requirement CAT-013 admits And cycles |
 
 **Conformance (owner addendum, 22 November 2026): conforms with one fix.**
 - Declaration data only: holds. A search of `engine`, `ui` and every non-test `CuriousContraptions.*` project for the five package ids, classes and namespaces found no reference (`docs/planning/elements/readiness/audits/elements-batch-b.md` §5). The gate law is selected by the declared `LogicGateOperation`, a closed enum.
