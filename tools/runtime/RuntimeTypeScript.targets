@@ -1,4 +1,4 @@
-<Project TreatAsLocalProperty="RuntimeTypeScriptRoot;FlatcHostArchitecture;WireTypeScriptDirectory;AdmittedWireSourceCount;_WireTypeScriptNamespace;_WireTypeScriptEntry;_WireValidationDirectory;_RuntimeTypeScriptOutput;_CompiledWireDirectory;_WireTypeScriptTargets;_FlatcCompilerTargets;_WireTypeScriptStaging;_WireShellTypeScriptStaging;_RuntimeTypeScriptShellOutput;_WireTypeScriptStamp;_RuntimeRestoreMarker;_WirePublishedStatus;_WirePublishedError;_WireValidationNamespace;_WireValidationEntry;_WireEntryCode;_NodeModulesCheckStatus;_NodeModulesCheckOutput;_WireSourceCheckStatus;_LinkedWireSource;_RootToolPathStatus;_RootToolPathError;_FlatBuffersPins;_FlatBuffersLoadResult;_FlatBuffersResolved;_TypeScriptPin;_LocalTypeScriptVersion;_WireStampStatus;_WireStampError;_WireStagingCheckStatus;_LinkedWireStagingSource;_RuntimeOutputStatus;_RuntimeOutputCheck;MirroredEnumDirectory;_MirroredEnumSource;_SchemaTableSource;_EnumMirrorProject;_EnumMirrorSourceRoot;_EnumMirrorGlobals;_EnumMirrorAssembly">
+<Project TreatAsLocalProperty="RuntimeTypeScriptRoot;FlatcHostArchitecture;WireTypeScriptDirectory;AdmittedWireSourceCount;_WireTypeScriptNamespace;_WireTypeScriptEntry;_WireValidationDirectory;_RuntimeTypeScriptOutput;_CompiledWireDirectory;_WireTypeScriptTargets;_FlatcCompilerTargets;_WireTypeScriptStaging;_WireShellTypeScriptStaging;_RuntimeTypeScriptShellOutput;_WireTypeScriptStamp;_RuntimeRestoreMarker;_WirePublishedStatus;_WirePublishedError;_WireValidationNamespace;_WireValidationEntry;_WireEntryCode;_NodeModulesCheckStatus;_NodeModulesCheckOutput;_WireSourceCheckStatus;_LinkedWireSource;_RootToolPathStatus;_RootToolPathError;_FlatBuffersPins;_FlatBuffersLoadResult;_FlatBuffersResolved;_TypeScriptPin;_LocalTypeScriptVersion;_WireStampStatus;_WireStampError;_WireStagingCheckStatus;_LinkedWireStagingSource;_RuntimeOutputStatus;_RuntimeOutputCheck;MirroredEnumDirectory;_MirroredEnumSource;_SchemaTableSource;_EnumMirrorProject;_EnumMirrorSourceRoot">
   <PropertyGroup>
     <FlatcHostArchitecture>$([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture)</FlatcHostArchitecture>
     <RuntimeTypeScriptRoot>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '../..'))</RuntimeTypeScriptRoot>
@@ -25,9 +25,15 @@
     <_SchemaTableSource>$(MirroredEnumDirectory)schema-tables.ts</_SchemaTableSource>
     <_EnumMirrorProject>$(RuntimeTypeScriptRoot)tools/EnumMirror/EnumMirror.csproj</_EnumMirrorProject>
     <_EnumMirrorSourceRoot>$(RuntimeTypeScriptRoot)CuriousContraptions.Abstractions/</_EnumMirrorSourceRoot>
-    <!-- A publish or worker context must not reach the generator's own build. -->
-    <_EnumMirrorGlobals>TargetFramework;RuntimeIdentifier;SelfContained;_IsPublishing;_WasmIsPublishing;DeployOnBuild;PublishDir</_EnumMirrorGlobals>
   </PropertyGroup>
+  <!-- The generator is an ordinary build-only reference, so the SDK restores it with this project and cleans it before building it,
+       whichever project of a parallel solution build reaches it first. A nested MSBuild call has no such order: a solution rebuild
+       could clean the generator after the call had built it, and MSBuild would not build it again (CS0006, or a generator without
+       its libraries). A publish context must not reach the generator's own build. -->
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'CuriousContraptions.Abstractions'">
+    <ProjectReference Include="$(_EnumMirrorProject)" ReferenceOutputAssembly="false" Private="false" OutputItemType="_EnumMirrorAssembly"
+                      GlobalPropertiesToRemove="_IsPublishing;_WasmIsPublishing;DeployOnBuild;PublishDir" />
+  </ItemGroup>
   <ItemGroup>
     <_RuntimeTypeScriptCopies Include="CuriousContraptions.Simulation/wwwroot/worker.js;CuriousContraptions.web/wwwroot/event-ring-cursor.js;CuriousContraptions.web/wwwroot/committed-read-slot.js;CuriousContraptions.web/wwwroot/workshop-observation.js;CuriousContraptions.web/wwwroot/workshop-client.js;CuriousContraptions.Animation.Worker/wwwroot/worker.js;CuriousContraptions.Simulation/wwwroot/clock-master.js;CuriousContraptions.web/wwwroot/clock-ring.js;CuriousContraptions.web/wwwroot/native-clock.js;CuriousContraptions.web/wwwroot/pose-ring.js;CuriousContraptions.web/wwwroot/workshop-isolation.js;CuriousContraptions.web/wwwroot/workshop-isolation-worker.js;CuriousContraptions.web/wwwroot/workshop-bootstrap.js" />
     <_RuntimeTypeScriptPublished Include="@(_RuntimeTypeScriptCopies->'$(RuntimeTypeScriptRoot)%(Identity)')" />
@@ -335,22 +341,16 @@
     <Error Condition="'$(_RuntimeOutputStatus)' != '0' Or '$(_RuntimeOutputCheck)' != ''"
            Text="Cannot use linked or invalid runtime output. $(_RuntimeOutputCheck)" />
   </Target>
-  <!-- D2: build the generator, then write the TypeScript for every enum marked [MirroredToTypeScript] in Abstractions source
+  <!-- D2: once the generator is built, write the TypeScript for every enum marked [MirroredToTypeScript] in Abstractions source
        and the name and value tables of every schema enum in flatc's TypeScript. A shipped module that imports a marked enum keeps
        no runtime import, because that output is `export const enum`; the tables are ordinary objects for tools, never shipped. -->
-  <Target Name="BuildEnumMirror" Condition="'$(MSBuildProjectName)' == 'CuriousContraptions.Abstractions'">
+  <Target Name="GenerateMirroredEnums" DependsOnTargets="ResolveProjectReferences;GenerateWireTypeScript" Condition="'$(MSBuildProjectName)' == 'CuriousContraptions.Abstractions'"
+          Inputs="@(_MirroredEnumInput);@(_PublishedWireSource);@(_EnumMirrorAssembly);$(_WireTypeScriptTargets)" Outputs="$(_MirroredEnumSource);$(_SchemaTableSource)">
     <Error Condition="'$(DOTNET_HOST_PATH)' == ''" Text="EnumMirror: DOTNET_HOST_PATH is not set, so the generator cannot run." />
-    <MSBuild Projects="$(_EnumMirrorProject)" Targets="Restore" RemoveProperties="$(_EnumMirrorGlobals)" />
-    <MSBuild Projects="$(_EnumMirrorProject)" Targets="Build" RemoveProperties="$(_EnumMirrorGlobals)">
-      <Output TaskParameter="TargetOutputs" PropertyName="_EnumMirrorAssembly" />
-    </MSBuild>
-    <Error Condition="!Exists('$(_EnumMirrorAssembly)')" Text="EnumMirror: the generator did not build ($(_EnumMirrorAssembly))." />
-  </Target>
-  <Target Name="GenerateMirroredEnums" DependsOnTargets="BuildEnumMirror;GenerateWireTypeScript" Condition="'$(MSBuildProjectName)' == 'CuriousContraptions.Abstractions'"
-          Inputs="@(_MirroredEnumInput);@(_PublishedWireSource);$(_EnumMirrorAssembly);$(_WireTypeScriptTargets)" Outputs="$(_MirroredEnumSource);$(_SchemaTableSource)">
+    <Error Condition="!Exists('@(_EnumMirrorAssembly)')" Text="EnumMirror: the generator is not built (@(_EnumMirrorAssembly))." />
     <!-- Shell single quotes keep a literal $ or space in the checkout path; an apostrophe is emitted by a short double-quoted segment. -->
     <ItemGroup>
-      <_EnumMirrorPath Include="$(DOTNET_HOST_PATH);$(_EnumMirrorAssembly);$(_EnumMirrorSourceRoot);$(_MirroredEnumSource);$(_WireTypeScriptNamespace)wire/;$(_SchemaTableSource)" />
+      <_EnumMirrorPath Include="$(DOTNET_HOST_PATH);@(_EnumMirrorAssembly);$(_EnumMirrorSourceRoot);$(_MirroredEnumSource);$(_WireTypeScriptNamespace)wire/;$(_SchemaTableSource)" />
       <_EnumMirrorArgument Include="@(_EnumMirrorPath)">
         <ShellArgument>'$([System.Text.RegularExpressions.Regex]::Replace('%(Identity)', '\x27', '$(_WireShellQuoteEscape)'))'</ShellArgument>
       </_EnumMirrorArgument>
