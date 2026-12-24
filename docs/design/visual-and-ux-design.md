@@ -114,6 +114,8 @@ Minimal, generous HUD framing (`system-ui, -apple-system, sans-serif`) at the `1
 - Small title at top left (`18 px` uppercase), section headers (`11 px`), level selector & drawer headings (`16 px`), inventory rows (`14 px`), secondary help (`13 px`), bottom status line (`12 px`).
 - Panel radius `10 px`, `1 px` border, `16 × 12 px` padding, `10 px` vertical spacing; ordinary action buttons `>= 40 × 40`, top goal/menu buttons `>= 44 × 44`, primary Run `>= 56 × 48` (borderless states, zero drop shadow).
 - "SOLVED!" stands beside the level picker, between it and the Goal button and clear of both at every window size.
+- The parts panel is `220 px` wide whatever it shows. A setting stands under its own name, and a long name or button label wraps to a second line instead of widening the panel over the bench.
+- A refused edit (placing, moving, turning, sizing, connecting) says why in plain words beside the pointer and on the status line, and names both parts when one would overlap another. The next press or key puts the words beside the pointer away.
 - Keep goal/introduction panels collapsed initially; show long explanations only on explicit help requests (ordinary toolbar controls suppress hover tooltip noise).
 
 ---

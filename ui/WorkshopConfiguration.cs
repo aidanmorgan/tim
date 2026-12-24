@@ -32,15 +32,16 @@ public partial class Workshop
             foreach (var descriptor in part.Definition.Parameters)
             {
                 var key = new ParameterId(descriptor.Key);
-                var row = new HBoxContainer();
+                var row = new VBoxContainer();
+                row.AddThemeConstantOverride("separation", 2);
                 if (descriptor.Kind == CuriousContraptions.Abstractions.ParameterKind.Choice)
                 {
                     // A Choice is picked from its declared options, by index.
-                    var options = new OptionButton { Name = descriptor.Key, CustomMinimumSize = new(140, 36) };
+                    var options = new OptionButton { Name = descriptor.Key, CustomMinimumSize = new(140, 36), FitToLongestItem = false, ClipText = true };
                     for (var i = 0; i < descriptor.Options.Count; i++) options.AddItem(descriptor.Options[i], i);
                     options.Select((int)instance.Parameters[key]);
                     choices.Add(key, options);
-                    row.AddChild(Text(descriptor.Key, 14));
+                    row.AddChild(Paragraph(descriptor.Key, 12, Cream, Vector2.Zero));
                     row.AddChild(options);
                 }
                 else
@@ -49,8 +50,8 @@ public partial class Workshop
                         Name = descriptor.Key, CustomMinimumSize = new(140, 36) };
                     fields.Add(key, field);
                     var units = ParameterUnits(descriptor.Unit);
-                    row.AddChild(Text(descriptor.Key + " (" + descriptor.Minimum.ToString("R", CultureInfo.InvariantCulture) +
-                        "–" + descriptor.Maximum.ToString("R", CultureInfo.InvariantCulture) + " " + units + ")", 14));
+                    row.AddChild(Paragraph(descriptor.Key + " (" + descriptor.Minimum.ToString("R", CultureInfo.InvariantCulture) +
+                        "–" + descriptor.Maximum.ToString("R", CultureInfo.InvariantCulture) + " " + units + ")", 12, Cream, Vector2.Zero));
                     row.AddChild(field);
                 }
                 _connectionChoices.AddChild(row);
@@ -61,7 +62,7 @@ public partial class Workshop
                 foreach (var (key, field) in fields)
                 {
                     if (!float.TryParse(field.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out var value))
-                    { _status.Text = "Enter valid parameter values."; return; }
+                    { Refuse("Enter valid parameter values."); return; }
                     values.Add(new(key, value));
                 }
                 foreach (var (key, options) in choices) values.Add(new(key, options.GetSelectedId()));
@@ -186,8 +187,8 @@ public partial class Workshop
     private void AddScalarControl(RunControlSite site, bool disabled)
     {
         var (row, owner, lane, source, joint, parameter) = site;
-        var line = new HBoxContainer();
-        var value = Text(RunControlText(row, owner, lane, source, joint, parameter), 14);
+        var line = new VBoxContainer();
+        var value = Paragraph(RunControlText(row, owner, lane, source, joint, parameter), 12, Cream, Vector2.Zero);
         line.AddChild(value);
         LineEdit? field = null;
         if (row is not null)
@@ -212,7 +213,7 @@ public partial class Workshop
     private void SubmitScalarRunControl(GpuBodyId owner, RunControlRow row, ParameterDescriptor parameter, string text)
     {
         if (!float.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) || !float.IsFinite(value))
-        { _status.Text = "Enter valid parameter values."; return; }
+        { Refuse("Enter valid parameter values."); return; }
         value = EditorValue(parameter, value);
         if (!_core.RunControls.WithinBounds(row, RunControlValue.Of(value)))
         {
@@ -220,7 +221,7 @@ public partial class Workshop
             var refusal = new WorkshopEditRejectedException(WorkshopEditRejection.OutOfRange, parameter.Key + " must be between " +
                 row.Minimum.ToString("R", CultureInfo.InvariantCulture) + " and " + row.Maximum.ToString("R", CultureInfo.InvariantCulture) +
                 (units.Length == 0 ? "" : " " + units) + ".");
-            _status.Text = WorkshopUiFailure.Report(refusal, Diagnostics);
+            Refuse(WorkshopUiFailure.Report(refusal, Diagnostics));
             return;
         }
         ApplyRunControl(new(owner, row.Id, RunControlValue.Of(value)));
@@ -330,7 +331,7 @@ public partial class Workshop
             catch (ArgumentException error)
             {
                 var failure = WorkshopUiFailure.Report(new WorkshopEditRejectedException(WorkshopEditRejection.OutOfRange, error.Message), Diagnostics);
-                if (!_workshopUiRemoved) _status.Text = failure;
+                if (!_workshopUiRemoved) Refuse(failure);
                 return;
             }
             if (current.Parameters.Equals(parameters)) { RefreshConnectionChoices(); return; }
@@ -341,6 +342,6 @@ public partial class Workshop
             _status.Text = "Parameters updated.";
             RefreshConnectionChoices();
         }
-        catch (Exception error) { var failure = WorkshopUiFailure.Report(error, Diagnostics); if (!_workshopUiRemoved) _status.Text = failure; }
+        catch (Exception error) { var failure = WorkshopUiFailure.Report(error, Diagnostics); if (!_workshopUiRemoved) Refuse(failure); }
     }
 }

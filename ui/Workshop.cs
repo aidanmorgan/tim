@@ -292,7 +292,7 @@ public partial class Workshop : Node3D
         _menuButton.Name = WorkshopUiControlBoundary.NodeName(WorkshopUiControl.Menu);
         _menuButton.Size = new(44, 44);
         _canvas.AddChild(_menuButton);
-        var left = Panel(new(24, 94), new(216, 0));
+        var left = Panel(new(24, 94), new(PartsPanelWidth, 0));
         _partDockContents = left;
         left.AddChild(Text("PARTS", 11, Muted));
         _paletteScroll = new ScrollContainer
@@ -388,6 +388,13 @@ public partial class Workshop : Node3D
         _depthText.Visible = false;
         _optionsContents.AddChild(_depthText);
         _optionsPanel.Visible = false;
+        var refusal = Panel(Vector2.Zero, Vector2.Zero);
+        _refusal = refusal.GetParent<PanelContainer>();
+        _refusal.Name = "Refusal";
+        _refusal.MouseFilter = refusal.MouseFilter = Control.MouseFilterEnum.Ignore; // It never takes the click meant for the bench.
+        _refusal.Visible = false;
+        _refusalText = Paragraph("", 14, Navy, new(RefusalWidth, 0));
+        refusal.AddChild(_refusalText);
         GetViewport().SizeChanged += ResizeInterface;
         ResizeInterface();
     }
@@ -408,6 +415,24 @@ public partial class Workshop : Node3D
         ResizePartsToolbox();
     }
 
+    private const float RefusalWidth = 240;
+    private PanelContainer _refusal = null!;
+    private Label _refusalText = null!;
+
+    /// <summary>Says why an edit was not made: on the status line, and beside the pointer, where the player is looking. The next press
+    /// or key puts the words beside the pointer away.</summary>
+    private void Refuse(string reason)
+    {
+        _status.Text = _refusalText.Text = reason;
+        var scale = _canvas.Transform.Scale.X;
+        var room = GetViewport().GetVisibleRect().Size / scale - new Vector2(RefusalWidth + 40, 120);
+        _refusal.Size = Vector2.Zero;
+        _refusal.Position = (GetViewport().GetMousePosition() / scale + new Vector2(18, 18)).Clamp(Vector2.Zero, room);
+        _refusal.Visible = true;
+    }
+
+    /// <summary>The parts panel's one width: it covers this much of the bench and no more, whatever settings it shows.</summary>
+    private const float PartsPanelWidth = 220;
     private void ResizePartsToolbox()
     {
         if (_paletteScroll == null || _partDockContents == null) return;
@@ -423,8 +448,8 @@ public partial class Workshop : Node3D
         // Containers grow automatically but do not otherwise shrink after changing
         // from a full inventory to a small puzzle or hiding contextual controls.
         var targetHeight = height + chromeHeight;
-        if (Mathf.Abs(panel.Size.Y - targetHeight) > .1f)
-            panel.Size = new(panel.Size.X, targetHeight);
+        if (Mathf.Abs(panel.Size.Y - targetHeight) > .1f || panel.Size.X != PartsPanelWidth)
+            panel.Size = new(PartsPanelWidth, targetHeight);
     }
 
     private void RefreshPalette()
@@ -617,7 +642,9 @@ public partial class Workshop : Node3D
         }
         if (_tool is not null)
         {
-            if (Remaining(_tool.Value).Exhausted || WorkPoint(screen, _buildView ? (float)_depth.Value : (float)_placementHeight.Value) is not { } at || !PlacementInside(at)) return;
+            if (Remaining(_tool.Value).Exhausted) return;
+            if (WorkPoint(screen, _buildView ? (float)_depth.Value : (float)_placementHeight.Value) is not { } at || !PlacementInside(at))
+            { Refuse(WorkshopBenchPlacement.RefusalMessage(PlacementRefusal.OutsideBench)); return; }
             await PlaceAsync(_tool.Value, PlacementPose(_tool.Value, at), _preview?.Dimensions);
         }
         else
@@ -642,7 +669,7 @@ public partial class Workshop : Node3D
         // Use the same composed pose and refusal as the preview.
         if (composed.Refusal != PlacementRefusal.None)
         {
-            _status.Text = WorkshopBenchPlacement.RefusalMessage(composed.Refusal);
+            Refuse(WorkshopBenchPlacement.RefusalMessage(composed.Refusal));
             return;
         }
         var placedId = _nextId;
@@ -651,7 +678,7 @@ public partial class Workshop : Node3D
         try { placement = WorkshopBenchPlacement.Propose(World, chosen, placedId, composed.Position, composed.Rotation, dimensions); }
         catch (WorkshopEditRejectedException error)
         {
-            _status.Text = $"Placement rejected: {WorkshopUiFailure.Report(error, Diagnostics)}";
+            Refuse($"Placement rejected: {WorkshopUiFailure.Report(error, Diagnostics)}");
             return;
         }
         if (!await SubmitUndoableConstruction(previous, placement)) return;
@@ -694,7 +721,7 @@ public partial class Workshop : Node3D
             }
             return;
         }
-        if (_selected is not { Locked: false } part) { _status.Text = "Choose a part to place, or select a movable part first."; return; }
+        if (_selected is not { Locked: false } part) { Refuse("Choose a part to place, or select a movable part first."); return; }
         CancelPosePreview();
         var start = part.Quaternion;
         ApplyRotation(part, angles);

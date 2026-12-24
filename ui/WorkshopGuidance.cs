@@ -223,7 +223,7 @@ public partial class Workshop
     {
         if (!CanEdit) return;
         if (_selected is not { Locked: false } part)
-        { _status.Text = "Select a movable part, choose a layer, then move it here."; return; }
+        { Refuse("Select a movable part, choose a layer, then move it here."); return; }
         CancelPosePreview();
         CommitSelectedPosition(part, new(part.Position.X, part.Position.Y, (float)_depth.Value));
 
@@ -288,8 +288,8 @@ public partial class Workshop
         if (snap is not { } joined) { if (_snapMarker != null) _snapMarker.Visible = false; return; }
         var radius = joined.Bore + SnapRingClearance;
         _snapMarker ??= WorkshopArtwork.Ring(this, radius, SnapRingThickness, SnapGold);
-        var ring = (TorusMesh)_snapMarker.Mesh;
-        (ring.InnerRadius, ring.OuterRadius) = (radius - SnapRingThickness, radius + SnapRingThickness);
+        if (((TorusMesh)_snapMarker.Mesh).OuterRadius != radius + SnapRingThickness)
+            _snapMarker.Mesh = WorkshopArtwork.RingMesh(radius, SnapRingThickness);
         _snapMarker.Name = "SnapSocketMarker";
         _snapMarker.Position = joined.Joint;
         // The ring is symmetric: an axis pointing straight down needs no turn.
@@ -397,7 +397,7 @@ public partial class Workshop
     {
         if (!CanEdit) return;
         var target = _preview ?? _selected;
-        if (target is not { Locked: false }) return;
+        if (target is not { Locked: false }) { Refuse("Choose a part to place, or select a movable part first."); return; }
         if (_preview is null) CancelPosePreview();
         // A preview steps its placement plane, which it may not have reached yet while the pointer is over the menu.
         var height = _preview != null ? (float)_placementHeight.Value : target.Position.Y;
@@ -514,6 +514,7 @@ public partial class Workshop
     // Release must be seen even when the pointer ends a drag over a UI panel.
     public override void _Input(InputEvent @event)
     {
+        if (_refusal is not null && @event is InputEventMouseButton { Pressed: true } or InputEventKey { Pressed: true }) _refusal!.Visible = false;
         if (@event is InputEventKey { Pressed: false } released)
             _cameraKeys.Remove(released.PhysicalKeycode != Key.None ? released.PhysicalKeycode : released.Keycode);
         if (_rotationGizmo != null && _rotationGizmo.Dragging)
@@ -537,7 +538,7 @@ public partial class Workshop
                 {
                     EndGizmo(true);
                     var failure = WorkshopUiFailure.Report(error, Diagnostics);
-                    _status.Text = WorkshopUiFailure.IsRejection(error) ? "Placement unchanged: " + failure : failure;
+                    Refuse(WorkshopUiFailure.IsRejection(error) ? "Placement unchanged: " + failure : failure);
                     GetViewport().SetInputAsHandled(); return;
                 }
             }

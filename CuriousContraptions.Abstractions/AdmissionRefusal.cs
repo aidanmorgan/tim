@@ -1,5 +1,5 @@
 using System;
-using ClosedSet = CuriousContraptions.Gpu.ClosedSet;
+using CuriousContraptions.Gpu;
 
 namespace CuriousContraptions.Abstractions;
 
@@ -199,5 +199,14 @@ public sealed class AdmissionRefusedException : ArgumentException
         : base($"Admission refused: {(ClosedSet.IsDefined(reason) ? reason : throw new ArgumentOutOfRangeException(nameof(reason)))}.") =>
         Reason = reason;
 
+    /// <summary>The initial overlap rule's refusal (<see cref="AdmissionRefusal.InitialInterpenetration"/>), with the pair it found.</summary>
+    public AdmissionRefusedException(OverlappingBodies overlap) : this(AdmissionRefusal.InitialInterpenetration) => Overlap = overlap;
+
     public AdmissionRefusal Reason { get; }
+
+    /// <summary>The two bodies that start inside each other; null for every other refusal.</summary>
+    public OverlappingBodies? Overlap { get; }
 }
+
+/// <summary>Two bodies that start inside each other, each named by its <c>Owner</c> root (the authored instance it belongs to).</summary>
+public readonly record struct OverlappingBodies(GpuBodyId First, GpuBodyId Second);

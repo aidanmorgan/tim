@@ -1,6 +1,8 @@
+using CuriousContraptions.Abstractions;
 using CuriousContraptions.Gpu;
 using Godot;
 using System;
+using System.Linq;
 
 namespace CuriousContraptions;
 
@@ -24,4 +26,16 @@ public static class WorkshopBenchPlacement
         PlacementRefusal.IntoPart => "Placement rejected: resting there would push the part into another part.",
         _ => throw new ArgumentOutOfRangeException(nameof(refusal), refusal, "Only a refused pose has a refusal message.")
     };
+
+    /// <summary>The player's text for an edit refused because two bodies start inside each other: both parts by name, the edited one
+    /// first. Null when <paramref name="refusal"/> names no such pair.</summary>
+    public static string? OverlapMessage(MachineWorld world, WorkshopConstruction proposed, Exception refusal)
+    {
+        ArgumentNullException.ThrowIfNull(world);
+        if (refusal is not WorkshopEditRejectedException { InnerException: AdmissionRefusedException { Overlap: { } overlap } }) return null;
+        var (edited, other) = (proposed.Instances.Single(part => part.Id == overlap.First), proposed.Instances.Single(part => part.Id == overlap.Second));
+        if (world.Construction.Instances.Any(part => part.Equals(edited))) (edited, other) = (other, edited);
+        string Title(IWorkshopInstance part) => world.Registry.Definitions[part.PartId].Title;
+        return $"That does not fit: the {Title(edited)} would overlap {(edited.PartId == other.PartId ? "another" : "the")} {Title(other)}.";
+    }
 }

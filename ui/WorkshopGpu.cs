@@ -95,7 +95,7 @@ public partial class Workshop
                 else
                 {
                     _state.Text = "BUILD MODE";
-                    _status.Text = $"Placement rejected: {result.Result.Reason}";
+                    Refuse($"Placement rejected: {result.Result.Reason}");
                 }
                 return false;
             }
@@ -114,7 +114,7 @@ public partial class Workshop
             else
             {
                 _state.Text = "BUILD MODE";
-                _status.Text = failure;
+                Refuse(WorkshopBenchPlacement.OverlapMessage(World, construction, error) ?? failure);
             }
             return false;
         }
@@ -164,7 +164,7 @@ public partial class Workshop
         catch (Exception error)
         {
             var failure = WorkshopUiFailure.Report(error, Diagnostics);
-            if (!_workshopUiRemoved) _status.Text = failure;
+            if (!_workshopUiRemoved) Refuse(failure);
         }
     }
 }

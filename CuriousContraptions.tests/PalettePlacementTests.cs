@@ -5620,6 +5620,93 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
         finally { Release(scene); }
     }
 
+    /// <summary>A Ramp made 0.1 m longer: its selection ring grows by the ring's own thickness, so the new inner radius is the old outer
+    /// one. failure: radii set one after the other → the engine reports "Inner radius and outer radius cannot be the same.".</summary>
+    [Fact]
+    public void TheSelectionRingFollowsAResizedPartWithoutAnEngineError()
+    {
+        var (scene, _) = BenchScene(new("ramp"), PlacementAnswer.Applied);
+        try
+        {
+            Assert.Empty(ClickBench(scene));
+            godot.Engine.Iteration();
+            var placed = Assert.IsType<WorkshopGenericInstance>(Assert.Single(scene.World.Construction.Instances));
+            var ring = Assert.Single(Descendants<MeshInstance3D>(scene), mesh => mesh.GetParent() is MachinePart && mesh.Mesh is TorusMesh);
+            var before = ((TorusMesh)ring.Mesh).OuterRadius;
+            Assert.Empty(godot.Errors.Drain());
+            var length = new ParameterId("length");
+            Assert.Empty(Apply(scene, placed.Id, new(placed.Parameters.Select(pair => pair.Key == length ? KeyValuePair.Create(length, pair.Value + .1f) : pair))));
+            godot.Engine.Iteration();
+            Assert.True(((TorusMesh)ring.Mesh).OuterRadius > before);
+            Assert.Empty(godot.Errors.Drain());
+        }
+        finally { Release(scene); }
+    }
+
+    /// <summary>A click beyond the bench's end places nothing and says so beside the pointer, until the player's next press. failure: the
+    /// click does nothing and says nothing, or the words stay over the bench.</summary>
+    [Fact]
+    public void AClickBeyondTheBenchSaysWhyNothingWasPlacedUntilTheNextPress()
+    {
+        var (scene, client) = BenchScene(new("ball"), PlacementAnswer.Applied);
+        try
+        {
+            var notice = Assert.Single(Descendants<PanelContainer>(scene), panel => panel.Name == "Refusal");
+            Assert.False(notice.Visible);
+            Assert.Empty(Click(scene, Assert.Single(Descendants<Camera3D>(scene)).UnprojectPosition(new Vector3(7.5f, 3f, 0f))));
+            Assert.Empty(scene.World.Construction.Instances);
+            Assert.Equal(0, client.EditCount);
+            Assert.True(notice.Visible);
+            var words = Assert.Single(Descendants<Label>(notice)).Text;
+            Assert.Equal(WorkshopBenchPlacement.RefusalMessage(PlacementRefusal.OutsideBench), words);
+            Assert.Equal(words, VisibleStatus(scene));
+            using var press = new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true };
+            scene._Input(press);
+            Assert.False(notice.Visible);
+        }
+        finally { Release(scene); }
+    }
+
+    /// <summary>The parts panel keeps one width for every part, with its settings shown and after they are put away. failure: a long
+    /// setting's name beside its field widens the panel, and it stays wide over the bench's left side.</summary>
+    [Fact]
+    public void ThePartsPanelKeepsOneWidthWhateverSettingsItShows()
+    {
+        var (scene, _) = BenchScene(new("ball"), PlacementAnswer.Applied);
+        try
+        {
+            var panel = Assert.Single(Descendants<PanelContainer>(scene), panel => panel.IsAncestorOf(Choices(scene)));
+            float Width()
+            {
+                godot.Engine.Iteration();
+                scene._Process(0);
+                return panel.Size.X;
+            }
+            Assert.Empty(Cancel(scene));
+            var width = Width();
+            var wider = new List<string>();
+            var configured = 0;
+            foreach (var part in scene.World.Registry.Definitions.Keys)
+            {
+                Choose(scene, part);
+                Assert.Empty(ClickBench(scene));
+                if (Width() != width) wider.Add($"{part}: selected");
+                if (Descendants<Button>(Choices(scene)).SingleOrDefault(button => button.Text == "Configure") is { } configure)
+                {
+                    configured++;
+                    configure.EmitSignal(Button.SignalName.Pressed);
+                    if (Width() != width) wider.Add($"{part}: settings");
+                }
+                Assert.Empty(Cancel(scene));
+                if (Width() != width) wider.Add($"{part}: put away");
+                Assert.Empty(Undo(scene));
+            }
+            Assert.True(configured > 0);
+            Assert.True(wider.Count == 0, $"wider than {width}: {string.Join(", ", wider)}");
+        }
+        finally { Release(scene); }
+    }
+
     private enum PlacementAnswer { Pending, Applied, Rejected, Faulted, Exhausted }
 
     /// <summary>Records each native command and returns the configured terminal depending on its settlement.</summary>

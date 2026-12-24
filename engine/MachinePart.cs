@@ -79,13 +79,10 @@ public sealed partial class MachinePart : Node3D, IResizablePart
         {
             if (!float.IsFinite(value) || value <= 0) throw new ArgumentOutOfRangeException(nameof(value));
             _pickRadius = value;
-            if (_highlight?.Mesh is TorusMesh ring)
-            {
-                ring.InnerRadius = Mathf.Max(0, value - .025f);
-                ring.OuterRadius = value + .025f;
-            }
+            if (_highlight is not null) _highlight.Mesh = WorkshopArtwork.RingMesh(value, HighlightThickness);
         }
     }
+    private const float HighlightThickness = .025f;
     private MeshInstance3D? _highlight;
     private bool _built;
     private IPresentationServices _presentation = null!;
@@ -371,7 +368,7 @@ public sealed partial class MachinePart : Node3D, IResizablePart
     private void EnsureHighlight()
     {
         if (_highlight is not null) return;
-        _highlight = WorkshopArtwork.Ring(this, PickRadius, .025f, new("#efffbd"), new(0, 0, .02f));
+        _highlight = WorkshopArtwork.Ring(this, PickRadius, HighlightThickness,new("#efffbd"), new(0, 0, .02f));
         _highlight.RotationDegrees = new(90, 0, 0);
         _highlight.Visible = false;
     }

@@ -21,6 +21,7 @@ public partial class Workshop
     private static WorkshopButton SignalButton(string label, Action? action)
     {
         var button = Button(label, action); button.Text = label; button.Icon = null;
+        button.AutowrapMode = TextServer.AutowrapMode.WordSmart; // A long label takes a second line, never a wider parts panel.
         button.AddThemeFontSizeOverride("font_size", 12); return button;
     }
     private static WorkshopButton SocketButton(WorkshopPort port, Action action, string prefix = "")
@@ -92,7 +93,7 @@ public partial class Workshop
         if (!CanEdit || _linkSource is not { } source) return;
         ClearConnectionChoices();
         if (target is null || target.AuthoredId == source.Owner)
-        { _status.Text = "Choose another part with a matching input socket."; return; }
+        { Refuse("Choose another part with a matching input socket."); return; }
         var choices = 0;
         foreach (var port in World.Registry.Ports.Of(target.PartId))
         {
@@ -102,8 +103,8 @@ public partial class Workshop
             var button = SocketButton(port, () => ChangeConnection(link, true), source.Port.Presentation.Label + " to ");
             _connectionChoices.AddChild(button); choices++;
         }
-        _status.Text = choices == 0 ? "These parts have no matching sockets. Choose another part."
-            : "Connect the selected sockets.";
+        if (choices == 0) Refuse("These parts have no matching sockets. Choose another part.");
+        else _status.Text = "Connect the selected sockets.";
     }
     private async void ChangeConnection(WorkshopConnection link, bool add)
     {
@@ -144,7 +145,7 @@ public partial class Workshop
             var view = ConnectionViewOf(link.Domain);
             _status.Text = add ? view.Connected : view.Disconnected;
         }
-        catch (Exception error) { var failure = WorkshopUiFailure.Report(error, Diagnostics); if (!_workshopUiRemoved) _status.Text = failure; }
+        catch (Exception error) { var failure = WorkshopUiFailure.Report(error, Diagnostics); if (!_workshopUiRemoved) Refuse(failure); }
     }
     private Vector3 SocketWorld(MachinePart part, PortId socket)
     {
