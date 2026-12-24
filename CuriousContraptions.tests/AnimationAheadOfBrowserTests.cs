@@ -44,15 +44,15 @@ public sealed class AnimationAheadOfBrowserTests
         await session.Construct(MechanicalLinkPresentationTests.Construction(System.Numerics.Quaternion.Identity, new(0f, 4f, 0f)));
         var (install, ahead) = HoldCommit(session, NextInstall.Reset);
 
-        var refused = Record.Exception(() => session.Client.ReceiveAnimation(Shaft(session, ahead, ahead.FirstAnimation)));
+        var refused = Record.Exception(() => session.Client.ReceiveAnimation(Shaft(session, ahead, ahead.FirstAnimation, Delivered)));
         session.CompletePreparation();
         Assert.True((await install).Applicable);
         Assert.Null(refused);
         session.Frame();
-        session.Client.ReceiveAnimation(Shaft(session, ahead, new(ahead.FirstAnimation.Value + 1)));
+        session.Client.ReceiveAnimation(Shaft(session, ahead, new(ahead.FirstAnimation.Value + 1), Delivered));
         session.Frame();
 
-        Assert.Single(session.Client.MechanicalFrames(default));
+        Assert.Equal(Delivered, Assert.Single(session.Client.MechanicalFrames(default)).SourceMarker);
     }
 
     [Fact]
@@ -85,14 +85,14 @@ public sealed class AnimationAheadOfBrowserTests
         var schedule = session.Schedule;
 
         session.StallBrowser(600);
-        session.Client.ReceiveAnimation(Shaft(session, schedule, schedule.FirstAnimation));
-        Assert.Empty(session.Client.MechanicalFrames(default));
+        session.Client.ReceiveAnimation(Shaft(session, schedule, schedule.FirstAnimation, Delivered));
+        Assert.NotEqual(Delivered, Assert.Single(session.Client.MechanicalFrames(default)).SourceMarker);
 
         session.AdvanceBrowserClockTo(new(session.NativeNow().Value + 200_000_000));
         session.Frame();
-        session.Client.ReceiveAnimation(Shaft(session, schedule, new(schedule.FirstAnimation.Value + 1)));
+        session.Client.ReceiveAnimation(Shaft(session, schedule, new(schedule.FirstAnimation.Value + 1), Delivered));
         session.Frame();
-        Assert.Single(session.Client.MechanicalFrames(default));
+        Assert.Equal(Delivered, Assert.Single(session.Client.MechanicalFrames(default)).SourceMarker);
     }
 
     // Control: an output whose identity no installation can have is refused, so a wrong route is never taken for an early one.
@@ -153,11 +153,15 @@ public sealed class AnimationAheadOfBrowserTests
         return (install, Assert.Single(sent));
     }
 
-    private static byte[] Shaft(WorkshopActivationAnimationTests.NativeClient session, WorkshopSchedule schedule, PulseOrdinal pulse)
+    /// <summary>A marker no installed shaft has, so a delivered sample is told from its installation's own endpoint.</summary>
+    private static readonly System.Numerics.Vector3 Delivered = new(7f, 7f, 7f);
+
+    private static byte[] Shaft(WorkshopActivationAnimationTests.NativeClient session, WorkshopSchedule schedule, PulseOrdinal pulse,
+        System.Numerics.Vector3 marker)
     {
         var core = RuntimeTestServices.Core;
         var geometry = MechanicalLinkPresentation.Evaluate(Assert.Single(session.InstalledScene.MechanicalLinks),
-            session.Committed, session.InstalledScene.Physics);
+            session.Committed, session.InstalledScene.Physics) with { SourceMarker = marker };
         return core.Codecs.Animation.Geometry(new(101, 206), new(1), schedule.Revision, new(schedule.World.WorldGeneration,
             schedule.World.Epoch.Value, pulse, core.Scheduling.Deadline(schedule.Settings.AnimationRate, pulse), geometry));
     }

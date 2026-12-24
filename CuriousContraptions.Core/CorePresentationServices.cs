@@ -112,6 +112,13 @@ public sealed class CorePresentationServices : IPresentationServices
     public IReadOnlyList<(AnimationTargetId Target, GpuBodyId Owner, int Binding)> Targets(ICompiledScene construction) => WorkshopDeclaredPresentation.Targets(construction);
     public IReadOnlyList<DeclaredPresentationSample> CommittedSamples(ICompiledScene construction, WorkshopRead read) =>
         WorkshopDeclaredPresentation.CommittedSamples(construction, read);
+    public IReadOnlyList<MechanicalLinkGeometry> CommittedLinks(ICompiledScene construction, WorkshopRead read)
+    {
+        var links = new List<MechanicalLinkGeometry>();
+        foreach (var link in construction.MechanicalLinks)
+            links.Add(MechanicalLinkPresentation.Evaluate(link, read, construction.Physics));
+        return links;
+    }
     public PhysicalTime EventTime(SimulationEventRecord record) => WorkshopDeclaredPresentation.EventTime(record);
     public AnimationProperty PropertyFor(PresentationProperty channel) => WorkshopDeclaredPresentation.Property(channel);
     public AnimationValue ValueFor(PresentationProperty channel, float value) => WorkshopDeclaredPresentation.Value(channel, value);

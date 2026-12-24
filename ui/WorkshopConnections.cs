@@ -211,7 +211,7 @@ public partial class Workshop
     private void DrawMechanicalLinks(ref int segmentCount, ref int knotCount)
     {
         var artwork = _connectionArtwork ?? throw new InvalidOperationException("Connection artwork is absent.");
-        foreach (var geometry in World.MechanicalFrames())
+        foreach (var geometry in World.MechanicalFrames)
         {
             for (var index = 1; index < geometry.Points.Length; index++)
                 DrawConnectionSegment(artwork, ref segmentCount, GeometryPoint(geometry.Points[index - 1]),
