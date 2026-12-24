@@ -94,9 +94,27 @@ Stopped attempts:
 - The first play of two scenes: the playing tool assumed the wide opening view, and this build opens with the close one. Its click missed
   the bench and the game refused the placement. With the right view both scenes played.
 
+## The Cut button during a Run
+
+Chrome on `6f23b9c8` showed that after a Cut during a Run the button still read "Cut rope", could be pressed again, and the status line
+said nothing; the rope itself was cut. The fault is older than this slice. The page dropped the answer to a Cut whenever it had drawn a
+newer state before the answer came, which nearly always happens during a Run and never while paused. A refusal was dropped in the same
+way. `7c2fdb88` repairs it: a Cut counts as queued from the press until the machine shows the rope cut or refuses it, and until the
+answer comes the page sends no second Cut and no other run control.
+
+| The player sees | Test (`RopeArtworkTests`) |
+|---|---|
+| During a Run the chosen rope reads "Rope cut" and takes no press; the other can still be cut; after Reset and in a second Run both read "Cut rope" | `ACutInARunningMachineIsShownOnTheChosenRopeOnly` |
+| A Cut that the running machine refuses is told | `ACutRefusedByARunningMachineIsToldAndLeavesTheOtherRopeUsable` |
+
+- All five cases of the two tests failed without the repair.
+- **Checks on `7c2fdb88`**, clean tree before and after: five builds without warnings, maintainability 0 violations, diff check clean,
+  commit hook 162 passed. 53 classes, those of `6f23b9c8` and the page's: 2,682 passed. The four small test projects: 917 passed.
+  0 failed, 0 skipped. No second full round, because only page code changed.
+- **Chrome on `7c2fdb88`**, Release bundle, a lever with two ropes, no fault line and no console message. During the Run the first button
+  goes to "Rope cut", a second press on it does nothing, and the second button then cuts its own rope; the same in a second Run after
+  Reset. Cut while paused reads "Cut queued", and "Rope cut" after Resume.
+
 ## Open
 
-- After a Cut during a Run the button still reads "Cut rope", where "Rope cut" is meant; the rope itself is cut. This is older than this
-  slice: the playtest lane's picture of an earlier build shows the same for one rope between a Rope anchor and a Weight. While paused
-  the button is right. It has no owner yet.
 - Remote build and deployment are unverified, and the live playtest follows publication.
