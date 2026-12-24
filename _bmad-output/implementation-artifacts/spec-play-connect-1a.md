@@ -149,24 +149,32 @@ The option names of a choice are shown today and stay, except the Fan's "Self-co
 | `WorkshopRejection` | Words |
 | :--- | :--- |
 | `Busy` | "The last change is still being worked on. Choose again in a moment." |
-| `WrongPhase` | "That is not possible at this moment." |
+| `WrongPhase` | "That is not possible at this moment. Start, pause or reset the machine first." |
 | `WrongRevision`, `StaleGeneration`, `AlreadyCommitted` | "The machine changed in the meantime. Try again." |
 | `Cancelled` | "Cancelled. Nothing changed." |
 | `UnknownRopeSpan` | "That rope is no longer there." |
 | `RopeAlreadyCut` | "This rope is already cut." |
 | `RunControlOutOfRange` | "This number is outside the range shown." |
-| `UnknownRunControl`, `ForeignRunControl`, `RunControlKindMismatch` | "This cannot be changed while the machine runs." |
-| `InvalidConstruction`, `GpuAdmission` | "This machine cannot be built like that." |
+| `UnknownRunControl`, `ForeignRunControl`, `RunControlKindMismatch` | "This cannot be changed while the machine runs. Press Reset first." |
+| `InvalidConstruction`, `GpuAdmission` | "This machine cannot be built like that, so nothing changed. Try another place or setting." The refused part is not on the bench, so there is nothing to remove |
 | `Capacity` | "This device could not keep up with the machine. Press Reset, or take some parts away." Today it also stops a run on a device that falls behind. When `play-faults-1` has removed that stop, it only refuses a machine, and whoever merges second writes "This machine is too large for this device. Take some parts away." |
 | `InvalidRead`, `Transport` | "Something went wrong, and it was logged. Try again, or press Reset." |
 | `IdentityExhausted` | "Something went wrong, and it was logged. Reload the page." |
 | `None` | for a request that a newer one took over (`Superseded`): "The machine changed in the meantime. Try again." Otherwise no words: asking for them is a defect |
 
-**A simulation that stopped.** The status line then says "The GPU simulation stopped: InvalidRead. Reset to retry." (`MachineWorld.Gpu.cs:278`, with a second text of its own at `Workshop.cs:881`). Both texts go. The page asks the same function for `World.AuthorityFault`. A stop without such a value (an exception in the page itself) says the words of `InvalidRead`; its cause is in the log, as today.
+**A simulation that stopped.** The status line then says "The GPU simulation stopped: InvalidRead. Reset to retry." (`MachineWorld.Gpu.cs:278`, with a second text of its own at `Workshop.cs:881`). Both texts go. A stopped machine can only be reset, so its words name Reset alone: "Something went wrong, and it was logged. Press Reset."; for `Capacity` "This device could not keep up with the machine. Press Reset."; for `IdentityExhausted`, which Reset cannot end, "Something went wrong, and it was logged. Reload the page." A stop without a reason (an exception in the page itself) says the first of these; its cause is in the log. A command that ends in `IdentityExhausted` is recorded in the diagnostics, because the words say so.
 
-**A lost worker.** "OPERATION INDETERMINATE" and "RECOVERY BLOCKED" become "DISCONNECTED", with "The machine no longer answers. Reload the page. Changes since your last save are lost." "GPU PENDING" becomes "ONE MOMENT". The words for a worker that is only slow belong to `play-faults-1`, which has changed them.
+**A refusal is written last.** After a refused Run or Reset the page first shows the state it goes back to and then the words of the refusal, which stay until something else happens. Today the state is written over them.
 
-The four sentences for a refused place (`WorkshopBenchPlacement`) lose their "Placement rejected: ": "The part would reach outside the bench there.", and so on. "Cancel outcome: ..." becomes "Cancelled." or, when it had already been done, "Too late to cancel." For a change that Undo takes back "Undo takes it back." follows; after Run, Reset, Undo, or loading a machine or a puzzle it does not, because Undo would then take back something else or nothing.
+**An exception.** The player never reads the text or the type of an exception. A defect says "Something went wrong, and it was logged. Try again, or press Reset.", and the whole exception goes to the diagnostics, or to the browser's log where it escaped a handler. A declared refusal keeps the sentence it carries. The screen for a start that failed still shows the exception's text (`Workshop.cs:97-155`); it belongs to the second part.
+
+**A lost worker.** "OPERATION INDETERMINATE" and "RECOVERY BLOCKED" become "DISCONNECTED", with "The machine no longer answers. Reload the page. Changes since your last save are lost." "GPU PENDING" becomes "ONE MOMENT".
+
+**A slow worker.** `Workshop.cs:911-924` still says that a timeout "does not imply rollback", that "the GPU candidate is still pending" and that the "simulation stops if unresolved for 500 ms": technical, and the last is not true once `play-faults-1` is in. That lane replaces the texts, and the merged version must have its plain ones: "STILL WAITING" with "The machine has not answered yet. It goes on when it does. Reset asks it to stop.", and "WAITING" with "Waiting for the machine to answer." No text of the present three may remain. A19 reads both states.
+
+The four sentences for a refused place (`WorkshopBenchPlacement`) lose their "Placement rejected: ": "The part would reach outside the bench there.", and so on. "Placement rejected: " before the name of a reason (`WorkshopGpu.cs:98`) and before a reported exception (`Workshop.cs:677`) goes too, and `WorkshopRejectionWords.Of` gives the words, for `Cancelled` as well. The placement lane changes both lines, so this is done in the second part, when placement is on main.
+
+"Cancel outcome: ..." becomes "Cancelled." or, when the request had already been answered or replaced, "Too late to cancel." It says no more, because the worker gives the same answer whether the request was carried out or refused. What became of the request is said by its own answer.
 
 The same words are used for mouse and finger. Phone-play adds "Escape cancels." only where a keyboard is in use; that stays.
 
@@ -234,7 +242,7 @@ Native scenarios on the real page scene and the real engine unless a row says Ch
   - a target where nothing fits, then one that fits;
   - in Run: a rope is cut, and a motor's speed is changed and read back from the running machine.
 - **A18** Every declared name of a socket and of a setting has at most three words, is not its own id or key and is never written like one (`PowerIn`, `delay_seconds`), and is unique among the sockets or the settings of its part. The **visible text** of the buttons is read, not the declaration: for every delivered part with sockets, the five gates, the latch and the pusher included, "Connect" and the name; and with that part as the target "<name> to <name>". The picture is there too where the socket has one.
-- **A19 (first part)** No button, prompt, setting, status line, help or lesson text on the page contains a declared id or key, the name of an enum value, "socket" or "click"; every setting of every delivered part is opened in Build, and every run control in Run. Each value of `WorkshopRejection` but `None` has its sentence. The faulted state is read too, for a stop that Reset ends and for `IdentityExhausted`: the status line holds the sentence, no name of an enum value and no "GPU". Not covered here: the engine's texts for a refused connection, which 1b rewords.
+- **A19 (first part)** No button, prompt, setting, status line, help or lesson text on the page contains a declared id or key, the name of an enum value, "socket" or "click"; every setting of every delivered part is opened in Build, and every run control in Run. Each value of `WorkshopRejection` but `None` has its sentence. The faulted state is read too, for a stop that Reset ends and for `IdentityExhausted`: the status line holds the sentence, no name of an enum value and no "GPU". So are the two states of a slow worker, a refused Run, Pause and Reset, and a Run and a Reset that end in an exception. Not covered here: the engine's texts for a refused connection, which 1b rewords.
 
 **Phone-play's findings**
 - **A20 (informed H1)** Tapping the lesson already shown only closes the list; the machine and Undo remain.

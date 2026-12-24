@@ -50,7 +50,7 @@ public partial class Workshop
             var result = await World.PlaybackWorkshop(kind);
             if (_workshopUiRemoved || !result.Applicable) return;
             _status.Text = result.Result.Outcome == WorkshopCommandOutcome.Applied
-                ? "Playback updated." : $"Playback rejected: {result.Result.Reason}";
+                ? "Playback updated." : WorkshopRejectionWords.Of(result.Result);
         }
         catch (Exception error) { var failure = WorkshopUiFailure.Report(error, Diagnostics); if (!_workshopUiRemoved) _status.Text = failure; }
         finally
@@ -72,7 +72,7 @@ public partial class Workshop
     {
         GD.PushError($"Workshop handler '{handler}' failed: {error}");
         if (_workshopUiRemoved) return;
-        try { _status.Text = $"That action failed and was logged: {error.Message}"; }
+        try { _status.Text = WorkshopRejectionWords.Defect; }
         catch (Exception statusError) { GD.PushError($"Workshop handler '{handler}' could not show its failure: {statusError}"); }
     }
 
@@ -121,20 +121,11 @@ public partial class Workshop
         finally { if (!_workshopUiRemoved) { _gpuPending = false; RefreshPalette(); RefreshLayers(); RefreshConnectionChoices(); RefreshConnectionArtwork(World.WorkshopRead.Presentation.Ropes); } }
     }
 
-    /// <summary>The change being worked on is one that Undo will take back once it is made.</summary>
-    private bool _undoableChangePending;
-
     private async Task<bool> SubmitUndoableConstruction(WorkshopConstruction previous, WorkshopConstruction proposed)
     {
-        if (!CanEdit || proposed == previous) return false;
-        _undoableChangePending = true;
-        try
-        {
-            if (!await SubmitConstruction(proposed) || _workshopUiRemoved) return false;
-            PushUndo(previous);
-            return true;
-        }
-        finally { _undoableChangePending = false; }
+        if (proposed == previous || !await SubmitConstruction(proposed) || _workshopUiRemoved) return false;
+        PushUndo(previous);
+        return true;
     }
 
     private void CommitSelectedPosition(MachinePart part, Vector3 position)

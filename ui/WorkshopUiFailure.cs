@@ -6,8 +6,7 @@ namespace CuriousContraptions;
 /// <summary>
 /// How a Workshop UI handler reports an exception it caught. A declared refusal is an ordinary outcome: it is logged
 /// as a typed UI rejection and its message is shown. Anything else is a defect: it is logged whole
-/// as a typed fault and the status line says it was an
-/// unexpected fault.
+/// as a typed fault and the player reads the words of a defect, never the exception.
 /// </summary>
 public static class WorkshopUiFailure
 {
@@ -33,6 +32,6 @@ public static class WorkshopUiFailure
             return error.Message;
         }
         diagnostics.Fault(FaultSite.UiHandler, error);
-        return $"Unexpected fault ({error.GetType().Name}): {error.Message} It has been logged.";
+        return WorkshopRejectionWords.Defect;
     }
 }

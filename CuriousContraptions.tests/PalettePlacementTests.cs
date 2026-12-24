@@ -2239,7 +2239,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             var fault = Assert.IsType<WorkshopFaultDiagnostic>(Assert.Single(scene.Diagnostics.Snapshot()));
             Assert.Equal(FaultSite.UiHandler, fault.Site);
             Assert.Contains("metres", fault.Detail, StringComparison.Ordinal);
-            Assert.Contains("ArgumentOutOfRangeException", VisibleStatus(scene), StringComparison.Ordinal);
+            Assert.Equal("Something went wrong, and it was logged. Try again, or press Reset.", VisibleStatus(scene));
 
             HoldRelease(PlacementAnswer.Rejected);
             client.Complete();
@@ -2622,7 +2622,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             Assert.Equal(FaultSite.UiHandler, diagnostic.Site);
             Assert.Equal(WorkshopFaultKind.Fault, diagnostic.Kind);
             Assert.Contains("worker disconnected", diagnostic.Detail, StringComparison.Ordinal);
-            Assert.Equal("Something went wrong, and it was logged. Try again, or press Reset.", Status(scene));
+            Assert.Equal("Something went wrong, and it was logged. Press Reset.", Status(scene));
             Assert.Equal(art, (part.Transform, child.Transform, span.Transform));
             Assert.Empty(godot.Errors.Drain());
             Assert.Equal(accepted, scene.World.Construction);
@@ -3453,7 +3453,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             {
                 WorkshopRejection.InvalidConstruction => "Placement rejected: InvalidConstruction",
                 WorkshopRejection.IdentityExhausted => "Something went wrong, and it was logged. Reload the page.",
-                _ => "Something went wrong, and it was logged. Try again, or press Reset."
+                _ => "Something went wrong, and it was logged. Press Reset."
             };
             Assert.Equal(message, VisibleStatus(scene));
             Assert.Equal(stopped ? WorkshopSimulationPhase.Faulted : WorkshopSimulationPhase.Building, scene.World.WorkshopPhase);
@@ -4734,6 +4734,9 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             Assert.Equal(new WorkshopCommandResult(WorkshopCommandOutcome.Rejected, WorkshopRejection.IdentityExhausted), response.Result);
             Assert.Equal(new AuthorityRevision(ulong.MaxValue), response.Read.Revision);
             Assert.Equal(previous, scene.World.Construction);
+            // The player is told that it was logged.
+            Assert.Contains(kind.ToString(), Assert.IsType<WorkshopFaultDiagnostic>(Assert.Single(scene.Diagnostics.Snapshot())).Detail,
+                StringComparison.Ordinal);
             AssertTerminalRecovery(scene, client);
             Assert.Empty(godot.Errors.Drain());
         }
@@ -4774,7 +4777,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             if (reason == WorkshopRejection.IdentityExhausted) AssertTerminalRecovery(scene, client);
             else
             {
-                Assert.Equal("Something went wrong, and it was logged. Try again, or press Reset.", VisibleStatus(scene));
+                Assert.Equal("Something went wrong, and it was logged. Press Reset.", VisibleStatus(scene));
                 Assert.False(RunButton(scene).Disabled);
                 var reset = ActionButton(scene, "↶ Reset");
                 Assert.True(reset.IsVisibleInTree());
@@ -4826,7 +4829,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             var previous = scene.World.Construction;
             client.Answer = PlacementAnswer.Faulted;
             Action(scene, "Turn 90°");
-            Assert.Equal("Something went wrong, and it was logged. Try again, or press Reset.", VisibleStatus(scene));
+            Assert.Equal("Something went wrong, and it was logged. Press Reset.", VisibleStatus(scene));
             Action(scene, "Menu");
             var reset = ActionButton(scene, "↶ Reset");
             Assert.True(reset.IsVisibleInTree());
@@ -5245,33 +5248,104 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
         finally { Release(scene); viewport.Free(); }
     }
 
-    // Failure excluded: after a late Cancel of Run or of Undo the player is sent to Undo, which then takes back the last placement.
-    [Fact]
-    public void ALateCancelNamesUndoOnlyForAChangeThatUndoTakesBack()
+    // Failure excluded: a late Cancel claims that the request was carried out although it was refused, or hides what became of it.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ALateCancelLeavesItToTheRequestToSayWhatBecameOfIt(bool refused)
     {
         var (scene, client) = BenchScene(new PartId("weight"), PlacementAnswer.Applied);
         try
         {
-            string Late(Action request)
-            {
-                client.HoldNextCompletion = true;
-                request();
-                Assert.True(client.HasHeldCompletion);
-                client.TransportState = WorkshopTransportState.TimedOut;
-                Press(scene, "↶ Reset");
-                client.TransportState = WorkshopTransportState.Ready;
-                var words = Status(scene);
-                client.Complete();
-                return words;
-            }
-            Assert.Equal("Too late to cancel. Undo takes it back.", Late(() => Assert.Empty(ClickBench(scene))));
-            Assert.Equal("Too late to cancel.", Late(() => Assert.Empty(Undo(scene))));
-            Assert.Equal("Too late to cancel.", Late(() => Press(scene, "▶  Run machine")));
+            if (refused) client.Answer = PlacementAnswer.Rejected;
+            Late(() => Assert.Empty(ClickBench(scene)));
+            Assert.Equal(refused ? 0 : 1, scene.World.Parts.Count);
+            // The placed part is selected, and its prompt answers.
+            Assert.StartsWith(refused ? "Placement rejected: InvalidConstruction" : "Drag to slide.", Status(scene), StringComparison.Ordinal);
+            Late(() => Press("▶  Run machine"));
+            Assert.Equal(refused ? WorkshopSimulationPhase.Building : WorkshopSimulationPhase.Running, scene.World.WorkshopPhase);
+            Assert.Equal(refused ? Refused : "Reset restores the starting arrangement.", Status(scene));
             Assert.Empty(godot.Errors.Drain());
         }
         finally { Release(scene); }
-        static void Press(Workshop scene, string text) =>
-            ActionButton(scene, text).EmitSignal(Button.SignalName.Pressed);
+
+        void Late(Action request)
+        {
+            client.HoldNextCompletion = true;
+            request();
+            Assert.True(client.HasHeldCompletion);
+            client.TransportState = WorkshopTransportState.TimedOut;
+            Press("↶ Reset");
+            client.TransportState = WorkshopTransportState.Ready;
+            Assert.Equal("Too late to cancel.", Status(scene));
+            client.Complete();
+        }
+        void Press(string text) => ActionButton(scene, text).EmitSignal(Button.SignalName.Pressed);
+    }
+
+    private const string Refused = "This machine cannot be built like that, so nothing changed. Try another place or setting.";
+
+    // Failure excluded: the page shows the state it goes back to over the reason, so a Run or Reset seems to do nothing.
+    [Fact]
+    public void ARefusedRunPlaybackOrResetSaysWhy()
+    {
+        var (scene, client) = BenchScene(new PartId("weight"), PlacementAnswer.Applied);
+        try
+        {
+            Assert.Empty(ClickBench(scene));
+            Action(scene, "Menu");
+            client.Answer = PlacementAnswer.Rejected;
+            RunButton(scene).EmitSignal(Button.SignalName.Pressed);
+            Assert.Equal((WorkshopSimulationPhase.Building, Refused), (scene.World.WorkshopPhase, VisibleStatus(scene)));
+
+            client.Answer = PlacementAnswer.Applied;
+            RunButton(scene).EmitSignal(Button.SignalName.Pressed);
+            Assert.Equal(WorkshopSimulationPhase.Running, scene.World.WorkshopPhase);
+            client.Answer = PlacementAnswer.Rejected;
+            Action(scene, "Pause");
+            Assert.Equal((WorkshopSimulationPhase.Running, Refused), (scene.World.WorkshopPhase, VisibleStatus(scene)));
+            client.Answer = PlacementAnswer.Applied;
+            Action(scene, "Pause");
+            Assert.Equal((WorkshopSimulationPhase.Paused, "Playback updated."), (scene.World.WorkshopPhase, VisibleStatus(scene)));
+
+            client.Answer = PlacementAnswer.Rejected;
+            ActionButton(scene, "↶ Reset").EmitSignal(Button.SignalName.Pressed);
+            Assert.Equal((WorkshopSimulationPhase.Paused, Refused), (scene.World.WorkshopPhase, VisibleStatus(scene)));
+            scene._PhysicsProcess(0);
+            Assert.Equal(Refused, VisibleStatus(scene));
+            Assert.Empty(godot.Errors.Drain());
+        }
+        finally { Release(scene); }
+    }
+
+    // Failure excluded: a request that ended in an exception shows the state over the reason, or shows the exception itself.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ARunOrResetThatEndsInAnExceptionSaysWhatThePlayerCanDo(bool reset)
+    {
+        var (scene, client) = BenchScene(new PartId("weight"), PlacementAnswer.Applied);
+        try
+        {
+            Assert.Empty(ClickBench(scene));
+            Action(scene, "Menu");
+            var button = reset ? ActionButton(scene, "↶ Reset") : RunButton(scene);
+            if (reset) RunButton(scene).EmitSignal(Button.SignalName.Pressed);
+            var before = scene.World.WorkshopPhase;
+            const string refusal = "Two parts share one place. Move one of them.";
+            client.NextFailure = new WorkshopEditRejectedException(WorkshopEditRejection.InitialOverlap, refusal);
+            button.EmitSignal(Button.SignalName.Pressed);
+            Assert.Equal((before, refusal), (scene.World.WorkshopPhase, VisibleStatus(scene)));
+
+            client.NextFailure = new InvalidOperationException("internal cause");
+            button.EmitSignal(Button.SignalName.Pressed);
+            Assert.Equal((WorkshopSimulationPhase.Faulted, "Something went wrong, and it was logged. Press Reset."),
+                (scene.World.WorkshopPhase, VisibleStatus(scene)));
+            var fault = Assert.IsType<WorkshopFaultDiagnostic>(scene.Diagnostics.Snapshot()[^1]);
+            Assert.Contains("internal cause", fault.Detail, StringComparison.Ordinal);
+            Assert.Empty(godot.Errors.Drain());
+        }
+        finally { Release(scene); }
     }
 
     [Fact]
@@ -5598,7 +5672,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             var diagnostic = Assert.IsType<WorkshopFaultDiagnostic>(Assert.Single(scene.Diagnostics.Snapshot()));
             Assert.Equal(fault ? WorkshopFaultKind.Fault : WorkshopFaultKind.Rejection, diagnostic.Kind);
             Assert.Contains(fault ? "atmosphere transport defect" : refused, diagnostic.Detail, StringComparison.Ordinal);
-            Assert.Contains(fault ? "Something went wrong, and it was logged. Try again, or press Reset." : refused, Status(scene), StringComparison.Ordinal);
+            Assert.Equal(fault ? "Something went wrong, and it was logged. Press Reset." : refused, Status(scene));
             var commands = client.EditCount;
             Assert.Empty(Undo(scene));
             Assert.Equal(commands, client.EditCount);
@@ -5776,7 +5850,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             }
             return Task.FromResult(delivery);
         }
-        /// <summary>A held command was carried out already: Cancel comes too late.</summary>
+        /// <summary>A held command was answered already, carried out or refused as <see cref="Answer"/> says, so Cancel comes too late.</summary>
         public Task<WorkshopDelivery> CancelPending() => _held is null ? throw new InvalidOperationException("No command is pending in this fixture.")
             : Task.FromResult(new WorkshopDelivery(_heldDelivery.Response with { Result = new(WorkshopCommandOutcome.Rejected, WorkshopRejection.AlreadyCommitted) }, true));
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;

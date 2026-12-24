@@ -794,20 +794,29 @@ public partial class Workshop : Node3D
         if (!CanEdit) return;
         CancelTool();
         _gpuPending = true; _state.Text = "STARTING"; RefreshPalette(); RefreshLayers();
+        string? refusal = null;
         try
         {
             var result = await World.RunWorkshop();
             if (_workshopUiRemoved) return;
             if (!result.Applicable) return;
-            if (result.Result.Outcome != WorkshopCommandOutcome.Applied) { _status.Text = WorkshopRejectionWords.Of(result.Result); return; }
+            if (result.Result.Outcome != WorkshopCommandOutcome.Applied) { refusal = WorkshopRejectionWords.Of(result.Result); return; }
             _inRun = true;
             WorkshopIcons.Apply(_run, "■  Back to building");
             _state.Text = "MACHINE RUNNING";
             _precision.Editable = false; _friction.Disabled = true;
             _status.Text = "Reset restores the starting arrangement.";
         }
-        catch (Exception error) { var failure = WorkshopUiFailure.Report(error, Diagnostics); if (!_workshopUiRemoved) _status.Text = failure; }
-        finally { if (!_workshopUiRemoved) { _gpuPending = false; ReconcileCommittedUi(); RefreshPalette(); RefreshLayers(); RefreshLayerAppearance(); } }
+        catch (Exception error) { refusal = WorkshopUiFailure.Report(error, Diagnostics); }
+        finally { if (!_workshopUiRemoved) { _gpuPending = false; ShowCommittedUi(refusal); } }
+    }
+
+    /// <summary>The page after an answered Run or Reset. The words of a refusal come last, so that the committed state does not
+    /// write over them; a stopped machine has words of its own.</summary>
+    private void ShowCommittedUi(string? refusal)
+    {
+        ReconcileCommittedUi(); RefreshPalette(); RefreshLayers(); RefreshLayerAppearance();
+        if (refusal is not null) ShowBuildActionRefusal(refusal);
     }
 
     private bool _cancelPending;
@@ -825,27 +834,27 @@ public partial class Workshop : Node3D
         {
             if (_cancelPending || World.TransportState != WorkshopTransportState.TimedOut) return;
             _cancelPending = true;
-            var undoable = _undoableChangePending;
             try
             {
                 var cancelled = await World.CancelPendingWorkshop();
-                if (!_workshopUiRemoved && cancelled.Applicable) _status.Text = WorkshopRejectionWords.OfCancel(cancelled.Result, undoable);
+                if (!_workshopUiRemoved && cancelled.Applicable) _status.Text = WorkshopRejectionWords.OfCancel(cancelled.Result);
             }
             catch (Exception error) { var failure = WorkshopUiFailure.Report(error, Diagnostics); if (!_workshopUiRemoved) _status.Text = failure; }
             finally { _cancelPending = false; }
             return;
         }
         _gpuPending = true; _state.Text = "RESETTING"; Select(null); RefreshPalette(); RefreshLayers();
+        string? refusal = null;
         try
         {
             var result = await World.ResetWorkshop();
             if (_workshopUiRemoved) return;
             if (!result.Applicable) return;
-            if (result.Result.Outcome != WorkshopCommandOutcome.Applied) { _status.Text = WorkshopRejectionWords.Of(result.Result); return; }
+            if (result.Result.Outcome != WorkshopCommandOutcome.Applied) { refusal = WorkshopRejectionWords.Of(result.Result); return; }
             ResetUiAnimations(); _inRun = false; SetBuildUi();
         }
-        catch (Exception error) { var failure = WorkshopUiFailure.Report(error, Diagnostics); if (!_workshopUiRemoved) _status.Text = failure; }
-        finally { if (!_workshopUiRemoved) { _gpuPending = false; ReconcileCommittedUi(); RefreshPalette(); RefreshLayers(); RefreshLayerAppearance();  } }
+        catch (Exception error) { refusal = WorkshopUiFailure.Report(error, Diagnostics); }
+        finally { if (!_workshopUiRemoved) { _gpuPending = false; ShowCommittedUi(refusal); } }
     }
 
     private static bool IsRuntimePhase(WorkshopSimulationPhase phase) =>

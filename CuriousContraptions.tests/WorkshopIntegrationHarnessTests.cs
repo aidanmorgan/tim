@@ -1001,7 +1001,8 @@ public sealed class WorkshopIntegrationStartupTests(NativeSceneFixture godot)
             var fault = Assert.Single(scene.Diagnostics.Snapshot().OfType<WorkshopFaultDiagnostic>());
             Assert.Equal(WorkshopFaultKind.Fault, fault.Kind);
             Assert.Contains("WireFaultException", fault.ExceptionType, StringComparison.Ordinal);
-            Assert.Contains(Descendants(scene).OfType<Label>(), label => label.Text.Contains("Missing committed rope observation", StringComparison.Ordinal));
+            Assert.Contains("Missing committed rope observation", fault.Detail, StringComparison.Ordinal);
+            Assert.Contains(Descendants(scene).OfType<Label>(), label => label.Text == "Something went wrong, and it was logged. Try again, or press Reset.");
             Assert.Equal(installed, scene.World.WorkshopRead);
             scene.RefreshConnectionArtwork(installed.Presentation.Ropes);
             Assert.All(retained, node => Assert.True(node.Visible));

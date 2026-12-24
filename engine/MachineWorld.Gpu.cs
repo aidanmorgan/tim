@@ -121,7 +121,11 @@ public partial class MachineWorld
     {
         if (_workshopPending || WorkshopPhase != WorkshopPhase.Building)
             return new(new(WorkshopCommandOutcome.Rejected, WorkshopRejection.Busy), false);
-        if (ConstructionRevisionRefusal(Construction.Revision, _workshopRemoved) is { } refusal) return refusal;
+        if (ConstructionRevisionRefusal(Construction.Revision, _workshopRemoved) is { } refusal)
+        {
+            RecordExhaustion(WorkshopCommandKind.Construct);
+            return refusal;
+        }
         // The session keeps its cadence; the level brings its own Run length.
         var next = proposed with
         {
@@ -262,10 +266,16 @@ public partial class MachineWorld
     private void ApplyWorkshopRefusal(WorkshopCommandKind kind, WorkshopPhase previous, WorkshopResponse response)
     {
         var order = WorkshopAcknowledgementOrder.ForReceipt(kind, response, previous);
+        if (response.Result.Reason == WorkshopRejection.IdentityExhausted) RecordExhaustion(kind);
         if (order.EntersFault) EnterAuthorityFault(response.Result.Reason);
         else if (WorkshopPhase != WorkshopPhase.Faulted)
             WorkshopPhase = response.Result.Outcome == WorkshopCommandOutcome.Rejected ? previous : response.Phase;
     }
+
+    /// <summary>Records a command that the session has no number left for. The player is told that it was logged. A tick that ends this
+    /// way is recorded by the simulation.</summary>
+    private void RecordExhaustion(WorkshopCommandKind kind) =>
+        Diagnostics.Fault(FaultSite.UiHandler, new InvalidOperationException($"The session has no identity left for the command {kind}."));
 
     private void EnterAuthorityFault(WorkshopRejection reason)
     {

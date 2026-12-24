@@ -46,14 +46,18 @@ public sealed class PlayerWordsTests
         var words = WorkshopRejectionWords.Stopped(fault);
         Assert.Equal(reset, words.Contains("Reset", StringComparison.Ordinal));
         Assert.Equal(!reset, words.Contains("Reload", StringComparison.Ordinal));
+        // Trying again and taking parts away are not possible until Reset.
+        Assert.DoesNotContain("Try again", words, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("take some parts away", words, StringComparison.OrdinalIgnoreCase);
     }
 
+    // Failure excluded: the answer to a late Cancel claims that the request was carried out, or asks for another try.
     [Theory]
-    [InlineData(WorkshopCommandOutcome.Applied, WorkshopRejection.None, true, "Cancelled.")]
-    [InlineData(WorkshopCommandOutcome.Rejected, WorkshopRejection.AlreadyCommitted, true, "Too late to cancel. Undo takes it back.")]
-    [InlineData(WorkshopCommandOutcome.Rejected, WorkshopRejection.AlreadyCommitted, false, "Too late to cancel.")]
-    public void CancelSaysWhetherTheChangeWasMade(WorkshopCommandOutcome outcome, WorkshopRejection reason, bool undoable, string words) =>
-        Assert.Equal(words, WorkshopRejectionWords.OfCancel(new(outcome, reason), undoable));
+    [InlineData(WorkshopCommandOutcome.Applied, WorkshopRejection.None, "Cancelled.")]
+    [InlineData(WorkshopCommandOutcome.Rejected, WorkshopRejection.AlreadyCommitted, "Too late to cancel.")]
+    [InlineData(WorkshopCommandOutcome.Rejected, WorkshopRejection.StaleGeneration, "Too late to cancel.")]
+    public void CancelSaysOnlyWhetherItCameInTime(WorkshopCommandOutcome outcome, WorkshopRejection reason, string words) =>
+        Assert.Equal(words, WorkshopRejectionWords.OfCancel(new(outcome, reason)));
 
     public static TheoryData<PartId> Parts() => [.. TestBundle.Entries.Select(entry => new PartId(entry.Metadata.Id))];
 
