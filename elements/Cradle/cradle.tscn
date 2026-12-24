@@ -22,7 +22,11 @@ size = Vector3(0.08, 0.36, 0.62)
 
 [sub_resource type="BoxMesh" id="Mesh_Side"]
 material = SubResource("Green")
-size = Vector3(0.78, 0.36, 0.08)
+size = Vector3(0.62, 0.18, 0.08)
+
+[sub_resource type="BoxMesh" id="Mesh_Post"]
+material = SubResource("Green")
+size = Vector3(0.08, 0.52, 0.14)
 
 [sub_resource type="BoxMesh" id="Mesh_Outlet"]
 material = SubResource("Green")
@@ -34,7 +38,11 @@ size = Vector2(0.04, 0.62)
 
 [sub_resource type="QuadMesh" id="Edge_Side"]
 material = SubResource("Cream")
-size = Vector2(0.74, 0.04)
+size = Vector2(0.62, 0.04)
+
+[sub_resource type="QuadMesh" id="Edge_Post"]
+material = SubResource("Cream")
+size = Vector2(0.04, 0.1)
 
 [sub_resource type="QuadMesh" id="Edge_Outlet"]
 material = SubResource("Cream")
@@ -47,7 +55,10 @@ size = Vector3(0.78, 0.15, 0.78)
 size = Vector3(0.08, 0.36, 0.62)
 
 [sub_resource type="BoxShape3D" id="Shape_Side"]
-size = Vector3(0.78, 0.36, 0.08)
+size = Vector3(0.62, 0.18, 0.08)
+
+[sub_resource type="BoxShape3D" id="Shape_Post"]
+size = Vector3(0.08, 0.52, 0.14)
 
 [sub_resource type="BoxShape3D" id="Shape_Outlet"]
 size = Vector3(0.08, 0.36, 0.66)
@@ -66,12 +77,28 @@ position = Vector3(-0.35, 0.12, 0)
 mesh = SubResource("Mesh_Back")
 
 [node name="Visual_SideL" type="MeshInstance3D" parent="Visual"]
-position = Vector3(0, 0.12, -0.35)
+position = Vector3(0, 0.03, -0.35)
 mesh = SubResource("Mesh_Side")
 
 [node name="Visual_SideR" type="MeshInstance3D" parent="Visual"]
-position = Vector3(0, 0.12, 0.35)
+position = Vector3(0, 0.03, 0.35)
 mesh = SubResource("Mesh_Side")
+
+[node name="Post_0" type="MeshInstance3D" parent="Visual"]
+position = Vector3(-0.35, 0.2, -0.38)
+mesh = SubResource("Mesh_Post")
+
+[node name="Post_1" type="MeshInstance3D" parent="Visual"]
+position = Vector3(-0.35, 0.2, 0.38)
+mesh = SubResource("Mesh_Post")
+
+[node name="Post_2" type="MeshInstance3D" parent="Visual"]
+position = Vector3(0.35, 0.2, -0.38)
+mesh = SubResource("Mesh_Post")
+
+[node name="Post_3" type="MeshInstance3D" parent="Visual"]
+position = Vector3(0.35, 0.2, 0.38)
+mesh = SubResource("Mesh_Post")
 
 [node name="Visual_Outlet" type="Node3D" parent="Visual"]
 position = Vector3(0.35, 0.12, -0.35)
@@ -89,12 +116,28 @@ transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, -0.35, 0.3003, 0)
 mesh = SubResource("Edge_Back")
 
 [node name="Edge_SideL" type="MeshInstance3D" parent="Visual"]
-transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.3002, -0.35)
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.1203, -0.35)
 mesh = SubResource("Edge_Side")
 
 [node name="Edge_SideR" type="MeshInstance3D" parent="Visual"]
-transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.3002, 0.35)
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.1203, 0.35)
 mesh = SubResource("Edge_Side")
+
+[node name="Edge_Post_0" type="MeshInstance3D" parent="Visual"]
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, -0.35, 0.4603, -0.38)
+mesh = SubResource("Edge_Post")
+
+[node name="Edge_Post_1" type="MeshInstance3D" parent="Visual"]
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, -0.35, 0.4603, 0.38)
+mesh = SubResource("Edge_Post")
+
+[node name="Edge_Post_2" type="MeshInstance3D" parent="Visual"]
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0.35, 0.4603, -0.38)
+mesh = SubResource("Edge_Post")
+
+[node name="Edge_Post_3" type="MeshInstance3D" parent="Visual"]
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0.35, 0.4603, 0.38)
+mesh = SubResource("Edge_Post")
 
 [node name="col_floor" type="CollisionShape3D" parent="."]
 position = Vector3(-0.0065367, -0.0747146, 0)
@@ -108,12 +151,12 @@ visible = false
 shape = SubResource("Shape_Back")
 
 [node name="col_side_l" type="CollisionShape3D" parent="."]
-position = Vector3(0, 0.12, -0.35)
+position = Vector3(0, 0.03, -0.35)
 visible = false
 shape = SubResource("Shape_Side")
 
 [node name="col_side_r" type="CollisionShape3D" parent="."]
-position = Vector3(0, 0.12, 0.35)
+position = Vector3(0, 0.03, 0.35)
 visible = false
 shape = SubResource("Shape_Side")
 
@@ -121,3 +164,23 @@ shape = SubResource("Shape_Side")
 position = Vector3(0.35, 0.12, -0.02)
 visible = false
 shape = SubResource("Shape_Outlet")
+
+[node name="col_post_0" type="CollisionShape3D" parent="."]
+position = Vector3(-0.35, 0.2, -0.38)
+visible = false
+shape = SubResource("Shape_Post")
+
+[node name="col_post_1" type="CollisionShape3D" parent="."]
+position = Vector3(-0.35, 0.2, 0.38)
+visible = false
+shape = SubResource("Shape_Post")
+
+[node name="col_post_2" type="CollisionShape3D" parent="."]
+position = Vector3(0.35, 0.2, -0.38)
+visible = false
+shape = SubResource("Shape_Post")
+
+[node name="col_post_3" type="CollisionShape3D" parent="."]
+position = Vector3(0.35, 0.2, 0.38)
+visible = false
+shape = SubResource("Shape_Post")

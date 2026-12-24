@@ -5,9 +5,9 @@ using CuriousContraptions.Abstractions.Mechanical;
 
 namespace CuriousContraptions.Elements.Cradle;
 
-/// <summary>The Capture cradle (EL-216): a square cup that holds what settles in it by its walls alone. Its floor falls 5° toward a doorway
-/// in the +X wall whose width is the player's; closed, the cup keeps its cargo, and open, a separately placed gate can release it. The
-/// origin is the centre of the floor's top face.</summary>
+/// <summary>The Capture cradle (EL-216): two end boards between corner posts, with a low rail along each side. It holds what settles in it
+/// by contact alone. Its floor falls 5° toward a doorway in the +X end whose width is the player's; closed, the cradle keeps its cargo, and
+/// open, a separately placed gate can release it. The origin is the centre of the floor's top face.</summary>
 public sealed class CradleElementDeclaration : IMechanicalElement, ISceneGeometryElement, IParameterizedGeometryElement
 {
     /// <summary>The outlet panel's full length along Z when the doorway is closed; the panel stands on the −Z side.</summary>
@@ -20,7 +20,7 @@ public sealed class CradleElementDeclaration : IMechanicalElement, ISceneGeometr
         Id: "cradle",
         Category: ElementCategory.Motion,
         DisplayName: "Capture cradle",
-        Description: "A cup that holds what settles in it. Open its side and a gate can let the cargo out.",
+        Description: "Holds a ball that settles in it. Open one end and a gate can let the ball out.",
         Color: new(0.29f, 0.67f, 0.58f, 1f),
         PaletteOrder: 105,
         IconPath: "res://elements/Cradle/icon.svg",
@@ -39,8 +39,8 @@ public sealed class CradleElementDeclaration : IMechanicalElement, ISceneGeometr
         new(".", new(0.1f, 0.5f, 0f, 0.1f))
     ];
 
-    /// <summary>The outlet panel (collider 4) keeps its −Z end inside the side wall and draws back from the +Z one as the doorway opens.
-    /// Fully open, what is left of it lies inside the side wall.</summary>
+    /// <summary>The outlet panel (collider 4) keeps its −Z end inside that corner's post and draws back from the +Z one as the doorway opens.
+    /// Fully open, what is left of it lies inside the post.</summary>
     public IReadOnlyList<ColliderParameterBinding> ColliderBindings =>
     [
         new(4, GeometryComponent.HalfExtentZ, "outlet_width", -.5f, Panel / 2f),

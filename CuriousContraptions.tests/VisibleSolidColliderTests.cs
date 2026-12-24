@@ -149,9 +149,9 @@ public sealed class VisibleSolidColliderTests
         // The rim and cloth are printed on the block's top, level with the table, and the throat on the sides of the hole (PoolPocketTests).
         [new PartId("pool_pocket")] = new(["Visual/Floor", "Visual/WallLeft", "Visual/WallRight", "Visual/WallBack", "Visual/WallFront",
             "Visual/Corner_0", "Visual/Corner_1", "Visual/Corner_2", "Visual/Corner_3"], null, [], ["Visual/Rim", "Visual/Cloth", "Visual/Throat/*"], []),
-        // The cream edges are printed on the walls' tops; the outlet panel follows its width.
-        [new PartId("cradle")] = new(["Visual/Visual_Floor", "Visual/Visual_Back", "Visual/Visual_SideL", "Visual/Visual_SideR", "Visual/Visual_Outlet/Panel"],
-            null, [], ["Visual/Edge_*", "Visual/Visual_Outlet/Edge"], []),
+        // The cream edges are printed on the tops of the boards, rails and posts; the outlet panel follows its width.
+        [new PartId("cradle")] = new(["Visual/Visual_Floor", "Visual/Visual_Back", "Visual/Visual_SideL", "Visual/Visual_SideR", "Visual/Visual_Outlet/Panel",
+            "Visual/Post_0", "Visual/Post_1", "Visual/Post_2", "Visual/Post_3"], null, [], ["Visual/Edge_*", "Visual/Visual_Outlet/Edge"], []),
         // The gauge is printed on the rim's front face and the balance on the pan.
         [new PartId("weight_tray")] = new(["Visual/Pedestal", "Visual/Pan", "Visual/Rim_0", "Visual/Rim_1", "Visual/Rim_2", "Visual/Rim_3",
             "Visual/Socket_PowerIn", "Visual/Socket_Supply", "Visual/Socket_ActivationOut"], null, [], ["Visual/Gauge", "Visual/ScaleMark/*"], []),

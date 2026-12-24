@@ -31,22 +31,23 @@ This subsection is the whole declaration; the harvest-era subsections that follo
 - **Interfaces.** `IMechanicalElement`, `ISceneGeometryElement`, `IParameterizedGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:29`). **Not** `IResidenceSensorElement` or `IPlanarGuideElement`: no capture radius, no guiding force, no `Captured` event. Static, zero mass frame, no ports, no stores, no events, Mechanical domain.
 - **Body and colliders (one static body, scene-owned boxes).** Origin at the centre of the floor's top face; +X is the outlet side.
   - floor: 0.78 × 0.15 × 0.78 m, turned 5° about Z so it falls toward +X (top face at y −0.034 at the outlet end and +0.034 at the back);
-  - back wall at x = −0.35: 0.08 × 0.36 × 0.62 m, from y −0.06 to +0.30;
-  - two side walls at z = ±0.35: 0.78 × 0.36 × 0.08 m, from y −0.06 to +0.30;
+  - back end board at x = −0.35: 0.08 × 0.36 × 0.62 m, from y −0.06 to +0.30;
+  - two low side rails at z = ±0.35: 0.62 × 0.18 × 0.08 m, from y −0.06 to +0.12;
   - outlet panel at x = +0.35: 0.08 m thick, 0.36 m tall (y −0.06 to +0.30), its length along Z bound to `outlet_width`.
-  The wall tops are level at y = +0.30 and enclose an inner square of 0.62 m.
+  - four corner posts at x = ±0.35, z = ±0.38: 0.08 × 0.52 × 0.14 m, from y −0.06 to +0.46.
+  The rim is the two end boards' tops, level at y = +0.30. Boards and rails enclose an inner square of 0.62 m. Each end is a board between two taller posts, so its middle dips, and over the low rails one sees the ball lying in the cradle (owner, 24 December 2026: a part must be recognisable as the real thing; four equal walls read as a planter).
 - **Parameter.**
 
   | Name | Type | Unit | Default | Min | Max | Editor policy | Run edit |
   | --- | --- | --- | --- | --- | --- | --- | --- |
   | `outlet_width` | Real (f32) | `Metre` | 0 | 0 | 0.62 | Reject | BuildOnly |
 
-  Collider bindings on the outlet panel: `HalfExtentZ` = 0.33 − 0.5·`outlet_width`; `OffsetZ` = −0.02 − 0.5·`outlet_width`. The panel therefore runs from z = −0.35, inside the −Z side wall, to z = 0.31 − `outlet_width`. At 0 it closes the cup. At 0.62 it is a 0.04 m block wholly inside the side wall, and the doorway is the full 0.62 m inner width and the full height of the wall: there is no jamb for a ball to catch (repair of 22 November 2026, audit M26; the draft's doorway ran from z −0.29 to +0.31 and left a ball 0.01 m on the stub side). Art binding: `Visual/Visual_Outlet`, `ScaleZ` = 1 − `outlet_width`/0.66, the node's origin at the panel's −Z end.
+  Collider bindings on the outlet panel: `HalfExtentZ` = 0.33 − 0.5·`outlet_width`; `OffsetZ` = −0.02 − 0.5·`outlet_width`. The panel therefore runs from z = −0.35, inside the −Z post, to z = 0.31 − `outlet_width`. At 0 it closes the cradle. At 0.62 it is a 0.04 m block wholly inside the post, and the doorway is the full 0.62 m inner width and the full height of the wall: there is no jamb for a ball to catch (repair of 22 November 2026, audit M26; the draft's doorway ran from z −0.29 to +0.31 and left a ball 0.01 m on the stub side). Art binding: `Visual/Visual_Outlet`, `ScaleZ` = 1 − `outlet_width`/0.66, the node's origin at the panel's −Z end.
 
   **Correction to the baseline:** the baseline's `outlet` Choice of Closed or SideGate cannot be declared. A collider binding takes a bounded real parameter and drives a size or offset (`ColliderParameterBinding`, `SceneGeometry.cs:24`–`:27`); nothing makes a collider present or absent by a choice. A real doorway width does the same job with a delivered capability and gives the player one more honest control.
 - **Material.** Restitution 0.1, friction 0.5, rolling resistance 0, bounce threshold 0.1 m/s: a gentle landing settles, an energetic one still leaves.
 - **Presentation.** No bindings beyond the parameter binding. Pick radius 0.6 m.
-- **Catalogue.** Id `cradle`, title "Capture cradle", description "A cup that holds what settles in it. Open its side and a gate can let the cargo out.", category `ElementCategory.Motion` (it is not a goal; the Receiver is `Goals`), palette order 105 (coordinator decision 36, [palette allocation](readiness/palette-allocation.md)), colour Basket green `#4aab94`.
+- **Catalogue.** Id `cradle`, title "Capture cradle", description "Holds a ball that settles in it. Open one end and a gate can let the ball out.", category `ElementCategory.Motion` (it is not a goal; the Receiver is `Goals`), palette order 105 (coordinator decision 36, [palette allocation](readiness/palette-allocation.md)), colour Basket green `#4aab94`.
 - **Footprint.** Bodies 1, moving bodies 0.
 - **Release gate.** No new part. The delivered Powered gate (`powered_gate`) is the release. It is an in-pipe conduit, not a free blade: a sleeve of outer radius 0.70 m and bore radius 0.65 m, 0.8 m long on its X axis, with collars of outer radius 0.78 m at each end (mouths at x = ±0.49) and the blade sliding up across the bore at its middle (`elements/PoweredGate/powered_gate.tscn:27-39`, `:128-150`). The cup cannot sit in the bore, so the gate stands beside the cup and the ball waits in the gate's mouth; the arrangement and its arithmetic are in section 5. The baseline's "cup-scale gate" is dropped (decision in section 6).
 
@@ -55,10 +56,10 @@ This subsection is the whole declaration; the harvest-era subsections that follo
 | Node | Mesh | Class | Collider or reason |
 | --- | --- | --- | --- |
 | `Visual/Visual_Floor` | navy `#293954` slab 0.78 × 0.15 × 0.78 m, sloped 5° | solid | floor box |
-| `Visual/Visual_Back`, `Visual_SideL`, `Visual_SideR` | `#4aab94` walls with a cream `#fff8e9` top edge drawn flush | solid | the three wall boxes |
+| `Visual/Visual_Back`, `Visual_SideL`, `Visual_SideR`, `Visual/Post_0`…`Post_3` | `#4aab94` end board, side rails and posts, each with a cream `#fff8e9` top edge drawn flush | solid | their seven boxes |
 | `Visual/Visual_Outlet` | `#4aab94` panel scaled by the parameter binding | solid | the outlet panel box (both follow `outlet_width`) |
 
-Nothing is decorative and nothing glows: there is no halo, which is the at-a-glance difference from the Receiver, together with the sloped floor and the doorway. Icon: a square cup seen from above the rim with a ball seated in it and a gap in one wall.
+Nothing is decorative and nothing glows: there is no halo, which is the at-a-glance difference from the Receiver, together with the sloped floor and the doorway. Icon: a side view of a ball lying between two end posts behind a low rail.
 
 ### Harvest-era subsections (Bodies and shapes to Variants)
 
@@ -133,7 +134,7 @@ Test class `CradleTests`. Tolerances: "stays" is a ball centre inside the inner 
 
 | # | Given / When / Then | Test | Control | Boundary |
 | --- | --- | --- | --- | --- |
-| A1 | Given a Bowling ball released with its centre 0.5 m above its seated height (y 0.78) at x −0.2, moving 1 m/s toward +X, when it settles, then it stays. By hand its lowest point reaches the 0.30 m rim after 0.2 m of fall (0.20 s), with its centre at x 0.0, inside the inner square, so it lands in the cup and the walls stop its 1 m/s | `CradleTests.AGentleBallSettlesAndStays` | the same release with the cradle removed: the ball lands on the bench and rolls away, leaving the footprint (landing friction leaves about 5/7 of its 1 m/s; 0.71² / (2 × 0.29 m/s²) ≈ 0.9 m of roll against its rolling resistance) | a Tennis ball released the same way also stays |
+| A1 | Given a Bowling ball released with its centre 0.5 m above its seated height (y 0.78) at x −0.2, moving 1 m/s toward +X, when it settles, then it stays. By hand its lowest point reaches the 0.30 m rim after 0.2 m of fall (0.20 s), with its centre at x 0.0, inside the inner square, so it lands in the cup and the walls stop its 1 m/s | `CradleTests.AGentleBallSettlesAndStays` | the same release with the cradle removed: the ball lands on the bench and rolls away, leaving the footprint (landing friction leaves about 5/7 of its 1 m/s; 0.71² / (2 × 0.29 m/s²) ≈ 0.9 m of roll against its rolling resistance) | a Tennis ball released the same way also stays, and so does either ball sent at 1 m/s towards a side rail |
 | A2 | Given a Bowling ball, a Tennis ball or a Basketball crossing the rim at 4 m/s, then it leaves the cradle | `CradleTests.AnEnergeticBallEscapes` | A1 | — |
 | A3 | Given a Basketball lowered onto the cradle, then it rests on the rim with its centre above it and never seats on the floor | `CradleTests.AnOversizeBallPerchesOnTheRim` | the Bowling ball of A1 seats; the Basketball of A2 leaves | — |
 | A4 | Given a ball falling 0.05 m outside a wall, then its fall matches a free fall with no cradle present | `CradleTests.ABallPassingOutsideIsNotInfluenced` | — | the same pass beside a Receiver with its guide force enabled does differ |
@@ -177,12 +178,12 @@ No wrong-kind connection row: the part has no ports. Requirement rows preserved:
 
 Checked against the owner addendum of 22 November 2026 (AGENTS.md element-free engine gate and Tri-Graph rule; `_bmad/custom/element-free-engine-design.md`; `docs/design/physics-core-and-soa.md`).
 
-1. **Declaration data only.** One static body of five boxes and one Real parameter bound to a collider's size and offset and to the same panel's art. No capture radius, residence sensor, guide force, attachment or ownership transfer, and no engine test on this package.
+1. **Declaration data only.** One static body of nine boxes and one Real parameter bound to a collider's size and offset and to the same panel's art. No capture radius, residence sensor, guide force, attachment or ownership transfer, and no engine test on this package.
 2. **Generic laws.** Contact, friction, restitution and gravity. Cargo is retained because walls are in its way and released because a separately placed gate's blade moves out of its way.
-3. **Three layers.** Colliders: five boxes (floor, back wall, two side walls, outlet panel); the panel's `HalfExtentZ` and `OffsetZ` are set from `outlet_width` at build time. Visuals: floor, walls and panel; none is a collider and nothing glows, and each visible solid has its box. Animation: none during Run. `Visual/Visual_Outlet` is scaled by a parameter presentation binding on the same value that sizes its collider.
+3. **Three layers.** Colliders: nine boxes (floor, back board, two side rails, outlet panel, four posts); the panel's `HalfExtentZ` and `OffsetZ` are set from `outlet_width` at build time. Visuals: floor, walls and panel; none is a collider and nothing glows, and each visible solid has its box. Animation: none during Run. `Visual/Visual_Outlet` is scaled by a parameter presentation binding on the same value that sizes its collider.
 4. **Flow and typing.** No ports; `outlet_width` is an f32 Real in metres with `Reject` policy.
-5. **Flat state.** Bodies 1 (static); colliders 5 (boxes); joints 0; drives 0; sensors 0; domain nodes 0; stores 0; presentation bindings 1 (parameter).
-6. **Performance.** Five static boxes, as the Receiver, with none of its sensor or guide region. Nothing is cosmetic. A resting ball in the cup sleeps with its island under ENGINE-ISLANDS-SLEEP's general rule (delivered, `f28772b1`; [Physics Core §5.3](../../design/physics-core-and-soa.md#sleep-rule)) and then costs no solver time; the part adds no sleep rule. (Revised 21 December 2026: ENGINE-ISLANDS-SLEEP delivered at `f28772b1`.)
+5. **Flat state.** Bodies 1 (static); colliders 9 (boxes); joints 0; drives 0; sensors 0; domain nodes 0; stores 0; presentation bindings 1 (parameter).
+6. **Performance.** Nine static boxes, with none of the Receiver's sensor or guide region. Nothing is cosmetic. A resting ball in the cup sleeps with its island under ENGINE-ISLANDS-SLEEP's general rule (delivered, `f28772b1`; [Physics Core §5.3](../../design/physics-core-and-soa.md#sleep-rule)) and then costs no solver time; the part adds no sleep rule. (Revised 21 December 2026: ENGINE-ISLANDS-SLEEP delivered at `f28772b1`.)
 7. **Tests are scenarios.** Rows A1 to A7 run the production simulation; A4 is the control that proves there is no hidden influence.
 
 **Verdict: conforms.**

@@ -5,7 +5,8 @@ using CuriousContraptions.Gpu;
 namespace CuriousContraptions.Tests;
 
 /// <summary>EL-216 Capture cradle on the production solver, one test per acceptance row of docs/planning/elements/EL-216-capture-cradle.md
-/// section 5. Positions are read from the centre of the cup's floor; the walls' tops are 0.30 m above it and enclose 0.62 m.</summary>
+/// section 5. Positions are read from the centre of the cradle's floor. Its end boards' tops, the rim, are 0.30 m above it; its side rails'
+/// tops are 0.12 m above it; they enclose 0.62 m.</summary>
 [Collection<NativeSceneCollectionDefinition>]
 public sealed class CradleTests(NativeSceneFixture godot)
 {
@@ -13,16 +14,20 @@ public sealed class CradleTests(NativeSceneFixture godot)
     private const float Rim = .3f, Inside = .31f, Outside = .39f;
 
     // A1. A ball that arrives gently stays, below the rim and still. Control: without the cradle the same ball lands on the bench and
-    // rolls away. Defect: a bouncy cup or a missing wall → it leaves; a floor that keeps it rolling → it is never still.
+    // rolls away. Defect: a bouncy cradle, a missing end or a side rail too low to stop it → it leaves; a floor that keeps it rolling → it
+    // is never still.
     [Theory]
-    [InlineData("bowling")]
-    [InlineData("tennis")]
-    public void AGentleBallSettlesAndStays(string part)
+    [InlineData("bowling", false)]
+    [InlineData("tennis", false)]
+    [InlineData("bowling", true)]
+    [InlineData("tennis", true)]
+    public void AGentleBallSettlesAndStays(string part, bool sideways)
     {
-        var held = Arrive(part, 1f, cradle: true);
+        var held = Arrive(part, 1f, cradle: true, sideways);
         Assert.True(MathF.Abs(held.Position.X) < Inside && MathF.Abs(held.Position.Z) < Inside && held.Position.Y < Rim, $"ended at {held.Position}");
         Assert.InRange(held.Speed, 0, .05);
-        Assert.True(Arrive(part, 1f, cradle: false).Position.X > Outside + .3f);
+        var gone = Arrive(part, 1f, cradle: false, sideways).Position;
+        Assert.True((sideways ? gone.Z : gone.X) > Outside + .3f, $"control: ended at {gone}");
     }
 
     // A2. The same ball crossing at 4 m/s is not kept, nor is a Basketball too wide to enter. Defect: a hidden capture radius or attachment.
@@ -109,8 +114,9 @@ public sealed class CradleTests(NativeSceneFixture godot)
         }
     }
 
-    // A6. The panel leaves a doorway of the chosen width against the +Z side wall. Defect: a panel that shrinks about its middle leaves a
-    // sliver at the far side. Outside its range the width is refused. VisibleSolidColliderTests matches the drawn panel at both limits.
+    // A6. The panel leaves a doorway of the chosen width against the +Z post. Defect: a panel that shrinks about its middle leaves a sliver
+    // at the far side. Outside its range the width is refused. VisibleSolidColliderTests matches the drawn panel at both limits. The posts
+    // of that end stand at 0.38 m either side.
     [Fact]
     public void TheOutletPanelFollowsItsWidth()
     {
@@ -118,10 +124,10 @@ public sealed class CradleTests(NativeSceneFixture godot)
         {
             var scene = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle,
                 PlayRun.Scene(PlayRun.Part("cradle", 1, Cup, null, ("outlet_width", width))), new(1, 2));
-            var panel = Assert.Single(scene.Colliders.ToArray(), c => c.Body == new GpuBodyId(1) && c.Pose.Translation.X > .3f);
+            var panel = Assert.Single(scene.Colliders.ToArray(), c => c.Body == new GpuBodyId(1) && c.Pose.Translation.X > .3f && MathF.Abs(c.Pose.Translation.Z) < .35f);
             var doorway = Inside - (panel.Pose.Translation.Z + panel.HalfExtents.Z);
             Assert.InRange(doorway, width - .001f, width + .001f);
-            Assert.InRange(panel.Pose.Translation.Z - panel.HalfExtents.Z, -.351f, -Inside); // its other end stays in the side wall
+            Assert.InRange(panel.Pose.Translation.Z - panel.HalfExtents.Z, -.351f, -Inside); // its other end stays in the post
         }
         foreach (var width in new[] { MathF.BitDecrement(0f), MathF.BitIncrement(.62f) })
             PlayRun.RefusesParameters("cradle", WorkshopSaveRejection.OutOfRange, ("outlet_width", width));
@@ -151,15 +157,21 @@ public sealed class CradleTests(NativeSceneFixture godot)
     }
 
     [Fact]
-    public void TheCreamEdgesArePrintedOnTheWallTops() => BallRuns.AssertPrintedFlat(godot, "cradle", new(0, Rim, 0), Godot.Vector3.Up,
-        "Visual/Edge_Back", "Visual/Edge_SideL", "Visual/Edge_SideR", "Visual/Visual_Outlet/Edge");
-
-    /// <summary>A ball let go half a metre above its seat, towards the outlet side, and read five seconds later.</summary>
-    private static LawBody Arrive(string part, float speed, bool cradle)
+    public void TheCreamEdgesArePrintedOnTheTops()
     {
-        var ball = PlayRun.Part(part, 2, Cup + new Vector3(-.2f, .78f, 0));
+        BallRuns.AssertPrintedFlat(godot, "cradle", new(0, Rim, 0), Godot.Vector3.Up, "Visual/Edge_Back", "Visual/Visual_Outlet/Edge");
+        BallRuns.AssertPrintedFlat(godot, "cradle", new(0, .12f, 0), Godot.Vector3.Up, "Visual/Edge_SideL", "Visual/Edge_SideR");
+        BallRuns.AssertPrintedFlat(godot, "cradle", new(0, .46f, 0), Godot.Vector3.Up,
+            "Visual/Edge_Post_0", "Visual/Edge_Post_1", "Visual/Edge_Post_2", "Visual/Edge_Post_3");
+    }
+
+    /// <summary>A ball let go half a metre above its seat, towards the outlet end or a side rail, and read five seconds later.</summary>
+    private static LawBody Arrive(string part, float speed, bool cradle, bool sideways = false)
+    {
+        var towards = sideways ? Vector3.UnitZ : Vector3.UnitX;
+        var ball = PlayRun.Part(part, 2, Cup + new Vector3(0, .78f, 0) - .2f * towards);
         var scene = cradle ? PlayRun.Scene(PlayRun.Part("cradle", 1, Cup), ball) : PlayRun.Scene(ball);
-        var end = PlayRun.Thrown(scene, (2, new(speed, 0, 0))).Step(5 * PlayRun.Hz)[new(2)];
+        var end = PlayRun.Thrown(scene, (2, speed * towards)).Step(5 * PlayRun.Hz)[new(2)];
         return end with { Position = end.Position - Cup };
     }
 }
