@@ -107,7 +107,7 @@ public sealed class CorePresentationServices : IPresentationServices
 
     public void ValidateAuthoredRead(WorkshopRead read, ICompiledScene scene, SimulationEpoch epoch) =>
         WorkshopSimulation.ValidateInitialRead(read, scene, epoch);
-    public ulong TargetBase => WorkshopDeclaredPresentation.TargetBase;
+    public ulong TargetBase => AnimationTargets.DeclaredBase;
     public IWorkshopDeclaredPresentation Create(IAnimationServices animation, ICompiledScene construction, WorkshopResponse endpoint) => new WorkshopDeclaredPresentation(animation, construction, endpoint);
     public IReadOnlyList<(AnimationTargetId Target, GpuBodyId Owner, int Binding)> Targets(ICompiledScene construction) => WorkshopDeclaredPresentation.Targets(construction);
     public IReadOnlyList<DeclaredPresentationSample> CommittedSamples(ICompiledScene construction, WorkshopRead read) =>
