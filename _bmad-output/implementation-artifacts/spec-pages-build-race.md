@@ -14,6 +14,8 @@ baseline_revision: '9ac2ebc018d32d9b637481f632e1f743664e0233 (origin/main)'
 
 **Change.** The generator is a build-only project reference of Abstractions, declared in `tools/runtime/RuntimeTypeScript.targets`. The SDK restores it with that project and cleans it before building it, whichever project reaches it first. The nested Restore and Build are deleted.
 
+The reference sits in the targets file, not the csproj, because it is a build-only tool that adds no assembly to the workers. `ElementIsolationTests.WorkerProjectClosureContainsOnlyRuntimeCapabilities` reads only csproj files, so it does not see this reference.
+
 | Row | Acceptance | Proof |
 | --- | --- | --- |
 | R1 | The gate commands pass from clean trees with 0 warnings | Five runs in a row |

@@ -29,7 +29,9 @@
   <!-- The generator is an ordinary build-only reference, so the SDK restores it with this project and cleans it before building it,
        whichever project of a parallel solution build reaches it first. A nested MSBuild call has no such order: a solution rebuild
        could clean the generator after the call had built it, and MSBuild would not build it again (CS0006, or a generator without
-       its libraries). A publish context must not reach the generator's own build. -->
+       its libraries). A publish context must not reach the generator's own build. The reference sits here, not in the csproj, because
+       it is a build-only tool that adds no assembly to the workers; ElementIsolationTests.WorkerProjectClosureContainsOnlyRuntimeCapabilities
+       reads only csproj files, so it does not see this reference. -->
   <ItemGroup Condition="'$(MSBuildProjectName)' == 'CuriousContraptions.Abstractions'">
     <ProjectReference Include="$(_EnumMirrorProject)" ReferenceOutputAssembly="false" Private="false" OutputItemType="_EnumMirrorAssembly"
                       GlobalPropertiesToRemove="_IsPublishing;_WasmIsPublishing;DeployOnBuild;PublishDir" />
