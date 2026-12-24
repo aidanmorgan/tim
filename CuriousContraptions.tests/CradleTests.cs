@@ -71,14 +71,16 @@ public sealed class CradleTests(NativeSceneFixture godot)
     }
 
     // A8. Nothing holds the perched Basketball: a gentle knock leaves it on the rim, an energetic one frees it. Defect: an attachment or a
-    // pull towards the cup → neither frees it; a rim that is not solid → the gentle one drops it in or off.
+    // pull towards the cup → neither frees it; a rim that is not solid → the gentle one drops it in or off; posts that are not solid → the
+    // gentle sideways one leaves over the low rail.
     [Theory]
-    [InlineData(4f, false)]
-    [InlineData(12f, true)]
-    public void AnOversizeBallIsFreedOnlyByAnEnergeticKnock(float knock, bool freed)
+    [InlineData(4f, 0f, false)]
+    [InlineData(0f, 4f, false)]
+    [InlineData(12f, 0f, true)]
+    public void AnOversizeBallIsFreedOnlyByAnEnergeticKnock(float along, float sideways, bool freed)
     {
         var end = PlayRun.Thrown(PlayRun.Scene(PlayRun.Part("cradle", 1, Cup), PlayRun.Part("ball", 2, Cup + new Vector3(0, .44f, 0))),
-            (2, new(knock, 0, 0))).Step(5 * PlayRun.Hz)[new(2)];
+            (2, new(along, 0, sideways))).Step(5 * PlayRun.Hz)[new(2)];
         var at = end.Position - Cup;
         if (freed) Assert.True(at.X > Outside && at.Y < 0, $"ended at {at}");
         else Assert.True(MathF.Abs(at.X) < Inside && MathF.Abs(at.Z) < Inside && at.Y > Rim && end.Speed < .05f, $"ended at {at}, {end.Speed} m/s");

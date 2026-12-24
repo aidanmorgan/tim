@@ -83,7 +83,9 @@ Values below are authored linear/sRGB source colours before lighting and display
 | Floor / back / side dashed projection outlines | ochre `#a5823b` / blue `#527c98` / terracotta `#a96f5c` |
 | Condition cue: idle / not enough / met | slate `#556573` / ochre `#e8b764` / green `#4aab94` |
 
-**Condition cues.** One colour means one thing on every part that shows a player whether its condition is met: grey, nothing is there; ochre or yellow, something is there but it is not enough; green, the condition is met. Gold must not stand for "met" beside ochre, because the workshop's light makes the two look the same.
+**Condition cues.** This rule covers every cue that has a "not enough", "not yet" or "blocked" state: the Pressure plate, Weight tray, Powered gate, Delay box and Linear pusher. Grey means idle or nothing there; ochre means not enough, not yet or blocked; green means the condition is met. Gold must not stand for "met" beside ochre, because the workshop's light makes the two look the same.
+
+**Two-state cues.** A cue that is only off or on goes from slate to gold: the Pool pocket's rim, the Counter and plain lamps. The Receiver keeps its own colours, given in its row below.
 
 <a id="dynamic-part-discovery-and-catalog-palette"></a>
 ### Dynamic Part Discovery & Catalog Palette

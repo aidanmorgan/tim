@@ -51,7 +51,9 @@ deferred: []
 | `3ac91fac` | Five parts look like the real thing: EL-077, EL-098, EL-099, EL-091, EL-058 |
 | `2b6a89d5` | EL-216 looks like a cradle. The full round ran on this commit |
 | `ef306f7b` | The colours of EL-059's gauge and EL-099's rim can be told apart in play. Candidate of review round 2 |
-| `b861c82e` | The Pressure plate shows a met load in green. The repairs of review round 2 follow it |
+| `b861c82e` | The Pressure plate shows a met load in green |
+| `f5e9a49e` | The repairs of review round 2 |
+| `1a8c97a0` | A goal that has caught a ball keeps its colour until Reset: overlap `HoldFirst`, used by EL-099 and the Receiver. Both reviewers passed its code and tests |
 
 ## Elements
 
@@ -126,4 +128,4 @@ From publication this batch is **published, live playtest pending** ([rule](../.
 
 ## Evidence
 
-[Run log](run-logs/spec-element-batch-1.md): probes E1 to E5, slips E6, rounds E7 and E8, review round 1 and its repairs E9, the merge, looks, last full round and Chrome play E10. Full round on `2b6a89d5`: 10,242 passed, 0 failed, 0 skipped. `ef306f7b` came after it and changes only the declared colours of two parts and the test of one; its affected classes passed (466 passed, 0 failed, 0 skipped). The maintainability check fails on one engine method that came with main and that this batch does not touch (E10). Review round 2 read `ef306f7b` and found no gameplay defect; the plate change and that round's repairs (E11) wait for a reading of their diff. The batch is not published.
+[Run log](run-logs/spec-element-batch-1.md): probes E1 to E5, slips E6, rounds E7 and E8, review round 1 and its repairs E9, the merge, looks, last full round and Chrome play E10. Full round on `2b6a89d5`: 10,242 passed, 0 failed, 0 skipped. `ef306f7b` came after it and changes only the declared colours of two parts and the test of one; its affected classes passed (466 passed, 0 failed, 0 skipped). The maintainability check fails on one engine method that came with main and that this batch does not touch (E10). Review round 2 read `ef306f7b` and found no gameplay defect. Both reviewers then read `ef306f7b..1a8c97a0` and passed its code and tests (E11). The merge of main, the colours of the Powered gate, Delay box and Linear pusher, and one full round are still to come. The batch is not published.
