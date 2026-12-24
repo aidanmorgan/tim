@@ -26,3 +26,22 @@ Append-only. Contract: [spec-engine-capability-instances.md](../spec-engine-capa
 - **Checks before the commit.** Solution build 0 warnings, 0 errors; `tools/BundleElements.Tests` 355/0/0; maintainability violations 0; `git diff --check` 0. Affected `CuriousContraptions.tests`: first run 1,756 passed and 5 failed of 1,761. Four failures need the round's binary logs (`CSHARP_STATIC_GATE_BINLOGS`). The fifth was the tie test, whose fixture was not an exact tie (a half turn built from an angle is one f32 step off, so the smaller-angle rule decided); it now uses the exact half-turn quaternion. The rerun of 456 had 455 passed and 1 failed, a binary-log test.
 - **Process slip.** Several test migrations were validated by Anvil from abbreviated diffs, not the exact final text, before they were written. The commit hook's Anvil gate later passed the staged files with no findings.
 - **Documentation.** The current element cards, `invest/engine.md` and the open specs whose citations this commit moved are re-cited in the following documentation commit, with the locator and type names renamed.
+
+## C3-E3 Documentation commit and full round (24 December 2026)
+
+- **Documentation commit.** `72f3d56b7bdf94f4f9ef7df41bbaff5cd1f690dc` through the normal hook (exit 0; hook tests 154/0/0): 107 element cards, `invest/engine.md`, two open specs, the contract's C3 row and test rows, and C3-E1 and C3-E2. Three helper agents re-cited disjoint sets of cards; the implementer checked samples, the leftover names and `git diff --check`.
+- **Full local round** on `72f3d56b` (code `f3ee1914`), tree clean before and after, HEAD unchanged; logs in `.tools/g3c/round/`. Five builds with 0 warnings and 0 errors (playtest, solution, web, `CheckStagedTests.cs`, `VerifyPolicy.cs`). Totals, passed/failed/skipped:
+
+  | Project | Full | Registration filter |
+  |---|---|---|
+  | CuriousContraptions.tests | 9,054/0/0 | 699/0/0 |
+  | E2eRunner.Tests | 375/0/0 | 97/0/0 |
+  | BundleElements.Tests | 355/0/0 | 333/0/0 |
+  | Coverage.Tests | 135/0/0 | 87/0/0 |
+  | WorkerAotGuard.Tests | 17/0/0 | 17/0/0 |
+  | Total | 9,936/0/0 | 1,233/0/0 |
+
+  The registration filter adds `ChamberRegionShapeTests`, `SnapSocketTests`, `SceneGeometryExtractorTests` and `PortLocatorTests`, so its total is not comparable with C1's. Maintainability violations 0; `git diff --check origin/main` exit 0; e2e `tsc` 5.9.3 exit 0. Browser suites stay deferred by the declared filter.
+- **Citations left as found.** The re-citation met citations that were already wrong at 7a349f88 and left them, because this commit did not move them off their claim. Examples: `BundleValidator.cs:616`–`:619` in EL-082 to EL-088, `WallElementDeclaration.cs:51` in EL-073, 074, 077, 084, 098 and 191, `RampElementDeclaration.cs:56` in EL-080, 118, 119, 190 and GAP-04, and the five `WorkshopPhysicsEngine.Chambers.cs` cites of CAT-016:76 and :226, whose paragraph describes loops the engine no longer has. Prerequisite lines and dated status headers that name ENGINE-CAPABILITY-INSTANCES as an owner of sockets are unchanged while that story is open.
+- **Process slip.** One helper agent edited its own scratch script outside the repository with `sed -i`, against the Edit/Write-only rule. No project file was written that way.
+- **Remote.** `git ls-remote origin refs/heads/main` is `7a349f880c47151e80a1722cb07dfa72a787d3fd`, the base. Not merged, not pushed. Next: the coordinator's independent reviews.
