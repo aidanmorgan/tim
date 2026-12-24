@@ -4,7 +4,7 @@ type: 'feature'
 created: '2026-12-24'
 status: 'in-review'
 baseline_revision: 'deee7d6282b2fd4f5afe5365026f61537ea42d7e (origin/main)'
-review_loop_iteration: 0
+review_loop_iteration: 1
 context:
   - '{project-root}/docs/testing-guidance.md'
   - '{project-root}/_bmad/custom/project-engineering-contract.md'
@@ -37,7 +37,16 @@ deferred: []
 | `466cf83b` | EL-058 Size grate |
 | `1a4fdb55` | EL-096 Tipsy platform |
 | `4134892e` | Repair: the Pool pocket joins the test list of packages with event cues |
-| `d0e527d9` | Repair of a test defect already on main: the supply allocation test's reference window. Last code commit |
+| `d0e527d9` | Repair of a test defect already on main: the supply allocation test's reference window. Candidate of review round 1 |
+| `e1c3ba2d` | Review repair, EL-091 |
+| `07f12152` | Review repair, EL-077 |
+| `483b096e` | Review repair, EL-098 |
+| `ee604965` | Review repair, EL-099 |
+| `87a8e683` | Review repair, EL-216 |
+| `09419c15` | Review repair, EL-059 |
+| `a105fb05` | Review repair, EL-058 |
+| `0a4f182c` | Review repair, EL-096 |
+| `0b4972ba` | Planning: the live playtest rule, ENGINE-SPIN-REST and the split ball family |
 
 ## Elements
 
@@ -71,7 +80,7 @@ deferred: []
 
 ### EL-096 Tipsy platform
 
-[Spec](../../docs/planning/elements/EL-096-tipsy-platform.md) · `elements/TipsyPlatform/` · `TipsyPlatformTests`. A deck that stays level until mass times offset is large enough, then tips to a 20° stop and stays there. A prop under the loaded end prevents it. No parameters.
+[Spec](../../docs/planning/elements/EL-096-tipsy-platform.md) · `elements/TipsyPlatform/` · `TipsyPlatformTests`. A deck that stays level under a resting load until mass times offset is large enough; a load that stays past that point carries it to a 20° stop. A falling or passing load turns it as far as its energy allows. It stays wherever it stops until a later load or Reset. A prop under the loaded end prevents it. No parameters.
 
 ## Decisions
 
@@ -80,10 +89,27 @@ Each was made on 24 December 2026 by the implementer under coordinator delegatio
 1. **Ball markings are printed flush with no collider** on the Soccer ball and the Cannonball, replacing the proud bands planned on 21 November (owner, 16 December 2026: ball markings are cosmetic).
 2. **The Soccer ball and the Cannonball are delivered here, not in their own Family slice.** [spec-family-ball-presets.md](spec-family-ball-presets.md) is superseded; completion-ledger row DC-22 is closed.
 3. **The Pool pocket decides occupancy by the ball's centre**, so a ball resting on a pocketed one is not counted.
-4. **The Capture cradle's claim that a nudge removes a perched Basketball was wrong and is corrected.** The rim turns an 8 m/s knock into a 0.23 m hop and the ball drops back; it leaves at 12 m/s.
+4. **The Capture cradle's claim that a nudge removes a perched Basketball was wrong and is corrected.** Knocked straight at a wall at 8 m/s it hops 0.23 m and drops back; at 12 m/s it leaves, which `CradleTests` now proves against a 4 m/s knock. Towards a corner it already leaves at 8 m/s.
 5. **The Tipsy platform's deck has rolling resistance 0.01**, because without it a Tennis ball the deck should hold crept outward, 0.08 m in 20 s, toward the point where it tips.
 6. **The supply allocation test is repaired in this batch**, though its defect is not the batch's: it fails on the baseline, and a round with a failure cannot be accepted.
+7. **The Tipsy platform may stop part-way** (coordinator ruling under owner delegation, after the blind review). Its own weight gives at most 0.62 N·m against 2.5 N·m of pivot friction, so only a load moves it.
+8. **Neither the Capture cradle nor the Size grate offers a snap socket.** Under sub-slice C3's rule a socket is a round bore that joins another part's bore; the cradle has an open top and a square doorway, and the grate has open slots. At the merge their empty `TubeMouthBindings` lines are deleted with nothing in their place (review finding M1, pending until then).
+
+## Live playtest
+
+From publication this batch is **published, live playtest pending** ([rule](../../docs/delivery-workflow.md#playtest-lane)); it is complete when each row below has been played on the GitHub Pages version with only a player's controls. In each row, Reset must put everything back and a second Run must do the same again.
+
+| Element | What the player does in free play | What the player sees |
+| --- | --- | --- |
+| EL-077 Soccer ball | Places a Soccer ball and a Basketball side by side, high above the bench, and runs | Both bounce; the Soccer ball bounces higher. Its pentagons turn as it rolls |
+| EL-098 Pool ball | Places a Ramp, a Pool ball on it and a second Pool ball on the bench in its path, and runs | The rolling ball nearly stops at the hit and the other rolls away at almost its speed |
+| EL-099 Pool pocket | Places a Pool ball just above the pocket's opening and a Tennis ball just above a second pocket, and runs | The Pool ball drops in and that pocket's rim changes colour. The Tennis ball stays on top and its rim does not change |
+| EL-091 Cannonball | Places a Cannonball and a Basketball above two powered, clocked Toy cannons, and runs | Both are fired; the Cannonball leaves far more slowly. Dropped on the bench it barely bounces |
+| EL-216 Capture cradle | Places a Bowling ball just above the cradle, runs, then resets, opens the outlet fully and runs again | The ball settles in the cup and stays. With the outlet open it rolls out |
+| EL-059 Weight tray | Wires Battery, tray and Powered gate, places a Bowling ball above the pan and runs; then repeats with a Basketball | The Bowling ball changes the tray's gauge and opens the gate. The Basketball stays in the pan and the gate stays shut |
+| EL-058 Size grate | Places the grate above the bench, a Bowling ball over one slot and a Basketball over another, and runs; then repeats with a wider opening | The Bowling ball drops through and the Basketball rests on the bars. With the opening wide enough both drop |
+| EL-096 Tipsy platform | Places a Basketball resting on the plank near its middle, runs, then resets, moves it well out and runs again | Near the middle the plank stays level. Further out it tips to its stop, the ball rolls off and the plank stays tipped until Reset |
 
 ## Evidence
 
-[Run log](run-logs/spec-element-batch-1.md): probes E1 to E5, slips E6, rounds E7 and E8. Full round on `d0e527d9`: 10,099 passed, 0 failed, 0 skipped. Independent review has not run. Browser qualification is pending until post-catalogue E2E.
+[Run log](run-logs/spec-element-batch-1.md): probes E1 to E5, slips E6, rounds E7 and E8, review round 1 and its repairs E9. Full round on `d0e527d9`: 10,099 passed, 0 failed, 0 skipped. No full round has run on the repairs, and they have not been re-reviewed. The batch is not published.

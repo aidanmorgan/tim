@@ -88,3 +88,13 @@ Placing a part 100 m or 1000 m away is refused as out of range. Near the origin 
 - Maintainability: 0 violations. `git diff --check` against origin/main and against `deee7d62`: exit 0. `tsc --noEmit -p tools/e2e/tsconfig.json` (5.9.3): exit 0.
 
 Every commit used the normal hook. Independent review has not run. Browser qualification is pending until post-catalogue E2E.
+
+## E9 Review round 1 and its repairs
+
+24 December 2026. The informed review of `a5759ab7` was a Fail: no gameplay defect, engine change or forward-only fault, but a finding on each element. The blind review of `d0e527d9` passed six elements and the coverage reader, and found one Medium (Tipsy platform) and one Low (Pool pocket). Everything is repaired except M1, which can only be done at the merge.
+
+- **Correction to E2.** "Stays when knocked at up to 8 m/s" holds for knocks straight at a wall. At 45° the Basketball knocked at 8 m/s left; the Soccer ball and Cannonball stayed.
+- **Correction to E4.** The table is for resting loads. Dropped loads differ (blind review, on the host): a Tennis ball dropped 1 m at 0.3 m leaves the plank at 14.96°, a Soccer ball dropped 0.1 m leaves it at 0.95°, and a Basketball dropped 1 m at 0.1 m tips it fully.
+- **Tray against Pressure plate.** Six balls dropped 1, 3 and 6 m switched both at the same ticks. From 3 m the Pool ball and Tennis ball gave on, off, on (Pool: ticks 95, 107, 111); the Bowling ball and Cannonball stayed on from every height. This is the plate's delivered 0.1 s hold, not a fault of the tray.
+- **Checks.** Eight element classes, `EventRingConsumerTests`, `VisibleSolidColliderTests`, `PackageRuntimeParityTests`, the half-precision guard and the coverage reader's tests: all passed. Ten `CSharpStaticGateTests` need the full round's five compiler logs, so they failed at that check without testing anything. Every commit used the normal hook. **No full round has run on the repairs**; it follows the merge.
+- **Slips.** The first version of the lively-drop test expected a Bowling ball to bounce clear; it does not, so the test uses the Pool ball with the Bowling ball as control.
