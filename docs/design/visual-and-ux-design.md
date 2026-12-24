@@ -156,7 +156,7 @@ Physical laws live in [Requirements](../planning/requirements.md) and [Physics C
 | **Domino** | Renders committed toppling rigid-body pose and orientation trigger state faithfully. |
 | **Impact switch** | Button geometry stays rigid to match fixed collider; latch transitions ease button colour to pale green `#bff5b0` over `0.16 s`, passing electricity only when upstream supply exists. |
 | **Signal lamp** | Active bulb transitions slate `#556573` → `#fff0a5` with emission `#e9b24c` over `0.16 s`. |
-| **Receiver (Basket)** | Pale green rim `#bdf4bd` scales with authored capture margin and illuminates white when latched. |
+| **Receiver (Basket)** | Slate rim `#556573` scales with authored capture margin and illuminates white when latched. The rest colour is dark because the workshop's light draws a pale one as white. |
 | **Reverse transmission** | Two ochre wheels with navy/gold indices counter-rotate at `-1` ratio strictly matching solved shafts; clockwise defined from marked local `+Z` face invariant to placement rotation. |
 | **Mechanical link** | Taut closed navy twin strands + gold witness markers track dynamic wheel sockets; thin non-solid strand stays visually distinct from solid `Drive belt`/`Drive chain` materials (`ENGINE-CONNECTION-MATERIALS`). |
 | **Activation links** | Two gold segments with `0.5 m` midpoint sag; no flowing current pulses. |

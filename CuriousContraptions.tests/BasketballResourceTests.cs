@@ -165,13 +165,17 @@ public sealed class BasketballResourceTests(NativeSceneFixture godot)
             godot.Tree.Root.AddChild(receiver);
             var halo=receiver.Visual.GetChildren().OfType<MeshInstance3D>().Single(mesh=>mesh.Mesh is TorusMesh);
             var material=(StandardMaterial3D)halo.MaterialOverride;
-            var neutral=new Color("#bdf4bd");
+            var neutral=new Color("#556573");
             Assert.All(receiver.Definition.Presentation.Bindings, binding =>
                 Assert.Equal((CuriousContraptions.Abstractions.PresentationDriver.Event, CuriousContraptions.Abstractions.SimulationEventKind.Captured), (binding.Driver, binding.Event)));
             receiver.ResetPhysicalVisuals(); // construction/Reset restore the declared neutral palette
             Assert.Equal((float)neutral.R,material.AlbedoColor.R); Assert.Equal((float)neutral.G,material.AlbedoColor.G);
+            var resting=material.AlbedoColor;
             ApplyCue(receiver, 1);
             Assert.Equal(1,material.AlbedoColor.R); Assert.Equal(1,material.AlbedoColor.G); Assert.Equal(1,material.AlbedoColor.B);
+            // Defect: a capture nobody sees. The workshop's light draws a pale rest colour as white too: the old pale green had nine tenths of
+            // the captured luminance and looked the same. A factor of two keeps them clearly apart.
+            Assert.True(resting.Luminance<material.AlbedoColor.Luminance/2, $"The resting halo {resting} is too close to the captured {material.AlbedoColor}.");
             ApplyCue(receiver, .5f);
             Assert.InRange(material.AlbedoColor.R,(float)neutral.R+.01f,.99f);
             // A non-finite cue value is refused where it is made, so it never reaches the halo.
