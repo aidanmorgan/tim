@@ -42,10 +42,10 @@ The row numbers are shared with 1b, so that each row has one number for both sli
 | Tool | Selected part | Phase |
 | :--- | :--- | :--- |
 | Move, Turn, Resize, Remove | not locked | Build |
-| Settings | locked or not, if it has settings that can be changed in this phase, sockets, or a rope to cut | Build and Run |
+| Settings | locked or not. In Build: it has settings or sockets. In Run: it has a setting that can be changed while the machine runs, or a rope to cut | Build and Run |
 | Cancel | any, in place of the row, while a connection is being made or a part is being placed | Build |
 
-Today the whole row hides for a locked part (`WorkshopGuidance.cs:358`), and lessons such as "Wait for it", "The domino effect", "Wind, then release" and "Saved for later" connect locked parts. A locked part keeps its settings: they are shown and cannot be changed; its connecting buttons work.
+Today the whole row hides for a locked part (`WorkshopGuidance.cs:358`), and lessons such as "Wait for it", "The domino effect", "Wind, then release" and "Saved for later" connect locked parts. A locked part keeps its settings: the Settings button shows also when settings are all it has, and in Build the values can be read and not changed; its connecting buttons work.
 
 **The buttons that connect, on a wide page,** stay where they are.
 
@@ -158,8 +158,11 @@ The option names of a choice are shown today and stay, except the Fan's "Self-co
 | `UnknownRunControl`, `ForeignRunControl`, `RunControlKindMismatch` | "This cannot be changed while the machine runs." |
 | `InvalidConstruction` | "This machine cannot be built like that." |
 | `Capacity` | "The machine is too large for this device." |
-| `GpuAdmission`, `InvalidRead`, `IdentityExhausted`, `Transport` | "Something went wrong, and it was logged. Reload the page." |
+| `GpuAdmission`, `InvalidRead`, `Transport` | "Something went wrong, and it was logged. Try again, or press Reset." |
+| `IdentityExhausted` | "Something went wrong, and it was logged. Reload the page." |
 | `None` | no words: asking for them is a defect |
+
+**A simulation that stopped.** The status line then says "The GPU simulation stopped: InvalidRead. Reset to retry." (`MachineWorld.Gpu.cs:278`, with a second text of its own at `Workshop.cs:881`). Both texts go. The page asks the same function for `World.AuthorityFault`. A stop without such a value (an exception in the page itself) says the words of `InvalidRead`; its cause is in the log, as today.
 
 The four sentences for a refused place (`WorkshopBenchPlacement`) lose their "Placement rejected: ": "The part would reach outside the bench there.", and so on. "Cancel outcome: ..." becomes "Cancelled." or, when the change had already been made, "Too late to cancel. Undo takes it back."
 
@@ -208,7 +211,9 @@ Phone-play's help says that a selected part shows rings. That is still true in t
 | :--- | :--- |
 | `PalettePlacementTests` | Finds the buttons by their words: `ImpactContactConnectionChoicesPreserveDomainCancelAndOneUndo` and the five gate choosers look for the new names. The behaviour asked for stays |
 | `SupplyControlPortRouteTests.EveryConnectionDomainValidatesAndTalksAsToday`, `ReverseTransmissionArtTests.NativeSceneAppliesWheelPosesConveyorWitnessAndEvaluatedLinkArtwork` | the prompts |
-| Tests that build a `ParameterDescriptor` (`ExactCapabilityControlsTests`, `SupplyDemandTests`, `ComposableSignalNodesTests`, and in `tools/BundleElements.Tests` `Fixtures`, `BundleValidatorTests`, `ParameterizedMassTests`, `SignalBundleValidatorTests`) | each gives a label; `BundleValidatorTests` gets the four refusals of a bad label |
+| `PalettePlacementTests` (3229, 3230) and `PackageRuntimeParityTests` (670, 671) | the Fan's old option names |
+| `PalettePlacementTests`, a stopped simulation (3455, 3456, 4777, 4794, 4829, 4836) and a refused machine (3454) | the sentences of the table |
+| Tests that build a `ParameterDescriptor`. In `CuriousContraptions.tests`: `CapabilityInstanceSensorGuideTests`, `ClutchGeneralityTests`, `ComposableSignalNodesTests`, `ComposableSupplyRoutingTests`, `ComposedPhysicalSignalTests`, `ContactObservationTests`, `DrivenSurfaceBindingTests`, `EnergyStoreContractTests`, `ExactCapabilityControlsTests`, `PalettePlacementTests`, `ParameterizedBodyIntegrationTests`, `PresentationRouteTests`, `SensorVolumeTests`, `ShaftSupplyTests`, `SignalNodeRowTests`, `SignalRouteTests`, `SupplyDemandTests`, `WeightTests`, `WoundSpringContractTests`, `WoundSpringControlTests`. In `tools/BundleElements.Tests`: `Fixtures`, `BundleValidatorTests`, `InventoryMassTests`, `MechanicalProductAdmissionTests`, `ParameterizedMassTests` | each gives a label; `BundleValidatorTests` gets the four refusals of a bad label |
 | `WorkshopIntegrationStartupTests` (in `WorkshopIntegrationHarnessTests.cs`) | status texts and button words |
 | Browser suites and `workshop-driver.ts` | They press fixed places in the parts panel; the driver finds the moved tools. Deferred until the browser phase: they must compile, they are not run |
 
@@ -219,14 +224,14 @@ The playtest lane's own scripts press the old buttons. That lane must hear of th
 Native scenarios on the real page scene and the real engine unless a row says Chrome. Sizes are layout units.
 
 **Tools and words**
-- **A14** On a drawer page the tools are one row directly above Run, each at least 40 high, with words; on a wide page they stand in the panel. No tool covers another control. The table "Which tools show when" holds for an unlocked and a locked part with sockets, a locked part with nothing to set or connect, in Build and in Run. On a drawer page, all by touch, following the five steps above with the panel's state checked at each one:
+- **A14** On a drawer page the tools are one row directly above Run, each at least 40 high, with words; on a wide page they stand in the panel. No tool covers another control. The table "Which tools show when" holds for an unlocked and a locked part with sockets, a locked part with settings and nothing to connect (Settings shows, each value can be read and none changed), a locked part with nothing to set or connect, in Build and in Run. On a drawer page, all by touch, following the five steps above with the panel's state checked at each one:
   - battery to motor; and from a **locked** Impact switch to a Delay and from the Delay to a **locked** lamp;
   - to a Set/Reset latch, where Set and Reset are both offered and Reset is chosen;
   - Cancel after step 2, and again after step 3: the machine is equal to itself, and the tool row is back;
   - a target where nothing fits, then one that fits;
   - in Run: a rope is cut, and a motor's speed is changed and read back from the running machine.
 - **A18** Every declared name of a socket and of a setting has at most three words, equals no id, key or role name, and is unique among the sockets or the settings of its part. The **visible text** of the buttons is read, not the declaration: for every delivered part with sockets, the five gates, the latch and the pusher included, "Connect" and the name; and with that part as the target "<name> to <name>". The picture is there too where the socket has one.
-- **A19 (first part)** No button, prompt, setting, status line, help or lesson text on the page contains a declared id or key, the name of an enum value, "socket" or "click"; every setting of every delivered part is opened in Build, and every run control in Run. Each value of `WorkshopRejection` but `None` has its sentence. Not covered here: the engine's texts for a refused connection, which 1b rewords.
+- **A19 (first part)** No button, prompt, setting, status line, help or lesson text on the page contains a declared id or key, the name of an enum value, "socket" or "click"; every setting of every delivered part is opened in Build, and every run control in Run. Each value of `WorkshopRejection` but `None` has its sentence. The faulted state is read too, for a stop that Reset ends and for `IdentityExhausted`: the status line holds the sentence, no name of an enum value and no "GPU". Not covered here: the engine's texts for a refused connection, which 1b rewords.
 
 **Phone-play's findings**
 - **A20 (informed H1)** Tapping the lesson already shown only closes the list; the machine and Undo remain.

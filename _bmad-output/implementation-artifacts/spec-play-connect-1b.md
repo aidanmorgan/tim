@@ -188,4 +188,4 @@ No limit ends or refuses anything: on a slower device the marks light later, and
 - **Commits:** the words of the causes; points, drawing and handles with the deletion of the buttons; pictures of sockets; lesson texts. One candidate for review.
 - **Tests, in proportion:** the page classes, the bundle tests and the guards for each commit, chosen by class name and not by file name; one full round on the merged commit, because the bundle's schema loses a field. Then Chrome.
 - **Risk:** room on small screens. A2, A33, A34 and A38 are written before the drawing is built, as tests of the pure placing function with the middles and outlines of every lesson. If A33, A34 or A38 cannot hold at the opening view, the design is changed before anything is drawn.
-- **Planning gate:** not yet approved; it follows 1a.
+- **Planning gate:** approved on 25 December 2026 by the informed reviewer at `53ceb9dc`; it follows 1a.
