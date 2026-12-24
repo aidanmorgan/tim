@@ -35,7 +35,7 @@ public sealed partial class CSharpStaticGateTests
     // ----- pinned exemptions -------------------------------------------------------------------------------------
 
     /// <summary>Every catch-all that neither rethrows nor narrows by type, by file and containing method, with its
-    /// exact count. These are the CA1031 boundary methods of the root .editorconfig (49 sites in 47 methods). Each Workshop
+    /// exact count. These are the CA1031 boundary methods of the root .editorconfig (48 sites in 47 methods). Each Workshop
     /// async void handler X has one (its HandlerFailed boundary) and its XAsync body has the classifying one (Story 9R.0c).</summary>
     private static readonly Dictionary<string, int> CatchAllBoundaries = new(StringComparer.Ordinal)
     {
@@ -47,7 +47,7 @@ public sealed partial class CSharpStaticGateTests
         ["engine/MachineWorld.Gpu.cs:MachineWorld.DisposeWorkshop"] = 1,
         ["CuriousContraptions.Simulation/Program.cs:Program.RunLoop"] = 1,
         ["ui/Workshop.cs:Workshop._Ready"] = 1,
-        ["ui/Workshop.cs:Workshop.ReadyAsync"] = 2,
+        ["ui/Workshop.cs:Workshop.ReadyAsync"] = 1,
         ["ui/Workshop.cs:Workshop.Click"] = 1,
         ["ui/Workshop.cs:Workshop.PlaceAsync"] = 2,
         ["ui/Workshop.cs:Workshop.DeleteSelected"] = 1,

@@ -1062,6 +1062,8 @@ public sealed class WorkshopIntegrationStartupTests(NativeSceneFixture godot)
         var scene = Scene();
         var pending = new TaskCompletionSource();
         var created = false;
+        var shown = new List<string>();
+        scene.ShowStartupFailure = reason => { shown.Add(reason); return Task.CompletedTask; };
         scene.StartObservation = _ => pending.Task;
         scene.ClientFactory = () => { created = true; throw new InvalidOperationException("Client must not start."); };
         godot.Tree.Root.AddChild(scene);
@@ -1078,6 +1080,7 @@ public sealed class WorkshopIntegrationStartupTests(NativeSceneFixture godot)
             Assert.NotNull(observation.Terminal);
             Assert.Contains(remove ? "scene removed" : "external module import failed", observation.Terminal.Value.Detail, StringComparison.Ordinal);
             if (!remove) Assert.True(HasLabel(scene, "OBSERVATION UNAVAILABLE"));
+            Assert.Equal(remove ? [] : ["external module import failed"], shown);
         }
         finally { scene.Free(); godot.Engine.Iteration(); }
     }
@@ -1131,26 +1134,32 @@ public sealed class WorkshopIntegrationStartupTests(NativeSceneFixture godot)
         finally { scene.Free(); godot.Engine.Iteration(); }
     }
 
+    // Defect: a refused start is written only on the canvas, which the page's loading screen covers, so the player waits for ever.
+    // Correct: every refused start hands the page the reason once.
     [Theory]
-    [InlineData("res://elements/missing-integration-bundle.json")]
-    [InlineData("res://project.godot")]
-    public async Task RealStartupRefusesMissingOrInvalidResourceBeforeClientCreation(string path)
+    [InlineData("res://elements/missing-integration-bundle.json", false, "PARTS UNAVAILABLE", "System.IO.InvalidDataException", "missing-integration-bundle.json")]
+    [InlineData("res://project.godot", false, "PARTS UNAVAILABLE", "System.IO.InvalidDataException", "malformed")]
+    [InlineData(PartRegistry.BundlePath, true, "GPU UNAVAILABLE", "System.InvalidOperationException", "the worker did not start")]
+    public async Task ARefusedStartTellsThePlayerWhyAndLeavesNoWorkshop(string path, bool reachesClient, string state, string type, string reason)
     {
         var scene = Scene();
         scene.BundleResourcePath = path;
         var created = false;
-        scene.ClientFactory = () => { created = true; throw new InvalidOperationException("Failure must precede client startup."); };
+        var shown = new List<string>();
+        scene.ShowStartupFailure = message => { shown.Add(message); return Task.CompletedTask; };
+        scene.ClientFactory = () => { created = true; throw new InvalidOperationException("the worker did not start"); };
         godot.Tree.Root.AddChild(scene);
         try
         {
             await scene.Startup;
-            Assert.False(created);
-            Assert.Equal(WorkshopSimulationPhase.Uninitialized, scene.World.WorkshopPhase);
-            Assert.Empty(scene.World.Registry.Definitions);
-            Assert.True(HasLabel(scene, "PARTS UNAVAILABLE"));
+            Assert.Equal(reachesClient, created);
+            Assert.Equal(reachesClient ? WorkshopSimulationPhase.Faulted : WorkshopSimulationPhase.Uninitialized, scene.World.WorkshopPhase);
+            Assert.Equal(reachesClient, scene.World.Registry.Definitions.Count > 0);
+            Assert.True(HasLabel(scene, state));
+            Assert.Contains(reason, Assert.Single(shown), StringComparison.Ordinal);
             var observation = Assert.IsAssignableFrom<IWorkshopObservation>(scene.Observation);
             Assert.NotNull(observation.Terminal);
-            Assert.Contains("System.IO.InvalidDataException", observation.Terminal.Value.Detail, StringComparison.Ordinal);
+            Assert.Contains(type, observation.Terminal.Value.Detail, StringComparison.Ordinal);
             Assert.Equal(WorkshopObservationRefusal.Retired, observation.Query(observation.Session, WorkshopObservationQuery.Committed).Refusal);
         }
         finally { scene.Free(); godot.Engine.Iteration(); }
