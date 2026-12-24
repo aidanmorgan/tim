@@ -1029,6 +1029,13 @@ public sealed class WorkshopPhysicsLawTests
     // that only contains an element name ("clamp", "conjugate") is never a hit and needs no entry. The shared electrical-domain tables
     // contain "electrical" (the domain word of the electrical_* gate ids) but name no gate.
     private static readonly string[] GenericIdentifiers = [
+        // The solver's reused buffers and the drive ledger's unreserved energy, not the Pool ball or the Pool pocket.
+        "_airflowBranchPool", "_bodyPool", "_colliderPool", "_couplingPool", "_jointPool", "_manifoldPool", "_revoluteJointPool",
+        "_rotaryCapturePool", "_tensilePool", "_pool", "pool", "Pool",
+        // The length of a buffer, not the Size grate.
+        "size",
+        // The runtime's own attribute for the browser build, not the Tipsy platform.
+        "SupportedOSPlatform",
         "ElectricalSupply", "ElectricalSources", "ElectricalBindings", "ElectricalSourceOffset", "ElectricalBindingOffset",
         // Story 9A.44: the generic electrical-supply capability's named record fields (every supply source and storage route).
         "ElectricalSourceEnableOffset", "ElectricalSourceRemainingOffset", "ElectricalSourceMaximumPowerOffset", "ElectricalSourceDebitOffset",
@@ -1171,6 +1178,12 @@ public sealed class WorkshopPhysicsLawTests
     [InlineData("CaptureLatchPhase.Clear", false)]
     [InlineData("ContactWorkEffect.Passive", false)] // the generic contact-work effect, qualified
     [InlineData("Passive", true)]                    // a bare Passive token is still the Passive impact scoop
+    [InlineData("_bodyPool", false)]                 // a reused buffer
+    [InlineData("poolFriction", true)]               // any other pool name is the Pool ball or the Pool pocket
+    [InlineData("size", false)]                      // a buffer length
+    [InlineData("sizeOpening", true)]                // any other size name is the Size grate
+    [InlineData("SupportedOSPlatform", false)]       // the runtime's attribute
+    [InlineData("platformTilt", true)]               // any other platform name is the Tipsy platform
     [InlineData("Latch", true)]
     [InlineData("latchSpecificForce", true)]
     [InlineData("Spring", true)]                  // a bare Spring token is still the spring family

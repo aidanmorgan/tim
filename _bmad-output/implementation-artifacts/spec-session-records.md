@@ -32,7 +32,7 @@ baseline_revision: 'bed5c2e9'
 
 R6 and R7 came from the two reviews of the first commit, `89d70004`, which kept 128 captures of one kind and one store for all faults. The four tests of R1 to R5 failed before the change; that run was made on branch `play-faults-1` (`707cfbff`), where the change was written, not on this base.
 
-**Memory held after a full collection** (native test host, page and Simulation in one process, each Run 1,200 ticks): with 33 powered parts 17.5 MB before the first Run and 11.9 MB after the sixth Reset; with 131 parts 22.0 MB and 16.6 MB. The cost of the deleted record per tick was, natively, 71 µs to encode and 40 µs to decode with 33 parts, and 361 µs and 75 µs with 133.
+**Memory held after a full collection** (native test host, page and Simulation in one process, each Run 1,200 ticks): with 33 powered parts 17.5 MB before the first Run and 11.9 MB after the sixth Reset; with 131 parts 22.0 MB and 16.6 MB. While 33 parts stood for ten minutes of display frames, nothing was added after the first quarter; a frame allocates 8.3 KB and gives it back. The cost of the deleted record per tick was, natively, 71 µs to encode and 40 µs to decode with 33 parts, and 361 µs and 75 µs with 133.
 
 **In Chrome** (release bundles, a loaded Mac, the same 33 powered parts loaded from a save, 30 s Runs at 120 ticks a second in both; "after" is the bundle of `89d70004`):
 
@@ -45,7 +45,10 @@ R6 and R7 came from the two reviews of the first commit, `89d70004`, which kept 
 
 **Tests deleted with the behaviour they covered:** `PresentationDiagnosticBindsCadencePulseAndFullWidthTimeWithoutARecordCap`, `TransferDiagnosticsKeepEveryPaidTickAfterLaterCommittedReads`, `TransferObservationsRequireAPhysicalPublication`, `OnlyACommitThatMovesEnergyCarriesABalanceTransfer`, `TelemetryFollowsTheInteractionBodyOrTheLowestSelectedBody` and `ARecoveredTransferPublicationReportsTheLostRecordAndKeepsTheSimulationRunning`. That a lost record is reported and the game goes on is still proved by `ARecoveredWorkerPublicationKeepsDroppedCaptureDetailVisibleWithoutFaultingGameplay`.
 
-**Not in this change.**
+**The same machine built by mouse** on the bundle of `89d70004`, 16 Runs in 15 minutes: the process went from 923 MB before the first Run to 1,008 after the second Reset and 1,055 after the last. The live build went from 1,075 to 1,557 MB in two Runs.
 
+**Not in this change.** The memory problem is much smaller, not solved.
+
+- What still grows. After a forced JavaScript collection the process stood at 871 MB before the first Run and at 967 after the sixteenth: 96 MB more. The WebAssembly memories of the two workers account for 31 MB of it and the page's JavaScript for 2; the page's own WebAssembly memory stayed at 256.0 MB. Where the other 63 MB sit is not known. Open, owner: lane `play-faults`, next after this change.
 - What a tick and a display frame allocate and give back. WebAssembly memory never shrinks, so this garbage also counts on a phone. It has its own follow-up in this lane.
 - The memory of an empty bench, 727 MB in the live build.

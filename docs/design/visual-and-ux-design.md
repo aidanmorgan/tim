@@ -81,6 +81,11 @@ Values below are authored linear/sRGB source colours before lighting and display
 | Generic activation links | `#e8b764` |
 | Gizmo X / Y / Z | coral `#de7058` / green `#62aa78` / blue `#5b9cdb` |
 | Floor / back / side dashed projection outlines | ochre `#a5823b` / blue `#527c98` / terracotta `#a96f5c` |
+| Condition cue: idle / not enough or blocked / met / drive working | slate `#556573` / ochre `#e8b764` / green `#4aab94` / cyan `#66b8c9` |
+
+**Condition cues.** This rule covers every cue that has a "not enough", "not yet" or "blocked" state. Grey means idle or nothing there; ochre means not enough, not yet or blocked; green means the condition is met, on the Pressure plate, Weight tray and Delay box. The Powered gate and Linear pusher have no "met" colour: cyan says that they have power and are working, because a drive can have power and still not arrive (a weak battery leaves the gate shut). Gold must not stand for "met" beside ochre, because the workshop's light makes the two look the same.
+
+**Two-state cues.** A cue that is only off or on goes from slate to gold: the Pool pocket's rim, the Counter and plain lamps. The Receiver keeps its own colours, given in its row below.
 
 <a id="dynamic-part-discovery-and-catalog-palette"></a>
 ### Dynamic Part Discovery & Catalog Palette
@@ -151,11 +156,11 @@ Physical laws live in [Requirements](../planning/requirements.md) and [Physics C
 | **Domino** | Renders committed toppling rigid-body pose and orientation trigger state faithfully. |
 | **Impact switch** | Button geometry stays rigid to match fixed collider; latch transitions ease button colour to pale green `#bff5b0` over `0.16 s`, passing electricity only when upstream supply exists. |
 | **Signal lamp** | Active bulb transitions slate `#556573` → `#fff0a5` with emission `#e9b24c` over `0.16 s`. |
-| **Receiver (Basket)** | Pale green rim `#bdf4bd` scales with authored capture margin and illuminates white when latched. |
+| **Receiver (Basket)** | Slate rim `#556573` scales with authored capture margin and illuminates white when latched. The rest colour is dark because the workshop's light draws a pale one as white. |
 | **Reverse transmission** | Two ochre wheels with navy/gold indices counter-rotate at `-1` ratio strictly matching solved shafts; clockwise defined from marked local `+Z` face invariant to placement rotation. |
 | **Mechanical link** | Taut closed navy twin strands + gold witness markers track dynamic wheel sockets; thin non-solid strand stays visually distinct from solid `Drive belt`/`Drive chain` materials (`ENGINE-CONNECTION-MATERIALS`). |
 | **Activation links** | Two gold segments with `0.5 m` midpoint sag; no flowing current pulses. |
-| **Delay box** | Ochre box, cream 12-mark dial, navy sweep hand completing one clockwise turn per countdown, slate → ochre → gold lamp; opposite-side sockets. |
+| **Delay box** | Ochre box, cream 12-mark dial, navy sweep hand completing one clockwise turn per countdown, slate (ready) → ochre (counting) → green `#4aab94` (finished) lamp; opposite-side sockets. |
 | **Flashlight & Solar panel** | Gold torch body with cream lens collar, depressing button, and 4-shell translucent `15°` fading beam cone clipped by shared spatial rays; blue 9-cell solar panel with 4 gold power marks. |
 | **Rope systems** | Size-graded blue weights, ochre pulleys turning with travel, taut straight / slack curved spans, solid collision-matched `ConnectionMaterial` strands (dashed while unattached), and non-solid `ThinString`/thin wires distinguished visually. |
 | **Clear pipe, Bends & Funnel** | Transparent cyan shell (non-shadow-casting, optically transmissive), opaque cream collars (`1.3` bore, `2.4` bend radius, `2×` funnel inlet), interactive length resize (`Clear pipe`) and `0.45 m` / `20°` snapped mouth alignment. |
@@ -179,7 +184,7 @@ Windmill pitches four cyan gold-tipped vanes inside a cream guard with physical 
 Cream bearing blocks/pulleys with independent input/output spokes, sliding gold coupling plates following solved closing fraction, and slate/cyan/gold status lamp; open state allows spinning input with stationary output, and supply loss decouples torque immediately.
 
 ### <a id="electric-linear-pusher"></a>Electric Linear Pusher
-Cream barrel, gold rod, cream spherical head + cyan ring, travel marks, lower command/supply vs upper limit-switch sockets, and slate (held)/cyan (free move)/gold (blocked/conflict) lamp. Self-locking brake holds extension cleanly upon power loss without spring return or clipping obstructions.
+Cream barrel, gold rod, cream spherical head + cyan ring, travel marks, lower command/supply vs upper limit-switch sockets, and slate (held)/cyan (free move)/ochre (blocked/conflict) lamp. Self-locking brake holds extension cleanly upon power loss without spring return or clipping obstructions.
 
 ### <a id="mechanical-work-feedback"></a>Mechanical Work Feedback
 Bounded torque/work budgets drive motors, windmills, and finite-mass conveyor rollers strictly from physical network equilibrium, coasting smoothly on stored inertia when supply disconnects without permanent torque overlay panels.
@@ -188,7 +193,7 @@ Bounded torque/work budgets drive motors, windmills, and finite-mass conveyor ro
 Cream rails, moving plunger, transparent cyan guide, silver helix, five quadratic-scale travel marks, and gold latch eased cleanly (`-0.65 rad` at `8 rad/s`, resetting smoothly on rearm without driving physics). Preserves [source launcher contracts](../planning/requirements.md#todo-085).
 
 ### <a id="passive-trampoline"></a>Passive Trampoline & <a id="impact-lever--initial-implementation"></a><a id="impact-lever"></a>Impact Lever & Powered Gate
-Trampoline deforms its cyan mesh smoothly across off-centre `CompliantSurface` deflections beneath contacting spheres while matching [Springboard compliance](constraints-drives-and-transmissions.md#chrome-observable-acceptance-cat-062). Impact Lever tracks hinge pose truthfully across beam stops, pivot, and tie sockets. Powered Gate retracts its gold shutter along `+Y` via bounded drive torque, halting cleanly against any obstructing ball and reporting amber/ochre blocked state. Ball Detector pulses its indicator on directional aperture passages without visible beams or blocking apertures. Pinball Bumper expands impact rings up to `+24%` over `0.32 s` using superposed non-resetting impulses while static colliders stay fixed. Repeating Clock swings its pendulum once per powered interval without an immediate startup pulse. Counter fills `1–9` grid dots toward its authored target, holding electrical contact until `Reset`. Pressure Plate lights corner studs slate → ochre (underweight) → gold (`Loaded`) strictly at its fixed static collider height.
+Trampoline deforms its cyan mesh smoothly across off-centre `CompliantSurface` deflections beneath contacting spheres while matching [Springboard compliance](constraints-drives-and-transmissions.md#chrome-observable-acceptance-cat-062). Impact Lever tracks hinge pose truthfully across beam stops, pivot, and tie sockets. Powered Gate retracts its gold shutter along `+Y` via bounded drive torque, halting cleanly against any obstructing ball; its lamp is slate without power, cyan `#66b8c9` with power (open or not) and ochre when blocked. Ball Detector pulses its indicator on directional aperture passages without visible beams or blocking apertures. Pinball Bumper expands impact rings up to `+24%` over `0.32 s` using superposed non-resetting impulses while static colliders stay fixed. Repeating Clock swings its pendulum once per powered interval without an immediate startup pulse. Counter fills `1–9` grid dots toward its authored target, holding electrical contact until `Reset`. Pressure Plate lights corner studs slate → ochre (underweight) → green `#4aab94` (`Loaded`) strictly at its fixed static collider height.
 
 ### <a id="reloadable-toy-cannon"></a>Reloadable Toy Cannon
 Fixed navy base, cream breech/collars, transparent cyan jacket, charge bar, and ready flag. Accepted shots trigger quintic recoil on the `#556573` inner sleeve (`0.08 s` back, `0.45 s` return, smoothly saturating below `0.16 m`) strictly within the jacket annulus without changing bore geometry or adding projectile impulse; rejected shots stay still.
