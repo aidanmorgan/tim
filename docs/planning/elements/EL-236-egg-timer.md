@@ -33,7 +33,7 @@ Follows `elements/DelayBox/DelayBoxElementDeclaration.cs:10`.
 | `ActivationOut` | Signal | Output, ActivationOut, Pulse | (0.4, 0, 0) |
 
 - **Stores, supply.** None; like the Delay it needs no power.
-- **Presentation.** Dial hand rotation from `PresentationDriver.CommittedTimerRemaining`, which is the remaining **fraction** of the duration, 1 to 0 (`engine/gpu/WorkshopDeclaredPresentation.cs:470`–`:472`): one full sweep per countdown, whatever the duration. The authored seconds are read from the selected-part panel; no numerals are printed. Indicator colour from `CommittedTimerPhase` (ready slate, counting ochre, finished gold); a 0.2 s ring wobble on the `TriggerActivated` event.
+- **Presentation.** Dial hand rotation from `PresentationDriver.CommittedTimerRemaining`, which is the remaining **fraction** of the duration, 1 to 0 (`engine/gpu/WorkshopDeclaredPresentation.cs:470`–`:472`): one full sweep per countdown, whatever the duration. The authored seconds are read from the selected-part panel; no numerals are printed. Indicator colour from `CommittedTimerPhase` (ready slate, counting ochre, finished green `#4aab94`); a 0.2 s ring wobble on the `TriggerActivated` event.
 - **Palette.** Control, "Egg timer"; order 404 (coordinator decision 36, [palette allocation](readiness/palette-allocation.md)).
 
 ### Art and solidity

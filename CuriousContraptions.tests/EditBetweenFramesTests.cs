@@ -113,7 +113,7 @@ public sealed partial class PalettePlacementTests
         finally { Release(scene); }
     }
 
-    /// <summary>The bench presents the edited world once, however many frames began while the edit waited. Defect excluded: a waiting frame
+    /// <summary>The bench presents the edited world, however many frames began while the edit waited. Defect excluded: a waiting frame
     /// uses up the new world's only pose sample, so the bench goes on answering for the world before the edit.</summary>
     [Fact]
     public async Task TheEditedWorldIsPresentedThoughAFrameBeganBeforeTheAnswer()
@@ -122,20 +122,55 @@ public sealed partial class PalettePlacementTests
         var scene = await LiveBench(transport);
         try
         {
+            var movable = new PartId("weight");
+            await scene.PlaceAsync(movable, new(new(-2f, 3f, 0f), Quaternion.Identity, null, PlacementRefusal.None));
+            Assert.Empty(Select(scene, scene.World.Parts.Single(part => part.PartId == new PartId("wall"))));
             await HoldNativeEditorAcknowledgement(transport, () => ObserveEditorCompletion(() => Perform(scene, PlayerEdit.Raise)), () =>
             {
                 WorkerMessage(transport, 40);
                 godot.Engine.Iteration();
             });
+            var weight = scene.World.Parts.Single(part => part.PartId == movable);
+            var drawn = weight.PhysicalVisual(weight.AuthoredId)!;
+            var placed = drawn.Position;
+            // Only a pose sample of the edited world puts it back.
+            drawn.Position = placed + Vector3.Up;
             WorkerMessage(transport, 40);
             godot.Engine.Iteration();
 
-            var observation = transport.Client.Observation;
-            Assert.Single(observation.Diagnostics(observation.Session, default).Value!.Select(receipt => receipt.Record)
-                .OfType<WorkshopPresentationDiagnostic>(),
-                record => record.Selected && record.Sample.Evidence.WorldEpoch == scene.World.WorkshopRead.Epoch);
+            Assert.True(placed.IsEqualApprox(drawn.Position), $"the Weight is drawn at {drawn.Position}, not at {placed}");
         }
         finally { Release(scene); }
+    }
+
+    /// <summary>Display frames and animation samples leave nothing behind in the session's journal. Defect excluded: each one is kept, so
+    /// the page's memory grows by thousands of records a second for as long as the game is open.</summary>
+    [Fact]
+    public async Task ADisplayFrameLeavesNoRecordBehind()
+    {
+        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        var scene = await LiveBench(transport);
+        try
+        {
+            foreach (var pressed in new[] { WorkshopUiControl.Goal, WorkshopUiControl.ShowHint })
+                Assert.Single(Descendants<Button>(scene), node => node.Name == WorkshopUiControlBoundary.NodeName(pressed))
+                    .EmitSignal(Button.SignalName.Pressed);
+            var control = transport.Controls.Last(sent => sent.Target == RuntimeTestServices.Core.UiCurves.Hint.AnimationTarget);
+            transport.Output(control, AnimationOutputKind.Acknowledgement);
+            var before = Records();
+            for (ulong frame = 1; frame <= 50; frame++)
+            {
+                WorkerMessage(transport, 20);
+                transport.Output(control, AnimationOutputKind.Sample, frame);
+                godot.Engine.Iteration();
+            }
+            Assert.Null(scene.World.WorkshopFault);
+            Assert.Equal(before, Records());
+        }
+        finally { Release(scene); }
+
+        // The clock's own probes go on with the time, not with the frames.
+        int Records() => transport.Client.Diagnostics.Snapshot().Count(record => record is not WorkshopClockSampleDiagnostic);
     }
 
     /// <summary>A running shaft is drawn in the display frame its Animation sample is for, and a redraw between frames keeps it.

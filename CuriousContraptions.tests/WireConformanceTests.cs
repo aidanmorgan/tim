@@ -333,12 +333,6 @@ public sealed class WireConformanceTests
             case WorkshopTickFailureDiagnostic value:
                 ExpectUInt(errors, "fault", (uint)value.Fault, record.GetProperty("tickFailure"));
                 break;
-            case WorkshopTransferDiagnostic value:
-                var bytes = record.GetProperty("transfer").GetProperty("response").EnumerateArray()
-                    .Select(octet => checked((byte)ReadJsNumber(octet))).ToArray();
-                var response = DecodeInTypeScript(W.WireRootIdentifier.WorkshopResponse, bytes);
-                CheckResponseFields(errors, value.Response, response);
-                break;
             case WorkshopCaptureDiagnostic value:
                 ExpectUInt64(errors, "identity", value.Identity, record.GetProperty("capture"));
                 break;
@@ -512,23 +506,6 @@ public sealed class WireConformanceTests
     public enum MotorLane { None, Phase, Arrival }
 
     [Fact]
-    public void TransferObservationsRequireAPhysicalPublication()
-    {
-        var endpoint = ResponseSample(ResponseCase.AutonomousEndpoint);
-        var source = endpoint.Read.Electrical[0] with { Debit = new(.25f), Transactions = 1 };
-        endpoint = endpoint with { Read = endpoint.Read with { Electrical = new([source]) } };
-        Assert.True(endpoint.Read.CarriesBalanceTransfer());
-        var publication = endpoint with { Kind = WorkshopResponseKind.Read, Publication = new(1) };
-        var batch = new WorkshopObservationBatch(Session, WorkshopRuntimeRole.Simulation, [new WorkshopTransferDiagnostic(publication)]);
-        var decoded = WorkshopWireFlatBuffers.DecodeObservations(WorkshopWireFlatBuffers.EncodeObservations(batch));
-        var transfer = Assert.IsType<WorkshopTransferDiagnostic>(Assert.Single(decoded.Records));
-        Assert.Equal(publication.Publication, transfer.Response.Publication);
-        Assert.Equal(source.Owner, transfer.Response.Read.Electrical[0].Owner);
-        Assert.Throws<ArgumentException>(() => WorkshopWireFlatBuffers.EncodeObservations(
-            batch with { Records = [new WorkshopTransferDiagnostic(endpoint)] }));
-    }
-
-    [Fact]
     public void TheTypeScriptHarnessExplicitlyRefusesAMotionEdit()
     {
         var frame = WorkshopWireFlatBuffers.EncodeResponse(WireFaultTests.PhysicalRead());
@@ -591,13 +568,7 @@ public sealed class WireConformanceTests
         Assert.Equal(expected.Session, actual.Session);
         Assert.Equal(expected.Role, actual.Role);
         Assert.Equal(expected.Incomplete, actual.Incomplete);
-        var record = Assert.Single(actual.Records);
-        // Use the response's semantic equality, which includes the committed read's collection elements.
-        var expectedRecord = Assert.Single(expected.Records);
-        if (expectedRecord is WorkshopTransferDiagnostic transfer)
-            AssertResponse(transfer.Response, Assert.IsType<WorkshopTransferDiagnostic>(record).Response);
-        else
-            Assert.Equivalent(expectedRecord, record, strict: true);
+        Assert.Equivalent(Assert.Single(expected.Records), Assert.Single(actual.Records), strict: true);
     }
 
     [Theory]
@@ -1158,7 +1129,7 @@ public sealed class WireConformanceTests
         };
     }
 
-    private static WorkshopResponse MakeResponse(WorkshopResponseKind kind, bool withTransfer = false)
+    private static WorkshopResponse MakeResponse(WorkshopResponseKind kind)
     {
         var result = new WorkshopCommandResult(WorkshopCommandOutcome.Applied, WorkshopRejection.None);
         if (kind == WorkshopResponseKind.Acknowledgement)
@@ -1168,10 +1139,7 @@ public sealed class WireConformanceTests
         var stamp = new WorkshopClockStamp(WorkshopClockDomain.SimulationMonotonic, master, new(100), new(0));
         var body = new CanonicalBody(new(41), 2, 0, default, new(.125f, .25f, 0f), default);
         var bodies = new PhysicsBodyReadSet([new(body, CanonicalRotation.Identity, default, default, BodySleepPhase.Awake)]);
-        var electrical = withTransfer
-            ? new PhysicsElectricalRead([new ElectricalSourceRead(new(1), new(41), new(1f, 0f), new(0.25f), ElectricalEnable.Enabled, 1, new(60f), ElectricalSourcePayment.Store)])
-            : default;
-        var read = new WorkshopRead(new(2), default, default, bodies, Revision: new(4), Capture: stamp, Electrical: electrical);
+        var read = new WorkshopRead(new(2), default, default, bodies, Revision: new(4), Capture: stamp);
         return new(default, kind, result, WorkshopSimulationPhase.Running, read, Session,
             Publication: new(17), Cadence: new(3), MasterGeneration: master, Projection: new(5));
     }
@@ -1197,7 +1165,6 @@ public sealed class WireConformanceTests
             W.ObservationPayload.Debt => new WorkshopDebtDiagnostic(new(5)),
             W.ObservationPayload.TickFailure => new WorkshopTickFailureDiagnostic(
                 new(WorkshopCommandOutcome.Rejected, WorkshopRejection.WrongPhase), WorkshopRejection.WrongPhase),
-            W.ObservationPayload.Transfer => new WorkshopTransferDiagnostic(MakeResponse(WorkshopResponseKind.Read, withTransfer: true)),
             W.ObservationPayload.Capture => new WorkshopCaptureDiagnostic(
                 WorkshopCaptureKind.Timing, WorkshopCaptureStage.End, Session, 1, new(1),
                 new(SimulationCadence.Hz120, PhysicalStepProfile.Canonical480Hz, new(1)),

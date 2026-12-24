@@ -397,57 +397,6 @@ internal static class WorkshopObservationProjection
         foreach (var duration in source) { using var item = T.Object(); item.SetMilliseconds(duration); values.Push(item); }
         return values;
     }
-    private static T Endpoint<T>(PresentationEndpoint source) where T : IWorkshopObservationObject<T>
-    {
-        var value = T.Object(); value.SetProperty("tick", Exact(source.Tick.Value));
-        using var capture = Stamp<T>(source.Capture); value.SetProperty("capture", capture);
-        if (source.Mapped is { } mapped)
-        {
-            using var interval = Interval<T>(mapped.BrowserInterval); value.SetProperty("interval", interval);
-            value.SetProperty("receipt", Exact(mapped.Receipt.Value)); value.SetProperty("probe", Exact(mapped.Probe.Value));
-        }
-        return value;
-    }
-    private static void ProjectDiagnostic<T>(ref T value, WorkshopPresentationDiagnostic record) where T : IWorkshopObservationObject<T>
-    {
-        var sample = record.Sample; var scene = record.Scene; var evidence = sample.Evidence;
-        value.SetProperty("cadence", Exact(record.Cadence.Value)); value.SetProperty("pulse", Exact(record.Pulse.Value));
-        value.SetProperty("selected", record.Selected); value.SetProperty("appliedAt", Exact(record.AppliedAt.Value));
-        value.SetProperty("quality", WorkshopObservationProjection.EnumValue(sample.Quality)); value.SetProperty("frame", Exact(scene.Frame));
-        value.SetProperty("positionWrites", scene.PositionWrites); value.SetProperty("partCount", scene.PartCount);
-        value.SetProperty("simulationOrdinal", Exact(scene.SimulationTime.Ordinal)); value.SetProperty("simulationPhase", scene.SimulationTime.Phase);
-        value.SetProperty("sampleOrdinal", Exact(sample.SimulationTime.Time.Ordinal)); value.SetProperty("samplePhase", sample.SimulationTime.Time.Phase);
-        if (sample.DisplayWall is { } wall) value.SetProperty("displayWall", Exact(wall.Value));
-        value.SetProperty("selectedAt", Exact(evidence.SelectedAt.Value)); value.SetProperty("clockEpoch", Exact(evidence.ClockEpoch));
-        value.SetProperty("displayEpoch", Exact(evidence.DisplayEpoch)); value.SetProperty("world", Exact(evidence.WorldEpoch.Value));
-        using var position = Vector<T>(scene.X, scene.Y, scene.Z); value.SetProperty("position", position);
-        using var rotation = Vector<T>(scene.Qx, scene.Qy, scene.Qz); rotation.SetProperty("w", scene.Qw); value.SetProperty("rotation", rotation);
-        if (evidence.Latest is { } latest) { using var endpoint = Endpoint<T>(latest); value.SetProperty("latest", endpoint); }
-        if (evidence.Before is { } before) { using var endpoint = Endpoint<T>(before); value.SetProperty("before", endpoint); }
-        if (evidence.After is { } after) { using var endpoint = Endpoint<T>(after); value.SetProperty("after", endpoint); }
-        using var bodies = T.Array();
-        for (var i = 0; i < sample.Bodies.Count; i++)
-        {
-            var body = sample.Bodies[i]; using var item = T.Object(); item.SetProperty("id", Exact(body.Id.Value));
-            using var cell = Cell<T>(body.Cell); item.SetProperty("cell", cell);
-            using var local = Vector<T>(body.Local.X, body.Local.Y, body.Local.Z); item.SetProperty("local", local);
-            using var orientation = Vector<T>(body.Rotation.X, body.Rotation.Y, body.Rotation.Z);
-            orientation.SetProperty("w", body.Rotation.W); item.SetProperty("rotation", orientation); bodies.Push(item);
-        }
-        value.SetProperty("bodies", bodies);
-    }
-
-    private static void ProjectDiagnostic<T>(ref T value, WorkshopAnimationDiagnostic record) where T : IWorkshopObservationObject<T>
-    {
-        var sample = record.Sample;
-        value.SetProperty("cadence", Exact(record.Cadence.Value)); value.SetProperty("kind", WorkshopObservationProjection.EnumValue(record.Kind));
-        value.SetProperty("target", Exact(sample.Target.Value)); value.SetProperty("world", Exact(sample.World.Value));
-        value.SetProperty("generation", Exact(sample.Generation)); value.SetProperty("pulse", Exact(sample.Pulse.Value));
-        value.SetProperty("appliedAt", Exact(sample.AppliedAt.Value)); value.SetProperty("value", sample.Value);
-        value.SetProperty("ordinal", sample.EventOrdinal); value.SetProperty("eventPhase", sample.EventPhase);
-        value.SetProperty("property", WorkshopObservationProjection.EnumValue(sample.Property));
-    }
-
     private static void ProjectDiagnostic<T>(ref T value, WorkshopClockSampleDiagnostic record) where T : IWorkshopObservationObject<T>
     {
         using var probe = Probe<T>(record.Probe); value.SetProperty("probe", probe);
@@ -483,11 +432,6 @@ internal static class WorkshopObservationProjection
                 throw new ArgumentException("Capture has no original authored scene association.");
             using var item = Construction<T>(original); value.SetProperty("construction", item);
         }
-    }
-
-    private static void ProjectDiagnostic<T>(IPresentationServices presentation, ref T value, WorkshopTransferDiagnostic record) where T : IWorkshopObservationObject<T>
-    {
-        using var response = Response<T>(presentation, record.Response); value.SetProperty("response", response);
     }
 
     private static void ProjectDiagnostic<T>(ref T value, WorkshopTickFailureDiagnostic record) where T : IWorkshopObservationObject<T>
@@ -593,7 +537,7 @@ internal static class WorkshopObservationProjection
         value.SetProperty("detail", record.Detail);
     }
 
-    internal static T Diagnostic<T>(IPresentationServices presentation, WorkshopDiagnostic source, WorkshopAuthoredScene? authored = null) where T : IWorkshopObservationObject<T>
+    internal static T Diagnostic<T>(WorkshopDiagnostic source, WorkshopAuthoredScene? authored = null) where T : IWorkshopObservationObject<T>
     {
         var value = T.Object(); value.SetProperty("category", WorkshopObservationProjection.EnumValue(source.Category));
         switch (source)
@@ -625,19 +569,10 @@ internal static class WorkshopObservationProjection
             case WorkshopTickFailureDiagnostic record:
                 ProjectDiagnostic(ref value, record);
                 break;
-            case WorkshopTransferDiagnostic record:
-                ProjectDiagnostic(presentation, ref value, record);
-                break;
             case WorkshopCaptureDiagnostic record:
                 ProjectDiagnostic(ref value, record, authored);
                 break;
             case WorkshopClockSampleDiagnostic record:
-                ProjectDiagnostic(ref value, record);
-                break;
-            case WorkshopAnimationDiagnostic record:
-                ProjectDiagnostic(ref value, record);
-                break;
-            case WorkshopPresentationDiagnostic record:
                 ProjectDiagnostic(ref value, record);
                 break;
             default: throw new ArgumentException("Unsupported diagnostic payload.", nameof(source));

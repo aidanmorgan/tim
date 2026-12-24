@@ -88,6 +88,5 @@ internal sealed class WorkshopIntegrationClient(WorkshopIntegrationHarness harne
     public void ControlUi(WorkshopUiTarget target, AnimationControlKind kind, bool visible) { }
     public bool TryUiFrame(WorkshopPresentationSample physical, WorkshopUiTarget target, out AnimationOpacity opacity)
     { opacity = default; return false; }
-    public void RecordPresentation(WorkshopPresentationSample sample, bool selected, PresentationScene scene) { }
     public ValueTask DisposeAsync() => harness.DisposeAsync();
 }

@@ -31,9 +31,7 @@ Read from `elements/PoweredGate/PoweredGateElementDeclaration.cs` and `powered_g
 - **Parameters, stores, events.** None (`:32`, `:52`).
 - **Ports.** `PowerIn`: `PortRole.PowerIn`, Electrical, Input, at (0, 1.65, 0.92), normal +Z; its supply consumer's target is the slider drive (`:36`–`:39`, `:88`–`:90`). Two tube mouths, Start at (−0.49, 0, 0) facing −X and End at (0.49, 0, 0) facing +X, bore radius 0.65 m, are scene locators (`Loc_Socket_start`, `Loc_Socket_end`), not connection ports.
 - **Electrical node.** None: the `motor` node and its unread 20 W rating were deleted, leaving the drive's 120 W bound as the only power bound (D6; resolved by ENGINE-SUPPLY-DEMAND). Supply is on/off.
-- **Presentation (`:16`–`:21`).** Pick radius 1.5 m; `Visual/Blade` follows body 1; the indicator takes one colour per `CommittedActuatorState`: slate `#556573` unpowered, gold `#f7cb52` powered, ochre `#e8b764` blocked.
-
-The declaration's own summary comment (`:10`–`:13`) still describes the deleted 16-box sleeve ring and says the collars are not yet solid. The scene and the tests are as stated here; the comment is stale and is corrected by the next slice that edits the package.
+- **Presentation (`:16`–`:21`).** Pick radius 1.5 m; `Visual/Blade` follows body 1; the indicator takes one colour per `CommittedActuatorState`: slate `#556573` unpowered, cyan `#66b8c9` powered, ochre `#e8b764` blocked. Cyan does not say that the gate is open: on a 10 W battery the drive has power and the blade stays shut (`DeclaredPresentationTests.AGatesLampSaysPoweredAndNeverOpen`).
 
 ### Art
 - Sleeve (0.40, 0.72, 0.79, alpha 0.16), cream collars and rails `#fff8e9`, navy housing `#293954`, gold blade `#f7cb52`, socket `#e8b764`. Design authority: [DESIGN.md](../../design/visual-and-ux-design.md) "Powered gate" row. Icon `elements/PoweredGate/icon.svg`.
@@ -194,7 +192,6 @@ Delivered as recorded in section 1. Every residual slice is blocked on the engin
 | The unread node fields are consumed or deleted (the 120 W drive's drain is delivered by `ENGINE-ROW-KERNEL`, section 3 row 9) | `ENGINE-SUPPLY-DEMAND` (sprint key `engine-supply-drive-demand`) for the node fields (deleted, D6), which re-qualifies the gate's supply cases (`PoweredGateTests` re-qualification passes unchanged at G2, review pending) | Engine | the engine programme, of which it is a story |
 | Island sleeping (the power bound is a ledger-capped drive row with no trial, delivered by `ENGINE-ROW-KERNEL`) | Delivered by `ENGINE-ISLANDS-SLEEP` (`f28772b1`): a resting blade sleeps with its island under the general rule; no package change | n/a | none |
 | Clearing-and-retry test | The next slice that touches the package or its fixture; a missing test is a patch | Data-only | the engine programme |
-| Stale summary comment in the declaration (`PoweredGateElementDeclaration.cs:10`–`:13`) | The same slice | Data-only | the engine programme |
 | Browser qualification (`cat-051-interrupt` and the recipe in section 5) | Post-catalogue E2E phase | n/a | n/a |
 
 **Later row owned here (coordinator decisions 36 and 41).** [EL-216](EL-216-capture-cradle.md) row A5 (`CradleTests.ASeparatelyPlacedGateReleasesTheCargo`): with `outlet_width` 0.62 and an unpowered Powered gate placed in the cradle's doorway, a Bowling ball lowered into the cup rolls through the doorway, rests against the closed blade for 5 s, and passes the blade when the gate is supplied; with no gate placed the ball rolls straight out. It is a cross-part row owned by this slice, because the gate is taught at 24, after the cradle at 8a; EL-216 keeps its Given, When, Then, control and variation.

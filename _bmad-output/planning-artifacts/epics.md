@@ -5735,6 +5735,19 @@ A half-open game-time window from Run start on a condition or group, refused whe
 
 *Depends on:* ENGINE-CAPABILITY-INSTANCES (visible-proxy refusal). *Unblocks:* every package's visible-solid row.
 
+### Story ENGINE-SPIN-REST: A spinning ball slows and rests
+*Status: Backlog. Sprint key: `engine-spin-rest`. Order 39. Not in 3a; added 24 December 2026 (coordinator ruling under owner delegation).*
+
+*Outcome:* a ball spinning about the vertical slows down, comes to rest and sleeps.
+
+*Present today:* nothing resists spin about a contact's normal when the contact is a single point: the friction patch's twist row acts at the patch's radius, which is zero there, and the rolling row acts only along the tangent axes ([DOC §5.6](../../docs/design/physics-core-and-soa.md) items 1 and 2). Every ball spinning in place keeps spinning, delivered ones included, and balls piled in a Receiver keep small spins, so their island never sleeps (measured in element batch 1, 24 December 2026).
+
+*Contract:* a contact gives a declared resistance to spin about its normal, from the same rolling-resistance data as the rolling row, for a single contact point too. It only removes energy. DOC §5.6 changes first, in this story, and states the law.
+
+*Acceptance:* a ball spinning about the vertical comes to rest and its island sleeps, and one with no rolling resistance on a surface with none keeps spinning; a pile of balls sleeps; the resistance never reverses a spin or adds to one; the distance a ball rolls in a straight line is unchanged.
+
+*Deletes:* nothing. *Depends on:* ENGINE-CAPABILITY-INSTANCES sub-slice C2, which changes the same friction and rolling rows. *Unblocks:* no identity directly (every resting ball).
+
 ### Story ENGINE-PARALLEL-ISLANDS: Islands solved in parallel
 *Status: Conditional. Sprint key: `engine-parallel-islands`. Order 38. Name proposed, not in 3a. Only if ENGINE-LARGE-ISLAND's recorded multi-island after-figure (R1, and R2 while it topples) misses the REQ-04 tick target ([trigger](#parallel-islands-trigger)); then the first slice of row 3.*
 

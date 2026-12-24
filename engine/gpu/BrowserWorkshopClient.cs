@@ -804,13 +804,6 @@ public sealed partial class BrowserWorkshopClient : IWorkshopClient
         return _history.TryPresent(observedAt, _frameMaster, Clock, out sample);
     }
 
-    public void RecordPresentation(WorkshopPresentationSample sample, bool selected, PresentationScene scene)
-    {
-        if (_disposed) return;
-        Diagnostics.Capture(() => new WorkshopPresentationDiagnostic(sample, selected, scene,
-            _transport.NativeNow(), _schedule!.Value.Revision, _lastPresentation));
-    }
-
     private void ThrowIfTransportFailed()
     {
         if (TransportRetired)

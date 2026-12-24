@@ -181,7 +181,7 @@ enum PhysicalRequestTargetKind : uint8 { None = 0, Retention = 1, FiniteWorkActu
 enum PresentationCurve : uint8 { Linear = 0, SmoothStep = 1, SineSquaredPulse = 2, ExponentialFollow = 3, LinearDecay = 4, CubicSmoothStep = 5, SmoothRiseFall = 6, IntegratedRate = 7 }
 enum PresentationDriver : uint8 { Event = 0, CommittedActivation = 1, CommittedCount = 2, CommittedOscillatorPhase = 3, CommittedTimerProgress = 5, CommittedTimerPhase = 6, CommittedSupply = 7, CommittedCharge = 8, CommittedActuatorDrive = 9, CommittedContactLoadPhase = 10, CommittedActuatorState = 11, CommittedTimerRemaining = 12, CommittedTimerActive = 13, CommittedElectricalSocket = 14, CommittedWheelAngle = 15, CommittedSurfaceDeflection = 16, CommittedTransmissionClosure = 17, CommittedTransmissionPhase = 18, CommittedRevoluteAngle = 19, CommittedPrismaticPhase = 20, CommittedRetentionReleased = 21, CommittedStoredFraction = 22, CommittedFiniteWorkState = 23, CommittedGasRadius = 24, CommittedFlowSpeed = 25, CommittedContactClosed = 26 }
 enum PresentationEventMagnitude : uint8 { Any = 0, Positive = 1 }
-enum PresentationOverlap : uint8 { Replace = 0, SaturatingSum = 1, Maximum = 2, HyperbolicTangentSum = 3 }
+enum PresentationOverlap : uint8 { Replace = 0, SaturatingSum = 1, Maximum = 2, HyperbolicTangentSum = 3, HoldFirst = 4 }
 enum PresentationProperty : uint8 { LocalX = 0, LocalY = 1, LocalZ = 2, LocalRotationZ = 3, UniformScale = 4, ScaleX = 5, ScaleY = 6, ScaleZ = 7, AlbedoRed = 8, AlbedoGreen = 9, AlbedoBlue = 10, EmissionRed = 11, EmissionGreen = 12, EmissionBlue = 13, Visible = 14 }
 enum PresentationValueMapping : uint8 { Identity = 1, SineCyclesToUnit = 2, StateValues = 3, ClampToEndpoints = 4 }
 enum PrismaticInactiveResponse : uint8 { Free = 0, SelfLock = 1 }
@@ -551,20 +551,18 @@ table DerivationObservation {
 table DeferralObservation { cause:uint32; count:uint64; }
 table DebtObservation { tick:uint64; }
 table TickFailureObservation { outcome:uint32; reason:uint32; fault:uint32; }
-table TransferObservation { response:[uint8] (required); }
 table TraceSampleObservation { record:[uint8] (required); }
 table CaptureObservation {
     kind:uint32; stage:uint32; identity:uint64; epoch:uint64; cadence:uint32; physical:uint32; revision:uint64;
     end:uint32; status:uint32; expected_count:int32; count:int32; chunk:int32; chunks:int32; first:int32;
     scene:uint64 = null; session:[uint8] (required); samples:[TraceSampleObservation] (required); milliseconds:[double] (required);
 }
-enum ObservationPayload: uint8 { None, Fault, Recalibration, RejectedClock, LateRenewal, WideOffset, Derivation, Deferral, Debt, TickFailure, Transfer, Capture }
+enum ObservationPayload: uint8 { None, Fault, Recalibration, RejectedClock, LateRenewal, WideOffset, Derivation, Deferral, Debt, TickFailure, Capture }
 table DiagnosticObservation {
     kind:ObservationPayload;
     fault:FaultObservation; recalibration:RecalibrationObservation; rejected_clock:RejectedClockObservation;
     late_renewal:LateRenewalObservation; wide_offset:WideOffsetObservation; derivation:DerivationObservation;
-    deferral:DeferralObservation; debt:DebtObservation; tick_failure:TickFailureObservation;
-    transfer:TransferObservation; capture:CaptureObservation;
+    deferral:DeferralObservation; debt:DebtObservation; tick_failure:TickFailureObservation; capture:CaptureObservation;
 }
 table WorkshopObservationBatch {
     session:[uint8] (required); role:uint32; records:[DiagnosticObservation] (required); incomplete:string;

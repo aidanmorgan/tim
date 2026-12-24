@@ -50,4 +50,14 @@ starting pose, and no delivered part has such a socket on a moving body.
 
 Rows 1 and 3 run with the connection made in either direction, row 2 has one rope in each direction, and row 5 measures both ways.
 
-Chrome proof is pending.
+## Release note
+
+Ropes tied to an Impact lever are now drawn and can be cut. A new rope tied to a tilted lever has the right length. A rope already saved
+from a tilted lever keeps its old, wrong length until it is tied again.
+
+## Merge with main 727a140a
+
+No conflicts. One file changed on both sides, `engine/MachineWorld.Gpu.cs`: main deleted the presentation telemetry there, and nothing
+here used it. None of the parts of element batch 1 has a rope socket, so no test rope was added.
+
+The full round on the merge and the Chrome proof are pending.

@@ -4,7 +4,6 @@ using System;
 namespace CuriousContraptions.Gpu;
 
 public enum PresentationBoundary { Continuous, Seed, Run, Completed }
-[MirroredToTypeScript]
 public enum PresentationQuality { AwaitingHistory, Interpolated, ClockInvalid, Stale, Terminal, Faulted, Retired }
 public readonly record struct PresentationSimulationTime(PhysicalTime Time);
 public readonly record struct WorkshopPresentationSample(PresentedBodySet Bodies, MonotonicNanoseconds? DisplayWall,
