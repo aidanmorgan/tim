@@ -34,7 +34,7 @@ public partial class Workshop
     {
         var stopped = !CanResetAuthority;
         _run.Disabled = _reset.Disabled = stopped;
-        foreach (var (_, button) in _playbackControls) button.Disabled = stopped;
+        foreach (var (_, button) in _playbackControls) button.Disabled = stopped || !HasMachine;
     }
     private async void Playback(WorkshopCommandKind kind)
     {

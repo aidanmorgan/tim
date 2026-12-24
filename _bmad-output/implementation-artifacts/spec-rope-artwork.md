@@ -124,17 +124,33 @@ waited kept "Set speed" off for the rest of the Run.
 One rule in one place (`WishAsync`, `RunWishes`) now takes every press that commands the machine: Run, Reset, Pause, Resume, Step, a
 changed control and a Cut.
 
-- The page keeps the press, shows at once that it is wanted, and sends it when the answers before it are there, in the order of the
-  presses. Buttons look pressed; the controls of the selected part say "queued".
-- Reset takes the place of every waiting press. Pause and Resume take each other back while they wait, and a newer value for a control
-  replaces a waiting one.
-- When the machine no longer runs, what still waits is dropped. A stopped machine can still be reset.
+- One line, first in, first out. When a press's turn comes and it would change nothing (Pause on a paused machine, a rope already cut,
+  anything on a machine that has ended), it is dropped without a word; otherwise it is sent. No press takes another back.
+- A newer value replaces the value of the same control only when that is the last in the line.
+- Reset empties the line and goes next; nothing is taken after it. A stopped machine can still be reset.
+- Pause, Resume, Step, a Cut and a changed control are taken only when a machine runs or is paused, or its Run is on its way. Otherwise
+  Pause, Resume and Step are off.
+- How the buttons look follows from the line and the machine alone (`ShowMachineControls`), on every change of either and on every frame.
+  A waiting button looks pressed; a waiting control of the selected part says "queued". There, too, the panel of the selected part is
+  drawn anew when it changes between building and the machine.
 - A run control is off only when its part is locked, whatever is on its way.
-- Reset still cancels an overdue command, now also a Cut or a changed control. No test covers an overdue command.
+- Reset behind an overdue command also asks the worker to cancel it. The worker cancels only what it still prepares, such as a Run. An
+  overdue Cut or changed control is finished (the worker answers `AlreadyCommitted`), and the Reset follows.
 
-Tests: `RunCommandOrderTests`, over the browser client with answers held back. All 18 cases failed without the repair.
+Two reviews of the first form of this rule, `da930665`, found faults, because its line let presses take each other back:
 
-**Checks on the source of this commit:** five builds without warnings, maintainability 0 violations, diff check clean. 54 classes: 2,821
+| Fault in `da930665` | Test (`RunCommandOrderTests`), failing there |
+|---|---|
+| Orders of Pause, Resume and Step ended in the opposite state, or lost a Step | `WaitingPressesEndAsTheSamePressesOneByOne`: all 39 orders of up to three presses in five settings against a simple model |
+| Pause, Resume or Step in Build: the next part placed was refused as busy and gone without a word | `APlaybackPressInBuildDoesNotLoseThePartPlacedAfterIt` |
+| A part chosen while Reset waited kept "Cut rope" in Build, where it takes the player's rope away | `APartChosenWhileResetWaitsShowsItsBuildPanelInBuild` |
+| A newer speed took the place of one asked before a Step | `ANewerSpeedReplacesOnlyTheLastPress` |
+| "Cut queued" stayed after the worker was lost; a Cut was sent to an ended Run | `ALostWorkerLeavesNothingQueued`, `AnEndedRunLeavesNothingQueued` |
+
+`RunCommandOrderTests` runs the page over the browser client with answers held back. `AnOverdueCutIsFinishedAndTheResetFollows` passed on
+`da930665` already; it fixes the order Cut, Cancel, Reset. `ResumeTakesBackAWaitingPause` went with the rule that it tested.
+
+**Checks on the source of this commit:** five builds without warnings, maintainability 0 violations, diff check clean. 54 classes: 2,833
 passed; the four small test projects: 917 passed; 0 failed, 0 skipped. Chrome follows on the merge with main.
 
 ## Open

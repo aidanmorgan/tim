@@ -964,7 +964,10 @@ public sealed class WorkshopActivationAnimationTests
         private WorkshopPublicationException? _badPublication;
         private InvalidOperationException? _retiredTransport;
         public int Status(int client) => (int)(_badPublication is not null || _retiredTransport is not null ||
-            _startupFailure == WorkshopObservationTests.StartupFailure.Qualification ? WorkshopTransportState.Indeterminate : WorkshopTransportState.Ready);
+            _startupFailure == WorkshopObservationTests.StartupFailure.Qualification ? WorkshopTransportState.Indeterminate :
+            AnswerOverdue ? WorkshopTransportState.TimedOut : WorkshopTransportState.Ready);
+        /// <summary>The oldest command has waited longer for its answer than workshop-client.ts allows before it says so.</summary>
+        public bool AnswerOverdue { get; set; }
         public void SendAnimationControl(int client, byte[] bytes)
         {
             Controls.Add(WorkshopAnimationWire.ReadControl(bytes, Session, new(1), Schedule.Revision));

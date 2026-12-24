@@ -16,6 +16,7 @@ public partial class Workshop
     private readonly List<MeshInstance3D> _connectionSegments = new();
     private readonly List<MeshInstance3D> _connectionKnots = new();
     private readonly HashSet<(SimulationEpoch Epoch, RopeSpanId Span)> _queuedCuts = new();
+    private readonly List<(RopeSpanId Rope, Button Button)> _cutViews = new(4);
 
     /// <summary>A compact text button; a null action leaves it inert (a control shown without an action).</summary>
     private static WorkshopButton SignalButton(string label, Action? action)
@@ -39,30 +40,43 @@ public partial class Workshop
         button.SetMeta("socket", port.Id.Value);
         return button;
     }
+    private bool IsCut(RopeSpanId rope) =>
+        Observed(rope, World.WorkshopRead.Presentation.Ropes) is { Integrity: RopeIntegrity.Cut };
+    /// <summary>Each cut button says how far its cut is, and takes no press once it is asked for.</summary>
+    private void RefreshCuts()
+    {
+        foreach (var (rope, button) in _cutViews)
+        {
+            var cut = IsCut(rope);
+            var queued = _runWishes.HasCut(rope) || _queuedCuts.Contains((World.WorkshopRead.Epoch, rope));
+            button.Text = cut ? "Rope cut" : queued ? "Cut queued" : "Cut rope";
+            button.Disabled = cut || queued;
+        }
+    }
     private void ClearConnectionChoices()
     {
-        _runControlViews.Clear();
+        _runControlViews.Clear(); _cutViews.Clear();
         if (_connectionChoices is null) return;
         foreach (var child in _connectionChoices.GetChildren()) { _connectionChoices.RemoveChild(child); child.QueueFree(); }
     }
     private void RefreshConnectionChoices()
     {
         ClearConnectionChoices();
+        _drawnPanelForm = PanelForm;
         if (_connectionChoices is null || _selected is not { } part) return;
         AddConfigurationChoices(part);
         if (!CanEdit)
         {
-            if (World.WorkshopPhase is WorkshopSimulationPhase.Running or WorkshopSimulationPhase.Paused)
+            if (MachineTakesCommands)
                 foreach (var link in World.Construction.Connections)
                 {
                     if (!ConnectionViewOf(link.Domain).RopeSpan || (link.Source != part.AuthoredId && link.Target != part.AuthoredId)) continue;
                     if (Observed(World.RopeOf(link).Span, World.WorkshopRead.Presentation.Ropes) is not { } rope) continue;
-                    var queued = _runWishes.HasCut(rope.Id) || _queuedCuts.Contains((World.WorkshopRead.Epoch, rope.Id));
-                    var button = SignalButton(rope.Integrity == RopeIntegrity.Cut ? "Rope cut" : queued ? "Cut queued" : "Cut rope",
-                        () => ChangeConnection(link, false));
-                    button.Disabled = queued || rope.Integrity == RopeIntegrity.Cut;
+                    var button = SignalButton("Cut rope", () => ChangeConnection(link, false));
+                    _cutViews.Add((rope.Id, button));
                     _connectionChoices.AddChild(button);
                 }
+            RefreshCuts();
             return;
         }
         foreach (var port in World.Registry.Ports.Of(part.PartId))
@@ -164,6 +178,7 @@ public partial class Workshop
     internal void RefreshConnectionArtwork(ReadOnlySpan<RopeSpanRead> ropes)
     {
         ReconcileQueuedCuts();
+        RefreshCuts();
         if (_connectionArtwork is null)
         {
             _connectionArtwork = new Node3D { Name = "WorkshopConnections" };
@@ -256,11 +271,8 @@ public partial class Workshop
             var cutSpans = committed.Presentation.Ropes.ToArray().Where(row => row.Integrity == RopeIntegrity.Cut)
                 .Select(row => row.Id).ToHashSet();
             if (_queuedCuts.RemoveWhere(pending => pending.Epoch == committed.Epoch && cutSpans.Contains(pending.Span)) != 0)
-            {
                 _status.Text = "Rope cut.";
-                RefreshConnectionChoices();
-            }
-            if (_queuedCuts.RemoveWhere(pending => pending.Epoch != committed.Epoch) != 0) RefreshConnectionChoices();
+            _queuedCuts.RemoveWhere(pending => pending.Epoch != committed.Epoch);
         }
     }
 

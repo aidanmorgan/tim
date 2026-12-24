@@ -823,7 +823,8 @@ public partial class Workshop : Node3D
         try { await ResetRunAsync(); }
         catch (Exception error) { HandlerFailed(nameof(ResetRun), error); }
     }
-    /// <summary>Asks for a Reset, and gives up the command before it when that is overdue.</summary>
+    /// <summary>Asks for a Reset, and asks the worker to cancel the command before it when that is overdue. The worker cancels only what
+    /// it still prepares, such as a Run; a Cut or a changed control is finished instead. The Reset follows either way.</summary>
     private async Task ResetRunAsync()
     {
         if (!CanResetAuthority) return;
@@ -908,7 +909,7 @@ public partial class Workshop : Node3D
 
     private void RefreshPhysicsObservation()
     {
-        RefreshRunControlObservation();
+        ShowMachineControls();
         _time.Text = $"{World.Ticks / (float)World.Construction.Settings.SimulationRate.Numerator:00.00} s";
         var transport = World.TransportState;
         var transportChanged = transport != _displayedTransportState;
