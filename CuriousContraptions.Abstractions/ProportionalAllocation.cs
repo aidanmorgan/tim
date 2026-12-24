@@ -3,7 +3,12 @@ using System.Runtime.Intrinsics;
 
 namespace CuriousContraptions.Gpu;
 
-/// <summary>One proportional allocation over finite nonnegative requests expressed in the same units.</summary>
+/// <summary>One proportional allocation over finite nonnegative requests expressed in the same units. When the budget covers the total
+/// request, every claimant is granted exactly its request; only a shortage scales them, by one common factor. Requests and budget are
+/// rounded products (a power times a tick), so loads that add up exactly to a source's rating may sum a rounding step past it: the total
+/// is therefore added rounding each step down and compared with the budget's next value up. The grants of a covered budget may pass it by
+/// that rounding, which a holder of a balance never pays out: every payment stops at its balance. In a shortage the rounding left over
+/// stays with the holder.</summary>
 public static class ProportionalAllocation
 {
     public static void Grant(ReadOnlySpan<float> requests, float available, Span<float> grants)
@@ -18,6 +23,9 @@ public static class ProportionalAllocation
             largest = MathF.Max(largest, request);
         }
         if (largest == 0 || available == 0) { grants.Clear(); return; }
+        var least = 0f;
+        foreach (var request in requests) least = MathF.BitDecrement(least + request);
+        if (least <= MathF.BitIncrement(available)) { requests.CopyTo(grants); return; }
         // Normalize before summing so many finite requests cannot overflow a finite allowance.
         var normalized = 0f;
         foreach (var request in requests) normalized += request / largest;

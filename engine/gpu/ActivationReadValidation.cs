@@ -45,6 +45,7 @@ internal sealed class ActivationReadValidation(ActivationGraph graph, Activation
             var latch = checkpoint.Activations[slot];
             if (latch.Phase == ActivationPhase.Latched) ValidateLatched(slot, latch.Occurrence, checkpoint, tick, end, scene);
             else if (HoldsPulse(graph.Routes[slot]) && Lost(slot, checkpoint)) throw new ArgumentException("Activation output was lost.");
+            else if (graph.Routes[slot].ClearsEachTick && Requested(slot, checkpoint, end)) throw new ArgumentException("A physical request was lost.");
             if (graph.Routes[slot].TakesLevels) ValidateLevel(slot, latch, checkpoint);
             if (graph.TimerSlot(slot) is >= 0 and var timer)
                 ValidateTimer(slot, graph.Timers[timer], checkpoint, latch, tick, end, scene);
@@ -80,7 +81,8 @@ internal sealed class ActivationReadValidation(ActivationGraph graph, Activation
         var terminal = route.Input == ActivationInput.Memory ? SignalTerminal.Set : SignalTerminal.Input;
         if (route.Input is ActivationInput.FirstOccurrence or ActivationInput.Memory)
         {
-            if (!Delivers(emitter, slot, terminal) || !Emitted(emitter, occurrence, graph.Keeps(slot), checkpoint))
+            if (!Delivers(emitter, slot, terminal) || !Emitted(emitter, occurrence, graph.Keeps(slot), checkpoint) ||
+                route.Input == ActivationInput.Memory && ResetSince(slot, occurrence.Time, checkpoint))
                 throw new ArgumentException("Activation target differs from its routed source.");
         }
         else if (emitter != slot) throw new ArgumentException("Activation does not own its emission.");
@@ -127,6 +129,30 @@ internal sealed class ActivationReadValidation(ActivationGraph graph, Activation
             else if (latched || !graph.Keeps(input.Source)) return false;
         }
         return sent;
+    }
+
+    /// <summary>The first pulse of a source that keeps its latch; none while it is clear or when a Reset may have cleared it.</summary>
+    private ActivationOccurrence? FirstPulse(int source, ActivationCheckpoint checkpoint) =>
+        graph.Keeps(source) && checkpoint.Activations[source] is { Phase: ActivationPhase.Latched } latch ? latch.Occurrence : null;
+
+    /// <summary>Whether a Reset wired to a node pulsed after <paramref name="taken"/>, the date of the input the node still holds. A Reset
+    /// wins its tick, so it would have cleared that input; an input that arrived in a later tick is dated no earlier than the
+    /// Reset.</summary>
+    private bool ResetSince(int slot, ActivationTime taken, ActivationCheckpoint checkpoint)
+    {
+        foreach (var input in graph.Inputs(slot))
+            if (input.Terminal == SignalTerminal.Reset && FirstPulse(input.Source, checkpoint) is { } reset && reset.Time > taken) return true;
+        return false;
+    }
+
+    /// <summary>Whether a source wired to a physical request first pulsed inside the tick that ends at <paramref name="end"/>, so that the
+    /// request must still stand. A pulse that acts before the tick's physics is already spent.</summary>
+    private bool Requested(int slot, ActivationCheckpoint checkpoint, ActivationTime end)
+    {
+        foreach (var input in graph.Inputs(slot))
+            if (FirstPulse(input.Source, checkpoint) is { } pulse && pulse.Time.Ordinal + graph.Substeps > end.Ordinal &&
+                ActivationOccurrenceRoute.TryGet(pulse.Kind, out var kind) && !kind.PrecedesPhysics) return true;
+        return false;
     }
 
     private void ValidateLevel(int slot, ActivationLatch latch, ActivationCheckpoint checkpoint)
@@ -205,12 +231,15 @@ internal sealed class ActivationReadValidation(ActivationGraph graph, Activation
         var latch = checkpoint.Activations[slot];
         var latched = latch.Phase == ActivationPhase.Latched;
         if (row.Count > target || latched != (row.Count == target) || latched && latch.Occurrence.Time != row.Last ||
-            row.Count == 0 && row.Last != default || (row.Count == 0 ? Lost(slot, checkpoint) : Unfed(slot, checkpoint)))
+            row.Count == 0 && row.Last != default ||
+            (row.Count == 0 ? Lost(slot, checkpoint) : Unfed(slot, checkpoint) || ResetSince(slot, row.Last, checkpoint)))
             throw new ArgumentException("Pulse-count activation differs from its count.");
     }
 
     private static void ValidateThreshold(ThresholdDeclaration threshold, ActivationMemory row, bool asserted, SimulationTick tick)
     {
+        if (asserted && tick.Value == 0 && threshold.Observation.MeasuredByTick)
+            throw new ArgumentException("Admission asserted a level that no tick has measured.");
         var hold = asserted ? threshold.ReleaseHoldTicks : threshold.AssertHoldTicks;
         if (row.DueTick != 0 && (row.DueTick <= tick.Value || row.DueTick > tick.Value - 1 + hold))
             throw new ArgumentException("A threshold's pending change lies outside its hold.");

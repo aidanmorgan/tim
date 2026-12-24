@@ -4,7 +4,7 @@ type: 'feature'
 created: '2026-12-24'
 status: 'in-review'
 baseline_revision: '7a349f88 (published main, 24 December 2026)'
-review_loop_iteration: 1
+review_loop_iteration: 2
 followup_review_recommended: true
 context:
   - '{project-root}/docs/testing-guidance.md'
@@ -82,10 +82,11 @@ Each is **Decided 24 December 2026 by the coordinator under owner delegation**.
 - **D1 One sweep.** Nodes run once per tick in dependency order. At one instant the lowest emitter identity wins. The equal-time ancestry proof is deleted. *Why:* a player cannot see that order, and results no longer depend on how a level was wired.
 - **D2 Local reads.** A committed read is checked row by row against its declaration, latch, direct sources and tick. It does not replay how the state came about. Narrowed after the blind review (B1): a held pulse must also agree with its emitter's own latch in the same checkpoint. Three declared properties decide it: whether the emitter's latch can clear, whether the holder keeps its first pulse, and whether the emitter's output is a Level.
   - *Refused.* A pulse held from an emitter that is clear and never clears; a first-pulse holder dated differently from such an emitter, or later than any emitter's latch; any holder dated earlier than an emitter that never clears; a lamp, memory, count or latching timer showing nothing although a pulse source wired to it is latched and no Reset wired to it can have pulsed; a timer still counting at its due boundary on a pulse dated before the previous boundary; a cause that reaches its emitter by none of its wires.
+  - *Also refused (second round, B).* A memory that is lit, or a count above 0, when a Reset source that never clears is latched later than the held Set or the last counted input: equal dates pass, because an input dated at a boundary may arrive in the tick after it. A dark physical request when a source that never clears first pulsed inside the committed tick, except a pulse that acts before the tick's physics (integrity), which is already spent.
   - *Emitters that never clear.* Contact, orientation, passage, timer, oscillator, integrity and edge nodes, and a count or memory with no Reset wired.
   - *Not refused, because real Runs commit it.* A count or threshold that is clear, or latched again later, while its pulse is still held; a memory or a count dark when a wired Reset may have pulsed; a spent physical request; a re-armed timer; a lamp dark under a level, which may have stood since admission.
   - *Limit of the cause rule.* It is exact when the direct sources take no inputs. When one does, it may have passed the cause on, and following that chain is the ancestry proof this decision removed, so the cause is accepted.
-- **D3 Threshold.** Asserts at or past *on*, releases strictly past *off*, each after its hold, converted to ticks rounding up. The first tick that differs starts the hold. Re-arm needs its own level. The initial level comes from the admitted world. A consumer's grant reads in watts over the committed tick, 0 W when it is unpowered or unwired, and is refused for a consumer without a standing draw. A store with no capacity reads 0.
+- **D3 Threshold.** Asserts at or past *on*, releases strictly past *off*, each after its hold, converted to ticks rounding up. The first tick that differs starts the hold. Re-arm needs its own level. The initial level comes from the admitted world. A consumer's grant is its rated power times the paid share of its tick's request, so a full payment reads exactly the rating (A); it reads 0 W when unpowered or unwired, and is refused for a consumer without a standing draw. A grant does not exist before a tick has been supplied, so its level is clear at admission and the first tick sets it, without a hold, a pulse or a published change (C). `ScalarObservation.MeasuredByTick` declares this. A store with no capacity reads 0.
 - **D4 Edge.** A node samples its own package's supply node and starts from the first tick's state without a pulse. On a contact it samples the supply passed, not the closure: closing an unpowered contact is no transition.
 - **D5 Supply names.** An oscillator and an edge node name a local supply node, so either a public input or an internal contact may gate them.
 - **D6 Count.** Saturates; any Reset in the tick wins.
@@ -117,6 +118,7 @@ Each is **Decided 24 December 2026 by the coordinator under owner delegation**.
 ## Spec Change Log
 
 - **24 December 2026, first review round.** D2 narrowed (B1). D3 gains the consumer's grant (F1) and the empty store (B3). D4 names what an edge on a contact samples (F3). D13 requires a run length in every level (F5, B2). The consumer grant leaves "Left with named owners".
+- **24 December 2026, second review round.** D2 refuses three more contradictory states (B). D3 forms the grant from the paid share (A) and starts a grant level from the first tick (C).
 
 ## Review Triage Log
 
@@ -138,6 +140,17 @@ First round, 24 December 2026: the informed review of `2178ec1b` and the blind r
 | B3 (Low) A store with no capacity read NaN | Reads 0 |
 | B4 (Low) A timer's bound compared ticks with physical ordinals | Compared in physical ordinals; tested at 60, 120 and 240 Hz |
 | B5 (Low) `MemoryRequest` was dead | Deleted |
+
+Second round, 24 December 2026, on `a09b749d`. The informed recheck closed F1 to F9 and the blind recheck B2 to B5. The rulings are the coordinator's, under owner delegation.
+
+| Finding | Repair |
+| --- | --- |
+| R2-1 (Low) `engine-stories-index.md` said run length unblocks 33 | 32, as `epics.md` names |
+| A (Medium) A fully powered consumer could read just below its rating | Read as the paid share of the rating (D3); `SignalNodeRowTests.AFullyPaidLoadReadsItsWholeRating` |
+| B (Low) Three contradictory states were accepted | Refused (D2); `SignalNodeNetworkTests.ACommittedReadShowsWhatAResetAndARequestDid` |
+| C (gap) Every grant read 0 W at admission, so a Run could start with a falling pulse | The first tick sets the level (D3); `SignalNodeRowTests.AGrantLevelStartsFromTheFirstMeasuredGrantWithoutAPulse` |
+| Found while repairing A (coordinator ruling): three or more loads that add up exactly to a source's rating could leave one a rounding step short | `ProportionalAllocation` grants every request in full when the budget covers their total; `ElectricalSupplyTests.LoadsThatAddUpToTheRatingAreEachPaidInFull`, `SignalNodeRowTests.CoilsThatAddUpToTheRatingEachReadFullPower` |
+| Test gain: the random networks lacked topples and breaks | Added, with a check that every pulsing kind, threshold crossings included, lit a lamp |
 
 ## Verification
 

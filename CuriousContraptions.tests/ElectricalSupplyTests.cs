@@ -1,4 +1,5 @@
 using CuriousContraptions.Gpu;
+using CuriousContraptions.Simulation.Rows;
 using System.Buffers.Binary;
 
 namespace CuriousContraptions.Tests;
@@ -167,6 +168,37 @@ public sealed class ElectricalSupplyTests
         ElectricalSupply.Reserve(ElectricalEnable.Enabled, 1, [32f, 32f, 32f, 32f], grants);
         Assert.All(grants, value => Assert.Equal(.25f, value));
         Assert.Equal(1f, grants.Sum());
+    }
+
+    /// <summary>Equal drives, equal fans and equal lamps share a source rated at exactly what they need together, 2 to 8 of them, at 60,
+    /// 120 and 240 Hz: each is granted its whole request. With one more on the same source all get the same smaller share and the source
+    /// gives no more than its budget. Failure excluded: one of several loads that never reaches full power on a source that covers them
+    /// all, because their total rounds a step past its rating. Control: the extra load.</summary>
+    [Theory]
+    [InlineData(2f)]
+    [InlineData(4f)]
+    [InlineData(8f)]
+    public void LoadsThatAddUpToTheRatingAreEachPaidInFull(float substeps)
+    {
+        var tick = substeps / 480f;
+        var loads = new (float Power, float Request)[]
+        {
+            (5f, 5f * tick), (30f, 30f * tick), // Lamps.
+            (AirflowStep.Request(3f, 7f, 50f, 1f), AirflowStep.Request(3f, 7f, 50f, tick)), // A fan of 3 N at 7 m/s.
+            (DriveRequest.RatedPower(1.3f, float.PositiveInfinity, 6f), DriveRequest.Request(1.3f, float.PositiveInfinity, 6f, tick)) // A drive.
+        };
+        foreach (var (power, request) in loads)
+            for (var count = 2; count <= 8; count++)
+            {
+                var budget = power * count * tick;
+                float[] covered = new float[count], shared = new float[count + 1];
+                ElectricalSupply.Reserve(ElectricalEnable.Enabled, budget, [.. Enumerable.Repeat(request, count)], covered);
+                Assert.All(covered, grant => Assert.Equal(request, grant));
+                ElectricalSupply.Reserve(ElectricalEnable.Enabled, budget, [.. Enumerable.Repeat(request, count + 1)], shared);
+                // failure: the extra load is served from nothing → 1 × the request each; correct: count/(count + 1), at most 8/9.
+                Assert.All(shared, grant => Assert.InRange(grant / request, .95f * count / (count + 1), 1.05f * count / (count + 1)));
+                Assert.True(shared.Sum() <= budget);
+            }
     }
 
     [Fact]

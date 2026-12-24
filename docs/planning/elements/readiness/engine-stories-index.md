@@ -37,7 +37,7 @@ The one current text of every engine story is in [epics.md, "Engine-first capabi
 | 18 | ENGINE-COMPLIANT-FRICTION | `engine-compliant-friction` | 2, 8 | 2 | Backlog |
 | 19 | ENGINE-PARAMETER-BOUND-FRAMES | `engine-parameter-bound-frames` | 8, 11 | 37 | Backlog |
 | 20 | ENGINE-PROFILE-COLLIDER | `engine-profile-collider` | 2 | 1 (conditional) | Backlog |
-| 21 | ENGINE-RUN-LENGTH | `engine-run-length` | 6 | 33 | In review, same contract as order 17 |
+| 21 | ENGINE-RUN-LENGTH | `engine-run-length` | 6 | 32 | In review, same contract as order 17 |
 | 22 | ENGINE-CONNECTION-MATERIALS | `engine-connection-materials` | 2, 8 | 22 | Backlog |
 | 23 | ENGINE-GOALS (five slices) | `engine-goal-evaluation`, `engine-goal-supplied-occurrence`, `engine-goal-progress-observation`, `engine-goal-ordered-events`, `engine-goal-count-window-hold` | 4, S5, 21 | 12, and every multi-goal level | Backlog; first slice drafted (`spec-engine-goal-evaluation.md`, draft, lists all five) |
 | 24 | ENGINE-OPTICAL | `engine-optical-propagation` | 2, 7, 13, 17 | 91 (including the radiation identities that share its solve) | Backlog |

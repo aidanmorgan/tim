@@ -55,14 +55,15 @@ public sealed class SignalNodeRowTests
 
     /// <summary>Builds the part with one battery per socket, runs it and hands the running harness to <paramref name="act"/>.</summary>
     private static async Task On(BundleEntry entry, ElectricalEnable[] batteries, Func<WorkshopIntegrationHarness, Task> act,
-        InstanceParameterCollection? parameters = null, float powerLimit = 120f)
+        InstanceParameterCollection? parameters = null, float powerLimit = 120f, SimulationCadence cadence = SimulationCadence.Hz120)
     {
         Assert.Empty(BundleValidator.Validate([new("fixture", entry)]));
-        await using var harness = await WorkshopIntegrationHarness.Initialized(WorkshopCadenceSettings.Default());
+        var settings = WorkshopCadenceSettings.Default() with { Simulation = cadence };
+        await using var harness = await WorkshopIntegrationHarness.Initialized(settings);
         var entries = PartRegistry.Read(RuntimeTestServices.Bundle, BundleSchema.WriteEntries([entry]));
         using var physics = DeclaredPhysics.Scoped(entries);
         using var ports = DeclaredPorts.Scoped(TestBundle.Ports.Extend(entries.Select(read => (new PartId(read.Metadata.Id), read.Ports))));
-        await harness.Require(WorkshopCommandKind.Construct, new(new(2), WorkshopCadenceSettings.Default(), new(
+        await harness.Require(WorkshopCommandKind.Construct, new(new(2), settings, new(
             [.. batteries.Select((enable, i) => PlacedParts.Battery(new((ulong)i + 1), -14 + 3 * i, 3, 0, powerLimit: powerLimit, enabled: enable)),
                 WorkshopInput.Generic(RuntimeTestServices.Bundle, new(entry.Metadata.Id), new(Owner), 3, 3, 0, 0, 0, 0, 1, parameters)]),
             Connections: new([.. batteries.Select((_, i) => new WorkshopConnection(new((ulong)i + 1), new PortId("Supply"), new(Owner),
@@ -551,6 +552,96 @@ public sealed class SignalNodeRowTests
                 }
             }, powerLimit: offered);
     }
+
+    /// <summary>Coils of 15, 30, 60, 120 and 240 W share one battery, each with a level at its full rating and one at 80% of it. A 480 W
+    /// battery pays every coil in full and all ten levels are asserted. A 400 W battery pays each coil 86% of its rating, so only the
+    /// five lower levels are. Failure excluded: a load declared to act at full power that never acts although it is fully powered,
+    /// because its grant reads a rounding step below its rating. Control: the short battery.</summary>
+    [Theory]
+    [InlineData(SimulationCadence.Hz60, 480f, true)]
+    [InlineData(SimulationCadence.Hz60, 400f, false)]
+    [InlineData(SimulationCadence.Hz120, 480f, true)]
+    [InlineData(SimulationCadence.Hz120, 400f, false)]
+    [InlineData(SimulationCadence.Hz240, 480f, true)]
+    [InlineData(SimulationCadence.Hz240, 400f, false)]
+    public Task AFullyPaidLoadReadsItsWholeRating(SimulationCadence cadence, float offered, bool full)
+    {
+        float[] ratings = [15f, 30f, 60f, 120f, 240f];
+        string[] coils = ["coil_15", "coil_30", "coil_60", "coil_120", "coil_240"];
+        SignalThresholdDescriptor Reaches(string id, int coil, float watts) => new(new(id), new ConsumerGrantObservation(new(coils[coil])),
+            ThresholdSense.AtOrAbove, MechanicalValue.Fixed(watts), ThresholdLevel.At(MechanicalValue.Fixed(watts)));
+        return On(Entry([.. ratings.SelectMany((watts, i) => new[] { Reaches($"full_{i}", i, watts), Reaches($"most_{i}", i, .8f * watts) })], [],
+                [new SupplyJunctionDescriptor(new("power")), .. coils.Select(id => new SupplyConsumerDescriptor(new(id), [new SupplyStandingDrawTarget(new($"{id}_demand"))]))],
+                [.. coils.Select(id => Feed("power", id))], ["power"],
+                [.. coils.Zip(ratings, (id, watts) => new ParameterDescriptor($"{id}_demand", ParameterUnit.Watt, ParameterKind.Real, 1f, 480f, watts, []))]),
+            [ElectricalEnable.Enabled], async harness =>
+            {
+                await harness.Advance(5);
+                Assert.All(ratings.Select((_, i) => i), i => Assert.Equal((full, true), (Asserted(harness, $"full_{i}"), Asserted(harness, $"most_{i}"))));
+            }, powerLimit: offered, cadence: cadence);
+    }
+
+    /// <summary>Equal coils that together need exactly what the battery is rated for each reach a level at their full rating; with one more
+    /// coil on the same battery none does, and each still reaches 70% of it. Failure excluded: three 5 W loads on a 15 W battery of which
+    /// one never acts. Control: the extra coil.</summary>
+    [Theory]
+    [InlineData(3, 3, true)]
+    [InlineData(3, 4, false)]
+    [InlineData(5, 5, true)]
+    [InlineData(5, 6, false)]
+    public Task CoilsThatAddUpToTheRatingEachReadFullPower(int covered, int coils, bool full)
+    {
+        const float watts = 5f;
+        SignalThresholdDescriptor Reaches(string id, int coil, float level) => new(new(id), new ConsumerGrantObservation(new($"coil_{coil}")),
+            ThresholdSense.AtOrAbove, MechanicalValue.Fixed(level), ThresholdLevel.At(MechanicalValue.Fixed(level)));
+        var all = Enumerable.Range(0, coils).ToArray();
+        return On(Entry([.. all.SelectMany(i => new[] { Reaches($"full_{i}", i, watts), Reaches($"most_{i}", i, .7f * watts) })], [],
+                [new SupplyJunctionDescriptor(new("power")), .. all.Select(i => new SupplyConsumerDescriptor(new($"coil_{i}"), [new SupplyStandingDrawTarget(new($"demand_{i}"))]))],
+                [.. all.Select(i => Feed("power", $"coil_{i}"))], ["power"],
+                [.. all.Select(i => new ParameterDescriptor($"demand_{i}", ParameterUnit.Watt, ParameterKind.Real, 1f, 50f, watts, []))]),
+            [ElectricalEnable.Enabled], async harness =>
+            {
+                await harness.Advance(TicksPerSecond);
+                Assert.All(all, i => Assert.Equal((full, true), (Asserted(harness, $"full_{i}"), Asserted(harness, $"most_{i}"))));
+            }, powerLimit: covered * watts);
+    }
+
+    /// <summary>A brake holds while its 24 W coil is granted at most 5 W, after an assert hold of 0.5 s, and a counter takes the pulse of
+    /// each release. No grant exists before the first tick, so the level is clear until then. On a live battery it stays clear; on a dead
+    /// one the first tick asserts it at once. Neither pulses or publishes a change. A real change then does both: the live battery fails
+    /// and returns, or the dead one is switched on, and one release is counted. The machine's Reset starts the same way again. Failure
+    /// excluded: a machine that begins its Run with a release nobody made, because the unmeasured grant read 0 W.</summary>
+    [Theory]
+    [InlineData(ElectricalEnable.Enabled)]
+    [InlineData(ElectricalEnable.Disabled)]
+    public Task AGrantLevelStartsFromTheFirstMeasuredGrantWithoutAPulse(ElectricalEnable battery) =>
+        On(Entry([new SignalThresholdDescriptor(new("brake"), new ConsumerGrantObservation(new("coil")), ThresholdSense.AtOrBelow, MechanicalValue.Fixed(5f),
+                    ThresholdLevel.At(MechanicalValue.Fixed(5f)), AssertHold: MechanicalValue.Fixed(.5f), Crossing: EdgePolarity.Falling),
+                    new SignalPulseCountDescriptor(new("count"), new("target"))], [Wire("brake", "count", output: SignalTerminal.Crossing)],
+                [new SupplyConsumerDescriptor(new("coil"), [new SupplyStandingDrawTarget(new("coil_demand"))])], [], ["coil"],
+                Target(100), new ParameterDescriptor("coil_demand", ParameterUnit.Watt, ParameterKind.Real, 1f, 50f, 24f, [])),
+            [battery], async harness =>
+            {
+                var dead = battery == ElectricalEnable.Disabled;
+                async Task Starts()
+                {
+                    Assert.False(Asserted(harness, "brake"));
+                    await harness.Advance(1);
+                    Assert.Equal((dead, 0u), (Asserted(harness, "brake"), Count(harness, "count")));
+                }
+                await Starts();
+                await harness.Advance(TicksPerSecond);
+                Assert.Equal((dead, 0u), (Asserted(harness, "brake"), Count(harness, "count")));
+                Assert.Empty(Ticks(harness, "brake", SimulationEventKind.LevelChanged));
+                if (!dead) { await Set(harness, 0, false); await harness.Advance(TicksPerSecond); Assert.True(Asserted(harness, "brake")); }
+                await Set(harness, 0, true);
+                await harness.Advance(5);
+                Assert.Equal((false, 1u), (Asserted(harness, "brake"), Count(harness, "count")));
+                Assert.Equal(dead ? 1 : 2, Ticks(harness, "brake", SimulationEventKind.LevelChanged).Length);
+                await harness.Reset();
+                await harness.Run();
+                await Starts();
+            });
 
     // ---- package admission ----
 

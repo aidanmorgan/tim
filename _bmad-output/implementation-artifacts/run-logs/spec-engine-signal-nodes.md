@@ -128,3 +128,25 @@ Cycles, self-edges, equal-instant pulses, a level across Reset, saturation, disc
 | Maintainability, diff check | 0 violations, exit 0 |
 
 - Not run: the full round, and the merge with `origin/main`. Both wait for the coordinator.
+
+## E9 Second review round and repairs
+
+24 December 2026, on `a09b749d`. The findings (R2-1, A, B, C) and repairs are in the contract's Review Triage Log. Main's `docs/design` held no rule against C: the sentence about the authored state was this branch's own, and it now names the exception.
+
+**Shared allocator** (coordinator ruling). A covered budget now grants every request exactly.
+- *How coverage is decided.* Requests and budget are rounded products. The total is added with each step rounded down and compared with the budget's next value up.
+- *Offline check.* A scratch f32 model, not the engine, ran 180,000 random sets of 1 to 40 loads that add up to the rating, at three tick lengths. None was missed, and a copy of the committed read's budget check accepted all of them.
+- *A true shortage is still scaled.* In the model one extra 1 W load always scaled every load. The largest shortage still taken as covered was 2e-7 of the demand for one load, 4e-7 for six and 4e-6 for a hundred.
+- *Where the last rounding unit goes.* A power-limited source pays it from its balance, so it is debited. When the balance itself is the limit, payment stops at the balance. A store or standing draw then records only what was paid. An airflow or drive lane could do that same sliver of work unpaid, in the source's last supplied tick only. In a shortage the unit stays with the source.
+
+**Test mistakes corrected before the checks below:** the new grant-level fixture named the wrong output terminal, and the new coil fixture shared one demand parameter. The half-precision guard refused a word in a test comment, which was reworded.
+
+| Check, on the uncommitted repair | Result |
+| --- | --- |
+| Five builds | exit 0, 0 warnings |
+| Affected classes of the main test project, with supply, airflow, drive, store and lesson classes | 5,370 passed, 0 failed, 0 skipped |
+| Static guard classes | 930 passed, 1 failed (the comment), 0 skipped |
+| That guard and `SignalNodeNetworkTests`, after the rewording | 50 passed, 0 failed, 0 skipped |
+| Maintainability, diff check | 0 violations, exit 0 |
+
+- Not run: the full round, and the merge with `origin/main`.

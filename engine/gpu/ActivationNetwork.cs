@@ -104,16 +104,27 @@ public sealed class ActivationNetwork : IActivationProgram
         _reads.Validate(checkpoint, tick, substeps, scene);
 
     /// <summary>The admitted state: everything clear except the levels, which take the state the authored world gives them. A threshold
-    /// whose observation already stands at its on level starts asserted, without its hold, and nothing pulses.</summary>
+    /// whose observation already stands at its on level starts asserted, without its hold, and nothing pulses. A threshold over a scalar
+    /// that only a tick measures stays clear until the first tick starts it in the same way.</summary>
     public ActivationCheckpoint Admit(ReadOnlySpan<ObservationRead> observations)
     {
         _work.Begin(new(Clear(), ClearTimers(), ClearMemory()));
         var boundary = new SimulationTick(0);
         foreach (var (slot, value) in Observed(observations))
-            if (_graph.Nodes[slot].Threshold!.Value.Reaches(value))
-                _work.SetLevel(slot, true, Originate(slot, ActivationOccurrenceKind.LevelCrossed, boundary), value);
+            if (!MeasuredByTick(slot)) StartThreshold(slot, value, boundary);
         Sweep(boundary);
         return _work.Checkpoint() with { Transitions = default };
+    }
+
+    private bool MeasuredByTick(int slot) => _graph.Nodes[slot].Threshold!.Value.Observation.MeasuredByTick;
+
+    /// <summary>Gives a threshold its first level from the first value its scalar has. It is a starting state and no crossing: it waits
+    /// for no hold, pulses nothing and records no change.</summary>
+    private void StartThreshold(int slot, float value, SimulationTick boundary)
+    {
+        var node = _graph.Nodes[slot];
+        if (node.Threshold!.Value.Reaches(value))
+            _work.Values[slot] = ActivationLatch.From(node, Originate(slot, ActivationOccurrenceKind.LevelCrossed, boundary));
     }
 
     /// <summary>The stage before the electrical and physical solve, over state that earlier ticks committed: each due timer completes, and
@@ -181,7 +192,9 @@ public sealed class ActivationNetwork : IActivationProgram
             _work.Emit(slot, pulse);
             _work.Deliver(slot, pulse);
         }
-        foreach (var (slot, value) in Observed(observations)) AdvanceThreshold(slot, value, boundary);
+        foreach (var (slot, value) in Observed(observations))
+            if (boundary.Value == 1 && MeasuredByTick(slot)) StartThreshold(slot, value, boundary);
+            else AdvanceThreshold(slot, value, boundary);
         Sweep(boundary);
         return _work.Checkpoint();
     }

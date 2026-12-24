@@ -101,12 +101,18 @@ public static class ScalarObservations
     /// <summary>A store of no capacity is inert and never holds charge, so it reads empty.</summary>
     private static float Fraction(Joules balance, Joules capacity) => capacity.Value > 0f ? balance.Value / capacity.Value : 0f;
 
-    /// <summary>The power a standing draw was granted. A draw that no source reaches has no binding and is granted nothing.</summary>
+    /// <summary>The power a standing draw was granted: its rated power times the share of its tick's request that was paid. The request is
+    /// formed as the supply step forms it, so a draw paid in full reads exactly its rating. A draw that no source reaches has no binding
+    /// and is granted nothing.</summary>
     private static float? ConsumerGrant(ObservedWorld world, SupplyNodeId consumer)
     {
         var draws = world.Scene.Electrical.StandingDraws;
         for (var i = 0; i < draws.Length; i++)
-            if (draws[i].Route == consumer) return world.StandingDraws[i].Debit.Value / world.Tick.Value;
+        {
+            if (draws[i].Route != consumer) continue;
+            var draw = world.StandingDraws[i];
+            return draw.Power.Value * (draw.Debit.Value / (draw.Power.Value * world.Tick.Value));
+        }
         return 0f;
     }
 

@@ -38,6 +38,9 @@ public readonly record struct ScalarObservation
     /// <summary>The raw identity within the kind's own table.</summary>
     public ulong Target { get; }
     public bool IsValid => ClosedSet.IsDefined(Kind) && Target != 0;
+    /// <summary>Whether the scalar has a value only once a tick has run: a grant is what a tick paid, so the built world holds none. Every
+    /// other kind stands in the built world.</summary>
+    public bool MeasuredByTick => Kind == ScalarObservationKind.ConsumerGrant;
 
     public static ScalarObservation ContactLoad(GpuContactLoadSensorId sensor) => new(ScalarObservationKind.ContactLoad, sensor.Value);
     public static ScalarObservation RevoluteAngle(RevoluteConstraintId joint) => new(ScalarObservationKind.RevoluteAngle, joint.Value);

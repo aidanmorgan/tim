@@ -76,15 +76,17 @@ public sealed class SignalNodeNetworkTests
 
     // ---- the committed read ----
 
-    private static readonly GpuBodyId Button = new(21), Second = new(22), Detector = new(23), Ball = new(24);
+    private static readonly GpuBodyId Button = new(21), Second = new(22), Detector = new(23), Ball = new(24), Tile = new(25), Envelope = new(26);
 
-    /// <summary>Two switches, a passage aperture and a ball: the physical sources of the networks below.</summary>
+    /// <summary>Two switches, a passage aperture, a ball, a tile that can topple and an envelope that can burst: the physical sources of
+    /// the networks below.</summary>
     private static readonly Lazy<IPhysicsSceneDeclaration> Bench = new(() =>
     {
         static WorkshopGenericInstance Part(string id, GpuBodyId owner, float x) =>
             WorkshopInput.Generic(RuntimeTestServices.Bundle, new(id), owner, x, 3, 0, 0, 0, 0, 1);
         return CompiledSceneFixture.Compile(new(new(2), WorkshopCadenceSettings.Default(),
-            new(Part("switch", Button, 0), Part("switch", Second, 4), Part("ball_detector", Detector, 8), Part("ball", Ball, 12)))).Physics;
+            new(Part("switch", Button, 0), Part("switch", Second, 4), Part("ball_detector", Detector, 8), Part("ball", Ball, 12),
+                Part("domino", Tile, 16), Part("balloon", Envelope, 20)))).Physics;
     });
     private static GpuColliderId ColliderOf(GpuBodyId body) => Bench.Value.Colliders.ToArray().First(row => row.Body == body).Id;
     private static ActivationNodeDeclaration Contact(ulong id, GpuBodyId button) =>
@@ -143,6 +145,46 @@ public sealed class SignalNodeNetworkTests
         Refused(struck, 5);
 
         Admitted(Forge(Tick(struck, 3, 0, powered: true), clear, memory), 3);
+    }
+
+    /// <summary>One switch sets a memory, is counted and starts a zero delay; a second switch resets the memory and the count and sends a
+    /// physical request. A read taken after the reset is refused with the memory still lit, with the count still kept, or with the
+    /// request missing in the tick it was sent. Failures excluded: a lamp or door that a reset leaves on, a counter that a reset leaves
+    /// part-full, and a release that is announced and never made. Controls: the request may be dark one tick later, and a memory set by
+    /// the delay's pulse, dated exactly when the reset came, stays lit because it arrived a tick after it.</summary>
+    [Fact]
+    public void ACommittedReadShowsWhatAResetAndARequestDid()
+    {
+        const ulong button = 1, second = 2, memory = 3, count = 4, delay = 5, late = 6, request = 7;
+        var network = new ActivationNetwork([Contact(button, Button), Contact(second, Second), Node(new(memory), ActivationNodeKind.Memory),
+                Node(new(count), ActivationNodeKind.PulseCount) with { TargetCount = 3 }, Timer(delay, 0), Node(new(late), ActivationNodeKind.Memory),
+                Node(new(request), ActivationNodeKind.PhysicalRequest) with
+                    { RequestTarget = PhysicalRequestTarget.ForRetention(new(120)), RequestOperation = PhysicalRequestOperation.Release }],
+            [Into(button, memory, PortRole.SetIn), Into(button, count), Into(button, delay), Into(delay, late, PortRole.SetIn),
+                Into(second, memory, PortRole.ResetIn), Into(second, count, PortRole.ResetIn), Into(second, late, PortRole.ResetIn), Into(second, request)]);
+        ActivationCheckpoint Tick(ActivationCheckpoint state, uint tick, params ContactTriggerRead[] strikes)
+        {
+            var next = ActivationTestTicks.Advance(network, Bench.Value, state, strikes, new(tick), []);
+            network.ValidateRead(next, new(tick), network.Substeps, Bench.Value);
+            return next;
+        }
+        void Refused(ActivationCheckpoint state, uint tick) =>
+            Assert.Throws<ArgumentException>(() => network.ValidateRead(state, new(tick), network.Substeps, Bench.Value));
+
+        var set = Tick(Tick(network.Admit([]), 1), 2, Strike(Button, 7));
+        var reset = Tick(set, 3, Strike(Second, 11));
+        Assert.Equal((ActivationPhase.Latched, 1u), (Latch(set, memory).Phase, network.Memory(set.Memory, new(count)).Count));
+        Assert.Equal((ActivationPhase.Clear, 0u, ActivationPhase.Latched),
+            (Latch(reset, memory).Phase, network.Memory(reset.Memory, new(count)).Count, Latch(reset, request).Phase));
+        Refused(Forge(reset, set, memory), 3);
+        Refused(reset with { Memory = set.Memory }, 3);
+        Refused(Forge(reset, set, request), 3);
+        Assert.Equal(ActivationPhase.Clear, Latch(Tick(reset, 4), request).Phase);
+
+        // Boundary 2 is ordinal 8: the delay's pulse carries that date and arrives in tick 3.
+        var together = Tick(Tick(Tick(network.Admit([]), 1), 2, Strike(Button, 7), Strike(Second, 8)), 3);
+        Assert.Equal((ActivationPhase.Latched, Latch(together, second).Occurrence.Time),
+            (Latch(together, late).Phase, Latch(together, late).Occurrence.Time));
     }
 
     /// <summary>A lamp on each kind of source, all of which have pulsed by tick 5. As produced the read is admitted; it is refused with
@@ -240,19 +282,21 @@ public sealed class SignalNodeNetworkTests
         Assert.Equal([0, 0, 1, 2, 3, 3], elapsed);
     }
 
-    /// <summary>Random networks of every pulse and level kind, wired at random and fed random strikes, passages, supplies and scalars,
-    /// produce only states the committed read admits. Failure excluded: a player's machine that faults on a state its own network
-    /// reached, whatever the wiring, with resets and several sources in one tick.</summary>
+    /// <summary>Random networks of every pulse and level kind, wired at random and fed random strikes, topples, breaks, passages, supplies
+    /// and scalars, produce only states the committed read admits. Failure excluded: a player's machine that faults on a state its own
+    /// network reached, whatever the wiring, with resets and several sources in one tick.</summary>
     [Fact]
     public void NoStateANetworkReachesIsRefused()
     {
-        var latched = new HashSet<ActivationNodeKind>();
+        var latched = new HashSet<ActivationNodeKind>(); var lamplit = new HashSet<ActivationOccurrenceKind>();
+        var sensor = Bench.Value.OrientationSensors[0]; var observer = Bench.Value.IntegrityObservers[0];
         for (var seed = 1; seed <= 400; seed++)
         {
             var random = new Random(seed);
             var network = RandomNetwork(random);
             var state = network.Admit(Levels(network, random));
-            ulong passages = 0;
+            ulong passages = 0; uint breaks = 0;
+            var tile = new OrientationSensorRead(sensor.Id, sensor.Body, ColliderOf(sensor.Body), OrientationSensorPhase.Armed, 0, 0);
             network.ValidateRead(state, new(0), network.Substeps, Bench.Value);
             for (uint tick = 1; tick <= 60; tick++)
             {
@@ -262,16 +306,26 @@ public sealed class SignalNodeNetworkTests
                     .Select(row => Strike(row.Body, start + 1 + (uint)random.Next((int)network.Substeps)))];
                 PassageSensorRead[] passes = [.. Enumerable.Range(1, (int)network.Substeps).Where(_ => random.Next(20) == 0)
                     .Select(step => Pass(start + (uint)step, ++passages))];
-                state = ActivationTestTicks.Advance(network, Bench.Value, state, strikes, new(tick), [], passes,
+                if (tile.Phase == OrientationSensorPhase.Armed && random.Next(20) == 0)
+                    tile = tile with { Phase = OrientationSensorPhase.Fired, EventOrdinal = start + 1 + (uint)random.Next((int)network.Substeps) };
+                IntegrityOccurrenceRead[] broken = tick > 1 && random.Next(12) == 0
+                    ? [new(observer.Id, Ball, ++breaks, start - (uint)random.Next((int)network.Substeps))] : [];
+                state = ActivationTestTicks.Advance(network, Bench.Value, state, strikes, new(tick), [tile], passes,
                     new([.. new ulong[] { 101, 102 }.Select(id => (Id: id, On: random.Next(3) != 0)).Select(row => new SupplyOutput(new(row.Id), row.On, row.On))]),
-                    Levels(network, random));
+                    Levels(network, random), broken);
                 var refusal = Record.Exception(() => network.ValidateRead(state, new(tick), network.Substeps, Bench.Value));
                 Assert.True(refusal is null, $"seed {seed}, tick {tick}: {refusal?.Message}");
                 foreach (var node in network.Nodes)
-                    if (Latch(state, node.Id.Value).Phase == ActivationPhase.Latched) latched.Add(node.Kind);
+                {
+                    var latch = Latch(state, node.Id.Value);
+                    if (latch.Phase != ActivationPhase.Latched) continue;
+                    latched.Add(node.Kind);
+                    if (node.Kind == ActivationNodeKind.StickyFirstInput) lamplit.Add(latch.Occurrence.Kind);
+                }
             }
         }
-        Assert.Equal(11, latched.Count); // Setup precondition: every kind drawn below was latched somewhere.
+        // Setup precondition: every kind drawn below was latched somewhere, and every kind that pulses, a threshold's crossing included, lit a lamp.
+        Assert.Equal((13, 9), (latched.Count, lamplit.Count));
     }
 
     private static PassageSensorRead Pass(uint ordinal, ulong number)
@@ -283,21 +337,27 @@ public sealed class SignalNodeNetworkTests
     private static ObservationRead[] Levels(ActivationNetwork network, Random random) =>
         [.. network.Nodes.ToArray().Where(node => node.Threshold.HasValue).Select(node => new ObservationRead(node.Id, random.Next(8)))];
 
-    /// <summary>Two switches, an aperture and fourteen nodes of random kinds, joined by every one of sixty random wires the network
-    /// admits.</summary>
+    /// <summary>Two switches, an aperture, a tile, an envelope and fourteen nodes of random kinds, joined by every one of sixty random
+    /// wires the network admits. One threshold in two watches a scalar that only a tick measures.</summary>
     private static ActivationNetwork RandomNetwork(Random random)
     {
-        var aperture = Bench.Value.PassageSensors[0];
+        var aperture = Bench.Value.PassageSensors[0]; var sensor = Bench.Value.OrientationSensors[0]; var observer = Bench.Value.IntegrityObservers[0];
         List<ActivationNodeDeclaration> nodes = [Contact(1, Button), Contact(2, Second),
-            new(new(3), aperture.Frame, ActivationNodeKind.PassageSource, default, Passage: aperture.Id)];
-        for (ulong id = 4; id <= 17; id++)
+            new(new(3), aperture.Frame, ActivationNodeKind.PassageSource, default, Passage: aperture.Id),
+            new(new(4), sensor.Body, ActivationNodeKind.OrientationSource, default, Sensor: sensor.Id),
+            new(new(5), observer.Owner, ActivationNodeKind.IntegritySource, default, Integrity: observer.Id)];
+        for (ulong id = 6; id <= 19; id++)
             nodes.Add(random.Next(10) switch
             {
                 0 or 1 => Timer(id, (uint)random.Next(4), random.Next(2) == 0 ? TimerCompletionPolicy.Latch : TimerCompletionPolicy.Rearm),
                 2 => Node(new(id), ActivationNodeKind.PulseCount) with { TargetCount = 1 + (uint)random.Next(3) },
                 3 => Node(new(id), ActivationNodeKind.Oscillator) with { Supply = new(101), IntervalTicks = 1 + (uint)random.Next(5) },
                 4 => Watching(id, 102) with { Edge = (EdgePolarity)(1 + random.Next(3)) },
-                5 => Node(new(id), ActivationNodeKind.Threshold) with { Threshold = Threshold(ThresholdSense.AtOrAbove, 5f, 3f, random.Next(2) == 0 ? 1f : null, (uint)random.Next(3)) },
+                5 => Node(new(id), ActivationNodeKind.Threshold) with
+                {
+                    Threshold = Threshold(ThresholdSense.AtOrAbove, 5f, 3f, random.Next(2) == 0 ? 1f : null, (uint)random.Next(3)) with
+                        { Observation = random.Next(2) == 0 ? ScalarObservation.StoreFraction(new(7)) : ScalarObservation.ConsumerGrant(new(7)) }
+                },
                 6 => Node(new(id), ActivationNodeKind.PhysicalRequest) with
                     { RequestTarget = PhysicalRequestTarget.ForRetention(new(id)), RequestOperation = PhysicalRequestOperation.Release },
                 7 => Node(new(id), ActivationNodeKind.Boolean) with { Operation = (LogicGateOperation)(1 + random.Next(3)), InputCount = 3 },
@@ -307,7 +367,7 @@ public sealed class SignalNodeNetworkTests
         List<ActivationEdge> edges = [];
         for (var wire = 0; wire < 60; wire++)
         {
-            ActivationEdge drawn = new(new(1 + (ulong)random.Next(17)), new(4 + (ulong)random.Next(14)), random.Next(5) switch
+            ActivationEdge drawn = new(new(1 + (ulong)random.Next(19)), new(6 + (ulong)random.Next(14)), random.Next(5) switch
                 { 0 or 1 => PortRole.SetIn, 2 => PortRole.ResetIn, _ => PortRole.ActivationIn }, random.Next(4) == 0 ? random.Next(3) : 0);
             if (Record.Exception(() => new ActivationNetwork([.. nodes], [.. edges, drawn])) is null) edges.Add(drawn);
         }
