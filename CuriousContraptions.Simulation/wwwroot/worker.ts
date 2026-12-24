@@ -16,7 +16,8 @@ function loadFailed(error: unknown): never {
     throw error;
 }
 await admitNativeClock().catch(loadFailed);
-const runtime = await dotnet.create().catch(loadFailed);
+// The loading screen shows how many files have arrived; the runtime finds its files as it loads, so there is no true total.
+const runtime = await dotnet.withModuleConfig({ onDownloadResourceProgress: loaded => self.postMessage({ filesLoaded: loaded }) }).create().catch(loadFailed);
 let host: ManagedHost;
 let activeRequests = 0, observationPending = false;
 let animationPort: MessagePort | undefined, clockMaster: Worker | undefined;
@@ -169,13 +170,15 @@ async function startClockMaster(ringBuffer: SharedArrayBuffer, browserPeer: Uint
     context.onmessage = (message: MessageEvent<Record<string, unknown>>) =>
         retire('Clock master failed: ' + (message.data?.detail ?? 'unknown envelope'));
     context.onerror = event => retire('Clock master failed: ' + (event.message || 'context error'));
-    // Qualification retries wide or unanswered exchanges within the managed attempt budget, which refuses the session
-    // once it is exhausted; each attempt blocks this loop for at most one exchange timeout.
-    qualifyDerivation(clock, clockNow, exchangeTimeout, {
+    // Qualification retries wide answers within the managed attempt budget, which refuses the session once it is
+    // exhausted; an unanswered exchange only waits, one timeout at a time, with a turn of this loop after each.
+    await qualifyDerivation(clock, clockNow, exchangeTimeout, {
         qualified: () => host.ClockDerivationQualified(),
         qualify: exchange => host.QualifyClockDerivation(encodeDerivationExchange(exchange)),
-        missed: () => host.ClockDerivationQualificationMissed(),
+        missed: () => { host.ClockDerivationQualificationMissed(); return new Promise(resolve => setTimeout(resolve)); },
+        retired: () => disposed
     });
+    if (disposed) return;
     // The derived offset between the contexts' time origins is installed under the initial epoch before any requester
     // qualifies its mapping (this worker reports ready only after this returns).
     host.AdoptClockDerivation(writeDerivation(clock, decodeDerivationCorrection(host.ClockDerivationStartupCorrection()).correction, false));

@@ -43,7 +43,7 @@ async function harness(initial?: Uint8Array) {
     await module.link(name => {
         const values: Record<string, unknown> = name.includes('pose-ring') ? poseRing : name.includes('clock-ring') ? clockRing : name.includes('event-ring') ? eventRing
             : name.includes('native-clock') ? { admitNativeClock: async () => {}, nativeNow: () => 0, nativeClockEvidence: () => [] }
-            : { requireIsolation: () => {}, watchIsolation: () => () => {}, isolationQualified: () => {}, isolationEvidence: () => ({}), stopIsolation: () => {} };
+            : { requireIsolation: () => {}, watchIsolation: () => () => {}, isolationQualified: () => {}, isolationEvidence: () => ({}), stopIsolation: () => {}, reportStage: () => {} };
         return new vm.SyntheticModule(Object.keys(values), function () { for (const [key, value] of Object.entries(values)) this.setExport(key, value); }, { context });
     });
     await module.evaluate();

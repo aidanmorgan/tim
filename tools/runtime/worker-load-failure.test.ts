@@ -25,7 +25,7 @@ async function load(path: string, failing: Step) {
         MessageChannel: class { port1 = {}; port2 = {}; }, SharedArrayBuffer, Atomics, performance, clearInterval, clearTimeout
     });
     const modules: Record<string, Record<string, unknown>> = {
-        './_framework/dotnet.js': { dotnet: { create: async () => { await step(Step.Runtime); return runtime; } } },
+        './_framework/dotnet.js': { dotnet: { withModuleConfig() { return this; }, create: async () => { await step(Step.Runtime); return runtime; } } },
         '../native-clock.js': { admitNativeClock: () => step(Step.NativeClock), nativeNow: () => 0, nativeClockEvidence: () => [] },
         '../pose-ring.js': poseRing, '../clock-ring.js': clockRing, '../event-ring-cursor.js': eventRingCursor,
         '../committed-read-slot.js': committedReadSlot

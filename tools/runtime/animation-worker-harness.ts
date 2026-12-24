@@ -69,7 +69,7 @@ export async function animationWorker() {
     const module = new vm.SourceTextModule(source, { context });
     const synthetic = (names: string[], values: Record<string, unknown>) => new vm.SyntheticModule(names, function () { for (const name of names) this.setExport(name, values[name]); }, { context });
     await module.link(name => {
-        if (name === './_framework/dotnet.js') return synthetic(['dotnet'], { dotnet: { create: async () => runtime } });
+        if (name === './_framework/dotnet.js') return synthetic(['dotnet'], { dotnet: { withModuleConfig() { return this; }, create: async () => runtime } });
         if (name === '../native-clock.js') return synthetic(['admitNativeClock', 'nativeNow', 'nativeClockEvidence'],
             { admitNativeClock: async () => {}, nativeNow: () => 1, nativeClockEvidence: () => [NativeClockProfile.IsolatedWitnessedPerformanceNow, 1, 1, 1, .005, 1, 1] });
         if (name === '../clock-ring.js') return synthetic(['attachClockRing', 'requestReply'],{ ...clockRing, requestReply: (...args: Parameters<typeof clockRing.requestReply>) => { const pending = clockRing.requestReply(...args); waits.push(pending); return pending; } });

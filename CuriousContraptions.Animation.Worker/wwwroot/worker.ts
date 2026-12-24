@@ -16,7 +16,8 @@ function loadFailed(error: unknown): never {
     throw error;
 }
 await admitNativeClock().catch(loadFailed);
-const runtime = await dotnet.create().catch(loadFailed);
+// The loading screen shows how many files have arrived; the runtime finds its files as it loads, so there is no true total.
+const runtime = await dotnet.withModuleConfig({ onDownloadResourceProgress: loaded => self.postMessage({ filesLoaded: loaded }) }).create().catch(loadFailed);
 interface AnimationHost {
     Reply(bytes: Uint8Array, now: number): void;
     Bootstrap(bytes: Uint8Array): void;

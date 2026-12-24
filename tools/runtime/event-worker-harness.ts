@@ -79,7 +79,7 @@ export async function eventWorker(dispatch = async (identity: Uint8Array) =>
         const names = name.includes('dotnet') ? ['dotnet'] : ['admitNativeClock', 'nativeNow', 'nativeClockEvidence'];
         return new vm.SyntheticModule(names, function () {
             for (const name of names) this.setExport(name,
-                name === 'dotnet' ? { create: async () => runtime } :
+                name === 'dotnet' ? { withModuleConfig() { return this; }, create: async () => runtime } :
                 name === 'admitNativeClock' ? async () => {} :
                 name === 'nativeNow' ? () => 0 : () => { throw new Error('Unused event harness boundary.'); });
         }, { context });

@@ -8,7 +8,7 @@ interface Client {
     serviceCallback(): void; clockReplyCallback(): void;
     observationCallback(): void; observationUnavailableCallback(detail: string): void;
     retiredCallback(detail: string): void; animationRetiredCallback(detail: string): void; pendingObservations: Uint8Array[];
-    service?: ReturnType<typeof setInterval>; startup?: ReturnType<typeof setTimeout>; retirement?: ReturnType<typeof setTimeout>;
+    service?: ReturnType<typeof setInterval>; started?: boolean;retirement?: ReturnType<typeof setTimeout>;
     clockRing?: SharedArrayBuffer; clock?: ClockRing; identity?: Uint8Array;
     clockAbi: { peerBytes: number; probeBytes: number; replyBytes: number };
     captureMode: number; events?: EventRingCursor;
@@ -27,7 +27,7 @@ function envelope(value: unknown): Record<string, unknown> {
 }
 
 import { admitNativeClock, nativeNow } from './native-clock.js';
-import { requireIsolation, watchIsolation, stopIsolation } from './workshop-isolation.js';
+import { requireIsolation, watchIsolation, stopIsolation, reportStage, LoadingStage } from './workshop-isolation.js';
 import { createClockRing, attachClockRing, requestReply, heartbeat } from './clock-ring.js';
 // Generated const enums (schema and [MirroredToTypeScript]): their members are inlined, so this shipped module keeps no runtime import.
 import { AnimationOutputKind, NativeClockProfile, WorkshopCaptureMode, WorkshopRuntimeRole } from '../../tools/e2e/.wire/curious-contraptions/wire.js';
@@ -37,10 +37,6 @@ import { EventRingCursor, eventDelivery } from './event-ring-cursor.js';
 // The Animation output record fields this client reads, owned by WorkshopAnimationWire (WorkerAbiTests pins each one).
 const ANIMATION_OUTPUT_BYTES = 104;            // WorkshopAnimationWire.OutputBytes
 const ANIMATION_OUTPUT_KIND_OFFSET = 60;       // WorkshopAnimationWire.OutputKindOffset
-
-// Stall guard for a worker that neither reports ready nor fails. The two workers download about 37 MB uncompressed, which ten minutes
-// allows at 0.5 Mbit/s; the page has by then already downloaded the larger engine over the same connection.
-const WORKER_LOAD_STALL_MILLISECONDS = 600000;
 
 const clients = new Map<number, Client>();
 let nextClient = 1, retiredSession = false, creating = false;
@@ -78,7 +74,6 @@ function fail(client: Client, error: unknown, retiring = false) {
     retiredSession = true;
     client.unwatchIsolation?.(); client.unwatchIsolation = undefined;
     clearInterval(client.service);
-    clearTimeout(client.startup);
     client.worker.onmessage = null;
     client.worker.onerror = null;
     client.worker.terminate();
@@ -93,11 +88,13 @@ function fail(client: Client, error: unknown, retiring = false) {
     for (const pending of client.pending.values()) pending.reject(error);
     client.pending.clear();
     client.acknowledgements.clear();
-    if (!retiring) client.retiredCallback(failureDetail(error));
-    client.bootstrapReject?.(error);
-    client.bootstrapReject = null;
-    if (!retiring) stopIsolation(error);
-    client.retirement = setTimeout(() => { client.state = WorkshopTransportState.RecoveryBlocked; }, 1000);
+    try { if (!retiring) client.retiredCallback(failureDetail(error)); }
+    finally {
+        client.bootstrapReject?.(error);
+        client.bootstrapReject = null;
+        client.retirement = setTimeout(() => { client.state = WorkshopTransportState.RecoveryBlocked; }, 1000);
+        if (!retiring) stopIsolation(error);
+    }
 }
 // ENGINE-ONE-WAY-INSTALL D7: once qualified, the Animation worker is a cosmetic consumer. Its failure retires only that consumer (the
 // worker is terminated, declared animation stops, the session and pose rendering continue) and is reported as a presentation fault.
@@ -140,16 +137,15 @@ function receiveWorkerResponse(client: Client, worker: Worker, message: Record<s
     if (!client.failure) worker.postMessage({ readAcknowledged: message.readIdentity }, [message.readIdentity.buffer]);
 }
 
+// No time limit: a hidden tab draws no frames, so the measurement waits until the player looks at the page.
 async function admitDisplayRate() {
     return await new Promise<[number, number]>((resolve, reject) => {
         const intervals: number[] = [];
-        let previous: number | undefined, frame = 0;
-        const timeout = setTimeout(() => { cancelAnimationFrame(frame); reject(new Error('Display cadence admission timed out.')); }, 2000);
+        let previous: number | undefined;
         const sample = (timestamp: number) => {
             if (previous !== undefined) intervals.push(timestamp - previous);
             previous = timestamp;
-            if (intervals.length < 20) { frame = requestAnimationFrame(sample); return; }
-            clearTimeout(timeout);
+            if (intervals.length < 20) { requestAnimationFrame(sample); return; }
             intervals.sort((a, b) => a - b);
             const milliseconds = (intervals[9] + intervals[10]) / 2;
             let numerator = Math.round(1000000 / milliseconds), denominator = 1000;
@@ -160,7 +156,7 @@ async function admitDisplayRate() {
             while (b) { const remainder = a % b; a = b; b = remainder; }
             resolve([numerator / a, denominator / a]);
         };
-        frame = requestAnimationFrame(sample);
+        requestAnimationFrame(sample);
     });
 }
 export function displayRate(id: number) { return owner(id).displayRate; }
@@ -203,14 +199,15 @@ export async function create(bootstrapBytes: Uint8Array, clockAbi: number[], cap
             let bootstrapStarted = false, animationBootstrapped = false;
             const animation = new Worker(new URL('./animation/worker.js', document.baseURI), { type: 'module' });
             client.animation = animation;
-            client.startup = setTimeout(() => fail(client, new Error('StartupFailed: the simulation did not load within ten minutes. Check the connection, then reload the page.')),
-                WORKER_LOAD_STALL_MILLISECONDS);
+            // No time limit on the downloads or on the bootstrap: each worker reports its own failure.
+            const filesLoaded = { simulation: 0, animation: 0 };
+            const reportFiles = () => { if (!bootstrapStarted) reportStage(LoadingStage.DownloadingSimulation, filesLoaded.simulation + filesLoaded.animation); };
+            reportFiles();
             function beginBootstrap() {
                 if (client.failure || !clients.has(client.id) || bootstrapStarted || !simulationAwaiting || !animationAwaiting) return;
                 bootstrapStarted = true;
-                // Download/runtime loading precedes qualification; the same bounded handshake starts once both can participate.
-                clearTimeout(client.startup);
-                client.startup = setTimeout(() => fail(client, new Error('StartupFailed: usable GPU and clock qualification exceeded five seconds.')), 5000);
+                // The handshake starts once both runtimes have loaded and can take part.
+                reportStage(LoadingStage.StartingWorkshop);
                 const bootstrap = new Uint8Array(bootstrapBytes);
                 const postData = { bootstrap, captureMode, clockRing: client.clockRing, poseRing };
                 worker.postMessage(postData, [bootstrap.buffer]);
@@ -220,7 +217,9 @@ export async function create(bootstrapBytes: Uint8Array, clockAbi: number[], cap
                 if (client.failure || !clients.has(client.id)) return;
                 try {
                     const item = envelope(incoming.data);
-                    if (item.awaitingBootstrap === true) {
+                    if (typeof item.filesLoaded === 'number') {
+                        filesLoaded.animation = item.filesLoaded; reportFiles();
+                    } else if (item.awaitingBootstrap === true) {
                         if (animationAwaiting) throw new Error('Duplicate Animation runtime readiness.');
                         animationAwaiting = true;
                         beginBootstrap();
@@ -260,6 +259,8 @@ export async function create(bootstrapBytes: Uint8Array, clockAbi: number[], cap
                     const received = now(), message = envelope(event.data);
                     if (Object.hasOwn(message, 'acknowledgement') || Object.hasOwn(message, 'read')) {
                         receiveWorkerResponse(client, worker, message, received, physicalRead);
+                    } else if (typeof message.filesLoaded === 'number') {
+                        filesLoaded.simulation = message.filesLoaded; reportFiles();
                     } else if (message.awaitingBootstrap === true) {
                         if (simulationAwaiting) throw new Error('Duplicate Simulation runtime readiness.');
                         simulationAwaiting = true;
@@ -352,7 +353,8 @@ export function bootstrap(id: number) {
 const SimulationLivenessMilliseconds = 1000, BrowserServiceGapMilliseconds = 250;
 function checkSimulationLiveness(client: Client, current: number) {
     const beats = heartbeat(client.clock!);
-    if (beats !== client.liveness!.beats || current - client.liveness!.serviced > BrowserServiceGapMilliseconds) {
+    // The bound holds for a started game only: a start has no time limit, and a slow device may prepare the simulation for longer.
+    if (!client.started || beats !== client.liveness!.beats || current - client.liveness!.serviced > BrowserServiceGapMilliseconds) {
         client.liveness!.beats = beats; client.liveness!.since = current;
     }
     client.liveness!.serviced = current;
@@ -431,7 +433,7 @@ export function probe(id: number, bytes: Uint8Array) {
 export function qualified(id: number) {
     const client = owner(id);
     requireIsolation();
-    clearTimeout(client.startup);
+    client.started = true;
 }
 export function status(id: number) { return owner(id).state; }
 export function captureMode(id: number) { return owner(id).captureMode; }

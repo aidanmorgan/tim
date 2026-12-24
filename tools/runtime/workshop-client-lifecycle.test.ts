@@ -21,6 +21,7 @@ import * as clockRing from '../../CuriousContraptions.web/wwwroot/clock-ring.js'
 import { EventRingCursor, eventDelivery } from '../../CuriousContraptions.web/wwwroot/event-ring-cursor.js';
 import { AnimationOutputKind, AnimationProperty, NativeClockProfile, WorkshopCaptureMode, WorkshopRuntimeRole } from '../e2e/.wire/curious-contraptions/wire.js';
 import { WorkshopTransportState } from '../e2e/.enums/mirrored.js';
+import { LoadingStage } from '../../CuriousContraptions.web/wwwroot/workshop-isolation.js';
 
 const path = pathToFileURL('CuriousContraptions.web/wwwroot/workshop-client.js');
 const source = readFileSync(path, 'utf8');
@@ -30,6 +31,9 @@ async function clientHarness(loadRuntimes = true, failAnimationConstructor = fal
     let timerId = 0, milliseconds = 0, publishedId = 0, calls = 0, outputCalls = 0, clockReplies = 0, simulationRuns = true;
     let outputCallback: (() => void) | undefined, readCallback: (() => void) | undefined;
     let observationCallback: (() => void) | undefined, resolveWorker!: () => void;
+    let retiredCallback: (() => void) | undefined;
+    const stops: unknown[] = []; // the reasons handed to the page to show
+    const stages: { stage: LoadingStage; done?: number }[] = []; // what the loading screen is told
     // Every clock reply wait the client starts (the real ring's Atomics.waitAsync). A test awaits these waits themselves, not a
     // wall-clock pause: the client's own continuation is attached first, so once a wait has settled its reply was delivered
     // or dropped.
@@ -48,7 +52,7 @@ async function clientHarness(loadRuntimes = true, failAnimationConstructor = fal
         nativeNow: () => milliseconds,
         nativeClockEvidence: () => Array.from(profile), admitNativeClock: async () => {},
         requireIsolation: () => { if (isolationFailure && isolationChecksBeforeFailure-- <= 0) throw isolationFailure; }, watchIsolation: () => () => {}, isolationQualified: () => {},
-        isolationEvidence: () => ({}), stopIsolation: () => {},
+        isolationEvidence: () => ({}), stopIsolation: (error: unknown) => { stops.push(error); },
         console: { error: (...args: unknown[]) => errors.push(args) },
         setInterval: (callback: () => void, delay: number) => {
             const id = ++timerId; intervals.set(id, { callback, delay }); return id;
@@ -76,7 +80,7 @@ async function clientHarness(loadRuntimes = true, failAnimationConstructor = fal
             : name.includes('clock-ring') ? { ...clockRing, requestReply: context.requestReply }
             : name.includes('event-ring') ? { EventRingCursor, eventDelivery }
             : name.includes('native-clock') ? { admitNativeClock: context.admitNativeClock, nativeNow: context.nativeNow, nativeClockEvidence: context.nativeClockEvidence }
-            : { requireIsolation: context.requireIsolation, watchIsolation: context.watchIsolation, isolationQualified: context.isolationQualified, isolationEvidence: context.isolationEvidence, stopIsolation: context.stopIsolation };
+            : { requireIsolation: context.requireIsolation, watchIsolation: context.watchIsolation, isolationQualified: context.isolationQualified, isolationEvidence: context.isolationEvidence, stopIsolation: context.stopIsolation, reportStage: (stage: LoadingStage, done?: number) => { stages.push({ stage, done }); } };
         return new vm.SyntheticModule(Object.keys(values), function () { for (const [key, value] of Object.entries(values)) this.setExport(key, value); }, { context: realm });
     });
     await module.evaluate();
@@ -103,7 +107,7 @@ async function clientHarness(loadRuntimes = true, failAnimationConstructor = fal
     };
     const creation = api.create(session, [64, 72, 96], captureMode, false,
         () => { clockReplies++; }, () => readCallback?.(), () => {}, () => { outputCalls++; outputCallback?.(); }, service, () => observationCallback?.(),
-        detail => errors.push(['observation', detail]), detail => errors.push(['retired', detail]),
+        detail => errors.push(['observation', detail]), detail => { errors.push(['retired', detail]); retiredCallback?.(); },
         detail => errors.push(['animationRetired', detail]));
     creation.catch(() => {});
     // A creation that rejects before constructing its workers (e.g. a missing module binding) fails the harness with its own error;
@@ -112,14 +116,12 @@ async function clientHarness(loadRuntimes = true, failAnimationConstructor = fal
     await Promise.resolve();
     assert.equal(intervals.size, 0, 'creation must not schedule managed service');
     if (!failAnimationConstructor) assert.equal(workers.length, 2, 'both runtime loads start concurrently');
-    assert.ok([...timers.values()].every(timer => timer.delay !== 5000), 'asset loading is outside the qualification timer');
     const runtimeReady = (index: number) => workers[index].onmessage({ data: { awaitingBootstrap: true } });
     if (loadRuntimes && !failAnimationConstructor) { runtimeReady(0); runtimeReady(1); }
-    const startup = () => [...timers.values()].find(timer => timer.delay === 5000);
     return {
-        api, creation, intervals, timers, workers, errors, probes, messages, runtimeReady,
+        api, creation, intervals, timers, workers, errors, probes, messages, runtimeReady, stops, stages,
+        onRetired: (callback: () => void) => { retiredCallback = callback; },
         failIsolation: (error: Error, after = 0) => { isolationFailure = error; isolationChecksBeforeFailure = after; },
-        get startup() { return startup(); },
         onOutput: (callback: () => void) => { outputCallback = callback; },
         onRead: (callback: () => void) => { readCallback = callback; },
         onObservation: (callback: () => void) => { observationCallback = callback; },
@@ -152,15 +154,13 @@ async function clientHarness(loadRuntimes = true, failAnimationConstructor = fal
     };
 }
 
-test('normal publication activates exactly one service and retains startup qualification', async () => {
+test('normal publication activates exactly one service', async () => {
     const h = await clientHarness(), id = await h.ready();
     assert.equal(id, 1); h.publish(id); h.api.activate(id); h.tick();
     assert.deepEqual(h.probes, [id]); assert.equal(h.api.status(id), WorkshopTransportState.Ready);
     assert.equal(h.errors.length, 0);
     assert.equal(h.messages.length, 2, 'the probe travels through the clock ring, never as a Simulation worker message');
-    assert.ok([...h.timers.values()].includes(h.startup!));
     h.api.qualified(id);
-    assert.ok(![...h.timers.values()].includes(h.startup!));
     h.api.dispose(id);
     assert.equal(h.intervals.size, 0);
 });
@@ -211,45 +211,39 @@ test('duplicate activation preserves the one original timer and owner state', as
     h.api.dispose(id);
 });
 
-// Defect: a worker that neither reports ready nor fails leaves the player on the loading screen for ever. Correct: the start ends,
-// but not while a slow connection can still be downloading (the 37 MB of the two workers take 5 minutes at 1 Mbit/s).
-test('a worker that never reports ready ends the start after a slow download would have finished', async () => {
-    const h = await clientHarness(false);
-    h.runtimeReady(0);
-    const [stall, ...others] = h.timers.values();
-    assert.equal(others.length, 0); assert.ok(stall.delay > 5 * 60_000);
-    stall.callback();
-    await assert.rejects(h.creation, /StartupFailed: the simulation did not load/);
-    assert.ok(h.workers.every(worker => worker.terminated)); assert.equal(h.intervals.size, 0);
+// Defect: a slow device or connection is refused because time has passed. Correct: only a reported failure ends a start.
+test('a start that takes three hours completes with no error', async () => {
+    const h = await clientHarness(false), hour = 60 * 60 * 1000;
+    const expire = () => { for (const timer of [...h.timers.values()]) timer.callback(); };
+    h.clock(hour); expire(); h.runtimeReady(0);
+    h.clock(2 * hour); expire(); h.runtimeReady(1);
+    h.clock(3 * hour); expire();
+    const id = await h.ready();
+    assert.equal(h.api.status(id), WorkshopTransportState.Ready); assert.deepEqual(h.stops, []);
+    h.api.dispose(id);
 });
-test('workers that both report ready leave only the qualification deadline', async () => {
-    const h = await clientHarness();
-    assert.deepEqual([...h.timers.values()].map(timer => timer.delay), [5000]);
+test('the loading screen hears of the simulation files as they arrive, then of the start of the workshop', async () => {
+    const h = await clientHarness(false);
+    h.workers[0].onmessage({ data: { filesLoaded: 3 } }); h.workers[1].onmessage({ data: { filesLoaded: 4 } });
+    h.runtimeReady(0); h.runtimeReady(1);
+    h.workers[0].onmessage({ data: { filesLoaded: 5 } }); // a late file does not take the screen back a stage
+    assert.deepEqual(h.stages, [
+        { stage: LoadingStage.DownloadingSimulation, done: 0 }, { stage: LoadingStage.DownloadingSimulation, done: 3 },
+        { stage: LoadingStage.DownloadingSimulation, done: 7 }, { stage: LoadingStage.StartingWorkshop, done: undefined }]);
     h.api.dispose(1); await assert.rejects(h.creation);
+});
+test('a simulation that is silent while the game starts is not taken for hung', async () => {
+    const h = await clientHarness(), id = await h.ready();
+    h.clock(1000); h.publish(id); h.api.activate(id); h.hangSimulation();
+    serviceFor(h, 1010, 5000);
+    assert.equal(h.api.status(id), WorkshopTransportState.Ready); assert.deepEqual(h.errors, []);
+    h.api.dispose(id);
 });
 for (const index of [0, 1]) test(`worker ${index} that reports a failed load rejects the start with its reason`, async () => {
     const h = await clientHarness(false);
     h.workers[index].onmessage({ data: { failure: true, detail: 'The runtime could not load. Error: download failed' } });
     await assert.rejects(h.creation, /could not load.*download failed/);
     assert.ok(h.workers.every(worker => worker.terminated));
-});
-
-test('startup timeout before worker readiness rejects creation and activation', async () => {
-    const h = await clientHarness();
-    h.startup!.callback();
-    await assert.rejects(h.creation, /StartupFailed/);
-    assert.equal(h.calls(), 0); assert.equal(h.intervals.size, 0);
-    assert.equal(h.workers[0].terminated, true);
-    assert.throws(() => h.api.activate(1), /disposed/);
-});
-
-test('startup timeout after JS return remains anchored to both runtime readiness', async () => {
-    const h = await clientHarness(), id = await h.ready();
-    assert.ok([...h.timers.values()].includes(h.startup!));
-    h.startup!.callback();
-    assert.equal(h.calls(), 0); assert.equal(h.api.status(id), WorkshopTransportState.Indeterminate);
-    assert.throws(() => h.api.activate(id), /StartupFailed/);
-    assert.equal(h.intervals.size, 0); h.api.dispose(id);
 });
 
 test('worker failure rejects activation without invoking managed service', async () => {
@@ -282,9 +276,9 @@ test('failure after activation makes a captured late callback inert', async () =
     const h = await clientHarness(), id = await h.ready();
     h.publish(id); h.api.activate(id);
     const late = [...h.intervals.values()][0].callback;
-    h.startup!.callback(); late();
+    h.workers[0].onerror({ message: 'controlled worker failure' }); late();
     assert.equal(h.calls(), 0); assert.equal(h.intervals.size, 0);
-    assert.throws(() => h.api.activate(id), /StartupFailed/); h.api.dispose(id);
+    assert.throws(() => h.api.activate(id), /controlled worker failure/); h.api.dispose(id);
 });
 
 // Murdoch-2 R2-F2 (Story 9.4b): the BH10 cleanup, proved. A failed client holds no clock ring, and a clock reply that the
@@ -356,7 +350,7 @@ function serviceFor(h: Harness, from: number, milliseconds: number) {
 }
 test('a Simulation heartbeat silent for 1000ms of running service faults the session as SimulationUnresponsive', async () => {
     const h = await clientHarness(), id = await h.ready();
-    h.clock(1000); h.publish(id); h.api.activate(id); h.tick();
+    h.clock(1000); h.publish(id); h.api.activate(id); h.api.qualified(id); h.tick();
     serviceFor(h, 1010, 2000); // control: a beating Simulation never faults
     assert.equal(h.api.status(id), WorkshopTransportState.Ready);
     assert.deepEqual(h.errors, []);
@@ -373,7 +367,7 @@ test('a Simulation heartbeat silent for 1000ms of running service faults the ses
 
 test('a Browser that was itself blocked never mistakes the Simulation for hung', async () => {
     const h = await clientHarness(), id = await h.ready();
-    h.clock(1000); h.publish(id); h.api.activate(id); h.tick();
+    h.clock(1000); h.publish(id); h.api.activate(id); h.api.qualified(id); h.tick();
     h.hangSimulation();
     h.clock(2500); h.tick(); // the Browser service did not run for 1.5 s: the liveness window restarts
     serviceFor(h, 2510, 900);
@@ -384,12 +378,12 @@ test('a Browser that was itself blocked never mistakes the Simulation for hung',
 
 
 for (const order of [[0, 1], [1, 0]]) {
-    test(`both runtimes must be ready before the one qualification deadline (${order})`, async () => {
+    test(`both runtimes must be ready before the one bootstrap (${order})`, async () => {
         const h = await clientHarness(false);
         h.clock(12000); h.runtimeReady(order[0]);
-        assert.equal(h.startup, undefined); assert.equal(h.messages.length, 0);
+        assert.equal(h.messages.length, 0);
         h.runtimeReady(order[1]);
-        assert.equal(h.startup!.delay, 5000); assert.equal(h.messages.length, 1);
+        assert.equal(h.messages.length, 1);
         const id = await h.ready();
         h.workers[0].onmessage({ data: { animationPeer: new Uint8Array(64) } });
         assert.ok(h.messages.at(-1)!.masterPort);
@@ -406,7 +400,6 @@ for (const index of [0, 1]) {
         h.runtimeReady(index); h.runtimeReady(index);
         await assert.rejects(h.creation, /Duplicate/);
         assert.ok(h.workers.every(worker => worker.terminated));
-        assert.equal(h.startup, undefined);
     });
     test(`early ready rejects worker ${index}`, async () => {
         const h = await clientHarness(false);
@@ -435,7 +428,7 @@ test('disposal during asset loading prevents late readiness from rearming', asyn
     h.api.dispose(1);
     await assert.rejects(h.creation);
     for (const callback of late) callback({ data: { awaitingBootstrap: true } });
-    assert.equal(h.startup, undefined); assert.equal(h.messages.length, 0);
+    assert.equal(h.messages.length, 0);
     assert.ok(h.workers.every(worker => worker.terminated));
 });
 test('Animation constructor failure closes the already owned Simulation worker', async () => {
@@ -815,6 +808,13 @@ test('an Animation sample records the f32 channel value at 56 and the u16 proper
     assert.equal(h.outputCalls(), 1);
     assert.equal(h.messages.filter(message => message.animationAcknowledged).length, 1);
     assert.equal(h.errors.length, 0); h.api.dispose(id);
+});
+
+test('the page is given the reason even when the game throws while it hears of the failure', async () => {
+    const h = await clientHarness(); await h.ready();
+    h.onRetired(() => { throw new Error('the game is already gone'); });
+    assert.throws(() => h.workers[0].onerror({ message: 'The simulation crashed.' }), /already gone/);
+    assert.equal(h.stops.length, 1); assert.match(String(h.stops[0]), /The simulation crashed/);
 });
 
 test('transport retirement retains error name message stack and nested cause', async () => {

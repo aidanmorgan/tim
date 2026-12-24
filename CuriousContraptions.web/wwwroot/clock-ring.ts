@@ -238,17 +238,18 @@ export function awaitRequest(clock: ClockRing, seen: number) {
  * Simulation startup: runs derivation exchanges until `host.qualified()` (WorkshopClockDerivation.Qualify through the
  * host). Every missed attempt costs a full timeout of real waiting: an exchange that timed out leaves its request in the
  * slot, and the next attempt waits for the master to serve that stale request (or times out again) instead of counting
- * a miss at once, so the attempt budget measures time (Story 9.4b final round, edge-case E1).
+ * a miss at once. A master that answers late has no limit; `host.missed()` gives the event loop a turn, so a master that
+ * failed is heard and `host.retired()` ends the loop.
  */
-export function qualifyDerivation(clock: ClockRing, now: () => number, timeoutMilliseconds: number, host: { qualified(): boolean; qualify(exchange: ClockExchange): void; missed(): void }) {
+export async function qualifyDerivation(clock: ClockRing, now: () => number, timeoutMilliseconds: number, host: { qualified(): boolean; qualify(exchange: ClockExchange): void; missed(): Promise<void>; retired(): boolean }) {
     const state = stateIndex(WorkshopRuntimeRole.Simulation);
-    while (!host.qualified()) {
+    while (!host.retired() && !host.qualified()) {
         if (Atomics.load(clock.words, state) === ClockSlotState.Requested) {
-            if (Atomics.wait(clock.words, state, ClockSlotState.Requested, timeoutMilliseconds) === 'timed-out') host.missed();
+            if (Atomics.wait(clock.words, state, ClockSlotState.Requested, timeoutMilliseconds) === 'timed-out') await host.missed();
             continue; // served late: the next exchange consumes that answer unread and posts its own
         }
         const exchange = deriveExchange(clock, now, timeoutMilliseconds);
-        if (exchange) host.qualify(exchange); else host.missed();
+        if (exchange) host.qualify(exchange); else await host.missed();
     }
 }
 

@@ -26,7 +26,20 @@ async function loadManifest(): Promise<Record<string, number>> {
     }
     return sizes;
 }
-import { prepareIsolation, waitForQualification, stopIsolation, requireIsolation } from './workshop-isolation.js';
+import { prepareIsolation, waitForQualification, stopIsolation, requireIsolation, reportStage, startupMilliseconds, LoadingStage } from './workshop-isolation.js';
+const STAGE_WORDS: Readonly<Record<LoadingStage, string>> = {
+    [LoadingStage.Preparing]: 'Preparing your browser',
+    [LoadingStage.PreparingWithReload]: 'Preparing your browser (the page reloads once)',
+    [LoadingStage.Reloaded]: 'Preparing your browser (the page has reloaded)',
+    [LoadingStage.DownloadingGame]: 'Downloading the game',
+    [LoadingStage.LoadingEngine]: 'Loading the game engine',
+    [LoadingStage.UnpackingParts]: 'Unpacking the parts',
+    [LoadingStage.DownloadingSimulation]: 'Downloading the simulation',
+    [LoadingStage.StartingWorkshop]: 'Starting the workshop'
+};
+// Information only: nothing stops when this line appears.
+const SLOW_START_MILLISECONDS = 20000;
+const SLOW_START_WORDS = 'This can take a few minutes on a slow connection. You can leave this page open.';
 const GODOT_CONFIG: EngineConfiguration = {
     'args': [],
     'canvasResizePolicy': 2,
@@ -44,19 +57,42 @@ const GODOT_THREADS_ENABLED = false;
     const statusSplash = document.getElementById('status-splash')!;
     const statusProgress = document.getElementById('status-progress') as HTMLProgressElement;
     const statusNotice = document.getElementById('status-notice')!;
+    const statusText = document.getElementById('status-text')!;
+    const statusStage = document.getElementById('status-stage')!;
+    const statusAmount = document.getElementById('status-amount')!;
+    const statusSlow = document.getElementById('status-slow')!;
 
     let initializing = true;
     let statusMode = StatusMode.Initial;
+    let slowStart: ReturnType<typeof setTimeout> | undefined;
+
+    // A new stage is announced politely. The amount beside it changes often and is not announced; the progress bar carries it.
+    function showStage(stage: LoadingStage, done = 0, total = 0) {
+        if (!initializing) return;
+        slowStart ??= setTimeout(() => { statusSlow.textContent = SLOW_START_WORDS; }, Math.max(0, SLOW_START_MILLISECONDS - startupMilliseconds()));
+        if (statusStage.textContent !== STAGE_WORDS[stage]) statusStage.textContent = STAGE_WORDS[stage];
+        const megabytes = (bytes: number) => Math.round(bytes / 1000000);
+        statusAmount.textContent = done === 0 ? '' : total > 0 ? `: ${megabytes(done)} of ${megabytes(total)} MB` : ` (${done} files so far)`;
+        if (done > 0 && total > 0) {
+            statusProgress.value = done;
+            statusProgress.max = total;
+        } else {
+            statusProgress.removeAttribute('value');
+            statusProgress.removeAttribute('max');
+        }
+    }
 
     function setStatusMode(mode: StatusMode) {
         if (statusMode === mode || !initializing) {
             return;
         }
+        clearTimeout(slowStart);
         if (mode === StatusMode.Hidden) {
             statusOverlay.remove();
             initializing = false;
             return;
         }
+        statusText.style.display = mode === StatusMode.Notice ? 'none' : 'block';
         statusSplash.style.display = mode === StatusMode.Notice ? 'none' : 'block';
         statusProgress.style.display = mode === StatusMode.Progress ? 'block' : 'none';
         statusNotice.style.display = mode === StatusMode.Notice ? 'block' : 'none';
@@ -78,23 +114,17 @@ const GODOT_THREADS_ENABLED = false;
         initializing = false;
     }
 
-    let downloadsDone = false;
+    let downloadsDone = false, engineLoaded = false;
 
     function reportProgress(current: number, total: number) {
         if (!downloadsDone && total > 0 && current >= total) {
             downloadsDone = true;
             performance.mark('2dog:downloads-done');
         }
-        // Determinate while the size-tracked downloads run, then back
-        // to indeterminate for the tail (.NET runtime files and engine
-        // startup have no known total).
-        if (current > 0 && total > 0 && current < total) {
-            statusProgress.value = current;
-            statusProgress.max = total;
-        } else {
-            statusProgress.removeAttribute('value');
-            statusProgress.removeAttribute('max');
-        }
+        if (engineLoaded) return;
+        // The size-tracked downloads show their bytes; the .NET runtime files after them have no known total.
+        if (total > 0 && current >= total) reportStage(LoadingStage.LoadingEngine);
+        else reportStage(LoadingStage.DownloadingGame, current, total);
     }
 
     function reportTimings() {
@@ -141,16 +171,23 @@ const GODOT_THREADS_ENABLED = false;
         displayFailureNotice(error);
     }
     // The engine's loader never settles its init promise when a download or the .NET runtime fails: the browser only reports an
-    // unhandled rejection. So while the game is starting, an unhandled failure of the page's own code is a failed start. A failure
-    // whose stack names only other origins belongs to a browser extension and stops nothing.
+    // unhandled rejection. So until the loader settles, an unhandled rejection is a failed start, and until the game is ready so is an
+    // uncaught error. Neither counts when it is not an error, or when its stack names a browser extension and not this site.
     const site = new URL('./', document.baseURI).href;
-    const ownFailure = (error: unknown) => !(error instanceof Error && error.stack?.includes('://') && !error.stack.includes(site));
-    const rejected = (event: PromiseRejectionEvent) => { if (ownFailure(event.reason)) stopIsolation(event.reason); };
-    // An error event without an error is a browser notice, such as a delayed resize report.
-    const thrown = (event: ErrorEvent) => { if (event.error && ownFailure(event.error)) stopIsolation(event.error); };
+    function startFailure(value: unknown): Error | undefined {
+        // The engine reports its own exit with an object that is not an Error.
+        if (value !== null && typeof value === 'object' && 'name' in value && value.name === 'ExitStatus')
+            return new Error('The engine stopped: ' + ('message' in value ? String(value.message) : 'no reason given'), { cause: value });
+        if (!(value instanceof Error)) return undefined;
+        const stack = value.stack ?? '';
+        return /-extension:\/\//.test(stack) && !stack.includes(site) ? undefined : value;
+    }
+    const rejected = (event: PromiseRejectionEvent) => { const failure = startFailure(event.reason); if (failure) stopIsolation(failure); };
+    const thrown = (event: ErrorEvent) => { const failure = startFailure(event.error); if (failure) stopIsolation(failure); };
     addEventListener('unhandledrejection', rejected);
     addEventListener('error', thrown);
-    if (!await prepareIsolation(failStartup)) return;
+    setStatusMode(StatusMode.Progress);
+    if (!await prepareIsolation(failStartup, showStage)) return;
 
     // Published uncompressed sizes define the one download-progress path.
     loadManifest()
@@ -160,17 +197,22 @@ const GODOT_THREADS_ENABLED = false;
             GODOT_CONFIG['onProgress'] = reportProgress;
             const engine = new Engine(GODOT_CONFIG);
             activeEngine = engine;
-            setStatusMode(StatusMode.Progress);
-            // Use the public manual initialization boundary so timed-out downloads cannot callMain later.
-            await Promise.all([
-                engine.init(GODOT_CONFIG['executable']),
-                engine.preloadFile('godot.pck', 'godot.pck')
-            ]);
+            reportStage(LoadingStage.DownloadingGame);
+            // Use the public manual initialization boundary so a failed start cannot callMain later.
+            try {
+                await Promise.all([
+                    engine.init(GODOT_CONFIG['executable']),
+                    engine.preloadFile('godot.pck', 'godot.pck')
+                ]);
+            } finally {
+                removeEventListener('unhandledrejection', rejected);
+            }
             requireIsolation();
+            engineLoaded = true;
+            reportStage(LoadingStage.UnpackingParts);
             await engine.start({ 'args': ['--main-pack', 'godot.pck'].concat(GODOT_CONFIG['args']) });
             requireIsolation();
             await waitForQualification();
-            removeEventListener('unhandledrejection', rejected);
             removeEventListener('error', thrown);
             reportTimings();
             setStatusMode(StatusMode.Hidden);

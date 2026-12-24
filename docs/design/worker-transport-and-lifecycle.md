@@ -57,6 +57,15 @@ Zero Godot instances or managed heap references cross worker boundaries; every m
 
 Host modes: `Building`, `Running`, `Paused`, `Completed`, `Faulted` (Session: `Starting`, `Ready`, `Recovering`, `Renewing`, `Disposed`, `Unsupported`). Startup begins at generation `1`, revision `0`, tick `0`. The page's loading screen leaves only when the interface is built, and a failed start replaces it with the reason.
 
+<a id="loading-screen"></a>
+**A slow start is explained, never refused.** No startup step has a time limit: a start ends only in a working game or in a reported failure (a file that does not arrive, an unsupported browser, a worker that stops), whose reason shows at once. The loading screen says in plain words what is happening and changes with each real stage:
+
+1. "Preparing your browser", which says so when the page reloads once and says so again after that reload, so that it does not look like a restart.
+2. "Downloading the game: 12 of 53 MB", with the bytes that have arrived; then "Loading the game engine" and "Unpacking the parts".
+3. "Downloading the simulation (34 files so far)", without a total, because the runtime finds its files as it loads; then "Starting the workshop".
+
+Progress is never invented. After 20 seconds one calm line adds that a slow connection can take a few minutes and that the page can stay open; it stops nothing. Screen readers hear each new stage once, politely, and not the amounts.
+
 | Command | Building | Running | Paused | Completed | Faulted |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | `ReplaceConstruction` | Apply | Rebuild candidate | Rebuild candidate | Rebuild candidate | Recovery only |
@@ -80,7 +89,7 @@ Host modes: `Building`, `Running`, `Paused`, `Completed`, `Faulted` (Session: `S
 
 - **Single Master Clock (`clock-master.js`):** Initialized once from Simulation's monotonic native clock; runs continuously across `Building`/`Paused`/`Completed` without resetting on `Run`/`Reset`.
 - **`PhysicalTime` & Whole-Substep Motion:** `u64` 480 Hz ordinal + `f32` phase in $[-2048, 2048)$. Fractional queries evaluate linear COM displacement and world quaternion increments from committed integrated velocities (`MotionPiece` records from `schemas/workshop_wire.fbs`), owning the exact interval endpoint without backward extrapolation.
-- **Startup, Periodic Derivation & Late Renewal:** Simulation performs bounded `Atomics.wait` (`<= 2 ms` per wait) for `16` narrow startup exchanges (`500` attempts max within `5 s`) and every `100 ms` derivation check (`<= 0.1 ms` slews at `50 ppm`). `Browser` and `Animation` wait asynchronously (`Atomics.waitAsync`, `ReplyWaitMilliseconds = 250`) across 8-probe mappings (`500 ms` expiry, `[w2-b3-2q, w1-b0+2q]` + `500 ppm`). Unpolled event-loop pauses enter `Renewing`, permitting late renewal within `2,000,000 ns` mapped width (`CCGPU_CLOCK_RENEWED_LATE`) or recalibrating on `StallPastMappedWidth` / `MappingLifetime` (`CCGPU_CLOCK_RECALIBRATED`, `CCGPU_CLOCK_REPLY_REJECTED`).
+- **Startup, Periodic Derivation & Late Renewal:** Simulation performs bounded `Atomics.wait` (`<= 2 ms` per wait) for `16` narrow startup exchanges (at most `500` answered attempts; an unanswered one only waits) and every `100 ms` derivation check (`<= 0.1 ms` slews at `50 ppm`). `Browser` and `Animation` wait asynchronously (`Atomics.waitAsync`, `ReplyWaitMilliseconds = 250`) across 8-probe mappings (`500 ms` expiry, `[w2-b3-2q, w1-b0+2q]` + `500 ppm`). Unpolled event-loop pauses enter `Renewing`, permitting late renewal within `2,000,000 ns` mapped width (`CCGPU_CLOCK_RENEWED_LATE`) or recalibrating on `StallPastMappedWidth` / `MappingLifetime` (`CCGPU_CLOCK_RECALIBRATED`, `CCGPU_CLOCK_REPLY_REJECTED`).
 - **Exact Rational Pulses (`nq/p`) & `WorkshopTickLoop`:** Pulse $n$ fires at due ordinal $\lfloor ep/(10^9 q)\rfloor$ without cumulative rounding drift. Simulation runs at most **4 whole ticks per turn** and yields via `MessageChannel` (never timer clamps); `> 100 ms` simulation debt halts with `Capacity`; hidden tabs auto-`Pause`. Active defaults: **120 Hz** Simulation (`4 × 480 Hz` substeps), **60 Hz** Animation, and **60 Hz** Presentation (`60/120/240 Hz` sim and `30/60/90/120 Hz` anim configurable in `Building` via `ConfigureCadence`). Level Run duration defaults to `30 s` and is declarable per level up to `300 s` (`ENGINE-RUN-LENGTH`).
 
 ---

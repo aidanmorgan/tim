@@ -91,7 +91,29 @@
 
         #status-progress {
             width: min(60%, 320px);
-            display: none;
+        }
+
+        #status-text {
+            box-sizing: border-box;
+            width: min(100%, 32rem);
+            padding: 0 1.5rem;
+            color: #e0e0e0;
+            font-family: system-ui, -apple-system, sans-serif;
+            font-size: 1rem;
+            font-variant-numeric: tabular-nums;
+            line-height: 1.4;
+            text-align: center;
+        }
+
+        #status-text p {
+            margin: 0;
+        }
+
+        /* The slow line keeps its room, so the screen does not move when it appears. */
+        #status-text #status-slow {
+            margin-top: 0.5rem;
+            min-height: 2.8em;
+            color: #b8b8b8;
         }
 
         #status-notice {
@@ -138,6 +160,10 @@
             </g>
         </svg>
         <progress id="status-progress" aria-label="Loading progress"></progress>
+        <div id="status-text">
+            <p><span id="status-stage" role="status">Preparing your browser</span><span id="status-amount" aria-hidden="true"></span></p>
+            <p id="status-slow" role="status"></p>
+        </div>
         <div id="status-notice" role="alert"></div>
     </div>
 
@@ -148,6 +174,7 @@
             console.error(reason);
             document.getElementById('status-splash').style.display = 'none';
             document.getElementById('status-progress').style.display = 'none';
+            document.getElementById('status-text').style.display = 'none';
             const notice = document.getElementById('status-notice');
             notice.textContent = reason;
             notice.style.display = 'block';

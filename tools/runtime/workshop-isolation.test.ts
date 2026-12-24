@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import vm from 'node:vm';
+import { LoadingStage } from '../../CuriousContraptions.web/wwwroot/workshop-isolation.js';
 
 const source = readFileSync(new URL('../../CuriousContraptions.web/wwwroot/workshop-isolation.js', import.meta.url), 'utf8');
 type IsolationApi = typeof import('../../CuriousContraptions.web/wwwroot/workshop-isolation.js');
@@ -12,6 +13,9 @@ interface Options { isolated?: boolean; heldRegistration?: boolean; storage?: Ma
 async function harness({ isolated = true, heldRegistration = false, storage = new Map(), origin = 100000,
     reply = { policyReady: true }, waiting = undefined, wrongController = false, waitingOnReply = false, initiallyControlled = true }: Options = {}) {
     let elapsed = 0, nextTimer = 0, reloads = 0;
+    const stages: LoadingStage[] = [];
+    let admitRegistration = () => {}, refuseRegistration: (error: Error) => void = () => {};
+    const registrationHeld = new Promise<void>((resolve, reject) => { admitRegistration = resolve; refuseRegistration = reject; });
     const registration = { scope: 'https://example.test/tim/', update: async () => {}, installing: undefined, waiting };
     const timers = new Map<number, () => void>(), listeners = new Map<string, Set<() => void>>(), failures: Error[] = [];
     const controller = {
@@ -23,7 +27,7 @@ async function harness({ isolated = true, heldRegistration = false, storage = ne
         addEventListener(name: string, callback: () => void) { const callbacks = listeners.get(name) ?? new Set<() => void>(); callbacks.add(callback); listeners.set(name, callbacks); },
         removeEventListener(name: string, callback: () => void) { listeners.get(name)?.delete(callback); },
         register: async () => {
-            if (heldRegistration) return await new Promise<never>(() => {});
+            if (heldRegistration) await registrationHeld;
             if (!serviceWorker.controller) queueMicrotask(() => { serviceWorker.controller = controller; for (const callback of listeners.get('controllerchange') ?? []) callback(); });
             return registration;
         }
@@ -53,8 +57,8 @@ async function harness({ isolated = true, heldRegistration = false, storage = ne
     await module.evaluate();
     const api = module.namespace as unknown as IsolationApi;
     return {
-        api, timers, failures, storage, get reloads() { return reloads; },
-        prepare: () => api.prepareIsolation(error => failures.push(error instanceof Error ? error : new Error(String(error)))),
+        api, timers, failures, stages, storage, admitRegistration, refuseRegistration, get reloads() { return reloads; },
+        prepare: () => api.prepareIsolation(error => failures.push(error instanceof Error ? error : new Error(String(error))), stage => stages.push(stage)),
         advance: (value: number) => { elapsed = value; },
         expire: () => { for (const callback of [...timers.values()]) callback(); },
         changeController: () => { serviceWorker.controller = {}; for (const callback of listeners.get('controllerchange') ?? []) callback(); }
@@ -65,7 +69,6 @@ test('established isolation permits delayed runtime loading and records actual u
     const h = await harness();
     assert.equal(await h.prepare(), true);
     let retired = 0; h.api.watchIsolation(() => retired++);
-    assert.equal(h.timers.size, 0, 'the completed isolation deadline has no live timer');
     h.advance(9000); h.expire();
     assert.doesNotThrow(() => h.api.requireIsolation());
     assert.equal(retired, 0); assert.equal(h.failures.length, 0);
@@ -74,14 +77,42 @@ test('established isolation permits delayed runtime loading and records actual u
     assert.equal(h.api.isolationEvidence().phase, 2);
 });
 
-test('incomplete isolation handshake still fails at the existing deadline', async () => {
+// Defect: a slow connection, whose downloads hold the handshake up, is refused because time has passed.
+test('a handshake that takes three hours still completes with no error', async () => {
     const h = await harness({ heldRegistration: true });
     const preparing = h.prepare();
-    h.advance(5001); h.expire();
+    h.advance(3 * 60 * 60 * 1000); h.expire(); h.admitRegistration();
+    assert.equal(await preparing, true);
+    assert.equal(h.failures.length, 0);
+});
+
+test('the loading stage and the time already spent carry across the planned reload', async () => {
+    const storage = new Map();
+    const first = await harness({ isolated: false, storage });
+    await first.prepare(); assert.equal(first.reloads, 1);
+    assert.deepEqual(first.stages, [LoadingStage.PreparingWithReload]);
+    const second = await harness({ storage, origin: 107000 });
+    assert.equal(await second.prepare(), true);
+    assert.deepEqual(second.stages, [LoadingStage.Reloaded]);
+    assert.equal(second.api.startupMilliseconds(), 7000);
+    const visit = await harness({ storage, origin: 200000 });
+    await visit.prepare(); assert.deepEqual(visit.stages, [LoadingStage.Preparing]);
+});
+
+test('a refused handshake reports at once', async () => {
+    const h = await harness({ heldRegistration: true });
+    const preparing = h.prepare();
+    h.refuseRegistration(new Error('The isolation worker was refused.'));
     assert.equal(await preparing, false);
-    assert.equal(h.failures.length, 1);
-    assert.match(h.failures[0].message, /isolation handshake exceeded five seconds/);
-    assert.throws(() => h.api.requireIsolation(), /unavailable or changed/);
+    assert.deepEqual(h.failures.map(failure => failure.message), ['The isolation worker was refused.']);
+    assert.equal(h.timers.size, 0, 'nothing is left waiting');
+});
+
+test('the reason is shown even when the transport cleanup throws', async () => {
+    const h = await harness(); assert.equal(await h.prepare(), true);
+    h.api.watchIsolation(() => { throw new Error('cleanup failed'); });
+    assert.throws(() => h.api.stopIsolation(new Error('The simulation stopped.')), /cleanup failed/);
+    assert.deepEqual(h.failures.map(failure => failure.message), ['The simulation stopped.']);
 });
 
 for (const qualified of [false, true]) {

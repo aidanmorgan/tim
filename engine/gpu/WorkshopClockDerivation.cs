@@ -10,7 +10,7 @@ namespace CuriousContraptions.Gpu;
 /// <item>Evidence: an exchange counts only when the Simulation's own [before, after] bracket is at most
 /// <see cref="MaximumBracketNanoseconds"/> wide, so it pins the master reading to within <see cref="BoundNanoseconds"/>.
 /// A wider bracket (the master or the Simulation was descheduled) is inconclusive and is retried or skipped.</item>
-/// <item>Startup: <see cref="StartupExchanges"/> narrow exchanges within <see cref="StartupAttemptLimit"/> attempts derive
+/// <item>Startup: <see cref="StartupExchanges"/> narrow exchanges within <see cref="StartupAttemptLimit"/> answered attempts derive
 /// the constant offset between the contexts' time origins as the startup correction, whatever its size: an offset beyond
 /// <see cref="WideStartupOffsetNanoseconds"/> is applied and recorded once as typed, counted ClockOffsetWide diagnostic
 /// telemetry (each worker's time origin carries its own host-clock reference, so a host clock step widens it; D14 as
@@ -178,9 +178,11 @@ public sealed class WorkshopClockDerivation : IClockDerivation
     public long StartupCorrection => IsQualified && Checks == 0 && _pending is { } correction ? correction
         : throw new InvalidOperationException("No startup correction awaits installation.");
 
+    /// <summary>A startup exchange the master has not answered yet. It is counted and never refuses the session: a slow start
+    /// has no time limit, and a master that failed reports itself.</summary>
     public void QualificationMissed()
     {
-        StartupAttempt();
+        if (IsQualified) throw new InvalidOperationException("The clock derivation is already qualified.");
         StartupUnanswered++;
     }
 
