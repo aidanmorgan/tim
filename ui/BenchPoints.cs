@@ -53,6 +53,8 @@ internal static class BenchPoints
     /// <summary>The drawn mark reaches this far from its middle to each side.</summary>
     public const float MarkReach = 17;
     public const float RowHeight = 40;
+    /// <summary>Words at the finger stand this far from its middle, so that it does not cover them.</summary>
+    public const float FingerClear = 28;
     private const float OutsideOutline = 20, NameGap = 4, Gap = 8, ListWidth = 200, UnderTopRow = 60;
     private const int Directions = 36, Rings = 8, SeenGrid = 12;
     // A point leaves its socket's side before it leaves the outline, and leaves the outline before it covers another part's middle.
@@ -117,6 +119,18 @@ internal static class BenchPoints
         if (taken.Target == BenchTarget.Part) return taken;
         for (var i = 0; i < parts.Length; i++) if (Contains(parts[i].Outline, at)) return new(BenchTarget.Part, i);
         return taken;
+    }
+
+    /// <summary>Where the words about what a press would take stand: above the finger, clear of it and of the mark beside it. At the top edge
+    /// they stand beside the finger, on the side with more room, and where neither side holds them below it.</summary>
+    public static Rect2 AtFinger(Vector2 page, Vector2 finger, Vector2? mark, Vector2 words)
+    {
+        var (low, high) = mark is { } at ? (finger.Min(at), finger.Max(at)) : (finger, finger);
+        var place = (finger - words / 2).Clamp(Vector2.Zero, (page - words).Max(Vector2.Zero));
+        if (low.Y - FingerClear - words.Y is var above && above >= 0) return new(new(place.X, above), words);
+        var (left, right) = (low.X - FingerClear, page.X - high.X - FingerClear);
+        if (Mathf.Max(left, right) < words.X) return new(new(place.X, high.Y + FingerClear), words);
+        return new(new(right >= left ? high.X + FingerClear : left - words.X, place.Y), words);
     }
 
     private readonly record struct FreePlace(Vector2 At, float Direction, float Cost);

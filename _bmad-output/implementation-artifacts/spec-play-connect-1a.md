@@ -213,6 +213,13 @@ Read at placement `872efd88` with its uncommitted changes and phone-play `957eee
 
 Phone-play's help says that a selected part shows rings. That is still true in this slice; 1b changes it.
 
+**The hotfix `955eb28f` (lists that a finger scrolls) and phone-play.** The hotfix took `SwipeList`, `LetSwipesThrough` and `FingerTapReach` from phone-play and comes to main before it. At the merge:
+- `LetSwipesThrough` is the hotfix's: a choice opens when the finger lifts. Phone-play's leaves choices out, and there a swipe that begins on one opens it and stops the menu.
+- `FingerTapReach` is 10, as in phone-play. The hotfix has 24 because a unit of its page is only 0.29 CSS pixels wide on an upright phone, and 1.2 on phone-play's page.
+- The helpers stand once, in `WorkshopLayout.cs`; the hotfix's copies in `Workshop.cs` go. The menu's list keeps phone-play's field `_optionsScroll`.
+- `SmallWindowTests.cs` is on both sides. Phone-play's helpers stay; the hotfix's tests of the menu, of a choice and of a finger that leaves the list are kept, and its swipe test over all parts replaces phone-play's shorter one.
+- The engine lets a list glide after a quick swipe. Whether a tap that only stops the glide also chooses the part under it is not tested; it is tried in A30 and repaired there if it does.
+
 ## What goes
 
 - **From phone-play:** `_picker` as an `OptionButton` with its `ItemSelected` handler; the engine's popups for Atmosphere, the depth list and the parameter choices; the separate turning code of the right button, Q/E and the View buttons.

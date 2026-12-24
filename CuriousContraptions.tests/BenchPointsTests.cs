@@ -14,22 +14,21 @@ public sealed class BenchPointsTests(NativeSceneFixture godot, ITestOutputHelper
     public enum Window { Upright, Sideways, LowSideways, SmallSideways, SmallUpright, Wide }
     private enum Hand { Empty, Strand }
 
-    // The names are written 14 units high (visual-and-ux-design.md), in a box with a little room around them.
+    // The names are written 14 units high (visual-and-ux-design.md).
     private const int NameSize = 14;
-    private static readonly Vector2 NameRoom = new(12, 6);
-    private const float OpeningZoom = 16.6f, NearestZoom = 8f;
+    private const float OpeningZoom = 16.6f, NearestZoom = 8f, FarthestZoom = 22f;
     private const float TooClose = 16;
 
     /// <summary>The camera of the opening view (visual-and-ux-design.md, "Orthographic Camera"). A page with a standing parts panel
     /// moves the bench aside; a page with a drawer moves it down by half its top row, so that the row hides no part.</summary>
-    private sealed record View(Vector2 Page, float Zoom, bool Drawer)
+    private sealed record View(Vector2 Page, float Zoom, bool Drawer, float Turned = 0)
     {
         private static readonly Vector3 Focus = new(0, 1.9f, 0);
         private static readonly Basis Camera = Basis.FromEuler(new(-.48f, .6f, 0));
 
         public Vector2 On(Vector3 point)
         {
-            var seen = Camera.Inverse() * (point - Focus);
+            var seen = Basis.FromEuler(new(-.48f, .6f + Turned, 0)).Inverse() * (point - Focus);
             var scale = Page.Y / (Zoom * MathF.Max(1, 1.6f * Page.Y / Page.X));
             return Page / 2 + new Vector2(seen.X + (Drawer ? 0 : .1355f * Zoom), -seen.Y) * scale + new Vector2(0, Drawer ? 26 : 0);
         }
@@ -134,10 +133,7 @@ public sealed class BenchPointsTests(NativeSceneFixture godot, ITestOutputHelper
         BenchPoints.Shape(page, [.. Geometry2D.ConvexHull([.. part.Drawn.Select(corner => view.On(corner) + moved)]).Distinct()]);
 
     private static SocketView[] Views(IEnumerable<DrawnSocket> sockets, View view, Vector2 moved = default) =>
-        [.. sockets.Select(socket => new SocketView(view.On(socket.At) + moved, NameBox(socket.Name)))];
-
-    private static Vector2 NameBox(string name) =>
-        ThemeDB.Singleton.FallbackFont.GetStringSize(name, HorizontalAlignment.Left, -1, NameSize) + NameRoom;
+        [.. sockets.Select(socket => new SocketView(view.On(socket.At) + moved, BenchDrawing.NameBox(socket.Name)))];
 
     private static Vector2[] Others(BenchShape[] shapes, int part) =>
         [.. shapes.Where((shape, i) => i != part && shape.Middle.HasValue).Select(shape => shape.Middle!.Value)];
@@ -269,7 +265,15 @@ public sealed class BenchPointsTests(NativeSceneFixture godot, ITestOutputHelper
             for (var part = 0; part < parts.Length; part++)
             {
                 var where = $"{lesson.Value} {window}: {parts[part].Title}";
-                if (shapes[part].Middle is null) output.WriteLine($"{where} is hidden");
+                if (shapes[part].Middle is null)
+                {
+                    // Turning alone, as one finger does, or zooming alone brings it into sight.
+                    var turns = Enumerable.Range(-6, 13).Select(step => view with { Turned = Mathf.DegToRad(15 * step) });
+                    var seen = turns.Append(view with { Zoom = FarthestZoom }).Append(view with { Zoom = NearestZoom })
+                        .Where(look => Shape(parts[part], page, look).Middle.HasValue).ToArray();
+                    output.WriteLine($"{where} is hidden; seen after {string.Join(", ", seen.Select(look => $"{Mathf.RadToDeg(look.Turned):0} degrees at {look.Zoom}"))}");
+                    Assert.True(seen.Length > 0, $"{where} stays hidden");
+                }
                 var sockets = Views(parts[part].Sockets, view);
                 AssertLayout(BenchPoints.Place(page, tools, shapes[part], sockets, Others(shapes, part), []), page, sockets, where);
             }

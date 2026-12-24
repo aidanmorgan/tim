@@ -50,6 +50,8 @@
         <Compile Include="ui/WorkshopRejectionWords.cs" />
         <Compile Include="ui/BenchPoints.cs" />
         <Compile Include="ui/ToolRow.cs" />
+        <Compile Include="ui/ConnectionKinds.cs" />
+        <Compile Include="ui/BenchDrawing.cs" />
         <Compile Include="ui/WorkshopGpu.cs" />
         <Compile Include="ui/WorkshopConnections.cs" />
         <Compile Include="ui/WorkshopConfiguration.cs" />
