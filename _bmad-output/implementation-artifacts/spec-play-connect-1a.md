@@ -37,7 +37,28 @@ The row numbers are shared with 1b, so that each row has one number for both sli
 
 **Rings stay.** A selected part shows its rings, as today, and Turn is the pressed tool. That changes in 1b, together with the points.
 
-**The buttons that connect.** On a wide page they stay where they are. On a drawer page Settings opens the panel that holds them, with the part's settings, Disconnect and Cut rope. Selecting a part with sockets on a drawer page says "Settings: connect or adjust this part." on the status line, so that the way to them is not hidden.
+**Which tools show when.**
+
+| Tool | Selected part | Phase |
+| :--- | :--- | :--- |
+| Move, Turn, Resize, Remove | not locked | Build |
+| Settings | locked or not, if it has settings that can be changed in this phase, sockets, or a rope to cut | Build and Run |
+| Cancel | any, in place of the row, while a connection is being made or a part is being placed | Build |
+
+Today the whole row hides for a locked part (`WorkshopGuidance.cs:358`), and lessons such as "Wait for it", "The domino effect", "Wind, then release" and "Saved for later" connect locked parts. A locked part keeps its settings: they are shown and cannot be changed; its connecting buttons work.
+
+**The buttons that connect, on a wide page,** stay where they are.
+
+**On a drawer page:**
+1. Settings opens the panel. It holds the part's settings, "Connect ...", Disconnect, and in Run the run controls and Cut rope. Selecting a part that shows Settings says "Settings: connect or adjust this part." on the status line (in Run "Settings: change this part while it runs."), so that the way there is not hidden.
+2. Pressing a Connect button closes the panel, so that the bench can be seen, and shows Cancel in the tool row. The status line says what to choose.
+3. A tap on a target, locked or not, opens the panel with that part's choices ("... to ..."), also when there is only one.
+4. A choice connects and closes the panel. If nothing fits, the panel stays closed, the status line says so, and another part can be tapped.
+5. Cancel, or a tap on empty bench, ends the connecting and changes nothing.
+
+**A button says what it does.** `SocketButton` writes no text today when its socket has a picture, so a finger cannot learn the names on the five gates, the latch and the pusher. The button shows the picture and the words. The tooltip goes, because a finger never sees it.
+
+**Names of settings.** `ParameterDescriptor` has only a `Key`, so the page shows "interval_seconds" and, in Run, "Set speed". The smallest typed field is one more: `string Label`, second in the record, required, without a default. It is the same kind of field that a socket has (`SocketPresentation.Label`). The package validator refuses a blank one, one with an underscore, one longer than three words, and two equal ones in one part. The bundle carries it; saves, the wire and lessons keep using the key. The unit comes from `ParameterUnit` as today; `InverseSecond` is written "per s", and `None` writes nothing. In Build a setting reads "Time between pulses (0.1 to 12 s)", in Run "Speed: 8 rad/s" with a button "Set".
 
 **One open panel on a drawer page.** Parts, Settings, Goal and menu exclude each other. Choosing a part closes whichever is open; the bulb brings Goal back.
 
@@ -80,6 +101,38 @@ Not published yet; whichever lands second carries the names:
 | `elements-batch-1` | Weight tray: Power in, Signal out, Power out |
 | `elements-batch-2` | Boxing glove: Power in, `ActivationIn` Punch. Dynamo: Turning in, Power out. Flipper: Power in, "Strike" stays. Mouse motor: Turning out. Reload shuttle: Power in, "Advance" becomes Go, "Launcher returned" becomes Launcher is back, "Home" becomes Power when home, "Delivered" becomes Power when delivered |
 
+### Settings
+
+`Label` for each declared key. A key that means the same in several parts has the same name.
+
+| Parts | Key: name |
+| :--- | :--- |
+| Balloon, Tennis ball | `mass`: Mass; `bounce`: Bounce; `radius`: Radius; `buoyancy`: Lift; `drag`: Air drag |
+| Receiver | `capture_margin`: Catch margin; `capture_speed_limit`: Fastest catch; `capture_dwell`: Time to catch; `capture_participation`: Catching; `force_support_margin`: Pull margin; `force_maximum_acceleration`: Strongest pull |
+| Battery | `capacity`: Capacity; `power_limit`: Most power; `initial_charge`: Charge at start; `enabled`: Supply |
+| Pinball bumper | `strength`: Kick |
+| Toy cannon | `capacity`: Shot energy; `charge_power`: Charging power |
+| Repeating clock | `interval_seconds`: Time between pulses |
+| Clutch | `close_seconds`: Time to close |
+| Conveyor belt | `length`: Length; `width`: Width; `surface_per_radian`: Belt per turn |
+| Counter | `target_count`: Count to |
+| Delay | `delay_seconds`: Delay |
+| Fan | `supply`: Runs on; `powered`: Switch; `force`: Force; `reach`: Reach; `width`: Width |
+| Hold timer | `hold_seconds`: Hold time |
+| Impact Lever | `beam_mass`: Beam mass; `initial_angle`: Angle at start |
+| Linear pusher | `stroke`: Stroke; `speed`: Speed; `acceleration`: Acceleration; `force`: Force |
+| Electric motor | `speed`: Speed; `torque`: Torque |
+| Clear pipe, Ramp, Wall | `length`: Length; `width`: Width; `height`: Height; `thickness`: Thickness |
+| Pressure plate | `minimum_mass`: Lightest load |
+| Springboard | `stiffness`: Stiffness; `damping`: Damping; `initial_compression`: Pressed at start |
+| Impact switch | `trigger_threshold`: Speed to trigger |
+| Trampoline | `tension`: Tension; `damping_ratio`: Damping |
+| Weight | `mass`: Mass |
+| Windmill | `radians_per_force`: Speed per force |
+| Wound spring | `stiffness`: Stiffness; `stroke`: Stroke; `winding_lead`: Winding per turn |
+
+The option names of a choice are shown today and stay, except the Fan's "Self-contained", "Self-contained: Off" and "Self-contained: On", which become "Its own power", "Off" and "On". The element batches add settings of their own; whichever lands second writes their labels, and the validator refuses a package without them.
+
 ## Words
 
 | Where | Now | New |
@@ -90,6 +143,25 @@ Not published yet; whichever lands second carries the names:
 | `WorkshopGuidance.cs` | "Choose a part, or click a placed part to adjust it." | "Choose a part, or a placed part to adjust it." |
 | `WorkshopPuzzle.cs`, the default task | "Place parts and connect activation sockets. ..." | "Place parts and connect them. ..." |
 | Configuration | "Configure"; "Apply parameters"; "Enter valid parameter values."; "Parameters updated." | "Settings"; "Use these settings"; "This number is outside the range shown."; "Settings changed." |
+
+**An answer of the simulation.** "Placement rejected: ", "Run rejected: ", "Reset rejected: " and "Rope cut refused: " are followed by the name of an enum value today, and "Cancel outcome: " too. One function over `WorkshopRejection` gives the sentence instead, without a prefix; a test over every value fails when one has no sentence.
+
+| `WorkshopRejection` | Words |
+| :--- | :--- |
+| `Busy` | "The last change is still being worked on. Choose again in a moment." |
+| `WrongPhase` | "That is not possible at this moment." |
+| `WrongRevision`, `StaleGeneration`, `AlreadyCommitted` | "The machine changed in the meantime. Try again." |
+| `Cancelled` | "Cancelled. Nothing changed." |
+| `UnknownRopeSpan` | "That rope is no longer there." |
+| `RopeAlreadyCut` | "This rope is already cut." |
+| `RunControlOutOfRange` | "This number is outside the range shown." |
+| `UnknownRunControl`, `ForeignRunControl`, `RunControlKindMismatch` | "This cannot be changed while the machine runs." |
+| `InvalidConstruction` | "This machine cannot be built like that." |
+| `Capacity` | "The machine is too large for this device." |
+| `GpuAdmission`, `InvalidRead`, `IdentityExhausted`, `Transport` | "Something went wrong, and it was logged. Reload the page." |
+| `None` | no words: asking for them is a defect |
+
+The four sentences for a refused place (`WorkshopBenchPlacement`) lose their "Placement rejected: ": "The part would reach outside the bench there.", and so on. "Cancel outcome: ..." becomes "Cancelled." or, when the change had already been made, "Too late to cancel. Undo takes it back."
 
 The same words are used for mouse and finger. Phone-play adds "Escape cancels." only where a keyboard is in use; that stays.
 
@@ -136,6 +208,7 @@ Phone-play's help says that a selected part shows rings. That is still true in t
 | :--- | :--- |
 | `PalettePlacementTests` | Finds the buttons by their words: `ImpactContactConnectionChoicesPreserveDomainCancelAndOneUndo` and the five gate choosers look for the new names. The behaviour asked for stays |
 | `SupplyControlPortRouteTests.EveryConnectionDomainValidatesAndTalksAsToday`, `ReverseTransmissionArtTests.NativeSceneAppliesWheelPosesConveyorWitnessAndEvaluatedLinkArtwork` | the prompts |
+| Tests that build a `ParameterDescriptor` (`ExactCapabilityControlsTests`, `SupplyDemandTests`, `ComposableSignalNodesTests`, and in `tools/BundleElements.Tests` `Fixtures`, `BundleValidatorTests`, `ParameterizedMassTests`, `SignalBundleValidatorTests`) | each gives a label; `BundleValidatorTests` gets the four refusals of a bad label |
 | `WorkshopIntegrationStartupTests` (in `WorkshopIntegrationHarnessTests.cs`) | status texts and button words |
 | Browser suites and `workshop-driver.ts` | They press fixed places in the parts panel; the driver finds the moved tools. Deferred until the browser phase: they must compile, they are not run |
 
@@ -146,9 +219,14 @@ The playtest lane's own scripts press the old buttons. That lane must hear of th
 Native scenarios on the real page scene and the real engine unless a row says Chrome. Sizes are layout units.
 
 **Tools and words**
-- **A14** On a drawer page the tools are one row directly above Run, each at least 40 high, with words; on a wide page they stand in the panel. No tool covers another control. On a drawer page Settings opens the connecting buttons, and battery to motor is connected through them by touch.
-- **A18** Every declared name has at most three words, equals no socket id or role name, and is unique in its part. A button reads "Connect" and the name.
-- **A19 (first part)** No button, prompt, status line, help or lesson text on the page contains a declared id, "socket" or "click". Not covered here: the engine's texts for a refused connection, which 1b rewords.
+- **A14** On a drawer page the tools are one row directly above Run, each at least 40 high, with words; on a wide page they stand in the panel. No tool covers another control. The table "Which tools show when" holds for an unlocked and a locked part with sockets, a locked part with nothing to set or connect, in Build and in Run. On a drawer page, all by touch, following the five steps above with the panel's state checked at each one:
+  - battery to motor; and from a **locked** Impact switch to a Delay and from the Delay to a **locked** lamp;
+  - to a Set/Reset latch, where Set and Reset are both offered and Reset is chosen;
+  - Cancel after step 2, and again after step 3: the machine is equal to itself, and the tool row is back;
+  - a target where nothing fits, then one that fits;
+  - in Run: a rope is cut, and a motor's speed is changed and read back from the running machine.
+- **A18** Every declared name of a socket and of a setting has at most three words, equals no id, key or role name, and is unique among the sockets or the settings of its part. The **visible text** of the buttons is read, not the declaration: for every delivered part with sockets, the five gates, the latch and the pusher included, "Connect" and the name; and with that part as the target "<name> to <name>". The picture is there too where the socket has one.
+- **A19 (first part)** No button, prompt, setting, status line, help or lesson text on the page contains a declared id or key, the name of an enum value, "socket" or "click"; every setting of every delivered part is opened in Build, and every run control in Run. Each value of `WorkshopRejection` but `None` has its sentence. Not covered here: the engine's texts for a refused connection, which 1b rewords.
 
 **Phone-play's findings**
 - **A20 (informed H1)** Tapping the lesson already shown only closes the list; the machine and Undo remain.
@@ -163,18 +241,18 @@ Native scenarios on the real page scene and the real engine unless a row says Ch
 - **A29 (placement)** The ten decisions in the table above, each with the scenario of the lane that had it; number 3's 0.3 m scenario on the wide page. The first lesson without a standing panel has the bench in the middle of the page.
 
 **In Chrome, on the live site, with human controls only**
-- **A30 (touch only, 412 × 915 and 915 × 412)** What phone-play could not prove: the ninth lesson is reached sideways; the phone is turned with the drawer open; a second finger lands while a part is carried; − and + after a touch; the centred play sign; a cancelled touch puts nothing down. One lesson that needs a connection is solved in each orientation, and one at 1440 × 900 with a mouse.
+- **A30 (touch only, 412 × 915 and 915 × 412)** What phone-play could not prove: the ninth lesson is reached sideways; the phone is turned with the drawer open; a second finger lands while a part is carried; − and + after a touch; the centred play sign; a cancelled touch puts nothing down. "Wait for it", whose switch and lamp are locked, is solved by touch in each orientation, and one lesson with a connection at 1440 × 900 with a mouse.
 
 A browser with touch is not a phone, and the run log says so.
 
 ## Constraints
 
 - **Generality (E1, E7):** no part is named in page code. A18 runs over every delivered part.
-- **Execution:** the main thread only. No worker message, solver, save or bundle schema change. Package data changes in the names only.
+- **Execution:** the main thread only. No worker message, solver or save change. The bundle gains one field, `Label` of a setting; package data changes in the names only.
 - **Forward-only (E5):** one tool row, one layout rule, one press function, one kind of list.
 - **Maintainability (E9):** the tool row and the press function each have their own file; the press function is pure. `Workshop.cs` and `WorkshopGuidance.cs` do not grow.
 - **Prerequisite:** placement with its commit B is published. PLAY-CONNECT-0 is not needed: nothing here asks what fits.
 - **Commits:** the merge with the decisions of the table (A29); the repairs (A20 to A28); tools, names and words (A14, A18, A19). One candidate for review.
-- **Tests, in proportion:** the page classes, the bundle and package tests and the guards, chosen by class name and not by file name. One full round, because the merge joins two lanes that both changed shared page code. Then Chrome.
+- **Tests, in proportion:** the page classes, the bundle and package tests and the guards, chosen by class name and not by file name. One full round, because the merge joins two lanes that both changed shared page code and the bundle gains a field. Then Chrome.
 - **Not in this slice:** points, drawing, and hiding the rings (1b).
 - **Planning gate:** not yet approved.

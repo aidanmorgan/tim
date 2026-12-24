@@ -28,7 +28,7 @@ The binding rules are [Player Experience](../../docs/design/player-experience.md
 ## Capabilities
 
 - **CAP-1, points.** *Intent:* a selected part shows where it can be connected. *Success:* A1 to A5, A33.
-- **CAP-2, drawing.** *Intent:* two taps or one drag connect, from either end, with everything that fits lit. *Success:* A6 to A13, A34 to A37.
+- **CAP-2, drawing.** *Intent:* two taps or one drag connect, from either end, with everything that fits lit. *Success:* A6 to A13, A34 to A38.
 - **CAP-3, handles only when asked for.** *Success:* A15 to A17.
 - **CAP-4, plain words for a refused connection.** *Success:* A19.
 
@@ -44,9 +44,14 @@ The row numbers are shared with [1a](spec-play-connect-1a.md).
 | A strand in hand | the starting point; and its own points that fit (power and signals) | **one lit mark on the part itself**, at its middle | faded, once it is judged |
 | A strand in hand and a part chosen that has several points that fit | as above | only the chosen part shows points: those that fit, spread around it, lit, with their names | no marks |
 
-The mark has the kind's shape, and stands at the middle of what can be seen of the part: not under a panel and not off the page. Tapping the mark, or letting go there, is letting go on the part (rule 2.6): one point that fits connects at once, more than one spread. A tap on the middle of the spread part brings the marks of all parts back. A press on another part while one is spread is letting go on that other part. This is one rule for phone and mouse.
+The mark has the kind's shape, and stands at the middle of what can be seen of the part: not under a panel and not off the page. Tapping the mark, or letting go there, is letting go on the part (rule 2.6): one point that fits connects at once, more than one spread. A tap on the middle of the spread part brings the marks of all parts back. A press on another part while one is spread, clear of the lit points, is letting go on that other part. This is one rule for phone and mouse.
 
-**Which part a press means.** With a strand in hand a press belongs to the nearest of these within 24 units: a lit point, a mark, the middle of any other part. If none is that near, it belongs to the part under it, and else to the bench. A press on the middle of a part therefore always means that part, however near its neighbour is. While the finger or the button is down, the name of the part that would be taken stands clear of the finger. If it is the wrong one, a movement of more than 10 units connects nothing after a tap; during a drag it goes on to the next part. Two parts whose middles are nearer than 16 units are too close for a finger: the name shows which one is meant, and zooming in separates them. A wrong connection is one Undo.
+**Which part a press means.** With a strand in hand a press goes, in this order, to:
+1. the nearest **lit point** within 24 units: a point of the part that is spread, or a point of the starting part that fits;
+2. the nearest **mark or middle of a part** within 24 units. While a part is spread the other parts show no marks, but their middles still count here;
+3. the part under it, and else the bench.
+
+Lit points come first because they stand 48 units from their part, farther than the median neighbour (34): a neighbour's middle would otherwise take presses that are meant for a point the player sees. So that they cover as little as they can, a lit point moves along the outline to a place more than 24 units from the middle of every other part, if there is one. Where no part is spread, a press on the middle of a part means that part, however near its neighbour is, unless a lit point of the starting part had no such place; then the name shows it, and zooming in or turning the view separates them. While the finger or the button is down, the name of the part that would be taken stands clear of the finger. If it is the wrong one, a movement of more than 10 units connects nothing after a tap; during a drag it goes on to the next part. Two parts whose middles are nearer than 16 units are too close for a finger: the name shows which one is meant, and zooming in separates them. A wrong connection is one Undo.
 
 **A selected part over its neighbour.** With nothing in hand a selected part's point may cover a neighbour, and the point wins. A tap on empty bench deselects; then the neighbour can be taken.
 
@@ -56,7 +61,7 @@ The mark has the kind's shape, and stands at the middle of what can be seen of t
 
 **Name at the finger (M4).** While a strand is near a lit point or mark, "<part>: <point>" stands above the finger, at least 28 units clear of it and of the lit mark. At the top edge it stands beside the finger, on the side with more room; at the left and right edge it moves inwards. A mark that stands for several points says the part's name alone.
 
-**One owner of a press.** The press function of 1a gets the value "point" between panel and handle: panel, point, handle, part, bench (rule 5). The nearest-middle rule above decides between points, marks and parts while a strand is in hand. The values for strands come with PLAY-CONNECT-2. A tap may select, deselect, take or connect a point; it never begins a drag.
+**One owner of a press.** The press function of 1a gets the value "point" between panel and handle: panel, point, handle, part, bench (rule 5). The three steps above decide between points, marks and parts while a strand is in hand. The values for strands come with PLAY-CONNECT-2. A tap may select, deselect, take or connect a point; it never begins a drag.
 
 **The beginning is not an end (M2).** Letting go on the starting point, or on the body of the starting part, keeps the strand in hand and connects nothing. A connection from a part to itself needs its lit point.
 
@@ -146,7 +151,8 @@ Native scenarios on the real page scene and the real engine unless a row says Ch
 - **A7** With a strand in hand, in a machine with taken sockets, every offer that fits is lit, alone or in its part's one mark, and nothing else is lit; the other judged parts are faded. The delay box's own input lights.
 - **A8 (M7, H2)** Signal to a Set/Reset latch: one lit mark on the latch. A tap there connects nothing and spreads Set and Reset with their names, and no other part keeps a mark; the tap on Reset connects Reset. The same by a drag that is let go on the latch. A tap on the latch's middle brings the marks back. Control: a lamp, with one point that fits, connects at the first tap.
 - **A9** Between two parts whose marks overlap, the nearer connects.
-- **A34 (H2)** In every lesson that has connections, at both phone sizes and the opening view, with a strand in hand from each point in turn: a tap on the middle of each part answers for that part and no other (it connects, spreads or gives that part's cause). The run log lists each pair of middles nearer than 16 units. For each such pair the name shown at the press is the right one, and at the nearest zoom the two are at least 24 apart, or the log says which are not.
+- **A34 (H2)** In every lesson that has connections, at both phone sizes and the opening view, with a strand in hand from each point in turn: a tap on the middle of each part answers for that part and no other (it connects, spreads or gives that part's cause). The only exception is a middle that a lit point of the starting part covers for want of another place; the run log lists each one, and after zooming in the tap answers for the part. The run log lists each pair of middles nearer than 16 units. For each such pair the name shown at the press is the right one, and at the nearest zoom the two are at least 24 apart, or the log says which are not.
+- **A38 (spread points)** In every lesson with connections, at both phone sizes and the opening view, for each part that spreads for some strand: a tap on the middle of each lit point takes that point, also where a neighbour's middle is nearer than 24 units; a tap on the spread part's own middle brings the marks back. The same for the lit points of a starting part that can be connected to itself. With the row that shows the difference: a neighbour placed exactly under a lit point.
 - **A10** Letting go on a part that does not fit keeps the strand and says the engine's cause. Letting go over empty bench keeps it. A tap on empty bench, `Escape`, Cancel and a cancelled touch put it away and leave the machine equal to itself. A touch that is cancelled over a lit point does not connect (L3).
 - **A35 (M1)** The offers are stopped between two portions, once between two parts and once inside one: the parts not finished are neither lit nor faded; a press on one that fits connects, on one that does not gives its cause; a tap on empty bench keeps the strand; `Escape` puts it away. When all offers are in, a tap on empty bench puts it away. An Undo from the keyboard between two portions leaves no mark behind.
 - **A36 (M2)** Letting go on the starting point, and on the body of the starting part, keeps the strand and changes nothing, for a Weight (rope) and for a Delay (signal). The Delay's lit Start point connects the loop.
@@ -159,7 +165,7 @@ Native scenarios on the real page scene and the real engine unless a row says Ch
 - **A15** Move and Turn show their handles and hide the points; pressing again brings the points back. A finger takes a handle or ring within 20 units of it where they do not collide.
 - **A16** Settings shows the settings and, until PLAY-CONNECT-2, Disconnect; in Run, Cut rope can be reached on a phone.
 - **A17** Remove says what it took away, and Undo what it brought back.
-- **A19 (second part)** No text on the page, in any state of A1 to A17 and A33 to A37 and for every cause of a refused connection, contains a declared id or the words "socket", "port", "input", "output", "level", "consumer" or "click".
+- **A19 (second part)** No text on the page, in any state of A1 to A17 and A33 to A38, contains a declared id or the words "socket" or "click". The texts about connections, and the sentence of every cause of a refused connection, also contain none of "port", "input", "output", "level" and "consumer". Elsewhere these are ordinary words, such as the level picker.
 
 **In Chrome, on the live site, with human controls only** (both phone sizes with touch, 1440 × 900 with a mouse)
 - **A31** The cases of A3, A6 and A8 are played, and A34 in the lesson with the closest parts. The number of taps is compared with the [baseline](../playtest-plan.md).
@@ -181,5 +187,5 @@ No limit ends or refuses anything: on a slower device the marks light later, and
 - **Prerequisites:** PLAY-CONNECT-0, element batch 1 and PLAY-CONNECT-1a are published.
 - **Commits:** the words of the causes; points, drawing and handles with the deletion of the buttons; pictures of sockets; lesson texts. One candidate for review.
 - **Tests, in proportion:** the page classes, the bundle tests and the guards for each commit, chosen by class name and not by file name; one full round on the merged commit, because the bundle's schema loses a field. Then Chrome.
-- **Risk:** room on small screens. A2, A33 and A34 are written before the drawing is built, as tests of the pure placing function with the middles and outlines of every lesson. If A33 or A34 cannot hold at the opening view, the design is changed before anything is drawn.
+- **Risk:** room on small screens. A2, A33, A34 and A38 are written before the drawing is built, as tests of the pure placing function with the middles and outlines of every lesson. If A33, A34 or A38 cannot hold at the opening view, the design is changed before anything is drawn.
 - **Planning gate:** not yet approved; it follows 1a.

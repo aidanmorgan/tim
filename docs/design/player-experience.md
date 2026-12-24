@@ -31,7 +31,7 @@ This document says how a player connects parts, sees what is connected, changes 
 1. A strand starts at any point, whether it gives or takes. The game puts the giving end first when it makes the connection.
 2. **Two taps and one drag are equal.** Tap a point and tap where it should go, or drag from the point and let go there. Nothing needs a drag, a hover or a second hand.
 3. While a strand is in hand, every part with a point that fits shows one lit mark on the part itself, and the other parts fade. Parts stand too close together for points around each of them. The strand runs from its point to the finger or pointer. Power and signals may return to their own part, so that part's fitting points light as well. In a large machine the parts are judged one after the other: a part not judged yet is neither lit nor faded, and can still be chosen.
-4. A press belongs to the nearest lit point, mark or middle of a part within 24 units, and otherwise to the part under it. A press on the middle of a part always means that part. The name of what would be taken shows before the finger is lifted.
+4. The nearest lit point within 24 units takes a press. Without one, the nearest mark or middle of a part within 24 units takes it, and otherwise the part under it. Lit points stand clear of the middles of other parts where there is room. The name of what would be taken shows before the finger is lifted.
 5. Near a lit point or mark the strand snaps to it, and the words "<part>: <point>" stand clear of the finger. Letting go or tapping there connects.
 6. Letting go on, or tapping, a part with one point that fits connects to that point. With more than one, the strand stays in hand and only that part's points are shown, spread as in rule 1.3 and lit, with their names: the player chooses one. A tap on the middle of that part brings the marks of all parts back. The game never chooses between two that fit. Letting go on the starting point or on the starting part itself keeps the strand in hand.
 7. A tap on empty bench, `Escape`, the Cancel button or a cancelled touch puts the strand away; a cancelled touch never connects. While parts are still being judged a tap on empty bench does not, because a mark may be about to appear there. Letting go of a drag over empty bench does not: the strand stays in hand. Putting it away changes nothing, except that legs already laid stay (rule 3.2).
@@ -117,7 +117,7 @@ On the bench, `Tab` and `Shift+Tab` go from part to part, then with `Enter` into
 ## Nothing names a part
 
 - Points, names, directions, kinds and needs come from the declared sockets. The words, colour and shape of a kind come from one table over `WorkshopConnectionDomain`. A test over every value of the enum fails when a kind has no row.
-- Declared names are plain words for what the socket does for the player ("Power in", "Fire", "Set"), at most three words, never an identifier.
+- Declared names are plain words for what the socket does for the player ("Power in", "Fire", "Set"), at most three words, never an identifier. The settings of a part have declared names of the same kind ("Time between pulses"), with their unit.
 - **One rule decides what fits.** Its first part compares two sockets, its second part looks at the machine. The points that light, the refusal at the finger and the commit use both. Suggestions from the inventory use only the first. The engine is asked when a strand is taken in hand and when the machine changes, not on every frame.
 
 What the engine and the package schema must supply:
@@ -127,6 +127,7 @@ What the engine and the package schema must supply:
 | An answer to "this construction, minus these connections, plus these: does it fit, or which cause?", and the same for one socket against many | Rules 2.3, 2.6, 3, 4.2 and 6 | 0 |
 | One value of a closed enum for each cause in rule 6, with the identities of what was refused and what is in the way | A refusal that does not say who is in the way cannot be shown at the finger. The values are in `WorkshopEditRejection`; the [table of causes](../../_bmad-output/implementation-artifacts/spec-play-connect-0.md#the-refusal) says which case gets which | 0 |
 | The connection of each drawn leg, by both sockets | Today the page finds a rope by its two parts, which fails when two ropes run between the same two | 2 |
+| `Label` on `ParameterDescriptor`, written by every package and carried by the bundle | A setting has only a key today, and the page shows it | 1a |
 | `SocketNeed` on `PortDescriptor`: `Optional` or `Required`, written by every package and carried by the bundle | Rule 7 cannot be derived: a gate with one free input still works | 4 |
 
 Connection records, the save format and Undo stay as they are.
