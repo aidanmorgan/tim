@@ -81,6 +81,9 @@ Values below are authored linear/sRGB source colours before lighting and display
 | Generic activation links | `#e8b764` |
 | Gizmo X / Y / Z | coral `#de7058` / green `#62aa78` / blue `#5b9cdb` |
 | Floor / back / side dashed projection outlines | ochre `#a5823b` / blue `#527c98` / terracotta `#a96f5c` |
+| Condition cue: idle / not enough / met | slate `#556573` / ochre `#e8b764` / green `#4aab94` |
+
+**Condition cues.** One colour means one thing on every part that shows a player whether its condition is met: grey, nothing is there; ochre or yellow, something is there but it is not enough; green, the condition is met. Gold must not stand for "met" beside ochre, because the workshop's light makes the two look the same.
 
 <a id="dynamic-part-discovery-and-catalog-palette"></a>
 ### Dynamic Part Discovery & Catalog Palette

@@ -564,7 +564,7 @@ public sealed class ComposableAnimationMappingTests(NativeSceneFixture godot)
         Assert.Equal(101f / 255f, Scalar(emptySamples, plate.Id, 1), 3);
         Assert.Equal(115f / 255f, Scalar(emptySamples, plate.Id, 2), 3);
 
-        // Transition to Loaded (State1) -> Red=247, Green=203, Blue=82
+        // Transition to Loaded (State1) -> Red=74, Green=171, Blue=148
         var baseLoad = Assert.Single(plateReads[1].Presentation.Loads.ToArray());
         var loadedLoads = new[] { baseLoad with { Phase = ContactLoadPhase.Loaded, MeasuredMass = 10f } };
         var loadedPres = new PhysicsPresentationRead(
@@ -576,9 +576,9 @@ public sealed class ComposableAnimationMappingTests(NativeSceneFixture godot)
             plateReads[1].Presentation.Surfaces);
         platePresentation.Accept(Response(plateReads[1] with { Presentation = loadedPres }, 2));
         var loadedSamples = platePresentation.Advance(AnimationTestTime.Seconds(Time(plateReads[1]) + 0.1));
-        Assert.Equal(247f / 255f, Scalar(loadedSamples, plate.Id, 0), 3);
-        Assert.Equal(203f / 255f, Scalar(loadedSamples, plate.Id, 1), 3);
-        Assert.Equal(82f / 255f, Scalar(loadedSamples, plate.Id, 2), 3);
+        Assert.Equal(74f / 255f, Scalar(loadedSamples, plate.Id, 0), 3);
+        Assert.Equal(171f / 255f, Scalar(loadedSamples, plate.Id, 1), 3);
+        Assert.Equal(148f / 255f, Scalar(loadedSamples, plate.Id, 2), 3);
 
         // Transition to Underweight (State2) -> Red=232, Green=183, Blue=100
         var underweightLoads = new[] { baseLoad with { Phase = ContactLoadPhase.Underweight, MeasuredMass = 0.5f } };

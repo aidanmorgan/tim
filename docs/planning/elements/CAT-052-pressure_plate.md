@@ -43,13 +43,13 @@ Placement bounds every collider, so the plate reaches x ±1.255 and z +1.255 at 
 |---|---|---|---|
 | `Visual/Visual_Base` | box 2.2 × 0.2 × 2.2 m, navy `#293954` | solid, collider 0 | nothing |
 | `Visual/Visual_Top` | box 1.8 × 0.1 × 1.8 m, cream `#fff8e9` | solid, collider 1 | nothing |
-| `Visual/Stud_0`–`3` | spheres r 0.055 m, slate, ochre or gold by load phase | solid, colliders 3–6 | nothing (colour bindings only) |
+| `Visual/Stud_0`–`3` | spheres r 0.055 m, slate, ochre or green by load phase | solid, colliders 3–6 | nothing (colour bindings only) |
 | `Visual/Visual_Ring` | torus, radii 0.282 to 0.318 m, ochre `#e8b764` | hollow, collider 7 | nothing |
 | `Visual/Visual_Socket_PowerIn`, `_Supply`, `_ActivationOut` | spheres r 0.075 m, ochre | solid, colliders 2, 8, 9 | nothing |
 
 Selection radius 1.5 (`:12`). Icon `elements/PressurePlate/icon.svg`. At a glance it is the low square slab with a cream top, four corner studs and a centre ring; no other delivered part is a flat square pad.
 
-**Animation (animation graph).** Twelve presentation bindings (`:14–25`): the red, green and blue albedo of each stud take a state value from `CommittedContactLoadPhase` of node `signal`: slate (85, 101, 115)/255 when Empty, ochre (232, 183, 100)/255 when Underweight, gold (247, 203, 82)/255 when Loaded. The change is immediate (Linear, duration 0). They read the committed phase and write nothing back.
+**Animation (animation graph).** Twelve presentation bindings (`:17–28`): the red, green and blue albedo of each stud take a state value from `CommittedContactLoadPhase` of node `signal`: slate (85, 101, 115)/255 when Empty, ochre (232, 183, 100)/255 when Underweight, green (74, 171, 148)/255 when Loaded, by the [condition-cue rule](../../design/visual-and-ux-design.md#colour-system). The change is immediate (Linear, duration 0). They read the committed phase and write nothing back.
 
 **Ports** (`:47–49`), in declared order. There is no activation input.
 
@@ -176,8 +176,8 @@ Map families, for navigation only (D14): ContactImpulse, ElectricalPower, Enviro
 Authority: [CAT-052](../requirements.md#current-cat-052), [todo-265](../requirements.md#todo-265); Story 9.1 adds `tools/e2e/cat-052.test.ts`.
 
 - **Construction (Chrome UI).** Place Pressure plate, Battery and the consumer; Connect battery→plate (`Supply`→`PowerIn`) and plate→consumer; drop or place a Basketball/Bowling ball above the top face with the ordinary placement tools.
-- **Positive.** A body of at least the threshold mass resting directly on the top face closes the contact; studs ease to gold.
-- **Negative / controls.** Rolling off or lifting opens it, and darkens a lamp on `ActivationOut`, on the 12th tick after the last Loaded tick (the 0.1 s release hold; boundaries 11 / 12 / 13; P11, P15); a bounce whose contacts are 11 or fewer ticks apart keeps it steadily closed and lit; a single impact closes the contact for no longer than the 0.1 s release hold (owner decision 8; planned `PressurePlateTests.ASingleImpactClosesTheContactForItsHoldOnly`); the `ActivationOut` level is refused by Counter, Delay and latch inputs; a below-threshold body leaves the studs ochre and the contact open (P11); contact on the side or underside, or a body beside the plate, does not count (P12, P16); no supply → studs gold but consumer off (P11).
+- **Positive.** A body of at least the threshold mass resting directly on the top face closes the contact; the studs turn green.
+- **Negative / controls.** Rolling off or lifting opens it, and darkens a lamp on `ActivationOut`, on the 12th tick after the last Loaded tick (the 0.1 s release hold; boundaries 11 / 12 / 13; P11, P15); a bounce whose contacts are 11 or fewer ticks apart keeps it steadily closed and lit; a single impact closes the contact for no longer than the 0.1 s release hold (owner decision 8; planned `PressurePlateTests.ASingleImpactClosesTheContactForItsHoldOnly`); the `ActivationOut` level is refused by Counter, Delay and latch inputs; a below-threshold body leaves the studs ochre and the contact open (P11); contact on the side or underside, or a body beside the plate, does not count (P12, P16); no supply → studs green but consumer off (P11).
 - **Boundaries.** Exactly-at-threshold mass is Loaded (P18); two light bodies together reach the threshold (P11); a compound or stacked load counts each directly touching body once (P15); thresholds 0.1 and 16 accepted, out-of-range rejected (P14); rotated mounting (P12).
 - **Run/Reset.** Reset gives mass 0, Empty, slate studs, inactive (P11).
 - **Save/Load.** `minimum_mass` round-trips (P13).

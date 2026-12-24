@@ -291,10 +291,10 @@ public sealed class DeclaredPresentationTests(NativeSceneFixture godot)
     }
 
     [Theory]
-    // The Pressure plate shows its load on its studs and the Weight tray on its gauge, whose met load is green.
+    // The Pressure plate shows its load on its studs and the Weight tray on its gauge. A met load is green on both.
     [InlineData("pressure_plate", false, .5f, ContactLoadPhase.Empty, "#556573", "Visual/Stud_0", "Visual/Stud_1", "Visual/Stud_2", "Visual/Stud_3")]
     [InlineData("pressure_plate", true, 2f, ContactLoadPhase.Underweight, "#e8b764", "Visual/Stud_0", "Visual/Stud_1", "Visual/Stud_2", "Visual/Stud_3")]
-    [InlineData("pressure_plate", true, .5f, ContactLoadPhase.Loaded, "#f7cb52", "Visual/Stud_0", "Visual/Stud_1", "Visual/Stud_2", "Visual/Stud_3")]
+    [InlineData("pressure_plate", true, .5f, ContactLoadPhase.Loaded, "#4aab94", "Visual/Stud_0", "Visual/Stud_1", "Visual/Stud_2", "Visual/Stud_3")]
     [InlineData("weight_tray", false, .5f, ContactLoadPhase.Empty, "#556573", "Visual/Gauge")]
     [InlineData("weight_tray", true, 2f, ContactLoadPhase.Underweight, "#e8b764", "Visual/Gauge")]
     [InlineData("weight_tray", true, .5f, ContactLoadPhase.Loaded, "#4aab94", "Visual/Gauge")]
@@ -403,10 +403,10 @@ public sealed class DeclaredPresentationTests(NativeSceneFixture godot)
         var loaded = reads.Last(read => read.Presentation.Loads[0].Phase == ContactLoadPhase.Loaded);
         var presentation = new WorkshopDeclaredPresentation(new CuriousContraptions.Presentation.AnimationServices(), CompiledSceneFixture.Compile(construction), Response(loaded, 1));
         var start = Time(loaded);
-        Assert.Equal(247f / 255f, Scalar(presentation.Advance(AnimationTestTime.Seconds(start)), plate.Id, 0));
-        Assert.Equal(247f / 255f, Scalar(presentation.Advance(AnimationTestTime.Seconds(start + .03125)), plate.Id, 0));
-        Assert.Equal(247f / 255f, Scalar(presentation.Advance(AnimationTestTime.Seconds(start + .0625)), plate.Id, 0));
-        Assert.Equal(247f / 255f, Scalar(presentation.Advance(AnimationTestTime.Seconds(start + .125)), plate.Id, 0));
+        Assert.Equal(74f / 255f, Scalar(presentation.Advance(AnimationTestTime.Seconds(start)), plate.Id, 0));
+        Assert.Equal(74f / 255f, Scalar(presentation.Advance(AnimationTestTime.Seconds(start + .03125)), plate.Id, 0));
+        Assert.Equal(74f / 255f, Scalar(presentation.Advance(AnimationTestTime.Seconds(start + .0625)), plate.Id, 0));
+        Assert.Equal(74f / 255f, Scalar(presentation.Advance(AnimationTestTime.Seconds(start + .125)), plate.Id, 0));
         var resetPresentation = new WorkshopDeclaredPresentation(new CuriousContraptions.Presentation.AnimationServices(), CompiledSceneFixture.Compile(construction), Response(reset, 2) with { Projection = new(2) });
         Assert.Equal(85f / 255f, Scalar(resetPresentation.Advance(AnimationTestTime.Seconds(Time(reset))), plate.Id, 0));
         Assert.Throws<ArgumentException>(() => resetPresentation.Accept(Response(loaded, 3) with { Projection = new(2) }));
