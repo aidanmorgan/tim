@@ -1,3 +1,5 @@
+using CuriousContraptions.Gpu;
+
 namespace CuriousContraptions.Simulation.Rows;
 
 /// <summary>One L6 <c>Solve(view, pass)</c> call: its substep, its pass, and the row and body counts of the island or restitution group
@@ -32,6 +34,8 @@ internal sealed class SolverDiagnostics
     public float ResidualRadians { get; private set; }
     public long CandidatePairs { get; private set; }
     public long ContactsProduced { get; private set; }
+    /// <summary>The tick's hollow pair search work, over its substeps (Hollow SDF Geometry §3).</summary>
+    public HollowSearchWork SurfaceSearch { get; private set; }
     /// <summary>The tick's dynamic-tree leaves reinserted because their margin box left their fat box (ENGINE-SPATIAL-QUERIES D4).</summary>
     public long Reinsertions { get; private set; }
     public long AllocatedBytes { get; private set; }
@@ -93,7 +97,7 @@ internal sealed class SolverDiagnostics
     {
         _solveCount = 0; _shortfallCount = 0; _substep = -1; Substeps = 0;
         ResidualMetres = 0f; ResidualRadians = 0f; CandidatePairs = 0; ContactsProduced = 0; AllocatedBytes = 0;
-        Reinsertions = 0;
+        Reinsertions = 0; SurfaceSearch = default;
         Array.Clear(_visits);
         Array.Clear(_rowEntries); Array.Clear(_rowContacts);
         _open = true;
@@ -144,6 +148,10 @@ internal sealed class SolverDiagnostics
         _rowEntries[(int)kind] += entries;
         _rowContacts[(int)kind] += delivered;
     }
+
+    /// <summary>Adds one L3 pass's hollow surface search work.</summary>
+    public void RecordSurfaceSearch(HollowSearchWork before, HollowSearchWork after) =>
+        SurfaceSearch = new(SurfaceSearch.Points + after.Points - before.Points, SurfaceSearch.Descents + after.Descents - before.Descents);
 
     /// <summary>Counts one dynamic-tree reinsertion.</summary>
     public void RecordReinsertion() => Reinsertions++;

@@ -54,25 +54,44 @@ public sealed class HollowBoundsTests
         }
     }
 
+    /// <summary>An arc's box holds all of its material and no more. A box that cuts material lets parts pass through it; a box of the
+    /// whole revolution pairs the arc with everything in its empty quadrants (2.2 m too far on two sides for a quarter turn). The
+    /// 10 mm allowance covers the sampled extremes' error, under 2 mm at these steps. A 270° arc is no admitted collider, but its
+    /// bounds follow the same rule.</summary>
     [Theory]
     [InlineData(.5f)]
+    [InlineData(MathF.PI / 4f)]
+    [InlineData(MathF.PI / 2f)]
     [InlineData(MathF.PI)]
-    public void PartialTorusBoundsContainEndpointsAndInteriorExtrema(float sweep)
+    [InlineData(1.5f * MathF.PI)]
+    [InlineData(ColliderDeclaration.FullSweep)]
+    public void ArcBoundsHoldTheMaterialAndNothingBeyondIt(float sweep)
     {
-        var turn = Quaternion.CreateFromYawPitchRoll(.37f, .19f, -.42f);
-        var solid = new HollowSolid(ColliderShapeKind.Torus, new(32, 3, -32),
-            Vector3.Transform(Vector3.UnitX, turn), Vector3.Transform(Vector3.UnitY, turn),
-            Vector3.Transform(Vector3.UnitZ, turn), 2f, .1f, .2f, sweep);
-        // Endpoints plus a full deterministic arc traversal include interior extrema.
-        for (var arc = 0; arc <= 64; arc++)
-            for (var profile = 0; profile < 16; profile++)
-            {
-                var angle = sweep * arc / 64f;
-                var phase = MathF.Tau * profile / 16f;
-                var radial = MathF.Cos(angle) * solid.X + MathF.Sin(angle) * solid.Z;
-                AssertEnclosed(solid, solid.Position + (solid.Radius + solid.LaneY * MathF.Cos(phase)) * radial
-                    + solid.LaneY * MathF.Sin(phase) * solid.Y);
-            }
+        foreach (var turn in new[] { Quaternion.Identity, Quaternion.CreateFromAxisAngle(Vector3.UnitX, MathF.PI / 2f),
+            Quaternion.CreateFromAxisAngle(Vector3.UnitY, 2.5f), Quaternion.CreateFromYawPitchRoll(.37f, .19f, -.42f) })
+        {
+            var solid = new HollowSolid(ColliderShapeKind.Torus, new(32, 3, -32),
+                Vector3.Transform(Vector3.UnitX, turn), Vector3.Transform(Vector3.UnitY, turn),
+                Vector3.Transform(Vector3.UnitZ, turn), 2f, .1f, .2f, sweep);
+            var low = new Vector3(float.PositiveInfinity);
+            var high = new Vector3(float.NegativeInfinity);
+            // Endpoints plus a full deterministic arc traversal include interior extrema.
+            for (var arc = 0; arc <= 256; arc++)
+                for (var profile = 0; profile < 64; profile++)
+                {
+                    var angle = sweep * arc / 256f;
+                    var phase = MathF.Tau * profile / 64f;
+                    var radial = MathF.Cos(angle) * solid.X + MathF.Sin(angle) * solid.Z;
+                    var point = solid.Position + (solid.Radius + solid.LaneY * MathF.Cos(phase)) * radial
+                        + solid.LaneY * MathF.Sin(phase) * solid.Y;
+                    AssertEnclosed(solid, point);
+                    low = Vector3.Min(low, point);
+                    high = Vector3.Max(high, point);
+                }
+            solid.Bounds(out var min, out var max);
+            var spare = Vector3.Max(low - min, max - high);
+            Assert.True(MathF.Max(spare.X, MathF.Max(spare.Y, spare.Z)) < .01f, $"sweep {sweep}, turn {turn}: {spare} beyond the material");
+        }
     }
 
     private static void CheckPair(HollowSolid a, HollowSolid b, float gap)

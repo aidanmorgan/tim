@@ -278,11 +278,18 @@ internal sealed class SpatialIndex(SolverDiagnostics diagnostics)
 
     private static (int, int) BodyPair(int a, int b) => a < b ? (a, b) : (b, a);
 
-    /// <summary>Collider <paramref name="slot"/>'s sample reach at its current extent, stored and returned.</summary>
-    private float RefreshSampleReach(int slot, SimCollider collider) =>
-        _sampleReach[slot] = _sampleScaled[slot] > 0f
+    /// <summary>Collider <paramref name="slot"/>'s sample reach at its current extent and tight box, stored and returned: the declared
+    /// reach from its centre, plus the centre's distance from the box (an arc's centre lies outside its material's box).</summary>
+    private float RefreshSampleReach(int slot, SimCollider collider)
+    {
+        var declared = _sampleScaled[slot] > 0f
             ? MathF.Max(_sampleFixed[slot], _sampleScaled[slot] * WorkshopCollisionKernels.ColliderExtent(collider))
             : _sampleFixed[slot];
+        if (!(declared > 0f)) return _sampleReach[slot] = 0f;
+        var centre = WorkshopCollisionKernels.Partner(collider).Position;
+        var outside = Vector3.Max(Vector3.Max(_min[slot] - centre, centre - _max[slot]), Vector3.Zero).Length();
+        return _sampleReach[slot] = declared + outside;
+    }
 
     private void RebuildStatic()
     {

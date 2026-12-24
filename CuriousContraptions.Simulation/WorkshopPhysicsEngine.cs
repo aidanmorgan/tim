@@ -848,6 +848,7 @@ internal sealed partial class WorkshopPhysicsEngine
     {
         _contacts.Clear();
         _manifolds.Clear();
+        var searched = HollowContactQuery.SearchWork;
         foreach (var pair in _candidatePairs)
         {
             var colA = pair.ColA;
@@ -867,6 +868,7 @@ internal sealed partial class WorkshopPhysicsEngine
             WorkshopCollisionKernels.AdvanceSpeculativeSphereContact(colA, colB, margin, dt, _contacts, first, _probeCollider, _probeContacts);
             AddOwnedManifolds(first);
         }
+        RowDiagnostics.RecordSurfaceSearch(searched, HollowContactQuery.SearchWork);
 
         WorkshopCollisionKernels.RemoveInternalFeatures(_manifolds, _contacts);
         WorkshopCollisionKernels.GroupRigidSupports(_manifolds, _contacts, _manifoldPool);
