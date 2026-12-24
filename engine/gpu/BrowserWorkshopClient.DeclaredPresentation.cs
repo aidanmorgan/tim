@@ -51,13 +51,13 @@ public sealed partial class BrowserWorkshopClient
         while (samples.Count > 2 && samples[2].AppliedAt.Value <= now.Lower - WorkshopPoseHistory.StaleNanoseconds) samples.RemoveAt(1);
     }
 
-    /// <summary>Each installed link's newest geometry that is not later than the frame's time or the physics time shown with it, or its
-    /// installation's endpoint while there is none.</summary>
+    /// <summary>Each installed link's newest geometry that is not later than the physics time shown with it, or its installation's
+    /// endpoint while there is none.</summary>
     public IReadOnlyList<MechanicalLinkGeometry> MechanicalFrames(WorkshopPresentationSample physical)
     {
         _mechanicalFrame.Clear();
         if (_schedule is not { } active) return _mechanicalFrame;
-        bool Shown(MechanicalLinkSample sample) => sample.AppliedAt.Value <= _frameMaster.Value &&
+        bool Shown(MechanicalLinkSample sample) =>
             new PhysicalTime(checked(sample.Geometry.Tick.Value * active.Settings.PhysicalStepsPerCommit)) <= physical.SimulationTime.Time;
         foreach (var samples in _mechanicalSamples.Values)
         {

@@ -602,6 +602,7 @@ public static partial class WorkshopWireFlatBuffers
         Wire.WorkshopResponse.AddMasterGeneration(builder, response.MasterGeneration.Value);
         Wire.WorkshopResponse.AddCadence(builder, response.Cadence.Value);
         Wire.WorkshopResponse.AddProjection(builder, response.Projection.Value);
+        Wire.WorkshopResponse.AddLostTime(builder, response.Lost.Nanoseconds);
         Wire.WorkshopResponse.AddSession(builder, session);
         if (read.Capture is { } capture)
             Wire.WorkshopResponse.AddCapture(builder, ClockStamp.CreateClockStamp(builder, capture.Time.Value, capture.Uncertainty.Value, (byte)capture.Domain));
@@ -654,7 +655,8 @@ public static partial class WorkshopWireFlatBuffers
             : null;
         var response = new WorkshopResponse(sequence, kind, result, phase, read, session,
             publication, new CadenceRevision(fb.Cadence), master, new ProjectionEpoch(fb.Projection),
-            new PulseOrdinal(tick.Value), memory, scene is { } construction ? DecodeCompiledScene(construction) : null);
+            new PulseOrdinal(tick.Value), memory, scene is { } construction ? DecodeCompiledScene(construction) : null,
+            new LostTime(fb.LostTime));
         WorkshopMessages.ValidateScheduleIdentity(response);
         if (response.Scene is { } ownerConstruction) WorkshopMessages.ValidatePresentationOwners(read, ownerConstruction);
         ValidateMemory(response);

@@ -132,7 +132,48 @@ deferred: []
 
 ## Fault 1d: one pause ends a Run
 
-**Fix.** Designed separately with the coordinator before any code.
+**Cause.** Two rules made a late simulation visible in the worst way.
+
+- A run stopped with "Capacity" as soon as it was more than 100 ms late: after one long pause of the device, or on a device too slow for the machine.
+- The page drew the bodies 16.7 ms behind the master clock and only once a later read existed. While the simulation was later than that, the bodies stood still, and the ropes, taken from the newest read, moved on without them. The bodies then jumped.
+
+**Fix.** The rule is in the design, `worker-transport-and-lifecycle.md` section 5, "A slow run is never stopped for being slow".
+
+- A run that is more than 100 ms late gives time up until 33 ms are left. The loop judges this before each tick. No tick is skipped.
+- The total that a run has lost travels with every response, as the new field `lost_time` of the one schema file. It belongs to one installation and starts at zero there.
+- One rule, `WorkshopProjection.ShownTime`, says which moment to show. The page's pose history and the Animation worker both use it. A late picture shows the newest tick there is, and never goes back.
+- Ropes and the clock on screen come from the read that the bodies are drawn from.
+- A quiet line tells the player that the run is slow (`WorkshopSpeedWatch`).
+
+**Deleted.** The debt stop: `StopForDebt`, `ExceedsPhysicalDebt`, `CCGPU_DEBT_FAULT`, its diagnostic and its wire member; the browser tools' `DebtFault` signal and count; the pose history's wait for a later read. Design text: "`> 100 ms` simulation debt halts with `Capacity`" in section 5, "`100 ms` debt stop" in `performance-and-qualification.md`, the mention of `StopForDebt` in section 2, and in `requirements.md` "enter an explicit observable overload/pause state when the declared capacity is exceeded". "Capacity" is still reported for a refused allocation.
+
+**Tests.** Seen failing first: the late simulation at 45 and 90 ms ("the picture stood at 0"). The others were written with the fix. `WorkshopSlowRunTests` runs the production loop, the page's client and the Animation worker's evaluation on one clock, with a Weight on a rope beside a Motor that turns a belt.
+
+| Row | Proof |
+| :-- | :-- |
+| At a steady 80, 50 and 30 % of the speed the run goes on at that speed. In every frame the rope ends at its Weight, belt and declared parts are within one pulse of the bodies, nothing goes back or stands while ticks arrive, and no step is larger than the ticks that arrived | `ADeviceThatReachesPartOfTheSpeedRunsSteadilyAtThatSpeed` |
+| The same with every tick 20, 45 and 90 ms late, and nothing is lost | `APictureOfALateSimulationMovesWithEveryNewTick` |
+| 10 % of the speed for 30 s reaches the same positions as full speed (within 0.1 mm) and shows the line without a flicker | `AVerySlowDeviceReachesTheSameResultAndSaysThatItIsSlow` |
+| One pause of 500 to 1,000 ms that ends anywhere between two frames, and two in close succession, are followed by a calm run at full speed. A new total comes with its read, so this covers frames before and after it | `ALongPauseIsFollowedByACalmRunAtFullSpeed` |
+| Pauses of 20 to 90 ms again and again lose nothing | `ShortPausesAgainAndAgainStayCalmAndLoseNothing`, `WorkshopTickLoopTests` |
+| A Pause on its way while time is lost is accepted and holds the picture; Resume starts from nothing lost | `PauseAndResumeAfterLostTimeKeepTheMoment` |
+| Pause, Step, Reset and a minute without a frame neither show the line nor leave it standing, and a changing speed does not make it flicker | `TheSlowLineFollowsOnlyARunThatIsSeen`, `ASpeedThatChangesFromSecondToSecondDoesNotMakeTheSlowLineFlicker` |
+| The line is inside a page of 412 × 915, with letters at their full size, and goes with a Pause | `PalettePlacementTests.TheSlowLineFitsAPhoneAndGoesWithAPause` |
+| Lost time travels on the wire; a negative total, or one without a run, is refused | `WireConformanceTests.LostTimeTravelsOnlyWithTheRunItBelongsTo` |
+
+**Open limit: belts and declared parts after a pause.** This is not a pass. They are evaluated in the Animation worker at its own pulse, so while a run makes good a pause they are further behind the bodies than one pulse. Measured natively over pauses of 50, 200 and 1,000 ms, ticks that cost 1, 4 and 7 ms, and frames 1, 5, 10 and 16 ms after the pulse (`BeltsAndDeclaredPartsAreBackWithTheBodiesSoonAfterAPause` writes the numbers):
+
+| Pause | Belt, worst | Declared part, worst | More than one pulse behind |
+| :-- | :-- | :-- | :-- |
+| 50 ms | 53 ms | 37 ms | at most 2 frames in a row |
+| 200 ms | 36 ms | 19 ms | at most 2 frames in a row |
+| 1,000 ms | 36 ms | 19 ms | at most 2 frames in a row |
+
+Both are back within one pulse at most three pulses (50 ms) after the simulation has caught up, and neither goes back. A belt is never ahead of its wheels. A declared part can be up to one pulse ahead, because the page draws bodies one display delay late and declared parts without it; that was so before.
+
+What a player could see of it: on parts that stand still, only the turning of the belt's marks or a lamp is late, for a frame or two. A belt whose ends move is the visible case: its end can stand off its wheel for that long. ENGINE-ONE-TICK removes the limit (see `deferred-work.md`).
+
+**What a player sees.** A machine that is too much for the device runs slowly and smoothly to its end, with a quiet line that says so, where it used to freeze, jump and stop with "Capacity". After a pause of the device the run goes on. Not tried in a browser yet, and not on a phone.
 
 ## Deferred to the lesson lane: a refused placement says nothing
 

@@ -298,15 +298,17 @@ public sealed class WorkshopWireTests
     }
 
     [Fact]
-    public void PhysicalDebtUsesUnclampedMasterElapsedAndStrictHundredMillisecondBoundary()
+    public void ARunLosesTimeOnlyBeyondAHundredMillisecondsOfLateness()
     {
-        var schedule = SharedSchedule();
-        Assert.False(schedule.ExceedsPhysicalDebt(new(0), new(150_000_000)));
-        Assert.True(schedule.ExceedsPhysicalDebt(new(0), new(150_000_001)));
-        Assert.Equal(new SimulationTick(3600), schedule.World.DueTick(schedule.Settings, new(31_050_000_000)));
-        Assert.True(schedule.ExceedsPhysicalDebt(new(3599), new(31_050_000_000)));
-        Assert.False((schedule with { World = schedule.World with { Playback = WorldPlayback.Paused } })
-            .ExceedsPhysicalDebt(new(0), new(31_050_000_000)));
+        // The run began at 50 ms.
+        var (world, settings) = (SharedSchedule().World, SharedSchedule().Settings);
+        Assert.Equal(default, world.LostAfter(settings, new(0), new(150_000_000), default));
+        var lost = world.LostAfter(settings, new(0), new(150_000_001), default);
+        Assert.True(lost.Nanoseconds > 0);
+        // Judged again at once, nothing more is lost, and the run is still a little late: it goes on from work that is due.
+        Assert.Equal(lost, world.LostAfter(settings, new(0), new(150_000_001), lost));
+        Assert.True(world.DueTick(settings, world.Counted(new(150_000_001), lost)).Value > 0);
+        Assert.Equal(default, (world with { Playback = WorldPlayback.Paused }).LostAfter(settings, new(0), new(31_050_000_000), default));
     }
 
     [Theory]

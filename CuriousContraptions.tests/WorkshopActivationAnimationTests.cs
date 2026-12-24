@@ -631,6 +631,7 @@ public sealed class WorkshopActivationAnimationTests
         public WorkshopResponse LatestWorkerRead => _world.Latest;
         public IWorkshopDeclaredPresentation Presentation => _world.Presentation!;
         public WorkshopSchedule Schedule => _installed!.Value;
+        public IWorkshopScheduleInstallation Installation => _world.Installation;
         public List<ChannelControl> Controls { get; } = [];
         public bool HoldPreparation { get; set; }
         private TaskCompletionSource? _heldEgress;
@@ -821,6 +822,14 @@ public sealed class WorkshopActivationAnimationTests
             return _world.Committed;
         }
 
+        /// <summary>Commits one tick at the worker clock's present time, however late that is, and delivers its read.</summary>
+        public async Task CommitNow()
+        {
+            _world.ClockHeld = true;
+            try { await Advance(1); }
+            finally { _world.ClockHeld = false; }
+        }
+
         private void ObserveWorkerTime() => AdvanceBrowserClockTo(WorkerNow());
 
         public void AdvanceBrowserClockTo(MonotonicNanoseconds target)
@@ -890,10 +899,12 @@ public sealed class WorkshopActivationAnimationTests
             return Control with { Target = target, World = Client.Epoch, Generation = Schedule.World.Epoch.Value,
                 Property = WorkshopDeclaredPresentation.Property(declaration.Property), From = declaration.From, To = declaration.To };
         }
-        public void Output(ChannelControl control, AnimationOutputKind kind, ulong ordinal = 1, CadenceRevision? cadence = null)
+        public void Output(ChannelControl control, AnimationOutputKind kind, ulong ordinal = 1, CadenceRevision? cadence = null,
+            MasterTimeNanoseconds appliedAt = default)
         {
             _event = WorkshopActivationAnimationTests.Output(control, cadence ?? Schedule.Revision, kind,
                 kind is AnimationOutputKind.Acknowledgement or AnimationOutputKind.Rejected ? control.Sequence : ordinal);
+            BinaryPrimitives.WriteInt64LittleEndian(_event.AsSpan(WorkshopAnimationWire.OutputAppliedAtOffset), appliedAt.Value);
             _animationOutput();
         }
         public void CompletePreparation()

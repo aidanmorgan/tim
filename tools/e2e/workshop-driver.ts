@@ -53,7 +53,6 @@ export { SessionFault };
 // The console signals the driver reports as `E2E_OBSERVED <signal> <record>` lines, which tools/E2eRunner counts per file
 // (TapResult's ObservedSignal names). A record matches the first entry whose test it passes.
 const ObservedSignals: readonly { name: string; matches: (text: string) => boolean }[] = [
-    { name: 'DebtFault', matches: text => text.startsWith('CCGPU_DEBT_FAULT') },
     { name: 'ClockRecalibrated', matches: text => text.startsWith('CCGPU_CLOCK_RECALIBRATED ') },
     { name: 'ClockReplyRejected', matches: text => text.startsWith('CCGPU_CLOCK_REPLY_REJECTED ') },
     { name: 'ClockRenewedLate', matches: text => text.startsWith('CCGPU_CLOCK_RENEWED_LATE ') },
@@ -361,8 +360,6 @@ export class WorkshopDriver {
     /** Typed CCGPU_CLOCK_RENEWED_LATE records: a stalled requester's lapse renewed by a consistent exchange (R2-F1).
      *  Counted and reported at close, never a failure. */
     readonly clockLateRenewals: string[] = [];
-    /** Every CCGPU_DEBT_FAULT record (simulation debt beyond the 100 ms bound stopped the world): a session fault at close. */
-    readonly debtFaults: string[] = [];
     /** The last console lines other than per-read CCGPU records, for a diagnosable readiness failure. */
     private readonly recentConsole: string[] = [];
     private readonly allowClockRecalibrations: boolean;
@@ -417,7 +414,6 @@ export class WorkshopDriver {
         if (signal) console.log(`E2E_OBSERVED ${signal.name} ${text.slice(0, 300)}`);
         if (text.startsWith('CCGPU_CLOCK_RECALIBRATED ')) this.clockRecalibrations.push(text);
         if (text.startsWith('CCGPU_CLOCK_REPLY_REJECTED ')) this.clockReplyRejections.push(text);
-        if (text.startsWith('CCGPU_DEBT_FAULT')) this.debtFaults.push(text);
         if (text.startsWith('CCGPU_CLOCK_DERIVATION ')) this.clockDerivations.push(text);
         if (text.startsWith('CCGPU_CLOCK_RENEWED_LATE ')) this.clockLateRenewals.push(text);
         if (text.startsWith(ACK_PREFIX)) {
@@ -479,10 +475,9 @@ export class WorkshopDriver {
         if (this.clockLateRenewals.length > 0)
             console.log(`Session clock late renewals (reported, not a failure): ${this.clockLateRenewals.length}; first: ` +
                 this.clockLateRenewals[0].slice(0, 400));
-        // Session faults: a debt fault, a malformed clock reply and (unless the probe allows them) a recalibration each fail the
+        // Session faults: a malformed clock reply and (unless the probe allows them) a recalibration each fail the
         // suite, except the one fault a test declared through closeExpecting, which must then have occurred.
         findings.push(...sessionFaultFindings(new Map<SessionFault, string[]>([
-            [SessionFault.DebtFault, this.debtFaults],
             [SessionFault.ClockRecalibration, this.allowClockRecalibrations ? [] : this.clockRecalibrations],
             [SessionFault.ClockReplyRejected, this.clockReplyRejections],
         ]), expected));

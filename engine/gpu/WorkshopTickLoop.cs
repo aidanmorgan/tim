@@ -8,7 +8,8 @@ namespace CuriousContraptions.Gpu;
 /// <see cref="TicksPerTurn"/> whole ticks per scheduler turn and then yields for controls. Since Story 9.4b the
 /// worker is no longer the clock master's thread, so the bound protects command and receipt latency, not probe
 /// stamping. The yield is an immediate macrotask (no 4 ms timer clamp), so catch-up keeps whole-tick throughput:
-/// a worker that can execute a tick faster than its period catches up after a hiccup without a debt fault.
+/// a worker that can execute a tick faster than its period catches up after a hiccup. A run is never stopped for being
+/// slow: beyond a bounded lateness it gives the time up and goes on, slower, with every tick.
 /// </summary>
 public static class WorkshopTickLoop
 {
@@ -24,7 +25,7 @@ public static class WorkshopTickLoop
         while (host.Owns)
         {
             if (host.Blocked) { batch = 0; await host.AwaitWork(); continue; }
-            if (host.DebtExceeded) { await host.StopForDebt(); return; }
+            host.DropLateTime();
             if (host.AtRunLimit) { await host.CompleteRun(); return; }
             if (host.CaughtUp) { batch = 0; await host.AwaitWork(); continue; }
             var attempt = await host.Advance();
@@ -110,7 +111,7 @@ internal sealed class WorkshopRunTick : IWorkshopRunTick
     {
         var failure = _publicationFailure = new(cause);
         TakeOwnership();
-        simulation.StopSimulation(WorkshopRejection.Transport);
+        simulation.StopForTransport();
         simulation.Diagnostics.Fault(FaultSite.RunLoop, cause);
         retire(failure);
     }

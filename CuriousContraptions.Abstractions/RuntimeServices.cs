@@ -97,7 +97,8 @@ public interface IWorkshopSimulation : IAsyncDisposable
     ValueTask<WorkshopCommandResult> StepOnce();
     ValueTask<WorkshopCommandResult> Reset();
     WorkshopCommandResult CancelPending();
-    void StopSimulation(WorkshopRejection reason);
+    /// <summary>The connection to the page is gone: the run cannot go on. Nothing else stops it from outside.</summary>
+    void StopForTransport();
     ValueTask CompleteRun();
 }
 

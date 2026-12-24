@@ -106,8 +106,6 @@ public static partial class WorkshopWireFlatBuffers
                 offset = EncodeDerivationDiagnostic(b, d); break;
             case AnimationDeferralDiagnostic d:
                 kind = W.ObservationPayload.Deferral; offset = W.DeferralObservation.CreateDeferralObservation(b, (uint)d.Cause, d.Count).Value; break;
-            case WorkshopDebtDiagnostic d:
-                kind = W.ObservationPayload.Debt; offset = W.DebtObservation.CreateDebtObservation(b, d.CommittedTick.Value).Value; break;
             case WorkshopTickFailureDiagnostic d:
                 kind = W.ObservationPayload.TickFailure; offset = W.TickFailureObservation.CreateTickFailureObservation(b,
                     (uint)d.Result.Outcome, (uint)d.Result.Reason, (uint)d.Fault).Value; break;
@@ -146,8 +144,6 @@ public static partial class WorkshopWireFlatBuffers
                 return DecodeDerivationDiagnostic(value.Derivation!.Value);
             case W.ObservationPayload.Deferral:
                 var deferred = value.Deferral!.Value; return new AnimationDeferralDiagnostic(ObservationEnum<AnimationDeferralCause>(deferred.Cause), deferred.Count);
-            case W.ObservationPayload.Debt:
-                var debt = value.Debt!.Value; return new WorkshopDebtDiagnostic(new(debt.Tick));
             case W.ObservationPayload.TickFailure:
                 var failed = value.TickFailure!.Value; return new WorkshopTickFailureDiagnostic(
                     new(ObservationEnum<WorkshopCommandOutcome>(failed.Outcome), ObservationEnum<WorkshopRejection>(failed.Reason)), ObservationEnum<WorkshopRejection>(failed.Fault));
@@ -182,8 +178,6 @@ public static partial class WorkshopWireFlatBuffers
             case ClockWideOffsetDiagnostic d: ValidateDiagnostic(d); break;
             case ClockDerivationDiagnostic d: ValidateDiagnostic(d); break;
             case AnimationDeferralDiagnostic d: ValidateDiagnostic(d); break;
-            // A debt stop carries only its committed tick, which every value admits.
-            case WorkshopDebtDiagnostic: break;
             case WorkshopTickFailureDiagnostic d: ValidateDiagnostic(d); break;
             case WorkshopTransferDiagnostic d: ValidateDiagnostic(d); break;
             case WorkshopCaptureDiagnostic d: ValidateDiagnostic(d); break;
@@ -207,7 +201,6 @@ public static partial class WorkshopWireFlatBuffers
             case W.ObservationPayload.WideOffset: W.DiagnosticObservation.AddWideOffset(b, new Offset<W.WideOffsetObservation>(offset)); break;
             case W.ObservationPayload.Derivation: W.DiagnosticObservation.AddDerivation(b, new Offset<W.DerivationObservation>(offset)); break;
             case W.ObservationPayload.Deferral: W.DiagnosticObservation.AddDeferral(b, new Offset<W.DeferralObservation>(offset)); break;
-            case W.ObservationPayload.Debt: W.DiagnosticObservation.AddDebt(b, new Offset<W.DebtObservation>(offset)); break;
             case W.ObservationPayload.TickFailure: W.DiagnosticObservation.AddTickFailure(b, new Offset<W.TickFailureObservation>(offset)); break;
             case W.ObservationPayload.Transfer: W.DiagnosticObservation.AddTransfer(b, new Offset<W.TransferObservation>(offset)); break;
             case W.ObservationPayload.Capture: W.DiagnosticObservation.AddCapture(b, new Offset<W.CaptureObservation>(offset)); break;
@@ -279,7 +272,6 @@ public static partial class WorkshopWireFlatBuffers
             value.WideOffset.HasValue != (value.Kind == W.ObservationPayload.WideOffset) ||
             value.Derivation.HasValue != (value.Kind == W.ObservationPayload.Derivation) ||
             value.Deferral.HasValue != (value.Kind == W.ObservationPayload.Deferral) ||
-            value.Debt.HasValue != (value.Kind == W.ObservationPayload.Debt) ||
             value.TickFailure.HasValue != (value.Kind == W.ObservationPayload.TickFailure) ||
             value.Transfer.HasValue != (value.Kind == W.ObservationPayload.Transfer) ||
             value.Capture.HasValue != (value.Kind == W.ObservationPayload.Capture))

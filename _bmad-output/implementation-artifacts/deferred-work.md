@@ -1006,6 +1006,23 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **destination:** a later slice for editing comfort; the coordinator chooses it.
 - **status:** open.
 
+### ENGINE-ONE-TICK: one master tick, one snapshot per tick, and a page that paces itself (play faults, 24 December 2026)
+
+- **source_spec:** `_bmad-output/implementation-artifacts/spec-play-faults-1.md` (Fault 1d, open limit).
+- **aim:** the owner asks for no separate clocks but one master tick clock, better buffering, and performance on highly complicated machines. The tick number is the only time that workers share, so no picture depends on a clock agreed between workers.
+- **evidence:** the workers share lock-free rings, but also wall time, and that is the coupling that still causes timing faults. Bodies are drawn from the page's pose history, belts and declared parts from the worker's own pulse. After a pause a belt was up to 53 ms and a declared part up to 37 ms behind the bodies (numbers in the contract). A belt whose ends move then stands off its wheels for up to two frames.
+- **the design text comes first:** `docs/design/worker-transport-and-lifecycle.md` sections 1, 5, 6 and 7, `architecture-and-isolation.md` and `animation-and-rendering.md`. The coordinator's design (24 December 2026):
+  1. **Master tick.** Only Simulation decides when a tick happens, paced by its own local monotonic clock. A tick number and the run epoch are the only time that crosses a worker: no nanosecond stamps, mappings, probes or renewals between workers.
+  2. **One snapshot per tick in the ring.** The pose ring's slot grows to everything that a frame needs of a tick: poses and velocities, connection state, declared channels' values, run clock, completion and lost time, and the range of the event ring up to that tick. One sequence-locked slot, written once, read whole. The ring keeps N slots, not two: with two the writer must wait or the reader tears. Its depth follows from the delay, the tick rate and the catch-up burst, as section 6 derives it.
+  3. **The page paces itself.** It keeps a playhead in ticks, advanced by its own frame time and held a small delay behind the newest tick. A rate change of a few per cent, not a jump, corrects it towards that distance. It interpolates between two slots and holds the last one if none is newer; after a long gap it jumps once. The delay adapts to the measured irregularity of arriving ticks, within limits, so that a phone gets a longer one and a fast computer a short one.
+  4. **Everything of a frame comes from that one read:** bodies, belts, ropes, lamps, gauges, clock.
+  5. **Deletions, forward only:** `clock-master.ts`, `clock-ring.ts`, the derivation and mapping classes, their codecs and schema records, the start's clock qualification, the renewals and their tests. This also removes the start condition that shuts phones out. To be verified first: that only the page, the Animation worker and Simulation's schedule use them, that commands already use ticks, and that there is no sound yet. If a user is left, the start must not wait for it. Future sound takes ticks and the page's playhead.
+  6. **Animation worker.** If only event pulses and easing remain after 4, the page evaluates them from tick numbers, and the worker goes with its .NET runtime. If the page's frame time on a slow device forbids that, the worker stays and reads the same slot. Decided by measuring.
+  7. **Large machines.** Measured before and after, on the 34-part machine and on one of about 150 parts, in Chrome, at normal speed and with the processor slowed six times: tick time, page frame time, bytes copied per tick, start time, memory. The slot is written straight from the solver's columns, without composing and a second copy, if the threads build allows it today. Sleeping bodies are marked unchanged, so that the page skips them. No allocation per frame. The largest remaining cost is named for the performance stories.
+- **tests:** irregular, late and burst arrivals; any clock offset or drift between the workers, which must make no difference at all; 10 to 100 % speed; screens of 30, 60 and 120 Hz.
+- **owner and order:** the play-faults lane, its next slice, not before this slice's three open commits (pause rule, declared parts, box and ring) are in. The lane then first gives the coordinator its plan and what it would do differently.
+- **status:** open.
+
 ### Part animation, hint and goal channels keep only their newest sample (drag clock hotfix, 24 December 2026)
 
 - **source_spec:** `_bmad-output/implementation-artifacts/spec-drag-clock-hotfix.md` (known limits).

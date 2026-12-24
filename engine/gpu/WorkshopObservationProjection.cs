@@ -495,11 +495,6 @@ internal static class WorkshopObservationProjection
         value.SetProperty("fault", WorkshopObservationProjection.EnumValue(record.Fault));
     }
 
-    private static void ProjectDiagnostic<T>(ref T value, WorkshopDebtDiagnostic record) where T : IWorkshopObservationObject<T>
-    {
-        value.SetProperty("tick", Exact(record.CommittedTick.Value));
-    }
-
     private static void ProjectDiagnostic<T>(ref T value, AnimationDeferralDiagnostic record) where T : IWorkshopObservationObject<T>
     {
         value.SetProperty("cause", WorkshopObservationProjection.EnumValue(record.Cause));
@@ -615,9 +610,6 @@ internal static class WorkshopObservationProjection
                 ProjectDiagnostic(ref value, record);
                 break;
             case AnimationDeferralDiagnostic record:
-                ProjectDiagnostic(ref value, record);
-                break;
-            case WorkshopDebtDiagnostic record:
                 ProjectDiagnostic(ref value, record);
                 break;
             case WorkshopTickFailureDiagnostic record:

@@ -339,9 +339,11 @@ public static class WorkshopMessages
 
     internal static void ValidateScheduleIdentity(WorkshopResponse response)
     {
+        response.Lost.Validate();
         if (response.Read.Epoch.Value == 0)
         {
-            if (response.Cadence.Value != 0 || response.Projection.Value != 0 || response.MasterGeneration.Value != 0 || response.SourcePulse.Value != 0)
+            if (response.Cadence.Value != 0 || response.Projection.Value != 0 || response.MasterGeneration.Value != 0 || response.SourcePulse.Value != 0 ||
+                response.Lost != default)
                 throw new ArgumentException("Uninstalled response contains a schedule identity.");
         }
         else if (response.Cadence.Value == 0 || response.Projection.Value == 0 || response.MasterGeneration.Value == 0 ||

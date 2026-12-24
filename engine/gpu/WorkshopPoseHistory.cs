@@ -127,7 +127,8 @@ public sealed class WorkshopPoseHistory : IWorkshopPoseHistory
             {
                 if (response.Read.Tick.Value < previous.Response.Read.Tick.Value ||
                     response.Read.Revision.Value < previous.Response.Read.Revision.Value ||
-                    response.Read.PhysicalRevision.Value < previous.Response.Read.PhysicalRevision.Value)
+                    response.Read.PhysicalRevision.Value < previous.Response.Read.PhysicalRevision.Value ||
+                    response.Lost.Nanoseconds < previous.Response.Lost.Nanoseconds)
                     throw new ArgumentException("Physical history cannot regress.");
                 if (response.Read.Bodies.Count != previous.Response.Read.Bodies.Count)
                     throw new ArgumentException("Body population change requires a committed discontinuity.");
@@ -213,7 +214,8 @@ public sealed class WorkshopPoseHistory : IWorkshopPoseHistory
             _simulationTime = TickTime(endpoint.Tick);
             Quality = PresentationQuality.Terminal;
             if (wall is { } mappedWall) _displayWall = mappedWall.Value;
-            sample = new(Pose(endpoint), wall, new(_simulationTime), Quality, Captures: endpoint.Captures, FeedbackCapture: endpoint.Capture, Activations: endpoint.Activations, Timers: endpoint.Timers, IntegrityObservers: endpoint.IntegrityObservers);
+            sample = new(Pose(endpoint), wall, new(_simulationTime), Quality, Captures: endpoint.Captures, FeedbackCapture: endpoint.Capture, Activations: endpoint.Activations, Timers: endpoint.Timers, IntegrityObservers: endpoint.IntegrityObservers,
+                Presentation: endpoint.Presentation);
             return true;
         }
         if (!clock.IsQualified || clock.DisplayEpoch != _clockEpoch)
@@ -223,8 +225,12 @@ public sealed class WorkshopPoseHistory : IWorkshopPoseHistory
         var requestedMaster = selectedMaster.Value - DelayNanoseconds;
         if (requestedMaster < Schedule.World.AnchorMaster.Value)
         { Quality = PresentationQuality.AwaitingHistory; return false; }
-        var requestedTime = TickTime(Schedule.World.AnchorTick).AddElapsed(default,
-            PhysicalTime.FromNanoseconds(requestedMaster - Schedule.World.AnchorMaster.Value));
+        if (Newest() is not { } newest)
+        { Quality = PresentationQuality.AwaitingHistory; return false; }
+        var requestedTime = Schedule.World.ShownTime(Schedule.Settings, newest.Response.Read.Tick, newest.Response.Lost,
+            PhysicalTime.FromNanoseconds(requestedMaster));
+        // A run that has just lost time is due a little less than it has already shown: that stays.
+        if (requestedTime < _simulationTime) requestedTime = _simulationTime;
         var (before, after) = Bracket(requestedTime);
         if (before is not { } first || after is not { } last)
         {
@@ -233,15 +239,12 @@ public sealed class WorkshopPoseHistory : IWorkshopPoseHistory
         }
         var a = first.Mapped!.Value.BrowserInterval.Midpoint;
         var b = last.Mapped!.Value.BrowserInterval.Midpoint;
-        if (b < a || last.Response.Read.Tick.Value < first.Response.Read.Tick.Value ||
-            (a == b && last.Response.Read.Tick != first.Response.Read.Tick))
-        { Quality = PresentationQuality.AwaitingHistory; return false; }
         var fraction = first.Response.Read.Tick == last.Response.Read.Tick ? 0f :
             requestedTime.SecondsSince(TickTime(first.Response.Read.Tick)) /
             TickTime(last.Response.Read.Tick).SecondsSince(TickTime(first.Response.Read.Tick));
-        var requested = checked(a + (long)((b - a) * fraction));
-        if (requestedTime < _simulationTime || requested < _displayWall)
-        { Quality = PresentationQuality.AwaitingHistory; return false; }
+        // The captures are mapped with an error, so their order may differ a little from the order of the ticks. This time is only
+        // reported; the ticks decide what is shown.
+        var requested = Math.Max(_displayWall, checked(a + (long)((b - a) * fraction)));
         if (!TrySampleWorld(first.Response.Read, last.Response.Read, requestedTime, Substeps, out var body))
         { Quality = PresentationQuality.AwaitingHistory; return false; }
         selectedBefore = first; selectedAfter = last;
@@ -249,8 +252,19 @@ public sealed class WorkshopPoseHistory : IWorkshopPoseHistory
         _displayWall = requested; _simulationTime = requestedTime;
         Quality = LatestAge(now) > StaleNanoseconds ? PresentationQuality.Stale : PresentationQuality.Interpolated;
         sample = new(body, new(requested), new(requestedTime), Quality, Captures: first.Response.Read.Captures,
-            FeedbackCapture: first.Response.Read.Capture, Activations: first.Response.Read.Activations, Timers: first.Response.Read.Timers, IntegrityObservers: first.Response.Read.IntegrityObservers);
+            FeedbackCapture: first.Response.Read.Capture, Activations: first.Response.Read.Activations, Timers: first.Response.Read.Timers, IntegrityObservers: first.Response.Read.IntegrityObservers,
+            Presentation: first.Response.Read.Presentation);
         return true;
+    }
+
+    /// <summary>The newest record that can be shown.</summary>
+    private Entry? Newest()
+    {
+        Entry? newest = null;
+        for (var i = 0; i < _count; i++)
+            if (_entries[i].Mapped is not null &&
+                (newest is null || _entries[i].Response.Read.Tick.Value > newest.Value.Response.Read.Tick.Value)) newest = _entries[i];
+        return newest;
     }
 
     private (Entry? Before, Entry? After) Bracket(PhysicalTime requestedTime)

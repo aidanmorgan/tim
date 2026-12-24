@@ -10,13 +10,12 @@ import { after, afterEach } from 'node:test';
 
 /** The session faults a Workshop session can raise (OD7, Story 9R.0a). Every observed fault is a close finding, except the one fault a
  *  test declares it provokes (WorkshopDriver.closeExpecting): that one must occur, and must be the only finding. */
-export enum SessionFault { DebtFault = 1, ClockRecalibration = 2, ClockReplyRejected = 3 }
-const FaultName = new Map<SessionFault, string>([[SessionFault.DebtFault, 'DebtFault'], [SessionFault.ClockRecalibration, 'ClockRecalibration'], [SessionFault.ClockReplyRejected, 'ClockReplyRejected']]);
+export enum SessionFault { ClockRecalibration = 1, ClockReplyRejected = 2 }
+const FaultName = new Map<SessionFault, string>([[SessionFault.ClockRecalibration, 'ClockRecalibration'], [SessionFault.ClockReplyRejected, 'ClockReplyRejected']]);
 
 function faultFinding(fault: SessionFault, records: readonly unknown[]) {
     const first = String(records[0]).slice(0, 400);
     switch (fault) {
-        case SessionFault.DebtFault: return new Error(`The simulation stopped on ${records.length} debt fault(s); first: ${first}`);
         case SessionFault.ClockRecalibration: return new Error(`The session recalibrated a clock mapping ${records.length} time(s); first: ${first}`);
         case SessionFault.ClockReplyRejected: return new Error(`The session rejected ${records.length} malformed clock reply(ies); first: ${first}`);
         default: throw new TypeError(`Unknown session fault ${fault}.`);

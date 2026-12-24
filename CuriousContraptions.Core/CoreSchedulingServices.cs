@@ -11,7 +11,6 @@ public sealed class CoreSchedulingServices : ISchedulingServices
     public WorkshopSchedule Create(WorkshopCadenceSettings settings, CadenceRevision revision,
         ClockGeneration masterGeneration, MonotonicNanoseconds masterNativeOrigin, MasterTimeNanoseconds installedAt,
         WorkshopWorldProjection world) => WorkshopScheduleRules.Create(settings, revision, masterGeneration, masterNativeOrigin, installedAt, world);
-    public bool ExceedsPhysicalDebt(WorkshopSchedule schedule, SimulationTick committedTick, MasterTimeNanoseconds masterNow) => WorkshopScheduleRules.ExceedsPhysicalDebt(schedule, committedTick, masterNow);
     public void Match(ScheduleControlHeader header, WorkshopSchedule schedule) => WorkshopScheduleRules.Match(header, schedule);
     public PulseOrdinal Due(PulseRate rate, MasterTimeNanoseconds elapsed) => WorkshopPulse.Due(rate, elapsed);
     public MasterTimeNanoseconds Deadline(PulseRate rate, PulseOrdinal ordinal) => WorkshopPulse.Deadline(rate, ordinal);

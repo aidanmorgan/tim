@@ -66,6 +66,11 @@ public partial class MachineWorld
     /// pose sample applied to them.</summary>
     public System.Collections.Generic.IReadOnlyList<CuriousContraptions.Abstractions.MechanicalLinkGeometry> MechanicalFrames { get; private set; } = [];
 
+    /// <summary>The ropes to draw: those of the read that the parts are drawn from, so that a rope ends at its part. The first read of a
+    /// new installation is drawn before its first sample.</summary>
+    public ReadOnlySpan<RopeSpanRead> ShownRopes => (_workshopPresentation.Evidence.WorldEpoch == WorkshopRead.Epoch
+        ? _workshopPresentation.Presentation : WorkshopRead.Presentation).Ropes;
+
     public Task InitializeWorkshop() => InitializeWorkshop(async () => await BrowserWorkshopClient.Create(Core, Bundle));
 
     internal async Task InitializeWorkshop(Func<Task<IWorkshopClient>> createClient)

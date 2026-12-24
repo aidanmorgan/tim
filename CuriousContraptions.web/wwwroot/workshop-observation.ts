@@ -99,7 +99,6 @@ export interface DerivationDiagnostic {
     readonly inconclusive: string; readonly unanswered: string; readonly checkRetries: string;
 }
 export interface DeferralDiagnostic { readonly category: WorkshopDiagnosticCategory.AnimationControlDeferred; readonly cause: AnimationDeferralCause; readonly count: string; }
-export interface DebtDiagnostic { readonly category: WorkshopDiagnosticCategory.DebtFault; readonly tick: string; }
 export interface TickFailureDiagnostic { readonly category: WorkshopDiagnosticCategory.TickFailed; readonly outcome: CommandOutcome; readonly reason: WorkshopRejection; readonly fault: WorkshopRejection; }
 export interface TransferDiagnostic { readonly category: WorkshopDiagnosticCategory.BalanceTransfer; readonly response: CommittedObservation; }
 export interface ObservedAssistanceKnot {
@@ -153,7 +152,7 @@ export interface PresentationDiagnostic {
     readonly bodies: readonly { readonly id: string; readonly cell: ObservationVector; readonly local: ObservationVector; readonly rotation: ObservationRotation }[];
 }
 export type DiagnosticObservation = FaultDiagnostic | RecalibrationDiagnostic | RejectedClockDiagnostic | LateRenewalDiagnostic |
-    WideOffsetDiagnostic | DerivationDiagnostic | DeferralDiagnostic | DebtDiagnostic | TickFailureDiagnostic | TransferDiagnostic | CaptureDiagnostic | ClockSampleDiagnostic | AnimationSampleDiagnostic | PresentationDiagnostic;
+    WideOffsetDiagnostic | DerivationDiagnostic | DeferralDiagnostic | TickFailureDiagnostic | TransferDiagnostic | CaptureDiagnostic | ClockSampleDiagnostic | AnimationSampleDiagnostic | PresentationDiagnostic;
 export interface DiagnosticReceiptObservation { readonly ordinal: string; readonly record: DiagnosticObservation; }
 
 export interface WorkshopObservationPort {

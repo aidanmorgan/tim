@@ -24,7 +24,7 @@ owns the runtime codec (`WorkshopWireFlatBuffers`); neither worker receives auth
 - Every transport control is a typed command or query (Story 9A.3). A command naming a kind the game does not have is a
   `WireFaultReason.UnknownCommand` refusal naming it. The stopped memory observation is the `ObserveMemory` command; only its applied
   acknowledgement carries `WorkshopResponse.memory`. A withheld read receipt never stops a run (ENGINE-ONE-WAY-INSTALL D3), so no
-  message carries a stall flag; `DebtObservation` carries only the committed tick of a physical-debt stop.
+  message carries a stall flag. Nor does a slow simulation: `WorkshopResponse.lost_time` carries the time its run has given up.
 - There is no format version (owner, 21 Oct 2026): the game and its saves ship in one bundle with one schema, and bad input is
   rejected structurally.
 
