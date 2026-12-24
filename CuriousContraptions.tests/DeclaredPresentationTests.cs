@@ -169,7 +169,7 @@ public sealed class DeclaredPresentationTests(NativeSceneFixture godot)
             Assert.Equal(new Color("#556573"), controlMaterial.AlbedoColor);
             Assert.Equal(authoredColour, authoredMaterial.AlbedoColor);
             Assert.Equal(authoredMaterial.EmissionEnabled, material.EmissionEnabled);
-            Assert.Equal(new Color(drive.IsBlocked() ? "#e8b764" : connected ? "#4aab94" : "#556573"), material.AlbedoColor);
+            Assert.Equal(new Color(drive.IsBlocked() ? "#e8b764" : connected ? "#66b8c9" : "#556573"), material.AlbedoColor);
             part.ResetPhysicalVisuals();
             Assert.Equal(new Color("#556573"), Assert.IsType<StandardMaterial3D>(indicator.MaterialOverride).AlbedoColor);
             Assert.Equal(new Color("#556573"), controlMaterial.AlbedoColor);
@@ -184,6 +184,30 @@ public sealed class DeclaredPresentationTests(NativeSceneFixture godot)
             Assert.Throws<ArgumentException>(() => evaluator.Accept(Response(reads[2], 3) with { Projection = new(2) }));
         }
         finally { part.Free(); controlPart.Free(); }
+    }
+
+    /// <summary>A gate's lamp says "has power", never "open": it is cyan both on a battery too weak to lift the blade and on one that opens
+    /// it, and slate on an empty one. Defect: the green of a met condition on a gate that stays shut.</summary>
+    [Theory]
+    [InlineData(10f, 1f, false, "#66b8c9")]
+    [InlineData(120f, 1f, true, "#66b8c9")]
+    [InlineData(120f, 0f, false, "#556573")]
+    public async Task AGatesLampSaysPoweredAndNeverOpen(float watts, float charge, bool opens, string lampColour)
+    {
+        await using var run = await WorkshopIntegrationHarness.Running(PlayRun.Wired(
+            [PlayRun.Part("powered_gate", 1, new(0, 3, 0)), PlacedParts.Battery(new(2), 3, 3, 0, powerLimit: watts, initialCharge: charge)],
+            PlayRun.Supply(2, 1)));
+        var (lamps, travel) = (new List<Color>(), 0f);
+        await run.Until(10 * PlayRun.Hz, () =>
+        {
+            var samples = run.Presentation!.Advance(AnimationTestTime.Seconds(Time(run.Committed)));
+            var lamp = new Color(Scalar(samples, new(1), 0), Scalar(samples, new(1), 1), Scalar(samples, new(1), 2));
+            if (lamps.Count == 0 || lamps[^1] != lamp) lamps.Add(lamp);
+            travel = MathF.Max(travel, run.Committed.Presentation.Actuators.ToArray().Single(row => row.Owner == new GpuBodyId(1)).Coordinate);
+            return false;
+        });
+        Assert.Equal(opens, travel > 1.5f); // of the 1.55 m stroke
+        Assert.Equal([new Color(lampColour)], lamps);
     }
 
     /// <summary>C-Gate (CAT-051 fact 14, Q3): a blade held at rest on a ball shows the ochre Blocked cue from its committed read, over
