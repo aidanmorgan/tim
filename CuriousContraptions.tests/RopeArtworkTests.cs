@@ -122,8 +122,8 @@ public sealed class RopeArtworkTests(NativeSceneFixture godot)
             expected[chosen] = ("Rope cut", false);
             Assert.Equal(expected, CutButtons(scene));
             Assert.Contains(Descendants(scene).OfType<Label>(), label => label.Text == "Rope cut.");
-            // A press before the answer would end in "That action failed", because one command is still on its way.
-            Assert.Equal(0, usableMeanwhile);
+            // Before the answer only the rope that is being cut takes no press.
+            Assert.Equal(1, usableMeanwhile);
 
             Press(scene, 1 - chosen);
             await harness.Advance(1); Frame(scene);

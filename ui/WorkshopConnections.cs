@@ -57,10 +57,10 @@ public partial class Workshop
                 {
                     if (!ConnectionViewOf(link.Domain).RopeSpan || (link.Source != part.AuthoredId && link.Target != part.AuthoredId)) continue;
                     if (Observed(World.RopeOf(link).Span, World.WorkshopRead.Presentation.Ropes) is not { } rope) continue;
-                    var queued = _queuedCuts.Contains((World.WorkshopRead.Epoch, rope.Id));
-                    var button = SignalButton(queued ? "Cut queued" : rope.Integrity == RopeIntegrity.Cut ? "Rope cut" : "Cut rope",
+                    var queued = _runWishes.HasCut(rope.Id) || _queuedCuts.Contains((World.WorkshopRead.Epoch, rope.Id));
+                    var button = SignalButton(rope.Integrity == RopeIntegrity.Cut ? "Rope cut" : queued ? "Cut queued" : "Cut rope",
                         () => ChangeConnection(link, false));
-                    button.Disabled = queued || rope.Integrity == RopeIntegrity.Cut || _runCommandSending;
+                    button.Disabled = queued || rope.Integrity == RopeIntegrity.Cut;
                     _connectionChoices.AddChild(button);
                 }
             return;
@@ -114,7 +114,7 @@ public partial class Workshop
         if (!add && ConnectionViewOf(link.Domain).RopeSpan &&
             World.WorkshopPhase is WorkshopSimulationPhase.Running or WorkshopSimulationPhase.Paused)
         {
-            await CutRopeAsync(World.RopeOf(link).Span);
+            await WishAsync(new(WorkshopCommandKind.CutRope, Rope: World.RopeOf(link).Span));
             return;
         }
         if (!CanEdit) return;
@@ -134,30 +134,18 @@ public partial class Workshop
         }
         catch (Exception error) { var failure = WorkshopUiFailure.Report(error, Diagnostics); if (!_workshopUiRemoved) _status.Text = failure; }
     }
-    /// <summary>The cut counts as queued from the press until a read shows the rope cut or the answer refuses it. That answer counts also
-    /// when a newer read came before it, as it nearly always does while the machine runs.</summary>
-    private async Task CutRopeAsync(RopeSpanId span)
+    /// <summary>An accepted cut counts as queued until a read shows the rope cut. The answer counts also when a newer read came before it,
+    /// as it nearly always does while the machine runs.</summary>
+    private async Task SendCutAsync(RopeSpanId span)
     {
-        if (_gpuPending || _runCommandSending) return;
-        var cut = (World.WorkshopRead.Epoch, span);
-        var accepted = false;
-        _runCommandSending = true;
-        _queuedCuts.Add(cut);
-        _status.Text = "Cut queued. It takes effect on the next physical step.";
-        RefreshConnectionChoices();
+        var epoch = World.WorkshopRead.Epoch;
         try
         {
             var result = (await World.CutRope(span)).Result;
-            accepted = result.Outcome == WorkshopCommandOutcome.Applied;
-            if (!accepted && !_workshopUiRemoved && World.WorkshopRead.Epoch == cut.Epoch)
-                _status.Text = "Rope cut refused: " + result.Reason;
+            if (result.Outcome == WorkshopCommandOutcome.Applied) _queuedCuts.Add((epoch, span));
+            else if (!_workshopUiRemoved && World.WorkshopRead.Epoch == epoch) _status.Text = "Rope cut refused: " + result.Reason;
         }
-        finally
-        {
-            _runCommandSending = false;
-            if (!accepted) _queuedCuts.Remove(cut);
-            if (!_workshopUiRemoved) RefreshConnectionChoices();
-        }
+        catch (Exception error) { var failure = WorkshopUiFailure.Report(error, Diagnostics); if (!_workshopUiRemoved) _status.Text = failure; }
     }
     private Vector3 SocketWorld(MachinePart part, PortId socket)
     {

@@ -670,6 +670,8 @@ public sealed class WorkshopActivationAnimationTests
             set => _world.PhysicalProduced = value is null ? null : (_, packet) => value(packet);
         }
         public int SentCommands { get; private set; }
+        /// <summary>The kinds of the commands that reached the worker, in order.</summary>
+        public List<WorkshopCommandKind> SentKinds { get; } = [];
         public Action<byte[], byte[], bool, bool>? TerminalReservation { set => _world.TerminalReservation = value; }
         public List<CommandSequence> CompletedAcknowledgements { get; } = [];
         public int Disposals { get; private set; }
@@ -1033,6 +1035,7 @@ public sealed class WorkshopActivationAnimationTests
             if (_retiredTransport is { } retired) throw retired;
             var command = WorkshopWireFlatBuffers.DecodeCommand(bytes);
             Assert.Equal(command.Sequence, Sequence(key));
+            SentKinds.Add(command.Kind);
             if (command.Kind == WorkshopCommandKind.Initialize && _startupFailure == WorkshopObservationTests.StartupFailure.Initialize)
                 throw new InvalidOperationException("external initialize failure");
             var holdAcknowledgement = HoldNextAcknowledgement; HoldNextAcknowledgement = false;

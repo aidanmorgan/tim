@@ -99,8 +99,7 @@ Stopped attempts:
 Chrome on `6f23b9c8` showed that after a Cut during a Run the button still read "Cut rope", could be pressed again, and the status line
 said nothing; the rope itself was cut. The fault is older than this slice. The page dropped the answer to a Cut whenever it had drawn a
 newer state before the answer came, which nearly always happens during a Run and never while paused. A refusal was dropped in the same
-way. `7c2fdb88` repairs it: a Cut counts as queued from the press until the machine shows the rope cut or refuses it, and until the
-answer comes the page sends no second Cut and no other run control.
+way. `7c2fdb88` repairs it: a Cut counts as queued from the press until the machine shows the rope cut or refuses it.
 
 | The player sees | Test (`RopeArtworkTests`) |
 |---|---|
@@ -109,11 +108,34 @@ answer comes the page sends no second Cut and no other run control.
 
 - All five cases of the two tests failed without the repair.
 - **Checks on `7c2fdb88`**, clean tree before and after: five builds without warnings, maintainability 0 violations, diff check clean,
-  commit hook 162 passed. 53 classes, those of `6f23b9c8` and the page's: 2,682 passed. The four small test projects: 917 passed.
+  commit hook 162 passed. 52 classes, those of `6f23b9c8` and the page's: 2,682 passed. The four small test projects: 917 passed.
   0 failed, 0 skipped. No second full round, because only page code changed.
 - **Chrome on `7c2fdb88`**, Release bundle, a lever with two ropes, no fault line and no console message. During the Run the first button
   goes to "Rope cut", a second press on it does nothing, and the second button then cuts its own rope; the same in a second Run after
-  Reset. Cut while paused reads "Cut queued", and "Rope cut" after Resume.
+  Reset. Cut while paused reads "Cut queued", and "Rope cut" after Resume. The first paused play ended with "no button", because the
+  playing tool's Escape after Resume had deselected the lever; with the lever selected again the button was right.
+
+## A press before the last answer
+
+Review of `ea63acfd` reproduced two older faults. Reset, Pause, Resume or Step pressed while a Cut or a changed control had no answer
+yet met "A Workshop command is pending": the press was lost, and a fault was shown or logged. And a panel drawn anew while Resume or Step
+waited kept "Set speed" off for the rest of the Run.
+
+One rule in one place (`WishAsync`, `RunWishes`) now takes every press that commands the machine: Run, Reset, Pause, Resume, Step, a
+changed control and a Cut.
+
+- The page keeps the press, shows at once that it is wanted, and sends it when the answers before it are there, in the order of the
+  presses. Buttons look pressed; the controls of the selected part say "queued".
+- Reset takes the place of every waiting press. Pause and Resume take each other back while they wait, and a newer value for a control
+  replaces a waiting one.
+- When the machine no longer runs, what still waits is dropped. A stopped machine can still be reset.
+- A run control is off only when its part is locked, whatever is on its way.
+- Reset still cancels an overdue command, now also a Cut or a changed control. No test covers an overdue command.
+
+Tests: `RunCommandOrderTests`, over the browser client with answers held back. All 18 cases failed without the repair.
+
+**Checks on the source of this commit:** five builds without warnings, maintainability 0 violations, diff check clean. 54 classes: 2,821
+passed; the four small test projects: 917 passed; 0 failed, 0 skipped. Chrome follows on the merge with main.
 
 ## Open
 

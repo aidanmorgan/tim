@@ -14,7 +14,7 @@ public partial class Workshop
         button.Icon = null;
         return button;
     }
-    private WorkshopButton[] _playbackControls = [];
+    private (WorkshopCommandKind Kind, WorkshopButton Button)[] _playbackControls = [];
 
     private void AddPlaybackControls(VBoxContainer parent)
     {
@@ -22,11 +22,11 @@ public partial class Workshop
         var playback = new HBoxContainer();
         _playbackControls =
         [
-            PlaybackButton("Pause", () => Playback(WorkshopCommandKind.Pause)),
-            PlaybackButton("Resume", () => Playback(WorkshopCommandKind.Resume)),
-            PlaybackButton("Step", () => Playback(WorkshopCommandKind.Step))
+            (WorkshopCommandKind.Pause, PlaybackButton("Pause", () => Playback(WorkshopCommandKind.Pause))),
+            (WorkshopCommandKind.Resume, PlaybackButton("Resume", () => Playback(WorkshopCommandKind.Resume))),
+            (WorkshopCommandKind.Step, PlaybackButton("Step", () => Playback(WorkshopCommandKind.Step)))
         ];
-        foreach (var button in _playbackControls) playback.AddChild(button);
+        foreach (var (_, button) in _playbackControls) playback.AddChild(button);
         parent.AddChild(playback);
     }
 
@@ -34,34 +34,31 @@ public partial class Workshop
     {
         var stopped = !CanResetAuthority;
         _run.Disabled = _reset.Disabled = stopped;
-        foreach (var button in _playbackControls) button.Disabled = stopped;
+        foreach (var (_, button) in _playbackControls) button.Disabled = stopped;
     }
     private async void Playback(WorkshopCommandKind kind)
     {
         try { await PlaybackAsync(kind); }
         catch (Exception error) { HandlerFailed(nameof(Playback), error); }
     }
-    private async Task PlaybackAsync(WorkshopCommandKind kind)
+    private Task PlaybackAsync(WorkshopCommandKind kind) => WishAsync(new(kind));
+    private async Task SendPlaybackAsync(WorkshopCommandKind kind)
     {
-        if (_gpuPending || !CanResetAuthority) return;
-        _gpuPending = true;
         try
         {
             var result = await World.PlaybackWorkshop(kind);
-            if (_workshopUiRemoved || !result.Applicable) return;
-            _status.Text = result.Result.Outcome == WorkshopCommandOutcome.Applied
+            if (_workshopUiRemoved) return;
+            // A newer state was drawn before this answer, and has its own words.
+            if (!result.Applicable) ReconcileCommittedUi();
+            else _status.Text = result.Result.Outcome == WorkshopCommandOutcome.Applied
                 ? "Playback updated." : $"Playback rejected: {result.Result.Reason}";
         }
         catch (Exception error) { var failure = WorkshopUiFailure.Report(error, Diagnostics); if (!_workshopUiRemoved) _status.Text = failure; }
         finally
         {
-            if (!_workshopUiRemoved)
+            if (!_workshopUiRemoved && World.WorkshopPhase == WorkshopSimulationPhase.Faulted)
             {
-                _gpuPending = false;
-                if (World.WorkshopPhase == WorkshopSimulationPhase.Faulted)
-                {
-                    ReconcileCommittedUi(); RefreshPalette(); RefreshLayers(); RefreshLayerAppearance();
-                }
+                ReconcileCommittedUi(); RefreshPalette(); RefreshLayers(); RefreshLayerAppearance();
             }
         }
     }

@@ -25,7 +25,8 @@ public partial class Workshop : Node3D
     private VBoxContainer _palette = null!;
     private ScrollContainer _paletteScroll = null!;
     private Label _title = null!, _task = null!, _status = null!, _detail = null!, _state = null!, _precisionText = null!, _depthText = null!, _time = null!, _hint = null!;
-    private Button _run = null!, _cancelButton = null!, _removeButton = null!;
+    private WorkshopButton _run = null!;
+    private Button _cancelButton = null!, _removeButton = null!;
     private Control _optionsPanel = null!, _objectivePanel = null!;
     private Button _hintButton = null!;
     private Vector3 _cameraPan;
@@ -793,6 +794,10 @@ public partial class Workshop : Node3D
         if (IsRuntimePhase(World.WorkshopPhase)) { await ResetRunAsync(); return; }
         if (!CanEdit) return;
         CancelTool();
+        await WishAsync(new(WorkshopCommandKind.Run));
+    }
+    private async Task SendRunAsync()
+    {
         _gpuPending = true; _state.Text = "STARTING"; RefreshPalette(); RefreshLayers();
         try
         {
@@ -818,23 +823,30 @@ public partial class Workshop : Node3D
         try { await ResetRunAsync(); }
         catch (Exception error) { HandlerFailed(nameof(ResetRun), error); }
     }
+    /// <summary>Asks for a Reset, and gives up the command before it when that is overdue.</summary>
     private async Task ResetRunAsync()
     {
         if (!CanResetAuthority) return;
-        if (_gpuPending)
+        var overdue = (_gpuPending || _runWishes.Sending is not null) && World.TransportState == WorkshopTransportState.TimedOut;
+        var reset = WishAsync(new(WorkshopCommandKind.Reset));
+        if (overdue) await CancelOverdueAsync();
+        await reset;
+    }
+    private async Task CancelOverdueAsync()
+    {
+        if (_cancelPending) return;
+        _cancelPending = true;
+        try
         {
-            if (_cancelPending || World.TransportState != WorkshopTransportState.TimedOut) return;
-            _cancelPending = true;
-            try
-            {
-                var cancelled = await World.CancelPendingWorkshop();
-                if (!_workshopUiRemoved && cancelled.Applicable) _status.Text = $"Cancel outcome: {cancelled.Result.Outcome}. The original request remains tracked.";
-            }
-            catch (Exception error) { var failure = WorkshopUiFailure.Report(error, Diagnostics); if (!_workshopUiRemoved) _status.Text = failure; }
-            finally { _cancelPending = false; }
-            return;
+            var cancelled = await World.CancelPendingWorkshop();
+            if (!_workshopUiRemoved && cancelled.Applicable) _status.Text = $"Cancel outcome: {cancelled.Result.Outcome}. The original request remains tracked.";
         }
-        _gpuPending = true; _state.Text = "RESETTING"; Select(null); RefreshPalette(); RefreshLayers();
+        catch (Exception error) { var failure = WorkshopUiFailure.Report(error, Diagnostics); if (!_workshopUiRemoved) _status.Text = failure; }
+        finally { _cancelPending = false; }
+    }
+    private async Task SendResetAsync()
+    {
+        _gpuPending = true; RefreshPalette(); RefreshLayers();
         try
         {
             var result = await World.ResetWorkshop();
