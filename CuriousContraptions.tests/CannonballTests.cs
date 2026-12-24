@@ -40,16 +40,17 @@ public sealed class CannonballTests(NativeSceneFixture godot)
         Assert.InRange(.5f * Mass * iron.Speed * iron.Speed, 0f, iron.Released + .1f);
     }
 
-    // A2 controls. Without charge it stays seated and still. The Bowling ball and the Tennis ball are too narrow for the chamber, so
-    // neither is launched. Defect: a Cannonball of the Bowling ball's 0.56 m width → never fires.
+    // A2 controls. Without charge it stays seated and still, and the request is refused as uncharged. The Bowling ball and the Tennis ball
+    // are too narrow for the chamber, so neither seats and the request is refused for that. Defect: a Cannonball of the Bowling ball's
+    // 0.56 m width → never fires.
     [Theory]
-    [InlineData(Iron, false, true)]
-    [InlineData("bowling", true, false)]
-    [InlineData("tennis", true, false)]
-    public async Task AnUnchargedCannonOrANarrowBallIsNotFired(string part, bool powered, bool seated)
+    [InlineData(Iron, false, true, FiniteWorkRequestResult.Uncharged)]
+    [InlineData("bowling", true, false, FiniteWorkRequestResult.Unseated)]
+    [InlineData("tennis", true, false, FiniteWorkRequestResult.Unseated)]
+    public async Task AnUnchargedCannonOrANarrowBallIsNotFired(string part, bool powered, bool seated, FiniteWorkRequestResult refusal)
     {
         var shot = await Fire(part, powered);
-        Assert.Equal((seated, 0u, 0f), (shot.Seated, shot.Shots, shot.Released));
+        Assert.Equal((seated, 0u, 0f, refusal), (shot.Seated, shot.Shots, shot.Released, shot.Result));
         Assert.InRange(shot.Speed, 0f, .1f);
     }
 
@@ -110,15 +111,16 @@ public sealed class CannonballTests(NativeSceneFixture godot)
         };
     }
 
-    private static async Task<(bool Seated, uint Shots, float Speed, float Released)> Fire(string part, bool powered)
+    /// <summary>One shot of a cannon loaded with this ball.</summary>
+    internal static async Task<(bool Seated, uint Shots, float Speed, float Released, FiniteWorkRequestResult Result)> Fire(string part, bool powered)
     {
         await using var run = await WorkshopIntegrationHarness.Running(Loaded(part, powered));
         return await Fired(run);
     }
 
     /// <summary>The first shot of a two-second clock: whether the ball was seated when it was requested, the shots by half a second later,
-    /// the greatest upward speed of the ball since the request and the work the store released.</summary>
-    private static async Task<(bool Seated, uint Shots, float Speed, float Released)> Fired(WorkshopIntegrationHarness run)
+    /// the greatest upward speed of the ball since the request, the work the store released and the request's result.</summary>
+    private static async Task<(bool Seated, uint Shots, float Speed, float Released, FiniteWorkRequestResult Result)> Fired(WorkshopIntegrationHarness run)
     {
         await run.Advance(2 * PlayRun.Hz);
         var seated = run.Committed.ChamberRegions[0].Phase == ChamberPhase.Seated;
@@ -128,7 +130,8 @@ public sealed class CannonballTests(NativeSceneFixture godot)
             speed = MathF.Max(speed, run.Velocity(2).Y);
             return false;
         });
-        return (seated, run.Committed.FiniteWorkActuators[0].OccurrenceCount, speed, run.Committed.EnergyStores[0].Released.Value);
+        var cannon = run.Committed.FiniteWorkActuators[0];
+        return (seated, cannon.OccurrenceCount, speed, run.Committed.EnergyStores[0].Released.Value, Assert.NotNull(cannon.LastResult));
     }
 
     /// <summary>A ball falls 2 m onto a Bumper: its greatest upward speed in the tenth of a second after the hit.</summary>
