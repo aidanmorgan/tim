@@ -100,8 +100,9 @@ public sealed class SizeGrateTests(NativeSceneFixture godot)
         await using var run = await PlayRun.Running(PlayRun.Part(Grate, 1, Middle), PlayRun.Part("basket", 2, new(0, .5f, 0)),
             PlayRun.Part("ball", 3, Above(basketball, Basketball)), PlayRun.Part("bowling", 4, Above(bowling, Bowling)));
         await run.Advance(8 * PlayRun.Hz);
-        Assert.False(run.Captured(3));
-        Assert.Equal(captured, run.Captured(4));
+        ulong[] expected = captured ? [4] : [];
+        Assert.Equal(expected, run.Of(SimulationEventKind.Captured).Select(record => record.Other));
+        Assert.Equal((false, captured), (run.Captured(3), run.Captured(4)));
     }
 
     // G8. Reset puts the balls back, and the next Run drops one and carries the other again, at an opening of its own, saved and loaded or not.

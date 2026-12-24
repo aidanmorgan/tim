@@ -18,7 +18,7 @@ Deepened to build-ready detail on 21 November 2026 against checkout `8d1d68aa`; 
 | CAT spec refined or extended | none. Related: [CAT-001 ball](CAT-001-ball.md), [CAT-014 bowling](CAT-014-bowling.md) and the Tennis ball (the sizes it separates), [CAT-004 basket](CAT-004-basket.md) (catch below), [CAT-066 wall](CAT-066-wall.md) (static panel family) |
 | Related identities | [EL-059 weight tray](EL-059-weight-tray.md) (sorts by mass), [EL-060 electromagnet](EL-060-electromagnet.md) (sorts by material), [EL-071 straight metal ball pipe](EL-071-straight-metal-ball-pipe.md) (its 0.62 m gauge was withdrawn by D12; no shared value remains) |
 | Roadmap story | [EL-058 delivery slice](../invest/named-elements.md#element-058); canonical proof owner and prerequisite decisions are recorded there. |
-| Status | implemented 24 December 2026 in element batch 1; browser qualification is pending |
+| Status | implemented 24 December 2026 in element batch 1; not published, and complete only when its live playtest passes |
 | Disposition | To deliver as a single element. Not a duplicate: no delivered part has a size-selecting opening |
 | Package | id `size_grate`, directory `elements/SizeGrate/`, class `SizeGrateElementDeclaration` |
 | Coverage binding | The last section of this spec. No CAT number |
@@ -51,7 +51,7 @@ At the default the part is 2.34 m wide and 2.52 m long. The tips at z = +1.2 are
 
 **Presentation.** `PickRadius` 1.8, no resize axes. Parameter bindings (`PresentationParameterBinding`, `CuriousContraptions.Abstractions/ElementPresentation.cs:119`): `LocalX` on `Visual/Tine_0`…`Visual/Tine_3` with the four collider (multiplier, offset) pairs; `ScaleX` on `Visual/HeadRail` (drawn at its default length, 2.34 m) with (3, 0.48) divided by 2.34. No state bindings.
 
-**Palette.** Category `ElementCategory.Structure`, palette order 511 (coordinator decision 36, [palette allocation](readiness/palette-allocation.md)), display name "Size grate", colour `#c28f52` (the wall family, `DESIGN.md:237`).
+**Palette.** Category `ElementCategory.Structure`, palette order 511 (coordinator decision 36, [palette allocation](readiness/palette-allocation.md)), display name "Size grate", colour `#c28f52` (the wall family, [visual design](../../design/visual-and-ux-design.md#colour-system)).
 
 ### Art and solidity
 
@@ -61,7 +61,7 @@ At the default the part is 2.34 m wide and 2.52 m long. The tips at z = +1.2 are
 | `Visual/HeadRail` | box (3·o + 0.48) × 0.12 × 0.12 | solid, collider 4 |
 | `Visual/GaugeMark` | a gold ball between two bars, printed flush on the head rail top | decorative: printed flat |
 
-Colours (`DESIGN.md:80`): tines Cream `#fff8e9` (part-body cream, owner decision 4), head rail Navy `#1c2836`, gauge mark Gold `#f7cb52`. The earlier corner studs are dropped: a proud stud needs a collider. Icon: a four-tine comb seen from above with a small ball dropping through a slot and a large ball resting across two tines. At a glance it differs from the Wall by being open bars, not a slab, and from the Ramp by having no surface.
+Colours ([visual design](../../design/visual-and-ux-design.md#colour-system)): tines Cream `#fff8e9` (part-body cream, owner decision 4), head rail Navy `#293954`, gauge mark Gold `#f7cb52`. The earlier corner studs are dropped: a proud stud needs a collider. Icon: a four-tine comb seen from above with a small ball dropping through a slot and a large ball resting across two tines. At a glance it differs from the Wall by being open bars, not a slab, and from the Ramp by having no surface.
 
 ### Behaviour and numbers
 
