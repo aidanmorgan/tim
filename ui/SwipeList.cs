@@ -15,6 +15,8 @@ public partial class SwipeList : ScrollContainer
     private const float TapReach = 24;
     /// <summary>How long a finger rests on an arrow before the arrow is held, in seconds.</summary>
     private const float RestTime = .4f;
+    /// <summary>The most that one frame adds to the rest, in seconds.</summary>
+    private const float LongestFrame = .1f;
 
     private enum Finger { Away, Undecided, Scrolls, Ignored }
 
@@ -22,7 +24,7 @@ public partial class SwipeList : ScrollContainer
     private InputEventMouseButton? _press;
     private Control? _landedOn;
     private SpinBox? _held;
-    private float _rested;
+    private float? _rested;
     private bool _gliding, _stoppedGlide, _handingOver;
 
     private Control Contents => GetChild<Control>(0);
@@ -48,9 +50,13 @@ public partial class SwipeList : ScrollContainer
         switch (@event)
         {
             case InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true } press:
-                (_press, _landedOn, _held, _rested) = (press, At(Contents, press.Position), null, 0);
+                (_press, _landedOn, _held, _rested) = (press, At(Contents, press.Position), null, null);
                 (_finger, _stoppedGlide) = (Finger.Away, _gliding);
                 Contents.MouseBehaviorRecursive = MouseBehaviorRecursiveEnum.Disabled;
+                break;
+            case InputEventMouseMotion when _held is not null:
+                // No finger lies still, and the field would take the movement for a drag of its own and stop stepping.
+                GetViewport().SetInputAsHandled();
                 break;
             case InputEventMouseMotion motion when _finger != Finger.Away:
                 Follow(motion);
@@ -75,12 +81,20 @@ public partial class SwipeList : ScrollContainer
             if (stands) foreach (var timer in held.GetChildren(true).OfType<Timer>()) timer.Stop();
             (_held, _finger) = (null, Finger.Ignored);
         }
-        else if (_finger == Finger.Undecided && !_stoppedGlide && (_rested += delta) >= RestTime &&
+        else if (_finger == Finger.Undecided && !_stoppedGlide && Rested(delta) >= RestTime &&
             _landedOn is SpinBox { Editable: true } arrows && StillThere(press.Position))
         {
             Give(press);
             _held = arrows;
         }
+    }
+
+    /// <summary>How long the finger has rested. The first frame after the touch holds time from before it, and in one slow frame the finger
+    /// may have moved unseen, so the first counts nothing and every other only a little.</summary>
+    private float Rested(float delta)
+    {
+        _rested = _rested is { } rested ? rested + Mathf.Min(delta, LongestFrame) : 0;
+        return _rested.Value;
     }
 
     private void Follow(InputEventMouseMotion motion)

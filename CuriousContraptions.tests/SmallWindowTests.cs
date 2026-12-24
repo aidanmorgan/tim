@@ -255,9 +255,21 @@ public sealed partial class PalettePlacementTests
         var depth = Assert.IsType<SpinBox>(Named(scene, "LayerDepth"));
         SwipeUntilShown(scene, list, depth, -1);
         var (before, at) = (depth.Value, depth.GetGlobalTransformWithCanvas() * new Vector2(depth.Size.X - 6, depth.Size.Y / 4));
+        // No finger lies still: it moves before the arrow is held, and a little and then more while it is.
+        Vector2[] places = [at, at + new Vector2(-4, 3), at + new Vector2(-4, 2), at + new Vector2(-4, -3)];
         Touch(at, true);
-        Rest(scene, 2);
+        Rest(scene, .2);
+        Drag(places[0], places[1]);
+        Rest(scene, 1.3);
         Assert.True(depth.Value >= before + 3 * depth.Step, $"held, the depth went from {before} to {depth.Value}");
+        for (var move = 2; move < places.Length; move++)
+        {
+            var held = depth.Value;
+            Drag(places[move - 1], places[move]);
+            Rest(scene, .5);
+            Assert.True(depth.Value >= held + 3 * depth.Step, $"held at {places[move] - at}, the depth went from {held} to {depth.Value}");
+        }
+        Assert.True(depth.Value < depth.MaxValue - 1, "precondition: there is room to step on");
 
         switch (end)
         {
@@ -275,6 +287,27 @@ public sealed partial class PalettePlacementTests
         Assert.Equal(ended, depth.Value);
         Assert.Empty(scene.World.Construction.Instances);
         Assert.Empty(godot.Errors.Drain());
+    });
+
+    /// <summary>Slow frames right after a touch are no rest of the finger. failure: on a slow phone a swipe that begins on a depth arrow
+    /// sets the depth, and the menu stands still.</summary>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(3)]
+    public void ASwipeFromAnArrowScrollsAlsoAfterSlowFrames(int frames) => InWindow(new(915, 412), scene =>
+    {
+        var list = Assert.IsType<SwipeList>(OpenMenuWithFineControls(scene));
+        var depth = Assert.IsType<SpinBox>(Named(scene, "LayerDepth"));
+        SwipeUntilShown(scene, list, depth, -1);
+        var (before, stood) = (depth.Value, list.ScrollVertical);
+        var at = depth.GetGlobalTransformWithCanvas() * new Vector2(depth.Size.X - 6, depth.Size.Y / 4);
+        Touch(at, true);
+        for (var frame = 0; frame < frames; frame++) list._Process(.5);
+        for (var step = 0; step < 12; step++) Drag(at + new Vector2(0, 5 * step), at + new Vector2(0, 5 * (step + 1)));
+        Touch(at + new Vector2(0, 60), false);
+        Frame(scene);
+        Assert.Equal(before, depth.Value);
+        Assert.True(list.ScrollVertical < stood, $"the menu stands at {list.ScrollVertical}");
     });
 
     /// <summary>A finger that stops a gliding menu on an arrow holds nothing. failure: it sets a depth that the player did not aim
