@@ -16,7 +16,7 @@ Story 7.0 named-identity spec (Batch J). Baseline commit `a6c914e`; every citati
 | Refines / extends | No CAT spec. Box-wall cup like [CAT-004 basket](CAT-004-basket.md) but without the receiver's capture sensor or guiding force; released through a separately placed gate of the [CAT-051 powered gate](CAT-051-powered_gate.md) / [EL-184](EL-184-mechanical-ball-gate.md) slider family, sized to the cup |
 | Related | EL-215 Damped cushion (same campaign slots), EL-184 Mechanical ball gate |
 | Roadmap story | [EL-216 delivery slice](../invest/named-elements.md#element-216); canonical proof owner and prerequisite decisions are recorded there. |
-| Status | implemented 24 December 2026 in element batch 1; browser qualification is pending |
+| Status | implemented 24 December 2026 in element batch 1; not published, and complete only when its live playtest passes |
 
 ### Disposition (21 November 2026)
 

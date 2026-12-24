@@ -14,7 +14,7 @@
 | Disposition | To deliver as a single element in the delivered zero-parameter ball shape. [Delivery batches 1b](../invest/delivery-batches.md#1b-runs-each-its-own-slice-planning-reference-only) lists it in the "Programmable parts" run with EL-076; EL-076 waits for two further engine stories, so this identity is delivered on its own. It differs from every delivered ball in radius, mass, bounce, friction and rolling resistance, so it is not a duplicate. |
 | Package | id `pool_ball`, directory `elements/PoolBall/`, class `PoolBallElementDeclaration` |
 | Refines / extends | The ball shape of [CAT-001 Basketball](CAT-001-ball.md) |
-| Status | implemented 24 December 2026 in element batch 1; browser qualification is pending |
+| Status | implemented 24 December 2026 in element batch 1; not published, and complete only when its live playtest passes |
 
 ## 2. Declaration
 

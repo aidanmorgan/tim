@@ -82,7 +82,7 @@ The Capture cradle (EL-216) holds cargo with a floor and walls only. It has no s
 <a id="s647"></a>
 ### S647 · Soccer ball: the light, lively preset
 
-The Soccer ball (EL-077) is adopted as a fixed preset because a player can see it bounce higher than the Basketball and see one of them leave a default Pressure plate off. It has no parameters, and its printed band is a marking with no collider.
+The Soccer ball (EL-077) is adopted as a fixed preset because a player can see it bounce higher than the Basketball and see one of them leave a default Pressure plate off. It has no parameters, and its twelve printed pentagons are a marking with no collider.
 
 <a id="s661"></a>
 ### S661 · Cannonball: heavy cargo with no launcher rule

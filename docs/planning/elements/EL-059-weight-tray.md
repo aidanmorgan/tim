@@ -18,7 +18,7 @@ Deepened to build-ready detail on 21 November 2026 against checkout `8d1d68aa`; 
 | CAT spec refined or extended | Refines [CAT-052 pressure plate](CAT-052-pressure_plate.md) (delivered, `elements/PressurePlate/`): the same contact-load sensing on a rimmed pan |
 | Related identities | [EL-058 size grate](EL-058-size-grate.md) (sorts by size; this sorts by mass), [EL-060 electromagnet](EL-060-electromagnet.md) (by material), [EL-069 moving bucket](EL-069-moving-bucket.md) |
 | Roadmap story | [EL-059 delivery slice](../invest/named-elements.md#element-059); canonical proof owner and prerequisite decisions are recorded there. |
-| Status | implemented 24 December 2026 in element batch 1; browser qualification is pending |
+| Status | implemented 24 December 2026 in element batch 1; not published, and complete only when its live playtest passes |
 | Disposition | To deliver as a single element: a **variant** of the delivered Pressure plate, **not a Duplicate closure** (deltas below) |
 | Package | id `weight_tray`, directory `elements/WeightTray/`, class `WeightTrayElementDeclaration` |
 | Coverage binding | The last section of this spec. No CAT number |

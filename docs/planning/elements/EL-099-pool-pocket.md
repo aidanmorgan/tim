@@ -14,7 +14,7 @@
 | Disposition | To deliver as a single element. It uses the declaration shape of the delivered Receiver (`basket`) but is not a duplicate: it is a sunk cup whose rim is flush with a table bed, its opening admits only the smallest ball, it has no guiding force region, and its capture volume lies wholly below the rim. |
 | Package | id `pool_pocket`, directory `elements/PoolPocket/`, class `PoolPocketElementDeclaration` |
 | Refines / extends | [CAT-004 Receiver](CAT-004-basket.md) (walls and residence capture); contrasts with [CAT-002 Ball detector](CAT-002-ball_detector.md) (passage only) |
-| Status | implemented 24 December 2026 in element batch 1; browser qualification is pending. A level goal that counts pocketed balls waits for the goal engine slices |
+| Status | implemented 24 December 2026 in element batch 1; not published, and complete only when its live playtest passes. A level goal that counts pocketed balls waits for the goal engine slices |
 
 ## 2. Declaration
 

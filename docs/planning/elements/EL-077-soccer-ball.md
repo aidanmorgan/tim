@@ -14,7 +14,7 @@
 | Disposition | Single element of [element batch 1](../../../_bmad-output/implementation-artifacts/spec-element-batch-1.md) (24 December 2026). The Ball presets Family slice once planned with [EL-091 Cannonball](EL-091-cannonball.md) is split, because the two are first taught at levels 2b and 45. Not a duplicate of any delivered ball: mass, radius and bounce all differ. |
 | Package | id `soccer`, directory `elements/SoccerBall/`, class `SoccerBallElementDeclaration` |
 | Refines / extends | The ball shape of [CAT-001 Basketball](CAT-001-ball.md); the heavy control is [CAT-014 Bowling ball](CAT-014-bowling.md) |
-| Status | implemented 24 December 2026 in element batch 1; browser qualification is pending |
+| Status | implemented 24 December 2026 in element batch 1; not published, and complete only when its live playtest passes |
 
 ## 2. Declaration
 

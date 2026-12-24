@@ -55,6 +55,7 @@ The one current text of every engine story is in [epics.md, "Engine-first capabi
 | 36 | ENGINE-TUNNEL-QUALIFICATION (name proposed, not in 3a) | `engine-tunnel-qualification` | 2 | 0 | Backlog |
 | 37 | ENGINE-ART-SOLIDITY (name proposed, not in 3a) | `engine-art-solidity` | 8 | all packages | Drafted contract, blocked (`spec-engine-art-solidity.md`) |
 | 38 | ENGINE-PARALLEL-ISLANDS (name proposed, not in 3a) | `engine-parallel-islands` | 8b, 10, 5, 10b | 0 | Conditional: only if order 10b's recorded multi-island after-figure (R1, and R2 while it topples) misses the REQ-04 tick target; then the first slice of row 3 of the delivery order |
+| 39 | ENGINE-SPIN-REST (not in 3a) | `engine-spin-rest` | 8 (sub-slice C2) | 0 directly; every resting ball | Backlog (added 24 December 2026, coordinator ruling: scheduled after sub-slice C2) |
 
 **Execution position.** The [current programme](../../invest/vertical-delivery.md#current-programme--repairs-the-engine-programme-every-element-then-browsers) places every story, including the stories gas, liquid and thermal need first (its cluster 2) and each later story just before the first element that needs it (its cluster 3); a loop also starts a story only when every story in its *Depends on* is done.
 
