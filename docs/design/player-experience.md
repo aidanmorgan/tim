@@ -10,79 +10,97 @@ This document says how a player connects parts, sees what is connected, changes 
 
 - **Kind:** what a connection carries: power, a signal, a rope, or turning (a belt or shaft). One kind is one `WorkshopConnectionDomain`.
 - **Point:** the mark of one socket on the bench. It gives, takes, or does both (a rope end).
-- **Strand:** a drawn connection: a wire, a rope or a belt.
+- **Strand:** a drawn connection: a wire, a rope or a belt. A rope over pulleys is one strand with several **legs**.
 - **In hand:** the strand that the player is drawing now.
+- **Tap:** a press that ends within 10 layout units of where it began. A longer movement is a **drag**.
 
 ## Rules
 
 <a id="points"></a>
 ### 1. A selected part shows its points
 
-1. Selecting a part in Build shows a point for each of its sockets that the present settings make available. A point stands where the socket is, also when the part hides that place, and it has the socket's declared name beside it.
-2. A point keeps one size on the screen at every zoom. A press within half a finger's width (24 layout units) of its middle takes it. Points that would stand closer than that move apart, each with a thin line to its true place.
-3. Points are the first thing a selected part shows. The rings and arrows for turning and moving appear only after the player chooses Turn or Move, and the points go away while they show. Dragging the part itself still moves it.
-4. The tools of a selected part (Move, Turn, Settings, Remove) have words. Where the parts list is a drawer they stand in one row directly above Run, within reach of the thumb that holds the phone.
+1. Selecting a part in Build shows a point for each of its sockets that the present settings make available. A puzzle that allows no connections shows no points and no open marks.
+2. Points stand just outside the part's outline on the screen, each on the side where its socket is, with a thin line to the true place and the socket's declared name beside it. The middle of the part stays free: a finger there drags the part, at the default zoom of an upright phone too.
+3. A point keeps one size on the screen at every zoom. A press within half a finger's width (24 layout units) of its middle takes it. Points that would stand closer than that move apart.
+4. Points are the first thing a selected part shows. The rings and arrows for turning and moving appear only after the player chooses Turn or Move, and the points go away while they show.
+5. The tools of a selected part (Move, Turn, Settings, Remove) have words. Where the parts list is a drawer they stand in one row directly above Run, within reach of the thumb that holds the phone.
 
 <a id="drawing"></a>
 ### 2. Drawing a strand
 
 1. A strand starts at any point, whether it gives or takes. The game puts the giving end first when it makes the connection.
-2. **Two presses and one drag are equal.** Press a point and press where it should go, or drag from the point and let go there. Nothing needs a drag, a hover or a second hand.
-3. While a strand is in hand, every point that fits is shown and lit on every part. Parts without one fade. The strand runs from its point to the finger or pointer.
-4. Near a lit point the strand snaps to it, and the words "<part>: <point>" stand clear of the finger. Letting go there connects.
-5. Letting go on the body of a part with one lit point connects to that point. With more than one, the strand stays in hand and only that part's points stay lit, with their names: the player chooses one. The game never chooses between two that fit.
-6. A press on empty bench, `Escape`, the Cancel button or a cancelled touch puts the strand away and changes nothing. Two fingers still move the view while a strand is in hand. After a point was pressed and released, one finger does too.
-7. Each finished strand is one step of Undo. The status line says what Undo took back.
+2. **Two taps and one drag are equal.** Tap a point and tap where it should go, or drag from the point and let go there. Nothing needs a drag, a hover or a second hand.
+3. While a strand is in hand, every point that fits is shown and lit on every part. Parts without one fade. The strand runs from its point to the finger or pointer. Power and signals may return to their own part, so that part's fitting points light as well. Points may light one after the other when the machine is large.
+4. Where lit points of one part would overlap, the part shows one lit mark, and rule 2.6 applies to it. Between parts, the nearest point wins.
+5. Near a lit point the strand snaps to it, and the words "<part>: <point>" stand clear of the finger. Letting go or tapping there connects.
+6. Letting go on, or tapping, the body of a part with one lit point connects to that point. With more than one, the strand stays in hand and only that part's points stay lit, with their names: the player chooses one. The game never chooses between two that fit.
+7. A tap on empty bench, `Escape`, the Cancel button or a cancelled touch puts the strand away. Letting go of a drag over empty bench does not: the strand stays in hand. Putting it away changes nothing, except that legs already laid stay (rule 3.2).
+8. Two fingers move the view while a strand is in hand. When a second finger comes down during a drag, no lift connects, and the strand stays in hand. After a point was tapped, one finger moves the view too.
+9. Undo, Run, Remove and Settings first put the strand away and then do their work.
+10. Each finished strand is one step of Undo. The status line says what Undo took back.
 
 <a id="ropes"></a>
 ### 3. Ropes over pulleys
 
 1. A socket that guides a rope (`RopeAttachmentRole.Guide`) passes it on. After the rope reaches one, the strand stays in hand from that socket until it reaches a socket that holds an end. The whole rope is one step of Undo.
-2. Putting the strand away at a guide keeps the part already laid. Its loose end counts as [missing](#missing).
-3. A guide's point can be dropped on an existing rope. The rope then runs through the guide, between the same two ends, as one step of Undo. Its length is measured again.
+2. Putting the strand away at a guide keeps the legs already laid, as one step of Undo. The rope's loose end counts as [missing](#missing). A rope is loose when `RopeTopology.Route.Complete` is false.
+3. A guide's point can be dropped on an existing rope. The rope then runs through the guide, between the same two ends, as one step of Undo. The length of each new leg is measured.
 
 <a id="strands"></a>
 ### 4. A strand can be touched
 
-1. A press on a strand selects it: both ends and their names show, with a Remove button at the middle of the strand. `Delete` does the same.
-2. Dragging one of its ends, or pressing the end and then a point, moves only that end. If the new place does not fit, the strand stays as it was.
-3. A strand is taken within 22 layout units of its line. Where strands cross, the nearest one is taken, and a further press on the same place takes the next.
-4. During Run a selected rope offers Cut in the same place.
+1. A tap on a strand selects it: both ends and their names show, with a Remove button at the middle of the strand. `Delete` does the same. Remove takes the whole rope with all its legs.
+2. Dragging one of its ends, or tapping the end and then a point, moves only that end. The rope is measured again. If the new place does not fit, the strand stays as it was. Putting an end back on its own socket is allowed and changes nothing.
+3. A strand is taken within 22 layout units of its line. Where strands cross, the nearest one is taken, and a further tap on the same place takes the next.
+4. A short strand may lie under its parts. A tap on a taken point that has room for one connection only selects that connection's strand.
+5. During Run a tap on a rope offers Cut in the same place. It cuts the leg that was tapped, also where two ropes run between the same two parts.
 
 <a id="press-order"></a>
 ### 5. What a press takes
 
-The first of these that lies under the press: a panel or button; a point; an end or the button of the selected strand; a handle of Move or Turn; a part; a strand; the empty bench.
+The first of these that lies under the press: a panel or button; a point of the selected part or a lit point; an end or the button of the selected strand; a handle of Move or Turn; a part; a strand; the empty bench. An open mark on a part that is not selected takes a tap only. A drag that starts there moves the part.
 
 <a id="refusals"></a>
 ### 6. Why it does not fit
 
-1. The reason stands at the finger or pointer and on the status line, in the panel that refused edits already use. It names the part and says what it takes. A second line names at most two parts of the present inventory that would fit, found from their declared sockets.
+1. The reason stands at the finger or pointer and on the status line, in the panel that refused edits already use. It names the part and says what it takes. A second line names at most two parts of the present inventory that take this kind, found from their declared sockets. It says "takes", because only the bench can tell whether one fits.
 2. The strand stays in hand after a refusal, so that the player can go on to another part.
-3. The engine gives one typed cause for each reason. The words belong to the cause. No text of an exception is shown.
+3. The engine gives one typed cause for each reason, with the part and socket refused and the part and connections in the way. The words belong to the cause. No text of an exception is shown.
+4. When several causes apply, the first in this table counts. When the sockets of a part fail for different reasons, the cause furthest down counts: that socket came nearest to fitting.
 
 | Cause | Words |
 | :--- | :--- |
-| No socket of this kind | "Signal lamp takes a signal, not power." and "Impact switch and Delay give a signal." |
+| Connections not allowed here | "This puzzle is solved without connections." |
 | The part has no sockets | "Ramp has nothing to connect." |
+| No socket of this kind | "Signal lamp takes a signal, not power." and "Impact switch and Delay give a signal." |
 | Both give, or both take | "Both of these give power. One has to take it." |
-| The socket is taken | "Electric motor already gets power from Battery." |
-| A rope end is taken | "A rope is already tied here." |
+| The part's settings switch the socket off | "Fan is set to run by a belt." |
+| A rope or belt from a part to itself | "Choose another part for the other end." |
+| A lasting signal into an input for short ones | "Delay needs a short signal. Latch gives one that stays on." |
+| A short signal into an input for lasting ones only | "<part> needs a signal that stays on." |
 | These two are already connected | "These are already connected." |
-| The part itself | "A part cannot be connected to itself." |
-| A lasting signal into an input for a short one | "Delay needs a short signal. Latch gives one that stays on." |
-| A second signal beside a lasting one | "This input already follows a signal that stays on." |
-| A loop that cannot settle | "This would switch itself on and off for ever." |
-| A rope that closes a ring | "A rope needs two ends." |
+| The power input is supplied | "Electric motor already gets power from Battery." |
+| The turning input is driven | "Conveyor is already turned by Electric motor." |
+| The turning output drives something | "Electric motor already turns Conveyor." |
+| A rope end is taken, or a guide is full | "A rope is already tied here." |
+| A second signal beside a lasting one | "This already follows a signal that stays on." |
+| A lasting signal where short ones arrive | "This already gets short signals. One that stays on needs it alone." |
 | A rope too short or too long | "These are too close for a rope." / "These are too far apart for a rope." |
+| A rope that closes a ring | "A rope needs two ends." |
+| A rope with both ends on one part | "Both ends of this rope are on Impact lever." |
+| A loop that cannot settle | "This would never settle." |
+| A second power source down the wire | "Bumper takes power from one source only." |
 | A power store that cannot feed this | "<part> cannot run on stored power." |
+
+A fault that no player can cause has its own defect value and no words. The values, their order and an example of each are in the [spec of PLAY-CONNECT-0](../../_bmad-output/implementation-artifacts/spec-play-connect-0.md).
 
 <a id="missing"></a>
 ### 7. What is still missing
 
-1. A package declares for each socket whether its part does nothing without it. While such a socket has no connection, a small open mark of its kind stays on the part in Build and in Run, also when the part is not selected. A press on the mark starts a strand from it.
-2. Run always starts. If something is missing, the status line names the first one: "Electric motor has no power."
+1. A package declares for each socket whether its part does nothing without it. While such a socket has no connection, a small open mark of its kind stays on the part, also when the part is not selected. In Build, a tap on the mark starts a strand from it. In Run the marks are shown and take no press.
+2. Run always starts. If something is missing, the status line names the first one, in the order of the parts' identities: "Electric motor has no power."
 3. The mark says only that nothing is connected there. It does not say how to solve a puzzle.
+4. A need is declared for one socket alone. "One of these two" cannot be declared, and such a part shows no mark.
 
 <a id="help"></a>
 ### 8. Help without words
@@ -98,30 +116,36 @@ On the bench, `Tab` and `Shift+Tab` go from part to part, then with `Enter` into
 <a id="generic"></a>
 ## Nothing names a part
 
-- Points, names, directions, kinds and needs come from the declared sockets. The words, colour and shape of a kind come from one table with one row for each connection domain. A new domain without a row does not build.
+- Points, names, directions, kinds and needs come from the declared sockets. The words, colour and shape of a kind come from one table over `WorkshopConnectionDomain`. A test over every value of the enum fails when a kind has no row.
 - Declared names are plain words for what the socket does for the player ("Power in", "Fire", "Set"), at most three words, never an identifier.
-- **One rule decides what fits.** The query that lights points, the refusal at the finger and the commit use the same engine validation. The query answers once when a strand is taken in hand and again when the machine changes, not on every frame.
+- **One rule decides what fits.** Its first part compares two sockets, its second part looks at the machine. The points that light, the refusal at the finger and the commit use both. Suggestions from the inventory use only the first. The engine is asked when a strand is taken in hand and when the machine changes, not on every frame.
 
 What the engine and the package schema must supply:
 
-| Need | Why |
-| :--- | :--- |
-| A query: for one socket and the present machine, each other socket with "fits" or a typed cause | Rules 2.3, 2.5 and 6 |
-| One value of a closed enum for each cause in the table of rule 6 | Today `WorkshopEditRejection.InvalidConnection` covers most of them |
-| `SocketNeed` on `PortDescriptor`: `Optional` or `Required`, written by every package and carried by the bundle | Rule 7 cannot be derived: a gate with one free input still works |
+| Need | Why | Slice |
+| :--- | :--- | :--- |
+| An answer to "this construction, minus these connections, plus these: does it fit, or which cause?", and the same for one socket against many | Rules 2.3, 2.6, 3, 4.2 and 6 | 0 |
+| One value of a closed enum for each cause in rule 6, with the identities of what was refused and what is in the way | `WorkshopEditRejection.InvalidConnection` covers most of them today, and names nobody | 0 |
+| The connection of each drawn leg, by both sockets | Today the page finds a rope by its two parts, which fails when two ropes run between the same two | 2 |
+| `SocketNeed` on `PortDescriptor`: `Optional` or `Required`, written by every package and carried by the bundle | Rule 7 cannot be derived: a gate with one free input still works | 4 |
 
-Ropes over guides, moving an end and Undo use the present connection records.
+Connection records, the save format and Undo stay as they are.
 
 <a id="delivery"></a>
 ## Delivery
 
+In this order:
+
 | Slice | Rules | What it deletes |
 | :--- | :--- | :--- |
-| `PLAY-CONNECT-1` Points and drawing | 1, 2, 5, plain names | The "Connect" and "A to B" buttons in the parts panel; rings on selection; identifiers as names |
-| `PLAY-CONNECT-2` Strands | 4, the kinds' look | The "Disconnect" and "Cut rope" buttons; one colour for power and belts |
-| `PLAY-CONNECT-3` Reasons | 6 | Technical refusal texts for connections; the shared `InvalidConnection` cause |
-| `PLAY-CONNECT-4` What is missing | 7 | |
+| `PLAY-CONNECT-0` What fits ([spec](../../_bmad-output/implementation-artifacts/spec-play-connect-0.md)) | The engine's part of 2 to 6; nothing new to see | The shared `InvalidConnection` cause; validation by trying the whole machine |
+| `PLAY-CONNECT-1` Points and drawing, with the phone layout of the tools | 1, 2, 5, plain names | The "Connect" and "A to B" buttons in the parts panel, with `ChooseConnectionTarget`, today's second rule for what fits; rings on selection; identifiers as names |
+| `PLAY-CONNECT-2` Strands | 4, the kinds' look | The "Disconnect" and "Cut rope" buttons; finding a rope by its two parts; one colour for power and belts |
+| `PLAY-CONNECT-3` Reasons, the words only | 6 | Technical refusal texts for connections. Until then the page may show them |
 | `PLAY-CONNECT-5` Ropes over pulleys | 3 | |
+| `PLAY-CONNECT-4` What is missing | 7, `SocketNeed` | |
 | `PLAY-CONNECT-6` Help and keyboard | 8, 9 | Lesson hints that explain the controls |
 
-A slice is complete when its cases pass on the live site with human controls only, at 412 × 915 and 915 × 412 with touch and at 1440 × 900 with a mouse. The cases, the evidence and the reasons for these choices are in the [working experience document](../../_bmad-output/planning-artifacts/ux-designs/ux-tim-2026-12-24/EXPERIENCE.md).
+Slices 1 and 2 follow the placement lane.
+
+Slice 0 is complete when its native acceptance rows pass. Every other slice is complete when its cases pass on the live site with human controls only, at 412 × 915 and 915 × 412 with touch and at 1440 × 900 with a mouse. The cases, the evidence and the reasons for these choices are in the [working experience document](../../_bmad-output/planning-artifacts/ux-designs/ux-tim-2026-12-24/EXPERIENCE.md).
