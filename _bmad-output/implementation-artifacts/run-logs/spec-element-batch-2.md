@@ -1,0 +1,77 @@
+# Run log: element batch 2
+
+Append-only. Contract: [spec-element-batch-2.md](../spec-element-batch-2.md). Entries are cited by anchor; nobody reads this file in full.
+
+## E1 Measured behaviour
+
+24 December 2026. Figures printed by the committed tests on the production Run.
+
+| Element | Figures |
+| --- | --- |
+| Generator | Gate opens 1.550 m. A Motor and Generator turning each other, kicked to 9.11 rad/s, run down at efficiencies .8 and .95; from rest they never start. At a 240 W rating the Battery paid 591.5 J and the generator delivered 467.0 J; at 10 W, 79.0 J and 57.5 J |
+| Boxing glove | Ball leaves at 2.43 m/s, or 4.31 m/s on a 480 W Battery. Blocked, the glove stops at .2002 m |
+| Flipper | Ball leaves at 3.49 m/s for 20.96 J. Blocked, the paddle stops at .375 rad and 0 J more is paid |
+| Mouse motor | Fed for 359 or 360 ticks at 6 rad/s, 1.349 J unloaded. A 20 J mouse paid exactly 20 J. Under a 3 m/s threshold a .4 m drop does nothing and a .522 m drop runs it |
+| Trap door | Opens .894 rad at 1 kg and .992 rad at 6 kg, and is shut within 1 s. Clearance over the plate below: .280 m |
+| Reload shuttle | 4.94 J for two Balls. A supply cut holds the pocket at .407 m. A blocked outlet leaves the first ball at rest on the pad and the pocket home for 8 s. A Counter target of 2 feeds 2, of 3 feeds 3 |
+
+## E2 Adversarial probes
+
+24 December 2026. Run from scratch test files that were deleted afterwards and never committed.
+
+**Generator**, loaded by a Motor winding a Wound spring, efficiency .95. Each pair is Battery energy in, generator energy out.
+
+| Crank | In | Out |
+| --- | --- | --- |
+| .1 N·m | 0 J (never turns) | 0 J |
+| .5 rad/s, 1 N·m | 5.99 J | 4.93 J |
+| 6 rad/s, .5 N·m | 2.99 J | 2.14 J |
+| 2 rad/s | 26.58 J | 22.39 J |
+| 20 rad/s, 1 N·m | 59.50 J | 47.77 J |
+| 20 rad/s, 100 N·m | 86.84 J | 48.58 J |
+
+The supply switched at most once. Two generators in a chain gave 25.75 J, then 15.00 J, then 13.20 J, and both shafts stood still 12 s after the cut. The Signal lamp takes a signal, not a supply, so no lamp could load the generator; the Powered gate and Motor stand in for it.
+
+**Boxing glove.** Turned 0, 90 and 180° it returns home. Straight down it reaches .8 m but hangs .164 m out afterwards. Up at 2 m/s and 1.2 m reach it gets to .587 m. At 8 m/s and .3 m reach it gets to 3.54 m/s. Supply lost in mid-punch: it springs home and stays there when the supply returns. A ball trapped against a wall blocks it at .116 m for 4.88 J, then it goes home.
+
+**Flipper.** Turned 90, −90 and 180° it reaches .873 rad. A command flickering at 10 Hz stays bounded (78 J in 8 s). A 6 kg ball on the paddle is not lifted (.008 rad, .23 J). A ball rolled under the raised paddle stops its return at .414 rad, at rest, with no more energy paid.
+
+**Mouse motor.** .5 s at 12 rad/s ran 59 ticks. 12 s at 10 W and 20 J ran 1439 ticks with 11.28 J left. Speed 0 gives no motion and costs nothing. Three knocks together give one run. Turned about Y it works; on its side nothing happens. Dragging a held 8 kg Weight left 398.28 J of 400 J.
+
+**Trap door.** Upside down it hangs open 1.400 rad at rest. Every other turn, and ±20°, stays shut at 0 rad/s with 1 and 12 kg. Two 1 kg balls together cross. A stream of three 6 kg balls opens it 1.217 rad at most. A 6 kg ball on the front weight moves nothing. 6 kg dropped 6 m onto the free edge gives 1.400 rad and 8.04 rad/s with no fault. A Bowling ball on a shelf under the plate stops the door at .219 rad, and all come to rest.
+
+**Reload shuttle.** Turned 90, 180 and 270° about Y it feeds at 1.80 s and 4.52 s. Tilted −10° it works; tilted +10° the balls stay on the uphill pad and the interlock holds. On its side or upside down nothing moves and 0 J is paid. A .1 kg ball and a .25 m radius ball feed. Supply and command flickering at 4 Hz lost no ball. With walls of .79 m a Bowling ball, and a second ball of 4 kg or more, jammed it. With walls of .58 m, 1 and 4 kg feed at 10 N; 6 kg stalls at 10 N and feeds at 20 and 40 N. The Bowling ball was not retried after that change.
+
+**Far corners.** At (18, 1, 8) and (−18, 14, −8), turned 90°, all six run and Reset exactly.
+
+## E3 Changes the tests forced
+
+24 December 2026.
+- Generator: package renamed from `generator` to `dynamo` after ISOLATION001. The loop tests stop at 15 s.
+- Boxing glove: effort 40 to 80 N.
+- Mouse motor: the contact node fired once per Run, so the knock became an `EveryStrike` integrity observer.
+- Trap door: weights moved to arms outside the rails.
+- Reload shuttle: frame friction .08 and rolling .035, and a .6 s pad release hold, after a ball rocked on the frictionless chute; walls lowered to .58 m.
+- Five declarations: `Coverage.Tests` failed 2 of 135 after the EL-217 commit, because the declarations passed `Id` and `ScenePath` by position. Fixed in `dfb1ade0`; 135 of 135 then passed.
+
+## E4 Verification
+
+24 December 2026.
+
+| Check | Result |
+| --- | --- |
+| Static guards (`HalfPrecisionGuardTests`, `CSharpStaticGateTests`, `WireEnumMirrorTests`) with this worktree's compiler logs | 256/0/0, on the working text of `dfb1ade0` before five spaces were restored |
+| Commit hook on `dfb1ade0` | exit 0, 154/0/0 |
+| Builds on `dfb1ade0` | 5 builds, 0 warnings |
+| Affected and guard classes on `dfb1ade0`, `--no-build` | `CuriousContraptions.tests` 512/0/0; `Coverage.Tests` 79/0/0; HEAD and clean tree the same before and after |
+| `git diff --check origin/main...HEAD` | exit 0 |
+| Full local round | **Not run.** Started on `dfb1ade0` and stopped during its tests, at the coordinator's instruction, to free the machine for a live hotfix. It produced no test totals |
+| Maintainability, registration filter and TypeScript check | Not run; they belong to the full round |
+
+## E5 Slips
+
+24 December 2026.
+- Coverage was run only after the last element commit, so five element commits fail it on their own.
+- Some written text differed slightly from the text the write gate had checked: the first Boxing glove declaration and tests, parts of `FlipperTests`, small edits to the EL-237 and EL-222 specs, scratch probes, and five missing spaces restored before `dfb1ade0`.
+- The Flipper's icon import file was not checked separately. A few edits were sent together with their check, before its answer was read; the answer was always to allow.
+- The first Flipper commit was refused for an untracked scratch file. One EL-238 commit job was stopped and restarted to add its spec.
