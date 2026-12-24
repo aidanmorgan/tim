@@ -73,3 +73,16 @@ The commit used the normal hook (154 passed, 0 skipped); its output is in `.tool
 - Maintainability: 0 violations. `git diff --check origin/main`: exit 0. `tsc --noEmit -p tools/e2e/tsconfig.json` (5.9.3): exit 0.
 
 The commit used the normal hook (154 passed, 0 skipped); its output is in `.tools/ss/hook-14ae8d13.log` with the temp directory names replaced. Re-review has not run. Browser qualification is pending until post-catalogue E2E.
+
+## E6 Publication receipt (24 December 2026)
+
+- **Approval.** SnapshotApproval on `deee7d6282b2fd4f5afe5365026f61537ea42d7e` from the informed re-review (Pass), on code `14ae8d130105dbfb3d866123da1add59718c3c20`; the blind re-review passed `f69f1cc3..14ae8d13`. The proof is E5's full round on `14ae8d13`: 9,947/0/0, registration 1,137/0/0.
+- **Before.** `git ls-remote`: `7a349f880c47151e80a1722cb07dfa72a787d3fd`.
+- **Ancestry.** Check passed.
+- **Push.** The coordinator pushed by fast-forward between 2026-12-24T04:45:00Z and 04:45:06Z, exit 0.
+- **After.** `git ls-remote`: `deee7d6282b2fd4f5afe5365026f61537ea42d7e`.
+- Remote build, Pages artifact and deployment are unverified (owner, 29 October). Browser qualification is pending until post-catalogue E2E.
+- **Refinements accepted.** E4's three (the last draw counted in the room, E to 0 below cut-in, rounding-sized work not collected at the floor) were accepted on 24 December 2026 by the coordinator under owner delegation.
+- **Accepted behaviour.** The blind reviewer made two observations and rated neither a defect: (1) a very heavy shaft at cut-in with a very weak motor, for example 10 kg·m² at 10 rad/s with 0.1 N·m, supplies nothing; (2) supply toggled every tick wastes shaft work, 0.62 of the loss delivered at 240 Hz against 0.80 for steady demand. Coordinator ruling: both are accepted behaviour of the law, because they only lose energy and need setups far outside shipped parts.
+- **SS22.** The blind reviewer found no test labelled SS22; the contract row now names it, `ShaftSupplyTests.ASavedMachineWithAShaftSourceLoadsAndSupplies`. Code labels are unchanged.
+- Contract, sprint status, stories index, epics and TODO set to done. EL-233 Generator is unblocked.
