@@ -104,7 +104,7 @@ internal sealed partial class WorkshopPhysicsEngine
         ContactObservations.AccumulateWindows(_rowTable, _rowPasses.Impulse, _bodyPool);
         CouplingRowAssembly.AccumulateWindows(_rowTable, _rowPasses.Impulse, _transmissions);
         CommitRowLedger(world, _rowLayout, _rowTickSubstep, dt);
-        SettleShaftSources(world, _rowLayout);
+        CollectShaftWork(world, _rowLayout);
         WriteRowImpulses();
     }
 

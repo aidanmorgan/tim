@@ -264,10 +264,9 @@ struct ElectricalSourceRecord {
     available: bool;
     // The source's payment kind (ElectricalSourcePayment: 0 Store, 1 Unlimited, 2 Shaft); decode refuses any other value.
     payment: uint8;
-    // A shaft-paid source's committed next-tick offer and owed brake work (J; ENGINE-SUPPLY-SHAFT-SOURCE S2, S3); 0 for every
-    // other payment kind.
-    shaft_offer: float;
-    shaft_owed: float;
+    // A shaft-paid source's collected work, which it offers in the next tick (J; ENGINE-SUPPLY-SHAFT-SOURCE S2); 0 for every other
+    // payment kind.
+    shaft_collected: float;
 }
 
 // A table so that a store-less work (the repeating qualified hit) carries no store.

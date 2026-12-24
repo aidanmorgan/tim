@@ -15,31 +15,32 @@ public enum ElectricalSourcePayment : byte { Store = 0, Unlimited = 1, Shaft = 2
 
 /// <summary>What one payment kind does, by whether it holds a balance its payments spend and whether its shaft pays it. One that holds
 /// a balance is charged while that balance passes the store payable test (<see cref="StorePayable.Payable"/>; Multi-Domain §1, empty
-/// source), offers min(P × the tick, its balance) and pays each debit up to its balance. One that holds none pays each debit in full
-/// and never reduces its balance; its committed debit records the work it paid. Of those, one its shaft pays is charged while its
-/// committed shaft offer, the energy its shaft can give up in the next tick (S3), is positive and offers at most that, and every other
-/// is always charged and offers P × the tick.</summary>
+/// source), offers min(P × the tick, its balance) and pays each debit up to its balance. One that holds none never reduces its balance;
+/// its committed debit records the work it paid. Of those, one its shaft pays is charged while it holds work collected from its shaft
+/// (S2, at most P × one tick), offers that and pays each debit up to it, and every other is always charged, offers P × the tick and
+/// pays each debit in full.</summary>
 public sealed record ElectricalSourcePaymentRoute(bool HoldsBalance, bool PaidByShaft)
 {
-    /// <summary>Whether the source can pay: a shaft-paid source while its committed shaft offer <paramref name="shaftOffer"/> is
-    /// positive, another source without a balance always, else its balance passes the payable test against
-    /// <paramref name="capacity"/>.</summary>
-    public bool Charged(FiniteEnergyBalance balance, float capacity, float shaftOffer) =>
-        PaidByShaft ? shaftOffer > 0f : !HoldsBalance || StorePayable.Payable(balance.Available, capacity);
+    /// <summary>Whether the source can pay: a shaft-paid source while its <paramref name="shaftCollected"/> work is positive, another
+    /// source without a balance always, else its balance passes the payable test against <paramref name="capacity"/>.</summary>
+    public bool Charged(FiniteEnergyBalance balance, float capacity, float shaftCollected) =>
+        PaidByShaft ? shaftCollected > 0f : !HoldsBalance || StorePayable.Payable(balance.Available, capacity);
 
     /// <summary>The tick budget the source offers its lanes for a tick whose power allowance is <paramref name="allowance"/>
     /// (P × the tick): nothing when it is not charged.</summary>
-    public float Offer(FiniteEnergyBalance balance, float capacity, float allowance, float shaftOffer) =>
-        !Charged(balance, capacity, shaftOffer) ? 0f : Bound(balance.Available, allowance, shaftOffer);
+    public float Offer(FiniteEnergyBalance balance, float capacity, float allowance, float shaftCollected) =>
+        !Charged(balance, capacity, shaftCollected) ? 0f : Bound(balance.Available, allowance, shaftCollected);
 
     /// <summary>The most the source can pay in one tick under its power allowance <paramref name="allowance"/> (P × the tick): with
-    /// its <paramref name="balance"/> J when it holds one, with its committed <paramref name="shaftOffer"/> J when its shaft pays it,
-    /// else the allowance alone. The offer and the committed read's budget check both read it.</summary>
-    public float Bound(float balance, float allowance, float shaftOffer) =>
-        HoldsBalance ? MathF.Min(balance, allowance) : PaidByShaft ? MathF.Min(shaftOffer, allowance) : allowance;
+    /// its <paramref name="balance"/> J when it holds one, with its committed <paramref name="shaftCollected"/> J when its shaft pays
+    /// it, else the allowance alone. The offer and the committed read's budget check both read it.</summary>
+    public float Bound(float balance, float allowance, float shaftCollected) =>
+        HoldsBalance ? MathF.Min(balance, allowance) : PaidByShaft ? MathF.Min(shaftCollected, allowance) : allowance;
 
-    /// <summary>The part of <paramref name="work"/> the source pays: at most its balance when it holds one, else all of it.</summary>
-    public float Paid(FiniteEnergyBalance balance, float work) => HoldsBalance ? MathF.Min(work, balance.Available) : work;
+    /// <summary>The part of <paramref name="work"/> the source pays: at most its balance when it holds one, at most its
+    /// <paramref name="shaftCollected"/> work when its shaft pays it, else all of it.</summary>
+    public float Paid(FiniteEnergyBalance balance, float work, float shaftCollected) =>
+        HoldsBalance ? MathF.Min(work, balance.Available) : PaidByShaft ? MathF.Min(work, shaftCollected) : work;
 
     /// <summary>What a committed debit of <paramref name="paid"/> J over <paramref name="operations"/> payments takes from the source's
     /// balance: all of it, in as many operations, when it holds one; nothing, in no operation, when it holds none, so its balance stays

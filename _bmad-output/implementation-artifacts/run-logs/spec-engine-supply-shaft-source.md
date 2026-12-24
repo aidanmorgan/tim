@@ -35,3 +35,31 @@ SS1's excess bound is the last substep's delivery, 60 W ÷ 480 Hz = 0.125 J, not
 - Maintainability: 0 violations. `git diff --check origin/main`: exit 0. `tsc --noEmit -p tools/e2e/tsconfig.json` (5.9.3): exit 0.
 
 The commit used the normal hook (154 passed, 0 skipped); its output is in `.tools/ss/hook-95e8ada8.log` with the temp directory names replaced. Independent review has not run. Browser qualification is pending until post-catalogue E2E.
+
+## E4 Repair round 1: collect first, then deliver
+
+24 December 2026. Both reviews of `f69f1cc3` failed: the source created energy (B1) and its supply switched tick by tick at cut-in (B2). One cause: it delivered before its shaft had paid, then dropped the debt whenever the braked shaft fell below cut-in. E1's rows were worked from that law, so they could not show it; SS6's row and SS1's 0.15 J allowance are superseded.
+
+**Before and after**, η 0.8, 60 W, τ_max 10 N·m, cut-in 1 rad/s, 120 Hz unless stated. Paid is the motor's committed work; a switch is a change of the source's availability in 10 s.
+
+| Case | Before | After |
+| --- | --- | --- |
+| Flywheel 0.01 kg·m² at 5 rad/s, store gain ÷ shaft loss | 2.67 (0.333 J from 0.125 J) | 0.533 |
+| Flywheel 0.001 kg·m² at 5 rad/s | 26.7 | 0.267 |
+| Flywheels 0.05 to 10 kg·m² at 5 and ±20 rad/s, 60, 120, 240 Hz | | 0.746 to 0.799, shaft left at ±1.000 rad/s or still above it |
+| Motor 0.1 N·m, gain ÷ paid | 11.96 | 0.710 to 0.799 |
+| Motor 1 N·m | 2.20, 342 switches; 4.40 at 60 Hz, 1.91 at 240 Hz | 0.756 to 0.799, one switch (on), steady 0.80 W, every rate |
+| Motor 2 N·m | 3.77, 1,200 switches | 0.778 to 0.799, one switch, steady 1.60 W |
+| Motor 5 N·m | 1.13, 935 switches | 0.790 to 0.799, one switch, steady 4.00 W |
+| Motor 20 N·m | 0.80 | 0.775 to 0.800, one switch, 6.000 rad/s and 48 W |
+| Geared 1:1 | 1.15 to 2.83, up to 992 switches | 0.749 to 0.799 over ratios 1, 5 and −1, one switch |
+| A 5 J store feeding its own generator, motor 0.5, 1 and 2 N·m, 60 s | grows to 58.8, 100.2 and 142.7 J | 1 N·m: 2.6 J at 10 s, 0.2 J at 20 s, 0 at 30 s; all three empty by 40 s |
+
+**What the ruling's five points alone did not cover**, each measured or shown by a failing test before its change (contract S2):
+- *Room.* A drive needing 54 W of 60 W got 35.2, 22.1 and 11.9 W and ran at 4.05, 2.50 and 1.33 rad/s at 60, 120 and 240 Hz. Counting the lanes' last draw in the room: 54.1 W and 6.00 rad/s at every rate, as on a 60 W mains.
+- *A stopped shaft.* With nothing connected E stays full, so a generator run into a stop read available for the rest of the Run (`AShaftStoppedByATravelStopStopsSupplying` failed both ways). E is now 0 at the end of a tick that leaves the shaft below cut-in. Cost: up to one tick's collected work is lost as a shaft runs down; a light shaft that starts 5 % above cut-in and is below it within its first tick never supplies.
+- *Coasting.* Shafts of 0.001 to 5 kg·m² coasting at cut-ins of 1, 3 and 7 rad/s, plain and geared, 60, 120 and 240 Hz, 4 s, 20 W: up to 540 switches, on impulses of a few f32 steps (`ALoneFlywheelGivesNoMoreThanItLosesAndCoastsAtCutIn` with 10 kg·m² failed with 27 and 130). With the payable test on a holding row's work: exactly two switches in all 90 cases. With 0.001, 0.01 and 0.05 N·m of friction: two switches in 71 of 108 cases and none in the other 37 (the light shafts of the previous item).
+
+**Jets do not share the defect.** A jet spends only what its row absorbed in the previous substep and nothing in a Run's first substep, so it never delivers first (SS19).
+
+**SS5** is unchanged: the load is caught 0.6714 mm down, after the one unsupplied tick, and ends 0.6714 mm down.

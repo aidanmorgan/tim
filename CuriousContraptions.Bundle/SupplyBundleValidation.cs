@@ -147,8 +147,9 @@ internal static class SupplyBundleValidation
 
     /// <summary>A source's payment parameters by its kind (D4): a store-paid source names four distinct parameters (capacity J,
     /// power limit W, initial charge in [0, 1] and the enable Choice); an unlimited source names only its power limit and enable; a
-    /// shaft-paid source names five (power limit W, maximum torque N·m, cut-in speed rad/s, each positive, efficiency in (0, 1] and the
-    /// enable Choice) and one of its package's revolute coordinates (ENGINE-SUPPLY-SHAFT-SOURCE S5).</summary>
+    /// shaft-paid source names five (power limit W, maximum torque N·m and cut-in speed rad/s, each positive and the cut-in at most
+    /// <see cref="AngularVelocity.MaximumSpeed"/>, efficiency in (0, 1] and the enable Choice) and one of its package's revolute
+    /// coordinates (ENGINE-SUPPLY-SHAFT-SOURCE S5).</summary>
     private static void ValidatePayment(BundleEntry entry, SupplySourcePayment? payment, Action<string> refuse)
     {
         if (payment is null || !payment.TryGetKind(out _)) { refuse("Source.Payment"); return; }
@@ -171,6 +172,8 @@ internal static class SupplyBundleValidation
             ValidateReal(entry, paid.Efficiency, ParameterUnit.None, false, refuse);
             var efficiency = entry.Metadata.Parameters.Where(parameter => parameter.Key == paid.Efficiency.Value).ToArray();
             if (efficiency.Length == 1 && !(efficiency[0].Minimum > 0f)) refuse("Shaft.Efficiency");
+            var cutIn = entry.Metadata.Parameters.Where(parameter => parameter.Key == paid.CutInSpeed.Value).ToArray();
+            if (cutIn.Length == 1 && !(cutIn[0].Maximum <= AngularVelocity.MaximumSpeed)) refuse("Shaft.CutInSpeed");
             if (paid.Coordinate.Kind != CoordinateKind.Revolute || paid.Coordinate.Index < 0 ||
                 paid.Coordinate.Index >= (entry.Mechanical?.Hinges.Count ?? 0)) refuse("Shaft.Coordinate");
         }

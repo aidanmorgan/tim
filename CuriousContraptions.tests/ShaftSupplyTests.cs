@@ -10,36 +10,40 @@ using Google.FlatBuffers;
 namespace CuriousContraptions.Tests;
 
 /// <summary>ENGINE-SUPPLY-SHAFT-SOURCE (spec-engine-supply-shaft-source.md): a supply source its shaft pays, on the engine stepping law
-/// rigs (SS1–SS8), at admission and decode (SS9), on the wire (SS10), and as a declared package on the production device. Every law rig's
-/// source delivers 0.8 of its shaft's work, brakes with at most 10 N·m, cuts in at 1 rad/s and is rated 60 W; its flywheel turns on a
-/// frictionless hinge, so only the source can slow it. Each defect a bound excludes is worked in run log E1.</summary>
-public sealed class ShaftSupplyTests(ITestOutputHelper output)
+/// rigs (SS1–SS8, SS11, SS14–SS20), at admission, decode and commit (SS9, SS21), on the wire (SS10), and as a declared package on the
+/// production device and in a save. Every law rig's source delivers 0.8 of its shaft's work, brakes with at most 10 N·m, cuts in at
+/// 1 rad/s and is rated 60 W; unless a test gives it bearing friction its flywheel turns on a frictionless hinge, so only the source can
+/// slow it. Each defect a bound excludes is worked in the run log.</summary>
+public sealed partial class ShaftSupplyTests(ITestOutputHelper output)
 {
     private const float Efficiency = .8f, Torque = 10f, CutIn = 1f, Rating = 60f;
     /// <summary>The Joint Rest Error bound (Physics Core §7): a held load moving more has visibly slipped.</summary>
     private const float RestError = .0005f;
 
     /// <summary>A static anchor owning a flywheel of <paramref name="inertia"/> kg·m² turning at <paramref name="spin"/> rad/s about its
-    /// frictionless hinge, and the source that flywheel pays. A finite <paramref name="stopAt"/> (rad) is the hinge's upper travel stop.</summary>
+    /// hinge of <paramref name="friction"/> N·m, and the source that flywheel pays. A finite <paramref name="stopAt"/> (rad) is the
+    /// hinge's upper travel stop.</summary>
     private sealed class Rig
     {
         public LawScene Scene { get; } = new(bench: false);
+        public GpuBodyId Anchor { get; }
         public GpuBodyId Rotor { get; }
+        public RevoluteConstraintId Shaft { get; }
         public ElectricalSourceDeclaration Source { get; }
         public GpuBodyId Load { get; }
         private readonly float _inertia, _spin;
 
-        public Rig(float inertia, float spin, float? stopAt = null)
+        public Rig(float inertia, float spin, float? stopAt = null, float friction = 0f)
         {
             (_inertia, _spin) = (inertia, spin);
             var free = new LawMaterial(0f, .1f, 0f, 0f);
-            var anchor = Scene.StaticBox(Vector3.Zero, new(.1f));
+            Anchor = Scene.StaticBox(Vector3.Zero, new(.1f));
             Rotor = Scene.Sphere(Vector3.Zero, .04f, 1f, free, Vector3.Zero, new(0f, 0f, spin), 0f, 0f);
             Scene.DeclareMassFrame(Rotor, new(inertia));
-            Scene.Own(Rotor, anchor);
-            var shaft = Scene.Revolute(anchor, Rotor, ConstraintFrame.Identity, ConstraintFrame.Identity, -MathF.PI, stopAt ?? MathF.PI, 0f,
+            Scene.Own(Rotor, Anchor);
+            Shaft = Scene.Revolute(Anchor, Rotor, ConstraintFrame.Identity, ConstraintFrame.Identity, -MathF.PI, stopAt ?? MathF.PI, friction,
                 travel: stopAt is null ? RevoluteTravel.Continuous : RevoluteTravel.Limited);
-            Source = Scene.ShaftSource(anchor, new(shaft, Torque, CutIn, Efficiency), Rating);
+            Source = Scene.ShaftSource(Anchor, new(Shaft, Torque, CutIn, Efficiency), Rating);
             Load = Scene.StaticBox(new(3f, 0f, 0f), new(.1f));
         }
 
@@ -67,8 +71,7 @@ public sealed class ShaftSupplyTests(ITestOutputHelper output)
 
     // SS1. A 200 J flywheel charges an empty 100 J store for 1 s: the store gains 0.8 of what the flywheel loses. The ratio's band is half
     // the gap from 0.80 to each defect: a source that ignores its efficiency gains all of the loss (1.0), one that applies it twice 0.64.
-    // Nothing is delivered on credit: the gain exceeds 0.8 of the loss by at most the last substep's delivery, 60 W ÷ 480 Hz = 0.125 J,
-    // whose brake falls in the next substep, and 0.025 J of solver rounding.
+    // Nothing is delivered before its shaft has paid for it, so the gain never exceeds 0.8 of the loss.
     [Fact]
     public void AFlywheelChargingAStorePaysForEachJouleWithItsShaftWork()
     {
@@ -78,16 +81,19 @@ public sealed class ShaftSupplyTests(ITestOutputHelper output)
         output.WriteLine($"gain {gain:F3} J, loss {loss:F3} J, ratio {gain / loss:F4}");
         Assert.True(gain > 30f, $"precondition: the source delivered only {gain} J in 1 s of a 60 W rating");
         Assert.InRange(gain / loss, .72, .89);
-        Assert.True(gain <= .8 * loss + .15, $"the store gained {gain} J from a {loss} J loss");
+        Assert.True(gain <= Efficiency * loss * Rounding, $"the store gained {gain} J from a {loss} J loss");
     }
 
-    // SS2. Below its rating the source delivers what is drawn and no more: a 30 W lamp on a 6 rad/s shaft, which could give 48 W, takes
-    // 30 J in 1 s, and the shaft gives up 30 ÷ 0.8 = 37.5 J. 2 % admits the start-up tick (0.8 %); the defects are far outside it: a brake
-    // that ignores the efficiency takes 30 J, one that applies it twice 46.9 J, and one that brakes at the rating 75 J.
-    [Fact]
-    public void ABelowRatedDrawBrakesTheShaftByItsPowerOverEfficiency()
+    // SS2. Below its rating the source delivers what is drawn and no more, whichever way its shaft turns: a 30 W lamp on a 6 rad/s shaft,
+    // which could give 48 W, takes 30 J in 1 s, and the shaft gives up 30 ÷ 0.8 = 37.5 J. 2 % admits the start-up tick (0.8 %); the defects
+    // are far outside it: a brake that ignores the efficiency takes 30 J, one that applies it twice 46.9 J, one that brakes at the rating
+    // 75 J, and one that knows only one direction of spin takes nothing or drives the shaft.
+    [Theory]
+    [InlineData(6f)]
+    [InlineData(-6f)]
+    public void ABelowRatedDrawBrakesTheShaftByItsPowerOverEfficiency(float spin)
     {
-        var rig = new Rig(100f, 6f).Drawing(30f);
+        var rig = new Rig(100f, spin).Drawing(30f);
         var delivered = 0f;
         var end = rig.Scene.Admit().Step(120, (_, state) => delivered += Read(state).Debit.Value, supplied: true);
         output.WriteLine($"delivered {delivered:F3} J, loss {rig.Loss(end):F3} J");
@@ -117,19 +123,26 @@ public sealed class ShaftSupplyTests(ITestOutputHelper output)
     }
 
     // SS4. A generator is not a battery: a flywheel charges a store until it runs into its hinge's travel stop, and from the first tick that
-    // commits the shaft below cut-in the store gains nothing on any later tick (failure: a source that pays from work banked earlier).
-    [Fact]
-    public void AShaftStoppedByATravelStopStopsCharging()
+    // commits the shaft below cut-in the store gains nothing and the source reads unavailable, also when nothing is connected to draw what
+    // it had collected (failures: a source that pays from work banked earlier; a stopped generator whose lamp stays lit for want of a load).
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AShaftStoppedByATravelStopStopsSupplying(bool charging)
     {
-        var rig = new Rig(1f, 20f, stopAt: 2f).Charging(100f);
-        float? stopped = null;
+        var rig = new Rig(1f, 20f, stopAt: 2f);
+        if (charging) rig.Charging(100f);
+        var (stored, supplied, stopped) = (0f, false, false);
         rig.Scene.Admit().Step(120, (tick, state) =>
         {
-            var stored = Stored(state);
-            if (stopped is { } held) Assert.True(stored == held, $"tick {tick}: the stopped shaft's store went from {held} to {stored} J");
-            else if (!Turns(state, rig)) stopped = stored;
+            var before = stored;
+            if (charging) stored = Stored(state);
+            if (stopped) Assert.True(stored == before, $"tick {tick}: the stopped shaft's store went from {before} to {stored} J");
+            stopped |= !Turns(state, rig);
+            supplied |= Read(state).Available;
+            Assert.True(!stopped || !Read(state).Available, $"tick {tick}: the stopped shaft's source reads available");
         }, supplied: true);
-        Assert.True(stopped > 1f, $"precondition: the turning shaft charged the store before it stopped ({stopped} J)");
+        Assert.True(supplied && stopped && (!charging || stored > 1f), $"precondition: the shaft supplied and then stopped ({stored} J)");
     }
 
     // SS5. The shaft pays for work, not for being connected. With nothing drawn, a 20 rad/s flywheel keeps 99 % of its speed for 2 s and
@@ -166,25 +179,23 @@ public sealed class ShaftSupplyTests(ITestOutputHelper output)
                     $"tick {tick}: the held load, caught at {caught}, is at {state[load].Position}");
         }, supplied: true);
         output.WriteLine($"flywheel at {end[rig.Rotor].Angular.Z:F4} rad/s");
+        if (holding)
+            output.WriteLine($"load caught {1000f * (world.Initial(load).Position.Y - caught.Y):F4} mm down, ends " +
+                $"{1000f * (world.Initial(load).Position.Y - end[load].Position.Y):F4} mm down");
         Assert.True(end[rig.Rotor].Angular.Z >= .99f * 20f, $"the flywheel slowed to {end[rig.Rotor].Angular.Z} rad/s");
     }
 
-    // SS6. When the brake is at its torque limit, work it could not take in one substep is taken later, not forgiven. A 0.5 kg·m² shaft at
-    // 7.5 rad/s, where 10 N·m just carries the 60 W rating, slows to cut-in while charging: the store's gain is at most 0.8 of the
-    // shaft's loss. E1's recursion gives -0.03 J with the remainder carried and +0.34 J with it dropped; 0.06 J lies between.
-    [Fact]
-    public void ACappedBrakeCarriesItsRemainderUntilCutIn()
+    // SS6. The brake's torque limit caps what a slow shaft supplies: at 5 rad/s, 10 N·m takes 50 W from the shaft and 0.8 of that, 40 W,
+    // reaches the store; at 10 rad/s, the control, the same source supplies its 60 W rating (failure: a brake past its torque limit, or a
+    // supply its brake did not earn, which gives 60 W at both). 2 % admits the start-up tick.
+    [Theory]
+    [InlineData(5f, 40f)]
+    [InlineData(10f, 60f)]
+    public void ASlowShaftSuppliesWhatItsBrakeTorqueCanTake(float spin, float watts)
     {
-        var rig = new Rig(.5f, 7.5f).Charging(100f);
-        (float Gain, double Loss)? atCutIn = null;
-        rig.Scene.Admit().Step(120, (_, state) =>
-        {
-            if (atCutIn is null && !Turns(state, rig)) atCutIn = (Stored(state), rig.Loss(state));
-        }, supplied: true);
-        Assert.True(atCutIn is { Gain: > 5f }, $"precondition: the shaft charged the store and slowed below cut-in ({atCutIn})");
-        var (gain, loss) = atCutIn!.Value;
-        output.WriteLine($"gain {gain:F3} J, loss {loss:F3} J, excess {gain - .8 * loss:F4} J");
-        Assert.True(gain <= .8 * loss + .06, $"the store gained {gain} J from a {loss} J loss");
+        var end = new Rig(1000f, spin).Charging(1000f).Scene.Admit().Step(120, supplied: true);
+        output.WriteLine($"{spin} rad/s: {Stored(end):F3} J in 1 s");
+        Assert.InRange(Stored(end), watts * .98f, watts * 1.02f);
     }
 
     // SS7. A shaft that can carry the rating supplies the rating whatever the simulation rate: a 20 kJ flywheel delivers 60 J in 1 s, less
@@ -205,8 +216,8 @@ public sealed class ShaftSupplyTests(ITestOutputHelper output)
     }
 
     // SS8. A drive that moves is paid by the shaft: a 2 rad/s drive working against 1 N·m of hinge friction for 1 s debits the source, and
-    // the flywheel loses that debit ÷ 0.8 (failures: a drive's work never reaching the brake, no loss at all; the efficiency ignored, a
-    // loss equal to the debit, 20 % under). 5 % is a quarter of the nearer gap.
+    // the flywheel loses that debit and the work the source still holds, over 0.8 (failures: a drive's work never reaching the brake, no
+    // loss but the first fill; the efficiency ignored, a loss equal to the two, 20 % under). 5 % is a quarter of the nearer gap.
     [Fact]
     public void AMovingDrivesDebitsBrakeTheShaft()
     {
@@ -220,9 +231,10 @@ public sealed class ShaftSupplyTests(ITestOutputHelper output)
         rig.Scene.Consumer(frame, rig.Source, SupplyConsumer.Revolute(joint));
         var debited = 0f;
         var end = rig.Scene.Admit().Step(120, (_, state) => debited += Read(state).Debit.Value, supplied: true);
-        output.WriteLine($"debited {debited:F4} J, loss {rig.Loss(end):F4} J, driven at {end[driven].Angular.Z:F3} rad/s");
+        var held = Read(end).ShaftCollected.Value;
+        output.WriteLine($"debited {debited:F4} J, holds {held:F4} J, loss {rig.Loss(end):F4} J, driven at {end[driven].Angular.Z:F3} rad/s");
         Assert.True(debited > 1f, $"precondition: the drive did only {debited} J of paid work");
-        Assert.InRange(rig.Loss(end), debited / .8 * .95, debited / .8 * 1.05);
+        Assert.InRange(rig.Loss(end), (debited + held) / .8 * .95, (debited + held) / .8 * 1.05);
     }
 
     // SS11. A shaft-paid jet and a shaft-paid source use one row law on two shafts, and each shaft pays only its own: with both running for
@@ -255,8 +267,8 @@ public sealed class ShaftSupplyTests(ITestOutputHelper output)
         Assert.InRange(both.Jet, jet * .98, jet * 1.02);
     }
 
-    // The owed work and the offer are part of the committed world, so a tick the device discards and advances again is paid once: with every
-    // tenth tick discarded, the flywheel loses what it loses without (failure: a discarded tick's 0.5 J billed again, 7.5 J more).
+    // The collected work is part of the committed world, so a tick the device discards and advances again is paid once: with every tenth
+    // tick discarded, the flywheel loses what it loses without (failure: a discarded tick's 0.5 J billed again, 7.5 J more).
     [Fact]
     public void ADiscardedTickIsPaidOnce()
     {
@@ -330,7 +342,7 @@ public sealed class ShaftSupplyTests(ITestOutputHelper output)
     }
 
     // SS10. The declared shaft (its hinge and four distinct ratings) reaches the worker unchanged in the compiled scene, and the committed
-    // offer and owed work reach the page unchanged in the read (failure: a field dropped or two fields crossed, which would run another
+    // collected work reaches the page unchanged in the read (failure: a field dropped or two fields crossed, which would run another
     // generator than the one placed).
     [Fact]
     public async Task AShaftSourceRoundTripsThroughTheWire()
@@ -350,7 +362,7 @@ public sealed class ShaftSupplyTests(ITestOutputHelper output)
         Assert.Null(Assert.Single(decoded.Physics.Electrical.Sources.ToArray(), value => value.Owner == Battery).Shaft);
 
         var read = new ElectricalSourceRead(new(1), new(41), new(0f, 0f), new(.25f), ElectricalEnable.Enabled, 3, new(0f),
-            ElectricalSourcePayment.Shaft) { ShaftOffer = new(.5f), ShaftOwed = new(.125f) };
+            ElectricalSourcePayment.Shaft) { ShaftCollected = new(.125f) };
         Assert.Equal(read, WorkshopWireFlatBuffers.DecodeResponse(
             WorkshopWireFlatBuffers.EncodeResponse(SupplyDemandTests.ReadResponse(read))).Read.Electrical[0]);
     }
@@ -413,8 +425,8 @@ public sealed class ShaftSupplyTests(ITestOutputHelper output)
     // A declared generator on the production device, whose candidate and read checks run on every tick. While the first Motor turns it, it
     // supplies the second Motor, which reaches its 6 rad/s (2 %, not visibly off), and it holds no balance. Switch the Battery off and the
     // shafts coast below cut-in within seconds: the generator reads unavailable and the second Motor is unsupplied and unpaid for the last
-    // second (failure: a generator that goes on supplying with nothing turning it). Reset returns it to no offer and no owed work, and the
-    // machine then runs as before.
+    // second (failure: a generator that goes on supplying with nothing turning it). Reset returns it to no collected work, and the machine
+    // then runs as before.
     [Fact]
     public async Task ADeclaredGeneratorSuppliesAMotorOnlyWhileItsShaftIsTurned()
     {
@@ -459,10 +471,30 @@ public sealed class ShaftSupplyTests(ITestOutputHelper output)
         Assert.Equal(0f, await Paid(120));
 
         await harness.Reset();
-        Assert.Equal((0f, 0f, 0f), (Source().ShaftOffer.Value, Source().ShaftOwed.Value, Source().Debit.Value));
+        Assert.Equal((0f, 0f), (Source().ShaftCollected.Value, Source().Debit.Value));
         await harness.Run();
         Assert.True(await Paid(240) > 0f && Supplied(), "after Reset the turned generator does not supply the second Motor");
         Assert.InRange(Spin(), 6f * .98f, 6f * 1.02f);
+    }
+
+    // A saved machine with a shaft source loads as it was saved, and its generator supplies the second Motor as the authored one does
+    // (failure: a rating, the enable or a connection lost in the save, which leaves the second Motor unsupplied or at another speed).
+    [Fact]
+    public async Task ASavedMachineWithAShaftSourceLoadsAndSupplies()
+    {
+        await using var harness = await WorkshopIntegrationHarness.Initialized(WorkshopCadenceSettings.Default());
+        using var declared = DeclaredPhysics.Scoped([GeneratorPackage()]);
+        using var ports = DeclaredPorts.Scoped(ElementPortCatalogue.FromBundle(DeclaredPhysics.Entries.Values));
+        var authored = Machine();
+        var elements = SaveFixture.Elements.Append(new PartId("unfamiliar_shaft_source")).ToHashSet();
+        var loaded = WorkshopSaveCodec.Decode(RuntimeTestServices.Core.Codecs.Commands, RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle,
+            elements, WorkshopSaveCodec.Encode(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, new(authored, new(10)))).Construction;
+        Assert.Equal(authored, loaded);
+        await harness.Require(WorkshopCommandKind.Construct, loaded);
+        await harness.Run();
+        await harness.Advance(240);
+        Assert.True(harness.Committed.Bodies.TryGet(loaded.Instances.Identities[Lit].Hinges[0].Body, out var body));
+        Assert.InRange(body.AngularVelocity.Z, 6f * .98f, 6f * 1.02f);
     }
 }
 

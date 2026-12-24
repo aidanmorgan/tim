@@ -776,6 +776,9 @@ public sealed class BundleValidatorTests
         Refused("Store.Domain", Generator(With("brake", p => p with { Minimum = 0f }), shaft));
         Refused("Store.Domain", Generator(With("cut_in", p => p with { Minimum = 0f }), shaft));
         Refused("Store.Domain", Generator(With("cut_in", p => p with { Unit = ParameterUnit.NewtonMetre }), shaft));
+        // Admission refuses a cut-in above the angular speed clamp, so a range that reaches past it is refused before a part can be placed.
+        Refused("Shaft.CutInSpeed", Generator(With("cut_in", p => p with { Maximum = 129f }), shaft));
+        Assert.Empty(Bundle.BundleValidator.Validate([new("Generator", Generator(With("cut_in", p => p with { Maximum = 128f }), shaft))]));
         Refused("Store.Parameters", Generator(parameters, shaft with { CutInSpeed = new("brake") }));
         Refused("Store.Reference", Generator(parameters, shaft with { MaxTorque = new("missing") }));
         Refused("Shaft.Coordinate", Generator(parameters, shaft with { Coordinate = new(CoordinateKind.Revolute, 1) }));

@@ -6,10 +6,12 @@ namespace CuriousContraptions.Simulation.Rows;
 
 /// <summary>A shaft payer this substep (Physics Core §5.5, shaft-paid row): its source table and L1 slot, the revolute coordinate it
 /// brakes, its declared τ_max (N·m) and the energy E (J) its shaft may give up this substep, which bound its resisting row on that
-/// coordinate. The airflow L2S step lists every enabled, connected shaft-paid jet with E = P_shaft·h (Multi-Domain §4, Airflow
-/// source), and the supply step lists every shaft-paid supply source that is owed brake work, with E that owed work
-/// (ENGINE-SUPPLY-SHAFT-SOURCE S2); L4 adds its row.</summary>
-internal readonly record struct ShaftInput(RowSourceTable Table, int Source, SimRevoluteJoint Shaft, float MaximumTorque, float Energy);
+/// coordinate, and the floor speed (rad/s) below which the row does not brake it. The airflow L2S step lists every enabled, connected
+/// shaft-paid jet with E = P_shaft·h and floor 0 (Multi-Domain §4, Airflow source), and the supply step lists every shaft-paid supply
+/// source with room for collected work, with E the shaft work that fills it and its cut-in speed as floor (ENGINE-SUPPLY-SHAFT-SOURCE
+/// S2); L4 adds its row.</summary>
+internal readonly record struct ShaftInput(RowSourceTable Table, int Source, SimRevoluteJoint Shaft, float MaximumTorque, float FloorSpeed,
+    float Energy);
 
 /// <summary>The source tables L4 reads in one substep (Physics Core §5.5; canonical row order's tables): the dynamic bodies in
 /// ascending slot, the colliders (for the Joint Rest Error radius), L3's contact points and the driven surfaces their patches read,

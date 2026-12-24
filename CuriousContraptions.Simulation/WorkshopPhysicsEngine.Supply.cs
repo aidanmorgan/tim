@@ -67,12 +67,12 @@ internal sealed partial class WorkshopPhysicsEngine
     private void GrantTickSupply(Span<byte> world, PhysicsWorldLayout layout, PhysicsTickInputs inputs, float seconds)
     {
         _ledgerProvision.BeginTick();
-        BeginShaftTick(layout.ElectricalSources);
         var ratings = Scratch(ref _sourceRatings, layout.ElectricalSources);
         for (var s = 0; s < ratings.Length; s++)
             ratings[s] = ReadF32(world, layout.ElectricalSourceOffset(s) + PhysicsGpuAbi.ElectricalSourceMaximumPowerOffset);
         var slots = layout.Prismatics + layout.Revolutes;
         var leftover = Scratch(ref _sourceLeftover, layout.ElectricalSources);
+        Scratch(ref _shaftLaneDraws, layout.ElectricalSources);
         IndexDriveLanes(inputs, slots, layout.ElectricalSources);
         for (var draw = 0; draw < layout.StandingDraws; draw++)
             WriteF32(world, layout.StandingDrawOffset(draw) + PhysicsGpuAbi.StandingDrawDebitOffset, 0f);
@@ -117,9 +117,9 @@ internal sealed partial class WorkshopPhysicsEngine
             var offer = Offer(world, offset, ratings[supply] * seconds);
             ElectricalSupply.Reserve(enabled, offer, requests, grants);
             for (var i = 0; i < storage; i++)
-                StoreCredit(world, _storeIndices[i], GrantPayment(world, offset, supply, grants[i]));
+                StoreCredit(world, _storeIndices[i], SourcePayment(world, offset, grants[i]));
             for (var d = 0; d < _drawRows.Count; d++)
-                WriteF32(world, _drawRows[d] + PhysicsGpuAbi.StandingDrawDebitOffset, GrantPayment(world, offset, supply, grants[storage + d]));
+                WriteF32(world, _drawRows[d] + PhysicsGpuAbi.StandingDrawDebitOffset, SourcePayment(world, offset, grants[storage + d]));
             // Only a drive's paying sources' leftovers are read, and the tick inputs refuse a disabled source on a paying list.
             leftover[supply] = Leftover(offer, requests, grants);
             for (var k = 0; k < _sourceLanes.Count; k++)
@@ -251,12 +251,12 @@ internal sealed partial class WorkshopPhysicsEngine
 
     /// <summary>The tick budget the source at <paramref name="offset"/> offers its lanes, by its payment row
     /// (<see cref="ElectricalSourcePaymentRoute.Offer"/>): a store-paid source min(P × the tick, its balance), or nothing below its
-    /// minimum payable work (Multi-Domain §1, empty source); a shaft-paid source min(P × the tick, its committed shaft offer), or
-    /// nothing while that offer is 0 (ENGINE-SUPPLY-SHAFT-SOURCE S3); an unlimited source P × the tick.</summary>
+    /// minimum payable work (Multi-Domain §1, empty source); a shaft-paid source its committed collected work, at most P × the tick
+    /// (ENGINE-SUPPLY-SHAFT-SOURCE S2); an unlimited source P × the tick.</summary>
     private static float Offer(ReadOnlySpan<byte> world, int offset, float allowance)
         => SourceRoute(world, offset).Offer(SourceBalance(world, offset),
             ReadF32(world, offset + PhysicsGpuAbi.ElectricalSourceCapacityOffset), allowance,
-            ReadF32(world, offset + PhysicsGpuAbi.ElectricalSourceShaftOfferOffset));
+            ReadF32(world, offset + PhysicsGpuAbi.ElectricalSourceShaftCollectedOffset));
 
     private static void ValidatePrismaticCommands(ReadOnlySpan<byte> world, PhysicsWorldLayout layout, PhysicsTickInputs inputs)
     {

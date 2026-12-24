@@ -9,8 +9,8 @@ public static partial class PhysicsGpuAbi
     // Source row: identity U64 at 0, owner body slot, declared enable, f32 capacity, maximum power and initial energy, payment kind
     // (D4), then a shaft-paid source's shaft (ENGINE-SUPPLY-SHAFT-SOURCE S1; NoBody and zeros for every other kind): its revolute
     // slot, f32 maximum torque, cut-in speed and efficiency; then the state: f32 remaining energy, enable, f32 debit, f32 remainder,
-    // the transaction count, a shaft-paid source's f32 owed brake work (S2) and committed next-tick offer (S3), and zero padding to
-    // the end. Grants are per tick (Multi-Domain §1), so the row carries no phase allowance.
+    // the transaction count, a shaft-paid source's f32 collected work (S2), and zero padding to the end. Grants are per tick
+    // (Multi-Domain §1), so the row carries no phase allowance.
     public const int ElectricalSourceOwnerOffset = 8;
     public const int ElectricalSourceDeclaredEnableOffset = 12;
     public const int ElectricalSourceCapacityOffset = 16;
@@ -27,9 +27,8 @@ public static partial class PhysicsGpuAbi
     public const int ElectricalSourceDebitOffset = 56;
     public const int ElectricalSourceRemainderOffset = 60;
     public const int ElectricalSourceTransactionsOffset = 64;
-    public const int ElectricalSourceShaftOwedOffset = 68;
-    public const int ElectricalSourceShaftOfferOffset = 72;
-    private const int ElectricalSourceStatePaddingOffset = 76;
+    public const int ElectricalSourceShaftCollectedOffset = 68;
+    private const int ElectricalSourceStatePaddingOffset = 72;
     public const int ElectricalBindingBytes = 16;
     // Binding row: source slot, contact-work storage slot, zero padding.
     public const int ElectricalBindingSourceOffset = 0;
@@ -120,7 +119,7 @@ public static partial class PhysicsGpuAbi
                 R32(record, ElectricalSourceTransactionsOffset), new(RF(record, ElectricalSourceCapacityOffset)),
                 (ElectricalSourcePayment)payment)
             {
-                ShaftOwed = new(RF(record, ElectricalSourceShaftOwedOffset)), ShaftOffer = new(RF(record, ElectricalSourceShaftOfferOffset)),
+                ShaftCollected = new(RF(record, ElectricalSourceShaftCollectedOffset)),
             };
         }
         var seen = new bool[layout.EnergyStores];
@@ -209,10 +208,10 @@ public static partial class PhysicsGpuAbi
             var grant = after[i].Enabled == ElectricalEnable.Enabled
                 ? RF(candidate, offset + ElectricalSourceMaximumPowerOffset) * tickSeconds : 0f;
             PhysicsReadValidation.ValidateElectricalBudget(after[i].Debit.Value, after[i].Transactions, before[i].Balance, grant,
-                after[i].Payment, before[i].ShaftOffer.Value);
-            // A shaft-paid source's next offer is at most its power limit over the tick (S2): the cadence is unchanged across candidates.
-            if (after[i].ShaftOffer.Value > RF(candidate, offset + ElectricalSourceMaximumPowerOffset) * tickSeconds)
-                throw new ArgumentException("Shaft-paid source offer exceeds its power limit.");
+                after[i].Payment, before[i].ShaftCollected.Value);
+            // A shaft-paid source holds at most its power limit over one tick (S2): the cadence is unchanged across candidates.
+            if (after[i].ShaftCollected.Value > RF(candidate, offset + ElectricalSourceMaximumPowerOffset) * tickSeconds)
+                throw new ArgumentException("Shaft-paid source holds more than its power limit over a tick.");
             ValidateElectricalCredits(candidate, layout, stores, supplied, i, after[i]);
         }
         for (var i = 0; i < stores.Length; i++)

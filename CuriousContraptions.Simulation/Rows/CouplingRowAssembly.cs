@@ -8,7 +8,7 @@ namespace CuriousContraptions.Simulation.Rows;
 /// (rigid, velocity-level, target 0, no position bias) over its driven coordinate less ratio × its driving coordinate, normalised by
 /// max(1, |ratio|); its retention while retained (a stop on the retained bound, `Speculative` while open and `Soft(60 Hz, ζ = 2)` once
 /// violated); a `TensileSpan` route taut (`Soft(60 Hz, ζ = 10)`) or slack within reach (`Speculative`, s at most
-/// s_slop + 2h·max(0, ℓ̇)); and the shaft-paid airflow row, a fixed box ±min(τ_max, P_shaft/|ω|)·h on its revolute coordinate.</summary>
+/// s_slop + 2h·max(0, ℓ̇)); and the shaft-paid row of a jet or a supply source its shaft pays (<see cref="ShaftPaidRow"/>).</summary>
 internal sealed class CouplingRowAssembly
 {
     /// <summary>A taut span's Soft class (Physics Core §5.5 values): 60 Hz, ζ = 10.</summary>
@@ -157,31 +157,35 @@ internal sealed class CouplingRowAssembly
     }
 
     /// <summary>The shaft-paid row (Physics Core §5.5; Multi-Domain §4, Airflow source; ENGINE-SUPPLY-SHAFT-SOURCE S4): a resisting
-    /// box row on the paying revolute coordinate, bounded by ±min(τ_max·h, E/|ω|) in N·m·s, E the energy the shaft may give up this
-    /// substep (a jet's P_shaft·h, a shaft-paid supply source's owed brake work) and ω the shaft's speed at substep start (τ_max·h at
-    /// rest), target 0, in every pass. Its key names the input's source table and slot.</summary>
+    /// box row on the paying revolute coordinate that slows the shaft no further than the input's floor speed ω_f in its direction of
+    /// spin, in every pass (a jet's 0, a supply source's cut-in speed). Its impulse is at most min(τ_max·h, E/max(|ω|, ω_f)) in N·m·s, E
+    /// the energy the shaft may give up this substep and ω its speed at substep start (τ_max·h when both speeds are 0). It never drives:
+    /// above a floor of 0 it acts only against the spin, and a shaft slower than its floor by more than the drive residual ε_v, within
+    /// which the kernel holds a row at its target, gets no row. Its key names the input's source table and slot.</summary>
     public static void ShaftPaidRow(RowTable table, ShaftInput input, float step)
     {
         var shaft = input.Shaft;
         if (!BodyEntries.IsDynamic(shaft.A) && !BodyEntries.IsDynamic(shaft.B)) return;
-        var row = ShaftRow(shaft);
-        var speed = ShaftSpeed(shaft, row);
+        var spin = Spin(shaft, out var row);
+        if (!Reaches(spin, input.FloorSpeed)) return;
+        var speed = MathF.Max(MathF.Abs(spin), input.FloorSpeed);
         var bound = speed > 0f ? MathF.Min(input.MaximumTorque * step, input.Energy / speed) : input.MaximumTorque * step;
         var r = JointRowAssembly.Open(table, RowFamily.ShaftPaidRow, input.Table, (ulong)input.Source, 0,
             RowSoftness.Rigid, RowBoundKind.Fixed, Exact, shaft.A, shaft.B, row);
-        table.Lower[r] = -bound; table.Upper[r] = bound;
+        table.TargetPush[r] = table.TargetRelax[r] = table.TargetPostBounce[r] = table.TargetKick[r] = MathF.CopySign(input.FloorSpeed, spin);
+        table.Lower[r] = input.FloorSpeed > 0f && spin < 0f ? 0f : -bound;
+        table.Upper[r] = input.FloorSpeed > 0f && spin >= 0f ? 0f : bound;
     }
 
-    /// <summary>The shaft's speed |ω| about its axis, rad/s, from its bodies' current velocities: the speed a shaft-paid row reads at
-    /// substep start and a shaft-paid supply source reads at tick end (S2).</summary>
-    public static float ShaftSpeed(SimRevoluteJoint shaft) => ShaftSpeed(shaft, ShaftRow(shaft));
-
-    private static PrismaticRow ShaftRow(SimRevoluteJoint shaft)
+    /// <summary>The shaft's signed speed about its axis, rad/s, from its bodies' current velocities, and the row that measures it.</summary>
+    public static float Spin(SimRevoluteJoint shaft, out PrismaticRow row)
     {
         var axis = Vector3.Transform(Vector3.UnitZ, Quaternion.Multiply(shaft.A.Rotation, shaft.Qa));
-        return new PrismaticRow(Vector3.Zero, Vector3.Zero, -axis, axis, 0f);
+        row = new PrismaticRow(Vector3.Zero, Vector3.Zero, -axis, axis, 0f);
+        return BodyEntries.Velocity(shaft.A, row.LinearA, row.AngularA) + BodyEntries.Velocity(shaft.B, row.LinearB, row.AngularB);
     }
 
-    private static float ShaftSpeed(SimRevoluteJoint shaft, PrismaticRow row) =>
-        MathF.Abs(BodyEntries.Velocity(shaft.A, row.LinearA, row.AngularA) + BodyEntries.Velocity(shaft.B, row.LinearB, row.AngularB));
+    /// <summary>Whether a shaft turning at <paramref name="spin"/> reaches <paramref name="floor"/>, either way it turns, within the
+    /// drive residual ε_v the kernel holds a row's target to.</summary>
+    public static bool Reaches(float spin, float floor) => MathF.Abs(spin) >= floor - DriveLedger.DriveResidual;
 }

@@ -752,7 +752,7 @@ internal sealed partial class WorkshopPhysicsEngine
             foreach (var transmission in _transmissions) CommitTransmission(span, transmission);
             CommitMotion(span, motionOffset, steps, s, sourceOrdinal);
         }
-        CommitShaftOffers(span, layout, steps);
+        EndShaftTick(span, layout);
         RowDiagnostics.EndTick();
     }
 
