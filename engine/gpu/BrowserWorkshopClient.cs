@@ -770,6 +770,8 @@ public sealed partial class BrowserWorkshopClient : IWorkshopClient
         RetireWitnessedCuts(publication.Endpoint.PhysicalRevision);
         if (response.Result.Outcome == WorkshopCommandOutcome.Faulted)
             _orderedPhase = WorkshopSimulationPhase.Faulted;
+        if (response.Read.Capture is { } stamp)
+            _masterAhead = Math.Max(_masterAhead, checked((long)((Int128)stamp.Time.Value - stamp.Uncertainty.Value - Peer.MasterOrigin.Value - received.Value)));
         if (history is null) return;
         _observation.Commit(response);
         _history.Commit(history);

@@ -60,8 +60,8 @@ public static class WorkshopProjection
 {
     /// <summary>A run that is later than this gives time up instead of trying to make all of it good.</summary>
     public const long LatenessLimitNanoseconds = 100_000_000;
-    /// <summary>The lateness that is left then: four ticks, one scheduler turn, so the next turn still has a whole turn of work and
-    /// the limit is not reached again at once.</summary>
+    /// <summary>The lateness that is left then, four ticks at 120 Hz: the run still has work to make good, and the limit is not reached
+    /// again at once.</summary>
     public const long LatenessKeptNanoseconds = 33_333_334;
 
     /// <summary>The master time that counts for a run now: all of it but what the run has lost.</summary>

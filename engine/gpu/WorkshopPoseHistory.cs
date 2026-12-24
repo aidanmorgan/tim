@@ -96,8 +96,7 @@ public sealed class WorkshopPoseHistory : IWorkshopPoseHistory
             mapping.BrowserInterval.Width > WorkshopClockMapping.MaximumMappedWidth ||
             mapping.BrowserInterval.Lower < 0 || (mapping.BrowserInterval.Lower + mapping.BrowserInterval.Upper) / 2 > long.MaxValue))
             throw new ArgumentException("Invalid mapped capture interval.");
-        var reseed = boundary is PresentationBoundary.Seed or PresentationBoundary.Run or PresentationBoundary.Completed ||
-            _clockEpoch != clockEpoch;
+        var reseed = boundary is PresentationBoundary.Seed or PresentationBoundary.Run or PresentationBoundary.Completed;
         var replace = false;
         ValidateHistoryContinuity(response, boundary, clockEpoch, ref mapped, ref reseed, ref replace);
         var repeated = installing is null && Latest is { } latest && latest.Phase == response.Phase &&
@@ -151,6 +150,12 @@ public sealed class WorkshopPoseHistory : IWorkshopPoseHistory
             Array.Clear(_entries); _count = _next = 0; _latest = _terminal = -1;
             _simulationTime = TickTime(prepared.Response.Read.Tick);
         }
+        if (_clockEpoch != prepared.ClockEpoch)
+        {
+            // The clock that mapped the held captures is gone. Their poses are as good as before.
+            for (var i = 0; i < Capacity; i++) _entries[i] = _entries[i] with { Mapped = null };
+            _displayTimingValid = false; _displayEpoch = 0;
+        }
         int index = prepared.ReplaceLatest && _latest >= 0 ? _latest : _next;
         if (_terminal == index) _terminal = -1;
         _entries[index] = new(prepared.Response, prepared.Mapped);
@@ -161,7 +166,6 @@ public sealed class WorkshopPoseHistory : IWorkshopPoseHistory
         }
         _latest = checked((sbyte)index);
         if (prepared.Terminal) _terminal = checked((sbyte)index);
-        if (_clockEpoch != prepared.ClockEpoch) { _displayTimingValid = false; _displayEpoch = 0; }
         _clockEpoch = prepared.ClockEpoch; _phase = prepared.Response.Phase;
         _version++; _dirty |= prepared.Publish;
     }
@@ -218,65 +222,57 @@ public sealed class WorkshopPoseHistory : IWorkshopPoseHistory
                 Presentation: endpoint.Presentation);
             return true;
         }
-        if (!clock.IsQualified || clock.DisplayEpoch != _clockEpoch)
-        { Quality = PresentationQuality.ClockInvalid; return false; }
         if (_phase != WorkshopSimulationPhase.Running) return false;
         selectedMaster.Validate();
         var requestedMaster = selectedMaster.Value - DelayNanoseconds;
         if (requestedMaster < Schedule.World.AnchorMaster.Value)
         { Quality = PresentationQuality.AwaitingHistory; return false; }
-        if (Newest() is not { } newest)
-        { Quality = PresentationQuality.AwaitingHistory; return false; }
-        var requestedTime = Schedule.World.ShownTime(Schedule.Settings, newest.Response.Read.Tick, newest.Response.Lost,
+        var newest = _entries[_latest].Response;
+        var requestedTime = Schedule.World.ShownTime(Schedule.Settings, newest.Read.Tick, newest.Lost,
             PhysicalTime.FromNanoseconds(requestedMaster));
         // A run that has just lost time is due a little less than it has already shown: that stays.
         if (requestedTime < _simulationTime) requestedTime = _simulationTime;
-        var (before, after) = Bracket(requestedTime);
-        if (before is not { } first || after is not { } last)
-        {
-            Quality = LatestAge(now) > StaleNanoseconds ? PresentationQuality.Stale : PresentationQuality.AwaitingHistory;
-            return false;
-        }
-        var a = first.Mapped!.Value.BrowserInterval.Midpoint;
-        var b = last.Mapped!.Value.BrowserInterval.Midpoint;
-        var fraction = first.Response.Read.Tick == last.Response.Read.Tick ? 0f :
-            requestedTime.SecondsSince(TickTime(first.Response.Read.Tick)) /
-            TickTime(last.Response.Read.Tick).SecondsSince(TickTime(first.Response.Read.Tick));
-        // The captures are mapped with an error, so their order may differ a little from the order of the ticks. This time is only
-        // reported; the ticks decide what is shown.
-        var requested = Math.Max(_displayWall, checked(a + (long)((b - a) * fraction)));
+        // A page that draws seldom may hold later ticks only: it shows the first of them.
+        var oldest = TickTime(_entries[(_next + Capacity - _count) % Capacity].Response.Read.Tick);
+        if (requestedTime < oldest) requestedTime = oldest;
+        var (first, last) = Bracket(requestedTime);
+        // While the page is busy the worker sends it only the newest read. The motion between two reads that are further apart than a
+        // tick is not known here, so the later one is shown.
+        if (last.Response.Read.Tick.Value > first.Response.Read.Tick.Value + 1) (first, requestedTime) = (last, TickTime(last.Response.Read.Tick));
         if (!TrySampleWorld(first.Response.Read, last.Response.Read, requestedTime, Substeps, out var body))
         { Quality = PresentationQuality.AwaitingHistory; return false; }
         selectedBefore = first; selectedAfter = last;
-        _displayTimingValid = true; _displayEpoch = _clockEpoch;
-        _displayWall = requested; _simulationTime = requestedTime;
-        Quality = LatestAge(now) > StaleNanoseconds ? PresentationQuality.Stale : PresentationQuality.Interpolated;
-        sample = new(body, new(requested), new(requestedTime), Quality, Captures: first.Response.Read.Captures,
+        _simulationTime = requestedTime;
+        _displayTimingValid = first.Mapped is not null && last.Mapped is not null;
+        _displayEpoch = _displayTimingValid ? _clockEpoch : 0;
+        if (first.Mapped is { } from && last.Mapped is { } to)
+        {
+            var (a, b) = (from.BrowserInterval.Midpoint, to.BrowserInterval.Midpoint);
+            var fraction = first.Response.Read.Tick == last.Response.Read.Tick ? 0f :
+                requestedTime.SecondsSince(TickTime(first.Response.Read.Tick)) /
+                TickTime(last.Response.Read.Tick).SecondsSince(TickTime(first.Response.Read.Tick));
+            // The captures are mapped with an error, so their order may differ a little from the order of the ticks. This time is only
+            // reported; the ticks decide what is shown.
+            _displayWall = Math.Max(_displayWall, checked(a + (long)((b - a) * fraction)));
+        }
+        Quality = !clock.IsQualified ? PresentationQuality.ClockInvalid :
+            LatestAge(now) > StaleNanoseconds ? PresentationQuality.Stale : PresentationQuality.Interpolated;
+        sample = new(body, _displayTimingValid ? new MonotonicNanoseconds(_displayWall) : null, new(requestedTime), Quality, Captures: first.Response.Read.Captures,
             FeedbackCapture: first.Response.Read.Capture, Activations: first.Response.Read.Activations, Timers: first.Response.Read.Timers, IntegrityObservers: first.Response.Read.IntegrityObservers,
             Presentation: first.Response.Read.Presentation);
         return true;
     }
 
-    /// <summary>The newest record that can be shown.</summary>
-    private Entry? Newest()
+    /// <summary>The held records on both sides of a time that lies between the oldest and the newest of them.</summary>
+    private (Entry Before, Entry After) Bracket(PhysicalTime requestedTime)
     {
-        Entry? newest = null;
-        for (var i = 0; i < _count; i++)
-            if (_entries[i].Mapped is not null &&
-                (newest is null || _entries[i].Response.Read.Tick.Value > newest.Value.Response.Read.Tick.Value)) newest = _entries[i];
-        return newest;
-    }
-
-    private (Entry? Before, Entry? After) Bracket(PhysicalTime requestedTime)
-    {
-        Entry? before = null, after = null;
-        for (var i = 0; i < _count; i++)
+        Entry before = default, after = default;
+        for (var age = 0; age < _count; age++)
         {
-            var item = _entries[i];
-            if (item.Mapped is null) continue;
-            var tick = item.Response.Read.Tick.Value;
-            if (TickTime(new(tick)) <= requestedTime && (before is null || tick > before.Value.Response.Read.Tick.Value)) before = item;
-            if (TickTime(new(tick)) >= requestedTime && (after is null || tick < after.Value.Response.Read.Tick.Value)) after = item;
+            var item = _entries[(_latest + Capacity - age) % Capacity];
+            var time = TickTime(item.Response.Read.Tick);
+            if (time >= requestedTime) after = item;
+            if (time <= requestedTime) { before = item; break; }
         }
         return (before, after);
     }

@@ -11,10 +11,6 @@ import { decodeWorkshopResponse, encodeWorkshopCommand } from './workshop-wire.t
 import { ClockMappingState, CommandKind, CommandOutcome, SimulationPhase, WorkshopRejection, WorkshopRuntimeRole } from './.wire/curious-contraptions/wire.ts';
 import { WorkshopDriver,type WorkshopBodyPose } from './workshop-driver.ts';
 
-// The retired-session screenshot is per-run evidence (tools/E2eRunner sets it in the run's output directory), never committed
-// evidence and never a repository-root file (Godot imports any root image).
-const SCREENSHOT = process.env.CLOCK_EVIDENCE_SCREENSHOT;
-if (!SCREENSHOT) throw new Error('CLOCK_EVIDENCE_SCREENSHOT is required: the file path for the retired-session screenshot.');
 const DutyMilliseconds = 20;
 const InjectionMilliseconds = 3000;
 
@@ -199,70 +195,36 @@ test('A running wired chain survives a 20 ms duty cycle on the Animation worker 
     } finally { await driver.close(); }
 });
 
-// Murdoch-2 H1 (Story 9.4b): the clock master keeps answering when the Simulation's own event loop hangs, so clock
-// replies cannot prove the Simulation alive; its ring heartbeat (one beat per 100 ms check turn) does. A 600 ms block
-// (reviewer probe B-sim-block600) stays within the 1000 ms liveness bound and the session continues. A solver spin
-// longer than the bound faults the session explicitly: one typed SimulationUnresponsive transport failure, and the
-// Workshop shows the retired session.
-test('A Simulation spin beyond the liveness bound faults the session as SimulationUnresponsive; a 600 ms block does not', { timeout: 150000 }, async () => {
-    const driver = await WorkshopDriver.launch();
-    const failures: { at: number; text: string }[] = [];
-    let spunAt = 0;
-    driver.page.on('console', message => {
-        const text = message.text();
-        if (message.type() === 'error' || text.includes('CCGPU_TRANSPORT_FAILURE')) failures.push({ at: Date.now() - spunAt, text });
+// Time alone never ends a session: however long one step of the simulation takes, the run goes on after it with its machine. It gives
+// up the time that it cannot make good (WorkshopTickLoop). After 10 s without a sign of work the page tells the player, and takes the
+// words away again when the work goes on.
+for (const [spin, told] of [[600, false], [4000, false], [13000, true]] as const) {
+    test(`A run goes on after the Simulation has worked on one step for ${spin} ms`, { timeout: 150000 }, async () => {
+        const driver = await WorkshopDriver.launch();
+        const failures: string[] = [];
+        driver.page.on('console', message => {
+            const text = message.text();
+            if (message.type() === 'error' || text.includes('CCGPU_TRANSPORT_FAILURE')) failures.push(text.slice(0, 200));
+        });
+        driver.page.on('pageerror', error => failures.push('pageerror ' + error.message));
+        try {
+            await driver.selectTool('basketball');
+            await driver.placeOnCanvas(720, 485);
+            await driver.run(0);
+            const before = await driver.readLatestPose();
+            assert.ok(before, 'the machine runs before the long step');
+            const notice = driver.page.locator('#silence-notice');
+            await blockSimulation(simulationWorker(driver), spin);
+            if (told) await notice.waitFor({ state: 'visible', timeout: spin });
+            await driver.page.waitForFunction(() => document.getElementById('silence-notice')?.hidden, undefined, { timeout: 2 * spin });
+            await driver.page.waitForTimeout(spin + 1000);
+            const after = await driver.readLatestPose();
+            assert.ok(after && BigInt(after.timestamp) > BigInt(before.timestamp), 'the same machine moves on after the long step');
+            assert.ok(await notice.isHidden(), 'nothing is said about a machine that answers');
+            assert.deepEqual(failures, []);
+        } finally { await driver.close(); }
     });
-    driver.page.on('pageerror', error => failures.push({ at: Date.now() - spunAt, text: 'pageerror ' + error.message }));
-    try {
-        const worker = simulationWorker(driver);
-        await blockSimulation(worker, 600);
-        await driver.page.waitForTimeout(2000);
-        assert.deepEqual(failures.map(f => f.text.slice(0, 160)), [], 'a 600 ms Simulation block stays within the liveness bound');
-        await driver.selectTool('basketball');
-        await driver.placeOnCanvas(720, 485);
-        await driver.run(0);
-        assert.ok(await driver.readLatestPose(), 'the session continues and Runs after the 600 ms block');
-        spunAt = Date.now();
-        const spinMs = 4000;
-        await blockSimulation(worker, spinMs);
-        for (const deadline = Date.now() + 6000; failures.length === 0 && Date.now() < deadline;) await driver.page.waitForTimeout(25);
-        await driver.page.waitForTimeout(1500); // the retired session reaches RecoveryBlocked on screen
-        await driver.page.screenshot({ path: SCREENSHOT });
-        const notice = await driver.page.locator('#status-notice[role="alert"]').textContent();
-        assert.equal(notice, "The Simulation worker's event loop has not run for 1000 ms.", 'the player sees the explicit fault');
-        assert.ok(await driver.page.locator('#status-notice').isVisible());
-        console.log(JSON.stringify({ firstFailureMs: failures[0]?.at ?? null, failures: failures.map(f => f.text.slice(0, 200)),
-            derivation: derivationEvidence(driver) }));
-        // One transport failure, and the page's failure notice (index.html displayFailureNotice logs the same error
-        // it shows the player); nothing else, in particular no engine-loop exception from the retired session.
-        assert.equal(failures.filter(f => f.text.includes('CCGPU_TRANSPORT_FAILURE')).length, 1, 'exactly one transport failure');
-        assert.match(failures[0].text, /CCGPU_TRANSPORT_FAILURE/);
-        assert.ok(failures.every(f => f.text.startsWith('CCGPU_TRANSPORT_FAILURE 3 SimulationUnresponsive: ') ||
-            f.text.startsWith('SimulationUnresponsive: ')), 'every reported failure is the typed SimulationUnresponsive fault');
-        // The last beat precedes the spin by at most one 100 ms check interval, so the fault cannot come before the
-        // bound; load only delays it. Its cause is the spin itself: it is reported while the Simulation is still
-        // spinning (blind hunter 13: a fixed 2000 ms upper edge measured the host's load, not the liveness bound).
-        assert.ok(failures[0].at >= 850 && failures[0].at < spinMs,
-            `the fault follows the 1000 ms liveness bound during the ${spinMs} ms spin, not a clock lapse (${failures[0].at} ms)`);
-    } finally { await driver.close(); }
-});
-
-// A 600 ms Simulation block while Running stays inside the 1000 ms liveness bound, so the session is not retired. The run gives up
-// the time that it cannot make good (WorkshopTickLoop) and goes on.
-test('A run goes on after a 600 ms Simulation block', { timeout: 120000 }, async () => {
-    const driver = await WorkshopDriver.launch();
-    try {
-        await driver.selectTool('basketball');
-        await driver.placeOnCanvas(720, 485);
-        await driver.run(0);
-        await blockSimulation(simulationWorker(driver), 600);
-        const after = await driver.readLatestPose();
-        assert.ok(after, 'the world is Running after the block');
-        await driver.page.waitForTimeout(500);
-        const later = await driver.readLatestPose();
-        assert.ok(later && BigInt(later.timestamp) > BigInt(after.timestamp), 'new poses are published after the block');
-    } finally { await driver.close(); }
-});
+}
 
 // Murdoch-2 H2/M1 (Story 9.4b): the running derivation check is live, not inert. Skewing the Simulation's own native
 // reading by +0.05 ms (beyond the 0.0158 ms bound, below the 0.1 ms re-derivation threshold) is slewed back at most

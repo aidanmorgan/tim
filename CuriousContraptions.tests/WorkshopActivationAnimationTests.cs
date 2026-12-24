@@ -822,11 +822,12 @@ public sealed class WorkshopActivationAnimationTests
             return _world.Committed;
         }
 
-        /// <summary>Commits one tick at the worker clock's present time, however late that is, and delivers its read.</summary>
-        public async Task CommitNow()
+        /// <summary>Commits one tick at the worker clock's present time, however late that is, and delivers its read, unless the page is
+        /// still busy with an earlier one.</summary>
+        public async Task CommitNow(bool deliver = true)
         {
             _world.ClockHeld = true;
-            try { await Advance(1); }
+            try { if (deliver) await Advance(1); else await AdvanceWithoutDelivery(); }
             finally { _world.ClockHeld = false; }
         }
 
@@ -968,8 +969,11 @@ public sealed class WorkshopActivationAnimationTests
         {
             for (var i = 0; i < 8; i++) { _milliseconds += 10; _service(); }
         }
+        /// <summary>A page so slow that no answer of the master clock reaches it before the question has expired.</summary>
+        public bool ClockUnanswered { get; set; }
         public void SendProbe(int client, byte[] probe)
         {
+            if (ClockUnanswered) return;
             var now = WorkshopNativeClock.FromMilliseconds(_milliseconds);
             _event = WorkshopClockWire.EncodeReply(probe, _peer, now, now, _derivation);
             _clockReply();

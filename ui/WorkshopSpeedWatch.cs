@@ -9,6 +9,8 @@ namespace CuriousContraptions;
 internal sealed class WorkshopSpeedWatch
 {
     private const long Second = 1_000_000_000;
+    // A frame of the slowest device can take over a second. A longer gap than this is a hidden tab or a device that slept.
+    private const long LongestFrame = 5 * Second;
     private const int SecondsThatAgree = 3;
     // Between the two the line stays as it is.
     private const int SlowBelowPercent = 80, FullFromPercent = 90;
@@ -18,11 +20,11 @@ internal sealed class WorkshopSpeedWatch
     public bool Slow { get; private set; }
 
     /// <summary>One look at the run. Only a stretch in which it ran and the page looked on counts: any other phase, a run that began
-    /// again, and a second without a look (a hidden tab, a device that slept) start afresh.</summary>
+    /// again, and a long time without a look (a hidden tab, a device that slept) start afresh.</summary>
     public bool Observe(WorkshopSimulationPhase phase, SimulationTick tick, PulseRate rate, MonotonicNanoseconds now)
     {
         if (phase != WorkshopSimulationPhase.Running || _from is not { } from || tick.Value < from.Value ||
-            now.Value - _seen.Value >= Second)
+            now.Value - _seen.Value >= LongestFrame)
         {
             (Slow, _agreed) = (false, 0);
             _from = phase == WorkshopSimulationPhase.Running ? tick : null;

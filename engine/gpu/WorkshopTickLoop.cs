@@ -4,8 +4,8 @@ using System.Threading.Tasks;
 namespace CuriousContraptions.Gpu;
 
 /// <summary>
-/// The Simulation run loop (engine-contracts §Clocks, histories and performance): it executes at most
-/// <see cref="TicksPerTurn"/> whole ticks per scheduler turn and then yields for controls. Since Story 9.4b the
+/// The Simulation run loop (Worker Transport §5): it executes at most <see cref="TicksPerTurn"/> whole ticks per scheduler turn, or
+/// ticks for <see cref="TurnNanoseconds"/>, and then yields for controls. Before every tick it gives the page a sign that it works. The
 /// worker is no longer the clock master's thread, so the bound protects command and receipt latency, not probe
 /// stamping. The yield is an immediate macrotask (no 4 ms timer clamp), so catch-up keeps whole-tick throughput:
 /// a worker that can execute a tick faster than its period catches up after a hiccup. A run is never stopped for being
@@ -14,6 +14,8 @@ namespace CuriousContraptions.Gpu;
 public static class WorkshopTickLoop
 {
     public const int TicksPerTurn = 4;
+    /// <summary>A turn also ends once it has taken this long, so that Pause, Reset and an edit wait for one slow tick at most.</summary>
+    public const long TurnNanoseconds = 8_000_000;
 
     public static async Task Run(ITickLoopHost host)
     {
@@ -22,12 +24,15 @@ public static class WorkshopTickLoop
         // whole tick of work too, so a run of supersedes still yields to controls and timers); every wait or yield ends
         // the turn.
         var batch = 0;
+        var began = default(MonotonicNanoseconds);
         while (host.Owns)
         {
             if (host.Blocked) { batch = 0; await host.AwaitWork(); continue; }
             host.DropLateTime();
             if (host.AtRunLimit) { await host.CompleteRun(); return; }
             if (host.CaughtUp) { batch = 0; await host.AwaitWork(); continue; }
+            if (batch == 0) began = host.Now;
+            host.Beat();
             var attempt = await host.Advance();
             switch (attempt)
             {
@@ -36,7 +41,7 @@ public static class WorkshopTickLoop
                 case TickAttempt.Committed: break;
                 default: throw new InvalidOperationException($"Unknown tick attempt {attempt}.");
             }
-            if (++batch == TicksPerTurn) { batch = 0; await host.YieldTurn(); }
+            if (++batch == TicksPerTurn || host.Now.Value - began.Value >= TurnNanoseconds) { batch = 0; await host.YieldTurn(); }
         }
     }
 }

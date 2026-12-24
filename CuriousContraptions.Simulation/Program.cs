@@ -238,6 +238,7 @@ public static partial class Program
     private static IWorkshopTurnRegistry Turns => _turns ?? throw new InvalidOperationException("Worker turns are not installed.");
 
     [JSImport("scheduleTurn", "workshopGpu")] private static partial void ScheduleTurn(int turn, int waitMilliseconds);
+    [JSImport("beat", "workshopGpu")] private static partial void Beat();
 
     /// <summary>Ends this scheduler turn: a wait of 0 resumes on the next macrotask with no timer clamp; a positive wait
     /// resumes on the ordinary timer.</summary>
@@ -259,6 +260,8 @@ public static partial class Program
         public void DropLateTime() => ScheduleInstallation.DropLateTime(Simulation.Committed.Tick);
         public bool AtRunLimit => Simulation.Committed.Tick.Value == Simulation.Profile.RunTickLimit;
         public bool CaughtUp => ScheduleInstallation.CaughtUp(Simulation.Committed.Tick);
+        public MonotonicNanoseconds Now => Core.Clocks.FromMilliseconds(NativeMilliseconds());
+        public void Beat() => Program.Beat();
 
         public ValueTask CompleteRun() => Publisher.CompleteRun(CommitInstallation, PublishRead);
 

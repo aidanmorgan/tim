@@ -57,7 +57,6 @@ const ObservedSignals: readonly { name: string; matches: (text: string) => boole
     { name: 'ClockReplyRejected', matches: text => text.startsWith('CCGPU_CLOCK_REPLY_REJECTED ') },
     { name: 'ClockRenewedLate', matches: text => text.startsWith('CCGPU_CLOCK_RENEWED_LATE ') },
     { name: 'ClockOffsetWide', matches: text => text.startsWith('CCGPU_CLOCK_OFFSET_WIDE') },
-    { name: 'SimulationUnresponsive', matches: text => text.startsWith('CCGPU_TRANSPORT_FAILURE') && text.includes('SimulationUnresponsive') },
 ];
 
 export interface WorkshopDriverOptions {

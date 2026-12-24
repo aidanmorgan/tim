@@ -40,12 +40,12 @@ internal sealed record FileResult(
 
     public string Line()
     {
-        var tap = Tap ?? new TapResult(0, 0, 0, 0, 0, 0, 0, false, 0, 0, 0, 0, 0, 0, 0);
+        var tap = Tap ?? new TapResult(0, 0, 0, 0, 0, 0, 0, false, 0, 0, 0, 0, 0, 0);
         var slot = Slot is { } value ? value.ToString(CultureInfo.InvariantCulture) : "-";
         var failures = Failures.Count > 0 ? " failures=" + string.Join(",", Failures) : "";
         var survivors = Survivors.Count > 0 ? FormattableString.Invariant($" survivors={Survivors.Count}") : "";
         return FormattableString.Invariant(
-            $"{Label} outcome={Outcome} exit={ExitCode} tests={tap.Tests} pass={tap.Pass} fail={tap.Fail} cancelled={tap.Cancelled} skipped={tap.Skipped} todo={tap.Todo} notok={tap.NotOk} closeFindings={tap.CloseFindings} unresponsive={tap.Unresponsive} rejected={tap.Rejected} recal={tap.Recalibrated} renewedLate={tap.RenewedLate} lateRenewalsReported={tap.LateRenewalsReported} wideOffset={tap.WideOffset} durationMs={DurationMs:F0} phase={Phase} slot={slot} start={Start:O} end={End:O} observation={Observation}{failures}{survivors}");
+            $"{Label} outcome={Outcome} exit={ExitCode} tests={tap.Tests} pass={tap.Pass} fail={tap.Fail} cancelled={tap.Cancelled} skipped={tap.Skipped} todo={tap.Todo} notok={tap.NotOk} closeFindings={tap.CloseFindings} rejected={tap.Rejected} recal={tap.Recalibrated} renewedLate={tap.RenewedLate} lateRenewalsReported={tap.LateRenewalsReported} wideOffset={tap.WideOffset} durationMs={DurationMs:F0} phase={Phase} slot={slot} start={Start:O} end={End:O} observation={Observation}{failures}{survivors}");
     }
 }
 

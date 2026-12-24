@@ -19,6 +19,9 @@ public interface ITickLoopHost
     bool AtRunLimit { get; }
     /// <summary>The committed tick has reached the tick that is due now.</summary>
     bool CaughtUp { get; }
+    MonotonicNanoseconds Now { get; }
+    /// <summary>Tells the page that this loop is alive, before each tick, however long that tick will take.</summary>
+    void Beat();
     ValueTask<TickAttempt> Advance();
     ValueTask CompleteRun();
     /// <summary>Ends this scheduler turn so controls and queued messages run, then resumes without a timer clamp.</summary>

@@ -1019,8 +1019,26 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
   5. **Deletions, forward only:** `clock-master.ts`, `clock-ring.ts`, the derivation and mapping classes, their codecs and schema records, the start's clock qualification, the renewals and their tests. This also removes the start condition that shuts phones out. To be verified first: that only the page, the Animation worker and Simulation's schedule use them, that commands already use ticks, and that there is no sound yet. If a user is left, the start must not wait for it. Future sound takes ticks and the page's playhead.
   6. **Animation worker.** If only event pulses and easing remain after 4, the page evaluates them from tick numbers, and the worker goes with its .NET runtime. If the page's frame time on a slow device forbids that, the worker stays and reads the same slot. Decided by measuring.
   7. **Large machines.** Measured before and after, on the 34-part machine and on one of about 150 parts, in Chrome, at normal speed and with the processor slowed six times: tick time, page frame time, bytes copied per tick, start time, memory. The slot is written straight from the solver's columns, without composing and a second copy, if the threads build allows it today. Sleeping bodies are marked unchanged, so that the page skips them. No allocation per frame. The largest remaining cost is named for the performance stories.
+- **first numbers of a large machine** (142 standing parts, native Release, optimised, loaded Mac, 24 December 2026): 4 to 6 ms a tick once the parts stand. Finding contacts takes 45 % of a tick, building the solver's rows 14 %, checking the finished tick 10 %, dropping contacts at inner edges 7.5 %, publishing 6 %, finding pairs 5 %. Two leads:
+  1. Boxes against hollow shapes take 31 %, although nothing moves. Their contacts could be kept while neither body moves.
+  2. Checking the finished tick takes 10 %.
+- **the same machine in Chrome** (release bundle, loaded Mac, 25 December 2026): 55 % of real time, a frame each 22 ms, the longest gap between two frames 130 ms.
+- **also to be accepted by it:**
+  1. A device whose workers answer each other only after 2 ms or more starts and plays; until now it never started.
+  2. A page slowed 6 and 20 times shows the ball moving in the frames that it draws, measured by the ball's height against the run clock. The play-faults slice repaired this for the present history of poses; the new ring must keep it, and remove the gap of about a second without a frame just after the start at 20 times.
 - **tests:** irregular, late and burst arrivals; any clock offset or drift between the workers, which must make no difference at all; 10 to 100 % speed; screens of 30, 60 and 120 Hz.
 - **owner and order:** the play-faults lane, its next slice, not before this slice's three open commits (pause rule, declared parts, box and ring) are in. The lane then first gives the coordinator its plan and what it would do differently.
+- **status:** open.
+
+### HIDDEN-TAB-PAUSE: a tab that is hidden pauses its run (play faults, 24 December 2026)
+
+- **source_spec:** `_bmad-output/implementation-artifacts/spec-play-faults-1.md` (Fault 1g).
+- **summary:** `docs/design/worker-transport-and-lifecycle.md` section 5 says that hidden tabs pause by themselves. This is not built: a hidden run goes on, and a player who comes back finds it further on or over.
+- **what it needs:**
+  1. A new call from the page to C#, because the page's `visibilitychange` does not reach the Workshop today.
+  2. A rule for a Run that is still starting when the tab is hidden: it has no phase that Pause accepts.
+  3. A visible Resume in the bottom bar, with words, so that a player on a phone sees why the machine stands still and how it goes on.
+- **destination:** its own slice, after the phone layout has landed.
 - **status:** open.
 
 ### Part animation, hint and goal channels keep only their newest sample (drag clock hotfix, 24 December 2026)

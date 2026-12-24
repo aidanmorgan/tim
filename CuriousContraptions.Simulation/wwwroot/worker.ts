@@ -14,6 +14,7 @@ const runtime = await dotnet.create();
 let host: ManagedHost;
 let activeRequests = 0, observationPending = false;
 let animationPort: MessagePort | undefined, clockMaster: Worker | undefined;
+let sessionClock: ReturnType<typeof attachClockRing> | undefined;
 let derivationCheck: ReturnType<typeof setInterval> | undefined;
 let lifetime = 0, disposed = false;
 // Scheduler turns (Program.NextTurn): declared before anything that can dispose the session.
@@ -144,9 +145,9 @@ function disposeOwned() {
 // before the session is admitted, then one exchange every check interval, always between tick turns of this event
 // loop. A small measured drift is slewed under the same epoch; a large one installs a new correction under a new epoch
 // (each requester mapping recalibrates as counted telemetry); an unanswered or inconclusive check is counted. Each
-// check turn also beats the ring heartbeat the Browser's liveness check reads. Nothing falls back.
+// check turn also beats the ring heartbeat, as every tick does; the page tells the player when the beats stay away.
 async function startClockMaster(ringBuffer: SharedArrayBuffer, browserPeer: Uint8Array<ArrayBuffer>, animationPeer: Uint8Array<ArrayBuffer>) {
-    const clock = attachClockRing(ringBuffer);
+    const clock = sessionClock = attachClockRing(ringBuffer);
     const [exchangeTimeout, checkInterval, checkExchanges] = Array.from(host.ClockDerivationProfile());
     const context = new Worker(new URL('./clock-master.js', import.meta.url), { type: 'module' });
     clockMaster = context;
@@ -176,8 +177,7 @@ async function startClockMaster(ringBuffer: SharedArrayBuffer, browserPeer: Uint
     derivationCheck = setInterval(() => {
         if (disposed) return;
         try {
-            // The heartbeat proves this event loop still runs between tick turns (the Browser faults the session when
-            // it stops); the derivation check rides on the same turn.
+            // The run loop beats before each tick; this beat covers the times without ticks.
             beat(clock);
             // The first exchange wakes a master context asleep since the last check and is often wide; a wide one is
             // retried back to back, so the check rests on a narrow exchange when the attempts allow. All exchanges of
@@ -289,6 +289,7 @@ runtime.setModuleImports('workshopGpu', {
         self.postMessage({ observation }, [observation.buffer]);
     },
     now: clockNow,
+    beat() { beat(sessionClock!); },
     scheduleTurn(turn, delayMilliseconds) {
         if (disposed) return;
         if (delayMilliseconds === 0) { queuedTurns.push(turn); turnChannel.port2.postMessage(0); }

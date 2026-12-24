@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-const Expected = ['CAT015B_EVIDENCE_DIR', 'CLOCK_DERIVATION_LOG', 'CLOCK_EVIDENCE_SCREENSHOT', 'E2E_PREVIEW_URL', 'HOME', 'PATH',
+const Expected = ['CAT015B_EVIDENCE_DIR', 'CLOCK_DERIVATION_LOG','E2E_PREVIEW_URL', 'HOME', 'PATH',
     'PRELOAD_EVIDENCE_DIR', 'SPRING_EVIDENCE_DIR', 'TMPDIR'];
 
 test('the environment is explicit', () => {

@@ -37,9 +37,9 @@ public sealed partial class BrowserWorkshopClient
         if (sample.World != active.World.WorldGeneration || sample.Generation != active.World.Epoch.Value ||
             !_mechanicalSamples.TryGetValue(sample.Geometry.Target, out var samples))
             throw new ArgumentException("Foreign geometry sample.");
-        // While the clock renews, the sample's time cannot be checked and no display frame is admitted; the next pulse publishes the link again.
-        if (!Clock.TryMasterNow(_transport.EventTime(_id.Value), out var now)) return;
-        if (sample.AppliedAt.Value < active.InstalledAt.Value || sample.AppliedAt.Value > now.Upper ||
+        // Only a qualified clock can tell that a sample comes from the future.
+        var early = Clock.TryMasterNow(_transport.EventTime(_id.Value), out var now) && sample.AppliedAt.Value > now.Upper;
+        if (early || sample.AppliedAt.Value < active.InstalledAt.Value ||
             sample.Pulse.Value < active.FirstAnimation.Value ||
             _core.Scheduling.Deadline(active.Settings.AnimationRate, sample.Pulse).Value > sample.AppliedAt.Value ||
             sample.Geometry.Tick.Value < active.World.AnchorTick.Value ||
@@ -48,7 +48,7 @@ public sealed partial class BrowserWorkshopClient
             throw new ArgumentException("Geometry sample is outside its installation's time or reversed.");
         samples.Add(sample);
         // While no frame or pose advances, the shown sample stays and those waiting behind it are kept no longer than the poses' own stale limit.
-        while (samples.Count > 2 && samples[2].AppliedAt.Value <= now.Lower - WorkshopPoseHistory.StaleNanoseconds) samples.RemoveAt(1);
+        while (samples.Count > 2 && samples[2].AppliedAt.Value <= sample.AppliedAt.Value - WorkshopPoseHistory.StaleNanoseconds) samples.RemoveAt(1);
     }
 
     /// <summary>Each installed link's newest geometry that is not later than the physics time shown with it, or its installation's

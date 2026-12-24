@@ -439,7 +439,7 @@ public sealed class BasketballResourceTests(NativeSceneFixture godot)
         finally { world.Free(); }
     }
 
-    // Story 9R.0 (Chrome, clock-master's liveness fault): a retired transport has already reported its fault once, as a
+    // Story 9R.0 (Chrome): a retired transport has already reported its fault once, as a
     // typed transport fault. The presentation that then stops, and the disposal that then reports the
     // indeterminate operations, are that same fault: each is recorded as AfterRetirement, never as a second Fault.
     [Theory]

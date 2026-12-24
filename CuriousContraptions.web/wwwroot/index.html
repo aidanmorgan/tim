@@ -110,6 +110,38 @@
             z-index: 1;
             display: none;
         }
+
+        /* It lies over the top of the bench and leaves the rest of the game in reach. */
+        #silence-notice {
+            position: fixed;
+            top: 5rem;
+            left: 50%;
+            transform: translateX(-50%);
+            box-sizing: border-box;
+            width: min(100% - 2rem, 24rem);
+            padding: 1rem;
+            border: 1px solid #c5bca8;
+            border-radius: 0.5rem;
+            background-color: #fff8e9eb;
+            color: #25344b;
+            font: 1rem/1.4 system-ui, -apple-system, sans-serif;
+            text-align: center;
+            z-index: 2;
+        }
+
+        #silence-notice p {
+            margin: 0 0 0.75rem;
+        }
+
+        #silence-notice button {
+            min-height: 2.75rem;
+            padding: 0.5rem 1.25rem;
+            border: 1px solid #dbae38;
+            border-radius: 0.5rem;
+            background-color: #f7cb52;
+            color: #293954;
+            font: inherit;
+        }
     </style>
 </head>
 
@@ -139,6 +171,11 @@
         </svg>
         <progress id="status-progress" aria-label="Loading progress"></progress>
         <div id="status-notice" role="alert"></div>
+    </div>
+
+    <div id="silence-notice" role="alert" hidden>
+        <p>This machine is taking very long to answer.</p>
+        <button type="button" onclick="location.reload()">Reload the page</button>
     </div>
 
     <script src="godot.js"></script>

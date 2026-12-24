@@ -193,6 +193,57 @@ What a player could see of it: on parts that stand still, only the turning of th
 
 **What a player sees.** Lamps, turning wheels, the fading hint and SOLVED! move on every device. Before, whether they did depended on when the page's frames happened to fall.
 
+## Fault 1g: a long step ends the session
+
+The owner's rule: "We shouldn't stop the game due to slowness". It covers runs, sessions, the start, edits and saving. The time rules of the start are repaired on main and come in with the second merge.
+
+**Cause.** The page ended the session when Simulation's event loop had not run for 1,000 ms (`SimulationUnresponsive`). A slow device reaches that with one long step, or with four ticks of 250 ms in one turn, and the machine was gone.
+
+**Fix.** The rule is in the design, `worker-transport-and-lifecycle.md` section 5, "Time alone never ends a session".
+
+- The loop gives a sign of work before every tick. After 10 s without one the page says so and offers to reload. It ends nothing. The words go with the next sign.
+- A turn ends after four ticks, or after the tick with which it has taken 8 ms. Pause, Reset and an edit then wait for one tick at most.
+- The line that says that a run is slow now also appears on a device that draws less than one frame a second. Only five seconds without a frame count as sleep.
+- An edit or command that has to wait says "Waiting for the machine to answer.", and nothing below one second.
+
+**Deleted.** The 1,000 ms rule, its fault, its signal and column in the browser-test runner, and the screenshot of the ended session.
+
+**Tests.**
+
+| Row | Proof |
+| :-- | :-- |
+| A silence of 1.5 s goes on; 10 s show the words and end nothing; a page that slept shows nothing; a dead worker ends at once | `workshop-client-lifecycle.test.ts` |
+| Ticks of 5, 20 and 400 ms: a command waits for one of them at most, and the page hears of each | `WorkshopTickLoopTests.ACommandWaitsForOneSlowTickAtMostAndThePageHearsOfEach` |
+| A run survives a step of 1.5 s with its machine and is calm afterwards | `WorkshopSlowRunTests.ALongPauseIsFollowedByACalmRunAtFullSpeed` |
+| A Reset while the run is late puts bodies, rope, belt and blades back, and the next run is calm | `WorkshopSlowRunTests.AResetWhileTheRunIsLatePutsThePictureBackAndTheNextRunIsCalm` |
+| A run that ends late shows its last moment, whole, and keeps it | `WorkshopSlowRunTests.ARunThatEndsLateShowsItsLastMoment` |
+| 1.5 s between two frames: the slow line shows for a slow run and not for a run at full speed | `WorkshopSlowRunTests.TheSlowLineFollowsOnlyARunThatIsSeen` |
+| A page that answers the clock too late, draws seldom, or gets only every sixth read shows where the ball is in every frame that it draws | `WorkshopSlowRunTests.ASlowPageShowsWhereTheMachineIsInEveryFrameItDraws` |
+| A new clock keeps the picture | `WorkshopObservationTests.RepeatedRunningEndpointCommitsItsNewClockEpochAndKeepsThePicture` |
+| Four times as many standing parts take four times the work of a tick and no more | `StandingMachineWorkTests.TheWorkOfStandingPartsGrowsWithTheirNumber` |
+
+**The slowed page.** On a page slowed 20 times the run timer and the belts moved, but the ball hung still for the whole run. There were two causes:
+
+1. The page drew bodies only while its clock exchange with Simulation was qualified and the time at which each pose was made could be mapped to its own clock. A slow page answers too late for that. It now needs neither. A worker stamps what it sends before the page receives it, so each stamp is a time that the run has reached. The page paces itself by the later of that time and the clock.
+2. Simulation sends a busy page only the newest read. The page drew a moment between two reads only when they were one tick apart, and otherwise nothing. It now shows the later of the two.
+
+One existing test changed its setup, not its assertions: the bench `RunningWithHeldPoses` in `MechanicalLinkSchedulingTests` relied on a page that draws nothing without a clock. It now holds the poses itself.
+
+The declared part in `WorkshopSlowRunTests` is now a Fan. The test reads the moment of a frame from the angle at which the worker's own sample turns the blades, instead of computing that moment again.
+
+**In Chrome** (release bundle, loaded Mac, the page slowed after the start, the ball's height followed against the run clock):
+
+| Case | Published build 85929552 | This build |
+| :-- | :-- | :-- |
+| Page slowed 20 times, 3 runs | not measured; this lane's build before the repair hung for the whole run in 3 of 3 | the ball falls and rests; 5 of 389 drawn frames repeat the one before, never two in a row; one gap of 0.9 to 1.4 s without a new picture just after the start |
+| Page slowed 6 times, 3 runs | not measured; before the repair 90 of 511 frames repeated the one before | 13 of 1,420 repeat, at most two in a row; longest gap 0.3 to 0.4 s, at the start |
+| The playtest lane's 31 parts, 6 runs | run 1 stopped with "Capacity" before a moving picture of it was drawn | no stop, 100 % of real time, 60 frames a second |
+| 142 parts, 3 runs | stopped with "Capacity" in 3 of 3 | no stop, 55 % of real time, a frame each 22 ms, and the page says that it runs slowly |
+
+So the stop of the 31 standing parts was lateness: the same saved machine stops with the rule that ended a late run, and runs without it. Both machines were put into the browser's saved construction and opened with the Load button, because these builds cannot place parts on the bench by pointing at it. An ordinary tick costs the same number of processor instructions in both builds, to within 1 %.
+
+**What a player sees.** A machine that takes long for one step stands still for that time and goes on. It is not lost. On a slow page the parts move in every picture that the page manages to draw, and a large machine runs slower instead of stopping.
+
 ## Deferred to the lesson lane: a refused placement says nothing
 
 `ui/Workshop.cs:619` returns without a message for three cases: no parts of that kind left, no bench point under the pointer, and a part that would reach outside the bench. The first may stay silent. The other two should show `WorkshopBenchPlacement.RefusalMessage(PlacementRefusal.OutsideBench)`. `PalettePlacementTests` has what a test needs: `BenchScene`, `Choose`, `Click`, `VisibleStatus` and `client.Commands`.

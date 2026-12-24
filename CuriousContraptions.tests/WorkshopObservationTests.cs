@@ -3484,7 +3484,7 @@ public sealed class WorkshopObservationTests
     }
 
     [Fact]
-    public async Task RepeatedRunningEndpointCommitsItsNewClockEpochAndWaitsForNewHistory()
+    public async Task RepeatedRunningEndpointCommitsItsNewClockEpochAndKeepsThePicture()
     {
         using var transport = new WorkshopActivationAnimationTests.NativeClient();
         var client = transport.Client;
@@ -3506,7 +3506,9 @@ public sealed class WorkshopObservationTests
         Assert.True(recalibrated.Evidence.ClockEpoch > sameEpoch.ClockEpoch);
         Assert.Equal(sameEpoch.Latest!.Value.Capture, recalibrated.Evidence.Latest!.Value.Capture);
         Assert.NotEqual(sameEpoch.Latest.Value.Mapped, recalibrated.Evidence.Latest.Value.Mapped);
-        Assert.Null(recalibrated.Evidence.After);
+        // The poses need no clock: the newest one is drawn, and only its wall time is unknown.
+        Assert.Equal(repeated.Response.Read.Tick, recalibrated.Evidence.After!.Value.Tick);
+        Assert.Equal(repeated.Response.Read.Tick.Value * transport.Schedule.Settings.PhysicalStepsPerCommit, recalibrated.SimulationTime.Time.Ordinal);
         Assert.Null(recalibrated.DisplayWall);
         await transport.Advance(1);
         var next = SampleHistory(transport).Evidence;

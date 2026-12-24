@@ -901,16 +901,14 @@ public partial class Workshop : Node3D
         }
         if (transport == WorkshopTransportState.TimedOut)
         {
-            _state.Text = "OPERATION TIMED OUT";
-            _status.Text = World.HasPendingCommand
-                ? "Reset requests Cancel for the original pending operation. Timeout does not imply rollback."
-                : "The GPU candidate is still pending. Reset requests recovery; reload the page if it cannot complete.";
+            _state.Text = "STILL WAITING";
+            _status.Text = "The machine has not answered yet. It goes on when it does. Reset asks it to stop.";
             return;
         }
         if (transport == WorkshopTransportState.Backpressure)
         {
-            _state.Text = "WAITING FOR WORKER";
-            _status.Text = "Reliable response exceeded 50 ms; simulation stops if unresolved for 500 ms.";
+            _state.Text = "WAITING";
+            _status.Text = "Waiting for the machine to answer.";
             return;
         }
         // A physical read may supersede the original Run ACK before its await resumes.
