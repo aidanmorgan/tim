@@ -70,6 +70,72 @@ public sealed class RopeArtworkTests(NativeSceneFixture godot)
         AssertDrawn(scene, Ropes()[1 - chosen]);
     });
 
+    /// <summary>The rope is already cut when the player's Cut arrives, so the machine refuses it, and it has been drawn again before the
+    /// refusal is read. A page that drops such a refusal tells the player nothing.</summary>
+    [Fact]
+    public Task ACutRefusedByARunningMachineIsToldAndLeavesTheOtherRopeUsable() => InWorkshop(async (scene, harness) =>
+    {
+        var lower = new GpuBodyId(2);
+        await Build(scene, [Part("impact_lever", 1, 0, 6, 0), Part("impact_lever", 2, 0, 3, 0)],
+            Rope(Lever, TieB, lower, TieB, true), Rope(Lever, TieA, lower, TieA, false));
+        Run(scene);
+        Select(scene, Lever);
+        var span = scene.World.RopeOf(scene.World.Construction.Connections[0]).Span;
+        harness.CutOnItsWay = async () => await harness.Require(WorkshopCommandKind.CutRope, cut: span);
+        harness.CutAnswerOnItsWay = async () => { await harness.Advance(1); Frame(scene); };
+
+        Press(scene, 0);
+
+        Assert.Contains(Descendants(scene).OfType<Label>(), label => label.Text.StartsWith("Rope cut refused", StringComparison.Ordinal));
+        Assert.Equal([("Rope cut", false), ("Cut rope", true)], CutButtons(scene));
+    });
+
+    /// <summary>A running machine is drawn again while a Cut travels to the worker or its answer travels back. A page that then drops the
+    /// answer keeps offering "Cut rope" for the rope that is cut.</summary>
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(1, false)]
+    [InlineData(0, true)]
+    [InlineData(1, true)]
+    public Task ACutInARunningMachineIsShownOnTheChosenRopeOnly(int chosen, bool answerIsLate) => InWorkshop(async (scene, harness) =>
+    {
+        var lower = new GpuBodyId(2);
+        await Build(scene, [Part("impact_lever", 1, 0, 6, 0), Part("impact_lever", 2, 0, 3, 0)],
+            Rope(Lever, TieB, lower, TieB, true), Rope(Lever, TieA, lower, TieA, false));
+        var usableMeanwhile = -1;
+        async Task RunOn()
+        {
+            usableMeanwhile = CutButtons(scene).Count(button => button.Usable);
+            await harness.Advance(3); Frame(scene);
+        }
+        if (answerIsLate) harness.CutAnswerOnItsWay = RunOn; else harness.CutOnItsWay = RunOn;
+
+        for (var run = 1; run <= 2; run++)
+        {
+            Run(scene);
+            Select(scene, Lever);
+            Assert.Equal([("Cut rope", true), ("Cut rope", true)], CutButtons(scene));
+
+            Press(scene, chosen);
+            await harness.Advance(1); Frame(scene);
+            (string, bool)[] expected = [("Cut rope", true), ("Cut rope", true)];
+            expected[chosen] = ("Rope cut", false);
+            Assert.Equal(expected, CutButtons(scene));
+            Assert.Contains(Descendants(scene).OfType<Label>(), label => label.Text == "Rope cut.");
+            // A press before the answer would end in "That action failed", because one command is still on its way.
+            Assert.Equal(0, usableMeanwhile);
+
+            Press(scene, 1 - chosen);
+            await harness.Advance(1); Frame(scene);
+            Assert.Equal([("Rope cut", false), ("Rope cut", false)], CutButtons(scene));
+
+            using var reset = new InputEventKey { Keycode = Key.Space, Pressed = true };
+            scene._UnhandledInput(reset);
+            Assert.Equal(WorkshopSimulationPhase.Building, scene.World.WorkshopPhase);
+            Frame(scene);
+        }
+    });
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -226,18 +292,32 @@ public sealed class RopeArtworkTests(NativeSceneFixture godot)
     /// physical step.</summary>
     private static async Task Cut(Workshop scene, GpuBodyId part, int connection)
     {
-        var camera = Assert.Single(Descendants(scene).OfType<Camera3D>());
-        var target = scene.World.Parts.Single(item => item.AuthoredId == part);
-        using (var click = new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true,
-            Position = camera.UnprojectPosition(target.GlobalPosition) }) scene._UnhandledInput(click);
+        Select(scene, part);
         var ropes = scene.World.Construction.Connections.Count(link => link.Source == part || link.Target == part);
-        var offered = Descendants(scene).OfType<Button>().Where(button => button.Text == "Cut rope").ToArray();
-        Assert.Equal(ropes, offered.Length);
-        offered[connection].EmitSignal(BaseButton.SignalName.Pressed);
-        Assert.Single(Descendants(scene).OfType<Button>(), button => button.Text == "Cut queued" && button.Disabled);
+        Assert.Equal(Enumerable.Repeat(("Cut rope", true), ropes), CutButtons(scene));
+        Press(scene, connection);
+        Assert.Single(CutButtons(scene), button => button == ("Cut queued", false));
         await scene.World.PlaybackWorkshop(WorkshopCommandKind.Step);
         Frame(scene);
     }
+
+    private static void Select(Workshop scene, GpuBodyId part)
+    {
+        var camera = Assert.Single(Descendants(scene).OfType<Camera3D>());
+        var target = scene.World.Parts.Single(item => item.AuthoredId == part);
+        using var click = new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true,
+            Position = camera.UnprojectPosition(target.GlobalPosition) };
+        scene._UnhandledInput(click);
+    }
+
+    /// <summary>The words on the selected part's Cut buttons in the order of its ropes, and whether each takes a press.</summary>
+    private static (string Words, bool Usable)[] CutButtons(Workshop scene) =>
+        [.. CutChoices(scene).Select(button => (button.Text, !button.Disabled))];
+
+    private static void Press(Workshop scene, int rope) => CutChoices(scene)[rope].EmitSignal(BaseButton.SignalName.Pressed);
+
+    private static Button[] CutChoices(Workshop scene) =>
+        [.. Descendants(scene).OfType<Button>().Where(button => button.Text is "Cut rope" or "Cut queued" or "Rope cut")];
 
     private static Vector3 BeamPoint(Workshop scene, WorkshopIntegrationHarness harness, GpuBodyId lever, float x) =>
         BodyPoint(harness, Assert.Single(scene.World.Construction.Instances.Identities[lever].Hinges).Body, new(x, 0, 0));

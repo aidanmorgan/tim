@@ -82,7 +82,7 @@ public partial class Workshop
     // field and no action. The per-frame refresh updates the shown text only, never a field the player is typing in.
     private readonly System.Collections.Generic.List<(RunControlRow? Row, GpuBodyId Owner, RunControlLane Lane, ElectricalSourceId Source, RevoluteConstraintId Joint, ParameterDescriptor Parameter, Action<string> Show)> _runControlViews = new(4);
     private readonly System.Collections.Generic.Dictionary<RunControlId, (ulong Epoch, ulong Tick, RunControlValue Value)> _runControlQueued = new(16);
-    private bool _runControlSending;
+    private bool _runCommandSending;
 
     /// <summary>What a control shows: the owner's committed lane value, unless an accepted change to its row is still queued (until a
     /// later committed tick of the same epoch reports it).</summary>
@@ -164,7 +164,7 @@ public partial class Workshop
             var parameter = part.Definition.Parameters.Single(descriptor => descriptor.Key == declared.Parameter.Value);
             var laneIndex = _core.RunControls.Slot(physics, lane, owner, source, joint);
             var row = _core.RunControls.Find(World.RunControls, owner, lane, source, laneIndex);
-            var disabled = row is null || _gpuPending || _runControlSending;
+            var disabled = row is null || _gpuPending || _runCommandSending;
             if (!TryGetRunControlView(_core.RunControls.ValueKind(lane), out var view))
                 throw new System.Diagnostics.UnreachableException("A declared run control names an undefined lane kind.");
             view.Add(this, new(row, owner, lane, source, joint, parameter), disabled);
@@ -251,9 +251,9 @@ public partial class Workshop
     }
     private async Task ApplyRunControlAsync(WorkshopRunControl control)
     {
-        if (_gpuPending || _runControlSending) return;
+        if (_gpuPending || _runCommandSending) return;
         var subject = RunControlSubject(control);
-        _runControlSending = true;
+        _runCommandSending = true;
         var epoch = World.WorkshopRead.Epoch.Value;
         var tick = World.WorkshopRead.Tick.Value;
         try
@@ -271,7 +271,7 @@ public partial class Workshop
         catch (Exception error) { var failure = WorkshopUiFailure.Report(error, Diagnostics); if (!_workshopUiRemoved) _status.Text = failure; }
         finally
         {
-            _runControlSending = false;
+            _runCommandSending = false;
             if (!_workshopUiRemoved) RefreshConnectionChoices();
         }
     }

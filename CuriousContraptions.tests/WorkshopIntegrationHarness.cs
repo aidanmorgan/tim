@@ -377,6 +377,11 @@ internal sealed class WorkshopIntegrationHarness : IAsyncDisposable
         }
     }
 
+    /// <summary>What happens on the page while a Cut travels to the worker, and while the worker's answer travels back. In the browser the
+    /// machine runs on and is drawn in both.</summary>
+    public Func<Task>? CutOnItsWay { get; set; }
+    public Func<Task>? CutAnswerOnItsWay { get; set; }
+
     public WorkshopCommand Command(WorkshopCommandKind kind, WorkshopConstruction? construction = null,
         WorkshopCommandIdentity? target = null, WorkshopCadenceSettings? settings = null, WorkshopRunControl? runControl = null, RopeSpanId? cut = null, Action<ICompiledScene>? beforeConstruct = null)
     {
