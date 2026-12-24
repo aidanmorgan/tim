@@ -96,6 +96,42 @@ public sealed class TipsyPlatformTests(NativeSceneFixture godot)
         }
     }
 
+    // A9. A light ball dropped off centre has only its fall's energy: it pushes the plank part of the way, rolls off, and the plank stays there
+    // for the rest of the Run. Reset levels it. Defect: a plank that runs on to its stop once started, creeps, or springs back.
+    [Fact]
+    public async Task APassingLoadLeavesThePlankPartWayUntilReset()
+    {
+        var authored = PlayRun.Scene(PlayRun.Part("tipsy_platform", 1, Foot), Rest("tennis", .3f, Tennis + 1));
+        var deck = DeckOf(authored);
+        await using var run = await WorkshopIntegrationHarness.Running(authored);
+        var level = run.Rotation(deck);
+        await run.Advance(5 * PlayRun.Hz);
+        var tilt = Turned(Quaternion.Identity, run.Rotation(deck));
+        Assert.InRange(tilt, 2 * Held, Stop - AtStop);
+        Assert.True((run.Position(2) - Foot).Y < Deck, $"the ball is still on the plank at {run.Position(2) - Foot}");
+        await run.Until(WholeRun - 5 * PlayRun.Hz, () =>
+        {
+            Assert.InRange(Turned(Quaternion.Identity, run.Rotation(deck)), tilt - Held, tilt + Held);
+            return false;
+        });
+        await run.Reset();
+        Assert.Equal(level, run.Rotation(deck));
+    }
+
+    // A10. A Bowling ball that lands on the part-tilted plank later finishes the tip. Defect: a plank that locks where it first stopped. The
+    // Bowling ball starts high enough to arrive after the plank has come to rest.
+    [Fact]
+    public void ALaterLoadFinishesAPartWayTip()
+    {
+        const float second = 20;
+        var bowling = PlayRun.Part("bowling", 3, Foot + new Vector3(.8f, Deck + Bowling + second, 0));
+        var turns = Run(8 * PlayRun.Hz, out _, Rest("tennis", .3f, Tennis + 1), bowling);
+        var before = turns.Skip(3 * PlayRun.Hz / 2).Take(PlayRun.Hz / 4).ToArray(); // 1.5 to 1.75 s: the Bowling ball lands after 2 s
+        Assert.All(before, turn => Assert.InRange(turn, 2 * Held, Stop - AtStop));
+        Assert.InRange(before.Max() - before.Min(), 0f, Held);
+        Assert.InRange(turns[^1], Stop - AtStop, Stop + AtStop);
+    }
+
     [Fact]
     public void TheCentreMarkIsPrintedOnThePlank() =>
         BallRuns.AssertPrintedFlat(godot, "tipsy_platform", new(0, Deck, 0), Godot.Vector3.Up, "Visual/Deck/CentreMark");

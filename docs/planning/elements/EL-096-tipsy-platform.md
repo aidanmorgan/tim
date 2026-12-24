@@ -2,7 +2,7 @@
 
 **Current delivery (24 October 2026):** [EL-096 delivery slice](../invest/named-elements.md#element-096). Apply the [package/bundle architecture](../../design/architecture-and-isolation.md) and [native unit/integration acceptance](../../testing-guidance.md); browser qualification is deferred until every named element passes. Pinned legacy citations describe the harvest baseline, not current implementation instructions.
 
-**Build-ready revision, 22 November 2026 (checkout `8d1d68aa`), repaired the same day against the independent audit (`docs/planning/elements/readiness/audits/elements-batch-l.md`) and the owner decisions of 22 November 2026.** A `path:line` citation without a commit is in this checkout, and `path@a6c914e:L…` is the legacy harvest. Values marked **starting value** are adopted under decision D1 of [delivery batches](../invest/delivery-batches.md#3-family-level-decisions). Every number below is a hand calculation; nothing was simulated. Game values are canonical f32.
+**Build-ready revision, 22 November 2026 (checkout `8d1d68aa`), repaired the same day against the independent audit (`docs/planning/elements/readiness/audits/elements-batch-l.md`) and the owner decisions of 22 November 2026.** A `path:line` citation without a commit is in this checkout, and `path@a6c914e:L…` is the legacy harvest. Values marked **starting value** are adopted under decision D1 of [delivery batches](../invest/delivery-batches.md#3-family-level-decisions). Figures marked measured come from runs of the delivered part on 24 December 2026; the others are hand calculations. Game values are canonical f32.
 
 ## 1. Identity
 
@@ -11,10 +11,10 @@
 | ID / name / type | EL-096 · Tipsy platform · Specialist |
 | Anchor | [requirements.md#element-096](../requirements.md#element-096); [named entry](../invest/named-elements.md#element-096); scope index [todo-219](../requirements.md#todo-219) (shared with TH-33, TH-35, TH-36); [sequence-task-649](../requirements.md#sequence-task-649) |
 | Proof owner | S666 |
-| Disposition | To deliver as a single element. Not a duplicate of the delivered Impact lever (`impact_lever`): it has no rope ports and no parameters, a different deck, pivot friction and travel, and a centre of mass above the pivot, so a tipped deck stays tipped. Not a Family member: no sibling shares its shape. |
+| Disposition | To deliver as a single element. Not a duplicate of the delivered Impact lever (`impact_lever`): it has no rope ports and no parameters, a different deck, pivot friction and travel, and a stiff pivot, whose friction holds a tipped deck where it stops. Not a Family member: no sibling shares its shape. |
 | Package | id `tipsy_platform`, directory `elements/TipsyPlatform/`, class `TipsyPlatformElementDeclaration` |
 | Refines / extends | No CAT spec. Declaration shape of [CAT-034 Impact lever](CAT-034-impact_lever.md) (`elements/ImpactLever/ImpactLeverElementDeclaration.cs:12`) |
-| Status | implemented 24 December 2026 in element batch 1; browser qualification is pending |
+| Status | implemented 24 December 2026 in element batch 1; not published, and complete only when its live playtest passes |
 
 ## 2. Declaration
 
@@ -56,9 +56,9 @@ Icon: a plank balanced on a narrow post with a small curved arrow at one end. It
 All behaviour is the revolute joint law with Coulomb friction, joint limits and contact; nothing is timed.
 
 - **Tipping threshold.** A load of mass m resting at offset x on the level deck applies m·g·x about the pivot. The pivot holds while that is below 2.5 N·m and turns above it. Threshold offsets: Bowling ball (4 kg) 2.5/(4 × 9.81) = 0.064 m; Basketball (1 kg) 0.255 m; Tennis ball (0.35 kg, `elements/TennisBall/TennisBallElementDeclaration.cs:16`) 0.728 m. 2.5 N·m is a **starting value** chosen so a Basketball holds at 0.20 m (1.96 N·m, 22 % under) and tips at 0.30 m (2.94 N·m, 18 % over). The audit re-derived these thresholds and they hold.
-- **A held load stays put.** The deck held by friction still settles about 10⁻⁴ rad under a load. With no rolling resistance a Tennis ball, which has none either, crept 0.08 m outward in 20 s and would have reached its threshold: a tip on a timer. The deck's 0.01 holds it.
-- **Why "tipsy".** Once the deck turns by θ, the deck's own weight adds 1.5 × 9.81 × 0.1225 × sin θ = 1.80·sin θ N·m and a ball on it adds more as it rolls outward, so a deck that starts to tip runs to its stop. Unloaded at the stop the deck's own torque is 1.80 × sin 20° = 0.62 N·m, below the friction torque, so it stays tipped until Reset. A lever balanced on its pivot does neither.
-- **A dropped load tips more easily than a resting one.** A Basketball dropped from 1 m lands at 4.4 m/s; at 0.20 m off centre its angular impulse of about 1 N·m·s gives the deck (0.722 + 1.5 × 0.1225² = 0.745 kg·m² about the pivot) about 1.4 rad/s, which friction cannot stop before the ball rolls. The threshold rows therefore start with the ball at rest on the deck; the drop row uses a centred ball, whose angular impulse is zero.
+- **A held load stays put.** The deck held by friction still tilts about 10⁻⁴ rad under a load (measured). With no rolling resistance a Tennis ball, which has none either, crept 0.08 m outward in 20 s (measured) and would have reached its threshold: a tip on a timer. The deck's 0.01 holds it.
+- **Why "tipsy".** A resting load past the threshold keeps pushing, the more so as it rolls outward, and carries the deck to its stop. A turned deck's own weight adds at most 1.5 × 9.81 × 0.1225 × sin 20° = 0.62 N·m, a quarter of the pivot's 2.5 N·m of friction, so the deck neither runs on by itself nor springs back: it stays wherever the push ends, until a later load or Reset. A falling or passing load therefore turns it only as far as its energy allows (measured: a Tennis ball dropped 1 m at 0.3 m leaves it at about 15°). **Part-way rest is intended** (coordinator ruling under owner delegation, 24 December 2026): it is friction the player can see, and a later load can finish the tip.
+- **A dropped load tips more easily than a resting one.** A Basketball dropped from 1 m lands at 4.4 m/s; at 0.20 m off centre its angular impulse of about 1 N·m·s gives the deck (0.722 + 1.5 × 0.1225² = 0.745 kg·m² about the pivot) about 1.4 rad/s, which with the ball still pushing can tip it (measured: a Basketball dropped 1 m at 0.10 m, where a resting one holds, tips it to its stop). The threshold rows therefore start with the ball at rest on the deck; the drop row uses a centred ball, whose angular impulse is zero.
 - **Stops.** At ±20° the deck's end is 1.2 × sin 20° = 0.41 m lower; its lowest corner is about 0.25 m above the bench, so the joint limit, not the bench, stops it.
 - **Constrained.** A Wall under the loaded end blocks the turn by contact. The part has no lock of its own.
 
@@ -104,6 +104,8 @@ Requirement row: [element-096](../requirements.md#element-096). Tests are in `Ti
 | A5 | Given each load at rest, then mass × offset decides: a Tennis ball holds at 0.60 m and tips at 0.90 m; a Bowling ball holds at 0.05 m and tips at 0.10 m | `MassTimesOffsetDecidesTipping` (theory) | each row's opposite | each case is at least 18 % from 2.5 N·m |
 | A6 | Given a Bowling ball dropped from 2 m onto the deck end, then the deck stops at its limit | `TheStopsArrestAHardImpact` | — | abs θ never above 0.349 + 0.05 rad |
 | A7 | Given A1 after the ball has left, then the deck stays tipped | `AnOffsetRestingLoadTipsTheDeckToItsStopAndItStaysTipped` | — | θ within 0.05 rad of the stop for 5 s |
+| A9 | Given a Tennis ball dropped 1 m at 0.30 m off centre, then the deck ends tilted but short of its stop, the ball rolls off, and the deck stays there for the rest of the Run; Reset levels it | `APassingLoadLeavesThePlankPartWayUntilReset` | A1, whose resting ball reaches the stop | θ over 0.02 rad and at least 0.05 rad short of the stop, then steady within 0.01 rad |
+| A10 | Given A9's deck, when a Bowling ball then lands on the lowered side, then the deck goes on to its stop | `ALaterLoadFinishesAPartWayTip` | A9, with no second load | θ within 0.05 rad of the stop |
 | A8 | Reset returns θ to 0 and the deck to its authored pose; save and load keep the placement | `ResetAndSaveLoadRestoreTheLevelDeck` | — | generic row: `CatalogueIntegrationTests.EveryAdmittedDeclarationRetainsAuthoredStateAcrossRunResetSaveLoad` (`CuriousContraptions.tests/CatalogueIntegrationTests.cs:273`) |
 
 The part has no ports and no parameters, so wrong-kind connection and parameter refusals do not apply; the conformance suite (S4) covers "no port accepts a connection" generically when it lands. Every row fits the default 30 s Run length.

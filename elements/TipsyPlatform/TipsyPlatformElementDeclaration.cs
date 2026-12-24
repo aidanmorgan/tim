@@ -7,8 +7,9 @@ using CuriousContraptions.Abstractions.Mechanical;
 namespace CuriousContraptions.Elements.TipsyPlatform;
 
 /// <summary>The Tipsy platform (EL-096): a plank balanced above a stiff pivot on a narrow ridge. A resting load turns it only when its
-/// moment about the pivot beats the pivot's friction; once it starts, the plank's own weight, above the pivot, carries it to its 20° stop,
-/// where it stays. The origin is on the bench under the ridge.</summary>
+/// moment about the pivot beats the pivot's friction, and a load that stays past that point carries it to its 20° stop. A falling or passing
+/// load turns it as far as its energy allows. The pivot's friction holds the plank wherever it stops, because its own weight is too small to
+/// move it. The origin is on the bench under the ridge.</summary>
 public sealed class TipsyPlatformElementDeclaration : IHingeElement, ISceneGeometryElement
 {
     public ElementPresentation Presentation => new(
@@ -38,7 +39,7 @@ public sealed class TipsyPlatformElementDeclaration : IHingeElement, ISceneGeome
     [
         new(".", new(1f, 0.3f, 0f, 0.1f)),
         // The plank's rolling resistance keeps a light ball where it was put: without it a Tennis ball, which has none of its own, rolls off
-        // a plank held within a thousandth of a degree of level.
+        // a held plank, which still tilts about 10⁻⁴ rad under it.
         new("Visual/Deck", new(0.05f, 0.6f, 0.01f, 0.1f))
     ];
 
