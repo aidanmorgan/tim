@@ -22,8 +22,6 @@ public sealed class SupplyLogicNodeTests
     // input 0 powered; thirty-two inputs all powered (one full word); thirty-three with only input 32 (bit 0 of word 1) powered.
     private static readonly uint[] FortyPowered = [0xFFFFFFFFu, 0xFFu], FortyWithout33 = [0xFFFFFFFFu, 0xFDu], PairFirstOnly = [0b01u],
         FullWord = [0xFFFFFFFFu], OnlyInput32 = [0u, 0b01u];
-    /// <summary>A sink the allocation test stores a one-row logic read array into, so the allocation is not elided.</summary>
-    private static ElectricalLogicRead[]? _sink;
 
     /// <summary>A part with one logic node of <paramref name="operation"/> over <paramref name="count"/> declared inputs, socket
     /// <c>Condition{i}</c> bound to input <c>c{i}</c>; <paramref name="reversed"/> declares the input list in reverse order.</summary>
@@ -509,8 +507,11 @@ public sealed class SupplyLogicNodeTests
         var junction = Steady(Graph(new(new(2), owner, SupplyNodeKind.Junction), 0), 0);
         var pair = Steady(Gate(2), 1);
         var forty = Steady(Gate(40), 1);
-        var logicArray = ThreadAllocations.During([MethodImpl(MethodImplOptions.AggressiveOptimization)] () => _sink = new ElectricalLogicRead[1]);
-        Assert.Single(_sink!);
+        // The sink keeps the array from being elided. It is a captured local, not a static: a window that is first to touch this class's
+        // statics also pays for their initialiser (its six arrays, 192 B), so the reference would depend on which test ran first.
+        ElectricalLogicRead[] sink = [];
+        var logicArray = ThreadAllocations.During([MethodImpl(MethodImplOptions.AggressiveOptimization)] () => sink = new ElectricalLogicRead[1]);
+        Assert.Single(sink);
         Assert.Equal(pair, forty);
         Assert.Equal(junction + logicArray, pair);
     }
