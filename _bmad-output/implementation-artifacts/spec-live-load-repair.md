@@ -2,7 +2,7 @@
 title: 'The live game starts, and a start explains itself'
 type: 'bugfix'
 created: '2026-12-24'
-status: 'in-review'
+status: 'published at 85929552; slow clocks (L15 to L17) in review at 812706fc'
 baseline_revision: '05d73c1a (first publication of this fix, on origin/main)'
 ---
 
@@ -39,6 +39,8 @@ baseline_revision: '05d73c1a (first publication of this fix, on origin/main)'
 **The one silent case.** A worker caught in an endless loop while the game starts leaves the loading screen up. No browser reports it, and a time limit would refuse slow devices.
 
 **Clocks on a phone.** The owner's Android phone failed with "0 of 16 narrow consistent exchanges in 500 attempts (500 wider than 31600 ns, 0 unanswered)": waking a sleeping worker takes a phone longer than the 31.6 µs that the start required of every exchange. The width of an exchange is now measured and carried with each answer instead. [Clock width](../../docs/design/worker-transport-and-lifecycle.md#clock-width) has the rule and shows how its numbers depend on each other.
+
+**Two known defects remain.** A device that needs 2 ms or more for every clock answer waits without end, and the page says why; ENGINE-ONE-TICK removes the exchange. On a page whose processor is very slow a run plays while its picture stands still; that was so before this repair. Both are in [deferred work](deferred-work.md) with their owners.
 
 **The page's own clock wait** in `BrowserWorkshopClient.Create` has no end either. A reply is unusable there for three reasons. It came late or its round trip was wide, which is slowness and passes. It disagrees with earlier replies, which starts the calibration again. Or it carries another identity, which only a defect in our own code can cause: one worker answers one page. A worker that stops ends the wait with its reason, because the loop checks for a failed transport on every turn.
 
