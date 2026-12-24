@@ -156,17 +156,17 @@ The option names of a choice are shown today and stay, except the Fan's "Self-co
 | `RopeAlreadyCut` | "This rope is already cut." |
 | `RunControlOutOfRange` | "This number is outside the range shown." |
 | `UnknownRunControl`, `ForeignRunControl`, `RunControlKindMismatch` | "This cannot be changed while the machine runs." |
-| `InvalidConstruction` | "This machine cannot be built like that." |
+| `InvalidConstruction`, `GpuAdmission` | "This machine cannot be built like that." |
 | `Capacity` | "This device could not keep up with the machine. Press Reset, or take some parts away." Today it also stops a run on a device that falls behind. When `play-faults-1` has removed that stop, it only refuses a machine, and whoever merges second writes "This machine is too large for this device. Take some parts away." |
-| `GpuAdmission`, `InvalidRead`, `Transport` | "Something went wrong, and it was logged. Try again, or press Reset." |
+| `InvalidRead`, `Transport` | "Something went wrong, and it was logged. Try again, or press Reset." |
 | `IdentityExhausted` | "Something went wrong, and it was logged. Reload the page." |
-| `None` | no words: asking for them is a defect |
+| `None` | for a request that a newer one took over (`Superseded`): "The machine changed in the meantime. Try again." Otherwise no words: asking for them is a defect |
 
 **A simulation that stopped.** The status line then says "The GPU simulation stopped: InvalidRead. Reset to retry." (`MachineWorld.Gpu.cs:278`, with a second text of its own at `Workshop.cs:881`). Both texts go. The page asks the same function for `World.AuthorityFault`. A stop without such a value (an exception in the page itself) says the words of `InvalidRead`; its cause is in the log, as today.
 
-**A lost worker.** "OPERATION INDETERMINATE" and "RECOVERY BLOCKED" become "DISCONNECTED", with "The machine no longer answers. Reload the page. Your last change may be lost." "GPU PENDING" becomes "ONE MOMENT". The words for a worker that is only slow belong to `play-faults-1`, which has changed them.
+**A lost worker.** "OPERATION INDETERMINATE" and "RECOVERY BLOCKED" become "DISCONNECTED", with "The machine no longer answers. Reload the page. Changes since your last save are lost." "GPU PENDING" becomes "ONE MOMENT". The words for a worker that is only slow belong to `play-faults-1`, which has changed them.
 
-The four sentences for a refused place (`WorkshopBenchPlacement`) lose their "Placement rejected: ": "The part would reach outside the bench there.", and so on. "Cancel outcome: ..." becomes "Cancelled." or, when the change had already been made, "Too late to cancel. Undo takes it back."
+The four sentences for a refused place (`WorkshopBenchPlacement`) lose their "Placement rejected: ": "The part would reach outside the bench there.", and so on. "Cancel outcome: ..." becomes "Cancelled." or, when it had already been done, "Too late to cancel." For a change that Undo takes back "Undo takes it back." follows; after Run, Reset, Undo, or loading a machine or a puzzle it does not, because Undo would then take back something else or nothing.
 
 The same words are used for mouse and finger. Phone-play adds "Escape cancels." only where a keyboard is in use; that stays.
 
@@ -233,7 +233,7 @@ Native scenarios on the real page scene and the real engine unless a row says Ch
   - Cancel after step 2, and again after step 3: the machine is equal to itself, and the tool row is back;
   - a target where nothing fits, then one that fits;
   - in Run: a rope is cut, and a motor's speed is changed and read back from the running machine.
-- **A18** Every declared name of a socket and of a setting has at most three words, equals no id, key or role name, and is unique among the sockets or the settings of its part. The **visible text** of the buttons is read, not the declaration: for every delivered part with sockets, the five gates, the latch and the pusher included, "Connect" and the name; and with that part as the target "<name> to <name>". The picture is there too where the socket has one.
+- **A18** Every declared name of a socket and of a setting has at most three words, is not its own id or key and is never written like one (`PowerIn`, `delay_seconds`), and is unique among the sockets or the settings of its part. The **visible text** of the buttons is read, not the declaration: for every delivered part with sockets, the five gates, the latch and the pusher included, "Connect" and the name; and with that part as the target "<name> to <name>". The picture is there too where the socket has one.
 - **A19 (first part)** No button, prompt, setting, status line, help or lesson text on the page contains a declared id or key, the name of an enum value, "socket" or "click"; every setting of every delivered part is opened in Build, and every run control in Run. Each value of `WorkshopRejection` but `None` has its sentence. The faulted state is read too, for a stop that Reset ends and for `IdentityExhausted`: the status line holds the sentence, no name of an enum value and no "GPU". Not covered here: the engine's texts for a refused connection, which 1b rewords.
 
 **Phone-play's findings**
@@ -260,7 +260,7 @@ A browser with touch is not a phone, and the run log says so.
 - **Forward-only (E5):** one tool row, one layout rule, one press function, one kind of list.
 - **Maintainability (E9):** the tool row and the press function each have their own file; the press function is pure. `Workshop.cs` and `WorkshopGuidance.cs` do not grow.
 - **Prerequisite:** placement with its commit B is published. PLAY-CONNECT-0 is not needed: nothing here asks what fits.
-- **Commits:** the merge with the decisions of the table (A29); the repairs (A20 to A28); tools, names and words (A14, A18, A19). One candidate for review.
+- **Commits:** the merge with the decisions of the table (A29); the repairs (A20 to A28); tools, names and words (A14, A18, A19). One candidate for review. No commit is published without the others: "Pressed at start" and the other names are declared before the page reads `Label`, and until then it shows the keys.
 - **Tests, in proportion:** the page classes, the bundle and package tests and the guards, chosen by class name and not by file name. One full round, because the merge joins two lanes that both changed shared page code and the bundle gains a field. Then Chrome.
 - **Not in this slice:** points, drawing, and hiding the rings (1b).
 - **Planning gate:** approved on 25 December 2026 by the informed reviewer at `5ffbae89`.

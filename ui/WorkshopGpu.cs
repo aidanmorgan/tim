@@ -121,11 +121,20 @@ public partial class Workshop
         finally { if (!_workshopUiRemoved) { _gpuPending = false; RefreshPalette(); RefreshLayers(); RefreshConnectionChoices(); RefreshConnectionArtwork(World.WorkshopRead.Presentation.Ropes); } }
     }
 
+    /// <summary>The change being worked on is one that Undo will take back once it is made.</summary>
+    private bool _undoableChangePending;
+
     private async Task<bool> SubmitUndoableConstruction(WorkshopConstruction previous, WorkshopConstruction proposed)
     {
-        if (proposed == previous || !await SubmitConstruction(proposed) || _workshopUiRemoved) return false;
-        PushUndo(previous);
-        return true;
+        if (!CanEdit || proposed == previous) return false;
+        _undoableChangePending = true;
+        try
+        {
+            if (!await SubmitConstruction(proposed) || _workshopUiRemoved) return false;
+            PushUndo(previous);
+            return true;
+        }
+        finally { _undoableChangePending = false; }
     }
 
     private void CommitSelectedPosition(MachinePart part, Vector3 position)

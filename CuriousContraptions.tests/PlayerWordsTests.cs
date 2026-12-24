@@ -15,7 +15,7 @@ public sealed class PlayerWordsTests
     [MemberData(nameof(Refusals))]
     public void EveryRefusalHasASentenceWithoutAnIdentifier(WorkshopRejection reason)
     {
-        foreach (var words in new[] { WorkshopRejectionWords.Of(reason), WorkshopRejectionWords.Stopped(reason) })
+        foreach (var words in new[] { WorkshopRejectionWords.Of(new(WorkshopCommandOutcome.Rejected, reason)), WorkshopRejectionWords.Stopped(reason) })
         {
             Assert.EndsWith(".", words, StringComparison.Ordinal);
             Assert.DoesNotContain("GPU", words, StringComparison.Ordinal);
@@ -25,13 +25,18 @@ public sealed class PlayerWordsTests
 
     [Fact]
     public void NoRefusalHasNoWords() =>
-        Assert.Throws<ArgumentOutOfRangeException>(() => WorkshopRejectionWords.Of(WorkshopRejection.None));
+        Assert.Throws<ArgumentOutOfRangeException>(() => WorkshopRejectionWords.Of(new(WorkshopCommandOutcome.Applied, WorkshopRejection.None)));
+
+    // Failure excluded: a request that a newer one took over carries no reason, and the page stops instead of answering.
+    [Fact]
+    public void ARequestThatANewerOneTookOverSaysToTryAgain() =>
+        Assert.Equal("The machine changed in the meantime. Try again.",
+            WorkshopRejectionWords.Of(new(WorkshopCommandOutcome.Superseded, WorkshopRejection.None)));
 
     // Reset ends every stop but one. Failure excluded: a player told to reload loses the machine that Reset would have kept, or is
     // told to press a button that is disabled.
     [Theory]
     [InlineData(WorkshopRejection.None, true)]
-    [InlineData(WorkshopRejection.GpuAdmission, true)]
     [InlineData(WorkshopRejection.InvalidRead, true)]
     [InlineData(WorkshopRejection.Transport, true)]
     [InlineData(WorkshopRejection.Capacity, true)]
@@ -44,10 +49,11 @@ public sealed class PlayerWordsTests
     }
 
     [Theory]
-    [InlineData(WorkshopCommandOutcome.Applied, WorkshopRejection.None, "Cancelled.")]
-    [InlineData(WorkshopCommandOutcome.Rejected, WorkshopRejection.AlreadyCommitted, "Too late to cancel. Undo takes it back.")]
-    public void CancelSaysWhetherTheChangeWasMade(WorkshopCommandOutcome outcome, WorkshopRejection reason, string words) =>
-        Assert.Equal(words, WorkshopRejectionWords.OfCancel(new(outcome, reason)));
+    [InlineData(WorkshopCommandOutcome.Applied, WorkshopRejection.None, true, "Cancelled.")]
+    [InlineData(WorkshopCommandOutcome.Rejected, WorkshopRejection.AlreadyCommitted, true, "Too late to cancel. Undo takes it back.")]
+    [InlineData(WorkshopCommandOutcome.Rejected, WorkshopRejection.AlreadyCommitted, false, "Too late to cancel.")]
+    public void CancelSaysWhetherTheChangeWasMade(WorkshopCommandOutcome outcome, WorkshopRejection reason, bool undoable, string words) =>
+        Assert.Equal(words, WorkshopRejectionWords.OfCancel(new(outcome, reason), undoable));
 
     public static TheoryData<PartId> Parts() => [.. TestBundle.Entries.Select(entry => new PartId(entry.Metadata.Id))];
 

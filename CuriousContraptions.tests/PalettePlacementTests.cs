@@ -5245,6 +5245,35 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
         finally { Release(scene); viewport.Free(); }
     }
 
+    // Failure excluded: after a late Cancel of Run or of Undo the player is sent to Undo, which then takes back the last placement.
+    [Fact]
+    public void ALateCancelNamesUndoOnlyForAChangeThatUndoTakesBack()
+    {
+        var (scene, client) = BenchScene(new PartId("weight"), PlacementAnswer.Applied);
+        try
+        {
+            string Late(Action request)
+            {
+                client.HoldNextCompletion = true;
+                request();
+                Assert.True(client.HasHeldCompletion);
+                client.TransportState = WorkshopTransportState.TimedOut;
+                Press(scene, "↶ Reset");
+                client.TransportState = WorkshopTransportState.Ready;
+                var words = Status(scene);
+                client.Complete();
+                return words;
+            }
+            Assert.Equal("Too late to cancel. Undo takes it back.", Late(() => Assert.Empty(ClickBench(scene))));
+            Assert.Equal("Too late to cancel.", Late(() => Assert.Empty(Undo(scene))));
+            Assert.Equal("Too late to cancel.", Late(() => Press(scene, "▶  Run machine")));
+            Assert.Empty(godot.Errors.Drain());
+        }
+        finally { Release(scene); }
+        static void Press(Workshop scene, string text) =>
+            ActionButton(scene, text).EmitSignal(Button.SignalName.Pressed);
+    }
+
     [Fact]
     public void UnresolvedWorldYRingSampleDropsDisplacementBeforeResuming()
     {
@@ -5658,7 +5687,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
         public WorkshopResponse? NextRead { get; set; }
         public WorkshopPresentationSample? NextPresent { get; set; }
         public WorkshopCommandIdentity? Pending => null;
-        public WorkshopTransportState TransportState => WorkshopTransportState.Ready;
+        public WorkshopTransportState TransportState { get; set; } = WorkshopTransportState.Ready;
         public void ControlUi(WorkshopUiTarget target, AnimationControlKind kind, bool visible) { }
         public bool TryUiFrame(WorkshopPresentationSample physical, WorkshopUiTarget target, out AnimationOpacity opacity) { opacity = default; return false; }
         public System.Collections.Generic.IReadOnlyList<CuriousContraptions.Abstractions.MechanicalLinkGeometry> MechanicalFrames(WorkshopPresentationSample physical) => [];
@@ -5747,7 +5776,9 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             }
             return Task.FromResult(delivery);
         }
-        public Task<WorkshopDelivery> CancelPending() => throw new InvalidOperationException("No command is pending in this fixture.");
+        /// <summary>A held command was carried out already: Cancel comes too late.</summary>
+        public Task<WorkshopDelivery> CancelPending() => _held is null ? throw new InvalidOperationException("No command is pending in this fixture.")
+            : Task.FromResult(new WorkshopDelivery(_heldDelivery.Response with { Result = new(WorkshopCommandOutcome.Rejected, WorkshopRejection.AlreadyCommitted) }, true));
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 }

@@ -14,7 +14,7 @@ public sealed class ComposableSignalNodesTests
     private static SignalEdge Edge(string source, string target, SignalTerminal input = SignalTerminal.Input) =>
         new(Endpoint(source, SignalTerminal.Output), Endpoint(target, input));
     private static ParameterDescriptor Seconds(string key, float value) =>
-        new(key, key.Replace('_', ' '), ParameterUnit.Second,ParameterKind.Real, .01f, 4f, value, []);
+        new(key, key.Replace('_', ' '), ParameterUnit.Second, ParameterKind.Real, .01f, 4f, value, []);
     private static BundleEntry Entry(bool reverse = false, bool connected = true, bool cosmetics = true)
     {
         var clock = TestBundle.Entry(new("clock"));

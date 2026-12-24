@@ -799,7 +799,7 @@ public partial class Workshop : Node3D
             var result = await World.RunWorkshop();
             if (_workshopUiRemoved) return;
             if (!result.Applicable) return;
-            if (result.Result.Outcome != WorkshopCommandOutcome.Applied) { _status.Text = WorkshopRejectionWords.Of(result.Result.Reason); return; }
+            if (result.Result.Outcome != WorkshopCommandOutcome.Applied) { _status.Text = WorkshopRejectionWords.Of(result.Result); return; }
             _inRun = true;
             WorkshopIcons.Apply(_run, "■  Back to building");
             _state.Text = "MACHINE RUNNING";
@@ -825,10 +825,11 @@ public partial class Workshop : Node3D
         {
             if (_cancelPending || World.TransportState != WorkshopTransportState.TimedOut) return;
             _cancelPending = true;
+            var undoable = _undoableChangePending;
             try
             {
                 var cancelled = await World.CancelPendingWorkshop();
-                if (!_workshopUiRemoved && cancelled.Applicable) _status.Text = WorkshopRejectionWords.OfCancel(cancelled.Result);
+                if (!_workshopUiRemoved && cancelled.Applicable) _status.Text = WorkshopRejectionWords.OfCancel(cancelled.Result, undoable);
             }
             catch (Exception error) { var failure = WorkshopUiFailure.Report(error, Diagnostics); if (!_workshopUiRemoved) _status.Text = failure; }
             finally { _cancelPending = false; }
@@ -840,7 +841,7 @@ public partial class Workshop : Node3D
             var result = await World.ResetWorkshop();
             if (_workshopUiRemoved) return;
             if (!result.Applicable) return;
-            if (result.Result.Outcome != WorkshopCommandOutcome.Applied) { _status.Text = WorkshopRejectionWords.Of(result.Result.Reason); return; }
+            if (result.Result.Outcome != WorkshopCommandOutcome.Applied) { _status.Text = WorkshopRejectionWords.Of(result.Result); return; }
             ResetUiAnimations(); _inRun = false; SetBuildUi();
         }
         catch (Exception error) { var failure = WorkshopUiFailure.Report(error, Diagnostics); if (!_workshopUiRemoved) _status.Text = failure; }
@@ -887,7 +888,7 @@ public partial class Workshop : Node3D
     {
         WorkshopIcons.Apply(_run, "▶  Run machine");
         RefreshRecoveryControls();
-        _state.Text = _gpuPending ? "ONE MOMENT" :"BUILD MODE";
+        _state.Text = _gpuPending ? "ONE MOMENT" : "BUILD MODE";
         _precision.Editable = !_gpuPending;
         _friction.Disabled = true;
         _status.Text = "Choose a part. Arrows move; rings rotate.";
@@ -904,7 +905,7 @@ public partial class Workshop : Node3D
         if (transport is WorkshopTransportState.Indeterminate or WorkshopTransportState.RecoveryBlocked)
         {
             _state.Text = "DISCONNECTED";
-            _status.Text = "The machine no longer answers. Reload the page. Your last change may be lost.";
+            _status.Text = "The machine no longer answers. Reload the page. Changes since your last save are lost.";
             return;
         }
         if (transport == WorkshopTransportState.TimedOut)

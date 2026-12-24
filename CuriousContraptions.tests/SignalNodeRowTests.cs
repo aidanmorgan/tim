@@ -24,7 +24,7 @@ public sealed class SignalNodeRowTests
     private static SupplyConnection Feed(string source, string target) =>
         new(new(new(source), SupplyTerminal.Output), new(new(target), SupplyTerminal.PowerIn));
     private static ParameterDescriptor Seconds(string key, float value, float minimum = .01f) =>
-        new(key, key.Replace('_', ' '), ParameterUnit.Second,ParameterKind.Real, minimum, 4f, value, []);
+        new(key, key.Replace('_', ' '), ParameterUnit.Second, ParameterKind.Real, minimum, 4f, value, []);
     private static ParameterDescriptor Target(uint value) => new("target", "Target", ParameterUnit.None, ParameterKind.WholeNumber, 1, 100, value, []);
     private static PortId Socket(int index) => new($"Socket{index}");
     private static SignalSupplyEdgeDescriptor Edge(string id, string supply, EdgePolarity polarity) => new(new(id), new(supply), polarity);
