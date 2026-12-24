@@ -56,7 +56,7 @@ internal sealed class WorkshopIntegrationClient(WorkshopIntegrationHarness harne
             Captures: read.Captures, Activations: read.Activations, Timers: read.Timers);
         return true;
     }
-    public IReadOnlyList<CuriousContraptions.Abstractions.MechanicalLinkGeometry> MechanicalFrames(ulong frame, WorkshopPresentationSample physical)
+    public IReadOnlyList<CuriousContraptions.Abstractions.MechanicalLinkGeometry> MechanicalFrames(WorkshopPresentationSample physical)
     {
         harness.Presentation!.Advance(harness.Schedule, new((ulong)harness.Time.Nanoseconds * 480 / 1_000_000_000));
         return harness.Presentation.MechanicalGeometry;
@@ -71,7 +71,7 @@ internal sealed class WorkshopIntegrationClient(WorkshopIntegrationHarness harne
                 harness.Presentation?.SetVisible(target.Target, WorkshopDeclaredPresentation.Property(binding.Property), visible);
             }
     }
-    public bool TryDeclaredFrame(ulong frame, WorkshopPresentationSample physical, GpuBodyId owner,
+    public bool TryDeclaredFrame(WorkshopPresentationSample physical, GpuBodyId owner,
         out IReadOnlyList<DeclaredPresentationSample> samples)
     {
         samples = harness.Presentation?.Advance(harness.Schedule, new((ulong)harness.Time.Nanoseconds * 480 / 1_000_000_000))
@@ -86,7 +86,7 @@ internal sealed class WorkshopIntegrationClient(WorkshopIntegrationHarness harne
             : [];
     // The native harness owns no display-paced UI animation worker. These transport observations carry no claimed UI frame.
     public void ControlUi(WorkshopUiTarget target, AnimationControlKind kind, bool visible) { }
-    public bool TryUiFrame(ulong frame, WorkshopPresentationSample physical, WorkshopUiTarget target, out AnimationOpacity opacity)
+    public bool TryUiFrame(WorkshopPresentationSample physical, WorkshopUiTarget target, out AnimationOpacity opacity)
     { opacity = default; return false; }
     public void RecordPresentation(WorkshopPresentationSample sample, bool selected, PresentationScene scene) { }
     public ValueTask DisposeAsync() => harness.DisposeAsync();

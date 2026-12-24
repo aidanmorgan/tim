@@ -17,9 +17,8 @@ public sealed partial class BrowserWorkshopClient
     private PulseRate _admittedDisplay;
     private PulseOrdinal _lastPresentation;
     private ulong _presentationFrame;
-    private bool _hasPresentationFrame, _frameAdmitted, _framePoseTaken;
+    private bool _hasPresentationFrame, _frameAdmitted;
     private MasterTimeNanoseconds _frameMaster;
-    private MonotonicNanoseconds _frameObservedAt;
     private ulong _animationSequence;
     private WorkshopAnimationControl? _animationPending;
     private CadenceRevision _animationPendingCadence;
@@ -240,15 +239,19 @@ public sealed partial class BrowserWorkshopClient
         Diagnostics.Capture(() => new WorkshopAnimationDiagnostic(cadence, kind, sample));
         // The JS ACK lease releases after this callback returns; next presentation pumps the next owner.
     }
-    private bool AdmitPresentationFrame(ulong frame)
+    /// <summary>The presentation clock's one observation. Only <see cref="TryPresent"/> makes it, once for each display frame, and uses it
+    /// at once, so no worker message can come between the time a frame is given and its use. Every other presentation read
+    /// answers for the frame last admitted here, and may run between display frames.</summary>
+    private bool AdmitPresentationFrame(ulong frame, out MonotonicNanoseconds observedAt)
     {
+        observedAt = default;
         if (_hasPresentationFrame && frame < _presentationFrame) throw new ArgumentException("Display frame identity reversed.");
-        if (_hasPresentationFrame && frame == _presentationFrame) return _frameAdmitted;
+        if (_hasPresentationFrame && frame == _presentationFrame) return false;
         _hasPresentationFrame = true; _presentationFrame = frame;
-        _frameAdmitted = _framePoseTaken = _frameHintTaken = _frameGoalTaken = false;
-        _frameObservedAt = _transport.NativeNow();
+        _frameAdmitted = _frameHintTaken = _frameGoalTaken = false;
+        observedAt = _transport.NativeNow();
         if (_preparation is not null || _schedule is not { } schedule ||
-            !Clock.TryMasterNow(_frameObservedAt, out var master)) return false;
+            !Clock.TryMasterNow(observedAt, out var master)) return false;
         var due = _core.Scheduling.Due(schedule.Settings.PresentationRate, new(checked((long)master.Lower)));
         if (due.Value < schedule.FirstPresentation.Value || due.Value <= _lastPresentation.Value) return false;
         _lastPresentation = due;

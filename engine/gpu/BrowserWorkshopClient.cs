@@ -800,9 +800,8 @@ public sealed partial class BrowserWorkshopClient : IWorkshopClient
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         ThrowIfTransportFailed();
-        if (!AdmitPresentationFrame(frame) || _framePoseTaken) { sample = default; return false; }
-        _framePoseTaken = true;
-        return _history.TryPresent(_frameObservedAt, _frameMaster, Clock, out sample);
+        if (!AdmitPresentationFrame(frame, out var observedAt)) { sample = default; return false; }
+        return _history.TryPresent(observedAt, _frameMaster, Clock, out sample);
     }
 
     public void RecordPresentation(WorkshopPresentationSample sample, bool selected, PresentationScene scene)

@@ -36,10 +36,10 @@ public sealed partial class BrowserWorkshopClient
         _mechanicalSamples[sample.Geometry.Target] = sample;
     }
 
-    public IReadOnlyList<MechanicalLinkGeometry> MechanicalFrames(ulong frame, WorkshopPresentationSample physical)
+    public IReadOnlyList<MechanicalLinkGeometry> MechanicalFrames(WorkshopPresentationSample physical)
     {
         _mechanicalFrame.Clear();
-        if (!AdmitPresentationFrame(frame) || _schedule is not { } active) return _mechanicalFrame;
+        if (_schedule is not { } active) return _mechanicalFrame;
         foreach (var sample in _mechanicalSamples.Values)
             if (sample.World == active.World.WorldGeneration && sample.Generation == active.World.Epoch.Value &&
                 sample.AppliedAt.Value <= _frameMaster.Value &&
@@ -154,12 +154,12 @@ public sealed partial class BrowserWorkshopClient
         _declaredSamples[sample.Target] = sample;
     }
 
-    public bool TryDeclaredFrame(ulong frame, WorkshopPresentationSample physical, GpuBodyId owner,
+    public bool TryDeclaredFrame(WorkshopPresentationSample physical, GpuBodyId owner,
         out IReadOnlyList<DeclaredPresentationSample> samples)
     {
         ObjectDisposedException.ThrowIf(_disposed, this); ThrowIfTransportFailed();
         _declaredFrame.Clear(); samples = _declaredFrame;
-        if (!AdmitPresentationFrame(frame) || _schedule is not { } active) return false;
+        if (!_frameAdmitted || _schedule is not { } active) return false;
         foreach (var item in _declaredSamples)
         {
             var binding = _declaredTargets[item.Key]; var sample = item.Value;

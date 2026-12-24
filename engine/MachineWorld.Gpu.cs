@@ -58,11 +58,11 @@ public partial class MachineWorld
     {
         opacity = default;
         return _workshopClient is not null && !TransportRetired &&
-            _workshopClient.TryUiFrame(Engine.GetProcessFrames(), _workshopPresentation, target, out opacity);
+            _workshopClient.TryUiFrame(_workshopPresentation, target, out opacity);
     }
     public System.Collections.Generic.IReadOnlyList<CuriousContraptions.Abstractions.MechanicalLinkGeometry> MechanicalFrames() =>
         _workshopClient is not null && !TransportRetired
-            ? _workshopClient.MechanicalFrames(Engine.GetProcessFrames(), _workshopPresentation) : [];
+            ? _workshopClient.MechanicalFrames(_workshopPresentation) : [];
 
     public Task InitializeWorkshop() => InitializeWorkshop(async () => await BrowserWorkshopClient.Create(Core, Bundle));
 
@@ -322,7 +322,7 @@ public partial class MachineWorld
             }
             var frame = Engine.GetProcessFrames();
             foreach (var part in _parts)
-                if (_workshopClient.TryDeclaredFrame(frame, _workshopPresentation, part.AuthoredId, out var declared))
+                if (_workshopClient.TryDeclaredFrame(_workshopPresentation, part.AuthoredId, out var declared))
                     foreach (var property in declared) part.ApplyDeclaredProperty(property.Binding, property.Value);
             // Telemetry follows the puzzle's interaction body, else the lowest-identity body a capture selector admits.
             var tracked = TelemetryBody(Construction.Puzzle, _installedPhysics);
