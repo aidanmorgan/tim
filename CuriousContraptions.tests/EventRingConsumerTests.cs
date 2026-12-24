@@ -357,6 +357,25 @@ public sealed class EventRingConsumerTests
         for (var at = run.Origin; at < run.Origin + ticks / 120.0; at += .05) Assert.Equal(Cue(part, 0), run.Sample(at, owner));
     }
 
+    // EL-099 A9. On one table, a slow shot drops into the Pool pocket and its rim changes from the rest colour to the pocketed one; a fast
+    // shot crosses the hole and the rim keeps its rest colour. Defect: a rim that never changes, or one that answers a ball passing over.
+    [Theory]
+    [InlineData(.5f, true)]
+    [InlineData(7.4f, false)]
+    public async Task APoolPocketsRimChangesWhenABallIsPocketedAndNotWhenOneCrosses(float up, bool pocketed)
+    {
+        GpuBodyId pocket = new(1);
+        var part = new PartId("pool_pocket");
+        var bench = PoolPocketTests.Played(up);
+        await using var ring = await WorkshopIntegrationHarness.Running(bench);
+        var run = new Animation(ring, bench);
+        Assert.Equal(Cue(part, 0), run.Sample(run.Origin, pocket));
+        await run.Advance(8 * PlayRun.Hz);
+        Assert.Equal(pocketed, ring.Position(8).X < .35f); // in the cup, or past the hole
+        Assert.NotEqual(Cue(part, 0), Cue(part, 1));
+        Assert.Equal(Cue(part, pocketed ? 1 : 0), run.Sample(ring.Committed.Tick.Value / 120.0, pocket));
+    }
+
     // Controls: a record from another owner, a kind the package does not declare, and level records (memory, contact load) cue nothing.
     [Fact]
     public async Task AForeignOwnerAnUndeclaredKindOrALevelCuesNothing()

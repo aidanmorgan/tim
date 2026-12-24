@@ -38,8 +38,8 @@ public sealed class PoolPocketTests(NativeSceneFixture godot)
         Assert.InRange(Vector3.Distance(Local(run, 10), new(-.7f, Pool, 0)), 0f, .01f);
     }
 
-    // A3. At every speed a ball is pocketed exactly when it ends in the cup. Defect: a pocket that captures a ball flying over it. Only the
-    // slowest shot is required to drop: a fast one may hop out.
+    // A3. At every speed a ball is pocketed exactly when it ends in the cup. The slowest shot must drop and the fastest must cross. Defect: a
+    // pocket that captures a ball flying over it, or a hole that catches every ball.
     [Theory]
     [InlineData(.5f, .6f)]
     [InlineData(1.8f, 1.5f)]
@@ -54,6 +54,7 @@ public sealed class PoolPocketTests(NativeSceneFixture godot)
         var inCup = at.Y < -.2f && MathF.Abs(at.X) < .23f && MathF.Abs(at.Z) < .23f;
         Assert.True(run.Captured(8) == inCup, $"captured {run.Captured(8)} at {at}");
         if (up < 1) Assert.True(inCup, $"the slow shot ended at {at}");
+        if (up > 7) Assert.True(at.X > .35f, $"the fast shot ended at {at}");
     }
 
     // A4. A ball wider than the hole stays on its rim, set down on it or rolled onto it, and is not pocketed. Defect: a hole that admits the
@@ -145,6 +146,9 @@ public sealed class PoolPocketTests(NativeSceneFixture godot)
     private static Vector3 Local(WorkshopIntegrationHarness run, ulong id) => run.Position(id) - new Vector3(0, Table, 0);
 
     private static WorkshopGenericInstance Ball(string part, ulong id, float x, float y, float z) => PlayRun.Part(part, id, new(x, Table + y, z));
+
+    /// <summary>The table with one Pool ball (8) let go a distance up the Ramps.</summary>
+    internal static WorkshopConstruction Played(float up) => PlayRun.Scene([.. Setting(), Shot(8, up)]);
 
     /// <summary>The pocket (1) with its table (2 to 5) and two 4 m Ramps end to end (6 and 7) falling 8° to the table's left edge.</summary>
     private static IWorkshopInstance[] Setting(params (string Key, float Value)[] set) =>

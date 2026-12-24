@@ -11,7 +11,7 @@ namespace CuriousContraptions.Elements.PoolPocket;
 /// hole, in the plane of the table.</summary>
 public sealed class PoolPocketElementDeclaration : IResidenceSensorElement, ISceneGeometryElement
 {
-    /// <summary>The volume's top is 0.20 m below the rim with its fixed margin: a ball too wide for the hole dips at most 0.152 m.</summary>
+    /// <summary>The volume's top is 0.20 m below the rim with its fixed margin, and the centre of a ball too wide for the hole stays above the rim.</summary>
     public IReadOnlyList<ResidenceSensorDescriptor> ResidenceSensors =>
     [
         new(new(1), new(0), new(-.23f, -.6f, -.23f), new(.23f, -.215625f, .23f),
