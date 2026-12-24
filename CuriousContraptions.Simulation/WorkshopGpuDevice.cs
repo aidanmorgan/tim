@@ -189,7 +189,9 @@ internal sealed class WorkshopGpuDevice(IWorkshopGpuTransport transport, Physics
             }
             if(operation==WorkshopGpuOperation.Admit)
             {
-                _triggerScratch = new ContactTriggerRead[4]; _orientationScratch = new OrientationSensorRead[4];                inputs = new([], [], supply.Graph.NeutralReads()) { Cuts = inputs.Cuts, Guides = inputs.Guides, AdmissionDrivenSurfaces = inputs.AdmissionDrivenSurfaces };
+                _triggerScratch = new ContactTriggerRead[4];
+                _orientationScratch = new OrientationSensorRead[4];
+                inputs = new([], [], supply.Graph.NeutralReads()) { Cuts = inputs.Cuts, Guides = inputs.Guides, AdmissionDrivenSurfaces = inputs.AdmissionDrivenSurfaces };
             }
             await EnsureInitialized();
             await transport.Stage(input, operation, inputs);
@@ -215,7 +217,8 @@ internal sealed class WorkshopGpuDevice(IWorkshopGpuTransport transport, Physics
             var presentation = PhysicsGpuAbi.ReadPresentation(bytes.Span, inputs, operation == WorkshopGpuOperation.Admit);
             var effectiveSupply = ResolveEffectiveSupply(operation, supply, controls, contactClosed, sourceRead, storeRead);
             // Each threshold reads tick N's committed scalar; what its level switches changes at tick N + 1.
-            var observations = ScalarObservations.Read(network.Nodes, new(scene, presentation, sourceRead, storeRead, gasRead));
+            var observations = ScalarObservations.Read(network.Nodes, new(scene, presentation, sourceRead, storeRead, gasRead,
+                PhysicsGpuAbi.ReadStandingDraws(bytes.Span), new(profile.Substeps * RevoluteRows.SubstepSeconds)));
             var logical = operation == WorkshopGpuOperation.Admit ? network.Admit(observations) :
                 network.ConsumeScheduled(scheduled ?? throw new InvalidOperationException("Scheduled checkpoint missing."),
                     triggers[..triggerCount], expectedTick, orientations[..orientationCount], _candidateInteractions.Passages.Fired.AsSpan(),
@@ -355,7 +358,9 @@ internal sealed class WorkshopGpuDevice(IWorkshopGpuTransport transport, Physics
         _disposed = true;
         DisposeOperationLockIfIdle();
         _committedWorld = default; _candidateWorld = default;
-        _triggerScratch = []; _orientationScratch = [];        _candidateCaptures = default;
+        _triggerScratch = [];
+        _orientationScratch = [];
+        _candidateCaptures = default;
         _committedInteractions=PhysicsInteractionSnapshot.Empty; _candidateInteractions=PhysicsInteractionSnapshot.Empty;
         _committedActivations = default; _candidateActivations = default;
         _committedTimers = default; _candidateTimers = default;

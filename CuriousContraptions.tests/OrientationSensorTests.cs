@@ -238,8 +238,9 @@ public sealed class OrientationSensorTests
         foreach (var changed in new[]
         {
             domino with { Kind = ActivationOccurrenceKind.Contact }, domino with { Source = new(99) }, domino with { Body = new(1) },
-            domino with { Collider = new(99) }, domino with { ApproachSpeed = new(1f) }
+            domino with { Collider = new(99) }, domino with { ApproachSpeed = new(1f) }, domino with { EventOrdinal = 2, CauseOrdinal = 2 }
         }) Assert.Throws<ArgumentException>(() => network.ValidateRead(checkpoint with { Activations = new([changed, lamp]) }, new(1), 4, scene));
+        Assert.Throws<ArgumentException>(() => network.ValidateRead(checkpoint with { Activations = new([domino, clear.Activations[1]]) }, new(1), 4, scene));
         Assert.Equal(ActivationPhase.Clear, network.Clear()[0].Phase);
     }
 

@@ -94,7 +94,7 @@ Map row families (navigation only, D14): ContactImpulse, JointConstraint, RigidB
 | Lamp recoloured from committed activation | present, untested | `PresentationDriver.CommittedActivation` (`CuriousContraptions.Abstractions/ElementPresentation.cs:22`); no test body opened for this driver |
 | **A repeatable stroke occurrence on a prismatic coordinate, as a signal source** | present | ENGINE-SIGNAL-NODES: a `SignalThresholdDescriptor` over a prismatic or revolute coordinate with its own re-arm level, whose declared crossing (`SignalTerminal.Crossing`) is a Pulse routed in the tick it happens; `SignalNodeRowTests.AThresholdOnTravelAssertsAndReleasesAtItsOwnLevelsAndHolds`, `SignalNodeNetworkTests.AReleasedLevelAssertsAgainOnlyAfterItsRearmLevel` |
 
-Counts: 3 present, 2 present-untested, 1 narrower, 0 missing. Nothing needs element-specific engine code.
+Counts: 4 present, 2 present-untested, 0 narrower, 0 missing. Nothing needs element-specific engine code.
 
 ## 4. Sources and legacy
 

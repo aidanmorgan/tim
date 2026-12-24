@@ -178,6 +178,7 @@ public sealed class ContactActivationTests
             active.Activations[0] with { Collider = new(99) }, active.Activations[0] with { Source = new(99) },
             active.Activations[0] with { Body = new(99) }, active.Activations[0] with { ApproachSpeed = new(.5f) }
         }) Assert.Throws<ArgumentException>(() => network.ValidateRead(active with { Activations = new([changed, active.Activations[1]]) }, new(3), 4, scene));
+        Assert.Throws<ArgumentException>(() => network.ValidateRead(active with { Activations = new([active.Activations[0], network.Clear()[1]]) }, new(3), 4, scene));
         var disconnected = Activation(false).Network;
         Assert.Throws<ArgumentException>(() => disconnected.ValidateRead(active, new(3), 4, scene));
     }

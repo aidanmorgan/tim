@@ -5,9 +5,11 @@ using CuriousContraptions.Abstractions;
 
 namespace CuriousContraptions.Gpu;
 
-/// <summary>The rows of one candidate world that a threshold may observe, with the declarations that give their limits.</summary>
+/// <summary>The rows of one candidate world that a threshold may observe, with the declarations that give their limits.
+/// <see cref="StandingDraws"/> holds one row per declared binding, in binding order.</summary>
 public readonly record struct ObservedWorld(IPhysicsSceneDeclaration Scene, PhysicsPresentationRead Presentation,
-    PhysicsElectricalRead Electrical, PhysicsEnergyStoreRead EnergyStores, PhysicsGasRead GasStores);
+    PhysicsElectricalRead Electrical, PhysicsEnergyStoreRead EnergyStores, PhysicsGasRead GasStores, StandingDrawRead[] StandingDraws,
+    DurationSeconds Tick);
 
 /// <summary>The scalar observation table: one row per <see cref="ScalarObservationKind"/>, giving the body that holds an observed row and
 /// the row's value in one world. Scene admission and the tick read it; a threshold node knows neither the kinds nor their rows.</summary>
@@ -30,6 +32,9 @@ public static class ScalarObservations
         [ScalarObservationKind.SourceFraction] = new(
             static (scene, id) => Holder(scene.Electrical.Sources, id, static row => row.Payment == ElectricalSourcePayment.Store ? row.Id.Value : 0, static row => row.Owner),
             SourceFraction),
+        [ScalarObservationKind.ConsumerGrant] = new(
+            static (scene, id) => Holder(scene.SupplyGraph.Nodes, id, static row => row.StandingDraw.Value > 0f ? row.Id.Value : 0, static row => row.Owner),
+            static (world, id) => ConsumerGrant(world, new(id))),
     });
 
     /// <summary>The body that holds the observed row; none when the scene declares no such row.</summary>
@@ -89,14 +94,26 @@ public static class ScalarObservations
         foreach (var store in world.Scene.EnergyStores)
             if (store.Id.Value == id)
                 for (var i = 0; i < world.EnergyStores.Count; i++)
-                    if (world.EnergyStores[i].Id == store.Id) return world.EnergyStores[i].Energy.Value / store.Capacity.Value;
+                    if (world.EnergyStores[i].Id == store.Id) return Fraction(world.EnergyStores[i].Energy, store.Capacity);
         return null;
+    }
+
+    /// <summary>A store of no capacity is inert and never holds charge, so it reads empty.</summary>
+    private static float Fraction(Joules balance, Joules capacity) => capacity.Value > 0f ? balance.Value / capacity.Value : 0f;
+
+    /// <summary>The power a standing draw was granted. A draw that no source reaches has no binding and is granted nothing.</summary>
+    private static float? ConsumerGrant(ObservedWorld world, SupplyNodeId consumer)
+    {
+        var draws = world.Scene.Electrical.StandingDraws;
+        for (var i = 0; i < draws.Length; i++)
+            if (draws[i].Route == consumer) return world.StandingDraws[i].Debit.Value / world.Tick.Value;
+        return 0f;
     }
 
     private static float? SourceFraction(ObservedWorld world, ulong id)
     {
         for (var i = 0; i < world.Electrical.Count; i++)
-            if (world.Electrical[i].Id.Value == id) return world.Electrical[i].Remaining.Value / world.Electrical[i].Capacity.Value;
+            if (world.Electrical[i].Id.Value == id) return Fraction(world.Electrical[i].Remaining, world.Electrical[i].Capacity);
         return null;
     }
 }

@@ -73,6 +73,9 @@ internal static class ThresholdBundleValidation
         StoreFractionObservation energy => (entry.Mechanical?.EnergyStores ?? []).Any(store => store.Id == energy.Store),
         SourceFractionObservation source => (entry.Electrical?.SupplyGraph?.Nodes ?? [])
             .Any(node => node is SupplySourceDescriptor { Payment: SupplySourceStoreDescriptor } && node.Id == source.Source),
+        // Only a standing draw commits what it was granted.
+        ConsumerGrantObservation consumer => (entry.Electrical?.SupplyGraph?.Nodes ?? [])
+            .Any(node => node is SupplyConsumerDescriptor draw && draw.Id == consumer.Consumer && draw.Targets.OfType<SupplyStandingDrawTarget>().Any()),
         _ => false
     };
 

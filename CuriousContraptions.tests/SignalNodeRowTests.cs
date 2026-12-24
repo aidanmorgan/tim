@@ -55,7 +55,7 @@ public sealed class SignalNodeRowTests
 
     /// <summary>Builds the part with one battery per socket, runs it and hands the running harness to <paramref name="act"/>.</summary>
     private static async Task On(BundleEntry entry, ElectricalEnable[] batteries, Func<WorkshopIntegrationHarness, Task> act,
-        InstanceParameterCollection? parameters = null)
+        InstanceParameterCollection? parameters = null, float powerLimit = 120f)
     {
         Assert.Empty(BundleValidator.Validate([new("fixture", entry)]));
         await using var harness = await WorkshopIntegrationHarness.Initialized(WorkshopCadenceSettings.Default());
@@ -63,7 +63,7 @@ public sealed class SignalNodeRowTests
         using var physics = DeclaredPhysics.Scoped(entries);
         using var ports = DeclaredPorts.Scoped(TestBundle.Ports.Extend(entries.Select(read => (new PartId(read.Metadata.Id), read.Ports))));
         await harness.Require(WorkshopCommandKind.Construct, new(new(2), WorkshopCadenceSettings.Default(), new(
-            [.. batteries.Select((enable, i) => PlacedParts.Battery(new((ulong)i + 1), -14 + 3 * i, 3, 0, enabled: enable)),
+            [.. batteries.Select((enable, i) => PlacedParts.Battery(new((ulong)i + 1), -14 + 3 * i, 3, 0, powerLimit: powerLimit, enabled: enable)),
                 WorkshopInput.Generic(RuntimeTestServices.Bundle, new(entry.Metadata.Id), new(Owner), 3, 3, 0, 0, 0, 0, 1, parameters)]),
             Connections: new([.. batteries.Select((_, i) => new WorkshopConnection(new((ulong)i + 1), new PortId("Supply"), new(Owner),
                 entry.Ports.Where(port => port is { Domain: SimulationDomain.Electrical, Direction: PortDirection.Input }).ElementAt(i).Id,
@@ -113,6 +113,32 @@ public sealed class SignalNodeRowTests
                 }
                 Assert.Equal(expected, Ticks(harness, "edge"));
                 Assert.All(counted.Select((count, i) => (count, Tick: i + 1)), row => Assert.Equal(expected.Count(tick => tick <= row.Tick), (int)row.count));
+            });
+
+    /// <summary>A memory set at tick 31 and cleared at tick 61 closes and opens a contact, and the edge node watches the contact itself.
+    /// With power behind the contact each change is one pulse, in the tick after the memory's. Without power the same closing and
+    /// opening pulse nothing: the node watches whether the contact passes power, not whether it is closed. Failures excluded: a pulse
+    /// from a dead circuit, and a contact whose edges are never seen.</summary>
+    [Theory]
+    [InlineData(ElectricalEnable.Enabled, new[] { 32, 62 })]
+    [InlineData(ElectricalEnable.Disabled, new int[0])]
+    public Task AnEdgeNodeOnAContactFollowsThePowerItPasses(ElectricalEnable power, int[] expected) =>
+        On(Entry([Edge("press", "button", EdgePolarity.Rising), Edge("lift", "button", EdgePolarity.Falling), new SignalMemoryDescriptor(new("held")),
+                    Edge("edge", "gate", EdgePolarity.Both)],
+                [Wire("press", "held", SignalTerminal.Set), Wire("lift", "held", SignalTerminal.Reset)],
+                [new SupplyJunctionDescriptor(new("power")), new SupplyConsumerDescriptor(new("button"), []),
+                    new SupplyContactDescriptor(new("gate"), new SignalStateContactControl(new("held"), SignalContactState.Latched))],
+                [Feed("power", "gate")], ["power", "button"]),
+            [power, ElectricalEnable.Disabled], async harness =>
+            {
+                await harness.Advance(30);
+                await Set(harness, 1, true);
+                await harness.Advance(30);
+                Assert.True(Asserted(harness, "held"));
+                await Set(harness, 1, false);
+                await harness.Advance(30);
+                Assert.False(Asserted(harness, "held"));
+                Assert.Equal(expected, Ticks(harness, "edge"));
             });
 
     // ---- count ----
@@ -325,7 +351,7 @@ public sealed class SignalNodeRowTests
         {
             Metadata = entry.Metadata with { Id = Part.Value, Parameters = [.. entry.Metadata.Parameters, Target(100)] },
             Signal = new(nodes, [.. entry.Signal?.Edges ?? [], Wire("level", "crossings", output: SignalTerminal.Crossing)], entry.Signal?.Ports ?? []),
-            Events = Events(nodes)
+            Events = [.. entry.Events, .. Events([level, count])]
         };
     }
 
@@ -427,6 +453,105 @@ public sealed class SignalNodeRowTests
         Assert.Equal(new Observed(1f, true, 0), Reading());
     }
 
+    /// <summary>A threshold with one level for both crossings and no holds, over a scalar of a part made <see cref="Watched"/>.</summary>
+    private static SignalThresholdDescriptor At(ScalarObservationDescriptor scalar, ThresholdSense sense, float level) =>
+        new(new("level"), scalar, sense, MechanicalValue.Fixed(level), ThresholdLevel.At(MechanicalValue.Fixed(level)), Crossing: EdgePolarity.Both);
+
+    /// <summary>A motor's shaft turns at 6 rad/s past a level declared in degrees. On every tick the level is asserted exactly while the
+    /// committed angle, in radians, is past the same angle written in radians. Failure excluded: a level that is never converted, or
+    /// converted twice, so that a hinge set to 90° switches after fourteen turns or at once.</summary>
+    [Theory]
+    [InlineData(ThresholdSense.AtOrAbove, 90f, 1.5707964f)]
+    [InlineData(ThresholdSense.AtOrBelow, 45f, .7853982f)]
+    public Task AThresholdOnAHingeReadsItsLevelInDegrees(ThresholdSense sense, float degrees, float radians)
+    {
+        var motor = TestBundle.Entry(new("motor"));
+        return On(Watched(motor with { Domains = [.. motor.Domains, SimulationDomain.Signal] },
+                At(new CoordinateObservation(new(CoordinateKind.Revolute, 0), CoordinateMeasure.Position), sense, degrees)),
+            [ElectricalEnable.Enabled], async harness =>
+            {
+                var seen = new HashSet<bool>();
+                for (var tick = 1; tick <= TicksPerSecond / 2; tick++)
+                {
+                    await harness.Advance(1);
+                    var angle = harness.Committed.Presentation.Actuators.ToArray().Single(row => row.Owner.Value == Owner).Coordinate;
+                    var past = sense == ThresholdSense.AtOrAbove ? angle >= radians : angle <= radians;
+                    Assert.Equal((tick, past), (tick, Asserted(harness, "level")));
+                    seen.Add(past);
+                }
+                Assert.Equal(2, seen.Count); // Setup precondition: the shaft passes the level.
+            });
+    }
+
+    /// <summary>A bumper's store starts empty and is charged at up to 120 W. The level at half charge is asserted on exactly the ticks
+    /// whose committed energy is at least half the store's capacity. A bumper of no strength has a store of 0 J, which reads empty, so
+    /// its level never asserts and the Run goes on. Failures excluded: energy read in joules instead of as a share, and a store of no
+    /// capacity that faults the machine.</summary>
+    [Theory]
+    [InlineData(8f, 32f)]
+    [InlineData(4f, 8f)]
+    [InlineData(0f, null)]
+    public Task AThresholdOnAStoreReadsItsShareOfTheCapacity(float strength, float? halfFull)
+    {
+        var bumper = TestBundle.Entry(new("bumper"));
+        bumper = bumper with
+        {
+            Domains = [.. bumper.Domains, SimulationDomain.Signal],
+            Metadata = bumper.Metadata with { Parameters = [.. bumper.Metadata.Parameters.Select(parameter =>
+                parameter.Key == "strength" ? parameter with { Default = strength } : parameter)] },
+            Mechanical = bumper.Mechanical! with { EnergyStores = [.. bumper.Mechanical.EnergyStores.Select(store =>
+                store with { InitialEnergy = EnergyExpression.Direct(MechanicalValue.Fixed(0f)) })] }
+        };
+        return On(Watched(bumper, At(new StoreFractionObservation(new(1)), ThresholdSense.AtOrAbove, .5f)), [ElectricalEnable.Enabled], async harness =>
+        {
+            Assert.False(Asserted(harness, "level"));
+            var seen = new HashSet<bool>();
+            for (var tick = 1; tick <= TicksPerSecond; tick++)
+            {
+                await harness.Advance(1);
+                var charged = harness.Committed.EnergyStores[0].Energy.Value >= halfFull;
+                Assert.Equal((tick, charged), (tick, Asserted(harness, "level")));
+                seen.Add(charged);
+            }
+            Assert.Equal(halfFull is null ? 1 : 2, seen.Count); // Setup precondition: a store with a capacity passes half charge.
+        });
+    }
+
+    /// <summary>A coil that needs 24 W holds from a grant of 12 W and lets go below 9 W. Its battery offers 36, 16 or 10 W, then a second
+    /// 24 W load joins and takes an equal share, and then the battery is switched off. The coil is granted 24, 18 and 0 W, or 16, 8 and
+    /// 0 W, or 10, 5 and 0 W. A coil that nothing feeds is granted 0 W, so a level at or below 1 W is asserted on it throughout.
+    /// Failures excluded: a coil that holds at full strength whenever its circuit is live, however little it is given, one that ignores
+    /// a shared supply, and one that keeps holding on a dead battery.</summary>
+    [Theory]
+    [InlineData(36f, true, true)]
+    [InlineData(16f, true, false)]
+    [InlineData(10f, false, false)]
+    public Task AThresholdOnAStandingDrawReadsWhatItWasGranted(float offered, bool alone, bool shared)
+    {
+        SupplyConsumerDescriptor Coil(string id) => new(new(id), [new SupplyStandingDrawTarget(new($"{id}_demand"))]);
+        ParameterDescriptor Demand(string id) => new($"{id}_demand", ParameterUnit.Watt, ParameterKind.Real, 1f, 50f, 24f, []);
+        var holds = new SignalThresholdDescriptor(new("holds"), new ConsumerGrantObservation(new("coil")), ThresholdSense.AtOrAbove,
+            MechanicalValue.Fixed(12f), ThresholdLevel.OfOn(.75f));
+        var idle = new SignalThresholdDescriptor(new("idle"), new ConsumerGrantObservation(new("loose")), ThresholdSense.AtOrBelow,
+            MechanicalValue.Fixed(1f), ThresholdLevel.At(MechanicalValue.Fixed(2f)));
+        return On(Entry([Edge("press", "button", EdgePolarity.Rising), new SignalMemoryDescriptor(new("joined")), holds, idle],
+                [Wire("press", "joined", SignalTerminal.Set)],
+                [new SupplyJunctionDescriptor(new("power")), new SupplyConsumerDescriptor(new("button"), []), Coil("coil"), Coil("load"), Coil("loose"),
+                    new SupplyContactDescriptor(new("gate"), new SignalStateContactControl(new("joined"), SignalContactState.Latched))],
+                [Feed("power", "coil"), Feed("power", "gate"), Feed("gate", "load")], ["power", "button"],
+                Demand("coil"), Demand("load"), Demand("loose")),
+            [ElectricalEnable.Enabled, ElectricalEnable.Disabled], async harness =>
+            {
+                Assert.False(Asserted(harness, "holds")); // Nothing is granted before the first tick.
+                foreach (var (expected, battery, on) in new[] { (alone, 1, true), (shared, 0, false), (false, 0, false) })
+                {
+                    await harness.Advance(10);
+                    Assert.Equal((expected, true), (Asserted(harness, "holds"), Asserted(harness, "idle")));
+                    await Set(harness, battery, on);
+                }
+            }, powerLimit: offered);
+    }
+
     // ---- package admission ----
 
     /// <summary>A threshold over a contact load whose release hold is just below 0.1 s, or a parameter that may go below it, is refused by
@@ -464,6 +589,9 @@ public sealed class SignalNodeRowTests
             (sound with { Observation = new CoordinateObservation(new(CoordinateKind.Prismatic, 1), CoordinateMeasure.Position) }, AdmissionRefusal.UndefinedThresholdObservation),
             (sound with { Observation = new CoordinateObservation(new(CoordinateKind.Prismatic, 0), (CoordinateMeasure)99) }, AdmissionRefusal.UndefinedThresholdObservation),
             (sound with { Observation = new SourceFractionObservation(new("motor")) }, AdmissionRefusal.UndefinedThresholdObservation),
+            // The motor is a consumer without a standing draw; the power node is no consumer.
+            (sound with { Observation = new ConsumerGrantObservation(new("motor")) }, AdmissionRefusal.UndefinedThresholdObservation),
+            (sound with { Observation = new ConsumerGrantObservation(new("power")) }, AdmissionRefusal.UndefinedThresholdObservation),
             (sound with { Sense = (ThresholdSense)99 }, AdmissionRefusal.UndefinedThresholdRule),
             (sound with { Crossing = (EdgePolarity)99 }, AdmissionRefusal.UndefinedThresholdRule),
             (sound with { Off = ThresholdLevel.At(MechanicalValue.Fixed(.9f)) }, AdmissionRefusal.ThresholdLevelsOutOfOrder),

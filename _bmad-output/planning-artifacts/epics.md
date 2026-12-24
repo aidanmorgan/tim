@@ -4454,7 +4454,7 @@ A performance comparison never uses a flag or setting that disables an engine fe
 
 **Path shorthand.** `SIM/` = `CuriousContraptions.Simulation/`, `ABS/` = `CuriousContraptions.Abstractions/`, `GPU/` = `engine/gpu/`, `WEB/` = `CuriousContraptions.web/wwwroot/`, `ANIM/` = `CuriousContraptions.Animation.Worker/`, `FBS` = `schemas/workshop_wire.fbs`, `DOC` = `docs/design/physics-core-and-soa.md`. *Present today* evidence is the engine audit's, at published main `8d1d68aa`, unless stated otherwise; `ENGINE-WIRE-ABI`, `ENGINE-WASM-THREADS`, `ENGINE-INSTANCED-RENDERING` and the wire, worker-message and shared-memory clauses added to other stories on 23 November 2026 cite the [ABI audit](../../docs/planning/elements/readiness/audits/abi-interfaces.md) at published main `25df3cd5`.
 
-### Engine programme (owner decision 3a): before any further element delivery
+### Engine programme (owner decision 3a): each element follows its own engine features (owner decision 24an)
 
 ### Story DOC-ENGINE-STATUS: The documents describe the engine that exists
 *Status: done in lane 4 (owner decision 24q; contract `_bmad-output/implementation-artifacts/spec-doc-engine-status.md`). Sprint key: `doc-engine-status`. Order 1. Documents only.*
@@ -4918,7 +4918,7 @@ A performance comparison never uses a flag or setting that disables an engine fe
 *Depends on:* ENGINE-WIRE-ABI (the ring as the presentation feed and the shared animation table), and through it ENGINE-CAPABILITY-INSTANCES (declared presentation drivers) and ENGINE-ONE-WAY-INSTALL (epoch adoption). Listed after ENGINE-WASM-THREADS (order 8c) but not dependent on it. *Unblocks:* Story 16.2 (instanced batches on WebGL 2 and WebGPU, qualified in the browser phase); `DOC`'s Rendering Graph statement and NFR-02; no identity directly.
 
 ### Story ENGINE-TICK-ALLOCATION: An allocation-free tick
-*Status: Backlog. Sprint key: `engine-tick-allocation`. Order 9. Performance story (R3, R6). Before further elements (owner decision 3a).*
+*Status: Backlog. Sprint key: `engine-tick-allocation`. Order 9. Performance story (R3, R6). After the engine features and the elements that are ready (owner decision 24an).*
 
 *Outcome:* a steady-state tick at stable topology allocates no managed memory, in the solver and on the host path.
 
@@ -4933,7 +4933,7 @@ A performance comparison never uses a flag or setting that disables an engine fe
 *Depends on:* ENGINE-ISLANDS-SLEEP, ENGINE-CAPABILITY-INSTANCES, ENGINE-WIRE-ABI. *Unblocks:* no identity directly; the frozen workloads of P0-034.
 
 ### Story ENGINE-SOA-SIMD: Flat tables and four-wide contact solving
-*Status: Backlog. Sprint key: `engine-soa-simd`. Order 10. Performance story (R1, R2, R3). Before further elements (owner decision 3a).*
+*Status: Backlog. Sprint key: `engine-soa-simd`. Order 10. Performance story (R1, R2, R3). After the engine features and the elements that are ready (owner decision 24an).*
 
 *Outcome:* the engine matches its stated design: columnar tables compiled once at Run and kept across ticks, and contacts and narrowphase solved four at a time.
 
@@ -5261,7 +5261,7 @@ Each story below lands before the first element that needs it; where an earlier-
 *Depends on:* ENGINE-ROW-KERNEL and ENGINE-SPATIAL-QUERIES, both delivered; ENGINE-JOINT-KINDS (fixed joint for seams); ENGINE-CONNECTION-MATERIALS (cutting clause). *Unblocks:* EL-063, EL-066, EL-067, EL-068, EL-078, EL-085, EL-207, EL-225 (EL-069 and EL-070 if their probe shows the guide need).
 
 ### Story ENGINE-SIGNAL-NODES: Rows of the one compiled signal and supply network
-*Status: Backlog. Sprint key: `engine-signal-nodes`. Order 17. One story because every item is a row of the same compiled network (coordinator decisions 16 and 25); the self-edge, saturating-count, edge, count-reset, contact-setting, oscillator-supply and rearming-timer slices of earlier drafts are rows here and keep no names of their own. Its threshold row lands before ENGINE-GAS-NETWORK.*
+*Status: In review ([contract](../implementation-artifacts/spec-engine-signal-nodes.md)). Sprint key: `engine-signal-nodes`. Order 17. One story because every item is a row of the same compiled network (coordinator decisions 16 and 25); the self-edge, saturating-count, edge, count-reset, contact-setting, oscillator-supply and rearming-timer slices of earlier drafts are rows here and keep no names of their own. Its threshold row lands before ENGINE-GAS-NETWORK.*
 
 *Outcome:* the signal network can threshold any committed scalar, detect edges, count, reset, combine levels and drive supply contacts from levels and coordinate states, as declaration data.
 
@@ -5295,7 +5295,7 @@ Each story below lands before the first element that needs it; where an earlier-
 *Acceptance:* one fixture per row on two differently parameterised declarations; in particular: a threshold over two different scalar kinds asserts and releases at its levels and holds, each hold converted to committed ticks rounding up; a non-catalogue threshold over a contact load whose release hold is just below 0.1 s is refused with a typed reason and one at 0.1 s is admitted ([Threshold Node](../../docs/design/sensors-controllers-and-events.md#threshold-node)); a held input emits nothing from an edge node and a one-tick opposite state re-arms it; a count with target N reads N after more than N occurrences and has emitted once, and Reset returns it to 0; a self-edge on a monotone node is inert and on a nonmonotone node refused; an oscillator whose pulses latch a count that opens its own enabling gate emits exactly the target number; a parameter-set contact closes for its option and an uncovered option is refused at bundle validation; a zero-duration rearming timer started inside a tick emits at the next boundary, and one started by another timer's elapse on a boundary emits at the boundary after it, never in the same tick; an observer's output drives an effect only through the effect's own input, element-free: with zero gravity, a non-catalogue 1 kg sphere of radius 0.1 m strikes a non-catalogue static body (pair e = 0) carrying a non-catalogue integrity observer (threshold impulse 1 N·s, minimum approach speed 0.1 m/s) whose typed signal output is wired by the package-internal edge to the typed signal input of a non-catalogue gas store's outlet, each strike launched seven substeps' travel from the body (2 m/s × 7/480 s = 29.2 mm at 2 m/s) so its whole impulse falls in one substep, the observer comparing one substep's impulse until ENGINE-FRACTURE's window sum: at 2 m/s (2 N·s) the outlet opens in the tick after the strike's tick and the store starts to discharge (positive); the same strike with the outlet's input left unwired leaves the outlet closed and the store full for 2 s, since no other path opens it (control); on the wired outlet a strike at 0.98 m/s (0.98 N·s, launched 14.3 mm away) leaves it closed and one at 1.02 m/s (1.02 N·s, launched 14.9 mm away) opens it (boundary: 2 % either side of the delivered strict comparator at 1 N·s, far above the kernel residual's 1 kg × 10⁻⁴ m/s = 10⁻⁴ N·s); after `Reset` the outlet is closed and the store full, and a fresh Run opens it again on a new 2 m/s strike (failure: an outlet opened by a hard-wired observer path, by a strike below its observer's threshold, or left open across `Reset`); every existing counter, gate and latch test stays green.
 
 #### Slice: self-edge row (a supply self-edge is a one-node cycle)
-*The one current text of this row's slice. It replaces the drafted contract `spec-engine-supply-self-edge-cycle-rule.md`, retired on 23 November 2026 because it named this capability a second time (owner decision 3a; coordinator decision 16; index §3). Ready: its capability names and N-input supply node are delivered (ENGINE-CAPABILITY-INSTANCES sub-slices A and B1; owner decision 24an). Planned then as a contract under this story's sprint key `engine-signal-nodes` (no key of its own), from the published main of that day; the planning scout re-verifies every citation below against ENGINE-CAPABILITY-INSTANCES' node renames (each was unchanged from `8d1d68aa` to `25df3cd5`). Engine tier, all six layers. It precedes the electrical-gates closure review (`spec-closure-review-electrical-gates.md`), whose rows G4 and G5 use a direct self-wire.*
+*The one current text of this row's slice. It replaces the drafted contract `spec-engine-supply-self-edge-cycle-rule.md`, retired on 23 November 2026 because it named this capability a second time (owner decision 3a; coordinator decision 16; index §3). In review with this story, under its sprint key and [contract](../implementation-artifacts/spec-engine-signal-nodes.md); it waited only for its capability names and N-input supply node, both delivered (owner decision 24an). The citations below describe the code before it. Engine tier, all six layers. It precedes the electrical-gates closure review (`spec-closure-review-electrical-gates.md`), whose rows G4 and G5 use a direct self-wire.*
 
 *Defect:* a wire from a supply node's output to one of its own inputs is refused as `InvalidConnection` ("Unsupported or duplicate resolved supply edge.") before the cycle rule runs: `from == to` in `SupplyTopology.ValidateEdges` (`GPU/SupplyRoute.cs:50`; edit, save load and main compile) and in `CompiledSupplyGraph.AdmitEdges` (`:267`; worker admission through `GPU/PhysicsDeclarations.cs:223`), and `source.Id == target.Id` for declared edges (`CuriousContraptions.Bundle/SupplyBundleValidation.cs:162`–`:163`). The one-node branch of `SupplyCycles.Cyclic` (`ABS/SupplyCycles.cs:67`–`:68`) is therefore unreachable, while a two-node loop is judged by the cycle rule (`GPU/SupplyRoute.cs:60`–`:74`); the requirement (`requirements.md:6689`) makes no exception. *Approach:* remove the three conditions so the existing rule (`SupplyCycles.Monotone`, `ABS/SupplyCycles.cs:24`, over `LogicGateOperation`) decides at bundle admission, edit, save load, main compile and worker admission alike; no new rule, state, schema, ABI, read model or reachable message text; the activation graph's own rules (`GPU/ActivationNetwork.cs:119`) are untouched.
 
@@ -5391,19 +5391,19 @@ Each story below lands before the first element that needs it; where an earlier-
 *Depends on:* ENGINE-SPATIAL-QUERIES (delivered). *Unblocks:* EL-158. ENGINE-SOA-SIMD lays its tables out with the other collider kinds' (owner decision 24an).
 
 ### Story ENGINE-RUN-LENGTH: Run length declared per level
-*Status: Backlog. Sprint key: `engine-run-length`. Order 21. Owner decisions 13 and 17. Lands before the first row longer than 30 s, so before ENGINE-GAS-NETWORK.*
+*Status: In review ([contract](../implementation-artifacts/spec-engine-signal-nodes.md), with ENGINE-SIGNAL-NODES). Sprint key: `engine-run-length`. Order 21. Owner decisions 13 and 17. Lands before the first row longer than 30 s, so before ENGINE-GAS-NETWORK.*
 
-*Outcome:* a level declares its Run length in game seconds, up to 300 s; 30 s is the default.
+*Outcome:* a level declares its Run length in game seconds, up to 300 s. Every level, save and wire message states it and is refused without it; 30 s is only the starting value of a new construction.
 
 *Present today:* one fixed limit (`ABS/CadenceValues.cs:77`).
 
 *Contract:* the run limit, the physical ordinal limit and every admission check that compares a duration with the Run read the level's declared value; a steady inventory source may size itself for the 300 s maximum.
 
-*Acceptance:* two levels with different declared lengths each end at their own; a goal window ending after, or a hold not shorter than, the declared length is refused at admission; an out-of-range or non-finite length is refused; Reset, save and load keep it.
+*Acceptance:* two levels with different declared lengths each end at their own; a goal hold not shorter than the declared length is refused at admission (a goal window that ends after it is refused by slice `engine-goal-count-window-hold`, which adds windows); an out-of-range or non-finite length is refused; Reset, save and load keep it.
 
 *Deletes:* the fixed run limit as a constant read directly by those sites.
 
-*Depends on:* ENGINE-ONE-WAY-INSTALL (the Run schedule it installs, delivered). *Unblocks:* CAT-029, CAT-069, EL-001, EL-004, EL-015, EL-017, EL-019, EL-024, EL-027, EL-029, EL-030, EL-031, EL-032, EL-034, EL-035, EL-037, EL-039, EL-075, EL-090, EL-110, EL-121, EL-123, EL-229, EL-236, EL-240, RAD-01, RAD-13, RAD-20, TH-03, TH-21, TH-24, TH-32, TH-37.
+*Depends on:* ENGINE-ONE-WAY-INSTALL (the Run schedule it installs, delivered). *Unblocks:* CAT-029, CAT-069, EL-001, EL-004, EL-015, EL-017, EL-019, EL-024, EL-027, EL-029, EL-030, EL-031, EL-032, EL-034, EL-035, EL-037, EL-039, EL-075, EL-090, EL-110, EL-121, EL-123, EL-229, EL-236, EL-240, RAD-13, RAD-20, TH-03, TH-21, TH-24, TH-32, TH-37.
 
 ### Story ENGINE-CONNECTION-MATERIALS: Declared connection materials and solid strands
 *Status: Backlog. Sprint key: `engine-connection-materials`. Order 22. Owns the solid strand (owner decision 1; coordinator decision 16) and the material record every connection domain uses. Lands before ENGINE-GAS-NETWORK (hoses), ENGINE-MECHANICAL-LINKS and the cutting clause of ENGINE-TENSILE-EXTENSIONS.*
@@ -5444,7 +5444,7 @@ Per-condition progress on the observation port and HUD: a group's count, a windo
 Ordered conditions with a minimum gap (equal occurrence times satisfy a zero minimum); forbidden events fail the attempt until Reset; the any-of form as a count group "at least k of n" whose occurrence is the k-th earliest, one subject counted once per group. *Acceptance:* events in order solve; the same events out of order do not; a forbidden event fails the attempt until Reset; one item sensed repeatedly counts once.
 
 #### Slice engine-goal-count-window-hold
-A half-open game-time window from Run start on a condition or group, refused when it ends after the level's declared Run length; a condition may require a named committed scalar of its subject to lie in an authored closed band at its occurrence (a failed qualifier leaves it unmet and reports the failed state); a held level is a committed state with the occurrence at which it last became true (residence phase from `ENGINE-SENSOR-VOLUMES`), and the goal holds when the read's time is the declared hold past the latest became-true occurrence (coordinator decision 16); the evaluator keeps no state and schedules one time wake; a hold not shorter than the Run length is refused. *Acceptance:* deliveries just below and at a count threshold: only the second solves; a burst before the window never solves; delivery alone does not solve a held goal; a level that drops and returns between wakes restarts the hold; a subject that leaves during the hold leaves the goal Waiting; a capture with its scalar outside the band does not solve.
+A half-open game-time window from Run start on a condition or group, refused when it ends after the level's declared Run length; a condition may require a named committed scalar of its subject to lie in an authored closed band at its occurrence (a failed qualifier leaves it unmet and reports the failed state); a held level is a committed state with the occurrence at which it last became true (residence phase from `ENGINE-SENSOR-VOLUMES`), and the goal holds when the read's time is the declared hold past the latest became-true occurrence (coordinator decision 16); the evaluator keeps no state and schedules one time wake; a hold not shorter than the Run length is refused. *Acceptance:* deliveries just below and at a count threshold: only the second solves; a goal window ending after the declared Run length is refused at admission, and one ending with it is admitted; a burst before the window never solves; delivery alone does not solve a held goal; a level that drops and returns between wakes restarts the hold; a subject that leaves during the hold leaves the goal Waiting; a capture with its scalar outside the band does not solve.
 
 *Deletes:* the single-goal level shape and its three-kind enum as the only form.
 
@@ -5723,7 +5723,7 @@ A half-open game-time window from Run start on a condition or group, refused whe
 *Deletes:* the sphere-only conservative-advancement path (`SIM/WorkshopCollisionKernels.cs:1940-1946`). *Depends on:* ENGINE-SPATIAL-QUERIES. *Unblocks:* no identity directly (fast bodies everywhere).
 
 ### Story ENGINE-ART-SOLIDITY: Each package declares which of its art is solid
-*Status: Backlog; drafted contract [spec-engine-art-solidity.md](../implementation-artifacts/spec-engine-art-solidity.md), blocked. Sprint key: `engine-art-solidity`. Order 37. Name proposed, not in 3a. Not a repair part of owner decision 22, so it waits for the programme.*
+*Status: Backlog; drafted contract [spec-engine-art-solidity.md](../implementation-artifacts/spec-engine-art-solidity.md), blocked. Sprint key: `engine-art-solidity`. Order 37. Name proposed, not in 3a. Not a repair part of owner decision 22; it runs in any free lane once its own dependencies are delivered (owner decision 24an).*
 
 *Outcome:* every mesh of every package is declared solid, hollow, arc chord or decorative as typed build-time data; the bundle generator refuses an unclassified or doubly classified mesh; the visible-solid test reads the declarations.
 

@@ -1022,6 +1022,7 @@ public sealed class SignalRouteTests
         var unrelated = Latch(held, NodeFor(unwired).Id).Occurrence;
         Refuse(ChangeLatch(held.Activations, lampNode, ActivationLatch.From(lampNode, unrelated)), wrongRoute);
         Refuse(ChangeLatch(held.Activations, NodeFor(follower), ActivationLatch.Clear(NodeFor(follower))), wrongRoute);
+        Refuse(ChangeLatch(held.Activations, NodeFor(first), ActivationLatch.Clear(NodeFor(first))), wrongRoute);
         var silent = new ActivationOccurrence(ActivationOccurrenceKind.TimerElapsed, NodeFor(hold).Id, new(8, 0), earliest.Cause);
         Refuse(ChangeLatch(held.Activations, NodeFor(hold), ActivationLatch.From(NodeFor(hold), silent)), "Silent timer retained an output.");
         presentation.Accept(Update(held.Activations));
@@ -1647,6 +1648,28 @@ public sealed class SignalRouteTests
         AssertInstalledRefusals(scene, host.Latest, WithCheckpoint(host.Committed, both));
     }
 
+    /// <summary>A switch wired to a counter and a detector wired to nothing fire at one instant. The counter's emission is refused when
+    /// it names the detector's pass as its cause. Failure excluded: a count credited to a sensor the player never connected.</summary>
+    [Fact]
+    public async Task ACounterCannotNameAnUnwiredSensorAsItsCause()
+    {
+        GpuBodyId trigger = new(41), detector = new(42), counter = new(43), ball = new(45);
+        await using var host = await WorkshopIntegrationHarness.Running(Bench([Part("switch", trigger, 0), Part("ball_detector", detector, 4),
+            PlacedParts.Counter(counter, -4, 3, 0, 0, 0, 0, 1, 1), Part("ball", ball, 0, 5)], new(Link(trigger, counter))));
+        await host.Advance(1);
+        var scene = host.Simulation.Scene;
+        var node = NodeFor(scene, counter);
+        var produced = ActivationTestTicks.Advance(scene.Activation, scene.Physics, Clear(scene.Activation),
+            [ContactHit(scene, NodeFor(scene, trigger), ball, 4)], new(1), [], passages: [PassageAt(scene, NodeFor(scene, detector), ball, new(1))]);
+        var own = Latch(produced, node.Id).Occurrence;
+        var unrelated = Latch(produced, NodeFor(scene, detector).Id).Occurrence;
+        Assert.Equal(own.Time, unrelated.Time);
+        var valid = WithCheckpoint(host.Committed, produced);
+        AssertInstalledRefusals(scene, host.Latest, valid,
+            (valid with { Activations = ChangeLatch(produced.Activations, node, ActivationLatch.From(node, own with { Cause = unrelated.Cause })) },
+                "Activation cause reaches its emitter by no wire."));
+    }
+
     private static PassageSensorRead PassageAt(ICompiledScene scene, ActivationNodeDeclaration detector,
         GpuBodyId body, SimulationTick tick)
     {
@@ -1701,7 +1724,8 @@ public sealed class SignalRouteTests
         var wrongKind = counting.Timers[0].Input with { Kind = ActivationOccurrenceKind.Passage };
         var wrongEmitter = counting with { Timers = new([counting.Timers[0] with { Input = wrongKind }]) };
         AssertInstalledRefusals(scene, host.Latest, WithCheckpoint(host.Committed, counting),
-            (WithCheckpoint(host.Committed, wrongEmitter), "Foreign activation emitter."));
+            (WithCheckpoint(host.Committed, wrongEmitter), "Foreign activation emitter."),
+            (WithCheckpoint(host.Committed, counting with { Activations = clear.Activations }), "Timer read differs from its declaration, input or deadline."));
         var due = new SimulationTick(counting.Timers[0].DueTick);
         var promoted = network.AdvanceScheduled(counting, due, scene.Physics);
         Assert.Equal(ActivationTimerState.Ready(counting.Timers[0].Node), promoted.State.Timers[0]);

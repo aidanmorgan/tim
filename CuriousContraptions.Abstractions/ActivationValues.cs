@@ -46,6 +46,7 @@ public readonly record struct ActivationNodeRoute
     public ActivationFields Fields { get; }
     /// <summary>The committed memory this kind keeps between ticks; none when the kind has no memory row.</summary>
     public ActivationMemoryFields Memory { get; }
+    /// <summary>Whether a set latch of this kind may clear during a Run.</summary>
     public bool Mutable { get; }
     public bool ClearsEachTick { get; }
     public ActivationSensor Sensor => Signal.Sensor;
@@ -102,9 +103,6 @@ public readonly record struct ActivationNodeRoute
 public enum ActivationPhase : uint { Clear, Latched }
 /// <summary>The committed bistable state of one memory signal node (Sensors §2, the <c>Memory</c> node).</summary>
 public enum SimulationMemoryPhase : uint { Off = 0, On = 1 }
-/// <summary>Requests a memory node accumulates within one tick; Reset dominates Set at the boundary.</summary>
-[Flags]
-public enum MemoryRequest : uint { None = 0, Set = 1, Reset = 2 }
 /// <summary>One compiled node. Only its kind's own fields are set (<see cref="ActivationNodeRoute.Fields"/>). <see cref="Supply"/> is the
 /// supply node of the same package whose power an oscillator runs on or an edge node samples; <see cref="InputCount"/> is a boolean
 /// node's number of declared level inputs.</summary>

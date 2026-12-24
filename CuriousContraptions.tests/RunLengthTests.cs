@@ -112,10 +112,15 @@ public sealed class RunLengthTests(NativeSceneFixture godot)
         Assert.Equal(reason, Assert.IsType<AdmissionRefusedException>(worker.InnerException).Reason);
     }
 
-    /// <summary>A save that declares no length is refused, never given 30 s: loading it would silently change a longer level.</summary>
+    /// <summary>A level or a save that declares no length is refused, never given 30 s: a longer level whose length was forgotten would
+    /// ship, or load, with a Run too short to solve it.</summary>
     [Fact]
-    public void ASaveWithoutARunLengthIsRefused()
+    public void ALevelOrASaveWithoutARunLengthIsRefused()
     {
+        var content = Assert.Throws<InvalidDataException>(() =>
+            PuzzleCatalogue.ReadDefinitions(RuntimeTestServices.Core, RuntimeTestServices.Bundle, Content(new("first_principles"), null)));
+        Assert.Equal(AdmissionRefusal.RunLengthOutsideRange, Assert.IsType<AdmissionRefusedException>(content.InnerException).Reason);
+
         var settings = WorkshopCadenceSettings.Default();
         var builder = new FlatBufferBuilder(128);
         ConstructionRecord.StartConstructionRecord(builder);
@@ -167,12 +172,13 @@ public sealed class RunLengthTests(NativeSceneFixture godot)
     private static WorkshopSavedConstruction Load(byte[] bytes) => WorkshopSaveCodec.Decode(RuntimeTestServices.Core.Codecs.Commands,
         RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, SaveFixture.Elements, bytes);
 
-    /// <summary>The shipped catalogue with one level's declared length, and its goal hold when given.</summary>
-    private static string Content(PuzzleId id, float runSeconds, float? holdSeconds = null)
+    /// <summary>The shipped catalogue with one level's declared length, or none, and its goal hold when given.</summary>
+    private static string Content(PuzzleId id, float? runSeconds, float? holdSeconds = null)
     {
         var json = JsonNode.Parse(File.ReadAllText(Path.Combine(twodog.Engine.ResolveProjectDir(), "content/puzzles.json")))!.AsArray();
         var level = json.Single(item => item!["id"]!.GetValue<string>() == id.Value)!;
-        level["run_seconds"] = runSeconds;
+        if (runSeconds is { } length) level["run_seconds"] = length;
+        else level.AsObject().Remove("run_seconds");
         if (holdSeconds is { } hold) level["goal"]!["minimum_seconds"] = hold;
         return json.ToJsonString();
     }

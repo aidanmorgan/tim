@@ -194,7 +194,7 @@ enum RevoluteTravel : uint32 { Limited = 0, Continuous = 1 }
 enum RigidMotionKind : uint32 { Static = 0, Dynamic = 1 }
 enum RopeIntegrity : uint32 { Intact = 1, Cut = 2 }
 enum RopeState : uint32 { Open = 1, Slack = 2, Taut = 3 }
-enum ScalarObservationKind : uint32 { ContactLoad = 1, PrismaticTravel = 2, PrismaticFromLower = 3, PrismaticFromUpper = 4, RevoluteAngle = 5, GasPressure = 6, StoreFraction = 7, SourceFraction = 8 }
+enum ScalarObservationKind : uint32 { ContactLoad = 1, PrismaticTravel = 2, PrismaticFromLower = 3, PrismaticFromUpper = 4, RevoluteAngle = 5, GasPressure = 6, StoreFraction = 7, SourceFraction = 8, ConsumerGrant = 9 }
 enum ScheduleTransition : uint32 { Configure = 1, Run = 2, Pause = 3, Resume = 4, Step = 5, Completed = 6, Reset = 7 }
 enum SensorParticipation : uint32 { Disabled = 0, Enabled = 1 }
 enum SignalContactState : uint8 { Latched = 0, TimerCounting = 1, Asserted = 2, Open = 3, Closed = 4 }

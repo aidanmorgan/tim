@@ -148,6 +148,7 @@ public static class WorkshopActivationCompiler
             GasPressureObservation gas => ScalarObservation.GasPressure(identities.GasStores[gas.Store]),
             StoreFractionObservation store => ScalarObservation.StoreFraction(identities.EnergyStores[store.Store]),
             SourceFractionObservation source => ScalarObservation.SourceFraction(identities.Supply[source.Source].Source),
+            ConsumerGrantObservation consumer => ScalarObservation.ConsumerGrant(identities.Supply[consumer.Consumer].Node),
             _ => throw new ArgumentException("Unsupported threshold observation.")
         };
 

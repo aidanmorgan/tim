@@ -2,6 +2,7 @@ using CuriousContraptions.Abstractions;
 using System;
 using System.Collections.Frozen;
 using System.Collections.Generic;
+using CuriousContraptions.Abstractions.Signal;
 
 namespace CuriousContraptions.Gpu;
 
@@ -9,7 +10,7 @@ namespace CuriousContraptions.Gpu;
 /// that originates its own pulses. One rule serves arriving pulses and committed reads.</summary>
 internal sealed class ActivationOrigins(ActivationGraph graph)
 {
-    private enum OriginRefusal : byte { None, Node, PhysicalNode, Contact, Orientation, Passage, Integrity, Unknown, Target, Collider }
+    private enum OriginRefusal : byte { None, Node, PhysicalNode, Contact, Orientation, Passage, Integrity, Unknown, Target, Collider, Unrouted }
 
     private static readonly FrozenDictionary<OriginRefusal, string> Messages = new Dictionary<OriginRefusal, string>
     {
@@ -22,6 +23,7 @@ internal sealed class ActivationOrigins(ActivationGraph graph)
         [OriginRefusal.Unknown] = "Activation cause names no declared source.",
         [OriginRefusal.Target] = "Activation cause target is not dynamic.",
         [OriginRefusal.Collider] = "Activation cause collider is unowned.",
+        [OriginRefusal.Unrouted] = "Activation cause reaches its emitter by no wire.",
     }.ToFrozenDictionary();
 
     /// <summary>Refuses an occurrence that <paramref name="emitter"/> cannot have emitted from its cause.</summary>
@@ -42,12 +44,24 @@ internal sealed class ActivationOrigins(ActivationGraph graph)
         return first;
     }
 
+    /// <summary>Whether a cause can have come in by one of the emitter's own wires: a direct source originates it, or a direct source has
+    /// inputs of its own and may have passed it on. An emitter without inputs reads a sensor of its own.</summary>
+    private bool Arrives(in ActivationCause cause, int emitter)
+    {
+        var inputs = graph.Inputs(emitter);
+        foreach (var input in inputs)
+            if (input.Terminal != SignalTerminal.Reset && (graph.Inputs(input.Source).Length != 0 || cause.Source.Value ==
+                (cause.Kind == ActivationCauseKind.Node ? graph.Nodes[input.Source].Id.Value : graph.SensorId(input.Source)))) return true;
+        return inputs.IsEmpty;
+    }
+
     private OriginRefusal Refusal(in ActivationOccurrence occurrence, int emitter, ActivationOccurrenceRoute route, IPhysicsSceneDeclaration scene)
     {
-        if (occurrence.Cause.Kind == ActivationCauseKind.Node)
-            return OwnsNodeCause(occurrence.Cause, emitter, route) ? OriginRefusal.None : OriginRefusal.Node;
-        if (route.Provenance == ActivationProvenance.Node) return OriginRefusal.PhysicalNode;
-        return PhysicalRefusal(occurrence.Cause, emitter, route, scene);
+        var refusal = occurrence.Cause.Kind == ActivationCauseKind.Node
+            ? OwnsNodeCause(occurrence.Cause, emitter, route) ? OriginRefusal.None : OriginRefusal.Node
+            : route.Provenance == ActivationProvenance.Node ? OriginRefusal.PhysicalNode
+            : PhysicalRefusal(occurrence.Cause, emitter, route, scene);
+        return refusal == OriginRefusal.None && !route.OriginatesCause && !Arrives(occurrence.Cause, emitter) ? OriginRefusal.Unrouted : refusal;
     }
 
     /// <summary>A node cause names a node that originates pulses, its owner and a tick boundary; an originating emitter names itself.</summary>

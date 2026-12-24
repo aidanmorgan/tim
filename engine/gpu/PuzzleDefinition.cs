@@ -105,11 +105,11 @@ internal static class PuzzleDefinitionReader
     private static bool Declares(PartId part, SignalNodeId node) =>
         DeclaredPhysics.Of(part).Signal?.Nodes.Any(row => row.Id == node) == true;
 
-    /// <summary>The level's declared Run length; a level that declares none takes the settings' default.</summary>
+    /// <summary>The level's declared Run length. A level that names none reads as zero, as on the wire, and is refused.</summary>
     private static RunLength ParseRunLength(Dictionary<string, JsonElement> fields, string where)
     {
-        if (!fields.TryGetValue("run_seconds", out var declared)) return WorkshopCadenceSettings.Default().RunLength;
-        var length = new RunLength(AuthoredInstanceReader.Number(declared, where + ".run_seconds"));
+        var length = new RunLength(fields.TryGetValue("run_seconds", out var declared)
+            ? AuthoredInstanceReader.Number(declared, where + ".run_seconds") : 0f);
         return length.Refusal is { } refusal
             ? throw PuzzleContentReader.Invalid(where, "run_seconds", "unsupported Run length", new AdmissionRefusedException(refusal))
             : length;
@@ -121,13 +121,13 @@ internal static class PuzzleDefinitionReader
             throw PuzzleContentReader.Invalid(entry.Id.Value, "availability", "puzzle is not playable");
         var where = entry.Id.Value;
         var fields = PuzzleContentReader.Fields(entry.Declaration, where);
-        string[] optional = ["interaction_target", "run_seconds"];
-        AuthoredInstanceReader.Require(fields, where, ["id", "availability", "title", "subtitle", "description", "hint",
+        var runLength = ParseRunLength(fields, where);
+        string[] optional = ["interaction_target"];
+        AuthoredInstanceReader.Require(fields, where, ["id", "availability", "run_seconds", "title", "subtitle", "description", "hint",
             "inventory", "solution", "solution_connections", "placements", "goal", "connections_allowed", "profiles", "presentation",
             .. optional.Where(fields.ContainsKey)]);
         AuthoredSlot? interactionTarget = fields.ContainsKey("interaction_target")
             ? new AuthoredSlot(PuzzleContentReader.Text(fields, "interaction_target", where)) : null;
-        var runLength = ParseRunLength(fields, where);
         var placements = ImmutableArray.CreateBuilder<AuthoredPlacement>();
         var slots = new HashSet<AuthoredSlot>(16);
         foreach (var row in AuthoredInstanceReader.Rows(fields["placements"], where + ".placements"))

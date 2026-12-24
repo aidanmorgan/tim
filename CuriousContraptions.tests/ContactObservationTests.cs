@@ -614,6 +614,38 @@ public sealed class ContactObservationTests
         Assert.Equal((ActivationPhase.Latched, 16u), (counter.Phase, counter.EventOrdinal));
     }
 
+    // C6 / D4. A block struck three times has pulsed at substeps 8, 16 and 24; its latch keeps the first and its memory the latest. The
+    // checkpoint is admitted as produced, and refused when the latest pulse is dated substep 4, before the first. Failure excluded: a
+    // corrupt memory whose next delivery would hand every consumer a pulse older than the strike that broke the block.
+    [Fact]
+    public async Task ASourcesLatestPulseIsNeverOlderThanItsFirst()
+    {
+        await using var harness = await WorkshopIntegrationHarness.Initialized(WorkshopCadenceSettings.Default());
+        var entry = IntegrityBlock();
+        using var physics = DeclaredPhysics.Scoped([entry]);
+        using var ports = DeclaredPorts.Scoped(TestBundle.Ports.Extend([(new PartId("integrity_block"), entry.Ports)]));
+        var construction = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(), new(
+            WorkshopInput.Generic(RuntimeTestServices.Bundle, new("integrity_block"), new(1), 0f, 1f, 0f, 0, 0, 0, 1,
+                new([new(new("width"), 1), new(new("height"), .4f), new(new("thickness"), 1)])),
+            WorkshopInput.Generic(RuntimeTestServices.Bundle, new("bowling"), new(2), 0f, 3f, 0f, 0, 0, 0, 1)));
+        var compiled = CompiledSceneFixture.Compile(construction);
+        var (network, scene) = (compiled.Activation, compiled.Physics);
+        var observer = construction.Instances.Identities[new(1)].IntegrityObservers[new(1)];
+        var state = new ActivationCheckpoint(network.Clear(), network.ClearTimers(), network.ClearMemory());
+        for (var tick = 2u; tick <= 6u; tick++)
+        {
+            IntegrityOccurrenceRead[] reads = tick % 2 == 0 ? [new(observer, new(2), tick / 2, 4 * (tick - 1) - 1)] : [];
+            state = ActivationTestTicks.Advance(network, scene, state, [], new(tick), [], integrity: reads);
+            network.ValidateRead(state, new(tick), StepsPerTick, scene);
+        }
+        var latest = state.Memory[0];
+        Assert.Equal((3u, 8u, 24u), (latest.Count, state.Activations[0].EventOrdinal, latest.Dispatched.Time.Ordinal));
+        var early = new ActivationTime(4, 0f);
+        var older = latest with { Dispatched = latest.Dispatched with { Time = early, Cause = latest.Dispatched.Cause with { Time = new(3, 0f) } } };
+        Assert.Equal("A source's latest pulse differs from its first.", Assert.Throws<ArgumentException>(() =>
+            network.ValidateRead(state with { Memory = new([older]) }, new(6), StepsPerTick, scene)).Message);
+    }
+
     // C6 (node admission). An Integrity node is admitted naming its element's own observer and refused naming an observer the element
     // does not declare. Failure excluded: a node bound to no observer (a lamp that can never light) admitted silently.
     [Theory]

@@ -338,8 +338,10 @@ public sealed class MemoryGuardTests
             Signal(new(5), new(6)), Supply(new(10), new(9)));
     }
 
+    // The latch has no Reset wire, so its memory keeps what the switch set. A memory that a wired Reset cleared is admitted:
+    // SignalNodeNetworkTests.ASourceMayDisagreeWithWhatItsPulseLeftBehind.
     [Theory]
-    [InlineData(Flipped.Memory, ActivationNodeKind.Memory, true)]
+    [InlineData(Flipped.Memory, ActivationNodeKind.Memory, false)]
     [InlineData(Flipped.LevelLamp, ActivationNodeKind.Level, false)]
     [InlineData(Flipped.Plate, ActivationNodeKind.Threshold, true)]
     [InlineData(Flipped.Switch, ActivationNodeKind.ContactSource, false)]
@@ -368,7 +370,6 @@ public sealed class MemoryGuardTests
         {
             Assert.Equal(WorkshopCommandOutcome.Applied, result.Outcome);
             Assert.False(Lit(simulation.Committed, target));
-            if (owner == Flipped.Memory) Assert.False(Lit(simulation.Committed, new((ulong)Flipped.LevelLamp)));
             return;
         }
         Assert.Equal((WorkshopCommandOutcome.Faulted, WorkshopRejection.InvalidRead), (result.Outcome, result.Reason));

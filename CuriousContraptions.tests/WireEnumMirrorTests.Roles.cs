@@ -146,7 +146,6 @@ public sealed partial class WireEnumMirrorTests
         "CuriousContraptions.Gpu.HollowContactSupport",
         "CuriousContraptions.Gpu.MaterialContainmentResult",
         "CuriousContraptions.Gpu.MaterialQueryResult",
-        "CuriousContraptions.Gpu.MemoryRequest",
         "CuriousContraptions.Gpu.PhysicalRequestLane",
         "CuriousContraptions.Gpu.PartAllowanceKind",
         "CuriousContraptions.Gpu.PassageSensorPhase",

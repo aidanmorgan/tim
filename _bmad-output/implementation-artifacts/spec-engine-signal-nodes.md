@@ -4,7 +4,7 @@ type: 'feature'
 created: '2026-12-24'
 status: 'in-review'
 baseline_revision: '7a349f88 (published main, 24 December 2026)'
-review_loop_iteration: 0
+review_loop_iteration: 1
 followup_review_recommended: true
 context:
   - '{project-root}/docs/testing-guidance.md'
@@ -71,6 +71,7 @@ deferred: []
 - `engine/gpu`: `ActivationNetwork` (the two stages and the sweep), `ActivationGraph` (compiled order and slots), `ActivationSources`, `ActivationWork`, `ActivationOrigins`, `ActivationReadValidation`, `ActivationTimers`, `ScalarObservations` (the one reader); `SupplyRoute` (self-edge). `engine/gpu/ActivationMemory.cs` is deleted.
 - `CuriousContraptions.Bundle`: `ThresholdBundleValidation`, `SignalBundleValidation`, `SupplyBundleValidation`, `GasCouplingDomain`.
 - `CuriousContraptions.Simulation`: `WorkshopGpuDevice`, `WorkshopPhysicsEngine.Requests`; the direct observer-to-store path is deleted.
+- `engine/gpu/PuzzleDefinition.cs` requires `run_seconds`; `content/puzzles.json` states it in every level.
 - Packages whose declarations moved to the new rows: PressurePlate, SystemClock, LinearPusher, Balloon.
 - `schemas/workshop_wire.fbs` and its generated bindings.
 
@@ -79,9 +80,13 @@ deferred: []
 Each is **Decided 24 December 2026 by the coordinator under owner delegation**.
 
 - **D1 One sweep.** Nodes run once per tick in dependency order. At one instant the lowest emitter identity wins. The equal-time ancestry proof is deleted. *Why:* a player cannot see that order, and results no longer depend on how a level was wired.
-- **D2 Local reads.** A committed read is checked row by row against its declaration, latch, direct sources and tick. It does not replay how the state came about.
-- **D3 Threshold.** Asserts at or past *on*, releases strictly past *off*, each after its hold, converted to ticks rounding up. The first tick that differs starts the hold. Re-arm needs its own level. The initial level comes from the admitted world.
-- **D4 Edge.** A node samples its own package's supply node and starts from the first tick's state without a pulse.
+- **D2 Local reads.** A committed read is checked row by row against its declaration, latch, direct sources and tick. It does not replay how the state came about. Narrowed after the blind review (B1): a held pulse must also agree with its emitter's own latch in the same checkpoint. Three declared properties decide it: whether the emitter's latch can clear, whether the holder keeps its first pulse, and whether the emitter's output is a Level.
+  - *Refused.* A pulse held from an emitter that is clear and never clears; a first-pulse holder dated differently from such an emitter, or later than any emitter's latch; any holder dated earlier than an emitter that never clears; a lamp, memory, count or latching timer showing nothing although a pulse source wired to it is latched and no Reset wired to it can have pulsed; a timer still counting at its due boundary on a pulse dated before the previous boundary; a cause that reaches its emitter by none of its wires.
+  - *Emitters that never clear.* Contact, orientation, passage, timer, oscillator, integrity and edge nodes, and a count or memory with no Reset wired.
+  - *Not refused, because real Runs commit it.* A count or threshold that is clear, or latched again later, while its pulse is still held; a memory or a count dark when a wired Reset may have pulsed; a spent physical request; a re-armed timer; a lamp dark under a level, which may have stood since admission.
+  - *Limit of the cause rule.* It is exact when the direct sources take no inputs. When one does, it may have passed the cause on, and following that chain is the ancestry proof this decision removed, so the cause is accepted.
+- **D3 Threshold.** Asserts at or past *on*, releases strictly past *off*, each after its hold, converted to ticks rounding up. The first tick that differs starts the hold. Re-arm needs its own level. The initial level comes from the admitted world. A consumer's grant reads in watts over the committed tick, 0 W when it is unpowered or unwired, and is refused for a consumer without a standing draw. A store with no capacity reads 0.
+- **D4 Edge.** A node samples its own package's supply node and starts from the first tick's state without a pulse. On a contact it samples the supply passed, not the closure: closing an unpowered contact is no transition.
 - **D5 Supply names.** An oscillator and an edge node name a local supply node, so either a public input or an internal contact may gate them.
 - **D6 Count.** Saturates; any Reset in the tick wins.
 - **D7 Boolean.** From 2 to 256 named inputs; an unwired input reads false.
@@ -90,11 +95,11 @@ Each is **Decided 24 December 2026 by the coordinator under owner delegation**.
 - **D10 Wiring.** An outlet is a physical-request target (`GasOutlet`). A strike in tick N opens it in tick N+1. Observers name no store.
 - **D11 Presentation.** A binding may read any node's committed phase.
 - **D12 Last input.** Memory keeps the time of the last counted input, which orders a later one.
-- **D13 Run length.** Lives on the cadence settings: over 0 and up to 300 s, default 30 s, rounded up to a whole sixtieth of a second. Levels, saves and the wire carry it explicitly.
+- **D13 Run length.** Lives on the cadence settings: over 0 and up to 300 s, rounded up to a whole sixtieth of a second. Levels, saves and the wire carry it explicitly, and are refused without it. 30 s is only the starting value of a new construction.
 - **D14 Tick 0.** Only a level may be latched in the admitted state.
 
 ### Left with named owners
-- **Consumer grant, gas mass rate, liquid, acoustic, optical, temperature and phase-fraction scalars:** the domain story that commits each one adds its kind.
+- **Gas mass rate, liquid, acoustic, optical, temperature and phase-fraction scalars:** the domain story that commits each one adds its kind.
 - **Angular windows and `Blocked`:** ENGINE-JOINT-KINDS, as further observation kinds reading 1 or 0.
 - **Goal-window admission:** `engine-goal-count-window-hold`; no goal window exists yet.
 
@@ -106,15 +111,33 @@ Each is **Decided 24 December 2026 by the coordinator under owner delegation**.
 - [x] Observer-to-outlet wiring, and the direct path deleted (`96826ab0`): `IntegrityOutletWiringTests`
 - [x] Run length per level (`40122b35`): `RunLengthTests`
 - [x] Probes, their repairs, design text and element cards (follow-up commit; run log E3 to E5)
-- [ ] Independent review
+- [x] First review round: F1 to F9 and B1 to B5 repaired (run log E8)
+- [ ] Independent re-review of the repairs
 
 ## Spec Change Log
 
-None.
+- **24 December 2026, first review round.** D2 narrowed (B1). D3 gains the consumer's grant (F1) and the empty store (B3). D4 names what an edge on a contact samples (F3). D13 requires a run length in every level (F5, B2). The consumer grant leaves "Left with named owners".
 
 ## Review Triage Log
 
-Awaiting the independent reviewers.
+First round, 24 December 2026: the informed review of `2178ec1b` and the blind review of `a6d22017` both ended Fail. All findings are repaired; the rulings are the coordinator's, under owner delegation. Severity is given where the ruling states it.
+
+| Finding | Repair |
+| --- | --- |
+| F1 (Medium) A consumer's committed grant had no threshold scalar | Kind, descriptor, reader and refusal delivered (D3) |
+| F2 (Medium) No production-path test for hinge angle, gas pressure and store fraction thresholds | Three tests in `SignalNodeRowTests` and `IntegrityOutletWiringTests` |
+| F3 An edge on a contact was untested | Test, with an unpowered closed contact as control (D4) |
+| F4 A deleted refusal was listed as covered elsewhere, and a date rule was untested | Run log E5 corrected; `ContactObservationTests.ASourcesLatestPulseIsNeverOlderThanItsFirst` |
+| F5 D13 did not match the level loader | Superseded by B2 |
+| F6 The goal-window acceptance had no owner in the text | Split in `epics.md`; the window half is `engine-goal-count-window-hold`'s |
+| F7 Stale element cards | CAT-063, TH-22, TH-36, EL-094; RAD-01 left the *Unblocks* list |
+| F8 Text that predates owner decisions 24an and 24ao | `epics.md`, `role-cards.md`, `bmad-loop-protocol.md` |
+| F9 Formatting | Fixed |
+| B1 (Medium) A read accepted a held pulse whose source never fired | D2 narrowed |
+| B2 (Medium) A level without a run length was given 30 s | Required field, written into all 15 levels |
+| B3 (Low) A store with no capacity read NaN | Reads 0 |
+| B4 (Low) A timer's bound compared ticks with physical ordinals | Compared in physical ordinals; tested at 60, 120 and 240 Hz |
+| B5 (Low) `MemoryRequest` was dead | Deleted |
 
 ## Verification
 

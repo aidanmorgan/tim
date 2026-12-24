@@ -19,6 +19,7 @@ internal sealed class ActivationGraph
     private readonly Dictionary<ActivationNodeId, int> _slots;
     private readonly Dictionary<(ActivationSensor Sensor, ulong Id), int> _sensors = [];
     private readonly int[] _timerSlots, _memorySlots;
+    private readonly bool[] _keeps;
     private readonly ActivationInputEdge[][] _inputs;
     private readonly ActivationOutputEdge[][] _outputs;
 
@@ -48,6 +49,8 @@ internal sealed class ActivationGraph
         foreach (var slot in Enumerable.Range(0, Nodes.Length))
             if (Routes[slot].Input == ActivationInput.FollowLevel && _inputs[slot].Length != 1)
                 throw new ArgumentException("A level activation follows exactly one level source.");
+        _keeps = Routes.Select((route, slot) => !route.Mutable ||
+            route.Signal.Resets && !_inputs[slot].Any(input => input.Terminal == SignalTerminal.Reset)).ToArray();
     }
 
     public uint Substeps { get; }
@@ -70,6 +73,9 @@ internal sealed class ActivationGraph
     public int TimerSlot(int slot) => _timerSlots[slot];
     /// <summary>The node's memory row, or −1.</summary>
     public int MemorySlot(int slot) => _memorySlots[slot];
+    /// <summary>Whether the node's latch, once set, stays set for the whole Run: its kind never clears, or clears only on a Reset that no
+    /// edge feeds.</summary>
+    public bool Keeps(int slot) => _keeps[slot];
 
     /// <summary>A boolean node's operation over its inputs' levels. An input no edge feeds reads false.</summary>
     public bool Combine(int slot, ReadOnlySpan<ActivationLatch> values)
@@ -133,10 +139,10 @@ internal sealed class ActivationGraph
         return true;
     }
 
-    private static bool AdmitsFields(in ActivationNodeDeclaration node, ActivationFields fields) =>
+    private bool AdmitsFields(in ActivationNodeDeclaration node, ActivationFields fields) =>
         AdmitsRequest(node, fields.HasFlag(ActivationFields.Request)) &&
         (node.DurationTicks == 0 || fields.HasFlag(ActivationFields.Duration)) &&
-        node.DurationTicks <= RunLength.Maximum.PhysicalOrdinalLimit &&
+        (ulong)node.DurationTicks * Substeps <= RunLength.Maximum.PhysicalOrdinalLimit &&
         (node.TargetCount != 0) == fields.HasFlag(ActivationFields.Count) &&
         (node.IntervalTicks != 0) == fields.HasFlag(ActivationFields.Interval) &&
         (node.Supply.Value != 0) == fields.HasFlag(ActivationFields.Supply) &&

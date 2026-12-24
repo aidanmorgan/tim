@@ -76,7 +76,7 @@ Bodies 2 (1 static, 1 dynamic); colliders 5 (3 boxes, 1 cylinder, 1 sphere); pri
 | P4 | A cone emitter as a supply consumer's target, scaled by the grant | **missing** | none | ENGINE-OPTICAL (optical convention 2) |
 | P5 | A Power palette category | present | `ElementCategory.Power`, `CuriousContraptions.Abstractions/ElementCategory.cs:9` | used by the delivered Battery (`elements/Battery/BatteryElementDeclaration.cs:31`) |
 
-Counts: present 5 (P5 now present: Power is a delivered category), untested 1 (P2), narrower 2 (P3, R8), missing 6. Each has one owner: P3 ENGINE-SIGNAL-NODES; the optical rows ENGINE-OPTICAL; the thermal rows ENGINE-THERMAL. Nothing here needs code that names this part.
+Counts: present 6 (TH-04 R1, R2, R5; P1, P3, P5), untested 1 (P2), narrower 1 (R8), missing 6. Each open row has one owner: the optical rows ENGINE-OPTICAL; the thermal rows ENGINE-THERMAL. Nothing here needs code that names this part.
 
 ## 4. Sources and legacy
 

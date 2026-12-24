@@ -242,7 +242,8 @@ public sealed class WorkshopCompiledScene : ICompiledScene
         OrientationSensorDeclaration[] orientations, PassageSensorDeclaration[] passages) =>
         node.Trigger.Value != 0 && !triggers.Any(row => row.Id == node.Trigger && OwnsBody(node.Owner, row.Owner)) ||
         node.Sensor.Value != 0 && !orientations.Any(row => row.Id == node.Sensor && OwnsBody(node.Owner, row.Body)) ||
-        node.Threshold is { } threshold && !(ScalarObservations.Holder(Physics, threshold.Observation) is { } holder && OwnsBody(node.Owner, holder)) ||
+        node.Threshold is { } threshold && !(ScalarObservations.Holder(Physics, threshold.Observation) is { } holder &&
+            (holder == node.Owner || OwnsBody(node.Owner, holder))) || // A part without a body still holds its own supply rows.
         node.Passage.Value != 0 && !passages.Any(row => row.Id == node.Passage && OwnsBody(node.Owner, row.Frame));
 
     private void ValidatePresentation(HashSet<GpuBodyId> owners, ActivationNodeDeclaration[] nodes)

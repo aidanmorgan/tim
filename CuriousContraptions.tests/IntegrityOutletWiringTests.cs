@@ -64,9 +64,11 @@ public sealed class IntegrityOutletWiringTests
 
     /// <summary>Builds the pair with the ball seven substeps' travel from the block and already moving at <paramref name="speed"/>. Parts
     /// are placed at rest, so the ball's speed is written into the compiled scene the worker is sent.</summary>
-    private static async Task Strike(bool wired, float speed, Func<WorkshopIntegrationHarness, Task> act)
+    private static Task Strike(bool wired, float speed, Func<WorkshopIntegrationHarness, Task> act) => Strike(Block(wired), speed, act);
+
+    private static async Task Strike(BundleEntry block, float speed, Func<WorkshopIntegrationHarness, Task> act)
     {
-        BundleEntry[] fixtures = [Block(wired), Ball()];
+        BundleEntry[] fixtures = [block, Ball()];
         Assert.Empty(BundleValidator.Validate([.. fixtures.Select(entry => new NamedEntry(entry.Metadata.Id, entry))]));
         await using var harness = await WorkshopIntegrationHarness.Initialized(WorkshopCadenceSettings.Default());
         var entries = PartRegistry.Read(RuntimeTestServices.Bundle, BundleSchema.WriteEntries(fixtures));
@@ -115,6 +117,34 @@ public sealed class IntegrityOutletWiringTests
             await harness.Run();
         }
     });
+
+    /// <summary>The store holds gas at 1,000 Pa above the air's 101,325 Pa. Three levels watch its pressure while the strike empties it:
+    /// one at 101,825 Pa is asserted exactly while gas is left, one at 50,000 Pa always, and one at 103,000 Pa never. Failures excluded:
+    /// a pressure read above the air's instead of absolute, which would never reach 50,000 Pa, one that adds the store's own pressure
+    /// twice, and a burst store that still reads as full.</summary>
+    [Fact]
+    public Task APressureLevelReadsAbsolutePressureUntilTheStoreIsEmpty()
+    {
+        SignalThresholdDescriptor Above(string id, float pascals) => new(new(id), new GasPressureObservation(new(1)), ThresholdSense.AtOrAbove,
+            MechanicalValue.Fixed(pascals), ThresholdLevel.At(MechanicalValue.Fixed(pascals)));
+        var block = Block(wired: true);
+        SignalThresholdDescriptor[] levels = [Above("full", 101825f), Above("air", 50000f), Above("excess", 103000f)];
+        return Strike(block with
+        {
+            Events = [.. block.Events, .. levels.Select(level => new EventDescriptor(SimulationEventKind.LevelChanged, level.Id))],
+            Signal = block.Signal! with { Nodes = [.. block.Signal.Nodes, .. levels] }
+        }, 2f, async harness =>
+        {
+            bool Asserted(string id) => Enumerable.Range(0, harness.Committed.Activations.Count).Select(i => harness.Committed.Activations[i])
+                .Single(row => row.Node == harness.Construction.Instances.Identities[BlockId].Signals[new(id)].Node).Phase == ActivationPhase.Latched;
+            for (var tick = 1; tick <= 240; tick++)
+            {
+                await harness.Advance(1);
+                Assert.Equal((tick, Store(harness.Committed).State.Mass > 0f, true, false), (tick, Asserted("full"), Asserted("air"), Asserted("excess")));
+            }
+            Assert.Equal(0f, Store(harness.Committed).State.Mass); // Setup precondition: the strike empties the store.
+        });
+    }
 
     /// <summary>For 2 s after launch the store of an unwired outlet stays closed and full although its observer has broken, and so does
     /// that of a wired outlet struck at 0.98 N·s; 1.02 N·s opens it. Failures excluded: an outlet opened by the observer itself, and by a

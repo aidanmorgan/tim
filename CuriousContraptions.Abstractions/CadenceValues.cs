@@ -43,7 +43,7 @@ public readonly record struct PulseRate(uint Numerator, uint Denominator)
 /// from it here.</summary>
 public readonly record struct RunLength(float Seconds)
 {
-    /// <summary>The length of a level that declares none.</summary>
+    /// <summary>The length a new construction starts with. A level, a save and the wire always name their own.</summary>
     public static RunLength Default => new(30f);
     /// <summary>The longest length a level may declare.</summary>
     public static RunLength Maximum => new(300f);

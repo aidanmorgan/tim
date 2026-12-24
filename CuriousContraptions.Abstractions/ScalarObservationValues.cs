@@ -23,7 +23,9 @@ public enum ScalarObservationKind : uint
     /// <summary>An energy store's balance over its capacity.</summary>
     StoreFraction = 7,
     /// <summary>A store-paid electrical source's remaining charge over its capacity.</summary>
-    SourceFraction = 8
+    SourceFraction = 8,
+    /// <summary>A standing-draw consumer's grant (W): the work its source paid for it in the committed tick, over the tick.</summary>
+    ConsumerGrant = 9
 }
 
 /// <summary>One committed scalar: its kind and the compiled identity of the row that holds it. Only the factories construct one, so a
@@ -42,6 +44,7 @@ public readonly record struct ScalarObservation
     public static ScalarObservation GasPressure(GasStoreId store) => new(ScalarObservationKind.GasPressure, store.Value);
     public static ScalarObservation StoreFraction(EnergyStoreId store) => new(ScalarObservationKind.StoreFraction, store.Value);
     public static ScalarObservation SourceFraction(ElectricalSourceId source) => new(ScalarObservationKind.SourceFraction, source.Value);
+    public static ScalarObservation ConsumerGrant(SupplyNodeId consumer) => new(ScalarObservationKind.ConsumerGrant, consumer.Value);
     public static ScalarObservation Prismatic(PrismaticConstraintId joint, CoordinateMeasure measure) => new(measure switch
     {
         CoordinateMeasure.Position => ScalarObservationKind.PrismaticTravel,

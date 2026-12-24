@@ -127,6 +127,7 @@ public sealed record SignalOrientationDescriptor(SignalNodeId Id, PackageBodyInd
 [JsonDerivedType(typeof(GasPressureObservation), "GasPressure")]
 [JsonDerivedType(typeof(StoreFractionObservation), "StoreFraction")]
 [JsonDerivedType(typeof(SourceFractionObservation), "SourceFraction")]
+[JsonDerivedType(typeof(ConsumerGrantObservation), "ConsumerGrant")]
 public abstract record ScalarObservationDescriptor
 {
     // As a node's kind: only observations declared here supply a unit.
@@ -166,6 +167,11 @@ public sealed record StoreFractionObservation(LocalEnergyStoreId Store) : Scalar
 public sealed record SourceFractionObservation(LocalSupplyNodeId Source) : ScalarObservationDescriptor
 {
     private protected override ParameterUnit? DeclaredUnit => ParameterUnit.None;
+}
+/// <summary>What a consumer with a standing draw was granted in the committed tick (W); 0 W while it is unpowered or unwired.</summary>
+public sealed record ConsumerGrantObservation(LocalSupplyNodeId Consumer) : ScalarObservationDescriptor
+{
+    private protected override ParameterUnit? DeclaredUnit => ParameterUnit.Watt;
 }
 
 /// <summary>A threshold's off or re-arm level.</summary>

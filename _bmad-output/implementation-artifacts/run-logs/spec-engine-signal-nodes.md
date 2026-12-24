@@ -48,18 +48,17 @@ Cycles, self-edges, equal-instant pulses, a level across Reset, saturation, disc
 
 ## E5 Tests changed or deleted
 
-**Deleted because the behaviour is gone (equal-time ancestry order):** in `SignalRouteTests`, `InvalidDeferredTailLeavesCheckpointRetryable`, `SameTimeDerivedPulseRetainsTheFirstRoutedInput`, `GeneratedEqualTimeInputsPreserveOnlyProvenPrecedence`, `HoldReceivesDirectContactBeforeItsCounterDerivative`, `ClockDerivedCrossingIncludes…`, `TwoClockDerivativesAndAHistoricalContact…`, `DerivativesWithOneGeneratedRoot…`, `CurrentRawFanoutKeeps…`, `LatchingTimerDueRequiresAnEarnedCounter`, `CounterCannotNameAnUnwiredPassageRoot`. `PulsesOfOneInstantResolveToTheLowestEmitter` states the new rule.
+**Deleted because the behaviour is gone (equal-time ancestry order):** in `SignalRouteTests`, `InvalidDeferredTailLeavesCheckpointRetryable`, `SameTimeDerivedPulseRetainsTheFirstRoutedInput`, `GeneratedEqualTimeInputsPreserveOnlyProvenPrecedence`, `HoldReceivesDirectContactBeforeItsCounterDerivative`, `ClockDerivedCrossingIncludes…`, `TwoClockDerivativesAndAHistoricalContact…`, `DerivativesWithOneGeneratedRoot…`, `CurrentRawFanoutKeeps…`, `LatchingTimerDueRequiresAnEarnedCounter`. `PulsesOfOneInstantResolveToTheLowestEmitter` states the new rule. `CounterCannotNameAnUnwiredPassageRoot` was deleted with them; its refusal is back since E8, as `ACounterCannotNameAnUnwiredSensorAsItsCause`.
 
 **Deleted because covered elsewhere:**
 - `HoldAdmitsBothRealHistories…` and `LateContactAndCounterRequestsClear…`, by `ExactPassageCrossingWins…` and `ASetIsRetainedAndARequestLastsOneTick`;
-- `ContactObservationTests.APulseDatedBeforeTheSourcesFirstIsRefused`;
 - `PresentationRouteTests.AStorelessObserversIntegrityCueBindsItsOwnInstanceOnly`, by `AdmissionPreservesReferences(Event, IntegrityBroken)`.
 
 **Refusals removed with the ancestry proof:** a committed read no longer refuses a state only because an earlier tick could not have led to it (decision D2).
 - `HoldTimerTests`: the timer started one tick early with a matching input, and the timer that became ready early. The test is renamed `TheCoordinatorRefusesATimerThatContradictsItsInputItsDurationOrItsIdentity`.
-- `ContactActivationTests`: a lamp still clear although its switch is latched.
-- `OrientationSensorTests`: forged ancestry.
-- A pulse from a wrongly chosen but wired source is accepted too.
+- `ContactObservationTests.APulseDatedBeforeTheSourcesFirstIsRefused`, deleted. The part of it that is still a rule, a source's latest pulse dated before its first, is tested by `ASourcesLatestPulseIsNeverOlderThanItsFirst` since E8.
+- `ContactActivationTests`, a lamp still clear although its switch is latched, and `OrientationSensorTests`, a lamp lit by a clear sensor: both refused again since E8.
+- A pulse from a wrongly chosen but wired source is accepted when that source's own latch agrees with it.
 
 **Migrated to the new rules:**
 - `MemoryGuardTests`: a count stops at its target.
@@ -101,3 +100,31 @@ Cycles, self-edges, equal-instant pulses, a level across Reset, saturation, disc
 
 - `origin/main` had moved to `9ac2ebc0` when the round ran. The branch is still based on `7a349f88`, so the merged tree is untested.
 - Not run: browser tests, the Release worker build and the web publish.
+
+## E8 First review round and repairs
+
+24 December 2026. The informed review (F1 to F9) and the blind review (B1 to B5) both ended Fail. The findings and repairs are in the contract's Review Triage Log. The E6 note about `bmad-loop-protocol.md` no longer applies: F8 corrected those lines.
+
+**Defects found while repairing**
+- A part without a body could not put a threshold on its own supply row: scene admission accepted only rows held by a body. It now also accepts the part's own rows. The first grant test found it.
+- The first form of the B1 timer rule refused a zero delay started by a count that a timer had fired at the previous boundary. The coordinator corrected the rule from the blind reviewer's probes.
+- The first form of the cause rule refused a boolean node, which has inputs but names itself as the cause. The seeded network test found it.
+
+**Tests whose expectation changed**
+- `MemoryGuardTests.ALatchedToClearFlip…`, memory row: now refused. That latch has no Reset wired, so nothing can have cleared it. `SignalNodeNetworkTests.ASourceMayDisagreeWithWhatItsPulseLeftBehind` covers a memory that a wired Reset cleared.
+- `CapabilityNameGuardTests` and `WireEnumMirrorTests`: `MemoryRequest` is gone; the first now uses `ActivationNodeKind`.
+
+**No reachable state is refused.** `NoStateANetworkReachesIsRefused` runs 400 seeded random networks for 60 ticks each, with resets and several sources in one tick. The blind reviewer's probes were run against the repaired code: 24 of 25 passed, including all the network, identity and sensor-date probes. The other, "cancel while an advance is held", sent a Cancel with no target, which the wire refuses before the simulation is reached. That case is still untested; the blind reviewer will supply a corrected probe.
+
+**Slip:** the first `content/puzzles.json` edit was sent together with its Anvil validation, not after it. The same text had been validated earlier.
+
+| Check, on the uncommitted repair | Result |
+| --- | --- |
+| Five builds | exit 0, 0 warnings |
+| Static guard classes | 931 passed, 0 failed, 0 skipped |
+| Affected classes of the main test project | 6,694 passed, 0 failed, 0 skipped |
+| E2eRunner | 375 passed, 0 failed, 0 skipped |
+| Coverage | 135 passed, 0 failed, 0 skipped |
+| Maintainability, diff check | 0 violations, exit 0 |
+
+- Not run: the full round, and the merge with `origin/main`. Both wait for the coordinator.

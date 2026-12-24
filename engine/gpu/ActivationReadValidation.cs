@@ -43,13 +43,19 @@ internal sealed class ActivationReadValidation(ActivationGraph graph, Activation
         for (var slot = 0; slot < graph.Nodes.Length; slot++)
         {
             var latch = checkpoint.Activations[slot];
-            if (latch.Phase == ActivationPhase.Latched) ValidateLatched(slot, latch.Occurrence, tick, end, scene);
+            if (latch.Phase == ActivationPhase.Latched) ValidateLatched(slot, latch.Occurrence, checkpoint, tick, end, scene);
+            else if (HoldsPulse(graph.Routes[slot]) && Lost(slot, checkpoint)) throw new ArgumentException("Activation output was lost.");
             if (graph.Routes[slot].TakesLevels) ValidateLevel(slot, latch, checkpoint);
             if (graph.TimerSlot(slot) is >= 0 and var timer)
-                ValidateTimer(slot, graph.Timers[timer], checkpoint.Timers[timer], latch, tick, end, scene);
+                ValidateTimer(slot, graph.Timers[timer], checkpoint, latch, tick, end, scene);
             if (graph.MemorySlot(slot) is >= 0 and var row) ValidateRow(slot, checkpoint.Memory[row], latch, tick, end, scene);
+            if (graph.Routes[slot].Input == ActivationInput.Count) ValidateCount(slot, checkpoint);
         }
     }
+
+    /// <summary>Whether a node's latch is a pulse it was sent and holds past the tick.</summary>
+    private static bool HoldsPulse(ActivationNodeRoute route) =>
+        route.Input == ActivationInput.Memory || route.Input == ActivationInput.FirstOccurrence && !route.ClearsEachTick;
 
     private int ValidateOccurrence(in ActivationOccurrence occurrence, ActivationTime end, IPhysicsSceneDeclaration scene)
     {
@@ -61,9 +67,10 @@ internal sealed class ActivationReadValidation(ActivationGraph graph, Activation
         return emitter;
     }
 
-    /// <summary>A node that emits holds its own pulse; a node that takes pulses holds one a declared edge delivers.</summary>
-    private void ValidateLatched(int slot, in ActivationOccurrence occurrence, SimulationTick tick, ActivationTime end,
-        IPhysicsSceneDeclaration scene)
+    /// <summary>A node that emits holds its own pulse; a node that takes pulses holds one a declared edge delivers and its emitter
+    /// shows.</summary>
+    private void ValidateLatched(int slot, in ActivationOccurrence occurrence, ActivationCheckpoint checkpoint, SimulationTick tick,
+        ActivationTime end, IPhysicsSceneDeclaration scene)
     {
         var emitter = ValidateOccurrence(occurrence, end, scene);
         var route = graph.Routes[slot];
@@ -73,7 +80,8 @@ internal sealed class ActivationReadValidation(ActivationGraph graph, Activation
         var terminal = route.Input == ActivationInput.Memory ? SignalTerminal.Set : SignalTerminal.Input;
         if (route.Input is ActivationInput.FirstOccurrence or ActivationInput.Memory)
         {
-            if (!Delivers(emitter, slot, terminal)) throw new ArgumentException("Activation target differs from its routed source.");
+            if (!Delivers(emitter, slot, terminal) || !Emitted(emitter, occurrence, graph.Keeps(slot), checkpoint))
+                throw new ArgumentException("Activation target differs from its routed source.");
         }
         else if (emitter != slot) throw new ArgumentException("Activation does not own its emission.");
         if (route.ClearsEachTick && occurrence.Time.Ordinal + graph.Substeps < end.Ordinal)
@@ -85,6 +93,40 @@ internal sealed class ActivationReadValidation(ActivationGraph graph, Activation
         foreach (var input in graph.Inputs(target))
             if (input.Source == source && input.Terminal == terminal) return true;
         return false;
+    }
+
+    /// <summary>Whether a pulse a node holds agrees with its emitter's own latch. An emitter that keeps its latch shows its first pulse;
+    /// any other shows its latest, or none once it has cleared. <paramref name="first"/> says that the holder keeps the first pulse it
+    /// was sent, so that no pulse of the emitter came before it; any other holder may have taken a later one.</summary>
+    private bool Emitted(int emitter, in ActivationOccurrence held, bool first, ActivationCheckpoint checkpoint)
+    {
+        var own = checkpoint.Activations[emitter];
+        if (own.Phase == ActivationPhase.Clear) return !graph.Keeps(emitter);
+        if (graph.Keeps(emitter)) return first ? held == own.Occurrence : held.Time >= own.Occurrence.Time;
+        return !first || held.Time <= own.Occurrence.Time;
+    }
+
+    /// <summary>Whether no direct source of a node can have pulsed it.</summary>
+    private bool Unfed(int slot, ActivationCheckpoint checkpoint)
+    {
+        foreach (var input in graph.Inputs(slot))
+            if (input.Terminal != SignalTerminal.Reset &&
+                (!graph.Keeps(input.Source) || checkpoint.Activations[input.Source].Phase == ActivationPhase.Latched)) return false;
+        return true;
+    }
+
+    /// <summary>Whether a node that shows no pulse must have taken one: a direct source is latched, and it latches only by a pulse, while
+    /// a level may have stood since admission; and no Reset wired to the node can have pulsed.</summary>
+    private bool Lost(int slot, ActivationCheckpoint checkpoint)
+    {
+        var sent = false;
+        foreach (var input in graph.Inputs(slot))
+        {
+            var latched = checkpoint.Activations[input.Source].Phase == ActivationPhase.Latched;
+            if (input.Terminal != SignalTerminal.Reset) sent |= latched && graph.Routes[input.Source].Signal.Output != PortSignalKind.Level;
+            else if (latched || !graph.Keeps(input.Source)) return false;
+        }
+        return sent;
     }
 
     private void ValidateLevel(int slot, ActivationLatch latch, ActivationCheckpoint checkpoint)
@@ -101,25 +143,30 @@ internal sealed class ActivationReadValidation(ActivationGraph graph, Activation
             throw new ArgumentException("Activation target differs from its routed source.");
     }
 
-    private void ValidateTimer(int slot, ActivationTimerDeclaration timer, ActivationTimerState state, ActivationLatch latch,
+    private void ValidateTimer(int slot, ActivationTimerDeclaration timer, ActivationCheckpoint checkpoint, ActivationLatch latch,
         SimulationTick tick, ActivationTime end, IPhysicsSceneDeclaration scene)
     {
         const string differs = "Timer read differs from its declaration, input or deadline.";
+        var state = checkpoint.Timers[graph.TimerSlot(slot)];
         var latched = latch.Phase == ActivationPhase.Latched;
         if (latched && timer.ElapsedSignal != TimerElapsedSignal.Activation) throw new ArgumentException("Silent timer retained an output.");
+        if (latched && Unfed(slot, checkpoint)) throw new ArgumentException(differs);
         if (state.Phase == ActivationTimerPhase.Ready)
         {
-            if (latched && timer.Completion == TimerCompletionPolicy.Latch) throw new ArgumentException(differs);
+            if (timer.Completion == TimerCompletionPolicy.Latch && (latched || Lost(slot, checkpoint))) throw new ArgumentException(differs);
             return;
         }
         var input = ValidateOccurrence(state.Input, end, scene);
         if (tick.Value == 0 || !Delivers(input, slot, SignalTerminal.Input) ||
+            !Emitted(input, state.Input, timer.Completion == TimerCompletionPolicy.Latch, checkpoint) ||
             !ActivationTimerTransitions.TryDeadline(state.Input.Time, timer.DurationTicks, graph.Substeps, out var start, out var due) ||
             state.StartedTick != start || state.DueTick != due)
             throw new ArgumentException(differs);
         var finished = state.Phase == ActivationTimerPhase.Finished;
-        // A counting timer is still ahead of its due tick, or at it when its input fell inside this tick.
-        if (finished ? timer.Completion != TimerCompletionPolicy.Latch || due > tick.Value : due < tick.Value)
+        // Due timers complete before a tick's pulses are routed, so only a pulse routed in this tick can still be counting at its due
+        // boundary. Its date is this tick's or, when a timer made it, the boundary before.
+        if (finished ? timer.Completion != TimerCompletionPolicy.Latch || due > tick.Value
+            : due < tick.Value || due == tick.Value && state.Input.Time < ActivationTime.Boundary(new(tick.Value - 1), graph.Substeps))
             throw new ArgumentException(differs);
         if (timer.Completion == TimerCompletionPolicy.Latch && (latched != finished || latched && latch.Occurrence != state.Elapsed(graph.Substeps)))
             throw new ArgumentException("Timer completion output changed.");
@@ -133,11 +180,10 @@ internal sealed class ActivationReadValidation(ActivationGraph graph, Activation
         var latched = latch.Phase == ActivationPhase.Latched;
         if (row.Dispatched != default) ValidateDispatched(row, latch, end, scene);
         var fields = graph.Routes[slot].Memory;
-        if (fields.HasFlag(ActivationMemoryFields.LastInput)) ValidateCount(node, row, latch);
-        else if (fields.HasFlag(ActivationMemoryFields.Count) || fields.HasFlag(ActivationMemoryFields.Sequence))
-        {
-            if (latched != (row.Count != 0 || row.PassageSequence.Value != 0)) throw new ArgumentException("A source's pulse and its number differ.");
-        }
+        if (!fields.HasFlag(ActivationMemoryFields.LastInput) &&
+            (fields.HasFlag(ActivationMemoryFields.Count) || fields.HasFlag(ActivationMemoryFields.Sequence)) &&
+            latched != (row.Count != 0 || row.PassageSequence.Value != 0))
+            throw new ArgumentException("A source's pulse and its number differ.");
         if (row.Phase == OscillatorPhase.Running && (row.DueTick <= tick.Value || row.DueTick > tick.Value + node.IntervalTicks))
             throw new ArgumentException("An oscillator's next pulse lies outside its interval.");
         if (node.Threshold is { } threshold) ValidateThreshold(threshold, row, latched, tick);
@@ -152,11 +198,14 @@ internal sealed class ActivationReadValidation(ActivationGraph graph, Activation
             throw new ArgumentException("A source's latest pulse differs from its first.");
     }
 
-    private static void ValidateCount(in ActivationNodeDeclaration node, ActivationMemory row, ActivationLatch latch)
+    private void ValidateCount(int slot, ActivationCheckpoint checkpoint)
     {
+        var target = graph.Nodes[slot].TargetCount;
+        var row = checkpoint.Memory[graph.MemorySlot(slot)];
+        var latch = checkpoint.Activations[slot];
         var latched = latch.Phase == ActivationPhase.Latched;
-        if (row.Count > node.TargetCount || latched != (row.Count == node.TargetCount) || latched && latch.Occurrence.Time != row.Last ||
-            row.Count == 0 && row.Last != default)
+        if (row.Count > target || latched != (row.Count == target) || latched && latch.Occurrence.Time != row.Last ||
+            row.Count == 0 && row.Last != default || (row.Count == 0 ? Lost(slot, checkpoint) : Unfed(slot, checkpoint)))
             throw new ArgumentException("Pulse-count activation differs from its count.");
     }
 
