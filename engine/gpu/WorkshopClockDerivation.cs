@@ -7,42 +7,53 @@ namespace CuriousContraptions.Gpu;
 /// The Simulation's continuous check of the clock master context (Story 9.4b, P10). The master stamps every reply in the
 /// Simulation's native domain derived from the shared isolated time origin plus a correction this check maintains.
 /// <list type="bullet">
-/// <item>Evidence: an exchange counts only when the Simulation's own [before, after] bracket is at most
-/// <see cref="MaximumBracketNanoseconds"/> wide, so it pins the master reading to within <see cref="BoundNanoseconds"/>.
-/// A wider bracket (the master or the Simulation was descheduled) is inconclusive and is retried or skipped.</item>
-/// <item>Startup: <see cref="StartupExchanges"/> narrow exchanges, however many slow or unanswered ones come between them, derive
-/// the constant offset between the contexts' time origins as the startup correction, whatever its size: an offset beyond
+/// <item>Evidence: an exchange pins the master reading to within half the width of the Simulation's own [before, after]
+/// bracket plus the reading error <see cref="BoundNanoseconds"/>. How narrow a bracket is depends on how fast the device wakes
+/// a waiting worker, so the width is measured and carried, never required. Only a bracket wider than
+/// <see cref="MaximumBracketNanoseconds"/> is inconclusive; it is taken again or skipped.</item>
+/// <item>Startup: of <see cref="StartupExchanges"/> exchanges, however many slower or unanswered ones come between them, the
+/// narrowest that agree (at least <see cref="StartupAgreement"/>) derive the constant offset between the contexts' time origins
+/// as the startup correction, whatever its size: an offset beyond
 /// <see cref="WideStartupOffsetNanoseconds"/> is applied and recorded once as typed, counted ClockOffsetWide diagnostic
 /// telemetry (each worker's time origin carries its own host-clock reference, so a host clock step widens it; D14 as
-/// amended 19 Oct 2026). Only exchanges that admit no common correction beyond the outlier allowance refuse the
+/// amended 19 Oct 2026). Only narrowest exchanges that admit no common correction beyond the outlier allowance refuse the
 /// session.</item>
+/// <item>Uncertainty: half of the range those exchanges admit is how far the installed correction may be off. Every clock reply
+/// carries it with its epoch, and each requester adds it to the width of its mapping.</item>
 /// <item>Running, every <see cref="CheckIntervalMilliseconds"/> between tick turns, up to <see cref="CheckExchangeLimit"/>
-/// back-to-back exchanges until one is narrow (the first wakes a master context that slept since the last check; each
-/// retried wide exchange is counted), all within one <see cref="ExchangeTimeoutMilliseconds"/> in total: the narrow one,
-/// or else the last one answered, is the check. A narrow inconsistent reading moves
-/// the correction toward the bracket midpoint. Within <see cref="RederiveThresholdNanoseconds"/> it slews by at most
+/// back-to-back exchanges until one is as narrow as the installed uncertainty (the first wakes a master context that slept since
+/// the last check; each retried exchange is counted), all within one <see cref="ExchangeTimeoutMilliseconds"/> in total: the
+/// narrowest is the check. A reading outside its bracket by more than the uncertainty proves an error of at least the excess.
+/// Within <see cref="RederiveThresholdNanoseconds"/> the correction slews by at most
 /// <see cref="SlewStepNanoseconds"/> per check under the same epoch, which requester mappings absorb inside their 500 ppm
-/// drift budget; beyond it the correction steps to the midpoint under a new epoch and every requester mapping recalibrates
-/// (counted telemetry). Unanswered and inconclusive checks are counted and never stop anything.</item>
+/// drift budget; beyond it the correction steps to the bracket midpoint under a new epoch, with that exchange's uncertainty, and
+/// every requester mapping recalibrates (counted telemetry). Unanswered and inconclusive checks are counted and never stop
+/// anything.</item>
 /// </list>
 /// </summary>
 public sealed class WorkshopClockDerivation : IClockDerivation
 {
     public IWorkshopDiagnostics Diagnostics { get; }
     public WorkshopClockDerivation(IWorkshopDiagnostics? diagnostics = null) => Diagnostics = diagnostics ?? new WorkshopDiagnostics();
-    /// <summary>The share of the declared 100 us timestamp uncertainty that the native clock's 84.1255 us conservative
-    /// error leaves, rounded down.</summary>
+    /// <summary>The error of one comparison of two native readings: the share of the declared 100 us timestamp uncertainty that
+    /// the native clock's 84.1255 us conservative error leaves, rounded down.</summary>
     public const long BoundNanoseconds = 15_800;
-    public const long MaximumBracketNanoseconds = 2 * BoundNanoseconds;
-    public const int StartupExchanges = 16;
     public const int ExchangeTimeoutMilliseconds = 2;
+    /// <summary>The widest exchange that is evidence: as long as an asker waits for its answer.</summary>
+    public const long MaximumBracketNanoseconds = ExchangeTimeoutMilliseconds * 1_000_000L;
+    /// <summary>The largest <see cref="Uncertainty"/>: that of the widest exchange.</summary>
+    public const long MaximumUncertaintyNanoseconds = MaximumBracketNanoseconds / 2 + BoundNanoseconds;
+    /// <summary>Exchanges a start takes. Several times the number that must agree, so that a few slow ones between them do not
+    /// decide how wide the clock is for the whole session.</summary>
+    public const int StartupExchanges = 64;
+    public const int StartupAgreement = 16;
     public const int CheckIntervalMilliseconds = 100;
     /// <summary>Exchanges one running check may take until one is narrow; together they block for at most one
     /// <see cref="ExchangeTimeoutMilliseconds"/>.</summary>
     public const int CheckExchangeLimit = 4;
     /// <summary>5 us per 100 ms check is 50 ppm, a tenth of the 500 ppm drift every requester mapping already budgets.</summary>
     public const long SlewStepNanoseconds = 5_000;
-    /// <summary>The declared 100 us timestamp uncertainty: a larger error is re-derived, not slewed.</summary>
+    /// <summary>The declared 100 us timestamp uncertainty: a larger proven error is re-derived, not slewed.</summary>
     public const long RederiveThresholdNanoseconds = 100_000;
     /// <summary>The declared 100 us timestamp uncertainty: a startup offset beyond it is still derived and applied, and is
     /// recorded as a wide offset (<see cref="WideStartupOffsets"/>).</summary>
@@ -52,17 +63,20 @@ public sealed class WorkshopClockDerivation : IClockDerivation
 
     private long? _pending;
     private bool _pendingRederives;
-    // Startup: the corrections every narrow exchange so far admits, [before - master - bound, after - master + bound]
+    // Startup: the corrections the narrowest agreeing exchanges admit, [before - master - bound, after - master + bound]
     // intersected over the exchanges.
     private (long Lower, long Upper)? _admitted;
-    private readonly List<(long Lower, long Upper)> _narrow = new(16);
-    /// <summary>Narrow startup exchanges the qualifying correction may set aside as outliers (one jittered sample must not
+    private readonly List<(long Lower, long Upper)> _narrowest = new(StartupAgreement + StartupOutlierLimit + 1);
+    /// <summary>Exchanges the qualifying correction may set aside as outliers among the narrowest (one jittered sample must not
     /// refuse the session; a master that is no stable offset of the Simulation clock still does).</summary>
     public const int StartupOutlierLimit = 4;
     public int StartupOutliers { get; private set; }
     private ClockDerivationOutcome _last = ClockDerivationOutcome.Consistent;
     public ClockDerivationEpoch Epoch { get; private set; }
     public long Correction { get; private set; }
+    /// <summary>How far the correction may be off, in nanoseconds: the installed one, or the one that awaits installation.</summary>
+    public long Uncertainty { get; private set; }
+    /// <summary>Startup exchanges taken as evidence so far.</summary>
     public int Qualified { get; private set; }
     public int StartupAttempts { get; private set; }
     public int StartupInconclusive { get; private set; }
@@ -75,22 +89,20 @@ public sealed class WorkshopClockDerivation : IClockDerivation
     public ulong CheckRetries { get; private set; }
     public bool IsQualified => Qualified == StartupExchanges;
 
-    private static void Validate(ClockDerivationExchange exchange)
+    public static void Validate(ClockDerivationExchange exchange)
     {
         if (exchange.Before < 0 || exchange.Master < 0 || exchange.After < exchange.Before)
             throw new ArgumentException($"Invalid clock derivation exchange {exchange}.");
     }
 
-    public static bool IsNarrow(ClockDerivationExchange exchange)
-    {
-        Validate(exchange);
-        return exchange.After - exchange.Before <= MaximumBracketNanoseconds;
-    }
+    private static bool IsConclusive(ClockDerivationExchange exchange) => exchange.After - exchange.Before <= MaximumBracketNanoseconds;
 
-    public static bool IsConsistent(ClockDerivationExchange exchange)
+    /// <summary>Whether a running check's exchange shows an error as small as the installed uncertainty can hide; a wider one
+    /// is retried while the check has time.</summary>
+    public bool IsNarrow(ClockDerivationExchange exchange)
     {
         Validate(exchange);
-        return (Int128)exchange.Master >= (Int128)exchange.Before - BoundNanoseconds && (Int128)exchange.Master <= (Int128)exchange.After + BoundNanoseconds;
+        return exchange.After - exchange.Before <= 2 * Uncertainty;
     }
 
     private void RequireEpoch(ClockDerivationExchange exchange)
@@ -100,46 +112,42 @@ public sealed class WorkshopClockDerivation : IClockDerivation
             throw new InvalidOperationException($"Clock derivation exchange epoch {exchange.Epoch.Value} is not the installed epoch {Epoch.Value}.");
     }
 
-    private void StartupAttempt()
-    {
-        if (IsQualified) throw new InvalidOperationException("The clock derivation is already qualified.");
-        StartupAttempts++;
-    }
-
     /// <summary>
-    /// One startup exchange. A wide one is retried. Each narrow one admits the corrections that place its master reading
-    /// within the bound of its bracket; the startup correction is the centre of what all of them admit. The contexts'
-    /// isolated time origins differ by a constant of a few tens of microseconds in Chrome (measured −27.5 to +7.6 µs), so
-    /// the offset is derived, not assumed zero. Narrow exchanges that admit no common correction beyond the outlier
-    /// allowance (the master is not a stable offset of the Simulation clock) refuse the session; an offset beyond
-    /// <see cref="WideStartupOffsetNanoseconds"/> is applied and recorded. The qualified correction awaits installation
+    /// One startup exchange. Each admits the corrections that place its master reading within the bound of its bracket; the
+    /// startup correction is the centre of what the narrowest agreeing ones admit, and half of that range is its uncertainty.
+    /// The contexts' isolated time origins differ by a constant of a few tens of microseconds in Chrome (measured −27.5 to
+    /// +7.6 µs), so the offset is derived, not assumed zero. The qualified correction awaits installation
     /// in the ring (<see cref="StartupCorrection"/>, then <see cref="Adopt"/> under the initial epoch) before any check.
     /// </summary>
     public ClockDerivationOutcome Qualify(ClockDerivationExchange exchange)
     {
         RequireEpoch(exchange);
-        var narrow = IsNarrow(exchange);
+        if (IsQualified) throw new InvalidOperationException("The clock derivation is already qualified.");
+        Validate(exchange);
         // Validate the entire interval before attempts, retained evidence or counters change.
         var candidate = (Lower: checked((long)((Int128)exchange.Before - exchange.Master - BoundNanoseconds)),
             Upper: checked((long)((Int128)exchange.After - exchange.Master + BoundNanoseconds)));
-        if (!narrow) { StartupAttempt(); StartupInconclusive++; return ClockDerivationOutcome.Inconclusive; }
-        var (covered, lower, upper) = MostAdmitted(candidate);
-        var outliers = _narrow.Count + 1 - covered;
-        if (outliers > StartupOutlierLimit)
-            throw new InvalidOperationException("Clock master derivation is not a stable offset within the nanosecond bound.");
-        var correction = checked((long)(((Int128)lower + upper) / 2));
-        _narrow.EnsureCapacity(_narrow.Count + 1);
-        StartupAttempt();
-        _narrow.Add(candidate);
-        Qualified = Math.Min(covered, StartupExchanges);
-        StartupOutliers = outliers;
-        _admitted = (lower, upper);
-        if (!IsQualified) return ClockDerivationOutcome.Consistent;
-        _pending = correction; _pendingRederives = false;
+        StartupAttempts++;
+        if (!IsConclusive(exchange)) { StartupInconclusive++; return ClockDerivationOutcome.Inconclusive; }
+        KeepNarrowest(candidate);
+        if (Qualified + 1 == StartupExchanges)
+        {
+            var (covered, lower, upper) = MostAdmitted();
+            if (covered < StartupAgreement)
+                throw new InvalidOperationException("Clock master derivation is not a stable offset within the nanosecond bound.");
+            StartupOutliers = _narrowest.Count - covered;
+            _admitted = (lower, upper);
+            _pending = checked((long)(((Int128)lower + upper) / 2)); _pendingRederives = false;
+            Uncertainty = Math.Max(BoundNanoseconds, HalfRoundedUp(upper - lower));
+        }
+        Qualified++;
+        if (_pending is not { } correction) return ClockDerivationOutcome.Consistent;
         if (Int128.Abs(correction) > WideStartupOffsetNanoseconds) RecordWideOffset(correction);
         Report(ClockDerivationReport.Startup, ClockDerivationOutcome.Consistent, exchange);
         return ClockDerivationOutcome.Consistent;
     }
+
+    private static long HalfRoundedUp(long width) => (width + 1) / 2;
 
     private void RecordWideOffset(long offset)
     {
@@ -148,18 +156,23 @@ public sealed class WorkshopClockDerivation : IClockDerivation
             _admitted!.Value.Upper, WideStartupOffsetNanoseconds, WideStartupOffsets));
     }
 
-    private (int Covered, long Lower, long Upper) MostAdmitted((long Lower, long Upper) candidate)
+    private void KeepNarrowest((long Lower, long Upper) candidate)
     {
-        // Every edge belongs to at least its own interval; no infinity sentinel is needed.
-        var best = (Covered: 0, Lower: candidate.Lower, Upper: candidate.Upper);
-        for (var edgeIndex = 0; edgeIndex <= _narrow.Count; edgeIndex++)
+        var wider = _narrowest.FindIndex(kept => kept.Upper - kept.Lower > candidate.Upper - candidate.Lower);
+        _narrowest.Insert(wider < 0 ? _narrowest.Count : wider, candidate);
+        if (_narrowest.Count > StartupAgreement + StartupOutlierLimit) _narrowest.RemoveAt(_narrowest.Count - 1);
+    }
+
+    /// <summary>The range of corrections that the most of the narrowest exchanges admit together, and how many those are.</summary>
+    private (int Covered, long Lower, long Upper) MostAdmitted()
+    {
+        var best = (Covered: 0, Lower: 0L, Upper: 0L);
+        foreach (var (edge, _) in _narrowest)
         {
-            var edge = edgeIndex == _narrow.Count ? candidate.Lower : _narrow[edgeIndex].Lower;
             var covered = 0;
             long lower = edge, upper = edge;
-            for (var i = 0; i <= _narrow.Count; i++)
+            foreach (var interval in _narrowest)
             {
-                var interval = i == _narrow.Count ? candidate : _narrow[i];
                 if (interval.Lower > edge || edge > interval.Upper) continue;
                 if (covered++ == 0) { lower = interval.Lower; upper = interval.Upper; }
                 else { lower = Math.Max(lower, interval.Lower); upper = Math.Min(upper, interval.Upper); }
@@ -182,33 +195,37 @@ public sealed class WorkshopClockDerivation : IClockDerivation
     }
 
     /// <summary>One running check. On Slewed or Rederived, <paramref name="correction"/> is the correction the master must
-    /// use from now on; the caller installs it in the ring (a new epoch exactly when Rederived) and calls
-    /// <see cref="Adopt"/> with the epoch it was installed under.</summary>
+    /// use from now on; the caller installs it in the ring with <see cref="Uncertainty"/> (a new epoch exactly when Rederived)
+    /// and calls <see cref="Adopt"/> with the epoch it was installed under.</summary>
     public ClockDerivationOutcome Check(ClockDerivationExchange exchange, out long correction)
     {
         if (!IsQualified) throw new InvalidOperationException("The clock derivation is not qualified.");
         RequireEpoch(exchange);
-        var narrow = IsNarrow(exchange);
+        Validate(exchange);
         correction = Correction;
-        if (!narrow)
+        if (!IsConclusive(exchange))
         {
             var nextChecks = checked(Checks + 1); var nextInconclusive = checked(Inconclusive + 1);
             Checks = nextChecks; Inconclusive = nextInconclusive;
             return Settle(ClockDerivationOutcome.Inconclusive, exchange);
         }
-        if (IsConsistent(exchange)) { Checks = checked(Checks + 1); return Settle(ClockDerivationOutcome.Consistent, exchange); }
-        var error = ((Int128)exchange.Before + exchange.After) / 2 - exchange.Master;
-        var target = checked((long)(Correction + error));
+        // The least error this exchange proves: how far the reading lies outside its bracket beyond the carried uncertainty.
+        var early = (Int128)exchange.Before - Uncertainty - exchange.Master;
+        var late = (Int128)exchange.Master - exchange.After - Uncertainty;
+        if (early <= 0 && late <= 0) { Checks = checked(Checks + 1); return Settle(ClockDerivationOutcome.Consistent, exchange); }
+        var error = early > 0 ? early : -late;
         var rederives = Int128.Abs(error) > RederiveThresholdNanoseconds;
         if (rederives && Epoch.Value == uint.MaxValue) throw new InvalidOperationException("Clock derivation epoch exhausted.");
-        correction = rederives ? target : checked((long)(Correction + Int128.Clamp(error, -SlewStepNanoseconds, SlewStepNanoseconds)));
+        correction = checked((long)(Correction + (rederives ? ((Int128)exchange.Before + exchange.After) / 2 - exchange.Master
+            : Int128.Clamp(error, -SlewStepNanoseconds, SlewStepNanoseconds))));
         var checks = checked(Checks + 1);
         if (rederives) _ = checked(Rederivations + 1); else _ = checked(Slews + 1);
         Checks = checks;
         _pendingRederives = rederives;
         _pending = correction;
-        if (_pendingRederives) Rederivations++; else Slews++;
-        return Settle(_pendingRederives ? ClockDerivationOutcome.Rederived : ClockDerivationOutcome.Slewed, exchange);
+        if (rederives) { Rederivations++; Uncertainty = HalfRoundedUp(exchange.After - exchange.Before) + BoundNanoseconds; }
+        else Slews++;
+        return Settle(rederives ? ClockDerivationOutcome.Rederived : ClockDerivationOutcome.Slewed, exchange);
     }
 
     public void Adopt(ClockDerivationEpoch epoch)

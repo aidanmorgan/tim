@@ -34,6 +34,7 @@ public interface IClockDerivation
     int StartupOutliers { get; }
     ClockDerivationEpoch Epoch { get; }
     long Correction { get; }
+    long Uncertainty { get; }
     int Qualified { get; }
     int StartupAttempts { get; }
     int StartupInconclusive { get; }
@@ -45,6 +46,7 @@ public interface IClockDerivation
     ulong Unanswered { get; }
     ulong CheckRetries { get; }
     bool IsQualified { get; }
+    bool IsNarrow(ClockDerivationExchange exchange);
     ClockDerivationOutcome Qualify(ClockDerivationExchange exchange);
     long StartupCorrection { get; }
     void QualificationMissed();
@@ -59,7 +61,6 @@ public interface IClockServices
     int ExchangeTimeoutMilliseconds { get; }
     int CheckIntervalMilliseconds { get; }
     int CheckExchangeLimit { get; }
-    bool IsNarrow(ClockDerivationExchange exchange);
     IClockMapping CreateMapping(WorkshopClockPeer peer, IWorkshopDiagnostics? diagnostics = null);
     void ValidateCaptureAtReceipt(IClockMapping clock, WorkshopClockStamp? stamp, MonotonicNanoseconds received);
     IClockDerivation CreateDerivation(IWorkshopDiagnostics? diagnostics = null);

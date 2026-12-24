@@ -30,11 +30,16 @@ baseline_revision: '05d73c1a (first publication of this fix, on origin/main)'
 | L12 | A clock worker that answers slowly after each pause still lets the game start, and one that fails is still heard | `workshop-clock-ring`, `workshop-observation` harnesses |
 | L13 | On a busy computer a check of the browser clock never holds the game up | `native-clock` harness |
 | L14 | A loaded game starts although the site never answers the question about its build | `workshop-bootstrap`, `workshop-isolation` harnesses; Chrome with a silent connection |
+| L15 | A device whose workers answer each other slowly starts and plays: no fixed narrow width is needed, and ordinary slow answers never start the calibration again | `WorkshopClockDerivationTests`; Chrome with a clock worker that answers late, and with a processor slowed six and twenty times |
+| L16 | On such a device time never runs backwards and the picture moves forward in every frame at 60 and 120 Hz | `WorkshopClockDerivationTests` |
+| L17 | A start that waits more than three seconds for its clocks says so and says that reloading does not help | `workshop-client-lifecycle`, `workshop-observation` harnesses; Chrome |
 
 **Files of two builds.** The live site showed this after `8be01611`: a player who had visited minutes before got "Failed to fetch" for the game's own files and an endless loading bar. The browser kept the old file list, with its checksums, for the ten minutes that Pages allows, and .NET fetched the new files. The design text says how one start now keeps to one build.
 
-**The two silent cases.** A worker caught in an endless loop while the game starts leaves the loading screen up. No browser reports it, and a time limit would refuse slow devices. So does a device that never completes one clock exchange within 31.6 µs. The design text says why that width is not raised.
+**The one silent case.** A worker caught in an endless loop while the game starts leaves the loading screen up. No browser reports it, and a time limit would refuse slow devices.
+
+**Clocks on a phone.** The owner's Android phone failed with "0 of 16 narrow consistent exchanges in 500 attempts (500 wider than 31600 ns, 0 unanswered)": waking a sleeping worker takes a phone longer than the 31.6 µs that the start required of every exchange. The width of an exchange is now measured and carried with each answer instead. [Clock width](../../docs/design/worker-transport-and-lifecycle.md#clock-width) has the rule and shows how its numbers depend on each other.
 
 **The page's own clock wait** in `BrowserWorkshopClient.Create` has no end either. A reply is unusable there for three reasons. It came late or its round trip was wide, which is slowness and passes. It disagrees with earlier replies, which starts the calibration again. Or it carries another identity, which only a defect in our own code can cause: one worker answers one page. A worker that stops ends the wait with its reason, because the loop checks for a failed transport on every turn.
 
-Proof follows the owner's instruction of 24 December 2026: "Be smart about the extent and amount of testing that is proportional to the type and complexity of the change that is being made". There is no full round: the solver, collision, wire format and substep order are untouched. Results are in the [run log](run-logs/spec-live-load-repair.md).
+Proof follows the owner's instruction of 24 December 2026: "Be smart about the extent and amount of testing that is proportional to the type and complexity of the change that is being made". There is no full round: the solver, collision and substep order are untouched, and the wire format changes only in the clock's own records. Results are in the [run log](run-logs/spec-live-load-repair.md).

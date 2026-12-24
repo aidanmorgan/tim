@@ -11,8 +11,8 @@ public static class WorkshopClockWire
 {
     public const int PeerBytes = 64;
     public const int ProbeBytes = 80;
-    /// <summary>The probe, the two master stamps and (Story 9.4b) the master derivation epoch they were taken under. A peer's
-    /// bytes 0..3 are zero padding (one bundle, one schema).</summary>
+    /// <summary>The probe, the two master stamps, the u32 master derivation epoch they were taken under (Story 9.4b) and how far
+    /// that derivation may be off in u32 nanoseconds. A peer's bytes 0..3 are zero padding (one bundle, one schema).</summary>
     public const int ReplyBytes = 104;
     public const int ReceiptBytes = 24;
 
@@ -75,17 +75,25 @@ public static class WorkshopClockWire
     }
 
     public static byte[] EncodeReply(ReadOnlySpan<byte> encodedProbe, WorkshopClockPeer peer,
-        MonotonicNanoseconds received, MonotonicNanoseconds sent, ClockDerivationEpoch derivation)
+        MonotonicNanoseconds received, MonotonicNanoseconds sent, ClockDerivationEpoch derivation, uint uncertainty)
     {
         DecodeProbe(encodedProbe, peer);
         received.Validate(); sent.Validate();
         if (received.Value < peer.MasterOrigin.Value || sent.Value < received.Value)
             throw new ArgumentException("Master reply predates its origin or reverses time.");
+        RequireUncertainty(uncertainty);
         var bytes = new byte[ReplyBytes]; encodedProbe.CopyTo(bytes);
         BinaryPrimitives.WriteInt64LittleEndian(bytes.AsSpan(80), received.Value);
         BinaryPrimitives.WriteInt64LittleEndian(bytes.AsSpan(88), sent.Value);
-        BinaryPrimitives.WriteUInt64LittleEndian(bytes.AsSpan(96), derivation.Value);
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(96), derivation.Value);
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(100), uncertainty);
         return bytes;
+    }
+
+    private static void RequireUncertainty(uint uncertainty)
+    {
+        if (uncertainty > WorkshopClockDerivation.MaximumUncertaintyNanoseconds)
+            throw new ArgumentException($"Clock reply derivation uncertainty {uncertainty} is out of range.");
     }
 
     public static ClockReply DecodeReply(ReadOnlySpan<byte> data, WorkshopClockPeer peer, MonotonicNanoseconds received)
@@ -96,9 +104,9 @@ public static class WorkshopClockWire
         var masterSent = new MonotonicNanoseconds(BinaryPrimitives.ReadInt64LittleEndian(data[88..]));
         if (masterReceived.Value < peer.MasterOrigin.Value || masterSent.Value < masterReceived.Value)
             throw new ArgumentException("Master reply predates its origin or reverses time.");
-        var derivation = BinaryPrimitives.ReadUInt64LittleEndian(data[96..]);
-        if (derivation > uint.MaxValue) throw new ArgumentException($"Clock reply derivation epoch {derivation} is out of range.");
-        return new(probe, masterReceived, masterSent, received, new((uint)derivation));
+        var uncertainty = BinaryPrimitives.ReadUInt32LittleEndian(data[100..]);
+        RequireUncertainty(uncertainty);
+        return new(probe, masterReceived, masterSent, received, new(BinaryPrimitives.ReadUInt32LittleEndian(data[96..]))) { DerivationUncertainty = uncertainty };
     }
 
     /// <summary>

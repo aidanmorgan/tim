@@ -1352,7 +1352,7 @@ public sealed class WorkerHostStartupTests
                 {
                     var sent = _nextProbe;
                     var probe = _probe(sent) ?? throw new InvalidOperationException("The native Animation clock probe is not due.");
-                    var reply = core.Codecs.Clocks.EncodeReply(probe, _peer!, sent, sent, new(1));
+                    var reply = core.Codecs.Clocks.EncodeReply(probe, _peer!, sent, sent, new(1), 0);
                     Qualified = _reply(reply, sent);
                     _nextProbe = new(checked(sent.Value + (Qualified ? core.Clocks.RefreshSpacing : core.Clocks.StartupSpacing)));
                 }

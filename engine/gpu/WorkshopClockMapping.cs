@@ -18,9 +18,16 @@ public sealed class WorkshopClockMapping : IClockMapping
     public const long RefreshSpacing = 250_000_000;
     public const long ProbeLifetime = 250_000_000;
     public const long MappingLifetime = 500_000_000;
-    public const long MaximumMappedWidth = 2_000_000;
-    public const long MaximumOffsetSpan = 502_550_000;
+    /// <summary>The widest interval a requester may map master time to. The picture is drawn at the lower end, so it is late by
+    /// at most this much and never early. <see cref="WorkshopPoseHistory.Capacity"/> poses at the fastest cadence, 240 Hz, reach
+    /// 25 ms back; the picture's own delay (<see cref="WorkshopPoseHistory.DelayNanoseconds"/>) takes 16.7 ms of them, and this
+    /// fits in the 8.3 ms that are left.</summary>
+    public const long MaximumMappedWidth = 8_000_000;
     public const int ProbeCapacity = 8;
+    /// <summary>What two retained intervals can span: two exchanges as long as a probe lives, each with the endpoint and the
+    /// derivation uncertainty of both its ends, and the 500 ppm drift of <see cref="ProbeCapacity"/> - 1 refreshes.</summary>
+    public const long MaximumOffsetSpan = 2 * (ProbeLifetime + 4 * (long)TimestampUncertainty.Maximum +
+        2 * WorkshopClockDerivation.MaximumUncertaintyNanoseconds) + 2 * (ProbeCapacity - 1) * (RefreshSpacing / 2_000);
     /// <summary>Eight 24-byte slots plus 88-byte aligned owner fields (the renewal lapse age added 8, Story 9.4b D23).</summary>
     public const int BookkeepingBytes = 280;
     public const long RecoveryLifetime = RefreshSpacing;
@@ -88,7 +95,9 @@ public sealed class WorkshopClockMapping : IClockMapping
 
     public ClockObservation Receive(ClockReply reply)
     {
-        ValidateNow(reply.RequesterReceived);
+        // The receipt is the moment the answer was seen. The requester may have read its clock since, before this turn delivers it.
+        reply.RequesterReceived.Validate();
+        if (State is ClockMappingState.Retired) throw new InvalidOperationException("Native browser clock retired.");
         RequireRecoveryTime(reply.RequesterReceived, reply);
         // Only the pending probe's own answer may say anything about the master derivation: classify first, so a stale or
         // foreign reply can neither move the epoch nor discard the calibration (Story 9.4b review, blind hunter 8).
@@ -190,7 +199,7 @@ public sealed class WorkshopClockMapping : IClockMapping
         bool expired, bool suspect, bool exhausted, bool stalledPastWidth, bool renewed, ClockInterval retained)
     {
         // All checked arithmetic and the entire replacement layout have passed before mutation.
-        _lastRequester = reply.RequesterReceived.Value;
+        _lastRequester = Math.Max(_lastRequester, reply.RequesterReceived.Value);
         if (Pending == reply.Probe) _flags &= ~ClockBookkeepingFlags.Pending;
         if (expired || suspect)
             Recalibrate(suspect ? outcome == ClockProbeOutcome.Disjoint ? ClockRecalibrationCause.Disjoint : ClockRecalibrationCause.ProfileRange
@@ -224,11 +233,14 @@ public sealed class WorkshopClockMapping : IClockMapping
         return ClockProbeOutcome.Accepted;
     }
 
+    /// <summary>The offsets one reply admits. Its endpoints carry their timestamp uncertainty, and the master's stamps also what
+    /// their derivation may be off by.</summary>
     public static ClockInterval Offset(ClockReply reply, TimestampUncertainty uncertainty)
     {
         uncertainty.Validate();
-        return new((Int128)reply.MasterSent.Value - reply.RequesterReceived.Value - 2 * uncertainty.Value,
-            (Int128)reply.MasterReceived.Value - reply.Probe.RequesterSent.Value + 2 * uncertainty.Value);
+        var error = 2 * (Int128)uncertainty.Value + reply.DerivationUncertainty;
+        return new((Int128)reply.MasterSent.Value - reply.RequesterReceived.Value - error,
+            (Int128)reply.MasterReceived.Value - reply.Probe.RequesterSent.Value + error);
     }
 
     public static ClockInterval Expand(ClockInterval interval, long elapsed)

@@ -37,7 +37,7 @@ async function clientHarness(loadRuntimes = true, failAnimationConstructor = fal
     // Every clock reply wait the client starts (the real ring's Atomics.waitAsync). A test awaits these waits themselves, not a
     // wall-clock pause: the client's own continuation is attached first, so once a wait has settled its reply was delivered
     // or dropped.
-    const replyWaits: Promise<Uint8Array | null>[] = [];
+    const replyWaits: ReturnType<typeof clockRing.requestReply>[] = [];
     const workerCreated = new Promise<void>(resolve => { resolveWorker = resolve; });
     const profile = new Float64Array([NativeClockProfile.IsolatedWitnessedPerformanceNow, 1, 1, 0, 0.001, 1, 1]);
     let isolationFailure: Error | undefined;
@@ -46,7 +46,12 @@ async function clientHarness(loadRuntimes = true, failAnimationConstructor = fal
         Uint8Array, Float64Array, DataView, URL, Map, Error, Array, Promise, Math,
         SharedArrayBuffer, BigInt64Array, Float32Array, Atomics,
         createClockRing: clockRing.createClockRing, attachClockRing: clockRing.attachClockRing,
-        requestReply: (...request: Parameters<typeof clockRing.requestReply>) => { const wait = clockRing.requestReply(...request); replyWaits.push(wait); return wait; },
+        // The harness clock moves only when a test moves it, so the short watch before the wait reads one that moves by itself.
+        requestReply: (clock: Parameters<typeof clockRing.requestReply>[0], role: WorkshopRuntimeRole, probe: Uint8Array) => {
+            let watched = 0;
+            const wait = clockRing.requestReply(clock, role, probe, () => milliseconds + (watched += 0.25));
+            replyWaits.push(wait); return wait;
+        },
         heartbeat: clockRing.heartbeat, EventRingCursor, eventDelivery,
         document: { baseURI: 'http://127.0.0.1:8060/', hidden: false },
         nativeNow: () => milliseconds,
@@ -232,6 +237,27 @@ test('the loading screen hears of the simulation files as they arrive, then of t
         { stage: LoadingStage.DownloadingSimulation, done: 7 }, { stage: LoadingStage.StartingWorkshop, done: undefined }]);
     h.api.dispose(1); await assert.rejects(h.creation);
 });
+// Defect: a device on which the clocks take long shows "Starting the workshop" without a reason, and the player reloads in vain.
+test('the loading screen says when the clocks take long to match, and that the start goes on once they do', async () => {
+    const h = await clientHarness();
+    const shown = () => h.stages.map(({ stage }) => stage).filter(stage => stage !== LoadingStage.DownloadingSimulation);
+    assert.deepEqual(shown(), [LoadingStage.StartingWorkshop]);
+    h.workers[0].onmessage({ data: { matchingClocks: true } }); // the Simulation's own clocks
+    assert.deepEqual(shown(), [LoadingStage.StartingWorkshop, LoadingStage.MatchingClocks]);
+    const id = await h.ready();
+    assert.equal(shown().at(-1), LoadingStage.StartingWorkshop);
+    h.clock(1000); h.publish(id); h.api.activate(id);
+    h.clock(3900); h.tick();
+    assert.equal(shown().at(-1), LoadingStage.StartingWorkshop, 'control: a start of ordinary length says nothing');
+    h.clock(4100); h.tick(); h.tick();
+    assert.equal(shown().at(-1), LoadingStage.MatchingClocks);
+    const sequence = new Uint8Array(8); sequence[0] = 1;
+    h.api.send(id, new Uint8Array(8), sequence, () => {}).catch(() => {});
+    h.clock(9000); h.tick();
+    assert.deepEqual(shown(), [LoadingStage.StartingWorkshop, LoadingStage.MatchingClocks, LoadingStage.StartingWorkshop,
+        LoadingStage.MatchingClocks, LoadingStage.StartingWorkshop]);
+    h.api.dispose(id);
+});
 test('a simulation that is silent while the game starts is not taken for hung', async () => {
     const h = await clientHarness(), id = await h.ready();
     h.clock(1000); h.publish(id); h.api.activate(id); h.hangSimulation();
@@ -297,7 +323,7 @@ test('a failed client detaches its clock ring', async () => {
     h.api.dispose(id);
 });
 /** Exactly one reply wait was pending, and it settled with the master's answer (not the 250 ms release, which is null). */
-function assertOneAnsweredWait(outcomes: PromiseSettledResult<Uint8Array | null>[], label: string) {
+function assertOneAnsweredWait(outcomes: PromiseSettledResult<clockRing.ClockAnswer | null>[], label: string) {
     assert.equal(outcomes.length, 1, `${label}: exactly one reply wait was pending`);
     assert.equal(outcomes[0].status, 'fulfilled', `${label}: the wait settled without error`);
     assert.notEqual(outcomes[0].value, null, `${label}: the master answered it`);

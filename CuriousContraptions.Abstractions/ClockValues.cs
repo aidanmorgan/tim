@@ -54,7 +54,11 @@ public readonly record struct ClockProbe(RuntimeSessionId Session, ClockGenerati
 /// <summary>The epoch of the master context's derivation correction; every clock reply carries the epoch it was stamped under.</summary>
 public readonly record struct ClockDerivationEpoch(uint Value);
 public readonly record struct ClockReply(ClockProbe Probe, MonotonicNanoseconds MasterReceived,
-    MonotonicNanoseconds MasterSent, MonotonicNanoseconds RequesterReceived, ClockDerivationEpoch Derivation);
+    MonotonicNanoseconds MasterSent, MonotonicNanoseconds RequesterReceived, ClockDerivationEpoch Derivation)
+{
+    /// <summary>How far the master's derived stamps may be off, in nanoseconds; zero for stamps of the master clock itself.</summary>
+    public uint DerivationUncertainty { get; init; }
+}
 public readonly record struct ClockInterval(Int128 Lower, Int128 Upper)
 {
     public long Midpoint => checked((long)(((Int128)Lower + Upper) / 2));

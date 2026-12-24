@@ -37,6 +37,8 @@ const STAGE_WORDS: Readonly<Record<LoadingStage, string>> = {
     [LoadingStage.UnpackingParts]: 'Unpacking the parts',
     [LoadingStage.DownloadingSimulation]: 'Downloading the simulation',
     [LoadingStage.StartingWorkshop]: 'Starting the workshop',
+    [LoadingStage.MatchingClocks]: 'Matching the clocks of the game\'s parts. This device is busy and answers slowly. The game goes on as soon as they agree; '
+        + 'reloading the page does not help',
     [LoadingStage.NewBuild]: 'A new version of the game has been published: loading it'
 };
 /** The site can serve files of two builds for some minutes after a deployment. That is not a fault: the player loads the page again. */
@@ -52,7 +54,7 @@ class NewBuildArriving extends Error {
 const FILE_FAILURE = /\b(TypeError|SyntaxError|CompileError|LinkError|BootstrapFailure)\b|failed (to load|loading)|download '/i;
 // Information only: nothing stops when this line appears.
 const SLOW_START_MILLISECONDS = 20000;
-const SLOW_START_WORDS = 'This can take a few minutes on a slow connection. You can leave this page open.';
+const SLOW_START_WORDS = 'This can take a few minutes on a slow connection or a busy device. You can leave this page open.';
 const GODOT_CONFIG: EngineConfiguration = {
     'args': [],
     'canvasResizePolicy': 2,

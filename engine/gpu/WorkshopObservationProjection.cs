@@ -374,6 +374,7 @@ internal static class WorkshopObservationProjection
         value.SetProperty("masterSent", Exact(source.MasterSent.Value));
         value.SetProperty("received", Exact(source.RequesterReceived.Value));
         value.SetProperty("derivation", source.Derivation.Value);
+        value.SetProperty("derivationUncertainty", source.DerivationUncertainty);
         using var probe = Probe<T>(source.Probe); value.SetProperty("probe", probe);
         return value;
     }

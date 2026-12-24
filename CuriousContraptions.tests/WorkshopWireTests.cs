@@ -70,11 +70,11 @@ public sealed class WorkshopWireTests
         Assert.Equal(trigger == FaultTrigger.ElapsedService, record.Reply is null);
         Assert.Equal(trigger == FaultTrigger.ProbeLimitReply, record.Pending is null);
         const long origin = 9_007_199_254_740_993;
-        Assert.Equal(origin + 321_295_000, record.RecoveryStarted.Value);
+        Assert.Equal(origin + 320_000_000 + TooWideToRefresh, record.RecoveryStarted.Value);
         Assert.Equal(trigger == FaultTrigger.ProbeLimitReply ? 8 : 1, record.RecoverySends);
         var slot = Assert.Single(record.Slots, value => value.Sequence.Value == (trigger == FaultTrigger.ProbeLimitReply ? 17UL : 9UL));
-        Assert.Equal(origin + (trigger == FaultTrigger.ProbeLimitReply ? 401_295_000 : 321_295_000), slot.Receipt.Value);
-        Assert.Equal(new ClockInterval(48505000, 50200000), slot.Interval);
+        Assert.Equal(origin + (trigger == FaultTrigger.ProbeLimitReply ? 400_000_000 : 320_000_000) + TooWideToRefresh, slot.Receipt.Value);
+        Assert.Equal(new ClockInterval(42_505_000, 50_200_000), slot.Interval);
         if (trigger != FaultTrigger.ElapsedService)
         {
             var reply = record.Reply!.Value;
@@ -107,6 +107,9 @@ public sealed class WorkshopWireTests
         Assert.IsType<ClockRecalibrationDiagnostic>(Assert.Single(diagnostics.Snapshot()));
     }
 
+    /// <summary>A round trip that the mapping admits, but that would grow past its widest mapping before the next refresh.</summary>
+    private const long TooWideToRefresh = 7_295_000;
+
     private static (WorkshopClockMapping Clock, Action Lapse, long Now) RecoveryFaultScenario(
         WorkshopRuntimeRole role, FaultTrigger trigger, WorkshopDiagnostics? diagnostics = null)
     {
@@ -121,18 +124,18 @@ public sealed class WorkshopWireTests
                 new(sent + 50_000_000), new(sent + 50_000_000), new(sent + roundtrip), Derived)).Outcome);
         }
         for (var i = 0; i < 8; i++) Probe(i * 10_000_000);
-        Probe(320_000_000, 1_295_000);
+        Probe(320_000_000, TooWideToRefresh);
         Assert.Equal(ClockMappingState.Recovering, clock.State);
         if (trigger == FaultTrigger.ProbeLimitReply)
         {
-            for (var i = 0; i < 7; i++) Probe(330_000_000 + i * 10_000_000, 1_295_000);
+            for (var i = 0; i < 7; i++) Probe(330_000_000 + i * 10_000_000, TooWideToRefresh);
             var probe = clock.BeginProbe(new(origin + 400_000_000))!.Value;
-            var now = origin + 401_295_000;
+            var now = origin + 400_000_000 + TooWideToRefresh;
             return (clock, () => clock.Receive(new(probe, new(origin + 450_000_000),
                 new(origin + 450_000_000), new(now), Derived)), now);
         }
         var pending = clock.BeginProbe(new(origin + 330_000_000))!.Value;
-        var expired = origin + 321_295_000 + WorkshopClockMapping.RecoveryLifetime + 1;
+        var expired = origin + 320_000_000 + TooWideToRefresh + WorkshopClockMapping.RecoveryLifetime + 1;
         return (clock, trigger == FaultTrigger.ElapsedService
             ? () => clock.Observe(new(expired))
             : () => clock.Receive(new(pending, new(origin + 380_000_000),
@@ -196,8 +199,8 @@ public sealed class WorkshopWireTests
             var corrupt = (byte[])bytes.Clone(); corrupt[offset] ^= 1;
             Assert.ThrowsAny<ArgumentException>(() => WorkshopClockWire.DecodeProbe(corrupt, peer));
         }
-        var reply = WorkshopClockWire.EncodeReply(bytes, peer, new(150_000_000), new(150_000_000), new(7));
-        Assert.Throws<ArgumentException>(() => WorkshopClockWire.EncodeReply(bytes, peer, new(49_999_999), new(50_000_000), new(7)));
+        var reply = WorkshopClockWire.EncodeReply(bytes, peer, new(150_000_000), new(150_000_000), new(7), 315_800);
+        Assert.Throws<ArgumentException>(() => WorkshopClockWire.EncodeReply(bytes, peer, new(49_999_999), new(50_000_000), new(7), 0));
         var preOrigin = (byte[])reply.Clone();
         BinaryPrimitives.WriteInt64LittleEndian(preOrigin.AsSpan(80), 49_999_999);
         Assert.Throws<ArgumentException>(() => WorkshopClockWire.DecodeReply(preOrigin, peer, new(100_000_000)));
@@ -210,7 +213,7 @@ public sealed class WorkshopWireTests
             mapping.Receive(WorkshopClockWire.DecodeReply(reply, peer, new(100_000_000))).Outcome);
         Assert.Equal(1, mapping.ValidProbeCount);
         Assert.Equal(104, reply.Length);
-        Assert.Equal(new ClockReply(probe, new(150_000_000), new(150_000_000), new(100_000_000), new(7)),
+        Assert.Equal(new ClockReply(probe, new(150_000_000), new(150_000_000), new(100_000_000), new(7)) { DerivationUncertainty = 315_800 },
             WorkshopClockWire.DecodeReply(reply, peer, new(100_000_000)));
         Assert.Throws<ArgumentException>(() => WorkshopClockWire.DecodePeer(new byte[40]));
         var oldVersion = WorkshopClockWire.EncodePeer(peer);
@@ -638,14 +641,14 @@ public sealed class WorkshopWireTests
             }
             else history.Commit(history.Prepare(response, mapped, clock.DisplayEpoch));
         }
-        Admit(0, 317_000_000, PresentationBoundary.Run);
-        Assert.True(history.TryPresent(new(317_000_000), new(367_000_000), clock, out _));
+        Admit(0, 319_000_000, PresentationBoundary.Run);
+        Assert.True(history.TryPresent(new(319_000_000), new(369_000_000), clock, out _));
         var epoch = clock.DisplayEpoch;
-        Probe(320_000_000, 1_295_000);
+        Probe(320_000_000, TooWideToRefresh);
         Assert.Equal(ClockMappingState.Recovering, clock.State);
-        Admit(1, 325_000_000, PresentationBoundary.Continuous);
-        Admit(2, 333_000_000, PresentationBoundary.Continuous);
-        Assert.True(history.TryPresent(new(347_000_000), new(397_000_000), clock, out var presented));
+        Admit(1, 328_000_000, PresentationBoundary.Continuous);
+        Admit(2, 336_000_000, PresentationBoundary.Continuous);
+        Assert.True(history.TryPresent(new(351_000_000), new(401_000_000), clock, out var presented));
         Assert.Equal(PresentationQuality.Interpolated, presented.Quality);
         Assert.Equal(1UL, presented.Evidence.Before!.Value.Tick.Value);
         Assert.Equal(2UL, presented.Evidence.After!.Value.Tick.Value);
