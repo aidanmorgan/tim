@@ -95,8 +95,8 @@ Each kind of connection has its own shape, colour and strand, so that colour is 
 
 - A filled mark gives, an open one (cream `#fff8e9` with a rim of the kind's colour) takes. Both ends of a rope are filled.
 - Every mark and strand has a navy `#293954` edge, so that it is clear on the pale bench and on the sky.
-- A mark is `28` layout units wide and is pressed within `24` units of its middle. It is drawn over everything. The points of a selected part stand just outside its outline, each with a thin navy line to its socket ([rule 1](player-experience.md#points)). While a strand is in hand, another part that fits has one mark on itself, at its middle ([rule 2](player-experience.md#drawing)). A lit mark stands in a ring of the selection colour `#efffbd` with a navy edge. A mark that only says something is missing is `20` units wide.
-- Names stand on the panel fill with `14 px` text, at least `28` units clear of a finger. A refusal has a coral edge.
+- A mark is at most `28` layout units wide (the square of power `24`) and is pressed within `24` units of its middle. It is drawn over everything. The points of a selected part stand just outside its outline, each with a thin navy line to its socket ([rule 1](player-experience.md#points)). While a strand is in hand, another part that fits has one mark on itself, at its middle ([rule 2](player-experience.md#drawing)). A lit mark stands in a ring of the selection colour `#efffbd` with a navy edge. A mark that only says something is missing is `20` units wide.
+- Names stand in an opaque box of the panel fill, so that they can be read over any part, with `14 px` text. Words at the finger stand at least `28` units clear of it and take more lines where the page is too narrow for one. A refusal has a coral edge.
 - Nothing pulses or flows along a strand.
 
 <a id="dynamic-part-discovery-and-catalog-palette"></a>

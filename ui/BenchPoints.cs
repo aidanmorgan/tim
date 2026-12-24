@@ -34,8 +34,8 @@ internal readonly record struct SocketView(Vector2 Socket, Vector2 Name);
 internal readonly record struct StandingPoint(int Socket, Vector2 At, Rect2 Name);
 
 /// <summary>How the sockets of one part are shown: as points with their names, or in a list that stands for all of them and scrolls where
-/// it is lower than its rows.</summary>
-internal readonly record struct PointLayout(Vector2? Middle, ImmutableArray<StandingPoint> Points, Rect2? List);
+/// it is lower than its rows. <paramref name="Looks"/> counts the places that were looked at.</summary>
+internal readonly record struct PointLayout(Vector2? Middle, ImmutableArray<StandingPoint> Points, Rect2? List, int Looks);
 
 internal enum BenchTarget { Bench, Part, Point }
 
@@ -85,10 +85,11 @@ internal static class BenchPoints
     public static PointLayout Place(BenchPage page, float low, BenchShape part, ReadOnlySpan<SocketView> sockets,
         ReadOnlySpan<Vector2> others, ReadOnlySpan<Vector2> standing, PointLayout? shown = null)
     {
-        var points = Stand(page, part, sockets, others, standing, shown);
+        var looks = 0;
+        var points = Stand(page, part, sockets, others, standing, shown, ref looks);
         return points.Length == sockets.Length
-            ? new(part.Middle, points, null)
-            : new(part.Middle, [], ListPlace(page, low, sockets.Length, part.Middle, standing));
+            ? new(part.Middle, points, null, looks)
+            : new(part.Middle, [], ListPlace(page, low, sockets.Length, part.Middle, standing, ref looks), looks);
     }
 
     /// <summary>How they are shown while the view moves: in the same form. A list keeps its place; a point without room is left out
@@ -96,9 +97,10 @@ internal static class BenchPoints
     public static PointLayout Follow(BenchPage page, BenchShape part, ReadOnlySpan<SocketView> sockets,
         ReadOnlySpan<Vector2> others, ReadOnlySpan<Vector2> standing, PointLayout shown)
     {
+        var looks = 0;
         return shown.List.HasValue
-            ? shown with { Middle = part.Middle }
-            : new(part.Middle, Stand(page, part, sockets, others, standing, shown), null);
+            ? shown with { Middle = part.Middle, Looks = 0 }
+            : new(part.Middle, Stand(page, part, sockets, others, standing, shown, ref looks), null, looks);
     }
 
     /// <summary>What a press takes: the nearest shown point within reach, else the nearest middle within reach, else the first part under
@@ -136,7 +138,7 @@ internal static class BenchPoints
     /// <summary>The points that find room, each with its name. The sockets choose one after the other the cheapest place that is left for
     /// both, and none chooses twice, so the work grows with their number.</summary>
     private static ImmutableArray<StandingPoint> Stand(BenchPage page, BenchShape part, ReadOnlySpan<SocketView> sockets,
-        ReadOnlySpan<Vector2> others, ReadOnlySpan<Vector2> standing, PointLayout? shown)
+        ReadOnlySpan<Vector2> others, ReadOnlySpan<Vector2> standing, PointLayout? shown, ref int looks)
     {
         if (part.Middle is not { } middle) return [];
         var free = FreePlaces(page, part.Outline, middle, others, standing);
@@ -152,6 +154,7 @@ internal static class BenchPoints
             (StandingPoint? best, var least) = (null, float.PositiveInfinity);
             foreach (var place in free)
             {
+                looks++;
                 var cost = place.Cost + Mathf.RadToDeg(Mathf.Abs(Mathf.AngleDifference(wanted, place.Direction)));
                 if (settled is { } kept && Mathf.Abs(Mathf.AngleDifference(kept, place.Direction)) < Mathf.Pi / Directions) cost -= Settled;
                 if (cost >= least || Crowded(place.At, points) || Overlaps(taken, Mark(place.At))) continue;
@@ -230,36 +233,44 @@ internal static class BenchPoints
     /// <summary>The highest list, and then the lowest place for it, that covers neither the part's middle nor a standing point. Where no
     /// place is clear it is one row high, to cover little: standing points, and where the panels leave no room a panel. It never covers
     /// the middle: it is less than half as wide as the page, so one side is always clear of it.</summary>
-    private static Rect2 ListPlace(BenchPage page, float low, int count, Vector2? middle, ReadOnlySpan<Vector2> standing)
+    private static Rect2 ListPlace(BenchPage page, float low, int count, Vector2? middle, ReadOnlySpan<Vector2> standing, ref int looks)
     {
         var width = Mathf.Min(ListWidth, page.Size.X / 2 - Gap - MarkReach);
         var room = Mathf.Max(RowHeight, low - Gap - UnderTopRow);
-        var lefts = page.Panels.Select(panel => panel.End.X + Gap).Append(Gap).Append(page.Size.X - Gap - width)
-            .OrderByDescending(left => middle is { } part ? Mathf.Abs(left + width / 2 - part.X) : -left).ToArray();
-        var farther = middle is { } shown && shown.X < page.Size.X / 2 ? page.Size.X - Gap - width : Gap;
-        return Clear(Mathf.Clamp((int)(room / RowHeight), 1, count), standing) ?? Clear(1, []) ??
+        Vector2[] part = middle is { } shown ? [shown] : [];
+        var farther = middle is { } at && at.X < page.Size.X / 2 ? page.Size.X - Gap - width : Gap;
+        return ClearPlace(page, low, width, Mathf.Clamp((int)(room / RowHeight), 1, count), [.. part, .. standing], middle, ref looks) ??
+            ClearPlace(page, low, width, 1, part, middle, ref looks) ??
             new(farther, Mathf.Max(0, low - Gap - RowHeight), width, RowHeight);
-
-        Rect2? Clear(int most, ReadOnlySpan<Vector2> points)
-        {
-            for (var rows = most; rows > 0; rows--)
-                for (var top = low - Gap - rows * RowHeight; top >= UnderTopRow; top -= Gap)
-                    foreach (var left in lefts)
-                    {
-                        var list = new Rect2(left, top, width, rows * RowHeight);
-                        if (page.IsFree(list) && !Covers(list, middle, points)) return list;
-                    }
-            return null;
-        }
     }
 
-    private static bool Covers(Rect2 list, Vector2? middle, ReadOnlySpan<Vector2> standing)
+    /// <summary>The highest list, and then the lowest place for it, that is clear of all these points; of two sides the one farther from the
+    /// part. A clear list can be moved down, and to one side, until something stops it. So if any place is clear, one is that touches a
+    /// panel, a point or the edge of its room on both axes, and no other place is looked at. Room to a panel is kept where there is any.</summary>
+    private static Rect2? ClearPlace(BenchPage page, float low, float width, int most, Vector2[] points, Vector2? middle, ref int looks)
     {
-        // A little less than a mark, because the list on the other half of the page stands exactly that far away.
-        var clear = list.Grow(MarkReach - .5f);
-        if (middle is { } part && clear.HasPoint(part)) return true;
-        foreach (var at in standing) if (clear.HasPoint(at)) return true;
-        return false;
+        for (var rows = most; rows > 0; rows--)
+            foreach (var gap in (ReadOnlySpan<float>)[Gap, 0])
+            {
+                var size = new Vector2(width, rows * RowHeight);
+                var lowest = low - gap - size.Y;
+                var lefts = page.Panels.SelectMany(panel => new[] { panel.End.X + gap, panel.Position.X - gap - width })
+                    .Concat(points.SelectMany(at => new[] { at.X + MarkReach, at.X - MarkReach - width })).Append(gap).Append(page.Size.X - gap - width)
+                    .Distinct().OrderByDescending(left => middle is { } part ? Mathf.Abs(left + width / 2 - part.X) : -left).ToArray();
+                var tops = page.Panels.Select(panel => panel.Position.Y - gap - size.Y).Concat(points.Select(at => at.Y - MarkReach - size.Y))
+                    .Append(lowest).Where(top => top >= UnderTopRow && top <= lowest).Distinct().OrderDescending().ToArray();
+                foreach (var top in tops)
+                    foreach (var left in lefts)
+                    {
+                        looks++;
+                        var list = new Rect2(new(left, top), size);
+                        // Rounding must not lose a place that touches: a little less than the gap, and than a mark.
+                        if (!page.IsFree(list.Grow(gap * .9f))) continue;
+                        var clear = list.Grow(MarkReach - .5f);
+                        if (!points.Any(clear.HasPoint)) return list;
+                    }
+            }
+        return null;
     }
 
     private static Vector2 Centroid(ImmutableArray<Vector2> outline)

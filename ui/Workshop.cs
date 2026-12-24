@@ -837,9 +837,10 @@ public partial class Workshop : Node3D
             try
             {
                 var cancelled = await World.CancelPendingWorkshop();
-                if (!_workshopUiRemoved && cancelled.Applicable) _status.Text = WorkshopRejectionWords.OfCancel(cancelled.Result);
+                // Once the request itself is answered, its answer stays.
+                if (!_workshopUiRemoved && _gpuPending && cancelled.Applicable) _status.Text = WorkshopRejectionWords.OfCancel(cancelled.Result);
             }
-            catch (Exception error) { var failure = WorkshopUiFailure.Report(error, Diagnostics); if (!_workshopUiRemoved) _status.Text = failure; }
+            catch (Exception error) { var failure = WorkshopUiFailure.Report(error, Diagnostics); if (!_workshopUiRemoved && _gpuPending) _status.Text = failure; }
             finally { _cancelPending = false; }
             return;
         }
@@ -917,14 +918,14 @@ public partial class Workshop : Node3D
         }
         if (transport == WorkshopTransportState.TimedOut)
         {
-            ShowWaiting(transport, "OPERATION TIMED OUT",World.HasPendingCommand
+            ShowWaiting(transport, "OPERATION TIMED OUT", World.HasPendingCommand
                 ? "Reset requests Cancel for the original pending operation. Timeout does not imply rollback."
                 : "The GPU candidate is still pending. Reset requests recovery; reload the page if it cannot complete.");
             return;
         }
         if (transport == WorkshopTransportState.Backpressure)
         {
-            ShowWaiting(transport, "WAITING FOR WORKER","Reliable response exceeded 50 ms; simulation stops if unresolved for 500 ms.");
+            ShowWaiting(transport, "WAITING FOR WORKER", "Reliable response exceeded 50 ms; simulation stops if unresolved for 500 ms.");
             return;
         }
         // A physical read may supersede the original Run ACK before its await resumes.
@@ -938,11 +939,11 @@ public partial class Workshop : Node3D
         }
     }
 
-    /// <summary>Says once in each transport state what the page waits for, so that an answer written in the meantime can be read.</summary>
+    /// <summary>Says once in each transport state what the page waits for. An answer written in the meantime stays.</summary>
     private void ShowWaiting(WorkshopTransportState transport, string state, string words)
     {
         _state.Text = state;
-        if (_waiting?.Transport == transport) return;
+        if (_waiting is { } said && (said.Transport == transport || said.Words != _status.Text)) return;
         _waiting = (transport, words);
         _status.Text = words;
     }

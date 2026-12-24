@@ -21,6 +21,13 @@ public sealed class BenchDrawingTests(NativeSceneFixture godot)
         return picture.Paints;
     }
 
+    private static HandPicture InHand(Action<HandPicture> tell)
+    {
+        var hand = new HandPicture();
+        tell(hand);
+        return hand;
+    }
+
     /// <summary>Colour is never the only difference between two kinds. failure: a colour-blind player cannot tell power from rope.</summary>
     [Fact]
     public void EveryKindHasItsOwnWordColourShapeSymbolAndStrand()
@@ -87,18 +94,22 @@ public sealed class BenchDrawingTests(NativeSceneFixture godot)
     public void MarksLieOverStrandsAndTheNameAtTheFingerOverEverything()
     {
         var kind = ConnectionKinds.Of(WorkshopConnectionDomain.Electrical);
-        var paints = Drawn(picture =>
+        var picture = new BenchPicture();
+        picture.Point(kind, WorkshopPortDirection.Output, new(0, Here, new(120, 90, 60, 20)), Here + new Vector2(0, 40), "Power out", true);
+        var drawing = new BenchDrawing();
+        drawing.Hold(InHand(hand =>
         {
-            picture.AtFinger(new(0, 0, 80, 20), "Lamp: Power in", false);
-            picture.Point(kind, WorkshopPortDirection.Output, new(0, Here, new(120, 90, 60, 20)), Here + new Vector2(0, 40), "Power out", true);
-            picture.Strand(kind, Here, There);
-        });
-        var order = paints.ToList();
+            hand.AtFinger(new(0, 0, 80, 20), "Lamp: Power in", false);
+            hand.Strand(kind, Here, There);
+        }));
+        drawing.Paint(picture);
+        var order = drawing.Paints.ToList();
+        drawing.Free();
         var line = order.FindIndex(paint => paint is BenchLine { Line: var at } && at.Contains(Here + new Vector2(0, 40)));
         var strand = order.FindIndex(paint => paint is BenchLine { Line: var at } && at.Contains(There));
         var mark = order.FindIndex(paint => paint is BenchFill);
         var name = order.FindIndex(paint => paint is BenchWords { Words: "Power out" });
-        Assert.True(line >= 0 && line < strand && strand < mark && mark < name);
+        Assert.True(line >= 0 && line < mark && strand >= 0 && strand < mark && mark < name);
         Assert.Equal("Lamp: Power in", Assert.IsType<BenchWords>(order[^1]).Words);
     }
 
@@ -109,7 +120,7 @@ public sealed class BenchDrawingTests(NativeSceneFixture godot)
     public void AStrandRunsFromThePointToTheFinger(WorkshopConnectionDomain domain)
     {
         var kind = ConnectionKinds.Of(domain);
-        var lines = Drawn(picture => picture.Strand(kind, Here, There)).Cast<BenchLine>().ToArray();
+        var lines = InHand(hand => hand.Strand(kind, Here, There)).Strands.Cast<BenchLine>().ToArray();
         var strands = domain == WorkshopConnectionDomain.Mechanical ? 2 : 1;
         Assert.Equal(2 * strands, lines.Length);
         Assert.All(lines[..strands], edge => Assert.Equal(Navy, edge.Colour));
@@ -124,7 +135,84 @@ public sealed class BenchDrawingTests(NativeSceneFixture godot)
     [InlineData(false, "#293954")]
     [InlineData(true, "#de7058")]
     public void ARefusalStandsOut(bool refused, string edge) => Assert.Equal(new Color(edge), Assert.Single(
-        Drawn(picture => picture.AtFinger(new(0, 0, 80, 20), "This part takes something else.", refused)).OfType<BenchLine>()).Colour);
+        InHand(hand => hand.AtFinger(new(0, 0, 80, 20), "This part takes something else.", refused)).Words.OfType<BenchLine>()).Colour);
+
+    /// <summary>A name without words draws no empty box.</summary>
+    [Fact]
+    public void AnEmptyNameDrawsNothing()
+    {
+        Assert.Empty(InHand(hand => hand.AtFinger(new(0, 0, 80, 20), "", true)).Words);
+        ImmutableArray<BenchPaint> Point(string name) => Drawn(picture => picture.Point(ConnectionKinds.Of(WorkshopConnectionDomain.Rope),
+            WorkshopPortDirection.Bidirectional, new(0, Here, new(120, 90, 60, 20)), There, name, false));
+        Assert.Empty(Point("").OfType<BenchWords>());
+        Assert.Equal(Point("Hook").OfType<BenchFill>().Count() - 1, Point("").OfType<BenchFill>().Count());
+    }
+
+    /// <summary>A finger that moves with a strand draws the strand and the words again, and not the marks. failure: every movement draws
+    /// every mark and name of the machine, and the strand lags behind the finger on a phone.</summary>
+    [Fact]
+    public void AMovingFingerDrawsOnlyTheStrandAndTheWordsAgain()
+    {
+        var kind = ConnectionKinds.Of(WorkshopConnectionDomain.Rope);
+        var drawing = new BenchDrawing { Size = new(400, 300) };
+        try
+        {
+            godot.Tree.Root.AddChild(drawing);
+            HandPicture Hand(Vector2 at) => InHand(hand =>
+            {
+                hand.Strand(kind, Here, at);
+                hand.AtFinger(new(at, new(80, 20)), "Weight: Hook", false);
+            });
+            var picture = new BenchPicture();
+            picture.Point(kind, WorkshopPortDirection.Bidirectional, new(0, Here, new(120, 90, 60, 20)), There, "Hook", true);
+            drawing.Paint(picture);
+            drawing.Hold(Hand(There));
+            godot.Engine.Iteration();
+            // From the bottom: 0 the strand, 1 the marks, 2 the words at the finger.
+            var drawn = new List<int>();
+            foreach (var sheet in drawing.GetChildren().Cast<Control>()) sheet.Draw += () => drawn.Add(sheet.GetIndex());
+            drawing.Hold(Hand(There + new Vector2(5, 5)));
+            godot.Engine.Iteration();
+            Assert.Equal([0, 2], drawn.Order());
+            drawn.Clear();
+            drawing.Paint(picture);
+            godot.Engine.Iteration();
+            Assert.Equal([1], drawn);
+        }
+        finally { drawing.Free(); }
+    }
+
+    /// <summary>What can stand at the finger: a point's name, the reasons of player-experience.md, rule 6, and the second line under one.</summary>
+    private static readonly string[] Said =
+    [
+        "Lamp: Power in",
+        "Impact switch and Delay give a signal.",
+        "Both of these give power. One has to take it.",
+        "Delay needs a short signal. Latch gives one that stays on.",
+        "Electric motor already gets power from Battery.",
+        "This already follows a signal that stays on.",
+        "This already gets short signals. One that stays on needs it alone.",
+        "These are too far apart for a rope.",
+        "This already gets short signals. One that stays on needs it alone.\nSet/Reset latch and Reverse transmission take a signal."
+    ];
+
+    /// <summary>Words too long for the page take more lines, and the box holds all of them. failure: on a phone the player reads half a
+    /// reason.</summary>
+    [Theory]
+    [InlineData(343), InlineData(267), InlineData(473)]
+    public void WordsAtTheFingerFitTheWidthOfThePage(float page)
+    {
+        var line = BenchDrawing.NameBox("Lamp", page).Y;
+        Assert.All(Said, said =>
+        {
+            var (box, whole) = (BenchDrawing.NameBox(said, page), BenchDrawing.NameBox(said, 10_000));
+            Assert.True(box.X <= page, $"\"{said}\" is {box.X} wide on a page of {page}");
+            Assert.True(whole.X <= page || box.Y > whole.Y, $"\"{said}\" loses words: {whole} became {box}");
+            // The drawing knows the box and not the page.
+            Assert.Equal(box, BenchDrawing.NameBox(said, box.X));
+        });
+        Assert.True(BenchDrawing.NameBox(Said[^1], 10_000).Y > line, "the second line stands under the reason");
+    }
 
     /// <summary>A37. Wherever the finger is, and wherever the mark it has snapped to lies within its reach, the words are whole on the page
     /// and clear of both. failure: at an edge of a phone the words leave the page or lie under the finger.</summary>
@@ -134,7 +222,7 @@ public sealed class BenchDrawingTests(NativeSceneFixture godot)
     {
         var page = new Vector2(width, height);
         Vector2?[] marks = [null, new(0, 0), new(24, 0), new(-24, 0), new(0, 24), new(0, -24), new(17, -17)];
-        foreach (var words in new Vector2[] { new(60, 26), new(200, 26), new(240, 46) })
+        foreach (var words in Said.Select(said => BenchDrawing.NameBox(said, width)))
             for (var x = 0f; x <= width; x += width / 24)
                 for (var y = 0f; y <= height; y += height / 24)
                     foreach (var mark in marks)
@@ -167,19 +255,21 @@ public sealed class BenchDrawingTests(NativeSceneFixture godot)
         try
         {
             godot.Tree.Root.AddChild(drawing);
-            var drawn = 0;
-            drawing.Draw += () => drawn++;
-            var picture = new BenchPicture();
+            var sheets = drawing.GetChildren().Cast<Control>().ToArray();
+            var drawn = new HashSet<Control>();
+            foreach (var sheet in sheets) sheet.Draw += () => drawn.Add(sheet);
+            var (picture, hand) = (new BenchPicture(), new HandPicture());
             foreach (var domain in Enum.GetValues<WorkshopConnectionDomain>())
             {
-                picture.Strand(ConnectionKinds.Of(domain), Here, There);
+                hand.Strand(ConnectionKinds.Of(domain), Here, There);
                 picture.Point(ConnectionKinds.Of(domain), WorkshopPortDirection.Input, new(0, Here, new(120, 90, 60, 20)), There, "Power in", true);
             }
-            picture.AtFinger(new(new(10, 10), BenchDrawing.NameBox("Lamp: Power in")), "Lamp: Power in", true);
+            hand.AtFinger(new(new(10, 10), BenchDrawing.NameBox(Said[^1], 400)), Said[^1], true);
             drawing.Paint(picture);
+            drawing.Hold(hand);
             godot.Engine.Iteration();
-            Assert.True(drawn > 0);
-            Assert.Equal(Control.MouseFilterEnum.Ignore, drawing.MouseFilter);
+            Assert.Equal(3, drawn.Count);
+            Assert.All([drawing, .. sheets], sheet => Assert.Equal(Control.MouseFilterEnum.Ignore, sheet.MouseFilter));
             Assert.Empty(godot.Errors.Drain());
         }
         finally { drawing.Free(); }

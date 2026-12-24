@@ -5248,14 +5248,18 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
         finally { Release(scene); viewport.Free(); }
     }
 
+    public enum CancelReply { NotAsked, BeforeTheAnswer, AfterTheAnswer }
+
     // Failure excluded: on a slow device the page writes its waiting words or its state over the answer, so the player never learns
     // why nothing happened; or a late Cancel claims that the request was carried out although it was refused.
     [Theory]
-    [InlineData(false, false)]
-    [InlineData(true, false)]
-    [InlineData(false, true)]
-    [InlineData(true, true)]
-    public void ASlowAnswerStaysToBeRead(bool refused, bool lateCancel)
+    [InlineData(false, CancelReply.NotAsked)]
+    [InlineData(true, CancelReply.NotAsked)]
+    [InlineData(false, CancelReply.BeforeTheAnswer)]
+    [InlineData(true, CancelReply.BeforeTheAnswer)]
+    [InlineData(false, CancelReply.AfterTheAnswer)]
+    [InlineData(true, CancelReply.AfterTheAnswer)]
+    public void ASlowAnswerStaysToBeRead(bool refused, CancelReply cancel)
     {
         var (scene, client) = BenchScene(new PartId("weight"), PlacementAnswer.Applied);
         try
@@ -5295,14 +5299,18 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             scene._PhysicsProcess(0);
             client.TransportState = WorkshopTransportState.TimedOut;
             scene._PhysicsProcess(0);
-            if (lateCancel)
+            client.HoldNextCancel = cancel == CancelReply.AfterTheAnswer;
+            if (cancel != CancelReply.NotAsked)
             {
                 Press("↶ Reset");
                 scene._PhysicsProcess(0);
-                Assert.Equal("Too late to cancel.", Status(scene));
             }
+            if (cancel == CancelReply.BeforeTheAnswer) Assert.Equal("Too late to cancel.", Status(scene));
             client.Complete();
-            // The answer ends the request at once, but the client's timer reports it a little later.
+            if (cancel == CancelReply.AfterTheAnswer) client.CompleteCancel();
+            // The answer ends the request at once, but the client's timer reports it a little later, and by way of the shorter wait.
+            scene._PhysicsProcess(0);
+            client.TransportState = WorkshopTransportState.Backpressure;
             scene._PhysicsProcess(0);
             client.TransportState = WorkshopTransportState.Ready;
             scene._PhysicsProcess(0);
@@ -5878,8 +5886,23 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             return Task.FromResult(delivery);
         }
         /// <summary>A held command was answered already, carried out or refused as <see cref="Answer"/> says, so Cancel comes too late.</summary>
-        public Task<WorkshopDelivery> CancelPending() => _held is null ? throw new InvalidOperationException("No command is pending in this fixture.")
-            : Task.FromResult(new WorkshopDelivery(_heldDelivery.Response with { Result = new(WorkshopCommandOutcome.Rejected, WorkshopRejection.AlreadyCommitted) }, true));
+        public Task<WorkshopDelivery> CancelPending()
+        {
+            if (_held is null) throw new InvalidOperationException("No command is pending in this fixture.");
+            var late = new WorkshopDelivery(_heldDelivery.Response with { Result = new(WorkshopCommandOutcome.Rejected, WorkshopRejection.AlreadyCommitted) }, true);
+            if (!HoldNextCancel) return Task.FromResult(late);
+            HoldNextCancel = false;
+            _heldCancel = (new(), late);
+            return _heldCancel.Value.Reply.Task;
+        }
+        public bool HoldNextCancel { get; set; }
+        private (TaskCompletionSource<WorkshopDelivery> Reply, WorkshopDelivery Late)? _heldCancel;
+        public void CompleteCancel()
+        {
+            var (reply, late) = _heldCancel ?? throw new InvalidOperationException("No held Cancel.");
+            _heldCancel = null;
+            reply.SetResult(late);
+        }
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 }

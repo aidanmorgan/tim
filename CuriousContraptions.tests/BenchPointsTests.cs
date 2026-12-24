@@ -148,7 +148,7 @@ public sealed class BenchPointsTests(NativeSceneFixture godot, ITestOutputHelper
         BenchPoints.Shape(page, [.. Geometry2D.ConvexHull([.. part.Drawn.Select(corner => view.On(corner) + moved)]).Distinct()]);
 
     private static SocketView[] Views(IEnumerable<DrawnSocket> sockets, View view, Vector2 moved = default) =>
-        [.. sockets.Select(socket => new SocketView(view.On(socket.At) + moved, BenchDrawing.NameBox(socket.Name)))];
+        [.. sockets.Select(socket => new SocketView(view.On(socket.At) + moved, BenchDrawing.NameBox(socket.Name, view.Page.X)))];
 
     private static Vector2[] Others(BenchShape[] shapes, int part) =>
         [.. shapes.Where((shape, i) => i != part && shape.Middle.HasValue).Select(shape => shape.Middle!.Value)];
@@ -486,6 +486,63 @@ public sealed class BenchPointsTests(NativeSceneFixture godot, ITestOutputHelper
                     Assert.False(list.HasPoint(middle) || list.HasPoint(standing), $"{list} covers {middle} or {standing}");
                     Assert.True(list.Size.Y >= BenchPoints.RowHeight);
                 }
+    }
+
+    /// <summary>On a small sideways phone the only clear place for a list can be between the points. failure: the list covers a point of the
+    /// part that the strand comes from, although there is room beside it.</summary>
+    [Fact]
+    public void AListStandsBetweenThePointsWhereItHasRoom()
+    {
+        var (page, low, _) = Look(Window.SmallSideways, Hand.Strand);
+        Vector2 middle = new(166, 144);
+        Vector2[] standing = [new(225, 154), new(313, 165), new(65, 97), new(325, 104)];
+        var list = BenchPoints.Place(page, low, Square(page, middle, 10), [Unnamed], [], standing).List!.Value;
+        Assert.True(page.IsFree(list), $"{list} leaves the bench");
+        Assert.All([middle, .. standing], at => Assert.False(list.HasPoint(at), $"{list} covers {at}"));
+    }
+
+    /// <summary>A point is covered only when no place is clear: wherever a search over the whole bench finds one, the list has one too.</summary>
+    [Theory]
+    [InlineData(Window.Upright), InlineData(Window.Sideways), InlineData(Window.SmallSideways), InlineData(Window.SmallUpright)]
+    public void TheListCoversAPointOnlyWhereNoPlaceIsClear(Window window)
+    {
+        var (page, low, _) = Look(window, Hand.Strand);
+        var random = new Random(1);
+        Vector2 Somewhere() => new(24 + random.NextSingle() * (page.Size.X - 48), 64 + random.NextSingle() * (low - 88));
+        bool Clear(Rect2 list, Vector2[] points) =>
+            page.IsFree(list) && list.End.Y <= low && !points.Any(list.Grow(BenchPoints.MarkReach).HasPoint);
+        var clear = 0;
+        for (var i = 0; i < 200; i++)
+        {
+            var middle = Somewhere();
+            Vector2[] points = [middle, .. Enumerable.Range(0, 5).Select(_ => Somewhere())];
+            var list = BenchPoints.Place(page, low, Square(page, middle, 10), [Unnamed], [], points.AsSpan(1)).List!.Value;
+            Assert.False(list.HasPoint(middle), $"{list} covers its part at {middle}");
+            var found = Enumerable.Range(0, (int)page.Size.X / 4).SelectMany(x => Enumerable.Range(15, (int)low / 4)
+                .Select(y => new Rect2(4 * x, 4 * y, list.Size.X, BenchPoints.RowHeight))).Any(place => Clear(place, points));
+            if (!found) continue;
+            clear++;
+            Assert.All(points, at => Assert.False(list.HasPoint(at), $"{list} covers {at} of {string.Join(' ', points)}"));
+        }
+        output.WriteLine($"{window}: {clear} of 200 have a clear place");
+        Assert.InRange(clear, 20, 200);
+    }
+
+    /// <summary>The places that are looked at are counted. failure: a part with many sockets at one place, or many points on the page, stops
+    /// the page while it looks for a place.</summary>
+    [Fact]
+    public void TheWorkStaysSmallWithManySocketsAndPoints()
+    {
+        var page = new BenchPage(new(1000, 1000), []);
+        var part = Square(page, page.Size / 2, 10);
+        PointLayout Shown(int count) => Place(page, part, [.. Enumerable.Repeat(new SocketView(part.Middle!.Value, new(20, 10)), count)]);
+        Assert.Equal(16, Shown(16).Points.Length);
+        Assert.InRange(Shown(16).Looks, Shown(8).Looks, 2 * Shown(8).Looks);
+
+        // Nowhere on this page is a list clear of all points, so every place is looked at: beside each point with above or below each.
+        int Listed(int copies) => BenchPoints.Place(Clear, 600, Square(Clear, Centre, 10), [Unnamed], [],
+            [.. Enumerable.Range(0, 36 * copies).Select(i => new Vector2(i % 3 * 200 + i / 36, i / 3 % 12 * 60))]).Looks;
+        Assert.InRange(Listed(2), Listed(1), 4.5 * Listed(1));
     }
 
     /// <summary>Where other points stand everywhere the list covers some of them, and where the panels leave a strip too narrow for it, a

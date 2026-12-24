@@ -141,6 +141,7 @@ In this order:
 | :--- | :--- | :--- |
 | `PLAY-CONNECT-0` What fits ([spec](../../_bmad-output/implementation-artifacts/spec-play-connect-0.md)) | The engine's part of 2 to 6; nothing new to see | The shared `InvalidConnection` cause; validation by trying the whole machine |
 | `PLAY-CONNECT-1a` A sound phone page with plain names ([spec](../../_bmad-output/implementation-artifacts/spec-play-connect-1a.md)) | 1.5, plain names | Identifiers as names and in prompts; "click" in the page's and the lessons' words; the engine's own popup lists; the second scaling of the page |
+| `PLAY-NUMBERS` Numbers by touch ([proposal](../../_bmad-output/implementation-artifacts/spec-play-connect-1a.md#play-numbers)) | Every number can be stepped, held and typed on a phone | The engine's number field |
 | `PLAY-CONNECT-1b` Points and drawing ([spec](../../_bmad-output/implementation-artifacts/spec-play-connect-1b.md)) | 1, 2, 5, the kinds' marks and colours | The "Connect" and "A to B" buttons in the parts panel, with `ChooseConnectionTarget`, today's second rule for what fits; rings on selection; the pictures of single sockets; one colour for power and belts |
 | `PLAY-CONNECT-2` Strands | 4, the kinds' strands | The "Disconnect" and "Cut rope" buttons; finding a rope by its two parts |
 | `PLAY-CONNECT-3` Reasons, the words only | 6 | Technical refusal texts for connections. Until then the page may show them |
