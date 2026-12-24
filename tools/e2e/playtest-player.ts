@@ -8,6 +8,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import type { BrowserContext, Page } from 'playwright';
+import { Camera } from './playtest-camera.ts';
+import type { Axis, Point, ScreenPoint } from './playtest-camera.ts';
 
 const requireMcp = createRequire('/opt/homebrew/lib/node_modules/@playwright/mcp/package.json');
 const { chromium } = requireMcp('playwright') as typeof import('playwright');
@@ -76,6 +78,12 @@ const plain = (text: string) => text.toLowerCase().replace(/[^a-z0-9]/g, '').rep
 const nearly = (read: string, wanted: string) =>
     wanted.length >= 8 && read.length === wanted.length && [...read].filter((letter, index) => letter !== wanted[index]).length === 1;
 
+/** The colours of the arrows and rings: red along X, green upwards, blue along Z. */
+const handleColours = [[222, 112, 88], [98, 170, 120], [91, 156, 219]] as const;
+const centre = (placed: Placed): Point => [placed.x, placed.y, placed.z ?? 0];
+const along = ([x, y, z]: Point, axis: Axis, metres: number): Point =>
+    [x + (axis === 0 ? metres : 0), y + (axis === 1 ? metres : 0), z + (axis === 2 ? metres : 0)];
+
 export class Player {
     readonly page: Page;
     readonly consoleProblems: string[] = [];
@@ -88,6 +96,8 @@ export class Player {
     /** The part ids a lesson's short palette offers; null in free play, which offers every part and scrolls. */
     private lesson: ReadonlySet<string> | null = null;
     private layer = 0;
+    /** The camera of the angled 3D view, or null in the front view. */
+    private camera: Camera | null = new Camera();
     private readonly scratch = mkdtempSync(join(tmpdir(), 'playtest-'));
 
     private constructor(context: BrowserContext, page: Page, eye: Page, parts: readonly ShippedPart[], output: string) {
@@ -201,6 +211,16 @@ export class Player {
             return [...context.getImageData(0, 0, 1, 1).data];
         }, picture.toString('base64'));
     }
+    /** The colours the player sees at points of the page. */
+    private async colours(points: readonly ScreenPoint[]): Promise<readonly (readonly number[])[]> {
+        return await this.eye.evaluate(async ([data, spots]) => {
+            const image = new Image(); image.src = `data:image/png;base64,${data}`; await image.decode();
+            const context = new OffscreenCanvas(image.width, image.height).getContext('2d');
+            if (context === null) throw new Error('No 2D canvas to read a picture.');
+            context.drawImage(image, 0, 0);
+            return spots.map(([x, y]) => [...context.getImageData(Math.round(x), Math.round(y), 1, 1).data].slice(0, 3));
+        }, [(await this.page.screenshot()).toString('base64'), points] as const);
+    }
     /** The fraction of pixels that visibly differ between two pictures of one region. */
     async difference(before: Buffer, after: Buffer): Promise<number> {
         return await this.eye.evaluate(async ([a, b]) => {
@@ -217,6 +237,12 @@ export class Player {
                 if (Math.abs(first[i] - second[i]) + Math.abs(first[i + 1] - second[i + 1]) + Math.abs(first[i + 2] - second[i + 2]) > 45) changed++;
             return changed / (first.length / 4);
         }, [before.toString('base64'), after.toString('base64')] as const);
+    }
+    /** Whether the bench is seen from the documented opening camera: its cream top then fills places that show sky in the front view. */
+    async opensAngled(): Promise<boolean> {
+        const opening = new Camera(), top = ([[2, -1], [3, -3], [4, 0], [5, -2], [6, 1], [0, -3], [6, -3]] as const).map(([x, z]) => opening.screen([x, -0.42, z]));
+        const cream = (await this.colours(top)).filter(([red, green, blue]) => red > 235 && green > 230 && blue > 190 && blue < red);
+        return cream.length >= 5;
     }
     /** Whether the level picker has its light, enabled Build colour; it is greyed out while a machine runs. */
     async isBuilding(): Promise<boolean> {
@@ -237,6 +263,13 @@ export class Player {
     }
 
     static screen(x: number, y: number): readonly [number, number] { return [720 + pixelsPerMetre * x, 450 - pixelsPerMetre * (y - 3.6)]; }
+    /** Where the player sees a part's centre in the current view. */
+    spot(placed: Placed): ScreenPoint { return this.camera === null ? Player.screen(placed.x, placed.y) : this.camera.screen(centre(placed)); }
+    /** Clicks a part where it is seen. The front view picks only on the working depth, so the player goes there first. */
+    private async clickPart(placed: Placed): Promise<void> {
+        if (this.camera === null) await this.depth(placed.z ?? 0);
+        await this.click(...this.spot(placed));
+    }
 
     async openMenu(): Promise<void> { await this.click(1392, 46); }
     /** Opens the menu's fine controls and chooses the front view, where a screen point is a bench X and height. */
@@ -247,6 +280,7 @@ export class Player {
         await this.wheel(1200, 560, 9);
         await this.click(1056, 558);
         await this.wait(700);
+        this.camera = null;
         await this.key('Escape');
     }
     /** A menu button in the panel's top part: Save, Load, Pause, Resume, Step. */
@@ -327,8 +361,7 @@ export class Player {
     /** Clicks a part and checks that the dock names it. */
     async select(placed: Placed): Promise<void> {
         await this.key('Escape');
-        await this.depth(placed.z ?? 0);
-        await this.click(...Player.screen(placed.x, placed.y));
+        await this.clickPart(placed);
         // The dock's title starts left of the palette icons, so a palette row of the same name is not taken for it.
         await this.find(placed.part.Metadata.DisplayName, dock, line => line.left < 47);
     }
@@ -349,8 +382,7 @@ export class Player {
             try {
                 await this.select(source);
                 await this.clickText(`Connect ${output}`);
-                await this.depth(target.z ?? 0);
-                await this.click(...Player.screen(target.x, target.y));
+                await this.clickPart(target);
                 await this.chooseSocket(source, output, target, input);
                 break;
             } catch (error) {
@@ -403,6 +435,94 @@ export class Player {
         await this.settleEdit(`dragging ${placed.part.Metadata.DisplayName}`);
         return { ...placed, x, y };
     }
+
+    /** The menu's camera buttons are icons in rows below the word Camera: step turns, zoom, Reset camera. */
+    private async cameraButton(x: number, below: number): Promise<void> {
+        await this.openMenu();
+        await this.wheel(1200, 560, -9);
+        const heading = await this.find('Camera', { x: 1020, y: 94, width: 390, height: 680 });
+        await this.click(x, heading.y + below);
+        await this.wait(300);
+        await this.key('Escape');
+    }
+    /** Chooses Reset camera, which shows the bench in the angled 3D view. */
+    async angledView(): Promise<void> { await this.cameraButton(1056, 150); this.camera = new Camera(); }
+    private angled(): Camera {
+        if (this.camera === null) throw new Error('The player is in the front view.');
+        return this.camera;
+    }
+    async stepTurn(direction: 1 | -1): Promise<void> { const camera = this.angled(); await this.cameraButton(direction > 0 ? 1100 : 1056, 42); camera.step(direction); }
+    /** Right-drags over the bench to look from another side; from the front view this also leaves it. */
+    async lookAround(right: number, down: number): Promise<void> {
+        await this.page.mouse.move(860, 300); await this.wait(60);
+        await this.page.mouse.down({ button: 'right' }); await this.wait(60);
+        await this.page.mouse.move(860 + right, 300 + down, { steps: 10 }); await this.wait(60);
+        await this.page.mouse.up({ button: 'right' }); await this.wait(200);
+        if (this.camera === null) { this.camera = new Camera(); this.camera.azimuth = this.camera.elevation = 0; }
+        for (let step = 0; step < 10; step++) this.camera.drag(right / 10, down / 10);
+    }
+    async zoom(notches: number): Promise<void> { const camera = this.angled(); await this.wheel(640, 400, notches); camera.zoom(notches); }
+
+    /** Places a part in the angled view. It first appears 3 m up; the player clicks there and then lifts it with the green arrow. */
+    async placeAt(id: string, at: Point, settings: Readonly<Record<string, number>> = {}): Promise<Placed> {
+        const part = this.partNamed(id);
+        await this.pickFromPalette(id);
+        const [x, y] = this.angled().screen([at[0], 3, at[2]]);
+        await this.page.mouse.move(x, y, { steps: 3 }); await this.wait(120);
+        await this.click(x, y);
+        await this.settleEdit(`placing ${part.Metadata.DisplayName}`);
+        let placed: Placed = { part, x: at[0], y: 3, z: at[2], settings: new Map(part.Metadata.Parameters.map(parameter => [parameter.Key, parameter.Default])) };
+        if (at[1] !== 3) placed = await this.pull(placed, 1, at[1]);
+        await this.select(placed);
+        if (Object.keys(settings).length > 0) await this.configure(placed, settings);
+        return placed;
+    }
+    /** Presses the dock's arrows or rings button. Its row ends the parts panel, which is only as tall as a lesson's few parts need. */
+    private async handles(kind: 'arrows' | 'rings'): Promise<void> {
+        const rows = Array.from({ length: 260 }, (_, index) => 890 - 3 * index);
+        const colours = await this.colours(rows.map(y => [34, y] as const));
+        const bottom = rows[colours.findIndex(([red, green, blue]) => red > 238 && green > 238 && blue > 222)];
+        if (bottom === undefined) throw new Error('Cannot see the parts panel.');
+        await this.click(kind === 'arrows' ? 64 : 108, bottom - 34);
+    }
+    /** The length of the selected part's arrows and the radius of its rings in metres, measured on the picture along an arrow. */
+    private async handleReach(placed: Placed): Promise<number> {
+        await this.handles('arrows');
+        const reaches = Array.from({ length: 120 }, (_, index) => 0.7 + index * 0.02);
+        for (const axis of [1, 0, 2] as const) {
+            const seen = await this.colours(reaches.map(reach => this.angled().screen(along(centre(placed), axis, reach))));
+            const tip = seen.findLastIndex(colour => colour.every((channel, index) => Math.abs(channel - handleColours[axis][index]) < 35));
+            if (tip >= 0) return reaches[tip] - 0.15;
+        }
+        throw new Error(`Cannot see the arrows of ${placed.part.Metadata.DisplayName}.`);
+    }
+    /** Drags one arrow until the part stands at this X, height or Z. Shift keeps it on the 0.1 m grid. */
+    async pull(placed: Placed, axis: Axis, to: number): Promise<Placed> {
+        await this.select(placed);
+        const camera = this.angled(), from = centre(placed), reach = await this.handleReach(placed);
+        await this.page.keyboard.down('Shift');
+        await this.drag(camera.screen(along(from, axis, reach)), camera.screen(along(from, axis, reach + to - from[axis])));
+        await this.page.keyboard.up('Shift');
+        await this.settleEdit(`pulling an arrow of ${placed.part.Metadata.DisplayName}`);
+        return { ...placed, ...(axis === 0 ? { x: to } : axis === 1 ? { y: to } : { z: to }) };
+    }
+    /** Drags one ring's ball round by this many degrees about a bench axis; Shift snaps when the angle is a multiple of 15. */
+    async turn(placed: Placed, axis: Axis, degrees: number): Promise<void> {
+        await this.select(placed);
+        const camera = this.angled(), reach = await this.handleReach(placed), start = [0.6, 2.2, 3.8][axis];
+        const [first, second] = ([[1, 2], [2, 0], [0, 1]] as const)[axis];
+        const ring = (angle: number) => camera.screen(along(along(centre(placed), first, reach * Math.cos(angle)), second, reach * Math.sin(angle)));
+        const snaps = degrees % 15 === 0, steps = Math.max(8, Math.ceil(Math.abs(degrees) / 5));
+        await this.handles('rings');
+        await this.page.mouse.move(...ring(start)); await this.wait(60);
+        if (snaps) await this.page.keyboard.down('Shift');
+        await this.page.mouse.down(); await this.wait(80);
+        for (let i = 1; i <= steps; i++) await this.page.mouse.move(...ring(start + degrees * Math.PI / 180 * i / steps));
+        await this.wait(80); await this.page.mouse.up(); await this.wait(300);
+        if (snaps) await this.page.keyboard.up('Shift');
+        await this.settleEdit(`turning ${placed.part.Metadata.DisplayName}`);
+    }
+
     async undo(): Promise<void> {
         await this.key('Escape');
         await this.click(744, 836);
@@ -445,6 +565,8 @@ export class Player {
         await this.clickText(title, { x: 545, y: 68, width: 350, height: 470 });
         await this.wait(1200);
         this.lesson = title === 'Free workshop' ? null : offered(title);
+        // The Free workshop opens in the angled view and a lesson in the front view.
+        this.camera = this.lesson === null ? new Camera() : null;
         await this.settleEdit(`choosing the level ${title}`);
     }
     /** A part the lesson put on the bench itself, at the place the player sees it. */
