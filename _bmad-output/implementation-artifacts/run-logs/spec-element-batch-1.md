@@ -156,3 +156,15 @@ Every commit used the normal hook. Independent review has not run. Browser quali
 - **Receiver, not confirmed on screen.** Two balls stayed in it, but its ring is white (`#ffffff`) before the run, at the capture and after the second ball: the pale green rest colour washes out in the workshop's light. That the colour holds is shown by the native test only. The two colours are main's and are not changed here.
 - **First pusher scene.** On the bundle of `9b6dce7d` the script stacked the pushers and stopped while wiring them. The scene was laid out again for this run.
 - **Not seen in Chrome:** the pusher's cyan while it moves (it had stopped before the first picture), a gate going dark as its battery runs empty, the Pool ball's head-on hit, the Cannonball fired from the Toy cannon, the grate with a wider opening, and a phone.
+
+## E13 The Receiver's ring
+
+25 December 2026. The informed review held its approval of the records `11efd48d`: a player could not see the Receiver's capture (E12).
+
+- **Repair, `d538e5d3`.** The ring rests in slate `#556573`, as the other two-state cues do, and still turns white at the capture. The scene's material and the binding table in `PresentationBindingGoldenTests` follow. EL-164's planned flash from slate to pale green was checked and stays, because it starts from slate.
+- **Test.** `ReceiverHaloFollowsTheDeclaredCaptureBlendAndRestsOnItsNeutralPalette` now also requires the captured ring to have more than twice the luminance of the resting one. The old pale green had nine tenths of it.
+- **Checks.** Affected classes 1,203 passed, 0 failed, 0 skipped; among them all 140 of Coverage.Tests and 382 of BundleElements.Tests. The first guard run failed on the word "Half" in the new test comment. After rewording that comment only: static guards 264 passed on five fresh builds, 0 warnings; hook 162 passed. No new full round.
+- **Chrome, bundle of `d538e5d3`**, angled view, two runs. The ring was grey before the run (sampled `#9caeaf` where lit), white (`#ffffff`) after the first ball's capture, still white when the second ball had settled, and grey again after Reset. No fault and no console problem.
+- **Correction to E12, Pool pocket.** In that play the second ball reached the pocket before the rim had turned gold, so it did not show that the colour holds. Repeated here with the second ball dropped from 8 m: the rim was gold before the ball arrived and stayed gold.
+- **Script slip.** In the first Receiver scene a ball was left at 3 m, where a new part appears; placing the second ball picked it up and no ball went in. The scene was laid out again.
+- **Documentation tests.** The review named "documentation consistency tests"; no tests of that name exist. The run made for the records was Coverage.Tests: 140 passed, 0 failed, 0 skipped.
