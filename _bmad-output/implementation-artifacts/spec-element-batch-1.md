@@ -47,6 +47,10 @@ deferred: []
 | `a105fb05` | Review repair, EL-058 |
 | `0a4f182c` | Review repair, EL-096 |
 | `0b4972ba` | Planning: the live playtest rule, ENGINE-SPIN-REST and the split ball family |
+| `71def641` | Merge of main `85929552`, with review finding M1 |
+| `3ac91fac` | Five parts look like the real thing: EL-077, EL-098, EL-099, EL-091, EL-058 |
+| `2b6a89d5` | EL-216 looks like a cradle. The full round ran on this commit |
+| `ef306f7b` | The colours of EL-059's gauge and EL-099's rim can be told apart in play. Candidate for re-review |
 
 ## Elements
 
@@ -68,7 +72,7 @@ deferred: []
 
 ### EL-216 Capture cradle
 
-[Spec](../../docs/planning/elements/EL-216-capture-cradle.md) · `elements/Cradle/` · `CradleTests`. A passive cup with an adjustable outlet. Gentle balls settle, energetic ones leave, and a Basketball perches on the rim. Unlike the Receiver it has no sensor. Parameter: `outlet_width`, 0 to 0.62 m.
+[Spec](../../docs/planning/elements/EL-216-capture-cradle.md) · `elements/Cradle/` · `CradleTests`. A passive holder: two end boards between corner posts, with a low rail along each side and an adjustable doorway in one end. Gentle balls settle, energetic ones leave, and a Basketball perches on the rim. Unlike the Receiver it has no sensor. Parameter: `outlet_width`, 0 to 0.62 m.
 
 ### EL-059 Weight tray
 
@@ -94,6 +98,8 @@ Each was made on 24 December 2026 by the implementer under coordinator delegatio
 6. **The supply allocation test is repaired in this batch**, though its defect is not the batch's: it fails on the baseline, and a round with a failure cannot be accepted.
 7. **The Tipsy platform may stop part-way** (coordinator ruling under owner delegation, after the blind review). Its own weight gives at most 0.62 N·m against 2.5 N·m of pivot friction, so only a load moves it.
 8. **Neither the Capture cradle nor the Size grate offers a snap socket.** Under sub-slice C3's rule a socket is a round bore that joins another part's bore; the cradle has an open top and a square doorway, and the grate has open slots. Their empty `TubeMouthBindings` lines were deleted in the merge of main `85929552`, with nothing in their place (review finding M1).
+9. **Parts were redrawn to look like the real thing** (owner, 24 December 2026). The Pool ball is an 8-ball, the Cannonball plain iron with a seam, the pocket an eight-sided dark hole in green cloth, the grate has iron bars, and the cradle has end boards, posts and low rails. Visible stays solid and markings stay flush.
+10. **State colours are chosen as the player sees them.** In the workshop's light gold and ochre look alike and pale green is already white, so a met load on the tray is green, and the pocket's slate rim turns gold.
 
 ## Live playtest
 
@@ -106,10 +112,10 @@ From publication this batch is **published, live playtest pending** ([rule](../.
 | EL-099 Pool pocket | Places a Pool ball just above the pocket's opening and a Tennis ball just above a second pocket, and runs | The Pool ball drops in and that pocket's rim changes colour. The Tennis ball stays on top and its rim does not change |
 | EL-091 Cannonball | Places a Cannonball and a Basketball above two powered, clocked Toy cannons, and runs | Both are fired; the Cannonball leaves far more slowly. Dropped on the bench it barely bounces |
 | EL-216 Capture cradle | Places a Bowling ball just above the cradle, runs, then resets, opens the outlet fully and runs again | The ball settles in the cup and stays. With the outlet open it rolls out |
-| EL-059 Weight tray | Wires Battery, tray and Powered gate, places a Bowling ball above the pan and runs; then repeats with a Basketball | The Bowling ball changes the tray's gauge and opens the gate. The Basketball stays in the pan and the gate stays shut |
+| EL-059 Weight tray | Wires Battery, tray and Powered gate, places a Bowling ball above the pan and runs; then repeats with a Basketball | The Bowling ball turns the tray's gauge green and opens the gate. The Basketball stays in the pan, the gauge does not turn green and the gate stays shut |
 | EL-058 Size grate | Places the grate above the bench, a Bowling ball over one slot and a Basketball over another, and runs; then repeats with a wider opening | The Bowling ball drops through and the Basketball rests on the bars. With the opening wide enough both drop |
 | EL-096 Tipsy platform | Places a Basketball resting on the plank near its middle, runs, then resets, moves it well out and runs again | Near the middle the plank stays level. Further out it tips to its stop, the ball rolls off and the plank stays tipped until Reset |
 
 ## Evidence
 
-[Run log](run-logs/spec-element-batch-1.md): probes E1 to E5, slips E6, rounds E7 and E8, review round 1 and its repairs E9. Full round on `d0e527d9`: 10,099 passed, 0 failed, 0 skipped. No full round has run on the repairs, and they have not been re-reviewed. The batch is not published.
+[Run log](run-logs/spec-element-batch-1.md): probes E1 to E5, slips E6, rounds E7 and E8, review round 1 and its repairs E9, the merge, looks, last full round and Chrome play E10. Full round on `2b6a89d5`: 10,242 passed, 0 failed, 0 skipped. `ef306f7b` came after it and changes only the declared colours of two parts and the test of one; its affected classes passed (466 passed, 0 failed, 0 skipped). The maintainability check fails on one engine method that came with main and that this batch does not touch (E10). The repairs and the new looks have not been re-reviewed. The batch is not published.

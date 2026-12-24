@@ -98,3 +98,25 @@ Every commit used the normal hook. Independent review has not run. Browser quali
 - **Tray against Pressure plate.** Six balls dropped 1, 3 and 6 m switched both at the same ticks. From 3 m the Pool ball and Tennis ball gave on, off, on (Pool: ticks 95, 107, 111); the Bowling ball and Cannonball stayed on from every height. This is the plate's delivered 0.1 s hold, not a fault of the tray.
 - **Checks.** Eight element classes, `EventRingConsumerTests`, `VisibleSolidColliderTests`, `PackageRuntimeParityTests`, the half-precision guard and the coverage reader's tests: all passed. Ten `CSharpStaticGateTests` need the full round's five compiler logs, so they failed at that check without testing anything. Every commit used the normal hook. **No full round has run on the repairs**; it follows the merge.
 - **Slips.** The first version of the lively-drop test expected a Bowling ball to bounce clear; it does not, so the test uses the Pool ball with the Bowling ball as control.
+
+## E10 Merge, looks, last full round and Chrome play
+
+24 December 2026. Pictures and logs are in `.tools/eb1/` (git-ignored).
+
+- **Merge.** Main `85929552` merged once as `71def641`, with M1: the two empty `TubeMouthBindings` lines deleted.
+- **Looks, judged in Chrome in the angled view at the size a player sees.** Before: the Soccer ball's pentagons showed only as outlines, the Pool ball was a two-tone bead, the Cannonball a bauble, the pocket a crate, the grate's cream bars vanished on the cream bench and the cradle was a planter. All six are changed. The Weight tray and Tipsy platform kept their shape. Still open to mistake: the grate can look like a rake (its front stays open so that large balls roll off), and the pocket standing alone can look like a post.
+- **The pentagon fault.** The mesh importer simplifies a small mesh. Without its inner points a pentagon is flat and the ball hides it. Simplification is off for these prints, and the print check failed on the old import before it passed on the new one.
+- **The print check read rounded points.** `GetFaces` rounds to 0.1 mm, which put a correct Pool ball mark out of bounds. The check now reads the mesh's own points.
+- **Cradle.** The end boards keep the old rim height and the doorway its width. Every row passed; the lookup of the sliding panel now excludes the posts. New case: a gentle ball sent towards a low rail stays. The knock measurements in E2 and E9 at 8 m/s and towards a corner were made on the old shape and were not repeated; the tests at 4 and 12 m/s were.
+- **Full round on `2b6a89d5`**, clean tree before and after: 10,242 passed, 0 failed, 0 skipped (CuriousContraptions.tests 9,325; BundleElements.Tests 382; E2eRunner.Tests 378; Coverage.Tests 140; WorkerAotGuard.Tests 17). Static guards 264 passed. Registration filter 1,258 passed. Five builds: 0 warnings, 0 errors. `git diff --check` and `tsc`: exit 0.
+- **Maintainability failed:** complexity 29 against 25 in `MachineWorld.PresentWorkshopRead`. It came with main (drag-clock-hotfix); this batch does not touch the file. The signal-nodes lane has split the method in `3abfcf52`, so it is not repaired twice here.
+- **Half-precision guard.** It failed on the merged tree on a comment in `native-clock.ts` that came with main. Reworded as on the signal-nodes branch, in `3ac91fac`.
+- **Chrome play**, player's controls only, angled view, production bundles built locally. The bundle of `2b6a89d5` ran every scene; the pocket and tray scenes were repeated on the bundle of `ef306f7b`. Each scene ran twice. After every Reset the picture of the bench was the same as before the run. No fault and no console problem.
+  - Balls dropped 3 m beside a Basketball: the Cannonball barely bounced, the others bounced. All four stayed on the bench.
+  - Pool pocket: the Pool ball dropped in and the rim turned gold. The Tennis ball stayed on top and its rim stayed slate.
+  - Capture cradle: a Bowling ball settled and stayed; with the doorway at 0.62 m it rolled out.
+  - Weight tray: the Bowling ball turned the gauge green; the Basketball did not.
+  - Size grate: the Bowling ball fell through; the Basketball stayed on the bars.
+  - Tipsy platform: a Basketball dropped on the middle stayed and the plank stayed level; one dropped 0.8 m out tipped it and rolled off, and the plank stayed tipped.
+- **Found by that play, repaired in `ef306f7b`:** the tray's ochre and gold looked the same, and the pocket's pale rim was already white, so its capture did not show. The Pressure plate uses the same ochre and gold on its studs; it is not part of this batch and was not looked at.
+- **Not played in Chrome:** the Pool ball's head-on hit, the Cannonball fired from the Toy cannon, the tray wired to a gate, the grate with a wider opening, and a phone. The native tests cover the first four except as seen on screen.
