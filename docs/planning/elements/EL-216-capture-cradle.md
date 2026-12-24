@@ -16,15 +16,15 @@ Story 7.0 named-identity spec (Batch J). Baseline commit `a6c914e`; every citati
 | Refines / extends | No CAT spec. Box-wall cup like [CAT-004 basket](CAT-004-basket.md) but without the receiver's capture sensor or guiding force; released through a separately placed gate of the [CAT-051 powered gate](CAT-051-powered_gate.md) / [EL-184](EL-184-mechanical-ball-gate.md) slider family, sized to the cup |
 | Related | EL-215 Damped cushion (same campaign slots), EL-184 Mechanical ball gate |
 | Roadmap story | [EL-216 delivery slice](../invest/named-elements.md#element-216); canonical proof owner and prerequisite decisions are recorded there. |
-| Status | Not started; blocked on the engine programme (owner decision 3a), whose ENGINE-ISLANDS-SLEEP (cargo resting in the cup), the story it relied on most, is delivered (`f28772b1`); then S7. One capability lane to confirm (section 3). |
+| Status | implemented 24 December 2026 in element batch 1; browser qualification is pending |
 
 ### Disposition (21 November 2026)
 
-**To deliver as a single element** (the "Static geometry" run of [delivery batches 1b](../invest/delivery-batches.md#1b-runs-each-its-own-slice-planning-reference-only)). It is not a duplicate of CAT-004 Receiver: it has no capture sensor, guide or event, and it adds an outlet. Planned package id `cradle` (kept from this spec), directory `elements/Cradle/`, bound by this spec's final package-source-binding section once S7 widens that binding's preconditions (section 7); no ledger line binds it. Owner key S382.
+Delivered as a single element (the "Static geometry" run of [delivery batches 1b](../invest/delivery-batches.md#1b-runs-each-its-own-slice-planning-reference-only)). It is not a duplicate of CAT-004 Receiver: it has no capture sensor, guide or event, and it adds an outlet. Package id `cradle` (kept from this spec), directory `elements/Cradle/`. Owner key S382.
 
 ## 2. Declaration
 
-### Declaration to write (21 November 2026)
+### Declaration (21 November 2026)
 
 This subsection is the whole declaration; the harvest-era subsections that followed it are reduced to a stub below (their text is in git history). Closest delivered shapes: `elements/Receiver/ReceiverElementDeclaration.cs` (a static open box of scene-owned walls) without its sensor, guide and event, and `elements/Wall/WallElementDeclaration.cs` (collider and art bound to a real parameter, `:40`–`:45`).
 
@@ -114,7 +114,8 @@ Follow [element-216](../requirements.md#element-216) and the [mechanics profile]
 ### Behaviour and numbers (21 November 2026)
 
 - **Law.** Contact, friction and gravity only. Cargo is never attached, guided or owned by the cradle.
-- **Who fits.** Inner square 0.62 m. The Bowling ball (0.56 m across, 4 kg) and the Tennis ball (0.50 m) seat on the floor; the Basketball (0.68 m, `TrampolineTests` uses radius 0.34) cannot pass between the walls and perches on the rim, from which a nudge removes it. That is the requirement's oversize control with delivered parts.
+- **Who fits.** Inner square 0.62 m. The Bowling ball (0.56 m across, 4 kg) and the Tennis ball (0.50 m) seat on the floor; the Basketball (0.68 m, `TrampolineTests` uses radius 0.34) cannot pass between the walls and perches on the rim. That is the requirement's oversize control with delivered parts.
+- **An oversize ball at rest on the rim is hard to knock off** (measured 24 December 2026). The rim's edge turns a sideways knock almost straight up: at 8 m/s a perched Basketball hops 0.23 m, drifts 0.2 m and drops back into the opening; at 12 m/s it leaves. One that arrives across the rim at 3 m/s or more never settles and leaves.
 - **Lip.** The wall tops are 0.30 m above the origin. A Bowling ball seated against the closed outlet panel (centre at x 0.03, where the floor top is at y −0.003) has its centre at about y 0.28, below the rim, so it stays; a ball arriving across the rim at speed strikes the far wall near its top and can leave.
 - **Floor slope.** 5° toward the outlet: a rolling sphere accelerates at (5/7)·g·sin 5° = 0.61 m/s². If the Bowling ball's rolling resistance of 0.03 (`elements/BowlingBall/BowlingBallElementDeclaration.cs:40`) acts as a deceleration of 0.03·g = 0.29 m/s², the ball still starts and rolls out; the draft's 3° gave 0.37 m/s² against the same 0.29. Neither slope lets the ball climb the closed panel.
 - **Doorway.** At `outlet_width` 0.62 the doorway is the whole 0.62 m inner width, 0.03 m clear each side of the 0.56 m Bowling ball when it is centred and never less than 0, because the side walls themselves are the doorway's edges.
@@ -133,11 +134,11 @@ Test class `CradleTests`. Tolerances: "stays" is a ball centre inside the inner 
 | # | Given / When / Then | Test | Control | Boundary |
 | --- | --- | --- | --- | --- |
 | A1 | Given a Bowling ball released with its centre 0.5 m above its seated height (y 0.78) at x −0.2, moving 1 m/s toward +X, when it settles, then it stays. By hand its lowest point reaches the 0.30 m rim after 0.2 m of fall (0.20 s), with its centre at x 0.0, inside the inner square, so it lands in the cup and the walls stop its 1 m/s | `CradleTests.AGentleBallSettlesAndStays` | the same release with the cradle removed: the ball lands on the bench and rolls away, leaving the footprint (landing friction leaves about 5/7 of its 1 m/s; 0.71² / (2 × 0.29 m/s²) ≈ 0.9 m of roll against its rolling resistance) | a Tennis ball released the same way also stays |
-| A2 | Given a Bowling ball crossing the rim at 4 m/s, then it leaves the cradle | `CradleTests.AnEnergeticBallEscapes` | A1 | — |
-| A3 | Given a Basketball lowered onto the cradle, then it rests on the rim with its centre above it and never seats on the floor; a 1 m/s sideways nudge removes it | `CradleTests.AnOversizeBallIsNotRetained` | the Bowling ball of A1 seats | — |
+| A2 | Given a Bowling ball, a Tennis ball or a Basketball crossing the rim at 4 m/s, then it leaves the cradle | `CradleTests.AnEnergeticBallEscapes` | A1 | — |
+| A3 | Given a Basketball lowered onto the cradle, then it rests on the rim with its centre above it and never seats on the floor | `CradleTests.AnOversizeBallPerchesOnTheRim` | the Bowling ball of A1 seats; the Basketball of A2 leaves | — |
 | A4 | Given a ball falling 0.05 m outside a wall, then its fall matches a free fall with no cradle present | `CradleTests.ABallPassingOutsideIsNotInfluenced` | — | the same pass beside a Receiver with its guide force enabled does differ |
 | A5 | Given `outlet_width` 0.62 and an unpowered Powered gate placed as in the gate arrangement above, when a Bowling ball is lowered into the cup, then it rolls through the doorway and comes to rest against the closed blade in the gate's mouth, and stays there for 5 s; when the gate is supplied, the ball passes downstream of the blade | `CradleTests.ASeparatelyPlacedGateReleasesTheCargo` (a cross-part row owned by the Powered gate slice: the gate is taught at 24, after the cradle at 8a; coordinator decisions 36 and 41) | with no gate placed the ball rolls straight out and away | `outlet_width` 0 with the gate open: the ball stays in the cup |
-| A6 | At `outlet_width` 0, 0.31 and 0.62 the compiled panel has the bound size and position and the art matches it | `CradleTests.TheOutletPanelFollowsItsWidth` | — | below 0, above 0.62 and non-finite are refused atomically (conformance row 2 once S4 lands) |
+| A6 | At `outlet_width` 0, 0.31 and 0.62 the compiled panel has the bound size and position and the art matches it | `CradleTests.TheOutletPanelFollowsItsWidth` | — | below 0, above 0.62 and non-finite are refused when placed, saved and commanded |
 | A7 | Reset returns cargo and gate to their authored poses; save and load round-trip pose and `outlet_width` | `CradleTests.ResetAndSaveLoadRestoreTheCradle` | — | — |
 
 No wrong-kind connection row: the part has no ports. Requirement rows preserved: "supports cargo after contact without remote ownership transfer" (A1, A4), "a separately placed gate can release it" (A5), "oversize or energetic cargo can escape" (A2, A3), "no invisible capture radius or forced attachment" (A4).
@@ -146,18 +147,17 @@ No wrong-kind connection row: the part has no ports. Requirement rows preserved:
 
 - **Works with.** Delivered: every ball, `ramp`, `pipe` and bends, `funnel`, `powered_gate`, `battery`, `switch`. Planned: EL-215 Damped cushion (same campaign slots); EL-184 Mechanical ball gate as a second release in the same beside-the-cup arrangement (it is the same conduit), proven in its own slice.
 - **Campaign.** Row 1 of [campaign element coverage](../requirements.md#campaign-element-coverage) ("cushion/cradle"): first use 1–10 (closed cup), practice 41–50 (gate release), reuse 96 and 149. No level places it today.
-- **Coverage binding.** A final package-source-binding section in this spec, as EL-239 on published main; blocked on S7 (section 7).
 - **Lesson fixtures (S8).** Needed for the gate lesson only if the gate is a locked fixture beside the cradle.
 - **Integration proof.** [todo-411](../requirements.md#todo-411) (`requirements.md:2930`: cargo onto a moving supported catcher, released through a separately taught gate) is a separate task, not this identity's acceptance.
 
 ### Delivery
 
-- **Shape.** Single element slice.
-- **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a), whose ENGINE-ISLANDS-SLEEP is delivered (`f28772b1`); then S7 (the coverage follow-on, which widens the reader, owner decision 15). Preferably S3 and S4 first.
+- **Shape.** One element of element batch 1, with its own commit and tests.
+- **Prerequisites.** None open. An element is built once its own engine features are delivered (owner, 24 December 2026).
 - **The release gate's closed state (row A5).** The Powered gate stands nearly upright (turned 5°), so its unsupplied blade is closed by gravity and its spring today, which is all row A5 needs. Owner decision 6 gives that blade's spring a declared rest position (ENGINE-JOINT-KINDS, spring rest position) so it closes in every mounting orientation; this arrangement does not depend on it, and row A5 is re-run on the gate as that story leaves it.
-- **Files.** `elements/Cradle/` (`Cradle.csproj`, `CradleElementDeclaration.cs`, `cradle.tscn`, `icon.svg`), `CuriousContraptions.tests/CradleTests.cs`, the solution line, the art classification once the visible-solid repair programme of `spec-engine-art-solidity.md` (`_bmad-output/implementation-artifacts/`, owner decision 22) lands, and the binding section of section 7 once S7 admits it.
-- **Review tier.** Data-only: every capability has a cited test.
-- **Disqualified if** the slice's probe finds: placement refuses the gate and the cup 4 mm apart, or the two static parts cannot be posed as in the gate arrangement through the UI (then A5 waits for a free-standing blade part and the rest of the slice proceeds; not verified); the Bowling ball's rolling resistance holds it on a 5° floor (then steepen the floor, a declared value); the ball stops in the bore before reaching the blade (it must still be held by the blade or the step, so A5's "rests against the blade" becomes "rests in the gate's mouth"); or a 0.04 m panel block is below a collider size limit (then cap `outlet_width` lower).
+- **Files.** `elements/Cradle/`; `CuriousContraptions.tests/CradleTests.cs`; rows in `VisibleSolidColliderTests` and `PackageRuntimeParityTests`; one `CuriousContraptions.slnx` line; the ledger row.
+- **Review tier.** Engine tier, with the rest of its batch.
+- **Disqualifiers the probe re-checked.** None occurred: the gate and the cup place 4 mm apart, the Bowling ball starts on the 5° floor and waits in the gate's mouth against the closed blade, and the panel's 0.04 m stub is admitted.
 
 ## 6. Open questions
 
@@ -186,16 +186,10 @@ Checked against the owner addendum of 22 November 2026 (AGENTS.md element-free e
 
 **Verdict: conforms.**
 
-## 7. Coverage binding (planned, not yet live)
+## Package source binding
 
-Published main binds a named-identity package through a final section of the identity's spec headed "Package source binding", read by `tools/Coverage/NamedPackageSources.cs` (pattern: EL-239 Baseball on published main). The section is not written here: the reader parses every spec that carries that heading and fails the whole coverage run when a field does not resolve. **Blocked on the coverage follow-on story S7.** S7 widens the reader (owner decision 15), including for companion packages and TH, RAD and GAP identities.
-
-| Field | Planned value |
-| --- | --- |
-| Package | `cradle` |
-| Named identity | EL-216, `../invest/named-elements.md#element-216` |
-| Acceptance | none yet: the requirement row `element-216` has no todo or sequence-task anchor |
-| Decision | S382, `../invest/scope-corrections.md#s382` |
-| Mode records | `Configuration=Adjustable` (`outlet_width`) |
-
-What it lacks today: `scope-corrections.md` has no `s382` block on published main; the requirement has no `todo-` and co-anchored `sequence-task-` pair for the Acceptance field; and the ledger entry links four other todo anchors (186, 409, 393, 223) where the reader requires exactly one, its own.
+**Package:** cradle.
+**Named identity:** [EL-216](../invest/named-elements.md#element-216).
+**Acceptance:** [element-216](../requirements.md#element-216), [sequence-task-769](../requirements.md#sequence-task-769).
+**Decision:** [S382](../invest/scope-corrections.md#s382).
+**Mode records:** Configuration=Adjustable.

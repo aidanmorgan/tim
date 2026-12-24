@@ -589,6 +589,7 @@ public sealed class PackageRuntimeParityTests(NativeSceneFixture godot)
                 ("capture_dwell", ParameterUnit.Second, ParameterKind.Real, Lane.Single, .2f, Generic(new PartId("pool_pocket"), "capture_dwell"), []),
                 ("capture_participation", ParameterUnit.None, ParameterKind.Choice, Lane.Whole, 1f, Generic(new PartId("pool_pocket"), "capture_participation"), Enum.GetNames<SensorParticipation>())
             ],
+            "cradle" => [("outlet_width", ParameterUnit.Metre, ParameterKind.Real, Lane.Single, 0f, Generic(new PartId("cradle"), "outlet_width"), [])],
             "spring" =>
             [
                 ("stiffness", ParameterUnit.NewtonPerMetre, ParameterKind.Real, Lane.Single, 400f, Generic(new PartId("spring"), "stiffness"), []),

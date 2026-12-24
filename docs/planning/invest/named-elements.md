@@ -1973,7 +1973,7 @@ Owner **S381**. Individual named outcome, modes, proof and publication retained.
 
 Owner **S382**. Individual named outcome, modes, proof and publication retained. **Exact source outcome:** Oversize or energetic cargo can escape; no invisible capture radius or forced attachment. Apply the individual register's shared visual, generic-process and per-element proof requirements. **Campaign:** 1–10; practice41–50; reuse96,149 as separate objectives in existing slots.
 
-**Delivery slice:** `named-el-216` under canonical **S382**. [EL-216 declaration, prerequisites, controls, boundaries and decisions](../elements/EL-216-capture-cradle.md). Entry decisions and collaborator integration remain owned by this slice under the execution contract. **Backlog:** implementation and native proof must be established; declaration readiness alone is not completion.
+**Delivery slice:** `named-el-216` under canonical **S382**. [EL-216 declaration, prerequisites, controls, boundaries and decisions](../elements/EL-216-capture-cradle.md). Entry decisions and collaborator integration remain owned by this slice under the execution contract. **Implementation:** the declaration and its native proof in `CradleTests` establish a cup that keeps a gently arriving ball by its walls alone, lets an energetic or oversize one go, and releases its cargo through a doorway of the player's width and a separately placed Powered gate. Independent review and publication remain in the [batch contract](../../../_bmad-output/implementation-artifacts/spec-element-batch-1.md). Actual Chrome qualification is pending post-catalogue.
 
 [Full specification and all variants](../requirements.md#element-216).
 

@@ -148,6 +148,9 @@ public sealed class VisibleSolidColliderTests
         [new PartId("pool_ball")] = new(["Visual/Visual_Sphere"], null, [], ["Visual/Visual_Side"], []),
         // The rim is printed on the walls' tops, level with the table.
         [new PartId("pool_pocket")] = new(["Visual/Floor", "Visual/WallLeft", "Visual/WallRight", "Visual/WallBack", "Visual/WallFront"], null, [], ["Visual/Rim"], []),
+        // The cream edges are printed on the walls' tops; the outlet panel follows its width.
+        [new PartId("cradle")] = new(["Visual/Visual_Floor", "Visual/Visual_Back", "Visual/Visual_SideL", "Visual/Visual_SideR", "Visual/Visual_Outlet/Panel"],
+            null, [], ["Visual/Edge_*", "Visual/Visual_Outlet/Edge"], []),
         // The gold band is printed flush (CannonballTests).
         [new PartId("cannonball")] = new(["Visual/Visual_Sphere"], null, [], ["Visual/Visual_Band"], []),
         // The base lies inside the head; the impact ring is scaled by the impact cue. The upper ring is the
