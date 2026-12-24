@@ -8,9 +8,9 @@ using CuriousContraptions.Simulation;
 namespace CuriousContraptions.Tests;
 
 /// <summary>Contract row Q12 (ENGINE-CAPABILITY-INSTANCES D14): a chamber region declared as a box with an exit face seats a payload
-/// by its widths across the exit's two transverse axes and releases it through that face. The fixture's box region is 1.2 × 0.6 ×
-/// 0.6 m, leaving through −X; its payload is a 1.0 × 0.4 × 0.4 m box lying along X, so its exit-transverse widths (Y and Z, 0.4 m)
-/// lie inside the declared 0.2–0.5 m range while its length along the exit (1.0 m) does not.</summary>
+/// by its widths across the exit's two transverse axes and releases it through that face. The fixture's box region is 1.2 m long along
+/// its exit and 0.6 m across; its payload is a 1.0 m box lying along the exit, 0.4 m across, so its exit-transverse widths lie inside
+/// the declared 0.2–0.5 m range while its length does not.</summary>
 public sealed class ChamberRegionShapeTests
 {
     private static readonly Vector3 Centre = new(0f, 3f, 0f);
@@ -25,39 +25,49 @@ public sealed class ChamberRegionShapeTests
     [Theory]
     [InlineData(BoxFace.NegativeX, ChamberPhase.Seated)]
     [InlineData(BoxFace.PositiveY, ChamberPhase.Loading)]
-    public void PayloadIsSeatedByItsWidthsAcrossTheExitFace(BoxFace exit, ChamberPhase expected)
+    public void PayloadIsSeatedByItsWidthsAcrossTheExitFace(BoxFace exit, ChamberPhase expected) =>
+        AssertOccupied(Scene(exit, RegionHalf, PayloadHalf), expected);
+
+    /// <summary>A payload is seated only while its material is inside the region across every side face. The region is 0.3 m half-wide on
+    /// both lateral axes and the payload 0.2 m, so 0.15 m off centre it stands 0.05 m out of a side face and 0.09 m off centre it does
+    /// not (the controls); its widths, 0.4 m, qualify in every row. failure: containment read along the exit alone, or on one lateral
+    /// axis → a protruding row reads Seated.</summary>
+    [Theory]
+    [InlineData(0f, .15f, ChamberPhase.Loading)]
+    [InlineData(0f, -.15f, ChamberPhase.Loading)]
+    [InlineData(.15f, 0f, ChamberPhase.Loading)]
+    [InlineData(-.15f, 0f, ChamberPhase.Loading)]
+    [InlineData(0f, .09f, ChamberPhase.Seated)]
+    [InlineData(.09f, 0f, ChamberPhase.Seated)]
+    public void APayloadProtrudingThroughASideFaceIsNotSeated(float acrossY, float acrossZ, ChamberPhase expected) =>
+        AssertOccupied(Scene(BoxFace.NegativeX, RegionHalf, PayloadHalf, offset: new(0f, acrossY, acrossZ)), expected);
+
+    public static TheoryData<BoxFace, Obstacle> EveryFaceAndObstacle
     {
-        var scene = Scene(exit, Obstacle.None);
-        var world = scene.Fixture.Admit();
-        var candidate = new byte[world.Admitted.Length];
-        var interactions = new WorkshopPhysicsEngine().Advance(world.Admitted, candidate, new([], []), PhysicsInteractionSnapshot.Empty);
-        _ = PhysicsGpuAbi.ValidateCandidate(candidate, world.Admitted, new(1), interactions, PhysicsInteractionSnapshot.Empty);
-        var chamber = Assert.Single(PhysicsGpuAbi.ReadChamberRegions(candidate));
-        Assert.Equal(expected, chamber.Phase);
-        Assert.Equal(1u, chamber.Occupancy);
-        Assert.Equal(scene.Payload, chamber.Candidate);
+        get
+        {
+            var rows = new TheoryData<BoxFace, Obstacle>();
+            foreach (var face in Enum.GetValues<BoxFace>())
+                foreach (var obstacle in Enum.GetValues<Obstacle>())
+                    rows.Add(face, obstacle);
+            return rows;
+        }
     }
 
-    /// <summary>A released payload clears along the exit face only. failure: the clearance sweep or the release push along the region's
-    /// local +Y (the fixed cylinder exit) → a wall past +Y obstructs and a wall past −X does not, and a fired payload moves along +Y;
-    /// correct: the wall 1.3 m out past −X (inside the 1.12 m sweep's reach of the payload's 0.5 m half length) obstructs with the store
-    /// untouched, the wall past +Y does not, and the fired payload moves along −X (its direction within 2.6° of −X; the defect is a
-    /// 90° or 180° error).</summary>
+    /// <summary>A released payload clears along its exit face only, for each of the six faces. The payload's rear is 0.5 m behind the
+    /// centre, so its sweep is 0.6 + 0.5 + 0.02 = 1.12 m and its front reaches 1.62 m: the wall whose near face is 1.298 m out past the
+    /// exit obstructs it, with the store untouched. The other wall's near face is 0.498 m out past a side face. A sweep through that
+    /// face instead would carry the payload's 0.2 m half width 0.3 + 0.2 + 0.02 = 0.52 m, to 0.72 m, and meet the wall; the correct one
+    /// passes 0.298 m beside it. failure: the clearance sweep or the release push along a fixed axis (the former cylinder's +Y) → the
+    /// exit wall does not obstruct, the side wall does, or the payload leaves along another axis: its direction lies within 2.6° of the
+    /// exit's, and the defect is a 90° or 180° error.</summary>
     [Theory]
-    [InlineData(Obstacle.None)]
-    [InlineData(Obstacle.PastExitFace)]
-    [InlineData(Obstacle.PastOtherFace)]
-    public void ReleaseClearsAndPushesAlongTheExitFace(Obstacle obstacle)
+    [MemberData(nameof(EveryFaceAndObstacle))]
+    public void ReleaseClearsAndPushesAlongTheExitFace(BoxFace exit, Obstacle obstacle)
     {
-        var scene = Scene(BoxFace.NegativeX, obstacle);
+        var scene = Scene(exit, Along(exit, .6f, .3f), Along(exit, .5f, .2f), obstacle);
         var world = scene.Fixture.Admit();
-        var candidate = new byte[world.Admitted.Length];
-        var occurrence = new ActivationOccurrence(ActivationOccurrenceKind.Contact, new(1), new(0, 0f),
-            new(new(1), scene.Frame, new(1), new(0, 0f), new(0f), ActivationCauseKind.Physical));
-        var input = new PhysicsTickInputs([], [])
-        { PhysicalRequests = [new(PhysicalRequestTarget.ForActuator(scene.Actuator), PhysicalRequestOperation.Release, occurrence)] };
-        var interactions = new WorkshopPhysicsEngine().Advance(world.Admitted, candidate, input, PhysicsInteractionSnapshot.Empty);
-        _ = PhysicsGpuAbi.ValidateCandidate(candidate, world.Admitted, new(1), interactions, PhysicsInteractionSnapshot.Empty);
+        var candidate = Released(world, scene, 1)[0];
         var work = Assert.Single(PhysicsGpuAbi.ReadFiniteWorkActuators(candidate));
         var store = Assert.Single(PhysicsGpuAbi.ReadEnergyStores(candidate));
         var body = LawState.Read(world.Scene, candidate, scene.Payload);
@@ -69,8 +79,63 @@ public sealed class ChamberRegionShapeTests
             return;
         }
         Assert.Equal(FiniteWorkRequestResult.Fired, work.LastResult);
-        Assert.InRange(body.Velocity.Length(), 1f, float.PositiveInfinity);
-        Assert.InRange(Vector3.Dot(Vector3.Normalize(body.Velocity), -Vector3.UnitX), .999f, 1f);
+        AssertLeavesAlong(Outward(exit), body.Velocity);
+    }
+
+    /// <summary>A departure lasts until the payload's centre passes the exit face, on a region whose three half-extents differ (0.6, 0.3
+    /// and 0.4 m): the phase is Departing at every committed tick whose centre is still short of the face and no longer Departing at
+    /// every tick that began with it past. failure: the centre tested against another axis's half-extent → the 0.6 m exit ends 0.2 or
+    /// 0.3 m early and the 0.4 m one 0.1 m early or 0.2 m late, each several ticks at the payload's 0.03 m a tick.</summary>
+    [Theory]
+    [InlineData(BoxFace.NegativeX, .6f)]
+    [InlineData(BoxFace.PositiveZ, .4f)]
+    public void ADepartureLastsUntilThePayloadsCentrePassesTheExitFace(BoxFace exit, float reach)
+    {
+        var scene = Scene(exit, new(.6f, .3f, .4f), PayloadHalf, maximumWidth: 1.1f);
+        var world = scene.Fixture.Admit();
+        var (before, departing, after) = (0f, 0, 0);
+        foreach (var committed in Released(world, scene, 60))
+        {
+            var travelled = Vector3.Dot(LawState.Read(world.Scene, committed, scene.Payload).Position - Centre, Outward(exit));
+            var region = Assert.Single(PhysicsGpuAbi.ReadChamberRegions(committed));
+            if (travelled < reach)
+            {
+                Assert.Equal((ChamberPhase.Departing, scene.Payload), (region.Phase, region.Departing));
+                departing++;
+            }
+            if (before > reach)
+            {
+                Assert.NotEqual(ChamberPhase.Departing, region.Phase);
+                Assert.Equal(default, region.Departing);
+                after++;
+            }
+            before = travelled;
+        }
+        Assert.True(departing > 0 && after > 0, $"{departing} ticks short of the face and {after} past it were checked.");
+    }
+
+    /// <summary>A region posed off its frame's origin, on a turned frame, seats and releases in its own pose: the frame stands at (1, 3,
+    /// −1) turned 40° about a slanted axis, the region is 0.6 m off it, turned a further 30°, and leaves through its −Z face. failure:
+    /// the region's offset or either turn ignored → the payload, lying in the declared region, is not seated and the request does not
+    /// fire, or the push is at least 30° off the turned face's normal.</summary>
+    [Fact]
+    public void ATurnedOffsetRegionReleasesThroughItsOwnFace()
+    {
+        var frameAt = new Vector3(1f, 3f, -1f);
+        var frameTurn = Quaternion.CreateFromAxisAngle(Vector3.Normalize(new(1f, 1f, 0f)), 40f * MathF.PI / 180f);
+        var (regionAt, regionTurn) = (new Vector3(.3f, .5f, -.2f), Quaternion.CreateFromAxisAngle(Vector3.UnitX, 30f * MathF.PI / 180f));
+        var fixture = new LawScene(false);
+        var frame = fixture.StaticBox(frameAt, new(.1f), frameTurn, colliderOffset: new(0f, -2f, 0f));
+        var payload = fixture.Box(frameAt + Vector3.Transform(regionAt, frameTurn), Along(BoxFace.NegativeZ, .5f, .2f), 1f, new(0f, 0f, 0f, 0f),
+            Quaternion.Multiply(frameTurn, regionTurn), gravity: 0f);
+        var actuator = fixture.FiniteWork(frame, payload, 45f, 45f, regionCentre: regionAt, regionRotation: regionTurn,
+            regionShape: ColliderShapeKind.Box, regionHalfExtents: Along(BoxFace.NegativeZ, .6f, .3f), regionExit: BoxFace.NegativeZ,
+            minimumWidth: .2f, maximumWidth: .5f, containmentAllowance: .002f, maximumRelativeSpeed: 8f);
+        var world = fixture.Admit();
+        var candidate = Released(world, new(fixture, frame, payload, actuator), 1)[0];
+        Assert.Equal(FiniteWorkRequestResult.Fired, Assert.Single(PhysicsGpuAbi.ReadFiniteWorkActuators(candidate)).LastResult);
+        AssertLeavesAlong(Vector3.Transform(Vector3.Transform(-Vector3.UnitZ, regionTurn), frameTurn),
+            LawState.Read(world.Scene, candidate, payload).Velocity);
     }
 
     public enum Refusal { SphereShape, UndefinedShape, UndefinedFace, CylinderNotRound, CylinderSideExit }
@@ -119,18 +184,80 @@ public sealed class ChamberRegionShapeTests
 
     private readonly record struct RegionScene(LawScene Fixture, GpuBodyId Frame, GpuBodyId Payload, FiniteWorkActuatorId Actuator);
 
-    private static RegionScene Scene(BoxFace exit, Obstacle obstacle)
+    private static Vector3 Outward(BoxFace face) => face switch
+    {
+        BoxFace.PositiveX => Vector3.UnitX, BoxFace.NegativeX => -Vector3.UnitX,
+        BoxFace.PositiveY => Vector3.UnitY, BoxFace.NegativeY => -Vector3.UnitY,
+        BoxFace.PositiveZ => Vector3.UnitZ, BoxFace.NegativeZ => -Vector3.UnitZ,
+        _ => throw new ArgumentOutOfRangeException(nameof(face))
+    };
+
+    /// <summary>Half sizes with <paramref name="along"/> on the exit's axis and <paramref name="across"/> on the other two.</summary>
+    private static Vector3 Along(BoxFace exit, float along, float across) => new Vector3(across) + (along - across) * Vector3.Abs(Outward(exit));
+
+    /// <summary>A direction transverse to the exit: the next axis in X, Y, Z order, so +Y for an X exit.</summary>
+    private static Vector3 Beside(BoxFace exit)
+    {
+        var axis = Vector3.Abs(Outward(exit));
+        return new(axis.Z, axis.X, axis.Y);
+    }
+
+    private static RegionScene Scene(BoxFace exit, Vector3 regionHalf, Vector3 payloadHalf, Obstacle obstacle = Obstacle.None,
+        Vector3 offset = default, float maximumWidth = .5f)
     {
         var fixture = new LawScene(false);
         var material = new LawMaterial(0f, 0f, 0f, 0f);
         var frame = fixture.StaticBox(Centre, new(.1f), colliderOffset: new(0f, -2f, 0f));
-        var payload = fixture.Box(Centre, PayloadHalf, 1f, material, gravity: 0f);
-        if (obstacle == Obstacle.PastExitFace)
-            fixture.StaticBox(Centre + new Vector3(-1.3f, 0f, 0f), new(ColliderDeclaration.MinimumHalfExtent, 1f, 1f), material: material);
-        if (obstacle == Obstacle.PastOtherFace)
-            fixture.StaticBox(Centre + new Vector3(0f, .8f, 0f), new(1f, ColliderDeclaration.MinimumHalfExtent, 1f), material: material);
-        var actuator = fixture.FiniteWork(frame, payload, 45f, 45f, regionShape: ColliderShapeKind.Box, regionHalfExtents: RegionHalf,
-            regionExit: exit, minimumWidth: .2f, maximumWidth: .5f, containmentAllowance: .002f, maximumRelativeSpeed: 8f);
+        var payload = fixture.Box(Centre + offset, payloadHalf, 1f, material, gravity: 0f);
+        if (obstacle != Obstacle.None)
+        {
+            var (normal, distance) = obstacle == Obstacle.PastExitFace ? (Outward(exit), 1.3f) : (Beside(exit), .5f);
+            fixture.StaticBox(Centre + distance * normal, Vector3.One + (ColliderDeclaration.MinimumHalfExtent - 1f) * Vector3.Abs(normal),
+                material: material);
+        }
+        var actuator = fixture.FiniteWork(frame, payload, 45f, 45f, regionShape: ColliderShapeKind.Box, regionHalfExtents: regionHalf,
+            regionExit: exit, minimumWidth: .2f, maximumWidth: maximumWidth, containmentAllowance: .002f, maximumRelativeSpeed: 8f);
         return new(fixture, frame, payload, actuator);
+    }
+
+    private static void AssertOccupied(RegionScene scene, ChamberPhase expected)
+    {
+        var world = scene.Fixture.Admit();
+        var chamber = Assert.Single(PhysicsGpuAbi.ReadChamberRegions(Advance(world, 1, _ => new([], []))[0]));
+        Assert.Equal((expected, 1u, scene.Payload), (chamber.Phase, chamber.Occupancy, chamber.Candidate));
+    }
+
+    private static void AssertLeavesAlong(Vector3 direction, Vector3 velocity)
+    {
+        Assert.InRange(velocity.Length(), 1f, float.PositiveInfinity);
+        Assert.InRange(Vector3.Dot(Vector3.Normalize(velocity), direction), .999f, 1.001f);
+    }
+
+    /// <summary>The committed worlds of <paramref name="ticks"/> ticks whose first requests the release.</summary>
+    private static List<byte[]> Released(LawWorld world, RegionScene scene, int ticks)
+    {
+        var occurrence = new ActivationOccurrence(ActivationOccurrenceKind.Contact, new(1), new(0, 0f),
+            new(new(1), scene.Frame, new(1), new(0, 0f), new(0f), ActivationCauseKind.Physical));
+        return Advance(world, ticks, tick => new([], [])
+        {
+            PhysicalRequests = tick == 1
+                ? [new(PhysicalRequestTarget.ForActuator(scene.Actuator), PhysicalRequestOperation.Release, occurrence)] : []
+        });
+    }
+
+    private static List<byte[]> Advance(LawWorld world, int ticks, Func<int, PhysicsTickInputs> inputs)
+    {
+        var engine = new WorkshopPhysicsEngine();
+        var worlds = new List<byte[]>();
+        var (source, previous) = (world.Admitted, PhysicsInteractionSnapshot.Empty);
+        for (var tick = 1; tick <= ticks; tick++)
+        {
+            var candidate = new byte[source.Length];
+            var interactions = engine.Advance(source, candidate, inputs(tick), previous);
+            _ = PhysicsGpuAbi.ValidateCandidate(candidate, source, new((ulong)tick), interactions, previous);
+            worlds.Add(candidate);
+            (source, previous) = (candidate, interactions);
+        }
+        return worlds;
     }
 }

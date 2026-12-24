@@ -25,7 +25,7 @@ public sealed record BundleEntry(
     SignalPayload? Signal,
     FluidPayload? Fluid,
     IReadOnlyList<ColliderParameterBinding> ColliderBindings,
-    SnapSocketPayload? SnapSockets,
+    SnapSocketPayload? SnapSockets, ImmersedPortPayload? ImmersedPorts,
     ElementPresentation Presentation)
 {
     [System.Text.Json.Serialization.JsonRequired]

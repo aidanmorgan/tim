@@ -459,7 +459,7 @@ public sealed class PlacementPoseTests
         foreach (var (refusal, text) in new[]
         {
             (PlacementRefusal.OutsideBench, "Placement rejected: the part would reach outside the bench there."),
-            (PlacementRefusal.SnapOutsideBench, "Placement rejected: joining that tube mouth would take the part outside the bench."),
+            (PlacementRefusal.SnapOutsideBench, "Placement rejected: joining the other part there would take this part outside the bench."),
             (PlacementRefusal.RestOutsideBench, "Placement rejected: resting there would lift the part outside the bench."),
             (PlacementRefusal.IntoPart, "Placement rejected: resting there would push the part into another part.")
         })

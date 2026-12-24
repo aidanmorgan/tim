@@ -5576,6 +5576,50 @@ public sealed class PalettePlacementTests(NativeSceneFixture godot)
         }
         finally { Release(scene); }
     }
+
+    /// <summary>The snap marker rings the opening it marks, at the narrowest and the widest shipped bore: a Ball detector dragged to a
+    /// Clear pipe's 0.65 m mouth, and a Funnel dragged inlet to inlet against another's 1.3 m one. failure: one fixed ring (0.81 m
+    /// inside, the former marker) → inside the Funnel's opening, and no wider than the pipe's.</summary>
+    [Fact]
+    public void TheSnapMarkerRingsTheOpeningItMarks()
+    {
+        var (narrowBore, narrow) = SnapMarker(new("ball_detector"), new("pipe"), TubeMouths.End, Quaternion.Identity);
+        var (wideBore, wide) = SnapMarker(new("funnel"), new("funnel"), TubeMouths.Start, new(0f, 1f, 0f, 0f));
+        Assert.True(wideBore > narrowBore, $"bores {narrowBore} and {wideBore}");
+        Assert.InRange(narrow.Inner, narrowBore, float.PositiveInfinity);
+        Assert.InRange(wide.Inner, wideBore, float.PositiveInfinity);
+        Assert.InRange(wide.Outer, narrow.Outer + .1f, float.PositiveInfinity);
+    }
+
+    /// <summary>Drags <paramref name="moved"/> until its <c>start</c> mouth snaps to <paramref name="target"/>'s
+    /// <paramref name="socket"/>, which <paramref name="turn"/> faces along +X: the target's bore and the marker's radii.</summary>
+    private (float Bore, (float Inner, float Outer) Ring) SnapMarker(PartId moved, PartId target, LocalSnapSocketId socket, Quaternion turn)
+    {
+        var (scene, _) = BenchScene(moved, PlacementAnswer.Applied);
+        try
+        {
+            var definitions = scene.World.Registry.Definitions;
+            var opening = TubeMouths.Of(definitions[target], socket);
+            var at = new Vector3(.057f, 3f, 0f) + TubeMouths.Of(definitions[moved], TubeMouths.Start).Position - turn * opening.Position;
+            Install(scene, scene.World.Construction with
+            {
+                Instances = new(WorkshopInput.Generic(RuntimeTestServices.Bundle, target, new(90), at.X, at.Y, at.Z, turn.X, turn.Y, turn.Z, turn.W),
+                    WorkshopInput.Generic(RuntimeTestServices.Bundle, moved, new(91), .23f, 3f, 0f, 0f, 0f, 0f, 1f))
+            });
+            var part = scene.World.Parts.Single(part => part.AuthoredId == new GpuBodyId(91));
+            Assert.Empty(Select(scene, part));
+            using var motion = new InputEventMouseMotion
+            { Position = Assert.Single(Descendants<Camera3D>(scene)).UnprojectPosition(new Vector3(0f, 3f, 0f)) };
+            Assert.Empty(Input(scene, motion));
+            scene._Process(0);
+            var marker = Assert.Single(Descendants<MeshInstance3D>(scene), mesh => mesh.Name == "SnapSocketMarker");
+            Assert.True(marker.Visible);
+            var ring = Assert.IsType<TorusMesh>(marker.Mesh);
+            return (opening.BoreRadius, (ring.InnerRadius, ring.OuterRadius));
+        }
+        finally { Release(scene); }
+    }
+
     private enum PlacementAnswer { Pending, Applied, Rejected, Faulted, Exhausted }
 
     /// <summary>Records each native command and returns the configured terminal depending on its settlement.</summary>

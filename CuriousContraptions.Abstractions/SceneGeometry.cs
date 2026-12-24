@@ -69,12 +69,17 @@ public readonly record struct SnapSocketDescriptor(LocalSnapSocketId Id, SnapSoc
 public readonly record struct SocketParameterBinding(LocalSnapSocketId Socket, GeometryComponent Component, string Parameter, float Multiplier,
     float Offset);
 
-/// <summary>A part with snap sockets declares 1–4 of them, its immersed ports and the parameter bindings of its socket offsets.</summary>
+/// <summary>A part with snap sockets declares 1–8 of them, outlets included, and the parameter bindings of its socket offsets.</summary>
 public interface ISnapSocketElement : IPuzzleElementDeclaration
 {
     IReadOnlyList<SnapSocketDescriptor> SnapSockets { get; }
-    IReadOnlyList<LocalImmersedPortId> ImmersedPorts { get; }
     IReadOnlyList<SocketParameterBinding> SocketBindings { get; }
+}
+
+/// <summary>A part with immersed ports declares one or more of them, with or without snap sockets.</summary>
+public interface IImmersedPortElement : IPuzzleElementDeclaration
+{
+    IReadOnlyList<LocalImmersedPortId> ImmersedPorts { get; }
 }
 
 /// <summary>A socket's baked scene locator: its part-local position, its rotation (outward local +X) and its bore radius.</summary>
@@ -84,14 +89,19 @@ public readonly record struct SocketLocator(LocalSnapSocketId Id, Vector3 Positi
 public readonly record struct ImmersedPortLocator(LocalImmersedPortId Id, Vector3 Position, Quaternion Rotation);
 
 /// <summary>The snap-socket capability in the bundle: the declarations and the locators the bundle tool bakes from the scene. An
-/// entry without the capability carries none of it; an entry with it declares 1–4 sockets.</summary>
-public sealed record SnapSocketPayload(IReadOnlyList<SnapSocketDescriptor> Sockets, IReadOnlyList<LocalImmersedPortId> ImmersedPorts,
-    IReadOnlyList<SocketParameterBinding> Bindings)
+/// entry without the capability carries none of it; an entry with it declares 1–8 sockets.</summary>
+public sealed record SnapSocketPayload(IReadOnlyList<SnapSocketDescriptor> Sockets, IReadOnlyList<SocketParameterBinding> Bindings)
 {
     [System.Text.Json.Serialization.JsonRequired]
     public IReadOnlyList<SocketLocator> SocketLocators { get; init; } = [];
+}
+
+/// <summary>The immersed-port capability in the bundle, independent of the snap sockets: the declared ports and their baked locators.
+/// An entry without the capability carries none of it; an entry with it declares at least one port.</summary>
+public sealed record ImmersedPortPayload(IReadOnlyList<LocalImmersedPortId> Ports)
+{
     [System.Text.Json.Serialization.JsonRequired]
-    public IReadOnlyList<ImmersedPortLocator> ImmersedLocators { get; init; } = [];
+    public IReadOnlyList<ImmersedPortLocator> Locators { get; init; } = [];
 }
 
 /// <summary>A socket evaluated at a part's parameters: its declaration with its locator's pose, bindings applied, and bore.</summary>

@@ -325,14 +325,14 @@ public sealed class BundlePortsTests
         ["tools/BundleElements/SceneGeometryExtractor.cs", "tools/BundleElements/PackageValidator.cs"];
 
     /// <summary>The locator names are matched exactly: a differently cased name is a different locator. The bundle tool matches them in
-    /// its locator check and its scene extractor, through the <c>Loc_Port_</c> prefix and the one tube-mouth rule.</summary>
+    /// its locator check and its scene extractor, through the three locator prefixes: port, snap socket and immersed port.</summary>
     [Fact]
     public void LocatorNamesAreMatchedOrdinally()
     {
         var locatorLines = LocatorMatchingSources
             .SelectMany(file => File.ReadAllLines(System.IO.Path.Combine(Root, file)))
-            .Where(line => line.Contains("Loc_Port_", StringComparison.Ordinal) || line.Contains("LocatorPrefix", StringComparison.Ordinal) ||
-                line.Contains("\"mouth_", StringComparison.Ordinal) || line.Contains("ocator", StringComparison.Ordinal))
+            .Where(line => line.Contains("Loc_", StringComparison.Ordinal) ||
+                line.Contains("ocator", StringComparison.Ordinal))
             .Where(line => !line.TrimStart().StartsWith("//", StringComparison.Ordinal)).ToArray();
         // The selection reaches the validator's comparer of locator names, so a case-insensitive comparer there fails below.
         Assert.Contains(locatorLines, line => line.Contains("StringComparer.Ordinal", StringComparison.Ordinal));
@@ -342,7 +342,7 @@ public sealed class BundlePortsTests
 
 /// <summary>AC6: every declared port and its scene locator agree. The locator is named <c>Loc_Port_&lt;socket&gt;</c> exactly and is a
 /// direct child of its owning body's scene root (the scene root for the base body, <c>SceneBodies[Body].Root</c> for a moving body,
-/// Story 10.3a), at the declared anchor in that body's frame; every other locator, at any depth, is a tube mouth (Story 9R.6).</summary>
+/// Story 10.3a), at the declared anchor in that body's frame; no other <c>Loc_Port_</c> locator exists at any depth.</summary>
 [Collection<NativeSceneCollectionDefinition>]
 public sealed class BundlePortLocatorTests(NativeSceneFixture godot)
 {

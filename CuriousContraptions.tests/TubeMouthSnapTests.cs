@@ -250,7 +250,7 @@ public sealed class TubeMouthSnapTests
         {
             Metadata = template.Metadata with { Id = id },
             ColliderBindings = [],
-            SnapSockets = new([new(TubeMouths.Start, SnapSocketKind.Joinable, .45f, .35f), new(TubeMouths.End, SnapSocketKind.Joinable, .45f, .35f)], [], [])
+            SnapSockets = new([new(TubeMouths.Start, SnapSocketKind.Joinable, .45f, .35f), new(TubeMouths.End, SnapSocketKind.Joinable, .45f, .35f)], [])
             {
                 SocketLocators =
                 [

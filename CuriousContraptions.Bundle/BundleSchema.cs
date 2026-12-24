@@ -25,8 +25,8 @@ public static class BundleSchema
             declaration is ISignalElement signal ? new SignalPayload(signal.SignalNodes, signal.SignalEdges, signal.SignalPorts) : null,
             declaration is IFluidElement fluid ? new FluidPayload(fluid.FluidProperties, fluid.FluidPorts) : null,
             declaration is IParameterizedGeometryElement geometry ? geometry.ColliderBindings : [],
-            declaration is ISnapSocketElement sockets
-                ? new SnapSocketPayload(sockets.SnapSockets, sockets.ImmersedPorts, sockets.SocketBindings) : null,
+            declaration is ISnapSocketElement sockets ? new SnapSocketPayload(sockets.SnapSockets, sockets.SocketBindings) : null,
+            declaration is IImmersedPortElement immersed ? new ImmersedPortPayload(immersed.ImmersedPorts) : null,
             declaration.Presentation)
             { MaterialBindings = declaration is IParameterizedMaterialElement material ? material.MaterialBindings : [] };
     }

@@ -279,11 +279,17 @@ public partial class Workshop
 
     private static readonly Color SnapGold = new("#f7cb52");
     private MeshInstance3D? _snapMarker;
-    /// <summary>A gold ring at the joint the preview or drag would snap to; presentation only, never a World part.</summary>
+    /// <summary>The marker ring's radius beyond the opening's bore (m): it clears the 0.13 m rim of a collar.</summary>
+    private const float SnapRingClearance = .21f;
+    private const float SnapRingThickness = .05f;
+    /// <summary>A gold ring around the opening the preview or drag would snap to; presentation only, never a World part.</summary>
     private void ShowSnap(SnapJoin? snap)
     {
         if (snap is not { } joined) { if (_snapMarker != null) _snapMarker.Visible = false; return; }
-        _snapMarker ??= WorkshopArtwork.Ring(this, .86f, .05f, SnapGold);
+        var radius = joined.Bore + SnapRingClearance;
+        _snapMarker ??= WorkshopArtwork.Ring(this, radius, SnapRingThickness, SnapGold);
+        var ring = (TorusMesh)_snapMarker.Mesh;
+        (ring.InnerRadius, ring.OuterRadius) = (radius - SnapRingThickness, radius + SnapRingThickness);
         _snapMarker.Name = "SnapSocketMarker";
         _snapMarker.Position = joined.Joint;
         // The ring is symmetric: an axis pointing straight down needs no turn.

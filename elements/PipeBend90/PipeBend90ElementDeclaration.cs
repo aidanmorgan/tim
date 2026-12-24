@@ -52,6 +52,5 @@ public sealed class PipeBend90ElementDeclaration : IMechanicalElement, ISceneGeo
     /// <summary>Both mouths join a compatible tube mouth within 0.45 m and 20°.</summary>
     public IReadOnlyList<SnapSocketDescriptor> SnapSockets =>
         [new(new("start"), SnapSocketKind.Joinable, .45f, System.MathF.PI / 9f), new(new("end"), SnapSocketKind.Joinable, .45f, System.MathF.PI / 9f)];
-    public IReadOnlyList<LocalImmersedPortId> ImmersedPorts => [];
     public IReadOnlyList<SocketParameterBinding> SocketBindings => [];
 }

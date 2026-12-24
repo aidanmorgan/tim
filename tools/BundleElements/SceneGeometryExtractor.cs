@@ -38,7 +38,7 @@ public static partial class SceneGeometryExtractor
         {
             Colliders = bodies[0],
             Mechanical = entry.Mechanical is { } mechanical ? mechanical with { MovingBodyColliders = [.. bodies.Skip(1)] } : null,
-            SnapSockets = Sockets(entry, nodes, byPath)
+            SnapSockets = Sockets(entry, nodes, byPath), ImmersedPorts = ImmersedPorts(entry, nodes, byPath)
         };
     }
 
@@ -67,32 +67,36 @@ public static partial class SceneGeometryExtractor
     }
 
     /// <summary>The entry's snap-socket capability with the scene's locators baked (ENGINE-CAPABILITY-INSTANCES D15): each
-    /// <c>Loc_Socket_&lt;Id&gt;</c> node's pose relative to the scene root and its required <c>metadata/bore_radius</c>, and each
-    /// <c>Loc_Immersed_&lt;Id&gt;</c> node's pose. Which ids correspond to declarations is the bundle validator's one rule
-    /// (<c>SnapSocketValidation</c>); an entry that declares no snap sockets has nowhere to bake such a locator, so its scene keeping one
-    /// is refused.</summary>
+    /// <c>Loc_Socket_&lt;Id&gt;</c> node's pose relative to the scene root and its required <c>metadata/bore_radius</c>. Which ids
+    /// correspond to declarations is the bundle validator's one rule (<c>SnapSocketValidation</c>); an entry that declares no snap
+    /// sockets has nowhere to bake such a locator, so its scene keeping one is refused.</summary>
     private static SnapSocketPayload? Sockets(BundleEntry entry, Node[] nodes, Dictionary<string, Node> byPath)
     {
-        var sockets = new List<SocketLocator>();
-        var immersed = new List<ImmersedPortLocator>();
-        foreach (var node in nodes)
+        var locators = new List<SocketLocator>();
+        foreach (var node in nodes.Where(node => node.Name.StartsWith(PackageValidator.SocketLocatorPrefix, StringComparison.Ordinal)))
         {
-            if (node.Name.StartsWith(PackageValidator.SocketLocatorPrefix, StringComparison.Ordinal))
-            {
-                var (position, rotation, _) = Pose(node, ".", byPath);
-                var bore = Number(node.Values.TryGetValue("metadata/bore_radius", out var boreText) ? boreText
-                    : throw Refuse(BundleErrorCode.MalformedScene, "A socket locator has no metadata/bore_radius: " + node.Path));
-                sockets.Add(new(new(node.Name[PackageValidator.SocketLocatorPrefix.Length..]), position, rotation, bore));
-            }
-            else if (node.Name.StartsWith(PackageValidator.ImmersedLocatorPrefix, StringComparison.Ordinal))
-            {
-                var (position, rotation, _) = Pose(node, ".", byPath);
-                immersed.Add(new(new(node.Name[PackageValidator.ImmersedLocatorPrefix.Length..]), position, rotation));
-            }
+            var (position, rotation, _) = Pose(node, ".", byPath);
+            var bore = Number(node.Values.TryGetValue("metadata/bore_radius", out var boreText) ? boreText
+                : throw Refuse(BundleErrorCode.MalformedScene, "A socket locator has no metadata/bore_radius: " + node.Path));
+            locators.Add(new(new(node.Name[PackageValidator.SocketLocatorPrefix.Length..]), position, rotation, bore));
         }
-        if (entry.SnapSockets is { } payload) return payload with { SocketLocators = sockets, ImmersedLocators = immersed };
-        if (sockets.Count + immersed.Count > 0)
-            throw Refuse(BundleErrorCode.UndeclaredPortLocator, "A socket or immersed-port locator in a part that declares no snap sockets.");
+        if (entry.SnapSockets is { } payload) return payload with { SocketLocators = locators };
+        if (locators.Count > 0) throw Refuse(BundleErrorCode.UndeclaredPortLocator, "A socket locator in a part that declares no snap sockets.");
+        return null;
+    }
+
+    /// <summary>The entry's immersed-port capability with each <c>Loc_Immersed_&lt;Id&gt;</c> node's pose baked, under the same rule as
+    /// its snap sockets and independent of them (D15).</summary>
+    private static ImmersedPortPayload? ImmersedPorts(BundleEntry entry, Node[] nodes, Dictionary<string, Node> byPath)
+    {
+        var locators = new List<ImmersedPortLocator>();
+        foreach (var node in nodes.Where(node => node.Name.StartsWith(PackageValidator.ImmersedLocatorPrefix, StringComparison.Ordinal)))
+        {
+            var (position, rotation, _) = Pose(node, ".", byPath);
+            locators.Add(new(new(node.Name[PackageValidator.ImmersedLocatorPrefix.Length..]), position, rotation));
+        }
+        if (entry.ImmersedPorts is { } payload) return payload with { Locators = locators };
+        if (locators.Count > 0) throw Refuse(BundleErrorCode.UndeclaredPortLocator, "An immersed-port locator in a part that declares no immersed ports.");
         return null;
     }
 

@@ -10,7 +10,7 @@ using CuriousContraptions.Gpu;
 namespace CuriousContraptions;
 
 /// <summary>One catalogue part as the game uses it: a plain runtime record built by <see cref="PartRegistry"/> from one element
-/// bundle entry. The scene supplies artwork; baked bundle geometry and tube mouths supply physics and snapping.</summary>
+/// bundle entry. The scene supplies artwork; baked bundle geometry and snap sockets supply physics and snapping.</summary>
 public sealed class PartDefinition
 {
     public PartDefinition(IBundleServices bundle, PartId partId, string title, string description, ElementCategory category, Color color, string iconPath,

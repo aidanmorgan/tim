@@ -10,7 +10,7 @@ using ColliderShapeKind = CuriousContraptions.Abstractions.ColliderShapeKind;
 namespace CuriousContraptions;
 
 /// <summary>Why a composed placement pose is refused, by placement path: the part at its grid pose would reach outside the bench
-/// volume (<see cref="OutsideBench"/>); joined at a tube mouth it would (<see cref="SnapOutsideBench"/>); rested on a top it would be
+/// volume (<see cref="OutsideBench"/>); joined at a snap socket it would (<see cref="SnapOutsideBench"/>); rested on a top it would be
 /// lifted outside it (<see cref="RestOutsideBench"/>), or into a Static part (<see cref="IntoPart"/>, for example a part lifted onto
 /// a lower top into a higher box).</summary>
 public enum PlacementRefusal : byte { None, OutsideBench, IntoPart, RestOutsideBench, SnapOutsideBench }

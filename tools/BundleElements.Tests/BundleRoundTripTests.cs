@@ -378,9 +378,9 @@ public sealed class BundleRoundTripTests
         if (declaration is ISnapSocketElement snapping)
         {
             AssertSame(snapping.SnapSockets, entry.SnapSockets!.Sockets, "Sockets");
-            AssertSame(snapping.ImmersedPorts, entry.SnapSockets.ImmersedPorts, "ImmersedPorts");
             AssertSame(snapping.SocketBindings, entry.SnapSockets.Bindings, "SocketBindings");
         }
+        AssertSame((declaration as IImmersedPortElement)?.ImmersedPorts, entry.ImmersedPorts?.Ports, "ImmersedPorts");
     }
 
     /// <summary>Deep equality with f32 compared by bits: vectors and quaternions by component, lists by element, records by every

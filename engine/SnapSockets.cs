@@ -10,10 +10,10 @@ namespace CuriousContraptions;
 /// Parameters carry the complete declared values used to evaluate the moving sockets.</summary>
 public readonly record struct SnapMover(PartId Part, GpuBodyId Body, bool Locked, InstanceParameterCollection? Parameters = null);
 
-/// <summary>A proposed join: the mover's `MoverSocket` meets the target's `TargetSocket` at `Joint` (the target socket, facing `Axis`)
-/// when the mover takes the pose `Position` / `Rotation`.</summary>
+/// <summary>A proposed join: the mover's `MoverSocket` meets the target's `TargetSocket` at `Joint` (the target socket, facing `Axis`,
+/// of bore radius `Bore`) when the mover takes the pose `Position` / `Rotation`.</summary>
 public readonly record struct SnapJoin(GpuBodyId TargetBody, LocalSnapSocketId TargetSocket, LocalSnapSocketId MoverSocket,
-    Vector3 Position, Quaternion Rotation, Vector3 Joint, Vector3 Axis);
+    Vector3 Position, Quaternion Rotation, Vector3 Joint, Vector3 Axis, float Bore);
 
 /// <summary>Snap-socket joining (ENGINE-CAPABILITY-INSTANCES D15), a pure main-thread query (never a worker, never a command). Sockets
 /// are package data: each declared socket's kind and capture, and its `Loc_Socket_&lt;Id&gt;` locator's position, outward local +X and
@@ -21,7 +21,7 @@ public readonly record struct SnapJoin(GpuBodyId TargetBody, LocalSnapSocketId T
 /// angles; an outlet never joins. The query creates no network edge and mutates nothing.</summary>
 public static class SnapSockets
 {
-    /// <summary>A socket is occupied when another placed socket coincides with it within 1e-4 m and faces opposite.</summary>
+    /// <summary>A socket is occupied when another part's joinable socket meets it within 1e-4 m, facing opposite; an outlet never occupies.</summary>
     public const float JoinedDistance = 1e-4f;
     public const float JoinedDot = -.9999f;
 
@@ -29,7 +29,7 @@ public static class SnapSockets
         float Angle);
 
     private readonly record struct Candidate(float Distance, float Angle, GpuBodyId Target, LocalSnapSocketId TargetSocket,
-        LocalSnapSocketId MoverSocket, Vector3 TargetPosition, Vector3 TargetOutward, Vector3 MoverOutward, Vector3 MoverLocal);
+        LocalSnapSocketId MoverSocket, Vector3 TargetPosition, Vector3 TargetOutward, float Bore, Vector3 MoverOutward, Vector3 MoverLocal);
 
     public static SnapJoin? Find(IReadOnlyDictionary<PartId, PartDefinition> definitions, IReadOnlyList<IWorkshopInstance> placed,
         SnapMover mover, Vector3 position, Quaternion rotation)
@@ -69,7 +69,7 @@ public static class SnapSockets
                 if (distance > MathF.Min(socket.CaptureDistance, target.Capture) || angle > MathF.Min(socket.CaptureAngle, target.Angle))
                     continue;
                 var candidate = new Candidate(distance, angle, body, target.Id, socket.Id, target.Position, target.Outward,
-                    moverOutward, moverLocal);
+                    target.Bore, moverOutward, moverLocal);
                 if (best is not { } current || Precedes(candidate, current)) best = candidate;
             }
         }
@@ -78,7 +78,7 @@ public static class SnapSockets
         // The shortest arc turns the mover's socket to face the target's: it removes only the misalignment and keeps the roll.
         var aligned = (new Quaternion(chosen.MoverOutward, -chosen.TargetOutward) * rotation).Normalized();
         return new(chosen.Target, chosen.TargetSocket, chosen.MoverSocket, chosen.TargetPosition - aligned * chosen.MoverLocal, aligned,
-            chosen.TargetPosition, chosen.TargetOutward);
+            chosen.TargetPosition, chosen.TargetOutward, chosen.Bore);
     }
 
     private static bool Occupied(List<(GpuBodyId Body, WorldSocket Socket)> sockets, GpuBodyId owner, WorldSocket socket)

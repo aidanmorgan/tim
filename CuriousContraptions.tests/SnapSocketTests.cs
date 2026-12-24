@@ -69,19 +69,37 @@ public sealed class SnapSocketTests
             Sockets(SnapSocketKind.Outlet, moverDistance, moverDegrees), position, rotation) is not null);
     }
 
+    /// <summary>Two sockets of one placed part in the same pose tie on distance, angle and part, and the mover has one socket, so only the
+    /// target socket's id can decide: the ordinally lower, <c>early</c>, wins whichever is declared first. failure: the tie left to the
+    /// declaration order → <c>late</c> wins the row that declares it first.</summary>
+    [Theory]
+    [InlineData("late", "early")]
+    [InlineData("early", "late")]
+    public void TiedSocketsOfOnePartAreDecidedByTheLowerSocketId(string first, string second)
+    {
+        var join = Find(Facing(0f, 1f, first, second), Facing(180f, -1f, "only"), new(2.1f, 3f, 0f), Quaternion.Identity);
+        Assert.Equal(new LocalSnapSocketId("early"), join!.Value.TargetSocket);
+    }
+
     private static Quaternion About(float degrees) => new(Vector3.Back, Mathf.DegToRad(degrees));
+
+    private static SocketLocator Locator(LocalSnapSocketId id, System.Numerics.Vector3 at, float facing)
+    {
+        var turn = About(facing);
+        return new(id, at, new(turn.X, turn.Y, turn.Z, turn.W), .1f);
+    }
+
+    /// <summary>Joinable 0.20 m, 20° sockets, all in one pose at <paramref name="x"/>.</summary>
+    private static SnapSocketPayload Facing(float degrees, float x, params string[] ids) =>
+        new([.. ids.Select(id => new SnapSocketDescriptor(new(id), SnapSocketKind.Joinable, .2f, Mathf.DegToRad(20f)))], [])
+        { SocketLocators = [.. ids.Select(id => Locator(new(id), new(x, 0f, 0f), degrees))] };
 
     private static SnapSocketPayload Sockets(SnapSocketKind drain, float distance, float degrees)
     {
         var angle = Mathf.DegToRad(degrees);
         LocalSnapSocketId a = new("a"), b = new("b"), third = new("drain");
-        SocketLocator Locator(LocalSnapSocketId id, System.Numerics.Vector3 at, float facing)
-        {
-            var turn = About(facing);
-            return new(id, at, new(turn.X, turn.Y, turn.Z, turn.W), .1f);
-        }
         return new([new(a, SnapSocketKind.Joinable, distance, angle), new(b, SnapSocketKind.Joinable, distance, angle), new(third, drain, distance, angle)],
-            [], [])
+            [])
         { SocketLocators = [Locator(a, new(-1f, 0f, 0f), 180f), Locator(b, new(1f, 0f, 0f), 0f), Locator(third, new(0f, -1f, 0f), -90f)] };
     }
 

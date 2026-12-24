@@ -4,34 +4,50 @@ using CuriousContraptions.Gpu;
 
 namespace CuriousContraptions.Bundle;
 
-/// <summary>The snap-socket capability's one admission rule (ENGINE-CAPABILITY-INSTANCES D15): an entry without the capability is
-/// valid; an entry with it declares 1–4 sockets with distinct valid ids, a defined kind, a positive capture distance and a capture angle
-/// in (0, π/2]; every declared socket and immersed port has exactly one baked locator and every locator names a declaration; a
-/// locator's pose is finite with a unit rotation and a socket's bore is positive; a binding names a declared socket, an <c>Offset*</c>
-/// component and a declared Real parameter, and is finite over that parameter's range.</summary>
+/// <summary>The admission rules of the snap-socket and immersed-port capabilities (ENGINE-CAPABILITY-INSTANCES D15), each independent of
+/// the other: an entry without a capability is valid. Snap sockets are 1–8, outlets included, with distinct valid ids, a defined kind, a
+/// positive capture distance and a capture angle in (0, π/2]; immersed ports are one or more distinct valid ids. Every declared socket
+/// and port has exactly one baked locator and every locator names a declaration; a locator's pose is finite with a unit rotation and a
+/// socket's bore is positive; a binding names a declared socket, an <c>Offset*</c> component and a declared Real parameter, and is
+/// finite over that parameter's range.</summary>
 internal static class SnapSocketValidation
 {
-    public const int MaximumSockets = 4;
+    public const int MaximumSockets = 8;
 
     public static IReadOnlyList<BundleError> Validate(BundleEntry entry)
     {
-        if (entry.SnapSockets is not { } payload) return [];
-        var path = entry.Metadata.Id + ".SnapSockets";
-        if (payload.Sockets is null || payload.ImmersedPorts is null || payload.Bindings is null || payload.SocketLocators is null ||
-            payload.ImmersedLocators is null)
-            return [new(BundleErrorCode.DeclarationCount, path)];
         var errors = new List<BundleError>();
+        if (entry.SnapSockets is { } sockets) Sockets(entry, sockets, entry.Metadata.Id + ".SnapSockets", errors);
+        if (entry.ImmersedPorts is { } ports) ImmersedPorts(ports, entry.Metadata.Id + ".ImmersedPorts", errors);
+        return errors;
+    }
+
+    private static void Sockets(BundleEntry entry, SnapSocketPayload payload, string path, List<BundleError> errors)
+    {
+        if (payload.Sockets is null || payload.Bindings is null || payload.SocketLocators is null)
+        {
+            errors.Add(new(BundleErrorCode.DeclarationCount, path));
+            return;
+        }
         if (payload.Sockets.Count is 0 or > MaximumSockets) errors.Add(new(BundleErrorCode.DeclarationCount, path + ".Sockets"));
         var sockets = Ids(payload.Sockets.Select(socket => socket.Id), id => LocalSnapSocketId.IsValid(id.Value), path + ".Sockets.Id", errors);
         foreach (var socket in payload.Sockets) Capture(socket, path + ".Sockets", errors);
-        var ports = Ids(payload.ImmersedPorts, id => LocalImmersedPortId.IsValid(id.Value), path + ".ImmersedPorts", errors);
         Locators(sockets, payload.SocketLocators.Select(row => (row.Id, row.Position, row.Rotation)), id => id.Value,
             path + ".SocketLocators.", errors);
         foreach (var locator in payload.SocketLocators) Positive(locator.BoreRadius, path + ".SocketLocators." + locator.Id.Value + ".BoreRadius", errors);
-        Locators(ports, payload.ImmersedLocators.Select(row => (row.Id, row.Position, row.Rotation)), id => id.Value,
-            path + ".ImmersedLocators.", errors);
         Bindings(entry, payload.Bindings, sockets, path + ".Bindings", errors);
-        return errors;
+    }
+
+    private static void ImmersedPorts(ImmersedPortPayload payload, string path, List<BundleError> errors)
+    {
+        if (payload.Ports is null || payload.Locators is null)
+        {
+            errors.Add(new(BundleErrorCode.DeclarationCount, path));
+            return;
+        }
+        if (payload.Ports.Count == 0) errors.Add(new(BundleErrorCode.DeclarationCount, path + ".Ports"));
+        var ports = Ids(payload.Ports, id => LocalImmersedPortId.IsValid(id.Value), path + ".Ports", errors);
+        Locators(ports, payload.Locators.Select(row => (row.Id, row.Position, row.Rotation)), id => id.Value, path + ".Locators.", errors);
     }
 
     /// <summary>The distinct valid ids of a declared list, after refusing an id that cannot be a locator suffix or is stated twice.</summary>

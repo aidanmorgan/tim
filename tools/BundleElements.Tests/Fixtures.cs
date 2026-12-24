@@ -185,9 +185,16 @@ internal class SceneOwnedFixture : IMechanicalElement
     public IReadOnlyList<SceneBodyGeometry> SceneBodies => [new(".", new(1f, .3f, 0f, .1f))];
 }
 
-/// <summary>A <see cref="SceneOwnedFixture"/> with the snap-socket capability (ENGINE-CAPABILITY-INSTANCES D15): two joinable sockets,
+/// <summary>A <see cref="SceneOwnedFixture"/> with immersed ports and no snap socket (ENGINE-CAPABILITY-INSTANCES D15): <c>start</c>
+/// and <c>end</c>.</summary>
+internal sealed class ImmersedPortFixture : SceneOwnedFixture, IImmersedPortElement
+{
+    public IReadOnlyList<LocalImmersedPortId> ImmersedPorts { get; init; } = [new("start"), new("end")];
+}
+
+/// <summary>A <see cref="SceneOwnedFixture"/> with both the snap-socket and the immersed-port capability (D15): two joinable sockets,
 /// <c>a</c>, whose X offset follows <c>reach</c>, and <c>b</c>, one outlet, <c>drain</c>, and one immersed port, <c>inlet</c>.</summary>
-internal sealed class SnapSocketFixture : SceneOwnedFixture, ISnapSocketElement
+internal sealed class SnapSocketFixture : SceneOwnedFixture, ISnapSocketElement, IImmersedPortElement
 {
     public SnapSocketFixture() => Parameters = [new("reach", ParameterUnit.Metre, ParameterKind.Real, .5f, 2f, 1f, [])];
 
