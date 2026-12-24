@@ -3457,7 +3457,7 @@ public sealed class WorkshopObservationTests
         using var transport = new WorkshopActivationAnimationTests.NativeClient();
         var client = transport.Client;
         Assert.True((await client.Execute(WorkshopCommandKind.Run)).Applicable);
-        Assert.True(transport.Frame(out var runEndpoint),"The Run endpoint presents once first.");
+        Assert.True(transport.Frame(out var runEndpoint), "The Run endpoint presents once first.");
         Assert.Equal(PresentationQuality.Terminal, runEndpoint.Quality);
         await transport.Advance(2);
         var tick = await transport.AdvanceWithHeldDelivery(Task.CompletedTask, () => { });

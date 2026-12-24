@@ -15,7 +15,7 @@ public sealed partial class MechanicalLinkPresentationTests
 {
     private static readonly PartId Motor = new("motor");
     private static readonly PartId Reverse = new("reverse_transmission");
-    private static WorkshopConstruction Construction(Quaternion q, Vector3 at, PartId? target = null) =>
+    internal static WorkshopConstruction Construction(Quaternion q, Vector3 at, PartId? target = null) =>
         new(new(2), WorkshopCadenceSettings.Default(),
             new(PlacedParts.Battery(new(1), -8f, 4f, 0f),
                 WorkshopInput.Generic(RuntimeTestServices.Bundle, Motor, new(2), -5f, 4f, 0f, 0f, 0f, 0f, 1f),
@@ -191,7 +191,7 @@ public sealed partial class MechanicalLinkPresentationTests
         {
             BadSample.Target => next with { Geometry = route with { Target = new(route.Target.Value + 999) } },
             BadSample.World => next with { World = new(valid.World.Value + 1) },
-            BadSample.Epoch => next with { Generation = valid.Generation + 1 },
+            BadSample.Epoch => next with { World = new(valid.World.Value - 1), Generation = valid.Generation + 1 },
             BadSample.FutureTime => next with { AppliedAt = new(next.AppliedAt.Value + 1_000_000_000) },
             BadSample.FutureTick => next with { Geometry = route with
                 { Tick = new(scheduling.DueTick(schedule.World, schedule.Settings, next.AppliedAt).Value + 1) } },

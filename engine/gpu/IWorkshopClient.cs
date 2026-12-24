@@ -31,8 +31,9 @@ internal interface IWorkshopClient : IAsyncDisposable
         WorkshopCommandIdentity? target = null, WorkshopCadenceSettings? settings = null, WorkshopRunControl? runControl = null, RopeSpanId? cut = null, Action<ICompiledScene>? beforeConstruct = null);
     Task<WorkshopDelivery> CancelPending();
     bool TryRead(out WorkshopResponse response);
-    /// <summary>Begins the display frame: the only call that admits one and observes the presentation clock. The world makes it once in
-    /// each frame, before anything is drawn from the other presentation reads, which answer for the last admitted frame.</summary>
+    /// <summary>Begins the display frame: the only call that admits one and observes the presentation clock. The world makes it at most
+    /// once in each frame, also while an edit waits for its answer, and before any other node draws. The other presentation reads answer
+    /// for the last admitted frame, never observe the clock, and may run between frames.</summary>
     bool TryPresent(ulong frame, out WorkshopPresentationSample sample);
     void RecordPresentation(WorkshopPresentationSample sample, bool selected, PresentationScene scene);
 }

@@ -735,6 +735,8 @@ public sealed class WorkshopActivationAnimationTests
 
         /// <summary>Runs the native clock backwards, which no browser's own clock may do.</summary>
         public void ReverseBrowserClock(double milliseconds) => _milliseconds -= milliseconds;
+        /// <summary>The page stands still: time passes and none of its own work runs.</summary>
+        public void StallBrowser(double milliseconds) => _milliseconds += milliseconds;
 
         public Task<WorkshopCommandResult> AdvanceWithHeldDelivery(Task releaseTick, Action pauseDraining,
             Action? beforePhysicalDelivery = null, Action<WorkshopPhysicalPublication>? recordPacket = null)
