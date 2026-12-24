@@ -79,4 +79,6 @@ Publication receipts not yet in their own run logs, recorded here from the publi
 
 **Open items:** the [completion ledger](docs/planning/elements/readiness/completion-ledger.md) and `_bmad-output/implementation-artifacts/deferred-work.md` list every remaining item with its owner. Bellows' refresh is decision 24u (published at `6647592e`); Bellows 12.4 waits for its prerequisites at its place in the current programme. The `counterweight` and `pulley_depth` lessons start the Weight inside the now-solid Pulley rim (`deferred-work.md`, `pulley-lesson-weight-start`; owner: the early level proof slice).
 
+**Lane `pages-build-race`.** The random Pages build failure on `tools/EnumMirror` is fixed at `8c383562` (unpushed). Next: independent review, then publication and a check that the Pages run deploys. [Contract](_bmad-output/implementation-artifacts/spec-pages-build-race.md)
+
 **Evidence / limits:** pinned toolchain SDK 10.0.403 with `wasm-tools` and Node 26.12.1 under `$HOME/.local/share/tim-toolchain`; logs per slice under `$HOME/.local/share/tim-toolchain/logs/<slice>/`. Browser qualification is deferred to the post-catalogue E2E phase. CI owns the Release worker bundles and web publish. Remote production build, Pages artifact, deployment, performance and release qualification remain unverified.

@@ -1290,7 +1290,7 @@ public sealed class WorkshopWireBuildTests
             }
         }
 
-        // The enum generator the runtime build builds and runs (tools/EnumMirror) and the Abstractions sources it reads.
+        // The enum generator the project references and the runtime build runs (tools/EnumMirror) and the Abstractions sources it reads.
         private static readonly string[] EnumMirrorDirectories = ["tools/EnumMirror", "CuriousContraptions.Abstractions"];
 
         private static IEnumerable<string> EnumMirrorInputs() =>
@@ -1454,6 +1454,9 @@ public sealed class WorkshopWireBuildTests
             }
             File.Copy(Path.Combine(Root, "node_modules/.package-lock.json"), PathOf("node_modules/.package-lock.json"));
             KeepRestoreMarkerCurrent();
+            // As in the checkout, one restore of the project also restores the enum generator it references.
+            var restored = TryProjectTarget("Restore");
+            Assert.True(restored.ExitCode == 0, $"dotnet msbuild -t:Restore failed:\n{restored.Report}");
         }
 
         public void KeepRestoreMarkerCurrent()
