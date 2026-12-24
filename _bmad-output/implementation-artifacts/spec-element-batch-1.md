@@ -21,7 +21,7 @@ deferred: []
 - **Departure (process).** The coordinator ordered the batch planned and built straight through, so no separate planning audit ran. The independent reviews of the candidate stand in for it.
 - **Acceptance** is the acceptance table of each element's own spec, linked below. This contract does not restate it.
 - **Review tier.** Engine tier (all six layers), because the batch changes the coverage reader and tests that other parts share.
-- **No engine change.** Nothing under `engine/`, `CuriousContraptions.Core`, `CuriousContraptions.Simulation` or `CuriousContraptions.Abstractions` changed.
+- **One engine change.** The presentation overlap `HoldFirst` (decision 12), in `CuriousContraptions.Abstractions/ElementPresentation.cs`, `engine/gpu/WorkshopDeclaredPresentation.cs` and `schemas/workshop_wire.fbs`. Nothing else under `engine/`, `CuriousContraptions.Core`, `CuriousContraptions.Simulation` or `CuriousContraptions.Abstractions` changed.
 
 ## Commits
 
@@ -54,6 +54,10 @@ deferred: []
 | `b861c82e` | The Pressure plate shows a met load in green |
 | `f5e9a49e` | The repairs of review round 2 |
 | `1a8c97a0` | A goal that has caught a ball keeps its colour until Reset: overlap `HoldFirst`, used by EL-099 and the Receiver. Both reviewers passed its code and tests |
+| `d9e2a28e` | The colour rule separates condition cues from two-state cues; EL-216 row A8 gains a sideways knock |
+| `89dafca8` | Merge of main `bed5c2e9`: the Weight tray declares a threshold node; ENGINE-SPIN-REST gets its place |
+| `9b6dce7d` | Green for a met condition on the Powered gate and Delay box, ochre for a blocked Linear pusher. The full round ran on this commit |
+| `928d6561` | The Powered gate shows supply in cyan and has no green. Both reviewers passed it |
 
 ## Elements
 
@@ -128,4 +132,4 @@ From publication this batch is **published, live playtest pending** ([rule](../.
 
 ## Evidence
 
-[Run log](run-logs/spec-element-batch-1.md): probes E1 to E5, slips E6, rounds E7 and E8, review round 1 and its repairs E9, the merge, looks, last full round and Chrome play E10. Full round on `2b6a89d5`: 10,242 passed, 0 failed, 0 skipped. `ef306f7b` came after it and changes only the declared colours of two parts and the test of one; its affected classes passed (466 passed, 0 failed, 0 skipped). The maintainability check fails on one engine method that came with main and that this batch does not touch (E10). Review round 2 read `ef306f7b` and found no gameplay defect. Both reviewers then read `ef306f7b..1a8c97a0` and passed its code and tests (E11). The merge of main, the colours of the Powered gate, Delay box and Linear pusher, and one full round are still to come. The batch is not published.
+[Run log](run-logs/spec-element-batch-1.md): probes E1 to E5, slips E6, rounds E7 and E8, review round 1 and its repairs E9, the merge, looks, last full round and Chrome play E10. Full round on `2b6a89d5`: 10,242 passed, 0 failed, 0 skipped. `ef306f7b` came after it and changes only the declared colours of two parts and the test of one; its affected classes passed (466 passed, 0 failed, 0 skipped). The maintainability check fails on one engine method that came with main and that this batch does not touch (E10). Review round 2 read `ef306f7b` and found no gameplay defect. Both reviewers then read `ef306f7b..1a8c97a0` and passed its code and tests (E11). Main `bed5c2e9` is merged. The full round on `9b6dce7d` passed: 10,412 passed, 0 failed, 0 skipped, and maintainability has 0 violations. `928d6561` changes one part's colours after it; its affected classes, the static guards and the hook passed, and both reviewers passed it (E12). Status from the push of this record: published, live playtest pending. The remote build and Pages are unverified.

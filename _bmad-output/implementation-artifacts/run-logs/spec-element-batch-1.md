@@ -133,3 +133,26 @@ Every commit used the normal hook. Independent review has not run. Browser quali
 - **Slip.** The first run after the plate change failed one test, `PlateCubicRateEightAndResetUseCommittedSimulation`, which also named the old gold. Corrected, then 249 passed, 0 failed.
 - **Reading of `ef306f7b..1a8c97a0`, 25 December 2026.** Both reviewers passed the code and tests (1,216 passed, 0 failed, 0 skipped in the review's run). Their document findings are repaired. A green rim for the Pool pocket was considered and dropped: the cloth beside it is the same `#4aab94`. The design guide now separates cues with a "not enough", "not yet" or "blocked" state from two-state cues, which stay slate to gold.
 - **Capture cradle.** A8 has a third case: a perched Basketball knocked sideways at 4 m/s, which the page stated without a test.
+
+## E12 Merge of `bed5c2e9`, last full round, the gate's colour and Chrome
+
+24 and 25 December 2026. Pictures and logs are in `.tools/eb1/` (git-ignored).
+
+- **Merge.** Main `bed5c2e9` merged as `89dafca8`. Conflicts in planning text only. Not marked by git: main had replaced the contact-load node with threshold rows, so the Weight tray now declares one.
+- **Full round on `9b6dce7d`**, clean tree before and after: 10,412 passed, 0 failed, 0 skipped (CuriousContraptions.tests 9,495; BundleElements.Tests 382; E2eRunner.Tests 378; Coverage.Tests 140; WorkerAotGuard.Tests 17). Static guards 264 passed. Registration filter 1,258 passed. Five builds: 0 warnings, 0 errors. Maintainability: 0 violations. `git diff --check` and `tsc`: exit 0.
+- **Reviews of `9b6dce7d`.** The informed review passed it with five text repairs, R1 to R5. The blind review failed it on one Medium: the gate's lamp turned green on a battery of 10 W, which never lifts the blade.
+- **Repair, `928d6561`.** The gate shows power in cyan and blocked in ochre, and has no green. Green at the open stop alone would need another driver, which shows an unpowered blade held by a ball as idle. R2 and the CAT-007 part of R3 are in this commit; the rest of R1 to R5 is in the records commit after it.
+- **Weak battery.** A drive pays only for work done. A 10 W, 60 J battery did not run empty in 10 s under a blade it cannot lift, so the lamp stays cyan and the gate stays shut. The first version of the new test expected slate and failed; slate is now tested with a battery that starts empty.
+- **Checks on `928d6561`.** Affected classes in one run: 640 passed, 0 failed, 0 skipped. Static guards on five fresh builds of the same content, made just before the commit: 264 passed, 0 warnings. Hook: 162 passed. No second full round. Both reviewers passed it; the informed reviewer's own run had 1,658 passed, 0 failed, 0 skipped.
+- **Chrome play on the bundle of `928d6561`**, player's controls only, angled view, production bundle built locally with the pentagon import cleared first. Each free-play scene ran twice, and after every Reset the bench looked the same as before the run. No fault and no console problem.
+  - Powered gate: slate and shut on an empty battery, cyan and open on a full one, ochre under a Wall that stops the blade, cyan and shut on a 10 W battery.
+  - Linear pusher: slate without supply; ochre with its head against a Wall, against another pusher, and with both commands at once.
+  - Delay box: ochre while it counts, green when finished.
+  - Pressure plate: a Bowling ball turned the studs green, a Pool ball ochre.
+  - Weight tray wired to a gate: the Bowling ball turned the gauge green and the gate opened; under the Basketball the gate stayed shut.
+  - Pool pocket: the rim turned gold and stayed gold when a second ball dropped in.
+  - Lesson "Wait for it": solved.
+  - Pool ball rolled at two others: the scene ran without a fault. Its pictures were looked at from the bundle of `9b6dce7d`: the 8 can be read while it rolls. The rolling ball went on past both, so this is not the head-on hit.
+- **Receiver, not confirmed on screen.** Two balls stayed in it, but its ring is white (`#ffffff`) before the run, at the capture and after the second ball: the pale green rest colour washes out in the workshop's light. That the colour holds is shown by the native test only. The two colours are main's and are not changed here.
+- **First pusher scene.** On the bundle of `9b6dce7d` the script stacked the pushers and stopped while wiring them. The scene was laid out again for this run.
+- **Not seen in Chrome:** the pusher's cyan while it moves (it had stopped before the first picture), a gate going dark as its battery runs empty, the Pool ball's head-on hit, the Cannonball fired from the Toy cannon, the grate with a wider opening, and a phone.
