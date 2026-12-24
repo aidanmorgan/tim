@@ -305,12 +305,15 @@ public sealed class SpatialQueryTests
         var hits = 0;
         for (var i = 0; i < regions.Length; i++)
         {
-            // A region's answer is about bodies: every body with a collider that meets it, by one collider that does.
+            // A region's answer is about bodies: every body with a collider that meets it, once, by one collider that does, ascending by slot.
             var expected = scene.Present.Where(c => c.Participation == CollisionParticipation.Enabled &&
                 material.SweepMaterial(regions[i], WorkshopCollisionKernels.Partner(c), Vector3.Zero) == MaterialQueryResult.Intersecting).ToArray();
             var found = regionResults.Of(i).ToArray();
             Assert.All(found, hit => Assert.Contains(expected, collider => hit == new RegionHit(collider.Index, MaterialQueryResult.Intersecting)));
-            Assert.Equal(expected.Select(c => c.Body).ToHashSet(), found.Select(hit => index.Collider(hit.Collider)!.Body).ToHashSet());
+            var bodies = found.Select(hit => index.Collider(hit.Collider)!.Body).ToArray();
+            Assert.Equal(expected.Select(c => c.Body).ToHashSet(), bodies.ToHashSet());
+            Assert.Distinct(bodies);
+            Assert.Equal(found.Select(hit => hit.Collider).Order(), found.Select(hit => hit.Collider));
             hits += expected.Length;
             foreach (var collider in scene.Present.Where(c => c.Shape != ColliderShapeKind.Plane))
             {

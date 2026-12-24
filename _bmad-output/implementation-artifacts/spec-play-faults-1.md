@@ -199,7 +199,7 @@ A Weight that lies in a barrel is still dear. This change does not cure it. Medi
 | Weight, 60 degrees, mouth | 15.7 to 17.2 | 2.6 to 2.8 |
 | Weight in a Wound spring | 4.7 to 5.6 | 1.0 to 1.1 |
 
-With 1h the Domino costs 0.23 ms, and a Basketball in a level barrel 0.02 where it cost 0.04 to 0.05. The Weight poses keep their cost, because it is not in the chamber's question: it is the contact query of the Weight's ring against the barrel, 34,000 to 56,000 surface distances a tick by the review's count. The change to that query (box and cylinder against hollow solids) comes directly after the slow-run change and takes these poses as its acceptance.
+With 1h the Domino costs 0.23 ms, and a Basketball in a level barrel 0.02 where it cost 0.04 to 0.05. The Weight poses keep their cost. The counts show it, not the times, which scatter with the load on the Mac (at 60 degrees 3.1 to 4.6 ms in the newest rounds): with 1h the chamber's question takes 30 to 35 surface points a tick in the four barrel poses above, and the contact query of the Weight's ring against the barrel takes 34,584 to 56,348 surface distances, exactly as many as before 1h. The change to that query (box and cylinder against hollow solids) comes directly after the slow-run change and takes these poses as its acceptance.
 
 ## Fault 1d: one pause ends a Run
 
