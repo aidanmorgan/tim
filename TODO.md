@@ -87,7 +87,7 @@ Publication receipts not yet in their own run logs, recorded here from the publi
 
 **Lane `pages-build-race`.** Published at `8be01611` and deployed (run 51559319149): the random Pages build failure on `tools/EnumMirror` is fixed. [Contract](_bmad-output/implementation-artifacts/spec-pages-build-race.md)
 
-**Lane `hotfix-session-records`.** Reviewed, publication pending. The page no longer keeps a record of every tick and every display frame, so its memory grows far more slowly: 33 powered parts stand at 1,055 MB after sixteen Runs, where the live build passed 1.5 GB in two. The memory problem is not solved: about 6 MB a Run remain, most of them of unknown origin, and an empty bench takes 727 MB. Owner: lane `play-faults`, next. [Contract](_bmad-output/implementation-artifacts/spec-session-records.md)
+**Lane `hotfix-session-records`.** Reviewed, publication pending. The page no longer keeps a record of every tick and every display frame, so its memory no longer climbs with every Run: 33 powered parts stand at 1,055 MB after sixteen Runs, where the live build passed 1.5 GB in two. The memory problem is not solved: Runs 1 and 2 still add about 100 MB, and the level itself is high, 727 MB for an empty bench. Owner: lane `play-faults`, next. Full local round on `c042ca82`: 10,413 passed, 0 failed, 0 skipped. [Contract](_bmad-output/implementation-artifacts/spec-session-records.md)
 
 **Lane `drag-clock-hotfix`.** Published, live playtest pending. Editing a part no longer stops the bench (`7b368b41`), and a belt is drawn with its wheels in every frame (`dd9db038`). Next: a playtest of the live page with mouse and keyboard. [Contract](_bmad-output/implementation-artifacts/spec-drag-clock-hotfix.md)
 

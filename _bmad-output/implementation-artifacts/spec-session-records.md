@@ -47,8 +47,17 @@ R6 and R7 came from the two reviews of the first commit, `89d70004`, which kept 
 
 **The same machine built by mouse** on the bundle of `89d70004`, 16 Runs in 15 minutes: the process went from 923 MB before the first Run to 1,008 after the second Reset and 1,055 after the last. The live build went from 1,075 to 1,557 MB in two Runs.
 
+**The merged build** (`c042ca82`, this change on main `df125231`).
+
+- Full local round: 10,413 passed, 0 failed, 0 skipped (CuriousContraptions.tests 9,496, BundleElements.Tests 382, E2eRunner.Tests 378, Coverage.Tests 140, WorkerAotGuard.Tests 17). Normal hook 162 of 162.
+- Release bundle in desktop Chrome, the 33 powered parts loaded from a save, six Runs in six minutes: 120 ticks a second, 16.7 ms a frame. After a forced JavaScript collection macOS counts 802 MB loaded, then 882, 903, 909, 926, 913 and 926 after Runs 1 to 6, and 916 a minute after the last Reset.
+- A Weight tray wired to a Powered gate: the Bowling ball opens the gate, the Basketball beside it does not, and Reset restores the picture. Built by mouse, played twice.
+- With fingers at phone size, sideways and upright: a Weight found in the list, placed, Run and Reset. This was desktop Chrome made to act as a phone, not a phone.
+- No faults and an empty console in all of them.
+
 **Not in this change.** The memory problem is much smaller, not solved.
 
-- What still grows. After a forced JavaScript collection the process stood at 871 MB before the first Run and at 967 after the sixteenth: 96 MB more. The WebAssembly memories of the two workers account for 31 MB of it and the page's JavaScript for 2; the page's own WebAssembly memory stayed at 256.0 MB. Where the other 63 MB sit is not known. Open, owner: lane `play-faults`, next after this change.
+- The first Runs. The loaded machine above takes about 100 MB more over Runs 1 and 2 and then stays level through Run 6. The machine built by mouse stood at 871 MB before the first Run and at 967 after the sixteenth, both after a collection; between them nothing was read after a collection, so a growth per Run is not proven. The WebAssembly memories of the two workers account for 31 MB of those 96 and the page's JavaScript for 2; the page's own WebAssembly memory stayed at 256.0 MB. Where the other 63 MB sit is not known.
+- The level itself is high, and it is the subject of the next change. Open, owner: lane `play-faults`.
 - What a tick and a display frame allocate and give back. WebAssembly memory never shrinks, so this garbage also counts on a phone. It has its own follow-up in this lane.
 - The memory of an empty bench, 727 MB in the live build.
