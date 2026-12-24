@@ -43,7 +43,7 @@ Slope is the part's pose (rotate gizmo), not a parameter.
 | --- | --- | --- | --- |
 | `Visual/Channel` | U-section, three slabs, ochre `#c28f52` outside, cream `#fff8e9` lining | solid; three box colliders | body pose (static); length by the parameter |
 | `Visual/Water` | Box L × 0.20 × 0.40, cyan `#66b8c9`, alpha 0.16 | decorative: enclosed, moved by a binding | presentation binding |
-| `Loc_Port_mouth_start`, `Loc_Port_mouth_end` | Locators, bore 0.20 | none | nothing |
+| `Loc_Socket_start`, `Loc_Socket_end` | Locators, bore 0.20 | none | nothing |
 
 Icon: a long open U-channel seen end-on with a waterline. It differs from the Ramp (a solid wedge with a rail) by its open U section, and from the Water pipe by being open and rectangular. A Basketball (radius 0.34 m) and a Tennis ball (0.25 m) are wider than the 0.40 m channel and ride on the rims.
 
@@ -67,7 +67,7 @@ The gutter is a shallow store. Liquid leaves through whichever end mouth is wet,
 | W1 static body; W5 parameter-bound colliders and mouths | present | channel |
 | W22, W23 authored state, refusals | present | `length` |
 | W4 fluid port contract | present, untested | store and mouths; the one fluid port record is `ENGINE-GAS-NETWORK`'s (coordinator decision 16) |
-| W3 tube mouth, equal-bore rule | narrower: socket count, package-local ids, capture distance 0.20 m and angle 20° are `ENGINE-CAPABILITY-INSTANCES`; compiling joins to edges is `ENGINE-LIQUID` | channel mouths |
+| W3 tube mouth, equal-bore rule | narrower: socket count, package-local ids, capture distance 0.20 m and angle 20° are delivered (`ENGINE-CAPABILITY-INSTANCES` C3; `SnapSocketTests`); compiling joins to edges is `ENGINE-LIQUID` | channel mouths |
 | W6 store, with capacity and area bound to a parameter and two floor datums | missing | `ENGINE-LIQUID` (gap: parameter-bound store values) |
 | W7, W8, W9 flow, streams, overflow and tilt | missing | `ENGINE-LIQUID` |
 | W12 fill-fraction driver | missing | `ENGINE-LIQUID` |

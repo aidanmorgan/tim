@@ -74,6 +74,22 @@ public partial class Workshop : Node3D
             throw new PlatformNotSupportedException("Workshop observation requires a browser document.");
         return BrowserWorkshopObservation.Start(_core.Presentation, port);
     }
+    private Func<string, Task>? _showStartupFailure;
+    /// <summary>Tells the player why the game could not start. In a browser the page's loading screen covers the canvas, so the page
+    /// must show the reason; a native window has nothing over its own labels.</summary>
+    internal Func<string, Task> ShowStartupFailure
+    {
+        get => _showStartupFailure ?? (reason => OperatingSystem.IsBrowser() ? BrowserWorkshopStartup.Fail(reason) : Task.CompletedTask);
+        set => _showStartupFailure = value;
+    }
+    private Func<Task>? _completeStartup;
+    /// <summary>Tells the page that the game has started, so its loading screen leaves. A native window has no such screen.</summary>
+    internal Func<Task> CompleteStartup
+    {
+        get => _completeStartup ?? (() => OperatingSystem.IsBrowser() ? BrowserWorkshopStartup.Complete() : Task.CompletedTask);
+        set => _completeStartup = value;
+    }
+    internal Func<ICoreServices> CoreProvider { get; set; } = RuntimeProviders.Core;
     internal Task Startup { get; private set; } = Task.CompletedTask;
     internal IWorkshopSaveStore SaveStore { get; set; } = new BrowserWorkshopSaveStore();
 
@@ -91,65 +107,75 @@ public partial class Workshop : Node3D
 
     private async Task ReadyAsync()
     {
-        ICoreServices core;
-        IBundleServices bundle;
-        try { core = RuntimeProviders.Core(); bundle = RuntimeProviders.Bundle(); }
+        // The one boundary of a start: whatever stops it is logged in full, and the player is told the reason.
+        try { await StartWorkshop(); }
         catch (EngineProviderException error)
         {
             RefuseStartup(error);
-            return;
+            await ShowStartupFailure(error.Message);
         }
-        var diagnostics = core.CreateDiagnostics();
-        _core = core; _bundle = bundle; Diagnostics = diagnostics;
-        _observation = WorkshopObservation.Begin(core, diagnostics);
-        World = new MachineWorld { Core = core, Bundle = bundle, Registry = new(core.Presentation, bundle), Placement = new(core.Geometry, bundle), Name = "Machine", Diagnostics = diagnostics };
-        AddChild(World);
-        MakeStage();
-        MakeInterface();
-        InitializeUiAnimations();
-        MakeGuidance();
-        try { await StartObservation(_observation); }
         catch (Exception error)
         {
-            Diagnostics.Fault(FaultSite.Startup, error);
-            _observation.Retire(error.ToString());
-            if (_workshopUiRemoved) return;
-            _status.Text = error.Message; _state.Text = "OBSERVATION UNAVAILABLE";
-            return;
+            // Without a machine there is nothing to process or draw.
+            if (World is null) ProcessMode = ProcessModeEnum.Disabled;
+            // Once diagnostics exist, StartWorkshop has recorded the failure as a fault.
+            if (Diagnostics is null) GD.PushError(error.ToString());
+            await ShowStartupFailure(error.Message);
         }
-        if (_workshopUiRemoved) return;
-        // Story 9A.14: the catalogue is the generated element bundle alone; a missing or invalid bundle stops start-up here.
-        // Story 9A.17: its declared ports are the only port source; construction validation reads them once installed.
-        try { World.Registry.LoadFile(BundleResourcePath); DeclaredPorts.Install(World.Registry.Ports); DeclaredPhysics.Install(_bundle, World.Registry.Physics); }
-        catch (System.IO.InvalidDataException error)
-        {
-            Diagnostics.Fault(FaultSite.Startup, error);
-            _observation.Retire(error.ToString());
-            if (_workshopUiRemoved) return; _status.Text = error.Message; _state.Text = "PARTS UNAVAILABLE";
-            return;
-        }
-        PuzzleCatalogue.Install(core, bundle);
-        var authoredChoices = PuzzleCatalogue.Playable;
-        var choices = new List<PuzzleId>(authoredChoices);
-        choices.Insert(Math.Min(1, choices.Count), default);
-        _puzzleChoices = choices.ToArray();
-        foreach (var choice in _puzzleChoices)
-            _picker.AddItem(choice.IsAuthored ? PuzzleCatalogue.Presentation(choice).Title : FreeWorkshopTitle);
-        PresentMode();
-        _picker.Select(Array.IndexOf(_puzzleChoices, default(PuzzleId)));
+    }
+
+    private async Task StartWorkshop()
+    {
+        var core = CoreProvider();
+        var bundle = RuntimeProviders.Bundle();
+        var diagnostics = core.CreateDiagnostics();
+        _core = core; _bundle = bundle; Diagnostics = diagnostics;
+        var unavailable = "INTERFACE UNAVAILABLE";
         try
         {
+            _observation = WorkshopObservation.Begin(core, diagnostics);
+            World = new MachineWorld { Core = core, Bundle = bundle, Registry = new(core.Presentation, bundle), Placement = new(core.Geometry, bundle), Name = "Machine", Diagnostics = diagnostics };
+            AddChild(World);
+            MakeStage();
+            MakeInterface();
+            InitializeUiAnimations();
+            MakeGuidance();
+            unavailable = "OBSERVATION UNAVAILABLE";
+            await StartObservation(_observation);
+            if (_workshopUiRemoved) return;
+            // Story 9A.14: the catalogue is the generated element bundle alone; a missing or invalid bundle stops start-up here.
+            // Story 9A.17: its declared ports are the only port source; construction validation reads them once installed.
+            unavailable = "PARTS UNAVAILABLE";
+            World.Registry.LoadFile(BundleResourcePath); DeclaredPorts.Install(World.Registry.Ports); DeclaredPhysics.Install(_bundle, World.Registry.Physics);
+            unavailable = "PUZZLES UNAVAILABLE";
+            PuzzleCatalogue.Install(core, bundle);
+            var authoredChoices = PuzzleCatalogue.Playable;
+            var choices = new List<PuzzleId>(authoredChoices);
+            choices.Insert(Math.Min(1, choices.Count), default);
+            _puzzleChoices = choices.ToArray();
+            foreach (var choice in _puzzleChoices)
+                _picker.AddItem(choice.IsAuthored ? PuzzleCatalogue.Presentation(choice).Title : FreeWorkshopTitle);
+            PresentMode();
+            _picker.Select(Array.IndexOf(_puzzleChoices, default(PuzzleId)));
+            unavailable = "GPU UNAVAILABLE";
             await World.InitializeWorkshop(ClientFactory);
             if (_workshopUiRemoved) return;
             _gpuPending = false;
+            unavailable = "INTERFACE UNAVAILABLE";
             SetBuildUi(); RefreshPalette(); RefreshLayers();
+            // Only a built interface is a started game: until here a failure still replaces the loading screen.
+            await CompleteStartup();
         }
         catch (Exception error)
         {
-            // A Workshop that cannot start is a fault, not a refused edit.
+            // A Workshop that cannot start is a fault, not a refused edit. ReadyAsync tells the player.
             Diagnostics.Fault(FaultSite.Startup, error);
-            _observation.Retire(error.ToString());
-            if (_workshopUiRemoved) return; _status.Text = error.Message; _state.Text = "GPU UNAVAILABLE";
+            _observation?.Retire(error.ToString());
+            if (_workshopUiRemoved) return;
+            // The labels do not exist yet when making the interface is what failed.
+            if (_status is not null) _status.Text = error.Message;
+            if (_state is not null) _state.Text = unavailable;
+            throw;
         }
     }
 
@@ -351,7 +377,7 @@ public partial class Workshop : Node3D
         _status.MouseFilter = Control.MouseFilterEnum.Ignore;
         _canvas.AddChild(_status);
         _success = Text("SOLVED!", 26, Mint); _success.Name = WorkshopUiControlBoundary.NodeName(WorkshopUiControl.Solved);
-        _success.Position = new(850, 30); _canvas.AddChild(_success);
+        _canvas.AddChild(_success);
         // Secondary actions live in one scrollable menu, closed by default.
         var options = Panel(new(1020, 90), new(396, 680));
         _optionsPanel = options.GetParent<Control>();
@@ -395,6 +421,7 @@ public partial class Workshop : Node3D
         _canvas.Transform = new Transform2D(0, Vector2.One * factor, 0, Vector2.Zero);
         var layout = size / factor;
         _picker.Position = new(layout.X / 2 - 175, 24);
+        _success.Position = new(_picker.Position.X + _picker.Size.X + 30, 30);
         _menuButton.Position = new(layout.X - 68, 24);
         _goalButton.Position = new(layout.X - 122, 24);
         _optionsPanel.Position = new(layout.X - 420, 94);

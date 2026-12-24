@@ -41,6 +41,8 @@ function clockMaster() {
     let ring: ClockRing | undefined;
     const master = {
         answering: () => true, waits: [] as number[],
+        /** The clock context stops with an error, as the browser reports it. */
+        fail: (_message: string) => {},
         /** The master serves every request now posted in the ring (a slow master's late answer). */
         serve() { clockRing.serveRequests(ring!, {}, () => BigInt(MasterReading * 1_000_000)); },
         atomics: Object.create(Atomics, { wait: { value(words: Int32Array<SharedArrayBuffer>, index: number, value: number, timeout: number) {
@@ -51,7 +53,7 @@ function clockMaster() {
         Worker: class {
             onmessage?: (event: { data: unknown }) => void;
             onerror?: (event: unknown) => void;
-            constructor() { queueMicrotask(() => this.onmessage?.({ data: { awaitingBootstrap: true } })); }
+            constructor() { master.fail = message => this.onerror?.({ message }); queueMicrotask(() => this.onmessage?.({ data: { awaitingBootstrap: true } })); }
             postMessage(bootstrap: { ring: SharedArrayBuffer }) {
                 ring = clockRing.attachClockRing(bootstrap.ring);
                 queueMicrotask(() => this.onmessage?.({ data: { ready: true } }));
@@ -133,7 +135,7 @@ async function loadWorker(host: Partial<ManagedHost>, additionalGlobals: Record<
         setInterval: (callback: () => void) => { const id = ++nextInterval; intervals.set(id, callback); return id; }, clearInterval: (id: number) => intervals.delete(id),
         Worker: master.Worker, ...additionalGlobals });
     const dotnet = new vm.SyntheticModule(['dotnet'], function () {
-        this.setExport('dotnet', { create: async () => runtime });
+        this.setExport('dotnet', { withModuleConfig() { return this; }, create: async () => runtime });
     }, { context });
     // The shipped clock ring, evaluated in the worker's context so its blocking waits go through the stand-in master.
     const ring = new vm.SourceTextModule(ringSource, { context });
@@ -393,6 +395,26 @@ test('a slow clock master costs counted missed checks, never a failure, and the 
     assert.equal(messages.filter(message => message.failure).length, 0);
     boundary.imports.dispose();
     console.log(JSON.stringify({ slowMasterMissesAreCounted: true }));
+});
+
+// Defect: a start without a time limit waits for ever on a clock context that has failed. Correct: its error ends the start.
+for (const [name, answering] of [['before it answers', false], ['after only slow answers', true]] as const)
+test(`a clock context that fails ${name} ends the start with its reason`, async () => {
+    const derivation = derivationHost();
+    let slowAnswers = 0;
+    const boundary = await loadWorker({ ...derivation, QualifyClockDerivation: () => { slowAnswers++; }, ClockDerivationExchangeNarrow: () => false,
+        InitializeHost: () => {}, CaptureMode: () => WorkshopCaptureMode.Production,
+        Bootstrap: () => new Uint8Array(16), AnimationPeer: () => new Uint8Array(64) });
+    boundary.master.answering = () => answering;
+    const starting = boundary.self.onmessage({ data: { bootstrap: new Uint8Array(16), captureMode: WorkshopCaptureMode.Production,
+        clockRing: clockRing.createClockRing(), poseRing: new SharedArrayBuffer(3 * (16 + 16 * 64)) } });
+    while (slowAnswers + derivation.record.startupMissed < 1000) await new Promise(resolve => setImmediate(resolve));
+    const failures = () => boundary.messages.filter(message => message.failure).map(message => message.detail);
+    assert.deepEqual(failures(), [], 'slowness alone is not a failure');
+    boundary.master.fail('the clock context ran out of memory');
+    await starting;
+    assert.deepEqual(failures(), ['Clock master failed: the clock context ran out of memory']);
+    assert.equal(boundary.closed, 1);
 });
 
 // Story 9A.3: a receipt the managed ledger refuses (a mismatched, duplicate or unpublished one) is a typed rejection reported

@@ -254,8 +254,10 @@ internal sealed partial class WorkshopPhysicsEngine
             {
                 payable = 0f;
                 if (ReadU32(row, PhysicsGpuAbi.AirflowConnectedOffset) == 0) return -1;
-                engine._rowShaftInputs.Add(new(source, engine._revoluteJoints[(int)ReadU32(row, PhysicsGpuAbi.AirflowCoordinateOffset)],
-                    ReadF32(row, PhysicsGpuAbi.AirflowShaftTorqueOffset), ReadF32(row, PhysicsGpuAbi.AirflowShaftPowerOffset)));
+                engine._rowShaftInputs.Add(new(RowSourceTable.AirflowSources, source,
+                    engine._revoluteJoints[(int)ReadU32(row, PhysicsGpuAbi.AirflowCoordinateOffset)],
+                    ReadF32(row, PhysicsGpuAbi.AirflowShaftTorqueOffset), 0f,
+                    ReadF32(row, PhysicsGpuAbi.AirflowShaftPowerOffset) * WorkshopConstraintSolver.SubstepSeconds));
                 payable = engine._shaftAllowances.Allowance(source);
                 return engine._ledgerPayers.AddGrant(payable);
             }
@@ -378,13 +380,18 @@ internal sealed partial class WorkshopPhysicsEngine
         return (k1, k2);
     }
 
-    /// <summary>L8's shaft allowances for the substep: each shaft-paid row's committed work recorded against its source, then the
+    /// <summary>L8's shaft records for the substep: each shaft-paid row's committed work recorded against its source, a jet's as its
+    /// next allowance and a shaft-paid supply source's as the shaft work it collects (<see cref="CollectShaftWork"/>); then the
     /// substep ended, so an allowance no row recorded expires.</summary>
     private void RecordShaftAllowances()
     {
         for (var r = 0; r < _rowTable.Count; r++)
-            if (_rowTable.Key[r].Family == RowFamily.ShaftPaidAirflowRow)
-                _shaftAllowances.Record((int)_rowTable.Key[r].Source, BudgetResolver.Work(_rowTable, _rowBodies, _rowPasses.Impulse, r));
+        {
+            if (_rowTable.Key[r].Family != RowFamily.ShaftPaidRow) continue;
+            var work = BudgetResolver.Work(_rowTable, _rowBodies, _rowPasses.Impulse, r);
+            if (_rowTable.Key[r].Table == RowSourceTable.AirflowSources) _shaftAllowances.Record((int)_rowTable.Key[r].Source, work);
+            else _shaftAbsorbed[(int)_rowTable.Key[r].Source] += ShaftWorkTaken(r, work);
+        }
         _shaftAllowances.EndSubstep();
     }
 }

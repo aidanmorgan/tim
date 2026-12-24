@@ -55,7 +55,7 @@ public sealed class SignalNodeRowTests
 
     /// <summary>Builds the part with one battery per socket, runs it and hands the running harness to <paramref name="act"/>.</summary>
     private static async Task On(BundleEntry entry, ElectricalEnable[] batteries, Func<WorkshopIntegrationHarness, Task> act,
-        InstanceParameterCollection? parameters = null, float powerLimit = 120f, SimulationCadence cadence = SimulationCadence.Hz120)
+        InstanceParameterCollection? parameters = null, float powerLimit = 120f, SimulationCadence cadence = SimulationCadence.Hz120, float charge = 1f)
     {
         Assert.Empty(BundleValidator.Validate([new("fixture", entry)]));
         var settings = WorkshopCadenceSettings.Default() with { Simulation = cadence };
@@ -64,7 +64,7 @@ public sealed class SignalNodeRowTests
         using var physics = DeclaredPhysics.Scoped(entries);
         using var ports = DeclaredPorts.Scoped(TestBundle.Ports.Extend(entries.Select(read => (new PartId(read.Metadata.Id), read.Ports))));
         await harness.Require(WorkshopCommandKind.Construct, new(new(2), settings, new(
-            [.. batteries.Select((enable, i) => PlacedParts.Battery(new((ulong)i + 1), -14 + 3 * i, 3, 0, powerLimit: powerLimit, enabled: enable)),
+            [.. batteries.Select((enable, i) => PlacedParts.Battery(new((ulong)i + 1), -14 + 3 * i, 3, 0, powerLimit: powerLimit, initialCharge: charge, enabled: enable)),
                 WorkshopInput.Generic(RuntimeTestServices.Bundle, new(entry.Metadata.Id), new(Owner), 3, 3, 0, 0, 0, 0, 1, parameters)]),
             Connections: new([.. batteries.Select((_, i) => new WorkshopConnection(new((ulong)i + 1), new PortId("Supply"), new(Owner),
                 entry.Ports.Where(port => port is { Domain: SimulationDomain.Electrical, Direction: PortDirection.Input }).ElementAt(i).Id,
@@ -80,7 +80,7 @@ public sealed class SignalNodeRowTests
     private static ActivationNodeId Node(WorkshopIntegrationHarness harness, string id) =>
         harness.Construction.Instances.Identities[new(Owner)].Signals[new(id)].Node;
     private static bool Asserted(WorkshopIntegrationHarness harness, string id) => Asserted(harness.Committed, Node(harness, id));
-    private static bool Asserted(WorkshopRead read, ActivationNodeId node) =>
+    internal static bool Asserted(WorkshopRead read, ActivationNodeId node) =>
         Enumerable.Range(0, read.Activations.Count).Select(i => read.Activations[i]).Single(row => row.Node == node).Phase == ActivationPhase.Latched;
     private static uint Count(WorkshopIntegrationHarness harness, string id) =>
         harness.Simulation.Scene.Activation.Memory(harness.Committed.Memory, Node(harness, id)).Count;
@@ -592,18 +592,42 @@ public sealed class SignalNodeRowTests
     public Task CoilsThatAddUpToTheRatingEachReadFullPower(int covered, int coils, bool full)
     {
         const float watts = 5f;
-        SignalThresholdDescriptor Reaches(string id, int coil, float level) => new(new(id), new ConsumerGrantObservation(new($"coil_{coil}")),
-            ThresholdSense.AtOrAbove, MechanicalValue.Fixed(level), ThresholdLevel.At(MechanicalValue.Fixed(level)));
-        var all = Enumerable.Range(0, coils).ToArray();
-        return On(Entry([.. all.SelectMany(i => new[] { Reaches($"full_{i}", i, watts), Reaches($"most_{i}", i, .7f * watts) })], [],
-                [new SupplyJunctionDescriptor(new("power")), .. all.Select(i => new SupplyConsumerDescriptor(new($"coil_{i}"), [new SupplyStandingDrawTarget(new($"demand_{i}"))]))],
-                [.. all.Select(i => Feed("power", $"coil_{i}"))], ["power"],
-                [.. all.Select(i => new ParameterDescriptor($"demand_{i}", ParameterUnit.Watt, ParameterKind.Real, 1f, 50f, watts, []))]),
-            [ElectricalEnable.Enabled], async harness =>
+        return On(Coils(coils, watts), [ElectricalEnable.Enabled], async harness =>
             {
                 await harness.Advance(TicksPerSecond);
-                Assert.All(all, i => Assert.Equal((full, true), (Asserted(harness, $"full_{i}"), Asserted(harness, $"most_{i}"))));
+                Assert.All(Enumerable.Range(0, coils), i =>
+                    Assert.Equal((full, true), (Asserted(harness, $"full_{i}"), Asserted(harness, $"most_{i}"))));
             }, powerLimit: covered * watts);
+    }
+
+    /// <summary>Three 30 W coils take 0.75 J a tick from a battery that holds 36 J, or 36.36 J. Each reads its full rating for 48 ticks.
+    /// The first battery is then empty, and the second has under half a tick's worth left, so from tick 49 no coil reads even 70% of its
+    /// rating. Failure excluded: a coil that goes on acting at full power on a battery that has run down.</summary>
+    [Theory]
+    [InlineData(.01f)]
+    [InlineData(.0101f)]
+    public Task CoilsReadFullPowerOnlyWhileTheirBatteryCanPayThem(float charge) =>
+        On(Coils(3, 30f), [ElectricalEnable.Enabled], async harness =>
+        {
+            for (var tick = 1; tick <= TicksPerSecond; tick++)
+            {
+                await harness.Advance(1);
+                for (var coil = 0; coil < 3; coil++)
+                    Assert.Equal((tick, coil, tick <= 48, tick <= 48), (tick, coil, Asserted(harness, $"full_{coil}"), Asserted(harness, $"most_{coil}")));
+            }
+        }, charge: charge);
+
+    /// <summary>A part of <paramref name="count"/> coils of <paramref name="watts"/> W on one electrical socket. Coil <c>i</c> has a level
+    /// <c>full_i</c> at its whole rating and <c>most_i</c> at 70% of it.</summary>
+    internal static BundleEntry Coils(int count, float watts)
+    {
+        SignalThresholdDescriptor Reaches(string id, int coil, float level) => new(new(id), new ConsumerGrantObservation(new($"coil_{coil}")),
+            ThresholdSense.AtOrAbove, MechanicalValue.Fixed(level), ThresholdLevel.At(MechanicalValue.Fixed(level)));
+        var all = Enumerable.Range(0, count).ToArray();
+        return Entry([.. all.SelectMany(i => new[] { Reaches($"full_{i}", i, watts), Reaches($"most_{i}", i, .7f * watts) })], [],
+            [new SupplyJunctionDescriptor(new("power")), .. all.Select(i => new SupplyConsumerDescriptor(new($"coil_{i}"), [new SupplyStandingDrawTarget(new($"demand_{i}"))]))],
+            [.. all.Select(i => Feed("power", $"coil_{i}"))], ["power"],
+            [.. all.Select(i => new ParameterDescriptor($"demand_{i}", ParameterUnit.Watt, ParameterKind.Real, 1f, 50f, watts, []))]);
     }
 
     /// <summary>A brake holds while its 24 W coil is granted at most 5 W, after an assert hold of 0.5 s, and a counter takes the pulse of
@@ -692,6 +716,23 @@ public sealed class SignalNodeRowTests
             (sound with { ReleaseHold = MechanicalValue.Fixed(1e10f) }, AdmissionRefusal.ThresholdHoldOutsideRange)
         })
             Assert.Contains(Check(level), error => error.Refusal == reason);
+    }
+
+    /// <summary>A level on a source's charge is admitted on a battery and refused by name on a source that holds no charge, whether its
+    /// shaft or the mains pays it. Failure excluded: a charge gauge on a generator that loads and never reads anything.</summary>
+    [Fact]
+    public void AChargeLevelIsRefusedOnASourceThatHoldsNoCharge()
+    {
+        var gauge = Gauge(.5f, .9f, 0f);
+        bool Refused(Func<SupplySourceDescriptor, SupplySourcePayment> payment) => BundleValidator.Validate([new("fixture", gauge with
+        {
+            Electrical = gauge.Electrical! with { SupplyGraph = gauge.Electrical.SupplyGraph! with { Nodes =
+                [.. gauge.Electrical.SupplyGraph.Nodes.Select(node => node is SupplySourceDescriptor source ? source with { Payment = payment(source) } : node)] } }
+        })]).Any(error => error.Refusal == AdmissionRefusal.UndefinedThresholdObservation);
+        Assert.False(Refused(source => source.Payment));
+        Assert.True(Refused(source => new SupplySourceUnlimitedDescriptor(source.Payment.PowerLimit, source.Payment.Enable)));
+        Assert.True(Refused(source => new SupplySourceShaftDescriptor(new(CoordinateKind.Revolute, 0), source.Payment.PowerLimit, new("brake"),
+            new("cut_in"), new("efficiency"), source.Payment.Enable)));
     }
 
     /// <summary>A package edge node or boolean node with an undefined member, a supply node its package lacks, or a missing, single,

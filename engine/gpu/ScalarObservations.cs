@@ -30,7 +30,7 @@ public static class ScalarObservations
         [ScalarObservationKind.GasPressure] = new(static (scene, id) => Holder(scene.GasStores, id, static row => row.Id.Value, static row => row.Body), GasPressure),
         [ScalarObservationKind.StoreFraction] = new(static (scene, id) => Holder(scene.EnergyStores, id, static row => row.Id.Value, static row => row.Owner), StoreFraction),
         [ScalarObservationKind.SourceFraction] = new(
-            static (scene, id) => Holder(scene.Electrical.Sources, id, static row => row.Payment == ElectricalSourcePayment.Store ? row.Id.Value : 0, static row => row.Owner),
+            static (scene, id) => Holder(scene.Electrical.Sources, id, static row => ElectricalSourcePayments.Of(row.Payment).HoldsBalance ? row.Id.Value : 0, static row => row.Owner),
             SourceFraction),
         [ScalarObservationKind.ConsumerGrant] = new(
             static (scene, id) => Holder(scene.SupplyGraph.Nodes, id, static row => row.StandingDraw.Value > 0f ? row.Id.Value : 0, static row => row.Owner),
@@ -101,8 +101,8 @@ public static class ScalarObservations
     /// <summary>A store of no capacity is inert and never holds charge, so it reads empty.</summary>
     private static float Fraction(Joules balance, Joules capacity) => capacity.Value > 0f ? balance.Value / capacity.Value : 0f;
 
-    /// <summary>The power a standing draw was granted: its rated power times the share of its tick's request that was paid. The request is
-    /// formed as the supply step forms it, so a draw paid in full reads exactly its rating. A draw that no source reaches has no binding
+    /// <summary>The power a standing draw was granted: its rated power times the share of its tick's request that was granted. The request
+    /// is formed as the supply step forms it, so a draw granted in full reads exactly its rating. A draw that no source reaches has no binding
     /// and is granted nothing.</summary>
     private static float? ConsumerGrant(ObservedWorld world, SupplyNodeId consumer)
     {

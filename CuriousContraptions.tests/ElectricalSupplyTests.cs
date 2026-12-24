@@ -236,10 +236,10 @@ public sealed class ElectricalSupplyTests
             for (var step = 0; step <= 6; step++, request = MathF.BitIncrement(request))
             {
                 ElectricalSupply.Reserve(ElectricalEnable.Enabled, budget, [request, .. Enumerable.Repeat(idle, 20)], grants);
-                PhysicsReadValidation.ValidateElectricalBudget(grants[0], 1, source, budget, ElectricalSourcePayment.Store);
+                PhysicsReadValidation.ValidateElectricalBudget(grants[0], 1, source, budget, ElectricalSourcePayment.Store, 0f);
             }
             Assert.Throws<ArgumentException>(() =>
-                PhysicsReadValidation.ValidateElectricalBudget(1.00001f * budget, 1, source, budget, ElectricalSourcePayment.Store));
+                PhysicsReadValidation.ValidateElectricalBudget(1.00001f * budget, 1, source, budget, ElectricalSourcePayment.Store, 0f));
         }
     }
 

@@ -20,7 +20,7 @@ Delivered declaration. `D:` is `elements/Funnel/FunnelElementDeclaration.cs`; `S
 
 | Item | Delivered value and source |
 | --- | --- |
-| Interfaces | `IMechanicalElement`, `ISceneGeometryElement` `D:13`. `SupportedDomains` is Mechanical only `D:42`. |
+| Interfaces | `IMechanicalElement`, `ISceneGeometryElement`, `ISnapSocketElement` `D:13`. `SupportedDomains` is Mechanical only `D:42`. |
 | Catalogue | Id `funnel`, title Funnel, category Motion, palette order 19, colour (0.4, 0.72, 0.79) `D:18-27`. |
 | Body | One static body (`KinematicMode.Static` `D:42`); footprint 1 body, 0 moving, 0 constraints `D:29`; mass 0 and zero moments `D:44-50`; no target class; no anchor points `D:52`. |
 | Colliders | Baked from hidden scene proxies (the declaration states none), all on the one body. `col_shell`: Frustum 1.8 m long, outer radius 1.35 m at the inlet to 0.7 m at the outlet, radial wall 0.05 m (bore radii 1.3 m and 0.65 m) `S:12-16`, `S:88-92`. `col_stub_start`: Tube 0.09 m long, outer 1.35 m, wall 0.05 m; `col_stub_end`: Tube 0.09 m long, outer 0.7 m, wall 0.05 m `S:22-36`, `S:94-104`. `col_collar_start`: full Torus, inner 1.3 m, outer 1.43 m, at x = −0.9 m; `col_collar_end`: full Torus, inner 0.65 m, outer 0.78 m, at x = +0.9 m `S:42-52`, `S:106-114`. |
@@ -32,7 +32,7 @@ Delivered declaration. `D:` is `elements/Funnel/FunnelElementDeclaration.cs`; `S
 
 ### 2.1 Engine conformance
 
-The package is declaration data and a scene. It has no script, callback or update loop, and a search of `engine/`, the `CuriousContraptions.*` engine projects and `ui/` finds no code that names `funnel` or its class (audit of 22 November, section 5; repeated for this repair). One refactor is owed by a shared contract the part uses, not by the part: its two mouths are the tube family's fixed `TubeEnd { Start, End }` recipe with engine snap constants (audit E5); `ENGINE-CAPABILITY-INSTANCES` makes them a declared list of snap sockets.
+The package is declaration data and a scene. It has no script, callback or update loop, and a search of `engine/`, the `CuriousContraptions.*` engine projects and `ui/` finds no code that names `funnel` or its class (audit of 22 November, section 5; repeated for this repair). The shared-contract refactor recorded here (audit E5) is done: `ENGINE-CAPABILITY-INSTANCES` sub-slice C3 made the part's two mouths declared snap sockets `start` and `end`, each with its own capture distance and angle (`SnapSocketDescriptor`).
 
 **Compiled counts.** Bodies 1 (static). Colliders 5: 1 Frustum, 2 Tube, 2 Torus. Joints 0. Drives 0. Sensors 0. Domain nodes 0. Stores 0. Bindings 0. All counts are fixed at compile time.
 

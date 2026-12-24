@@ -37,7 +37,7 @@ Closest planned shape: the Water nozzle, a fitting with a fixed exit seat and a 
 | `Visual/Head` | Box 0.24 × 0.30 × 0.24 with chamfered top edges inside the box, gold `#f7cb52` | solid; the box collider | body pose (static) |
 | `Visual/Jets` | Four navy `#293954` discs, radius 0.02, one on each side face, flush | decorative: printed flat | nothing |
 | `Visual/Collar` | Navy band round the base, flush | decorative: printed flat | nothing |
-| `Loc_Port_mouth_start` | Socket locator, bore 0.10 | none | nothing |
+| `Loc_Socket_start` | Socket locator, bore 0.10 | none | nothing |
 | Four outlet locators | Points and normals | none | nothing |
 
 Icon: a gold head with four dots and four short arcs. It differs from the Water nozzle (a cone with one tip) by its square head and four jets.
@@ -64,7 +64,7 @@ Map families (navigation only, D14): EnvironmentState, FiniteLedger, FluidAdvect
 | W1 static body and collider | present | head |
 | W22 authored state | present | pose |
 | W4 fluid port contract | present, untested | fitting |
-| W3 sockets and joins | narrower: socket count, package-local ids, capture distance 0.20 m and angle 20°, and outlets that are not joinable are `ENGINE-CAPABILITY-INSTANCES`; compiling joins to edges is `ENGINE-LIQUID`; the port record is `ENGINE-GAS-NETWORK` | 1 socket (`Start`), 0 immersed ports, 4 outlets that are not joinable |
+| W3 sockets and joins | narrower: socket count, package-local ids, capture distance 0.20 m and angle 20°, and outlets that are not joinable are delivered (`ENGINE-CAPABILITY-INSTANCES` C3; `SnapSocketTests`); compiling joins to edges is `ENGINE-LIQUID`; the port record is `ENGINE-GAS-NETWORK` | 1 socket (`Start`), 0 immersed ports, 4 outlets that are not joinable |
 | W7 fitting, seats, flow, with four seats on one fitting | missing | `ENGINE-LIQUID` |
 | W8 free ends that are not mouths, their streams and sample-path credit | missing | `ENGINE-LIQUID`; path candidates from `ENGINE-SPATIAL-QUERIES` |
 

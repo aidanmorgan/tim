@@ -1,4 +1,5 @@
 using CuriousContraptions.Abstractions;
+using CuriousContraptions.Abstractions.Mechanical;
 using CuriousContraptions.Gpu;
 
 namespace CuriousContraptions.Bundle;
@@ -22,7 +23,12 @@ internal static class ChamberActuatorValidation
             var colliders = PackageBodyGeometry.Colliders(entry, region.Frame);
             if (colliders is null || region.ParticipationCollider.Value < 0 || region.ParticipationCollider.Value >= colliders.Count)
                 yield return new(BundleErrorCode.UnresolvedReference, path + ".ParticipationCollider");
-            if (!ValidRegion(region)) yield return new(BundleErrorCode.OutOfRange, path + ".Geometry");
+            // D14: the shape and the exit face are closed sets; a defined shape other than a box or a cylinder is out of range.
+            if (!ClosedSet.IsDefined(region.Shape)) yield return new(BundleErrorCode.UndefinedEnum, path + ".Shape");
+            else if (region.Shape is not (ColliderShapeKind.Box or ColliderShapeKind.Cylinder))
+                yield return new(BundleErrorCode.OutOfRange, path + ".Shape");
+            else if (!ClosedSet.IsDefined(region.Exit)) yield return new(BundleErrorCode.UndefinedEnum, path + ".Exit");
+            else if (!ValidRegion(region)) yield return new(BundleErrorCode.OutOfRange, path + ".Geometry");
         }
         var actuators = new HashSet<LocalFiniteWorkActuatorId>();
         foreach (var actuator in mechanical.FiniteWorkActuators)
@@ -47,8 +53,8 @@ internal static class ChamberActuatorValidation
             new ChamberRegionDeclaration(new(1), new(1), new(1), new(BodyTargetKind.AllDynamic, default),
                 new(new(region.Position.X, region.Position.Y, region.Position.Z),
                     new(region.Rotation.X, region.Rotation.Y, region.Rotation.Z, region.Rotation.W)),
-                region.Radius, region.HalfLength, region.MinimumWidth, region.MaximumWidth, region.ContainmentAllowance,
-                region.MaximumRelativeSpeed, region.Participation).Validate();
+                region.Shape, new(region.HalfExtents.X, region.HalfExtents.Y, region.HalfExtents.Z), region.Exit, region.MinimumWidth,
+                region.MaximumWidth, region.ContainmentAllowance, region.MaximumRelativeSpeed, region.Participation).Validate();
             return true;
         }
         catch (ArgumentException) { return false; }

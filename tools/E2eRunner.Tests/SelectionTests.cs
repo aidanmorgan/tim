@@ -245,7 +245,7 @@ public sealed class SelectionTests
     public void WorkshopAreaFileSelectsTheAreaSuitesAndSmoke()
     {
         var selection = Select(["ui/WorkshopBenchPlacement.cs", "engine/PartRegistry.cs"]);
-        // Story 9R.6: tube-snapping also exercises bench placement (the typed mouth snap, engine/TubeMouthSnap.cs).
+        // Story 9R.6: tube-snapping also exercises bench placement (the snap-socket join, engine/SnapSockets.cs).
         // PKG-1 and PKG-3: pkg-1 and pkg-3 place their packaged parts from the palette onto the bench; Story 9A.14's
         // arch-9a-catalogue places every bundle element.
         Assert.Equal(["arch-9a-catalogue", "engine-core-2a1", "engine-core-2b1", "palette-placement", "pkg-1", "pkg-3", "tube-snapping"], Names(selection));

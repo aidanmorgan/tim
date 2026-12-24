@@ -228,7 +228,7 @@ public sealed class DeclaredPresentationTests(NativeSceneFixture godot)
                 AnimationCurve.Linear, AnimationRepeat.Once, AnimationClock.Presentation));
         batch.Start(handle); batch.Advance(1, AnimationTestTime.Seconds(0), AnimationTestTime.Seconds(0)); batch.Advance(2, AnimationTestTime.Seconds(.125), AnimationTestTime.Seconds(0));
         Assert.Equal(endpoint, BitConverter.UInt32BitsToSingle(batch.Read(handle).Value.CanonicalBits));
-        var control = new WorkshopAnimationControl(new(WorkshopDeclaredPresentation.TargetBase), new(1), 1, 1,
+        var control = new WorkshopAnimationControl(new(AnimationTargets.DeclaredBase), new(1), 1, 1,
             AnimationControlKind.Endpoint, true, endpoint, endpoint, .125f, AnimationCurve.Linear,
             Property: AnimationProperty.LocalRotationAngle);
         var bytes = WorkshopAnimationWire.Control(new(1, 2), new(1), new(1), control);

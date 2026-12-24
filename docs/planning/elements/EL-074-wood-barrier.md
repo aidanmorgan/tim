@@ -26,8 +26,8 @@ Story 7.0 named-identity spec. Baseline commit `a6c914e`. Legacy citations use `
 The declaration is the Wall's, `elements/Wall/WallElementDeclaration.cs:8`, with different metadata, default dimensions, material values and art. It shares every interface, collider, binding and parameter key with the Wall and with EL-073; the three differ only in declared values.
 
 - **Interfaces.** `IMechanicalElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:7`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`), `IParameterizedGeometryElement` (`SceneGeometry.cs:29`).
-- **Body and collider.** One static body, mass 0, footprint 1 body and 0 moving. One Box collider with half-extents 0.5·`width`, 0.5·`height`, 0.5·`thickness` (`WallElementDeclaration.cs:40`–`:45`).
-- **Material** (restitution, friction, rolling resistance, bounce threshold, `CuriousContraptions.Abstractions/ColliderDescriptor.cs:21`): `new(0.6f, 0.4f, 0f, 0.1f)`. Brick is `new(0.3f, 0.8f, 0f, 0.1f)`; the Wall is `new(1f, 0.3f, 0f, 0.1f)` (`WallElementDeclaration.cs:51`). No two of the three share a restitution or a friction value.
+- **Body and collider.** One static body, mass 0, footprint 1 body and 0 moving. One Box collider with half-extents 0.5·`width`, 0.5·`height`, 0.5·`thickness` (`WallElementDeclaration.cs:38`–`:43`).
+- **Material** (restitution, friction, rolling resistance, bounce threshold, `CuriousContraptions.Abstractions/ColliderDescriptor.cs:23`): `new(0.6f, 0.4f, 0f, 0.1f)`. Brick is `new(0.3f, 0.8f, 0f, 0.1f)`; the Wall is `new(1f, 0.3f, 0f, 0.1f)` (`WallElementDeclaration.cs:47`). No two of the three share a restitution or a friction value.
 - **Ports, sensors, events.** None. Ignition is a material response to thermal state, not a port.
 - **Stores.** None today. The finite fuel store arrives with the combustible criterion.
 
@@ -67,10 +67,10 @@ Colours: body ochre `#d99e32` (approved palette, `DESIGN.md:80`); seams and nail
 
 | Capability | Status | Symbol | Exercising test |
 | --- | --- | --- | --- |
-| Static box from scene geometry with parameter-bound extents | *present* | `ColliderParameterBinding` `SceneGeometry.cs:27`; `WallElementDeclaration.cs:40` | `CuriousContraptions.tests/WorkshopWallTests.cs:15`, `:161` |
+| Static box from scene geometry with parameter-bound extents | *present* | `ColliderParameterBinding` `SceneGeometry.cs:27`; `WallElementDeclaration.cs:38` | `CuriousContraptions.tests/WorkshopWallTests.cs:15`, `:161` |
 | A rotated static box blocks a moving ball; absent, it does not | *present* | — | `WorkshopWallTests.cs:88` |
 | Per-package static contact material: product restitution | *present* | `SceneBodyGeometry` `SceneGeometry.cs:8` | `CuriousContraptions.tests/VisibleSolidColliderTests.cs:860`, `:725` |
-| Per-collider friction under the geometric-mean law | *present* | `MaterialProperties` `ColliderDescriptor.cs:21` | `CuriousContraptions.tests/CompoundMassAndRollingTests.cs:83`, `:19` |
+| Per-collider friction under the geometric-mean law | *present* | `MaterialProperties` `ColliderDescriptor.cs:23` | `CuriousContraptions.tests/CompoundMassAndRollingTests.cs:83`, `:19` |
 | Dimension limits, atomic refusal, exact f32 round trip | *present* | `ParameterDescriptor` `CuriousContraptions.Abstractions/ParameterDescriptor.cs:52` | `WorkshopWallTests.cs:55`, `:39` |
 | Reset and save/load of a static box and its contact | *present* | — | `WorkshopWallTests.cs:121` |
 | A part with no port refuses a foreign connection | *present* | — | `WorkshopWallTests.cs:141` |

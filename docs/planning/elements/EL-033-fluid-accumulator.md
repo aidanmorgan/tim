@@ -40,7 +40,7 @@ Closest delivered shape: the Battery, a static box that holds a finite store and
 | `Visual/Window` | Cream `#fff8e9` strip on the front face | decorative: printed flat | nothing |
 | `Visual/Gauge` | Gold `#f7cb52` bar in the strip, flush | decorative: printed flat, moved by a binding | presentation binding |
 | `Visual/PortRing` | Navy ring, radius 0.14, low on the front face | decorative: printed flat | nothing |
-| `Loc_Port_mouth_end` | Socket locator, bore 0.10 | none | nothing |
+| `Loc_Socket_end` | Socket locator, bore 0.10 | none | nothing |
 
 Icon: a closed teal box with a spring glyph and a port ring. It differs from the Water tank (open, cream) by being closed, and from the Battery by the port ring and spring glyph.
 
@@ -66,7 +66,7 @@ Map families (navigation only, D14): ElasticStorage, EnvironmentState, FiniteLed
 | W1 static body and collider | present | case |
 | W22, W23 authored state, refusals | present | `initial_volume` |
 | W4 fluid port contract | present, untested | store and socket |
-| W3 snap sockets | narrower: socket count, package-local ids, capture distance 0.20 m and angle 20°, and outlets that are not joinable are `ENGINE-CAPABILITY-INSTANCES`; compiling joins to edges is `ENGINE-LIQUID`; the port record is `ENGINE-GAS-NETWORK` | 1 socket, 0 immersed ports, 0 outlets |
+| W3 snap sockets | narrower: socket count, package-local ids, capture distance 0.20 m and angle 20°, and outlets that are not joinable are delivered (`ENGINE-CAPABILITY-INSTANCES` C3; `SnapSocketTests`); compiling joins to edges is `ENGINE-LIQUID`; the port record is `ENGINE-GAS-NETWORK` | 1 socket, 0 immersed ports, 0 outlets |
 | W6 store; W7 joins, apertures, flow | missing | `ENGINE-LIQUID` |
 | Compliant sealed store: head proportional to volume, no aperture, no overflow, no interior (L4, A6) | missing | `ENGINE-LIQUID` |
 | W12 fill-fraction driver; W13 m³ unit | missing | W12: `ENGINE-LIQUID`; W13's m³ unit: `ENGINE-GAS-NETWORK`, which lands first (EL-001 W13; owner decision 18, 22 November 2026) |

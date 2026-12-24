@@ -12,9 +12,9 @@ public static partial class SceneGeometryExtractor
     private sealed record Section(string Kind, Dictionary<string, string> Attributes, Dictionary<string, string> Values);
     private sealed record Node(string Name, string Type, string Path, string? Parent, Dictionary<string, string> Values);
 
-    /// <summary>The entry with its colliders and tube mouths baked from the scene. A package's colliders are its scene's proxies, each
-    /// on the body whose <paramref name="ownership"/> root it sits under: the base body's on the entry, each moving body's as its list
-    /// in the payload's moving-body collider lists.</summary>
+    /// <summary>The entry with its colliders and snap-socket locators baked from the scene. A package's colliders are its scene's
+    /// proxies, each on the body whose <paramref name="ownership"/> root it sits under: the base body's on the entry, each moving body's
+    /// as its list in the payload's moving-body collider lists.</summary>
     public static BundleEntry Bake(string text, BundleEntry entry, IReadOnlyList<SceneBodyGeometry> ownership)
     {
         var sections = Parse(text);
@@ -38,7 +38,7 @@ public static partial class SceneGeometryExtractor
         {
             Colliders = bodies[0],
             Mechanical = entry.Mechanical is { } mechanical ? mechanical with { MovingBodyColliders = [.. bodies.Skip(1)] } : null,
-            TubeMouths = Mouths(nodes, byPath)
+            SnapSockets = Sockets(entry, nodes, byPath), ImmersedPorts = ImmersedPorts(entry, nodes, byPath)
         };
     }
 
@@ -66,20 +66,38 @@ public static partial class SceneGeometryExtractor
         }
     }
 
-    private static List<TubeMouthDescriptor> Mouths(Node[] nodes, Dictionary<string, Node> byPath)
+    /// <summary>The entry's snap-socket capability with the scene's locators baked (ENGINE-CAPABILITY-INSTANCES D15): each
+    /// <c>Loc_Socket_&lt;Id&gt;</c> node's pose relative to the scene root and its required <c>metadata/bore_radius</c>. Which ids
+    /// correspond to declarations is the bundle validator's one rule (<c>SnapSocketValidation</c>); an entry that declares no snap
+    /// sockets has nowhere to bake such a locator, so its scene keeping one is refused.</summary>
+    private static SnapSocketPayload? Sockets(BundleEntry entry, Node[] nodes, Dictionary<string, Node> byPath)
     {
-        var mouths = new List<TubeMouthDescriptor>();
-        foreach (var node in nodes.Where(n => n.Name.StartsWith(PackageValidator.LocatorPrefix, StringComparison.Ordinal)))
+        var locators = new List<SocketLocator>();
+        foreach (var node in nodes.Where(node => node.Name.StartsWith(PackageValidator.SocketLocatorPrefix, StringComparison.Ordinal)))
         {
-            if (!PackageValidator.TubeMouth(node.Name[PackageValidator.LocatorPrefix.Length..], out var named)) continue;
-            var end = named ?? throw Refuse(BundleErrorCode.UndeclaredPortLocator, "Unknown tube mouth: " + node.Path);
-            if (mouths.Any(m => m.End == end)) throw Refuse(BundleErrorCode.UndeclaredPortLocator, "Duplicate tube mouth.");
             var (position, rotation, _) = Pose(node, ".", byPath);
-            var bore = Number(node.Values.TryGetValue("metadata/bore_radius", out var boreText) ? boreText : throw Refuse(BundleErrorCode.MalformedScene, "A tube mouth has no metadata/bore_radius: " + node.Path));
-            if (bore <= 0) throw Refuse(BundleErrorCode.OutOfRange, "Invalid tube bore.");
-            mouths.Add(new(end, position, rotation, bore));
+            var bore = Number(node.Values.TryGetValue("metadata/bore_radius", out var boreText) ? boreText
+                : throw Refuse(BundleErrorCode.MalformedScene, "A socket locator has no metadata/bore_radius: " + node.Path));
+            locators.Add(new(new(node.Name[PackageValidator.SocketLocatorPrefix.Length..]), position, rotation, bore));
         }
-        return mouths;
+        if (entry.SnapSockets is { } payload) return payload with { SocketLocators = locators };
+        if (locators.Count > 0) throw Refuse(BundleErrorCode.UndeclaredPortLocator, "A socket locator in a part that declares no snap sockets.");
+        return null;
+    }
+
+    /// <summary>The entry's immersed-port capability with each <c>Loc_Immersed_&lt;Id&gt;</c> node's pose baked, under the same rule as
+    /// its snap sockets and independent of them (D15).</summary>
+    private static ImmersedPortPayload? ImmersedPorts(BundleEntry entry, Node[] nodes, Dictionary<string, Node> byPath)
+    {
+        var locators = new List<ImmersedPortLocator>();
+        foreach (var node in nodes.Where(node => node.Name.StartsWith(PackageValidator.ImmersedLocatorPrefix, StringComparison.Ordinal)))
+        {
+            var (position, rotation, _) = Pose(node, ".", byPath);
+            locators.Add(new(new(node.Name[PackageValidator.ImmersedLocatorPrefix.Length..]), position, rotation));
+        }
+        if (entry.ImmersedPorts is { } payload) return payload with { Locators = locators };
+        if (locators.Count > 0) throw Refuse(BundleErrorCode.UndeclaredPortLocator, "An immersed-port locator in a part that declares no immersed ports.");
+        return null;
     }
 
     private static (Vector3 Position, Quaternion Rotation, Vector3 Scale) Pose(Node node, string root, Dictionary<string, Node> byPath)

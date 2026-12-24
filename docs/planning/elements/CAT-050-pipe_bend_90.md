@@ -21,7 +21,7 @@ Delivered declaration. `D:` is `elements/PipeBend90/PipeBend90ElementDeclaration
 
 | Item | Delivered value and source |
 | --- | --- |
-| Interfaces | `IMechanicalElement`, `ISceneGeometryElement` `D:11`. `SupportedDomains` is Mechanical only `D:40`. |
+| Interfaces | `IMechanicalElement`, `ISceneGeometryElement`, `ISnapSocketElement` `D:11`. `SupportedDomains` is Mechanical only `D:40`. |
 | Catalogue | Id `pipe_bend_90`, title 90° pipe bend, category Motion, palette order 18, colour (0.4, 0.72, 0.79) `D:16-25`. |
 | Body | One static body (`KinematicMode.Static` `D:40`); footprint 1 body, 0 moving, 0 constraints `D:27`; mass 0 and zero moments `D:42-48`; no target class; no anchor points `D:50`. |
 | Colliders | Baked from hidden scene proxies (the declaration states none), all on the one body. `col_arc`: Torus segment, sweep 90°, centreline radius 2.4 m, tube outer radius 0.7 m, wall 0.05 m (bore radius 0.65 m), arc centre (−1.697056, −1.697056, 0) `S:32-34`, `S:137-143`. `col_stub_start`, `col_stub_end`: Tubes 0.09 m long, outer 0.7 m, wall 0.05 m, from each collar to its mouth `S:22-26`, `S:145-155`. `col_collar_start`, `col_collar_end`: full Torus, inner 0.65 m, outer 0.78 m `S:36-39`, `S:157-164`. |
@@ -33,7 +33,7 @@ Delivered declaration. `D:` is `elements/PipeBend90/PipeBend90ElementDeclaration
 
 ### 2.1 Engine conformance
 
-The package is declaration data and a scene. It has no script, callback or update loop, and a search of `engine/`, the `CuriousContraptions.*` engine projects and `ui/` finds no code that names `pipe_bend_90` or its class (audit of 22 November, section 5; repeated for this repair). One refactor is owed by a shared contract the part uses, not by the part: its two mouths are the tube family's fixed `TubeEnd { Start, End }` recipe with engine snap constants (audit E5); `ENGINE-CAPABILITY-INSTANCES` makes them a declared list of snap sockets.
+The package is declaration data and a scene. It has no script, callback or update loop, and a search of `engine/`, the `CuriousContraptions.*` engine projects and `ui/` finds no code that names `pipe_bend_90` or its class (audit of 22 November, section 5; repeated for this repair). The shared-contract refactor recorded here (audit E5) is done: `ENGINE-CAPABILITY-INSTANCES` sub-slice C3 made the part's two mouths declared snap sockets `start` and `end`, each with its own capture distance and angle (`SnapSocketDescriptor`).
 
 **Compiled counts.** Bodies 1 (static). Colliders 5: 1 Torus segment, 2 Tube, 2 Torus. Joints 0. Drives 0. Sensors 0. Domain nodes 0. Stores 0. Bindings 0. All counts are fixed at compile time.
 

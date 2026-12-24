@@ -36,7 +36,7 @@ Closest delivered shape: the 90° ball bend (`elements/PipeBend90/PipeBend90Elem
 | `Visual/Bend` | Torus arc as the collider, cream `#fff8e9` | solid, hollow; the Torus collider | body pose (static) |
 | `Visual/Bands` | Navy `#293954` end bands, flush | decorative: printed flat | nothing |
 | `Visual/Chevrons` | Two navy chevrons on the outside of the bend, flush | decorative: printed flat | nothing |
-| `Loc_Port_mouth_start`, `Loc_Port_mouth_end` | Locators, bore 0.10 | none | nothing |
+| `Loc_Socket_start`, `Loc_Socket_end` | Locators, bore 0.10 | none | nothing |
 
 Icon: a cream quarter-turn with two chevrons. It differs from the 45° elbow by the quarter-turn outline and by two chevrons against one.
 

@@ -21,7 +21,7 @@ Story 7.0 Batch H named-identity spec, brought to build-ready detail on 21 Novem
 
 ## 2. Declaration
 
-Closest delivered shape: the Wall, a static box resized by three typed parameters (`elements/Wall/WallElementDeclaration.cs:8`, parameters `:26`–`:30`, collider bindings `:40`–`:45`).
+Closest delivered shape: the Wall, a static box resized by three typed parameters (`elements/Wall/WallElementDeclaration.cs:8`, parameters `:26`–`:30`, collider bindings `:38`–`:43`).
 
 **Interfaces.** `IMechanicalElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:7`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`), `IParameterizedGeometryElement` (`SceneGeometry.cs:29`), plus the acoustic surface declaration Story 14.0 adds (N8): a transmission factor on a named collider.
 

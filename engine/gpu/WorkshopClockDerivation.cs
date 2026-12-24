@@ -10,12 +10,12 @@ namespace CuriousContraptions.Gpu;
 /// <item>Evidence: an exchange counts only when the Simulation's own [before, after] bracket is at most
 /// <see cref="MaximumBracketNanoseconds"/> wide, so it pins the master reading to within <see cref="BoundNanoseconds"/>.
 /// A wider bracket (the master or the Simulation was descheduled) is inconclusive and is retried or skipped.</item>
-/// <item>Startup: <see cref="StartupExchanges"/> narrow exchanges within <see cref="StartupAttemptLimit"/> attempts derive
+/// <item>Startup: <see cref="StartupExchanges"/> narrow exchanges, however many slow or unanswered ones come between them, derive
 /// the constant offset between the contexts' time origins as the startup correction, whatever its size: an offset beyond
 /// <see cref="WideStartupOffsetNanoseconds"/> is applied and recorded once as typed, counted ClockOffsetWide diagnostic
 /// telemetry (each worker's time origin carries its own host-clock reference, so a host clock step widens it; D14 as
-/// amended 19 Oct 2026). Only a derivation that cannot qualify refuses the session: exchanges that admit no common
-/// correction beyond the outlier allowance, or an exhausted budget.</item>
+/// amended 19 Oct 2026). Only exchanges that admit no common correction beyond the outlier allowance refuse the
+/// session.</item>
 /// <item>Running, every <see cref="CheckIntervalMilliseconds"/> between tick turns, up to <see cref="CheckExchangeLimit"/>
 /// back-to-back exchanges until one is narrow (the first wakes a master context that slept since the last check; each
 /// retried wide exchange is counted), all within one <see cref="ExchangeTimeoutMilliseconds"/> in total: the narrow one,
@@ -35,7 +35,6 @@ public sealed class WorkshopClockDerivation : IClockDerivation
     public const long BoundNanoseconds = 15_800;
     public const long MaximumBracketNanoseconds = 2 * BoundNanoseconds;
     public const int StartupExchanges = 16;
-    public const int StartupAttemptLimit = 500;
     public const int ExchangeTimeoutMilliseconds = 2;
     public const int CheckIntervalMilliseconds = 100;
     /// <summary>Exchanges one running check may take until one is narrow; together they block for at most one
@@ -104,10 +103,6 @@ public sealed class WorkshopClockDerivation : IClockDerivation
     private void StartupAttempt()
     {
         if (IsQualified) throw new InvalidOperationException("The clock derivation is already qualified.");
-        if (StartupAttempts == StartupAttemptLimit)
-            throw new InvalidOperationException($"Clock master derivation could not be qualified: {Qualified} of {StartupExchanges} " +
-                $"narrow consistent exchanges in {StartupAttempts} attempts ({StartupInconclusive} wider than {MaximumBracketNanoseconds} ns, " +
-                $"{StartupUnanswered} unanswered).");
         StartupAttempts++;
     }
 
@@ -178,9 +173,11 @@ public sealed class WorkshopClockDerivation : IClockDerivation
     public long StartupCorrection => IsQualified && Checks == 0 && _pending is { } correction ? correction
         : throw new InvalidOperationException("No startup correction awaits installation.");
 
+    /// <summary>A startup exchange the master has not answered yet. It is counted and never refuses the session: a slow start
+    /// has no time limit, and a master that failed reports itself.</summary>
     public void QualificationMissed()
     {
-        StartupAttempt();
+        if (IsQualified) throw new InvalidOperationException("The clock derivation is already qualified.");
         StartupUnanswered++;
     }
 

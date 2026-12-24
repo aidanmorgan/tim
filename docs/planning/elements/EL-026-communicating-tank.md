@@ -40,7 +40,7 @@ Closest delivered shape: the Receiver's open five-box vessel (`elements/Receiver
 | `Visual/Water` | Box 0.50 × 1.0 × 0.50, cyan `#66b8c9` at alpha 0.16 | decorative: enclosed, moved by a binding | presentation binding |
 | `Visual/Marks` | Gold `#f7cb52` lines on the inner back wall every 0.25 m | decorative: printed flat | nothing |
 | `Visual/PortRings` | Navy `#293954` rings, radius 0.14, on the two side faces | decorative: printed flat | nothing |
-| `Loc_Port_mouth_start`, `Loc_Port_mouth_end` | Socket locators, bore 0.10 | none | nothing |
+| `Loc_Socket_start`, `Loc_Socket_end` | Socket locators, bore 0.10 | none | nothing |
 
 Icon: a narrow tall tank with a port ring low on each side. It differs from the Water tank (square, one ring on the front) by its narrow outline and two side rings.
 
@@ -68,7 +68,7 @@ Map families (navigation only, D14): EnvironmentState, FiniteLedger, FluidAdvect
 | W1 static body and colliders | present | shell |
 | W22, W23 authored state, refusals | present | `initial_volume` |
 | W4 fluid port contract | present, untested | store and sockets |
-| W3 snap sockets | narrower: socket count, package-local ids, capture distance 0.20 m and angle 20°, and outlets that are not joinable are `ENGINE-CAPABILITY-INSTANCES`; compiling joins to edges is `ENGINE-LIQUID`; the port record is `ENGINE-GAS-NETWORK` | 2 sockets, 0 immersed ports, 0 outlets |
+| W3 snap sockets | narrower: socket count, package-local ids, capture distance 0.20 m and angle 20°, and outlets that are not joinable are delivered (`ENGINE-CAPABILITY-INSTANCES` C3; `SnapSocketTests`); compiling joins to edges is `ENGINE-LIQUID`; the port record is `ENGINE-GAS-NETWORK` | 2 sockets, 0 immersed ports, 0 outlets |
 | W6 store; W7 joins, apertures, flow; W8 free end; W9 overflow and ledger | missing | `ENGINE-LIQUID` |
 | W12 fill-fraction driver; W13 m³ unit | missing | `ENGINE-LIQUID` |
 | Liquid store as thermal node | missing | `ENGINE-THERMAL` |

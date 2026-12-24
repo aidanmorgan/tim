@@ -486,6 +486,10 @@ public static partial class WorkshopWireFlatBuffers
 
     private static Offset<W.CapabilityElectricalSourceDeclarationRecord> EncodeCapabilityElectricalSourceDeclarationRecord(FlatBufferBuilder b, CuriousContraptions.Gpu.ElectricalSourceDeclaration value)
     {
+        var shaft = value.Shaft is { } payment
+            ? W.CapabilityElectricalShaftPaymentRecord.CreateCapabilityElectricalShaftPaymentRecord(b, payment.Coordinate.Value,
+                payment.MaximumTorque, payment.CutInSpeed, payment.Efficiency)
+            : default;
         W.CapabilityElectricalSourceDeclarationRecord.StartCapabilityElectricalSourceDeclarationRecord(b);
         W.CapabilityElectricalSourceDeclarationRecord.AddId(b, value.Id.Value);
         W.CapabilityElectricalSourceDeclarationRecord.AddOwner(b, value.Owner.Value);
@@ -494,6 +498,7 @@ public static partial class WorkshopWireFlatBuffers
         W.CapabilityElectricalSourceDeclarationRecord.AddInitialFraction(b, value.InitialFraction);
         W.CapabilityElectricalSourceDeclarationRecord.AddEnabled(b, (uint)value.Enabled);
         W.CapabilityElectricalSourceDeclarationRecord.AddPayment(b, (uint)value.Payment);
+        if (value.Shaft is not null) W.CapabilityElectricalSourceDeclarationRecord.AddShaft(b, shaft);
         return W.CapabilityElectricalSourceDeclarationRecord.EndCapabilityElectricalSourceDeclarationRecord(b);
     }
 
@@ -504,7 +509,13 @@ public static partial class WorkshopWireFlatBuffers
         new CuriousContraptions.Gpu.Watts(row.MaximumPower),
         row.InitialFraction,
         ObservationEnum<CuriousContraptions.Gpu.ElectricalEnable>(row.Enabled),
-        ObservationEnum<CuriousContraptions.Gpu.ElectricalSourcePayment>(row.Payment));
+        ObservationEnum<CuriousContraptions.Gpu.ElectricalSourcePayment>(row.Payment))
+    {
+        Shaft = row.Shaft is { } shaft
+            ? new CuriousContraptions.Gpu.ElectricalShaftPayment(new CuriousContraptions.Gpu.RevoluteConstraintId(shaft.Coordinate),
+                shaft.MaximumTorque, shaft.CutInSpeed, shaft.Efficiency)
+            : null,
+    };
 
     private static Offset<W.CapabilityElectricalStorageBindingRecord> EncodeCapabilityElectricalStorageBindingRecord(FlatBufferBuilder b, CuriousContraptions.Gpu.ElectricalStorageBinding value)
     {

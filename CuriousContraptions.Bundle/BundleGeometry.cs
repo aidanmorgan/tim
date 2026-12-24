@@ -58,15 +58,32 @@ public static class BundleGeometry
         return colliders;
     }
 
-    public static IReadOnlyList<TubeMouthDescriptor> Mouths(BundleEntry entry, IReadOnlyDictionary<string, float>? supplied = null)
+    /// <summary>The entry's snap sockets at <paramref name="supplied"/> parameters (ENGINE-CAPABILITY-INSTANCES D15), in declaration
+    /// order: each declared socket with its locator's pose and bore, each bound offset component set to multiplier * value + offset. A
+    /// part without the capability has none. The admitted correspondence (<see cref="SnapSocketValidation"/>) gives every socket one
+    /// locator.</summary>
+    public static IReadOnlyList<SnapSocket> Sockets(BundleEntry entry, IReadOnlyDictionary<string, float>? supplied = null)
     {
+        if (entry.SnapSockets is not { } payload) return [];
         var parameters = Parameters(entry, supplied);
-        return entry.TubeMouths.Select(mouth =>
+        return payload.Sockets.Select(socket =>
         {
-            var bindings = entry.TubeMouthBindings.Where(binding => binding.End == mouth.End).ToArray();
-            if (bindings.Length > 1) throw new ArgumentException("Duplicate tube-mouth binding.");
-            return bindings.Length == 0 ? mouth : mouth with
-            { Position = bindings[0].Multiplier * parameters[bindings[0].Parameter] + bindings[0].Offset };
+            var locator = payload.SocketLocators.FirstOrDefault(row => row.Id == socket.Id);
+            if (locator.Id != socket.Id) throw new ArgumentException($"'{entry.Metadata.Id}' socket '{socket.Id.Value}' has no locator.");
+            var position = locator.Position;
+            foreach (var binding in payload.Bindings.Where(row => row.Socket == socket.Id))
+            {
+                var value = binding.Multiplier * parameters[binding.Parameter] + binding.Offset;
+                position = binding.Component switch
+                {
+                    GeometryComponent.OffsetX => position with { X = value },
+                    GeometryComponent.OffsetY => position with { Y = value },
+                    GeometryComponent.OffsetZ => position with { Z = value },
+                    _ => throw new ArgumentException("A socket binding drives an offset component only.")
+                };
+            }
+            return new SnapSocket(socket.Id, socket.Kind, socket.CaptureDistance, socket.CaptureAngle, position, locator.Rotation,
+                locator.BoreRadius);
         }).ToArray();
     }
 }

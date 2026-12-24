@@ -39,7 +39,7 @@ Closest delivered shape: the Powered gate, a static frame with a blade on a pris
 | `Visual/Floor`, `Visual/PostA`, `Visual/PostB` | The three frame slabs, ochre `#c28f52`, each post's top edge banded navy `#293954`, printed flush | solid; three box colliders | body 0 pose (static) |
 | `Visual/Blade` | Box 0.04 × 0.30 × 0.39, gold `#f7cb52` | solid; the blade collider | body 1 pose |
 | `Visual/Scale` | Gold ticks every 0.05 m on one post's inner face, flush | decorative: printed flat | nothing |
-| `Loc_Port_mouth_start`, `Loc_Port_mouth_end`, `Loc_Port_Tie` | Locators | none | body pose |
+| `Loc_Socket_start`, `Loc_Socket_end`, `Loc_Port_Tie` | Locators | none | body pose |
 
 Icon: two posts over a channel with a raised blade and a rope rising from it. It differs from the Powered gate (a round sleeve with a motor housing) by its open two-post frame over an open channel.
 
@@ -69,7 +69,7 @@ Icon: two posts over a channel with a raised blade and a rope rising from it. It
 | W22 authored state | present | pose |
 | A port on a child body (`PortDescriptor.Body`, `CuriousContraptions.Abstractions/PortDescriptor.cs:66`) | present, untested | the tie is on body 1; no test of a rope tie on a slider body was opened |
 | W4 fluid port contract | present, untested | fitting; the one fluid port record is `ENGINE-GAS-NETWORK`'s (coordinator decision 16) |
-| W3 tube mouth and snap, channel bore | narrower: socket count, package-local ids, capture distance 0.20 m and angle 20° are `ENGINE-CAPABILITY-INSTANCES`; compiling joins to edges is `ENGINE-LIQUID` | channel mouths |
+| W3 tube mouth and snap, channel bore | narrower: socket count, package-local ids, capture distance 0.20 m and angle 20° are delivered (`ENGINE-CAPABILITY-INSTANCES` C3; `SnapSocketTests`); compiling joins to edges is `ENGINE-LIQUID` | channel mouths |
 | W7 fitting, seat, flow between two stores | missing | `ENGINE-LIQUID` |
 | W14 seat opening from a committed prismatic coordinate | missing | `ENGINE-LIQUID` (gap) |
 

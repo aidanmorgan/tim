@@ -58,7 +58,7 @@ public sealed class FiniteWorkActuatorRowTests
             store = scene.EnergyStore(frame, capacity, stored, Charge);
             scene.StoreConsumer(frame, scene.LimitedSource(scene.StaticBox(new(3f, 0f, 0f), new(.1f)), 100f, Charge), store.Value);
         }
-        var actuator = scene.FiniteWork(frame, box, capacity, stored, targets: targets, regionRadius: .3f, halfLength: .3f,
+        var actuator = scene.FiniteWork(frame, box, capacity, stored, targets: targets, regionHalfExtents: new(.3f),
             minimumWidth: minimumWidth, maximumWidth: maximumWidth, containmentAllowance: .002f, maximumRelativeSpeed: 8f,
             sharedStore: store, targetSpeed: targetSpeed);
         return (scene, frame, box, actuator);
@@ -268,8 +268,8 @@ public sealed class FiniteWorkActuatorRowTests
         var firstBox = scene.Box(new(0f, 3f, 0f), new(.125f), .5f, Frictionless, gravity: 0f);
         var secondBox = scene.Box(new(0f, 3f, 4f), new(.125f), .5f, Frictionless, gravity: 0f);
         var store = scene.EnergyStore(firstFrame, Full, Full);
-        FiniteWorkActuatorId Release(GpuBodyId frame, GpuBodyId box) => scene.FiniteWork(frame, box, Full, Full, regionRadius: .3f,
-            halfLength: .3f, minimumWidth: .2f, maximumWidth: .3f, containmentAllowance: .002f, maximumRelativeSpeed: 8f,
+        FiniteWorkActuatorId Release(GpuBodyId frame, GpuBodyId box) => scene.FiniteWork(frame, box, Full, Full,
+            regionHalfExtents: new(.3f), minimumWidth: .2f, maximumWidth: .3f, containmentAllowance: .002f, maximumRelativeSpeed: 8f,
             sharedStore: store, targetSpeed: Target);
         var first = Release(firstFrame, firstBox);
         var second = Release(secondFrame, secondBox);
@@ -296,7 +296,7 @@ public sealed class FiniteWorkActuatorRowTests
     {
         var (scene, frame, box, actuator) = Rig();
         var behind = scene.FiniteWork(frame, box, Full, Full, regionCentre: new(0f, -.05f, 0f),
-            regionRotation: new Quaternion(1f, 0f, 0f, 0f), regionRadius: .3f, halfLength: .3f, minimumWidth: .2f, maximumWidth: .3f,
+            regionRotation: new Quaternion(1f, 0f, 0f, 0f), regionHalfExtents: new(.3f), minimumWidth: .2f, maximumWidth: .3f,
             containmentAllowance: .002f, maximumRelativeSpeed: 8f, targetSpeed: Target);
         var world = scene.Admit();
         var worlds = Ticks(world, 2, tick => tick == 1 ? new[] { actuator, behind } : [behind], frame);
@@ -368,8 +368,8 @@ public sealed class FiniteWorkActuatorRowTests
             ConnectedCollision.Disabled);
         scene.Cylinder(new(0f, 2f - .375f - .05f, 0f), .375f, .5f, 1f, Frictionless, new(.5f, .5f, .5f, .5f), new(0f, 2f, 0f),
             gravity: 0f);
-        var actuator = scene.FiniteWork(frame, box, Full, Full, targets: new(BodyTargetKind.AllDynamic, default), regionRadius: .625f,
-            halfLength: 1f, minimumWidth: .2f, maximumWidth: 1.1f, containmentAllowance: 0f, maximumRelativeSpeed: 8f,
+        var actuator = scene.FiniteWork(frame, box, Full, Full, targets: new(BodyTargetKind.AllDynamic, default),
+            regionHalfExtents: new(.625f, 1f, .625f), minimumWidth: .2f, maximumWidth: 1.1f, containmentAllowance: 0f, maximumRelativeSpeed: 8f,
             targetSpeed: Target);
         var world = scene.Admit();
         var worlds = Ticks(world, 73, At(actuator, 1, 54, 73), frame);
@@ -527,8 +527,8 @@ public sealed class FiniteWorkActuatorRowTests
             Mapping = PresentationValueMapping.StateValues, From = 0f, To = 1f, FiniteWorkValues = new(0f, 1f, 2f, 3f, 4f, 5f) };
         CompiledPresentationTrack[] tracks =
         [
-            new(new(WorkshopDeclaredPresentation.TargetBase), frame, 0, fraction, default, 0f, Store: store),
-            new(new(WorkshopDeclaredPresentation.TargetBase + 1), frame, 1, availability, default, 0f, FiniteWork: actuator, Store: store)
+            new(new(CuriousContraptions.Presentation.AnimationTargets.DeclaredBase), frame, 0, fraction, default, 0f, Store: store),
+            new(new(CuriousContraptions.Presentation.AnimationTargets.DeclaredBase + 1), frame, 1, availability, default, 0f, FiniteWork: actuator, Store: store)
         ];
         var settings = WorkshopCadenceSettings.Default();
         var compiled = RuntimeTestServices.Core.CreateScene(new(1), new(1), settings, world.Scene,

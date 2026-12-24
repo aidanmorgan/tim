@@ -36,7 +36,7 @@ Closest delivered shape: the 45° ball bend, a static Torus-arc wall with two mo
 | `Visual/Bend` | Torus arc as the collider, cream `#fff8e9` | solid, hollow; the Torus collider | body pose (static) |
 | `Visual/Bands` | Navy `#293954` end bands, flush | decorative: printed flat | nothing |
 | `Visual/Chevron` | One navy chevron on the outside of the bend, flush | decorative: printed flat | nothing |
-| `Loc_Port_mouth_start`, `Loc_Port_mouth_end` | Locators, bore 0.10 | none | nothing |
+| `Loc_Socket_start`, `Loc_Socket_end` | Locators, bore 0.10 | none | nothing |
 
 Icon: a shallow cream bend with one chevron. It differs from the 90° elbow by its shallower arc and by one chevron against two, not by colour.
 

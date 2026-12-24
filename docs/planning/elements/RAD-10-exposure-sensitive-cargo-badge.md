@@ -20,7 +20,7 @@ Story 7.0 Batch O named-identity spec, brought to build-ready detail on 22 Novem
 
 ## 2. Declaration
 
-Shape followed: the Domino for a dynamic box with a constant mass frame (`elements/Domino/DominoElementDeclaration.cs:44`–`:48`) and the Tennis ball for a capture target (`elements/TennisBall/TennisBallElementDeclaration.cs:45`). Items marked **(field)** use contracts that do not exist yet.
+Shape followed: the Domino for a dynamic box with a constant mass frame (`elements/Domino/DominoElementDeclaration.cs:44`–`:48`) and the Tennis ball for a capture target (`elements/TennisBall/TennisBallElementDeclaration.cs:44`). Items marked **(field)** use contracts that do not exist yet.
 
 | Item | Value |
 | --- | --- |

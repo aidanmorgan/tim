@@ -19,7 +19,7 @@ Story 7.0 named-identity spec. Baseline commit `a6c914e`. Legacy citations use `
 | delivery-batches class | [Section 1a](../invest/delivery-batches.md#1a-families-one-slice-each-if-the-probe-passes), family "Metal bends" with EL-242, and 2d (never a closure). **Confirmed by code** for geometry, mouths and material. **Corrected in one respect:** the row's own outcome (fast and queued cargo at seams) has no current test at speed or with more than one ball, so the slice is engine tier (section 3) |
 | CAT specs refined | CAT-049 and CAT-050, delivered as `elements/PipeBend45/` and `elements/PipeBend90/`. The bore conflict the earlier draft raised is closed by D12 |
 | Related identities | [EL-071 straight metal ball pipe](EL-071-straight-metal-ball-pipe.md) (same bore and material); [CAT-048 pipe](CAT-048-pipe.md) |
-| Status | Not started; blocked on the engine programme (owner decision 3a), relying most on ENGINE-SPATIAL-QUERIES (hollow contact candidates and the segment cast that airflow and light use) and ENGINE-CAPABILITY-INSTANCES (`TubeEnd` snapping) (ENGINE-ISLANDS-SLEEP, queued or jammed balls at rest, is delivered, `f28772b1`); then its own admission ([coverage reader](EL-223-passive-impact-scoop.md#el-223-coverage-reader)). Row B11 also waits for ENGINE-OPTICAL |
+| Status | Not started; blocked on the engine programme (owner decision 3a), relying most on ENGINE-SPATIAL-QUERIES (hollow contact candidates and the segment cast that airflow and light use) and ENGINE-CAPABILITY-INSTANCES (snap sockets) (ENGINE-ISLANDS-SLEEP, queued or jammed balls at rest, is delivered, `f28772b1`); then its own admission ([coverage reader](EL-223-passive-impact-scoop.md#el-223-coverage-reader)). Row B11 also waits for ENGINE-OPTICAL |
 
 ## 2. Declaration
 
@@ -28,7 +28,7 @@ The package is the clear 90° bend's declaration (`elements/PipeBend90/PipeBend9
 - **Interfaces.** `IMechanicalElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:7`) and `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`). No parameterised geometry.
 - **Body.** One static body, mass 0, footprint 1 body and 0 moving (`PipeBend45ElementDeclaration.cs:27`, `:42`–`:50`).
 - **Colliders** (from the scene, as `elements/PipeBend90/pipe_bend_90.tscn:137`–`:155`): one Torus segment, centreline radius 2.4 m, outer tube radius 0.70 m, wall 0.05 m (bore radius 0.65 m), sweep 90° (`pipe_bend_90.tscn:142`); one Tube stub 0.09 m long from each end of the arc to its mouth, same radii; one full Torus collar at each end, centreline radius 0.715 m, tube radius 0.065 m.
-- **Mouths.** Start and End, at the outer face of each stub, facing outward along the tangent, bore radius 0.65 m (`pipe_bend_45.tscn:99`, `:103`; `pipe_bend_90.tscn:131`, `:135`).
+- **Mouths.** Sockets `start` and `end`, at the outer face of each stub, facing outward along the tangent, bore radius 0.65 m (`pipe_bend_45.tscn:99`, `:103`; `pipe_bend_90.tscn:131`, `:135`).
 - **Material** (restitution, friction, rolling resistance, bounce threshold, `CuriousContraptions.Abstractions/ColliderDescriptor.cs:21`): `new(0.3f, 0.2f, 0f, 0.1f)`, equal to EL-071. The clear bends are `new(0.15f, 0.3f, 0f, 0.1f)` (`PipeBend45ElementDeclaration.cs:35`).
 - **Parameters, ports, stores, sensors, events.** None. Fixed sweep and radius (D13, and as the clear bends).
 - **Presentation.** Pick radius 2.2 m, no resize axis, no bindings (`PipeBend45ElementDeclaration.cs:13`).
@@ -52,7 +52,7 @@ Colours as EL-071: shell pale grey `#ccd9df` (`DESIGN.md:248`), collars cream `#
 ### Behaviour and numbers
 
 - **Law.** Gravity and contact only; direction changes come from the bore wall. Pair laws are product restitution and geometric-mean friction ([Physics Core §6, Materials](../../design/physics-core-and-soa.md#capability-inventory)). Nothing adds speed: a ball leaves no faster than √(2·g·Δh) above its entry speed.
-- **Bore 0.65 m, centreline 2.4 m.** Unchanged from the clear bends, so mouths snap to every delivered tube mouth (equal bores within 1e-6 m, `CuriousContraptions.tests/TubeMouthSnapTests.cs:269`) and the Basketball (0.34 m) turns with 0.31 m of clearance. The earlier draft's 1.2 m centreline belonged to the withdrawn 0.62 m gauge.
+- **Bore 0.65 m, centreline 2.4 m.** Unchanged from the clear bends, so mouths snap to every delivered tube mouth (equal bores within 1e-6 m, `CuriousContraptions.tests/TubeMouthSnapTests.cs:270`) and the Basketball (0.34 m) turns with 0.31 m of clearance. The earlier draft's 1.2 m centreline belonged to the withdrawn 0.62 m gauge.
 - **Material.** Restitution 0.3 and friction 0.2, starting values (D1), equal to EL-071 so a metal route is one material from end to end. Reasons are in EL-071 section 2.
 - **Seams.** A seam is two snapped mouths: the stubs of both parts are straight for 0.09 m either side, so the bore is continuous. "Conserved" means every ball that enters a mouth leaves the other mouth exactly once, none passes through a wall and none is duplicated.
 - **Fast.** The acceptance speeds are 8 m/s (the Bumper's target speed) and 20 m/s as the boundary. At 20 m/s a Bowling ball riding the outer wall (path radius 2.4 + 0.65 − 0.28 = 2.77 m) carries a centripetal load of about 144 m/s², and the speed is well inside the engine's 64 m/s envelope (`CuriousContraptions.tests/WorkshopPhysicsLawHollowTests.cs:822`). The legacy 40 m/s case (fact 2) is historical evidence, not an obligation.
@@ -63,13 +63,13 @@ Colours as EL-071: shell pale grey `#ccd9df` (`DESIGN.md:248`), collars cream `#
 
 | Capability | Status | Symbol | Exercising test |
 | --- | --- | --- | --- |
-| Static Torus segment, Tube stub and Torus collar colliders extracted from a scene | *present* | `ColliderShapeKind` `CuriousContraptions.Abstractions/PhysicsDeclarationValues.cs:12`; `pipe_bend_45.tscn:105` | `CuriousContraptions.tests/PipeBend45Tests.cs:49`, `:90`; `CuriousContraptions.tests/PipeBend90Tests.cs:49`, `:90` |
+| Static Torus segment, Tube stub and Torus collar colliders extracted from a scene | *present* | `ColliderShapeKind` `CuriousContraptions.Abstractions/PhysicsDeclarationValues.cs:12`; `pipe_bend_45.tscn:105` | `CuriousContraptions.tests/PipeBend45Tests.cs:49`, `:88`; `CuriousContraptions.tests/PipeBend90Tests.cs:49`, `:88` |
 | A ball rides the bend wall and leaves within the derived speed bounds | *present* | Hollow narrowphase, `CuriousContraptions.Simulation/WorkshopCollisionKernels.cs:1996` | `CuriousContraptions.tests/HollowElementTests.cs:356` (45° and 90°) |
-| A ball crosses a stub-to-arc seam and a snapped part-to-part seam without a step | *present* | `TubeMouthDescriptor` `SceneGeometry.cs:39` | `WorkshopPhysicsLawHollowTests.cs:1132`; `HollowElementTests.cs:24`; `TubeMouthSnapTests.cs:405` |
+| A ball crosses a stub-to-arc seam and a snapped part-to-part seam without a step | *present* | `SnapSocketDescriptor` `SceneGeometry.cs:65` | `WorkshopPhysicsLawHollowTests.cs:1132`; `HollowElementTests.cs:24`; `TubeMouthSnapTests.cs:407` |
 | A fitting sphere passes and an oversized one jams at a bend mouth | *present* | as above | `WorkshopPhysicsLawHollowTests.cs:618` (both delivered bends), `:216` |
-| Mouths snap only on equal bores | *present* | `TubeMouthDescriptor` | `TubeMouthSnapTests.cs:184`, `:269` |
+| Mouths snap only on equal bores | *present* | `SnapSocketDescriptor` | `TubeMouthSnapTests.cs:184`, `:270` |
 | Per-package static contact material | *present* | `SceneBodyGeometry` `SceneGeometry.cs:8` | `CuriousContraptions.tests/VisibleSolidColliderTests.cs:725`; `WorkshopPhysicsLawHollowTests.cs:687` |
-| Reset and save/load of a connected hollow passage | *present* | — | `HollowElementTests.cs:86`; `PipeBend90Tests.cs:115` |
+| Reset and save/load of a connected hollow passage | *present* | — | `HollowElementTests.cs:86`; `PipeBend90Tests.cs:113` |
 | A fast ball (8 to 20 m/s) through a torus segment and its seams | *present, untested* | same narrowphase; the only speed test is a straight Tube (`WorkshopPhysicsLawHollowTests.cs:822`) | none; the bend tests release from rest or 0.5 m. This slice adds the test |
 | Several balls in contact inside one bore | *present, untested* | sphere–sphere and sphere–hollow rows are each tested alone | none found in `HollowElementTests.cs`, `TubeMouthSnapTests.cs` or `WorkshopPhysicsLawHollowTests.cs`. This slice adds the test |
 

@@ -137,7 +137,7 @@ Cycles, self-edges, equal-instant pulses, a level across Reset, saturation, disc
 - *How coverage is decided.* Requests and budget are rounded products. The total is added with each step rounded down and compared with the budget's next value up.
 - *Offline check.* A scratch f32 model, not the engine, ran 180,000 random sets of 1 to 40 loads that add up to the rating, at three tick lengths. None was missed, and a copy of the committed read's budget check accepted all of them.
 - *A true shortage is still scaled.* In the model one extra 1 W load always scaled every load. The largest shortage still taken as covered was 2e-7 of the demand for one load, 4e-7 for six and 4e-6 for a hundred.
-- *Where the last rounding unit goes.* A power-limited source pays it from its balance, so it is debited. When the balance itself is the limit, payment stops at the balance. A store or standing draw then records only what was paid. An airflow or drive lane could do that same sliver of work unpaid, in the source's last supplied tick only. In a shortage the unit stays with the source.
+- *Where the last rounding unit goes.* A power-limited source pays it from its balance, so it is debited. When the balance itself is the limit, payment stops at the balance. A store or standing draw then records only what was paid (for a standing draw this changed at the merge: it records its grant, E11). An airflow or drive lane could do that same sliver of work unpaid, in the source's last supplied tick only. In a shortage the unit stays with the source.
 
 **Test mistakes corrected before the checks below:** the new grant-level fixture named the wrong output terminal, and the new coil fixture shared one demand parameter. The half-precision guard refused a word in a test comment, which was reworded.
 
@@ -156,7 +156,7 @@ Cycles, self-edges, equal-instant pulses, a level across Reset, saturation, disc
 24 December 2026, on `5787964d`, from the informed review (A1, A2) and the blind review (C). The findings and repairs are in the contract's Review Triage Log. This replaces how E9 says coverage is decided.
 
 - *A1 and C.* Rounding the running total down gave every idle or tiny request a whole step of the total. The offline model in E9 held no such requests, which is how the defect was missed. By the coordinator's ruling each request is now rounded down one step of its own size, and their compensated `f32` sum is compared with the budget's next value up. The committed read's budget check is unchanged.
-- *A2.* The allocator's summary now says who pays the rounding, as E9 does.
+- *A2.* The allocator's summary now says who pays the rounding, as E9 does. A standing draw records its grant since the merge, because the allocator grants no more than the source offers apart from this rounding (E11).
 - *Ruling.* The coordinator accepts the unpaid rounding step in a source's last supplied tick under the game-grade tolerance. The blind review confirmed that it never repeats in a shipped part.
 - *Failing first.* With the rule of `5787964d` in place the new tests failed: the idle and tiny lanes, the read's acceptance, and the fan Run at 120 and 240 Hz with "Electrical source exceeded its tick grant." The first form of the fan bench had one ball, did not spend the whole grant and passed; two balls side by side do.
 
@@ -169,3 +169,31 @@ Cycles, self-edges, equal-instant pulses, a level across Reset, saturation, disc
 | Maintainability, diff check | 0 violations, exit 0 |
 
 - Not run: the full round, and the merge with `origin/main`.
+
+## E11 Merge with main, and a standing draw commits its grant
+
+24 December 2026. Main `859295521a73294fa793943d7dfe22ad3661509e` merged into `89e40c1f`, which both reviewers had passed. The engine change below is newer than their approvals.
+
+**Merge.** Seven conflicts: `AdmissionRefusal.cs` (main keeps 66 to 68, this branch's refusals are now 69 to 76), `sprint-status.yaml` and `TODO.md` (both sides kept), and the cards CAT-003, EL-090, GAP-09 and RAD-14 (this branch's text). Outside the conflicts, `ScalarObservations.cs` asks `HoldsBalance` whether a source holds charge, two test calls take main's new `shaftCollected` argument, and the cards' balloon citations follow the moved lines.
+
+**Defect found.** Main's shaft-paid source holds only one tick's collected work. Three 5 W coils on a 15 W one left the third a rounding step below its rating on every tick, at 60, 120 and 240 Hz, so a full-power threshold on it never asserted.
+
+**Coordinator ruling.** A standing draw commits its grant. This changes the rule in E9 and E10 for standing draws only.
+- *Reason.* The allocator grants no more than the source offers apart from its own rounding, and a source still pays no more than it holds.
+- *Paths checked by reading the code.* Each source reads its offer, reserves, then pays its stores and draws at once. Airflow and drives pay later, at L8. A draw has one source, and the re-split concerns drives only. No path empties a source between its offer and a draw's payment.
+- *Mechanical work.* Airflow, drives and stores keep the paid amount.
+- *A battery's last tick.* It reads full power only if what is left covers the request apart from rounding. Three 30 W coils on 36 J read full for 48 ticks and then nothing. On 36.36 J they read full for 48 ticks and then under 70 %.
+
+**A test bound corrected twice.** `DrawsClaimNoMoreThanTheirSourceHeldApartFromRounding` failed at first on the assertion that the source's debit is at most what it held; it now reads the balance left. It then failed at 2.56e-7 against a bound of 2.5e-7. That bound had left out the rounding of the allocator's sum. The allocator's own comparison allows 1.2e-7 for the requests, 1.2e-7 for the budget and 0.6e-7 for the sum, so the bound is 3e-7.
+
+**Defect in published main.** `HalfPrecisionGuardTests` fails on main `85929552`: it refuses a word in a comment of `native-clock.ts`. The comment is reworded here.
+
+| Check, on the uncommitted merge | Result |
+| --- | --- |
+| Five builds | exit 0, 0 warnings |
+| Wide affected classes, before the test bound was corrected | 2,643 passed, 7 failed, 0 skipped. One was that test. Six were guard classes, which need compiler logs this run did not have |
+| Supply demand, shaft supply, signal node row and electrical supply classes, on the final code | 170 passed, 0 failed, 0 skipped |
+| Static guard classes, with compiler logs | 957 passed, 1 failed (the comment above, reworded afterwards), 0 skipped |
+| Diff check | exit 0 |
+
+- Not run before the commit: the full round, registration, maintainability and `tsc`. They run on the merge commit.

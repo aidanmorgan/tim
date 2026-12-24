@@ -115,7 +115,7 @@ enum ClockDerivationReport : uint8 { Check = 0, Startup = 1, Summary = 2 }
 enum ClockMappingState : uint8 { Calibrating = 0, Ready = 1, Suspect = 2, Expired = 3, Retired = 4, Recovering = 5, Renewing = 6 }
 enum ClockRecalibrationCause : uint8 { Elapsed = 0, ProbeLimit = 1, MappingLifetime = 2, Disjoint = 3, ProfileRange = 4, MasterRederived = 5, StallPastMappedWidth = 6 }
 enum ContactLoadPhase : uint32 { Empty = 0, Underweight = 1, Loaded = 2 }
-enum ElectricalSourcePayment : uint8 { Store = 0, Unlimited = 1 }
+enum ElectricalSourcePayment : uint8 { Store = 0, Unlimited = 1, Shaft = 2 }
 enum EventPublicationPreparation : int32 { Ready = 0, StorageUnavailable = 1, SequenceExhausted = 2 }
 enum ExpectedRevisionKind : uint32 { Any = 1, Exact = 2 }
 enum FaultSite : int32 { None = 0, Initialize = 1, Construct = 2, Advance = 3, Reset = 4, Startup = 5, LateDispose = 6, RunLoop = 7, StaleRunLoop = 8, Presentation = 9, Disposal = 10, TraceFlush = 11, Installation = 12, UiHandler = 13, WorkerEnvelope = 14, Transport = 15 }
@@ -264,8 +264,11 @@ struct ElectricalSourceRecord {
     capacity: float;
     enabled: uint8;
     available: bool;
-    // The source's payment kind (ElectricalSourcePayment: 0 Store, 1 Unlimited); decode refuses any other value.
+    // The source's payment kind (ElectricalSourcePayment: 0 Store, 1 Unlimited, 2 Shaft); decode refuses any other value.
     payment: uint8;
+    // A shaft-paid source's collected work, which it offers in the next tick (J; ENGINE-SUPPLY-SHAFT-SOURCE S2); 0 for every other
+    // payment kind.
+    shaft_collected: float;
 }
 
 // A table so that a store-less work (the repeating qualified hit) carries no store.
@@ -741,8 +744,11 @@ table ChamberRegionDeclarationRecord {
     participation_collider: ulong;
     targets: CapabilityBodyTargetSetRecord (required);
     pose: CapabilityRigidLocalPoseRecord (required);
-    radius: float;
-    half_length: float;
+    // ColliderShapeKind: Box or Cylinder (D14); a cylinder's half extents are (r, h, r) about local +Y.
+    shape: uint;
+    half_extents: CapabilityMetreVectorRecord (required);
+    // BoxFace of the region frame the payload leaves through.
+    exit: ubyte;
     minimum_width: float;
     maximum_width: float;
     containment_allowance: float;
@@ -802,8 +808,18 @@ table CapabilityElectricalSourceDeclarationRecord {
     maximum_power: float;
     initial_fraction: float;
     enabled: uint;
-    // The source's payment kind (ElectricalSourcePayment: 0 Store, 1 Unlimited); decode refuses any other value.
+    // The source's payment kind (ElectricalSourcePayment: 0 Store, 1 Unlimited, 2 Shaft); decode refuses any other value.
     payment: uint;
+    // A shaft-paid source's shaft (ENGINE-SUPPLY-SHAFT-SOURCE S1); absent for every other payment kind.
+    shaft: CapabilityElectricalShaftPaymentRecord;
+}
+
+// The shaft that pays a shaft-paid source: its revolute coordinate and its torque, cut-in speed and efficiency ratings.
+table CapabilityElectricalShaftPaymentRecord {
+    coordinate: ulong;
+    maximum_torque: float;
+    cut_in_speed: float;
+    efficiency: float;
 }
 
 table CapabilityElectricalStorageBindingRecord {

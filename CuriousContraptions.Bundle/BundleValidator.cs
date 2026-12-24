@@ -493,28 +493,7 @@ public static class BundleValidator
                 if (!x.SequenceEqual(z)) OutOfRange($"ColliderBindings[{i}].CylinderRadius");
             }
             if (errors.Count == before) ParameterDrivenFloors(entry);
-            var ends = new HashSet<TubeEnd>(4);
-            foreach (var mouth in entry.TubeMouths)
-            {
-                Defined("TubeMouths.End", mouth.End);
-                if (!ends.Add(mouth.End)) OutOfRange("TubeMouths.DuplicateEnd");
-                Finite("TubeMouths.Position", mouth.Position);
-                Finite("TubeMouths.Rotation", mouth.Rotation);
-                if (MathF.Abs(mouth.Rotation.LengthSquared() - 1f) > 1e-5f) OutOfRange("TubeMouths.Rotation");
-                if (Finite("TubeMouths.BoreRadius", mouth.BoreRadius) && mouth.BoreRadius <= 0f) OutOfRange("TubeMouths.BoreRadius");
-            }
-            var boundEnds = new HashSet<TubeEnd>(4);
-            foreach (var binding in entry.TubeMouthBindings)
-            {
-                Defined("TubeMouthBindings.End", binding.End);
-                if (!ends.Contains(binding.End) || !boundEnds.Add(binding.End)) OutOfRange("TubeMouthBindings.End");
-                Finite("TubeMouthBindings.Multiplier", binding.Multiplier);
-                Finite("TubeMouthBindings.Offset", binding.Offset);
-                Real("TubeMouthBindings.Parameter", binding.Parameter, entry.Metadata.Parameters);
-                var parameter = entry.Metadata.Parameters.FirstOrDefault(p => p.Key == binding.Parameter);
-                foreach (var value in new[] { parameter.Minimum, parameter.Maximum })
-                    Finite("TubeMouthBindings.EvaluatedBoundary", value * binding.Multiplier + binding.Offset);
-            }
+            errors.AddRange(SnapSocketValidation.Validate(entry));
         }
 
         /// <summary>Every parameter-driven collider dimension against its floor at its parameters' extremes: the base colliders are

@@ -282,25 +282,62 @@ test('a reply wait ends after the probe lifetime when the master never answers',
     assert.equal(new DataView((await next)!.buffer).getBigUint64(64, true), 2n);
 });
 
-// Edge-case E1 (Story 9.4b final round): one startup exchange that times out leaves the slot Requested. The startup loop
-// must wait for that stale request rather than count an attempt at once, so a master stalled for 40 ms costs about
-// 40 ms / timeout attempts, never the whole 500-attempt budget in microseconds.
-test('startup qualification waits out a stalled master instead of burning its attempt budget', async () => {
+// One startup exchange that times out leaves the slot Requested. The startup loop must wait for that stale request, one real
+// wait for each miss, and however long the master takes, the start completes.
+test('startup qualification waits for a master that answers after a minute', async () => {
+    const stalls = 30_000;
     const clock = clockRing.attachClockRing(clockRing.createClockRing());
     let stalledOutcomes = 0, qualified = 0, missed = 0;
     const controlled = await controlledClock({ wait: { value(_words: unknown, _index: number, _expected: number, timeout: number) {
         assert.equal(timeout, 2);
-        if (stalledOutcomes < 20) { stalledOutcomes++; return 'timed-out'; }
+        if (stalledOutcomes < stalls) { stalledOutcomes++; return 'timed-out'; }
         clockRing.serveRequests(clock, {}, () => 1_501_000n);
         return 'ok';
     } } });
-    controlled.qualifyDerivation(clock, () => 1.5, 2, {
+    await controlled.qualifyDerivation(clock, () => 1.5, 2, {
         qualified: () => qualified >= 3,
-        qualify: exchange => { assert.equal(exchange.master, 1_501_000n); qualified++; },
-        missed: () => { if (++missed > stalledOutcomes) throw Error('the attempt budget burned without a stalled wait outcome'); }
+        qualify: exchange => { assert.equal(exchange.master, 1_501_000n); qualified++; return true; },
+        missed: () => { missed++; }, turn: async () => {}, retired: () => false
     });
-    assert.equal(missed, stalledOutcomes, 'only controlled timeouts consume the missed-attempt budget');
+    assert.equal(missed, stalls, 'one miss for each wait that timed out');
     assert.equal(qualified, 3, 'qualification eventually completes once the master serves requests');
+});
+// Defect: a master that sleeps while the event loop has its turn answers the next exchange late, so a turn after every slow or missing
+// answer makes every exchange late, and the start waits for ever.
+for (const [name, asleep] of [['slowly', 'wide'], ['too late', 'timed-out']] as const)
+    test(`a master that answers ${name} after each turn of the event loop still qualifies the start`, async () => {
+        const clock = clockRing.attachClockRing(clockRing.createClockRing());
+        let awake = false, narrow = 0, turns = 0;
+        const controlled = await controlledClock({ wait: { value() {
+            if (!awake && asleep === 'timed-out') { awake = true; return 'timed-out'; }
+            clockRing.serveRequests(clock, {}, () => 1_501_000n);
+            return 'ok';
+        } } });
+        await controlled.qualifyDerivation(clock, () => 1.5, 2, {
+            qualified: () => narrow === 16,
+            qualify: () => { const wasAwake = awake; awake = true; if (wasAwake) narrow++; return wasAwake; },
+            missed: () => {}, turn: async () => { awake = false; assert.ok(++turns < 100, 'the start makes no progress'); }, retired: () => false
+        });
+        assert.equal(narrow, 16);
+    });
+// Defect: a master that fails while it only ever answers slowly is never heard, because the loop leaves no turn for its message.
+test('a master that always answers slowly leaves the event loop its turns', async () => {
+    const clock = clockRing.attachClockRing(clockRing.createClockRing());
+    const controlled = await controlledClock({ wait: { value() { clockRing.serveRequests(clock, {}, () => 1_501_000n); return 'ok'; } } });
+    let turns = 0, slow = 0;
+    await controlled.qualifyDerivation(clock, () => 1.5, 2, { qualified: () => false, qualify: () => { assert.ok(++slow < 1000); return false; },
+        missed: () => {}, turn: async () => { turns++; }, retired: () => turns === 10 });
+    assert.equal(turns, 10);
+});
+// Defect: a master that failed never answers, so a start without a time limit would wait for ever.
+test('startup qualification ends when the session is retired while the master is silent', async () => {
+    const clock = clockRing.attachClockRing(clockRing.createClockRing());
+    const controlled = await controlledClock({ wait: { value: () => 'timed-out' } });
+    let missed = 0;
+    let turns = 0;
+    await controlled.qualifyDerivation(clock, () => 1.5, 2, { qualified: () => false, qualify: () => assert.fail('no answer arrived'),
+        missed: () => { missed++; }, turn: async () => { turns++; }, retired: () => turns === 3 });
+    assert.ok(missed > 0);
 });
 
 test('signed nanosecond envelopes and ring corrections preserve adjacent large integers atomically', () => {

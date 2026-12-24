@@ -9,8 +9,15 @@ import { attachClockRing, deriveExchange, qualifyDerivation, writeDerivation, be
 import { EventRingMemory } from '../event-ring-cursor.js';
 import { CommittedReadSlotWriter, readIdentityPublication } from '../committed-read-slot.js';
 
-await admitNativeClock();
-const runtime = await dotnet.create();
+// A rejected module evaluation raises no error event on the page, so a runtime that cannot load reports itself.
+function loadFailed(error: unknown): never {
+    self.postMessage({ failure: true, detail: 'The simulation could not load. ' + String(error) });
+    self.close();
+    throw error;
+}
+await admitNativeClock().catch(loadFailed);
+// The loading screen shows how many files have arrived; the runtime finds its files as it loads, so there is no true total.
+const runtime = await dotnet.withModuleConfig({ onDownloadResourceProgress: loaded => self.postMessage({ filesLoaded: loaded }) }).create().catch(loadFailed);
 let host: ManagedHost;
 let activeRequests = 0, observationPending = false;
 let animationPort: MessagePort | undefined, clockMaster: Worker | undefined;
@@ -163,13 +170,19 @@ async function startClockMaster(ringBuffer: SharedArrayBuffer, browserPeer: Uint
     context.onmessage = (message: MessageEvent<Record<string, unknown>>) =>
         retire('Clock master failed: ' + (message.data?.detail ?? 'unknown envelope'));
     context.onerror = event => retire('Clock master failed: ' + (event.message || 'context error'));
-    // Qualification retries wide or unanswered exchanges within the managed attempt budget, which refuses the session
-    // once it is exhausted; each attempt blocks this loop for at most one exchange timeout.
-    qualifyDerivation(clock, clockNow, exchangeTimeout, {
+    // Slow and missing answers are counted and tried again without limit; a master that failed is heard in a turn between them.
+    await qualifyDerivation(clock, clockNow, exchangeTimeout, {
         qualified: () => host.ClockDerivationQualified(),
-        qualify: exchange => host.QualifyClockDerivation(encodeDerivationExchange(exchange)),
+        qualify: exchange => {
+            const bytes = encodeDerivationExchange(exchange);
+            host.QualifyClockDerivation(bytes);
+            return host.ClockDerivationExchangeNarrow(bytes);
+        },
         missed: () => host.ClockDerivationQualificationMissed(),
+        turn: () => new Promise(resolve => setTimeout(resolve)),
+        retired: () => disposed
     });
+    if (disposed) return;
     // The derived offset between the contexts' time origins is installed under the initial epoch before any requester
     // qualifies its mapping (this worker reports ready only after this returns).
     host.AdoptClockDerivation(writeDerivation(clock, decodeDerivationCorrection(host.ClockDerivationStartupCorrection()).correction, false));
@@ -361,7 +374,7 @@ function rejectEnvelope(keys: string[], ports: readonly MessagePort[]) {
     self.postMessage({ rejected: true, detail: host.RejectUnknownEnvelope(keys) });
 }
 
-const exports = await runtime.getAssemblyExports(runtime.getConfig().mainAssemblyName);
+const exports = await runtime.getAssemblyExports(runtime.getConfig().mainAssemblyName).catch(loadFailed);
 host = exports.CuriousContraptions.Simulation.Program;
 try {
     host.InitializeHost();

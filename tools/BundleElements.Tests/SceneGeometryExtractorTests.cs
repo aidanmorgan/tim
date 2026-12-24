@@ -35,16 +35,6 @@ public sealed class SceneGeometryExtractorTests
     }
 
     [Fact]
-    public void GodotTextBasisRowsBecomeTheSameOutwardMouthRotation()
-    {
-        var scene = BoxScene + "\n[node name=\"Loc_Port_mouth_end\" type=\"Node3D\" parent=\".\"]\n" +
-            "transform = Transform3D(0, 1, 0, -1, 0, 0, 0, 0, 1, 0.702944, -1.787056, 0)\nmetadata/bore_radius = 0.65";
-        var mouth = Assert.Single(Bake(scene).TubeMouths);
-        Assert.True(Vector3.Distance(Vector3.Transform(Vector3.UnitX, mouth.Rotation), -Vector3.UnitY) < 1e-6f);
-        Assert.Equal(new Vector3(.702944f, -1.787056f, 0), mouth.Position);
-    }
-
-    [Fact]
     public void NamedBoxAndSphereMeshesAreBuildTimeProxies()
     {
         var box = MeshProxy(BoxScene.Replace("BoxShape3D", "BoxMesh"));
@@ -284,78 +274,164 @@ public sealed class SceneGeometryExtractorTests
             swapped.Mechanical!.MovingBodyColliders.Select(body => Assert.Single(body).ShapeKind));
     }
 
-    [Theory]
-    [InlineData("0.65", null)]
-    [InlineData("0", BundleErrorCode.OutOfRange)]
-    [InlineData("-1", BundleErrorCode.OutOfRange)]
-    [InlineData("NaN", BundleErrorCode.NonFinite)]
-    [InlineData("\"0.65\"", BundleErrorCode.MalformedScene)]
-    public void MouthBoreIsBakedOrRejected(string bore, BundleErrorCode? refused)
-    {
-        var scene = BoxScene + "\n[node name=\"Loc_Port_mouth_end\" type=\"Node3D\" parent=\".\"]\nposition = Vector3(1, 0, 0)\nmetadata/bore_radius = " + bore;
-        if (refused is { } code)
-        {
-            Assert.Equal(code, RefusalCode(() => Bake(scene)));
-            return;
-        }
-        var mouth = Assert.Single(Bake(scene).TubeMouths);
-        Assert.Equal(TubeEnd.End, mouth.End);
-        Assert.Equal(.65f, mouth.BoreRadius);
-        Assert.Equal(Vector3.UnitX, mouth.Position);
-    }
+    private static string Locator(string name, string pose = "position = Vector3(1, 0, 0)", string bore = "metadata/bore_radius = 0.1",
+        string parent = ".") => $"\n[node name=\"{name}\" type=\"Node3D\" parent=\"{parent}\"]\n{pose}\n{bore}\n";
 
+    /// <summary>The <see cref="SnapSocketFixture"/>'s scene: a locator for each declared socket and for its immersed port.</summary>
+    private static readonly string SocketScene = BoxScene + Locator("Loc_Socket_a") +
+        Locator("Loc_Socket_b", "transform = Transform3D(0, 1, 0, -1, 0, 0, 0, 0, 1, 0.702944, -1.787056, 0)") + Locator("Loc_Socket_drain") +
+        Locator("Loc_Immersed_inlet", "position = Vector3(0, -2, 0)", "");
+
+    /// <summary>Contract row Q13 (ENGINE-CAPABILITY-INSTANCES D15): each socket's and immersed port's locator reaches the written bundle
+    /// under its declared id with its scene pose, a socket with its bore. A Godot transform's text states basis rows, so <c>b</c>'s
+    /// local +X, its outward axis, is −Y (failure: rows read as columns → +Y). Control: a part without the capability is valid.</summary>
     [Fact]
-    public void MissingAndUnknownMouthsAreRejected()
+    public void SocketAndImmersedPortLocatorsAreBakedUnderTheirDeclaredIds()
     {
-        Assert.Equal(BundleErrorCode.MalformedScene, Assert.Throws<SceneGeometryRefusalException>(
-            () => Bake(BoxScene + "\n[node name=\"Loc_Port_mouth_end\" type=\"Node3D\" parent=\".\"]")).Code);
-        // The generator's locator check refuses this locator first under the same code; the extractor refuses it on its own.
-        Assert.Equal(BundleErrorCode.UndeclaredPortLocator, Assert.Throws<SceneGeometryRefusalException>(
-            () => Bake(BoxScene + "\n[node name=\"Loc_Port_mouth_side\" type=\"Node3D\" parent=\".\"]")).Code);
-        // A second End mouth (under another parent, so its path differs) is a duplicate mouth.
-        static string EndMouth(string parent) => $"\n[node name=\"Loc_Port_mouth_end\" type=\"Node3D\" parent=\"{parent}\"]\nmetadata/bore_radius = 0.65";
-        Assert.Equal(BundleErrorCode.UndeclaredPortLocator, RefusalCode(() => Bake(BoxScene + EndMouth(".") + EndMouth("Visual"))));
+        var generated = Generate(new SnapSocketFixture(), SocketScene);
+        Assert.Empty(generated.Errors);
+        var entry = Assert.Single(BundleSchema.Read(generated.Json!).Elements);
+        var payload = entry.SnapSockets!;
+        Assert.Equal(["a", "b", "drain"], payload.SocketLocators.Select(locator => locator.Id.Value));
+        Assert.All(payload.SocketLocators, locator => Assert.Equal(.1f, locator.BoreRadius));
+        var turned = payload.SocketLocators[1];
+        Assert.Equal(new Vector3(.702944f, -1.787056f, 0), turned.Position);
+        Assert.True(Vector3.Distance(Vector3.Transform(Vector3.UnitX, turned.Rotation), -Vector3.UnitY) < 1e-6f);
+        var inlet = Assert.Single(entry.ImmersedPorts!.Locators);
+        Assert.Equal((new LocalImmersedPortId("inlet"), new Vector3(0, -2, 0)), (inlet.Id, inlet.Position));
+
+        var plain = Generate(new SceneOwnedFixture(), BoxScene);
+        Assert.Empty(plain.Errors);
+        var without = Assert.Single(BundleSchema.Read(plain.Json!).Elements);
+        Assert.True(without is { SnapSockets: null, ImmersedPorts: null });
     }
 
-    /// <summary>FO5-2: the locator check and the extractor read tube-mouth names by one rule (<see cref="PackageValidator.TubeMouth"/>):
-    /// a name with the <c>mouth_</c> prefix names a tube mouth, never a declared socket. A declared port so named is refused on its id
-    /// (<see cref="BundleErrorCode.OutOfRange"/>). Its locator <c>mouth_x</c> names neither end and is refused by both checks as
-    /// <see cref="BundleErrorCode.UndeclaredPortLocator"/>; its locator <c>mouth_start</c> is a tube mouth to both, and the extractor
-    /// bakes it. Control: the same port and locator named <c>socket_x</c> are accepted by both, and the extractor bakes no tube
-    /// mouth.</summary>
-    [Theory]
-    [InlineData("mouth_x", BundleErrorCode.UndeclaredPortLocator, 0, BundleErrorCode.UndeclaredPortLocator, BundleErrorCode.OutOfRange)]
-    [InlineData("mouth_start", null, 1, BundleErrorCode.OutOfRange)]
-    [InlineData("socket_x", null, 0)]
-    public void ADeclaredPortNamedLikeATubeMouthIsTreatedAlikeByTheLocatorCheckAndTheExtractor(string name, BundleErrorCode? baked, int mouths,
-        params BundleErrorCode[] located)
+    /// <summary>Immersed ports are a capability of their own (contract D15): a part with two of them and no snap socket, as a wick is, is
+    /// admitted with both locators. failure: immersed ports admitted only beside a socket → refused.</summary>
+    [Fact]
+    public void APartWithImmersedPortsAndNoSocketIsAdmitted()
     {
-        var port = new PortDescriptor(new PortId(name), SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn,
-            new(name), null, Vector3.Zero, -Vector3.UnitX);
-        var scene = BoxScene + $"\n[node name=\"Loc_Port_{name}\" type=\"Node3D\" parent=\".\"]\nmetadata/bore_radius = 0.65";
-        var errors = InPackage(scene, root => PackageValidator.Locators(root, [new BundlePackage("Fixture", new SceneOwnedFixture { Ports = [port] })]));
-        Assert.Equal(located, errors.Select(error => error.Code));
-        if (baked is { } code)
+        var generated = Generate(new ImmersedPortFixture(), BoxScene + Locator("Loc_Immersed_start", bore: "") + Locator("Loc_Immersed_end", bore: ""));
+        Assert.Empty(generated.Errors);
+        var entry = Assert.Single(BundleSchema.Read(generated.Json!).Elements);
+        Assert.Null(entry.SnapSockets);
+        Assert.Equal(["start", "end"], entry.ImmersedPorts!.Locators.Select(locator => locator.Id.Value));
+    }
+
+    /// <summary>The declared bound on one part's sockets, outlets included, admits eight; nine are refused by
+    /// <see cref="AMisdeclaredSnapSocketIsRefusedNamingItsField"/>.</summary>
+    [Fact]
+    public void EightSnapSocketsAreAdmitted()
+    {
+        var generated = Generate(new SnapSocketFixture { SnapSockets = Sockets(8) }, SocketScene + FurtherLocators(8));
+        Assert.Empty(generated.Errors);
+        Assert.Equal(8, Assert.Single(BundleSchema.Read(generated.Json!).Elements).SnapSockets!.Sockets.Count);
+    }
+
+    /// <summary>The fixture's three sockets and further outlets, <paramref name="count"/> in all.</summary>
+    private static IReadOnlyList<SnapSocketDescriptor> Sockets(int count) =>
+        [.. new SnapSocketFixture().SnapSockets, .. Further(count).Select(id => SnapSocketFixture.Socket(id, SnapSocketKind.Outlet))];
+
+    private static string FurtherLocators(int count) => string.Concat(Further(count).Select(id => Locator("Loc_Socket_" + id)));
+
+    private static IEnumerable<string> Further(int count) => Enumerable.Range(4, count - 3).Select(number => "outlet_" + number);
+
+    /// <summary>The ways a part misdeclares its snap sockets or immersed ports, each one change to <see cref="SnapSocketFixture"/>.</summary>
+    public enum SocketDefect
+    {
+        EmptyList, NineSockets, SocketWithoutLocator, DuplicateSocketIds, InvalidSocketId, UndefinedKind, NoCaptureDistance,
+        ObtuseCaptureAngle, EmptyImmersedList, ImmersedPortWithoutLocator, DuplicateImmersedPortIds, InvalidImmersedPortId,
+        HalfExtentBinding, RadiusBinding, UndeclaredSocketBinding, UndeclaredParameterBinding
+    }
+
+    private static SnapSocketFixture Misdeclared(SocketDefect defect)
+    {
+        SnapSocketDescriptor a = SnapSocketFixture.Socket("a"), b = SnapSocketFixture.Socket("b"), drain = SnapSocketFixture.Socket("drain", SnapSocketKind.Outlet);
+        static SnapSocketFixture Bound(string socket, GeometryComponent component, string parameter) =>
+            new() { SocketBindings = [new(new(socket), component, parameter, 1f, 0f)] };
+        return defect switch
         {
-            Assert.Equal(code, RefusalCode(() => Bake(scene)));
-            return;
-        }
-        Assert.Equal(mouths, Bake(scene).TubeMouths.Count);
+            SocketDefect.EmptyList => new() { SnapSockets = [], SocketBindings = [] },
+            SocketDefect.NineSockets => new() { SnapSockets = Sockets(9) },
+            SocketDefect.SocketWithoutLocator => new() { SnapSockets = [a, b, drain, SnapSocketFixture.Socket("spout")] },
+            SocketDefect.DuplicateSocketIds => new() { SnapSockets = [a, b, drain, a] },
+            SocketDefect.InvalidSocketId => new() { SnapSockets = [a, b, drain, SnapSocketFixture.Socket("no locator")] },
+            SocketDefect.UndefinedKind => new() { SnapSockets = [a, b, drain with { Kind = (SnapSocketKind)9 }] },
+            SocketDefect.NoCaptureDistance => new() { SnapSockets = [a, b with { CaptureDistance = 0f }, drain] },
+            SocketDefect.ObtuseCaptureAngle => new() { SnapSockets = [a, b with { CaptureAngle = 2f }, drain] },
+            SocketDefect.EmptyImmersedList => new() { ImmersedPorts = [] },
+            SocketDefect.ImmersedPortWithoutLocator => new() { ImmersedPorts = [new("inlet"), new("outlet")] },
+            SocketDefect.DuplicateImmersedPortIds => new() { ImmersedPorts = [new("inlet"), new("inlet")] },
+            SocketDefect.InvalidImmersedPortId => new() { ImmersedPorts = [new("inlet"), new("no locator")] },
+            SocketDefect.HalfExtentBinding => Bound("a", GeometryComponent.HalfExtentX, "reach"),
+            SocketDefect.RadiusBinding => Bound("a", GeometryComponent.Radius, "reach"),
+            SocketDefect.UndeclaredSocketBinding => Bound("spout", GeometryComponent.OffsetX, "reach"),
+            SocketDefect.UndeclaredParameterBinding => Bound("a", GeometryComponent.OffsetX, "missing"),
+            _ => throw new ArgumentOutOfRangeException(nameof(defect))
+        };
     }
 
-    /// <summary>Tube-mouth names are matched with their case: <c>Loc_Port_Mouth_end</c> does not take the <c>mouth_</c> prefix, so the
-    /// locator check refuses it as naming no declared socket (<see cref="BundleErrorCode.UndeclaredPortLocator"/>) and the extractor
-    /// bakes no tube mouth for it. Control: <c>Loc_Port_mouth_end</c> is accepted by the locator check and bakes the End mouth.</summary>
+    /// <summary>Contract row Q13's typed refusals of a declaration: one error, under its own code, naming the field, and no bundle
+    /// written. Control: <see cref="SocketAndImmersedPortLocatorsAreBakedUnderTheirDeclaredIds"/>, the fixture unchanged.</summary>
     [Theory]
-    [InlineData("Mouth_end", true)]
-    [InlineData("mouth_end", false)]
-    public void ATubeMouthNameIsMatchedWithItsCase(string name, bool refused)
+    [InlineData(SocketDefect.EmptyList, BundleErrorCode.DeclarationCount, "SnapSockets.Sockets")]
+    [InlineData(SocketDefect.NineSockets, BundleErrorCode.DeclarationCount, "SnapSockets.Sockets")]
+    [InlineData(SocketDefect.SocketWithoutLocator, BundleErrorCode.MissingPortLocator, "SnapSockets.SocketLocators.spout")]
+    [InlineData(SocketDefect.DuplicateSocketIds, BundleErrorCode.DuplicateId, "SnapSockets.Sockets.Id")]
+    [InlineData(SocketDefect.InvalidSocketId, BundleErrorCode.OutOfRange, "SnapSockets.Sockets.Id")]
+    [InlineData(SocketDefect.UndefinedKind, BundleErrorCode.UndefinedEnum, "SnapSockets.Sockets.Kind")]
+    [InlineData(SocketDefect.NoCaptureDistance, BundleErrorCode.OutOfRange, "SnapSockets.Sockets.CaptureDistance")]
+    [InlineData(SocketDefect.ObtuseCaptureAngle, BundleErrorCode.OutOfRange, "SnapSockets.Sockets.CaptureAngle")]
+    [InlineData(SocketDefect.EmptyImmersedList, BundleErrorCode.DeclarationCount, "ImmersedPorts.Ports")]
+    [InlineData(SocketDefect.ImmersedPortWithoutLocator, BundleErrorCode.MissingPortLocator, "ImmersedPorts.Locators.outlet")]
+    [InlineData(SocketDefect.DuplicateImmersedPortIds, BundleErrorCode.DuplicateId, "ImmersedPorts.Ports")]
+    [InlineData(SocketDefect.InvalidImmersedPortId, BundleErrorCode.OutOfRange, "ImmersedPorts.Ports")]
+    [InlineData(SocketDefect.HalfExtentBinding, BundleErrorCode.SocketBindingComponentNotOffset, "SnapSockets.Bindings.Component")]
+    [InlineData(SocketDefect.RadiusBinding, BundleErrorCode.SocketBindingComponentNotOffset, "SnapSockets.Bindings.Component")]
+    [InlineData(SocketDefect.UndeclaredSocketBinding, BundleErrorCode.UnresolvedReference, "SnapSockets.Bindings.Socket")]
+    [InlineData(SocketDefect.UndeclaredParameterBinding, BundleErrorCode.UnresolvedReference, "SnapSockets.Bindings.Parameter")]
+    public void AMisdeclaredSnapSocketIsRefusedNamingItsField(SocketDefect defect, BundleErrorCode code, string field)
     {
-        var scene = BoxScene + $"\n[node name=\"Loc_Port_{name}\" type=\"Node3D\" parent=\".\"]\nmetadata/bore_radius = 0.65";
-        var errors = InPackage(scene, root => PackageValidator.Locators(root, [new BundlePackage("Fixture", new SceneOwnedFixture())]));
-        BundleErrorCode[] expected = refused ? [BundleErrorCode.UndeclaredPortLocator] : [];
-        Assert.Equal(expected, errors.Select(error => error.Code));
-        Assert.Equal(refused ? 0 : 1, Bake(scene).TubeMouths.Count);
+        var scene = defect switch
+        {
+            SocketDefect.EmptyList => BoxScene + Locator("Loc_Immersed_inlet"),
+            SocketDefect.NineSockets => SocketScene + FurtherLocators(9),
+            SocketDefect.EmptyImmersedList => SocketScene.Replace(Locator("Loc_Immersed_inlet", "position = Vector3(0, -2, 0)", ""), ""),
+            _ => SocketScene
+        };
+        var refused = Generate(Misdeclared(defect), scene);
+        Assert.Null(refused.Json);
+        Assert.Equal(new BundleError(code, "fixture." + field), Assert.Single(refused.Errors));
+    }
+
+    /// <summary>A locator the declaration does not account for is refused: a socket or immersed port it does not declare, a second
+    /// locator of one it does, and any such locator in a part without that capability, whether or not it has the other. A locator's
+    /// prefix is matched with its case, so <c>loc_socket_drain</c> leaves <c>drain</c> without one.</summary>
+    [Fact]
+    public void ASceneLocatorWithoutItsDeclarationIsRefused()
+    {
+        BundleErrorCode Refused(IPuzzleElementDeclaration declaration, string scene) => Assert.Single(Generate(declaration, scene).Errors).Code;
+        Assert.Equal(BundleErrorCode.UndeclaredPortLocator, Refused(new SnapSocketFixture(), SocketScene + Locator("Loc_Socket_spout")));
+        Assert.Equal(BundleErrorCode.UndeclaredPortLocator, Refused(new SnapSocketFixture(), SocketScene + Locator("Loc_Immersed_spout")));
+        Assert.Equal(BundleErrorCode.UndeclaredPortLocator, Refused(new SnapSocketFixture(), SocketScene + Locator("Loc_Socket_a", parent: "Visual")));
+        Assert.Equal(BundleErrorCode.UndeclaredPortLocator, Refused(new SceneOwnedFixture(), BoxScene + Locator("Loc_Socket_a")));
+        Assert.Equal(BundleErrorCode.UndeclaredPortLocator, Refused(new SceneOwnedFixture(), BoxScene + Locator("Loc_Immersed_inlet")));
+        Assert.Equal(BundleErrorCode.UndeclaredPortLocator, Refused(new ImmersedPortFixture(),
+            BoxScene + Locator("Loc_Immersed_start") + Locator("Loc_Immersed_end") + Locator("Loc_Socket_a")));
+        Assert.Equal(BundleErrorCode.MissingPortLocator, Refused(new SnapSocketFixture(), SocketScene.Replace("Loc_Socket_drain", "loc_socket_drain")));
+    }
+
+    [Theory]
+    [InlineData("metadata/bore_radius = 0", BundleErrorCode.OutOfRange)]
+    [InlineData("metadata/bore_radius = -1", BundleErrorCode.OutOfRange)]
+    [InlineData("metadata/bore_radius = NaN", BundleErrorCode.NonFinite)]
+    [InlineData("metadata/bore_radius = \"0.1\"", BundleErrorCode.MalformedScene)]
+    [InlineData("", BundleErrorCode.MalformedScene)]
+    public void ASocketLocatorWithoutAPositiveBoreIsRefused(string bore, BundleErrorCode code)
+    {
+        var refused = Generate(new SnapSocketFixture(), SocketScene.Replace(Locator("Loc_Socket_a"), Locator("Loc_Socket_a", bore: bore)));
+        Assert.Null(refused.Json);
+        Assert.Equal(code, Assert.Single(refused.Errors).Code);
     }
 
     [Fact]
@@ -377,10 +453,12 @@ public sealed class SceneGeometryExtractorTests
     [InlineData(0f, false)]
     [InlineData(2f, false)]
     [InlineData(1f, true)]
-    public void BundleMouthOrientationMustBeUnitLength(float w, bool accepted)
+    public void ASocketLocatorsRotationMustBeUnitLength(float w, bool accepted)
     {
         var entry = FixtureBake.Entry(new Fixture()) with
-        { TubeMouths = [new(TubeEnd.End, Vector3.UnitX, new Quaternion(0, 0, 0, w), .65f)] };
+        {
+            SnapSockets = new([SnapSocketFixture.Socket("a")], []) { SocketLocators = [new(new("a"), Vector3.UnitX, new Quaternion(0, 0, 0, w), .65f)] }
+        };
         Assert.Equal(accepted, BundleValidator.Validate([new("Fixture", entry)]).Count == 0);
     }
 

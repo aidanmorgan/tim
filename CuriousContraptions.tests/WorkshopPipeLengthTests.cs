@@ -85,19 +85,22 @@ public sealed class WorkshopPipeLengthTests(NativeSceneFixture godot)
         Assert.NotEqual(Pipe(2), Pipe(2.5f));
     }
 
+    /// <summary>Contract row Q13's resized Pipe: its mouths' snap sockets follow <c>length</c> by their offset bindings, as target and as
+    /// mover, and it no longer snaps where another length's mouth would be (<paramref name="elsewhere"/>, metres from the centre). failure:
+    /// the binding ignored → every length joins at the scene's 1.89 m; correct: at length / 2 + 0.09 m. Control: the default 3.6 m.</summary>
     [Theory]
-    [InlineData(1f)]
-    [InlineData(2f)]
-    [InlineData(3.6f)]
-    [InlineData(8f)]
-    public void MouthsSitAtTheCollarFacesOfTheLength(float metres)
+    [InlineData(1f, 1.89f)]
+    [InlineData(2f, 1.89f)]
+    [InlineData(3.6f, 1.09f)]
+    [InlineData(8f, 1.89f)]
+    public void MouthsSitAtTheCollarFacesOfTheLength(float metres, float elsewhere)
     {
         var registry = new PartRegistry(RuntimeTestServices.Core.Presentation, RuntimeTestServices.Bundle);
         registry.Load();
         var definitions = registry.Definitions;
         var length = new InstanceParameterCollection([new(new("length"), metres)]);
-        var start = TubeMouthSnap.LocalMouth(definitions[new PartId("pipe")], TubeMouthEnd.Start, length);
-        var end = TubeMouthSnap.LocalMouth(definitions[new PartId("pipe")], TubeMouthEnd.End, length);
+        var start = TubeMouths.Of(definitions[new PartId("pipe")], TubeMouths.Start, length).Position;
+        var end = TubeMouths.Of(definitions[new PartId("pipe")], TubeMouths.End, length).Position;
         Assert.Equal(new Vector3(-(metres / 2 + .09f), 0, 0), start);
         Assert.Equal(new Vector3(metres / 2 + .09f, 0, 0), end);
 
@@ -105,15 +108,17 @@ public sealed class WorkshopPipeLengthTests(NativeSceneFixture godot)
         IReadOnlyList<IWorkshopInstance> placed = [Pipe(metres)];
         var face = metres / 2 + .09f;
         var near = new Vector3(face + .1f + 1.89f, 3, 0);
-        var snap = TubeMouthSnap.Find(definitions, placed, new(new PartId("pipe"), new(2), false, InstanceParameterCollection.Defaults(new("pipe"))), near, Quaternion.Identity);
+        var snap = SnapSockets.Find(definitions, placed, new(new PartId("pipe"), new(2), false, InstanceParameterCollection.Defaults(new("pipe"))), near, Quaternion.Identity);
         Assert.NotNull(snap);
-        Assert.Equal(TubeMouthEnd.End, snap.Value.TargetMouth);
+        Assert.Equal(TubeMouths.End, snap.Value.TargetSocket);
         Assert.True(snap.Value.Joint.DistanceTo(new Vector3(face, 3, 0)) <= 1e-5f, $"joint at {snap.Value.Joint}");
         Assert.True(snap.Value.Position.DistanceTo(new Vector3(face + 1.89f, 3, 0)) <= 1e-5f);
+        Assert.Null(SnapSockets.Find(definitions, placed, new(new PartId("pipe"), new(2), false, InstanceParameterCollection.Defaults(new("pipe"))),
+            new(elsewhere + 1.89f, 3, 0), Quaternion.Identity));
 
         // A mover of this length joins a default pipe with its own start collar face.
         IReadOnlyList<IWorkshopInstance> fixture = [Pipe(3.6f)];
-        var moved = TubeMouthSnap.Find(definitions, fixture, new(new PartId("pipe"), new(2), false, length),
+        var moved = SnapSockets.Find(definitions, fixture, new(new PartId("pipe"), new(2), false, length),
             new(1.89f + face + .1f, 3, 0), Quaternion.Identity);
         Assert.NotNull(moved);
         Assert.True(moved.Value.Position.DistanceTo(new Vector3(1.89f + face, 3, 0)) <= 1e-5f,
@@ -125,9 +130,9 @@ public sealed class WorkshopPipeLengthTests(NativeSceneFixture godot)
     {
         var registry = new PartRegistry(RuntimeTestServices.Core.Presentation, RuntimeTestServices.Bundle);
         registry.Load();
-        Assert.Throws<ArgumentException>(() => TubeMouthSnap.Find(registry.Definitions, [Pipe(2)], new(new PartId("pipe"), new(2), false, InstanceParameterCollection.Empty),
+        Assert.Throws<ArgumentException>(() => SnapSockets.Find(registry.Definitions, [Pipe(2)], new(new PartId("pipe"), new(2), false, InstanceParameterCollection.Empty),
             new(3, 3, 0), Quaternion.Identity));
-        Assert.Throws<ArgumentException>(() => TubeMouthSnap.Find(registry.Definitions, [Pipe(2)], new(new PartId("pipe_bend_90"), new(2), false, new InstanceParameterCollection([new(new("length"), 2f)])),
+        Assert.Throws<ArgumentException>(() => SnapSockets.Find(registry.Definitions, [Pipe(2)], new(new PartId("pipe_bend_90"), new(2), false, new InstanceParameterCollection([new(new("length"), 2f)])),
             new(3, 3, 0), Quaternion.Identity));
     }
 

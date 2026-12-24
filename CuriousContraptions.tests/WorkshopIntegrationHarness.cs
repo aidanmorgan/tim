@@ -234,6 +234,10 @@ internal sealed class WorkshopIntegrationHarness : IAsyncDisposable
     internal void DeliverAnimationControl(byte[] control) =>
         Animation.Receive(control, new(Time.Nanoseconds));
 
+    /// <summary>The real Animation worker's reply to one main-thread animation control.</summary>
+    internal byte[]? ReplyToAnimationControl(byte[] control) =>
+        Animation.Control(control, new(Time.Nanoseconds));
+
     internal CommittedReadAdmission DeliverAnimationRead(byte[] read) =>
         Animation.CommittedRead(read, new(Time.Nanoseconds));
 

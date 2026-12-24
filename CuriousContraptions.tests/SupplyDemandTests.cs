@@ -41,7 +41,7 @@ public sealed partial class SupplyDemandTests
             change(nodes.Single(node => (string?)node!["Capability"] == "Source")!["Payment"]!.AsObject());
             return root.ToJsonString();
         }
-        Assert.Throws<JsonException>(() => BundleSchema.Read(WithPayment(payment => payment["Payment"] = "Shaft")));
+        Assert.Throws<JsonException>(() => BundleSchema.Read(WithPayment(payment => payment["Payment"] = "Loan")));
         Assert.Throws<JsonException>(() => BundleSchema.Read(WithPayment(payment => payment["Payment"] = "Unlimited")));
         var unlimited = BundleSchema.Read(WithPayment(payment =>
         {
@@ -57,7 +57,7 @@ public sealed partial class SupplyDemandTests
         Assert.Throws<ArgumentException>(() =>
             ElectricalSourceDeclaration.ValidateSource(ElectricalSourcePayment.Unlimited, new(0f), new(10f), .5f, ElectricalEnable.Enabled));
         Assert.Throws<ArgumentException>(() =>
-            ElectricalSourceDeclaration.ValidateSource((ElectricalSourcePayment)2, new(0f), new(10f), 0f, ElectricalEnable.Enabled));
+            ElectricalSourceDeclaration.ValidateSource((ElectricalSourcePayment)3, new(0f), new(10f), 0f, ElectricalEnable.Enabled));
         ElectricalSourceDeclaration.ValidateSource(ElectricalSourcePayment.Unlimited, new(0f), new(10f), 0f, ElectricalEnable.Enabled);
         ElectricalSourceDeclaration.ValidateSource(ElectricalSourcePayment.Store, new(1f), new(10f), .5f, ElectricalEnable.Enabled);
 
@@ -72,7 +72,7 @@ public sealed partial class SupplyDemandTests
             return bytes;
         }
         Assert.Equal(ElectricalSourcePayment.Store, PhysicsGpuAbi.ReadElectrical(WithWord((uint)ElectricalSourcePayment.Store))[0].Payment);
-        Assert.Throws<ArgumentException>(() => PhysicsGpuAbi.ReadElectrical(WithWord(2)));
+        Assert.Throws<ArgumentException>(() => PhysicsGpuAbi.ReadElectrical(WithWord(3)));
         Assert.Throws<ArgumentException>(() => PhysicsGpuAbi.ReadElectrical(WithWord((uint)ElectricalSourcePayment.Unlimited)));
         var endless = new LawScene(bench: false);
         endless.UnlimitedSource(endless.StaticBox(Vector3.Zero, new(.1f)), 50f);
@@ -86,13 +86,13 @@ public sealed partial class SupplyDemandTests
         var endlessBytes = Encoded(ElectricalSourcePayment.Unlimited);
         Assert.Equal(ElectricalSourcePayment.Unlimited, WorkshopWireFlatBuffers.DecodeResponse(endlessBytes).Read.Electrical[0].Payment);
         var at = Assert.Single(Enumerable.Range(0, storeBytes.Length), index => storeBytes[index] != endlessBytes[index]);
-        storeBytes[at] = 2;
+        storeBytes[at] = 3;
         Assert.Equal(WireFaultReason.OutOfRange,
             Assert.Throws<WireFaultException>(() => WorkshopWireFlatBuffers.DecodeResponse(storeBytes)).Reason);
     }
 
     /// <summary>A read response carrying one electrical source row, as the device publishes it.</summary>
-    private static WorkshopResponse ReadResponse(ElectricalSourceRead source)
+    internal static WorkshopResponse ReadResponse(ElectricalSourceRead source)
     {
         var master = new ClockGeneration(5);
         var stamp = new WorkshopClockStamp(WorkshopClockDomain.SimulationMonotonic, master, new(100), new(0));
@@ -469,6 +469,42 @@ public sealed partial class SupplyDemandTests
         }, supplied: true);
         Assert.InRange(small, .98f * 5f * seconds, 1.02f * 5f * seconds);
         Assert.InRange(large, .98f * 20f * seconds, 1.02f * 20f * seconds);
+    }
+
+    // Draws commit their grants, so together they may claim more than their source held only by the rounding of their sum. 400 mixes of 1
+    // to 12 draws of 0.1 to 10 W each advance one tick on a source that holds what the mix needs in that tick, up to three rounding steps
+    // less, or 1 % less. The claims pass what left the source's balance by at most 3e-7 of what it held: an f32 rounding step (1.2e-7)
+    // each for the requests and the budget, and a rounding of the sum that compares them (0.6e-7). The balance never falls below zero,
+    // and the candidate check admits the tick (failures: draws that light a lamp with work no source had; a rounding step that stops the
+    // Run). When 1 % is missing every draw reads short of its request (failure: a shortage the grant hides).
+    [Fact]
+    public void DrawsClaimNoMoreThanTheirSourceHeldApartFromRounding()
+    {
+        var random = new Random(24);
+        for (var mix = 0; mix < 400; mix++)
+        {
+            var watts = Enumerable.Range(0, 1 + mix % 12).Select(_ => random.Next(10, 1000) / 100f).ToArray();
+            var shortage = mix % 5 == 4;
+            var held = watts.Sum() / 120f * (shortage ? .99f : 1f);
+            for (var step = 0; step < mix % 4; step++) held = MathF.BitDecrement(held);
+            var (world, _) = DrawRig(held, watts);
+            var source = (byte[])world.Admitted.Clone();
+            var candidate = new byte[source.Length];
+            var proposed = new WorkshopPhysicsEngine(world.Scene.DrivenSurfaces).Advance(source, candidate,
+                world.Inputs(source, HeldControls.None), world.InitialInteractions);
+            PhysicsGpuAbi.ValidateCandidate(candidate, source, new SimulationTick(1), proposed, world.InitialInteractions);
+
+            var draws = PhysicsGpuAbi.ReadStandingDraws(candidate);
+            var claimed = draws.Sum(draw => (double)draw.Debit.Value);
+            var name = $"mix {mix}: {string.Join(" + ", watts)} W on {held} J";
+            Assert.True(claimed > .98 * held, $"precondition, {name}: the draws were granted only {claimed} J");
+            var left = PhysicsGpuAbi.ReadElectrical(candidate)[0].Balance;
+            var remaining = (double)left.Bulk + left.Remainder;
+            Assert.True(remaining >= 0, $"{name}: the source is left with {remaining} J");
+            Assert.True(claimed <= held - remaining + 3e-7 * held, $"{name}: the draws claim {claimed} J, and the source gave {held - remaining} J");
+            if (shortage)
+                Assert.All(draws, draw => Assert.True(draw.Debit.Value < .995f * draw.Power.Value / 120f, $"{name}: a draw hides the shortage"));
+        }
     }
 
     // D5 at the candidate check. A 10 W draw on a 10 J, 120 W source advances one tick: the candidate check admits it, the draw's

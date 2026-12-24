@@ -57,7 +57,7 @@ Closest delivered shape: the Pressure plate, whose signal node closes a route fr
 | `Visual/Dial` | Cream face with navy `#293954` ticks and a printed arrow glyph | decorative: printed flat | nothing |
 | `Visual/Needle` | Gold `#f7cb52` needle, flush on the face | decorative: printed flat, moved by a binding | presentation binding |
 | `Visual/Lamp` | Flush disc on the face | decorative: printed flat (glow) | presentation binding |
-| `Loc_Port_mouth_start`, `Loc_Port_mouth_end`, `Loc_Port_PowerIn`, `Loc_Port_Supply` | Locators | none | nothing |
+| `Loc_Socket_start`, `Loc_Socket_end`, `Loc_Port_PowerIn`, `Loc_Port_Supply` | Locators | none | nothing |
 
 Icon: a short pipe carrying a square dial with an arrow. The three meters differ by the dial glyph, not colour: an arrow (flow), a stack of bars (volume), a "P" in a ring (pressure). It differs from the Tap by the square dial in place of the bonnet and lever.
 
@@ -81,7 +81,7 @@ Map families (navigation only, D14): EnvironmentState, FiniteLedger, FluidAdvect
 | W17 switched supply route closed by a signal state | present | `PowerIn` to `Supply` |
 | W22, W23 authored state, wire refusal, parameter refusal | present | ports, `threshold` |
 | W4 fluid port contract | present, untested | fitting and sockets |
-| W3 snap sockets | narrower: socket count, package-local ids, capture distance 0.20 m and angle 20°, and outlets that are not joinable are `ENGINE-CAPABILITY-INSTANCES`; compiling joins to edges is `ENGINE-LIQUID`; the port record is `ENGINE-GAS-NETWORK` | 2 sockets, 0 immersed ports, 0 outlets |
+| W3 snap sockets | narrower: socket count, package-local ids, capture distance 0.20 m and angle 20°, and outlets that are not joinable are delivered (`ENGINE-CAPABILITY-INSTANCES` C3; `SnapSocketTests`); compiling joins to edges is `ENGINE-LIQUID`; the port record is `ENGINE-GAS-NETWORK` | 2 sockets, 0 immersed ports, 0 outlets |
 | W16 threshold node on a committed scalar | narrower | delivered for contact load only; the general node is `ENGINE-SIGNAL-NODES` (owner decision 3a and coordinator decision 16) |
 | Lamp from the threshold node's committed phase | narrower | delivered for contact-load nodes (`PresentationDriver.CommittedContactLoadPhase` with `StateValues`, `elements/PressurePlate/PressurePlateElementDeclaration.cs:14`–`:25`; `ComposedPhysicalSignalTests.TwoLoadFacesOnOneStaticFrameKeepTheirOwnState`, `CuriousContraptions.tests/ComposedPhysicalSignalTests.cs:121`); any threshold node's on or off phase: `PresentationDriver.CommittedActivation` (`ENGINE-SIGNAL-NODES`, delivered); the flow observation itself is the liquid story's |
 | W7 fitting and flow; the committed edge-flow observation (L13) as a threshold input | missing | `ENGINE-LIQUID` |

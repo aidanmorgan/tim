@@ -29,7 +29,7 @@ public sealed class CannonElementDeclaration : IEnergyStoreElement, IChamberRegi
             EnergyExpression.Direct(MechanicalValue.Fixed(0f)), MechanicalValue.FromParameter("charge_power"))];
     public IReadOnlyList<ChamberRegionDescriptor> ChamberRegions =>
         [new(new(1), new(0), new(0), Vector3.Zero, Quaternion.CreateFromAxisAngle(Vector3.UnitZ, -MathF.PI / 2f),
-            .48f, .55f, .6f, .84f, .001f, 1f)];
+            ColliderShapeKind.Cylinder, new(.48f, .55f, .48f), BoxFace.PositiveY, .6f, .84f, .001f, 1f)];
     public IReadOnlyList<FiniteWorkActuatorDescriptor> FiniteWorkActuators =>
         [new(new(1), new(1), new(1), MechanicalValue.Fixed(12f), .02f)];
     public IReadOnlyList<PortDescriptor> Ports =>

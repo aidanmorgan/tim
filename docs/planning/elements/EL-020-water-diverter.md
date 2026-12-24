@@ -41,7 +41,7 @@ Closest delivered shape: the Clear pipe for tubes and mouths; the Fan for a Choi
 | `Visual/Stem`, `Visual/LegA`, `Visual/LegB` | Three tubes 0.30 long, cream `#fff8e9`, navy flush end bands | solid, hollow; the three Tube colliders | body pose (static) |
 | `Visual/Pointer` | Gold `#f7cb52` pointer on top of the fork, flush | decorative: printed flat, turned by a binding | parameter binding |
 | `Visual/Pips` | One navy pip on leg A, two on leg B, flush | decorative: printed flat | nothing |
-| `Loc_Port_mouth_start`, `Loc_Port_mouth_end`, `Loc_Port_mouth_branch` | Locators, bore 0.10 | none | nothing |
+| `Loc_Socket_start`, `Loc_Socket_end`, `Loc_Socket_branch` | Locators, bore 0.10 | none | nothing |
 
 Icon: a cream Y with a pointer. It differs from the Water T (a right-angle stub, no pointer) by its Y shape and pointer; the selection reads from the pointer's direction and the pips.
 
@@ -60,7 +60,7 @@ Icon: a cream Y with a pointer. It differs from the Water T (a right-angle stub,
 | W22, W23 authored state, refusals | present | `selected` |
 | W4 fluid port contract | present, untested | fitting and mouth roles |
 | Parameter-driven art (`PresentationParameterBinding`) | present, untested | pointer; no test of a parameter-driven rotation was opened |
-| W3 mouth sockets and snap | narrower | two mouths per part today; a third mouth socket is `ENGINE-CAPABILITY-INSTANCES`' (as EL-011) |
+| W3 mouth sockets and snap | narrower | a part declares one to eight snap sockets, so the third mouth is declarable (delivered by `ENGINE-CAPABILITY-INSTANCES` C3, as EL-011); the join is not compiled to an edge (`ENGINE-LIQUID`) |
 | W7 fitting with seats; W8 free end | missing | `ENGINE-LIQUID` |
 | W14 seat opening per Choice option | missing | `ENGINE-LIQUID` (gap) |
 

@@ -13,7 +13,6 @@ namespace CuriousContraptions.Gpu;
 /// cues from the event ring (Story 9A.23/9A.25b). Main-thread code only applies the resulting property samples.</summary>
 public sealed class WorkshopDeclaredPresentation : IWorkshopDeclaredPresentation
 {
-    public const ulong TargetBase = 5UL << 32;
     private sealed class Track
     {
         /// <summary>A Replace event clip's cue times not yet reached by the presentation clock, oldest first.</summary>

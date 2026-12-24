@@ -46,7 +46,7 @@ public sealed class PipeBend90Tests(NativeSceneFixture godot)
     }
 
     [Fact]
-    public void PipeBend90Scene_ExtractsItsTorusArcStubsCollarsAndTwoMouthPortLocators()
+    public void PipeBend90Scene_ExtractsItsTorusArcStubsCollarsAndTwoMouthLocators()
     {
         var packedScene = WorkshopResources.LoadScene("res://elements/PipeBend90/pipe_bend_90.tscn");
         Assert.NotNull(packedScene);
@@ -57,19 +57,17 @@ public sealed class PipeBend90Tests(NativeSceneFixture godot)
 
             BendColliders.Assert(colliders, 90);
 
-            // 2 port locators: mouth_start and mouth_end
-            Assert.Equal(2, ports.Count);
-            Assert.True(ports.ContainsKey("mouth_start"));
-            Assert.True(ports.ContainsKey("mouth_end"));
+            // The two snap sockets, start and end; no port.
+            Assert.Empty(ports);
+            var sockets = TestBundle.SceneSockets(instance);
+            Assert.Equal(2, sockets.Count);
 
-            var start = ports["mouth_start"];
-            Assert.Equal("mouth_start", start.PortId);
+            var start = sockets[TubeMouths.Start];
             Assert.InRange(start.Position.X, -1.79f, -1.78f);
             Assert.InRange(start.Position.Y, 0.70f, 0.71f);
             Assert.True(MathF.Abs(start.Position.Z) < 0.001f);
 
-            var end = ports["mouth_end"];
-            Assert.Equal("mouth_end", end.PortId);
+            var end = sockets[TubeMouths.End];
             Assert.InRange(end.Position.X, 0.70f, 0.71f);
             Assert.InRange(end.Position.Y, -1.79f, -1.78f);
             Assert.True(MathF.Abs(end.Position.Z) < 0.001f);

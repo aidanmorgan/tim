@@ -38,7 +38,7 @@ Closest delivered shape: the Clear pipe (`elements/Pipe/PipeElementDeclaration.c
 - **Body.** One static body, mass 0. Axis local X; origin at the centre. L is `length`.
 - **Collider (one).** Tube: bore 0.10, outer radius 0.14, length L; its half-length is bound to `length` (multiplier 0.5), as the Clear pipe's shell (`PipeElementDeclaration.cs:52`).
 - **Liquid node.** One fitting, zero volume, no seat.
-- **Mouths.** `Start` at (−L/2, 0, 0), normal −X; `End` at (+L/2, 0, 0), normal +X; pipe bore, Bidirectional; positions bound to `length` (`TubeMouthParameterBinding`, as `PipeElementDeclaration.cs:46`). Either end may be upstream.
+- **Mouths.** `Start` at (−L/2, 0, 0), normal −X; `End` at (+L/2, 0, 0), normal +X; pipe bore, Bidirectional; positions bound to `length` (`SocketParameterBinding`, as `PipeElementDeclaration.cs:46`). Either end may be upstream.
 
 | Parameter | Type | Unit | Default | Min | Max | Editor policy |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -53,7 +53,7 @@ Closest delivered shape: the Clear pipe (`elements/Pipe/PipeElementDeclaration.c
 | --- | --- | --- | --- |
 | `Visual/Tube` | Tube, outer radius 0.14, bore 0.10, length L, cream | solid, hollow; the Tube collider | body pose (static); length by the parameter |
 | `Visual/BandStart`, `Visual/BandEnd` | Navy bands 0.06 wide at each end, flush | decorative: printed flat | parameter binding (position) |
-| `Loc_Port_mouth_start`, `Loc_Port_mouth_end` | Locators, bore 0.10 | none | nothing |
+| `Loc_Socket_start`, `Loc_Socket_end` | Locators, bore 0.10 | none | nothing |
 
 Icon: a short cream tube with two dark end bands. It differs from the Clear pipe by being opaque and thin, and from the Tap by having no bonnet.
 
@@ -72,7 +72,7 @@ Icon: a short cream tube with two dark end bands. It differs from the Clear pipe
 | W1 static body; W2 Tube collider; W5 parameter-bound collider and mouths | present | the whole body |
 | W22, W23 authored state, refusals | present | `length` |
 | W4 fluid port contract | present, untested | fitting |
-| W3 mouth sockets, snap, equal bore, occupied mouth | narrower | the equal-bore and occupied-mouth rules are delivered; declared capture values and socket ids are `ENGINE-CAPABILITY-INSTANCES`'; compiling the join to an edge is `ENGINE-LIQUID`'s |
+| W3 mouth sockets, snap, equal bore, occupied mouth | narrower | the equal-bore and occupied-mouth rules are delivered; declared capture values and socket ids are delivered (`ENGINE-CAPABILITY-INSTANCES` C3); compiling the join to an edge is `ENGINE-LIQUID`'s |
 | W7 fittings, apertures and flow | missing | `ENGINE-LIQUID` |
 | W8 free end and stream | missing | `ENGINE-LIQUID` |
 
@@ -96,7 +96,7 @@ Counts: 5 present, 1 untested, 1 narrower, 2 missing; one owner. Every geometric
 
 | # | Fact | Citation | Disposition |
 | --- | --- | --- | --- |
-| 1 | A pipe placed near the joined position snaps to coincident mouths (< 0.0001 m, normals dot < −0.9999); the query does not change the part; once joined it reports no further snap. | `CuriousContraptions.tests/TubePlacementSnapTests.cs@a6c914e:L15-L52` | Carried forward; delivered (`engine/TubeMouthSnap.cs:27`). |
+| 1 | A pipe placed near the joined position snaps to coincident mouths (< 0.0001 m, normals dot < −0.9999); the query does not change the part; once joined it reports no further snap. | `CuriousContraptions.tests/TubePlacementSnapTests.cs@a6c914e:L15-L52` | Carried forward; delivered (`engine/SnapSockets.cs:25`). |
 | 2 | Snapping is refused while running and works again after Reset. | `TubePlacementSnapTests.cs@a6c914e:L54-L85` | Carried forward: joins are authoring only (L6). |
 | 3 | Distant or wrong-facing mouths do not snap. | `TubePlacementSnapTests.cs@a6c914e:L87-L101` | Carried forward with the kit's declared 0.20 m and 20°. |
 | 4 | An occupied mouth and a locked part are not candidates; deleting the occupant frees the mouth. | `TubePlacementSnapTests.cs@a6c914e:L103-L121` | Carried forward; delivered. |

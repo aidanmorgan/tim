@@ -5,23 +5,30 @@ namespace CuriousContraptions.Gpu;
 
 public static partial class PhysicsGpuAbi
 {
-    public const int ElectricalSourceBytes = 64;
+    public const int ElectricalSourceBytes = 80;
     // Source row: identity U64 at 0, owner body slot, declared enable, f32 capacity, maximum power and initial energy, payment kind
-    // (D4); then the state: f32 remaining energy, enable, f32 debit, f32 remainder, the transaction count and zero padding to the
-    // end. Grants are per tick (Multi-Domain §1), so the row carries no phase allowance.
+    // (D4), then a shaft-paid source's shaft (ENGINE-SUPPLY-SHAFT-SOURCE S1; NoBody and zeros for every other kind): its revolute
+    // slot, f32 maximum torque, cut-in speed and efficiency; then the state: f32 remaining energy, enable, f32 debit, f32 remainder,
+    // the transaction count, a shaft-paid source's f32 collected work (S2), and zero padding to the end. Grants are per tick
+    // (Multi-Domain §1), so the row carries no phase allowance.
     public const int ElectricalSourceOwnerOffset = 8;
     public const int ElectricalSourceDeclaredEnableOffset = 12;
     public const int ElectricalSourceCapacityOffset = 16;
     public const int ElectricalSourceMaximumPowerOffset = 20;
     public const int ElectricalSourceInitialEnergyOffset = 24;
     public const int ElectricalSourcePaymentOffset = 28;
-    public const int ElectricalSourceDeclarationBytes = 32;
-    public const int ElectricalSourceRemainingOffset = 32;
-    public const int ElectricalSourceEnableOffset = 36;
-    public const int ElectricalSourceDebitOffset = 40;
-    public const int ElectricalSourceRemainderOffset = 44;
-    public const int ElectricalSourceTransactionsOffset = 48;
-    private const int ElectricalSourceStatePaddingOffset = 52;
+    public const int ElectricalSourceShaftCoordinateOffset = 32;
+    public const int ElectricalSourceShaftTorqueOffset = 36;
+    public const int ElectricalSourceShaftCutInOffset = 40;
+    public const int ElectricalSourceShaftEfficiencyOffset = 44;
+    public const int ElectricalSourceDeclarationBytes = 48;
+    public const int ElectricalSourceRemainingOffset = 48;
+    public const int ElectricalSourceEnableOffset = 52;
+    public const int ElectricalSourceDebitOffset = 56;
+    public const int ElectricalSourceRemainderOffset = 60;
+    public const int ElectricalSourceTransactionsOffset = 64;
+    public const int ElectricalSourceShaftCollectedOffset = 68;
+    private const int ElectricalSourceStatePaddingOffset = 72;
     public const int ElectricalBindingBytes = 16;
     // Binding row: source slot, contact-work storage slot, zero padding.
     public const int ElectricalBindingSourceOffset = 0;
@@ -54,6 +61,14 @@ public static partial class PhysicsGpuAbi
             WriteEnergy(record, ElectricalSourceInitialEnergyOffset, source.InitialEnergy.Value);
             WriteEnergy(record, ElectricalSourceRemainingOffset, source.InitialEnergy.Value);
             U32(record, ElectricalSourceEnableOffset, (uint)source.Enabled);
+            U32(record, ElectricalSourceShaftCoordinateOffset, NoBody);
+            if (source.Shaft is { } shaft)
+            {
+                U32(record, ElectricalSourceShaftCoordinateOffset, checked((uint)scene.Layout.GetRevoluteSlot(shaft.Coordinate.Value)));
+                WriteEnergy(record, ElectricalSourceShaftTorqueOffset, shaft.MaximumTorque);
+                WriteEnergy(record, ElectricalSourceShaftCutInOffset, shaft.CutInSpeed);
+                WriteEnergy(record, ElectricalSourceShaftEfficiencyOffset, shaft.Efficiency);
+            }
         }
         for (var i = 0; i < scene.Electrical.Bindings.Length; i++)
         {
@@ -89,8 +104,9 @@ public static partial class PhysicsGpuAbi
                 R32(record, ElectricalSourceEnableOffset) > (uint)ElectricalEnable.Enabled)
                 throw new ArgumentException("Invalid electrical source record.");
             // The initial charge is checked against the capacity below, so the fraction passed is 0, which every payment kind admits.
+            var shaft = ReadSourceShaft(record, layout, (ElectricalSourcePayment)payment);
             ElectricalSourceDeclaration.ValidateSource((ElectricalSourcePayment)payment, new(RF(record, ElectricalSourceCapacityOffset)),
-                new(RF(record, ElectricalSourceMaximumPowerOffset)), 0f, (ElectricalEnable)R32(record, ElectricalSourceDeclaredEnableOffset));
+                new(RF(record, ElectricalSourceMaximumPowerOffset)), 0f, (ElectricalEnable)R32(record, ElectricalSourceDeclaredEnableOffset), shaft);
             var initial = RF(record, ElectricalSourceInitialEnergyOffset);
             var balance = new FiniteEnergyBalance(RF(record, ElectricalSourceRemainingOffset),
                 RF(record, ElectricalSourceRemainderOffset));
@@ -101,7 +117,10 @@ public static partial class PhysicsGpuAbi
                 new(RF(record, ElectricalSourceRemainingOffset), RF(record, ElectricalSourceRemainderOffset)),
                 new(RF(record, ElectricalSourceDebitOffset)), (ElectricalEnable)R32(record, ElectricalSourceEnableOffset),
                 R32(record, ElectricalSourceTransactionsOffset), new(RF(record, ElectricalSourceCapacityOffset)),
-                (ElectricalSourcePayment)payment);
+                (ElectricalSourcePayment)payment)
+            {
+                ShaftCollected = new(RF(record, ElectricalSourceShaftCollectedOffset)),
+            };
         }
         var seen = new bool[layout.EnergyStores];
         for (var i = 0; i < layout.ElectricalBindings; i++)
@@ -118,7 +137,21 @@ public static partial class PhysicsGpuAbi
         return PhysicsElectricalRead.FromImmutable(System.Runtime.InteropServices.ImmutableCollectionsMarshal.AsImmutableArray(values));
     }
 
-    /// <summary>Every standing draw's committed row (D5), in binding order: its source slot, power and the work debited for it in the
+    /// <summary>A shaft-paid source row's shaft ratings (S1), its revolute slot checked against the admitted revolutes; null for any
+    /// other kind, whose shaft slot must read NoBody with zero ratings. The coordinate's identity is the scene's, so the value carries
+    /// none.</summary>
+    private static ElectricalShaftPayment? ReadSourceShaft(ReadOnlySpan<byte> record, PhysicsWorldLayout layout, ElectricalSourcePayment payment)
+    {
+        var slot = R32(record, ElectricalSourceShaftCoordinateOffset);
+        var ratings = (RF(record, ElectricalSourceShaftTorqueOffset), RF(record, ElectricalSourceShaftCutInOffset),
+            RF(record, ElectricalSourceShaftEfficiencyOffset));
+        if (!ElectricalSourcePayments.Of(payment).PaidByShaft)
+            return slot == NoBody && ratings == (0f, 0f, 0f) ? null : throw new ArgumentException("Invalid electrical source record.");
+        if (slot >= (uint)layout.Revolutes) throw new ArgumentException("Invalid electrical source record.");
+        return new(default, ratings.Item1, ratings.Item2, ratings.Item3);
+    }
+
+    /// <summary>Every standing draw's committed row (D5), in binding order: its source slot, power and the work granted to it in the
     /// committed tick. A row naming no admitted source, a power outside the finite positive domain, a debit that is negative or not
     /// finite, or nonzero padding is refused.</summary>
     public static StandingDrawRead[] ReadStandingDraws(ReadOnlySpan<byte> data)
@@ -175,7 +208,10 @@ public static partial class PhysicsGpuAbi
             var grant = after[i].Enabled == ElectricalEnable.Enabled
                 ? RF(candidate, offset + ElectricalSourceMaximumPowerOffset) * tickSeconds : 0f;
             PhysicsReadValidation.ValidateElectricalBudget(after[i].Debit.Value, after[i].Transactions, before[i].Balance, grant,
-                after[i].Payment);
+                after[i].Payment, before[i].ShaftCollected.Value);
+            // A shaft-paid source holds at most its power limit over one tick (S2): the cadence is unchanged across candidates.
+            if (after[i].ShaftCollected.Value > RF(candidate, offset + ElectricalSourceMaximumPowerOffset) * tickSeconds)
+                throw new ArgumentException("Shaft-paid source holds more than its power limit over a tick.");
             ValidateElectricalCredits(candidate, layout, stores, supplied, i, after[i]);
         }
         for (var i = 0; i < stores.Length; i++)

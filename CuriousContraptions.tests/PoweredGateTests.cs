@@ -53,7 +53,7 @@ public sealed class PoweredGateTests(NativeSceneFixture godot)
     }
 
     [Fact]
-    public void PoweredGateScene_ExtractsItsSleeveCollarsFrameSocketsAndThreePortLocators()
+    public void PoweredGateScene_ExtractsItsSleeveCollarsFrameSocketsPortAndTwoMouthLocators()
     {
         var packedScene = WorkshopResources.LoadScene("res://elements/PoweredGate/powered_gate.tscn");
         Assert.NotNull(packedScene);
@@ -90,14 +90,12 @@ public sealed class PoweredGateTests(NativeSceneFixture godot)
             Assert.Equal(new MetreVector(0.12f, 0.85f, 0.06f), railEnd.HalfExtents);
             Assert.Equal(0.82f, railEnd.LocalPose.Translation.Z);
 
-            Assert.Equal(3, ports.Count);
-            Assert.True(ports.ContainsKey("PowerIn"));
-            Assert.True(ports.ContainsKey("mouth_start"));
-            Assert.True(ports.ContainsKey("mouth_end"));
+            var sockets = TestBundle.SceneSockets(instance);
+            Assert.Equal((1, 2), (ports.Count, sockets.Count));
 
             Assert.Equal(new Vector3(0, 1.65f, 0.92f), ports["PowerIn"].Position);
-            Assert.Equal(new Vector3(-0.49f, 0, 0), ports["mouth_start"].Position);
-            Assert.Equal(new Vector3(0.49f, 0, 0), ports["mouth_end"].Position);
+            Assert.Equal(new Vector3(-0.49f, 0, 0), sockets[TubeMouths.Start].Position);
+            Assert.Equal(new Vector3(0.49f, 0, 0), sockets[TubeMouths.End].Position);
         }
         finally
         {

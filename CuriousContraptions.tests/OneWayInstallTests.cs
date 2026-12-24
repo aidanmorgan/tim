@@ -465,8 +465,7 @@ public sealed class OneWayInstallTests(NativeSceneFixture godot)
         Assert.True((await client.Execute(WorkshopCommandKind.ConfigureCadence, settings: first)).Applicable);
         session.AdvanceWorkerClock(100_000_000_000);
         session.AdvanceBrowserClockTo(session.WorkerNow());
-        session.Frame();
-        Assert.True(client.TryPresent(session.FrameNumber, out _), "precondition: a frame is presented at the first cadence at t ≈ 100 s");
+        Assert.True(session.Frame(out _), "precondition: a frame is presented at the first cadence at t ≈ 100 s");
 
         var second = first with { Presentation = after, PresentationRate = Rate(after), Animation = AnimationCadence.Hz30 };
         Assert.True((await client.Execute(WorkshopCommandKind.ConfigureCadence, settings: second)).Applicable);
@@ -474,10 +473,7 @@ public sealed class OneWayInstallTests(NativeSceneFixture godot)
         var frames = (int)Math.Ceiling(1000.0 / (double)Rate(after).Numerator / FrameStepMilliseconds) + 1;
         var presented = false;
         for (var frame = 0; frame < frames && !presented; frame++)
-        {
-            session.Frame();
-            presented = client.TryPresent(session.FrameNumber, out _);
-        }
+            presented = session.Frame(out _);
         Assert.True(presented, $"no frame was presented within {frames} frames ({frames * FrameStepMilliseconds} ms) of the change to {after}");
 
         static PulseRate Rate(PresentationCadence cadence) => cadence switch

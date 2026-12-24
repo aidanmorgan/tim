@@ -40,7 +40,7 @@ Closest delivered shape: the Receiver's open five-box vessel; closest planned sh
 | `Visual/Water` | Box 1.0 × 1.2 × 1.0, cyan `#66b8c9` at alpha 0.16 | decorative: enclosed, moved by a binding | presentation binding |
 | `Visual/Marks` | Gold `#f7cb52` lines on the inner back wall every 0.25 m; a navy line at 0.75 m | decorative: printed flat | nothing |
 | `Visual/PortFrames` | Navy `#293954` rectangles 0.40 × 0.20 on the two end faces, one high, one low | decorative: printed flat | nothing |
-| `Loc_Port_mouth_start`, `Loc_Port_mouth_end` | Socket locators, channel bore | none | nothing |
+| `Loc_Socket_start`, `Loc_Socket_end` | Socket locators, channel bore | none | nothing |
 
 Icon: a deep square chamber with a high slot on one side and a low slot on the other. It differs from the Water tank by the two rectangular slots at different heights.
 
@@ -57,7 +57,7 @@ The chamber is a store with a high socket and a low socket. Level changes are L7
 - **Lifting a craft.** A Buoyant platform ([EL-028](EL-028-buoyant-platform.md): deck 0.90 × 0.20 × 0.90, 1.0 kg) with a Tennis ball (0.35 kg) aboard displaces 1.35 / 16 = 0.084 m³ and floats at a draught of 1.35 / (16 × 0.81) = 0.104 m. Its deck top goes from 0.20 m above the floor (aground) to 0.75 − 0.104 + 0.20 = 0.846 m when the level passes 0.75 m. The chamber's 1.0 × 1.0 interior clears the 0.90 × 0.90 deck by 0.05 m a side.
 - **Displacement raises the level (L4, L12 a).** With 0.5 m³ held, the level is 0.50 m alone and 0.50 + 0.084 / 1.0 = **0.584 m** with the loaded platform afloat; both are below the 0.75 m `Start` datum, so nothing leaves.
 - **Bodies do not pass the sockets.** A socket is a liquid aperture in a solid wall.
-- **Why these values.** A 0.75 m lift is three Wall courses and needs 0.75 m³, inside one Water tank; a 1.0 m² plan makes rise in metres equal volume in cubic metres. The 5° socket normals give a joined pound the slope it needs: a gutter that must hold liquid slopes 5° toward a joined end ([EL-007](EL-007-open-gutter.md)); the snap turns the moving part by the shortest arc until its mouth faces the target's exactly (`engine/TubeMouthSnap.cs:76`–`:77`), and two mouths count as joined only within a dot product of −0.9999 (`:28`). On a level socket the snap would turn a joined gutter level, and a level gutter drains out of its free far end.
+- **Why these values.** A 0.75 m lift is three Wall courses and needs 0.75 m³, inside one Water tank; a 1.0 m² plan makes rise in metres equal volume in cubic metres. The 5° socket normals give a joined pound the slope it needs: a gutter that must hold liquid slopes 5° toward a joined end ([EL-007](EL-007-open-gutter.md)); the snap turns the moving part by the shortest arc until its mouth faces the target's exactly (`engine/SnapSockets.cs:78`–`:79`), and two mouths count as joined only within a dot product of −0.9999 (`:26`). On a level socket the snap would turn a joined gutter level, and a level gutter drains out of its free far end.
 
 ## Engine capabilities
 
@@ -68,7 +68,7 @@ Map families (navigation only, D14): EnvironmentState, FiniteLedger, FluidAdvect
 | W1 static body and colliders | present | shell |
 | W22, W23 authored state, refusals | present | pose, `initial_volume` |
 | W4 fluid port contract | present, untested | store and sockets |
-| W3 snap sockets | narrower: socket count, package-local ids, capture distance 0.20 m and angle 20°, and outlets that are not joinable are `ENGINE-CAPABILITY-INSTANCES`; compiling joins to edges is `ENGINE-LIQUID`; the port record is `ENGINE-GAS-NETWORK` | 2 sockets, 0 immersed ports, 0 outlets |
+| W3 snap sockets | narrower: socket count, package-local ids, capture distance 0.20 m and angle 20°, and outlets that are not joinable are delivered (`ENGINE-CAPABILITY-INSTANCES` C3; `SnapSocketTests`); compiling joins to edges is `ENGINE-LIQUID`; the port record is `ENGINE-GAS-NETWORK` | 2 sockets, 0 immersed ports, 0 outlets |
 | W6 store; W7 joins, apertures, flow; W9 overflow and ledger | missing | `ENGINE-LIQUID` |
 | W10 immersion and displaced volume | missing | `ENGINE-LIQUID` |
 | W12 fill-fraction driver; W13 m³ unit | missing | W12: `ENGINE-LIQUID`; W13's m³ unit: `ENGINE-GAS-NETWORK`, which lands first (EL-001 W13; owner decision 18, 22 November 2026) |

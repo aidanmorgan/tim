@@ -292,7 +292,7 @@ public sealed class VisibleSolidColliderTests
             var extrusions = new HashSet<ClippedExtrusionDescriptor>();
             // H3 runs first: it takes each extrusion collider out of its body's pool by its declared index, before another match shifts it.
             foreach (var path in spec.Spanned ?? []) SpannedCollider(element, entry, spec, art, path, moving, extrusions);
-            var bores = entry.TubeMouths.Select(m => m.BoreRadius).Distinct().ToArray();
+            var bores = TubeMouths.Bores(entry).Distinct().ToArray();
             var unmatched = new List<string>();
             foreach (var path in art.Meshes.Keys.Where(path => (spec.Hollow ?? []).Any(e => Names(e, path))))
             {

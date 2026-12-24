@@ -171,7 +171,7 @@ public sealed class ReleaseAdmissionTests
         var charge = new CompiledPresentationBinding(PresentationProperty.LocalX, PresentationDriver.CommittedCharge,
             PresentationValueMapping.Identity, 0f, 1f, PresentationCurve.Linear, 0f, PresentationOverlap.Replace,
             .5f, 0f, null, SimulationEventKind.None, PresentationEventMagnitude.Any);
-        CompiledPresentationTrack[] tracks = [new(new(WorkshopDeclaredPresentation.TargetBase), owner, 0, charge, default, capacity, Source: source.Id)];
+        CompiledPresentationTrack[] tracks = [new(new(CuriousContraptions.Presentation.AnimationTargets.DeclaredBase), owner, 0, charge, default, capacity, Source: source.Id)];
         var settings = WorkshopCadenceSettings.Default();
         var compiled = RuntimeTestServices.Core.CreateScene(new(1), new(1), settings, world.Scene,
             RuntimeTestServices.Core.CreateActivation([], []), tracks, world.Scene.Bodies.ToArray().Select(body => body.Id), []);
