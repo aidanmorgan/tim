@@ -41,7 +41,7 @@ public sealed partial class SupplyDemandTests
             change(nodes.Single(node => (string?)node!["Capability"] == "Source")!["Payment"]!.AsObject());
             return root.ToJsonString();
         }
-        Assert.Throws<JsonException>(() => BundleSchema.Read(WithPayment(payment => payment["Payment"] = "Shaft")));
+        Assert.Throws<JsonException>(() => BundleSchema.Read(WithPayment(payment => payment["Payment"] = "Loan")));
         Assert.Throws<JsonException>(() => BundleSchema.Read(WithPayment(payment => payment["Payment"] = "Unlimited")));
         var unlimited = BundleSchema.Read(WithPayment(payment =>
         {
@@ -57,7 +57,7 @@ public sealed partial class SupplyDemandTests
         Assert.Throws<ArgumentException>(() =>
             ElectricalSourceDeclaration.ValidateSource(ElectricalSourcePayment.Unlimited, new(0f), new(10f), .5f, ElectricalEnable.Enabled));
         Assert.Throws<ArgumentException>(() =>
-            ElectricalSourceDeclaration.ValidateSource((ElectricalSourcePayment)2, new(0f), new(10f), 0f, ElectricalEnable.Enabled));
+            ElectricalSourceDeclaration.ValidateSource((ElectricalSourcePayment)3, new(0f), new(10f), 0f, ElectricalEnable.Enabled));
         ElectricalSourceDeclaration.ValidateSource(ElectricalSourcePayment.Unlimited, new(0f), new(10f), 0f, ElectricalEnable.Enabled);
         ElectricalSourceDeclaration.ValidateSource(ElectricalSourcePayment.Store, new(1f), new(10f), .5f, ElectricalEnable.Enabled);
 
@@ -72,7 +72,7 @@ public sealed partial class SupplyDemandTests
             return bytes;
         }
         Assert.Equal(ElectricalSourcePayment.Store, PhysicsGpuAbi.ReadElectrical(WithWord((uint)ElectricalSourcePayment.Store))[0].Payment);
-        Assert.Throws<ArgumentException>(() => PhysicsGpuAbi.ReadElectrical(WithWord(2)));
+        Assert.Throws<ArgumentException>(() => PhysicsGpuAbi.ReadElectrical(WithWord(3)));
         Assert.Throws<ArgumentException>(() => PhysicsGpuAbi.ReadElectrical(WithWord((uint)ElectricalSourcePayment.Unlimited)));
         var endless = new LawScene(bench: false);
         endless.UnlimitedSource(endless.StaticBox(Vector3.Zero, new(.1f)), 50f);
@@ -86,13 +86,13 @@ public sealed partial class SupplyDemandTests
         var endlessBytes = Encoded(ElectricalSourcePayment.Unlimited);
         Assert.Equal(ElectricalSourcePayment.Unlimited, WorkshopWireFlatBuffers.DecodeResponse(endlessBytes).Read.Electrical[0].Payment);
         var at = Assert.Single(Enumerable.Range(0, storeBytes.Length), index => storeBytes[index] != endlessBytes[index]);
-        storeBytes[at] = 2;
+        storeBytes[at] = 3;
         Assert.Equal(WireFaultReason.OutOfRange,
             Assert.Throws<WireFaultException>(() => WorkshopWireFlatBuffers.DecodeResponse(storeBytes)).Reason);
     }
 
     /// <summary>A read response carrying one electrical source row, as the device publishes it.</summary>
-    private static WorkshopResponse ReadResponse(ElectricalSourceRead source)
+    internal static WorkshopResponse ReadResponse(ElectricalSourceRead source)
     {
         var master = new ClockGeneration(5);
         var stamp = new WorkshopClockStamp(WorkshopClockDomain.SimulationMonotonic, master, new(100), new(0));

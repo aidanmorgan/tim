@@ -176,6 +176,18 @@ public enum AdmissionRefusal : byte
     /// <summary>A Captured goal whose owner's one residence sensor rides another of the owner's bodies (Sensors §3, Capture Target
     /// Selection): the goal can be satisfied only when the sensor's frame body is the goal's target, so it would never be solved.</summary>
     CaptureFrameIsNotGoalTarget = 65,
+
+    /// <summary>A shaft-paid supply source whose maximum braking torque τ_max is not finite and positive (ENGINE-SUPPLY-SHAFT-SOURCE
+    /// S5): its brake could not absorb the work it delivers.</summary>
+    ShaftSourceTorqueOutsideRange = 66,
+
+    /// <summary>A shaft-paid supply source whose cut-in speed is not positive or lies above the 128 rad/s angular speed clamp (S5): no
+    /// turning shaft could reach it, or a shaft at rest would supply.</summary>
+    ShaftSourceCutInOutsideRange = 67,
+
+    /// <summary>A shaft-paid supply source whose efficiency η lies outside (0, 1] (S5): it would deliver more than its shaft gave up,
+    /// or nothing.</summary>
+    ShaftSourceEfficiencyOutsideRange = 68,
 }
 
 /// <summary>Admission's typed refusal: the declaration is refused before any state changes, with its <see cref="AdmissionRefusal"/>.

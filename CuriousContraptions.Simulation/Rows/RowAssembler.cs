@@ -4,17 +4,19 @@ using CuriousContraptions.Gpu;
 
 namespace CuriousContraptions.Simulation.Rows;
 
-/// <summary>A shaft-paid airflow source this substep (Multi-Domain §4, Airflow source): its L1 slot, the revolute coordinate it is
-/// coupled to, and its declared τ_max (N·m) and P_shaft (W), which bound its resisting row on that coordinate. The airflow L2S step
-/// lists every enabled, connected shaft input; L4 adds its row.</summary>
-internal readonly record struct ShaftInput(int Source, SimRevoluteJoint Shaft, float MaximumTorque, float ShaftPower);
+/// <summary>A shaft payer this substep (Physics Core §5.5, shaft-paid row): its source table and L1 slot, the revolute coordinate it
+/// brakes, its declared τ_max (N·m) and the energy E (J) its shaft may give up this substep, which bound its resisting row on that
+/// coordinate. The airflow L2S step lists every enabled, connected shaft-paid jet with E = P_shaft·h (Multi-Domain §4, Airflow
+/// source), and the supply step lists every shaft-paid supply source that is owed brake work, with E that owed work
+/// (ENGINE-SUPPLY-SHAFT-SOURCE S2); L4 adds its row.</summary>
+internal readonly record struct ShaftInput(RowSourceTable Table, int Source, SimRevoluteJoint Shaft, float MaximumTorque, float Energy);
 
 /// <summary>The source tables L4 reads in one substep (Physics Core §5.5; canonical row order's tables): the dynamic bodies in
 /// ascending slot, the colliders (for the Joint Rest Error radius), L3's contact points and the driven surfaces their patches read,
 /// the prismatic and revolute joints (<c>Joints</c>, <c>Drives</c>), the transmissions and their retentions (<c>Couplings</c>) and
 /// the span routes (<c>Spans</c>), each in its L1 slot order, and the substep's L2S row-source records (<c>RowSources</c>) with the
 /// consumer column their consumer sets index, and L1's <c>ContactWork</c> table (<see cref="ContactWorks"/>), whose latched releases
-/// add their release rows on their contacts, and the airflow step's shaft inputs (<c>AirflowSources</c>), in slot order.
+/// add their release rows on their contacts, and the shaft inputs (<c>AirflowSources</c>, <c>ElectricalSources</c>), in slot order.
 /// <see cref="BodySlots"/> is the L1 body table's size.</summary>
 internal sealed class RowSources
 {
@@ -75,7 +77,7 @@ internal sealed class RowAssembler
         for (var i = 0; i < sources.Transmissions.Count; i++) _couplings.Transmission(table, sources.Transmissions[i], i, step);
         for (var i = 0; i < sources.Spans.Count; i++) CouplingRowAssembly.Span(table, sources.Spans[i], i, step);
         foreach (var input in sources.ShaftInputs)
-            CouplingRowAssembly.ShaftPaidRow(table, input.Shaft, input.Source, input.MaximumTorque, input.ShaftPower, step);
+            CouplingRowAssembly.ShaftPaidRow(table, input, step);
         var consumers = CollectionsMarshal.AsSpan(sources.RowSourceConsumers);
         for (var i = 0; i < sources.RowSourceRecords.Count; i++)
             RowSourceAssembly.Add(table, bodies, sources.RowSourceRecords[i], consumers, step);

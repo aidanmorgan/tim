@@ -72,7 +72,8 @@ internal sealed partial class WorkshopPhysicsEngine
         {
             var debit = _ledgerPayers.Debited[_ledgerProvision.LanePayer(lane)];
             if (!(debit > 0f)) continue;
-            _ = SourcePayment(world, layout.ElectricalSourceOffset(_ledgerProvision.LaneSource(lane)), debit);
+            var source = _ledgerProvision.LaneSource(lane);
+            _shaftSubstepPaid[source] += SourcePayment(world, layout.ElectricalSourceOffset(source), debit);
         }
         CommitAirflowObservations(world, layout, dt);
         CommitContactWorkOccurrences(world, layout, substep);

@@ -306,13 +306,28 @@ public sealed class PhysicsSceneDeclaration : IPhysicsSceneDeclaration
             _rotaryAirflowCaptures.Length, _coordinateTravelObservers.Length,
             checked(_integrityObservers.Sum(observer => observer.Colliders.Length) + _contactTouches.Sum(touch => touch.Colliders.Length)),
             _contactTouches.Length, _passageSensors.Length, Electrical.StandingDraws.Length, targetClassCount, _targetClassSets.Length);
-        _ = new PackageBodyMembership(this);
+        ValidateShaftSources(Electrical.Sources, _revolutes, new PackageBodyMembership(this));
         InitialOverlapAdmission.Validate(bodies, colliders, revolutes, prismatics);
         AirflowSceneValidation.Validate(this, nextIdentity, ids);
         CoordinateTravelSceneValidation.Validate(this, nextIdentity, ids);
         _worldView = World;
         _ = World.ByteLength;
         Layout = CompiledMemoryLayout.Build(World, _bodies, _colliders, _materials, _sensors, _guides, _triggers, _contactWorks, _orientationSensors, Electrical.Sources, _prismatics, _revolutes, _compliantSurfaces, _transmissions, _energyStores, _chamberRegions, _finiteWorkActuators, _gasStores, _integrityObservers);
+    }
+
+    /// <summary>Each shaft-paid source's coordinate is an admitted revolute whose moving body its owner owns (ENGINE-SUPPLY-SHAFT-SOURCE
+    /// S5): a source never brakes a shaft another part owns.</summary>
+    private static void ValidateShaftSources(ReadOnlySpan<ElectricalSourceDeclaration> sources,
+        ReadOnlySpan<RevoluteConstraintDeclaration> revolutes, PackageBodyMembership membership)
+    {
+        foreach (var source in sources)
+        {
+            if (source.Shaft is not { } shaft) continue;
+            var owned = false;
+            foreach (var hinge in revolutes)
+                if (hinge.Id == shaft.Coordinate) owned = membership.Owns(source.Owner, hinge.BodyB);
+            if (!owned) throw new ArgumentException("Unresolved owned shaft-source coordinate.");
+        }
     }
 
     /// <summary>The scene's class count (D13), checked non-negative, with every body's class mask fitted to it.</summary>

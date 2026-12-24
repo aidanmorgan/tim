@@ -101,15 +101,16 @@ public static class PhysicsReadValidation
     }
 
     /// <summary>A source's debit in one tick is within its tick grant, P × the tick's duration (<paramref name="grant"/>; Multi-Domain
-    /// §1), and, when its payment kind holds a balance, within its balance before the tick: its payment row's bound
+    /// §1), and, when its payment kind holds a balance, within its balance before the tick, or, when its shaft pays it, within the
+    /// shaft offer committed before the tick (<paramref name="shaftOffer"/>; ENGINE-SUPPLY-SHAFT-SOURCE S3): its payment row's bound
     /// (<see cref="ElectricalSourcePaymentRoute.Bound"/>), the one the simulation's offer reads.</summary>
     internal static void ValidateElectricalBudget(float debit, uint operations, FiniteEnergyBalance source, float grant,
-        ElectricalSourcePayment payment)
+        ElectricalSourcePayment payment, float shaftOffer)
     {
-        var scale = MathF.Max(debit, MathF.Max(grant, MathF.Max(source.Bulk, source.Remainder)));
+        var scale = MathF.Max(MathF.Max(debit, shaftOffer), MathF.Max(grant, MathF.Max(source.Bulk, source.Remainder)));
         if (scale == 0) return;
         var budget = ElectricalSourcePayments.Of(payment).Bound(EnergyReadInterval.Balance(source, scale).Upper,
-            EnergyReadInterval.Ratio(grant, scale).Upper);
+            EnergyReadInterval.Ratio(grant, scale).Upper, EnergyReadInterval.Ratio(shaftOffer, scale).Upper);
         if ((operations == 0 || budget == 0) && debit != 0 ||
             EnergyReadInterval.Accepted(debit, operations, scale).Lower > budget)
             throw new ArgumentException("Electrical source exceeded its tick grant.");

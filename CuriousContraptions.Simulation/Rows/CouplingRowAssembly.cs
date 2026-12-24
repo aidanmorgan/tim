@@ -156,20 +156,32 @@ internal sealed class CouplingRowAssembly
         table.TargetPush[r] = RowAssembly.PushTarget(slack, SpanFrequency, SpanDampingRatio, step, 0f);
     }
 
-    /// <summary>The shaft-paid airflow row (Physics Core §5.5; Multi-Domain §4, Airflow source): a resisting box row on the paying
-    /// revolute coordinate, bounded by ±min(τ_max, P_shaft/|ω|)·h in N·m·s, ω the shaft's speed at substep start (τ_max·h at rest),
-    /// target 0, in every pass. <paramref name="source"/> is the airflow source's slot.</summary>
-    public static void ShaftPaidRow(RowTable table, SimRevoluteJoint shaft, int source, float maximumTorque, float shaftPower,
-        float step)
+    /// <summary>The shaft-paid row (Physics Core §5.5; Multi-Domain §4, Airflow source; ENGINE-SUPPLY-SHAFT-SOURCE S4): a resisting
+    /// box row on the paying revolute coordinate, bounded by ±min(τ_max·h, E/|ω|) in N·m·s, E the energy the shaft may give up this
+    /// substep (a jet's P_shaft·h, a shaft-paid supply source's owed brake work) and ω the shaft's speed at substep start (τ_max·h at
+    /// rest), target 0, in every pass. Its key names the input's source table and slot.</summary>
+    public static void ShaftPaidRow(RowTable table, ShaftInput input, float step)
     {
+        var shaft = input.Shaft;
         if (!BodyEntries.IsDynamic(shaft.A) && !BodyEntries.IsDynamic(shaft.B)) return;
-        var axis = Vector3.Transform(Vector3.UnitZ, Quaternion.Multiply(shaft.A.Rotation, shaft.Qa));
-        var row = new PrismaticRow(Vector3.Zero, Vector3.Zero, -axis, axis, 0f);
-        var speed = MathF.Abs(BodyEntries.Velocity(shaft.A, row.LinearA, row.AngularA) +
-            BodyEntries.Velocity(shaft.B, row.LinearB, row.AngularB));
-        var torque = speed > 0f ? MathF.Min(maximumTorque, shaftPower / speed) : maximumTorque;
-        var r = JointRowAssembly.Open(table, RowFamily.ShaftPaidAirflowRow, RowSourceTable.AirflowSources, (ulong)source, 0,
+        var row = ShaftRow(shaft);
+        var speed = ShaftSpeed(shaft, row);
+        var bound = speed > 0f ? MathF.Min(input.MaximumTorque * step, input.Energy / speed) : input.MaximumTorque * step;
+        var r = JointRowAssembly.Open(table, RowFamily.ShaftPaidRow, input.Table, (ulong)input.Source, 0,
             RowSoftness.Rigid, RowBoundKind.Fixed, Exact, shaft.A, shaft.B, row);
-        table.Lower[r] = -torque * step; table.Upper[r] = torque * step;
+        table.Lower[r] = -bound; table.Upper[r] = bound;
     }
+
+    /// <summary>The shaft's speed |ω| about its axis, rad/s, from its bodies' current velocities: the speed a shaft-paid row reads at
+    /// substep start and a shaft-paid supply source reads at tick end (S2).</summary>
+    public static float ShaftSpeed(SimRevoluteJoint shaft) => ShaftSpeed(shaft, ShaftRow(shaft));
+
+    private static PrismaticRow ShaftRow(SimRevoluteJoint shaft)
+    {
+        var axis = Vector3.Transform(Vector3.UnitZ, Quaternion.Multiply(shaft.A.Rotation, shaft.Qa));
+        return new PrismaticRow(Vector3.Zero, Vector3.Zero, -axis, axis, 0f);
+    }
+
+    private static float ShaftSpeed(SimRevoluteJoint shaft, PrismaticRow row) =>
+        MathF.Abs(BodyEntries.Velocity(shaft.A, row.LinearA, row.AngularA) + BodyEntries.Velocity(shaft.B, row.LinearB, row.AngularB));
 }

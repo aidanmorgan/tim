@@ -78,6 +78,7 @@ public sealed record SupplyStoreDescriptor(LocalSupplyNodeId Id, CuriousContrapt
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "Payment")]
 [JsonDerivedType(typeof(SupplySourceStoreDescriptor), "Store")]
 [JsonDerivedType(typeof(SupplySourceUnlimitedDescriptor), "Unlimited")]
+[JsonDerivedType(typeof(SupplySourceShaftDescriptor), "Shaft")]
 public abstract record SupplySourcePayment(ParameterId PowerLimit, ParameterId Enable)
 {
     private protected virtual CuriousContraptions.Gpu.ElectricalSourcePayment? DeclaredKind => null;
@@ -103,6 +104,16 @@ public sealed record SupplySourceStoreDescriptor(ParameterId Capacity, Parameter
 public sealed record SupplySourceUnlimitedDescriptor(ParameterId PowerLimit, ParameterId Enable) : SupplySourcePayment(PowerLimit, Enable)
 {
     private protected override CuriousContraptions.Gpu.ElectricalSourcePayment? DeclaredKind => CuriousContraptions.Gpu.ElectricalSourcePayment.Unlimited;
+}
+
+/// <summary>A Source its shaft pays (ENGINE-SUPPLY-SHAFT-SOURCE S1): one of the element's revolute coordinates
+/// (<see cref="Coordinate"/>) and, besides the power limit and enable every source has, its maximum braking torque
+/// (<see cref="MaxTorque"/>, Real, NewtonMetre), its cut-in speed (<see cref="CutInSpeed"/>, Real, RadianPerSecond) and its efficiency
+/// (<see cref="Efficiency"/>, Real, the fraction of absorbed shaft work it delivers, in (0, 1]). It holds no energy of its own.</summary>
+public sealed record SupplySourceShaftDescriptor(CoordinateReference Coordinate, ParameterId PowerLimit, ParameterId MaxTorque,
+    ParameterId CutInSpeed, ParameterId Efficiency, ParameterId Enable) : SupplySourcePayment(PowerLimit, Enable)
+{
+    private protected override CuriousContraptions.Gpu.ElectricalSourcePayment? DeclaredKind => CuriousContraptions.Gpu.ElectricalSourcePayment.Shaft;
 }
 public sealed record SupplyContactDescriptor(LocalSupplyNodeId Id, SupplyContactControl Control) : SupplyNodeDescriptor(Id)
 {
