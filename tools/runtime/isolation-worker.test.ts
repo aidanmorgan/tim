@@ -6,13 +6,15 @@ import vm from 'node:vm';
 
 const source = readFileSync('CuriousContraptions.web/wwwroot/workshop-isolation-worker.js', 'utf8');
 const game = 'https://example.test/tim/';
-interface Browser { windows?: string[]; replacesOlder?: boolean; playing?: string[]; }
+/** The open windows of the site, those that an older worker already has, and the locks that pages hold. */
+interface Browser { windows?: string[]; inherited?: string[]; locks?: string[]; }
+const actingPage = ['workshop-page:/tim/'];
 
-function worker({ windows = [game], replacesOlder = true, playing = [] }: Browser = {}) {
+function worker({ windows = [game], inherited = windows, locks = [] }: Browser = {}) {
     const handlers = new Map<string, (event: unknown) => void>(), navigated: string[] = [], requested: RequestInit[] = [];
     let tookOver = 0, claimed = 0;
     const context = vm.createContext({ URL, Headers, Response, Error,
-        console: { error() {} }, navigator: { locks: { query: async () => ({ held: playing.map(name => ({ name })) }) } },
+        console: { error() {} }, navigator: { locks: { query: async () => ({ held: locks.map(name => ({ name })) }) } },
         fetch: async (address: unknown, options: RequestInit) => {
             // Chrome may answer the page's own request object with a copy from its cache, so only an address reaches the site.
             assert.equal(typeof address, 'string'); requested.push(options);
@@ -20,9 +22,10 @@ function worker({ windows = [game], replacesOlder = true, playing = [] }: Browse
             Object.defineProperty(response, 'url', { value: address });
             return response;
         },
-        self: { registration: { scope: game, active: replacesOlder ? {} : null }, skipWaiting: async () => { tookOver++; },
+        self: { registration: { scope: game }, skipWaiting: async () => { tookOver++; },
             addEventListener: (name: string, callback: (event: unknown) => void) => handlers.set(name, callback),
-            clients: { claim: async () => { claimed++; }, matchAll: async () => windows.map(url => ({ url, navigate: async (target: string) => { navigated.push(target); } })) } } });
+            clients: { claim: async () => { claimed++; }, matchAll: async (options: { includeUncontrolled?: boolean }) =>
+                (options.includeUncontrolled || claimed > 0 ? windows : inherited).map(url => ({ url, navigate: async (target: string) => { navigated.push(target); } })) } } });
     new vm.Script(source).runInContext(context); // registered as a classic service worker
     const raise = async (name: string, event: object = {}) => {
         let task: Promise<unknown> = Promise.resolve();
@@ -58,25 +61,33 @@ test('every file of the game is checked with the site, and no cache may keep it 
     }
     assert.equal(await h.load('https://example.test/other/index.html'), undefined, 'another site of the same owner');
 });
-test('a changed worker takes over from an older one and loads the only window again', async () => {
-    const h = worker({ windows: [game + '?lesson=2#top'] });
-    await h.raise('install'); assert.equal(h.tookOver, 1);
-    await h.raise('activate'); assert.equal(h.claimed, 1);
-    assert.deepEqual(h.navigated, [game + '?lesson=2']);
+// The browser may stop the worker between its install and its activation, so each of the two stands on its own here.
+test('a changed worker takes over from an older one while a page that cannot ask is the only window', async () => {
+    const h = worker(); await h.raise('install'); assert.equal(h.tookOver, 1);
 });
-const held: [string, Browser][] = [['another game window is open', { windows: [game, game + 'index.html'] }], ['the game is being played', { playing: ['workshop-playing:/tim/'] }]];
-for (const [name, browser] of held)
-    test(`a changed worker waits while ${name}`, async () => {
-        const h = worker(browser);
+test('a worker that has taken over loads the windows of the older worker again', async () => {
+    const h = worker({ windows: [game + '?lesson=2#top'] });
+    await h.raise('activate'); assert.equal(h.claimed, 1); assert.deepEqual(h.navigated, [game + '?lesson=2']);
+});
+// Defect: two drivers load the window twice, or a changed worker ends the game that is being played.
+test('a page that acts for itself is asked for nothing and is not loaded again by the worker', async () => {
+    const h = worker({ locks: actingPage });
+    await h.raise('install'); assert.equal(h.tookOver, 0, 'the page may be playing');
+    assert.deepEqual(await h.ask({ policyRequest: true }), [{ policyReady: true, takesOver: true }]); assert.equal(h.tookOver, 1);
+    await h.raise('activate'); assert.deepEqual(h.navigated, []);
+});
+test('a changed worker waits while another game window is open', async () => {
+    for (const locks of [[], actingPage]) {
+        const h = worker({ windows: [game, game + 'index.html'], locks });
         await h.raise('install'); assert.equal(h.tookOver, 0);
         assert.deepEqual(await h.ask({ policyRequest: true }), [{ policyReady: true, takesOver: false }]);
-    });
+    }
+});
 test('a window of another site does not hold a changed worker back', async () => {
     const h = worker({ windows: [game, 'https://example.test/other/'] });
     await h.raise('install'); assert.equal(h.tookOver, 1);
 });
-test('the first worker of a new player loads no window again: the page does that itself', async () => {
-    const h = worker({ replacesOlder: false });
-    await h.raise('install'); await h.raise('activate');
-    assert.equal(h.claimed, 1); assert.deepEqual(h.navigated, []);
+test('the first worker of a new player loads no window again', async () => {
+    const h = worker({ inherited: [] });
+    await h.raise('activate'); assert.equal(h.claimed, 1); assert.deepEqual(h.navigated, []);
 });

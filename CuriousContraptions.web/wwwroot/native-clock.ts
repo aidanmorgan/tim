@@ -4,10 +4,12 @@ import { NativeClockProfile } from '../../tools/e2e/.wire/curious-contraptions/w
 // isolation: no browser identity pin. UA-CH identity, where available, is logged as evidence only.
 // Conservative error 84.1255us; declaration stays 100us. A small increment alone never qualifies.
 enum Phase { fresh, admitting, ready, retired }
-// A verdict takes 4096 readings, well under a millisecond on a free device. On a busy one a check stops after a millisecond and the
-// next goes on, so that checking never holds the game up.
+// A verdict takes at most 4096 readings, well under a millisecond on a free device. On a busy one a check stops after a millisecond and
+// the next goes on, so that checking never holds the game up.
 const VERDICT_READS = 4096, CHECK_MILLISECONDS = 1, CHECK_INTERVAL_MILLISECONDS = 250;
-let phase: Phase = Phase.fresh, last = 0, qualifiedAt = 0, checkedAt = 0, witnessDelta = 0, renewals = 0, pairs = 0, repeats = 0;
+// A fine step is at most 7 microseconds. Half a microsecond stays clear of rounding in a reading.
+const FINE_STEP = 0.007, ROUNDING = 0.0005;
+let phase: Phase = Phase.fresh, last = 0, qualifiedAt = 0, checkedAt = 0, witnessDelta = 0, renewals = 0, pairs = 0, lastDelta = NaN;
 function reject(message: string): never {
     phase = Phase.retired;
     throw new Error('Unsupported native clock: ' + message);
@@ -20,30 +22,30 @@ function read() {
     last = value;
     return value;
 }
-/** True when an adjacent pair of readings shows the clock's fine step; false when a busy device read too slowly to tell. */
+/**
+ * True when readings show the clock's fine step; false when this check was too short to tell. Every reading is a whole number of steps, so
+ * two gaps between readings that differ by a fine step show it as well as one fine gap does, however slowly a busy device reads.
+ * A clock that shows no fine step in all the readings of a verdict is too coarse.
+ */
 function qualify(start: number): boolean {
     let previous = start;
-    // Scheduling gaps do not prove coarse precision; only a fresh adjacent pair can qualify after any gap.
     while (pairs < VERDICT_READS && previous - start < CHECK_MILLISECONDS) {
         const current = read();
         const delta = current - previous;
-        if (delta > 0 && delta <= 0.007) {
+        const step = delta <= FINE_STEP ? delta : Math.abs(delta - lastDelta);
+        lastDelta = delta;
+        if (step > ROUNDING && step <= FINE_STEP) {
             qualifiedAt = checkedAt = current;
-            witnessDelta = delta;
+            witnessDelta = step;
             renewals++;
-            pairs = repeats = 0;
+            pairs = 0;
             return true;
         }
         pairs++;
-        if (delta === 0) repeats++;
         previous = current;
     }
     checkedAt = last;
-    if (pairs >= VERDICT_READS) {
-        // Mostly repeated readings show that reading is faster than the clock's step, so a fine step would have been seen.
-        if (repeats * 2 > pairs) reject('its steps are too coarse.');
-        pairs = repeats = 0;
-    }
+    if (pairs >= VERDICT_READS) reject('its steps are too coarse.');
     return false;
 }
 async function describeSource() {

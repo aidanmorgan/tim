@@ -69,13 +69,13 @@ Progress is never invented. After 20 seconds one calm line adds that a slow conn
 
 Two cases leave the loading screen up without a reason, and both are accepted:
 - A worker is caught in an endless loop while the game starts. No browser reports it.
-- A device never completes one clock exchange between two workers within 31.6 µs. That width is what the declared 100 µs timestamp uncertainty leaves after the browser clock's own error. A wider one would widen the uncertainty of every timestamp and take the same width from the 2 ms in which the browser and Animation must map the clock, so it would cost other slow devices their start.
+- A device never completes one clock exchange between two workers within 31.6 µs. That width is what the declared 100 µs timestamp uncertainty leaves after the browser clock's own error. A wider exchange raises that uncertainty by half of its extra width. The uncertainty counts six times in the 2 ms in which the browser and Animation must map the clock, four times in the mapping and twice in the sample, so extra width costs about three times itself there.
 
 **One start uses the files of one build.** A deployment replaces files under the same names, and the site lets a browser keep each for ten minutes.
 - The isolation worker checks every file with the site before it is used. An unchanged file costs a short answer.
 - Each publish marks its page. When everything has loaded, and when a start fails, the page asks the site for the current mark. If it has changed, the page starts again once and says "A new version of the game has been published: loading it".
-- The site can serve files of both builds for some minutes. If the restarted game fails or finds yet another mark, or if a download fails within half an hour of publishing, the page asks the player to wait a minute and reload, with a Reload button. It never loops. A loaded game starts even if the site cannot be asked.
-- A changed isolation worker takes over at once and loads the window again, but only when that is the one open game window and it is not being played. Otherwise it waits, and a new window says that the others must be closed first.
+- The site can serve files of both builds for some minutes. The page asks the player to wait a minute and reload, with a Reload button, when the restarted game finds yet another mark, or when a file does not arrive or does not fit in a restarted game or within half an hour of publishing. Any other reason shows as it is, because it tells the player what to do. The page never loops. A loaded game waits at most five seconds for the site's answer and then starts.
+- A changed isolation worker takes over when the starting page asks it to, and that page then loads itself again, once in a start. While a second game window is open the worker waits, and the new window says that the others must be closed first. A page that holds no `workshop-page` lock cannot ask, so the worker takes over and loads it again itself.
 
 | Command | Building | Running | Paused | Completed | Faulted |
 | :--- | :--- | :--- | :--- | :--- | :--- |

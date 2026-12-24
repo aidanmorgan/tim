@@ -25,10 +25,12 @@ const lostFailures = new Map<Scenario, { event: string; failure(): PageEvent; re
         reason: /engine stopped: Program terminated with exit\(1\)/ }]
 ]);
 const gameRefusal = "The element bundle is invalid: 'res://elements/Fixture/icon.svg' does not exist.";
-/** What a deployment does to a start: this page's mark, the mark that the site then shows (null: it cannot be asked), whether this start is already the
- * restarted one, and the failure of a download. */
-interface Deployment { mark?: string; site?: string | null; restarted?: boolean; download?: Error; }
-async function boot(scenario: Scenario, { mark = 'A', site = mark, restarted = false, download }: Deployment = {}) {
+/** How the site's answer about its build goes silent: from the start, or after its first part. */
+enum Silence { Answer, Body }
+/** What a deployment does to a start: this page's mark, the mark that the site then shows (null: it cannot be asked), how its answer goes silent,
+ * whether this start is already the restarted one, and the reason why it fails. */
+interface Deployment { mark?: string; site?: string | null; silence?: Silence; restarted?: boolean; reason?: Error; }
+async function boot(scenario: Scenario, { mark = 'A', site = mark, silence, restarted = false, reason }: Deployment = {}) {
     let resolveDone!: () => void, started = 0, quitted = 0, loaded = 0, reloads = 0, failure: unknown, receivedSizes: unknown;
     const done = new Promise<void>(resolve => { resolveDone = resolve; });
     const overlay = { isConnected: true, remove() { this.isConnected = false; resolveDone(); } };
@@ -44,29 +46,32 @@ async function boot(scenario: Scenario, { mark = 'A', site = mark, restarted = f
         'status-text': text, 'status-stage': stage, 'status-amount': amount, 'status-slow': slow, 'status-reload': reload };
     const listeners = new Map<string, Set<(event: PageEvent) => void>>();
     const raise = (name: string, event: PageEvent) => { for (const listener of [...listeners.get(name) ?? []]) listener(event); };
-    const controller = { scriptURL: scenario === Scenario.WrongController ? 'https://game.test/wrong.js' : 'https://game.test/workshop-isolation-worker.js',
+    const controller = { scriptURL: scenario === Scenario.WrongController ? 'https://game.test/wrong.js' : 'https://game.test/workshop-isolation-worker.js', addEventListener() {},
         postMessage(_request: unknown, ports: { peer: { onmessage?: (event: { data: unknown }) => void } }[]) {
             queueMicrotask(() => ports[0].peer.onmessage?.({ data: { policyReady: true } }));
         } };
     class Port { onmessage?: (event: { data: unknown }) => void; close() {} }
     const context = vm.createContext({
-        URL, URLSearchParams, Error, TypeError, Promise, performance: { timeOrigin: 1000, now: () => 1, mark() {}, measure: () => ({ duration: 1 }), getEntriesByType: () => [] },
+        AbortSignal: { timeout: (milliseconds: number) => { assert.ok(milliseconds <= 10_000, 'a player hardly notices the wait'); const limit = new AbortController(); setImmediate(() => limit.abort()); return limit.signal; } },
+        URL, URLSearchParams, Error, Promise, performance: { timeOrigin: 1000, now: () => 1, mark() {}, measure: () => ({ duration: 1 }), getEntriesByType: () => [] },
         document: { baseURI: 'https://game.test/', getElementById: (id: string) => elements[id], querySelector: () => ({ content: mark }),
             body: { appendChild() { overlay.isConnected = true; } } },
         location: { search: '', reload() { reloads++; resolveDone(); } },
-        sessionStorage: { getItem: () => restarted ? JSON.stringify({ startedAt: 1, lastNavigation: 1, isolationReload: false, workerReload: false, newBuildRestart: true }) : null, setItem() {}, removeItem() {} },
+        sessionStorage: { getItem: () => restarted ? JSON.stringify({ startedAt: 1, lastNavigation: 1, isolationReload: false, workerReload: false, workerChange: false, newBuildRestart: true }) : null, setItem() {}, removeItem() {} },
         isSecureContext: true, crossOriginIsolated: true,
-        navigator: { locks: { request() {} }, serviceWorker: { controller, addEventListener() {}, removeEventListener() {}, register: async () => ({
+        navigator: { locks: { request: async (_name: string, _options: object, held: () => Promise<never>) => held() }, serviceWorker: { controller, addEventListener() {}, removeEventListener() {}, register: async () => ({
             scope: 'https://game.test/', update: async () => {}, installing: null, active: controller, waiting: scenario === Scenario.Waiting ? controller : null }) } },
         MessageChannel: class { port1 = new Port(); port2 = { peer: this.port1, close() {} }; },
         setTimeout: (callback: () => void) => timers.push(callback), clearTimeout() {},
         addEventListener(name: string, listener: (event: PageEvent) => void) { listeners.set(name, (listeners.get(name) ?? new Set()).add(listener)); },
         removeEventListener(name: string, listener: (event: PageEvent) => void) { listeners.get(name)?.delete(listener); },
         console: { error(value: unknown) { failure = value; }, log() {} },
-        fetch: async (address: string) => {
+        fetch: async (address: string, options?: { signal?: AbortSignal }) => {
             if (address === 'https://game.test/') {
                 if (site === null) throw Error('network unavailable');
-                return { ok: true, text: async () => `<meta name="build" content="${site}">` };
+                const silent = () => new Promise<never>((_, reject) => options?.signal?.addEventListener('abort', () => reject(new Error('timed out'))));
+                if (silence === Silence.Answer) return await silent();
+                return { ok: true, text: async () => silence === Silence.Body ? await silent() : `<meta name="build" content="${site}">` };
             }
             if (scenario === Scenario.NetworkFailure) throw Error('network unavailable');
             return { ok: scenario !== Scenario.HttpFailure, json: async () => {
@@ -82,7 +87,7 @@ async function boot(scenario: Scenario, { mark = 'A', site = mark, restarted = f
                 this.config.onProgress(12_100_000, 0); // before the engine knows the total
                 for (const bytes of [12_100_000, 12_300_000, 53_400_458]) this.config.onProgress(bytes, 53_400_458);
                 for (const expired of timers.splice(0)) expired(); // a very slow download: every timer of the start has run out
-                if (scenario === Scenario.EngineFailure) throw download ?? Error('engine initialization failed');
+                if (scenario === Scenario.EngineFailure) throw reason ?? Error('engine initialization failed');
                 // The engine's loader drops its own rejection: init never settles and only the page hears of the failure.
                 const lost = lostFailures.get(scenario);
                 if (lost) { setImmediate(() => raise(lost.event, lost.failure())); await new Promise(() => {}); }
@@ -150,26 +155,40 @@ test('a start that fails because of a deployment starts again with the new build
     const h = await boot(Scenario.EngineFailure, { site: 'B' }); assert.equal(h.reloads, 1);
     assert.equal(h.notice.value, newBuild); assert.equal(h.reload.hidden, true);
 });
+const lostFile = new TypeError('Failed to fetch');
 // GitHub's edge caches can serve files of two builds side by side for some minutes.
-const mixed: [string, Scenario, string, RegExp][] = [['whose files do not fit together', Scenario.EngineFailure, 'A', /\(engine initialization failed\)$/],
-    ['that fails while the site changes again', Scenario.EngineFailure, 'C', /reload the page\.$/], ['that loads while the site changes again', Scenario.Ready, 'C', /reload the page\.$/]];
+const mixed: [string, Scenario, string, RegExp][] = [['whose files do not fit together', Scenario.EngineFailure, 'A', /\(Failed to fetch\)$/],
+    ['that fails while the site changes again', Scenario.EngineFailure, 'C', /\(Failed to fetch\)$/], ['that loads while the site changes again', Scenario.Ready, 'C', /reload the page\.$/]];
 for (const [name, scenario, site, ending] of mixed)
     test(`a restarted game ${name} asks the player to reload in a minute, without a loop`, async () => {
-        const h = await boot(scenario, { site, restarted: true }); assert.equal(h.reloads, 0);
+        const h = await boot(scenario, { site, restarted: true, reason: lostFile }); assert.equal(h.reloads, 0);
         assert.match(h.notice.value, /^The game has just been updated.*Wait a minute/); assert.match(h.notice.value, ending); assert.equal(h.reload.hidden, false);
+    });
+// Defect: the calm sentence hides what the player can do.
+const instructions = ['A waiting isolation policy requires closing all game tabs and windows, including this one, then reopening the game.',
+    'Unsupported native clock: its steps are too coarse.'];
+for (const instruction of instructions) for (const site of ['A', 'C'])
+    test(`a restarted game shows its own reason when that is no missing file (${instruction.slice(0, 24)}, site ${site})`, async () => {
+        const h = await boot(Scenario.EngineFailure, { site, restarted: true, reason: new Error(instruction) }); assert.equal(h.reloads, 0);
+        assert.equal(h.notice.value, 'The game could not start.\n' + instruction);
     });
 // Defect: minutes after a deployment an edge cache still serves one old file to the new page, and the player reads only "Failed to fetch".
 // A build's mark is the time of publishing: 639337055511216000 is 24 December 2026, 10:39:11.121 UTC, in 0.1 microseconds since the year 1.
 const markOf = (minutesAgo: number) => String(639337055511216000n + BigInt(Date.now() - minutesAgo * 60000 - Date.UTC(2026, 11, 24, 10, 39, 11, 121)) * 10000n);
 test('a download that fails just after the game was published asks the player to reload in a minute', async () => {
-    const h = await boot(Scenario.EngineFailure, { mark: markOf(5), download: new TypeError('Failed to fetch') }); assert.equal(h.reloads, 0);
+    const h = await boot(Scenario.EngineFailure, { mark: markOf(5), reason: lostFile }); assert.equal(h.reloads, 0);
     assert.match(h.notice.value, /^The game has just been updated.*Wait a minute[^]*\(Failed to fetch\)$/); assert.equal(h.reload.hidden, false);
 });
-for (const [name, minutesAgo, download] of [['a download that fails hours after the game was published', 300, new TypeError('Failed to fetch')],
+for (const [name, minutesAgo, reason] of [['a download that fails hours after the game was published', 300, lostFile],
     ['another failure just after the game was published', 5, new Error('This browser is not supported.')]] as const)
     test(name + ' shows its own reason', async () => {
-        const h = await boot(Scenario.EngineFailure, { mark: markOf(minutesAgo), download }); assert.equal(h.reloads, 0);
-        assert.equal(h.notice.value, 'The game could not start.\n' + download.message);
+        const h = await boot(Scenario.EngineFailure, { mark: markOf(minutesAgo), reason }); assert.equal(h.reloads, 0);
+        assert.equal(h.notice.value, 'The game could not start.\n' + reason.message);
+    });
+// Defect: a connection that goes silent after the last file leaves a loaded game behind the loading screen.
+for (const silence of [Silence.Answer, Silence.Body])
+    test(`a game that has loaded starts when the site's answer about its build never arrives (${Silence[silence]})`, async () => {
+        const h = await boot(Scenario.Ready, { silence }); assert.equal(h.overlay.isConnected, false); assert.equal(h.failure, undefined); assert.equal(h.reloads, 0);
     });
 test('a game that has loaded starts even when the site cannot be asked for its build', async () => {
     const h = await boot(Scenario.Ready, { site: null }); assert.equal(h.overlay.isConnected, false); assert.equal(h.failure, undefined); assert.equal(h.reloads, 0);

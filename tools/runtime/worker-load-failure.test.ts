@@ -9,24 +9,24 @@ import * as clockRing from '../../CuriousContraptions.web/wwwroot/clock-ring.js'
 import * as eventRingCursor from '../../CuriousContraptions.web/wwwroot/event-ring-cursor.js';
 import * as committedReadSlot from '../../CuriousContraptions.web/wwwroot/committed-read-slot.js';
 
-enum Step { NativeClock, Runtime, Exports }
+enum LoadStep { NativeClock, Runtime, Exports }
 
-async function load(path: string, failing: Step) {
+async function load(path: string, failing: LoadStep) {
     const posted: { failure?: boolean; detail?: string }[] = [];
     let closed = 0;
     const cause = new Error('dotnet.native.wasm could not be downloaded');
-    const step = async (current: Step) => { if (current === failing) throw cause; };
+    const step = async (current: LoadStep) => { if (current === failing) throw cause; };
     const runtime = {
         setModuleImports() {}, getConfig: () => ({ mainAssemblyName: 'WorkerLoad' }),
-        getAssemblyExports: () => step(Step.Exports)
+        getAssemblyExports: () => step(LoadStep.Exports)
     };
     const context = vm.createContext({
         self: { onmessage: null, postMessage(message: { failure?: boolean; detail?: string }) { posted.push(message); }, close() { closed++; } },
         MessageChannel: class { port1 = {}; port2 = {}; }, SharedArrayBuffer, Atomics, performance, clearInterval, clearTimeout
     });
     const modules: Record<string, Record<string, unknown>> = {
-        './_framework/dotnet.js': { dotnet: { withModuleConfig() { return this; }, create: async () => { await step(Step.Runtime); return runtime; } } },
-        '../native-clock.js': { admitNativeClock: () => step(Step.NativeClock), nativeNow: () => 0, nativeClockEvidence: () => [] },
+        './_framework/dotnet.js': { dotnet: { withModuleConfig() { return this; }, create: async () => { await step(LoadStep.Runtime); return runtime; } } },
+        '../native-clock.js': { admitNativeClock: () => step(LoadStep.NativeClock), nativeNow: () => 0, nativeClockEvidence: () => [] },
         '../pose-ring.js': poseRing, '../clock-ring.js': clockRing, '../event-ring-cursor.js': eventRingCursor,
         '../committed-read-slot.js': committedReadSlot
     };
@@ -42,11 +42,11 @@ async function load(path: string, failing: Step) {
     return { posted, closed, cause };
 }
 
-for (const [path, steps] of [['CuriousContraptions.Simulation/wwwroot/worker.js', [Step.NativeClock, Step.Runtime, Step.Exports]],
-    ['CuriousContraptions.Animation.Worker/wwwroot/worker.js', [Step.NativeClock, Step.Runtime, Step.Exports]],
-    ['CuriousContraptions.Simulation/wwwroot/clock-master.js', [Step.NativeClock]]] as const)
+for (const [path, steps] of [['CuriousContraptions.Simulation/wwwroot/worker.js', [LoadStep.NativeClock, LoadStep.Runtime, LoadStep.Exports]],
+    ['CuriousContraptions.Animation.Worker/wwwroot/worker.js', [LoadStep.NativeClock, LoadStep.Runtime, LoadStep.Exports]],
+    ['CuriousContraptions.Simulation/wwwroot/clock-master.js', [LoadStep.NativeClock]]] as const)
     for (const failing of steps)
-        test(`${path} tells the page when it cannot load (${Step[failing]})`, async () => {
+        test(`${path} tells the page when it cannot load (${LoadStep[failing]})`, async () => {
             const { posted, closed, cause } = await load(path, failing);
             assert.equal(posted.length, 1);
             assert.equal(posted[0].failure, true);

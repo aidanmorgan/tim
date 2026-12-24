@@ -22,13 +22,14 @@ baseline_revision: '05d73c1a (first publication of this fix, on origin/main)'
 | L4 | A device too busy for a precise clock reading waits; a clock with steps too coarse is refused | `native-clock` harness |
 | L5 | A clock worker that fails, before or during its answers, still shows its reason | `worker-load-failure`, `workshop-observation` |
 | L6 | A failed download, worker or engine start shows its reason | `workshop-bootstrap`, `worker-load-failure`; Chrome with blocked files |
-| L7 | A hard reload uses the one planned reload; if it is spent, the page says why | `workshop-isolation` harness; Chrome Shift+Reload |
+| L7 | A hard reload uses the one planned reload; if it is spent, the page says why; an earlier start's reload never counts | `workshop-isolation` harness; Chrome Shift+Reload |
 | L8 | A player who returns after a deployment gets the new build, also with the old worker and old pages in the browser | `isolation-worker`, `workshop-isolation` harnesses; Chrome with two builds swapped on a server that caches like Pages |
 | L9 | A deployment during a start restarts it once with the new build and says so; a second mismatch asks for a reload in plain words; no loop | `workshop-bootstrap`, `workshop-isolation`; Chrome swap during the download |
-| L10 | A changed worker never ends a game that is being played | `isolation-worker` harness; Chrome with two windows |
+| L10 | A changed worker never ends a game that is being played, and a page that lets one take over always loads again, once | `isolation-worker`, `workshop-isolation` harnesses; Chrome with two windows, a reload during play and Shift+Reload |
 | L11 | A page without a build mark cannot be deployed | The publish refuses it, and the "Check static deployment" step looks for the mark |
 | L12 | A clock worker that answers slowly after each pause still lets the game start, and one that fails is still heard | `workshop-clock-ring`, `workshop-observation` harnesses |
 | L13 | On a busy computer a check of the browser clock never holds the game up | `native-clock` harness |
+| L14 | A loaded game starts although the site never answers the question about its build | `workshop-bootstrap`, `workshop-isolation` harnesses; Chrome with a silent connection |
 
 **Files of two builds.** The live site showed this after `8be01611`: a player who had visited minutes before got "Failed to fetch" for the game's own files and an endless loading bar. The browser kept the old file list, with its checksums, for the ten minutes that Pages allows, and .NET fetched the new files. The design text says how one start now keeps to one build.
 

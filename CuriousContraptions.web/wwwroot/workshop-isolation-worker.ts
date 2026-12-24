@@ -4,7 +4,7 @@
     interface PolicyFetch { request: Request; respondWith(response: Promise<Response>): void; }
     interface PolicyLifecycle { waitUntil(task: Promise<unknown>): void; }
     const workerScope = self as unknown as {
-        registration: { scope: string; active: object | null }; skipWaiting(): Promise<void>;
+        registration: { scope: string }; skipWaiting(): Promise<void>;
         clients: { claim(): Promise<void>; matchAll(options: { type: 'window'; includeUncontrolled?: boolean }): Promise<GameWindow[]> };
         addEventListener(type: 'install' | 'activate', callback: (event: PolicyLifecycle) => void): void;
         addEventListener(type: 'message', callback: (event: PolicyMessage) => void): void;
@@ -12,27 +12,29 @@
     };
     // One scoped streaming policy: the isolation headers, and no file from the browser's cache without asking the site.
     const scope = new URL(workerScope.registration.scope);
-    let replaces = false;
     function eligible(url: URL) {
         return url.origin === scope.origin && url.pathname.startsWith(scope.pathname);
     }
-    // A changed worker takes over at once when only one starting window is open. Otherwise it waits, because taking over would end
-    // the machine that runs in a window: a window that plays holds the lock, and pages from before the lock can only be counted.
+    // A page of the game holds this lock while it is open. It asks a changed worker to take over, and loads itself again. A page
+    // without the lock can do neither, so the worker does both for it.
+    async function pageActs() {
+        return (await navigator.locks.query()).held?.some(lock => lock.name === 'workshop-page:' + scope.pathname) ?? false;
+    }
+    // Taking over ends the machine that runs in another window, so a changed worker waits while there are two.
     async function takeOver() {
         const windows = await workerScope.clients.matchAll({ type: 'window', includeUncontrolled: true });
         if (windows.filter(window => eligible(new URL(window.url))).length > 1) return false;
-        if ((await navigator.locks.query()).held?.some(lock => lock.name === 'workshop-playing:' + scope.pathname)) return false;
-        replaces = workerScope.registration.active !== null;
         await workerScope.skipWaiting();
         return true;
     }
-    workerScope.addEventListener('install', event => event.waitUntil(takeOver()));
+    workerScope.addEventListener('install', event => event.waitUntil((async () => { if (!await pageActs()) await takeOver(); })()));
     workerScope.addEventListener('activate', event => event.waitUntil((async () => {
+        // The windows of the older worker, which have files that came past it. The first worker of a player finds none: it has claimed no
+        // window yet. The navigation is not awaited: its own request is held until this activation ends.
+        const inherited = await workerScope.clients.matchAll({ type: 'window' });
         await workerScope.clients.claim();
-        if (!replaces) return;
-        // The window has files that came past the old worker, so it loads again through this one. The navigation is not awaited: its
-        // own request is held until this activation ends.
-        for (const window of await workerScope.clients.matchAll({ type: 'window' })) {
+        if (await pageActs()) return;
+        for (const window of inherited) {
             const url = new URL(window.url); url.hash = '';
             window.navigate(url.href).catch((error: unknown) => console.error(error));
         }

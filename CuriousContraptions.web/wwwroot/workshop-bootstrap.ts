@@ -47,6 +47,9 @@ class NewBuildArriving extends Error {
         this.name = 'NewBuildArriving';
     }
 }
+/** What the browser, .NET and the engine say of a file that did not arrive or does not fit the others. Any other reason of a failed start
+ * tells the player what to do, so it shows as it is. */
+const FILE_FAILURE = /\b(TypeError|SyntaxError|CompileError|LinkError|BootstrapFailure)\b|failed (to load|loading)|download '/i;
 // Information only: nothing stops when this line appears.
 const SLOW_START_MILLISECONDS = 20000;
 const SLOW_START_WORDS = 'This can take a few minutes on a slow connection. You can leave this page open.';
@@ -122,7 +125,7 @@ const GODOT_THREADS_ENABLED = false;
         const description = err instanceof Error ? err.message : String(err);
         const reason = typeof description === 'string' && description.trim().length > 0
             ? description : 'Workshop stopped because an error did not include a description. Reload the page to try again.';
-        statusNotice.textContent = starting && !(err instanceof NewBuildArriving) ?'The game could not start.\n' + reason : reason;
+        statusNotice.textContent = starting && !(err instanceof NewBuildArriving) ? 'The game could not start.\n' + reason : reason;
         setStatusMode(StatusMode.Notice);
         initializing = false;
     }
@@ -191,9 +194,7 @@ const GODOT_THREADS_ENABLED = false;
         if (build === NewBuild.Restarting) {
             statusNotice.textContent = STAGE_WORDS[LoadingStage.NewBuild];
             statusReload.hidden = true;
-        } else if (build === NewBuild.Arriving) displayFailureNotice(new NewBuildArriving());
-        // The browser reports a file that does not fit its build, like any failed download, as a TypeError.
-        else if (restartedForNewBuild() || (error instanceof TypeError && publishedRecently()))
+        } else if (FILE_FAILURE.test(String(error)) && (build === NewBuild.Arriving || restartedForNewBuild() || publishedRecently()))
             displayFailureNotice(new NewBuildArriving(error instanceof Error ? error.message : String(error)));
     }
     // The engine's loader never settles its init promise when a download or the .NET runtime fails: the browser only reports an

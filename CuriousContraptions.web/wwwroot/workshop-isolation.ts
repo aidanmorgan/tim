@@ -14,7 +14,7 @@ const waitingUpdateMessage = 'A waiting isolation policy requires closing all ga
 const unsupportedPolicyMessage = 'Unsupported Workshop isolation policy.';
 const markerKey = 'workshop-start:' + scope.pathname;
 // The start that this page belongs to, kept across its reloads. Each kind of reload can be spent once; a new start has them all.
-interface StartAttempt { startedAt: number; lastNavigation: number; isolationReload: boolean; workerReload: boolean; newBuildRestart: boolean; }
+interface StartAttempt { startedAt: number; lastNavigation: number; isolationReload: boolean; workerReload: boolean; workerChange: boolean; newBuildRestart: boolean; }
 let phase = Phase.waiting, controller: ServiceWorker | undefined, startedAt = performance.timeOrigin, lastNavigation = 0, restarted = false;
 let pendingCleanup: ((error?: unknown) => void) | undefined;
 let showStage: ShowStage | undefined;
@@ -109,13 +109,34 @@ async function handshake(expected: ServiceWorker) {
     await ask(expected);
     if (navigator.serviceWorker.controller !== expected) throw new Error(unsupportedPolicyMessage);
 }
-/** A changed worker, if there is one, takes over and loads this window again. While another game window is open it does not. */
-async function admitChangedWorker(changed: ServiceWorker | null) {
-    if (!changed) return;
-    const answer = await ask(changed);
+function reached(worker: ServiceWorker, ...states: ServiceWorkerState[]) {
+    return new Promise<void>(resolve => {
+        const changed = () => {
+            if (!states.includes(worker.state)) return;
+            worker.removeEventListener('statechange', changed);
+            resolve();
+        };
+        worker.addEventListener('statechange', changed);
+        changed();
+    });
+}
+/** A changed worker, if there is one, takes over, and this window loads itself again. While another game window is open it does not. */
+async function admitChangedWorker(attempt: StartAttempt, changed: ServiceWorker | null) {
+    // The site can serve two workers by turns for some minutes. A start follows one change; another waits for a later start.
+    if (!changed || attempt.workerChange) return false;
+    const answer = await Promise.race([ask(changed), reached(changed, 'redundant')]);
+    if (!answer) return false; // a newer worker has replaced it, and the present one still serves
     if (!('takesOver' in answer) || answer.takesOver !== true) throw new Error(waitingUpdateMessage);
     reportStage(LoadingStage.NewBuild);
-    await new Promise<never>(() => {});
+    await reached(changed, 'activated', 'redundant');
+    reload({ ...attempt, workerChange: true });
+    return true;
+}
+/** Held until the page closes. It tells a changed worker that this page asks it to take over and loads itself again. */
+function holdPageLock() {
+    return new Promise<void>((held, refused) => {
+        navigator.locks.request('workshop-page:' + scope.pathname, { mode: 'shared' }, () => { held(); return new Promise<never>(() => {}); }).catch(refused);
+    });
 }
 function reload(attempt: StartAttempt) {
     sessionStorage.setItem(markerKey, JSON.stringify({ ...attempt, lastNavigation: navigationTime() }));
@@ -129,11 +150,15 @@ function reloadOnce(attempt: StartAttempt, kind: 'isolationReload' | 'workerRelo
 }
 function readAttempt(): StartAttempt {
     const saved = sessionStorage.getItem(markerKey);
-    if (saved === null) return { startedAt: performance.timeOrigin, lastNavigation: performance.timeOrigin, isolationReload: false, workerReload: false, newBuildRestart: false };
+    const fresh = { startedAt: performance.timeOrigin, lastNavigation: performance.timeOrigin, isolationReload: false, workerReload: false, workerChange: false, newBuildRestart: false };
+    if (saved === null) return fresh;
     const attempt = JSON.parse(saved) as Partial<StartAttempt> | null;
     if (typeof attempt?.startedAt !== 'number' || typeof attempt.lastNavigation !== 'number' || attempt.startedAt <= 0 || attempt.lastNavigation < attempt.startedAt ||
-        typeof attempt.isolationReload !== 'boolean' || typeof attempt.workerReload !== 'boolean' || typeof attempt.newBuildRestart !== 'boolean')
+        typeof attempt.isolationReload !== 'boolean' || typeof attempt.workerReload !== 'boolean' || typeof attempt.workerChange !== 'boolean' || typeof attempt.newBuildRestart !== 'boolean')
         throw new Error('Invalid isolation startup attempt.');
+    // A planned reload opens the next page at once. An older marker is of a start that has ended: after a hard reload Chrome can still
+    // give the page one that the isolated page, in another process, has removed.
+    if (performance.timeOrigin - attempt.lastNavigation > 3000) return fresh;
     return attempt as StartAttempt;
 }
 const pageMark = () => document.querySelector<HTMLMetaElement>('meta[name="build"]')?.content;
@@ -145,35 +170,37 @@ export function publishedRecently() {
     const published = Number(pageMark()) / 10000 - 62135596800000;
     return Math.abs(Date.now() - published) < 30 * 60 * 1000;
 }
-/** Starts again, once, with the site's build if it is no longer this page's. Without an answer nothing is claimed. */
+/** Starts again, once, with the site's build if it is no longer this page's. Without an answer nothing is claimed, and a game that has
+ * loaded does not wait for one longer than five seconds. */
 export async function restartForNewBuild(): Promise<NewBuild> {
     let published: string | undefined;
     try {
-        const response = await fetch(scope.href, { cache: 'no-cache' });
+        const response = await fetch(scope.href, { cache: 'no-cache', signal: AbortSignal.timeout(5000) });
         if (response.ok) published = /<meta name="build" content="([^"]*)">/.exec(await response.text())?.[1];
     } catch { return NewBuild.None; } // No connection: a failed start shows its own reason, and a loaded game can be played.
     if (published === undefined || published === pageMark()) return NewBuild.None;
     if (restarted) return NewBuild.Arriving;
-    reload({ startedAt, lastNavigation, isolationReload: false, workerReload: false, newBuildRestart: true });
+    reload({ startedAt, lastNavigation, isolationReload: false, workerReload: false, workerChange: false, newBuildRestart: true });
     return NewBuild.Restarting;
 }
 export async function prepareIsolation(displayFailure: (error: unknown) => void, displayStage: ShowStage) {
     showFailure = displayFailure; showStage = displayStage;
     try {
-        if (!globalThis.isSecureContext || !navigator.serviceWorker)
-            throw new Error('Unsupported: secure service-worker isolation is required.');
         const attempt = readAttempt();
         lastNavigation = attempt.lastNavigation;
         startedAt = attempt.startedAt;
         restarted = attempt.newBuildRestart;
+        if (!globalThis.isSecureContext || !navigator.serviceWorker)
+            throw new Error('Unsupported: secure service-worker isolation is required.');
         sessionStorage.setItem(markerKey, JSON.stringify({ ...attempt, lastNavigation: navigationTime() }));
-        reportStage(restarted ? LoadingStage.NewBuild : attempt.isolationReload || attempt.workerReload ? LoadingStage.Reloaded
+        reportStage(restarted || attempt.workerChange ? LoadingStage.NewBuild : attempt.isolationReload || attempt.workerReload ? LoadingStage.Reloaded
             : globalThis.crossOriginIsolated ? LoadingStage.Preparing : LoadingStage.PreparingWithReload);
         navigator.serviceWorker.addEventListener('controllerchange', changedController);
+        await bounded(holdPageLock());
         const registration = await bounded(navigator.serviceWorker.register(script.href,
             { scope: scope.href, updateViaCache: 'none' }));
         if (registration.scope !== scope.href) throw new Error('Unsupported isolation registration scope.');
-        if (registration.active) await bounded(admitChangedWorker(registration.waiting));
+        if (registration.active && await bounded(admitChangedWorker(attempt, registration.waiting))) return false;
         // A hard reload (Shift+Reload) loads the page without its worker. That worker is already active and claims no page
         // again, so only an ordinary reload brings it back.
         if (!navigator.serviceWorker.controller && registration.active?.state === 'activated')
@@ -182,13 +209,13 @@ export async function prepareIsolation(displayFailure: (error: unknown) => void,
         if (updating) await bounded(registration.update());
         const installing = registration.installing;
         await bounded(waitForInstall(installing));
-        if (updating) await bounded(admitChangedWorker(installing ?? registration.waiting));
+        if (updating && await bounded(admitChangedWorker(attempt, installing ?? registration.waiting))) return false;
         controller = await bounded(waitForController());
         if (controller.scriptURL !== script.href)
             throw new Error('An unexpected service worker controls this game. Close all game tabs and windows, including this one, then reopen the game.');
         await bounded(handshake(controller));
         requireStarting();
-        await bounded(admitChangedWorker(registration.waiting));
+        if (await bounded(admitChangedWorker(attempt, registration.waiting))) return false;
         if (!globalThis.crossOriginIsolated) return reloadOnce(attempt, 'isolationReload', 'Unsupported: the isolated reload did not establish isolation.');
         sessionStorage.removeItem(markerKey);
         phase = Phase.booting;
@@ -210,8 +237,6 @@ export function isolationQualified() {
     requireIsolation();
     navigationToUsableMilliseconds ??= startupMilliseconds();
     phase = Phase.qualified;
-    // Held until the page closes: a changed isolation worker does not take over from a window that plays.
-    void navigator.locks.request('workshop-playing:' + scope.pathname, () => new Promise<never>(() => {}));
     resolveQualified();
 }
 export function waitForQualification() { return qualification; }
