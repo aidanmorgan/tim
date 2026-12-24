@@ -55,7 +55,7 @@ internal sealed class WorkshopObservation : IWorkshopObservation
     {
         session.Validate(); _core = core; Session = session; _diagnostics = diagnostics;
         diagnostics.BecameIncomplete += Retire;
-        diagnostics.Dropped += ReleaseCaptureScene;
+        diagnostics.CaptureDropped += ReleaseCaptureScene;
         if (diagnostics.Incomplete is { } detail) Retire(detail);
     }
 
@@ -104,11 +104,10 @@ internal sealed class WorkshopObservation : IWorkshopObservation
         ReleaseUnusedScenes();
     }
 
-    /// <summary>A Run's last record that names its scene is the beginning of its step times. When that one has gone, so may the scene, and
-    /// with it those of earlier Runs.</summary>
-    private void ReleaseCaptureScene(WorkshopDiagnostic dropped)
+    /// <summary>With a Run's capture goes its scene, and with it those of earlier Runs, whose captures never came.</summary>
+    private void ReleaseCaptureScene(CompiledSceneId scene)
     {
-        if (dropped is not WorkshopCaptureDiagnostic { Kind: WorkshopCaptureKind.Timing, Scene: { } scene } || !_captureScenes.Contains(scene)) return;
+        if (!_captureScenes.Contains(scene)) return;
         while (_captureScenes.Dequeue() != scene) { }
     }
 
@@ -136,7 +135,7 @@ internal sealed class WorkshopObservation : IWorkshopObservation
         {
             foreach (var kept in _receipts.After(0)) if (kept.Entry.Sequence == command.Sequence) return;
             var ordinal = ++_newestReceipt;
-            _receipts.Add(ordinal, new(new(ordinal), Session, command.Sequence, command.Kind, response.Result, applicable), out _);
+            _receipts.Add(ordinal, new(new(ordinal), Session, command.Sequence, command.Kind, response.Result, applicable));
         }
         catch (OutOfMemoryException error)
         {
@@ -247,7 +246,7 @@ internal sealed class WorkshopObservation : IWorkshopObservation
         if (_terminal is not null) return;
         _terminal = new(detail);
         _diagnostics.BecameIncomplete -= Retire;
-        _diagnostics.Dropped -= ReleaseCaptureScene;
+        _diagnostics.CaptureDropped -= ReleaseCaptureScene;
         foreach (var transport in _events.Values)
         {
             try { _closeEvents!(transport); }

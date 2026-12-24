@@ -122,15 +122,23 @@ public sealed partial class PalettePlacementTests
         var scene = await LiveBench(transport);
         try
         {
+            var movable = new PartId("weight");
+            await scene.PlaceAsync(movable, new(new(-2f, 3f, 0f), Quaternion.Identity, null, PlacementRefusal.None));
+            Assert.Empty(Select(scene, scene.World.Parts.Single(part => part.PartId == new PartId("wall"))));
             await HoldNativeEditorAcknowledgement(transport, () => ObserveEditorCompletion(() => Perform(scene, PlayerEdit.Raise)), () =>
             {
                 WorkerMessage(transport, 40);
                 godot.Engine.Iteration();
             });
+            var weight = scene.World.Parts.Single(part => part.PartId == movable);
+            var drawn = weight.PhysicalVisual(weight.AuthoredId)!;
+            var placed = drawn.Position;
+            // Only a pose sample of the edited world puts it back.
+            drawn.Position = placed + Vector3.Up;
             WorkerMessage(transport, 40);
             godot.Engine.Iteration();
 
-            Assert.Equal(scene.World.WorkshopRead.Epoch, scene.World.ShownEpoch);
+            Assert.True(placed.IsEqualApprox(drawn.Position), $"the Weight is drawn at {drawn.Position}, not at {placed}");
         }
         finally { Release(scene); }
     }

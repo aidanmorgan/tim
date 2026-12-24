@@ -22,7 +22,9 @@ public sealed class SessionRecordTests
         var read = port.Diagnostics(port.Session, default);
         Assert.Equal(kept, read.Value!.Length);
         Assert.Contains("the one that matters", Assert.IsType<WorkshopFaultDiagnostic>(read.Value[0].Record).Detail, StringComparison.Ordinal);
-        var newest = read.Value[1..].Select(receipt => (long)((AnimationDeferralDiagnostic)receipt.Record).Count).ToArray();
+        var counts = read.Value[1..].Select(receipt => (long)((AnimationDeferralDiagnostic)receipt.Record).Count).ToArray();
+        Assert.Equal(1, counts[0]);
+        var newest = counts[1..];
         Assert.Equal(Enumerable.Range(0, newest.Length).Select(index => (long)repeats - newest.Length + 1 + index), newest);
         Assert.Equal((ulong)repeats + 1, read.Value[^1].Ordinal.Value);
         // The reader is told what it can no longer have, and one that follows along misses nothing.
@@ -44,7 +46,53 @@ public sealed class SessionRecordTests
         Assert.Equal(kept, read.Value!.Length);
         Assert.True(read.Value[^1].Ordinal.Value >= 400, "the newest command has its receipt");
         Assert.Equal(read.Dropped + (ulong)kept, read.Value[^1].Ordinal.Value);
-        Assert.All(read.Value.Zip(read.Value.Skip(1)), pair => Assert.Equal(pair.First.Ordinal.Value + 1, pair.Second.Ordinal.Value));
+        // The first receipt of the session stays too; the newest follow each other without a gap.
+        Assert.All(read.Value.Skip(1).Zip(read.Value.Skip(2)), pair => Assert.Equal(pair.First.Ordinal.Value + 1, pair.Second.Ordinal.Value));
+    }
+
+    /// <summary>A picture that fails in every frame reports a fault sixty times a second. Defects excluded: within seconds those reports
+    /// push out the earlier fault that caused them, or the first report of the burst itself.</summary>
+    [Fact]
+    public void AFaultInEveryFramePushesOutNeitherItsFirstReportNorAnotherSitesFault()
+    {
+        var journal = new WorkshopDiagnostics();
+        journal.Fault(FaultSite.Installation, new InvalidOperationException("the cause"));
+        for (var frame = 1; frame <= 2_000; frame++) journal.Fault(FaultSite.Presentation, new InvalidOperationException($"frame {frame} of the burst"));
+
+        var kept = journal.Snapshot().Cast<WorkshopFaultDiagnostic>().ToArray();
+        Assert.Contains("the cause", kept[0].Detail, StringComparison.Ordinal);
+        Assert.Contains("frame 1 of the burst", kept[1].Detail, StringComparison.Ordinal);
+        Assert.Contains("frame 2000 of the burst", kept[^1].Detail, StringComparison.Ordinal);
+        Assert.True(kept.Length < 1_000, "the burst does not fill the memory");
+    }
+
+    /// <summary>The longest level's Run is recorded as whole as a short one's. Defect excluded: the store is sized for a 30 s Run, so the
+    /// beginning of a 300 s Run, which names its machine, is gone before the Run can be read.</summary>
+    [Fact]
+    public void TheLongestRunIsRecordedWholeWhileOlderRunsGo()
+    {
+        var trace = new WorkshopTrace();
+        var settings = WorkshopCadenceSettings.Default();
+        for (ulong run = 1; run <= 5; run++) Record(run, settings);
+        var longest = settings with { RunLength = RunLength.Maximum };
+        Record(6, longest);
+
+        var captures = trace.Diagnostics.Snapshot().Cast<WorkshopCaptureDiagnostic>().Where(record => record.Kind == WorkshopCaptureKind.Timing).ToArray();
+        Assert.DoesNotContain(captures, record => record.Epoch.Value == 1);
+        var whole = captures.Where(record => record.Epoch.Value == 6).ToArray();
+        Assert.Equal((WorkshopCaptureStage.Begin, WorkshopCaptureStage.End), (whole[0].Stage, whole[^1].Stage));
+        Assert.Equal(TraceTimingStatus.Complete, whole[0].Status);
+        Assert.Equal(Enumerable.Range(1, (int)longest.RunTickLimit).Select(tick => tick / 1024d), whole.SelectMany(record => record.Milliseconds));
+
+        void Record(ulong run, WorkshopCadenceSettings level)
+        {
+            var scene = CompiledSceneFixture.Compile(new WorkshopConstruction(new(run), level, new(
+                WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("ball"), new(1), 0, 6, 0, 0, 0, 0, 1))));
+            trace.Begin(new(101, 206), scene, new(run), new(run), new(level.Simulation, level.Physical, new(1)));
+            for (ulong tick = 1; tick <= level.RunTickLimit; tick++) trace.RecordTickDuration(new(tick), tick / 1024d);
+            trace.FinishCapture(TraceEnd.Complete);
+            trace.Flush(WorkshopSimulationPhase.Completed);
+        }
     }
 
     /// <summary>Each Run is recorded with the machine it ran. Defects excluded: every machine ever run stays in memory, or a machine is let

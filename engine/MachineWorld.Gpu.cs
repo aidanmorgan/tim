@@ -64,9 +64,6 @@ public partial class MachineWorld
     /// pose sample applied to them.</summary>
     public System.Collections.Generic.IReadOnlyList<CuriousContraptions.Abstractions.MechanicalLinkGeometry> MechanicalFrames { get; private set; } = [];
 
-    /// <summary>The world that the last presented sample shows.</summary>
-    internal SimulationEpoch ShownEpoch => _workshopPresentation.Evidence.WorldEpoch;
-
     public Task InitializeWorkshop() => InitializeWorkshop(async () => await BrowserWorkshopClient.Create(Core, Bundle));
 
     internal async Task InitializeWorkshop(Func<Task<IWorkshopClient>> createClient)

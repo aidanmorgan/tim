@@ -15,9 +15,10 @@ baseline_revision: 'bed5c2e9'
 **Change.**
 
 - The three kinds, their record types and their wire forms are deleted, with the interaction telemetry that only the presentation record carried. No requirement or design page asks for them.
-- The journal keeps the newest 128 records of each kind (`NewestRecords`), so a kind that repeats does not push out a rare one. The page keeps the newest 128 command receipts by the same store.
+- The journal keeps the first and the newest 128 records of each kind (`NewestRecords`), and of each site for a fault. One that repeats pushes out neither a rare one nor its own first report, which tells the cause. The page keeps its command receipts by the same store.
+- The captures of the newest two Runs are kept whole. A capture is as long as its Run, up to 300 s. In the shipped build it holds the step times only: 36,000 numbers of 8 bytes, 288 KB, whatever the number of parts. The poses are recorded only in a `PLAYTEST` build.
 - A reader of the observation port gets what is still kept after its cursor, and `dropped`, the count of what is not.
-- The authored scene of a recorded Run is kept for as long as that Run's capture can be read.
+- The authored scene of a recorded Run goes with that Run's capture.
 
 | Row | Acceptance | Proof |
 | --- | --- | --- |
@@ -26,10 +27,21 @@ baseline_revision: 'bed5c2e9'
 | R3 | After 400 commands the newest receipts are kept, without a gap | `ManyCommandsKeepTheNewestReceipts` |
 | R4 | Every machine whose Run can still be read can be read too, and older machines go | `AMachineIsKeptAsLongAsTheRecordOfItsRun` |
 | R5 | A display frame leaves no record | `ADisplayFrameLeavesNoRecordBehind` |
+| R6 | A fault in every frame pushes out neither its first report nor an earlier fault from another site | `AFaultInEveryFramePushesOutNeitherItsFirstReportNorAnotherSitesFault` |
+| R7 | A 300 s Run can be read whole, and older Runs go | `TheLongestRunIsRecordedWholeWhileOlderRunsGo`, `WorkshopTraceTests.CompleteTimingRetainsEveryOriginalSpanAtTheTerminalBarrier` |
 
-All four tests failed before the change; that run was made on branch `play-faults-1` (`707cfbff`), where the change was written, not on this base.
+R6 and R7 came from the two reviews of the first commit, `89d70004`, which kept 128 captures of one kind and one store for all faults. The four tests of R1 to R5 failed before the change; that run was made on branch `play-faults-1` (`707cfbff`), where the change was written, not on this base.
 
 **Memory held after a full collection** (native test host, page and Simulation in one process, each Run 1,200 ticks): with 33 powered parts 17.5 MB before the first Run and 11.9 MB after the sixth Reset; with 131 parts 22.0 MB and 16.6 MB. The cost of the deleted record per tick was, natively, 71 µs to encode and 40 µs to decode with 33 parts, and 361 µs and 75 µs with 133.
+
+**In Chrome** (release bundles, a loaded Mac, the same 33 powered parts loaded from a save, 30 s Runs at 120 ticks a second in both; "after" is the bundle of `89d70004`):
+
+| MB | `bed5c2e9`, loaded | after Run 1 | Run 2 | Run 3 | after, loaded | after Run 1 | Run 2 | Run 3 | Run 5 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Page's process, workers included | 771 | 1,254 | 1,469 | 1,758 | 758 | 938 | 957 | 962 | 945 |
+| WebAssembly memory of the page | 256.0 | 442.5 | 531.0 | 723.1 | 256.0 | 256.0 | 256.0 | 256.0 | 256.0 |
+| of Simulation | 46.1 | 165.6 | 286.3 | 412.3 | 46.1 | 66.5 | 66.5 | 66.5 | 66.5 |
+| of Animation | 38.4 | 66.5 | 66.5 | 66.5 | 38.4 | 66.5 | 66.5 | 66.5 | 66.5 |
 
 **Tests deleted with the behaviour they covered:** `PresentationDiagnosticBindsCadencePulseAndFullWidthTimeWithoutARecordCap`, `TransferDiagnosticsKeepEveryPaidTickAfterLaterCommittedReads`, `TransferObservationsRequireAPhysicalPublication`, `OnlyACommitThatMovesEnergyCarriesABalanceTransfer`, `TelemetryFollowsTheInteractionBodyOrTheLowestSelectedBody` and `ARecoveredTransferPublicationReportsTheLostRecordAndKeepsTheSimulationRunning`. That a lost record is reported and the game goes on is still proved by `ARecoveredWorkerPublicationKeepsDroppedCaptureDetailVisibleWithoutFaultingGameplay`.
 

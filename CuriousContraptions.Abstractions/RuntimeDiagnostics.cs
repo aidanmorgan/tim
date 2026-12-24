@@ -95,8 +95,8 @@ public interface IWorkshopDiagnostics
     event Action<string>? BecameIncomplete;
     void MarkIncomplete(string detail);
     void Publish(WorkshopDiagnostic record, RuntimeSessionId session, WorkshopRuntimeRole role, Action<byte[]> publish);
-    /// <summary>A record that had to go because newer ones of its kind took its place.</summary>
-    event Action<WorkshopDiagnostic>? Dropped;
+    /// <summary>The scene of a Run whose whole capture had to go for a newer one.</summary>
+    event Action<CompiledSceneId>? CaptureDropped;
     /// <summary>The records still kept, oldest first.</summary>
     WorkshopDiagnostic[] Snapshot();
     /// <summary>The ordinal of the last record, which counts every record of the session, kept or not.</summary>
