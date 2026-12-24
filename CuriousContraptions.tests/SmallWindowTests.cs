@@ -174,6 +174,143 @@ public sealed partial class PalettePlacementTests
         Assert.True(field.HasFocus());
     });
 
+    /// <summary>A lift counts as a tap only on the list where the finger landed. failure: when the list has closed, or the finger has left
+    /// it, the press goes to whatever stands there and puts a part down or chooses one.</summary>
+    [Theory]
+    [InlineData(412, 915)]
+    [InlineData(915, 412)]
+    public void ALiftOffTheListPressesNothing(int width, int height) => InWindow(new(width, height), scene =>
+    {
+        // The menu stands over the middle of the bench here, and the tool is in hand, so a press that reaches the bench places a part.
+        OpenMenu(scene);
+        var menu = Named(scene, "WorkshopMenu");
+        var at = Assert.Single(Descendants<Camera3D>(scene)).UnprojectPosition(new(0, 3f, 0));
+        menu.Position += menu.GetGlobalTransformWithCanvas().AffineInverse() * at - menu.Size / 2;
+        Touch(at, true);
+        menu.Visible = false;
+        Touch(at, false);
+        Frame(scene);
+        Assert.Empty(scene.World.Construction.Instances);
+        Tap(scene, at); // control: the next tap is the bench's
+        Assert.Single(scene.World.Construction.Instances);
+
+        scene.CancelTool();
+        Frame(scene);
+        var row = MiddleButton(Named(scene, "PartsScroll"));
+        var edge = row.GetGlobalTransformWithCanvas() * new Vector2(4, row.Size.Y / 2);
+        Swipe(scene, edge, row.GetGlobalTransformWithCanvas() * new Vector2(-8, row.Size.Y / 2));
+        Assert.False(HasChosen(scene), "the finger lifted beside the list");
+        Tap(scene, edge);
+        Assert.True(HasChosen(scene), "control: a tap at the same edge chooses");
+    });
+
+    /// <summary>A list that is built anew under the finger gets no press. failure: the player chooses a part that was not there when the
+    /// finger landed.</summary>
+    [Fact]
+    public void ALiftOnARebuiltListPressesNothing() => InWindow(new(915, 412), scene =>
+    {
+        scene.CancelTool();
+        Frame(scene);
+        var row = MiddleButton(Named(scene, "PartsScroll"));
+        var at = Middle(row);
+        Touch(at, true);
+        ActionButton(scene, "↶ Reset").EmitSignal(Button.SignalName.Pressed);
+        Frame(scene);
+        Assert.False(GodotObject.IsInstanceValid(row), "precondition: the list was built anew");
+        Touch(at, false);
+        Frame(scene);
+        Assert.False(HasChosen(scene));
+    });
+
+    /// <summary>A finger that rests on a name and then swipes scrolls. failure: resting has pressed the name, so the list stands still or a
+    /// part is chosen.</summary>
+    [Theory]
+    [InlineData(412, 915)]
+    [InlineData(915, 412)]
+    public void AFingerThatRestsOnANameStillScrolls(int width, int height) => InWindow(new(width, height), scene =>
+    {
+        scene.CancelTool();
+        Frame(scene);
+        var list = Assert.IsAssignableFrom<ScrollContainer>(Named(scene, "PartsScroll"));
+        var from = Middle(MiddleButton(list));
+        Swipe(scene, from, from + new Vector2(0, -60), rest: 1);
+        Assert.NotEqual(0, list.ScrollVertical);
+        Assert.False(HasChosen(scene));
+    });
+
+    public enum HoldEnd { Lift, CancelledTouch, MenuCloses, RunStarts }
+
+    /// <summary>A finger that rests on a depth arrow steps the depth on, as a mouse does, until it lifts or the field is gone. failure:
+    /// without a keyboard a phone sets the depth one tap for each tenth; or the depth runs on by itself, or takes another press.</summary>
+    [Theory]
+    [InlineData(412, 915, HoldEnd.Lift)]
+    [InlineData(915, 412, HoldEnd.Lift)]
+    [InlineData(915, 412, HoldEnd.CancelledTouch)]
+    [InlineData(915, 412, HoldEnd.MenuCloses)]
+    [InlineData(915, 412, HoldEnd.RunStarts)]
+    public void AHeldArrowStepsOnUntilTheHoldEnds(int width, int height, HoldEnd end) => InWindow(new(width, height), scene =>
+    {
+        scene.CancelTool();
+        var list = OpenMenuWithFineControls(scene);
+        var depth = Assert.IsType<SpinBox>(Named(scene, "LayerDepth"));
+        SwipeUntilShown(scene, list, depth, -1);
+        var (before, at) = (depth.Value, depth.GetGlobalTransformWithCanvas() * new Vector2(depth.Size.X - 6, depth.Size.Y / 4));
+        Touch(at, true);
+        Rest(scene, 2);
+        Assert.True(depth.Value >= before + 3 * depth.Step, $"held, the depth went from {before} to {depth.Value}");
+
+        switch (end)
+        {
+            case HoldEnd.Lift: Touch(at, false); break;
+            case HoldEnd.CancelledTouch: Touch(at, false, cancelled: true); break;
+            case HoldEnd.MenuCloses: Named(scene, "WorkshopMenu").Visible = false; break;
+            case HoldEnd.RunStarts: RunButton(scene).EmitSignal(Button.SignalName.Pressed); break;
+            default: throw new ArgumentOutOfRangeException(nameof(end));
+        }
+        Frame(scene);
+        var ended = depth.Value;
+        Rest(scene, 1);
+        if (end is HoldEnd.MenuCloses or HoldEnd.RunStarts) Touch(at, false);
+        Rest(scene, 1);
+        Assert.Equal(ended, depth.Value);
+        Assert.Empty(scene.World.Construction.Instances);
+        Assert.Empty(godot.Errors.Drain());
+    });
+
+    /// <summary>A finger that stops a gliding menu on an arrow holds nothing. failure: it sets a depth that the player did not aim
+    /// at.</summary>
+    [Fact]
+    public void AFingerThatStopsTheMenuOnAnArrowHoldsNothing() => InWindow(new(915, 412), scene =>
+    {
+        var list = OpenMenuWithFineControls(scene);
+        var depth = Assert.IsType<SpinBox>(Named(scene, "LayerDepth"));
+        SwipeUntilShown(scene, list, depth, -1);
+        var from = Middle(depth.GetLineEdit());
+        Swipe(scene, from, from + new Vector2(0, 40), flung: true);
+        Assert.True(Moves(list), "precondition: the menu glides on");
+        Assert.True(Shows(list, depth), "precondition: the arrow is in the window");
+        var before = depth.Value;
+        Touch(depth.GetGlobalTransformWithCanvas() * new Vector2(depth.Size.X - 6, depth.Size.Y / 4), true);
+        Rest(scene, 2);
+        Assert.Equal(before, depth.Value);
+        Touch(Middle(depth), false);
+    });
+
+    /// <summary>A quick sideways drag that arrives as one movement takes the difficulty along. failure: the movement that decides the
+    /// direction is lost, and the difficulty stays where the finger landed.</summary>
+    [Theory]
+    [InlineData(412, 915)]
+    [InlineData(915, 412)]
+    public void AQuickDragTakesTheDifficultyAlong(int width, int height) => InWindow(new(width, height), scene =>
+    {
+        var list = OpenMenu(scene);
+        var slider = Assert.Single(Descendants<HSlider>(list));
+        SwipeUntilShown(scene, list, slider, -1);
+        Vector2 At(float share) => slider.GetGlobalTransformWithCanvas() * new Vector2(slider.Size.X * share, slider.Size.Y / 2);
+        Swipe(scene, At(.2f), At(.9f), steps: 1);
+        Assert.InRange(slider.Value, 75, 100);
+    });
+
     private ScrollContainer OpenMenu(Workshop scene)
     {
         Tap(scene, Middle(Named(scene, WorkshopUiControlBoundary.NodeName(WorkshopUiControl.Menu))));
@@ -265,11 +402,16 @@ public sealed partial class PalettePlacementTests
         Touch(at, false);
         Frame(scene);
     }
+    /// <summary>Frames for so many seconds of the engine's time.</summary>
+    private void Rest(Workshop scene, double seconds)
+    {
+        for (var rested = 0d; rested < seconds; rested += scene.GetProcessDeltaTime()) godot.Engine.Iteration();
+    }
     /// <summary>A flung finger moves over several frames, so the list knows its speed and glides on after it.</summary>
-    private void Swipe(Workshop scene, Vector2 from, Vector2 to, bool flung = false)
+    private void Swipe(Workshop scene, Vector2 from, Vector2 to, bool flung = false, int steps = 12, double rest = 0)
     {
         Touch(from, true);
-        const int steps = 12;
+        Rest(scene, rest);
         for (var step = 1; step <= steps; step++)
         {
             Drag(from.Lerp(to, (step - 1f) / steps), from.Lerp(to, (float)step / steps));
@@ -280,9 +422,9 @@ public sealed partial class PalettePlacementTests
     }
 
     // Fingers arrive in window pixels; the page's units come from the window's stretch.
-    private void Touch(Vector2 at, bool pressed)
+    private void Touch(Vector2 at, bool pressed, bool cancelled = false)
     {
-        using var touch = new InputEventScreenTouch { Position = godot.Tree.Root.GetFinalTransform() * at, Pressed = pressed };
+        using var touch = new InputEventScreenTouch { Position = godot.Tree.Root.GetFinalTransform() * at, Pressed = pressed, Canceled = cancelled };
         Send(touch);
     }
     private void Drag(Vector2 from, Vector2 to)
