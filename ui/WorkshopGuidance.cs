@@ -279,7 +279,16 @@ public partial class Workshop
     }
 
     private PointedSurface? SurfaceUnder(SnapMover mover, Vector2 screen, GrabbedFoot? grabbed = null) =>
-        World.Placement.Under(World.Construction.Instances, mover.Body, _camera.ProjectRayOrigin(screen), _camera.ProjectRayNormal(screen), grabbed);
+        World.Placement.Under(World.Construction.Instances, mover.Body, _camera.ProjectRayOrigin(screen), _camera.ProjectRayNormal(screen), grabbed,
+            far: grabbed is not null && PagePixels(screen - _grabScreen - _dragPressScreen) >= LargestNudgePixels);
+
+    /// <summary>A drag shorter than this, in pixels of the page, only nudges a part, by mouse and by finger alike.</summary>
+    private const float LargestNudgePixels = 24f;
+
+    /// <summary>The length on the page of a way in the game's picture, which the window scales to its own size: on a phone 24 pixels are
+    /// a much longer way in the picture than on a desktop.</summary>
+    private float PagePixels(Vector2 way) =>
+        GetViewport().GetFinalTransform().BasisXform(way).Length() / DisplayServer.ScreenGetScale();
 
     /// <summary>Where the grabbed part stood, and what hid that place: the drag looks through it until the pointer leaves it.</summary>
     private GrabbedFoot? _grabbedFoot;

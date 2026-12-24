@@ -1043,6 +1043,15 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **destination:** its own story, owner this lane, after the second page commit.
 - **status:** open.
 
+### HOLLOW-PAIR-COST: one exact test of two pipe walls that nearly touch holds a frame (lesson-goal-hotfix, 25 December 2026)
+
+- **source_spec:** `spec-lesson-goal-hotfix.md` section 9, "One search in portions"; the frame limit there is 100 ms.
+- **summary:** a Pipe in hand that comes near another pipe's end needs one exact overlap test of two hollow shapes. The placement search can pause only between such tests. The query itself has to become cheaper.
+- **evidence:** Chrome, release build, 36 parts, on a Mac only: one frame in about 300 with a Pipe in hand took 100 to 167 ms, all others at most 33 ms. A press straight after a movement took up to 250 ms, with a Funnel in hand. Natively that test takes about 1.7 ms; that it is the cause of the long frame follows from native timing, not from a measurement in the page. No real phone was measured.
+- **rationale:** the query belongs to the shared physics engine, outside the opening view.
+- **destination:** the engine performance stories.
+- **status:** open; accepted by the coordinator for this slice.
+
 ### KEEP-WORK: a reload loses the lesson and the machine (lesson-goal-hotfix, 24 December 2026)
 
 - **source_spec:** `docs/design/scene-graph-and-compilation.md` section on construction-only `Save`. It defines when a save is admitted and what it holds. A search of `docs/design` and the requirements on 24 December 2026 found no rule for what a reload or a return visit opens.

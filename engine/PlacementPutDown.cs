@@ -14,8 +14,9 @@ namespace CuriousContraptions;
 public enum PointedFace : byte { Top, Side }
 
 /// <summary>The first surface under the pointer: its point, the part it belongs to (no identity for the bench top), whether a part can
-/// stand on it, and the level direction in which it faces: outward from a side, towards the player from a top.</summary>
-public readonly record struct PointedSurface(Vector3 Point, GpuBodyId Owner, PointedFace Face, Vector3 Facing);
+/// stand on it, and the level direction in which it faces: outward from a side, towards the player from a top. During a small drag
+/// <paramref name="Only"/> is set: the part stays on this very surface, also where the point is past its edge.</summary>
+public readonly record struct PointedSurface(Vector3 Point, GpuBodyId Owner, PointedFace Face, Vector3 Facing, bool Only = false);
 
 /// <summary>The surface a part stood on when it was grabbed, and the parts that hid that place from the player. A drag looks through
 /// them, each until the pointer has left it.</summary>
@@ -45,8 +46,8 @@ public sealed partial class PlacementPose
     /// <summary>How much higher the surface under the part's centre may be than the point pointed at (m): half the grid's diagonal up a
     /// slope of 60 degrees.</summary>
     private const float SlopeRise = .15f;
-    /// <summary>A drag shorter than this (m) stays on the surface the part stands on, whatever the pointer meets before it: what lies
-    /// beside a part in the picture may stand metres before it.</summary>
+    /// <summary>A drag that ends no further than this from the foot, on the level of the foot (m), is a small one and stays on the surface the
+    /// part stands on, whatever the pointer meets before it: what lies beside a part in the picture may stand metres before it.</summary>
     private const float SmallDrag = .3f;
     /// <summary>Half the thickness a stretched bed counts with (m): its top is what a part stands on.</summary>
     private const float BedHalfThickness = .005f;
@@ -91,10 +92,10 @@ public sealed partial class PlacementPose
         Vector3? Stands)
     {
         /// <summary>The place where a dragged part stands now, when a grid place is that one. The game holds it there already, so it
-        /// always counts as free.</summary>
+        /// always counts as free, also where it is lifted to stand clear.</summary>
         public Vector3? Kept(Vector3 place) =>
             Stands is { } now && MathF.Abs(place.X - now.X) <= HalfGrid && MathF.Abs(place.Z - now.Z) <= HalfGrid &&
-            MathF.Abs(place.Y - now.Y) <= SlopeRise ? now : null;
+            MathF.Abs(place.Y - now.Y) <= LargestLift + PointerReach ? now : null;
         /// <summary>The origin at which the part stands at a point: on the grid, moved inside where its width would pass the bench.</summary>
         public Vector3 At(Vector3 point) => new(Inside(point.X, Low.X, High.X), point.Y - Min.Y, Inside(point.Z, Low.Z, High.Z));
         private static float Inside(float at, float least, float most) => MathF.Max(least, MathF.Min(most, Mathf.Snapped(at, Grid)));
@@ -129,10 +130,12 @@ public sealed partial class PlacementPose
     /// <summary>The first surface that the pointer's ray meets: another part's, or the bench top's level. A side that faces its own
     /// part's inside, as a basket's far wall does, leads down to the surface inside. Null for a ray that does not look down.</summary>
     /// <param name="grabbed">For a drag, what <see cref="Grab"/> gave. Until the pointer has once left the foot it means the surface the part
-    /// stands on, at the height of the foot. From then on the ray passes through the parts that hid the foot; one that it no longer
-    /// comes near is taken out, and counts again from then on.</param>
+    /// stands on and no other. From then on the ray passes through the parts that hid the foot; one that it no longer comes near is
+    /// taken out, and counts again from then on.</param>
+    /// <param name="far">Whether the pointer of a drag is so far from where it was pressed that the player means another place. Only then,
+    /// and further than a small drag on the level of the foot, has it left the foot.</param>
     public PointedSurface? Under(IReadOnlyList<IWorkshopInstance> placed, GpuBodyId candidate, Vector3 origin, Vector3 direction,
-        GrabbedFoot? grabbed = null)
+        GrabbedFoot? grabbed = null, bool far = false)
     {
         ArgumentNullException.ThrowIfNull(placed);
         var ray = direction.Normalized();
@@ -140,21 +143,25 @@ public sealed partial class PlacementPose
         var shapes = OnBench(placed, candidate).Shapes;
         var viewer = Level(-ray, Vector3.Back);
         if (grabbed is not { Foot: var foot, Hiding: var hiding }) return Inward(shapes, First(shapes, origin, ray, viewer), viewer);
-        var moved = (foot.Point - origin).Cross(ray).Length();
-        grabbed.Left |= moved >= SmallDrag;
+        var level = origin + ray * ((foot.Point.Y - origin.Y) / ray.Y);
+        var moved = level.DistanceTo(foot.Point);
+        grabbed.Left |= far && moved > SmallDrag;
         // A pointer that has not moved means the very surface the part stands on, also where that is an edge.
-        if (!grabbed.Left && moved < GridRounding) return Inward(shapes, foot, foot.Facing);
+        if (!grabbed.Left && moved < GridRounding) return Inward(shapes, foot, foot.Facing) with { Only = true };
         var end = origin + ray * ((BenchLow.Y - origin.Y) / ray.Y);
         hiding.RemoveWhere(part => !Near(Array.FindAll(shapes, shape => shape.Owner == part), origin, end));
-        var pointed = First(Array.FindAll(shapes, shape => !hiding.Contains(shape.Owner)), origin, ray, viewer);
-        if (!grabbed.Left || hiding.Contains(foot.Owner) && pointed.Point.Y <= foot.Point.Y + PointerReach)
+        // The surface at the height of the foot, also where the part stands behind a wall of what it stands on, as in a Basket.
+        PointedSurface Lower(Predicate<Neighbour> counts) =>
+            Inward(shapes, First(Array.FindAll(shapes, counts), level + Vector3.Up * SlopeRise, Vector3.Down, viewer), viewer);
+        if (!grabbed.Left)
         {
-            // The surface at the height of the foot, also where the part stands behind a wall of what it stands on, as in a Basket.
-            var level = origin + ray * ((foot.Point.Y - origin.Y) / ray.Y);
-            pointed = First(Array.FindAll(shapes, shape => shape.Owner == foot.Owner || grabbed.Left && !hiding.Contains(shape.Owner)),
-                level + Vector3.Up * SlopeRise, Vector3.Down, viewer);
+            var on = Lower(shape => shape.Owner == foot.Owner);
+            var same = on.Owner == foot.Owner && on.Face == PointedFace.Top && MathF.Abs(on.Point.Y - foot.Point.Y) <= SlopeRise;
+            return (same ? on : foot with { Point = level }) with { Only = true };
         }
-        return Inward(shapes, pointed, viewer);
+        var pointed = First(Array.FindAll(shapes, shape => !hiding.Contains(shape.Owner)), origin, ray, viewer);
+        return hiding.Contains(foot.Owner) && pointed.Point.Y <= foot.Point.Y + PointerReach
+            ? Lower(shape => shape.Owner == foot.Owner || !hiding.Contains(shape.Owner)) : Inward(shapes, pointed, viewer);
     }
 
     /// <summary>Whether a pointer's ray, down to the bench at <paramref name="end"/>, passes the box around a part's colliders: a pointer in an
@@ -240,7 +247,9 @@ public sealed partial class PlacementPose
             ways.Add(way);
             yield return null;
         }
-        var wanted = Raise(ways[^1].Stand!.Value, raised);
+        // A part held in the air keeps its height during a small drag.
+        var wanted = raised > 0f && pointed.Only && part.Stands is { } hangs ? part.At(pointed.Point) with { Y = hangs.Y }
+            : Raise(ways[^1].Stand ?? part.At(pointed.Point), raised);
         Vector3? Clear(Vector3 at) => part.Kept(at) ?? (Taken(part.Shapes, at, part.Others, ContactSlop * .5f) ? null : at);
         // A part held in the air is over the point pointed at, or where that is taken over its place at the foot.
         var held = raised > 0f ? Clear(part.At(pointed.Point) with { Y = wanted.Y }) ?? Clear(wanted) : null;
@@ -262,7 +271,9 @@ public sealed partial class PlacementPose
             }
         if (place is not { } stand)
         {
-            yield return new(wanted, rotation, null, PlacementRefusal.NoRoom);
+            // A small drag with no other place on the part's own surface leaves the part where it stands.
+            yield return pointed.Only && part.Stands is { } now ? new(now, rotation, null, PlacementRefusal.None)
+                : new(wanted, rotation, null, PlacementRefusal.NoRoom);
             yield break;
         }
         if (stand != wanted)
@@ -299,14 +310,15 @@ public sealed partial class PlacementPose
         direction with { Y = 0f } is var level && level.LengthSquared() > 1e-6f ? level.Normalized() : otherwise;
 
     /// <summary>The surfaces the part may stand on, from the one pointed at down to the first with room on it, each with the place there
-    /// when only that surface's own part is in the way. That last place is the one from which the height control counts.</summary>
+    /// when only that surface's own part is in the way. That last place is the one from which the height control counts. A small drag has one
+    /// surface only, with no place where the point is past its edge.</summary>
     private IEnumerable<(PointedSurface On, Vector3? Stand)> Ways(Standee part, PointedSurface pointed)
     {
         while (true)
         {
             var stand = pointed.Face == PointedFace.Top ? Rise(part, pointed) : null;
             yield return (pointed, stand);
-            if (stand is not null) yield break;
+            if (stand is not null || pointed.Only) yield break;
             pointed = Foot(part.Others, pointed);
         }
     }
@@ -346,6 +358,8 @@ public sealed partial class PlacementPose
     {
         var at = part.At(pointed.Point);
         var own = Array.FindAll(part.Others, other => other.Owner == pointed.Owner);
+        if (pointed.Only && First(own, at with { Y = pointed.Point.Y + SlopeRise }, Vector3.Down, pointed.Facing) is var below &&
+            (below.Owner != pointed.Owner || below.Point.Y < pointed.Point.Y - SlopeRise)) return null;
         if (!Taken(part.Shapes, at, own, ContactSlop * .5f)) return at;
         var under = First(own, new(at.X, pointed.Point.Y + LargestLift + PointerReach, at.Z), Vector3.Down, pointed.Facing);
         return under.Point.Y - pointed.Point.Y <= SlopeRise && Lift(part, at, own, LargestLift) is { } clear ? at + Vector3.Up * clear : null;

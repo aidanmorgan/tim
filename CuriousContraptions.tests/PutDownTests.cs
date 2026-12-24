@@ -251,7 +251,8 @@ public sealed class PutDownTests
         Assert.True(fitted > 100, $"{fitted} places fitted");
     }
 
-    /// <summary>A drag of 8 pixels, 0.15 m in the picture, as the game takes it: the pointer begins at the part's foot.</summary>
+    /// <summary>A drag as the game takes it: the pointer begins at the part's foot. The opening view shows 16.6 m on 900 pixels, so 8 pixels are
+    /// 0.15 m in the picture, and a drag of 24 pixels or more is no nudge any more.</summary>
     private static ComposedPlacement Dragged(PartRegistry registry, IWorkshopInstance[] placed, IWorkshopInstance part, Vector3 picture)
     {
         var place = RuntimeTestServices.Placement;
@@ -259,7 +260,8 @@ public sealed class PutDownTests
         var (at, turn) = SnapSockets.Pose(part);
         var (below, raised) = place.Held(placed, mover, at, turn);
         var grabbed = place.Grab(placed, part.Id, below.Point - Look * 20f, below);
-        var pointed = Assert.NotNull(place.Under(placed, part.Id, below.Point + picture - Look * 20f, Look, grabbed));
+        var pointed = Assert.NotNull(place.Under(placed, part.Id, below.Point + picture - Look * 20f, Look, grabbed,
+            far: picture.Length() >= 24f * 16.6f / 900f));
         return place.PutDown(registry.Definitions, placed, mover, pointed, raised, turn);
     }
 
@@ -268,6 +270,47 @@ public sealed class PutDownTests
         var right = Look.Cross(Vector3.Up).Normalized();
         var up = right.Cross(Look).Normalized();
         return [right * .15f, right * -.15f, up * .15f, up * -.15f];
+    }
+
+    /// <summary>A part in the middle of a narrow, a small or a round top, nudged by 8 pixels to each side, up, down and across: past the edge of
+    /// the top the pointer is over the bench, but the part stays on the top. A clear drag off it takes the part down to the bench.
+    /// failure: a small correction throws a ball 2 m down from a Wall, or a part on a Wall can never be taken off it.</summary>
+    [Theory]
+    [InlineData("wall", "ball")]
+    [InlineData("wall", "domino")]
+    [InlineData("domino", "ball")]
+    [InlineData("domino", "domino")]
+    [InlineData("pipe_bend_45", "ball")]
+    [InlineData("pipe_bend_45", "domino")]
+    public void ASmallDragNeverTakesAPartOffItsTop(string below, string above)
+    {
+        var registry = Registry();
+        var (place, id, wrong) = (RuntimeTestServices.Placement, new PartId(above), new List<string>());
+        var stand = Placed(new(below), 1, PutDown(new(below), new(0f, Bench, 0f), [], registry: registry));
+        // The highest place of the top, seen straight from above.
+        var top = (from x in Enumerable.Range(-20, 41)
+                   from z in Enumerable.Range(-20, 41)
+                   let seen = place.Under([stand], new(99), new(x * .1f, 20f, z * .1f), Vector3.Down)!.Value
+                   where seen.Face == PointedFace.Top
+                   orderby -MathF.Round(seen.Point.Y, 2), x * x + z * z
+                   select seen).First();
+        var made = place.PutDown(registry.Definitions, [stand], new(id, new(99), false), top, 0f, Quaternion.Identity);
+        Assert.Equal(PlacementRefusal.None, made.Refusal);
+        Assert.True(made.Position.Y > Bench + .5f, $"{above} on {below} stands at {made.Position}");
+        var part = Placed(id, 2, made);
+
+        var small = SmallDrags();
+        foreach (var drag in small.Concat([.. from side in small.Take(2) from way in small.Skip(2) select (side + way) * .7071f]))
+        {
+            var nudged = Dragged(registry, [stand, part], part, drag);
+            if (nudged.Refusal != PlacementRefusal.None || MathF.Abs(nudged.Position.Y - made.Position.Y) > .15f ||
+                nudged.Position.DistanceTo(made.Position) > .5f) wrong.Add($"nudged by {drag}: {nudged.Position} {nudged.Refusal}, from {made.Position}");
+        }
+        Assert.True(wrong.Count == 0, string.Join("\n", wrong));
+
+        var off = Dragged(registry, [stand, part], part, new Vector3(0f, Bench, 3f) - top.Point);
+        var foot = PutDown(id, new(0f, Bench, 3f), [stand], registry: registry);
+        Assert.InRange(off.Position.DistanceTo(foot.Position), 0f, .3f);
     }
 
     /// <summary>A Basketball stands on the bench behind every part in turn, from hidden to half in sight. A small drag moves it a
