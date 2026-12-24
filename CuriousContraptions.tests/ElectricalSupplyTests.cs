@@ -201,6 +201,48 @@ public sealed class ElectricalSupplyTests
             }
     }
 
+    /// <summary>One load asks for four rounding steps more than a 15.5 W source gives in a tick, before twenty lanes that ask for nothing
+    /// or next to nothing. The load is held to the budget. Failure excluded: each idle lane hides one more step of the shortage, so the
+    /// source pays past its budget.</summary>
+    [Theory]
+    [InlineData(0f)]
+    [InlineData(1e-12f)]
+    public void IdleAndTinyLanesDoNotHideAShortage(float idle)
+    {
+        const float budget = 15.5f * TickSeconds;
+        var request = budget;
+        for (var step = 0; step < 4; step++) request = MathF.BitIncrement(request);
+        float[] grants = new float[21];
+        ElectricalSupply.Reserve(ElectricalEnable.Enabled, budget, [request, .. Enumerable.Repeat(idle, 20)], grants);
+        Assert.InRange(grants[0], .99f * budget, budget);
+        Assert.True(grants.Sum() <= budget);
+    }
+
+    /// <summary>Sources of 10 to 480 W in steps of 0.5 W each feed one load, which asks for zero to six rounding steps more than the tick
+    /// budget, and twenty idle lanes. The committed read accepts what the load is granted, paid in one payment. Failure excluded: the
+    /// allocator takes a shortage as covered that the read then refuses, which stops the Run. Control: the read refuses a payment one
+    /// part in a hundred thousand past the budget.</summary>
+    [Theory]
+    [InlineData(0f)]
+    [InlineData(1e-12f)]
+    public void TheCommittedReadAcceptsEveryGrantTheAllocatorMakes(float idle)
+    {
+        var source = new FiniteEnergyBalance(3600, 0);
+        float[] grants = new float[21];
+        for (var watts = 10f; watts <= 480f; watts += .5f)
+        {
+            var budget = watts * TickSeconds;
+            var request = budget;
+            for (var step = 0; step <= 6; step++, request = MathF.BitIncrement(request))
+            {
+                ElectricalSupply.Reserve(ElectricalEnable.Enabled, budget, [request, .. Enumerable.Repeat(idle, 20)], grants);
+                PhysicsReadValidation.ValidateElectricalBudget(grants[0], 1, source, budget, ElectricalSourcePayment.Store);
+            }
+            Assert.Throws<ArgumentException>(() =>
+                PhysicsReadValidation.ValidateElectricalBudget(1.00001f * budget, 1, source, budget, ElectricalSourcePayment.Store));
+        }
+    }
+
     [Fact]
     public void FinalPositiveSourceBalanceTransfersBeforeAvailabilityClears()
     {

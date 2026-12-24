@@ -150,6 +150,9 @@ Second round, 24 December 2026, on `a09b749d`. The informed recheck closed F1 to
 | B (Low) Three contradictory states were accepted | Refused (D2); `SignalNodeNetworkTests.ACommittedReadShowsWhatAResetAndARequestDid` |
 | C (gap) Every grant read 0 W at admission, so a Run could start with a falling pulse | The first tick sets the level (D3); `SignalNodeRowTests.AGrantLevelStartsFromTheFirstMeasuredGrantWithoutAPulse` |
 | Found while repairing A (coordinator ruling): three or more loads that add up exactly to a source's rating could leave one a rounding step short | `ProportionalAllocation` grants every request in full when the budget covers their total; `ElectricalSupplyTests.LoadsThatAddUpToTheRatingAreEachPaidInFull`, `SignalNodeRowTests.CoilsThatAddUpToTheRatingEachReadFullPower` |
+| A1 (Low, informed review) and C (Low, blind review), on `5787964d`: each idle or tiny request hid one more rounding step of a real shortage, so the budget check could stop a Run | Coordinator ruling: each request is rounded down one step of its own size, and their compensated sum is compared with the budget's next value up. `ElectricalSupplyTests.IdleAndTinyLanesDoNotHideAShortage`, `ElectricalSupplyTests.TheCommittedReadAcceptsEveryGrantTheAllocatorMakes`, `FanIntegrationTests.IdleFansDoNotStopARunOnAFullyLoadedBattery` |
+| A2 (Low), on `5787964d`: the allocator's summary misstated who pays the rounding | Corrected to match run log E9 |
+| Accepted (coordinator ruling, 24 December 2026, under owner delegation): in a source's last supplied tick an airflow or drive lane may do a rounding step of work unpaid | Within the game-grade tolerance; the blind review confirmed that it never repeats in a shipped part |
 | Test gain: the random networks lacked topples and breaks | Added, with a check that every pulsing kind, threshold crossings included, lit a lamp |
 
 ## Verification

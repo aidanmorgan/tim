@@ -498,6 +498,35 @@ public sealed class FanIntegrationTests
         }
     }
 
+    /// <summary>A default 120 W battery feeds a Fan of 10.00001 N, a few rounding steps more than it can pay for, and twenty Fans set to
+    /// no force. Two balls side by side ask for twice the strong Fan's jet, so it spends all it is granted. The machine runs for 30 ticks,
+    /// both balls are pushed and the battery pays. Failure excluded: each idle Fan hides one rounding step of the shortage, the battery
+    /// pays past its tick grant, and the first tick stops the Run.</summary>
+    [Theory]
+    [InlineData(SimulationCadence.Hz120)]
+    [InlineData(SimulationCadence.Hz240)]
+    public async Task IdleFansDoNotStopARunOnAFullyLoadedBattery(SimulationCadence cadence)
+    {
+        static WorkshopGenericInstance Placed(ulong id, float x, float y, float force) =>
+            WorkshopInput.Generic(RuntimeTestServices.Bundle, new("fan"), new(id), x, y, 0, 0, 0, 0, 1,
+                new([new(new("supply"), (float)Supply.Electrical), new(new("powered"), 1), new(new("force"), force),
+                    new(new("reach"), 5), new(new("width"), .85f)]));
+        var battery = PlacedParts.Battery(new(3), -6, 5, 0);
+        WorkshopGenericInstance[] fans = [Placed(1, 0, 5, 10.00001f),
+            .. Enumerable.Range(0, 20).Select(i => Placed((ulong)(4 + i), -9 + 3 * (i % 5), 9 + 3 * (i / 5), 0f))];
+        var scene = TennisBallTests.Scene([battery, TennisBallTests.Ball(id: 2, x: 4, y: 5, drag: 0, z: .3f),
+            TennisBallTests.Ball(id: 24, x: 4, y: 5, drag: 0, z: -.3f), .. fans]);
+        await using var h = await WorkshopIntegrationHarness.Running(scene with
+        {
+            Settings = scene.Settings with { Simulation = cadence },
+            Connections = new([.. fans.Select(fan =>
+                new WorkshopConnection(battery.Id, new PortId("Supply"), fan.Id, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical))])
+        });
+        await h.Advance(30);
+        Assert.True(Body(h, 2).Velocity.X > 1 && Body(h, 24).Velocity.X > 1);
+        Assert.True(h.Committed.Electrical[0].Balance.Available < 3600);
+    }
+
     public enum Supply { SelfContained, Electrical, Shaft }
     internal static WorkshopGenericInstance Fan(Supply supply = Supply.SelfContained, bool powered = true) =>
         WorkshopInput.Generic(RuntimeTestServices.Bundle, new("fan"), new(1), 0, 5, 0, 0, 0, 0, 1,

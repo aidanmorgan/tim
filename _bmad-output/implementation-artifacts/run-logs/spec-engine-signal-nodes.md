@@ -150,3 +150,22 @@ Cycles, self-edges, equal-instant pulses, a level across Reset, saturation, disc
 | Maintainability, diff check | 0 violations, exit 0 |
 
 - Not run: the full round, and the merge with `origin/main`.
+
+## E10 Allocator repairs A1, A2 and C
+
+24 December 2026, on `5787964d`, from the informed review (A1, A2) and the blind review (C). The findings and repairs are in the contract's Review Triage Log. This replaces how E9 says coverage is decided.
+
+- *A1 and C.* Rounding the running total down gave every idle or tiny request a whole step of the total. The offline model in E9 held no such requests, which is how the defect was missed. By the coordinator's ruling each request is now rounded down one step of its own size, and their compensated `f32` sum is compared with the budget's next value up. The committed read's budget check is unchanged.
+- *A2.* The allocator's summary now says who pays the rounding, as E9 does.
+- *Ruling.* The coordinator accepts the unpaid rounding step in a source's last supplied tick under the game-grade tolerance. The blind review confirmed that it never repeats in a shipped part.
+- *Failing first.* With the rule of `5787964d` in place the new tests failed: the idle and tiny lanes, the read's acceptance, and the fan Run at 120 and 240 Hz with "Electrical source exceeded its tick grant." The first form of the fan bench had one ball, did not spend the whole grant and passed; two balls side by side do.
+
+| Check, on the uncommitted repair | Result |
+| --- | --- |
+| Five builds | exit 0, 0 warnings |
+| Signal node, supply, airflow, fan, motor, drive, energy, battery, lamp, store, ledger, read and lesson classes, before the fan bench got its second ball | 1,974 passed, 0 failed, 0 skipped |
+| Signal node, electrical supply, airflow, composable supply, drive split and fan classes, on the final code | 376 passed, 0 failed, 0 skipped |
+| Static guard classes | 931 passed, 0 failed, 0 skipped |
+| Maintainability, diff check | 0 violations, exit 0 |
+
+- Not run: the full round, and the merge with `origin/main`.
