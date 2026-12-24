@@ -60,4 +60,43 @@ from a tilted lever keeps its old, wrong length until it is tied again.
 No conflicts. One file changed on both sides, `engine/MachineWorld.Gpu.cs`: main deleted the presentation telemetry there, and nothing
 here used it. None of the parts of element batch 1 has a rope socket, so no test rope was added.
 
-The full round on the merge and the Chrome proof are pending.
+## Results
+
+- **Full local round on `ae395d12`** (the merge), clean tree before and after: 10,429 passed, 0 failed, 0 skipped (CuriousContraptions.tests
+  9,512; BundleElements.Tests 382; E2eRunner.Tests 378; Coverage.Tests 140; WorkerAotGuard.Tests 17). Five builds without warnings, diff
+  check clean.
+- **Maintainability on `ae395d12` failed** with one violation that came with main's memory hotfix: `WorkshopObservation` in the game
+  project used `NewestRecords`, a class of Core. `6f23b9c8` moves that file unchanged to `CuriousContraptions.Abstractions`, which both
+  projects reference.
+- **Checks on `6f23b9c8`**, clean tree before and after: five builds without warnings, maintainability 0 violations, diff check clean,
+  commit hook 162 passed. 44 classes that use diagnostics or observation, or read the project structure, with the static gates and
+  `RopeArtworkTests`: 2,172 passed. The four small test projects: 917 passed. 0 failed, 0 skipped.
+- **No second full round:** `6f23b9c8` moves one file between projects and changes no behaviour.
+
+## Chrome on `6f23b9c8`
+
+Release bundle served locally on 25 December 2026, played in the angled 3D view with pointer and keyboard only. No error text, no fault
+line and no console message in any of the six scenes.
+
+| Scene | What Chrome showed |
+|---|---|
+| A level lever, a Weight on one end and a Rope anchor below the other; Cut on the lever, first button | Both ropes drawn in Build and during the Run. The Weight falls, and the anchor's rope stays |
+| The same, second button | The anchor's rope goes. The lever tips and carries the Weight |
+| The same, cut while paused | "Cut queued", and nothing moves. After Resume the anchor's rope goes |
+| Reset after each of the three, then a second Run | Both ropes are back, and the picture is the one before the Run |
+| A lever tilted +30 degrees, tied to an anchor from its low end, and from its high end | The rope is straight. From 0.15 to 5 s after Run the lever does not move |
+| A lever tilted -30 degrees, tied to an anchor from its high end | The same |
+
+Stopped attempts:
+
+- The first Release bundle, of `ae395d12`: several MSBuild child processes exited while assemblies were trimmed (MSB4166), without a
+  compile error. The cause is not proven; the Mac's swap was nearly full. The bundle of `6f23b9c8` was built with at most four processes.
+- The first play of two scenes: the playing tool assumed the wide opening view, and this build opens with the close one. Its click missed
+  the bench and the game refused the placement. With the right view both scenes played.
+
+## Open
+
+- After a Cut during a Run the button still reads "Cut rope", where "Rope cut" is meant; the rope itself is cut. This is older than this
+  slice: the playtest lane's picture of an earlier build shows the same for one rope between a Rope anchor and a Weight. While paused
+  the button is right. It has no owner yet.
+- Remote build and deployment are unverified, and the live playtest follows publication.
