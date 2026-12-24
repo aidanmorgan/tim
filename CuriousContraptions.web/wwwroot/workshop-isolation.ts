@@ -8,7 +8,7 @@ export type ShowStage = (stage: LoadingStage, done?: number, total?: number) => 
 const scope = new URL('./', document.baseURI);
 const script = new URL('workshop-isolation-worker.js', scope);
 const waitingUpdateMessage = 'A waiting isolation policy requires closing all game tabs and windows, including this one, then reopening the game.';
-const markerKey ='workshop-isolation:' + scope.pathname;
+const markerKey = 'workshop-isolation:' + scope.pathname;
 let phase = Phase.waiting, controller: ServiceWorker | undefined, startedAt = performance.timeOrigin, lastNavigation = 0;
 let pendingCleanup: ((error?: unknown) => void) | undefined;
 let showStage: ShowStage | undefined;
@@ -98,6 +98,13 @@ function handshake(expected: ServiceWorker) {
         catch (error) { finish(error); }
     });
 }
+/** The one planned reload of a start. A start that has already spent it ends with the reason. */
+function reloadOnce(attempt: number[], spentReason: string) {
+    if (attempt[1] !== 0) throw new Error(spentReason);
+    sessionStorage.setItem(markerKey, JSON.stringify([attempt[0], 1, navigationTime()]));
+    location.reload();
+    return false;
+}
 export async function prepareIsolation(displayFailure: (error: unknown) => void, displayStage: ShowStage) {
     showFailure = displayFailure; showStage = displayStage;
     try {
@@ -119,10 +126,13 @@ export async function prepareIsolation(displayFailure: (error: unknown) => void,
         const registration = await bounded(navigator.serviceWorker.register(script.href,
             { scope: scope.href, updateViaCache: 'none' }));
         if (registration.scope !== scope.href) throw new Error('Unsupported isolation registration scope.');
-        if (navigator.serviceWorker.controller) {
-            await bounded(registration.update());
-            await bounded(waitForInstall(registration.installing));
-        }
+        if (registration.active && registration.waiting) throw new Error(waitingUpdateMessage);
+        // A hard reload (Shift+Reload) loads the page without its worker. That worker is already active and claims no page
+        // again, so only an ordinary reload brings it back.
+        if (!navigator.serviceWorker.controller && registration.active?.state === 'activated')
+            return reloadOnce(attempt, 'Unsupported: this page was loaded without its isolation worker. Reload the page in the ordinary way.');
+        if (navigator.serviceWorker.controller) await bounded(registration.update());
+        await bounded(waitForInstall(registration.installing));
         controller = await bounded(waitForController());
         if (controller.scriptURL !== script.href)
             throw new Error('An unexpected service worker controls this game. Close all game tabs and windows, including this one, then reopen the game.');
@@ -130,12 +140,7 @@ export async function prepareIsolation(displayFailure: (error: unknown) => void,
         await bounded(handshake(controller));
         requireStarting();
         if (registration.waiting) throw new Error(waitingUpdateMessage);
-        if (!globalThis.crossOriginIsolated) {
-            if (attempt[1] !== 0) throw new Error('Unsupported: the isolated reload did not establish isolation.');
-            sessionStorage.setItem(markerKey, JSON.stringify([attempt[0], 1, navigationTime()]));
-            location.reload();
-            return false;
-        }
+        if (!globalThis.crossOriginIsolated) return reloadOnce(attempt, 'Unsupported: the isolated reload did not establish isolation.');
         sessionStorage.removeItem(markerKey);
         phase = Phase.booting;
         return true;

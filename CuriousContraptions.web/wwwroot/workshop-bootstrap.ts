@@ -72,7 +72,8 @@ const GODOT_THREADS_ENABLED = false;
         slowStart ??= setTimeout(() => { statusSlow.textContent = SLOW_START_WORDS; }, Math.max(0, SLOW_START_MILLISECONDS - startupMilliseconds()));
         if (statusStage.textContent !== STAGE_WORDS[stage]) statusStage.textContent = STAGE_WORDS[stage];
         const megabytes = (bytes: number) => Math.round(bytes / 1000000);
-        statusAmount.textContent = done === 0 ? '' : total > 0 ? `: ${megabytes(done)} of ${megabytes(total)} MB` : ` (${done} files so far)`;
+        statusAmount.textContent = done === 0 ? '' : stage === LoadingStage.DownloadingSimulation ? ` (${done} files so far)`
+            : total > 0 ? `: ${megabytes(done)} of ${megabytes(total)} MB` : `: ${megabytes(done)} MB so far`;
         if (done > 0 && total > 0) {
             statusProgress.value = done;
             statusProgress.max = total;
@@ -217,5 +218,5 @@ const GODOT_THREADS_ENABLED = false;
             reportTimings();
             setStatusMode(StatusMode.Hidden);
         })
-        .catch(stopIsolation);
+        .catch(error => stopIsolation(startFailure(error) ?? error));
 }());

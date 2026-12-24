@@ -55,7 +55,7 @@ public sealed class WorkshopClockDerivationTests
         Assert.Equal(ClockDerivationOutcome.Consistent,
             derivation.Qualify(new(0, 10000, WorkshopClockDerivation.MaximumBracketNanoseconds, Initial))); // widest narrow bracket
         derivation.QualificationMissed();
-        Assert.Equal((3, 4, 1, 1), (derivation.Qualified,derivation.StartupAttempts, derivation.StartupInconclusive, derivation.StartupUnanswered));
+        Assert.Equal((3, 4, 1, 1), (derivation.Qualified, derivation.StartupAttempts, derivation.StartupInconclusive, derivation.StartupUnanswered));
         // Blind hunter 9: a narrow exchange admitting no correction in common with the others (scheduling jitter) is an
         // outlier, set aside within a bounded allowance instead of refusing the session.
         Assert.Equal(ClockDerivationOutcome.Consistent, derivation.Qualify(new(100000000, 100000000 - Bound - 1, 100010000, Initial)));
@@ -219,24 +219,17 @@ public sealed class WorkshopClockDerivationTests
         Assert.Equal(0, derivation.StartupCorrection);
     }
 
+    // Defect: a slow device, whose clock context answers late or slowly, is refused because time has passed.
     [Fact]
-    public void AnExhaustedBudgetOfWideAnswersRefusesTheSessionNamingEveryCounter()
+    public void AStartWhoseMasterAnswersLateAndSlowlyStillQualifies()
     {
         var derivation = new WorkshopClockDerivation();
-        var wide = new ClockDerivationExchange(100000000, 100500000, 102000000, Initial);
-        derivation.QualificationMissed();
-        for (var i = 0; i < WorkshopClockDerivation.StartupAttemptLimit; i++)
-            derivation.Qualify(wide);
-        var error = Assert.Throws<InvalidOperationException>(() => derivation.Qualify(wide));
-        Assert.Contains("0 of 16 narrow consistent exchanges in 500 attempts (500 wider than 31600 ns, 1 unanswered)", error.Message);
-    }
-
-    // Defect: a clock context that a slow device starts late is refused because time has passed.
-    [Fact]
-    public void AStartWhoseMasterAnswersLateStillQualifies()
-    {
-        var derivation = new WorkshopClockDerivation();
-        for (var i = 0; i < 30_000; i++) derivation.QualificationMissed(); // a minute of 2 ms waits
+        for (var i = 0; i < 30_000; i++) // a minute of 2 ms waits, with a slow answer after each
+        {
+            derivation.QualificationMissed();
+            Assert.Equal(ClockDerivationOutcome.Inconclusive, derivation.Qualify(new(100000000, 100500000, 102000000, Initial)));
+        }
+        Assert.False(derivation.IsQualified);
         for (var i = 0; i < WorkshopClockDerivation.StartupExchanges; i++)
             derivation.Qualify(new(100000000 + i, 100000000 + i + 7812, 100000000 + i + 15624, Initial));
         Assert.True(derivation.IsQualified);

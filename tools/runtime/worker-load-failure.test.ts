@@ -42,8 +42,10 @@ async function load(path: string, failing: Step) {
     return { posted, closed, cause };
 }
 
-for (const path of ['CuriousContraptions.Simulation/wwwroot/worker.js', 'CuriousContraptions.Animation.Worker/wwwroot/worker.js'])
-    for (const failing of [Step.NativeClock, Step.Runtime, Step.Exports])
+for (const [path, steps] of [['CuriousContraptions.Simulation/wwwroot/worker.js', [Step.NativeClock, Step.Runtime, Step.Exports]],
+    ['CuriousContraptions.Animation.Worker/wwwroot/worker.js', [Step.NativeClock, Step.Runtime, Step.Exports]],
+    ['CuriousContraptions.Simulation/wwwroot/clock-master.js', [Step.NativeClock]]] as const)
+    for (const failing of steps)
         test(`${path} tells the page when it cannot load (${Step[failing]})`, async () => {
             const { posted, closed, cause } = await load(path, failing);
             assert.equal(posted.length, 1);

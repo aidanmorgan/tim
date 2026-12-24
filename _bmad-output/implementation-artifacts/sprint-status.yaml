@@ -614,6 +614,7 @@ development_status:
   engine-capability-instances-e: ready-for-dev # G5 names: the GPU rename and the part-name guard; published last
   engine-wire-abi: backlog # order 8a (owner decision 24k): generated boundary records, pose ring feeds the renderer
   engine-wasm-threads: backlog # order 8b (owner decision 24k): threaded WASM over shared memory; first slice proves it with the AOT build
+  live-load-repair: review # the live game loads again (92ccdcc6, 05d73c1a published); start limits removed and every failure explained, contract spec-live-load-repair.md; unpushed, live playtest pending
   engine-instanced-rendering: backlog # order 8c (coordinator decision 40): instanced draw batches on WebGL 2 and WebGPU fed by the pose ring
   engine-tick-allocation: backlog
   engine-soa-simd: backlog

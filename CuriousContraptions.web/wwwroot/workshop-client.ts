@@ -8,7 +8,7 @@ interface Client {
     serviceCallback(): void; clockReplyCallback(): void;
     observationCallback(): void; observationUnavailableCallback(detail: string): void;
     retiredCallback(detail: string): void; animationRetiredCallback(detail: string): void; pendingObservations: Uint8Array[];
-    service?: ReturnType<typeof setInterval>; started?: boolean;retirement?: ReturnType<typeof setTimeout>;
+    service?: ReturnType<typeof setInterval>; started?: boolean; retirement?: ReturnType<typeof setTimeout>;
     clockRing?: SharedArrayBuffer; clock?: ClockRing; identity?: Uint8Array;
     clockAbi: { peerBytes: number; probeBytes: number; replyBytes: number };
     captureMode: number; events?: EventRingCursor;

@@ -296,7 +296,7 @@ test('startup qualification waits for a master that answers after a minute', asy
     } } });
     await controlled.qualifyDerivation(clock, () => 1.5, 2, {
         qualified: () => qualified >= 3,
-        qualify: exchange => { assert.equal(exchange.master, 1_501_000n); qualified++; },
+        qualify: async exchange => { assert.equal(exchange.master, 1_501_000n); qualified++; },
         missed: async () => { missed++; }, retired: () => false
     });
     assert.equal(missed, stalls, 'one miss for each wait that timed out');
@@ -307,7 +307,7 @@ test('startup qualification ends when the session is retired while the master is
     const clock = clockRing.attachClockRing(clockRing.createClockRing());
     const controlled = await controlledClock({ wait: { value: () => 'timed-out' } });
     let missed = 0;
-    await controlled.qualifyDerivation(clock, () => 1.5, 2, { qualified: () => false, qualify() { assert.fail('no answer arrived'); },
+    await controlled.qualifyDerivation(clock, () => 1.5, 2, { qualified: () => false, qualify: async () => { assert.fail('no answer arrived'); },
         missed: async () => { missed++; }, retired: () => missed === 3 });
     assert.equal(missed, 3);
 });

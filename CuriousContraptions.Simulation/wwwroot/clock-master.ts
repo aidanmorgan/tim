@@ -11,7 +11,12 @@ import { attachClockRing, serveRequests, awaitRequest, nanoseconds } from '../cl
 // A schema const enum: its members are inlined, so this shipped module keeps no runtime import.
 import { WorkshopRuntimeRole } from '../../tools/e2e/.wire/curious-contraptions/wire.js';
 
-await admitNativeClock();
+// A rejected module evaluation raises no error event on the Simulation worker, so a clock that is refused reports itself.
+await admitNativeClock().catch((error: unknown) => {
+    self.postMessage({ failure: true, detail: 'The clock could not start. ' + String(error) });
+    self.close();
+    throw error;
+});
 self.onmessage = event => {
     self.onmessage = null; // One bootstrap per context; the Simulation terminates this context with its own session.
     try {

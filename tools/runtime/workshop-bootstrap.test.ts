@@ -3,11 +3,11 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import vm from 'node:vm';
 import { LoadingStage } from '../../CuriousContraptions.web/wwwroot/workshop-isolation.js';
-type Isolation =typeof import('../../CuriousContraptions.web/wwwroot/workshop-isolation.js');
+type Isolation = typeof import('../../CuriousContraptions.web/wwwroot/workshop-isolation.js');
 const isolationSource = readFileSync('CuriousContraptions.web/wwwroot/workshop-isolation.js', 'utf8');
 const bootstrapSource = readFileSync('CuriousContraptions.web/wwwroot/workshop-bootstrap.js', 'utf8');
 enum Scenario { Ready, Waiting, WrongController, EngineFailure, HttpFailure, NetworkFailure, InvalidJson, InvalidManifest, GameRefusal,
-    UnhandledRejection, UncaughtError, WasmTrap, UncaughtWasmTrap, EngineExit, ForeignFailure, LateRejection }
+    UnhandledRejection, UncaughtError, WasmTrap, UncaughtWasmTrap, EngineExit, EngineStartExit, ForeignFailure, LateRejection }
 interface PageEvent { reason?: unknown; error?: unknown; message?: string; }
 function failureFrom(address: string, message = 'Failed to fetch dotnet.native.wasm') {
     const error = new Error(message);
@@ -72,6 +72,7 @@ async function boot(scenario: Scenario) {
             constructor(private readonly config: { fileSizes: unknown; onProgress(current: number, total: number): void }) { receivedSizes = config.fileSizes; loaded++; }
             requestQuit() { quitted++; }
             async init() {
+                this.config.onProgress(12_100_000, 0); // before the engine knows the total
                 for (const bytes of [12_100_000, 12_300_000, 53_400_458]) this.config.onProgress(bytes, 53_400_458);
                 for (const expired of timers.splice(0)) expired(); // a very slow download: every timer of the start has run out
                 if (scenario === Scenario.EngineFailure) throw Error('engine initialization failed');
@@ -88,6 +89,8 @@ async function boot(scenario: Scenario) {
             async preloadFile() {}
             async start() {
                 started++;
+                // The engine's own exit is an object that is not an Error.
+                if (scenario === Scenario.EngineStartExit) throw { name: 'ExitStatus', message: 'Program terminated with exit(1)', status: 1 };
                 this.config.onProgress(53_400_458, 53_400_458); // the engine's last progress report does not take the screen back a stage
                 api.reportStage(LoadingStage.DownloadingSimulation, 34); api.reportStage(LoadingStage.StartingWorkshop);
                 // The engine is running: an audio file that does not load rejects without an address and must not end the start.
@@ -114,8 +117,8 @@ test('actual bootstrap isolates before start, renders progress and hides after q
 });
 test('the loading screen names each stage in order, with the real amounts, and a slow start only adds a line', async () => {
     const h = await boot(Scenario.Ready);
-    assert.deepEqual(h.shown, ['Preparing your browser', 'Downloading the game', 'Downloading the game: 12 of 53 MB', 'Loading the game engine',
-        'Unpacking the parts', 'Downloading the simulation (34 files so far)', 'Starting the workshop']);
+    assert.deepEqual(h.shown, ['Preparing your browser', 'Downloading the game', 'Downloading the game: 12 MB so far', 'Downloading the game: 12 of 53 MB',
+        'Loading the game engine', 'Unpacking the parts', 'Downloading the simulation (34 files so far)', 'Starting the workshop']);
     assert.deepEqual(h.announced, ['Downloading the game', 'Loading the game engine', 'Unpacking the parts', 'Downloading the simulation', 'Starting the workshop'],
         'a screen reader hears each stage once and no amounts');
     assert.match(h.slow.textContent, /few minutes.*leave this page open/);
@@ -136,6 +139,11 @@ test('a game that refuses to start after the engine has started replaces the loa
     assert.equal(h.splash.style.display, 'none'); assert.equal(h.progress.style.display, 'none'); assert.equal(h.text.style.display, 'none');
     assert.match(h.notice.value, /could not start/); assert.ok(h.notice.value.includes(gameRefusal));
     assert.equal(h.failure, gameRefusal);
+});
+
+test('an engine that exits while it starts shows why it stopped', async () => {
+    const h = await boot(Scenario.EngineStartExit); assert.equal(h.quitted, 1);
+    assert.match(h.notice.value, /could not start\.\nThe engine stopped: Program terminated with exit\(1\)/);
 });
 
 // Defect: the engine's init never settles after a failed download, so the loading screen stays for ever.

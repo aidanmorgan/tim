@@ -398,16 +398,19 @@ test('a slow clock master costs counted missed checks, never a failure, and the 
 });
 
 // Defect: a start without a time limit waits for ever on a clock context that has failed. Correct: its error ends the start.
-test('a clock context that fails before it answers ends the start with its reason', async () => {
+for (const [name, answering] of [['before it answers', false], ['after only slow answers', true]] as const)
+test(`a clock context that fails ${name} ends the start with its reason`, async () => {
     const derivation = derivationHost();
-    const boundary = await loadWorker({ ...derivation, InitializeHost: () => {}, CaptureMode: () => WorkshopCaptureMode.Production,
+    let slowAnswers = 0;
+    const boundary = await loadWorker({ ...derivation, QualifyClockDerivation: () => { slowAnswers++; }, ClockDerivationExchangeNarrow: () => false,
+        InitializeHost: () => {}, CaptureMode: () => WorkshopCaptureMode.Production,
         Bootstrap: () => new Uint8Array(16), AnimationPeer: () => new Uint8Array(64) });
-    boundary.master.answering = () => false;
+    boundary.master.answering = () => answering;
     const starting = boundary.self.onmessage({ data: { bootstrap: new Uint8Array(16), captureMode: WorkshopCaptureMode.Production,
         clockRing: clockRing.createClockRing(), poseRing: new SharedArrayBuffer(3 * (16 + 16 * 64)) } });
-    while (derivation.record.startupMissed < 3) await new Promise(resolve => setImmediate(resolve));
+    while (slowAnswers + derivation.record.startupMissed < 1000) await new Promise(resolve => setImmediate(resolve));
     const failures = () => boundary.messages.filter(message => message.failure).map(message => message.detail);
-    assert.deepEqual(failures(), [], 'silence alone is not a failure');
+    assert.deepEqual(failures(), [], 'slowness alone is not a failure');
     boundary.master.fail('the clock context ran out of memory');
     await starting;
     assert.deepEqual(failures(), ['Clock master failed: the clock context ran out of memory']);
