@@ -260,6 +260,24 @@ public sealed class ConnectionAdmissionTests
         Assert.Equal(new PortId("PowerIn"), Assert.Single(Question(machine).Drop(At(3, "Supply"), new(4)).Connections).Input);
     }
 
+    /// <summary>Two sockets that fail for one reason: the first declared one answers.</summary>
+    [Fact]
+    public void LettingGoOnEqualSocketsTellsTheFirstDeclared()
+    {
+        var refusal = Question(Row("battery", "impact_lever")).Drop(At(1, "Supply"), new(2)).Refusal;
+        Assert.Equal((WorkshopEditRejection.SocketKindDiffers, At(2, "TieA")), (refusal?.Cause, refusal?.Second));
+    }
+
+    /// <summary>A part that is gone, under the finger or at the held end, is a typed answer and never an exception.</summary>
+    [Fact]
+    public void LettingGoWithAnAbsentPartIsMalformed()
+    {
+        var question = Question(Row("battery", "motor"));
+        Assert.Equal(WorkshopEditRejection.MalformedConnection, question.Drop(At(1, "Supply"), new(9)).Refusal?.Cause);
+        Assert.Equal(WorkshopEditRejection.MalformedConnection, question.Drop(At(9, "Supply"), new(2)).Refusal?.Cause);
+        Assert.True(question.Drop(At(1, "Supply"), new(2)).Fits);
+    }
+
     /// <summary>Parts the engine has never heard of, their sockets declared in either order, get the answers their declarations give.</summary>
     [Theory]
     [InlineData(false)]

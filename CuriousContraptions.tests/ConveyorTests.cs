@@ -650,7 +650,7 @@ public sealed class ConveyorTests
         Assert.Equal(WorkshopEditRejection.DriveInputTaken, exDuplicate.Reason);
 
         // 2. Cross domain: Electrical wire targeting DriveIn
-        var crossDomain = new WorkshopConnection(motor1.Id, new PortId("PowerIn"),conveyor.Id, new PortId("DriveIn"), WorkshopConnectionDomain.Electrical);
+        var crossDomain = new WorkshopConnection(motor1.Id, new PortId("PowerIn"), conveyor.Id, new PortId("DriveIn"), WorkshopConnectionDomain.Electrical);
         var exDomain = Assert.Throws<WorkshopEditRejectedException>(() =>
             new WorkshopConstruction(new(1), WorkshopCadenceSettings.Default(), new([motor1, conveyor]),
                 Connections: new([crossDomain])).Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));

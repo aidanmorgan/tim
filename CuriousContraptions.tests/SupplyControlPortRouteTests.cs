@@ -688,9 +688,9 @@ public sealed class SupplyControlPortRouteTests
                     "Shaft disconnected.", null, 0f, false)),
         };
         Validate(real);
-        RefusedAs(WorkshopEditRejection.MalformedConnection,real with { Domain = other, RopeLength = null });
+        RefusedAs(WorkshopEditRejection.MalformedConnection, real with { Domain = other, RopeLength = null });
         if (domain != WorkshopConnectionDomain.Rope)
-            RefusedAs(WorkshopEditRejection.MalformedConnection,real with { Source = real.Target, Output = real.Input, Target = real.Source, Input = real.Output });
+            RefusedAs(WorkshopEditRejection.MalformedConnection, real with { Source = real.Target, Output = real.Input, Target = real.Source, Input = real.Output });
         Assert.Equal(expected, Workshop.ConnectionViewOf(domain));
         Assert.Equal((expected.Prompt, expected.Disconnect), (Workshop.ConnectionPrompt(domain), Workshop.DisconnectLabel(domain)));
     }
@@ -720,11 +720,11 @@ public sealed class SupplyControlPortRouteTests
             case "length on a non-rope link":
                 var supply = new WorkshopConnection(new(4), new PortId("Supply"), new(5), new PortId("PowerIn"), WorkshopConnectionDomain.Electrical);
                 Validate(supply);
-                RefusedAs(WorkshopEditRejection.MalformedConnection,supply with { RopeLength = 1f });
+                RefusedAs(WorkshopEditRejection.MalformedConnection, supply with { RopeLength = 1f });
                 break;
             default:
                 Validate(drive);
-                RefusedAs(WorkshopEditRejection.DriveInputTaken,drive, drive with { Source = new(10) });
+                RefusedAs(WorkshopEditRejection.DriveInputTaken, drive, drive with { Source = new(10) });
                 break;
         }
     }

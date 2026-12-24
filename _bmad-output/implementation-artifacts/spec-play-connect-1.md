@@ -44,6 +44,8 @@ The binding rules are [Player Experience](../../docs/design/player-experience.md
 
 **What fits.** `ConnectionAdmission` is the only judge. When a strand is taken in hand the page prepares it once and takes `Offers` in portions: at most 8 ms in one frame, the rest in the next frames. A press on a part whose offers have not come yet asks `Drop`, so a slow page never gives a wrong answer and never has to wait. If the machine changes while a strand is in hand, the offers start again.
 
+**Which end a refusal shows.** When both ends of a rope are taken, the engine names the end with the lower part identity, which need not be the one under the finger. The page therefore shows a refusal at the part under the finger, never at the end that the engine names. A taken end under the finger is the one spoken of; the sentences come with PLAY-CONNECT-3.
+
 **The kinds' table.** One table over `WorkshopConnectionDomain` holds the word, the mark and the colour of each kind. It replaces `ConnectionViews`. Finished strands take their colour from it at once, so that power is not coral in the hand and navy on the bench. Their patterns, edges and selection stay in PLAY-CONNECT-2.
 
 **Tools.** Move, Turn, Settings, Remove, each with its picture and word. A part that can be resized has Resize as a fifth. The words are 12 units high. On a drawer page they are one row directly above Run; on a wide page they stand in the parts panel where they stand today. Settings opens the part's settings; until PLAY-CONNECT-2 the "Disconnect" and "Cut rope" buttons stand there too.
@@ -183,6 +185,8 @@ Native scenarios on the real page scene and the real engine unless a row says Ch
 - **A32 Cost.** A machine of about 150 parts and 300 sockets, all four kinds, is opened from a saved file, on the release bundle. For a power, a signal, a rope and a turning point the trace of the browser gives: the time from the press to the first picture with the strand; to the last lit point; the longest task of the main thread; and the growth and the collections of memory while the points light. Measured as it is and with the processor slowed four times. **Aims:** the strand is seen within 100 ms, also slowed, and no task is longer than 50 ms, a collection of memory included. If one is missed, the portions or `Prepare` are changed before review.
 
 One question alone allocates about 0.8 MiB in a machine of 156 parts (measured natively by the review of PLAY-CONNECT-0). For one press that is fine. The offers must therefore use one prepared machine for the strand's whole life and never one question for each point; the run log gives the allocation of one whole set of offers beside that number.
+
+`Prepare` cannot be taken in portions. For a rope over 150 pulleys it takes 21 ms natively (review of PLAY-CONNECT-0). That machine is measured in Chrome too, as the worst case for taking a strand in hand.
 
 No limit ends or refuses anything: on a slower device the points light later, and drawing goes on. Slowing a computer is not a phone, and the run log says so.
 

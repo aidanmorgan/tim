@@ -1260,7 +1260,7 @@ public sealed class WorkshopIntegrationStartupTests(NativeSceneFixture godot)
             var valid = scene.World.Construction;
             await scene.ApplyDeclaredParametersAsync(clock.Id, new([new(new("interval_seconds"), float.NaN)]));
             await scene.ChangeConnectionAsync(link with { Target = new(999) }, true);
-            Assert.True(HasLabel(scene, "Connection does not own matching declared ports."));
+            Assert.True(HasLabel(scene, "That is not a connection between two declared sockets."));
             Assert.Equal(valid.Revision, scene.World.Construction.Revision);
             Assert.Equal(valid.Instances, scene.World.Construction.Instances);
             Assert.Empty(scene.World.Construction.Connections);

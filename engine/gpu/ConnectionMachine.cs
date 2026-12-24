@@ -31,7 +31,10 @@ internal sealed class ConnectionMachine
     /// socket.</summary>
     public IReadOnlyList<ConnectionEnd> Ends => _ends;
 
-    public IEnumerable<ConnectionEnd> EndsOf(GpuBodyId part) => _sockets[part].Select(socket => socket.End);
+    /// <summary>A part's sockets in declared order; the one place without a socket for a part that declares none, or that the machine does
+    /// not have.</summary>
+    public IEnumerable<ConnectionEnd> EndsOf(GpuBodyId part) =>
+        _sockets.TryGetValue(part, out var sockets) ? sockets.Select(socket => socket.End) : [new(part, default)];
 
     /// <summary>Adds a connection that <see cref="Refusal"/> admits.</summary>
     public void Add(WorkshopConnection link)

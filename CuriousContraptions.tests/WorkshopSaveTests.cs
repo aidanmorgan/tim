@@ -747,6 +747,20 @@ public sealed class WorkshopSaveTests
         EditRefusal.Is(WorkshopEditRejection.MalformedConnection, () => (puzzle with { Connections = activation.Connections }).Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
     }
 
+    /// <summary>A save whose every wire is sound but whose machine is not: a second battery on one motor. With one wire it loads.</summary>
+    [Fact]
+    public void ASaveWithASecondBatteryOnOneMotorIsRefused()
+    {
+        var parts = ConnectionBench.Machine(ConnectionBench.Parts("battery", "motor", "battery"));
+        WorkshopConnection Wire(ulong battery) =>
+            new(new(battery), new PortId("Supply"), new(2), new PortId("PowerIn"), WorkshopConnectionDomain.Electrical);
+        WorkshopSavedConstruction Load(params WorkshopConnection[] wires) => WorkshopSaveCodec.Decode(RuntimeTestServices.Core.Codecs.Commands,
+            RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, SaveFixture.Elements, SaveFixture.Forged(parts with { Connections = new(wires) }, 4));
+        Assert.Equal(Wire(1), Assert.Single(Load(Wire(1)).Construction.Connections));
+        var refusal = SaveFixture.Refused(WorkshopSaveRejection.InvalidConnection, () => Load(Wire(1), Wire(3)));
+        Assert.Equal(WorkshopEditRejection.PowerInputSupplied, Assert.IsType<WorkshopEditRejectedException>(refusal.InnerException).Reason);
+    }
+
     [Theory]
     [InlineData(99UL, 3UL, (uint)WorkshopConnectionDomain.Activation, 0u, 0u, WorkshopSaveRejection.UnresolvedReference)]
     [InlineData(2UL, 99UL, (uint)WorkshopConnectionDomain.Activation, 0u, 0u, WorkshopSaveRejection.UnresolvedReference)]
