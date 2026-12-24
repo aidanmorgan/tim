@@ -23,6 +23,19 @@ A rope connection names one installed span: the span between the bodies and body
 - Limit: two ropes that join the same two anchors of the same two bodies are not told apart. That needs two sockets of one body at one
   point on both parts; no delivered part declares two rope sockets at one point.
 
+## Length
+
+Review of 84a29a20 found that a new rope was measured from the part's pose, not from the beam that carries the tie: 0.89 m too long at
++30 degrees and 0.91 m too short at -30. A new rope is now as long as the distance between its ties, each placed on its own body where
+the compiled scene starts that body. `ElementPortCatalogue.Anchor` names a socket's body and place for both this and `RopeOf`.
+
+A tied rope keeps its length when its part is moved, turned or configured, the tilt included, and is measured again only when it is tied
+again. A part moved closer leaves slack; a part moved away leaves the rope too short, and it pulls when the Run starts. This is the
+present rule and does not change.
+
+Not in this slice: `SocketWorld`, the end of a signal or power wire, uses the part's pose. It needs the body's present pose, not its
+starting pose, and no delivered part has such a socket on a moving body.
+
 ## Acceptance
 
 | # | The player sees | Defect it excludes | Test (`RopeArtworkTests`) |
@@ -31,7 +44,10 @@ A rope connection names one installed span: the span between the bodies and body
 | 2 | Two ropes between the same two levers are both drawn, and Cut takes the chosen one | One drawn twice, or the wrong one cut | `CutTakesTheChosenOneOfTwoRopesBetweenTheSameTwoParts` |
 | 3 | A rope from a lever over a Pulley has knots at its two ends only, and Cut on the Weight takes the Weight's span | A knot on the wheel, or none on the beam | `ARopeFromABeamOverAPulleyIsKnottedOnlyAtItsEndsAndCutTakesTheChosenSpan` |
 | 4 | Anchor to Weight, and anchor to anchor over a Pulley, stay as they are | A regression of the single-body case | Existing rope tests in `WorkshopIntegrationHarnessTests` |
+| 5 | A rope from a lever tilted 0, +30 or -30 degrees to a Rope anchor or a Weight is as long as its gap, and the lever rests when the Run starts | A slack rope, or a lever that jumps | `ARopeTiedToATiltedBeamIsAsLongAsItsGapAndLeavesTheBeamAtRest` |
+| 6 | The same over a Pulley, span by span | A first span 6 cm short, which turns the lever | `ARopeFromATiltedBeamOverAPulleyIsAsLongAsItsGapsAndLeavesTheBeamAtRest` |
+| 7 | Tilting the lever after tying keeps the rope's length; tying again measures it | A tilt that follows another rule than a move | `TiltingTheBeamAfterTyingKeepsTheRopesLengthUntilItIsTiedAgain` |
 
-Each row runs with the connection made in either direction, except row 2, which has one rope in each direction.
+Rows 1 and 3 run with the connection made in either direction, row 2 has one rope in each direction, and row 5 measures both ways.
 
 Chrome proof is pending.

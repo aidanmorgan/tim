@@ -94,6 +94,93 @@ public sealed class RopeArtworkTests(NativeSceneFixture godot)
         AssertPoints([LeverEnd()], Knots(scene));
     });
 
+    /// <summary>A rope tied to a tilted beam is as long as the gap it spans, so it starts neither slack nor pulling. Measured to the level
+    /// beam's tie instead, the anchor's rope is 4.00 m at every tilt: 0.89 m too long at +30 degrees and 0.91 m too short at -30, where it
+    /// turns the lever as the Run starts; the Weight's rope is wrong the other way round.</summary>
+    [Theory]
+    [InlineData(0f, Arm, true)]
+    [InlineData(30f, Arm, true)]
+    [InlineData(-30f, Arm, true)]
+    [InlineData(30f, -Arm, true)]
+    [InlineData(0f, Arm, false)]
+    [InlineData(30f, Arm, false)]
+    [InlineData(-30f, Arm, false)]
+    public async Task ARopeTiedToATiltedBeamIsAsLongAsItsGapAndLeavesTheBeamAtRest(float degrees, float arm, bool toAnchor)
+    {
+        // The anchor's eye is 4 m above the level beam's tie; the 4 kg Weight stands on the bench at -0.46 m, its tie 0.5771 m up.
+        var end = toAnchor ? new Vector3(arm, 9, 0) : new(arm, -.46f + .5771f, 0);
+        var parts = new WorkshopInstances(TiltedLever(5, degrees),
+            toAnchor ? Part("rope_anchor", 2, arm, 9, -.18f) : WeightTests.Placed(2, arm, -.46f, 0, 4));
+        var (tie, socket) = (TiltedTie(5, degrees, arm), arm < 0 ? TieA : TieB);
+        var rope = Measured(parts, Lever, socket, new(2), Tie);
+        Assert.InRange(rope.RopeLength!.Value, tie.DistanceTo(end) - Tied, tie.DistanceTo(end) + Tied);
+        Assert.Equal(rope.RopeLength, Measured(parts, new(2), Tie, Lever, socket).RopeLength);
+        await AssertBeamRests(parts, arm, tie, rope);
+    }
+
+    /// <summary>Both ends of the route lie level with the top of the wheel, so its spans are the whole rope. Measured to the level beam's
+    /// tie, the first span is 2.38 m, 6 cm short, and the rope turns the lever.</summary>
+    [Theory]
+    [InlineData(30f)]
+    [InlineData(-30f)]
+    public async Task ARopeFromATiltedBeamOverAPulleyIsAsLongAsItsGapsAndLeavesTheBeamAtRest(float degrees)
+    {
+        var tie = TiltedTie(5, degrees);
+        var parts = new WorkshopInstances(TiltedLever(5, degrees), Part("pulley", 2, 4, tie.Y - .4f, -.12f),
+            Part("rope_anchor", 3, 7, tie.Y, -.18f));
+        var first = Measured(parts, Lever, TieB, new(2), Tie);
+        var second = Measured(parts, new(2), Tie, new(3), Tie);
+        Assert.InRange(first.RopeLength!.Value, 4 - tie.X - Tied, 4 - tie.X + Tied);
+        Assert.InRange(second.RopeLength!.Value, 3 - Tied, 3 + Tied);
+        await AssertBeamRests(parts, Arm, tie, first, second);
+    }
+
+    /// <summary>A rope keeps the length it was tied with when its part is moved, turned or configured, and is measured again only when it
+    /// is tied again.</summary>
+    [Fact]
+    public Task TiltingTheBeamAfterTyingKeepsTheRopesLengthUntilItIsTiedAgain() => InWorkshop(async (scene, harness) =>
+    {
+        var rope = Rope(Lever, TieB, new(2), Tie, true);
+        await Build(scene, [TiltedLever(5, 0), Part("rope_anchor", 2, Arm, 9, -.18f)], rope);
+        WorkshopConnection Tied() => Assert.Single(scene.World.Construction.Connections);
+        var level = Tied();
+        Assert.InRange(level.RopeLength!.Value, 3.99f, 4.01f);
+
+        await scene.ApplyDeclaredParametersAsync(Lever, TiltedLever(5, 30).Parameters); Frame(scene);
+        Assert.Equal(level, Tied());
+        AssertDrawn(scene, (TiltedTie(5, 30), new(Arm, 9, 0)));
+
+        await scene.ChangeConnectionAsync(level, false);
+        await scene.ChangeConnectionAsync(rope, true);
+        // From (1.8 cos 30, 5 + 1.8 sin 30) to (1.8, 9).
+        Assert.InRange(Tied().RopeLength!.Value, 3.10f, 3.12f);
+    });
+
+    private static WorkshopGenericInstance TiltedLever(float y, float degrees)
+    {
+        var lever = Part("impact_lever", Lever.Value, 0, y, 0);
+        return lever with { Parameters = new(new Dictionary<ParameterId, float>(lever.Parameters.ToDictionary()) { [new("initial_angle")] = degrees }) };
+    }
+
+    private static Vector3 TiltedTie(float y, float degrees, float arm = Arm) =>
+        new(arm * MathF.Cos(degrees * MathF.PI / 180f), y + arm * MathF.Sin(degrees * MathF.PI / 180f), 0);
+
+    private static WorkshopConnection Measured(WorkshopInstances parts, GpuBodyId source, PortId output, GpuBodyId target, PortId input) =>
+        WorkshopConnections.MeasureRope(RuntimeTestServices.Core.Supply, parts, source, target, output, input);
+
+    /// <summary>In the first second of the Run the beam's tie stays where it started, within 2 cm.</summary>
+    private static async Task AssertBeamRests(WorkshopInstances parts, float arm, Vector3 tie, params WorkshopConnection[] ropes)
+    {
+        await using var harness = await WorkshopIntegrationHarness.Running(
+            new(new(2), WorkshopCadenceSettings.Default(), parts, Connections: new(ropes)));
+        var beam = Assert.Single(parts.Identities[Lever].Hinges).Body;
+        for (var step = 0; step < 12; step++)
+        {
+            await harness.Advance(10);
+            Assert.InRange(BodyPoint(harness, beam, new(arm, 0, 0)).DistanceTo(tie), 0f, .02f);
+        }
+    }
+
     private async Task InWorkshop(Func<Workshop, WorkshopIntegrationHarness, Task> play)
     {
         var scene = new Workshop { Name = "Workshop" };

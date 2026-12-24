@@ -171,8 +171,8 @@ public partial class MachineWorld
     private (GpuBodyId Body, System.Numerics.Vector3 Local) RopeAnchor(GpuBodyId owner, CuriousContraptions.Abstractions.PortId socket)
     {
         var instance = (WorkshopGenericInstance)Construction.Instances.Single(part => part.Id == owner);
-        var body = Registry.Ports.Of(instance.PartId).ToArray().Single(port => port.Id == socket).Body;
-        return (Construction.Instances.Identities.Body(owner, body), Registry.Ports.LocalPosition(instance, socket));
+        var (body, local) = Registry.Ports.Anchor(instance, socket);
+        return (Construction.Instances.Identities.Body(owner, body), local);
     }
 
     public async Task<WorkshopCompletion> CutRope(RopeSpanId span)
