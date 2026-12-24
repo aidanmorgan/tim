@@ -187,6 +187,16 @@ The points are counted by a counter that came with 1b, so the first test cannot 
 
 **Open.** While a body slides in and is a fraction of a millimetre from the chamber, single ticks still take up to 38,000 points, as they did before: at most 6 of 480 ticks in 54 poses of a Domino and a Weight. The test does not cover those ticks.
 
+**Open: a Weight put 0.16 m through the breech of a level cannon can still stop a Run.** The bench accepts the pose. In Chrome on the build of `1768a3a0`, one of 11 Runs that began in it stopped with "Capacity" at 0.31 s, on a loaded Mac; on the live page five of five stopped. Only the lateness stop ends the Run. This change does not cause it and makes it rarer (native Debug, the same Mac, six rounds of each build, each after a first round that is not counted):
+
+| Ticks | Main `727a140a` | With 1a to 1h |
+| :-- | :-- | :-- |
+| 1 to 40, mean | 11.0 to 13.2 ms | 1.8 to 3.7 ms |
+| 41 to 240, median | 5.3 to 6.3 ms | 1.7 to 2.3 ms |
+| from 241, median | 5.2 to 6.1 ms | 1.7 to 2.3 ms |
+
+Main falls 100 ms behind in every round, at tick 25 to 27. The new build fell that far behind in two of the six rounds, after single ticks of 163 and 202 ms; no other round had them there, and their cause is not shown. Its counted work is steady: 42,800 to 47,000 surface distances and 20 region points a tick. Owner: the next publication, which removes the lateness stop.
+
 ## Open: what a Weight in a cannon costs
 
 A Weight that lies in a barrel is still dear. This change does not cure it. Medians in milliseconds a tick after the first two seconds (native Debug, the same Mac; two rounds of main and four of 1a to 1f, each after a first round that is not counted):
