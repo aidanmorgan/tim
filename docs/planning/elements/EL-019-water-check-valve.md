@@ -38,7 +38,7 @@ Closest delivered shape: the Clear pipe (a tube with two mouths).
 | `Visual/Bulge` | Cylinder radius 0.15, length 0.16, cream | solid; the Cylinder collider | body pose |
 | `Visual/Arrow` | Gold `#f7cb52` arrow along the bulge, pointing `Start` → `End`, flush | decorative: printed flat | nothing |
 | `Visual/Flap` | Gold flap glyph in a printed window on the bulge, flush | decorative: printed flat, moved by a binding | presentation binding |
-| `Loc_Port_mouth_start`, `Loc_Port_mouth_end` | Locators, bore 0.10 | none | nothing |
+| `Loc_Socket_start`, `Loc_Socket_end` | Locators, bore 0.10 | none | nothing |
 
 Icon: a pipe with a round bulge and an arrow. It differs from the Tap (square bonnet, lever) by the round bulge and arrow; direction reads from the arrow's shape.
 

@@ -26,23 +26,23 @@ internal static class TestBundle
 
     public static BundleEntry Entry(PartId id) => Entries.Single(entry => entry.Metadata.Id == id.Value);
 
-    public static (IReadOnlyList<ExtractedCollider> Colliders, IReadOnlyDictionary<string, ExtractedPortLocator> Ports) SceneGeometry(Node3D root)
+    public static (IReadOnlyList<ExtractedCollider> Colliders, IReadOnlyDictionary<string, ScenePort> Ports) SceneGeometry(Node3D root)
     {
         var entry = Entries.Single(entry => entry.Metadata.ScenePath == root.SceneFilePath);
         var colliders = BundleGeometry.Colliders(entry).Select(ExtractedCollider.Admit).ToArray();
-        var ports = new Dictionary<string, ExtractedPortLocator>(StringComparer.Ordinal);
-        foreach (var child in root.GetChildren().OfType<Node3D>())
-        {
-            var name = child.Name.ToString();
-            if (!name.StartsWith("Loc_Port_", StringComparison.Ordinal)) continue;
-            var key = name["Loc_Port_".Length..];
-            var mouth = entry.TubeMouths.Where(m => key == (m.End == TubeEnd.Start ? "mouth_start" : "mouth_end")).ToArray();
-            ports.Add(key, new(key, child.Position, child.Quaternion,
-                mouth.Length == 0 ? null : mouth[0].End == TubeEnd.Start ? TubeMouthEnd.Start : TubeMouthEnd.End,
-                mouth.Length == 0 ? null : mouth[0].BoreRadius));
-        }
-        return (colliders, ports);
+        return (colliders, Locators(root, "Loc_Port_").ToDictionary(row => row.Name, row => new ScenePort(row.Node.Position), StringComparer.Ordinal));
     }
+
+    /// <summary>The scene's own <c>Loc_Socket_</c> nodes (ENGINE-CAPABILITY-INSTANCES D15), read from the instantiated scene and not
+    /// from the bundle: each socket's pose under the root and its <c>bore_radius</c>.</summary>
+    public static IReadOnlyDictionary<LocalSnapSocketId, TubeMouth> SceneSockets(Node3D root) => Locators(root, "Loc_Socket_")
+        .Select(row => new TubeMouth(new(row.Name), row.Node.Position, row.Node.Quaternion, row.Node.GetMeta("bore_radius").AsSingle()))
+        .ToDictionary(socket => socket.Id);
+
+    private static IEnumerable<(string Name, Node3D Node)> Locators(Node3D root, string prefix) => root.GetChildren().OfType<Node3D>()
+        .Where(node => node.Name.ToString().StartsWith(prefix, StringComparison.Ordinal)).Select(node => (node.Name.ToString()[prefix.Length..], node));
+
+    internal readonly record struct ScenePort(Godot.Vector3 Position);
 
     /// <summary>Asserts one extracted collider's kind, radius (zero for a box), half-extents (zero for a sphere) and centre, the values
     /// a scene test reads from its element doc.</summary>
@@ -325,14 +325,14 @@ public sealed class BundlePortsTests
         ["tools/BundleElements/SceneGeometryExtractor.cs", "tools/BundleElements/PackageValidator.cs"];
 
     /// <summary>The locator names are matched exactly: a differently cased name is a different locator. The bundle tool matches them in
-    /// its locator check and its scene extractor, through the <c>Loc_Port_</c> prefix and the one tube-mouth rule.</summary>
+    /// its locator check and its scene extractor, through the three locator prefixes: port, snap socket and immersed port.</summary>
     [Fact]
     public void LocatorNamesAreMatchedOrdinally()
     {
         var locatorLines = LocatorMatchingSources
             .SelectMany(file => File.ReadAllLines(System.IO.Path.Combine(Root, file)))
-            .Where(line => line.Contains("Loc_Port_", StringComparison.Ordinal) || line.Contains("LocatorPrefix", StringComparison.Ordinal) ||
-                line.Contains("\"mouth_", StringComparison.Ordinal) || line.Contains("ocator", StringComparison.Ordinal))
+            .Where(line => line.Contains("Loc_", StringComparison.Ordinal) ||
+                line.Contains("ocator", StringComparison.Ordinal))
             .Where(line => !line.TrimStart().StartsWith("//", StringComparison.Ordinal)).ToArray();
         // The selection reaches the validator's comparer of locator names, so a case-insensitive comparer there fails below.
         Assert.Contains(locatorLines, line => line.Contains("StringComparer.Ordinal", StringComparison.Ordinal));
@@ -342,12 +342,10 @@ public sealed class BundlePortsTests
 
 /// <summary>AC6: every declared port and its scene locator agree. The locator is named <c>Loc_Port_&lt;socket&gt;</c> exactly and is a
 /// direct child of its owning body's scene root (the scene root for the base body, <c>SceneBodies[Body].Root</c> for a moving body,
-/// Story 10.3a), at the declared anchor in that body's frame; every other locator, at any depth, is a tube mouth (Story 9R.6).</summary>
+/// Story 10.3a), at the declared anchor in that body's frame; no other <c>Loc_Port_</c> locator exists at any depth.</summary>
 [Collection<NativeSceneCollectionDefinition>]
 public sealed class BundlePortLocatorTests(NativeSceneFixture godot)
 {
-    private static readonly HashSet<string> Mouths = new(StringComparer.Ordinal) { "mouth_start", "mouth_end" };
-
     [Fact]
     public void EveryDeclaredPortAgreesWithItsSceneLocator()
     {
@@ -375,7 +373,7 @@ public sealed class BundlePortLocatorTests(NativeSceneFixture godot)
                 {
                     var name = locator.Name.ToString()["Loc_Port_".Length..];
                     var at = root.GetPathTo(locator).ToString();
-                    Assert.True(Mouths.Contains(name) || declaration.Ports.Any(port => port.Id.ToString() == name && LocatorPath(package, port) == at),
+                    Assert.True(declaration.Ports.Any(port => port.Id.ToString() == name && LocatorPath(package, port) == at),
                         $"{package.Package}: {at} names no declared socket on its owning body.");
                 }
             }

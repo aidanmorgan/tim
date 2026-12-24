@@ -740,8 +740,11 @@ table ChamberRegionDeclarationRecord {
     participation_collider: ulong;
     targets: CapabilityBodyTargetSetRecord (required);
     pose: CapabilityRigidLocalPoseRecord (required);
-    radius: float;
-    half_length: float;
+    // ColliderShapeKind: Box or Cylinder (D14); a cylinder's half extents are (r, h, r) about local +Y.
+    shape: uint;
+    half_extents: CapabilityMetreVectorRecord (required);
+    // BoxFace of the region frame the payload leaves through.
+    exit: ubyte;
     minimum_width: float;
     maximum_width: float;
     containment_allowance: float;

@@ -41,7 +41,7 @@
         <Compile Include="engine/PartDefinition.cs" />
         <Compile Include="engine/PartRegistry.cs" />
         <Compile Include="engine/WorkshopResources.cs" />
-        <Compile Include="engine/TubeMouthSnap.cs" />
+        <Compile Include="engine/SnapSockets.cs" />
         <Compile Include="engine/PlacementPose.cs" />
         <Compile Include="engine/Workbench.cs" />
         <Compile Include="engine/IResizablePart.cs" />

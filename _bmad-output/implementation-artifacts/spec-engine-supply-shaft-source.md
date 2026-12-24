@@ -2,7 +2,7 @@
 title: 'A supply source paid by shaft work (ENGINE-SUPPLY-SHAFT-SOURCE)'
 type: 'feature'
 created: '2026-12-24'
-status: 'in-review'
+status: 'done'
 baseline_revision: '7a349f880c47151e80a1722cb07dfa72a787d3fd (origin/main)'
 review_loop_iteration: 1
 context:
@@ -24,6 +24,7 @@ deferred: []
 - **Departure (process).** The story and its sprint row require an independent planning audit before implementation. The coordinator's dispatch of 24 December 2026 orders this story planned and implemented straight through with no planning-STOP round; the independent reviews of the code candidate stand in for it. Recorded here and in the handback, not silently skipped.
 - **Repair ruling, 24 December 2026** (decided by the coordinator under owner delegation, after both reviews of `f69f1cc3` failed): *collect first, then deliver* replaces "deliver, then brake for what was owed", which paid for work its shaft never did (run log E4). It amends the "no stored credit" clause: see **Never**. S2–S4 state the law; the departures from the story's design inputs are the first-tick supply, SS5's reference point, the process departure above, the undeclared `Port` (S1) and this ruling.
 - **Owner items:** none. No scope cut or gate waiver.
+- **Published** 24 December 2026 at `deee7d62` (code `14ae8d13`) after SnapshotApproval by the informed reviewer; the blind re-review also passed (run log E6).
 
 <intent-contract>
 
@@ -89,6 +90,8 @@ Symbols at `7a349f88`.
   - *Room counts the lanes' next draw* (refinement by the implementer, 24 Dec 2026, on measurement): a drive draws at L8, after the row was sized, so the room is P·dt − E plus what the source's lanes drew in the tick's previous substep; E stays clamped at P·dt. Without it E ended every tick one substep's draw short, and a drive needing 54 W of 60 W got 35, 22 and 12 W at 60, 120 and 240 Hz where a 60 W mains holds it at speed (run log E4). It is scratch within a tick, never committed. Cost: when a drive stops drawing, at most one substep's draw is taken from the shaft and not kept.
   - *A stopped shaft drops E* (refinement by the implementer, 24 Dec 2026, on a failing test): at the tick's end a source whose shaft is below cut-in by more than ε_v commits E = 0, by the test that ends its brake row. Without it a stopped generator with nothing connected keeps a full E and reads powered for the rest of the Run.
   - *Rounding is not collected* (refinement by the implementer, 24 Dec 2026, on measurement): point 4 alone left a heavy shaft coasting at cut-in switching its supply up to 540 times in 4 s, because the solve holds the shaft at its target with impulses of a few f32 steps. So a row below its bound, one that holds the shaft at cut-in, collects nothing when its work fails the existing [payable test](../../docs/design/multi-domain-simulation.md#contact-work) (2⁻¹⁸) against twice the shaft's kinetic energy; a row at its bound collects all it took. The same test against P·dt commits a residue its consumers left as 0 at the tick's end ([empty source](../../docs/design/multi-domain-simulation.md#empty-source)). No new threshold and no timer. Cost: a drive that would speed the shaft up by less than 2⁻¹⁸ of its speed in a substep (0.0018 rad/s² at 1 rad/s) supplies nothing.
+  - *The three refinements above were accepted* on 24 December 2026 by the coordinator under owner delegation.
+  - *Accepted behaviour* (the blind re-review's two observations, neither rated a defect; ruled by the coordinator, 24 December 2026: both only lose energy and need setups far outside shipped parts): a very heavy shaft at cut-in with a very weak motor supplies nothing, for example 10 kg·m² at 10 rad/s with 0.1 N·m; and supply toggled every tick wastes shaft work, 0.62 of the shaft's loss delivered at 240 Hz against 0.80 for steady demand.
 - **S3 One committed value.** Decided 24 Dec 2026 by the implementer under coordinator delegation; the value is the ruling's. The main thread's route closure (`ElectricalSourceRead.Charged`) and the engine's L2T offer read E through the payment table, so powered ⇔ E > 0 by construction (F2). E is 0 at admission, so a Run's first tick offers nothing and a source is powered from the tick after its shaft first turns above cut-in. E lives in the world row, so a discarded tick rolls it back.
 - **S4 One coordinate-paid row.** Decided 24 Dec 2026 by the implementer under coordinator delegation. `RowFamily.ShaftPaidAirflowRow` becomes `RowFamily.ShaftPaidRow`; `CouplingRowAssembly.ShaftPaidRow` takes its source table, a substep energy and a floor speed ω_f, with bound min(τ_max·h, energy ÷ max(|ω|, ω_f)) and target ω_f in the direction of spin. A jet passes P_shaft·h and floor 0 (its row unchanged); a supply source passes room ÷ η and its cut-in speed, and its row acts only against the spin. A shaft slower than its floor by more than the kernel residual ε_v gets no row, so a resting shaft can sleep. `RowSourceTable.ElectricalSources` follows `AirflowSources` in the canonical table order. L8 records jet allowances only from `AirflowSources` rows and collected work only from `ElectricalSources` rows. *Jets do not share the repaired defect:* a jet spends only what its row absorbed in the previous substep and nothing in a Run's first, so it never delivers before its shaft has paid (SS19).
 - **S5 Domains.** Decided 24 Dec 2026 by the implementer under coordinator delegation. Bundle: the five parameters are distinct; power limit Real W > 0; maximum torque Real N·m > 0; cut-in speed Real rad/s > 0 with a maximum of at most the 128 rad/s spin clamp (`Shaft.CutInSpeed`); efficiency Real None with range in (0, 1]; the coordinate is a revolute of the package. Admission: the same domains in f32 (cut-in at most the spin clamp, 128 rad/s), and the coordinate is an admitted revolute whose body B the source's owner owns. A Store or Unlimited source carries no shaft payment and a Shaft source carries no capacity or initial charge.
@@ -124,13 +127,14 @@ One group: S1–S6, then acceptance, docs, the full round and records.
 - **SS19 (jet and source, one shaft)** at each rate: the store's gain ÷ 0.8 plus the kinetic energy the jet gave a plate ≤ the shaft's loss. Controls: each alone.
 - **SS20 (sleep)** a generator shaft that comes to rest sleeps, supplies nothing, and supplies as before when driven again. Control: it never sleeps while driven.
 - **SS21 (committed checks)** a debit above the collected work, more collected than P·dt, and collected work on a source no shaft pays are each refused, beside the same read admitted.
-- **SS22 (save)** the SS12 machine saved and loaded equals the authored one and its generator supplies the second Motor to 6 rad/s ± 2 %.
+- **SS22 (save; `ShaftSupplyTests.ASavedMachineWithAShaftSourceLoadsAndSupplies`, which carries no SS label)** the SS12 machine saved and loaded equals the authored one and its generator supplies the second Motor to 6 rad/s ± 2 %.
 
 ## Spec Change Log
 
 1. 24 December 2026: created at `7a349f88` (run log E1).
 2. 24 December 2026, replacement implementer: SS3's availability tick stated exactly; SS5 measured from the catch (departure recorded in the row); SS9 names its decode and run-control cases; SS11's shared-scene case, SS12 and SS13 added; `RunControlBindings.cs` joins the owned files (run log E2).
 3. 24 December 2026, repair round 1 (run log E4): the repair ruling's law in S2–S4 and the **Never** clause; SS1, SS4, SS6, SS8 and SS12 restated for it; SS14–SS22 added; a reverse-spin case in SS2; the cut-in range refused at bundle validation (S5).
+4. 24 December 2026, published (run log E6): the three refinements' acceptance and the two accepted behaviours recorded in S2; SS22's row names its test.
 
 ## Design Notes
 

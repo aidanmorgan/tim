@@ -4749,7 +4749,7 @@ A performance comparison never uses a flag or setting that disables an engine fe
 *Depends on:* DOC-ENGINE-STATUS, ENGINE-ROW-KERNEL (drives as bounded rows). *Unblocks:* CAT-007, CAT-018, CAT-039, CAT-042, CAT-051, EL-001, EL-022, EL-033, EL-037, EL-060, EL-068, EL-078, EL-079, EL-082, EL-083, EL-086, EL-087, EL-088, EL-095, EL-097, EL-100, EL-103, EL-105, EL-108, EL-154, EL-196, EL-199, EL-209, EL-234, EL-241, GAP-04, RAD-14, TH-04, TH-12, TH-17, TH-18, TH-34, TH-35, TH-36 (39, EL-233 having moved to ENGINE-SUPPLY-SHAFT-SOURCE on 20 December 2026: every identity whose card keeps a row of this story's, a work target's or standing draw's demand and debit, a magazine or cell, a spent source opening its route, a route's sharing, or the Motor's or Powered Gate's re-qualification). EL-199 closes inside this slice. The drive debits of CAT-005, CAT-059, EL-167, EL-211, EL-217, EL-220, EL-221, EL-222, EL-237, RAD-06 and TH-05 are ENGINE-ROW-KERNEL's, and those cards need nothing further from this story.
 
 ### Story ENGINE-SUPPLY-SHAFT-SOURCE: A supply source paid by shaft work
-*Status: In review ([contract](../implementation-artifacts/spec-engine-supply-shaft-source.md)). Sprint key: `engine-supply-shaft-source`. Order 7a. Split from ENGINE-SUPPLY-DEMAND on 20 December 2026 under that contract's pre-authorised split, after its third planning re-audit failed the shaft-paid source design (Decided 20 Dec 2026 by the coordinator under owner delegation; sequencing, not a cut; [contract](../implementation-artifacts/spec-engine-supply-drive-demand.md), [run log E5–E7](../implementation-artifacts/run-logs/spec-engine-supply-drive-demand.md)).*
+*Status: Done ([contract](../implementation-artifacts/spec-engine-supply-shaft-source.md); published `deee7d62` on 24 December 2026 after SnapshotApproval, full round 9,947/0/0 on code `14ae8d13`; receipt in its run log E6; remote build, Pages and deployment unverified; browser qualification pending until post-catalogue E2E). Sprint key: `engine-supply-shaft-source`. Order 7a. Split from ENGINE-SUPPLY-DEMAND on 20 December 2026 under that contract's pre-authorised split, after its third planning re-audit failed the shaft-paid source design (Decided 20 Dec 2026 by the coordinator under owner delegation; sequencing, not a cut; [contract](../implementation-artifacts/spec-engine-supply-drive-demand.md), [run log E5–E7](../implementation-artifacts/run-logs/spec-engine-supply-drive-demand.md)).*
 
 *Outcome:* a supply source paid by shaft work on a declared coordinate delivers at most its efficiency times the work it absorbed from that shaft, brakes the shaft for the work it collects, and stores no more than one tick of its rating.
 
@@ -4780,7 +4780,7 @@ A performance comparison never uses a flag or setting that disables an engine fe
 *Depends on:* ENGINE-SUPPLY-DEMAND (payment kinds, store nodes, standing draws). *Unblocks:* EL-233 (1), and any other shaft-paid source.
 
 ### Story ENGINE-CAPABILITY-INSTANCES: Shared contracts stop encoding one product's shape
-*Status: In progress ([contract](../implementation-artifacts/spec-engine-capability-instances.md); five sub-slices; sub-slice A (G1 tooling) done, published `6cf735b5` on 21 December 2026 after SnapshotApproval, receipt in its run log E16; sub-slice B next). Sprint key: `engine-capability-instances`. Order 8. Refactor; may be split by contract family.*
+*Status: In progress ([contract](../implementation-artifacts/spec-engine-capability-instances.md); five sub-slices; sub-slice A (G1 tooling) done, published `6cf735b5` on 21 December 2026 after SnapshotApproval, receipt in its run log E16; sub-slice B done, published `0e415e68` on 23 December 2026, receipt E34; of sub-slice C, C1 done, published `f8c3e975`, receipt E41, and C3 done, published `ae0070e8`, receipt C3-E6, both on 24 December 2026; C2 in repair; D and E follow). Sprint key: `engine-capability-instances`. Order 8. Refactor; may be split by contract family.*
 
 *Outcome:* shared contracts name capabilities and hold lists of capability instances with local ids, so no package needs an engine edit to declare two, three or four of something.
 
@@ -4789,7 +4789,7 @@ A performance comparison never uses a flag or setting that disables an engine fe
 *Contract:*
 - Activation kinds take capability names (`PulseCount`, `Memory`, `Level`) through compiler, wire, read and TypeScript.
 - One N-input boolean node whose input list and truth function (the closed `LogicGateOperation` set) are declared.
-- Socket glyphs ship as package assets; snap sockets are a declared list (one to four per part, each with bore, capture distance and angle, joinable or a non-joinable outlet, plus immersed-port locators), each with a package-local id.
+- Socket glyphs ship as package assets; snap sockets are a declared list (one to eight per part, outlets included, each with bore, capture distance and angle, joinable or a non-joinable outlet), each with a package-local id. Immersed ports are their own non-empty list of locators, declared with or without sockets.
 - Compliant surfaces, residence sensors and guides are list-valued with local ids; sample layout is declaration data; engagement rows are sparse, held only for bodies overlapping a surface volume.
 - Presentation derives axes from the declared joint frame; drivers name the capability instance they read; the wheel-named driver becomes the guide angle it is.
 - **Coordinate drivers whatever the joint kind (coordinator decision 29).** A presentation driver that names a coordinate reads its committed coordinate continuously whatever the joint kind, so a prismatic coordinate has the continuous travel driver a revolute one has. The closed value-mapping set gains one member: a wrap of a committed coordinate into a declared pitch.
@@ -5382,7 +5382,7 @@ Each story below lands before the first element that needs it; where an earlier-
 
 *Outcome:* a convex profile or sector extruded along one axis is an admitted collider kind on hinge- or slider-carried bodies, with the same contact law as the other primitives.
 
-*Present today:* sphere, box, plane, cylinder, tube, frustum and torus (`SIM/WorkshopCollisionKernels.cs:1999-2028`; `GPU/HollowContactQuery.cs:50-52`); hull and capsule proxies are refused at bundle time (`tools/BundleElements/SceneGeometryExtractor.cs:103-106`).
+*Present today:* sphere, box, plane, cylinder, tube, frustum and torus (one row per kind in `SIM/ShapeRoutes.cs:47-61`; the hollow query's partner table in `GPU/HollowContactQuery.cs:57-69`); hull and capsule proxies are refused at bundle time (`tools/BundleElements/SceneGeometryExtractor.cs:121-124`).
 
 *Contract:* a declared convex polygon and extrusion length, compiled to the flat collider tables, with support-function narrowphase against every admitted kind and segment-cast crossings.
 

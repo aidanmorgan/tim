@@ -37,7 +37,7 @@ Material: restitution 0.15, friction 0.3, rolling resistance 0, bounce threshold
 
 **The lip.** The cone's outer wall touches the standing surface at the rim (0.95 + 0.05 = 1.0 below the axis), so its inner wall starts **0.05 m** above that surface: a ball meets a 0.05 m lip, then climbs the remaining 0.30 m over 0.6 m (26.6°) to the bore floor. The steady pull needed to roll a ball of radius r over a 0.05 m lip from rest is m × 9.81 × tan θ with cos θ = (r − 0.05) / r: 2.6 N for the Tennis ball, 6.0 N for the Basketball, 27 N for the Bowling ball. The default 12 N takes the first two over from rest; the Bowling ball crosses only on the speed it arrives with (it needs 1.0 m/s and arrives near 3).
 
-**Mouths.** `TubeEnd.Start` at (0.6, 0, 0), bore radius 0.95, the open intake (nothing delivered has that bore, so nothing snaps to it); `TubeEnd.End` at (−1.29, 0, 0), bore radius 0.65, which snaps to every delivered tube part. The Funnel declares two unequal bores the same way (`CuriousContraptions.tests/TubeMouthSnapTests.cs:104`–`:105`).
+**Mouths.** Socket `start` at (0.6, 0, 0), bore radius 0.95, the open intake (nothing delivered has that bore, so nothing snaps to it); socket `end` at (−1.29, 0, 0), bore radius 0.65, which snaps to every delivered tube part. The Funnel declares two unequal bores the same way (`CuriousContraptions.tests/TubeMouthSnapTests.cs:104`–`:105`).
 
 **The finite opening.** The throat is the bore 1.30 m across (radius 0.65 m). Basketball (0.68 across), Bowling ball (0.56) and Tennis ball (0.50) pass. A Tennis ball with `radius` 0.7 or more does not: it lodges in the cone and blocks the inlet.
 
@@ -170,7 +170,7 @@ Requirement row: [element-100](../requirements.md#element-100). Planned test cla
 
 - **Shape.** Single element slice.
 - **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a; of its stories this part leans on `ENGINE-SPATIAL-QUERIES` for airflow candidates and `ENGINE-SUPPLY-DEMAND` for the debit); then `ENGINE-REACTION-THRUST`, whose clause (b) is the converging flow; then S7.
-- **Form.** Port roles, node arity, target masks and mouth identities are written in the form `ENGINE-CAPABILITY-INSTANCES` leaves; the names here are today's (`PowerIn`, `TubeEnd`).
+- **Form.** Port roles, node arity and target masks are written in the form `ENGINE-CAPABILITY-INSTANCES` leaves; the mouths are the delivered sockets `start` and `end`; the names here are today's (`PowerIn`).
 - **Files.** `elements/VacuumNozzle/` (project, declaration, `vacuum_nozzle.tscn`, `icon.svg`); `CuriousContraptions.tests/VacuumNozzleTests.cs`; one `CuriousContraptions.slnx` line; until S3, the remaining per-package lists.
 - **Review tier.** Data-only once the engine story is published with tests; otherwise engine.
 - **Disqualifiers the probe re-checks.** A converging sense delivered with axis-parallel occlusion (A3 would fail); a Frustum about X that cannot carry a mouth of bore radius 0.95; a ball that cannot roll over the 0.05 m lip with the pull computed above; whether a Domino declares an airflow receiver (A9 assumes it does not).
@@ -195,7 +195,7 @@ Checked against the owner addendum of 22 November 2026 (AGENTS.md element-free e
 1. **Declaration data only.** A static hollow body, one airflow source, one supply consumer, one port, one parameter, one binding. No capture rule, no teleport.
 2. **Generic laws.** The conical airflow law with a converging sense, its solid occlusion and its payment rule; contact and friction in the cone and bore. The general capability is missing, with one owner; the part is its single consumer today, which is recorded in the story.
 3. **Three layers.** Colliders: Frustum 1, Tube 1, Torus 1, Box 2, Sphere 1. Visuals: one mesh per collider; chevrons and rim band printed flat. Animation: the rotor, turned by the committed flow speed, enclosed and read-only. No other art node moves.
-4. **Flow and typing.** One typed Electrical input; flow sense and `TubeEnd` are enums; one Real parameter in newtons.
+4. **Flow and typing.** One typed Electrical input; flow sense and `SnapSocketKind` are enums; one Real parameter in newtons.
 5. **Flat state.** Bodies 1 (static); colliders 6; joints 0; drives 0; sensors 0; airflow sources 1; domain nodes: 1 supply consumer, 1 electrical node; stores 0; presentation bindings 1.
 6. **Performance.** Six colliders: the foot, housing and socket are visible solids beside the three hollow shapes. The cone is a bounded volume whose candidates come from `ENGINE-SPATIAL-QUERIES`; the present pass over every receiver and collider is that story's to remove and nothing here is designed around it. A ball held in the airflow sleeps only under the one [sleep rule](../../design/physics-core-and-soa.md#sleep-rule), and any change of its airflow load wakes it (`ENGINE-ISLANDS-SLEEP`).
 7. **Tests are scenarios.** Every row runs the production simulation with a delivered Battery, Wall and balls.

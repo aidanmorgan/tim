@@ -1,6 +1,7 @@
 using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
+using CuriousContraptions.Abstractions;
 using CuriousContraptions.Presentation;
 
 namespace CuriousContraptions.Gpu;
@@ -17,15 +18,15 @@ public sealed partial class BrowserWorkshopClient
     private PulseRate _admittedDisplay;
     private PulseOrdinal _lastPresentation;
     private ulong _presentationFrame;
-    private bool _hasPresentationFrame, _frameAdmitted, _framePoseTaken;
+    private bool _hasPresentationFrame, _frameAdmitted;
     private MasterTimeNanoseconds _frameMaster;
-    private MonotonicNanoseconds _frameObservedAt;
     private ulong _animationSequence;
     private WorkshopAnimationControl? _animationPending;
     private CadenceRevision _animationPendingCadence;
     private readonly record struct Preparation(ScheduleControlHeader Header, WorkshopCadenceSettings Settings,
         WorkshopResponse Endpoint, ScheduleTransition Transition, WorkshopConstruction Construction,
-        ICompiledScene Scene, CommandDelivery? Owner, IReadOnlyList<DeclaredPresentationSample>? FirstSamples);
+        ICompiledScene Scene, CommandDelivery? Owner, IReadOnlyList<DeclaredPresentationSample>? FirstSamples,
+        IReadOnlyList<MechanicalLinkGeometry> Links);
     public WorkshopCadenceSettings Settings => _schedule?.Settings ?? _construction.Settings;
 
     private void ReceiveSchedule()
@@ -97,7 +98,8 @@ public sealed partial class BrowserWorkshopClient
             _core.Presentation.ValidateSceneRead(endpoint.Read, scene);
             ValidatePendingCuts(_orderedRead, endpoint.Read, _pendingCutRoutes);
         }
-        return new(header, settings, endpoint with { Scene = scene }, transition, construction, scene, owner, first);
+        return new(header, settings, endpoint with { Scene = scene }, transition, construction, scene, owner, first,
+            _core.Presentation.CommittedLinks(scene, endpoint.Read));
     }
 
     private void ValidatePlaybackEndpoint(ScheduleTransition transition, WorkshopRead endpoint)
@@ -158,6 +160,7 @@ public sealed partial class BrowserWorkshopClient
         _history.Commit(history); _cursor.Commit(cursor);
         ReconcileAnimationSchedule(schedule);
         InstallScene(prepared.Scene);
+        InstallMechanicalLinks(schedule, prepared.Links);
         _installedRead = prepared.Endpoint.Read;
         if (prepared.FirstSamples is { } firstSamples) InstallFirstCommittedSamples(prepared.Endpoint.Read.Epoch, firstSamples);
         if (WorkshopSchedule.IsAuthored(prepared.Transition)) _pendingCutRoutes = _pendingCutRoutes.Clear();
@@ -205,10 +208,21 @@ public sealed partial class BrowserWorkshopClient
     private void ReconcileAnimationSchedule(WorkshopSchedule schedule)
     {
         _declaredVisibilitySent.Clear();
-        if (_schedule?.World.Epoch != schedule.World.Epoch) _mechanicalSamples.Clear();
         if (_schedule?.World.WorldGeneration != schedule.World.WorldGeneration) RetireGoalFeedback();
-        if (_schedule?.Revision != schedule.Revision) { _declaredSamples.Clear(); _mechanicalSamples.Clear(); _hintOrdinal = _goalOrdinal = 0; }
+        if (_schedule?.Revision != schedule.Revision) { _declaredSamples.Clear(); _hintOrdinal = _goalOrdinal = 0; }
     }
+    /// <summary>Whether a world's Animation output names an installation whose Commit has not reached the browser yet. Each worker installs
+    /// on its own, so the Animation worker can publish for the next world first. That output is not drawn, because its scene is not
+    /// installed here; the worker publishes every channel again at each pulse, so the first output after the Commit is drawn.
+    /// Every installation takes the next projection and never an earlier world; any other order belongs to no installation.</summary>
+    private static bool PrecedesCommit(WorkshopSchedule active, CadenceRevision cadence, SimulationEpoch world, ulong projection)
+    {
+        var later = projection > active.World.Epoch.Value;
+        if (later ? world.Value < active.World.WorldGeneration.Value : cadence.Value > active.Revision.Value)
+            throw new ArgumentException("Foreign Animation installation.");
+        return later;
+    }
+
     private void ReceiveAnimation() => ReceiveAnimation(_transport.EventBytes(_id.Value));
     internal void ReceiveAnimation(byte[] bytes)
     {
@@ -218,8 +232,6 @@ public sealed partial class BrowserWorkshopClient
         var cadence = new CadenceRevision(BinaryPrimitives.ReadUInt64LittleEndian(bytes.AsSpan(24)));
         cadence.Validate();
         var sample = _core.Codecs.Animation.Read(bytes, Peer.Session, Peer.Generation, cadence, out var kind);
-        var active = _schedule ?? throw new InvalidOperationException("Animation output before schedule.");
-        if (cadence.Value > active.Revision.Value) throw new ArgumentException("Future Animation cadence.");
         // Reliable ACK belongs to its exact sent command even if a world transition has since retired its target.
         if (kind is AnimationOutputKind.Acknowledgement or AnimationOutputKind.Rejected)
         {
@@ -230,25 +242,37 @@ public sealed partial class BrowserWorkshopClient
             _animationPending = null;
             if (kind == AnimationOutputKind.Rejected) { RetryRejectedGoal(command); RetryDeclaredVisibility(command); return; }
         }
-        if (cadence.Value < active.Revision.Value) return;
+        if (_schedule is { } installed && cadence.Value < installed.Revision.Value) return;
         // Target ranges are declared identities: the fixed UI targets, then the declared (package binding) range. Every one-shot cue is
         // a declared binding the Animation worker drives from the event ring (Story 9A.25b); the main thread relays none.
+        var ui = sample.Target == _core.UiCurves.Hint.AnimationTarget || sample.Target == _core.UiCurves.Goal.AnimationTarget;
+        if (!ui && sample.Target.Value < _core.Presentation.TargetBase) throw new ArgumentException("Unowned animation output target.");
+        // A UI channel outlives worlds, so its installation is known by cadence alone.
+        if (_schedule is not { } active || (ui ? cadence.Value > active.Revision.Value
+            : PrecedesCommit(active, cadence, sample.World, sample.Generation)))
+        {
+            Diagnostics.Capture(() => new WorkshopAnimationDiagnostic(cadence, kind, sample));
+            return;
+        }
         if (sample.Target == _core.UiCurves.Hint.AnimationTarget) ReceiveHintSample(sample, kind);
         else if (sample.Target == _core.UiCurves.Goal.AnimationTarget) ReceiveGoalSample(sample, kind, active);
-        else if (sample.Target.Value >= _core.Presentation.TargetBase) ReceiveDeclaredSample(sample, kind, active);
-        else throw new ArgumentException("Unowned animation output target.");
+        else ReceiveDeclaredSample(sample, kind, active);
         Diagnostics.Capture(() => new WorkshopAnimationDiagnostic(cadence, kind, sample));
         // The JS ACK lease releases after this callback returns; next presentation pumps the next owner.
     }
-    private bool AdmitPresentationFrame(ulong frame)
+    /// <summary>The presentation clock's one observation. Only <see cref="TryPresent"/> makes it, once for each display frame, and uses it
+    /// at once, so no worker message can come between the time a frame is given and its use. Every other presentation read
+    /// answers for the frame last admitted here, and may run between display frames.</summary>
+    private bool AdmitPresentationFrame(ulong frame, out MonotonicNanoseconds observedAt)
     {
+        observedAt = default;
         if (_hasPresentationFrame && frame < _presentationFrame) throw new ArgumentException("Display frame identity reversed.");
-        if (_hasPresentationFrame && frame == _presentationFrame) return _frameAdmitted;
+        if (_hasPresentationFrame && frame == _presentationFrame) return false;
         _hasPresentationFrame = true; _presentationFrame = frame;
-        _frameAdmitted = _framePoseTaken = _frameHintTaken = _frameGoalTaken = false;
-        _frameObservedAt = _transport.NativeNow();
+        _frameAdmitted = _frameHintTaken = _frameGoalTaken = false;
+        observedAt = _transport.NativeNow();
         if (_preparation is not null || _schedule is not { } schedule ||
-            !Clock.TryMasterNow(_frameObservedAt, out var master)) return false;
+            !Clock.TryMasterNow(observedAt, out var master)) return false;
         var due = _core.Scheduling.Due(schedule.Settings.PresentationRate, new(checked((long)master.Lower)));
         if (due.Value < schedule.FirstPresentation.Value || due.Value <= _lastPresentation.Value) return false;
         _lastPresentation = due;

@@ -11,7 +11,7 @@ namespace CuriousContraptions.Elements.PoweredGate;
 /// 16-box sleeve ring (each box turned about +X to its angle), solid from the 0.65 m bore to the drawn 0.70 m sleeve, its tangential
 /// width 2 · 0.70 · tan(π/16) so the outer faces meet; the motor housing above it; the two blade rails; and the PowerIn socket and
 /// indicator spheres. The 0.78 m collars are not yet solid: they need a ring kind (engine-hollow-shapes).</summary>
-public sealed class PoweredGateElementDeclaration : ISliderElement, ISupplyElement, ISceneGeometryElement
+public sealed class PoweredGateElementDeclaration : ISliderElement, ISupplyElement, ISceneGeometryElement, ISnapSocketElement
 {
     private static readonly PortId PowerIn = new("PowerIn");
     public ElementPresentation Presentation => new(1.5f, PresentationAxes.None,
@@ -85,4 +85,9 @@ public sealed class PoweredGateElementDeclaration : ISliderElement, ISupplyEleme
     public SupplyGraphDescriptor SupplyGraph => new(
         [new SupplyConsumerDescriptor(new("consumer"), [new SupplyDriveTarget(new(CoordinateKind.Prismatic, 0))])], [],
         [new(PowerIn, new(new("consumer"), SupplyTerminal.PowerIn))]);
+
+    /// <summary>Both sleeve mouths join a compatible tube mouth within 0.45 m and 20°.</summary>
+    public IReadOnlyList<SnapSocketDescriptor> SnapSockets =>
+        [new(new("start"), SnapSocketKind.Joinable, .45f, MathF.PI / 9f), new(new("end"), SnapSocketKind.Joinable, .45f, MathF.PI / 9f)];
+    public IReadOnlyList<SocketParameterBinding> SocketBindings => [];
 }

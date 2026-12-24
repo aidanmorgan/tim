@@ -4206,7 +4206,7 @@ public sealed class SignalRouteTests
         var isolated = entry with
         {
             Metadata = entry.Metadata with { Parameters = [.. entry.Metadata.Parameters, new(unused, ParameterUnit.Second, ParameterKind.Real, .1f, 2f, 1f, [])] },
-            Mechanical = null, Electrical = null, Ports = [], MaterialBindings = [], ColliderBindings = [], TubeMouthBindings = [],
+            Mechanical = null, Electrical = null, Ports = [], MaterialBindings = [], ColliderBindings = [], SnapSockets = null,
             Presentation = entry.Presentation with { Bindings = [], Parameters = [], Sizing = null }
         };
         Assert.False(RunControlBindings.IsBoundToNonLane(isolated, unused));

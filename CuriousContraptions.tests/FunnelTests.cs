@@ -61,7 +61,7 @@ public sealed class FunnelTests(NativeSceneFixture godot)
     }
 
     [Fact]
-    public void FunnelScene_ExtractsItsFrustumStubsCollarsAndTwoMouthPortLocators()
+    public void FunnelScene_ExtractsItsFrustumStubsCollarsAndTwoMouthLocators()
     {
         var packedScene = WorkshopResources.LoadScene("res://elements/Funnel/funnel.tscn");
         Assert.NotNull(packedScene);
@@ -71,19 +71,17 @@ public sealed class FunnelTests(NativeSceneFixture godot)
             var (colliders, ports) = TestBundle.SceneGeometry(instance);
             AssertFunnelColliders(colliders);
 
-            // 2 port locators: mouth_start (wide inlet) and mouth_end (outlet)
-            Assert.Equal(2, ports.Count);
-            Assert.True(ports.ContainsKey("mouth_start"));
-            Assert.True(ports.ContainsKey("mouth_end"));
+            // The two snap sockets: start (wide inlet) and end (outlet); no port.
+            Assert.Empty(ports);
+            var sockets = TestBundle.SceneSockets(instance);
+            Assert.Equal(2, sockets.Count);
 
-            var start = ports["mouth_start"];
-            Assert.Equal("mouth_start", start.PortId);
+            var start = sockets[TubeMouths.Start];
             Assert.InRange(start.Position.X, -1.0f, -0.98f);
             Assert.True(MathF.Abs(start.Position.Y) < 0.001f);
             Assert.True(MathF.Abs(start.Position.Z) < 0.001f);
 
-            var end = ports["mouth_end"];
-            Assert.Equal("mouth_end", end.PortId);
+            var end = sockets[TubeMouths.End];
             Assert.InRange(end.Position.X, 0.98f, 1.0f);
             Assert.True(MathF.Abs(end.Position.Y) < 0.001f);
             Assert.True(MathF.Abs(end.Position.Z) < 0.001f);
@@ -176,9 +174,8 @@ public sealed class FunnelTests(NativeSceneFixture godot)
         // The inlet stub's bore and the frustum's wide end are the inlet mouth's 1.3 m; its narrow end and the outlet stub's bore are the
         // outlet mouth's 0.65 m.
         var colliders = DeclaredPhysics.Colliders(RuntimeTestServices.Bundle, new PartId("funnel"));
-        var mouths = TestBundle.Entry(new PartId("funnel")).TubeMouths;
-        var (inlet, outlet) = (mouths.Single(m => m.End == CuriousContraptions.Abstractions.TubeEnd.Start).BoreRadius,
-            mouths.Single(m => m.End == CuriousContraptions.Abstractions.TubeEnd.End).BoreRadius);
+        var mouths = RuntimeTestServices.Bundle.Sockets(TestBundle.Entry(new PartId("funnel")));
+        var (inlet, outlet) = (mouths.Single(m => m.Id == TubeMouths.Start).BoreRadius, mouths.Single(m => m.Id == TubeMouths.End).BoreRadius);
         Assert.Equal(inlet, colliders[0].Radius - colliders[0].HalfExtents.X, 1e-6f);
         Assert.Equal(inlet, colliders[1].HalfExtents.X, 1e-6f);
         Assert.Equal(outlet, colliders[0].HalfExtents.Z - colliders[0].HalfExtents.X, 1e-6f);

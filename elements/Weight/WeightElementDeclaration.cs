@@ -74,8 +74,6 @@ public sealed class WeightElementDeclaration : IMechanicalElement, ISceneGeometr
         new(Collider: 4, Component: GeometryComponent.OffsetY, Parameter: "mass", Multiplier: 0.5771f * .136734f, Offset: 0.5771f * .453070f)
     ];
 
-    public IReadOnlyList<TubeMouthParameterBinding> TubeMouthBindings => [];
-
     /// <summary>A load owns no event row.</summary>
     public IReadOnlyList<EventDescriptor> Events => [];
 

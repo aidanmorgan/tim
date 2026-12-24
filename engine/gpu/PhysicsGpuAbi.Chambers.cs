@@ -1,4 +1,6 @@
 using System;
+using CuriousContraptions.Abstractions;
+using CuriousContraptions.Abstractions.Mechanical;
 
 namespace CuriousContraptions.Gpu;
 
@@ -6,11 +8,11 @@ public static partial class PhysicsGpuAbi
 {
     public const int ChamberRegionBytes = 128;
     public const int ChamberFrameOffset = 8, ChamberColliderOffset = 12, ChamberTargetKindOffset = 16, ChamberTargetOffset = 20;
-    public const int ChamberPoseOffset = 24, ChamberRadiusOffset = 52, ChamberHalfLengthOffset = 56;
-    public const int ChamberMinimumWidthOffset = 60, ChamberMaximumWidthOffset = 64, ChamberAllowanceOffset = 68;
-    public const int ChamberSpeedOffset = 72, ChamberParticipationOffset = 76, ChamberDeclarationBytes = 80;
-    public const int ChamberPhaseOffset = 80, ChamberOccupancyOffset = 84, ChamberCandidateOffset = 88, ChamberDepartingOffset = 92;
-    public const int ChamberPaddingOffset = 96;
+    public const int ChamberPoseOffset = 24, ChamberShapeOffset = 52, ChamberHalfExtentsOffset = 56, ChamberExitOffset = 68;
+    public const int ChamberMinimumWidthOffset = 72, ChamberMaximumWidthOffset = 76, ChamberAllowanceOffset = 80;
+    public const int ChamberSpeedOffset = 84, ChamberParticipationOffset = 88, ChamberDeclarationBytes = 92;
+    public const int ChamberPhaseOffset = 92, ChamberOccupancyOffset = 96, ChamberCandidateOffset = 100, ChamberDepartingOffset = 104;
+    public const int ChamberPaddingOffset = 108;
     public const int FiniteWorkActuatorBytes = 64;
     public const int ActuatorStoreOffset = 8, ActuatorRegionOffset = 12, ActuatorSpeedOffset = 16, ActuatorPaddingDistanceOffset = 20;
     public const int ActuatorDeclarationBytes = 24, ActuatorCountOffset = 24, ActuatorResultOffset = 28;
@@ -27,7 +29,9 @@ public static partial class PhysicsGpuAbi
             U32(row, ChamberTargetKindOffset, (uint)region.Targets.Kind);
             U32(row, ChamberTargetOffset, TargetArgument(scene, region.Targets));
             Pose(row, ChamberPoseOffset, region.Pose);
-            F32(row, ChamberRadiusOffset, region.Radius); F32(row, ChamberHalfLengthOffset, region.HalfLength);
+            U32(row, ChamberShapeOffset, (uint)region.Shape);
+            F32(row, ChamberHalfExtentsOffset, region.HalfExtents.X); F32(row, ChamberHalfExtentsOffset + 4, region.HalfExtents.Y);
+            F32(row, ChamberHalfExtentsOffset + 8, region.HalfExtents.Z); U32(row, ChamberExitOffset, (uint)region.Exit);
             F32(row, ChamberMinimumWidthOffset, region.MinimumWidth); F32(row, ChamberMaximumWidthOffset, region.MaximumWidth);
             F32(row, ChamberAllowanceOffset, region.ContainmentAllowance); F32(row, ChamberSpeedOffset, region.MaximumRelativeSpeed);
             U32(row, ChamberParticipationOffset, (uint)region.Participation);
@@ -61,8 +65,12 @@ public static partial class PhysicsGpuAbi
         var poseOffset = ChamberPoseOffset;
         var pose = new RigidLocalPose(new(RF(row, poseOffset), RF(row, poseOffset + 4), RF(row, poseOffset + 8)),
             new(RF(row, poseOffset + 12), RF(row, poseOffset + 16), RF(row, poseOffset + 20), RF(row, poseOffset + 24)));
+        var exit = R32(row, ChamberExitOffset);
+        if (exit > byte.MaxValue) throw new ArgumentException("Undefined chamber exit face.");
         var declaration = new ChamberRegionDeclaration(new(R64(row, RecordIdentityOffset)), frame,
-            new(R64(data, colliderOffset)), target, pose, RF(row, ChamberRadiusOffset), RF(row, ChamberHalfLengthOffset),
+            new(R64(data, colliderOffset)), target, pose, (ColliderShapeKind)R32(row, ChamberShapeOffset),
+            new(RF(row, ChamberHalfExtentsOffset), RF(row, ChamberHalfExtentsOffset + 4), RF(row, ChamberHalfExtentsOffset + 8)),
+            (BoxFace)exit,
             RF(row, ChamberMinimumWidthOffset), RF(row, ChamberMaximumWidthOffset), RF(row, ChamberAllowanceOffset),
             RF(row, ChamberSpeedOffset), (SensorParticipation)R32(row, ChamberParticipationOffset));
         declaration.Validate();

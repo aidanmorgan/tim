@@ -509,8 +509,7 @@ public sealed class RopeTests
         var before = ReadFrom(client);
         PresentationEndpoint LatestPose()
         {
-            transport.Frame();
-            client.TryPresent(transport.FrameNumber, out var sample);
+            transport.Frame(out var sample);
             return Assert.IsType<PresentationEndpoint>(sample.Evidence.Latest);
         }
         var beforePose = LatestPose();

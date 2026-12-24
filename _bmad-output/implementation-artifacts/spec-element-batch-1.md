@@ -93,7 +93,7 @@ Each was made on 24 December 2026 by the implementer under coordinator delegatio
 5. **The Tipsy platform's deck has rolling resistance 0.01**, because without it a Tennis ball the deck should hold crept outward, 0.08 m in 20 s, toward the point where it tips.
 6. **The supply allocation test is repaired in this batch**, though its defect is not the batch's: it fails on the baseline, and a round with a failure cannot be accepted.
 7. **The Tipsy platform may stop part-way** (coordinator ruling under owner delegation, after the blind review). Its own weight gives at most 0.62 N·m against 2.5 N·m of pivot friction, so only a load moves it.
-8. **Neither the Capture cradle nor the Size grate offers a snap socket.** Under sub-slice C3's rule a socket is a round bore that joins another part's bore; the cradle has an open top and a square doorway, and the grate has open slots. At the merge their empty `TubeMouthBindings` lines are deleted with nothing in their place (review finding M1, pending until then).
+8. **Neither the Capture cradle nor the Size grate offers a snap socket.** Under sub-slice C3's rule a socket is a round bore that joins another part's bore; the cradle has an open top and a square doorway, and the grate has open slots. Their empty `TubeMouthBindings` lines were deleted in the merge of main `85929552`, with nothing in their place (review finding M1).
 
 ## Live playtest
 

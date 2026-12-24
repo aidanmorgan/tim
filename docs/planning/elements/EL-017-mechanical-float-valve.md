@@ -78,7 +78,7 @@ Icon: an upright pipe stub with an arm and a ball. It differs from the Tap (a le
 | W19 revolute hinge with angular limits | present | the arm |
 | W22, W23 authored state, refusals | present | `shut_off_angle` |
 | W4 fluid port contract | present, untested | fitting; the one fluid port record is `ENGINE-GAS-NETWORK`'s (coordinator decision 16) |
-| W3 mouth socket and a declared outlet | narrower | `ENGINE-CAPABILITY-INSTANCES` for the socket list; `ENGINE-LIQUID` for the compiled join |
+| W3 mouth socket and a declared outlet | narrower | the socket list and the declared outlet are delivered (`ENGINE-CAPABILITY-INSTANCES` C3); `ENGINE-LIQUID` for the compiled join |
 | W7 fitting, seat and flow; W8 outlet stream | missing | `ENGINE-LIQUID` |
 | W10 immersion on the float collider of a hinged body | missing | `ENGINE-LIQUID` |
 | W14 seat opening from a committed revolute coordinate, with an offset from a parameter | missing | `ENGINE-LIQUID` (L14 b: a coordinate map with parameter terms) |

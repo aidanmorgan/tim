@@ -45,7 +45,7 @@ A placed tap is closed until the player opens it. The opening is fixed during a 
 | `Visual/Bonnet` | Box 0.12 × 0.10 × 0.12, cream | solid; its box collider | body pose |
 | `Visual/Lever` | Gold `#f7cb52` lever glyph on the bonnet's front face | decorative: printed flat, and turned by a binding | parameter binding |
 | `Visual/Bands` | Navy `#293954` bands at both ends, flush | decorative: printed flat | nothing |
-| `Loc_Port_mouth_start`, `Loc_Port_mouth_end` | Locators, bore 0.10 | none | nothing |
+| `Loc_Socket_start`, `Loc_Socket_end` | Locators, bore 0.10 | none | nothing |
 
 Icon: a short pipe with a square bonnet and a lever. It differs from the Water pipe by the bonnet and lever, and from the Check valve (a round bulge with an arrow) by outline. Open and closed read from the lever's direction, not from colour.
 

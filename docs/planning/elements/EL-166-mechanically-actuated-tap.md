@@ -81,7 +81,7 @@ Map families (navigation only, D14): EnvironmentState, FiniteLedger, FiniteWorkA
 | G4 rope tie on a hinged arm; W20 rope over a pulley | present | `Tie` |
 | W22 authored state, wire refusal | present | pose, `Tie` |
 | W4 fluid port contract | present, untested | fitting |
-| W3 sockets and joins | narrower: socket count, package-local ids, capture distance 0.20 m and angle 20°, and outlets that are not joinable are `ENGINE-CAPABILITY-INSTANCES`; compiling joins to edges is `ENGINE-LIQUID`; the port record is `ENGINE-GAS-NETWORK` | 2 sockets (`Start`, `End`), 0 immersed ports, 0 outlets |
+| W3 sockets and joins | narrower: the socket declarations (count, package-local ids, capture distance 0.20 m and angle 20°, outlets that never snap) are delivered (`SnapSocketTests`); compiling joins to edges is `ENGINE-LIQUID`; the port record is `ENGINE-GAS-NETWORK` | 2 sockets (`Start`, `End`), 0 immersed ports, 0 outlets |
 | W7 fitting, seat, flow; W8 free end | missing | `ENGINE-LIQUID` |
 | W14 seat opening from a committed revolute coordinate | missing | `ENGINE-LIQUID` |
 

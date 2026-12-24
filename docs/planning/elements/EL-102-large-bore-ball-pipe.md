@@ -18,7 +18,7 @@
 
 ## 2. Declaration
 
-Follow the Clear pipe exactly in shape (`elements/Pipe/PipeElementDeclaration.cs:13`): the package implements `IMechanicalElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:7`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`) and `IParameterizedGeometryElement` (`SceneGeometry.cs:29`). `KinematicMode.Static`, `SupportedDomains = Mechanical`, no target class, zero mass frame. Footprint: 1 body, 0 moving, 0 constraints. No ports, stores, sensors, signal or supply nodes.
+Follow the Clear pipe exactly in shape (`elements/Pipe/PipeElementDeclaration.cs:13`): the package implements `IMechanicalElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:7`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`), `IParameterizedGeometryElement` (`SceneGeometry.cs:29`) and `ISnapSocketElement` (`SceneGeometry.cs:73`). `KinematicMode.Static`, `SupportedDomains = Mechanical`, no target class, zero mass frame. Footprint: 1 body, 0 moving, 0 constraints. No ports, stores, sensors, signal or supply nodes.
 
 ### Body and colliders
 
@@ -32,7 +32,7 @@ One static body, tube axis along local +X, dimensions in metres. Every radius is
 
 Material for all three: restitution 0.15, friction 0.3, rolling resistance 0, bounce threshold 0.1 m/s, the pipe family's (`PipeElementDeclaration.cs:62`). Collider bindings are the Clear pipe's three (`:50`–`:55`) with the mouth reach 0.14 in place of 0.09.
 
-**Mouths.** Two `TubeMouthDescriptor` rows (`SceneGeometry.cs:39`), `TubeEnd.Start` and `TubeEnd.End`, each with `BoreRadius` 1.0, 0.14 m beyond its collar, bound to `length` as the Clear pipe's (`PipeElementDeclaration.cs:46`–`:47`). `TubeEnd` is today's mouth identity; `ENGINE-CAPABILITY-INSTANCES` replaces it with declared snap sockets and the package is written in the form that story leaves.
+**Mouths.** Two `Joinable` `SnapSocketDescriptor` rows (`SceneGeometry.cs:65`), `start` and `end`, each with bore radius 1.0 from its `Loc_Socket_<id>` locator, 0.14 m beyond its collar, bound to `length` through `SocketParameterBinding` (`SceneGeometry.cs:69`) as the Clear pipe's (`PipeElementDeclaration.cs:46`–`:47`).
 
 ### Parameter
 
@@ -70,7 +70,7 @@ Contact, friction and restitution against the hollow Tube carry cargo through th
 
 A ball of radius r rolling inside rests with its centre (1.0 − r) from the axis: 0.20 m for the 0.8 m ball. A blocked ball rests in the collar's opening on the torus, its centre outside the mouth plane. The planned Cannonball (EL-091) and Programmable box (EL-080) are checked against both bores in their own specs.
 
-**Joining.** Mouths snap only when their bores agree within 1e-6 m (`engine/TubeMouthSnap.cs:62`; `CuriousContraptions.Abstractions/PhysicalTolerance.cs:39`). A large mouth (bore radius 1.0) therefore snaps to another large mouth and never to a 0.65 mouth of the Clear pipe, either bend, the Funnel outlet or the Powered gate, nor to the Funnel's wide inlet, whose declared bore radius is 1.3 (`CuriousContraptions.tests/TubeMouthSnapTests.cs:17`). A mismatched pair is simply not a snap candidate: the part stays where the player put it and the construction is unchanged. No typed refusal exists for it and none is needed, because free placement of two unsnapped tubes is legal. There is no adapter part.
+**Joining.** Mouths snap only when their bores agree within 1e-6 m (`engine/SnapSockets.cs:62`; `CuriousContraptions.Abstractions/PhysicalTolerance.cs:39`). A large mouth (bore radius 1.0) therefore snaps to another large mouth and never to a 0.65 mouth of the Clear pipe, either bend, the Funnel outlet or the Powered gate, nor to the Funnel's wide inlet, whose declared bore radius is 1.3 (`CuriousContraptions.tests/TubeMouthSnapTests.cs:18`). A mismatched pair is simply not a snap candidate: the part stays where the player put it and the construction is unchanged. No typed refusal exists for it and none is needed, because free placement of two unsnapped tubes is legal. There is no adapter part.
 
 ## 3. Engine capabilities
 
@@ -78,13 +78,13 @@ Map row families: ContactImpulse, EnvironmentState, FiniteLedger, GeometryQuery,
 
 | Capability | Status | Evidence |
 | --- | --- | --- |
-| Static body compiled with a Tube and two Torus colliders and the pipe material | present | `ColliderDescriptor.cs:8`; `StraightPipeTests.WorkshopPhysicsCompiler_CompilesPipeIntoStaticBodyWithItsThreeHollowColliders` (`CuriousContraptions.tests/StraightPipeTests.cs:94`) |
+| Static body compiled with a Tube and two Torus colliders and the pipe material | present | `ColliderDescriptor.cs:8`; `StraightPipeTests.WorkshopPhysicsCompiler_CompilesPipeIntoStaticBodyWithItsThreeHollowColliders` (`CuriousContraptions.tests/StraightPipeTests.cs:92`) |
 | A ball rolls through a hollow Tube on its wall at every length | present | `HollowElementTests.ABallRollsThroughAStraightPipeOfEveryLengthOnItsWallWithoutCatching` (`CuriousContraptions.tests/HollowElementTests.cs:299`) |
 | Placement refuses a body overlapping the hollow wall while bore and outside stay clear | present | `HollowElementTests.AHollowWallOverlapIsRefusedAtomicallyWhileBoreAndOutsideRemainClear` (`HollowElementTests.cs:164`) |
-| Mouths carry a bore and snap only to an equal bore | present | `TubeMouthDescriptor` (`SceneGeometry.cs:39`); `TubeMouthSnapTests.BoresMustBeEqualWithin1EMinus6Metres` (`TubeMouthSnapTests.cs:269`), built on a synthetic two-mouth tube with an arbitrary bore |
+| Mouths carry a bore and snap only to an equal bore | present | `SnapSocketDescriptor` (`SceneGeometry.cs:65`); `TubeMouthSnapTests.BoresMustBeEqualWithin1EMinus6Metres` (`TubeMouthSnapTests.cs:270`), built on a synthetic two-mouth tube with an arbitrary bore |
 | Length bound to the shell half-length, collar offsets and mouth positions | present | `PipeElementDeclaration.cs:46`–`:55`; `HollowElementTests.cs:299` runs lengths 1, 3.6 and 8 |
 | A Tube of inner radius 1.0 and a Torus of centreline 1.10 on a placed part | present, untested | every delivered tube part has bore radius 0.65; no admission bound on Tube or Torus radius was found in `CuriousContraptions.Bundle/BundleValidator.cs`, and no test compiles a wider one |
-| Workbench placement, capture distance and resize handles for a part 2.4 m across | present, untested | snap capture distance is a constant 0.45 m (`engine/TubeMouthSnap.cs:24`), independent of bore |
+| Workbench placement, capture distance and resize handles for a part 2.4 m across | present, untested | each socket declares its own capture distance (the Pipe's 0.45 m, `PipeElementDeclaration.cs:80`–`:81`) and a pair captures within the smaller (`engine/SnapSockets.cs:69`), independent of bore |
 
 Nothing is missing. Contact candidates for the wide Tube come from the broadphase that `ENGINE-SPATIAL-QUERIES` (owner decision 3a) makes persistent; the part asks nothing of it beyond what every collider does.
 
@@ -128,7 +128,7 @@ The part has no ports, so no connection refusal applies. A6 is the "validated ra
 
 - **Shape.** Single element slice.
 - **Prerequisites, in order.** Blocked on the engine programme (owner decision 3a: `ENGINE-SPATIAL-QUERIES`, `ENGINE-CONTACT-OBSERVATIONS`, `ENGINE-SENSOR-VOLUMES`, `ENGINE-ONE-WAY-INSTALL`, `ENGINE-SUPPLY-DEMAND`, `ENGINE-CAPABILITY-INSTANCES`, `ENGINE-TICK-ALLOCATION`, `ENGINE-SOA-SIMD`; `ENGINE-ISLANDS-SLEEP`, also in it, was delivered at `f28772b1`); no further engine story; then S7. S3 optional.
-- **Form.** Port roles, node arity, target masks and mouth identities are written in the form `ENGINE-CAPABILITY-INSTANCES` leaves; the names here are today's (`TubeEnd`, the tube-mouth binding).
+- **Form.** Port roles, node arity and target masks are written in the form `ENGINE-CAPABILITY-INSTANCES` leaves; the mouths are the delivered sockets `start` and `end` and their `SocketParameterBinding`s.
 - **Files.** `elements/PipeLarge/` (project, declaration, `pipe_large.tscn`, `icon.svg`); `CuriousContraptions.tests/PipeLargeTests.cs` (compiled by the test project's one `*.cs` rule); one `CuriousContraptions.slnx` line; until S3, the remaining per-package lists.
 - **Review tier.** Engine: two rows are *present, untested* (a wide Tube and Torus; placement of a 2.4 m part).
 - **Disqualifiers the probe re-checks.** A radius bound that refuses a 1.0 m Tube or a 1.10 m Torus; a tube test (`TubeMouthSnapTests.EveryTubePartDeclaresAStartAndEndMouthWithABoreFacingOutward`, `:87`) or visible-solid test that assumes every bore radius is 0.65 or the Funnel's; placement that cannot seat a part 2.4 m across on the bench.
@@ -152,7 +152,7 @@ Checked against the owner addendum of 22 November 2026 (AGENTS.md element-free e
 1. **Declaration data only.** One static body, three colliders, two mouths, one parameter. No code path of its own.
 2. **Generic laws.** Contact, friction and restitution against hollow shapes; the mouth-snap rule compares declared bores.
 3. **Three layers.** Colliders: one Tube, two Tori. Visuals: shell and two collars, one mesh per collider, plus two flush printed bands. Animation: none; the three parameter bindings resize art in Build only. No art node moves in Run.
-4. **Flow and typing.** One Real parameter in metres; `TubeEnd` and `ColliderShapeKind` are enums; no strings in domain logic.
+4. **Flow and typing.** One Real parameter in metres; `SnapSocketKind` and `ColliderShapeKind` are enums; no strings in domain logic.
 5. **Flat state.** Bodies 1 (static); colliders 3 (Tube 1, Torus 2); joints 0; drives 0; sensors 0; domain nodes 0; stores 0; presentation bindings 3 (parameter).
 6. **Performance.** The Clear pipe's collider count exactly; static. Its contact candidates come from the shared broadphase (`ENGINE-SPATIAL-QUERIES`).
 7. **Tests are scenarios.** Every row runs the production simulation or the production snap query with delivered balls; no row asserts a per-tick trajectory.

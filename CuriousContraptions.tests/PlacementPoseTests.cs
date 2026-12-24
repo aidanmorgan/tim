@@ -5,9 +5,9 @@ using NumericVector = System.Numerics.Vector3;
 namespace CuriousContraptions.Tests;
 
 /// <summary>F.6 F-1 (C-Plate D6): <see cref="PlacementPose.Compose"/>, the one placement composition the preview and the click share,
-/// composes grid, tube-mouth snap and rest. A Dynamic part dropped from the palette into a Static part's collider whose top is
+/// composes grid, snap-socket join and rest. A Dynamic part dropped from the palette into a Static part's collider whose top is
 /// horizontal, within the part's height and under its x–z centre rests on the highest such top; every other pose is the base pose
-/// (the snap, else the 0.1 m grid), which each control states independently as <c>TubeMouthSnap.Find(...) ?? grid</c>.</summary>
+/// (the snap, else the 0.1 m grid), which each control states independently as <c>SnapSockets.Find(...) ?? grid</c>.</summary>
 [Collection<NativeSceneCollectionDefinition>]
 public sealed class PlacementPoseTests
 {
@@ -33,8 +33,8 @@ public sealed class PlacementPoseTests
     public void SnappedBendUsesItsOccupiedArcBounds(float y, bool outside)
     {
         var definitions = Definitions();
-        var start = TubeMouthSnap.LocalMouth(definitions[new PartId("pipe_bend_90")], TubeMouthEnd.Start, null);
-        var end = TubeMouthSnap.LocalMouth(definitions[new PartId("pipe")], TubeMouthEnd.End, InstanceParameterCollection.Defaults(new("pipe")));
+        var start = TubeMouths.Of(definitions[new PartId("pipe_bend_90")], TubeMouths.Start).Position;
+        var end = TubeMouths.Of(definitions[new PartId("pipe")], TubeMouths.End).Position;
         var target = new Vector3(0, y, 0);
         var pipeAt = target + start - end;
         IWorkshopInstance[] placed = [WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("pipe"),new(1), (float)(pipeAt.X), (float)(pipeAt.Y), (float)(pipeAt.Z), 0, 0, 0, 1)];
@@ -117,15 +117,15 @@ public sealed class PlacementPoseTests
     }
 
     private static (Vector3 Position, Quaternion Rotation) Base(IReadOnlyDictionary<PartId, PartDefinition> definitions,
-        IReadOnlyList<IWorkshopInstance> placed, TubeMouthMover mover, Vector3 at, Quaternion rotation)
+        IReadOnlyList<IWorkshopInstance> placed, SnapMover mover, Vector3 at, Quaternion rotation)
     {
         var grid = at.Snapped(Vector3.One * .1f);
-        return TubeMouthSnap.Find(definitions, placed, mover, grid, rotation) is { } joined ? (joined.Position, joined.Rotation) : (grid, rotation);
+        return SnapSockets.Find(definitions, placed, mover, grid, rotation) is { } joined ? (joined.Position, joined.Rotation) : (grid, rotation);
     }
 
     /// <summary>The composed pose of an admitted placement (its refusal must be None).</summary>
     private static (Vector3 Position, Quaternion Rotation) Composed(IReadOnlyDictionary<PartId, PartDefinition> definitions,
-        IReadOnlyList<IWorkshopInstance> placed, TubeMouthMover mover, Vector3 at, Quaternion rotation)
+        IReadOnlyList<IWorkshopInstance> placed, SnapMover mover, Vector3 at, Quaternion rotation)
     {
         var composed = RuntimeTestServices.Placement.Compose(definitions, placed, mover, at, rotation);
         Assert.Equal(PlacementRefusal.None, composed.Refusal);
@@ -166,7 +166,7 @@ public sealed class PlacementPoseTests
         var definitions = Definitions();
         IWorkshopInstance[] placed = [PlacedParts.Plate(new(1), -4, 1, 0, .5f)];
         const float face = 1f + .03f + .05f;
-        var weight = new TubeMouthMover(WeightTests.Weight, new(2), false);
+        var weight = new SnapMover(WeightTests.Weight, new(2), false);
         var at = new Vector3(-3.6f, 1f, .2f);
         var grid = at.Snapped(Vector3.One * .1f);
         var (upright, turn) = Composed(definitions, placed, weight, at, Quaternion.Identity);
@@ -234,7 +234,7 @@ public sealed class PlacementPoseTests
     {
         var definitions = Definitions();
         var tilt = new Quaternion(Vector3.Back, Mathf.DegToRad(20));
-        var cases = new List<(string Name, IWorkshopInstance[] Placed, TubeMouthMover Mover, Vector3 At, Quaternion Rotation)>
+        var cases = new List<(string Name, IWorkshopInstance[] Placed, SnapMover Mover, Vector3 At, Quaternion Rotation)>
         {
             ("ball above a funnel", [At(new PartId("funnel"), 1, new(0, 1, 0), Quaternion.Identity)], new(new PartId("ball"), new(2), false), new(0, 2.8f, 0), Quaternion.Identity),
             ("ball in a funnel", [At(new PartId("funnel"), 1, new(0, 1, 0), Quaternion.Identity)], new(new PartId("ball"), new(2), false), new(0, 1.2f, 0), Quaternion.Identity),
@@ -260,10 +260,10 @@ public sealed class PlacementPoseTests
                 new(new PartId("ball"), new(2), false), new(0, 3, 0), Quaternion.Identity),
         };
         var pipe = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("pipe"),new(1), 0, 1, 0, 0, 0, 0, 1);
-        var mouth = TubeMouthSnap.LocalMouth(definitions[new PartId("pipe")], TubeMouthEnd.End, InstanceParameterCollection.Defaults(new("pipe")));
-        var pipeMover = new TubeMouthMover(new PartId("pipe"), new(2), false, InstanceParameterCollection.Defaults(new("pipe")));
+        var mouth = TubeMouths.Of(definitions[new PartId("pipe")], TubeMouths.End).Position;
+        var pipeMover = new SnapMover(new PartId("pipe"), new(2), false, InstanceParameterCollection.Defaults(new("pipe")));
         var pipeAt = new Vector3(0, 1, 0) + mouth + new Vector3(1.9f, .05f, 0);
-        Assert.NotNull(TubeMouthSnap.Find(definitions, [pipe], pipeMover, pipeAt.Snapped(Vector3.One * .1f), Quaternion.Identity)); // control: it snaps
+        Assert.NotNull(SnapSockets.Find(definitions, [pipe], pipeMover, pipeAt.Snapped(Vector3.One * .1f), Quaternion.Identity)); // control: it snaps
         cases.Add(("pipe at a pipe mouth", [pipe], pipeMover, pipeAt, Quaternion.Identity));
         foreach (var (name, placed, mover, at, rotation) in cases)
             Assert.True(Base(definitions, placed, mover, at, rotation) == Composed(definitions, placed, mover, at, rotation),
@@ -436,8 +436,8 @@ public sealed class PlacementPoseTests
     public void ATubeMouthSnapAcrossTheBenchEdgeIsRefusedAndOneInsideIsAdmitted()
     {
         var definitions = Definitions();
-        var mouth = TubeMouthSnap.LocalMouth(definitions[new PartId("pipe")], TubeMouthEnd.End, InstanceParameterCollection.Defaults(new("pipe")));
-        var mover = new TubeMouthMover(new PartId("pipe"), new(2), false, InstanceParameterCollection.Defaults(new("pipe")));
+        var mouth = TubeMouths.Of(definitions[new PartId("pipe")], TubeMouths.End).Position;
+        var mover = new SnapMover(new PartId("pipe"), new(2), false, InstanceParameterCollection.Defaults(new("pipe")));
         foreach (var (x, refusal) in new[] { (3f, PlacementRefusal.SnapOutsideBench), (-3f, PlacementRefusal.None) })
         {
             IWorkshopInstance[] placed = [WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("pipe"),new(1), (float)(x), 1, 0, 0, 0, 0, 1)];
@@ -459,7 +459,7 @@ public sealed class PlacementPoseTests
         foreach (var (refusal, text) in new[]
         {
             (PlacementRefusal.OutsideBench, "Placement rejected: the part would reach outside the bench there."),
-            (PlacementRefusal.SnapOutsideBench, "Placement rejected: joining that tube mouth would take the part outside the bench."),
+            (PlacementRefusal.SnapOutsideBench, "Placement rejected: joining the other part there would take this part outside the bench."),
             (PlacementRefusal.RestOutsideBench, "Placement rejected: resting there would lift the part outside the bench."),
             (PlacementRefusal.IntoPart, "Placement rejected: resting there would push the part into another part.")
         })
@@ -474,7 +474,7 @@ public sealed class PlacementPoseTests
         var definitions = Definitions();
         var plate = PlacedParts.Plate(new(1), 0, 1, 0, .5f);
         var overhead = At(new PartId("wall"), 3, new(0, 1.8f, 0), Quaternion.Identity, WallFixture.Values(1f, .4f, 1f));
-        var mover = new TubeMouthMover(new PartId("ball"), new(2), false);
+        var mover = new SnapMover(new PartId("ball"), new(2), false);
         // The .7m initial centre overlaps only the plate base. Its owner's upper face is resolved,
         // raising the sphere to1.08+.34; the wall begins at1.6 and blocks that final pose.
         var refused = RuntimeTestServices.Placement.Compose(definitions, [plate, overhead], mover, new(0, .7f, 0), Quaternion.Identity);
@@ -510,7 +510,7 @@ public sealed class PlacementPoseTests
     {
         var definitions = Definitions();
         IWorkshopInstance[] placed = [At(new PartId("ramp"), 1, new(0, 0, 0), Quaternion.Identity)]; // a 3 m x 1.3 m slab, its top at 0.09 m
-        var mover = new TubeMouthMover(new PartId("ball"), new(2), false);
+        var mover = new SnapMover(new PartId("ball"), new(2), false);
         var outside = new Vector3(0, .1f, .7f); // |z| = 0.7 > 0.65 (the box's half width)
         Assert.Equal(Base(definitions, placed, mover, outside, Quaternion.Identity), Composed(definitions, placed, mover, outside, Quaternion.Identity));
         var inside = new Vector3(0, .1f, .6f);
@@ -539,7 +539,7 @@ public sealed class PlacementPoseTests
     {
         var definitions = Definitions();
         IWorkshopInstance[] placed = [At(part, 1, new(0, 1, 0), Quaternion.Identity)];
-        var mover = new TubeMouthMover(new PartId("ball"), new(2), false);
+        var mover = new SnapMover(new PartId("ball"), new(2), false);
         var rested = Composed(definitions, placed, mover, new(0, dropY, 0), Quaternion.Identity).Position;
         Assert.True(MathF.Abs(rested.Y - restY) < 1e-5f, $"a ball over the {part} rests at {rested.Y}, not {restY}");
         var clear = new Vector3(0, 3, 0);
@@ -557,7 +557,7 @@ public sealed class PlacementPoseTests
     {
         var definitions = Definitions();
         IWorkshopInstance[] placed = [At(new PartId("switch"), 1, new(0, 1, 0), Quaternion.Identity)];
-        var mover = new TubeMouthMover(new PartId("ball"), new(2), false);
+        var mover = new SnapMover(new PartId("ball"), new(2), false);
         var inside = RuntimeTestServices.Placement.Compose(definitions, placed, mover, new(.3f, 1.1f, .2f), Quaternion.Identity);
         Assert.Equal(PlacementRefusal.None, inside.Refusal);
         Assert.True(MathF.Abs(inside.Position.Y - (1f + .15f + .34f)) < 1e-5f, $"inside the disc it rests at {inside.Position.Y}");
@@ -575,7 +575,7 @@ public sealed class PlacementPoseTests
     public void ALyingCylinderIsNotARestSurface()
     {
         var definitions = Definitions();
-        var mover = new TubeMouthMover(new PartId("ball"), new(2), false);
+        var mover = new SnapMover(new PartId("ball"), new(2), false);
         var cases = new (IWorkshopInstance[] Placed, Vector3 At)[]
         {
             ([At(new PartId("delay"), 1, new(0, 1, 0), Quaternion.Identity)], new(0, 1.4f, .5f)),
@@ -679,8 +679,8 @@ public sealed class PlacementPoseTests
         public IReadOnlyList<CuriousContraptions.Abstractions.ColliderDescriptor> BodyColliders(CuriousContraptions.Bundle.BundleEntry entry,
             CuriousContraptions.Abstractions.PackageBodyIndex body, IReadOnlyDictionary<string, float>? supplied = null) =>
             Real.BodyColliders(entry, body, supplied);
-        public IReadOnlyList<CuriousContraptions.Abstractions.TubeMouthDescriptor> Mouths(CuriousContraptions.Bundle.BundleEntry entry,
-            IReadOnlyDictionary<string, float>? supplied = null) => Real.Mouths(entry, supplied);
+        public IReadOnlyList<CuriousContraptions.Abstractions.SnapSocket> Sockets(CuriousContraptions.Bundle.BundleEntry entry,
+            IReadOnlyDictionary<string, float>? supplied = null) => Real.Sockets(entry, supplied);
         public IReadOnlyList<CuriousContraptions.Abstractions.RunControlLane> Lanes(CuriousContraptions.Bundle.BundleEntry entry, string key) =>
             Real.Lanes(entry, key);
         public bool IsBoundToNonLane(CuriousContraptions.Bundle.BundleEntry entry, string key) => Real.IsBoundToNonLane(entry, key);

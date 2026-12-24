@@ -44,10 +44,7 @@ internal sealed partial class WorkshopPhysicsEngine
                 _chamberDepartures.Sample(index, false, false, 0f, 0f, dt);
                 continue;
             }
-            var region = ChamberShape(row, frame);
-            var offset = body.CentreOfMass - region.Position;
-            var axial = Vector3.Dot(offset, region.U1);
-            var inside = MathF.Abs(axial) <= region.Hy && (offset - axial * region.U1).Length() <= region.Radius;
+            var inside = ChamberShape(row, frame).Contains(body.CentreOfMass);
             var carrier = frame.LinearVelocity + Vector3.Cross(frame.AngularVelocity, body.CentreOfMass - frame.CentreOfMass);
             _chamberDepartures.Sample(index, true, inside, (body.LinearVelocity - carrier).Length(),
                 (body.AngularVelocity - frame.AngularVelocity).Length(), dt);
@@ -73,9 +70,9 @@ internal sealed partial class WorkshopPhysicsEngine
             var phase = _chamberPhases[index];
             var payload = phase is ChamberPhase.Loading or ChamberPhase.Seated ? _allBodies[(int)occupant] : null;
             samples[index] = new(phase, occupant, payload?.CentreOfMass ?? Vector3.Zero, (uint)frame.BodySlot,
-                BodyEntries.IsDynamic(frame), frame.CentreOfMass, region.U1,
+                BodyEntries.IsDynamic(frame), frame.CentreOfMass, region.Exit,
                 payload is null ? 0f : Vector3.Dot(payload.LinearVelocity - frame.LinearVelocity -
-                    Vector3.Cross(frame.AngularVelocity, payload.CentreOfMass - frame.CentreOfMass), region.U1));
+                    Vector3.Cross(frame.AngularVelocity, payload.CentreOfMass - frame.CentreOfMass), region.Exit));
         }
         foreach (var slot in _finiteWorkSlots)
         {

@@ -6,8 +6,8 @@ namespace CuriousContraptions.BundleElements.Tests;
 
 /// <summary>Story 9A.17: a scene keeps a socket locator only under its typed socket's exact name, at the declared anchor, as a direct
 /// child of its owning body's scene root (the scene root for body 0; the declared body root for a moving body, Story 10.3a); every
-/// declared port has its locator, a port naming no declared scene body is refused, and the only other locators are the tube mouths
-/// (Story 9R.6). Any mismatch fails the bundle build.</summary>
+/// declared port has its locator, and a port naming no declared scene body is refused. Snap sockets and immersed ports have their own
+/// locators (<see cref="SceneGeometryExtractorTests"/>). Any mismatch fails the bundle build.</summary>
 public sealed class PortLocatorTests
 {
     private static PortDescriptor PowerIn(Vector3 at) => new(new PortId("PowerIn"), SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("PowerIn"), null, at, -Vector3.UnitX);
@@ -67,18 +67,14 @@ public sealed class PortLocatorTests
         Assert.Equal(["BUNDLE013 Fixture: A Loc_Port_ locator is a child node, never a scene root: Loc_Port_PowerIn"],
             Errors("", new Fixture { Ports = [PowerIn(Vector3.Zero)] }, "[gd_scene format=3]\n\n[node name=\"Loc_Port_PowerIn\" type=\"Node3D\"]\n\n"));
 
-    [Fact]
-    public void TubeMouthLocatorsAreAdmittedWithoutADeclaredPort() =>
-        Assert.Empty(Errors(Locator("mouth_start") + Locator("mouth_end")));
-
     [Theory]
-    [InlineData("power_in", "names no declared socket or tube mouth")]
-    [InlineData("powerin", "names no declared socket or tube mouth")]
-    [InlineData("in", "names no declared socket or tube mouth")]
-    [InlineData("mouth_middle", "names no tube mouth; the mouth_ prefix names mouth_start or mouth_end only")]
-    [InlineData("Supply", "names no declared socket or tube mouth")]
-    public void ALocatorThatNamesNoDeclaredSocketFailsTheBuild(string name, string reason) =>
-        Assert.Equal([$"BUNDLE011 Fixture.Metadata.ScenePath: Loc_Port_{name} {reason}"],
+    [InlineData("power_in")]
+    [InlineData("powerin")]
+    [InlineData("in")]
+    [InlineData("mouth_start")]
+    [InlineData("Supply")]
+    public void ALocatorThatNamesNoDeclaredPortFailsTheBuild(string name) =>
+        Assert.Equal([$"BUNDLE011 Fixture.Metadata.ScenePath: Loc_Port_{name} names no declared port"],
             Errors(Locator("PowerIn") + Locator(name), PowerIn(new(-.93f, 0f, 0f))));
 
     [Fact]

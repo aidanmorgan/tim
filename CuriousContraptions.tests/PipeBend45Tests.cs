@@ -46,7 +46,7 @@ public sealed class PipeBend45Tests(NativeSceneFixture godot)
     }
 
     [Fact]
-    public void PipeBend45Scene_ExtractsItsTorusArcStubsCollarsAndTwoMouthPortLocators()
+    public void PipeBend45Scene_ExtractsItsTorusArcStubsCollarsAndTwoMouthLocators()
     {
         var packedScene = WorkshopResources.LoadScene("res://elements/PipeBend45/pipe_bend_45.tscn");
         Assert.NotNull(packedScene);
@@ -57,19 +57,17 @@ public sealed class PipeBend45Tests(NativeSceneFixture godot)
 
             BendColliders.Assert(colliders, 45);
 
-            // 2 port locators: mouth_start and mouth_end
-            Assert.Equal(2, ports.Count);
-            Assert.True(ports.ContainsKey("mouth_start"));
-            Assert.True(ports.ContainsKey("mouth_end"));
+            // The two snap sockets, start and end; no port.
+            Assert.Empty(ports);
+            var sockets = TestBundle.SceneSockets(instance);
+            Assert.Equal(2, sockets.Count);
 
-            var start = ports["mouth_start"];
-            Assert.Equal("mouth_start", start.PortId);
+            var start = sockets[TubeMouths.Start];
             Assert.InRange(start.Position.X, -1.01f, -1.00f);
             Assert.InRange(start.Position.Y, 0.18f, 0.19f);
             Assert.True(MathF.Abs(start.Position.Z) < 0.001f);
 
-            var end = ports["mouth_end"];
-            Assert.Equal("mouth_end", end.PortId);
+            var end = sockets[TubeMouths.End];
             Assert.InRange(end.Position.X, 0.84f, 0.85f);
             Assert.InRange(end.Position.Y, -0.59f, -0.58f);
             Assert.True(MathF.Abs(end.Position.Z) < 0.001f);
@@ -333,7 +331,7 @@ internal static class BendColliders
     /// <summary>The bore is the mouths' 0.65 m through the stubs, the arc and inside each collar (centreline less tube).</summary>
     public static void AssertBore(IReadOnlyList<ExtractedCollider> colliders, CuriousContraptions.Bundle.BundleEntry entry)
     {
-        var bore = entry.TubeMouths.Select(m => m.BoreRadius).Distinct().Single();
+        var bore = TubeMouths.Bores(entry).Distinct().Single();
         Xunit.Assert.True(MathF.Abs(colliders[0].HalfExtents.X - bore) <= 1e-6f && MathF.Abs(colliders[1].HalfExtents.X - bore) <= 1e-6f &&
             MathF.Abs(colliders[2].HalfExtents.X - bore) <= 1e-6f, "the arc's and stubs' bores are the mouths'");
         foreach (var collar in colliders.Skip(3))

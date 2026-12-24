@@ -19,7 +19,7 @@ namespace CuriousContraptions.Tests;
 /// set. Every exemption is pinned below, so changing one fails this test until the pin changes in the same diff.
 /// Matching binary logs are mandatory for every local static-gate run.
 /// </summary>
-public sealed class CSharpStaticGateTests
+public sealed partial class CSharpStaticGateTests
 {
     // Vendored third-party source with its recorded vtable patches; exact membership and integrity remain pinned.
     private const string VendoredDirectory = "CuriousContraptions.FlatBuffers/";
@@ -35,7 +35,7 @@ public sealed class CSharpStaticGateTests
     // ----- pinned exemptions -------------------------------------------------------------------------------------
 
     /// <summary>Every catch-all that neither rethrows nor narrows by type, by file and containing method, with its
-    /// exact count. These are the CA1031 boundary methods of the root .editorconfig (49 sites in 47 methods). Each Workshop
+    /// exact count. These are the CA1031 boundary methods of the root .editorconfig (48 sites in 47 methods). Each Workshop
     /// async void handler X has one (its HandlerFailed boundary) and its XAsync body has the classifying one (Story 9R.0c).</summary>
     private static readonly Dictionary<string, int> CatchAllBoundaries = new(StringComparer.Ordinal)
     {
@@ -47,7 +47,7 @@ public sealed class CSharpStaticGateTests
         ["engine/MachineWorld.Gpu.cs:MachineWorld.DisposeWorkshop"] = 1,
         ["CuriousContraptions.Simulation/Program.cs:Program.RunLoop"] = 1,
         ["ui/Workshop.cs:Workshop._Ready"] = 1,
-        ["ui/Workshop.cs:Workshop.ReadyAsync"] = 2,
+        ["ui/Workshop.cs:Workshop.ReadyAsync"] = 1,
         ["ui/Workshop.cs:Workshop.Click"] = 1,
         ["ui/Workshop.cs:Workshop.PlaceAsync"] = 2,
         ["ui/Workshop.cs:Workshop.DeleteSelected"] = 1,
@@ -1360,9 +1360,8 @@ public sealed class CSharpStaticGateTests
         ["tools/runtime/RuntimeTypeScript.targets:RejectFlatBuffersShadow"] = "a59fa474ca9926c7f71e06320b992e9875f3567ab2d02739b96bd1ee79fcc329",
         ["tools/runtime/RuntimeTypeScript.targets:ValidateRuntimeOutputPaths"] = "d6f38d10a5d7fe1b768201f64b0ba8721009dfa7d5127085e8bc1288a5d379e9",
         ["tools/runtime/RuntimeTypeScript.targets:BuildRuntimeTypeScript"] = "eec799befe751f6610dfb1c8e5d05550562b43683388292b60bf4f9f85328871",
-        // ENGINE-CAPABILITY-INSTANCES D2: the C#-to-TypeScript enum generator, built (no compile settings) and run before tsc.
-        ["tools/runtime/RuntimeTypeScript.targets:BuildEnumMirror"] = "3612b6ff19d8e8f1d5d3c949c8a0ada0531b206792c994840bd8ba85673e31d2",
-        ["tools/runtime/RuntimeTypeScript.targets:GenerateMirroredEnums"] = "d0f858fd30cab771c36feaf99cb74480f74824505b1e2e6a69a81c8d1af4d45c",
+        // ENGINE-CAPABILITY-INSTANCES D2: the C#-to-TypeScript enum generator, a build-only project reference, run before tsc.
+        ["tools/runtime/RuntimeTypeScript.targets:GenerateMirroredEnums"] = "fa2c54f4998665270cd4e9f6b1b706daab668ca7cc816d1db79ecf44a33f4fe3",
         ["tools/runtime/RuntimeTypeScript.targets:ReconcileCompiledWireTypeScript"] = "9128ec75fbc42562399deb0f15a31859ca2ecbc5bc7a628a88216f8850487034",
         ["tools/runtime/FlatcCompiler.targets:DeriveWireDeclarations"] = "ca416f403c442ee67aa10d9e72bd6b9a29c71310f304300ae954160129566199",
         ["tools/runtime/FlatcCompiler.targets:ValidateWireAccessorOutput"] = "b2729fa445d102b097c1a4cdea27dadd0e46e720087937bcc2233b796717034b",
@@ -1379,6 +1378,7 @@ public sealed class CSharpStaticGateTests
         ["CuriousContraptions.web/CuriousContraptions.web.csproj:CopyWorkshopWorker"] = "a79e7cea3d9c83d7642e5b82656d7f08bb2c5d44a0ced5402ac1bf623f1c00dc",
         ["CuriousContraptions.web/CuriousContraptions.web.csproj:BuildWorkshopAnimation"] = "d1774dd011e62892eebfb5ac80cf83b6c9edc67afa35e69de9545270f6cf5f2a",
         ["CuriousContraptions.web/CuriousContraptions.web.csproj:CopyWorkshopAnimation"] = "e338b57574b2bc439c31ded9d4dc3b3dabd2881a01122ceadef0198dce43edbb",
+        ["CuriousContraptions.web/CuriousContraptions.web.csproj:MarkPublishedBuild"] = "a23746b2f1c14d912d969efe789e1bd5057dc620ef43669110f241f062bbe590",
         ["CuriousContraptions.web/CuriousContraptions.web.csproj:DeepClean"] = "274968494e58e10a4602963871d8ad2b716955c4601dbe50acf0d596cc220c86",
         // Story 9A.4: the element bundle is generated after every BundleElements build and before the export and publish
         // (no compile settings; the generator runs as a separate process). Story 9A.14 moved its output to
@@ -1544,6 +1544,18 @@ public sealed class CSharpStaticGateTests
     [InlineData("on:\n  push:\n    branches: ['**']\n  pull_request:\n")]
     public void CiKeepsTheSameRestoreAndBuilds(string fragment) =>
         Assert.Contains(fragment, Read(".github/workflows/pages.yml"), StringComparison.Ordinal);
+
+    // A pack without a file its catalogue names cannot start for any player, so it is refused between its publish and its upload.
+    [Fact]
+    public void ThePublishedPackIsCheckedBeforeItIsUploaded()
+    {
+        var workflow = Read(".github/workflows/pages.yml");
+        int At(string line) => Assert.Single(Regex.Matches(workflow, "^ +" + Regex.Escape(line) + "$", RegexOptions.Multiline)).Index;
+        var publish = At("run: dotnet publish CuriousContraptions.web -c Release --nologo -p:PlaytestDiagnostics=false");
+        var check = At("dotnet run --project tools/BundleElements --no-build -- --check-pack CuriousContraptions.web/AppBundle/godot.pck");
+        var upload = At("- uses: actions/upload-pages-artifact@v3");
+        Assert.True(publish < check && check < upload, $"publish at {publish}, check at {check}, upload at {upload}");
+    }
 
     // Only main deploys: the Pages artifact upload and the deploy job are both conditioned on it.
     [Fact]

@@ -349,7 +349,7 @@ public sealed class FiniteWorkResponseTests
         var payload = fixture.Cylinder(new(0f, 3f, 0f), .375f, .5f, 1f, new(0, 0, 0, 0), new(.5f, .5f, .5f, .5f), gravity: 0f);
         // The second occupant overlaps the region beside the payload, 10 mm clear of the cylinder's side (it started inside it at y 3.2).
         if (secondOccupant) fixture.Box(new(0f, 3.51f, 0f), new(.125f), .5f, new(0, 0, 0, 0), gravity: 0f);
-        var actuator = fixture.FiniteWork(frame, payload, 45f, stored, regionRadius: .625f, maximumWidth: 1.1f, containmentAllowance: 0f,
+        var actuator = fixture.FiniteWork(frame, payload, 45f, stored, regionHalfExtents: new(.625f, .55f, .625f), maximumWidth: 1.1f, containmentAllowance: 0f,
             targets: new(BodyTargetKind.AllDynamic, default));
         var world = fixture.Admit();
         var (candidate, _, _) = Release(world, frame, actuator);

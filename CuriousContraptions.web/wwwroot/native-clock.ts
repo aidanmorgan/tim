@@ -4,7 +4,12 @@ import { NativeClockProfile } from '../../tools/e2e/.wire/curious-contraptions/w
 // isolation: no browser identity pin. UA-CH identity, where available, is logged as evidence only.
 // Conservative error 84.1255us; declaration stays 100us. A small increment alone never qualifies.
 enum Phase { fresh, admitting, ready, retired }
-let phase: Phase = Phase.fresh, last = 0, qualifiedAt = 0, witnessDelta = 0, renewals = 0;
+// A verdict takes at most 4096 readings, well under a millisecond on a free device. On a busy one a check stops after a millisecond and
+// the next goes on, so that checking never holds the game up.
+const VERDICT_READS = 4096, CHECK_MILLISECONDS = 1, CHECK_INTERVAL_MILLISECONDS = 250;
+// A fine step is at most 7 microseconds. Half a microsecond stays clear of rounding in a reading.
+const FINE_STEP = 0.007, ROUNDING = 0.0005;
+let phase: Phase = Phase.fresh, last = 0, qualifiedAt = 0, checkedAt = 0, witnessDelta = 0, renewals = 0, pairs = 0, lastDelta = NaN;
 function reject(message: string): never {
     phase = Phase.retired;
     throw new Error('Unsupported native clock: ' + message);
@@ -17,22 +22,31 @@ function read() {
     last = value;
     return value;
 }
-function qualify(start: number): number {
+/**
+ * True when readings show the clock's fine step; false when this check was too short to tell. Every reading is a whole number of steps, so
+ * two gaps between readings that differ by a fine step show it as well as one fine gap does, however slowly a busy device reads.
+ * A clock that shows no fine step in all the readings of a verdict is too coarse.
+ */
+function qualify(start: number): boolean {
     let previous = start;
-    // Including the caller's anchor, at most 4096 native reads. Scheduling gaps do not
-    // prove coarse precision; only a fresh adjacent pair can qualify after any gap.
-    for (let i = 1; i < 4096; i++) {
+    while (pairs < VERDICT_READS && previous - start < CHECK_MILLISECONDS) {
         const current = read();
         const delta = current - previous;
-        if (delta > 0 && delta <= 0.007) {
-            qualifiedAt = current;
-            witnessDelta = delta;
+        const step = delta <= FINE_STEP ? delta : Math.abs(delta - lastDelta);
+        lastDelta = delta;
+        if (step > ROUNDING && step <= FINE_STEP) {
+            qualifiedAt = checkedAt = current;
+            witnessDelta = step;
             renewals++;
-            return current;
+            pairs = 0;
+            return true;
         }
+        pairs++;
         previous = current;
     }
-    reject('no witness within the finite sampling limit.');
+    checkedAt = last;
+    if (pairs >= VERDICT_READS) reject('its steps are too coarse.');
+    return false;
 }
 async function describeSource() {
     // Evidence only; a browser without UA-CH (Safari, Firefox) or one that refuses the lookup proceeds straight to the witness.
@@ -49,14 +63,17 @@ export async function admitNativeClock() {
     phase = Phase.admitting; // Reserve this generation before the asynchronous evidence lookup.
     try {
         console.info('Native clock source: ' + await describeSource());
-        qualify(read());
+        // A busy device is given a turn and tried again, without limit: slowness is not a fault.
+        while (!qualify(read())) await new Promise(resolve => setTimeout(resolve));
         phase = Phase.ready;
     } catch (error) { phase = Phase.retired; throw error; }
 }
 export function nativeNow() {
     if (phase !== Phase.ready) throw new Error('Native clock has not qualified.');
     const current = read();
-    return current - qualifiedAt > 250 ? qualify(current) : current;
+    if (current - checkedAt <= CHECK_INTERVAL_MILLISECONDS) return current;
+    qualify(current); // too busy to tell: the earlier qualification stands, and the next check goes on
+    return last;
 }
 export function nativeClockEvidence() {
     return [NativeClockProfile.IsolatedWitnessedPerformanceNow, globalThis.isSecureContext ? 1 : 0, globalThis.crossOriginIsolated ? 1 : 0,

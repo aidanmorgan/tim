@@ -37,7 +37,7 @@ Closest delivered shape: the Wall, a static part of plain boxes; no delivered pa
 | `Visual/Column` | Opaque cyan core inside the tube | decorative: enclosed, moved by a binding | presentation binding |
 | `Visual/PrimeRing` | Gold `#f7cb52` ring round the `Branch` socket, flush on the bridge top | decorative: printed flat | nothing |
 | `Visual/EndBands` | Navy `#293954` bands at both leg ends, flush | decorative: printed flat | nothing |
-| `Loc_Port_mouth_start`, `Loc_Port_mouth_end`, `Loc_Port_mouth_branch` | Locators (two immersed-port locators, one socket) | none | nothing |
+| `Loc_Immersed_start`, `Loc_Immersed_end`, `Loc_Socket_branch` | Locators (two immersed-port locators, one socket) | none | nothing |
 
 Icon: an inverted U with one long leg and a gold ring on top. It differs from the Wick (thin, ochre, no ring) by thickness and the ring.
 
@@ -63,7 +63,7 @@ Map families (navigation only, D14): EnvironmentState, FiniteLedger, FluidAdvect
 | W1 static body and colliders | present | body |
 | W22 authored state | present | pose |
 | W4 fluid port contract | present, untested | fitting, immersed ports and socket |
-| W3 snap sockets | narrower: socket count, package-local ids, capture distance 0.20 m and angle 20°, and outlets that are not joinable are `ENGINE-CAPABILITY-INSTANCES`; compiling joins to edges is `ENGINE-LIQUID`; the port record is `ENGINE-GAS-NETWORK` | 1 socket (`Branch`), 2 immersed ports, 0 outlets |
+| W3 snap sockets | narrower: socket count, package-local ids, capture distance 0.20 m and angle 20°, and outlets that are not joinable are delivered (`ENGINE-CAPABILITY-INSTANCES` C3; `SnapSocketTests`); compiling joins to edges is `ENGINE-LIQUID`; the port record is `ENGINE-GAS-NETWORK` | 1 socket (`Branch`), 2 immersed ports, 0 outlets |
 | W7 fittings, apertures, flow; W8 free end and stream | missing | `ENGINE-LIQUID` |
 | Immersed mouth resolved by the innermost interior (L5, A1) | missing | `ENGINE-LIQUID`; the point query is `ENGINE-SPATIAL-QUERIES` |
 | Crested fitting: prime inventory, crest rule, break on a dry intake (L3, L7 with A9) | missing | `ENGINE-LIQUID` |

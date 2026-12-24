@@ -20,7 +20,7 @@
 
 "Programmable" means preset admission, not a controller (S646): the author picks three named presets in Build, and the ball is then an ordinary ball with those values. It has no program, port, sensor or update of any kind, and nothing can be edited during Run.
 
-Follow the Tennis ball (`elements/TennisBall/TennisBallElementDeclaration.cs:9`): the package implements `ITargetClassElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:15`, which extends `IMechanicalElement`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`), `IParameterizedGeometryElement` (`SceneGeometry.cs:29`), `IParameterizedMaterialElement` (`CuriousContraptions.Abstractions/MaterialParameterBinding.cs:10`), `IAmbientLoadElement` (`MechanicalContracts.cs:135`) and `IAirflowReceiverElement` (`MechanicalContracts.cs:50`). `KinematicMode.Dynamic`, `SupportedDomains = Mechanical`, carries the `capture-payload` target class (as `TennisBallElementDeclaration.cs:45`), footprint one body, one moving.
+Follow the Tennis ball (`elements/TennisBall/TennisBallElementDeclaration.cs:9`): the package implements `ITargetClassElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:15`, which extends `IMechanicalElement`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`), `IParameterizedGeometryElement` (`SceneGeometry.cs:29`), `IParameterizedMaterialElement` (`CuriousContraptions.Abstractions/MaterialParameterBinding.cs:10`), `IAmbientLoadElement` (`MechanicalContracts.cs:135`) and `IAirflowReceiverElement` (`MechanicalContracts.cs:50`). `KinematicMode.Dynamic`, `SupportedDomains = Mechanical`, carries the `capture-payload` target class (as `TennisBallElementDeclaration.cs:44`), footprint one body, one moving.
 
 ### Parameters
 
@@ -30,7 +30,7 @@ Follow the Tennis ball (`elements/TennisBall/TennisBallElementDeclaration.cs:9`)
 | `mass` | Choice | `Light`, `Standard`, `Heavy` | `Standard` | Reject, Build only |
 | `surface` | Choice | `Lively`, `Standard`, `Dead` | `Standard` | Reject, Build only |
 
-A Choice must use the Reject policy (`CuriousContraptions.Bundle/BundleValidator.cs:504`). There is no Real parameter, so there is no numeric field.
+A Choice must use the Reject policy (`CuriousContraptions.Bundle/BundleValidator.cs:595`). There is no Real parameter, so there is no numeric field.
 
 Each option carries the declared values it writes (all **starting values**, taken from delivered balls so lessons transfer):
 
@@ -50,8 +50,8 @@ Each option carries the declared values it writes (all **starting values**, take
 | Sphere collider (index 0, hidden) | radius r | `size` (three half-extent bindings, as `TennisBallElementDeclaration.cs:33`–`:38`) |
 | Band collider (index 1, hidden) | torus, centreline radius r, tube radius r ÷ 32, full sweep | `size` (two bindings); this part's own proportional band rule (tube = r ÷ 32) |
 | Mass | m | `mass` |
-| Principal moments | 0.4 m r² on each axis | `PrincipalMomentOperation.ScaledMassLengthSquared` with the mass and radius operands, as `TennisBallElementDeclaration.cs:48`–`:53` |
-| Restitution | by option | `surface` (a material binding, as `TennisBallElementDeclaration.cs:39`–`:40`) |
+| Principal moments | 0.4 m r² on each axis | `PrincipalMomentOperation.ScaledMassLengthSquared` with the mass and radius operands, as `TennisBallElementDeclaration.cs:47`–`:52` |
+| Restitution | by option | `surface` (a material binding, as `TennisBallElementDeclaration.cs:38`–`:39`) |
 | Rolling resistance | by option | `surface` (a second material binding: `MaterialComponent.RollingResistance` exists, `MaterialParameterBinding.cs:5`, but no delivered package binds it) |
 | Friction, bounce threshold | 0.3, 0.1 m/s | fixed |
 | Gravity | (0, −9.81, 0) m/s² | fixed |
@@ -105,13 +105,13 @@ Map row families: ContactImpulse, EnvironmentState, FiniteLedger, FiniteWorkActu
 
 | Capability | Status | Evidence |
 | --- | --- | --- |
-| Dynamic sphere whose radius, mass, inertia and restitution are bound to declared parameters | present (for Real parameters) | `TennisBallElementDeclaration.cs:33`–`:53`; `TennisBallTests.IndependentMassAndRadiusCompileCorrectInertiaAndPersist` † (`CuriousContraptions.tests/TennisBallTests.cs:29`) |
+| Dynamic sphere whose radius, mass, inertia and restitution are bound to declared parameters | present (for Real parameters) | `TennisBallElementDeclaration.cs:33`–`:52`; `TennisBallTests.IndependentMassAndRadiusCompileCorrectInertiaAndPersist` † (`CuriousContraptions.tests/TennisBallTests.cs:29`) |
 | A parameter outside its declaration refused at construction, save and wire | present | `TennisBallTests.InvalidConfigurationCannotEnterConstruction` † (`TennisBallTests.cs:189`) |
 | A Choice parameter with closed options; an index out of range or fractional refused | present | `CuriousContraptions.Abstractions/ParameterDescriptor.cs:52`; `FanAdmissionTests.PackageScalarEndpointsAndClosedModeAreAdmittedAtomically` † (`CuriousContraptions.tests/FanAdmissionTests.cs:269`, rows `supply` 3 and 0.5) |
 | Bounce, rest, capture, Run, Reset, save and load of a ball | present | `TennisBallTests.TennisReboundsAboveMatchedHeavierBallsAndSettlesOnTheBench` † (`:84`); `PayloadInstanceTests.BothKindsFallAgainAfterExactResetAndReload` † (`CuriousContraptions.tests/PayloadInstanceTests.cs:276`) |
 | A torus collider bound to a parameter on a dynamic ball | present, untested | `GeometryComponent.Radius` (`SceneGeometry.cs:24`) is bound on the Weight's ring colliders (`elements/Weight/WeightElementDeclaration.cs:65`–`:70`); this part's band is the first radius-bound torus on a ball, and this slice adds its test |
 | A rolling-resistance material binding | present, untested | `MaterialComponent.RollingResistance` (`MaterialParameterBinding.cs:5`); the Tennis ball binds restitution only, and no package binds this component |
-| **A Choice option carries the bound value**: any binding that today takes a Real parameter (collider component, material component, mass, principal-moment operand, presentation parameter binding) taking instead a Choice with one declared f32 value per option | missing | every such binding requires a Real today (`BundleValidator.cs:425`, `:567`, `:1038`–`:1042`); a Choice only selects an airflow input or sensor participation. Owner: `ENGINE-PARAMETER-BOUND-FRAMES`, its Choice clause (owner decision 3a and coordinator decision 16; Batch O G5; clause text in the Batch L summary) |
+| **A Choice option carries the bound value**: any binding that today takes a Real parameter (collider component, material component, mass, principal-moment operand, presentation parameter binding) taking instead a Choice with one declared f32 value per option | missing | every such binding requires a Real today (collider components `BundleValidator.cs:480`; material components `CuriousContraptions.Bundle/BundleMaterial.cs:36`–`:37`; mechanical values `BundleValidator.cs:1012`; the rule `:1017`–`:1021`); a Choice only selects an airflow input or sensor participation. Owner: `ENGINE-PARAMETER-BOUND-FRAMES`, its Choice clause (owner decision 3a and coordinator decision 16; Batch O G5; clause text in the Batch L summary) |
 | **Declared excluded combinations of Choice options**, refused atomically at edit, placement, save and load | missing | no cross-parameter rule exists. Owner: proposed `ENGINE-PARAMETER-COMBINATIONS` (`engine-parameter-combinations`), text in the Batch L summary |
 | Coverage admits a named-identity package | narrower | owner: this identity's slice ([coverage reader](EL-223-passive-impact-scoop.md#el-223-coverage-reader); section 7) |
 

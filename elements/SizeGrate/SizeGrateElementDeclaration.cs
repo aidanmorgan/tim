@@ -46,8 +46,6 @@ public sealed class SizeGrateElementDeclaration : IMechanicalElement, ISceneGeom
         new(".", new(0.3f, 0.3f, 0f, 0.1f))
     ];
 
-    public IReadOnlyList<TubeMouthParameterBinding> TubeMouthBindings => [];
-
     /// <summary>Tines (colliders 0 to 3) keep their 0.12 m section and move apart with the opening; the head rail (4) spans them.</summary>
     public IReadOnlyList<ColliderParameterBinding> ColliderBindings =>
     [

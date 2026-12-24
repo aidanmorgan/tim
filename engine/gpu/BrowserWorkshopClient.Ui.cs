@@ -110,12 +110,12 @@ public sealed partial class BrowserWorkshopClient
         }
         _goalSample = sample;
     }
-    public bool TryUiFrame(ulong frame, WorkshopPresentationSample physical, WorkshopUiTarget target, out AnimationOpacity opacity)
+    public bool TryUiFrame(WorkshopPresentationSample physical, WorkshopUiTarget target, out AnimationOpacity opacity)
     {
         ObjectDisposedException.ThrowIf(_disposed, this); ThrowIfTransportFailed(); PumpDeclaredVisibility(); PumpUi();
         opacity = default;
         var declaration = _core.UiCurves.CurveFor(target); declaration.Validate();
-        if (!AdmitPresentationFrame(frame)) return false;
+        if (!_frameAdmitted) return false;
         return declaration.Feedback switch
         {
             WorkshopUiFeedback.Control => TryUiControlSample(target, out opacity),

@@ -234,21 +234,29 @@ export function awaitRequest(clock: ClockRing, seen: number) {
     Atomics.wait(clock.words, Doorbell, seen);
 }
 
+// Slow or missing answers in a row before a turn of the event loop. A master that has slept answers its first request late, so an
+// exchange that follows a turn is often slow and those that follow at once are not.
+const ExchangesBetweenTurns = 4;
 /**
  * Simulation startup: runs derivation exchanges until `host.qualified()` (WorkshopClockDerivation.Qualify through the
  * host). Every missed attempt costs a full timeout of real waiting: an exchange that timed out leaves its request in the
  * slot, and the next attempt waits for the master to serve that stale request (or times out again) instead of counting
- * a miss at once, so the attempt budget measures time (Story 9.4b final round, edge-case E1).
+ * a miss at once. A master that answers late or slowly has no limit. After every few such answers in a row
+ * `host.turn()` gives the event loop a turn, so a master that failed is heard and `host.retired()` ends the loop.
+ * `host.qualify` returns whether the exchange was narrow.
  */
-export function qualifyDerivation(clock: ClockRing, now: () => number, timeoutMilliseconds: number, host: { qualified(): boolean; qualify(exchange: ClockExchange): void; missed(): void }) {
+export async function qualifyDerivation(clock: ClockRing, now: () => number, timeoutMilliseconds: number, host: { qualified(): boolean; qualify(exchange: ClockExchange): boolean; missed(): void; turn(): Promise<void>; retired(): boolean }) {
     const state = stateIndex(WorkshopRuntimeRole.Simulation);
-    while (!host.qualified()) {
+    let slow = 0;
+    while (!host.retired() && !host.qualified()) {
+        let exchange: ClockExchange | null = null;
         if (Atomics.load(clock.words, state) === ClockSlotState.Requested) {
-            if (Atomics.wait(clock.words, state, ClockSlotState.Requested, timeoutMilliseconds) === 'timed-out') host.missed();
-            continue; // served late: the next exchange consumes that answer unread and posts its own
-        }
-        const exchange = deriveExchange(clock, now, timeoutMilliseconds);
-        if (exchange) host.qualify(exchange); else host.missed();
+            // Served late: the next exchange consumes that answer unread and posts its own.
+            if (Atomics.wait(clock.words, state, ClockSlotState.Requested, timeoutMilliseconds) !== 'timed-out') continue;
+        } else exchange = deriveExchange(clock, now, timeoutMilliseconds);
+        if (exchange === null) host.missed();
+        slow = exchange !== null && host.qualify(exchange) ? 0 : slow + 1;
+        if (slow === ExchangesBetweenTurns) { slow = 0; await host.turn(); }
     }
 }
 

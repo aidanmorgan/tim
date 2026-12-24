@@ -37,7 +37,7 @@ Closest delivered shape: the Receiver's open five-box vessel; closest planned sh
 | `Visual/Pipe` | Tube 0.20 long, outer radius 0.14, cream `#fff8e9`, under the centre | solid; the Tube collider (true hollow) | body pose |
 | `Visual/Water` | Sheet 1.25 × 0.08 × 1.25, cyan `#66b8c9` at alpha 0.16 | decorative: enclosed, moved by a binding | presentation binding |
 | `Visual/Drain` | Navy `#293954` ring on the tray floor at the centre, flush | decorative: printed flat | nothing |
-| `Loc_Port_mouth_end` | Socket locator, bore 0.10 | none | nothing |
+| `Loc_Socket_end` | Socket locator, bore 0.10 | none | nothing |
 
 Icon: a wide flat tray with a short pipe under its centre. It differs from the Catch basin (deeper, no pipe) and the Liquid funnel (a cone) by its flat, wide outline.
 
@@ -62,7 +62,7 @@ Map families (navigation only, D14): FiniteLedger, FluidAdvection, GeometryQuery
 | W1 static body and colliders; W2 Tube collider | present | tray and pipe |
 | W22 authored state | present | pose |
 | W4 fluid port contract | present, untested | store and mouth |
-| W3 sockets and joins | narrower: socket count, package-local ids, capture distance 0.20 m and angle 20°, and outlets that are not joinable are `ENGINE-CAPABILITY-INSTANCES`; compiling joins to edges is `ENGINE-LIQUID`; the port record is `ENGINE-GAS-NETWORK` | 1 socket (`End`), 0 immersed ports, 0 outlets |
+| W3 sockets and joins | narrower: the socket declarations (count, package-local ids, capture distance 0.20 m and angle 20°, outlets that never snap) are delivered (`SnapSocketTests`); compiling joins to edges is `ENGINE-LIQUID`; the port record is `ENGINE-GAS-NETWORK` | 1 socket (`End`), 0 immersed ports, 0 outlets |
 | W6 store; W7 joins and flow | missing | `ENGINE-LIQUID` |
 | W8 sample-path credit inside a declared interior; a sample that meets another collider first is spilled | missing | `ENGINE-LIQUID`; path candidates from `ENGINE-SPATIAL-QUERIES` |
 | W9 pending overflow and ledger; W12 fill-fraction driver | missing | `ENGINE-LIQUID` |

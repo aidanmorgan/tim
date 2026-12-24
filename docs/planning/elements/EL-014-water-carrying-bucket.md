@@ -19,7 +19,7 @@ Brought to build-ready detail on 22 November 2026 against checkout `8d1d68aa`. T
 
 ## Declaration
 
-Closest delivered shapes: the Weight for a dynamic rope load with a tie (`elements/Weight/WeightElementDeclaration.cs:43`) and the Balloon for a body whose mass includes an inventory (`elements/Balloon/BalloonElementDeclaration.cs:64`).
+Closest delivered shapes: the Weight for a dynamic rope load with a tie (`elements/Weight/WeightElementDeclaration.cs:43`) and the Balloon for a body whose mass includes an inventory (`elements/Balloon/BalloonElementDeclaration.cs:63`).
 
 - **Interfaces.** `ISceneGeometryElement`, `IMechanicalElement`, the liquid store declaration of `ENGINE-LIQUID` (W4, W6).
 - **Body.** One dynamic body. Origin at the centre of the outer box.

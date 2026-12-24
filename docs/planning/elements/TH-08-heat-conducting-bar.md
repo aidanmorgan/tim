@@ -73,7 +73,7 @@ Rows C2 and C3 are the Conductors rows that TH-09 and TH-10 cite.
 | --- | --- | --- | --- | --- |
 | TH-04 R1 | Static box colliders from package art, visible = solid | present | as TH-04 | as TH-04 |
 | TH-04 R6 | Parameter defaults and bounds enforced | present | as TH-04 | as TH-04 |
-| C2 | A Real parameter drives an art scale; the value survives Reset, save and load | present | `ColliderParameterBinding` and `IParameterizedGeometryElement`, `CuriousContraptions.Abstractions/SceneGeometry.cs:27-33` | `WorkshopWallTests.RealSimulationResetAndSaveLoadRestoreGenericWallAndItsContact` (`CuriousContraptions.tests/WorkshopWallTests.cs:121`) |
+| C2 | A Real parameter drives an art scale; the value survives Reset, save and load | present | `ColliderParameterBinding` and `IParameterizedGeometryElement`, `CuriousContraptions.Abstractions/SceneGeometry.cs:27-32` | `WorkshopWallTests.RealSimulationResetAndSaveLoadRestoreGenericWallAndItsContact` (`CuriousContraptions.tests/WorkshopWallTests.cs:121`) |
 | C3 | An internal thermal link declared as a slab (conductivity, area, length; each fixed or a declared Real parameter) | **missing** | none | none; owner ENGINE-THERMAL |
 | TH-04 R9, R11 | Thermal nodes; ambient exchange | **missing** | as TH-04 | none; owner ENGINE-THERMAL |
 | TH-04 R10 | Touch-based contact links. Static-on-static pairs this part uses: an end on the Heating plate's disc; an end on the Solar absorber's rail; an end on an Insulating panel; an end on a second bar's end. Pairs with a moving member: an end on a TH-37 target, a TH-26 block or a TH-29 pack | **missing** | as TH-04 | none; owner ENGINE-THERMAL |

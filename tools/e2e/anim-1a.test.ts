@@ -12,7 +12,7 @@ import { reportsNaN } from '../workshop-console.ts';
 // ANIM-1c moved the Receiver halo onto the declared Capture cosmetic path: target 3·2^32 + receiver body (First principles
 // authors ball 1, receiver 2), ColourBlend (property 5) ramping over the declared 0.5 s SmoothStep curve to the f32 value 1.
 const RECEIVER_HALO_TARGET = '12884901890';
-const GOAL_TARGET = '18446744073709551615';
+const GOAL_TARGET = '2';
 const COLOUR_BLEND = 5;
 const OPACITY = 3;
 
@@ -107,7 +107,7 @@ describe('ANIM-1a: Dedicated 60 Hz WebAssembly Animation Worker Pipeline & Core 
         assert.equal(haloSample.property, COLOUR_BLEND, 'Sample property must be AnimationProperty.ColourBlend (5)');
         assert.equal(haloSample.value, 1, 'Sample value must reach full blend (f32 1)');
 
-        // Verify Goal solved animation sample (declared UI target ulong.MaxValue)
+        // Verify Goal solved animation sample (fixed UI target AnimationTargets.Goal)
         const goalSample = await driver.readLastAnimationSample(GOAL_TARGET);
         assert.ok(goalSample !== null, 'Goal solved animation sample must be received');
         assert.equal(goalSample.property, OPACITY, 'Goal sample property must be AnimationProperty.Opacity (3)');

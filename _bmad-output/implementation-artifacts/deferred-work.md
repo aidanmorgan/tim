@@ -976,10 +976,47 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
     - `EL-192:139` says residence scans every dynamic body; it uses spatial queries in `WorkshopPhysicsEngine.Sensors.cs`.
     - The performance-gap rows in CAT-015, CAT-052 and CAT-063 name row-scan loops that are gone.
     - EL-070 to EL-074 call the parity test's `materials.Single` line a "placement switch".
-    - `WorkshopPhysicsEngine.cs` citations past the end of the file in CAT-016, CAT-023, CAT-063 and CAT-065, and `CAT-002:49`.
+    - `WorkshopPhysicsEngine.cs` citations past the end of the file in CAT-023, CAT-063 and CAT-065, and `CAT-002:49`.
     - Obsolete premises in the readiness summaries batch-a, batch-b, batch-c, batch-e, batch-k and batch-o, in `spec-engine-goal-evaluation` lines 87, 154 and 230, in `spec-family-ball-presets` lines 140 and 141, and in `spec-9r-10` line 117.
     - Drift in files C1 did not change, for example `EL-062:51`'s `MechanicalContractValues.cs:89`/`:104`, `EL-157:64` and `EL-123:99`.
+  - **Found by C3's reviews, older than C3** (citations that miss their subject at 327abf11; C3 did not edit these lines):
+    - EL-082, EL-083, EL-084, EL-086, EL-087 and EL-088 cite `BundleValidator.cs:616`–`:619`.
+    - EL-077, EL-084, EL-098 and EL-191 cite the Wall's material at `WallElementDeclaration.cs:51`; it is at `:47`.
+    - EL-118, EL-119, EL-190 and GAP-04 cite the Ramp's material at `RampElementDeclaration.cs:56`; it is at `:52`.
+    - CAT-048, EL-060, EL-069, EL-070, EL-071, EL-072 and EL-242 cite `MaterialProperties` at `ColliderDescriptor.cs:21`; it is at `:23`.
+    - `EL-099:60` and `:116`, `EL-114:68`, `EL-117:65`, `EL-193:54` and `CAT-058:175`.
+    - `delivery-batches.md:379`.
+    - `EL-241:24` cites `PoweredGateElementDeclaration.cs:94`, past the end of the file, for a 20 W rating the declaration does not state.
+    - `epics.md:4785` cites `SceneGeometryExtractor.cs:103` for a defect list whose subject has gone.
+  - **Found when C3 merged main `e1de3ceb`, older than both slices** (citations into files ENGINE-SUPPLY-SHAFT-SOURCE moved, which already missed their subject at 9014464e and are left as they were):
+    - `WorkshopPhysicsCompiler.cs`: CAT-023:56, CAT-063:98, EL-066:113, EL-068:110, EL-082:88 and :108, EL-083:76 and :94, EL-084:75, EL-086:90 and :111, EL-087:84 and :105, EL-109:40, EL-111:97, EL-117:66, EL-167:25, EL-168:25, EL-170:76, EL-171:25, EL-215:73 and `vertical-delivery.md:189`.
+    - `SupplyBundleValidation.cs`: EL-018:43, EL-030:90, EL-167:38, :78, :79 and :145, RAD-09:35 and :64, RAD-15:69, :70 and :72, and TH-30:43.
+    - `WorkshopPhysicsEngine.cs`: EL-067:41, EL-192:68 and :139, RAD-22:70 and `architecture.md:95`.
+    - The story records in `epics.md` cite many moved lines; they are planning inputs, re-read when their story is planned.
   - **Dated records stay as written.** The readiness batch summaries declare themselves dated, so their text is not rewritten (run log E40). A current pointer goes only into a record's existing "Current pointers" note, if it has one.
 - **rationale:** new work queued by the coordinator on 24 December 2026, under owner delegation. It is not a deferred review finding, and C1 does not own it.
 - **destination:** a docs cleanup slice that corrects each claim against current code.
+- **status:** open.
+
+### A wider clock exchange for slow computers (live-load-repair blind review C2, 24 December 2026)
+
+- **source_spec:** `_bmad-output/implementation-artifacts/spec-live-load-repair.md` (C2; run log E5).
+- **summary:** Measure a wider exchange, up to 63.2 µs, on a slow computer: about 95 of 1,400 µs left would be used, and slower computers could start. Today a device that never completes an exchange within `WorkshopClockDerivation.MaximumBracketNanoseconds` (31.6 µs) waits at "Starting the workshop".
+- **rationale:** the bound feeds the declared timestamp uncertainty, which counts six times in the 2 ms mapping limit, so it needs its own measurement and its own change.
+- **destination:** its own later clock slice. Owner: startup lane, after the live fixes.
+- **status:** open.
+
+### While a connected part is dragged, its belt should follow the preview (drag clock hotfix, 24 December 2026)
+
+- **source_spec:** `_bmad-output/implementation-artifacts/spec-drag-clock-hotfix.md` (known limits; run log E6).
+- **summary:** a wish for play. While a player drags a Motor or a Conveyor, the part follows the pointer and its belt stays at the installed place until the drop is committed.
+- **evidence:** the preview is the installed part's own node, moved by the pointer in `Workshop` (`ui/Workshop.cs`, `_selected.Position = ClampPlacement(...)`). The belt is drawn from `MachineWorld.MechanicalFrames`, whose geometry is computed from the committed physics state, so no preview position reaches it. Supply cables do follow, because they are drawn between the parts' nodes.
+- **destination:** a later slice for editing comfort; the coordinator chooses it.
+- **status:** open.
+
+### Part animation, hint and goal channels keep only their newest sample (drag clock hotfix, 24 December 2026)
+
+- **source_spec:** `_bmad-output/implementation-artifacts/spec-drag-clock-hotfix.md` (known limits).
+- **summary:** a sample that is ahead of the drawn frame can be replaced before its time is shown, as happened to the belt. That is safe while animation does not run faster than presentation, and no control in `ui/` changes these rates.
+- **destination:** the slice that adds a control for either rate; it gives these channels the belt's queue.
 - **status:** open.

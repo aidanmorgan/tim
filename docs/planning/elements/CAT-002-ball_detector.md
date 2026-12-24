@@ -19,13 +19,13 @@ Delivered declaration: `elements/BallDetector/BallDetectorElementDeclaration.cs`
 
 | Item | Value and source |
 | --- | --- |
-| Interfaces | `IMechanicalElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:7`), `ISignalElement` (`CuriousContraptions.Abstractions.Signal/SignalContracts.cs:8`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`). Declared at `BallDetectorElementDeclaration.cs:14`. Domains: Mechanical and Signal (`:51`). |
+| Interfaces | `IMechanicalElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:7`), `ISignalElement` (`CuriousContraptions.Abstractions.Signal/SignalContracts.cs:8`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`), `ISnapSocketElement` (`SceneGeometry.cs:73`). Declared at `BallDetectorElementDeclaration.cs:14`. Domains: Mechanical and Signal (`:51`). |
 | Body | One static body (`KinematicMode.Static`, `:52`; footprint 1 body, 0 moving, 0 constraints, `:35`). Mass 0, moments 0 (`:54`–`60`). It carries no target class. |
 | Colliders | Four, on that body, as hidden `col_` nodes. `col_collar`: Tube along local X, outer radius 0.82 m, wall thickness 0.17 m (bore radius 0.65 m), length 0.56 m, centred at the origin (`ball_detector.tscn:20`–`28`, `:99`–`103`). `col_housing`: box, half extents (0.25, 0.12, 0.25) m at (0, 0.93, 0) (`:48`–`49`, `:105`–`109`). `col_socket`: sphere, radius 0.07 m at (0, 1.12, 0) (`:51`–`52`, `:111`–`115`). `col_indicator`: sphere, radius 0.075 m at (0, 0, 0.86) (`:54`–`55`, `:117`–`121`). |
 | Material (f32) | restitution 0.15, friction 0.3, rolling resistance 0, bounce threshold 0.1 m/s (`:46`). Pair restitution is the product of the two materials, so a ball leaves the collar at 0.15 of its own restitution. |
 | Parameters | none (`:32`); the editor shows no panel. The aperture is the collar's bore. |
 | Port | One: `ActivationOut`, domain Signal, direction Output, role `ActivationOut`, signal kind Pulse, at (0, 1.12, 0), facing +Y (`:38`). No electrical port. |
-| Tube mouths | Two scene locators, not signal ports: `Loc_Port_mouth_start` at (−0.28, 0, 0) facing −X and `Loc_Port_mouth_end` at (0.28, 0, 0) facing +X, each with `bore_radius` 0.65 m (`ball_detector.tscn:91`–`97`). They snap to the tube family's mouths. |
+| Tube mouths | Two scene locators, not signal ports: `Loc_Socket_start` at (−0.28, 0, 0) facing −X and `Loc_Socket_end` at (0.28, 0, 0) facing +X, each with `bore_radius` 0.65 m (`ball_detector.tscn:91`–`97`). They snap to the tube family's mouths. |
 | Signal node | One: `SignalPassageDescriptor` (record at `CuriousContraptions.Abstractions/SignalContractValues.cs:54`), id `signal`, frame body 0, local position (0, 0, 0), identity rotation, aperture radius 0.65 m, rearm clearance 0.02 m (`:70`). Bound to `ActivationOut` as the node's output terminal (`:72`–`75`). No signal edges (`:71`). |
 | Stores, joints, anchors | none (`:65`). |
 | Events | `Passage` on node `signal` (`:49`), one per counted crossing. |
@@ -87,7 +87,7 @@ Physics reads no art node. The bindings read committed `Passage` records and wri
 
 **Engine gaps recorded (opened and confirmed; owners in the engine programme, owner decision 3a).** The host-side `PassageSensorTracker`, which tested every sensor against every dynamic participant at every substep and allocated on every tick, is deleted by `ENGINE-SENSOR-VOLUMES`. Passage now runs inside the physics tick (`WorkshopPhysicsEngine.EvaluatePassage`): at each substep head the candidates are the bodies the spatial index's box query finds in the aperture's approach box, not every dynamic body, and the crossing is tested on each substep's frame-local segment. A passage frame may be static or dynamic, and a declared minimum crossing speed, measured relative to the frame, gates the count (the Ball detector's is 0). Still open: the pair state is managed state in per-tick scratch; `ENGINE-TICK-ALLOCATION` keeps it in reusable flat tables with no allocation in the tick.
 
-**Engine search.** No engine code names the package, its id or its class (audit of 22 November 2026). One refactor is owed by a shared contract the part uses, not by the part: its two mouths are the tube family's fixed `TubeEnd { Start, End }` recipe with engine snap constants (audit E5); `ENGINE-CAPABILITY-INSTANCES` makes them a declared list of snap sockets.
+**Engine search.** No engine code names the package, its id or its class (audit of 22 November 2026). The shared-contract refactor recorded here (audit E5) is done: `ENGINE-CAPABILITY-INSTANCES` sub-slice C3 made the part's two mouths declared snap sockets `start` and `end`, each with its own capture distance and angle (`SnapSocketDescriptor`).
 
 ## 4. Legacy harvest
 

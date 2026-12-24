@@ -787,7 +787,7 @@ public static class NativeTwoDriveScenario
         var entry = template with
         {
             Metadata = template.Metadata with { Id = "native_two_drives", PaletteOrder = entries.Max(e => e.Metadata.PaletteOrder) + 1 },
-            Footprint = new(3, 2, 2, 0), Colliders = [shape], ColliderBindings = [], TubeMouths = [], TubeMouthBindings = [],
+            Footprint = new(3, 2, 2, 0), Colliders = [shape], ColliderBindings = [], SnapSockets = null,
             Mechanical = template.Mechanical! with { Sliders = sliders, MovingBodyColliders = [[shape], [shape]] },
             Electrical = template.Electrical! with
             {

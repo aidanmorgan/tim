@@ -39,8 +39,6 @@ public sealed class CradleElementDeclaration : IMechanicalElement, ISceneGeometr
         new(".", new(0.1f, 0.5f, 0f, 0.1f))
     ];
 
-    public IReadOnlyList<TubeMouthParameterBinding> TubeMouthBindings => [];
-
     /// <summary>The outlet panel (collider 4) keeps its −Z end inside the side wall and draws back from the +Z one as the doorway opens.
     /// Fully open, what is left of it lies inside the side wall.</summary>
     public IReadOnlyList<ColliderParameterBinding> ColliderBindings =>

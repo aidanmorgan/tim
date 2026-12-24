@@ -81,7 +81,7 @@ public sealed class BalloonArtTests(NativeSceneFixture godot)
                         session.Output(session.Declared(balloon.Id, sample.Binding) with { To = BitConverter.UInt32BitsToSingle(sample.Value.CanonicalBits) },
                             AnimationOutputKind.Sample, ++ordinal);
                 session.Frame();
-                Assert.True(session.Client.TryDeclaredFrame(session.FrameNumber, default, balloon.Id, out var declared),
+                Assert.True(session.Client.TryDeclaredFrame(default, balloon.Id, out var declared),
                     $"radius {radius}, {state}: the client admitted no declared sample of the Balloon");
                 foreach (var property in declared) part.ApplyDeclaredProperty(property.Binding, property.Value);
                 Assert.True(MathF.Abs(envelope.Scale.X - collider) <= Drawn,

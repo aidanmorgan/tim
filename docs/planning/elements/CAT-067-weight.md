@@ -27,18 +27,18 @@ This table is the current declaration (`elements/Weight/WeightElementDeclaration
 | Interfaces | `IMechanicalElement`, `ISceneGeometryElement`, `IParameterizedGeometryElement` | `:12` |
 | Body | one dynamic body, footprint 1 body / 1 moving, no constraint | `:37`, `:85` |
 | Colliders (at 4 kg) | 0 cylinder r 0.35166 m, half-height 0.27926 m, centre y 0.27926; 1 base cylinder r 0.36, half-height 0.025, y 0.0517; 2 and 3 band tori, ring radius 0.3558, tube 0.0075, y 0.1862 and 0.3724; 4 eye torus, ring radius 0.14, tube 0.0175, y 0.5771, standing. All linear in `mass` | `:57`–`:76`; `weight.tscn:13`–`:41` |
-| Mass and inertia | mass = `mass`; solid-cylinder moments (transverse, axial, transverse) as polynomials of `mass`; centre of mass at the half-height; gravity (0, −9.81, 0); the added colliders contribute no mass | `:96`–`:107` |
+| Mass and inertia | mass = `mass`; solid-cylinder moments (transverse, axial, transverse) as polynomials of `mass`; centre of mass at the half-height; gravity (0, −9.81, 0); the added colliders contribute no mass | `:94`–`:105` |
 | Material | restitution 0.08, friction 0.3, rolling resistance 0.03, bounce threshold 0.1 m/s; no drag | `:52` |
 | Parameter | `mass`, Real, kg, default 4, minimum 0.25, maximum 8, editor policy Clamp, Build only | `:33`–`:34` |
 | Port | `Tie`, domain Rope, Bidirectional, role `Tie`, attachment `Load`, normal +Y, position (0, 0.5771 × (0.136734 × mass + 0.453070), 0): 0.5771 m at 4 kg | `:39`–`:45` |
-| Stores, events, target classes | none; it carries no target class, so a Receiver does not capture it (`CapabilityTargetClassTests.TheReceiverCapturesTheCapturePayloadClassAndNotAClasslessWeight`, `CuriousContraptions.tests/CapabilityTargetClassTests.cs:51`) | `:80` |
+| Stores, events, target classes | none; it carries no target class, so a Receiver does not capture it (`CapabilityTargetClassTests.TheReceiverCapturesTheCapturePayloadClassAndNotAClasslessWeight`, `CuriousContraptions.tests/CapabilityTargetClassTests.cs:51`) | `:78` |
 | Presentation | `Visual` uniform scale = 0.136734 × mass + 0.453070; pick radius 0.7 m | `:14`–`:20` |
 | Palette | category Motion, order 31, colour (0.27, 0.39, 0.61) | `:22`–`:30` |
 
 ### Notes on the declaration
 
 - **Shape and size.** One dynamic solid cylinder, axis +Y. The body origin is the base centre and the centre of mass is one half-height above it, so a mass edit grows the Weight upward. Size is linear in mass and exact at 0.25 and 8 kg against the legacy art law (section 4): r = 0.04808397 × mass + 0.15932827 and half-height h = 0.03818433 × mass + 0.12652539. Values: 0.25 kg → r 0.17135, h 0.13607; 4 kg → 0.35166, 0.27926; 8 kg → 0.544, 0.432. A linear law keeps the collider bindings linear, and heavier Weights are visibly larger.
-- **Inertia.** Declared in the mass frame as polynomials of `mass` for a solid cylinder, m·r²/2 about the axis and m·(r²/4 + h²/3) across it (`:95`–`:107`). It is not compiled from the colliders; the base, band and eye colliders add no mass.
+- **Inertia.** Declared in the mass frame as polynomials of `mass` for a solid cylinder, m·r²/2 about the axis and m·(r²/4 + h²/3) across it (`:93`–`:105`). It is not compiled from the colliders; the base, band and eye colliders add no mass.
 - **Material.** Restitution 0.08, friction 0.3, bounce threshold 0.1 m/s, no drag; rolling resistance 0.03, the Bowling ball's value, chosen in 10.2a because the legacy had none.
 - **Parameter.** The generic parameter editor edits `mass` in kg in Build (Clamp policy). Admission, save validation and wire decode refuse an out-of-range, non-finite, missing or unknown value, with no default fill.
 - **Port.** The `Tie` is at the centre of the drawn eye and moves with `mass` through one declared position binding, which the route measurement, the compiler and the art all read.

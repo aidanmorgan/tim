@@ -155,7 +155,7 @@ Needs the owner: none.
 3. **Three layers.** Colliders: four gantry boxes and the arm. Visuals: the same solids, a printed wheel, a spark glow. Animation: the glow from the committed node temperature.
 4. **Flow and typing.** No ports; f32 values.
 5. **Flat state.** The counts in section 2.
-6. **Performance.** One light dynamic body on a hinge; it is held by friction after the strike and then sleeps with its island under ENGINE-ISLANDS-SLEEP's general rule (delivered, `f28772b1`; [Physics Core §5.3](../../design/physics-core-and-soa.md#sleep-rule)), costing no mechanical solver time. (Revised 21 December 2026: ENGINE-ISLANDS-SLEEP delivered at `f28772b1`.) One bounded region query per tick (T10). The arm's tip moves at up to 3.7 m/s, 3.7 ÷ 480 = 0.008 m per substep, inside the engine's general speculative margin of 0.004 m + relative speed × substep (`CuriousContraptions.Simulation/WorkshopPhysicsEngine.cs:864`).
+6. **Performance.** One light dynamic body on a hinge; it is held by friction after the strike and then sleeps with its island under ENGINE-ISLANDS-SLEEP's general rule (delivered, `f28772b1`; [Physics Core §5.3](../../design/physics-core-and-soa.md#sleep-rule)), costing no mechanical solver time. (Revised 21 December 2026: ENGINE-ISLANDS-SLEEP delivered at `f28772b1`.) One bounded region query per tick (T10). The arm's tip moves at up to 3.7 m/s, 3.7 ÷ 480 = 0.008 m per substep, inside the engine's general speculative margin of 0.004 m + relative speed × substep (`CuriousContraptions.Simulation/WorkshopPhysicsEngine.cs:865`).
 7. **Tests are scenarios.** S-1 to S-7 run the production simulation.
 
 **Verdict: Conforms; blocked on ENGINE-THERMAL, a general capability stated element-free, and on the engine programme (owner decision 3a).**

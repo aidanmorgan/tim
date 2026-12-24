@@ -37,7 +37,7 @@ Shape followed: `elements/Wall/WallElementDeclaration.cs` (static box body with 
 | 0–3 tines | (0.06, 0.06, 1.20) | x = −1.5·o − 0.18, −0.5·o − 0.06, +0.5·o + 0.06, +1.5·o + 0.18; y 0; z 0 |
 | 4 head rail | (1.5·o + 0.24, 0.06, 0.06) | (0, 0, −1.26) |
 
-At the default the part is 2.34 m wide and 2.52 m long. The tips at z = +1.2 are open. Bindings are `ColliderParameterBinding` rows (`SceneGeometry.cs:27`): `OffsetX` on colliders 0–3 with (multiplier, offset) = (−1.5, −0.18), (−0.5, −0.06), (0.5, 0.06), (1.5, 0.18), and `HalfExtentX` on collider 4 with (1.5, 0.24). No `TubeMouthBindings`.
+At the default the part is 2.34 m wide and 2.52 m long. The tips at z = +1.2 are open. Bindings are `ColliderParameterBinding` rows (`SceneGeometry.cs:27`): `OffsetX` on colliders 0–3 with (multiplier, offset) = (−1.5, −0.18), (−0.5, −0.06), (0.5, 0.06), (1.5, 0.18), and `HalfExtentX` on collider 4 with (1.5, 0.24).
 
 **Material** (`MaterialProperties` order restitution, friction, rolling resistance, bounce threshold): (0.3, 0.3, 0, 0.1). A dull bar: an oversize ball settles on the tines instead of bouncing off the part.
 
@@ -77,9 +77,9 @@ Colours ([visual design](../../design/visual-and-ux-design.md#colour-system)): t
 | Capability | Status | Symbol | Exercising test or owner |
 | --- | --- | --- | --- |
 | Static multi-box body from scene geometry | *present* | `ISceneGeometryElement` `SceneGeometry.cs:10`; Receiver `elements/Receiver/ReceiverElementDeclaration.cs:66` | `CuriousContraptions.tests/CatalogueIntegrationTests.cs:200` (payloads reach or miss the five-wall Receiver) |
-| Sphere against a static box, no pass-through at speed | *present* | Wall `WallElementDeclaration.cs:49` | `CuriousContraptions.tests/WorkshopWallTests.cs:88` (4 and 64 m/s) |
+| Sphere against a static box, no pass-through at speed | *present* | Wall `WallElementDeclaration.cs:47` | `CuriousContraptions.tests/WorkshopWallTests.cs:88` (4 and 64 m/s) |
 | Collider extent and offset bound to a real parameter | *present* | `ColliderParameterBinding` `SceneGeometry.cs:27`; Pipe `PipeElementDeclaration.cs:53` | `CuriousContraptions.tests/WorkshopPipeLengthTests.cs:54`; `CuriousContraptions.tests/WorkshopWallTests.cs:15` |
-| Art position and scale bound to a parameter | *present* | `PresentationParameterBinding` `ElementPresentation.cs:119`; Pipe `PipeElementDeclaration.cs:23` | `CuriousContraptions.tests/WorkshopPipeLengthTests.cs:139` |
+| Art position and scale bound to a parameter | *present* | `PresentationParameterBinding` `ElementPresentation.cs:119`; Pipe `PipeElementDeclaration.cs:23` | `CuriousContraptions.tests/WorkshopPipeLengthTests.cs:144` |
 | Parameter admission and refusal at every seam | *present* | `ParameterDescriptor` `CuriousContraptions.Abstractions/ParameterDescriptor.cs:52` | `CuriousContraptions.tests/WorkshopWallTests.cs:55` |
 | Run/Reset and save/load of any placed package | *present* | generic | `CuriousContraptions.tests/CatalogueIntegrationTests.cs:273` |
 | A sphere passing between, or carried on the edges of, two parallel static boxes | *present* | generic sphere–box contact | `SizeGrateTests.TheOpeningDecidesPassageAtEachBall`, `AFastOversizeBallDoesNotPassTheBars` |

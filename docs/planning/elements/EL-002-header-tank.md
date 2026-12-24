@@ -48,7 +48,7 @@ The upper limit keeps the rim (5.15 m) under the Wall's 6 m maximum. Capacity is
 | `Visual/Scale` | Gold `#f7cb52` ticks every 0.5 m on the pedestal front | decorative: printed flat | nothing |
 | `Visual/Water` | Box 0.5 × 1.0 × 0.5, cyan `#66b8c9`, alpha 0.16 | decorative: enclosed, moved by a binding | presentation binding |
 | `Visual/OutletRing` | Navy ring, radius 0.14, front face | decorative: printed flat | nothing |
-| `Loc_Port_mouth_end` | Locator, bore 0.10 | none | nothing |
+| `Loc_Socket_end` | Locator, bore 0.10 | none | nothing |
 
 Icon: a small tank on a tall pedestal. It differs from the Water tank by the pedestal and its narrow body, not by colour. The earlier four legs and cross-brace are one pedestal, because five extra colliders bought nothing.
 

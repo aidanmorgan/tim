@@ -32,7 +32,7 @@ public sealed class ComposedPhysicalObservationTests
             Metadata = template.Metadata with { Id = "composed_actuators" },
             Footprint = new(3, 2, 2, 0),
             Colliders = [shape with { Offset = new(0, -2, 0) }],
-            ColliderBindings = [], TubeMouths = [], TubeMouthBindings = [],
+            ColliderBindings = [], SnapSockets = null,
             Mechanical = template.Mechanical! with { Sliders = reverse ? sliders.Reverse().ToArray() : sliders, MovingBodyColliders = [[shape], [shape]] },
             Electrical = template.Electrical! with
             {

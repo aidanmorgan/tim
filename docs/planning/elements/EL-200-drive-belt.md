@@ -26,7 +26,7 @@ Story 7.0 named-identity spec (Batch J). Baseline commit `a6c914e`; every citati
 
 **What is delivered today** (checked on `8d1d68aa`). A `Drive` → `DriveIn` connection, the Mechanical link, already exists and is already drawn as a closed loop (its schematic drawing; "belt" names only this new material, coordinator decision 36):
 
-- It compiles to a rigid `TransmissionConstraintKind.Bilateral` ratio coupling between the two hinges, ratio = output `CoordinatePerRadian` ÷ input `CoordinatePerRadian` (`engine/gpu/WorkshopPhysicsCompiler.cs:656`–`:673`). It cannot slip.
+- It compiles to a rigid `TransmissionConstraintKind.Bilateral` ratio coupling between the two hinges, ratio = output `CoordinatePerRadian` ÷ input `CoordinatePerRadian` (`engine/gpu/WorkshopPhysicsCompiler.cs:658`–`:675`). It cannot slip.
 - It is drawn as a closed tangent route around the two ports' rims with travelling markers (`engine/gpu/MechanicalLinkCompiler.cs:9`; `CuriousContraptions.Abstractions/MechanicalLinkPresentationValues.cs:10`, `:30`).
 - One connection per output coordinate and one per input coordinate (`engine/gpu/WorkshopConnections.cs:182`). The legacy "an output may fan out" does not hold.
 - A mechanical connection carries no values of its own; only a rope connection does (`RopeLength`, `WorkshopConnections.cs:166`).
@@ -86,7 +86,7 @@ The capability probe below is the whole engine probe; the baseline `a6c914e` lis
 
 | Capability | Status | Symbol | Exercising test or owner |
 | --- | --- | --- | --- |
-| Mechanical connection as a ratio coupling with load reaction | present | `engine/gpu/WorkshopPhysicsCompiler.cs:656`–`:673` | `ConveyorTests.ChainedConveyors_DriveRelaysRotationToDownstreamConveyor` (`:417`); `ReverseTransmissionLoadTests.ADeclaredOutputLoadReactsThroughReverseToTheSource` (`:19`) |
+| Mechanical connection as a ratio coupling with load reaction | present | `engine/gpu/WorkshopPhysicsCompiler.cs:658`–`:675` | `ConveyorTests.ChainedConveyors_DriveRelaysRotationToDownstreamConveyor` (`:417`); `ReverseTransmissionLoadTests.ADeclaredOutputLoadReactsThroughReverseToTheSource` (`:19`) |
 | A disconnected or unpowered train transfers nothing | present | same | `ReverseTransmissionTests.AbsentDriveLeavesBothWheelsAtRest` (`:154`) |
 | Mechanical link route and markers between two rims | present | `MechanicalRimDescriptor`, `MechanicalLinkPresentationValues.cs:10` | `MechanicalLinkPresentationTests.DeclaredRimsProduceClosedTangentRoutesAndCommittedMarkers` (`:29`) |
 | Typed values carried by a connection | narrower | only `RopeLength` on rope connections, `engine/gpu/WorkshopConnections.cs:166` | a mechanical connection has no fields; owner `ENGINE-CONNECTION-MATERIALS` (typed values on a connection; engine-stories-index section 2) |

@@ -15,8 +15,8 @@ public readonly record struct UiCurveDeclaration(WorkshopUiTarget Target, Worksh
     public bool IsDeclared => Target != WorkshopUiTarget.None;
     public AnimationTargetId AnimationTarget => Target switch
     {
-        WorkshopUiTarget.Hint => new(1),
-        WorkshopUiTarget.Goal => new(ulong.MaxValue),
+        WorkshopUiTarget.Hint => AnimationTargets.Hint,
+        WorkshopUiTarget.Goal => AnimationTargets.Goal,
         _ => throw new InvalidOperationException("Undeclared UI target has no animation identity.")
     };
     public void Validate()

@@ -86,7 +86,7 @@ Every bar, rail, post, guide and the eye has a collider (owner rule, visible = s
 
 | Capability | Status | Symbol | Exercising test |
 | --- | --- | --- | --- |
-| Dynamic body with many child colliders and a declared mass frame | *present* | `MassFrameDeclaration` `CuriousContraptions.Abstractions/MassFrameValues.cs:38`; `WeightElementDeclaration.cs:94` | `CuriousContraptions.tests/CompoundMassAndRollingTests.cs:19` (many-child support), `:221`; `CuriousContraptions.tests/WeightTests.cs:139` |
+| Dynamic body with many child colliders and a declared mass frame | *present* | `MassFrameDeclaration` `CuriousContraptions.Abstractions/MassFrameValues.cs:38`; `WeightElementDeclaration.cs:92` | `CuriousContraptions.tests/CompoundMassAndRollingTests.cs:19` (many-child support), `:221`; `CuriousContraptions.tests/WeightTests.cs:139` |
 | A real parameter bound to a collider offset on a dynamic body, refused when it evaluates out of range | *present* | `ColliderParameterBinding` `SceneGeometry.cs:27`; validation `CuriousContraptions.Bundle/BundleValidator.cs:411`–`:428` | `WeightTests.cs:139` (offset and extents follow the parameter), `:286` |
 | Art moved by the same parameter as its collider | *present* | `PresentationProperty.LocalY` `ElementPresentation.cs:14` | `CuriousContraptions.tests/VisibleSolidColliderTests.cs:237`, which compares art with colliders at each bound parameter's minimum and maximum (`:227`–`:233`) |
 | Torus collider on a dynamic body | *present* | `ColliderShapeKind` `CuriousContraptions.Abstractions/PhysicsDeclarationValues.cs:12`; `elements/Weight/weight.tscn:91` | `CompoundMassAndRollingTests.cs:404` (the Weight's eye), `:114` |
@@ -97,7 +97,7 @@ Every bar, rail, post, guide and the eye has a collider (owner rule, visible = s
 
 Counts: 6 present, 2 present-untested, 0 narrower, 0 missing.
 
-**Considered and not used.** A hinged door needs a hinge child on a dynamic root, which the compiler accepts generically (`engine/gpu/WorkshopPhysicsCompiler.cs:245`–`:255`) but no package or test uses; the dynamic-support hinge belongs to ENGINE-JOINT-KINDS (owner decision 3a). A door commanded during a Run needs a hold on its revolute coordinate released by a physical request, or a revolute position drive, both *missing* and both ENGINE-JOINT-KINDS' (holds on a coordinate and their release; engine-stories-index C2; `ENGINE-ASSEMBLY-JOINTS`' commanded release removes only a connection or attachment, C33). Neither is required by the row.
+**Considered and not used.** A hinged door needs a hinge child on a dynamic root, which the compiler accepts generically (`engine/gpu/WorkshopPhysicsCompiler.cs:246`–`:256`) but no package or test uses; the dynamic-support hinge belongs to ENGINE-JOINT-KINDS (owner decision 3a). A door commanded during a Run needs a hold on its revolute coordinate released by a physical request, or a revolute position drive, both *missing* and both ENGINE-JOINT-KINDS' (holds on a coordinate and their release; engine-stories-index C2; `ENGINE-ASSEMBLY-JOINTS`' commanded release removes only a connection or attachment, C33). Neither is required by the row.
 
 **Element dependencies.** None undelivered: Rope anchor, Pulley, Weight and the balls are delivered.
 
@@ -151,7 +151,7 @@ All tests are planned, in `CuriousContraptions.tests/MovingCageTests.cs` unless 
 
 1. Door authored in Build or commanded in a Run: **Build only (D19; confirmed as a coordinator decision under the standing delegation, 22 November 2026).** This reads the row's "closable opening" as closable at Build time. The row asks for a "declared closable opening" and for an open door to let cargo out through real geometry; a Build-set gate gives both, and no requirement row or campaign lesson uses a commanded door. The draft's `ActivationIn`, latch and holding torque are withdrawn. If a lesson later needs a door that opens during a Run, that is a new slice on this package after ENGINE-JOINT-KINDS (or the commanded release `ENGINE-ASSEMBLY-JOINTS` keeps), not an obligation of this one.
 2. Hinged door or sliding gate: **sliding gate, decided now.** A real parameter bound to a collider offset is delivered and tested on a dynamic body; a hinge child on a dynamic root is untested and a latch is missing. A continuous opening also gives a size-selective exit for free.
-3. Collider admission (the old 64-row limit): **no limit.** Scene tables are sized from the compiled scene (`CuriousContraptions.tests/StraightPipeTests.cs:146`); the cage's 23 colliders need no special admission.
+3. Collider admission (the old 64-row limit): **no limit.** Scene tables are sized from the compiled scene (`CuriousContraptions.tests/StraightPipeTests.cs:144`); the cage's 23 colliders need no special admission.
 4. May the cage stand on the bench as a static trap: **it may stand on the bench (D19, the draft's proposal), as a free dynamic body.** It is not static; rows C2 and C4 use it standing.
 5. `door_state` enum: **replaced** by the real `door_opening`; no new enum.
 6. Does the centre of mass follow the gate: **no, decided now.** A level-hanging cage at every setting is the plausible and readable behaviour; the declared mass frame is constant.

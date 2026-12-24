@@ -36,7 +36,7 @@ Closest delivered shape: the Clear pipe (one Tube, two mouths); the third mouth 
 | `Visual/Run` | Tube 0.60 long, cream `#fff8e9` | solid, hollow; the run Tube collider | body pose (static) |
 | `Visual/Stub` | Tube 0.16 long on top of the run, cream | solid, hollow; the branch Tube collider | body pose |
 | `Visual/Bands` | Navy `#293954` bands at the three ends, flush | decorative: printed flat | nothing |
-| `Loc_Port_mouth_start`, `Loc_Port_mouth_end`, `Loc_Port_mouth_branch` | Locators, bore 0.10 | none | nothing |
+| `Loc_Socket_start`, `Loc_Socket_end`, `Loc_Socket_branch` | Locators, bore 0.10 | none | nothing |
 
 Icon: a cream T. It differs from the Water diverter (a Y with a lever) by its right-angle stub and no lever.
 
@@ -57,7 +57,7 @@ The T is one fitting: it has one head, and each opening that leaves it obeys L7.
 | W1 static body; W2 Tube colliders | present | body |
 | W22 authored state | present | pose |
 | W4 fluid port contract | present, untested | fitting |
-| W3 tube mouths and snap | narrower | a part declares at most a Start and an End mouth today (`TubeEnd`, `CuriousContraptions.Abstractions/SceneGeometry.cs:37`; a duplicate end is refused at `CuriousContraptions.Bundle/BundleValidator.cs:443`). A third mouth socket is `ENGINE-CAPABILITY-INSTANCES`' (a declared socket list with package-local ids) |
+| W3 tube mouths and snap | narrower | a part declares one to eight snap sockets with package-local ids, so a third mouth is declarable (delivered by `ENGINE-CAPABILITY-INSTANCES` C3: `SnapSocketDescriptor`, `CuriousContraptions.Abstractions/SceneGeometry.cs:65`; admitted at `CuriousContraptions.Bundle/SnapSocketValidation.cs:17`); the join is not compiled to an edge (`ENGINE-LIQUID`) |
 | W7 fitting flow balance with more than two openings | missing | `ENGINE-LIQUID` |
 | W8 free ends | missing | `ENGINE-LIQUID` |
 

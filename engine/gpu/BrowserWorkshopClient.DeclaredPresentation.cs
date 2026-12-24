@@ -8,43 +8,62 @@ namespace CuriousContraptions.Gpu;
 
 public sealed partial class BrowserWorkshopClient
 {
-    private readonly HashSet<AnimationTargetId> _mechanicalTargets = new();
-    private readonly Dictionary<AnimationTargetId, MechanicalLinkSample> _mechanicalSamples = new();
+    /// <summary>Each installed link's samples in pulse order. The first is the one shown: its installation's committed endpoint, until a
+    /// later sample's time is shown. Bodies are shown one display delay behind the newest sample, so the samples inside that delay
+    /// wait here.</summary>
+    private readonly Dictionary<AnimationTargetId, List<MechanicalLinkSample>> _mechanicalSamples = new();
     private readonly List<MechanicalLinkGeometry> _mechanicalFrame = new();
+
+    /// <summary>Every installation starts each of its links at its committed endpoint, as it does each body, so the belt and its wheels
+    /// change together. The endpoint stands for the pulse already due at the installation; the worker's first is the next one.</summary>
+    private void InstallMechanicalLinks(WorkshopSchedule schedule, IReadOnlyList<MechanicalLinkGeometry> endpoint)
+    {
+        _mechanicalSamples.Clear();
+        foreach (var geometry in endpoint)
+            _mechanicalSamples.Add(geometry.Target, [new(schedule.World.WorldGeneration, schedule.World.Epoch.Value,
+                new(schedule.FirstAnimation.Value - 1), schedule.InstalledAt, geometry)]);
+    }
 
     private void ReceiveMechanicalGeometry(byte[] bytes)
     {
-        var active = _schedule ?? throw new InvalidOperationException("Geometry before schedule.");
         var cadence = new CadenceRevision(BinaryPrimitives.ReadUInt64LittleEndian(bytes.AsSpan(24)));
         cadence.Validate();
         var sample = _core.Codecs.Animation.ReadGeometry(bytes, Peer.Session, Peer.Generation, cadence);
+        if (_schedule is not { } active) return;
         // Recognized current-format output can still be in flight when its installation retires.
-        if (cadence.Value < active.Revision.Value || sample.World.Value < active.World.WorldGeneration.Value ||
+        if (cadence.Value < active.Revision.Value || PrecedesCommit(active, cadence, sample.World, sample.Generation) ||
+            sample.World.Value < active.World.WorldGeneration.Value ||
             (sample.World == active.World.WorldGeneration && sample.Generation < active.World.Epoch.Value)) return;
-        if (cadence != active.Revision) throw new ArgumentException("Future geometry cadence.");
         if (sample.World != active.World.WorldGeneration || sample.Generation != active.World.Epoch.Value ||
-            !_mechanicalTargets.Contains(sample.Geometry.Target) ||
-            !Clock.TryMasterNow(_transport.EventTime(_id.Value), out var now) ||
-            sample.AppliedAt.Value < active.InstalledAt.Value || sample.AppliedAt.Value > now.Upper ||
+            !_mechanicalSamples.TryGetValue(sample.Geometry.Target, out var samples))
+            throw new ArgumentException("Foreign geometry sample.");
+        // While the clock renews, the sample's time cannot be checked and no display frame is admitted; the next pulse publishes the link again.
+        if (!Clock.TryMasterNow(_transport.EventTime(_id.Value), out var now)) return;
+        if (sample.AppliedAt.Value < active.InstalledAt.Value || sample.AppliedAt.Value > now.Upper ||
             sample.Pulse.Value < active.FirstAnimation.Value ||
             _core.Scheduling.Deadline(active.Settings.AnimationRate, sample.Pulse).Value > sample.AppliedAt.Value ||
             sample.Geometry.Tick.Value < active.World.AnchorTick.Value ||
             sample.Geometry.Tick.Value > _core.Scheduling.DueTick(active.World, active.Settings, sample.AppliedAt).Value ||
-            (_mechanicalSamples.TryGetValue(sample.Geometry.Target, out var previous) &&
-                (sample.Pulse.Value <= previous.Pulse.Value || sample.Geometry.Tick.Value < previous.Geometry.Tick.Value)))
-            throw new ArgumentException("Foreign or reversed geometry sample.");
-        _mechanicalSamples[sample.Geometry.Target] = sample;
+            sample.Pulse.Value <= samples[^1].Pulse.Value || sample.Geometry.Tick.Value < samples[^1].Geometry.Tick.Value)
+            throw new ArgumentException("Geometry sample is outside its installation's time or reversed.");
+        samples.Add(sample);
+        // While no frame or pose advances, the shown sample stays and those waiting behind it are kept no longer than the poses' own stale limit.
+        while (samples.Count > 2 && samples[2].AppliedAt.Value <= now.Lower - WorkshopPoseHistory.StaleNanoseconds) samples.RemoveAt(1);
     }
 
-    public IReadOnlyList<MechanicalLinkGeometry> MechanicalFrames(ulong frame, WorkshopPresentationSample physical)
+    /// <summary>Each installed link's newest geometry that is not later than the frame's time or the physics time shown with it, or its
+    /// installation's endpoint while there is none.</summary>
+    public IReadOnlyList<MechanicalLinkGeometry> MechanicalFrames(WorkshopPresentationSample physical)
     {
         _mechanicalFrame.Clear();
-        if (!AdmitPresentationFrame(frame) || _schedule is not { } active) return _mechanicalFrame;
-        foreach (var sample in _mechanicalSamples.Values)
-            if (sample.World == active.World.WorldGeneration && sample.Generation == active.World.Epoch.Value &&
-                sample.AppliedAt.Value <= _frameMaster.Value &&
-                new PhysicalTime(checked(sample.Geometry.Tick.Value * active.Settings.PhysicalStepsPerCommit)) <= physical.SimulationTime.Time)
-                _mechanicalFrame.Add(sample.Geometry);
+        if (_schedule is not { } active) return _mechanicalFrame;
+        bool Shown(MechanicalLinkSample sample) => sample.AppliedAt.Value <= _frameMaster.Value &&
+            new PhysicalTime(checked(sample.Geometry.Tick.Value * active.Settings.PhysicalStepsPerCommit)) <= physical.SimulationTime.Time;
+        foreach (var samples in _mechanicalSamples.Values)
+        {
+            while (samples.Count > 1 && Shown(samples[1])) samples.RemoveAt(0);
+            _mechanicalFrame.Add(samples[0].Geometry);
+        }
         return _mechanicalFrame;
     }
 
@@ -122,8 +141,6 @@ public sealed partial class BrowserWorkshopClient
 
     private void InstallDeclaredTargets(ICompiledScene construction)
     {
-        _mechanicalTargets.Clear(); _mechanicalSamples.Clear(); _mechanicalFrame.Clear();
-        foreach (var link in construction.MechanicalLinks) _mechanicalTargets.Add(link.Target);
         _declaredTargets.Clear(); _declaredSamples.Clear(); _declaredVisibility.Clear(); _declaredVisibilitySent.Clear();
         foreach (var target in _core.Presentation.Targets(construction))
             _declaredTargets.Add(target.Target, (target.Owner, target.Binding));
@@ -154,12 +171,12 @@ public sealed partial class BrowserWorkshopClient
         _declaredSamples[sample.Target] = sample;
     }
 
-    public bool TryDeclaredFrame(ulong frame, WorkshopPresentationSample physical, GpuBodyId owner,
+    public bool TryDeclaredFrame(WorkshopPresentationSample physical, GpuBodyId owner,
         out IReadOnlyList<DeclaredPresentationSample> samples)
     {
         ObjectDisposedException.ThrowIf(_disposed, this); ThrowIfTransportFailed();
         _declaredFrame.Clear(); samples = _declaredFrame;
-        if (!AdmitPresentationFrame(frame) || _schedule is not { } active) return false;
+        if (!_frameAdmitted || _schedule is not { } active) return false;
         foreach (var item in _declaredSamples)
         {
             var binding = _declaredTargets[item.Key]; var sample = item.Value;

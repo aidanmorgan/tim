@@ -639,8 +639,8 @@ public sealed class WorkshopPhysicsLawHollowTests(ITestOutputHelper output)
                 turn * new Quaternion(q.X, q.Y, q.Z, q.W), shape.Radius,
                 new(shape.HalfExtents.X, shape.HalfExtents.Y, shape.HalfExtents.Z), Pipe);
         }
-        var start = entry.TubeMouths.Single(m => m.End == CuriousContraptions.Abstractions.TubeEnd.Start);
-        var end = entry.TubeMouths.Single(m => m.End == CuriousContraptions.Abstractions.TubeEnd.End);
+        var mouths = RuntimeTestServices.Bundle.Sockets(entry);
+        var (start, end) = (mouths.Single(m => m.Id == TubeMouths.Start), mouths.Single(m => m.Id == TubeMouths.End));
         var endAt = World(end.Position);
         var outward = Vector3.Transform(Vector3.UnitX, turn * end.Rotation);
         var startAt = World(start.Position);

@@ -61,7 +61,7 @@ Icon: a short pipe carrying a square dial with a stack of bars. It differs from 
 | --- | --- | --- |
 | W1, W2 body and Tube; W17 switched route; W22, W23 authored state and refusals | present | as EL-030 |
 | W4 fluid port contract | present, untested | fitting and sockets |
-| W3 snap sockets | narrower: socket count, package-local ids, capture distance 0.20 m and angle 20°, and outlets that are not joinable are `ENGINE-CAPABILITY-INSTANCES`; compiling joins to edges is `ENGINE-LIQUID`; the port record is `ENGINE-GAS-NETWORK` | 2 sockets, 0 immersed ports, 0 outlets |
+| W3 snap sockets | narrower: socket count, package-local ids, capture distance 0.20 m and angle 20°, and outlets that are not joinable are delivered (`ENGINE-CAPABILITY-INSTANCES` C3; `SnapSocketTests`); compiling joins to edges is `ENGINE-LIQUID`; the port record is `ENGINE-GAS-NETWORK` | 2 sockets, 0 immersed ports, 0 outlets |
 | W16 threshold node on a committed scalar | narrower | `ENGINE-SIGNAL-NODES` |
 | Lamp from the threshold node's committed phase | narrower | delivered for contact-load nodes (EL-030's row); general threshold node: `ENGINE-SIGNAL-NODES` |
 | W7 fitting and flow | missing | `ENGINE-LIQUID` |

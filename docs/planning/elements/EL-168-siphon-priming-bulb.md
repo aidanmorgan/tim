@@ -41,7 +41,7 @@ Closest delivered shape: the Powered gate's static frame with a body on a spring
 | `Visual/Cup` | Tube, outer radius 0.20, length 0.25, cyan `#66b8c9` at alpha 0.16, with a cream `#fff8e9` foot ring printed flush | solid; the Tube collider (true hollow) | body 0 pose (static) |
 | `Visual/Plunger` | Piston radius 0.15 and cap radius 0.25, coral `#f06e54` | solid; the two Cylinder colliders | body 1 pose |
 | `Visual/Charge` | Cyan column inside the cup | decorative: enclosed, moved by a binding | presentation binding |
-| `Loc_Port_mouth_end` | Socket locator, bore 0.10 | none | nothing |
+| `Loc_Socket_end` | Socket locator, bore 0.10 | none | nothing |
 
 Icon: a coral mushroom-shaped plunger standing in a clear cup. It differs from the Squeeze pad (a wide square tray and plate) by its round, upright outline. It is drawn as a plunger, not a rubber bulb, so that everything that moves is a body with a collider.
 
@@ -77,7 +77,7 @@ Map families (navigation only, D14): EnvironmentState, FiniteLedger, FiniteWorkA
 | W18 prismatic slider with limits, spring stiffness and damping | present | plunger |
 | W22, W23 authored state, refusals | present | `initial_volume` |
 | W4 fluid port contract | present, untested | store and relief mouth |
-| W3 sockets and joins | narrower: socket count, package-local ids, capture distance 0.20 m and angle 20°, and outlets that are not joinable are `ENGINE-CAPABILITY-INSTANCES`; compiling joins to edges is `ENGINE-LIQUID`; the port record is `ENGINE-GAS-NETWORK` | 1 socket (`End`), 0 immersed ports, 0 outlets |
+| W3 sockets and joins | narrower: the socket declarations (count, package-local ids, capture distance 0.20 m and angle 20°, outlets that never snap) are delivered (`SnapSocketTests`); compiling joins to edges is `ENGINE-LIQUID`; the port record is `ENGINE-GAS-NETWORK` | 1 socket (`End`), 0 immersed ports, 0 outlets |
 | G8 spring rest coordinate outside the travel | narrower: refused today (`MechanicalValueDomain.cs:81`) | `ENGINE-JOINT-KINDS` |
 | W6 store; W7 joins; W8 free end | missing | `ENGINE-LIQUID` |
 | Capacity bound to a committed coordinate (L4), its excess pending overflow through a relief mouth (L9, A8) | missing | `ENGINE-LIQUID` |

@@ -21,10 +21,10 @@ Rewritten on 22 November 2026 as one current text against checkout `spec-drafts`
 
 ## 2. Declaration
 
-Follows the delivered Balloon (one dynamic body carrying a gas store and an ambient load, `elements/Balloon/BalloonElementDeclaration.cs:10-12`, `:59-74`).
+Follows the delivered Balloon (one dynamic body carrying a gas store and an ambient load, `elements/Balloon/BalloonElementDeclaration.cs:10-12`, `:58-73`).
 
 - **Interfaces.** `IMechanicalElement`, `IGasStoreElement`, `IAmbientLoadElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:7`, `:114`, `:135`), `ISceneGeometryElement`, and the open-store, thermal and parameter-binding contracts of the engine stories.
-- **Body.** One dynamic body; origin at the envelope's centre. It carries the `capture-payload` target class, as the Balloon (`elements/Balloon/BalloonElementDeclaration.cs:57`).
+- **Body.** One dynamic body; origin at the envelope's centre. It carries the `capture-payload` target class, as the Balloon (`elements/Balloon/BalloonElementDeclaration.cs:56`).
 - **Colliders (metres).**
 
   | Collider | Shape | Centre | Size | Purpose |

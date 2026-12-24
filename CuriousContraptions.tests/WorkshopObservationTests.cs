@@ -1158,8 +1158,7 @@ public sealed class WorkshopObservationTests
 
     private static WorkshopPresentationSample SampleHistory(WorkshopActivationAnimationTests.NativeClient transport)
     {
-        transport.Frame();
-        transport.Client.TryPresent(transport.FrameNumber, out var sample);
+        transport.Frame(out var sample);
         Assert.NotNull(sample.Evidence.Latest);
         return sample;
     }
@@ -3435,8 +3434,7 @@ public sealed class WorkshopObservationTests
             Assert.Equal(endpoint.Read.Capture, restored.Read.Capture);
             Assert.Equal(completed.Response.Result, restored.Result);
         }
-        transport.Frame();
-        Assert.False(client.TryPresent(transport.FrameNumber, out var after));
+        Assert.False(transport.Frame(out var after));
         if (presentedBeforeAcknowledgement)
         {
             Assert.Equal(0UL, after.Evidence.DisplayEpoch);
@@ -3459,8 +3457,7 @@ public sealed class WorkshopObservationTests
         using var transport = new WorkshopActivationAnimationTests.NativeClient();
         var client = transport.Client;
         Assert.True((await client.Execute(WorkshopCommandKind.Run)).Applicable);
-        transport.Frame();
-        Assert.True(client.TryPresent(transport.FrameNumber, out var runEndpoint), "The Run endpoint presents once first.");
+        Assert.True(transport.Frame(out var runEndpoint), "The Run endpoint presents once first.");
         Assert.Equal(PresentationQuality.Terminal, runEndpoint.Quality);
         await transport.Advance(2);
         var tick = await transport.AdvanceWithHeldDelivery(Task.CompletedTask, () => { });
@@ -3468,8 +3465,7 @@ public sealed class WorkshopObservationTests
         var heldAt = transport.NativeNow();
         transport.AdvanceBrowserClockTo(new(heldAt.Value + late));
         var read = transport.ReleasePhysicalRead();
-        transport.Frame();
-        client.TryPresent(transport.FrameNumber, out var sample);
+        transport.Frame(out var sample);
         Assert.Equal(PresentationQuality.Stale, sample.Quality);
         var latest = Assert.IsType<PresentationEndpoint>(sample.Evidence.Latest);
         Assert.Equal(read.Read.Tick, latest.Tick);
@@ -3521,15 +3517,13 @@ public sealed class WorkshopObservationTests
     private static WorkshopPresentationSample AssertPresentedOnce(WorkshopActivationAnimationTests.NativeClient transport, WorkshopResponse endpoint)
     {
         var client = transport.Client;
-        transport.Frame();
-        Assert.True(client.TryPresent(transport.FrameNumber, out var sample));
+        Assert.True(transport.Frame(out var sample));
         Assert.Equal(endpoint.Read.Capture, sample.FeedbackCapture);
         Assert.Equal(endpoint.Read.Tick.Value * transport.Schedule.Settings.PhysicalStepsPerCommit, sample.SimulationTime.Time.Ordinal);
         Assert.Equal(PresentationQuality.Terminal, sample.Quality);
         client.RecordPresentation(sample, true, default);
         Assert.Equal(endpoint.Read.Epoch, client.Epoch);
-        transport.Frame();
-        Assert.False(client.TryPresent(transport.FrameNumber, out _), "The stopped endpoint presents once.");
+        Assert.False(transport.Frame(out _), "The stopped endpoint presents once.");
         return sample;
     }
 
@@ -3673,8 +3667,7 @@ public sealed class WorkshopObservationTests
         Assert.Equal(decoded.Session.High, BinaryPrimitives.ReadUInt64LittleEndian(receipt.AsSpan(8)));
         Assert.Equal(decoded.Publication.Value, BinaryPrimitives.ReadUInt64LittleEndian(receipt.AsSpan(16)));
         Assert.Equal(completed.Read.Capture, Committed(client).Read.Capture);
-        transport.Frame();
-        Assert.False(client.TryPresent(transport.FrameNumber, out _));
+        Assert.False(transport.Frame(out _));
     }
 
     [Fact]

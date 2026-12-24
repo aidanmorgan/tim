@@ -285,19 +285,24 @@ internal sealed partial class LawScene
 
     private readonly List<FiniteWorkActuatorDeclaration> _actuators = [];
 
+    /// <summary>A finite-work actuator on <paramref name="frame"/> releasing <paramref name="payload"/> from a chamber region: a cylinder
+    /// (r, h, r) leaving through +Y unless the region's shape, half extents and exit face are stated.</summary>
     public FiniteWorkActuatorId FiniteWork(GpuBodyId frame, GpuBodyId payload, float capacity, float initial,
         Vector3? regionCentre = null, BodyTargetSet? targets = null, Quaternion? regionRotation = null,
-float regionRadius = .48f, float maximumWidth = .84f, float containmentAllowance = .001f, float maximumRelativeSpeed = 1f,
-        EnergyStoreId? sharedStore = null, float targetSpeed = 12f, float halfLength = .55f, float minimumWidth = .6f)
+        Vector3? regionHalfExtents = null, float maximumWidth = .84f, float containmentAllowance = .001f, float maximumRelativeSpeed = 1f,
+        EnergyStoreId? sharedStore = null, float targetSpeed = 12f, float minimumWidth = .6f,
+        ColliderShapeKind regionShape = ColliderShapeKind.Cylinder, BoxFace regionExit = BoxFace.PositiveY)
     {
         var rotation = regionRotation ?? Quaternion.Identity;
+        var half = regionHalfExtents ?? new Vector3(.48f, .55f, .48f);
         var store = sharedStore ?? new EnergyStoreId(_next++);
         var region = new ChamberRegionId(_next++);
         var actuator = new FiniteWorkActuatorId(_next++);
         if (sharedStore is null) _energyStores.Add(new(store, frame, new(capacity), new(initial), new(30f)));
         _chambers.Add(new(region, frame, _colliderOf[frame], targets ?? new(BodyTargetKind.NamedBody, payload),
             new(new((regionCentre ?? Vector3.Zero).X, (regionCentre ?? Vector3.Zero).Y, (regionCentre ?? Vector3.Zero).Z), CanonicalRotation.Normalize(rotation.X, rotation.Y, rotation.Z, rotation.W)),
-            regionRadius, halfLength, minimumWidth, maximumWidth, containmentAllowance, maximumRelativeSpeed, SensorParticipation.Enabled));
+            regionShape, new(half.X, half.Y, half.Z), regionExit, minimumWidth, maximumWidth, containmentAllowance, maximumRelativeSpeed,
+            SensorParticipation.Enabled));
         _actuators.Add(new(actuator, store, region, new(targetSpeed), .02f));
         return actuator;
     }
