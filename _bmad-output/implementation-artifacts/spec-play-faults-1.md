@@ -187,15 +187,16 @@ The points are counted by a counter that came with 1b, so the first test cannot 
 
 **Open.** While a body slides in and is a fraction of a millimetre from the chamber, single ticks still take up to 38,000 points, as they did before: at most 6 of 480 ticks in 54 poses of a Domino and a Weight. The test does not cover those ticks.
 
-**Open: a Weight put 0.16 m through the breech of a level cannon can still stop a Run.** The bench accepts the pose. In Chrome on the build of `1768a3a0`, one of 11 Runs that began in it stopped with "Capacity" at 0.31 s, on a loaded Mac; on the live page five of five stopped. Only the lateness stop ends the Run. This change does not cause it and makes it rarer (native Debug, the same Mac, six rounds of each build, each after a first round that is not counted):
+**Open: a Weight put 0.16 m through the breech of a level cannon can still stop a Run.** The bench accepts the pose. In Chrome on the build of `1768a3a0`, one of 11 Runs that began in it stopped with "Capacity" at 0.31 s, on a loaded Mac; four of the 11 had a battery and a clock wired to the cannon, two of these also a pipe before it. It was the first Run of its page. The machine then stands still until Reset, while the page goes on drawing 60 frames a second. On the live page five of five stopped. Only the lateness stop ends the Run. Main is dearer in this pose (native Debug, the same Mac, two processes of each build with four rounds each; the first round of each process is shown apart, because everything is used there for the first time):
 
 | Ticks | Main `727a140a` | With 1a to 1h |
 | :-- | :-- | :-- |
-| 1 to 40, mean | 11.0 to 13.2 ms | 1.8 to 3.7 ms |
-| 41 to 240, median | 5.3 to 6.3 ms | 1.7 to 2.3 ms |
-| from 241, median | 5.2 to 6.1 ms | 1.7 to 2.3 ms |
+| 1 to 40, mean, first round of a process | 23.0 and 24.4 ms | 14.1 and 24.6 ms |
+| 1 to 40, mean, later rounds | 11.0 to 13.2 ms | 1.8 to 3.7 ms |
+| 41 to 240, median, all rounds | 5.3 to 6.3 ms | 1.7 to 2.4 ms |
+| from 241, median, all rounds | 5.2 to 6.1 ms | 1.7 to 2.3 ms |
 
-Main falls 100 ms behind in every round, at tick 25 to 27. The new build fell that far behind in two of the six rounds, after single ticks of 163 and 202 ms; no other round had them there, and their cause is not shown. Its counted work is steady: 42,800 to 47,000 surface distances and 20 region points a tick. Owner: the next publication, which removes the lateness stop.
+Main falls 100 ms behind in all eight rounds, at tick 1 in the first ones and at tick 25 to 27 in the later ones. The new build falls that far behind in four of eight: in both first rounds, at ticks 1 and 6, and in two later ones, after single ticks of 163 and 202 ms. Its counted work is steady: 42,800 to 47,000 surface distances and 20 region points a tick. So the cause of the slow ticks is not shown. Two candidates: the load on the machine, and the cost of using something for the first time in a page's first Run. Owner: the next publication, which removes the lateness stop and finds out which of the two it is.
 
 ## Open: what a Weight in a cannon costs
 
