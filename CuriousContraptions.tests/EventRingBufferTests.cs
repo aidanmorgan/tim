@@ -16,10 +16,10 @@ public sealed class EventRingBufferTests
     [Fact]
     public void ARecordWritesEveryFieldAtItsOffsetAndReadsBackExactly()
     {
-        var record = new SimulationEventRecord(0x0102030405060708, 9, SimulationEventKind.ContactLoad, new(11), 12, 13, -.5f, 2.25f, 14, 1);
+        var record = new SimulationEventRecord(0x0102030405060708, 9, SimulationEventKind.LevelChanged, new(11), 12, 13, -.5f, 2.25f, 14, 1);
         var slot = new byte[EventRingBuffer.SlotBytes];
         record.Write(slot);
-        Assert.Equal((0x0102030405060708UL, 9UL, 5u, (uint)SimulationDomain.Mechanical, 11UL, 12UL, 13u, -.5f, 2.25f, 14u, 1u, 0u),
+        Assert.Equal((0x0102030405060708UL, 9UL, 5u, (uint)SimulationDomain.Signal, 11UL, 12UL, 13u, -.5f, 2.25f, 14u, 1u, 0u),
             (BinaryPrimitives.ReadUInt64LittleEndian(slot), BinaryPrimitives.ReadUInt64LittleEndian(slot.AsSpan(8)),
                 BinaryPrimitives.ReadUInt32LittleEndian(slot.AsSpan(16)), BinaryPrimitives.ReadUInt32LittleEndian(slot.AsSpan(20)),
                 BinaryPrimitives.ReadUInt64LittleEndian(slot.AsSpan(24)), BinaryPrimitives.ReadUInt64LittleEndian(slot.AsSpan(32)),
@@ -38,7 +38,7 @@ public sealed class EventRingBufferTests
     [InlineData(SimulationEventKind.TouchBegan, SimulationDomain.Mechanical)]
     [InlineData(SimulationEventKind.TouchEnded, SimulationDomain.Mechanical)]
     [InlineData(SimulationEventKind.Passage, SimulationDomain.Mechanical)]
-    [InlineData(SimulationEventKind.ContactLoad, SimulationDomain.Mechanical)]
+    [InlineData(SimulationEventKind.LevelChanged, SimulationDomain.Signal)]
     [InlineData(SimulationEventKind.Captured, SimulationDomain.Mechanical)]
     [InlineData(SimulationEventKind.ThresholdReached, SimulationDomain.Signal)]
     [InlineData(SimulationEventKind.MemoryChanged, SimulationDomain.Signal)]
@@ -49,7 +49,7 @@ public sealed class EventRingBufferTests
     [Fact]
     public void TheClosedKindSetHasNoElementNamedOrUnproducedKind()
     {
-        Assert.Equal(["None", "Impact", "Passage", "ThresholdReached", "MemoryChanged", "ContactLoad", "Captured", "ElectricalPowered", "TriggerActivated", "FiniteWorkReleased", "IntegrityBroken", "CoordinateTravelReached", "TouchBegan", "TouchEnded"],
+        Assert.Equal(["None", "Impact", "Passage", "ThresholdReached", "MemoryChanged", "LevelChanged","Captured", "ElectricalPowered", "TriggerActivated", "FiniteWorkReleased", "IntegrityBroken", "CoordinateTravelReached", "TouchBegan", "TouchEnded"],
             Enum.GetNames<SimulationEventKind>());
         Assert.Throws<ArgumentOutOfRangeException>(() => SimulationEvents.Domain(SimulationEventKind.None));
         Assert.Throws<ArgumentOutOfRangeException>(() => SimulationEvents.Domain((SimulationEventKind)14));

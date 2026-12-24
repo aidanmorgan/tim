@@ -10,7 +10,7 @@ export function publication(epoch: bigint, capacity: number, from: bigint, to: b
         view.setBigUint64(offset, sequence, true);
         const loaded = sequence % 2n === 0n;
         view.setBigUint64(offset + 8, sequence, true);
-        view.setUint32(offset + 16, loaded ? SimulationEventKind.ContactLoad : SimulationEventKind.Passage, true);
+        view.setUint32(offset + 16, loaded ? SimulationEventKind.LevelChanged : SimulationEventKind.Passage, true);
         view.setUint32(offset + 20, SimulationDomain.Mechanical, true);
         view.setBigUint64(offset + 24, sequence + 100n, true);
         view.setBigUint64(offset + 32, loaded ? 0n : sequence + 200n, true);
@@ -37,7 +37,7 @@ export function hasExpectedFields(read: EventDelivery) {
         const record = new DataView(read.records.buffer, read.records.byteOffset + i * 64, 64);
         const loaded = sequence % 2n === 0n;
         return record.getBigUint64(8, true) === sequence &&
-            record.getUint32(16, true) === (loaded ? SimulationEventKind.ContactLoad : SimulationEventKind.Passage) &&
+            record.getUint32(16, true) === (loaded ? SimulationEventKind.LevelChanged : SimulationEventKind.Passage) &&
             record.getUint32(20, true) === SimulationDomain.Mechanical &&
             record.getBigUint64(24, true) === sequence + 100n &&
             record.getBigUint64(32, true) === (loaded ? 0n : sequence + 200n) &&

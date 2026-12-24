@@ -109,7 +109,6 @@ public static partial class WorkshopWireFlatBuffers
             W.IntegrityDeclarationRecord.AddId(builder, v.Id.Value);
             W.IntegrityDeclarationRecord.AddOwner(builder, v.Owner.Value);
             W.IntegrityDeclarationRecord.AddColliders(builder, colliders);
-            W.IntegrityDeclarationRecord.AddStore(builder, v.Store?.Value);
             W.IntegrityDeclarationRecord.AddThreshold(builder, v.Threshold);
             W.IntegrityDeclarationRecord.AddMinimumApproachSpeed(builder, v.MinimumApproachSpeed);
             W.IntegrityDeclarationRecord.AddRepeat(builder, (uint)v.Repeat);
@@ -127,7 +126,7 @@ public static partial class WorkshopWireFlatBuffers
             var colliders = System.Collections.Immutable.ImmutableArray.CreateBuilder<GpuColliderId>(r.CollidersLength);
             for (var c = 0; c < r.CollidersLength; c++) colliders.Add(new(r.Colliders(c)));
             values[i] = new(new(r.Id), new(r.Owner), colliders.MoveToImmutable(),
-                r.Store is { } store ? new GasStoreId(store) : null, r.Threshold, r.MinimumApproachSpeed, ObservationEnum<IntegrityRepeat>(r.Repeat));
+                r.Threshold, r.MinimumApproachSpeed, ObservationEnum<IntegrityRepeat>(r.Repeat));
         }
         return values;
     }

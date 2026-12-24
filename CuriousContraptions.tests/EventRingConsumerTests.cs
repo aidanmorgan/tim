@@ -370,7 +370,7 @@ public sealed class EventRingConsumerTests
         run.Presentation.AcceptEvents(new(run.World.WorldGeneration.Value, 0, [
             Record(1, SimulationEventKind.TriggerActivated, 2), // the lamp's owner, not the switch
             Record(2, SimulationEventKind.Impact, owner.Value), Record(3, SimulationEventKind.Passage, owner.Value),
-            Record(4, SimulationEventKind.MemoryChanged, owner.Value, 1), Record(5, SimulationEventKind.ContactLoad, owner.Value, 1)]), run.World);
+            Record(4, SimulationEventKind.MemoryChanged, owner.Value, 1), Record(5, SimulationEventKind.LevelChanged, owner.Value, 1)]), run.World);
         for (var k = 0; k <= 8; k++) Assert.Equal(Cue(part, 0), run.Sample(run.Origin + .05 * k, owner));
         // The same owner's own kind cues it: the control is the filter, not a dead evaluator.
         run.Presentation.AcceptEvents(new(run.World.WorldGeneration.Value, 0, [Record(6, SimulationEventKind.TriggerActivated, EventSource(bench, owner, SimulationEventKind.TriggerActivated).Value)]), run.World);

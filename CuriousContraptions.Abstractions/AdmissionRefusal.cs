@@ -176,6 +176,20 @@ public enum AdmissionRefusal : byte
     /// <summary>A Captured goal whose owner's one residence sensor rides another of the owner's bodies (Sensors §3, Capture Target
     /// Selection): the goal can be satisfied only when the sensor's frame body is the goal's target, so it would never be solved.</summary>
     CaptureFrameIsNotGoalTarget = 65,
+
+    /// <summary>A threshold node that names no defined observation (Sensors §2, Threshold Node).</summary>
+    UndefinedThresholdObservation = 69,
+
+    /// <summary>A threshold node whose sense or crossing polarity is not a defined member (Sensors §2, Threshold Node).</summary>
+    UndefinedThresholdRule = 70,
+
+    /// <summary>A threshold node with a non-finite level, an off level past its on level, or a re-arm level past its off level (Sensors
+    /// §2, Threshold Node): one value could both assert and release it.</summary>
+    ThresholdLevelsOutOfOrder = 71,
+
+    /// <summary>A threshold over a contact load whose release hold is shorter than 0.1 s, the game-grade envelope's Launch window
+    /// (Sensors §2, Threshold Node): a resting body's hop would release its load.</summary>
+    ContactLoadReleaseBelowFloor = 72,
 }
 
 /// <summary>Admission's typed refusal: the declaration is refused before any state changes, with its <see cref="AdmissionRefusal"/>.

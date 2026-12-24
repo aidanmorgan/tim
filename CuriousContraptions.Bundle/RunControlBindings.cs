@@ -165,5 +165,5 @@ public static class RunControlBindings
     }
 
     private static bool IsBoundToSignal(SignalPayload? signal, ParameterId parameter) =>
-        signal?.Nodes?.Any(node => node?.BoundParameter() == parameter) == true;
+        signal?.Nodes?.Any(node => node?.BoundParameters().Contains(parameter) == true) == true;
 }

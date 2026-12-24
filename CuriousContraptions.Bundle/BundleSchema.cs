@@ -98,7 +98,7 @@ public static class BundleSchema
     Converters =
     [
         typeof(Vector2Converter), typeof(Vector3Converter), typeof(QuaternionConverter), typeof(ParameterIdConverter), typeof(PackageBodyIndexConverter),
-        typeof(PortIdConverter), typeof(SignalNodeIdConverter), typeof(LocalSupplyNodeIdConverter), typeof(LocalSupplyInputIdConverter), typeof(LocalContactWorkIdConverter),
+        typeof(PortIdConverter), typeof(SignalNodeIdConverter), typeof(SignalInputIdConverter),typeof(LocalSupplyNodeIdConverter), typeof(LocalSupplyInputIdConverter), typeof(LocalContactWorkIdConverter),
         typeof(LocalGasStoreIdConverter), typeof(LocalMechanicalTransmissionIdConverter), typeof(LocalPrismaticRetentionIdConverter), typeof(PhysicalRequestTargetConverter), typeof(AnimationPeakPhaseConverter),
         typeof(ExactEnumConverter<ElementCategory>), typeof(ExactEnumConverter<ParameterUnit>), typeof(ExactEnumConverter<ParameterKind>), typeof(ExactEnumConverter<ParameterEditorPolicy>), typeof(ExactEnumConverter<ParameterRunEdit>),
         typeof(ExactEnumConverter<SimulationDomain>), typeof(ExactEnumConverter<PortDirection>), typeof(ExactEnumConverter<PortSignalKind>),
@@ -110,7 +110,8 @@ public static class BundleSchema
         typeof(ExactEnumConverter<BoxFace>), typeof(ExactEnumConverter<RevoluteTravel>), typeof(ExactEnumConverter<TargetSelectorKind>),
         typeof(ExactEnumConverter<SupplyTerminal>), typeof(ExactEnumConverter<LogicGateOperation>),typeof(ExactEnumConverter<SignalTerminal>), typeof(ExactEnumConverter<SignalContactState>),typeof(ExactEnumConverter<TimerCompletionPolicy>),
         typeof(ExactEnumConverter<TimerBoundary>), typeof(ExactEnumConverter<TimerElapsedSignal>),
-        typeof(ExactEnumConverter<FluidPortRole>), typeof(ExactEnumConverter<MechanicalValueSource>), typeof(ExactEnumConverter<TransmissionConstraintKind>), typeof(ExactEnumConverter<PhysicalRequestOperation>), typeof(ExactEnumConverter<CoordinateEndpoint>),
+        typeof(ExactEnumConverter<FluidPortRole>), typeof(ExactEnumConverter<MechanicalValueSource>), typeof(ExactEnumConverter<TransmissionConstraintKind>), typeof(ExactEnumConverter<PhysicalRequestOperation>),
+        typeof(ExactEnumConverter<EdgePolarity>), typeof(ExactEnumConverter<ThresholdSense>), typeof(ExactEnumConverter<ThresholdLevelKind>), typeof(ExactEnumConverter<CoordinateMeasure>),
         typeof(ExactEnumConverter<PrismaticTargetSelection>), typeof(ExactEnumConverter<PrismaticInactiveResponse>),
         typeof(ExactEnumConverter<MaterialComponent>), typeof(ExactEnumConverter<PrincipalMomentOperation>), typeof(ExactEnumConverter<BodyMassSourceKind>), typeof(ExactEnumConverter<GeometryComponent>), typeof(ExactEnumConverter<TubeEnd>),
         typeof(ExactEnumConverter<PresentationAxes>), typeof(ExactEnumConverter<PresentationProperty>),
@@ -179,6 +180,21 @@ internal sealed class SignalNodeIdConverter : JsonConverter<SignalNodeId>
     public override void Write(Utf8JsonWriter writer, SignalNodeId value, JsonSerializerOptions options)
     {
         if (value == default) throw new JsonException("A signal node requires an identity.");
+        writer.WriteStringValue(value.Value);
+    }
+}
+
+internal sealed class SignalInputIdConverter : JsonConverter<SignalInputId>
+{
+    public override SignalInputId Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        if (reader.TokenType != JsonTokenType.String || string.IsNullOrWhiteSpace(reader.GetString()))
+            throw new JsonException("A signal input requires an identity.");
+        return new(reader.GetString()!);
+    }
+    public override void Write(Utf8JsonWriter writer, SignalInputId value, JsonSerializerOptions options)
+    {
+        if (value == default) throw new JsonException("A signal input requires an identity.");
         writer.WriteStringValue(value.Value);
     }
 }

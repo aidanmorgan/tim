@@ -341,7 +341,7 @@ public sealed class MemoryGuardTests
     [Theory]
     [InlineData(Flipped.Memory, ActivationNodeKind.Memory, true)]
     [InlineData(Flipped.LevelLamp, ActivationNodeKind.Level, false)]
-    [InlineData(Flipped.Plate, ActivationNodeKind.ContactLoadSource, true)]
+    [InlineData(Flipped.Plate, ActivationNodeKind.Threshold, true)]
     [InlineData(Flipped.Switch, ActivationNodeKind.ContactSource, false)]
     [InlineData(Flipped.StickyLamp, ActivationNodeKind.StickyFirstInput, false)]
     [InlineData(Flipped.Delay, ActivationNodeKind.Timer, false)]

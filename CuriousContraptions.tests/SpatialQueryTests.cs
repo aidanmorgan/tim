@@ -1266,7 +1266,7 @@ public sealed class SpatialQueryTests
         var collider = Array.Find(colliders, row => row.Body == owner)!.Id;
         var scene = new PhysicsSceneDeclaration(source.Document, source.NextIdentity + 3, source.Bodies.ToArray(),
             source.Colliders.ToArray(), source.Materials.ToArray(), [], [], gasStores: stores, inventoryMasses: [new(owner, dry)],
-            integrityObservers: [new(new(source.NextIdentity + 2), owner, [collider], venting.Id, 3, .1f, IntegrityRepeat.Once)]);
+            integrityObservers: [new(new(source.NextIdentity + 2), owner, [collider], 3, .1f, IntegrityRepeat.Once)]);
         var admitted = PhysicsGpuAbi.Admission(scene, new(1),
             new(SimulationCadence.Hz120, PhysicalStepProfile.Canonical480Hz, new(1)));
         var bodyOffset = scene.Layout.GetBodyOffset(owner);
@@ -1280,7 +1280,7 @@ public sealed class SpatialQueryTests
             var expected = dry + gas.Sum(store => store.State.Mass);
             Assert.True(MathF.Abs(mass - expected) <= tolerance, $"tick {tick}: mass {mass}, dry plus stores {expected}");
             if (gas[0].State.Mass < ventingCharge.Mass) ventingTicks++;
-        });
+        }, edit: WiredOutlet.OpensOnBreak(venting.Id));
         Assert.True(ventingTicks > 0, "the first store never vented, so the sum was never exercised while it changed");
         if (sealedStore) Assert.Equal(sealedCharge.Mass, PhysicsGpuAbi.ReadGas(state.World)[1].State.Mass);
     }

@@ -517,6 +517,7 @@ public sealed class WorkshopSimulation : IWorkshopSimulation
 
     internal static void ValidateInitialRead(WorkshopRead read, ICompiledScene construction, SimulationEpoch epoch)
     {
+        // The installation admits the discrete rows against the network too: at tick 0 nothing is latched, counting or counted, only levels stand.
         WorkshopMessages.ValidatePresentationOwners(read,construction);
         var physics = construction.Physics;
         ValidateInitialPhysicalStores(read, physics);
@@ -534,16 +535,6 @@ public sealed class WorkshopSimulation : IWorkshopSimulation
         }
         // The occurrence rows are device-private (Story 9A.23 D9): the device admits them against the scene; the read carries the stores.
         read.ContactWorks.ValidateScene(physics);
-        var network = construction.Activation;
-        var initial = network.Clear();
-        var timers = network.ClearTimers();
-        if (read.Timers.Count != timers.Count) throw new ArgumentException("Admission timer population changed.");
-        for (var i = 0; i < timers.Count; i++)
-            if (read.Timers[i] != timers[i]) throw new ArgumentException("Admission retained timer state.");
-        if (!read.Memory.HasSameBits(network.ClearMemory())) throw new ArgumentException("Admission retained pulse-count or oscillator memory.");
-        if (read.Activations.Count != initial.Count) throw new ArgumentException("Admission activation population changed.");
-        for (var i = 0; i < initial.Count; i++)
-            if (read.Activations[i] != initial[i]) throw new ArgumentException("Admission retained activation state.");
         if (read.Epoch != epoch || read.Tick.Value != 0 || !read.PhysicalRevision.IsAdmission)
             throw new ArgumentException("GPU admission read does not match the construction transaction.");
         if(read.Captures.Count!=0) throw new ArgumentException("Fresh admission contains interaction state.");
@@ -693,13 +684,12 @@ public sealed class WorkshopSimulation : IWorkshopSimulation
                 throw new ArgumentException("Committed timer identity changed.");
             if (declaration.Completion == CuriousContraptions.Abstractions.Signal.TimerCompletionPolicy.Rearm)
             {
-                if (after.Phase == ActivationTimerPhase.Finished ||
-                    (before.Phase == ActivationTimerPhase.Counting && before.DueTick > read.Tick.Value && after != before) ||
-                    (after.Phase == ActivationTimerPhase.Counting &&
-                        (after.DueTick != checked(after.StartedTick + declaration.DurationTicks) || after.DueTick <= read.Tick.Value ||
-                         after.StartedTick > read.Tick.Value || after.Input.Time.CeilingTick(Profile.Substeps) != after.StartedTick ||
-                         ((before.Phase == ActivationTimerPhase.Ready || before.DueTick <= read.Tick.Value) && after.StartedTick <= source.Tick.Value) ||
-                         (before.Phase == ActivationTimerPhase.Counting && before.DueTick <= read.Tick.Value && after.StartedTick < before.DueTick))))
+                // A countdown runs on until its due tick, then clears or starts again; a new countdown starts no earlier than the last one
+                // ended or the committed boundary. The read itself is admitted against the timer's declaration elsewhere.
+                var counting = before.Phase == ActivationTimerPhase.Counting;
+                var starts = counting ? Math.Max(before.DueTick, source.Tick.Value) : source.Tick.Value;
+                if (counting && before.DueTick > read.Tick.Value ? after != before
+                    : after.Phase == ActivationTimerPhase.Counting && (after == before || after.StartedTick < starts))
                     throw new ArgumentException("Committed rearming timer changed outside its boundary.");
                 continue;
             }

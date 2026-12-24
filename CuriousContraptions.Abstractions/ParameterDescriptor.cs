@@ -32,7 +32,8 @@ public enum ParameterUnit : byte
     RadianPerMetre = 16,
     InverseSecond = 17,
     RadianPerSecondPerNewton = 18,
-    NewtonSecond = 19
+    NewtonSecond = 19,
+    Pascal = 20
 }
 
 /// <summary>One typed authored parameter of an element: its key, unit and kind, with f32 bounds and default. A Choice parameter

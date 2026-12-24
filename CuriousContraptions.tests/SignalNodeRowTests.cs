@@ -1,0 +1,465 @@
+using CuriousContraptions.Abstractions;
+using CuriousContraptions.Abstractions.Electrical;
+using CuriousContraptions.Abstractions.Mechanical;
+using CuriousContraptions.Abstractions.Signal;
+using CuriousContraptions.Bundle;
+using CuriousContraptions.Gpu;
+
+namespace CuriousContraptions.Tests;
+
+/// <summary>ENGINE-SIGNAL-NODES, one scenario per acceptance row, each on two or more differently parameterised declarations of a part no
+/// package matches. Every scenario runs the production path: package admission, compile, wire, worker, device and committed read.
+/// Ticks are 1/120 s.</summary>
+public sealed class SignalNodeRowTests
+{
+    private static readonly PartId Part = new("signal_row_fixture");
+    private const ulong Owner = 10;
+    private const int TicksPerSecond = 120;
+
+    // ---- the fixture ----
+
+    private static SignalEdge Wire(string source, string target, SignalTerminal input = SignalTerminal.Input, string? named = null,
+        SignalTerminal output = SignalTerminal.Output) =>
+        new(new(new(source), output), new(new(target), input, named is null ? null : new SignalInputId(named)));
+    private static SupplyConnection Feed(string source, string target) =>
+        new(new(new(source), SupplyTerminal.Output), new(new(target), SupplyTerminal.PowerIn));
+    private static ParameterDescriptor Seconds(string key, float value, float minimum = .01f) =>
+        new(key, ParameterUnit.Second, ParameterKind.Real, minimum, 4f, value, []);
+    private static ParameterDescriptor Target(uint value) => new("target", ParameterUnit.None, ParameterKind.WholeNumber, 1, 100, value, []);
+    private static PortId Socket(int index) => new($"Socket{index}");
+    private static SignalSupplyEdgeDescriptor Edge(string id, string supply, EdgePolarity polarity) => new(new(id), new(supply), polarity);
+
+    /// <summary>The event each node of a declaration publishes.</summary>
+    private static EventDescriptor[] Events(IEnumerable<SignalNodeDescriptor> nodes) =>
+        [.. nodes.Where(node => SignalDescriptorRoute.TryGet(node.Kind, out var route) && route.EventWhen(node.DeclaredElapsedSignal()) != SimulationEventKind.None)
+            .Select(node => new EventDescriptor(SignalDescriptorRoute.TryGet(node.Kind, out var route) ? route.EventWhen(node.DeclaredElapsedSignal()) : default, node.Id))];
+
+    /// <summary>A part without a body whose electrical socket <c>i</c> feeds supply node <paramref name="sockets"/>[i].</summary>
+    private static BundleEntry Entry(SignalNodeDescriptor[] nodes, SignalEdge[] edges, SupplyNodeDescriptor[] supply, SupplyConnection[] feeds,
+        string[] sockets, params ParameterDescriptor[] parameters)
+    {
+        var clock = TestBundle.Entry(new("clock"));
+        var socket = clock.Ports.Single(port => port.Id == new PortId("PowerIn"));
+        return clock with
+        {
+            Metadata = clock.Metadata with { Id = Part.Value, PaletteOrder = 420, Parameters = parameters },
+            Footprint = default, Mechanical = null, Colliders = [], ColliderBindings = [],
+            Ports = [.. sockets.Select((_, i) => socket with { Id = Socket(i), Presentation = new($"Socket{i}"), LocalPosition = new(-.78f, .3f * i, 0f) })],
+            Electrical = new(new SupplyGraphDescriptor(supply, feeds,
+                [.. sockets.Select((node, i) => new SupplyPortBinding(Socket(i), new(new(node), SupplyTerminal.PowerIn)))])),
+            Signal = new(nodes, edges, []),
+            Events = Events(nodes),
+            Presentation = new(1, PresentationAxes.None, [], [], [], [])
+        };
+    }
+
+    /// <summary>Builds the part with one battery per socket, runs it and hands the running harness to <paramref name="act"/>.</summary>
+    private static async Task On(BundleEntry entry, ElectricalEnable[] batteries, Func<WorkshopIntegrationHarness, Task> act,
+        InstanceParameterCollection? parameters = null)
+    {
+        Assert.Empty(BundleValidator.Validate([new("fixture", entry)]));
+        await using var harness = await WorkshopIntegrationHarness.Initialized(WorkshopCadenceSettings.Default());
+        var entries = PartRegistry.Read(RuntimeTestServices.Bundle, BundleSchema.WriteEntries([entry]));
+        using var physics = DeclaredPhysics.Scoped(entries);
+        using var ports = DeclaredPorts.Scoped(TestBundle.Ports.Extend(entries.Select(read => (new PartId(read.Metadata.Id), read.Ports))));
+        await harness.Require(WorkshopCommandKind.Construct, new(new(2), WorkshopCadenceSettings.Default(), new(
+            [.. batteries.Select((enable, i) => PlacedParts.Battery(new((ulong)i + 1), -14 + 3 * i, 3, 0, enabled: enable)),
+                WorkshopInput.Generic(RuntimeTestServices.Bundle, new(entry.Metadata.Id), new(Owner), 3, 3, 0, 0, 0, 0, 1, parameters)]),
+            Connections: new([.. batteries.Select((_, i) => new WorkshopConnection(new((ulong)i + 1), new PortId("Supply"), new(Owner),
+                entry.Ports.Where(port => port is { Domain: SimulationDomain.Electrical, Direction: PortDirection.Input }).ElementAt(i).Id,
+                WorkshopConnectionDomain.Electrical))])));
+        await harness.Run();
+        await act(harness);
+    }
+
+    private static Task<WorkshopCommandResult> Set(WorkshopIntegrationHarness harness, int battery, bool on) =>
+        harness.Require(WorkshopCommandKind.ConfigureRunControl, runControl: WorkshopIntegrationHarness.RunControl(harness.Simulation.Scene,
+            new((ulong)battery + 1), RunControlValue.Of(on ? ElectricalEnable.Enabled : ElectricalEnable.Disabled)));
+
+    private static ActivationNodeId Node(WorkshopIntegrationHarness harness, string id) =>
+        harness.Construction.Instances.Identities[new(Owner)].Signals[new(id)].Node;
+    private static bool Asserted(WorkshopIntegrationHarness harness, string id) => Asserted(harness.Committed, Node(harness, id));
+    private static bool Asserted(WorkshopRead read, ActivationNodeId node) =>
+        Enumerable.Range(0, read.Activations.Count).Select(i => read.Activations[i]).Single(row => row.Node == node).Phase == ActivationPhase.Latched;
+    private static uint Count(WorkshopIntegrationHarness harness, string id) =>
+        harness.Simulation.Scene.Activation.Memory(harness.Committed.Memory, Node(harness, id)).Count;
+    /// <summary>The ticks at which a node published <paramref name="kind"/>.</summary>
+    private static int[] Ticks(WorkshopIntegrationHarness harness, string id, SimulationEventKind kind = SimulationEventKind.TriggerActivated) =>
+        [.. harness.Of(kind).Where(record => record.Source.Value == Node(harness, id).Value).Select(record => (int)record.Tick)];
+
+    // ---- edge ----
+
+    public static TheoryData<EdgePolarity, bool, int[]> Transitions => new()
+    {
+        { EdgePolarity.Rising, true, [32] }, { EdgePolarity.Falling, true, [31, 62] }, { EdgePolarity.Both, true, [31, 32, 62] },
+        { EdgePolarity.Rising, false, [31, 62] }, { EdgePolarity.Falling, false, [32] }, { EdgePolarity.Both, false, [31, 32, 62] },
+    };
+
+    /// <summary>A supply that starts on or off changes at tick 31, back at 32 and again at 62. The edge node pulses at exactly its
+    /// declared transitions, and a counter it feeds has counted each by the same tick. Failures excluded: a pulse for the state a Run
+    /// starts with, a pulse per tick while the input is held, a one-tick opposite state missed, and a pulse routed a tick late.</summary>
+    [Theory]
+    [MemberData(nameof(Transitions))]
+    public Task AnEdgeNodePulsesOncePerDeclaredTransitionAndNeverForTheStateARunStartsWith(EdgePolarity polarity, bool startsOn, int[] expected) =>
+        On(Entry([Edge("edge", "input", polarity), new SignalPulseCountDescriptor(new("count"), new("target"))], [Wire("edge", "count")],
+                [new SupplyConsumerDescriptor(new("input"), [])], [], ["input"], Target(100)),
+            [startsOn ? ElectricalEnable.Enabled : ElectricalEnable.Disabled], async harness =>
+            {
+                var counted = new List<uint>();
+                foreach (var (on, ticks) in new[] { (startsOn, 30), (!startsOn, 1), (startsOn, 30), (!startsOn, 30) })
+                {
+                    await Set(harness, 0, on);
+                    for (var tick = 0; tick < ticks; tick++) { await harness.Advance(1); counted.Add(Count(harness, "count")); }
+                }
+                Assert.Equal(expected, Ticks(harness, "edge"));
+                Assert.All(counted.Select((count, i) => (count, Tick: i + 1)), row => Assert.Equal(expected.Count(tick => tick <= row.Tick), (int)row.count));
+            });
+
+    // ---- count ----
+
+    /// <summary>A clock pulses every six ticks into a counter of target <paramref name="target"/>. Past the target the count stands
+    /// still and nothing more is emitted. At tick 66 the clock's pulse and a reset arrive together: the count is 0 and nothing is
+    /// emitted, and counting resumes with the next pulse, so the target is reached a second time. Failures excluded: a count that runs
+    /// past its target, a second emission without a reset, a reset that loses to a pulse of its own tick, and a count kept by the
+    /// machine's Reset.</summary>
+    [Theory]
+    [InlineData(3u)]
+    [InlineData(5u)]
+    public Task ACountStopsAtItsTargetEmitsOnceAndAnyResetWinsItsTick(uint target) =>
+        On(Entry([new SignalOscillatorDescriptor(new("clock"), new("interval"), new("power")), new SignalPulseCountDescriptor(new("count"), new("target")),
+                    Edge("clear", "reset", EdgePolarity.Rising)],
+                [Wire("clock", "count"), Wire("clear", "count", SignalTerminal.Reset)],
+                [new SupplyConsumerDescriptor(new("power"), []), new SupplyConsumerDescriptor(new("reset"), [])], [], ["power", "reset"],
+                Seconds("interval", .05f), Target(target)),
+            [ElectricalEnable.Enabled, ElectricalEnable.Disabled], async harness =>
+            {
+                var first = (int)target * 6;
+                await harness.Advance(first);
+                Assert.Equal((target, true), (Count(harness, "count"), Asserted(harness, "count")));
+                await harness.Advance(65 - first);
+                Assert.Equal(target, Count(harness, "count"));
+                Assert.Equal([first], Ticks(harness, "count", SimulationEventKind.ThresholdReached));
+                await Set(harness, 1, true);
+                await harness.Advance(1);
+                Assert.Contains(66, Ticks(harness, "clock"));
+                Assert.Equal((0u, false), (Count(harness, "count"), Asserted(harness, "count")));
+                await harness.Advance(first);
+                Assert.Equal([first, 66 + first], Ticks(harness, "count", SimulationEventKind.ThresholdReached));
+                await harness.Reset();
+                Assert.Equal((0u, false), (Count(harness, "count"), Asserted(harness, "count")));
+            });
+
+    // ---- oscillator on a node of its own package ----
+
+    /// <summary>A clock's own supply runs through a contact that is closed until its counter is full. It emits exactly the target number
+    /// of pulses in 3 s and then stops, and its public socket stays powered throughout. Failures excluded: a clock that reads the
+    /// socket instead of its own supply node, an extra pulse after the gate opens, and the loop refused at admission.</summary>
+    [Theory]
+    [InlineData(3u, .1f)]
+    [InlineData(7u, .05f)]
+    public Task AnOscillatorWhosePulsesOpenItsOwnGateEmitsExactlyTheTargetNumber(uint target, float interval) =>
+        On(Entry([new SignalOscillatorDescriptor(new("clock"), new("interval"), new("gated")), new SignalPulseCountDescriptor(new("count"), new("target")),
+                    new SignalMemoryDescriptor(new("full")), new SignalBooleanDescriptor(new("open"), LogicGateOperation.Nor, [new("full"), new("spare")])],
+                [Wire("clock", "count"), Wire("count", "full", SignalTerminal.Set), Wire("full", "open", named: "full")],
+                [new SupplyJunctionDescriptor(new("power")), new SupplyContactDescriptor(new("gate"), new SignalStateContactControl(new("open"), SignalContactState.Asserted)),
+                    new SupplyConsumerDescriptor(new("gated"), [])],
+                [Feed("power", "gate"), Feed("gate", "gated")], ["power"], Seconds("interval", interval), Target(target)),
+            [ElectricalEnable.Enabled], async harness =>
+            {
+                await harness.Advance(3 * TicksPerSecond);
+                Assert.Equal((int)target, Ticks(harness, "clock").Length);
+                Assert.True(Asserted(harness, "full"));
+            });
+
+    // ---- boolean over levels ----
+
+    /// <summary>Every combination of three inputs, a bit each, in an order that changes one or two at a time.</summary>
+    private static readonly int[] Combinations = [0, 1, 3, 2, 6, 7, 5, 4, 3];
+
+    /// <summary>Three levels, each following one battery, feed a three-input node, whose level feeds a second node beside an unwired
+    /// input. Through all eight combinations both nodes settle in the tick the supplies change: the first by its operation's table, the
+    /// second as its negation. Declaring the inputs, nodes and wires in reverse changes nothing. Failures excluded: a chain that takes
+    /// a tick per node, an unwired input read as asserted, and a result that depends on declaration order.</summary>
+    [Theory]
+    [MemberData(nameof(SupplyLogicNodeTests.Operations), MemberType = typeof(SupplyLogicNodeTests))]
+    public Task ABooleanNodeCombinesItsLevelsAndAChainSettlesWithinTheTick(LogicGateOperation operation, bool[] expected, bool reversed)
+    {
+        string[] names = ["a", "b", "c"];
+        SignalInputId[] inputs = [.. names.Select(name => new SignalInputId(name))];
+        SignalNodeDescriptor[] nodes = [.. names.SelectMany(name => new SignalNodeDescriptor[]
+            { Edge($"on_{name}", name, EdgePolarity.Rising), Edge($"off_{name}", name, EdgePolarity.Falling), new SignalMemoryDescriptor(new(name)) }),
+            new SignalBooleanDescriptor(new("all"), operation, reversed ? [.. inputs.Reverse()] : inputs),
+            new SignalBooleanDescriptor(new("not"), LogicGateOperation.Nor, [new("spare"), new("all")])];
+        SignalEdge[] edges = [.. names.SelectMany(name => new[]
+            { Wire($"on_{name}", name, SignalTerminal.Set), Wire($"off_{name}", name, SignalTerminal.Reset), Wire(name, "all", named: name) }),
+            Wire("all", "not", named: "all")];
+        return On(Entry(reversed ? [.. nodes.Reverse()] : nodes, reversed ? [.. edges.Reverse()] : edges,
+                [.. names.Select(name => new SupplyConsumerDescriptor(new(name), []))], [], names),
+            [ElectricalEnable.Disabled, ElectricalEnable.Disabled, ElectricalEnable.Disabled], async harness =>
+            {
+                await harness.Advance(2);
+                foreach (var combination in Combinations)
+                {
+                    for (var battery = 0; battery < 3; battery++) await Set(harness, battery, (combination >> battery & 1) != 0);
+                    await harness.Advance(1);
+                    Assert.Equal((expected[combination], !expected[combination]), (Asserted(harness, "all"), Asserted(harness, "not")));
+                }
+            });
+    }
+
+    // ---- contact set by a parameter ----
+
+    private static BundleEntry Selector(params ContactOption[] options) =>
+        Entry([new SignalOscillatorDescriptor(new("clock"), new("interval"), new("gated")), Edge("press", "button", EdgePolarity.Rising),
+                new SignalMemoryDescriptor(new("held"))],
+            [Wire("press", "held", SignalTerminal.Set)],
+            [new SupplyJunctionDescriptor(new("power")), new SupplyConsumerDescriptor(new("button"), []), new SupplyConsumerDescriptor(new("gated"), []),
+                new SupplyContactDescriptor(new("contact"), new ChoiceContactControl(new("mode"), options))],
+            [Feed("power", "contact"), Feed("contact", "gated")], ["power", "button"], Seconds("interval", .1f),
+            new ParameterDescriptor("mode", ParameterUnit.None, ParameterKind.Choice, 0, 2, 0, ["Off", "On", "Follow"]));
+    private static readonly ContactOption Off = new("Off", new FixedContactControl(false)), On1 = new("On", new FixedContactControl(true)),
+        Follow = new("Follow", new SignalStateContactControl(new("held"), SignalContactState.Latched));
+
+    /// <summary>One contact, three options: never closed, always closed, and closed while a memory holds. A clock behind it runs exactly
+    /// while it is closed. The memory is set at tick 31. Failures excluded: every option taking one control, an option that ignores its
+    /// parameter, and a choice resolved from the default instead of the instance's own value.</summary>
+    [Theory]
+    [InlineData(0, false, false)]
+    [InlineData(1, true, true)]
+    [InlineData(2, false, true)]
+    public Task AContactTakesTheControlOfItsParametersOption(int option, bool before, bool after) =>
+        On(Selector(Off, On1, Follow), [ElectricalEnable.Enabled, ElectricalEnable.Disabled], async harness =>
+        {
+            await harness.Advance(30);
+            Assert.Equal(before, Ticks(harness, "clock").Length != 0);
+            await Set(harness, 1, true);
+            await harness.Advance(60);
+            Assert.Equal(after, Ticks(harness, "clock").Any(tick => tick > 31));
+        }, new([new(new("mode"), option), new(new("interval"), .1f)]));
+
+    /// <summary>A choice that leaves an option out, names one twice, names one the parameter lacks, or nests another choice is refused by
+    /// package validation; the complete choice is admitted. Failure excluded: a contact with no declared state for a setting the player
+    /// can choose.</summary>
+    [Fact]
+    public void AContactChoiceThatDoesNotCoverItsOptionsOnceEachIsRefused()
+    {
+        static bool Admitted(params ContactOption[] options) => BundleValidator.Validate([new("fixture", Selector(options))]).Count == 0;
+        Assert.True(Admitted(Follow, Off, On1));
+        Assert.False(Admitted(Off, On1));
+        Assert.False(Admitted(Off, On1, On1));
+        Assert.False(Admitted(Off, On1, Follow, Follow with { Option = "Else" }));
+        Assert.False(Admitted(Off, On1, new ContactOption("Follow", new ChoiceContactControl(new("mode"), [Off, On1, Follow]))));
+        Assert.False(Admitted(Off, On1, new ContactOption("Follow", new SignalStateContactControl(new("held"), (SignalContactState)99))));
+    }
+
+    // ---- rearming and zero-duration timers ----
+
+    /// <summary>A clock pulses every six ticks into a rearming timer whose elapse starts a second one. Expected ticks per duration: a
+    /// zero delay emits at the boundary after the pulse, and the second at the boundary after that; 0.02 s rounds up to three ticks; a
+    /// 0.1 s delay is still counting when the next pulse arrives, ignores it, and is ready again for the pulse on the boundary it
+    /// elapses at. Failures excluded: a delay that ends in the tick that started it, a chain that collapses into one tick, a busy timer
+    /// that restarts or emits twice, and a timer that never re-arms.</summary>
+    [Theory]
+    [InlineData(0f, new[] { 7, 13, 19 }, new[] { 8, 14, 20 })]
+    [InlineData(.02f, new[] { 9, 15, 21 }, new[] { 12, 18, 24 })]
+    [InlineData(.1f, new[] { 18, 30, 42 }, new[] { 30, 42, 54 })]
+    public Task ARearmingTimerElapsesOnceEachTimeAndNeverInTheTickThatStartedIt(float delay, int[] first, int[] second) =>
+        On(Entry([new SignalOscillatorDescriptor(new("clock"), new("interval"), new("power")), Delay("first"), Delay("second")],
+                [Wire("clock", "first"), Wire("first", "second")], [new SupplyConsumerDescriptor(new("power"), [])], [], ["power"],
+                Seconds("interval", .05f), Seconds("delay", delay, 0f)),
+            [ElectricalEnable.Enabled], async harness =>
+            {
+                await harness.Advance(60);
+                Assert.Equal(first, Ticks(harness, "first").Take(3));
+                Assert.Equal(second, Ticks(harness, "second").Take(3));
+            });
+
+    /// <summary>One pulse at tick 31 enters a loop of two zero-delay timers. The loop is admitted and passes the pulse on once per tick,
+    /// each timer emitting on every other tick. Failure excluded: an endless routing pass inside one tick.</summary>
+    [Fact]
+    public Task ALoopOfZeroDelaysPassesOneTimerPerTick() =>
+        On(Entry([Edge("press", "button", EdgePolarity.Rising), Delay("first"), Delay("second")],
+                [Wire("press", "first"), Wire("first", "second"), Wire("second", "first")],
+                [new SupplyConsumerDescriptor(new("button"), [])], [], ["button"], Seconds("delay", 0f, 0f)),
+            [ElectricalEnable.Disabled], async harness =>
+            {
+                await harness.Advance(30);
+                await Set(harness, 0, true);
+                await harness.Advance(9);
+                Assert.Equal([32, 34, 36, 38], Ticks(harness, "first"));
+                Assert.Equal([33, 35, 37, 39], Ticks(harness, "second"));
+            });
+
+    private static SignalTimerDescriptor Delay(string id) =>
+        new(new(id), new("delay"), TimerCompletionPolicy.Rearm, TimerBoundary.BeforePhysics, TimerElapsedSignal.Activation);
+
+    // ---- threshold over two scalar kinds ----
+
+    private sealed record Observed(float Value, bool Asserted, uint Crossings);
+
+    /// <summary>The linear pusher's slider with a threshold on its travel, extended and drawn back.</summary>
+    private static BundleEntry Slider(float on, float off, float assertHold, float releaseHold)
+    {
+        var pusher = TestBundle.Entry(new("linear_pusher"));
+        return Watched(pusher, new SignalThresholdDescriptor(new("level"), new CoordinateObservation(new(CoordinateKind.Prismatic, 0), CoordinateMeasure.Position),
+            ThresholdSense.AtOrAbove, MechanicalValue.Fixed(on), ThresholdLevel.At(MechanicalValue.Fixed(off)), MechanicalValue.Fixed(assertHold),
+            MechanicalValue.Fixed(releaseHold), Crossing: EdgePolarity.Both));
+    }
+
+    /// <summary>A battery small enough for a motor to drain within seconds, with a threshold on its own charge.</summary>
+    private static BundleEntry Gauge(float on, float ratio, float releaseHold)
+    {
+        var battery = TestBundle.Entry(new("battery"));
+        battery = battery with { Metadata = battery.Metadata with { Parameters = [.. battery.Metadata.Parameters.Select(parameter =>
+            parameter.Key == "capacity" ? parameter with { Minimum = 1f } : parameter)] } };
+        return Watched(battery with { Domains = [.. battery.Domains, SimulationDomain.Signal] }, new SignalThresholdDescriptor(new("level"),
+            new SourceFractionObservation(new("source")), ThresholdSense.AtOrAbove, MechanicalValue.Fixed(on), ThresholdLevel.OfOn(ratio),
+            default, MechanicalValue.Fixed(releaseHold), Crossing: EdgePolarity.Both));
+    }
+
+    private static BundleEntry Watched(BundleEntry entry, SignalThresholdDescriptor level)
+    {
+        var count = new SignalPulseCountDescriptor(new("crossings"), new("target"));
+        SignalNodeDescriptor[] nodes = [.. entry.Signal?.Nodes ?? [], level, count];
+        return entry with
+        {
+            Metadata = entry.Metadata with { Id = Part.Value, Parameters = [.. entry.Metadata.Parameters, Target(100)] },
+            Signal = new(nodes, [.. entry.Signal?.Edges ?? [], Wire("level", "crossings", output: SignalTerminal.Crossing)], entry.Signal?.Ports ?? []),
+            Events = Events(nodes)
+        };
+    }
+
+    private static Observed Read(WorkshopIntegrationHarness harness, float value) =>
+        new(value, Asserted(harness, "level"), Count(harness, "crossings"));
+
+    /// <summary>A slider's travel crosses a threshold's on level outwards and its off level on the way back. The level asserts on the
+    /// last tick of its assert hold and releases on the last tick of its release hold, counted from the first tick past each level, and
+    /// a crossing pulse is counted in the same tick. Holds of 0.051 s and 0.1 s are 7 and 12 ticks. Failures excluded: one level used
+    /// for both crossings, a hold ignored, swapped with the other or rounded down, and a crossing pulse routed a tick late or missed.</summary>
+    [Theory]
+    [InlineData(.8f, .4f, .1f, .051f, 12, 7)]
+    [InlineData(1.5f, 1.2f, 0f, .1f, 1, 12)]
+    public Task AThresholdOnTravelAssertsAndReleasesAtItsOwnLevelsAndHolds(float on, float off, float assertHold, float releaseHold,
+        int assertTicks, int releaseTicks) =>
+        On(Slider(on, off, assertHold, releaseHold), [ElectricalEnable.Enabled, ElectricalEnable.Enabled, ElectricalEnable.Disabled], async harness =>
+        {
+            var reads = new List<Observed>();
+            async Task Steps(int ticks)
+            {
+                for (var tick = 0; tick < ticks; tick++)
+                {
+                    await harness.Advance(1);
+                    reads.Add(Read(harness, harness.Committed.Presentation.Actuators.ToArray().Single(row => row.Owner.Value == Owner).Coordinate));
+                }
+            }
+            await Steps(3 * TicksPerSecond);
+            await Set(harness, 1, false); await Set(harness, 2, true);
+            await Steps(3 * TicksPerSecond);
+            var rise = reads.FindIndex(read => read.Value >= on);
+            var fall = reads.FindIndex(rise + 1, read => read.Value < off);
+            Assert.True(rise > 0 && fall > rise, "Setup precondition: the slider crosses both levels.");
+            Assert.All(reads.Select((read, i) => (read, i)), row =>
+            {
+                var (asserted, released) = (row.i >= rise + assertTicks - 1, row.i >= fall + releaseTicks - 1);
+                Assert.Equal(new Observed(row.read.Value, asserted && !released, released ? 2u : asserted ? 1u : 0u), row.read);
+            });
+        });
+
+    /// <summary>A full battery's charge stands above its on level when the machine is built: the level is asserted before the first tick
+    /// and no crossing is counted. A motor drains it and the level releases once, at the off level, which is a ratio of the on level.
+    /// Reset asserts it again. Failures excluded: a level that starts clear, a pulse for the state a Run starts with, a ratio read as a
+    /// value, and a Reset that keeps the drained reading.</summary>
+    [Theory]
+    [InlineData(.9f, .8f, .1f, 12)]
+    [InlineData(1f, .95f, 0f, 1)]
+    public async Task AThresholdOnChargeStartsFromTheBuiltStateAndReleasesAtItsRatio(float on, float ratio, float releaseHold, int releaseTicks)
+    {
+        var entry = Gauge(on, ratio, releaseHold);
+        Assert.Empty(BundleValidator.Validate([new("fixture", entry)]));
+        await using var harness = await WorkshopIntegrationHarness.Initialized(WorkshopCadenceSettings.Default());
+        var entries = PartRegistry.Read(RuntimeTestServices.Bundle, BundleSchema.WriteEntries([entry]));
+        using var physics = DeclaredPhysics.Scoped(entries);
+        using var ports = DeclaredPorts.Scoped(TestBundle.Ports.Extend(entries.Select(read => (new PartId(read.Metadata.Id), read.Ports))));
+        await harness.Require(WorkshopCommandKind.Construct, new(new(2), WorkshopCadenceSettings.Default(), new(
+                WorkshopInput.Generic(RuntimeTestServices.Bundle, Part, new(Owner), -6, 3, 0, 0, 0, 0, 1,
+                    new([new(new("capacity"), 2f), new(new("power_limit"), 480f), new(new("initial_charge"), 1f), new(new("enabled"), 1f), new(new("target"), 100f)])),
+                WorkshopInput.Generic(RuntimeTestServices.Bundle, new("motor"), new(2), 3, 3, 0, 0, 0, 0, 1)),
+            Connections: new(new WorkshopConnection(new(Owner), new PortId("Supply"), new(2), new PortId("PowerIn"), WorkshopConnectionDomain.Electrical))));
+        Observed Reading() => Read(harness, harness.Committed.Electrical[0].Remaining.Value / harness.Committed.Electrical[0].Capacity.Value);
+        Assert.Equal(new Observed(1f, true, 0), Reading());
+        await harness.Run();
+        var reads = new List<Observed>();
+        for (var tick = 0; tick < 4 * TicksPerSecond; tick++) { await harness.Advance(1); reads.Add(Reading()); }
+        var fall = reads.FindIndex(read => read.Value < on * ratio);
+        Assert.True(fall >= 0, "Setup precondition: the motor drains the battery past the off level.");
+        Assert.All(reads.Select((read, i) => (read, i)), row =>
+            Assert.Equal((row.i < fall + releaseTicks - 1, row.i < fall + releaseTicks - 1 ? 0u : 1u), (row.read.Asserted, row.read.Crossings)));
+        await harness.Reset();
+        Assert.Equal(new Observed(1f, true, 0), Reading());
+    }
+
+    // ---- package admission ----
+
+    /// <summary>A threshold over a contact load whose release hold is just below 0.1 s, or a parameter that may go below it, is refused by
+    /// name, and 0.1 s is admitted. Failure excluded: a load level that drops out under a body that hops while it settles.</summary>
+    [Fact]
+    public void AContactLoadReleasesNoSoonerThanATenthOfASecond()
+    {
+        var plate = TestBundle.Entry(new("pressure_plate"));
+        var level = Assert.IsType<SignalThresholdDescriptor>(Assert.Single(plate.Signal!.Nodes));
+        IReadOnlyList<BundleError> Check(MechanicalValue hold, params ParameterDescriptor[] added) => BundleValidator.Validate([new("fixture", plate with
+        {
+            Metadata = plate.Metadata with { Parameters = [.. plate.Metadata.Parameters, .. added] },
+            Signal = plate.Signal with { Nodes = [level with { ReleaseHold = hold }] }
+        })]);
+        Assert.Empty(Check(MechanicalValue.Fixed(.1f)));
+        Assert.Empty(Check(MechanicalValue.FromParameter("settle"), Seconds("settle", .2f, .1f)));
+        Assert.Equal(AdmissionRefusal.ContactLoadReleaseBelowFloor, Assert.Single(Check(MechanicalValue.Fixed(.0999f))).Refusal);
+        Assert.Equal(AdmissionRefusal.ContactLoadReleaseBelowFloor,
+            Assert.Single(Check(MechanicalValue.FromParameter("settle"), Seconds("settle", .2f, .05f))).Refusal);
+    }
+
+    /// <summary>A package threshold is refused by name when its scalar is not its own, its rule is undefined, its levels are out of order
+    /// or a hold is negative. Failure excluded: a part that loads and then fails, or never releases, once it is placed.</summary>
+    [Fact]
+    public void AMalformedPackageThresholdIsRefusedWithItsReason()
+    {
+        var slider = Slider(.8f, .4f, 0f, 0f);
+        var sound = slider.Signal!.Nodes.OfType<SignalThresholdDescriptor>().Single(node => node.Id == new SignalNodeId("level"));
+        IReadOnlyList<BundleError> Check(SignalThresholdDescriptor level) => BundleValidator.Validate([new("fixture", slider with
+            { Signal = slider.Signal with { Nodes = [.. slider.Signal.Nodes.Select(node => node.Id == level.Id ? level : node)] } })]);
+        Assert.Empty(Check(sound));
+        foreach (var (level, reason) in new[]
+        {
+            (sound with { Observation = null! }, AdmissionRefusal.UndefinedThresholdObservation),
+            (sound with { Observation = new CoordinateObservation(new(CoordinateKind.Prismatic, 1), CoordinateMeasure.Position) }, AdmissionRefusal.UndefinedThresholdObservation),
+            (sound with { Observation = new CoordinateObservation(new(CoordinateKind.Prismatic, 0), (CoordinateMeasure)99) }, AdmissionRefusal.UndefinedThresholdObservation),
+            (sound with { Observation = new SourceFractionObservation(new("motor")) }, AdmissionRefusal.UndefinedThresholdObservation),
+            (sound with { Sense = (ThresholdSense)99 }, AdmissionRefusal.UndefinedThresholdRule),
+            (sound with { Crossing = (EdgePolarity)99 }, AdmissionRefusal.UndefinedThresholdRule),
+            (sound with { Off = ThresholdLevel.At(MechanicalValue.Fixed(.9f)) }, AdmissionRefusal.ThresholdLevelsOutOfOrder),
+            (sound with { Rearm = ThresholdLevel.At(MechanicalValue.Fixed(.5f)) }, AdmissionRefusal.ThresholdLevelsOutOfOrder),
+            (sound with { On = MechanicalValue.FromParameter("missing") }, AdmissionRefusal.ThresholdLevelsOutOfOrder),
+            (sound with { AssertHold = MechanicalValue.Fixed(-.1f) }, AdmissionRefusal.ThresholdLevelsOutOfOrder)
+        })
+            Assert.Contains(Check(level), error => error.Refusal == reason);
+    }
+
+    /// <summary>A package edge node or boolean node with an undefined member, a supply node its package lacks, or a missing, single,
+    /// repeated or excessive input list is refused. Failure excluded: malformed content that throws instead of being named.</summary>
+    [Fact]
+    public void MalformedPackageEdgeAndBooleanNodesAreRefused()
+    {
+        static int Errors(SignalNodeDescriptor node) => BundleValidator.Validate([new("fixture",
+            Entry([node], [], [new SupplyConsumerDescriptor(new("input"), [])], [], ["input"]))]).Count;
+        static SignalBooleanDescriptor Both(LogicGateOperation operation, params SignalInputId[] inputs) => new(new("both"), operation, inputs);
+        static SignalInputId[] Inputs(int count) => [.. Enumerable.Range(0, count).Select(i => new SignalInputId($"i{i}"))];
+        Assert.Equal((0, 0, 0), (Errors(Edge("edge", "input", EdgePolarity.Both)), Errors(Both(LogicGateOperation.And, Inputs(2))), Errors(Both(LogicGateOperation.Xor, Inputs(256)))));
+        Assert.All(new SignalNodeDescriptor[]
+        {
+            Edge("edge", "input", (EdgePolarity)99), Edge("edge", "missing", EdgePolarity.Both), Both((LogicGateOperation)99, Inputs(2)),
+            Both(LogicGateOperation.And, Inputs(1)), Both(LogicGateOperation.And, Inputs(257)), Both(LogicGateOperation.And, new("a"), new("a")),
+            Both(LogicGateOperation.And, new("a"), default), Both(LogicGateOperation.And) with { Inputs = null! }
+        }, node => Assert.NotEqual(0, Errors(node)));
+    }
+}

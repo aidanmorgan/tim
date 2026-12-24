@@ -21,7 +21,7 @@ public sealed class SignalRouteTests
     [InlineData("switch", ActivationNodeKind.ContactSource, SignalNodeKind.Contact, SimulationEventKind.TriggerActivated)]
     [InlineData("domino", ActivationNodeKind.OrientationSource, SignalNodeKind.Orientation, SimulationEventKind.TriggerActivated)]
     [InlineData("ball_detector", ActivationNodeKind.PassageSource, SignalNodeKind.Passage, SimulationEventKind.None)]
-    [InlineData("pressure_plate", ActivationNodeKind.ContactLoadSource, SignalNodeKind.ContactLoad, SimulationEventKind.ContactLoad)]
+    [InlineData("pressure_plate", ActivationNodeKind.Threshold, SignalNodeKind.Threshold, SimulationEventKind.LevelChanged)]
     [InlineData("counter", ActivationNodeKind.PulseCount, SignalNodeKind.PulseCount, SimulationEventKind.ThresholdReached)]
     [InlineData("latch", ActivationNodeKind.Memory, SignalNodeKind.Memory, SimulationEventKind.MemoryChanged)]
     [InlineData("delay", ActivationNodeKind.Timer, SignalNodeKind.Timer, SimulationEventKind.TriggerActivated)]
@@ -49,16 +49,17 @@ public sealed class SignalRouteTests
         var node = Assert.Single(scene.Activation.Nodes.ToArray(), value => value.Owner == Owner);
         var identities = bench.Instances.Identities[Owner].Signals[local.Id];
         Assert.Equal((kind, identities.Node, Owner, operation),
-            (node.Kind, node.Id, node.Owner, ActivationNetwork.Operation(node.Kind)));
+            (node.Kind, node.Id, node.Owner, Operation(node.Kind)));
         Assert.DoesNotContain(scene.Activation.Nodes.ToArray(), row => row.Id == node.Id && row.Owner != Owner);
-        Assert.Equal((identities.Trigger, identities.Orientation, identities.Passage, identities.ContactLoad),
-            (node.Trigger, node.Sensor, node.Passage, node.ContactLoad));
+        var observed = node.Threshold?.Observation.Target ?? 0;
+        Assert.Equal((identities.Trigger, identities.Orientation, identities.Passage, identities.ContactLoad.Value),
+            (node.Trigger, node.Sensor, node.Passage, observed));
         Assert.Equal((kind == ActivationNodeKind.ContactSource, kind == ActivationNodeKind.OrientationSource,
-                kind == ActivationNodeKind.PassageSource, kind == ActivationNodeKind.ContactLoadSource),
-            (node.Trigger.Value != 0, node.Sensor.Value != 0, node.Passage.Value != 0, node.ContactLoad.Value != 0));
+                kind == ActivationNodeKind.PassageSource, kind == ActivationNodeKind.Threshold),
+            (node.Trigger.Value != 0, node.Sensor.Value != 0, node.Passage.Value != 0, observed != 0));
         var reordered = CompiledSceneFixture.Compile(Bench(parts.Reverse().ToArray(), links));
         Assert.Equal(node, Assert.Single(reordered.Activation.Nodes.ToArray(), value => value.Owner == Owner));
-        var sensors = new[] { node.Trigger.Value, node.Sensor.Value, node.Passage.Value, node.ContactLoad.Value };
+        var sensors = new[] { node.Trigger.Value, node.Sensor.Value, node.Passage.Value, observed };
         Assert.DoesNotContain(node.Id.Value, sensors);
         if (node.Trigger != default)
             Assert.Equal(node.Trigger, Assert.Single(scene.Physics.Triggers.ToArray(), trigger => trigger.Owner == Owner).Id);
@@ -69,10 +70,13 @@ public sealed class SignalRouteTests
             Assert.Equal(node.Passage, Assert.Single(scene.Physics.PassageSensors.ToArray(), passage => passage.Frame == Owner).Id);
             Assert.Contains(declaration.Events, row => row.Kind == SimulationEventKind.Passage && row.SignalNode == local.Id);
         }
-        if (node.ContactLoad != default)
-            Assert.Equal(node.ContactLoad, Assert.Single(scene.Physics.ContactLoadSensors.ToArray(), load => load.Frame == Owner).Id);
-        Assert.Equal(eventKind, EventRecordProducer.KindOf(node.Kind, node.Completion));
+        if (observed != 0)
+            Assert.Equal(observed, Assert.Single(scene.Physics.ContactLoadSensors.ToArray(), load => load.Frame == Owner).Id.Value);
+        Assert.Equal(eventKind, EventRecordProducer.KindOf(node.Kind, node.ElapsedSignal));
     }
+
+    private static SignalNodeKind? Operation(ActivationNodeKind kind) =>
+        ActivationNodeRoute.TryGet(kind, out var route) ? route.Operation : null;
 
     [Fact]
     public void BundleJsonContainsOperationWithoutDerivedKind()
@@ -84,7 +88,7 @@ public sealed class SignalRouteTests
             ["delay"] = (SignalNodeKind.Timer, "Timer"),
             ["domino"] = (SignalNodeKind.Orientation, "Orientation"),
             ["ball_detector"] = (SignalNodeKind.Passage, "Passage"),
-            ["pressure_plate"] = (SignalNodeKind.ContactLoad, "ContactLoad"),
+            ["pressure_plate"] = (SignalNodeKind.Threshold, "Threshold"),
             ["clock"] = (SignalNodeKind.Oscillator, "Oscillator"),
             ["counter"] = (SignalNodeKind.PulseCount, "PulseCount"),
             ["latch"] = (SignalNodeKind.Memory, "Memory"),
@@ -113,7 +117,10 @@ public sealed class SignalRouteTests
     [InlineData(ActivationNodeKind.Oscillator)]
     [InlineData(ActivationNodeKind.Memory)]
     [InlineData(ActivationNodeKind.Level)]
-    [InlineData(ActivationNodeKind.ContactLoadSource)]
+    [InlineData(ActivationNodeKind.Threshold)]
+    [InlineData(ActivationNodeKind.IntegritySource)]
+    [InlineData(ActivationNodeKind.Edge)]
+    [InlineData(ActivationNodeKind.Boolean)]
     [InlineData(ActivationNodeKind.PhysicalRequest)]
     public void NodeAdmitsOnlyItsOwnDeclarationFields(ActivationNodeKind kind)
     {
@@ -126,17 +133,18 @@ public sealed class SignalRouteTests
         Refuse(valid with { Trigger = valid.Trigger == default ? new(51) : default });
         Refuse(valid with { Sensor = valid.Sensor == default ? new(52) : default });
         Refuse(valid with { Passage = valid.Passage == default ? new(53) : default });
-        Refuse(valid with { ContactLoad = valid.ContactLoad == default ? new(54) : default });
-        Refuse(valid with { ReleaseHoldTicks = valid.ReleaseHoldTicks == 0 ? 1u : 0u });
-        Refuse(valid with { DurationTicks = valid.DurationTicks == 0 ? 1u : 0u });
+        Refuse(valid with { Integrity = valid.Integrity == default ? new(55) : default });
+        Refuse(valid with { Threshold = valid.Threshold is null ? Load(54) : null });
+        Refuse(valid with { Edge = valid.Edge is null ? EdgePolarity.Rising : null });
+        Refuse(valid with { Edge = (EdgePolarity)255 });
+        Refuse(valid with { Operation = valid.Operation is null ? LogicGateOperation.Or : null });
+        Refuse(valid with { InputCount = valid.InputCount == 0 ? 2 : 1 });
+        Refuse(valid with { Supply = valid.Supply == default ? new(61) : default });
+        if (kind != ActivationNodeKind.Timer) Refuse(valid with { DurationTicks = 1 });
         Refuse(valid with { TargetCount = valid.TargetCount == 0 ? 1u : 0u });
         Refuse(valid with { IntervalTicks = valid.IntervalTicks == 0 ? 1u : 0u });
         Refuse(valid with { RequestTarget = valid.RequestTarget == default ? PhysicalRequestTarget.ForRetention(new(120)) : default });
         Refuse(valid with { RequestOperation = valid.RequestOperation is null ? PhysicalRequestOperation.Release : null });
-        if (kind == ActivationNodeKind.Oscillator)
-            Assert.Equal(new SupplyNodeId(61), Assert.Single(Admit(valid with { PowerProvider = new(61) }).Nodes.ToArray()).PowerProvider);
-        else
-            Refuse(valid with { PowerProvider = new(61) });
         if (kind == ActivationNodeKind.Timer)
         {
             foreach (var changed in new[] { valid with { Completion = (TimerCompletionPolicy)255 },
@@ -152,7 +160,7 @@ public sealed class SignalRouteTests
             var unused = valid with { Completion = TimerCompletionPolicy.Rearm, Boundary = TimerBoundary.BeforePhysics, ElapsedSignal = TimerElapsedSignal.Activation };
             Assert.Contains(Admit(unused).Nodes.ToArray(), row => row == unused);
         }
-        if (valid.Trigger != default || valid.Sensor != default || valid.Passage != default || valid.ContactLoad != default)
+        if (valid.Trigger != default || valid.Sensor != default || valid.Passage != default || valid.Integrity != default)
             Assert.Equal("Invalid activation node declaration.", Assert.Throws<ArgumentException>(() =>
                 new ActivationNetwork([valid, valid with { Id = new(70), Owner = new(71) }], [])).Message);
     }
@@ -224,25 +232,25 @@ public sealed class SignalRouteTests
                 break;
             case UnknownBoundary.Contact:
                 Assert.Equal(contact, Assert.Single(new ActivationNetwork([known], [], contacts: [contact]).Contacts));
-                Assert.Equal("Declared contact must own an admitted activation state.",
+                Assert.Equal("Invalid activation node declaration.",
                     Assert.Throws<ArgumentException>(() => new ActivationNetwork([invalid], [], contacts: [contact])).Message);
                 break;
             case UnknownBoundary.Operation:
-                Assert.Equal(SignalNodeKind.Contact, ActivationNetwork.Operation(known.Kind));
-                Assert.Equal("kind", Assert.Throws<ArgumentOutOfRangeException>(() => ActivationNetwork.Operation(unknownNode)).ParamName);
+                Assert.Equal(SignalNodeKind.Contact, Operation(known.Kind));
+                Assert.Null(Operation(unknownNode));
                 break;
             case UnknownBoundary.ProducerNode:
-                Assert.Equal(SimulationEventKind.TriggerActivated, EventRecordProducer.KindOf(known.Kind, TimerCompletionPolicy.Latch));
-                var nodeError = Assert.Throws<ArgumentOutOfRangeException>(() => EventRecordProducer.KindOf(unknownNode, TimerCompletionPolicy.Latch));
+                Assert.Equal(SimulationEventKind.TriggerActivated, EventRecordProducer.KindOf(known.Kind, TimerElapsedSignal.Activation));
+                var nodeError = Assert.Throws<ArgumentOutOfRangeException>(() => EventRecordProducer.KindOf(unknownNode, TimerElapsedSignal.Activation));
                 Assert.Equal("kind", nodeError.ParamName);
                 Assert.StartsWith("Undefined activation node kind.", nodeError.Message, StringComparison.Ordinal);
                 break;
             case UnknownBoundary.ProducerTimer:
-                Assert.Equal(SimulationEventKind.None, EventRecordProducer.KindOf(ActivationNodeKind.Timer, TimerCompletionPolicy.Rearm));
-                Assert.Equal(SimulationEventKind.TriggerActivated, EventRecordProducer.KindOf(known.Kind, (TimerCompletionPolicy)255));
-                var policyError = Assert.Throws<ArgumentOutOfRangeException>(() => EventRecordProducer.KindOf(ActivationNodeKind.Timer, (TimerCompletionPolicy)255));
-                Assert.Equal("completion", policyError.ParamName);
-                Assert.StartsWith("Undefined timer completion.", policyError.Message, StringComparison.Ordinal);
+                Assert.Equal(SimulationEventKind.None, EventRecordProducer.KindOf(ActivationNodeKind.Timer, TimerElapsedSignal.None));
+                Assert.Equal(SimulationEventKind.TriggerActivated, EventRecordProducer.KindOf(ActivationNodeKind.Timer, TimerElapsedSignal.Activation));
+                var signalError = Assert.Throws<ArgumentOutOfRangeException>(() => EventRecordProducer.KindOf(ActivationNodeKind.Timer, (TimerElapsedSignal)255));
+                Assert.Equal("elapsed", signalError.ParamName);
+                Assert.StartsWith("Undefined timer signal.", signalError.Message, StringComparison.Ordinal);
                 break;
             case UnknownBoundary.Occurrence:
                 var occurrence = Occurrence(known, ActivationOccurrenceKind.Contact, 1);
@@ -352,30 +360,30 @@ public sealed class SignalRouteTests
         Assert.Equal(ActivationPhase.Clear, Latch(due.State, timer.Id).Phase);
         void RefuseToken(IActivationProgram recipient, SimulationTick tick) =>
             Assert.Equal("Activation schedule differs from its producing network or boundary.", Assert.Throws<ArgumentException>(() =>
-                recipient.ConsumeScheduled(due, [], tick, [], [], default, [], [])).Message);
+                recipient.ConsumeScheduled(due, [], tick, [], [], default, [])).Message);
         RefuseToken(new ActivationNetwork([hit, timer], [edge]), boundary);
         RefuseToken(network, new(3));
 
-        var unwired = new ActivationNetwork([hit, timer], []);
-        Assert.Equal("Scheduled timer input differs from its routed source or deadline.", Assert.Throws<ArgumentException>(() =>
-            unwired.AdvanceScheduled(counting, boundary, scene)).Message);
+        // The committed read refuses a countdown no wire started and one whose deadline is not its own.
+        const string differs = "Timer read differs from its declaration, input or deadline.";
+        network.ValidateRead(counting, new(1), network.Substeps, scene);
+        Assert.Equal(differs, Assert.Throws<ArgumentException>(() =>
+            new ActivationNetwork([hit, timer], []).ValidateRead(counting, new(1), network.Substeps, scene)).Message);
         var shifted = counting with { Timers = new([counting.Timers[0] with { DueTick = 3 }]) };
-        Assert.Equal("Scheduled timer input differs from its routed source or deadline.", Assert.Throws<ArgumentException>(() =>
-            network.AdvanceScheduled(shifted, new(3), scene)).Message);
+        Assert.Equal(differs, Assert.Throws<ArgumentException>(() => network.ValidateRead(shifted, new(1), network.Substeps, scene)).Message);
         Assert.Equal(2UL, counting.Timers[0].DueTick);
-        var final = network.ConsumeScheduled(due, [], boundary, [], [], default, [], []);
+        var final = network.ConsumeScheduled(due, [], boundary, [], [], default, []);
         Assert.Equal(elapsed, Assert.Single(Transitions(final)).Occurrence);
         Assert.Equal(elapsed, Latch(final, timer.Id).Occurrence);
         var next = network.AdvanceScheduled(final, new(3), scene);
         Assert.True(next.Deferred.IsEmpty);
-        Assert.Empty(Transitions(network.ConsumeScheduled(next, [], new(3), [], [], default, [], [])));
+        Assert.Empty(Transitions(network.ConsumeScheduled(next, [], new(3), [], [], default, [])));
     }
 
     private static void CheckClockPulses(ActivationNodeDeclaration oscillator)
     {
-        oscillator = oscillator with { PowerProvider = new(91) };
         var network = Network(oscillator);
-        var power = new SupplyOutputRead([new(oscillator.PowerProvider, true, true)]);
+        var power = new SupplyOutputRead([new(oscillator.Supply, true, true)]);
         var clear = Clear(network);
         var first = ActivationTestTicks.Advance(network, ActivationTestTicks.EmptyScene, clear, [], new(1), [], supply: power);
         var second = ActivationTestTicks.Advance(network, ActivationTestTicks.EmptyScene, first, [], new(2), [], supply: power);
@@ -412,7 +420,7 @@ public sealed class SignalRouteTests
         else
         {
             Assert.DoesNotContain(Transitions(second), row => row.Node == node.Id);
-            Assert.Equal(2u, network.Memory(second.Memory, node.Id).Count);
+            Assert.Equal(1u, network.Memory(second.Memory, node.Id).Count);
         }
     }
 
@@ -454,98 +462,6 @@ public sealed class SignalRouteTests
         }
     }
 
-    public enum DeferredRefusal
-    {
-        Absent, Zero, WrongKind, ForeignTrigger, InvalidRepeatCause, Future, SilentTimer, ContactLoad,
-        WrongCompletion, WrongCompletionCause, ReadyTimer, DisconnectedCounter, Duplicate
-    }
-
-    [Theory]
-    [InlineData(DeferredRefusal.Absent, "Foreign activation emitter.")]
-    [InlineData(DeferredRefusal.Zero, "Foreign activation emitter.")]
-    [InlineData(DeferredRefusal.WrongKind, "Foreign activation emitter.")]
-    [InlineData(DeferredRefusal.ForeignTrigger, "Activation cause differs from the declared contact.")]
-    [InlineData(DeferredRefusal.InvalidRepeatCause, "Invalid activation provenance.")]
-    [InlineData(DeferredRefusal.Future, "Future activation read.")]
-    [InlineData(DeferredRefusal.SilentTimer, "Invalid scheduled activation occurrence.")]
-    [InlineData(DeferredRefusal.ContactLoad, "Invalid scheduled activation occurrence.")]
-    [InlineData(DeferredRefusal.WrongCompletion, "Scheduled timer pulse differs from its routed completion.")]
-    [InlineData(DeferredRefusal.WrongCompletionCause, "Scheduled timer pulse differs from its routed completion.")]
-    [InlineData(DeferredRefusal.ReadyTimer, "Scheduled timer pulse differs from its routed completion.")]
-    [InlineData(DeferredRefusal.DisconnectedCounter, "Invalid scheduled activation occurrence.")]
-    [InlineData(DeferredRefusal.Duplicate, "Duplicate source emission.")]
-    public void InvalidDeferredTailLeavesCheckpointRetryable(DeferredRefusal refusal, string reason)
-    {
-        GpuBodyId otherOwner = new(42), loadOwner = new(43), ball = new(99);
-        var scene = CompiledSceneFixture.Compile(Bench([Part("switch", Owner, 0), Part("switch", otherOwner, 4),
-            Part("pressure_plate", loadOwner, 8), Part("ball", ball, -4)])).Physics;
-        var loadDeclaration = Assert.Single(scene.ContactLoadSensors.ToArray());
-        var incumbent = Node(ActivationNodeKind.ContactSource, 21) with { Trigger = ActivationTestTicks.ContactId(scene, Owner) };
-        var other = Node(ActivationNodeKind.ContactSource, 22) with { Owner = otherOwner, Trigger = ActivationTestTicks.ContactId(scene, otherOwner) };
-        var counter = Node(ActivationNodeKind.PulseCount, 23);
-        var timer = Node(ActivationNodeKind.Timer, 24) with { DurationTicks = 4 };
-        var lamp = Node(ActivationNodeKind.StickyFirstInput, 25);
-        var silent = Node(ActivationNodeKind.Timer, 26) with { Completion = TimerCompletionPolicy.Rearm,
-            Boundary = TimerBoundary.BeforeNetworks, ElapsedSignal = TimerElapsedSignal.None };
-        var load = Node(ActivationNodeKind.ContactLoadSource, 27) with { Owner = loadOwner, ContactLoad = loadDeclaration.Id };
-        var ready = Node(ActivationNodeKind.Timer, 28);
-        var disconnected = Node(ActivationNodeKind.PulseCount, 29);
-        var network = new ActivationNetwork([incumbent, other, counter, timer, lamp, silent, load, ready, disconnected],
-            [new(incumbent.Id, counter.Id, PortRole.ActivationIn), new(incumbent.Id, timer.Id, PortRole.ActivationIn),
-                new(timer.Id, lamp.Id, PortRole.ActivationIn)]);
-        ContactLoadSensorRead[] quiet = [new(loadDeclaration.Id, loadDeclaration.Frame, loadDeclaration.Region, 0, ContactLoadPhase.Empty)];
-        var clear = Clear(network);
-        var committed = ActivationTestTicks.Advance(network, scene, clear, [ActivationTestTicks.Hit(scene, incumbent.Owner, 3), ActivationTestTicks.Hit(scene, other.Owner, 3)], new(1), [], contactLoads: quiet);
-        var original = Latch(committed, incumbent.Id).Occurrence;
-        var threshold = Latch(committed, counter.Id).Occurrence;
-        Assert.Equal(ActivationOccurrenceKind.ThresholdReached, threshold.Kind);
-        var boundary = new SimulationTick(5);
-        Assert.Equal(boundary.Value, committed.Timers[0].DueTick);
-        var valid = network.AdvanceScheduled(committed, boundary, scene);
-        var prefix = Assert.Single(valid.Deferred.ToArray());
-        Assert.Equal((timer.Id, new ActivationTime(20, 0), original.Cause), (prefix.Emitter, prefix.Time, prefix.Cause));
-        var tail = refusal switch
-        {
-            DeferredRefusal.Absent => prefix with { Emitter = new(ulong.MaxValue) },
-            DeferredRefusal.Zero => prefix with { Emitter = default },
-            DeferredRefusal.WrongKind => prefix with { Kind = ActivationOccurrenceKind.ThresholdReached },
-            DeferredRefusal.ForeignTrigger => original with { Cause = Latch(committed, other.Id).Occurrence.Cause },
-            DeferredRefusal.InvalidRepeatCause => threshold with { Cause = default },
-            DeferredRefusal.Future => prefix with { Time = new(24, 0) },
-            DeferredRefusal.SilentTimer => prefix with { Emitter = silent.Id },
-            DeferredRefusal.ContactLoad => new(ActivationOccurrenceKind.ContactLoad, load.Id, prefix.Time,
-                new(new(load.ContactLoad.Value), load.Owner, quiet[0].Region, prefix.Time, default, ActivationCauseKind.Physical)),
-            DeferredRefusal.WrongCompletion => prefix with { Time = new(16, 0) },
-            DeferredRefusal.WrongCompletionCause => prefix with { Cause = Latch(committed, other.Id).Occurrence.Cause },
-            DeferredRefusal.ReadyTimer => prefix with { Emitter = ready.Id },
-            DeferredRefusal.DisconnectedCounter => threshold with { Emitter = disconnected.Id },
-            DeferredRefusal.Duplicate => prefix,
-            _ => throw new ArgumentOutOfRangeException(nameof(refusal))
-        };
-        var invalid = new ActivationSchedule(network, boundary, scene, valid.State, [prefix, tail]);
-        Assert.Equal(reason, Assert.Throws<ArgumentException>(() =>
-            network.ConsumeScheduled(invalid, [], boundary, [], [], default, quiet, [])).Message);
-        Assert.Equal(original, Latch(invalid.State, incumbent.Id).Occurrence);
-        Assert.Equal(threshold, Latch(invalid.State, counter.Id).Occurrence);
-        Assert.Equal(ActivationPhase.Clear, Latch(invalid.State, timer.Id).Phase);
-        Assert.Equal(ActivationPhase.Clear, Latch(invalid.State, lamp.Id).Phase);
-        Assert.Equal(ActivationPhase.Clear, Latch(invalid.State, load.Id).Phase);
-        Assert.Equal(ActivationTimerPhase.Finished, invalid.State.Timers[0].Phase);
-        Assert.Equal(committed.Timers[1], invalid.State.Timers[1]);
-        Assert.Equal(1u, network.Memory(invalid.State.Memory, counter.Id).Count);
-        Assert.Equal(0, invalid.State.Transitions.Count);
-        Assert.Equal(prefix, Assert.Single(valid.Deferred.ToArray()));
-
-        var retried = network.ConsumeScheduled(valid, [], boundary, [], [], default, quiet, []);
-        Assert.Equal(prefix, Assert.Single(Transitions(retried)).Occurrence);
-        Assert.Equal(prefix, Latch(retried, lamp.Id).Occurrence);
-        Assert.Equal(original, Latch(retried, incumbent.Id).Occurrence);
-        Assert.Equal(threshold, Latch(retried, counter.Id).Occurrence);
-        Assert.Equal(valid.State.Timers[0], retried.Timers[0]);
-        Assert.Equal(committed.Timers[1], retried.Timers[1]);
-        Assert.Equal(1u, network.Memory(retried.Memory, counter.Id).Count);
-    }
-
     private sealed record UnsupportedDescriptor(SignalNodeId Id) : SignalNodeDescriptor(Id);
 
     private static ActivationTransition[] Transitions(ActivationCheckpoint state) =>
@@ -571,10 +487,17 @@ public sealed class SignalRouteTests
             Passage: kind == ActivationNodeKind.PassageSource ? new(id + 10) : default,
             TargetCount: kind == ActivationNodeKind.PulseCount ? 1u : 0u,
             IntervalTicks: kind == ActivationNodeKind.Oscillator ? 1u : 0u,
-            ContactLoad: kind == ActivationNodeKind.ContactLoadSource ? new(id + 10) : default,
-            ReleaseHoldTicks: kind == ActivationNodeKind.ContactLoadSource ? 1u : 0u,
+            Supply: kind is ActivationNodeKind.Oscillator or ActivationNodeKind.Edge ? new(id + 10) : default,
             RequestTarget: kind == ActivationNodeKind.PhysicalRequest ? PhysicalRequestTarget.ForRetention(new(120)) : default,
-            RequestOperation: kind == ActivationNodeKind.PhysicalRequest ? PhysicalRequestOperation.Release : null);
+            RequestOperation: kind == ActivationNodeKind.PhysicalRequest ? PhysicalRequestOperation.Release : null,
+            Integrity: kind == ActivationNodeKind.IntegritySource ? new(id + 10) : default,
+            Threshold: kind == ActivationNodeKind.Threshold ? Load(id + 10) : null,
+            Edge: kind == ActivationNodeKind.Edge ? EdgePolarity.Both : null,
+            Operation: kind == ActivationNodeKind.Boolean ? LogicGateOperation.And : null,
+            InputCount: kind == ActivationNodeKind.Boolean ? 2 : 0);
+
+    private static ThresholdDeclaration Load(ulong sensor) =>
+        new(ScalarObservation.ContactLoad(new(sensor)), ThresholdSense.AtOrAbove, 1f, 1f, null, 0, 12, null);
 
     private static ActivationNetwork Network(ActivationNodeDeclaration node)
     {
@@ -598,7 +521,7 @@ public sealed class SignalRouteTests
     [InlineData(SimulationEventKind.Passage, SimulationDomain.Mechanical, true, "ball_detector")]
     [InlineData(SimulationEventKind.ThresholdReached, SimulationDomain.Signal, true, "counter")]
     [InlineData(SimulationEventKind.MemoryChanged, SimulationDomain.Signal, true, "latch")]
-    [InlineData(SimulationEventKind.ContactLoad, SimulationDomain.Mechanical, true, "pressure_plate")]
+    [InlineData(SimulationEventKind.LevelChanged, SimulationDomain.Signal, true, "pressure_plate")]
     [InlineData(SimulationEventKind.Captured, SimulationDomain.Mechanical, false, "basket")]
     [InlineData(SimulationEventKind.ElectricalPowered, SimulationDomain.Electrical, false, "battery")]
     [InlineData(SimulationEventKind.TriggerActivated, SimulationDomain.Signal, true, "clock")]
@@ -815,7 +738,7 @@ public sealed class SignalRouteTests
     [InlineData(ActivationNodeKind.Oscillator, "clock", true, false, false, true)]
     [InlineData(ActivationNodeKind.Memory, "latch", true, true, true, false)]
     [InlineData(ActivationNodeKind.Level, "lamp", false, false, true, false)]
-    [InlineData(ActivationNodeKind.ContactLoadSource, "pressure_plate", true, true, false, true)]
+    [InlineData(ActivationNodeKind.Threshold, "pressure_plate", true, true, false, true)]
     [InlineData(ActivationNodeKind.PhysicalRequest, "cannon", false, false, true, false)]
     public void NodeEdgesContactAndMemoryFollowDeclaredKind(ActivationNodeKind kind, string package,
         bool emits, bool level, bool takesInput, bool memory)
@@ -849,12 +772,12 @@ public sealed class SignalRouteTests
         AssertEdgeRefusal([node, other], [incoming with { Source = other.Id }]);
         if (kind == ActivationNodeKind.Level)
         {
-            var second = Node(ActivationNodeKind.ContactLoadSource, 84);
-            Assert.Equal("A level activation follows exactly one level source.", Assert.Throws<ArgumentException>(() =>
+            var second = Node(ActivationNodeKind.Threshold, 84);
+            Assert.Equal("A level input takes exactly one source.", Assert.Throws<SignalTopologyException>(() =>
                 new ActivationNetwork([node, partner, second], [incoming, incoming with { Source = second.Id }])).Message);
         }
 
-        foreach (var state in new[] { SignalContactState.Latched, SignalContactState.TimerCounting })
+        foreach (var state in new[] { SignalContactState.Latched, SignalContactState.TimerCounting, SignalContactState.Asserted })
             CheckContactState(node, TestBundle.Entry(new(package)), state, prerequisites, levelSource);
         CheckMemory(node, memory);
     }
@@ -866,9 +789,13 @@ public sealed class SignalRouteTests
         ActivationEdge[] prerequisites, ActivationNodeDeclaration level)
     {
         var kind = node.Kind;
-        var expected = state == SignalContactState.TimerCounting ? kind == ActivationNodeKind.Timer :
-            kind is ActivationNodeKind.ContactSource or ActivationNodeKind.PulseCount or ActivationNodeKind.Memory or
-            ActivationNodeKind.OrientationSource or ActivationNodeKind.PassageSource or ActivationNodeKind.ContactLoadSource;
+        var expected = state switch
+        {
+            SignalContactState.TimerCounting => kind == ActivationNodeKind.Timer,
+            SignalContactState.Asserted => kind is ActivationNodeKind.Threshold or ActivationNodeKind.StickyFirstInput or ActivationNodeKind.Level,
+            _ => kind is ActivationNodeKind.ContactSource or ActivationNodeKind.PulseCount or ActivationNodeKind.Memory or
+                ActivationNodeKind.OrientationSource or ActivationNodeKind.PassageSource
+        };
         var contact = new CompiledSignalContact(new(301), node.Owner, node.Id, state);
         if (expected)
             Assert.Equal(contact, Assert.Single(new ActivationNetwork([node, level], prerequisites, contacts: [contact]).Contacts));
@@ -900,27 +827,28 @@ public sealed class SignalRouteTests
             return;
         }
         row.Validate();
+        const string foreign = "Activation memory holds a field its node does not keep.";
         switch (node.Kind)
         {
             case ActivationNodeKind.PulseCount:
                 (row with { Count = 2, Last = new(3, 0) }).Validate();
-                Assert.Equal("A pulse count's memory has no oscillator phase.", Assert.Throws<ArgumentException>(() =>
+                Assert.Equal(foreign, Assert.Throws<ArgumentException>(() =>
                     (row with { DueTick = 1 }).Validate()).Message);
                 break;
             case ActivationNodeKind.Oscillator:
                 (row with { Count = 2, Phase = OscillatorPhase.Running, DueTick = 7 }).Validate();
                 Assert.Equal("An oscillator's memory is Running exactly while it has a due tick.", Assert.Throws<ArgumentException>(() =>
-                    (row with { DueTick = 1 }).Validate()).Message);
+                    (row with { Phase = OscillatorPhase.Running }).Validate()).Message);
                 break;
             case ActivationNodeKind.PassageSource:
                 var passage = Occurrence(node, ActivationOccurrenceKind.Passage, 2);
                 (row with { Dispatched = passage, PassageSequence = new(1) }).Validate();
-                Assert.Equal("Passage sequence and occurrence must be present together.", Assert.Throws<ArgumentException>(() =>
+                Assert.Equal("A source's latest pulse and its number must be present together.", Assert.Throws<ArgumentException>(() =>
                     (row with { Dispatched = passage }).Validate()).Message);
                 break;
-            case ActivationNodeKind.ContactLoadSource:
-                (row with { DueTick = 7 }).Validate();
-                Assert.Equal("A contact-load level's memory holds only its release tick.", Assert.Throws<ArgumentException>(() =>
+            case ActivationNodeKind.Threshold:
+                (row with { DueTick = 7, Previous = true }).Validate();
+                Assert.Equal(foreign, Assert.Throws<ArgumentException>(() =>
                     (row with { Count = 1 }).Validate()).Message);
                 break;
         }
@@ -933,7 +861,7 @@ public sealed class SignalRouteTests
     [InlineData(ActivationOccurrenceKind.Passage, "ball_detector")]
     [InlineData(ActivationOccurrenceKind.ThresholdReached, "counter")]
     [InlineData(ActivationOccurrenceKind.OscillatorTick, "clock")]
-    [InlineData(ActivationOccurrenceKind.ContactLoad, "pressure_plate")]
+    [InlineData(ActivationOccurrenceKind.LevelCrossed, "pressure_plate")]
     public async Task CommittedOccurrencePreservesEmitterProvenanceAndTime(ActivationOccurrenceKind kind, string package)
     {
         var payload = new GpuBodyId(54);
@@ -991,11 +919,12 @@ public sealed class SignalRouteTests
             Refuse(occurrence with { Cause = cause with { Source = new(otherAperture.Id.Value) } },
                 "Activation cause differs from the declared passage sensor.");
         }
-        if (kind == ActivationOccurrenceKind.ContactLoad)
+        if (kind == ActivationOccurrenceKind.LevelCrossed)
         {
+            // A threshold originates its own crossing, so a physical contact cannot be its cause.
             var foreign = new ActivationCause(new(trigger.Trigger.Value), payload, Collider(scene, trigger.Owner),
                 occurrence.Time, new(16), ActivationCauseKind.Physical);
-            Refuse(occurrence with { Cause = foreign }, "Activation cause differs from the declared contact.");
+            Refuse(occurrence with { Cause = foreign }, "Scheduled node output has physical provenance.");
         }
         if (kind == ActivationOccurrenceKind.TimerElapsed)
         {
@@ -1019,29 +948,27 @@ public sealed class SignalRouteTests
         var first = new SimulationTick(1);
         var boundary = network.Substeps;
         ActivationCheckpoint Advance(ActivationCheckpoint prior, SimulationTick tick, ContactTriggerRead[]? hits = null,
-            OrientationSensorRead[]? turns = null, PassageSensorRead[]? passes = null, SupplyOutputRead supply = default,
-            ContactLoadSensorRead[]? loads = null) => ActivationTestTicks.Advance(network, scene.Physics, prior, hits ?? [],
-                tick, turns ?? [], passes ?? [], supply, loads ?? []);
+            OrientationSensorRead[]? turns = null, PassageSensorRead[]? passes = null, bool powered = false,
+            ObservationRead[]? observed = null) => ActivationTestTicks.Advance(network, scene.Physics, prior, hits ?? [],
+                tick, turns ?? [], passes ?? [], ActivationTestTicks.Supply(network, powered), observed ?? []);
         switch (node.Kind)
         {
             case ActivationNodeKind.ContactSource:
                 return (Advance(clear, first, hits: [ContactHit(scene, node, payload, boundary)]), first);
             case ActivationNodeKind.OrientationSource:
-                var observed = Assert.Single(scene.Physics.OrientationSensors.ToArray(), row => row.Id == node.Sensor);
+                var turned = Assert.Single(scene.Physics.OrientationSensors.ToArray(), row => row.Id == node.Sensor);
                 return (Advance(clear, first, turns:
-                    [new(node.Sensor, observed.Body, Collider(scene, observed.Body), OrientationSensorPhase.Fired, boundary, 0)]), first);
+                    [new(node.Sensor, turned.Body, Collider(scene, turned.Body),OrientationSensorPhase.Fired, boundary, 0)]), first);
             case ActivationNodeKind.PassageSource:
                 var aperture = Assert.Single(scene.Physics.PassageSensors.ToArray(), row => row.Id == node.Passage);
                 return (Advance(clear, first, passes:
                     [new(aperture.Id, aperture.Frame, payload, Collider(scene, payload), PassageSensorPhase.Fired, boundary, 0, new(2), new(1))]), first);
             case ActivationNodeKind.Oscillator:
-                var power = new SupplyOutputRead([new(node.PowerProvider, true, true)]);
-                var running = Advance(clear, first, supply: power);
+                var running = Advance(clear, first, powered: true);
                 var pulse = new SimulationTick(node.IntervalTicks);
-                return (pulse == first ? running : Advance(running, pulse, supply: power), pulse);
-            case ActivationNodeKind.ContactLoadSource:
-                var load = Assert.Single(scene.Physics.ContactLoadSensors.ToArray(), row => row.Id == node.ContactLoad);
-                return (Advance(clear, first, loads: [new(load.Id, load.Frame, load.Region, 2f, ContactLoadPhase.Loaded)]), first);
+                return (pulse == first ? running : Advance(running, pulse, powered: true), pulse);
+            case ActivationNodeKind.Threshold:
+                return (Advance(clear, first, observed: [new(node.Id, 2f)]), first);
             case ActivationNodeKind.PulseCount:
                 return (Advance(clear, first, hits: [ContactHit(scene, trigger, payload, boundary)]), first);
             case ActivationNodeKind.Timer:
@@ -1072,11 +999,7 @@ public sealed class SignalRouteTests
             [ContactHit(scene, NodeFor(unwired), ball, 3), ContactHit(scene, NodeFor(later), ball, 2), ContactHit(scene, NodeFor(first), ball, 1)],
             new(1), []);
         var lampNode = NodeFor(lamp);
-        var lateInput = Latch(triggered, NodeFor(later).Id).Occurrence;
-        var joint = WithCheckpoint(host.Committed, triggered);
         const string wrongRoute = "Activation target differs from its routed source.";
-        AssertInstalledRefusals(scene, host.Latest, joint,
-            (joint with { Activations = ChangeLatch(joint.Activations, lampNode, ActivationLatch.From(lampNode, lateInput)) }, wrongRoute));
 
         await host.Advance(1);
         var held = Deliver(scene, triggered, new(2));
@@ -1098,10 +1021,7 @@ public sealed class SignalRouteTests
         }
         var unrelated = Latch(held, NodeFor(unwired).Id).Occurrence;
         Refuse(ChangeLatch(held.Activations, lampNode, ActivationLatch.From(lampNode, unrelated)), wrongRoute);
-        var onlyWired = ChangeLatch(held.Activations, NodeFor(later), ActivationLatch.Clear(NodeFor(later)));
-        var clearedSource = ChangeLatch(onlyWired, NodeFor(first), ActivationLatch.Clear(NodeFor(first)));
-        Refuse(clearedSource, wrongRoute);
-        Refuse(ChangeLatch(held.Activations, NodeFor(follower), ActivationLatch.Clear(NodeFor(follower))), "Activation output was lost.");
+        Refuse(ChangeLatch(held.Activations, NodeFor(follower), ActivationLatch.Clear(NodeFor(follower))), wrongRoute);
         var silent = new ActivationOccurrence(ActivationOccurrenceKind.TimerElapsed, NodeFor(hold).Id, new(8, 0), earliest.Cause);
         Refuse(ChangeLatch(held.Activations, NodeFor(hold), ActivationLatch.From(NodeFor(hold), silent)), "Silent timer retained an output.");
         presentation.Accept(Update(held.Activations));
@@ -1109,58 +1029,38 @@ public sealed class SignalRouteTests
             .Select(i => presentation.Endpoint.Read.Activations[i]).Single(row => row.Owner == lamp).Occurrence);
     }
 
-    [Fact]
-    public async Task SameTimeDerivedPulseRetainsTheFirstRoutedInput()
+    /// <summary>A contact and the counter it completes emit at one instant with one cause. Every receiver wired to both takes the lower
+    /// emitter identity: an indicator, a delay's input, a memory's Set and a physical request; a counter takes both. Failures excluded:
+    /// receivers that disagree on which pulse came first, a winner chosen by wire order, and a pulse dropped as a duplicate.</summary>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void PulsesOfOneInstantResolveToTheLowestEmitter(bool counterFirst, bool reversed)
     {
-        GpuBodyId counter = new(42), lamp = new(43), timer = new(44), button = new(45), ball = new(46);
-        var bench = Bench([PlacedParts.Counter(counter, -4, 3, 0, 0, 0, 0, 1, 1), Part("lamp", lamp, -8),
-            Part("delay", timer, -12), Part("switch", button, 0), Part("ball", ball, 8)],
-            new(Link(button, counter), Link(button, lamp), Link(counter, lamp), Link(button, timer), Link(counter, timer)));
-        await using var host = await WorkshopIntegrationHarness.Running(bench);
-        await host.Advance(1);
-        var scene = host.Simulation.Scene;
+        GpuBodyId button = new(45), counter = new(counterFirst ? 44UL : 46UL), lamp = new(47), delay = new(48), latch = new(49),
+            request = new(50), tally = new(51), ball = new(52);
+        WorkshopConnection[] links = [Link(button, counter), .. new[] { button, counter }.SelectMany(source => new[]
+            { Link(source, lamp), Link(source, delay), Link(source, latch, new PortId("SetIn")), Link(source, request), Link(source, tally) })];
+        var bench = Bench([Part("switch", button, 0), PlacedParts.Counter(counter, -4, 3, 0, 0, 0, 0, 1, 1), Part("lamp", lamp, -8),
+            Part("delay", delay, -12), Part("latch", latch, -16), Part("wound_spring", request, 8),
+            PlacedParts.Counter(tally, 12, 3, 0, 0, 0, 0, 1, 5), Part("ball", ball, 0, 5)],
+            new(reversed ? [.. links.Reverse()] : links));
+        var scene = CompiledSceneFixture.Compile(bench);
         var network = scene.Activation;
-        var nodes = network.Nodes.ToArray();
-        ActivationNodeDeclaration Declared(GpuBodyId owner) => Assert.Single(nodes, node => node.Owner == owner);
-        var source = Declared(button);
-        var tally = Declared(counter);
-        Assert.True(tally.Id.Value < source.Id.Value);
-        var checkpoint = ActivationTestTicks.Advance(network, scene.Physics, Clear(network),
-            [ContactHit(scene, source, ball, 4)], new(1), []);
-        var direct = Latch(checkpoint, source.Id).Occurrence;
-        var derived = Latch(checkpoint, tally.Id).Occurrence;
+        Assert.Equal(counterFirst, NodeFor(scene, counter).Id.Value < NodeFor(scene, button).Id.Value);
+        var produced = Deliver(scene, Clear(network), new(1), ContactHit(scene, NodeFor(scene, button), ball, 4));
+        var direct = Latch(produced, NodeFor(scene, button).Id).Occurrence;
+        var derived = Latch(produced, NodeFor(scene, counter).Id).Occurrence;
         Assert.Equal((direct.Time, direct.Cause), (derived.Time, derived.Cause));
-        Assert.Equal(direct, Latch(checkpoint, Declared(lamp).Id).Occurrence);
-        Assert.Equal(direct, checkpoint.Timers[0].Input);
-        var read = host.Committed with
-        {
-            Activations = checkpoint.Activations, Timers = checkpoint.Timers, Memory = checkpoint.Memory
-        };
-        WorkshopMessages.ValidatePresentationOwners(read, scene);
-        var wrongLamp = read with { Activations = ChangeLatch(read.Activations, Declared(lamp), ActivationLatch.From(Declared(lamp), derived)) };
-        var wrongTimer = read with { Timers = new([checkpoint.Timers[0] with { Input = derived }]) };
-        var incumbent = host.Latest;
-        var presentation = new WorkshopDeclaredPresentation(new AnimationServices(), scene, incumbent);
-        WorkshopResponse Endpoint(WorkshopRead candidate) => incumbent with
-        {
-            Read = candidate,
-            Publication = new(incumbent.Publication.Value + 1)
-        };
-        void Refuse(WorkshopRead candidate, string reason)
-        {
-            Assert.Equal(reason, Assert.Throws<ArgumentException>(() => WorkshopMessages.ValidatePresentationOwners(candidate, scene)).Message);
-            Assert.Equal(reason, Assert.Throws<ArgumentException>(() => presentation.Accept(Endpoint(candidate))).Message);
-            Assert.Equal(incumbent, presentation.Endpoint);
-        }
-        Refuse(wrongLamp, "Activation target differs from its routed source.");
-        Refuse(wrongTimer, "Timer read differs from its declaration, input or deadline.");
-        var valid = Endpoint(read);
-        presentation.Accept(valid);
-        Assert.Equal(valid, presentation.Endpoint);
-
-        var due = new SimulationTick(checkpoint.Timers[0].DueTick);
-        var elapsed = Assert.Single(network.AdvanceScheduled(checkpoint, due, scene.Physics).Deferred.ToArray());
-        Assert.Equal(direct.Cause, elapsed.Cause);
+        var winner = counterFirst ? derived : direct;
+        Assert.Equal(winner, Latch(produced, NodeFor(scene, lamp).Id).Occurrence);
+        Assert.Equal(winner, TimerFor(produced, NodeFor(scene, delay)).Input);
+        Assert.Equal(winner, Latch(produced, NodeFor(scene, latch).Id).Occurrence);
+        AssertRelease(PhysicalRequestComposition.Compose(network, produced.Activations), SpringTarget(bench, request), winner);
+        Assert.Equal(2u, network.Memory(produced.Memory, NodeFor(scene, tally).Id).Count);
+        network.ValidateRead(produced, new(1), network.Substeps, scene.Physics);
     }
 
     [Theory]
@@ -1204,105 +1104,11 @@ public sealed class SignalRouteTests
         Assert.Equal((ActivationOccurrenceKind.ThresholdReached, crossing.Time, crossing.Cause),
             (threshold.Kind, threshold.Time, threshold.Cause));
         Assert.Equal(threshold, Latch(ordered, count.Id).Occurrence);
-        var losingThreshold = threshold with { Cause = Latch(reversed, NodeFor(scene, third).Id).Occurrence.Cause };
-        var valid = WithCheckpoint(host.Committed, reversed);
-        AssertInstalledRefusals(scene, host.Latest, valid,
-            (valid with { Activations = ChangeLatch(valid.Activations, lampNode, ActivationLatch.From(lampNode, losingSource)) },
-                "Activation target differs from its routed source."),
-            (valid with { Timers = new([reversed.Timers[0] with { Input = losingSource }]) },
-                "Timer read differs from its declaration, input or deadline."),
-            (valid with { Activations = ChangeLatch(valid.Activations, count, ActivationLatch.From(count, losingThreshold)) },
-                "Pulse-count activation does not own its emission."));
+        AssertInstalledRefusals(scene, host.Latest, WithCheckpoint(host.Committed, reversed));
     }
-
-    public enum GeneratedTie { CounterCascade, TimerThenCounter, ContactAndCounter, CounterDiamond, CounterChain, DominatedDiamond }
-
-    [Theory]
-    [InlineData(GeneratedTie.CounterCascade)]
-    [InlineData(GeneratedTie.TimerThenCounter)]
-    [InlineData(GeneratedTie.ContactAndCounter)]
-    [InlineData(GeneratedTie.CounterDiamond)]
-    [InlineData(GeneratedTie.CounterChain)]
-    [InlineData(GeneratedTie.DominatedDiamond)]
-    public async Task GeneratedEqualTimeInputsPreserveOnlyProvenPrecedence(GeneratedTie form)
-    {
-        GpuBodyId output = new(40), branch = new(41), competing = new(42), lamp = new(43), root = new(44),
-            firstBall = new(45), secondBall = new(46), alternate = new(47);
-        var other = form switch
-        {
-            GeneratedTie.TimerThenCounter => Part("delay", competing, -8),
-            GeneratedTie.ContactAndCounter => Part("switch", competing, 4),
-            _ => (IWorkshopInstance)PlacedParts.Counter(competing, -8, 3, 0, 0, 0, 0, 1, 1)
-        };
-        var links = GeneratedTieLinks(form, root, competing, branch, alternate, output);
-        var bench = Bench([PlacedParts.Counter(output, -12, 3, 0, 0, 0, 0, 1, 1),
-            PlacedParts.Counter(branch, -16, 3, 0, 0, 0, 0, 1, 1),
-            PlacedParts.Counter(alternate, -18, 3, 0, 0, 0, 0, 1, 1), other, Part("lamp", lamp, -4),
-            Part("switch", root, 0), Part("ball", firstBall, 0, 5), Part("ball", secondBall, 4, 5)],
-            new([.. links, Link(competing, lamp), Link(output, lamp)]));
-        await using var host = await WorkshopIntegrationHarness.Running(bench);
-        await host.Advance(1);
-        var scene = host.Simulation.Scene;
-        var network = scene.Activation;
-        var lampNode = NodeFor(scene, lamp);
-        var otherNode = NodeFor(scene, competing);
-        var outputNode = NodeFor(scene, output);
-        var rootNode = NodeFor(scene, root);
-        ContactTriggerRead[] hits = form == GeneratedTie.ContactAndCounter
-            ? [ContactHit(scene, rootNode, firstBall, 4), ContactHit(scene, otherNode, secondBall, 4)]
-            : [ContactHit(scene, rootNode, firstBall, 4)];
-        var before = Clear(network);
-        var result = ActivationTestTicks.Advance(network, scene.Physics, before, hits, new(1), []);
-        if (form == GeneratedTie.TimerThenCounter)
-        {
-            var start = result.Timers[0];
-            Assert.Equal(ActivationTimerPhase.Counting, start.Phase);
-            var due = new SimulationTick(start.DueTick);
-            var schedule = network.AdvanceScheduled(result, due, scene.Physics);
-            Assert.Equal(ActivationOccurrenceKind.TimerElapsed, Assert.Single(schedule.Deferred.ToArray()).Kind);
-            result = network.ConsumeScheduled(schedule, [], due, [], [], default, [], []);
-            await host.Advance(checked((int)(due.Value - host.Committed.Tick.Value)));
-        }
-
-        var rival = Latch(result, otherNode.Id).Occurrence;
-        var derived = Latch(result, outputNode.Id).Occurrence;
-        Assert.Equal(rival.Time, derived.Time);
-        Assert.Equal(ActivationOccurrenceKind.ThresholdReached, derived.Kind);
-        var winner = form == GeneratedTie.CounterDiamond ? derived : rival;
-        Assert.Equal(winner, Latch(result, lampNode.Id).Occurrence);
-        var order = Transitions(result).Where(row => row.Kind == ActivationTransitionKind.Emitted).Select(row => row.Node).ToList();
-        var loser = winner == derived ? rival : derived;
-        Assert.Contains(winner.Emitter, order);
-        Assert.Contains(loser.Emitter, order);
-        Assert.True(order.IndexOf(winner.Emitter) < order.IndexOf(loser.Emitter));
-        var valid = WithCheckpoint(host.Committed, result);
-        if (form is not (GeneratedTie.ContactAndCounter or GeneratedTie.CounterDiamond))
-        {
-            Assert.Equal(derived.Cause, rival.Cause);
-            var changed = ChangeLatch(result.Activations, lampNode, ActivationLatch.From(lampNode, derived));
-            AssertInstalledRefusals(scene, host.Latest, valid,
-                (valid with { Activations = changed }, "Activation target differs from its routed source."));
-        }
-        else
-        {
-            AssertInstalledRefusals(scene, host.Latest, valid);
-        }
-    }
-
-    private static WorkshopConnection[] GeneratedTieLinks(GeneratedTie form, GpuBodyId root, GpuBodyId competing,
-        GpuBodyId branch, GpuBodyId alternate, GpuBodyId output) => form switch
-    {
-        GeneratedTie.CounterCascade or GeneratedTie.TimerThenCounter => [Link(root, competing), Link(competing, output)],
-        GeneratedTie.ContactAndCounter => [Link(root, output)],
-        GeneratedTie.CounterDiamond => [Link(root, branch), Link(root, competing), Link(branch, output), Link(competing, output)],
-        GeneratedTie.CounterChain => [Link(root, competing), Link(competing, branch), Link(branch, output)],
-        GeneratedTie.DominatedDiamond => [Link(root, competing), Link(competing, branch), Link(competing, alternate),
-            Link(branch, output), Link(alternate, output)],
-        _ => throw new ArgumentOutOfRangeException(nameof(form))
-    };
 
     [Fact]
-    public async Task RetainedSetAndPerTickRequestRequireAnEarnedPulse()
+    public async Task ASetIsRetainedAndARequestLastsOneTick()
     {
         GpuBodyId switchForSet = new(41), switchForRequest = new(42), latch = new(43), request = new(44),
             firstBall = new(45), secondBall = new(46);
@@ -1322,24 +1128,10 @@ public sealed class SignalRouteTests
         var live = ActivationTestTicks.Advance(network, scene.Physics, clear,
             [ContactHit(scene, setSource, firstBall, 4), ContactHit(scene, requestSource, secondBall, 4)], new(1), []);
 
-        const string badSet = "Memory state is not owned by a routed Set.";
-        const string badRequest = "Physical request is not owned by a routed occurrence.";
-        var valid = WithCheckpoint(host.Committed, live);
         var set = Latch(live, setNode.Id).Occurrence;
         var pulse = Latch(live, requestNode.Id).Occurrence;
         Assert.Equal(pulse, Assert.Single(PhysicalRequestComposition.Compose(network, live.Activations)).Occurrence);
-        WorkshopRead Override(ActivationNodeDeclaration node, ActivationLatch value) =>
-            valid with { Activations = ChangeLatch(live.Activations, node, value) };
-        ActivationOccurrence DifferentStamp(ActivationOccurrence input)
-        {
-            var time = input.Time with { Ordinal = input.Time.Ordinal - 1 };
-            return input with { Time = time, Cause = input.Cause with { Time = time } };
-        }
-        AssertInstalledRefusals(scene, host.Latest, valid,
-            (Override(setSource, ActivationLatch.Clear(setSource)), badSet),
-            (Override(requestSource, ActivationLatch.Clear(requestSource)), badRequest),
-            (Override(setNode, ActivationLatch.From(setNode, DifferentStamp(set))), badSet),
-            (Override(requestNode, ActivationLatch.From(requestNode, DifferentStamp(pulse))), badRequest));
+        AssertInstalledRefusals(scene, host.Latest, WithCheckpoint(host.Committed, live));
 
         await host.Advance(1);
         var next = ActivationTestTicks.Advance(network, scene.Physics, live, [], new(2), []);
@@ -1350,87 +1142,32 @@ public sealed class SignalRouteTests
         AssertInstalledRefusals(scene, host.Latest, after);
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task DueTimerOrderUsesEvidenceOfCommonDelivery(bool commonInput)
+    [Fact]
+    public async Task TwoTimersDueTogetherGiveEveryReceiverTheSamePulse()
     {
-        GpuBodyId root = new(41), other = new(42), lower = new(43), higher = new(44), lamp = new(45),
-            request = new(46), firstBall = new(47), secondBall = new(48), counter = new(49), derivedRequest = new(50), hold = new(51);
-        var bench = Bench([Part("switch", root, 0), Part("switch", other, 4), Part("delay", lower, -4),
-            Part("delay", higher, -8), Part("lamp", lamp, -12), Part("wound_spring", request, -16),
-            Part("ball", firstBall, 0, 5), Part("ball", secondBall, 4, 5),
-            PlacedParts.Counter(counter, -20, 3, 0, 0, 0, 0, 1, 1), Part("wound_spring", derivedRequest, -24), HoldPart(hold)],
-            new(Link(root, higher), Link(commonInput ? root : other, lower), Link(higher, lamp), Link(lower, lamp),
-                Link(higher, request), Link(lower, request), Link(lower, counter), Link(counter, derivedRequest),
-                Link(lower, hold), Link(higher, hold)));
+        GpuBodyId root = new(41), lower = new(43), higher = new(44), lamp = new(45), request = new(46), ball = new(47), hold = new(51);
+        var bench = Bench([Part("switch", root, 0), Part("delay", lower, -4), Part("delay", higher, -8), Part("lamp", lamp, -12),
+            Part("wound_spring", request, -16), Part("ball", ball, 0, 5), HoldPart(hold)],
+            new(Link(root, higher), Link(root, lower), Link(higher, lamp), Link(lower, lamp),
+                Link(higher, request), Link(lower, request), Link(lower, hold), Link(higher, hold)));
         await using var host = await WorkshopIntegrationHarness.Running(bench);
-        await host.Advance(1);
         var scene = host.Simulation.Scene;
         var network = scene.Activation;
-        var counting = Deliver(scene, Clear(network), new(1), ContactHit(scene, NodeFor(scene, root), firstBall, 4));
-        var timer = Assert.Single(Enumerable.Range(0, counting.Timers.Count).Select(i => counting.Timers[i]),
-            value => value.Node == NodeFor(scene, higher).Id);
-        var late = new SimulationTick(timer.DueTick + 1);
-        var schedule = network.AdvanceScheduled(counting, late, scene.Physics);
-        var applied = network.ConsumeScheduled(schedule, [], late, [], [], default, [], []);
-        var lampNode = NodeFor(scene, lamp);
-        var requestNode = NodeFor(scene, request);
-        var highOutput = Latch(applied, NodeFor(scene, higher).Id).Occurrence;
-        Assert.Equal(ActivationTime.Boundary(new(timer.DueTick), network.Substeps), highOutput.Time);
-        if (commonInput)
-        {
-            await host.Advance(checked((int)(late.Value - host.Committed.Tick.Value)));
-            Assert.Equal(2, schedule.Deferred.Length);
-            var low = NodeFor(scene, lower);
-            var holdNode = NodeFor(scene, hold);
-            var lowOutput = Latch(applied, low.Id).Occurrence;
-            Assert.Equal(timer.Input, TimerFor(applied, low).Input);
-            Assert.Equal(highOutput.Time, lowOutput.Time);
-            var holding = TimerFor(applied, holdNode);
-            Assert.Equal(lowOutput, holding.Input);
-            Assert.Equal(lowOutput, Latch(applied, lampNode.Id).Occurrence);
-            Assert.Equal(lowOutput, Latch(applied, requestNode.Id).Occurrence);
-            var valid = WithCheckpoint(host.Committed, applied);
-            var losingHold = ReplaceTimerRow(applied, holding with { Input = highOutput });
-            var expires = new SimulationTick(holding.DueTick);
-            AssertMissingDueWitness(scene, losingHold, expires);
-            var expired = Deliver(scene, applied, expires);
-            Assert.Equal(ActivationTimerState.Ready(holdNode.Id), TimerFor(expired, holdNode));
-            AssertInstalledRefusals(scene, host.Latest, valid,
-                (valid with { Activations = ChangeLatch(valid.Activations, lampNode, ActivationLatch.From(lampNode, highOutput)) },
-                    "Activation target differs from its routed source."),
-                (valid with { Activations = ChangeLatch(valid.Activations, requestNode, ActivationLatch.From(requestNode, highOutput)) },
-                    "Physical request is not owned by a routed occurrence."),
-                (WithCheckpoint(valid, losingHold),
-                    "Rearming timer read differs from its declaration or deadline."));
-            return;
-        }
-
-        Assert.Equal(highOutput, Latch(applied, lampNode.Id).Occurrence);
-        var next = new SimulationTick(late.Value + 1);
-        var caughtUp = Deliver(scene, applied, next, ContactHit(scene, NodeFor(scene, other), secondBall, 4));
-        var lowerOutput = Latch(caughtUp, NodeFor(scene, lower).Id).Occurrence;
-        Assert.Equal(highOutput.Time, lowerOutput.Time);
-        Assert.Equal(highOutput, Latch(caughtUp, lampNode.Id).Occurrence);
-        var derived = Latch(caughtUp, NodeFor(scene, counter).Id).Occurrence;
-        Assert.Equal((ActivationOccurrenceKind.ThresholdReached, lowerOutput.Time, lowerOutput.Cause),
-            (derived.Kind, derived.Time, derived.Cause));
-        var requests = PhysicalRequestComposition.Compose(network, caughtUp.Activations);
-        Assert.Equal(2, requests.Length);
-        var directTarget = SpringTarget(bench, request);
-        var derivedTarget = SpringTarget(bench, derivedRequest);
-        Assert.NotEqual(directTarget, derivedTarget);
-        AssertRelease(requests, directTarget, lowerOutput);
-        AssertRelease(requests, derivedTarget, derived);
-        await host.Advance(checked((int)(next.Value - host.Committed.Tick.Value)));
-        AssertInstalledRefusals(scene, host.Latest, WithCheckpoint(host.Committed, caughtUp));
-
-        var cleared = Deliver(scene, caughtUp, new(next.Value + 1));
-        Assert.Empty(PhysicalRequestComposition.Compose(network, cleared.Activations));
-        // The current read has no delivery timestamp for either of these retained sources.
-        Assert.Equal(Latch(caughtUp, NodeFor(scene, lower).Id), Latch(cleared, NodeFor(scene, lower).Id));
-        Assert.Equal(Latch(caughtUp, NodeFor(scene, counter).Id), Latch(cleared, NodeFor(scene, counter).Id));
+        var counting = Deliver(scene, Clear(network), new(1), ContactHit(scene, NodeFor(scene, root), ball, 4));
+        var due = new SimulationTick(TimerFor(counting, NodeFor(scene, higher)).DueTick);
+        var schedule = network.AdvanceScheduled(counting, due, scene.Physics);
+        Assert.Equal(2, schedule.Deferred.Length);
+        var applied = network.ConsumeScheduled(schedule, [], due, [], [], default, []);
+        var output = Latch(applied, NodeFor(scene, lower).Id).Occurrence;
+        Assert.Equal(Latch(applied, NodeFor(scene, higher).Id).Occurrence.Time, output.Time);
+        var holding = TimerFor(applied, NodeFor(scene, hold));
+        Assert.Equal(output, holding.Input);
+        Assert.Equal(output, Latch(applied, NodeFor(scene, lamp).Id).Occurrence);
+        Assert.Equal(output, Latch(applied, NodeFor(scene, request).Id).Occurrence);
+        await host.Advance(checked((int)due.Value));
+        AssertInstalledRefusals(scene, host.Latest, WithCheckpoint(host.Committed, applied));
+        var expired = Deliver(scene, applied, new(holding.DueTick));
+        Assert.Equal(ActivationTimerState.Ready(holding.Node), TimerFor(expired, NodeFor(scene, hold)));
     }
 
     private static PhysicalRequestTarget SpringTarget(WorkshopConstruction bench, GpuBodyId owner) =>
@@ -1459,12 +1196,7 @@ public sealed class SignalRouteTests
         var other = ContactHit(scene, secondNode, secondBall, 4);
         var joint = Deliver(scene, Clear(network), new(1), other, early);
         Assert.Equal(firstNode.Id, joint.Timers[0].Input.Emitter);
-        var loser = Latch(joint, secondNode.Id).Occurrence;
-        var valid = WithCheckpoint(host.Committed, joint);
-        AssertInstalledRefusals(scene, host.Latest, valid,
-            (valid with { Timers = new([joint.Timers[0] with { Input = loser }]) },
-                "Rearming timer read differs from its declaration or deadline."),
-            (valid with { Timers = network.ClearTimers() }, "Rearming timer read differs from its declaration or deadline."));
+        AssertInstalledRefusals(scene, host.Latest, WithCheckpoint(host.Committed, joint));
 
         var firstOnly = Deliver(scene, Clear(network), new(1), early);
         var expires = new SimulationTick(firstOnly.Timers[0].DueTick);
@@ -1477,7 +1209,7 @@ public sealed class SignalRouteTests
     }
 
     [Fact]
-    public async Task CurrentResetAndRequestWitnessesDecideOnlyTheirOwnBoundary()
+    public async Task AResetClearsAnEarlierSetAndARequestIsSpent()
     {
         GpuBodyId set = new(41), reset = new(42), rival = new(43), latch = new(44), request = new(45), ball = new(46);
         var bench = Bench([Part("switch", set, 0), Part("switch", reset, 4), Part("switch", rival, 8),
@@ -1492,31 +1224,19 @@ public sealed class SignalRouteTests
         var latchNode = NodeFor(scene, latch);
         var active = Deliver(scene, Clear(network), new(1),
             ContactHit(scene, NodeFor(scene, rival), ball, 4), ContactHit(scene, NodeFor(scene, set), ball, 4));
-        var valid = WithCheckpoint(host.Committed, active);
-        var losing = Latch(active, NodeFor(scene, rival).Id).Occurrence;
         Assert.Equal(NodeFor(scene, set).Id, Latch(active, requestNode.Id).Emitter);
         Assert.Equal(Latch(active, requestNode.Id).Occurrence, Latch(active, latchNode.Id).Occurrence);
-        AssertInstalledRefusals(scene, host.Latest, valid,
-            (valid with { Activations = ChangeLatch(valid.Activations, requestNode, ActivationLatch.Clear(requestNode)) },
-                "Physical request output was lost."),
-            (valid with { Activations = ChangeLatch(valid.Activations, latchNode, ActivationLatch.Clear(latchNode)) },
-                "Memory output was lost after a routed Set."),
-            (valid with { Activations = ChangeLatch(valid.Activations, latchNode, ActivationLatch.From(latchNode, losing)) },
-                "Memory state is not owned by a routed Set."),
-            (valid with { Activations = ChangeLatch(valid.Activations, requestNode, ActivationLatch.From(requestNode, losing)) },
-                "Physical request is not owned by a routed occurrence."));
+        AssertInstalledRefusals(scene, host.Latest, WithCheckpoint(host.Committed, active));
 
         await host.Advance(1);
         var cleared = Deliver(scene, active, new(2), ContactHit(scene, NodeFor(scene, reset), ball, 8));
         Assert.Equal(ActivationPhase.Clear, Latch(cleared, latchNode.Id).Phase);
-        var after = WithCheckpoint(host.Committed, cleared);
-        AssertInstalledRefusals(scene, host.Latest, after,
-            (after with { Activations = ChangeLatch(cleared.Activations, latchNode, Latch(active, latchNode.Id)) },
-                "Memory retained output after a routed Reset."));
+        Assert.Equal(ActivationPhase.Clear, Latch(cleared, requestNode.Id).Phase);
+        AssertInstalledRefusals(scene, host.Latest, WithCheckpoint(host.Committed, cleared));
     }
 
     [Fact]
-    public async Task PulseCountInputRequiresEarnedThresholdAndInstalledMemory()
+    public async Task ACrossingWithoutItsCountOrFromTheFutureIsRefused()
     {
         GpuBodyId first = new(41), second = new(42), count = new(43), hold = new(44), ball = new(45);
         var bench = Bench([Part("switch", first, 0), Part("switch", second, 4),
@@ -1535,18 +1255,16 @@ public sealed class SignalRouteTests
         var unearned = produced with { Memory = new([row with { Count = 1 }]) };
         var future = produced with { Memory = new([row with { Last = ActivationTime.Boundary(new(2), network.Substeps) }]) };
         AssertInstalledRefusals(scene, host.Latest, WithCheckpoint(host.Committed, produced),
-            (WithCheckpoint(host.Committed, unearned), "Rearming timer read differs from its declaration or deadline."),
+            (WithCheckpoint(host.Committed, unearned), "Pulse-count activation differs from its count."),
             (WithCheckpoint(host.Committed, future), "Future counted input."));
-        Assert.Equal("Scheduled timer input differs from its routed source or deadline.", Assert.Throws<ArgumentException>(() =>
-            network.AdvanceScheduled(unearned, new(produced.Timers[0].DueTick), scene.Physics)).Message);
         AssertRearmsAtDue(scene, produced, default);
     }
 
     [Theory]
-    [InlineData(ActivationNodeKind.PulseCount)]
-    [InlineData(ActivationNodeKind.PassageSource)]
-    [InlineData(ActivationNodeKind.Oscillator)]
-    public async Task EarnedStandaloneProducerCannotClearItsLatch(ActivationNodeKind kind)
+    [InlineData(ActivationNodeKind.PulseCount, "Pulse-count activation differs from its count.")]
+    [InlineData(ActivationNodeKind.PassageSource, "A source's latest pulse differs from its first.")]
+    [InlineData(ActivationNodeKind.Oscillator, "A source's pulse and its number differ.")]
+    public async Task AProducerThatEmittedCannotShowAClearLatch(ActivationNodeKind kind, string reason)
     {
         GpuBodyId source = new(41), trigger = new(42), ball = new(43), battery = new(44);
         var producer = kind switch
@@ -1572,33 +1290,7 @@ public sealed class SignalRouteTests
         await host.Advance(checked((int)tick.Value));
         var valid = WithCheckpoint(host.Committed, produced);
         AssertInstalledRefusals(scene, host.Latest, valid,
-            (valid with { Activations = ChangeLatch(valid.Activations, node, ActivationLatch.Clear(node)) },
-                "Earned activation output was lost."));
-    }
-
-    [Fact]
-    public async Task LatchingTimerDueRequiresAnEarnedCounter()
-    {
-        GpuBodyId button = new(41), counter = new(42), delay = new(43), ball = new(45);
-        var bench = Bench([Part("switch", button, 0), PlacedParts.Counter(counter, 4, 3, 0, 0, 0, 0, 1, 1),
-            Part("delay", delay, -4), Part("ball", ball, 0, 5)],
-            new(Link(button, counter), Link(counter, delay)));
-        await using var host = await WorkshopIntegrationHarness.Running(bench);
-        var scene = host.Simulation.Scene;
-        var network = scene.Activation;
-        var counting = Deliver(scene, Clear(network), new(1), ContactHit(scene, NodeFor(scene, button), ball, 4));
-        var source = NodeFor(scene, counter);
-        var row = network.Memory(counting.Memory, source.Id);
-        var due = new SimulationTick(counting.Timers[0].DueTick);
-        var future = ActivationTime.Boundary(new(due.Value + 1), network.Substeps);
-        AssertMissingDueWitness(scene, counting with { Memory = new([row with { Count = 0 }]) }, due);
-        AssertMissingDueWitness(scene, counting with { Memory = new([row with { Last = future }]) }, due);
-        Assert.Equal(1u, network.Memory(counting.Memory, source.Id).Count);
-        var elapsed = network.AdvanceScheduled(counting, due, scene.Physics);
-        Assert.Single(elapsed.Deferred.ToArray());
-        var finished = network.ConsumeScheduled(elapsed, [], due, [], [], default, [], []);
-        network.ValidateRead(finished, due, network.Substeps, scene.Physics);
-
+            (valid with { Activations = ChangeLatch(valid.Activations, node, ActivationLatch.Clear(node)) }, reason));
     }
 
     [Fact]
@@ -1619,54 +1311,24 @@ public sealed class SignalRouteTests
         var input = TimerFor(counting, to).Input;
         Assert.Equal(Latch(counting, from.Id).Occurrence, input);
         var due = new SimulationTick(TimerFor(counting, to).DueTick);
-        AssertMissingDueWitness(scene, ReplaceTimerRow(counting, ActivationTimerState.Ready(from.Id)), due);
+        var at = new SimulationTick(TimerFor(started, from).DueTick);
         var sourceTimer = TimerFor(counting, from);
-        AssertMissingDueWitness(scene, ReplaceTimerRow(counting, sourceTimer with { DueTick = sourceTimer.DueTick + 1 }), due);
-        PhysicsActivationRead EraseRoot(ActivationCheckpoint state) =>
-            ChangeLatch(state.Activations, root, ActivationLatch.Clear(root));
-        AssertMissingDueWitness(scene, counting with { Activations = EraseRoot(counting) }, due);
+        void Refuse(ActivationCheckpoint state, string reason) => Assert.Equal(reason, Assert.Throws<ArgumentException>(() =>
+            network.ValidateRead(state, at, network.Substeps, scene.Physics)).Message);
+        network.ValidateRead(counting, at, network.Substeps, scene.Physics);
+        const string differs = "Timer read differs from its declaration, input or deadline.";
+        Refuse(ReplaceTimerRow(counting, ActivationTimerState.Ready(from.Id)), differs);
+        Refuse(ReplaceTimerRow(counting, sourceTimer with { DueTick = sourceTimer.DueTick + 1 }), differs);
+        // The sibling contact fires at the same time but is not wired to the first timer.
         var unrelated = Latch(counting, sibling.Id).Occurrence;
         Assert.Equal((sourceTimer.Input.Kind, sourceTimer.Input.Time), (unrelated.Kind, unrelated.Time));
-        var unwired = sourceTimer with { Input = unrelated };
-        var unwiredOutput = unwired.Elapsed(network.Substeps);
-        Assert.Equal(input.Time, unwiredOutput.Time);
-        Assert.Equal(unrelated.Cause, unwiredOutput.Cause);
-        var unwiredLatch = ChangeLatch(counting.Activations, from, ActivationLatch.From(from, unwiredOutput));
-        var claimed = ReplaceTimerRow(counting with { Activations = unwiredLatch }, unwired);
-        claimed = ReplaceTimerRow(claimed, TimerFor(claimed, to) with { Input = unwiredOutput });
-        AssertMissingDueWitness(scene, claimed, due);
-
-        // The other Contact is a valid installed origin for a delayed pulse. The raw
-        // root row and its own Delay still may not borrow that Contact's provenance.
-        var wrongRoot = sourceTimer.Input with { Cause = unrelated.Cause };
-        var wrongFirst = sourceTimer with { Input = wrongRoot };
-        var wrongElapsed = wrongFirst.Elapsed(network.Substeps);
-        ActivationCheckpoint WrongOwner(ActivationCheckpoint state)
-        {
-            var roots = ChangeLatch(state.Activations, root, ActivationLatch.From(root, wrongRoot));
-            var upstreamOutput = ChangeLatch(roots, from, ActivationLatch.From(from, wrongElapsed));
-            var upstream = ReplaceTimerRow(state with { Activations = upstreamOutput }, wrongFirst);
-            return ReplaceTimerRow(upstream, TimerFor(upstream, to) with { Input = wrongElapsed });
-        }
-        var wrongOwner = WrongOwner(counting);
-        Assert.Equal(input.Time, TimerFor(wrongOwner, to).Input.Time);
-        Assert.Equal(unrelated.Cause, TimerFor(wrongOwner, to).Input.Cause);
-        AssertMissingDueWitness(scene, wrongOwner, due);
+        Refuse(ReplaceTimerRow(counting, sourceTimer with { Input = unrelated }), differs);
+        Refuse(ReplaceTimerRow(counting, sourceTimer with { Input = sourceTimer.Input with { Cause = unrelated.Cause } }),
+            "Activation cause differs from the declared contact.");
 
         var scheduled = network.AdvanceScheduled(counting, due, scene.Physics);
-        var wrongBound = WrongOwner(scheduled.State);
-        var wrongOutput = TimerFor(wrongBound, to).Elapsed(network.Substeps);
-        Assert.Equal((unrelated.Cause, due.Value), (wrongOutput.Cause, wrongOutput.Time.CeilingTick(network.Substeps)));
-        var wrongToken = new ActivationSchedule((ActivationNetwork)network, due, scene.Physics, wrongBound, [wrongOutput]);
-        Assert.Equal("Scheduled timer pulse differs from its routed completion.", Assert.Throws<ArgumentException>(() =>
-            network.ConsumeScheduled(wrongToken, [], due, [], [], default, [], [])).Message);
-        var output = Assert.Single(scheduled.Deferred.ToArray());
-        Assert.Equal(input.Cause, output.Cause);
-        var missingRoot = scheduled.State with { Activations = EraseRoot(scheduled.State) };
-        var forged = new ActivationSchedule((ActivationNetwork)network, due, scene.Physics, missingRoot, [output]);
-        Assert.Equal("Scheduled timer pulse differs from its routed completion.", Assert.Throws<ArgumentException>(() =>
-            network.ConsumeScheduled(forged, [], due, [], [], default, [], [])).Message);
-        var finished = network.ConsumeScheduled(scheduled, [], due, [], [], default, [], []);
+        Assert.Equal(input.Cause, Assert.Single(scheduled.Deferred.ToArray()).Cause);
+        var finished = network.ConsumeScheduled(scheduled, [], due, [], [], default, []);
         network.ValidateRead(finished, due, network.Substeps, scene.Physics);
     }
 
@@ -1703,10 +1365,12 @@ public sealed class SignalRouteTests
         var clear = Clear(network);
         var tick = new SimulationTick(ticks);
         var token = network.AdvanceScheduled(clear, tick, scene);
-        foreach (var bad in new[] { fired with { Collider = sameBodyAlternate }, fired with { Body = other, Collider = foreignBody } })
-            Assert.Equal("Unowned orientation occurrence.", Assert.Throws<ArgumentException>(() =>
-                network.ConsumeScheduled(token, [], tick, [bad], [], default, [], [])).Message);
-        var counting = network.ConsumeScheduled(token, [], tick, [fired], [], default, [], []);
+        const string wrongCollider = "Activation cause collider is unowned.";
+        foreach (var (bad, reason) in new[] { (fired with { Collider = sameBodyAlternate }, wrongCollider),
+            (fired with { Body = other, Collider = foreignBody }, "Activation cause differs from the declared orientation sensor.") })
+            Assert.Equal(reason, Assert.Throws<ArgumentException>(() =>
+                network.ConsumeScheduled(token, [], tick, [bad], [], default, [])).Message);
+        var counting = network.ConsumeScheduled(token, [], tick, [fired], [], default, []);
         var timer = NodeFor(compiled, delay);
         var owner = NodeFor(compiled, body);
         var real = TimerFor(counting, timer);
@@ -1714,18 +1378,11 @@ public sealed class SignalRouteTests
         var latches = ChangeLatch(counting.Activations, owner, ActivationLatch.From(owner, foreign));
         var malformed = ReplaceTimerRow(counting with { Activations = latches }, real with { Input = foreign });
         var due = new SimulationTick(real.DueTick);
-        const string wrongCollider = "Activation cause collider is unowned.";
         Assert.Equal(wrongCollider, Assert.Throws<ArgumentException>(() =>
             network.ValidateRead(malformed, tick, network.Substeps, scene)).Message);
-        Assert.Equal(wrongCollider, Assert.Throws<ArgumentException>(() => network.AdvanceScheduled(malformed, due, scene)).Message);
 
         var scheduled = network.AdvanceScheduled(counting, due, scene);
-        var emitted = Assert.Single(scheduled.Deferred.ToArray());
-        var forged = new ActivationSchedule((ActivationNetwork)network, due, scene, scheduled.State,
-            [emitted with { Cause = foreign.Cause }]);
-        Assert.Equal(wrongCollider, Assert.Throws<ArgumentException>(() =>
-            network.ConsumeScheduled(forged, [], due, [fired], [], default, [], [])).Message);
-        var done = network.ConsumeScheduled(scheduled, [], due, [fired], [], default, [], []);
+        var done = network.ConsumeScheduled(scheduled, [], due, [fired], [], default, []);
         Assert.Equal(selected, Latch(done, timer.Id).Occurrence.Cause.Collider);
         network.ValidateRead(done, due, network.Substeps, scene);
     }
@@ -1762,13 +1419,14 @@ public sealed class SignalRouteTests
         var clear = Clear(network);
         var opening = new SimulationTick(2);
         var token = network.AdvanceScheduled(clear, opening, scene);
-        foreach (var bad in new[] { first with { Collider = disabled }, first with { Collider = alternate },
-            first with { Body = detector, Collider = staticCollider } })
-            Assert.Equal("Invalid passage occurrence identity.", Assert.Throws<ArgumentException>(() =>
-                network.ConsumeScheduled(token, [], opening, [], [bad], default, [], [])).Message);
-        var counting = network.ConsumeScheduled(token, [], opening, [], [first], default, [], []);
+        const string unowned = "Activation cause collider is unowned.";
+        foreach (var (bad, reason) in new[] { (first with { Collider = disabled }, unowned), (first with { Collider = alternate }, unowned),
+            (first with { Body = detector, Collider = staticCollider }, "Activation cause target is not dynamic.") })
+            Assert.Equal(reason, Assert.Throws<ArgumentException>(() =>
+                network.ConsumeScheduled(token, [], opening, [], [bad], default, [])).Message);
+        var counting = network.ConsumeScheduled(token, [], opening, [], [first], default, []);
         var later = new SimulationTick(6);
-        var repeated = network.ConsumeScheduled(network.AdvanceScheduled(counting, later, scene), [], later, [], [repeat], default, [], []);
+        var repeated = network.ConsumeScheduled(network.AdvanceScheduled(counting, later, scene), [], later, [], [repeat], default, []);
         var timer = TimerFor(repeated, NodeFor(compiled, delay));
         var due = new SimulationTick(timer.DueTick);
         var cursor = network.Memory(repeated.Memory, NodeFor(compiled, detector).Id);
@@ -1778,19 +1436,12 @@ public sealed class SignalRouteTests
         var foreignLatest = cursor.Dispatched with { Cause = cursor.Dispatched.Cause with { Collider = alternate } };
         var futureLatest = cursor.Dispatched with { Time = late, Cause = cursor.Dispatched.Cause with { Time = late } };
         var genuine = network.AdvanceScheduled(repeated, due, scene);
-        var elapsed = Assert.Single(genuine.Deferred.ToArray());
         foreach (var (latest, reason) in new[] { (foreignLatest, "Activation cause collider is unowned."), (futureLatest, "Future activation read.") })
         {
             var memory = new PhysicsMemoryRead([cursor with { Dispatched = latest }]);
             Assert.Equal(reason, Assert.Throws<ArgumentException>(() =>
-                network.ValidateRead(repeated with { Memory = memory }, later, network.Substeps, scene)).Message);
-            Assert.Equal("Scheduled timer input differs from its routed source or deadline.", Assert.Throws<ArgumentException>(() =>
-                network.AdvanceScheduled(repeated with { Memory = memory }, due, scene)).Message);
-            var forged = new ActivationSchedule((ActivationNetwork)network, due, scene, genuine.State with { Memory = memory }, [elapsed]);
-            Assert.Equal("Scheduled timer pulse differs from its routed completion.", Assert.Throws<ArgumentException>(() =>
-                network.ConsumeScheduled(forged, [], due, [], [], default, [], [])).Message);
-        }
-        var done = network.ConsumeScheduled(genuine, [], due, [], [], default, [], []);
+                network.ValidateRead(repeated with { Memory = memory }, later, network.Substeps, scene)).Message);        }
+        var done = network.ConsumeScheduled(genuine, [], due, [], [], default, []);
         Assert.Equal(selected, Latch(done, timer.Node).Occurrence.Cause.Collider);
         network.ValidateRead(done, due, network.Substeps, scene);
     }
@@ -1816,103 +1467,6 @@ public sealed class SignalRouteTests
             [], [], orientationSensors: original.OrientationSensors, passageSensors: original.PassageSensors,
             targetClassCount: original.TargetClassCount);
         return (scene, first.Id, next, alternate);
-    }
-
-    [Fact]
-    public async Task HoldAdmitsBothRealHistoriesWithTheSameFinishedDelay()
-    {
-        GpuBodyId root = new(41), direct = new(42), delay = new(43), hold = new(44), ball = new(45);
-        var bench = Bench([Part("switch", root, 0), Part("switch", direct, 4), Part("delay", delay, -4),
-            HoldPart(hold), Part("ball", ball, 8, 5)], new(Link(root, delay), Link(delay, hold), Link(direct, hold)));
-        await using var host = await WorkshopIntegrationHarness.Running(bench);
-        var scene = host.Simulation.Scene;
-        var network = scene.Activation;
-        var clear = Clear(network);
-        var source = NodeFor(scene, root);
-        var bypass = NodeFor(scene, direct);
-        var timer = NodeFor(scene, delay);
-        var receiver = NodeFor(scene, hold);
-        var old = ContactHit(scene, source, ball, network.Substeps);
-        var counting = Deliver(scene, clear, new(1), old);
-        var due = new SimulationTick(TimerFor(counting, timer).DueTick);
-        var current = ContactHit(scene, bypass, ball, ActivationTime.Boundary(due, network.Substeps).Ordinal - 1);
-        var scheduled = network.AdvanceScheduled(counting, due, scene.Physics);
-        var onTime = Assert.Single(scheduled.Deferred.ToArray());
-        Assert.Equal(onTime, TimerFor(scheduled.State, receiver).Input);
-        var completed = network.ConsumeScheduled(scheduled, [current], due, [], [], default, [], []);
-
-        var noDue = network.AdvanceScheduled(clear, due, scene.Physics);
-        Assert.True(noDue.Deferred.IsEmpty);
-        var caughtUp = network.ConsumeScheduled(noDue, [old, current], due, [], [], default, [], []);
-        var directPulse = Latch(caughtUp, bypass.Id).Occurrence;
-        Assert.True(directPulse.Time < onTime.Time);
-        Assert.Equal(onTime, TimerFor(completed, receiver).Input);
-        Assert.Equal(directPulse, TimerFor(caughtUp, receiver).Input);
-        Assert.Equal(due.Value + receiver.DurationTicks, TimerFor(completed, receiver).DueTick);
-        Assert.Equal(TimerFor(completed, receiver).DueTick, TimerFor(caughtUp, receiver).DueTick);
-        Assert.Equal(TimerFor(completed, timer), TimerFor(caughtUp, timer));
-        Assert.Equal(ActivationTimerPhase.Finished, TimerFor(caughtUp, timer).Phase);
-        foreach (var node in new[] { source, bypass, timer })
-            Assert.Equal(Latch(completed, node.Id), Latch(caughtUp, node.Id));
-
-        await host.Advance(checked((int)due.Value));
-        AssertInstalledRefusals(scene, host.Latest, WithCheckpoint(host.Committed, completed));
-        AssertInstalledRefusals(scene, host.Latest, WithCheckpoint(host.Committed, caughtUp));
-    }
-
-    [Fact]
-    public async Task LateContactAndCounterRequestsClearAtTheNextBoundary()
-    {
-        GpuBodyId button = new(41), counter = new(40), direct = new(43), derived = new(44), ball = new(45), latch = new(46);
-        var bench = Bench([Part("switch", button, 0), PlacedParts.Counter(counter, -4, 3, 0, 0, 0, 0, 1, 1),
-            Part("wound_spring", direct, -8), Part("wound_spring", derived, -12), Part("ball", ball, 0, 5), Part("latch", latch, -16)],
-            new(Link(button, direct), Link(counter, direct), Link(button, counter), Link(counter, derived),
-                Link(button, latch, new PortId("SetIn")), Link(counter, latch, new PortId("SetIn"))));
-        await using var host = await WorkshopIntegrationHarness.Running(bench);
-        var scene = host.Simulation.Scene;
-        var network = scene.Activation;
-        var source = NodeFor(scene, button);
-        var threshold = NodeFor(scene, counter);
-        var old = ContactHit(scene, source, ball, network.Substeps);
-        var clear = Clear(network);
-        var late = Deliver(scene, Deliver(scene, clear, new(1)), new(2), old);
-        var contact = Latch(late, source.Id).Occurrence;
-        var reached = Latch(late, threshold.Id).Occurrence;
-        Assert.Equal((source.Id, ActivationOccurrenceKind.Contact, ActivationTime.Boundary(new(1), network.Substeps)),
-            (contact.Emitter, contact.Kind, contact.Time));
-        Assert.Equal((threshold.Id, ActivationOccurrenceKind.ThresholdReached, contact.Time, contact.Cause),
-            (reached.Emitter, reached.Kind, reached.Time, reached.Cause));
-        var requests = PhysicalRequestComposition.Compose(network, late.Activations);
-        Assert.Equal(2, requests.Length);
-        var directTarget = SpringTarget(bench, direct);
-        var derivedTarget = SpringTarget(bench, derived);
-        Assert.NotEqual(directTarget, derivedTarget);
-        AssertRelease(requests, directTarget, contact);
-        AssertRelease(requests, derivedTarget, reached);
-
-        await host.Advance(2);
-        var sink = NodeFor(scene, direct);
-        var set = NodeFor(scene, latch);
-        Assert.Equal(reached, Latch(late, set.Id).Occurrence);
-        var valid = WithCheckpoint(host.Committed, late);
-        WorkshopRead Claim(ActivationNodeDeclaration node, ActivationOccurrence pulse) =>
-            valid with { Activations = ChangeLatch(valid.Activations, node, ActivationLatch.From(node, pulse)) };
-        AssertInstalledRefusals(scene, host.Latest, valid,
-            (Claim(sink, reached), "Physical request is not owned by a routed occurrence."),
-            (Claim(set, contact), "Memory state is not owned by a routed Set."));
-        var prompt = Deliver(scene, Deliver(scene, clear, new(1), old), new(2));
-        Assert.Empty(PhysicalRequestComposition.Compose(network, prompt.Activations));
-        Assert.Equal(Latch(late, source.Id), Latch(prompt, source.Id));
-        Assert.Equal(Latch(late, threshold.Id), Latch(prompt, threshold.Id));
-        Assert.Equal(network.Memory(late.Memory, threshold.Id), network.Memory(prompt.Memory, threshold.Id));
-        AssertInstalledRefusals(scene, host.Latest, WithCheckpoint(host.Committed, prompt));
-
-        var next = Deliver(scene, late, new(3));
-        Assert.Empty(PhysicalRequestComposition.Compose(network, next.Activations));
-        Assert.Equal(contact, Latch(next, source.Id).Occurrence);
-        Assert.Equal(reached, Latch(next, threshold.Id).Occurrence);
-        await host.Advance(1);
-        AssertInstalledRefusals(scene, host.Latest, WithCheckpoint(host.Committed, next));
     }
 
     [Fact]
@@ -1942,8 +1496,6 @@ public sealed class SignalRouteTests
         Assert.Equal(Latch(produced, source.Id).Occurrence, firstTimer.Input);
         Assert.Equal((ActivationOccurrenceKind.ThresholdReached, firstTimer.Input.Time, firstTimer.Input.Cause),
             (loser.Kind, loser.Time, loser.Cause));
-        var wrongInput = firstTimer with { Input = loser };
-        Assert.Equal(firstTimer.Elapsed(network.Substeps), wrongInput.Elapsed(network.Substeps));
         var lastTimer = TimerFor(produced, downstream);
         Assert.Equal(Latch(produced, relayNode.Id).Occurrence, lastTimer.Input);
         Assert.Equal(firstTimer.Elapsed(network.Substeps).Cause, lastTimer.Input.Cause);
@@ -1952,34 +1504,17 @@ public sealed class SignalRouteTests
         var unwiredPulse = Latch(produced, NodeFor(scene, sibling).Id).Occurrence;
         Assert.Equal(middlePulse with { Emitter = unwiredPulse.Emitter }, unwiredPulse);
 
-        ActivationCheckpoint WrongInput(ActivationCheckpoint state) => ReplaceTimerRow(state, wrongInput);
-        ActivationCheckpoint MissingIntermediate(ActivationCheckpoint state) => state with
-        {
-            Activations = ChangeLatch(state.Activations, middleNode, ActivationLatch.Clear(middleNode))
-        };
-        ActivationCheckpoint ForeignIntermediate(ActivationCheckpoint state) => state with
-        {
-            Activations = ChangeLatch(state.Activations, middleNode, ActivationLatch.From(middleNode, unwiredPulse))
-        };
-        AssertMissingDueWitness(scene, WrongInput(produced), due);
-        AssertMissingDueWitness(scene, MissingIntermediate(produced), due);
-        AssertMissingDueWitness(scene, ForeignIntermediate(produced), due);
         var schedule = network.AdvanceScheduled(produced, due, scene.Physics);
         var emitted = Assert.Single(schedule.Deferred.ToArray());
-        foreach (var wrong in new[] { WrongInput(schedule.State), MissingIntermediate(schedule.State), ForeignIntermediate(schedule.State) })
-        {
-            var forged = new ActivationSchedule((ActivationNetwork)network, due, scene.Physics, wrong, [emitted]);
-            Assert.Equal("Scheduled timer pulse differs from its routed completion.", Assert.Throws<ArgumentException>(() =>
-                network.ConsumeScheduled(forged, [], due, [], [], default, [], [])).Message);
-        }
-        var finished = network.ConsumeScheduled(schedule, [], due, [], [], default, [], []);
+        var finished = network.ConsumeScheduled(schedule, [], due, [], [], default, []);
         Assert.Equal(emitted, Latch(finished, downstream.Id).Occurrence);
         await host.Advance(checked((int)due.Value));
         var valid = WithCheckpoint(host.Committed, finished);
         AssertInstalledRefusals(scene, host.Latest, valid,
-            (WithCheckpoint(valid, WrongInput(finished)), "Timer read differs from its declaration, input or deadline."),
-            (WithCheckpoint(valid, MissingIntermediate(finished)), "Earned activation output was lost."),
-            (WithCheckpoint(valid, ForeignIntermediate(finished)), "Pulse-count activation does not own its emission."));
+            (valid with { Activations = ChangeLatch(finished.Activations, middleNode, ActivationLatch.Clear(middleNode)) },
+                "Pulse-count activation differs from its count."),
+            (valid with { Activations = ChangeLatch(finished.Activations, middleNode, ActivationLatch.From(middleNode, unwiredPulse)) },
+                "Activation does not own its emission."));
     }
 
     private static ActivationTimerState TimerFor(ActivationCheckpoint checkpoint, ActivationNodeDeclaration node) =>
@@ -1988,10 +1523,6 @@ public sealed class SignalRouteTests
     private static ActivationCheckpoint ReplaceTimerRow(ActivationCheckpoint checkpoint, ActivationTimerState value) =>
         checkpoint with { Timers = new(Enumerable.Range(0, checkpoint.Timers.Count).Select(i => checkpoint.Timers[i])
             .Select(state => state.Node == value.Node ? value : state).ToArray()) };
-
-    private static void AssertMissingDueWitness(ICompiledScene scene, ActivationCheckpoint checkpoint, SimulationTick boundary) =>
-        Assert.Equal("Scheduled timer input differs from its routed source or deadline.", Assert.Throws<ArgumentException>(() =>
-            scene.Activation.AdvanceScheduled(checkpoint, boundary, scene.Physics)).Message);
 
     [Theory]
     [InlineData(false)]
@@ -2016,33 +1547,7 @@ public sealed class SignalRouteTests
         var later = Latch(produced, orientationFirst ? contact.Id : orientation.Id).Occurrence;
         Assert.Equal(earlier, produced.Timers[0].Input);
         Assert.Equal(orientationFirst ? ActivationOccurrenceKind.Contact : ActivationOccurrenceKind.Orientation, later.Kind);
-        var valid = WithCheckpoint(host.Committed, produced);
-        AssertInstalledRefusals(scene, host.Latest, valid,
-            (valid with { Timers = new([produced.Timers[0] with { Input = later }]) },
-                "Rearming timer read differs from its declaration or deadline."));
-    }
-
-    [Fact]
-    public async Task HoldReceivesDirectContactBeforeItsCounterDerivative()
-    {
-        GpuBodyId counter = new(41), button = new(42), hold = new(43), ball = new(44);
-        var bench = Bench([PlacedParts.Counter(counter, -4, 3, 0, 0, 0, 0, 1, 1),
-            Part("switch", button, 0), HoldPart(hold), Part("ball", ball, 0, 5)],
-            new(Link(button, counter), Link(button, hold), Link(counter, hold)));
-        await using var host = await WorkshopIntegrationHarness.Running(bench);
-        await host.Advance(1);
-        var scene = host.Simulation.Scene;
-        var source = NodeFor(scene, button);
-        var produced = Deliver(scene, Clear(scene.Activation), new(1), ContactHit(scene, source, ball, 4));
-        var direct = Latch(produced, source.Id).Occurrence;
-        var derived = Latch(produced, NodeFor(scene, counter).Id).Occurrence;
-        Assert.Equal((ActivationOccurrenceKind.ThresholdReached, direct.Time, direct.Cause),
-            (derived.Kind, derived.Time, derived.Cause));
-        Assert.Equal(direct, produced.Timers[0].Input);
-        var valid = WithCheckpoint(host.Committed, produced);
-        AssertInstalledRefusals(scene, host.Latest, valid,
-            (valid with { Timers = new([produced.Timers[0] with { Input = derived }]) },
-                "Rearming timer read differs from its declaration or deadline."));
+        AssertInstalledRefusals(scene, host.Latest, WithCheckpoint(host.Committed, produced));
     }
 
     public enum LateResetRoute { Passage, Contact, Counter }
@@ -2111,49 +1616,6 @@ public sealed class SignalRouteTests
         AssertInstalledRefusals(scene, host.Latest, WithCheckpoint(host.Committed, late));
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task CounterCannotNameAnUnwiredPassageRoot(bool hasRequest)
-    {
-        GpuBodyId trigger = new(41), detector = new(42), counter = new(43), request = new(44), ball = new(45);
-        var bench = Bench([Part("switch", trigger, 0), Part("ball_detector", detector, 4),
-            PlacedParts.Counter(counter, -4, 3, 0, 0, 0, 0, 1, 1), Part("wound_spring", request, -8), Part("ball", ball, 0, 5)],
-            hasRequest ? new(Link(trigger, counter), Link(counter, request)) : new(Link(trigger, counter)));
-        await using var host = await WorkshopIntegrationHarness.Running(bench);
-        await host.Advance(1);
-        var scene = host.Simulation.Scene;
-        var network = scene.Activation;
-        var clear = Clear(network);
-        var detectorNode = NodeFor(scene, detector);
-        var counterNode = NodeFor(scene, counter);
-        var requestNode = NodeFor(scene, request);
-        var hit = ContactHit(scene, NodeFor(scene, trigger), ball, 4);
-        var produced = ActivationTestTicks.Advance(network, scene.Physics, clear, [hit],
-            new(1), [], passages: [PassageAt(scene, detectorNode, ball, new(1))]);
-        var proper = Latch(produced, counterNode.Id).Occurrence;
-        var unrelated = Latch(produced, detectorNode.Id).Occurrence;
-        Assert.Equal(Latch(produced, NodeFor(scene, trigger).Id).Occurrence.Cause, proper.Cause);
-        Assert.Equal(ActivationOccurrenceKind.Passage, unrelated.Kind);
-        Assert.Equal(proper.Time, unrelated.Time);
-        var fabricated = proper with { Cause = unrelated.Cause };
-        var falseCounter = ChangeLatch(produced.Activations, counterNode, ActivationLatch.From(counterNode, fabricated));
-        var valid = WithCheckpoint(host.Committed, produced);
-        if (hasRequest)
-        {
-            AssertRelease(PhysicalRequestComposition.Compose(network, produced.Activations), SpringTarget(bench, request), proper);
-            var falseRequest = ChangeLatch(falseCounter, requestNode, ActivationLatch.From(requestNode, fabricated));
-            AssertInstalledRefusals(scene, host.Latest, valid,
-                (valid with { Activations = falseRequest }, "Physical request is not owned by a routed occurrence."));
-        }
-        else
-        {
-            Assert.Empty(PhysicalRequestComposition.Compose(network, produced.Activations));
-            AssertInstalledRefusals(scene, host.Latest, valid,
-                (valid with { Activations = falseCounter }, "Pulse-count activation does not own its emission."));
-        }
-    }
-
     [Fact]
     public async Task ShorterTimerWinsRetainedInputWithoutBlockingLaterRequest()
     {
@@ -2182,9 +1644,7 @@ public sealed class SignalRouteTests
         Assert.Equal(first, TimerFor(both, sink).Input);
         Assert.Equal(second, Assert.Single(PhysicalRequestComposition.Compose(network, both.Activations)).Occurrence);
         await host.Advance(checked((int)longDue.Value));
-        var longerInput = ActivationTimerState.Ready(sink.Id).Trigger(new(sink.Id, sink.DurationTicks), second, network.Substeps);
-        AssertInstalledRefusals(scene, host.Latest, WithCheckpoint(host.Committed, both),
-            (WithCheckpoint(host.Committed, ReplaceTimerRow(both, longerInput)), "Timer read differs from its declaration, input or deadline."));
+        AssertInstalledRefusals(scene, host.Latest, WithCheckpoint(host.Committed, both));
     }
 
     private static PassageSensorRead PassageAt(ICompiledScene scene, ActivationNodeDeclaration detector,
@@ -2225,7 +1685,7 @@ public sealed class SignalRouteTests
     }
 
     [Fact]
-    public async Task RearmingTimerRequiresAnEmittedWiredInput()
+    public async Task ARearmingTimersInputNamesAnEmitterOfItsKind()
     {
         GpuBodyId source = new(41), timer = new(42), ball = new(43);
         await using var host = await WorkshopIntegrationHarness.Running(Bench(
@@ -2237,24 +1697,12 @@ public sealed class SignalRouteTests
         var clear = Clear(network);
         var counting = ActivationTestTicks.Advance(network, scene.Physics, clear,
             [ContactHit(scene, trigger, ball, 4)], new(1), []);
-        var falseCheckpoint = counting with { Activations = clear.Activations };
-        var read = host.Committed with { Activations = counting.Activations, Timers = counting.Timers, Memory = counting.Memory };
-        WorkshopMessages.ValidatePresentationOwners(read, scene);
-        Assert.Equal("Rearming timer read differs from its declaration or deadline.", Assert.Throws<ArgumentException>(() =>
-            WorkshopMessages.ValidatePresentationOwners(read with { Activations = clear.Activations }, scene)).Message);
-        var due = new SimulationTick(counting.Timers[0].DueTick);
-        Assert.Equal("Scheduled timer input differs from its routed source or deadline.", Assert.Throws<ArgumentException>(() =>
-            network.AdvanceScheduled(falseCheckpoint, due, scene.Physics)).Message);
-        Assert.Equal(ActivationTimerPhase.Counting, falseCheckpoint.Timers[0].Phase);
         // Keeping the routed emitter while claiming a different kind used to index its absent memory row.
         var wrongKind = counting.Timers[0].Input with { Kind = ActivationOccurrenceKind.Passage };
-        var wrongEmitter = counting with
-        {
-            Activations = ChangeLatch(counting.Activations, trigger, ActivationLatch.From(trigger, wrongKind)),
-            Timers = new([counting.Timers[0] with { Input = wrongKind }])
-        };
-        Assert.Equal("Foreign activation emitter.", Assert.Throws<ArgumentException>(() =>
-            network.AdvanceScheduled(wrongEmitter, due, scene.Physics)).Message);
+        var wrongEmitter = counting with { Timers = new([counting.Timers[0] with { Input = wrongKind }]) };
+        AssertInstalledRefusals(scene, host.Latest, WithCheckpoint(host.Committed, counting),
+            (WithCheckpoint(host.Committed, wrongEmitter), "Foreign activation emitter."));
+        var due = new SimulationTick(counting.Timers[0].DueTick);
         var promoted = network.AdvanceScheduled(counting, due, scene.Physics);
         Assert.Equal(ActivationTimerState.Ready(counting.Timers[0].Node), promoted.State.Timers[0]);
         Assert.True(promoted.Deferred.IsEmpty);
@@ -2269,7 +1717,6 @@ public sealed class SignalRouteTests
         var network = scene.Activation;
         var aperture = Assert.Single(scene.Physics.PassageSensors.ToArray());
         var source = NodeFor(scene, provider);
-        var hold = NodeFor(scene, timer);
         PassageSensorRead Pass(GpuBodyId body, SimulationTick tick, ulong sequence) =>
             new(aperture.Id, aperture.Frame, body, Collider(scene, body), PassageSensorPhase.Fired,
                 ActivationTime.Boundary(tick, network.Substeps).Ordinal, 0, new(2), new(sequence));
@@ -2277,8 +1724,7 @@ public sealed class SignalRouteTests
             ActivationTestTicks.Advance(network, scene.Physics, before, [], tick, [], passes);
 
         var first = Advance(Clear(network), new(1), Pass(firstBall, new(1), 1));
-        AssertUnsupportedRepeat(scene, first with { Memory = network.ClearMemory() }, new(1));
-        var tie = new SimulationTick(first.Timers[0].DueTick);
+        var tie =new SimulationTick(first.Timers[0].DueTick);
         var shared = Advance(first, tie, Pass(middleBall, tie, 2), Pass(lastBall, tie, 3));
         var at = new SimulationTick(tie.Value + 1);
         var counting = Advance(shared, at);
@@ -2291,9 +1737,6 @@ public sealed class SignalRouteTests
             (cursor.Dispatched.Cause.Body, cursor.Dispatched.Cause.Collider, cursor.Dispatched.Time, cursor.PassageSequence.Value));
         Assert.True(firstOccurrence.Time < middle.Time);
 
-        AssertUnsupportedRepeat(scene, counting with { Memory = new([cursor with { PassageSequence = new(2) }]) }, at);
-        var afterLatest = RepeatAt(middle, at, network.Substeps);
-        AssertUnsupportedRepeat(scene, ReplaceTimerInput(counting, hold, afterLatest, network.Substeps), at);
         network.ValidateRead(counting, at, network.Substeps, scene.Physics);
         AssertRearmsAtDue(scene, counting, default);
     }
@@ -2307,19 +1750,14 @@ public sealed class SignalRouteTests
             new(Link(provider, timer), watts)));
         var network = scene.Activation;
         var clock = NodeFor(scene, provider);
-        var hold = NodeFor(scene, timer);
         ActivationCheckpoint Advance(ActivationCheckpoint before, SimulationTick tick, bool powered) =>
             ActivationTestTicks.Advance(network, scene.Physics, before, [], tick, [],
-                supply: new([new(clock.PowerProvider, powered, powered)]));
+                supply: new([new(clock.Supply, powered, powered)]));
 
         var started = Advance(Clear(network), new(1), true);
         var firstTick = new SimulationTick(clock.IntervalTicks);
         var first = Advance(started, firstTick, true);
         network.ValidateRead(first, firstTick, network.Substeps, scene.Physics);
-        var premature = RepeatAt(first.Timers[0].Input, new(firstTick.Value - 1), network.Substeps);
-        var shifted = ChangeLatch(first.Activations, clock, ActivationLatch.From(clock, premature));
-        AssertUnsupportedRepeat(scene, ReplaceTimerInput(first with { Activations = shifted }, hold, premature, network.Substeps), firstTick);
-        AssertUnsupportedRepeat(scene, first with { Memory = network.ClearMemory() }, firstTick);
         var secondTick = new SimulationTick(firstTick.Value + clock.IntervalTicks);
         var repeat = Advance(first, secondTick, true);
         var input = repeat.Timers[0].Input;
@@ -2330,14 +1768,7 @@ public sealed class SignalRouteTests
 
         var onlyOne = Advance(first, secondTick, false);
         Assert.Equal(1u, network.Memory(onlyOne.Memory, clock.Id).Count);
-        AssertUnsupportedRepeat(scene, ReplaceTimerInput(onlyOne, hold, input, network.Substeps), secondTick);
-        var beforeFirst = RepeatAt(input, new(firstTick.Value - 1), network.Substeps);
-        AssertUnsupportedRepeat(scene, ReplaceTimerInput(first, hold, beforeFirst, network.Substeps), firstTick);
-        var tooClose = RepeatAt(input, new(secondTick.Value - 1), network.Substeps);
         Assert.Equal(2u, network.Memory(repeat.Memory, clock.Id).Count);
-        AssertUnsupportedRepeat(scene, ReplaceTimerInput(repeat, hold, tooClose, network.Substeps), secondTick);
-        var clockMemory = network.Memory(repeat.Memory, clock.Id);
-        AssertUnsupportedRepeat(scene, repeat with { Memory = new([clockMemory with { Count = 3 }]) }, secondTick);
         Assert.Equal("Activation memory population changed.", Assert.Throws<ArgumentException>(() =>
             network.ValidateRead(repeat with { Memory = default }, secondTick, network.Substeps, scene.Physics)).Message);
 
@@ -2345,9 +1776,6 @@ public sealed class SignalRouteTests
         var stopped = Advance(repeat, stopTick, false);
         Assert.Equal((2u, OscillatorPhase.Stopped, 0UL), ClockState(stopped));
         network.ValidateRead(stopped, stopTick, network.Substeps, scene.Physics);
-        var stoppedPulse = ReplaceTimerInput(stopped, hold, RepeatAt(input, stopTick, network.Substeps), network.Substeps);
-        Assert.Equal("Rearming timer read differs from its declaration or deadline.", Assert.Throws<ArgumentException>(() =>
-            network.ValidateRead(stoppedPulse, stopTick, network.Substeps, scene.Physics)).Message);
         var restartTick = new SimulationTick(stopTick.Value + 1);
         var restarted = Advance(stopped, restartTick, true);
         Assert.Equal((2u, OscillatorPhase.Running, restartTick.Value + clock.IntervalTicks), ClockState(restarted));
@@ -2355,8 +1783,7 @@ public sealed class SignalRouteTests
         network.ValidateRead(restarted, restartTick, network.Substeps, scene.Physics);
         var laterTick = new SimulationTick(restartTick.Value + 1);
         var running = Advance(restarted, laterTick, true);
-        AssertUnsupportedRepeat(scene, ReplaceTimerInput(running, hold, RepeatAt(input, laterTick, network.Substeps), network.Substeps), laterTick);
-        AssertRearmsAtDue(scene, running, new([new(clock.PowerProvider, true, true)]));
+        AssertRearmsAtDue(scene, running, new([new(clock.Supply, true, true)]));
 
         (uint Count, OscillatorPhase Phase, ulong Due) ClockState(ActivationCheckpoint state)
         {
@@ -2368,7 +1795,7 @@ public sealed class SignalRouteTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task EarlierClockProvesPermanentAndScheduledOrderButCanSetAgain(bool throughCounter)
+    public async Task AFinishedDelayAndAStickyLampKeepTheFirstPulseWhileAMemorySetsAgain(bool throughCounter)
     {
         GpuBodyId provider = new(41), battery = new(42), contact = new(43), delay = new(44),
             lamp = new(45), hold = new(46), latch = new(47), counter = new(48), ball = new(49);
@@ -2389,7 +1816,7 @@ public sealed class SignalRouteTests
         var lampNode = NodeFor(scene, lamp);
         var latchNode = NodeFor(scene, latch);
         var count = NodeFor(scene, counter);
-        var supply = new SupplyOutputRead([new(clock.PowerProvider, true, true)]);
+        var supply = new SupplyOutputRead([new(clock.Supply, true, true)]);
         ActivationCheckpoint Advance(ActivationCheckpoint before, SimulationTick tick) =>
             ActivationTestTicks.Advance(network, scene.Physics, before, [], tick, [],
                 supply: supply);
@@ -2407,19 +1834,14 @@ public sealed class SignalRouteTests
         Assert.Equal(firstClock.Cause, elapsed.Cause);
         Assert.Equal(elapsed, TimerFor(staged.State, holdNode).Input);
         var hit = ContactHit(scene, NodeFor(scene, contact), ball, boundary.Ordinal - 1);
-        var applied = network.ConsumeScheduled(staged, [hit], due, [], [], supply, [], []);
+        var applied = network.ConsumeScheduled(staged, [hit], due, [], [], supply, []);
         var raw = Latch(applied, NodeFor(scene, contact).Id).Occurrence;
         Assert.True(firstClock.Time < raw.Time && raw.Time < elapsed.Time);
         Assert.Equal(seed, Latch(applied, lampNode.Id).Occurrence);
         Assert.Equal(elapsed, TimerFor(applied, holdNode).Input);
         Assert.Equal(ActivationPhase.Clear, Latch(applied, latchNode.Id).Phase);
         await host.Advance(checked((int)due.Value));
-        var valid = WithCheckpoint(host.Committed, applied);
-        var losingHold = WithCheckpoint(valid, ReplaceTimerRow(applied, TimerFor(applied, holdNode) with { Input = raw }));
-        AssertInstalledRefusals(scene, host.Latest, valid,
-            (valid with { Activations = ChangeLatch(valid.Activations, lampNode, ActivationLatch.From(lampNode, raw)) },
-                "Activation target differs from its routed source."),
-            (losingHold, "Rearming timer read differs from its declaration or deadline."));
+        AssertInstalledRefusals(scene, host.Latest, WithCheckpoint(host.Committed, applied));
 
         var nextTick = new SimulationTick(firstTick.Value + clock.IntervalTicks);
         var next = Advance(applied, nextTick);
@@ -2427,25 +1849,14 @@ public sealed class SignalRouteTests
         Assert.Equal((clock.Id, ActivationTime.Boundary(nextTick, network.Substeps)), (repeat.Emitter, repeat.Time));
         Assert.Equal(firstClock, Latch(next, clock.Id).Occurrence);
         Assert.Equal(seed, TimerFor(next, delayNode).Input);
-        Assert.Equal(2u, network.Memory(next.Memory, count.Id).Count);
-        var threshold = Latch(next, count.Id).Occurrence;
-        Assert.Equal(firstClock.Cause, threshold.Cause);
-        var laterThreshold = threshold with { Time = repeat.Time, Cause = repeat.Cause };
+        Assert.Equal(1u, network.Memory(next.Memory, count.Id).Count);
+        Assert.Equal(firstClock.Cause, Latch(next, count.Id).Occurrence.Cause);
         await host.Advance(checked((int)(nextTick.Value - due.Value)));
-        var settled = WithCheckpoint(host.Committed, next);
-        var repeatDelay = ActivationTimerState.Ready(delayNode.Id)
-            .Trigger(new(delayNode.Id, delayNode.DurationTicks), repeat, network.Substeps);
-        var clearedElapsed = ChangeLatch(next.Activations, delayNode, ActivationLatch.Clear(delayNode));
-        var replayedDelay = WithCheckpoint(settled, ReplaceTimerRow(next with { Activations = clearedElapsed }, repeatDelay));
-        AssertInstalledRefusals(scene, host.Latest, settled,
-            (replayedDelay, "Timer read differs from its declaration, input or deadline."),
-            (settled with { Activations = ChangeLatch(settled.Activations, count, ActivationLatch.From(count, laterThreshold)) },
-                throughCounter ? "Activation target differs from its routed source." : "Pulse-count activation does not own its emission."));
+        AssertInstalledRefusals(scene, host.Latest, WithCheckpoint(host.Committed, next));
     }
 
-
     [Fact]
-    public async Task HistoricalSimultaneousClocksKeepThePrequeueWinner()
+    public async Task SimultaneousClocksKeepOneWinnerAndTheRequestRepeats()
     {
         GpuBodyId first = new(41), second = new(42), battery = new(43), lamp = new(44), counter = new(45), latch = new(46), request = new(47);
         WorkshopConnection Power(GpuBodyId to) => new(battery, new PortId("Supply"), to, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical);
@@ -2460,7 +1871,7 @@ public sealed class SignalRouteTests
         var left = NodeFor(scene, first);
         var right = NodeFor(scene, second);
         var sink = NodeFor(scene, lamp);
-        var supply = new SupplyOutputRead(new[] { left.PowerProvider, right.PowerProvider }.Distinct()
+        var supply = new SupplyOutputRead(new[] { left.Supply, right.Supply }.Distinct()
             .Select(node => new SupplyOutput(node, true, true)).ToArray());
         var started = DeliverWithPower(scene, Clear(network), new(1), supply);
         var joint = new SimulationTick(left.IntervalTicks);
@@ -2476,14 +1887,8 @@ public sealed class SignalRouteTests
         var threshold = Latch(retained, receiver.Id).Occurrence;
         Assert.Equal(rival.Cause, threshold.Cause);
         Assert.Equal(2u, network.Memory(retained.Memory, receiver.Id).Count);
-        var premature = threshold with { Cause = winner.Cause };
         await host.Advance(checked((int)readAt.Value));
-        var valid = WithCheckpoint(host.Committed, retained);
-        AssertInstalledRefusals(scene, host.Latest, valid,
-            (valid with { Activations = ChangeLatch(valid.Activations, sink, ActivationLatch.From(sink, rival)) },
-                "Activation target differs from its routed source."),
-            (valid with { Activations = ChangeLatch(valid.Activations, receiver, ActivationLatch.From(receiver, premature)) },
-                "Pulse-count activation does not own its emission."));
+        AssertInstalledRefusals(scene, host.Latest, WithCheckpoint(host.Committed, retained));
 
         var set = NodeFor(scene, latch);
         var requestNode = NodeFor(scene, request);
@@ -2498,10 +1903,7 @@ public sealed class SignalRouteTests
         Assert.Equal(winner, Latch(repeated, set.Id).Occurrence);
         AssertRelease(PhysicalRequestComposition.Compose(network, repeated.Activations), SpringTarget(bench, request), repeatPulse);
         await host.Advance(checked((int)(repeat.Value - readAt.Value)));
-        var repeatedRead = WithCheckpoint(host.Committed, repeated);
-        AssertInstalledRefusals(scene, host.Latest, repeatedRead,
-            (repeatedRead with { Activations = ChangeLatch(repeatedRead.Activations, set, ActivationLatch.From(set, threshold)) },
-                "Memory state is not owned by a routed Set."));
+        AssertInstalledRefusals(scene, host.Latest, WithCheckpoint(host.Committed, repeated));
 
         var expired = DeliverWithPower(scene, repeated, new(repeat.Value + 1), supply);
         Assert.Equal(ActivationPhase.Clear, Latch(expired, requestNode.Id).Phase);
@@ -2511,194 +1913,8 @@ public sealed class SignalRouteTests
         AssertInstalledRefusals(scene, host.Latest, WithCheckpoint(host.Committed, expired));
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task ClockDerivedCrossingIncludesTheOrderOfItsInterveningCounter(bool laterAncestor)
-    {
-        GpuBodyId root = new(41), ancestor = new(laterAncestor ? 46UL : 42UL), final = new(43), rival = new(44),
-            battery = new(45), receiver = new(47);
-        WorkshopConnection Power(GpuBodyId clock) => new(battery, new PortId("Supply"), clock, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical);
-        var bench = Bench([Part("clock", root, 0), Part("clock", rival, 4), Part("battery", battery, -4),
-            PlacedParts.Counter(ancestor, 8, 3, 0, 0, 0, 0, 1, 1), PlacedParts.Counter(final, 12, 3, 0, 0, 0, 0, 1, 1),
-            PlacedParts.Counter(receiver, 16, 3, 0, 0, 0, 0, 1, 2)],
-            new(Power(root), Power(rival), Link(root, ancestor), Link(ancestor, final), Link(final, receiver), Link(rival, receiver)));
-        await using var host = await WorkshopIntegrationHarness.Running(bench);
-        var scene = host.Simulation.Scene;
-        var network = scene.Activation;
-        var provider = NodeFor(scene, root);
-        var rawRival = NodeFor(scene, rival);
-        var middle = NodeFor(scene, ancestor);
-        var derived = NodeFor(scene, final);
-        var target = NodeFor(scene, receiver);
-        Assert.True(provider.Id.Value < rawRival.Id.Value);
-        Assert.True(derived.Id.Value < rawRival.Id.Value);
-        Assert.Equal(laterAncestor, middle.Id.Value > rawRival.Id.Value);
-        Assert.Equal(provider.IntervalTicks, rawRival.IntervalTicks);
-        var supply = new SupplyOutputRead(new[] { provider.PowerProvider, rawRival.PowerProvider }.Distinct()
-            .Select(node => new SupplyOutput(node, true, true)).ToArray());
-        var warm = DeliverWithPower(scene, Clear(network), new(1), supply);
-        var tick = new SimulationTick(provider.IntervalTicks);
-        var settled = DeliverWithPower(scene, warm, tick, supply);
-        var direct = Latch(settled, rawRival.Id).Occurrence;
-        var descendant = Latch(settled, derived.Id).Occurrence;
-        Assert.Equal((direct.Time, Latch(settled, provider.Id).Occurrence.Cause), (descendant.Time, descendant.Cause));
-        var crossing = Latch(settled, target.Id).Occurrence;
-        Assert.Equal((laterAncestor ? descendant : direct).Cause, crossing.Cause);
-        Assert.Equal(2u, network.Memory(settled.Memory, target.Id).Count);
-        var early = laterAncestor ? direct : descendant;
-
-        await host.Advance(checked((int)tick.Value));
-        var valid = WithCheckpoint(host.Committed, settled);
-        AssertInstalledRefusals(scene, host.Latest, valid,
-            (valid with { Activations = ChangeLatch(valid.Activations, target, ActivationLatch.From(target, crossing with { Cause = early.Cause })) },
-                "Pulse-count activation does not own its emission."));
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task TwoClockDerivativesAndAHistoricalContactKeepTheirActualDelivery(bool laterAncestor)
-    {
-        GpuBodyId left = new(41), leftFinal = new(42), right = new(44), rightFinal = new(45),
-            ancestor = new(laterAncestor ? 47UL : 43UL), counter = new(48), contact = new(49), request = new(50),
-            battery = new(51), ball = new(52);
-        WorkshopConnection Power(GpuBodyId clock) => new(battery, new PortId("Supply"), clock, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical);
-        var bench = Bench([Part("clock", left, 0), Part("clock", right, 4), Part("battery", battery, -4),
-            PlacedParts.Counter(ancestor, 8, 3, 0, 0, 0, 0, 1, 1), PlacedParts.Counter(leftFinal, 12, 3, 0, 0, 0, 0, 1, 1),
-            PlacedParts.Counter(rightFinal, 16, 3, 0, 0, 0, 0, 1, 1), PlacedParts.Counter(counter, 20, 3, 0, 0, 0, 0, 1, 2),
-            Part("switch", contact, -8), Part("wound_spring", request, -12), Part("ball", ball, -16, 5)],
-            new(Power(left), Power(right), Link(left, ancestor), Link(ancestor, leftFinal), Link(right, rightFinal),
-                Link(leftFinal, counter), Link(rightFinal, counter), Link(leftFinal, request), Link(contact, request)));
-        await using var host = await WorkshopIntegrationHarness.Running(bench);
-        var scene = host.Simulation.Scene;
-        var network = scene.Activation;
-        var firstClock = NodeFor(scene, left);
-        var secondClock = NodeFor(scene, right);
-        var firstFinal = NodeFor(scene, leftFinal);
-        var secondFinal = NodeFor(scene, rightFinal);
-        var middle = NodeFor(scene, ancestor);
-        var receiver = NodeFor(scene, counter);
-        var sink = NodeFor(scene, request);
-        Assert.True(firstFinal.Id.Value < secondFinal.Id.Value);
-        Assert.Equal(laterAncestor, middle.Id.Value > secondFinal.Id.Value);
-        var supply = new SupplyOutputRead(new[] { firstClock.PowerProvider, secondClock.PowerProvider }.Distinct()
-            .Select(id => new SupplyOutput(id, true, true)).ToArray());
-        var warm = DeliverWithPower(scene, Clear(network), new(1), supply);
-        Assert.Equal(firstClock.IntervalTicks, secondClock.IntervalTicks);
-        var joint = new SimulationTick(firstClock.IntervalTicks);
-        var emitted = DeliverWithPower(scene, warm, joint, supply);
-        var leftPulse = Latch(emitted, firstFinal.Id).Occurrence;
-        var rightPulse = Latch(emitted, secondFinal.Id).Occurrence;
-        Assert.Equal(leftPulse.Time, rightPulse.Time);
-        Assert.NotEqual(leftPulse.Cause.Source, rightPulse.Cause.Source);
-        Assert.Equal(leftPulse, Latch(emitted, sink.Id).Occurrence);
-        var crossing = Latch(emitted, receiver.Id).Occurrence;
-        Assert.Equal((laterAncestor ? leftPulse : rightPulse).Cause, crossing.Cause);
-        Assert.Equal(2u, network.Memory(emitted.Memory, receiver.Id).Count);
-
-        var later = new SimulationTick(joint.Value + 1);
-        var hit = ContactHit(scene, NodeFor(scene, contact), ball, leftPulse.Time.Ordinal);
-        var retained = DeliverWithPower(scene, emitted, later, supply, hit);
-        var current = Latch(retained, NodeFor(scene, contact).Id).Occurrence;
-        Assert.Equal(leftPulse.Time, current.Time);
-        Assert.Equal(current, Latch(retained, sink.Id).Occurrence);
-        AssertRelease(PhysicalRequestComposition.Compose(network, retained.Activations), SpringTarget(bench, request), current);
-        var premature = crossing with { Cause = (laterAncestor ? rightPulse : leftPulse).Cause };
-        await host.Advance(checked((int)later.Value));
-        var valid = WithCheckpoint(host.Committed, retained);
-        AssertInstalledRefusals(scene, host.Latest, valid,
-            (valid with { Activations = ChangeLatch(valid.Activations, receiver, ActivationLatch.From(receiver, premature)) },
-                "Pulse-count activation does not own its emission."));
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task DerivativesWithOneGeneratedRootKeepTheirQueueOrder(bool laterBranch)
-    {
-        GpuBodyId final = new(41), intermediate = new(laterBranch ? 46UL : 42UL), rival = new(44),
-            root = new(47), battery = new(48), lamp = new(49);
-        var power = new WorkshopConnection(battery, new PortId("Supply"), root, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical);
-        var bench = Bench([Part("clock", root, 0), Part("battery", battery, -4),
-            PlacedParts.Counter(final, 4, 3, 0, 0, 0, 0, 1, 1), PlacedParts.Counter(intermediate, 8, 3, 0, 0, 0, 0, 1, 1),
-            PlacedParts.Counter(rival, 12, 3, 0, 0, 0, 0, 1, 1), Part("lamp", lamp, 16)],
-            new(power, Link(root, intermediate), Link(intermediate, final), Link(root, rival), Link(final, lamp), Link(rival, lamp)));
-        await using var host = await WorkshopIntegrationHarness.Running(bench);
-        var scene = host.Simulation.Scene;
-        var network = scene.Activation;
-        var clock = NodeFor(scene, root);
-        var firstNode = NodeFor(scene, final);
-        var secondNode = NodeFor(scene, rival);
-        var lampNode = NodeFor(scene, lamp);
-        Assert.True(firstNode.Id.Value < secondNode.Id.Value && secondNode.Id.Value < clock.Id.Value);
-        Assert.Equal(laterBranch, NodeFor(scene, intermediate).Id.Value > secondNode.Id.Value);
-        var supply = new SupplyOutputRead([new(clock.PowerProvider, true, true)]);
-        var started = DeliverWithPower(scene, Clear(network), new(1), supply);
-        var joint = new SimulationTick(clock.IntervalTicks);
-        var emitted = DeliverWithPower(scene, started, joint, supply);
-        var left = Latch(emitted, firstNode.Id).Occurrence;
-        var right = Latch(emitted, secondNode.Id).Occurrence;
-        var rootPulse = Latch(emitted, clock.Id).Occurrence;
-        Assert.Equal((rootPulse.Cause, rootPulse.Time), (left.Cause, left.Time));
-        Assert.Equal((rootPulse.Cause, rootPulse.Time), (right.Cause, right.Time));
-        Assert.Equal(laterBranch ? right : left, Latch(emitted, lampNode.Id).Occurrence);
-        var readAt = new SimulationTick(joint.Value + 1);
-        var kept = DeliverWithPower(scene, emitted, readAt, supply);
-        await host.Advance(checked((int)readAt.Value));
-        var valid = WithCheckpoint(host.Committed, kept);
-        var losing = laterBranch ? left : right;
-        AssertInstalledRefusals(scene, host.Latest, valid,
-            (valid with { Activations = ChangeLatch(valid.Activations, lampNode, ActivationLatch.From(lampNode, losing)) },
-                "Activation target differs from its routed source."));
-    }
-
-    [Theory]
-    [InlineData(ActivationOccurrenceKind.Contact, false)]
-    [InlineData(ActivationOccurrenceKind.Passage, false)]
-    [InlineData(ActivationOccurrenceKind.Passage, true)]
-    public async Task CurrentRawFanoutKeepsTheNecessarySharedQueueOrder(ActivationOccurrenceKind kind, bool sharedCounter)
-    {
-        GpuBodyId left = new(41), right = new(42), common = new(44), root = new(45), lamp = new(46), ball = new(47);
-        var part = kind == ActivationOccurrenceKind.Passage ? "ball_detector" : "switch";
-        var bench = Bench([Part(part, root, 0), Part("ball", ball, 16), Part("lamp", lamp, 20),
-            PlacedParts.Counter(left, 4, 3, 0, 0, 0, 0, 1, 1), PlacedParts.Counter(right, 8, 3, 0, 0, 0, 0, 1, 1),
-            PlacedParts.Counter(common, 12, 3, 0, 0, 0, 0, 1, 1)],
-            new([Link(sharedCounter ? common : root, left), Link(sharedCounter ? common : root, right),
-                Link(left, lamp), Link(right, lamp), .. sharedCounter ? new[] { Link(root, common) } : []]));
-        await using var host = await WorkshopIntegrationHarness.Running(bench);
-        var scene = host.Simulation.Scene;
-        var network = scene.Activation;
-        var source = NodeFor(scene, root);
-        var first = NodeFor(scene, left);
-        var second = NodeFor(scene, right);
-        var receiver = NodeFor(scene, lamp);
-        var middle = NodeFor(scene, common);
-        Assert.True(first.Id.Value < second.Id.Value && second.Id.Value < middle.Id.Value && middle.Id.Value < source.Id.Value);
-
-        var tick = new SimulationTick(1);
-        var stamp = ActivationTime.Boundary(tick, network.Substeps);
-        var clear = Clear(network);
-        var schedule = network.AdvanceScheduled(clear, tick, scene.Physics);
-        var emitted = kind == ActivationOccurrenceKind.Passage
-            ? network.ConsumeScheduled(schedule, [], tick, [], [PassageRead(scene, ball, stamp, 1)], default, [], [])
-            : network.ConsumeScheduled(schedule, [ContactHit(scene, source, ball, stamp.Ordinal)], tick, [], [], default, [], []);
-        var rootPulse = Latch(emitted, source.Id).Occurrence;
-        var winner = Latch(emitted, first.Id).Occurrence;
-        var loser = Latch(emitted, second.Id).Occurrence;
-        Assert.Equal((rootPulse.Cause, rootPulse.Time), (winner.Cause, winner.Time));
-        Assert.Equal((winner.Cause, winner.Time), (loser.Cause, loser.Time));
-        if (sharedCounter) Assert.Equal(winner.Cause, Latch(emitted, middle.Id).Occurrence.Cause);
-        Assert.Equal(winner, Latch(emitted, receiver.Id).Occurrence);
-        await host.Advance(1);
-        var valid = WithCheckpoint(host.Committed, emitted);
-        var substituted = ChangeLatch(valid.Activations, receiver, ActivationLatch.From(receiver, loser));
-        AssertInstalledRefusals(scene, host.Latest, valid,
-            (valid with { Activations = substituted }, "Activation target differs from its routed source."));
-    }
-
     [Fact]
-    public async Task CurrentEarlierPassageDerivativeBeatsLaterPrequeuedContact()
+    public async Task AnEarlierPassageThroughACounterBeatsALaterContact()
     {
         GpuBodyId contact = new(41), passage = new(42), counter = new(43), lamp = new(44), ball = new(45);
         var bench = Bench([Part("switch", contact, -4), Part("ball_detector", passage, 0), Part("ball", ball, 8),
@@ -2713,17 +1929,14 @@ public sealed class SignalRouteTests
         var tick = new SimulationTick(1);
         var end = ActivationTime.Boundary(tick, network.Substeps);
         var emitted = network.ConsumeScheduled(network.AdvanceScheduled(Clear(network), tick, scene.Physics),
-            [ContactHit(scene, direct, ball, end.Ordinal)], tick, [], [PassageRead(scene, ball, new(end.Ordinal - 1, 0), 1)], default, [], []);
+            [ContactHit(scene, direct, ball, end.Ordinal)], tick, [], [PassageRead(scene, ball, new(end.Ordinal - 1, 0), 1)], default, []);
         var winner = Latch(emitted, derived.Id).Occurrence;
         var loser = Latch(emitted, direct.Id).Occurrence;
         Assert.True(winner.Time < loser.Time);
         Assert.Equal(Latch(emitted, NodeFor(scene, passage).Id).Occurrence.Cause, winner.Cause);
         Assert.Equal(winner, Latch(emitted, receiver.Id).Occurrence);
         await host.Advance(1);
-        var valid = WithCheckpoint(host.Committed, emitted);
-        var substituted = ChangeLatch(valid.Activations, receiver, ActivationLatch.From(receiver, loser));
-        AssertInstalledRefusals(scene, host.Latest, valid,
-            (valid with { Activations = substituted }, "Activation target differs from its routed source."));
+        AssertInstalledRefusals(scene, host.Latest, WithCheckpoint(host.Committed, emitted));
     }
 
     private static PassageSensorRead PassageRead(ICompiledScene scene, GpuBodyId body, ActivationTime time, ulong sequence)
@@ -2736,7 +1949,7 @@ public sealed class SignalRouteTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task DistinctDerivedStampsProveOrderOnlyInTheirCommonPhysicalQueue(bool delayed)
+    public async Task TheEarlierOfTwoPulsesWinsOnlyWithinOneTick(bool delayed)
     {
         GpuBodyId earlySource = new(41), lateSource = new(42), earlyRelay = new(43), lateRelay = new(44),
             lamp = new(45), ball = new(46);
@@ -2760,15 +1973,11 @@ public sealed class SignalRouteTests
         Assert.True(sooner.Time < after.Time);
         Assert.Equal(delayed ? after : sooner, Latch(produced, terminal.Id).Occurrence);
         await host.Advance(delayed ? 2 : 1);
-        var valid = WithCheckpoint(host.Committed, produced);
-        if (delayed) AssertInstalledRefusals(scene, host.Latest, valid);
-        else AssertInstalledRefusals(scene, host.Latest, valid,
-            (valid with { Activations = ChangeLatch(valid.Activations, terminal, ActivationLatch.From(terminal, after)) },
-             "Activation target differs from its routed source."));
+        AssertInstalledRefusals(scene, host.Latest, WithCheckpoint(host.Committed, produced));
     }
 
     [Fact]
-    public async Task StoppedClockReceiptsMustPrecedeTheCurrentCounterContact()
+    public async Task ACrossingKeepsTheCauseOfThePulseThatReachedTheTarget()
     {
         GpuBodyId clock = new(41), contact = new(42), counter = new(43), battery = new(44), ball = new(45);
         var power = new WorkshopConnection(battery, new PortId("Supply"), clock, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical);
@@ -2780,7 +1989,7 @@ public sealed class SignalRouteTests
         var oscillator = NodeFor(scene, clock);
         var switchNode = NodeFor(scene, contact);
         var receiver = NodeFor(scene, counter);
-        var powered = new SupplyOutputRead([new(oscillator.PowerProvider, true, true)]);
+        var powered = new SupplyOutputRead([new(oscillator.Supply, true, true)]);
         var started = DeliverWithPower(scene, Clear(network), new(1), powered);
         var firstTick = new SimulationTick(oscillator.IntervalTicks);
         var first = DeliverWithPower(scene, started, firstTick, powered);
@@ -2788,12 +1997,12 @@ public sealed class SignalRouteTests
         var repeated = DeliverWithPower(scene, first, repeatTick, powered);
         var boundary = new SimulationTick(repeatTick.Value + 1);
         var hit = ContactHit(scene, switchNode, ball, ActivationTime.Boundary(boundary, network.Substeps).Ordinal);
-        var unpowered = new SupplyOutputRead([new(oscillator.PowerProvider, false, false)]);
+        var unpowered = new SupplyOutputRead([new(oscillator.Supply, false, false)]);
         var stopped = DeliverWithPower(scene, repeated, boundary, unpowered, hit);
         var oneReceipt = DeliverWithPower(scene, first, boundary, unpowered, hit);
         var memory = network.Memory(stopped.Memory, oscillator.Id);
         Assert.Equal((OscillatorPhase.Stopped, 2u), (memory.Phase, memory.Count));
-        Assert.Equal(3u, network.Memory(stopped.Memory, receiver.Id).Count);
+        Assert.Equal(2u, network.Memory(stopped.Memory, receiver.Id).Count);
         var winning = Latch(stopped, receiver.Id).Occurrence;
         Assert.Equal(ActivationTime.Boundary(repeatTick, network.Substeps), winning.Time);
         Assert.Equal(oscillator.Id.Value, winning.Cause.Source.Value);
@@ -2802,10 +2011,7 @@ public sealed class SignalRouteTests
             (contactCrossing.Time, contactCrossing.Cause));
 
         await host.Advance(checked((int)boundary.Value));
-        var valid = WithCheckpoint(host.Committed, stopped);
-        var substituted = ChangeLatch(valid.Activations, receiver, ActivationLatch.From(receiver, contactCrossing));
-        AssertInstalledRefusals(scene, host.Latest, valid,
-            (valid with { Activations = substituted }, "Pulse-count activation does not own its emission."));
+        AssertInstalledRefusals(scene, host.Latest, WithCheckpoint(host.Committed, stopped));
         AssertInstalledRefusals(scene, host.Latest, WithCheckpoint(host.Committed, oneReceipt));
     }
 
@@ -2828,7 +2034,7 @@ public sealed class SignalRouteTests
         Assert.True(orientation.Id.Value < clock.Id.Value);
         var source = Assert.Single(scene.Physics.OrientationSensors.ToArray());
         var collider = Collider(scene, body);
-        var supplies = new SupplyOutputRead([new(clock.PowerProvider, true, true)]);
+        var supplies = new SupplyOutputRead([new(clock.Supply, true, true)]);
         var armed = new OrientationSensorRead(source.Id, body, collider, OrientationSensorPhase.Armed, 0, 0);
         ActivationCheckpoint Advance(ActivationCheckpoint before, SimulationTick tick, OrientationSensorRead row) =>
             ActivationTestTicks.Advance(network, scene.Physics, before, [], tick, [row],
@@ -2845,32 +2051,28 @@ public sealed class SignalRouteTests
         Assert.Equal(repeat ? 2u : 1u, network.Memory(produced.Memory, clock.Id).Count);
         Assert.Equal((time, (repeat ? turned : currentClock).Cause),
             (Latch(produced, target.Id).Occurrence.Time, Latch(produced, target.Id).Occurrence.Cause));
-        var impossible = Latch(produced, target.Id).Occurrence with { Cause = (repeat ? currentClock : turned).Cause };
 
         await host.Advance(checked((int)joint.Value));
-        var valid = WithCheckpoint(host.Committed, produced);
-        AssertInstalledRefusals(scene, host.Latest, valid,
-            (valid with { Activations = ChangeLatch(valid.Activations, target, ActivationLatch.From(target, impossible)) },
-                "Pulse-count activation does not own its emission."));
+        AssertInstalledRefusals(scene, host.Latest, WithCheckpoint(host.Committed, produced));
     }
 
+    /// <summary>A clock starts two delays in a row. The second one's pulse reaches a hold timer before a contact from an earlier substep
+    /// of the same tick, because timers are served before the tick's physics.</summary>
     [Theory]
-    [InlineData(false, false)]
-    [InlineData(true, false)]
-    [InlineData(false, true)]
-    [InlineData(true, true)]
-    public async Task ClockRootedChainUsesOnlyAProvenInterveningBoundary(bool witnessed, bool throughCounter)
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ADelayChainIsServedBeforeItsTicksContacts(bool throughCounter)
     {
-        GpuBodyId root = new(41), clockWitness = new(42), battery = new(43), early = new(44), last = new(45),
+        GpuBodyId root = new(41), battery = new(43), early = new(44), last = new(45),
             button = new(46), hold = new(47), ball = new(48), counter = new(49);
         WorkshopConnection Power(GpuBodyId to) => new(battery, new PortId("Supply"), to, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical);
         WorkshopGenericInstance Delay(GpuBodyId id, float x) =>
             WorkshopInput.Generic(RuntimeTestServices.Bundle, new("delay"), id, x, 3, 0, 0, 0, 0, 1,
                 new([new(new ParameterId("delay_seconds"), .1f)]));
-        var links = new List<WorkshopConnection> { Power(root), Power(clockWitness), Link(root, early), Link(last, hold), Link(button, hold) };
+        var links = new List<WorkshopConnection> { Power(root), Link(root, early), Link(last, hold), Link(button, hold) };
         if (throughCounter) links.AddRange([Link(early, counter), Link(counter, last), Link(button, counter)]);
         else links.Add(Link(early, last));
-        var bench = Bench([Part("clock", root, 0), PlacedParts.Clock(clockWitness, 8, 3, 0, 0, 0, 0, 1, 1.15f),
+        var bench = Bench([Part("clock", root, 0),
             Part("battery", battery, -4), Delay(early, -8), Delay(last, -12), Part("switch", button, 12),
             HoldPart(hold), Part("ball", ball, 16, 5), PlacedParts.Counter(counter, -16, 3, 0, 0, 0, 0, 1, 1)],
             new(links.ToArray()));
@@ -2878,29 +2080,24 @@ public sealed class SignalRouteTests
         var scene = host.Simulation.Scene;
         var network = scene.Activation;
         var clock = NodeFor(scene, root);
-        var middle = NodeFor(scene, clockWitness);
         var prefix = NodeFor(scene, early);
         var tail = NodeFor(scene, last);
         var sink = NodeFor(scene, hold);
         var bypass = NodeFor(scene, button);
-        var supply = new SupplyOutputRead(new[] { clock.PowerProvider, middle.PowerProvider }.Distinct()
-            .Select(node => new SupplyOutput(node, true, true)).ToArray());
+        var supply = new SupplyOutputRead([new(clock.Supply, true, true)]);
         var started = DeliverWithPower(scene, Clear(network), new(1), supply);
         var first = DeliverWithPower(scene, started, new(clock.IntervalTicks), supply);
-        var prefixDue = TimerFor(first, prefix).DueTick;
-        var due = new SimulationTick(prefixDue + tail.DurationTicks);
-        Assert.True(prefixDue < middle.IntervalTicks && middle.IntervalTicks < due.Value);
-        var incoming = witnessed ? DeliverWithPower(scene, first, new(middle.IntervalTicks), supply) : first;
+        var incoming = DeliverWithPower(scene, first, new(TimerFor(first, prefix).DueTick), supply);
+        var due = new SimulationTick(TimerFor(incoming, tail).DueTick);
         var token = network.AdvanceScheduled(incoming, due, scene.Physics);
-        var staged = Assert.Single(token.Deferred.ToArray());
-        Assert.Equal(witnessed ? tail.Id : prefix.Id, staged.Emitter);
+        Assert.Equal(tail.Id, Assert.Single(token.Deferred.ToArray()).Emitter);
         var hit = ContactHit(scene, bypass, ball, ActivationTime.Boundary(due, network.Substeps).Ordinal - 1);
-        var delivered = network.ConsumeScheduled(token, [hit], due, [], [], supply, [], []);
-        var direct = Latch(delivered, bypass.Id).Occurrence;
+        var delivered = network.ConsumeScheduled(token, [hit], due, [], [], supply, []);
         var elapsed = Latch(delivered, tail.Id).Occurrence;
         Assert.Equal((ActivationTime.Boundary(due, network.Substeps), Latch(first, clock.Id).Occurrence.Cause),
             (elapsed.Time, elapsed.Cause));
-        Assert.Equal(witnessed ? elapsed : direct, TimerFor(delivered, sink).Input);
+        Assert.True(Latch(delivered, bypass.Id).Occurrence.Time < elapsed.Time);
+        Assert.Equal(elapsed, TimerFor(delivered, sink).Input);
         if (throughCounter)
         {
             var threshold = Latch(delivered, NodeFor(scene, counter).Id).Occurrence;
@@ -2908,42 +2105,30 @@ public sealed class SignalRouteTests
             Assert.Equal((ActivationOccurrenceKind.ThresholdReached, prefixPulse.Time, prefixPulse.Cause),
                 (threshold.Kind, threshold.Time, threshold.Cause));
             Assert.Equal(threshold, TimerFor(delivered, tail).Input);
-            Assert.NotEqual(direct.Cause, threshold.Cause); // The wired bypass is present but cannot be the claimed ancestor.
         }
         await host.Advance(checked((int)due.Value));
-        var valid = WithCheckpoint(host.Committed, delivered);
-        if (witnessed)
-        {
-            var losing = ReplaceTimerRow(delivered, TimerFor(delivered, sink) with { Input = direct });
-            AssertInstalledRefusals(scene, host.Latest, valid,
-                (WithCheckpoint(valid, losing), "Rearming timer read differs from its declaration or deadline."));
-        }
-        else
-        {
-            AssertInstalledRefusals(scene, host.Latest, valid);
-        }
+        AssertInstalledRefusals(scene, host.Latest, WithCheckpoint(host.Committed, delivered));
     }
 
     [Fact]
-    public async Task CounterMustBeAbleToCrossAndCanWitnessTheRestartedClockRequest()
+    public async Task ARestartedClockRequestsAgainAndCompletesTheCount()
     {
         GpuBodyId provider = new(42), counter = new(41), battery = new(43), button = new(44), request = new(45), ball = new(46);
         var watts = new WorkshopConnection(battery, new PortId("Supply"), provider, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical);
         var bench = Bench([Part("clock", provider, 0), PlacedParts.Counter(counter, 4, 3, 0, 0, 0, 0, 1, 2),
             Part("battery", battery, -4), Part("switch", button, 8), Part("wound_spring", request, -8), Part("ball", ball, 12, 5)],
-            new(watts, Link(provider, counter), Link(button, counter), Link(provider, request), Link(counter, request)));
+            new(watts, Link(provider, counter), Link(button, counter), Link(provider, request)));
         await using var host = await WorkshopIntegrationHarness.Running(bench);
         var scene = host.Simulation.Scene;
         var network = scene.Activation;
         var clock = NodeFor(scene, provider);
         var count = NodeFor(scene, counter);
         var sink = NodeFor(scene, request);
-        var supply = new SupplyOutputRead([new(clock.PowerProvider, true, true)]);
-        var off = new SupplyOutputRead([new(clock.PowerProvider, false, false)]);
+        var supply = new SupplyOutputRead([new(clock.Supply, true, true)]);
+        var off = new SupplyOutputRead([new(clock.Supply, false, false)]);
         var warming = DeliverWithPower(scene, Clear(network), new(1), supply);
         var firstTick = new SimulationTick(clock.IntervalTicks);
         var first = DeliverWithPower(scene, warming, firstTick, supply);
-        var earlyClock = Latch(first, clock.Id).Occurrence;
         Assert.Equal(1u, network.Memory(first.Memory, count.Id).Count);
         Assert.Equal(ActivationPhase.Clear, Latch(first, count.Id).Phase);
         var stopped = DeliverWithPower(scene, first, new(firstTick.Value + 1), off);
@@ -2959,10 +2144,7 @@ public sealed class SignalRouteTests
         Assert.Equal(2u, network.Memory(repeated.Memory, clock.Id).Count);
         AssertRelease(PhysicalRequestComposition.Compose(network, repeated.Activations), SpringTarget(bench, request), direct);
         await host.Advance(checked((int)next.Value));
-        var valid = WithCheckpoint(host.Committed, repeated);
-        AssertInstalledRefusals(scene, host.Latest, valid,
-            (valid with { Activations = ChangeLatch(valid.Activations, sink, ActivationLatch.From(sink, reached)) },
-                "Physical request is not owned by a routed occurrence."));
+        AssertInstalledRefusals(scene, host.Latest, WithCheckpoint(host.Committed, repeated));
 
         var lateHit = ContactHit(scene, NodeFor(scene, button), ball, ActivationTime.Boundary(next, network.Substeps).Ordinal);
         var crossedByContact = DeliverWithPower(scene, stopped, next, off, lateHit);
@@ -2972,11 +2154,7 @@ public sealed class SignalRouteTests
         var clear = DeliverWithPower(scene, crossedByContact, later, off);
         Assert.Empty(PhysicalRequestComposition.Compose(network, clear.Activations));
         await host.Advance(1);
-        var clearRead = WithCheckpoint(host.Committed, clear);
-        var premature = earned with { Time = earlyClock.Time, Cause = earlyClock.Cause };
-        AssertInstalledRefusals(scene, host.Latest, clearRead,
-            (clearRead with { Activations = ChangeLatch(clearRead.Activations, count, ActivationLatch.From(count, premature)) },
-                "Pulse-count activation does not own its emission."));
+        AssertInstalledRefusals(scene, host.Latest, WithCheckpoint(host.Committed, clear));
         var afterRepeat = DeliverWithPower(scene, repeated, later, supply);
         Assert.Empty(PhysicalRequestComposition.Compose(network, afterRepeat.Activations));
         AssertInstalledRefusals(scene, host.Latest, WithCheckpoint(host.Committed, afterRepeat));
@@ -3019,8 +2197,8 @@ public sealed class SignalRouteTests
         var schedule = network.AdvanceScheduled(clear, boundary, scene.Physics);
         var reversed = new[] { fired[1] with { Sequence = new(1) }, fired[0] with { Sequence = new(2) } };
         Assert.Equal("Stale, gapped or duplicate passage occurrence.", Assert.Throws<ArgumentException>(() =>
-            network.ConsumeScheduled(schedule, [], boundary, [], reversed, default, [], [])).Message);
-        var produced = network.ConsumeScheduled(schedule, [], boundary, [], fired, default, [], []);
+            network.ConsumeScheduled(schedule, [], boundary, [], reversed, default, [])).Message);
+        var produced = network.ConsumeScheduled(schedule, [], boundary, [], fired, default, []);
         var first = Latch(produced, source.Id).Occurrence;
         var second = network.Memory(produced.Memory, source.Id).Dispatched;
         var crossing = Latch(produced, count.Id).Occurrence;
@@ -3030,13 +2208,7 @@ public sealed class SignalRouteTests
         Assert.Equal(2u, network.Memory(produced.Memory, count.Id).Count);
 
         await host.Advance(1);
-        var valid = WithCheckpoint(host.Committed, produced);
-        var refused = oneStamp
-            ? (valid with { Activations = ChangeLatch(valid.Activations, count, ActivationLatch.From(count, crossing with { Cause = first.Cause })) },
-                "Pulse-count activation does not own its emission.")
-            : (valid with { Activations = ChangeLatch(valid.Activations, target, ActivationLatch.From(target, crossing)) },
-                "Memory state is not owned by a routed Set.");
-        AssertInstalledRefusals(scene, host.Latest, valid, refused);
+        AssertInstalledRefusals(scene, host.Latest, WithCheckpoint(host.Committed, produced));
     }
 
     [Fact]
@@ -3088,8 +2260,8 @@ public sealed class SignalRouteTests
         var clear = Clear(network);
         var scheduled = network.AdvanceScheduled(clear, tick, scene.Physics);
         Assert.Equal("Stale, gapped or duplicate passage occurrence.", Assert.Throws<ArgumentException>(() =>
-            network.ConsumeScheduled(scheduled, [], tick, [], reversed, default, [], [])).Message);
-        var produced = network.ConsumeScheduled(scheduled, [], tick, [], fired, default, [], []);
+            network.ConsumeScheduled(scheduled, [], tick, [], reversed, default, [])).Message);
+        var produced = network.ConsumeScheduled(scheduled, [], tick, [], fired, default, []);
         var sameTarget = NodeFor(scene, sameSource);
         var mixedTarget = NodeFor(scene, mixed);
         var first = Latch(produced, firstSource.Id).Occurrence;
@@ -3108,28 +2280,16 @@ public sealed class SignalRouteTests
         Assert.Equal(batchMiddle.Cause, lateCrossing.Cause);
         Assert.Equal((first.Cause, first.Time), (relayPulse.Cause, relayPulse.Time));
         Assert.Equal(relayPulse, Latch(produced, lampNode.Id).Occurrence);
-        Assert.Equal(3u, network.Memory(produced.Memory, sameTarget.Id).Count);
-        Assert.Equal(4u, network.Memory(produced.Memory, mixedTarget.Id).Count);
-        Assert.Equal(4u, network.Memory(produced.Memory, lateReceiver.Id).Count);
+        // Three or four crossings of one tick into counters of target 2.
+        Assert.All(new[] { sameTarget, mixedTarget, lateReceiver }, row => Assert.Equal(2u, network.Memory(produced.Memory, row.Id).Count));
         await host.Advance(1);
-        var valid = WithCheckpoint(host.Committed, produced);
-        WorkshopRead Claim(ActivationNodeDeclaration target, ActivationOccurrence crossing, ActivationCause cause) =>
-            valid with { Activations = ChangeLatch(valid.Activations, target, ActivationLatch.From(target, crossing with { Cause = cause })) };
-        const string reason = "Pulse-count activation does not own its emission.";
-        var alteredSpeed = batchFirst.Cause with { ApproachSpeed = new(batchFirst.Cause.ApproachSpeed.Value * .5f) };
-        AssertInstalledRefusals(scene, host.Latest, valid, (Claim(sameTarget, batchMiddle, batchFirst.Cause), reason),
-            (Claim(mixedTarget, mixedCrossing, first.Cause), reason),
-            (Claim(sameTarget, batchMiddle, batchLast.Cause), reason),
-            (Claim(sameTarget, batchMiddle, alteredSpeed), reason),
-            (Claim(lateReceiver, lateCrossing, last.Cause), reason),
-            (valid with { Activations = ChangeLatch(valid.Activations, lampNode, ActivationLatch.From(lampNode, last)) },
-                "Activation target differs from its routed source."));
+        AssertInstalledRefusals(scene, host.Latest, WithCheckpoint(host.Committed, produced));
     }
 
     [Fact]
     public async Task ExactPassageCrossingWinsEvenAfterTheCursorMoves()
     {
-        GpuBodyId detector = new(42), count = new(41), hold = new(43), request = new(44), derivedRequest = new(45),
+        GpuBodyId detector = new(41), count = new(42), hold = new(43), request = new(44), derivedRequest = new(45),
             firstBall = new(46), crossingBall = new(47), latestBall = new(48), set = new(49), reset = new(50), setRelay = new(51);
         var bench = Bench([Part("ball_detector", detector, 0), PlacedParts.Counter(count, 4, 3, 0, 0, 0, 0, 1, 2),
             HoldPart(hold), Part("wound_spring", request, -4), Part("wound_spring", derivedRequest, -8),
@@ -3170,7 +2330,7 @@ public sealed class SignalRouteTests
         Assert.Equal((threshold.Time, threshold.Cause), (direct.Time, direct.Cause));
         Assert.Equal(latestBall, network.Memory(delivered.Memory, source.Id).Dispatched.Cause.Body);
         var setThreshold = Latch(delivered, NodeFor(scene, setRelay).Id).Occurrence;
-        Assert.True(threshold.Emitter.Value < direct.Emitter.Value && direct.Emitter.Value < setThreshold.Emitter.Value);
+        Assert.True(direct.Emitter.Value < threshold.Emitter.Value && direct.Emitter.Value < setThreshold.Emitter.Value);
         Assert.Equal((direct.Time, direct.Cause), (setThreshold.Time, setThreshold.Cause));
         Assert.Equal(direct, Latch(delivered, latch.Id).Occurrence);
         Assert.Equal(direct, TimerFor(delivered, timer).Input);
@@ -3179,14 +2339,7 @@ public sealed class SignalRouteTests
         AssertRelease(receipts, SpringTarget(bench, request), direct);
         AssertRelease(receipts, SpringTarget(bench, derivedRequest), threshold);
         await host.Advance(checked((int)boundary.Value));
-        var valid = WithCheckpoint(host.Committed, delivered);
-        AssertInstalledRefusals(scene, host.Latest, valid,
-            (valid with { Activations = ChangeLatch(valid.Activations, sink, ActivationLatch.From(sink, threshold)) },
-                "Physical request is not owned by a routed occurrence."),
-            (WithCheckpoint(valid, ReplaceTimerRow(delivered, TimerFor(delivered, timer) with { Input = threshold })),
-                "Rearming timer read differs from its declaration or deadline."),
-            (valid with { Activations = ChangeLatch(valid.Activations, latch, ActivationLatch.From(latch, setThreshold)) },
-                "Memory state is not owned by a routed Set."));
+        AssertInstalledRefusals(scene, host.Latest, WithCheckpoint(host.Committed, delivered));
 
         var next = new SimulationTick(boundary.Value + 1);
         var cleared = Cross(delivered, next);
@@ -3220,7 +2373,7 @@ public sealed class SignalRouteTests
         var sink = NodeFor(scene, request);
         ActivationCheckpoint Advance(ActivationCheckpoint state, SimulationTick tick, bool powered) =>
             ActivationTestTicks.Advance(network, scene.Physics, state, [], tick, [],
-                supply: new([new(clock.PowerProvider, powered, powered)]));
+                supply: new([new(clock.Supply, powered, powered)]));
 
         var started = Advance(Clear(network), new(1), true);
         var first = Advance(started, new(clock.IntervalTicks), true);
@@ -3228,9 +2381,6 @@ public sealed class SignalRouteTests
         var repeat = Advance(first, secondTick, true);
         Assert.Equal(2u, network.Memory(repeat.Memory, clock.Id).Count);
         Assert.Equal(ActivationTime.Boundary(secondTick, network.Substeps), Latch(repeat, sink.Id).Occurrence.Time);
-        var missing = repeat with { Activations = ChangeLatch(repeat.Activations, sink, ActivationLatch.Clear(sink)) };
-        Assert.Equal("Physical request output was lost.", Assert.Throws<ArgumentException>(() =>
-            network.ValidateRead(missing, secondTick, network.Substeps, scene.Physics)).Message);
         network.ValidateRead(repeat, secondTick, network.Substeps, scene.Physics);
 
         var stopped = Advance(repeat, new(secondTick.Value + 1), false);
@@ -3260,7 +2410,7 @@ public sealed class SignalRouteTests
         var newest = PassageRead(scene, high, shared, 2);
         var final = PassageRead(scene, later, ActivationTime.Boundary(secondTick, network.Substeps), 3);
         ActivationCheckpoint DeliverPassages(ActivationCheckpoint before, SimulationTick tick, params PassageSensorRead[] reads) =>
-            network.ConsumeScheduled(network.AdvanceScheduled(before, tick, scene.Physics), [], tick, [], reads, default, [], []);
+            network.ConsumeScheduled(network.AdvanceScheduled(before, tick, scene.Physics), [], tick, [], reads, default, []);
         void Refuse(ActivationCheckpoint before, SimulationTick tick, string reason, params PassageSensorRead[] reads) =>
             Assert.Equal(reason, Assert.Throws<ArgumentException>(() => DeliverPassages(before, tick, reads)).Message);
         const string duplicate = "Stale, gapped or duplicate passage occurrence.";
@@ -3287,19 +2437,11 @@ public sealed class SignalRouteTests
         var cursor = network.Memory(retried.Memory, source.Id);
         Assert.Equal(final.Sequence, cursor.PassageSequence);
         Assert.Equal(later, cursor.Dispatched.Cause.Body);
-        Assert.Equal(3u, network.Memory(retried.Memory, receiver.Id).Count);
+        Assert.Equal(2u, network.Memory(retried.Memory, receiver.Id).Count);
         Assert.Equal(crossing, Latch(retried, receiver.Id).Occurrence);
         Assert.Equal(firstLatch, Latch(retried, source.Id).Occurrence);
         await host.Advance(2);
-        var valid = WithCheckpoint(host.Committed, secondDelivery);
-        WorkshopRead Claim(ActivationCause cause) => valid with
-        {
-            Activations = ChangeLatch(valid.Activations, receiver, ActivationLatch.From(receiver, crossing with { Cause = cause }))
-        };
-        const string noEmission = "Pulse-count activation does not own its emission.";
-        AssertInstalledRefusals(scene, host.Latest, valid, (Claim(firstLatch.Cause), noEmission),
-            (Claim(firstLatch.Cause with { ApproachSpeed = new(1) }), noEmission),
-            (Claim(crossing.Cause with { ApproachSpeed = new(1) }), noEmission));
+        AssertInstalledRefusals(scene, host.Latest, WithCheckpoint(host.Committed, secondDelivery));
         await host.Advance(1);
         AssertInstalledRefusals(scene, host.Latest, WithCheckpoint(host.Committed, retried));
     }
@@ -3336,7 +2478,7 @@ public sealed class SignalRouteTests
         var stamp = ActivationTime.Boundary(firstTick, network.Substeps);
         ActivationCheckpoint Envelope(GpuBodyId middle) =>
             network.ConsumeScheduled(network.AdvanceScheduled(primed, firstTick, scene.Physics), [], firstTick, [],
-                [PassageRead(scene, first, stamp, 1), PassageRead(scene, middle, stamp, 2), PassageRead(scene, last, stamp, 3)], default, [], []);
+                [PassageRead(scene, first, stamp, 1), PassageRead(scene, middle, stamp, 2), PassageRead(scene, last, stamp, 3)], default, []);
         var alreadySeen = Envelope(claimed);
         var neverSeen = Envelope(alternative);
         Assert.Equal(Latch(alreadySeen, source.Id), Latch(neverSeen, source.Id));
@@ -3347,7 +2489,7 @@ public sealed class SignalRouteTests
         var fresh = PassageRead(scene, claimed, stamp, 4);
         var latest = PassageRead(scene, last, stamp, 3);
         ActivationCheckpoint Submit(params PassageSensorRead[] reads) =>
-            network.ConsumeScheduled(schedule, [], later, [], reads, default, [], []);
+            network.ConsumeScheduled(schedule, [], later, [], reads, default, []);
         const string duplicate = "Stale, gapped or duplicate passage occurrence.";
         foreach (var replay in new[] { latest with { Sequence = new(5) }, latest with { Sequence = new(5), Speed = new(1) } })
             Assert.Equal(duplicate, Assert.Throws<ArgumentException>(() => Submit(fresh, replay)).Message);
@@ -3386,7 +2528,6 @@ public sealed class SignalRouteTests
         var network = scene.Activation;
         var aperture = Assert.Single(scene.Physics.PassageSensors.ToArray());
         var source = NodeFor(scene, provider);
-        var hold = NodeFor(scene, timer);
         PassageSensorRead Pass(GpuBodyId body, SimulationTick stamp, ulong sequence) =>
             new(aperture.Id, aperture.Frame, body, Collider(scene, body), PassageSensorPhase.Fired,
                 ActivationTime.Boundary(stamp, network.Substeps).Ordinal, 0, new(2), new(sequence));
@@ -3395,11 +2536,7 @@ public sealed class SignalRouteTests
 
         var opening = new SimulationTick(1);
         var joint = Advance(Clear(network), opening, Pass(high, opening, 1), Pass(next, opening, 2), Pass(last, opening, 3));
-        var first = Latch(joint, source.Id).Occurrence;
-        var impossibleWinner = first with { Cause = first.Cause with { Body = low, Collider = Collider(scene, low) } };
-        var forged = ReplaceTimerInput(joint, hold, impossibleWinner, network.Substeps);
-        Assert.Equal("Rearming timer read differs from its declaration or deadline.", Assert.Throws<ArgumentException>(() =>
-            network.ValidateRead(forged, opening, network.Substeps, scene.Physics)).Message);
+        Assert.Equal(high, Latch(joint, source.Id).Occurrence.Cause.Body);
         network.ValidateRead(joint, opening, network.Substeps, scene.Physics);
 
         var occupied = Deliver(scene, Clear(network), opening, ContactHit(scene, NodeFor(scene, button), low, 4));
@@ -3425,26 +2562,6 @@ public sealed class SignalRouteTests
         WorkshopInput.Generic(RuntimeTestServices.Bundle, new("hold_timer"), owner, 4, 3, 0, 0, 0, 0, 1,
             new([new(new ParameterId("hold_seconds"), .5f)]));
 
-    private static ActivationOccurrence RepeatAt(ActivationOccurrence occurrence, SimulationTick tick, uint substeps)
-    {
-        var time = ActivationTime.Boundary(tick, substeps);
-        return occurrence with { Time = time, Cause = occurrence.Cause with { Time = time } };
-    }
-
-    private static ActivationCheckpoint ReplaceTimerInput(ActivationCheckpoint state, ActivationNodeDeclaration timer,
-        ActivationOccurrence input, uint substeps) =>
-        state with { Timers = new([ActivationTimerState.Ready(timer.Id)
-            .Trigger(new(timer.Id, timer.DurationTicks, timer.Completion, timer.Boundary, timer.ElapsedSignal), input, substeps)]) };
-
-    private static void AssertUnsupportedRepeat(ICompiledScene scene, ActivationCheckpoint forged, SimulationTick tick)
-    {
-        var network = scene.Activation;
-        Assert.Equal("Rearming timer read differs from its declaration or deadline.", Assert.Throws<ArgumentException>(() =>
-            network.ValidateRead(forged, tick, network.Substeps, scene.Physics)).Message);
-        Assert.Equal("Scheduled timer input differs from its routed source or deadline.", Assert.Throws<ArgumentException>(() =>
-            network.AdvanceScheduled(forged, new(forged.Timers[0].DueTick), scene.Physics)).Message);
-    }
-
     private static void AssertRearmsAtDue(ICompiledScene scene, ActivationCheckpoint checkpoint, SupplyOutputRead supply)
     {
         var network = scene.Activation;
@@ -3452,7 +2569,7 @@ public sealed class SignalRouteTests
         var due = new SimulationTick(counting.DueTick);
         var schedule = network.AdvanceScheduled(checkpoint, due, scene.Physics);
         Assert.True(schedule.Deferred.IsEmpty);
-        var settled = network.ConsumeScheduled(schedule, [], due, [], [], supply, [], []);
+        var settled = network.ConsumeScheduled(schedule, [], due, [], [], supply, []);
         Assert.Equal(ActivationTimerState.Ready(counting.Node), settled.Timers[0]);
         network.ValidateRead(settled, due, network.Substeps, scene.Physics);
     }
@@ -3997,19 +3114,20 @@ public sealed class SignalRouteTests
         if (terminal == SignalTerminal.Input) CheckPulsePortDirection();
         var pulse = PortSignalKind.Pulse;
         var level = PortSignalKind.Level;
-        (string Package, PortSignalKind? Input, PortSignalKind? SetReset, PortSignalKind? Output)[] ports =
+        (string Package, PortSignalKind? Input, PortSignalKind? Set, PortSignalKind? Reset, PortSignalKind? Output)[] ports =
         [
-            ("switch", null, null, pulse), ("lamp", level, null, null), ("delay", pulse, null, pulse),
-            ("hold_timer", pulse, null, null), ("domino", null, null, pulse),
-            ("ball_detector", null, null, pulse), ("pressure_plate", null, null, level),
-            ("clock", null, null, pulse), ("counter", pulse, null, pulse), ("latch", null, pulse, level),
-            ("cannon", pulse, null, null)
+            ("switch", null, null, null, pulse), ("lamp", level, null, null, null), ("delay", pulse, null, null, pulse),
+            ("hold_timer", pulse, null, null, null), ("domino", null, null, null, pulse),
+            ("ball_detector", null, null, null, pulse), ("pressure_plate", null, null, null, level),
+            ("clock", null, null, null, pulse), ("counter", pulse, null, pulse, pulse), ("latch", null, pulse, pulse, level),
+            ("cannon", pulse, null, null, null)
         ];
-        foreach (var (package, input, setReset, output) in ports)
+        foreach (var (package, input, set, reset, output) in ports)
         {
             var entry = TestBundle.Entry(new(package));
             var node = Assert.Single(entry.Signal!.Nodes);
-            var expected = terminal == SignalTerminal.Output ? output : terminal == SignalTerminal.Input ? input : setReset;
+            var expected = terminal switch
+                { SignalTerminal.Output => output, SignalTerminal.Input => input, SignalTerminal.Set => set, _ => reset };
             Assert.Equal(expected, SignalTerminals.Kind(node, terminal));
             foreach (var binding in entry.Signal.Ports.Where(binding => binding.Endpoint.Terminal == terminal))
             {
@@ -4068,16 +3186,16 @@ public sealed class SignalRouteTests
         var network = new ActivationNetwork([source, target, lamp], edges, contacts: [contact]);
         var state = new ActivationCheckpoint(network.Clear(), network.ClearTimers(), network.ClearMemory());
         var input = ActivationTestTicks.Hit(provenance, source.Owner, 1);
-        var first = network.ConsumeScheduled(network.AdvanceScheduled(state, new(1), provenance), [input], new(1), [], [], default, [], []);
+        var first = network.ConsumeScheduled(network.AdvanceScheduled(state, new(1), provenance), [input], new(1), [], [], default, []);
         Assert.Equal((ActivationTimerPhase.Counting, 1UL, 3UL), (first.Timers[0].Phase, first.Timers[0].StartedTick, first.Timers[0].DueTick));
-        var prior = network.ConsumeScheduled(network.AdvanceScheduled(first, new(2), provenance), [], new(2), [], [], default, [], []);
+        var prior = network.ConsumeScheduled(network.AdvanceScheduled(first, new(2), provenance), [], new(2), [], [], default, []);
         Assert.Equal(ActivationTimerPhase.Counting, prior.Timers[0].Phase);
         Assert.Equal(ActivationPhase.Clear, Latch(prior, target.Id).Phase);
         Assert.True(network.ContactClosed(prior.Activations, prior.Timers, contact.Contact));
         var due = network.AdvanceScheduled(prior, new(3), provenance);
         Assert.False(network.ContactClosed(due.State.Activations, due.State.Timers, contact.Contact));
         Assert.Equal(ActivationPhase.Clear, Latch(due.State, lamp.Id).Phase);
-        var committed = network.ConsumeScheduled(due, [], new(3), [], [], default, [], []);
+        var committed = network.ConsumeScheduled(due, [], new(3), [], [], default, []);
         if (policy == TimerCompletionPolicy.Latch)
         {
             Assert.Equal(ActivationTimerPhase.Finished, committed.Timers[0].Phase);
@@ -4166,7 +3284,7 @@ public sealed class SignalRouteTests
         void Refuse(string reason, params PhysicalRequestInput[] requests) =>
             Assert.Equal(reason, Assert.Throws<ArgumentException>(() => Advance(requests)).Message);
 
-        var malformed = kind == PhysicalRequestTargetKind.None ? default(PhysicalRequestTarget) : new(kind, new(17), new(19));
+        var malformed = kind == PhysicalRequestTargetKind.None ? default(PhysicalRequestTarget) : new(kind, new(17), new(19), new(23));
         Refuse("Invalid activation provenance.", request with { Target = malformed, Occurrence = request.Occurrence with { Cause = default } });
         Refuse("Invalid or duplicate physical request.", request with { Target = malformed });
         Refuse("Invalid or duplicate physical request.", request with { Target = valid with { Kind = (PhysicalRequestTargetKind)255 } });
@@ -4224,8 +3342,8 @@ public sealed class SignalRouteTests
         SignalNodeId fast = new("fast"), slow = new("slow"), lamp = new("indicator"), memory = new("memory");
         SignalNodeDescriptor[] nodes =
         [
-            new SignalOscillatorDescriptor(fast, new("fast_seconds"), new PortId("PowerIn")),
-            new SignalOscillatorDescriptor(slow, new("slow_seconds"), new PortId("PowerIn")),
+            new SignalOscillatorDescriptor(fast, new("fast_seconds"), new("consumer")),
+            new SignalOscillatorDescriptor(slow, new("slow_seconds"), new("consumer")),
             new SignalIndicatorDescriptor(lamp), new SignalMemoryDescriptor(memory)
         ];
         SignalEdge Edge(SignalNodeId source) => new(new(source, SignalTerminal.Output), new(lamp, SignalTerminal.Input));

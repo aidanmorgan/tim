@@ -194,8 +194,7 @@ public sealed class BothGateTests
         var clockNode = construction.Instances.Identities[clock.Id].Supply.Values.First().Node;
         var sourceId = construction.Instances.Identities[new GpuBodyId(3)].Supply.Values.First().Source;
         Assert.Equal(new[]{sourceId},topology.UpstreamSources(clockNode));
-        var gateNode = construction.Instances.Identities[new GpuBodyId(4)].Supply.Values.First().Node;
-        Assert.Equal(gateNode,WorkshopActivationCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction).Nodes.ToArray().Single(row=>row.Owner==clock.Id).PowerProvider);
+        Assert.Equal(clockNode,WorkshopActivationCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction).Nodes.ToArray().Single(row=>row.Owner==clock.Id).Supply);
         var conditionOnly=construction with {Connections=construction.Connections.Without(Link(3,4))};
         Assert.Empty(WorkshopSupplyCompiler.Compile(RuntimeTestServices.Core.Supply, conditionOnly,DeclaredPhysics.Of).UpstreamSources(clockNode));
         Assert.Throws<ArgumentOutOfRangeException>(()=>CompiledSupplyGraph.Evaluate((LogicGateOperation)255,[true,true]));

@@ -306,8 +306,8 @@ public sealed class ContactRowIndexTests
             BundleOwnerCase.ContactNodeOnADynamicBody => donor.Signal,
             BundleOwnerCase.LoadFrameOnADynamicBody => donor.Signal! with
             {
-                Nodes = [.. donor.Signal.Nodes.Select(node => node is SignalContactLoadDescriptor load
-                    ? load with { Frame = new(0), RegionCollider = 0, SupportingColliders = [0] } : node)]
+                Nodes = [.. donor.Signal.Nodes.Select(node => node is SignalThresholdDescriptor { Observation: ContactLoadObservation load } level
+                    ? level with { Observation = load with { Frame = new(0), RegionCollider = 0, SupportingColliders = [0] } } : node)]
             },
             _ => domino.Signal,
         };
@@ -393,7 +393,7 @@ public sealed class ContactRowIndexTests
     [
         "engine/gpu/PhysicsGpuAbi.cs:ValidateTriggerDeclaration", "engine/gpu/PhysicsGpuAbi.ContactLoad.cs:ReadContactLoadDeclaration",
         "engine/gpu/PhysicsGpuAbi.ContactWork.cs:ReadContactWorkStores", "engine/gpu/PhysicsDeclarations.cs:ValidateContactPolicies",
-        "CuriousContraptions.Bundle/SignalBundleValidation.cs:ValidateContactNode", "CuriousContraptions.Bundle/SignalBundleValidation.cs:ValidateLoad",
+        "CuriousContraptions.Bundle/SignalBundleValidation.cs:ValidateContactNode", "CuriousContraptions.Bundle/ThresholdBundleValidation.cs:Weighs",
     ];
     /// <summary>A loop over the substep's contacts, a row table, the release rules or the dynamic bodies.</summary>
     private static readonly Regex Scan = new(

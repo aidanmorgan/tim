@@ -514,7 +514,7 @@ public sealed class FiniteWorkActuatorRowTests
         var provider = world.Scene.SupplyGraph.Nodes.ToArray().Single(node => node.Kind == SupplyNodeKind.Source).Id;
         ActivationNodeDeclaration[] nodes =
         [
-            new(new(1), battery, ActivationNodeKind.Oscillator, default, IntervalTicks: 3, PowerProvider: provider),
+            new(new(1), battery, ActivationNodeKind.Oscillator, default, IntervalTicks: 3, Supply: provider),
             new(new(2), frame, ActivationNodeKind.PhysicalRequest, default, RequestTarget: PhysicalRequestTarget.ForActuator(actuator),
                 RequestOperation: PhysicalRequestOperation.Release),
         ];

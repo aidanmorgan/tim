@@ -167,7 +167,7 @@ public sealed class EventRingProducerTests
             (record.Kind, record.Tick, record.Source.Value, record.Other, record.Ordinal, record.Phase));
     }
 
-    // ---------- ContactLoad: the plate's debounced level, 1 then 0; jitter in the raw row publishes nothing ----------
+    // ---------- LevelChanged: the plate's debounced level, 1 then 0; jitter in the raw row publishes nothing ----------
 
     [Theory]
     [InlineData(2.0, false)]
@@ -183,7 +183,7 @@ public sealed class EventRingProducerTests
         await ring.Advance(720);
         var edges = Edges(ring.Reads, read => Node(read, plate.Id).Phase == ActivationPhase.Latched);
         Assert.Equal(edges, Edges(ring.Reads, read => Node(read, lamp.Id).Phase == ActivationPhase.Latched));
-        var records = ring.Of(SimulationEventKind.ContactLoad).ToArray();
+        var records = ring.Of(SimulationEventKind.LevelChanged).ToArray();
         Assert.Equal(edges, records.Select(record => (record.Tick, record.Level)));
         Assert.All(records, record => Assert.Equal(new GpuEventSourceId(SignalSource(bench, plate.Id)), record.Source));
         Assert.Equal(records.Length, ring.Records.Count);
@@ -820,10 +820,10 @@ public sealed class EventRingProducerTests
                     .Concat(scene.Sensors.ToArray().Where(row => row.Frame == owner).Select(_ => SimulationEventKind.Captured))
                     .Concat(scene.Electrical.Sources.ToArray().Where(row => row.Owner == owner).Select(_ => SimulationEventKind.ElectricalPowered))
                     .Concat(scene.PassageSensors.ToArray().Where(row => row.Frame == owner).Select(_ => SimulationEventKind.Passage))
-                    .Concat(network.Nodes.ToArray().Where(row => row.Owner == owner).Select(row => EventRecordProducer.KindOf(row.Kind, row.Completion)))
+                    .Concat(network.Nodes.ToArray().Where(row => row.Owner == owner).Select(row => EventRecordProducer.KindOf(row.Kind, row.ElapsedSignal)))
                     .Where(kind => kind != SimulationEventKind.None).Distinct().Order().ToArray();
             var produced = Produced(part.Id);
-            var declared = entry.Events.Select(descriptor => descriptor.Kind).Order().ToArray();
+            var declared = entry.Events.Select(descriptor => descriptor.Kind).Distinct().Order().ToArray();
             Assert.True(declared.SequenceEqual(produced),
                 $"{entry.Metadata.Id}: declares [{string.Join(", ", declared)}], its compiled rows produce [{string.Join(", ", produced)}]");
             // Review F3: the wired lamp conforms in each of its wirings: a level activation (fed by a memory or a load level) and a

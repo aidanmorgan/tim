@@ -255,12 +255,9 @@ public sealed class BalloonTests
             await h.Advance(1);
         var occurrence = h.Committed.IntegrityObservers[0];
         Assert.Equal(IntegrityPhase.Broken, occurrence.Phase);
-        var afterOrdinal = h.Committed.Motion!.LastOrdinal - occurrence.Ordinal;
-        // Intentional next-substep debit contract. Quarter of one allocation excludes charging the rupture substep.
+        // The burst signal opens the vent in the tick after the rupture's, so the store is still whole when the rupture commits.
+        Assert.Equal(initial, h.Committed.GasStores[0]);
         var allocation = initial.State.Mass / 480;
-        Assert.InRange(h.Committed.GasStores[0].State.Mass,
-            initial.State.Mass - allocation * afterOrdinal - allocation / 4,
-            initial.State.Mass - allocation * afterOrdinal + allocation / 4);
         await h.Advance(30);
         var partial = h.Committed.GasStores[0];
         Assert.InRange(partial.State.Mass / initial.State.Mass, .70f, .80f);

@@ -101,8 +101,8 @@ enum PrismaticDrivePhase : ubyte {
 // ENGINE-CAPABILITY-INSTANCES D2: the closed sets whose values cross a worker or thread boundary in an encoded record. These are
 // declarations only; the fields that carry them stay raw until ENGINE-WIRE-ABI, and until then WireEnumMirrorTests checks each C#
 // owner against its declaration here, member for member. Each underlying type matches its C# owner's.
-enum ActivationNodeKind : uint32 { ContactSource = 1, StickyFirstInput = 2, Timer = 3, OrientationSource = 4, PassageSource = 5, PulseCount = 6, Oscillator = 7, Memory = 8, Level = 9, ContactLoadSource = 10, PhysicalRequest = 11, IntegritySource = 12 }
-enum ActivationOccurrenceKind : uint32 { Contact = 1, TimerElapsed = 2, Orientation = 3, Passage = 4, ThresholdReached = 5, OscillatorTick = 6, ContactLoad = 7, Integrity = 8 }
+enum ActivationNodeKind : uint32 { ContactSource = 1, StickyFirstInput = 2, Timer = 3, OrientationSource = 4, PassageSource = 5, PulseCount = 6, Oscillator = 7, Memory = 8, Level = 9, Threshold = 10, PhysicalRequest = 11, IntegritySource = 12, Edge = 13, Boolean = 14 }
+enum ActivationOccurrenceKind : uint32 { Contact = 1, TimerElapsed = 2, Orientation = 3, Passage = 4, ThresholdReached = 5, OscillatorTick = 6, LevelCrossed = 7, Integrity = 8, SupplyEdge = 9, LevelCombined = 10 }
 enum ActivationPhase : uint32 { Clear = 0, Latched = 1 }
 enum ActivationTimerPhase : uint32 { Ready = 0, Counting = 1, Finished = 2 }
 enum AnimationCadence : uint32 { Hz30 = 1, Hz60 = 2, Hz90 = 3, Hz120 = 4 }
@@ -130,7 +130,7 @@ enum ScheduleControlKind : uint32 { Prepare = 1, Commit = 3, Abort = 5 }
 enum SimulationCadence : uint32 { Hz60 = 1, Hz120 = 2, Hz240 = 3 }
 // Plain values, not bit_flags: each member's value is its bit, which bit_flags would read as a bit position.
 enum SimulationDomain : uint32 { None = 0, Mechanical = 1, Electrical = 2, Signal = 4, Fluid = 8, Audio = 16, Rope = 32 }
-enum SimulationEventKind : uint32 { None = 0, Impact = 1, Passage = 2, ThresholdReached = 3, MemoryChanged = 4, ContactLoad = 5, Captured = 6, ElectricalPowered = 7, TriggerActivated = 8, FiniteWorkReleased = 9, IntegrityBroken = 10, CoordinateTravelReached = 11, TouchBegan = 12, TouchEnded = 13 }
+enum SimulationEventKind : uint32 { None = 0, Impact = 1, Passage = 2, ThresholdReached = 3, MemoryChanged = 4, LevelChanged = 5, Captured = 6, ElectricalPowered = 7, TriggerActivated = 8, FiniteWorkReleased = 9, IntegrityBroken = 10, CoordinateTravelReached = 11, TouchBegan = 12, TouchEnded = 13 }
 enum SupplyConsumerKind : uint32 { PrismaticDrive = 0, RevoluteDrive = 1, MechanicalTransmission = 2 }
 enum SupplyNodeKind : int32 { Source = 0, Contact = 1, Consumer = 2, LogicGate = 3, Store = 4, Junction = 5 }
 enum SupplyTerminal : uint8 { Output = 0, PowerIn = 1, Input = 2 }
@@ -168,18 +168,18 @@ enum ColliderShapeKind : uint32 { Sphere = 0, Box = 1, Plane = 2, Cylinder = 3, 
 enum CollisionParticipation : uint8 { Enabled = 0, Disabled = 1 }
 enum ConnectedCollision : uint32 { Disabled = 0, Enabled = 1 }
 enum ContinuousWorkInputKind : uint8 { Store = 0, Electrical = 1, Coordinate = 2 }
-enum CoordinateEndpoint : uint8 { Lower = 0, Upper = 1 }
 enum CoordinateKind : uint8 { Revolute = 1, Prismatic = 2 }
 enum CoordinateTravelPhase : uint8 { Accumulating = 0, Reached = 1 }
+enum EdgePolarity : uint8 { Rising = 1, Falling = 2, Both = 3 }
 enum FiniteWorkClearance : uint8 { NotApplicable = 0, Clear = 1, Obstructed = 2, GeometryUnresolved = 3 }
 enum FiniteWorkRequestResult : uint8 { Empty = 0, Busy = 1, Ambiguous = 2, Unseated = 3, Uncharged = 4, Obstructed = 5, SpeedLimited = 6, NoResponse = 7, Fired = 8 }
 enum GasOutletPhase : uint32 { Closed = 0, Open = 1 }
 enum IntegrityPhase : uint32 { Intact = 0, Broken = 1 }
 enum IntegrityRepeat : uint8 { Once = 1, EveryStrike = 2 }
 enum PhysicalRequestOperation : uint8 { Release = 0 }
-enum PhysicalRequestTargetKind : uint8 { None = 0, Retention = 1, FiniteWorkActuator = 2 }
+enum PhysicalRequestTargetKind : uint8 { None = 0, Retention = 1, FiniteWorkActuator = 2, GasOutlet = 3 }
 enum PresentationCurve : uint8 { Linear = 0, SmoothStep = 1, SineSquaredPulse = 2, ExponentialFollow = 3, LinearDecay = 4, CubicSmoothStep = 5, SmoothRiseFall = 6, IntegratedRate = 7 }
-enum PresentationDriver : uint8 { Event = 0, CommittedActivation = 1, CommittedCount = 2, CommittedOscillatorPhase = 3, CommittedTimerProgress = 5, CommittedTimerPhase = 6, CommittedSupply = 7, CommittedCharge = 8, CommittedActuatorDrive = 9, CommittedContactLoadPhase = 10, CommittedActuatorState = 11, CommittedTimerRemaining = 12, CommittedTimerActive = 13, CommittedElectricalSocket = 14, CommittedWheelAngle = 15, CommittedSurfaceDeflection = 16, CommittedTransmissionClosure = 17, CommittedTransmissionPhase = 18, CommittedRevoluteAngle = 19, CommittedPrismaticPhase = 20, CommittedRetentionReleased = 21, CommittedStoredFraction = 22, CommittedFiniteWorkState = 23, CommittedGasRadius = 24, CommittedFlowSpeed = 25 }
+enum PresentationDriver : uint8 { Event = 0, CommittedActivation = 1, CommittedCount = 2, CommittedOscillatorPhase = 3, CommittedTimerProgress = 5, CommittedTimerPhase = 6, CommittedSupply = 7, CommittedCharge = 8, CommittedActuatorDrive = 9, CommittedContactLoadPhase = 10, CommittedActuatorState = 11, CommittedTimerRemaining = 12, CommittedTimerActive = 13, CommittedElectricalSocket = 14, CommittedWheelAngle = 15, CommittedSurfaceDeflection = 16, CommittedTransmissionClosure = 17, CommittedTransmissionPhase = 18, CommittedRevoluteAngle = 19, CommittedPrismaticPhase = 20, CommittedRetentionReleased = 21, CommittedStoredFraction = 22, CommittedFiniteWorkState = 23, CommittedGasRadius = 24, CommittedFlowSpeed = 25, CommittedContactClosed = 26 }
 enum PresentationEventMagnitude : uint8 { Any = 0, Positive = 1 }
 enum PresentationOverlap : uint8 { Replace = 0, SaturatingSum = 1, Maximum = 2, HyperbolicTangentSum = 3 }
 enum PresentationProperty : uint8 { LocalX = 0, LocalY = 1, LocalZ = 2, LocalRotationZ = 3, UniformScale = 4, ScaleX = 5, ScaleY = 6, ScaleZ = 7, AlbedoRed = 8, AlbedoGreen = 9, AlbedoBlue = 10, EmissionRed = 11, EmissionGreen = 12, EmissionBlue = 13, Visible = 14 }
@@ -194,9 +194,11 @@ enum RevoluteTravel : uint32 { Limited = 0, Continuous = 1 }
 enum RigidMotionKind : uint32 { Static = 0, Dynamic = 1 }
 enum RopeIntegrity : uint32 { Intact = 1, Cut = 2 }
 enum RopeState : uint32 { Open = 1, Slack = 2, Taut = 3 }
+enum ScalarObservationKind : uint32 { ContactLoad = 1, PrismaticTravel = 2, PrismaticFromLower = 3, PrismaticFromUpper = 4, RevoluteAngle = 5, GasPressure = 6, StoreFraction = 7, SourceFraction = 8 }
 enum ScheduleTransition : uint32 { Configure = 1, Run = 2, Pause = 3, Resume = 4, Step = 5, Completed = 6, Reset = 7 }
 enum SensorParticipation : uint32 { Disabled = 0, Enabled = 1 }
-enum SignalContactState : uint8 { Latched = 0, TimerCounting = 1 }
+enum SignalContactState : uint8 { Latched = 0, TimerCounting = 1, Asserted = 2, Open = 3, Closed = 4 }
+enum ThresholdSense : uint8 { AtOrAbove = 1, AtOrBelow = 2 }
 enum TimerBoundary : uint8 { BeforeNetworks = 0, BeforePhysics = 1 }
 enum TimerCompletionPolicy : uint8 { Latch = 0, Rearm = 1 }
 enum TimerElapsedSignal : uint8 { None = 0, Activation = 1 }
@@ -309,9 +311,10 @@ struct TimerRecord {
     cause_kind: uint32;
 }
 
-// Committed pulse-count / oscillator memory of one activation node (Story 9R.1 D3). kind is the ActivationNodeKind (PulseCount 6,
-// Oscillator 7); count is the pulse-count node's count or the oscillator's pulse count; last_* is the pulse-count node's last
-// counted input time; phase is the oscillator's OscillatorPhase (Stopped 0, Running 1) and due_tick its next pulse tick (0: none).
+// Committed memory of one activation node (Story 9R.1 D3). kind is its ActivationNodeKind; count is the pulse-count node's count or the
+// oscillator's pulse count; last_* is the pulse-count node's last counted input time; phase is the oscillator's OscillatorPhase
+// (Stopped 0, Running 1); due_tick is the oscillator's next pulse tick or the tick a threshold's running hold completes (0: none);
+// previous is an edge node's last supply state, or whether a threshold must still pass its re-arm level.
 struct ActivationMemoryRecord {
     node: uint64;
     kind: uint32;
@@ -332,6 +335,7 @@ struct ActivationMemoryRecord {
     cause_phase: float;
     cause_speed: float;
     cause_kind: uint;
+    previous: bool;
 }
 
 // One logic node's committed read (ENGINE-CAPABILITY-INSTANCES D6): its declared input count and powered words, input i at bit
@@ -874,8 +878,6 @@ table CapabilitySupplyNodeDeclarationRecord {
     source: ulong;
     consumers: [CapabilitySupplyConsumerRecord];
     operation: uint = null;
-    coordinate_joint: ulong;
-    coordinate_endpoint: ubyte = null;
     continuous_work: [ulong] (required);
     // A Store node's energy store identity (D1); 0 for every other kind.
     store: ulong;
@@ -932,6 +934,21 @@ struct PhysicalRequestTargetRecord {
     kind: uint;
     retention: ulong;
     actuator: ulong;
+    gas_store: ulong;
+}
+
+// One threshold of a committed scalar: its observation (a ScalarObservationKind and the row's identity), its levels, its holds in ticks
+// and the EdgePolarity of its crossing pulse, null when it declares none.
+table ThresholdDeclarationRecord {
+    observation: uint;
+    target: ulong;
+    sense: ubyte;
+    on: float;
+    off: float;
+    rearm: float = null;
+    assert_hold_ticks: uint;
+    release_hold_ticks: uint;
+    crossing: ubyte = null;
 }
 
 table CapabilityActivationNodeDeclarationRecord {
@@ -944,21 +961,25 @@ table CapabilityActivationNodeDeclarationRecord {
     passage: ulong;
     target_count: uint;
     interval_ticks: uint;
-    power_provider: ulong;
-    contact_load: ulong;
-    release_hold_ticks: uint;
+    // The supply node an oscillator runs on or an edge node samples; 0 for every other kind.
+    supply: ulong;
     completion: uint;
     boundary: uint;
     elapsed_signal: uint;
     request_target: PhysicalRequestTargetRecord (required);
     request_operation: ubyte = null;
     integrity: ulong;
+    threshold: ThresholdDeclarationRecord;
+    edge: ubyte = null;
+    operation: ubyte = null;
+    input_count: uint;
 }
 
 table CapabilityActivationEdgeRecord {
     source: ulong;
     target: ulong;
     input: uint;
+    input_ordinal: uint;
 }
 
 // A passage aperture in its frame body's coordinates; it is part of the physics scene, the activation network routes its id.
@@ -1349,12 +1370,11 @@ struct AmbientLoadDeclarationRecord {
     acceleration_z: float;
     linear_drag: float;
 }
-// A table so that the collider set is a vector and an observer that opens no outlet carries no store.
+// A table so that the collider set is a vector.
 table IntegrityDeclarationRecord {
     id: uint64;
     owner: uint64;
     colliders: [uint64] (required);
-    store: uint64 = null;
     threshold: float;
     minimum_approach_speed: float;
     // IntegrityRepeat (closed set; 0 is undefined and refused at decode).

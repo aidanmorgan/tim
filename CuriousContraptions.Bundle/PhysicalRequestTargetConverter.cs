@@ -13,24 +13,21 @@ internal sealed class PhysicalRequestTargetConverter : JsonConverter<LocalPhysic
     {
         if (reader.TokenType != JsonTokenType.StartObject) throw new JsonException("A request target is an object.");
         PhysicalRequestTargetKind kind = default;
-        uint retention = 0, actuator = 0;
+        uint retention = 0, actuator = 0, gasStore = 0;
         var fields = 0;
         while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
         {
             if (reader.TokenType != JsonTokenType.PropertyName) throw new JsonException("Invalid request target field.");
-            var field = reader.GetString() switch { "Kind" => 1, "Retention" => 2, "Actuator" => 4, _ => 0 };
+            var field = reader.GetString() switch { "Kind" => 1, "Retention" => 2, "Actuator" => 4, "GasStore" => 8, _ => 0 };
             if (field == 0 || (fields & field) != 0 || !reader.Read()) throw new JsonException("Unknown or duplicate request target field.");
             fields |= field;
-            if (field == 1) kind = KindConverter.Read(ref reader, typeof(PhysicalRequestTargetKind), options);
-            else
-            {
-                if (reader.TokenType != JsonTokenType.Number || !reader.TryGetUInt32(out var id))
-                    throw new JsonException("A request identity lane is an unsigned integer.");
-                if (field == 2) retention = id; else actuator = id;
-            }
+            if (field == 1) { kind = KindConverter.Read(ref reader, typeof(PhysicalRequestTargetKind), options); continue; }
+            if (reader.TokenType != JsonTokenType.Number || !reader.TryGetUInt32(out var id))
+                throw new JsonException("A request identity lane is an unsigned integer.");
+            if (field == 2) retention = id; else if (field == 4) actuator = id; else gasStore = id;
         }
-        var target = new LocalPhysicalRequestTarget(kind, new(retention), new(actuator));
-        if (reader.TokenType != JsonTokenType.EndObject || fields != 7 || !target.IsValid)
+        var target = new LocalPhysicalRequestTarget(kind, new(retention), new(actuator), new(gasStore));
+        if (reader.TokenType != JsonTokenType.EndObject || fields != 15 || !target.IsValid)
             throw new JsonException("Request target lanes do not match their exact kind.");
         return target;
     }
@@ -41,6 +38,7 @@ internal sealed class PhysicalRequestTargetConverter : JsonConverter<LocalPhysic
         writer.WritePropertyName("Kind"); KindConverter.Write(writer, value.Kind, options);
         writer.WriteNumber("Retention", value.Retention.Value);
         writer.WriteNumber("Actuator", value.Actuator.Value);
+        writer.WriteNumber("GasStore", value.GasStore.Value);
         writer.WriteEndObject();
     }
 }

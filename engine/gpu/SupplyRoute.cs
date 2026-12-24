@@ -39,9 +39,6 @@ public sealed class SupplyTopology : ISupplyTopology
                 (!route.CarriesLoads || !float.IsFinite(node.StandingDraw.Value) || node.StandingDraw.Value < 0f))
                 throw new ArgumentException("A standing draw requires a consumer and a finite positive power.");
             ValidateLogic(node, route);
-            if (node.CoordinateContact is { } contact &&
-                (!route.CarriesCoordinateContact || contact.Joint.Value == 0 || !ClosedSet.IsDefined(contact.Endpoint)))
-                throw new ArgumentException("A coordinate contact requires a defined endpoint and exact joint.");
         }
         ValidateEdges(nodes, edges, slots);
         ValidateStoreRoutes(nodes, edges, slots);
@@ -321,8 +318,6 @@ public sealed class CompiledSupplyGraph : ICompiledSupplyGraph
 
     private static (int, int[], int[]) AdmitContact(SupplyNodeDeclaration node, AdmissionContext context)
     {
-        if (node.CoordinateContact is { } endpoint && !context.Prismatics.ToArray().Any(joint => joint.Id == endpoint.Joint))
-            throw new ArgumentException("A coordinate contact names no admitted joint.");
         if (node.Source != default || !node.Consumers.IsDefaultOrEmpty || !node.Storages.IsDefaultOrEmpty || !node.ContinuousWork.IsDefaultOrEmpty)
             throw new ArgumentException("Electrical contact cannot carry a source or drive consumers.");
         return (-1, [], []);

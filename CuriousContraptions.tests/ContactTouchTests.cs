@@ -225,7 +225,7 @@ public sealed class ContactTouchTests
             Mechanical = template.Mechanical! with
             {
                 ContactTouches = [new(new(1), new(0), ContactOwnerForm.Body, [], TargetSelector.AllDynamic, 0f)],
-                IntegrityObservers = [new(new(1), new(0), ContactOwnerForm.Body, [], null, MechanicalValue.Fixed(.5f), MechanicalValue.Fixed(.5f),
+                IntegrityObservers = [new(new(1), new(0), ContactOwnerForm.Body, [], MechanicalValue.Fixed(.5f), MechanicalValue.Fixed(.5f),
                     IntegrityRepeat.EveryStrike)]
             }
         };
@@ -328,6 +328,6 @@ public sealed class ContactTouchTests
         var producer = EventRecordProducer.Compile(compiled.Physics, compiled.Activation,
             new WorkshopGpuProfile(settings.Simulation, settings.Physical, new(1)));
         Assert.Equal("Event sources lack their interaction snapshot or touch rows.",
-            Assert.Throws<ArgumentException>(() => producer.Stage(new(1), default, default, default, [])).Message);
+            Assert.Throws<ArgumentException>(() => producer.Stage(new(1), default, default, default)).Message);
     }
 }

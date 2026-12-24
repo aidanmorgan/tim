@@ -99,13 +99,12 @@ public sealed class WorkshopCompiledScene : ICompiledScene
     {
         var triggers = Physics.Triggers.ToArray();
         var orientations = Physics.OrientationSensors.ToArray();
-        var loads = Physics.ContactLoadSensors.ToArray();
         var passages = Physics.PassageSensors.ToArray();
-        var providers = Physics.SupplyGraph.Nodes.ToArray();
+        var supplies = Physics.SupplyGraph.Nodes.ToArray();
         // Physics owns the apertures and the network routes them: each aperture has exactly one passage node.
         if (passages.Any(sensor => !owners.Contains(sensor.Frame) || nodes.Count(node => node.Passage == sensor.Id) != 1) ||
-            nodes.Any(node => InvalidPhysicalReference(node, triggers, orientations, loads, passages) ||
-                node.PowerProvider.Value != 0 && !providers.Any(row => row.Id == node.PowerProvider && SupplyNodeRoutes.TryGet(row.Kind, out var kind) && kind.Supplies)))
+            nodes.Any(node => InvalidPhysicalReference(node, triggers, orientations, passages) ||
+                node.Supply.Value != 0 && !supplies.Any(row => row.Id == node.Supply && row.Owner == node.Owner)))
             throw new ArgumentException("Compiled activation references a foreign capability.");
         foreach (var node in nodes)
             if (node.Kind == ActivationNodeKind.PhysicalRequest && !OwnsPhysicalRequest(node))
@@ -119,6 +118,8 @@ public sealed class WorkshopCompiledScene : ICompiledScene
         {
             [PhysicalRequestTargetKind.Retention] = static (scene, node) => scene.OwnsRetentionRequest(node.Owner, node.RequestTarget.Retention),
             [PhysicalRequestTargetKind.FiniteWorkActuator] = static (scene, node) => scene.OwnsFiniteWorkRequest(node.Owner, node.RequestTarget.Actuator),
+            [PhysicalRequestTargetKind.GasOutlet] = static (scene, node) => scene.Physics.GasStores.ToArray()
+                .Any(store => store.Id == node.RequestTarget.GasStore && scene.OwnsBody(node.Owner, store.Body)),
         }.ToFrozenDictionary();
 
     /// <summary>Whether a consumer node's owner owns the target its consumer kind names.</summary>
@@ -219,6 +220,10 @@ public sealed class WorkshopCompiledScene : ICompiledScene
 
     private void ValidateSupplyOwnership()
     {
+        var contacts = Physics.SupplyGraph.Nodes.ToArray().Where(static node => node.Kind == SupplyNodeKind.Contact)
+            .Select(static node => (node.Id, node.Owner)).ToHashSet();
+        if (!contacts.SetEquals(Activation.Contacts.Select(static contact => (contact.Contact, contact.Owner))))
+            throw new ArgumentException("Every supply contact needs exactly one control, on its own part.");
         foreach (var node in Physics.SupplyGraph.Nodes)
         {
             foreach (var store in node.Storages.IsDefault ? [] : node.Storages)
@@ -234,10 +239,10 @@ public sealed class WorkshopCompiledScene : ICompiledScene
     }
 
     private bool InvalidPhysicalReference(ActivationNodeDeclaration node, ContactTriggerDeclaration[] triggers,
-        OrientationSensorDeclaration[] orientations, ContactLoadSensorDeclaration[] loads, PassageSensorDeclaration[] passages) =>
+        OrientationSensorDeclaration[] orientations, PassageSensorDeclaration[] passages) =>
         node.Trigger.Value != 0 && !triggers.Any(row => row.Id == node.Trigger && OwnsBody(node.Owner, row.Owner)) ||
         node.Sensor.Value != 0 && !orientations.Any(row => row.Id == node.Sensor && OwnsBody(node.Owner, row.Body)) ||
-        node.ContactLoad.Value != 0 && !loads.Any(row => row.Id == node.ContactLoad && OwnsBody(node.Owner, row.Frame)) ||
+        node.Threshold is { } threshold && !(ScalarObservations.Holder(Physics, threshold.Observation) is { } holder && OwnsBody(node.Owner, holder)) ||
         node.Passage.Value != 0 && !passages.Any(row => row.Id == node.Passage && OwnsBody(node.Owner, row.Frame));
 
     private void ValidatePresentation(HashSet<GpuBodyId> owners, ActivationNodeDeclaration[] nodes)
@@ -275,9 +280,17 @@ public sealed class WorkshopCompiledScene : ICompiledScene
         }
         if (!sourceDriver && track.SourceCapacity != 0f) return true;
         var socketDriver = references.HasFlag(PresentationReference.Socket);
-        return socketDriver != (track.SupplyNode.Value != 0) || socketDriver &&
-            !Physics.SupplyGraph.Nodes.ToArray().Any(node => node.Id == track.SupplyNode && node.Owner == track.Owner &&
-                SupplyNodeRoutes.CarriesOperation(node.Kind) && ReadsDeclaredInput(track.Declaration.Socket, node));
+        var contactDriver = references.HasFlag(PresentationReference.Contact);
+        return (socketDriver || contactDriver) != (track.SupplyNode.Value != 0) ||
+            socketDriver && !OwnsSupplyNode(track, node => SupplyNodeRoutes.CarriesOperation(node.Kind) && ReadsDeclaredInput(track.Declaration.Socket, node)) ||
+            contactDriver && !OwnsSupplyNode(track, static node => node.Kind == SupplyNodeKind.Contact);
+    }
+
+    private bool OwnsSupplyNode(CompiledPresentationTrack track, Func<SupplyNodeDeclaration, bool> admits)
+    {
+        foreach (var node in Physics.SupplyGraph.Nodes)
+            if (node.Id == track.SupplyNode && node.Owner == track.Owner && admits(node)) return true;
+        return false;
     }
 
     /// <summary>Whether a socket read names one of its logic node's declared inputs on an Input terminal, and input 0 on every other.</summary>
@@ -363,9 +376,13 @@ public sealed class WorkshopCompiledScene : ICompiledScene
     {
         var d = track.Declaration;
         var signalSource = references.HasFlag(PresentationReference.Signal);
-        return (signalSource != (track.Activation != default)) ||
-                (track.Activation != default && (track.Activation.Owner != track.Owner || !nodes.Contains(track.Activation) ||
-                    !SignalObservationRules.Supports(ActivationNetwork.Operation(track.Activation.Kind), track.Activation.ElapsedSignal, d.Driver, d.Event)));
+        if (signalSource != (track.Activation != default)) return true;
+        if (!signalSource) return false;
+        // A load phase is the phase of the contact load its threshold observes.
+        return track.Activation.Owner != track.Owner || !nodes.Contains(track.Activation) ||
+            !ActivationNodeRoute.TryGet(track.Activation.Kind, out var route) ||
+            !SignalObservationRules.Supports(route.Operation, track.Activation.ElapsedSignal, d.Driver, d.Event) ||
+            d.Driver == PresentationDriver.CommittedContactLoadPhase && track.Activation.Threshold?.Observation.Kind != ScalarObservationKind.ContactLoad;
     }
 
     private static bool InvalidTrackFields(CompiledPresentationTrack track)

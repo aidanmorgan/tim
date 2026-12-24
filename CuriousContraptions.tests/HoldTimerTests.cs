@@ -191,7 +191,7 @@ public sealed class HoldTimerTests
         Assert.True(network.ContactClosed(scheduled.State.Activations,scheduled.State.Timers,new(3)));
         Assert.Equal(12UL,initial.Timers[1].DueTick); // candidate did not mutate its source
         var physical = ActivationTestTicks.Hit(scene, new(5), 47);
-        var final = network.ConsumeScheduled(scheduled,[physical],new(12),[],[],default,[],[]);
+        var final = network.ConsumeScheduled(scheduled,[physical],new(12),[],[],default,[]);
         Assert.Equal(new ActivationNodeId(5),final.Activations[3].Emitter); // earlier physical bypass wins
         Assert.Equal(ActivationPhase.Clear,final.Activations[5].Phase); // scheduled Reset dominates physical Set
         Assert.Equal(24UL,final.Timers[1].DueTick); // retained due event did not deliver twice
@@ -199,7 +199,7 @@ public sealed class HoldTimerTests
         var beforeScheduledStamp = final.Activations[4].Occurrence;
         Assert.True(beforeScheduledStamp.Time < final.Timers[1].Input.Time);
         network.ValidateRead(final, new(12), 4, scene);
-        var retry = network.ConsumeScheduled(network.AdvanceScheduled(initial,new(12), scene),[physical],new(12),[],[],default,[],[]);
+        var retry = network.ConsumeScheduled(network.AdvanceScheduled(initial,new(12), scene),[physical],new(12),[],[],default,[]);
         Assert.Equal(final.Timers[1],retry.Timers[1]);
         Assert.Equal(final.Activations[3],retry.Activations[3]);
     }
@@ -330,7 +330,7 @@ public sealed class HoldTimerTests
         var network=new ActivationNetwork([new(new(1),new(1),ActivationNodeKind.OrientationSource,default,Sensor:new(1))],[]);
         var schedule=network.AdvanceScheduled(new(network.Clear(),network.ClearTimers(),network.ClearMemory()),new(1), ActivationTestTicks.EmptyScene);
         Assert.Equal(ActivationPhase.Clear,schedule.State.Activations[0].Phase);
-        var error=Assert.Throws<ArgumentException>(()=>network.ConsumeScheduled(schedule,[],new(1),[],[],default,[],[]));
+        var error=Assert.Throws<ArgumentException>(()=>network.ConsumeScheduled(schedule,[],new(1),[],[],default,[]));
         Assert.Equal("Orientation sensor read is missing.",error.Message);
     }
 

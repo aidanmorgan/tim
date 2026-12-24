@@ -2,6 +2,7 @@ using System.Numerics;
 using CuriousContraptions.Abstractions;
 using CuriousContraptions.Abstractions.Electrical;
 using CuriousContraptions.Abstractions.Mechanical;
+using CuriousContraptions.Abstractions.Signal;
 using CuriousContraptions.Bundle;
 using CuriousContraptions.Gpu;
 using Godot;
@@ -34,7 +35,8 @@ public sealed class DirectionalCompositionTests(NativeSceneFixture godot)
         var moving = new IReadOnlyList<ColliderDescriptor>[2];
         var nodes = new List<SupplyNodeDescriptor> { new SupplyJunctionDescriptor(new("bus")) };
         var edges = new List<SupplyConnection>();
-        var ports = new List<PortDescriptor> { new(new("feed"), SimulationDomain.Electrical, PortDirection.Input,
+        var signals = new List<SignalNodeDescriptor>();
+        var ports =new List<PortDescriptor> { new(new("feed"), SimulationDomain.Electrical, PortDirection.Input,
             PortRole.PowerIn, new("Feed", Glyph("power")), null, Vector3.Zero, Vector3.UnitZ) };
         var bindings = new List<SupplyPortBinding> { new(new("feed"), new(new("bus"), SupplyTerminal.PowerIn)) };
         for (var i = 0; i < 2; i++)
@@ -54,13 +56,16 @@ public sealed class DirectionalCompositionTests(NativeSceneFixture godot)
                 ports.Add(new(new(id), SimulationDomain.Electrical, PortDirection.Input, role, new(id, glyph), null, new(Anchor(i), 0, 0), Vector3.UnitZ));
                 bindings.Add(new(new(id), new(new(id), SupplyTerminal.PowerIn)));
             }
-            foreach (var endpoint in new[] { CoordinateEndpoint.Lower, CoordinateEndpoint.Upper })
+            foreach (var measure in new[] { CoordinateMeasure.FromLower, CoordinateMeasure.FromUpper })
             {
-                var id = (endpoint == CoordinateEndpoint.Lower ? "home" : "end") + i;
-                nodes.Add(new SupplyContactDescriptor(new(id), new PrismaticContactControl(new(CoordinateKind.Prismatic, i), endpoint)));
+                var lower = measure == CoordinateMeasure.FromLower;
+                var id = (lower ? "home" : "end") + i;
+                signals.Add(new SignalThresholdDescriptor(new(id), new CoordinateObservation(new(CoordinateKind.Prismatic, i), measure),
+                    ThresholdSense.AtOrBelow, MechanicalValue.Fixed(PhysicalTolerance.ActuatorStopSlopMetres), ThresholdLevel.OfOn(1f)));
+                nodes.Add(new SupplyContactDescriptor(new(id), new SignalStateContactControl(new(id), SignalContactState.Asserted)));
                 edges.Add(new(new(new("bus"), SupplyTerminal.Output), new(new(id), SupplyTerminal.PowerIn)));
                 ports.Add(new(new(id), SimulationDomain.Electrical, PortDirection.Output, PortRole.Supply,
-                    new(id, Glyph(endpoint == CoordinateEndpoint.Lower ? "retracted" : "extended")), null, new(Anchor(i), 0, 0), Vector3.UnitZ));
+                    new(id, Glyph(lower ? "retracted" : "extended")), null, new(Anchor(i), 0, 0), Vector3.UnitZ));
                 bindings.Add(new(new(id), new(new(id), SupplyTerminal.Output)));
             }
         }
@@ -73,7 +78,8 @@ public sealed class DirectionalCompositionTests(NativeSceneFixture godot)
                 MassFrame = MassFrameDeclaration.Constant(2f, Vector3.Zero, new(.2f), Quaternion.Identity, 0, Vector3.Zero),
                 Sliders = sliders, MovingBodyColliders = moving, Extrusions = [new(new(CoordinateKind.Prismatic, 0), new(1), new(0), new(1), Cuts[0], 0, Widths[0]),
                     new(new(CoordinateKind.Prismatic, 1), new(2), new(0), new(1), Cuts[1], 0, Widths[1])] },
-            Electrical = new(new(nodes, edges, bindings)),
+            Electrical = new(new(nodes, edges, bindings)), Signal = new(signals, [], []),
+            Events = [.. signals.Select(signal => new EventDescriptor(SimulationEventKind.LevelChanged, signal.Id))],
             Presentation = new(2f, PresentationAxes.None,
                 Enumerable.Range(0, 2).Select(i => source.Presentation.Bindings[0] with { Node = Lamps[i], Actuator = new(CoordinateKind.Prismatic, i),
                     PrismaticValues = new(.1f, .3f, .5f, .7f, .9f, .1f) }).ToArray(),
