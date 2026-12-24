@@ -6,26 +6,27 @@ namespace CuriousContraptions;
 /// <summary>A list that a finger scrolls, also over its controls. A press by a finger stays with the list until the finger has strayed or
 /// lifted. Along the list it scrolls. Any other way it neither scrolls nor presses, unless it landed on a slider, which then follows it.
 /// A lift without straying is a tap, and only then does the control where the finger landed get its press, if it still stands there; a tap
-/// on a list that still glides only stops it. The arrows of a number field, which step on while they are held, get their press when the
-/// finger has rested. A control whose <see cref="Control.MouseBehaviorRecursive"/> is enabled keeps the finger from the start. A mouse,
-/// the wheel and the scroll bar are not touched by this.</summary>
+/// on a list that still glides only stops it. While a finger rests on an arrow of a number field, the list itself steps the number, the way
+/// of the arrow where the finger landed. A control whose <see cref="Control.MouseBehaviorRecursive"/> is enabled keeps the finger from the
+/// start. A mouse, the wheel and the scroll bar are not touched by this.</summary>
 public partial class SwipeList : ScrollContainer
 {
     /// <summary>How far a finger may stray and still tap: 7 CSS pixels on an upright phone, 11 on a sideways one.</summary>
     private const float TapReach = 24;
-    /// <summary>How long a finger rests on an arrow before the arrow is held, in seconds.</summary>
+    /// <summary>How long a finger rests on an arrow before the number steps, in seconds.</summary>
     private const float RestTime = .4f;
+    /// <summary>The time from one step of a held arrow to the next, in seconds.</summary>
+    private const float StepTime = .1f;
     /// <summary>The most that one frame adds to the rest, in seconds.</summary>
     private const float LongestFrame = .1f;
 
-    private enum Finger { Away, Undecided, Scrolls, Ignored }
+    private enum Finger { Away, Undecided, Scrolls, Holds, Ignored }
 
     private Finger _finger;
     private InputEventMouseButton? _press;
     private Control? _landedOn;
-    private SpinBox? _held;
     private float? _rested;
-    private bool _gliding, _stoppedGlide, _handingOver;
+    private bool _holdsUp, _gliding, _stoppedGlide, _handingOver;
 
     private Control Contents => GetChild<Control>(0);
 
@@ -50,13 +51,9 @@ public partial class SwipeList : ScrollContainer
         switch (@event)
         {
             case InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true } press:
-                (_press, _landedOn, _held, _rested) = (press, At(Contents, press.Position), null, null);
+                (_press, _landedOn, _rested) = (press, At(Contents, press.Position), null);
                 (_finger, _stoppedGlide) = (Finger.Away, _gliding);
                 Contents.MouseBehaviorRecursive = MouseBehaviorRecursiveEnum.Disabled;
-                break;
-            case InputEventMouseMotion when _held is not null:
-                // No finger lies still, and the field would take the movement for a drag of its own and stop stepping.
-                GetViewport().SetInputAsHandled();
                 break;
             case InputEventMouseMotion motion when _finger != Finger.Away:
                 Follow(motion);
@@ -69,32 +66,27 @@ public partial class SwipeList : ScrollContainer
 
     public override void _Process(double delta) => Rest((float)delta);
 
-    /// <summary>Holds an arrow under a finger that has rested, and lets go of it when its field can no longer be set.</summary>
+    /// <summary>Steps the number field under a finger that rests on one of its arrows, until the finger lifts or the field can no longer be
+    /// set.</summary>
     private void Rest(float delta)
     {
-        if (_press is not { } press) return;
-        if (_held is { } held)
-        {
-            var stands = IsInstanceValid(held);
-            if (stands && held.IsVisibleInTree() && held.Editable) return;
-            // The field has closed or takes no more, for example because the machine runs. Its own timer would step on until the lift.
-            if (stands) foreach (var timer in held.GetChildren(true).OfType<Timer>()) timer.Stop();
-            (_held, _finger) = (null, Finger.Ignored);
-        }
-        else if (_finger == Finger.Undecided && !_stoppedGlide && Rested(delta) >= RestTime &&
-            _landedOn is SpinBox { Editable: true } arrows && StillThere(press.Position))
-        {
-            Give(press);
-            _held = arrows;
-        }
-    }
-
-    /// <summary>How long the finger has rested. The first frame after the touch holds time from before it, and in one slow frame the finger
-    /// may have moved unseen, so the first counts nothing and every other only a little.</summary>
-    private float Rested(float delta)
-    {
+        if (_press is not { } press || _finger is not (Finger.Undecided or Finger.Holds) || _stoppedGlide || _landedOn is not SpinBox field) return;
+        var canBeSet = IsInstanceValid(field) && field.IsVisibleInTree() && field.Editable;
+        // The first frame after the touch holds time from before it, and in one slow frame the finger may have moved unseen, so the first
+        // counts nothing and every other only a little.
         _rested = _rested is { } rested ? rested + Mathf.Min(delta, LongestFrame) : 0;
-        return _rested.Value;
+        if (_finger == Finger.Holds && !canBeSet) _finger = Finger.Ignored;
+        if (!canBeSet || _rested < RestTime) return;
+        if (_finger == Finger.Undecided)
+        {
+            if (!StillThere(press.Position)) return;
+            (_finger, _rested) = (Finger.Holds, RestTime);
+            _holdsUp = (field.GetGlobalTransformWithCanvas().AffineInverse() * press.Position).Y < field.Size.Y / 2;
+            field.Apply();
+        }
+        _rested -= StepTime;
+        var step = (float)field.Step;
+        field.Value = (float)field.Value + (_holdsUp ? step : -step);
     }
 
     private void Follow(InputEventMouseMotion motion)
@@ -107,7 +99,11 @@ public partial class SwipeList : ScrollContainer
                 _finger = Mathf.Abs(stray.Y) >= Mathf.Abs(stray.X) ? Finger.Scrolls : Finger.Ignored;
                 if (_finger == Finger.Ignored && _landedOn is Slider && StillThere(press.Position))
                 {
-                    Give(press);
+                    // The slider has the finger from here until it lifts.
+                    HandOver(Lifted(press));
+                    Contents.MouseBehaviorRecursive = MouseBehaviorRecursiveEnum.Inherited;
+                    HandOver(press);
+                    _finger = Finger.Away;
                     HandOver(motion);
                 }
             }
@@ -120,7 +116,7 @@ public partial class SwipeList : ScrollContainer
         if (_press is not { } press) return;
         var mine = _finger != Finger.Away;
         var taps = _finger == Finger.Undecided && !_stoppedGlide && !lift.Canceled && StillThere(press.Position) && Contains(this, lift.Position);
-        (_finger, _press, _held) = (Finger.Away, null, null);
+        (_finger, _press) = (Finger.Away, null);
         if (mine) HandOver(lift);
         Contents.MouseBehaviorRecursive = MouseBehaviorRecursiveEnum.Inherited;
         if (taps)
@@ -130,15 +126,6 @@ public partial class SwipeList : ScrollContainer
         }
         if (mine) GetViewport().SetInputAsHandled();
         _landedOn = null;
-    }
-
-    /// <summary>Lets go of the finger, and gives it to the control where it landed until it lifts.</summary>
-    private void Give(InputEventMouseButton press)
-    {
-        HandOver(Lifted(press));
-        Contents.MouseBehaviorRecursive = MouseBehaviorRecursiveEnum.Inherited;
-        HandOver(press);
-        _finger = Finger.Away;
     }
 
     /// <summary>Whether the list is still shown with the same control where the finger landed.</summary>

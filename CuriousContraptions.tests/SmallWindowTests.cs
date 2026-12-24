@@ -289,6 +289,63 @@ public sealed partial class PalettePlacementTests
         Assert.Empty(godot.Errors.Drain());
     });
 
+    /// <summary>The arrow where the finger landed says which way a hold steps, wherever the finger slips. failure: a thumb that slips a few
+    /// pixels counts back what it has just set, or the depth stands still under it.</summary>
+    [Theory]
+    [InlineData(1, 0, 4)]
+    [InlineData(1, 0, 14)]
+    [InlineData(1, -14, 0)]
+    [InlineData(1, 0, 70)]
+    [InlineData(-1, 0, -4)]
+    [InlineData(-1, 0, -14)]
+    [InlineData(-1, -14, 0)]
+    [InlineData(-1, 0, -70)]
+    public void AHoldKeepsItsWayWhenTheFingerSlips(int way, float right, float down) => InWindow(new(915, 412), scene =>
+    {
+        scene.CancelTool();
+        var list = OpenMenuWithFineControls(scene);
+        var depth = Assert.IsType<SpinBox>(Named(scene, "LayerDepth"));
+        SwipeUntilShown(scene, list, depth, -1);
+        // Just beside the middle, where the smallest slip already reaches the other arrow.
+        var at = depth.GetGlobalTransformWithCanvas() * new Vector2(depth.Size.X - 6, depth.Size.Y / 2 - 2 * way);
+        var slipped = at + new Vector2(right, down);
+        var (values, stood) = (new List<double>(), list.ScrollVertical);
+        // The first value may be the number in the field, read again.
+        depth.ValueChanged += values.Add;
+        Touch(at, true);
+        Rest(scene, .8);
+        Assert.True(values.Count > 1, "precondition: the arrow is held");
+        for (var slip = 0; slip < 3; slip++)
+        {
+            var before = values.Count;
+            Drag(slip % 2 == 0 ? at : slipped, slip % 2 == 0 ? slipped : at);
+            Rest(scene, .5);
+            Assert.InRange(values.Count - before, 3, 7);
+        }
+        Touch(slipped, false);
+        Assert.All(values.Zip(values.Skip(1)), step => Assert.Equal(way * depth.Step, step.Second - step.First, .01));
+        Assert.Equal(stood, list.ScrollVertical);
+        Assert.Empty(godot.Errors.Drain());
+    });
+
+    /// <summary>A hold begins at the number that stands in the field and ends at the field's limit. failure: the hold forgets a number that
+    /// was typed, or goes past the depth that a bench has.</summary>
+    [Fact]
+    public void AHoldGoesFromTheTypedNumberToTheLimit() => InWindow(new(915, 412), scene =>
+    {
+        var list = OpenMenuWithFineControls(scene);
+        var depth = Assert.IsType<SpinBox>(Named(scene, "LayerDepth"));
+        SwipeUntilShown(scene, list, depth, -1);
+        depth.GetLineEdit().Text = "3.8";
+        var values = new List<double>();
+        depth.ValueChanged += values.Add;
+        var at = depth.GetGlobalTransformWithCanvas() * new Vector2(depth.Size.X - 6, depth.Size.Y / 4);
+        Touch(at, true);
+        Rest(scene, 2);
+        Touch(at, false);
+        Assert.Equal([3.8, 3.9, 4], values.Select(value => Math.Round(value, 2)));
+    });
+
     /// <summary>Slow frames right after a touch are no rest of the finger. failure: on a slow phone a swipe that begins on a depth arrow
     /// sets the depth, and the menu stands still.</summary>
     [Theory]
