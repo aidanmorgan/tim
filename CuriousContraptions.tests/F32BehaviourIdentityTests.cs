@@ -79,9 +79,10 @@ public sealed class F32BehaviourIdentityTests(ITestOutputHelper output)
     private static void AssertStandaloneControl(IReadOnlyList<ObservedEvent> events)
     {
         // No wires, external payload or supply: logical memory/timers/counters cannot activate.
-        // A lone dynamic body's own physical orientation sensor may still observe its fall.
+        // A lone dynamic body's own physical orientation sensor may still observe its fall, and a level over a part's own slider stands
+        // while the slider rests at that stop.
         Assert.All(events.Where(item => item.State.Activation == ActivationPhase.Latched),
-            item => Assert.Equal(ActivationOccurrenceKind.Orientation, item.State.Kind));
+            item => Assert.True(item.State.Kind is ActivationOccurrenceKind.Orientation or ActivationOccurrenceKind.LevelCrossed, $"{item.State.Kind}"));
     }
 
     private static void AssertGoalEvents(WorkshopConstruction bench, IReadOnlyList<ObservedEvent> events, IReadOnlyList<WorkshopRead> run)
@@ -122,13 +123,15 @@ public sealed class F32BehaviourIdentityTests(ITestOutputHelper output)
         Assert.Equal(start.State.CauseOwner, finish.State.CauseOwner);
     }
 
+    /// <summary>The body a cause belongs to: the sensor's own body, the body that broke an observer, or the part whose level changed.</summary>
     private static GpuBodyId CauseOwner(ActivationLatch row, IPhysicsSceneDeclaration scene) => row.Kind switch
     {
         ActivationOccurrenceKind.Contact or ActivationOccurrenceKind.TimerElapsed =>
             Assert.Single(scene.Triggers.ToArray(), sensor => sensor.Id.Value == row.Source.Value).Owner,
         ActivationOccurrenceKind.Orientation =>
             Assert.Single(scene.OrientationSensors.ToArray(), sensor => sensor.Id.Value == row.Source.Value && sensor.Body == row.Body).Body,
-        _ => throw new ArgumentException("These catalogue scenarios produce contact, timer or orientation causes only.")
+        ActivationOccurrenceKind.Integrity or ActivationOccurrenceKind.LevelCrossed => row.Body,
+        _ => throw new ArgumentException("These catalogue scenarios produce contact, timer, orientation, integrity or level causes only.")
     };
 
     private static EventState CaptureState(WorkshopGoal goal, CaptureLatchPhase phase) =>
@@ -177,7 +180,10 @@ public sealed class F32BehaviourIdentityTests(ITestOutputHelper output)
                 {
                     kind = row.Kind; owner = CauseOwner(row, scene);
                     Assert.Contains(declaredNodes, node => node.Node == row.Emitter);
-                    Assert.Equal(owner, Assert.Single(scene.Colliders.ToArray(), collider => collider.Id == row.Collider).Body);
+                    if (row.Kind == ActivationOccurrenceKind.LevelCrossed) Assert.Equal((row.Owner, default(GpuColliderId)), (owner, row.Collider));
+                    else Assert.Equal(owner, Assert.Single(scene.Colliders.ToArray(), collider => collider.Id == row.Collider).Body);
+                    if (row.Kind == ActivationOccurrenceKind.Integrity)
+                        Assert.NotEqual(owner, Assert.Single(scene.IntegrityObservers.ToArray(), observer => observer.Id.Value == row.Source.Value).Owner);
                     if (row.Kind is ActivationOccurrenceKind.Contact or ActivationOccurrenceKind.TimerElapsed)
                         Assert.True(row.ApproachSpeed.Value >= Assert.Single(scene.Triggers.ToArray(), sensor => sensor.Id.Value == row.Source.Value).Threshold.Value);
                     if (row.Kind == ActivationOccurrenceKind.Orientation) Assert.Equal(identities[owner].Colliders[0], row.Collider);

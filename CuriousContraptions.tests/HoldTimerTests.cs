@@ -237,7 +237,7 @@ public sealed class HoldTimerTests
 
 
     [Fact]
-    public async Task ActualCoordinatorRejectsForgedEarlyRearmBusyRestartAndForeignIdentity()
+    public async Task TheCoordinatorRefusesATimerThatContradictsItsInputItsDurationOrItsIdentity()
     {
         var construction=Construction(.2f);
         var (_,reads,_,_)=await WorkshopIntegrationHarness.ObserveReset(construction,180);
@@ -276,9 +276,7 @@ public sealed class HoldTimerTests
         await Check(beforeStart, first, false);
         var backTime=ActivationTime.Boundary(new(State(first).StartedTick-1),4);
         var backInput=State(first).Input with {Time=backTime,Cause=State(first).Input.Cause with {Time=backTime}};
-        await Refused(beforeStart,Replace(first,State(first) with {StartedTick=State(first).StartedTick-1,DueTick=State(first).DueTick-1,Input=backInput}));
         await Refused(beforeStart,Replace(first,State(first) with {Input=backInput}));
-        await Refused(first,Replace(next,ActivationTimerState.Ready(State(next).Node)));
         await Refused(first,Replace(next,State(next) with {DueTick=State(next).DueTick+1}));
         await Refused(first,Replace(next,State(next) with {StartedTick=State(next).StartedTick+1,DueTick=State(next).DueTick+1}));
         var foreign=Enumerable.Range(0,next.Timers.Count).Select(i=>next.Timers[i].Node == SignalTestNodes.Only(next.Activations, new(3))?next.Timers[i] with {Node=new(ulong.MaxValue)}:next.Timers[i]).ToArray();

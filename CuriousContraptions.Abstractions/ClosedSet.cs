@@ -18,9 +18,6 @@ public static class ClosedSet
         return false;
     }
 
-    /// <summary>Every declared member, read once.</summary>
-    public static ReadOnlySpan<TEnum> Values<TEnum>() where TEnum : struct, Enum => Members<TEnum>.Declared;
-
     /// <summary>The one by-name lookup of a closed set: true, with the member, only when <paramref name="name"/> is exactly a declared
     /// member's name (ordinal). A number, another case, surrounding space or a comma-joined flag list names no member.</summary>
     public static bool TryParseName<TEnum>(string? name, out TEnum value) where TEnum : struct, Enum

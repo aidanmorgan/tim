@@ -124,7 +124,7 @@ internal sealed class ActivationGraph
     /// <summary>A node names exactly its own route's sensor, and no two nodes read one.</summary>
     private bool AdmitsSensors(in ActivationNodeDeclaration node, ActivationSensor required, int slot)
     {
-        foreach (var sensor in ClosedSet.Values<ActivationSensor>())
+        foreach (var sensor in Enum.GetValues<ActivationSensor>())
         {
             var id = SensorId(node, sensor);
             if ((id != 0) != (sensor == required && sensor != ActivationSensor.None)) return false;
@@ -136,6 +136,7 @@ internal sealed class ActivationGraph
     private static bool AdmitsFields(in ActivationNodeDeclaration node, ActivationFields fields) =>
         AdmitsRequest(node, fields.HasFlag(ActivationFields.Request)) &&
         (node.DurationTicks == 0 || fields.HasFlag(ActivationFields.Duration)) &&
+        node.DurationTicks <= RunLength.Maximum.PhysicalOrdinalLimit &&
         (node.TargetCount != 0) == fields.HasFlag(ActivationFields.Count) &&
         (node.IntervalTicks != 0) == fields.HasFlag(ActivationFields.Interval) &&
         (node.Supply.Value != 0) == fields.HasFlag(ActivationFields.Supply) &&

@@ -131,7 +131,7 @@ public sealed class IndependentSignalCompositionTests
         }
         Assert.Equal(supplied ? ActivationPhase.Latched : ActivationPhase.Clear, Latch(harness.Committed, 5).Phase);
         var network = scene.Activation;
-        // Half a second holds five 0.1 s pulses; the counter stops at its target of 2.
+        // The clock's 0.5 s holds five 0.1 s pulses; the counter stops at its target of 2.
         Assert.Equal(supplied ? 5U : 0U, network.Memory(harness.Committed.Memory, SignalTestNodes.Only(network, new(2))).Count);
         Assert.Equal(supplied ? 2U : 0U, network.Memory(harness.Committed.Memory, SignalTestNodes.Only(network, new(3))).Count);
         if (supplied)

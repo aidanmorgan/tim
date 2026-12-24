@@ -172,7 +172,7 @@ internal static class SignalBundleValidation
 
     private static void ValidateTimer(BundleEntry entry, SignalTimerDescriptor timer, Refusal refuse)
     {
-        if (!Parameter(entry, timer.DurationParameter, ParameterKind.Real, ParameterUnit.Second, 0) ||
+        if (!Parameter(entry, timer.DurationParameter, ParameterKind.Real, ParameterUnit.Second, 0, MathF.BitIncrement(RunLength.Maximum.Seconds)) ||
             !TimerCompletionRoute.Admits(timer.Completion, timer.Boundary, timer.ElapsedSignal))
             refuse("Timer");
     }

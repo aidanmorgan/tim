@@ -152,8 +152,8 @@ public sealed class ActivationNetwork : IActivationProgram
     private static bool FollowsPhysics(ActivationNodeDeclaration target, ActivationNodeRoute route, ActivationOccurrence pulse) =>
         !PrecedesPhysics(target, route, pulse);
 
-    /// <summary>The stage after the physical solve. <paramref name="supply"/> is the supply the candidate world resolves to, and
-    /// <paramref name="observations"/> its value of every threshold's scalar.</summary>
+    /// <summary>The stage after the physical solve. It takes the supply the candidate world resolves to and that world's value of every
+    /// threshold's scalar.</summary>
     public ActivationCheckpoint ConsumeScheduled(IActivationSchedule scheduled, ReadOnlySpan<ContactTriggerRead> events,
         SimulationTick boundary, ReadOnlySpan<OrientationSensorRead> orientations, ReadOnlySpan<PassageSensorRead> passages,
         SupplyOutputRead supply, ReadOnlySpan<ObservationRead> observations)

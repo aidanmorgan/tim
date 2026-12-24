@@ -84,7 +84,7 @@ public sealed class MemoryGuardTests
 
     // 9A.41 AC: with N = 3 the third crossing emits once (one ThresholdReached, Count 3, Source the counter) and two crossings emit
     // nothing; N = 1 emits on the first crossing; N = 9 never emits with three crossings (control). The committed count equals the
-    // crossings whatever the target (9R.1). The first-input lamp lights with the emission and the switched contact closes at it.
+    // crossings until it stops at its target. The first-input lamp lights with the emission and the switched contact closes at it.
     [Theory]
     [InlineData(3, 3)]
     [InlineData(1, 1)]
@@ -98,15 +98,16 @@ public sealed class MemoryGuardTests
         await ring.Advance(600);
         var reads = ring.Reads;
 
-        // Three crossings, each by a different ball: at the k-th count exactly k balls are below the plane.
+        // Three crossings, each by a different ball: at the k-th count, up to the target, exactly k balls are below the plane.
+        Assert.All(Balls, ball => Assert.True(Height(reads[^1], ball) < Floor + Plane, "Setup precondition: every ball crosses."));
+        var counted = Math.Min(3, target);
         var crossings = Increments(network, reads, Counter);
-        Assert.Equal(3, crossings.Count);
-        for (var k = 0; k < 3; k++)
+        Assert.Equal(counted, crossings.Count);
+        for (var k = 0; k < counted; k++)
         {
             var read = reads.Single(r => r.Tick.Value == crossings[k]);
             Assert.Equal(k + 1, Balls.Count(ball => Height(read, ball) < Floor + Plane));
         }
-        Assert.Equal(3u, network.Memory(reads[^1].Memory, SignalTestNodes.Only(network, Counter)).Count);
 
         var thresholds = ring.Of(SimulationEventKind.ThresholdReached).ToArray();
         if (emittingCrossing == 0)
@@ -131,7 +132,7 @@ public sealed class MemoryGuardTests
     }
 
     // N = 9 on a 1 s clock: the ninth pulse (tick 1080) emits once and the eighth nothing; N = 1 emits on the first pulse. Past the
-    // target the count keeps counting (twelve pulses: 12) and nothing more is emitted.
+    // target, over the clock's twelve pulses, the count stands still and nothing more is emitted.
     [Theory]
     [InlineData(9)]
     [InlineData(1)]
@@ -143,8 +144,7 @@ public sealed class MemoryGuardTests
         var network = WorkshopActivationCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, bench);
         await using var ring = await WorkshopIntegrationHarness.Running(bench);
         await ring.Advance(1500);
-        Assert.Equal(Enumerable.Range(1, 12).Select(pulse => 120UL * (ulong)pulse), Increments(network, ring.Reads, tally));
-        Assert.Equal(12u, network.Memory(ring.Reads[^1].Memory, SignalTestNodes.Only(network, tally)).Count);
+        Assert.Equal(Enumerable.Range(1, target).Select(pulse => 120UL * (ulong)pulse), Increments(network, ring.Reads, tally));
         var record = Assert.Single(ring.Of(SimulationEventKind.ThresholdReached));
         Assert.Equal((120UL * (ulong)target, SignalTestNodes.Only(network, tally).Value, (uint)target), (record.Tick, record.Source.Value, record.Count));
         Assert.All(ring.Reads, read => Assert.Equal(read.Tick.Value >= 120UL * (ulong)target, Lit(read, tally)));

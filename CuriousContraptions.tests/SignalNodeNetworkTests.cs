@@ -92,7 +92,9 @@ public sealed class SignalNodeNetworkTests
             (sound with { Rearm = 3.1f }, AdmissionRefusal.ThresholdLevelsOutOfOrder),
             (sound with { Sense = ThresholdSense.AtOrBelow }, AdmissionRefusal.ThresholdLevelsOutOfOrder),
             (sound with { On = float.NaN }, AdmissionRefusal.ThresholdLevelsOutOfOrder),
-            (sound with { Rearm = float.NegativeInfinity }, AdmissionRefusal.ThresholdLevelsOutOfOrder)
+            (sound with { Rearm = float.NegativeInfinity }, AdmissionRefusal.ThresholdLevelsOutOfOrder),
+            (sound with { AssertHoldTicks = uint.MaxValue }, AdmissionRefusal.ThresholdHoldOutsideRange),
+            (sound with { ReleaseHoldTicks = uint.MaxValue }, AdmissionRefusal.ThresholdHoldOutsideRange)
         })
             Assert.Equal(reason, Assert.Throws<AdmissionRefusedException>(() => new ActivationNetwork([Watch(threshold)], [])).Reason);
     }

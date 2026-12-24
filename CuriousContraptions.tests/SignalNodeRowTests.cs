@@ -365,6 +365,35 @@ public sealed class SignalNodeRowTests
             });
         });
 
+    /// <summary>A sprung plate with no drive is let go 0.2 m down. A threshold on its travel, at or below 0.1 m down with no holds, is
+    /// asserted before the first tick and follows the plate's own coordinate on every tick. Failure excluded: a coordinate read only
+    /// from a driven slider, which leaves a pressed plate or a pulled cord unseen.</summary>
+    [Fact]
+    public Task AThresholdOnTravelReadsASliderThatNothingDrives()
+    {
+        var spring = TestBundle.Entry(new("spring"));
+        spring = spring with
+        {
+            Domains = [.. spring.Domains, SimulationDomain.Signal],
+            Metadata = spring.Metadata with { Parameters = [.. spring.Metadata.Parameters.Select(parameter =>
+                parameter.Key == "initial_compression" ? parameter with { Default = .2f } : parameter)] }
+        };
+        var pressed = new SignalThresholdDescriptor(new("level"), new CoordinateObservation(new(CoordinateKind.Prismatic, 0), CoordinateMeasure.Position),
+            ThresholdSense.AtOrBelow, MechanicalValue.Fixed(-.1f), ThresholdLevel.At(MechanicalValue.Fixed(-.1f)), Crossing: EdgePolarity.Both);
+        return On(Watched(spring, pressed), [], async harness =>
+        {
+            Assert.True(Asserted(harness, "level"));
+            var reads = new List<(float Coordinate, bool Asserted)>();
+            for (var tick = 0; tick < TicksPerSecond; tick++)
+            {
+                await harness.Advance(1);
+                reads.Add((harness.Committed.Presentation.Actuators.ToArray().Single(row => row.Owner.Value == Owner).Coordinate, Asserted(harness, "level")));
+            }
+            Assert.Contains(reads, read => read.Coordinate > -.1f);
+            Assert.All(reads, read => Assert.Equal(read.Coordinate <= -.1f, read.Asserted));
+        });
+    }
+
     /// <summary>A full battery's charge stands above its on level when the machine is built: the level is asserted before the first tick
     /// and no crossing is counted. A motor drains it and the level releases once, at the off level, which is a ratio of the on level.
     /// Reset asserts it again. Failures excluded: a level that starts clear, a pulse for the state a Run starts with, a ratio read as a
@@ -440,7 +469,8 @@ public sealed class SignalNodeRowTests
             (sound with { Off = ThresholdLevel.At(MechanicalValue.Fixed(.9f)) }, AdmissionRefusal.ThresholdLevelsOutOfOrder),
             (sound with { Rearm = ThresholdLevel.At(MechanicalValue.Fixed(.5f)) }, AdmissionRefusal.ThresholdLevelsOutOfOrder),
             (sound with { On = MechanicalValue.FromParameter("missing") }, AdmissionRefusal.ThresholdLevelsOutOfOrder),
-            (sound with { AssertHold = MechanicalValue.Fixed(-.1f) }, AdmissionRefusal.ThresholdLevelsOutOfOrder)
+            (sound with { AssertHold = MechanicalValue.Fixed(-.1f) }, AdmissionRefusal.ThresholdHoldOutsideRange),
+            (sound with { ReleaseHold = MechanicalValue.Fixed(1e10f) }, AdmissionRefusal.ThresholdHoldOutsideRange)
         })
             Assert.Contains(Check(level), error => error.Refusal == reason);
     }

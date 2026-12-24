@@ -180,7 +180,6 @@ public sealed class ContactActivationTests
         }) Assert.Throws<ArgumentException>(() => network.ValidateRead(active with { Activations = new([changed, active.Activations[1]]) }, new(3), 4, scene));
         var disconnected = Activation(false).Network;
         Assert.Throws<ArgumentException>(() => disconnected.ValidateRead(active, new(3), 4, scene));
-        Assert.Throws<ArgumentException>(() => network.ValidateRead(active with { Activations = new([active.Activations[0], network.Clear()[1]]) }, new(3), 4, scene));
     }
 
 

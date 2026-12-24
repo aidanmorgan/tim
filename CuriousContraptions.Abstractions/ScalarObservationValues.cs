@@ -84,6 +84,8 @@ public readonly record struct ThresholdDeclaration(ScalarObservation Observation
         if (!Observation.IsValid) return AdmissionRefusal.UndefinedThresholdObservation;
         if (!ClosedSet.IsDefined(Sense) || Crossing is { } polarity && !ClosedSet.IsDefined(polarity)) return AdmissionRefusal.UndefinedThresholdRule;
         if (!ThresholdAdmission.Ordered(Sense, On, Off, Rearm)) return AdmissionRefusal.ThresholdLevelsOutOfOrder;
+        if ((ulong)Math.Max(AssertHoldTicks, ReleaseHoldTicks) * substeps > RunLength.Maximum.PhysicalOrdinalLimit)
+            return AdmissionRefusal.ThresholdHoldOutsideRange;
         return Observation.Kind == ScalarObservationKind.ContactLoad &&
             (ulong)ReleaseHoldTicks * substeps < ThresholdAdmission.ContactLoadReleaseSubsteps
             ? AdmissionRefusal.ContactLoadReleaseBelowFloor : null;

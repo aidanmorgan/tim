@@ -21,9 +21,10 @@ internal static class ThresholdBundleValidation
         if (!ClosedSet.IsDefined(threshold.Sense) || threshold.Crossing is { } crossing && !ClosedSet.IsDefined(crossing))
             return AdmissionRefusal.UndefinedThresholdRule;
         var weighs = threshold.Observation is ContactLoadObservation;
-        if (Read(entry, threshold.On, unit) is not { } on || weighs && !(on.Minimum > 0) || !Ordered(entry, threshold, unit, on) ||
-            Hold(entry, threshold.AssertHold) is null || Hold(entry, threshold.ReleaseHold) is not { } release)
+        if (Read(entry, threshold.On, unit) is not { } on || weighs && !(on.Minimum > 0) || !Ordered(entry, threshold, unit, on))
             return AdmissionRefusal.ThresholdLevelsOutOfOrder;
+        if (Hold(entry, threshold.AssertHold) is null || Hold(entry, threshold.ReleaseHold) is not { } release)
+            return AdmissionRefusal.ThresholdHoldOutsideRange;
         return weighs && release.Minimum < ThresholdAdmission.ContactLoadReleaseSeconds ? AdmissionRefusal.ContactLoadReleaseBelowFloor : null;
     }
 
@@ -59,7 +60,7 @@ internal static class ThresholdBundleValidation
         float.IsFinite(minimum) && float.IsFinite(maximum) ? new Range(minimum, maximum) : null;
 
     private static Range? Hold(BundleEntry entry, MechanicalValue seconds) =>
-        Read(entry, seconds, ParameterUnit.Second) is { Minimum: >= 0 } hold ? hold : null;
+        Read(entry, seconds, ParameterUnit.Second) is { Minimum: >= 0 } hold && hold.Maximum <= RunLength.Maximum.Seconds ? hold : null;
 
     private static bool Observes(BundleEntry entry, ScalarObservationDescriptor observation) => observation switch
     {

@@ -38,7 +38,7 @@ Follows the delivered Hold timer for the switched supply path (`PowerIn` and `Su
 - **Mass and material.** Tip 0.02 kg, box inertia; friction 0.3, restitution 0.05 on all colliders.
 - **Thermal node** (T2). `strip` on body 0: 4.8 J/K (0.05 kg of copper at 96 J/(kg·K)); ambient conductance 0.16 W/K (2.5 × 0.064 m²); face `col_base`, 64 W/K.
 - **Expansion binding** (T6). Node `strip` → slider 0: x₀ = k·(T − 288 K) with k = 0.005 m/K × the `strip` option index (the delivered product value, `MechanicalValue.Multiply`, `CuriousContraptions.Abstractions/MechanicalContractValues.cs:173`); stiffness 200 N/m; force limit 5 N.
-- **Supply.** One contact node `contact`, closed while slider 0 is at its upper endpoint (`PrismaticContactControl`, `CuriousContraptions.Abstractions/SignalContactControl.cs:13`) and released only after the tip has retreated a declared 0.012 m (release travel; section 3, C2). No node rating, as the Hold timer's.
+- **Supply.** One contact node `contact`, closed while slider 0 is at its upper endpoint (the `Asserted` state of a threshold node over the slider's distance from that stop) and released only after the tip has retreated a declared 0.012 m (release travel; section 3, C2). No node rating, as the Hold timer's.
 - **Ports.** `PowerIn` (Electrical, Input, `PortRole.PowerIn`) at (−0.15, 0.05, 0) facing −X; `Supply` (Electrical, Output, `PortRole.Supply`) at (0.15, 0.05, 0) facing +X. No signal port.
 - **Parameters.**
 
@@ -74,8 +74,8 @@ Uses TH-04 R1, R5, R6, R9 to R13 and TH-23 E1 to E4. Its own rows:
 
 | # | Capability | State | Symbol | Exercising test (body read unless marked) |
 | --- | --- | --- | --- | --- |
-| C1 | A supply contact closed while a prismatic coordinate is at a declared endpoint | present | `PrismaticContactControl`, `CuriousContraptions.Abstractions/SignalContactControl.cs:13`; closure rule `CuriousContraptions.Simulation/WorkshopGpuDevice.cs:341-344` | `DirectionalCompositionTests.UnequalDirectionalSlidersKeepReferencesOnARotatedMovingSupport` (`CuriousContraptions.tests/DirectionalCompositionTests.cs:122`; it asserts all four endpoint contacts as the sliders travel) |
-| C2 | A declared release travel on that contact (closed at the endpoint, open only after retreating a declared distance) | narrower: one fixed slop decides both (`PhysicalTolerance.ActuatorStopSlopMetres`, same lines) | — | none; owner ENGINE-SIGNAL-NODES |
+| C1 | A supply contact closed while a prismatic coordinate is at a declared endpoint | present | `SignalThresholdDescriptor` with `CoordinateObservation`; `SignalContactState.Asserted` | `DirectionalCompositionTests.UnequalDirectionalSlidersKeepReferencesOnARotatedMovingSupport` (`CuriousContraptions.tests/DirectionalCompositionTests.cs:122`; it asserts all four endpoint contacts as the sliders travel) |
+| C2 | A declared release travel on that contact (closed at the endpoint, open only after retreating a declared distance) | present: the threshold's *off* level (ENGINE-SIGNAL-NODES) | `SignalThresholdDescriptor.Off` | `SignalNodeRowTests.AThresholdOnTravelAssertsAndReleasesAtItsOwnLevelsAndHolds` |
 | C3 | The endpoint read for a slider whose drive is temperature-bound, not supplied | narrower: the read is taken from the actuator row of a supplied prismatic drive (`WorkshopGpuDevice.cs:338`) | — | none; owner ENGINE-THERMAL |
 | C4 | A switched pass-through between `PowerIn` and `Supply` | present | `SupplyContactDescriptor`, `CuriousContraptions.Abstractions/SupplyContractValues.cs:40` | `HoldTimerTests.PhysicalTriggerHoldsExactWindowWithoutGeneratingSupply` (`CuriousContraptions.tests/HoldTimerTests.cs:88`; its unsupplied control is never powered) |
 | C5 | A binding value that is a product of a Choice index and a constant | present, untested for a Choice operand (the Fan multiplies a Real parameter, `elements/Fan/FanElementDeclaration.cs:50-51`) | `MechanicalValue.Multiply` | not opened |

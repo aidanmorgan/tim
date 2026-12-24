@@ -204,7 +204,7 @@ public sealed partial class WireEnumMirrorTests
 
     // engine/gpu files outside the world ABI types and the Simulation project that still run only in the Simulation worker and read
     // its world rows: the activation network evaluates orientation sensor rows, and a numerical failure is raised as an exception there.
-    private static readonly string[] WorldAbiConsumers = ["engine/gpu/ActivationNetwork.cs", "engine/gpu/PhysicsNumericalException.cs"];
+    private static readonly string[] WorldAbiConsumers = ["engine/gpu/ActivationSources.cs","engine/gpu/PhysicsNumericalException.cs"];
 
     // The canonical body codec's own files: its static codec, the runtime codec interface and the Core adapter that exposes it.
     private static readonly string[] CanonicalBodyCodecFiles =
