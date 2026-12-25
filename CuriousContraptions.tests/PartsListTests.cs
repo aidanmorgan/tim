@@ -125,7 +125,8 @@ public sealed partial class PalettePlacementTests
         }
     });
 
-    /// <summary>failure: the rows cannot be reached or chosen with the keyboard, or Enter chooses a part again after it is placed.</summary>
+    /// <summary>failure: the rows cannot be reached or chosen with the keyboard, scrolling over the reached row takes the keyboard away from it, or
+    /// Enter chooses a part again after it is placed.</summary>
     [Fact]
     public void APartIsChosenWithTheKeyboardOnce() => OnTheBench(scene =>
     {
@@ -134,6 +135,8 @@ public sealed partial class PalettePlacementTests
         rows[0].GrabFocus();
         Press(scene, Key.Tab);
         Assert.True(rows[1].HasFocus(ignoreHiddenFocus: true), "Tab shows the next row as reached");
+        Click(scene, rows[1], MouseButton.WheelDown);
+        Assert.True(rows[1].HasFocus(ignoreHiddenFocus: true), "a turn of the wheel presses no row");
         Press(scene, Key.Enter);
         Assert.True(HasChosen(scene), "Enter chooses the part");
 
@@ -187,12 +190,12 @@ public sealed partial class PalettePlacementTests
     }
 
     /// <summary>A click with the mouse, sent through the window as the player's is.</summary>
-    private void Click(Workshop scene, Control control)
+    private void Click(Workshop scene, Control control, MouseButton button = MouseButton.Left)
     {
         var at = godot.Tree.Root.GetFinalTransform() * Middle(control);
         foreach (var pressed in new[] { true, false })
         {
-            using var click = new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = pressed, Position = at, GlobalPosition = at };
+            using var click = new InputEventMouseButton { ButtonIndex = button, Pressed = pressed, Position = at, GlobalPosition = at };
             Send(click);
         }
         Frame(scene);

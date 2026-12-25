@@ -51,7 +51,7 @@ public partial class Workshop
         button.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         button.IconAlignment = HorizontalAlignment.Left;
         // Godot gives a pressed button the keyboard, also a grey one, and shows no outline for it. A mouse or a finger never leaves it here.
-        button.GuiInput += input => { if (input is InputEventMouseButton { Pressed: true } && button.HasFocus()) button.ReleaseFocus(); };
+        button.GuiInput += input => { if (input is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true } && button.HasFocus()) button.ReleaseFocus(); };
         // The single button owns the whole row. Decorative labels ignore
         // mouse input so the name/count activate the same placement preview.
         var contents = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
