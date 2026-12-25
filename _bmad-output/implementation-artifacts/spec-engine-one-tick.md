@@ -145,9 +145,11 @@ Each stage builds and passes its tests, and is one commit. Tests come first.
 | 4 | Simulation paces itself with its local clock alone | Clock master context, clock ring, peers, probes, replies, derivation, mapping; the master generation on answers and controls; `MasterNativeOrigin`, `InstalledAt`, `AnchorMaster`, `OutputAppliedAt`; the admission in `native-clock.ts`, which can still refuse a device with a coarse clock; their schema records, enums and diagnostic records; the "match their clocks" line and its message; their tests; the clock fixtures in `tools/LifecycleContract` and `tools/WireContract` |
 | 5 | Unchanged bodies marked; no allocation and no second copy per tick in the ring and the playhead; measurements after | What the marks make superfluous |
 
-A stage that leaves something half used says so in its commit. Stage 2 does: until stage 3 the page still places a frame by its clock mapping. After stage 4 a search for the deleted names must find nothing outside history and archives.
+A stage that leaves something half used says so in its commit. Stage 2 does: until stage 3 the page still places a frame by its clock mapping, and its 10 ms timer takes only the newest tick, so ticks that are 8.3 ms apart are partly passed over and the picture moves unevenly. **Stages 2, 3 and 4 are therefore published together, never stage 2 alone.** After stage 4 a search for the deleted names must find nothing outside history and archives.
 
 Today a page whose clocks never match waits on the loading screen for ever (`BrowserWorkshopClient.Create`, its loop on `Clock.IsQualified`). The stage that deletes that loop proves that this start is gone (row 7).
+
+`tools/e2e/workshop-driver.ts` and the suites that read the old pose ring through it, such as `capacity-9r5b.test.ts`, are rewritten against the tick ring in the browser phase, which is when they run again.
 
 ## Acceptance
 

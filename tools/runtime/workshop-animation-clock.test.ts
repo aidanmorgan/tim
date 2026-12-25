@@ -7,6 +7,7 @@ import { once } from 'node:events';
 import { MessageChannel } from 'node:worker_threads';
 import * as clockRing from '../../CuriousContraptions.web/wwwroot/clock-ring.js';
 import { TickRingWriter } from '../../CuriousContraptions.web/wwwroot/tick-ring.js';
+import { CommittedReadAdmission } from '../e2e/.enums/mirrored.js';
 import { animationPeer, animationWorker } from './animation-worker-harness.js';
 
 function probe(sequence: number) {
@@ -159,6 +160,25 @@ test('a tick of a world that is not installed never reaches the Animation host, 
     assert.deepEqual(heard(), [1], 'the second Run already ticks, its installation is still on the way');
     worker.installed.epoch = 3; worker.turn();
     assert.deepEqual(heard(), [1, 3]);
+    assert.equal(worker.messages.filter(message => message.failure).length, 0);
+    worker.close();
+});
+// The Simulation installs and ticks on while its control is still on its way: the tick is of the installed world, but its installation is not here.
+test('a tick held for its installation is offered again only after the next schedule control', async () => {
+    const worker = await animationWorker(), simulation = simulationTicks();
+    const heard = () => worker.reads.map(bytes => bytes[0]);
+    worker.installed.epoch = InstalledWorld;
+    worker.send({ tickRing: simulation.ring });
+    worker.admission.value = CommittedReadAdmission.Held;
+    simulation.write(1, InstalledWorld); worker.turn(); worker.turn();
+    assert.deepEqual(heard(), [1], 'the held tick is not asked about again');
+    simulation.write(2, InstalledWorld); worker.turn();
+    assert.deepEqual(heard(), [1], 'nor is a later one');
+    worker.admission.value = CommittedReadAdmission.Adopted;
+    worker.turn();
+    assert.deepEqual(heard(), [1], 'precondition: time alone releases nothing');
+    worker.send({ scheduleControl: new Uint8Array([1]) }); worker.turn(); worker.turn();
+    assert.deepEqual(heard(), [1, 2], 'the control releases it, and the newest tick is taken once');
     assert.equal(worker.messages.filter(message => message.failure).length, 0);
     worker.close();
 });

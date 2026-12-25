@@ -374,7 +374,8 @@ public sealed partial class BrowserWorkshopClient : IWorkshopClient
 
     /// <summary>The ring keeps the newest ticks only, so a page that was held up can meet a message about a tick that never reached it. The
     /// message carries that tick and its revision, and it is checked against that tick. A lost tick is never a fault. Returns the page's
-    /// place at the lost tick, or nothing if none was lost; the page moves there only when it accepts the message.</summary>
+    /// place at the lost tick, or nothing if none was lost. For an answer the page moves there only when it accepts the whole answer; a
+    /// Prepare moves it at once, because its other checks start from that place.</summary>
     /// <param name="effect">How far the message's own command moved the authority revision after that tick.</param>
     private ReadOwner? LostTick(WorkshopRead read, uint effect, MonotonicNanoseconds received)
     {
@@ -482,9 +483,7 @@ public sealed partial class BrowserWorkshopClient : IWorkshopClient
         if (delivery.CancelledAtIngress != (response.Result.Outcome == WorkshopCommandOutcome.Cancelled))
             throw new ArgumentException("Cancellation result contradicts the ordered command lease.");
         ValidateControlResult(delivery.Command, arrival, response);
-        var faultRefusal = response.Phase == WorkshopSimulationPhase.Faulted &&
-            arrival.Phase != WorkshopSimulationPhase.Faulted && IsFaultRefusal(delivery.Command.Kind, response.Result);
-        if (!faultRefusal) ValidateFaultEntry(response, arrival.Phase, order.EntersFault);
+        ValidateFaultEntry(response, arrival.Phase, order.EntersFault);
         if (arrival.AwaitingInstallation)
             throw new ArgumentException("Acknowledgement preceded its schedule Commit.");
         ValidateAppliedCommand(delivery.Command, response);
@@ -499,7 +498,7 @@ public sealed partial class BrowserWorkshopClient : IWorkshopClient
         ValidateInstalledRead(owner, response);
         ValidateOrderedAuthority(owner.Latest, response.Read, order.WritesAuthority);
         ValidatePendingCuts(owner.Latest, response.Read, owner.PendingCuts);
-        var publish = !faultRefusal && ValidateAcknowledgementPlayback(delivery.Command.Kind, owner.Schedule.World.Playback, response);
+        var publish = ValidateAcknowledgementPlayback(delivery.Command.Kind, owner.Schedule.World.Playback, response);
         if (publish && !CanPublishAfterFault(response.Phase, arrival.Phase))
             throw new ArgumentException("Acknowledgement contradicts faulted playback at arrival.");
         return publish;
@@ -607,18 +606,6 @@ public sealed partial class BrowserWorkshopClient : IWorkshopClient
             _ => false
         };
     }
-
-    private static bool IsFaultRefusal(WorkshopCommandKind kind, WorkshopCommandResult result) =>
-        result.Outcome == WorkshopCommandOutcome.Rejected && result.Reason switch
-        {
-            WorkshopRejection.Busy or WorkshopRejection.StaleGeneration => true,
-            WorkshopRejection.AlreadyCommitted => kind == WorkshopCommandKind.Cancel,
-            WorkshopRejection.Capacity => kind == WorkshopCommandKind.Reset,
-            WorkshopRejection.WrongPhase => kind is WorkshopCommandKind.Construct or WorkshopCommandKind.ConfigureCadence or
-                WorkshopCommandKind.Save or WorkshopCommandKind.Run or WorkshopCommandKind.Pause or WorkshopCommandKind.Resume or
-                WorkshopCommandKind.Step or WorkshopCommandKind.ConfigureRunControl or WorkshopCommandKind.CutRope,
-            _ => false
-        };
 
     private void ValidateInstalledAcknowledgement(CommittedInstallation claim, WorkshopSchedule? arrival, WorkshopResponse response)
     {

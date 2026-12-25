@@ -1829,6 +1829,9 @@ public sealed class WorkshopObservationTests
         {
             var pending = client.Pending!.Value;
             Assert.Equal(pendingSequence, pending.Sequence);
+            // The page sends the second command before it has met the fault. The worker posts the fault in the step in which it fails, so it
+            // takes this command, and answers it, only after that.
+            transport.HoldNextDispatch = neighbour != FaultNeighbour.None;
             second = neighbour switch
             {
                 FaultNeighbour.Busy => client.Execute(WorkshopCommandKind.Reset),
@@ -1837,6 +1840,7 @@ public sealed class WorkshopObservationTests
                 _ => null
             };
             fault = transport.ReleasePhysicalRead();
+            if (second is not null) transport.ReleaseDispatch();
         });
         var pause = client.Execute(WorkshopCommandKind.Pause);
         pendingSequence = client.Pending!.Value.Sequence;
@@ -2353,6 +2357,25 @@ public sealed class WorkshopObservationTests
         }
         finally { installed.TrySetResult(); }
         Assert.True((await reset).Applicable);
+    }
+
+    /// <summary>The worker queues the message about a fault in the same step in which it fails. So no refusal can be the first to tell of it.</summary>
+    [Theory]
+    [InlineData(WorkshopRejection.WrongPhase)]
+    [InlineData(WorkshopRejection.Busy)]
+    [InlineData(WorkshopRejection.StaleGeneration)]
+    public async Task ARefusalCannotBeTheFirstToTellOfAFault(WorkshopRejection reason)
+    {
+        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        var client = transport.Client;
+        await client.Execute(WorkshopCommandKind.Run);
+        transport.TransformNextAcknowledgement = actual =>
+        {
+            Assert.Equal(new WorkshopCommandResult(WorkshopCommandOutcome.Rejected, WorkshopRejection.WrongPhase), actual.Result);
+            return Encode(actual with { Phase = WorkshopSimulationPhase.Faulted, Result = new(WorkshopCommandOutcome.Rejected, reason) });
+        };
+        await Assert.ThrowsAsync<ArgumentException>(() => client.Execute(WorkshopCommandKind.Save));
+        Assert.Equal(WorkshopSimulationPhase.Running, Committed(client).Phase);
     }
 
     public enum ControlRefusalTiming { Running, Faulted }

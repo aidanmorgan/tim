@@ -26,7 +26,7 @@ public enum MutationFamily
     JointDeclarations=5, LoadDeclarations=6, SurfaceDeclarations=7, ServoState=8,
     SensorState=9, EnergyGasSpring=10, PhysicsStep=11, SpatialCaches=12, Timers=13,
     Controllers=14, CapabilityMaps=15, PartRuntime=16, TickOutputs=17, CommandInbox=18,
-    PosePublication=19, EventPublication=20, QueryTransferLedgers=21, AnimationKernel=22,
+    TickPublication=19, EventPublication=20, QueryTransferLedgers=21, AnimationKernel=22,
     BrowserBindings=23, AnimationOccurrences=24, AudioRecipient=25, PresentationHistory=26,
     BrowserConstruction=27, DiagnosticsBootstrap=28
 }

@@ -34,7 +34,7 @@ public interface IWorkshopScheduleInstallation
     /// <summary>Gives up the lateness that a run cannot be expected to make good (<see cref="WorkshopProjection.LostAfter"/>).</summary>
     void DropLateTime(SimulationTick committed);
     void Prepare(CommandSequence owner, WorkshopResponse endpoint, ScheduleTransition transition);
-    void Commit(WorkshopGpuProfile profile, IWorkshopTrace? trace, Func<byte[]> sample, Action<WorkshopResponse> install);
+    void Commit(WorkshopGpuProfile profile, IWorkshopTrace? trace, Func<byte[]> sample);
     void Abort(CommandSequence owner);
     void Retire();
 }

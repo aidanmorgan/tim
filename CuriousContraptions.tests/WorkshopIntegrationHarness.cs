@@ -168,7 +168,8 @@ internal sealed class WorkshopIntegrationHarness : IAsyncDisposable
         public void CommitCandidate()
         {
             _harness.BeforeCommit?.Invoke(_candidate);
-            Coordinator.Commit(_harness.Simulation.Profile, _harness.Trace, _harness.TraceSample, Install);
+            Install(_candidate);
+            Coordinator.Commit(_harness.Simulation.Profile, _harness.Trace, _harness.TraceSample);
         }
 
         private void Install(WorkshopResponse endpoint)

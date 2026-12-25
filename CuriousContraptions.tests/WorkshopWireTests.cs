@@ -1841,7 +1841,7 @@ public sealed class WorkshopWireTests
         var newer = endpoint with { Sequence = new(endpoint.Sequence.Value + 1), Projection = new(endpoint.Projection.Value + 1) };
         coordinator.Prepare(newer.Sequence, newer, ScheduleTransition.Configure);
         var settings = newer.Scene!.Settings;
-        coordinator.Commit(new(settings.Simulation, settings.Physical, newer.Cadence), null, () => [], _ => { });
+        coordinator.Commit(new(settings.Simulation, settings.Physical, newer.Cadence), null, () => []);
         Assert.Equal([(ScheduleControlKind.Prepare, WorkshopRuntimeRole.Browser), (ScheduleControlKind.Prepare, WorkshopRuntimeRole.Animation),
             (ScheduleControlKind.Commit, WorkshopRuntimeRole.Browser), (ScheduleControlKind.Commit, WorkshopRuntimeRole.Animation)], Sent());
         Assert.All(controls, control => Assert.Equal(newer.Projection, control.Projection));
@@ -1854,31 +1854,22 @@ public sealed class WorkshopWireTests
     }
 
     [Fact]
-    public void ScheduleCommitRequiresAndRunsInstallationBeforePublishing()
+    public void ACommitWithoutItsPreparedCandidateTellsNobodyAnything()
     {
         using var browser = new WorkshopActivationAnimationTests.NativeClient();
         var endpoint = browser.Client.Observation.Query(browser.Client.Observation.Session, WorkshopObservationQuery.Committed).Value
             with { Scene = browser.InstalledScene };
-        var installed = false;
         var commits = 0;
         var coordinator = RuntimeTestServices.Core.Scheduling.CreateInstallation(default, () => new(0), (bytes, _) =>
         {
-            if (WorkshopScheduleWire.ReadHeader(bytes).Kind != ScheduleControlKind.Commit) return;
-            Assert.True(installed);
-            commits++;
+            if (WorkshopScheduleWire.ReadHeader(bytes).Kind == ScheduleControlKind.Commit) commits++;
         });
         var profile = new WorkshopGpuProfile(endpoint.Scene!.Settings.Simulation, endpoint.Scene.Settings.Physical, endpoint.Cadence);
-        Assert.Throws<InvalidOperationException>(() => coordinator.Commit(profile, null, () => [], _ => installed = true));
-        Assert.False(installed);
-        coordinator.Prepare(new(1), endpoint, ScheduleTransition.Configure);
-        Assert.Throws<ArgumentNullException>(() => coordinator.Commit(profile, null, () => [], null!));
+        Assert.Throws<InvalidOperationException>(() => coordinator.Commit(profile, null, () => []));
         Assert.Equal(0, commits);
         Assert.Null(coordinator.Installed);
-        coordinator.Commit(profile, null, () => [], received =>
-        {
-            Assert.Equal(endpoint.Sequence, received.Sequence);
-            installed = true;
-        });
+        coordinator.Prepare(new(1), endpoint, ScheduleTransition.Configure);
+        coordinator.Commit(profile, null, () => []);
         Assert.Equal(2, commits);
         Assert.Equal(endpoint.Projection, coordinator.Installed!.Value.World.Epoch);
     }

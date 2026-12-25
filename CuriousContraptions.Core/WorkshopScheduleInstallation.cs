@@ -33,17 +33,11 @@ internal sealed class WorkshopScheduleInstallation(MonotonicNanoseconds origin,
         foreach (var recipient in Recipients) SendPrepare(recipient, endpoint, encoded);
     }
 
-    public void Commit(WorkshopGpuProfile profile, IWorkshopTrace? trace, Func<byte[]> sample,
-        Action<WorkshopResponse> install)
+    public void Commit(WorkshopGpuProfile profile, IWorkshopTrace? trace, Func<byte[]> sample)
     {
-        ArgumentNullException.ThrowIfNull(install);
         if (_endpoint is not { } endpoint) throw new InvalidOperationException("Physical commit lacks its prepared candidate.");
         WorkshopSchedule schedule;
-        try
-        {
-            install(endpoint);
-            schedule = BuildSchedule(endpoint);
-        }
+        try { schedule = BuildSchedule(endpoint); }
         catch
         {
             // No Commit was sent: each consumer still holds this Prepare, so it is aborted rather than left live.

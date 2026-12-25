@@ -103,7 +103,7 @@ public static partial class Program
     }
 
     private static void CommitInstallation() =>
-        ScheduleInstallation.Commit(Simulation.Profile, Trace, TraceSample, static _ => { });
+        ScheduleInstallation.Commit(Simulation.Profile, Trace, TraceSample);
 
     private static byte[] TraceSample()
     {
