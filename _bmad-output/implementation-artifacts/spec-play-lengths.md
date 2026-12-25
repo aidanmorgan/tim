@@ -31,16 +31,18 @@ A cord holds something back only if one of its ends can move. Of the parts of to
 
 **c1**
 1. **One function for the way** between two ties over their guides. It is the path that is drawn and solved, `RopeGeometry.EvaluateRoute`: tangents and the arcs on the wheels. Today `MeasureRope` adds the straight distances to the guide's socket, which is a different number. First write down the difference for both rope lessons. A stored rope keeps its stored length, so lessons and saved machines play as before; only a section that a player lays or edits is measured the new way.
-2. **A section's length is shared over its legs** in proportion to their ways, so that no leg is shorter than its own way. The solver reads only the sum.
-3. **Moving a part** gives each section that touches it its new length by the rule, in the same step of Undo: as short as fits is measured again, a set length stays, and grows to the way if it must. As short as fits means: at most 0.005 m, half of the last shown digit, longer than its way. Nothing is saved for it.
+2. **A section's length is shared over its legs** in proportion to their ways, so that no leg is shorter than its own way. The way of a leg is its straight piece and half of the arc at each of its guides, so the legs together are the section. The solver reads only the sum. A leg keeps the limits of today, 0.05 to 200 m; the whole section is at most 200 m, which the number row enforces.
+3. **Every edit that moves a socket** (move, turn, resize, a setting, the mass of a Weight) gives each section that touches it its new length by the rule, in the same step of Undo: as short as fits is measured again, a set length stays, and grows to the way if it must. As short as fits means: at most 0.005 m, half of the last shown digit, longer than its way. Nothing is saved for it. One function does it for all these edits, from the construction before and the one after; it asks for no kind of edit.
+4. **The check "An immovable rope exceeds its authored length" goes** (`PhysicsDeclarations.ValidateTensile`). It compares the straight distance of single legs, so it would refuse a leg between two fixed parts that is shorter than that, though the rope as a whole is long enough. It is not moved to the route: a saved rope from anchor over pulley to anchor, measured the old way, would then no longer load. Nothing needs it: the solver gives a rope between two fixed ends no row (`CouplingRowAssembly.Span`), and rule 3 keeps every edited section long enough.
+5. **Loading** checks a stored length only against 0.05 and 200 m, never against the way. The rule applies to a section from its first change.
 
 **c2**
 
-4. A power or signal connection may carry a length. `has_rope_length` and `rope_length` of `ConnectionRecord` become `has_length` and `length`; their place and type stay, so the format does not change. `ConnectionAdmission` admits a length on these kinds, between the way and 200 m, and still refuses one on a belt.
-5. A cord with a length compiles to one `TensileSpanDeclaration` of its own between the bodies of its two sockets: a complete route without guides, the same row as a rope. No row where both ends are on static bodies or on one part. Without a length: nothing, as today.
-6. A cord cannot be cut in Run. Signal and power never depend on its length.
+6. A power or signal connection may carry a length. `ConnectionDomains.CarriesLength` becomes a closed enum: Never for a belt, Optional for power and signal, Always for a rope. `has_rope_length` and `rope_length` of `ConnectionRecord` become `has_length` and `length`; their place and type stay, so the format of the save does not change.
+7. A cord with a length compiles to one `TensileSpanDeclaration` of its own between the bodies of its two sockets: a complete route without guides, the same row as a rope. No span where both ends are on static bodies or on one part. Without a length: nothing, as today. `MachineWorld.RopeOf` is asked only for a connection that has a span.
+8. **The span declares whether it can be cut.** A cord's says no, and the worker refuses the cut with a reason of its own in `WorkshopRejection`; the page offers none. This adds a field to the compiled scene on the wire and nothing to the save. Signal and power never depend on a cord's length.
 
-No branch may ask for a part, and none for a kind outside the table that says which kinds carry a length (`ConnectionDomains.CarriesLength`).
+No branch may ask for a part, and none for a kind outside the table that says which kinds carry a length.
 
 ## Why a cord holds and does not pull out
 
@@ -73,6 +75,9 @@ Native, real page and real engine.
 - **L9** A cord between two fixed parts and a cord from a part to itself run with any length, with no fault and no force; power and signal arrive as without a length.
 - **L10** A machine and every lesson with cords and no set length give the same construction, and no tensile row more than before.
 - **L11** Save, load and Reset keep every length, and its absence.
+- **L12** A weight on a rope as short as fits is made heavier: the rope is measured again and is tight, in one Undo with the mass.
+- **L13** A rope between two anchors over a pulley, stored with the straight measure, loads, runs and is unchanged; after its pulley is moved it is as long as its way.
+- **L14** A cut of a cord that is sent past the page is refused with its own reason, and the machine goes on.
 
 In Chrome on the live site, with mouse and keyboard only: L1, L4, L5, and a loose power cord by picture.
 

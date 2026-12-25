@@ -110,7 +110,7 @@ Each case that a player can see is played on the live site with mouse and keyboa
 | Slice | What a player gains | Engine work |
 | :--- | :--- | :--- |
 | **a. [PLAY-TOOLS](../../../implementation-artifacts/spec-play-tools.md)** | A readable page; any two points in two clicks | None |
-| **b. [PLAY-STRANDS](../../../implementation-artifacts/spec-play-strands.md)** | One rope over many parts, knots, mistakes put right on the bench | A tie holds several ropes; a drawn leg names its connection |
+| **b. [PLAY-STRANDS](../../../implementation-artifacts/spec-play-strands.md)** | One rope over many parts, knots, mistakes put right on the bench | A tie holds several ropes |
 | **c. [PLAY-LENGTHS](../../../implementation-artifacts/spec-play-lengths.md)** | Pendulums, slack, leashes: first ropes, then cords | One measure of the way, shared over the legs; the rope's row for a cord |
 | **d. [PLAY-CHAIN](../../../implementation-artifacts/spec-play-chain.md)** | A chain that hangs | The material on a rope connection |
 | Then reasons, what is missing, help and keyboard | As in the [delivery table](../../../../docs/design/player-experience.md#delivery) | `SocketNeed` |

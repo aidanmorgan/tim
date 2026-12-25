@@ -26,21 +26,22 @@ This document says how a player connects parts, sees what is connected, changes 
 ### 1. The tools at the top
 
 1. One button with a picture, a word and its key stands at the top of the page for each kind of strand: Rope `1`, Power `2`, Signal `3`, Belt `4`. A kind gets its button when it is delivered; there is no button without a function. The buttons and their order come from the table of kinds.
-2. A puzzle that allows no connections shows no tools. A lesson shows a tool only when two sockets of that kind among its parts, on the bench and in its list, can fit together. The Free workshop shows all.
-3. A press on the button takes the tool, and a second press puts it away. `Escape` goes one step back each time: the strand in hand, the chosen strand, the tool. Choosing a part from the list, Run, Move, Turn, Settings and another lesson put it away too. During Run the tools are not shown.
+2. A puzzle that allows no connections shows no tools. A lesson shows a tool only when two sockets of that kind among its parts, on the bench and in its list, can fit together. A socket that a setting can switch on counts for this. The Free workshop shows all.
+3. A press on the button takes the tool, and a second press puts it away. Taking a tool lets go of the selected part and its panel. `Escape` goes one step back each time: the strand in hand, the chosen strand, the tool. Choosing a part from the list, Run and another lesson put it away too. During Run the tools are not shown.
 4. While a tool is taken, every point of its kind on every part shows at once, no part has to be chosen first. The strands of the kind stand out, and all other parts and strands fade. Parts cannot be dragged then.
-5. A mark stands on its socket and keeps one size at every zoom. A press within 24 layout units of its middle takes it. Marks that would stand closer than 48 units move apart, each with a thin line to its place. Where a part's marks find no room, one mark with their number stands on the part, and a press on it spreads them with their names.
+5. A mark stands on its socket and keeps one size at every zoom. A press within 24 layout units of its middle takes it. Marks that would stand closer than 48 units move apart, each with a thin line to its place. Where a mark would have to stand more than 96 units from its socket, one mark with the number of the part's points stands on the part instead, and a press on it spreads them with their names. A socket that a setting has switched off has no mark.
 6. The name "<part>: <point>" shows when the pointer rests on a mark; a part with one point of the kind shows the part's name alone. A part is chosen without a tool as today; then it shows its tools with words (Move, Turn, Settings, Remove, and Resize where it can be resized), no points. The rings and arrows appear only after the player chooses Turn or Move.
 
 <a id="drawing"></a>
 ### 2. Laying a strand
 
-1. Click the point where the strand begins, giving or taking, then the next point. Dragging from one to the other does the same. The game puts the giving end first when it makes the connection.
+1. Click the point where the strand begins, giving or taking, then the next point. The strand is in hand as soon as the button goes down, so dragging does the same: let go on a point or a part, it counts as a press there; let go within 10 units of where it began, on the empty bench or on the part it started from, it stays in hand. The game puts the giving end first when it makes the connection.
 2. While a strand is in hand it runs to the pointer. Points that fit stay lit, the others fade. The strand snaps to a lit point within 24 units. In a large machine the points are judged one after the other: one that is not judged yet is neither lit nor faded, and can still be chosen.
-3. A press on a part takes its point where only one fits. With more than one, the strand stays in hand and the part's fitting points show with their names. The game never chooses between two that fit. A press on a part with nothing that fits says why (rule 6) and keeps the strand in hand.
-4. A cord or a belt ends at its second point. The tool stays taken, so the next strand can begin at once.
-5. A press on empty bench puts the strand in hand away; without one it lets go of the chosen strand. The tool stays. The right mouse button and the wheel move the view at any time.
-6. Each finished strand is one step of Undo, and the status line says what Undo took back. Undo, Run and Remove first put the strand in hand away.
+3. A press on a part takes its point where only one fits. With more than one, the part's points show with their names and nothing is chosen: the game never chooses between two. A press on a part with none says why (rule 6). This is the same with nothing in hand, where every point of the kind that is switched on counts. A strand in hand stays in hand until it is connected.
+4. The part that a strand started from takes it back only at a lit point, never by a press on its body. A second press on the starting point changes nothing.
+5. A cord or a belt ends at its second point. The tool stays taken, so the next strand can begin at once.
+6. A press on empty bench puts the strand in hand away; without one it lets go of the chosen strand. The tool stays. The right mouse button and the wheel move the view at any time.
+7. Each finished strand is one step of Undo, and the status line says what Undo took back. Undo, Run and Remove first put the strand in hand away.
 
 <a id="ropes"></a>
 ### 3. A rope across several parts
@@ -49,7 +50,7 @@ This document says how a player connects parts, sees what is connected, changes 
 2. **At a tie the rope is tied and finished.** Two ends are then two clicks. If it went on by itself there, every such rope would need a third press to stop. With one knot both ways take four presses, with two knots this way takes six and the other five; most ropes have two ends.
 3. **A click on a knot goes on from it.** The next section begins there, so a double click on a tie ties the rope and goes on at once. This works for the knot just made and for any other. `Escape` or a press on empty bench then stops at the knot. Sections laid on from one another without a break are one step of Undo.
 4. **What it does.** Over a guide the rope slides: when one leg gets shorter another gets longer. At a knot it does not: each section pulls on the part by itself and has its own length. A tie holds any number of ropes. A guide holds one rope.
-5. A rope that is put away at a guide keeps the legs already laid, as one step of Undo. It is drawn dashed, holds nothing, and its open end counts as [missing](#missing) (`RopeTopology.Route.Complete` is false). A click on that end goes on from it.
+5. A rope that is put away at a guide keeps the legs already laid, as one step of Undo. Until it is put away or reaches a tie, its legs belong to the strand in hand and not yet to the machine. It is drawn dashed, holds nothing, and its open end counts as [missing](#missing) (`RopeTopology.Route.Complete` is false). A click on that end goes on from it.
 
 <a id="strands"></a>
 ### 4. Editing a strand
@@ -65,13 +66,14 @@ This document says how a player connects parts, sees what is connected, changes 
 <a id="length"></a>
 #### How long a strand is
 
-1. The chosen section shows its length in metres in a number row ([rule 10](#numbers)), in steps of 0.1 m. It is never shorter than the way between its two ends over its guides; there − is off. The longest is 200 m.
+1. The chosen section shows its length in metres in a number row ([rule 10](#numbers)), in steps of 0.1 m. It is never shorter than the way between its two ends over its guides; there − is off. A section is at most 200 m long, and each of its legs at least 0.05 m.
 2. **A rope is as short as fits** unless the player says otherwise. The button "As short as fits" is lit then and brings it back. A longer rope hangs loose by the difference, and holds only when it is pulled straight.
 3. **A cord has no set length** unless the player gives it one. Without one it follows its ends and never holds anything, as every cord does today. With one it obeys the same law as a rope: at its full length it holds the moving part back. It never pushes and never pulls out of its socket. It still collides with nothing. Where neither end can move, the length changes only how the cord looks, and the page then says "how it hangs", not that it holds.
-4. **When a part is moved in Build,** a rope that was as short as fits stays so. A set length stays as set, and the strand hangs more or less loose. Where the new way is longer than the set length, the strand gets exactly as long as the way, and the status line says so; the move is never refused for it. During a drag the picture shows it, and only the place where the part is put down counts.
+4. **When a socket moves in Build,** because its part is moved, turned, resized or set differently (a heavier Weight is larger), a rope that was as short as fits stays so. A set length stays as set, and the strand hangs more or less loose. Where the new way is longer than the set length, the strand gets exactly as long as the way, and the status line says so; the change is never refused for it. During a drag the picture shows it, and only the place where the part is put down counts.
 5. A new end, a part added or taken out, or a joined knot: a section as short as fits is measured again, a longer one keeps its length by the same rule. A tied section that is split gives each half its own way, and what hung loose goes to the half that was pulled.
 6. Pulling a chosen strand from its middle to an empty place makes it so long that it reaches the pointer. This is left out if the first trial shows that it gets in the way of adding a part.
 7. The save holds the length on the connection, as it does for a rope today. A belt has no length of its own.
+8. A saved rope is loaded with the length it has, also where that differs from the way as it is measured now. The rule applies to a section from its first change.
 
 <a id="press-order"></a>
 ### 5. What a press takes
@@ -167,7 +169,7 @@ What the engine and the package schema must supply:
 | :--- | :--- | :--- |
 | An answer to "this construction, minus these connections, plus these: does it fit, or which cause?", and the same for one socket against many | Rules 2.2, 2.3, 3, 4 and 6 | `PLAY-CONNECT-0` |
 | One value of a closed enum for each cause in rule 6, with the identities of what was refused and what is in the way | A refusal that does not say who is in the way cannot be shown at the finger. The values are in `WorkshopEditRejection`; the [table of causes](../../_bmad-output/implementation-artifacts/spec-play-connect-0.md#the-refusal) says which case gets which | 0 |
-| The connection of each drawn leg, by both sockets | Today the page finds a rope by its two parts, which fails when two ropes run between the same two | `PLAY-STRANDS` |
+| The connection of each drawn leg, by both sockets | Two ropes may run between the same two parts. `MachineWorld.RopeOf` of the rope lane gives it | `PLAY-STRANDS` |
 | A tie that holds any number of ropes, each section between two ties a route of its own | Rule 3.4. A general change of `RopeTopology`; the solver stays | `PLAY-STRANDS` |
 | The way between two ties, and a length shared over the legs of a section | Rule 4, "How long a strand is" | `PLAY-LENGTHS` |
 | The tensile row of a rope for a cord that has a set length | The same | `PLAY-LENGTHS` |

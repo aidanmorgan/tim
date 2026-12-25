@@ -29,7 +29,7 @@ The binding rules are [Player Experience](../../docs/design/player-experience.md
 - A page that fills the window, a larger parts list, words on Goal, Menu, Run and Undo.
 - Four tools, and any two points connected with a key or button and two clicks.
 
-Not in this slice: going on by itself over a pulley, knots, editing a strand ([PLAY-STRANDS](spec-play-strands.md)); lengths. Until PLAY-STRANDS each rope leg is laid by itself, as today, and "Disconnect" and "Cut rope" stay in the parts panel.
+Not in this slice: going on by itself over a pulley, knots, editing a strand ([PLAY-STRANDS](spec-play-strands.md)); lengths. Until PLAY-STRANDS each rope leg is laid by itself, as today, a strand takes no press, and "Disconnect" and "Cut rope" stay in the parts panel: put the tool away and choose the part.
 
 ## Engine work
 
@@ -37,15 +37,33 @@ None. `ConnectionAdmission` answers what fits: `Offers` for the points that ligh
 
 ## Decisions
 
-1. **The page.** Godot keeps its base size of 1440 × 900 and adds the black bars (`project.godot`, `[display]`; the default aspect keeps the shape). The window's own size takes its place. `ResizeInterface` scales by `max(1, min(w/1440, h/900))`. The camera keeps its height, so a wider window shows more to both sides. The opening view of every lesson must still show every part.
+1. **The page.** Godot keeps its base size of 1440 × 900 and adds the black bars (`project.godot`, `[display]`; the default aspect keeps the shape). The window's own size takes its place. All sizes are CSS pixels: w and h are the window's size divided by `DisplayServer.ScreenGetScale()`. `ResizeInterface` draws one unit as `max(1, min(w/1440, h/900))` CSS pixels, so the canvas is scaled by that times the screen's scale. The camera keeps its height, so a wider window shows more to both sides. The opening view of every lesson must still show every part.
+
+   The top row, in units from the left edge of a page W units wide, 48 high from y 10:
+
+   | | x | Width | At 1280 | At 1440 |
+   | :--- | :--- | :--- | :--- | :--- |
+   | Title | 16 | 206 | 16 to 222 | the same |
+   | Level picker | 236 | 240 | 236 to 476 | the same |
+   | Four tools | 492 | at most 560 | 492 to 1052 | the same |
+   | Goal | W − 204 | 88 | 1076 to 1164 | 1236 to 1324 |
+   | Menu | W − 108 | 92 | 1172 to 1264 | 1332 to 1424 |
+
+   A level name too long for the closed picker ends in "…", and is whole in its list. "SOLVED!" stands under the top row, in the middle of the bench. The panels of Goal and Menu stand at y 74 against the right edge; each is at most h − 90 high and scrolls inside. Goal and Menu close each other. The wheel zooms wherever no panel lies under the pointer; today it does so only from x 260 to 1000.
 2. **A tool is one value,** `WorkshopConnectionDomain?`, owned by one small class with the strand in hand. Not in `Workshop.cs`, `WorkshopGuidance.cs` or `WorkshopConnections.cs`, which must not grow. Buttons and marks both read `ConnectionKinds`; its words become Rope, Power, Signal and Belt, and its order the order of the keys.
-3. **Which tools a lesson shows** is worked out from `connections_allowed` and the declared sockets of its parts, on the bench and in the list: two sockets of the kind that the first part of the one rule lets fit. No new field.
-4. **Marks stand on their sockets.** `BenchPoints` was written for points around one selected part, with a list for a full page. Marks closer than 48 units still move apart by its placing. Its list, and `Follow` if nothing uses it, go. Where a part's marks find no room, one mark with their number stands on the part and spreads them.
-5. **A press** goes in the order of rule 5 through one function. Pressing a part with the tool taken asks `Drop`. Any press that connects goes through the waiting line of the number rows (`AskToBuild`), so it keeps its place among other presses.
+3. **Which tools a lesson shows** is worked out from `connections_allowed` and the declared sockets of its parts, on the bench and in the list: two sockets of the kind that the first part of the one rule lets fit. A socket that some value of a setting switches on counts (the Fan with "Its own power"). Marks show only what is switched on now; a press on a part whose sockets of the kind are all off gives the reason of `InactivePort`. No new field.
+4. **Marks stand on their sockets.** `BenchPoints` was written for points around one selected part, with a list for a full page. Marks closer than 48 units still move apart by its placing, at most 96 units from their socket: twice the least distance, so that four marks at one place still find room. Beyond that the part gets one mark with their number. Its list, and `Follow` if nothing uses it, go.
+5. **A press** is decided by `BenchPoints.Press` alone, with and without a tool: the nearest mark within 24 units, else the nearest middle of a part within 24, else the part under the pointer, else the bench. `Pick` in `ui/Workshop.cs`, which takes the nearest part within 65 pixels, goes. With a tool taken, a press on a part does this:
+   - Nothing in hand: its only point of the kind starts the strand; several show their names and nothing starts; none says why on the status line.
+   - A strand in hand: `Drop` decides. On the part it started from only a lit point takes it.
+
+   The strand is taken when the button goes down. Let go on a point or another part, it is a press there; let go within 10 units, on the empty bench or on the starting part, it stays in hand. Any press that connects goes through the waiting line of the number rows (`AskToBuild`), so it keeps its place among other presses.
 6. **What fits is judged in portions** of at most 8 ms a frame when a strand is taken in hand; if the machine changes meanwhile, the offers start again. A point not judged yet is neither lit nor faded, and a press on it asks `Drop`.
-7. **Keys** `1` to `4` do nothing while a number is typed, during Run, or for a tool that is not shown.
+7. **Keys** `1` to `4` are taken by their place on the keyboard, as the camera's keys are (`PhysicalKeycode`), so that a French keyboard needs no Shift. They do nothing while a number is typed, during Run, or for a tool that is not shown.
 8. The status line says what the tool expects, then what was connected: "Connected: Battery to Electric motor." The words on the page say "choose", as everywhere; the pictures say "click" and are not the wording.
 9. `BenchPointsTests` and `BenchDrawingTests` name rows of a contract that this one replaces. The rows that still hold are kept under T5 and T9, the others go with the code they test.
+10. **Taking a tool lets go of the selected part** and closes its panel.
+11. **Move, Turn and Resize** start unpressed and have their words. Pressing one shows its handles, pressing it again hides them. This slice does it and does not wait for the second part of [1a](spec-play-connect-1a.md).
 
 ## What goes
 
@@ -75,17 +93,19 @@ Tests that press the old buttons by their text, chiefly in `PalettePlacementTest
 
 Native, on the real page scene and the real engine, at 1280 × 720, 1366 × 650, 1440 × 900 and 1920 × 1080 where a size matters.
 
-- **T1** The page covers the whole window. Every part of every lesson is on the page at the opening view and under no panel. No name in the parts list is cut off, no text is smaller than 13 CSS pixels, and top row, list, Run and Undo do not overlap.
-- **T2** Free workshop shows four tools. A lesson without connections shows none. A lesson whose parts can only connect a signal shows Signal alone.
+- **T1** At a pixel ratio of 1, 1.5 and 2 the page covers the whole window and has the same layout. Every part of every lesson is on the page at the opening view and under no panel. No name in the parts list is cut off, no text is smaller than 13 CSS pixels, and top row, list, Run and Undo do not overlap. With Goal open and with Menu open the panel is inside the page, covers neither the top row nor Run, and its last row can be reached. The wheel zooms at the left and right of the bench and over no panel.
+- **T2** Free workshop shows four tools. A lesson without connections shows none. A lesson whose parts can only connect a signal shows Signal alone. A lesson with a battery and a Fan set to its own power shows Power; the Fan has no mark then, and a press on it gives the reason.
 - **T3** Taking a tool by button and by key shows every point of its kind on every part and none of another kind. The button, the key and `Escape` put it away. A digit typed into a number takes none.
 - **T4** Battery to motor, motor to conveyor, switch to lamp, weight to anchor: each by two clicks and by one drag, and each from the taking end with the same stored connection. Each is one Undo. The tool is still taken after it.
-- **T5** With a strand in hand every point that fits is lit and no other. A part with one fitting point takes a press on its body; the Set/Reset latch shows both and connects neither. A part with none says why and the strand stays.
+- **T5** With nothing in hand a press on a motor's body starts at its only point, one on the latch shows its names and starts nothing, and one on a ramp says why. With a strand in hand every point that fits is lit and no other. A part with one fitting point takes a press on its body; the Set/Reset latch shows both and connects neither. A part with none says why and the strand stays.
 - **T6** Empty bench puts away the strand and not the tool; the next press on empty bench changes nothing in the machine. `Escape` steps back once each time.
 - **T7** With a tool a drag on a part moves nothing. Control: without it the same drag moves the part. The right mouse button turns the view in both.
 - **T8** Undo, Run, Remove, Load and another lesson with a strand in hand put it away and do their work; a connection asked for during a save is made after it.
 - **T9** Two marks nearer than 48 units can each be pressed, for every delivered part beside every other at 34 units.
 - **T10** A selected part shows no rings, arrows or points until a tool is chosen.
 - **T11** The offers are stopped between two portions: a press on a point that is not judged connects if it fits and says why if not.
+- **T12** A strand is dragged from a Delay box and let go on its own body, 8 and 30 units from the start: it stays in hand and nothing is connected; let go on its lit Start point it connects. A second click on the starting point changes nothing.
+- **T13** Without a tool a press 40 units beside a part, on the empty bench, lets go of the selected part; one on the part's outline and one 20 units from the middle of a small ball select them.
 
 In Chrome on the live site, with mouse and keyboard only: T1 by picture at each size, T4 in the Free workshop, and each lesson with connections solved to its goal. In a machine of about 150 parts the strand shows within 100 ms of the press and no task is longer than 50 ms.
 
