@@ -128,6 +128,8 @@ public sealed class WorkshopSimulation : IWorkshopSimulation
         try { candidate.Validate(); }
         catch (ArgumentException) { return Reject(WorkshopRejection.InvalidConstruction); }
         catch (Exception error) when (error is WorkshopStorageException or OutOfMemoryException) { return Reject(WorkshopRejection.Capacity); }
+        // The cadence belongs to the session, and only ConfigureCadence changes it.
+        if (!candidate.Settings.SameCadence(Scene.Settings)) return Reject(WorkshopRejection.InvalidConstruction);
         if (Scene.Revision.Value == ulong.MaxValue ||
             candidate.Revision.Value != Scene.Revision.Value + 1)
             return Reject(WorkshopRejection.WrongRevision);

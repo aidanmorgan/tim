@@ -1094,15 +1094,6 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **owner and order:** the play-faults lane, its next slice, not before this slice's three open commits (pause rule, declared parts, box and ring) are in. The lane then first gives the coordinator its plan and what it would do differently.
 - **status:** built (`spec-engine-one-tick.md`), not yet published.
 
-### A Construct with another cadence is not refused in words (ENGINE-ONE-TICK blind review, 25 December 2026)
-
-- **source_spec:** `_bmad-output/implementation-artifacts/spec-engine-one-tick.md`.
-- **summary:** a Construct command sent straight to the client with a cadence other than the installed one ends as `Faulted` with `InvalidRead`, not as a typed refusal.
-- **evidence:** the blind reviewer's probe on `cdd04ada`. No player can send it: `MachineWorld.ReplaceConstruction` (`engine/MachineWorld.Gpu.cs`) keeps the session's cadence. It looks older than the slice; nobody ran it on main.
-- **what it needs:** the command is refused with its reason and the installed machine stays, with a test through the client.
-- **destination:** the next slice that changes Construct or adds a control for the cadence.
-- **status:** open.
-
 ### Does the page's memory keep growing from Run to Run? (ENGINE-ONE-TICK, 25 December 2026)
 
 - **source_spec:** `_bmad-output/implementation-artifacts/spec-engine-one-tick.md`.

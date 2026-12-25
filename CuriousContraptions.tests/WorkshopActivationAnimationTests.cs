@@ -640,6 +640,34 @@ public sealed class WorkshopActivationAnimationTests
         Assert.Equal(WorkshopSimulationPhase.Disposed, response.Phase);
     }
 
+    // Failure: a machine with another cadence than the session's is installed under the session's cadence revision -> its first read does
+    // not fit -> the session faults, instead of a refusal. A level's own Run length is no other cadence.
+    [Theory]
+    [InlineData(SimulationCadence.Hz60, 30f, false)]
+    [InlineData(SimulationCadence.Hz120, 30f, true)]
+    [InlineData(SimulationCadence.Hz120, 5f, true)]
+    public async Task AConstructWithAnotherCadenceIsRefusedAndTheSessionGoesOn(SimulationCadence cadence, float seconds, bool taken)
+    {
+        using var session = new NativeClient();
+        var settings = WorkshopCadenceSettings.Default();
+        await session.Construct(new(new(1), settings, new(PlacedParts.Battery(new(1), 0, 1, 0))));
+        var (installed, committed) = (session.InstalledScene, session.Committed);
+        var next = new WorkshopConstruction(new(installed.Revision.Value + 1),
+            settings with { Simulation = cadence, RunLength = new(seconds) }, new(PlacedParts.Battery(new(2), 2, 1, 0)));
+        var answer = (await session.Client.Execute(WorkshopCommandKind.Construct, next)).Response.Result;
+        Assert.Equal(taken ? new WorkshopCommandResult(WorkshopCommandOutcome.Applied, WorkshopRejection.None)
+            : new(WorkshopCommandOutcome.Rejected, WorkshopRejection.InvalidConstruction), answer);
+        Assert.Equal((WorkshopSimulationPhase.Building, WorkshopRejection.None), (session.SimulationPhase, session.SimulationFault));
+        if (!taken)
+        {
+            Assert.Same(installed, session.InstalledScene);
+            Assert.Equal((committed.Epoch, committed.Revision), (session.Committed.Epoch, session.Committed.Revision));
+            await session.Construct(next with { Settings = settings });
+        }
+        Assert.Equal(new GpuBodyId(2), Assert.Single(session.InstalledScene.Presentation.Select(track => track.Owner).Distinct()));
+        Assert.Equal(WorkshopCommandOutcome.Applied, (await session.Client.Execute(WorkshopCommandKind.Run)).Response.Result.Outcome);
+    }
+
     // A deterministic browser/worker boundary around the shared native integration harness.
     // The production client owns startup, clocks, schedule admission, animation leases and disposal.
     internal sealed class NativeClient : IWorkshopBrowserTransport, IDisposable
