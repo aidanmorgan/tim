@@ -1097,7 +1097,7 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 ### PAGE-MEMORY-GROWTH: the page's memory grows for as long as the game is open (ENGINE-ONE-TICK, 26 December 2026)
 
 - **source_spec:** `_bmad-output/implementation-artifacts/spec-engine-one-tick.md`.
-- **summary:** a page with 142 parts grows by 4 to 5 MB a minute and does not stop within 40 Runs. The published main does the same, so ENGINE-ONE-TICK neither brings nor worsens it. The cause is not found.
+- **summary:** a page with 142 parts grows by 4 to 5 MB a minute and does not stop within 40 Runs. The published main does the same, so ENGINE-ONE-TICK neither brings nor worsens it.
 - **evidence:** Chrome, compiled bundles, 142 standing parts, a Run of 25 s and a Reset of 5 s, 26 December 2026.
   - The page's process after Reset at Run 1, 20 and 40: main (`2715d877`) 1,164, 1,223 and 1,267 MB; `01a86358` 841, 936 and 1,006 MB. Over the second half that is 4.7 and 4.6 MB a minute.
   - **Not .NET:** after a forced full collection at Run 1, 5, 20 and 40 the live heap is 10.7, 10.2, 10.2 and 10.2 MB on the page, 5.3 MB in Simulation and 5.8 MB in Animation each time. It is as flat after 200 Runs of 3 s.
@@ -1106,8 +1106,9 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
   - The page's JavaScript heap grows by about 0.07 MB a Run in both. The graphics buffers do not grow.
   - In Runs of 3 s the growth followed the time and not the number of Runs. That points to something done in each frame.
 - **what it needs:** three pages of 20 minutes each, one that stands in Build, one in a Run without parts and one with 142 parts, and the used pages of the page's memory; then the engine's own memory counter beside them; then what each frame hands over between .NET and the engine (strings, arrays, callables, handles that are not freed).
+- **cause (found on 26 December 2026):** Godot steps its own, unused physics 120 times a second, and its build without threads never frees the task groups that each step opens.
 - **owner:** the ENGINE-ONE-TICK lane (agent `a02a9638971564291`), directly after its publication.
-- **status:** open. Deferred by the coordinator under the re-review exception (owner decision, 21 November 2026): confirmed after the third review pass, outside the repair diff, as old as main.
+- **status:** built (`spec-page-memory-growth.md`), not yet published. It was deferred by the coordinator under the re-review exception (owner decision, 21 November 2026): confirmed after the third review pass, outside the repair diff, as old as main.
 
 ### Screens above 165 Hz do not show quite even motion (ENGINE-ONE-TICK, 26 December 2026)
 

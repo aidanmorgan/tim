@@ -19,12 +19,17 @@ renderer/rendering_method.mobile="gl_compatibility"
 textures/default_filters/use_nearest_mipmap_filter=false
 environment/defaults/default_clear_color=Color(0.04, 0.06, 0.09, 1)
 anti_aliasing/quality/msaa_3d=2
+; No scene is large enough to be culled by several threads: the browser has none, and there every such frame would leak memory.
+limits/spatial_indexer/threaded_cull_minimum_instances=1000000000
 
 [gui]
 timers/tooltip_delay_sec=1.2
 
 [physics]
 common/physics_ticks_per_second=120
+; The game has its own physics, in a worker. Godot's would step an empty world, and in the browser every step would leak memory.
+2d/physics_engine="Dummy"
+3d/physics_engine="Dummy"
 
 
 [dotnet]
