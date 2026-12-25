@@ -45,7 +45,7 @@ public static partial class Program
     /// one stays. A tick leaves out the compiled scene, which only an installation carries.</summary>
     private static void ReserveTicks(WorkshopResponse endpoint)
     {
-        var room = (TickRingPreparation)ReserveTicks(Core.Codecs.Commands.EncodeResponse(endpoint with { Scene = null }).Length,
+        var room = (TickRingPreparation)ReserveTicks(Core.Codecs.Commands.TickRoom(endpoint),
             WorkshopTickRing.Depth(endpoint.Scene!.Settings.SimulationRate));
         if (!ClosedSet.IsDefined(room)) throw new ArgumentException("Undefined tick ring preparation result.");
         if (room == TickRingPreparation.StorageUnavailable) throw new WorkshopInstallationException(WorkshopRejection.Capacity);

@@ -825,7 +825,7 @@ public static partial class WorkshopWireFlatBuffers
         if (fb.GetMotionBytes() is not { } bytes)
             return tick.Value == 0 ? null
                 : throw new WireFaultException(WireFaultReason.MissingField, $"The committed read at tick {tick.Value} has no motion.");
-        return content == TickContent.Whole ? PhysicsMotionRead.Decode(bytes, bodies, tick) : PhysicsMotionRead.DecodeTimes(bytes, bodies, tick);
+        return PhysicsMotionRead.DecodeRecord(bytes, bodies, tick, content);
     }
 
     /// <summary>A memory measurement rides only on an applied acknowledgement (the memory query's), and is a valid measurement.</summary>

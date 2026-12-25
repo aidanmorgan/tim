@@ -211,6 +211,20 @@ public sealed class ShownTicksTests
         Assert.Throws<ArgumentException>(() => WorkshopWireFlatBuffers.EncodeResponse(states));
     }
 
+    /// <summary>The ring makes its room at the installation, when nothing has moved yet. Defect excluded: that room lacks the motion, so the
+    /// first tick of a Run replaces the ring.</summary>
+    [Fact]
+    public async Task TheRoomOfAnInstallationHoldsTheTicksOfItsRun()
+    {
+        using var session = await Swinging();
+        var room = RuntimeTestServices.Core.Codecs.Commands.TickRoom(session.LatestWorkerRead with { Scene = session.InstalledScene });
+        for (var tick = 0; tick < TicksPerSecond; tick++)
+        {
+            await session.AdvanceWithoutDelivery();
+            Assert.InRange(WorkshopWireFlatBuffers.EncodeResponse(session.LatestWorkerRead).Length, 1, room);
+        }
+    }
+
     /// <summary>A record whose times do not belong to its tick is refused with the same reason, whatever is wanted of it.</summary>
     [Theory]
     [InlineData(TickContent.Whole)]

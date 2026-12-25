@@ -278,7 +278,7 @@ public sealed class WorkshopWireTests
         for (var i = 0; i < Profile.Substeps; i++)
             BinaryPrimitives.WriteSingleLittleEndian(bytes.AsSpan(PhysicsMotionRead.HeaderBytes + i * PhysicsMotionRead.PieceBytes +
                 PhysicsMotionRead.AngularVelocityOffset + 4), 100f);
-        Assert.Throws<ArgumentException>(() => PhysicsMotionRead.Decode(bytes, read.Bodies, read.Tick));
+        Assert.Throws<ArgumentException>(() => PhysicsMotionRead.DecodeRecord(bytes, read.Bodies, read.Tick, TickContent.Whole));
     }
 
     [Theory]
@@ -294,8 +294,8 @@ public sealed class WorkshopWireTests
         var bytes = Described(read).Motion!.Bytes.ToArray();
         for (var i = 0; i < Profile.Substeps; i++)
             BinaryPrimitives.WriteSingleLittleEndian(bytes.AsSpan(PhysicsMotionRead.HeaderBytes + i * PhysicsMotionRead.PieceBytes + offset), value);
-        if (accepted) PhysicsMotionRead.Decode(bytes, read.Bodies, read.Tick);
-        else Assert.Throws<ArgumentException>(() => PhysicsMotionRead.Decode(bytes, read.Bodies, read.Tick));
+        if (accepted) PhysicsMotionRead.DecodeRecord(bytes, read.Bodies, read.Tick, TickContent.Whole);
+        else Assert.Throws<ArgumentException>(() => PhysicsMotionRead.DecodeRecord(bytes, read.Bodies, read.Tick, TickContent.Whole));
     }
 
 

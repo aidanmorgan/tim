@@ -27,11 +27,16 @@ public sealed class PhysicsMotionRead : IPhysicsMotionRead
     public const int RotationOffset = 40;
     public const int VelocityOffset = 56;
     public const int AngularVelocityOffset = 68;
-    /// <summary>The payload for a world with this many dynamic bodies (Story 9R.5b: no fixed body capacity).</summary>
+    /// <summary>The room for motion in a world with this many dynamic bodies, whatever its cadence (Story 9R.5b: no fixed body capacity).</summary>
     public static int ByteLength(int dynamicBodies)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(dynamicBodies);
-        var bytes = HeaderBytes + (long)dynamicBodies * PiecesPerBody * PieceBytes;
+        return RecordBytes((long)dynamicBodies * PiecesPerBody);
+    }
+    /// <summary>The motion of a tick with so many pieces.</summary>
+    public static int RecordBytes(long pieces)
+    {
+        var bytes = HeaderBytes + pieces * PieceBytes;
         return bytes <= Array.MaxLength ? (int)bytes
             : throw new WorkshopStorageException("Motion storage is not representable.");
     }
@@ -40,7 +45,7 @@ public sealed class PhysicsMotionRead : IPhysicsMotionRead
     private readonly GpuBodyId[] _bodyIds;
     private readonly MetreVector[] _localCentresOfMass;
     public ReadOnlySpan<byte> Bytes => _bytes;
-    public bool HasPaths => _bytes.Length == ByteLength(_bodyIds.Length);
+    public bool HasPaths => _bytes.Length == RecordBytes(Count);
     public int Count => checked((int)U32(_bytes, CountOffset));
     public uint Substeps => U32(_bytes, SubstepsOffset);
     public uint FirstOrdinal => U32(_bytes, FirstOrdinalOffset);
@@ -55,12 +60,28 @@ public sealed class PhysicsMotionRead : IPhysicsMotionRead
         { _bodyIds[i] = bodies[i].Body.Id; _localCentresOfMass[i] = bodies[i].LocalCentreOfMass; }
     }
 
-    public static PhysicsMotionRead Decode(ReadOnlySpan<byte> bytes, PhysicsBodyReadSet bodies, SimulationTick tick)
+    /// <summary>The motion in a committed world: the pieces that the tick used, out of the room for the finest cadence.</summary>
+    public static PhysicsMotionRead Decode(ReadOnlySpan<byte> room, PhysicsBodyReadSet bodies, SimulationTick tick)
     {
-        var motion = new PhysicsMotionRead(bytes, bodies, tick);
-        Validate(motion._bytes, bodies, tick);
-        return motion;
+        if (room.Length != ByteLength(bodies.Count)) throw new ArgumentException("Invalid motion payload width.");
+        var used = StatedBytes(room);
+        if (used > room.Length) throw new ArgumentException("Motion does not cover its owning commit.");
+        if (!Zero(room[(int)used..])) throw new ArgumentException("Motion has unused slots that are not empty.");
+        return DecodeRecord(room[..(int)used], bodies, tick, TickContent.Whole);
     }
+
+    /// <summary>The motion as a tick carries it: exactly its own pieces. A reader that wants no path gets the times alone; the pieces are
+    /// then neither kept nor checked, and no pose comes from them.</summary>
+    public static PhysicsMotionRead DecodeRecord(ReadOnlySpan<byte> bytes, PhysicsBodyReadSet bodies, SimulationTick tick, TickContent content)
+    {
+        ValidateTimes(bytes, bodies, tick);
+        if (content == TickContent.States) return new(bytes[..HeaderBytes], bodies, tick);
+        ValidatePieces(bytes, bodies);
+        return new(bytes, bodies, tick);
+    }
+
+    /// <summary>The length that the header states. Any number can stand there, so nothing is allocated by it.</summary>
+    private static long StatedBytes(ReadOnlySpan<byte> bytes) => HeaderBytes + (long)U32(bytes, CountOffset) * PieceBytes;
 
     /// <summary>Rebinds an already validated immutable payload without scanning its bytes again.</summary>
     public void ValidateBinding(PhysicsBodyReadSet bodies, SimulationTick tick)
@@ -73,16 +94,9 @@ public sealed class PhysicsMotionRead : IPhysicsMotionRead
                 throw new ArgumentException("Motion body identity or centre of mass changed.");
     }
 
-    /// <summary>The times of a tick, for a reader that wants no path. The pieces are neither kept nor checked, and no pose comes from them.</summary>
-    public static PhysicsMotionRead DecodeTimes(ReadOnlySpan<byte> bytes, PhysicsBodyReadSet bodies, SimulationTick tick)
-    {
-        ValidateTimes(bytes, bodies, tick);
-        return new(bytes[..HeaderBytes], bodies, tick);
-    }
-
     private static void ValidateTimes(ReadOnlySpan<byte> bytes, PhysicsBodyReadSet bodies, SimulationTick tick)
     {
-        if (bytes.Length != ByteLength(bodies.Count)) throw new ArgumentException("Invalid motion payload width.");
+        if (bytes.Length < HeaderBytes || bytes.Length != StatedBytes(bytes)) throw new ArgumentException("Invalid motion payload width.");
         if (tick.Value == 0)
         {
             if (!Zero(bytes[..HeaderBytes])) throw new ArgumentException("Admission has no preceding motion interval.");
@@ -96,12 +110,10 @@ public sealed class PhysicsMotionRead : IPhysicsMotionRead
             throw new ArgumentException("Motion does not cover its owning commit.");
     }
 
-    public static void Validate(ReadOnlySpan<byte> bytes, PhysicsBodyReadSet bodies, SimulationTick tick)
+    /// <summary>After the times: a tick that led nowhere has no piece.</summary>
+    private static void ValidatePieces(ReadOnlySpan<byte> bytes, PhysicsBodyReadSet bodies)
     {
-        ValidateTimes(bytes, bodies, tick);
         var count = U32(bytes, CountOffset);
-        if (!Zero(bytes[(HeaderBytes + checked((int)count) * PieceBytes)..])) throw new ArgumentException("Motion has unused slots that are not empty.");
-        if (tick.Value == 0) return;
         var steps = U32(bytes, SubstepsOffset);
         var first = U32(bytes, FirstOrdinalOffset); var last = U32(bytes, LastOrdinalOffset);
         var previous = new PhysicalTime(first);
