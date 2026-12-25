@@ -23,7 +23,7 @@ public sealed class DelayBoxElementDeclaration : ISignalElement, ISceneGeometryE
         Id: "delay",
         Category: ElementCategory.Control,
         DisplayName: "Delay",
-        Description: "Wait after an activation, then activate the output once. Select to set the duration. Reset rearms the timer.",
+        Description: "Wait after an activation, then activate the output once. Select to set the duration. Going back to building rearms the timer.",
         Color: new(0.84f, 0.61f, 0.28f, 1f),
         PaletteOrder: 6,
         IconPath: "res://elements/DelayBox/icon.svg",

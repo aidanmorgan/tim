@@ -219,7 +219,7 @@ public sealed partial class PalettePlacementTests
             client.HoldNextCompletion = true;
             client.Complete();
             client.Complete();
-            Assert.Equal((WorkshopSimulationPhase.Running, "Return to building first."), (scene.World.WorkshopPhase, Status(scene)));
+            Assert.Equal((WorkshopSimulationPhase.Running, "Press Back to building first."), (scene.World.WorkshopPhase, Status(scene)));
             Assert.Single(scene.World.Construction.Instances);
         }
         finally { Release(scene); }

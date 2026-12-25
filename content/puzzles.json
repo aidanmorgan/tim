@@ -3481,7 +3481,7 @@
       "title": "A little sidekick",
       "task": "Use the pinball bumper to bounce the orange ball into the receiver.",
       "hint": "Put the bumper just left of the falling ball to send it toward the receiver.",
-      "status": "Place the bumper just left of the falling ball. Run tests the rebound; Reset lets you retry.",
+      "status": "Place the bumper just left of the falling ball. Run tests the rebound; Back to building lets you try again.",
       "precision_status": "Receiver assistance updated. Placement remains manual."
     }
   },
@@ -7716,7 +7716,7 @@
     "title": "Wait for it",
     "subtitle": "23a / Delayed commands",
     "description": "Light the lamp only after the delay box finishes its countdown.",
-    "hint": "Connect switch → delay → lamp. A trigger starts the one-second countdown; further triggers are ignored until Reset.",
+    "hint": "Connect switch → delay → lamp. A trigger starts the one-second countdown; further triggers are ignored until you go back to building.",
     "inventory": [
       {
         "part": "delay",
@@ -8238,8 +8238,8 @@
       "order": 1,
       "title": "Wait for it",
       "task": "Light the lamp only after the delay box finishes its countdown.",
-      "hint": "Connect the switch to the delay, then the delay to the lamp. A trigger starts the one-second countdown; further triggers are ignored until Reset.",
-      "status": "Place the Delay. Connect the switch to it, and it to the lamp. Run tests the signal; Reset lets you retry.",
+      "hint": "Connect the switch to the delay, then the delay to the lamp. A trigger starts the one-second countdown; further triggers are ignored until you go back to building.",
+      "status": "Place the Delay. Connect the switch to it, and it to the lamp. Run tests the signal; Back to building lets you try again.",
       "precision_status": "Switch sensitivity updated. Delay placement remains manual."
     }
   },
@@ -9141,7 +9141,7 @@
       "title": "Through the looking tube",
       "task": "Catch the falling ball inside the clear pipe and guide it down to the basket.",
       "hint": "Tilt the tube downhill toward the basket. Its cream mouths are open; the clear walls keep the ball inside without adding speed.",
-      "status": "Tilt the pipe downhill toward the basket. Run tests the passage; Reset lets you retry.",
+      "status": "Tilt the pipe downhill toward the basket. Run tests the passage; Back to building lets you try again.",
       "precision_status": "Receiver assistance updated. Placement remains manual."
     }
   },

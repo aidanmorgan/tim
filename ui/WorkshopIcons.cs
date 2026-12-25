@@ -73,7 +73,7 @@ public static class WorkshopIcons
             "▶  Run machine" => ("Run", "play"),
             "■  Back to building" => ("Back to building", "square"),
             "↶  Build again" => ("Build again", "rotate-ccw"),
-            "↶ Reset" => ("Reset", "rotate-ccw"),
+            "↶ Reset" => ("Back to building", "square"),
             "↺ Undo" => ("Undo", "undo-2"),
             "↶ View" => ("View left", "rotate-ccw"),
             "View ↷" => ("View right", "rotate-cw"),

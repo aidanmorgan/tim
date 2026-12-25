@@ -324,6 +324,8 @@ public partial class Workshop : Node3D
         _picker.AddThemeColorOverride("font_color", Navy);
         _picker.AddThemeColorOverride("font_hover_color", Navy);
         _picker.AddThemeStyleboxOverride("normal", Style(new("#eee5cc")));
+        _picker.AddThemeColorOverride("font_disabled_color", Muted);
+        _picker.AddThemeStyleboxOverride("disabled", Style(new("#eee5cc"), new("#c5bca8")));
         _picker.ItemSelected += index => SelectModeFromPicker((int)index);
         _canvas.AddChild(_picker);
         _state = Text("BUILD MODE", 13, Mint);
@@ -400,6 +402,7 @@ public partial class Workshop : Node3D
         _statusBox.AddChild(_status);
         _canvas.AddChild(_statusBox);
         _success = Text("SOLVED!", 26, Mint); _success.Name = WorkshopUiControlBoundary.NodeName(WorkshopUiControl.Solved);
+        (_success.HorizontalAlignment, _success.VerticalAlignment) = (HorizontalAlignment.Center, VerticalAlignment.Center);
         _canvas.AddChild(_success);
         // Secondary actions live in one scrollable menu, closed by default.
         _optionsContents = new VBoxContainer();
@@ -410,7 +413,7 @@ public partial class Workshop : Node3D
         var files = new HBoxContainer();
         files.AddChild(Button("Save", Save));
         files.AddChild(Button("Load", LoadSave));
-        _reset = Button("↶ Reset", ResetRun);
+        _reset = WordButton("↶ Reset", ResetRun);
         files.AddChild(_reset);
         _optionsContents.AddChild(files);
         AddPlaybackControls(_optionsContents);
@@ -787,7 +790,7 @@ public partial class Workshop : Node3D
             WorkshopIcons.ApplyWithWord(_run, "■  Back to building");
             _state.Text = "MACHINE RUNNING";
             _precision.Editable = false; _friction.Disabled = true;
-            _status.Text = "Reset restores the starting arrangement.";
+            _status.Text = RunningWords;
             return true;
         }
         catch (Exception error) { refusal = WorkshopUiFailure.Report(error, Diagnostics); return false; }
@@ -874,9 +877,9 @@ public partial class Workshop : Node3D
         _status.Text = phase switch
         {
             WorkshopSimulationPhase.Paused => "Paused. Step advances one tick; Resume continues from here.",
-            WorkshopSimulationPhase.Completed => $"{World.Construction.Settings.RunLength.Seconds:0.##} s elapsed. Reset to build again.",
+            WorkshopSimulationPhase.Completed => $"{World.Construction.Settings.RunLength.Seconds:0.##} s elapsed. Press Back to building to change the machine.",
             WorkshopSimulationPhase.Faulted => WorkshopRejectionWords.Stopped(World.AuthorityFault),
-            _ => "Reset restores the starting arrangement."
+            _ => RunningWords
         };
     }
 
@@ -904,8 +907,8 @@ public partial class Workshop : Node3D
         if (transport == WorkshopTransportState.TimedOut)
         {
             ShowWaiting(transport, "OPERATION TIMED OUT", World.HasPendingCommand
-                ? "Reset requests Cancel for the original pending operation. Timeout does not imply rollback."
-                : "The GPU candidate is still pending. Reset requests recovery; reload the page if it cannot complete.");
+                ? "This takes longer than usual. Back to building in the Menu asks to cancel it, but it may still be carried out."
+                : "The machine is still being prepared. Press Back to building in the Menu, or reload the page if that does not help.");
             return;
         }
         if (transport == WorkshopTransportState.Backpressure)
@@ -927,7 +930,7 @@ public partial class Workshop : Node3D
     private void Save() => Ask(_ =>
     {
         _tools.LetGo();
-        if (!CanEdit) ShowBuildActionRefusal("Return to building before saving.");
+        if (!CanEdit) ShowBuildActionRefusal("Press Back to building before saving.");
         else if (World.WorkshopRead.Revision.Value == ulong.MaxValue) _status.Text = "The session cannot acknowledge another save.";
         else return StoreAsync();
         return Task.FromResult(true);
@@ -971,7 +974,7 @@ public partial class Workshop : Node3D
     private void LoadSave() => Ask(_ =>
     {
         _tools.LetGo();
-        if (!CanEdit) { ShowBuildActionRefusal("Return to building before loading."); return Task.FromResult(true); }
+        if (!CanEdit) { ShowBuildActionRefusal("Press Back to building before loading."); return Task.FromResult(true); }
         CancelPosePreview();
         return FetchAsync();
     });

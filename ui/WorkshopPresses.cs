@@ -24,7 +24,7 @@ public partial class Workshop
     }
 
     private readonly WaitingLine<Press> _line = new();
-    private const string ReturnToBuilding = "Return to building first.";
+    private const string ReturnToBuilding = "Press Back to building first.";
 
     /// <summary>Puts what the player asked for at the end of the line, behind the numbers that this press ends. After a refused number it is
     /// not asked for, because the machine is another one than the player has just seen.</summary>

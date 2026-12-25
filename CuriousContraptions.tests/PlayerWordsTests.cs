@@ -39,7 +39,7 @@ public sealed class PlayerWordsTests
     {
         var words = WorkshopRejectionWords.Of(new(WorkshopCommandOutcome.Rejected, WorkshopRejection.Capacity));
         Assert.Contains("Take some parts away", words, StringComparison.Ordinal);
-        Assert.DoesNotContain("Reset", words, StringComparison.Ordinal);
+        Assert.DoesNotContain("Back to building", words, StringComparison.Ordinal);
     }
 
     // Failure excluded: a player whose Reset was refused is told to take parts away, which a run does not allow.
@@ -67,7 +67,7 @@ public sealed class PlayerWordsTests
     public void AStoppedSimulationNamesTheWayOutThatWorks(WorkshopRejection fault, bool reset)
     {
         var words = WorkshopRejectionWords.Stopped(fault);
-        Assert.Equal(reset, words.Contains("Reset", StringComparison.Ordinal));
+        Assert.Equal(reset, words.Contains("Back to building", StringComparison.Ordinal));
         Assert.Equal(!reset, words.Contains("Reload", StringComparison.Ordinal));
         // Trying again and taking parts away are not possible until Reset.
         Assert.DoesNotContain("Try again", words, StringComparison.OrdinalIgnoreCase);

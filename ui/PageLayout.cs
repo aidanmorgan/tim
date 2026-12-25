@@ -27,7 +27,9 @@ internal readonly record struct PageLayout(Vector2 Page)
     public static Rect2 Title => new(Edge, RowTop, TitleRoom - Gap, RowHeight);
     public Rect2 Picker => new(ShowsTitle ? Edge + TitleRoom : Edge, RowTop, PickerWidth, RowHeight);
     public Vector2 Tools => new(Picker.End.X + Gap, RowTop);
-    public Rect2 Goal => new(Page.X - 204, RowTop, 88, RowHeight);
+    /// <summary>The sign of a solved lesson takes the place of the tools, which are away during a Run, so that it lies over no part.</summary>
+    public Rect2 Solved => new(Tools, new(Goal.Position.X - Gap - Tools.X, RowHeight));
+    public Rect2 Goal =>new(Page.X - 204, RowTop, 88, RowHeight);
     public Rect2 Menu => new(Page.X - 108, RowTop, 92, RowHeight);
     /// <summary>The parts list may take all of this height.</summary>
     public Rect2 Parts => new(Edge, UnderRow, PartsWidth, Page.Y - UnderRow - Edge);

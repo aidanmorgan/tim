@@ -1887,7 +1887,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             var fault = Assert.IsType<WorkshopFaultDiagnostic>(Assert.Single(scene.Diagnostics.Snapshot()));
             Assert.Equal(FaultSite.UiHandler, fault.Site);
             Assert.Contains("metres", fault.Detail, StringComparison.Ordinal);
-            Assert.Equal("Something went wrong, and it was logged. Try again, or press Reset.", VisibleStatus(scene));
+            Assert.Equal("Something went wrong, and it was logged. Try again.", VisibleStatus(scene));
 
             HoldRelease(PlacementAnswer.Rejected);
             client.Complete();
@@ -2270,7 +2270,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             Assert.Equal(FaultSite.UiHandler, diagnostic.Site);
             Assert.Equal(WorkshopFaultKind.Fault, diagnostic.Kind);
             Assert.Contains("worker disconnected", diagnostic.Detail, StringComparison.Ordinal);
-            Assert.Equal("Something went wrong, and it was logged. Press Reset.", Status(scene));
+            Assert.Equal("Something went wrong, and it was logged. Press Back to building.", Status(scene));
             Assert.Equal(art, (part.Transform, child.Transform, span.Transform));
             Assert.Empty(godot.Errors.Drain());
             Assert.Equal(accepted, scene.World.Construction);
@@ -3085,7 +3085,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             {
                 WorkshopRejection.InvalidConstruction => "This machine cannot be built like that, so nothing changed. Try another place or setting.",
                 WorkshopRejection.IdentityExhausted => "Something went wrong, and it was logged. Reload the page.",
-                _ => "Something went wrong, and it was logged. Press Reset."
+                _ => "Something went wrong, and it was logged. Press Back to building."
             };
             Assert.Equal(message, VisibleStatus(scene));
             Assert.Equal(stopped ? WorkshopSimulationPhase.Faulted : WorkshopSimulationPhase.Building, scene.World.WorkshopPhase);
@@ -4414,7 +4414,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             if (reason == WorkshopRejection.IdentityExhausted) AssertTerminalRecovery(scene, client);
             else
             {
-                Assert.Equal("Something went wrong, and it was logged. Press Reset.", VisibleStatus(scene));
+                Assert.Equal("Something went wrong, and it was logged. Press Back to building.", VisibleStatus(scene));
                 Assert.False(RunButton(scene).Disabled);
                 var reset = ActionButton(scene, "↶ Reset");
                 Assert.True(reset.IsVisibleInTree());
@@ -4466,7 +4466,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             var previous = scene.World.Construction;
             client.Answer = PlacementAnswer.Faulted;
             Action(scene, "Turn 90°");
-            Assert.Equal("Something went wrong, and it was logged. Press Reset.", VisibleStatus(scene));
+            Assert.Equal("Something went wrong, and it was logged. Press Back to building.", VisibleStatus(scene));
             Action(scene, "Menu");
             var reset = ActionButton(scene, "↶ Reset");
             Assert.True(reset.IsVisibleInTree());
@@ -4910,7 +4910,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             Assert.StartsWith(refused ? "This machine cannot be built like that, so nothing changed. Try another place or setting." : "Drag the part to slide it", Status(scene), StringComparison.Ordinal);
             Slow(() => Press("▶  Run machine"));
             Assert.Equal(refused ? WorkshopSimulationPhase.Building : WorkshopSimulationPhase.Running, scene.World.WorkshopPhase);
-            Assert.Equal(refused ? Refused : "Reset restores the starting arrangement.", Status(scene));
+            Assert.Equal(refused ? Refused : "Back to building restores the starting arrangement.", Status(scene));
             if (!refused)
             {
                 client.Answer = PlacementAnswer.Rejected;
@@ -4923,7 +4923,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             Assert.NotEqual(Refused, Status(scene));
             client.TransportState = WorkshopTransportState.Ready;
             scene._PhysicsProcess(0);
-            Assert.Equal(refused ? "Choose a part to place it, or a tool at the top to connect parts." : "Reset restores the starting arrangement.", Status(scene));
+            Assert.Equal(refused ? "Choose a part to place it, or a tool at the top to connect parts." : "Back to building restores the starting arrangement.", Status(scene));
             Assert.Empty(godot.Errors.Drain());
         }
         finally { Release(scene); }
@@ -5019,7 +5019,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
 
             client.NextFailure = new InvalidOperationException("internal cause");
             button.EmitSignal(Button.SignalName.Pressed);
-            Assert.Equal((WorkshopSimulationPhase.Faulted, "Something went wrong, and it was logged. Press Reset."),
+            Assert.Equal((WorkshopSimulationPhase.Faulted, "Something went wrong, and it was logged. Press Back to building."),
                 (scene.World.WorkshopPhase, VisibleStatus(scene)));
             var fault = Assert.IsType<WorkshopFaultDiagnostic>(scene.Diagnostics.Snapshot()[^1]);
             Assert.Contains("internal cause", fault.Detail, StringComparison.Ordinal);
@@ -5352,7 +5352,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             var diagnostic = Assert.IsType<WorkshopFaultDiagnostic>(Assert.Single(scene.Diagnostics.Snapshot()));
             Assert.Equal(fault ? WorkshopFaultKind.Fault : WorkshopFaultKind.Rejection, diagnostic.Kind);
             Assert.Contains(fault ? "atmosphere transport defect" : refused, diagnostic.Detail, StringComparison.Ordinal);
-            Assert.Equal(fault ? "Something went wrong, and it was logged. Press Reset." : refused, Status(scene));
+            Assert.Equal(fault ? "Something went wrong, and it was logged. Press Back to building." : refused, Status(scene));
             var commands = client.EditCount;
             Assert.Empty(Undo(scene));
             Assert.Equal(commands, client.EditCount);

@@ -73,6 +73,8 @@ public partial class Workshop
     /// <summary>What a player with nothing in hand can do here.</summary>
     private string RestingWords => _tools.Shown.IsEmpty ? "Choose a part to place it." : "Choose a part to place it, or a tool at the top to connect parts.";
 
+    private const string RunningWords = "Back to building restores the starting arrangement.";
+
     /// <summary>During Run nothing can be connected, and the tools are away.</summary>
     private void RefreshToolBar() => _toolBar.Show(_inRun ? [] : _tools.Shown, _tools.Taken, InBuild, Layout.ShowsKeys);
 }

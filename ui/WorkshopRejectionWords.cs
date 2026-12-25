@@ -7,7 +7,7 @@ namespace CuriousContraptions;
 internal static class WorkshopRejectionWords
 {
     /// <summary>The words of a defect. Its cause is in the diagnostics, never on the page.</summary>
-    public const string Defect = "Something went wrong, and it was logged. Try again, or press Reset.";
+    public const string Defect = "Something went wrong, and it was logged. Try again.";
 
     public const string StillWorking = "The last change is still being worked on. Choose again in a moment.";
     public const string ChangedMeanwhile = "The machine changed in the meantime. Try again.";
@@ -20,14 +20,14 @@ internal static class WorkshopRejectionWords
     private static string Of(WorkshopRejection reason) => reason switch
     {
         WorkshopRejection.Busy => StillWorking,
-        WorkshopRejection.WrongPhase => "That is not possible at this moment. Start, pause or reset the machine first.",
+        WorkshopRejection.WrongPhase => "That is not possible at this moment. Run or pause the machine, or press Back to building first.",
         WorkshopRejection.WrongRevision or WorkshopRejection.StaleGeneration or WorkshopRejection.AlreadyCommitted => ChangedMeanwhile,
         WorkshopRejection.Cancelled => "Cancelled. Nothing changed.",
         WorkshopRejection.UnknownRopeSpan => "That rope is no longer there.",
         WorkshopRejection.RopeAlreadyCut => "This rope is already cut.",
         WorkshopRejection.RunControlOutOfRange => OutsideRange,
         WorkshopRejection.UnknownRunControl or WorkshopRejection.ForeignRunControl or WorkshopRejection.RunControlKindMismatch =>
-            "This cannot be changed while the machine runs. Press Reset first.",
+            "This cannot be changed while the machine runs. Press Back to building first.",
         WorkshopRejection.InvalidConstruction or WorkshopRejection.GpuAdmission =>
             "This machine cannot be built like that, so nothing changed. Try another place or setting.",
         WorkshopRejection.Capacity => "This machine is too large for this device. Take some parts away.",
@@ -43,13 +43,13 @@ internal static class WorkshopRejectionWords
     public static string Stopped(WorkshopRejection fault) => fault switch
     {
         WorkshopRejection.IdentityExhausted => Of(fault),
-        WorkshopRejection.Capacity => "This device could not keep up with the machine. Press Reset.",
-        _ => "Something went wrong, and it was logged. Press Reset."
+        WorkshopRejection.Capacity => "This device could not keep up with the machine. Press Back to building.",
+        _ => "Something went wrong, and it was logged. Press Back to building."
     };
 
     /// <summary>The words of a refused Reset. The run goes on, so no part can be taken away to make room.</summary>
     public static string OfReset(WorkshopCommandResult result) => result.Reason == WorkshopRejection.Capacity
-        ? "This device has no memory free to reset the machine. Try again, or reload the page. Reloading loses changes since your last save."
+        ? "This device has no memory free to go back to building. Try again, or reload the page. Reloading loses changes since your last save."
         : Of(result);
 
     /// <summary>The words that answer Cancel.A request that was answered already may have been carried out or refused; its own answer

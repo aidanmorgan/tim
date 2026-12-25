@@ -49,8 +49,7 @@ public partial class Workshop
         FitSide(_objectivePanel, _goalScroll, layout.SidePanel(GoalWidth));
         FitSide(_optionsPanel, _menuScroll, layout.SidePanel(MenuWidth));
         FitStatus(layout);
-        _success.ResetSize();
-        _success.Position = new(layout.Bench.GetCenter().X - _success.Size.X / 2, layout.Bench.Position.Y);
+        Stand(_success, layout.Solved);
     }
 
     /// <summary>The list and the settings of the part share the height. Each scrolls when it does not fit.</summary>

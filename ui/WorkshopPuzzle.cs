@@ -49,7 +49,7 @@ public partial class Workshop
         _picker.Select(CurrentPuzzleIndex);
         _inventory = authored ? WorkshopInventoryPolicy.Authored(World.Construction.Puzzle) : World.Registry.Free;
         _title.Text = presentation?.Title ?? FreeWorkshopTitle;
-        _task.Text = presentation?.Task ?? "Place parts and connect them. Run tries the machine; Reset restores its starting arrangement.";
+        _task.Text = presentation?.Task ?? "Place parts and connect them. Run tries the machine; Back to building restores its starting arrangement.";
         _hint.Visible = false; _task.Visible = _hintButton.Visible = authored;
         _optionsPanel.Visible = _objectivePanel.Visible = false;
         OfferTools();

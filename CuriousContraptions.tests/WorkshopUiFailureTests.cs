@@ -99,7 +99,7 @@ public sealed class WorkshopUiFailureTests
         Assert.NotNull(error);
         var (status, diagnostic) = Report(error);
         // The player reads what to do; the exception is in the diagnostics only.
-        Assert.Equal("Something went wrong, and it was logged. Try again, or press Reset.", status);
+        Assert.Equal("Something went wrong, and it was logged. Try again.", status);
         Assert.Equal(WorkshopFaultKind.Fault, diagnostic.Kind);
         Assert.Equal(FaultSite.UiHandler, diagnostic.Site);
         Assert.Equal(error.GetType().FullName, diagnostic.ExceptionType);
