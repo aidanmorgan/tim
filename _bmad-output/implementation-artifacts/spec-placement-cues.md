@@ -36,6 +36,8 @@ Points 1 to 4 are shown only: where a click or a drag puts a part does not chang
 | A click on the sky says what to do and the part stays in hand | test on the shown text |
 | The first domino wins within 0.2 m either side of its answer, if point 5 applies | test in `LaunchLessonSolveTests` |
 | Tab from the menu button comes to the parts list and Enter takes a part | test through key input, and Chrome |
+| After an Undo with a part in hand, the parts panel still names that part (first item, `deferred-work.md`) | test on the shown name |
+| A row of the parts list pressed and held while the answer to a change arrives still gives its part | Chrome |
 | Both lessons are solved in the angled view alone, at 1366 by 650, without the answer | Chrome, by hand, by someone who has not seen the answers |
 
 ## 5. Not in this package

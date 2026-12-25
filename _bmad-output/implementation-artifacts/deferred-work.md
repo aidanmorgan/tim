@@ -1256,7 +1256,8 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **source_spec:** `_bmad-output/implementation-artifacts/spec-parts-list.md`.
 - **summary:** Tab and the arrow keys stay within the panel that has the focus. From the menu button they never come to the parts list, so without a pointer no part can be taken from it.
 - **evidence:** Chrome, 26 December 2026, page of `c2dc6485`: after a click on a button in the parts panel, Tab goes through the list and Enter takes a part; from the menu button Tab does not leave the bar. It was so on main (`2715d877`) before this branch.
-- **destination:** the package of `spec-placement-cues.md`, built there; the coordinator's decision of 26 December 2026.
+- **decision:** deferred by the coordinator on 26 December 2026 under Re-review scope (owner decision, 21 November 2026).
+- **owner and destination:** the implementer of lane bumper-shape, in the package of `spec-placement-cues.md`.
 - **status:** open.
 
 ### Several places write the building sentence of the status line themselves (review of `f594ffa6`, 26 December 2026)
@@ -1264,6 +1265,16 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **source_spec:** `_bmad-output/implementation-artifacts/spec-lesson-goal-hotfix.md` section 9.
 - **summary:** `Workshop.BuildStatus` says what fits the moment: a part in hand, a connection begun, a part chosen, or nothing. Only an accepted change that ends an old refusal uses it. Choosing a part, putting one down, Escape (`CancelTool`), going back to building (`SetBuildUi`), beginning a connection, a drag of the gizmo and the phases of a Run each write their own sentence. Each fits its moment today, but a new sentence has to be kept right in several places.
 - **what it needs:** the places that mean "what can be done now" use `BuildStatus`; news of a Run and of a drag stays where it is.
-- **also:** after an Undo with a part in hand, the name above the X button of the parts panel is empty, because Undo clears the chosen part's name. The part stays in hand and the next click puts it down.
-- **destination:** the package of `spec-placement-cues.md`.
+- **decision:** deferred by the coordinator on 26 December 2026 under Re-review scope (owner decision, 21 November 2026).
+- **owner and destination:** the implementer of lane bumper-shape, in the package of `spec-placement-cues.md`.
+- **status:** open.
+
+### The name of the part in hand is empty after an Undo (bumper-shape, 26 December 2026)
+
+- **source_spec:** `_bmad-output/implementation-artifacts/spec-lesson-goal-hotfix.md` section 10.
+- **summary:** after an Undo with a part in hand, the name above the X button of the parts panel is empty. The part stays in hand, the status line says "Click to place" and the next click puts it down.
+- **evidence:** Chrome, page of `c2dc6485`. Same cause on main `d3211df5`, by reading: `UndoAsync` calls `Select(null)`, which empties the name, and nothing writes it again.
+- **decision:** deferred by the coordinator on 26 December 2026 under Re-review scope (owner decision, 21 November 2026): a new finding after the third pass, outside the last repair and what it directly affects, that breaks no hard rule, no required-now criterion and no gameplay.
+- **wording of the rule:** the last sentence of Re-review scope in `_bmad/custom/bmad-loop-protocol.md` lets only "a quality improvement to code or tests" wait, which is narrower than the review repair policy in `AGENTS.md`. The coordinator follows `AGENTS.md`, confirmed the decision knowing this, and reports that the owner has been told.
+- **owner and destination:** the implementer of lane bumper-shape, in the package of `spec-placement-cues.md`, its first item.
 - **status:** open.

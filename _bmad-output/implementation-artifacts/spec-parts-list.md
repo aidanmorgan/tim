@@ -8,6 +8,14 @@ context:
   - '{project-root}/docs/testing-guidance.md'
   - '{project-root}/docs/design/visual-and-ux-design.md'
   - '{project-root}/docs/design/worker-transport-and-lifecycle.md'
+deferred:
+  - summary: >-
+      TAB-TO-PARTS-LIST: Tab does not lead from the menu button to the parts list.
+    evidence: |-
+      Seen in Chrome on the page of c2dc6485, and so on main 2715d877 before this branch. Deferred by the coordinator under Re-review scope. Destination: the package of spec-placement-cues.md.
+    location: >-
+      _bmad-output/implementation-artifacts/deferred-work.md
+    severity: low
 ---
 
 # The parts list keeps its rows
@@ -52,3 +60,12 @@ context:
 **Left.** The gaps of 100 to 150 ms at 4x: the worker's schedule is decoded, encoded again and compared, all parts are placed, and the first pictures are drawn. The grey row is Godot's own look for a disabled button, and its text moves by two pixels; it was so before.
 
 **Out of scope.** The numbers on the loading screen and a file that is sometimes downloaded twice: the next slice.
+
+## Review Triage Log
+Only the point left open in the last pass stands here.
+
+| Pass | Finding | Reason | Evidence | Destination |
+| --- | --- | --- | --- | --- |
+| `c2dc6485`, all four reviewers Pass | `[low]` `[defer]` Tab does not lead from the menu button to the parts list | outside the last repair and what it directly affects; as old as main | Chrome, page of `c2dc6485`; so on main `2715d877` | `spec-placement-cues.md` |
+
+The coordinator decided this on 26 December 2026 under Re-review scope (owner decision, 21 November 2026). Details in `deferred-work.md`.
