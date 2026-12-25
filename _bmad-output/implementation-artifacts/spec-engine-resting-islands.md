@@ -1,0 +1,145 @@
+---
+title: 'Parts at rest cost no contact work, and pairs of neighbours last (ENGINE-RESTING-ISLANDS)'
+type: 'performance'
+created: '2026-12-25'
+status: 'ready-for-dev'
+baseline_revision: 'b642663e'
+context:
+  - '{project-root}/docs/testing-guidance.md'
+  - '{project-root}/_bmad/custom/element-free-engine-design.md'
+  - '{project-root}/_bmad/custom/element-free-engine-review.md'
+  - '{project-root}/docs/design/physics-core-and-soa.md'
+  - '{project-root}/docs/design/architecture-and-isolation.md'
+---
+
+# Engine: resting islands
+
+**Aim.** Complex machines run without slowdowns. A machine of 131 powered parts, 69 of its 79 moving bodies asleep, still searches the contacts of every sleeper four times a tick. After this slice a part at rest costs no contact search, no contact rows and no solve, and two neighbouring colliders are found once instead of four times a tick.
+
+**Baseline.** Branch `engine-speed-1` at `b642663e`. The slice merges main once, when ENGINE-SPEED-1 is published.
+
+**Design authority.** [Physics Core](../../docs/design/physics-core-and-soa.md) §4, §5.1 [life of a pair](../../docs/design/physics-core-and-soa.md#pair-life), §5.3 [rest rule](../../docs/design/physics-core-and-soa.md#rest-rule) and [life of an island](../../docs/design/physics-core-and-soa.md#island-life), §7, and [§5.8](../../docs/design/physics-core-and-soa.md#box2d-programme) for the programme. That text is part of this slice's diff.
+
+## INVEST card
+
+- **Independent.** Needs only ENGINE-SPEED-1's sorts and layout. It touches no wire schema except the body's sleep lanes.
+- **Negotiable.** Class and file names, list layouts. Not negotiable: the substep order, the invariants and the rest rule.
+- **Valuable.** Native medians per tick at `b642663e`, five repeats in turns, machine load 13 to 21:
+
+| Machine | Today | A and B | A, B and C |
+| --- | --- | --- | --- |
+| 131 parts, seconds 2 to 4 | 4.02 ms | 3.06 | 3.00 |
+| 131 parts at rest | 2.61 | 0.63 | 0.61 |
+| 142 parts, seconds 2 to 4 | 2.28 | 0.29 | 0.27 |
+| 142 parts at rest | 2.23 | 0.29 | 0.27 |
+| 40 balls at rest | 3.58 | 3.49 | 0.094 |
+
+  It gives nothing to parts in motion: 12 running drives (1.18 ms) and 120 falling balls stay as they are.
+- **Estimable, small.** Three commits in one publication: A pairs, B stored islands, C rest rule. A and B change no result. C changes when things come to rest. If C is refused in review, A and B stand alone.
+- **Testable.** The rows below.
+
+## A. Lasting pairs (`SpatialIndex.cs`)
+
+State: `_pairs`, a sorted list of packed keys (lower slot, higher slot); `_moved`, the slots inserted into the dynamic tree since the last search, each once.
+
+1. Every insertion into the dynamic tree records its slot in `_moved`. A change of either tree's membership or of a static box records every slot.
+2. The pair step first removes every pair that names a moved slot. Then each moved slot asks both trees with its fat box and adds a pair with every collider of another body, unless both are static. Two moved slots find each other twice; the lower slot keeps the pair. Then the list is sorted.
+3. Each substep reads the list in order and applies today's definition unchanged: `T ± m` overlap, both enabled, not jointed. Those three are read each time, so they need no invalidation.
+
+**Invariant.** `T ± m` lies inside the fat box of every collider in a tree, so the list holds every candidate pair. **Discarded tick:** nothing to undo.
+
+**Legacy to delete:** the query per collider in `Pairs` with its `_pairKeys`.
+
+## B. Stored islands (new `RestingIslands.cs`, `WorkshopPhysicsEngine.Resting.cs`)
+
+**What one holds.** Its bodies, with the pose and mass of each; its contact points in canonical order, with their impulses; its contact rows' warm states and `Coulomb` blocks by warm key; and which of its points an observer reads. It does not hold body records, or joint, drive, span or capture rows, sensors, stores or thermal state: those stay in the working tables, because a change in them wakes the island.
+
+**When a component is stored.** At the end of a substep, after the L8 commit, when every body of it is asleep with `SleepSubsteps >= 1`. Not while a point of it lies on a collider that can change its shape on a static body (one in the dynamic tree whose body is static).
+
+**Substep order.**
+
+1. Loads, sources, shape and mass changes run as today and write wake requests.
+2. Before the pair search, an island named by a wake request returns its warm states and is released without its points. Its contacts are searched anew this substep.
+3. Sync, pairs, narrowphase and rows skip what is stored. A stored collider keeps its box and its reaches. A pair with one awake side is searched.
+4. The partition joins all bodies of each stored island first, then reads the rows.
+5. `IslandSleep.Settle` decides as today, from bodies and non-contact rows.
+6. A stored island that is now awake returns: its warm states, then copies of its points, then their rows with block numbers that continue. The row table is sorted once afterwards.
+7. Islands, warm start and solve follow. `Partition` therefore moves to the top of `SubstepPasses.Push`, before the arrays per row are sized.
+
+A belt that starts under a sleeper needs no rule of its own. A driven surface's source is always a hinge and its friction row names the hinge's bodies, so the drum is in the same component; its drive row stays in the table and wakes the island. Step 4 must join all bodies for this, the drum included.
+
+**Three holes of the prototype, each a task:**
+
+- [ ] **Order of the contacts observers read.** The prototype appends a returned island's points and the observed ones at the end of the list. Sort the list in the canonical pair order (`min`, `max` collider handle, `FeatureId`) after both are added.
+- [ ] **Copy on return.** `CommitPoints` writes to a point. The prototype gives back the stored points themselves, so a discarded tick would find them altered. Return copies.
+- [ ] **`WakeAround` sees every neighbour.** The prototype shows it only the observed points of a stored island. It reads the points of the stored islands too.
+
+Two more differences from the prototype: a changed static geometry releases every stored island, and the island objects are reused from a free list, since storing and returning must not allocate in a steady state.
+
+**Readers of contact points** that must get the observed ones: `DispatchContactRows` (triggers, loads, integrity, touches), `ServoCommands.Observe`, a prismatic joint's `MovingContact`, `SimPrismaticRetention.Commit`, `WakeAround`.
+
+**Lifecycle.**
+
+- *Discarded tick:* a stored island is never altered. `KeepCarriedState` keeps the list of references, `DiscardCarriedState` puts it back. At the start of a tick an island whose bodies are not all asleep at the stored pose and mass is released.
+- *Reset and a new Run:* admission makes a new engine, which has none.
+- *The page:* no change. Sleepers keep pose, zero velocity and sleep phase in the world record, written every tick. The diagnostics count of contacts counts worked contacts; its description says so.
+- *Limits:* none on bodies or islands. Lists grow by doubling.
+- *Ownership:* one thread owns all of it. No locks, no workers.
+
+**Legacy to delete:** the narrowphase, row assembly, sort and warm lookup of sleeping components, and the code in the passes that carries the impulses of sleeping contact rows from substep to substep where nothing else needs it (joint rows of a sleeper still do).
+
+## C. Rest rule (`Rows/IslandSleep.cs`)
+
+The [rest rule](../../docs/design/physics-core-and-soa.md#rest-rule) replaces the growth of speed. Each body has its own window of 240 substeps. State: `Σv·h` and `Σω·h` of the Push velocities, both sums at the half, and the verdict. They replace `MidSpeed` and `MidSpin` in the body's sleep lanes of the world record, so commit and discard need nothing more. This is 40 to 48 bytes a body, about 3 kB a tick at 131 parts. Every non-finite sum refuses the world, as the lanes do today. The prototype keeps the sums in a dictionary; do not take that over.
+
+**Legacy to delete:** `MidSpeed`, `MidSpin`, `QuietGrowth`, their ABI lanes, validation and wire test cases.
+
+### Two questions settled
+
+**Push after the verdict.** Windows are not in step, so a body's verdict can be up to 0.5 s old when the last body of its island becomes quiet.
+
+- *A load on the body itself* (weight, jet, delivery, wake request, changed row): its window restarts at once. This is today's behaviour.
+- *A push through a contact:* the pusher is in the same island. If a load, delivery or row began its push, its own window restarted, and the island cannot sleep for the next 0.5 s. If it arrived moving, it has no quiet window. It becomes quiet only after a whole window of less than 0.2 mm without acceleration, and the body it pushes moves with it.
+- *Motion that begins by itself* under constant loads, such as a stack that starts to lean: a verdict ends as soon as the running window has moved the body 0.2 mm. So sleep can stop such a motion only within its first 0.2 mm, a tenth of what the envelope's Creep row allows in a minute.
+
+One window clock for all bodies was tried, so that no verdict could be old. It kept 40 balls awake that otherwise sleep and broke two tests that fix when a body falls asleep. It is not used.
+
+**60 m from the origin.** The verdict sums velocities and does not depend on the place. The pose is stepped in world `f32`: at 60 m one step is 3.8 µm, so a body slower than 0.92 mm/s stays where it is while it is awake and keeps its speed; at 5 m the same holds below 0.11 mm/s. That is today's behaviour and this slice does not change it. What is required at 60 m: a pushed body stays awake and its speed grows, and once it is faster than 1 mm/s it moves. No test asks for movement below that speed.
+
+## Acceptance
+
+Float rules: the [float comparison and effort rules](../../docs/testing-guidance.md#float-comparison-and-effort-rules) apply. Each row is one scenario through `LawScene`, `PlayRun` or the integration harness; expected values come from the scene's physics, never from production constants. Sleep is read from `BodySleepPhase`. Rows E1 to E4 come first: write them before the change, and stop and report if one cannot pass.
+
+| Row | Scenario | Expected | Control, and the failure excluded |
+| --- | --- | --- | --- |
+| E1 | A ball falls on a sleeping tower of 8 boxes | Every box is awake on the committed tick of the touch; the tower stands; all sleep again within the 10 s stall guard | No ball: stays asleep. Excludes a stored tower that acts as a fixed body, or returns without its warm states and jumps |
+| E2 | The span that holds a shelf under a sleeping stack is cut | The stack wakes and falls by at least half the free height | Not cut: stays asleep. Excludes a stack left hanging |
+| E3a | A free 1 kg body under 1e-3 m/s² for 4 s, near the origin and at 60 m (or the farthest place admission allows) | Never asleep; speed 4 mm/s ± 10 %; it has moved more than 4 mm of the ideal 8 mm in both places | Without the load it sleeps and does not move. Excludes a push frozen by sleep. The bound of half leaves room for the slow first second at 60 m |
+| E3b | A box slides at 0.008 m/s without friction on a resting box for 10 s | It never sleeps and travels 0.08 m ± 10 % | A free box at 0.0002 m/s (0.1 mm a window) sleeps. Replaces the 0.008 case of `ASlideAboveTheSleepSpeedStaysAwakeAndOneBelowItSleeps`; the 0.012 case stays |
+| E3c | Two free bodies touch; both are quiet; a jet then starts on one of them, away from the instant at which the other became quiet, and pushes both at 1e-3 m/s² | Neither sleeps, and both have moved more than half of the ideal distance after 4 s | The jet stays off: both sleep. Excludes a push through a contact stopped by an old verdict |
+| E4 | A stored pile is woken in a tick that is discarded, and the Run goes on (`LawWorld.Step`, `discard`) | It ends in the poses of a Run in which nothing was discarded, within 0.1 mm, asleep | Excludes stored points altered by the discarded tick |
+| R5 | A winch starts to pull a sleeping box by a rope | The box wakes and moves with the rope | The winch stays off: asleep. Excludes a new pull that a stored island never sees |
+| R6 | A sleeper lies on a gas shape of a static body, which deflates | The sleeper follows its top with a gap of at most 1 mm | No outflow: asleep, unmoved. Excludes an island stored on a shape that changes |
+| R7 | A load plate under a box that sleeps, then a second box is laid on it | The reading is steady through the sleep and the storing, and rises by the second box's weight ± 5 % | Excludes a stored island whose points no observer reads |
+| R8 | A ball rolls between two sleeping stacks and touches both | Both wake at their own touch, not before; all come to rest and sleep | Excludes stored islands that merge or wake wrongly |
+| R9 | Two stacks far apart fall asleep in either order, then each is struck | The outcome of each stack is the same in both orders | Excludes results that depend on the order of storing |
+| R10 | Pairs, at `SpatialIndex` (test interface): moving, resting, disabled and jointed colliders, a body that leaves and comes back, a static box that changes | On every step the pairs are those of the definition tested over all colliders, in the same order | Excludes a missed neighbour, which falls through its support |
+| R11 | Architecture guard: a machine all asleep | The diagnostics read of a tick shows no searched pair, no contact row and no solve, while its load and touch sensors still report | An awake one shows more than none. Work itself has no other observable |
+
+**Existing tests that must pass unchanged** (`IslandSleepTests`): drive target (:77), supply opens (:106), belt starts under a sleeper (:170), jet starts (:204), slow belt (:237), rolled ball topples a sleeping stack (:359), deflating gas body (:438), sensor load of a sleeper (:487), occupancy (:519), load thresholds (:567), retention released (:600), struck box (:710), cut span (:786), acceleration just under and just over the bound (:820); with `IslandSleepContactRowTests`, `IslandSleepLifecycleTests`, `IslandSleepWakeRuleTests` and `SpatialQueryTests`.
+
+**What would prove the slice wrong:** with A and B in and C out, a pose of any test machine that differs from `b642663e` beyond the tests' own tolerances. The prototype showed none on 11 machines.
+
+**Verification.** Affected groups per commit, then the full local round once, since this is the shared engine. Chrome with the machines of 131 and 142 parts before any speed is promised to the user.
+
+## Prototype
+
+Worktree `lane-engine-speed`, uncommitted, never to be merged. 2,012 tests of the affected groups ran on it with all three parts, before the rule that a running window ends a verdict was added: 2 failures, one from its own throwaway names and one the 0.008 case that E3b replaces. With that rule added, three of the five groups ran again (884 tests): only the 0.008 case fails, and the 40 balls, the tower and both large machines sleep as before.
+
+*Worth taking over:* `WorkshopPhysicsEngine.Resting.cs` (`Park`, `Thaw`, `DropNamedResting`, `Restore`), `RestingIslands.cs`, `RowWarmStore.Take` and `Restore`, `ContactRowAssembly.Append`, the seed and the return point in `IslandPartition.Partition`, `SpatialIndex.KeptPairs` and `MovesOnStatic`, and the arithmetic of `SpeedShortcuts.QuietSubsteps` and `Moved`.
+
+*To leave:* `SpeedProbe`, `KeptContacts`, every switch, the dictionary of sums.
+
+## Out of scope
+
+Reuse of contacts between parts in motion, rows changed in place, the output of a tick, the exact solve of large heaps, workers, and the resolution of a pose far from the origin.
