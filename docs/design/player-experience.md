@@ -120,9 +120,11 @@ On the bench, `Tab` and `Shift+Tab` go from part to part, then with `Enter` into
 2. A tap on − or + is one step. Held for 0.4 s it steps on, ten times a second, until the hold ends. The button where the finger landed says which way, wherever the finger slips. A swipe that begins there scrolls and makes no step. A mouse can hold them too.
 3. A number counts at once. Each step shows, and the change is made once, when the tap, the hold or the typing ends. A choice from a list counts when it is chosen. There is no button to confirm. The row stays in place, so a second tap meets the same button.
 4. For a setting of a part, one Undo takes the whole hold or the typed number back. The working depth belongs to no machine and has no Undo. During Run one value is sent at the end of the hold, without Undo; Reset restores the authored value.
-5. A lift, a cancelled touch, a closed panel, a rebuilt list and a page that loses the focus or is hidden end a hold and keep the number. Run first makes the change that is still open. If that is refused, the machine does not start, and the old number stands there again with the reason on the status line.
-6. A finger that taps the number opens the game's own small number panel: digits, minus, point, delete and done. It never covers the number that it sets. The phone's keyboard is not used. A mouse and a real keyboard type into the field itself. A decimal comma and a point mean the same.
-7. −, + and every key of the panel are at least 44 × 44 units.
+5. A lift, a cancelled touch, a panel that the player closes and a page that loses the focus or is hidden end a hold or the typing and keep the number. − or + ends the typing first and then steps.
+6. **Whatever uses the machine first settles the number.** Run, Undo, Save, Remove, choosing another part or lesson and making a connection first make the change that is still open, wait for the answer, and then do their work. If the change is refused or cancelled, that work is not done, the old number stands there again and the status line says why. A tap elsewhere ends the typing and also does what it hit. Reset during a run drops an open number. A list that is rebuilt never changes the machine.
+7. A number that is set again while its change is on the way is sent next, whatever the answer was. Only when nothing waits does a refused number go back to the last accepted one. A locked part shows its numbers with − and + off.
+8. A finger that taps the number opens the game's own small number panel: digits, minus, point, delete and done. It never covers the number that it sets. The phone's keyboard is not used. A mouse and a real keyboard type into the field itself. A decimal comma and a point mean the same.
+9. −, + and every key of the panel are at least 44 × 44 units.
 
 <a id="generic"></a>
 ## Nothing names a part
