@@ -185,6 +185,10 @@ public partial class MachineWorld
     public async Task<WorkshopCompletion> ResetWorkshop()
     {
         var delivery = await ExecuteWorkshop(WorkshopCommandKind.Reset);
+        // The Run may end by itself while the player's Reset is under way, and the worker then refuses the Reset of a Run that is over. The
+        // press still means this machine. A finished Run changes no more by itself, so the second Reset cannot meet the same.
+        if (delivery.Response.Result.Reason == WorkshopRejection.StaleGeneration && !_workshopRemoved)
+            delivery = await ExecuteWorkshop(WorkshopCommandKind.Reset);
         var response = delivery.Response;
         if (delivery.Applicable && response.Result.Outcome == WorkshopCommandOutcome.Applied)
         {

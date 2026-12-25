@@ -173,6 +173,7 @@ Today a page whose clocks never match waits on the loading screen for ever (`Bro
 | 16 | "SOLVED!" does not come before the picture shows it | A goal in the newest tick while the playhead is behind it |
 | 17 | A machine with many lamps and gauges shows them for the same moment as one with few | All channels of a pulse arrive together, whatever their number |
 | 18 | After a Reset nothing of the first Run comes back, neither in the picture nor in a lamp | Reset and a second Run while records (stage 2) and an Animation batch (stage 3) of the first Run are still unread, for the page and for the Animation worker; nothing ends |
+| 19 | One press of Reset always brings the bench back, also just as the Run ends by itself (an older defect, found with a page slowed 20 times) | A Reset that is under way while the Run completes |
 
 Tolerances follow `docs/testing-guidance.md`. Row 11 is a measurement on a real page; the others are native or Node tests.
 
