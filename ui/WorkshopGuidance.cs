@@ -74,7 +74,7 @@ public partial class Workshop
         modes.AddChild(Button("Front view", () => SetBuildView(true)));
         modes.AddChild(Button("3D view", () => SetBuildView(false)));
         advanced.AddChild(modes);
-        _layers = new OptionButton { Name = "LayerPicker", CustomMinimumSize = new(190, 36) };
+        _layers = SwitchedOff.Dress(new OptionButton { Name = "LayerPicker", CustomMinimumSize = new(190, 36) });
         _layers.ItemSelected += index => SetLayer(_layers.GetItemMetadata((int)index).AsSingle());
         advanced.AddChild(_layers);
         var (row, depth) = (new HBoxContainer(), Text("Depth", 14));
@@ -229,10 +229,10 @@ public partial class Workshop
         if (_workGrid == null) return;
         _workGrid.Visible = false;
         _buildHelp.Text = _inRun ? "Watch your machine work" :
-            _buildView ? "Front view · drag up/down or sideways" : "WASD moves · Q/E turns the camera · drag rings to rotate parts";
+            _buildView ? "Front view · drag up/down or sideways" : "Drag a part to slide it · WASD moves the view · Q/E turns it";
         foreach (var part in World.Parts)
         {
-            var fade = !_inRun && _buildView && Mathf.Abs(part.Position.Z - (float)_depth.Value) > .26f;
+            var fade = !InChosenLayer(part);
             foreach (var mesh in part.FindChildren("*", "MeshInstance3D", true, false).OfType<MeshInstance3D>())
                 mesh.Transparency = fade ? .75f : 0;
             part.SetSelected(part == _selected);
@@ -350,6 +350,7 @@ public partial class Workshop
     {
         var target = _preview ?? _selected;
         _cancelButton.Visible = !_inRun && _tool is not null;
+        RefreshWayOut();
         _connectionChoices.Visible = (InBuild && _selected is not null) ||
             (_selected?.Definition?.PartId is { } selectedPart && (DeclaredPhysics.RunControls(_bundle, selectedPart).Count != 0 ||
                 World.Registry.Ports.HasRopeAttachment(selectedPart)) &&
@@ -438,8 +439,7 @@ public partial class Workshop
 
     private void PanCamera(float delta)
     {
-        if (_cameraKeys.Count == 0 || _rotationGizmo.Dragging || _dragging || _lifting ||
-            GetViewport().GuiGetFocusOwner() is LineEdit or TextEdit) return;
+        if (_cameraKeys.Count == 0 || _rotationGizmo.Dragging || _dragging || _lifting || TypesInAField) return;
         var step = Mathf.Clamp(delta, 0, .1f);
         var turn = (_cameraKeys.Contains(Key.Q) ? 1 : 0) - (_cameraKeys.Contains(Key.E) ? 1 : 0);
         var direction = new Vector2(

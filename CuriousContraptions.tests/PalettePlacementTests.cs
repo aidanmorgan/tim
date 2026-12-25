@@ -3760,7 +3760,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
                     return Task.CompletedTask;
                 });
             await undone;
-            Assert.Equal("No construction has been saved in this browser.", VisibleStatus(scene));
+            Assert.Equal("No construction has been saved in this browser. What was still waiting is not done.", VisibleStatus(scene));
             Assert.False(PaletteButton(scene, id).Disabled);
             Assert.Equal(art, (part.Transform, plate.Transform, coil.Transform, part.Dimensions, mesh.Scale));
             Assert.Equal(requests, client.EditCount);

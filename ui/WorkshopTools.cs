@@ -19,6 +19,22 @@ public partial class Workshop
         _canvas.MoveChild(_drawing, 0); // Under every panel.
     }
 
+    /// <summary>Escape gives up what still waits for its turn and says so, or else goes one step back.</summary>
+    private void HearEscape()
+    {
+        _optionsPanel.Visible = false;
+        var dropped = DropWaiting(_ => true);
+        EndNumbers();
+        if (!dropped)
+        {
+            if (!StepBack()) CancelTool();
+            return;
+        }
+        _tools.LetGo();
+        _reason = null;
+        _status.Text = WaitingDropped;
+    }
+
     /// <summary>Goes one step back: the strand in hand or the names, then the tool. False when there is neither.</summary>
     private bool StepBack()
     {
@@ -55,10 +71,13 @@ public partial class Workshop
         _status.Text = StartWords(domain);
     });
 
-    /// <summary>Whether this key takes or leaves a tool. The numbers count by their place on the keyboard, as the camera's keys do.</summary>
+    /// <summary>Whether the keys go into a field. After Enter a field keeps the focus, but nothing is typed in it any more.</summary>
+    private bool TypesInAField => GetViewport().GuiGetFocusOwner() is LineEdit focused && focused.IsEditing();
+
+    /// <summary>Whether this key takes or leaves a tool.The numbers count by their place on the keyboard, as the camera's keys do.</summary>
     private bool TakesToolKey(InputEventKey key)
     {
-        if (key.CtrlPressed || key.MetaPressed || key.AltPressed || !InBuild || GetViewport().GuiGetFocusOwner() is LineEdit or TextEdit) return false;
+        if (key.CtrlPressed || key.MetaPressed || key.AltPressed || !InBuild || TypesInAField) return false;
         for (var place = 0; place < ConnectionKinds.InToolOrder.Length; place++)
         {
             if (key.PhysicalKeycode != ConnectionToolBar.KeyOf(place)) continue;

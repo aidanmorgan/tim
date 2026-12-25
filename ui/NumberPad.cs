@@ -64,7 +64,7 @@ public partial class NumberPad : PanelContainer
         (key.Text, key.Icon, key.CustomMinimumSize, key.FocusMode) = (label, null, new(KeySize, KeySize), FocusModeEnum.None);
         key.AddThemeFontSizeOverride("font_size", label.Length > 1 ? 12 : 18);
         // The words must not make a key larger than that.
-        foreach (var state in new[] { "normal", "hover", "pressed" }) ((StyleBoxFlat)key.GetThemeStylebox(state)).SetContentMarginAll(2);
+        foreach (var state in new[] { "normal", "hover", "pressed", "disabled" }) ((StyleBoxFlat)key.GetThemeStylebox(state)).SetContentMarginAll(2);
         return key;
     }
 

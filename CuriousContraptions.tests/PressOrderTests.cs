@@ -40,6 +40,20 @@ public sealed partial class PalettePlacementTests
         return cases;
     }
 
+    /// <summary>The press that comes behind this one. All kinds wait in one line that does not ask what a press is, so in each way of going
+    /// on every kind stands once in front and once behind, and the three ways take different neighbours. Five places on, a number comes
+    /// behind a Load and a connection behind a lesson, which forget it.</summary>
+    private static Asked Behind(GoesOn how, Asked first)
+    {
+        var kinds = Enum.GetValues<Asked>();
+        var further = how switch
+        {
+            GoesOn.AtOnce => 1, GoesOn.Posted => 5, GoesOn.WithoutContext => 9,
+            _ => throw new ArgumentOutOfRangeException(nameof(how))
+        };
+        return kinds[(Array.IndexOf(kinds, first) + further) % kinds.Length];
+    }
+
     private readonly record struct MachineAfter(WorkshopSimulationPhase Phase, WorkshopConstruction Construction);
 
     /// <summary>Two presses behind a slow change do the same, in the same order, as for a player who waits for each answer. failure: Run
@@ -48,16 +62,14 @@ public sealed partial class PalettePlacementTests
     [MemberData(nameof(FirstAsked))]
     public void PressesBehindASlowChangeAreDoneInTheirOrder(GoesOn how, Asked first)
     {
-        foreach (var second in Enum.GetValues<Asked>().Where(second => second != first))
-        {
-            // A number and a connection are of the machine in which they were chosen, so another one that comes to the bench forgets them.
-            var forgotten = second is Asked.Number or Asked.Disconnect && first is Asked.Load or Asked.Lesson;
-            var (waited, afterWaiting) = Play(how, forgotten ? [first] : [first, second], waits: true);
-            var (quick, afterQuick) = Play(how, [first, second], waits: false);
-            Assert.True(waited.SequenceEqual(quick),
-                $"{first}, {second}: [{string.Join(' ', quick.Select(command => command.Kind))}] and not [{string.Join(' ', waited.Select(command => command.Kind))}]");
-            Assert.True(afterWaiting == afterQuick, $"{first}, {second}: another machine stands on the bench");
-        }
+        var second = Behind(how, first);
+        // A number and a connection are of the machine in which they were chosen, so another one that comes to the bench forgets them.
+        var forgotten = second is Asked.Number or Asked.Disconnect && first is Asked.Load or Asked.Lesson;
+        var (waited, afterWaiting) = Play(how, forgotten ? [first] : [first, second], waits: true);
+        var (quick, afterQuick) = Play(how, [first, second], waits: false);
+        Assert.True(waited.SequenceEqual(quick),
+            $"{first}, {second}: [{string.Join(' ', quick.Select(command => command.Kind))}] and not [{string.Join(' ', waited.Select(command => command.Kind))}]");
+        Assert.True(afterWaiting == afterQuick, $"{first}, {second}: another machine stands on the bench");
     }
 
     private ((WorkshopCommandKind Kind, WorkshopConstruction? Construction)[] Commands, MachineAfter After) Play(GoesOn how, Asked[] presses, bool waits)
@@ -88,35 +100,41 @@ public sealed partial class PalettePlacementTests
     /// <summary>After a refusal nothing is done that was asked for before the answer, and the reason stays to be read. failure: the machine
     /// starts or is saved without the change that the player believes is in it, or the reason is written over.</summary>
     [Theory]
-    [MemberData(nameof(FirstAsked))]
-    public void ARefusalDropsWhatWaitsBehindIt(GoesOn how, Asked first)
+    [MemberData(nameof(FirstRefused))]
+    public void ARefusalDropsWhatWaitsBehindIt(GoesOn how, Asked first) => WithSlowChange(how, PlacementAnswer.Applied, (scene, client, goOn) =>
     {
-        foreach (var second in Enum.GetValues<Asked>())
-        {
-            WithSlowChange(how, PlacementAnswer.Rejected, (scene, client, goOn) =>
-            {
-                var (sent, stood) = (client.Commands.Count, scene.World.Construction);
-                AskFor(scene, first, false);
-                AskFor(scene, second, false);
-                client.Complete();
-                goOn();
-                Assert.Equal((sent, WorkshopSimulationPhase.Building, stood, Refused),
-                    (client.Commands.Count, scene.World.WorkshopPhase, scene.World.Construction, Status(scene)));
-            });
-            // A save that is stored is done, also when the machine does not hear of it.
-            if (first == Asked.Save) continue;
-            WithSlowChange(how, PlacementAnswer.Applied, (scene, client, goOn) =>
-            {
-                var sent = client.Commands.Count;
-                AskFor(scene, first, false);
-                AskFor(scene, second, false);
-                client.Answer = PlacementAnswer.Rejected;
-                client.Complete();
-                goOn();
-                Assert.Equal((sent + 1, WorkshopSimulationPhase.Building, Refused), (client.Commands.Count, scene.World.WorkshopPhase, Status(scene)));
-            });
-        }
+        var sent = client.Commands.Count;
+        AskFor(scene, first, false);
+        AskFor(scene, Behind(how, first), false);
+        client.Answer = PlacementAnswer.Rejected;
+        client.Complete();
+        goOn();
+        Assert.Equal((sent + 1, WorkshopSimulationPhase.Building, RefusedAndDropped), (client.Commands.Count, scene.World.WorkshopPhase, Status(scene)));
+    });
+
+    /// <summary>All but a save: one that is stored is done, also when the machine does not hear of it.</summary>
+    public static TheoryData<GoesOn, Asked> FirstRefused()
+    {
+        var cases = new TheoryData<GoesOn, Asked>();
+        foreach (var how in Enum.GetValues<GoesOn>())
+            foreach (var first in Enum.GetValues<Asked>().Where(asked => asked != Asked.Save)) cases.Add(how, first);
+        return cases;
     }
+
+    private const string RefusedAndDropped = Refused + " What was still waiting is not done.";
+
+    /// <summary>Every kind of press waits behind one change that is refused, and none is done. failure: one kind goes past the refusal.</summary>
+    [Theory]
+    [InlineData(GoesOn.AtOnce), InlineData(GoesOn.Posted), InlineData(GoesOn.WithoutContext)]
+    public void NothingAskedForBeforeARefusalIsDone(GoesOn how) => WithSlowChange(how, PlacementAnswer.Rejected, (scene, client, goOn) =>
+    {
+        var (sent, stood) = (client.Commands.Count, scene.World.Construction);
+        foreach (var asked in Enum.GetValues<Asked>()) AskFor(scene, asked, false);
+        client.Complete();
+        goOn();
+        Assert.Equal((sent, WorkshopSimulationPhase.Building, stood, RefusedAndDropped),
+            (client.Commands.Count, scene.World.WorkshopPhase, scene.World.Construction, Status(scene)));
+    });
 
     /// <summary>A battery with a connection, selected, with its settings open, and a change of it on its way.</summary>
     private void WithSlowChange(GoesOn how, PlacementAnswer answer, Action<Workshop, PlacementClient, Action> play) => GoingOn(how, goOn =>
@@ -221,7 +239,7 @@ public sealed partial class PalettePlacementTests
         SetNumber(scene, "capacity", "900");
         AskFor(scene, Asked.Run, false);
         client.Complete();
-        Assert.Equal((sent, WorkshopSimulationPhase.Building, Refused), (client.Commands.Count, scene.World.WorkshopPhase, Status(scene)));
+        Assert.Equal((sent, WorkshopSimulationPhase.Building, RefusedAndDropped), (client.Commands.Count, scene.World.WorkshopPhase, Status(scene)));
         Assert.Equal((capacity, limit), (RowOf(scene, "capacity").Value, RowOf(scene, "power_limit").Value));
     });
 
@@ -241,7 +259,7 @@ public sealed partial class PalettePlacementTests
         Assert.Equal(taken ? [WorkshopCommandKind.Construct, WorkshopCommandKind.Run] : [WorkshopCommandKind.Construct],
             client.Commands.Skip(sent).Select(command => command.Kind));
         Assert.Equal(taken ? 40f : limit, Battery(scene, "power_limit"));
-        if (!taken) Assert.Equal((Refused, limit), (Status(scene), RowOf(scene, "power_limit").Value));
+        if (!taken) Assert.Equal((RefusedAndDropped, limit), (Status(scene), RowOf(scene, "power_limit").Value));
     });
 
     /// <summary>A saved Fan that reaches less far than a Fan can be set to is refused in words that a player can act on, and the bench stays.

@@ -402,15 +402,14 @@ public sealed partial class PalettePlacementTests
         Tap(scene, Middle(StepOf(scene, "LayerDepth", 1)));
         Assert.Equal((2.2f, false), (depth.Value, Digits(scene).Visible));
 
-        var lift = MenuButton(list, "↕ Lift");
-        var other = Descendants<Button>(list).First(button => button is not StepButton && button.IsVisibleInTree() && !button.Disabled &&
-            Shows(list, button) && button.GetParent() != depth && button != lift);
-        var pressed = 0;
-        other.Pressed += () => pressed++;
         Tap(scene, Middle(field));
         Type(scene, "3");
-        var pad = Digits(scene);
-        Assert.False(pad.GetGlobalRect().HasPoint(Middle(other)), "precondition: the other button is free");
+        // The keys may cover anything but their number, and only a finger opens them. At this height they cover what the menu shows beside
+        // the number, so the tap goes to a name in the parts list.
+        var (pad, other) = (Digits(scene), MiddleButton(Named(scene, "PartsScroll")));
+        Assert.False(pad.GetGlobalRect().HasPoint(Middle(other)), "precondition: the name is free");
+        var pressed = 0;
+        other.Pressed += () => pressed++;
         Tap(scene, Middle(other));
         Assert.Equal((3f, false, 1), (depth.Value, pad.Visible, pressed));
     });

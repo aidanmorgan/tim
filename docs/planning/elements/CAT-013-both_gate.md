@@ -189,7 +189,7 @@ Checked against `elements/BothGate`, its scene and its tests on published main `
 - Closure: EL-133 to EL-137 close through `spec-closure-review-electrical-gates.md` after the engine programme (owner decision 3a), once `ENGINE-SIGNAL-NODES` (its self-edge rule row) is published.
 
 **Residuals.**
-- **Self-edge (narrower, section 3).** The Workbench connect tool refuses a same-part target (`ui/WorkshopConnections.cs:106`, "Choose another part with a matching input socket."), so a player cannot make this wire; only a save or a command can carry it. It is not a player-reachable defect. Owner: `ENGINE-SIGNAL-NODES` (its self-edge rule row).
+- **Self-edge (narrower, section 3).** With the Power tool a player can lay this wire by pressing two points of the same gate ([Laying a strand](../../design/player-experience.md#drawing), rule 4); the cycle rule of section 3 judges it like any other loop, and a refusal says why. Owner of the rule: `ENGINE-SIGNAL-NODES` (its self-edge rule row).
 - **Forward-only refactor done: unread ratings.** `ElectricalNodes` and its four unread rating values were deleted with the type; the package declares only its supply graph (D6; resolved by ENGINE-SUPPLY-DEMAND).
 - [Current consumers](../invest/current-consumers.md#cat-013-i) names the Motor as the first visible consumer. Decided under the standing delegation: the native consumer stays the Powered gate, because a consumer reads one route law whatever part it is, and the Motor recipe is kept for the browser phase.
 - Requirement row CAT-013 stays unchecked until the post-catalogue browser phase.

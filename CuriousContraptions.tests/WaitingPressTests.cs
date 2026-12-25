@@ -111,7 +111,7 @@ public sealed partial class PalettePlacementTests
                 Assert.Equal(commands + (awaited == Awaited.RefusedEdit ? 1 : 0), client.Commands.Count);
                 Assert.Equal((WorkshopSimulationPhase.Building, start), (scene.World.WorkshopPhase, Battery()));
                 if (awaited == Awaited.FailedSave) Assert.StartsWith("Save failed; the previous save is unchanged.", Status(scene), StringComparison.Ordinal);
-                else Assert.Equal(awaited == Awaited.RefusedEdit ? Refused : "This number is outside the range shown.", Status(scene));
+                else Assert.Equal(awaited == Awaited.RefusedEdit ? RefusedAndDropped : "This number is outside the range shown.", Status(scene));
                 // The next press is a new one.
                 NextKey(scene);
                 Perform();

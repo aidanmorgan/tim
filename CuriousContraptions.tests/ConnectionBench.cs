@@ -13,9 +13,10 @@ internal static class ConnectionBench
     public static WorkshopGenericInstance Part(string part, ulong id, float x = 0, float y = 5, float z = 0, InstanceParameterCollection? parameters = null) =>
         WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId(part), new(id), x, y, z, 0, 0, 0, 1, parameters);
 
-    /// <summary>These parts, numbered from 1, 8 m apart in rows of 15: far enough that none touches another.</summary>
+    /// <summary>These parts, numbered from 1, far enough apart that none touches another: 15 beside each other, 10 rows above each other, and
+    /// then the next layer in depth. A place may be 64 m from the middle at most, so there is room for some thousand parts.</summary>
     public static WorkshopGenericInstance[] Parts(params string[] parts) =>
-        [.. parts.Select((part, index) => Part(part, (ulong)index + 1, index % 15 * 8 - 56, index / 15 * 6 + 3))];
+        [.. parts.Select((part, index) => Part(part, (ulong)index + 1, index % 15 * 8 - 56, index / 15 % 10 * 6 + 3, index / 150 * 8))];
 
     public static WorkshopConstruction Machine(params WorkshopGenericInstance[] parts) =>
         new(new(1), WorkshopCadenceSettings.Default(), new([.. parts.Cast<IWorkshopInstance>()]));

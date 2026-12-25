@@ -35,7 +35,13 @@ public partial class Workshop
         var stopped = !CanResetAuthority;
         _run.Disabled = _reset.Disabled = stopped;
         foreach (var button in _playbackControls) button.Disabled = stopped;
+        RefreshWayOut();
     }
+    /// <summary>The word in the Menu for the way out: of a Run, or, while building, of a change that has no answer yet.</summary>
+    private string WayOut => _inRun ? "Back to building" : "Cancel";
+    /// <summary>The Menu offers a way out only when there is something to leave.</summary>
+    private void RefreshWayOut() =>
+        (_reset.Visible, _reset.Text) = (_inRun || World.TransportState == WorkshopTransportState.TimedOut, WayOut);
     private void Playback(WorkshopCommandKind kind) =>
         Ask(_ => !_gpuPending && CanResetAuthority ? SendPlayback(kind) : Task.FromResult(true));
     /// <summary>True when the machine took it.</summary>

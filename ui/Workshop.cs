@@ -261,6 +261,7 @@ public partial class Workshop : Node3D
             style.ContentMarginLeft = style.ContentMarginRight = 10;
             style.SetBorderWidthAll(0);
         }
+        SwitchedOff.Dress(button);
         if (icon == null) WorkshopIcons.Apply(button, text);
         else
         {
@@ -324,8 +325,7 @@ public partial class Workshop : Node3D
         _picker.AddThemeColorOverride("font_color", Navy);
         _picker.AddThemeColorOverride("font_hover_color", Navy);
         _picker.AddThemeStyleboxOverride("normal", Style(new("#eee5cc")));
-        _picker.AddThemeColorOverride("font_disabled_color", Muted);
-        _picker.AddThemeStyleboxOverride("disabled", Style(new("#eee5cc"), new("#c5bca8")));
+        SwitchedOff.Dress(_picker, new("#eee5cc"));
         _picker.ItemSelected += index => SelectModeFromPicker((int)index);
         _canvas.AddChild(_picker);
         _state = Text("BUILD MODE", 13, Mint);
@@ -425,7 +425,7 @@ public partial class Workshop : Node3D
         HearPrecision();
         _optionsContents.AddChild(_precision);
         _optionsContents.AddChild(Text("Forgiving                         Precise", 13, Muted));
-        _friction = new CheckButton { Text = "More surface friction" };
+        _friction = SwitchedOff.Dress(new CheckButton { Text = "More surface friction" });
         _friction.AddThemeColorOverride("font_color", Navy);
         _friction.Toggled += _ => _status.Text = "Each part keeps the friction its declared material gives it.";
         _optionsContents.AddChild(_friction);
@@ -512,8 +512,7 @@ public partial class Workshop : Node3D
             var code = panKey.PhysicalKeycode != Key.None ? panKey.PhysicalKeycode : panKey.Keycode;
             if (code is Key.W or Key.A or Key.S or Key.D or Key.Q or Key.E)
             {
-                if (panKey.Pressed && !panKey.CtrlPressed && !panKey.MetaPressed && !panKey.AltPressed &&
-                    GetViewport().GuiGetFocusOwner() is not (LineEdit or TextEdit))
+                if (panKey.Pressed && !panKey.CtrlPressed && !panKey.MetaPressed && !panKey.AltPressed && !TypesInAField)
                     _cameraKeys.Add(code);
                 else _cameraKeys.Remove(code);
                 return;
@@ -583,7 +582,7 @@ public partial class Workshop : Node3D
     {
         if (TakesToolKey(key)) return;
         if (key.Keycode == Key.Space) ToggleRun();
-        else if (key.Keycode == Key.Escape) { _optionsPanel.Visible = false; EndNumbers(); if (!StepBack()) CancelTool(); }
+        else if (key.Keycode == Key.Escape) HearEscape();
         else if (!_inRun)
         {
             if (IsUndoShortcut(key)) Undo();
@@ -763,11 +762,14 @@ public partial class Workshop : Node3D
         CancelPosePreview();
         if (_undo.Count == 0) { _status.Text = "There is nothing to undo."; return true; }
         Select(null);
+        var undone = World.Construction;
         var accepted = await SubmitConstruction(_undo[^1]);
         if (_workshopUiRemoved) return false;
-        if (accepted) _undo.RemoveAt(_undo.Count - 1);
         RefreshPalette();  RefreshLayers();
-        return accepted;
+        if (!accepted) return false;
+        _undo.RemoveAt(_undo.Count - 1);
+        _status.Text = UndoWords.Of(undone, World.Construction, part => World.Registry.Definitions[part].Title);
+        return true;
     }
     /// <summary>A second tap while the machine starts does not stop it.</summary>
     private void ToggleRun()
@@ -832,7 +834,7 @@ public partial class Workshop : Node3D
             finally { _cancelPending = false; }
             return;
         }
-        DropWaiting(_ => true); // It was asked of a machine that is not there any more.
+        var dropped = DropWaiting(_ => true); // It was asked of a machine that is not there any more.
         _gpuPending = true; _state.Text = "RESETTING"; Select(null); RefreshPalette(); RefreshLayers();
         string? refusal = null;
         try
@@ -844,7 +846,7 @@ public partial class Workshop : Node3D
             ResetUiAnimations(); _inRun = false; SetBuildUi();
         }
         catch (Exception error) { refusal = WorkshopUiFailure.Report(error, Diagnostics); }
-        finally { if (!_workshopUiRemoved) { _gpuPending = false; ShowCommittedUi(refusal); } }
+        finally { if (!_workshopUiRemoved) { _gpuPending = false; ShowCommittedUi(refusal ?? (dropped ? WaitingDropped : null)); } }
     }
 
     private static bool IsRuntimePhase(WorkshopSimulationPhase phase) =>
@@ -907,8 +909,8 @@ public partial class Workshop : Node3D
         if (transport == WorkshopTransportState.TimedOut)
         {
             ShowWaiting(transport, "OPERATION TIMED OUT", World.HasPendingCommand
-                ? "This takes longer than usual. Back to building in the Menu asks to cancel it, but it may still be carried out."
-                : "The machine is still being prepared. Press Back to building in the Menu, or reload the page if that does not help.");
+                ? $"This takes longer than usual. {WayOut} in the Menu asks to cancel it, but it may still be carried out."
+                : $"The machine is still being prepared. Press {WayOut} in the Menu, or reload the page if that does not help.");
             return;
         }
         if (transport == WorkshopTransportState.Backpressure)

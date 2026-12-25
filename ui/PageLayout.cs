@@ -2,7 +2,7 @@ using Godot;
 
 namespace CuriousContraptions;
 
-/// <summary>Where the controls stand on a page of this size (visual-and-ux-design.md, "Typography and Layout"). The page fills the window;
+/// <summary>Where the controls stand on a page of this size (visual-and-ux-design.md, "Typography &amp; Surface Hierarchy"). The page fills the window;
 /// one unit is one CSS pixel, and more on a window larger than <see cref="Base"/>. It knows no control and no part.</summary>
 internal readonly record struct PageLayout(Vector2 Page)
 {

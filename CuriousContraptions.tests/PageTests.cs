@@ -4,7 +4,7 @@ using Godot;
 
 namespace CuriousContraptions.Tests;
 
-/// <summary>The page on a laptop or desktop window, and the tools in its top row (visual-and-ux-design.md, "Typography and Layout" and
+/// <summary>The page on a laptop or desktop window, and the tools in its top row (visual-and-ux-design.md, "Typography &amp; Surface Hierarchy" and
 /// "Connection Kinds"). Mouse and keys go in at the engine's input, as the browser's do.</summary>
 public sealed partial class PalettePlacementTests
 {

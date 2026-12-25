@@ -15,6 +15,7 @@ public partial class Workshop
     private const float StaysInHand = 10;
     /// <summary>A reason stands until the pointer has gone this far.</summary>
     private const float ReasonStays = BenchPoints.Apart;
+    private const string BeginsHere = "This is where it begins. Choose where it ends. Escape puts it away.";
 
     /// <summary>A point of the taken tool's kind. The only one of its part goes by the part's name.</summary>
     private readonly record struct ToolPoint(ConnectionEnd End, MachinePart Part, WorkshopPort Port, Vector2 At, bool Only)
@@ -23,7 +24,9 @@ public partial class Workshop
     }
 
     /// <summary>What the marks were placed for. The machines that were on the bench are counted, because comparing two takes long.</summary>
-    private readonly record struct MarksFor(WorkshopConnectionDomain Domain, int Machine, bool Changing, GpuBodyId? Named, BenchView View);
+    /// <param name="Layer">The layer that the front view shows.</param>
+    /// <param name="Kept">In the front view, the part where the strand in hand begins. Its points stay when the layer changes.</param>
+    private readonly record struct MarksFor(WorkshopConnectionDomain Domain, int Machine, bool Changing, GpuBodyId? Named, float? Layer, GpuBodyId? Kept, BenchView View);
     /// <summary>What the marks were drawn for.</summary>
     private readonly record struct MarksSeen(MarksFor? Marks, BenchPage Page, ConnectionEnd? Held, int Judged, int? Hovered);
     private readonly record struct Reason(string Words, Vector2 At);
@@ -77,13 +80,14 @@ public partial class Workshop
             return;
         }
         if (!ReferenceEquals(_machine.Parts, World.Construction.Instances)) _machine = (World.Construction.Instances, _machine.Count + 1);
-        var wanted = new MarksFor(domain, _machine.Count, _changing, _tools.Named, BenchView.Of(_camera));
+        var wanted = new MarksFor(domain, _machine.Count, _changing, _tools.Named, _buildView ? (float)_depth.Value : null,
+            _buildView ? _tools.Held?.Part : null, BenchView.Of(_camera));
         var page = BenchPageNow();
         var samePage = page.Size == _benchPage.Size && page.Panels.SequenceEqual(_benchPage.Panels);
         if (samePage && _marksFor == wanted) return;
         if (!samePage) _benchPage = page;
         _marksFor = wanted;
-        _points = [.. World.Parts.SelectMany(part => PointsOf(part, domain, wanted.View))];
+        _points = [.. World.Parts.Where(part => InChosenLayer(part) || part.AuthoredId == wanted.Kept).SelectMany(part => PointsOf(part, domain, wanted.View))];
         var parts = _points.Select(point => point.End.Part).Distinct().Select((part, place) => (part, place)).ToDictionary(row => row.part, row => row.place);
         int? spread = _tools.Named is { } named && parts.TryGetValue(named, out var chosen) ? chosen : null;
         _marks = SocketMarks.Place(_benchPage, _points.Select(point => new SocketSpot(parts[point.End.Part], point.At)).ToArray(), spread);
@@ -210,12 +214,12 @@ public partial class Workshop
         _status.Text = $"{ConnectionKinds.Of(domain).Word}: choose where it ends. Escape puts it away.";
     }
 
-    /// <summary>A strand that was dragged ends where the button is let go, if anything there can take it.</summary>
+    /// <summary>A strand that was dragged ends where the button is let go, if anything there can take it. Over a panel nothing can.</summary>
     private void ReleaseWithTool(Vector2 at)
     {
         if (_strandBegan is not { } began) return;
         _strandBegan = null;
-        if (_tools.Held is not { } held || at.DistanceTo(began) <= StaysInHand) return;
+        if (_tools.Held is not { } held || at.DistanceTo(began) <= StaysInHand || !BenchPageNow().IsFree(at)) return;
         var press = TakenAt(at, _markPlaces);
         if (press.Target != BenchTarget.Bench) Join(held, press, at);
     }
@@ -226,25 +230,42 @@ public partial class Workshop
         {
             // On the part it began at only a point takes a strand.
             if (part.AuthoredId != held.Part) AskToJoin(held, part, at, machine => machine.Drop(held, part.AuthoredId));
+            else _status.Text = BeginsHere;
             return;
         }
         var sockets = _marks[press.Index].Sockets;
         var point = _points[sockets[0]];
         if (sockets.Length > 1) ShowNames(point.Part);
         else if (point.End != held) AskToJoin(held, point.Part, at, machine => machine.Ask(new ConnectionPair(held, point.End)));
+        else _status.Text = BeginsHere;
     }
 
-    /// <summary>Connects when it is this press's turn, if the strand is still in hand and fits then.</summary>
-    private void AskToJoin(ConnectionEnd held, MachinePart part, Vector2 at, Func<ConnectionAdmission, ConnectionAnswer> question) => AskToBuild(async () =>
+    /// <summary>The second point completes what the player asks for: the strand leaves the hand, and nothing done with the hand afterwards
+    /// changes it. In its turn it is connected. If that is refused, the strand comes back to a hand that is free, and the page says why.</summary>
+    private void AskToJoin(ConnectionEnd held, MachinePart part, Vector2 at, Func<ConnectionAdmission, ConnectionAnswer> question)
     {
-        if (_tools.Held != held) return true;
-        var answer = question(ConnectionAdmission.Prepare(_core.Supply, World.Construction));
-        if (answer.Refusal is { } refusal) { Refuse(ConnectionCauses.Text(refusal.Cause), at); return true; }
-        if (answer.Connections.Length > 1) { ShowNames(part); return true; }
-        var link = answer.Connections[0];
+        var (tool, end) = (_tools.Taken, part.AuthoredId);
         _tools.LetGo();
-        return await ReconnectAsync(link, true);
-    }, ofThisMachine: true);
+        if (!_line.IsEmpty) _status.Text = "This is connected as soon as the last change is done.";
+        AskToBuild(async () =>
+        {
+            if (!IsThere(held.Part) || !IsThere(end)) { _status.Text = "This part is no longer there, so nothing was connected."; return false; }
+            var answer = question(ConnectionAdmission.Prepare(_core.Supply, World.Construction));
+            if (answer.Refusal is { } refusal) { Refuse(ConnectionCauses.Text(refusal.Cause), at); return false; }
+            if (answer.Connections.Length == 1) return await ReconnectAsync(answer.Connections[0], true);
+            if (TakeBack()) ShowNames(part);
+            else _status.Text = $"{part.Definition.Title} has more than one point, so nothing was connected.";
+            return false;
+        }, () => TakeBack(), ofThisMachine: true);
+
+        bool IsThere(GpuBodyId id) => World.Construction.Instances.Any(instance => instance.Id == id);
+        bool TakeBack()
+        {
+            if (_tools.Taken != tool || _tools.Held is not null) return false;
+            _tools.Hold(held);
+            return true;
+        }
+    }
 
     private string TitleOf(GpuBodyId part) => World.Parts.Single(row => row.AuthoredId == part).Definition.Title;
 

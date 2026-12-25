@@ -25,6 +25,7 @@ public partial class Workshop
 
     private readonly WaitingLine<Press> _line = new();
     private const string ReturnToBuilding = "Press Back to building first.";
+    private const string WaitingDropped = "What was still waiting is not done.";
 
     /// <summary>Puts what the player asked for at the end of the line, behind the numbers that this press ends. After a refused number it is
     /// not asked for, because the machine is another one than the player has just seen.</summary>
@@ -94,16 +95,19 @@ public partial class Workshop
         if (press.Number is { } refused && _line.Next?.Number == refused) return;
         _numberRefused |= press.Number is not null;
         if (!_workshopUiRemoved) press.PutBack?.Invoke();
-        DropWaiting(_ => true);
+        if (DropWaiting(_ => true) && !_workshopUiRemoved) ShowBuildActionRefusal($"{_status.Text} {WaitingDropped}");
     }
 
-    private void DropWaiting(Predicate<Press> which)
+    /// <summary>True when something waited that is now not done.</summary>
+    private bool DropWaiting(Predicate<Press> which)
     {
-        foreach (var dropped in _line.Drop(which))
+        var all = _line.Drop(which);
+        foreach (var dropped in all)
         {
             if (!_workshopUiRemoved) dropped.PutBack?.Invoke();
             dropped.Answer.SetResult(false);
         }
+        return all.Length > 0;
     }
 
     /// <summary>Another machine is on the bench. What was asked of the old one's parts by name is forgotten.</summary>

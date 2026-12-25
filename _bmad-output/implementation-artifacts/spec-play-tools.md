@@ -91,6 +91,20 @@ Start from a main that contains 26f65867. The rope lane (131afa6c) may be merged
 
 Tests that press the old buttons by their text, chiefly in `PalettePlacementTests` (the five gate choosers and `ImpactContactConnectionChoicesPreserveDomainCancelAndOneUndo`), keep their behaviour and press tools and points instead. The browser suites wait for the browser phase; they must compile.
 
+**Where the deleted chooser tests live on.** Their 21 cases were loops of gates: Not both 3, Neither 6, Either 6, Exactly one 6. The page asks `ConnectionAdmission`, and storing asks the same machine, so each fact is tested once:
+
+| What a case showed | Tested now in |
+| :--- | :--- |
+| Not both: to itself in a pair, through Either, through an open switch | `ElectricalNandTests.ZeroDelayFeedbackThroughTheGateIsRefusedAtomicallyBeforeAnySolve`, same three rows |
+| Neither: all six loops | `ElectricalNorTests`, test of the same name, same six rows |
+| Either: the loop of two Either gates is allowed | `ElectricalOrTests.PureOrLoopIsAdmittedBySaveAndConstruct` |
+| Either: the five mixed loops | `ElectricalOrTests.LoopsMixingANonmonotoneGateAreRefusedAtomicallyBeforeAnySolve`, same five rows |
+| Exactly one: the five loops through the gate | `ElectricalXorTests.ZeroDelayFeedbackThroughTheGateIsRefusedAtomicallyBeforeAnySolve`, same five rows |
+| Exactly one: a loop beside the gate is allowed | `ElectricalXorTests.OrLoopFeedingTheGateIsAdmittedAndPowersIt` |
+| On the page: refused with the reason, no command, Undo unchanged; allowed in one Undo | `StrandTests.ALoopIsMadeOnlyIfItSettles`, one row each |
+| No socket is chosen for the player, each socket gets its own wire | `StrandTests.EachPointConnectsItsOwnSocket`, `ConnectionAdmissionTests` |
+| A list of buttons with a picture for each socket | gone with the list |
+
 ## Acceptance
 
 Native, on the real page scene and the real engine, at 1280 × 720, 1366 × 650, 1440 × 900 and 1920 × 1080 where a size matters.
@@ -108,6 +122,9 @@ Native, on the real page scene and the real engine, at 1280 × 720, 1366 × 650,
 - **T11** The offers are stopped between two portions: a press on a point that is not judged connects if it fits and says why if not.
 - **T12** A strand is dragged from a Delay box and let go on its own body, once 8 units from the start, and once 30 units from the start and more than 24 from every other mark: it stays in hand and nothing is connected; let go on its lit Start point it connects. A second click on the starting point changes nothing.
 - **T13** Without a tool a press 40 units beside a part, on the empty bench, lets go of the selected part; one on the part's outline and one 20 units from the middle of a small ball select them.
+- **T14** Once its second point is pressed, a connection behind a slow change is made whatever follows: Undo, Remove, another strand, another tool or the empty bench. Undo then takes it back. Two wires asked for one after the other are both made. `Escape` and "Back to building" give it up and say so. One that is refused comes back to a free hand, and what waited behind it is not done, with words.
+- **T15** After Undo the status line names what was taken back, for every kind of change.
+- **T16** In the front view a press takes a part of the chosen layer only. No mark stands under the status line, and a strand let go over a panel connects nothing.
 
 In Chrome on the live site, with mouse and keyboard only: T1 by picture at each size, T4 in the Free workshop, and each lesson with connections solved to its goal. In a machine of about 150 parts the strand shows within 100 ms of the press and no task is longer than 50 ms.
 
@@ -147,6 +164,8 @@ Written on 26 December 2026, by reading `bfa85053` (placement with the bumper; i
 - **Lessons:** `content/puzzles.json` keeps placement's lessons, the bumper's among them. The words of this slice are put in again: "Back to building" where a text says "Reset", also in texts that are new there.
 - **"Running slowly"** (`_slowRun`) gets `HintGround()`.
 - The coupling finding about `NewestRecords` is main's old one and must be gone after the merge.
+- **Already done here:** merge point 13 of [the number rows](spec-play-numbers.md), the one look for "switched off" (`ui/SwitchedOff.cs`). Rows and controls that the merge brings get it too.
+- **One layer rule:** `InChosenLayer` in `ui/WorkshopBenchPress.cs` decides what the front view fades and what takes a press. Placement's own test of the depth in its `Pick` and in its fade goes.
 
 **Files that both sides change**
 
@@ -158,6 +177,8 @@ Written on 26 December 2026, by reading `bfa85053` (placement with the bumper; i
 
 - Native tests for each point of rule 1, for the three places of rule 2, and for a part that is pale for two reasons at once.
 - In Chrome with mouse and keyboard: a click anywhere on the visible board places the part or says why; placement's click cases; every lesson with connections.
+- In Chrome, with the tools and without leaving the angled view: "The domino effect" and "Wind, then release" are solved, from an empty list to SOLVED.
+- Whole classes: `PalettePlacementTests` with all its files, `WaitingPressTests` among them.
 - In Chrome, for the base `d1d2c5d6`, with mouse and keyboard:
   - The waiting line: turn, Save and Remove, each with Run at once after it, are done in that order. Run pressed twice during a slow change starts the machine once.
   - The number rows: P8, P8a and P8b of [their contract](spec-play-numbers.md).

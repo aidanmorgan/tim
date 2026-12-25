@@ -982,12 +982,14 @@ public sealed class WorkshopIntegrationStartupTests(NativeSceneFixture godot)
                 Position = camera.UnprojectPosition(part.GlobalPosition) }) scene._UnhandledInput(click);
             Assert.Single(Descendants(scene).OfType<Button>(), button => button.Text == "Cut rope");
             await scene.ChangeConnectionAsync(link, false); Frame();
-            Assert.Single(Descendants(scene).OfType<Button>(), button => button.Text == "Cut queued" && button.Disabled);
+            Assert.Single(Descendants(scene).OfType<Label>(), label => label.Text == "Cut queued");
+            Assert.DoesNotContain(Descendants(scene).OfType<Button>(), button => button.Text is "Cut queued" or "Cut rope");
             Assert.Equal(RopeIntegrity.Intact, Assert.Single(scene.World.WorkshopRead.Presentation.Ropes.ToArray()).Integrity);
             Assert.All(retained, node => Assert.True(node.Visible));
             await scene.World.PlaybackWorkshop(WorkshopCommandKind.Step); Frame();
             Assert.Equal(RopeIntegrity.Cut, Assert.Single(scene.World.WorkshopRead.Presentation.Ropes.ToArray()).Integrity);
-            Assert.Single(Descendants(scene).OfType<Button>(), button => button.Text == "Rope cut" && button.Disabled);
+            Assert.Single(Descendants(scene).OfType<Label>(), label => label.Text == "Rope cut");
+            Assert.DoesNotContain(Descendants(scene).OfType<Button>(), button => button.Text is "Rope cut" or "Cut rope");
             Assert.All(retained, node => Assert.False(node.Visible));
             await scene.World.ResetWorkshop(); Frame();
             Assert.All(retained, node => Assert.True(node.Visible));

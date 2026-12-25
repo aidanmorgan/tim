@@ -86,7 +86,6 @@ public static class WorkshopIcons
             "Zoom +" => ("Zoom in", "zoom-in"),
             "Zoom −" => ("Zoom out", "zoom-out"),
             "Remove" => ("Remove", "trash"),
-            "Connect" => ("Connect", "link"),
             "Save" => ("Save", "save"),
             "Load" => ("Load", "folder-open"),
             "Show hint" => ("Hint", "lightbulb"),

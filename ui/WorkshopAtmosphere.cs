@@ -12,7 +12,7 @@ public partial class Workshop
     private void AddAtmosphereControl(VBoxContainer parent)
     {
         parent.AddChild(Text("Atmosphere", 14));
-        var choices = new OptionButton { Name = "Atmosphere", CustomMinimumSize = new(180, 36) };
+        var choices = SwitchedOff.Dress(new OptionButton { Name = "Atmosphere", CustomMinimumSize = new(180, 36) });
         choices.AddItem("Standard", (int)AtmospherePreset.Standard);
         choices.AddItem("Vacuum", (int)AtmospherePreset.Vacuum);
         choices.ItemSelected += index => ApplyAtmosphere((AtmospherePreset)choices.GetItemId((int)index));

@@ -11,7 +11,7 @@ namespace CuriousContraptions;
 /// picture, its word and its key.</summary>
 internal partial class ConnectionToolBar : HBoxContainer
 {
-    private static readonly Color Ink = new("#293954"), OffInk = new("#48556a"), Fill = new("#fff8e9"), Edge = new("#c5bca8"), Taken = new("#efffbd");
+    private static readonly Color Ink = new("#293954"), Fill = new("#fff8e9"), Edge = SwitchedOff.Edge, Taken = new("#efffbd");
     private const int WordSize = 16, KeySize = 13;
     private const float Height = 48;
 
@@ -57,7 +57,7 @@ internal partial class ConnectionToolBar : HBoxContainer
         _showing = (shown, taken, on, keys);
         foreach (var (domain, tool) in _tools)
         {
-            var (button, isTaken, ink) = (tool.Button, taken == domain, on ? Ink : OffInk);
+            var (button, isTaken, ink) = (tool.Button, taken == domain, on ? Ink : SwitchedOff.Ink);
             button.Visible = shown.Contains(domain);
             button.Disabled = !on;
             tool.Key.Visible = keys;

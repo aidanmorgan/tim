@@ -22,7 +22,7 @@ public partial class Workshop
     private static WorkshopButton SignalButton(string label, Action? action)
     {
         var button = Button(label, action); button.Text = label; button.Icon = null;
-        button.AddThemeFontSizeOverride("font_size", 13); return button;
+        button.AddThemeFontSizeOverride("font_size", 14); return button;
     }
     private void ClearConnectionChoices()
     {
@@ -54,13 +54,12 @@ public partial class Workshop
                 foreach (var rope in World.WorkshopRead.Presentation.Ropes)
                 {
                     if (rope.BodyA != part.AuthoredId && rope.BodyB != part.AuthoredId) continue;
-                    var span = rope.Id;
-                    var queued = _queuedCuts.Contains((World.WorkshopRead.Epoch, span));
-                    var button = SignalButton(queued ? "Cut queued" : rope.Integrity == RopeIntegrity.Cut ? "Rope cut" : "Cut rope",
+                    // Only what can be pressed is a button; a state is text.
+                    if (_queuedCuts.Contains((World.WorkshopRead.Epoch, rope.Id))) _connectionChoices.AddChild(Text("Cut queued", 14, Muted));
+                    else if (rope.Integrity == RopeIntegrity.Cut) _connectionChoices.AddChild(Text("Rope cut", 14, Muted));
+                    else _connectionChoices.AddChild(SignalButton("Cut rope",
                         () => ChangeConnection(World.Construction.Connections.Single(link => link.Domain == WorkshopConnectionDomain.Rope &&
-                            ((link.Source == rope.BodyA && link.Target == rope.BodyB) || (link.Source == rope.BodyB && link.Target == rope.BodyA))), false));
-                    button.Disabled = queued || rope.Integrity == RopeIntegrity.Cut;
-                    _connectionChoices.AddChild(button);
+                            ((link.Source == rope.BodyA && link.Target == rope.BodyB) || (link.Source == rope.BodyB && link.Target == rope.BodyA))), false)));
                 }
             return;
         }
