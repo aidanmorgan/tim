@@ -5274,18 +5274,16 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             scene._Process(0);
             var preview = Assert.Single(Descendants<MachinePart>(scene).Except(scene.World.Parts));
             var marker = Assert.Single(Descendants<MeshInstance3D>(scene), mesh => mesh.Name == "SnapSocketMarker");
-            var shadows = Assert.Single(Descendants<PlacementShadows>(scene));
-            var dashes = Assert.IsType<ImmediateMesh>(shadows.GetNode<MeshInstance3D>("Projection_" + preview.Uid).Mesh);
+            var withGhost = DashEnds(scene).Length;
             Assert.True(preview.Visible && marker.Visible);
             Assert.InRange(preview.Position.DistanceTo(expected), 0f, .001f);
-            Assert.Equal(3, dashes.GetSurfaceCount());
             var requests = client.EditCount;
             client.Answer = PlacementAnswer.Pending;
             SelectVacuum(scene);
             Assert.Equal(requests + 1, client.EditCount);
             scene._Process(0);
             Assert.False(preview.Visible || marker.Visible);
-            Assert.Equal(0, dashes.GetSurfaceCount());
+            Assert.True(DashEnds(scene).Length < withGhost, "the hidden ghost keeps its outline");
             Assert.Empty(Click(scene, screen));
             Assert.Equal(requests + 1, client.EditCount);
 
@@ -5295,7 +5293,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             Assert.True(preview.Visible && marker.Visible);
             var pose = preview.Transform;
             Assert.InRange(pose.Origin.DistanceTo(expected), 0f, .001f);
-            Assert.Equal(3, dashes.GetSurfaceCount());
+            Assert.Equal(withGhost, DashEnds(scene).Length);
             Assert.Empty(Click(scene, screen));
             var placed = scene.World.Parts.Single(part => part.PartId == detector);
             Assert.InRange(placed.Position.DistanceTo(pose.Origin), 0f, .001f);

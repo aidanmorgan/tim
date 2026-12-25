@@ -87,6 +87,9 @@ public sealed partial class MachinePart : Node3D, IResizablePart
     private bool _built;
     private IPresentationServices _presentation = null!;
     public Vector3 Dimensions { get; private set; } = Vector3.One;
+    /// <summary>Counts the changes of the part's artwork within the part: its parameters, its bodies, its spans and its animated properties.</summary>
+    internal ulong ArtworkChanges { get; private set; }
+    internal void MoveArtwork(Node3D node, Transform3D pose) { if (WorkshopPhysicalPresentation.Move(node, pose)) ArtworkChanges++; }
     public ResizeAxes ResizableAxes => Definition is null ? ResizeAxes.None :
         (Definition.Presentation.ResizeAxes.HasFlag(PresentationAxes.X) ? ResizeAxes.X : ResizeAxes.None) |
         (Definition.Presentation.ResizeAxes.HasFlag(PresentationAxes.Y) ? ResizeAxes.Y : ResizeAxes.None) |
@@ -198,6 +201,7 @@ public sealed partial class MachinePart : Node3D, IResizablePart
 
     private void ApplyParameters(ParameterPlan plan)
     {
+        ArtworkChanges++;
         foreach (var (binding, value) in plan.Writes)
             if (!binding.IsTransform) binding.ApplyValue(value);
         _presentationParameters = plan.Values;
@@ -445,7 +449,7 @@ public sealed partial class MachinePart : Node3D, IResizablePart
 
 
     internal void StagePhysicalSpans(IReadOnlyDictionary<Node3D, Transform3D>? frames) => _physicalSpans.Stage(frames);
-    internal void PublishPhysicalSpans() => _physicalSpans.Apply();
+    internal void PublishPhysicalSpans() { if (_physicalSpans.Apply()) ArtworkChanges++; }
 
     private readonly record struct NativeSpan(Node3D Moving, Vector3 MovingAnchor, Node3D Target,
         Vector3 FixedAnchor, float RestLength);
@@ -499,7 +503,7 @@ public sealed partial class MachinePart : Node3D, IResizablePart
 
         // Publish the whole local transform. Asking Godot to recover a quaternion from the previous zero-length basis
         // while setting one property at a time can otherwise lose the staged orientation.
-        public void Apply(Node3D target) => target.Transform = Transform;
+        public bool Apply(Node3D target) => WorkshopPhysicalPresentation.Move(target, Transform);
     }
 
     private sealed class NativeSpans(NativeSpan[] bindings)
@@ -539,10 +543,12 @@ public sealed partial class MachinePart : Node3D, IResizablePart
             return basis.Y == Vector3.Zero ? (Basis?)basis : null;
         }).ToArray();
 
-        public void Apply() => Apply(_staged);
-        public void Apply(SpanPose[] poses)
+        public bool Apply() => Apply(_staged);
+        public bool Apply(SpanPose[] poses)
         {
-            for (var i = 0; i < bindings.Length; i++) poses[i].Apply(bindings[i].Target);
+            var moved = false;
+            for (var i = 0; i < bindings.Length; i++) moved |= poses[i].Apply(bindings[i].Target);
+            return moved;
         }
     }
     private readonly record struct VisualWriters(WorkshopVisualBinding[] Committed, WorkshopVisualBinding[] Parameters);
@@ -553,7 +559,7 @@ public sealed partial class MachinePart : Node3D, IResizablePart
     {
         if (!_activeDeclaredBindings.TryGetValue(index, out var binding))
             throw new ArgumentException("Unowned declared property.");
-        binding.ApplyValue(value);
+        if (binding.ApplyValue(value)) ArtworkChanges++;
     }
     private readonly record struct MaterialDependency(MeshInstance3D Mesh, StandardMaterial3D Authored, bool Emission);
     private sealed record NativeArtwork(Node3D Visual, (PackageBodyIndex Slot, NativeBody Body)[] Bodies, VisualWriters Writers,
@@ -775,7 +781,7 @@ public sealed partial class MachinePart : Node3D, IResizablePart
 /// Resolve ownership and parents for the whole set before any visual is written.</summary>
 public sealed class WorkshopPhysicalPresentation
 {
-    private Node3D[] _targets = new Node3D[16];
+    private (MachinePart Part, Node3D Node)[] _targets = new (MachinePart, Node3D)[16];
     private readonly Dictionary<Node3D, Transform3D> _frames = new(16);
     public int Capacity => _targets.Length;
 
@@ -784,6 +790,15 @@ public sealed class WorkshopPhysicalPresentation
         var bodies = new Dictionary<GpuBodyId, RigidBodyDeclaration>(scene.Bodies.Length);
         foreach (var body in scene.Bodies) bodies.Add(body.Id, body);
         return bodies;
+    }
+
+    /// <summary>Gives a node its pose and says whether that is a new one. Godot takes every write for a change of the picture, so an equal
+    /// pose is not written.</summary>
+    internal static bool Move(Node3D node, Transform3D pose)
+    {
+        if (node.Transform == pose) return false;
+        node.Transform = pose;
+        return true;
     }
 
     internal static Transform3D BodyTransform(CellOrigin cell, LocalPosition local, CanonicalRotation q) =>
@@ -849,13 +864,13 @@ public sealed class WorkshopPhysicalPresentation
             for (var index = 0; index < poses.Count; index++)
             {
                 var pose = poses[index];
-                var target = installed.Node(pose.Id);
-                _targets[index] = target;
+                _targets[index] = installed.Owned(pose.Id);
+                var target = _targets[index].Node;
                 var desired = worldTransform * BodyTransform(pose.Cell, pose.Local, pose.Rotation);
                 _frames.Add(target, LocalPose(target, desired, _frames));
             }
             for (var i = 0; i < parts.Count; i++) parts[i].StagePhysicalSpans(_frames);
-            for (var i = 0; i < poses.Count; i++) _targets[i].Transform = _frames[_targets[i]];
+            for (var i = 0; i < poses.Count; i++) _targets[i].Part.MoveArtwork(_targets[i].Node, _frames[_targets[i].Node]);
             for (var i = 0; i < parts.Count; i++) parts[i].PublishPhysicalSpans();
         }
         finally
@@ -870,7 +885,7 @@ public sealed class WorkshopPhysicalPresentation
         if (count > Array.MaxLength) throw new WorkshopStorageException("Presentation target storage is not representable.");
         if (count <= 3L * _targets.Length / 4) return;
         var capacity = (int)Math.Min(Array.MaxLength, Math.Max(2L * _targets.Length, (4L * count + 2) / 3));
-        if (capacity != _targets.Length) _targets = new Node3D[capacity];
+        if (capacity != _targets.Length) _targets = new (MachinePart, Node3D)[capacity];
         _frames.EnsureCapacity(capacity);
     }
 
@@ -880,7 +895,7 @@ public sealed class WorkshopPhysicalPresentation
 public sealed class InstalledParts
 {
     internal static readonly InstalledParts None = new([], []);
-    private readonly Dictionary<GpuBodyId, Node3D> _nodes = [];
+    private readonly Dictionary<GpuBodyId, (MachinePart Part, Node3D Node)> _nodes = [];
     internal IReadOnlyList<MachinePart> Parts { get; }
 
     /// <summary>Refuses a body that two nodes claim, and a moving one of <paramref name="bodies"/> that none does.</summary>
@@ -889,12 +904,14 @@ public sealed class InstalledParts
         Parts = parts;
         foreach (var part in parts)
             foreach (var id in part.BodyIds)
-                if (part.PhysicalVisual(id) is { } node && !_nodes.TryAdd(id, node))
+                if (part.PhysicalVisual(id) is { } node && !_nodes.TryAdd(id, (part, node)))
                     throw new ArgumentException("Presented body has multiple owned visual bindings.");
         foreach (var body in bodies)
             if (body.Motion == RigidMotionKind.Dynamic) _ = Node(body.Id);
     }
 
-    internal Node3D Node(GpuBodyId id) => _nodes.TryGetValue(id, out var node) ? node :
+    internal Node3D Node(GpuBodyId id) => Owned(id).Node;
+
+    internal (MachinePart Part, Node3D Node) Owned(GpuBodyId id) => _nodes.TryGetValue(id, out var owned) ? owned :
         throw new ArgumentException("Presented body has no owned visual binding.");
 }

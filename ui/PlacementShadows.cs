@@ -8,14 +8,20 @@ namespace CuriousContraptions;
 // Dashed projection boxes only: no filled surfaces, shadow maps, or physics objects.
 public partial class PlacementShadows : Node3D
 {
+    /// <summary>What a part's dashed lines are drawn from. While it stays the same, neither its bounds nor its dashes are worked out again.</summary>
+    private readonly record struct Source(Transform3D At, ulong Artwork, bool Visible, bool InHand);
+    /// <summary>One straight dashed line on the bench or on a wall.</summary>
+    private readonly record struct DashedLine(Vector3 From, Vector3 To, Color Colour);
     private sealed class Projection
     {
-        public Node3D Root = null!;
-        public ImmediateMesh Mesh = null!;
-        public Aabb? Bounds;
-        public bool Highlighted;
+        public Source Source;
+        public readonly List<Vector3> Points = [];
+        public readonly List<Color> Colours = [];
     }
     private readonly Dictionary<MachinePart, Projection> _projections = new(16);
+    // One mesh for all parts: each surface is a drawing call of its own, for every part and every wall, in each pass of the picture.
+    // A second one for the chosen part and the ghost: they change at every step of a drag, and the others are not sent again.
+    private readonly ArrayMesh _resting = new(), _inHand = new();
     private static readonly Color[] Colors = [new("#a5823b"), new("#527c98"), new("#a96f5c")];
     public static Vector3 Project(Vector3 point, int axis) => axis switch
     {
@@ -29,6 +35,12 @@ public partial class PlacementShadows : Node3D
         Name = "PlacementShadows";
         Visible = false;
         // Reference walls intentionally have no geometry: completely transparent.
+        var material = new StandardMaterial3D
+        {
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, VertexColorUseAsAlbedo = true, VertexColorIsSrgb = true
+        };
+        foreach (var (name, mesh) in new[] { ("Resting", _resting), ("InHand", _inHand) })
+            AddChild(new MeshInstance3D { Name = name, Mesh = mesh, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, MaterialOverride = material });
     }
 
     public static Aabb? ArtworkBounds(MachinePart part)
@@ -51,77 +63,74 @@ public partial class PlacementShadows : Node3D
     public void Follow(IEnumerable<MachinePart> parts, MachinePart? preview, MachinePart? selected, bool enabled)
     {
         Visible = enabled;
+        if (!enabled) return;
         var current = parts.Where(GodotObject.IsInstanceValid).ToHashSet();
         if (GodotObject.IsInstanceValid(preview)) current.Add(preview!);
-        foreach (var removed in _projections.Keys.Where(part => !current.Contains(part)).ToArray())
+        bool resting = false, inHand = false;
+        void Changed(bool hand) { if (hand) inHand = true; else resting = true; }
+        foreach (var gone in _projections.Keys.Where(part => !current.Contains(part)).ToArray())
         {
-            var projection = _projections[removed];
-            RemoveChild(projection.Root);
-            projection.Root.Free();
-            _projections.Remove(removed);
+            Changed(_projections[gone].Source.InHand);
+            _projections.Remove(gone);
         }
-        if (!enabled) return;
         foreach (var part in current)
         {
-            if (!_projections.TryGetValue(part, out var projection))
-            {
-                var mesh = new ImmediateMesh();
-                var root = new MeshInstance3D
-                {
-                    Name = "Projection_" + part.Uid, Mesh = mesh,
-                    CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
-                };
-                root.SetMeta("part_id", part.Uid);
-                AddChild(root);
-                projection = new Projection { Root = root, Mesh = mesh };
-                _projections.Add(part, projection);
-            }
-            var bounds = part.Visible ? ArtworkBounds(part) : null;
-            UpdateProjection(projection, bounds, part == selected || part == preview);
+            var source = new Source(part.GlobalTransform, part.ArtworkChanges, part.Visible, part == selected || part == preview);
+            var known = _projections.TryGetValue(part, out var projection);
+            if (known && projection!.Source == source) continue;
+            if (known) Changed(projection!.Source.InHand);
+            else _projections.Add(part, projection = new());
+            Changed(source.InHand);
+            projection!.Source = source;
+            projection.Points.Clear(); projection.Colours.Clear();
+            if (source.Visible && ArtworkBounds(part) is { } bounds)
+                foreach (var line in Outlines(bounds, source.InHand)) Dash(projection, line);
         }
+        if (resting) Publish(_resting, false);
+        if (inHand) Publish(_inHand, true);
     }
 
-    private static void UpdateProjection(Projection projection, Aabb? bounds, bool highlighted)
+    private void Publish(ArrayMesh mesh, bool ofHand)
     {
-        projection.Root.Visible = bounds.HasValue;
-        if (projection.Bounds == bounds && (bounds is null || projection.Highlighted == highlighted)) return;
-        projection.Bounds = bounds;
-        projection.Highlighted = highlighted;
-        projection.Mesh.ClearSurfaces();
-        if (bounds is not { } box) return;
+        mesh.ClearSurfaces();
+        var shown = _projections.Values.Where(projection => projection.Source.InHand == ofHand).ToArray();
+        var points = shown.SelectMany(projection => projection.Points).ToArray();
+        if (points.Length == 0) return;
+        var arrays = new Godot.Collections.Array();
+        arrays.Resize((int)Mesh.ArrayType.Max);
+        arrays[(int)Mesh.ArrayType.Vertex] = points;
+        arrays[(int)Mesh.ArrayType.Color] = shown.SelectMany(projection => projection.Colours).ToArray();
+        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Lines, arrays);
+    }
+
+    /// <summary>The part's box, seen on the bench and on both walls.</summary>
+    private static IEnumerable<DashedLine> Outlines(Aabb box, bool highlighted)
+    {
         for (var axis = 0; axis < 3; axis++)
         {
-            var material = new StandardMaterial3D
-            {
-                AlbedoColor = highlighted ? Colors[axis].Darkened(.2f) : Colors[axis],
-                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-                CullMode = BaseMaterial3D.CullModeEnum.Disabled
-            };
-            projection.Mesh.SurfaceBegin(Mesh.PrimitiveType.Lines, material);
-            var min = box.Position;
-            var max = box.End;
-            var a = Project(min, axis);
-            var c = Project(max, axis);
+            var colour = highlighted ? Colors[axis].Darkened(.2f) : Colors[axis];
+            var a = Project(box.Position, axis);
+            var c = Project(box.End, axis);
             var b = axis == 2 ? new Vector3(a.X, c.Y, a.Z) : new Vector3(c.X, a.Y, a.Z);
             var d = axis == 2 ? new Vector3(a.X, a.Y, c.Z) : new Vector3(a.X, c.Y, c.Z);
-            Dash(projection.Mesh, a, b);
-            Dash(projection.Mesh, b, c);
-            Dash(projection.Mesh, c, d);
-            Dash(projection.Mesh, d, a);
-            projection.Mesh.SurfaceEnd();
+            yield return new(a, b, colour);
+            yield return new(b, c, colour);
+            yield return new(c, d, colour);
+            yield return new(d, a, colour);
         }
     }
 
-    private static void Dash(ImmediateMesh mesh, Vector3 from, Vector3 to)
+    private static void Dash(Projection projection, DashedLine line)
     {
-        var length = from.DistanceTo(to);
+        var length = line.From.DistanceTo(line.To);
         if (length < .0001f) return;
         // World-space spacing stays consistent as parts move, rotate, or grow.
         var count = Mathf.Max(1, Mathf.CeilToInt(length / .22f));
         for (var i = 0; i < count; i++)
         {
-            mesh.SurfaceAddVertex(from.Lerp(to, (float)i / count));
-            mesh.SurfaceAddVertex(from.Lerp(to, (i + .6f) / count));
+            projection.Points.Add(line.From.Lerp(line.To, (float)i / count));
+            projection.Points.Add(line.From.Lerp(line.To, (i + .6f) / count));
+            projection.Colours.Add(line.Colour); projection.Colours.Add(line.Colour);
         }
     }
 }
