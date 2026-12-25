@@ -727,6 +727,24 @@ public sealed class PutDownTests
             }
     }
 
+    /// <summary>Pointed at any corner of the bench, every part, turned by any 5 degree step, is moved inside and accepted. failure: a Ramp
+    /// turned 55 degrees reaches a hair past the edge, and up to 1.3 m from there the player reads that it is outside the bench.</summary>
+    [Fact]
+    public void AtTheBenchsCornersEveryPartIsMovedInside()
+    {
+        var registry = Registry();
+        var refused = new List<string>();
+        foreach (var part in registry.Definitions.Keys)
+            for (var turn = 0; turn < 360; turn += 5)
+                foreach (var corner in new Vector3[] { new(-6.99f, Bench, -3.99f), new(6.99f, Bench, -3.99f), new(-6.99f, Bench, 3.99f), new(6.99f, Bench, 3.99f) })
+                {
+                    var made = RuntimeTestServices.Placement.PutDown(registry.Definitions, [], new(part, new(99), false), Pointed(corner, []), 0f,
+                        new Quaternion(Vector3.Up, Mathf.DegToRad(turn)));
+                    if (made.Refusal != PlacementRefusal.None) refused.Add($"{part} turned {turn} at {corner}: {made.Refusal}");
+                }
+        Assert.Empty(refused);
+    }
+
     /// <summary>A 1 m post on a 1.2 m wide block leaves a rim 0.1 m wide. Pointed at the rim, a ball has no room on the block, and says
     /// so. failure: it stands on the post, which the pointer is not on, or half inside it.</summary>
     [Fact]

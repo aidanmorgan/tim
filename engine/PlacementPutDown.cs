@@ -868,8 +868,10 @@ public sealed partial class PlacementPose
         // An undeclared part, or one without a collider, has no geometry to stand; capturing it is the placement's own typed refusal.
         if (!DeclaredPhysics.Contains(candidate.Part) || PoseBodies(candidate, Vector3.Zero, rotation) is not { Length: > 0 } shapes) return null;
         var (min, max) = Extent(shapes);
-        var low = ((BenchLow - min) / Grid - Vector3.One * GridRounding).Ceil() * Grid;
-        var high = ((BenchHigh - max) / Grid + Vector3.One * GridRounding).Floor() * Grid;
+        // As far past the bench as Within allows, less what the pose at the grid place may round.
+        var past = Vector3.One * (ContactSlop * .5f);
+        var low = ((BenchLow - past - min) / Grid).Ceil() * Grid;
+        var high = ((BenchHigh + past - max) / Grid).Floor() * Grid;
         var stands = bench.Stands is { } now && MathF.Abs(now.Rotation.Dot(rotation)) > 1f - 1e-6f ? now.Position : (Vector3?)null;
         return new(shapes, Array.ConvertAll(shapes, Solid), min, max, low, high, bench.Shapes, stands);
     }
