@@ -83,7 +83,7 @@ public partial class Workshop
         modes.AddChild(Button("3D view", () => SetBuildView(false)));
         advanced.AddChild(modes);
         _layers = new OptionButton { Name = "LayerPicker", CustomMinimumSize = new(190, 36) };
-        _layers.ItemSelected += index => SetLayer(_layers.GetItemMetadata((int)index).AsSingle());
+        _layers.ItemSelected += index => ChooseLayer(_layers.GetItemMetadata((int)index).AsSingle());
         advanced.AddChild(_layers);
         var row = new HBoxContainer();
         row.AddChild(Text("Depth", 14));
@@ -178,7 +178,14 @@ public partial class Workshop
     // Selecting a layer never silently moves the selected part.
     private void OnLayerDepthChanged(double value)
     {
-        if (!_updatingLayers) SetLayer(LayerDepthInput(value));
+        if (!_updatingLayers) ChooseLayer(LayerDepthInput(value));
+    }
+
+    private void ChooseLayer(float depth)
+    {
+        if (TakesEdit()) { SetLayer(depth); return; }
+        _layerDepth.SetValueNoSignal((float)_depth.Value);
+        RefreshLayers();
     }
 
     private static float LayerDepthInput(double value)
@@ -206,7 +213,7 @@ public partial class Workshop
     private void RefreshLayers()
     {
         if (_layers == null) return;
-        var editable = CanEdit;
+        var editable = Builds;
         _picker.Disabled = _layers.Disabled = _moveToLayer.Disabled = !editable;
         _layerDepth.Editable = editable;
         _updatingLayers = true;
@@ -227,7 +234,7 @@ public partial class Workshop
 
     private void MoveSelectedToLayer()
     {
-        if (!CanEdit) return;
+        if (!TakesEdit()) return;
         if (_selected is not { Locked: false } part)
         { Refuse("Select a movable part, choose a layer, then move it here."); return; }
         CancelPosePreview();
@@ -272,7 +279,7 @@ public partial class Workshop
     /// <summary>The place of a new part where no search is needed: in the front view its centre is at the pointer on the chosen depth, and
     /// off the bench there is none.</summary>
     private ComposedPlacement PointerPlacement(SnapMover mover, Vector2 screen) =>
-        _buildView && WorkPoint(screen, (float)_depth.Value) is { } at && PlacementPose.Inside(at)
+        _buildView && WorkPoint(screen, (float)_depth.Value) is { } at
             ? World.Placement.Compose(World.Registry.Definitions, World.Construction.Instances, mover, at, PreviewRotation())
             : new(default, PreviewRotation(), null, PlacementRefusal.OutsideBench);
 
@@ -353,8 +360,8 @@ public partial class Workshop
         {
             StopSearch();
             if (WorkPoint(screen, _pointerStart.Origin.Z) is not { } point) return;
-            var at = (point + _grabOffset).Clamp(new Vector3(-7, Mathf.Min(0f, _pointerStart.Origin.Y), -4), new Vector3(7, 9, 4));
-            part.Position = at.Snapped(Vector3.One * PlacementPose.Grid) with { Z = _pointerStart.Origin.Z };
+            var at = (point + _grabOffset).Clamp(new Vector3(-7, float.MinValue, -4), new Vector3(7, 9, 4));
+            part.Position = World.Placement.OnGrid(Mover(part), at, part.Quaternion) with { Z = _pointerStart.Origin.Z };
             return;
         }
         if (SurfaceUnder(Mover(part), screen + _grabScreen, _grabbedFoot) is not { } pointed) return;
@@ -487,7 +494,7 @@ public partial class Workshop
     {
         var target = _preview ?? _selected;
         _cancelButton.Visible = !_inRun && (_tool is not null || _linkSource is not null);
-        _connectionChoices.Visible = (CanEdit && (_selected is not null || _linkSource is not null)) ||
+        _connectionChoices.Visible = (Builds &&(_selected is not null || _linkSource is not null)) ||
             (_selected?.Definition?.PartId is { } selectedPart && (DeclaredPhysics.RunControls(_bundle, selectedPart).Count != 0 ||
                 World.Registry.Ports.HasRopeAttachment(selectedPart)) &&
                 MachineTakesCommands);
@@ -561,7 +568,7 @@ public partial class Workshop
 
     private void LiftStep(float amount)
     {
-        if (!CanEdit) return;
+        if (!TakesEdit()) return;
         var target = _preview ?? _selected;
         if (target is not { Locked: false }) { Refuse("Choose a part to place, or select a movable part first."); return; }
         if (_preview is not null) { RaisePreview(_placementRise.Value + amount); return; }
@@ -577,7 +584,7 @@ public partial class Workshop
 
     private void BeginLift(Vector2 screen)
     {
-        if (!CanEdit) return;
+        if (!TakesEdit()) return;
         var target = _preview ?? _selected;
         if (target is not { Locked: false }) return;
         _lifting = true;
@@ -590,10 +597,19 @@ public partial class Workshop
 
     private void ClearCameraMotion() => _cameraKeys.Clear();
 
+    /// <summary>A window without the focus hears of no key or button that is let go. What the player held is given up; a click or a release
+    /// that waits for its place goes on.</summary>
+    private void LoseFocus()
+    {
+        ClearCameraMotion();
+        _orbiting = false;
+        if (_rotationGizmo is not null && _finishing is null) CancelPosePreview();
+    }
+
     public override void _EnterTree()
     {
         _cameraFocusWindow = GetWindow();
-        _cameraFocusWindow.FocusExited += ClearCameraMotion;
+        _cameraFocusWindow.FocusExited += LoseFocus;
     }
 
     public override void _ExitTree()
@@ -606,7 +622,7 @@ public partial class Workshop
         if (_cameraFocusWindow is { } window)
         {
             _cameraFocusWindow = null;
-            if (GodotObject.IsInstanceValid(window)) window.FocusExited -= ClearCameraMotion;
+            if (GodotObject.IsInstanceValid(window)) window.FocusExited -= LoseFocus;
         }
     }
 

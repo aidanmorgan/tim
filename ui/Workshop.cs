@@ -54,7 +54,19 @@ public partial class Workshop : Node3D
     private readonly List<WorkshopConstruction> _undo = new(16);
     private bool _gpuPending = true;
     private bool _workshopUiRemoved;
-    private bool CanEdit => !_gpuPending && _finishing is null && !_inRun && World.WorkshopPhase == WorkshopSimulationPhase.Building;
+    /// <summary>Whether the player is building. What the page offers follows this and not <see cref="CanEdit"/>, so that a click or a release that
+    /// waits a moment for its place never leaves a button switched off.</summary>
+    private bool Builds => !_gpuPending && !_inRun && World.WorkshopPhase == WorkshopSimulationPhase.Building;
+    private bool CanEdit => Builds && _finishing is null;
+    /// <summary>Whether a change of the machine, or the place of a click or a release, still has no answer.</summary>
+    private bool Checks => (_gpuPending || _finishing is not null) && !_inRun;
+
+    /// <summary>Whether what the player asks for can be done now. Where only the last change is in the way, it says so.</summary>
+    private bool TakesEdit()
+    {
+        if (!CanEdit && Checks) Refuse("The last change is still being checked. Click again in a moment.");
+        return CanEdit;
+    }
     private bool CanResetAuthority => World.AuthorityFault != WorkshopRejection.IdentityExhausted;
 
     internal string BundleResourcePath { get; set; } = PartRegistry.BundlePath;
@@ -515,7 +527,7 @@ public partial class Workshop : Node3D
                 var remaining = Remaining(key);
                 var countText = remaining.Kind == PartAllowanceKind.Unlimited ? "∞" : remaining.Count.ToString(CultureInfo.CurrentCulture);
                 var button = Button(definition.Title + "  × " + countText, () => ChooseTool(key));
-                button.Disabled = remaining.Exhausted || !CanEdit;
+                button.Disabled = remaining.Exhausted || !Builds;
                 button.TooltipText = ""; // Description already appears in the drawer when chosen.
                 button.Icon = WorkshopIcons.Element(definition.IconPath);
                 button.SetMeta("part_kind", definition.Id);
@@ -545,7 +557,7 @@ public partial class Workshop : Node3D
         .Less(World.Parts.Count(p => !p.Locked && p.Definition.PartId == id));
     private void ChooseTool(PartId id)
     {
-        if (!CanEdit) return;
+        if (!TakesEdit()) return;
         CancelPosePreview();
         ClearPreview();
         _previewOrientation = CanonicalRotation.Identity;
@@ -602,10 +614,11 @@ public partial class Workshop : Node3D
         }
         if (mouse.ButtonIndex == MouseButton.Left)
         {
+            // A press during a drag means that the browser lost the release.
+            if (mouse.Pressed && _dragging) CancelPosePreview();
             if (!mouse.Pressed) _dragging = _lifting = false;
             else if (CanEdit) Click(mouse.Position);
-            else if ((_gpuPending || _finishing is not null) && !_inRun && (_tool is not null || Pick(mouse.Position) is not null))
-                Refuse("The last change is still being checked. Click again in a moment.");
+            else if (Checks && (_tool is not null || Pick(mouse.Position) is not null)) TakesEdit();
             else if (_inRun) Select(Pick(mouse.Position));
         }
     }
@@ -646,17 +659,9 @@ public partial class Workshop : Node3D
     {
         if (key.Keycode == Key.Space) ToggleRun();
         else if (key.Keycode == Key.Escape) { _optionsPanel.Visible = false; CancelTool(); }
-        else if (CanEdit)
-        {
-            if (IsUndoShortcut(key)) Undo();
-            switch (key.Keycode)
-            {
-
-                case Key.Delete: case Key.Backspace: DeleteSelected(); break;
-                case Key.Pageup: ChangeDepth(.5f); break;
-                case Key.Pagedown: ChangeDepth(-.5f); break;
-            }
-        }
+        else if (IsUndoShortcut(key)) Undo();
+        else if (key.Keycode is Key.Delete or Key.Backspace) DeleteSelected();
+        else if (key.Keycode is Key.Pageup or Key.Pagedown) ChangeDepth(key.Keycode == Key.Pageup ? .5f : -.5f);
     }
 
     /// <summary>The point under the pointer on the front view's upright plane at one depth.</summary>
@@ -759,7 +764,7 @@ public partial class Workshop : Node3D
     }
     private void Rotate(Vector3 angles)
     {
-        if (!CanEdit) return;
+        if (!TakesEdit()) return;
         if (_tool is not null)
         {
             if (_preview != null)
@@ -790,7 +795,7 @@ public partial class Workshop : Node3D
 
     private void ChangeDepth(float amount)
     {
-        if (!CanEdit) return;
+        if (!TakesEdit()) return;
         if (amount != 0) CancelPosePreview();
         _depth = new(Mathf.Clamp(_depth.Value + amount, -4f, 4f));
         if (_selected is { Locked: false } part && amount != 0)
@@ -804,7 +809,7 @@ public partial class Workshop : Node3D
     }
     private async Task DeleteSelectedAsync()
     {
-        if (!CanEdit || _selected is not { Locked: false }) return;
+        if (!TakesEdit() || _selected is not { Locked: false }) return;
         var id = _selected.AuthoredId;
         var previous = World.Construction;
         CancelPosePreview();
@@ -824,7 +829,7 @@ public partial class Workshop : Node3D
     }
     internal async Task UndoAsync()
     {
-        if (!CanEdit) return;
+        if (!TakesEdit()) return;
         CancelPosePreview();
         if (_undo.Count == 0) return;
         Select(null);
@@ -844,7 +849,7 @@ public partial class Workshop : Node3D
     private async Task ToggleRunAsync()
     {
         if (IsMachineShown) { await ResetRunAsync(); return; }
-        if (!CanEdit) return;
+        if (!TakesEdit()) return;
         CancelTool();
         await WishAsync(new(WorkshopCommandKind.Run));
     }
@@ -879,6 +884,7 @@ public partial class Workshop : Node3D
     private async Task ResetRunAsync()
     {
         if (!CanResetAuthority) return;
+        if (_finishing is not null) CancelTool();
         var overdue = (_gpuPending || _runWishes.Sending is not null) && World.TransportState == WorkshopTransportState.TimedOut;
         var reset = WishAsync(new(WorkshopCommandKind.Reset));
         if (overdue) await CancelOverdueAsync();
@@ -1014,7 +1020,7 @@ public partial class Workshop : Node3D
 
     private async Task SaveAsync()
     {
-        if (!CanEdit) { ShowBuildActionRefusal("Return to building before saving."); return; }
+        if (!TakesEdit()) { if (!Checks) ShowBuildActionRefusal("Return to building before saving."); return; }
         if (World.WorkshopRead.Revision.Value == ulong.MaxValue)
         { _status.Text = "The session cannot acknowledge another save."; return; }
         var stored = false;
@@ -1056,7 +1062,7 @@ public partial class Workshop : Node3D
     }
     private async Task LoadSaveAsync()
     {
-        if (!CanEdit) { ShowBuildActionRefusal("Return to building before loading."); return; }
+        if (!TakesEdit()) { if (!Checks) ShowBuildActionRefusal("Return to building before loading."); return; }
         CancelPosePreview();
         var applied = false;
         var submitted = false;

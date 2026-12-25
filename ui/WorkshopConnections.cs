@@ -66,7 +66,7 @@ public partial class Workshop
         _drawnPanelForm = PanelForm;
         if (_connectionChoices is null || _selected is not { } part) return;
         AddConfigurationChoices(part);
-        if (!CanEdit)
+        if (!Builds)
         {
             if (MachineTakesCommands)
                 foreach (var link in World.Construction.Connections)
@@ -87,18 +87,18 @@ public partial class Workshop
             var owner = part.AuthoredId;
             var button = SocketButton(port, () =>
             {
-                if (!CanEdit) return;
+                if (!TakesEdit()) return;
                 EndGizmo(false); CancelPosePreview(); _tool = null; ClearPreview();
                 _linkSource = (owner, port); ClearConnectionChoices();
                 _status.Text = ConnectionPrompt(port.Domain);
             }, "Connect ");
-            button.Disabled = !CanEdit; _connectionChoices.AddChild(button);
+            button.Disabled = !Builds; _connectionChoices.AddChild(button);
         }
         foreach (var link in World.Construction.Connections)
         {
             if (link.Source != part.AuthoredId && link.Target != part.AuthoredId) continue;
             var button = SignalButton(DisconnectLabel(link.Domain), () => ChangeConnection(link, false));
-            button.Icon = null; button.Disabled = !CanEdit; _connectionChoices.AddChild(button);
+            button.Icon = null; button.Disabled = !Builds; _connectionChoices.AddChild(button);
         }
     }
     private void ChooseConnectionTarget(MachinePart? target)
@@ -131,7 +131,7 @@ public partial class Workshop
             await WishAsync(new(WorkshopCommandKind.CutRope, Rope: World.RopeOf(link).Span));
             return;
         }
-        if (!CanEdit) return;
+        if (!TakesEdit()) return;
         try
         {
             if (add && ConnectionDomains.TryGet(link.Domain, out var connection) && connection.CarriesLength)

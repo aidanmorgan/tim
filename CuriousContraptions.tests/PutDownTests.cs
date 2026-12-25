@@ -471,7 +471,7 @@ public sealed class PutDownTests
         var sight = Look.Normalized();
         var right = Look.Cross(Vector3.Up).Normalized();
         var up = right.Cross(Look).Normalized();
-        var (wrong, tops) = (new List<string>(), 0);
+        var (wrong, tops, fell) = (new List<string>(), 0, new HashSet<PartId>());
         foreach (var turn in new[] { 0f, MathF.PI / 6f })
             foreach (var id in registry.Definitions.Keys)
             {
@@ -484,8 +484,7 @@ public sealed class PutDownTests
                 if (made.Refusal != PlacementRefusal.None || made.Snap is not null) continue;
                 var ball = Placed(Ball, 2, made);
                 var below = place.Held([stand, ball], new(Ball, new(2), false), made.Position, Quaternion.Identity).Below;
-                // A Capture cradle's highest floor lies at its wall, where a ball has no room and goes to the bench.
-                if (below.Owner != owner) continue;
+                if (below.Owner != owner) { fell.Add(id); continue; }
                 var foot = below.Point;
                 var free = (from x in Enumerable.Range(-30, 61)
                             from z in Enumerable.Range(-30, 61)
@@ -494,10 +493,10 @@ public sealed class PutDownTests
                             let put = place.PutDown(registry.Definitions, [stand], new(Ball, new(99), false), seen, 0f, Quaternion.Identity)
                             where put.Refusal == PlacementRefusal.None && new Vector2(put.Position.X - seen.Point.X, put.Position.Z - seen.Point.Z).Length() < Touching
                             select seen.Point).Append(foot).ToArray();
-                // Exactly on the edge of a step, as at a Weight tray's rim, the two rays may see two heights, so no nudge is held to such a place.
-                var clear = Array.FindAll(free, point => point == foot || Array.TrueForAll([new Vector3(1f, 0f, 1f), new(1f, 0f, -1f), new(-1f, 0f, 1f), new(-1f, 0f, -1f)],
+                // Exactly on the edge of a step, as at a Weight tray's rim, a ray from far above and one from near by may see two heights.
+                bool OnStep(Vector3 point) => Array.Exists([new Vector3(1f, 0f, 1f), new(1f, 0f, -1f), new(-1f, 0f, 1f), new(-1f, 0f, -1f)],
                     aside => MathF.Abs(place.Under([stand], new(99), new Vector3(point.X, 20f, point.Z) + aside * .01f, Vector3.Down)!.Value.Point.Y -
-                        point.Y) <= .05f));
+                        point.Y) > .05f);
                 tops++;
                 for (var way = 0; way < 16; way++)
                 {
@@ -512,16 +511,42 @@ public sealed class PutDownTests
                         float Beside(Vector3 point) => new Vector2(point.X - now.Position.X, point.Z - now.Position.Z).Length();
                         var beside = free.MinBy(Beside);
                         var under = beside with { X = now.Position.X, Z = now.Position.Z };
-                        var best = clear.MinBy(Away);
+                        var best = free.MinBy(Away);
                         if (now.Refusal != PlacementRefusal.None || Beside(beside) > .1f * MathF.Sqrt(2f) + Touching)
                             wrong.Add($"{id} turned {turn}, way {way} at {length:0.00}: {now.Position} {now.Refusal} is no place on the top");
-                        else if (Away(under) > Away(best) + .1f * MathF.Sqrt(2f) + Touching)
+                        // At the edge of a step the grid places on either side of it are as good.
+                        else if (Away(under) > Away(best) + .1f * MathF.Sqrt(2f) + Touching && !(OnStep(best) && Beside(best) <= .1f * MathF.Sqrt(2f) + Touching))
                             wrong.Add($"{id} turned {turn}, way {way} at {length:0.00}: {under} is {Away(under):0.00} away, {best} only {Away(best):0.00}");
                     }
                 }
             }
         Assert.True(wrong.Count == 0, string.Join("\n", wrong));
         Assert.True(tops > 60, $"{tops} tops tried");
+        // Only a Capture cradle's highest floor lies at its wall, where a ball has no room and goes to the bench.
+        Assert.Equal([Cradle], fell);
+    }
+
+    private static readonly PartId Cradle = new("cradle");
+
+    /// <summary>A player who points at the middle of a Capture cradle's floor, or up to 10 cm beside it, where the walls do not hide the floor, puts the ball into the cradle: it stands
+    /// on the cradle and not on the bench. failure: the ball goes to the bench beside the cradle, which is there to hold it.</summary>
+    [Theory]
+    [InlineData(0f)]
+    [InlineData(MathF.PI / 6f)]
+    public void ABallPointedAtACradlesSeatGoesIntoTheCradle(float turn)
+    {
+        var place = RuntimeTestServices.Placement;
+        var definitions = Registry().Definitions;
+        var cradle = Placed(Cradle, 1, place.PutDown(definitions, [], new(Cradle, new(99), false), Pointed(new(0f, Bench, 0f), []), 0f,
+            new Quaternion(Vector3.Up, turn)));
+        var middle = Assert.NotNull(place.Under([cradle], new(99), new(0f, 20f, 0f), Vector3.Down)).Point;
+        foreach (var aside in new[] { Vector3.Zero, new(-.1f, 0f, 0f), new(0f, 0f, .05f), new(-.05f, 0f, -.05f) })
+        {
+            var made = PutDown(Ball, middle + aside, [cradle]);
+            Assert.Equal(PlacementRefusal.None, made.Refusal);
+            var below = place.Held([cradle, Placed(Ball, 2, made)], new(Ball, new(2), false), made.Position, Quaternion.Identity).Below;
+            Assert.True(below.Owner == cradle.Id, $"pointed {aside} beside the middle, the ball stands at {made.Position}");
+        }
     }
 
     /// <summary>A Domino dragged clearly away from its place and back near it, at a part it stood on or lay in: every place the game offers is one

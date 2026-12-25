@@ -1,0 +1,247 @@
+using CuriousContraptions.Abstractions;
+using CuriousContraptions.Gpu;
+using Godot;
+
+namespace CuriousContraptions.Tests;
+
+/// <summary>That a player can stand every part on the bench, and that nothing which ends or meets a wait for a place leaves the
+/// Workshop stuck or silent.</summary>
+public sealed partial class PalettePlacementTests
+{
+    public enum WayToTheBench { FrontClick, FrontDrag, HeightArrow, DownButton }
+
+    /// <summary>Every part of the Free workshop can be stood on the bench by a click in the front view, by a drag down there, by its height arrow
+    /// and by the button ↓: its lowest drawn point is on the bench top. A click in the front view at any height just above or below that top
+    /// puts the part down. failure: a Weight stays 0.4 m above the bench and drops at Run, or a click on the bench does nothing.</summary>
+    [Theory]
+    [InlineData(WayToTheBench.FrontClick)]
+    [InlineData(WayToTheBench.FrontDrag)]
+    [InlineData(WayToTheBench.HeightArrow)]
+    [InlineData(WayToTheBench.DownButton)]
+    public async Task EveryPartCanBeStoodOnTheBench(WayToTheBench way)
+    {
+        var viewport = new SubViewport { Size = new(1440, 900), HandleInputLocally = true };
+        godot.Tree.Root.AddChild(viewport);
+        var (scene, _) = BenchScene(new PartId("ball"), PlacementAnswer.Applied, viewport: viewport);
+        try
+        {
+            Assert.Empty(Cancel(scene));
+            if (way is WayToTheBench.FrontClick or WayToTheBench.FrontDrag) Action(scene, "Front view");
+            var camera = Assert.Single(Descendants<Camera3D>(scene));
+            var wrong = new List<string>();
+            foreach (var id in scene.World.Registry.Definitions.Keys)
+            {
+                if (way == WayToTheBench.FrontClick)
+                    foreach (var height in new[] { -.2f, -.3f, -.4f })
+                    {
+                        Choose(scene, id);
+                        Assert.Empty(Click(scene, camera.UnprojectPosition(new(0f, height, 0f))));
+                        if (scene.World.Parts.Count != 1) { wrong.Add($"{id}: a click at height {height} says {Status(scene)}"); Assert.Empty(Cancel(scene)); }
+                        else Assert.Empty(Undo(scene));
+                    }
+                Choose(scene, id);
+                if (way == WayToTheBench.FrontClick) Assert.Empty(Click(scene, camera.UnprojectPosition(new(0f, -.5f, 0f))));
+                else await scene.PlaceAsync(id, new(new(0f, 3f, 0f), Quaternion.Identity, null, PlacementRefusal.None));
+                if (scene.World.Parts.Count != 1) { wrong.Add($"{id}: {Status(scene)}"); Assert.Empty(Cancel(scene)); continue; }
+                if (way != WayToTheBench.FrontClick) Lower(scene.World.Parts[0], camera);
+                // A bend's artwork dips 3 cm below its solid, and the Balloon's string is not solid.
+                var gap = Assert.NotNull(PlacementShadows.ArtworkBounds(scene.World.Parts[0])).Position.Y - BenchMiddle.Y;
+                if (gap > .05f || gap < -.07f && id != new PartId("balloon")) wrong.Add($"{id}: {gap:0.00} m from the bench at {scene.World.Parts[0].Position}");
+                for (var step = 0; step < 12 && scene.World.Parts.Count > 0; step++) Assert.Empty(Undo(scene));
+                Assert.Empty(scene.World.Parts);
+                godot.Engine.Iteration(); // A frame, as on the page: without one the engine's queue of layout calls runs full.
+            }
+            Assert.True(wrong.Count == 0, string.Join("\n", wrong));
+            Assert.Empty(godot.Errors.Drain());
+        }
+        finally { Release(scene); viewport.Free(); }
+
+        void Lower(MachinePart part, Camera3D camera)
+        {
+            Assert.Empty(Select(scene, part));
+            if (way == WayToTheBench.FrontDrag)
+            {
+                using var slide = new InputEventMouseMotion { Position = camera.UnprojectPosition(part.GlobalPosition + Vector3.Down * 5f) };
+                Assert.Empty(Input(scene, slide));
+                Assert.Empty(EndGesture(scene, false));
+                return;
+            }
+            Assert.Empty(EndGesture(scene, false));
+            if (way == WayToTheBench.DownButton)
+            {
+                for (var step = 0; step < 8; step++) Action(scene, "↓");
+                return;
+            }
+            var gizmo = Assert.Single(Descendants<RotationGizmo>(scene));
+            gizmo.SetMoveMode(true);
+            gizmo.Follow(part, true, camera);
+            var handle = gizmo.HandlePosition(1);
+            Assert.Empty(Click(scene, camera.UnprojectPosition(handle)));
+            Assert.Equal(1, gizmo.ActiveAxis);
+            using (var pull = new InputEventMouseMotion { Position = camera.UnprojectPosition(handle + Vector3.Down * 5f) }) scene._Input(pull);
+            Assert.Empty(EndGesture(scene, false));
+        }
+    }
+
+    /// <summary>A ball on its way beside another one at (-3, 0, 0), clicked there or let go there, with a search that takes many frames.</summary>
+    private sealed record Wait(Workshop Scene, PlacementClient Client, SubViewport Viewport, MemoryStore Store)
+    {
+        public static readonly GpuBodyId Taken = new(50), Dragged = new(51);
+        public static readonly Vector3 Start = new(0f, BallStanding, 0f);
+        /// <summary>The ball that waits, once it is a part of the machine.</summary>
+        public MachinePart? Ball => Scene.World.Parts.SingleOrDefault(part => part.AuthoredId != Taken);
+        /// <summary>Lets the page draw until the ball has its place, or for a few frames where it will get none.</summary>
+        public void Go(bool answers)
+        {
+            for (var frame = 0; frame < (answers ? 5000 : 5) && !(answers && Ball is { } ball && Opacity(ball) == 1f); frame++) Scene._Process(0);
+        }
+    }
+
+    private Wait Waiting(bool drag)
+    {
+        var viewport = new SubViewport { Size = new(1440, 900), HandleInputLocally = true };
+        godot.Tree.Root.AddChild(viewport);
+        var (ball, store) = (new PartId("ball"), new MemoryStore());
+        var (scene, client) = BenchScene(ball, PlacementAnswer.Applied, store, viewport);
+        WorkshopGenericInstance Ball(GpuBodyId id, Vector3 at) => WorkshopInput.Generic(RuntimeTestServices.Bundle, ball, id, at.X, at.Y, at.Z, 0, 0, 0, 1);
+        var taken = Ball(Wait.Taken, new(-3f, BallStanding, 0f));
+        Install(scene, scene.World.Construction with { Instances = drag ? new(taken, Ball(Wait.Dragged, Wait.Start)) : new(taken) });
+        godot.Engine.Iteration();
+        var camera = Assert.Single(Descendants<Camera3D>(scene));
+        var beside = camera.UnprojectPosition(new(-3f, BenchMiddle.Y, .4f));
+        if (drag)
+        {
+            Assert.Empty(Cancel(scene));
+            var grabbed = camera.UnprojectPosition(Wait.Start);
+            Assert.Empty(Click(scene, grabbed));
+            scene.SearchTime = scene.FinishTime = TimeSpan.Zero; // One step in each frame.
+            using var slide = new InputEventMouseMotion { Position = grabbed + beside - camera.UnprojectPosition(BenchMiddle) };
+            Assert.Empty(Input(scene, slide));
+            Assert.Empty(EndGesture(scene, false));
+        }
+        else
+        {
+            scene.SearchTime = scene.FinishTime = TimeSpan.Zero;
+            Assert.Empty(Click(scene, beside));
+        }
+        return new(scene, client, viewport, store);
+    }
+
+    private static SpinBox Depth(Workshop scene) => Assert.Single(Descendants<SpinBox>(scene), field => field.Name == "LayerDepth");
+
+    private static TheoryData<bool, T> ByClickAndByDrag<T>() where T : struct, Enum
+    {
+        var rows = new TheoryData<bool, T>();
+        foreach (var drag in new[] { false, true })
+            foreach (var value in Enum.GetValues<T>()) rows.Add(drag, value);
+        return rows;
+    }
+
+    public enum EndOfWait { Answer, Escape, Reset, FrontView }
+    public static TheoryData<bool, EndOfWait> EndsOfWaits => ByClickAndByDrag<EndOfWait>();
+
+    /// <summary>However the wait of a click or a release ends, the player can go on: the parts and the depths are there to choose, and the next
+    /// part goes on the bench. Reset gives the waiting ball up as Escape does. failure: after Reset the palette stays grey, or the ball
+    /// lands although the player has given it up.</summary>
+    [Theory]
+    [MemberData(nameof(EndsOfWaits))]
+    public void ThePlayerCanGoOnHoweverAWaitEnds(bool drag, EndOfWait end)
+    {
+        var wait = Waiting(drag);
+        var scene = wait.Scene;
+        try
+        {
+            scene._Process(0);
+            if (end == EndOfWait.Escape) Assert.Empty(Cancel(scene));
+            if (end == EndOfWait.Reset) Action(scene, "↶ Reset");
+            if (end == EndOfWait.FrontView) Action(scene, "Front view");
+            var answers = end == EndOfWait.Answer || end == EndOfWait.FrontView && !drag;
+            wait.Go(answers);
+            if (answers) Assert.InRange(Assert.IsAssignableFrom<MachinePart>(wait.Ball).Position.DistanceTo(new(-3f, BallStanding, 0f)), .67f, 1.2f);
+            else if (drag) Assert.InRange(Assert.IsAssignableFrom<MachinePart>(wait.Ball).Position.DistanceTo(Wait.Start), 0f, .002f);
+            else Assert.Null(wait.Ball);
+
+            var domino = new PartId("domino");
+            Assert.False(PaletteButton(scene, domino).Disabled);
+            Assert.True(Depth(scene).Editable);
+            Assert.False(RunButton(scene).Disabled);
+            scene.SearchTime = scene.FinishTime = TimeSpan.MaxValue;
+            Action(scene, "3D view");
+            Choose(scene, domino);
+            Assert.Empty(Click(scene, Assert.Single(Descendants<Camera3D>(scene)).UnprojectPosition(new(3f, BenchMiddle.Y, 0f))));
+            Assert.Single(scene.World.Parts, part => part.PartId == domino);
+            Assert.Empty(godot.Errors.Drain());
+        }
+        finally { Release(scene); wait.Viewport.Free(); }
+    }
+
+    public enum AskedInAWait { Save, Load, Undo, Run, Remove, Part, Depth, Turn, Down }
+    public static TheoryData<bool, AskedInAWait> AskedInWaits => ByClickAndByDrag<AskedInAWait>();
+
+    /// <summary>What the player asks for while a click or a release still looks for its place changes nothing, says so, and does not lose the
+    /// waiting ball. failure: Save tells a player who is building to go back to building, or a key does nothing without a word.</summary>
+    [Theory]
+    [MemberData(nameof(AskedInWaits))]
+    public void AnActionDuringAWaitSaysThatTheLastChangeIsStillChecked(bool drag, AskedInAWait asked)
+    {
+        var wait = Waiting(drag);
+        var scene = wait.Scene;
+        try
+        {
+            var commands = wait.Client.Commands.Count;
+            switch (asked)
+            {
+                case AskedInAWait.Save: Action(scene, "Save"); break;
+                case AskedInAWait.Load: Action(scene, "Load"); break;
+                case AskedInAWait.Undo: Assert.Empty(Undo(scene)); break;
+                case AskedInAWait.Run: PressKey(scene, Key.Space); break;
+                case AskedInAWait.Remove: PressKey(scene, Key.Delete); break;
+                case AskedInAWait.Part: Choose(scene, new("domino")); break;
+                case AskedInAWait.Depth: Depth(scene).Value = 1; break;
+                case AskedInAWait.Turn: Action(scene, "Turn 90°"); break;
+                case AskedInAWait.Down: Action(scene, "↓"); break;
+                default: throw new ArgumentOutOfRangeException(nameof(asked));
+            }
+            Assert.Contains("still being checked", VisibleStatus(scene), StringComparison.Ordinal);
+            Assert.Equal(commands, wait.Client.Commands.Count);
+            Assert.Empty(wait.Store.Bytes);
+            Assert.InRange(Depth(scene).Value, -.01, .01); // The depth asked for, 1 m, is not shown: the ball stays at 0.
+            wait.Go(answers: true);
+            Assert.InRange(Assert.IsAssignableFrom<MachinePart>(wait.Ball).Position.DistanceTo(new(-3f, BallStanding, 0f)), .67f, 1.2f);
+            Assert.Equal(commands + 1, wait.Client.Commands.Count);
+            Assert.Empty(godot.Errors.Drain());
+        }
+        finally { Release(scene); wait.Viewport.Free(); }
+    }
+
+    /// <summary>A browser that loses the focus during a drag never tells of the release. The dragged ball goes back to its start then, also when
+    /// only the next press shows it. failure: the ball stays shown at a place where the machine does not have it, and the next drag starts
+    /// from there.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ADragWhoseReleaseIsLostIsGivenUp(bool focus)
+    {
+        var (scene, client) = BenchScene(new PartId("ball"), PlacementAnswer.Applied);
+        try
+        {
+            Assert.Empty(ClickBench(scene));
+            var ball = Assert.Single(scene.World.Parts);
+            var (start, edits) = (ball.Position, client.EditCount);
+            var camera = Assert.Single(Descendants<Camera3D>(scene));
+            Assert.Empty(Select(scene, ball));
+            using (var slide = new InputEventMouseMotion { Position = camera.UnprojectPosition(ball.GlobalPosition + Vector3.Right * 2f) })
+                Assert.Empty(Input(scene, slide));
+            Assert.InRange(ball.Position.X, 1.8f, 2.2f);
+
+            if (focus) scene.GetWindow().EmitSignal(Window.SignalName.FocusExited);
+            else Assert.Empty(Click(scene, camera.UnprojectPosition(ball.GlobalPosition)));
+            Assert.InRange(ball.Position.DistanceTo(start), 0f, .002f);
+            Assert.Empty(EndGesture(scene, false));
+            Assert.InRange(ball.Position.DistanceTo(start), 0f, .002f);
+            Assert.Equal(edits, client.EditCount);
+            Assert.Empty(godot.Errors.Drain());
+        }
+        finally { Release(scene); }
+    }
+}

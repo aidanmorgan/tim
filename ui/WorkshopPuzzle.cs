@@ -19,7 +19,7 @@ public partial class Workshop
 
     private async Task SelectModeFromPickerAsync(int index)
     {
-        if (!CanEdit) { _picker.Select(CurrentPuzzleIndex); return; }
+        if (!TakesEdit()) { _picker.Select(CurrentPuzzleIndex); return; }
         try
         {
             if ((uint)index >= (uint)_puzzleChoices.Length) throw new ArgumentOutOfRangeException(nameof(index));
@@ -90,7 +90,7 @@ public partial class Workshop
             _precisionText.Text = value < 33 ? "Forgiving" : value > 66 ? "Precise" : "Balanced";
             _status.Text = "Free Workshop keeps the capture region's settings unchanged."; return;
         }
-        if (!CanEdit) { _precision.SetValueNoSignal(World.Construction.Puzzle.Precision.Value * 100f); return; }
+        if (!TakesEdit()) { _precision.SetValueNoSignal(World.Construction.Puzzle.Precision.Value * 100f); return; }
         try
         {
             var precision = new PuzzlePrecision(value / 100f);

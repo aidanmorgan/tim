@@ -14,17 +14,19 @@ public sealed class PlacementPoseTests
 
 
     [Theory]
-    [InlineData(1.4f, false)]
-    [InlineData(1.2f, true)]
-    public void BendGridPlacementUsesItsOccupiedArcBounds(float y, bool outside)
+    [InlineData(1.4f, 1.4f)]
+    [InlineData(1.2f, 1.327f)]
+    public void ABendAskedForBelowTheBenchTopStandsOnItsLowestPoint(float y, float stands)
     {
         // The quarter bend's lowest geometry is its end stub at -1.787056,
         // not a reflected copy of the arc above its revolution origin. At y=1.4
-        // its bottom is -0.387056, inside the -0.46 bench by less than one grid step.
+        // its bottom is -0.387056, above the -0.46 bench by less than one grid step.
+        // At y=1.2 it would be at -0.587, so the bend stands on the bench instead.
         var pose = RuntimeTestServices.Placement.Compose(Definitions(), [], new(new PartId("pipe_bend_90"), new(1), false),
             new Vector3(0, y, 0), Quaternion.Identity);
         Assert.Null(pose.Snap);
-        Assert.Equal(outside ? PlacementRefusal.OutsideBench : PlacementRefusal.None, pose.Refusal);
+        Assert.Equal(PlacementRefusal.None, pose.Refusal);
+        Assert.InRange(pose.Position.DistanceTo(new(0, stands, 0)), 0f, .002f);
     }
 
     [Theory]
@@ -289,9 +291,9 @@ public sealed class PlacementPoseTests
     }
 
     // 10.2a F3 (coordinator decision, 24 Oct 2026): the bench volume bounds the rested body's world-space extent, not its origin. On the
-    // plate standing on the bench, a Weight's origin is its base (the face, below y = 0, which the point volume refuses) while its
+    // plate standing on the bench, a Weight's origin is its base (the face, below y = 0) while its
     // whole body is above the bench: admitted, as are a Basketball and a Domino (a box) on the same plate. On a plate whose face is at
-    // 8.9 m the Weight's origin (8.9 m) lies in the point volume but its top (8.9 m + 2h) is above 9 m: refused, as are the ball and the box.
+    // 8.9 m the Weight's origin (8.9 m) is below 9 m but its top (8.9 m + 2h) is above: refused, as are the ball and the box.
     [Fact]
     public void TheBenchVolumeBoundsTheRestedBodyNotItsOrigin()
     {
@@ -309,9 +311,6 @@ public sealed class PlacementPoseTests
                 Assert.True(MathF.Abs(composed.Position.Y - origin) < 1e-4f, $"{part} on the plate at {plate} m: origin {composed.Position.Y}");
             }
         }
-        // The point rule this replaces refused the low Weight and admitted the high one.
-        Assert.False(PlacementPose.Inside(new(0, PlateY + .08f, 0)));
-        Assert.True(PlacementPose.Inside(new(0, 8.9f, 0)));
     }
 
     // Review R1 (10.2a): a lifted cylinder is tested at its exact closest point, not as a point. A Weight dropped upright onto the
@@ -374,7 +373,7 @@ public sealed class PlacementPoseTests
     // 10.2a F3 for every placement path: an unlifted (grid) pose is bounded by the part's world-space extent too, not its point. With no
     // part on the bench, at x = 0 a Weight (base origin, top 2h ≈ 0.56 m up), a Basketball (r 0.34) and a Domino (a box, centre origin,
     // half 0.125 × 0.55 × 0.325) are admitted at 1 m. At 8.5 m the Weight's top (9.06) and the Domino's (9.05) are above 9 m and refused,
-    // while the ball's (8.84) is admitted; at 8.9 m all are refused, although the point 8.9 m lies in the point volume. At x = 6.9 m each
+    // while the ball's (8.84) is admitted; at 8.9 m all are refused, although the point itself is below 9 m. At x = 6.9 m each
     // body crosses x = 7 (Weight 7.25, ball 7.24, Domino 7.025) and is refused; at 6.6 m each is inside and admitted.
     [Fact]
     public void AGridPlacementIsBoundedByTheBodyNotItsPoint()
@@ -389,7 +388,6 @@ public sealed class PlacementPoseTests
             (new Vector3(6.6f, 1, 0), PlacementRefusal.None, PlacementRefusal.None, PlacementRefusal.None)
         })
         {
-            Assert.True(PlacementPose.Inside(at), $"{at} is inside the point volume");
             foreach (var (part, refusal) in new[] { (WeightTests.Weight, weight), (new PartId("ball"), ball), (new PartId("domino"), box) })
             {
                 var composed = RuntimeTestServices.Placement.Compose(definitions, [], new(part, new(2), false), at, Quaternion.Identity);
@@ -431,7 +429,7 @@ public sealed class PlacementPoseTests
     // mouth on the placed end mouth, so its centre is twice the mouth's offset (2 × 1.89 m) beyond the placed one's and its body reaches
     // 1.8 m further. Joined to a Pipe centred at x = 3 it would reach x ≈ 8.6, past the bench edge at 7: refused SnapOutsideBench.
     // Control: joined to a Pipe centred at x = −3 it reaches ≈ 2.6 and is admitted.
-    // The drop point is inside the point volume in both cases, and the composed pose is the snap's own.
+    // The composed pose is the snap's own in both cases.
     [Fact]
     public void ATubeMouthSnapAcrossTheBenchEdgeIsRefusedAndOneInsideIsAdmitted()
     {
@@ -442,7 +440,6 @@ public sealed class PlacementPoseTests
         {
             IWorkshopInstance[] placed = [WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("pipe"),new(1), (float)(x), 1, 0, 0, 0, 0, 1)];
             var at = new Vector3(x, 1, 0) + mouth + new Vector3(1.9f, .05f, 0);
-            Assert.True(PlacementPose.Inside(at), $"the drop point {at} is inside the point volume");
             var composed = RuntimeTestServices.Placement.Compose(definitions, placed, mover, at, Quaternion.Identity);
             Assert.NotNull(composed.Snap);
             var joined = composed.Snap.Value;

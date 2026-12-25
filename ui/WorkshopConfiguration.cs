@@ -25,7 +25,7 @@ public partial class Workshop
         { AddRunControls(part, instance, runControls); return; }
         var configure = SignalButton("Configure", () =>
         {
-            if (!CanEdit || instance.Locked) return;
+            if (instance.Locked || !TakesEdit()) return;
             ClearConnectionChoices();
             var fields = new System.Collections.Generic.Dictionary<ParameterId, LineEdit>();
             var choices = new System.Collections.Generic.Dictionary<ParameterId, OptionButton>();
@@ -70,7 +70,7 @@ public partial class Workshop
             }));
             _connectionChoices.AddChild(SignalButton("Cancel", RefreshConnectionChoices));
         });
-        configure.Disabled = !CanEdit || instance.Locked;
+        configure.Disabled = !Builds || instance.Locked;
         _connectionChoices.AddChild(configure);
     }
 
@@ -310,7 +310,7 @@ public partial class Workshop
 
     internal async Task ApplyDeclaredParametersAsync(GpuBodyId owner, InstanceParameterCollection parameters)
     {
-        if (!CanEdit) return;
+        if (!TakesEdit()) return;
         try
         {
             if (World.Construction.Instances.Single(instance => instance.Id == owner) is not WorkshopGenericInstance current || current.Locked)

@@ -37,11 +37,6 @@ public sealed partial class PlacementPose(ICoreGeometry geometry, IBundleService
     /// <summary>A lifted part touching the top it rests on is not inside it: only a deeper overlap refuses the pose (m).</summary>
     public float ContactSlop => geometry.PlacementSlop;
 
-    /// <summary>The volume a placement point must lie in: x ∈ [−7, 7], y ∈ [0, 9], z ∈ [−4, 4] m.</summary>
-    public static bool Inside(Vector3 point) =>
-        float.IsFinite(point.X) && float.IsFinite(point.Y) && float.IsFinite(point.Z) &&
-        point.Z >= -4 && point.Z <= 4 && point.X >= -7 && point.X <= 7 && point.Y >= 0 && point.Y <= 9;
-
     private static readonly Vector3 BenchLow = new(-7f, WorkshopConstruction.WorkbenchSurface.Value, -4f);
     private static readonly Vector3 BenchHigh = new(7f, 9f, 4f);
 
@@ -152,21 +147,25 @@ public sealed partial class PlacementPose(ICoreGeometry geometry, IBundleService
         IReadOnlyList<IWorkshopInstance> placed, SnapMover candidate, Vector3 at, Quaternion rotation)
     {
         ArgumentNullException.ThrowIfNull(placed);
-        var grid = at.Snapped(Vector3.One * Grid);
+        var grid = OnGrid(candidate, at, rotation);
         if (SnapSockets.Find(definitions, placed, candidate, grid, rotation) is { } joined)
-            return new(joined.Position, joined.Rotation, joined, Bounded(candidate.Part, joined.Position, joined.Rotation, PlacementRefusal.SnapOutsideBench));
+            return new(joined.Position, joined.Rotation, joined, Bounded(candidate, joined.Position, joined.Rotation, PlacementRefusal.SnapOutsideBench));
         var (position, refusal) = Rest(placed, candidate, grid, rotation.Normalized());
         return new(position, rotation, null, refusal != PlacementRefusal.None ? refusal
-            : Bounded(candidate.Part, position, rotation.Normalized(), PlacementRefusal.OutsideBench));
+            : Bounded(candidate, position, rotation.Normalized(), PlacementRefusal.OutsideBench));
     }
 
-    /// <summary>The one bench-volume rule of every placement path (snap, grid and rest): the part's declared colliders at its default
-    /// parameters, posed at the final pose, must lie in the bench volume (<see cref="Within"/>), or the pose is refused with the path's
+    /// <summary>The grid place of a part whose origin is at a point, as the front view asks for it. A part that would lie below the bench top
+    /// there stands on it.</summary>
+    public Vector3 OnGrid(SnapMover candidate, Vector3 at, Quaternion rotation) =>
+        at.Snapped(Vector3.One * Grid) is var grid && Footing(candidate, rotation) is var footing && grid.Y < footing ? grid with { Y = footing } : grid;
+
+    /// <summary>The one bench-volume rule of every placement path (snap, grid and rest): the part's colliders in its own size,
+    /// posed at the final pose, must lie in the bench volume (<see cref="Within"/>), or the pose is refused with the path's
     /// <paramref name="outside"/> reason. An undeclared part, or one that declares no collider, has no geometry to bound; capturing an
     /// undeclared part is the placement's own typed refusal.</summary>
-    private PlacementRefusal Bounded(PartId part, Vector3 position, Quaternion rotation, PlacementRefusal outside) =>
-        !DeclaredPhysics.Contains(part) || DeclaredPhysics.Of(part).Colliders.Count == 0 ||
-        Within(Pose(bundle.Colliders(DeclaredPhysics.Of(part)), position, rotation))
+    private PlacementRefusal Bounded(SnapMover candidate, Vector3 position, Quaternion rotation, PlacementRefusal outside) =>
+        !DeclaredPhysics.Contains(candidate.Part) || PoseBodies(candidate, position, rotation) is not { Length: > 0 } shapes || Within(shapes)
             ? PlacementRefusal.None : outside;
 
     private (Vector3 Position, PlacementRefusal Refusal) Rest(IReadOnlyList<IWorkshopInstance> placed, SnapMover candidate,

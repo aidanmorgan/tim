@@ -107,6 +107,9 @@ public sealed partial class PlacementPose
         public Vector3? Home(Vector3 below) => Stands is { } now && below.X == now.X && below.Z == now.Z ? now : null;
         /// <summary>The origin at which the part stands at a point: on the grid, moved inside where its width would pass the bench.</summary>
         public Vector3 At(Vector3 point) => new(Inside(point.X, Low.X, High.X), point.Y - Min.Y, Inside(point.Z, Low.Z, High.Z));
+        /// <summary>Whether the part's width stays on the bench at a place.</summary>
+        public bool Fits(Vector3 place) => place.X >= Low.X - PointerReach && place.X <= High.X + PointerReach &&
+            place.Z >= Low.Z - PointerReach && place.Z <= High.Z + PointerReach;
         private static float Inside(float at, float least, float most) => MathF.Max(least, MathF.Min(most, Mathf.Snapped(at, Grid)));
     }
 
@@ -248,35 +251,22 @@ public sealed partial class PlacementPose
                 null, PlacementRefusal.None);
             yield break;
         }
-        IEnumerable<ComposedPlacement?> Joined(Vector3 at)
-        {
-            if (SnapSockets.Find(definitions, bench.Placed, candidate, at, rotation) is not { } joined) yield break;
-            var shapes = PoseBodies(candidate, joined.Position, joined.Rotation);
-            var pose = new ComposedPlacement(joined.Position, joined.Rotation, joined, Within(shapes) ? PlacementRefusal.None : PlacementRefusal.SnapOutsideBench);
-            foreach (var free in Free(shapes, Vector3.Zero, bench.Shapes, ContactSlop))
-                if (free is null) yield return null;
-                else if (free.Value) yield return pose;
-        }
         var ways = new List<(PointedSurface On, Vector3? Stand)>();
         var wanted = Vector3.Zero;
         foreach (var at in Wanted(part, pointed, raised, ways))
             if (at is { } aim) wanted = aim;
             else yield return null;
-        Vector3? Clear(Vector3 at) => part.Kept(at) ?? (Taken(part.Shapes, at, part.Others, ContactSlop * .5f) ? null : at);
         // A part held in the air is over the point pointed at, or where that is taken over its place at the foot.
-        var held = raised > 0f ? Clear(part.At(pointed.Point) with { Y = wanted.Y }) ?? Clear(wanted) : null;
+        var held = raised > 0f ? Clear(part, part.At(pointed.Point) with { Y = wanted.Y }) ?? Clear(part, wanted) : null;
         wanted = held ?? wanted;
-        foreach (var near in Joined(wanted))
+        foreach (var near in Joined(definitions, question, wanted))
         {
             yield return near;
             if (near is not null) yield break;
         }
-        // Moving aside, a part first goes past a hollow one, and into or under it only where there is no other room.
-        var hollow = new List<HollowPlace>();
         var place = held;
         if (place is null)
-            foreach (var found in (raised > 0f ? Beside(part, wanted, on: null, front: null, hollow) : pointed.Only ? OnOwnTop(part, pointed)
-                : Place(part, ways, hollow)).Concat(InHollow(hollow, JudgedPlaces(question))).Concat(raised > 0f && pointed.Only ? Back(part, wanted) : []))
+            foreach (var found in Places(part, question, wanted, ways))
             {
                 place = found;
                 if (place is not null) break;
@@ -290,7 +280,7 @@ public sealed partial class PlacementPose
             yield break;
         }
         if (stand != wanted)
-            foreach (var near in Joined(stand))
+            foreach (var near in Joined(definitions, question, stand))
             {
                 yield return near;
                 if (near is not null) yield break;
@@ -306,6 +296,31 @@ public sealed partial class PlacementPose
         }
         yield return new(stand, rotation, null,
             Within(Array.ConvertAll(part.Shapes, shape => shape.Moved(stand))) ? PlacementRefusal.None : PlacementRefusal.OutsideBench);
+    }
+
+    /// <summary>The pose of a part that a snap socket in reach of a place joins, where its drawn shapes fit there. Null is a pause.</summary>
+    private IEnumerable<ComposedPlacement?> Joined(IReadOnlyDictionary<PartId, PartDefinition> definitions, Question question, Vector3 at)
+    {
+        var (bench, candidate, _, _, rotation) = question;
+        if (SnapSockets.Find(definitions, bench.Placed, candidate, at, rotation) is not { } joined) yield break;
+        var shapes = PoseBodies(candidate, joined.Position, joined.Rotation);
+        var pose = new ComposedPlacement(joined.Position, joined.Rotation, joined, Within(shapes) ? PlacementRefusal.None : PlacementRefusal.SnapOutsideBench);
+        foreach (var free in Free(shapes, Vector3.Zero, bench.Shapes, ContactSlop))
+            if (free is null) yield return null;
+            else if (free.Value) yield return pose;
+    }
+
+    /// <summary>A place where a dragged part stands already, or one where the drawn shapes fit, or none.</summary>
+    private Vector3? Clear(Standee part, Vector3 at) =>
+        part.Kept(at) ?? (Taken(part.Shapes, at, part.Others, ContactSlop * .5f) ? null : at);
+
+    /// <summary>The free places for a part, best first. Moving aside, a part first goes past a hollow one, and into or under it only where there
+    /// is no other room. Null is a pause.</summary>
+    private IEnumerable<Vector3?> Places(Standee part, Question question, Vector3 wanted, List<(PointedSurface On, Vector3? Stand)> ways)
+    {
+        var (raised, pointed, hollow) = (question.Raised > 0f, question.Pointed, new List<HollowPlace>());
+        var first = raised ? Beside(part, wanted, on: null, front: null, hollow) : pointed.Only ? OnOwnTop(part, pointed) : Place(part, ways, hollow);
+        return first.Concat(InHollow(hollow, JudgedPlaces(question))).Concat(raised && pointed.Only ? Back(part, wanted) : []);
     }
 
     /// <summary>The surface below a placed part, and how far above it the part is held (m): the way the part, with all its shapes, sinks
@@ -649,8 +664,42 @@ public sealed partial class PlacementPose
     /// The search runs while the pointer moves, so what boxes alone decide is marked on the grid first.</summary>
     private IEnumerable<Vector3?> Beside(Standee part, Vector3 at, PointedSurface? on, Vector3? front, List<HollowPlace> hollow)
     {
-        const int side = 2 * MostSteps + 1;
-        var (taken, boxed, solids, hollows) = (new bool[side * side], new bool[side * side], new List<Pair>(), new List<Pair>());
+        var (taken, boxed, solids, hollows) = InTheWay(part, at);
+        // What lies at the level the part stands on: the only shapes that can be under its centre there.
+        var level = on is { } stood ? Array.FindAll(part.Others, other =>
+            other.Min.Y <= stood.Point.Y + PointerReach * 2f && other.Max.Y >= stood.Point.Y - PointerReach) : [];
+        Vector3? behind = null;
+        foreach (var (x, z) in Steps)
+        {
+            var aside = new Vector3(x * Grid, 0f, z * Grid);
+            var place = at + aside;
+            // Whatever stands in the place where a dragged part is, that place is free.
+            if (part.Kept(place) is { } now) yield return now;
+            if (taken[Mark(x, z)] || !part.Fits(place)) continue;
+            yield return null;
+            var hidden = front is { } foot && (place - foot).Dot(on!.Value.Facing) < 0f;
+            if (hidden && behind is not null) continue;
+            if (on is { } surface && !Over(level, surface, place)) continue;
+            if (solids.Exists(pair => Meet(pair, aside))) continue;
+            if (boxed[Mark(x, z)] || hollows.Exists(pair => !pair.Boxes && Meet(pair, aside)))
+                hollow.Add(new(place, aside, hollows, hidden));
+            else if (!hidden) yield return place;
+            else behind = place;
+        }
+        yield return behind;
+    }
+
+    /// <summary>What a part meets when it moves aside: the steps that boxes alone take, by a solid part and by the solid around a hollow one, and
+    /// the pairs that are asked at every step.</summary>
+    private readonly record struct Obstacles(bool[] Taken, bool[] Boxed, List<Pair> Solids, List<Pair> Hollows);
+
+    /// <summary>The place in <see cref="Obstacles.Taken"/> of a step aside.</summary>
+    private static int Mark(int x, int z) => (x + MostSteps) * (2 * MostSteps + 1) + z + MostSteps;
+
+    private Obstacles InTheWay(Standee part, Vector3 at)
+    {
+        const int steps = (2 * MostSteps + 1) * (2 * MostSteps + 1);
+        var found = new Obstacles(new bool[steps], new bool[steps], [], []);
         for (var i = 0; i < part.Solids.Length; i++)
         {
             var solid = part.Solids[i].Moved(at);
@@ -663,39 +712,19 @@ public sealed partial class PlacementPose
                 var (low, high) = (other.Min - max + forgiven, other.Max - min - forgiven);
                 if (low.Y >= 0f || high.Y <= 0f || low.X >= Aside || high.X <= -Aside || low.Z >= Aside || high.Z <= -Aside) continue;
                 var pair = new Pair(solid, part.Shapes[i].Moved(at), other, boxes, low, high);
-                if (pair.Hollow) hollows.Add(pair);
-                else if (!boxes) solids.Add(pair);
-                if (!boxes) continue;
-                var marks = pair.Hollow ? boxed : taken;
-                for (var x = Math.Max(-MostSteps, (int)MathF.Floor(low.X / Grid) + 1); x <= MostSteps && x * Grid < high.X; x++)
-                    for (var z = Math.Max(-MostSteps, (int)MathF.Floor(low.Z / Grid) + 1); z <= MostSteps && z * Grid < high.Z; z++)
-                        marks[(x + MostSteps) * side + z + MostSteps] = true;
+                if (pair.Hollow) found.Hollows.Add(pair);
+                else if (!boxes) found.Solids.Add(pair);
+                if (boxes) MarkBetween(pair.Hollow ? found.Boxed : found.Taken, low, high);
             }
         }
-        // What lies at the level the part stands on: the only shapes that can be under its centre there.
-        var level = on is { } stood ? Array.FindAll(part.Others, other =>
-            other.Min.Y <= stood.Point.Y + PointerReach * 2f && other.Max.Y >= stood.Point.Y - PointerReach) : [];
-        Vector3? behind = null;
-        foreach (var (x, z) in Steps)
-        {
-            var aside = new Vector3(x * Grid, 0f, z * Grid);
-            var place = at + aside;
-            // Whatever stands in the place where a dragged part is, that place is free.
-            if (part.Kept(place) is { } now) yield return now;
-            if (taken[(x + MostSteps) * side + z + MostSteps]) continue;
-            if (place.X < part.Low.X - PointerReach || place.X > part.High.X + PointerReach ||
-                place.Z < part.Low.Z - PointerReach || place.Z > part.High.Z + PointerReach) continue;
-            yield return null;
-            var hidden = front is { } foot && (place - foot).Dot(on!.Value.Facing) < 0f;
-            if (hidden && behind is not null) continue;
-            if (on is { } surface && !Over(level, surface, place)) continue;
-            if (solids.Exists(pair => Meet(pair, aside))) continue;
-            if (boxed[(x + MostSteps) * side + z + MostSteps] || hollows.Exists(pair => !pair.Boxes && Meet(pair, aside)))
-                hollow.Add(new(place, aside, hollows, hidden));
-            else if (!hidden) yield return place;
-            else behind = place;
-        }
-        yield return behind;
+        return found;
+    }
+
+    private static void MarkBetween(bool[] marks, Vector3 low, Vector3 high)
+    {
+        for (var x = Math.Max(-MostSteps, (int)MathF.Floor(low.X / Grid) + 1); x <= MostSteps && x * Grid < high.X; x++)
+            for (var z = Math.Max(-MostSteps, (int)MathF.Floor(low.Z / Grid) + 1); z <= MostSteps && z * Grid < high.Z; z++)
+                marks[Mark(x, z)] = true;
     }
 
     /// <summary>Whether the enclosing solids of a pair overlap when the part has moved aside.</summary>
