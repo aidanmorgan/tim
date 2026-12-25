@@ -1028,6 +1028,15 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **destination:** the next clock slice. Owner: startup lane.
 - **status:** open.
 
+### A Bumper put down slightly overlapping the ball stops the Run (lesson-goal-hotfix, 24 December 2026)
+
+- **source_spec:** `_bmad-output/implementation-artifacts/spec-lesson-goal-hotfix.md` (section 7).
+- **summary:** the bench accepts a Bumper that slightly overlaps a ball. On Run the simulation stops and the player reads "The GPU simulation stopped: InvalidRead. Reset to retry.". Natively the refusal is "Contact speed exceeds its admitted domain." from `ContactSpeed.Validate` (`ContactWorkDeclarationValues.cs`).
+- **evidence:** "A little sidekick", ball at (-3, 4): Bumper at (-3.4, 3.1) in Chrome, stopped at 0.25 s; the same place and (-3.3, 3.1), and x -3.5 to -3.3 at y 3.2, natively. It also happens with the ball at y 3 and 3.4, so it does not come from the lesson's new layout.
+- **cause:** the reported speed was not too high but negative. A ball that touches two solids of one part at once was reported at the contact with the most load, also where the ball was leaving that solid, instead of the one it arrived at. No energy came in.
+- **destination:** none left.
+- **status:** done (contact-hit-report, 25 December 2026): a hit names the most loaded contact among those that arrived at the admission speed or faster (`ContactWorkHitReportTests`). Bumpers put down over the ball at x -3.5 to -3.0 and y 3.05 to 3.45 either run or are refused in words before the Run.
+
 ### A second window opened while a takeover is under way (live-load-repair blind review, Low, 24 December 2026)
 
 - **source_spec:** `_bmad-output/implementation-artifacts/spec-live-load-repair.md` (L10).
