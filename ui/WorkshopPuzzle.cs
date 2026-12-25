@@ -19,7 +19,8 @@ public partial class Workshop
 
     private async Task SelectModeFromPickerAsync(int index)
     {
-        if (!CanEdit) { _picker.Select(CurrentPuzzleIndex); return; }
+        if (!await ReadyToBuild()) { if (!_workshopUiRemoved) _picker.Select(CurrentPuzzleIndex); return; }
+        using var turn = TakeTurn();
         try
         {
             if ((uint)index >= (uint)_puzzleChoices.Length) throw new ArgumentOutOfRangeException(nameof(index));
@@ -83,14 +84,39 @@ public partial class Workshop
         catch (Exception error) { HandlerFailed(nameof(ChangePrecision), error); }
     }
 
+    private void ShowHint()
+    {
+        _hint.Text = World.Construction.Puzzle.Id.IsAuthored
+            ? PuzzleCatalogue.Presentation(World.Construction.Puzzle.Id).Hint
+            : "Place a ball at two different heights and compare its fall.";
+        if (_hint.Visible) HideHint();
+        else { _hint.Visible = true; RevealHint(); }
+        _objectivePanel.Size = new(266, 0);
+    }
+
+    private bool _sliding;
+
+    /// <summary>The slider makes one change, when it is let go.</summary>
+    private void HearPrecision()
+    {
+        _precision.DragStarted += () => _sliding = true;
+        _precision.DragEnded += changed => { _sliding = false; if (changed) ChangePrecision(_precision.Value); };
+        _precision.ValueChanged += ChangePrecision;
+    }
+
     private async Task ChangePrecisionAsync(float value)
     {
+        if (_sliding) return;
         if (!World.Construction.Puzzle.Id.IsAuthored)
         {
             _precisionText.Text = value < 33 ? "Forgiving" : value > 66 ? "Precise" : "Balanced";
             _status.Text = "Free Workshop keeps the capture region's settings unchanged."; return;
         }
-        if (!CanEdit) { _precision.SetValueNoSignal(World.Construction.Puzzle.Precision.Value * 100f); return; }
+        var ready = await ReadyToBuild();
+        // While a change was on its way the slider may have gone on; its last place counts.
+        if (_workshopUiRemoved || value != PrecisionInput(_precision.Value)) return;
+        if (!ready) { _precision.SetValueNoSignal(World.Construction.Puzzle.Precision.Value * 100f); return; }
+        using var turn = TakeTurn();
         try
         {
             var precision = new PuzzlePrecision(value / 100f);

@@ -9,20 +9,23 @@ internal static class WorkshopRejectionWords
     /// <summary>The words of a defect. Its cause is in the diagnostics, never on the page.</summary>
     public const string Defect = "Something went wrong, and it was logged. Try again, or press Reset.";
 
+    public const string StillWorking = "The last change is still being worked on. Choose again in a moment.";
+    public const string ChangedMeanwhile = "The machine changed in the meantime. Try again.";
+    public const string OutsideRange = "This number is outside the range shown.";
+
     /// <summary>The words of a request that was not carried out. One that a newer request took over names no reason of its own.</summary>
     public static string Of(WorkshopCommandResult result) =>
         Of(result.Outcome == WorkshopCommandOutcome.Superseded ? WorkshopRejection.WrongRevision : result.Reason);
 
     private static string Of(WorkshopRejection reason) => reason switch
     {
-        WorkshopRejection.Busy => "The last change is still being worked on. Choose again in a moment.",
+        WorkshopRejection.Busy => StillWorking,
         WorkshopRejection.WrongPhase => "That is not possible at this moment. Start, pause or reset the machine first.",
-        WorkshopRejection.WrongRevision or WorkshopRejection.StaleGeneration or WorkshopRejection.AlreadyCommitted =>
-            "The machine changed in the meantime. Try again.",
+        WorkshopRejection.WrongRevision or WorkshopRejection.StaleGeneration or WorkshopRejection.AlreadyCommitted => ChangedMeanwhile,
         WorkshopRejection.Cancelled => "Cancelled. Nothing changed.",
         WorkshopRejection.UnknownRopeSpan => "That rope is no longer there.",
         WorkshopRejection.RopeAlreadyCut => "This rope is already cut.",
-        WorkshopRejection.RunControlOutOfRange => "This number is outside the range shown.",
+        WorkshopRejection.RunControlOutOfRange => OutsideRange,
         WorkshopRejection.UnknownRunControl or WorkshopRejection.ForeignRunControl or WorkshopRejection.RunControlKindMismatch =>
             "This cannot be changed while the machine runs. Press Reset first.",
         WorkshopRejection.InvalidConstruction or WorkshopRejection.GpuAdmission =>

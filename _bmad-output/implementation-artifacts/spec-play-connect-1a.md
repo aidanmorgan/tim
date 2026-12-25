@@ -207,11 +207,10 @@ Read at placement `872efd88` with its uncommitted changes and phone-play `957eee
 | 3 | The preview stays at the last place of the pointer; a dragged part moves after 0.3 m; a press reaches 65 units | The finger carries the preview; a movement counts after 10 units; the reach is 24 to 65 units | A press becomes a drag after 10 units (phone); from then on placement's 0.3 m rule decides whether the part leaves its surface. The reach is phone-play's. On a phone 10 units can be more than 0.3 m, so the scenario of the 0.3 m rule runs on the wide page |
 | 4 | `RotationGizmo.Begin` takes the part's lowest height | It is split into `HandleAt` and `Covers` | Both: the finger rule asks `HandleAt`, `Begin` keeps the height |
 | 5 | The canvas is scaled a second time, and the refusal text corrected for it | One layout rule | Phone-play's; both of placement's corrections go |
-| 6 | A press during an unfinished edit answers "The last change is still being checked. Click again in a moment." | Presses take another path without this answer | The one press function has it, for every device, with "Choose again in a moment." |
-| 7 | "SOLVED!" beside the level picker at every size | Above the Run row where the page is too narrow | Phone-play's |
-| 8 | The depth is a spin box and goes back to 0 on every level | A row with − and + | The row, with the return to 0 |
-| 9 | Everything opens angled (its commit B, still to come) | Says that a lesson opens in the front view | Angled. "Wait for it" is checked by name |
-| 10 | Changes numbers and views in `content/puzzles.json` | Must change words there | This slice changes words only, after commit B |
+| 6 | "SOLVED!" beside the level picker at every size | Above the Run row where the page is too narrow | Phone-play's |
+| 7 | The depth is a spin box and goes back to 0 on every level | A row with − and + | The row, with the return to 0 |
+| 8 | Everything opens angled (its commit B, still to come) | Says that a lesson opens in the front view | Angled. "Wait for it" is checked by name |
+| 9 | Changes numbers and views in `content/puzzles.json` | Must change words there | This slice changes words only, after commit B |
 
 Phone-play's help says that a selected part shows rings. That is still true in this slice; 1b changes it.
 

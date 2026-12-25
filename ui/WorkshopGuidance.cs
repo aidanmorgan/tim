@@ -22,9 +22,9 @@ public partial class Workshop
     private Vector3 _grabOffset;
     private Node3D _workGrid = null!;
     private OptionButton _layers = null!;
-    private SpinBox _layerDepth = null!;
+    private NumberRow _layerDepth = null!;
     private Label _buildHelp = null!;
-    private bool _buildView, _updatingLayers, _lifting;
+    private bool _buildView, _lifting;
     private Metres _placementHeight = new(3f);
     private Vector2 _liftStartMouse, _liftScreenAxis;
     private Vector3 _liftStartPosition;
@@ -60,14 +60,14 @@ public partial class Workshop
         AddRotationRow(advanced, "Turn", Vector3.Up);
         AddRotationRow(advanced, "Tilt", Vector3.Back);
         var quick = new HBoxContainer();
-        quick.AddChild(Button("↶ Tilt", () => Rotate(new(0, 0, 5))));
-        quick.AddChild(Button("Tilt ↷", () => Rotate(new(0, 0, -5))));
-        quick.AddChild(Button("Turn 90°", () => Rotate(new(0, -90, 0))));
+        quick.AddChild(Button("↶ Tilt", () => AfterNumbers(() => Rotate(new(0, 0, 5)))));
+        quick.AddChild(Button("Tilt ↷", () => AfterNumbers(() => Rotate(new(0, 0, -5)))));
+        quick.AddChild(Button("Turn 90°", () => AfterNumbers(() => Rotate(new(0, -90, 0)))));
         advanced.AddChild(quick);
         var height = new HBoxContainer();
         height.AddChild(Text("Height", 14));
-        height.AddChild(Button("↑", () => LiftStep(.5f)));
-        height.AddChild(Button("↓", () => LiftStep(-.5f)));
+        height.AddChild(Button("↑", () => AfterNumbers(() => LiftStep(.5f))));
+        height.AddChild(Button("↓", () => AfterNumbers(() => LiftStep(-.5f))));
         advanced.AddChild(height);
         var modes = new HBoxContainer();
         modes.AddChild(Button("Front view", () => SetBuildView(true)));
@@ -78,11 +78,12 @@ public partial class Workshop
         advanced.AddChild(_layers);
         var row = new HBoxContainer();
         row.AddChild(Text("Depth", 14));
-        _layerDepth = new SpinBox { Name = "LayerDepth", MinValue = -4, MaxValue = 4, Step = .1f, CustomMinimumSize = new(100, 36) };
-        _layerDepth.ValueChanged += OnLayerDepthChanged;
+        _layerDepth = AddNumber("LayerDepth", 0, new(-4, 4, .1f));
+        _layerDepth.Stepped += TakeLayerDepth;
+        _layerDepth.Ended += TakeLayerDepth;
         row.AddChild(_layerDepth);
         advanced.AddChild(row);
-        _moveToLayer = Button("Move selected here", MoveSelectedToLayer);
+        _moveToLayer = Button("Move selected here", () => AfterNumbers(MoveSelectedToLayer));
         advanced.AddChild(_moveToLayer);
 
         var contextual = new VBoxContainer();
@@ -111,14 +112,18 @@ public partial class Workshop
         lift.TooltipText = "";
         lift.GuiInput += input =>
         {
-            if (input is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true })
-                BeginLift(GetViewport().GetMousePosition());
+            if (input is not InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true }) return;
+            var (screen, atOnce) = (GetViewport().GetMousePosition(), true);
+            AfterNumbers(() => { if (atOnce) BeginLift(screen); else _status.Text = WorkshopRejectionWords.StillWorking; });
+            atOnce = false;
         };
         advanced.AddChild(lift);
         _removeButton = Button("Remove", DeleteSelected);
         actions.AddChild(_removeButton);
         contextual.AddChild(actions);
         lift.MouseBehaviorRecursive = Control.MouseBehaviorRecursiveEnum.Enabled; // A drag on this button lifts the part and never scrolls.
+        _numberPad = new NumberPad();
+        _canvas.AddChild(_numberPad); // Last, so that it stands over every panel.
     }
 
     private void SetGizmoMode(bool move)
@@ -138,8 +143,8 @@ public partial class Workshop
         label.CustomMinimumSize = new(55, 0);
 
         row.AddChild(label);
-        var decrease = Button(title + " −", () => Rotate(axis * -5));
-        var increase = Button(title + " +", () => Rotate(axis * 5));
+        var decrease = Button(title + " −", () => AfterNumbers(() => Rotate(axis * -5)));
+        var increase = Button(title + " +", () => AfterNumbers(() => Rotate(axis * 5)));
         decrease.TooltipText = "";
         increase.TooltipText = "";
         row.AddChild(decrease);
@@ -171,27 +176,19 @@ public partial class Workshop
     }
 
     // Selecting a layer never silently moves the selected part.
-    private void OnLayerDepthChanged(double value)
+    private void TakeLayerDepth()
     {
-        if (!_updatingLayers) SetLayer(LayerDepthInput(value));
-    }
-
-    private static float LayerDepthInput(double value)
-    {
-        if (!double.IsFinite(value) || value < -float.MaxValue || value > float.MaxValue)
-            throw new ArgumentOutOfRangeException(nameof(value));
-        return (float)value;
+        SetLayer(_layerDepth.Value);
+        _layerDepth.Show((float)_depth.Value);
     }
 
     private void SetLayer(float depth)
     {
-        if (!CanEdit) return;
+        if (!InBuild) return;
         _depth = new(Mathf.Clamp(depth, -4f, 4f));
         _depthText.Text = "Drag to slide · Lift for height";
         _workGrid.Position = new(0, 0, (float)_depth.Value - .03f);
-        _updatingLayers = true;
-        _layerDepth.Value = (float)_depth.Value;
-        _updatingLayers = false;
+        _layerDepth.Show((float)_depth.Value);
         RefreshLayers();
         RefreshLayerAppearance();
     }
@@ -201,10 +198,9 @@ public partial class Workshop
     private void RefreshLayers()
     {
         if (_layers == null) return;
-        var editable = CanEdit;
+        var editable = InBuild;
         _picker.Disabled = _layers.Disabled = _moveToLayer.Disabled = !editable;
         _layerDepth.Editable = editable;
-        _updatingLayers = true;
         _layers.Clear();
         var depths = World.Parts.Select(p => Mathf.Snapped(p.Position.Z, .1f)).Append(0).Append((float)_depth.Value)
             .Distinct().OrderBy(z => z).ToArray();
@@ -217,7 +213,6 @@ public partial class Workshop
             _layers.SetItemMetadata(i, depth);
             if (Mathf.Abs(depth - (float)_depth.Value) < .05f) _layers.Select(i);
         }
-        _updatingLayers = false;
     }
 
     private void MoveSelectedToLayer()
@@ -356,7 +351,7 @@ public partial class Workshop
     {
         var target = _preview ?? _selected;
         _cancelButton.Visible = !_inRun && (_tool is not null || _linkSource is not null);
-        _connectionChoices.Visible = (CanEdit && (_selected is not null || _linkSource is not null)) ||
+        _connectionChoices.Visible = (InBuild && (_selected is not null || _linkSource is not null)) ||
             (_selected?.Definition?.PartId is { } selectedPart && (DeclaredPhysics.RunControls(_bundle, selectedPart).Count != 0 ||
                 World.Registry.Ports.HasRopeAttachment(selectedPart)) &&
                 World.WorkshopPhase is WorkshopSimulationPhase.Running or WorkshopSimulationPhase.Paused);
@@ -396,9 +391,8 @@ public partial class Workshop
 
     private void LiftStep(float amount)
     {
-        if (!CanEdit) return;
         var target = _preview ?? _selected;
-        if (target is not { Locked: false }) return;
+        if (target is not { Locked: false }) { _status.Text = "Select a movable part first."; return; }
         if (_preview is null) CancelPosePreview();
         // A preview steps its placement plane, which it may not have reached yet while the pointer is over the menu.
         var height = _preview != null ? (float)_placementHeight.Value : target.Position.Y;
@@ -515,6 +509,7 @@ public partial class Workshop
     // Release must be seen even when the pointer ends a drag over a UI panel.
     public override void _Input(InputEvent @event)
     {
+        NumbersHear(@event);
         if (@event is InputEventKey { Pressed: false } released)
             _cameraKeys.Remove(released.PhysicalKeycode != Key.None ? released.PhysicalKeycode : released.Keycode);
         if (_rotationGizmo != null && _rotationGizmo.Dragging)

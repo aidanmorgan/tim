@@ -672,19 +672,19 @@ public sealed class SupplyControlPortRouteTests
         {
             WorkshopConnectionDomain.Activation => (new WorkshopConnection(new(1), new PortId("ActivationOut"), new(2), new PortId("ActivationIn"), domain),
                 WorkshopConnectionDomain.Electrical,
-                new Workshop.ConnectionView("Click a part with an ActivationIn socket. Escape cancels.", "Disconnect signal", "Activation connected.",
+                new Workshop.ConnectionView("Choose a part that takes a signal.", "Disconnect signal", "Activation connected.",
                     "Activation disconnected.", "#ffd899", .025f, false)),
             WorkshopConnectionDomain.Electrical => (new WorkshopConnection(new(4), new PortId("Supply"), new(5), new PortId("PowerIn"), domain),
                 WorkshopConnectionDomain.Activation,
-                new Workshop.ConnectionView("Click a part with a PowerIn socket. Escape cancels.", "Disconnect supply", "Supply connected.",
+                new Workshop.ConnectionView("Choose a part that takes power.", "Disconnect supply", "Supply connected.",
                     "Supply disconnected.", "#293954", .035f, false)),
             WorkshopConnectionDomain.Rope => (new WorkshopConnection(new(8), new PortId("Tie"), new(9), new PortId("Tie"), domain, 3f),
                 WorkshopConnectionDomain.Electrical,
-                new Workshop.ConnectionView("Click another Tie socket. Rope length is measured when connected. Escape cancels.", "Disconnect rope",
+                new Workshop.ConnectionView("Choose the part for the other end.", "Disconnect rope",
                     "Rope connected.", "Rope disconnected.", "#d69c47", .025f, true)),
             _ => (new WorkshopConnection(new(6), new PortId("Drive"), new(7), new PortId("DriveIn"), domain),
                 WorkshopConnectionDomain.Electrical,
-                new Workshop.ConnectionView("Click a part with a DriveIn socket. Escape cancels.", "Disconnect shaft", "Shaft connected.",
+                new Workshop.ConnectionView("Choose a part that can be turned.", "Disconnect shaft", "Shaft connected.",
                     "Shaft disconnected.", null, 0f, false)),
         };
         Validate(real);

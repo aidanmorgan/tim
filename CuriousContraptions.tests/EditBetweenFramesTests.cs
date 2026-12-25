@@ -386,7 +386,7 @@ public sealed partial class PalettePlacementTests
             case PlayerEdit.Connect:
                 InvokeUndoableEdit(scene, CappedEditorAction.Connect, wall, Owner("battery"), Owner("cannon"));
                 break;
-            case PlayerEdit.Configure: EditParameter(scene, "width", "4").EmitSignal(Button.SignalName.Pressed); break;
+            case PlayerEdit.Configure: EditParameter(scene, "width", "4")(); break;
             case PlayerEdit.Atmosphere: SelectVacuum(scene); break;
             case PlayerEdit.Undo: Press(Key.Z, control: true); break;
             case PlayerEdit.Remove: Action(scene, "Remove"); break;

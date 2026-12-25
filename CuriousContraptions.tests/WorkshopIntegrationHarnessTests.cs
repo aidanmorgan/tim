@@ -716,7 +716,7 @@ public sealed class WorkshopIntegrationStartupTests(NativeSceneFixture godot)
             var consumer = harness.Presentation;
             parameters[new("capacity")] = float.NaN;
             await scene.ApplyDeclaredParametersAsync(cannon.Id, new(parameters));
-            Assert.True(HasLabel(scene, "Invalid declared parameter value."));
+            Assert.True(HasLabel(scene, "This number is outside the range shown."));
             Assert.Equal(before.Revision, scene.World.Construction.Revision);
             Assert.Equal(before.Instances, scene.World.Construction.Instances);
             Assert.Equal(before.Connections, scene.World.Construction.Connections);

@@ -43,16 +43,25 @@ public partial class Workshop
     }
     private async Task PlaybackAsync(WorkshopCommandKind kind)
     {
-        if (_gpuPending || !CanResetAuthority) return;
+        if (await NumbersSettled() && !_gpuPending && CanResetAuthority) await (_command = SendPlayback(kind));
+    }
+    /// <summary>True when the machine took it.</summary>
+    private async Task<bool> SendPlayback(WorkshopCommandKind kind)
+    {
         _gpuPending = true;
         try
         {
             var result = await World.PlaybackWorkshop(kind);
-            if (_workshopUiRemoved || !result.Applicable) return;
-            _status.Text = result.Result.Outcome == WorkshopCommandOutcome.Applied
-                ? "Playback updated." : WorkshopRejectionWords.Of(result.Result);
+            if (_workshopUiRemoved || !result.Applicable) return false;
+            var taken = result.Result.Outcome == WorkshopCommandOutcome.Applied;
+            _status.Text = taken ? "Playback updated." : WorkshopRejectionWords.Of(result.Result);
+            return taken;
         }
-        catch (Exception error) { var failure = WorkshopUiFailure.Report(error, Diagnostics); if (!_workshopUiRemoved) _status.Text = failure; }
+        catch (Exception error)
+        {
+            var failure = WorkshopUiFailure.Report(error, Diagnostics); if (!_workshopUiRemoved) _status.Text = failure;
+            return false;
+        }
         finally
         {
             if (!_workshopUiRemoved)
@@ -76,13 +85,26 @@ public partial class Workshop
         catch (Exception statusError) { GD.PushError($"Workshop handler '{handler}' could not show its failure: {statusError}"); }
     }
 
-    private async Task<bool> SubmitConstruction(WorkshopConstruction construction)
+    /// <summary>Says once in each transport state what the page waits for. An answer written in the meantime stays.</summary>
+    private void ShowWaiting(WorkshopTransportState transport, string state, string words)
     {
-        if (!CanEdit) return false;
+        _state.Text = state;
+        if (_waiting is { } said && (said.Transport == transport || said.Words != _status.Text)) return;
+        _waiting = (transport, words);
+        _status.Text = words;
+    }
+
+    /// <summary>The caller has taken the turn (<see cref="TakeTurn"/>), so its own work after the answer comes before what waits.</summary>
+    private Task<bool> SubmitConstruction(WorkshopConstruction construction) => !TurnTaken
+        ? throw new InvalidOperationException("A change was submitted without its turn.")
+        : CanEdit ? _command = SubmitConstructionAsync(construction) : Task.FromResult(false);
+
+    private async Task<bool> SubmitConstructionAsync(WorkshopConstruction construction)
+    {
         try
         {
             CancelPosePreview();
-            _gpuPending = true;
+            _gpuPending = _changing = true;
             _state.Text = "CHECKING PLACEMENT";
             RefreshPalette(); RefreshLayers();
             var result = await World.ReplaceConstruction(construction);
@@ -95,7 +117,7 @@ public partial class Workshop
                 else
                 {
                     _state.Text = "BUILD MODE";
-                    _status.Text = $"Placement rejected: {result.Result.Reason}";
+                    _status.Text = WorkshopRejectionWords.Of(result.Result);
                 }
                 return false;
             }
@@ -118,7 +140,7 @@ public partial class Workshop
             }
             return false;
         }
-        finally { if (!_workshopUiRemoved) { _gpuPending = false; RefreshPalette(); RefreshLayers(); RefreshConnectionChoices(); RefreshConnectionArtwork(World.WorkshopRead.Presentation.Ropes); } }
+        finally { if (!_workshopUiRemoved) { _gpuPending = _changing = false; RefreshPalette(); RefreshLayers(); RefreshConnectionChoices(); RefreshConnectionArtwork(World.WorkshopRead.Presentation.Ropes); } }
     }
 
     private async Task<bool> SubmitUndoableConstruction(WorkshopConstruction previous, WorkshopConstruction proposed)
@@ -159,6 +181,7 @@ public partial class Workshop
             }
             finally { restorePreview(); }
 
+            using var turn = TakeTurn();
             await SubmitUndoableConstruction(previous, proposed);
         }
         catch (Exception error)

@@ -114,7 +114,7 @@ public sealed class ReverseTransmissionArtTests(NativeSceneFixture godot)
             Assert.Equal(authored[0], input.Transform);
             Assert.Equal(authored[1], output.Transform);
             Assert.Equal(authored[2], pulley.Transform);
-            Assert.Equal("Click a part with a DriveIn socket. Escape cancels.", Workshop.ConnectionPrompt(WorkshopConnectionDomain.Mechanical));
+            Assert.Equal("Choose a part that can be turned.", Workshop.ConnectionPrompt(WorkshopConnectionDomain.Mechanical));
             Assert.Equal("Disconnect shaft", Workshop.DisconnectLabel(WorkshopConnectionDomain.Mechanical));
             await scene.ChangeConnectionAsync(ReverseTransmissionTests.Drive(3, 4), false);
             Assert.Equal("Shaft disconnected.", scene.FindChild("WorkshopStatus", true, false).Get("text").AsString());

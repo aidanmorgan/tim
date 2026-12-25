@@ -29,27 +29,26 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             var choices = Choices(scene);
             static IEnumerable<T> Nodes<T>(Node parent) where T : Node =>
                 parent.GetChildren().SelectMany(child => new[] { child }.Concat(Nodes<Node>(child))).OfType<T>();
-            void Press(string label) => Assert.Single(Nodes<Button>(choices), button => button.Text == label).EmitSignal(Button.SignalName.Pressed);
-            Press("Configure");
+            OpenSettings(scene);
             var input = Assert.Single(Nodes<LineEdit>(choices));
             Assert.Equal(parameter.Value, input.Name.ToString());
-            Assert.Contains(Nodes<Label>(choices), label => label.Text == parameter.Value + " (0.1–12 s)");
+            Assert.Contains(Nodes<Label>(choices), label => label.Text == (rearming ? "Hold time" : "Delay") + " (0.1 to 12 s)");
             var before = scene.World.Construction;
             var commands = client.EditCount;
             var undos = scene.World.Construction;
             foreach (var invalid in new[] { "0", "13", "NaN", "Infinity" })
             {
                 input.Text = invalid;
-                Press("Apply parameters");
+                EndTyping(scene);
                 Assert.Equal(before, scene.World.Construction);
                 Assert.Equal(commands, client.EditCount);
             }
-            Press("Cancel");
+            ShowsTheMachine(scene);
             Assert.Equal(before, scene.World.Construction);
-            Press("Configure");
+            OpenSettings(scene);
             input = Assert.Single(Nodes<LineEdit>(choices));
             input.Text = "0.1234567";
-            Press("Apply parameters");
+            EndTyping(scene);
             var current = Assert.IsType<WorkshopGenericInstance>(Assert.Single(scene.World.Construction.Instances));
             Assert.True(F32Bits.Equal(.1234567f, current.Parameters[parameter]));
             AssertParameterUndo(scene, ref undos);
@@ -88,8 +87,8 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             Assert.Single(Nodes<Button>(choices), button => button.Text == "Configure").EmitSignal(Button.SignalName.Pressed);
 
             var labels = Nodes<Label>(choices).Select(label => label.Text).ToArray();
-            Assert.Contains("speed (0–20 rad/s)", labels);
-            Assert.Contains("torque (0.1–100 N·m)", labels);
+            Assert.Contains("Speed (0 to 20 rad/s)", labels);
+            Assert.Contains("Torque (0.1 to 100 N·m)", labels);
             Assert.Empty(godot.Errors.Drain());
         }
         finally { Release(scene); }
@@ -113,13 +112,12 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             var choices = Choices(scene);
             static IEnumerable<T> Nodes<T>(Node parent) where T : Node =>
                 parent.GetChildren().SelectMany(child => new[] { child }.Concat(Nodes<Node>(child))).OfType<T>();
-            void Press(string label) => Assert.Single(Nodes<Button>(choices), button => button.Text == label).EmitSignal(Button.SignalName.Pressed);
             LineEdit Configure()
             {
-                Press("Configure");
+                OpenSettings(scene);
                 var field = Assert.Single(Nodes<LineEdit>(choices));
                 Assert.Equal(parameter.Value, field.Name.ToString());
-                Assert.Contains(Nodes<Label>(choices), label => label.Text == "interval_seconds (0.1–12 s)");
+                Assert.Contains(Nodes<Label>(choices), label => label.Text == "Time between pulses (0.1 to 12 s)");
                 return field;
             }
             var input = Configure();
@@ -130,17 +128,17 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             foreach (var invalid in new[] { "NaN", "Infinity", "-Infinity", "two", "" })
             {
                 input.Text = invalid;
-                Press("Apply parameters");
+                EndTyping(scene);
                 Assert.Equal(before, scene.World.Construction);
                 Assert.Equal(commands, client.EditCount);
             }
-            Press("Cancel");
+            ShowsTheMachine(scene);
             Assert.Equal(before, scene.World.Construction);
             foreach (var (text, value) in new[] { ("13", 12f), ("0.05", .1f), ("2.5", 2.5f) })
             {
                 input = Configure();
                 input.Text = text;
-                Press("Apply parameters");
+                EndTyping(scene);
                 var current = Assert.IsType<WorkshopGenericInstance>(Assert.Single(scene.World.Construction.Instances));
                 Assert.Equal(BitConverter.SingleToUInt32Bits(value), BitConverter.SingleToUInt32Bits(current.Parameters[parameter]));
                 Assert.Equal(++commands, client.EditCount);
@@ -150,7 +148,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             // The editor shows the instance's value, and an unchanged Apply adds no Undo and sends no command.
             input = Configure();
             Assert.Equal("2.5", input.Text);
-            Press("Apply parameters");
+            EndTyping(scene);
             Assert.Equal(commands, client.EditCount);
 
             // A move re-captures the committed instance and keeps its interval; a newly placed clock starts from the declared 1.0 s.
@@ -202,13 +200,12 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             var choices = Choices(scene);
             static IEnumerable<T> Nodes<T>(Node parent) where T : Node =>
                 parent.GetChildren().SelectMany(child => new[] { child }.Concat(Nodes<Node>(child))).OfType<T>();
-            void Press(string label) => Assert.Single(Nodes<Button>(choices), button => button.Text == label).EmitSignal(Button.SignalName.Pressed);
             LineEdit Configure()
             {
-                Press("Configure");
+                OpenSettings(scene);
                 var field = Assert.Single(Nodes<LineEdit>(choices));
                 Assert.Equal(parameter.Value, field.Name.ToString());
-                Assert.Contains(Nodes<Label>(choices), label => label.Text == "minimum_mass (0.1–16 kg)");
+                Assert.Contains(Nodes<Label>(choices), label => label.Text == "Lightest load (0.1 to 16 kg)");
                 return field;
             }
             var input = Configure();
@@ -219,17 +216,17 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             foreach (var invalid in new[] { "0.09", "16.01", "NaN", "Infinity", "two" })
             {
                 input.Text = invalid;
-                Press("Apply parameters");
+                EndTyping(scene);
                 Assert.Equal(before, scene.World.Construction);
                 Assert.Equal(commands, client.EditCount);
             }
-            Press("Cancel");
+            ShowsTheMachine(scene);
             Assert.Equal(before, scene.World.Construction);
             foreach (var (text, value) in new[] { ("16", 16f), ("0.1", .1f) })
             {
                 input = Configure();
                 input.Text = text;
-                Press("Apply parameters");
+                EndTyping(scene);
                 var current = Assert.IsType<WorkshopGenericInstance>(Assert.Single(scene.World.Construction.Instances));
                 Assert.Equal(BitConverter.SingleToUInt32Bits(value), BitConverter.SingleToUInt32Bits(current.Parameters[parameter]));
                 AssertParameterUndo(scene, ref undos);
@@ -279,13 +276,12 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             var choices = Choices(scene);
             static IEnumerable<T> Nodes<T>(Node parent) where T : Node =>
                 parent.GetChildren().SelectMany(child => new[] { child }.Concat(Nodes<Node>(child))).OfType<T>();
-            void Press(string label) => Assert.Single(Nodes<Button>(choices), button => button.Text == label).EmitSignal(Button.SignalName.Pressed);
             LineEdit Configure()
             {
-                Press("Configure");
+                OpenSettings(scene);
                 var field = Assert.Single(Nodes<LineEdit>(choices));
                 Assert.Equal(parameter.Value, field.Name.ToString());
-                Assert.Contains(Nodes<Label>(choices), label => label.Text == "target_count (1–9 )");
+                Assert.Contains(Nodes<Label>(choices), label => label.Text == "Count to (1 to 9)");
                 return field;
             }
             var input = Configure();
@@ -296,17 +292,17 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             foreach (var invalid in new[] { "0", "10", "2.5", "-1", "NaN", "Infinity", "three" })
             {
                 input.Text = invalid;
-                Press("Apply parameters");
+                EndTyping(scene);
                 Assert.Equal(before, scene.World.Construction);
                 Assert.Equal(commands, client.EditCount);
             }
-            Press("Cancel");
+            ShowsTheMachine(scene);
             Assert.Equal(before, scene.World.Construction);
             foreach (var (text, value) in new[] { ("9", 9f), ("1", 1f) })
             {
                 input = Configure();
                 input.Text = text;
-                Press("Apply parameters");
+                EndTyping(scene);
                 var current = Assert.IsType<WorkshopGenericInstance>(Assert.Single(scene.World.Construction.Instances));
                 Assert.Equal(value, current.Parameters[parameter]);
                 Assert.Equal(++commands, client.EditCount);
@@ -316,7 +312,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             // The editor shows the instance's value, and an unchanged Apply adds no Undo and sends no command.
             input = Configure();
             Assert.Equal("1", input.Text);
-            Press("Apply parameters");
+            EndTyping(scene);
             Assert.Equal(commands, client.EditCount);
 
             // A move re-captures the committed instance and keeps its target; a newly placed counter starts from the declared 3.
@@ -465,13 +461,12 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
         {
             Assert.Empty(ClickBench(scene));
             var choices = Choices(scene);
-            void Press(string label) => Assert.Single(Descendants<Button>(choices), b => b.Text == label).EmitSignal(Button.SignalName.Pressed);
             void Edit(string key, string text)
             {
-                Press("Configure");
+                OpenSettings(scene);
                 Assert.Equal(4, Descendants<LineEdit>(choices).Count());
                 Assert.Single(Descendants<LineEdit>(choices), field => field.Name == key).Text = text;
-                Press("Apply parameters");
+                EndTyping(scene);
             }
             foreach (var (key, text) in new[] { ("stroke", "0"), ("stroke", "4"), ("speed", "NaN"), ("speed", "5"),
                 ("acceleration", "0"), ("acceleration", "31"), ("force", "0"), ("force", "Infinity") })
@@ -480,7 +475,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
                 Edit(key, text);
                 Assert.Equal(before, scene.World.Construction);
                 Assert.Equal(commands, client.EditCount);
-                Press("Cancel");
+                ShowsTheMachine(scene);
             }
             var undo = scene.World.Construction;
             foreach (var (key, text, value) in new[] { ("stroke", "0.25", .25f), ("stroke", "3", 3f), ("speed", "0.25", .25f),
@@ -1047,7 +1042,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             {
                 var sent = client.Commands.Count;
                 await scene.PlaceAsync(basket, pose);
-                Assert.Equal($"Placement rejected: {refused.Message}", VisibleStatus(scene));
+                Assert.Equal(refused.Message, VisibleStatus(scene));
                 var reported = Assert.Single(scene.Diagnostics.Snapshot().OfType<WorkshopFaultDiagnostic>().Skip(faults.Length + attempt));
                 Assert.Equal(WorkshopFaultKind.Rejection, reported.Kind);
                 Assert.Equal(FaultSite.UiHandler, reported.Site);
@@ -1352,10 +1347,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
                 CheckFacing(previewWidth);
                 Assert.Equal(0, gizmo.ActiveAxis);
                 VisibleResizeSquareCentre();
-                var configure = Assert.Single(Descendants<Button>(Choices(scene)), button => button.Text == "Configure");
-                Assert.True(configure.IsVisibleInTree());
-                Assert.False(configure.Disabled);
-                Assert.DoesNotContain(Descendants<Button>(Choices(scene)), button => button.Text == "Apply parameters");
+                Assert.True(Assert.Single(Descendants<LineEdit>(Choices(scene)), field => field.Name == "width").IsVisibleInTree());
 
                 var releaseResize = applyMode == WallApply.UnchangedThenRelease;
                 if (releaseResize)
@@ -1424,11 +1416,9 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
                 {
                     scene._Process(0);
                     Assert.True(gizmo.Dragging);
-                    Assert.True(apply.IsVisibleInTree());
-                    Assert.False(apply.Disabled);
                     return observed = ObserveEditorCompletion(() =>
                     {
-                        apply.EmitSignal(Button.SignalName.Pressed);
+                        apply();
                         if (invocationFailure is not null) throw invocationFailure;
                     });
                 }, () =>
@@ -1437,7 +1427,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
                     Assert.Equal(acknowledgements, transport.CompletedAcknowledgements.Count);
                     Assert.Equal(WorkshopSimulationPhase.Admitting, scene.World.WorkshopPhase);
                     Assert.Equal(prior, scene.World.Construction);
-                    Assert.True(PaletteButton(scene, id).Disabled);
+                    Assert.False(PaletteButton(scene, id).Disabled);
                     Assert.False(Assert.Single(Descendants<RotationGizmo>(scene)).Dragging);
                     CheckWall(3f);
                     CheckWorkerCollider(4f);
@@ -1532,15 +1522,21 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
         finally { Release(scene); }
     }
 
-    private static Button EditParameter(Workshop scene, string key, string value)
+    /// <summary>Opens the settings now. The action types the number, presses Enter and ends when the machine has answered.</summary>
+    private static Action EditParameter(Workshop scene, string key, string value)
     {
-        Assert.Single(Descendants<Button>(Choices(scene)), button => button.Text == "Configure")
-            .EmitSignal(Button.SignalName.Pressed);
+        OpenSettings(scene);
         var field = Assert.Single(Descendants<LineEdit>(Choices(scene)), input => input.Name == key);
-        field.GrabFocus();
-        Assert.Same(field, scene.GetViewport().GuiGetFocusOwner());
-        field.Text = value;
-        return Assert.Single(Descendants<Button>(Choices(scene)), button => button.Text == "Apply parameters");
+        return Submit;
+
+        async void Submit()
+        {
+            field.GrabFocus();
+            Assert.Same(field, scene.GetViewport().GuiGetFocusOwner());
+            field.Text = value;
+            field.EmitSignal(LineEdit.SignalName.TextSubmitted, value);
+            await scene.NumbersSettled();
+        }
     }
 
     [Fact]
@@ -1578,16 +1574,14 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             Assert.Equal(latest, material.AlbedoColor.R);
             var requests = client.EditCount;
             var phaseLabel = Assert.Single(Descendants<Label>(scene), label => label.Name == "WorkshopState");
-            void Press(string label) => Assert.Single(Descendants<Button>(Choices(scene)), button => button.Text == label)
-                .EmitSignal(Button.SignalName.Pressed);
             void Submit(string text)
             {
-                Press("Configure");
+                OpenSettings(scene);
                 Assert.Single(Descendants<LineEdit>(Choices(scene)), field => field.Name == key).Text = text;
-                Press("Apply parameters");
+                EndTyping(scene);
             }
             Submit("2");
-            Assert.Equal("Placement rejected: InvalidConstruction", VisibleStatus(scene));
+            Assert.Equal("This machine cannot be built like that, so nothing changed. Try another place or setting.", VisibleStatus(scene));
             Assert.Equal(WorkshopSimulationPhase.Building, scene.World.WorkshopPhase);
             Assert.False(PaletteButton(scene, id).Disabled);
             Assert.Equal("BUILD MODE", phaseLabel.Text);
@@ -1650,30 +1644,28 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             var empty = scene.World.Construction;
             Assert.Empty(ClickBench(scene));
             var placed = scene.World.Construction;
-            void Press(string label) => Assert.Single(Descendants<Button>(Choices(scene)),
-                button => button.Text == label).EmitSignal(Button.SignalName.Pressed);
             void SubmitWithoutEdit()
             {
                 var before = scene.World.Construction;
                 var commands = client.EditCount;
                 foreach (var text in rejectedTexts)
                 {
-                    Press("Configure");
+                    OpenSettings(scene);
                     Assert.Single(Descendants<LineEdit>(Choices(scene)), field => field.Name == parameter.Value).Text = text;
-                    Press("Apply parameters");
+                    EndTyping(scene);
                     Assert.Equal(before, scene.World.Construction);
                     Assert.Equal(commands, client.EditCount);
-                    Press("Cancel");
+                    ShowsTheMachine(scene);
                 }
-                Press("Configure");
-                Press("Apply parameters"); // Unchanged values must not add an Undo entry either.
+                OpenSettings(scene);
+                EndTyping(scene); // Unchanged values must not add an Undo entry either.
                 Assert.Equal(before, scene.World.Construction);
                 Assert.Equal(commands, client.EditCount);
             }
             SubmitWithoutEdit();
-            Press("Configure");
+            OpenSettings(scene);
             Assert.Single(Descendants<LineEdit>(Choices(scene)), field => field.Name == parameter.Value).Text = acceptedText;
-            Press("Apply parameters");
+            EndTyping(scene);
             Assert.NotEqual(placed.Instances, scene.World.Construction.Instances);
             SubmitWithoutEdit();
             Assert.Empty(Undo(scene));
@@ -1940,8 +1932,6 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             Assert.Equal(WorkshopCommandKind.Construct, command.Kind);
             Assert.Equal(new PartId("ramp"), Assert.Single(Assert.NotNull(command.Construction).Instances).PartId);
             Assert.Equal(before, scene.World.Construction);
-            Assert.Empty(Undo(scene));
-            Assert.Single(client.Commands);
             client.Complete();
             Assert.Equal(new PartId("ramp"), Assert.Single(scene.World.Construction.Instances).PartId);
             client.Answer = PlacementAnswer.Applied;
@@ -2172,7 +2162,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             Assert.Empty(EndGesture(scene, false));
             Assert.Equal(requests + 1, client.EditCount);
             client.Complete();
-            Assert.Equal("Placement rejected: InvalidConstruction", VisibleStatus(scene));
+            Assert.Equal("This machine cannot be built like that, so nothing changed. Try another place or setting.", VisibleStatus(scene));
             Assert.Equal(WorkshopSimulationPhase.Building, scene.World.WorkshopPhase);
             Assert.Equal(previous, scene.World.Construction);
             Assert.Equal(art, (part.Transform, child.Transform, span.Transform));
@@ -2245,7 +2235,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             client.Complete();
             CheckIncumbent();
             Assert.Equal(requests + 1, client.EditCount);
-            Assert.Equal("Placement rejected: InvalidConstruction", VisibleStatus(scene));
+            Assert.Equal("This machine cannot be built like that, so nothing changed. Try another place or setting.", VisibleStatus(scene));
 
             var requested = HoldRelease(PlacementAnswer.Applied);
             client.Complete();
@@ -2384,7 +2374,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
 
     private static void MoveToLayer(Workshop scene)
     {
-        Assert.Single(Descendants<SpinBox>(scene), field => field.Name == "LayerDepth").Value = 1f;
+        TypeDepth(scene, "1");
         Action(scene, "Move selected here");
     }
 
@@ -2406,7 +2396,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
 
             HoldEdit(PlacementAnswer.Rejected, requests + 1);
             client.Complete();
-            Assert.Equal("Placement rejected: InvalidConstruction", VisibleStatus(scene));
+            Assert.Equal("This machine cannot be built like that, so nothing changed. Try another place or setting.", VisibleStatus(scene));
             Assert.Equal(initial, scene.World.Construction);
             Assert.Equal(art, (part.Transform, child.Transform, span.Transform, part.Dimensions));
 
@@ -2638,7 +2628,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
         {
             Assert.Empty(ClickBench(scene));
             Assert.Single(client.Commands);
-            Assert.StartsWith("Placement rejected: ", Status(scene), StringComparison.Ordinal);
+            Assert.Equal("This machine cannot be built like that, so nothing changed. Try another place or setting.", Status(scene));
             Assert.Empty(Undo(scene));
             Assert.Single(client.Commands);
             client.Answer = PlacementAnswer.Applied;
@@ -2662,30 +2652,29 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             var choices = Choices(scene);
             static IEnumerable<T> Nodes<T>(Node parent) where T : Node =>
                 parent.GetChildren().SelectMany(child => new[] { child }.Concat(Nodes<Node>(child))).OfType<T>();
-            void Press(string label) => Assert.Single(Nodes<Button>(choices), button => button.Text == label).EmitSignal(Button.SignalName.Pressed);
-            Press("Configure");
+            OpenSettings(scene);
             var fields = Nodes<LineEdit>(choices).ToDictionary(field => new ParameterId(field.Name.ToString()));
             Assert.Equal(new[] { new ParameterId("height"), new("thickness"), new("width") }, fields.Keys.Order());
-            Assert.Contains(Nodes<Label>(choices), label => label.Text == "width (0.4–8 m)");
-            Assert.Contains(Nodes<Label>(choices), label => label.Text == "height (0.4–6 m)");
-            Assert.Contains(Nodes<Label>(choices), label => label.Text == "thickness (0.12–2 m)");
+            Assert.Contains(Nodes<Label>(choices), label => label.Text == "Width (0.4 to 8 m)");
+            Assert.Contains(Nodes<Label>(choices), label => label.Text == "Height (0.4 to 6 m)");
+            Assert.Contains(Nodes<Label>(choices), label => label.Text == "Thickness (0.12 to 2 m)");
             var before = scene.World.Construction;
             var commands = client.EditCount;
             var undos = scene.World.Construction;
             fields[new("width")].Text = "0";
-            Press("Apply parameters");
+            EndTyping(scene);
             Assert.Equal(before, scene.World.Construction);
             Assert.Equal(commands, client.EditCount);
             Assert.Equal(new Vector3(3, 2, .25f), part.Dimensions);
             fields[new("width")].Text = "NaN";
-            Press("Apply parameters");
+            EndTyping(scene);
             Assert.Equal(before, scene.World.Construction);
-            Press("Cancel");
+            ShowsTheMachine(scene);
             Assert.Equal(before, scene.World.Construction);
-            Press("Configure");
+            OpenSettings(scene);
             fields = Nodes<LineEdit>(choices).ToDictionary(field => new ParameterId(field.Name.ToString()));
             fields[new("width")].Text = "3.1234567";
-            Press("Apply parameters");
+            EndTyping(scene);
             var current = Assert.IsType<WorkshopGenericInstance>(Assert.Single(scene.World.Construction.Instances));
             Assert.Equal(3.1234567f, current.Parameters[new("width")]);
             Assert.Equal(3.1234567f, part.Dimensions.X);
@@ -2721,34 +2710,31 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             var choices = Choices(scene);
             static IEnumerable<T> Nodes<T>(Node parent) where T : Node =>
                 parent.GetChildren().SelectMany(child => new[] { child }.Concat(Nodes<Node>(child))).OfType<T>();
-            void Press(string label) => Assert.Single(Nodes<Button>(choices), button => button.Text == label).EmitSignal(Button.SignalName.Pressed);
             WorkshopGenericInstance Current() => Assert.IsType<WorkshopGenericInstance>(Assert.Single(scene.World.Construction.Instances));
             var key = new ParameterId("trigger_threshold");
             var initial = scene.World.Construction;
             var undo = scene.World.Construction;
-            Press("Configure");
-            Assert.Contains(Nodes<Label>(choices), label => label.Text == "trigger_threshold (0–64 m/s)");
+            OpenSettings(scene);
+            Assert.Contains(Nodes<Label>(choices), label => label.Text == "Speed to trigger (0 to 64 m/s)");
             var field = Assert.Single(Nodes<LineEdit>(choices));
             Assert.Equal(key, new ParameterId(field.Name.ToString()));
-            field.Text = "1.234567";
-            Press("Cancel");
-            Assert.Equal(initial, scene.World.Construction);
+            ShowsTheMachine(scene);
             foreach (var (text, expected) in new[] { ("-1", 0f), ("65", 64f), ("1.234567", 1.234567f) })
             {
-                Press("Configure");
+                OpenSettings(scene);
                 Assert.Single(Nodes<LineEdit>(choices)).Text = text;
-                Press("Apply parameters");
+                EndTyping(scene);
                 Assert.Equal(expected, Current().Parameters[key]);
                 AssertParameterUndo(scene, ref undo);
             }
             var accepted = scene.World.Construction;
             var commands = client.EditCount;
-            Press("Configure");
+            OpenSettings(scene);
             Assert.Single(Nodes<LineEdit>(choices)).Text = "NaN";
-            Press("Apply parameters");
+            EndTyping(scene);
             Assert.Equal(accepted, scene.World.Construction);
             Assert.Equal(commands, client.EditCount);
-            Press("Cancel");
+            ShowsTheMachine(scene);
             var values = new InstanceParameterCollection([new(key, 2f)]);
             foreach (var phase in new[] { WorkshopSimulationPhase.Running, WorkshopSimulationPhase.Paused })
             {
@@ -2878,23 +2864,20 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             var choices = Choices(scene);
             static IEnumerable<T> Nodes<T>(Node parent) where T : Node =>
                 parent.GetChildren().SelectMany(child => new[] { child }.Concat(Nodes<Node>(child))).OfType<T>();
-            void Press(string label) => Assert.Single(Nodes<Button>(choices), button => button.Text == label).EmitSignal(Button.SignalName.Pressed);
             WorkshopGenericInstance Current() => Assert.IsType<WorkshopGenericInstance>(Assert.Single(scene.World.Construction.Instances));
             var key = new ParameterId("strength");
             Assert.Equal((new PartId("bumper"), 8f), (Current().PartId, Current().Parameters[key]));
             var initial = scene.World.Construction;
             var undo = scene.World.Construction;
-            Press("Configure");
-            Assert.Contains(Nodes<Label>(choices), label => label.Text == "strength (0–20 m/s)");
+            OpenSettings(scene);
+            Assert.Contains(Nodes<Label>(choices), label => label.Text == "Kick (0 to 20 m/s)");
             Assert.Equal(key, new ParameterId(Assert.Single(Nodes<LineEdit>(choices)).Name.ToString()));
-            Assert.Single(Nodes<LineEdit>(choices)).Text = "12";
-            Press("Cancel");
-            Assert.Equal(initial, scene.World.Construction);
+            ShowsTheMachine(scene);
             foreach (var (text, expected) in new[] { ("-1", 0f), ("25", 20f), ("12.345678", 12.345678f), ("0", 0f), ("20", 20f) })
             {
-                Press("Configure");
+                OpenSettings(scene);
                 Assert.Single(Nodes<LineEdit>(choices)).Text = text;
-                Press("Apply parameters");
+                EndTyping(scene);
                 Assert.Equal(expected, Current().Parameters[key]);
                 AssertParameterUndo(scene, ref undo);
                 // The store the shared compiler builds is the edited strength's launch balance 1 kg·s·s (CAT-015 §8).
@@ -2903,12 +2886,12 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             }
             var accepted = scene.World.Construction;
             var commands = client.EditCount;
-            Press("Configure");
+            OpenSettings(scene);
             Assert.Single(Nodes<LineEdit>(choices)).Text = "NaN";
-            Press("Apply parameters");
+            EndTyping(scene);
             Assert.Equal(accepted, scene.World.Construction);
             Assert.Equal(commands, client.EditCount);
-            Press("Cancel");
+            ShowsTheMachine(scene);
             var values = new InstanceParameterCollection([new(key, 4f)]);
             foreach (var phase in new[] { WorkshopSimulationPhase.Running, WorkshopSimulationPhase.Paused })
             {
@@ -2944,21 +2927,20 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             var choices = Choices(scene);
             static IEnumerable<T> Nodes<T>(Node parent) where T : Node =>
                 parent.GetChildren().SelectMany(child => new[] { child }.Concat(Nodes<Node>(child))).OfType<T>();
-            void Press(string label) => Assert.Single(Nodes<Button>(choices), button => button.Text == label).EmitSignal(Button.SignalName.Pressed);
             WorkshopGenericInstance Current() => Assert.IsType<WorkshopGenericInstance>(Assert.Single(scene.World.Construction.Instances));
             Assert.Equal((WeightTests.Weight, 4f), (Current().PartId, Current().Parameters[key]));
             var undo = scene.World.Construction;
             Assert.Empty(Select(scene, Assert.Single(scene.World.Parts)));
-            Press("Configure");
-            Assert.Contains(Nodes<Label>(choices), label => label.Text == "mass (0.25–8 kg)");
+            OpenSettings(scene);
+            Assert.Contains(Nodes<Label>(choices), label => label.Text == "Mass (0.25 to 8 kg)");
             var field = Assert.Single(Nodes<LineEdit>(choices));
             Assert.Equal((key.Value, "4"), (field.Name.ToString(), field.Text));
-            Press("Cancel");
+            ShowsTheMachine(scene);
             foreach (var (text, expected) in new[] { ("0.249", .25f), ("8.01", 8f), ("0", .25f), ("6.5", 6.5f), ("-1", .25f), ("8", 8f), ("0.25", .25f) })
             {
-                Press("Configure");
+                OpenSettings(scene);
                 Assert.Single(Nodes<LineEdit>(choices)).Text = text;
-                Press("Apply parameters");
+                EndTyping(scene);
                 Assert.Equal(BitConverter.SingleToUInt32Bits(expected), BitConverter.SingleToUInt32Bits(Current().Parameters[key]));
                 AssertParameterUndo(scene, ref undo);
                 Assert.Equal(new Kilograms(expected),Assert.Single(WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, scene.World.Construction, new(1, 2))
@@ -2975,11 +2957,11 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             var commands = client.EditCount;
             foreach (var text in new[] { "NaN", "Infinity", "-Infinity", "two" })
             {
-                Press("Configure");
+                OpenSettings(scene);
                 Assert.Single(Nodes<LineEdit>(choices)).Text = text;
-                Press("Apply parameters");
+                EndTyping(scene);
                 Assert.Equal((accepted, commands), (scene.World.Construction, client.EditCount));
-                Press("Cancel");
+                ShowsTheMachine(scene);
             }
             var unknown = new ParameterId("radius");
             foreach (var values in new InstanceParameterCollection[]
@@ -3003,8 +2985,8 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
 
     // Story 9A.39: the Battery placed through the drawer is a generic instance at its package defaults (3600 J, 120 W, full, Enabled;
     // owner decision 10 Oct 2026) and the generic editor replaces its panel. Capacity, power limit and initial charge are Clamp fields,
-    // as the former SpinBoxes were; NaN refuses atomically; the enable state is an option list of its declared names; Cancel changes
-    // nothing and one Apply records one Undo. The compiled store is the edited values.
+    // as the former SpinBoxes were; NaN refuses atomically; the enable state is an option list of its declared names, and each
+    // change records one Undo. The compiled store is the edited values.
     [Fact]
     public void GenericBatteryEditorClampsItsStoreAndPicksTheEnableStateFromItsOptions()
     {
@@ -3013,7 +2995,6 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
         {
             Assert.Empty(ClickBench(scene));
             var choices = Choices(scene);
-            void Press(string label) => Assert.Single(Descendants<Button>(choices), button => button.Text == label).EmitSignal(Button.SignalName.Pressed);
             WorkshopGenericInstance Current() => Assert.IsType<WorkshopGenericInstance>(Assert.Single(scene.World.Construction.Instances));
             Dictionary<string, LineEdit> Fields() => Descendants<LineEdit>(choices).ToDictionary(field => field.Name.ToString());
             OptionButton Enable() => Assert.Single(Descendants<OptionButton>(choices));
@@ -3021,38 +3002,41 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             Assert.Equal((new PartId("battery"), 3600f, 120f, 1f, 1f), (Current().PartId, Value("capacity"), Value("power_limit"), Value("initial_charge"), Value("enabled")));
             var initial = scene.World.Construction;
             var undo = scene.World.Construction;
-            Press("Configure");
+            OpenSettings(scene);
             Assert.Equal(["capacity", "initial_charge", "power_limit"], Fields().Keys.Order(StringComparer.Ordinal));
-            Assert.Contains(Descendants<Label>(choices), label => label.Text == "capacity (60–14400 J)");
-            Assert.Contains(Descendants<Label>(choices), label => label.Text == "power_limit (10–480 W)");
+            Assert.Contains(Descendants<Label>(choices), label => label.Text == "Capacity (60 to 14400 J)");
+            Assert.Contains(Descendants<Label>(choices), label => label.Text == "Most power (10 to 480 W)");
             Assert.Equal(("enabled", 2, "Disabled", "Enabled", 1), (Enable().Name.ToString(), Enable().ItemCount, Enable().GetItemText(0), Enable().GetItemText(1), Enable().Selected));
-            Fields()["capacity"].Text = "100"; Enable().Select(0);
-            Press("Cancel");
-            Assert.Equal(initial, scene.World.Construction);
+            ShowsTheMachine(scene);
             foreach (var (capacity, power, charge, enabled, expected) in new[]
             {
                 ("50", "500", "0.5", 0, (60f, 480f, .5f, 0f)), ("20000", "5", "-1", 1, (14400f, 10f, 0f, 1f)),
                 ("1234.5678", "77.25", "0.625", 0, (1234.5678f, 77.25f, .625f, 0f))
             })
             {
-                Press("Configure");
+                OpenSettings(scene);
                 Fields()["capacity"].Text = capacity; Fields()["power_limit"].Text = power; Fields()["initial_charge"].Text = charge;
-                Enable().Select(enabled);
-                Press("Apply parameters");
+                Pick(Enable(), enabled);
+                EndTyping(scene);
                 Assert.Equal(expected, (Value("capacity"), Value("power_limit"), Value("initial_charge"), Value("enabled")));
-                AssertParameterUndo(scene, ref undo);
+                var edited = Current();
+                for (var setting = 0; setting < 4; setting++) Assert.Empty(Undo(scene));
+                Assert.Equal(undo.Instances, scene.World.Construction.Instances);
+                Assert.Empty(Select(scene, Assert.Single(scene.World.Parts)));
+                Assert.Empty(Apply(scene, edited.Id, edited.Parameters));
+                undo = scene.World.Construction;
                 var source = Assert.Single(WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, scene.World.Construction, new(1, 2)).Electrical.Sources.ToArray());
                 Assert.Equal((expected.Item1, expected.Item2, expected.Item3, expected.Item4 == 1f ? ElectricalEnable.Enabled : ElectricalEnable.Disabled),
                     (source.Capacity.Value, source.MaximumPower.Value, source.InitialFraction, source.Enabled));
             }
             var accepted = scene.World.Construction;
             var commands = client.EditCount;
-            Press("Configure");
+            OpenSettings(scene);
             Fields()["capacity"].Text = "NaN";
-            Press("Apply parameters");
+            EndTyping(scene);
             Assert.Equal(accepted, scene.World.Construction);
             Assert.Equal(commands, client.EditCount);
-            Press("Cancel");
+            ShowsTheMachine(scene);
             // The build edit is refused while Running or Paused and on a locked source: no command, no Undo, no change.
             var values = new InstanceParameterCollection([new(new("capacity"), 900f), new(new("power_limit"), 90f),
                 new(new("initial_charge"), .9f), new(new("enabled"), 1f)]);
@@ -3137,11 +3121,11 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
     }
 
     // engine-revolute-drive-target: a Scalar run control (the Motor's speed) renders while Running as a label (parameter, units and
-    // committed value), a field named after the parameter and a Set button, never the build editor. Text, NaN and infinity are refused as
+    // committed value) and a number named after the parameter, never the build editor. Text, NaN and infinity are refused as
     // the build editor refuses them, and −1 and 20.001 as the parameter's typed OutOfRange edit rejection (its policy is Reject); none
     // sends a command. The per-frame refresh never overwrites the typed field. 12 sends one typed scalar control for the next physics
-    // step, shown as queued, with no construction edit; a refused answer says so. A locked Motor shows its committed value with a disabled
-    // Set button and no field.
+    // step, shown as queued, with no construction edit; a refused answer says so. A locked Motor shows its committed value and a number
+    // that cannot be set.
     [Fact]
     public void TheNumericRunControlSendsATypedScalarAndRefusesInvalidInputBeforeSending()
     {
@@ -3153,22 +3137,21 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             var owner = Assert.Single(scene.World.Construction.Instances).Id;
             var authored = scene.World.Construction;
             LineEdit Field() => Assert.Single(Descendants<LineEdit>(choices), field => field.Name == "speed");
-            Label Value() => Assert.Single(Descendants<Label>(choices), label => label.Text.StartsWith("speed:", StringComparison.Ordinal));
-            Button Set() => Assert.Single(Descendants<Button>(choices), button => button.Text == "Set speed");
+            Label Value() => Assert.Single(Descendants<Label>(choices), label => label.Text.StartsWith("Speed:", StringComparison.Ordinal));
             string Status() => Assert.Single(Descendants<Label>(scene), label => label.Name == "WorkshopStatus").Text;
             client.Phase = WorkshopSimulationPhase.Running;
             Phase(scene, WorkshopSimulationPhase.Running);
             Refresh(scene);
             Assert.DoesNotContain(Descendants<Button>(choices), button => button.Text == "Configure");
-            Assert.Equal(("speed: 6 rad/s", "6"), (Value().Text, Field().Text));
+            Assert.Equal(("Speed: 6 rad/s", "6"), (Value().Text, Field().Text));
             foreach (var (text, status) in new[]
             {
-                ("-1", "speed must be between 0 and 20 rad/s."), ("20.001", "speed must be between 0 and 20 rad/s."),
-                ("fast", "Enter valid parameter values."), ("NaN", "Enter valid parameter values."), ("Infinity", "Enter valid parameter values."),
+                ("-1", "Speed must be between 0 and 20 rad/s."), ("20.001", "Speed must be between 0 and 20 rad/s."),
+                ("fast", "This number is outside the range shown."), ("NaN", "This number is outside the range shown."), ("Infinity", "This number is outside the range shown."),
             })
             {
                 Field().Text = text;
-                Set().EmitSignal(Button.SignalName.Pressed);
+                EndTyping(scene);
                 Assert.Equal(status, Status());
                 Assert.Empty(client.Controls);
                 Assert.Equal(authored, scene.World.Construction);
@@ -3176,38 +3159,36 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             Field().Text = "12";
             scene._PhysicsProcess(0);
             Assert.Equal("12", Field().Text);
-            Set().EmitSignal(Button.SignalName.Pressed);
+            EndTyping(scene);
             var row = Assert.Single(client.RunControls);
             Assert.Equal([new WorkshopRunControl(owner, row.Id, RunControlValue.Of(12f))], client.Controls);
-            Assert.Equal("speed change accepted for the next physics step.", Status());
-            Assert.Equal("speed: 6 rad/s (queued)", Value().Text);
+            Assert.Equal("Speed change accepted for the next physics step.", Status());
+            Assert.Equal("Speed: 6 rad/s (queued)", Value().Text);
             Assert.Equal(authored, scene.World.Construction);
-            // The rebuilt panel's field shows the queued value, so a second Set resends it rather than the old committed speed.
+            // The field shows the queued value, and ending it again sends nothing.
             Assert.Equal("12", Field().Text);
-            Set().EmitSignal(Button.SignalName.Pressed);
-            Assert.Equal([new WorkshopRunControl(owner, row.Id, RunControlValue.Of(12f)), new WorkshopRunControl(owner, row.Id, RunControlValue.Of(12f))],
-                client.Controls);
+            EndTyping(scene);
+            Assert.Single(client.Controls);
             Assert.All(client.Commands, command => Assert.True(command.Kind != WorkshopCommandKind.ConfigureRunControl || command.Construction is null));
             client.Answer = PlacementAnswer.Rejected;
             Field().Text = "8";
-            Set().EmitSignal(Button.SignalName.Pressed);
-            Assert.Equal("speed change was not applied.", Status());
+            EndTyping(scene);
+            Assert.Equal("Speed change was not applied.", Status());
             client.Answer = PlacementAnswer.Applied;
-            // A locked Motor compiles no row: its committed value shows with a disabled Set button and no field.
+            // A locked Motor compiles no row: its committed value shows, and its number cannot be set.
             Phase(scene, WorkshopSimulationPhase.Building);
             Install(scene, authored with { Instances = new(Assert.IsType<WorkshopGenericInstance>(Assert.Single(authored.Instances)) with { Locked = true }) });
             Phase(scene, WorkshopSimulationPhase.Running);
             Refresh(scene);
-            Assert.Empty(Descendants<LineEdit>(choices));
-            Assert.Equal("speed: 6 rad/s", Value().Text);
-            Assert.True(Set().Disabled);
+            Assert.False(Field().Editable);
+            Assert.Equal("Speed: 6 rad/s", Value().Text);
             Assert.Empty(godot.Errors.Drain());
         }
         finally { Release(scene); }
     }
 
     // Story 9A.39 D3: every Choice parameter renders as an option list of its declared names, the Receiver's capture participation too;
-    // picking an option applies its index as one Undo, and Cancel changes nothing.
+    // picking an option applies its index as one Undo.
     [Fact]
     public void FanEditorQualifiesItsSelfContainedSwitchAndRejectsInvalidForce()
     {
@@ -3216,14 +3197,13 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
         {
             Assert.Empty(ClickBench(scene));
             var choices = Choices(scene);
-            void Press(string text) => Assert.Single(Descendants<Button>(choices), b => b.Text == text).EmitSignal(Button.SignalName.Pressed);
             for (var mode = 0; mode < 3; mode++)
             {
-                Press("Configure");
+                OpenSettings(scene);
                 var supply = Assert.Single(Descendants<OptionButton>(choices), x => x.Name == "supply");
-                supply.Select(mode);
-                Press("Apply parameters");
-                Press("Configure");
+                Pick(supply, mode);
+                EndTyping(scene);
+                OpenSettings(scene);
                 var powered = Assert.Single(Descendants<OptionButton>(choices), x => x.Name == "powered");
                 Assert.Equal(2, powered.ItemCount);
                 Assert.Equal("Off", powered.GetItemText(0));
@@ -3232,29 +3212,29 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
                 var prior = scene.World.Construction;
                 var force = Assert.Single(Descendants<LineEdit>(choices), x => x.Name == "force");
                 force.Text = "10";
-                Press("Apply parameters");
+                EndTyping(scene);
                 Assert.Equal("Parameters updated.", Status(scene));
                 var before = scene.World.Construction;
                 var edits = client.EditCount;
-                Press("Configure");
+                OpenSettings(scene);
                 force = Assert.Single(Descendants<LineEdit>(choices), x => x.Name == "force");
                 force.Text = "-1";
-                Press("Apply parameters");
+                EndTyping(scene);
                 Assert.Equal(before, scene.World.Construction);
                 Assert.Equal(edits, client.EditCount);
-                Assert.Equal("Invalid declared parameter value.", Status(scene));
+                Assert.Equal("This number is outside the range shown.", Status(scene));
                 var refusal = Assert.IsType<WorkshopFaultDiagnostic>(scene.Diagnostics.Snapshot().Last());
                 Assert.Equal(WorkshopFaultKind.Rejection, refusal.Kind);
                 Assert.Equal(typeof(WorkshopEditRejectedException).ToString(), refusal.ExceptionType);
-                Assert.Contains("Invalid declared parameter value.", refusal.Detail, StringComparison.Ordinal);
-                Press("Cancel");
+                Assert.Contains("This number is outside the range shown.", refusal.Detail, StringComparison.Ordinal);
+                ShowsTheMachine(scene);
                 Assert.Empty(Undo(scene));
                 Assert.Equal(prior.Instances, scene.World.Construction.Instances);
                 Assert.Equal(prior.Connections, scene.World.Construction.Connections);
                 Assert.Empty(Select(scene, Assert.Single(scene.World.Parts)));
-                Press("Configure");
+                OpenSettings(scene);
                 Assert.Single(Descendants<LineEdit>(choices), x => x.Name == "force").Text = "11";
-                Press("Apply parameters");
+                EndTyping(scene);
                 Assert.Equal("Parameters updated.", Status(scene));
                 Assert.Equal(11f, Assert.IsType<WorkshopGenericInstance>(Assert.Single(scene.World.Construction.Instances)).Parameters[new("force")]);
                 Assert.Empty(Undo(scene));
@@ -3274,22 +3254,17 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
         {
             Assert.Empty(ClickBench(scene));
             var choices = Choices(scene);
-            void Press(string label) => Assert.Single(Descendants<Button>(choices), button => button.Text == label).EmitSignal(Button.SignalName.Pressed);
             WorkshopGenericInstance Current() => Assert.IsType<WorkshopGenericInstance>(Assert.Single(scene.World.Construction.Instances));
             var key = new ParameterId("capture_participation");
             Assert.Equal(1f, Current().Parameters[key]);
             var undo = scene.World.Construction;
-            Press("Configure");
+            OpenSettings(scene);
             var option = Assert.Single(Descendants<OptionButton>(choices));
             Assert.Equal((key.Value, Enum.GetNames<SensorParticipation>().Length), (option.Name.ToString(), option.ItemCount));
             Assert.Equal(Enum.GetNames<SensorParticipation>(), Enumerable.Range(0, option.ItemCount).Select(option.GetItemText));
             Assert.DoesNotContain(Descendants<LineEdit>(choices), field => field.Name.ToString() == key.Value);
-            option.Select(0);
-            Press("Cancel");
-            Assert.Equal(1f, Current().Parameters[key]);
-            Press("Configure");
-            Assert.Single(Descendants<OptionButton>(choices)).Select(0);
-            Press("Apply parameters");
+            Pick(Assert.Single(Descendants<OptionButton>(choices)), 0);
+            EndTyping(scene);
             Assert.Equal(0f, Current().Parameters[key]);
             AssertParameterUndo(scene, ref undo);
             Assert.Empty(godot.Errors.Drain());
@@ -3310,21 +3285,20 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             var choices = Choices(scene);
             static IEnumerable<T> Nodes<T>(Node parent) where T : Node =>
                 parent.GetChildren().SelectMany(child => new[] { child }.Concat(Nodes<Node>(child))).OfType<T>();
-            void Press(string label) => Assert.Single(Nodes<Button>(choices), button => button.Text == label).EmitSignal(Button.SignalName.Pressed);
             WorkshopGenericInstance Current() => Assert.IsType<WorkshopGenericInstance>(Assert.Single(scene.World.Construction.Instances));
             ParameterId k = new("stiffness"), c = new("damping"), q = new("initial_compression");
             Assert.Equal((new PartId("spring"), 400f, .2f, 0f), (Current().PartId, Current().Parameters[k], Current().Parameters[c], Current().Parameters[q]));
             void Edit(ParameterId key, string text)
             {
-                Press("Configure");
+                OpenSettings(scene);
                 Assert.Equal(3, Nodes<LineEdit>(choices).Count());
                 Assert.Single(Nodes<LineEdit>(choices), field => new ParameterId(field.Name.ToString()) == key).Text = text;
-                Press("Apply parameters");
+                EndTyping(scene);
             }
-            Press("Configure");
-            foreach (var label in new[] { "stiffness (120–1200 N/m)", "damping (0–8 N·s/m)", "initial_compression (0–0.2 m)" })
+            OpenSettings(scene);
+            foreach (var label in new[] { "Stiffness (120 to 1200 N/m)", "Damping (0 to 8 N·s/m)", "Pressed at start (0 to 0.2 m)" })
                 Assert.Contains(Nodes<Label>(choices), row => row.Text == label);
-            Press("Cancel");
+            ShowsTheMachine(scene);
             var undo = scene.World.Construction;
             foreach (var (key, text) in new[] { (k, "119"), (k, "1201"), (c, "-0.1"), (c, "8.1"), (q, "-0.01"), (q, "0.21"), (q, "NaN") })
             {
@@ -3333,7 +3307,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
                 Edit(key, text);
                 Assert.Equal(before, scene.World.Construction);
                 Assert.Equal(commands, client.EditCount);
-                Press("Cancel");
+                ShowsTheMachine(scene);
             }
             foreach (var (key, text, expected) in new[] { (k, "120", 120f), (k, "1200", 1200f), (c, "0", 0f), (c, "8", 8f), (q, "0.2", .2f), (q, "0", 0f) })
             {
@@ -3433,7 +3407,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             var picker = Assert.Single(Descendants<OptionButton>(scene),
                 node => node.Name == WorkshopUiControlBoundary.NodeName(WorkshopUiControl.LevelPicker));
             var layer = Assert.Single(Descendants<OptionButton>(scene), node => node.Name == "LayerPicker");
-            var depth = Assert.Single(Descendants<SpinBox>(scene), node => node.Name == "LayerDepth");
+            var depth = Assert.Single(Descendants<LineEdit>(scene), node => node.Name == "LayerDepth");
             var run = Assert.Single(Descendants<Button>(scene), node => node.Name == WorkshopUiControlBoundary.NodeName(WorkshopUiControl.Run));
             var installed = picker.Selected;
             var lesson = Enumerable.Range(0, picker.ItemCount).Single(i =>
@@ -3451,7 +3425,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             picker.EmitSignal(OptionButton.SignalName.ItemSelected, lesson);
             var message = reason switch
             {
-                WorkshopRejection.InvalidConstruction => "Placement rejected: InvalidConstruction",
+                WorkshopRejection.InvalidConstruction => "This machine cannot be built like that, so nothing changed. Try another place or setting.",
                 WorkshopRejection.IdentityExhausted => "Something went wrong, and it was logged. Reload the page.",
                 _ => "Something went wrong, and it was logged. Press Reset."
             };
@@ -3569,7 +3543,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
                 Assert.True(float.IsFinite(new Vector2(dx, dy).Length() / rest));
                 Assert.True(float.IsPositiveInfinity(new Vector2(dx, dy + .0625f).Length() / rest));
                 await scene.ApplyDeclaredParametersAsync(part.AuthoredId, Values(10f));
-                Assert.Equal("Placement rejected: InvalidConstruction", VisibleStatus(scene));
+                Assert.Equal("This machine cannot be built like that, so nothing changed. Try another place or setting.", VisibleStatus(scene));
                 Assert.Equal(priorReceipt, harness.Latest.Sequence);
                 Assert.Equal(artwork, (part.Transform, moving.Transform, output.Transform));
             }
@@ -3585,7 +3559,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             Assert.Equal(artwork, (part.Transform, moving.Transform, output.Transform));
 
             await scene.ApplyDeclaredParametersAsync(part.AuthoredId, Values(overflow));
-            Assert.Equal("Placement rejected: InvalidConstruction", VisibleStatus(scene));
+            Assert.Equal("This machine cannot be built like that, so nothing changed. Try another place or setting.", VisibleStatus(scene));
             Assert.Equal(priorReceipt, harness.Latest.Sequence);
             Assert.Equal(retrySequence, harness.Command(WorkshopCommandKind.Run).Sequence);
             Assert.Equal(incumbent, scene.World.Construction);
@@ -3661,7 +3635,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             for (var attempt = 0; attempt < 3; attempt++)
             {
                 await scene.ApplyDeclaredParametersAsync(instance.Id, Values(.15f));
-                Assert.Equal("Placement rejected: InvalidConstruction", VisibleStatus(scene));
+                Assert.Equal("This machine cannot be built like that, so nothing changed. Try another place or setting.", VisibleStatus(scene));
             }
             Assert.False(wireObserved);
             Assert.Equal(sends, transport.SentCommands);
@@ -3760,7 +3734,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             Assert.True(badRoot.Y + lift > 64f);
 
             await scene.PlaceAsync(spring, new(badRoot, Quaternion.Identity, null, PlacementRefusal.None));
-            Assert.Equal("Placement rejected: InvalidConstruction", VisibleStatus(scene));
+            Assert.Equal("This machine cannot be built like that, so nothing changed. Try another place or setting.", VisibleStatus(scene));
             Assert.Equal(WorkshopSimulationPhase.Building, scene.World.WorkshopPhase);
             Assert.Equal(WorkshopRejection.None, scene.World.AuthorityFault);
             Assert.Equal(next, harness.Command(WorkshopCommandKind.Run).Sequence);
@@ -3895,7 +3869,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             DragResizeX(scene, part, .5f);
             Assert.InRange(part.Dimensions.X, 6.42f, 6.46f);
             Assert.Empty(EndGesture(scene, false));
-            Assert.Equal("Placement rejected: InvalidConstruction", VisibleStatus(scene));
+            Assert.Equal("This machine cannot be built like that, so nothing changed. Try another place or setting.", VisibleStatus(scene));
             Assert.Equal(previous, scene.World.Construction);
             Assert.Equal(startingDimensions, part.Dimensions);
             Assert.Equal((WorkshopSimulationPhase.Building, WorkshopTransportState.Ready, requests + 1),
@@ -4110,19 +4084,24 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             DragResizeX(scene, part, .25f);
             Assert.InRange(part.Dimensions.X, 1.47f, 1.53f);
 
+            var undone = Task.CompletedTask;
             await SettleEditor(() => ObserveEditorCompletion(() => Action(scene, "Load")),
-                release: () => ready.TrySetResult(), checkHeld: async loaded =>
+                release: () => ready.TrySetResult(), checkHeld: loaded =>
                 {
                     Assert.False(loaded.IsCompleted);
-                    Assert.True(PaletteButton(scene, id).Disabled);
+                    Assert.False(PaletteButton(scene, id).Disabled);
                     Assert.False(Assert.Single(Descendants<RotationGizmo>(scene)).Dragging);
                     Assert.Equal(art, (part.Transform, plate.Transform, coil.Transform, part.Dimensions, mesh.Scale));
                     Assert.Empty(EndGesture(scene, false));
                     PressKey(scene, Key.Escape);
-                    await scene.UndoAsync();
+                    // An Undo during the load waits for it, and is dropped with it.
+                    undone = scene.UndoAsync();
+                    Assert.False(undone.IsCompleted);
                     Assert.Equal(requests, client.EditCount);
                     Assert.Equal(prior, scene.World.Construction);
+                    return Task.CompletedTask;
                 });
+            await undone;
             Assert.Equal("No construction has been saved in this browser.", VisibleStatus(scene));
             Assert.False(PaletteButton(scene, id).Disabled);
             Assert.Equal(art, (part.Transform, plate.Transform, coil.Transform, part.Dimensions, mesh.Scale));
@@ -4288,8 +4267,8 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             var committedAxes = coil.Basis;
             CheckDistinctAxes(committedAxes, Basis.Identity);
 
-            var apply = EditParameter(scene, "winding_lead", "0.0625");
-            Assert.Single(Descendants<LineEdit>(Choices(scene)), input => input.Name == "stroke").Text = "0.8";
+            var wound = new Dictionary<ParameterId, float>(Assert.IsType<WorkshopGenericInstance>(
+                Assert.Single(prior.Instances)).Parameters.ToDictionary()) { [new("winding_lead")] = .0625f, [new("stroke")] = .8f };
             DragResizeX(scene, part, -.175f);
             Assert.True(part.Dimensions.X < .6f, "Dragging inward must shrink the committed stroke.");
             var strokeDelta = part.Dimensions.X - .8f;
@@ -4297,7 +4276,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             CheckDistinctAxes(coil.Basis, committedAxes);
 
             await HoldNativeEditorAcknowledgement(transport,
-                () => ObserveEditorCompletion(() => apply.EmitSignal(Button.SignalName.Pressed)), () =>
+                () => ObserveEditorCompletion(async () => await scene.ApplyDeclaredParametersAsync(part.AuthoredId, new(wound))), () =>
                 {
                     Assert.Equal(requests + 1, transport.SentCommands);
                     Assert.Equal(prior, scene.World.Construction);
@@ -4320,7 +4299,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             Assert.Empty(Select(scene, part));
             var reopen = EditParameter(scene, "stroke", "0.55");
             var collapsed = scene.World.Construction;
-            await SettleEditor(() => ObserveEditorCompletion(() => reopen.EmitSignal(Button.SignalName.Pressed)));
+            await SettleEditor(() => ObserveEditorCompletion(() => reopen()));
             Assert.Equal("Parameters updated.", VisibleStatus(scene));
             Assert.Equal(.55f, part.Dimensions.X);
             var reopenedDelta = new Vector3(-.25f, 0f, -.125f);
@@ -4446,7 +4425,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             HoldOpen(PlacementAnswer.Rejected, requests + 1);
             client.Complete();
             CheckIncumbent();
-            Assert.Equal("Placement rejected: InvalidConstruction", VisibleStatus(scene));
+            Assert.Equal("This machine cannot be built like that, so nothing changed. Try another place or setting.", VisibleStatus(scene));
 
             var requested = HoldOpen(PlacementAnswer.Applied, requests + 2);
             client.Complete();
@@ -4665,7 +4644,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
                     Assert.Empty(Input(scene, key));
                 return Vector3.Back * .5f;
             case SelectedPoseGesture.Layer:
-                Assert.Single(Descendants<SpinBox>(scene), field => field.Name == "LayerDepth").Value = 1f;
+                TypeDepth(scene, "1");
                 Action(scene, "Move selected here");
                 return Vector3.Back;
             case SelectedPoseGesture.Slide:
@@ -4884,7 +4863,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             var picker = Assert.Single(Descendants<OptionButton>(scene),
                 node => node.Name == WorkshopUiControlBoundary.NodeName(WorkshopUiControl.LevelPicker));
             var layer = Assert.Single(Descendants<OptionButton>(scene), node => node.Name == "LayerPicker");
-            var depth = Assert.Single(Descendants<SpinBox>(scene), node => node.Name == "LayerDepth");
+            var depth = Assert.Single(Descendants<LineEdit>(scene), node => node.Name == "LayerDepth");
             var move = ActionButton(scene, "Move selected here");
             Assert.True(picker.IsVisibleInTree() && layer.IsVisibleInTree() && depth.IsVisibleInTree());
             Assert.Equal((false, false, true, false), (picker.Disabled, layer.Disabled, depth.Editable, move.Disabled));
@@ -4907,7 +4886,9 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
                     break;
             }
             Assert.Equal(requests + (waitsOnStorage ? 0 : 1), client.Commands.Count);
-            Assert.Equal((true, true, false, true), (picker.Disabled, layer.Disabled, depth.Editable, move.Disabled));
+            // A lesson, a save and a load hold nothing back: what the player chooses next waits for the answer.
+            var waits = command is not (PendingEditorCommand.Run or PendingEditorCommand.Reset);
+            Assert.Equal((!waits, !waits, waits, !waits), (picker.Disabled, layer.Disabled, depth.Editable, move.Disabled));
             Assert.Equal(previous, scene.World.Construction);
             if (waitsOnStorage) storageReady.SetResult();
             else client.Complete();
@@ -4932,7 +4913,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
                 switch (command)
                 {
                     case PendingEditorCommand.RefusedPuzzle:
-                        Assert.Equal("Placement rejected: InvalidConstruction", VisibleStatus(scene));
+                        Assert.Equal("This machine cannot be built like that, so nothing changed. Try another place or setting.", VisibleStatus(scene));
                         break;
                     case PendingEditorCommand.Save:
                         Assert.Equal(WorkshopCommandKind.Save, Assert.Single(client.Commands.Skip(requests)).Kind);
@@ -5120,7 +5101,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             client.Answer = PlacementAnswer.Rejected;
             InvokeUndoableEdit(scene, action, incumbent, source.Id, receiver.Id);
             Assert.Equal(requests + 1, client.EditCount);
-            Assert.Equal("Placement rejected: InvalidConstruction", VisibleStatus(scene));
+            Assert.Equal("This machine cannot be built like that, so nothing changed. Try another place or setting.", VisibleStatus(scene));
             Assert.Equal(previous, scene.World.Construction);
             Assert.Equal(art, (incumbent.Transform, incumbent.Dimensions));
             Assert.Equal((WorkshopSimulationPhase.Building, WorkshopTransportState.Ready),
@@ -5228,8 +5209,6 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             scene._Process(0);
             Assert.False(preview.Visible || marker.Visible);
             Assert.Equal(0, dashes.GetSurfaceCount());
-            Assert.Empty(Click(scene, screen));
-            Assert.Equal(requests + 1, client.EditCount);
 
             client.Complete();
             client.Answer = PlacementAnswer.Applied;
@@ -5271,7 +5250,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             Slow(() => Assert.Empty(ClickBench(scene)));
             Assert.Equal(refused ? 0 : 1, scene.World.Parts.Count);
             // The placed part is selected, and its prompt answers.
-            Assert.StartsWith(refused ? "Placement rejected: InvalidConstruction" : "Drag to slide.", Status(scene), StringComparison.Ordinal);
+            Assert.StartsWith(refused ? "This machine cannot be built like that, so nothing changed. Try another place or setting." : "Drag to slide.", Status(scene), StringComparison.Ordinal);
             Slow(() => Press("▶  Run machine"));
             Assert.Equal(refused ? WorkshopSimulationPhase.Building : WorkshopSimulationPhase.Running, scene.World.WorkshopPhase);
             Assert.Equal(refused ? Refused : "Reset restores the starting arrangement.", Status(scene));
@@ -5623,26 +5602,25 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             var choices = Choices(scene);
             static IEnumerable<T> Nodes<T>(Node parent) where T : Node =>
                 parent.GetChildren().SelectMany(child => new[] { child }.Concat(Nodes<Node>(child))).OfType<T>();
-            void Press(string label) => Assert.Single(Nodes<Button>(choices), button => button.Text == label).EmitSignal(Button.SignalName.Pressed);
             Dictionary<ParameterId, LineEdit> Fields() => Nodes<LineEdit>(choices).ToDictionary(field => new ParameterId(field.Name.ToString()));
             var before = scene.World.Construction;
             var dimensions = part.Dimensions;
             var commands = client.EditCount;
             var undos = scene.World.Construction;
-            Press("Configure");
+            OpenSettings(scene);
             Assert.Equal(new[] { new ParameterId("length"), new("width") }, Fields().Keys.Order());
             foreach (var text in new[] { "0.1", "4.5", "NaN" })
             {
                 Fields()[new("length")].Text = text;
-                Press("Apply parameters");
+                EndTyping(scene);
                 Assert.Equal(before, scene.World.Construction);
                 Assert.Equal(dimensions, part.Dimensions);
                 Assert.Equal(commands, client.EditCount);
             }
-            Press("Cancel");
-            Press("Configure");
+            ShowsTheMachine(scene);
+            OpenSettings(scene);
             Fields()[new("length")].Text = "1.234567";
-            Press("Apply parameters");
+            EndTyping(scene);
             Assert.True(TestPrecision.NeedsMoreThanElevenSignificantBits(1.234567f));
             var current = Assert.IsType<WorkshopGenericInstance>(Assert.Single(scene.World.Construction.Instances));
             Assert.Equal(1.234567f, current.Parameters[new("length")]);
@@ -5656,7 +5634,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             Assert.Equal(commands, client.EditCount);
             Assert.Equal(1.234567f, part.Dimensions.X);
             // A typed OutOfRange edit rejection at the editor boundary, not a logged unexpected fault.
-            Assert.Equal("Invalid declared parameter value.", Assert.Single(Descendants<Label>(scene), label => label.Name == "WorkshopStatus").Text);
+            Assert.Equal("This number is outside the range shown.", Assert.Single(Descendants<Label>(scene), label => label.Name == "WorkshopStatus").Text);
             Assert.Empty(godot.Errors.Drain());
         }
         finally { Release(scene); }

@@ -41,16 +41,33 @@ public partial class Workshop
     }
     private void ClearConnectionChoices()
     {
-        _runControlViews.Clear();
         if (_connectionChoices is null) return;
-        foreach (var child in _connectionChoices.GetChildren()) { _connectionChoices.RemoveChild(child); child.QueueFree(); }
+        DropSettings();
+        _runControlViews.Clear();
+        RemoveChoicesBut(null);
+    }
+    private void RemoveChoicesBut(Node? kept)
+    {
+        foreach (var child in _connectionChoices.GetChildren())
+        {
+            if (child == kept) continue;
+            _connectionChoices.RemoveChild(child); child.QueueFree();
+        }
     }
     private void RefreshConnectionChoices()
     {
-        ClearConnectionChoices();
+        var stays = SettingsStay();
+        if (!stays) ClearConnectionChoices();
         if (_connectionChoices is null || _selected is not { } part) return;
-        AddConfigurationChoices(part);
-        if (!CanEdit)
+        if (stays)
+        {
+            // Only the rows stay: a changed setting can give the part other sockets.
+            RemoveChoicesBut(_settings!.Box);
+            foreach (var refresh in _settings.Refreshes) refresh();
+            RefreshRunControlObservation();
+        }
+        else AddConfigurationChoices(part);
+        if (!InBuild)
         {
             if (World.WorkshopPhase is WorkshopSimulationPhase.Running or WorkshopSimulationPhase.Paused)
                 foreach (var rope in World.WorkshopRead.Presentation.Ropes)
@@ -71,20 +88,20 @@ public partial class Workshop
             if (!port.IsAvailable((WorkshopGenericInstance)World.Construction.Instances.Single(p => p.Id == part.AuthoredId))) continue;
             if (!WorkshopPortDirections.StartsConnection(port.Direction)) continue;
             var owner = part.AuthoredId;
-            var button = SocketButton(port, () =>
+            var button = SocketButton(port, () => AfterNumbers(() =>
             {
-                if (!CanEdit) return;
+                if (_selected != part) { _status.Text = WorkshopRejectionWords.ChangedMeanwhile; return; }
                 EndGizmo(false); _tool = null; ClearPreview(); _dragging = _lifting = false;
                 _linkSource = (owner, port); ClearConnectionChoices();
                 _status.Text = ConnectionPrompt(port.Domain);
-            }, "Connect ");
-            button.Disabled = !CanEdit; _connectionChoices.AddChild(button);
+            }), "Connect ");
+            _connectionChoices.AddChild(button);
         }
         foreach (var link in World.Construction.Connections)
         {
             if (link.Source != part.AuthoredId && link.Target != part.AuthoredId) continue;
             var button = SignalButton(DisconnectLabel(link.Domain), () => ChangeConnection(link, false));
-            button.Icon = null; button.Disabled = !CanEdit; _connectionChoices.AddChild(button);
+            button.Icon = null; _connectionChoices.AddChild(button);
         }
     }
     private void ChooseConnectionTarget(MachinePart? target)
@@ -92,7 +109,7 @@ public partial class Workshop
         if (!CanEdit || _linkSource is not { } source) return;
         ClearConnectionChoices();
         if (target is null || target.AuthoredId == source.Owner)
-        { _status.Text = "Choose another part with a matching input socket."; return; }
+        { _status.Text = "Choose another part."; return; }
         var choices = 0;
         foreach (var port in World.Registry.Ports.Of(target.PartId))
         {
@@ -102,8 +119,8 @@ public partial class Workshop
             var button = SocketButton(port, () => ChangeConnection(link, true), source.Port.Presentation.Label + " to ");
             _connectionChoices.AddChild(button); choices++;
         }
-        _status.Text = choices == 0 ? "These parts have no matching sockets. Choose another part."
-            : "Connect the selected sockets.";
+        _status.Text = choices == 0 ? "These parts do not fit together. Choose another part."
+            : "Choose what to connect.";
     }
     private async void ChangeConnection(WorkshopConnection link, bool add)
     {
@@ -115,6 +132,7 @@ public partial class Workshop
         if (!add && ConnectionViewOf(link.Domain).RopeSpan &&
             World.WorkshopPhase is WorkshopSimulationPhase.Running or WorkshopSimulationPhase.Paused)
         {
+            if (!await NumbersSettled()) return;
             var span = World.WorkshopRead.Presentation.Ropes.ToArray().Single(rope =>
                 (rope.BodyA == link.Source && rope.BodyB == link.Target) || (rope.BodyA == link.Target && rope.BodyB == link.Source)).Id;
             var epoch = World.WorkshopRead.Epoch;
@@ -129,7 +147,9 @@ public partial class Workshop
             RefreshConnectionChoices();
             return;
         }
-        if (!CanEdit) return;
+        if (!await ReadyToBuild()) return;
+        if (!add && !World.Construction.Connections.Contains(link)) { _status.Text = WorkshopRejectionWords.ChangedMeanwhile; return; }
+        using var turn = TakeTurn();
         try
         {
             if (add && ConnectionDomains.TryGet(link.Domain, out var connection) && connection.CarriesLength)
@@ -229,13 +249,13 @@ public partial class Workshop
     private static readonly System.Collections.Frozen.FrozenDictionary<WorkshopConnectionDomain, ConnectionView> ConnectionViews =
         System.Collections.Frozen.FrozenDictionary.ToFrozenDictionary(new Dictionary<WorkshopConnectionDomain, ConnectionView>
         {
-            [WorkshopConnectionDomain.Activation] = new("Click a part with an ActivationIn socket. Escape cancels.", "Disconnect signal",
+            [WorkshopConnectionDomain.Activation] = new("Choose a part that takes a signal.", "Disconnect signal",
                 "Activation connected.", "Activation disconnected.", "#ffd899", .025f, RopeSpan: false),
-            [WorkshopConnectionDomain.Electrical] = new("Click a part with a PowerIn socket. Escape cancels.", "Disconnect supply",
+            [WorkshopConnectionDomain.Electrical] = new("Choose a part that takes power.", "Disconnect supply",
                 "Supply connected.", "Supply disconnected.", "#293954", .035f, RopeSpan: false),
-            [WorkshopConnectionDomain.Rope] = new("Click another Tie socket. Rope length is measured when connected. Escape cancels.",
+            [WorkshopConnectionDomain.Rope] = new("Choose the part for the other end.",
                 "Disconnect rope", "Rope connected.", "Rope disconnected.", "#d69c47", .025f, RopeSpan: true),
-            [WorkshopConnectionDomain.Mechanical] = new("Click a part with a DriveIn socket. Escape cancels.", "Disconnect shaft",
+            [WorkshopConnectionDomain.Mechanical] = new("Choose a part that can be turned.", "Disconnect shaft",
                 "Shaft connected.", "Shaft disconnected.", null, 0f, RopeSpan: false),
         });
 

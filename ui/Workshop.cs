@@ -228,7 +228,7 @@ public partial class Workshop : Node3D
         _camera.LookAt(focus);
         _camera.Size = _zoom;
     }
-    private static StyleBoxFlat Style(Color color, Color border = default)
+    internal static StyleBoxFlat Style(Color color, Color border = default)
     {
         var style = new StyleBoxFlat
         {
@@ -250,9 +250,11 @@ public partial class Workshop : Node3D
         label.AddThemeColorOverride("font_color", color ?? Cream);
         return label;
     }
-    private static WorkshopButton Button(string text, Action? action, bool accent = false, Texture2D? icon = null)
+    private static WorkshopButton Button(string text, Action? action, bool accent = false, Texture2D? icon = null) =>
+        Dressed(new WorkshopButton(), text, action, accent, icon);
+    internal static T Dressed<T>(T button, string text, Action? action, bool accent = false, Texture2D? icon = null) where T : WorkshopButton
     {
-        var button = new WorkshopButton { Text = text, CustomMinimumSize = new(40, 40), MouseDefaultCursorShape = Control.CursorShape.PointingHand };
+        (button.Text, button.CustomMinimumSize, button.MouseDefaultCursorShape) = (text, new(40, 40), Control.CursorShape.PointingHand);
         button.AddThemeFontSizeOverride("font_size", 15);
         button.AddThemeColorOverride("font_color", Navy);
         button.AddThemeColorOverride("font_hover_color", Navy);
@@ -406,7 +408,7 @@ public partial class Workshop : Node3D
         _precisionText = Text("Balanced");
         _optionsContents.AddChild(_precisionText);
         _precision = new HSlider { MinValue = 0, MaxValue = 100, Value = 45 };
-        _precision.ValueChanged += ChangePrecision;
+        HearPrecision();
         _optionsContents.AddChild(_precision);
         _optionsContents.AddChild(Text("Forgiving                         Precise", 12, Muted));
         _friction = new CheckButton { Text = "More surface friction" };
@@ -468,8 +470,8 @@ public partial class Workshop : Node3D
                 var definition = World.Registry.Definitions[key];
                 var remaining = Remaining(key);
                 var countText = remaining.Kind == PartAllowanceKind.Unlimited ? "∞" : remaining.Count.ToString(CultureInfo.CurrentCulture);
-                var button = Button(definition.Title + "  × " + countText, () => ChooseTool(key));
-                button.Disabled = remaining.Exhausted || !CanEdit;
+                var button = Button(definition.Title + "  × " + countText, () => AfterNumbers(() => ChooseTool(key)));
+                button.Disabled = remaining.Exhausted || !InBuild;
                 button.TooltipText = ""; // Description already appears in the drawer when chosen.
                 button.Icon = WorkshopIcons.Element(definition.IconPath);
                 button.SetMeta("part_kind", definition.Id);
@@ -555,8 +557,7 @@ public partial class Workshop : Node3D
         if (mouse.ButtonIndex == MouseButton.Left)
         {
             if (!mouse.Pressed) _dragging = _lifting = false;
-            else if (CanEdit) Click(mouse.Position);
-            else if (_inRun && !_gpuPending) Select(Pick(mouse.Position));
+            else Click(mouse.Position);
         }
     }
 
@@ -599,16 +600,15 @@ public partial class Workshop : Node3D
     private void HandleShortcut(InputEventKey key)
     {
         if (key.Keycode == Key.Space) ToggleRun();
-        else if (key.Keycode == Key.Escape) { _optionsPanel.Visible = false; CancelTool(); }
-        else if (CanEdit)
+        else if (key.Keycode == Key.Escape) { _optionsPanel.Visible = false; EndNumbers(); CancelTool(); }
+        else if (!_inRun)
         {
             if (IsUndoShortcut(key)) Undo();
             switch (key.Keycode)
             {
-
                 case Key.Delete: case Key.Backspace: DeleteSelected(); break;
-                case Key.Pageup: ChangeDepth(.5f); break;
-                case Key.Pagedown: ChangeDepth(-.5f); break;
+                case Key.Pageup: AfterNumbers(() => ChangeDepth(.5f)); break;
+                case Key.Pagedown: AfterNumbers(() => ChangeDepth(-.5f)); break;
             }
         }
     }
@@ -637,8 +637,13 @@ public partial class Workshop : Node3D
     }
     private async Task ClickAsync(Vector2 screen)
     {
+        var (lifts, settled) = (_lifts, NumbersSettled());
+        var atOnce = settled.IsCompleted; // A drag that began before the answer moves no part.
+        if (!await settled) return;
+        if (_inRun && !_gpuPending) Select(Pick(screen));
+        if (!CanEdit) return;
         if (_linkSource is not null) { ChooseConnectionTarget(Pick(screen)); return; }
-        if (_tool is null && _rotationGizmo.Begin(_camera, screen))
+        if (_tool is null && atOnce && _rotationGizmo.Begin(_camera, screen))
         {
             _dragging = _lifting = _orbiting = false;
             _status.Text = _rotationGizmo.ResizeMode ? "Drag a square to stretch. Shift snaps; Escape cancels." : _rotationGizmo.MoveMode ? "Drag an arrow. Shift aligns to 0.1; Escape cancels." : "Drag to rotate. Shift snaps; Escape cancels.";
@@ -652,7 +657,8 @@ public partial class Workshop : Node3D
         else
         {
             Select(Pick(screen));
-            if (_selected is { Locked: false })
+            if (_selected is { Locked: false } && !atOnce) { if (lifts == _lifts) _status.Text = WorkshopRejectionWords.StillWorking; }
+            else if (_selected is { Locked: false })
             {
                 _dragging = true;
                 _dragMoved = false;
@@ -674,13 +680,14 @@ public partial class Workshop : Node3D
             _status.Text = WorkshopBenchPlacement.RefusalMessage(composed.Refusal);
             return;
         }
+        using var turn = TakeTurn();
         var placedId = _nextId;
         var previous = World.Construction;
         WorkshopConstruction placement;
         try { placement = WorkshopBenchPlacement.Propose(World, chosen, placedId, composed.Position, composed.Rotation, dimensions); }
         catch (WorkshopEditRejectedException error)
         {
-            _status.Text = $"Placement rejected: {WorkshopUiFailure.Report(error, Diagnostics)}";
+            _status.Text = WorkshopUiFailure.Report(error, Diagnostics);
             return;
         }
         if (!await SubmitUndoableConstruction(previous, placement)) return;
@@ -728,7 +735,6 @@ public partial class Workshop : Node3D
         var start = part.Quaternion;
         ApplyRotation(part, angles);
         if (part.Quaternion != start) CommitSelected(() => part.Quaternion = start);
-
     }
     // Compose rotations around fixed workbench axes, not Euler components.
     // This keeps every axis usable even after a part has been tipped through 90°.
@@ -756,8 +762,10 @@ public partial class Workshop : Node3D
     }
     private async Task DeleteSelectedAsync()
     {
-        if (!CanEdit || _selected is not { Locked: false }) return;
-        var id = _selected.AuthoredId;
+        if (!await ReadyToBuild()) return;
+        if (_selected is not { Locked: false } chosen) { _status.Text = "Select a movable part first."; return; }
+        using var turn = TakeTurn();
+        var id = chosen.AuthoredId;
         var previous = World.Construction;
         CancelPosePreview();
         Select(null);
@@ -776,18 +784,16 @@ public partial class Workshop : Node3D
     }
     internal async Task UndoAsync()
     {
-        if (!CanEdit) return;
+        if (!await ReadyToBuild()) return;
         CancelPosePreview();
-        if (_undo.Count == 0) return;
+        if (_undo.Count == 0) { _status.Text = "There is nothing to undo."; return; }
+        using var turn = TakeTurn();
         Select(null);
         var accepted = await SubmitConstruction(_undo[^1]);
         if (_workshopUiRemoved) return;
         if (accepted) _undo.RemoveAt(_undo.Count - 1);
         RefreshPalette();  RefreshLayers();
     }
-
-
-
     private async void ToggleRun()
     {
         try { await ToggleRunAsync(); }
@@ -795,9 +801,8 @@ public partial class Workshop : Node3D
     }
     private async Task ToggleRunAsync()
     {
-        if (_gpuPending) return;
-        if (IsRuntimePhase(World.WorkshopPhase)) { await ResetRunAsync(); return; }
-        if (!CanEdit) return;
+        if (IsRuntimePhase(World.WorkshopPhase)) { if (!_gpuPending) await ResetRunAsync(); return; }
+        if (!await NumbersSettled() || !CanEdit) return;
         CancelTool();
         _gpuPending = true; _state.Text = "STARTING"; RefreshPalette(); RefreshLayers();
         string? refusal = null;
@@ -907,8 +912,7 @@ public partial class Workshop : Node3D
         WorkshopIcons.Apply(_run, "▶  Run machine");
         RefreshRecoveryControls();
         _state.Text = _gpuPending ? "ONE MOMENT" : "BUILD MODE";
-        _precision.Editable = !_gpuPending;
-        _friction.Disabled = true;
+        (_precision.Editable, _friction.Disabled) = (true, true);
         _status.Text = "Choose a part. Arrows move; rings rotate.";
     }
     public override void _PhysicsProcess(double delta) => RefreshPhysicsObservation();
@@ -947,49 +951,32 @@ public partial class Workshop : Node3D
         }
     }
 
-    /// <summary>Says once in each transport state what the page waits for. An answer written in the meantime stays.</summary>
-    private void ShowWaiting(WorkshopTransportState transport, string state, string words)
-    {
-        _state.Text = state;
-        if (_waiting is { } said && (said.Transport == transport || said.Words != _status.Text)) return;
-        _waiting = (transport, words);
-        _status.Text = words;
-    }
-
-    private void ShowHint()
-    {
-        _hint.Text = World.Construction.Puzzle.Id.IsAuthored
-            ? PuzzleCatalogue.Presentation(World.Construction.Puzzle.Id).Hint
-            : "Place a ball at two different heights and compare its fall.";
-        if (_hint.Visible) HideHint();
-        else { _hint.Visible = true; RevealHint(); }
-        _objectivePanel.Size = new(266, 0);
-    }
     private async void Save()
     {
         try { await SaveAsync(); }
         catch (Exception error) { HandlerFailed(nameof(Save), error); }
     }
-    private void ShowBuildActionRefusal(string message)
-    {
-        if (World.WorkshopPhase != WorkshopSimulationPhase.Faulted) _status.Text = message;
-    }
-
     private async Task SaveAsync()
     {
+        if (!await NumbersSettled()) return;
         if (!CanEdit) { ShowBuildActionRefusal("Return to building before saving."); return; }
         if (World.WorkshopRead.Revision.Value == ulong.MaxValue)
         { _status.Text = "The session cannot acknowledge another save."; return; }
+        await (_command = StoreAsync());
+    }
+    /// <summary>True when the construction is stored.</summary>
+    private async Task<bool> StoreAsync()
+    {
         var stored = false;
-        _gpuPending = true; RefreshPalette(); RefreshLayers();
+        _gpuPending = _changing = true; RefreshPalette(); RefreshLayers();
         try
         {
             var bytes = WorkshopSaveCodec.Encode(_core.Supply, _bundle, new(World.Construction, _nextId));
             await SaveStore.Save(bytes);
             stored = true;
-            if (_workshopUiRemoved) return;
+            if (_workshopUiRemoved) return true;
             var result = await World.AcknowledgeConstructionSave();
-            if (_workshopUiRemoved) return;
+            if (_workshopUiRemoved) return true;
             _status.Text = result.Applicable && result.Result.Outcome == WorkshopCommandOutcome.Applied
                 ? "Construction saved in this browser."
                 : "Construction stored. Session acknowledgement is incomplete; do not retry automatically.";
@@ -1002,12 +989,13 @@ public partial class Workshop : Node3D
                 : "Save failed; the previous save is unchanged. " + failure;
         }
         finally { FinishFileEdit(); }
+        return stored;
     }
 
     private void FinishFileEdit()
     {
         if (_workshopUiRemoved) return;
-        _gpuPending = false;
+        _gpuPending = _changing = false;
         if (World.WorkshopPhase == WorkshopSimulationPhase.Faulted) ReconcileCommittedUi();
         RefreshPalette(); RefreshLayers();
     }
@@ -1019,16 +1007,22 @@ public partial class Workshop : Node3D
     }
     private async Task LoadSaveAsync()
     {
+        if (!await NumbersSettled()) return;
         if (!CanEdit) { ShowBuildActionRefusal("Return to building before loading."); return; }
         CancelPosePreview();
-        var applied = false;
-        var submitted = false;
-        _gpuPending = true; RefreshPalette(); RefreshLayers();
+        await (_command = FetchAsync());
+    }
+    /// <summary>True when the stored construction is on the bench.</summary>
+    private async Task<bool> FetchAsync()
+    {
+        using var turn = TakeTurn();
+        var (applied, submitted) = (false, false);
+        _gpuPending = _changing = true; RefreshPalette(); RefreshLayers();
         try
         {
             var encoded = await SaveStore.Load(0);
-            if (_workshopUiRemoved) return;
-            if (encoded.Length == 0) { _status.Text = "No construction has been saved in this browser."; return; }
+            if (_workshopUiRemoved) return false;
+            if (encoded.Length == 0) { _status.Text = "No construction has been saved in this browser."; return false; }
             // Browser storage is untrusted input: anything but an admissible save of the loaded bundle's elements is the save
             // codec's typed refusal.
             var saved = WorkshopSaveCodec.DecodeStored(_core.Codecs.Commands, _core.Supply, _bundle, World.Registry.Elements, encoded);
@@ -1045,15 +1039,16 @@ public partial class Workshop : Node3D
                 World.Construction.Puzzle == saved.Construction.Puzzle &&
                 World.Construction.Connections.Equals(saved.Construction.Connections);
             if (applied) _nextId = new(Math.Max(_nextId.Value, saved.NextBodyId.Value));
-            if (_workshopUiRemoved) return;
+            if (_workshopUiRemoved) return false;
             if (!accepted)
             {
                 if (applied) _status.Text = "Construction loaded; scene restoration is incomplete.";
-                return;
+                return false;
             }
             Select(null); _tool = null; ClearPreview(); _dragging = false; _undo.Clear();
             ResetUiAnimations(); PresentMode();
             _status.Text = "Construction loaded. Ready to run.";
+            return true;
         }
         catch (Exception error)
         {
@@ -1062,9 +1057,8 @@ public partial class Workshop : Node3D
                 ? "Construction loaded; presentation could not finish. " + failure
                 : submitted ? "Load acknowledgement is incomplete; recover the session. " + failure
                 : "Load rejected; construction unchanged. " + failure;
+            return false;
         }
         finally { FinishFileEdit(); }
     }
-
-
 }
