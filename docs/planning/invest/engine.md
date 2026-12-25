@@ -348,7 +348,7 @@ One declared device/workload meets every frozen budget: 30–60 FPS windows, 2.5
 
 <a id="wasm-experiment"></a>
 ### S044 · wasm-experiment
-Optional measured compilation-option experiment (PERF-12); adopt only on attributable net benefit, otherwise record rejection. Never a dual shipped format.
+The page and both workers are always published fully compiled (PERF-12), and a publish with uncompiled C# fails. Never a dual shipped format.
 
 ## Consumer scope
 

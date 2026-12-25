@@ -269,9 +269,9 @@ The named desktop reference is MacBook Pro M4 Max with Chrome; the proposed phys
 
 <a id="sequence-task-020"></a>
 
-- [ ] **PERF-12 — evaluate supported Wasm compilation improvements.** Verify the pinned plain 2dog toolchain and published output before claiming managed AOT. Compare CPU throughput against compressed payload, cold startup, memory and reflection/serialization correctness. SIMD is already enabled: inspect/vectorize measured hot loops only where useful, preserving precision and deterministic reductions. Record accepted/rejected experiments; do not infer shared-memory Task.Run, SharedArrayBuffer, WebGPU or threaded native-module support from the stock single-threaded 2dog host. Independent .NET worker runtimes are mandatory under PERF-39–48 and must be qualified directly; they are not deferred behind this conditional compilation experiment.
+- [ ] **PERF-12 — publish only compiled C#.** The page and both workers are always published as managed AOT with `wasm-simd128`; there is no partial, profile-guided or interpreted build, and the publish fails when a method that is not generic has no compiled code. Report compressed payload, cold and warm startup and memory; they do not decide whether to compile. Verify reflection, serialization and exception handling on the compiled page. SIMD is already enabled: inspect/vectorize measured hot loops only where useful, preserving precision and deterministic reductions. Record accepted/rejected experiments; do not infer shared-memory Task.Run, SharedArrayBuffer, WebGPU or threaded native-module support from the stock single-threaded 2dog host. Independent .NET worker runtimes are mandatory under PERF-39–48 and must be qualified directly; they are not deferred behind this conditional compilation experiment.
 
-**Current engine acceptance:** The conditional Wasm experiment concerns host/tooling only; required WASM SIMD f32 physics and universal instanced rendering are not optional or deferred behind it.
+**Current engine acceptance:** Compilation does not replace the required WASM SIMD f32 physics and universal instanced rendering.
 
 <a id="sequence-task-021"></a>
 

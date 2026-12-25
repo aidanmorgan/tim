@@ -1,6 +1,9 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.IO.Compression;
+using System.Reflection.Metadata;
+using System.Reflection.Metadata.Ecma335;
+using System.Reflection.PortableExecutable;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -54,8 +57,9 @@ internal static partial class Checks
     }
 
     /// <summary>(c) Each engine assembly the native link used is the IL-stripped one: ILStrip rewrites the compiled method bodies in
-    /// place (the file keeps its size), so an assembly identical to its AOT input still carries its IL.</summary>
-    public static CheckResult IlStripped(IReadOnlyList<(string Stripped, string AotInput)> pairs)
+    /// place (the file keeps its size), so an assembly identical to its AOT input still carries its IL. ILStrip leaves an assembly alone
+    /// when the compiler's list of bodies to remove, in <paramref name="listFolder"/>, names none after its two header lines.</summary>
+    public static CheckResult IlStripped(IReadOnlyList<(string Stripped, string AotInput)> pairs, string listFolder)
     {
         ArgumentNullException.ThrowIfNull(pairs);
         if (pairs.Count == 0) return new(["WorkerAot (c): no engine assembly was given to check for stripped IL."], []);
@@ -63,9 +67,15 @@ internal static partial class Checks
         var notes = new List<string>();
         foreach (var (stripped, input) in pairs)
         {
-            if (!File.Exists(stripped) || !File.Exists(input))
+            var list = Path.Combine(listFolder, $"{Path.GetFileName(input).Replace('.', '_')}_compiled_methods.txt");
+            if (!File.Exists(stripped) || !File.Exists(input) || !File.Exists(list))
             {
-                findings.Add($"WorkerAot (c): {stripped} or its AOT input {input} is missing.");
+                findings.Add($"WorkerAot (c): {stripped}, its AOT input {input} or its method list {list} is missing.");
+                continue;
+            }
+            if (!File.ReadLines(list).Skip(2).Any())
+            {
+                notes.Add($"WORKER_AOT_IL_STRIPPED {Path.GetFileName(stripped)}: no body to remove");
                 continue;
             }
             var after = File.ReadAllBytes(stripped);
@@ -77,6 +87,104 @@ internal static partial class Checks
             else notes.Add(FormattableString.Invariant($"WORKER_AOT_IL_STRIPPED {Path.GetFileName(stripped)}: {rewritten} of {before.Length} bytes rewritten"));
         }
         return new(findings, notes);
+    }
+
+    /// <summary>The assemblies that may call through native function pointers: Godot's C# calls the engine that way. Mono compiles no
+    /// wrapper for such a call, because the wrapper holds an address known only while the program runs, so the page interprets it.</summary>
+    private static readonly HashSet<string> NativeCallers = new(StringComparer.Ordinal) { "GodotSharp", "twodog" };
+
+    /// <summary>(e) Every method of each assembly is compiled: its AOT object has a function for it. Generic methods are left out, because
+    /// they are compiled where they are used. The calls that Mono does not compile are named: those of <see cref="NativeCallers"/> in a
+    /// note, any other assembly's as a finding.</summary>
+    public static CheckResult Compiled(string llvmNm, IReadOnlyList<(string Assembly, string AotObject)> pairs)
+    {
+        ArgumentNullException.ThrowIfNull(pairs);
+        if (!File.Exists(llvmNm)) return new([$"WorkerAot (e): llvm-nm is missing at {llvmNm}."], []);
+        if (pairs.Count == 0) return new(["WorkerAot (e): no assembly was given to check for methods without compiled code."], []);
+        var findings = new List<string>();
+        var notCompiled = new List<string>();
+        var total = 0;
+        foreach (var (assembly, aotObject) in pairs)
+        {
+            if (!File.Exists(assembly) || !File.Exists(aotObject))
+            {
+                findings.Add($"WorkerAot (e): {assembly} or its AOT object {aotObject} is missing.");
+                continue;
+            }
+            var start = new ProcessStartInfo(llvmNm) { UseShellExecute = false, RedirectStandardOutput = true };
+            start.ArgumentList.Add("--defined-only");
+            start.ArgumentList.Add("--format=just-symbols");
+            start.ArgumentList.Add(aotObject);
+            using var process = Process.Start(start) ?? throw new InvalidOperationException($"{llvmNm} did not start.");
+            var symbols = Lines(process.StandardOutput).ToArray();
+            process.WaitForExit();
+            if (process.ExitCode != 0) return new([FormattableString.Invariant($"WorkerAot (e): llvm-nm exited {process.ExitCode} for {aotObject}.")], []);
+            var methods = ConcreteMethods(assembly);
+            total += methods.Count;
+            findings.AddRange(WithoutFunction(methods, symbols).Select(method => $"WorkerAot (e): {method} has no compiled code, so the interpreter runs it."));
+            var shapes = NativeCallShapes(assembly);
+            if (shapes == 0) continue;
+            var name = Path.GetFileNameWithoutExtension(assembly);
+            var calls = FormattableString.Invariant($"{name}: calls through native function pointers ({shapes} signatures); Mono compiles no wrapper for them");
+            if (NativeCallers.Contains(name)) notCompiled.Add($"WORKER_AOT_NOT_COMPILED {calls}");
+            else findings.Add($"WorkerAot (e): {calls}.");
+        }
+        return new(findings, [FormattableString.Invariant($"WORKER_AOT_METHODS={total}, findings={findings.Count}"), .. notCompiled]);
+    }
+
+    /// <summary>How many different signatures an assembly calls through native function pointers.</summary>
+    internal static int NativeCallShapes(string assembly)
+    {
+        using var stream = File.OpenRead(assembly);
+        using var image = new PEReader(stream);
+        var metadata = image.GetMetadataReader();
+        return Enumerable.Range(1, metadata.GetTableRowCount(TableIndex.StandAloneSig)).Count(row =>
+        {
+            var signature = metadata.GetStandaloneSignature(MetadataTokens.StandaloneSignatureHandle(row));
+            var header = metadata.GetBlobReader(signature.Signature).ReadSignatureHeader();
+            return header.Kind == SignatureKind.Method && header.CallingConvention is not (SignatureCallingConvention.Default or SignatureCallingConvention.VarArgs);
+        });
+    }
+
+    /// <summary>The methods that no symbol starts with. Mono names a function after the method's assembly, type, name and parameters and
+    /// replaces every other character, so only letters and digits are compared. One compiled overload speaks for all of its name.</summary>
+    internal static IReadOnlyList<string> WithoutFunction(IReadOnlyList<string> methods, IEnumerable<string> symbols)
+    {
+        var functions = symbols.SelectMany(Beginnings).ToHashSet(StringComparer.Ordinal);
+        return methods.Where(method => !functions.Contains(LettersAndDigits(method))).ToArray();
+    }
+
+    /// <summary>The letters and digits of a symbol up to each place where a part of its name ends.</summary>
+    private static IEnumerable<string> Beginnings(string symbol)
+    {
+        var read = new StringBuilder(symbol.Length);
+        foreach (var character in symbol)
+            if (char.IsAsciiLetterOrDigit(character)) read.Append(character);
+            else yield return read.ToString();
+        yield return read.ToString();
+    }
+
+    private static string LettersAndDigits(string name) => string.Concat(name.Where(char.IsAsciiLetterOrDigit));
+
+    /// <summary>"assembly namespace.type.method" of each method that has a body and no type parameters.</summary>
+    internal static IReadOnlyList<string> ConcreteMethods(string assembly)
+    {
+        using var stream = File.OpenRead(assembly);
+        using var image = new PEReader(stream);
+        var metadata = image.GetMetadataReader();
+        var owner = metadata.GetString(metadata.GetAssemblyDefinition().Name);
+        return metadata.MethodDefinitions.Select(metadata.GetMethodDefinition)
+            .Where(method => method.RelativeVirtualAddress != 0 && method.GetGenericParameters().Count == 0 &&
+                metadata.GetTypeDefinition(method.GetDeclaringType()).GetGenericParameters().Count == 0)
+            .Select(method => $"{owner} {TypeName(metadata, method.GetDeclaringType())}.{metadata.GetString(method.Name)}").ToArray();
+    }
+
+    private static string TypeName(MetadataReader metadata, TypeDefinitionHandle handle)
+    {
+        var type = metadata.GetTypeDefinition(handle);
+        var outer = type.GetDeclaringType();
+        var name = metadata.GetString(type.Name);
+        return outer.IsNil ? $"{metadata.GetString(type.Namespace)}.{name}" : $"{TypeName(metadata, outer)}/{name}";
     }
 
     /// <summary>Counts f32x4 arithmetic per function whose symbol is <paramref name="symbolPrefix"/>CuriousContraptions_{namespace}_{type}_…
