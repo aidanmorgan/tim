@@ -214,6 +214,89 @@ public sealed partial class PalettePlacementTests
         finally { Release(scene); wait.Viewport.Free(); }
     }
 
+    public enum ClickedControl { Run, Part, Undo, Reset }
+    public static TheoryData<bool, bool, ClickedControl> ClicksInWaits
+    {
+        get
+        {
+            var rows = new TheoryData<bool, bool, ClickedControl>();
+            foreach (var drag in new[] { false, true })
+                foreach (var answerPending in new[] { false, true })
+                    foreach (var control in Enum.GetValues<ClickedControl>())
+                        // While the game still looks for the place, Reset gives the part up instead (ThePlayerCanGoOnHoweverAWaitEnds).
+                        if (answerPending || control != ClickedControl.Reset) rows.Add(drag, answerPending, control);
+            return rows;
+        }
+    }
+
+    /// <summary>A mouse click on a control that needs a settled bench is answered while the last change is on its way, both while the game looks
+    /// for its place and while the machine checks it, and the same click works afterwards. A control that has another reason to be off stays off.
+    /// failure: the button is off for that moment, and the click is lost without a word.</summary>
+    [Theory]
+    [MemberData(nameof(ClicksInWaits))]
+    public void AMouseClickDuringAWaitIsAnswered(bool drag, bool answerPending, ClickedControl clicked)
+    {
+        var wait = Waiting(drag);
+        var (scene, client, viewport) = (wait.Scene, wait.Client, wait.Viewport);
+        try
+        {
+            void ClickControl()
+            {
+                if (clicked == ClickedControl.Reset && !ActionButton(scene, "↶ Reset").IsVisibleInTree()) Action(scene, "Menu");
+                godot.Engine.Iteration(); // The rows get their places.
+                var button = clicked switch
+                {
+                    ClickedControl.Run => RunButton(scene),
+                    ClickedControl.Part => Descendants<Button>(scene).First(button => button.HasMeta("part_kind")),
+                    ClickedControl.Undo => ActionButton(scene, "↺ Undo"),
+                    ClickedControl.Reset => ActionButton(scene, "↶ Reset"),
+                    _ => throw new ArgumentOutOfRangeException(nameof(clicked))
+                };
+                var at = Middle(button);
+                using (var move = new InputEventMouseMotion { Position = at, GlobalPosition = at }) viewport.PushInput(move, true);
+                Assert.Same(button, viewport.GuiGetHoveredControl());
+                foreach (var down in new[] { true, false })
+                {
+                    using var press = new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = down, Position = at, GlobalPosition = at };
+                    viewport.PushInput(press, true);
+                }
+            }
+
+            var edits = client.Commands.Count;
+            if (answerPending)
+            {
+                client.HoldNextCompletion = true;
+                for (var frame = 0; frame < 5000 && !client.HasHeldCompletion; frame++) scene._Process(0);
+                edits++;
+            }
+            scene._Process(0);
+            scene._PhysicsProcess(0); // The machine's buttons follow it in this step.
+            Assert.Equal(answerPending, client.HasHeldCompletion);
+
+            ClickControl();
+            Assert.Contains("still being checked", VisibleStatus(scene), StringComparison.Ordinal);
+            Assert.Equal(edits, client.Commands.Count);
+            Assert.True(ActionButton(scene, "Pause").Disabled);
+
+            if (answerPending) client.Complete();
+            else edits++;
+            wait.Go(answers: true);
+            Assert.InRange(Assert.IsAssignableFrom<MachinePart>(wait.Ball).Position.DistanceTo(new(-3f, BallStanding, 0f)), .67f, 1.2f);
+            Assert.Equal(edits, client.Commands.Count);
+
+            ClickControl();
+            if (clicked == ClickedControl.Part) Assert.Equal("Click to place. Escape cancels.", VisibleStatus(scene));
+            else Assert.Equal(clicked switch
+            {
+                ClickedControl.Run => WorkshopCommandKind.Run,
+                ClickedControl.Reset => WorkshopCommandKind.Reset,
+                _ => WorkshopCommandKind.Construct
+            }, Assert.Single(client.Commands.Skip(edits)).Kind);
+            Assert.Empty(godot.Errors.Drain());
+        }
+        finally { Release(scene); viewport.Free(); }
+    }
+
     /// <summary>A ball still in hand is lifted twice by half a metre with the lift button and put down a metre above its place on the bench, also
     /// when the browser lost the first release. failure: the press that begins a lift gives up the ball in hand or its height.</summary>
     [Theory]

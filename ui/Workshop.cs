@@ -54,12 +54,13 @@ public partial class Workshop : Node3D
     private readonly List<WorkshopConstruction> _undo = new(16);
     private bool _gpuPending = true;
     private bool _workshopUiRemoved;
-    /// <summary>Whether the player is building. What the page offers follows this and not <see cref="CanEdit"/>, so that a click or a release that
-    /// waits a moment for its place never leaves a button switched off.</summary>
-    private bool Builds => !_gpuPending && !_inRun && World.WorkshopPhase == WorkshopSimulationPhase.Building;
-    private bool CanEdit => Builds && _finishing is null;
-    /// <summary>Whether a change of the machine, or the place of a click or a release, still has no answer.</summary>
-    private bool Checks => (_gpuPending || _finishing is not null) && !_inRun;
+    /// <summary>Whether the player is building, also while the last change is on its way. What the page offers follows this and not
+    /// <see cref="CanEdit"/>: a button that is off for a moment loses a click without a word, and one that is on answers it (<see cref="TakesEdit"/>).</summary>
+    private bool Builds => !_inRun &&
+        World.WorkshopPhase is WorkshopSimulationPhase.Building or WorkshopSimulationPhase.Admitting or WorkshopSimulationPhase.Resetting;
+    private bool CanEdit => Builds && World.WorkshopPhase == WorkshopSimulationPhase.Building && !_gpuPending && _finishing is null;
+    /// <summary>Whether the last change is on its way: from the search for the place of a click or a release until the machine's answer.</summary>
+    private bool Checks => Builds && !CanEdit;
 
     /// <summary>Whether what the player asks for can be done now. Where only the last change is in the way, it says so.</summary>
     private bool TakesEdit()
@@ -884,6 +885,7 @@ public partial class Workshop : Node3D
         if (!CanResetAuthority) return;
         if (_finishing is not null) CancelTool();
         var overdue = (_gpuPending || _runWishes.Sending is not null) && World.TransportState == WorkshopTransportState.TimedOut;
+        if (!overdue && !TakesReset && !TakesEdit()) return;
         var reset = WishAsync(new(WorkshopCommandKind.Reset));
         if (overdue) await CancelOverdueAsync();
         await reset;

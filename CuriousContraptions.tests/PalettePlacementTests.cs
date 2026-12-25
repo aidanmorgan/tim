@@ -1488,7 +1488,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
                     Assert.Equal(acknowledgements, transport.CompletedAcknowledgements.Count);
                     Assert.Equal(WorkshopSimulationPhase.Admitting, scene.World.WorkshopPhase);
                     Assert.Equal(prior, scene.World.Construction);
-                    Assert.True(PaletteButton(scene, id).Disabled);
+                    Assert.False(PaletteButton(scene, id).Disabled); // It stays on, and says that the last change is still being checked.
                     Assert.False(Assert.Single(Descendants<RotationGizmo>(scene)).Dragging);
                     CheckWall(3f);
                     CheckWorkerCollider(4f);
@@ -4165,7 +4165,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
                 release: () => ready.TrySetResult(), checkHeld: async loaded =>
                 {
                     Assert.False(loaded.IsCompleted);
-                    Assert.True(PaletteButton(scene, id).Disabled);
+                    Assert.False(PaletteButton(scene, id).Disabled); // It stays on, and says that the last change is still being checked.
                     Assert.False(Assert.Single(Descendants<RotationGizmo>(scene)).Dragging);
                     Assert.Equal(art, (part.Transform, plate.Transform, coil.Transform, part.Dimensions, mesh.Scale));
                     Assert.Empty(EndGesture(scene, false));
@@ -4913,7 +4913,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
     [InlineData(PendingEditorCommand.Reset)]
     [InlineData(PendingEditorCommand.Save)]
     [InlineData(PendingEditorCommand.Load)]
-    public void PendingAuthorityDisablesVisibleLevelAndLayerControls(PendingEditorCommand command)
+    public void LevelAndLayerControlsAnswerDuringAWaitAndAreOffDuringARun(PendingEditorCommand command)
     {
         var storageReady = new TaskCompletionSource();
         var store = new MemoryStore();
@@ -4953,7 +4953,18 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
                     break;
             }
             Assert.Equal(requests + (waitsOnStorage ? 0 : 1), client.Commands.Count);
-            Assert.Equal((true, true, false, true), (picker.Disabled, layer.Disabled, depth.Editable, move.Disabled));
+            scene._PhysicsProcess(0);
+            var runs = command == PendingEditorCommand.Run;
+            Assert.Equal((runs, runs, !runs, runs), (picker.Disabled, layer.Disabled, depth.Editable, move.Disabled));
+            Assert.False(RunButton(scene).Disabled);
+            if (!runs)
+            {
+                var shown = depth.Value;
+                depth.Value = shown + 1;
+                Assert.Contains("still being checked", VisibleStatus(scene), StringComparison.Ordinal);
+                Assert.Equal(shown, depth.Value);
+            }
+            Assert.Equal(requests + (waitsOnStorage ? 0 : 1), client.Commands.Count);
             Assert.Equal(previous, scene.World.Construction);
             if (waitsOnStorage) storageReady.SetResult();
             else client.Complete();
