@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.InteropServices;
 using CuriousContraptions.Abstractions;
 
 namespace CuriousContraptions.Simulation.Rows;
@@ -18,6 +19,26 @@ internal readonly record struct ContactReleaseRow(int Row, ulong Work, int Point
 internal interface IContactWorkReleases
 {
     bool TryRelease(ContactPoint point, float approach, out ContactWorkRelease release);
+}
+
+/// <summary>The canonical pair order of contact points (Physics Core §5.3): by collider pair, then by feature, then (a tie only two
+/// points of one feature can reach) by position and normal.</summary>
+internal readonly struct ContactPointOrder : IComparer<ContactPoint>
+{
+    public int Compare(ContactPoint? a, ContactPoint? b)
+    {
+        var c = ContactRowAssembly.PairOf(a!).CompareTo(ContactRowAssembly.PairOf(b!));
+        if (c == 0) c = a!.Feature.CompareTo(b!.Feature);
+        if (c == 0) c = Compare(a!.Point, b!.Point);
+        return c != 0 ? c : Compare(a!.Normal, b!.Normal);
+    }
+
+    private static int Compare(Vector3 a, Vector3 b)
+    {
+        var c = a.X.CompareTo(b.X);
+        if (c == 0) c = a.Y.CompareTo(b.Y);
+        return c != 0 ? c : a.Z.CompareTo(b.Z);
+    }
 }
 
 /// <summary>L4 for the contact families (Physics Core §5.3, §5.5, §5.6). L3's contact points, in whatever order L3 produced them, are
@@ -55,9 +76,8 @@ internal sealed class ContactRowAssembly
     private const RowPasses NormalPasses = RowPasses.Push | RowPasses.Relax | RowPasses.PostBounce | RowPasses.Kick;
     private const RowPasses SweepPasses = RowPasses.Relax | RowPasses.PostBounce | RowPasses.Kick;
 
-    private static readonly Comparison<ContactPoint> CanonicalPointOrder = ComparePoints;
-
     private readonly List<ContactPoint> _points = new(64);
+    private ContactPoint[] _pointSpare = [];
     private readonly List<ContactPoint> _supporting = new(64);
     private int[] _normalRow = [], _patchOf = [], _indexInPair = [];
     private readonly List<ContactReleaseRow> _releases = new(8);
@@ -86,13 +106,26 @@ internal sealed class ContactRowAssembly
         ref int nextBlock, IContactWorkReleases? releases = null)
     {
         _points.Clear();
-        for (var i = 0; i < points.Count; i++) _points.Add(points[i]);
-        _points.Sort(CanonicalPointOrder);
+        _releases.Clear();
+        AddRows(table, points, 0, surfaces, step, ref nextBlock, releases);
+    }
+
+    /// <summary>Adds the rows of the points of a returned island (Physics Core §5.3, life of an island), <paramref name="points"/> from
+    /// <paramref name="first"/> on, to the last assembly's. No earlier point is on a collider pair of theirs, and none of them releases
+    /// a <c>ContactWork</c>, or the island had not been stored.</summary>
+    public void Append(RowTable table, IReadOnlyList<ContactPoint> points, int first, IReadOnlyList<SimDrivenSurface> surfaces, float step,
+        ref int nextBlock) => AddRows(table, points, first, surfaces, step, ref nextBlock, null);
+
+    private void AddRows(RowTable table, IReadOnlyList<ContactPoint> points, int first, IReadOnlyList<SimDrivenSurface> surfaces, float step,
+        ref int nextBlock, IContactWorkReleases? releases)
+    {
+        var from = _points.Count;
+        for (var i = first; i < points.Count; i++) _points.Add(points[i]);
+        Ordering.Sort(CollectionsMarshal.AsSpan(_points)[from..], ref _pointSpare, default(ContactPointOrder));
         var n = _points.Count;
         Grow(ref _normalRow, n); Grow(ref _patchOf, n); Grow(ref _indexInPair, n);
-        _releases.Clear();
         Grow(ref _surfaceA, n); Grow(ref _surfaceB, n);
-        for (var start = 0; start < n;)
+        for (var start = from; start < n;)
         {
             var pair = PairOf(_points[start]);
             var end = start + 1;
@@ -105,7 +138,7 @@ internal sealed class ContactRowAssembly
             start = end;
         }
         if (releases is not null) AssembleReleases(table, releases);
-        for (var start = 0; start < n;)
+        for (var start = from; start < n;)
         {
             var pair = PairOf(_points[start]);
             var end = start + 1;
@@ -380,21 +413,5 @@ internal sealed class ContactRowAssembly
             if (SameBodies(_points[release.Point], _points[_patchRows[0]])) table.AddNormalRow(release.Row, 0f);
     }
 
-    private static int ComparePoints(ContactPoint a, ContactPoint b)
-    {
-        var c = PairOf(a).CompareTo(PairOf(b));
-        if (c == 0) c = a.Feature.CompareTo(b.Feature);
-        if (c == 0) c = Compare(a.Point, b.Point);
-        if (c == 0) c = Compare(a.Normal, b.Normal);
-        return c;
-    }
-
-    private static int Compare(Vector3 a, Vector3 b)
-    {
-        var c = a.X.CompareTo(b.X);
-        if (c == 0) c = a.Y.CompareTo(b.Y);
-        return c != 0 ? c : a.Z.CompareTo(b.Z);
-    }
-
-    private static void Grow<T>(ref T[] a, int n) { if (a.Length < n) a = new T[Math.Max(n, 2 * a.Length)]; }
+    private static void Grow<T>(ref T[] a, int n) { if (a.Length < n) Array.Resize(ref a, Math.Max(n, 2 * a.Length)); }
 }

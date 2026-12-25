@@ -1,6 +1,8 @@
 using System.Numerics;
 using CuriousContraptions.Abstractions.Mechanical;
 using CuriousContraptions.Gpu;
+using CuriousContraptions.Simulation;
+using CuriousContraptions.Simulation.Rows;
 
 namespace CuriousContraptions.Tests;
 
@@ -315,14 +317,17 @@ public sealed class RestingIslandTests
         var box = scene.Box(new(0f, height + bar + half + .001f, 0f), new(half), 1f, LawMaterial.Domino);
         var world = scene.Admit();
         var tps = world.TicksPerSecond;
-        var (asleep, woke, rest) = (false, false, 0f);
+        WorkshopPhysicsEngine engine = null!;
+        var (asleep, woke, rest, searched) = (false, false, 0f, 0L);
         var end = world.Step(8 * tps, (tick, state) =>
         {
-            if (tick == 3 * tps) (asleep, rest) = (state.Asleep(box), state[box].Position.Y);
+            if (tick == 3 * tps) (asleep, rest, searched) = (state.Asleep(box), state[box].Position.Y, engine.RowDiagnostics.CandidatePairs);
             woke |= tick > 3 * tps && !state.Asleep(box);
         }, edit: (tick, source, inputs) =>
-            supplied && tick > 3 * tps ? world.Inputs(source, HeldControls.EverySourceOn(world.Scene)) : inputs);
+            supplied && tick > 3 * tps ? world.Inputs(source, HeldControls.EverySourceOn(world.Scene)) : inputs,
+            prepare: created => engine = created);
         Assert.True(asleep, "precondition: the box was not asleep on the bar at 3 s");
+        Assert.True(searched == 0, $"precondition: the box was not stored on the bar at 3 s, {searched} pairs were searched");
         var went = end[carriage].Position.X - world.Initial(carriage).Position.X;
         Assert.True(supplied ? went > way - .02f : went == 0f, $"precondition: the carriage went {went} m");
         return (woke, end.Asleep(box), rest - end[box].Position.Y);
@@ -425,5 +430,44 @@ public sealed class RestingIslandTests
             var moved = Vector3.Distance(end[stands[k]].Position, place);
             Assert.True(moved < Half / 2f, $"box {k} of the other stack moved {moved} m");
         }
+    }
+
+    // R11 (architecture guard, solver diagnostics read): four stacks, one of them on a plate with a load and a touch sensor. Once all are
+    // asleep no tick searches a pair, assembles a contact row or solves anything, while the plate still reads the 1 kg box on it and its open touch.
+    // Control: on the first tick, awake, each of the three counts is above zero. Failure excluded: sleeping parts that still cost work.
+    [Fact]
+    public void AMachineAtRestCostsNoContactWorkAndItsSensorsStillReport()
+    {
+        var scene = new LawScene();
+        var plate = scene.StaticBox(new(0f, LawScene.BenchY - .05f + .0005f, 0f), new(.3f, .05f, .3f), material: LawMaterial.Bench);
+        scene.ContactLoad(plate, new(.3f, .05f, .3f), .5f);
+        scene.ContactTouch(plate, new(BodyTargetKind.AllDynamic, default));
+        GpuBodyId[] boxes = [.. Enumerable.Range(0, 4).SelectMany(k => Stack(scene, 2, 2f * k, LawScene.BenchY))];
+        var world = scene.Admit();
+        var ticks = 4 * world.TicksPerSecond;
+        WorkshopPhysicsEngine engine = null!;
+        var contactRows = 0;
+        var awake = (Pairs: 0L, Rows: 0, Solves: 0);
+        var atRest = new List<(long Pairs, int Rows, int Solves)>();
+        var end = world.Step(ticks, (tick, state) =>
+        {
+            var work = (engine.RowDiagnostics.CandidatePairs, contactRows, engine.RowDiagnostics.Solves.Length);
+            if (tick == 1) awake = work;
+            if (tick > ticks / 2) atRest.Add(work);
+            contactRows = 0;
+        }, prepare: created =>
+        {
+            engine = created;
+            engine.RowAssembled = (_, table, _) =>
+            {
+                for (var r = 0; r < table.Count; r++) if (SleepRowWatch.IsContact(table.Key[r].Family)) contactRows++;
+            };
+        });
+        Assert.True(awake.Pairs > 0 && awake.Rows > 0 && awake.Solves > 0, $"an awake tick cost {awake}");
+        Assert.All(boxes, box => Assert.True(end.Asleep(box), $"box {box.Value} was awake at the end"));
+        Assert.All(atRest, work => Assert.Equal((0L, 0, 0), work));
+        Assert.Equal(1f, PhysicsGpuAbi.ReadContactLoadSensor(end.World, 0).MeasuredMass);
+        var touch = Assert.Single(PhysicsGpuAbi.ReadContactTouches(end.World));
+        Assert.True(touch.BeginCount > touch.EndCount, "the plate lost its touch");
     }
 }

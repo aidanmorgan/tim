@@ -66,8 +66,9 @@ internal sealed partial class WorkshopPhysicsEngine
     /// L8: the ledger charge, the airflow receivers' debits, the lanes' settlement, the capture reactions' and shaft allowances'
     /// records, the <c>ContactWork</c> occurrences, the contact points' and work windows' observations, the payments to the world's
     /// stores and sources (<see cref="CommitRowLedger"/>) and the joints' impulse observations; the committed velocities, each body's
-    /// spin carried across its free rotation (<see cref="CarryMomentum"/>), are written back to the bodies. Its ledger payers are the
-    /// world's stores and the tick's lane grants, opened before L2S.</summary>
+    /// spin carried across its free rotation (<see cref="CarryMomentum"/>), are written back to the bodies; and the components that have come
+    /// to rest are set aside (<see cref="StoreSettledIslands"/>). Its ledger payers are the world's stores and the tick's lane grants,
+    /// opened before L2S.</summary>
     private void AdvanceRowSubstep(Span<byte> world)
     {
         var dt = WorkshopConstraintSolver.SubstepSeconds;
@@ -82,7 +83,8 @@ internal sealed partial class WorkshopPhysicsEngine
         _rowBudgets.Resolve(_rowTable, _ledgerPayers, dt);
         RowDiagnostics.RecordPairs(CapturedCandidatePairs, CapturedContactsProduced);
         _wakes.Mark(_rowBodies);
-        _rowPasses.Push(_rowTable, _rowBodies, dt, RowDiagnostics);
+        _rowPasses.Push(_rowTable, _rowBodies, dt, RowDiagnostics, _resting);
+        CompleteContacts();
         CommitSleep();
         WriteRowVelocities(_rowPasses.PushVelocity, _rowPasses.PushSpin);
         IntegrateBodies(dt);
@@ -107,6 +109,7 @@ internal sealed partial class WorkshopPhysicsEngine
         CommitRowLedger(world, _rowLayout, _rowTickSubstep, dt);
         CollectShaftWork(world, _rowLayout);
         WriteRowImpulses();
+        StoreSettledIslands();
     }
 
     /// <summary>The joints', spans' and transmissions' committed impulse observations (the world's impulse slots), each its rows'

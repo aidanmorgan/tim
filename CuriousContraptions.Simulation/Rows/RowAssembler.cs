@@ -45,6 +45,10 @@ internal sealed class RowAssembler
     private readonly ContactRowAssembly _contacts = new();
     private readonly JointRowAssembly _joints = new();
     private readonly CouplingRowAssembly _couplings = new();
+    /// <summary>The last assembly's driven surfaces, substep and next unused <c>Coulomb</c> block, which an append continues.</summary>
+    private IReadOnlyList<SimDrivenSurface> _surfaces = [];
+    private float _step;
+    private int _block;
 
     /// <summary>The contact points of the last assembly, in the canonical pair order.</summary>
     public IReadOnlyList<ContactPoint> SortedContacts => _contacts.SortedPoints;
@@ -53,8 +57,14 @@ internal sealed class RowAssembler
     public ReadOnlySpan<int> ContactNormalRows => _contacts.NormalRows;
     public IReadOnlyList<ContactReleaseRow> ContactReleases => _contacts.Releases;
 
+    /// <summary>Adds to the last assembly the contact rows of <paramref name="points"/> from <paramref name="first"/> on, a returned
+    /// island's (<see cref="ContactRowAssembly.Append"/>). The table then needs its order again.</summary>
+    public void Append(RowTable table, IReadOnlyList<ContactPoint> points, int first) =>
+        _contacts.Append(table, points, first, _surfaces, _step, ref _block);
+
     public void Assemble(RowTable table, RowBodyTable bodies, RowSources sources, float step)
     {
+        (_surfaces, _step, _block) = (sources.Surfaces, step, 0);
         table.Clear();
         bodies.Clear();
         foreach (var body in sources.DynamicBodies)
@@ -83,8 +93,7 @@ internal sealed class RowAssembler
         var consumers = CollectionsMarshal.AsSpan(sources.RowSourceConsumers);
         for (var i = 0; i < sources.RowSourceRecords.Count; i++)
             RowSourceAssembly.Add(table, bodies, sources.RowSourceRecords[i], consumers, step);
-        var block = 0;
-        _contacts.Assemble(table, sources.Contacts, sources.Surfaces, step, ref block, sources.ContactWorks);
+        _contacts.Assemble(table, sources.Contacts, sources.Surfaces, step, ref _block, sources.ContactWorks);
         table.Sort();
     }
 }

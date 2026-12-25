@@ -54,7 +54,7 @@ State: `_pairs`, a sorted list of packed keys (lower slot, higher slot); `_moved
 
 **What one holds.** Its bodies, with the pose and mass of each; its contact points in canonical order, with their impulses; its contact rows' warm states and `Coulomb` blocks by warm key; and which of its points an observer reads. It does not hold body records, or joint, drive, span or capture rows, sensors, stores or thermal state: those stay in the working tables, because a change in them wakes the island.
 
-**When a component is stored.** At the end of a substep, after the L8 commit, when every body of it is asleep with `SleepSubsteps >= 1`. Not while a point of it lies on a collider that can change its shape on a static body (one in the dynamic tree whose body is static).
+**When a component is stored.** At the end of a substep, after the L8 commit, when every body of it is asleep with `SleepSubsteps >= 1`. A collider that can change its shape on a static body is no exception, because of the wake committed before B: a real change names the island through its stored points, and step 2 of the next substep releases it before the pair search. Its pair with such a collider is skipped only while a stored point lies on that collider, so no contact is found twice and a new one is not missed. An island on a `ContactWork` that releases on a body at rest is not stored.
 
 **Substep order.**
 
@@ -92,6 +92,31 @@ Two more differences from the prototype: a changed static geometry releases ever
 
 The [rest rule](../../docs/design/physics-core-and-soa.md#rest-rule) replaces the growth of speed. Each body has its own window of 240 substeps. State: `Σv·h` and `Σω·h` of the Push velocities, both sums at the half, and the verdict. They replace `MidSpeed` and `MidSpin` in the body's sleep lanes of the world record, so commit and discard need nothing more. This is 40 to 48 bytes a body, about 3 kB a tick at 131 parts. Every non-finite sum refuses the world, as the lanes do today. The prototype keeps the sums in a dictionary; do not take that over.
 
+**Exact form.** At each substep an awake body's running window counts on; at its half the sums are recorded; when it is full the body is judged and a new window starts from zero.
+
+- *One value for travel and turn.* For a travel `m` and a turn `t`, the distance is `|m| + r·|t|`, `r` the body's torque scale divided by its load scale. Both tests use it. There is no separate verdict for turning.
+- *Quiet:* the whole window's distance is below 0.2 mm, and the second half's distance is at most the first half's plus 0.625 µm.
+- *No memory of earlier windows.* Each window is judged alone. A window that is not quiet, or a restart, leaves nothing behind. A full window that is not quiet starts the next one from zero.
+- *State:* four vectors (travel, turn, and both at the half: 48 bytes) and the running window's substep count. The verdict stays where it is today: `SleepSubsteps` reads the full 240 while it stands and at most 239 otherwise. The order in the record is free; keep the vectors together.
+
+**The bar.** No push that keeps a body awake at `b642663e` may put it to sleep under C.
+
+**What C does not catch.** A push of up to about 1e-3 m/s² (a ten-thousandth of the weight) can end in sleep if it pauses for 0.5 s or longer, or if it is hidden in the jostling of a heap. That is so at `b642663e` too, and less often under C. A window that falls into a pause sees no push. A change of load on the body itself above about 1.2e-3 m/s² restarts its window, so stronger pushes that act on the body directly are seen; one that arrives through a contact has no such guard.
+
+How often a pushed body falls asleep. One free body, 200 random starts, up to 30 s each, `a_q` = 1e-5 m/s². *Origin: a calculation of the two rules on made-up motions, not a run of the engine; the restart by a load change is left out.*
+
+| Motion | `b642663e` | C |
+| --- | --- | --- |
+| Steady push of 1.1 `a_q` | 0 % | 0 % |
+| Push that triples every 0.5 s, from `a_q` | 0 % | 0 % |
+| Push that triples every 0.5 s, from `a_q`/10 | 100 % | 100 %, after 0.5 s, while it is still below the bound |
+| On and off every 0.125 s, mean 2, 10 or 100 `a_q` | 0 % | 0 % |
+| On and off every 0.5 s, mean 2 / 10 / 100 `a_q` | 78 / 56 / 49 % | 77 / 37 / 5 % |
+| On and off every 2 s, mean 2 / 10 / 100 `a_q` | 100 / 100 / 100 % | 100 / 92 / 42 % |
+| Jostling of about 20 µm/s and a push of 2 / 10 / 100 `a_q` | 100 / 100 / 0 % | 100 / 63 / 0 % |
+
+A stricter rule, the mean growth over eight windows, was tried. It still let some of these pushes sleep and kept 40 balls awake, so it is not used. A heap of 120 balls does not come to sleep under C; that belongs to ENGINE-LARGE-ISLAND.
+
 **Legacy to delete:** `MidSpeed`, `MidSpin`, `QuietGrowth`, their ABI lanes, validation and wire test cases.
 
 ### Two questions settled
@@ -117,6 +142,8 @@ Float rules: the [float comparison and effort rules](../../docs/testing-guidance
 | E3a | A free 1 kg body under 1e-3 m/s² for 4 s, near the origin and at 60 m (or the farthest place admission allows) | Never asleep; speed 4 mm/s ± 10 %; it has moved more than 4 mm of the ideal 8 mm in both places | Without the load it sleeps and does not move. Excludes a push frozen by sleep. The bound of half leaves room for the slow first second at 60 m |
 | E3b | A box slides at 0.008 m/s without friction on a resting box for 10 s | It never sleeps and travels 0.08 m ± 10 % | A free box at 0.0002 m/s (0.1 mm a window) sleeps. Replaces the 0.008 case of `ASlideAboveTheSleepSpeedStaysAwakeAndOneBelowItSleeps`; the 0.012 case stays |
 | E3c | Two free bodies touch; both are quiet; a jet then starts on one of them, away from the instant at which the other became quiet, and pushes both at 1e-3 m/s² | Neither sleeps, and both have moved more than half of the ideal distance after 4 s | The jet stays off: both sleep. Excludes a push through a contact stopped by an old verdict |
+| E3d | A free body under a force that starts at 1.1 `a_q` and triples every 0.5 s, for 3 s | It never sleeps, and moves at 3.6 mm/s ± 10 % at the end | The same body under a steady 0.5 `a_q` sleeps. Excludes a growing push taken for rest. The steady case of 1.1 `a_q` is the existing test at :820 |
+| E3e | 40 balls dropped into a tray | All come to rest in the tray and all sleep within a stall guard of 20 s | Excludes a heap whose trembling keeps it awake for ever, at 3.5 ms a tick instead of 0.1. Do not assert the time at which they sleep |
 | E4 | A stored pile is woken in a tick that is discarded, and the Run goes on (`LawWorld.Step`, `discard`) | It ends in the poses of a Run in which nothing was discarded, within 0.1 mm, asleep | Excludes stored points altered by the discarded tick |
 | R5 | A winch starts to pull a sleeping box by a rope | The box wakes and moves with the rope | The winch stays off: asleep. Excludes a new pull that a stored island never sees |
 | R6 | A box sleeps on a gas body, whose outlet opens only then (admission allows gas shapes on dynamic bodies only) | The box follows its top with a gap of at most 1 mm | No outflow: asleep, unmoved. Excludes an island stored on a shape that changes |

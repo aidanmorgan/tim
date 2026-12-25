@@ -14,7 +14,8 @@ internal sealed partial class WorkshopPhysicsEngine
     private ImmutableDictionary<WorkPairKey, ContactWorkOccurrence>.Builder _rowWorks = null!;
 
     /// <summary>Keeps the carried row state the committed candidate ended with (the device committed it): the warm store, the capture
-    /// reactions, the chamber departures, the shaft allowances, D8's row record and the wake requests its last substep left.</summary>
+    /// reactions, the chamber departures, the shaft allowances, D8's row record, the wake requests its last substep left and the stored
+    /// islands.</summary>
     internal void KeepCarriedState()
     {
         _rowPasses.Warm.Keep();
@@ -23,6 +24,7 @@ internal sealed partial class WorkshopPhysicsEngine
         _shaftAllowances.Keep();
         _sleepRows.Keep();
         _wakes.Keep();
+        _resting.Keep();
     }
 
     /// <summary>Rolls the carried row state back to the last committed tick (the device discarded the candidate). The candidate's
@@ -35,6 +37,8 @@ internal sealed partial class WorkshopPhysicsEngine
         _chamberDepartures.Discard();
         _shaftAllowances.Discard();
         _sleepRows.Discard();
+        _resting.Discard();
+        Spatial.SyncStored();
     }
 
     /// <summary>The tick's row prologue (L2T, Physics Core §4): the world, its layout and inputs for the tick's substeps; L1's
@@ -48,6 +52,7 @@ internal sealed partial class WorkshopPhysicsEngine
         _rowSubstepsPerTick = steps;
         _rowSourceOrdinal = sourceOrdinal;
         _rowWorks = works;
+        _resting.BeginTick(_dynamicBodies);
         DecodeSpatial(world, layout);
         DecodeContactRows(world, layout);
         LoadContactWorks(world, layout);

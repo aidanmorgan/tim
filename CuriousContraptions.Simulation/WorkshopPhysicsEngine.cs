@@ -19,6 +19,7 @@ internal sealed partial class WorkshopPhysicsEngine
     public WorkshopPhysicsEngine(ReadOnlySpan<DrivenSurfaceDeclaration> surfaces = default)
     {
         _declaredSurfaces = surfaces.ToArray();
+        _resting = new(_rowPasses.Warm, _rowAssembler);
     }
 
     // Story 9R.4: one substep's static-side contact records and the bodies a contact-load row already counted (caller-owned
@@ -323,6 +324,7 @@ internal sealed partial class WorkshopPhysicsEngine
             b.TickStartRotation = b.Rotation;
             b.TickRelativeRotation = Quaternion.Identity;
             b.Motion = motion;
+            b.Resting = null;
 
             if (motion == RigidMotionKind.Static)
             {
@@ -719,6 +721,7 @@ internal sealed partial class WorkshopPhysicsEngine
         {
             _rowTickSubstep = s;
             AdvanceGas(span, layout, dt);
+            ReleaseRequestedIslands();
             // D5's substep sync point: after the tick's decode and the gas step (the geometry changes before the row substep), before
             // every query of the substep's head (chamber phases, the finite-work admission's exit clearance, guides, compliant force
             // and airflow candidates).

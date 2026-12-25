@@ -73,6 +73,8 @@ internal sealed class SimBody
     /// centre of mass, measured by the airflow step for L5 (substep scratch, not committed).</summary>
     public uint Deliveries;
     public float DeliveredImpulse, DeliveredMoment;
+    /// <summary>The stored island this body lies in (Physics Core §5.3, life of an island); null while it is in the working tables.</summary>
+    public Rows.RestingIsland? Resting;
 
 
     public Vector3 Position => new(Px, Py, Pz);
@@ -142,6 +144,8 @@ internal sealed class ContactPoint
 
     public Vector3 Normal => new(Nx, Ny, Nz);
     public Vector3 Point => new(Px, Py, Pz);
+
+    public ContactPoint Copy() => (ContactPoint)MemberwiseClone();
 }
 
 internal sealed class ContactManifold

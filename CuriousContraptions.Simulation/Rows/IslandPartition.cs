@@ -152,15 +152,23 @@ internal sealed class IslandPartition
     public ReadOnlySpan<int> IslandBodies(int island) => Bodies.AsSpan(BodyStart[island], BodyCount[island]);
     public ReadOnlySpan<int> IslandRows(int island) => Rows.AsSpan(RowStart[island], RowCount[island]);
 
+    /// <summary>The root body of the component body <paramref name="body"/> belonged to at the last partition, both body-table indices.</summary>
+    public int RootOf(int body) => _root[body];
+
     /// <summary>Partitions <paramref name="table"/>'s rows over <paramref name="bodies"/> and applies the sleep rule for a substep of
     /// <paramref name="step"/> s; a body without a row, or asleep, is in no island the kernel solves. The table must be sorted
-    /// (<see cref="RowTable.Sort"/>).</summary>
-    public void Partition(RowTable table, RowBodyTable bodies, float step)
+    /// (<see cref="RowTable.Sort"/>). Each stored island of <paramref name="resting"/> joins as one whole component before any row is
+    /// read, a driven surface's source bodies included, and one that the sleep rule wakes returns its rows to the table.</summary>
+    public void Partition(RowTable table, RowBodyTable bodies, float step, RestingIslands? resting = null)
     {
         var n = bodies.Count;
         Grow(ref _parent, n); Grow(ref _islandOf, n); Grow(ref _islandRoot, n); Grow(ref _root, n);
-        Grow(ref _awake, n); Grow(ref _quiet, n); Grow(ref _held, n); Grow(ref RowAsleep, table.Count);
+        Grow(ref _awake, n); Grow(ref _quiet, n); Grow(ref _held, n);
         for (var i = 0; i < n; i++) _parent[i] = i;
+        if (resting is not null)
+            foreach (var island in resting.Stored)
+                for (var k = 1; k < island.Bodies.Count; k++)
+                    Union(island.Bodies[0].Body.DynamicIndex, island.Bodies[k].Body.DynamicIndex);
         for (var r = 0; r < table.Count; r++)
         {
             var key = table.CoSolveKey(r);
@@ -170,6 +178,8 @@ internal sealed class IslandPartition
         }
         for (var i = 0; i < n; i++) _root[i] = Find(i);
         IslandSleep.Settle(table, bodies, _root.AsSpan(0, n), step, _awake.AsSpan(0, n), _quiet.AsSpan(0, n), _held.AsSpan(0, n));
+        if (resting is not null && resting.ReturnWoken(table, bodies)) table.Sort();
+        Grow(ref RowAsleep, table.Count);
         // Islands in the order of their lowest dynamic body handle: the body table is in handle order, so the first body met of each
         // root names its island. A sleeping component is no island: its rows are marked asleep.
         IslandCount = 0;

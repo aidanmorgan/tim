@@ -261,8 +261,8 @@ public sealed class SpatialQueryTests
     }
 
     /// <summary>The D3 candidate definition evaluated over every pair of <paramref name="sources"/>' colliders at their current poses and
-    /// velocities, with no tree: margin boxes T ± m overlapping, on different bodies, at least one dynamic, both enabled and not a body
-    /// pair whose joint has collision off. Fills <paramref name="reference"/> with each candidate as (lower slot, higher slot). It
+    /// velocities, with no tree: margin boxes T ± m overlapping, on different bodies, at least one dynamic and not in a stored island
+    /// (Physics Core §5.3, life of an island), both enabled and not a body pair whose joint has collision off. Fills <paramref name="reference"/> with each candidate as (lower slot, higher slot). It
     /// differs from the engine's L3 pairs only in culling, so it is their reference at the row hook (E1b, E12).</summary>
     internal static void D3Reference(RowSources sources, HashSet<(int, int)> reference)
     {
@@ -276,7 +276,7 @@ public sealed class SpatialQueryTests
             {
                 var (a, b) = all[i].Index < all[j].Index ? (all[i], all[j]) : (all[j], all[i]);
                 if (a.Participation == CollisionParticipation.Disabled || b.Participation == CollisionParticipation.Disabled ||
-                    a.BodySlot == b.BodySlot || (a.Body.Motion == RigidMotionKind.Static && b.Body.Motion == RigidMotionKind.Static) ||
+                    a.BodySlot == b.BodySlot || !(Worked(a.Body) || Worked(b.Body)) ||
                     jointed.Contains(Ordered(a.BodySlot, b.BodySlot))) continue;
                 SpatialIndex.TightBounds(a, out var minA, out var maxA);
                 SpatialIndex.TightBounds(b, out var minB, out var maxB);
@@ -284,6 +284,8 @@ public sealed class SpatialQueryTests
                 if (SpatialIndex.Overlap(minA - reachA, maxA + reachA, minB - reachB, maxB + reachB)) reference.Add((a.Index, b.Index));
             }
     }
+
+    private static bool Worked(SimBody body) => body.Motion == RigidMotionKind.Dynamic && body.Resting is null;
 
     private static (int, int) Ordered(int a, int b) => a < b ? (a, b) : (b, a);
 
