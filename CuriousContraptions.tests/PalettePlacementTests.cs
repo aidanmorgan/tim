@@ -3515,8 +3515,8 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             var message = reason switch
             {
                 WorkshopRejection.InvalidConstruction => "Placement rejected: InvalidConstruction",
-                WorkshopRejection.IdentityExhausted => "The GPU simulation stopped: IdentityExhausted. Reload to continue.",
-                _ => "The GPU simulation stopped: InvalidRead. Reset to retry."
+                WorkshopRejection.IdentityExhausted => "The machine stopped because of a fault in the game. Reload to continue.",
+                _ => "The machine stopped because of a fault in the game. Reset to try again."
             };
             Assert.Equal(message, VisibleStatus(scene));
             Assert.Equal(stopped ? WorkshopSimulationPhase.Faulted : WorkshopSimulationPhase.Building, scene.World.WorkshopPhase);
@@ -4835,7 +4835,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             if (reason == WorkshopRejection.IdentityExhausted) AssertTerminalRecovery(scene, client);
             else
             {
-                Assert.Equal("The GPU simulation stopped: InvalidRead. Reset to retry.", VisibleStatus(scene));
+                Assert.Equal("The machine stopped because of a fault in the game. Reset to try again.", VisibleStatus(scene));
                 Assert.False(RunButton(scene).Disabled);
                 var reset = ActionButton(scene, "↶ Reset");
                 Assert.True(reset.IsVisibleInTree());
@@ -4852,7 +4852,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
 
     private static void AssertTerminalRecovery(Workshop scene, PlacementClient client)
     {
-        const string recovery = "The GPU simulation stopped: IdentityExhausted. Reload to continue.";
+        const string recovery = "The machine stopped because of a fault in the game. Reload to continue.";
         Assert.Equal(WorkshopSimulationPhase.Faulted, scene.World.WorkshopPhase);
         Assert.Equal(WorkshopRejection.IdentityExhausted, scene.World.AuthorityFault);
         Assert.Equal(recovery, VisibleStatus(scene));
@@ -4887,14 +4887,14 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             var previous = scene.World.Construction;
             client.Answer = PlacementAnswer.Faulted;
             Action(scene, "Turn 90°");
-            Assert.Equal("The GPU simulation stopped: InvalidRead. Reset to retry.", VisibleStatus(scene));
+            Assert.Equal("The machine stopped because of a fault in the game. Reset to try again.", VisibleStatus(scene));
             Action(scene, "Menu");
             var reset = ActionButton(scene, "↶ Reset");
             Assert.True(reset.IsVisibleInTree());
             Assert.False(reset.Disabled);
             client.Answer = PlacementAnswer.Exhausted;
             reset.EmitSignal(Button.SignalName.Pressed);
-            const string recovery = "The GPU simulation stopped: IdentityExhausted. Reload to continue.";
+            const string recovery = "The machine stopped because of a fault in the game. Reload to continue.";
             Assert.Equal(WorkshopSimulationPhase.Faulted, scene.World.WorkshopPhase);
             Assert.Equal(WorkshopRejection.IdentityExhausted, scene.World.AuthorityFault);
             Assert.Equal(recovery, VisibleStatus(scene));

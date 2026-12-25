@@ -911,7 +911,7 @@ public partial class Workshop : Node3D
         {
             WorkshopSimulationPhase.Paused => "Paused. Step advances one tick; Resume continues from here.",
             WorkshopSimulationPhase.Completed => $"{World.Construction.Settings.RunLength.Seconds:0.##} s elapsed. Reset to build again.",
-            WorkshopSimulationPhase.Faulted => World.WorkshopFault ?? "The GPU simulation stopped. Reset to retry.",
+            WorkshopSimulationPhase.Faulted => World.WorkshopFault ?? "The machine stopped because of a fault in the game. Reset to try again.",
             _ => "Reset restores the starting arrangement."
         };
     }

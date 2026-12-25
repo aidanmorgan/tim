@@ -305,8 +305,8 @@ public partial class MachineWorld
         WorkshopPhase = WorkshopPhase.Faulted;
         Running = false;
         AuthorityFault = reason;
-        var recovery = reason == WorkshopRejection.IdentityExhausted ? "Reload to continue." : "Reset to retry.";
-        WorkshopFault = $"The GPU simulation stopped: {reason}. {recovery}";
+        var recovery = reason == WorkshopRejection.IdentityExhausted ? "Reload to continue." : "Reset to try again.";
+        WorkshopFault = $"The machine stopped because of a fault in the game. {recovery}";
     }
 
     private void PresentWorkshopRead()
