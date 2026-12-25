@@ -251,7 +251,11 @@ public sealed class ElementPortCatalogue : IEquatable<ElementPortCatalogue>
     }
 
     /// <summary>Evaluates the port using this instance's admitted parameter values.</summary>
-    public Vector3 LocalPosition(WorkshopGenericInstance instance, PortId portId)
+    public Vector3 LocalPosition(WorkshopGenericInstance instance, PortId portId) => Anchor(instance, portId).Local;
+
+    /// <summary>Where a port lies on this instance: the body of the part that carries it, and its place in that body's frame at the
+    /// instance's admitted parameter values.</summary>
+    public (PackageBodyIndex Body, Vector3 Local) Anchor(WorkshopGenericInstance instance, PortId portId)
     {
         foreach (var port in Of(instance.PartId))
             if (port.Id == portId)
@@ -260,7 +264,7 @@ public sealed class ElementPortCatalogue : IEquatable<ElementPortCatalogue>
                     ? binding.Evaluate(instance.Parameters[binding.Parameter]) : port.LocalPosition;
                 if (!float.IsFinite(position.X) || !float.IsFinite(position.Y) || !float.IsFinite(position.Z))
                     throw new ElementPortRejectedException(ElementPortRejection.NonFinitePosition, "Port evaluation is not finite.");
-                return position;
+                return (port.Body, position);
             }
         throw new ElementPortRejectedException(ElementPortRejection.UndeclaredSocket, $"The instance does not declare port '{portId}'.");
     }

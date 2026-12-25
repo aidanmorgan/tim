@@ -613,6 +613,7 @@ development_status:
   engine-capability-instances-d: ready-for-dev # G4 presentation: axes, joint motion, coordinate drivers, wrap and normalize
   engine-capability-instances-e: ready-for-dev # G5 names: the GPU rename and the part-name guard; published last
   pages-build-race: done # published 8be01611 (24 December 2026), run 51559319149 built and deployed it; the Pages gate failed at random on tools/EnumMirror; contract spec-pages-build-race.md
+  rope-artwork-hotfix: review # a rope is found by its connection, so a lever's ropes are drawn and cut, and a new rope is measured between its ties; the Cut button during a Run, a press before the last answer and a Reset pressed as the Run ends are repaired too; main 8c5b9f3a merged, full round and Chrome by mouse run on the merge commit; remote build and deployment unverified, live playtest follows publication; contract spec-rope-artwork.md
   drag-clock-hotfix: review # published, live playtest pending; an edit no longer stops the bench (7b368b41) and a belt is drawn with its wheels in every frame (dd9db038); contract spec-drag-clock-hotfix.md
   # Orders 8a-10b, the performance stories: after the engine features that unlock elements, before the release checks (owner decision 24an, 24 December 2026).
   engine-wire-abi: backlog # order 8a (owner decision 24k): generated boundary records, pose ring feeds the renderer

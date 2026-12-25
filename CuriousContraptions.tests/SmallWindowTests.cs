@@ -133,6 +133,54 @@ public sealed partial class PalettePlacementTests
         choice.GetPopup().Hide();
     });
 
+    /// <summary>During a Run a tap on Pause, Resume or Step gives that one command, and a swipe that begins there scrolls the menu and gives
+    /// none. The page sets these buttons anew in every frame, also while the finger is down. failure: a swipe stops or steps the machine,
+    /// or the frames under the finger take its tap away.</summary>
+    [Theory]
+    [InlineData(412, 915, WorkshopCommandKind.Pause)]
+    [InlineData(412, 915, WorkshopCommandKind.Resume)]
+    [InlineData(412, 915, WorkshopCommandKind.Step)]
+    [InlineData(915, 412, WorkshopCommandKind.Pause)]
+    [InlineData(915, 412, WorkshopCommandKind.Resume)]
+    [InlineData(915, 412, WorkshopCommandKind.Step)]
+    public void ATapOnAPlaybackButtonPressesItAndASwipeDoesNot(int width, int height, WorkshopCommandKind kind) => InWindow(new(width, height), (scene, client) =>
+    {
+        Phase(scene, WorkshopSimulationPhase.Running);
+        if (kind != WorkshopCommandKind.Pause) Phase(scene, WorkshopSimulationPhase.Paused);
+        var list = OpenMenu(scene);
+        var button = MenuButton(list, kind switch
+        {
+            WorkshopCommandKind.Pause => "Pause",
+            WorkshopCommandKind.Resume => "Resume",
+            WorkshopCommandKind.Step => "Step",
+            _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "This command has no playback button.")
+        });
+        SwipeUntilShown(scene, list, button, 1);
+        var (asked, scrolled, from) = (client.Commands.Count, list.ScrollVertical, Middle(button));
+        var to = from + new Vector2(0, -60);
+        Touch(from, true);
+        DrawFrames();
+        Drag(from, to);
+        DrawFrames();
+        Touch(to, false);
+        DrawFrames();
+        Assert.NotEqual(scrolled, list.ScrollVertical);
+        Assert.Equal(asked, client.Commands.Count);
+
+        SwipeUntilShown(scene, list, button, 1);
+        Touch(Middle(button), true);
+        DrawFrames();
+        Assert.Equal(asked, client.Commands.Count);
+        Touch(Middle(button), false);
+        DrawFrames();
+        Assert.Equal(kind, Assert.Single(client.Commands.Skip(asked)).Kind);
+
+        void DrawFrames()
+        {
+            for (var frame = 0; frame < 3; frame++) { Frame(scene); scene._PhysicsProcess(0); }
+        }
+    });
+
     /// <summary>A swipe that begins on the difficulty scrolls the menu and leaves the difficulty; a sideways drag and a tap set it.
     /// failure: scrolling past it changes how the puzzle is judged, or it can no longer be set by a finger.</summary>
     [Theory]
@@ -448,18 +496,19 @@ public sealed partial class PalettePlacementTests
         }
     }
 
-    private void InWindow(Vector2I window, Action<Workshop> play)
+    private void InWindow(Vector2I window, Action<Workshop> play) => InWindow(window, (scene, _) => play(scene));
+    private void InWindow(Vector2I window, Action<Workshop, PlacementClient> play)
     {
         var root = godot.Tree.Root;
         var size = root.Size;
         root.Size = window;
         // The headless display has no touchscreen of its own; with this it says that it has one, as a phone's does.
         Godot.Input.EmulateTouchFromMouse = true;
-        var (scene, _) = BenchScene(new PartId("ball"), PlacementAnswer.Applied);
+        var (scene, client) = BenchScene(new PartId("ball"), PlacementAnswer.Applied);
         try
         {
             Frame(scene);
-            play(scene);
+            play(scene, client);
         }
         finally
         {

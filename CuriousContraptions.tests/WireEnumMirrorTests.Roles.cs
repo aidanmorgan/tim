@@ -164,6 +164,7 @@ public sealed partial class WireEnumMirrorTests
         "CuriousContraptions.Gpu.WorkshopUiFeedback",
         "CuriousContraptions.Gpu.WorkshopUiTarget",
         "CuriousContraptions.Gpu.WorkshopWireFlatBuffers.ResponseReadPhase",
+        "CuriousContraptions.PartPanelForm",
         "CuriousContraptions.PlacementRefusal",
         "CuriousContraptions.Presentation.AnimationClock",
         "CuriousContraptions.Presentation.AnimationEndpoint",
