@@ -489,13 +489,44 @@ public sealed partial class PalettePlacementTests
         Assert.Contains("already at this depth", VisibleStatus(scene), StringComparison.Ordinal);
     });
 
-    private void ChosenBall(Action<Workshop> play)
+    /// <summary>A refusal stands on the status line while the next change is being checked, and goes when that change is accepted. failure: the
+    /// line still says "The part is already at this depth" after Page Up has moved the part, or it is empty before the machine has answered.</summary>
+    [Fact]
+    public void ARefusalStandsUntilAChangeIsAccepted() => ChosenBall((scene, client) =>
     {
-        var (scene, _) = BenchScene(new PartId("ball"), PlacementAnswer.Applied);
+        const string Refusal = "already at this depth";
+        var before = scene.World.Construction;
+        Action(scene, "Move selected here");
+        client.HoldNextCompletion = true;
+        using (var key = new InputEventKey { Pressed = true, Keycode = Key.Pageup }) Assert.Empty(Input(scene, key));
+        Assert.Contains(Refusal, VisibleStatus(scene), StringComparison.Ordinal);
+
+        client.Complete();
+        Assert.NotEqual(before, scene.World.Construction);
+        Assert.DoesNotContain(Refusal, VisibleStatus(scene), StringComparison.Ordinal);
+    });
+
+    /// <summary>failure: a change that the machine refuses clears the line as an accepted one does, and the player is not told why nothing moved.</summary>
+    [Fact]
+    public void ARefusedChangeSaysSoInPlaceOfAnEarlierRefusal() => ChosenBall((scene, client) =>
+    {
+        var before = scene.World.Construction;
+        Action(scene, "Move selected here");
+        client.Answer = PlacementAnswer.Rejected;
+        using (var key = new InputEventKey { Pressed = true, Keycode = Key.Pageup }) Assert.Empty(Input(scene, key));
+        Assert.Equal(before, scene.World.Construction);
+        Assert.StartsWith("Placement rejected", VisibleStatus(scene), StringComparison.Ordinal);
+    });
+
+    private void ChosenBall(Action<Workshop> play) => ChosenBall((scene, _) => play(scene));
+
+    private void ChosenBall(Action<Workshop, PlacementClient> play)
+    {
+        var (scene, client) = BenchScene(new PartId("ball"), PlacementAnswer.Applied);
         try
         {
             Assert.Empty(ClickBench(scene));
-            play(scene);
+            play(scene, client);
             Assert.Empty(godot.Errors.Drain());
         }
         finally { Release(scene); }

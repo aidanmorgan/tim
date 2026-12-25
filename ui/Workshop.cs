@@ -938,8 +938,9 @@ public partial class Workshop : Node3D
         _state.Text = _gpuPending ? "GPU PENDING" : "BUILD MODE";
         _precision.Editable = !_gpuPending;
         _friction.Disabled = true;
-        _status.Text = "Choose a part. Arrows move; rings rotate.";
+        _status.Text = BuildStatus;
     }
+    private const string BuildStatus = "Choose a part. Arrows move; rings rotate.";
 
     /// <summary>Shows what the machine's worker reported since the last drawn frame.</summary>
     private void RefreshPhysicsObservation()
