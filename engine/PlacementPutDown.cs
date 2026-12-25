@@ -571,7 +571,8 @@ public sealed partial class PlacementPose
 
     /// <summary>The lift, up to <see cref="LargestLift"/>, that takes the part clear of <paramref name="own"/>, or none. The colliders are
     /// cleared one after the other, so that each search asks about one pair only, the highest first, which mostly clears the others too. A
-    /// hollow part in hand counts as solid here: it is lifted over what stands below it, not down around it. Null is a pause.</summary>
+    /// hollow part in hand counts as solid here: it is lifted over what stands below it, and <see cref="Sink"/> then takes it down around
+    /// that where it fits. Its own shapes must be clear at that height too. Null is a pause.</summary>
     private IEnumerable<float?> Lift(Standee part, Vector3 at, Neighbour[] own)
     {
         var lift = 0f;
@@ -593,7 +594,8 @@ public sealed partial class PlacementPose
             }
         // The last height found free may be a hair from the wall, where the start of a Run measures the pose a little differently.
         lift += RiseStep;
-        foreach (var free in Free(part.Solids, at + Vector3.Up * lift, own, ContactSlop * .5f)) yield return free is true ? lift : null;
+        Posed[] all = [.. part.Solids, .. part.Shapes.Where(shape => shape.Row.Hollow)];
+        foreach (var free in Free(all, at + Vector3.Up * lift, own, ContactSlop * .5f)) yield return free is true ? lift : null;
     }
 
     /// <summary>The surface at the foot of the part pointed at: straight out from the point until nothing of that part is above or below,
@@ -866,8 +868,10 @@ public sealed partial class PlacementPose
         // An undeclared part, or one without a collider, has no geometry to stand; capturing it is the placement's own typed refusal.
         if (!DeclaredPhysics.Contains(candidate.Part) || PoseBodies(candidate, Vector3.Zero, rotation) is not { Length: > 0 } shapes) return null;
         var (min, max) = Extent(shapes);
-        var low = ((BenchLow - min) / Grid - Vector3.One * GridRounding).Ceil() * Grid;
-        var high = ((BenchHigh - max) / Grid + Vector3.One * GridRounding).Floor() * Grid;
+        // As far past the bench as Within allows, less what the pose at the grid place may round.
+        var past = Vector3.One * (ContactSlop * .5f);
+        var low = ((BenchLow - past - min) / Grid).Ceil() * Grid;
+        var high = ((BenchHigh + past - max) / Grid).Floor() * Grid;
         var stands = bench.Stands is { } now && MathF.Abs(now.Rotation.Dot(rotation)) > 1f - 1e-6f ? now.Position : (Vector3?)null;
         return new(shapes, Array.ConvertAll(shapes, Solid), min, max, low, high, bench.Shapes, stands);
     }

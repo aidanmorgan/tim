@@ -707,6 +707,117 @@ public sealed class PutDownTests
         }
     }
 
+    /// <summary>Clicked anywhere on the shoulder of a Weight, straight or turned, a part with a hollow in it stands there, over the handle
+    /// where that is below it, and the game takes it. Pointed at the shoulder below the middle of the handle, it goes to the foot, and the
+    /// game takes that too. failure: it is put 7 to 15 cm into the handle, and the Run is refused, or it goes to the bench 1.1 m away
+    /// although it has room where the player points.</summary>
+    [Theory]
+    [InlineData("pipe_bend_45", 0f)]
+    [InlineData("pipe_bend_45", 30f)]
+    [InlineData("pipe_bend_90", 0f)]
+    [InlineData("pipe_bend_90", 30f)]
+    [InlineData("ball_detector", 0f)]
+    [InlineData("ball_detector", 30f)]
+    [InlineData("powered_gate", 0f)]
+    [InlineData("powered_gate", 30f)]
+    public void APartClickedOntoAWeightsShoulderStandsThere(string part, float turned)
+    {
+        var registry = Registry();
+        var weight = Placed(new("weight"), 1, new(new(0f, Bench, 0f), new(Vector3.Up, Mathf.DegToRad(turned)), null, PlacementRefusal.None));
+        for (var x = -8; x <= 8; x++)
+            for (var z = -8; z <= 8; z++)
+            {
+                var target = new Vector3(x * .04f - .002f, .099f, z * .04f - .007f);
+                var pointed = Pointed(target, [weight]);
+                var spot = pointed.Point with { Y = 0f };
+                var made = PutDown(new(part), target, [weight], registry: registry);
+                Assert.Equal(PlacementRefusal.None, made.Refusal);
+                Assert.True(Refusal(weight, Placed(new(part), 2, made)) is null, $"{part} at {target}: put at {made.Position}, which the game refuses");
+                if (pointed.Face == PointedFace.Side || pointed.Point.Y < .05f || spot.Length() < .1f) continue;
+                Assert.True((made.Position with { Y = 0f }).DistanceTo(spot) < .1f, $"{part} pointed at {pointed.Point} goes to {made.Position}");
+            }
+    }
+
+    /// <summary>Put down at each other, both ways round and turned by every 5 degrees, two parts share no material. Every pair of their
+    /// colliders is looked through at points 2 cm apart, closer than the 5 cm wall of a Pipe is thick. failure: a Pipe turned 65 degrees
+    /// stands through a Wall with 55 litres of it inside, because no corner, edge or rim of the one is in the other, and the Run starts.</summary>
+    [Theory]
+    [InlineData("pipe", "wall")]
+    [InlineData("wall", "pipe")]
+    [InlineData("pipe_bend_45", "wall")]
+    [InlineData("trampoline", "pipe")]
+    [InlineData("conveyor", "funnel")]
+    [InlineData("ramp", "ball_detector")]
+    [InlineData("ball_detector", "ramp")]
+    [InlineData("spring", "ball_detector")]
+    [InlineData("conveyor", "ball_detector")]
+    public void NoPartStandsInTheMaterialOfAnother(string part, string at)
+    {
+        var registry = Registry();
+        var stand = Placed(new(at), 1, PutDown(new(at), new(0f, Bench, 0f), [], registry: registry));
+        var shared = new List<string>();
+        for (var turn = 0; turn < 360; turn += 5)
+            foreach (var target in from x in new[] { -.9f, -.45f, 0f, .45f, .9f } from y in new[] { Bench, .2f, .88f } select new Vector3(x, y, .2f))
+            {
+                var made = RuntimeTestServices.Placement.PutDown(registry.Definitions, [stand], new(new(part), new(99), false), Pointed(target, [stand]), 0f,
+                    new Quaternion(Vector3.Up, Mathf.DegToRad(turn)));
+                if (made.Refusal == PlacementRefusal.None && Shared(stand, Placed(new(part), 2, made)) is { } point)
+                    shared.Add($"{part} turned {turn} pointed at {target} stands at {made.Position}: {point} is in both");
+            }
+        Assert.Empty(shared);
+    }
+
+    /// <summary>A point more than 2 mm deep in the material of both parts, or none.</summary>
+    private static System.Numerics.Vector3? Shared(IWorkshopInstance one, IWorkshopInstance other)
+    {
+        const float apart = .02f, deep = -.002f;
+        var scene = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle,
+            new(new(1), WorkshopCadenceSettings.Default(), new([one, other])), new(1, 2));
+        var bodies = scene.Bodies.ToArray().ToDictionary(body => body.Id);
+        HollowPartner[] Of(ulong owner) => [.. scene.Colliders.ToArray().Where(collider => bodies[collider.Body].Owner.Value == owner &&
+            collider.Participation == CuriousContraptions.Abstractions.CollisionParticipation.Enabled).Select(collider =>
+            {
+                var body = bodies[collider.Body];
+                return CuriousContraptions.Simulation.WorkshopCollisionKernels.Partner(InitialOverlapAdmission.Pose(new CuriousContraptions.Simulation.SimBody
+                {
+                    Id = body.Id.Value, Motion = body.Motion, Px = (body.Cell.X + body.Local.X) / 16f, Py = (body.Cell.Y + body.Local.Y) / 16f,
+                    Pz = (body.Cell.Z + body.Local.Z) / 16f, Qx = body.Rotation.X, Qy = body.Rotation.Y, Qz = body.Rotation.Z, Qw = body.Rotation.W
+                }, collider));
+            })];
+        static System.Numerics.Vector3 End(HollowPartner shape, float way) => new(MaterialSupport.Point(shape, way * System.Numerics.Vector3.UnitX).X,
+            MaterialSupport.Point(shape, way * System.Numerics.Vector3.UnitY).Y, MaterialSupport.Point(shape, way * System.Numerics.Vector3.UnitZ).Z);
+        var others = Of(2);
+        foreach (var a in Of(1))
+            foreach (var b in others)
+            {
+                var (low, high) = (System.Numerics.Vector3.Max(End(a, -1f), End(b, -1f)), System.Numerics.Vector3.Min(End(a, 1f), End(b, 1f)));
+                for (var x = low.X; x <= high.X; x += apart)
+                    for (var y = low.Y; y <= high.Y; y += apart)
+                        for (var z = low.Z; z <= high.Z; z += apart)
+                            if (HollowContactQuery.SurfaceDistance(a, new(x, y, z), out _, out _) < deep &&
+                                HollowContactQuery.SurfaceDistance(b, new(x, y, z), out _, out _) < deep) return new(x, y, z);
+            }
+        return null;
+    }
+
+    /// <summary>Pointed at any corner of the bench, every part, turned by any 5 degree step, is moved inside and accepted. failure: a Ramp
+    /// turned 55 degrees reaches a hair past the edge, and up to 1.3 m from there the player reads that it is outside the bench.</summary>
+    [Fact]
+    public void AtTheBenchsCornersEveryPartIsMovedInside()
+    {
+        var registry = Registry();
+        var refused = new List<string>();
+        foreach (var part in registry.Definitions.Keys)
+            for (var turn = 0; turn < 360; turn += 5)
+                foreach (var corner in new Vector3[] { new(-6.99f, Bench, -3.99f), new(6.99f, Bench, -3.99f), new(-6.99f, Bench, 3.99f), new(6.99f, Bench, 3.99f) })
+                {
+                    var made = RuntimeTestServices.Placement.PutDown(registry.Definitions, [], new(part, new(99), false), Pointed(corner, []), 0f,
+                        new Quaternion(Vector3.Up, Mathf.DegToRad(turn)));
+                    if (made.Refusal != PlacementRefusal.None) refused.Add($"{part} turned {turn} at {corner}: {made.Refusal}");
+                }
+        Assert.Empty(refused);
+    }
+
     /// <summary>A 1 m post on a 1.2 m wide block leaves a rim 0.1 m wide. Pointed at the rim, a ball has no room on the block, and says
     /// so. failure: it stands on the post, which the pointer is not on, or half inside it.</summary>
     [Fact]
@@ -776,9 +887,11 @@ public sealed class PutDownTests
     }
 
     /// <summary>The preview asks for a place on every frame. Architecture guard (spec-lesson-goal-hotfix section 9): among 30 parts one
-    /// place costs at most 100 exact tests of a solid against a hollow shape (about 0.02 ms each, so 2 ms), whatever part is in hand,
-    /// and at most 21 of two hollow shapes (about 1 ms each): 12, one for each pair at the place pointed at, and 9 for the way down to what
-    /// is below it, which looks 0.05 m down and halves that seven times. An unchanged pointer, part and bench cost none at all.
+    /// place costs at most 100 exact tests of a solid against a hollow shape, whatever part is in hand, and at most 21 of two hollow shapes:
+    /// 12, one for each pair at the place pointed at, and 9 for the way down to what is below it, which looks 0.05 m down and halves that
+    /// seven times. An unchanged pointer, part and bench cost none at all. The count does not bound the longest frame, because the search
+    /// pauses only between tests. Native Debug, one test with a solid: 0.002 ms in the middle, 0.17 ms for 99 of 100, 3 ms at most; of two
+    /// hollow shapes: 0.010, 2.3 and 104 ms.
     /// failure: a held Pipe costs hundreds of them on every frame, and the page stands still.</summary>
     [Fact]
     public void AHeldPartCostsFewHollowTestsAmongThirtyParts()
