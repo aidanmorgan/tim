@@ -149,7 +149,7 @@ public partial class BenchDrawing : Control
         return set;
     }
 
-    /// <summary>A layer that is drawn again only when it is shown something else.</summary>
+    /// <summary>A layer that is drawn again each time it is shown something, and not when the others are.</summary>
     private sealed class Sheet
     {
         private readonly Control _control;

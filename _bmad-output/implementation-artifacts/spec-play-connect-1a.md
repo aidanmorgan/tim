@@ -142,7 +142,7 @@ The option names of a choice are shown today and stay, except the Fan's "Self-co
 | `Workshop.cs` | "Choose a part, then click the workbench."; "Click to place." | "Choose a part, then a place on the bench."; "Choose a place on the bench." |
 | `WorkshopGuidance.cs` | "Choose a part, or click a placed part to adjust it." | "Choose a part, or a placed part to adjust it." |
 | `WorkshopPuzzle.cs`, the default task | "Place parts and connect activation sockets. ..." | "Place parts and connect them. ..." |
-| Configuration | "Configure"; "Apply parameters"; "Enter valid parameter values."; "Parameters updated." | "Settings"; "Use these settings"; "This number is outside the range shown."; "Settings changed." |
+| Configuration | "Configure"; "Enter valid parameter values."; "Parameters updated." | "Settings"; "This number is outside the range shown."; "Settings changed." ("Apply parameters" goes with [PLAY-NUMBERS](spec-play-numbers.md)) |
 
 **An answer of the simulation.** "Placement rejected: ", "Run rejected: ", "Reset rejected: " and "Rope cut refused: " are followed by the name of an enum value today, and "Cancel outcome: " too. One function over `WorkshopRejection` gives the sentence instead, without a prefix; a test over every value fails when one has no sentence.
 
@@ -220,26 +220,6 @@ Phone-play's help says that a selected part shows rings. That is still true in t
 - `SmallWindowTests.cs` is on both sides. Phone-play's helpers stay; the hotfix's tests of the menu, of a choice and of a finger that leaves the list are kept, and its swipe test over all parts replaces phone-play's shorter one.
 - A tap on a list that still glides only stops it; the hotfix tests that.
 
-<a id="play-numbers"></a>
-## Next, before 1b: `PLAY-NUMBERS`, numbers by touch (proposal)
-
-**Why.** On today's page the arrows of the depth field are about 4 CSS pixels wide on an upright phone (seen in the picture of the Chrome run of `58154830`). No finger can aim at that. The number cannot be typed either, because the page starts without the on-screen keyboard (`experimentalVK` is false in `workshop-bootstrap.ts` and `export_presets.cfg`). So a phone cannot set the depth in the menu at all. Phone-play's row with − and + (decision 8) gives buttons, but holding one does not repeat, and typing stays closed.
-
-**The form.** One row for every number: the depth, a part's settings, and what can be set during Run. `NumberRow` stays the one place that builds it.
-- − and + stand on both sides of the number. Each is at least 44 × 44 units on a page with a drawer, which is 53 CSS pixels, and the number between them at least 72 wide.
-- A tap is one step. A finger or a mouse that rests on − or + for 0.4 s steps on, ten times a second, until it lifts. A swipe that begins there scrolls. A cancelled touch, a closed panel, a rebuilt list or a starting Run ends it. The depth runs from −4 to 4 in steps of 0.1, so a hold crosses all of it in 8 seconds.
-- Each step of a hold shows at once. The machine is changed once, at the end of the hold, so that one Undo takes it back.
-- − and + become a control of their own kind, which steps while it is held. `SwipeList` asks for that kind instead of the engine's number field, which is then used nowhere, and the timer code for it goes.
-- A tap on the number opens the phone's own keyboard for numbers. The setting `experimentalVK` is switched on for this.
-
-**To be tried first, in a small page and then on the owner's phone:** whether the keyboard has a minus and a point, whether the page keeps its size and the field stays in sight while the keyboard is open, and whether closing it takes the number. If one of these fails, the page gets a small panel of its own with the digits, minus, point, delete and OK, and `experimentalVK` stays off. One of the two is built, not both.
-
-**Acceptance**
-- By touch at 412 × 915 and 915 × 412: the depth goes from 0 to −4 by one hold and back to 0.5 by hold and taps, a part's setting is changed by hold, and one Undo takes each back.
-- The size of every − and + is measured in the scene at the page sizes of A25.
-- The five ends of a hold, and a swipe that begins on +, behave as above.
-- In Chrome and on the owner's phone: −1.5 is typed and taken.
-
 ## What goes
 
 - **From phone-play:** `_picker` as an `OptionButton` with its `ItemSelected` handler; the engine's popups for Atmosphere, the depth list and the parameter choices; the separate turning code of the right button, Q/E and the View buttons.
@@ -301,5 +281,5 @@ A browser with touch is not a phone, and the run log says so.
 - **Prerequisite:** placement with its commit B is published. PLAY-CONNECT-0 is not needed: nothing here asks what fits.
 - **Commits:** the merge with the decisions of the table (A29); the repairs (A20 to A28); tools, names and words (A14, A18, A19). One candidate for review. No commit is published without the others: "Pressed at start" and the other names are declared before the page reads `Label`, and until then it shows the keys.
 - **Tests, in proportion:** the page classes, the bundle and package tests and the guards, chosen by class name and not by file name. One full round, because the merge joins two lanes that both changed shared page code and the bundle gains a field. Then Chrome.
-- **Not in this slice:** points, drawing, and hiding the rings (1b); numbers that can be held and typed (`PLAY-NUMBERS`, below).
+- **Not in this slice:** points, drawing, and hiding the rings (1b); numbers that can be held and typed ([PLAY-NUMBERS](spec-play-numbers.md)).
 - **Planning gate:** approved on 25 December 2026 by the informed reviewer at `5ffbae89`.

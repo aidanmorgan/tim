@@ -48,7 +48,17 @@ public partial class Workshop : Node3D
     private GpuBodyId _nextId = new(1);
     private IReadOnlyDictionary<PartId, PartAllowance> _inventory = new Dictionary<PartId, PartAllowance>(16);
     private readonly List<WorkshopConstruction> _undo = new(16);
-    private bool _gpuPending = true;
+    /// <summary>The number of the last request, so that a late answer to a Cancel knows whether its request still waits.</summary>
+    private int _request;
+    private bool _gpuPending
+    {
+        get;
+        set
+        {
+            if (value) _request++;
+            field = value;
+        }
+    } = true;
     private bool _workshopUiRemoved;
     private bool CanEdit => !_gpuPending && !_inRun && World.WorkshopPhase == WorkshopSimulationPhase.Building;
     private bool CanResetAuthority => World.AuthorityFault != WorkshopRejection.IdentityExhausted;
@@ -834,13 +844,15 @@ public partial class Workshop : Node3D
         {
             if (_cancelPending || World.TransportState != WorkshopTransportState.TimedOut) return;
             _cancelPending = true;
+            var overdue = _request;
+            // Once the request itself is answered, its answer stays, and so do the words of a newer request.
+            bool StillWaits() => !_workshopUiRemoved && _gpuPending && _request == overdue;
             try
             {
                 var cancelled = await World.CancelPendingWorkshop();
-                // Once the request itself is answered, its answer stays.
-                if (!_workshopUiRemoved && _gpuPending && cancelled.Applicable) _status.Text = WorkshopRejectionWords.OfCancel(cancelled.Result);
+                if (StillWaits() && cancelled.Applicable) _status.Text = WorkshopRejectionWords.OfCancel(cancelled.Result);
             }
-            catch (Exception error) { var failure = WorkshopUiFailure.Report(error, Diagnostics); if (!_workshopUiRemoved && _gpuPending) _status.Text = failure; }
+            catch (Exception error) { var failure = WorkshopUiFailure.Report(error, Diagnostics); if (StillWaits()) _status.Text = failure; }
             finally { _cancelPending = false; }
             return;
         }

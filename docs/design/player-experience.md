@@ -1,6 +1,6 @@
 # Player Experience: Connecting Parts
 
-This document says how a player connects parts, sees what is connected, changes it and learns why something does not fit. How it looks (colours, marks, strands, sizes) is in [Visual Design & UX](visual-and-ux-design.md#connection-kinds). What a valid connection is stays in the [port compatibility contract](element-packages-and-bundles.md#multi-domain-port-contract).
+This document says how a player connects parts, sees what is connected, changes it and learns why something does not fit. [Rule 10](#numbers) says how a player sets a number. How it looks (colours, marks, strands, sizes) is in [Visual Design & UX](visual-and-ux-design.md#connection-kinds). What a valid connection is stays in the [port compatibility contract](element-packages-and-bundles.md#multi-domain-port-contract).
 
 **The aim:** a player who sees the game for the first time, on a phone or a computer, connects a rope, a belt, power and a signal without help.
 
@@ -113,6 +113,17 @@ A fault that no player can cause has its own defect value and no words. The valu
 
 On the bench, `Tab` and `Shift+Tab` go from part to part, then with `Enter` into the points of the selected part. `Enter` takes the point in hand, `Tab` then goes through the lit points and marks only, and `Enter` connects. `Escape` goes one step back. The words beside a point are the words a pointer would show.
 
+<a id="numbers"></a>
+### 10. Numbers
+
+1. Every number that the player can set looks and works the same: the working depth, a setting of a part, and what can be set during Run. The number stands between − and +.
+2. A tap on − or + is one step. Held for 0.4 s it steps on, ten times a second, until the hold ends. The button where the finger landed says which way, wherever the finger slips. A swipe that begins there scrolls and makes no step. A mouse can hold them too.
+3. A number counts at once. Each step shows, and the change is made once, when the tap, the hold or the typing ends. A choice from a list counts when it is chosen. There is no button to confirm. The row stays in place, so a second tap meets the same button.
+4. For a setting of a part, one Undo takes the whole hold or the typed number back. The working depth belongs to no machine and has no Undo. During Run one value is sent at the end of the hold, without Undo; Reset restores the authored value.
+5. A lift, a cancelled touch, a closed panel, a rebuilt list and a page that loses the focus or is hidden end a hold and keep the number. Run first makes the change that is still open. If that is refused, the machine does not start, and the old number stands there again with the reason on the status line.
+6. A finger that taps the number opens the game's own small number panel: digits, minus, point, delete and done. It never covers the number that it sets. The phone's keyboard is not used. A mouse and a real keyboard type into the field itself. A decimal comma and a point mean the same.
+7. −, + and every key of the panel are at least 44 × 44 units.
+
 <a id="generic"></a>
 ## Nothing names a part
 
@@ -141,7 +152,7 @@ In this order:
 | :--- | :--- | :--- |
 | `PLAY-CONNECT-0` What fits ([spec](../../_bmad-output/implementation-artifacts/spec-play-connect-0.md)) | The engine's part of 2 to 6; nothing new to see | The shared `InvalidConnection` cause; validation by trying the whole machine |
 | `PLAY-CONNECT-1a` A sound phone page with plain names ([spec](../../_bmad-output/implementation-artifacts/spec-play-connect-1a.md)) | 1.5, plain names | Identifiers as names and in prompts; "click" in the page's and the lessons' words; the engine's own popup lists; the second scaling of the page |
-| `PLAY-NUMBERS` Numbers by touch ([proposal](../../_bmad-output/implementation-artifacts/spec-play-connect-1a.md#play-numbers)) | Every number can be stepped, held and typed on a phone | The engine's number field |
+| `PLAY-NUMBERS` Numbers by touch ([spec](../../_bmad-output/implementation-artifacts/spec-play-numbers.md)) | 10 | The engine's number field; "Apply parameters", "Set" and the settings' "Cancel" |
 | `PLAY-CONNECT-1b` Points and drawing ([spec](../../_bmad-output/implementation-artifacts/spec-play-connect-1b.md)) | 1, 2, 5, the kinds' marks and colours | The "Connect" and "A to B" buttons in the parts panel, with `ChooseConnectionTarget`, today's second rule for what fits; rings on selection; the pictures of single sockets; one colour for power and belts |
 | `PLAY-CONNECT-2` Strands | 4, the kinds' strands | The "Disconnect" and "Cut rope" buttons; finding a rope by its two parts |
 | `PLAY-CONNECT-3` Reasons, the words only | 6 | Technical refusal texts for connections. Until then the page may show them |
@@ -149,6 +160,6 @@ In this order:
 | `PLAY-CONNECT-4` What is missing | 7, `SocketNeed` | |
 | `PLAY-CONNECT-6` Help and keyboard | 8, 9 | Lesson hints that explain the controls |
 
-Slices 1a, 1b and 2 follow the placement lane. Slice 1a does not need slice 0.
+Slices 1a, 1b and 2 follow the placement lane. Slice 1a does not need slice 0. `PLAY-NUMBERS` does not need placement to be built, and is published together with 1a.
 
 Slice 0 is complete when its native acceptance rows pass. Every other slice is complete when its cases pass on the live site with human controls only, at 412 × 915 and 915 × 412 with touch and at 1440 × 900 with a mouse. The cases, the evidence and the reasons for these choices are in the [working experience document](../../_bmad-output/planning-artifacts/ux-designs/ux-tim-2026-12-24/EXPERIENCE.md).

@@ -5248,7 +5248,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
         finally { Release(scene); viewport.Free(); }
     }
 
-    public enum CancelReply { NotAsked, BeforeTheAnswer, AfterTheAnswer }
+    public enum CancelReply { NotAsked, BeforeTheAnswer, AfterTheAnswer, DuringTheNextRequest }
 
     // Failure excluded: on a slow device the page writes its waiting words or its state over the answer, so the player never learns
     // why nothing happened; or a late Cancel claims that the request was carried out although it was refused.
@@ -5259,6 +5259,8 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
     [InlineData(true, CancelReply.BeforeTheAnswer)]
     [InlineData(false, CancelReply.AfterTheAnswer)]
     [InlineData(true, CancelReply.AfterTheAnswer)]
+    [InlineData(false, CancelReply.DuringTheNextRequest)]
+    [InlineData(true, CancelReply.DuringTheNextRequest)]
     public void ASlowAnswerStaysToBeRead(bool refused, CancelReply cancel)
     {
         var (scene, client) = BenchScene(new PartId("weight"), PlacementAnswer.Applied);
@@ -5295,11 +5297,18 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             client.HoldNextCompletion = true;
             request();
             Assert.True(client.HasHeldCompletion);
+            if (client.HasHeldCancel)
+            {
+                // The Cancel of the request before this one is answered only now.
+                var words = Status(scene);
+                client.CompleteCancel();
+                Assert.Equal(words, Status(scene));
+            }
             client.TransportState = WorkshopTransportState.Backpressure;
             scene._PhysicsProcess(0);
             client.TransportState = WorkshopTransportState.TimedOut;
             scene._PhysicsProcess(0);
-            client.HoldNextCancel = cancel == CancelReply.AfterTheAnswer;
+            client.HoldNextCancel = cancel is CancelReply.AfterTheAnswer or CancelReply.DuringTheNextRequest;
             if (cancel != CancelReply.NotAsked)
             {
                 Press("↶ Reset");
@@ -5896,6 +5905,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             return _heldCancel.Value.Reply.Task;
         }
         public bool HoldNextCancel { get; set; }
+        public bool HasHeldCancel => _heldCancel is not null;
         private (TaskCompletionSource<WorkshopDelivery> Reply, WorkshopDelivery Late)? _heldCancel;
         public void CompleteCancel()
         {
