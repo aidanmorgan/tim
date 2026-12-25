@@ -89,9 +89,9 @@ Start from a main that contains 26f65867. The rope lane (131afa6c) may be merged
 | `WorkshopHintTests`, `WorkshopActivationAnimationTests`, `WorkshopIntegrationHarness.cs`, `WorkshopIntegrationClient.cs` | yes | no |
 | `PressOrderTests`, `SmallWindowTests`, `SupplyControlPortRouteTests`, `ReverseTransmissionArtTests`, `StateLatchTests`, `WorkshopIntegrationHarnessTests` | no | yes |
 
-Tests that press the old buttons by their text, chiefly in `PalettePlacementTests` (the five gate choosers and `ImpactContactConnectionChoicesPreserveDomainCancelAndOneUndo`), keep their behaviour and press tools and points instead. The browser suites wait for the browser phase; they must compile.
+Tests that press the old buttons by their text, chiefly in `PalettePlacementTests`, keep their behaviour and press tools and points instead. The browser suites wait for the browser phase; they must compile.
 
-Four of the five gate choosers were deleted with the list. The [review record](#review-record) names the test that covers each of their 21 cases.
+Seven tests were about the list itself and were deleted with it: the five gate choosers, `DirectionalSocketChoicesDeclareDistinctArtworkAndConnectTheirExactPorts` and `ImpactContactConnectionChoicesPreserveDomainCancelAndOneUndo`. The [review record](#review-record) names what covers each.
 
 ## Acceptance
 
@@ -157,9 +157,43 @@ Written on 26 December 2026, by reading `bfa85053` (placement with the bumper; i
 
 **Files that both sides change**
 
-- With placement: `ui/Workshop.cs`, `ui/WorkshopGuidance.cs`, `ui/WorkshopConnections.cs`, `ui/WorkshopPuzzle.cs`, `ui/RotationGizmo.cs`, `engine/Workbench.cs`, `content/puzzles.json`, `CuriousContraptions.csproj`, `tools/E2eRunner/ImpactRules.cs`, `deferred-work.md`, and the tests PalettePlacement, PresentationRoute, ReverseTransmissionArt, SmallWindow, WireEnumMirror.Roles, WorkshopHint and WorkshopIntegrationHarness.
-- With the parts list: `ui/Workshop.cs`, `ui/WorkshopGuidance.cs`, `CuriousContraptions.csproj`, `ImpactRules.cs`, `NativeSceneFixture`, and the tests PalettePlacement, SmallWindow, WorkshopHint and WorkshopIntegrationHarness.
-- Through the older base also: `.editorconfig`, `visual-and-ux-design.md`, the declaration of the bumper, `MachineWorld.Gpu.cs`, `engine/gpu/WorkshopConnections.cs`, `ui/WorkshopAtmosphere.cs`, `ui/WorkshopConfiguration.cs`, `ui/WorkshopGpu.cs`, and the tests CSharpStaticGate, EditBetweenFrames and GameFloatGuard.
+Read on 26 December 2026 by a dry run of the merge of `151949ec` (`bumper-shape`, which then held placement, the parts list and the one tick clock) with `880f49ee`; no tree was changed. 56 files are changed by both, 22 of them conflict. The dry run is repeated on the SHA of main that the coordinator names. "Here" is this branch, "there" the other one.
+
+| File, number of places | Decision |
+| :--- | :--- |
+| `ui/Workshop.cs`, 25 | The input path from there, with the tool press and the handles in front of it (rule 4). Camera, layout and panels from here (rule 5): `ViewAspect`, `_cameraAside`, `ResizeInterface`, `ResizePartsToolbox` and the panel of 220 go. The list rows that are built here go, `ui/WorkshopPalette.cs` stays. Every `TakesEdit()` goes: the action waits in the line (rule 1). `Refuse` stays and shows its words where rule 2 says. Undo puts the depth in use to the part that comes back (there) and says what it took back (here). |
+| `ui/WorkshopGuidance.cs`, 14 | The search, the height above the standing place and the depth in use from there. `OpenView`, the number rows, `HandlesButton`, the tool bar and the strands from here. How pale a part is comes from the one function (rule 3); it takes `InChosenLayer`, the unjudged place and the tool as reasons. |
+| `ui/WorkshopConfiguration.cs`, 11 | The settings panel and its number rows from here; the old "Configure" and "Apply parameters" stay deleted. The run controls take their value from `RunWishes.ValueOf` and send through its line ([number rows](spec-play-numbers.md#the-merge-with-the-rope-lane), points 4 to 6). |
+| `ui/WorkshopConnections.cs`, 9 | The old connection buttons stay deleted. Cut goes through the run line, `RopeOf` and `SendCutAsync` from there. "Cut queued" and "Rope cut" stay text. The words with the names of both parts from here. The panel keeps its rows when it is refreshed (here), and is made anew when it changes between building and the machine (there). |
+| `ui/WorkshopGpu.cs`, 6 | Playback through the run line. `ShowMachineControls` from there also calls `RefreshWayOut`. The words of refusals from here (`WorkshopRejectionWords`), shown by `Refuse`. |
+| `ui/WorkshopPuzzle.cs`, 3 | `TakesEdit` goes, the wait in the line stays. A lesson opens in the angled view, with the depth in use at 0. |
+| `ui/WorkshopAtmosphere.cs`, 2 | From here. `InBuild` here and `Builds` there mean the same; one of them stays, `Builds`. |
+| `ui/WorkshopPresses.cs`, `ui/RunWishes.cs`, `ui/WorkshopRunCommands.cs`: no conflict of text, but two lines | One line for building and one for a Run, as decided in the [number rows](spec-play-numbers.md#the-merge-with-the-rope-lane), points 1 to 7 and 9. `RunWishes` takes its order from `WaitingLine`. The building line is settled before the run line opens. The last refusal that is written back in each frame must not cover the words of building. |
+| `engine/MachineWorld.Gpu.cs`, 1 | The sentences for a stopped machine go; the page makes them from the reason (`WorkshopRejectionWords.Stopped`). |
+| `engine/Workbench.cs`, 1 | Both additions, `Corners` and `Over`. |
+| `engine/gpu/WorkshopConnections.cs`, 1 | `Distance` from here, because the drawn strand uses it too. The checks of an absent rope end from there stand in front of it. |
+| `elements/Bumper/BumperElementDeclaration.cs`, 1 | The place of the socket from there, because the bumper has another shape. The name "Power in" from here. |
+| `content/puzzles.json`, 3 | The lessons and their words from there, with "Back to building" for "Reset". |
+| `docs/design/visual-and-ux-design.md`, 2 | Layout, camera and connecting from here. Placement preview, putting a part down, the line "Running slowly" and presses during a Run from there. The sentence on the camera says the opening view of rule 5. |
+| `.editorconfig` and `CSharpStaticGateTests`, 1 and 2 | Written anew from the merged code: a method that waits in a line is served by `ServeAsync` or by the run line and has no boundary of its own. The number of boundaries does not rise above what the code needs. |
+| `GameFloatGuardTests`, `WireEnumMirrorTests.Roles`, 1 and 2 | The entries of both, without those of methods that go (`_PhysicsProcess`). |
+| `EditBetweenFramesTests`, 2 | The reversed clock is checked by its place and phase from there; `WorkshopFault` is no text for the player any more. A turning shaft that is drawn again between two frames stays where it is (there), because the merged page draws from the clock of that side. |
+| `SmallWindowTests`, 2 | The helper from here, which takes the part in hand. |
+| `WorkshopHintTests`, 2 | Both tests from here; they include what the one from there excludes, SOLVED over the picker or the Goal button. |
+| `PalettePlacementTests`, 9 | The words from here. The three rows that expect "still being checked" at once expect the wait, and those words after some time. |
+| `deferred-work.md`, 1 | The entries of both. |
+
+The other 34 files merge without a conflict of text. Read by eye all the same, because both sides changed their meaning: `ui/RotationGizmo.cs`, `NativeSceneFixture`, `WorkshopIntegrationHarnessTests` and the tests of the gates, whose helper moved here.
+
+<a id="run-button"></a>
+**The Run button** (decided by the coordinator on 26 December 2026; built in the merge). A button does what it says at the moment of the press.
+
+- As soon as Run is asked for, the button says "Back to building", also while a slow change is still being checked. A press then leads back to building. Main does the same during a normal start.
+- The second half of a double-click, as the system marks it (`DoubleClick` of the mouse event), belongs to the first press and does nothing on this button. This holds in both directions: a double-click on "Back to building" does not start the machine again. The page has no time limit of its own for this and no other special case.
+- Each press of the key counts. The repeats of a key that is held down do not.
+- Native tests, each during a slow check and during a normal start: one press, a double-click, and two separate presses; the double-click also on "Back to building"; the key pressed twice, and held down.
+- In Chrome a real double-click is played in both directions, because there the browser decides what the engine marks.
+- `docs/design/player-experience.md` gets the rule with the merge.
 
 **Proof after the merge**
 
@@ -168,7 +202,7 @@ Written on 26 December 2026, by reading `bfa85053` (placement with the bumper; i
 - In Chrome, with the tools and without leaving the angled view: "The domino effect" and "Wind, then release" are solved, from an empty list to SOLVED.
 - Whole classes: `PalettePlacementTests` with all its files, `WaitingPressTests` among them.
 - In Chrome, for the base `d1d2c5d6`, with mouse and keyboard:
-  - The waiting line: turn, Save and Remove, each with Run at once after it, are done in that order. Run pressed twice during a slow change starts the machine once.
+  - The waiting line: turn, Save and Remove, each with Run at once after it, are done in that order. During a slow change a double-click on Run starts the machine once, and two separate presses lead back to building ([the Run button](#run-button)).
   - The number rows: P8, P8a and P8b of [their contract](spec-play-numbers.md).
   - Reasons at the pointer: a connection that does not fit says its whole reason there, inside the page, also near an edge.
   - A late answer after a Cancel: the words of the answer stay readable, and an old Cancel's answer does not replace those of a newer request. Where a real page cannot be made slow enough, the native test is the proof, and the record says so.
@@ -201,3 +235,11 @@ What the cases showed of the page, tested once and not for each loop:
 | Refused with the reason, no command, Undo unchanged; allowed as one step of Undo | `StrandTests.ALoopIsMadeOnlyIfItSettles` |
 | No socket is chosen for the player, and each gets its own wire | `StrandTests.EachPointConnectsItsOwnSocket` |
 | A button with a picture for each socket | gone with the list |
+
+The three other tests of the list:
+
+| Deleted test | Covered by |
+| :--- | :--- |
+| `BothGateChooserRequiresAnExplicitSocketAndCancelDoesNotEdit` | Each of several sockets gets its own wire, only when it is chosen: `StrandTests.EachPointConnectsItsOwnSocket`. Giving up changes nothing: `StrandTests.TheEmptyBenchPutsTheStrandAway`. A wired Both gate survives saving: `BothGateTests`. Undo with nothing left sends nothing: `NumberRowTests` ("There is nothing to undo."). |
+| `DirectionalSocketChoicesDeclareDistinctArtworkAndConnectTheirExactPorts` | `StrandTests.EachPointConnectsItsOwnSocket`, on the same part with its own and with unfamiliar socket names, for its three inputs and two outputs. The pictures are gone with the list. |
+| `ImpactContactConnectionChoicesPreserveDomainCancelAndOneUndo` | A tool shows and connects only its own kind: `StrandTests.ATakenToolShowsThePointsOfItsKind`, `APressOnAPartTakesItsOnlyPoint`. One step of Undo for each kind, the switch's signal among them: `TwoPointsAreConnectedByPressesAndByADrag`. |
