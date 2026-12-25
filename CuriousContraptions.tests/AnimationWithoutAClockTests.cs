@@ -143,6 +143,23 @@ public sealed class AnimationWithoutAClockTests
         Assert.Equal(1f, Watch(session, WorkshopUiTarget.Goal, machine, 2)[^1]);
     }
 
+    /// <summary>The master clock is corrected back and only the page learns of it, so the worker stays ahead of the page by that much.
+    /// failure: what the worker sends is thrown away before the page shows it, so a fade, a lamp or a fan blade stands still.</summary>
+    [Theory]
+    [InlineData(40)]
+    [InlineData(400)]
+    public async Task TheHintFadesInWhileTheWorkerIsAheadOfThePage(int milliseconds)
+    {
+        using var session = await Bench();
+        session.SetMasterBack(-milliseconds);
+        Pass(session, ClockLost);
+        session.Animation.ClockUnanswered = true;
+        session.SetMasterBack(milliseconds);
+        Pass(session, ClockLost);
+        RevealHint(session);
+        AssertFadesInWithEveryFrame(Watch(session, WorkshopUiTarget.Hint, default, 15));
+    }
+
     /// <summary>In the middle of a fade both learn that the master clock is 40 ms behind what they were told before.</summary>
     [Fact]
     public async Task AFadeNeverGoesBackWhenTheClockIsCorrected()

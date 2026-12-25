@@ -353,6 +353,36 @@ public sealed class WorkshopSlowRunTests(ITestOutputHelper output)
         }
     }
 
+    /// <summary>For a while the clock's answers are ahead by so much; then they are corrected, and the Animation worker gets no more of them.
+    /// It goes on by its own clock, so to the page its samples come from the future. failure: the page refuses such a sample and retires
+    /// the worker, so belts, blades, the hint and SOLVED! are gone until a reload; or the picture steps back.</summary>
+    [Theory]
+    [InlineData(2)]
+    [InlineData(10)]
+    [InlineData(40)]
+    [InlineData(400)]
+    public async Task ABeltGoesOnWhenTheClockIsCorrectedBackAndItsWorkerIsNotTold(int back)
+    {
+        using var page = new Page(_ => Millisecond);
+        await page.Run();
+        page.Session.SetMasterBack(-back);
+        await page.RunTo(120);
+        page.Session.Animation.ClockUnanswered = true;
+        page.Session.SetMasterBack(back);
+        var corrected = page.Frames.Count;
+        await page.RunTo(360);
+
+        foreach (var (before, after) in page.Frames.Zip(page.Frames.Skip(1)))
+        {
+            Assert.True(after.Time >= before.Time, $"the picture went back from tick {Ticks(before.Time)} to {Ticks(after.Time)}");
+            Assert.True(after.Belt.Value >= before.Belt.Value, $"the belt went back from tick {before.Belt.Value} to {after.Belt.Value}");
+            Assert.True(after.Belt.Value <= Ticks(after.Time) + Rounding, $"the belt at tick {after.Belt.Value} is ahead of its wheels at {Ticks(after.Time)}");
+        }
+        // Two seconds later the belt has followed its wheels, and is with them.
+        Assert.True(page.Frames[^1].Belt.Value > page.Frames[corrected].Belt.Value + 120, $"the belt stood at tick {page.Frames[^1].Belt.Value}");
+        Assert.InRange(page.Frames[^1].BeltLag, 0f, 2 + Rounding);
+    }
+
     /// <summary>Again and again late, by less than a run gives up.</summary>
     [Fact]
     public async Task ShortPausesAgainAndAgainStayCalmAndLoseNothing()

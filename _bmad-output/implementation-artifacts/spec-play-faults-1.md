@@ -312,6 +312,9 @@ The owner's rule: "We shouldn't stop the game due to slowness". It covers runs, 
 | 1.5 s between two frames: the slow line shows for a slow run and not for a run at full speed | `WorkshopSlowRunTests.TheSlowLineFollowsOnlyARunThatIsSeen` |
 | A page that answers the clock too late, draws seldom, or gets only every sixth read shows where the ball is in every frame that it draws | `WorkshopSlowRunTests.ASlowPageShowsWhereTheMachineIsInEveryFrameItDraws` |
 | Without the clock's answers, in the page, the Animation worker or both, and with a Commit 300 ms late, the hint fades in with every frame and SOLVED! appears; a clock set back 40 ms in a fade never takes it back | `AnimationWithoutAClockTests` |
+| Clock answers that are 2 to 400 ms ahead and are then corrected, without the Animation worker hearing of it, end nothing: the picture and the belt never go back, and the belt stays with its wheels | `WorkshopSlowRunTests.ABeltGoesOnWhenTheClockIsCorrectedBackAndItsWorkerIsNotTold` |
+| While the Animation worker stays 40 or 400 ms ahead of the page, the hint fades in with every frame | `AnimationWithoutAClockTests.TheHintFadesInWhileTheWorkerIsAheadOfThePage` |
+| The slow line has full, sharp letters on a phone and lies across neither the parts list, the main actions nor the status line | `PalettePlacementTests.TheSlowLineIsReadableCoversNothingAndGoesWithAPause` |
 | What is received bounds the master time; a late word takes nothing back, an exchange that disproves the bound does | `WorkshopClockDerivationTests.WhatIsReceivedBoundsTheMasterTimeUntilAnExchangeDisprovesIt` |
 | A new clock keeps the picture | `WorkshopObservationTests.RepeatedRunningEndpointCommitsItsNewClockEpochAndKeepsThePicture` |
 | Four times as many standing parts take four times the work of a tick and no more | `StandingMachineWorkTests.TheWorkOfStandingPartsGrowsWithTheirNumber` |
@@ -321,10 +324,11 @@ The owner's rule: "We shouldn't stop the game due to slowness". It covers runs, 
 1. The page drew bodies only while its clock exchange with Simulation was qualified and the time at which each pose was made could be mapped to its own clock. A slow page answers too late for that. It now needs neither. A worker stamps what it sends before the page receives it, so each stamp is a time that the run has reached. The page paces itself by the later of that time and the clock.
 2. Simulation sends a busy page only the newest read. The page drew a moment between two reads only when they were one tick apart, and otherwise nothing. It now shows the later of the two.
 
-Two faults of that repair were found in review and are closed:
+Three faults of that repair were found in review and are closed:
 
 1. Only the page went on without the clock. The Animation worker still waited for it, so lamps, belts, the hint and SOLVED! stood still when its own exchanges came back too late. Both now take the time from one rule, `IClockMapping.Reached`: the later of the mapped time and the own clock plus the best offset that anything received has proved. A control no longer waits for the clock (`AnimationDeferralCause.Recalibrating` and `AnimationServiceTurn` are deleted).
 2. Every installation replaced the best offset by its own, so a Commit that arrived late set the page back by that delay. The offset is now kept until an answered exchange disproves it. After such a correction neither the page nor the worker shows a moment again.
+3. After a correction a worker that is not answered goes on by its own clock, ahead of the page. The page refused its next belt sample as one from the future and retired the worker, so belts, blades, the hint and SOLVED! were gone until a reload. The page now keeps the sample until the tick that it shows is drawn. Declared parts, the hint and SOLVED! had no such refusal, but with a worker more than 50 ms ahead each of their samples was dropped as stale before its time came, so they stood still. What has arrived is now due at once.
 
 One existing test changed its setup, not its assertions: the bench `RunningWithHeldPoses` in `MechanicalLinkSchedulingTests` relied on a page that draws nothing without a clock. It now holds the poses itself.
 

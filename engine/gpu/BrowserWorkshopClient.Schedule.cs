@@ -252,6 +252,9 @@ public sealed partial class BrowserWorkshopClient
         if (_schedule is not { } active || (ui ? cadence.Value > active.Revision.Value
             : PrecedesCommit(active, cadence, sample.World, sample.Generation)))
             return;
+        // What has arrived is due. A worker ahead of the page's clock would else have each sample dropped as stale before its time came.
+        var reached = Clock.Reached(_transport.EventTime(_id.Value));
+        if (sample.AppliedAt.Value > reached.Value) sample = sample with { AppliedAt = reached };
         if (sample.Target == _core.UiCurves.Hint.AnimationTarget) ReceiveHintSample(sample, kind);
         else if (sample.Target == _core.UiCurves.Goal.AnimationTarget) ReceiveGoalSample(sample, kind, active);
         else ReceiveDeclaredSample(sample, kind, active);

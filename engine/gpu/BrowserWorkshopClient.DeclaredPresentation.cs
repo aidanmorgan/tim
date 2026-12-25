@@ -37,9 +37,9 @@ public sealed partial class BrowserWorkshopClient
         if (sample.World != active.World.WorldGeneration || sample.Generation != active.World.Epoch.Value ||
             !_mechanicalSamples.TryGetValue(sample.Geometry.Target, out var samples))
             throw new ArgumentException("Foreign geometry sample.");
-        // Only a qualified clock can tell that a sample comes from the future.
-        var early = Clock.TryMasterNow(_transport.EventTime(_id.Value), out var now) && sample.AppliedAt.Value > now.Upper;
-        if (early || sample.AppliedAt.Value < active.InstalledAt.Value ||
+        // A sample may lie ahead of the page's clock: after a correction the worker goes on by its own until it is answered. Such a sample
+        // waits, like every other, until the tick that it shows is drawn.
+        if (sample.AppliedAt.Value < active.InstalledAt.Value ||
             sample.Pulse.Value < active.FirstAnimation.Value ||
             _core.Scheduling.Deadline(active.Settings.AnimationRate, sample.Pulse).Value > sample.AppliedAt.Value ||
             sample.Geometry.Tick.Value < active.World.AnchorTick.Value ||
