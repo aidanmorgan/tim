@@ -86,6 +86,9 @@ Values below are authored linear/sRGB source colours before lighting and display
 
 **Two-state cues.** A cue that is only off or on goes from slate to gold: the Pool pocket's rim, the Counter and plain lamps. The Receiver keeps its own colours, given in its row below.
 
+<a id="text-and-states"></a>
+**Text and states.** Text on a panel, a button or a list has a contrast of at least 4.5 to 1 with its ground, also where the button or list is switched off: then it is in the secondary label ink with a thin edge in the panel border's colour. What only tells a state ("Rope cut") is text, not a switched-off button.
+
 <a id="connection-kinds"></a>
 ### Connection Kinds
 
