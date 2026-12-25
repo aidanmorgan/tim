@@ -120,7 +120,7 @@ public sealed class SleepingPageTests
     }
 
     /// <summary>A Weight on a rope whose machine runs, and a page that draws it a little behind the newest tick.</summary>
-    private static async Task<WorkshopActivationAnimationTests.NativeClient> Drawn()
+    internal static async Task<WorkshopActivationAnimationTests.NativeClient> Drawn()
     {
         var transport = new WorkshopActivationAnimationTests.NativeClient();
         var anchor = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("rope_anchor"), new(1), 0f, 6f, -.18f, 0f, 0f, 0f, 1f);
