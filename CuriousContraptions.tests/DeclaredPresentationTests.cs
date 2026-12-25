@@ -451,7 +451,7 @@ public sealed class DeclaredPresentationTests(NativeSceneFixture godot)
         var installed = harness.Presentation!;
         var scene = harness.Simulation.Scene;
         var hidden = new WorkshopDeclaredPresentation(new AnimationServices(), scene, harness.Latest);
-        var target = WorkshopDeclaredPresentation.Targets(scene).Single(t => t.Owner == clock.Id && t.Binding == 1).Target;
+        var target = scene.Presentation.Single(t => t.Owner == clock.Id && t.Binding == 1).Target;
         hidden.SetVisible(target, AnimationProperty.ColourRed, false);
         installed.SetVisible(target, AnimationProperty.ColourRed, false);
         await harness.Advance(15);
@@ -615,7 +615,7 @@ public sealed class DeclaredPresentationTests(NativeSceneFixture godot)
         Assert.Equal(85f / 255f, Scalar(consumed.Advance(AnimationTestTime.Seconds(start + .6)), clock.Id, 1));
 
         var hidden = new WorkshopDeclaredPresentation(new AnimationServices(), scene, endpoint);
-        var target = WorkshopDeclaredPresentation.Targets(scene).Single(t => t.Owner == clock.Id && t.Binding == 1).Target;
+        var target = scene.Presentation.Single(t => t.Owner == clock.Id && t.Binding == 1).Target;
         hidden.SetVisible(target, AnimationProperty.ColourRed, false);
         hidden.AcceptEvents(delivery, harness.Schedule.World);
         hidden.ValidateRebind(scene, rebound);

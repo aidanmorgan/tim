@@ -11,7 +11,7 @@ public sealed class InternalFeatureTests
     private const float Extent = .5f, Radius = .1f;
 
     /// <summary>What stands beside the solid whose edge the ball touches.</summary>
-    public enum Beside { Nothing, FlushSolid, SolidBehindAGap, FlushSolidOfAMovingBody }
+    public enum Beside { Nothing, FlushSolid, FlushSolidNoNearer, SolidBehindAGap, FlushSolidOfAMovingBody }
 
     private static SimBody Body(int slot, RigidMotionKind motion) => new()
     {
@@ -42,11 +42,14 @@ public sealed class InternalFeatureTests
     }
 
     [Theory]
-    [InlineData(Beside.Nothing, true)]
-    [InlineData(Beside.FlushSolid, false)]
-    [InlineData(Beside.SolidBehindAGap, true)]
-    [InlineData(Beside.FlushSolidOfAMovingBody, true)]
-    public void AContactAtAnEdgeStaysUnlessANearerNeighbourMakesTheEdgeInternal(Beside beside, bool stays)
+    [InlineData(Beside.Nothing, false, true)]
+    [InlineData(Beside.FlushSolid, false, false)]
+    [InlineData(Beside.FlushSolid, true, false)]
+    [InlineData(Beside.FlushSolidNoNearer, false, true)]
+    [InlineData(Beside.SolidBehindAGap, false, true)]
+    [InlineData(Beside.SolidBehindAGap, true, true)]
+    [InlineData(Beside.FlushSolidOfAMovingBody, false, true)]
+    public void AContactAtAnEdgeStaysUnlessANearerNeighbourMakesTheEdgeInternal(Beside beside, bool surfaceFirst, bool stays)
     {
         // The ball's lowest point is 2 cm to the left of the solid's edge at x = 0, on what stands beside it.
         var ballBody = Body(0, RigidMotionKind.Dynamic);
@@ -56,14 +59,18 @@ public sealed class InternalFeatureTests
         var solid = Box(1, Body(1, RigidMotionKind.Static), Extent);
         var edge = new Vector3(0, Extent, 0);
         var toBall = new Vector3(ballBody.Px, ballBody.Py, 0) - edge;
-        var manifolds = new List<ContactManifold> { Touch(ball, solid, edge, Vector3.Normalize(toBall), toBall.Length() - Radius) };
+        var edgeGap = toBall.Length() - Radius;
+        // A pair may name the surface first or the ball first; its normal points from the second to the first.
+        ContactManifold Rest(SimCollider surface, Vector3 at, Vector3 normal, float gap) =>
+            surfaceFirst ? Touch(surface, ball, at, -normal, gap) : Touch(ball, surface, at, normal, gap);
+        var manifolds = new List<ContactManifold> { Rest(solid, edge, Vector3.Normalize(toBall), edgeGap) };
         if (beside != Beside.Nothing)
         {
             // 5 mm is five times the distance at which two surfaces still count as joined.
             var apart = beside == Beside.SolidBehindAGap ? .005f : 0f;
             var motion = beside == Beside.FlushSolidOfAMovingBody ? RigidMotionKind.Dynamic : RigidMotionKind.Static;
             var neighbour = Box(2, Body(2, motion), -Extent - apart);
-            manifolds.Add(Touch(ball, neighbour, new(ballBody.Px, Extent, 0), Vector3.UnitY, 0f));
+            manifolds.Add(Rest(neighbour, new(ballBody.Px, Extent, 0), Vector3.UnitY, beside == Beside.FlushSolidNoNearer ? edgeGap : 0f));
         }
         var expected = manifolds.Count - (stays ? 0 : 1);
         var edgeContact = manifolds[0].Points[0];

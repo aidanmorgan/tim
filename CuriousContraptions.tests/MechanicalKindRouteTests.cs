@@ -306,7 +306,7 @@ public sealed class MechanicalKindRouteTests
         };
         var byDeclaration = parts.Where(part => targets.Contains(part.Id, instances.Identities.BodyClasses(part.Id)))
             .Select(part => part.Id.Value).ToArray();
-        var byWorld = parts.Where(part => PhysicsGpuAbi.MatchesTarget(world, layout,(uint)targets.Kind, argument,
+        var byWorld = parts.Where(part => PhysicsGpuAbi.MatchesTarget(world, layout, (uint)targets.Kind, argument,
             (uint)scene.Layout.GetBodySlot(part.Id))).Select(part => part.Id.Value).ToArray();
         Assert.Equal(byDeclaration, byWorld);
         return byDeclaration;

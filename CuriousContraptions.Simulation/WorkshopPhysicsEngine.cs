@@ -196,7 +196,7 @@ internal sealed partial class WorkshopPhysicsEngine
         Span<float> loadMass = Scratch(ref _loadMass, loadRows);
         for (var row = 0; row < loadRows; row++)
         {
-            loadDeclarations[row] = PhysicsGpuAbi.ReadContactLoadDeclaration(span, row);
+            loadDeclarations[row] = PhysicsGpuAbi.ReadContactLoadDeclaration(span, layout, row);
             loadFrames[row] = (int)BinaryPrimitives.ReadUInt32LittleEndian(span.Slice(
                 layout.ContactLoadOffset(row) + PhysicsGpuAbi.ContactLoadFrameOffset, 4));
             loadMass[row] = 0f;
@@ -268,13 +268,13 @@ internal sealed partial class WorkshopPhysicsEngine
             var route = default(RopeRouteId);
             for (var i = 0; i < layout.TensileSpans; i++)
             {
-                var declared = PhysicsGpuAbi.ReadTensileSpan(span, i);
+                var declared = PhysicsGpuAbi.ReadTensileSpan(span, layout, i);
                 if (declared.Id == cut) route = declared.Route;
             }
             if (route.Value == 0) throw new ArgumentException("Unknown cut span.");
             for (var i = 0; i < layout.TensileSpans; i++)
             {
-                if (PhysicsGpuAbi.ReadTensileSpan(span, i).Route != route) continue;
+                if (PhysicsGpuAbi.ReadTensileSpan(span, layout, i).Route != route) continue;
                 var offset = layout.TensileSpanOffset(i);
                 BinaryPrimitives.WriteUInt32LittleEndian(span[(offset + PhysicsGpuAbi.TensileIntegrityOffset)..], (uint)RopeIntegrity.Cut);
                 BinaryPrimitives.WriteUInt64LittleEndian(span[(offset + PhysicsGpuAbi.TensileCutSpanOffset)..], cut.Value);
@@ -454,7 +454,7 @@ internal sealed partial class WorkshopPhysicsEngine
         foreach (var prior in routeSpans.Values) prior.Clear();
         for (var index = 0; index < layout.TensileSpans; index++)
         {
-            var declared = PhysicsGpuAbi.ReadTensileSpan(span, index);
+            var declared = PhysicsGpuAbi.ReadTensileSpan(span, layout, index);
             var offset = layout.TensileSpanOffset(index);
             if (!routeSpans.TryGetValue(declared.Route, out var list))
                 routeSpans.Add(declared.Route, list = new(4));

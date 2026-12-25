@@ -381,8 +381,9 @@ public static partial class Program
         }
         if (control.Target.Value >= Core.Presentation.TargetBase)
         {
+            // Run, Pause and the like keep the world and its presentation, so a change sent just before one of them still holds.
             if (control.Kind != AnimationControlKind.Visibility || control.World != schedule.World.WorldGeneration ||
-                control.Generation != schedule.World.Epoch.Value || _declared is null)
+                control.Generation > schedule.World.Epoch.Value || _declared is null)
                 throw new ArgumentException("Foreign declared visibility control.");
             _declared.SetVisible(control.Target, control.Property, control.Visible);
             _commandSequence = control.Sequence;

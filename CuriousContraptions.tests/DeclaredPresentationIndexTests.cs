@@ -101,6 +101,76 @@ public sealed class DeclaredPresentationIndexTests
             session.InstalledScene.Presentation.Single(track => track.Target == control.Target).Owner));
     }
 
+    private static async Task Apply(WorkshopActivationAnimationTests.NativeClient session, WorkshopCommandKind command) =>
+        Assert.Equal(WorkshopCommandOutcome.Applied, (await session.Client.Execute(command)).Response.Result.Outcome);
+
+    /// <summary>The page shows or hides the part, and the real worker answers what the page sends for it, if anything.</summary>
+    private static void ShowAndAnswer(WorkshopActivationAnimationTests.NativeClient session, bool shown)
+    {
+        var before = session.Controls.Count;
+        session.Client.SetDeclaredVisible(First, shown);
+        if (session.Controls.Count > before) Assert.Equal(AnimationOutputKind.Acknowledgement, session.AnswerFromAnimationWorker());
+    }
+
+    /// <summary>Whether the page draws a value that the real worker has sent for the part within its next pulses.</summary>
+    private static bool WorkerAnimates(WorkshopActivationAnimationTests.NativeClient session)
+    {
+        const int pulses = 5;
+        const long betweenPulses = 20_000_000;
+        var drawn = false;
+        for (var pulse = 0; pulse < pulses; pulse++)
+        {
+            session.AdvanceWorkerClock(betweenPulses);
+            session.AdvanceBrowserClockTo(session.WorkerNow());
+            session.ServiceAnimation();
+            session.FrameNow(out _);
+            drawn |= session.Client.TryDeclaredFrame(default, First, out _);
+        }
+        return drawn;
+    }
+
+    /// <summary>Failure: the page takes the worker to show every part after each installation, but Run and Pause keep the worker's
+    /// presentation → a part shown again before the next frame is never told → it stands still.</summary>
+    [Theory]
+    [InlineData(WorkshopCommandKind.Run, false)]
+    [InlineData(WorkshopCommandKind.Run, true)]
+    [InlineData(WorkshopCommandKind.Pause, false)]
+    [InlineData(WorkshopCommandKind.Pause, true)]
+    [InlineData(WorkshopCommandKind.Reset, false)]
+    [InlineData(WorkshopCommandKind.Reset, true)]
+    public async Task APartHiddenBeforeACommandMovesAgainWhenItIsShownAfterIt(WorkshopCommandKind command, bool frameBetween)
+    {
+        using var session = await Bench(1);
+        session.QualifyAnimationClock();
+        if (command != WorkshopCommandKind.Run) await Apply(session, WorkshopCommandKind.Run);
+        ShowAndAnswer(session, shown: false);
+        await Apply(session, command);
+        if (frameBetween)
+        {
+            ShowAndAnswer(session, shown: false);
+            session.FrameNow(out _);
+        }
+        ShowAndAnswer(session, shown: true);
+        Assert.True(WorkerAnimates(session));
+    }
+
+    /// <summary>Failure: the worker takes a change from just before the command for a foreign one → it stops every animation.</summary>
+    [Theory]
+    [InlineData(WorkshopCommandKind.Run, AnimationOutputKind.Acknowledgement)]
+    [InlineData(WorkshopCommandKind.Pause, AnimationOutputKind.Acknowledgement)]
+    [InlineData(WorkshopCommandKind.Reset, AnimationOutputKind.Rejected)]
+    public async Task AChangeThatReachesTheWorkerAfterACommandLeavesThePartRight(WorkshopCommandKind command, AnimationOutputKind answer)
+    {
+        using var session = await Bench(1);
+        session.QualifyAnimationClock();
+        if (command != WorkshopCommandKind.Run) await Apply(session, WorkshopCommandKind.Run);
+        session.Client.SetDeclaredVisible(First, false);
+        await Apply(session, command);
+        Assert.Equal(answer, session.AnswerFromAnimationWorker());
+        ShowAndAnswer(session, shown: true);
+        Assert.True(WorkerAnimates(session));
+    }
+
     [Fact]
     public async Task EachInstalledMachineDrawsItsOwnPartsAndNoEarlierOnes()
     {

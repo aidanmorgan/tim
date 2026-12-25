@@ -207,9 +207,8 @@ public sealed partial class BrowserWorkshopClient
     }
     private void ReconcileAnimationSchedule(WorkshopSchedule schedule)
     {
-        _declared.ForgetTold();
-        if (_schedule?.World.WorldGeneration != schedule.World.WorldGeneration) RetireGoalFeedback();
-        if (_schedule?.Revision != schedule.Revision) { _declaredSamples.Clear(); _hintOrdinal = _goalOrdinal = 0; }
+        if (_schedule?.World.WorldGeneration != schedule.World.WorldGeneration) { _declared.BeginWorld(); RetireGoalFeedback(); }
+        if (_schedule?.Revision != schedule.Revision) { _declared.ClearWaiting(); _hintOrdinal = _goalOrdinal = 0; }
     }
     /// <summary>Whether a world's Animation output names an installation whose Commit has not reached the browser yet. Each worker installs
     /// on its own, so the Animation worker can publish for the next world first. That output is not drawn, because its scene is not

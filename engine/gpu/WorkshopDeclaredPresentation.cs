@@ -203,14 +203,6 @@ public sealed class WorkshopDeclaredPresentation : IWorkshopDeclaredPresentation
         }
     }
 
-    public static IReadOnlyList<(AnimationTargetId Target, GpuBodyId Owner, int Binding)> Targets(ICompiledScene construction)
-    {
-        var result = new List<(AnimationTargetId, GpuBodyId, int)>(16);
-        foreach (var binding in construction.Presentation)
-            result.Add((binding.Target, binding.Owner, binding.Binding));
-        return result;
-    }
-
     /// <summary>The world-clock timestamp of a record's physical instant: its ordinal and phase on the 480 Hz physical clock.
     /// It is the existing <see cref="AnimationImpulseTiming.EventTime"/> clock, so a cue starts at the event, never the tick boundary.</summary>
     public static PhysicalTime EventTime(SimulationEventRecord record) => new(record.Ordinal, record.Phase);

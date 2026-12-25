@@ -26,7 +26,7 @@ public static partial class PhysicsGpuAbi
             var jointIndex = R32(collider, ColliderExtrusionJointOffset);
             if (jointIndex != 0)
             {
-                var joint = ReadPrismatic(world, checked((int)jointIndex - 1));
+                var joint = ReadPrismatic(world, layout, checked((int)jointIndex - 1));
                 var jointRow = world.Slice(layout.PrismaticOffset((int)jointIndex - 1), PrismaticBytes);
                 var support = PresentationFrame(world.Slice(layout.BodyOffset((int)R32(jointRow, PrismaticBodyAOffset)), BodyBytes));
                 rotation = Quaternion.Multiply(support.Rotation, joint.FrameA.Rotation);

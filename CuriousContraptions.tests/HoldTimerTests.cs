@@ -506,7 +506,7 @@ public sealed class HoldTimerPresentationTests(NativeSceneFixture godot)
 
             var time=first.Capture!.Value.Time.Value/1_000_000_000d+.11;
 
-            var target=WorkshopDeclaredPresentation.Targets(CompiledSceneFixture.Compile(construction)).First(row=>row.Owner.Value==3).Target;
+            var target=CompiledSceneFixture.Compile(construction).Presentation.First(row=>row.Owner.Value==3).Target;
             evaluator.SetVisible(target,AnimationProperty.UniformScale,false);
             evaluator.Accept(Response(expired,5));
             Assert.DoesNotContain(evaluator.Advance(AnimationTestTime.Seconds(time+.2)),sample=>sample.Owner.Value==3);

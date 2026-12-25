@@ -68,37 +68,7 @@ public sealed partial class BrowserWorkshopClient
         return _mechanicalFrame;
     }
 
-    /// <summary>One animation channel's samples in the order of their times. The one that is due stays shown until the next one is due,
-    /// so a channel moves with every frame wherever the frames fall between the worker's pulses, and however far the page's clock is off
-    /// within its mapping.</summary>
-    private sealed class ChannelSamples
-    {
-        private readonly List<WorkshopAnimationSample> _samples = new(4);
-        public WorkshopAnimationSample? Newest => _samples.Count > 0 ? _samples[^1] : null;
-        public void Clear() => _samples.Clear();
-
-        /// <summary>While no frame comes, samples wait no longer than the poses' own stale limit. That bounds the queue: one sample that
-        /// is due, and those of the 50 ms before the newest.</summary>
-        public void Add(WorkshopAnimationSample sample)
-        {
-            _samples.Add(sample);
-            while (_samples.Count > 1 && _samples[1].AppliedAt.Value <= sample.AppliedAt.Value - WorkshopPoseHistory.StaleNanoseconds) _samples.RemoveAt(0);
-        }
-
-        /// <summary>The newest sample whose time the frame has reached.</summary>
-        public bool TryDue(MasterTimeNanoseconds frame, out WorkshopAnimationSample sample)
-        {
-            while (_samples.Count > 1 && _samples[1].AppliedAt.Value <= frame.Value) _samples.RemoveAt(0);
-            sample = _samples.Count > 0 ? _samples[0] : default;
-            return _samples.Count > 0 && sample.AppliedAt.Value <= frame.Value;
-        }
-
-        /// <summary>The due sample is applied and not needed again.</summary>
-        public void RemoveDue() => _samples.RemoveAt(0);
-    }
-
     private readonly DeclaredPresentationIndex _declared = new();
-    private readonly Dictionary<AnimationTargetId, ChannelSamples> _declaredSamples = new(16);
     private readonly List<DeclaredPresentationSample> _declaredFrame = new(16);
 
     /// <summary>The animated values that this client has looked at, for the test that bounds a frame's work.</summary>
@@ -109,7 +79,7 @@ public sealed partial class BrowserWorkshopClient
         ObjectDisposedException.ThrowIf(_disposed, this); ThrowIfTransportFailed();
         _declared.Show(owner, visible);
         if (!visible)
-            foreach (var target in _declared.Of(owner)) _declaredSamples.Remove(target.Id);
+            foreach (var value in _declared.Of(owner)) value.Waiting.Clear();
         PumpDeclaredVisibility();
     }
 
@@ -123,10 +93,12 @@ public sealed partial class BrowserWorkshopClient
         _declared.Tell(target.Owner, visible);
     }
 
-    /// <summary>The worker refused the change, so it still shows the part as its installation did.</summary>
+    /// <summary>The worker refused the change, so it still holds the opposite: a change is sent only when the two differ. A refusal of a
+    /// change for an earlier world or cadence says nothing about the present ones, which began anew.</summary>
     private void RetryDeclaredVisibility(WorkshopAnimationControl command)
     {
-        if (_declared.TryTarget(command.Target, out var target)) _declared.Tell(target.Owner, shown: true);
+        if (_schedule is { } active && command.World == active.World.WorldGeneration && _animationPendingCadence == active.Revision &&
+            _declared.TryValue(command.Target, out var value)) _declared.Tell(value.Target.Owner, !command.Visible);
     }
 
     private SimulationEpoch _firstSamplesEpoch;
@@ -155,7 +127,6 @@ public sealed partial class BrowserWorkshopClient
 
     private void InstallDeclaredTargets(ICompiledScene construction)
     {
-        _declaredSamples.Clear();
         _declared.Install(construction.Presentation.Select(track => new DeclaredTarget(track.Target, track.Owner, track.Binding,
             _core.Presentation.PropertyFor(track.Declaration.Property), PresentationDriverRules.InitialValue(track.Declaration))));
     }
@@ -164,12 +135,12 @@ public sealed partial class BrowserWorkshopClient
     {
         if (sample.World.Value < active.World.WorldGeneration.Value || sample.Generation < active.World.Epoch.Value) return;
         if (sample.World != active.World.WorldGeneration ||
-            sample.Generation != active.World.Epoch.Value || !_declared.TryTarget(sample.Target, out var target))
+            sample.Generation != active.World.Epoch.Value || !_declared.TryValue(sample.Target, out var value))
             throw new ArgumentException("Foreign declared presentation sample.");
-        if (sample.Property != target.Property) throw new ArgumentException("Declared presentation property changed.");
+        if (sample.Property != value.Target.Property) throw new ArgumentException("Declared presentation property changed.");
         if (kind == AnimationOutputKind.Acknowledgement) return;
         if (kind != AnimationOutputKind.Sample) throw new ArgumentException("Unsupported declared output.");
-        if (!_declaredSamples.TryGetValue(sample.Target, out var samples)) _declaredSamples.Add(sample.Target, samples = new());
+        var samples = value.Waiting;
         if (samples.Newest is { } previous)
         {
             if (previous.Generation != sample.Generation) samples.Clear();
@@ -184,11 +155,11 @@ public sealed partial class BrowserWorkshopClient
         ObjectDisposedException.ThrowIf(_disposed, this); ThrowIfTransportFailed();
         _declaredFrame.Clear(); samples = _declaredFrame;
         if (!_frameAdmitted || _schedule is not { } active || !_declared.IsShown(owner)) return false;
-        foreach (var target in _declared.Of(owner))
+        foreach (var value in _declared.Of(owner))
         {
-            if (!_declaredSamples.TryGetValue(target.Id, out var waiting) || !waiting.TryDue(_frameMaster, out var sample) ||
+            if (!value.Waiting.TryDue(_frameMaster, out var sample) ||
                 sample.World != active.World.WorldGeneration || sample.Generation != active.World.Epoch.Value) continue;
-            _declaredFrame.Add(new(target.Id, owner, target.Binding, _core.Codecs.Animation.Value(sample.Property, sample.Value)));
+            _declaredFrame.Add(new(value.Target.Id, owner, value.Target.Binding, _core.Codecs.Animation.Value(sample.Property, sample.Value)));
         }
         return _declaredFrame.Count > 0;
     }

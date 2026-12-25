@@ -49,9 +49,8 @@ public static partial class PhysicsGpuAbi
         }
     }
 
-    public static ChamberRegionDeclaration ReadChamberDeclaration(ReadOnlySpan<byte> data, int index)
+    public static ChamberRegionDeclaration ReadChamberDeclaration(ReadOnlySpan<byte> data, PhysicsWorldLayout layout, int index)
     {
-        var layout = Layout(data);
         var row = data.Slice(layout.ChamberRegionOffset(index), ChamberRegionBytes);
         var frame = ChamberBody(data, layout, R32(row, ChamberFrameOffset), false);
         var colliderSlot = R32(row, ChamberColliderOffset);
@@ -77,9 +76,8 @@ public static partial class PhysicsGpuAbi
         return declaration;
     }
 
-    public static FiniteWorkActuatorDeclaration ReadFiniteWorkActuatorDeclaration(ReadOnlySpan<byte> data, int index)
+    public static FiniteWorkActuatorDeclaration ReadFiniteWorkActuatorDeclaration(ReadOnlySpan<byte> data, PhysicsWorldLayout layout, int index)
     {
-        var layout = Layout(data);
         var row = data.Slice(layout.FiniteWorkActuatorOffset(index), FiniteWorkActuatorBytes);
         var store = R32(row, ActuatorStoreOffset); var region = R32(row, ActuatorRegionOffset);
         if (store >= layout.EnergyStores || region >= layout.ChamberRegions) throw new ArgumentException("Invalid actuator reference.");
@@ -98,7 +96,7 @@ public static partial class PhysicsGpuAbi
         ulong previous = 0;
         for (var i = 0; i < result.Length; i++)
         {
-            var declaration = ReadChamberDeclaration(data, i);
+            var declaration = ReadChamberDeclaration(data, layout, i);
             var row = data.Slice(layout.ChamberRegionOffset(i), ChamberRegionBytes);
             if (declaration.Id.Value <= previous || !AllZero(row[ChamberPaddingOffset..]))
                 throw new ArgumentException("Invalid chamber order or padding.");
@@ -120,7 +118,7 @@ public static partial class PhysicsGpuAbi
         ulong previous = 0;
         for (var i = 0; i < result.Length; i++)
         {
-            var declaration = ReadFiniteWorkActuatorDeclaration(data, i);
+            var declaration = ReadFiniteWorkActuatorDeclaration(data, layout, i);
             var row = data.Slice(layout.FiniteWorkActuatorOffset(i), FiniteWorkActuatorBytes);
             var request = R32(row, ActuatorResultOffset);
             var clearance = R32(row, ActuatorClearanceOffset);

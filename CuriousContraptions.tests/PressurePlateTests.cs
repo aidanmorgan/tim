@@ -297,7 +297,7 @@ public sealed class PressurePlateTests(NativeSceneFixture godot)
         var plate = PlacedParts.Plate(new(2), 0, 0, 0, .3f);
         var scene = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, new WorkshopConstruction(new(1), WorkshopCadenceSettings.Default(), new([plate])), new(1, 1));
         var world = PhysicsGpuAbi.Admission(scene, new(1), new(SimulationCadence.Hz120, PhysicalStepProfile.Canonical480Hz, new(1)));
-        Assert.Equal(1, PhysicsGpuAbi.ReadContactLoadCount(world));
+        Assert.Equal(1, PhysicsGpuAbi.Layout(world).ContactLoads);
         var declaration = PhysicsGpuAbi.ReadContactLoadDeclaration(world, 0);
         Assert.Equal(scene.ContactLoadSensors[0].SupportingColliders.ToArray(), declaration.SupportingColliders.ToArray());
         Assert.Equal(scene.ContactLoadSensors[0] with { SupportingColliders = declaration.SupportingColliders }, declaration);
