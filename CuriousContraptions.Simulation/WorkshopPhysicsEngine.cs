@@ -49,6 +49,7 @@ internal sealed partial class WorkshopPhysicsEngine
     private SimCollider _probeCollider = new();
     private readonly List<ContactPoint> _probeContacts = new(4);
     private List<ContactManifold> _manifolds = new(16);
+    private readonly ManifoldNeighbours _manifoldNeighbours = new();
     private List<int> _storeIndices = new(4);
     // Story 9R.5b: per-tick working rows sized from the world's own populations, grown only when a world needs more (per Run).
     private ContactLoadSensorDeclaration[] _loadDeclarations = new ContactLoadSensorDeclaration[4];
@@ -211,7 +212,7 @@ internal sealed partial class WorkshopPhysicsEngine
             BinaryPrimitives.WriteSingleLittleEndian(record[PhysicsGpuAbi.ContactLoadMassOffset..], loadMass[row]);
         }
 
-        EvaluateChambers(span, in layout);
+        EvaluateChambers(span, layout);
         EvaluateClearances(span, layout);
         CommitResidence(span, committedInteractions, captureStates);
         var passages = CommitPassage(committedInteractions);
@@ -730,7 +731,7 @@ internal sealed partial class WorkshopPhysicsEngine
                 transmission.Retention?.BeginSubstep();
             }
             SampleDepartures(span, layout, dt);
-            EvaluateChambers(span, in layout);
+            EvaluateChambers(span, layout);
             CloseWorkWindow();
             OpenWorkWindow();
             AdvanceRowSubstep(span);
@@ -870,7 +871,7 @@ internal sealed partial class WorkshopPhysicsEngine
         }
         RowDiagnostics.RecordSurfaceSearch(HollowContactQuery.SearchDistances - searched);
 
-        WorkshopCollisionKernels.RemoveInternalFeatures(_manifolds, _contacts);
+        WorkshopCollisionKernels.RemoveInternalFeatures(_manifolds, _contacts, _manifoldNeighbours);
         WorkshopCollisionKernels.GroupRigidSupports(_manifolds, _contacts, _manifoldPool);
     }
 

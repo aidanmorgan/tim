@@ -135,8 +135,7 @@ public sealed class PhysicsSceneDeclaration : IPhysicsSceneDeclaration
     ICompiledSupplyGraph IPhysicsSceneDeclaration.SupplyGraph => SupplyGraph;
     IElectricalSupplyPlan IPhysicsSceneDeclaration.Electrical => Electrical;
     ICompiledMemoryLayout IPhysicsSceneDeclaration.Layout => Layout;
-    IPhysicsWorldLayout IPhysicsSceneDeclaration.World => _worldView;
-    private readonly IPhysicsWorldLayout _worldView;
+    IPhysicsWorldLayout IPhysicsSceneDeclaration.World => World;
 
     private static void ValidateExtrusions(ReadOnlySpan<ColliderDeclaration> colliders, ReadOnlySpan<PrismaticConstraintDeclaration> prismatics)
     {
@@ -296,7 +295,7 @@ public sealed class PhysicsSceneDeclaration : IPhysicsSceneDeclaration
         Array.Sort(_triggers, (a, b) => a.Id.Value.CompareTo(b.Id.Value));
         Array.Sort(_contactWorks, (a, b) => a.Id.Value.CompareTo(b.Id.Value));
         _targetClassSets = CollectTargetClassSets(targetClassCount);
-        World = new(_bodies.Length, _colliders.Length, _materials.Length, _sensors.Length, dynamicCount, _guides.Length,
+        World = new(new PhysicsWorldCounts(_bodies.Length, _colliders.Length, _materials.Length, _sensors.Length, dynamicCount, _guides.Length,
             _triggers.Length, _contactWorks.Length, _orientationSensors.Length, Electrical.Sources.Length,
             Electrical.Bindings.Length, _prismatics.Length, _contactLoadSensors.Length, _tensileSpans.Length, _revolutes.Length,
             _compliantSurfaces.Length, _transmissions.Length, _energyStores.Length, _chamberRegions.Length, _finiteWorkActuators.Length, _gasStores.Length, _gasShapes.Length, _inventoryMasses.Length, _ambientLoads.Length, _integrityObservers.Length,
@@ -305,13 +304,11 @@ public sealed class PhysicsSceneDeclaration : IPhysicsSceneDeclaration
             checked(_airflowSources.Sum(source => source.InternalOccluders.Length) + _rotaryAirflowCaptures.Sum(c => c.InternalOccluders.Length)),
             _rotaryAirflowCaptures.Length, _coordinateTravelObservers.Length,
             checked(_integrityObservers.Sum(observer => observer.Colliders.Length) + _contactTouches.Sum(touch => touch.Colliders.Length)),
-            _contactTouches.Length, _passageSensors.Length, Electrical.StandingDraws.Length, targetClassCount, _targetClassSets.Length);
+            _contactTouches.Length, _passageSensors.Length, Electrical.StandingDraws.Length, targetClassCount, _targetClassSets.Length));
         ValidateShaftSources(Electrical.Sources, _revolutes, new PackageBodyMembership(this));
         InitialOverlapAdmission.Validate(bodies, colliders, revolutes, prismatics);
         AirflowSceneValidation.Validate(this, nextIdentity, ids);
         CoordinateTravelSceneValidation.Validate(this, nextIdentity, ids);
-        _worldView = World;
-        _ = World.ByteLength;
         Layout = CompiledMemoryLayout.Build(World, _bodies, _colliders, _materials, _sensors, _guides, _triggers, _contactWorks, _orientationSensors, Electrical.Sources, _prismatics, _revolutes, _compliantSurfaces, _transmissions, _energyStores, _chamberRegions, _finiteWorkActuators, _gasStores, _integrityObservers);
     }
 

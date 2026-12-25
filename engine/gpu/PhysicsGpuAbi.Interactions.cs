@@ -61,18 +61,18 @@ public static partial class PhysicsGpuAbi
     /// <summary>Decodes raw target policy and checks membership in the supplied world's body table. Membership is dynamic bodies
     /// only, so a policy naming a static body matches nothing; whether a family admits such a policy is its declaration's rule. The
     /// kind's row is looked up once and read by the argument shape and membership checks.</summary>
-    public static bool MatchesTarget(ReadOnlySpan<byte> data, in PhysicsWorldLayout layout, uint rawKind, uint argument, uint body)
+    public static bool MatchesTarget(ReadOnlySpan<byte> data, PhysicsWorldLayout layout, uint rawKind, uint argument, uint body)
     {
         if (data.Length < HeaderBytes || (uint)layout.Bodies != R32(data, HeaderBodyCountOffset) ||
             (uint)layout.Bodies > (uint)((data.Length - HeaderBytes) / BodyBytes))
             throw new ArgumentException("Target layout does not match the world's body table.");
         if (!TryDecodeTarget(rawKind, out _, out var route) || !HasTargetArgumentShape(data, (uint)layout.Bodies, route, argument))
             throw new ArgumentException("Target policy does not name admitted bodies.");
-        return ReadTargetMembership(data, in layout, route, argument, body).Matches;
+        return ReadTargetMembership(data, layout,route, argument, body).Matches;
     }
 
     private static (bool SlotAdmitted, bool Matches, GpuBodyId Id) ReadTargetMembership(
-        ReadOnlySpan<byte> data, in PhysicsWorldLayout layout, BodyTargetRoute route, uint argument, uint body)
+        ReadOnlySpan<byte> data, PhysicsWorldLayout layout, BodyTargetRoute route, uint argument, uint body)
     {
         if (body >= layout.Bodies || BodyMotion(data, body) != RigidMotionKind.Dynamic) return (false, false, default);
         var slotAdmitted = !route.Named || body == argument;
@@ -161,7 +161,7 @@ public static partial class PhysicsGpuAbi
                 if(R64(data,layout.BodyOffset(i))==pair.Key.Target.Value) body=i;
             if(sensor<0 || body<0) throw new ArgumentException("Capture pair has a foreign policy or target.");
             var offset=layout.SensorOffset(sensor);
-            if(!MatchesTarget(data, in layout, R32(data,offset+SensorTargetKindOffset),
+            if(!MatchesTarget(data, layout,R32(data,offset+SensorTargetKindOffset),
                 R32(data,offset+SensorTargetOffset),(uint)body))
                 throw new ArgumentException("Capture target does not belong to its policy.");
             pair.Value.Residence.Validate(R32(data,HeaderSourceOrdinalOffset));

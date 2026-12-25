@@ -18,9 +18,16 @@ internal sealed partial class WorkshopPhysicsEngine
     /// whether the row's collider is the contact's A side.</summary>
     private readonly record struct RowHit(ContactRowKind Kind, int Row, int Contact, bool OwnerIsA);
 
+    private readonly struct RowHitOrder : IComparer<RowHit>
+    {
+        public int Compare(RowHit x, RowHit y) => x.Kind != y.Kind ? (int)x.Kind - (int)y.Kind
+            : x.Row != y.Row ? x.Row.CompareTo(y.Row) : x.Contact.CompareTo(y.Contact);
+    }
+
     private const int ContactRowKinds = (int)ContactRowKind.Touch + 1;
     private readonly ContactRowIndex _contactRowIndex = new();
     private readonly List<RowHit> _rowHits = new(64);
+    private RowHit[] _rowHitSpare = [];
     private readonly int[] _hitStart = new int[ContactRowKinds + 1];
     private ContactRowTarget[] _triggerTargets = new ContactRowTarget[4];
     private ContactRowTarget[] _touchTargets = new ContactRowTarget[4];
@@ -107,7 +114,7 @@ internal sealed partial class WorkshopPhysicsEngine
             }
         }
         var hits = CollectionsMarshal.AsSpan(_rowHits);
-        hits.Sort(static (x, y) => x.Kind != y.Kind ? x.Kind.CompareTo(y.Kind) : x.Row != y.Row ? x.Row.CompareTo(y.Row) : x.Contact.CompareTo(y.Contact));
+        Ordering.Sort(hits, ref _rowHitSpare, default(RowHitOrder));
         Array.Clear(_hitStart);
         foreach (var hit in hits) _hitStart[(int)hit.Kind + 1]++;
         for (var k = 0; k < ContactRowKinds; k++) _hitStart[k + 1] += _hitStart[k];

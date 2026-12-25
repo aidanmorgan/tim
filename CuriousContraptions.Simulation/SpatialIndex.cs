@@ -49,6 +49,10 @@ internal sealed class SpatialIndex(SolverDiagnostics diagnostics)
     private readonly List<int> _leaves = new(32);
     private readonly HashSet<(int, int)> _jointed = [];
     private readonly List<int> _hits = new(32);
+    private int[] _hitSpare = [];
+    /// <summary>The substep's candidate pairs, each as its lower slot above its higher slot, so one number carries the pairs' order.</summary>
+    private readonly List<ulong> _pairKeys = new(64);
+    private ulong[] _pairSpare = [];
     private int _slots, _previousSlots, _bodySlots;
     private float _originReach, _staticSampleReach, _dynamicSampleReach;
     private bool _built;
@@ -201,6 +205,7 @@ internal sealed class SpatialIndex(SolverDiagnostics diagnostics)
     public void Pairs(List<(SimCollider ColA, SimCollider ColB)> pairs)
     {
         pairs.Clear();
+        _pairKeys.Clear();
         var visits = 0;
         foreach (var slot in _dynamicMembers)
         {
@@ -224,10 +229,12 @@ internal sealed class SpatialIndex(SolverDiagnostics diagnostics)
                 var otherReach = new Vector3(_margin[other]);
                 if (!Overlap(min, max, _min[other] - otherReach, _max[other] + otherReach)) continue;
                 if (_jointed.Contains(BodyPair(a.BodySlot, b.BodySlot))) continue;
-                pairs.Add(slot < other ? (a, b) : (b, a));
+                _pairKeys.Add(((ulong)(uint)Math.Min(slot, other) << 32) | (uint)Math.Max(slot, other));
             }
         }
-        pairs.Sort(PairOrder.Instance);
+        var keys = CollectionsMarshal.AsSpan(_pairKeys);
+        Ordering.Sort(keys, ref _pairSpare, default(Ascending));
+        foreach (var key in keys) pairs.Add((_bySlot[(int)(key >> 32)]!, _bySlot[(int)(uint)key]!));
         Diagnostics.RecordVisits(QueryUser.Pairs, visits);
     }
 
@@ -242,7 +249,7 @@ internal sealed class SpatialIndex(SolverDiagnostics diagnostics)
         _dynamicTree.Query(min, max, _hits);
         foreach (var slot in _hits)
             if (Overlap(min, max, _min[slot], _max[slot])) hits.Add(slot);
-        hits.Sort(first, hits.Count - first, null);
+        Ordering.Sort(CollectionsMarshal.AsSpan(hits)[first..], ref _hitSpare, default(Ascending));
         Diagnostics.RecordVisits(user, _hits.Count);
     }
 
@@ -363,16 +370,5 @@ internal sealed class SpatialIndex(SolverDiagnostics diagnostics)
         _jointed.Clear();
         foreach (var joint in prismatics) if (joint.Collision == 0) _jointed.Add(BodyPair(joint.A.BodySlot, joint.B.BodySlot));
         foreach (var joint in revolutes) if (joint.Collision == 0) _jointed.Add(BodyPair(joint.A.BodySlot, joint.B.BodySlot));
-    }
-
-    private sealed class PairOrder : IComparer<(SimCollider ColA, SimCollider ColB)>
-    {
-        public static readonly PairOrder Instance = new();
-
-        public int Compare((SimCollider ColA, SimCollider ColB) x, (SimCollider ColA, SimCollider ColB) y)
-        {
-            var first = x.ColA.Index.CompareTo(y.ColA.Index);
-            return first != 0 ? first : x.ColB.Index.CompareTo(y.ColB.Index);
-        }
     }
 }

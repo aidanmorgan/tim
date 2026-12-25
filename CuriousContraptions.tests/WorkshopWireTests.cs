@@ -1267,7 +1267,7 @@ public sealed class WorkshopWireTests
         Assert.Equal(PhysicsFailure.None, PhysicsGpuAbi.ReadFailure(bytes));
         var layout = PhysicsGpuAbi.Layout(bytes);
         Assert.Equal(0, PhysicsMotionRead.Decode(bytes.AsSpan(layout.MotionOffset, layout.MotionBytes), new(new[] { body }), new(0)).Count);
-        var empty = default(PhysicsWorldLayout).ByteLength; // a world with no rows: the header and an empty motion payload
+        var empty = new PhysicsWorldLayout(default).ByteLength; // a world with no rows: the header and an empty motion payload
         foreach (var length in new[] { 80, 128, 144, 8832, empty - 1, empty + 1, bytes.Length - 1, bytes.Length + 1 })
             Assert.Throws<ArgumentException>(() => PhysicsGpuAbi.ReadDynamicBodies(new byte[length]));
         var reset = PhysicsGpuAbi.Admission(GenericScene, new(3), Profile);

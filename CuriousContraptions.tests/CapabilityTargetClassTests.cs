@@ -125,7 +125,7 @@ public sealed class CapabilityTargetClassTests
             var id = new GpuBodyId(body);
             var layout = PhysicsGpuAbi.Layout(World);
             var argument = (uint)Scene.TargetClassSets.IndexOf(targets.Classes);
-            var byWorld = PhysicsGpuAbi.MatchesTarget(World, in layout, (uint)targets.Kind, argument, (uint)Scene.Layout.GetBodySlot(id));
+            var byWorld = PhysicsGpuAbi.MatchesTarget(World, layout,(uint)targets.Kind, argument, (uint)Scene.Layout.GetBodySlot(id));
             var byDeclaration = targets.Contains(id, Instances.Identities.BodyClasses(id));
             Assert.Equal(byDeclaration, byWorld);
             return byWorld;

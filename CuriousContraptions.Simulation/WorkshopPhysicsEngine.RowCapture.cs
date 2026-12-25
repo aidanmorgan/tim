@@ -23,7 +23,7 @@ internal sealed partial class WorkshopPhysicsEngine
     private readonly ContactWorkReleases _contactWorkReleases = new();
     private float[] _storeBalances = [], _storeCapacities = [];
     private Vector3[] _integratedVelocity = [], _integratedSpin = [];
-    private PhysicsWorldLayout _rowLayout;
+    private PhysicsWorldLayout _rowLayout = new(default);
     private PhysicsTickInputs _rowInputs = null!;
     private int _rowSubstepsPerTick, _rowTickSubstep;
     private uint _rowSourceOrdinal;

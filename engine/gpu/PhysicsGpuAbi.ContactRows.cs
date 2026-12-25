@@ -174,7 +174,7 @@ public static partial class PhysicsGpuAbi
                 state.Number > declared.Begun || declared.Open == 0 || state.LastTouch > end)
                 throw new ArgumentException("Touch pair does not bind its row, body or time.");
             var row = world.Slice(layout.ContactTouchOffset(declared.Slot), ContactTouchBytes);
-            if (!MatchesTarget(world, in layout, R32(row, ContactTouchTargetKindOffset), R32(row, ContactTouchNamedTargetOffset), body))
+            if (!MatchesTarget(world, layout, R32(row, ContactTouchTargetKindOffset), R32(row, ContactTouchNamedTargetOffset), body))
                 throw new ArgumentException("Touch pair names a body its row does not admit.");
             rows[key.Row] = declared with { Open = declared.Open - 1 };
         }

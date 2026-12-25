@@ -82,11 +82,7 @@ internal sealed class RowBodyTable
     }
 
     /// <summary>The index of <paramref name="handle"/>, or −1 for a body that is not dynamic.</summary>
-    public int IndexOf(uint handle)
-    {
-        var i = Array.BinarySearch(Handle, 0, Count, handle);
-        return i >= 0 ? i : -1;
-    }
+    public int IndexOf(uint handle) => Ordering.Search(Handle.AsSpan(0, Count), handle);
 
     /// <summary>The world inverse inertia of body <paramref name="i"/> applied to a torque impulse: Σ_k a_k I_k⁻¹ (a_k · τ) over its
     /// world principal axes (a 0 inverse moment declaring an infinite inertia about that axis).</summary>

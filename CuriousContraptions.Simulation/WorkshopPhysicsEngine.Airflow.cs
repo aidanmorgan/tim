@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Numerics;
+using System.Runtime.InteropServices;
 using CuriousContraptions.Abstractions;
 using CuriousContraptions.Gpu;
 
@@ -91,6 +92,7 @@ internal sealed partial class WorkshopPhysicsEngine
     private readonly QueryResults<SegmentCrossing> _airflowCrossings = new();
     private readonly List<int> _airflowColliders = [];
     private readonly List<int> _airflowReceivers = [];
+    private int[] _airflowReceiverSpare = [];
     /// <summary>The compiled collider→receiver index (each collider slot's receivers, ascending) and each receiver's sampling frame,
     /// decoded per tick (ENGINE-SPATIAL-QUERIES D10).</summary>
     private int[] _receiverStart = [], _receiverNext = [], _receiverOf = [], _receiverCollider = [];
@@ -194,7 +196,7 @@ internal sealed partial class WorkshopPhysicsEngine
             if (!SpatialIndex.Overlap(low - sampleReach, high + sampleReach, min, max)) continue;
             for (var k = _receiverStart[slot]; k < _receiverStart[slot + 1]; k++) _airflowReceivers.Add(_receiverOf[k]);
         }
-        _airflowReceivers.Sort();
+        Ordering.Sort(CollectionsMarshal.AsSpan(_airflowReceivers), ref _airflowReceiverSpare, default(Ascending));
         Spatial.Diagnostics.RecordVisits(QueryUser.Airflow, _airflowReceivers.Count);
         foreach (var receiver in _airflowReceivers)
         {

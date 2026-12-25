@@ -244,19 +244,19 @@ public static partial class PhysicsGpuAbi
         }
         else
         {
-            (targetId, collider) = ReadQualifyingImpact(data, in layout, record, route, owner, named, target, threshold);
+            (targetId, collider) = ReadQualifyingImpact(data, layout,record, route, owner, named, target, threshold);
         }
         return new(new(R64(record, RecordIdentityOffset)), new(R64(data, layout.BodyOffset(checked((int)owner)))),
             targetId, count, collider, R32(record, TriggerOrdinalOffset), RF(record, TriggerPhaseOffset), new(RF(record, TriggerApproachOffset)));
     }
 
-    private static (GpuBodyId Target, GpuColliderId Collider) ReadQualifyingImpact(ReadOnlySpan<byte> data, in PhysicsWorldLayout layout,
+    private static (GpuBodyId Target, GpuColliderId Collider) ReadQualifyingImpact(ReadOnlySpan<byte> data, PhysicsWorldLayout layout,
         ReadOnlySpan<byte> record, BodyTargetRoute route, uint owner, uint named, uint target, float threshold)
     {
         const string invalid = "Invalid qualifying impact identity, time or normal speed.";
         var colliderSlot = R32(record, TriggerColliderOffset);
         var speed = RF(record, TriggerApproachOffset);
-        var membership = ReadTargetMembership(data, in layout, route, named, target);
+        var membership = ReadTargetMembership(data, layout,route, named, target);
         if (!membership.SlotAdmitted || !TryReadImpactCollider(data, layout, colliderSlot, owner, out var collider) ||
             !AdmittedTime(R32(record, TriggerOrdinalOffset), RF(record, TriggerPhaseOffset), R32(data, HeaderSourceOrdinalOffset)) ||
             !float.IsFinite(speed) || speed < threshold || speed > 4096f)

@@ -17,12 +17,12 @@ internal sealed partial class WorkshopPhysicsEngine
 
     /// <summary>Each chamber region's phase, on the index's latest sync (D5): in a substep, the sync after its gas step; after the tick's
     /// substeps, the sync after the last integration.</summary>
-    private void EvaluateChambers(Span<byte> world, in PhysicsWorldLayout layout)
+    private void EvaluateChambers(Span<byte> world, PhysicsWorldLayout layout)
     {
         if (layout.ChamberRegions == 0) return;
         _ = Scratch(ref _chamberPhases, layout.ChamberRegions);
         for (var index = 0; index < layout.ChamberRegions; index++)
-            EvaluateChamber(world, in layout, index);
+            EvaluateChamber(world, layout,index);
     }
 
     private void EvaluateClearances(Span<byte> world, PhysicsWorldLayout layout)
@@ -53,7 +53,7 @@ internal sealed partial class WorkshopPhysicsEngine
     /// <summary>Region <paramref name="index"/>'s sampled phase (its occupancy and seating), kept for L4's admission, and its committed
     /// observation: <c>Departing</c> while <see cref="ChamberDepartures"/> holds its departure, whatever its occupancy, with the
     /// departing payload its departure's.</summary>
-    private void EvaluateChamber(Span<byte> world, in PhysicsWorldLayout layout, int index)
+    private void EvaluateChamber(Span<byte> world, PhysicsWorldLayout layout, int index)
     {
         var row = world.Slice(layout.ChamberRegionOffset(index), PhysicsGpuAbi.ChamberRegionBytes);
         var frame = _allBodies[(int)ReadU32(row, PhysicsGpuAbi.ChamberFrameOffset)];
@@ -67,7 +67,7 @@ internal sealed partial class WorkshopPhysicsEngine
             return;
         }
         var region = ChamberShape(row, frame);
-        var occupancy = ChamberOccupancy(world, in layout, row, region.Partner, frame);
+        var occupancy = ChamberOccupancy(world, layout,row, region.Partner, frame);
         var phase = occupancy.Unresolved ? ChamberPhase.GeometryUnresolved : occupancy.Count switch
         {
             0 => ChamberPhase.Empty,
@@ -87,7 +87,7 @@ internal sealed partial class WorkshopPhysicsEngine
     /// region naming a static body has none and reads Empty. The region query (ENGINE-SPATIAL-QUERIES D10) finds the colliders whose
     /// material meets the region; a body overlaps when any of its colliders intersects, and is unresolved when none does and one is
     /// unresolved.</summary>
-    private Occupancy ChamberOccupancy(ReadOnlySpan<byte> world, in PhysicsWorldLayout layout, ReadOnlySpan<byte> row, HollowPartner region,
+    private Occupancy ChamberOccupancy(ReadOnlySpan<byte> world, PhysicsWorldLayout layout, ReadOnlySpan<byte> row, HollowPartner region,
         SimBody frame)
     {
         var rawTargetKind = ReadU32(row, PhysicsGpuAbi.ChamberTargetKindOffset);
@@ -98,7 +98,7 @@ internal sealed partial class WorkshopPhysicsEngine
         {
             var body = _colliderPool[hit.Collider].Body;
             if (body.Motion != RigidMotionKind.Dynamic || body == frame ||
-                !PhysicsGpuAbi.MatchesTarget(world, in layout, rawTargetKind, target, (uint)body.BodySlot)) continue;
+                !PhysicsGpuAbi.MatchesTarget(world, layout,rawTargetKind, target, (uint)body.BodySlot)) continue;
             var found = false;
             for (var i = 0; i < _chamberBodies.Count && !found; i++)
             {
