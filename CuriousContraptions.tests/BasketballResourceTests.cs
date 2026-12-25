@@ -287,7 +287,8 @@ public sealed class BasketballResourceTests(NativeSceneFixture godot)
             Assert.Equal(WorkshopSimulationPhase.Starting, world.WorkshopPhase);
             var tick = phase == WorkshopSimulationPhase.Completed ? 3600UL :
                 phase == WorkshopSimulationPhase.Faulted ? 0UL : 1UL;
-            client.NextRead = new(default, WorkshopResponseKind.Read,
+            // The worker tells of a Run's end in a message of its own, not in a tick.
+            client.NextRead = new(default, phase == WorkshopSimulationPhase.Completed ? WorkshopResponseKind.AutonomousEndpoint : WorkshopResponseKind.Read,
                 new(phase == WorkshopSimulationPhase.Faulted ? WorkshopCommandOutcome.Faulted : WorkshopCommandOutcome.Applied,
                     phase == WorkshopSimulationPhase.Faulted ? WorkshopRejection.Capacity : WorkshopRejection.None),
                 phase, new(new(1), new(tick), new(tick), default, new(tick + 1), new(WorkshopClockDomain.SimulationMonotonic, new(1), new(110_000_000), new(100_000))));
@@ -594,9 +595,12 @@ public sealed class BasketballResourceTests(NativeSceneFixture godot)
 
         public void AdmitPendingRead()
         {
-            var response = (NextRead ?? throw new InvalidOperationException("No pending read.")) with
-                { Session = Session, Publication = new(_cursor.ReadOrder + 1), Cadence = new(1), MasterGeneration = new(1), Projection = new(1), SourcePulse = new(NextRead.Value.Read.Tick.Value) };
-            var prepared = _cursor.PrepareRead(response);
+            var next = NextRead ?? throw new InvalidOperationException("No pending read.");
+            // The real client installs the message of a Run's end; it admits a tick as the next read.
+            var tick = next.Kind == WorkshopResponseKind.Read;
+            var response = next with
+                { Session = Session, Publication = tick ? new(_cursor.ReadOrder + 1) : default, Cadence = new(1), MasterGeneration = new(1), Projection = new(1), SourcePulse = new(next.Read.Tick.Value) };
+            var prepared = tick ? _cursor.PrepareRead(response) : _cursor.PrepareInstallation(response);
             Assert.True(prepared.Applicable);
             _cursor.Commit(prepared); NextRead = response; _readAdmitted = true;
         }

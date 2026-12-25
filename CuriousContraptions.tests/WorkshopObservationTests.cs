@@ -2374,7 +2374,8 @@ public sealed class WorkshopObservationTests
             Assert.Equal(new WorkshopCommandResult(WorkshopCommandOutcome.Rejected, WorkshopRejection.WrongPhase), actual.Result);
             return Encode(actual with { Phase = WorkshopSimulationPhase.Faulted, Result = new(WorkshopCommandOutcome.Rejected, reason) });
         };
-        await Assert.ThrowsAsync<ArgumentException>(() => client.Execute(WorkshopCommandKind.Save));
+        var refused = await Assert.ThrowsAsync<ArgumentException>(() => client.Execute(WorkshopCommandKind.Save));
+        Assert.Equal("Only a typed fault can enter faulted playback.", refused.Message);
         Assert.Equal(WorkshopSimulationPhase.Running, Committed(client).Phase);
     }
 
