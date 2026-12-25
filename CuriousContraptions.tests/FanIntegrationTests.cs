@@ -527,6 +527,23 @@ public sealed class FanIntegrationTests
         Assert.True(h.Committed.Electrical[0].Balance.Available < 3600);
     }
 
+    /// <summary>A default Fan blows on several light balls set in a ring round its axis, which together ask for more than its whole jet.
+    /// The machine runs on and every ball is pushed along the jet. Failure excluded: the balls' shares of the jet add up to one rounding
+    /// step more than the Fan's rated power, the page refuses the read and the Run stops within its first few ticks.</summary>
+    [Theory]
+    [InlineData(2)]
+    [InlineData(4)]
+    [InlineData(9)]
+    [InlineData(12)]
+    public async Task AFanBlowingOnSeveralPartsDoesNotStopTheRun(int count)
+    {
+        var balls = Enumerable.Range(0, count).Select(i => TennisBallTests.Ball(id: (ulong)(2 + i), x: 2f + .3f * (i % 3), radius: .08f,
+            y: 5f + .35f * MathF.Cos(2f * MathF.PI * i / count), drag: 0, z: .35f * MathF.Sin(2f * MathF.PI * i / count))).ToArray();
+        await using var h = await WorkshopIntegrationHarness.Running(TennisBallTests.Scene([Fan(), .. balls]));
+        await h.Advance(30);
+        Assert.All(balls, ball => Assert.True(Body(h, ball.Id.Value).Velocity.X > 0));
+    }
+
     public enum Supply { SelfContained, Electrical, Shaft }
     internal static WorkshopGenericInstance Fan(Supply supply = Supply.SelfContained, bool powered = true) =>
         WorkshopInput.Generic(RuntimeTestServices.Bundle, new("fan"), new(1), 0, 5, 0, 0, 0, 0, 1,

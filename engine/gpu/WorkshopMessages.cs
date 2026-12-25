@@ -98,8 +98,7 @@ public static class WorkshopMessages
             var value = read.Airflow[i];
             var source = declared[i];
             if (value.Id != source.Id || value.Owner != source.Owner || value.Input != source.Input.Kind ||
-                value.FlowSpeed != 0 && value.FlowSpeed != source.FlowSpeed ||
-                value.TransferPower > source.MaximumPower)
+                !value.WithinRatings(source.FlowSpeed, source.MaximumPower))
                 throw new ArgumentException("Airflow identity or rating differs from installation.");
         }
     }

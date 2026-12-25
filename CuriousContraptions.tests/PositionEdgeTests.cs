@@ -24,7 +24,8 @@ public sealed class PositionEdgeTests
 
     // A thrown body stays at each side of the world, keeps its motion along the other axes, and is drawn where it is: no picture shows it
     // outside, and none shows it going back. Defects: an axis or a side without the hold; a hold that stops the whole body; a drawn path
-    // that overshoots and jumps back every tick.
+    // that overshoots and jumps back. A substep carries the body 10.4 mm and it arrives half-way through one, so a movement that is not
+    // shortened is drawn 5 mm outside.
     [Theory]
     [InlineData(1, 0, 0)]
     [InlineData(-1, 0, 0)]
@@ -34,17 +35,20 @@ public sealed class PositionEdgeTests
     [InlineData(0, 0, -1)]
     public void ABodyThrownOutOfTheWorldIsHeldAtItsEdge(float x, float y, float z)
     {
+        const float start = Edge - 48.5f / 480f * Throw;
         var outward = new Vector3(x, y, z);
         var along = new Vector3(z, x, y);
         var scene = new LawScene(bench: false);
-        var body = scene.Box(outward * (Edge - .5f), new(.1f), 1f, Plain, velocity: outward * Throw + along, gravity: 0f);
-        var drawn = Edge - .5f;
+        var body = scene.Box(outward * start, new(.1f), 1f, Plain, velocity: outward * Throw + along, gravity: 0f);
+        var drawn = start;
         var end = scene.Admit().Step(PlayRun.Hz, (tick, state) =>
         {
             Assert.InRange(Vector3.Dot(state[body].Position, outward), 0f, Edge);
-            var next = Vector3.Dot(Drawn(state, body, tick), outward);
-            Assert.True(next >= drawn - .001f && next <= Edge + .001f, $"tick {tick}: drawn at {next} m after {drawn} m");
-            drawn = next;
+            foreach (var next in Drawn(state, body, tick).Select(at => Vector3.Dot(at, outward)))
+            {
+                Assert.True(next >= drawn - .001f && next <= Edge + .001f, $"tick {tick}: drawn at {next} m after {drawn} m");
+                drawn = next;
+            }
         })[body];
         Assert.InRange(Vector3.Dot(end.Position, outward), Edge - Near, Edge);
         Assert.InRange(Vector3.Dot(end.Position, along), 1f - Near, 1f + Near);
@@ -105,13 +109,16 @@ public sealed class PositionEdgeTests
         Assert.InRange(end.Position.Y, Throw - Near, Throw + Near);
     }
 
-    /// <summary>Where the body is drawn late in the tick's last substep.</summary>
-    private static Vector3 Drawn(LawState state, GpuBodyId body, int tick)
+    /// <summary>Where the body is drawn just before the end of each of the tick's substeps.</summary>
+    private static Vector3[] Drawn(LawState state, GpuBodyId body, int tick)
     {
         var layout = PhysicsGpuAbi.Layout(state.World);
         var motion = PhysicsMotionRead.Decode(state.World.AsSpan(layout.MotionOffset, layout.MotionBytes),
             PhysicsGpuAbi.ReadDynamicBodies(state.World), new((ulong)tick));
-        Assert.True(motion.TrySample(body, new((ulong)(4 * tick - 1), 2000f), out var pose), $"tick {tick}: the motion record has no sample");
-        return new((pose.Cell.X + pose.Local.X) / 16f, (pose.Cell.Y + pose.Local.Y) / 16f, (pose.Cell.Z + pose.Local.Z) / 16f);
+        return [.. Enumerable.Range((int)motion.FirstOrdinal + 1, (int)motion.Substeps).Select(end =>
+        {
+            Assert.True(motion.TrySample(body, new((ulong)end, -1f), out var pose), $"tick {tick}: the motion record has no sample before {end}");
+            return new Vector3((pose.Cell.X + pose.Local.X) / 16f, (pose.Cell.Y + pose.Local.Y) / 16f, (pose.Cell.Z + pose.Local.Z) / 16f);
+        })];
     }
 }

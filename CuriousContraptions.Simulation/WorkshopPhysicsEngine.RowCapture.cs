@@ -63,8 +63,8 @@ internal sealed partial class WorkshopPhysicsEngine
     /// prologue (L2S, L3, L4), the admitted release rows joining L4's table, L5 and Push, L7's
     /// integration of positions with the Push velocities and Clamp 1 and the bodies' gravity work over that displacement, then Relax,
     /// PostBounce with its energy cap and Clamp 2, then
-    /// L8: the ledger charge, the airflow receivers' debits, the lanes' settlement, the capture reactions' and shaft allowances'
-    /// records, the <c>ContactWork</c> occurrences, the contact points' and work windows' observations, the payments to the world's
+    /// L8: the ledger charge, the capture reactions' records, the airflow receivers' debits, the shaft allowances' records, the
+    /// <c>ContactWork</c> occurrences, the contact points' and work windows' observations, the payments to the world's
     /// stores and sources (<see cref="CommitRowLedger"/>) and the joints' impulse observations; the committed velocities, each body's
     /// spin carried across its free rotation (<see cref="CarryMomentum"/>) and nothing of its velocity pointing out of the world where
     /// it is held at the edge (<see cref="PositionEdge"/>), are written back to the bodies. Its ledger payers are the
@@ -92,8 +92,8 @@ internal sealed partial class WorkshopPhysicsEngine
         RecordGravityWork();
         _rowPasses.Finish(_rowTable, _rowBodies, dt, RowDiagnostics, _ledgerPayers);
         _rowBudgets.Charge(_rowTable, _rowBodies, _rowPasses.Impulse, _ledgerPayers, RowDiagnostics);
-        DebitAirflowReceivers(_rowLayout);
         _captureReactions.Commit(_rowTable, _rowPasses.Impulse, _rowBudgets.RowDebits);
+        DebitAirflowReceivers(world, _rowLayout, dt);
         RecordShaftAllowances();
         var points = _rowAssembler.SortedContacts;
         _contactWorkReleases.Commit(points, _rowAssembler.ContactNormalRows, _rowAssembler.ContactReleases, _rowTable.Approach,
