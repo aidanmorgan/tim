@@ -19,8 +19,6 @@ public partial class MachineWorld
     private bool _workshopPending;
     private bool _workshopRemoved;
     private ulong _workshopOperation;
-    private ulong _workshopWriteFrame;
-    private uint _workshopPositionWrites;
     private WorkshopPresentationSample _workshopPresentation;
     /// <summary>The newest sample presented while an edit waited for its answer: its parts are installed only with the answer.</summary>
     private WorkshopPresentationSample? _editPresentation;
@@ -62,9 +60,14 @@ public partial class MachineWorld
         return _workshopClient is not null && !TransportRetired &&
             _workshopClient.TryUiFrame(_workshopPresentation, target, out opacity);
     }
-    public System.Collections.Generic.IReadOnlyList<CuriousContraptions.Abstractions.MechanicalLinkGeometry> MechanicalFrames() =>
-        _workshopClient is not null && !TransportRetired
-            ? _workshopClient.MechanicalFrames(_workshopPresentation) : [];
+    /// <summary>The belts to draw. They change only with the parts they join: when an authored installation places the parts, and with each
+    /// pose sample applied to them.</summary>
+    public System.Collections.Generic.IReadOnlyList<CuriousContraptions.Abstractions.MechanicalLinkGeometry> MechanicalFrames { get; private set; } = [];
+
+    /// <summary>The ropes to draw: those of the read that the parts are drawn from, so that a rope ends at its part. The first read of a
+    /// new installation is drawn before its first sample.</summary>
+    public ReadOnlySpan<RopeSpanRead> ShownRopes => (_workshopPresentation.Evidence.WorldEpoch == WorkshopRead.Epoch
+        ? _workshopPresentation.Presentation : WorkshopRead.Presentation).Ropes;
 
     public Task InitializeWorkshop() => InitializeWorkshop(async () => await BrowserWorkshopClient.Create(Core, Bundle));
 
@@ -123,7 +126,12 @@ public partial class MachineWorld
         if (_workshopPending || WorkshopPhase != WorkshopPhase.Building)
             return new(new(WorkshopCommandOutcome.Rejected, WorkshopRejection.Busy), false);
         if (ConstructionRevisionRefusal(Construction.Revision, _workshopRemoved) is { } refusal) return refusal;
-        var next = proposed with { Revision = new(Construction.Revision.Value + 1), Settings = Construction.Settings };
+        // The session keeps its cadence; the level brings its own Run length.
+        var next = proposed with
+        {
+            Revision = new(Construction.Revision.Value + 1),
+            Settings = Construction.Settings with { RunLength = proposed.Settings.RunLength },
+        };
         next.Validate(Core.Supply, Bundle);
         try
         {
@@ -145,6 +153,29 @@ public partial class MachineWorld
     {
         var delivery = await ExecuteWorkshop(WorkshopCommandKind.Save);
         return new(delivery.Response.Result, delivery.Applicable);
+    }
+
+    /// <summary>The installed span that a rope connection laid, and whether the span runs from the connection's source: the one between
+    /// the bodies and body-local anchors its two sockets name. A socket may lie on any body of its part and two parts may share several
+    /// ropes, so neither a part nor a pair of bodies names a rope.</summary>
+    public (RopeSpanId Span, bool FromSource) RopeOf(WorkshopConnection connection)
+    {
+        var source = RopeAnchor(connection.Source, connection.Output);
+        var target = RopeAnchor(connection.Target, connection.Input);
+        foreach (var span in _installedPhysics.TensileSpans)
+        {
+            var (a, b) = ((span.BodyA, span.LocalA), (span.BodyB, span.LocalB));
+            if (a == source && b == target) return (span.Id, true);
+            if (a == target && b == source) return (span.Id, false);
+        }
+        throw new InvalidOperationException("The installed scene has no span for this rope connection.");
+    }
+
+    private (GpuBodyId Body, System.Numerics.Vector3 Local) RopeAnchor(GpuBodyId owner, CuriousContraptions.Abstractions.PortId socket)
+    {
+        var instance = (WorkshopGenericInstance)Construction.Instances.Single(part => part.Id == owner);
+        var (body, local) = Registry.Ports.Anchor(instance, socket);
+        return (Construction.Instances.Identities.Body(owner, body), local);
     }
 
     public async Task<WorkshopCompletion> CutRope(RopeSpanId span)
@@ -177,6 +208,10 @@ public partial class MachineWorld
     public async Task<WorkshopCompletion> ResetWorkshop()
     {
         var delivery = await ExecuteWorkshop(WorkshopCommandKind.Reset);
+        // The Run may end by itself while the player's Reset is under way, and the worker then refuses the Reset of a Run that is over. The
+        // press still means this machine. A finished Run changes no more by itself, so the second Reset cannot meet the same.
+        if (delivery.Response.Result.Reason == WorkshopRejection.StaleGeneration && !_workshopRemoved)
+            delivery = await ExecuteWorkshop(WorkshopCommandKind.Reset);
         var response = delivery.Response;
         if (delivery.Applicable && response.Result.Outcome == WorkshopCommandOutcome.Applied)
         {
@@ -270,31 +305,8 @@ public partial class MachineWorld
         WorkshopPhase = WorkshopPhase.Faulted;
         Running = false;
         AuthorityFault = reason;
-        var recovery = reason == WorkshopRejection.IdentityExhausted ? "Reload to continue." : "Reset to retry.";
-        WorkshopFault = $"The GPU simulation stopped: {reason}. {recovery}";
-    }
-
-    /// <summary>The presentation telemetry's body: the puzzle's declared interaction body when it names one (Sensors §3, Capture
-    /// Target Selection); otherwise the lowest-identity body that a compiled residence sensor or planar guide admits; no body (zero)
-    /// while there is none. A class no selector names gives a body no part in it, and collision geometry never decides it.</summary>
-    internal static GpuBodyId TelemetryBody(WorkshopPuzzle puzzle, IPhysicsSceneDeclaration physics)
-    {
-        ArgumentNullException.ThrowIfNull(physics);
-        if (puzzle.InteractionTarget != default) return puzzle.InteractionTarget;
-        var tracked = default(GpuBodyId);
-        foreach (var body in physics.Bodies)
-            if ((tracked == default || body.Id.Value < tracked.Value) && SelectedByCapture(physics, body)) tracked = body.Id;
-        return tracked;
-    }
-
-    private static bool SelectedByCapture(IPhysicsSceneDeclaration physics, in RigidBodyDeclaration body)
-    {
-        if (body.Motion != RigidMotionKind.Dynamic) return false;
-        foreach (var sensor in physics.Sensors)
-            if (sensor.Targets.Contains(body.Id, body.Classes)) return true;
-        foreach (var guide in physics.Guides)
-            if (guide.Targets.Contains(body.Id, body.Classes)) return true;
-        return false;
+        var recovery = reason == WorkshopRejection.IdentityExhausted ? "Reload to continue." : "Reset to try again.";
+        WorkshopFault = $"The machine stopped because of a fault in the game. {recovery}";
     }
 
     private void PresentWorkshopRead()
@@ -305,7 +317,7 @@ public partial class MachineWorld
         if (editing && TransportRetired) return;
         try
         {
-            // An edit's wait holds the read and the poses, not the display frame: the hint and the shafts are still drawn.
+            // An edit's wait holds the read, the poses and the belts with them, not the display frame: the hint still fades.
             if (editing)
             {
                 if (_workshopClient.TryPresent(Engine.GetProcessFrames(), out var early)) _editPresentation = early;
@@ -326,25 +338,14 @@ public partial class MachineWorld
             _editPresentation = null;
             if (selected)
             {
-                var writes = _physicalPresentation.Apply(_parts, GlobalTransform, presentation.Bodies);
+                _physicalPresentation.Apply(_parts, GlobalTransform, presentation.Bodies);
                 _workshopPresentation = presentation;
                 DisplaySimulationTime = presentation.SimulationTime.Time;
-                var writeFrame = Engine.GetProcessFrames();
-                if (writeFrame != _workshopWriteFrame) { _workshopWriteFrame = writeFrame; _workshopPositionWrites = 0; }
-                _workshopPositionWrites = checked(_workshopPositionWrites + writes);
+                MechanicalFrames = _workshopClient.MechanicalFrames(presentation);
             }
-            var frame = Engine.GetProcessFrames();
             foreach (var part in _parts)
                 if (_workshopClient.TryDeclaredFrame(_workshopPresentation, part.AuthoredId, out var declared))
                     foreach (var property in declared) part.ApplyDeclaredProperty(property.Binding, property.Value);
-            // Telemetry follows the puzzle's interaction body, else the lowest-identity body a capture selector admits.
-            var tracked = TelemetryBody(Construction.Puzzle, _installedPhysics);
-            var followed = _parts.FirstOrDefault(part => part.AuthoredId == tracked);
-            var position = followed?.Position ?? Vector3.Zero;
-            var rotation = followed?.Quaternion ?? Quaternion.Identity;
-            _workshopClient.RecordPresentation(presentation, selected, new(frame,
-                frame == _workshopWriteFrame ? _workshopPositionWrites : 0u, checked((uint)_parts.Count), DisplaySimulationTime,
-                position.X, position.Y, position.Z, rotation.X, rotation.Y, rotation.Z, rotation.W));
         }
         catch (Exception error)
         {
@@ -472,14 +473,16 @@ public partial class MachineWorld
         foreach (var part in _parts) part.ResetPhysicalVisuals();
     }
 
-    /// <summary>An authored installation (Construct or Reset) draws every installed part's first committed samples in the continuation
-    /// that installs it, before the next drawn frame, so no part shows the zero-input projection (ENGINE-ONE-WAY-INSTALL D8).</summary>
+    /// <summary>An authored installation (Construct or Reset) draws every installed part's first committed samples and its belts in the
+    /// continuation that installs it, before the next drawn frame, so no part shows the zero-input projection
+    /// (ENGINE-ONE-WAY-INSTALL D8).</summary>
     private void ApplyFirstCommittedSamples()
     {
         var client = _workshopClient ?? throw new InvalidOperationException("GPU worker is not ready.");
         foreach (var part in _parts)
             foreach (var sample in client.FirstCommittedSamples(part.AuthoredId))
                 part.ApplyDeclaredProperty(sample.Binding, sample.Value);
+        MechanicalFrames = client.MechanicalFrames(_workshopPresentation);
     }
 
 

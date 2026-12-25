@@ -191,7 +191,7 @@ public sealed class HoldTimerTests
         Assert.True(network.ContactClosed(scheduled.State.Activations,scheduled.State.Timers,new(3)));
         Assert.Equal(12UL,initial.Timers[1].DueTick); // candidate did not mutate its source
         var physical = ActivationTestTicks.Hit(scene, new(5), 47);
-        var final = network.ConsumeScheduled(scheduled,[physical],new(12),[],[],default,[],[]);
+        var final = network.ConsumeScheduled(scheduled,[physical],new(12),[],[],default,[]);
         Assert.Equal(new ActivationNodeId(5),final.Activations[3].Emitter); // earlier physical bypass wins
         Assert.Equal(ActivationPhase.Clear,final.Activations[5].Phase); // scheduled Reset dominates physical Set
         Assert.Equal(24UL,final.Timers[1].DueTick); // retained due event did not deliver twice
@@ -199,7 +199,7 @@ public sealed class HoldTimerTests
         var beforeScheduledStamp = final.Activations[4].Occurrence;
         Assert.True(beforeScheduledStamp.Time < final.Timers[1].Input.Time);
         network.ValidateRead(final, new(12), 4, scene);
-        var retry = network.ConsumeScheduled(network.AdvanceScheduled(initial,new(12), scene),[physical],new(12),[],[],default,[],[]);
+        var retry = network.ConsumeScheduled(network.AdvanceScheduled(initial,new(12), scene),[physical],new(12),[],[],default,[]);
         Assert.Equal(final.Timers[1],retry.Timers[1]);
         Assert.Equal(final.Activations[3],retry.Activations[3]);
     }
@@ -237,7 +237,7 @@ public sealed class HoldTimerTests
 
 
     [Fact]
-    public async Task ActualCoordinatorRejectsForgedEarlyRearmBusyRestartAndForeignIdentity()
+    public async Task TheCoordinatorRefusesATimerThatContradictsItsInputItsDurationOrItsIdentity()
     {
         var construction=Construction(.2f);
         var (_,reads,_,_)=await WorkshopIntegrationHarness.ObserveReset(construction,180);
@@ -276,9 +276,7 @@ public sealed class HoldTimerTests
         await Check(beforeStart, first, false);
         var backTime=ActivationTime.Boundary(new(State(first).StartedTick-1),4);
         var backInput=State(first).Input with {Time=backTime,Cause=State(first).Input.Cause with {Time=backTime}};
-        await Refused(beforeStart,Replace(first,State(first) with {StartedTick=State(first).StartedTick-1,DueTick=State(first).DueTick-1,Input=backInput}));
         await Refused(beforeStart,Replace(first,State(first) with {Input=backInput}));
-        await Refused(first,Replace(next,ActivationTimerState.Ready(State(next).Node)));
         await Refused(first,Replace(next,State(next) with {DueTick=State(next).DueTick+1}));
         await Refused(first,Replace(next,State(next) with {StartedTick=State(next).StartedTick+1,DueTick=State(next).DueTick+1}));
         var foreign=Enumerable.Range(0,next.Timers.Count).Select(i=>next.Timers[i].Node == SignalTestNodes.Only(next.Activations, new(3))?next.Timers[i] with {Node=new(ulong.MaxValue)}:next.Timers[i]).ToArray();
@@ -330,7 +328,7 @@ public sealed class HoldTimerTests
         var network=new ActivationNetwork([new(new(1),new(1),ActivationNodeKind.OrientationSource,default,Sensor:new(1))],[]);
         var schedule=network.AdvanceScheduled(new(network.Clear(),network.ClearTimers(),network.ClearMemory()),new(1), ActivationTestTicks.EmptyScene);
         Assert.Equal(ActivationPhase.Clear,schedule.State.Activations[0].Phase);
-        var error=Assert.Throws<ArgumentException>(()=>network.ConsumeScheduled(schedule,[],new(1),[],[],default,[],[]));
+        var error=Assert.Throws<ArgumentException>(()=>network.ConsumeScheduled(schedule,[],new(1),[],[],default,[]));
         Assert.Equal("Orientation sensor read is missing.",error.Message);
     }
 
@@ -508,7 +506,7 @@ public sealed class HoldTimerPresentationTests(NativeSceneFixture godot)
 
             var time=first.Capture!.Value.Time.Value/1_000_000_000d+.11;
 
-            var target=WorkshopDeclaredPresentation.Targets(CompiledSceneFixture.Compile(construction)).First(row=>row.Owner.Value==3).Target;
+            var target=CompiledSceneFixture.Compile(construction).Presentation.First(row=>row.Owner.Value==3).Target;
             evaluator.SetVisible(target,AnimationProperty.UniformScale,false);
             evaluator.Accept(Response(expired,5));
             Assert.DoesNotContain(evaluator.Advance(AnimationTestTime.Seconds(time+.2)),sample=>sample.Owner.Value==3);

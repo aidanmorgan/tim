@@ -268,8 +268,8 @@ public sealed class SpatialQueryTests
     // ---- E2: box, region and point queries -------------------------------------------------------------------------------------
 
     /// <summary>The one box query (<see cref="SpatialIndex.Overlapping"/>) returns exactly the colliders whose tight boxes overlap each
-    /// box, enabled or not, ascending; the region query returns exactly the enabled colliders the shared material query at zero
-    /// translation meets, region first. That order is the production one for every kind (a region is always finite, and only a plane
+    /// box, enabled or not, ascending; the region query finds exactly the bodies of which the shared material query at zero translation
+    /// meets an enabled collider, each by such a collider, region first. That order is the production one for every kind (a region is always finite, and only a plane
     /// may not be the swept side), and for every finite kind it gives the same answer as the collider first, checked on every region
     /// and collider here (failure: an order-dependent answer, which would make a chamber's occupancy depend on the collider's kind).
     /// Point containment through the trees equals its answer over every enabled collider, and skips the disabled one.</summary>
@@ -305,10 +305,15 @@ public sealed class SpatialQueryTests
         var hits = 0;
         for (var i = 0; i < regions.Length; i++)
         {
-            var expected = scene.Present.Where(c => c.Participation == CollisionParticipation.Enabled)
-                .Select(c => new RegionHit(c.Index, material.SweepMaterial(regions[i], WorkshopCollisionKernels.Partner(c), Vector3.Zero)))
-                .Where(hit => hit.Result != MaterialQueryResult.Clear).ToArray();
-            Assert.Equal(expected, regionResults.Of(i).ToArray());
+            // A region's answer is about bodies: every body with a collider that meets it, once, by one collider that does, ascending by slot.
+            var expected = scene.Present.Where(c => c.Participation == CollisionParticipation.Enabled &&
+                material.SweepMaterial(regions[i], WorkshopCollisionKernels.Partner(c), Vector3.Zero) == MaterialQueryResult.Intersecting).ToArray();
+            var found = regionResults.Of(i).ToArray();
+            Assert.All(found, hit => Assert.Contains(expected, collider => hit == new RegionHit(collider.Index, MaterialQueryResult.Intersecting)));
+            var bodies = found.Select(hit => index.Collider(hit.Collider)!.Body).ToArray();
+            Assert.Equal(expected.Select(c => c.Body).ToHashSet(), bodies.ToHashSet());
+            Assert.Distinct(bodies);
+            Assert.Equal(found.Select(hit => hit.Collider).Order(), found.Select(hit => hit.Collider));
             hits += expected.Length;
             foreach (var collider in scene.Present.Where(c => c.Shape != ColliderShapeKind.Plane))
             {
@@ -1202,6 +1207,30 @@ public sealed class SpatialQueryTests
         Assert.InRange(work, half * .99f, half);
     }
 
+    /// <summary>A fan pushes a curved part by the points declared on it, which may lie far from its material: a 45° arc of radius 3 m
+    /// whose centre is on the fan's axis and whose material is over 2 m to the side, outside the stream's box, sampled at its centre
+    /// and 0.2 m from it. Control: the same arc raised 1.5 m, its samples out of the stream, stays at rest. Defect: receivers looked
+    /// for only around their material → the arc is never pushed.</summary>
+    [Theory]
+    [InlineData(0f)]
+    [InlineData(.2f)]
+    public void AFanPushesACurvedPartSampledAwayFromItsMaterial(float offset)
+    {
+        Assert.True(Pushed(0f) > 0f);
+        Assert.Equal(0f, Pushed(1.5f));
+
+        float Pushed(float raised)
+        {
+            var scene = new LawScene(false);
+            var frame = scene.StaticBox(new(0, 5, 0), new(.1f));
+            var arc = scene.DynamicHollow(ColliderShapeKind.Torus, new(2, 5 + raised, 0), Quaternion.CreateFromAxisAngle(Vector3.UnitZ, MathF.PI / 2f),
+                3f, new(.05f, .1f, MathF.PI / 4f), LawMaterial.Bench, 1f, new(5f));
+            scene.Airflow(frame, new(ContinuousWorkInputKind.Store, scene.EnergyStore(frame, 10, 10), default, default, 0, true));
+            scene.AirflowTarget(arc, new AirflowSample(offset * Vector3.UnitY, 1));
+            return scene.Admit().Step(1)[arc].Velocity.X;
+        }
+    }
+
     // ---- E9: exit clearance, through a Run ------------------------------------------------------------------------------------------
 
     public enum ExitObstacle { InPath, BesidePath, OnFrame }
@@ -1266,7 +1295,7 @@ public sealed class SpatialQueryTests
         var collider = Array.Find(colliders, row => row.Body == owner)!.Id;
         var scene = new PhysicsSceneDeclaration(source.Document, source.NextIdentity + 3, source.Bodies.ToArray(),
             source.Colliders.ToArray(), source.Materials.ToArray(), [], [], gasStores: stores, inventoryMasses: [new(owner, dry)],
-            integrityObservers: [new(new(source.NextIdentity + 2), owner, [collider], venting.Id, 3, .1f, IntegrityRepeat.Once)]);
+            integrityObservers: [new(new(source.NextIdentity + 2), owner, [collider], 3, .1f, IntegrityRepeat.Once)]);
         var admitted = PhysicsGpuAbi.Admission(scene, new(1),
             new(SimulationCadence.Hz120, PhysicalStepProfile.Canonical480Hz, new(1)));
         var bodyOffset = scene.Layout.GetBodyOffset(owner);
@@ -1280,7 +1309,7 @@ public sealed class SpatialQueryTests
             var expected = dry + gas.Sum(store => store.State.Mass);
             Assert.True(MathF.Abs(mass - expected) <= tolerance, $"tick {tick}: mass {mass}, dry plus stores {expected}");
             if (gas[0].State.Mass < ventingCharge.Mass) ventingTicks++;
-        });
+        }, edit: WiredOutlet.OpensOnBreak(venting.Id));
         Assert.True(ventingTicks > 0, "the first store never vented, so the sum was never exercised while it changed");
         if (sealedStore) Assert.Equal(sealedCharge.Mass, PhysicsGpuAbi.ReadGas(state.World)[1].State.Mass);
     }

@@ -13,6 +13,12 @@ public readonly record struct MasterTimeNanoseconds(long Value)
 {
     public void Validate() { if (Value < 0) throw new ArgumentOutOfRangeException(nameof(Value)); }
 }
+/// <summary>Master time that a run gave up because its physics needed longer than there was. It belongs to one installation, starts
+/// there at zero and only grows. A run's own time is the master time since its start without it.</summary>
+public readonly record struct LostTime(long Nanoseconds)
+{
+    public void Validate() { if (Nanoseconds < 0) throw new ArgumentOutOfRangeException(nameof(Nanoseconds)); }
+}
 public readonly record struct ClockGeneration(ulong Value);
 public readonly record struct ClockProbeSequence(ulong Value);
 public readonly record struct PublicationSequence(ulong Value);
@@ -54,7 +60,11 @@ public readonly record struct ClockProbe(RuntimeSessionId Session, ClockGenerati
 /// <summary>The epoch of the master context's derivation correction; every clock reply carries the epoch it was stamped under.</summary>
 public readonly record struct ClockDerivationEpoch(uint Value);
 public readonly record struct ClockReply(ClockProbe Probe, MonotonicNanoseconds MasterReceived,
-    MonotonicNanoseconds MasterSent, MonotonicNanoseconds RequesterReceived, ClockDerivationEpoch Derivation);
+    MonotonicNanoseconds MasterSent, MonotonicNanoseconds RequesterReceived, ClockDerivationEpoch Derivation)
+{
+    /// <summary>How far the master's derived stamps may be off, in nanoseconds; zero for stamps of the master clock itself.</summary>
+    public uint DerivationUncertainty { get; init; }
+}
 public readonly record struct ClockInterval(Int128 Lower, Int128 Upper)
 {
     public long Midpoint => checked((long)(((Int128)Lower + Upper) / 2));

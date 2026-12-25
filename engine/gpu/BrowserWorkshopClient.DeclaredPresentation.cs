@@ -2,15 +2,28 @@ using System;
 using System.Buffers.Binary;
 using CuriousContraptions.Abstractions;
 using System.Collections.Generic;
+using System.Linq;
 using CuriousContraptions.Presentation;
 
 namespace CuriousContraptions.Gpu;
 
 public sealed partial class BrowserWorkshopClient
 {
-    private readonly HashSet<AnimationTargetId> _mechanicalTargets = new();
-    private readonly Dictionary<AnimationTargetId, MechanicalLinkSample> _mechanicalSamples = new();
+    /// <summary>Each installed link's samples in pulse order. The first is the one shown: its installation's committed endpoint, until a
+    /// later sample's time is shown. Bodies are shown one display delay behind the newest sample, so the samples inside that delay
+    /// wait here.</summary>
+    private readonly Dictionary<AnimationTargetId, List<MechanicalLinkSample>> _mechanicalSamples = new();
     private readonly List<MechanicalLinkGeometry> _mechanicalFrame = new();
+
+    /// <summary>Every installation starts each of its links at its committed endpoint, as it does each body, so the belt and its wheels
+    /// change together. The endpoint stands for the pulse already due at the installation; the worker's first is the next one.</summary>
+    private void InstallMechanicalLinks(WorkshopSchedule schedule, IReadOnlyList<MechanicalLinkGeometry> endpoint)
+    {
+        _mechanicalSamples.Clear();
+        foreach (var geometry in endpoint)
+            _mechanicalSamples.Add(geometry.Target, [new(schedule.World.WorldGeneration, schedule.World.Epoch.Value,
+                new(schedule.FirstAnimation.Value - 1), schedule.InstalledAt, geometry)]);
+    }
 
     private void ReceiveMechanicalGeometry(byte[] bytes)
     {
@@ -23,79 +36,61 @@ public sealed partial class BrowserWorkshopClient
             sample.World.Value < active.World.WorldGeneration.Value ||
             (sample.World == active.World.WorldGeneration && sample.Generation < active.World.Epoch.Value)) return;
         if (sample.World != active.World.WorldGeneration || sample.Generation != active.World.Epoch.Value ||
-            !_mechanicalTargets.Contains(sample.Geometry.Target))
+            !_mechanicalSamples.TryGetValue(sample.Geometry.Target, out var samples))
             throw new ArgumentException("Foreign geometry sample.");
-        // While the clock renews, the sample's time cannot be checked and no display frame is admitted; the next pulse publishes the link again.
-        if (!Clock.TryMasterNow(_transport.EventTime(_id.Value), out var now)) return;
-        if (sample.AppliedAt.Value < active.InstalledAt.Value || sample.AppliedAt.Value > now.Upper ||
+        // A sample may lie ahead of the page's clock: after a correction the worker goes on by its own until it is answered. Such a sample
+        // waits, like every other, until the tick that it shows is drawn.
+        if (sample.AppliedAt.Value < active.InstalledAt.Value ||
             sample.Pulse.Value < active.FirstAnimation.Value ||
             _core.Scheduling.Deadline(active.Settings.AnimationRate, sample.Pulse).Value > sample.AppliedAt.Value ||
             sample.Geometry.Tick.Value < active.World.AnchorTick.Value ||
             sample.Geometry.Tick.Value > _core.Scheduling.DueTick(active.World, active.Settings, sample.AppliedAt).Value ||
-            (_mechanicalSamples.TryGetValue(sample.Geometry.Target, out var previous) &&
-                (sample.Pulse.Value <= previous.Pulse.Value || sample.Geometry.Tick.Value < previous.Geometry.Tick.Value)))
+            sample.Pulse.Value <= samples[^1].Pulse.Value || sample.Geometry.Tick.Value < samples[^1].Geometry.Tick.Value)
             throw new ArgumentException("Geometry sample is outside its installation's time or reversed.");
-        _mechanicalSamples[sample.Geometry.Target] = sample;
+        samples.Add(sample);
+        // While no frame or pose advances, the shown sample stays and those waiting behind it are kept no longer than the poses' own stale limit.
+        while (samples.Count > 2 && samples[2].AppliedAt.Value <= sample.AppliedAt.Value - WorkshopPoseHistory.StaleNanoseconds) samples.RemoveAt(1);
     }
 
+    /// <summary>Each installed link's newest geometry that is not later than the physics time shown with it, or its installation's
+    /// endpoint while there is none.</summary>
     public IReadOnlyList<MechanicalLinkGeometry> MechanicalFrames(WorkshopPresentationSample physical)
     {
         _mechanicalFrame.Clear();
         if (_schedule is not { } active) return _mechanicalFrame;
-        foreach (var sample in _mechanicalSamples.Values)
-            if (sample.World == active.World.WorldGeneration && sample.Generation == active.World.Epoch.Value &&
-                sample.AppliedAt.Value <= _frameMaster.Value &&
-                new PhysicalTime(checked(sample.Geometry.Tick.Value * active.Settings.PhysicalStepsPerCommit)) <= physical.SimulationTime.Time)
-                _mechanicalFrame.Add(sample.Geometry);
+        bool Shown(MechanicalLinkSample sample) =>
+            new PhysicalTime(checked(sample.Geometry.Tick.Value * active.Settings.PhysicalStepsPerCommit)) <= physical.SimulationTime.Time;
+        foreach (var samples in _mechanicalSamples.Values)
+        {
+            while (samples.Count > 1 && Shown(samples[1])) samples.RemoveAt(0);
+            _mechanicalFrame.Add(samples[0].Geometry);
+        }
         return _mechanicalFrame;
     }
 
-    private readonly Dictionary<AnimationTargetId, (GpuBodyId Owner, int Binding)> _declaredTargets = new(16);
-    private readonly Dictionary<AnimationTargetId, WorkshopAnimationSample> _declaredSamples = new(16);
+    private readonly DeclaredPresentationIndex _declared = new();
     private readonly List<DeclaredPresentationSample> _declaredFrame = new(16);
-    private readonly Dictionary<GpuBodyId, bool> _declaredVisibility = new(16);
-    private readonly Dictionary<AnimationTargetId, bool> _declaredVisibilitySent = new(16);
+
+    /// <summary>The animated values that this client has looked at, for the test that bounds a frame's work.</summary>
+    internal long DeclaredVisits => _declared.Visits;
 
     public void SetDeclaredVisible(GpuBodyId owner, bool visible)
     {
         ObjectDisposedException.ThrowIf(_disposed, this); ThrowIfTransportFailed();
-        _declaredVisibility[owner] = visible;
+        _declared.Show(owner, visible);
         if (!visible)
-            foreach (var target in _declaredTargets)
-                if (target.Value.Owner == owner) _declaredSamples.Remove(target.Key);
+            foreach (var value in _declared.Of(owner)) value.Waiting.Clear();
         PumpDeclaredVisibility();
     }
 
     private void PumpDeclaredVisibility()
     {
         if (_animationPending is not null || _preparation is not null || _schedule is not { } schedule ||
-            _compiledScene is null) return;
-        foreach (var target in _declaredTargets)
-        {
-            var visible = !_declaredVisibility.TryGetValue(target.Value.Owner, out var requested) || requested;
-            if (_declaredVisibilitySent.TryGetValue(target.Key, out var sent) ? sent == visible : visible) continue;
-            foreach (var instance in _construction.Instances)
-                if (instance.Id == target.Value.Owner)
-                {
-                    var declaration = DeclaredPhysics.Of(instance.PartId).Presentation.Bindings[target.Value.Binding];
-                    SendAnimation(new(target.Key, schedule.World.WorldGeneration, checked(_animationSequence + 1),
-                        schedule.World.Epoch.Value, AnimationControlKind.Visibility, visible,
-                        CuriousContraptions.Abstractions.PresentationDriverRules.InitialValue(declaration),
-                        CuriousContraptions.Abstractions.PresentationDriverRules.InitialValue(declaration), 1, AnimationCurve.Linear,
-                        Property: _core.Presentation.PropertyFor(declaration.Property)), schedule);
-                    foreach (var owned in _declaredTargets)
-                        if (owned.Value.Owner == target.Value.Owner) _declaredVisibilitySent[owned.Key] = visible;
-                    return;
-                }
-        }
-    }
-
-    private void RetryDeclaredVisibility(WorkshopAnimationControl command)
-    {
-        if (command.Target.Value >= _core.Presentation.TargetBase)
-            if (_declaredTargets.TryGetValue(command.Target, out var target))
-                foreach (var owned in _declaredTargets)
-                    if (owned.Value.Owner == target.Owner) _declaredVisibilitySent.Remove(owned.Key);
+            !_declared.TryUntold(out var target, out var visible)) return;
+        SendAnimation(new(target.Id, schedule.World.WorldGeneration, checked(_animationSequence + 1),
+            schedule.World.Epoch.Value, AnimationControlKind.Visibility, visible, target.InitialValue, target.InitialValue, 1,
+            AnimationCurve.Linear, Property: target.Property), schedule);
+        _declared.Tell(target.Owner, visible);
     }
 
     private SimulationEpoch _firstSamplesEpoch;
@@ -124,36 +119,26 @@ public sealed partial class BrowserWorkshopClient
 
     private void InstallDeclaredTargets(ICompiledScene construction)
     {
-        _mechanicalTargets.Clear(); _mechanicalSamples.Clear(); _mechanicalFrame.Clear();
-        foreach (var link in construction.MechanicalLinks) _mechanicalTargets.Add(link.Target);
-        _declaredTargets.Clear(); _declaredSamples.Clear(); _declaredVisibility.Clear(); _declaredVisibilitySent.Clear();
-        foreach (var target in _core.Presentation.Targets(construction))
-            _declaredTargets.Add(target.Target, (target.Owner, target.Binding));
+        _declared.Install(construction.Presentation.Select(track => new DeclaredTarget(track.Target, track.Owner, track.Binding,
+            _core.Presentation.PropertyFor(track.Declaration.Property), PresentationDriverRules.InitialValue(track.Declaration))));
     }
 
     private void ReceiveDeclaredSample(WorkshopAnimationSample sample, AnimationOutputKind kind, WorkshopSchedule active)
     {
         if (sample.World.Value < active.World.WorldGeneration.Value || sample.Generation < active.World.Epoch.Value) return;
         if (sample.World != active.World.WorldGeneration ||
-            sample.Generation != active.World.Epoch.Value || !_declaredTargets.TryGetValue(sample.Target, out var binding))
+            sample.Generation != active.World.Epoch.Value || !_declared.TryValue(sample.Target, out var value))
             throw new ArgumentException("Foreign declared presentation sample.");
-        if (_compiledScene is null) throw new ArgumentException("Missing declared presentation construction.");
-        var found = false;
-        foreach (var instance in _construction.Instances)
-            if (instance.Id == binding.Owner)
-            {
-                var declaration = DeclaredPhysics.Of(instance.PartId).Presentation.Bindings[binding.Binding];
-                if (sample.Property != _core.Presentation.PropertyFor(declaration.Property))
-                    throw new ArgumentException("Declared presentation property changed.");
-                found = true; break;
-            }
-        if (!found) throw new ArgumentException("Declared presentation owner disappeared.");
+        if (sample.Property != value.Target.Property) throw new ArgumentException("Declared presentation property changed.");
         if (kind == AnimationOutputKind.Acknowledgement) return;
         if (kind != AnimationOutputKind.Sample) throw new ArgumentException("Unsupported declared output.");
-        if (_declaredSamples.TryGetValue(sample.Target, out var previous) &&
-            previous.Generation == sample.Generation && sample.Pulse.Value <= previous.Pulse.Value)
-            throw new ArgumentException("Declared presentation publication reversed.");
-        _declaredSamples[sample.Target] = sample;
+        var samples = value.Waiting;
+        if (samples.Newest is { } previous)
+        {
+            if (previous.Generation != sample.Generation) samples.Clear();
+            else if (sample.Pulse.Value <= previous.Pulse.Value) throw new ArgumentException("Declared presentation publication reversed.");
+        }
+        samples.Add(sample);
     }
 
     public bool TryDeclaredFrame(WorkshopPresentationSample physical, GpuBodyId owner,
@@ -161,14 +146,12 @@ public sealed partial class BrowserWorkshopClient
     {
         ObjectDisposedException.ThrowIf(_disposed, this); ThrowIfTransportFailed();
         _declaredFrame.Clear(); samples = _declaredFrame;
-        if (!_frameAdmitted || _schedule is not { } active) return false;
-        foreach (var item in _declaredSamples)
+        if (!_frameAdmitted || _schedule is not { } active || !_declared.IsShown(owner)) return false;
+        foreach (var value in _declared.Of(owner))
         {
-            var binding = _declaredTargets[item.Key]; var sample = item.Value;
-            if (binding.Owner != owner || sample.World != active.World.WorldGeneration ||
-                sample.Generation != active.World.Epoch.Value || sample.AppliedAt.Value > _frameMaster.Value ||
-                (_declaredVisibility.TryGetValue(owner, out var visible) && !visible)) continue;
-            _declaredFrame.Add(new(item.Key, owner, binding.Binding, _core.Codecs.Animation.Value(sample.Property, sample.Value)));
+            if (!value.Waiting.TryDue(_frameMaster, out var sample) ||
+                sample.World != active.World.WorldGeneration || sample.Generation != active.World.Epoch.Value) continue;
+            _declaredFrame.Add(new(value.Target.Id, owner, value.Target.Binding, _core.Codecs.Animation.Value(sample.Property, sample.Value)));
         }
         return _declaredFrame.Count > 0;
     }

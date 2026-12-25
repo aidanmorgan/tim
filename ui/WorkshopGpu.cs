@@ -14,7 +14,7 @@ public partial class Workshop
         button.Icon = null;
         return button;
     }
-    private WorkshopButton[] _playbackControls = [];
+    private (WorkshopCommandKind Kind, WorkshopButton Button)[] _playbackControls = [];
 
     private void AddPlaybackControls(VBoxContainer parent)
     {
@@ -22,46 +22,44 @@ public partial class Workshop
         var playback = new HBoxContainer();
         _playbackControls =
         [
-            PlaybackButton("Pause", () => Playback(WorkshopCommandKind.Pause)),
-            PlaybackButton("Resume", () => Playback(WorkshopCommandKind.Resume)),
-            PlaybackButton("Step", () => Playback(WorkshopCommandKind.Step))
+            (WorkshopCommandKind.Pause, PlaybackButton("Pause", () => Playback(WorkshopCommandKind.Pause))),
+            (WorkshopCommandKind.Resume, PlaybackButton("Resume", () => Playback(WorkshopCommandKind.Resume))),
+            (WorkshopCommandKind.Step, PlaybackButton("Step", () => Playback(WorkshopCommandKind.Step)))
         ];
-        foreach (var button in _playbackControls) playback.AddChild(button);
+        foreach (var (_, button) in _playbackControls) playback.AddChild(button);
         parent.AddChild(playback);
     }
 
     private void RefreshRecoveryControls()
     {
-        var stopped = !CanResetAuthority;
-        _run.Disabled = _reset.Disabled = stopped;
-        foreach (var button in _playbackControls) button.Disabled = stopped;
+        // An overdue edit keeps Reset on, which then asks the worker to cancel it.
+        _reset.Disabled = !TakesReset && !(CanResetAuthority && World.TransportState == WorkshopTransportState.TimedOut);
+        _run.Disabled = !CanEdit && !(IsMachineShown && TakesReset);
+        foreach (var (_, button) in _playbackControls) button.Disabled = !MachineTakesCommands;
     }
     private async void Playback(WorkshopCommandKind kind)
     {
         try { await PlaybackAsync(kind); }
         catch (Exception error) { HandlerFailed(nameof(Playback), error); }
     }
-    private async Task PlaybackAsync(WorkshopCommandKind kind)
+    private Task PlaybackAsync(WorkshopCommandKind kind) => WishAsync(new(kind));
+    private async Task SendPlaybackAsync(WorkshopCommandKind kind)
     {
-        if (_gpuPending || !CanResetAuthority) return;
-        _gpuPending = true;
         try
         {
             var result = await World.PlaybackWorkshop(kind);
-            if (_workshopUiRemoved || !result.Applicable) return;
-            _status.Text = result.Result.Outcome == WorkshopCommandOutcome.Applied
-                ? "Playback updated." : $"Playback rejected: {result.Result.Reason}";
+            if (_workshopUiRemoved) return;
+            if (result.Result.Outcome != WorkshopCommandOutcome.Applied) TellRefusal(result.Result.Reason, $"Playback rejected: {result.Result.Reason}");
+            // A newer state came before this answer, and has its own words.
+            else if (!result.Applicable) ReconcileCommittedUi();
+            else _status.Text = "Playback updated.";
         }
         catch (Exception error) { var failure = WorkshopUiFailure.Report(error, Diagnostics); if (!_workshopUiRemoved) _status.Text = failure; }
         finally
         {
-            if (!_workshopUiRemoved)
+            if (!_workshopUiRemoved && World.WorkshopPhase == WorkshopSimulationPhase.Faulted)
             {
-                _gpuPending = false;
-                if (World.WorkshopPhase == WorkshopSimulationPhase.Faulted)
-                {
-                    ReconcileCommittedUi(); RefreshPalette(); RefreshLayers(); RefreshLayerAppearance();
-                }
+                ReconcileCommittedUi(); RefreshPalette(); RefreshLayers(); RefreshLayerAppearance();
             }
         }
     }
@@ -118,7 +116,7 @@ public partial class Workshop
             }
             return false;
         }
-        finally { if (!_workshopUiRemoved) { _gpuPending = false; RefreshPalette(); RefreshLayers(); RefreshConnectionChoices(); RefreshConnectionArtwork(World.WorkshopRead.Presentation.Ropes); } }
+        finally { if (!_workshopUiRemoved) { _gpuPending = false; RefreshRecoveryControls(); RefreshPalette(); RefreshLayers(); RefreshConnectionChoices(); RefreshConnectionArtwork(World.ShownRopes); } }
     }
 
     private async Task<bool> SubmitUndoableConstruction(WorkshopConstruction previous, WorkshopConstruction proposed)

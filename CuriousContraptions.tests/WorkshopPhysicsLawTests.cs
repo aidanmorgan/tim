@@ -452,18 +452,6 @@ internal sealed partial class LawScene
         return contact;
     }
 
-    /// <summary>A coordinate-endpoint contact node on <paramref name="owner"/>, closed by <paramref name="joint"/> at
-    /// <paramref name="endpoint"/> and powered through PowerIn by <paramref name="supplier"/>; the law harness refuses it
-    /// (<see cref="SupplyRoutes.Compose"/>).</summary>
-    public SupplyNodeId EndpointContact(GpuBodyId owner, SupplyNodeId supplier, PrismaticConstraintId joint,
-        CuriousContraptions.Abstractions.CoordinateEndpoint endpoint)
-    {
-        var contact = new SupplyNodeId(_next++);
-        _supplyNodes.Add(new(contact, owner, SupplyNodeKind.Contact, CoordinateContact: new(joint, endpoint)));
-        _supplyEdges.Add(new(supplier, contact, CuriousContraptions.Abstractions.Electrical.SupplyTerminal.PowerIn));
-        return contact;
-    }
-
     /// <summary>A consumer node on <paramref name="owner"/> driving <paramref name="drives"/>, fed through PowerIn by the node
     /// <paramref name="supplier"/>.</summary>
     public void ConsumerFedBy(GpuBodyId owner, SupplyNodeId supplier, params SupplyConsumer[] drives)
@@ -1041,6 +1029,13 @@ public sealed class WorkshopPhysicsLawTests
     // that only contains an element name ("clamp", "conjugate") is never a hit and needs no entry. The shared electrical-domain tables
     // contain "electrical" (the domain word of the electrical_* gate ids) but name no gate.
     private static readonly string[] GenericIdentifiers = [
+        // The solver's reused buffers and the drive ledger's unreserved energy, not the Pool ball or the Pool pocket.
+        "_airflowBranchPool", "_bodyPool", "_colliderPool", "_couplingPool", "_jointPool", "_manifoldPool", "_revoluteJointPool",
+        "_rotaryCapturePool", "_tensilePool", "_pool", "pool", "Pool",
+        // The length of a buffer, not the Size grate.
+        "size",
+        // The runtime's own attribute for the browser build, not the Tipsy platform.
+        "SupportedOSPlatform",
         "ElectricalSupply", "ElectricalSources", "ElectricalBindings", "ElectricalSourceOffset", "ElectricalBindingOffset",
         // Story 9A.44: the generic electrical-supply capability's named record fields (every supply source and storage route).
         "ElectricalSourceEnableOffset", "ElectricalSourceRemainingOffset", "ElectricalSourceMaximumPowerOffset", "ElectricalSourceDebitOffset",
@@ -1183,6 +1178,12 @@ public sealed class WorkshopPhysicsLawTests
     [InlineData("CaptureLatchPhase.Clear", false)]
     [InlineData("ContactWorkEffect.Passive", false)] // the generic contact-work effect, qualified
     [InlineData("Passive", true)]                    // a bare Passive token is still the Passive impact scoop
+    [InlineData("_bodyPool", false)]                 // a reused buffer
+    [InlineData("poolFriction", true)]               // any other pool name is the Pool ball or the Pool pocket
+    [InlineData("size", false)]                      // a buffer length
+    [InlineData("sizeOpening", true)]                // any other size name is the Size grate
+    [InlineData("SupportedOSPlatform", false)]       // the runtime's attribute
+    [InlineData("platformTilt", true)]               // any other platform name is the Tipsy platform
     [InlineData("Latch", true)]
     [InlineData("latchSpecificForce", true)]
     [InlineData("Spring", true)]                  // a bare Spring token is still the spring family
@@ -1554,19 +1555,18 @@ public sealed class WorkshopPhysicsLawTests
         }
     }
 
-    public enum HarnessRefusal { NonContactClosure, UnreachedSlot, MissingSlot, EndpointContact, AirflowLatch }
+    public enum HarnessRefusal { NonContactClosure, UnreachedSlot, MissingSlot, AirflowLatch }
 
     // The law harness's other setup preconditions (law-harness-supply-per-tick review V1 and item 7), each refused with its named
     // setup-precondition message before any tick runs, on a driven rotor fed by a source: a held closure naming the source node, which
     // is not a contact; RequireClosedRoutes on a slot whose route reaches no source (its consumer wired to none) and on a slot the scene
-    // does not have (failure excluded: an index fault in place of the setup message); and the two inputs the device reads from state a
-    // law scene lacks, a coordinate-endpoint contact (the committed actuator position) and an airflow source's Enable latch (activation
-    // memory), refused by LawWorld.Step before its observer runs (failure excluded: a law Run composing them as open or unlatched).
+    // does not have (failure excluded: an index fault in place of the setup message); and the input the device reads from activation
+    // memory a law scene lacks, an airflow source's Enable latch, refused by LawWorld.Step before its observer runs (failure excluded: a
+    // law Run composing it as unlatched).
     [Theory]
     [InlineData(HarnessRefusal.NonContactClosure)]
     [InlineData(HarnessRefusal.UnreachedSlot)]
     [InlineData(HarnessRefusal.MissingSlot)]
-    [InlineData(HarnessRefusal.EndpointContact)]
     [InlineData(HarnessRefusal.AirflowLatch)]
     public void TheLawHarnessRefusesWhatItCannotComposeAsTheDeviceDoes(HarnessRefusal refusal)
     {
@@ -1584,8 +1584,6 @@ public sealed class WorkshopPhysicsLawTests
             HarnessRefusal.NonContactClosure => $"Setup precondition: held closure names node {node.Value}, which is not a contact.",
             HarnessRefusal.UnreachedSlot => "Setup precondition: drive slot 0 is closed but its route reaches no source.",
             HarnessRefusal.MissingSlot => "Setup precondition: drive slot 1 does not exist; the scene has 1 drive slots.",
-            HarnessRefusal.EndpointContact =>
-                $"Setup precondition: contact node {EndpointContact(scene, frame, node).Value} is a coordinate-endpoint contact, which the law harness cannot read.",
             HarnessRefusal.AirflowLatch =>
                 $"Setup precondition: airflow source {LatchedAirflow(scene, source).Value} has an Enable latch, which the law harness cannot read.",
             _ => throw new ArgumentOutOfRangeException(nameof(refusal))
@@ -1602,14 +1600,6 @@ public sealed class WorkshopPhysicsLawTests
         };
         Assert.Equal(expected, Assert.Throws<InvalidOperationException>(act).Message);
         Assert.Equal(0, observed);
-
-        static SupplyNodeId EndpointContact(LawScene scene, GpuBodyId frame, SupplyNodeId supplier)
-        {
-            var slider = scene.Box(At(3, 5), new Vector3(.1f), 1f, LawMaterial.Domino, gravity: 0f);
-            var joint = scene.Prismatic(frame, slider, new(new(3, 0, 0), Quaternion.Identity), ConstraintFrame.Identity, 0f, 1f, 0f, 0f,
-                ConnectedCollision.Disabled);
-            return scene.EndpointContact(frame, supplier, joint, CuriousContraptions.Abstractions.CoordinateEndpoint.Lower);
-        }
 
         static AirflowSourceId LatchedAirflow(LawScene scene, ElectricalSourceDeclaration supply)
         {
@@ -2009,15 +1999,11 @@ internal static class SupplyRoutes
     /// drive-target reads and the held source-enable rows, validated as the device validates them, then
     /// <see cref="TickControlComposition.Compose"/> unmodified. A held contact closure stands where the device reads its activation
     /// network. Refused before the first tick with a setup-precondition <see cref="InvalidOperationException"/>, because the law harness
-    /// cannot read what the device reads for them: a coordinate-endpoint contact (the device reads it from the committed actuator
-    /// position), an airflow source with an Enable latch (the device reads it from activation memory), a contact node the test holds no
-    /// closure for, and a held closure naming a node that is not a contact.</summary>
+    /// cannot read what the device reads for them: an airflow source with an Enable latch (the device reads it from activation memory),
+    /// a contact node the test holds no closure for, and a held closure naming a node that is not a contact.</summary>
     public static PhysicsTickInputs Compose(IPhysicsSceneDeclaration scene, ReadOnlySpan<byte> committed, HeldControls held)
     {
         var nodes = scene.SupplyGraph.Nodes.ToArray();
-        if (nodes.FirstOrDefault(node => node.CoordinateContact is not null) is { CoordinateContact: not null } endpoint)
-            throw new InvalidOperationException(
-                $"Setup precondition: contact node {endpoint.Id.Value} is a coordinate-endpoint contact, which the law harness cannot read.");
         if (scene.AirflowSources.ToArray().FirstOrDefault(source => source.Enable is not null) is { } latched)
             throw new InvalidOperationException(
                 $"Setup precondition: airflow source {latched.Id.Value} has an Enable latch, which the law harness cannot read.");

@@ -1,4 +1,5 @@
 using CuriousContraptions.Gpu;
+using CuriousContraptions.Simulation.Rows;
 using System.Buffers.Binary;
 
 namespace CuriousContraptions.Tests;
@@ -167,6 +168,79 @@ public sealed class ElectricalSupplyTests
         ElectricalSupply.Reserve(ElectricalEnable.Enabled, 1, [32f, 32f, 32f, 32f], grants);
         Assert.All(grants, value => Assert.Equal(.25f, value));
         Assert.Equal(1f, grants.Sum());
+    }
+
+    /// <summary>Equal drives, equal fans and equal lamps share a source rated at exactly what they need together, 2 to 8 of them, at 60,
+    /// 120 and 240 Hz: each is granted its whole request. With one more on the same source all get the same smaller share and the source
+    /// gives no more than its budget. Failure excluded: one of several loads that never reaches full power on a source that covers them
+    /// all, because their total rounds a step past its rating. Control: the extra load.</summary>
+    [Theory]
+    [InlineData(2f)]
+    [InlineData(4f)]
+    [InlineData(8f)]
+    public void LoadsThatAddUpToTheRatingAreEachPaidInFull(float substeps)
+    {
+        var tick = substeps / 480f;
+        var loads = new (float Power, float Request)[]
+        {
+            (5f, 5f * tick), (30f, 30f * tick), // Lamps.
+            (AirflowStep.Request(3f, 7f, 50f, 1f), AirflowStep.Request(3f, 7f, 50f, tick)), // A fan of 3 N at 7 m/s.
+            (DriveRequest.RatedPower(1.3f, float.PositiveInfinity, 6f), DriveRequest.Request(1.3f, float.PositiveInfinity, 6f, tick)) // A drive.
+        };
+        foreach (var (power, request) in loads)
+            for (var count = 2; count <= 8; count++)
+            {
+                var budget = power * count * tick;
+                float[] covered = new float[count], shared = new float[count + 1];
+                ElectricalSupply.Reserve(ElectricalEnable.Enabled, budget, [.. Enumerable.Repeat(request, count)], covered);
+                Assert.All(covered, grant => Assert.Equal(request, grant));
+                ElectricalSupply.Reserve(ElectricalEnable.Enabled, budget, [.. Enumerable.Repeat(request, count + 1)], shared);
+                // failure: the extra load is served from nothing → 1 × the request each; correct: count/(count + 1), at most 8/9.
+                Assert.All(shared, grant => Assert.InRange(grant / request, .95f * count / (count + 1), 1.05f * count / (count + 1)));
+                Assert.True(shared.Sum() <= budget);
+            }
+    }
+
+    /// <summary>One load asks for four rounding steps more than a 15.5 W source gives in a tick, before twenty lanes that ask for nothing
+    /// or next to nothing. The load is held to the budget. Failure excluded: each idle lane hides one more step of the shortage, so the
+    /// source pays past its budget.</summary>
+    [Theory]
+    [InlineData(0f)]
+    [InlineData(1e-12f)]
+    public void IdleAndTinyLanesDoNotHideAShortage(float idle)
+    {
+        const float budget = 15.5f * TickSeconds;
+        var request = budget;
+        for (var step = 0; step < 4; step++) request = MathF.BitIncrement(request);
+        float[] grants = new float[21];
+        ElectricalSupply.Reserve(ElectricalEnable.Enabled, budget, [request, .. Enumerable.Repeat(idle, 20)], grants);
+        Assert.InRange(grants[0], .99f * budget, budget);
+        Assert.True(grants.Sum() <= budget);
+    }
+
+    /// <summary>Sources of 10 to 480 W in steps of 0.5 W each feed one load, which asks for zero to six rounding steps more than the tick
+    /// budget, and twenty idle lanes. The committed read accepts what the load is granted, paid in one payment. Failure excluded: the
+    /// allocator takes a shortage as covered that the read then refuses, which stops the Run. Control: the read refuses a payment one
+    /// part in a hundred thousand past the budget.</summary>
+    [Theory]
+    [InlineData(0f)]
+    [InlineData(1e-12f)]
+    public void TheCommittedReadAcceptsEveryGrantTheAllocatorMakes(float idle)
+    {
+        var source = new FiniteEnergyBalance(3600, 0);
+        float[] grants = new float[21];
+        for (var watts = 10f; watts <= 480f; watts += .5f)
+        {
+            var budget = watts * TickSeconds;
+            var request = budget;
+            for (var step = 0; step <= 6; step++, request = MathF.BitIncrement(request))
+            {
+                ElectricalSupply.Reserve(ElectricalEnable.Enabled, budget, [request, .. Enumerable.Repeat(idle, 20)], grants);
+                PhysicsReadValidation.ValidateElectricalBudget(grants[0], 1, source, budget, ElectricalSourcePayment.Store, 0f);
+            }
+            Assert.Throws<ArgumentException>(() =>
+                PhysicsReadValidation.ValidateElectricalBudget(1.00001f * budget, 1, source, budget, ElectricalSourcePayment.Store, 0f));
+        }
     }
 
     [Fact]

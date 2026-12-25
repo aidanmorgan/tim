@@ -110,6 +110,22 @@ public static class WorkshopIcons
 // Compact, wrapped tooltips; long explanations belong in the side panel.
 public partial class WorkshopButton : Button
 {
+    private (StyleBox Normal, StyleBox Hover)? _resting;
+
+    /// <summary>Whether the button keeps its pressed look, because what it asks for has not happened yet.</summary>
+    public bool Wanted
+    {
+        get => _resting is not null;
+        set
+        {
+            if (value == Wanted) return;
+            var (normal, hover) = _resting ?? (GetThemeStylebox("pressed"), GetThemeStylebox("pressed"));
+            _resting = value ? (GetThemeStylebox("normal"), GetThemeStylebox("hover")) : null;
+            AddThemeStyleboxOverride("normal", normal);
+            AddThemeStyleboxOverride("hover", hover);
+        }
+    }
+
     public override GodotObject _MakeCustomTooltip(string forText)
     {
         return new Label

@@ -224,7 +224,7 @@ internal sealed class ExactRowSolver
     }
 
     private readonly List<Front> _fronts = [];
-    private int[] _frontRowHead = [], _rowNext = [], _childHead = [], _childNext = [];
+    private int[] _frontRowHead = [], _rowNext = [], _childHead = [], _childNext = [], _childSpare = [];
     private float[] _sc = [], _w = [], _rowRef = [], _js = [];
     private bool[] _dep = [];
     private int[] _rows = [];
@@ -374,7 +374,7 @@ internal sealed class ExactRowSolver
         f.Body = body; f.G = 0; f.AddBody(body, _pos);
         f.NChildren = 0;
         for (var c = _childHead[k]; c >= 0; c = _childNext[c]) { GrowKeep(ref f.Children, f.NChildren + 1); f.Children[f.NChildren++] = c; }
-        Array.Sort(f.Children, 0, f.NChildren);
+        Ordering.Sort(f.Children.AsSpan(0, f.NChildren), ref _childSpare, default(Ascending));
         f.NRows = 0;
         var nh = 0;
         for (var r = _frontRowHead[k]; r >= 0; r = _rowNext[r])

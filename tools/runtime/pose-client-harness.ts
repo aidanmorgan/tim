@@ -8,7 +8,7 @@ import { NativeClockProfile, WorkshopCaptureMode, WorkshopRuntimeRole } from '..
 import type * as ClientModule from '../../CuriousContraptions.web/wwwroot/workshop-client.js';
 
 type ClientApi = Pick<typeof ClientModule, 'create' | 'dispose' | 'status' | 'readEvents' | 'openObservationEvents' |
-    'readObservationEvents' | 'closeObservationEvents' | 'eventBytes' | 'eventReadIdentity' | 'qualified' |
+    'readObservationEvents' | 'closeObservationEvents' | 'eventBytes' | 'eventReadIdentity' |
     'send' | 'acknowledgement' | 'completeAcknowledgement'>;
 type PlatformConnection = {
     bootstrap: Uint8Array;
@@ -68,7 +68,7 @@ export async function poseClient(connection?: PlatformConnection) {
                     ? { createClockRing: () => new SharedArrayBuffer(64), attachClockRing: () => ({}),
                         requestReply: () => { throw new Error('Unused pose clock request.'); }, heartbeat: () => 0 }
                     : { requireIsolation: () => {}, watchIsolation: () => () => {}, isolationQualified: () => {},
-                        isolationEvidence: () => ({}), stopIsolation: () => {} };
+                        isolationEvidence: () => ({}), stopIsolation: () => {}, reportStage: () => {} };
         return new vm.SyntheticModule(Object.keys(exports), function () {
             for (const [key, value] of Object.entries(exports)) this.setExport(key, value);
         }, { context });

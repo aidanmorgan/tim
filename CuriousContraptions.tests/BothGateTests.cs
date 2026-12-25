@@ -194,8 +194,7 @@ public sealed class BothGateTests
         var clockNode = construction.Instances.Identities[clock.Id].Supply.Values.First().Node;
         var sourceId = construction.Instances.Identities[new GpuBodyId(3)].Supply.Values.First().Source;
         Assert.Equal(new[]{sourceId},topology.UpstreamSources(clockNode));
-        var gateNode = construction.Instances.Identities[new GpuBodyId(4)].Supply.Values.First().Node;
-        Assert.Equal(gateNode,WorkshopActivationCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction).Nodes.ToArray().Single(row=>row.Owner==clock.Id).PowerProvider);
+        Assert.Equal(clockNode,WorkshopActivationCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction).Nodes.ToArray().Single(row=>row.Owner==clock.Id).Supply);
         var conditionOnly=construction with {Connections=construction.Connections.Without(Link(3,4))};
         Assert.Empty(WorkshopSupplyCompiler.Compile(RuntimeTestServices.Core.Supply, conditionOnly,DeclaredPhysics.Of).UpstreamSources(clockNode));
         Assert.Throws<ArgumentOutOfRangeException>(()=>CompiledSupplyGraph.Evaluate((LogicGateOperation)255,[true,true]));
@@ -281,7 +280,7 @@ public sealed class BothGatePresentationTests(NativeSceneFixture godot)
             Apply(time);
             Assert.Equal(new Color("#f7cb52"),Colour(part,"FirstLamp"));Assert.Equal(new Color("#f7cb52"),Colour(part,"SecondLamp"));Assert.Equal(new Color("#f7cb52"),Colour(part,"OutputLamp"));
             Assert.Equal(new Color("#556573"),Colour(control,"OutputLamp")); // No property delivery cannot fake a powered lamp.
-            var target=WorkshopDeclaredPresentation.Targets(CompiledSceneFixture.Compile(construction)).First(row=>row.Owner.Value==4).Target;
+            var target=CompiledSceneFixture.Compile(construction).Presentation.First(row=>row.Owner.Value==4).Target;
             // Each new control is admitted at its real committed boundary, after previous visual samples.
             time=noSupply.Tick.Value / 120d;
             evaluator.SetVisible(target,AnimationProperty.ColourRed,false);evaluator.Accept(Response(noSupply,2));

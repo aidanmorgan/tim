@@ -146,6 +146,26 @@ public sealed class VisibleSolidColliderTests
         [new PartId("bumper")] = new(["Visual/Foot", "Visual/SkirtRim", "Visual/BumperHead/Post", "Visual/BumperHead/CapRim",
             "Visual/BumperHead/CapCore", "Visual/BumperHead/Button"], ["Visual/SkirtSlope", "Visual/ImpactRing", "Visual/BumperHead/CapLow",
             "Visual/BumperHead/CapHigh"], [], [], []),
+        // The pentagons are printed flush with no collider (SoccerBallTests holds the print to 0.5 mm).
+        [new PartId("soccer")] = new(["Visual/Visual_Sphere"], null, [], ["Visual/Patch_*"], []),
+        // The two number discs are printed flush over the one whole sphere (PoolBallTests).
+        [new PartId("pool_ball")] = new(["Visual/Visual_Sphere"], null, [], ["Visual/Number_*"], []),
+        // The rim and cloth are printed on the block's top, level with the table, and the throat on the sides of the hole (PoolPocketTests).
+        [new PartId("pool_pocket")] = new(["Visual/Floor", "Visual/WallLeft", "Visual/WallRight", "Visual/WallBack", "Visual/WallFront",
+            "Visual/Corner_0", "Visual/Corner_1", "Visual/Corner_2", "Visual/Corner_3"], null, [], ["Visual/Rim", "Visual/Cloth", "Visual/Throat/*"], []),
+        // The cream edges are printed on the tops of the boards, rails and posts; the outlet panel follows its width.
+        [new PartId("cradle")] = new(["Visual/Visual_Floor", "Visual/Visual_Back", "Visual/Visual_SideL", "Visual/Visual_SideR", "Visual/Visual_Outlet/Panel",
+            "Visual/Post_0", "Visual/Post_1", "Visual/Post_2", "Visual/Post_3"], null, [], ["Visual/Edge_*", "Visual/Visual_Outlet/Edge"], []),
+        // The gauge is printed on the rim's front face and the balance on the pan.
+        [new PartId("weight_tray")] = new(["Visual/Pedestal", "Visual/Pan", "Visual/Rim_0", "Visual/Rim_1", "Visual/Rim_2", "Visual/Rim_3",
+            "Visual/Socket_PowerIn", "Visual/Socket_Supply", "Visual/Socket_ActivationOut"], null, [], ["Visual/Gauge", "Visual/ScaleMark/*"], []),
+        // The gauge mark is printed on the head rail.
+        [new PartId("size_grate")] = new(["Visual/Tine_0", "Visual/Tine_1", "Visual/Tine_2", "Visual/Tine_3", "Visual/HeadRail"], null, [],
+            ["Visual/GaugeMark/*"], []),
+        // The centre mark is printed on the plank.
+        [new PartId("tipsy_platform")] = new(["Visual/Ridge", "Visual/Cap", "Visual/Deck/Plank"], null, [], ["Visual/Deck/CentreMark"], ["Visual/Deck"]),
+        // The casting seam is printed flush (CannonballTests).
+        [new PartId("cannonball")] = new(["Visual/Visual_Sphere"], null, [], ["Visual/Visual_Band"], []),
         // The pips are solid, each its own sphere collider on the domino's dynamic body.
         [new PartId("domino")] = new(["Visual/Visual_Body", "Visual/Visual_Pip1", "Visual/Visual_Pip2"], null, [], [], []),
         // The stripes are flush with the faces. The body is drawn at 0.998 of the thickness so the stripes do not z-fight with it; the

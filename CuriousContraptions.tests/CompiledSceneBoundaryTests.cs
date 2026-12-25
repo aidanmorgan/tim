@@ -490,7 +490,7 @@ public sealed class CompiledSceneBoundaryTests
             (PresentationDriver.CommittedRevoluteAngle, 19), (PresentationDriver.CommittedPrismaticPhase, 20),
             (PresentationDriver.CommittedRetentionReleased, 21), (PresentationDriver.CommittedStoredFraction, 22),
             (PresentationDriver.CommittedFiniteWorkState, 23), (PresentationDriver.CommittedGasRadius, 24),
-            (PresentationDriver.CommittedFlowSpeed, 25)
+            (PresentationDriver.CommittedFlowSpeed, 25), (PresentationDriver.CommittedContactClosed, 26)
         ];
         Assert.Equal(canonical, Enum.GetValues<PresentationDriver>().Select(driver => (driver, (uint)driver)));
     }

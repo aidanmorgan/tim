@@ -45,7 +45,7 @@ Two continuous `RevoluteHingeDescriptor` (`A/MechanicalContractValues.cs:149`) o
 | Node | Kind | Wiring |
 | --- | --- | --- |
 | `source` | `SupplySourceDescriptor` (`A/SupplyContractValues.cs:39`) | feeds every node below |
-| `frontPressed`, `rearPressed` | `SupplyContactDescriptor` with `PrismaticContactControl(Prismatic 0 or 1, CoordinateEndpoint.Lower)` (`A/SignalContactControl.cs:13`), the Linear pusher's endpoint contact | closed while that bumper is within the stop tolerance of fully pushed in |
+| `frontPressed`, `rearPressed` | `SupplyContactDescriptor` controlled by a threshold node over Prismatic 0's or 1's distance from its lower stop, the Linear pusher's endpoint contact | closed while that bumper is within the stop tolerance of fully pushed in |
 | `frontEdge`, `rearEdge` | signal edge nodes, rising, reading `frontPressed.Output` and `rearPressed.Output` (ENGINE-SIGNAL-NODES) | `frontEdge.Output → heading.Set`; `rearEdge.Output → heading.Reset` |
 | `heading` | `SignalMemoryDescriptor` (`A/SignalContractValues.cs:64`) | Off at Run start: the toy starts toward +X |
 | `reverse` | `SupplyContactDescriptor` with `SignalStateContactControl(heading, Latched)`, the State latch's form (`elements/StateLatch/StateLatchElementDeclaration.cs:67`) | `reverse.Output → driveReverse.PowerIn` and `forward.SecondIn` |

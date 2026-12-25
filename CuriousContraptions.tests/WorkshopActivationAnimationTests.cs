@@ -122,9 +122,9 @@ public sealed class WorkshopActivationAnimationTests
         var bumper = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("bumper"), new(1), 0, 1, 0, 0, 0, 0, 1);
         var receiver = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("basket"), new(2), 3, 1, 0, 0, 0, 0, 1);
         var construction = new WorkshopConstruction(new(1), WorkshopCadenceSettings.Default(), new(bumper, receiver));
-        var targets = WorkshopDeclaredPresentation.Targets(CompiledSceneFixture.Compile(construction));
+        var targets = CompiledSceneFixture.Compile(construction).Presentation;
         Assert.Equal(DeclaredPhysics.Of(new PartId("bumper")).Presentation.Bindings.Count + DeclaredPhysics.Of(new PartId("basket")).Presentation.Bindings.Count,
-            targets.Count);
+            targets.Length);
         Assert.Equal([new GpuBodyId(1)], targets.Take(5).Select(target => target.Owner).Distinct());
         using var session = new NativeClient();
         await session.Construct(construction);
@@ -139,8 +139,11 @@ public sealed class WorkshopActivationAnimationTests
     }
 
 
-    [Fact]
-    public async Task SameConstructionProjectionReplacementRequeuesHiddenOwnerVisibility()
+    // Run keeps the worker's presentation, and with it the hidden part; Reset builds a new one, which shows every part until it is told.
+    [Theory]
+    [InlineData(WorkshopCommandKind.Run, false)]
+    [InlineData(WorkshopCommandKind.Reset, true)]
+    public async Task AHiddenPartStaysHiddenAndOnlyANewWorldIsToldAgain(WorkshopCommandKind command, bool toldAgain)
     {
         using var session = new NativeClient();
         var battery = PlacedParts.Battery(new(1), 0, 1, 0);
@@ -149,14 +152,16 @@ public sealed class WorkshopActivationAnimationTests
         var hidden = Assert.Single(session.Controls);
         Assert.False(hidden.Visible);
         session.Output(hidden, AnimationOutputKind.Acknowledgement);
-        await session.Client.Execute(WorkshopCommandKind.Run);
+        await session.Client.Execute(command);
+        session.Client.SetDeclaredVisible(battery.Id, false);
         session.Frame();
-        Assert.Equal(2, session.Controls.Count);
-        var replacement = session.Controls[1];
-        Assert.Equal(hidden.Target, replacement.Target);
-        Assert.False(replacement.Visible);
-        Assert.NotEqual(hidden.Generation, replacement.Generation);
-        session.Output(replacement, AnimationOutputKind.Acknowledgement);
+        var again = session.Controls.Skip(1).ToArray();
+        Assert.Equal(toldAgain, again.Length == 1);
+        foreach (var control in again)
+        {
+            Assert.Equal((hidden.Target, false), (control.Target, control.Visible));
+            session.Output(control, AnimationOutputKind.Acknowledgement);
+        }
         session.Output(session.Declared(battery.Id, 0), AnimationOutputKind.Sample);
         Assert.False(session.Client.TryDeclaredFrame(default, battery.Id, out _));
         session.Client.SetDeclaredVisible(battery.Id, true);
@@ -631,6 +636,7 @@ public sealed class WorkshopActivationAnimationTests
         public WorkshopResponse LatestWorkerRead => _world.Latest;
         public IWorkshopDeclaredPresentation Presentation => _world.Presentation!;
         public WorkshopSchedule Schedule => _installed!.Value;
+        public IWorkshopScheduleInstallation Installation => _world.Installation;
         public List<ChannelControl> Controls { get; } = [];
         public bool HoldPreparation { get; set; }
         private TaskCompletionSource? _heldEgress;
@@ -670,6 +676,8 @@ public sealed class WorkshopActivationAnimationTests
             set => _world.PhysicalProduced = value is null ? null : (_, packet) => value(packet);
         }
         public int SentCommands { get; private set; }
+        /// <summary>The kinds of the commands that reached the worker, in order.</summary>
+        public List<WorkshopCommandKind> SentKinds { get; } = [];
         public Action<byte[], byte[], bool, bool>? TerminalReservation { set => _world.TerminalReservation = value; }
         public List<CommandSequence> CompletedAcknowledgements { get; } = [];
         public int Disposals { get; private set; }
@@ -731,8 +739,6 @@ public sealed class WorkshopActivationAnimationTests
             Assert.Equal(RuntimeTestServices.Core.UiCurves.Goal.AnimationTarget, goal.Target);
             return goal;
         }
-        private readonly WorkshopDiagnostics _workerDiagnostics;
-        public Action<byte[]> DiagnosticDelivery { get; set; }
         private readonly WorkshopObservationTests.StartupFailure _startupFailure;
         private readonly Action? _beforeReady;
         private readonly Action<NativeClient>? _configureTransport;
@@ -745,11 +751,7 @@ public sealed class WorkshopActivationAnimationTests
             _initialOperation = initialOperation;
             var journal = diagnostics ?? new WorkshopDiagnostics();
             Client = BrowserWorkshopClient.Create(RuntimeTestServices.Core, RuntimeTestServices.Bundle, observation ?? new WorkshopObservation(RuntimeTestServices.Core, Session, journal), this, journal).GetAwaiter().GetResult();
-            DiagnosticDelivery = DeliverObservation;
-            _workerDiagnostics = new(record => PublishWorkerDiagnostic(record));
         }
-        private void PublishWorkerDiagnostic(WorkshopDiagnostic record) =>
-            _workerDiagnostics.Publish(record, Session, WorkshopRuntimeRole.Simulation, DiagnosticDelivery);
         public void Dispose()
         {
             Client.DisposeAsync().AsTask().GetAwaiter().GetResult();
@@ -782,11 +784,7 @@ public sealed class WorkshopActivationAnimationTests
 
         public async Task Advance(int ticks)
         {
-            for (var tick = 0; tick < ticks; tick++)
-            {
-                await _world.Advance(1);
-                _workerDiagnostics.RetainTransfer(_world.Latest);
-            }
+            for (var tick = 0; tick < ticks; tick++) await _world.Advance(1);
             ObserveWorkerTime();
             DeliverRead(_world.Latest);
         }
@@ -819,6 +817,15 @@ public sealed class WorkshopActivationAnimationTests
             await _world.Advance(ticks);
             ObserveWorkerTime();
             return _world.Committed;
+        }
+
+        /// <summary>Commits one tick at the worker clock's present time, however late that is, and delivers its read, unless the page is
+        /// still busy with an earlier one.</summary>
+        public async Task CommitNow(bool deliver = true)
+        {
+            _world.ClockHeld = true;
+            try { if (deliver) await Advance(1); else await AdvanceWithoutDelivery(); }
+            finally { _world.ClockHeld = false; }
         }
 
         private void ObserveWorkerTime() => AdvanceBrowserClockTo(WorkerNow());
@@ -890,10 +897,12 @@ public sealed class WorkshopActivationAnimationTests
             return Control with { Target = target, World = Client.Epoch, Generation = Schedule.World.Epoch.Value,
                 Property = WorkshopDeclaredPresentation.Property(declaration.Property), From = declaration.From, To = declaration.To };
         }
-        public void Output(ChannelControl control, AnimationOutputKind kind, ulong ordinal = 1, CadenceRevision? cadence = null)
+        public void Output(ChannelControl control, AnimationOutputKind kind, ulong ordinal = 1, CadenceRevision? cadence = null,
+            MasterTimeNanoseconds appliedAt = default)
         {
             _event = WorkshopActivationAnimationTests.Output(control, cadence ?? Schedule.Revision, kind,
                 kind is AnimationOutputKind.Acknowledgement or AnimationOutputKind.Rejected ? control.Sequence : ordinal);
+            BinaryPrimitives.WriteInt64LittleEndian(_event.AsSpan(WorkshopAnimationWire.OutputAppliedAtOffset), appliedAt.Value);
             _animationOutput();
         }
         public void CompletePreparation()
@@ -957,22 +966,43 @@ public sealed class WorkshopActivationAnimationTests
         {
             for (var i = 0; i < 8; i++) { _milliseconds += 10; _service(); }
         }
+        /// <summary>A page so slow that no answer of the master clock reaches it before the question has expired.</summary>
+        public bool ClockUnanswered { get; set; }
         public void SendProbe(int client, byte[] probe)
         {
-            var now = WorkshopNativeClock.FromMilliseconds(_milliseconds);
-            _event = WorkshopClockWire.EncodeReply(probe, _peer, now, now, _derivation);
+            if (ClockUnanswered) return;
+            var master = WorkshopNativeClock.FromMilliseconds(_milliseconds - _masterBack);
+            _event = WorkshopClockWire.EncodeReply(probe, _peer, master, master, _derivation, 0);
             _clockReply();
+        }
+        private double _masterBack;
+        /// <summary>From now on the master clock answers the page and the Animation worker with a new derivation that is this much earlier.</summary>
+        public void SetMasterBack(int milliseconds)
+        {
+            (_masterBack, _derivation) = (_masterBack + milliseconds, new(_derivation.Value + 1));
+            Animation.SetMasterBack(milliseconds * 1_000_000L);
+        }
+        /// <summary>One look of the real Animation worker for its next pulse; the page receives what it sends.</summary>
+        public void ServiceAnimation()
+        {
+            foreach (var bytes in Animation.Evaluate(WorkerNow()))
+            {
+                _event = bytes;
+                _animationOutput();
+            }
         }
         public byte[] EventBytes(int client) => _event;
         public byte[] EventReadIdentity(int client) => _readIdentity;
         public MonotonicNanoseconds EventTime(int client) => WorkshopNativeClock.FromMilliseconds(_milliseconds);
         public bool AnimationQualified(int client) => _startupFailure != WorkshopObservationTests.StartupFailure.Qualification;
         public int[] DisplayRate(int client) => [60, 1];
-        public void Qualified(int client) { }
         private WorkshopPublicationException? _badPublication;
         private InvalidOperationException? _retiredTransport;
         public int Status(int client) => (int)(_badPublication is not null || _retiredTransport is not null ||
-            _startupFailure == WorkshopObservationTests.StartupFailure.Qualification ? WorkshopTransportState.Indeterminate : WorkshopTransportState.Ready);
+            _startupFailure == WorkshopObservationTests.StartupFailure.Qualification ? WorkshopTransportState.Indeterminate :
+            AnswerOverdue ? WorkshopTransportState.TimedOut : WorkshopTransportState.Ready);
+        /// <summary>The oldest command has waited longer for its answer than workshop-client.ts allows before it says so.</summary>
+        public bool AnswerOverdue { get; set; }
         public void SendAnimationControl(int client, byte[] bytes)
         {
             Controls.Add(WorkshopAnimationWire.ReadControl(bytes, Session, new(1), Schedule.Revision));
@@ -1043,6 +1073,7 @@ public sealed class WorkshopActivationAnimationTests
             if (_retiredTransport is { } retired) throw retired;
             var command = WorkshopWireFlatBuffers.DecodeCommand(bytes);
             Assert.Equal(command.Sequence, Sequence(key));
+            SentKinds.Add(command.Kind);
             if (command.Kind == WorkshopCommandKind.Initialize && _startupFailure == WorkshopObservationTests.StartupFailure.Initialize)
                 throw new InvalidOperationException("external initialize failure");
             var holdAcknowledgement = HoldNextAcknowledgement; HoldNextAcknowledgement = false;

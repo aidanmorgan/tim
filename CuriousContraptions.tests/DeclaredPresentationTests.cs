@@ -169,7 +169,7 @@ public sealed class DeclaredPresentationTests(NativeSceneFixture godot)
             Assert.Equal(new Color("#556573"), controlMaterial.AlbedoColor);
             Assert.Equal(authoredColour, authoredMaterial.AlbedoColor);
             Assert.Equal(authoredMaterial.EmissionEnabled, material.EmissionEnabled);
-            Assert.Equal(new Color(drive.IsBlocked() ? "#e8b764" : connected ? "#f7cb52" : "#556573"), material.AlbedoColor);
+            Assert.Equal(new Color(drive.IsBlocked() ? "#e8b764" : connected ? "#66b8c9" : "#556573"), material.AlbedoColor);
             part.ResetPhysicalVisuals();
             Assert.Equal(new Color("#556573"), Assert.IsType<StandardMaterial3D>(indicator.MaterialOverride).AlbedoColor);
             Assert.Equal(new Color("#556573"), controlMaterial.AlbedoColor);
@@ -184,6 +184,30 @@ public sealed class DeclaredPresentationTests(NativeSceneFixture godot)
             Assert.Throws<ArgumentException>(() => evaluator.Accept(Response(reads[2], 3) with { Projection = new(2) }));
         }
         finally { part.Free(); controlPart.Free(); }
+    }
+
+    /// <summary>A gate's lamp says "has power", never "open": it is cyan both on a battery too weak to lift the blade and on one that opens
+    /// it, and slate on an empty one. Defect: the green of a met condition on a gate that stays shut.</summary>
+    [Theory]
+    [InlineData(10f, 1f, false, "#66b8c9")]
+    [InlineData(120f, 1f, true, "#66b8c9")]
+    [InlineData(120f, 0f, false, "#556573")]
+    public async Task AGatesLampSaysPoweredAndNeverOpen(float watts, float charge, bool opens, string lampColour)
+    {
+        await using var run = await WorkshopIntegrationHarness.Running(PlayRun.Wired(
+            [PlayRun.Part("powered_gate", 1, new(0, 3, 0)), PlacedParts.Battery(new(2), 3, 3, 0, powerLimit: watts, initialCharge: charge)],
+            PlayRun.Supply(2, 1)));
+        var (lamps, travel) = (new List<Color>(), 0f);
+        await run.Until(10 * PlayRun.Hz, () =>
+        {
+            var samples = run.Presentation!.Advance(AnimationTestTime.Seconds(Time(run.Committed)));
+            var lamp = new Color(Scalar(samples, new(1), 0), Scalar(samples, new(1), 1), Scalar(samples, new(1), 2));
+            if (lamps.Count == 0 || lamps[^1] != lamp) lamps.Add(lamp);
+            travel = MathF.Max(travel, run.Committed.Presentation.Actuators.ToArray().Single(row => row.Owner == new GpuBodyId(1)).Coordinate);
+            return false;
+        });
+        Assert.Equal(opens, travel > 1.5f); // of the 1.55 m stroke
+        Assert.Equal([new Color(lampColour)], lamps);
     }
 
     /// <summary>C-Gate (CAT-051 fact 14, Q3): a blade held at rest on a ball shows the ochre Blocked cue from its committed read, over
@@ -291,13 +315,17 @@ public sealed class DeclaredPresentationTests(NativeSceneFixture godot)
     }
 
     [Theory]
-    [InlineData(false, .5f, ContactLoadPhase.Empty)]
-    [InlineData(true, 2f, ContactLoadPhase.Underweight)]
-    [InlineData(true, .5f, ContactLoadPhase.Loaded)]
-    public async Task PlateNativeColourFollowsActualContactLoad(bool occupied, float minimum, ContactLoadPhase expected)
+    // The Pressure plate shows its load on its studs and the Weight tray on its gauge. A met load is green on both.
+    [InlineData("pressure_plate", false, .5f, ContactLoadPhase.Empty, "#556573", "Visual/Stud_0", "Visual/Stud_1", "Visual/Stud_2", "Visual/Stud_3")]
+    [InlineData("pressure_plate", true, 2f, ContactLoadPhase.Underweight, "#e8b764", "Visual/Stud_0", "Visual/Stud_1", "Visual/Stud_2", "Visual/Stud_3")]
+    [InlineData("pressure_plate", true, .5f, ContactLoadPhase.Loaded, "#4aab94", "Visual/Stud_0", "Visual/Stud_1", "Visual/Stud_2", "Visual/Stud_3")]
+    [InlineData("weight_tray", false, .5f, ContactLoadPhase.Empty, "#556573", "Visual/Gauge")]
+    [InlineData("weight_tray", true, 2f, ContactLoadPhase.Underweight, "#e8b764", "Visual/Gauge")]
+    [InlineData("weight_tray", true, .5f, ContactLoadPhase.Loaded, "#4aab94", "Visual/Gauge")]
+    public async Task ALoadSensorsColourFollowsItsActualContactLoad(string scale, bool occupied, float minimum, ContactLoadPhase expected, string colour, params string[] coloured)
     {
         var y = (double)WorkshopConstruction.WorkbenchSurface.Value + .22;
-        var plate = PlacedParts.Plate(new(1), 0, (float)(y), 0, (float)(minimum));
+        var plate = PlayRun.Part(scale, 1, new(0, (float)y, 0), null, ("minimum_mass", minimum));
         var ball = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("ball"),new(2), 0, (float)(y + .08 + .35), 0, 0, 0, 0, 1);
         var construction = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(),
             occupied ? new(plate, ball) : new(plate));
@@ -305,7 +333,7 @@ public sealed class DeclaredPresentationTests(NativeSceneFixture godot)
         Assert.Equal(expected, Assert.Single(reads[^1].Presentation.Loads.ToArray()).Phase);
         var evaluator = new WorkshopDeclaredPresentation(new CuriousContraptions.Presentation.AnimationServices(), CompiledSceneFixture.Compile(construction), Response(reads[1], 1));
         var registry = new PartRegistry(RuntimeTestServices.Core.Presentation, RuntimeTestServices.Bundle); registry.Load();
-        var part = registry.Create(new PartId("pressure_plate"));
+        var part = registry.Create(new PartId(scale));
         try
         {
             godot.Tree.Root.AddChild(part);
@@ -315,15 +343,7 @@ public sealed class DeclaredPresentationTests(NativeSceneFixture godot)
                 foreach (var sample in evaluator.Advance(AnimationTestTime.Seconds(Time(reads[i]))))
                     if (sample.Owner == plate.Id) part.ApplyDeclaredProperty(sample.Binding, sample.Value);
             }
-            var colour = new Color(expected switch
-            {
-                ContactLoadPhase.Empty => "#556573",
-                ContactLoadPhase.Underweight => "#e8b764",
-                ContactLoadPhase.Loaded => "#f7cb52",
-                _ => throw new ArgumentOutOfRangeException(nameof(expected))
-            });
-            for (var stud = 0; stud < 4; stud++)
-                Assert.Equal(colour, Material(part, $"Visual/Stud_{stud}").AlbedoColor);
+            foreach (var node in coloured) Assert.Equal(new Color(colour), Material(part, node).AlbedoColor);
         }
         finally { part.Free(); }
     }
@@ -407,10 +427,10 @@ public sealed class DeclaredPresentationTests(NativeSceneFixture godot)
         var loaded = reads.Last(read => read.Presentation.Loads[0].Phase == ContactLoadPhase.Loaded);
         var presentation = new WorkshopDeclaredPresentation(new CuriousContraptions.Presentation.AnimationServices(), CompiledSceneFixture.Compile(construction), Response(loaded, 1));
         var start = Time(loaded);
-        Assert.Equal(247f / 255f, Scalar(presentation.Advance(AnimationTestTime.Seconds(start)), plate.Id, 0));
-        Assert.Equal(247f / 255f, Scalar(presentation.Advance(AnimationTestTime.Seconds(start + .03125)), plate.Id, 0));
-        Assert.Equal(247f / 255f, Scalar(presentation.Advance(AnimationTestTime.Seconds(start + .0625)), plate.Id, 0));
-        Assert.Equal(247f / 255f, Scalar(presentation.Advance(AnimationTestTime.Seconds(start + .125)), plate.Id, 0));
+        Assert.Equal(74f / 255f, Scalar(presentation.Advance(AnimationTestTime.Seconds(start)), plate.Id, 0));
+        Assert.Equal(74f / 255f, Scalar(presentation.Advance(AnimationTestTime.Seconds(start + .03125)), plate.Id, 0));
+        Assert.Equal(74f / 255f, Scalar(presentation.Advance(AnimationTestTime.Seconds(start + .0625)), plate.Id, 0));
+        Assert.Equal(74f / 255f, Scalar(presentation.Advance(AnimationTestTime.Seconds(start + .125)), plate.Id, 0));
         var resetPresentation = new WorkshopDeclaredPresentation(new CuriousContraptions.Presentation.AnimationServices(), CompiledSceneFixture.Compile(construction), Response(reset, 2) with { Projection = new(2) });
         Assert.Equal(85f / 255f, Scalar(resetPresentation.Advance(AnimationTestTime.Seconds(Time(reset))), plate.Id, 0));
         Assert.Throws<ArgumentException>(() => resetPresentation.Accept(Response(loaded, 3) with { Projection = new(2) }));
@@ -431,7 +451,7 @@ public sealed class DeclaredPresentationTests(NativeSceneFixture godot)
         var installed = harness.Presentation!;
         var scene = harness.Simulation.Scene;
         var hidden = new WorkshopDeclaredPresentation(new AnimationServices(), scene, harness.Latest);
-        var target = WorkshopDeclaredPresentation.Targets(scene).Single(t => t.Owner == clock.Id && t.Binding == 1).Target;
+        var target = scene.Presentation.Single(t => t.Owner == clock.Id && t.Binding == 1).Target;
         hidden.SetVisible(target, AnimationProperty.ColourRed, false);
         installed.SetVisible(target, AnimationProperty.ColourRed, false);
         await harness.Advance(15);
@@ -504,7 +524,7 @@ public sealed class DeclaredPresentationTests(NativeSceneFixture godot)
             Assert.Equal(new Color("#556573"), Material(latchPart, "Visual/IndicatorLamp").AlbedoColor);
             Assert.Equal(new Color("#556573"), Material(lampPart, "Visual/Bulb").AlbedoColor);
             Assert.Equal(Colors.Black, Material(lampPart, "Visual/Bulb").Emission);
-            foreach (var (tick, expected, progress) in new[] { (0, "#556573", 0f), (150, "#e8b764", .5f), (180, "#f7cb52", 1f) })
+            foreach (var (tick, expected, progress) in new[] { (0, "#556573", 0f), (150, "#e8b764", .5f), (180, "#4aab94", 1f) })
             {
                 var at = new WorkshopDeclaredPresentation(new CuriousContraptions.Presentation.AnimationServices(), CompiledSceneFixture.Compile(construction), Response(reads[tick], 1));
                 var samples = at.Advance(AnimationTestTime.Seconds(Time(reads[tick])));
@@ -595,7 +615,7 @@ public sealed class DeclaredPresentationTests(NativeSceneFixture godot)
         Assert.Equal(85f / 255f, Scalar(consumed.Advance(AnimationTestTime.Seconds(start + .6)), clock.Id, 1));
 
         var hidden = new WorkshopDeclaredPresentation(new AnimationServices(), scene, endpoint);
-        var target = WorkshopDeclaredPresentation.Targets(scene).Single(t => t.Owner == clock.Id && t.Binding == 1).Target;
+        var target = scene.Presentation.Single(t => t.Owner == clock.Id && t.Binding == 1).Target;
         hidden.SetVisible(target, AnimationProperty.ColourRed, false);
         hidden.AcceptEvents(delivery, harness.Schedule.World);
         hidden.ValidateRebind(scene, rebound);

@@ -547,7 +547,7 @@ Owner **S343**. Individual named outcome, modes, proof and publication retained.
 
 Owner **S367**. Individual named outcome, modes, proof and publication retained. **Exact source outcome:** Oversized object remains blocked; identity labels do not select passage. Apply the shared visual, generic-interaction, campaign and per-element proof contracts above.
 
-**Delivery slice:** `named-el-058` under canonical **S367**. [EL-058 declaration, prerequisites, controls, boundaries and decisions](../elements/EL-058-size-grate.md). Entry decisions and collaborator integration remain owned by this slice under the execution contract. **Backlog:** implementation and native proof must be established; declaration readiness alone is not completion.
+**Delivery slice:** `named-el-058` under canonical **S367**. [EL-058 declaration, prerequisites, controls, boundaries and decisions](../elements/EL-058-size-grate.md). Entry decisions and collaborator integration remain owned by this slice under the execution contract. **Implementation:** the declaration and its native proof in `SizeGrateTests` establish four bars that drop a ball narrower than their slots and carry a wider one by contact alone; pitched, they roll the wide ones off the open tips. Independent review and publication remain in the [batch contract](../../../_bmad-output/implementation-artifacts/spec-element-batch-1.md). Actual Chrome qualification is pending post-catalogue.
 
 [Full specification and all variants](../requirements.md#element-058).
 
@@ -556,7 +556,7 @@ Owner **S367**. Individual named outcome, modes, proof and publication retained.
 
 Owner **S368**. Individual named outcome, modes, proof and publication retained. **Exact source outcome:** An object beside the tray cannot contribute weight. Apply the shared visual, generic-interaction, campaign and per-element proof contracts above.
 
-**Delivery slice:** `named-el-059` under canonical **S368**. [EL-059 declaration, prerequisites, controls, boundaries and decisions](../elements/EL-059-weight-tray.md). Also retains [CAT-052 acceptance](../elements/CAT-052-pressure_plate.md); a refinement does not waive distinct behavior. Entry decisions and collaborator integration remain owned by this slice under the execution contract. **Backlog:** implementation and native proof must be established; declaration readiness alone is not completion.
+**Delivery slice:** `named-el-059` under canonical **S368**. [EL-059 declaration, prerequisites, controls, boundaries and decisions](../elements/EL-059-weight-tray.md). Also retains [CAT-052 acceptance](../elements/CAT-052-pressure_plate.md); a refinement does not waive distinct behavior. Entry decisions and collaborator integration remain owned by this slice under the execution contract. **Implementation:** the declaration and its native proof in `WeightTrayTests` establish a rimmed pan that weighs only what rests in it by the Pressure plate's contact-load rule, and keeps a rolling ball that the plate loses. Independent review and publication remain in the [batch contract](../../../_bmad-output/implementation-artifacts/spec-element-batch-1.md). Actual Chrome qualification is pending post-catalogue.
 
 [Full specification and all variants](../requirements.md#element-059).
 
@@ -720,7 +720,7 @@ Owner **S646**. Individual named outcome, modes, proof and publication retained.
 
 Owner **S647**. Individual named outcome, modes, proof and publication retained. **Exact source outcome:** Its bounce and load differ reproducibly from a heavy ball. Apply the shared visual, generic-interaction, campaign and per-element proof contracts above.
 
-**Delivery slice:** `named-el-077` under canonical **S647**. [EL-077 declaration, prerequisites, controls, boundaries and decisions](../elements/EL-077-soccer-ball.md). Also retains [CAT-001 acceptance](../elements/CAT-001-ball.md); a refinement does not waive distinct behavior. Entry decisions and collaborator integration remain owned by this slice under the execution contract. **Backlog:** implementation and native proof must be established; declaration readiness alone is not completion.
+**Delivery slice:** `named-el-077` under canonical **S647**. [EL-077 declaration, prerequisites, controls, boundaries and decisions](../elements/EL-077-soccer-ball.md). Also retains [CAT-001 acceptance](../elements/CAT-001-ball.md); a refinement does not waive distinct behavior. Entry decisions and collaborator integration remain owned by this slice under the execution contract. **Implementation:** the declaration and its native proof in `SoccerBallTests` establish a 0.45 kg ball that rebounds higher than the Basketball and the Bowling ball, leaves a default Pressure plate off where a Bowling ball presses it, rolls, rests and is caught by a Receiver. Its pentagons are printed flush, with no collider. Independent review and publication remain in the [batch contract](../../../_bmad-output/implementation-artifacts/spec-element-batch-1.md). Actual Chrome qualification is pending post-catalogue.
 
 [Full specification and all variants](../requirements.md#element-077).
 
@@ -846,7 +846,7 @@ Owner **S660**. Individual named outcome, modes, proof and publication retained.
 
 Owner **S661**. Individual named outcome, modes, proof and publication retained. **Exact source outcome:** Different launchers move the same body through generic contact and work. Apply the shared visual, generic-interaction, campaign and per-element proof contracts above.
 
-**Delivery slice:** `named-el-091` under canonical **S661**. [EL-091 declaration, prerequisites, controls, boundaries and decisions](../elements/EL-091-cannonball.md). Also retains [CAT-014 acceptance](../elements/CAT-014-bowling.md); a refinement does not waive distinct behavior. Entry decisions and collaborator integration remain owned by this slice under the execution contract. **Backlog:** implementation and native proof must be established; declaration readiness alone is not completion.
+**Delivery slice:** `named-el-091` under canonical **S661**. [EL-091 declaration, prerequisites, controls, boundaries and decisions](../elements/EL-091-cannonball.md). Also retains [CAT-014 acceptance](../elements/CAT-014-bowling.md); a refinement does not waive distinct behavior. Entry decisions and collaborator integration remain owned by this slice under the execution contract. **Implementation:** the declaration and its native proof in `CannonballTests` establish a 6 kg ball that the Toy cannon and the Bumper both move through their own contact and work, at about a sixth and a quarter of the Basketball's speed, and never with more energy than the cannon released. Independent review and publication remain in the [batch contract](../../../_bmad-output/implementation-artifacts/spec-element-batch-1.md). Actual Chrome qualification is pending post-catalogue.
 
 [Full specification and all variants](../requirements.md#element-091).
 
@@ -891,7 +891,7 @@ Owner **S665**. Individual named outcome, modes, proof and publication retained.
 
 Owner **S666**. Individual named outcome, modes, proof and publication retained. **Exact source outcome:** Balanced or constrained platform does not tip on a timer. Apply the shared visual, generic-interaction, campaign and per-element proof contracts above.
 
-**Delivery slice:** `named-el-096` under canonical **S666**. [EL-096 declaration, prerequisites, controls, boundaries and decisions](../elements/EL-096-tipsy-platform.md). Entry decisions and collaborator integration remain owned by this slice under the execution contract. **Backlog:** implementation and native proof must be established; declaration readiness alone is not completion.
+**Delivery slice:** `named-el-096` under canonical **S666**. [EL-096 declaration, prerequisites, controls, boundaries and decisions](../elements/EL-096-tipsy-platform.md). Entry decisions and collaborator integration remain owned by this slice under the execution contract. **Implementation:** the declaration and its native proof in `TipsyPlatformTests` establish a plank on a stiff pivot that a resting load tips, or never does, by its mass times its offset alone; a prop under the loaded end holds it and a tipped plank stays tipped. Independent review and publication remain in the [batch contract](../../../_bmad-output/implementation-artifacts/spec-element-batch-1.md). Actual Chrome qualification is pending post-catalogue.
 
 [Full specification and all variants](../requirements.md#element-096).
 
@@ -909,7 +909,7 @@ Owner **S667**. Individual named outcome, modes, proof and publication retained.
 
 Owner **S668**. Individual named outcome, modes, proof and publication retained. **Exact source outcome:** No-gravity historical variant, if adopted, requires a separate explicitly fictional field rule. Apply the shared visual, generic-interaction, campaign and per-element proof contracts above.
 
-**Delivery slice:** `named-el-098` under canonical **S668**. [EL-098 declaration, prerequisites, controls, boundaries and decisions](../elements/EL-098-pool-ball.md). Also retains [CAT-001 acceptance](../elements/CAT-001-ball.md); a refinement does not waive distinct behavior. Entry decisions and collaborator integration remain owned by this slice under the execution contract. **Backlog:** implementation and native proof must be established; declaration readiness alone is not completion.
+**Delivery slice:** `named-el-098` under canonical **S668**. [EL-098 declaration, prerequisites, controls, boundaries and decisions](../elements/EL-098-pool-ball.md). Also retains [CAT-001 acceptance](../elements/CAT-001-ball.md); a refinement does not waive distinct behavior. Entry decisions and collaborator integration remain owned by this slice under the execution contract. **Implementation:** the declaration and its native proof in `PoolBallTests` establish the smallest and liveliest ball: a head-on hit passes on over 0.8 of its speed, a Wall cushion returns over 0.8, and it rolls further than a Basketball from the same Ramp. It uses the normal gravity table; the no-gravity variant is not adopted. Independent review and publication remain in the [batch contract](../../../_bmad-output/implementation-artifacts/spec-element-batch-1.md). Actual Chrome qualification is pending post-catalogue.
 
 [Full specification and all variants](../requirements.md#element-098).
 
@@ -918,7 +918,7 @@ Owner **S668**. Individual named outcome, modes, proof and publication retained.
 
 Owner **S669**. Individual named outcome, modes, proof and publication retained. **Exact source outcome:** A ball beside the opening is not pocketed. Apply the shared visual, generic-interaction, campaign and per-element proof contracts above.
 
-**Delivery slice:** `named-el-099` under canonical **S669**. [EL-099 declaration, prerequisites, controls, boundaries and decisions](../elements/EL-099-pool-pocket.md). Also retains [CAT-004 acceptance](../elements/CAT-004-basket.md), [CAT-002 acceptance](../elements/CAT-002-ball_detector.md); a refinement does not waive distinct behavior. Entry decisions and collaborator integration remain owned by this slice under the execution contract. **Backlog:** implementation and native proof must be established; declaration readiness alone is not completion.
+**Delivery slice:** `named-el-099` under canonical **S669**. [EL-099 declaration, prerequisites, controls, boundaries and decisions](../elements/EL-099-pool-pocket.md). Also retains [CAT-004 acceptance](../elements/CAT-004-basket.md), [CAT-002 acceptance](../elements/CAT-002-ball_detector.md); a refinement does not waive distinct behavior. Entry decisions and collaborator integration remain owned by this slice under the execution contract. **Implementation:** the declaration and its native proof in `PoolPocketTests` establish a hole and cup that capture a Pool ball only after it has dropped in and settled; a ball beside the opening, too wide for it, or resting on another ball is never pocketed. Independent review and publication remain in the [batch contract](../../../_bmad-output/implementation-artifacts/spec-element-batch-1.md). Actual Chrome qualification is pending post-catalogue.
 
 [Full specification and all variants](../requirements.md#element-099).
 
@@ -1973,7 +1973,7 @@ Owner **S381**. Individual named outcome, modes, proof and publication retained.
 
 Owner **S382**. Individual named outcome, modes, proof and publication retained. **Exact source outcome:** Oversize or energetic cargo can escape; no invisible capture radius or forced attachment. Apply the individual register's shared visual, generic-process and per-element proof requirements. **Campaign:** 1–10; practice41–50; reuse96,149 as separate objectives in existing slots.
 
-**Delivery slice:** `named-el-216` under canonical **S382**. [EL-216 declaration, prerequisites, controls, boundaries and decisions](../elements/EL-216-capture-cradle.md). Entry decisions and collaborator integration remain owned by this slice under the execution contract. **Backlog:** implementation and native proof must be established; declaration readiness alone is not completion.
+**Delivery slice:** `named-el-216` under canonical **S382**. [EL-216 declaration, prerequisites, controls, boundaries and decisions](../elements/EL-216-capture-cradle.md). Entry decisions and collaborator integration remain owned by this slice under the execution contract. **Implementation:** the declaration and its native proof in `CradleTests` establish a cup that keeps a gently arriving ball by its walls alone, lets an energetic or oversize one go, and releases its cargo through a doorway of the player's width and a separately placed Powered gate. Independent review and publication remain in the [batch contract](../../../_bmad-output/implementation-artifacts/spec-element-batch-1.md). Actual Chrome qualification is pending post-catalogue.
 
 [Full specification and all variants](../requirements.md#element-216).
 

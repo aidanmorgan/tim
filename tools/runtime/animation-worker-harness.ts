@@ -38,7 +38,7 @@ export async function animationWorker() {
     const installed = { epoch: 0 };
     // The admission the stand-in host returns for every committed read it is handed.
     const admission = { value: CommittedReadAdmission.Adopted as number };
-    const waits: Promise<Uint8Array | null>[] = [];
+    const waits: ReturnType<typeof clockRing.requestReply>[] = [];
     const host = {
         Bootstrap: () => {}, AnimationControl: () => { browserControls++; },
         Service: () => {
@@ -69,10 +69,15 @@ export async function animationWorker() {
     const module = new vm.SourceTextModule(source, { context });
     const synthetic = (names: string[], values: Record<string, unknown>) => new vm.SyntheticModule(names, function () { for (const name of names) this.setExport(name, values[name]); }, { context });
     await module.link(name => {
-        if (name === './_framework/dotnet.js') return synthetic(['dotnet'], { dotnet: { create: async () => runtime } });
+        if (name === './_framework/dotnet.js') return synthetic(['dotnet'], { dotnet: { withModuleConfig() { return this; }, create: async () => runtime } });
         if (name === '../native-clock.js') return synthetic(['admitNativeClock', 'nativeNow', 'nativeClockEvidence'],
             { admitNativeClock: async () => {}, nativeNow: () => 1, nativeClockEvidence: () => [NativeClockProfile.IsolatedWitnessedPerformanceNow, 1, 1, 1, .005, 1, 1] });
-        if (name === '../clock-ring.js') return synthetic(['attachClockRing', 'requestReply'],{ ...clockRing, requestReply: (...args: Parameters<typeof clockRing.requestReply>) => { const pending = clockRing.requestReply(...args); waits.push(pending); return pending; } });
+        if (name === '../clock-ring.js') return synthetic(['attachClockRing', 'requestReply'], { ...clockRing,
+            // The worker's clock stands still here, so the short watch before the wait reads one that moves.
+            requestReply: (clock: Parameters<typeof clockRing.requestReply>[0], role: WorkshopRuntimeRole, probe: Uint8Array) => {
+                let watched = 1;
+                const pending = clockRing.requestReply(clock, role, probe, () => (watched += 0.25)); waits.push(pending); return pending;
+            } });
         if (name === '../event-ring-cursor.js') return synthetic(['EventRingCursor', 'eventDelivery'], { ...eventRingCursor, EventRingCursor: ObservedCursor });
         if (name === '../committed-read-slot.js') return synthetic(Object.keys(committedReadSlot), committedReadSlot);
         throw Error('Unexpected import ' + name);

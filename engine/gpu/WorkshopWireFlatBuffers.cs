@@ -278,7 +278,7 @@ public static partial class WorkshopWireFlatBuffers
                     (uint)m.Dispatched.Kind, m.Dispatched.Emitter.Value, m.Dispatched.Time.Ordinal, m.Dispatched.Time.Phase,
                     m.Dispatched.Cause.Source.Value, m.Dispatched.Cause.Body.Value, m.Dispatched.Cause.Collider.Value,
                     m.Dispatched.Cause.Time.Ordinal, m.Dispatched.Cause.Time.Phase, m.Dispatched.Cause.ApproachSpeed.Value,
-                    (uint)m.Dispatched.Cause.Kind);
+                    (uint)m.Dispatched.Cause.Kind, m.Previous);
             }
             memoryOffset = builder.EndVector();
         }
@@ -602,6 +602,7 @@ public static partial class WorkshopWireFlatBuffers
         Wire.WorkshopResponse.AddMasterGeneration(builder, response.MasterGeneration.Value);
         Wire.WorkshopResponse.AddCadence(builder, response.Cadence.Value);
         Wire.WorkshopResponse.AddProjection(builder, response.Projection.Value);
+        Wire.WorkshopResponse.AddLostTime(builder, response.Lost.Nanoseconds);
         Wire.WorkshopResponse.AddSession(builder, session);
         if (read.Capture is { } capture)
             Wire.WorkshopResponse.AddCapture(builder, ClockStamp.CreateClockStamp(builder, capture.Time.Value, capture.Uncertainty.Value, (byte)capture.Domain));
@@ -654,7 +655,8 @@ public static partial class WorkshopWireFlatBuffers
             : null;
         var response = new WorkshopResponse(sequence, kind, result, phase, read, session,
             publication, new CadenceRevision(fb.Cadence), master, new ProjectionEpoch(fb.Projection),
-            new PulseOrdinal(tick.Value), memory, scene is { } construction ? DecodeCompiledScene(construction) : null);
+            new PulseOrdinal(tick.Value), memory, scene is { } construction ? DecodeCompiledScene(construction) : null,
+            new LostTime(fb.LostTime));
         WorkshopMessages.ValidateScheduleIdentity(response);
         if (response.Scene is { } ownerConstruction) WorkshopMessages.ValidatePresentationOwners(read, ownerConstruction);
         ValidateMemory(response);
@@ -990,7 +992,7 @@ public static partial class WorkshopWireFlatBuffers
                 new((ActivationOccurrenceKind)m.DispatchedKind, new(m.DispatchedEmitter),
                     new(m.DispatchedOrdinal, m.DispatchedPhase),
                     new(new(m.CauseSource), new(m.CauseBody), new(m.CauseCollider),
-                        new(m.CauseOrdinal, m.CausePhase), new(m.CauseSpeed), (ActivationCauseKind)m.CauseKind)), new(m.PassageSequence));
+                        new(m.CauseOrdinal, m.CausePhase), new(m.CauseSpeed), (ActivationCauseKind)m.CauseKind)), new(m.PassageSequence), m.Previous);
         }
 
         return memoryValues;

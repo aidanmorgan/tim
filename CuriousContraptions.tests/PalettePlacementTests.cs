@@ -870,6 +870,74 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
         finally { world.Free(); }
     }
 
+    /// <summary>A desktop's window and a phone's, held upright and sideways, with the parts list as it opens and as wide as a chosen
+    /// part's sockets make it. Defects excluded: a line that shrinks with the rest of the interface to letters that nobody can read; one
+    /// whose letters are blurred, because they are drawn small and then enlarged; one that lies across the parts list, the main actions
+    /// or the status line; and one that stands after a Pause.</summary>
+    [Theory]
+    [InlineData(412, 915, false)]
+    [InlineData(412, 915, true)]
+    [InlineData(915, 412, false)]
+    [InlineData(915, 412, true)]
+    [InlineData(1440, 900, true)]
+    public void TheSlowLineIsReadableCoversNothingAndGoesWithAPause(int width, int height, bool wideList)
+    {
+        var root = godot.Tree.Root;
+        var before = root.Size;
+        root.Size = new(width, height);
+        var (scene, client) = BenchScene(new PartId("ramp"), PlacementAnswer.Applied);
+        try
+        {
+            var now = 1_000_000_000L;
+            scene.FrameClock = () => new(now);
+            Assert.Empty(ClickBench(scene));
+            var list = Assert.Single(Descendants<PanelContainer>(scene), panel => panel.IsAncestorOf(Named(scene, "PartsScroll")));
+            if (wideList) list.Size = new(354, list.Size.Y);
+            Phase(scene, WorkshopSimulationPhase.Running);
+            var line = Assert.IsAssignableFrom<Label>(Named(scene, "WorkshopSlowRun"));
+            for (var tick = 1UL; tick <= 60; tick++) See(tick);
+            Frame(scene);
+            Assert.True(line.Visible);
+
+            // The design's 12 px, in pixels of the page. A letter is drawn at its font size, so nothing may enlarge it afterwards.
+            var page = root.GetStretchTransform().Scale.Y;
+            Assert.InRange(line.GetThemeFontSize("font_size") * line.GetGlobalTransformWithCanvas().Scale.Y * page, 11.5f, 12.5f);
+            var status = Assert.IsAssignableFrom<Label>(Named(scene, "WorkshopStatus"));
+            Assert.Equal(status.GetGlobalTransformWithCanvas().Scale, line.GetGlobalTransformWithCanvas().Scale);
+
+            var drawn = Drawn(line);
+            Assert.True(root.GetVisibleRect().Encloses(drawn), $"the line leaves the page: {drawn}");
+            var run = Named(scene, WorkshopUiControlBoundary.NodeName(WorkshopUiControl.Run)).GetParent<Control>();
+            foreach (var read in new[] { list, run, status })
+                Assert.False(Drawn(read).Intersects(drawn), $"the line {drawn} lies across {read.Name} {Drawn(read)}");
+            Phase(scene, WorkshopSimulationPhase.Paused);
+            now += 16_666_667;
+            scene._Process(0);
+            Assert.False(line.Visible);
+            Assert.Empty(godot.Errors.Drain());
+
+            // A tick every 100 ms, a twelfth of the speed.
+            void See(ulong tick)
+            {
+                now += 100_000_000;
+                client.NextRead = client.LastAcknowledgement with
+                {
+                    Sequence = default, Kind = WorkshopResponseKind.Read, Publication = new(tick),
+                    Read = client.LastAcknowledgement.Read with { Tick = new(tick), PhysicalRevision = new(tick) }
+                };
+                scene.World._Process(0);
+                scene._Process(0);
+            }
+            static Rect2 Drawn(Control control) => control.GetGlobalTransformWithCanvas() * new Rect2(Vector2.Zero, control.Size);
+        }
+        finally
+        {
+            Release(scene);
+            root.Size = before;
+            godot.Engine.Iteration();
+        }
+    }
+
     [Fact]
     public async Task ABenchPlacementDefectIsNotARejectionAndReachesTheHandlerBoundary()
     {
@@ -1182,23 +1250,18 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
         scene._PhysicsProcess(0);
         return scene.World.Construction;
     }
+    /// <summary>Presses the button that leads to the phase, as the player does.</summary>
     private static void Phase(Workshop scene, WorkshopSimulationPhase phase)
     {
-        var command = phase switch
+        switch (phase)
         {
-            WorkshopSimulationPhase.Running => WorkshopCommandKind.Run,
-            WorkshopSimulationPhase.Paused => WorkshopCommandKind.Pause,
-            WorkshopSimulationPhase.Building => WorkshopCommandKind.Reset,
-            _ => throw new ArgumentOutOfRangeException(nameof(phase))
-        };
-        var operation = command switch
-        {
-            WorkshopCommandKind.Run => scene.World.RunWorkshop(),
-            WorkshopCommandKind.Reset => scene.World.ResetWorkshop(),
-            _ => scene.World.PlaybackWorkshop(command)
-        };
-        operation.GetAwaiter().GetResult();
+            case WorkshopSimulationPhase.Running: RunButton(scene).EmitSignal(Button.SignalName.Pressed); break;
+            case WorkshopSimulationPhase.Paused: Action(scene, "Pause"); break;
+            case WorkshopSimulationPhase.Building: Action(scene, "↶ Reset"); break;
+            default: throw new ArgumentOutOfRangeException(nameof(phase));
+        }
         scene._PhysicsProcess(0);
+        Assert.Equal(phase, scene.World.WorkshopPhase);
     }
 
 
@@ -3441,8 +3504,8 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             var message = reason switch
             {
                 WorkshopRejection.InvalidConstruction => "Placement rejected: InvalidConstruction",
-                WorkshopRejection.IdentityExhausted => "The GPU simulation stopped: IdentityExhausted. Reload to continue.",
-                _ => "The GPU simulation stopped: InvalidRead. Reset to retry."
+                WorkshopRejection.IdentityExhausted => "The machine stopped because of a fault in the game. Reload to continue.",
+                _ => "The machine stopped because of a fault in the game. Reset to try again."
             };
             Assert.Equal(message, VisibleStatus(scene));
             Assert.Equal(stopped ? WorkshopSimulationPhase.Faulted : WorkshopSimulationPhase.Building, scene.World.WorkshopPhase);
@@ -4695,17 +4758,15 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
     [InlineData(WorkshopCommandKind.Run)]
     [InlineData(WorkshopCommandKind.Pause)]
     [InlineData(WorkshopCommandKind.Resume)]
-    public async Task CanonicalExhaustedAuthorityReceiptDisablesRecovery(WorkshopCommandKind kind)
+    public void CanonicalExhaustedAuthorityReceiptDisablesRecovery(WorkshopCommandKind kind)
     {
         var (scene, client) = BenchScene(new("wall"), PlacementAnswer.Applied);
         try
         {
             Assert.Empty(ClickBench(scene));
             Action(scene, "Menu");
-            if (kind is WorkshopCommandKind.Pause or WorkshopCommandKind.Resume)
-                Assert.Equal(WorkshopCommandOutcome.Applied, (await scene.World.RunWorkshop()).Result.Outcome);
-            if (kind == WorkshopCommandKind.Resume)
-                Assert.Equal(WorkshopCommandOutcome.Applied, (await scene.World.PlaybackWorkshop(WorkshopCommandKind.Pause)).Result.Outcome);
+            if (kind is WorkshopCommandKind.Pause or WorkshopCommandKind.Resume) Phase(scene, WorkshopSimulationPhase.Running);
+            if (kind == WorkshopCommandKind.Resume) Phase(scene, WorkshopSimulationPhase.Paused);
             var previous = scene.World.Construction;
             var requests = client.Commands.Count;
             Assert.Equal(WorkshopCommandResultRules.AuthorityCommandPhase(kind), scene.World.WorkshopPhase);
@@ -4763,7 +4824,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             if (reason == WorkshopRejection.IdentityExhausted) AssertTerminalRecovery(scene, client);
             else
             {
-                Assert.Equal("The GPU simulation stopped: InvalidRead. Reset to retry.", VisibleStatus(scene));
+                Assert.Equal("The machine stopped because of a fault in the game. Reset to try again.", VisibleStatus(scene));
                 Assert.False(RunButton(scene).Disabled);
                 var reset = ActionButton(scene, "↶ Reset");
                 Assert.True(reset.IsVisibleInTree());
@@ -4780,7 +4841,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
 
     private static void AssertTerminalRecovery(Workshop scene, PlacementClient client)
     {
-        const string recovery = "The GPU simulation stopped: IdentityExhausted. Reload to continue.";
+        const string recovery = "The machine stopped because of a fault in the game. Reload to continue.";
         Assert.Equal(WorkshopSimulationPhase.Faulted, scene.World.WorkshopPhase);
         Assert.Equal(WorkshopRejection.IdentityExhausted, scene.World.AuthorityFault);
         Assert.Equal(recovery, VisibleStatus(scene));
@@ -4815,14 +4876,14 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             var previous = scene.World.Construction;
             client.Answer = PlacementAnswer.Faulted;
             Action(scene, "Turn 90°");
-            Assert.Equal("The GPU simulation stopped: InvalidRead. Reset to retry.", VisibleStatus(scene));
+            Assert.Equal("The machine stopped because of a fault in the game. Reset to try again.", VisibleStatus(scene));
             Action(scene, "Menu");
             var reset = ActionButton(scene, "↶ Reset");
             Assert.True(reset.IsVisibleInTree());
             Assert.False(reset.Disabled);
             client.Answer = PlacementAnswer.Exhausted;
             reset.EmitSignal(Button.SignalName.Pressed);
-            const string recovery = "The GPU simulation stopped: IdentityExhausted. Reload to continue.";
+            const string recovery = "The machine stopped because of a fault in the game. Reload to continue.";
             Assert.Equal(WorkshopSimulationPhase.Faulted, scene.World.WorkshopPhase);
             Assert.Equal(WorkshopRejection.IdentityExhausted, scene.World.AuthorityFault);
             Assert.Equal(recovery, VisibleStatus(scene));
@@ -6545,7 +6606,6 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             sample = next.GetValueOrDefault();
             return next.HasValue;
         }
-        public void RecordPresentation(WorkshopPresentationSample sample, bool selected, PresentationScene scene) { }
         public Task<WorkshopDelivery> Execute(WorkshopCommandKind kind, WorkshopConstruction? construction = null,
             WorkshopCommandIdentity? target = null, WorkshopCadenceSettings? settings = null, WorkshopRunControl? runControl = null, RopeSpanId? cut = null, Action<ICompiledScene>? beforeConstruct = null)
         {

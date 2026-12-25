@@ -126,7 +126,7 @@ public sealed class BasketballResourceTests(NativeSceneFixture godot)
             foreach(var (phase,progress,colour) in new[] {
                 (ActivationTimerPhase.Ready,0f,new Color("#556573")),
                 (ActivationTimerPhase.Counting,.25f,new Color("#e8b764")),
-                (ActivationTimerPhase.Finished,1f,new Color("#f7cb52")) })
+                (ActivationTimerPhase.Finished,1f,new Color("#4aab94")) })
             {
                 for (var i = 0; i < delay.Definition.Presentation.Bindings.Count; i++)
                 {
@@ -165,13 +165,17 @@ public sealed class BasketballResourceTests(NativeSceneFixture godot)
             godot.Tree.Root.AddChild(receiver);
             var halo=receiver.Visual.GetChildren().OfType<MeshInstance3D>().Single(mesh=>mesh.Mesh is TorusMesh);
             var material=(StandardMaterial3D)halo.MaterialOverride;
-            var neutral=new Color("#bdf4bd");
+            var neutral=new Color("#556573");
             Assert.All(receiver.Definition.Presentation.Bindings, binding =>
                 Assert.Equal((CuriousContraptions.Abstractions.PresentationDriver.Event, CuriousContraptions.Abstractions.SimulationEventKind.Captured), (binding.Driver, binding.Event)));
             receiver.ResetPhysicalVisuals(); // construction/Reset restore the declared neutral palette
             Assert.Equal((float)neutral.R,material.AlbedoColor.R); Assert.Equal((float)neutral.G,material.AlbedoColor.G);
+            var resting=material.AlbedoColor;
             ApplyCue(receiver, 1);
             Assert.Equal(1,material.AlbedoColor.R); Assert.Equal(1,material.AlbedoColor.G); Assert.Equal(1,material.AlbedoColor.B);
+            // Defect: a capture nobody sees. The workshop's light draws a pale rest colour as white too: the old pale green had nine tenths of
+            // the captured luminance and looked the same. A factor of two keeps them clearly apart.
+            Assert.True(resting.Luminance<material.AlbedoColor.Luminance/2, $"The resting halo {resting} is too close to the captured {material.AlbedoColor}.");
             ApplyCue(receiver, .5f);
             Assert.InRange(material.AlbedoColor.R,(float)neutral.R+.01f,.99f);
             // A non-finite cue value is refused where it is made, so it never reaches the halo.
@@ -439,7 +443,7 @@ public sealed class BasketballResourceTests(NativeSceneFixture godot)
         finally { world.Free(); }
     }
 
-    // Story 9R.0 (Chrome, clock-master's liveness fault): a retired transport has already reported its fault once, as a
+    // Story 9R.0 (Chrome): a retired transport has already reported its fault once, as a
     // typed transport fault. The presentation that then stops, and the disposal that then reports the
     // indeterminate operations, are that same fault: each is recorded as AfterRetirement, never as a second Fault.
     [Theory]
@@ -527,7 +531,6 @@ public sealed class BasketballResourceTests(NativeSceneFixture godot)
             response = default; return false;
         }
         public bool TryPresent(ulong frame, out WorkshopPresentationSample sample) { sample = default; return false; }
-        public void RecordPresentation(WorkshopPresentationSample sample, bool selected, PresentationScene scene) { }
         public ValueTask DisposeAsync() => DisposalFailure is null ? ValueTask.CompletedTask : ValueTask.FromException(DisposalFailure);
     }
 
@@ -608,7 +611,6 @@ public sealed class BasketballResourceTests(NativeSceneFixture godot)
         public bool TryPresent(ulong frame, out WorkshopPresentationSample sample) { sample = default; return false; }
         public void ControlUi(WorkshopUiTarget target, AnimationControlKind kind, bool visible) => throw new InvalidOperationException("UI control is outside this held read/ACK fixture.");
         public bool TryUiFrame(WorkshopPresentationSample physical, WorkshopUiTarget target, out CuriousContraptions.Presentation.AnimationOpacity opacity) { opacity = default; return false; }
-        public void RecordPresentation(WorkshopPresentationSample sample, bool selected, PresentationScene scene) { }
         public System.Collections.Generic.IReadOnlyList<CuriousContraptions.Abstractions.MechanicalLinkGeometry> MechanicalFrames(WorkshopPresentationSample physical) => [];
         public void SetDeclaredVisible(GpuBodyId owner, bool visible) { }
         public bool TryDeclaredFrame(WorkshopPresentationSample physical, GpuBodyId owner, out System.Collections.Generic.IReadOnlyList<DeclaredPresentationSample> samples) { samples = System.Array.Empty<DeclaredPresentationSample>(); return false; }

@@ -1,0 +1,186 @@
+[gd_scene load_steps=16 format=3]
+
+[sub_resource type="StandardMaterial3D" id="Green"]
+albedo_color = Color(0.29, 0.67, 0.58, 1)
+roughness = 0.48
+
+[sub_resource type="StandardMaterial3D" id="Navy"]
+albedo_color = Color(0.161, 0.224, 0.329, 1)
+roughness = 0.48
+
+[sub_resource type="StandardMaterial3D" id="Cream"]
+albedo_color = Color(1, 0.973, 0.914, 1)
+roughness = 0.48
+
+[sub_resource type="BoxMesh" id="Mesh_Floor"]
+material = SubResource("Navy")
+size = Vector3(0.78, 0.15, 0.78)
+
+[sub_resource type="BoxMesh" id="Mesh_Back"]
+material = SubResource("Green")
+size = Vector3(0.08, 0.36, 0.62)
+
+[sub_resource type="BoxMesh" id="Mesh_Side"]
+material = SubResource("Green")
+size = Vector3(0.62, 0.18, 0.08)
+
+[sub_resource type="BoxMesh" id="Mesh_Post"]
+material = SubResource("Green")
+size = Vector3(0.08, 0.52, 0.14)
+
+[sub_resource type="BoxMesh" id="Mesh_Outlet"]
+material = SubResource("Green")
+size = Vector3(0.08, 0.36, 0.66)
+
+[sub_resource type="QuadMesh" id="Edge_Back"]
+material = SubResource("Cream")
+size = Vector2(0.04, 0.62)
+
+[sub_resource type="QuadMesh" id="Edge_Side"]
+material = SubResource("Cream")
+size = Vector2(0.62, 0.04)
+
+[sub_resource type="QuadMesh" id="Edge_Post"]
+material = SubResource("Cream")
+size = Vector2(0.04, 0.1)
+
+[sub_resource type="QuadMesh" id="Edge_Outlet"]
+material = SubResource("Cream")
+size = Vector2(0.04, 0.66)
+
+[sub_resource type="BoxShape3D" id="Shape_Floor"]
+size = Vector3(0.78, 0.15, 0.78)
+
+[sub_resource type="BoxShape3D" id="Shape_Back"]
+size = Vector3(0.08, 0.36, 0.62)
+
+[sub_resource type="BoxShape3D" id="Shape_Side"]
+size = Vector3(0.62, 0.18, 0.08)
+
+[sub_resource type="BoxShape3D" id="Shape_Post"]
+size = Vector3(0.08, 0.52, 0.14)
+
+[sub_resource type="BoxShape3D" id="Shape_Outlet"]
+size = Vector3(0.08, 0.36, 0.66)
+
+[node name="cradle" type="Node3D"]
+
+[node name="Visual" type="Node3D" parent="."]
+
+[node name="Visual_Floor" type="MeshInstance3D" parent="Visual"]
+position = Vector3(-0.0065367, -0.0747146, 0)
+quaternion = Quaternion(0, 0, -0.0436194, 0.9990482)
+mesh = SubResource("Mesh_Floor")
+
+[node name="Visual_Back" type="MeshInstance3D" parent="Visual"]
+position = Vector3(-0.35, 0.12, 0)
+mesh = SubResource("Mesh_Back")
+
+[node name="Visual_SideL" type="MeshInstance3D" parent="Visual"]
+position = Vector3(0, 0.03, -0.35)
+mesh = SubResource("Mesh_Side")
+
+[node name="Visual_SideR" type="MeshInstance3D" parent="Visual"]
+position = Vector3(0, 0.03, 0.35)
+mesh = SubResource("Mesh_Side")
+
+[node name="Post_0" type="MeshInstance3D" parent="Visual"]
+position = Vector3(-0.35, 0.2, -0.38)
+mesh = SubResource("Mesh_Post")
+
+[node name="Post_1" type="MeshInstance3D" parent="Visual"]
+position = Vector3(-0.35, 0.2, 0.38)
+mesh = SubResource("Mesh_Post")
+
+[node name="Post_2" type="MeshInstance3D" parent="Visual"]
+position = Vector3(0.35, 0.2, -0.38)
+mesh = SubResource("Mesh_Post")
+
+[node name="Post_3" type="MeshInstance3D" parent="Visual"]
+position = Vector3(0.35, 0.2, 0.38)
+mesh = SubResource("Mesh_Post")
+
+[node name="Visual_Outlet" type="Node3D" parent="Visual"]
+position = Vector3(0.35, 0.12, -0.35)
+
+[node name="Panel" type="MeshInstance3D" parent="Visual/Visual_Outlet"]
+position = Vector3(0, 0, 0.33)
+mesh = SubResource("Mesh_Outlet")
+
+[node name="Edge" type="MeshInstance3D" parent="Visual/Visual_Outlet"]
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.1803, 0.33)
+mesh = SubResource("Edge_Outlet")
+
+[node name="Edge_Back" type="MeshInstance3D" parent="Visual"]
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, -0.35, 0.3003, 0)
+mesh = SubResource("Edge_Back")
+
+[node name="Edge_SideL" type="MeshInstance3D" parent="Visual"]
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.1203, -0.35)
+mesh = SubResource("Edge_Side")
+
+[node name="Edge_SideR" type="MeshInstance3D" parent="Visual"]
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.1203, 0.35)
+mesh = SubResource("Edge_Side")
+
+[node name="Edge_Post_0" type="MeshInstance3D" parent="Visual"]
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, -0.35, 0.4603, -0.38)
+mesh = SubResource("Edge_Post")
+
+[node name="Edge_Post_1" type="MeshInstance3D" parent="Visual"]
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, -0.35, 0.4603, 0.38)
+mesh = SubResource("Edge_Post")
+
+[node name="Edge_Post_2" type="MeshInstance3D" parent="Visual"]
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0.35, 0.4603, -0.38)
+mesh = SubResource("Edge_Post")
+
+[node name="Edge_Post_3" type="MeshInstance3D" parent="Visual"]
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0.35, 0.4603, 0.38)
+mesh = SubResource("Edge_Post")
+
+[node name="col_floor" type="CollisionShape3D" parent="."]
+position = Vector3(-0.0065367, -0.0747146, 0)
+quaternion = Quaternion(0, 0, -0.0436194, 0.9990482)
+visible = false
+shape = SubResource("Shape_Floor")
+
+[node name="col_back" type="CollisionShape3D" parent="."]
+position = Vector3(-0.35, 0.12, 0)
+visible = false
+shape = SubResource("Shape_Back")
+
+[node name="col_side_l" type="CollisionShape3D" parent="."]
+position = Vector3(0, 0.03, -0.35)
+visible = false
+shape = SubResource("Shape_Side")
+
+[node name="col_side_r" type="CollisionShape3D" parent="."]
+position = Vector3(0, 0.03, 0.35)
+visible = false
+shape = SubResource("Shape_Side")
+
+[node name="col_outlet" type="CollisionShape3D" parent="."]
+position = Vector3(0.35, 0.12, -0.02)
+visible = false
+shape = SubResource("Shape_Outlet")
+
+[node name="col_post_0" type="CollisionShape3D" parent="."]
+position = Vector3(-0.35, 0.2, -0.38)
+visible = false
+shape = SubResource("Shape_Post")
+
+[node name="col_post_1" type="CollisionShape3D" parent="."]
+position = Vector3(-0.35, 0.2, 0.38)
+visible = false
+shape = SubResource("Shape_Post")
+
+[node name="col_post_2" type="CollisionShape3D" parent="."]
+position = Vector3(0.35, 0.2, -0.38)
+visible = false
+shape = SubResource("Shape_Post")
+
+[node name="col_post_3" type="CollisionShape3D" parent="."]
+position = Vector3(0.35, 0.2, 0.38)
+visible = false
+shape = SubResource("Shape_Post")

@@ -53,9 +53,10 @@ public sealed partial class CSharpStaticGateTests
         ["ui/Workshop.cs:Workshop.DeleteSelected"] = 1,
         ["ui/Workshop.cs:Workshop.Undo"] = 1,
         ["ui/Workshop.cs:Workshop.ToggleRun"] = 1,
-        ["ui/Workshop.cs:Workshop.ToggleRunAsync"] = 1,
+        ["ui/Workshop.cs:Workshop.SendRunAsync"] = 1,
         ["ui/Workshop.cs:Workshop.ResetRun"] = 1,
-        ["ui/Workshop.cs:Workshop.ResetRunAsync"] = 2,
+        ["ui/Workshop.cs:Workshop.CancelOverdueAsync"] = 1,
+        ["ui/Workshop.cs:Workshop.SendResetAsync"] = 1,
         ["ui/Workshop.cs:Workshop.Save"] = 1,
         ["ui/Workshop.cs:Workshop.SaveAsync"] = 1,
         ["ui/Workshop.cs:Workshop.LoadSave"] = 1,
@@ -63,11 +64,12 @@ public sealed partial class CSharpStaticGateTests
         ["ui/WorkshopConfiguration.cs:Workshop.ApplyDeclaredParameters"] = 1,
         ["ui/WorkshopConfiguration.cs:Workshop.ApplyDeclaredParametersAsync"] = 1,
         ["ui/WorkshopConfiguration.cs:Workshop.ApplyRunControl"] = 1,
-        ["ui/WorkshopConfiguration.cs:Workshop.ApplyRunControlAsync"] = 1,
+        ["ui/WorkshopConfiguration.cs:Workshop.SendRunControlAsync"] = 1,
         ["ui/WorkshopConnections.cs:Workshop.ChangeConnection"] = 1,
         ["ui/WorkshopConnections.cs:Workshop.ChangeConnectionAsync"] = 1,
+        ["ui/WorkshopConnections.cs:Workshop.SendCutAsync"] = 1,
         ["ui/WorkshopGpu.cs:Workshop.Playback"] = 1,
-        ["ui/WorkshopGpu.cs:Workshop.PlaybackAsync"] = 1,
+        ["ui/WorkshopGpu.cs:Workshop.SendPlaybackAsync"] = 1,
         ["ui/WorkshopGpu.cs:Workshop.CommitSelected"] = 1,
         ["ui/WorkshopGpu.cs:Workshop.CommitSelectedAsync"] = 1,
         ["ui/WorkshopGpu.cs:Workshop.SubmitConstruction"] = 1,
@@ -165,13 +167,13 @@ public sealed partial class CSharpStaticGateTests
         "[CuriousContraptions.Simulation/Program.cs]",
         "dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Simulation.Program.RunLoop(System.UInt64)",
         "[ui/Workshop.cs]",
-        "dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Workshop._Ready|M:CuriousContraptions.Workshop.ReadyAsync|M:CuriousContraptions.Workshop.Click(Godot.Vector2)|M:CuriousContraptions.Workshop.PlaceAsync(CuriousContraptions.PartId,CuriousContraptions.ComposedPlacement,System.Nullable{Godot.Vector3})|M:CuriousContraptions.Workshop.DeleteSelected|M:CuriousContraptions.Workshop.Undo|M:CuriousContraptions.Workshop.ToggleRun|M:CuriousContraptions.Workshop.ToggleRunAsync|M:CuriousContraptions.Workshop.ResetRun|M:CuriousContraptions.Workshop.ResetRunAsync|M:CuriousContraptions.Workshop.Save|M:CuriousContraptions.Workshop.SaveAsync|M:CuriousContraptions.Workshop.LoadSave|M:CuriousContraptions.Workshop.LoadSaveAsync",
+        "dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Workshop._Ready|M:CuriousContraptions.Workshop.ReadyAsync|M:CuriousContraptions.Workshop.Click(Godot.Vector2)|M:CuriousContraptions.Workshop.PlaceAsync(CuriousContraptions.PartId,CuriousContraptions.ComposedPlacement,System.Nullable{Godot.Vector3})|M:CuriousContraptions.Workshop.DeleteSelected|M:CuriousContraptions.Workshop.Undo|M:CuriousContraptions.Workshop.ToggleRun|M:CuriousContraptions.Workshop.SendRunAsync|M:CuriousContraptions.Workshop.ResetRun|M:CuriousContraptions.Workshop.CancelOverdueAsync|M:CuriousContraptions.Workshop.SendResetAsync|M:CuriousContraptions.Workshop.Save|M:CuriousContraptions.Workshop.SaveAsync|M:CuriousContraptions.Workshop.LoadSave|M:CuriousContraptions.Workshop.LoadSaveAsync",
         "[ui/WorkshopConfiguration.cs]",
-        "dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Workshop.ApplyDeclaredParameters(CuriousContraptions.Gpu.GpuBodyId,CuriousContraptions.Gpu.InstanceParameterCollection)|M:CuriousContraptions.Workshop.ApplyDeclaredParametersAsync(CuriousContraptions.Gpu.GpuBodyId,CuriousContraptions.Gpu.InstanceParameterCollection)|M:CuriousContraptions.Workshop.ApplyRunControl(CuriousContraptions.Gpu.WorkshopRunControl)|M:CuriousContraptions.Workshop.ApplyRunControlAsync(CuriousContraptions.Gpu.WorkshopRunControl)",
+        "dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Workshop.ApplyDeclaredParameters(CuriousContraptions.Gpu.GpuBodyId,CuriousContraptions.Gpu.InstanceParameterCollection)|M:CuriousContraptions.Workshop.ApplyDeclaredParametersAsync(CuriousContraptions.Gpu.GpuBodyId,CuriousContraptions.Gpu.InstanceParameterCollection)|M:CuriousContraptions.Workshop.ApplyRunControl(CuriousContraptions.Gpu.WorkshopRunControl)|M:CuriousContraptions.Workshop.SendRunControlAsync(CuriousContraptions.Gpu.WorkshopRunControl,System.String)",
         "[ui/WorkshopConnections.cs]",
-        "dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Workshop.ChangeConnection(CuriousContraptions.Gpu.WorkshopConnection,System.Boolean)|M:CuriousContraptions.Workshop.ChangeConnectionAsync(CuriousContraptions.Gpu.WorkshopConnection,System.Boolean)",
+        "dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Workshop.ChangeConnection(CuriousContraptions.Gpu.WorkshopConnection,System.Boolean)|M:CuriousContraptions.Workshop.ChangeConnectionAsync(CuriousContraptions.Gpu.WorkshopConnection,System.Boolean)|M:CuriousContraptions.Workshop.SendCutAsync(CuriousContraptions.Gpu.RopeSpanId)",
         "[ui/WorkshopGpu.cs]",
-        "dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Workshop.Playback(CuriousContraptions.Gpu.WorkshopCommandKind)|M:CuriousContraptions.Workshop.PlaybackAsync(CuriousContraptions.Gpu.WorkshopCommandKind)|M:CuriousContraptions.Workshop.CommitSelected(System.Action,System.Boolean)|M:CuriousContraptions.Workshop.CommitSelectedAsync(System.Action,System.Boolean)|M:CuriousContraptions.Workshop.SubmitConstruction(CuriousContraptions.Gpu.WorkshopConstruction)|M:CuriousContraptions.Workshop.HandlerFailed(System.String,System.Exception)",
+        "dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Workshop.Playback(CuriousContraptions.Gpu.WorkshopCommandKind)|M:CuriousContraptions.Workshop.SendPlaybackAsync(CuriousContraptions.Gpu.WorkshopCommandKind)|M:CuriousContraptions.Workshop.CommitSelected(System.Action,System.Boolean)|M:CuriousContraptions.Workshop.CommitSelectedAsync(System.Action,System.Boolean)|M:CuriousContraptions.Workshop.SubmitConstruction(CuriousContraptions.Gpu.WorkshopConstruction)|M:CuriousContraptions.Workshop.HandlerFailed(System.String,System.Exception)",
         "[ui/WorkshopAtmosphere.cs]",
         "dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Workshop.ApplyAtmosphere(CuriousContraptions.Gpu.AtmospherePreset)|M:CuriousContraptions.Workshop.ApplyAtmosphereAsync(CuriousContraptions.Gpu.AtmospherePreset)",
         "[ui/WorkshopPuzzle.cs]",
@@ -1378,6 +1380,7 @@ public sealed partial class CSharpStaticGateTests
         ["CuriousContraptions.web/CuriousContraptions.web.csproj:CopyWorkshopWorker"] = "a79e7cea3d9c83d7642e5b82656d7f08bb2c5d44a0ced5402ac1bf623f1c00dc",
         ["CuriousContraptions.web/CuriousContraptions.web.csproj:BuildWorkshopAnimation"] = "d1774dd011e62892eebfb5ac80cf83b6c9edc67afa35e69de9545270f6cf5f2a",
         ["CuriousContraptions.web/CuriousContraptions.web.csproj:CopyWorkshopAnimation"] = "e338b57574b2bc439c31ded9d4dc3b3dabd2881a01122ceadef0198dce43edbb",
+        ["CuriousContraptions.web/CuriousContraptions.web.csproj:MarkPublishedBuild"] = "a23746b2f1c14d912d969efe789e1bd5057dc620ef43669110f241f062bbe590",
         ["CuriousContraptions.web/CuriousContraptions.web.csproj:DeepClean"] = "274968494e58e10a4602963871d8ad2b716955c4601dbe50acf0d596cc220c86",
         // Story 9A.4: the element bundle is generated after every BundleElements build and before the export and publish
         // (no compile settings; the generator runs as a separate process). Story 9A.14 moved its output to
@@ -1543,6 +1546,18 @@ public sealed partial class CSharpStaticGateTests
     [InlineData("on:\n  push:\n    branches: ['**']\n  pull_request:\n")]
     public void CiKeepsTheSameRestoreAndBuilds(string fragment) =>
         Assert.Contains(fragment, Read(".github/workflows/pages.yml"), StringComparison.Ordinal);
+
+    // A pack without a file its catalogue names cannot start for any player, so it is refused between its publish and its upload.
+    [Fact]
+    public void ThePublishedPackIsCheckedBeforeItIsUploaded()
+    {
+        var workflow = Read(".github/workflows/pages.yml");
+        int At(string line) => Assert.Single(Regex.Matches(workflow, "^ +" + Regex.Escape(line) + "$", RegexOptions.Multiline)).Index;
+        var publish = At("run: dotnet publish CuriousContraptions.web -c Release --nologo -p:PlaytestDiagnostics=false");
+        var check = At("dotnet run --project tools/BundleElements --no-build -- --check-pack CuriousContraptions.web/AppBundle/godot.pck");
+        var upload = At("- uses: actions/upload-pages-artifact@v3");
+        Assert.True(publish < check && check < upload, $"publish at {publish}, check at {check}, upload at {upload}");
+    }
 
     // Only main deploys: the Pages artifact upload and the deploy job are both conditioned on it.
     [Fact]

@@ -420,7 +420,6 @@ public sealed class WorkerHostStartupTests
         var send = driver.Send(1, WorkshopWireFlatBuffers.EncodeCommand(command with { Kind = WorkshopCommandKind.ObserveMemory }), key, () =>
         {
             var decoded = WorkshopWireFlatBuffers.DecodeResponse(driver.EventBytes(1));
-            var received = driver.EventTime(1);
             Assert.Equal(revision, decoded.Read.Revision);
             Assert.Equal(WorkshopSimulationPhase.Faulted, decoded.Phase);
             Assert.Equal(exhausted, decoded.Result);
@@ -429,12 +428,12 @@ public sealed class WorkerHostStartupTests
             var controlPhase = phase;
             var controlRead = ordered;
             var ordinary = client.AdmitAcknowledgementArrival(delivery, owner, decoded with { Phase = controlPhase },
-                received, ref controlPhase, ref controlRead);
+                ref controlPhase, ref controlRead);
             Assert.True(ordinary.Publishes);
             Assert.Equal(WorkshopSimulationPhase.Running, ordinary.NextPhase);
             Assert.Equal(revision, controlRead.Revision);
             Assert.Throws<ArgumentException>(() => client.AdmitAcknowledgementArrival(delivery, owner,
-                decoded, received, ref phase, ref ordered));
+                decoded, ref phase, ref ordered));
         });
 
         var timeout = TimeSpan.FromSeconds(5);
@@ -531,32 +530,31 @@ public sealed class WorkerHostStartupTests
         var send = driver.Send(1, WorkshopWireFlatBuffers.EncodeCommand(command with { Kind = WorkshopCommandKind.ObserveMemory }), key, () =>
         {
             var decoded = WorkshopWireFlatBuffers.DecodeResponse(driver.EventBytes(1));
-            var received = driver.EventTime(1);
             Assert.Equal(maximumRevision, decoded.Read.Revision);
             Assert.True(WorkshopCommandResultRules.MatchesFaultedRead(command, decoded, physical.Session,
                 holder.Schedule, maximum, witness));
             var capture = maximum.Capture!.Value;
             var restamped = decoded with { Read = maximum with { Capture = capture with { Time = new(capture.Time.Value + 1) } } };
             Assert.Throws<ArgumentException>(() => client.AdmitAcknowledgementArrival(delivery, owner,
-                WorkshopWireFlatBuffers.DecodeResponse(WorkshopWireFlatBuffers.EncodeResponse(restamped)), received,
+                WorkshopWireFlatBuffers.DecodeResponse(WorkshopWireFlatBuffers.EncodeResponse(restamped)),
                 ref orderedPhase, ref orderedRead));
             var wrongRoute = command with { Projection = new(command.Projection.Value + 1) };
             Assert.Throws<ArgumentException>(() => client.AdmitAcknowledgementArrival(
-                new BrowserWorkshopClient.CommandDelivery(wrongRoute, null, 0), owner, decoded, received,
+                new BrowserWorkshopClient.CommandDelivery(wrongRoute, null, 0), owner, decoded,
                 ref orderedPhase, ref orderedRead));
             var paused = WorkshopSimulationPhase.Paused;
             Assert.Throws<ArgumentException>(() => client.AdmitAcknowledgementArrival(delivery,
-                owner with { Phase = paused }, decoded, received, ref paused, ref orderedRead));
+                owner with { Phase = paused }, decoded, ref paused, ref orderedRead));
             Assert.Equal(owner.Phase, orderedPhase);
             Assert.Equal(WorkshopSimulationPhase.Paused, paused);
             Assert.Equal(maximum.Revision, orderedRead.Revision);
             Assert.Equal(maximum.Capture, orderedRead.Capture);
-            var admittedFault = client.StageReadAdmission(holder, orderedPhase, physicalCursor, next, received);
+            var admittedFault = client.StageReadAdmission(holder, orderedPhase, physicalCursor, next);
             Assert.Equal(next.Publication, admittedFault.Publication);
             Assert.Equal(witness.Revision, admittedFault.Endpoint.Revision);
             Assert.Equal(witness.PhysicalRevision, admittedFault.Endpoint.PhysicalRevision);
             Assert.Equal(witness.Capture, admittedFault.Endpoint.Capture);
-            ordered = client.AdmitAcknowledgementArrival(delivery, owner, decoded, received, ref orderedPhase, ref orderedRead);
+            ordered = client.AdmitAcknowledgementArrival(delivery, owner, decoded, ref orderedPhase, ref orderedRead);
         });
         var timeout = TimeSpan.FromSeconds(5);
         var cancellation = TestContext.Current.CancellationToken;
@@ -568,7 +566,7 @@ public sealed class WorkerHostStartupTests
             Assert.Equal(ordered.NextPhase, orderedPhase);
             Assert.Equal(maximum.Revision, orderedRead.Revision);
             Assert.Throws<ArgumentException>(() =>
-                client.StageReadAdmission(holder with { Latest = orderedRead }, orderedPhase, physicalCursor, next, driver.NativeNow()));
+                client.StageReadAdmission(holder with { Latest = orderedRead }, orderedPhase, physicalCursor, next));
             Assert.Equal(WorkshopSimulationPhase.Faulted, orderedPhase);
             Assert.Equal(maximum.Revision, orderedRead.Revision);
             Assert.Equal(maximum.Capture, orderedRead.Capture);
@@ -612,7 +610,7 @@ public sealed class WorkerHostStartupTests
         await driver.Send(1, WorkshopWireFlatBuffers.EncodeCommand(command), key, () =>
         {
             client.AdmitAcknowledgementArrival(measurable, owner, WorkshopWireFlatBuffers.DecodeResponse(driver.EventBytes(1)),
-                driver.EventTime(1), ref phase, ref latest);
+                ref phase, ref latest);
         });
         var received = WorkshopWireFlatBuffers.DecodeResponse(driver.Acknowledgement(1, key));
         var nextReceipt = client.AdmitAcknowledgement(measurable, owner, received, phase, exact =>
@@ -645,7 +643,7 @@ public sealed class WorkerHostStartupTests
         var phase = arrival.Phase;
         var latest = arrival.Read!.Value.Latest;
         var refusal = Assert.Throws<ArgumentException>(() => client.AdmitAcknowledgementArrival(cancel, arrival, decoded,
-            new(response.Read.Capture!.Value.Time.Value), ref phase, ref latest));
+            ref phase, ref latest));
         Assert.Equal("Control result cannot be produced for its ordered command route.", refusal.Message);
         Assert.Equal(arrival.Phase, phase);
         Assert.Equal(response.Read.Revision, latest.Revision);
@@ -855,7 +853,6 @@ public sealed class WorkerHostStartupTests
         holdFirstRead = false;
         var firstPacket = Assert.IsType<WorkshopPhysicalPublication>(queuedFirstRead);
         var first = firstPacket.Response;
-        RejectRead(first with { Read = FutureCapture(first.Read) }, "Physical capture follows its ordered transport receipt.");
         RejectRead(first with { Result = new(WorkshopCommandOutcome.Rejected, WorkshopRejection.Capacity) },
             "An unsuccessful publication must retain its committed physical endpoint.");
         Assert.Equal(CommittedReadAdmission.Adopted, driver.DeliverAnimationRead(firstPacket.Read));
@@ -879,8 +876,6 @@ public sealed class WorkerHostStartupTests
         inspect = bytes =>
         {
             var actual = WorkshopWireFlatBuffers.DecodeResponse(bytes.AsSpan(endpointOffset));
-            Reject(AlterPrepare(bytes, actual with { Read = FutureCapture(actual.Read) }),
-                "Physical capture follows its ordered transport receipt.");
             var restampedPause = DisableBattery(paused with { Revision = actual.Read.Revision });
             Reject(AlterPrepare(bytes, actual with { Read = restampedPause, SourcePulse = new(paused.Tick.Value) }),
                 "Step must install the next committed read of its paused owner.");
@@ -1147,12 +1142,6 @@ public sealed class WorkerHostStartupTests
             Assert.Equal(controls, driver.ScheduleControls.Count);
         }
 
-        static WorkshopRead FutureCapture(WorkshopRead read)
-        {
-            var capture = read.Capture!.Value;
-            return read with { Capture = capture with { Time = new(capture.Time.Value + 100_000_000) } };
-        }
-
         void RejectRead(WorkshopResponse read, string reason) =>
             Assert.Equal(reason, Assert.Throws<ArgumentException>(() =>
                 DeliverRead(read)).Message);
@@ -1306,6 +1295,7 @@ public sealed class WorkerHostStartupTests
         private readonly Func<MonotonicNanoseconds, byte[]?> _probe;
         private readonly Func<byte[], MonotonicNanoseconds, bool> _reply;
         private readonly Func<byte[], MonotonicNanoseconds, byte[]?> _control;
+        private readonly Action<MonotonicNanoseconds, Action<byte[]>> _evaluate;
         private readonly Func<string> _eventEpoch;
         private WorkshopClockPeer? _peer;
         private MonotonicNanoseconds _nextProbe;
@@ -1323,12 +1313,15 @@ public sealed class WorkerHostStartupTests
                 "CuriousContraptions.Animation.Worker", "bin", output.Parent!.Name, output.Name, "browser-wasm",
                 "CuriousContraptions.Animation.Worker.dll"));
             var program = assembly.GetType("CuriousContraptions.Animation.Worker.Program", throwOnError: true)!;
-            Bootstrap = Bind<Action<byte[]>>("Bootstrap");
+            var start = Bind<Action<byte[], Action<byte[]>>>("Start");
+            // What the worker observes about itself goes nowhere here; a page would write it to its trace.
+            Bootstrap = bytes => start(bytes, static _ => { });
             _read = Bind<Func<byte[], MonotonicNanoseconds, CommittedReadAdmission>>("ReceiveCommittedRead");
             _receive = Bind<Action<byte[], MonotonicNanoseconds>>("ReceiveScheduleControl");
             _probe = Bind<Func<MonotonicNanoseconds, byte[]?>>("CreateClockProbe");
             _reply = Bind<Func<byte[], MonotonicNanoseconds, bool>>("ReceiveClockReply");
             _control = Bind<Func<byte[], MonotonicNanoseconds, byte[]?>>("ReceiveAnimationControl");
+            _evaluate = Bind<Action<MonotonicNanoseconds, Action<byte[]>>>("Evaluate");
             _eventEpoch = Bind<Func<string>>("EventEpoch");
 
             T Bind<T>(string name) where T : Delegate =>
@@ -1351,12 +1344,38 @@ public sealed class WorkerHostStartupTests
                 while (_nextProbe.Value <= now.Value)
                 {
                     var sent = _nextProbe;
-                    var probe = _probe(sent) ?? throw new InvalidOperationException("The native Animation clock probe is not due.");
-                    var reply = core.Codecs.Clocks.EncodeReply(probe, _peer!, sent, sent, new(1));
-                    Qualified = _reply(reply, sent);
-                    _nextProbe = new(checked(sent.Value + (Qualified ? core.Clocks.RefreshSpacing : core.Clocks.StartupSpacing)));
+                    var probe = _probe(sent);
+                    var answered = !ClockUnanswered && probe is not null;
+                    if (answered)
+                    {
+                        var master = new MonotonicNanoseconds(sent.Value - _masterBack);
+                        Qualified = _reply(core.Codecs.Clocks.EncodeReply(probe, _peer!, master, master, _derivation, 0), sent);
+                    }
+                    else if (probe is not null) _unanswered = sent.Value;
+                    else if (!ClockUnanswered && !(sent.Value - _unanswered < core.Clocks.ProbeLifetime))
+                        throw new InvalidOperationException("The native Animation clock probe is not due.");
+                    _nextProbe = new(checked(sent.Value + (Qualified && answered ? core.Clocks.RefreshSpacing : core.Clocks.StartupSpacing)));
                 }
             }
+        }
+
+        // The worker's last question that got no answer. Until it expires the worker asks no other.
+        private long? _unanswered;
+        private long _masterBack;
+        private ClockDerivationEpoch _derivation = new(1);
+        /// <summary>A worker so slow that no answer of the master clock reaches it before the question has expired.</summary>
+        public bool ClockUnanswered { get; set; }
+
+        /// <summary>From now on the master clock answers with a new derivation that is this much earlier.</summary>
+        public void SetMasterBack(long nanoseconds) =>
+            (_masterBack, _derivation) = (_masterBack + nanoseconds, new(_derivation.Value + 1));
+
+        /// <summary>One look of the worker for its next pulse, and what it sends.</summary>
+        public IReadOnlyList<byte[]> Evaluate(MonotonicNanoseconds now)
+        {
+            var sent = new List<byte[]>();
+            lock (_gate) _evaluate(now, bytes => sent.Add(bytes.ToArray()));
+            return sent;
         }
 
         /// <summary>Offers one committed read, as the worker's Service turn does from the latest-read slot.</summary>
@@ -1393,7 +1412,7 @@ public sealed class WorkerHostStartupTests
         Assert.Null(journal.Incomplete);
         journal.Fault(FaultSite.WorkerEnvelope,
             new WorkerEnvelopeRejectedException(WorkerEnvelopeRejection.UnknownEnvelope, ["another"]));
-        Assert.Equal(2, journal.Count);
+        Assert.Equal(2, journal.Snapshot().Length);
         Assert.Equal(first, journal.Snapshot()[0]);
         Assert.Null(journal.Incomplete);
     }

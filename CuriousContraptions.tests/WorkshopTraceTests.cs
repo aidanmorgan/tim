@@ -345,7 +345,7 @@ public sealed class WorkshopTraceTests(ITestOutputHelper testOutput)
                 CanonicalRotation.Identity, default, default, BodySleepPhase.Awake)).ToArray());
         var record = WorkshopTraceRecord.Encode(new(new(9), new(0), bodies, default), Profile);
         Begin(trace, Session, Construction, new(9), new(3), record);
-        for (ulong tick = 1; tick <= Profile.RunTickLimit; tick++)
+        for (ulong tick = 1; tick <= Settings.RunTickLimit; tick++)
         {
             BinaryPrimitives.WriteUInt64LittleEndian(record.AsSpan(24), tick);
             Append(trace, record);
@@ -355,8 +355,8 @@ public sealed class WorkshopTraceTests(ITestOutputHelper testOutput)
         trace.Flush(WorkshopSimulationPhase.Completed);
 
         Assert.Equal(TraceEnd.Complete, Pose(trace)[0].End);
-        Assert.Equal(Profile.RunTickLimit + 1, (ulong)Pose(trace)[0].Count);
-        Assert.Equal(Profile.RunTickLimit, (ulong)Timing(trace)[0].Count);
+        Assert.Equal(Settings.RunTickLimit + 1, (ulong)Pose(trace)[0].Count);
+        Assert.Equal(Settings.RunTickLimit, (ulong)Timing(trace)[0].Count);
         Assert.Equal(TraceTimingStatus.Complete, Timing(trace)[0].Status);
         ulong nextTick = 1;
         foreach (var chunk in Timing(trace).Where(record => record.Stage == WorkshopCaptureStage.Chunk))
@@ -366,21 +366,24 @@ public sealed class WorkshopTraceTests(ITestOutputHelper testOutput)
             Assert.All(chunk.Milliseconds, duration => Assert.Equal(.75, duration));
             nextTick += (ulong)chunk.Count;
         }
-        Assert.Equal(Profile.RunTickLimit + 1, nextTick);
+        Assert.Equal(Settings.RunTickLimit + 1, nextTick);
     }
 
+    /// <summary>Every tick's timing survives to the end of the Run, at each cadence and for the longest level at the fastest one:
+    /// 72,000 ticks, where a history still sized for a 30 s Run stops at 7,200 and reports the capture incomplete.</summary>
     [Theory]
-    [InlineData(SimulationCadence.Hz60)]
-    [InlineData(SimulationCadence.Hz120)]
-    [InlineData(SimulationCadence.Hz240)]
-    public void CompleteTimingRetainsEveryOriginalSpanAtTheTerminalBarrier(SimulationCadence cadence)
+    [InlineData(SimulationCadence.Hz60, 30f, 1_800)]
+    [InlineData(SimulationCadence.Hz120, 30f, 3_600)]
+    [InlineData(SimulationCadence.Hz240, 30f, 7_200)]
+    [InlineData(SimulationCadence.Hz240, 300f, 72_000)]
+    public void CompleteTimingRetainsEveryOriginalSpanAtTheTerminalBarrier(SimulationCadence cadence, float runSeconds, int runTicks)
     {
         var trace = new WorkshopTrace();
         var profile = Profile with { Cadence = cadence };
-        var construction = Construction with { Settings = Settings with { Simulation = cadence } };
+        var construction = Construction with { Settings = Settings with { Simulation = cadence, RunLength = new(runSeconds) } };
         var record = Record(construction, new(9), profile);
         Begin(trace, Session, construction, new(9), new(3), record);
-        var expected = new double[checked((int)profile.RunTickLimit)];
+        var expected = new double[runTicks];
         for (var index = 0; index < expected.Length; index++)
         {
             var tick = (ulong)index + 1;
@@ -399,8 +402,8 @@ public sealed class WorkshopTraceTests(ITestOutputHelper testOutput)
         Assert.Equal(WorkshopCaptureStage.Begin, header.Stage);
         Assert.Equal(9UL, header.Epoch.Value);
         Assert.Equal(profile, header.Profile);
-        Assert.Equal(profile.RunTickLimit, (ulong)header.ExpectedCount);
-        Assert.Equal(profile.RunTickLimit, (ulong)header.Count);
+        Assert.Equal(runTicks, header.ExpectedCount);
+        Assert.Equal(runTicks, header.Count);
         Assert.Equal(TraceTimingStatus.Complete, header.Status);
         Assert.Equal(Session, header.Session);
         Assert.Equal(new CompiledSceneId(construction.Revision.Value), header.Scene);
@@ -442,7 +445,7 @@ public sealed class WorkshopTraceTests(ITestOutputHelper testOutput)
         {
             var record = Record(Construction, new(epoch), Profile);
             Begin(trace, Session, Construction, new(epoch), new(3), record);
-            for (ulong tick = 1; tick <= Profile.RunTickLimit; tick++)
+            for (ulong tick = 1; tick <= Settings.RunTickLimit; tick++)
             {
                 BinaryPrimitives.WriteUInt64LittleEndian(record.AsSpan(24), tick);
                 Append(trace, record);
@@ -453,13 +456,13 @@ public sealed class WorkshopTraceTests(ITestOutputHelper testOutput)
                     trace.RecordTickDuration(new(tick), .75);
             }
             if (epoch == 9 && defect == TimingDefect.Overflow)
-                trace.RecordTickDuration(new(Profile.RunTickLimit + 1), .75);
+                trace.RecordTickDuration(new(Settings.RunTickLimit + 1), .75);
             trace.FinishCapture(TraceEnd.Complete);
             trace.Flush(WorkshopSimulationPhase.Completed);
             var header = Timing(trace).Last(record => record.Stage == WorkshopCaptureStage.Begin);
             Assert.Equal(epoch, header.Epoch.Value);
             Assert.Equal(epoch == 9 ? TraceTimingStatus.Incomplete : TraceTimingStatus.Complete, header.Status);
-            if (epoch == 10) Assert.Equal(Profile.RunTickLimit, (ulong)header.Count);
+            if (epoch == 10) Assert.Equal(Settings.RunTickLimit, (ulong)header.Count);
         }
     }
 
@@ -563,7 +566,7 @@ public sealed class WorkshopTraceTests(ITestOutputHelper testOutput)
         ThreadAllocations.WithoutCollection(() => RunEpoch(10));
         Assert.True(growths > 0, "the full duration history crosses actual storage watermarks");
         Assert.True(allocated == 0, $"{allocated} B allocated by RecordTickDuration: {string.Join("; ", allocatingCalls)}");
-        testOutput.WriteLine($"Native retention: {profile.RunTickLimit} calls, {allocated} allocated bytes, {elapsed * 1000d / System.Diagnostics.Stopwatch.Frequency:R} total observed milliseconds including timestamp overhead. Not a WASM timing bound.");
+        testOutput.WriteLine($"Native retention: {construction.Settings.RunTickLimit} calls, {allocated} allocated bytes, {elapsed * 1000d / System.Diagnostics.Stopwatch.Frequency:R} total observed milliseconds including timestamp overhead. Not a WASM timing bound.");
 
         // Epoch 9 warms the trace; epoch 10 is measured. Only the call itself is inside each allocation window, and the loop is
         // compiled fully optimised, so no on-stack replacement runs inside one (ThreadAllocations).
@@ -572,7 +575,7 @@ public sealed class WorkshopTraceTests(ITestOutputHelper testOutput)
         {
             var record = Record(construction, new(epoch), profile);
             Begin(trace, Session, construction, new(epoch), new(3), record);
-            for (ulong tick = 1; tick <= profile.RunTickLimit; tick++)
+            for (ulong tick = 1; tick <= construction.Settings.RunTickLimit; tick++)
             {
                 BinaryPrimitives.WriteUInt64LittleEndian(record.AsSpan(24), tick);
                 Append(trace, record);

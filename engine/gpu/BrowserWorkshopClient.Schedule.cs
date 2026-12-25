@@ -1,6 +1,7 @@
 using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
+using CuriousContraptions.Abstractions;
 using CuriousContraptions.Presentation;
 
 namespace CuriousContraptions.Gpu;
@@ -24,7 +25,8 @@ public sealed partial class BrowserWorkshopClient
     private CadenceRevision _animationPendingCadence;
     private readonly record struct Preparation(ScheduleControlHeader Header, WorkshopCadenceSettings Settings,
         WorkshopResponse Endpoint, ScheduleTransition Transition, WorkshopConstruction Construction,
-        ICompiledScene Scene, CommandDelivery? Owner, IReadOnlyList<DeclaredPresentationSample>? FirstSamples);
+        ICompiledScene Scene, CommandDelivery? Owner, IReadOnlyList<DeclaredPresentationSample>? FirstSamples,
+        IReadOnlyList<MechanicalLinkGeometry> Links);
     public WorkshopCadenceSettings Settings => _schedule?.Settings ?? _construction.Settings;
 
     private void ReceiveSchedule()
@@ -79,7 +81,6 @@ public sealed partial class BrowserWorkshopClient
         if (transition is ScheduleTransition.Run or ScheduleTransition.Pause or ScheduleTransition.Resume)
             ValidatePlaybackEndpoint(transition, endpoint.Read);
         _core.Presentation.ValidateMotionCadence(settings, endpoint.Read);
-        ValidateCaptureAtReceipt(endpoint.Read, _transport.EventTime(_id.Value));
         var construction = owner?.Authored ?? _construction;
         var scene = owner?.Command.Scene ?? _compiledScene;
         if (scene is null || endpoint.Scene is not { } supplied || scene.Settings != settings ||
@@ -96,7 +97,8 @@ public sealed partial class BrowserWorkshopClient
             _core.Presentation.ValidateSceneRead(endpoint.Read, scene);
             ValidatePendingCuts(_orderedRead, endpoint.Read, _pendingCutRoutes);
         }
-        return new(header, settings, endpoint with { Scene = scene }, transition, construction, scene, owner, first);
+        return new(header, settings, endpoint with { Scene = scene }, transition, construction, scene, owner, first,
+            _core.Presentation.CommittedLinks(scene, endpoint.Read));
     }
 
     private void ValidatePlaybackEndpoint(ScheduleTransition transition, WorkshopRead endpoint)
@@ -157,6 +159,7 @@ public sealed partial class BrowserWorkshopClient
         _history.Commit(history); _cursor.Commit(cursor);
         ReconcileAnimationSchedule(schedule);
         InstallScene(prepared.Scene);
+        InstallMechanicalLinks(schedule, prepared.Links);
         _installedRead = prepared.Endpoint.Read;
         if (prepared.FirstSamples is { } firstSamples) InstallFirstCommittedSamples(prepared.Endpoint.Read.Epoch, firstSamples);
         if (WorkshopSchedule.IsAuthored(prepared.Transition)) _pendingCutRoutes = _pendingCutRoutes.Clear();
@@ -167,6 +170,7 @@ public sealed partial class BrowserWorkshopClient
         // This consumer's own floor keeps it from presenting a moment twice across installations, at any pair of rates: it is
         // re-derived from the master time of the last presented moment (_frameMaster), never from a converted ordinal.
         _lastPresentation = _core.Scheduling.InstalledFloor(schedule.Settings.PresentationRate, schedule.InstalledAt, _frameMaster);
+        Clock.Prove(schedule.InstalledAt, now);
         _schedule = schedule;
         _construction = prepared.Construction;
         _observation.Install(prepared.Endpoint, prepared.Scene.Identity, prepared.Transition);
@@ -185,8 +189,8 @@ public sealed partial class BrowserWorkshopClient
             throw new ArgumentException("Foreign browser Abort.");
         if (pending.Owner is { } owner) owner.PreparationAborted = true;
         _preparation = null;
-        if (_schedule is { } old && Clock.TryMasterNow(_transport.EventTime(_id.Value), out var current))
-            _lastPresentation = new(Math.Max(_lastPresentation.Value, _core.Scheduling.Due(old.Settings.PresentationRate, new(checked((long)current.Lower))).Value));
+        if (_schedule is { } old)
+            _lastPresentation = new(Math.Max(_lastPresentation.Value, _core.Scheduling.Due(old.Settings.PresentationRate, Clock.Reached(_transport.EventTime(_id.Value))).Value));
     }
 
     private static bool SameInstallation(ScheduleControlHeader a, ScheduleControlHeader b) =>
@@ -203,10 +207,8 @@ public sealed partial class BrowserWorkshopClient
     }
     private void ReconcileAnimationSchedule(WorkshopSchedule schedule)
     {
-        _declaredVisibilitySent.Clear();
-        if (_schedule?.World.Epoch != schedule.World.Epoch) _mechanicalSamples.Clear();
-        if (_schedule?.World.WorldGeneration != schedule.World.WorldGeneration) RetireGoalFeedback();
-        if (_schedule?.Revision != schedule.Revision) { _declaredSamples.Clear(); _mechanicalSamples.Clear(); _hintOrdinal = _goalOrdinal = 0; }
+        if (_schedule?.World.WorldGeneration != schedule.World.WorldGeneration) { _declared.BeginWorld(); RetireGoalFeedback(); }
+        if (_schedule?.Revision != schedule.Revision) { _declared.ClearWaiting(); _hintOrdinal = _goalOrdinal = 0; }
     }
     /// <summary>Whether a world's Animation output names an installation whose Commit has not reached the browser yet. Each worker installs
     /// on its own, so the Animation worker can publish for the next world first. That output is not drawn, because its scene is not
@@ -237,7 +239,7 @@ public sealed partial class BrowserWorkshopClient
                 sample.EventOrdinal != command.EventOrdinal || !F32Bits.Equal(sample.EventPhase, command.EventPhase))
                 throw new ArgumentException("Unowned animation acknowledgement.");
             _animationPending = null;
-            if (kind == AnimationOutputKind.Rejected) { RetryRejectedGoal(command); RetryDeclaredVisibility(command); return; }
+            if (kind == AnimationOutputKind.Rejected) { RetryRejectedGoal(command); return; }
         }
         if (_schedule is { } installed && cadence.Value < installed.Revision.Value) return;
         // Target ranges are declared identities: the fixed UI targets, then the declared (package binding) range. Every one-shot cue is
@@ -247,14 +249,13 @@ public sealed partial class BrowserWorkshopClient
         // A UI channel outlives worlds, so its installation is known by cadence alone.
         if (_schedule is not { } active || (ui ? cadence.Value > active.Revision.Value
             : PrecedesCommit(active, cadence, sample.World, sample.Generation)))
-        {
-            Diagnostics.Capture(() => new WorkshopAnimationDiagnostic(cadence, kind, sample));
             return;
-        }
+        // What has arrived is due. A worker ahead of the page's clock would else have each sample dropped as stale before its time came.
+        var reached = Clock.Reached(_transport.EventTime(_id.Value));
+        if (sample.AppliedAt.Value > reached.Value) sample = sample with { AppliedAt = reached };
         if (sample.Target == _core.UiCurves.Hint.AnimationTarget) ReceiveHintSample(sample, kind);
         else if (sample.Target == _core.UiCurves.Goal.AnimationTarget) ReceiveGoalSample(sample, kind, active);
         else ReceiveDeclaredSample(sample, kind, active);
-        Diagnostics.Capture(() => new WorkshopAnimationDiagnostic(cadence, kind, sample));
         // The JS ACK lease releases after this callback returns; next presentation pumps the next owner.
     }
     /// <summary>The presentation clock's one observation. Only <see cref="TryPresent"/> makes it, once for each display frame, and uses it
@@ -268,9 +269,8 @@ public sealed partial class BrowserWorkshopClient
         _hasPresentationFrame = true; _presentationFrame = frame;
         _frameAdmitted = _frameHintTaken = _frameGoalTaken = false;
         observedAt = _transport.NativeNow();
-        if (_preparation is not null || _schedule is not { } schedule ||
-            !Clock.TryMasterNow(observedAt, out var master)) return false;
-        var due = _core.Scheduling.Due(schedule.Settings.PresentationRate, new(checked((long)master.Lower)));
+        if (_preparation is not null || _schedule is not { } schedule) return false;
+        var due = _core.Scheduling.Due(schedule.Settings.PresentationRate, Clock.Reached(observedAt));
         if (due.Value < schedule.FirstPresentation.Value || due.Value <= _lastPresentation.Value) return false;
         _lastPresentation = due;
         _frameMaster = _core.Scheduling.Deadline(schedule.Settings.PresentationRate, due);

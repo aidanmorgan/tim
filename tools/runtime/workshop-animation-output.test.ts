@@ -37,7 +37,7 @@ test('every admitted target publishes its latest sample in order, holding one re
         this.setExport('requestReply', clockRing.requestReply);
     }, { context });
     const dotnet = new vm.SyntheticModule(['dotnet'], function () {
-        this.setExport('dotnet', { create: async () => runtime });
+        this.setExport('dotnet', { withModuleConfig() { return this; }, create: async () => runtime });
     }, { context });
     const clock = new vm.SyntheticModule(['admitNativeClock', 'nativeNow', 'nativeClockEvidence'], function () {
         this.setExport('admitNativeClock', async () => {});

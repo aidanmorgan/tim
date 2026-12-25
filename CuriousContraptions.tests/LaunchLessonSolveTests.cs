@@ -210,11 +210,19 @@ public sealed class LaunchLessonSolveTests
             Assert.DoesNotContain(samples, sample => sample.Owner == owner);
             return;
         }
-        // Receiver halo red is binding 1 (neutral mint); lamp bulb red is binding 0 (neutral dark grey).
-        var cue = Assert.Single(samples, sample => sample.Owner == owner && sample.Binding == (capture ? 1 : 0));
-        var red = cue.Value.ColourChannel.Value;
-        if (lit) Assert.True(red > .9f, "The captured receiver halo / activated lamp must visibly brighten.");
-        else Assert.InRange(red, capture ? .7f : .3f, capture ? .8f : .4f);
+        // Receiver halo red is binding 1; lamp bulb red is binding 0. Both rest in the slate that their part declares.
+        var binding = capture ? 1 : 0;
+        var red = Assert.Single(samples, sample => sample.Owner == owner && sample.Binding == binding).Value.ColourChannel.Value;
+        var partId = harness.Construction.Instances.Single(instance => instance.Id == owner).PartId;
+        var resting = TestBundle.Entry(partId).Presentation.Bindings[binding].From;
+        if (!lit)
+        {
+            Assert.Equal(resting, red);
+            return;
+        }
+        Assert.True(red > .9f, "The captured receiver halo / activated lamp must visibly brighten.");
+        // Defect: a goal nobody sees met. The workshop's light draws a pale resting colour as bright as the lit one.
+        Assert.True(red > 2f * resting, $"The lit cue ({red}) is too close to the resting one ({resting}) to be seen.");
     }
 
     private static string DescribeLaunch(List<WorkshopRead> run) => string.Join("; ",

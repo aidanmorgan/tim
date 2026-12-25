@@ -155,6 +155,11 @@ public readonly record struct AirflowSourceRead(AirflowSourceId Id, GpuBodyId Ow
         if (Availability == AirflowAvailability.Unavailable && FlowSpeed != 0)
             throw new ArgumentException("Unavailable airflow cannot report flow.");
     }
+
+    /// <summary>Whether the observation lies within its source's ratings, the one rule of the engine's and the page's read checks: it
+    /// flows at the rated speed and transfers at most the rated power, or it does not flow and transfers nothing.</summary>
+    public bool WithinRatings(float flowSpeed, float maximumPower) =>
+        (FlowSpeed == 0f ? TransferPower == 0f : FlowSpeed == flowSpeed) && TransferPower <= maximumPower;
 }
 
 public static class AirflowSampleValidation

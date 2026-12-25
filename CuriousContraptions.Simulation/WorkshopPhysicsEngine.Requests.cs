@@ -29,6 +29,10 @@ internal sealed partial class WorkshopPhysicsEngine
             [PhysicalRequestTargetKind.FiniteWorkActuator] = new(
                 static (_, target, world, layout) => FiniteWorkSlot(world, layout, target.Actuator) >= 0,
                 null),
+            [PhysicalRequestTargetKind.GasOutlet] = new(
+                static (_, target, world, layout) => GasStoreSlot(world, layout, target.GasStore) >= 0,
+                static (_, target, world, layout) => WriteU32(world, layout.GasStoreOffset(GasStoreSlot(world, layout, target.GasStore)) +
+                    PhysicsGpuAbi.GasOutletOffset, (uint)GasOutletPhase.Open)),
         }.ToFrozenDictionary();
 
     private void PreparePhysicalRequests(PhysicsTickInputs inputs, Span<byte> world, PhysicsWorldLayout layout)
@@ -59,6 +63,13 @@ internal sealed partial class WorkshopPhysicsEngine
         foreach (var transmission in _transmissions)
             if (transmission.Retention?.Id == id) return true;
         return false;
+    }
+
+    private static int GasStoreSlot(ReadOnlySpan<byte> world, PhysicsWorldLayout layout, GasStoreId id)
+    {
+        for (var index = 0; index < layout.GasStores; index++)
+            if (BinaryPrimitives.ReadUInt64LittleEndian(world[layout.GasStoreOffset(index)..]) == id.Value) return index;
+        return -1;
     }
 
     private static int FiniteWorkSlot(ReadOnlySpan<byte> world, PhysicsWorldLayout layout, FiniteWorkActuatorId id)

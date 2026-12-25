@@ -1,6 +1,7 @@
 using System.Numerics;
 using CuriousContraptions.Abstractions;
 using CuriousContraptions.Abstractions.Mechanical;
+using CuriousContraptions.Abstractions.Signal;
 using CuriousContraptions.Bundle;
 using CuriousContraptions.Gpu;
 
@@ -23,6 +24,12 @@ public sealed class GasRuntimeTests
             ColliderBindings = [], MaterialBindings = [],
             Events = [new(SimulationEventKind.IntegrityBroken, Integrity: new(9)),
                 new(SimulationEventKind.IntegrityBroken, Integrity: new(12))],
+            // Each observer's pulse is wired to its own store's outlet.
+            Signal = new([new SignalIntegrityDescriptor(new("first burst"), new(9)), new SignalIntegrityDescriptor(new("second burst"), new(12)),
+                    new SignalPhysicalRequestDescriptor(new("first vent"), LocalPhysicalRequestTarget.ForGasOutlet(new(7)), PhysicalRequestOperation.Release),
+                    new SignalPhysicalRequestDescriptor(new("second vent"), LocalPhysicalRequestTarget.ForGasOutlet(new(11)), PhysicalRequestOperation.Release)],
+                [new(new(new("first burst"), SignalTerminal.Output), new(new("first vent"), SignalTerminal.Input)),
+                    new(new(new("second burst"), SignalTerminal.Output), new(new("second vent"), SignalTerminal.Input))], []),
             Presentation = original.Presentation with { Parameters = [], ResizeAxes = PresentationAxes.None, Sizing = null },
             Mechanical = original.Mechanical! with
             {
@@ -32,9 +39,9 @@ public sealed class GasRuntimeTests
                 GasStores = [new(new(7), new(0), material, MassScalar.Constant(.1f), 102325, 300, 1000, .001f),
                     new(new(11), new(0), material, MassScalar.Constant(.05f), 102325, 300, 1000, .002f)],
                 GasShapes = [new(new(7), new(0), new(0), .0625f)],
-                IntegrityObservers = [new(new(9), new(0), ContactOwnerForm.Colliders, [new(0)], new LocalGasStoreId(7),
+                IntegrityObservers = [new(new(9), new(0), ContactOwnerForm.Colliders, [new(0)],
                         MechanicalValue.Fixed(threshold), MechanicalValue.Fixed(.1f), IntegrityRepeat.Once),
-                    new(new(12), new(0), ContactOwnerForm.Colliders, [new(0)], new LocalGasStoreId(11),
+                    new(new(12), new(0), ContactOwnerForm.Colliders, [new(0)],
                         MechanicalValue.Fixed(100), MechanicalValue.Fixed(.1f), IntegrityRepeat.Once)],
                 AmbientLoads = []
             }
@@ -128,27 +135,12 @@ public sealed class GasRuntimeTests
         var target = dynamicTarget
             ? declared.Sphere(new(0, 3, 0), .25f, 2, targetMaterial, default, default, 0, 0)
             : declared.StaticSphere(new(0, 3, 0), .25f, Quaternion.Identity, targetMaterial);
-        var source = declared.Admit().Scene;
-        var owner = observeTarget ? target : moving;
-        var collider = source.Colliders.ToArray().Single(c => c.Body == owner).Id;
-        var material = new GasMaterial(2000, 3000, 1, 1000, 1, 200000);
-        var charge = IsobaricGas.Charge(material, .01f, 102325, 300);
-        var store = new GasStoreDeclaration(new(source.NextIdentity), owner, material, charge, 101325, 1000, 0);
-        var observer = new ContactIntegrityDeclaration(new(source.NextIdentity + 1), owner, [collider], store.Id, threshold, .1f, IntegrityRepeat.Once);
-        var scene = new PhysicsSceneDeclaration(source.Document, source.NextIdentity + 2, source.Bodies.ToArray(),
-            source.Colliders.ToArray(), source.Materials.ToArray(), [], [], gasStores: [store],
-            inventoryMasses: [new(owner, 2 - charge.Mass)], integrityObservers: [observer]);
-        var world = new LawWorld(scene, PhysicsGpuAbi.Admission(scene, new(1),
-            new(SimulationCadence.Hz120, PhysicalStepProfile.Canonical480Hz, new(1))), SimulationCadence.Hz120);
-        var state = world.Step(60);
+        declared.IntegrityObserver(observeTarget ? target : moving, threshold, .1f, IntegrityRepeat.Once);
+        var state = declared.Admit().Step(60);
         // J=(1+e)*reducedMass*4: dynamic/dynamic gives 4 or 6 Ns; a static target gives 8 or 12 Ns.
         // Thresholds leave a full 1 Ns clearance, distinguishing restitution and reduced mass without solver goldens.
         Assert.Equal(ruptures ? IntegrityPhase.Broken : IntegrityPhase.Intact,
             Assert.Single(PhysicsGpuAbi.ReadIntegrity(state.World)).Phase);
-        Assert.Equal(ruptures ? GasOutletPhase.Open : GasOutletPhase.Closed,
-            Assert.Single(PhysicsGpuAbi.ReadGas(state.World)).Outlet);
-        // Zero conductance preserves the admitted prepared state, not the pre-equilibration reference charge.
-        Assert.Equal(store.Prepared.State, Assert.Single(PhysicsGpuAbi.ReadGas(state.World)).State);
     }
 
     [Fact]
@@ -170,7 +162,7 @@ public sealed class GasRuntimeTests
         var scene = new PhysicsSceneDeclaration(source.Document, source.NextIdentity + 2, source.Bodies.ToArray(),
             colliders, source.Materials.ToArray(), [], [], gasStores: [store],
             gasShapes: [new(store.Id, collider, dryRadius)], inventoryMasses: [new(owner, 2 - charge.Mass)],
-            integrityObservers: [new(new(source.NextIdentity + 1), owner, [collider], store.Id, 3, .1f, IntegrityRepeat.Once)]);
+            integrityObservers: [new(new(source.NextIdentity + 1), owner, [collider], 3, .1f, IntegrityRepeat.Once)]);
         var admitted = PhysicsGpuAbi.Admission(scene, new(1),
             new(SimulationCadence.Hz120, PhysicalStepProfile.Canonical480Hz, new(1)));
         var firstBrokenTick = -1;
@@ -188,7 +180,7 @@ public sealed class GasRuntimeTests
             // A centimetre excludes a retained inflated collision sphere during the visible quarter-second collapse.
             var expected = MathF.Cbrt(dryRadius * dryRadius * dryRadius + partial.Volume * 3 / (4 * MathF.PI));
             Assert.InRange(radius, expected - .01f, expected + .01f);
-        });
+        }, edit: WiredOutlet.OpensOnBreak(store.Id));
         Assert.True(observedPartial);
         var gas = Assert.Single(PhysicsGpuAbi.ReadGas(state.World));
         Assert.Equal(GasInventoryPhase.Empty, gas.State.Phase);
@@ -228,10 +220,8 @@ public sealed class GasRuntimeTests
             new(new(7), new(1), material, MassScalar.Constant(.1f), 102325, 300, 1000, .001f),
             new(new(41), new(2), material, MassScalar.Constant(.05f), 102325, 300, 1000, .002f)];
         ContactIntegrityDescriptor[] observers = [
-            new(new(9), new(1), ContactOwnerForm.Colliders, [new(1)], new LocalGasStoreId(7), MechanicalValue.Fixed(.1f), MechanicalValue.Fixed(.1f),
-                IntegrityRepeat.Once),
-            new(new(12), new(2), ContactOwnerForm.Colliders, [new(0)], new LocalGasStoreId(41), MechanicalValue.Fixed(.1f), MechanicalValue.Fixed(.1f),
-                IntegrityRepeat.Once)];
+            new(new(9), new(1), ContactOwnerForm.Colliders, [new(1)], MechanicalValue.Fixed(.1f), MechanicalValue.Fixed(.1f), IntegrityRepeat.Once),
+            new(new(12), new(2), ContactOwnerForm.Colliders, [new(0)], MechanicalValue.Fixed(.1f), MechanicalValue.Fixed(.1f), IntegrityRepeat.Once)];
         return template with
         {
             Metadata = template.Metadata with { Id = "offset_envelopes", Parameters = [] },
@@ -275,7 +265,7 @@ public sealed class GasRuntimeTests
         Assert.Equal(shape.Collider, Assert.Single(compiled.IntegrityObservers[0].Colliders));
         var admitted = PhysicsGpuAbi.Admission(compiled, new(1),
             new(SimulationCadence.Hz120, PhysicalStepProfile.Canonical480Hz, new(1)));
-        var state = new LawWorld(compiled, admitted, SimulationCadence.Hz120).Step(300);
+        var state = new LawWorld(compiled, admitted, SimulationCadence.Hz120).Step(300, edit: WiredOutlet.OpensOnBreak(store.Id));
         var reads = PhysicsGpuAbi.ReadGas(state.World);
         Assert.Equal(selectedContact ? GasInventoryPhase.Empty : GasInventoryPhase.Charged, reads[0].State.Phase);
         Assert.Equal(other.Prepared.State, reads[1].State);
@@ -292,16 +282,14 @@ public sealed class GasRuntimeTests
     }
 
     [Fact]
-    public void ForeignGasOwnersAndConflictingShapeOrOutletWritersRefuse()
+    public void ForeignGasOwnersAndConflictingShapeWritersRefuse()
     {
         var entry = MultiBodyEnvelope(false);
         Assert.Empty(BundleValidator.Validate([new("valid", entry)]));
         var m = entry.Mechanical!;
         foreach (var invalid in new[] {
             m with { GasShapes = [m.GasShapes[0] with { Store = new(41) }] },
-            m with { IntegrityObservers = [m.IntegrityObservers[0] with { Store = new(41) }] },
-            m with { GasShapes = [m.GasShapes[0], m.GasShapes[0]] },
-            m with { IntegrityObservers = [m.IntegrityObservers[0], m.IntegrityObservers[0] with { Id = new(99) }] }
+            m with { GasShapes = [m.GasShapes[0], m.GasShapes[0]] }
         })
             Assert.Contains(BundleValidator.Validate([new("invalid", entry with { Mechanical = invalid })]),
                 error => error.Code == BundleErrorCode.OutOfRange);
@@ -320,10 +308,7 @@ public sealed class GasRuntimeTests
         var admitted = PhysicsGpuAbi.Admission(valid, new(1),
             new(SimulationCadence.Hz120, PhysicalStepProfile.Canonical480Hz, new(1)));
         Assert.Throws<ArgumentException>(() => Scene([shapes[0] with { Store = compiled.GasStores[1].Id }], observers));
-        Assert.Throws<ArgumentException>(() => Scene(shapes, [observers[0] with { Store = compiled.GasStores[1].Id }]));
         Assert.Throws<ArgumentException>(() => Scene([shapes[0], shapes[0]], observers));
-        Assert.Throws<ArgumentException>(() => Scene(shapes,
-            [observers[0], observers[0] with { Id = new(compiled.NextIdentity) }]));
         Assert.Equal(valid.GasStores[0].Prepared.State, PhysicsGpuAbi.ReadGas(admitted)[0].State);
     }
 

@@ -26,6 +26,7 @@ export interface ManagedHost {
 export interface ManagedImports {
     observation(bytes: Uint8Array): void;
     now(): number;
+    beat(): void;
     scheduleTurn(turn: number, delayMilliseconds: number): void;
     scheduleControl(bytes: Uint8Array, recipient: WorkshopRuntimeRole): void;
     reserveAcknowledgement(bytes: Uint8Array, sequenceBytes: Uint8Array, pending: boolean, requiresEarlierRead: boolean): void;

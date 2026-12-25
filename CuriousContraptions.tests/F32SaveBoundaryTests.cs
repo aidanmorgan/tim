@@ -181,7 +181,8 @@ public sealed class F32SaveBoundaryTests
     {
         // The save's own range rule, run on the opened record: exactly 120 s passes it, and the next f32 above is its OutOfRange
         // refusal (no domain guard is reached).
-        var construction = Lesson("delayed_signal", .45f);
+        var lesson = Lesson("delayed_signal", .45f);
+        var construction = lesson with { Settings = lesson.Settings with { RunLength = new(300f) } }; // the longest Run: only the goal's own range decides
         var goal = construction.Puzzle.Goal;
         Assert.Equal(WorkshopGoalKind.ActivatedAfter, goal.Kind);
         CuriousContraptions.Wire.SavedConstruction Opened(float seconds) => WorkshopSaveCodec.Open(RuntimeTestServices.Core.Codecs.Commands, SaveFixture.Forged(

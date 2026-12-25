@@ -24,8 +24,12 @@ public partial class Workshop : Node3D
     private CanvasLayer _canvas = null!;
     private VBoxContainer _palette = null!;
     private ScrollContainer _paletteScroll = null!;
-    private Label _title = null!, _task = null!, _status = null!, _detail = null!, _state = null!, _precisionText = null!, _depthText = null!, _time = null!, _hint = null!;
-    private Button _run = null!, _cancelButton = null!, _removeButton = null!;
+    private Label _title = null!, _task = null!, _status = null!, _detail = null!, _state = null!, _precisionText = null!, _depthText = null!, _time = null!, _hint = null!, _slowRun = null!;
+    private readonly WorkshopSpeedWatch _speed = new();
+    /// <summary>The wall time of a display frame.</summary>
+    internal Func<MonotonicNanoseconds> FrameClock { get; set; } = () => new(checked((long)Time.GetTicksUsec() * 1000));
+    private WorkshopButton _run = null!;
+    private Button _cancelButton = null!, _removeButton = null!;
     private Control _optionsPanel = null!, _objectivePanel = null!;
     private Button _hintButton = null!;
     private Vector3 _cameraPan;
@@ -82,6 +86,14 @@ public partial class Workshop : Node3D
         get => _showStartupFailure ?? (reason => OperatingSystem.IsBrowser() ? BrowserWorkshopStartup.Fail(reason) : Task.CompletedTask);
         set => _showStartupFailure = value;
     }
+    private Func<Task>? _completeStartup;
+    /// <summary>Tells the page that the game has started, so its loading screen leaves. A native window has no such screen.</summary>
+    internal Func<Task> CompleteStartup
+    {
+        get => _completeStartup ?? (() => OperatingSystem.IsBrowser() ? BrowserWorkshopStartup.Complete() : Task.CompletedTask);
+        set => _completeStartup = value;
+    }
+    internal Func<ICoreServices> CoreProvider { get; set; } = RuntimeProviders.Core;
     internal Task Startup { get; private set; } = Task.CompletedTask;
     internal IWorkshopSaveStore SaveStore { get; set; } = new BrowserWorkshopSaveStore();
 
@@ -99,21 +111,33 @@ public partial class Workshop : Node3D
 
     private async Task ReadyAsync()
     {
-        ICoreServices core;
-        IBundleServices bundle;
-        try { core = RuntimeProviders.Core(); bundle = RuntimeProviders.Bundle(); }
+        // The one boundary of a start: whatever stops it is logged in full, and the player is told the reason.
+        try { await StartWorkshop(); }
         catch (EngineProviderException error)
         {
             RefuseStartup(error);
             await ShowStartupFailure(error.Message);
-            return;
         }
+        catch (Exception error)
+        {
+            // Without a machine there is nothing to process or draw.
+            if (World is null) ProcessMode = ProcessModeEnum.Disabled;
+            // Once diagnostics exist, StartWorkshop has recorded the failure as a fault.
+            if (Diagnostics is null) GD.PushError(error.ToString());
+            await ShowStartupFailure(error.Message);
+        }
+    }
+
+    private async Task StartWorkshop()
+    {
+        var core = CoreProvider();
+        var bundle = RuntimeProviders.Bundle();
         var diagnostics = core.CreateDiagnostics();
         _core = core; _bundle = bundle; Diagnostics = diagnostics;
-        _observation = WorkshopObservation.Begin(core, diagnostics);
         var unavailable = "INTERFACE UNAVAILABLE";
         try
         {
+            _observation = WorkshopObservation.Begin(core, diagnostics);
             World = new MachineWorld { Core = core, Bundle = bundle, Registry = new(core.Presentation, bundle), Placement = new(core.Geometry, bundle), Name = "Machine", Diagnostics = diagnostics };
             AddChild(World);
             MakeStage();
@@ -141,18 +165,21 @@ public partial class Workshop : Node3D
             await World.InitializeWorkshop(ClientFactory);
             if (_workshopUiRemoved) return;
             _gpuPending = false;
+            unavailable = "INTERFACE UNAVAILABLE";
             SetBuildUi(); RefreshPalette(); RefreshLayers();
+            // Only a built interface is a started game: until here a failure still replaces the loading screen.
+            await CompleteStartup();
         }
         catch (Exception error)
         {
-            // A Workshop that cannot start is a fault, not a refused edit.
+            // A Workshop that cannot start is a fault, not a refused edit. ReadyAsync tells the player.
             Diagnostics.Fault(FaultSite.Startup, error);
-            _observation.Retire(error.ToString());
+            _observation?.Retire(error.ToString());
             if (_workshopUiRemoved) return;
             // The labels do not exist yet when making the interface is what failed.
             if (_status is not null) _status.Text = error.Message;
             if (_state is not null) _state.Text = unavailable;
-            await ShowStartupFailure(error.Message);
+            throw;
         }
     }
 
@@ -299,11 +326,7 @@ public partial class Workshop : Node3D
         var left = Panel(new(24, 94), new(PartsPanelWidth, 0));
         _partDockContents = left;
         left.AddChild(Text("PARTS", 11, Muted));
-        _paletteScroll = new ScrollContainer
-        {
-            Name = "PartsScroll", CustomMinimumSize = new(180, 40),
-            HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled
-        };
+        _paletteScroll = new SwipeList { Name = "PartsScroll" };
         left.AddChild(_paletteScroll);
         _palette = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         _palette.AddThemeConstantOverride("separation", 7);
@@ -357,13 +380,19 @@ public partial class Workshop : Node3D
         _status.HorizontalAlignment = HorizontalAlignment.Center;
         _status.MouseFilter = Control.MouseFilterEnum.Ignore;
         _canvas.AddChild(_status);
+        _slowRun = Paragraph("Running slowly: this device needs more time for this machine.", 12, Muted, Vector2.Zero);
+        _slowRun.Name = "WorkshopSlowRun";
+        _slowRun.HorizontalAlignment = HorizontalAlignment.Center;
+        _slowRun.MouseFilter = Control.MouseFilterEnum.Ignore;
+        _slowRun.Visible = false;
+        _canvas.AddChild(_slowRun);
         _success = Text("SOLVED!", 26, Mint); _success.Name = WorkshopUiControlBoundary.NodeName(WorkshopUiControl.Solved);
         _canvas.AddChild(_success);
         // Secondary actions live in one scrollable menu, closed by default.
         var options = Panel(new(1020, 90), new(396, 680));
         _optionsPanel = options.GetParent<Control>();
         _optionsPanel.Name = "WorkshopMenu";
-        var optionsScroll = new ScrollContainer { CustomMinimumSize = new(360, 650) };
+        var optionsScroll = new SwipeList { Name = "MenuScroll", CustomMinimumSize = new(360, 650) };
         options.AddChild(optionsScroll);
         _optionsContents = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         _optionsContents.AddThemeConstantOverride("separation", 10);
@@ -393,10 +422,10 @@ public partial class Workshop : Node3D
         _optionsContents.AddChild(_depthText);
         _optionsPanel.Visible = false;
         var refusal = Panel(Vector2.Zero, Vector2.Zero);
-        _refusal = refusal.GetParent<PanelContainer>();
-        _refusal.Name = "Refusal";
-        _refusal.MouseFilter = refusal.MouseFilter = Control.MouseFilterEnum.Ignore; // It never takes the click meant for the bench.
-        _refusal.Visible = false;
+        _refusalNotice = refusal.GetParent<PanelContainer>();
+        _refusalNotice.Name = "Refusal";
+        _refusalNotice.MouseFilter = refusal.MouseFilter = Control.MouseFilterEnum.Ignore; // It never takes the click meant for the bench.
+        _refusalNotice.Visible = false;
         _refusalText = Paragraph("", 14, Navy, new(RefusalWidth, 0));
         refusal.AddChild(_refusalText);
         GetViewport().SizeChanged += ResizeInterface;
@@ -416,12 +445,28 @@ public partial class Workshop : Node3D
         _objectivePanel.Position = new(layout.X - 290, 94);
         _mainActions.Position = new(layout.X / 2 - 60, layout.Y - 88);
         _status.Position = new(layout.X / 2 - 240, layout.Y - 32);
+        // On a small screen the whole interface shrinks; this line keeps the size of its letters there. A larger font draws them sharp,
+        // where a larger scale would only enlarge the picture of small ones.
+        var shrunk = Mathf.Max(1, DisplayServer.ScreenGetScale() / (factor * GetViewport().GetStretchTransform().Scale.X));
+        _slowRun.AddThemeFontSizeOverride("font_size", Mathf.RoundToInt(12 * shrunk));
         ResizePartsToolbox();
         UpdateCamera();
+        PlaceSlowRun();
+    }
+
+    /// <summary>The line stands centred above Run, no wider than the parts list leaves room for. Where that is too narrow for one line
+    /// it breaks into more and grows upwards.</summary>
+    private void PlaceSlowRun()
+    {
+        var layout = GetViewport().GetVisibleRect().Size / _canvas.Transform.Scale;
+        var list = _partDockContents.GetParent<PanelContainer>();
+        var half = layout.X / 2 - list.Position.X - list.Size.X - 16;
+        _slowRun.Size = new(2 * half, 0);
+        _slowRun.Position = new(layout.X / 2 - half, layout.Y - 96 - _slowRun.Size.Y);
     }
 
     private const float RefusalWidth = 240;
-    private PanelContainer _refusal = null!;
+    private PanelContainer _refusalNotice = null!;
     private Label _refusalText = null!;
 
     /// <summary>Says why an edit was not made: on the status line, and beside the pointer, where the player is looking. The next press
@@ -431,9 +476,9 @@ public partial class Workshop : Node3D
         _status.Text = _refusalText.Text = reason;
         var scale = _canvas.Transform.Scale.X;
         var room = GetViewport().GetVisibleRect().Size / scale - new Vector2(RefusalWidth + 40, 120);
-        _refusal.Size = Vector2.Zero;
-        _refusal.Position = (GetViewport().GetMousePosition() / scale + new Vector2(18, 18)).Clamp(Vector2.Zero, room);
-        _refusal.Visible = true;
+        _refusalNotice.Size = Vector2.Zero;
+        _refusalNotice.Position = (GetViewport().GetMousePosition() / scale + new Vector2(18, 18)).Clamp(Vector2.Zero, room);
+        _refusalNotice.Visible = true;
     }
 
     /// <summary>The parts panel's one width: it covers this much of the bench and no more, whatever settings it shows.</summary>
@@ -561,7 +606,7 @@ public partial class Workshop : Node3D
             else if (CanEdit) Click(mouse.Position);
             else if ((_gpuPending || _finishing is not null) && !_inRun && (_tool is not null || Pick(mouse.Position) is not null))
                 Refuse("The last change is still being checked. Click again in a moment.");
-            else if (_inRun && !_gpuPending) Select(Pick(mouse.Position));
+            else if (_inRun) Select(Pick(mouse.Position));
         }
     }
 
@@ -798,19 +843,21 @@ public partial class Workshop : Node3D
     }
     private async Task ToggleRunAsync()
     {
-        if (_gpuPending) return;
-        if (IsRuntimePhase(World.WorkshopPhase)) { await ResetRunAsync(); return; }
+        if (IsMachineShown) { await ResetRunAsync(); return; }
         if (!CanEdit) return;
         CancelTool();
-        _gpuPending = true; _state.Text = "STARTING"; RefreshPalette(); RefreshLayers();
+        await WishAsync(new(WorkshopCommandKind.Run));
+    }
+    private async Task SendRunAsync()
+    {
+        _gpuPending = _inRun = true; _state.Text = "STARTING"; RefreshPalette(); RefreshLayers();
+        WorkshopIcons.Apply(_run, "■  Back to building");
         try
         {
             var result = await World.RunWorkshop();
             if (_workshopUiRemoved) return;
+            if (result.Result.Outcome != WorkshopCommandOutcome.Applied) { _runWishes.Close(); _refusal = $"Run rejected: {result.Result.Reason}"; return; }
             if (!result.Applicable) return;
-            if (result.Result.Outcome != WorkshopCommandOutcome.Applied) { _status.Text = $"Run rejected: {result.Result.Reason}"; return; }
-            _inRun = true;
-            WorkshopIcons.Apply(_run, "■  Back to building");
             _state.Text = "MACHINE RUNNING";
             _precision.Editable = false; _friction.Disabled = true;
             _status.Text = "Reset restores the starting arrangement.";
@@ -827,29 +874,38 @@ public partial class Workshop : Node3D
         try { await ResetRunAsync(); }
         catch (Exception error) { HandlerFailed(nameof(ResetRun), error); }
     }
+    /// <summary>Asks for a Reset, and asks the worker to cancel the command before it when that is overdue. The worker cancels only an edit
+    /// or a Reset that it still prepares; any other command, a Run too, is finished. The Reset follows either way.</summary>
     private async Task ResetRunAsync()
     {
         if (!CanResetAuthority) return;
-        if (_gpuPending)
+        var overdue = (_gpuPending || _runWishes.Sending is not null) && World.TransportState == WorkshopTransportState.TimedOut;
+        var reset = WishAsync(new(WorkshopCommandKind.Reset));
+        if (overdue) await CancelOverdueAsync();
+        await reset;
+    }
+    private async Task CancelOverdueAsync()
+    {
+        if (_cancelPending) return;
+        _cancelPending = true;
+        try
         {
-            if (_cancelPending || World.TransportState != WorkshopTransportState.TimedOut) return;
-            _cancelPending = true;
-            try
-            {
-                var cancelled = await World.CancelPendingWorkshop();
-                if (!_workshopUiRemoved && cancelled.Applicable) _status.Text = $"Cancel outcome: {cancelled.Result.Outcome}. The original request remains tracked.";
-            }
-            catch (Exception error) { var failure = WorkshopUiFailure.Report(error, Diagnostics); if (!_workshopUiRemoved) _status.Text = failure; }
-            finally { _cancelPending = false; }
-            return;
+            var cancelled = await World.CancelPendingWorkshop();
+            if (!_workshopUiRemoved && cancelled.Applicable) _status.Text = $"Cancel outcome: {cancelled.Result.Outcome}. The original request remains tracked.";
         }
-        _gpuPending = true; _state.Text = "RESETTING"; Select(null); RefreshPalette(); RefreshLayers();
+        catch (Exception error) { var failure = WorkshopUiFailure.Report(error, Diagnostics); if (!_workshopUiRemoved) _status.Text = failure; }
+        finally { _cancelPending = false; }
+    }
+    private async Task SendResetAsync()
+    {
+        _gpuPending = true; RefreshPalette(); RefreshLayers();
         try
         {
             var result = await World.ResetWorkshop();
             if (_workshopUiRemoved) return;
+            if (result.Result.Outcome != WorkshopCommandOutcome.Applied) { _refusal = $"Reset rejected: {result.Result.Reason}"; return; }
+            _runWishes.Close();
             if (!result.Applicable) return;
-            if (result.Result.Outcome != WorkshopCommandOutcome.Applied) { _status.Text = $"Reset rejected: {result.Result.Reason}"; return; }
             ResetUiAnimations(); _inRun = false; SetBuildUi();
         }
         catch (Exception error) { var failure = WorkshopUiFailure.Report(error, Diagnostics); if (!_workshopUiRemoved) _status.Text = failure; }
@@ -886,8 +942,8 @@ public partial class Workshop : Node3D
         _status.Text = phase switch
         {
             WorkshopSimulationPhase.Paused => "Paused. Step advances one tick; Resume continues from here.",
-            WorkshopSimulationPhase.Completed => "30 seconds elapsed. Reset to build again.",
-            WorkshopSimulationPhase.Faulted => World.WorkshopFault ?? "The GPU simulation stopped. Reset to retry.",
+            WorkshopSimulationPhase.Completed => $"{World.Construction.Settings.RunLength.Seconds:0.##} s elapsed. Reset to build again.",
+            WorkshopSimulationPhase.Faulted => World.WorkshopFault ?? "The machine stopped because of a fault in the game. Reset to try again.",
             _ => "Reset restores the starting arrangement."
         };
     }
@@ -905,8 +961,7 @@ public partial class Workshop : Node3D
 
     private void RefreshPhysicsObservation()
     {
-        RefreshRunControlObservation();
-        _time.Text = $"{World.Ticks / (float)World.Construction.Settings.SimulationRate.Numerator:00.00} s";
+        ShowMachineControls();
         var transport = World.TransportState;
         var transportChanged = transport != _displayedTransportState;
         _displayedTransportState = transport;
@@ -918,16 +973,14 @@ public partial class Workshop : Node3D
         }
         if (transport == WorkshopTransportState.TimedOut)
         {
-            _state.Text = "OPERATION TIMED OUT";
-            _status.Text = World.HasPendingCommand
-                ? "Reset requests Cancel for the original pending operation. Timeout does not imply rollback."
-                : "The GPU candidate is still pending. Reset requests recovery; reload the page if it cannot complete.";
+            _state.Text = "STILL WAITING";
+            _status.Text = "The machine has not answered yet. It goes on when it does. Reset asks it to stop.";
             return;
         }
         if (transport == WorkshopTransportState.Backpressure)
         {
-            _state.Text = "WAITING FOR WORKER";
-            _status.Text = "Reliable response exceeded 50 ms; simulation stops if unresolved for 500 ms.";
+            _state.Text = "WAITING";
+            _status.Text = "Waiting for the machine to answer.";
             return;
         }
         // A physical read may supersede the original Run ACK before its await resumes.
@@ -936,6 +989,8 @@ public partial class Workshop : Node3D
         {
             ReconcileCommittedUi(); RefreshPalette(); RefreshLayers(); RefreshLayerAppearance();
         }
+        KeepRefusalReadable();
+        if (_runWishes.IsEmpty) _refusal = null;
     }
 
     private void ShowHint()
@@ -991,7 +1046,7 @@ public partial class Workshop : Node3D
         if (_workshopUiRemoved) return;
         _gpuPending = false;
         if (World.WorkshopPhase == WorkshopSimulationPhase.Faulted) ReconcileCommittedUi();
-        RefreshPalette(); RefreshLayers();
+        RefreshRecoveryControls(); RefreshPalette(); RefreshLayers();
     }
 
     private async void LoadSave()
@@ -1014,7 +1069,7 @@ public partial class Workshop : Node3D
             // Browser storage is untrusted input: anything but an admissible save of the loaded bundle's elements is the save
             // codec's typed refusal.
             var saved = WorkshopSaveCodec.DecodeStored(_core.Codecs.Commands, _core.Supply, _bundle, World.Registry.Elements, encoded);
-            if (saved.Construction.Settings != World.Construction.Settings)
+            if (!saved.Construction.Settings.SameCadence(World.Construction.Settings))
                 throw new WorkshopEditRejectedException(WorkshopEditRejection.SaveSettingsMismatch, "This save uses different simulation settings.");
             // SubmitConstruction owns the existing GPU admission and installation barrier.
             var priorRevision = World.Construction.Revision;

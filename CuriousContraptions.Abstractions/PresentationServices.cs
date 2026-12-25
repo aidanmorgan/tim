@@ -5,7 +5,6 @@ using CuriousContraptions.Presentation;
 
 namespace CuriousContraptions.Gpu;
 
-public enum AnimationServiceTurn { Wait, ApplyDeferred, Evaluate }
 public readonly record struct AnimationControlApplication(float Value, bool Started);
 public readonly record struct DeclaredPresentationSample(
     AnimationTargetId Target, GpuBodyId Owner, int Binding, AnimationValue Value);
@@ -13,10 +12,8 @@ public readonly record struct DeclaredPresentationSample(
 public interface IAnimationControlDeferral
 {
     IWorkshopDiagnostics Diagnostics { get; }
-    bool IsHolding { get; }
     ulong Deferrals { get; }
     void Hold(byte[] control, AnimationDeferralCause cause);
-    AnimationServiceTurn Turn(bool installed, bool preparing, bool masterTimeAvailable);
     byte[]? Release();
 }
 
@@ -74,11 +71,12 @@ public interface IPresentationServices
     void ValidateAuthoredRead(WorkshopRead read, ICompiledScene scene, SimulationEpoch epoch);
     ulong TargetBase { get; }
     IWorkshopDeclaredPresentation Create(IAnimationServices animation, ICompiledScene construction, WorkshopResponse endpoint);
-    IReadOnlyList<(AnimationTargetId Target, GpuBodyId Owner, int Binding)> Targets(ICompiledScene construction);
     /// <summary>Each committed-state binding's value at an installed endpoint, from the same mapping the Animation worker applies to
     /// every committed read (ENGINE-ONE-WAY-INSTALL D8); bindings without a first committed sample
     /// (<see cref="PresentationDriverRules.HasCommittedSample"/>) are absent.</summary>
     IReadOnlyList<DeclaredPresentationSample> CommittedSamples(ICompiledScene construction, WorkshopRead read);
+    /// <summary>Each mechanical link's geometry at one committed read, from the same rule the Animation worker applies to every read.</summary>
+    IReadOnlyList<MechanicalLinkGeometry> CommittedLinks(ICompiledScene construction, WorkshopRead read);
     PhysicalTime EventTime(SimulationEventRecord record);
     AnimationProperty PropertyFor(PresentationProperty channel);
     AnimationValue ValueFor(PresentationProperty channel, float value);

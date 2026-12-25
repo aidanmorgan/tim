@@ -58,7 +58,7 @@ The commands are electrical inputs, exactly as the pusher's `ExtendIn` and `Retr
 
 ### Metadata and bindings
 
-Category `Motion`, display name "Powered diverter", palette order 115 (coordinator decision 36, [palette allocation](readiness/palette-allocation.md)), colour (0.76, 0.56, 0.32). Presentation: body binding `Visual/Wedge` → `PackageBodyIndex(1)`; indicator `Visual/Indicator` on `PresentationDriver.CommittedPrismaticPhase` with state values (held slate `#556573`, moving gold `#f7cb52`, blocked amber `#e8b764`), the pusher's binding in form (`LinearPusherElementDeclaration.cs:69`–`:73`); the three colours are this part's declared values.
+Category `Motion`, display name "Powered diverter", palette order 115 (coordinator decision 36, [palette allocation](readiness/palette-allocation.md)), colour (0.76, 0.56, 0.32). Presentation: body binding `Visual/Wedge` → `PackageBodyIndex(1)`; indicator `Visual/Indicator` on `PresentationDriver.CommittedPrismaticPhase` with state values (held slate `#556573`, moving cyan `#66b8c9`, blocked ochre `#e8b764`), the pusher's binding in form (`LinearPusherElementDeclaration.cs:69`–`:73`); the three colours are this part's declared values.
 
 ### Art and solidity
 

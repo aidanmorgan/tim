@@ -20,7 +20,7 @@ public partial class Workshop
     {
         if (part.Definition.Parameters.Count == 0) return;
         // While the machine runs, a part offers only what its package declares run-editable.
-        if (World.WorkshopPhase is WorkshopSimulationPhase.Running or WorkshopSimulationPhase.Paused &&
+        if (MachineTakesCommands &&
             DeclaredPhysics.RunControls(_bundle, instance.PartId) is { Count: > 0 } runControls)
         { AddRunControls(part, instance, runControls); return; }
         var configure = SignalButton("Configure", () =>
@@ -83,12 +83,12 @@ public partial class Workshop
     // field and no action. The per-frame refresh updates the shown text only, never a field the player is typing in.
     private readonly System.Collections.Generic.List<(RunControlRow? Row, GpuBodyId Owner, RunControlLane Lane, ElectricalSourceId Source, RevoluteConstraintId Joint, ParameterDescriptor Parameter, Action<string> Show)> _runControlViews = new(4);
     private readonly System.Collections.Generic.Dictionary<RunControlId, (ulong Epoch, ulong Tick, RunControlValue Value)> _runControlQueued = new(16);
-    private bool _runControlSending;
 
-    /// <summary>What a control shows: the owner's committed lane value, unless an accepted change to its row is still queued (until a
-    /// later committed tick of the same epoch reports it).</summary>
+    /// <summary>What a control shows: the owner's committed lane value, unless a change to its row has no answer yet or is accepted and
+    /// still queued (until a later committed tick of the same epoch reports it).</summary>
     private RunControlValue RunControlIntent(RunControlRow? row, GpuBodyId owner, RunControlLane lane, ElectricalSourceId source, RevoluteConstraintId joint)
     {
+        if (row is { } asked && _runWishes.ValueOf(asked.Id) is { } wanted) return wanted;
         var read = World.WorkshopRead;
         var committed = row is not null ? _core.RunControls.Read(read, _runControlPhysics!, row.Value) : _core.RunControls.Read(read, _runControlPhysics!, owner, lane, source, joint);
         if (row is { } r && _runControlQueued.TryGetValue(r.Id, out var pending))
@@ -106,7 +106,7 @@ public partial class Workshop
     private string RunControlText(RunControlRow? row, GpuBodyId owner, RunControlLane lane, ElectricalSourceId source, RevoluteConstraintId joint, ParameterDescriptor parameter)
     {
         var intent = RunControlIntent(row, owner, lane, source, joint);
-        var queued = row is { } r && _runControlQueued.ContainsKey(r.Id);
+        var queued = row is { } r && (_runWishes.ValueOf(r.Id) is not null || _runControlQueued.ContainsKey(r.Id));
         var site = new RunControlSite(row, owner, lane, source, joint, parameter);
         return (TryGetRunControlView(intent.Kind, out var view) ? view.Text(this, site, intent)
             : throw new System.Diagnostics.UnreachableException("A committed run-control value has an undefined kind.")) + (queued ? " (queued)" : "");
@@ -165,7 +165,8 @@ public partial class Workshop
             var parameter = part.Definition.Parameters.Single(descriptor => descriptor.Key == declared.Parameter.Value);
             var laneIndex = _core.RunControls.Slot(physics, lane, owner, source, joint);
             var row = _core.RunControls.Find(World.RunControls, owner, lane, source, laneIndex);
-            var disabled = row is null || _gpuPending || _runControlSending;
+            // Only a locked part's control is off: a press before the last answer waits for it (WishAsync).
+            var disabled = row is null;
             if (!TryGetRunControlView(_core.RunControls.ValueKind(lane), out var view))
                 throw new System.Diagnostics.UnreachableException("A declared run control names an undefined lane kind.");
             view.Add(this, new(row, owner, lane, source, joint, parameter), disabled);
@@ -250,11 +251,10 @@ public partial class Workshop
         try { await ApplyRunControlAsync(control); }
         catch (Exception error) { HandlerFailed(nameof(ApplyRunControl), error); }
     }
-    private async Task ApplyRunControlAsync(WorkshopRunControl control)
+    private Task ApplyRunControlAsync(WorkshopRunControl control) =>
+        WishAsync(new(WorkshopCommandKind.ConfigureRunControl, control, RunControlSubject(control)));
+    private async Task SendRunControlAsync(WorkshopRunControl control, string subject)
     {
-        if (_gpuPending || _runControlSending) return;
-        var subject = RunControlSubject(control);
-        _runControlSending = true;
         var epoch = World.WorkshopRead.Epoch.Value;
         var tick = World.WorkshopRead.Tick.Value;
         try
@@ -265,16 +265,11 @@ public partial class Workshop
                 _runControlQueued[control.Control] = (epoch, tick, control.Value);
             if (!_workshopUiRemoved)
             {
-                _status.Text = accepted
-                    ? subject + " change accepted for the next physics step." : subject + " change was not applied.";
+                if (accepted) _status.Text = subject + " change accepted for the next physics step.";
+                else TellRefusal(result.Result.Reason, subject + " change was not applied.");
             }
         }
         catch (Exception error) { var failure = WorkshopUiFailure.Report(error, Diagnostics); if (!_workshopUiRemoved) _status.Text = failure; }
-        finally
-        {
-            _runControlSending = false;
-            if (!_workshopUiRemoved) RefreshConnectionChoices();
-        }
     }
 
     /// <summary>The parameter unit table: the label each unit shows after a value.</summary>
@@ -285,6 +280,7 @@ public partial class Workshop
             [CuriousContraptions.Abstractions.ParameterUnit.InverseSecond] = "s⁻¹",
             [CuriousContraptions.Abstractions.ParameterUnit.RadianPerSecondPerNewton] = "rad/s/N",
             [CuriousContraptions.Abstractions.ParameterUnit.NewtonSecond] = "N·s",
+            [CuriousContraptions.Abstractions.ParameterUnit.Pascal] = "Pa",
             [CuriousContraptions.Abstractions.ParameterUnit.Metre] = "m",
             [CuriousContraptions.Abstractions.ParameterUnit.Kilogram] = "kg",
             [CuriousContraptions.Abstractions.ParameterUnit.Second] = "s",

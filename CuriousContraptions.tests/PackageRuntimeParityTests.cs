@@ -583,6 +583,15 @@ public sealed class PackageRuntimeParityTests(NativeSceneFixture godot)
                 ("force_support_margin", ParameterUnit.Metre, ParameterKind.Real, Lane.Single, 0f, Generic(new PartId("basket"), "force_support_margin"), []),
                 ("force_maximum_acceleration", ParameterUnit.MetrePerSecondSquared, ParameterKind.Real, Lane.Single, 0f, Generic(new PartId("basket"), "force_maximum_acceleration"), [])
             ],
+            "pool_pocket" =>
+            [
+                ("capture_speed_limit", ParameterUnit.MetrePerSecond, ParameterKind.Real, Lane.Single, 1.5f, Generic(new PartId("pool_pocket"), "capture_speed_limit"), []),
+                ("capture_dwell", ParameterUnit.Second, ParameterKind.Real, Lane.Single, .2f, Generic(new PartId("pool_pocket"), "capture_dwell"), []),
+                ("capture_participation", ParameterUnit.None, ParameterKind.Choice, Lane.Whole, 1f, Generic(new PartId("pool_pocket"), "capture_participation"), Enum.GetNames<SensorParticipation>())
+            ],
+            "cradle" => [("outlet_width", ParameterUnit.Metre, ParameterKind.Real, Lane.Single, 0f, Generic(new PartId("cradle"), "outlet_width"), [])],
+            "weight_tray" => [("minimum_mass", ParameterUnit.Kilogram, ParameterKind.Real, Lane.Single, 2f, Generic(new PartId("weight_tray"), "minimum_mass"), [])],
+            "size_grate" => [("opening", ParameterUnit.Metre, ParameterKind.Real, Lane.Single, .62f, Generic(new PartId("size_grate"), "opening"), [])],
             "spring" =>
             [
                 ("stiffness", ParameterUnit.NewtonPerMetre, ParameterKind.Real, Lane.Single, 400f, Generic(new PartId("spring"), "stiffness"), []),

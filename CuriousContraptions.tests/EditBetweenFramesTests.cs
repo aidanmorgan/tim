@@ -113,7 +113,7 @@ public sealed partial class PalettePlacementTests
         finally { Release(scene); }
     }
 
-    /// <summary>The bench presents the edited world once, however many frames began while the edit waited. Defect excluded: a waiting frame
+    /// <summary>The bench presents the edited world, however many frames began while the edit waited. Defect excluded: a waiting frame
     /// uses up the new world's only pose sample, so the bench goes on answering for the world before the edit.</summary>
     [Fact]
     public async Task TheEditedWorldIsPresentedThoughAFrameBeganBeforeTheAnswer()
@@ -122,73 +122,204 @@ public sealed partial class PalettePlacementTests
         var scene = await LiveBench(transport);
         try
         {
+            var movable = new PartId("weight");
+            await scene.PlaceAsync(movable, new(new(-2f, 3f, 0f), Quaternion.Identity, null, PlacementRefusal.None));
+            Assert.Empty(Select(scene, scene.World.Parts.Single(part => part.PartId == new PartId("wall"))));
             await HoldNativeEditorAcknowledgement(transport, () => ObserveEditorCompletion(() => Perform(scene, PlayerEdit.Raise)), () =>
             {
                 WorkerMessage(transport, 40);
                 godot.Engine.Iteration();
             });
+            var weight = scene.World.Parts.Single(part => part.PartId == movable);
+            var drawn = weight.PhysicalVisual(weight.AuthoredId)!;
+            var placed = drawn.Position;
+            // Only a pose sample of the edited world puts it back.
+            drawn.Position = placed + Vector3.Up;
             WorkerMessage(transport, 40);
             godot.Engine.Iteration();
 
-            var observation = transport.Client.Observation;
-            Assert.Single(observation.Diagnostics(observation.Session, default).Value!.Select(receipt => receipt.Record)
-                .OfType<WorkshopPresentationDiagnostic>(),
-                record => record.Selected && record.Sample.Evidence.WorldEpoch == scene.World.WorkshopRead.Epoch);
+            Assert.True(placed.IsEqualApprox(drawn.Position), $"the Weight is drawn at {drawn.Position}, not at {placed}");
         }
         finally { Release(scene); }
     }
 
-    /// <summary>A shaft is drawn in the display frame its newest Animation sample is for, and a redraw between frames keeps it.
+    /// <summary>Display frames and animation samples leave nothing behind in the session's journal. Defect excluded: each one is kept, so
+    /// the page's memory grows by thousands of records a second for as long as the game is open.</summary>
+    [Fact]
+    public async Task ADisplayFrameLeavesNoRecordBehind()
+    {
+        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        var scene = await LiveBench(transport);
+        try
+        {
+            foreach (var pressed in new[] { WorkshopUiControl.Goal, WorkshopUiControl.ShowHint })
+                Assert.Single(Descendants<Button>(scene), node => node.Name == WorkshopUiControlBoundary.NodeName(pressed))
+                    .EmitSignal(Button.SignalName.Pressed);
+            var control = transport.Controls.Last(sent => sent.Target == RuntimeTestServices.Core.UiCurves.Hint.AnimationTarget);
+            transport.Output(control, AnimationOutputKind.Acknowledgement);
+            var before = Records();
+            for (ulong frame = 1; frame <= 50; frame++)
+            {
+                WorkerMessage(transport, 20);
+                transport.Output(control, AnimationOutputKind.Sample, frame);
+                godot.Engine.Iteration();
+            }
+            Assert.Null(scene.World.WorkshopFault);
+            Assert.Equal(before, Records());
+        }
+        finally { Release(scene); }
+
+        // The clock's own probes go on with the time, not with the frames.
+        int Records() => transport.Client.Diagnostics.Snapshot().Count(record => record is not WorkshopClockSampleDiagnostic);
+    }
+
+    /// <summary>A running shaft is drawn in the display frame its Animation sample is for, and a redraw between frames keeps it.
     /// Defects excluded: the Workshop draws before the world begins the frame, so the new sample is judged by the previous frame's
-    /// time and the shaft vanishes for that frame; the redraw hides the shaft because no frame is in progress.</summary>
+    /// time and the shaft stays behind for that frame; the redraw hides the shaft because no frame is in progress.</summary>
     [Fact]
     public async Task AShaftIsDrawnInItsOwnFrameAndThroughARedrawBetweenFrames()
     {
         using var transport = new WorkshopActivationAnimationTests.NativeClient();
-        var motor = new PartId("motor");
-        var scene = BenchSceneWithClient(motor, () => Task.FromResult<IWorkshopClient>(transport.Client));
+        var scene = await BeltBench(transport);
         try
         {
-            scene.CancelTool();
-            var completion = await scene.World.ReplaceConstruction(scene.World.Construction with
-            {
-                Instances = new(PlacedParts.Battery(new(1), -8f, 4f, 0f),
-                    WorkshopInput.Generic(RuntimeTestServices.Bundle, motor, new(2), -5f, 4f, 0f, 0f, 0f, 0f, 1f),
-                    WorkshopInput.Generic(RuntimeTestServices.Bundle, new("reverse_transmission"), new(3), 0f, 4f, 0f, 0f, 0f, 0f, 1f)),
-                Connections = new(ReverseTransmissionTests.Power(2), ReverseTransmissionTests.Drive(2, 3))
-            });
-            Assert.Equal(WorkshopCommandOutcome.Applied, completion.Result.Outcome);
-            scene.SetProcess(true);
-            WorkerMessage(transport, 40);
+            var delivered = new System.Numerics.Vector3(-2f, 6f, 1f);
+            var drawn = scene.World.ToGlobal(new(delivered.X, delivered.Y, delivered.Z));
+            Assert.Equal(WorkshopCommandOutcome.Applied, (await scene.World.RunWorkshop()).Result.Outcome);
+            await transport.Advance(12);
+            WorkerMessage(transport, 20);
+            DeliverShaftSample(transport, delivered);
             godot.Engine.Iteration();
-            Assert.Equal(0, DrawnShaftEnds());
+            Assert.DoesNotContain(drawn, DrawnShaftEnds(scene));
 
-            WorkerMessage(transport, 40);
-            DeliverShaftSample(transport);
+            // The poses are drawn between two neighbouring ticks, so each tick is delivered.
+            for (var tick = 0; tick < 6; tick++) await transport.Advance(1);
             godot.Engine.Iteration();
-            Assert.Equal(2, DrawnShaftEnds());
+            Assert.Contains(drawn, DrawnShaftEnds(scene));
 
             WorkerMessage(transport, 5);
             scene.RefreshConnectionArtwork(scene.World.WorkshopRead.Presentation.Ropes);
-            Assert.Equal(2, DrawnShaftEnds());
+            Assert.Contains(drawn, DrawnShaftEnds(scene));
             Assert.Null(scene.World.WorkshopFault);
             Assert.Empty(godot.Errors.Drain());
         }
         finally { Release(scene); }
-
-        int DrawnShaftEnds() => scene.GetNode<Node3D>("WorkshopConnections").GetChildren().OfType<MeshInstance3D>()
-            .Count(node => node.Mesh is SphereMesh && node.Visible);
     }
 
-    /// <summary>The Animation worker's geometry for its newest due pulse, one millisecond clear of a pulse boundary.</summary>
-    private static void DeliverShaftSample(WorkshopActivationAnimationTests.NativeClient transport)
+    /// <summary>A belt stands at its wheels in every drawn frame of an edit that moves one of them. Defect excluded: the parts wait for the
+    /// edit's answer while the belt changes at the Commit, so a frame between the two draws the belt beside its wheel; or a disconnected belt stays on the bench.</summary>
+    [Fact]
+    public async Task ABeltMovesInTheSameFrameAsThePartAnEditMoves()
+    {
+        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        var scene = await BeltBench(transport);
+        var answer = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        try
+        {
+            var arrived = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            transport.BeforeTerminalIngress = _ => { arrived.TrySetResult(); return answer.Task; };
+            var committed = transport.Client.Epoch;
+            var edit = scene.World.ReplaceConstruction(scene.World.Construction with
+                { Instances = MechanicalLinkPresentationTests.Construction(System.Numerics.Quaternion.Identity, new(3f, 4f, 0f)).Instances });
+            await arrived.Task;
+            Assert.True(transport.Client.Epoch.Value > committed.Value, "precondition: the edit is committed and its answer is not here");
+            WorkerMessage(transport, 40);
+            godot.Engine.Iteration();
+            AssertDrawnTogetherAt(0f);
+
+            transport.BeforeTerminalIngress = null;
+            answer.SetResult();
+            Assert.Equal(WorkshopCommandOutcome.Applied, (await edit).Result.Outcome);
+            scene.RefreshConnectionArtwork(scene.World.WorkshopRead.Presentation.Ropes);
+            AssertDrawnTogetherAt(3f);
+            WorkerMessage(transport, 40);
+            godot.Engine.Iteration();
+            AssertDrawnTogetherAt(3f);
+
+            Assert.Equal(WorkshopCommandOutcome.Applied, (await scene.World.ReplaceConstruction(scene.World.Construction with
+                { Connections = new(ReverseTransmissionTests.Power(2)) })).Result.Outcome);
+            scene.RefreshConnectionArtwork(scene.World.WorkshopRead.Presentation.Ropes);
+            Assert.Empty(DrawnShaftEnds(scene));
+            Assert.Null(scene.World.WorkshopFault);
+        }
+        finally
+        {
+            answer.TrySetResult();
+            Release(scene);
+        }
+
+        // A rim lies well inside a metre of its part's centre, and the part moves by three.
+        void AssertDrawnTogetherAt(float x)
+        {
+            var driven = scene.World.Parts.Single(part => part.AuthoredId == new GpuBodyId(3));
+            Assert.Equal(x, driven.Position.X);
+            Assert.Contains(DrawnShaftEnds(scene), end => end.DistanceTo(driven.GlobalPosition) < 1f);
+        }
+    }
+
+    /// <summary>A Commit that no display frame has shown yet leaves the belt where the wheels are. Defect excluded: while the clock renews,
+    /// the poses wait for the next admitted frame and the belt runs ahead of them.</summary>
+    [Fact]
+    public async Task ABeltWaitsWithItsWheelsForTheNextAdmittedFrame()
+    {
+        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        var scene = await BeltBench(transport);
+        try
+        {
+            await scene.World.RunWorkshop();
+            await transport.Advance(60);
+            await scene.World.PlaybackWorkshop(WorkshopCommandKind.Pause);
+            WorkerMessage(transport, 40);
+            godot.Engine.Iteration();
+            var paused = DrawnShaftEnds(scene);
+            var shown = scene.World.DisplaySimulationTime;
+
+            await scene.World.PlaybackWorkshop(WorkshopCommandKind.Step);
+            godot.Engine.Iteration();
+            Assert.Equal(shown, scene.World.DisplaySimulationTime);
+            Assert.Equal(paused, DrawnShaftEnds(scene));
+
+            WorkerMessage(transport, 40);
+            godot.Engine.Iteration();
+            Assert.True(scene.World.DisplaySimulationTime > shown, "the step is shown");
+            Assert.NotEqual(paused, DrawnShaftEnds(scene));
+        }
+        finally { Release(scene); }
+    }
+
+    /// <summary>A supplied motor drives a reverse gear five metres away, on a bench driven by the engine's own frames.</summary>
+    private async Task<Workshop> BeltBench(WorkshopActivationAnimationTests.NativeClient transport)
+    {
+        var scene = BenchSceneWithClient(new("motor"), () => Task.FromResult<IWorkshopClient>(transport.Client));
+        try
+        {
+            scene.CancelTool();
+            var bench = MechanicalLinkPresentationTests.Construction(System.Numerics.Quaternion.Identity, new(0f, 4f, 0f));
+            var completion = await scene.World.ReplaceConstruction(scene.World.Construction with
+                { Instances = bench.Instances, Connections = bench.Connections });
+            Assert.Equal(WorkshopCommandOutcome.Applied, completion.Result.Outcome);
+            scene.SetProcess(true);
+            WorkerMessage(transport, 40);
+            godot.Engine.Iteration();
+            Assert.Equal(2, DrawnShaftEnds(scene).Length);
+            return scene;
+        }
+        catch { Release(scene); throw; }
+    }
+
+    private static Vector3[] DrawnShaftEnds(Workshop scene) => scene.GetNode<Node3D>("WorkshopConnections").GetChildren().OfType<MeshInstance3D>()
+        .Where(node => node.Mesh is SphereMesh && node.Visible).Select(node => node.Position).ToArray();
+
+    /// <summary>The Animation worker's geometry for its newest due pulse, one millisecond clear of a pulse boundary, with one end where no
+    /// installed shaft has it.</summary>
+    private static void DeliverShaftSample(WorkshopActivationAnimationTests.NativeClient transport, System.Numerics.Vector3 end)
     {
         var schedule = transport.Schedule;
         var scheduling = RuntimeTestServices.Core.Scheduling;
         var rate = schedule.Settings.AnimationRate;
         var pulse = scheduling.Due(rate, new(transport.NativeNow().Value - schedule.MasterNativeOrigin.Value - NanosecondsPerMillisecond));
         var geometry = MechanicalLinkPresentation.Evaluate(Assert.Single(transport.InstalledScene.MechanicalLinks),
-            transport.Committed, transport.InstalledScene.Physics);
+            transport.Committed, transport.InstalledScene.Physics) with { SourceMarker = end };
         transport.Client.ReceiveAnimation(RuntimeTestServices.Core.Codecs.Animation.Geometry(new(101, 206), new(1), schedule.Revision,
             new(transport.Committed.Epoch, schedule.World.Epoch.Value, pulse, scheduling.Deadline(rate, pulse), geometry)));
     }

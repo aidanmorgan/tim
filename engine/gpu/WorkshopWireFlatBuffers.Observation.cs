@@ -37,8 +37,6 @@ public static partial class WorkshopWireFlatBuffers
             {
                 var value = DecodeDiagnostic(root.Records(i) ?? throw new ArgumentException("Missing diagnostic."));
                 ValidateDiagnostic(value);
-                if (value is WorkshopTransferDiagnostic transfer && transfer.Response.Session != session)
-                    throw new ArgumentException("Foreign transfer session.");
                 if (value is ClockRecalibrationDiagnostic clock && clock.Peer.Session != session)
                     throw new ArgumentException("Foreign clock session.");
                 if (value is WorkshopCaptureDiagnostic capture && capture.Session != session)
@@ -106,14 +104,9 @@ public static partial class WorkshopWireFlatBuffers
                 offset = EncodeDerivationDiagnostic(b, d); break;
             case AnimationDeferralDiagnostic d:
                 kind = W.ObservationPayload.Deferral; offset = W.DeferralObservation.CreateDeferralObservation(b, (uint)d.Cause, d.Count).Value; break;
-            case WorkshopDebtDiagnostic d:
-                kind = W.ObservationPayload.Debt; offset = W.DebtObservation.CreateDebtObservation(b, d.CommittedTick.Value).Value; break;
             case WorkshopTickFailureDiagnostic d:
                 kind = W.ObservationPayload.TickFailure; offset = W.TickFailureObservation.CreateTickFailureObservation(b,
                     (uint)d.Result.Outcome, (uint)d.Result.Reason, (uint)d.Fault).Value; break;
-            case WorkshopTransferDiagnostic d:
-                kind = W.ObservationPayload.Transfer; offset = W.TransferObservation.CreateTransferObservation(b,
-                    W.TransferObservation.CreateResponseVector(b, EncodeResponse(d.Response))).Value; break;
             case WorkshopCaptureDiagnostic d:
                 kind = W.ObservationPayload.Capture;
                 offset = EncodeCaptureDiagnostic(b, d); break;
@@ -146,13 +139,9 @@ public static partial class WorkshopWireFlatBuffers
                 return DecodeDerivationDiagnostic(value.Derivation!.Value);
             case W.ObservationPayload.Deferral:
                 var deferred = value.Deferral!.Value; return new AnimationDeferralDiagnostic(ObservationEnum<AnimationDeferralCause>(deferred.Cause), deferred.Count);
-            case W.ObservationPayload.Debt:
-                var debt = value.Debt!.Value; return new WorkshopDebtDiagnostic(new(debt.Tick));
             case W.ObservationPayload.TickFailure:
                 var failed = value.TickFailure!.Value; return new WorkshopTickFailureDiagnostic(
                     new(ObservationEnum<WorkshopCommandOutcome>(failed.Outcome), ObservationEnum<WorkshopRejection>(failed.Reason)), ObservationEnum<WorkshopRejection>(failed.Fault));
-            case W.ObservationPayload.Transfer:
-                return new WorkshopTransferDiagnostic(DecodeResponse(value.Transfer!.Value.GetResponseArray()));
             case W.ObservationPayload.Capture:
                 return DecodeCaptureDiagnostic(value.Capture!.Value);
             default: throw new ArgumentException("Undefined diagnostic payload.");
@@ -182,10 +171,7 @@ public static partial class WorkshopWireFlatBuffers
             case ClockWideOffsetDiagnostic d: ValidateDiagnostic(d); break;
             case ClockDerivationDiagnostic d: ValidateDiagnostic(d); break;
             case AnimationDeferralDiagnostic d: ValidateDiagnostic(d); break;
-            // A debt stop carries only its committed tick, which every value admits.
-            case WorkshopDebtDiagnostic: break;
             case WorkshopTickFailureDiagnostic d: ValidateDiagnostic(d); break;
-            case WorkshopTransferDiagnostic d: ValidateDiagnostic(d); break;
             case WorkshopCaptureDiagnostic d: ValidateDiagnostic(d); break;
             default: throw new ArgumentException("Unknown diagnostic type.");
         }
@@ -207,9 +193,7 @@ public static partial class WorkshopWireFlatBuffers
             case W.ObservationPayload.WideOffset: W.DiagnosticObservation.AddWideOffset(b, new Offset<W.WideOffsetObservation>(offset)); break;
             case W.ObservationPayload.Derivation: W.DiagnosticObservation.AddDerivation(b, new Offset<W.DerivationObservation>(offset)); break;
             case W.ObservationPayload.Deferral: W.DiagnosticObservation.AddDeferral(b, new Offset<W.DeferralObservation>(offset)); break;
-            case W.ObservationPayload.Debt: W.DiagnosticObservation.AddDebt(b, new Offset<W.DebtObservation>(offset)); break;
             case W.ObservationPayload.TickFailure: W.DiagnosticObservation.AddTickFailure(b, new Offset<W.TickFailureObservation>(offset)); break;
-            case W.ObservationPayload.Transfer: W.DiagnosticObservation.AddTransfer(b, new Offset<W.TransferObservation>(offset)); break;
             case W.ObservationPayload.Capture: W.DiagnosticObservation.AddCapture(b, new Offset<W.CaptureObservation>(offset)); break;
             default: throw new ArgumentException("Unsupported diagnostic kind.");
         }
@@ -222,7 +206,7 @@ public static partial class WorkshopWireFlatBuffers
         var pending = d.Pending is { } p ? W.RecalibrationObservation.CreatePendingVector(b, WorkshopClockWire.EncodeProbe(p, d.Peer)) : default;
         var reply = d.Reply is { } r ? W.ReplyObservation.CreateReplyObservation(b,
             W.ReplyObservation.CreateProbeVector(b, WorkshopClockWire.EncodeProbe(r.Probe, d.Peer)),
-            r.MasterReceived.Value, r.MasterSent.Value, r.RequesterReceived.Value, r.Derivation.Value) : default;
+            r.MasterReceived.Value, r.MasterSent.Value, r.RequesterReceived.Value, r.Derivation.Value, r.DerivationUncertainty) : default;
         W.RecalibrationObservation.StartSlotsVector(b, d.Slots.Length);
         for (var i = d.Slots.Length - 1; i >= 0; i--)
         {
@@ -279,9 +263,7 @@ public static partial class WorkshopWireFlatBuffers
             value.WideOffset.HasValue != (value.Kind == W.ObservationPayload.WideOffset) ||
             value.Derivation.HasValue != (value.Kind == W.ObservationPayload.Derivation) ||
             value.Deferral.HasValue != (value.Kind == W.ObservationPayload.Deferral) ||
-            value.Debt.HasValue != (value.Kind == W.ObservationPayload.Debt) ||
             value.TickFailure.HasValue != (value.Kind == W.ObservationPayload.TickFailure) ||
-            value.Transfer.HasValue != (value.Kind == W.ObservationPayload.Transfer) ||
             value.Capture.HasValue != (value.Kind == W.ObservationPayload.Capture))
             throw new ArgumentException("Diagnostic kind requires exactly its matching concrete payload.");
     }
@@ -300,7 +282,7 @@ public static partial class WorkshopWireFlatBuffers
             recalibration.DisplayEpoch, new(recalibration.At), new(recalibration.RecoveryStarted), recalibration.RecoverySends,
             recalibration.PendingLength == 0 ? null : WorkshopClockWire.DecodeProbe(recalibration.GetPendingArray(), peer),
             recalibration.Reply is { } reply ? new ClockReply(WorkshopClockWire.DecodeProbe(reply.GetProbeArray(), peer),
-                new(reply.MasterReceived), new(reply.MasterSent), new(reply.Received), new(reply.Derivation)) : null,
+                new(reply.MasterReceived), new(reply.MasterSent), new(reply.Received), new(reply.Derivation)) { DerivationUncertainty = reply.DerivationUncertainty } : null,
             slots.MoveToImmutable());
     }
 
@@ -345,12 +327,6 @@ public static partial class WorkshopWireFlatBuffers
         foreach (var sample in d.Samples) if (sample.Epoch != d.Epoch) throw new ArgumentException("Foreign trace epoch.");
     }
 
-    private static void ValidateDiagnostic(WorkshopTransferDiagnostic d)
-    {
-        if (d.Response.Kind != WorkshopResponseKind.Read || !d.Response.Read.CarriesBalanceTransfer())
-            throw new ArgumentException("Transfer diagnostics require a physical publication with a transfer.");
-    }
-
     private static void ValidateDiagnostic(WorkshopTickFailureDiagnostic d)
     {
         Defined(d.Result.Outcome); Defined(d.Result.Reason); Defined(d.Fault);
@@ -366,7 +342,7 @@ public static partial class WorkshopWireFlatBuffers
         Defined(d.Report); Defined(d.Outcome);
         if (d.Qualified < 0 || d.StartupAttempts < 0 || d.StartupOutliers < 0 || d.StartupInconclusive < 0 || d.StartupUnanswered < 0 ||
             d.AdmittedLower.HasValue != d.AdmittedUpper.HasValue || d.AdmittedLower > d.AdmittedUpper) throw new ArgumentException("Invalid derivation.");
-        if (d.Exchange is { } exchange) _ = WorkshopClockDerivation.IsNarrow(exchange);
+        if (d.Exchange is { } exchange) WorkshopClockDerivation.Validate(exchange);
     }
 
     private static void ValidateDiagnostic(ClockWideOffsetDiagnostic d)
@@ -388,8 +364,8 @@ public static partial class WorkshopWireFlatBuffers
     private static void ValidateDiagnostic(ClockRecalibrationDiagnostic d)
     {
         d.Peer.Validate(); Defined(d.Cause); Defined(d.StateBefore); d.At.Validate(); d.RecoveryStarted.Validate();
-        if (d.Reply is { } reply) { reply.MasterReceived.Validate(); reply.MasterSent.Validate(); reply.RequesterReceived.Validate(); }
-        // A reversed reply is diagnostic evidence of recovery, not an admitted clock mapping.
+        // A reversed reply, or one read before the session began, is diagnostic evidence of recovery, not an admitted clock mapping.
+        d.Reply?.RequesterReceived.Validate();
         if (d.Count == 0 || d.RecoverySends < 0 || d.Slots.IsDefault) throw new ArgumentException("Invalid recalibration.");
         foreach (var slot in d.Slots) { slot.Receipt.Validate(); if (slot.Sequence.Value == 0 || slot.Interval.Upper < slot.Interval.Lower) throw new ArgumentException("Invalid clock slot."); }
     }

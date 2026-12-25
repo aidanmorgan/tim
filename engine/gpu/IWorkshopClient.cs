@@ -19,7 +19,8 @@ internal interface IWorkshopClient : IAsyncDisposable
     bool TryDeclaredFrame(WorkshopPresentationSample physical, GpuBodyId owner, out IReadOnlyList<DeclaredPresentationSample> samples);
     /// <summary>The owner's first committed samples at the current authored installation (Configure or Reset; ENGINE-ONE-WAY-INSTALL D8).</summary>
     IReadOnlyList<DeclaredPresentationSample> FirstCommittedSamples(GpuBodyId owner);
-    /// <summary>The mechanical links' geometry at the last admitted display frame.</summary>
+    /// <summary>The installed mechanical links' geometry at the last admitted display frame, valid until the next call. The world takes it
+    /// when it places or poses the parts the links join.</summary>
     IReadOnlyList<MechanicalLinkGeometry> MechanicalFrames(WorkshopPresentationSample physical);
     SimulationEpoch Epoch { get; }
     AuthorityRevision Revision { get; }
@@ -35,7 +36,6 @@ internal interface IWorkshopClient : IAsyncDisposable
     /// once in each frame, also while an edit waits for its answer, and before any other node draws. The other presentation reads answer
     /// for the last admitted frame, never observe the clock, and may run between frames.</summary>
     bool TryPresent(ulong frame, out WorkshopPresentationSample sample);
-    void RecordPresentation(WorkshopPresentationSample sample, bool selected, PresentationScene scene);
 }
 
 /// <summary>Native artwork preparation is local to an actual prepared Construct.</summary>
@@ -73,7 +73,6 @@ internal interface IWorkshopBrowserTransport
     byte[] EventBytes(int client);
     byte[] EventReadIdentity(int client);
     MonotonicNanoseconds EventTime(int client);
-    void Qualified(int client);
     int Status(int client);
     Task Send(int client, byte[] command, byte[] sequence, Action arrived);
     byte[] Acknowledgement(int client, byte[] sequence);

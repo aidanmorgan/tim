@@ -75,6 +75,37 @@ public sealed class ContactWorkHitReportTests
         Assert.Equal(MathF.Sqrt(2f * Gravity * .2f), hits[0].Report.ApproachSpeed.Value, .03f);
     }
 
+    /// <summary>Two works of one body, one hit each, on the same strike. A weightless rod falls at 1 m/s and turns, so its middle meets one
+    /// round solid at 1 m/s and its end another at 1.5 m/s in the same substep; both stop dead, and the middle takes about four times the
+    /// end's load (0.81 against 0.19 N s). The work that admits 0.5 m/s names the middle's solid, as the most loaded of two that arrived;
+    /// the work that admits 1.25 m/s names the end's, the only one fast enough for it. Failures excluded: one report for both works, and
+    /// a hit that names the first or the fastest contact instead of the most loaded one.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void EachWorkOnAPairReportsTheMostLoadedContactThatWasFastEnoughForIt(bool slowFirst)
+    {
+        const float round = .05f, gap = .0005f, end = .28f, fall = 1f, endFall = 1.5f;
+        var dead = new LawMaterial(0f, 0f, 0f, 0f);
+        var scene = new LawScene(false);
+        var owner = scene.StaticSphere(new(0f, -round, 0f), round, Quaternion.Identity, dead);
+        var atTheEnd = scene.ChildCollider(owner, ColliderShapeKind.Sphere, new(end, 0f, 0f), round, material: dead);
+        var rod = scene.Box(new(0f, .02f + gap, 0f), new(.3f, .02f, .1f), 1f, dead, velocity: new(0f, -fall, 0f),
+            angular: new(0f, 0f, (fall - endFall) / end), gravity: 0f);
+        var targets = new BodyTargetSet(BodyTargetKind.NamedBody, rod);
+        foreach (var admission in slowFirst ? new[] { .5f, 1.25f } : [1.25f, .5f]) scene.StorelessContactWork(owner, targets, admission, 72);
+        var world = scene.Admit();
+        var state = world.Step(12);
+        var ledger = PhysicsGpuAbi.ReadContactWorks(state.World, state.Interactions);
+        Assert.Equal(2, ledger.OccurrenceCount);
+        var (slow, fast) = slowFirst ? (ledger.Occurrence(0), ledger.Occurrence(1)) : (ledger.Occurrence(1), ledger.Occurrence(0));
+        Assert.Equal(slow.EventOrdinal, fast.EventOrdinal);
+        Assert.Equal(((uint)world.Scene.Layout.GetColliderSlot(scene.ColliderOf(owner)), (uint)world.Scene.Layout.GetColliderSlot(atTheEnd)),
+            (slow.Collider.Value, fast.Collider.Value));
+        Assert.Equal(fall, slow.ApproachSpeed.Value, .05f);
+        Assert.Equal(endFall, fast.ApproachSpeed.Value, .05f);
+    }
+
     /// <summary>The shipped Bumper with an empty store, turned about the bench's depth axis, and a ball dropped on it: the Run goes on for
     /// five seconds, and every hit it reports arrived at the admission speed or faster. An empty store pays no kick; the bump is still a
     /// hit, reported as Passive.</summary>

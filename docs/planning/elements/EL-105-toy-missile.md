@@ -17,7 +17,7 @@
 | Proof owner | S378 |
 | Disposition | To deliver as a single element, last of the jet run after [EL-092](EL-092-toy-rocket.md) and [EL-104](EL-104-toy-firework.md). Not a Family member (it adds sensors, a supply graph, an ambient load and two more jets) and not a duplicate. |
 | Planned package | id `toy_missile`, directory `elements/ToyMissile/`, class `ToyMissileElementDeclaration` |
-| Refines / extends | No CAT spec. Jet of EL-092; supply-fed airflow of the Fan's Electrical mode (`elements/Fan/FanElementDeclaration.cs:55`); signal-controlled supply contact of the Impact switch (`elements/ImpactSwitch/ImpactSwitchElementDeclaration.cs:69`–`:74`); ambient lift and drag of the Balloon (`elements/Balloon/BalloonElementDeclaration.cs:71`–`:73`) |
+| Refines / extends | No CAT spec. Jet of EL-092; supply-fed airflow of the Fan's Electrical mode (`elements/Fan/FanElementDeclaration.cs:55`); signal-controlled supply contact of the Impact switch (`elements/ImpactSwitch/ImpactSwitchElementDeclaration.cs:69`–`:74`); ambient lift and drag of the Balloon (`elements/Balloon/BalloonElementDeclaration.cs:78`–`:80`) |
 | Status | not started; blocked on the engine programme (owner decision 3a), then ENGINE-SIGNAL-NODES (the eyes' threshold nodes), ENGINE-OPTICAL and ENGINE-REACTION-THRUST (with its angular-drag rider), then S7 |
 
 ## 2. Declaration

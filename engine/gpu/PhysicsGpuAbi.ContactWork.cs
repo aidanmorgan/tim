@@ -48,7 +48,7 @@ public static partial class PhysicsGpuAbi
                 throw new ArgumentException("Occurrence has no owner.");
             var declaration=data.Slice(layout.ContactWorkOffset((int)value.Work.Value),ContactWorkBytes);
             var found=slots.TryGetValue(value.Target.Value, out var target) && BodyMotion(data,target)==RigidMotionKind.Dynamic &&
-                MatchesTarget(data, in layout, R32(declaration,ContactWorkTargetKindOffset),R32(declaration,ContactWorkNamedTargetOffset),target);
+                MatchesTarget(data, layout, R32(declaration,ContactWorkTargetKindOffset),R32(declaration,ContactWorkNamedTargetOffset),target);
             if (!found || (value.Sequence!=0 && (value.Collider.Value>=R32(data,HeaderColliderCountOffset) ||
                 R32(data,layout.ColliderOffset((int)value.Collider.Value)+ColliderBodyOffset)!=R32(declaration,ContactWorkOwnerOffset) ||
                 !AdmittedTime(value.EventOrdinal,value.EventPhase,R32(data,HeaderSourceOrdinalOffset)) || value.ApproachSpeed.Value<RF(declaration,ContactWorkAdmissionSpeedOffset))))

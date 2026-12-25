@@ -2,10 +2,11 @@ using System.Numerics;
 using CuriousContraptions.Abstractions;
 using CuriousContraptions.Abstractions.Electrical;
 using CuriousContraptions.Abstractions.Mechanical;
+using CuriousContraptions.Abstractions.Signal;
 
 namespace CuriousContraptions.Elements.LinearPusher;
 
-public sealed class LinearPusherElementDeclaration : ISliderElement, ISupplyElement, ISceneGeometryElement, IClippedExtrusionElement
+public sealed class LinearPusherElementDeclaration : ISliderElement, ISupplyElement, ISignalElement, ISceneGeometryElement, IClippedExtrusionElement
 {
     private static readonly PortId PowerIn = new("PowerIn");
     private static readonly Quaternion AxialFrame = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, -MathF.PI / 2f);
@@ -17,12 +18,13 @@ public sealed class LinearPusherElementDeclaration : ISliderElement, ISupplyElem
          new("acceleration", ParameterUnit.MetrePerSecondSquared, ParameterKind.Real, 1f, 30f, 12f, []),
          new("force", ParameterUnit.Newton, ParameterKind.Real, 1f, 100f, 40f, [])]);
     public ElementFootprint Footprint => new(2, 1, 1, 0);
-    public SimulationDomain SupportedDomains => SimulationDomain.Mechanical | SimulationDomain.Electrical;
+    public SimulationDomain SupportedDomains => SimulationDomain.Mechanical | SimulationDomain.Electrical | SimulationDomain.Signal;
     public KinematicMode KinematicMode => KinematicMode.Static;
     public MassFrameDeclaration MassFrame => MassFrameDeclaration.Constant(0f, Vector3.Zero, Vector3.Zero,
         Quaternion.Identity, 0f, Vector3.Zero);
     public IReadOnlyList<AnchorPointDescriptor> AnchorPoints => [];
-    public IReadOnlyList<EventDescriptor> Events => [];
+    public IReadOnlyList<EventDescriptor> Events =>
+        [new(SimulationEventKind.LevelChanged, new("retracted")), new(SimulationEventKind.LevelChanged, new("extended"))];
     public IReadOnlyList<SceneBodyGeometry> SceneBodies => [new(".", new(0f, .3f, 0f, .1f)), new("Visual/Head", new(0f, .3f, 0f, .1f))];
     public IReadOnlyList<PrismaticSliderDescriptor> Sliders =>
     [
@@ -46,12 +48,20 @@ public sealed class LinearPusherElementDeclaration : ISliderElement, ISupplyElem
         new(new("RetractedOut"), SimulationDomain.Electrical, PortDirection.Output, PortRole.Supply, new("Retracted", "res://elements/LinearPusher/socket_retracted.svg"), null, new(-.45f, .4f, .45f), Vector3.UnitZ),
         new(new("ExtendedOut"), SimulationDomain.Electrical, PortDirection.Output, PortRole.Supply, new("Extended", "res://elements/LinearPusher/socket_extended.svg"), null, new(.45f, .4f, .45f), Vector3.UnitZ)
     ];
+    /// <summary>Each end contact is closed while the head stands at that stop.</summary>
+    public IReadOnlyList<SignalNodeDescriptor> SignalNodes =>
+        [AtStop(new("retracted"), CoordinateMeasure.FromLower), AtStop(new("extended"), CoordinateMeasure.FromUpper)];
+    public IReadOnlyList<SignalEdge> SignalEdges => [];
+    public IReadOnlyList<SignalPortBinding> SignalPorts => [];
+    private static SignalThresholdDescriptor AtStop(SignalNodeId id, CoordinateMeasure measure) =>
+        new(id, new CoordinateObservation(new(CoordinateKind.Prismatic, 0), measure), ThresholdSense.AtOrBelow,
+            MechanicalValue.Fixed(PhysicalTolerance.ActuatorStopSlopMetres), ThresholdLevel.OfOn(1f));
     public SupplyGraphDescriptor SupplyGraph => new(
         [new SupplyJunctionDescriptor(new("power")),
          new SupplyConsumerDescriptor(new("motor"), [new SupplyDriveTarget(new(CoordinateKind.Prismatic, 0))]),
          new SupplyConsumerDescriptor(new("positive"), []), new SupplyConsumerDescriptor(new("negative"), []),
-         new SupplyContactDescriptor(new("lower"), new PrismaticContactControl(new(CoordinateKind.Prismatic, 0), CoordinateEndpoint.Lower)),
-         new SupplyContactDescriptor(new("upper"), new PrismaticContactControl(new(CoordinateKind.Prismatic, 0), CoordinateEndpoint.Upper))],
+         new SupplyContactDescriptor(new("lower"), new SignalStateContactControl(new("retracted"), SignalContactState.Asserted)),
+         new SupplyContactDescriptor(new("upper"), new SignalStateContactControl(new("extended"), SignalContactState.Asserted))],
         [new(new(new("power"), SupplyTerminal.Output), new(new("motor"), SupplyTerminal.PowerIn)),
          new(new(new("power"), SupplyTerminal.Output), new(new("lower"), SupplyTerminal.PowerIn)),
          new(new(new("power"), SupplyTerminal.Output), new(new("upper"), SupplyTerminal.PowerIn))],
@@ -61,9 +71,9 @@ public sealed class LinearPusherElementDeclaration : ISliderElement, ISupplyElem
          new(new("RetractedOut"), new(new("lower"), SupplyTerminal.Output)),
          new(new("ExtendedOut"), new(new("upper"), SupplyTerminal.Output))]);
     public ElementPresentation Presentation => new(1.3f, PresentationAxes.None,
-        [Indicator(PresentationProperty.AlbedoRed, .333f, .4f, .969f),
-         Indicator(PresentationProperty.AlbedoGreen, .396f, .72f, .796f),
-         Indicator(PresentationProperty.AlbedoBlue, .451f, .79f, .322f)],
+        [Indicator(PresentationProperty.AlbedoRed, .333f, .4f, 232f / 255f),
+         Indicator(PresentationProperty.AlbedoGreen, .396f, .72f, 183f / 255f),
+         Indicator(PresentationProperty.AlbedoBlue, .451f, .79f, 100f / 255f)],
         [new("Visual/Head", new(1), Vector3.Zero)],
         [new("Visual/Head", Vector3.Zero, "Visual/Rod", new(.6f, 0, 0), .25f)], []);
     private static PresentationBinding Indicator(PresentationProperty property, float held, float moving, float blocked) =>

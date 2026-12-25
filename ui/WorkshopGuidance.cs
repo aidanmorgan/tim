@@ -126,6 +126,7 @@ public partial class Workshop
         _removeButton = Button("Remove", DeleteSelected);
         actions.AddChild(_removeButton);
         contextual.AddChild(actions);
+        lift.MouseBehaviorRecursive = Control.MouseBehaviorRecursiveEnum.Enabled; // A drag on this button lifts the part and never scrolls.
     }
 
     private void SetGizmoMode(bool move)
@@ -375,7 +376,7 @@ public partial class Workshop
         if (found is not { } pose) return;
         // A part with no room here goes back to its last place and says why until the pointer finds one.
         part.Transform = _judgedDrag;
-        _refusal.Visible = false;
+        _refusalNotice.Visible = false;
         if (pose.Refusal != PlacementRefusal.None) { Refuse(WorkshopBenchPlacement.RefusalMessage(pose.Refusal)); return; }
         part.Transform = pose.Snap is null ? _pointerStart with { Origin = pose.Position } : new(new Basis(pose.Rotation), pose.Position);
     }
@@ -440,12 +441,16 @@ public partial class Workshop
 
     private void ProcessFrame(float delta)
     {
-        RefreshConnectionArtwork(World.WorkshopRead.Presentation.Ropes);
+        RefreshConnectionArtwork(World.ShownRopes);
+        // The clock shows the moment that the parts and ropes are drawn at.
+        _time.Text = $"{World.DisplaySimulationTime.SecondsSince(default):00.00} s";
+        _slowRun.Visible = _speed.Observe(World.WorkshopPhase, World.WorkshopRead.Tick, World.Construction.Settings.SimulationRate, FrameClock());
         ApplyUiBindings();
         PanCamera(delta);
         RefreshPlacementPreview();
         RefreshToolVisibility();
         ResizePartsToolbox();
+        PlaceSlowRun();
     }
 
     /// <summary>The time in one frame for the search for a free place: with it a frame stays under 33 ms on the page.</summary>
@@ -485,7 +490,7 @@ public partial class Workshop
         _connectionChoices.Visible = (CanEdit && (_selected is not null || _linkSource is not null)) ||
             (_selected?.Definition?.PartId is { } selectedPart && (DeclaredPhysics.RunControls(_bundle, selectedPart).Count != 0 ||
                 World.Registry.Ports.HasRopeAttachment(selectedPart)) &&
-                World.WorkshopPhase is WorkshopSimulationPhase.Running or WorkshopSimulationPhase.Paused);
+                MachineTakesCommands);
         _removeButton.Visible = _preview == null && _selected is { Locked: false };
         _partTools.Visible = !_inRun && target is { Locked: false } && !_rotationGizmo.Dragging && !_optionsPanel.Visible;
         _rotationGizmo.Follow(_selected, !_inRun && _tool is null, _camera);
@@ -713,7 +718,7 @@ public partial class Workshop
     // Release must be seen even when the pointer ends a drag over a UI panel.
     public override void _Input(InputEvent @event)
     {
-        if (_refusal is not null && @event is InputEventMouseButton { Pressed: true } or InputEventKey { Pressed: true }) _refusal!.Visible = false;
+        if (_refusalNotice is not null && @event is InputEventMouseButton { Pressed: true } or InputEventKey { Pressed: true }) _refusalNotice!.Visible = false;
         if (@event is InputEventKey { Pressed: false } released)
             _cameraKeys.Remove(released.PhysicalKeycode != Key.None ? released.PhysicalKeycode : released.Keycode);
         if (_rotationGizmo != null && _rotationGizmo.Dragging)

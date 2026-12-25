@@ -1,3 +1,4 @@
+using CuriousContraptions.Abstractions;
 using System;
 using System.Buffers.Binary;
 
@@ -54,8 +55,46 @@ public static class WorkshopPulse
     }
 }
 
+/// <summary>A projection's master time as world time. A run may lose time (<see cref="LostTime"/>); it is subtracted only here.</summary>
 public static class WorkshopProjection
 {
+    /// <summary>A run that is later than this gives time up instead of trying to make all of it good.</summary>
+    public const long LatenessLimitNanoseconds = 100_000_000;
+    /// <summary>The lateness that is left then, four ticks at 120 Hz: the run still has work to make good, and the limit is not reached
+    /// again at once.</summary>
+    public const long LatenessKeptNanoseconds = 33_333_334;
+
+    /// <summary>The master time that counts for a run now: all of it but what the run has lost.</summary>
+    public static MasterTimeNanoseconds Counted(this WorkshopWorldProjection projection, MasterTimeNanoseconds now, LostTime lost)
+    {
+        now.Validate(); lost.Validate();
+        return new(Math.Max(projection.AnchorMaster.Value, now.Value - lost.Nanoseconds));
+    }
+
+    /// <summary>What a run has lost once its lateness is judged at <paramref name="now"/>. The run goes on from its committed tick either
+    /// way; no tick is skipped, only the time it was due.</summary>
+    public static LostTime LostAfter(this WorkshopWorldProjection projection, WorkshopCadenceSettings settings,
+        SimulationTick committed, MasterTimeNanoseconds now, LostTime lost)
+    {
+        if (projection.Playback != WorldPlayback.Running) return lost;
+        var done = WorkshopPulse.Deadline(settings.SimulationRate, new(checked(committed.Value - projection.AnchorTick.Value)));
+        var late = checked(projection.Counted(now, lost).Value - projection.AnchorMaster.Value - done.Value);
+        return late > LatenessLimitNanoseconds ? new(checked(lost.Nanoseconds + late - LatenessKeptNanoseconds)) : lost;
+    }
+
+    /// <summary>The moment of the world to show at <paramref name="master"/>. Every picture of the world uses it, so that they agree:
+    /// while the simulation is late, all of them show the newest committed tick.</summary>
+    public static PhysicalTime ShownTime(this WorkshopWorldProjection projection, WorkshopCadenceSettings settings,
+        SimulationTick committed, LostTime lost, PhysicalTime master)
+    {
+        var anchor = new PhysicalTime(checked(projection.AnchorTick.Value * settings.PhysicalStepsPerCommit));
+        var started = PhysicalTime.FromNanoseconds(checked(projection.AnchorMaster.Value + lost.Nanoseconds));
+        if (projection.Playback != WorldPlayback.Running || master <= started) return anchor;
+        var newest = new PhysicalTime(checked(committed.Value * settings.PhysicalStepsPerCommit));
+        var due = anchor.AddElapsed(started, master);
+        return due > newest ? newest : due;
+    }
+
     public static SimulationTick DueTick(this WorkshopWorldProjection projection, WorkshopCadenceSettings settings, MasterTimeNanoseconds now)
     {
         projection.Validate(settings); now.Validate();
@@ -83,13 +122,14 @@ public static class WorkshopCadenceWire
         BinaryPrimitives.WriteUInt32LittleEndian(destination[12..], (uint)settings.Presentation);
         BinaryPrimitives.WriteUInt32LittleEndian(destination[16..], settings.PresentationRate.Numerator);
         BinaryPrimitives.WriteUInt32LittleEndian(destination[20..], settings.PresentationRate.Denominator);
+        BinaryPrimitives.WriteSingleLittleEndian(destination[24..], settings.RunLength.Seconds);
     }
 
-    /// <summary>Six u32 fields and 8 zero padding bytes (one bundle, one schema). Enum ranges and the canonical
-    /// ratio are checked by <see cref="WorkshopCadenceSettings.Validate"/>.</summary>
+    /// <summary>Six u32 fields, the f32 Run length and 4 zero padding bytes (one bundle, one schema). Enum ranges, the canonical
+    /// ratio and the Run length are checked by <see cref="WorkshopCadenceSettings.Validate"/>.</summary>
     public static WorkshopCadenceSettings Read(ReadOnlySpan<byte> source)
     {
-        if (source.Length != ByteLength || BinaryPrimitives.ReadUInt64LittleEndian(source[24..]) != 0)
+        if (source.Length != ByteLength || BinaryPrimitives.ReadUInt32LittleEndian(source[28..]) != 0)
             throw new ArgumentException("Unsupported settings shape.");
         var settings = new WorkshopCadenceSettings(
             (SimulationCadence)BinaryPrimitives.ReadUInt32LittleEndian(source),
@@ -97,7 +137,8 @@ public static class WorkshopCadenceWire
             (AnimationCadence)BinaryPrimitives.ReadUInt32LittleEndian(source[8..]),
             (PresentationCadence)BinaryPrimitives.ReadUInt32LittleEndian(source[12..]),
             new(BinaryPrimitives.ReadUInt32LittleEndian(source[16..]),
-                BinaryPrimitives.ReadUInt32LittleEndian(source[20..])));
+                BinaryPrimitives.ReadUInt32LittleEndian(source[20..])),
+            new(BinaryPrimitives.ReadSingleLittleEndian(source[24..])));
         settings.Validate();
         return settings;
     }

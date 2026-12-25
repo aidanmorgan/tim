@@ -5,9 +5,9 @@ namespace CuriousContraptions.Simulation.Rows;
 
 /// <summary>One occurrence L8 marked (<see cref="ContactWorkReleases.Commit"/>): the index of the contact point it reports among the
 /// substep's sorted points (its pair's most loaded point that approached at the work's admission speed or faster), its work's release row
-/// (−1 for a release below the TargetSpeed floor, which adds no row), its work's slot in L1's table and its target's body
-/// identity.</summary>
-internal readonly record struct ContactWorkMark(int Point, int Release, ulong Work, ulong Target);
+/// (−1 for a release below the TargetSpeed floor, which adds no row), its work's slot in L1's table, its target's body identity and the
+/// slot of the owner's collider at that point.</summary>
+internal readonly record struct ContactWorkMark(int Point, int Release, ulong Work, ulong Target, int Collider);
 
 /// <summary>One latched <c>ContactWork</c> as L1 holds it for a tick (Multi-Domain §1, contact work): its slot in the L1 table (the
 /// release row's source handle and its row in the contact-row index's work table), its stable record identity (the key its committed
@@ -154,7 +154,9 @@ internal sealed class ContactWorkReleases : IContactWorkReleases
             var row = -1;
             foreach (var release in releases)
                 if (release.Work == hit.Work && ContactRowAssembly.SameBodies(points[release.Point], points[hit.Point])) row = release.Row;
-            marks.Add(new(hit.Point, row, hit.Work, hit.Identity));
+            var point = points[hit.Point];
+            marks.Add(new(hit.Point, row, hit.Work, hit.Identity,
+                (point.A.BodySlot == hit.Owner.BodySlot ? point.ColA : point.ColB).Index));
             marked++;
         }
         return marked;

@@ -49,6 +49,7 @@ internal sealed partial class WorkshopPhysicsEngine
     private SimCollider _probeCollider = new();
     private readonly List<ContactPoint> _probeContacts = new(4);
     private List<ContactManifold> _manifolds = new(16);
+    private readonly ManifoldNeighbours _manifoldNeighbours = new();
     private List<int> _storeIndices = new(4);
     // Story 9R.5b: per-tick working rows sized from the world's own populations, grown only when a world needs more (per Run).
     private ContactLoadSensorDeclaration[] _loadDeclarations = new ContactLoadSensorDeclaration[4];
@@ -195,7 +196,7 @@ internal sealed partial class WorkshopPhysicsEngine
         Span<float> loadMass = Scratch(ref _loadMass, loadRows);
         for (var row = 0; row < loadRows; row++)
         {
-            loadDeclarations[row] = PhysicsGpuAbi.ReadContactLoadDeclaration(span, row);
+            loadDeclarations[row] = PhysicsGpuAbi.ReadContactLoadDeclaration(span, layout, row);
             loadFrames[row] = (int)BinaryPrimitives.ReadUInt32LittleEndian(span.Slice(
                 layout.ContactLoadOffset(row) + PhysicsGpuAbi.ContactLoadFrameOffset, 4));
             loadMass[row] = 0f;
@@ -211,7 +212,7 @@ internal sealed partial class WorkshopPhysicsEngine
             BinaryPrimitives.WriteSingleLittleEndian(record[PhysicsGpuAbi.ContactLoadMassOffset..], loadMass[row]);
         }
 
-        EvaluateChambers(span, in layout);
+        EvaluateChambers(span, layout);
         EvaluateClearances(span, layout);
         CommitResidence(span, committedInteractions, captureStates);
         var passages = CommitPassage(committedInteractions);
@@ -267,13 +268,13 @@ internal sealed partial class WorkshopPhysicsEngine
             var route = default(RopeRouteId);
             for (var i = 0; i < layout.TensileSpans; i++)
             {
-                var declared = PhysicsGpuAbi.ReadTensileSpan(span, i);
+                var declared = PhysicsGpuAbi.ReadTensileSpan(span, layout, i);
                 if (declared.Id == cut) route = declared.Route;
             }
             if (route.Value == 0) throw new ArgumentException("Unknown cut span.");
             for (var i = 0; i < layout.TensileSpans; i++)
             {
-                if (PhysicsGpuAbi.ReadTensileSpan(span, i).Route != route) continue;
+                if (PhysicsGpuAbi.ReadTensileSpan(span, layout, i).Route != route) continue;
                 var offset = layout.TensileSpanOffset(i);
                 BinaryPrimitives.WriteUInt32LittleEndian(span[(offset + PhysicsGpuAbi.TensileIntegrityOffset)..], (uint)RopeIntegrity.Cut);
                 BinaryPrimitives.WriteUInt64LittleEndian(span[(offset + PhysicsGpuAbi.TensileCutSpanOffset)..], cut.Value);
@@ -453,7 +454,7 @@ internal sealed partial class WorkshopPhysicsEngine
         foreach (var prior in routeSpans.Values) prior.Clear();
         for (var index = 0; index < layout.TensileSpans; index++)
         {
-            var declared = PhysicsGpuAbi.ReadTensileSpan(span, index);
+            var declared = PhysicsGpuAbi.ReadTensileSpan(span, layout, index);
             var offset = layout.TensileSpanOffset(index);
             if (!routeSpans.TryGetValue(declared.Route, out var list))
                 routeSpans.Add(declared.Route, list = new(4));
@@ -730,7 +731,7 @@ internal sealed partial class WorkshopPhysicsEngine
                 transmission.Retention?.BeginSubstep();
             }
             SampleDepartures(span, layout, dt);
-            EvaluateChambers(span, in layout);
+            EvaluateChambers(span, layout);
             CloseWorkWindow();
             OpenWorkWindow();
             AdvanceRowSubstep(span);
@@ -848,6 +849,7 @@ internal sealed partial class WorkshopPhysicsEngine
     {
         _contacts.Clear();
         _manifolds.Clear();
+        var searched = HollowContactQuery.SearchDistances;
         foreach (var pair in _candidatePairs)
         {
             var colA = pair.ColA;
@@ -867,8 +869,9 @@ internal sealed partial class WorkshopPhysicsEngine
             WorkshopCollisionKernels.AdvanceSpeculativeSphereContact(colA, colB, margin, dt, _contacts, first, _probeCollider, _probeContacts);
             AddOwnedManifolds(first);
         }
+        RowDiagnostics.RecordSurfaceSearch(HollowContactQuery.SearchDistances - searched);
 
-        WorkshopCollisionKernels.RemoveInternalFeatures(_manifolds, _contacts);
+        WorkshopCollisionKernels.RemoveInternalFeatures(_manifolds, _contacts, _manifoldNeighbours);
         WorkshopCollisionKernels.GroupRigidSupports(_manifolds, _contacts, _manifoldPool);
     }
 
@@ -926,6 +929,7 @@ internal sealed partial class WorkshopPhysicsEngine
                 b.TickRelativeRotation = prevRelativeRotation;
                 b.Vx = b.Vy = b.Vz = b.Wx = b.Wy = b.Wz = 0f;
             }
+            PositionEdge.Limit(b, offset, dt);
             WorkshopCollisionKernels.UpdateDynamicFrame(b);
         }
 

@@ -175,7 +175,7 @@ internal static class SuiteCatalogue
             new PartId("lamp"), new PartId("powered_gate")), [], Set(Signal, Electrical), Set(Gizmo, Guide, Wire, Config, Present)),
         Serial(SuiteId.Capacity9r,
             [Owner("Coordinator decision, 20 Oct 2026: a new suite starts SerialAlone until calibration qualifies it; the heaviest " +
-                "collider scene (2,305 colliders) debt-faulted before Story 9R.2's broadphase fix.", 1)],
+                "collider scene (2,305 colliders) fell far behind real time before Story 9R.2's broadphase fix.", 1)],
             null, Set(new PartId("ball"), new PartId("pipe_bend_90")), [], [], Set(Gizmo, Guide)),
         Serial(SuiteId.Cat062,
             [Owner("Coordinator decision, 20 Oct 2026: test 4 timed out with no failed assertion on a Parallel worker under N=2 AOT " +

@@ -8,7 +8,7 @@ interface Client {
     serviceCallback(): void; clockReplyCallback(): void;
     observationCallback(): void; observationUnavailableCallback(detail: string): void;
     retiredCallback(detail: string): void; animationRetiredCallback(detail: string): void; pendingObservations: Uint8Array[];
-    service?: ReturnType<typeof setInterval>; startup?: ReturnType<typeof setTimeout>; retirement?: ReturnType<typeof setTimeout>;
+    service?: ReturnType<typeof setInterval>; retirement?: ReturnType<typeof setTimeout>;
     clockRing?: SharedArrayBuffer; clock?: ClockRing; identity?: Uint8Array;
     clockAbi: { peerBytes: number; probeBytes: number; replyBytes: number };
     captureMode: number; events?: EventRingCursor;
@@ -17,7 +17,9 @@ interface Client {
     displayRate?: [number, number]; unwatchIsolation?: () => void;
     bootstrapReject?: ((error: unknown) => void) | null; animationReady?: boolean; animationQualified?: boolean;
     hintPending?: boolean;
-    workerProfile?: Float64Array; liveness?: { beats: number; since: number; serviced: number };
+    workerProfile?: Float64Array; silence?: { beats: number; milliseconds: number; seen: number };
+    /** When this page began to match its clock to the simulation's, until its first command; and whether the loading screen says so. */
+    matchingSince?: number; matchingShown?: boolean;
     eventBytes?: Uint8Array;
     eventReadIdentity?: Uint8Array; eventReceived?: number;
 }
@@ -27,7 +29,7 @@ function envelope(value: unknown): Record<string, unknown> {
 }
 
 import { admitNativeClock, nativeNow } from './native-clock.js';
-import { requireIsolation, watchIsolation, isolationQualified, stopIsolation } from './workshop-isolation.js';
+import { requireIsolation, watchIsolation, stopIsolation, reportStage, LoadingStage } from './workshop-isolation.js';
 import { createClockRing, attachClockRing, requestReply, heartbeat } from './clock-ring.js';
 // Generated const enums (schema and [MirroredToTypeScript]): their members are inlined, so this shipped module keeps no runtime import.
 import { AnimationOutputKind, NativeClockProfile, WorkshopCaptureMode, WorkshopRuntimeRole } from '../../tools/e2e/.wire/curious-contraptions/wire.js';
@@ -74,7 +76,7 @@ function fail(client: Client, error: unknown, retiring = false) {
     retiredSession = true;
     client.unwatchIsolation?.(); client.unwatchIsolation = undefined;
     clearInterval(client.service);
-    clearTimeout(client.startup);
+    if (client.silence) showSilenceNotice(false);
     client.worker.onmessage = null;
     client.worker.onerror = null;
     client.worker.terminate();
@@ -89,11 +91,13 @@ function fail(client: Client, error: unknown, retiring = false) {
     for (const pending of client.pending.values()) pending.reject(error);
     client.pending.clear();
     client.acknowledgements.clear();
-    if (!retiring) client.retiredCallback(failureDetail(error));
-    client.bootstrapReject?.(error);
-    client.bootstrapReject = null;
-    if (!retiring) stopIsolation(error);
-    client.retirement = setTimeout(() => { client.state = WorkshopTransportState.RecoveryBlocked; }, 1000);
+    try { if (!retiring) client.retiredCallback(failureDetail(error)); }
+    finally {
+        client.bootstrapReject?.(error);
+        client.bootstrapReject = null;
+        client.retirement = setTimeout(() => { client.state = WorkshopTransportState.RecoveryBlocked; }, 1000);
+        if (!retiring) stopIsolation(error);
+    }
 }
 // ENGINE-ONE-WAY-INSTALL D7: once qualified, the Animation worker is a cosmetic consumer. Its failure retires only that consumer (the
 // worker is terminated, declared animation stops, the session and pose rendering continue) and is reported as a presentation fault.
@@ -106,6 +110,13 @@ function failAnimation(client: Client, error: unknown) {
     animation.terminate();
     client.animation = undefined; client.hintPending = false;
     client.animationRetiredCallback(failureDetail(error));
+}
+// A device that answers slowly can take long to match its clocks. After this long the loading screen says so; nothing stops.
+const MatchingClocksMilliseconds = 3000;
+function showMatching(client: Client, matching: boolean) {
+    if ((client.matchingShown ?? false) === matching) return;
+    client.matchingShown = matching;
+    reportStage(matching ? LoadingStage.MatchingClocks : LoadingStage.StartingWorkshop);
 }
 function deliver(client: Client, bytes: Uint8Array, received: number, callback: () => void) {
     if (client.eventBytes) throw new Error('Reentrant worker delivery is unsupported.');
@@ -136,16 +147,15 @@ function receiveWorkerResponse(client: Client, worker: Worker, message: Record<s
     if (!client.failure) worker.postMessage({ readAcknowledged: message.readIdentity }, [message.readIdentity.buffer]);
 }
 
+// No time limit: a hidden tab draws no frames, so the measurement waits until the player looks at the page.
 async function admitDisplayRate() {
     return await new Promise<[number, number]>((resolve, reject) => {
         const intervals: number[] = [];
-        let previous: number | undefined, frame = 0;
-        const timeout = setTimeout(() => { cancelAnimationFrame(frame); reject(new Error('Display cadence admission timed out.')); }, 2000);
+        let previous: number | undefined;
         const sample = (timestamp: number) => {
             if (previous !== undefined) intervals.push(timestamp - previous);
             previous = timestamp;
-            if (intervals.length < 20) { frame = requestAnimationFrame(sample); return; }
-            clearTimeout(timeout);
+            if (intervals.length < 20) { requestAnimationFrame(sample); return; }
             intervals.sort((a, b) => a - b);
             const milliseconds = (intervals[9] + intervals[10]) / 2;
             let numerator = Math.round(1000000 / milliseconds), denominator = 1000;
@@ -156,7 +166,7 @@ async function admitDisplayRate() {
             while (b) { const remainder = a % b; a = b; b = remainder; }
             resolve([numerator / a, denominator / a]);
         };
-        frame = requestAnimationFrame(sample);
+        requestAnimationFrame(sample);
     });
 }
 export function displayRate(id: number) { return owner(id).displayRate; }
@@ -199,11 +209,15 @@ export async function create(bootstrapBytes: Uint8Array, clockAbi: number[], cap
             let bootstrapStarted = false, animationBootstrapped = false;
             const animation = new Worker(new URL('./animation/worker.js', document.baseURI), { type: 'module' });
             client.animation = animation;
+            // No time limit on the downloads or on the bootstrap: each worker reports its own failure.
+            const filesLoaded = { simulation: 0, animation: 0 };
+            const reportFiles = () => { if (!bootstrapStarted) reportStage(LoadingStage.DownloadingSimulation, filesLoaded.simulation + filesLoaded.animation); };
+            reportFiles();
             function beginBootstrap() {
                 if (client.failure || !clients.has(client.id) || bootstrapStarted || !simulationAwaiting || !animationAwaiting) return;
                 bootstrapStarted = true;
-                // Download/runtime loading precedes qualification; the same bounded handshake starts once both can participate.
-                client.startup = setTimeout(() => fail(client, new Error('StartupFailed: usable GPU and clock qualification exceeded five seconds.')), 5000);
+                // The handshake starts once both runtimes have loaded and can take part.
+                reportStage(LoadingStage.StartingWorkshop);
                 const bootstrap = new Uint8Array(bootstrapBytes);
                 const postData = { bootstrap, captureMode, clockRing: client.clockRing, poseRing };
                 worker.postMessage(postData, [bootstrap.buffer]);
@@ -213,7 +227,9 @@ export async function create(bootstrapBytes: Uint8Array, clockAbi: number[], cap
                 if (client.failure || !clients.has(client.id)) return;
                 try {
                     const item = envelope(incoming.data);
-                    if (item.awaitingBootstrap === true) {
+                    if (typeof item.filesLoaded === 'number') {
+                        filesLoaded.animation = item.filesLoaded; reportFiles();
+                    } else if (item.awaitingBootstrap === true) {
                         if (animationAwaiting) throw new Error('Duplicate Animation runtime readiness.');
                         animationAwaiting = true;
                         beginBootstrap();
@@ -253,6 +269,10 @@ export async function create(bootstrapBytes: Uint8Array, clockAbi: number[], cap
                     const received = now(), message = envelope(event.data);
                     if (Object.hasOwn(message, 'acknowledgement') || Object.hasOwn(message, 'read')) {
                         receiveWorkerResponse(client, worker, message, received, physicalRead);
+                    } else if (typeof message.filesLoaded === 'number') {
+                        filesLoaded.simulation = message.filesLoaded; reportFiles();
+                    } else if (message.matchingClocks === true) {
+                        showMatching(client, true);
                     } else if (message.awaitingBootstrap === true) {
                         if (simulationAwaiting) throw new Error('Duplicate Simulation runtime readiness.');
                         simulationAwaiting = true;
@@ -282,6 +302,7 @@ export async function create(bootstrapBytes: Uint8Array, clockAbi: number[], cap
                         worker.postMessage({ animationPort: channel.port1 }, [channel.port1]);
                         client.workerProfile = profile;
                         readyReceived = true;
+                        showMatching(client, false);
                         client.bootstrapReject = null;
                         resolve();
                     } else if (message.animationPeer instanceof Uint8Array) {
@@ -338,22 +359,20 @@ export function bootstrap(id: number) {
     if (!client.identity) throw new Error('Master bootstrap is not available.');
     return client.identity;
 }
-// A Simulation whose own event loop has not run for this long is hung, not lapsed: its solver spins or its context died.
-// The dedicated clock master keeps answering in that case, so only the Simulation's ring heartbeat (advanced between its
-// tick turns, worker.js) proves it is alive. The window restarts whenever this service itself was not running (a
-// blocked or throttled Browser), so only the Simulation's silence can expire it.
-const SimulationLivenessMilliseconds = 1000, BrowserServiceGapMilliseconds = 250;
-function checkSimulationLiveness(client: Client, current: number) {
-    const beats = heartbeat(client.clock!);
-    if (beats !== client.liveness!.beats || current - client.liveness!.serviced > BrowserServiceGapMilliseconds) {
-        client.liveness!.beats = beats; client.liveness!.since = current;
-    }
-    client.liveness!.serviced = current;
-    if (!document.hidden && current - client.liveness!.since > SimulationLivenessMilliseconds) {
-        const error = new Error(`The Simulation worker's event loop has not run for ${SimulationLivenessMilliseconds} ms.`);
-        error.name = 'SimulationUnresponsive';
-        throw error;
-    }
+// Time alone never ends a session: a slow device and a hung one look the same from here. The Simulation beats the clock ring before each
+// tick and between its turns. After a long silence the page says so and offers a reload; the player decides, and the next beat takes the
+// notice away. One look counts for a second at most, so the time in which the page itself slept does not count as silence.
+const SilenceNoticeMilliseconds = 10000, LongestLookMilliseconds = 1000;
+function watchSimulation(client: Client, current: number) {
+    const silence = client.silence!, beats = heartbeat(client.clock!);
+    if (beats !== silence.beats) { silence.beats = beats; silence.milliseconds = 0; }
+    else if (!document.hidden) silence.milliseconds += Math.min(current - silence.seen, LongestLookMilliseconds);
+    silence.seen = current;
+    showSilenceNotice(silence.milliseconds >= SilenceNoticeMilliseconds);
+}
+function showSilenceNotice(shown: boolean) {
+    const notice = document.getElementById('silence-notice')!;
+    if (notice.hidden === shown) notice.hidden = !shown;
 }
 function receiveObservation(client: Client, bytes: Uint8Array) {
     if (client.service === undefined) { client.pendingObservations.push(bytes); return; }
@@ -366,7 +385,8 @@ export function activate(id: number) {
     if (!client.workerProfile || client.service !== undefined)
         throw new Error('Workshop service activation requires one ready owner.');
     const started = now();
-    client.liveness = { beats: heartbeat(client.clock!), since: started, serviced: started };
+    client.silence = { beats: heartbeat(client.clock!), milliseconds: 0, seen: started };
+    client.matchingSince = started;
     client.service = setInterval(() => {
         if (client.failure) return;
         try {
@@ -374,10 +394,12 @@ export function activate(id: number) {
             // A missing clock reply never faults the session: the C# mapping recalibrates on its lifetime and recovery
             // bounds as counted telemetry (Story 9.4b, game-grade envelope).
             client.serviceCallback();
-            checkSimulationLiveness(client, current);
+            watchSimulation(client, current);
+            if (client.matchingSince !== undefined && current - client.matchingSince > MatchingClocksMilliseconds) showMatching(client, true);
+            // Words for the player only: neither state ends or refuses anything.
             const oldest = oldestCommandAge(client, current);
             client.state = oldest > 2000 ? WorkshopTransportState.TimedOut
-                : oldest > 50 ? WorkshopTransportState.Backpressure : WorkshopTransportState.Ready;
+                : oldest > 1000 ? WorkshopTransportState.Backpressure : WorkshopTransportState.Ready;
         } catch (error) { fail(client, error); }
     }, 10);
     for (const bytes of client.pendingObservations) receiveObservation(client, bytes);
@@ -411,20 +433,15 @@ export function probe(id: number, bytes: Uint8Array) {
     const client = owner(id);
     if (client.failure) throw client.failure;
     // The Simulation-owned clock master answers through the clock ring, never the Simulation's busy event loop.
-    // The reply is received when the wait resolves and is delivered under the same clock lease as before.
-    requestReply(client.clock!, WorkshopRuntimeRole.Browser, new Uint8Array(bytes)).then(reply => {
+    // The reply is received when its answer is seen and is delivered under the same clock lease as before.
+    requestReply(client.clock!, WorkshopRuntimeRole.Browser, new Uint8Array(bytes), now).then(reply => {
         if (!reply || client.failure || !clients.has(client.id)) return;
-        try { deliver(client, reply, now(), client.clockReplyCallback); }
+        try { deliver(client, reply.bytes, reply.received, client.clockReplyCallback); }
         catch (error) { fail(client, error); }
     }, error => {
         if (client.failure || !clients.has(client.id)) return;
         fail(client, error);
     });
-}
-export function qualified(id: number) {
-    const client = owner(id);
-    isolationQualified();
-    clearTimeout(client.startup);
 }
 export function status(id: number) { return owner(id).state; }
 export function captureMode(id: number) { return owner(id).captureMode; }
@@ -432,6 +449,8 @@ export function captureMode(id: number) { return owner(id).captureMode; }
 export function send(id: number, bytes: Uint8Array, sequenceBytes: Uint8Array, arrived: () => void) {
     const client = owner(id);
     if (client.failure) return Promise.reject(client.failure);
+    client.matchingSince = undefined; // C# sends its first command only once every clock is matched.
+    showMatching(client, false);
     const key = sequence(new Uint8Array(sequenceBytes));
     if (client.pending.size + client.acknowledgements.size >= 2 || client.pending.has(key) || client.acknowledgements.has(key))
         return Promise.reject(new Error('Workshop transport capacity or identity violation.'));

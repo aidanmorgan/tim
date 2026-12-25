@@ -483,7 +483,10 @@ public sealed class PutDownTests
                 var made = place.PutDown(registry.Definitions, [stand], new(Ball, new(99), false), highest, 0f, Quaternion.Identity);
                 if (made.Refusal != PlacementRefusal.None || made.Snap is not null) continue;
                 var ball = Placed(Ball, 2, made);
-                var foot = place.Held([stand, ball], new(Ball, new(2), false), made.Position, Quaternion.Identity).Below.Point;
+                var below = place.Held([stand, ball], new(Ball, new(2), false), made.Position, Quaternion.Identity).Below;
+                // A Capture cradle's highest floor lies at its wall, where a ball has no room and goes to the bench.
+                if (below.Owner != owner) continue;
+                var foot = below.Point;
                 var free = (from x in Enumerable.Range(-30, 61)
                             from z in Enumerable.Range(-30, 61)
                             let seen = place.Under([stand], new(99), new(x * .1f, 20f, z * .1f), Vector3.Down)!.Value
@@ -491,6 +494,10 @@ public sealed class PutDownTests
                             let put = place.PutDown(registry.Definitions, [stand], new(Ball, new(99), false), seen, 0f, Quaternion.Identity)
                             where put.Refusal == PlacementRefusal.None && new Vector2(put.Position.X - seen.Point.X, put.Position.Z - seen.Point.Z).Length() < Touching
                             select seen.Point).Append(foot).ToArray();
+                // Exactly on the edge of a step, as at a Weight tray's rim, the two rays may see two heights, so no nudge is held to such a place.
+                var clear = Array.FindAll(free, point => point == foot || Array.TrueForAll([new Vector3(1f, 0f, 1f), new(1f, 0f, -1f), new(-1f, 0f, 1f), new(-1f, 0f, -1f)],
+                    aside => MathF.Abs(place.Under([stand], new(99), new Vector3(point.X, 20f, point.Z) + aside * .01f, Vector3.Down)!.Value.Point.Y -
+                        point.Y) <= .05f));
                 tops++;
                 for (var way = 0; way < 16; way++)
                 {
@@ -505,7 +512,7 @@ public sealed class PutDownTests
                         float Beside(Vector3 point) => new Vector2(point.X - now.Position.X, point.Z - now.Position.Z).Length();
                         var beside = free.MinBy(Beside);
                         var under = beside with { X = now.Position.X, Z = now.Position.Z };
-                        var best = free.MinBy(Away);
+                        var best = clear.MinBy(Away);
                         if (now.Refusal != PlacementRefusal.None || Beside(beside) > .1f * MathF.Sqrt(2f) + Touching)
                             wrong.Add($"{id} turned {turn}, way {way} at {length:0.00}: {now.Position} {now.Refusal} is no place on the top");
                         else if (Away(under) > Away(best) + .1f * MathF.Sqrt(2f) + Touching)

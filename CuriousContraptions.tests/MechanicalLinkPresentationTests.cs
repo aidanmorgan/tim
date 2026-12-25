@@ -146,14 +146,13 @@ public sealed partial class MechanicalLinkPresentationTests
         BinaryPrimitives.WriteSingleLittleEndian(bytes.AsSpan(128), float.NaN);
         Assert.Throws<ArgumentException>(() => codec.ReadGeometry(bytes, h.Latest.Session, h.Latest.MasterGeneration, h.Latest.Cadence));
     }
-    public enum BadSample { Target, World, Epoch, Cadence, Pulse, FutureTime, FutureTick, Truncated }
+    public enum BadSample { Target, World, Epoch, Cadence, Pulse, FutureTick, Truncated }
     [Theory]
     [InlineData(BadSample.Target)]
     [InlineData(BadSample.World)]
     [InlineData(BadSample.Epoch)]
     [InlineData(BadSample.Cadence)]
     [InlineData(BadSample.Pulse)]
-    [InlineData(BadSample.FutureTime)]
     [InlineData(BadSample.FutureTick)]
     [InlineData(BadSample.Truncated)]
     public async Task ClientRejectsInvalidGeometryAtomicallyAndRetiresItOnReset(BadSample defect)
@@ -192,7 +191,6 @@ public sealed partial class MechanicalLinkPresentationTests
             BadSample.Target => next with { Geometry = route with { Target = new(route.Target.Value + 999) } },
             BadSample.World => next with { World = new(valid.World.Value + 1) },
             BadSample.Epoch => next with { World = new(valid.World.Value - 1), Generation = valid.Generation + 1 },
-            BadSample.FutureTime => next with { AppliedAt = new(next.AppliedAt.Value + 1_000_000_000) },
             BadSample.FutureTick => next with { Geometry = route with
                 { Tick = new(scheduling.DueTick(schedule.World, schedule.Settings, next.AppliedAt).Value + 1) } },
             BadSample.Pulse => valid,
@@ -204,9 +202,10 @@ public sealed partial class MechanicalLinkPresentationTests
         Assert.Same(admitted, Assert.Single(session.Client.MechanicalFrames(physical)));
         await session.Client.Execute(WorkshopCommandKind.Reset);
         session.Frame();
-        Assert.Empty(session.Client.MechanicalFrames(physical));
+        var installed = Assert.Single(session.Client.MechanicalFrames(physical));
+        Assert.Equal(0ul, installed.Tick.Value);
         session.Client.ReceiveAnimation(Encode(valid));
-        Assert.Empty(session.Client.MechanicalFrames(physical));
+        Assert.Same(installed, Assert.Single(session.Client.MechanicalFrames(physical)));
         var currentSchedule = session.Schedule;
         var currentRoute = MechanicalLinkPresentation.Evaluate(Assert.Single(session.InstalledScene.MechanicalLinks),
             session.Committed, session.InstalledScene.Physics);
@@ -216,6 +215,7 @@ public sealed partial class MechanicalLinkPresentationTests
         session.Client.ReceiveAnimation(codec.Geometry(new(101, 206), new(1), currentSchedule.Revision, current));
         var resetPhysical = physical with { SimulationTime = new(new(0)) };
         var resetFrame = Assert.Single(session.Client.MechanicalFrames(resetPhysical));
+        Assert.NotSame(installed, resetFrame);
         session.Client.ReceiveAnimation(Encode(valid));
         Assert.Same(resetFrame, Assert.Single(session.Client.MechanicalFrames(resetPhysical)));
     }

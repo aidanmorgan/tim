@@ -26,24 +26,24 @@ The one current text of every engine story is in [epics.md, "Engine-first capabi
 | 9 | ENGINE-TICK-ALLOCATION | `engine-tick-allocation` | 5, 8, 8a | 0 (performance) | Backlog |
 | 10 | ENGINE-SOA-SIMD | `engine-soa-simd` | 9, 8b, 1a | 0 (performance) | Backlog |
 | 10a | ENGINE-STATE-DELTAS | `engine-state-deltas` | 1a | 0 directly; the delta channel of 11, 12, 28 (burn half) and 34 | Backlog |
-| 10b | ENGINE-LARGE-ISLAND | `engine-large-island` | 1a, 5, 10 | 0 (performance) | Backlog (owner decision 24af; placed 19 December 2026 as the last story of the engine programme) |
-| 11 | ENGINE-GAS-NETWORK | `engine-gas-network` (first slice `engine-gas-network-store-record`) | 1–10, 10b, 10a, 17, 21, 22 | 35 | Backlog |
-| 12 | ENGINE-LIQUID | `engine-liquid` | 11, 10a, 1–10, 10b, 14, 17, 19, 21 | 61 | Backlog |
-| 13 | ENGINE-THERMAL | `engine-thermal` | 11, 12, 1–10, 10b, 17, 19, 21 | 55 | Backlog |
-| 14 | ENGINE-JOINT-KINDS | `engine-joint-kinds` | 1–10, 10b | 39 | Backlog (carries the `Continuous` revolute position drive's wrap and its typed `WakeRequest` on a new command, from ENGINE-ISLANDS-SLEEP, ruling R1) |
+| 10b | ENGINE-LARGE-ISLAND | `engine-large-island` | 1a, 5, 10 | 0 (performance) | Backlog (owner decision 24af; the last of the performance stories, owner decision 24an) |
+| 11 | ENGINE-GAS-NETWORK | `engine-gas-network` (first slice `engine-gas-network-store-record`) | 1a, 2, 5, 7, 8, 10a, 17, 21, 22 | 35 | Backlog |
+| 12 | ENGINE-LIQUID | `engine-liquid` | 2, 5, 7, 8, 10a, 11, 14, 17, 19, 21 | 61 | Backlog |
+| 13 | ENGINE-THERMAL | `engine-thermal` | 2, 3, 5, 7, 11, 12, 17, 19, 21 | 55 | Backlog |
+| 14 | ENGINE-JOINT-KINDS | `engine-joint-kinds` | 1a, 5 | 39 | Backlog (carries the `Continuous` revolute position drive's wrap and its typed `WakeRequest` on a new command, from ENGINE-ISLANDS-SLEEP, ruling R1) |
 | 15 | ENGINE-MECHANICAL-LINKS | `engine-mechanical-link-kinds` | 22 | 4 | Backlog |
-| 16 | ENGINE-TENSILE-EXTENSIONS | `engine-tensile-extensions` | 1–10, 10b, 14, 22 (cutting clause) | 8, and 2 conditional on their probe | Backlog |
-| 17 | ENGINE-SIGNAL-NODES | `engine-signal-nodes` | 1–10, 10b | 70; and ENGINE-FRACTURE (order 27) | Backlog; its self-edge row's slice text is in `epics.md` ("Slice: self-edge row", under this story); the separate drafted contract was retired 23 November 2026 |
+| 16 | ENGINE-TENSILE-EXTENSIONS | `engine-tensile-extensions` | 1a, 2, 14, 22 (cutting clause) | 8, and 2 conditional on their probe | Backlog |
+| 17 | ENGINE-SIGNAL-NODES | `engine-signal-nodes` | 3, 8 (sub-slices A and B) | 70; and ENGINE-FRACTURE (order 27) | In review, all rows with the self-edge row ([contract](../../../../_bmad-output/implementation-artifacts/spec-engine-signal-nodes.md)) |
 | 18 | ENGINE-COMPLIANT-FRICTION | `engine-compliant-friction` | 2, 8 | 2 | Backlog |
-| 19 | ENGINE-PARAMETER-BOUND-FRAMES | `engine-parameter-bound-frames` | 1–10, 10b | 37 | Backlog |
-| 20 | ENGINE-PROFILE-COLLIDER | `engine-profile-collider` | 2, 10 | 1 (conditional) | Backlog |
-| 21 | ENGINE-RUN-LENGTH | `engine-run-length` | 1–10, 10b | 33 | Backlog |
+| 19 | ENGINE-PARAMETER-BOUND-FRAMES | `engine-parameter-bound-frames` | 8, 11 | 37 | Backlog |
+| 20 | ENGINE-PROFILE-COLLIDER | `engine-profile-collider` | 2 | 1 (conditional) | Backlog |
+| 21 | ENGINE-RUN-LENGTH | `engine-run-length` | 6 | 32 | In review, same contract as order 17 |
 | 22 | ENGINE-CONNECTION-MATERIALS | `engine-connection-materials` | 2, 8 | 22 | Backlog |
-| 23 | ENGINE-GOALS (five slices) | `engine-goal-evaluation`, `engine-goal-supplied-occurrence`, `engine-goal-progress-observation`, `engine-goal-ordered-events`, `engine-goal-count-window-hold` | 1–10, 10b (4 especially), S5, 21 | 12, and every multi-goal level | Backlog; first slice drafted (`spec-engine-goal-evaluation.md`, draft, lists all five; waits for the programme and S5) |
+| 23 | ENGINE-GOALS (five slices) | `engine-goal-evaluation`, `engine-goal-supplied-occurrence`, `engine-goal-progress-observation`, `engine-goal-ordered-events`, `engine-goal-count-window-hold` | 4, S5, 21 | 12, and every multi-goal level | Backlog; first slice drafted (`spec-engine-goal-evaluation.md`, draft, lists all five) |
 | 24 | ENGINE-OPTICAL | `engine-optical-propagation` | 2, 7, 13, 17 | 91 (including the radiation identities that share its solve) | Backlog |
 | 25 | ENGINE-RADIATION | `engine-radiation` | 24; 12 (liquid crossing); 19, 21 | 26 | Backlog |
 | 26 | ENGINE-FIELD-FORCE | `engine-field-force` | 2, 5, 7, 19 | 11 | Backlog (carries the region-entry wake: typed `WakeRequest`s to sleeping bodies a region reaches, from ENGINE-ISLANDS-SLEEP, ruling R3) |
-| 27 | ENGINE-FRACTURE | `engine-fracture` | 1–10, 10b, 3, 13, 14, 17, 19, 26 | 14 | Backlog; its [prototype gate](../../../design/constraints-drives-and-transmissions.md#fracture-prototype-gate) is its first step, a slice of its own under the sprint key `engine-fracture-gate`, run when ENGINE-FRACTURE is next in the current programme, under the normal slice loop (carries the static-support fracture wake: a fractured static support wakes the sleeping bodies resting on it through typed `WakeRequest`s, from ENGINE-ISLANDS-SLEEP's row S18) |
+| 27 | ENGINE-FRACTURE | `engine-fracture` | 1a, 3, 5, 7, 13, 14, 17, 19, 26 | 14 | Backlog; its [prototype gate](../../../design/constraints-drives-and-transmissions.md#fracture-prototype-gate) is its first step, a slice of its own under the sprint key `engine-fracture-gate`, run when ENGINE-FRACTURE is next in the current programme, under the normal slice loop (carries the static-support fracture wake: a fractured static support wakes the sleeping bodies resting on it through typed `WakeRequest`s, from ENGINE-ISLANDS-SLEEP's row S18) |
 | 28 | ENGINE-IGNITION-BLAST | `engine-ignition-blast` | 2, 3; burn half 13, 24, 10a | 9 | Backlog (carries the `ExternalImpulse` wake: typed `WakeRequest`s to the bodies a blast reaches, from ENGINE-ISLANDS-SLEEP, ruling R2) |
 | 29 | ENGINE-GRANULAR | `engine-granular` | 12, 2, 3 | 2 | Backlog |
 | 30 | Story 14.0 (ENGINE-ACOUSTIC) | `14-0-acoustic-propagation-occlusion-reception-engine` | 2, 3, 7, 17, 19 | 18 | Backlog |
@@ -54,7 +54,8 @@ The one current text of every engine story is in [epics.md, "Engine-first capabi
 | 35 | ENGINE-PARAMETER-COMBINATIONS (name proposed, not in 3a) | `engine-parameter-combinations` | 19 | 2 | Backlog |
 | 36 | ENGINE-TUNNEL-QUALIFICATION (name proposed, not in 3a) | `engine-tunnel-qualification` | 2 | 0 | Backlog |
 | 37 | ENGINE-ART-SOLIDITY (name proposed, not in 3a) | `engine-art-solidity` | 8 | all packages | Drafted contract, blocked (`spec-engine-art-solidity.md`) |
-| 38 | ENGINE-PARALLEL-ISLANDS (name proposed, not in 3a) | `engine-parallel-islands` | 8b, 10, 5, 10b | 0 | Conditional: only if order 10b's recorded multi-island after-figure (R1, and R2 while it topples) misses the REQ-04 tick target; then the first slice of row 3 of the delivery order |
+| 38 | ENGINE-PARALLEL-ISLANDS (name proposed, not in 3a) | `engine-parallel-islands` | 8b, 10, 5, 10b | 0 | Conditional: only if order 10b's recorded multi-island after-figure (R1, and R2 while it topples) misses the REQ-04 tick target; then the last slice of row 4 of the delivery order |
+| 39 | ENGINE-SPIN-REST (not in 3a) | `engine-spin-rest` | 8 (sub-slice C2) | 0 directly; every resting ball | Backlog (added 24 December 2026, coordinator ruling: scheduled after sub-slice C2) |
 
 **Execution position.** The [current programme](../../invest/vertical-delivery.md#current-programme--repairs-the-engine-programme-every-element-then-browsers) places every story, including the stories gas, liquid and thermal need first (its cluster 2) and each later story just before the first element that needs it (its cluster 3); a loop also starts a story only when every story in its *Depends on* is done.
 

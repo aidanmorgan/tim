@@ -2,7 +2,7 @@
 title: 'A solution build cannot delete the enum generator it has built'
 type: 'bugfix'
 created: '2026-12-24'
-status: 'in-review'
+status: 'published at 8be01611'
 baseline_revision: '9ac2ebc018d32d9b637481f632e1f743664e0233 (origin/main)'
 ---
 

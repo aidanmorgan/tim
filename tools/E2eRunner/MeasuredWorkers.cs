@@ -8,7 +8,7 @@ namespace CuriousContraptions.E2eRunner;
 internal sealed record MeasuredWorkers(int Workers, int LogicalCpus, long MemoryBytes, string ChromeVersion, string Date, string Evidence,
     double IdleLoad)
 {
-    /// <summary>The checked-in calibration result (null runs every suite serially). N = 2: at N = 4 a debt fault (cat-020) and a clock
+    /// <summary>The checked-in calibration result (null runs every suite serially). N = 2: at N = 4 a simulation too far behind (cat-020) and a clock
     /// recalibration (cat-048a) failed two files, and N = 6 and 8 failed too (evidence-9r-0a/calibration/calibration.md).</summary>
     public static readonly MeasuredWorkers? Current = new(Workers: 2, LogicalCpus: 16, MemoryBytes: 68719476736,
         ChromeVersion: "Google Chrome 155.0.8059.82", Date: "2026-10-19", Evidence: "_bmad-output/implementation-artifacts/evidence-9r-0a/calibration",

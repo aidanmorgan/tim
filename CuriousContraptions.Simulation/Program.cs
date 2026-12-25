@@ -175,6 +175,7 @@ public static partial class Program
         public RuntimeSessionId Session => Peer.Session;
         public WorkshopSchedule? Schedule => _schedule;
         public ClockGeneration Generation => Peer.Generation;
+        public LostTime Lost => ScheduleInstallation.Lost;
         public bool InstallationPending => ScheduleInstallation.Pending;
         public bool ReadsIdle => Reads.Idle;
         public IWorkshopCaptureClock Clock { get; } = new CaptureClock();
@@ -237,6 +238,7 @@ public static partial class Program
     private static IWorkshopTurnRegistry Turns => _turns ?? throw new InvalidOperationException("Worker turns are not installed.");
 
     [JSImport("scheduleTurn", "workshopGpu")] private static partial void ScheduleTurn(int turn, int waitMilliseconds);
+    [JSImport("beat", "workshopGpu")] private static partial void Beat();
 
     /// <summary>Ends this scheduler turn: a wait of 0 resumes on the next macrotask with no timer clamp; a positive wait
     /// resumes on the ordinary timer.</summary>
@@ -253,22 +255,13 @@ public static partial class Program
     /// <summary>The worker's side of the run loop (WorkshopTickLoop owns the scheduling and its per-turn bound).</summary>
     private sealed class RunLoopHost(ulong owner) : ITickLoopHost
     {
-        private static WorkshopSchedule Schedule => _schedule ?? throw new InvalidOperationException("Missing physical schedule.");
         public bool Owns => owner == RunTick.Owner && Simulation.Phase == WorkshopSimulationPhase.Running;
         public bool Blocked => Simulation.HasPendingGpuOperation || ScheduleInstallation.Pending || Executor.Pending is not null;
-        // Only physical debt stops a run: withheld read receipts never do (ENGINE-ONE-WAY-INSTALL D3).
-        public bool DebtExceeded => Core.Scheduling.ExceedsPhysicalDebt(Schedule, Simulation.Committed.Tick, MasterNow());
-        public bool AtRunLimit => Simulation.Committed.Tick.Value == Simulation.Profile.RunTickLimit;
-        public bool CaughtUp => Simulation.Committed.Tick.Value >= Core.Scheduling.DueTick(Schedule.World, Schedule.Settings, MasterNow()).Value;
-
-        public ValueTask StopForDebt()
-        {
-            Diagnostics.Capture(() => new WorkshopDebtDiagnostic(Simulation.Committed.Tick));
-            Simulation.StopSimulation(WorkshopRejection.Capacity);
-            Trace.FinishCapture(TraceEnd.Fault);
-            EmitRead(new(WorkshopCommandOutcome.Faulted, Simulation.Fault));
-            return ValueTask.CompletedTask;
-        }
+        public void DropLateTime() => ScheduleInstallation.DropLateTime(Simulation.Committed.Tick);
+        public bool AtRunLimit => Simulation.Committed.Tick.Value == Simulation.Scene.Settings.RunTickLimit;
+        public bool CaughtUp => ScheduleInstallation.CaughtUp(Simulation.Committed.Tick);
+        public MonotonicNanoseconds Now => Core.Clocks.FromMilliseconds(NativeMilliseconds());
+        public void Beat() => Program.Beat();
 
         public ValueTask CompleteRun() => Publisher.CompleteRun(CommitInstallation, PublishRead);
 
@@ -306,8 +299,6 @@ public static partial class Program
     private static void PublishRead(WorkshopPhysicalPublication publication)
     {
         Reads.Publish(publication.Response.Publication);
-        // Preserve transfers before the browser coalesces ordinary reads.
-        Diagnostics.RetainTransfer(publication.Response);
         _ = Device.DrainEvents();
         Publish(publication.Read, publication.Identity, publication.Pose, Trace.CanFlush(Simulation.Phase), publication.Committed);
     }

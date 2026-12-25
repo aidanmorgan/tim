@@ -606,8 +606,9 @@ public static partial class WorkshopPhysicsCompiler
         private void CompileContactLoads()
         {
             foreach (var owner in construction.Instances.OfType<WorkshopGenericInstance>())
-                foreach (var load in DeclaredPhysics.Of(owner.PartId).Signal?.Nodes.OfType<SignalContactLoadDescriptor>() ?? [])
-                    contactLoads.Add(ContactLoadSensorFor(bundle, owner, load, identities));
+                foreach (var threshold in DeclaredPhysics.Of(owner.PartId).Signal?.Nodes.OfType<SignalThresholdDescriptor>() ?? [])
+                    if (threshold.Observation is ContactLoadObservation load)
+                        contactLoads.Add(ContactLoadSensorFor(bundle, owner, threshold, load, identities));
         }
 
         private (List<TensileSpanDeclaration> Tensile, List<RopeGuideDeclaration> Guides, List<MechanicalTransmissionDeclaration> Transmissions) CompileConnections()
@@ -717,19 +718,21 @@ public static partial class WorkshopPhysicsCompiler
             new(work.Threshold), work.CooldownPhysicalSteps);
     }
 
-    /// <summary>The contact-load row a declared sensor compiles to on its owner's frame: the face is the owner's baked collider
+    /// <summary>The contact-load row a declared observation compiles to on its owner's frame: the face is the owner's baked collider
     /// <c>RegionCollider</c> (resolved through the owner's compiled collider identities); the x–z footprint is that box's
-    /// f32 half-extents about its offset, widened by the contact distance in x and the depth margin in z; the minimum is the owner's
-    /// declared parameter.</summary>
+    /// f32 half-extents about its offset, widened by the contact distance in x and the depth margin in z; the minimum is the on level of
+    /// the threshold that observes it.</summary>
     public static ContactLoadSensorDeclaration ContactLoadSensorFor(IBundleServices bundle, WorkshopGenericInstance owner,
-        CuriousContraptions.Abstractions.Signal.SignalContactLoadDescriptor load, CompiledIdentityMap identities)
+        CuriousContraptions.Abstractions.Signal.SignalThresholdDescriptor threshold,
+        CuriousContraptions.Abstractions.Signal.ContactLoadObservation load, CompiledIdentityMap identities)
     {
-        var face = bundle.Colliders(DeclaredPhysics.Of(owner.PartId), owner.Parameters.ToBundleValues())[load.RegionCollider];
+        var parameters = owner.Parameters.ToBundleValues();
+        var face = bundle.Colliders(DeclaredPhysics.Of(owner.PartId), parameters)[load.RegionCollider];
         var (centre, half) = (face.Offset, face.HalfExtents);
-        return new(identities[owner.Id].Signals[load.Id].ContactLoad, identities.Body(owner.Id, load.Frame), identities[owner.Id].Colliders[load.RegionCollider],
+        return new(identities[owner.Id].Signals[threshold.Id].ContactLoad, identities.Body(owner.Id, load.Frame), identities[owner.Id].Colliders[load.RegionCollider],
             centre.X - half.X - load.ContactDistance, centre.X + half.X + load.ContactDistance,
             centre.Z - half.Z - load.DepthMargin, centre.Z + half.Z + load.DepthMargin,
-            load.LocalNormal, load.MinimumAlignment, load.ContactDistance, owner.Parameters[load.MinimumMassParameter],
+            load.LocalNormal, load.MinimumAlignment, load.ContactDistance, threshold.On.Evaluate(parameters),
             [.. load.SupportingColliders.Select(index => identities[owner.Id].Colliders[index])]);
     }
 

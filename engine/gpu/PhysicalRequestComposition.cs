@@ -3,7 +3,8 @@ using System.Collections.Generic;
 
 namespace CuriousContraptions.Gpu;
 
-/// <summary>Consumes only committed occurrence sinks, once, at the next physical boundary.</summary>
+/// <summary>The physical requests of one tick: those the last tick latched and those the tick's scheduled stage latched, one per target,
+/// earliest first. The physical stage then clears them, so each is taken once.</summary>
 public static class PhysicalRequestComposition
 {
     public static PhysicalRequestInput[] Compose(IActivationProgram network, PhysicsActivationRead committed)
@@ -29,7 +30,7 @@ public static class PhysicalRequestComposition
         return ordered;
     }
 
-    /// <summary>Occurrence time, emitter, cause body and collider, then the target's kind, retention and actuator: a total order, since
+    /// <summary>Occurrence time, emitter, cause body and collider, then the target's kind and identity: a total order, since
     /// each target holds one request. A comparison, not a LINQ ordering: <c>ThenBy</c> dispatches a generic virtual method, whose
     /// runtime cache a full collection discards (ENGINE-SUPPLY-DEMAND run log E12).</summary>
     private static int RequestOrder(PhysicalRequestInput a, PhysicalRequestInput b)
@@ -40,7 +41,8 @@ public static class PhysicalRequestComposition
         if (order == 0) order = a.Occurrence.Cause.Collider.Value.CompareTo(b.Occurrence.Cause.Collider.Value);
         if (order == 0) order = Comparer<PhysicalRequestTargetKind>.Default.Compare(a.Target.Kind, b.Target.Kind);
         if (order == 0) order = a.Target.Retention.Value.CompareTo(b.Target.Retention.Value);
-        return order != 0 ? order : a.Target.Actuator.Value.CompareTo(b.Target.Actuator.Value);
+        if (order == 0) order = a.Target.Actuator.Value.CompareTo(b.Target.Actuator.Value);
+        return order != 0 ? order : a.Target.GasStore.Value.CompareTo(b.Target.GasStore.Value);
     }
 
     private static bool AnyLatchedRequest(IActivationProgram network, PhysicsActivationRead committed)

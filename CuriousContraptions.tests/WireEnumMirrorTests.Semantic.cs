@@ -38,14 +38,11 @@ public sealed partial class WireEnumMirrorTests
         // Mirrored: the refusal set as the "refusal" property of the JavaScript object the observation port returns.
         ("CuriousContraptions.Gpu.BrowserWorkshopObservation.Result(CuriousContraptions.Gpu.WorkshopObservationRefusal)",
             "CuriousContraptions.Gpu.WorkshopObservationRefusal", 1),
-        // Mirrored: the presentation diagnostic's "quality" property on the observation's JavaScript object.
-        ("CuriousContraptions.Gpu.WorkshopObservationProjection.ProjectDiagnostic<T>(ref T, CuriousContraptions.Gpu.WorkshopPresentationDiagnostic)",
-            "CuriousContraptions.Gpu.PresentationQuality", 1),
         // Mirrored: the clock sample diagnostic's "outcome" property on the observation's JavaScript object.
         ("CuriousContraptions.Gpu.WorkshopObservationProjection.ProjectDiagnostic<T>(ref T, CuriousContraptions.Gpu.WorkshopClockSampleDiagnostic)",
             "CuriousContraptions.Gpu.ClockProbeOutcome", 1),
         // Mirrored: the diagnostic's "category" property on the observation's JavaScript object.
-        ("CuriousContraptions.Gpu.WorkshopObservationProjection.Diagnostic<T>(CuriousContraptions.Gpu.IPresentationServices, CuriousContraptions.Gpu.WorkshopDiagnostic, CuriousContraptions.Gpu.WorkshopAuthoredScene?)",
+        ("CuriousContraptions.Gpu.WorkshopObservationProjection.Diagnostic<T>(CuriousContraptions.Gpu.WorkshopDiagnostic, CuriousContraptions.Gpu.WorkshopAuthoredScene?)",
             "CuriousContraptions.Gpu.WorkshopDiagnosticCategory", 1),
         // World ABI: the prismatic row geometry fills a joint's rows in the world ABI's impulse-slot order.
         ("CuriousContraptions.Gpu.PrismaticRows.Prepare(CuriousContraptions.Gpu.ConstraintBodyFrame, CuriousContraptions.Gpu.ConstraintBodyFrame, CuriousContraptions.Gpu.ConstraintFrame, CuriousContraptions.Gpu.ConstraintFrame, float, float, System.Span<CuriousContraptions.Gpu.PrismaticRow>)",
@@ -350,7 +347,7 @@ public sealed partial class WireEnumMirrorTests
     [InlineData("engine/gpu/Reader.cs", "class Probe { public readonly record struct Copy(OrientationSensorPhase Phase); }",
         "binds CuriousContraptions.Gpu.OrientationSensorPhase")]
     [InlineData("CuriousContraptions.Simulation/Reader.cs", "class Probe { object M(System.ReadOnlySpan<byte> d) { var r = PhysicsGpuAbi.ReadOrientationSensor(d, 0); return r.Phase; } }", "")]
-    [InlineData("engine/gpu/ActivationNetwork.cs", "class Probe { object M() => OrientationSensorPhase.Armed; }", "")]
+    [InlineData("engine/gpu/ActivationSources.cs", "class Probe { object M() =>OrientationSensorPhase.Armed; }", "")]
     [InlineData("engine/gpu/Reader.cs", "class Probe { // OrientationSensorPhase PhysicsGpuAbi.ReadOrientationSensor\n string S = \"OrientationSensorPhase\"; }", "")]
     public void AWorldAbiInternalSetOrWorldReadOutsideTheSimulationWorkerIsALeak(string path, string source, string expected)
     {

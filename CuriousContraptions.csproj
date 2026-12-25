@@ -49,13 +49,17 @@
         <Compile Include="engine/IResizablePart.cs" />
         <Compile Include="ui/Workshop.cs" />
         <Compile Include="ui/PlaceSearch.cs" />
+        <Compile Include="ui/SwipeList.cs" />
         <Compile Include="ui/WorkshopUiFailure.cs" />
         <Compile Include="ui/WorkshopGpu.cs" />
+        <Compile Include="ui/WorkshopRunCommands.cs" />
+        <Compile Include="ui/RunWishes.cs" />
         <Compile Include="ui/WorkshopConnections.cs" />
         <Compile Include="ui/WorkshopConfiguration.cs" />
         <Compile Include="ui/WorkshopAtmosphere.cs" />
         <Compile Include="ui/WorkshopPuzzle.cs" />
         <Compile Include="ui/WorkshopGuidance.cs" />
+        <Compile Include="ui/WorkshopSpeedWatch.cs" />
         <Compile Include="ui/WorkshopAnimation.cs" />
         <Compile Include="ui/WorkshopIcons.cs" />
         <Compile Include="ui/RotationGizmo.cs" />

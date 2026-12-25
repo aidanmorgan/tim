@@ -29,7 +29,7 @@ public sealed class RetentionRequestTests
         Assert.Equal(PhysicalRequestTarget.ForActuator(new(11)), requests[2].Target);
         Assert.All(requests, request => Assert.Equal(new ActivationNodeId(1), request.Occurrence.Emitter));
         Assert.All(requests, request => Assert.Equal(new ActivationTime(2, 0f), request.Occurrence.Time));
-        var consumed = network.ConsumeScheduled(network.AdvanceScheduled(initial, new(2), scene), [], new(2), [], [], default, [], []);
+        var consumed = network.ConsumeScheduled(network.AdvanceScheduled(initial, new(2), scene), [], new(2), [], [], default, []);
         Assert.Empty(PhysicalRequestComposition.Compose(network, consumed.Activations));
         Assert.Equal(3, PhysicalRequestComposition.Compose(network, initial.Activations).Length);
         Assert.Equal(ActivationPhase.Latched, consumed.Activations[0].Phase);
@@ -117,7 +117,7 @@ public sealed class RetentionRequestTests
             [Routed(source.Id, request.Id)]));
         Assert.Throws<ArgumentException>(() => new ActivationNetwork([source, request with
         {
-            RequestTarget = new(PhysicalRequestTargetKind.FiniteWorkActuator, new(11), new(11))
+            RequestTarget = new(PhysicalRequestTargetKind.FiniteWorkActuator, new(11), new(11), default)
         }], [Routed(source.Id, request.Id)]));
         // A request is a sink: it emits nothing onward, to a timer or to an indicator.
         Assert.Throws<ArgumentException>(() => new ActivationNetwork([source, timer, request],
@@ -165,7 +165,7 @@ public sealed class RetentionRequestTests
         var first = ActivationTestTicks.Advance(network, scene, new(network.Clear(), network.ClearTimers(), network.ClearMemory()), [trigger], new(0), []);
         var scheduled = network.AdvanceScheduled(first, new(12), scene);
         Assert.Empty(PhysicalRequestComposition.Compose(network, scheduled.State.Activations));
-        var committed = network.ConsumeScheduled(scheduled, [], new(12), [], [], default, [], []);
+        var committed = network.ConsumeScheduled(scheduled, [], new(12), [], [], default, []);
         var request = Assert.Single(PhysicalRequestComposition.Compose(network, committed.Activations));
         Assert.Equal(new ActivationNodeId(2), request.Occurrence.Emitter);
         Assert.Equal(new ActivationTime(48, 0f), request.Occurrence.Time);

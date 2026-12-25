@@ -9,8 +9,15 @@ import { CommittedReadAdmission } from '../../tools/e2e/.enums/mirrored.js';
 import { EventRingCursor, eventDelivery } from '../event-ring-cursor.js';
 import { CommittedReadSlotReader } from '../committed-read-slot.js';
 
-await admitNativeClock();
-const runtime = await dotnet.create();
+// A rejected module evaluation raises no error event on the page, so a runtime that cannot load reports itself.
+function loadFailed(error: unknown): never {
+    self.postMessage({ failure: true, detail: 'The animation could not load. ' + String(error) });
+    self.close();
+    throw error;
+}
+await admitNativeClock().catch(loadFailed);
+// The loading screen shows how many files have arrived; the runtime finds its files as it loads, so there is no true total.
+const runtime = await dotnet.withModuleConfig({ onDownloadResourceProgress: loaded => self.postMessage({ filesLoaded: loaded }) }).create().catch(loadFailed);
 interface AnimationHost {
     Reply(bytes: Uint8Array, now: number): void;
     Bootstrap(bytes: Uint8Array): void;
@@ -79,10 +86,10 @@ runtime.setModuleImports<AnimationImports>('workshopAnimation', {
     observation(bytes) { const observation = new Uint8Array(bytes); self.postMessage({ observation }, [observation.buffer]); },
     now: nativeNow,
     probe(bytes) {
-        // The Simulation-owned clock master answers through the clock ring; the reply is received when the wait resolves.
-        requestReply(requireClock(), WorkshopRuntimeRole.Animation, new Uint8Array(bytes)).then(reply => {
+        // The Simulation-owned clock master answers through the clock ring; the reply is received when its answer is seen.
+        requestReply(requireClock(), WorkshopRuntimeRole.Animation, new Uint8Array(bytes), nativeNow).then(reply => {
             if (!reply || disposed) return;
-            try { host.Reply(reply, nativeNow()); } catch (error) { fail(error); }
+            try { host.Reply(reply.bytes, reply.received); } catch (error) { fail(error); }
         }, error => { if (!disposed) fail(error); });
     },
     output(bytes) {
@@ -102,7 +109,7 @@ runtime.setModuleImports<AnimationImports>('workshopAnimation', {
         if (!qualified) { qualified = true; self.postMessage({ qualified: true }); }
     }
 });
-const exports = await runtime.getAssemblyExports<AnimationExports>(runtime.getConfig().mainAssemblyName);
+const exports = await runtime.getAssemblyExports<AnimationExports>(runtime.getConfig().mainAssemblyName).catch(loadFailed);
 host = exports.CuriousContraptions.Animation.Worker.Program;
 self.onmessage = event => {
     if (disposed) { closeUnownedPorts(event.ports); return; }

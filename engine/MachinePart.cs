@@ -833,7 +833,7 @@ public sealed class WorkshopPhysicalPresentation
         return inverse;
     }
 
-    public uint Apply(IReadOnlyList<MachinePart> parts, Transform3D worldTransform, PresentedBodySet poses)
+    public void Apply(IReadOnlyList<MachinePart> parts, Transform3D worldTransform, PresentedBodySet poses)
     {
         GrowTargets(poses.Count);
         try
@@ -847,9 +847,8 @@ public sealed class WorkshopPhysicalPresentation
                 _frames.Add(target, LocalPose(target, desired, _frames));
             }
             for (var i = 0; i < parts.Count; i++) parts[i].StagePhysicalSpans(_frames);
-            var writes = PublishPoses(poses.Count);
+            for (var i = 0; i < poses.Count; i++) _targets[i].Transform = _frames[_targets[i]];
             for (var i = 0; i < parts.Count; i++) parts[i].PublishPhysicalSpans();
-            return writes;
         }
         finally
         {
@@ -878,18 +877,5 @@ public sealed class WorkshopPhysicalPresentation
             owned = target;
         }
         return owned ?? throw new ArgumentException("Presented body has no owned visual binding.");
-    }
-
-    private uint PublishPoses(int count)
-    {
-        uint writes = 0;
-        for (var index = 0; index < count; index++)
-        {
-            var target = _targets[index];
-            var pose = _frames[target];
-            if (target.Position != pose.Origin) writes++;
-            target.Transform = pose;
-        }
-        return writes;
     }
 }

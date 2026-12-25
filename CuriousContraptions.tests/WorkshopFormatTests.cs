@@ -47,6 +47,8 @@ public sealed class WorkshopFormatTests
             ["engine/gpu/BrowserWorkshopObservation.cs"] = ["Versioning"],
             ["engine/gpu/BrowserWorkshopStartup.cs"] = ["Versioning"],
             ["CuriousContraptions.web/wwwroot/native-clock.ts"] = ["fullVersionList", "version"],
+            // The sentence that tells the player a new version of the game has been published.
+            ["CuriousContraptions.web/wwwroot/workshop-bootstrap.ts"] = ["version"],
             // A handle's slot generation, so a stale handle cannot address a reused slot.
             ["engine/presentation/AnimationBatch.cs"] = ["Version", "version", "_versions"],
             ["CuriousContraptions.Abstractions/AnimationDefinitions.cs"] = ["Version"],
@@ -146,7 +148,7 @@ public sealed class WorkshopFormatTests
         WorkshopCadenceWire.Write(WorkshopCadenceSettings.Default(), settings);
         Assert.Equal(WorkshopCadenceSettings.Default(), WorkshopCadenceWire.Read(settings)); // control
         Assert.Equal((uint)WorkshopCadenceSettings.Default().Simulation, BinaryPrimitives.ReadUInt32LittleEndian(settings));
-        settings[24] = 1;
+        settings[28] = 1;
         Assert.Throws<ArgumentException>(() => WorkshopCadenceWire.Read(settings));
     }
 }

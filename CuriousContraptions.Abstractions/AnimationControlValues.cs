@@ -14,4 +14,4 @@ public readonly record struct WorkshopAnimationControl(AnimationTargetId Target,
 public readonly record struct WorkshopAnimationSample(AnimationTargetId Target, SimulationEpoch World,
     ulong Generation, PulseOrdinal Pulse, MasterTimeNanoseconds AppliedAt, float Value, uint EventOrdinal, float EventPhase, AnimationProperty Property);
 
-public enum AnimationDeferralCause : uint { Preparation = 1, Recalibrating = 2 }
+public enum AnimationDeferralCause : uint { Preparation = 1 }

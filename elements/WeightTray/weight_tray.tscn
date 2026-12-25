@@ -1,0 +1,186 @@
+[gd_scene load_steps=20 format=3]
+
+[sub_resource type="StandardMaterial3D" id="Navy"]
+albedo_color = Color(0.161, 0.224, 0.329, 1)
+roughness = 0.48
+
+[sub_resource type="StandardMaterial3D" id="Cream"]
+albedo_color = Color(1, 0.973, 0.914, 1)
+roughness = 0.48
+
+[sub_resource type="StandardMaterial3D" id="Ochre"]
+albedo_color = Color(0.851, 0.62, 0.196, 1)
+roughness = 0.48
+
+[sub_resource type="StandardMaterial3D" id="Slate"]
+albedo_color = Color(0.3333, 0.3961, 0.451, 1)
+roughness = 0.48
+
+[sub_resource type="BoxMesh" id="Mesh_Pedestal"]
+material = SubResource("Navy")
+size = Vector3(1, 0.2, 1)
+
+[sub_resource type="BoxMesh" id="Mesh_Pan"]
+material = SubResource("Cream")
+size = Vector3(1.4, 0.1, 1.4)
+
+[sub_resource type="BoxMesh" id="Mesh_RimSide"]
+material = SubResource("Ochre")
+size = Vector3(0.08, 0.2, 1.56)
+
+[sub_resource type="BoxMesh" id="Mesh_RimEnd"]
+material = SubResource("Ochre")
+size = Vector3(1.4, 0.2, 0.08)
+
+[sub_resource type="SphereMesh" id="Mesh_Socket"]
+material = SubResource("Ochre")
+radius = 0.075
+height = 0.15
+
+[sub_resource type="QuadMesh" id="Mesh_Gauge"]
+material = SubResource("Slate")
+size = Vector2(0.6, 0.08)
+
+[sub_resource type="QuadMesh" id="Mark_Beam"]
+material = SubResource("Navy")
+size = Vector2(0.44, 0.03)
+
+[sub_resource type="QuadMesh" id="Mark_Post"]
+material = SubResource("Navy")
+size = Vector2(0.03, 0.24)
+
+[sub_resource type="QuadMesh" id="Mark_Pan"]
+material = SubResource("Navy")
+size = Vector2(0.14, 0.05)
+
+[sub_resource type="BoxShape3D" id="Shape_Pedestal"]
+size = Vector3(1, 0.2, 1)
+
+[sub_resource type="BoxShape3D" id="Shape_Pan"]
+size = Vector3(1.4, 0.1, 1.4)
+
+[sub_resource type="BoxShape3D" id="Shape_RimSide"]
+size = Vector3(0.08, 0.2, 1.56)
+
+[sub_resource type="BoxShape3D" id="Shape_RimEnd"]
+size = Vector3(1.4, 0.2, 0.08)
+
+[sub_resource type="SphereShape3D" id="Shape_Socket"]
+radius = 0.075
+
+[node name="weight_tray" type="Node3D"]
+
+[node name="Visual" type="Node3D" parent="."]
+
+[node name="Pedestal" type="MeshInstance3D" parent="Visual"]
+position = Vector3(0, -0.12, 0)
+mesh = SubResource("Mesh_Pedestal")
+
+[node name="Pan" type="MeshInstance3D" parent="Visual"]
+position = Vector3(0, 0.03, 0)
+mesh = SubResource("Mesh_Pan")
+
+[node name="Rim_0" type="MeshInstance3D" parent="Visual"]
+position = Vector3(-0.74, 0.08, 0)
+mesh = SubResource("Mesh_RimSide")
+
+[node name="Rim_1" type="MeshInstance3D" parent="Visual"]
+position = Vector3(0.74, 0.08, 0)
+mesh = SubResource("Mesh_RimSide")
+
+[node name="Rim_2" type="MeshInstance3D" parent="Visual"]
+position = Vector3(0, 0.08, -0.74)
+mesh = SubResource("Mesh_RimEnd")
+
+[node name="Rim_3" type="MeshInstance3D" parent="Visual"]
+position = Vector3(0, 0.08, 0.74)
+mesh = SubResource("Mesh_RimEnd")
+
+[node name="Socket_PowerIn" type="MeshInstance3D" parent="Visual"]
+position = Vector3(-0.575, -0.12, 0)
+mesh = SubResource("Mesh_Socket")
+
+[node name="Socket_Supply" type="MeshInstance3D" parent="Visual"]
+position = Vector3(0.575, -0.12, 0)
+mesh = SubResource("Mesh_Socket")
+
+[node name="Socket_ActivationOut" type="MeshInstance3D" parent="Visual"]
+position = Vector3(0, -0.12, 0.575)
+mesh = SubResource("Mesh_Socket")
+
+[node name="Gauge" type="MeshInstance3D" parent="Visual"]
+position = Vector3(0, 0.08, 0.7803)
+material_override = SubResource("Slate")
+mesh = SubResource("Mesh_Gauge")
+
+[node name="ScaleMark" type="Node3D" parent="Visual"]
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.0803, 0)
+
+[node name="Beam" type="MeshInstance3D" parent="Visual/ScaleMark"]
+position = Vector3(0, 0.135, 0)
+mesh = SubResource("Mark_Beam")
+
+[node name="Post" type="MeshInstance3D" parent="Visual/ScaleMark"]
+mesh = SubResource("Mark_Post")
+
+[node name="PanLeft" type="MeshInstance3D" parent="Visual/ScaleMark"]
+position = Vector3(-0.2, 0.06, 0)
+mesh = SubResource("Mark_Pan")
+
+[node name="PanRight" type="MeshInstance3D" parent="Visual/ScaleMark"]
+position = Vector3(0.2, 0.06, 0)
+mesh = SubResource("Mark_Pan")
+
+[node name="Loc_Port_PowerIn" type="Node3D" parent="."]
+position = Vector3(-0.575, -0.12, 0)
+
+[node name="Loc_Port_Supply" type="Node3D" parent="."]
+position = Vector3(0.575, -0.12, 0)
+
+[node name="Loc_Port_ActivationOut" type="Node3D" parent="."]
+position = Vector3(0, -0.12, 0.575)
+
+[node name="col_pedestal" type="CollisionShape3D" parent="."]
+position = Vector3(0, -0.12, 0)
+visible = false
+shape = SubResource("Shape_Pedestal")
+
+[node name="col_pan" type="CollisionShape3D" parent="."]
+position = Vector3(0, 0.03, 0)
+visible = false
+shape = SubResource("Shape_Pan")
+
+[node name="col_rim_0" type="CollisionShape3D" parent="."]
+position = Vector3(-0.74, 0.08, 0)
+visible = false
+shape = SubResource("Shape_RimSide")
+
+[node name="col_rim_1" type="CollisionShape3D" parent="."]
+position = Vector3(0.74, 0.08, 0)
+visible = false
+shape = SubResource("Shape_RimSide")
+
+[node name="col_rim_2" type="CollisionShape3D" parent="."]
+position = Vector3(0, 0.08, -0.74)
+visible = false
+shape = SubResource("Shape_RimEnd")
+
+[node name="col_rim_3" type="CollisionShape3D" parent="."]
+position = Vector3(0, 0.08, 0.74)
+visible = false
+shape = SubResource("Shape_RimEnd")
+
+[node name="col_power_in" type="CollisionShape3D" parent="."]
+position = Vector3(-0.575, -0.12, 0)
+visible = false
+shape = SubResource("Shape_Socket")
+
+[node name="col_supply" type="CollisionShape3D" parent="."]
+position = Vector3(0.575, -0.12, 0)
+visible = false
+shape = SubResource("Shape_Socket")
+
+[node name="col_activation_out" type="CollisionShape3D" parent="."]
+position = Vector3(0, -0.12, 0.575)
+visible = false
+shape = SubResource("Shape_Socket")

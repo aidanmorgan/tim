@@ -49,8 +49,6 @@ public static partial class Program
 
     [JSImport("observation", "workshopAnimation")]
     private static partial void PublishObservation(byte[] bytes);
-    private static void PublishDiagnostic(WorkshopDiagnostic record) =>
-        Diagnostics.Publish(record, Peer.Session, WorkshopRuntimeRole.Animation, PublishObservation);
     [JSExport]
     public static void ReportObservationFailure(string detail) =>
         Diagnostics.Fault(FaultSite.TraceFlush, new InvalidOperationException(detail));
@@ -62,7 +60,10 @@ public static partial class Program
     [JSImport("qualified", "workshopAnimation")] private static partial void Qualified();
 
     [JSExport]
-    public static void Bootstrap(byte[] bytes)
+    public static void Bootstrap(byte[] bytes) => Start(bytes, PublishObservation);
+
+    /// <summary>Starts the worker for the master that <paramref name="bytes"/> names; its diagnostics go to <paramref name="observe"/>.</summary>
+    public static void Start(byte[] bytes, Action<byte[]> observe)
     {
         if (_peer is not null) throw new InvalidOperationException("Animation master cannot be replaced.");
         var core = RuntimeProviders.Core();
@@ -70,7 +71,8 @@ public static partial class Program
         var peer = core.Codecs.Clocks.DecodePeer(bytes);
         if (peer.RequesterRole != WorkshopRuntimeRole.Animation || peer.RequesterGeneration.Value != 1)
             throw new ArgumentException("Wrong Animation bootstrap role.");
-        var diagnostics = core.CreateDiagnostics(PublishDiagnostic);
+        IWorkshopDiagnostics diagnostics = null!;
+        diagnostics = core.CreateDiagnostics(record => diagnostics.Publish(record, peer.Session, WorkshopRuntimeRole.Animation, observe));
         var controls = core.CreateAnimationTracks(animation);
         var deferred = core.CreateAnimationDeferral(diagnostics);
         var output = new byte[core.Codecs.Animation.OutputBytes];
@@ -96,16 +98,16 @@ public static partial class Program
     {
         var now = CaptureNativeTime();
         if (CreateClockProbe(now) is { } probe) SendProbe(probe);
-        // A deferred control is applied once master time is available again, and that turn ends there (AnimationControlDeferral).
-        var interval = default(ClockInterval);
-        var masterTime = _schedule is not null && _prepared is null && Clock.TryMasterNow(now, out interval);
-        switch (Deferred.Turn(_schedule is not null, _prepared is not null, masterTime))
-        {
-            case AnimationServiceTurn.Wait: return;
-            case AnimationServiceTurn.ApplyDeferred: DrainControl(); return;
-        }
-        var schedule = _schedule!.Value;
-        var due = Core.Scheduling.Due(schedule.Settings.AnimationRate, new(checked((long)interval.Lower)));
+        Evaluate(now, SendOutput);
+    }
+
+    /// <summary>Evaluates and sends every channel at the pulse that is due at <paramref name="now"/>. It needs an installation, but no
+    /// answer of the master clock: a worker too slow for the clock's own exchanges animates on.</summary>
+    public static void Evaluate(MonotonicNanoseconds now, Action<byte[]> send)
+    {
+        if (_schedule is not { } schedule || _prepared is not null) return;
+        var reached = Clock.Reached(now);
+        var due = Core.Scheduling.Due(schedule.Settings.AnimationRate, reached);
         if (due.Value < schedule.FirstAnimation.Value || due.Value <= _lastOrdinal) return;
         // Coalesce cosmetic evaluation opportunities, never create a Task for an individual pulse.
         var presentationTime = PhysicalTime.FromRatio((UInt128)due.Value * schedule.Settings.AnimationRate.Denominator,
@@ -115,16 +117,16 @@ public static partial class Program
         _appliedMoment = new(Math.Max(_appliedMoment.Value, _lastApplied.Value));
         for (var i = 0; i < Controls.Capacity; i++)
             if (Controls.TryRead(i, out var control, out var value))
-                Emit(AnimationOutputKind.Sample, due.Value, control, value);
+                send(Encode(AnimationOutputKind.Sample, due.Value, control, value));
         if (_declared is { } declared)
             foreach (var sample in declared.Advance(schedule, presentationTime))
-                Emit(AnimationOutputKind.Sample, due.Value,
+                send(Encode(AnimationOutputKind.Sample, due.Value,
                     new(sample.Target, schedule.World.WorldGeneration, 1, schedule.World.Epoch.Value,
                         AnimationControlKind.Endpoint, true, 0, 0, .01f, AnimationCurve.Linear, Property: sample.Value.Property),
-                    BitConverter.UInt32BitsToSingle(sample.Value.CanonicalBits));
+                    BitConverter.UInt32BitsToSingle(sample.Value.CanonicalBits)));
         if (_declared is { } geometryOwner)
-            foreach (var sample in geometryOwner.MechanicalSamples(schedule, due, new(checked((long)interval.Lower))))
-                SendOutput(Core.Codecs.Animation.Geometry(Peer.Session, Peer.Generation, schedule.Revision, sample));
+            foreach (var sample in geometryOwner.MechanicalSamples(schedule, due, reached))
+                send(Core.Codecs.Animation.Geometry(Peer.Session, Peer.Generation, schedule.Revision, sample));
         _lastOrdinal = due.Value;
     }
 
@@ -145,16 +147,16 @@ public static partial class Program
         switch (header.Kind)
         {
             case ScheduleControlKind.Prepare:
-                PrepareSchedule(data, header, received); return;
+                PrepareSchedule(data, header); return;
             case ScheduleControlKind.Commit:
-                CommitSchedule(bytes, header); return;
+                CommitSchedule(bytes, header, received); return;
             case ScheduleControlKind.Abort:
                 AbortSchedule(header, received); return;
             default: throw new ArgumentException("Unsupported Animation schedule control.");
         }
     }
 
-    private static void PrepareSchedule(ReadOnlySpan<byte> data, ScheduleControlHeader header, MonotonicNanoseconds received)
+    private static void PrepareSchedule(ReadOnlySpan<byte> data, ScheduleControlHeader header)
     {
         if (_prepared is not null) throw new InvalidOperationException("Animation installation already prepared.");
         var settings = Core.Codecs.Schedules.ReadCadence(data[..32]);
@@ -166,7 +168,6 @@ public static partial class Program
             throw new ArgumentException("Stale Animation installation.");
         var endpoint = Core.Codecs.Commands.DecodeResponse(data[Core.Codecs.Schedules.PrepareFieldBytes..]);
         header.ValidatePreparedEndpoint(data, endpoint, transition);
-        Core.Clocks.ValidateCaptureAtReceipt(Clock, endpoint.Read.Capture, received);
         ValidatePlaybackEndpoint(endpoint.Read, transition);
         var proposal = _proposals.Stage(_schedule, _declared?.Endpoint.Phase ?? WorkshopSimulationPhase.Uninitialized, header, endpoint, transition);
         ValidateAuthority(endpoint, transition);
@@ -259,7 +260,7 @@ public static partial class Program
         return gap >= 0 && ticks >= 0 && revision <= (Int128)owner.Revision.Value + ticks + 1 + possibleWriters;
     }
 
-    private static void CommitSchedule(byte[] bytes, ScheduleControlHeader header)
+    private static void CommitSchedule(byte[] bytes, ScheduleControlHeader header, MonotonicNanoseconds received)
     {
         var schedule = Core.Codecs.Schedules.ReadCommit(bytes, out _);
         if (_prepared is not { } candidate || !Matches(candidate.Header, header) ||
@@ -278,6 +279,7 @@ public static partial class Program
         // This consumer's own floor keeps it from evaluating a moment twice across installations, at any pair of rates: it is
         // re-derived from the master time of the last applied moment, never from a converted ordinal.
         _lastOrdinal = Core.Scheduling.InstalledFloor(schedule.Settings.AnimationRate, schedule.InstalledAt, _appliedMoment).Value;
+        Clock.Prove(schedule.InstalledAt, received);
         _schedule = schedule; _prepared = null;
         DrainControl();
     }
@@ -287,9 +289,8 @@ public static partial class Program
         if (_prepared is not { } aborting || !Matches(aborting.Header, header))
             throw new ArgumentException("Animation Abort does not own preparation.");
         _prepared = null;
-        if (_schedule is { } old && Clock.TryMasterNow(received, out var current))
-            _lastOrdinal = Math.Max(_lastOrdinal, Core.Scheduling.Due(old.Settings.AnimationRate,
-                new(checked((long)current.Lower))).Value);
+        if (_schedule is { } old)
+            _lastOrdinal = Math.Max(_lastOrdinal, Core.Scheduling.Due(old.Settings.AnimationRate, Clock.Reached(received)).Value);
         DrainControl();
     }
 
@@ -330,12 +331,12 @@ public static partial class Program
         var publication = Core.Presentation.StagePhysicalPublication(schedule, committed.Phase, committed.Read,
             _physicalPublication, response);
         Core.Presentation.ValidateInstalledRead(Peer.Session, schedule, _scene, _installedRead, committed.Read, response);
-        Core.Clocks.ValidateCaptureAtReceipt(Clock, response.Read.Capture, received);
         var ticks = (Int128)response.Read.Tick.Value - committed.Read.Tick.Value;
         if (ticks < 0 || (Int128)committed.Read.Revision.Value + ticks > response.Read.Revision.Value)
             throw new ArgumentException("Animation publication regresses committed authority.");
         _declared.Accept(response);
         _physicalPublication = publication;
+        if (response.Read.Capture is { } stamp) Clock.Prove(stamp, received);
         return CommittedReadAdmission.Adopted;
     }
 
@@ -380,35 +381,25 @@ public static partial class Program
         }
         if (control.Target.Value >= Core.Presentation.TargetBase)
         {
+            // Run, Pause and the like keep the world and its presentation, so a change sent just before one of them still holds.
             if (control.Kind != AnimationControlKind.Visibility || control.World != schedule.World.WorldGeneration ||
-                control.Generation != schedule.World.Epoch.Value || _declared is null)
+                control.Generation > schedule.World.Epoch.Value || _declared is null)
                 throw new ArgumentException("Foreign declared visibility control.");
             _declared.SetVisible(control.Target, control.Property, control.Visible);
             _commandSequence = control.Sequence;
             return Encode(AnimationOutputKind.Acknowledgement, control.Sequence, control, control.From);
         }
         Controls.Validate(control);
-        if (!Clock.TryMasterNow(received, out var now))
-        {
-            // A recalibrating mapping (counted ClockRecalibrated diagnostics) has no master time yet: the control
-            // waits unapplied and unacknowledged, so the browser sends no other, until the mapping requalifies (Story 9.4b).
-            Deferred.Hold(bytes, AnimationDeferralCause.Recalibrating);
-            return null;
-        }
-        var applied = Controls.Apply(control,
-            PhysicalTime.FromNanoseconds(checked((long)now.Lower)));
+        var now = Clock.Reached(received);
+        var applied = Controls.Apply(control, PhysicalTime.FromNanoseconds(now.Value));
         if (applied.Started)
         {
-            _lastOrdinal = Math.Max(_lastOrdinal, Core.Scheduling.Due(schedule.Settings.AnimationRate,
-                new(checked((long)now.Lower))).Value);
-            _appliedMoment = new(Math.Max(_appliedMoment.Value, checked((long)now.Lower)));
+            _lastOrdinal = Math.Max(_lastOrdinal, Core.Scheduling.Due(schedule.Settings.AnimationRate, now).Value);
+            _appliedMoment = new(Math.Max(_appliedMoment.Value, now.Value));
         }
         _commandSequence = control.Sequence;
         return Encode(AnimationOutputKind.Acknowledgement, control.Sequence, control, applied.Value);
     }
-
-    private static void Emit(AnimationOutputKind kind, ulong ordinal, WorkshopAnimationControl control, float channel) =>
-        SendOutput(Encode(kind, ordinal, control, channel));
 
     /// <summary>Writes one output record into the worker's one output buffer, which the next record overwrites.</summary>
     private static byte[] Encode(AnimationOutputKind kind, ulong ordinal, WorkshopAnimationControl control, float channel, CadenceRevision? cadence = null)

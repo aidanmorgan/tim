@@ -4,16 +4,17 @@ namespace CuriousContraptions.Tests;
 
 /// <summary>
 /// The Simulation run loop's real scheduling policy (WorkshopTickLoop, which the worker links) driven in virtual time.
-/// The fake worker answers DebtExceeded and CaughtUp through the production WorkshopSchedule and WorkshopWorldProjection
-/// rules; each tick, turn boundary and timer wake advances the virtual master clock by its modelled cost.
+/// The fake worker answers DropLateTime and CaughtUp through the production WorkshopWorldProjection rules; each tick, turn boundary and timer wake advances the virtual master clock by its modelled cost.
 /// </summary>
 public sealed class WorkshopTickLoopTests
 {
     private const long Millisecond = 1_000_000;
     // docs/design/worker-transport-and-lifecycle.md §Master Clock & Scheduling: at most four whole ticks per scheduler turn.
     private const int ContractTicksPerTurn = 4;
+    // The same section: a turn also ends after about 8 ms. Four ticks of this length fit in it.
+    private const long ContractTurn = 8 * Millisecond;
+    private const long QuickTick = 1_900_000;
     private static readonly WorkshopCadenceSettings Settings = WorkshopCadenceSettings.Default();
-    private static readonly long Period = 1_000_000_000 / (long)Settings.SimulationRate.Numerator;
 
     // cat-023b domino_effect on the production bundle, unloaded (evidence-9-4b/diagnosis/tick-cost): mean 4.3 ms, p95 6.4 ms.
     // A twenty-sample cycle with exactly that mean and p95, and a 12.4 ms outlier.
@@ -26,16 +27,22 @@ public sealed class WorkshopTickLoopTests
         private readonly WorkshopSchedule _schedule = WorkshopScheduleRules.Create(Settings, new(1), new(1), new(0), new(0),
             new(new(1), new(1), new(0), new(0), WorldPlayback.Running));
         private int _turnTicks;
+        private long _turnBegan, _beat;
+        /// <summary>The longest time for which a command had to wait, because a turn went on.</summary>
+        public long LongestTurn { get; private set; }
+        /// <summary>The longest time that the page heard nothing of the loop.</summary>
+        public long LongestSilence { get; private set; }
         public long Now { get; set; }
+        MonotonicNanoseconds ITickLoopHost.Now => new(Now);
+        public void Beat() { LongestSilence = Math.Max(LongestSilence, Now - _beat); _beat = Now; }
         public ulong Committed { get; private set; }
         public List<int> Turns { get; } = [];
-        public int DebtStops { get; private set; }
         public int Completions { get; private set; }
-        public long MaximumDebt { get; private set; }
+        public LostTime Lost { get; private set; }
+        public long MaximumLateness { get; private set; }
         public Queue<TickAttempt> Scripted { get; } = new();
-        public long Debt => Now - (long)Committed * Period;
 
-        public bool Owns => DebtStops == 0 && Completions == 0;
+        public bool Owns => Completions == 0;
         /// <summary>The committed tick at which a command or installation owns the world once (the loop waits for it).</summary>
         public ulong? BlockAt { get; set; }
         public bool Blocked
@@ -46,16 +53,13 @@ public sealed class WorkshopTickLoopTests
                 BlockAt = null; return true;
             }
         }
-        public bool DebtExceeded
+        public void DropLateTime()
         {
-            get
-            {
-                MaximumDebt = Math.Max(MaximumDebt, Debt);
-                return _schedule.ExceedsPhysicalDebt(new(Committed), new(Now));
-            }
+            Lost = _schedule.World.LostAfter(Settings, new(Committed), new(Now), Lost);
+            MaximumLateness = Math.Max(MaximumLateness, Now - Lost.Nanoseconds - WorkshopPulse.Deadline(Settings.SimulationRate, new(Committed)).Value);
         }
         public bool AtRunLimit => Committed == Settings.RunTickLimit;
-        public bool CaughtUp => Committed >= _schedule.World.DueTick(Settings, new(Now)).Value;
+        public bool CaughtUp => Committed >= _schedule.World.DueTick(Settings, _schedule.World.Counted(new(Now), Lost)).Value;
 
         public ValueTask<TickAttempt> Advance()
         {
@@ -66,13 +70,17 @@ public sealed class WorkshopTickLoopTests
             _turnTicks++;
             return ValueTask.FromResult(TickAttempt.Committed);
         }
-        public ValueTask StopForDebt() { DebtStops++; return ValueTask.CompletedTask; }
         public ValueTask CompleteRun() { Completions++; return ValueTask.CompletedTask; }
         // A MessageChannel macrotask: the turn ends, queued competing work runs, then the loop resumes with no timer clamp.
-        public ValueTask YieldTurn() { EndTurn(); Now += competingWorkPerTurn; return ValueTask.CompletedTask; }
+        public ValueTask YieldTurn() { EndTurn(competingWorkPerTurn); return ValueTask.CompletedTask; }
         // Task.Delay(1) at the nested-timer clamp, behind the same competing work.
-        public ValueTask AwaitWork() { EndTurn(); Now += competingWorkPerTurn + timerWake; return ValueTask.CompletedTask; }
-        private void EndTurn() { Turns.Add(_turnTicks); _turnTicks = 0; }
+        public ValueTask AwaitWork() { EndTurn(competingWorkPerTurn + timerWake); return ValueTask.CompletedTask; }
+        private void EndTurn(long until)
+        {
+            Turns.Add(_turnTicks); _turnTicks = 0;
+            LongestTurn = Math.Max(LongestTurn, Now - _turnBegan);
+            _turnBegan = Now += until;
+        }
     }
 
     private static long Cycle(long[] costs, ulong tick) => costs[(int)(tick % (ulong)costs.Length)];
@@ -80,21 +88,37 @@ public sealed class WorkshopTickLoopTests
     [Fact]
     public async Task NoSchedulerTurnExecutesMoreThanFourCommittedTicks()
     {
-        // An 80 ms stall leaves a backlog that 5 ms ticks clear only through full batches.
-        var worker = new VirtualWorker(tick => tick == 10 ? 80 * Millisecond : 5 * Millisecond);
+        // An 80 ms stall leaves a backlog that quick ticks clear only through full batches.
+        var worker = new VirtualWorker(tick => tick == 10 ? 80 * Millisecond : QuickTick);
         await WorkshopTickLoop.Run(worker);
         Assert.Equal(1, worker.Completions);
-        Assert.Equal(0, worker.DebtStops);
         Assert.All(worker.Turns, ticks => Assert.InRange(ticks, 0, ContractTicksPerTurn));
         Assert.Contains(ContractTicksPerTurn, worker.Turns);
+    }
+
+    /// <summary>However slow the ticks are, Pause, Reset and an edit wait for one of them at most, and the page hears of the loop before
+    /// each. Defects excluded: four slow ticks in one turn, and a loop that is silent for as long as several ticks take.</summary>
+    [Theory]
+    [InlineData(5)]
+    [InlineData(20)]
+    [InlineData(400)]
+    public async Task ACommandWaitsForOneSlowTickAtMostAndThePageHearsOfEach(int tickMilliseconds)
+    {
+        var tick = tickMilliseconds * Millisecond;
+        var worker = new VirtualWorker(_ => tick);
+        await WorkshopTickLoop.Run(worker);
+        Assert.Equal(1, worker.Completions);
+        Assert.InRange(worker.LongestTurn, tick, tick + ContractTurn);
+        // Between two ticks the loop may wait for the next one to fall due, a tick period and a timer.
+        Assert.InRange(worker.LongestSilence, tick, tick + 13 * Millisecond);
     }
 
     [Fact]
     public async Task AWaitForWorkEndsTheTurnSoTheNextTurnRunsAFullBatch()
     {
-        // Behind from the start and after a 60 ms first tick; after two ticks a command owns the world, so the loop waits.
+        // Behind from the start; after two ticks a command owns the world, so the loop waits.
         // (Story 9A.23 deleted the reliable-read reservation that was the other wait: every read is now the latest.)
-        var worker = new VirtualWorker(tick => tick == 0 ? 60 * Millisecond : 5 * Millisecond) { Now = 20 * Millisecond, BlockAt = 2 };
+        var worker = new VirtualWorker(_ => QuickTick) { Now = 80 * Millisecond, BlockAt = 2 };
         await WorkshopTickLoop.Run(worker);
         Assert.Equal(2, worker.Turns[0]);
         Assert.Equal(ContractTicksPerTurn, worker.Turns[1]);
@@ -105,7 +129,7 @@ public sealed class WorkshopTickLoopTests
     {
         // Murdoch-2 M2 (Story 9.4b): a superseded attempt costs a whole tick of work, so a run of supersedes must still
         // end the turn every four attempts, or it would starve controls and the derivation/heartbeat timer.
-        var worker = new VirtualWorker(tick => tick == 0 ? 60 * Millisecond : 5 * Millisecond) { Now = 20 * Millisecond };
+        var worker = new VirtualWorker(_ => QuickTick) { Now = 80 * Millisecond };
         worker.Scripted.Enqueue(TickAttempt.Committed);
         for (var i = 0; i < 39; i++) worker.Scripted.Enqueue(TickAttempt.Superseded);
         await WorkshopTickLoop.Run(worker);
@@ -114,7 +138,7 @@ public sealed class WorkshopTickLoopTests
     }
 
     [Fact]
-    public async Task CatchUpAfterAnEightyMillisecondStallNeverDebtFaultsAtTheCat023bTickCost()
+    public async Task AnEightyMillisecondStallIsMadeGoodAtTheCat023bTickCost()
     {
         const ulong stallTick = 240;
         var stallStarted = 0L;
@@ -127,48 +151,68 @@ public sealed class WorkshopTickLoopTests
         {
             if (recoveredAt == 0 && worker.Committed > stallTick + 1 && worker.CaughtUp) recoveredAt = worker.Now;
         }));
-        Assert.Equal(0, worker.DebtStops);
         Assert.Equal(1, worker.Completions);
-        Assert.True(worker.MaximumDebt < 100 * Millisecond, $"maximum debt {worker.MaximumDebt / 1e6:F1} ms");
+        Assert.Equal(default, worker.Lost);
         Assert.True(recoveredAt > 0 && recoveredAt - stallStarted < 400 * Millisecond,
             $"caught up {(recoveredAt - stallStarted) / 1e6:F1} ms after the stall began");
     }
 
     [Theory]
     [InlineData(1_000_000L)]
-    [InlineData(3_200_000L)]
+    [InlineData(2_600_000L)]
     public async Task UnderTheTwentyMillisecondInjectionASceneBelowTheTurnBoundKeepsUp(long tickCost)
     {
         // Twenty milliseconds of competing work at every turn boundary (tools/e2e/clock-master.test.ts): four ticks cover
-        // 33.3 ms of master time, so the loop keeps up while 4c + 20 ms < 33.3 ms, that is c < 3.33 ms.
+        // 33.3 ms of master time and fit in one turn while three of them take less than 8 ms, that is c < 2.67 ms.
         var worker = new VirtualWorker(_ => tickCost, 20 * Millisecond);
         await WorkshopTickLoop.Run(worker);
-        Assert.Equal(0, worker.DebtStops);
         Assert.Equal(1, worker.Completions);
-        Assert.True(worker.MaximumDebt < 100 * Millisecond, $"maximum debt {worker.MaximumDebt / 1e6:F1} ms");
+        Assert.Equal(default, worker.Lost);
     }
 
+    /// <summary>docs/design/worker-transport-and-lifecycle.md §Master Clock &amp; Scheduling: a run is never stopped for being slow. Defects
+    /// excluded: a stop, a lost tick, a lateness that grows without a bound, and a worker that waits although it is late.</summary>
     [Theory]
     [InlineData(3_500_000L)]
     [InlineData(4_300_000L)]
-    public async Task UnderTheTwentyMillisecondInjectionAHeavierSceneStopsWithTheContractedCapacityFault(long tickCost)
+    [InlineData(80_000_000L)]
+    public async Task ASceneThatNeedsMoreTimeThanThereIsRunsSlowerToItsEnd(long tickCost)
     {
-        // docs/design/worker-transport-and-lifecycle.md §Master Clock & Scheduling: more than 100 ms of debt stops at the last commit, at the first check past the bound
-        // (a check precedes every tick, and a tick or a turn boundary is the most that runs between checks).
         var worker = new VirtualWorker(_ => tickCost, 20 * Millisecond);
         await WorkshopTickLoop.Run(worker);
-        Assert.Equal(1, worker.DebtStops);
-        Assert.Equal(0, worker.Completions);
-        Assert.InRange(worker.Debt, 100 * Millisecond + 1, 100 * Millisecond + 20 * Millisecond + 4 * Millisecond);
+        Assert.Equal(1, worker.Completions);
+        Assert.Equal(Settings.RunTickLimit, worker.Committed);
+        Assert.InRange(worker.MaximumLateness, 0, 100 * Millisecond);
+        var ticksPerTurn = Math.Min(ContractTicksPerTurn, (ContractTurn + tickCost - 1) / tickCost);
+        var work = (long)worker.Committed * (tickCost + 20 * Millisecond / ticksPerTurn);
+        Assert.InRange(worker.Now - work, -100 * Millisecond, 100 * Millisecond);
+    }
+
+    /// <summary>Defects excluded: a run that ends at one long pause, and one that rushes through the ticks of the pause afterwards.</summary>
+    [Fact]
+    public async Task OneLongPauseIsLostAndTheRunGoesOnAtItsOwnSpeed()
+    {
+        const ulong paused = 240;
+        var (from, to) = (0L, 0L);
+        var worker = new VirtualWorker(tick => tick == paused ? 1_000 * Millisecond : Millisecond);
+        await WorkshopTickLoop.Run(new Observed(worker, before: () => { }, after: () =>
+        {
+            if (worker.Committed == paused + 1) from = worker.Now;
+            if (worker.Committed == paused + 121) to = worker.Now;
+        }));
+        Assert.Equal(1, worker.Completions);
+        Assert.Equal(Settings.RunTickLimit, worker.Committed);
+        // A second of the world takes a second, but for the lateness that may be made good.
+        Assert.InRange(to - from, 900 * Millisecond, 1_020 * Millisecond);
     }
 
     [Fact]
-    public async Task ADebtAlreadyBeyondTheBoundStopsBeforeAnyTick()
+    public async Task ShortPausesAgainAndAgainAreMadeGood()
     {
-        var worker = new VirtualWorker(_ => Millisecond) { Now = 101 * Millisecond };
+        var worker = new VirtualWorker(tick => tick % 60 == 30 ? 60 * Millisecond : Millisecond);
         await WorkshopTickLoop.Run(worker);
-        Assert.Equal(1, worker.DebtStops);
-        Assert.Equal(0UL, worker.Committed);
+        Assert.Equal(1, worker.Completions);
+        Assert.Equal(default, worker.Lost);
     }
 
     [Fact]
@@ -179,7 +223,7 @@ public sealed class WorkshopTickLoopTests
         worker.Scripted.Enqueue(TickAttempt.Stopped);
         await WorkshopTickLoop.Run(worker);
         Assert.Equal(1UL, worker.Committed);
-        Assert.Equal(0, worker.DebtStops + worker.Completions);
+        Assert.Equal(0, worker.Completions);
     }
 
     [Fact]
@@ -211,8 +255,7 @@ public sealed class WorkshopTickLoopTests
 
     /// <summary>OW-5 (ENGINE-ONE-WAY-INSTALL D3). Main-thread read receipts are withheld for 600 ms of master time while the run
     /// advances on schedule. Defect excluded: a renderer hitch ending a puzzle run (before this story an unreceipted read older than
-    /// 500 ms stopped the run with ReliableStalled). The host composes the debt rule as the worker's RunLoopHost does, from the
-    /// production schedule, and publishes every committed tick to the production ledger. Counts are exact by contract.</summary>
+    /// 500 ms stopped the run with ReliableStalled). The host publishes every committed tick to the production ledger. Counts are exact by contract.</summary>
     [Fact]
     public async Task WithheldReadReceiptsLeaveTheRunAdvancing()
     {
@@ -220,24 +263,12 @@ public sealed class WorkshopTickLoopTests
         var worker = new VirtualWorker(_ => Millisecond);
         var host = new ReceiptLedgerHost(worker, withheld);
         await WorkshopTickLoop.Run(host);
-        Assert.Equal(0, worker.DebtStops);
         Assert.Equal(1, worker.Completions);
         Assert.Equal(Settings.RunTickLimit, worker.Committed);
         Assert.True(host.WithheldUntil >= withheld, "precondition: receipts were withheld for the whole 600 ms");
         Assert.True(host.CaughtUpWhenReleased, "every tick due by the release committed while receipts were withheld");
         Assert.False(host.IdleWhenReleased, "precondition: the ledger held unreceipted reads when the receipt was released");
         Assert.True(host.IdleAfterRelease, "the released receipt retires every withheld read");
-    }
-
-    /// <summary>OW-5 control: a 150 ms simulation stall still stops the run once on its physical debt.</summary>
-    [Fact]
-    public async Task ASimulationStallStillStopsOnceWhileReceiptsAreWithheld()
-    {
-        var worker = new VirtualWorker(tick => tick == 10 ? 150 * Millisecond : Millisecond);
-        await WorkshopTickLoop.Run(new ReceiptLedgerHost(worker, long.MaxValue));
-        Assert.Equal(1, worker.DebtStops);
-        Assert.Equal(0, worker.Completions);
-        Assert.Equal(11UL, worker.Committed);
     }
 
     /// <summary>Publishes every committed tick to the production reliable-read ledger and withholds its receipts until
@@ -253,9 +284,11 @@ public sealed class WorkshopTickLoopTests
         public bool IdleAfterRelease { get; private set; }
         public bool Owns => inner.Owns;
         public bool Blocked => inner.Blocked;
-        public bool DebtExceeded => inner.DebtExceeded;
+        public void DropLateTime() => inner.DropLateTime();
         public bool AtRunLimit => inner.AtRunLimit;
         public bool CaughtUp => inner.CaughtUp;
+        public MonotonicNanoseconds Now => new(inner.Now);
+        public void Beat() => inner.Beat();
         public async ValueTask<TickAttempt> Advance()
         {
             var attempt = await inner.Advance();
@@ -270,7 +303,6 @@ public sealed class WorkshopTickLoopTests
             if (!IdleAfterRelease) IdleAfterRelease = _ledger.Idle;
             return attempt;
         }
-        public ValueTask StopForDebt() => inner.StopForDebt();
         public ValueTask CompleteRun() => inner.CompleteRun();
         public ValueTask YieldTurn() => inner.YieldTurn();
         public ValueTask AwaitWork() => inner.AwaitWork();
@@ -289,11 +321,12 @@ public sealed class WorkshopTickLoopTests
     {
         public bool Owns => inner.Owns;
         public bool Blocked => inner.Blocked;
-        public bool DebtExceeded => inner.DebtExceeded;
+        public void DropLateTime() => inner.DropLateTime();
         public bool AtRunLimit => inner.AtRunLimit;
         public bool CaughtUp => inner.CaughtUp;
+        public MonotonicNanoseconds Now => new(inner.Now);
+        public void Beat() => inner.Beat();
         public async ValueTask<TickAttempt> Advance() { before(); var attempt = await inner.Advance(); after(); return attempt; }
-        public ValueTask StopForDebt() => inner.StopForDebt();
         public ValueTask CompleteRun() => inner.CompleteRun();
         public ValueTask YieldTurn() => inner.YieldTurn();
         public ValueTask AwaitWork() => inner.AwaitWork();

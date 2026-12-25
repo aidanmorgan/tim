@@ -9,11 +9,19 @@ import { attachClockRing, deriveExchange, qualifyDerivation, writeDerivation, be
 import { EventRingMemory } from '../event-ring-cursor.js';
 import { CommittedReadSlotWriter, readIdentityPublication } from '../committed-read-slot.js';
 
-await admitNativeClock();
-const runtime = await dotnet.create();
+// A rejected module evaluation raises no error event on the page, so a runtime that cannot load reports itself.
+function loadFailed(error: unknown): never {
+    self.postMessage({ failure: true, detail: 'The simulation could not load. ' + String(error) });
+    self.close();
+    throw error;
+}
+await admitNativeClock().catch(loadFailed);
+// The loading screen shows how many files have arrived; the runtime finds its files as it loads, so there is no true total.
+const runtime = await dotnet.withModuleConfig({ onDownloadResourceProgress: loaded => self.postMessage({ filesLoaded: loaded }) }).create().catch(loadFailed);
 let host: ManagedHost;
 let activeRequests = 0, observationPending = false;
 let animationPort: MessagePort | undefined, clockMaster: Worker | undefined;
+let sessionClock: ReturnType<typeof attachClockRing> | undefined;
 let derivationCheck: ReturnType<typeof setInterval> | undefined;
 let lifetime = 0, disposed = false;
 // Scheduler turns (Program.NextTurn): declared before anything that can dispose the session.
@@ -138,15 +146,17 @@ function disposeOwned() {
     readInFlight = undefined;
 }
 
+// A device that answers slowly can take long to match its clocks. After this long the loading screen says so; nothing stops.
+const MatchingClocksMilliseconds = 3000;
 // The clock master context answers every requester's probe through the clock ring; this worker never does (Story 9.4b).
 // Its stamps derive the Simulation's native time from the shared isolated time origin plus the derivation correction,
 // so this worker runs bounded synchronous exchanges with it (WorkshopClockDerivation): all startup exchanges must hold
 // before the session is admitted, then one exchange every check interval, always between tick turns of this event
 // loop. A small measured drift is slewed under the same epoch; a large one installs a new correction under a new epoch
 // (each requester mapping recalibrates as counted telemetry); an unanswered or inconclusive check is counted. Each
-// check turn also beats the ring heartbeat the Browser's liveness check reads. Nothing falls back.
+// check turn also beats the ring heartbeat, as every tick does; the page tells the player when the beats stay away.
 async function startClockMaster(ringBuffer: SharedArrayBuffer, browserPeer: Uint8Array<ArrayBuffer>, animationPeer: Uint8Array<ArrayBuffer>) {
-    const clock = attachClockRing(ringBuffer);
+    const clock = sessionClock = attachClockRing(ringBuffer);
     const [exchangeTimeout, checkInterval, checkExchanges] = Array.from(host.ClockDerivationProfile());
     const context = new Worker(new URL('./clock-master.js', import.meta.url), { type: 'module' });
     clockMaster = context;
@@ -163,26 +173,33 @@ async function startClockMaster(ringBuffer: SharedArrayBuffer, browserPeer: Uint
     context.onmessage = (message: MessageEvent<Record<string, unknown>>) =>
         retire('Clock master failed: ' + (message.data?.detail ?? 'unknown envelope'));
     context.onerror = event => retire('Clock master failed: ' + (event.message || 'context error'));
-    // Qualification retries wide or unanswered exchanges within the managed attempt budget, which refuses the session
-    // once it is exhausted; each attempt blocks this loop for at most one exchange timeout.
-    qualifyDerivation(clock, clockNow, exchangeTimeout, {
+    // Slow and missing answers are counted and tried again without limit; a master that failed is heard in a turn between them.
+    const started = clockNow();
+    let told = false;
+    await qualifyDerivation(clock, clockNow, exchangeTimeout, {
         qualified: () => host.ClockDerivationQualified(),
         qualify: exchange => host.QualifyClockDerivation(encodeDerivationExchange(exchange)),
         missed: () => host.ClockDerivationQualificationMissed(),
+        turn: () => {
+            if (!told && clockNow() - started > MatchingClocksMilliseconds) { told = true; self.postMessage({ matchingClocks: true }); }
+            return new Promise(resolve => setTimeout(resolve));
+        },
+        retired: () => disposed
     });
+    if (disposed) return;
     // The derived offset between the contexts' time origins is installed under the initial epoch before any requester
     // qualifies its mapping (this worker reports ready only after this returns).
-    host.AdoptClockDerivation(writeDerivation(clock, decodeDerivationCorrection(host.ClockDerivationStartupCorrection()).correction, false));
+    const startup = decodeDerivationCorrection(host.ClockDerivationStartupCorrection());
+    host.AdoptClockDerivation(writeDerivation(clock, startup.correction, startup.uncertainty, false));
     derivationCheck = setInterval(() => {
         if (disposed) return;
         try {
-            // The heartbeat proves this event loop still runs between tick turns (the Browser faults the session when
-            // it stops); the derivation check rides on the same turn.
+            // The run loop beats before each tick; this beat covers the times without ticks.
             beat(clock);
             // The first exchange wakes a master context asleep since the last check and is often wide; a wide one is
             // retried back to back, so the check rests on a narrow exchange when the attempts allow. All exchanges of
             // one check share a single exchange timeout, so a check blocks this loop for at most that long; the check
-            // uses the narrow exchange, or else the last one answered.
+            // uses the narrowest one answered.
             const started = nanoseconds(clockNow());
             let exchange = deriveExchange(clock, clockNow, exchangeTimeout);
             for (let attempt = 1; exchange && attempt < checkExchanges &&
@@ -193,13 +210,13 @@ async function startClockMaster(ringBuffer: SharedArrayBuffer, browserPeer: Uint
                 host.ClockDerivationRetried();
                 const next = deriveExchange(clock, clockNow, remaining);
                 if (!next) break;
-                exchange = next;
+                if (next.after - next.before < exchange.after - exchange.before) exchange = next;
             }
             if (!exchange) { host.ClockDerivationMissed(); return; }
             const installation = host.CheckClockDerivation(encodeDerivationExchange(exchange));
             if (installation.length !== 0) {
                 const candidate = decodeDerivationCorrection(installation);
-                host.AdoptClockDerivation(writeDerivation(clock, candidate.correction, candidate.outcome === ClockDerivationOutcome.Rederived));
+                host.AdoptClockDerivation(writeDerivation(clock, candidate.correction, candidate.uncertainty, candidate.outcome === ClockDerivationOutcome.Rederived));
             }
         } catch (error) { retire('Clock derivation check failed: ' + String(error)); }
     }, checkInterval);
@@ -289,6 +306,7 @@ runtime.setModuleImports('workshopGpu', {
         self.postMessage({ observation }, [observation.buffer]);
     },
     now: clockNow,
+    beat() { beat(sessionClock!); },
     scheduleTurn(turn, delayMilliseconds) {
         if (disposed) return;
         if (delayMilliseconds === 0) { queuedTurns.push(turn); turnChannel.port2.postMessage(0); }
@@ -361,7 +379,7 @@ function rejectEnvelope(keys: string[], ports: readonly MessagePort[]) {
     self.postMessage({ rejected: true, detail: host.RejectUnknownEnvelope(keys) });
 }
 
-const exports = await runtime.getAssemblyExports(runtime.getConfig().mainAssemblyName);
+const exports = await runtime.getAssemblyExports(runtime.getConfig().mainAssemblyName).catch(loadFailed);
 host = exports.CuriousContraptions.Simulation.Program;
 try {
     host.InitializeHost();

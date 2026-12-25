@@ -402,7 +402,7 @@ public sealed class RetentionBoundaryTests
                     Assert.Equal((uint)PhysicalRequestTargetKind.Retention, target.Kind);
                     Assert.NotEqual(secondRetention.Value, target.Retention);
                     CompiledSceneBoundaryTests.ReplaceStruct(bytes.AsSpan(position), builder => Wire.PhysicalRequestTargetRecord
-                        .CreatePhysicalRequestTargetRecord(builder, Kind: target.Kind, Retention: secondRetention.Value, Actuator: target.Actuator));
+                        .CreatePhysicalRequestTargetRecord(builder, Kind: target.Kind, Retention: secondRetention.Value, Actuator: target.Actuator, GasStore: target.GasStore));
                     Assert.Equal(secondRetention.Value, target.Retention);
                     break;
                 case SceneRetentionDefect.ForeignDrivenPrismatic:

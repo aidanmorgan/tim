@@ -19,7 +19,7 @@ import * as committedReadSlot from '../../CuriousContraptions.web/wwwroot/commit
 
 interface Posted {
     awaitingBootstrap?: boolean; ready?: boolean; read?: Uint8Array; readIdentity?: Uint8Array; acknowledgement?: Uint8Array; sequence?: Uint8Array;
-    failure?: boolean; rejected?: boolean; detail?: string; clockReply?: Uint8Array; scheduleControl?: Uint8Array;
+    failure?: boolean; rejected?: boolean; detail?: string; clockReply?: Uint8Array; scheduleControl?: Uint8Array; matchingClocks?: boolean;
 }
 
 const source = await readFile('CuriousContraptions.Simulation/wwwroot/worker.js', 'utf8');
@@ -30,28 +30,31 @@ const ringSource = await readFile('CuriousContraptions.web/wwwroot/clock-ring.js
 const ExchangeTimeoutMilliseconds = 2, CheckIntervalMilliseconds = 100, CheckExchanges = 4;
 // The master reading the stand-in master stamps into every derivation reply (native milliseconds, before correction).
 const MasterReading = 1;
-// How far an advancing stub native clock moves per read (exact in binary, so derived budgets compare exactly).
-const ClockStepMilliseconds = 0.25;
+// How far the stub native clock moves per read; a clock that stood still would keep the worker watching for an answer for ever.
+const ClockStepMilliseconds = 1 / 64;
+const tickingClock = () => { let reading = 1; return () => (reading += ClockStepMilliseconds); };
 // The Simulation-owned clock master context, made deterministic: no thread races the worker's blocking exchange. The worker
 // reads the shipped clock-ring.js, evaluated in its own context, whose Atomics.wait first lets this master serve every
 // request already posted in the ring, as a master scheduled at once would; the shipped wait then finds the reply and returns
 // without blocking. A slow master (`answering` returns false) serves nothing, so the shipped wait runs its whole timeout and
-// the exchange is missed. Every ring wait's timeout is recorded, so a test can derive the budget each exchange was given.
+// the exchange is missed. `waited` hears the timeout of every ring wait, so a test can tell until when the worker would block.
 function clockMaster() {
     let ring: ClockRing | undefined;
     const master = {
-        answering: () => true, waits: [] as number[],
+        answering: () => true, waited: (_timeout: number) => {},
+        /** The clock context stops with an error, as the browser reports it. */
+        fail: (_message: string) => {},
         /** The master serves every request now posted in the ring (a slow master's late answer). */
         serve() { clockRing.serveRequests(ring!, {}, () => BigInt(MasterReading * 1_000_000)); },
         atomics: Object.create(Atomics, { wait: { value(words: Int32Array<SharedArrayBuffer>, index: number, value: number, timeout: number) {
-            if (ring && words.buffer === ring.buffer) { master.waits.push(timeout); if (master.answering()) master.serve(); }
+            if (ring && words.buffer === ring.buffer) { master.waited(timeout); if (master.answering()) master.serve(); }
             return Atomics.wait(words, index, value, timeout);
         } } }),
         // The context the worker starts; its bootstrap handshake as clock-master.js answers it.
         Worker: class {
             onmessage?: (event: { data: unknown }) => void;
             onerror?: (event: unknown) => void;
-            constructor() { queueMicrotask(() => this.onmessage?.({ data: { awaitingBootstrap: true } })); }
+            constructor() { master.fail = message => this.onerror?.({ message }); queueMicrotask(() => this.onmessage?.({ data: { awaitingBootstrap: true } })); }
             postMessage(bootstrap: { ring: SharedArrayBuffer }) {
                 ring = clockRing.attachClockRing(bootstrap.ring);
                 queueMicrotask(() => this.onmessage?.({ data: { ready: true } }));
@@ -108,8 +111,8 @@ function workerEvent(data: unknown, ports: readonly MessagePort[] = []) {
     return new MessageEvent('message', { data, ports: [...ports] as unknown as globalThis.MessagePort[] });
 }
 
-// `nativeNow` is the stub native clock the worker reads (a fixed 1 ms unless a test advances it).
-async function loadWorker(host: Partial<ManagedHost>, additionalGlobals: Record<string, unknown> = {}, { nativeNow = () => 1 }: { nativeNow?: () => number } = {}) {
+// `nativeNow` is the stub native clock the worker reads.
+async function loadWorker(host: Partial<ManagedHost>, additionalGlobals: Record<string, unknown> = {}, { nativeNow = tickingClock() }: { nativeNow?: () => number } = {}) {
     let imports: ManagedImports | undefined;
     const master = clockMaster();
     const messages: Posted[] = [];
@@ -133,7 +136,7 @@ async function loadWorker(host: Partial<ManagedHost>, additionalGlobals: Record<
         setInterval: (callback: () => void) => { const id = ++nextInterval; intervals.set(id, callback); return id; }, clearInterval: (id: number) => intervals.delete(id),
         Worker: master.Worker, ...additionalGlobals });
     const dotnet = new vm.SyntheticModule(['dotnet'], function () {
-        this.setExport('dotnet', { create: async () => runtime });
+        this.setExport('dotnet', { withModuleConfig() { return this; }, create: async () => runtime });
     }, { context });
     // The shipped clock ring, evaluated in the worker's context so its blocking waits go through the stand-in master.
     const ring = new vm.SourceTextModule(ringSource, { context });
@@ -194,26 +197,28 @@ for (const captureMode of [WorkshopCaptureMode.Production, WorkshopCaptureMode.D
         AcknowledgeRead: (receipt: Uint8Array) => { receipts.push(receiptIdentity(receipt)); }
     };
     const recordingConsole = { ...console, error: (...items: unknown[]) => { logged.push(items.map(String).join(' ')); } };
-    // The stub native clock advances a quarter millisecond per read, so a check's retry is given only what is left of the
-    // check's shared budget.
-    let nativeReading = 0;
+    let nativeReading = 1;
     const boundary = await loadWorker(host, { console: recordingConsole }, { nativeNow: () => (nativeReading += ClockStepMilliseconds) });
+    const deadlines: number[] = [];
+    boundary.master.waited = timeout => { deadlines.push(nativeReading + timeout); };
     const { self, messages, imports } = boundary;
     const sessionClock = clockRing.createClockRing();
     const preparing = self.onmessage({ data: { bootstrap: new Uint8Array(16), captureMode, clockRing: sessionClock,
         poseRing: new SharedArrayBuffer(3 * (16 + 16 * 64)) } });
     await boundary.ready;
     assert.equal(derivation.record.qualified, 16, 'every startup exchange qualified the derivation before ready');
+    deadlines.length = 0;
+    const checkStarted = nativeReading;
     boundary.tick(); assert.ok(derivation.record.checks > 0);
     // One adoption: the startup correction installed under the initial epoch; no running check needed another.
     assert.deepEqual([derivation.record.missed, derivation.record.adopted], [0, 1]);
     assert.equal(derivation.record.retried, derivation.record.checks,
         'a wide first exchange is retried within its check, and the check rests on the narrow one');
-    // The shared budget: each of the 16 answered startup exchanges waits with the whole budget; a running check's first
-    // exchange too, and its retry with what is left after the three clock reads since the check began (its start, then the
-    // first exchange's before and after).
-    assert.deepEqual(boundary.master.waits.slice(0, 18), [...Array(17).fill(ExchangeTimeoutMilliseconds),
-        ExchangeTimeoutMilliseconds - 3 * ClockStepMilliseconds]);
+    // The shared budget: whatever a check watches and waits, and however often it asks, it holds the worker loop for one exchange
+    // timeout (and the few clock reads in between).
+    assert.equal(deadlines.length, 2);
+    for (const deadline of deadlines)
+        assert.ok(deadline <= checkStarted + ExchangeTimeoutMilliseconds + 5 * ClockStepMilliseconds, `blocks until ${deadline - checkStarted} ms`);
     assert.ok(clockRing.heartbeat(clockRing.attachClockRing(sessionClock)) >= derivation.record.checks,
         'every check turn also beats the Simulation heartbeat the Browser watches');
     assert.equal(preparations, 1);
@@ -390,9 +395,98 @@ test('a slow clock master costs counted missed checks, never a failure, and the 
     master.serve();
     boundary.tick(); assert.ok(derivation.record.checks > 0);
     assert.ok(beats() > beatsWhileSlow, 'the worker loop kept running its check turns');
+    const beforeTicks = beats();
+    boundary.imports.beat(); boundary.imports.beat();
+    assert.equal(beats() - beforeTicks, 2, 'each beat of the run loop reaches the page, also while no check turn runs');
     assert.equal(messages.filter(message => message.failure).length, 0);
     boundary.imports.dispose();
     console.log(JSON.stringify({ slowMasterMissesAreCounted: true }));
+});
+
+// Defect: a check that rests on its last answer, not its best one, measures the clock with a slow exchange although it had a fast one.
+for (const [name, slow] of [['first', 0], ['second', 1]] as const)
+test(`a check whose ${name} answer is the slower one rests on the other`, async () => {
+    const derivation = derivationHost(), widths: number[] = [];
+    let reading = 1;
+    const boundary = await loadWorker({ ...derivation, InitializeHost: () => {}, CaptureMode: () => WorkshopCaptureMode.Production,
+        Bootstrap: () => new Uint8Array(16), AnimationPeer: () => new Uint8Array(64), PrepareGpu: () => new Promise<void>(() => {}),
+        CheckClockDerivation: exchange => {
+            const view = new DataView(exchange.buffer, exchange.byteOffset, exchange.byteLength);
+            widths.push(Number(view.getBigInt64(16, true) - view.getBigInt64(0, true)) / 1e6); return new Uint8Array();
+        } }, {}, { nativeNow: () => (reading += ClockStepMilliseconds) });
+    void boundary.self.onmessage({ data: { bootstrap: new Uint8Array(16), captureMode: WorkshopCaptureMode.Production,
+        clockRing: clockRing.createClockRing(), poseRing: new SharedArrayBuffer(3 * (16 + 16 * 64)) } });
+    await boundary.ready;
+    let asked = 0;
+    boundary.master.waited = () => { if (asked++ === slow) reading += 0.5; };
+    boundary.tick();
+    assert.equal(asked, 2);
+    assert.equal(widths.length, 1);
+    assert.ok(widths[0] < 1.3, `the check rests on an exchange of ${widths[0]} ms`);
+    boundary.imports.dispose();
+});
+
+// Defect: a device on which the clocks take long shows "Starting the workshop" without a reason, and the player reloads in vain.
+test('a start that waits long for its clocks says so once and then completes', async () => {
+    const derivation = derivationHost();
+    let answersInTime = false;
+    const boundary = await loadWorker({ ...derivation, QualifyClockDerivation: exchange => { if (answersInTime) derivation.QualifyClockDerivation(exchange); },
+        InitializeHost: () => {}, CaptureMode: () => WorkshopCaptureMode.Production,
+        Bootstrap: () => new Uint8Array(16), AnimationPeer: () => new Uint8Array(64), PrepareGpu: () => new Promise<void>(() => {}) });
+    const told = () => boundary.messages.filter(message => message.matchingClocks).length;
+    void boundary.self.onmessage({ data: { bootstrap: new Uint8Array(16), captureMode: WorkshopCaptureMode.Production,
+        clockRing: clockRing.createClockRing(), poseRing: new SharedArrayBuffer(3 * (16 + 16 * 64)) } });
+    assert.equal(told(), 0);
+    while (told() === 0) await new Promise(resolve => setImmediate(resolve));
+    for (let turn = 0; turn < 100; turn++) await new Promise(resolve => setImmediate(resolve));
+    assert.equal(told(), 1);
+    answersInTime = true;
+    await boundary.ready;
+    assert.deepEqual(boundary.messages.filter(message => message.failure), []);
+    boundary.imports.dispose();
+});
+
+// Defect: answers that come in time but do not agree leave the event loop no turn, so the player reads no reason and nothing else is heard.
+test('a start whose clocks do not agree for long says so once and then completes', async () => {
+    const derivation = derivationHost();
+    let agree = false, asked = 0;
+    const boundary = await loadWorker({ ...derivation, QualifyClockDerivation: exchange => {
+        assert.ok(++asked < 200_000, 'the start left the event loop no turn');
+        if (agree) derivation.QualifyClockDerivation(exchange);
+    }, InitializeHost: () => {}, CaptureMode: () => WorkshopCaptureMode.Production,
+        Bootstrap: () => new Uint8Array(16), AnimationPeer: () => new Uint8Array(64), PrepareGpu: () => new Promise<void>(() => {}) });
+    const told = () => boundary.messages.filter(message => message.matchingClocks).length;
+    const failures = () => boundary.messages.filter(message => message.failure);
+    void boundary.self.onmessage({ data: { bootstrap: new Uint8Array(16), captureMode: WorkshopCaptureMode.Production,
+        clockRing: clockRing.createClockRing(), poseRing: new SharedArrayBuffer(3 * (16 + 16 * 64)) } });
+    while (told() === 0 && failures().length === 0) await new Promise(resolve => setImmediate(resolve));
+    for (let turn = 0; turn < 100; turn++) await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(failures(), []);
+    assert.equal(told(), 1);
+    agree = true;
+    await boundary.ready;
+    assert.deepEqual(failures(), []);
+    boundary.imports.dispose();
+});
+
+// Defect: a start without a time limit waits for ever on a clock context that has failed. Correct: its error ends the start.
+for (const [name, answering] of [['before it answers', false], ['after only slow answers', true]] as const)
+test(`a clock context that fails ${name} ends the start with its reason`, async () => {
+    const derivation = derivationHost();
+    let slowAnswers = 0;
+    const boundary = await loadWorker({ ...derivation, QualifyClockDerivation: () => { slowAnswers++; },
+        InitializeHost: () => {}, CaptureMode: () => WorkshopCaptureMode.Production,
+        Bootstrap: () => new Uint8Array(16), AnimationPeer: () => new Uint8Array(64) });
+    boundary.master.answering = () => answering;
+    const starting = boundary.self.onmessage({ data: { bootstrap: new Uint8Array(16), captureMode: WorkshopCaptureMode.Production,
+        clockRing: clockRing.createClockRing(), poseRing: new SharedArrayBuffer(3 * (16 + 16 * 64)) } });
+    while (slowAnswers + derivation.record.startupMissed < 1000) await new Promise(resolve => setImmediate(resolve));
+    const failures = () => boundary.messages.filter(message => message.failure).map(message => message.detail);
+    assert.deepEqual(failures(), [], 'slowness alone is not a failure');
+    boundary.master.fail('the clock context ran out of memory');
+    await starting;
+    assert.deepEqual(failures(), ['Clock master failed: the clock context ran out of memory']);
+    assert.equal(boundary.closed, 1);
 });
 
 // Story 9A.3: a receipt the managed ledger refuses (a mismatched, duplicate or unpublished one) is a typed rejection reported
@@ -1025,9 +1119,10 @@ test('nested native-clock retirement during derivation reports once and posts no
         CaptureMode: () => WorkshopCaptureMode.Production, Bootstrap: () => new Uint8Array(16),
         AnimationPeer: () => new Uint8Array(64), PrepareGpu: async () => {}
     };
+    const ticking = tickingClock();
     const worker = await loadWorker(host, {}, { nativeNow: () => {
         if (reversed) throw new Error('Native clock reversed inside the derivation check.');
-        return 1;
+        return ticking();
     } });
     await worker.self.onmessage({ data: { bootstrap: new Uint8Array(16), captureMode: WorkshopCaptureMode.Production, clockRing: clockRing.createClockRing(),
         poseRing: new SharedArrayBuffer(3 * (16 + 16 * 64)) } });

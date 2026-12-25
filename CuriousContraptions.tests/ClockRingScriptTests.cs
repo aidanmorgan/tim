@@ -7,7 +7,7 @@ namespace CuriousContraptions.Tests;
 
 /// <summary>Blind hunter 3 (Story 9.4b): clock-ring.js hand-ports the C# clock wire, so the actual module is run under
 /// Node and compared with its C# owners: the record sizes, the role numbers, the reply wait against the probe lifetime,
-/// the probe ownership checks and reply bytes (peer origin 32, sequence 64, sent 72, stamps 80/88, epoch 96), and the
+/// the probe ownership checks and reply bytes (peer origin 32, sequence 64, sent 72, stamps 80/88, epoch 96, uncertainty 100), and the
 /// nanosecond conversion across a sweep including subnormal, half-nanosecond, large and out-of-range readings.</summary>
 public sealed class ClockRingScriptTests(ITestOutputHelper output)
 {
@@ -65,7 +65,8 @@ public sealed class ClockRingScriptTests(ITestOutputHelper output)
         byte[] Mutated(int at, long value) { var copy = (byte[])probe.Clone(); System.Buffers.Binary.BinaryPrimitives.WriteInt64LittleEndian(copy.AsSpan(at), value); return copy; }
         var otherPeer = (byte[])probe.Clone(); otherPeer[33] ^= 1; // another master origin
         var probes = new[] { probe, Mutated(64, 0), Mutated(72, -1), Mutated(72, 0), otherPeer };
-        var replies = new (long Received, long Sent, uint Epoch)[] { (3_000, 3_001, 0), (3_000, 3_000, 9), (1_000, 1_000, uint.MaxValue), (999, 1_000, 0), (3_001, 3_000, 0) };
+        var replies = new (long Received, long Sent, uint Epoch, uint Uncertainty)[]
+            { (3_000, 3_001, 0, 0), (3_000, 3_000, 9, 315_800), (1_000, 1_000, uint.MaxValue, 1), (999, 1_000, 0, 0), (-5, -4, 0, 0), (3_001, 3_000, 0, 0) };
         var sweep = Sweep().ToArray();
 
         var result = RunRing(new
@@ -73,7 +74,7 @@ public sealed class ClockRingScriptTests(ITestOutputHelper output)
             peer = Hex(WorkshopClockWire.EncodePeer(Peer)),
             milliseconds = sweep.Select(value => BitConverter.DoubleToUInt64Bits(value).ToString(CultureInfo.InvariantCulture)).ToArray(),
             probes = probes.Select(p => Hex(p)).ToArray(),
-            replies = replies.Select(r => new { probe = Hex(probe), received = r.Received.ToString(CultureInfo.InvariantCulture), sent = r.Sent.ToString(CultureInfo.InvariantCulture), epoch = r.Epoch }).ToArray(),
+            replies = replies.Select(r => new { probe = Hex(probe), received = r.Received.ToString(CultureInfo.InvariantCulture), sent = r.Sent.ToString(CultureInfo.InvariantCulture), epoch = r.Epoch, uncertainty = r.Uncertainty }).ToArray(),
         });
 
         var constants = result.GetProperty("constants");
@@ -94,7 +95,7 @@ public sealed class ClockRingScriptTests(ITestOutputHelper output)
         var scriptReplies = result.GetProperty("replies").EnumerateArray().Select(value => value.ValueKind == JsonValueKind.Null ? null : value.GetString()).ToArray();
         for (var i = 0; i < replies.Length; i++)
         {
-            if (replies[i].Received < 1_000 || replies[i].Sent < replies[i].Received)
+            if (replies[i].Sent < replies[i].Received)
             {
                 Assert.Null(scriptReplies[i]);
                 continue;
@@ -105,6 +106,7 @@ public sealed class ClockRingScriptTests(ITestOutputHelper output)
             Assert.Equal(replies[i].Received, decoded.MasterReceived.Value);
             Assert.Equal(replies[i].Sent, decoded.MasterSent.Value);
             Assert.Equal(replies[i].Epoch, decoded.Derivation.Value);
+            Assert.Equal(replies[i].Uncertainty, decoded.DerivationUncertainty);
         }
         Assert.Contains(scriptReplies, reply => reply is null);
         Assert.Contains(scriptReplies, reply => reply is not null);

@@ -135,8 +135,7 @@ public sealed class PhysicsSceneDeclaration : IPhysicsSceneDeclaration
     ICompiledSupplyGraph IPhysicsSceneDeclaration.SupplyGraph => SupplyGraph;
     IElectricalSupplyPlan IPhysicsSceneDeclaration.Electrical => Electrical;
     ICompiledMemoryLayout IPhysicsSceneDeclaration.Layout => Layout;
-    IPhysicsWorldLayout IPhysicsSceneDeclaration.World => _worldView;
-    private readonly IPhysicsWorldLayout _worldView;
+    IPhysicsWorldLayout IPhysicsSceneDeclaration.World => World;
 
     private static void ValidateExtrusions(ReadOnlySpan<ColliderDeclaration> colliders, ReadOnlySpan<PrismaticConstraintDeclaration> prismatics)
     {
@@ -235,7 +234,7 @@ public sealed class PhysicsSceneDeclaration : IPhysicsSceneDeclaration
         _energyStores =ValidateEnergyStores(energyStores, bodyMap, nextIdentity, ids);
         (_chamberRegions, _finiteWorkActuators) = ChamberSceneValidation.Validate(chamberRegions, finiteWorkActuators,
             bodies, colliders, _energyStores, nextIdentity, ids);
-        ValidateSpatialPolicies(sensors, guides, bodyMap, nextIdentity, ids);
+        ValidateSpatialPolicies(sensors, guides, colliders, bodyMap, nextIdentity, ids);
         _passageSensors = ValidatePassageSensors(passageSensors, bodyMap, nextIdentity, ids);
         ValidateContactPolicies(triggers, contactWorks, energyStores, colliders, bodyMap, nextIdentity, ids);
         ValidateObservations(orientationSensors, contactLoadSensors, colliders, dynamicColliders, bodyMap, nextIdentity, ids);
@@ -296,7 +295,7 @@ public sealed class PhysicsSceneDeclaration : IPhysicsSceneDeclaration
         Array.Sort(_triggers, (a, b) => a.Id.Value.CompareTo(b.Id.Value));
         Array.Sort(_contactWorks, (a, b) => a.Id.Value.CompareTo(b.Id.Value));
         _targetClassSets = CollectTargetClassSets(targetClassCount);
-        World = new(_bodies.Length, _colliders.Length, _materials.Length, _sensors.Length, dynamicCount, _guides.Length,
+        World = new(new PhysicsWorldCounts(_bodies.Length, _colliders.Length, _materials.Length, _sensors.Length, dynamicCount, _guides.Length,
             _triggers.Length, _contactWorks.Length, _orientationSensors.Length, Electrical.Sources.Length,
             Electrical.Bindings.Length, _prismatics.Length, _contactLoadSensors.Length, _tensileSpans.Length, _revolutes.Length,
             _compliantSurfaces.Length, _transmissions.Length, _energyStores.Length, _chamberRegions.Length, _finiteWorkActuators.Length, _gasStores.Length, _gasShapes.Length, _inventoryMasses.Length, _ambientLoads.Length, _integrityObservers.Length,
@@ -305,13 +304,11 @@ public sealed class PhysicsSceneDeclaration : IPhysicsSceneDeclaration
             checked(_airflowSources.Sum(source => source.InternalOccluders.Length) + _rotaryAirflowCaptures.Sum(c => c.InternalOccluders.Length)),
             _rotaryAirflowCaptures.Length, _coordinateTravelObservers.Length,
             checked(_integrityObservers.Sum(observer => observer.Colliders.Length) + _contactTouches.Sum(touch => touch.Colliders.Length)),
-            _contactTouches.Length, _passageSensors.Length, Electrical.StandingDraws.Length, targetClassCount, _targetClassSets.Length);
+            _contactTouches.Length, _passageSensors.Length, Electrical.StandingDraws.Length, targetClassCount, _targetClassSets.Length));
         ValidateShaftSources(Electrical.Sources, _revolutes, new PackageBodyMembership(this));
         InitialOverlapAdmission.Validate(bodies, colliders, revolutes, prismatics);
         AirflowSceneValidation.Validate(this, nextIdentity, ids);
         CoordinateTravelSceneValidation.Validate(this, nextIdentity, ids);
-        _worldView = World;
-        _ = World.ByteLength;
         Layout = CompiledMemoryLayout.Build(World, _bodies, _colliders, _materials, _sensors, _guides, _triggers, _contactWorks, _orientationSensors, Electrical.Sources, _prismatics, _revolutes, _compliantSurfaces, _transmissions, _energyStores, _chamberRegions, _finiteWorkActuators, _gasStores, _integrityObservers);
     }
 
@@ -454,7 +451,7 @@ public sealed class PhysicsSceneDeclaration : IPhysicsSceneDeclaration
         return (bodyMap, dynamicCount, dynamicColliders);
     }
 
-    private static void ValidateSpatialPolicies(ReadOnlySpan<ResidenceSensorDeclaration> sensors, ReadOnlySpan<PlanarGuideDeclaration> guides, Dictionary<GpuBodyId, RigidBodyDeclaration> bodyMap, ulong nextIdentity, HashSet<ulong> ids)
+    private static void ValidateSpatialPolicies(ReadOnlySpan<ResidenceSensorDeclaration> sensors, ReadOnlySpan<PlanarGuideDeclaration> guides, ReadOnlySpan<ColliderDeclaration> colliders, Dictionary<GpuBodyId, RigidBodyDeclaration> bodyMap, ulong nextIdentity, HashSet<ulong> ids)
     {
         var registration = new SpatialPolicyRegistration(nextIdentity, ids);
         foreach (var sensor in sensors)
@@ -463,6 +460,8 @@ public sealed class PhysicsSceneDeclaration : IPhysicsSceneDeclaration
             registration.Register(sensor);
             if (!HasSpatialBodies(bodyMap, sensor.Frame, sensor.Targets))
                 throw new ArgumentException(SpatialPolicyRegistration.InvalidResidence);
+            if (sensor.Occupancy == ResidenceOccupancy.ShapeOverlap && !AnswersEveryTarget(sensor, colliders, bodyMap))
+                throw new AdmissionRefusedException(AdmissionRefusal.ResidenceRegionTooLarge);
         }
         foreach (var guide in guides)
         {
@@ -471,6 +470,26 @@ public sealed class PhysicsSceneDeclaration : IPhysicsSceneDeclaration
             if (!HasSpatialBodies(bodyMap, guide.Frame, guide.Targets))
                 throw new ArgumentException(SpatialPolicyRegistration.InvalidGuide);
         }
+    }
+
+    /// <summary>Whether the region query always answers between the sensor's box and each collider the sensor can count.</summary>
+    private static bool AnswersEveryTarget(ResidenceSensorDeclaration sensor, ReadOnlySpan<ColliderDeclaration> colliders,
+        Dictionary<GpuBodyId, RigidBodyDeclaration> bodies)
+    {
+        var region = Solid(ColliderShapeKind.Box, 0f, .5f * (sensor.Maximum.X - sensor.Minimum.X), .5f * (sensor.Maximum.Y - sensor.Minimum.Y),
+            .5f * (sensor.Maximum.Z - sensor.Minimum.Z));
+        foreach (var collider in colliders)
+        {
+            var body = bodies[collider.Body];
+            if (collider.Participation != CollisionParticipation.Disabled && body.Motion == RigidMotionKind.Dynamic &&
+                body.Id != sensor.Frame && sensor.Targets.Contains(body.Id, body.Classes) &&
+                !MaterialSweepQuery.AlwaysAnswers(region, Solid(collider.Shape, collider.Radius.Value, collider.HalfExtents.X,
+                    collider.HalfExtents.Y, collider.HalfExtents.Z))) return false;
+        }
+        return true;
+
+        static HollowPartner Solid(ColliderShapeKind shape, float radius, float x, float y, float z) =>
+            new(shape, Vector3.Zero, Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ, radius, x, y, z);
     }
 
     /// <summary>A sensor's or guide's frame is any declared body, static or dynamic (ENGINE-SENSOR-VOLUMES D11); a named target is a

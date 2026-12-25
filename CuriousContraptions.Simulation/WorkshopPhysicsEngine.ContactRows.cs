@@ -18,9 +18,16 @@ internal sealed partial class WorkshopPhysicsEngine
     /// whether the row's collider is the contact's A side.</summary>
     private readonly record struct RowHit(ContactRowKind Kind, int Row, int Contact, bool OwnerIsA);
 
+    private readonly struct RowHitOrder : IComparer<RowHit>
+    {
+        public int Compare(RowHit x, RowHit y) => x.Kind != y.Kind ? (int)x.Kind - (int)y.Kind
+            : x.Row != y.Row ? x.Row.CompareTo(y.Row) : x.Contact.CompareTo(y.Contact);
+    }
+
     private const int ContactRowKinds = (int)ContactRowKind.Touch + 1;
     private readonly ContactRowIndex _contactRowIndex = new();
     private readonly List<RowHit> _rowHits = new(64);
+    private RowHit[] _rowHitSpare = [];
     private readonly int[] _hitStart = new int[ContactRowKinds + 1];
     private ContactRowTarget[] _triggerTargets = new ContactRowTarget[4];
     private ContactRowTarget[] _touchTargets = new ContactRowTarget[4];
@@ -107,7 +114,7 @@ internal sealed partial class WorkshopPhysicsEngine
             }
         }
         var hits = CollectionsMarshal.AsSpan(_rowHits);
-        hits.Sort(static (x, y) => x.Kind != y.Kind ? x.Kind.CompareTo(y.Kind) : x.Row != y.Row ? x.Row.CompareTo(y.Row) : x.Contact.CompareTo(y.Contact));
+        Ordering.Sort(hits, ref _rowHitSpare, default(RowHitOrder));
         Array.Clear(_hitStart);
         foreach (var hit in hits) _hitStart[(int)hit.Kind + 1]++;
         for (var k = 0; k < ContactRowKinds; k++) _hitStart[k + 1] += _hitStart[k];
@@ -216,17 +223,17 @@ internal sealed partial class WorkshopPhysicsEngine
             {
                 if (!ContactIntegrity.Ruptures(measures[m].Impulse, threshold) ||
                     _integrityStates.ContainsKey(new(observer, measures[m].Other))) continue;
-                if (!once) { PublishIntegrity(world, layout, row, new(observer, measures[m].Other), ordinal); continue; }
+                if (!once) { PublishIntegrity(row, new(observer, measures[m].Other), ordinal); continue; }
                 // Measures ascend by body identity, so a strictly larger one alone displaces the strongest so far.
                 if (strongest < 0 || measures[m].Impulse > measures[strongest].Impulse) strongest = m;
             }
-            if (strongest >= 0) PublishIntegrity(world, layout, row, new(observer, measures[strongest].Other), ordinal);
+            if (strongest >= 0) PublishIntegrity(row, new(observer, measures[strongest].Other), ordinal);
         }
     }
 
     /// <summary>Publishes observer <paramref name="row"/>'s next occurrence for <paramref name="key"/>'s pair at substep
-    /// <paramref name="ordinal"/>. The first sets the observer Broken, keeps its time for goals, and opens its outlet when it names one.</summary>
-    private void PublishIntegrity(Span<byte> world, PhysicsWorldLayout layout, Span<byte> row, IntegrityPairKey key, uint ordinal)
+    /// <paramref name="ordinal"/>. The first sets the observer Broken and keeps its time for goals.</summary>
+    private void PublishIntegrity(Span<byte> row,IntegrityPairKey key, uint ordinal)
     {
         var number = checked(ReadU32(row, PhysicsGpuAbi.IntegrityCountOffset) + 1);
         WriteU32(row, PhysicsGpuAbi.IntegrityCountOffset, number);
@@ -235,9 +242,6 @@ internal sealed partial class WorkshopPhysicsEngine
         WriteU32(row, PhysicsGpuAbi.IntegrityPhaseOffset, (uint)IntegrityPhase.Broken);
         WriteU32(row, PhysicsGpuAbi.IntegrityOrdinalOffset, ordinal);
         WriteF32(row, PhysicsGpuAbi.IntegrityEventPhaseOffset, 0);
-        var store = ReadU32(row, PhysicsGpuAbi.IntegrityStoreOffset);
-        if (store != PhysicsGpuAbi.NoStore)
-            WriteU32(world, layout.GasStoreOffset((int)store) + PhysicsGpuAbi.GasOutletOffset, (uint)GasOutletPhase.Open);
     }
 
     /// <summary>Touches of one substep (D6). A body the row admits that touches the owner's colliders begins the row's next touch

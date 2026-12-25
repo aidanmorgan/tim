@@ -86,6 +86,60 @@ public sealed partial class PalettePlacementTests
         finally { Release(scene); }
     }
 
+    /// <summary>A Bumper at another depth of the front view is pale. The page's index of animated values reaches its ring there, and also the ring
+    /// of the new Bumper that Undo brings back after Remove. failure: the ring keeps its resting colour, is solid again, or the values
+    /// go to artwork that is gone.</summary>
+    [Fact]
+    public async Task APaleBumpersRingLightsAlsoAfterRemoveAndUndo()
+    {
+        var (bumper, id) = (new PartId("bumper"), new GpuBodyId(50));
+        var (scene, _) = BenchScene(bumper, PlacementAnswer.Applied);
+        using var session = new WorkshopActivationAnimationTests.NativeClient();
+        try
+        {
+            Install(scene, scene.World.Construction with
+            {
+                Instances = new(WorkshopInput.Generic(RuntimeTestServices.Bundle, bumper, id, 0f, 1f, -2f, 0, 0, 0, 1))
+            });
+            Action(scene, "Front view");
+            var first = await LitWhilePale();
+
+            Action(scene, "3D view");
+            Assert.Empty(Cancel(scene));
+            Assert.Empty(Select(scene, first));
+            Action(scene, "Remove");
+            Assert.Empty(scene.World.Parts);
+            await session.Construct(scene.World.Construction);
+            await scene.UndoAsync();
+            // Selecting the Bumper had brought its depth forward.
+            Action(scene, "Front view");
+            PressKey(scene, Key.Pageup);
+            Assert.NotSame(first, await LitWhilePale());
+            Assert.Empty(godot.Errors.Drain());
+        }
+        finally { Release(scene); }
+
+        async Task<MachinePart> LitWhilePale()
+        {
+            await session.Construct(scene.World.Construction);
+            var part = Assert.Single(scene.World.Parts);
+            var bindings = part.Definition.Presentation.Bindings;
+            for (var i = 0; i < bindings.Count; i++) session.Output(session.Declared(id, i), AnimationOutputKind.Sample);
+            // As the world does in each display frame.
+            session.Client.SetDeclaredVisible(id, part.IsVisibleInTree());
+            session.Frame();
+            Assert.True(session.Client.TryDeclaredFrame(default, id, out var samples));
+            foreach (var sample in samples) part.ApplyDeclaredProperty(sample.Binding, sample.Value);
+            var ring = part.Visual.GetNode<MeshInstance3D>("ImpactRing");
+            var drawn = Assert.IsType<StandardMaterial3D>(ring.GetActiveMaterial(0));
+            float Lit(PresentationProperty colour) => bindings.Single(binding => binding.Property == colour).To;
+            Assert.Equal((Lit(PresentationProperty.AlbedoRed), Lit(PresentationProperty.AlbedoGreen), Lit(PresentationProperty.AlbedoBlue)),
+                (drawn.AlbedoColor.R, drawn.AlbedoColor.G, drawn.AlbedoColor.B));
+            Assert.InRange(Opacity(drawn), .05f, .5f);
+            return part;
+        }
+    }
+
     /// <summary>In the front view a ball 2 m behind the chosen depth is pale and the one at that depth is not; in the 3D view both have their own
     /// look. failure: the player cannot tell which parts are at the depth where the next one goes.</summary>
     [Fact]
