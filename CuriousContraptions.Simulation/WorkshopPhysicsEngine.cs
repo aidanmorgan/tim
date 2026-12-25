@@ -124,7 +124,7 @@ internal sealed partial class WorkshopPhysicsEngine
         var span = candidate.Span;
         // Story 9R.5b: every table offset is this world's own (its header's populations); no table has a fixed capacity.
         var layout = PhysicsGpuAbi.Layout(span);
-        _wakes.Clear();
+        _wakes.BeginTick();
         ApplyCuts(span, layout, inputs);
         // Motion is a closed ABI discriminant. Refuse the entire candidate before clocks,
         // bodies or solver state advance; every downstream motion value is typed.

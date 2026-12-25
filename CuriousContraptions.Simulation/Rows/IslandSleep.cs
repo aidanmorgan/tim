@@ -20,7 +20,7 @@ internal readonly record struct WakeRequest(uint Body, WakeCause Cause);
 /// (<see cref="Mark"/>) and they are then cleared; a request naming a static body names no island and is not kept.</summary>
 internal sealed class WakeRequests
 {
-    private readonly List<WakeRequest> _pending = [];
+    private readonly List<WakeRequest> _pending = [], _committed = [];
 
     /// <summary>The requests written since the last partition, in the order they were written.</summary>
     public IReadOnlyList<WakeRequest> Pending => _pending;
@@ -42,6 +42,20 @@ internal sealed class WakeRequests
     }
 
     public void Clear() => _pending.Clear();
+
+    /// <summary>Keeps what the committed tick's last substep requested after its partition, for the next tick's first one.</summary>
+    public void Keep()
+    {
+        _committed.Clear();
+        _committed.AddRange(_pending);
+    }
+
+    /// <summary>A tick starts with the requests the last committed tick left, whatever a discarded one requested.</summary>
+    public void BeginTick()
+    {
+        _pending.Clear();
+        _pending.AddRange(_committed);
+    }
 }
 
 /// <summary>L5's sleep rule (Physics Core §5.3, sleep rule; seam contract 2), applied to one substep's partition before any island is

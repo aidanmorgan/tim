@@ -396,7 +396,7 @@ public sealed class IslandSleepTests
     /// resting on its top, each on a vertical prismatic guide to a static frame 2 m aside (so neither rolls nor tips), the gas body's
     /// outlet of conductance <paramref name="conductance"/> to be opened by its first contact (integrity threshold 0, wired by the
     /// caller's Run). Returns the world, the two bodies and the gas body's collider, whose committed radius is the body's current size.</summary>
-    private static (LawWorld World, GpuBodyId Gas, GpuBodyId Box, GpuColliderId Collider) BoxOnDeflatingGasBody(float conductance)
+    internal static (LawWorld World, GpuBodyId Gas, GpuBodyId Box, GpuColliderId Collider) BoxOnDeflatingGasBody(float conductance)
     {
         const float radius = .2f, dryRadius = .0625f;
         var declared = new LawScene();

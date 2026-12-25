@@ -87,6 +87,7 @@ internal sealed partial class WorkshopPhysicsEngine
         WriteRowVelocities(_rowPasses.PushVelocity, _rowPasses.PushSpin);
         IntegrateBodies(dt);
         CaptureIntegratedVelocities();
+        WakeAroundMovedColliders();
         Spatial.Sync();
         RecordGravityWork();
         _rowPasses.Finish(_rowTable, _rowBodies, dt, RowDiagnostics, _ledgerPayers);
