@@ -75,7 +75,7 @@ public partial class Workshop
             var button = SocketButton(port, () =>
             {
                 if (!CanEdit) return;
-                EndGizmo(false); _tool = null; ClearPreview(); _dragging = _lifting = false;
+                EndGizmo(false); CancelPosePreview(); _tool = null; ClearPreview();
                 _linkSource = (owner, port); ClearConnectionChoices();
                 _status.Text = ConnectionPrompt(port.Domain);
             }, "Connect ");

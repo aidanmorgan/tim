@@ -1096,7 +1096,8 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
         var scene = new Workshop { Name = "Workshop" };
         scene.StartObservation = _ => Task.CompletedTask; // Explicit native stand-in for browser registration.
         scene.ClientFactory = createClient;
-        scene.SearchTime = TimeSpan.MaxValue; // How far a search gets in one frame never depends on the machine that runs the test.
+        scene.SearchTime = scene.FinishTime = TimeSpan.MaxValue; // How far a search gets in one frame never depends on the machine that runs the test.
+        scene.SearchClock = new SearchClock(); // Nor does the time that a part waits for its place.
         if (store is not null) scene.SaveStore = store;
         if (viewport is null) godot.Tree.Root.AddChild(scene);
         else viewport.AddChild(scene);
@@ -6154,10 +6155,13 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             var middle = camera.UnprojectPosition(BenchMiddle);
             var grabbed = drag ? camera.UnprojectPosition(start) : middle;
             Vector2 On(float x, float z) => grabbed + camera.UnprojectPosition(new(x, BenchMiddle.Y, z)) - middle;
+            var clock = new SearchClock();
+            scene.SearchClock = clock;
             void MoveTo(Vector2 at, double seconds)
             {
                 using var slide = new InputEventMouseMotion { Position = at, GlobalPosition = at };
                 viewport.PushInput(slide, true);
+                clock.Wait(seconds);
                 scene._Process(seconds);
             }
             void Button(Vector2 at, bool down)
@@ -6173,8 +6177,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             else MoveTo(middle, 0);
             var part = drag ? scene.World.Parts.Single(part => part.AuthoredId == new GpuBodyId(51))
                 : Assert.Single(Descendants<MachinePart>(scene).Except(scene.World.Parts));
-            float Paleness() => part.FindChildren("*", "MeshInstance3D", true, false).OfType<MeshInstance3D>().Min(mesh => mesh.Transparency);
-            var judged = Paleness();
+            var judged = Opacity(part);
 
             scene.SearchTime = TimeSpan.Zero; // One step in each frame.
             const float frame = 1f / 60f;
@@ -6184,15 +6187,15 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
                 MoveTo(On(-3f + .4f * MathF.Sin(step * .15f), .4f), frame);
                 still = part.Position.DistanceTo(last) < .01f ? still + frame : 0f;
                 (last, longest) = (part.Position, MathF.Max(longest, still));
-                if (Paleness() > judged) pale++;
+                if (Opacity(part) < judged) pale++;
                 else Assert.True(part.Position.DistanceTo(taken) > .67f, $"step {step}: {part.Position} looks free");
             }
-            Assert.InRange(longest, 0f, .3f);
+            Assert.InRange(longest, 0f, .25f);
             Assert.True(pale > 0, "no search took long");
 
             var rest = On(-3f, .4f);
-            for (var step = 0; step < 5000 && (step == 0 || Paleness() > judged); step++) MoveTo(rest, frame);
-            Assert.Equal(judged, Paleness());
+            for (var step = 0; step < 5000 && (step == 0 || Opacity(part) < judged); step++) MoveTo(rest, frame);
+            Assert.Equal(judged, Opacity(part));
             var shown = part.Position;
             Assert.InRange(shown.DistanceTo(taken), .67f, 1.2f);
             if (drag) Button(rest, false);
@@ -6203,12 +6206,16 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
         finally { Release(scene); viewport.Free(); }
     }
 
-    /// <summary>A dragged ball that went with the pointer before its place was judged goes back to where it stood when the drag is given up, or
-    /// when there is no room at the pointer, and has its own look again. failure: the ball stays inside another part.</summary>
+    /// <summary>A dragged ball stands at a free place on its way, then goes with the pointer before its place there is judged. When the drag is given
+    /// up, or there is no room at the pointer, it goes back to where the drag began and has its own look again. It goes with the pointer after
+    /// the same time on a page with two frames a second. A ball let go before that time is over stands pale at the pointer after the release, and
+    /// goes back too. failure: the ball stays inside another part or lands at a place on the way that the player no longer sees, or on a slow
+    /// page it stands still for a second.</summary>
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void AnUnjudgedDragLeavesNothingBehind(bool givenUp)
+    [InlineData(true, false, .5f)]
+    [InlineData(false, false, 1f / 60f)]
+    [InlineData(false, true, 1f / 60f)]
+    public void AnUnjudgedDragLeavesNothingBehind(bool givenUp, bool quick, float frame)
     {
         var viewport = new SubViewport { Size = new(1440, 900), HandleInputLocally = true };
         godot.Tree.Root.AddChild(viewport);
@@ -6226,27 +6233,47 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             godot.Engine.Iteration();
             Assert.Empty(Cancel(scene));
             var part = scene.World.Parts.Single(part => part.AuthoredId == new GpuBodyId(52));
-            float Paleness() => part.FindChildren("*", "MeshInstance3D", true, false).OfType<MeshInstance3D>().Min(mesh => mesh.Transparency);
-            var own = Paleness();
+            var own = Opacity(part);
             var camera = Assert.Single(Descendants<Camera3D>(scene));
             var grabbed = camera.UnprojectPosition(start);
             var rim = grabbed + camera.UnprojectPosition(new(3f, .54f, .55f)) - camera.UnprojectPosition(BenchMiddle);
             using (var press = new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true, Position = grabbed, GlobalPosition = grabbed })
                 viewport.PushInput(press, true);
+            var free = grabbed + camera.UnprojectPosition(new(-3f, BenchMiddle.Y, 1f)) - camera.UnprojectPosition(BenchMiddle);
+            using (var slide = new InputEventMouseMotion { Position = free, GlobalPosition = free }) viewport.PushInput(slide, true);
+            Assert.InRange(part.Position.DistanceTo(new(-3f, BallStanding, 1f)), 0f, GridMiss);
             scene.SearchTime = TimeSpan.Zero; // One step in each frame.
+            var clock = new SearchClock();
+            scene.SearchClock = clock;
             using (var slide = new InputEventMouseMotion { Position = rim, GlobalPosition = rim }) viewport.PushInput(slide, true);
-            for (var frame = 0; frame < 60 && Paleness() == own; frame++) scene._Process(1.0 / 60);
-            Assert.True(Paleness() > own && part.Position.X > 2f, $"{part.Position}");
+            var waited = 0f;
+            for (; !quick && waited < 2f && Opacity(part) == own; waited += frame)
+            {
+                clock.Wait(frame);
+                scene._Process(frame);
+            }
+            Assert.InRange(waited, 0f, .25f + frame);
+            void LetGo()
+            {
+                using var release = new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = false, Position = rim, GlobalPosition = rim };
+                viewport.PushInput(release, true);
+            }
+            if (quick)
+            {
+                scene.FinishTime = TimeSpan.Zero;
+                LetGo();
+            }
+            Assert.True(Opacity(part) < own && part.Position.X > 2f, $"{part.Position}");
 
             if (givenUp) Assert.Empty(Cancel(scene));
             else
             {
-                using var release = new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = false, Position = rim, GlobalPosition = rim };
-                viewport.PushInput(release, true);
+                if (!quick) LetGo();
+                for (var step = 0; step < 5000 && Opacity(part) < own; step++) scene._Process(frame);
                 Assert.Equal("There is no room for this part here. Point at a free place, or move something first.", VisibleStatus(scene));
             }
             Assert.InRange(part.Position.DistanceTo(start), 0f, .002f);
-            Assert.Equal(own, Paleness());
+            Assert.Equal(own, Opacity(part));
             Assert.Empty(godot.Errors.Drain());
         }
         finally { Release(scene); viewport.Free(); }

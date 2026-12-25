@@ -362,6 +362,7 @@ public sealed partial class MachinePart : Node3D, IResizablePart
         _artwork = artwork;
         _writers = artwork.Writers;
         _physicalSpans = artwork.Spans;
+        _drawn = FindChildren("*", nameof(MeshInstance3D), true, false).OfType<MeshInstance3D>().ToArray();
         _built = true;
     }
 
@@ -748,6 +749,13 @@ public sealed partial class MachinePart : Node3D, IResizablePart
         if (dependency.Emission) copy.EmissionEnabled = true;
         return (dependency.Mesh, copy);
     }
+
+    private readonly PartOpacity _opacity = new();
+    /// <summary>Everything that the artwork draws, without the ring of a selected part.</summary>
+    private MeshInstance3D[] _drawn = [];
+
+    /// <summary>Shows the artwork with this much of its own opacity; 1 is its own look.</summary>
+    internal void SetOpacity(float opacity) => _opacity.Show(_drawn, opacity);
 
     public void SetSelected(bool selected)
     {

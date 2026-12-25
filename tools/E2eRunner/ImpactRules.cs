@@ -52,6 +52,7 @@ internal sealed class ImpactRules
         ["engine/MachineWorld.Gpu.cs"] = WorkshopArea.AllInteraction,
         ["engine/WorkshopUiBinding.cs"] = WorkshopArea.AllInteraction,
         ["engine/MachinePart.cs"] = WorkshopArea.AllInteraction,
+        ["engine/PartOpacity.cs"] = WorkshopArea.AllInteraction,
         ["engine/WorkshopResources.cs"] = WorkshopArea.AllInteraction,
         ["ui/Workshop.cs"] = WorkshopArea.AllInteraction,
         ["ui/WorkshopGpu.cs"] = WorkshopArea.AllInteraction,

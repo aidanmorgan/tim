@@ -50,7 +50,7 @@ public partial class Workshop : Node3D
     private readonly List<WorkshopConstruction> _undo = new(16);
     private bool _gpuPending = true;
     private bool _workshopUiRemoved;
-    private bool CanEdit => !_gpuPending && !_inRun && World.WorkshopPhase == WorkshopSimulationPhase.Building;
+    private bool CanEdit => !_gpuPending && _finishing is null && !_inRun && World.WorkshopPhase == WorkshopSimulationPhase.Building;
     private bool CanResetAuthority => World.AuthorityFault != WorkshopRejection.IdentityExhausted;
 
     internal string BundleResourcePath { get; set; } = PartRegistry.BundlePath;
@@ -501,6 +501,7 @@ public partial class Workshop : Node3D
     private void ChooseTool(PartId id)
     {
         if (!CanEdit) return;
+        CancelPosePreview();
         ClearPreview();
         _previewOrientation = CanonicalRotation.Identity;
         _placementRise = default;
@@ -558,7 +559,7 @@ public partial class Workshop : Node3D
         {
             if (!mouse.Pressed) _dragging = _lifting = false;
             else if (CanEdit) Click(mouse.Position);
-            else if (_gpuPending && !_inRun && (_tool is not null || Pick(mouse.Position) is not null))
+            else if ((_gpuPending || _finishing is not null) && !_inRun && (_tool is not null || Pick(mouse.Position) is not null))
                 Refuse("The last change is still being checked. Click again in a moment.");
             else if (_inRun && !_gpuPending) Select(Pick(mouse.Position));
         }
@@ -645,10 +646,11 @@ public partial class Workshop : Node3D
             _status.Text = _rotationGizmo.ResizeMode ? "Drag a square to stretch. Shift snaps; Escape cancels." : _rotationGizmo.MoveMode ? "Drag an arrow. Shift aligns to 0.1; Escape cancels." : "Drag to rotate. Shift snaps; Escape cancels.";
             return;
         }
-        if (_tool is not null)
+        if (_tool is { } tool)
         {
-            if (Remaining(_tool.Value).Exhausted) { Refuse("There are no more of these parts to place."); return; }
-            await PlaceAsync(_tool.Value, PointerPlacement(_tool.Value, screen),_preview?.Dimensions);
+            if (Remaining(tool).Exhausted) { Refuse("There are no more of these parts to place."); return; }
+            var composed = await ClickedPlace(tool, screen);
+            await PlaceAsync(tool, composed, _preview?.Dimensions);
         }
         else
         {

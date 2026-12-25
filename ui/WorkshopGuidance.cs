@@ -4,6 +4,7 @@ using CuriousContraptions.Gpu;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 
 namespace CuriousContraptions;
 
@@ -35,8 +36,6 @@ public partial class Workshop
     private Vector2? _previewScreen;
     /// <summary>The search for the place of the new part or of the dragged one, whichever follows the pointer.</summary>
     private readonly PlaceSearch _search = new();
-    /// <summary>Whether the new part in hand has the look of a place not judged yet.</summary>
-    private bool _previewUnjudged;
     private Vector2 _liftStartMouse, _liftScreenAxis;
     private Control _partTools = null!;
     private PlacementShadows _placementShadows = null!;
@@ -110,8 +109,7 @@ public partial class Workshop
         _resizeModeButton = Button("Resize mode", () =>
         {
             if (_selected is not IResizablePart resizable || resizable.ResizableAxes == ResizeAxes.None || _selected.Locked) return;
-            EndGizmo(true);
-            _dragging = _lifting = false;
+            CancelPosePreview();
             _rotationGizmo.SetResizeMode();
         });
         _resizeModeButton.ToggleMode = true;
@@ -132,8 +130,7 @@ public partial class Workshop
 
     private void SetGizmoMode(bool move)
     {
-        EndGizmo(true);
-        _dragging = _lifting = false;
+        CancelPosePreview();
         _rotationGizmo.SetMoveMode(move);
         _moveModeButton.ButtonPressed = move;
         _rotateModeButton.ButtonPressed = !move;
@@ -163,6 +160,7 @@ public partial class Workshop
 
     private void SetBuildView(bool build)
     {
+        CancelPosePreview();
         _cameraFocus = build ? FrontFocus : AngledFocus;
         _cameraAside = build ? 0f : AngledAside;
         _buildView = build;
@@ -171,7 +169,7 @@ public partial class Workshop
         _azimuth = build ? 0 : .6f;
         _elevation = build ? 0 : .48f;
         _zoom = build ? FrontZoom : AngledZoom;
-        _orbiting = _dragging = _lifting = false;
+        _orbiting = false;
         UpdateCamera();
         RefreshLayerAppearance();
     }
@@ -247,19 +245,15 @@ public partial class Workshop
         foreach (var part in World.Parts)
         {
             var fade = !_inRun && _buildView && Mathf.Abs(part.Position.Z - (float)_depth.Value) > .26f;
-            var unjudged = _dragging && part == _selected && _search.Unjudged is not null;
-            SetTransparency(part, unjudged ? UnjudgedTransparency : fade ? .75f : 0f);
+            var unjudged = part == _selected && _search.Unjudged is not null;
+            part.SetOpacity(unjudged ? UnjudgedOpacity : fade ? OtherDepthOpacity : 1f);
             part.SetSelected(part == _selected);
         }
     }
 
-    /// <summary>A new part in hand is seen through; one that goes with the pointer before its place is judged is much paler.</summary>
-    private const float PreviewTransparency = .5f, UnjudgedTransparency = .8f;
-
-    private static void SetTransparency(MachinePart part, float transparency)
-    {
-        foreach (var mesh in part.FindChildren("*", "MeshInstance3D", true, false).OfType<MeshInstance3D>()) mesh.Transparency = transparency;
-    }
+    /// <summary>A new part in hand is seen through; one that goes with the pointer before its place is judged is much paler. In the front
+    /// view the parts at other depths are pale.</summary>
+    private const float PreviewOpacity = .5f, UnjudgedOpacity = .2f, OtherDepthOpacity = .25f;
 
     private void CreatePreview(PartId id)
     {
@@ -267,34 +261,48 @@ public partial class Workshop
         _preview.PreparePreview();
         _preview.Position = new(0, 2, (float)_depth.Value);
         AddChild(_preview); // Deliberately not a World part: no inventory or physics effects.
-        SetTransparency(_preview, PreviewTransparency);
-        _previewUnjudged = false;
+        _preview.SetOpacity(PreviewOpacity);
         _preview.Visible = false;
     }
 
     private Quaternion PreviewRotation() =>
         new(_previewOrientation.X, _previewOrientation.Y, _previewOrientation.Z, _previewOrientation.W);
 
-    /// <summary>What a click at the pointer puts down, and what the preview shows (Story 9R.6, F.6 F-1): in the angled view the part
-    /// stands on what lies under the pointer, or is held above it by the height control; in the front view its centre is at the pointer
-    /// on the chosen depth.</summary>
-    private ComposedPlacement PointerPlacement(PartId part, Vector2 screen)
-    {
-        var mover = NewMover(part);
-        if (!_buildView && BenchUnder(mover, screen) is { } pointed) return PutDownNew(mover, pointed, TimeSpan.MaxValue)!.Value;
-        return _buildView && WorkPoint(screen, (float)_depth.Value) is { } at && PlacementPose.Inside(at)
+    /// <summary>The place of a new part where no search is needed: in the front view its centre is at the pointer on the chosen depth, and
+    /// off the bench there is none.</summary>
+    private ComposedPlacement PointerPlacement(SnapMover mover, Vector2 screen) =>
+        _buildView && WorkPoint(screen, (float)_depth.Value) is { } at && PlacementPose.Inside(at)
             ? World.Placement.Compose(World.Registry.Definitions, World.Construction.Instances, mover, at, PreviewRotation())
             : new(default, PreviewRotation(), null, PlacementRefusal.OutsideBench);
-    }
 
     private SnapMover NewMover(PartId part) => new(part, _nextId, false, World.CaptureParameters(part, _nextId, _preview?.Dimensions));
 
+    /// <summary>What of the bench, or of a part on it, the pointer is on in the angled view.</summary>
     private PointedSurface? BenchUnder(SnapMover mover, Vector2 screen) =>
-        SurfaceUnder(mover, screen) is { } pointed && Workbench.Over(pointed.Point) ? pointed : null;
+        !_buildView && SurfaceUnder(mover, screen) is { } pointed && Workbench.Over(pointed.Point) ? pointed : null;
 
-    /// <summary>The place of a new part at a pointer in the angled view, or null while <paramref name="time"/> was not enough to find it.</summary>
-    private ComposedPlacement? PutDownNew(SnapMover mover, PointedSurface pointed, TimeSpan time) =>
-        World.Placement.PutDown(World.Registry.Definitions, World.Construction.Instances, mover, pointed, (float)_placementRise.Value, PreviewRotation(), time);
+    /// <summary>The place a click asks for (Story 9R.6, F.6 F-1): in the angled view the part stands on what lies under the pointer, or is held
+    /// above it by the height control. A long search goes on over the next frames; a click that is given up meanwhile gets no answer.</summary>
+    private Task<ComposedPlacement> ClickedPlace(PartId tool, Vector2 screen)
+    {
+        var mover = NewMover(tool);
+        if (BenchUnder(mover, screen) is not { } pointed) return Task.FromResult(PointerPlacement(mover, screen));
+        _search.PointAt(pointed);
+        _search.Finish();
+        if (SearchPreview(mover) is { } composed) return Task.FromResult(composed);
+        var answer = new TaskCompletionSource<ComposedPlacement>();
+        _finishing = () =>
+        {
+            if (SearchPreview(mover) is not { } found) return;
+            _finishing = null;
+            answer.SetResult(found);
+        };
+        return answer.Task;
+    }
+
+    /// <summary>Goes on with the search of a click or a release in the next frame. Until its answer the part stands pale where the pointer was,
+    /// and the bench takes no other change.</summary>
+    private Action? _finishing;
 
     private PointedSurface? SurfaceUnder(SnapMover mover, Vector2 screen, GrabbedFoot? grabbed = null) =>
         World.Placement.Under(World.Construction.Instances, mover.Body, _camera.ProjectRayOrigin(screen), _camera.ProjectRayNormal(screen), grabbed,
@@ -350,17 +358,17 @@ public partial class Workshop
         }
         if (SurfaceUnder(Mover(part), screen + _grabScreen, _grabbedFoot) is not { } pointed) return;
         _search.PointAt(pointed);
-        FollowPointer(part, SearchTime, 0f);
+        FollowPointer(part);
     }
 
-    /// <summary>Goes on with the search for the dragged part's place. While <paramref name="time"/> is not enough the part stays at its last
-    /// place, or, when that takes long, goes with the pointer unjudged.</summary>
-    private void FollowPointer(MachinePart part, TimeSpan time, float seconds)
+    /// <summary>Goes on with the search for the dragged part's place. Until its answer the part stays at its last place, or, when that takes
+    /// long, goes with the pointer unjudged.</summary>
+    private void FollowPointer(MachinePart part)
     {
         var (mover, rotation, raised) = (Mover(part), _pointerStart.Basis.GetRotationQuaternion(), (float)_grabRise.Value);
         var wasUnjudged = _search.Unjudged is not null;
         if (!wasUnjudged) _judgedDrag = part.Transform;
-        var found = _search.Continue(at => World.Placement.PutDown(World.Registry.Definitions, World.Construction.Instances, mover, at, raised, rotation, time), seconds);
+        var found = SearchPlace(mover, raised, rotation);
         if (_search.Unjudged is { } aim)
             part.Transform = _pointerStart with { Origin = World.Placement.Aim(World.Construction.Instances, mover, aim, raised, rotation) };
         if (wasUnjudged != _search.Unjudged is not null) RefreshLayerAppearance();
@@ -401,6 +409,7 @@ public partial class Workshop
     {
         ShowSnap(null);
         if (_preview == null) return;
+        _finishing = null;
         _search.Stop();
         RemoveChild(_preview);
         _preview.Free();
@@ -434,7 +443,7 @@ public partial class Workshop
         RefreshConnectionArtwork(World.WorkshopRead.Presentation.Ropes);
         ApplyUiBindings();
         PanCamera(delta);
-        RefreshPlacementPreview(delta);
+        RefreshPlacementPreview();
         RefreshToolVisibility();
         ResizePartsToolbox();
     }
@@ -442,11 +451,23 @@ public partial class Workshop
     /// <summary>The time in one frame for the search for a free place: with it a frame stays under 33 ms on the page.</summary>
     internal TimeSpan SearchTime { get; set; } = TimeSpan.FromMilliseconds(8);
 
-    private void RefreshPlacementPreview(float seconds)
+    /// <summary>The time in one frame for the search of a click or a release. The part stands still then, so longer frames are not seen, and the
+    /// answer comes sooner.</summary>
+    internal TimeSpan FinishTime { get; set; } = TimeSpan.FromMilliseconds(50);
+
+    /// <summary>The clock that tells how long a part in hand has waited for its place.</summary>
+    internal TimeProvider SearchClock { set => _search.Clock = value; }
+
+    private ComposedPlacement? SearchPlace(SnapMover mover, float raised, Quaternion rotation) =>
+        _search.Continue(at => World.Placement.PutDown(World.Registry.Definitions, World.Construction.Instances, mover, at, raised, rotation,
+            _search.Finishing ? FinishTime : SearchTime));
+
+    private void RefreshPlacementPreview()
     {
+        if (_finishing is { } finish) { finish(); return; }
         if (_preview == null)
         {
-            if (_dragging && _search.Open && _selected is { Locked: false } dragged && CanEdit) FollowPointer(dragged, SearchTime, seconds);
+            if (_dragging && _search.Open && _selected is { Locked: false } dragged && CanEdit) FollowPointer(dragged);
             // A part moved by the pointer shows the joint it would snap to on release.
             var moved = _rotationGizmo is { MoveMode: true, HasPointerChange: true } ? _selected : MovedPointerTarget();
             ShowSnap(moved is null || _search.Unjudged is not null ? null : MoveSnap(moved));
@@ -454,7 +475,7 @@ public partial class Workshop
         }
         if (!CanEdit) { ShowPreviewAt(null); return; }
         if (!_lifting && GetViewport().GuiGetHoveredControl() == null) _previewScreen = GetViewport().GetMousePosition();
-        ShowPreviewAt(_previewScreen, seconds);
+        ShowPreviewAt(_previewScreen);
     }
 
     private void RefreshToolVisibility()
@@ -480,7 +501,7 @@ public partial class Workshop
     /// <summary>The placement preview at a screen point: the composed pose the click would place, hidden when the pointer is off the
     /// bench or the composed pose is refused (the click refuses the same pose). While the search for a place goes on the preview
     /// stays as it was, or, when that takes long, goes with the pointer in a paler look. Presentation only: it issues no command.</summary>
-    private void ShowPreviewAt(Vector2? screen, float seconds = 0f)
+    private void ShowPreviewAt(Vector2? screen)
     {
         if (_preview == null) return;
         if (!CanEdit || screen is not { } at || _tool is not { } tool)
@@ -491,30 +512,33 @@ public partial class Workshop
             return;
         }
         var mover = NewMover(tool);
-        ComposedPlacement? found;
-        if (!_buildView && BenchUnder(mover, at) is { } pointed)
+        if (BenchUnder(mover, at) is { } pointed)
         {
             _search.PointAt(pointed);
-            found = _search.Continue(place => PutDownNew(mover, place, SearchTime), seconds);
-        }
-        else
-        {
-            _search.Stop();
-            found = PointerPlacement(tool, at);
-        }
-        if (_previewUnjudged != _search.Unjudged is not null)
-        {
-            _previewUnjudged = !_previewUnjudged;
-            SetTransparency(_preview, _previewUnjudged ? UnjudgedTransparency : PreviewTransparency);
-        }
-        if (_search.Unjudged is { } aim)
-        {
-            var place = World.Placement.Aim(World.Construction.Instances, mover, aim, (float)_placementRise.Value, PreviewRotation());
-            (_preview.Position, _preview.Quaternion, _preview.Visible) = (place, PreviewRotation(), true);
-            ShowSnap(null);
+            SearchPreview(mover);
             return;
         }
-        if (found is not { } composed) return;
+        _search.Stop();
+        ShowPreview(PointerPlacement(mover, at));
+    }
+
+    /// <summary>Goes on with the search for the new part's place, and shows its answer or, when that takes long, the part unjudged.</summary>
+    private ComposedPlacement? SearchPreview(SnapMover mover)
+    {
+        var found = SearchPlace(mover, (float)_placementRise.Value, PreviewRotation());
+        if (found is { } composed) ShowPreview(composed);
+        else if (_search.Unjudged is { } aim)
+        {
+            var place = World.Placement.Aim(World.Construction.Instances, mover, aim, (float)_placementRise.Value, PreviewRotation());
+            ShowPreview(new(place, PreviewRotation(), null, PlacementRefusal.None), UnjudgedOpacity);
+        }
+        return found;
+    }
+
+    private void ShowPreview(ComposedPlacement composed, float opacity = PreviewOpacity)
+    {
+        if (_preview == null) return;
+        _preview.SetOpacity(opacity);
         _preview.Visible = composed.Refusal == PlacementRefusal.None;
         if (_preview.Visible) (_preview.Position, _preview.Quaternion) = (composed.Position, composed.Rotation);
         ShowSnap(_preview.Visible ? composed.Snap : null);
@@ -522,8 +546,8 @@ public partial class Workshop
 
     private void OrbitQuarter(int direction)
     {
+        CancelPosePreview();
         _buildView = false;
-        _dragging = _lifting = false;
         _azimuth += direction * Mathf.Pi / 4;
         _elevation = Mathf.Max(.35f, _elevation);
         UpdateCamera();
@@ -630,28 +654,58 @@ public partial class Workshop
 
     private MachinePart? MovedPointerTarget()
     {
-        if (_preview is not null || _selected is not { Locked: false } part || !(_lifting || (_dragging && _dragMoved))) return null;
+        if (_preview is not null || _selected is not { Locked: false } part) return null;
+        if (!_lifting && !(_dragging && _dragMoved) && _finishing is null) return null;
         return part.Transform != _pointerStart ? part : null;
     }
 
+    /// <summary>Puts a part that the pointer moves back where it stood. A click that still looks for its place goes on.</summary>
     private void CancelPosePreview()
     {
         if (MovedPointerTarget() is { } part) part.Transform = _pointerStart;
         _dragging = _lifting = false;
-        StopSearch();
+        if (_preview is null)
+        {
+            _finishing = null;
+            StopSearch();
+        }
         if (_rotationGizmo.Dragging) EndGizmo(true);
         ShowSnap(null);
     }
 
     private void CompletePointerEdit()
     {
-        // The release waits for the search, so that the part goes where the pointer is.
+        // The part goes where the pointer is, also when the search for a place there takes some more frames.
         if (_dragging && _search.Open && _selected is { Locked: false } dragged && CanEdit)
         {
-            _search.OnlyNewest();
-            FollowPointer(dragged, TimeSpan.MaxValue, 0f);
+            // Without room there, a part that was shown unjudged, before the release or after it, goes back to its start: the player no longer
+            // sees an older place.
+            if (_search.Unjudged is not null) _judgedDrag = _pointerStart;
+            _search.Finish();
+            FollowPointer(dragged);
+            if (_search.Open)
+            {
+                _judgedDrag = _pointerStart;
+                _finishing = () => FinishDrag(dragged);
+                return;
+            }
         }
-        if (MovedPointerTarget() is not { } moved) return;
+        CommitMoved(MovedPointerTarget());
+    }
+
+    private void FinishDrag(MachinePart dragged)
+    {
+        if (_selected != dragged) { _finishing = null; StopSearch(); return; }
+        FollowPointer(dragged);
+        if (_search.Open) return;
+        var moved = MovedPointerTarget();
+        _finishing = null;
+        CommitMoved(moved);
+    }
+
+    private void CommitMoved(MachinePart? moved)
+    {
+        if (moved is null) return;
         var start = _pointerStart;
         CommitSelected(() => moved.Transform = start, dock: true);
     }
