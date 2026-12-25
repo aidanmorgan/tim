@@ -815,6 +815,12 @@
 | <a id="fix-053-001"></a>FIX-053-001 | counterweight/left_pulley | pulley / True | CAT-053-V | FIX-053-001 |
 | <a id="fix-053-002"></a>FIX-053-002 | counterweight/right_pulley | pulley / True | CAT-053-V | FIX-053-002 |
 | <a id="fix-053-003"></a>FIX-053-003 | pulley_depth/left_pulley | pulley / True | CAT-053-V | FIX-053-003 |
+| <a id="fix-054-001"></a>FIX-054-001 | bumper_sidekick/fixture_3 | ramp / True | CAT-054-V | FIX-054-001 |
+| <a id="fix-054-002"></a>FIX-054-002 | bumper_sidekick/fixture_4 | ramp / True | CAT-054-V | FIX-054-002 |
+| <a id="fix-054-003"></a>FIX-054-003 | bumper_depth/fixture_3 | ramp / True | CAT-054-V | FIX-054-003 |
+| <a id="fix-054-004"></a>FIX-054-004 | bumper_depth/fixture_4 | ramp / True | CAT-054-V | FIX-054-004 |
+| <a id="fix-054-005"></a>FIX-054-005 | wall_and_bumper/fixture_3 | ramp / True | CAT-054-V | FIX-054-005 |
+| <a id="fix-054-006"></a>FIX-054-006 | wall_and_bumper/fixture_4 | ramp / True | CAT-054-V | FIX-054-006 |
 | <a id="fix-062-001"></a>FIX-062-001 | ready_to_rebound/fixture_2 | spring / True | CAT-062-V | FIX-062-001 |
 | <a id="fix-063-001"></a>FIX-063-001 | spring_signal/receiver | switch / True | CAT-063-V | FIX-063-001 |
 | <a id="fix-063-003"></a>FIX-063-003 | counterweight/switch | switch / True | CAT-063-V | FIX-063-003 |
@@ -831,6 +837,8 @@
 | <a id="fix-064-005"></a>FIX-064-005 | two_deliveries/lane2_ball | tennis / True | CAT-064-V | FIX-064-005 |
 | <a id="fix-064-020"></a>FIX-064-020 | double_cold_start/lane3_ball | tennis / True | CAT-064-V | FIX-064-020 |
 | <a id="fix-066-001"></a>FIX-066-001 | solar_shadow/shade | wall / True | CAT-066-V | FIX-066-001 |
+| <a id="fix-066-002"></a>FIX-066-002 | bumper_sidekick/fixture_5 | wall / True | CAT-066-V | FIX-066-002 |
+| <a id="fix-066-003"></a>FIX-066-003 | bumper_depth/fixture_5 | wall / True | CAT-066-V | FIX-066-003 |
 | <a id="fix-067-001"></a>FIX-067-001 | counterweight/load | weight / True | CAT-067-V | FIX-067-001 |
 | <a id="fix-067-002"></a>FIX-067-002 | pulley_depth/load | weight / True | CAT-067-V | FIX-067-002 |
 | <a id="fix-071-001"></a>FIX-071-001 | saved_for_later/launcher | wound_spring / True | CAT-071-V | FIX-071-001 |

@@ -1052,6 +1052,11 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **destination:** the engine performance stories.
 - **status:** open; accepted by the coordinator for this slice.
 
+### WASHED-OUT-TOPS: pale tops lose their colour in the bench light (bumper-shape, 25 December 2026)
+
+- **summary:** washed-out tops are a matter of the whole scene (the bench too), not of one part. Owner: visual pass.
+- **status:** open.
+
 ### KEEP-WORK: a reload loses the lesson and the machine (lesson-goal-hotfix, 24 December 2026)
 
 - **source_spec:** `docs/design/scene-graph-and-compilation.md` section on construction-only `Save`. It defines when a save is admitted and what it holds. A search of `docs/design` and the requirements on 24 December 2026 found no rule for what a reload or a return visit opens.

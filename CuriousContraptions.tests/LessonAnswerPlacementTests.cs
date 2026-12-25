@@ -14,6 +14,8 @@ public sealed class LessonAnswerPlacementTests
     /// <summary>How far an authored place or turn may lie from the one the pointer makes: a hundredth of a grid step or a turn step,
     /// far less than a player can see.</summary>
     private const float PlaceTolerance = .001f, TurnTolerance = .05f;
+    /// <summary>The height of the bench top (m).</summary>
+    private const float Bench = -.46f;
 
     public static TheoryData<string> Lessons() => new(LaunchLessonSolveTests.Lessons.Select(lesson => lesson.Value));
 
@@ -65,35 +67,94 @@ public sealed class LessonAnswerPlacementTests
         Assert.True(await Wins(harness, bench), $"{lesson}: the answer the pointer builds does not win");
     }
 
-    /// <summary>A Bumper lesson forgives a sensible miss: of the eight grid places around the answer at least six win. A Bumper
-    /// straight under the ball sends it back up and does not win. Failure excluded: an answer that wins alone, so that a player who
-    /// follows the hint and lands one place away sees the lesson fail.</summary>
+    /// <summary>A Bumper lesson forgives a sensible miss: on the bench every place up to two grid steps from the answer wins, in each
+    /// direction and in two at once, and so does the place one step above it. A Bumper beside the ball's way, and none at all, do not
+    /// win. Failure excluded: an answer that wins alone, so that a player who follows the hint and lands a place away sees the lesson
+    /// fail.</summary>
     [Theory]
     [InlineData("bumper_sidekick")]
     [InlineData("bumper_depth")]
     [InlineData("wall_and_bumper")]
-    public async Task ABumperOnePlaceAwayMostlyWinsAndOneUnderTheBallDoesNot(string lesson)
+    public async Task ABumperUpToTwoPlacesAwayWinsAndOneBesideTheWayDoesNot(string lesson)
     {
         var answer = PuzzleCatalogue.CreateSolution(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, new(lesson), new(2),
             WorkshopCadenceSettings.Default(), new(1), new(.45f));
         var bumper = answer.Instances.Single(instance => instance.PartId == new PartId("bumper"));
         var (at, _) = SnapSockets.Pose(bumper);
         var (ball, _) = SnapSockets.Pose(answer.Instances.Single(instance => instance.Id == answer.Puzzle.Goal.Body));
-        var aside = ((ball - at) with { Y = 0 }).Normalized();
+        var way = ((ball - at) with { Y = 0 }).Normalized();
+        var aside = way.Cross(Vector3.Up);
 
-        async Task<bool> WinsAt(Vector3 place)
+        async Task<bool> WinsWith(WorkshopConstruction bench)
         {
-            var bench = answer.WithInstance(RuntimeTestServices.Bundle, PlacedParts.Bumper(bumper.Id, place.X, place.Y, place.Z));
             await using var harness = await WorkshopIntegrationHarness.Building(bench);
             return await Wins(harness, bench);
         }
+        Task<bool> WinsAt(Vector3 place) =>
+            WinsWith(answer.WithInstance(RuntimeTestServices.Bundle, PlacedParts.Bumper(bumper.Id, place.X, place.Y, place.Z)));
 
-        var wins = 0;
-        for (var across = -1; across <= 1; across++)
-            for (var up = -1; up <= 1; up++)
-                if ((across, up) != (0, 0) && await WinsAt(at + (aside * across + Vector3.Up * up) * PlacementPose.Grid)) wins++;
-        Assert.True(wins >= 6, $"{lesson}: only {wins} of the 8 places around the answer win");
-        Assert.False(await WinsAt(ball with { Y = at.Y }), $"{lesson}: a Bumper straight under the ball wins");
+        foreach (var (along, across, up) in new[] { (-2, 0, 0), (2, 0, 0), (0, -2, 0), (0, 2, 0), (-2, 2, 0), (2, 2, 0), (1, -1, 0), (0, 0, 1) })
+            Assert.True(await WinsAt(at + (way * along + aside * across + Vector3.Up * up) * PlacementPose.Grid),
+                $"{lesson}: a Bumper {along} steps along, {across} across and {up} up from the answer does not win");
+        Assert.False(await WinsAt(at + aside * 1.5f), $"{lesson}: a Bumper beside the ball's way wins");
+        Assert.False(await WinsWith(answer.WithoutInstance(bumper.Id)), $"{lesson}: no Bumper is needed");
+    }
+
+    /// <summary>A Bumper lesson is won by clicking in the opening view on the bench where the answer's parts stand, and up to two grid
+    /// steps beside the Bumper's place. The view looks from the front right, 0.6 rad round and 0.48 rad up. Failure excluded: the slope
+    /// hides the place at its own foot, so the click meets the slope and the Bumper goes in front of it, beside the ball's way.</summary>
+    [Theory]
+    [InlineData("bumper_sidekick", 0, 0)]
+    [InlineData("bumper_sidekick", 2, 2)]
+    [InlineData("bumper_sidekick", -2, -2)]
+    [InlineData("bumper_depth", 0, 0)]
+    [InlineData("bumper_depth", 2, 2)]
+    [InlineData("bumper_depth", -2, -2)]
+    [InlineData("wall_and_bumper", 0, 0)]
+    [InlineData("wall_and_bumper", 2, 2)]
+    [InlineData("wall_and_bumper", -2, -2)]
+    public async Task ABumperLessonIsWonByClicksWhereItsPartsStand(string lesson, int right, int near)
+    {
+        var (core, bundle, placement) = (RuntimeTestServices.Core, RuntimeTestServices.Bundle, RuntimeTestServices.Placement);
+        var registry = new PartRegistry(core.Presentation, bundle);
+        registry.Load();
+        var look = -new Vector3(MathF.Sin(.6f) * MathF.Cos(.48f), MathF.Sin(.48f), MathF.Cos(.6f) * MathF.Cos(.48f));
+        var answer = PuzzleCatalogue.CreateSolution(core.Supply, bundle, new(lesson), new(2), WorkshopCadenceSettings.Default(), new(1), new(.45f));
+        var parts = answer.Instances.Where(instance => !instance.Locked).Cast<WorkshopGenericInstance>().ToArray();
+        var bench = parts.Aggregate(answer, (left, part) => left.WithoutInstance(part.Id));
+        foreach (var part in parts)
+        {
+            var aside = part.PartId == new PartId("bumper") ? new Vector3(right, 0f, near) * PlacementPose.Grid : Vector3.Zero;
+            var foot = (SnapSockets.Pose(part).Position + aside) with { Y = Bench };
+            var mover = new SnapMover(part.PartId, part.Id, false, part.Parameters);
+            var pointed = Assert.NotNull(placement.Under(bench.Instances, part.Id, foot - look * 20f, look));
+            var made = placement.PutDown(registry.Definitions, bench.Instances, mover, pointed, 0f, Quaternion.Identity);
+            Assert.Equal(PlacementRefusal.None, made.Refusal);
+            bench = bench.WithInstance(bundle, WorkshopInput.Generic(bundle, part.PartId, part.Id, made.Position.X, made.Position.Y,
+                made.Position.Z, 0, 0, 0, 1, part.Parameters));
+        }
+        await using var harness = await WorkshopIntegrationHarness.Building(bench);
+        Assert.True(await Wins(harness, bench), $"{lesson}: clicks where the parts stand, the Bumper's {right} right and {near} near, do not win");
+    }
+
+    /// <summary>The Wall of "Build the rebound" forgives as much: two grid steps nearer, further or across, on the bench or a step
+    /// above it. Failure excluded: a player who builds the right machine loses because the Wall is a step off.</summary>
+    [Theory]
+    [InlineData(-2, 0, 0)]
+    [InlineData(2, 0, 0)]
+    [InlineData(0, 0, 2)]
+    [InlineData(2, 0, -2)]
+    [InlineData(0, 1, 0)]
+    public async Task AWallUpToTwoPlacesAwayWins(int along, int up, int across)
+    {
+        var answer = PuzzleCatalogue.CreateSolution(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, new("wall_and_bumper"), new(2),
+            WorkshopCadenceSettings.Default(), new(1), new(.45f));
+        var wall = answer.Instances.Single(instance => instance.PartId == new PartId("wall"));
+        var at = SnapSockets.Pose(wall).Position + new Vector3(along, up, across) * PlacementPose.Grid;
+        var bench = answer.WithInstance(RuntimeTestServices.Bundle, WorkshopInput.Generic(RuntimeTestServices.Bundle, wall.PartId, wall.Id,
+            at.X, at.Y, at.Z, 0, 0, 0, 1, ((WorkshopGenericInstance)wall).Parameters));
+        await using var harness = await WorkshopIntegrationHarness.Building(bench);
+        Assert.True(await Wins(harness, bench));
     }
 
     /// <summary>Runs the bench for ten seconds, a generous stall guard, or until its goal is reached.</summary>

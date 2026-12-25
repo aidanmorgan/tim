@@ -8,7 +8,9 @@ using CuriousContraptions.Gpu;
 
 namespace CuriousContraptions.Elements.Bumper;
 
-/// <summary>The Pinball Bumper (CAT-015): a static compound head, upper ring and cap whose finite contact-work store kicks a qualifying ball radially. Its one
+/// <summary>The Pinball Bumper (CAT-015): one static body in layers, a foot, a skirt, a kick ring round a post and a domed cap, whose finite
+/// contact-work store kicks a qualifying ball away along the contact normal. The ring stands out so far that a ball rolling on the bench
+/// meets it before the skirt's edge and is sent off level. Its one
 /// typed parameter, strength, is the store's target speed; the preload is the launch balance of a 1 kg reference mass at that speed,
 /// 1 kg · strength² (64 J at the default 8 m/s, 400 J at 20 m/s), one full launch of that mass from rest under the release row's cap
 /// (CAT-015 §8). The editor clamps a finite strength into 0–20 m/s.</summary>
@@ -19,9 +21,9 @@ public sealed class BumperElementDeclaration : IContactWorkElement, IEnergyStore
         [
             new("Visual/BumperHead", PresentationProperty.UniformScale, PresentationDriver.Event, PresentationValueMapping.Identity, 1f, .88f, PresentationCurve.SineSquaredPulse, .32f, PresentationOverlap.SaturatingSum, 0f, Event: SimulationEventKind.Impact, EventMagnitude: PresentationEventMagnitude.Positive, ImpulsePeak: new(.5f), ImpulseVisibility: AnimationImpulseVisibility.AdvanceWhileHidden, ImpulseTiming: AnimationImpulseTiming.EventTime),
             new("Visual/ImpactRing", PresentationProperty.UniformScale, PresentationDriver.Event, PresentationValueMapping.Identity, 1f, 1.24f, PresentationCurve.SineSquaredPulse, .32f, PresentationOverlap.SaturatingSum, 0f, Event: SimulationEventKind.Impact, EventMagnitude: PresentationEventMagnitude.Positive, ImpulsePeak: new(.5f), ImpulseVisibility: AnimationImpulseVisibility.AdvanceWhileHidden, ImpulseTiming: AnimationImpulseTiming.EventTime),
-            new("Visual/ImpactRing", PresentationProperty.AlbedoRed, PresentationDriver.Event, PresentationValueMapping.Identity, 1f, 247f / 255f, PresentationCurve.SineSquaredPulse, .32f, PresentationOverlap.SaturatingSum, 0f, Event: SimulationEventKind.Impact, EventMagnitude: PresentationEventMagnitude.Positive, ImpulsePeak: new(.5f), ImpulseVisibility: AnimationImpulseVisibility.AdvanceWhileHidden, ImpulseTiming: AnimationImpulseTiming.EventTime),
-            new("Visual/ImpactRing", PresentationProperty.AlbedoGreen, PresentationDriver.Event, PresentationValueMapping.Identity, 240f / 255f, 203f / 255f, PresentationCurve.SineSquaredPulse, .32f, PresentationOverlap.SaturatingSum, 0f, Event: SimulationEventKind.Impact, EventMagnitude: PresentationEventMagnitude.Positive, ImpulsePeak: new(.5f), ImpulseVisibility: AnimationImpulseVisibility.AdvanceWhileHidden, ImpulseTiming: AnimationImpulseTiming.EventTime),
-            new("Visual/ImpactRing", PresentationProperty.AlbedoBlue, PresentationDriver.Event, PresentationValueMapping.Identity, 194f / 255f, 82f / 255f, PresentationCurve.SineSquaredPulse, .32f, PresentationOverlap.SaturatingSum, 0f, Event: SimulationEventKind.Impact, EventMagnitude: PresentationEventMagnitude.Positive, ImpulsePeak: new(.5f), ImpulseVisibility: AnimationImpulseVisibility.AdvanceWhileHidden, ImpulseTiming: AnimationImpulseTiming.EventTime)
+            new("Visual/ImpactRing", PresentationProperty.AlbedoRed, PresentationDriver.Event, PresentationValueMapping.Identity, 39f / 255f, 247f / 255f, PresentationCurve.SineSquaredPulse, .32f, PresentationOverlap.SaturatingSum, 0f, Event: SimulationEventKind.Impact, EventMagnitude: PresentationEventMagnitude.Positive, ImpulsePeak: new(.5f), ImpulseVisibility: AnimationImpulseVisibility.AdvanceWhileHidden, ImpulseTiming: AnimationImpulseTiming.EventTime),
+            new("Visual/ImpactRing", PresentationProperty.AlbedoGreen, PresentationDriver.Event, PresentationValueMapping.Identity, 55f / 255f, 203f / 255f, PresentationCurve.SineSquaredPulse, .32f, PresentationOverlap.SaturatingSum, 0f, Event: SimulationEventKind.Impact, EventMagnitude: PresentationEventMagnitude.Positive, ImpulsePeak: new(.5f), ImpulseVisibility: AnimationImpulseVisibility.AdvanceWhileHidden, ImpulseTiming: AnimationImpulseTiming.EventTime),
+            new("Visual/ImpactRing", PresentationProperty.AlbedoBlue, PresentationDriver.Event, PresentationValueMapping.Identity, 68f / 255f, 82f / 255f, PresentationCurve.SineSquaredPulse, .32f, PresentationOverlap.SaturatingSum, 0f, Event: SimulationEventKind.Impact, EventMagnitude: PresentationEventMagnitude.Positive, ImpulsePeak: new(.5f), ImpulseVisibility: AnimationImpulseVisibility.AdvanceWhileHidden, ImpulseTiming: AnimationImpulseTiming.EventTime)
         ], [], [], []);
 
     public ElementMetadata Metadata => new(
@@ -50,7 +52,7 @@ public sealed class BumperElementDeclaration : IContactWorkElement, IEnergyStore
 
     public IReadOnlyList<PortDescriptor> Ports =>
     [
-        new(PowerIn, SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("PowerIn"), null, new Vector3(0f, 0f, .65f), Vector3.UnitZ)
+        new(PowerIn, SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("PowerIn"), null, new Vector3(0f, -.385f, .54f), Vector3.UnitZ)
     ];
 
     public IReadOnlyList<SceneBodyGeometry> SceneBodies =>

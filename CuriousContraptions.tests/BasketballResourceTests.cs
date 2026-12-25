@@ -192,14 +192,14 @@ public sealed class BasketballResourceTests(NativeSceneFixture godot)
         try
         {
             godot.Tree.Root.AddChild(bumper); godot.Tree.Root.AddChild(toggle);
-            var head=bumper.Visual.GetNode<MeshInstance3D>("BumperHead");
+            var head=bumper.Visual.GetNode<Node3D>("BumperHead");
             var ring=bumper.Visual.GetNode<MeshInstance3D>("ImpactRing");
             var button=toggle.Visual.GetChildren().OfType<MeshInstance3D>().Single(mesh=>mesh.Mesh is CylinderMesh);
             Assert.All(bumper.Definition.Presentation.Bindings, binding => Assert.Equal(CuriousContraptions.Abstractions.SimulationEventKind.Impact, binding.Event));
             Assert.All(toggle.Definition.Presentation.Bindings, binding => Assert.Equal(CuriousContraptions.Abstractions.SimulationEventKind.TriggerActivated, binding.Event));
             ApplyCue(bumper, 1); ApplyCue(toggle, 1);
             Assert.Equal(Vector3.One*.88f,head.Scale); Assert.Equal(Vector3.One*1.24f,ring.Scale);
-            Assert.Equal((float)(82d/255),((StandardMaterial3D)ring.MaterialOverride).AlbedoColor.B);
+            Assert.Equal((float)(203d/255),((StandardMaterial3D)ring.MaterialOverride).AlbedoColor.G);
             var pressed=new Color("#bff5b0");
             Assert.Equal(-.02f,button.Position.Y);
             Assert.Equal((float)pressed.G,((StandardMaterial3D)button.MaterialOverride).AlbedoColor.G);
@@ -209,7 +209,7 @@ public sealed class BasketballResourceTests(NativeSceneFixture godot)
             Assert.Equal(Vector3.One*.88f,head.Scale);
             bumper.ResetPhysicalVisuals(); toggle.ResetPhysicalVisuals();
             Assert.Equal(Vector3.One,head.Scale); Assert.Equal(Vector3.One,ring.Scale);
-            Assert.Equal((float)(194d/255),((StandardMaterial3D)ring.MaterialOverride).AlbedoColor.B);
+            Assert.Equal((float)(55d/255),((StandardMaterial3D)ring.MaterialOverride).AlbedoColor.G);
             Assert.Equal(.06f,button.Position.Y);
             Assert.Equal((float)toggle.Definition.Color.R,((StandardMaterial3D)button.MaterialOverride).AlbedoColor.R);
         }

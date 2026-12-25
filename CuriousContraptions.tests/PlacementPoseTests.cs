@@ -314,9 +314,9 @@ public sealed class PlacementPoseTests
         Assert.True(PlacementPose.Inside(new(0, 8.9f, 0)));
     }
 
-    // Review R1 (10.2a): a lifted cylinder is tested against a static sphere at its exact closest point, not as a point. A Weight
-    // dropped upright onto the bench-standing plate beside a Bumper (a static sphere, r 0.65) whose centre is 0.9 m from the Weight's
-    // axis at its mid-height reaches 0.35 m from the axis while the sphere reaches 0.25 m: refused IntoPart. With the Bumper 1.05 m away
+    // Review R1 (10.2a): a lifted cylinder is tested at its exact closest point, not as a point. A Weight dropped upright onto the
+    // bench-standing plate beside a Bumper, the edge of whose cap (r 0.65, at y 0.305) is at the Weight's mid-height with its middle 0.9 m
+    // from the Weight's axis, reaches 0.35 m from the axis while the cap reaches 0.25 m: refused IntoPart. With the Bumper 1.05 m away
     // (a 0.05 m gap) it is admitted. A Basketball (r 0.34) dropped on the same spot gets the same verdict each time.
     [Fact]
     public void ALiftedWeightBesideABumperIsRefusedAndAClearGapIsAdmittedLikeABall()
@@ -327,7 +327,7 @@ public sealed class PlacementPoseTests
         foreach (var (distance, refusal) in new[] { (.9, PlacementRefusal.IntoPart), (1.05, PlacementRefusal.None) })
         {
             IWorkshopInstance[] placed = [PlacedParts.Plate(new(1), 0, (float)(PlateY), 0, .5f),
-                WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("bumper"), new(3), (float)(distance), (float)(face + h), 0, 0, 0, 0, 1)];
+                WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("bumper"), new(3), (float)(distance), (float)(face + h - .305f), 0, 0, 0, 0, 1)];
             foreach (var part in new[] { WeightTests.Weight, new PartId("ball") })
             {
                 var composed = RuntimeTestServices.Placement.Compose(definitions, placed, new(part, new(2), false), new(0, PlateY, 0), Quaternion.Identity);
