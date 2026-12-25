@@ -797,7 +797,7 @@ public sealed partial class BrowserWorkshopClient : IWorkshopClient, ITickSource
     }
 
     /// <summary>A frame may come a little early and still count as due, or a display at the chosen rate would skip one now and then.</summary>
-    private const float EarlyFrame = .25f;
+    private const float EarlyFrame = .25f, TowardsTheMiddle = .1f;
     private ulong? _frame;
     private MonotonicNanoseconds _frameAt;
     private float _undrawnSeconds;
@@ -821,9 +821,13 @@ public sealed partial class BrowserWorkshopClient : IWorkshopClient, ITickSource
         if (schedule.Settings.Presentation != PresentationCadence.AdmittedDisplay)
         {
             var rate = schedule.Settings.PresentationRate;
-            _dueFrames += seconds * rate.Numerator / rate.Denominator;
+            var due = seconds * rate.Numerator / rate.Denominator;
+            _dueFrames += due;
             if (_dueFrames < 1f - EarlyFrame) return false;
             _dueFrames -= MathF.Floor(_dueFrames + EarlyFrame);
+            // What is left lies between -EarlyFrame and one frame's part more. At its edge, the smallest change of a frame's time would make a
+            // picture come a frame early or late, so each picture brings it a tenth nearer to the middle.
+            _dueFrames += (MathF.Min(due, 1f) / 2f - EarlyFrame - _dueFrames) * TowardsTheMiddle;
         }
         seconds = _undrawnSeconds;
         _undrawnSeconds = 0f;
