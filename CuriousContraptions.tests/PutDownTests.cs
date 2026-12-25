@@ -707,23 +707,34 @@ public sealed class PutDownTests
         }
     }
 
-    /// <summary>Clicked anywhere on the shoulder of a Weight, round its handle, a part with a hollow in it goes to a place that the game
-    /// takes. failure: it is put 7 to 15 cm into the handle, and the Run is refused.</summary>
+    /// <summary>Clicked anywhere on the shoulder of a Weight, straight or turned, a part with a hollow in it stands there, over the handle
+    /// where that is below it, and the game takes it. Pointed at the shoulder below the middle of the handle, it goes to the foot, and the
+    /// game takes that too. failure: it is put 7 to 15 cm into the handle, and the Run is refused, or it goes to the bench 1.1 m away
+    /// although it has room where the player points.</summary>
     [Theory]
-    [InlineData("pipe_bend_45")]
-    [InlineData("ball_detector")]
-    [InlineData("powered_gate")]
-    public void APartClickedOntoAWeightsShoulderIsAccepted(string part)
+    [InlineData("pipe_bend_45", 0f)]
+    [InlineData("pipe_bend_45", 30f)]
+    [InlineData("pipe_bend_90", 0f)]
+    [InlineData("pipe_bend_90", 30f)]
+    [InlineData("ball_detector", 0f)]
+    [InlineData("ball_detector", 30f)]
+    [InlineData("powered_gate", 0f)]
+    [InlineData("powered_gate", 30f)]
+    public void APartClickedOntoAWeightsShoulderStandsThere(string part, float turned)
     {
         var registry = Registry();
-        var weight = Placed(new("weight"), 1, PutDown(new("weight"), new(0f, Bench, 0f), [], registry: registry));
+        var weight = Placed(new("weight"), 1, new(new(0f, Bench, 0f), new(Vector3.Up, Mathf.DegToRad(turned)), null, PlacementRefusal.None));
         for (var x = -8; x <= 8; x++)
             for (var z = -8; z <= 8; z++)
             {
                 var target = new Vector3(x * .04f - .002f, .099f, z * .04f - .007f);
+                var pointed = Pointed(target, [weight]);
+                var spot = pointed.Point with { Y = 0f };
                 var made = PutDown(new(part), target, [weight], registry: registry);
                 Assert.Equal(PlacementRefusal.None, made.Refusal);
                 Assert.True(Refusal(weight, Placed(new(part), 2, made)) is null, $"{part} at {target}: put at {made.Position}, which the game refuses");
+                if (pointed.Face == PointedFace.Side || pointed.Point.Y < .05f || spot.Length() < .1f) continue;
+                Assert.True((made.Position with { Y = 0f }).DistanceTo(spot) < .1f, $"{part} pointed at {pointed.Point} goes to {made.Position}");
             }
     }
 
