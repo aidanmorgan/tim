@@ -357,9 +357,9 @@ public sealed class WorkshopHintTests(NativeSceneFixture godot) : IAsyncDisposab
     }
 
     [Fact]
-    public void ClickingTheLevelPickerLeavesKeyboardFocusWithTheWorkshopShortcuts()
+    public void EnterDoesNotOpenTheLevelsAgainAfterAClickOnThem()
     {
-        // A focused OptionButton consumes Space (ui_accept) before Workshop._UnhandledInput, so Run/Reset would never fire.
+        // failure: the player has clicked the level picker before, presses Enter much later, and the list of levels opens over the bench.
         var scene = Scene();
         try
         {
@@ -376,7 +376,13 @@ public sealed class WorkshopHintTests(NativeSceneFixture godot) : IAsyncDisposab
             Assert.True(picker.GetPopup().Visible, "the click reached the picker and opened its list");
             picker.GetPopup().Hide();
             godot.Engine.Iteration();
-            Assert.NotSame(picker, viewport.GuiGetFocusOwner());
+            foreach (var pressed in new[] { true, false })
+            {
+                using var enter = new InputEventKey { Keycode = Key.Enter, PhysicalKeycode = Key.Enter, Pressed = pressed };
+                viewport.PushInput(enter);
+            }
+            godot.Engine.Iteration();
+            Assert.False(picker.GetPopup().Visible, "Enter opened the levels again");
         }
         finally { Release(scene); }
     }

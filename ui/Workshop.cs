@@ -313,7 +313,7 @@ public partial class Workshop : Node3D
         var heading = Text("CURIOUS CONTRAPTIONS", 18);
         heading.Position = new(28, 23);
         _canvas.AddChild(heading);
-        // Pointer-only: a focused picker would consume Space (ui_accept) before the Run/Reset shortcut reaches _UnhandledInput.
+        // Pointer-only: a picker that keeps the keyboard after a click opens its list again at the next Enter, without an outline to warn of it.
         _picker = new OptionButton { Name = WorkshopUiControlBoundary.NodeName(WorkshopUiControl.LevelPicker),
             Position = new(470, 24), Size = new(350, 42), FocusMode = Control.FocusModeEnum.None };
         _picker.AddThemeFontSizeOverride("font_size", 16);
