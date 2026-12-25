@@ -757,6 +757,11 @@ public sealed partial class MachinePart : Node3D, IResizablePart
     /// <summary>Shows the artwork with this much of its own opacity; 1 is its own look.</summary>
     internal void SetOpacity(float opacity) => _opacity.Show(_drawn, opacity);
 
+    public override void _Notification(int what)
+    {
+        if (what == NotificationPredelete) _opacity.Release();
+    }
+
     public void SetSelected(bool selected)
     {
         if (_highlight is not null) _highlight.Visible = selected;

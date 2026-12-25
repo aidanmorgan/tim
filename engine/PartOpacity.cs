@@ -25,6 +25,14 @@ internal sealed class PartOpacity
         _shown = opacity;
     }
 
+    /// <summary>Lets go of the copies while the part that draws them is freed. Left to the garbage collector, a copy is freed on another thread
+    /// while the renderer may still have a change of it to take up.</summary>
+    public void Release()
+    {
+        foreach (var surface in _surfaces) surface.Material.Dispose();
+        _surfaces.Clear();
+    }
+
     private static void Draw(Surface surface, float opacity)
     {
         var material = surface.Material;
