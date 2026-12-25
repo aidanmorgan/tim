@@ -1387,13 +1387,13 @@ public sealed partial class CSharpStaticGateTests
         // elements/elements.bundle.json, the only catalogue the game loads.
         ["CuriousContraptions.web/CuriousContraptions.web.csproj:GenerateElementBundle"] = "717ea540c172e915181e09976f0afc01f6d1623397d73767850ea13b971e3215",
         ["tools/BundleElements/BundleElements.csproj:RunElementBundleGenerator"] = "fcdf36366c2ba03a553450e0861915e626b8c8ef79f146661535c5bf1d5037cd",
-        // Story 9R.0b worker AOT guard: publish-only checks (no compile settings); the inspections run tools/WorkerAotGuard.
+        // Story 9R.0b and PAGE-COMPILED, the AOT guard: publish-only checks (no compile settings); the inspections run tools/WorkerAotGuard.
         ["CuriousContraptions.web/WorkerAot.targets:BuildWorkerAotGuard"] = "6fd5b8eeb088f3580597ea0656cdaa529c57b63a4c2b8ce602106ff3b80f3d30",
-        ["CuriousContraptions.web/WorkerAot.targets:VerifyWorkerAotProperties"] = "e40f49d2f6ba94c90ff338a4d76831b3aa74debddae839b1c1ab9ae9997e8275",
-        ["CuriousContraptions.web/WorkerAot.targets:VerifyWorkerAotCompile"] = "381bfc16589f7a1b8216277f0c01574fc8191dacbabe1b9488448806dbb56f28",
-        ["CuriousContraptions.web/WorkerAot.targets:VerifyWorkerAotLink"] = "3a7adb582b0a5a5fe060038cb8cda7788f90aa9f60aa17a9b18a639129c798f8",
+        ["CuriousContraptions.web/WorkerAot.targets:VerifyWorkerAotProperties"] = "54a6522dc05754700fce254b375521ade5395aa995fa5e9ec023a0dc8f083d95",
+        ["CuriousContraptions.web/WorkerAot.targets:VerifyWorkerAotCompile"] = "2cd1607e706bcc22963d9c46f326b612d6b2ef3acd7897ea67b1e274838c4e81",
+        ["CuriousContraptions.web/WorkerAot.targets:VerifyWorkerAotLink"] = "11221e8bbe3e7fb0900e0992aaf8900a3ae29bd15557007633cc3cb1b0460a57",
         ["CuriousContraptions.web/WorkerAot.targets:VerifyWorkerAot"] = "ff4f42bc34e32c7da5b56aa3df816af28a20e1444fd1eff14ecab3845c1e1625",
-        ["CuriousContraptions.web/WorkerAot.targets:VerifyWorkerAotHostBundle"] = "fe0e77972cbe307d17c901dc13c1ca77e395b942eea9ae66c06cd3a29d83a884",
+        ["CuriousContraptions.web/WorkerAot.targets:VerifyWorkerAotHostBundle"] = "11e52f7490058f57e1505d350a4569fe707880518422dfc923625ab09179fea3",
     };
 
     /// <summary>The only imports a repository MSBuild file may declare (file to Project attribute). A nested
