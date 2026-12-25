@@ -5,7 +5,7 @@ namespace CuriousContraptions;
 /// <summary>The one look of a list of choices, closed, opened and switched off (visual-and-ux-design.md, "Lists").</summary>
 internal static class ListLook
 {
-    private static readonly Color Ink = new("#293954"), Fill = new("#eee5cc"), Under = new("#fff4d8"), Taken = new("#cbbd9b"), Sheet = new("#fff8e9");
+    private static readonly Color Ink = new("#293954"), Fill = new("#eee5cc"), Under = new("#fff4d8"), Taken = new("#cbbd9b"), Sheet = new("#fff8e9"), Edge = new("#48556a");
     /// <summary>Between the side of the list and its words or its arrow.</summary>
     private const int Side = 12;
 
@@ -45,7 +45,7 @@ internal static class ListLook
 
     private static StyleBoxFlat Box(Color fill)
     {
-        var box = Workshop.Style(fill);
+        var box = Workshop.Style(fill, Edge);
         (box.ContentMarginLeft, box.ContentMarginRight, box.ContentMarginTop, box.ContentMarginBottom) = (Side, Side, 6, 6);
         return box;
     }

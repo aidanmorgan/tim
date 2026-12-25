@@ -130,7 +130,7 @@ public partial class NumberRow : HBoxContainer
         _field.AddThemeColorOverride("font_selected_color", new("#293954"));
         _field.AddThemeColorOverride("caret_color", new("#293954"));
         _field.AddThemeColorOverride("selection_color", new("#cbbd9b"));
-        _field.AddThemeColorOverride("font_uneditable_color", new("#48556a"));
+        _field.AddThemeColorOverride("font_uneditable_color", SwitchedOff.Ink);
         _field.AddThemeStyleboxOverride("normal", _quiet);
         _field.AddThemeStyleboxOverride("read_only", _quiet);
         _field.AddThemeStyleboxOverride("focus", _active);

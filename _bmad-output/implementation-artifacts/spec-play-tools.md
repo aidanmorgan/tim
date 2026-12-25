@@ -165,7 +165,7 @@ Read on 26 December 2026 by a dry run of the merge of `151949ec` (`bumper-shape`
 | `ui/WorkshopGuidance.cs`, 14 | The search, the height above the standing place and the depth in use from there. `OpenView`, the number rows, `HandlesButton`, the tool bar and the strands from here. How pale a part is comes from the one function (rule 3); it takes `InChosenLayer`, the unjudged place and the tool as reasons. |
 | `ui/WorkshopConfiguration.cs`, 11 | The settings panel and its number rows from here; the old "Configure" and "Apply parameters" stay deleted. The run controls take their value from `RunWishes.ValueOf` and send through its line ([number rows](spec-play-numbers.md#the-merge-with-the-rope-lane), points 4 to 6). |
 | `ui/WorkshopConnections.cs`, 9 | The old connection buttons stay deleted. Cut goes through the run line, `RopeOf` and `SendCutAsync` from there. "Cut queued" and "Rope cut" stay text. The words with the names of both parts from here. The panel keeps its rows when it is refreshed (here), and is made anew when it changes between building and the machine (there). |
-| `ui/WorkshopGpu.cs`, 6 | Playback through the run line. `ShowMachineControls` from there also calls `RefreshWayOut`. The words of refusals from here (`WorkshopRejectionWords`), shown by `Refuse`. |
+| `ui/WorkshopGpu.cs`, 6 | Playback through the run line. `ShowMachineControls` from there also calls `RefreshWayOut`. `RefreshPlayback` from here decides which of Pause, Resume and Step is on; there all three are on for the whole Run. It asks for the phase in which the run line will leave the machine, so that Pause and Step at once after it are both taken. The words of refusals from here (`WorkshopRejectionWords`), shown by `Refuse`. |
 | `ui/WorkshopPuzzle.cs`, 3 | `TakesEdit` goes, the wait in the line stays. A lesson opens in the angled view, with the depth in use at 0. |
 | `ui/WorkshopAtmosphere.cs`, 2 | From here. `InBuild` here and `Builds` there mean the same; one of them stays, `Builds`. |
 | `ui/WorkshopPresses.cs`, `ui/RunWishes.cs`, `ui/WorkshopRunCommands.cs`: no conflict of text, but two lines | One line for building and one for a Run, as decided in the [number rows](spec-play-numbers.md#the-merge-with-the-rope-lane), points 1 to 7 and 9. `RunWishes` takes its order from `WaitingLine`. The building line is settled before the run line opens. The last refusal that is written back in each frame must not cover the words of building. |
@@ -216,6 +216,14 @@ Blind: `7074748c` and `85750438` failed; the repair `e442da1c` passed with no op
 - A switched-off button carries the cream of the panels with it, so Run can be read on the open page too (`ASwitchedOffRunCanBeReadOnTheOpenPage`; the check now measures each button against what really lies behind it).
 - "Cancel" for an overdue change has a test (`AnOverdueChangeCanBeCancelledFromTheMenu`).
 - When a press fails while others wait, the page shows the words of the failure and then that what waited is not done (`AFailureSaysAlsoWhatIsNotDone`).
+
+Both passed `aa128021`. Repaired after it, from the coordinator's look at the pictures and one Low finding of Informed:
+
+- A switched-off button has a box only where it has one when it can be used, so a row of the parts list during a Run has none; its words and picture are paler (`OnlyAButtonWithABoxKeepsOne`, `ASwitchedOffRowIsPalerAndHasNoBox`).
+- Pause, Resume and Step are on only while the machine takes them (`PlaybackShowsWhatCanBeDoneNow`, `EachPressOnStepCounts`, `PlaybackIsOffOnTheWayBackToBuilding`).
+- One edge for every usable list, seen on the open page too; `AUsableListDiffersFromASwitchedOffOne` covers the level picker.
+
+Open: "More surface friction" in the Menu can never be used, here and on main. It is switched off while building and during a Run, and changes nothing. It looks switched off; whether it goes is the coordinator's decision.
 
 **The deleted gate choosers.** Each case laid a wire that closes a loop of gates. The page asks `ConnectionAdmission`, and storing a machine asks the same rules, so the loop itself is tested natively. All 21 cases have a native test, each on the same `LoopCase`, and none had to come back.
 

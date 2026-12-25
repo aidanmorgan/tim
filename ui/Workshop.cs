@@ -385,7 +385,7 @@ public partial class Workshop : Node3D
         _mainActions.AddChild(_run);
         var undo = WordButton("↺ Undo", Undo);
         undo.AddThemeStyleboxOverride("normal", Style(new("#fff8e9eb"), new("#c5bca8")));
-        _mainActions.AddChild(undo);
+        _mainActions.AddChild(SwitchedOff.Dress(undo));
         _time = Text("00.00 s", 14, Navy);
         _time.AddThemeStyleboxOverride("normal", HintGround());
         _time.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter; // Its ground is no taller than its words.
@@ -463,12 +463,12 @@ public partial class Workshop : Node3D
                 row.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
                 row.OffsetLeft = 38;
                 row.OffsetRight = -4;
-                var name = Text(definition.Title, 15, button.Disabled ? Muted : Navy);
+                var name = Text(definition.Title, 15, button.Disabled ? SwitchedOff.Ink : Navy);
                 name.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
                 name.ClipText = true;
                 name.MouseFilter = Control.MouseFilterEnum.Ignore;
                 row.AddChild(name);
-                var countLabel = Text(countText, 14, Muted);
+                var countLabel = Text(countText, 14, button.Disabled ? SwitchedOff.Ink : Muted);
                 countLabel.MouseFilter = Control.MouseFilterEnum.Ignore;
                 row.AddChild(countLabel);
                 _palette.AddChild(button);
@@ -895,6 +895,7 @@ public partial class Workshop : Node3D
     private void RefreshPhysicsObservation()
     {
         RefreshRunControlObservation();
+        RefreshPlayback();
         _time.Text = $"{World.Ticks / (float)World.Construction.Settings.SimulationRate.Numerator:00.00} s";
         var transport = World.TransportState;
         if (transport is WorkshopTransportState.Indeterminate or WorkshopTransportState.RecoveryBlocked)

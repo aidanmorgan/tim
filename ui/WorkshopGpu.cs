@@ -14,7 +14,7 @@ public partial class Workshop
         button.Icon = null;
         return button;
     }
-    private WorkshopButton[] _playbackControls = [];
+    private (WorkshopCommandKind Kind, WorkshopButton Button)[] _playbackControls = [];
 
     private void AddPlaybackControls(VBoxContainer parent)
     {
@@ -22,11 +22,11 @@ public partial class Workshop
         var playback = new HBoxContainer();
         _playbackControls =
         [
-            PlaybackButton("Pause", () => Playback(WorkshopCommandKind.Pause)),
-            PlaybackButton("Resume", () => Playback(WorkshopCommandKind.Resume)),
-            PlaybackButton("Step", () => Playback(WorkshopCommandKind.Step))
+            (WorkshopCommandKind.Pause, PlaybackButton("Pause", () => Playback(WorkshopCommandKind.Pause))),
+            (WorkshopCommandKind.Resume, PlaybackButton("Resume", () => Playback(WorkshopCommandKind.Resume))),
+            (WorkshopCommandKind.Step, PlaybackButton("Step", () => Playback(WorkshopCommandKind.Step)))
         ];
-        foreach (var button in _playbackControls) playback.AddChild(button);
+        foreach (var (_, button) in _playbackControls) playback.AddChild(button);
         parent.AddChild(playback);
     }
 
@@ -34,8 +34,14 @@ public partial class Workshop
     {
         var stopped = !CanResetAuthority;
         _run.Disabled = _reset.Disabled = stopped;
-        foreach (var button in _playbackControls) button.Disabled = stopped;
+        RefreshPlayback();
         RefreshWayOut();
+    }
+    /// <summary>Switches on what the machine takes now: Pause while it runs, Resume and Step while it is paused.</summary>
+    private void RefreshPlayback()
+    {
+        foreach (var (kind, button) in _playbackControls)
+            button.Disabled = World.WorkshopPhase != (kind == WorkshopCommandKind.Pause ? WorkshopSimulationPhase.Running : WorkshopSimulationPhase.Paused);
     }
     /// <summary>The word in the Menu for the way out: of a Run, or, while building, of a change that has no answer yet.</summary>
     private string WayOut => _inRun ? "Back to building" : "Cancel";

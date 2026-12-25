@@ -32,7 +32,7 @@ public sealed partial class PalettePlacementTests
     public void AUsableListDiffersFromASwitchedOffOne() => OnPage(1366, 650, 1, (scene, _) => Lists(scene, lists =>
     {
         var page = PageColour(scene);
-        Assert.All(lists.Where(list => list.Name != "LevelPicker"), list =>
+        Assert.All(lists, list =>
         {
             var under = GroundUnder(list, page);
             var (on, off) = (Assert.IsType<StyleBoxFlat>(list.GetThemeStylebox("normal")), Assert.IsType<StyleBoxFlat>(list.GetThemeStylebox("disabled")));
