@@ -572,6 +572,8 @@ public static partial class WorkshopWireFlatBuffers
         ValidateResponseEncoding(response);
 
         builder.Clear();
+        // Every state field is written, a zero one too: the ring's room is measured from an installation, whose states are mostly zero.
+        builder.ForceDefaults = true;
         var read = response.Read;
         Offset<CompiledSceneRecord>? constructionOffset = response.Scene is { } construction
             ? EncodeCompiledScene(builder, construction) : null;

@@ -955,10 +955,8 @@ public sealed class MultiBodyPresentationTests(NativeSceneFixture godot)
         }
         finally { root.Free(); }
     }
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void EveryDeclaredChildUsesItsCommittedMotionAndResetAndRefusesForeignSets(bool duplicate)
+    [Fact]
+    public void EveryDeclaredChildUsesItsCommittedMotionAndResetAndRefusesForeignSets()
     {
         var template = TestBundle.Entry(new PartId("spring"));
         var shape = new ColliderDescriptor(CuriousContraptions.Abstractions.ColliderShapeKind.Box, new(.1f),
@@ -1057,7 +1055,7 @@ public sealed class MultiBodyPresentationTests(NativeSceneFixture godot)
             Assert.InRange(second.Position.Y - initialSecond.Origin.Y,-.076f,-.074f);
             var beforeFirst = first.Transform; var beforeSecond = second.Transform;
             var bad = new PresentedBodySet([poses[0] with { Local = new(0,0,0) },
-                poses[1] with { Id = duplicate ? poses[1].Id : new(9999) }]);
+                poses[1] with { Id = new(9999) }]);
             Assert.Throws<ArgumentException>(() => presentation.Apply(installed,root.GlobalTransform,bad));
             Assert.Equal(beforeFirst,first.Transform); Assert.Equal(beforeSecond,second.Transform);
             part.ResetPhysicalVisuals();

@@ -225,6 +225,62 @@ public sealed class ShownTicksTests
         }
     }
 
+    /// <summary>The same for every part of the catalogue. Defect excluded: a state that is zero at the installation is missing from the
+    /// room, so a part whose states begin to move makes the first ticks longer than it.</summary>
+    [Theory]
+    [InlineData(SimulationCadence.Hz60)]
+    [InlineData(SimulationCadence.Hz120)]
+    [InlineData(SimulationCadence.Hz240)]
+    public async Task TheRoomHoldsTheTicksOfEveryPart(SimulationCadence cadence)
+    {
+        var longer = new List<string>();
+        foreach (var package in TestBundle.Packages)
+        {
+            var part = new PartId(package.Declaration.Metadata.Id);
+            await using var harness = await WorkshopIntegrationHarness.Building(new(new(2),
+                WorkshopCadenceSettings.Default() with { Simulation = cadence }, new(
+                    WorkshopInput.Generic(RuntimeTestServices.Bundle, part, new(1), 0, 4, 0, 0, 0, 0, 1),
+                    WorkshopInput.Generic(RuntimeTestServices.Bundle, new("ball"), new(2), 9, 3, 0, 0, 0, 0, 1))));
+            if (await LongestTickBeyondItsRoom(harness, 40) is var beyond and > 0) longer.Add($"{part.Value}: {beyond} bytes");
+        }
+        Assert.Empty(longer);
+    }
+
+    /// <summary>Several Wound Springs, of which a clock asks one to release. Defect excluded: a state that only some of them have gives
+    /// their records different layouts, and the tick grows with each.</summary>
+    [Fact]
+    public async Task TheRoomHoldsSpringsOfWhichOneWasAskedToRelease()
+    {
+        var bundle = RuntimeTestServices.Bundle;
+        var springs = Enumerable.Range(0, 4).Select(index =>
+            WorkshopInput.Generic(bundle, new("wound_spring"), new((ulong)index + 3), index * 4, 4, 0, 0, 0, 0, 1));
+        var clock = WorkshopInput.Generic(bundle, new("clock"), new(2), -4, 7, -3, 0, 0, 0, 1, new([new(new("interval_seconds"), .2f)]));
+        await using var harness = await WorkshopIntegrationHarness.Building(new(new(2), WorkshopCadenceSettings.Default(),
+            new([PlacedParts.Battery(new(1), -8, 7, -3), clock, .. springs]), Connections: new(
+                new WorkshopConnection(new(1), new PortId("Supply"), new(2), new PortId("PowerIn"), WorkshopConnectionDomain.Electrical),
+                new(new(2), new PortId("ActivationOut"), new(3), new PortId("ActivationIn"), WorkshopConnectionDomain.Activation))));
+
+        Assert.Equal(0, await LongestTickBeyondItsRoom(harness, TicksPerSecond));
+
+        var asked = harness.Committed.Presentation.Retentions.ToArray().Count(retention => retention.RequestResult is not null);
+        Assert.Equal((4, 1), (harness.Committed.Presentation.Retentions.Length, asked));
+    }
+
+    /// <summary>By how many bytes the longest tick of a Run exceeds the room that its installation made; 0 when each fits.</summary>
+    private static async Task<int> LongestTickBeyondItsRoom(WorkshopIntegrationHarness harness, int ticks)
+    {
+        var codec = RuntimeTestServices.Core.Codecs.Commands;
+        var room = codec.TickRoom(harness.Latest with { Scene = harness.Simulation.Scene });
+        await harness.Run();
+        var longest = 0;
+        for (var tick = 0; tick < ticks; tick++)
+        {
+            await harness.Advance(1);
+            longest = Math.Max(longest, codec.EncodeResponse(harness.Latest).Length);
+        }
+        return Math.Max(0, longest - room);
+    }
+
     /// <summary>A record whose times do not belong to its tick is refused with the same reason, whatever is wanted of it.</summary>
     [Theory]
     [InlineData(TickContent.Whole)]

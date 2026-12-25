@@ -532,7 +532,10 @@ public sealed class WorkshopWireTests
             finiteWork: (true, (byte)(Wire.FiniteWorkRequestResult.Fired + 1))), "Undefined observation discriminant.");
         // A result value with presence unset: the record contradicts itself.
         AssertReadWrapperRefusal(ReadFamilyProbe(duplicateCapture: false, RetentionMode.Retained,
-            finiteWork: (false, (byte)Wire.FiniteWorkRequestResult.Fired)), "A finite-work record with no result carries a result value.");
+            finiteWork: (false, (byte)Wire.FiniteWorkRequestResult.Fired)), "An absent observation carries a value.");
+        // The same rule for a retention's release request.
+        AssertReadWrapperRefusal(ReadFamilyProbe(duplicateCapture: false, RetentionMode.Retained,
+            absentRequestResult: (byte)Wire.RetentionRequestResult.Empty), "An absent observation carries a value.");
     }
 
     private static void AssertReadWrapperRefusal(byte[] frame, string cause)
@@ -544,7 +547,8 @@ public sealed class WorkshopWireTests
     }
 
     private static byte[] ReadFamilyProbe(bool duplicateCapture, RetentionMode mode,
-        ChamberPhase chamberPhase = ChamberPhase.Empty, bool duplicateEnergyStore = false, (bool Present, byte Result)? finiteWork = null)
+        ChamberPhase chamberPhase = ChamberPhase.Empty, bool duplicateEnergyStore = false, (bool Present, byte Result)? finiteWork = null,
+        byte absentRequestResult = 0)
     {
         var builder = new FlatBufferBuilder(256);
         var sessionBytes = new byte[RuntimeSessionId.ByteLength];
@@ -558,7 +562,7 @@ public sealed class WorkshopWireTests
         Wire.CaptureLatchRead.CreateCaptureLatchRead(builder, 9, 1, (uint)CaptureLatchPhase.Clear, 0, 0);
         var captures = builder.EndVector();
         var retention = Wire.PrismaticRetentionReadRecord.CreatePrismaticRetentionReadRecord(builder, 7, 1, 2, (byte)mode,
-            (byte)RetentionPhase.Idle, 0, 0, 0, 0, 0, 0, 0, 0, null);
+            (byte)RetentionPhase.Idle, 0, 0, 0, 0, 0, 0, 0, 0, false, absentRequestResult);
         var retentions = Wire.WorkshopResponse.CreateRetentionsVector(builder, [retention]);
         Wire.WorkshopResponse.StartEnergyStoresVector(builder, 2);
         Wire.EnergyStoreReadRecord.CreateEnergyStoreReadRecord(builder, duplicateEnergyStore ? 11UL : 12UL, 1, 8f, 0, 0, 0, 0, 0, 0);
