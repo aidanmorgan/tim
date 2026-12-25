@@ -65,6 +65,7 @@ internal sealed class ImpactRules
         ["ui/PlacementShadows.cs"] = WorkshopArea.BenchPlacement,
         ["engine/SnapSockets.cs"] = WorkshopArea.BenchPlacement,
         ["engine/PlacementPose.cs"] = WorkshopArea.BenchPlacement,
+        ["engine/PlacementPutDown.cs"] = WorkshopArea.BenchPlacement,
         ["ui/RotationGizmo.cs"] = WorkshopArea.Gizmo,
         ["engine/IResizablePart.cs"] = WorkshopArea.Gizmo,
         ["ui/WorkshopGuidance.cs"] = WorkshopArea.Guidance,

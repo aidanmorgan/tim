@@ -378,6 +378,100 @@ public sealed class PutDownTests
         Assert.True(wrong.Count == 0, string.Join("\n", wrong));
     }
 
+    /// <summary>A ball on the top of every part, straight and turned, is nudged by up to 23 pixels of an upright phone's page in 16 directions.
+    /// Of all places on that top it takes the one at which it is nearest to the pointer as the player sees it, that is to the line of
+    /// sight, to within one grid cell: a step along each axis, 0.14 m. The places come from a search of their own: a new ball is put down at every grid place seen
+    /// straight from above. failure: over a Conveyor, a Cannon or a Wound spring the ball jumps up to 1.2 m along the top, past free
+    /// places nearer to the pointer, because the part's foot or a collar beside the top was nearer still.</summary>
+    [Fact]
+    public void ANudgeTakesTheFreePlaceNearestToThePointerOnEveryPart()
+    {
+        var registry = Registry();
+        var place = RuntimeTestServices.Placement;
+        var sight = Look.Normalized();
+        var right = Look.Cross(Vector3.Up).Normalized();
+        var up = right.Cross(Look).Normalized();
+        var (wrong, tops) = (new List<string>(), 0);
+        foreach (var turn in new[] { 0f, MathF.PI / 6f })
+            foreach (var id in registry.Definitions.Keys)
+            {
+                var stand = Placed(id, 1, place.PutDown(registry.Definitions, [], new(id, new(99), false), Pointed(new(0f, Bench, 0f), []), 0f,
+                    new Quaternion(Vector3.Up, turn)));
+                var highest = Highest(stand);
+                var owner = highest.Owner;
+                if (owner == default) continue;
+                var made = place.PutDown(registry.Definitions, [stand], new(Ball, new(99), false), highest, 0f, Quaternion.Identity);
+                if (made.Refusal != PlacementRefusal.None || made.Snap is not null) continue;
+                var ball = Placed(Ball, 2, made);
+                var foot = place.Held([stand, ball], new(Ball, new(2), false), made.Position, Quaternion.Identity).Below.Point;
+                var free = (from x in Enumerable.Range(-30, 61)
+                            from z in Enumerable.Range(-30, 61)
+                            let seen = place.Under([stand], new(99), new(x * .1f, 20f, z * .1f), Vector3.Down)!.Value
+                            where seen.Face == PointedFace.Top && seen.Owner == owner && MathF.Abs(seen.Point.Y - foot.Y) <= .15f
+                            let put = place.PutDown(registry.Definitions, [stand], new(Ball, new(99), false), seen, 0f, Quaternion.Identity)
+                            where put.Refusal == PlacementRefusal.None && new Vector2(put.Position.X - seen.Point.X, put.Position.Z - seen.Point.Z).Length() < Touching
+                            select seen.Point).Append(foot).ToArray();
+                tops++;
+                for (var way = 0; way < 16; way++)
+                {
+                    var (sin, cos) = MathF.SinCos(way * MathF.PI / 8f);
+                    for (var length = .1f; length < 1.46f; length += .15f)
+                    {
+                        var picture = (right * cos + up * sin) * length;
+                        float Away(Vector3 point) => (point - foot - picture).Cross(sight).Length();
+                        var now = Dragged(registry, [stand, ball], ball, picture, page: 1440f / 412f);
+                        if (now.Snap is not null) continue;
+                        // On the very edge a ray from straight above may meet the side, so the ball may be a grid cell beside the places found.
+                        float Beside(Vector3 point) => new Vector2(point.X - now.Position.X, point.Z - now.Position.Z).Length();
+                        var beside = free.MinBy(Beside);
+                        var under = beside with { X = now.Position.X, Z = now.Position.Z };
+                        var best = free.MinBy(Away);
+                        if (now.Refusal != PlacementRefusal.None || Beside(beside) > .1f * MathF.Sqrt(2f) + Touching)
+                            wrong.Add($"{id} turned {turn}, way {way} at {length:0.00}: {now.Position} {now.Refusal} is no place on the top");
+                        else if (Away(under) > Away(best) + .1f * MathF.Sqrt(2f) + Touching)
+                            wrong.Add($"{id} turned {turn}, way {way} at {length:0.00}: {under} is {Away(under):0.00} away, {best} only {Away(best):0.00}");
+                    }
+                }
+            }
+        Assert.True(wrong.Count == 0, string.Join("\n", wrong));
+        Assert.True(tops > 60, $"{tops} tops tried");
+    }
+
+    /// <summary>A Domino dragged clearly away from its place and back near it, at a part it stood on or lay in: every place the game offers is one
+    /// it then accepts. The scoop's box takes the place beside the start on the bench below; the turned Funnel's wall is a hair from the
+    /// lifted Domino. failure: the player lets go and reads "A part would start inside a moving part or a hollow wall".</summary>
+    [Theory]
+    [InlineData("passive_impact_scoop", 0f, -.3f, .8f, 0f, true)]
+    [InlineData("funnel", .5235988f, .2f, 20f, .2f, false)]
+    public void ADraggedPartIsNeverOfferedAPlaceTheGameRefuses(string part, float turn, float x, float from, float z, bool left)
+    {
+        var registry = Registry();
+        var place = RuntimeTestServices.Placement;
+        var domino = new PartId("domino");
+        var stand = Placed(new(part), 1, place.PutDown(registry.Definitions, [], new(new(part), new(99), false), Pointed(new(0f, Bench, 0f), []), 0f,
+            new Quaternion(Vector3.Up, turn)));
+        var below = Assert.NotNull(place.Under([stand], new(99), new(x, from, z), Vector3.Down));
+        var made = place.PutDown(registry.Definitions, [stand], new(domino, new(99), false), below, 0f, Quaternion.Identity);
+        IWorkshopInstance[] bench = [stand, Placed(domino, 2, made)];
+        var mover = new SnapMover(domino, new(2), false);
+        var (foot, raised) = place.Held(bench, mover, made.Position, Quaternion.Identity);
+        var (wrong, moved) = (new List<string>(), 0);
+        for (var aside = -.3f; aside <= .31f; aside += .1f)
+            for (var away = -.3f; away <= .31f; away += .1f)
+            {
+                var grabbed = place.Grab(bench, new(2), foot.Point - Look * 20f, foot);
+                // First far enough to end the nudge, with the pointer still over the part, then near the start.
+                if (left) place.Under(bench, new(2), foot.Point + Vector3.Left * .4f - Look * 20f, Look, grabbed, far: true);
+                var pointed = Assert.NotNull(place.Under(bench, new(2), foot.Point + new Vector3(aside, 0f, away) - Look * 20f, Look, grabbed));
+                var offered = place.PutDown(registry.Definitions, bench, mover, pointed, raised, Quaternion.Identity);
+                if (offered.Refusal != PlacementRefusal.None || offered.Position == made.Position) continue;
+                moved++;
+                if (Refusal(stand, Placed(domino, 2, offered)) is { } refused) wrong.Add($"by ({aside:0.0}, {away:0.0}) to {offered.Position}: {refused}");
+            }
+        Assert.True(wrong.Count == 0, string.Join("\n", wrong));
+        Assert.True(moved > 5, $"{moved} places offered");
+    }
+
     /// <summary>A long Wall's top is full of balls round the place pointed at, for more than the 2.5 m of one search. The ball in hand goes to the
     /// free end nearer to it. failure: it goes past that place back to its start.</summary>
     [Fact]
@@ -637,6 +731,42 @@ public sealed class PutDownTests
                     Assert.Equal(0, geometry.HollowTests);
                 }
         Assert.True(dearest.Tests <= 100, $"{dearest.Where}: {dearest.Tests} hollow tests");
+    }
+
+    /// <summary>A bend is nudged on top of a bend, where the lift is looked for between two hollow parts. Architecture guard
+    /// (spec-lesson-goal-hotfix section 9): the search pauses often enough that no portion of it makes more than 4 hollow tests, or more than
+    /// one of two hollow shapes. Here one takes up to about 2 ms, and the search has 8 ms in a frame. failure: one call makes 17 of them
+    /// and holds the page for 37 ms.</summary>
+    [Fact]
+    public void ANudgeOfABendOnABendPausesBetweenItsHollowTests()
+    {
+        var registry = Registry();
+        var geometry = new CountingGeometry(RuntimeTestServices.Core.Geometry);
+        var place = new PlacementPose(geometry, RuntimeTestServices.Bundle);
+        var bend = new PartId("pipe_bend_90");
+        var stand = Placed(bend, 1, PutDown(bend, new(0f, Bench, 0f), [], registry: registry));
+        var made = place.PutDown(registry.Definitions, [stand], new(bend, new(99), false), Highest(stand), 0f, Quaternion.Identity);
+        IWorkshopInstance[] bench = [stand, Placed(bend, 2, made)];
+        var mover = new SnapMover(bend, new(2), false);
+        var (foot, raised) = place.Held(bench, mover, made.Position, Quaternion.Identity);
+        var (tests, pairs, moved) = (0, 0, 0);
+        for (var way = 0; way < 16; way++)
+            for (var length = .1f; length < 1.5f; length += .2f)
+            {
+                var (sin, cos) = MathF.SinCos(way * MathF.PI / 8f);
+                var pointed = Assert.NotNull(place.Under(bench, new(2), foot.Point + new Vector3(cos, 0f, sin) * length - Look * 20f, Look,
+                    place.Grab(bench, new(2), foot.Point - Look * 20f, foot)));
+                ComposedPlacement? answer = null;
+                while (answer is null)
+                {
+                    geometry.CountAgain();
+                    answer = place.PutDown(registry.Definitions, bench, mover, pointed, raised, Quaternion.Identity, TimeSpan.Zero);
+                    (tests, pairs) = (Math.Max(tests, geometry.HollowTests), Math.Max(pairs, geometry.HollowPairs));
+                }
+                if (answer.Value.Position != made.Position) moved++;
+            }
+        Assert.True(moved > 20, $"{moved} nudges moved the bend");
+        Assert.True(tests <= 4 && pairs <= 1, $"one portion: {tests} hollow tests, {pairs} of two hollow shapes");
     }
 
     /// <summary>The production geometry, with its dearest question counted.</summary>

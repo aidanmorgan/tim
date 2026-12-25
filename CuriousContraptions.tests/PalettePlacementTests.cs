@@ -6011,12 +6011,17 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
                 foreach (var pixels in new[] { 8f, 13f, 18f, 23f, 23.9f })
                 {
                     MoveBy(way * pixels);
-                    // The place on the Wall's top nearest to the pointer, within the grid's diagonal.
+                    // The camera draws the ball's foot as near to the pointer as any point of the Wall's top, to within the grid's diagonal.
                     var at = foot + way * pixels * (1440f / width);
-                    var level = new Plane(Vector3.Up, top).IntersectsRay(camera.ProjectRayOrigin(at), camera.ProjectRayNormal(at))!.Value;
-                    var nearest = new Vector3(Mathf.Clamp(level.X, -1.5f, 1.5f), standing.Y, Mathf.Clamp(level.Z, -depth / 2f, depth / 2f));
+                    float Away(Vector3 point) => camera.UnprojectPosition(point).DistanceTo(at);
+                    var nearest = (from x in Enumerable.Range(-30, 61)
+                                   from z in Enumerable.Range(-10, 21)
+                                   select Away(new(x * .05f, top, z * .05f * depth))).Min();
+                    var metre = foot.DistanceTo(camera.UnprojectPosition(new Vector3(0f, top, 0f) + camera.GlobalBasis.X));
                     Assert.InRange(part.Position.Y, standing.Y - .002f, standing.Y + .002f);
-                    Assert.InRange(part.Position.DistanceTo(nearest), 0f, .15f);
+                    Assert.InRange(MathF.Abs(part.Position.X), 0f, 1.501f);
+                    Assert.InRange(MathF.Abs(part.Position.Z), 0f, depth / 2f + .001f);
+                    Assert.InRange(Away(part.Position with { Y = top }), 0f, nearest + .15f * metre);
                 }
             MoveBy(new(0, 60));
             Assert.InRange(part.Position.Y, BallStanding - .002f, BallStanding + .002f);
