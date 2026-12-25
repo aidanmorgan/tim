@@ -21,6 +21,12 @@ public sealed class WorkshopHintTests(NativeSceneFixture godot) : IAsyncDisposab
         scene._PhysicsProcess(0);
         scene._Process(0);
     }
+    /// <summary>The player presses Run, and the machine is drawn running.</summary>
+    private void Run(Workshop scene)
+    {
+        Press(scene, WorkshopUiControl.Run);
+        PublishState(scene, WorkshopSimulationPhase.Running, 1);
+    }
     private void Solve(Workshop scene)
     {
         _client.Goal = 1;
@@ -278,7 +284,7 @@ public sealed class WorkshopHintTests(NativeSceneFixture godot) : IAsyncDisposab
         try
         {
             var solved = Control<Label>(scene, WorkshopUiControl.Solved);
-            PublishState(scene, WorkshopSimulationPhase.Running, 1);
+            Run(scene);
             Solve(scene);
             _client.HoldReset = !acknowledgementFirst;
             Press(scene, WorkshopUiControl.Run);
@@ -305,7 +311,7 @@ public sealed class WorkshopHintTests(NativeSceneFixture godot) : IAsyncDisposab
             PublishState(scene, WorkshopSimulationPhase.Building, 1);
             scene._Process(0);
             Assert.True(hint.Visible); Assert.Equal(.5f, hint.Modulate.A);
-            PublishState(scene, WorkshopSimulationPhase.Running, 1);
+            Run(scene);
             _client.HoldReset = true;
             Press(scene, WorkshopUiControl.Run);
             PublishState(scene, WorkshopSimulationPhase.Running, 2);
@@ -324,7 +330,7 @@ public sealed class WorkshopHintTests(NativeSceneFixture godot) : IAsyncDisposab
         try
         {
             var hint = Reveal(scene);
-            PublishState(scene, WorkshopSimulationPhase.Running, 1);
+            Run(scene);
             var solved = Control<Label>(scene, WorkshopUiControl.Solved); Solve(scene);
             _client.LeaseBusy = true;
             Press(scene, WorkshopUiControl.Run);
@@ -417,6 +423,7 @@ public sealed class WorkshopHintTests(NativeSceneFixture godot) : IAsyncDisposab
         public Task<WorkshopDelivery> Execute(WorkshopCommandKind kind, WorkshopConstruction? construction = null,
             WorkshopCommandIdentity? target = null, WorkshopCadenceSettings? settings = null, WorkshopRunControl? runControl = null, RopeSpanId? cut = null, Action<ICompiledScene>? beforeConstruct = null)
         {
+            if (kind == WorkshopCommandKind.Run) return Task.FromResult(new WorkshopDelivery(Response(WorkshopSimulationPhase.Running), true));
             Assert.Equal(WorkshopCommandKind.Reset, kind);
             if (HoldReset) { _reset = new(); return _reset.Task; }
             Epoch = new(Epoch.Value + 1);

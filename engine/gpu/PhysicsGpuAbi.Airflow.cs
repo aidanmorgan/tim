@@ -215,9 +215,7 @@ public static partial class PhysicsGpuAbi
         if (after.Work.Value < before.Work.Value || after.JetLoss.Value < before.JetLoss.Value ||
             after.CommitWork.Value > maximumWork + PhysicsReadValidation.Residual(maximumWork))
             throw new ArgumentException("Airflow cumulative work exceeded its elapsed power allowance or decreased.");
-        if (after.FlowSpeed != 0 && after.FlowSpeed != RF(declaration, AirflowSpeedOffset) ||
-            after.TransferPower > maximumPower + PhysicsReadValidation.Residual(maximumPower) ||
-            after.FlowSpeed == 0 && after.TransferPower != 0)
+        if (!after.WithinRatings(RF(declaration, AirflowSpeedOffset), maximumPower))
             throw new ArgumentException("Airflow observation exceeded its declared flow or power rating.");
     }
 }

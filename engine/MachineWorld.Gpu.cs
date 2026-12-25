@@ -155,6 +155,29 @@ public partial class MachineWorld
         return new(delivery.Response.Result, delivery.Applicable);
     }
 
+    /// <summary>The installed span that a rope connection laid, and whether the span runs from the connection's source: the one between
+    /// the bodies and body-local anchors its two sockets name. A socket may lie on any body of its part and two parts may share several
+    /// ropes, so neither a part nor a pair of bodies names a rope.</summary>
+    public (RopeSpanId Span, bool FromSource) RopeOf(WorkshopConnection connection)
+    {
+        var source = RopeAnchor(connection.Source, connection.Output);
+        var target = RopeAnchor(connection.Target, connection.Input);
+        foreach (var span in _installedPhysics.TensileSpans)
+        {
+            var (a, b) = ((span.BodyA, span.LocalA), (span.BodyB, span.LocalB));
+            if (a == source && b == target) return (span.Id, true);
+            if (a == target && b == source) return (span.Id, false);
+        }
+        throw new InvalidOperationException("The installed scene has no span for this rope connection.");
+    }
+
+    private (GpuBodyId Body, System.Numerics.Vector3 Local) RopeAnchor(GpuBodyId owner, CuriousContraptions.Abstractions.PortId socket)
+    {
+        var instance = (WorkshopGenericInstance)Construction.Instances.Single(part => part.Id == owner);
+        var (body, local) = Registry.Ports.Anchor(instance, socket);
+        return (Construction.Instances.Identities.Body(owner, body), local);
+    }
+
     public async Task<WorkshopCompletion> CutRope(RopeSpanId span)
     {
         var delivery = await ExecuteWorkshop(WorkshopCommandKind.CutRope, cut: span);
@@ -185,6 +208,10 @@ public partial class MachineWorld
     public async Task<WorkshopCompletion> ResetWorkshop()
     {
         var delivery = await ExecuteWorkshop(WorkshopCommandKind.Reset);
+        // The Run may end by itself while the player's Reset is under way, and the worker then refuses the Reset of a Run that is over. The
+        // press still means this machine. A finished Run changes no more by itself, so the second Reset cannot meet the same.
+        if (delivery.Response.Result.Reason == WorkshopRejection.StaleGeneration && !_workshopRemoved)
+            delivery = await ExecuteWorkshop(WorkshopCommandKind.Reset);
         var response = delivery.Response;
         if (delivery.Applicable && response.Result.Outcome == WorkshopCommandOutcome.Applied)
         {
@@ -278,8 +305,8 @@ public partial class MachineWorld
         WorkshopPhase = WorkshopPhase.Faulted;
         Running = false;
         AuthorityFault = reason;
-        var recovery = reason == WorkshopRejection.IdentityExhausted ? "Reload to continue." : "Reset to retry.";
-        WorkshopFault = $"The GPU simulation stopped: {reason}. {recovery}";
+        var recovery = reason == WorkshopRejection.IdentityExhausted ? "Reload to continue." : "Reset to try again.";
+        WorkshopFault = $"The machine stopped because of a fault in the game. {recovery}";
     }
 
     private void PresentWorkshopRead()

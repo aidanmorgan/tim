@@ -21,9 +21,12 @@ internal sealed class WorkshopIntegrationClient(WorkshopIntegrationHarness harne
         WorkshopCommandIdentity? target = null, WorkshopCadenceSettings? settings = null, WorkshopRunControl? runControl = null, RopeSpanId? cut = null, Action<ICompiledScene>? beforeConstruct = null)
     {
         SynchronizeInstallation();
-        var command = harness.Command(kind, construction, target, settings, runControl, cut, beforeConstruct);
         var order = _cursor.ReadOrder;
+        // Before the command is built, as a Cut from the browser names no revision that the running machine could pass meanwhile.
+        if (kind == WorkshopCommandKind.CutRope && harness.CutOnItsWay is { } sending) await sending();
+        var command = harness.Command(kind, construction, target, settings, runControl, cut, beforeConstruct);
         var response = await harness.Dispatch(command);
+        if (kind == WorkshopCommandKind.CutRope && harness.CutAnswerOnItsWay is { } answering) await answering();
         SynchronizeInstallation();
         var prepared = _cursor.PrepareAcknowledgement(command, response, order, false);
         _cursor.Commit(prepared);
