@@ -17,7 +17,8 @@ internal sealed record PublishedArtifact(string Directory, ArtifactReceipt Recei
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
         RespectRequiredConstructorParameters = true,
     };
-    private static readonly string[] RequiredFiles = ["index.html", "404.html", "godot.wasm", "godot.pck", "_framework/dotnet.js", ".nojekyll"];
+    private static readonly string[] SiteFiles = ["index.html", "404.html", "workshop-isolation-worker.js", ".nojekyll"];
+    private static readonly string[] BuildFiles = ["godot.wasm", "godot.pck", "_framework/dotnet.js"];
 
     public static PublishedArtifact Admit(string root, string directory)
     {
@@ -70,12 +71,18 @@ internal sealed record PublishedArtifact(string Directory, ArtifactReceipt Recei
 
     private void RequireFiles()
     {
-        foreach (var relative in RequiredFiles)
+        // The site holds the files of one build, in the folder that its page names.
+        var builds = System.IO.Directory.GetDirectories(BundleDirectory);
+        if (builds.Length != 1) throw Invalid($"The bundle holds {builds.Length} build folders instead of one.");
+        var build = Path.GetFileName(builds[0]);
+        foreach (var relative in SiteFiles.Concat(BuildFiles.Select(file => $"{build}/{file}")))
         {
             var file = new FileInfo(Path.Combine(BundleDirectory, relative));
             if (!file.Exists || (relative != ".nojekyll" && file.Length == 0))
                 throw Invalid($"Missing or empty required bundle file: {relative}.");
         }
+        if (!File.ReadAllText(Path.Combine(BundleDirectory, "index.html")).Contains($"<base href=\"{build}/\">", StringComparison.Ordinal))
+            throw Invalid($"The page does not start from the build folder {build}.");
     }
 
     private static void RequireReceipt(ArtifactReceipt receipt)

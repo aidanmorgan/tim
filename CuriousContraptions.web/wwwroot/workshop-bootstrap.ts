@@ -26,16 +26,17 @@ async function loadManifest(): Promise<Record<string, number>> {
     }
     return sizes;
 }
-import { prepareIsolation, waitForQualification, stopIsolation, requireIsolation, reportStage, startupMilliseconds, restartForNewBuild,
+import { prepareIsolation, waitForQualification, stopIsolation, requireIsolation, reportStage, startupMilliseconds, newBuildPublished, restartForNewBuild,
     restartedForNewBuild, publishedRecently, LoadingStage, NewBuild } from './workshop-isolation.js';
 const STAGE_WORDS: Readonly<Record<LoadingStage, string>> = {
     [LoadingStage.Preparing]: 'Preparing your browser',
     [LoadingStage.PreparingWithReload]: 'Preparing your browser (the page reloads once)',
     [LoadingStage.Reloaded]: 'Preparing your browser (the page has reloaded)',
+    [LoadingStage.LoadingGame]: 'Loading the game',
     [LoadingStage.DownloadingGame]: 'Downloading the game',
     [LoadingStage.LoadingEngine]: 'Loading the game engine',
     [LoadingStage.UnpackingParts]: 'Unpacking the parts',
-    [LoadingStage.DownloadingSimulation]: 'Downloading the simulation',
+    [LoadingStage.LoadingSimulation]: 'Loading the simulation',
     [LoadingStage.StartingWorkshop]: 'Starting the workshop',
     [LoadingStage.MatchingClocks]: 'Matching the clocks of the game\'s parts. This device is busy and answers slowly. The game goes on as soon as they agree; '
         + 'reloading the page does not help',
@@ -52,6 +53,10 @@ class NewBuildArriving extends Error {
 /** What the browser, .NET and the engine say of a file that did not arrive or does not fit the others. Any other reason of a failed start
  * tells the player what to do, so it shows as it is. */
 const FILE_FAILURE = /\b(TypeError|SyntaxError|CompileError|LinkError|BootstrapFailure)\b|failed (to load|loading)|download '/i;
+/** What the isolation worker says of a file that it passes on: the bytes that travel for it, or that it came from the browser's own store. */
+interface Arrival { file: string; bytes: number; fromStore: boolean; }
+const isArrival = (value: unknown): value is Arrival => value !== null && typeof value === 'object' && 'file' in value && typeof value.file === 'string'
+    && 'bytes' in value && typeof value.bytes === 'number' && 'fromStore' in value && typeof value.fromStore === 'boolean';
 // Information only: nothing stops when this line appears.
 const SLOW_START_MILLISECONDS = 20000;
 const SLOW_START_WORDS = 'This can take a few minutes on a slow connection or a busy device. You can leave this page open.';
@@ -88,7 +93,7 @@ const GODOT_THREADS_ENABLED = false;
         slowStart ??= setTimeout(() => { statusSlow.textContent = SLOW_START_WORDS; }, Math.max(0, SLOW_START_MILLISECONDS - startupMilliseconds()));
         if (statusStage.textContent !== STAGE_WORDS[stage]) statusStage.textContent = STAGE_WORDS[stage];
         const megabytes = (bytes: number) => Math.round(bytes / 1000000);
-        statusAmount.textContent = done === 0 ? '' : stage === LoadingStage.DownloadingSimulation ? ` (${done} files so far)`
+        statusAmount.textContent = done === 0 ? '' : stage === LoadingStage.LoadingSimulation ? ` (${done} files so far)`
             : total > 0 ? `: ${megabytes(done)} of ${megabytes(total)} MB` : `: ${megabytes(done)} MB so far`;
         if (done > 0 && total > 0) {
             statusProgress.value = done;
@@ -133,6 +138,10 @@ const GODOT_THREADS_ENABLED = false;
     }
 
     let downloadsDone = false, engineLoaded = false;
+    const arrivals = new Map<string, Arrival>();
+    navigator.serviceWorker?.addEventListener('message', (event: MessageEvent<unknown>) => {
+        if (isArrival(event.data)) arrivals.set(event.data.file, event.data);
+    });
 
     function reportProgress(current: number, total: number) {
         if (!downloadsDone && total > 0 && current >= total) {
@@ -140,9 +149,12 @@ const GODOT_THREADS_ENABLED = false;
             performance.mark('2dog:downloads-done');
         }
         if (engineLoaded) return;
-        // The size-tracked downloads show their bytes; the .NET runtime files after them have no known total.
+        // The engine counts unpacked bytes. The player reads the bytes that travel: the same share of the packed files.
+        const files = Object.keys(GODOT_CONFIG.fileSizes ?? {}).map(name => arrivals.get(new URL(name, document.baseURI).href));
+        const travelling = files.reduce((sum, file) => sum + (file && !file.fromStore ? file.bytes : 0), 0);
         if (total > 0 && current >= total) reportStage(LoadingStage.LoadingEngine);
-        else reportStage(LoadingStage.DownloadingGame, current, total);
+        else if (travelling > 0 && total > 0 && !files.includes(undefined)) reportStage(LoadingStage.DownloadingGame, travelling * current / total, travelling);
+        else reportStage(LoadingStage.LoadingGame);
     }
 
     function reportTimings() {
@@ -189,6 +201,11 @@ const GODOT_THREADS_ENABLED = false;
         const starting = statusOverlay.isConnected;
         displayFailureNotice(error);
         if (starting && !(error instanceof NewBuildArriving)) void explainNewBuild(error);
+        else if (!starting) void nameNewBuild();
+    }
+    // A game that has stopped needs the page loaded again. If that brings a new version, the player hears of it first.
+    async function nameNewBuild() {
+        if (await newBuildPublished()) statusNotice.textContent += '\nA new version of the game has been published. Reload the page to load it.';
     }
     // A deployment during the start gives it the files of two builds. The new build is the cure, so the reason makes way for it.
     async function explainNewBuild(error: unknown) {
@@ -202,7 +219,7 @@ const GODOT_THREADS_ENABLED = false;
     // The engine's loader never settles its init promise when a download or the .NET runtime fails: the browser only reports an
     // unhandled rejection. So until the loader settles, an unhandled rejection is a failed start, and until the game is ready so is an
     // uncaught error. Neither counts when it is not an error, or when its stack names a browser extension and not this site.
-    const site = new URL('./', document.baseURI).href;
+    const site = new URL('./', location.href).href;
     function startFailure(value: unknown): Error | undefined {
         // The engine reports its own exit with an object that is not an Error.
         if (value !== null && typeof value === 'object' && 'name' in value && value.name === 'ExitStatus')
@@ -226,7 +243,7 @@ const GODOT_THREADS_ENABLED = false;
             GODOT_CONFIG['onProgress'] = reportProgress;
             const engine = new Engine(GODOT_CONFIG);
             activeEngine = engine;
-            reportStage(LoadingStage.DownloadingGame);
+            reportStage(LoadingStage.LoadingGame);
             // Use the public manual initialization boundary so a failed start cannot callMain later.
             try {
                 await Promise.all([
@@ -242,10 +259,6 @@ const GODOT_THREADS_ENABLED = false;
             await engine.start({ 'args': ['--main-pack', 'godot.pck'].concat(GODOT_CONFIG['args']) });
             requireIsolation();
             await waitForQualification();
-            // Every file has arrived. If the site still has this page's build, they all came from it.
-            const build = await restartForNewBuild();
-            if (build === NewBuild.Restarting) { showStage(LoadingStage.NewBuild); return; }
-            if (build === NewBuild.Arriving) throw new NewBuildArriving();
             removeEventListener('error', thrown);
             reportTimings();
             setStatusMode(StatusMode.Hidden);

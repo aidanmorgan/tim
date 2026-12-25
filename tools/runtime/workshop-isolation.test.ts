@@ -58,7 +58,7 @@ async function harness({ isolated = true, heldRegistration = false, storage = ne
     };
     const context = vm.createContext({
         URL, Map, Promise, Error, Array, Number, Math, JSON,
-        document: { baseURI: 'https://example.test/tim/', querySelector: () => ({ content: 'A' }) },
+        document: { baseURI: 'https://example.test/tim/build-A/', querySelector: () => ({ content: 'A' }) },
         navigator: { serviceWorker: serviceWorkers ? serviceWorker : undefined },
         AbortSignal: { timeout: (milliseconds: number) => { assert.ok(milliseconds <= 10_000, 'a player hardly notices the wait'); const limit = new AbortController(); setImmediate(() => limit.abort()); return limit.signal; } },
         fetch: async (_address: string, { signal }: { signal?: AbortSignal }) => { const answer = await site(signal); return { ok: answer.ok, text: async () => answer.page }; },
@@ -69,7 +69,7 @@ async function harness({ isolated = true, heldRegistration = false, storage = ne
             setItem: (key: string, value: string) => storage.set(key, value),
             removeItem: (key: string) => storage.delete(key)
         },
-        location: { reload() { reloads++; } },
+        location: { href: 'https://example.test/tim/', reload() { reloads++; } },
         MessageChannel: class {
             port1: Port; port2: Port & { peer: Port };
             constructor() {

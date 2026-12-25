@@ -3,12 +3,13 @@
 // again; beside another game window it is refused below. A controller answering in any other shape is refused by the handshake.
 enum Phase { waiting, booting, qualified, failed }
 // What the loading screen says is happening. A start has no time limit: a slow one is explained, and only a reported failure ends it.
-export const enum LoadingStage { Preparing, PreparingWithReload, Reloaded, DownloadingGame, LoadingEngine, UnpackingParts, DownloadingSimulation, StartingWorkshop, MatchingClocks, NewBuild }
+export const enum LoadingStage { Preparing, PreparingWithReload, Reloaded, LoadingGame, DownloadingGame, LoadingEngine, UnpackingParts, LoadingSimulation, StartingWorkshop, MatchingClocks, NewBuild }
 /** What the site's build mark says about this page: the same build (or no answer), a newer one that is now loading, or a newer one
  * again straight after that restart, because the site still serves files of both. */
 export const enum NewBuild { None, Restarting, Arriving }
 export type ShowStage = (stage: LoadingStage, done?: number, total?: number) => void;
-const scope = new URL('./', document.baseURI);
+// The page and its worker lie beside the folders of the builds; document.baseURI names this build's own folder.
+const scope = new URL('./', location.href);
 const script = new URL('workshop-isolation-worker.js', scope);
 const waitingUpdateMessage = 'A waiting isolation policy requires closing all game tabs and windows, including this one, then reopening the game.';
 const oldPartsMessage = 'The site is still delivering old parts of the game. Wait a minute, then reload the page.';
@@ -168,15 +169,18 @@ export function publishedRecently() {
     const published = Number(pageMark()) / 10000 - 62135596800000;
     return Math.abs(Date.now() - published) < 30 * 60 * 1000;
 }
-/** Starts again, once, with the site's build if it is no longer this page's. Without an answer nothing is claimed, and a game that has
- * loaded does not wait for one longer than five seconds. */
-export async function restartForNewBuild(): Promise<NewBuild> {
-    let published: string | undefined;
+/** Whether the site has published another build since this page was loaded. Without an answer within five seconds nothing is claimed. */
+export async function newBuildPublished() {
     try {
         const response = await fetch(scope.href, { cache: 'no-cache', signal: AbortSignal.timeout(5000) });
-        if (response.ok) published = /<meta name="build" content="([^"]*)">/.exec(await response.text())?.[1];
-    } catch { return NewBuild.None; } // No connection: a failed start shows its own reason, and a loaded game can be played.
-    if (published === undefined || published === pageMark()) return NewBuild.None;
+        const published = response.ok ? /<meta name="build" content="([^"]*)">/.exec(await response.text())?.[1] : undefined;
+        return published !== undefined && published !== pageMark();
+    } catch { return false; } // No connection: a failed start shows its own reason.
+}
+/** Starts a failed start again, once, with the site's build if it is no longer this page's. The page's own script does the same, with the
+ * same marker, when a start script is missing. */
+export async function restartForNewBuild(): Promise<NewBuild> {
+    if (!await newBuildPublished()) return NewBuild.None;
     if (restarted) return NewBuild.Arriving;
     reload({ startedAt, lastNavigation, isolationReload: false, workerReload: false, workerChange: false, newBuildRestart: true });
     return NewBuild.Restarting;

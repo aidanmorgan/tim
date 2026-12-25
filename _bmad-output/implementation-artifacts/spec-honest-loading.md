@@ -1,0 +1,56 @@
+---
+title: 'A build is downloaded once, and the loading screen counts what travels (HONEST-LOADING)'
+type: 'performance'
+created: '2026-12-26'
+status: 'in-review'
+baseline_revision: 'c544679f'
+context:
+  - '{project-root}/docs/testing-guidance.md'
+  - '{project-root}/docs/design/worker-transport-and-lifecycle.md'
+---
+
+# A build is downloaded once, and the loading screen counts what travels
+
+**Aim.** A player who has opened a build does not download it again, and the numbers on the loading screen are the bytes that travel.
+
+**Cause.**
+
+1. *Return visits.* The isolation worker asked the site for every file at every visit whether it had changed. GitHub Pages' servers hold one file with different write times, and the answer goes by them. For the build `2715d877`, asked with the mark `6b2e7dec`, the site sent `godot.wasm` in full, 22,451,753 bytes; asked with `6b2e7de8`, it answered "not changed" and sent nothing.
+2. *First visits.* The page began to fetch `godot.wasm` early and then reloaded itself for isolation. In three of three visits the browser threw away what had arrived, 8.8 to 13.9 MB, and fetched the file again.
+3. *The numbers.* The loading screen counted unpacked bytes, 93 MB, while 24 MB of these files travel, and it said "Downloading" when nothing travelled.
+
+**Changes.**
+
+1. *A folder for each build.* The publish puts a build's files in `build-<mark>/`. Beside it stay `index.html`, `404.html` and `workshop-isolation-worker.js`; the worker must, because it serves only its own folder and those below. The page names the folder as its base address.
+2. *The browser's own store.* For a file of a build's folder the isolation worker looks in the store first (`only-if-cached`) and otherwise asks the site (`no-cache`). It never uses `force-cache`, which would also keep a "not found". The files beside the folder are asked for each time.
+3. *The numbers.* The isolation worker tells the page each file's packed size and whether it came from the store. The page shows the engine's share of the packed total, and "Loading the game" when nothing travels.
+4. *No early fetches* before the planned reload. The reload itself stays: Pages lets nobody set the headers that isolation needs, so the worker must answer the page.
+5. *Deployments.* An old page that names a folder that is gone asks for itself anew, once, and starts again; if a file is then still missing, the player is asked to wait and reload. A complete start is no longer thrown away for a newer build. A running game that stops says when a new version has been published, and never reloads by itself.
+6. *No packed copies.* The publish no longer writes `.br` and `.gz` files. Pages answers with its own packing (`Content-Encoding: gzip`, 22,451,753 bytes, where our `godot.wasm.gz` has 22,975,609) and never sends ours.
+
+**Why a folder and not a mark behind the address.** Pages ignores what follows a `?`. While a deployment spreads, a server with the old build would send its old file, and the browser would keep it as the new one. For a folder it answers "not found".
+
+**Why no earlier build is kept.** It would double the site. An open page has loaded its files, and the store usually still has them for a worker that starts again.
+
+**Removed.** `MarkPublishedBuild`, the fetch hints in `index.html`, the question for a newer build after a complete start, and the check of packed copies in `tools/WorkerAotGuard`.
+
+**Acceptance.**
+
+| | A player sees | Proof |
+| --- | --- | --- |
+| H1 | A return visit receives only the page and the isolation worker, checked for every file of the build, from a site whose servers disagree about write times | Chrome, three visits; `isolation-worker.test.ts` |
+| H2 | A first visit receives no large file twice | Chrome, three visits |
+| H3 | The last number on the loading screen is within 5 percent of the bytes received for the two files that it counts | Chrome, three visits; `workshop-bootstrap.test.ts` |
+| H4 | "Loading the game", and no amounts, when nothing travels | `workshop-bootstrap.test.ts` |
+| H5 | A page of an earlier build starts the new one by itself, once; if files are still missing, it asks for a minute's patience | Chrome; `workshop-bootstrap.test.ts` |
+| H6 | A running game that stops after a deployment says that a new version is there and offers the reload | Chrome; `workshop-bootstrap.test.ts` |
+| H7 | A site that is not exactly one build is not published | `ArtifactTests.cs`; `pages.yml` |
+
+**Measured** on 26 December 2026 in Chrome with a local release build. The site was a stand-in for Pages on the same Mac: packed answers, a different mark in each, files stale after a second. Load 30 to 43.
+
+- *Return visits:* 0.02 MB in each of three, only `index.html` and the isolation worker, each asked for twice. Every file of the build came from the store.
+- *First visits:* 43.55 MB in each of three. No large file came twice; one script of 6 KB was asked for twice in one visit. The screen ended at "27 of 27 MB", and the two files that it counts were 27.38 MB. The stand-in packs less tightly than Pages.
+- *Opening time*, taken in turn with the build before, four openings each at load 22 to 27: 5.4 s on average for both when the browser holds nothing, and 3.3 instead of 3.9 s when it does. The local site needs no time to send, so this shows only that dropping the early fetches costs nothing here.
+- *Size:* the bundle no longer holds packed copies, 88 MB on this disk; the published folder has 140 MB.
+
+**Not checked.** GitHub Pages itself, which can only be seen after publication. The stop in H6 was caused by the test, not by a missing file.

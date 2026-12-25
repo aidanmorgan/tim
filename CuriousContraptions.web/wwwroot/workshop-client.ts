@@ -211,7 +211,7 @@ export async function create(bootstrapBytes: Uint8Array, clockAbi: number[], cap
             client.animation = animation;
             // No time limit on the downloads or on the bootstrap: each worker reports its own failure.
             const filesLoaded = { simulation: 0, animation: 0 };
-            const reportFiles = () => { if (!bootstrapStarted) reportStage(LoadingStage.DownloadingSimulation, filesLoaded.simulation + filesLoaded.animation); };
+            const reportFiles = () => { if (!bootstrapStarted) reportStage(LoadingStage.LoadingSimulation, filesLoaded.simulation + filesLoaded.animation); };
             reportFiles();
             function beginBootstrap() {
                 if (client.failure || !clients.has(client.id) || bootstrapStarted || !simulationAwaiting || !animationAwaiting) return;

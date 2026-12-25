@@ -3,8 +3,10 @@
 
 <head>
     <meta charset="utf-8">
-    <!-- The publish gives each build its own mark (MarkPublishedBuild in the web project). -->
+    <!-- The publish gives each build its own mark (AssemblePublishedSite in the web project). -->
     <meta name="build" content="unpublished">
+    <!-- The publish puts the build's files in their own folder and names it here. Every relative address on this page starts there. -->
+    <base href="./">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>CuriousContraptions</title>
     <link rel="icon" type="image/svg+xml" href="favicon.svg">
@@ -12,13 +14,7 @@
     <link rel="icon" type="image/png" sizes="32x32" href="favicon-32x32.png">
     <link rel="icon" type="image/png" sizes="16x16" href="favicon-16x16.png">
     <link rel="shortcut icon" href="favicon.ico">
-    <!-- Fetch hints do not start the engine. Isolation gates initialization and the actual start boundary. -->
-    <link rel="preload" href="godot.wasm" as="fetch" crossorigin="anonymous">
-    <link rel="preload" href="godot.pck" as="fetch" crossorigin="anonymous">
-    <link rel="modulepreload" href="_framework/dotnet.js">
-    <link rel="modulepreload" href="_framework/dotnet.boot.js">
-    <link rel="modulepreload" href="_framework/dotnet.runtime.js">
-    <link rel="modulepreload" href="_framework/dotnet.native.js">
+    <!-- No fetch hints: the page reloads itself once for its isolation, and whatever had begun to arrive would be thrown away. -->
     <style>
         html,
         body,
@@ -231,14 +227,38 @@ ${reason}`;
             notice.style.display = 'block';
             document.getElementById('status-reload').hidden = false;
         }
-        const site = new URL('./', document.baseURI).href;
+        const site = new URL('./', location.href).href;
+        // This page can be ten minutes old and name a build whose folder is gone. So a missing start script asks the site for the page
+        // anew, past the browser's store, and starts again with the new build: once, with the marker that workshop-isolation.ts reads.
+        async function startAgain(file) {
+            const key = 'workshop-start:' + new URL(site).pathname;
+            const marker = JSON.parse(sessionStorage.getItem(key) ?? 'null');
+            if (marker?.newBuildRestart === true && performance.timeOrigin - marker.lastNavigation <= 3000) {
+                sessionStorage.removeItem(key);
+                startScriptUnavailable('The game has just been updated, and some of its new files may not have arrived yet. Wait a minute, then reload the page.');
+                return;
+            }
+            const page = await fetch(site, { cache: 'reload', signal: AbortSignal.timeout(5000) }).then(answer => answer.ok ? answer.text() : '').catch(() => '');
+            const published = /<meta name="build" content="([^"]*)">/.exec(page)?.[1];
+            if (published === undefined || published === document.querySelector('meta[name="build"]').content) {
+                startScriptUnavailable(file + ' could not be loaded. Check the connection, then reload the page.');
+                return;
+            }
+            document.getElementById('status-stage').textContent = 'A new version of the game has been published: loading it';
+            sessionStorage.setItem(key, JSON.stringify({ startedAt: performance.timeOrigin, lastNavigation: performance.timeOrigin + performance.now(),
+                isolationReload: false, workerReload: false, workerChange: false, newBuildRestart: true }));
+            location.reload();
+        }
+        // Both start scripts lie in the same folder, so both are missing together: one of them asks.
+        let missing;
+        function startScriptMissing(file) { missing ??= startAgain(file); }
         addEventListener('error', event => {
             if (event.error instanceof SyntaxError && event.filename.startsWith(site))
                 startScriptUnavailable('Its files do not fit together: ' + event.message + '. Reload the page.');
         });
     </script>
-    <script src="godot.js" onerror="startScriptUnavailable('godot.js could not be loaded. Check the connection, then reload the page.')"></script>
-    <script type="module" src="workshop-bootstrap.js" onerror="startScriptUnavailable('workshop-bootstrap.js could not be loaded. Check the connection, then reload the page.')"></script>
+    <script src="godot.js" onerror="startScriptMissing('godot.js')"></script>
+    <script type="module" src="workshop-bootstrap.js" onerror="startScriptMissing('workshop-bootstrap.js')"></script>
 </body>
 
 </html>

@@ -235,14 +235,14 @@ test('the loading screen hears of the simulation files as they arrive, then of t
     h.runtimeReady(0); h.runtimeReady(1);
     h.workers[0].onmessage({ data: { filesLoaded: 5 } }); // a late file does not take the screen back a stage
     assert.deepEqual(h.stages, [
-        { stage: LoadingStage.DownloadingSimulation, done: 0 }, { stage: LoadingStage.DownloadingSimulation, done: 3 },
-        { stage: LoadingStage.DownloadingSimulation, done: 7 }, { stage: LoadingStage.StartingWorkshop, done: undefined }]);
+        { stage: LoadingStage.LoadingSimulation, done: 0 }, { stage: LoadingStage.LoadingSimulation, done: 3 },
+        { stage: LoadingStage.LoadingSimulation, done: 7 }, { stage: LoadingStage.StartingWorkshop, done: undefined }]);
     h.api.dispose(1); await assert.rejects(h.creation);
 });
 // Defect: a device on which the clocks take long shows "Starting the workshop" without a reason, and the player reloads in vain.
 test('the loading screen says when the clocks take long to match, and that the start goes on once they do', async () => {
     const h = await clientHarness();
-    const shown = () => h.stages.map(({ stage }) => stage).filter(stage => stage !== LoadingStage.DownloadingSimulation);
+    const shown = () => h.stages.map(({ stage }) => stage).filter(stage => stage !== LoadingStage.LoadingSimulation);
     assert.deepEqual(shown(), [LoadingStage.StartingWorkshop]);
     h.workers[0].onmessage({ data: { matchingClocks: true } }); // the Simulation's own clocks
     assert.deepEqual(shown(), [LoadingStage.StartingWorkshop, LoadingStage.MatchingClocks]);
