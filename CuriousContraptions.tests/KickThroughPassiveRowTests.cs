@@ -72,26 +72,31 @@ public sealed class KickThroughPassiveRowTests(ITestOutputHelper output)
     }
 
     // The same catch-up with two launchers kicking the ball at once: a groove of two faces sloped 20°, each with its own store. Equal
-    // stores pay equally (2 %; failure: one pays for what both push), and a 2 J store beside a 30 J one pays no more than it holds. The
-    // energy the balls gain over the same Run without stores never passes what the stores pay (2 %), and each kick reaches the balls: they
-    // gain most of two equal stores and more than twice the smaller of two unequal ones (failure: the kick lost to the closing contact).
+    // stores each pay all they hold (2 %; failure: 7 J of 8 J), and no store pays more than it holds. The energy the balls gain over the
+    // same Run without stores never passes what the stores pay (2 %). The kicked ball keeps at least 90 % of the speed the larger store
+    // gives it alone (failure: a kick scaled whole to what the weaker store can pay leaves it 72 % beside 2 J and 56 % beside 0.01 J, a
+    // kick a player sees held back).
     [Theory]
-    [InlineData(8f, 8f, 8f)]
-    [InlineData(30f, 2f, 4f)]
-    public void TwoStoresShareWhatAKickGivesThroughAContactItCloses(float left, float right, float least)
+    [InlineData(8f, 8f)]
+    [InlineData(30f, 2f)]
+    [InlineData(2f, 30f)]
+    [InlineData(30f, .01f)]
+    public void TwoStoresShareWhatAKickGivesThroughAContactItCloses(float left, float right)
     {
-        var (motion, stores) = Groove(left, right);
+        var (motion, kicked, stores) = Groove(left, right);
         var gained = motion - Groove(0f, 0f).Motion;
-        output.WriteLine($"stores {left} J and {right} J paid {stores[0]} J and {stores[1]} J, gained {gained} J");
+        var alone = Groove(MathF.Max(left, right), 0f).Kicked;
+        output.WriteLine($"stores {left} J and {right} J paid {stores[0]} J and {stores[1]} J, gained {gained} J, {kicked} m/s for {alone} m/s alone");
         Assert.InRange(stores[0], 0f, left);
         Assert.InRange(stores[1], 0f, right);
-        if (left == right) Assert.Equal(stores[0], stores[1], .02f * stores[0]);
-        Assert.InRange(gained, least, 1.02f * (stores[0] + stores[1]));
+        if (left == right) Assert.All(stores, paid => Assert.True(paid >= .98f * left));
+        Assert.InRange(gained, 0f, 1.02f * (stores[0] + stores[1]));
+        Assert.True(kicked >= .9f * alone);
     }
 
-    /// <summary>The kinetic energy (J) of the two 1 kg balls of the groove scene after its first tick, and what each store paid; no
-    /// launcher where a store is 0.</summary>
-    private static (float Motion, float[] Paid) Groove(float left, float right)
+    /// <summary>The kinetic energy (J) of the two 1 kg balls of the groove scene after its first tick, the kicked ball's speed (m/s)
+    /// and what each store paid; no launcher where a store is 0.</summary>
+    private static (float Motion, float Kicked, float[] Paid) Groove(float left, float right)
     {
         const float radius = .1f, thick = .1f;
         var scene = new LawScene(false);
@@ -105,7 +110,8 @@ public sealed class KickThroughPassiveRowTests(ITestOutputHelper output)
             if (store > 0f) scene.ContactWork(face, new(BodyTargetKind.NamedBody, kicked), 20f, store, .05f, 480);
         }
         var end = scene.Admit().Step(1);
-        return (Kinetic(end, (kicked, 1f), (ahead, 1f)), [.. PhysicsGpuAbi.ReadEnergyStores(end.World).Select(store => store.Released.Value)]);
+        return (Kinetic(end, (kicked, 1f), (ahead, 1f)), (float)end[kicked].Speed,
+            [.. PhysicsGpuAbi.ReadEnergyStores(end.World).Select(store => store.Released.Value)]);
     }
 
     // A ball rolling at 3 m/s along a rough floor it is just leaving at 0.5 m/s, into a launcher leaning 60° over it: the kick presses the
@@ -139,6 +145,44 @@ public sealed class KickThroughPassiveRowTests(ITestOutputHelper output)
         var ball = scene.Sphere(start, CornerRadius, 1f, new(.6f, .1f, .3f, 0f), new(3f, .5f, 0f), default, 0f, LawScene.Gravity);
         var end = scene.Admit().Step(1);
         return (end[ball], Paid(end));
+    }
+
+    // A ball sliding along a floor into a smooth launcher that leans 60° over it: the kick presses the ball on the floor, a neighbour that
+    // is not the launcher. A rough floor grips it by what the kick presses: the kick turns the ball the way it rolls off, by over 1 m/s at
+    // its edge, and throws it back slower than from a smooth floor (failure: the ball slides off as on ice, however hard the kick presses
+    // it). The control, a smooth floor, turns it not at all, and neither ball gains more than the store pays.
+    [Fact]
+    public void AFloorThatAKickPressesABallOnGripsIt()
+    {
+        var (rough, smooth) = (Pressed(.4f), Pressed(0f));
+        output.WriteLine($"rough floor: turned {rough.Turned} m/s at the edge, thrown {rough.Thrown} m/s, gained {rough.Gained} J of {rough.Paid} J; " +
+            $"smooth floor: turned {smooth.Turned}, thrown {smooth.Thrown} m/s, gained {smooth.Gained} J of {smooth.Paid} J");
+        Assert.Equal(0f, smooth.Turned, .001f);
+        Assert.True(rough.Turned > 1f);
+        Assert.InRange(rough.Thrown, 1f, .9f * smooth.Thrown);
+        Assert.InRange(rough.Gained, 0f, 1.02f * rough.Paid);
+        Assert.InRange(smooth.Gained, 0f, 1.02f * smooth.Paid);
+    }
+
+    /// <summary>What a kick adds to the hit without a store: the speed of the ball's edge from turning and the speed it is thrown back at,
+    /// its energy, and what the store pays.</summary>
+    private static (float Turned, float Thrown, float Gained, float Paid) Pressed(float friction)
+    {
+        (LawBody Ball, float Paid) Hit(float store)
+        {
+            var scene = new LawScene(false);
+            scene.StaticBox(new(0f, -.1f, 0f), new(5f, .1f, 5f), material: new(0f, .1f, friction, 0f));
+            var turn = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, MathF.PI / 6f);
+            var start = new Vector3(0f, CornerRadius, 0f);
+            var face = scene.StaticBox(start + (CornerRadius + .1005f) * Vector3.Transform(Vector3.UnitX, turn), new(.1f, 1f, 1f), turn, Face);
+            if (store > 0f) scene.ContactWork(face, new(BodyTargetKind.AllDynamic, default), Target, store, .05f, 480);
+            var ball = scene.Sphere(start, CornerRadius, 1f, new(0f, .1f, .4f, 0f), new(3f, 0f, 0f), default, 0f, LawScene.Gravity);
+            var end = scene.Admit().Step(1);
+            return (end[ball], Paid(end));
+        }
+        var (kicked, paid) = Hit(32f);
+        var (hit, _) = Hit(0f);
+        return (CornerRadius * (kicked.Angular.Z - hit.Angular.Z), hit.Velocity.X - kicked.Velocity.X, CornerMotion(kicked) - CornerMotion(hit), paid);
     }
 
     private static float Kinetic(LawState state, params (GpuBodyId Id, float Mass)[] balls) =>

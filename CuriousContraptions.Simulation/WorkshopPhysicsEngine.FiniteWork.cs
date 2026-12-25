@@ -101,7 +101,7 @@ internal sealed partial class WorkshopPhysicsEngine
     private void AddFiniteWorkRows()
     {
         var count = _finiteWorkRequests.Count;
-        FiniteWorkAdmission.AddRows(_rowTable, _rowBodies, _chamberSamples, CollectionsMarshal.AsSpan(_finiteWorkRequests),
+        FiniteWorkAdmission.AddRows(_rowTable, _chamberSamples, CollectionsMarshal.AsSpan(_finiteWorkRequests),
             _finiteWorkResults.AsSpan(0, count), _finiteWorkShots.AsSpan(0, count));
     }
 

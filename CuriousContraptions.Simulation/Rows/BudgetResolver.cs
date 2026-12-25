@@ -107,23 +107,14 @@ internal sealed class BudgetResolver
         return left;
     }
 
-    /// <summary>L4: an admitted release row's balance share, its reserved <paramref name="shot"/> (J), and its cap, the push whose work on
-    /// the row, free and at its speed in <paramref name="bodies"/>, is that share (<see cref="ReleaseWork.Impulse"/>), bound
-    /// [0, λ_cap].</summary>
-    public static void CapShot(RowTable table, RowBodyTable bodies, int r, float shot)
-    {
-        table.BalanceShare[r] = shot;
-        SetCap(table, r, ReleaseWork.Impulse(shot, EffectiveMass(table, bodies, r),
-            RowSpeed(table, bodies, bodies.Velocity, bodies.Spin, r)));
-    }
-
     /// <summary>L7's kick split (Physics Core §5.6 item 5; Multi-Domain §1 contact work): once per substep, after every restitution
     /// group's PostBounce, each store's admitted kick rows (<paramref name="kicks"/>, with their effective masses in
     /// <paramref name="masses"/> and their row speeds at the Kick pass's start in <paramref name="speeds"/>) split the balance its
     /// earlier reservations left in proportion to demand, the work of reaching the target (<see cref="ReleaseWork.ToReach"/>), each cap
     /// the push whose work is its share (<see cref="ReleaseWork.Impulse"/>), bound [0, λ_cap], its share reserved as its balance share.
     /// A store failing the payable test on that balance (inert, or holding less than its minimum payable work) adds no kick: its rows
-    /// leave every pass and are charged nothing.</summary>
+    /// leave every pass and are charged nothing. A chamber release takes no part in the split: its share is the full shot its admission
+    /// reserved (<see cref="ReserveShot"/>).</summary>
     public void ResolveKicks(RowTable table, LedgerPayers payers, ReadOnlySpan<int> kicks, ReadOnlySpan<float> masses,
         ReadOnlySpan<float> speeds)
     {
@@ -132,12 +123,18 @@ internal sealed class BudgetResolver
         for (var p = 0; p < payers.Count; p++) _left[p] = Unreserved(payers, p);
         for (var i = 0; i < kicks.Length; i++)
         {
+            if (IsShot(table, kicks[i])) continue;
             _want[i] = ReleaseWork.ToReach(table.TargetKick[kicks[i]], masses[i], speeds[i]);
             if (table.StorePayer[kicks[i]] >= 0) _demandSum[table.StorePayer[kicks[i]]] += _want[i];
         }
         for (var i = 0; i < kicks.Length; i++)
         {
             var r = kicks[i]; var store = table.StorePayer[r];
+            if (IsShot(table, r))
+            {
+                SetCap(table, r, ReleaseWork.Impulse(table.BalanceShare[r], masses[i], speeds[i]));
+                continue;
+            }
             if (store < 0 || !payers.Delivers(store, _left[store])) { Deactivate(table, r); continue; }
             var share = _demandSum[store] > 0f ? _left[store] * (_want[i] / _demandSum[store]) : 0f;
             SetCap(table, r, ReleaseWork.Impulse(share, masses[i], speeds[i]));
@@ -183,6 +180,9 @@ internal sealed class BudgetResolver
     /// <summary>A release row, charged by <see cref="ReleaseWork"/>: a <c>ContactWork</c> or <c>FiniteWorkActuator</c> release.</summary>
     public static bool IsRelease(RowTable table, int r) =>
         table.Key[r].Family is RowFamily.ContactWorkRelease or RowFamily.FiniteWorkActuatorRelease;
+
+    /// <summary>A chamber release row, whose store reserved its full shot at admission.</summary>
+    private static bool IsShot(RowTable table, int r) => table.Key[r].Family == RowFamily.FiniteWorkActuatorRelease;
 
     /// <summary>The reserved share λ_cap·(|v_t| + ε_v) of a row that is not a release; a holding row (v_t = 0) reserves none.</summary>
     private static float DriveShare(RowTable table, int r) => table.TargetRelax[r] == 0f ? 0f
