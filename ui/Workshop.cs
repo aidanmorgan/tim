@@ -527,7 +527,7 @@ public partial class Workshop : Node3D
         Select(null);
         _detail.Text = World.Registry.Definitions[id].Title;
         CreatePreview(id);
-        _status.Text = "Click to place. Escape cancels.";
+        _status.Text = PlaceStatus;
     }
     private void Select(MachinePart? part)
     {
@@ -716,7 +716,7 @@ public partial class Workshop : Node3D
             RefreshPalette();
             RefreshLayers();
             _dragging = false;
-            _status.Text = "Drag to slide. Choose arrows to move or rings to rotate.";
+            _status.Text = SlideStatus;
         }
         catch (Exception error)
         {
@@ -938,9 +938,15 @@ public partial class Workshop : Node3D
         _state.Text = _gpuPending ? "GPU PENDING" : "BUILD MODE";
         _precision.Editable = !_gpuPending;
         _friction.Disabled = true;
-        _status.Text = BuildStatus;
+        _status.Text = ChooseStatus;
     }
-    private const string BuildStatus = "Choose a part. Arrows move; rings rotate.";
+    private const string ChooseStatus = "Choose a part. Arrows move; rings rotate.";
+    private const string PlaceStatus = "Click to place. Escape cancels.";
+    private const string SlideStatus = "Drag to slide. Choose arrows to move or rings to rotate.";
+    /// <summary>What the player can do next while building: with a part in hand, with a connection begun, with a part selected, or with none.</summary>
+    private string BuildStatus => _tool is not null ? PlaceStatus
+        : _linkSource is { } source ? ConnectionPrompt(source.Port.Domain)
+        : _selected is not null ? SlideStatus : ChooseStatus;
 
     /// <summary>Shows what the machine's worker reported since the last drawn frame.</summary>
     private void RefreshPhysicsObservation()

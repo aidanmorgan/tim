@@ -506,6 +506,50 @@ public sealed partial class PalettePlacementTests
         Assert.DoesNotContain(Refusal, VisibleStatus(scene), StringComparison.Ordinal);
     });
 
+    /// <summary>With a part in hand a click beyond the bench is refused, and an Undo takes another part away. The part is still in hand, and the
+    /// line says again how to place it. failure: the refusal stays, or the line tells the player to choose a part.</summary>
+    [Fact]
+    public void AfterAnAcceptedUndoThePartInHandIsStillToBePlaced() => ChosenBall(scene =>
+    {
+        Choose(scene, new PartId("ball"));
+        var inHand = VisibleStatus(scene);
+        Assert.Empty(Click(scene, Assert.Single(Descendants<Camera3D>(scene)).UnprojectPosition(BenchMiddle with { X = 9f })));
+        Assert.NotEqual(inHand, VisibleStatus(scene));
+        Assert.Empty(Undo(scene));
+        Assert.Empty(scene.World.Construction.Instances);
+        Assert.Equal(inHand, VisibleStatus(scene));
+        Assert.Empty(ClickBench(scene));
+        Assert.Single(scene.World.Construction.Instances);
+    });
+
+    /// <summary>A connection is begun, a click beside every part is refused, and Page Up moves the part from which it starts. failure: the line
+    /// tells the player to choose a part, but the next click ends the connection.</summary>
+    [Fact]
+    public void AfterAnAcceptedMoveAConnectionBegunIsStillToBeEnded() => Chosen(new("battery"), (scene, _) =>
+    {
+        Assert.Single(Descendants<Button>(Choices(scene)), button => button.Text == "Connect Supply").EmitSignal(Button.SignalName.Pressed);
+        var begun = VisibleStatus(scene);
+        Assert.Empty(Click(scene, Assert.Single(Descendants<Camera3D>(scene)).UnprojectPosition(BenchMiddle with { X = 9f })));
+        Assert.NotEqual(begun, VisibleStatus(scene));
+        var before = scene.World.Construction;
+        using (var key = new InputEventKey { Pressed = true, Keycode = Key.Pageup }) Assert.Empty(Input(scene, key));
+        Assert.NotEqual(before, scene.World.Construction);
+        Assert.Equal(begun, VisibleStatus(scene));
+    });
+
+    /// <summary>failure: nothing is in hand or selected, and after an accepted Undo the line still names the earlier refusal.</summary>
+    [Fact]
+    public void AfterAnAcceptedUndoWithNothingInHandAPartIsToBeChosen() => ChosenBall(scene =>
+    {
+        Assert.Empty(Cancel(scene));
+        Action(scene, "Turn 90°");
+        var refusal = VisibleStatus(scene);
+        Assert.Contains("select a movable part first", refusal, StringComparison.Ordinal);
+        Assert.Empty(Undo(scene));
+        Assert.Empty(scene.World.Construction.Instances);
+        Assert.StartsWith("Choose a part.", VisibleStatus(scene), StringComparison.Ordinal);
+    });
+
     /// <summary>failure: a change that the machine refuses clears the line as an accepted one does, and the player is not told why nothing moved.</summary>
     [Fact]
     public void ARefusedChangeSaysSoInPlaceOfAnEarlierRefusal() => ChosenBall((scene, client) =>
@@ -520,9 +564,12 @@ public sealed partial class PalettePlacementTests
 
     private void ChosenBall(Action<Workshop> play) => ChosenBall((scene, _) => play(scene));
 
-    private void ChosenBall(Action<Workshop, PlacementClient> play)
+    private void ChosenBall(Action<Workshop, PlacementClient> play) => Chosen(new("ball"), play);
+
+    /// <summary>Plays with one part that has just been put down and is selected.</summary>
+    private void Chosen(PartId kind, Action<Workshop, PlacementClient> play)
     {
-        var (scene, client) = BenchScene(new PartId("ball"), PlacementAnswer.Applied);
+        var (scene, client) = BenchScene(kind, PlacementAnswer.Applied);
         try
         {
             Assert.Empty(ClickBench(scene));
