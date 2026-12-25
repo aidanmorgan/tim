@@ -1,4 +1,5 @@
 using System.Numerics;
+using CuriousContraptions.Gpu;
 
 namespace CuriousContraptions.Simulation.Rows;
 
@@ -69,13 +70,18 @@ internal readonly record struct RestWindow(Vector3 Travel, Vector3 Turn, Vector3
         return 2 * next.Substeps == length ? next with { HalfTravel = next.Travel, HalfTurn = next.Turn } : next;
     }
 
-    /// <summary>How far the window has moved a body of <paramref name="radius"/> (m), its turn counted at that radius.</summary>
-    public float Distance(float radius) => Distance(Travel, Turn, radius);
+    /// <summary>How far (m) the window has moved a body of <paramref name="radius"/>, one half after the other, its turn counted at that
+    /// radius.</summary>
+    public float Distance(float radius) => HalfTravel.Length() + (Travel - HalfTravel).Length() +
+        radius * (HalfTurn.Length() + (Turn - HalfTurn).Length());
 
-    /// <summary>How much further (m) the second half has moved the body than the first.</summary>
-    public float Growth(float radius) => Distance(Travel - HalfTravel, Turn - HalfTurn, radius) - Distance(HalfTravel, HalfTurn, radius);
+    /// <summary>How differently (m) the two halves have moved the body: a steady acceleration a makes it a·(½·window)², whatever the
+    /// body's speed.</summary>
+    public float Change(float radius) => (Travel - 2f * HalfTravel).Length() + radius * (Turn - 2f * HalfTurn).Length();
 
-    private static float Distance(Vector3 travel, Vector3 turn, float radius) => travel.Length() + radius * turn.Length();
+    /// <summary>How much further (m) the second half has moved the body than the first; negative for one that slows.</summary>
+    public float Growth(float radius) => (Travel - HalfTravel).Length() - HalfTravel.Length() +
+        radius * ((Turn - HalfTurn).Length() - HalfTurn.Length());
 }
 
 /// <summary>L5's sleep rule (Physics Core §5.3, sleep rule; seam contract 2), applied to one substep's partition before any island is
@@ -104,7 +110,9 @@ internal readonly record struct RestWindow(Vector3 Travel, Vector3 Turn, Vector3
 internal static class IslandSleep
 {
     /// <summary>The §5.3 speeds that restart a window (m/s, rad/s) and the window's length (s).</summary>
-    public const float QuietSpeed = .01f, QuietSpin = .02f, QuietSeconds = .5f;
+    public const float QuietSpeed = .01f, QuietSpin = .02f, QuietSeconds = Window * WorkshopConstraintSolver.SubstepSeconds;
+    /// <summary>The substeps of a full window.</summary>
+    private const int Window = (int)PhysicsGpuAbi.BodyRestWindowSubsteps;
     /// <summary>The distance (m) within which a window's motion is quiet: a pile that trembles in place stays inside it, a slow slide does
     /// not.</summary>
     public const float QuietDistance = 2e-4f;
@@ -112,8 +120,12 @@ internal static class IslandSleep
     /// unbalanced load accelerates its body, and a frozen body would stop a push the puzzle relies on. A balanced load leaves only the
     /// solver's residual.</summary>
     public const float QuietAcceleration = 1e-5f;
-    /// <summary>How much further (m) a_q moves a body in a window's second half than in its first: a_q·(½·window)².</summary>
-    private const float QuietGrowth = QuietAcceleration * (.5f * QuietSeconds) * (.5f * QuietSeconds);
+    /// <summary>The steady acceleration (m/s², of the body or of its rim) from which on no window is quiet, whatever the body was doing: one
+    /// that a push slows and is about to turn back looks like one that brakes, and the two halves of a turn are equally long. It is
+    /// half the 1e-3 m/s² that has to move a body against any motion.</summary>
+    public const float TurningAcceleration = 5e-4f;
+    /// <summary>The window's half, squared (s²): how differently (m) a steady acceleration of 1 m/s² moves a body in its two halves.</summary>
+    private const float HalfWindowSquared = .25f * QuietSeconds * QuietSeconds;
     /// <summary>The load-change threshold's relative part (seam contract 2): 2⁻¹³, the f32 rounding of a few accumulated substep loads.</summary>
     public const float LoadChange = 1f / 8192f;
     /// <summary>The least gravity g_ref of the load scales (m/s²): a body under weaker gravity, or none, still scales by standard weight.</summary>
@@ -127,7 +139,6 @@ internal static class IslandSleep
         Span<bool> quiet, Span<bool> held)
     {
         var n = bodies.Count;
-        var window = WindowSubsteps(step);
         awake.Clear(); held.Clear(); quiet.Fill(true);
         for (var i = 0; i < n; i++)
         {
@@ -138,7 +149,7 @@ internal static class IslandSleep
                 if (TrackLoad(bodies, i, step) || !Below(bodies.StartVelocity[i], bodies.StartSpin[i])) RestartWindow(bodies, i);
                 awake[r] = true;
             }
-            quiet[r] &= !bodies.Asleep[i] && !bodies.WakeRequested[i] && bodies.SleepSubsteps[i] == window;
+            quiet[r] &= !bodies.Asleep[i] && !bodies.WakeRequested[i] && bodies.SleepSubsteps[i] == Window;
         }
         for (var t = 0; t < table.Count; t++)
         {
@@ -157,29 +168,29 @@ internal static class IslandSleep
     }
 
     /// <summary>After Push, the rest rule (Physics Core §5.3): each awake body's window gains what the substep's Push velocity, the one L7
-    /// moves its pose with, moves it. A full window makes the body quiet when it moved it less than <see cref="QuietDistance"/> and its
-    /// second half at most <see cref="QuietGrowth"/> further than its first; then the next one starts from zero. The verdict,
+    /// moves its pose with, moves it. A full window makes the body quiet when its halves together moved it less than
+    /// <see cref="QuietDistance"/>, the second no further than the first but for what <see cref="QuietAcceleration"/> adds, and the two
+    /// differ by less than <see cref="TurningAcceleration"/> makes them differ; then the next one starts from zero. The verdict,
     /// <see cref="RowBodyTable.SleepSubsteps"/> at the full window, stands while the next window runs, until that has moved the body
     /// <see cref="QuietDistance"/> or is restarted. A Push speed at a threshold restarts it although the committed velocity may be still
     /// (push-out moves a pose and commits no speed).</summary>
     public static void Observe(RowBodyTable bodies, ReadOnlySpan<Vector3> velocity, ReadOnlySpan<Vector3> spin, float step)
     {
-        var length = WindowSubsteps(step);
         for (var i = 0; i < bodies.Count; i++)
         {
             if (bodies.Asleep[i]) continue;
             if (!Below(velocity[i], spin[i])) { RestartWindow(bodies, i); continue; }
-            var window = bodies.Window[i].Next(velocity[i] * step, spin[i] * step, length);
+            var window = bodies.Window[i].Next(velocity[i] * step, spin[i] * step, Window);
             var radius = bodies.LoadScale[i] > 0f ? bodies.TorqueScale[i] / bodies.LoadScale[i] : 0f;
             var near = window.Distance(radius) < QuietDistance;
-            var full = window.Substeps == length;
-            var quiet = near && (full ? window.Growth(radius) <= QuietGrowth : bodies.SleepSubsteps[i] == length);
+            var full = window.Substeps == Window;
+            var quiet = near && (full
+                ? window.Growth(radius) <= QuietAcceleration * HalfWindowSquared && window.Change(radius) < TurningAcceleration * HalfWindowSquared
+                : bodies.SleepSubsteps[i] == Window);
             bodies.Window[i] = full ? default : window;
-            bodies.SleepSubsteps[i] = quiet ? length : bodies.Window[i].Substeps;
+            bodies.SleepSubsteps[i] = quiet ? Window : bodies.Window[i].Substeps;
         }
     }
-
-    private static int WindowSubsteps(float step) => (int)MathF.Round(QuietSeconds / step);
 
     /// <summary>Starts body <paramref name="i"/>'s window anew and ends its verdict.</summary>
     private static void RestartWindow(RowBodyTable bodies, int i)

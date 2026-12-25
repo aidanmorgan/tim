@@ -50,7 +50,8 @@ internal sealed class RestingIslands(RowWarmStore warm, RowAssembler assembler)
 
     public ReadOnlySpan<RestingIsland> Stored => CollectionsMarshal.AsSpan(_stored);
 
-    /// <summary>The points of the islands the last <see cref="ReturnWoken"/> returned: copies, now the table's.</summary>
+    /// <summary>The points of the islands the last <see cref="ReturnWoken"/> returned: copies made at the wake, as the contact search makes
+    /// the points it finds, now the table's. The stored ones stay as they are for a tick that is discarded.</summary>
     public IReadOnlyList<ContactPoint> Returned => _returned;
 
     /// <summary>An empty island to fill and then <see cref="Add"/>.</summary>

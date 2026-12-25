@@ -74,7 +74,7 @@ A belt that starts under a sleeper needs no rule of its own. A driven surface's 
 - [ ] **Copy on return.** `CommitPoints` writes to a point. The prototype gives back the stored points themselves, so a discarded tick would find them altered. Return copies.
 - [ ] **`WakeAround` sees every neighbour.** The prototype shows it only the observed points of a stored island. It reads the points of the stored islands too.
 
-Two more differences from the prototype: a changed static geometry releases every stored island, and the island objects are reused from a free list, since storing and returning must not allocate in a steady state.
+Two more differences from the prototype: a changed static geometry releases every stored island, and the island objects are reused from a free list, so storing allocates nothing in a steady state. A wake makes copies of the points it returns, as the contact search makes new points for a body in motion on every substep.
 
 **Readers of contact points** that must get the observed ones: `DispatchContactRows` (triggers, loads, integrity, touches), `ServoCommands.Observe`, a prismatic joint's `MovingContact`, `SimPrismaticRetention.Commit`, `WakeAround`.
 
@@ -94,12 +94,29 @@ The [rest rule](../../docs/design/physics-core-and-soa.md#rest-rule) replaces th
 
 **Exact form.** At each substep an awake body's running window counts on; at its half the sums are recorded; when it is full the body is judged and a new window starts from zero.
 
-- *One value for travel and turn.* For a travel `m` and a turn `t`, the distance is `|m| + r·|t|`, `r` the body's torque scale divided by its load scale. Both tests use it. There is no separate verdict for turning.
-- *Quiet:* the whole window's distance is below 0.2 mm, and the second half's distance is at most the first half's plus 0.625 µm.
+- *One value for travel and turn.* For a travel `m` and a turn `t`, the length is `|m| + r·|t|`, `r` the body's torque scale divided by its load scale: the distance from its centre of mass to its farthest point. Every test uses it. There is no separate verdict for turning.
+- *Quiet:* with `d1` and `d2` the sums of the two halves, all three hold.
+  - *Near:* `|d1| + |d2|` is below 0.2 mm. The first version took `|d1 + d2|`, which is zero for a body that turns back.
+  - *Not growing:* `|d2| − |d1|` is at most 0.625 µm, what `a_q` adds to a body from rest.
+  - *Not turning:* `|d2 − d1|` is below 31 µm. A steady acceleration `a` makes it `a·(0.25 s)²` whatever the starting speed and direction, so no push from 5e-4 m/s² on, half of the bar, ever ends in sleep. One window is enough, with no state added.
 - *No memory of earlier windows.* Each window is judged alone. A window that is not quiet, or a restart, leaves nothing behind. A full window that is not quiet starts the next one from zero.
 - *State:* four vectors (travel, turn, and both at the half: 48 bytes) and the running window's substep count. The verdict stays where it is today: `SleepSubsteps` reads the full 240 while it stands and at most 239 otherwise. The window's count is its own lane beside the verdict, so the body record grows from 208 to 256 bytes.
 
-**The bar.** No push that keeps a body awake at `b642663e` may put it to sleep under C.
+**The bar.** A steady push or turning push of 1e-3 m/s² or more, of the body or of its rim, in any direction and against any starting speed, never ends in sleep. A push that kept a body awake from rest at `b642663e` still does.
+
+**Tried and not used: the distance of `d2` from the line between 0 and `d1` as growth.** It also catches a weak push across a drift. But a heap trembles by a few µm in changing directions, so 40 balls and the stack of eight never slept (12 s). The difference bound leaves both alone: their halves differ by less than 5 µm.
+
+**When the test machines come to rest.** The tick, read every 20 ticks at 120 a second, from which as many bodies sleep as ever will.
+
+| Machine (bodies) | `b642663e` | C, first version | C, as above |
+| --- | --- | --- | --- |
+| 133 parts, powered (69 of 79 sleep) | 480 | 520 | 540 |
+| 150 parts, standing (60 of 60) | 220 | 220 | 220 |
+| 33 parts, powered (14 of 23) | 180 | 180 | 180 |
+| 40 balls (40) | never | 680 | 680 |
+| Stack of eight and a ball (9) | never | 260 | 260 |
+
+**A weak push against a drift (known gap).** A steady push below 5e-4 m/s² that slows a drifting body looks like a brake: the body may sleep once it is slower than about 0.5 mm/s, before or just as it turns back. Across a drift the same holds below 1.3e-4 m/s², for a drift of 0.25 to 0.4 mm/s at 1e-4. *Origin: the rule on exact motions, 5,001 starting speeds up to 10 mm/s for each push.* At `b642663e` a push against the motion froze a body more often: at 0.02 m/s² too, and at up to 9 mm/s; across a drift of 0.3 mm/s it froze one at 9e-5 but not at 1e-4 m/s² (Informed's probe).
 
 **A ball that spins in place.** A ball touches at one point, so its friction patch has no twist radius and nothing brakes a spin about the contact normal. Such a ball spins for ever, stays awake and keeps the bodies it touches awake. From 0.02 rad/s that was so before this slice; under C it begins where the surface turns 0.2 mm in a window, about 0.004 rad/s at a radius of 0.1 m. In E4 the ball ends at 0.0064 rad/s. The brake, a general law for spin at a contact from declared material data, is its own slice, `ENGINE-CONTACT-SPIN`; nothing is added for it here (coordinator, 25 December 2026).
 
@@ -146,17 +163,26 @@ Float rules: the [float comparison and effort rules](../../docs/testing-guidance
 | E3c | Two free bodies touch; both are quiet; a jet then starts on one of them, away from the instant at which the other became quiet, and pushes both at 1e-3 m/s² | Neither sleeps, and both have moved more than half of the ideal distance after 4 s | The jet stays off: both sleep. Excludes a push through a contact stopped by an old verdict |
 | E3d | A free body under a force that starts at 1.1 `a_q` and triples every 0.5 s, for 3 s | It never sleeps, and moves at 3.6 mm/s ± 10 % at the end. No scene authors a growing force, so the test drives the rule itself, substep by substep | The same body under a steady 0.5 `a_q` sleeps. Excludes a growing push taken for rest. The steady case of 1.1 `a_q` is the existing test at :820 |
 | E3e | 40 balls dropped into a tray | All come to rest in the tray and all sleep within a stall guard of 20 s | Excludes a heap whose trembling keeps it awake for ever, at 3.5 ms a tick instead of 0.1. Do not assert the time at which they sleep |
+| E3f | Free 1 kg bodies under a steady 0.001, 0.003, 0.01 and 0.039 m/s², with 25 starting speeds each, against the push and across it, for 4 s | None sleeps; each gains `a·t` ± 10 % | Excludes a body frozen where it stops to turn back, as at a quarter of `a`·1 s before the repair. What sleeps is shown by E3a's and E3b's controls |
+| E3g | The same for a turning push whose acceleration at the rim is 0.001, 0.01 and 0.039 m/s². No scene authors a steady torque, so the test drives the rule itself | It never sleeps | A brake that stops the ball and holds it: every one sleeps. Excludes a wheel frozen at its turning point |
 | E4 | A stored pile is woken in a tick that is discarded, and the Run goes on (`LawWorld.Step`, `discard`) | It ends in the poses of a Run in which nothing was discarded, within 0.1 mm | Excludes stored points altered by the discarded tick. Sleep is not asserted: the ball ends spinning in place (section C, "A ball that spins in place") |
 | R5 | A winch starts to pull a sleeping box by a rope | The box wakes and moves with the rope | The winch stays off: asleep. Excludes a new pull that a stored island never sees |
 | R6 | A box sleeps on a gas body, whose outlet opens only then (admission allows gas shapes on dynamic bodies only) | The box follows its top with a gap of at most 1 mm | No outflow: asleep, unmoved. Excludes an island stored on a shape that changes |
 | R6b | A box sleeps on a clipped extrusion of a static post; the carriage that holds its other end draws it back until it ends 5 cm past the box's centre, still under its edge | The box tips off the end and falls by more than half of the free height; so does a box of side 4 cm when the bar is drawn right past it at 4 m/s | The bar shortens but still carries the box, then stops: awake on the way, then asleep where it was. The carriage stands: asleep throughout. Excludes a sleeper left hanging where a static body's shape was, and one kept awake by a bar that stands. Without the wake it stayed there asleep, so the wake is a commit of its own before B |
+| R6c | A deflating gas ball rolls up to a sleeping box; the tick in which the box wakes, and those beside it, are discarded and computed again; the ball arrives in every part of a tick | The box wakes at the same moment as in a Run without the discard and ends in the same place, within 0.1 mm | Excludes a shape change that wakes what only the discarded attempt had touched. Before the repair the box woke up to three substeps early |
+| R6d | A ball without weight sleeps against the cut face of a clipped rod, a face that belongs to the static post, while the rod's carriage slides on; a second ball strikes it from the side | They share the blow, 0.25 m/s each ± 5 %, and are solved with one row for each of the two contacts | Excludes a contact counted twice at the wake (three rows): once stored, once found for the moving rod. Such an island sleeps but is not stored |
 | R7 | A load plate under a box that sleeps, then a second box is laid on it | The reading is steady through the sleep and the storing, and rises by the second box's weight ± 5 % | Excludes a stored island whose points no observer reads |
 | R8 | A ball rolls between two sleeping stacks and touches both | Both wake at their own touch, not before; all come to rest and sleep | Excludes stored islands that merge or wake wrongly |
 | R9 | Two stacks far apart fall asleep in either order, then each is struck | The outcome of each stack is the same in both orders | Excludes results that depend on the order of storing |
 | R10 | Pairs, at `SpatialIndex` (test interface): moving, resting, disabled and jointed colliders, a body that leaves and comes back, a static box that changes | On every step the pairs are those of the definition tested over all colliders, in the same order | Excludes a missed neighbour, which falls through its support |
 | R11 | Architecture guard: a machine all asleep | The diagnostics read of a tick shows no searched pair, no contact row and no solve, while its load and touch sensors still report | An awake one shows more than none. Work itself has no other observable |
 
-**Existing tests that must pass unchanged** (`IslandSleepTests`): drive target (:77), supply opens (:106), belt starts under a sleeper (:170), jet starts (:204), slow belt (:237), rolled ball topples a sleeping stack (:359), deflating gas body (:438), sensor load of a sleeper (:487), occupancy (:519), load thresholds (:567), retention released (:600), struck box (:710), cut span (:786), acceleration just under and just over the bound (:820); with `IslandSleepContactRowTests`, `IslandSleepLifecycleTests`, `IslandSleepWakeRuleTests` and `SpatialQueryTests`.
+**Existing tests that must pass with what they assert unchanged** (`IslandSleepTests`): drive target, supply opens, belt starts under a sleeper, jet starts, slow belt, rolled ball topples a sleeping stack, deflating gas body, sensor load of a sleeper, occupancy, load thresholds, retention released, struck box, cut span, acceleration just under and just over the bound; with `IslandSleepContactRowTests`, `IslandSleepLifecycleTests` and `SpatialQueryTests`. These changed with the rule or its state, and no others:
+
+- The slide test: E3b above.
+- `ALoadStartingAsABodyFallsAsleepOrJustAfterMovesIt` (`IslandSleepWakeRuleTests`) no longer assumes the exact substep of falling asleep; it starts the load at several substeps around it.
+- The declared-row and load-threshold tests drive the rule directly, so they also call its new step after Push, or pass its new state.
+- `D3Reference` in `SpatialQueryTests` leaves out pairs in which no body is worked. It reads the stored state from the engine, so it proves which pairs are found given the stored islands; R5 to R9 prove that by what the stored bodies do.
 
 **What would prove the slice wrong:** with A and B in and C out, a pose of any test machine that differs from `b642663e` beyond the tests' own tolerances. The prototype showed none on 11 machines.
 

@@ -285,6 +285,9 @@ public sealed class SpatialQueryTests
             }
     }
 
+    /// <summary>Whether a pair with <paramref name="body"/> is examined at all. The stored state is read from the engine's own
+    /// <c>Body.Resting</c>, so this reference checks which pairs are found given the stored islands, not which islands are stored;
+    /// <see cref="RestingIslandTests"/> checks that by what the stored bodies do.</summary>
     private static bool Worked(SimBody body) => body.Motion == RigidMotionKind.Dynamic && body.Resting is null;
 
     private static (int, int) Ordered(int a, int b) => a < b ? (a, b) : (b, a);

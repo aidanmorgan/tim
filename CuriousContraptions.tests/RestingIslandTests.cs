@@ -11,7 +11,7 @@ namespace CuriousContraptions.Tests;
 /// read from each body's committed sleep phase and timed only against the tests' 10 s stall guard.</summary>
 public sealed class RestingIslandTests
 {
-    private const float Half = .1f;
+    private const float HalfSide = .1f;
     private static readonly ConstraintFrame Identity = new(Vector3.Zero, Quaternion.Identity);
     /// <summary>A dead ball that stops where it lands: no restitution, friction 0.5, rolling resistance 0.05.</summary>
     private static readonly LawMaterial DeadBall = new(0f, .1f, .5f, .05f);
@@ -19,7 +19,7 @@ public sealed class RestingIslandTests
     /// <summary><paramref name="count"/> wooden 1 kg boxes of side 0.2 m on each other, the lowest on a surface at
     /// <paramref name="surface"/>.</summary>
     private static GpuBodyId[] Stack(LawScene scene, int count, float x, float surface, float z = 0f) =>
-        [.. Enumerable.Range(0, count).Select(k => scene.Box(new(x, surface + Half + .001f + 2.01f * Half * k, z), new(Half), 1f, LawMaterial.Domino))];
+        [.. Enumerable.Range(0, count).Select(k => scene.Box(new(x, surface + HalfSide + .001f + 2.01f * HalfSide * k, z), new(HalfSide), 1f, LawMaterial.Domino))];
 
     // E1: a 0.5 kg dead ball drifts down (0.5 m/s², so it arrives long after the tower has gone to sleep) onto a sleeping tower of 8 boxes.
     // On the committed tick of its touch (the first on which it is no longer speeding up) every box is awake; the tower stands: no box
@@ -34,8 +34,8 @@ public sealed class RestingIslandTests
         const float lightly = -.5f;
         var scene = new LawScene();
         var tower = Stack(scene, 8, 0f, LawScene.BenchY);
-        var top = LawScene.BenchY + 16.1f * Half;
-        var ball = lands ? scene.Sphere(new(0f, top + 6f, 0f), Half, .5f, DeadBall, default, default, 0f, lightly) : default;
+        var top = LawScene.BenchY + 16.1f * HalfSide;
+        var ball = lands ? scene.Sphere(new(0f, top + 6f, 0f), HalfSide, .5f, DeadBall, default, default, 0f, lightly) : default;
         var world = scene.Admit();
         var tps = world.TicksPerSecond;
         LawState? before = null;
@@ -57,7 +57,7 @@ public sealed class RestingIslandTests
         for (var k = 0; k < tower.Length; k++)
         {
             var moved = Vector3.Distance(rest[k].Position, end[tower[k]].Position);
-            Assert.True(lands ? moved < Half / 2f : moved == 0f, $"box {k} moved {moved} m after 4 s");
+            Assert.True(lands ? moved < HalfSide / 2f : moved == 0f, $"box {k} moved {moved} m after 4 s");
         }
         if (!lands) return;
         Assert.NotNull(touch);
@@ -113,7 +113,7 @@ public sealed class RestingIslandTests
     {
         const float acceleration = 1e-3f, seconds = 4f;
         var scene = new LawScene(false);
-        var box = scene.Box(new(0f, distance, 0f), new(Half), 1f, LawMaterial.Domino, gravity: pushed ? acceleration : 0f);
+        var box = scene.Box(new(0f, distance, 0f), new(HalfSide), 1f, LawMaterial.Domino, gravity: pushed ? acceleration : 0f);
         var world = scene.Admit();
         var slept = 0;
         var end = world.Step((int)seconds * world.TicksPerSecond, (_, state) => slept += state.Asleep(box) ? 1 : 0);
@@ -145,8 +145,8 @@ public sealed class RestingIslandTests
         const float acceleration = 1e-3f, seconds = 4f;
         var scene = new LawScene(false);
         var frame = scene.StaticBox(new(-1f, 5f, 0f), new(.05f));
-        var near = scene.Box(new(0f, 5f, 0f), new(Half), 1f, LawMaterial.Domino, gravity: 0f);
-        var far = scene.Box(new(2f * Half, 5f, 0f), new(Half), 1f, LawMaterial.Domino, gravity: 0f);
+        var near = scene.Box(new(0f, 5f, 0f), new(HalfSide), 1f, LawMaterial.Domino, gravity: 0f);
+        var far = scene.Box(new(2f * HalfSide, 5f, 0f), new(HalfSide), 1f, LawMaterial.Domino, gravity: 0f);
         scene.ElectricalAirflow(frame, scene.LimitedSource(frame, 1000f, 10f), 2f * acceleration, 12f);
         scene.AirflowTarget(near);
         var world = scene.Admit();
@@ -184,13 +184,77 @@ public sealed class RestingIslandTests
         {
             var acceleration = grows ? 1.1f * bound * MathF.Pow(9f, k * step) : .5f * bound;
             bodies.StartVelocity[0] = velocity;
-            bodies.Velocity[0] = new(acceleration * step, 0f, 0f);
+            bodies.Velocity[0] = velocity + new Vector3(acceleration * step, 0f, 0f);
             IslandSleep.Settle(table, bodies, root, step, awake, quiet, holding);
-            velocity += bodies.Velocity[0];
+            velocity = bodies.Velocity[0];
             IslandSleep.Observe(bodies, [velocity], [Vector3.Zero], step);
         }
         Assert.Equal(!grows, bodies.Asleep[0]);
         if (grows) Assert.InRange(velocity.X, .9f * .0036f, 1.1f * .0036f);
+    }
+
+    // E3f: free 1 kg boxes under one steady acceleration, each with its own starting speed, from none up to three quarters of what the push
+    // takes away in 1 s, straight against the push or across it. Those against it come to a stop and turn back, at every place in a rest
+    // window. For 4 s none sleeps, and each has gained a·t ± 10 %. Failure excluded: a box that stops to turn back, or that is pushed
+    // across its way, taken for one at rest and frozen (before the repair the box at a quarter of a·1 s froze at its turning point).
+    [Theory]
+    [InlineData(.001f)]
+    [InlineData(.003f)]
+    [InlineData(.01f)]
+    [InlineData(.039f)]
+    public void ASteadyPushIsNeverTakenForRestWhateverTheBodyWasDoing(float acceleration)
+    {
+        const int seconds = 4;
+        var scene = new LawScene(false);
+        var boxes = new List<(GpuBodyId Id, Vector3 Start)>();
+        for (var k = 0; k <= 24; k++)
+            foreach (var way in new[] { Vector3.UnitY, Vector3.UnitX })
+            {
+                var start = k / 32f * acceleration * way;
+                boxes.Add((scene.Box(new(k % 5, way.Y, k / 5), new(HalfSide), 1f, LawMaterial.Domino, velocity: start, gravity: -acceleration), start));
+            }
+        var world = scene.Admit();
+        var slept = new HashSet<Vector3>();
+        var end = world.Step(seconds * world.TicksPerSecond, (_, state) =>
+        {
+            foreach (var (id, start) in boxes) if (state.Asleep(id)) slept.Add(start);
+        });
+        Assert.Empty(slept);
+        Assert.All(boxes, box => Assert.InRange(box.Start.Y - end[box.Id].Velocity.Y, .9f * acceleration * seconds, 1.1f * acceleration * seconds));
+    }
+
+    // E3g: the same for turning. A free ball of radius 0.1 m turns with each of those starting spins, against a steady turning push or
+    // across it, whose acceleration at the rim is 1e-3 m/s² or more. It never sleeps in 4 s. Control: a brake, which stops the ball and
+    // then holds it still, lets every one sleep. No scene authors a steady torque, so the rule is driven as L5 and Push drive it.
+    // Failure excluded: a wheel frozen at the point where it turns back, or a rule so strict that a braked ball never sleeps.
+    [Theory]
+    [InlineData(.001f, false)]
+    [InlineData(.01f, false)]
+    [InlineData(.039f, false)]
+    [InlineData(.001f, true)]
+    public void ASteadyTurningPushIsNeverTakenForRestWhateverTheBodyWasDoing(float rim, bool brakes)
+    {
+        const float step = 1f / 480f, radius = .1f;
+        var turn = rim / radius;
+        for (var k = 0; k <= 24; k++)
+            foreach (var axis in brakes ? new[] { Vector3.UnitY } : [Vector3.UnitY, Vector3.UnitX])
+            {
+                var (table, bodies) = (new RowTable(), new RowBodyTable());
+                bodies.Add(1, 1f, Quaternion.Identity, new(150f), Vector3.Zero, Vector3.Zero, Vector3.Zero, Vector3.Zero);
+                bodies.SetSleep(0, false, 0, Vector3.Zero, Vector3.Zero, default, 9.81f, 9.81f * radius);
+                int[] root = [0];
+                bool[] awake = [false], quiet = [false], holding = [false];
+                var spin = k / 32f * turn * axis;
+                for (var substep = 0; substep < 4 * 480 && !bodies.Asleep[0]; substep++)
+                {
+                    bodies.StartSpin[0] = spin;
+                    bodies.Spin[0] = brakes && spin.Y <= turn * step ? Vector3.Zero : spin - turn * step * Vector3.UnitY;
+                    IslandSleep.Settle(table, bodies, root, step, awake, quiet, holding);
+                    spin = bodies.Spin[0];
+                    IslandSleep.Observe(bodies, [Vector3.Zero], [spin], step);
+                }
+                Assert.True(bodies.Asleep[0] == brakes, $"started at {k}/32 of the push's second about {axis}: asleep {bodies.Asleep[0]}");
+            }
     }
 
     // E3e: 40 pool balls dropped in five layers into a tray all come to rest in it and all sleep within a 20 s stall guard. Failure
@@ -232,8 +296,8 @@ public sealed class RestingIslandTests
     {
         var scene = new LawScene();
         var stack = Stack(scene, 3, 0f, LawScene.BenchY);
-        var ball = scene.Sphere(new(-6f, LawScene.BenchY + Half + .001f, 0f), Half, 2f, new(0f, .1f, .5f, .02f), new(4f, 0f, 0f),
-            new(0f, 0f, -4f / Half), 0f, LawScene.Gravity);
+        var ball = scene.Sphere(new(-6f, LawScene.BenchY + HalfSide + .001f, 0f), HalfSide, 2f, new(0f, .1f, .5f, .02f), new(4f, 0f, 0f),
+            new(0f, 0f, -4f / HalfSide), 0f, LawScene.Gravity);
         var world = scene.Admit();
         var ticks = 10 * world.TicksPerSecond;
         int? asleep = null, woken = null;
@@ -247,7 +311,7 @@ public sealed class RestingIslandTests
         var retried = world.Step(ticks, discard: tick => Math.Abs(tick - woken.Value) <= 2, discarded: (tick, state) =>
             wokenInDiscarded |= tick == woken && !state.Asleep(stack[0]));
         Assert.True(wokenInDiscarded, "precondition: no discarded tick woke the stack");
-        Assert.True(plain[stack[2]].Position.Y < LawScene.BenchY + 3f * Half, "precondition: the ball did not knock the stack down");
+        Assert.True(plain[stack[2]].Position.Y < LawScene.BenchY + 3f * HalfSide, "precondition: the ball did not knock the stack down");
         foreach (var body in stack.Append(ball))
         {
             var apart = Vector3.Distance(plain[body].Position, retried[body].Position);
@@ -266,15 +330,15 @@ public sealed class RestingIslandTests
     {
         const float slack = .05f, way = 1f;
         var scene = new LawScene();
-        var box = scene.Box(new(0f, LawScene.BenchY + Half + .001f, 0f), new(Half), 1f, LawMaterial.Domino);
+        var box = scene.Box(new(0f, LawScene.BenchY + HalfSide + .001f, 0f), new(HalfSide), 1f, LawMaterial.Domino);
         var at = new Vector3(1.5f, LawScene.BenchY + .6f, 0f);
-        var carriage = scene.Box(at, new(Half), 1f, LawMaterial.Domino, gravity: 0f);
+        var carriage = scene.Box(at, new(HalfSide), 1f, LawMaterial.Domino, gravity: 0f);
         var frame = scene.StaticBox(at + new Vector3(0f, 2f, 0f), new(.05f));
         var alongX = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, -MathF.PI / 2f);
         var guide = scene.Prismatic(frame, carriage, new(new(0f, -2f, 0f), alongX), new(Vector3.Zero, alongX), -.1f, way + .1f, 0f, 0f,
             ConnectedCollision.Disabled);
         scene.Drive(guide, way, .5f, 5f, 50f, 50f);
-        var rope = Vector3.Distance(at, new(0f, LawScene.BenchY + Half + .001f, 0f)) + slack;
+        var rope = Vector3.Distance(at, new(0f, LawScene.BenchY + HalfSide + .001f, 0f)) + slack;
         scene.Tensile(carriage, box, rope);
         var world = scene.Admit();
         var tps = world.TicksPerSecond;
@@ -319,7 +383,7 @@ public sealed class RestingIslandTests
             if (tick <= 5 * tps) return;
             var radius = System.Buffers.Binary.BinaryPrimitives.ReadSingleLittleEndian(
                 state.World.AsSpan(world.Scene.Layout.GetColliderOffset(collider) + PhysicsGpuAbi.ColliderRadiusOffset));
-            worstGap = MathF.Max(worstGap, state[box].Position.Y - Half - (state[gas].Position.Y + radius));
+            worstGap = MathF.Max(worstGap, state[box].Position.Y - HalfSide - (state[gas].Position.Y + radius));
         }, edit: (tick, source, inputs) => deflates && tick > 5 * tps ? opens(tick, source, inputs) : inputs);
         Assert.True(asleep, "precondition: the box and the gas body were not asleep at 5 s");
         var sank = rest - end[box].Position.Y;
@@ -327,12 +391,54 @@ public sealed class RestingIslandTests
         Assert.True(worstGap <= .001f, $"the box hung {worstGap} m above the gas body");
     }
 
+    // R6c: a gas ball that deflates from its first touch of the bench rolls at 0.5 m/s up to a sleeping box, its start moved by quarters
+    // of a tick's way so that it arrives in every part of a tick. The tick in which the box wakes, and those beside it, are computed
+    // once, thrown away and computed again. In both Runs the box wakes at the same moment and ends in the same place, within 0.1 mm.
+    // Failure excluded: a shape change that wakes what only the discarded attempt had touched.
+    [Theory]
+    [InlineData(0f)]
+    [InlineData(.25f)]
+    [InlineData(.5f)]
+    [InlineData(.75f)]
+    public void AGasBallsApproachInADiscardedTickDoesNotWakeASleeperEarly(float part)
+    {
+        const float radius = .2f, speed = .5f;
+        var scene = new LawScene();
+        var material = new LawMaterial(0f, .1f, .5f, 0f);
+        var gas = scene.Sphere(new(-1.5f - part * speed / 120f, LawScene.BenchY + radius, 0f), radius, .5f, material, new(speed, 0f, 0f),
+            new(0f, 0f, -speed / radius), 0f, LawScene.Gravity);
+        var box = scene.Box(new(0f, LawScene.BenchY + HalfSide + .001f, 0f), new(HalfSide), 1f, material);
+        var (world, _) = IslandSleepTests.DeflatingGasBody(scene, gas, radius, .5f, 2e-7f);
+        var ticks = 4 * world.TicksPerSecond;
+
+        var plain = Run(null);
+        Assert.NotNull(plain.Woken);
+        var retried = Run(plain.Woken.Value.Tick);
+        Assert.Equal(plain.Woken, retried.Woken);
+        var apart = Vector3.Distance(plain.End[box].Position, retried.End[box].Position);
+        Assert.True(apart <= 1e-4f, $"the box ended {apart} m from where it ends without a discarded tick");
+
+        ((int Tick, int Substep)? Woken, LawState End) Run(int? thrownAway)
+        {
+            var (committed, slept) = (0, false);
+            (int Tick, int Substep)? woken = null, attempt = null;
+            var end = world.Step(ticks, (tick, _) => { committed = tick; woken ??= attempt; }, prepare: engine =>
+                engine.RowAssembled = (substep, _, bodies) =>
+                {
+                    slept |= bodies.Asleep[1];
+                    if (slept && !bodies.Asleep[1]) attempt ??= (committed + 1, substep);
+                }, edit: WiredOutlet.OpensOnBreak(world.Scene.GasStores[0].Id),
+                discard: tick => tick - thrownAway is >= -1 and <= 1, discarded: (_, _) => attempt = woken);
+            return (woken, end);
+        }
+    }
+
     // R6b: a box sleeps on a bar, a clipped extrusion owned by a static post, 0.4 m above the bench; the bar's other end is fixed to a
     // carriage 0.5 m to the side, which never touches the box. Supplied from 3 s, the carriage draws the bar back until it ends 5 cm past
     // the box's centre, still under its edge, or at 4 m/s right past a box of side 4 cm: the box falls by more than half of the free
     // height. Failure excluded: a sleeping box left hanging where a static body's shape was.
     [Theory]
-    [InlineData(1f, 1.05f, Half)]
+    [InlineData(1f, 1.05f, HalfSide)]
     [InlineData(4f, 2f, .02f)]
     public void ABoxAsleepOnAStaticBodysExtrusionFallsWhenTheExtrusionDrawsBack(float speed, float way, float half)
     {
@@ -347,7 +453,7 @@ public sealed class RestingIslandTests
     [InlineData(false)]
     public void ABoxOnAStaticBodysExtrusionSleepsOnceTheExtrusionStands(bool drawsBack)
     {
-        var (woke, asleep, fell) = BoxOnABar(1f, .5f, Half, drawsBack);
+        var (woke, asleep, fell) = BoxOnABar(1f, .5f, HalfSide, drawsBack);
         Assert.Equal(drawsBack, woke);
         Assert.True(asleep, "the box was awake on a standing bar");
         Assert.True(MathF.Abs(fell) < .001f, $"the box moved {fell} m down on a bar that still carried it");
@@ -390,6 +496,43 @@ public sealed class RestingIslandTests
         return (woke, end.Asleep(box), rest - end[box].Position.Y);
     }
 
+    // R6d: a ball without weight sleeps against the cut face of a rod, which belongs to the post that clips it, while the rod's carriage
+    // slides on. The ball is therefore not in the carriage's island, although it touches the carriage's collider. A second ball of the
+    // same mass, dead and frictionless, runs into it at 0.5 m/s from the side: both go on at 0.25 m/s ± 5 %, at their height within 2 mm,
+    // and the two are never solved with more than two rows, one for each contact there is. Failure excluded: a sleeper set aside with a
+    // contact that the search still finds for the moving rod, so that it counts twice when the ball wakes (three rows).
+    [Fact]
+    public void ABallAsleepAgainstTheCutFaceOfAMovingRodTakesItsShareOfABlow()
+    {
+        const float radius = .1f, cut = 4.75f, speed = .5f;
+        var smooth = new LawMaterial(0f, .1f, 0f, 0f);
+        var scene = new LawScene(false);
+        var post = scene.StaticBox(new(2f, 5f, 0f), new(.1f));
+        var carriage = scene.Box(new(0f, 7f, 0f), new(.1f), 1f, smooth, velocity: new(0f, .1f, 0f), gravity: 0f);
+        var guide = scene.Prismatic(post, carriage, new(new(-2f, 0f, 0f), Quaternion.Identity), new(new(0f, -2f, 0f), Quaternion.Identity),
+            0f, 2f, 0f, 0f, ConnectedCollision.Disabled);
+        scene.ClippedExtrusion(guide, cut: cut - 5f, distal: 0f, new(.06f));
+        var height = cut - radius - .0005f;
+        var ball = scene.Sphere(new(0f, height, 0f), radius, 1f, smooth, default, default, 0f, 0f);
+        var striker = scene.Sphere(new(-1f, height, 0f), radius, 1f, smooth, new(speed, 0f, 0f), default, 0f, 0f);
+        var world = scene.Admit();
+        WorkshopPhysicsEngine engine = null!;
+        var (asleep, rows) = (false, 0);
+        var end = world.Step(3 * world.TicksPerSecond, (tick, state) =>
+        {
+            asleep |= tick == world.TicksPerSecond && state.Asleep(ball);
+            foreach (var solve in engine.RowDiagnostics.Solves) if (solve.Bodies == 2) rows = Math.Max(rows, solve.Rows);
+        }, prepare: created => engine = created);
+        Assert.True(asleep, "precondition: the ball was not asleep at 1 s");
+        Assert.Equal(2, rows);
+        Assert.True(end[carriage].Position.Y > 7.2f, "precondition: the carriage did not slide on");
+        foreach (var body in new[] { ball, striker })
+        {
+            Assert.InRange(end[body].Velocity.X, .95f * speed / 2f, 1.05f * speed / 2f);
+            Assert.InRange(end[body].Position.Y, height - .002f, height + .002f);
+        }
+    }
+
     // R7: a load plate under a 1 kg box that has gone to sleep; a 0.5 kg box hanging just above the plate is let down on it at 4 s. The reading is
     // the same on every tick of the sleep, and at the end it has risen by 0.5 kg ± 5 %. Failure excluded: a stored island whose contacts
     // the plate no longer reads (0 kg), or whose old reading stays when a second box joins it (1 kg).
@@ -400,9 +543,9 @@ public sealed class RestingIslandTests
         var scene = new LawScene();
         var plate = scene.StaticBox(new(0f, LawScene.BenchY - .05f + .0005f, 0f), new(.3f, .05f, .3f), material: LawMaterial.Bench);
         scene.ContactLoad(plate, new(.3f, .05f, .3f), .5f);
-        var box = scene.Box(new(-.15f, LawScene.BenchY + Half + .001f, 0f), new(Half), 1f, LawMaterial.Domino);
-        var at = new Vector3(.15f, LawScene.BenchY + Half + .02f, 0f);
-        var second = scene.Box(at, new(Half), added, LawMaterial.Domino);
+        var box = scene.Box(new(-.15f, LawScene.BenchY + HalfSide + .001f, 0f), new(HalfSide), 1f, LawMaterial.Domino);
+        var at = new Vector3(.15f, LawScene.BenchY + HalfSide + .02f, 0f);
+        var second = scene.Box(at, new(HalfSide), added, LawMaterial.Domino);
         scene.Tensile(scene.StaticBox(at + new Vector3(0f, 1f, 0f), new(.05f)), second, 1f);
         var world = scene.Admit();
         var span = Assert.Single(world.Scene.TensileSpans.ToArray()).Id;
@@ -427,9 +570,9 @@ public sealed class RestingIslandTests
     {
         const float speed = 4f;
         var scene = new LawScene();
-        GpuBodyId[][] stacks = [Stack(scene, 2, 0f, LawScene.BenchY, 1.9f * Half), Stack(scene, 2, 1f, LawScene.BenchY, -2f * Half)];
-        var ball = scene.Sphere(new(-6f, LawScene.BenchY + Half + .001f, 0f), Half, 2f, DeadBall, new(speed, 0f, 0f),
-            new(0f, 0f, -speed / Half), 0f, LawScene.Gravity);
+        GpuBodyId[][] stacks = [Stack(scene, 2, 0f, LawScene.BenchY, 1.9f * HalfSide), Stack(scene, 2, 1f, LawScene.BenchY, -2f * HalfSide)];
+        var ball = scene.Sphere(new(-6f, LawScene.BenchY + HalfSide + .001f, 0f), HalfSide, 2f, DeadBall, new(speed, 0f, 0f),
+            new(0f, 0f, -speed / HalfSide), 0f, LawScene.Gravity);
         var world = scene.Admit();
         var tps = world.TicksPerSecond;
         var asleep = new bool[2];
@@ -442,8 +585,8 @@ public sealed class RestingIslandTests
                 if (tick == tps) asleep[k] = stacks[k].All(state.Asleep);
                 if (tick <= tps || woken[k] is not null || stacks[k].All(state.Asleep)) continue;
                 woken[k] = tick;
-                var away = Vector3.Abs(state[ball].Position - state[stacks[k][0]].Position) - new Vector3(Half);
-                gaps[k] = Vector3.Max(away, Vector3.Zero).Length() - Half;
+                var away = Vector3.Abs(state[ball].Position - state[stacks[k][0]].Position) - new Vector3(HalfSide);
+                gaps[k] = Vector3.Max(away, Vector3.Zero).Length() - HalfSide;
             }
         });
         Assert.All(asleep, slept => Assert.True(slept, "precondition: a stack was not asleep at 1 s"));
@@ -466,8 +609,8 @@ public sealed class RestingIslandTests
         var falls = Stack(scene, 3, 0f, LawScene.BenchY + (struckFirst ? 0f : lift));
         var stands = Stack(scene, 3, 0f, LawScene.BenchY + (struckFirst ? lift : 0f), 6f);
         var rolling = new LawMaterial(0f, .1f, .5f, .02f);
-        scene.Sphere(new(-6f, LawScene.BenchY + Half + .001f, 0f), Half, 2f, rolling, new(4f, 0f, 0f), new(0f, 0f, -4f / Half), 0f, LawScene.Gravity);
-        var light = scene.Sphere(new(-2.5f, LawScene.BenchY + Half + .001f, 6f), Half, .1f, rolling, new(1.5f, 0f, 0f), new(0f, 0f, -1.5f / Half),
+        scene.Sphere(new(-6f, LawScene.BenchY + HalfSide + .001f, 0f), HalfSide, 2f, rolling, new(4f, 0f, 0f), new(0f, 0f, -4f / HalfSide), 0f, LawScene.Gravity);
+        var light = scene.Sphere(new(-2.5f, LawScene.BenchY + HalfSide + .001f, 6f), HalfSide, .1f, rolling, new(1.5f, 0f, 0f), new(0f, 0f, -1.5f / HalfSide),
             0f, LawScene.Gravity);
         var world = scene.Admit();
         var (firstAsleep, secondAsleep, woken) = (0, 0, false);
@@ -480,12 +623,12 @@ public sealed class RestingIslandTests
         Assert.True(firstAsleep > 0 && secondAsleep > 0 && firstAsleep < secondAsleep == struckFirst,
             $"precondition: the stacks fell asleep at ticks {firstAsleep} and {secondAsleep}");
         Assert.True(woken, $"precondition: the light ball did not touch its stack, it ended at {end[light].Position}");
-        Assert.True(end[falls[2]].Position.Y < LawScene.BenchY + 3f * Half, "the struck stack still stands");
+        Assert.True(end[falls[2]].Position.Y < LawScene.BenchY + 3f * HalfSide, "the struck stack still stands");
         for (var k = 0; k < stands.Length; k++)
         {
-            var place = new Vector3(0f, LawScene.BenchY + (2 * k + 1) * Half, 6f);
+            var place = new Vector3(0f, LawScene.BenchY + (2 * k + 1) * HalfSide, 6f);
             var moved = Vector3.Distance(end[stands[k]].Position, place);
-            Assert.True(moved < Half / 2f, $"box {k} of the other stack moved {moved} m");
+            Assert.True(moved < HalfSide / 2f, $"box {k} of the other stack moved {moved} m");
         }
     }
 

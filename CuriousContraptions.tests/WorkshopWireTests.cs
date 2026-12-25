@@ -1648,12 +1648,14 @@ public sealed class WorkshopWireTests
     }
 
     // ENGINE-ISLANDS-SLEEP: a dynamic body's sleep lanes hold only what L5 writes (a defined phase; an asleep substep lane of 0 or 1;
-    // finite recorded loads and rest-window sums; finite, non-negative asleep delivered impulse and moment magnitudes; zero tail
-    // padding), so a world holding anything else is refused (failure excluded: a corrupt or hand-edited world resuming with an undefined
-    // phase, a window sum that no comparison can judge, or a negative recorded magnitude no delivery can match). Controls: an asleep
-    // body with its reference recorded, and one holding a delivered-load record, commit.
+    // finite recorded loads and rest-window sums; a running window of fewer than the 240 substeps in 0.5 s, and none while asleep; finite,
+    // non-negative asleep delivered impulse and moment magnitudes; zero tail padding), so a world holding anything else is refused
+    // (failure excluded: a corrupt or hand-edited world resuming with an undefined phase, a window that never ends or that no comparison
+    // can judge, or a negative recorded magnitude no delivery can match). Controls: a window one substep short of full, an asleep body
+    // with its reference recorded, and one holding a delivered-load record, commit.
     public enum SleepLaneEdit { None, AsleepRecorded, AsleepWithLoadRecord, UndefinedPhase, AsleepSubstepsTwo, NonFiniteLoad, NonFiniteWindowSum,
-        NegativeDeliveredImpulse, NonzeroPadding }
+        LongestRunningWindow, FullWindow, SubstepsPastTheWindow, AsleepWithWindowSum, AsleepWithWindowCount, NegativeDeliveredImpulse,
+        NonzeroPadding }
 
     [Theory]
     [InlineData(SleepLaneEdit.None, true)]
@@ -1663,6 +1665,11 @@ public sealed class WorkshopWireTests
     [InlineData(SleepLaneEdit.AsleepSubstepsTwo, false)]
     [InlineData(SleepLaneEdit.NonFiniteLoad, false)]
     [InlineData(SleepLaneEdit.NonFiniteWindowSum, false)]
+    [InlineData(SleepLaneEdit.LongestRunningWindow, true)]
+    [InlineData(SleepLaneEdit.FullWindow, false)]
+    [InlineData(SleepLaneEdit.SubstepsPastTheWindow, false)]
+    [InlineData(SleepLaneEdit.AsleepWithWindowSum, false)]
+    [InlineData(SleepLaneEdit.AsleepWithWindowCount, false)]
     [InlineData(SleepLaneEdit.NegativeDeliveredImpulse, false)]
     [InlineData(SleepLaneEdit.NonzeroPadding, false)]
     public void DynamicSleepLanesRefuseValuesL5CannotWrite(SleepLaneEdit edit, bool commits)
@@ -1671,6 +1678,7 @@ public sealed class WorkshopWireTests
         var candidate = GenericEndpoint(1);
         var body = DynamicOffset(candidate);
         Span<byte> Lane(int offset) => candidate.AsSpan(body + offset);
+        void Window(uint substeps) => BinaryPrimitives.WriteUInt32LittleEndian(Lane(PhysicsGpuAbi.BodySleepWindowOffset), substeps);
         void Phase(BodySleepPhase phase, uint substeps)
         {
             BinaryPrimitives.WriteUInt32LittleEndian(Lane(PhysicsGpuAbi.BodySleepPhaseOffset), (uint)phase);
@@ -1687,6 +1695,13 @@ public sealed class WorkshopWireTests
             case SleepLaneEdit.NonFiniteLoad: BinaryPrimitives.WriteSingleLittleEndian(Lane(PhysicsGpuAbi.BodySleepForceOffset), float.NaN); break;
             case SleepLaneEdit.NonFiniteWindowSum:
                 BinaryPrimitives.WriteSingleLittleEndian(Lane(PhysicsGpuAbi.BodySleepHalfTurnOffset), float.NaN); break;
+            case SleepLaneEdit.LongestRunningWindow: Window(239); break;
+            case SleepLaneEdit.FullWindow: Window(240); break;
+            case SleepLaneEdit.SubstepsPastTheWindow: Phase(BodySleepPhase.Awake, 241); break;
+            case SleepLaneEdit.AsleepWithWindowSum:
+                Phase(BodySleepPhase.Asleep, 1);
+                BinaryPrimitives.WriteSingleLittleEndian(Lane(PhysicsGpuAbi.BodySleepTravelOffset), 1e-5f); break;
+            case SleepLaneEdit.AsleepWithWindowCount: Phase(BodySleepPhase.Asleep, 1); Window(1); break;
             case SleepLaneEdit.NegativeDeliveredImpulse:
                 BinaryPrimitives.WriteSingleLittleEndian(Lane(PhysicsGpuAbi.BodySleepDeliveredImpulseOffset), -.001f); break;
             case SleepLaneEdit.NonzeroPadding: BinaryPrimitives.WriteUInt32LittleEndian(Lane(PhysicsGpuAbi.BodySleepPaddingOffset), 1u); break;

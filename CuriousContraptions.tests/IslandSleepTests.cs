@@ -7,7 +7,7 @@ using CuriousContraptions.Simulation.Rows;
 namespace CuriousContraptions.Tests;
 
 /// <summary>ENGINE-ISLANDS-SLEEP (Physics Core §5.3, the sleep rule; seam 2's typed wake requests), read through Runs of the production
-/// engine: an island whose bodies stay below 0.01 m/s and 0.02 rad/s for 0.5 s with no keep-awake row sleeps; while asleep its bodies'
+/// engine: an island whose bodies hardly move for 0.5 s, by distance (the rest rule), with no keep-awake row sleeps; while asleep its bodies'
 /// committed poses and velocities do not change; a typed wake request, a contact from an awake body or a keep-awake row wakes it. Sleep is
 /// read from each body's committed sleep phase. Sleep timing is asserted against the test's 10 s stall guard, not an exact tick.</summary>
 public sealed class IslandSleepTests
@@ -398,7 +398,7 @@ public sealed class IslandSleepTests
     /// caller's Run). Returns the world, the two bodies and the gas body's collider, whose committed radius is the body's current size.</summary>
     internal static (LawWorld World, GpuBodyId Gas, GpuBodyId Box, GpuColliderId Collider) BoxOnDeflatingGasBody(float conductance)
     {
-        const float radius = .2f, dryRadius = .0625f;
+        const float radius = .2f;
         var declared = new LawScene();
         var material = new LawMaterial(0f, .1f, .5f, 0f);
         var gasAt = new Vector3(0f, LawScene.BenchY + radius + .001f, 0f);
@@ -411,6 +411,17 @@ public sealed class IslandSleepTests
             declared.Prismatic(frame, body, new(new(-2f, 0f, 0f), Quaternion.Identity), Identity, -1f, 1f, 0f, 0f,
                 ConnectedCollision.Disabled);
         }
+        var (world, collider) = DeflatingGasBody(declared, owner, radius, .5f, conductance);
+        return (world, owner, box, collider);
+    }
+
+    /// <summary>The world of <paramref name="declared"/> with its sphere <paramref name="owner"/> (radius <paramref name="radius"/> m,
+    /// <paramref name="mass"/> kg with its charge) as a gas body of dry radius 1/16 m, whose outlet of conductance
+    /// <paramref name="conductance"/> its first contact opens (wired by the caller's Run). Also returns its collider.</summary>
+    internal static (LawWorld World, GpuColliderId Collider) DeflatingGasBody(LawScene declared, GpuBodyId owner, float radius, float mass,
+        float conductance)
+    {
+        const float dryRadius = .0625f;
         var source = declared.Admit().Scene;
         var gas = new GasMaterial(2000, 3000, 1, 1000, 1, 200000);
         var charge = IsobaricGas.Charge(gas, 4 * MathF.PI / 3 * (radius * radius * radius - dryRadius * dryRadius * dryRadius), 102325, 300);
@@ -421,10 +432,10 @@ public sealed class IslandSleepTests
         var collider = colliders[index].Id;
         var scene = new PhysicsSceneDeclaration(source.Document, source.NextIdentity + 2, source.Bodies.ToArray(), colliders,
             source.Materials.ToArray(), [], [], prismatics: source.Prismatics.ToArray(), gasStores: [store],
-            gasShapes: [new(store.Id, collider, dryRadius)], inventoryMasses: [new(owner, .5f - charge.Mass)],
+            gasShapes: [new(store.Id, collider, dryRadius)], inventoryMasses: [new(owner, mass - charge.Mass)],
             integrityObservers: [new(new(source.NextIdentity + 1), owner, [collider], 0f, 0f, IntegrityRepeat.Once)]);
         var admitted = PhysicsGpuAbi.Admission(scene, new(1), new(SimulationCadence.Hz120, PhysicalStepProfile.Canonical480Hz, new(1)));
-        return (new LawWorld(scene, admitted, SimulationCadence.Hz120), owner, box, collider);
+        return (new LawWorld(scene, admitted, SimulationCadence.Hz120), collider);
     }
 
     // S17: a box resting on a slowly deflating gas body (its outlet opened by its first contact, conductance 2e-8, emptying over about

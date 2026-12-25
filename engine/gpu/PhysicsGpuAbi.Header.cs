@@ -154,6 +154,8 @@ public static partial class PhysicsGpuAbi
     public const int BodySleepHalfTravelOffset = 208;
     public const int BodySleepHalfTurnOffset = 220;
     public const int BodySleepWindowOffset = 232;
+    /// <summary>The substeps of a full rest window, 0.5 s. A running one has fewer.</summary>
+    public const uint BodyRestWindowSubsteps = WorkshopCadenceSettings.PhysicalFrequency / 2;
     /// <summary>The number of continuous-source deliveries (airflow branches) that loaded the body in its last substep (u32), which the
     /// next substep compares against: a source starting or stopping on an awake body restarts its rest window, and on a sleeping one
     /// wakes it (seam contract 2, the delivered load).</summary>

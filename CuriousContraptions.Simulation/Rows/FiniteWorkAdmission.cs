@@ -121,11 +121,17 @@ internal static class FiniteWorkAdmission
 
 /// <summary>Each chamber region's departure (Physics Core §5.5, finite-work actuator): an admitted request sets its region
 /// <c>Departing</c> at once, and the departure belongs to the region, so every actuator sharing it observes it. It ends when the
-/// payload's centre of mass leaves the region, when the payload is removed or deactivated, or when the payload comes to rest inside
-/// it (Physics Core §7 <i>at rest</i>: below 0.01 m/s and 0.02 rad/s relative to the frame body for 0.5 s), counted from the substep
-/// the release fires, so rest before the shot does not count. Reset admits a fresh engine, which starts with no departure.</summary>
+/// payload's centre of mass leaves the region, when the payload is removed or deactivated, or when the payload has stopped inside
+/// it, below <see cref="StoppedSpeed"/> and <see cref="StoppedSpin"/> relative to the frame body for <see cref="StoppedSeconds"/>,
+/// counted from the substep the release fires, so standing still before the shot does not count. That is the chamber's own test of a
+/// shot that failed to leave, not the rest rule: the chamber may move with its frame, and nothing is frozen by it. Reset admits a
+/// fresh engine, which starts with no departure.</summary>
 internal sealed class ChamberDepartures
 {
+    /// <summary>The speeds (m/s, rad/s) below which, and the time (s) for which, a payload has stopped in its chamber (Physics Core §5.5,
+    /// finite-work actuator).</summary>
+    private const float StoppedSpeed = .01f, StoppedSpin = .02f, StoppedSeconds = .5f;
+
     private readonly Dictionary<int, (uint Payload, int RestSubsteps)> _regions = [];
     private readonly Dictionary<int, (uint Payload, int RestSubsteps)> _kept = [];
 
@@ -157,9 +163,8 @@ internal sealed class ChamberDepartures
     {
         if (!_regions.TryGetValue(region, out var departure)) return;
         if (!present || !centreInside) { _regions.Remove(region); return; }
-        // §7's at rest reads the §5.3 sleep thresholds and duration (IslandSleep's).
-        var rest = relativeSpeed < IslandSleep.QuietSpeed && relativeSpin < IslandSleep.QuietSpin ? departure.RestSubsteps + 1 : 0;
-        if (rest >= (int)MathF.Round(IslandSleep.QuietSeconds / step)) { _regions.Remove(region); return; }
+        var rest = relativeSpeed < StoppedSpeed && relativeSpin < StoppedSpin ? departure.RestSubsteps + 1 : 0;
+        if (rest >= (int)MathF.Round(StoppedSeconds / step)) { _regions.Remove(region); return; }
         _regions[region] = (departure.Payload, rest);
     }
 

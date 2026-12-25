@@ -34,7 +34,9 @@ internal sealed partial class WorkshopPhysicsEngine
     }
 
     /// <summary>The substep's last act: sets aside every component whose bodies have all slept one whole substep, so that its impulses no
-    /// longer change. One stays that touches a <c>ContactWork</c> that releases on a body at rest.</summary>
+    /// longer change. One stays that touches a <c>ContactWork</c> that releases on a body at rest, and one with a contact on a face that
+    /// belongs to another body than its collider does (a clipped extrusion's cut face): the collider's body is then no part of the
+    /// component and may move, so the pair is still searched and the contact would be found a second time.</summary>
     private void StoreSettledIslands()
     {
         var islands = _rowPasses.Islands;
@@ -52,7 +54,8 @@ internal sealed partial class WorkshopPhysicsEngine
         for (var i = 0; i < points.Count; i++)
         {
             var point = points[i];
-            if (ComponentOf(point) is { } root && _contactWorkReleases.ReleasesAtRest(point)) _unsettled[root] = true;
+            if (ComponentOf(point) is { } root && (_contactWorkReleases.ReleasesAtRest(point) || point.A != point.ColA.Body || point.B != point.ColB.Body))
+                _unsettled[root] = true;
         }
         Scratch(ref _settling, _dynamicBodies.Count).Clear();
         for (var i = 0; i < _dynamicBodies.Count; i++)

@@ -111,8 +111,9 @@ internal sealed class ContactRowAssembly
     }
 
     /// <summary>Adds the rows of the points of a returned island (Physics Core §5.3, life of an island), <paramref name="points"/> from
-    /// <paramref name="first"/> on, to the last assembly's. No earlier point is on a collider pair of theirs, and none of them releases
-    /// a <c>ContactWork</c>, or the island had not been stored.</summary>
+    /// <paramref name="first"/> on, to the last assembly's. No earlier point is on a collider pair of theirs: both colliders' bodies are
+    /// static or were stored in the island, and such a pair is not searched. None of them releases a <c>ContactWork</c>. An island for
+    /// which either did not hold had not been stored.</summary>
     public void Append(RowTable table, IReadOnlyList<ContactPoint> points, int first, IReadOnlyList<SimDrivenSurface> surfaces, float step,
         ref int nextBlock) => AddRows(table, points, first, surfaces, step, ref nextBlock, null);
 

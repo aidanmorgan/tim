@@ -42,6 +42,9 @@ internal sealed partial class WorkshopPhysicsEngine
     private readonly Dictionary<RopeRouteId, List<(int Index, TensileSpanDeclaration Declared, int Offset)>> _tensileRouteSpans = new(4);
     private List<(SimCollider ColA, SimCollider ColB)> _candidatePairs = new(64);
     private List<ContactPoint> _contacts = new(64);
+    /// <summary>The contacts of the last committed tick's last substep, which a shape change at the next one's start reads
+    /// (<see cref="WakeAround"/>).</summary>
+    private readonly List<ContactPoint> _committedContacts = new(64);
     /// <summary>The wake requests written since the last partition (seam contract 2), and D8's row rule, which names the bodies of
     /// every row added, removed or changed since the substep before.</summary>
     private readonly WakeRequests _wakes = new();

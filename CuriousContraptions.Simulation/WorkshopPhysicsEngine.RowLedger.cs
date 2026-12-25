@@ -14,8 +14,8 @@ internal sealed partial class WorkshopPhysicsEngine
     private ImmutableDictionary<WorkPairKey, ContactWorkOccurrence>.Builder _rowWorks = null!;
 
     /// <summary>Keeps the carried row state the committed candidate ended with (the device committed it): the warm store, the capture
-    /// reactions, the chamber departures, the shaft allowances, D8's row record, the wake requests its last substep left and the stored
-    /// islands.</summary>
+    /// reactions, the chamber departures, the shaft allowances, D8's row record, the wake requests and contacts its last substep left and
+    /// the stored islands.</summary>
     internal void KeepCarriedState()
     {
         _rowPasses.Warm.Keep();
@@ -24,6 +24,8 @@ internal sealed partial class WorkshopPhysicsEngine
         _shaftAllowances.Keep();
         _sleepRows.Keep();
         _wakes.Keep();
+        _committedContacts.Clear();
+        _committedContacts.AddRange(_contacts);
         _resting.Keep();
     }
 
@@ -37,6 +39,8 @@ internal sealed partial class WorkshopPhysicsEngine
         _chamberDepartures.Discard();
         _shaftAllowances.Discard();
         _sleepRows.Discard();
+        _contacts.Clear();
+        _contacts.AddRange(_committedContacts);
         _resting.Discard();
         Spatial.SyncStored();
     }

@@ -13,7 +13,8 @@ namespace CuriousContraptions.Tests;
 /// its admission). Sample 0 is the admitted state, so a pair that starts in contact takes it as its reference. The bound is
 /// E_mech(t₀) + Σ m·g_lim·H(t₀).</item>
 /// <item>Windows: each contact event of the pair (its contact appearing, the first one and each one after the pair has separated) opens
-/// a window that ends when its contacts settle (the pair holds no row, or every body of the set is under the §5.3 sleep thresholds) or
+/// a window that ends when its contacts settle (the pair holds no row, or every body of the set is slower than <see cref="StillSpeed"/>
+/// and <see cref="StillSpin"/>) or
 /// <see cref="SettleTicks"/> ticks after the tick before the event, whichever comes first.</item>
 /// <item>Sustained: at every tick from the first event on that lies outside every window, E_mech ≤ the bound (no net gain).</item>
 /// <item>Transient: inside a window the excess X(j) = E_mech(j) − bound, where positive, may displace a body by at most
@@ -39,7 +40,8 @@ internal static class IslandEnergyEnvelope
     /// 1 µm of height (a few f32 steps of a position near 2 m) at default gravity, J/kg.</summary>
     public const double RoundingPerKilogram = 1e-5;
 
-    /// <summary>The §5.3 sleep thresholds a settled set is under.</summary>
+    /// <summary>The speeds (m/s, rad/s) up to which a set has settled, those that restart a rest window (§5.3, rest rule). Settled is not
+    /// yet at rest, which is measured by distance.</summary>
     public const double StillSpeed = .01, StillSpin = .02;
 
     /// <summary>One committed sample of the set: E_mech (J), its sink allowance Σ m_b·g_lim,b·H (J; zero where the case derives no
@@ -67,7 +69,7 @@ internal static class IslandEnergyEnvelope
         return largest;
     }
 
-    /// <summary>Whether every body is under the §5.3 sleep thresholds.</summary>
+    /// <summary>Whether every body has settled: no faster than <see cref="StillSpeed"/> and <see cref="StillSpin"/>.</summary>
     public static bool Still(params LawBody[] bodies) => bodies.All(b => b.Speed <= StillSpeed && b.Spin <= StillSpin);
 
     /// <summary>The worst sustained excess (J, at its tick) and the worst transient travel (m, with its event tick) of one sampled run.
