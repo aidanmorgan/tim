@@ -225,9 +225,11 @@ Freeze these recovery limits (monotonic wall time, not simulated time):
   waiting ([worker transport and lifecycle](../../design/worker-transport-and-lifecycle.md)).
 - Active foreground peers exchange one ClockProbe every250ms; a missing reply faults nothing, and missing
   worker progress remains visible.
-- Reliable oldest item >50ms marks performance failure/backpressure immediately. It stops no tick.
-- Candidate preparation/recipient lifecycle completion >2000ms shows TimedOut and offers Cancel/
-  recovery, retaining original ID/results; timeout never means rollback or automatic retry.
+- Reliable oldest item >50ms is a performance measure only. It stops no tick and shows the player nothing.
+- A command without its answer gets words only. After 1000ms (`Backpressure`) the page says that it waits
+  for the machine. After 2000ms (`TimedOut`) it says that it still waits, and Reset then asks the pending
+  operation to cancel. Neither state ends or refuses anything, rolls anything back or retries by itself;
+  the original ID/results are retained.
 - Termination/disposal confirmation:1000ms. If detached payloads/worker lifetime cannot be proved
   reclaimed within the existing8MiB budget, RecoveryBlocked; do not start replacement workers or
   allocate another pool. Explicit page reload is the stated prerequisite to clear browser-owned

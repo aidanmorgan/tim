@@ -32,7 +32,10 @@ reply. Retain raw times/rejections. Refresh every250ms in foreground. The500ppm 
 frozen maximum drift assumption requiring independent actual-clock qualification, not established
 by fitting. At receipt compare the NEW quantization-expanded offset interval with the OLD interval
 expanded to that same B receipt time; touching endpoints overlap. Disjoint intervals produce
-ClockSuspect, stop interpolation and require fresh8-probe calibration. A new estimate does not
+ClockSuspect and require fresh8-probe calibration. Neither that nor an expired mapping holds the picture:
+the page and the Animation worker go on without the clock's answers, by the one rule in
+[section 5 of the design](../../design/worker-transport-and-lifecycle.md#5-master-clock-physicaltime--rational-scheduling)
+("Display Frame Admission"). A new estimate does not
 shrink/erase the recorded uncertainty of already retained samples. Never rescale physics.
 At age>500ms or any mapped sample halfwidth>1ms the mapping/sample is invalid. Expired mapping
 never becomes zero uncertainty. The arithmetic still needs independently measured<=1ms actual
@@ -185,9 +188,10 @@ recorded. These algorithmic limits do not promise OS scheduling or cancel a long
 >50ms unexplained application work remains P0-003 failure.
 
 A history age>50ms or reliable age>50ms immediately flags stale/performance failure while keeping
-UI controls responsive; it is not a new acceptable latency. Bracket shortage freezes affected world
-display. No age stops S and no silence faults a Worker: a slow device runs slower
-([worker transport and lifecycle](../../design/worker-transport-and-lifecycle.md)).
+UI controls responsive; it is not a new acceptable latency. A page that holds only ticks later than the
+frame's moment shows the first of them. No age stops S and no silence faults a Worker: a slow device runs
+slower, and the page and A go on without the clock's answers
+([section 5 of the design](../../design/worker-transport-and-lifecycle.md#5-master-clock-physicaltime--rational-scheduling)).
 A stall does not synchronously block physical computation; eventual bounded event/output capacity
 can backpressure S before commit. Do not discard reliable physical events to keep ticking.
 

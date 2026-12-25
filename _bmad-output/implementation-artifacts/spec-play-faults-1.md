@@ -153,7 +153,7 @@ The points are counted by a counter that came with 1b, so the first test cannot 
 
 **What is settled and what is not.** The saves and the table are native measurements of machines that stand still. The repaired browser build is played on the commit that is published.
 
-**Open.** The stop itself remains until the slow-run change (1d) is published: a machine that is slow for another reason still ends its Run.
+**Settled by the slow-run change (1d).** It removes the stop itself: a machine that is slow for another reason no longer ends its Run.
 
 ## Fault 1g: an almost square load was called clear of a wall
 
@@ -187,7 +187,7 @@ The points are counted by a counter that came with 1b, so the first test cannot 
 
 **Open.** While a body slides in and is a fraction of a millimetre from the chamber, single ticks still take up to 38,000 points, as they did before: at most 6 of 480 ticks in 54 poses of a Domino and a Weight. The test does not cover those ticks.
 
-**Open: a Weight put 0.16 m through the breech of a level cannon can still stop a Run.** The bench accepts the pose. In Chrome on the build of `1768a3a0`, one of 11 Runs that began in it stopped with "Capacity" at 0.31 s, on a loaded Mac; four of the 11 had a battery and a clock wired to the cannon, two of these also a pipe before it. It was the first Run of its page. The machine then stands still until Reset, while the page goes on drawing 60 frames a second. On the live page five of five stopped. Only the lateness stop ends the Run. Main is dearer in this pose (native Debug, the same Mac, two processes of each build with four rounds each; the first round of each process is shown apart, because everything is used there for the first time):
+**A Weight put 0.16 m through the breech of a level cannon stopped a Run until the lateness stop was removed (1d).** The bench accepts the pose. In Chrome on the build of `1768a3a0`, one of 11 Runs that began in it stopped with "Capacity" at 0.31 s, on a loaded Mac; four of the 11 had a battery and a clock wired to the cannon, two of these also a pipe before it. It was the first Run of its page. The machine then stands still until Reset, while the page goes on drawing 60 frames a second. On the live page five of five stopped. Only the lateness stop ends the Run. Main is dearer in this pose (native Debug, the same Mac, two processes of each build with four rounds each; the first round of each process is shown apart, because everything is used there for the first time):
 
 | Ticks | Main `727a140a` | With 1a to 1h |
 | :-- | :-- | :-- |
@@ -196,7 +196,17 @@ The points are counted by a counter that came with 1b, so the first test cannot 
 | 41 to 240, median, all rounds | 5.3 to 6.3 ms | 1.7 to 2.4 ms |
 | from 241, median, all rounds | 5.2 to 6.1 ms | 1.7 to 2.3 ms |
 
-Main falls 100 ms behind in all eight rounds, at tick 1 in the first ones and at tick 25 to 27 in the later ones. The new build falls that far behind in four of eight: in both first rounds, at ticks 1 and 6, and in two later ones, after single ticks of 163 and 202 ms. Its counted work is steady: 42,800 to 47,000 surface distances and 20 region points a tick. So the cause of the slow ticks is not shown. Two candidates: the load on the machine, and the cost of using something for the first time in a page's first Run. Owner: the next publication, which removes the lateness stop and finds out which of the two it is.
+Main falls 100 ms behind in all eight rounds, at tick 1 in the first ones and at tick 25 to 27 in the later ones. The new build falls that far behind in four of eight: in both first rounds, at ticks 1 and 6, and in two later ones, after single ticks of 163 and 202 ms. Its counted work is steady: 42,800 to 47,000 surface distances and 20 region points a tick. So native timing does not show the cause of the slow ticks.
+
+In Chrome it is not the cost of first use (release bundle of `eeb0a166`, 25 December 2026, a processor profile of every worker, three fresh pages with three Runs each, a Mac at a load of 20 to 27):
+
+- In the first 300 ms of a page's first Run the Simulation worker spends 45 to 61 ms in functions that the later Runs of that page do not call. The second Run has 13 to 15 ms by the same count. So first use costs about 30 to 50 ms once, spread out. Nothing is moved before the first tick for that.
+- The same functions lead in all nine Runs, at the start and three seconds later. Three seconds into the Run the worker is still 67 to 100 % busy.
+- How the sustained cost of this pose and the load of the machine divide: not shown. No quiet machine was measured, the profiler has a cost of its own, and it gives no time per tick.
+
+On the same bundle the pose was the first Run of eight fresh pages and ran five times on one page: no stop in 13 Runs. That shows that the Run goes on, not that it is smooth.
+
+**Open: the standing cost of this pose.** The worker is nearly full for as long as the Weight lies there. It belongs to the cost of hollow pairs (`HOLLOW-PAIR-COST` in the deferred work of the lesson-goal change).
 
 ## Open: what a Weight in a cannon costs
 
