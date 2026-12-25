@@ -15,7 +15,7 @@ interface Client {
     ticks: OrderedTickReader;
     eventObservers: Map<number, EventRingCursor>; nextEventObserver: number;
     displayRate?: [number, number]; unwatchIsolation?: () => void;
-    bootstrapReject?: ((error: unknown) => void) | null; animationReady?: boolean; animationQualified?: boolean;
+    bootstrapReject?: ((error: unknown) => void) | null; animationReady?: boolean;
     hintPending?: boolean;
     workerProfile?: Float64Array; silence?: { beats: number; milliseconds: number; seen: number };
     /** When this page began to match its clock to the simulation's, until its first command; and whether the loading screen says so. */
@@ -31,13 +31,9 @@ import { admitNativeClock, nativeNow } from './native-clock.js';
 import { requireIsolation, watchIsolation, stopIsolation, reportStage, LoadingStage } from './workshop-isolation.js';
 import { createClockRing, attachClockRing, requestReply } from './clock-ring.js';
 // Generated const enums (schema and [MirroredToTypeScript]): their members are inlined, so this shipped module keeps no runtime import.
-import { AnimationOutputKind, NativeClockProfile, WorkshopCaptureMode, WorkshopRuntimeRole } from '../../tools/e2e/.wire/curious-contraptions/wire.js';
+import { NativeClockProfile, WorkshopCaptureMode, WorkshopRuntimeRole } from '../../tools/e2e/.wire/curious-contraptions/wire.js';
 import { WorkshopTransportState } from '../../tools/e2e/.enums/mirrored.js';
 import { EventRingCursor, eventDelivery } from './event-ring-cursor.js';
-
-// The Animation output record fields this client reads, owned by WorkshopAnimationWire (WorkerAbiTests pins each one).
-const ANIMATION_OUTPUT_BYTES = 104;            // WorkshopAnimationWire.OutputBytes
-const ANIMATION_OUTPUT_KIND_OFFSET = 60;       // WorkshopAnimationWire.OutputKindOffset
 
 const clients = new Map<number, Client>();
 let nextClient = 1, retiredSession = false, creating = false;
@@ -98,11 +94,11 @@ function fail(client: Client, error: unknown, retiring = false) {
         if (!retiring) stopIsolation(error);
     }
 }
-// ENGINE-ONE-WAY-INSTALL D7: once qualified, the Animation worker is a cosmetic consumer. Its failure retires only that consumer (the
+// ENGINE-ONE-WAY-INSTALL D7: once ready, the Animation worker is a cosmetic consumer. Its failure retires only that consumer (the
 // worker is terminated, declared animation stops, the session and pose rendering continue) and is reported as a presentation fault.
-// Before qualification it fails the session, so creation never waits on a worker that will not qualify.
+// Before that it fails the session, so creation never waits on a worker that will not be ready.
 function failAnimation(client: Client, error: unknown) {
-    if (!client.animationQualified) { fail(client, error); return; }
+    if (!client.animationReady) { fail(client, error); return; }
     const animation = client.animation;
     if (!animation || client.failure) return;
     animation.onmessage = animation.onerror = null;
@@ -158,7 +154,7 @@ async function admitDisplayRate() {
     });
 }
 export function displayRate(id: number) { return owner(id).displayRate; }
-export async function create(bootstrapBytes: Uint8Array, clockAbi: number[], captureMode: number, admitDisplay: boolean, clockReply: () => void, physicalRead: () => void, scheduleControl: () => void, animationOutput: () => void, service: () => void, observation: () => void, observationUnavailable: (detail: string) => void, retired: (detail: string) => void, animationRetired: (detail: string) => void) {
+export async function create(bootstrapBytes: Uint8Array, clockAbi: number[], captureMode: number, admitDisplay: boolean, clockReply: () => void, physicalRead: () => void, scheduleControl: () => void, animationOutput: () => void, animationBatch: () => void, service: () => void, observation: () => void, observationUnavailable: (detail: string) => void, retired: (detail: string) => void, animationRetired: (detail: string) => void) {
     if (clients.size !== 0 || retiredSession || creating) throw new Error('RecoveryBlocked: reload the page before creating another worker.');
     creating = true;
     let id: number | undefined;
@@ -221,32 +217,17 @@ export async function create(bootstrapBytes: Uint8Array, clockAbi: number[], cap
                         animationAwaiting = true;
                         beginBootstrap();
                     } else if (item.ready === true) {
-                        if (!animationBootstrapped || client.animationReady || !(item.nativeClock instanceof Float64Array) ||
-                            item.nativeClock.length !== 7 || item.nativeClock[0] !== NativeClockProfile.IsolatedWitnessedPerformanceNow ||
-                            item.nativeClock[1] !== 1 || item.nativeClock[2] !== 1)
-                            throw new Error('Invalid Animation native-clock admission.');
+                        if (!animationBootstrapped || client.animationReady) throw new Error('Invalid Animation bootstrap.');
                         client.animationReady = true;
-                    } else if (item.qualified === true) {
-                        if (!client.animationReady || client.animationQualified) throw new Error('Duplicate Animation qualification.');
-                        client.animationQualified = true;
                     } else if (item.observation instanceof Uint8Array) {
                         receiveObservation(client, item.observation);
+                    } else if (item.animationBatch instanceof Uint8Array) {
+                        if (!client.animationReady) throw new Error('Animation channels precede admission.');
+                        deliver(client, item.animationBatch, now(), animationBatch);
                     } else if (item.animationOutput instanceof Uint8Array) {
-                        if (!animationBootstrapped || !client.animationReady) throw new Error('Animation output precedes admission.');
-                        if (item.animationOutput.length < ANIMATION_OUTPUT_BYTES) throw new Error('Wrong Animation output length.');
-                        const output = new DataView(item.animationOutput.buffer, item.animationOutput.byteOffset, ANIMATION_OUTPUT_BYTES);
-                        const outputKind = output.getUint32(ANIMATION_OUTPUT_KIND_OFFSET, true);
-                        if (outputKind !== AnimationOutputKind.Geometry && item.animationOutput.length !== ANIMATION_OUTPUT_BYTES)
-                            throw new Error('Wrong scalar Animation output length.');
+                        if (!client.hintPending) throw new Error('Unsolicited animation reply.');
                         deliver(client, item.animationOutput, now(), animationOutput);
-                        const kind = output.getUint32(ANIMATION_OUTPUT_KIND_OFFSET, true);
-                        if (kind === AnimationOutputKind.Sample || kind === AnimationOutputKind.Geometry) {
-                            const animationAcknowledged = item.animationOutput.slice();
-                            animation.postMessage({ animationAcknowledged }, [animationAcknowledged.buffer]);
-                        } else if (kind === AnimationOutputKind.Acknowledgement || kind === AnimationOutputKind.Rejected) {
-                            if (!client.hintPending) throw new Error('Unsolicited hint acknowledgement.');
-                            client.hintPending = false;
-                        } else throw new Error('Unknown Animation output.');
+                        client.hintPending = false;
                     } else throw new Error(typeof item.detail === 'string' ? item.detail : 'Unknown Animation envelope.');
                 } catch (error) { failAnimation(client, error); }
             };
@@ -308,7 +289,7 @@ export async function create(bootstrapBytes: Uint8Array, clockAbi: number[], cap
                         const masterPort = client.animationPort;
                         client.animationPort = undefined;
                         animationBootstrapped = true;
-                        animation.postMessage({ bootstrap, masterPort, clockRing: client.clockRing }, [bootstrap.buffer, masterPort]);
+                        animation.postMessage({ bootstrap, masterPort }, [bootstrap.buffer, masterPort]);
                     } else if (message.tickRing instanceof SharedArrayBuffer) {
                         if (!bootstrapStarted) throw new Error('A tick ring arrived before the session began.');
                         client.ticks.ring.attach(message.tickRing);
@@ -337,12 +318,12 @@ export async function create(bootstrapBytes: Uint8Array, clockAbi: number[], cap
         throw error;
     } finally { creating = false; }
 }
-export function animationQualified(id: number) { return owner(id).animationQualified === true; }
+export function animationReady(id: number) { return owner(id).animationReady === true; }
 export function animationControl(id: number, bytes: Uint8Array) {
     const client = owner(id);
     if (client.failure) throw client.failure;
-    if (client.animationQualified && !client.animation) return; // D7: a retired Animation consumer takes no controls.
-    if (!client.animationQualified || client.hintPending) throw new Error('Animation control is unavailable or pending.');
+    if (client.animationReady && !client.animation) return; // D7: a retired Animation consumer takes no controls.
+    if (!client.animationReady || client.hintPending) throw new Error('Animation control is unavailable or pending.');
     const animationControl = new Uint8Array(bytes);
     if (animationControl.length !== 104) throw new Error('Invalid animation command.');
     client.hintPending = true;

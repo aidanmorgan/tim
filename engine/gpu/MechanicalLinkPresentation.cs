@@ -7,7 +7,8 @@ using CuriousContraptions.Abstractions;
 
 namespace CuriousContraptions.Gpu;
 
-/// <summary>Animation-owned circular-rim route. It cannot affect the mechanical relation.</summary>
+/// <summary>The drawn circular-rim route of a belt, from the bodies and wheel angles of one moment. It cannot affect the mechanical
+/// relation.</summary>
 public static class MechanicalLinkPresentation
 {
     // One centimetre is less than the existing 2.5 cm strand radius: endpoints must visibly meet their rims.
@@ -25,32 +26,57 @@ public static class MechanicalLinkPresentation
         var scaled = value / scale;
         return scaled / scaled.Length();
     }
-    public static MechanicalLinkGeometry Evaluate(CompiledMechanicalLink link, WorkshopRead read, IPhysicsSceneDeclaration physics)
+    /// <summary>The belt at one committed tick.</summary>
+    public static MechanicalLinkGeometry Evaluate(CompiledMechanicalLink link, WorkshopRead read, PhysicalTime moment, IPhysicsSceneDeclaration physics)
     {
-        var a = Resolve(link.Source, read, physics); var b = Resolve(link.TargetRim, read, physics);
-        return Route(link.Target, read.Tick, a, b);
+        return Route(link.Target, moment, Of(link.Source), Of(link.TargetRim));
+
+        Rim Of(CompiledMechanicalRim rim) => Place(rim, physics, Coordinate(rim, read.Presentation),
+            read.Bodies.TryGet(rim.Support, out var body) ? new(rim.Support, body.Body.Cell, body.Body.Local, body.Rotation) : null);
     }
-    private static Rim Resolve(CompiledMechanicalRim rim, WorkshopRead read, IPhysicsSceneDeclaration physics)
+
+    /// <summary>The belt at the moment and from the bodies that a frame draws, so it always meets the wheels as they are drawn.</summary>
+    public static MechanicalLinkGeometry Evaluate(CompiledMechanicalLink link, WorkshopPresentationSample drawn, IPhysicsSceneDeclaration physics)
     {
-        var declaration = physics.Bodies.ToArray().Single(body => body.Id == rim.Support);
-        var cell = declaration.Cell; var local = declaration.Local; var rotation = declaration.Rotation;
-        if (declaration.Motion == RigidMotionKind.Dynamic)
+        return Route(link.Target, drawn.SimulationTime.Time, Of(link.Source), Of(link.TargetRim));
+
+        Rim Of(CompiledMechanicalRim rim)
         {
-            if (!read.Bodies.TryGet(rim.Support, out var body)) throw new ArgumentException("Absent moving rim support.");
-            cell = body.Body.Cell; local = body.Body.Local; rotation = body.Rotation;
+            var angle = Coordinate(rim, drawn.Presentation);
+            if (drawn.Following is { } following) angle = float.Lerp(angle, Coordinate(rim, following), drawn.Part);
+            return Place(rim, physics, angle, drawn.Bodies.TryGet(rim.Support, out var body) ? body : null);
         }
+    }
+
+    /// <summary>The wheel's angle, which is counted without wrapping.</summary>
+    private static float Coordinate(CompiledMechanicalRim rim, PhysicsPresentationRead read)
+    {
+        foreach (var row in read.Actuators)
+            if (row.Owner == rim.CoordinateSupport && SupplyConsumerRoutes.CoordinateOf(row.Drive.Kind) == CoordinateKind.Revolute &&
+                row.Drive.RevoluteJoint == rim.Joint)
+                return row.Coordinate;
+        throw new ArgumentException("Absent rim coordinate.");
+    }
+
+    private static PresentedBody Support(CompiledMechanicalRim rim, IPhysicsSceneDeclaration physics, PresentedBody? moving)
+    {
+        foreach (var body in physics.Bodies)
+            if (body.Id == rim.Support)
+                return body.Motion != RigidMotionKind.Dynamic ? new(body.Id, body.Cell, body.Local, body.Rotation)
+                    : moving ?? throw new ArgumentException("Absent moving rim support.");
+        throw new ArgumentException("Absent rim support.");
+    }
+
+    private static Rim Place(CompiledMechanicalRim rim, IPhysicsSceneDeclaration physics, float coordinate, PresentedBody? moving)
+    {
+        var (_, cell, local, rotation) = Support(rim, physics, moving);
         var q = Quaternion.Normalize(new(rotation.X, rotation.Y, rotation.Z, rotation.W));
         var position = new Vector3((cell.X + local.X) / 16f, (cell.Y + local.Y) / 16f, (cell.Z + local.Z) / 16f);
         var frame = Quaternion.Normalize(Quaternion.Multiply(q, rim.Frame));
         var normal = Unit(Vector3.Transform(Vector3.UnitZ, frame));
         var radial = Vector3.Transform(Vector3.UnitX, frame);
         radial = Unit(radial - normal * Vector3.Dot(radial, normal));
-        foreach (var row in read.Presentation.Actuators)
-            if (row.Owner == rim.CoordinateSupport && SupplyConsumerRoutes.CoordinateOf(row.Drive.Kind) == CoordinateKind.Revolute &&
-                row.Drive.RevoluteJoint == rim.Joint)
-                return new(position + Vector3.Transform(rim.Centre, q), normal, radial,
-                    rim.Radius, rim.AnglePerCoordinate, row.Coordinate);
-        throw new ArgumentException("Absent rim coordinate.");
+        return new(position + Vector3.Transform(rim.Centre, q), normal, radial, rim.Radius, rim.AnglePerCoordinate, coordinate);
     }
     private static Vector3 Toward(Rim rim, Vector3 direction)
     {
@@ -58,7 +84,7 @@ public static class MechanicalLinkPresentation
         var transverse = Vector3.Cross(rim.Normal, Unit(direction));
         return transverse == Vector3.Zero ? rim.Radial : Unit(Vector3.Cross(Unit(transverse), rim.Normal));
     }
-    private static MechanicalLinkGeometry Route(CuriousContraptions.Presentation.AnimationTargetId target, SimulationTick tick, Rim a, Rim b)
+    private static MechanicalLinkGeometry Route(CuriousContraptions.Presentation.AnimationTargetId target, PhysicalTime moment, Rim a, Rim b)
     {
         var ua = Toward(a, b.Centre - a.Centre); var ub = Toward(b, a.Centre - b.Centre);
         var va = Unit(Vector3.Cross(a.Normal, ua)); var vb = Unit(Vector3.Cross(b.Normal, ub));
@@ -82,7 +108,7 @@ public static class MechanicalLinkPresentation
         }
         var total = lengths[^1];
         if (!float.IsFinite(total) || total <= 0f) throw new ArgumentException("Unrepresentable mechanical route.");
-        var result = new MechanicalLinkGeometry(target, tick, points.ToImmutableArray(),
+        var result = new MechanicalLinkGeometry(target, moment, points.ToImmutableArray(),
             Marker(points, lengths, MechanicalLinkTravel.Distance(a.Radius, -a.Scale, a.Coordinate, total)),
             Marker(points, lengths, lengths[targetIndex] - MechanicalLinkTravel.Distance(b.Radius, b.Scale, b.Coordinate, total)));
         result.Validate();

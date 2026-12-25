@@ -38,14 +38,14 @@ public interface IClockCodec
 
 public interface IAnimationCodec
 {
-    byte[] Geometry(RuntimeSessionId session, ClockGeneration master, CadenceRevision cadence, MechanicalLinkSample sample);
-    MechanicalLinkSample ReadGeometry(ReadOnlySpan<byte> bytes, RuntimeSessionId session, ClockGeneration master, CadenceRevision cadence);
+    byte[] Channels(AnimationChannelBatch batch);
+    AnimationChannelBatch ReadChannels(ReadOnlySpan<byte> bytes);
     byte[] Control(RuntimeSessionId session, ClockGeneration master, CadenceRevision cadence,
         WorkshopAnimationControl control);
     WorkshopAnimationControl ReadControl(ReadOnlySpan<byte> bytes, RuntimeSessionId session,
         ClockGeneration master, CadenceRevision cadence);
     void Validate(WorkshopAnimationControl value);
-    WorkshopAnimationSample Read(ReadOnlySpan<byte> bytes, RuntimeSessionId session,
+    WorkshopAnimationReply Read(ReadOnlySpan<byte> bytes, RuntimeSessionId session,
         ClockGeneration master, CadenceRevision cadence, out AnimationOutputKind kind);
     bool IsChannel(AnimationProperty channel);
     AnimationValue Value(AnimationProperty channel, float value);
@@ -68,8 +68,7 @@ public interface IAnimationCodec
     int ControlDurationOffset { get; }
     int ControlPropertyOffset { get; }
     int OutputGenerationOffset { get; }
-    int OutputPulseOffset { get; }
-    int OutputAppliedAtOffset { get; }
+    int OutputSequenceOffset { get; }
     int OutputValueOffset { get; }
     int OutputKindOffset { get; }
     int OutputTargetOffset { get; }

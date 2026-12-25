@@ -5,7 +5,8 @@ import { TickRingWriter } from '../../CuriousContraptions.web/wwwroot/tick-ring.
 import { payload } from './tick-ring-fixture.js';
 assert.ok(parentPort);
 const port = parentPort, { records, depth, length } = workerData as { records: number; depth: number; length: number };
-const writer = new TickRingWriter(depth), context = { world: 1, message: 0, depth };
-writer.write(payload(1, length), context);
-port.once('message', () => { for (let record = 2; record <= records; record++) writer.write(payload(record, length), context); });
+const writer = new TickRingWriter(depth);
+const write = (record: number) => writer.write(payload(record, length), { world: 1, tick: record, message: 0, depth });
+write(1);
+port.once('message', () => { for (let record = 2; record <= records; record++) write(record); });
 writer.attach({ postMessage: message => port.postMessage(message) });

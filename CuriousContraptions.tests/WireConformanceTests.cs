@@ -41,7 +41,7 @@ public sealed class WireConformanceTests
     public void EveryRootIdentifierIsGeneratedSchemaDataBothSidesAgreeOn()
     {
         var members = Enum.GetValues<W.WireRootIdentifier>();
-        Assert.Equal(4, members.Length);
+        Assert.Equal(5, members.Length);
 
         const uint probe = 0xfe018000;
         var response = RunConformance([new { op = "identifiers", probe }])[0];
@@ -777,6 +777,8 @@ public sealed class WireConformanceTests
         W.WireRootIdentifier.WorkshopResponse => WorkshopWireFlatBuffers.EncodeResponse(MakeResponse(WorkshopResponseKind.Read)),
         W.WireRootIdentifier.WorkshopObservationBatch => WorkshopWireFlatBuffers.EncodeObservations(MakeObservationBatch(W.ObservationPayload.Deferral)),
         W.WireRootIdentifier.SavedConstruction => EncodeSave(SampleSave()),
+        W.WireRootIdentifier.AnimationChannelBatch => RuntimeTestServices.Core.Codecs.Animation.Channels(new(Session, new(1), new(4),
+            [new(new(1), 0, CuriousContraptions.Presentation.AnimationProperty.Opacity, .5f)])),
         _ => throw new ArgumentOutOfRangeException(nameof(root))
     };
 
@@ -837,6 +839,7 @@ public sealed class WireConformanceTests
             case W.WireRootIdentifier.WorkshopResponse: WorkshopWireFlatBuffers.DecodeResponse(bytes); break;
             case W.WireRootIdentifier.WorkshopObservationBatch: WorkshopWireFlatBuffers.DecodeObservations(bytes); break;
             case W.WireRootIdentifier.SavedConstruction: DecodeSave(bytes); break;
+            case W.WireRootIdentifier.AnimationChannelBatch: RuntimeTestServices.Core.Codecs.Animation.ReadChannels(bytes); break;
             default: throw new ArgumentOutOfRangeException(nameof(root));
         }
     }

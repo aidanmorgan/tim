@@ -9,7 +9,7 @@ import { payload, whole } from './tick-ring-fixture.js';
 function joined(depth: number) {
     const writer = new TickRingWriter(depth), reader = new TickRingReader(), posted: SharedArrayBuffer[] = [];
     writer.attach({ postMessage: message => { posted.push(message.tickRing); reader.attach(message.tickRing); } });
-    const write = (record: number, length = 40, deep = depth) => writer.write(payload(record, length), { world: 1, message: 0, depth: deep });
+    const write = (record: number, length = 40, deep = depth) => writer.write(payload(record, length), { world: 1, tick: record, message: 0, depth: deep });
     return { writer, reader, posted, write };
 }
 
@@ -25,6 +25,21 @@ test('a reader finds every record that the ring still holds, and none that it ha
     }
     assert.equal(reader.read(7), undefined, 'an overwritten record is not another one');
     assert.equal(reader.read(13), undefined, 'a record that is not written yet is not an old one');
+});
+
+// Reset and a second Run: the numbers of the ticks begin again, and the first Run's are still in the ring.
+test('a tick is found by its number in its own world', () => {
+    const { writer, reader } = joined(5);
+    const write = (record: number, world: number, tick: number) => writer.write(payload(record, 40), { world, tick, message: 0, depth: 5 });
+    write(1, 1, 1); write(2, 1, 2); write(3, 1, 3); write(4, 2, 1); write(5, 2, 2);
+    assert.deepEqual([1, 2, 3].map(world => reader.newestTick(world)), [3, 2, undefined]);
+    assert.ok(whole(reader.readTick(1, 2)!, 2));
+    assert.ok(whole(reader.readTick(2, 2)!, 5));
+    assert.equal(reader.readTick(2, 3), undefined, 'not written yet');
+    for (let record = 6; record <= 9; record++) write(record, 2, record - 3);
+    assert.equal(reader.readTick(2, 1), undefined, 'overwritten');
+    assert.ok(whole(reader.readTick(2, 2)!, 5));
+    assert.equal(reader.newestTick(1), undefined);
 });
 
 test('a machine that grows during a run keeps the records being drawn', () => {
@@ -89,7 +104,7 @@ function page(depth: number) {
     const reader = new OrderedTickReader(bytes => { seen.push(`tick ${bytes[0]}`); });
     reader.world = 1;
     writer.attach({ postMessage: message => reader.ring.attach(message.tickRing) });
-    const write = (record: number, message: number, world = 1) => writer.write(Uint8Array.of(record), { world, message, depth });
+    const write = (record: number, message: number, world = 1) => writer.write(Uint8Array.of(record), { world, tick: record, message, depth });
     const arrives = (name: string, world = 1) => { reader.beforeMessage(); seen.push(name); reader.world = world; };
     return { seen, reader, write, arrives };
 }

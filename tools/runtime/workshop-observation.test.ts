@@ -229,7 +229,7 @@ for (const captureMode of [WorkshopCaptureMode.Production, WorkshopCaptureMode.D
     imports.reserveTicks(64, 4); // as the installation of a machine does before its first tick
     const postedBefore = messages.length;
     for (let tick = 0; tick < 8; tick++) {
-        imports.publish(new Uint8Array(64), 1, 4); imports.observationReady(false);
+        imports.publish(new Uint8Array(64), 1, tick + 1, 4); imports.observationReady(false);
         await afterTheTick();
     }
     assert.equal(messages.length, postedBefore, 'a committed tick posts nothing');
@@ -553,7 +553,7 @@ function assertLateWorkerOutputIsClosed(worker: Awaited<ReturnType<typeof loadWo
     const posted = worker.messages.length;
     worker.imports.retire('late terminal notification');
     worker.imports.observation(new Uint8Array([1]));
-    worker.imports.publish(new Uint8Array([1]), 1, 4);
+    worker.imports.publish(new Uint8Array([1]), 1, 1, 4);
     worker.imports.failedAttempt(new Uint8Array([1]));
     worker.imports.scheduleControl(new Uint8Array([1]), WorkshopRuntimeRole.Browser);
     assert.equal(worker.messages.length, posted);
@@ -597,7 +597,7 @@ test('messages keep their order, wait for no reader, and every tick names the la
         Dispatch: bytes => new Promise<string>(resolve => { ready.set(bytes[0], resolve); })
     });
     await self.onmessage({ data: { bootstrap: new Uint8Array(16), captureMode: WorkshopCaptureMode.Production, clockRing: clockRing.createClockRing() } });
-    const publish = (tick: number) => imports.publish(new Uint8Array([tick]), 1, 8);
+    const publish = (tick: number) => imports.publish(new Uint8Array([tick]), 1, tick, 8);
     const seen = () => messages.flatMap(message => message.acknowledgement ? ['answer ' + message.acknowledgement[0]]
         : message.failedAttempt ? ['failed attempt ' + message.failedAttempt[0]]
         : message.scheduleControl ? ['control ' + message.scheduleControl[0]] : []);
@@ -618,7 +618,8 @@ test('messages keep their order, wait for no reader, and every tick names the la
     await writer;
     assert.deepEqual(seen(), ['answer 11', 'control 12', 'answer 13', 'failed attempt 14']);
     const ring = ticks();
-    assert.deepEqual([1, 2, 3, 4, 5].map(tick => [ring.read(tick)?.[0], ring.message(tick)]), [[1, 0], [2, 1], [3, 1], [4, 2], [5, 4]]);
+    assert.deepEqual([1, 2, 3, 4, 5].map(tick => [ring.read(tick)?.[0], ring.header(tick)]), [0, 1, 1, 2, 4].map((message, index) =>
+        [index + 1, { world: 1, tick: index + 1, message }]));
     assert.equal(ring.newest, 5, 'an attempt that failed is no tick');
     imports.dispose();
 });

@@ -452,8 +452,7 @@ public sealed class ClockGuardTests
         Assert.Equal(new PhysicalTime(60), WorkshopDeclaredPresentation.EventTime(restarted));
         AssertIndicator(SampleNow(), 1f);
 
-        IReadOnlyList<DeclaredPresentationSample> SampleNow() =>
-            harness.Presentation!.Advance(harness.Schedule, PhysicalTime.FromNanoseconds(harness.Time.Nanoseconds));
+        IReadOnlyList<DeclaredPresentationSample> SampleNow() => harness.CommittedChannels();
     }
 
     private static SimulationEventRecord[] ClockPulses(WorkshopIntegrationHarness harness, GpuBodyId owner)

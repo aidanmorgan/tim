@@ -56,11 +56,8 @@ internal sealed class WorkshopIntegrationClient(WorkshopIntegrationHarness harne
             Captures: read.Captures, Activations: read.Activations, Timers: read.Timers);
         return true;
     }
-    public IReadOnlyList<CuriousContraptions.Abstractions.MechanicalLinkGeometry> MechanicalFrames(WorkshopPresentationSample physical)
-    {
-        harness.Presentation!.Advance(harness.Schedule, new((ulong)harness.Time.Nanoseconds * 480 / 1_000_000_000));
-        return harness.Presentation.MechanicalGeometry;
-    }
+    public IReadOnlyList<CuriousContraptions.Abstractions.MechanicalLinkGeometry> MechanicalFrames(WorkshopPresentationSample physical) =>
+        harness.CommittedLinks();
     public void SetDeclaredVisible(GpuBodyId owner, bool visible)
     {
         foreach (var target in WorkshopDeclaredPresentation.Targets(harness.Simulation.Scene))
@@ -74,8 +71,7 @@ internal sealed class WorkshopIntegrationClient(WorkshopIntegrationHarness harne
     public bool TryDeclaredFrame(WorkshopPresentationSample physical, GpuBodyId owner,
         out IReadOnlyList<DeclaredPresentationSample> samples)
     {
-        samples = harness.Presentation?.Advance(harness.Schedule, new((ulong)harness.Time.Nanoseconds * 480 / 1_000_000_000))
-            .Where(sample => sample.Owner == owner).ToArray() ?? [];
+        samples = harness.Presentation is null ? [] : harness.CommittedChannels().Where(sample => sample.Owner == owner).ToArray();
         return samples.Count > 0;
     }
     /// <summary>The production first-sample mapping at the harness's installed endpoint, which after a Construct or Reset is that

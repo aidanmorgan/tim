@@ -91,14 +91,14 @@ public sealed class WorkerHostStartupTests
 
     /// <summary>One thing that the Simulation hands to its worker script, or that the page hears of, in the replay harness's own names.
     /// Bytes are in hexadecimal.</summary>
-    private sealed record EgressItem(string? Tick = null, ulong? World = null, int? Depth = null, string? FailedAttempt = null,
+    private sealed record EgressItem(string? Tick = null, ulong? World = null, ulong? Number = null, int? Depth = null, string? FailedAttempt = null,
         string? Control = null, string? Acknowledgement = null, string? Sequence = null);
 
     private static readonly JsonSerializerOptions EgressJson =
         new(JsonSerializerDefaults.Web) { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
 
     private static EgressItem Egress(WorkshopPhysicalPublication row) => row.Committed
-        ? new(Tick: Convert.ToHexString(row.Read), World: row.Response.Read.Epoch.Value,
+        ? new(Tick: Convert.ToHexString(row.Read), World: row.Response.Read.Epoch.Value, Number: row.Response.Read.Tick.Value,
             Depth: WorkshopTickRing.Depth(WorkshopCadenceSettings.Default().SimulationRate))
         : new(FailedAttempt: Convert.ToHexString(row.Read));
 
@@ -113,6 +113,7 @@ public sealed class WorkerHostStartupTests
         {
             tick = tick.Tick,
             world = tick.World,
+            number = tick.Number,
             depth = tick.Depth,
             command = Convert.ToHexString(command),
             ready,
@@ -640,6 +641,7 @@ public sealed class WorkerHostStartupTests
             () => bootstrapHost.Receive(Abort(replacement.Session), new(0))).Message);
 
         const int endpointOffset = WorkshopScheduleWire.HeaderBytes + WorkshopScheduleWire.PrepareFieldBytes;
+        const string Replayed = "Physical publication identity must advance within the session.";
         // The controls the real Animation worker accepted; a refused control never joins it.
         var accepted = new List<ScheduleControlHeader>();
         byte[]? lastPrepare = null;
@@ -653,11 +655,11 @@ public sealed class WorkerHostStartupTests
             host = native.Animation;
             native.AnimationReadDelivery = packet =>
             {
-                var response = packet.Response;
-                if (holdRunTerminal && response.Read.Tick.Value == native.Schedule.Settings.RunTickLimit)
+                if (!packet.Committed) return; // The ring holds committed ticks only.
+                if (holdRunTerminal && packet.Response.Read.Tick.Value == native.Schedule.Settings.RunTickLimit)
                     queuedTerminal = packet;
                 else if (holdFirstRead) queuedFirstRead = packet;
-                else Assert.Equal(CommittedReadAdmission.Adopted, native.DeliverAnimationRead(packet.Read));
+                else native.DeliverAnimationRead(packet);
             };
             native.AnimationScheduleDelivery = bytes =>
             {
@@ -787,16 +789,15 @@ public sealed class WorkerHostStartupTests
             Projection = new(runSeed.Projection.Value + 1), Phase = WorkshopSimulationPhase.Completed };
         Reject(AlterPrepare(runPrepare, early, ScheduleTransition.Completed, driver.Schedule),
             "Animation completion requires the installed Run's committed terminal endpoint.");
-        driver.QualifyAnimationClock();
         holdFirstRead = true;
         await driver.Advance(1);
         holdFirstRead = false;
         var firstPacket = Assert.IsType<WorkshopPhysicalPublication>(queuedFirstRead);
         var first = firstPacket.Response;
-        RejectRead(first with { Read = FutureCapture(first.Read) }, "Physical capture follows its ordered transport receipt.");
         RejectRead(first with { Result = new(WorkshopCommandOutcome.Rejected, WorkshopRejection.Capacity) },
             "An unsuccessful publication must retain its committed physical endpoint.");
-        Assert.Equal(CommittedReadAdmission.Adopted, driver.DeliverAnimationRead(firstPacket.Read));
+        driver.DeliverAnimationRead(firstPacket);
+        RejectRead(first, Replayed);
         driver.CorruptNextPhysicalCandidate = _ => throw new WorkshopStorageException("Native tick storage refused.");
         var capacity = await driver.AdvanceFault();
         Assert.Equal(new WorkshopCommandResult(WorkshopCommandOutcome.Rejected, WorkshopRejection.Capacity), capacity.Result);
@@ -817,8 +818,6 @@ public sealed class WorkerHostStartupTests
         inspect = bytes =>
         {
             var actual = WorkshopWireFlatBuffers.DecodeResponse(bytes.AsSpan(endpointOffset));
-            Reject(AlterPrepare(bytes, actual with { Read = FutureCapture(actual.Read) }),
-                "Physical capture follows its ordered transport receipt.");
             var restampedPause = DisableBattery(paused with { Revision = actual.Read.Revision });
             Reject(AlterPrepare(bytes, actual with { Read = restampedPause, SourcePulse = new(paused.Tick.Value) }),
                 "Step must install the next committed read of its paused owner.");
@@ -850,9 +849,9 @@ public sealed class WorkerHostStartupTests
         var resumedPacket = Assert.IsType<WorkshopPhysicalPublication>(queuedFirstRead);
         var resumedRead = resumedPacket.Response;
         Assert.NotEqual(capacity.Projection, resumedRead.Projection);
-        // A read not after the last adopted publication is discarded unread (D5), never adopted.
-        SupersededRead(resumedRead with { Publication = capacity.Publication });
-        Assert.Equal(CommittedReadAdmission.Adopted, driver.DeliverAnimationRead(resumedPacket.Read));
+        RejectRead(resumedRead with { Publication = first.Publication }, Replayed);
+        driver.DeliverAnimationRead(resumedPacket);
+        RejectRead(resumedRead, Replayed);
         if (terminalStep)
         {
             await driver.Advance(checked((int)(proposedSettings.RunTickLimit - driver.Committed.Tick.Value - 1)));
@@ -894,12 +893,6 @@ public sealed class WorkerHostStartupTests
             driver.DeliverRead(fault);
             Assert.True(driver.Client.TryRead(out var observedFault));
             Assert.Equal(WorkshopSimulationPhase.Faulted, observedFault.Phase);
-            RejectRead(fault with { Publication = new(fault.Publication.Value + 1),
-                Result = new(WorkshopCommandOutcome.Faulted, WorkshopRejection.Capacity) },
-                "Physical publication contradicts installed playback.");
-            RejectRead(fault with { Publication = new(fault.Publication.Value + 1),
-                Result = new(WorkshopCommandOutcome.Applied, WorkshopRejection.None), Phase = WorkshopSimulationPhase.Running },
-                "Physical publication contradicts installed playback.");
             return;
         }
         holdRunTerminal = true;
@@ -928,12 +921,12 @@ public sealed class WorkerHostStartupTests
         RejectRead(withheld with { Scene = foreignScene }, "Response belongs to another installed read owner.");
         RejectRead(withheld with { Cadence = new(withheld.Cadence.Value + 1) },
             "Response belongs to another installed read owner.");
-        SupersededRead(withheld with { Projection = new(withheld.Projection.Value - 1) });
+        RejectRead(withheld with { Projection = new(withheld.Projection.Value - 1) }, "Response belongs to another installed read owner.");
         RejectRead(withheld with { Read = withheld.Read with { Revision = new(withheld.Read.Revision.Value - 1) } },
             "Animation publication regresses committed authority.");
-        Assert.Equal(CommittedReadAdmission.Adopted, driver.DeliverAnimationRead(withheldPacket.Read));
-        SupersededRead(withheld);
-        SupersededRead(withheld with { Read = DisableBattery(withheld.Read) });
+        driver.DeliverAnimationRead(withheldPacket);
+        RejectRead(withheld, Replayed);
+        RejectRead(withheld with { Read = DisableBattery(withheld.Read) }, Replayed);
         var repeated = withheld with { Publication = new(withheld.Publication.Value + 1), Scene = currentScene };
         RejectRead(repeated, "Successful Running publication must advance its previous physical tick.");
         var shiftedRead = withheld.Read with { Capture = terminalCapture with { Time = new(terminalCapture.Time.Value + 1) } };
@@ -1085,21 +1078,8 @@ public sealed class WorkerHostStartupTests
             Assert.Equal(controls, driver.ScheduleControls.Count);
         }
 
-        static WorkshopRead FutureCapture(WorkshopRead read)
-        {
-            var capture = read.Capture!.Value;
-            return read with { Capture = capture with { Time = new(capture.Time.Value + 100_000_000) } };
-        }
-
         void RejectRead(WorkshopResponse read, string reason) =>
-            Assert.Equal(reason, Assert.Throws<ArgumentException>(() =>
-                DeliverRead(read)).Message);
-
-        void SupersededRead(WorkshopResponse read) =>
-            Assert.Equal(CommittedReadAdmission.Superseded, DeliverRead(read));
-
-        CommittedReadAdmission DeliverRead(WorkshopResponse read) =>
-            host.CommittedRead(WorkshopWireFlatBuffers.EncodeResponse(read), ReceiptTime(driver));
+            Assert.Equal(reason, Assert.Throws<ArgumentException>(() => host.Read(WorkshopWireFlatBuffers.EncodeResponse(read))).Message);
 
         WorkshopRead DisableBattery(WorkshopRead read)
         {
@@ -1239,17 +1219,18 @@ public sealed class WorkerHostStartupTests
     {
         private readonly AssemblyLoadContext _context = new(null, isCollectible: true);
         private readonly Lock _gate = new();
-        private readonly Func<byte[], MonotonicNanoseconds, CommittedReadAdmission> _read;
-        private readonly Action<byte[], MonotonicNanoseconds> _receive;
-        private readonly Func<MonotonicNanoseconds, byte[]?> _probe;
-        private readonly Func<byte[], MonotonicNanoseconds, bool> _reply;
-        private readonly Func<byte[], MonotonicNanoseconds, byte[]?> _control;
+        private readonly Func<int, int> _wanted;
+        private readonly Action<byte[], Action<byte[]>> _read;
+        private readonly Action<byte[], MonotonicNanoseconds, Action<byte[]>, Action<byte[]>> _receive;
+        private readonly Func<byte[], MonotonicNanoseconds, Action<byte[]>, byte[]?> _control;
         private readonly Action<MonotonicNanoseconds, Action<byte[]>> _evaluate;
         private readonly Func<string> _eventEpoch;
-        private WorkshopClockPeer? _peer;
-        private MonotonicNanoseconds _nextProbe;
+        // As many ticks as the real ring holds at 120 a second.
+        private const int RingDepth = 31;
+        private readonly List<(SimulationEpoch World, int Tick, byte[] Bytes)> _ring = [];
+        private readonly List<byte[]> _batches = [];
+        private readonly List<byte[]> _releasedReplies = [];
         public Action<byte[]> Bootstrap { get; }
-        public bool Qualified { get; private set; }
         public SimulationEpoch EventEpoch
         {
             get { lock (_gate) return new(ulong.Parse(_eventEpoch(), System.Globalization.CultureInfo.InvariantCulture)); }
@@ -1265,79 +1246,79 @@ public sealed class WorkerHostStartupTests
             var start = Bind<Action<byte[], Action<byte[]>>>("Start");
             // What the worker observes about itself goes nowhere here; a page would write it to its trace.
             Bootstrap = bytes => start(bytes, static _ => { });
-            _read = Bind<Func<byte[], MonotonicNanoseconds, CommittedReadAdmission>>("ReceiveCommittedRead");
-            _receive = Bind<Action<byte[], MonotonicNanoseconds>>("ReceiveScheduleControl");
-            _probe = Bind<Func<MonotonicNanoseconds, byte[]?>>("CreateClockProbe");
-            _reply = Bind<Func<byte[], MonotonicNanoseconds, bool>>("ReceiveClockReply");
-            _control = Bind<Func<byte[], MonotonicNanoseconds, byte[]?>>("ReceiveAnimationControl");
-            _evaluate = Bind<Action<MonotonicNanoseconds, Action<byte[]>>>("Evaluate");
+            _wanted = Bind<Func<int, int>>("WantedTick");
+            _read = Bind<Action<byte[], Action<byte[]>>>("ReceiveCommittedRead");
+            _receive = Bind<Action<byte[], MonotonicNanoseconds, Action<byte[]>, Action<byte[]>>>("ReceiveScheduleControl");
+            _control = Bind<Func<byte[], MonotonicNanoseconds, Action<byte[]>, byte[]?>>("ReceiveAnimationControl");
+            _evaluate = Bind<Action<MonotonicNanoseconds, Action<byte[]>>>("EvaluateControls");
             _eventEpoch = Bind<Func<string>>("EventEpoch");
 
             T Bind<T>(string name) where T : Delegate =>
                 program.GetMethod(name, BindingFlags.Public | BindingFlags.Static)!.CreateDelegate<T>();
         }
 
-        public void Start(WorkshopClockPeer peer)
-        {
-            Bootstrap(RuntimeTestServices.Core.Codecs.Clocks.EncodePeer(peer));
-            _peer = peer;
-            AdvanceClock(default);
-        }
+        public void Start(WorkshopClockPeer peer) => Bootstrap(RuntimeTestServices.Core.Codecs.Clocks.EncodePeer(peer));
 
-        // The external service timer runs even when Workshop has no physical or control traffic.
-        public void AdvanceClock(MonotonicNanoseconds now)
+        /// <summary>The Simulation writes one committed tick into the ring that this worker reads.</summary>
+        public void Commit(WorkshopRead read, byte[] bytes)
         {
-            var core = RuntimeTestServices.Core;
             lock (_gate)
             {
-                while (_nextProbe.Value <= now.Value)
-                {
-                    var sent = _nextProbe;
-                    var probe = _probe(sent);
-                    if (!ClockUnanswered)
-                    {
-                        if (probe is null) throw new InvalidOperationException("The native Animation clock probe is not due.");
-                        var master = new MonotonicNanoseconds(sent.Value - _masterBack);
-                        Qualified = _reply(core.Codecs.Clocks.EncodeReply(probe, _peer!, master, master, _derivation, 0), sent);
-                    }
-                    _nextProbe = new(checked(sent.Value + (Qualified && !ClockUnanswered ? core.Clocks.RefreshSpacing : core.Clocks.StartupSpacing)));
-                }
+                _ring.Add((read.Epoch, checked((int)read.Tick.Value), bytes));
+                if (_ring.Count > RingDepth) _ring.RemoveAt(0);
             }
         }
 
-        private long _masterBack;
-        private ClockDerivationEpoch _derivation = new(1);
-        /// <summary>A worker so slow that no answer of the master clock reaches it before the question has expired.</summary>
-        public bool ClockUnanswered { get; set; }
-
-        /// <summary>From now on the master clock answers with a new derivation that is this much earlier.</summary>
-        public void SetMasterBack(long nanoseconds) =>
-            (_masterBack, _derivation) = (_masterBack + nanoseconds, new(_derivation.Value + 1));
-
-        /// <summary>One look of the worker for its next pulse, and what it sends.</summary>
-        public IReadOnlyList<byte[]> Evaluate(MonotonicNanoseconds now)
+        /// <summary>One turn of the worker's own script (worker.ts): it reads the ticks that it wants from the ring, in order, and evaluates
+        /// the interface's channels.</summary>
+        public void Turn(MonotonicNanoseconds now)
         {
-            var sent = new List<byte[]>();
-            lock (_gate) _evaluate(now, bytes => sent.Add(bytes.ToArray()));
-            return sent;
+            var world = EventEpoch;
+            lock (_gate)
+            {
+                var ticks = _ring.Where(slot => slot.World == world).ToDictionary(slot => slot.Tick, slot => slot.Bytes);
+                if (ticks.Count > 0)
+                {
+                    var newest = ticks.Keys.Max();
+                    for (var tick = _wanted(newest); tick >= 0 && ticks.TryGetValue(tick, out var bytes); tick = _wanted(newest)) _read(bytes, Keep);
+                }
+                _evaluate(now, Keep);
+            }
         }
 
-        /// <summary>Offers one committed read, as the worker's Service turn does from the ring of ticks.</summary>
-        public CommittedReadAdmission CommittedRead(byte[] bytes, MonotonicNanoseconds received)
+        /// <summary>The channel batches that the worker has sent since the last call.</summary>
+        public IReadOnlyList<byte[]> TakeBatches() => Take(_batches);
+        /// <summary>The answers to controls that had waited for an installation, since the last call.</summary>
+        public IReadOnlyList<byte[]> TakeReleasedReplies() => Take(_releasedReplies);
+
+        private byte[][] Take(List<byte[]> sent)
         {
-            lock (_gate) return _read(bytes, received);
+            lock (_gate)
+            {
+                var taken = sent.ToArray();
+                sent.Clear();
+                return taken;
+            }
+        }
+
+        private void Keep(byte[] batch) => _batches.Add(batch);
+
+        /// <summary>Gives the worker one tick that it has not asked for.</summary>
+        public void Read(byte[] bytes)
+        {
+            lock (_gate) _read(bytes, Keep);
         }
 
         /// <summary>Delivers one one-way schedule control. The Animation worker returns nothing to its sender.</summary>
         public void Receive(byte[] bytes, MonotonicNanoseconds received)
         {
-            lock (_gate) _receive(bytes, received);
+            lock (_gate) _receive(bytes, received, Keep, reply => _releasedReplies.Add(reply.ToArray()));
         }
 
         /// <summary>Delivers one main-thread animation control and returns the worker's own reply; none while the control is deferred.</summary>
         public byte[]? Control(byte[] bytes, MonotonicNanoseconds received)
         {
-            lock (_gate) return _control(bytes, received)?.ToArray();
+            lock (_gate) return _control(bytes, received, Keep)?.ToArray();
         }
 
         public void Dispose() => _context.Unload();

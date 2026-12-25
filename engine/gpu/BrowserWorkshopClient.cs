@@ -126,7 +126,7 @@ public sealed partial class BrowserWorkshopClient : IWorkshopClient
             var settings = client._construction.Settings;
             client._id = new(await client._transport.CreateClient(identity,
                 [core.Codecs.Clocks.PeerBytes, core.Codecs.Clocks.ProbeBytes, core.Codecs.Clocks.ReplyBytes],
-                (int)WorkshopBuild.CaptureMode, settings.Presentation == PresentationCadence.AdmittedDisplay, client.ReceiveClockReply, client.ReceiveRead, client.ReceiveSchedule, client.ReceiveAnimation,
+                (int)WorkshopBuild.CaptureMode, settings.Presentation == PresentationCadence.AdmittedDisplay, client.ReceiveClockReply, client.ReceiveRead, client.ReceiveSchedule, client.ReceiveAnimation, client.ReceiveChannels,
                 client.Service, client.ReceiveObservation, client.ReceiveObservationFailure, client.ReceiveRetirement, client.ReceiveAnimationRetirement));
             client._observation.BindEvents(() => client._transport.OpenObservationEvents(client._id.Value),
                 (cursor, epoch) => client._transport.ReadObservationEvents(client._id.Value, cursor, epoch.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)),
@@ -144,7 +144,7 @@ public sealed partial class BrowserWorkshopClient : IWorkshopClient
                 client._admittedDisplay = new(checked((uint)display[0]), checked((uint)display[1]));
                 settings = settings with { PresentationRate = client._admittedDisplay };
             }
-            while (!client.Clock.IsQualified || !client._transport.AnimationQualified(client._id.Value))
+            while (!client.Clock.IsQualified || !client._transport.AnimationReady(client._id.Value))
             {
                 client.ThrowIfTransportFailed();
                 await Task.Delay(10);
@@ -873,9 +873,9 @@ public sealed partial class BrowserWorkshopClient : IWorkshopClient
 /// <summary>JavaScript implementation of the browser transport boundary.</summary>
 internal sealed partial class BrowserWorkshopTransport(IClockServices clocks) : IWorkshopBrowserTransport
 {
-    [JSImport("animationQualified", "workshopClient")]
-    private static partial bool JsAnimationQualified(int client);
-    public bool AnimationQualified(int client) => JsAnimationQualified(client);
+    [JSImport("animationReady", "workshopClient")]
+    private static partial bool JsAnimationReady(int client);
+    public bool AnimationReady(int client) => JsAnimationReady(client);
     [JSImport("displayRate", "workshopClient")]
     private static partial int[] JsDisplayRate(int client);
     public int[] DisplayRate(int client) => JsDisplayRate(client);
@@ -894,6 +894,7 @@ internal sealed partial class BrowserWorkshopTransport(IClockServices clocks) : 
         [JSMarshalAs<JSType.Function>] Action physicalRead,
         [JSMarshalAs<JSType.Function>] Action scheduleControl,
         [JSMarshalAs<JSType.Function>] Action animationOutput,
+        [JSMarshalAs<JSType.Function>] Action animationBatch,
         [JSMarshalAs<JSType.Function>] Action service,
         [JSMarshalAs<JSType.Function>] Action observation,
         [JSMarshalAs<JSType.Function<JSType.String>>] Action<string> observationUnavailable,
@@ -904,10 +905,11 @@ internal sealed partial class BrowserWorkshopTransport(IClockServices clocks) : 
         Action physicalRead,
         Action scheduleControl,
         Action animationOutput,
+        Action animationBatch,
         Action service, Action observation, Action<string> observationUnavailable, Action<string> retired,
         Action<string> animationRetired) =>
         JsCreateClient(bootstrap, clockAbi, captureMode, admitDisplay, clockReply, physicalRead, scheduleControl,
-            animationOutput, service, observation, observationUnavailable, retired, animationRetired);
+            animationOutput, animationBatch, service, observation, observationUnavailable, retired, animationRetired);
     [JSImport("bootstrap", "workshopClient")]
     private static partial byte[] JsMasterBootstrap(int client);
     public byte[] MasterBootstrap(int client) => JsMasterBootstrap(client);

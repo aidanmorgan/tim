@@ -53,7 +53,7 @@ deferred: []
 ### The tick ring
 
 - One shared buffer, one writer (Simulation), any number of readers. Header: slot count, slot capacity, the count of ticks written, the sign of work.
-- Tick record *n* goes to slot *n mod depth*. Slot header: sequence, record number, world epoch, last message, byte length. Then the encoded read.
+- Tick record *n* goes to slot *n mod depth*. Slot header: sequence, record number, world epoch, tick, last message, byte length. Then the encoded read. The tick is there so that a reader finds a tick by its number without decoding.
 - The world epoch says which world the record belongs to. A reader takes only records of the installed world. Any other record is skipped; that is never a fault. The Animation worker needs this most, because it never sees the answers of commands. Pause, Resume and Completed keep the world, so older records are still drawn after them. A Reset and an edit change it, so they are not.
 - The ring holds committed ticks only. An attempt that failed is no record: it is a message, with its reason and the tick and revision at which the machine still stands.
 - Every access is one atomic 32-bit load or store. The writer makes the sequence odd, writes, makes it even. A reader keeps a copy only if the sequence was even and did not change, and the record number is the one it asked for. Other accesses are not ordered on ARM processors.
@@ -127,11 +127,38 @@ A page that slept may have lost the records before a message. So each message ca
 
 ### The Animation worker without a clock
 
-It reads the same ring. Its own timer only wakes it. For each pulse it evaluates all world channels at the pulse's moment of the world and sends one batch, stamped with the world's epoch and that moment in 480 Hz steps. The page drops a batch of any other world than the installed one. When several ticks are there at once it evaluates each pulse up to the newest record, at most as far back as the ring reaches. Nothing is sent back for a batch, so a machine with many channels needs no more round trips than one with few. The page keeps batches until the playhead has passed them, at most a ring's span of them, and draws the newest one that is not later than the playhead. The hint and the goal banner belong to no world: they run on the worker's own elapsed time, and the page shows the newest result.
+It reads the same ring, every tick in its order, so a lamp that switches for one tick only still starts its clip. It passes over ticks only when it is more than a tenth of a second behind. Its own timer only wakes it. For each pulse it evaluates all world channels at the pulse's moment of the world and sends one batch, stamped with the world's epoch and that moment in 480 Hz steps. The page drops a batch of any other world than the installed one. When several ticks are there at once it evaluates each pulse up to the newest record, at most as far back as the ring reaches. Nothing is sent back for a batch, so a machine with many channels needs no more round trips than one with few. The page keeps batches until the playhead has passed them, at most a ring's span of them, and draws the newest one that is not later than the playhead. The hint and the goal banner belong to no world: they run on the worker's own elapsed time, and the page shows the newest result.
 
 Belts are not evaluated there any more: the page draws them from the frame's own bodies.
 
 A world result can so be at most one pulse older than the bodies. Belts and every value that is in the read itself are exact, because the page takes them from the frame's own record.
+
+### What a passed-over tick may not lose
+
+The page copies only the two ticks around the playhead. Whatever happens in one tick alone reaches it, or the Animation worker, in one of these ways:
+
+| What happens | How it is carried |
+| --- | --- |
+| A hit, a pass, a touch, a pulse, a paid release, a break, a supply or level edge | An event record with its own ordinal and phase. Events have their own ring, and each reader reads every record of it, whichever ticks it reads |
+| A ball captured, a node activated, a part broken, and so "SOLVED!" with its occurrence | A latch in every later tick until Reset, with the ordinal and phase at which it closed; the event record wakes the check |
+| A goal that asks for two signals, one after the other | It needs both signals in the same tick, so a lesson may only name signals that stay until Reset. Both lessons of this kind name a lamp, which stays. A test over all playable lessons refuses a goal that names a signal which can clear during a Run |
+| A count | The number itself, in every later tick |
+| A cut rope | The rope's integrity and the cut's place, in every later tick |
+| A timer that starts and ends | Its phase, start and due tick, in every later tick |
+| A lamp, a supply or a gate that switches on and off again within a tick or two | The Animation worker takes every tick, so a lamp with a clip starts it at the tick of the switch. A picture without a clip (the battery's terminal) shows the level of the moment that is drawn; a level shorter than one picture has none |
+| A fault, the end of a Run, an installation | A numbered message with its tick |
+| The cause of a sound (there is no sound yet) | The event record |
+
+The Animation worker waits with a tick whose installation it does not have yet, and reads it again once the Commit is there.
+
+### Tests that go in stage 3 with what they tested
+
+| Deleted | What covers the behaviour now |
+| --- | --- |
+| `AnimationChannelTests` (messages for each target and their receipts) | `WorkshopChannelFramesTests`, `AnimationWithoutAClockTests`, `AnimationTickOrderTests` |
+| Codec and refusal tests of the belt message | Nothing to cover: the message is gone. `MechanicalLinkPresentationTests` and `MechanicalLinkSchedulingTests` test the belts that the page draws |
+| The declared channels' projection from master time | `ACueInProgressGoesOnThroughEveryInstallation`, on the world's time |
+| The hint that opens after a slow clock answer | Nothing to cover: the worker asks for no clock |
 
 ## Stages
 
@@ -158,14 +185,14 @@ Today a page whose clocks never match waits on the loading screen for ever (`Bro
 | 1 | A thrown ball moves evenly although ticks arrive in uneven groups | Real ticks from Simulation, delivered irregularly within 100 ms: the ball's drawn place advances in every frame. Control: the same arrivals with a delay of one tick make it stand |
 | 2 | A long stall holds the picture once, and the ball then goes on without going back | A burst after 150 ms and after 1 s |
 | 3 | A machine at 10, 25, 55 and 100 % speed moves evenly at that speed | The drawn ball does not stop at 55 % |
-| 4 | Screens of 30, 60 and 120 Hz show the same motion | Place against run clock agrees |
+| 4 | Desktop screens of 60, 120 and 144 Hz show the same even motion | The drawn place advances evenly in every frame at each of the three, and place against run clock agrees |
 | 5 | Belts stay on their wheels and the run clock fits the picture | In a frame between two ticks, the belt's ends lie on the drawn wheels within the present 1 cm allowance |
 | 6 | Clocks of the workers that differ or drift make no difference | After stage 4 no record between workers holds a clock value; the harness runs with workers' clocks hours apart |
 | 7 | A device whose workers answer only after 2 ms or more starts and plays | Start and Run with slow answers. This never worked before |
 | 8 | Pause, Step, Completed, Reset, a new Run and a cut show the right moment | One scenario for each row of "What happens when" |
 | 9 | A torn or overwritten record is never drawn | Two real threads on the compiled ring |
 | 10 | Growing machines lose no picture | A read that outgrows its slot during a Run |
-| 11 | On a page slowed 6 and 20 times the ball moves in the frames drawn, and no second passes without a frame after the start | Chrome, ball height against run clock |
+| 11 | On a weak laptop the ball moves evenly in the frames drawn | Chrome slowed 4 times, ball height against run clock. Runs slowed 6 and 20 times prove only that nothing ends and nothing gets lost |
 | 12 | A bench that only stands, in Building or Paused, never says that the machine is slow to answer | More than 10 s without a tick: no notice. Control: a Simulation that stopped does bring it |
 | 13 | A Run that faults shows its last good tick first and then says what happened | A real fault in the middle of a Run. Stage 2: it arrives with its last good tick, also when that record was lost. Stage 3: the playhead reaches that tick first |
 | 14 | A page that slept goes on | A Cut is answered, then more than a ring of ticks passes with the page asleep: the rope is cut, the Run goes on, nothing ends |
@@ -174,6 +201,8 @@ Today a page whose clocks never match waits on the loading screen for ever (`Bro
 | 17 | A machine with many lamps and gauges shows them for the same moment as one with few | All channels of a pulse arrive together, whatever their number |
 | 18 | After a Reset nothing of the first Run comes back, neither in the picture nor in a lamp | Reset and a second Run while records (stage 2) and an Animation batch (stage 3) of the first Run are still unread, for the page and for the Animation worker; nothing ends |
 | 19 | One press of Reset always brings the bench back, also just as the Run ends by itself (an older defect, found with a page slowed 20 times) | A Reset that is under way while the Run completes |
+| 20 | A hit, a count, a cut, a capture with "SOLVED!" and a lamp that switches for one tick are not missed when the picture passes over the tick in which they happen | For each: that very tick is not drawn, and the next picture or lamp shows it. For the lamp: several ticks arrive at once. Once more with a page that wakes after more ticks than the ring holds |
+| 21 | A machine of 133 parts that runs at a third of real time moves slowly but evenly | Its ticks arrive at 40 a second in uneven groups: the drawn place advances in every frame, without stop and go. Also in Chrome, ball height against run clock |
 
 Tolerances follow `docs/testing-guidance.md`. Row 11 is a measurement on a real page; the others are native or Node tests.
 
@@ -182,18 +211,18 @@ Tolerances follow `docs/testing-guidance.md`. Row 11 is a measurement on a real 
 Before stage 2 and after stage 5, with the same machines, the same Mac and the same scripts, three runs each, median and worst:
 
 - machines: the 34-part powered one, and the 142 standing parts (30 of them fixed);
-- Chrome, release bundle, normal and with the page's processor slowed 6 times;
+- Chrome on a desktop, release bundle, normal and with the page's processor slowed 4 times, as a weak laptop. The owner put phones aside on 25 December 2026: no phone or touch check;
 - tick time; frame gaps (median, 95 %, longest); share of real time; bytes per tick; memory and its growth in a minute; time from opening to a usable page;
 - in each frame, the time to decode the ticks and the time to prepare the drawing, belts included;
-- Animation messages a second, and the age of a result when it is shown;
+- Animation messages a second, and the age of a result when it is shown; what it costs that worker to decode every tick, at 133 parts;
 - time from a press to the changed picture;
-- one run with the workers slowed as well as the page, because the owner plays on an Android phone.
+- one run with the workers slowed as well as the page, because a weak laptop slows both.
 
 Chrome's setting slows the page only; the workers need their own. The machine's load is written beside each number, because the Mac is shared; the numbers compare with each other only.
 
 **Expected result:** the machine of 142 parts gets clearly better in frame time or in its longest gap. "Not worse" is not enough. A worse start, frame time or memory than before is a finding that is repaired.
 
-What the page would pay for the Animation worker's work is measured last, by evaluating the channels of both machines on the page, slowed 6 times. The page's C# is probably interpreted, not compiled, so this is not to be guessed. The numbers go to the later decision about that worker.
+What the page would pay for the Animation worker's work is measured last, by evaluating the channels of both machines on the page, slowed 4 times. The page's C# is probably interpreted, not compiled, so this is not to be guessed. The numbers go to the later decision about that worker.
 
 ## Later slices, not here
 

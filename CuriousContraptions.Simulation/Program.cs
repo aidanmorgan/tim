@@ -93,8 +93,8 @@ public static partial class Program
         await Device.Prepare();
     }
 
-    /// <summary>Writes one committed tick into the ring that the page and the Animation worker read, with the world it belongs to.</summary>
-    [JSImport("publish", "workshopGpu")] private static partial void Publish(byte[] read, int world, int depth);
+    /// <summary>Writes one committed tick into the ring that the page and the Animation worker read, with its world and its number there.</summary>
+    [JSImport("publish", "workshopGpu")] private static partial void Publish(byte[] read, int world, int tick, int depth);
     /// <summary>Posts an attempt that failed. It is no tick; the message carries the last one that was committed.</summary>
     [JSImport("failedAttempt", "workshopGpu")] private static partial void PostFailedAttempt(byte[] read);
     [JSImport("observationReady", "workshopGpu")] private static partial void ObservationReady(bool ready);
@@ -298,8 +298,9 @@ public static partial class Program
     {
         var publication = Publisher.Encode(result);
         _ = Device.DrainEvents();
+        var read = publication.Response.Read;
         if (publication.Committed)
-            Publish(publication.Read, checked((int)publication.Response.Read.Epoch.Value),
+            Publish(publication.Read, checked((int)read.Epoch.Value), checked((int)read.Tick.Value),
                 WorkshopTickRing.Depth(Simulation.Scene.Settings.SimulationRate));
         else PostFailedAttempt(publication.Read);
         ObservationReady(Trace.CanFlush(Simulation.Phase));

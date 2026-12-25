@@ -107,7 +107,15 @@ public sealed class CorePresentationServices : IPresentationServices
     {
         var links = new List<MechanicalLinkGeometry>();
         foreach (var link in construction.MechanicalLinks)
-            links.Add(MechanicalLinkPresentation.Evaluate(link, read, construction.Physics));
+            links.Add(MechanicalLinkPresentation.Evaluate(link, read,
+                new(checked(read.Tick.Value * construction.Settings.PhysicalStepsPerCommit)), construction.Physics));
+        return links;
+    }
+    public IReadOnlyList<MechanicalLinkGeometry> Links(ICompiledScene construction, WorkshopPresentationSample drawn)
+    {
+        var links = new List<MechanicalLinkGeometry>(construction.MechanicalLinks.Length);
+        foreach (var link in construction.MechanicalLinks)
+            links.Add(MechanicalLinkPresentation.Evaluate(link, drawn, construction.Physics));
         return links;
     }
     public PhysicalTime EventTime(SimulationEventRecord record) => WorkshopDeclaredPresentation.EventTime(record);

@@ -38,7 +38,7 @@ export interface ManagedImports {
     publishEvents(): void;
     disposeEvents(): void;
     reserveTicks(payloadBytes: number, depth: number): TickRingPreparation;
-    publish(bytes: Uint8Array, world: number, depth: number): void;
+    publish(bytes: Uint8Array, world: number, tick: number, depth: number): void;
     dispose(): void;
 }
 export interface ManagedRuntime {

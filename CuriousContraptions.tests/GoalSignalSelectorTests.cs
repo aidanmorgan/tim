@@ -6,6 +6,31 @@ namespace CuriousContraptions.Tests;
 
 public sealed class GoalSignalSelectorTests
 {
+    /// <summary>The page draws two ticks of many, so a goal that asks for two signals must name signals that stay until Reset. Defect
+    /// excluded: a lesson whose signal is gone again after a tick is solved, and SOLVED! appears only when a frame happens to meet it.</summary>
+    [Fact]
+    public void AGoalOfTwoSignalsNamesOnlySignalsThatStayUntilReset()
+    {
+        _ = SaveFixture.Elements;
+        var checkedGoals = 0;
+        foreach (var id in PuzzleCatalogue.Playable)
+        {
+            var bench = PuzzleCatalogue.CreateSolution(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, id, new(1),
+                WorkshopCadenceSettings.Default(), new(1), new(1f));
+            var goal = bench.Puzzle.Goal;
+            if (goal.Kind != WorkshopGoalKind.ActivatedAfter) continue;
+            var scene = CompiledSceneFixture.Compile(bench);
+            foreach (var (owner, signal) in new[] { (goal.Body, goal.SourceNode), (goal.Target, goal.TargetNode) })
+            {
+                Assert.True(bench.Instances.Identities.TrySignal(owner, signal, out var node), id.Value);
+                Assert.True(ActivationNodeRoute.TryGet(Assert.Single(scene.Activation.Nodes.ToArray(), item => item.Id == node).Kind, out var route));
+                Assert.False(route.Mutable, $"{id.Value}: {signal.Value} of part {owner.Value} can clear during a run");
+            }
+            checkedGoals++;
+        }
+        Assert.True(checkedGoals >= 2, "precondition: domino_effect and delayed_signal have such goals");
+    }
+
     [Theory]
     [InlineData(true, null)]
     [InlineData(false, null)]

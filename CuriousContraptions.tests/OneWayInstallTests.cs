@@ -76,10 +76,10 @@ public sealed class OneWayInstallTests(NativeSceneFixture godot)
 
     /// <summary>OW-2. A withheld session (Balloon and an enabled Battery) runs, switches the Battery's <c>enabled</c> run control off and
     /// pauses, while every Animation control and read is buffered. The consumer then returns: the buffered controls are delivered in order
-    /// and the newest tick of the ring is offered, as the real Animation worker's Service turn offers it. Defects excluded: a returning consumer
+    /// and the ticks of the ring are read, as in the real Animation worker's turn. Defects excluded: a returning consumer
     /// stuck on an old epoch, refusing a Pause it reaches with reads missed, replaying a stale read, taking a read before its Commit, or
     /// crashing on a retired install's read. Control: a Pause Prepare whose endpoint does not follow the adopted read (captured one
-    /// nanosecond before it) is refused. Admissions, identities and epochs are exact. The drawn values are evaluated by the production
+    /// nanosecond before it) is refused. Identities and epochs are exact. The drawn values are evaluated by the production
     /// declared-presentation mapping over the read the real worker adopted and over the stale one (the worker's own evaluation leaves through
     /// a JSImport the test process cannot run; <see cref="BalloonArtTests"/> records the same boundary). Balloon radius within 0.1 mm (a
     /// visibly wrong envelope differs by at least 117 mm); Battery channels within 1/255 (its From and To ends differ by at least 33/255).</summary>
@@ -116,10 +116,18 @@ public sealed class OneWayInstallTests(NativeSceneFixture godot)
         // Initialize, Construct, Run and Pause each sent Prepare then Commit; the consumer saw none of them.
         Assert.Equal(8, controls.Count);
         foreach (var control in controls.Take(5)) harness.DeliverAnimationControl(control);
-        Assert.Equal(CommittedReadAdmission.Held, harness.DeliverAnimationRead(newest.Read));
+        foreach (var read in reads.SkipLast(2)) harness.Animation.Commit(read.Response.Read, read.Read);
+        _ = harness.Animation.TakeBatches();
+        harness.DeliverAnimationRead(newest);
+        Assert.Empty(harness.Animation.TakeBatches()); // The Run is prepared and not committed: its ticks wait in the ring.
         harness.DeliverAnimationControl(controls[5]);
-        Assert.Equal(CommittedReadAdmission.Adopted, harness.DeliverAnimationRead(newest.Read));
-        Assert.Equal(CommittedReadAdmission.Superseded, harness.DeliverAnimationRead(supplied.Read));
+        harness.Animation.Turn(new(harness.Time.Nanoseconds));
+        // Every animation pulse up to the newest tick is evaluated: at most one 60 Hz pulse remains, two ticks.
+        var shown = RuntimeTestServices.Core.Codecs.Animation.ReadChannels(harness.Animation.TakeBatches()[^1]).Moment.Ordinal;
+        var reached = newest.Response.Read.Tick.Value * settings.PhysicalStepsPerCommit;
+        Assert.InRange(shown, reached - PhysicalTime.Frequency / 60 + 1, reached);
+        Assert.Equal("Physical publication identity must advance within the session.",
+            Assert.Throws<ArgumentException>(() => harness.Animation.Read(supplied.Read)).Message);
         // The Pause Prepare names an endpoint later than the read this consumer adopted; it follows that read, so it is accepted below.
         // Control: the same Prepare with its endpoint captured one nanosecond before the adopted read does not follow it and is refused.
         const int EndpointOffset = WorkshopScheduleWire.HeaderBytes + WorkshopScheduleWire.PrepareFieldBytes;
@@ -139,7 +147,9 @@ public sealed class OneWayInstallTests(NativeSceneFixture godot)
         harness.DeliverAnimationControl(controls[7]);
         Assert.Equal(generation, harness.Animation.EventEpoch);
         Assert.True(retiredNewest.Response.Publication.Value > newest.Response.Publication.Value);
-        Assert.Equal(CommittedReadAdmission.Superseded, harness.DeliverAnimationRead(retiredNewest.Read));
+        _ = harness.Animation.TakeBatches();
+        harness.DeliverAnimationRead(retiredNewest);
+        Assert.Empty(harness.Animation.TakeBatches()); // The Pause already holds its endpoint.
 
         // The adopted read draws the Battery terminal at its declared From end (supply off); the stale read draws its To end.
         var terminal = scene.Presentation.Single(track => track.Owner == battery.Id &&
@@ -165,9 +175,8 @@ public sealed class OneWayInstallTests(NativeSceneFixture godot)
 
     /// <summary>OW-8. A Run reaches its tick limit while the Animation consumer lags: it adopted an early read and the rest are held
     /// back, so it is several publications behind when the completion Prepare and Commit arrive (controls flow in order). Defect
-    /// excluded: a lagging renderer faulting when a puzzle run completes. The completed read is Adopted; a Running read of the retired
-    /// Run install is then Superseded. Control: a completed read whose endpoint differs from the unconsumed autonomous Commit is refused
-    /// with its typed error. Identities exact.</summary>
+    /// excluded: a lagging renderer faulting when a puzzle run completes, or drawing a tick of the Run after its end. Identities
+    /// exact.</summary>
     [Fact]
     public async Task ALaggingConsumerAdoptsTheRunsCompletion()
     {
@@ -177,7 +186,7 @@ public sealed class OneWayInstallTests(NativeSceneFixture godot)
         Require(await harness.Execute(WorkshopCommandKind.Construct, TennisBallTests.Scene(TennisBallTests.Ball(y: 3)) with { Settings = settings }));
         Require(await harness.Execute(WorkshopCommandKind.Run));
         await harness.Advance(2);
-        Assert.Equal(CommittedReadAdmission.Adopted, harness.DeliverAnimationRead(reads[^1].Read));
+        foreach (var read in reads) harness.DeliverAnimationRead(read);
         var adopted = reads.Count;
         await harness.Advance(checked((int)(settings.RunTickLimit - harness.Committed.Tick.Value)));
         Assert.True(reads.Count - adopted >= 3, "precondition: the consumer is several publications behind");
@@ -187,7 +196,9 @@ public sealed class OneWayInstallTests(NativeSceneFixture godot)
         Assert.Equal(WorkshopSimulationPhase.Completed, completed.Phase);
         Assert.Equal(settings.RunTickLimit, completed.Read.Tick.Value);
         Assert.All(reads, read => Assert.Equal(WorkshopSimulationPhase.Running, read.Response.Phase)); // the completion is no tick
-        Assert.Equal(CommittedReadAdmission.Superseded, harness.DeliverAnimationRead(lagging.Read));
+        _ = harness.Animation.TakeBatches();
+        harness.DeliverAnimationRead(lagging);
+        Assert.Empty(harness.Animation.TakeBatches());
         Assert.Equal(harness.Schedule.World.WorldGeneration, harness.Animation.EventEpoch);
     }
 
@@ -373,7 +384,7 @@ public sealed class OneWayInstallTests(NativeSceneFixture godot)
         Assert.Equal(6, controls.Count);
         foreach (var control in controls) harness.DeliverAnimationControl(control);
         var adopted = reads[^1].Response;
-        Assert.Equal(CommittedReadAdmission.Adopted, harness.DeliverAnimationRead(reads[^1].Read));
+        foreach (var read in reads) harness.DeliverAnimationRead(read);
         await harness.Advance(10);
         Require(await harness.Execute(WorkshopCommandKind.Reset));
         Assert.Equal(8, controls.Count);

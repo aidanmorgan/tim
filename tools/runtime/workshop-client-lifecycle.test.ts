@@ -19,7 +19,7 @@ const test = (name: string, body: (context: TestContext) => void | Promise<void>
 import vm from 'node:vm';
 import * as clockRing from '../../CuriousContraptions.web/wwwroot/clock-ring.js';
 import { EventRingCursor, eventDelivery } from '../../CuriousContraptions.web/wwwroot/event-ring-cursor.js';
-import { AnimationOutputKind, AnimationProperty, NativeClockProfile, WorkshopCaptureMode, WorkshopRuntimeRole } from '../e2e/.wire/curious-contraptions/wire.js';
+import { AnimationOutputKind, NativeClockProfile, WorkshopCaptureMode, WorkshopRuntimeRole } from '../e2e/.wire/curious-contraptions/wire.js';
 import { WorkshopTransportState } from '../e2e/.enums/mirrored.js';
 import { LoadingStage } from '../../CuriousContraptions.web/wwwroot/workshop-isolation.js';
 
@@ -29,7 +29,7 @@ const source = readFileSync(path, 'utf8');
 async function clientHarness(loadRuntimes = true, failAnimationConstructor = false, captureMode: WorkshopCaptureMode = WorkshopCaptureMode.Production) {
     const intervals = new Map<number, Timer>(), timers = new Map<number, Timer>(), workers: HarnessWorker[] = [], errors: unknown[][] = [], probes: number[] = [], messages: Posted[] = [];
     let timerId = 0, milliseconds = 0, publishedId = 0, calls = 0, outputCalls = 0, clockReplies = 0, simulationRuns = true;
-    let outputCallback: (() => void) | undefined, readCallback: (() => void) | undefined;
+    let outputCallback: (() => void) | undefined, batchCallback: (() => void) | undefined, readCallback: (() => void) | undefined;
     let observationCallback: (() => void) | undefined, resolveWorker!: () => void;
     let retiredCallback: (() => void) | undefined, controlCallback: (() => void) | undefined;
     // The stand-in Simulation's ring of ticks, with its sign of work.
@@ -115,7 +115,7 @@ async function clientHarness(loadRuntimes = true, failAnimationConstructor = fal
         if (simulationRuns) ticks.beat();
     };
     const creation = api.create(session, [64, 72, 96], captureMode, false,
-        () => { clockReplies++; }, () => readCallback?.(), () => controlCallback?.(), () => { outputCalls++; outputCallback?.(); }, service, () => observationCallback?.(),
+        () => { clockReplies++; }, () => readCallback?.(), () => controlCallback?.(), () => { outputCalls++; outputCallback?.(); }, () => batchCallback?.(), service, () => observationCallback?.(),
         detail => errors.push(['observation', detail]), detail => { errors.push(['retired', detail]); retiredCallback?.(); },
         detail => errors.push(['animationRetired', detail]));
     creation.catch(() => {});
@@ -132,10 +132,11 @@ async function clientHarness(loadRuntimes = true, failAnimationConstructor = fal
         onRetired: (callback: () => void) => { retiredCallback = callback; },
         failIsolation: (error: Error, after = 0) => { isolationFailure = error; isolationChecksBeforeFailure = after; },
         onOutput: (callback: () => void) => { outputCallback = callback; },
+        onBatch: (callback: () => void) => { batchCallback = callback; },
         onRead: (callback: () => void) => { readCallback = callback; },
         onControl: (callback: () => void) => { controlCallback = callback; },
         /** The Simulation commits a tick of `world`, after it has handed over `message` messages for the page. */
-        commitTick: (tick: number, world: number, message = 0) => ticks.write(new Uint8Array([tick]), { world, message, depth: 4 }),
+        commitTick: (tick: number, world: number, message = 0) => ticks.write(new Uint8Array([tick]), { world, tick, message, depth: 4 }),
         onObservation: (callback: () => void) => { observationCallback = callback; },
         calls: () => calls, outputCalls: () => outputCalls, clockReplies: () => clockReplies, publish: (id: number) => { publishedId = id; },
         /** The outcomes of every reply wait, including any started while settling, once each has settled and the client has
@@ -448,9 +449,10 @@ for (const order of [[0, 1], [1, 0]]) {
         const id = await h.ready();
         h.workers[0].onmessage({ data: { animationPeer: new Uint8Array(64) } });
         assert.ok(h.messages.at(-1)!.masterPort);
-        assert.ok(h.messages.at(-1)!.clockRing instanceof SharedArrayBuffer, 'the Animation runtime receives the session clock ring');
-        h.workers[1].onmessage({ data: { ready: true, nativeClock: new Float64Array([NativeClockProfile.IsolatedWitnessedPerformanceNow, 1, 1, 0, .001, 1, 1]) } });
-        h.workers[1].onmessage({ data: { qualified: true } });
+        assert.equal(h.messages.at(-1)!.clockRing, undefined, 'the Animation runtime needs no clock');
+        assert.equal(h.api.animationReady(id), false);
+        h.workers[1].onmessage({ data: { ready: true } });
+        assert.equal(h.api.animationReady(id), true);
         assert.equal(h.errors.length, 0); h.api.dispose(id);
         assert.ok(h.workers.every(worker => worker.terminated));
     });
@@ -469,10 +471,10 @@ for (const index of [0, 1]) {
         assert.ok(h.workers.every(worker => worker.terminated));
     });
 }
-test('early Animation qualification rejects before bootstrap', async () => {
+test('Animation channels before the bootstrap reject the creation', async () => {
     const h = await clientHarness(false);
-    h.workers[1].onmessage({ data: { qualified: true } });
-    await assert.rejects(h.creation, /qualification/);
+    h.workers[1].onmessage({ data: { animationBatch: new Uint8Array(1) } });
+    await assert.rejects(h.creation, /precede admission/);
     assert.ok(h.workers.every(worker => worker.terminated));
 });
 test('duplicate authoritative Animation peer rejects without a second transfer', async () => {
@@ -499,10 +501,16 @@ test('Animation constructor failure closes the already owned Simulation worker',
 });
 
 test('premature Animation output fails without delivering to the managed consumer', async () => {
-    const h = await clientHarness(false);
-    h.workers[1].onmessage({ data: { animationOutput: new Uint8Array(104) } });
-    await assert.rejects(h.creation, /precedes admission/);
-    assert.equal(h.outputCalls(), 0); assert.ok(h.workers.every(worker => worker.terminated));
+    const envelopes = [
+        { data: { animationBatch: new Uint8Array(8) }, refusal: /precede admission/ },
+        { data: { animationOutput: new Uint8Array(104) }, refusal: /Unsolicited animation reply/ },
+    ];
+    for (const { data, refusal } of envelopes) {
+        const h = await clientHarness(false);
+        h.workers[1].onmessage({ data });
+        await assert.rejects(h.creation, refusal);
+        assert.equal(h.outputCalls(), 0); assert.ok(h.workers.every(worker => worker.terminated));
+    }
 });
 
 enum ResponseFixture { Mixed, ObsoleteAcknowledgement }
@@ -804,9 +812,7 @@ for (const retired of ['memoryResult', 'candidateTimedOut'])
 
 test('two animation owners send sequential controls only after managed ACK delivery returns', async () => {
     const h = await clientHarness(), id = await h.ready();
-    h.workers[0].onmessage({ data: { animationPeer: new Uint8Array(64) } });
-    h.workers[1].onmessage({ data: { ready: true, nativeClock: new Float64Array([NativeClockProfile.IsolatedWitnessedPerformanceNow, 1, 1, 0, .001, 1, 1]) } });
-    h.workers[1].onmessage({ data: { qualified: true } });
+    startAnimation(h);
     const first = new Uint8Array(104), second = new Uint8Array(104);
     new DataView(first.buffer).setBigUint64(56, 4n, true);
     new DataView(second.buffer).setBigUint64(56, 5n, true);
@@ -821,18 +827,17 @@ test('two animation owners send sequential controls only after managed ACK deliv
     assert.equal(h.errors.length, 0); h.api.dispose(id);
 });
 
-// ENGINE-ONE-WAY-INSTALL D7 (OW-3): a qualified Animation worker that fails is retired alone; the session keeps its Simulation worker,
-// stays ready and keeps delivering reads, the managed client hears of it once, and later Animation controls post nothing.
-function qualifyAnimation(h: Harness, id: number) {
+// ENGINE-ONE-WAY-INSTALL D7 (OW-3): an Animation worker that is ready and then fails is retired alone; the session keeps its Simulation
+// worker, stays ready and keeps delivering reads, the managed client hears of it once, and later Animation controls post nothing.
+function startAnimation(h: Harness) {
     h.workers[0].onmessage({ data: { animationPeer: new Uint8Array(64) } });
-    h.workers[1].onmessage({ data: { ready: true, nativeClock: new Float64Array([NativeClockProfile.IsolatedWitnessedPerformanceNow, 1, 1, 0, .001, 1, 1]) } });
-    h.workers[1].onmessage({ data: { qualified: true } });
+    h.workers[1].onmessage({ data: { ready: true } });
 }
 for (const failure of ['failure envelope', 'onerror'] as const) {
     test(`an Animation failure retires only the Animation consumer (${failure})`, async () => {
         const h = await clientHarness(), id = await h.ready();
         h.publish(id); h.api.activate(id);
-        qualifyAnimation(h, id);
+        startAnimation(h);
         if (failure === 'onerror') h.workers[1].onerror({ message: 'Animation worker crashed.' });
         else h.workers[1].onmessage({ data: { failure: true, detail: 'Animation host faulted.' } });
         assert.equal(h.workers[1].terminated, true, 'the Animation worker is retired');
@@ -851,13 +856,13 @@ for (const failure of ['failure envelope', 'onerror'] as const) {
         h.api.dispose(id);
     });
 }
-test('an Animation failure before qualification still rejects creation', async () => {
+test('an Animation failure before it is ready still rejects creation', async () => {
     const h = await clientHarness();
     h.workers[1].onerror({ message: 'Animation worker crashed.' });
     await assert.rejects(h.creation, /Animation worker crashed/);
-    assert.ok(h.workers.every(worker => worker.terminated), 'startup never waits on a worker that will not qualify');
+    assert.ok(h.workers.every(worker => worker.terminated), 'startup never waits on a worker that will not be ready');
 });
-test('an Animation failure after creation but before qualification fails the session', async () => {
+test('an Animation failure after creation but before it is ready fails the session', async () => {
     const h = await clientHarness(), id = await h.ready();
     h.workers[1].onerror({ message: 'Animation worker crashed.' });
     assert.equal(h.api.status(id), WorkshopTransportState.Indeterminate);
@@ -866,30 +871,26 @@ test('an Animation failure after creation but before qualification fails the ses
     h.api.dispose(id);
 });
 
-// Story 9A.44 (D7): the Animation worker writes the channel value as f32 at 56 and the property as u16 at 96; the client records
-// exactly those, so a value no half-precision lane holds (0.34) and the declared property are read back unchanged.
-test('an Animation sample records the f32 channel value at 56 and the u16 property at 96', async () => {
+// The channels of one moment come as one batch of any size, and nothing is sent back for it.
+test('every batch of Animation channels reaches managed admission whole and in order, and none is answered', async () => {
     const h = await clientHarness(), id = await h.ready();
-    h.workers[0].onmessage({ data: { animationPeer: new Uint8Array(64) } });
-    h.workers[1].onmessage({ data: { ready: true, nativeClock: new Float64Array([NativeClockProfile.IsolatedWitnessedPerformanceNow, 1, 1, 0, .001, 1, 1]) } });
-    h.workers[1].onmessage({ data: { qualified: true } });
-    const sample = new Uint8Array(104), view = new DataView(sample.buffer);
-    view.setUint32(60, AnimationOutputKind.Sample, true);   // the sample kind
-    view.setBigUint64(64, 7n, true);        // its target
-    view.setBigUint64(40, 9n, true);        // its ordinal
-    view.setFloat32(56, 0.34, true);        // the f32 channel value
-    view.setUint16(96, AnimationProperty.ColourBlend, true); // the animated property
-    h.onOutput(() => {
-        const recorded = h.api.eventBytes(id);
-        const value = new DataView(recorded.buffer, recorded.byteOffset, recorded.byteLength);
-        assert.equal(value.getFloat32(56, true), Math.fround(0.34), 'f32 reaches managed admission');
-        assert.equal(value.getUint16(96, true), AnimationProperty.ColourBlend, 'property reaches managed admission');
-        assert.equal(value.getBigUint64(40, true), 9n);
-    });
-    h.workers[1].onmessage({ data: { animationOutput: sample } });
-    assert.equal(h.outputCalls(), 1);
-    assert.equal(h.messages.filter(message => message.animationAcknowledged).length, 1);
+    startAnimation(h);
+    const sent = h.messages.length, admitted: number[][] = [];
+    h.onBatch(() => admitted.push([...h.api.eventBytes(id)]));
+    const batches = [[1, 2, 3], [4], [5, 6, 7, 8, 9]];
+    for (const batch of batches) h.workers[1].onmessage({ data: { animationBatch: Uint8Array.from(batch) } });
+    assert.deepEqual(admitted, batches);
+    assert.equal(h.messages.length, sent);
+    assert.equal(h.outputCalls(), 0, 'a batch is no answer to a control');
     assert.equal(h.errors.length, 0); h.api.dispose(id);
+});
+test('an answer to a control that was never sent retires the Animation consumer', async () => {
+    const h = await clientHarness(), id = await h.ready();
+    startAnimation(h);
+    h.workers[1].onmessage({ data: { animationOutput: new Uint8Array(104) } });
+    assert.equal(h.outputCalls(), 0);
+    assert.deepEqual(h.errors.map(entry => entry[0]), ['animationRetired']);
+    h.api.dispose(id);
 });
 
 test('the page is given the reason even when the game throws while it hears of the failure', async () => {
@@ -913,38 +914,3 @@ test('transport retirement retains error name message stack and nested cause', a
     h.api.dispose(id);
 });
 
-test('variable geometry reaches managed admission intact and acknowledges before subsequent output', async () => {
-    const h = await clientHarness(), id = await h.ready();
-    h.workers[0].onmessage({ data: { animationPeer: new Uint8Array(64) } });
-    h.workers[1].onmessage({ data: { ready: true, nativeClock: new Float64Array([NativeClockProfile.IsolatedWitnessedPerformanceNow, 1, 1, 0, .001, 1, 1]) } });
-    h.workers[1].onmessage({ data: { qualified: true } });
-    for (const [ordinal, count] of [[1, 5], [2, 37]]) {
-        const payload = new Uint8Array(128 + count * 12), data = new DataView(payload.buffer);
-        data.setUint32(60, AnimationOutputKind.Geometry, true);
-        data.setBigUint64(64, 6n << 32n, true);
-        data.setBigUint64(40, BigInt(ordinal), true);
-        data.setBigUint64(80, BigInt(ordinal * 2), true);
-        data.setInt32(88, count, true);
-        data.setFloat32(104, .25 * ordinal, true); data.setFloat32(116, -.5 * ordinal, true);
-        for (let i = 0; i < count - 1; i++) data.setFloat32(128 + 12 * i, i * .125, true);
-        h.onOutput(() => {
-            assert.equal(h.messages.filter(message => message.animationAcknowledged).length, ordinal - 1,
-                'managed admission completes before transport acknowledgement');
-            const bytes = h.api.eventBytes(id);
-            assert.equal(bytes.byteLength, 128 + count * 12);
-            const delivered = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-            assert.equal(delivered.getBigUint64(64, true), 6n << 32n);
-            assert.equal(delivered.getBigUint64(40, true), BigInt(ordinal));
-            assert.equal(delivered.getBigUint64(80, true), BigInt(ordinal * 2));
-            assert.equal(delivered.getInt32(88, true), count);
-            assert.equal(delivered.getFloat32(104, true), .25 * ordinal);
-            assert.equal(delivered.getFloat32(116, true), -.5 * ordinal);
-            for (let i = 0; i < count; i++)
-                assert.equal(delivered.getFloat32(128 + 12 * i, true), i == count - 1 ? 0 : i * .125);
-        });
-        h.workers[1].onmessage({ data: { animationOutput: payload } });
-        assert.equal(h.outputCalls(), ordinal);
-        assert.equal(h.messages.filter(message => message.animationAcknowledged).length, ordinal);
-    }
-    assert.equal(h.errors.length, 0); h.api.dispose(id);
-});

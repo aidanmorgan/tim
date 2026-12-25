@@ -26,12 +26,8 @@ public sealed class WorkerAbiTests(ITestOutputHelper output)
     {
         // Story 9A.2: the worker reads no read layout; it copies whole encoded ticks, so it declares only the event ring's own.
         Script.SimulationWorker => new Dictionary<string, int>(EventRing),
-        Script.WorkshopClient => new Dictionary<string, int>()
-        {
-            // Story 9A.44 D7: the Animation output fields the client decodes (the f32 value at 56, the u16 property at 136).
-            ["ANIMATION_OUTPUT_BYTES"] = WorkshopAnimationWire.OutputBytes,
-            ["ANIMATION_OUTPUT_KIND_OFFSET"] = WorkshopAnimationWire.OutputKindOffset,
-        },
+        // The page's script passes every message on whole.
+        Script.WorkshopClient => new Dictionary<string, int>(),
         // Story 9A.23: the ring's memory (EventRingMemory) owns every header word it stores, validates and loads; the shared reader
         // hands C# the delivery header.
         Script.EventRingCursor => new Dictionary<string, int>

@@ -25,7 +25,7 @@ internal sealed class WorkshopIntegrationHarness : IAsyncDisposable
     internal Action<WorkshopResponse>? BeforeCommit { get; set; }
     internal IWorkshopTrace? Trace { get; set; }
 
-    internal sealed class Clock(Action<MonotonicNanoseconds> advanceAnimationClock) : IWorkshopCaptureClock
+    internal sealed class Clock : IWorkshopCaptureClock
     {
         public long Nanoseconds { get; private set; }
         private ulong _physicalSteps;
@@ -56,7 +56,6 @@ internal sealed class WorkshopIntegrationHarness : IAsyncDisposable
         private void SetTime(long nanoseconds)
         {
             if (nanoseconds <= Nanoseconds) return;
-            advanceAnimationClock(new(nanoseconds));
             Nanoseconds = nanoseconds;
         }
     }
@@ -225,6 +224,14 @@ internal sealed class WorkshopIntegrationHarness : IAsyncDisposable
     public List<ContactWorkLedger> Ledgers { get; } = [];
     public WorkshopDeclaredPresentation? Presentation { get; private set; }
 
+    /// <summary>The declared channels at the moment of the committed tick.</summary>
+    public IReadOnlyList<DeclaredPresentationSample> CommittedChannels() =>
+        Presentation!.Advance(new PhysicalTime(Committed.Tick.Value * Construction.Settings.PhysicalStepsPerCommit));
+
+    /// <summary>The belts at the committed tick.</summary>
+    public IReadOnlyList<MechanicalLinkGeometry> CommittedLinks() =>
+        RuntimeTestServices.Core.Presentation.CommittedLinks(Simulation.Scene, Committed);
+
     private void BindSamplingEndpoint(WorkshopResponse endpoint)
     {
         var scene = endpoint.Scene!;
@@ -241,16 +248,19 @@ internal sealed class WorkshopIntegrationHarness : IAsyncDisposable
     internal byte[]? ReplyToAnimationControl(byte[] control) =>
         Animation.Control(control, new(Time.Nanoseconds));
 
-    internal CommittedReadAdmission DeliverAnimationRead(byte[] read) =>
-        Animation.CommittedRead(read, new(Time.Nanoseconds));
+    /// <summary>The tick is in the ring, and the real Animation worker takes a turn.</summary>
+    internal void DeliverAnimationRead(WorkshopPhysicalPublication publication)
+    {
+        Animation.Commit(publication.Response.Read, publication.Read);
+        Animation.Turn(new(Time.Nanoseconds));
+    }
 
     // The Simulation writes only committed (Applied) ticks into the ring that the Animation worker reads (ENGINE-ONE-TICK):
-    // a failed advance carries no new physical state. This in-order consumer takes every committed tick as it is written, and the
-    // real Animation worker adopts each one.
+    // a failed advance carries no new physical state.
     private void ForwardAnimationRead(WorkshopPhysicalPublication publication)
     {
         if (AnimationReadDelivery is { } intercept) intercept(publication);
-        else if (publication.Committed) Assert.Equal(CommittedReadAdmission.Adopted, DeliverAnimationRead(publication.Read));
+        else if (publication.Committed) DeliverAnimationRead(publication);
     }
 
     private readonly Host _host;
@@ -320,7 +330,7 @@ internal sealed class WorkshopIntegrationHarness : IAsyncDisposable
         _candidateBoundary = new(transport);
         Device = new(_candidateBoundary, new(101, 206));
         Animation = new();
-        Time = new(Animation.AdvanceClock);
+        Time = new();
         _host = new(this);
         Animation.Start(new(_host.Session, Time.Generation, default, new(1), new(100_000), WorkshopRuntimeRole.Animation));
         Executor = new(Device, _host, initialOperation: initialOperation);

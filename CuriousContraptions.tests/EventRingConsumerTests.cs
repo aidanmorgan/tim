@@ -960,17 +960,14 @@ public sealed class EventRingConsumerTests
             ["batch", "copy", "bytes", "item.bytes", "item.bytes", "item.sequence",
                 "observation", "control", "nativeClock", "masterPeer", "animationPeer"]),
         (AnimationWorker,
-            ["Uint8Array(bytes", "Uint8Array(bytes", "Uint8Array(bytes", "DataView(value.buffer", "DataView(value.buffer", "Float64Array(nativeClockEvidence"],
-            ["value", "observation", "value", "value", "value", "nativeClock"]),
+            ["Uint8Array(bytes", "Uint8Array(bytes"],
+            ["value", "observation"]),
         (WorkshopClient,
             ["DataView(bytes.buffer", "Uint8Array(bootstrapBytes",
-                // Story 9A.44: the Animation output is read through one DataView over its named offsets.
-                "Uint8Array(bootstrapBytes", "DataView(item.animationOutput.buffer",
-                "DataView(masterPeer.buffer", "Uint8Array(bytes", "Uint8Array(bytes", "Uint8Array(sequenceBytes", "Uint8Array(bytes",
+                "Uint8Array(bootstrapBytes", "DataView(masterPeer.buffer", "Uint8Array(bytes", "Uint8Array(bytes", "Uint8Array(sequenceBytes", "Uint8Array(bytes",
                 "Uint8Array(bytes"],
             // One-way installation: the client sends no schedule control back to the Simulation.
-            ["bytes", "bootstrap", "item.animationOutput", "animationAcknowledged", "masterPeer", "bootstrap",
-                "animationControl", "owned"]),
+            ["bytes", "bootstrap", "masterPeer", "bootstrap", "animationControl", "owned"]),
     ];
 
     // Architecture guard (docs/testing-guidance.md): a plain (non-atomic) access on either side of the ring behaves identically under any

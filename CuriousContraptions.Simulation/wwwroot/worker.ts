@@ -327,7 +327,7 @@ runtime.setModuleImports('workshopGpu', {
     retire,
     prepareEvents, commitEvents, discardEvents, publishEvents, disposeEvents,
     reserveTicks: (payloadBytes, depth) => ticks.reserve(payloadBytes, depth) ? TickRingPreparation.Ready : TickRingPreparation.StorageUnavailable,
-    publish(bytes, world, depth) { if (!disposed) ticks.write(bytes, { world, message: messages, depth }); },
+    publish(bytes, world, tick, depth) { if (!disposed) ticks.write(bytes, { world, tick, message: messages, depth }); },
     dispose: disposeOwned
 });
 

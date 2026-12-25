@@ -30,11 +30,11 @@ public static class WorkshopAnimationWire
     public const int ControlDurationOffset = 96;
     public const int ControlPropertyOffset = 100;
     private const int ControlPropertyPaddingOffset = 102;
-    /// <summary>Output record fields (the main-thread client reads the pulse, value, kind, target and property: workshop-client.js):
-    /// generation, pulse ordinal, applied-at I64, f32 value, kind, target, world, event ordinal, f32 event phase, zero U64, property U16, then zero U16 and U32 tails.</summary>
+    /// <summary>The answer to one control: generation, the control's sequence, zero U64, f32 value, kind, target, world, event ordinal, f32
+    /// event phase, zero U64, property U16, then zero U16 and U32 tails.</summary>
     public const int OutputGenerationOffset = 32;
-    public const int OutputPulseOffset = 40;
-    public const int OutputAppliedAtOffset = 48;
+    public const int OutputSequenceOffset = 40;
+    private const int OutputHeadPaddingOffset = 48;
     public const int OutputValueOffset = 56;
     public const int OutputKindOffset = 60;
     public const int OutputTargetOffset = 64;
@@ -99,25 +99,24 @@ public static class WorkshopAnimationWire
             (value.World.Value == 0 && (value.EventOrdinal != 0 || value.EventPhase != 0f)))
             throw new ArgumentException("Invalid animation channel declaration.");
     }
-    public static WorkshopAnimationSample Read(ReadOnlySpan<byte> bytes, RuntimeSessionId session,
+    public static WorkshopAnimationReply Read(ReadOnlySpan<byte> bytes, RuntimeSessionId session,
         ClockGeneration master, CadenceRevision cadence, out AnimationOutputKind kind)
     {
         Identity(bytes, OutputBytes, session, master, cadence);
-        if (BinaryPrimitives.ReadUInt64LittleEndian(bytes[OutputPaddingOffset..]) != 0 ||
+        if (BinaryPrimitives.ReadUInt64LittleEndian(bytes[OutputHeadPaddingOffset..]) != 0 ||
+            BinaryPrimitives.ReadUInt64LittleEndian(bytes[OutputPaddingOffset..]) != 0 ||
             BinaryPrimitives.ReadUInt16LittleEndian(bytes[OutputPropertyPaddingOffset..]) != 0 ||
             BinaryPrimitives.ReadUInt32LittleEndian(bytes[OutputTailPaddingOffset..]) != 0)
             throw new ArgumentException("Invalid animation channel padding.");
         kind = (AnimationOutputKind)BinaryPrimitives.ReadUInt32LittleEndian(bytes[OutputKindOffset..]);
-        var result = new WorkshopAnimationSample(new(BinaryPrimitives.ReadUInt64LittleEndian(bytes[OutputTargetOffset..])),
+        var result = new WorkshopAnimationReply(new(BinaryPrimitives.ReadUInt64LittleEndian(bytes[OutputTargetOffset..])),
             new(BinaryPrimitives.ReadUInt64LittleEndian(bytes[OutputWorldOffset..])),
             BinaryPrimitives.ReadUInt64LittleEndian(bytes[OutputGenerationOffset..]),
-            new(BinaryPrimitives.ReadUInt64LittleEndian(bytes[OutputPulseOffset..])),
-            new(BinaryPrimitives.ReadInt64LittleEndian(bytes[OutputAppliedAtOffset..])), ReadFloat(bytes, OutputValueOffset),
+            BinaryPrimitives.ReadUInt64LittleEndian(bytes[OutputSequenceOffset..]), ReadFloat(bytes, OutputValueOffset),
             BinaryPrimitives.ReadUInt32LittleEndian(bytes[OutputEventOrdinalOffset..]), ReadFloat(bytes, OutputEventPhaseOffset),
             (AnimationProperty)BinaryPrimitives.ReadUInt16LittleEndian(bytes[OutputPropertyOffset..]));
-        result.AppliedAt.Validate();
         _ = Value(result.Property, result.Value);
-        if (!IsChannel(result.Property) || kind is not (AnimationOutputKind.Sample or AnimationOutputKind.Acknowledgement or AnimationOutputKind.Rejected) || result.Generation == 0 || !float.IsFinite(result.Value) ||
+        if (!IsChannel(result.Property) || !ClosedSet.IsDefined(kind) || result.Generation == 0 || !float.IsFinite(result.Value) ||
             !PhysicalPhase.IsAdmitted(result.EventOrdinal, result.EventPhase) ||
             (result.World.Value == 0 && (result.EventOrdinal != 0 || result.EventPhase != 0f)))
             throw new ArgumentException("Invalid animation channel output.");

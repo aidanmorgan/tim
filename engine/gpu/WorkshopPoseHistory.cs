@@ -259,7 +259,10 @@ public sealed class WorkshopPoseHistory : IWorkshopPoseHistory
             LatestAge(now) > StaleNanoseconds ? PresentationQuality.Stale : PresentationQuality.Interpolated;
         sample = new(body, _displayTimingValid ? new MonotonicNanoseconds(_displayWall) : null, new(requestedTime), Quality, Captures: first.Response.Read.Captures,
             FeedbackCapture: first.Response.Read.Capture, Activations: first.Response.Read.Activations, Timers: first.Response.Read.Timers, IntegrityObservers: first.Response.Read.IntegrityObservers,
-            Presentation: first.Response.Read.Presentation);
+            Presentation: first.Response.Read.Presentation, Following: last.Response.Read.Presentation,
+            Part: first.Response.Read.Tick == last.Response.Read.Tick ? 0f :
+                requestedTime.SecondsSince(TickTime(first.Response.Read.Tick)) /
+                TickTime(last.Response.Read.Tick).SecondsSince(TickTime(first.Response.Read.Tick)));
         return true;
     }
 

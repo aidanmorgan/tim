@@ -103,7 +103,7 @@ const hex = (value: Uint8Array) => Buffer.from(value).toString('hex');
 /** One thing that the managed Simulation hands to its worker script, or that the page hears of: a tick with its world and the depth its
  * rate needs, or one of the ordered messages. Bytes are in hexadecimal. */
 export interface EgressItem {
-    tick?: string; world?: number; depth?: number;
+    tick?: string; world?: number; number?: number; depth?: number;
     failedAttempt?: string; control?: string; acknowledgement?: string; sequence?: string;
 }
 
@@ -112,7 +112,7 @@ export interface EgressItem {
 export async function replayManagedEgress(input: { world: number; rows: readonly EgressItem[] }) {
     const worker = await eventWorker(), ring = await presentTickRing(worker);
     for (const row of input.rows) {
-        if (row.tick !== undefined) worker.imports.publish(bytes(row.tick), row.world!, row.depth!);
+        if (row.tick !== undefined) worker.imports.publish(bytes(row.tick), row.world!, row.number!, row.depth!);
         else if (row.failedAttempt !== undefined) worker.imports.failedAttempt(bytes(row.failedAttempt));
         else if (row.control !== undefined) worker.imports.scheduleControl(bytes(row.control), WorkshopRuntimeRole.Browser);
         else {
@@ -136,7 +136,7 @@ export async function replayManagedEgress(input: { world: number; rows: readonly
 }
 
 export async function replayManagedPauseEgress(input: {
-    tick: string; world: number; depth: number;
+    tick: string; world: number; number: number; depth: number;
     command: string; ready: string; controls: readonly string[];
     acknowledgement: string; sequence: string;
 }) {
@@ -161,7 +161,7 @@ export async function replayManagedPauseEgress(input: {
         assert.equal(actual.cadence(), expected.cadence());
         assert.equal(actual.projection(), expected.projection());
         assert.deepEqual(session(actual.sessionArray()), session(bootstrap));
-        worker.imports.publish(bytes(input.tick), input.world, input.depth);
+        worker.imports.publish(bytes(input.tick), input.world, input.number, input.depth);
         for (const control of input.controls) worker.imports.scheduleControl(bytes(control), WorkshopRuntimeRole.Browser);
         worker.imports.reserveAcknowledgement(bytes(input.acknowledgement), sequence, false);
         return input.ready;

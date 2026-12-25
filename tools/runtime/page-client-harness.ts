@@ -74,7 +74,7 @@ export async function pageClient(connection?: PlatformConnection) {
     const id: number = await api.create(connection?.bootstrap ?? new Uint8Array(16).fill(1), [64, 64, 64],
         WorkshopCaptureMode.Production, false, () => {},
         () => connection?.physical(api.eventBytes(id)),
-        () => connection?.schedule(api.eventBytes(id)), () => {}, () => {}, () => {}, () => {}, () => {}, () => {});
+        () => connection?.schedule(api.eventBytes(id)), () => {}, () => {}, () => {}, () => {}, () => {}, () => {}, () => {});
     const simulation = workers.find(worker => !worker.animation)!;
     return { api, id, deliver(data: unknown) { simulation.emit(data); },
         deliverEvents(buffer: SharedArrayBuffer) { simulation.emit({ eventRing: buffer }); },

@@ -21,7 +21,7 @@ public interface IWorkshopAnimationTracks
 {
     int Capacity { get; }
     void Validate(WorkshopAnimationControl control);
-    AnimationControlApplication Apply(WorkshopAnimationControl control, PhysicalTime masterTime);
+    AnimationControlApplication Apply(WorkshopAnimationControl control, PhysicalTime now);
     void Advance(ulong sequence, PhysicalTime presentationTime);
     bool TryRead(int slot, out WorkshopAnimationControl control, out float value);
     void RetireWorld(SimulationEpoch current);
@@ -30,25 +30,15 @@ public interface IWorkshopAnimationTracks
 public interface IWorkshopDeclaredPresentation
 {
     ulong Lapped { get; }
-    IReadOnlyList<MechanicalLinkGeometry> MechanicalGeometry { get; }
-    IReadOnlyList<MechanicalLinkSample> MechanicalSamples(WorkshopSchedule schedule, PulseOrdinal pulse, MasterTimeNanoseconds observedAt);
     void AcceptEvents(EventRingDelivery delivery, WorkshopWorldProjection world);
     WorkshopResponse Endpoint { get; }
     void Accept(WorkshopResponse response);
     bool CanRetain(ICompiledScene construction, WorkshopResponse endpoint);
     void ValidateRebind(ICompiledScene construction, WorkshopResponse endpoint);
     void Rebind(ICompiledScene construction, WorkshopResponse endpoint);
-    IReadOnlyList<DeclaredPresentationSample> Advance(WorkshopSchedule schedule, PhysicalTime master);
     IReadOnlyList<DeclaredPresentationSample> Advance(PhysicalTime worldTime);
     void SetVisible(AnimationTargetId target, AnimationProperty channel, bool visible);
 }
-
-/// <summary>A latest-only consumer's verdict on one offered committed read (ENGINE-ONE-WAY-INSTALL D5). Superseded: its install
-/// was replaced, or a newer read was already adopted; discarded. Held: its install's Commit has not reached the consumer yet, or a
-/// Prepare is pending; re-offered after the next control. Adopted: validated and accepted. Its value reaches TypeScript through a
-/// managed export, not an encoded record, so its TypeScript form is generated (ENGINE-CAPABILITY-INSTANCES D2).</summary>
-[MirroredToTypeScript]
-public enum CommittedReadAdmission { Adopted = 1, Held = 2, Superseded = 3 }
 
 /// <summary>The last physical publication taken, and the last committed read that this consumer knows of.</summary>
 public readonly record struct WorkshopPhysicalPublicationCursor(PublicationSequence Publication, WorkshopRead Endpoint);
@@ -73,8 +63,10 @@ public interface IPresentationServices
     /// every committed read (ENGINE-ONE-WAY-INSTALL D8); bindings without a first committed sample
     /// (<see cref="PresentationDriverRules.HasCommittedSample"/>) are absent.</summary>
     IReadOnlyList<DeclaredPresentationSample> CommittedSamples(ICompiledScene construction, WorkshopRead read);
-    /// <summary>Each mechanical link's geometry at one committed read, from the same rule the Animation worker applies to every read.</summary>
+    /// <summary>Each mechanical link's geometry at one committed read.</summary>
     IReadOnlyList<MechanicalLinkGeometry> CommittedLinks(ICompiledScene construction, WorkshopRead read);
+    /// <summary>Each mechanical link's geometry at the moment, and from the bodies, that a frame draws.</summary>
+    IReadOnlyList<MechanicalLinkGeometry> Links(ICompiledScene construction, WorkshopPresentationSample drawn);
     PhysicalTime EventTime(SimulationEventRecord record);
     AnimationProperty PropertyFor(PresentationProperty channel);
     AnimationValue ValueFor(PresentationProperty channel, float value);

@@ -310,11 +310,8 @@ public sealed class CannonIntegrationTests
         await h.Require(WorkshopCommandKind.Step);
         Assert.Equal(pausedTick.Value + 1, h.Committed.Tick.Value);
         Assert.Equal(1u, h.Committed.FiniteWorkActuators[0].OccurrenceCount);
-        float Sleeve(PhysicalTime master) => BitConverter.UInt32BitsToSingle(h.Presentation!.Advance(h.Schedule, master)
-            .Single(sample => sample.Owner == new GpuBodyId(1) && sample.Binding == 5).Value.CanonicalBits);
-        var first = Sleeve(AnimationTestTime.Seconds(10));
-        Assert.True(first < -.22f, "The accepted step must show its actual recoil.");
-        Assert.Equal(first, Sleeve(AnimationTestTime.Seconds(20))); // stopped world time, independently advancing master
+        var sleeve = h.CommittedChannels().Single(sample => sample.Owner == new GpuBodyId(1) && sample.Binding == 5).Value.Number;
+        Assert.True(sleeve < -.22f, "The accepted step must show its actual recoil.");
         await h.Require(WorkshopCommandKind.Resume);
         await h.Advance(1);
         Assert.Equal(1u, h.Committed.FiniteWorkActuators[0].OccurrenceCount);

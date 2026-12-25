@@ -174,7 +174,7 @@ public sealed class WorkshopIntegrationHarnessTests
         await harness.Run();
         await harness.Advance(ticks * 2);
         Assert.True(harness.Committed.Presentation.Actuators[0].Coordinate > 1.3f, "The supplied blade clears the opening.");
-        Assert.NotEmpty(harness.Presentation!.Advance(harness.Schedule, new(960)));
+        Assert.NotEmpty(harness.CommittedChannels());
         Assert.Equal(2_000_000_000, harness.Time.Nanoseconds);
         var retained = harness.Committed;
         var retainedHeight = retained.Bodies[0].Body.Local.Y;
@@ -278,7 +278,7 @@ public sealed class WorkshopIntegrationHarnessTests
             Assert.Equal(endpoint.Sequence, terminal.Sequence);
             Assert.Equal(endpoint.Projection, terminal.Projection);
             Assert.Equal(endpoint.Read.Capture, terminal.Read.Capture);
-            Assert.Contains(evaluator.Advance(active, PhysicalTime.FromNanoseconds(active.World.AnchorMaster.Value)),
+            Assert.Contains(evaluator.Advance(new PhysicalTime(active.World.AnchorTick.Value * active.Settings.PhysicalStepsPerCommit)),
                 sample => sample.Owner == new GpuBodyId(1));
             reserved = terminal;
         };
@@ -316,8 +316,7 @@ public sealed class WorkshopIntegrationHarnessTests
         Assert.Equal(completed.Response.Projection, evaluator.Endpoint.Projection);
         Assert.True(evaluator.Endpoint.Read.Tick.Value > completed.Response.Read.Tick.Value);
         Assert.Equal(transport.LatestWorkerRead.Read.Capture, evaluator.Endpoint.Read.Capture);
-        var schedule = transport.Schedule;
-        Assert.Contains(evaluator.Advance(schedule, PhysicalTime.FromNanoseconds(transport.WorkerNow().Value - schedule.MasterNativeOrigin.Value)),
+        Assert.Contains(evaluator.Advance(new PhysicalTime(evaluator.Endpoint.Read.Tick.Value * transport.Schedule.Settings.PhysicalStepsPerCommit)),
             sample => sample.Owner == new GpuBodyId(1));
     }
 
@@ -334,7 +333,6 @@ public sealed class WorkshopIntegrationHarnessTests
         Assert.True((await client.Execute(WorkshopCommandKind.ConfigureCadence, settings: settings)).Applicable);
         Assert.True((await client.Execute(WorkshopCommandKind.Run)).Applicable);
         await transport.Advance(1);
-        transport.QualifyAnimationClock();
         var schedule = transport.Schedule;
         var clock = RuntimeTestServices.Core.Scheduling;
         var master = new MasterTimeNanoseconds(transport.WorkerNow().Value - schedule.MasterNativeOrigin.Value);
@@ -444,7 +442,6 @@ public sealed class WorkshopIntegrationHarnessTests
         await transport.Advance(1);
         var evaluator = transport.Presentation;
         var incumbent = evaluator.Endpoint;
-        transport.QualifyAnimationClock();
         Assert.Equal(incumbent.Read.Epoch, transport.Animation.EventEpoch);
         byte[]? unmatchedCommit = null;
         var prepared = new TaskCompletionSource<WorkshopResponse>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -580,8 +577,7 @@ public sealed class WorkshopIntegrationHarnessTests
         var impact = Assert.Single(harness.Records, record => record.Kind == SimulationEventKind.Impact);
         Assert.Equal(2UL, impact.Source.Value);
         Assert.Equal(1UL, impact.Other);
-        float HeadScale() => Assert.Single(harness.Presentation!.Advance(harness.Schedule,
-            PhysicalTime.FromNanoseconds(harness.Time.Nanoseconds)), sample => sample.Owner == new GpuBodyId(2) && sample.Binding == 0).Value.Scale.Value;
+        float HeadScale() => Assert.Single(harness.CommittedChannels(), sample => sample.Owner == new GpuBodyId(2) && sample.Binding == 0).Value.Scale.Value;
         // The declared 0.32-second pulse compresses from 1 to 0.88. At 0.1 seconds it must visibly differ from rest;
         // a 3% scale change is deliberately much broader than a numerical curve oracle.
         await harness.AdvanceUndrained(12);
@@ -590,8 +586,7 @@ public sealed class WorkshopIntegrationHarnessTests
         var epoch = harness.Committed.Epoch;
         await harness.Require(WorkshopCommandKind.Pause);
         Assert.Same(presentation, harness.Presentation);
-        for (var tick = 0; tick < 120; tick++) harness.Time.Tick(bench.Settings);
-        Assert.True(HeadScale() < .97f, "Paused master time must not retire the active world-time cue.");
+        Assert.True(HeadScale() < .97f, "A pause keeps the active impact cue.");
         await harness.Require(WorkshopCommandKind.Step);
         Assert.Same(presentation, harness.Presentation);
         Assert.True(HeadScale() < .97f, "Step retains the active impact cue.");

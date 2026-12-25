@@ -33,8 +33,6 @@ public sealed partial class WireEnumMirrorTests
         // Mirrored: the query kind workshop-observation.ts passes to the observation port, refused as UnknownQuery when undefined.
         ("CuriousContraptions.Gpu.BrowserWorkshopObservation.Query(CuriousContraptions.Gpu.IPresentationServices, CuriousContraptions.Gpu.IWorkshopObservation, int)",
             "CuriousContraptions.Gpu.WorkshopObservationQuery", 1),
-        // Mirrored: the committed-read admission the Animation worker's [JSExport] returns to worker.ts.
-        ("CuriousContraptions.Animation.Worker.Program.CommittedRead(byte[])", "CuriousContraptions.Gpu.CommittedReadAdmission", 1),
         // Mirrored: the refusal set as the "refusal" property of the JavaScript object the observation port returns.
         ("CuriousContraptions.Gpu.BrowserWorkshopObservation.Result(CuriousContraptions.Gpu.WorkshopObservationRefusal)",
             "CuriousContraptions.Gpu.WorkshopObservationRefusal", 1),

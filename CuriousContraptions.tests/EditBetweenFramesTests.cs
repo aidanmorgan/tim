@@ -89,7 +89,8 @@ public sealed partial class PalettePlacementTests
             var hint = Assert.Single(Descendants<Label>(scene), node => node.Name == WorkshopUiControlBoundary.NodeName(WorkshopUiControl.Hint));
             Assert.True(hint.IsVisibleInTree(), "precondition: the hint is shown");
             var reveal = transport.Controls.Last(control => control.Target == RuntimeTestServices.Core.UiCurves.Hint.AnimationTarget);
-            transport.Output(reveal with { To = .1f }, AnimationOutputKind.Acknowledgement);
+            transport.Output(reveal, AnimationOutputKind.Acknowledgement);
+            transport.ShowInterface(reveal with { To = .1f });
             WorkerMessage(transport, 40);
             godot.Engine.Iteration();
             Assert.Equal(.1f, hint.Modulate.A);
@@ -97,11 +98,10 @@ public sealed partial class PalettePlacementTests
             var shown = new List<float>();
             await HoldNativeEditorAcknowledgement(transport, () => ObserveEditorCompletion(() => Perform(scene, PlayerEdit.Raise)), () =>
             {
-                ulong pulse = 0;
                 foreach (var opacity in HintFade)
                 {
                     WorkerMessage(transport, 40);
-                    transport.Output(reveal with { To = opacity }, AnimationOutputKind.Sample, ++pulse);
+                    transport.ShowInterface(reveal with { To = opacity });
                     godot.Engine.Iteration();
                     shown.Add(hint.Modulate.A);
                 }
@@ -161,7 +161,7 @@ public sealed partial class PalettePlacementTests
             for (ulong frame = 1; frame <= 50; frame++)
             {
                 WorkerMessage(transport, 20);
-                transport.Output(control, AnimationOutputKind.Sample, frame);
+                transport.ShowInterface(control with { To = frame / 50f });
                 godot.Engine.Iteration();
             }
             Assert.Null(scene.World.WorkshopFault);
@@ -173,33 +173,33 @@ public sealed partial class PalettePlacementTests
         int Records() => transport.Client.Diagnostics.Snapshot().Count(record => record is not WorkshopClockSampleDiagnostic);
     }
 
-    /// <summary>A running shaft is drawn in the display frame its Animation sample is for, and a redraw between frames keeps it.
-    /// Defects excluded: the Workshop draws before the world begins the frame, so the new sample is judged by the previous frame's
-    /// time and the shaft stays behind for that frame; the redraw hides the shaft because no frame is in progress.</summary>
+    /// <summary>A running shaft turns in each frame that shows a later moment, and a redraw between frames leaves it where it is.
+    /// Defects excluded: the shaft is drawn from the frame before; the redraw hides it or moves it ahead of its wheels.</summary>
     [Fact]
-    public async Task AShaftIsDrawnInItsOwnFrameAndThroughARedrawBetweenFrames()
+    public async Task AShaftTurnsWithItsFrameAndStaysThroughARedrawBetweenFrames()
     {
         using var transport = new WorkshopActivationAnimationTests.NativeClient();
         var scene = await BeltBench(transport);
         try
         {
-            var delivered = new System.Numerics.Vector3(-2f, 6f, 1f);
-            var drawn = scene.World.ToGlobal(new(delivered.X, delivered.Y, delivered.Z));
             Assert.Equal(WorkshopCommandOutcome.Applied, (await scene.World.RunWorkshop()).Result.Outcome);
-            await transport.Advance(12);
-            WorkerMessage(transport, 20);
-            DeliverShaftSample(transport, delivered);
-            godot.Engine.Iteration();
-            Assert.DoesNotContain(drawn, DrawnShaftEnds(scene));
+            WorkerMessage(transport, 40);
+            godot.Engine.Iteration(); // the start of the run, at which nothing has turned
+            var before = DrawnShaftEnds(scene);
+            for (var frame = 0; frame < 6; frame++)
+            {
+                // The poses are drawn between two neighbouring ticks, so each tick is delivered.
+                for (var tick = 0; tick < 6; tick++) await transport.Advance(1);
+                godot.Engine.Iteration();
+                var drawn = DrawnShaftEnds(scene);
+                Assert.Equal(2, drawn.Length);
+                Assert.NotEqual(before, drawn);
+                before = drawn;
+            }
 
-            // The poses are drawn between two neighbouring ticks, so each tick is delivered.
-            for (var tick = 0; tick < 6; tick++) await transport.Advance(1);
-            godot.Engine.Iteration();
-            Assert.Contains(drawn, DrawnShaftEnds(scene));
-
-            WorkerMessage(transport, 5);
+            await transport.Advance(1);
             scene.RefreshConnectionArtwork(scene.World.WorkshopRead.Presentation.Ropes);
-            Assert.Contains(drawn, DrawnShaftEnds(scene));
+            Assert.Equal(before, DrawnShaftEnds(scene));
             Assert.Null(scene.World.WorkshopFault);
             Assert.Empty(godot.Errors.Drain());
         }
@@ -309,20 +309,6 @@ public sealed partial class PalettePlacementTests
 
     private static Vector3[] DrawnShaftEnds(Workshop scene) => scene.GetNode<Node3D>("WorkshopConnections").GetChildren().OfType<MeshInstance3D>()
         .Where(node => node.Mesh is SphereMesh && node.Visible).Select(node => node.Position).ToArray();
-
-    /// <summary>The Animation worker's geometry for its newest due pulse, one millisecond clear of a pulse boundary, with one end where no
-    /// installed shaft has it.</summary>
-    private static void DeliverShaftSample(WorkshopActivationAnimationTests.NativeClient transport, System.Numerics.Vector3 end)
-    {
-        var schedule = transport.Schedule;
-        var scheduling = RuntimeTestServices.Core.Scheduling;
-        var rate = schedule.Settings.AnimationRate;
-        var pulse = scheduling.Due(rate, new(transport.NativeNow().Value - schedule.MasterNativeOrigin.Value - NanosecondsPerMillisecond));
-        var geometry = MechanicalLinkPresentation.Evaluate(Assert.Single(transport.InstalledScene.MechanicalLinks),
-            transport.Committed, transport.InstalledScene.Physics) with { SourceMarker = end };
-        transport.Client.ReceiveAnimation(RuntimeTestServices.Core.Codecs.Animation.Geometry(new(101, 206), new(1), schedule.Revision,
-            new(transport.Committed.Epoch, schedule.World.Epoch.Value, pulse, scheduling.Deadline(rate, pulse), geometry)));
-    }
 
     /// <summary>A bench driven by the engine's own frames over the production browser client: a supply, a receiver, a wall placed by the
     /// player and selected, and a save of the bench without the wall.</summary>

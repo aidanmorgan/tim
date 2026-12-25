@@ -107,7 +107,7 @@ enum ActivationPhase : uint32 { Clear = 0, Latched = 1 }
 enum ActivationTimerPhase : uint32 { Ready = 0, Counting = 1, Finished = 2 }
 enum AnimationCadence : uint32 { Hz30 = 1, Hz60 = 2, Hz90 = 3, Hz120 = 4 }
 enum AnimationDeferralCause : uint32 { Preparation = 1 }
-enum AnimationOutputKind : uint32 { Acknowledgement = 1, Sample = 2, Rejected = 3, Geometry = 4 }
+enum AnimationOutputKind : uint32 { Acknowledgement = 1, Rejected = 2 }
 enum AnimationProperty : int32 { LocalRotationAngle = 1, LocalTranslation = 2, Opacity = 3, UniformScale = 4, ColourBlend = 5, ColourRed = 6, ColourGreen = 7, ColourBlue = 8 }
 enum CaptureLatchPhase : uint32 { Clear = 0, Latched = 1 }
 enum ClockDerivationOutcome : uint8 { Consistent = 0, Slewed = 1, Rederived = 2, Inconclusive = 3, Unanswered = 4 }
@@ -524,6 +524,7 @@ enum WireRootIdentifier : uint32 {
     WorkshopCommand = 0x4D435743, // "CWCM"
     WorkshopResponse = 0x4D525743, // "CWRM"
     WorkshopObservationBatch = 0x4F574343, // "CCWO"
+    AnimationChannelBatch = 0x41574343, // "CCWA"
     SavedConstruction = 0x53574343 // "CCWS"
 }
 
@@ -567,6 +568,12 @@ table DiagnosticObservation {
 }
 table WorkshopObservationBatch {
     session:[uint8] (required); role:uint32; records:[DiagnosticObservation] (required); incomplete:string;
+}
+// ENGINE-ONE-TICK: every declared animation channel of one world at one moment of its time, in 480 Hz steps with a part of a step. World 0
+// is the player interface, whose moment is the Animation worker's own time. A channel's property is an AnimationProperty value.
+struct AnimationChannelRecord { target:uint64; generation:uint64; property:int32; value:float; }
+table AnimationChannelBatch {
+    session:[uint8] (required); world:uint64; moment:uint64; phase:float; channels:[AnimationChannelRecord] (required);
 }
 table CapabilityRigidBodyDeclarationRecord {
     id: ulong;

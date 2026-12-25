@@ -1,6 +1,4 @@
 using System;
-using System.Buffers.Binary;
-using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 using System.Threading.Tasks;
@@ -33,8 +31,7 @@ public sealed partial class MechanicalLinkPresentationTests
         var at = placement == 2 ? new Vector3(-4.64f, 4f, 3f) : new Vector3(0f, 4f, 0f);
         await using var h = await WorkshopIntegrationHarness.Running(Construction(q, at));
         await h.Advance(60);
-        h.Presentation!.Advance(new PhysicalTime(240));
-        var geometry = Assert.Single(h.Presentation.MechanicalGeometry);
+        var geometry = Assert.Single(h.CommittedLinks());
         var link = Assert.Single(h.Simulation.Scene.MechanicalLinks);
         var a = new Vector3(-5f, 4f, .605f);
         var b = at + Vector3.Transform(new(-.36f, 0f, .39f), q);
@@ -65,13 +62,10 @@ public sealed partial class MechanicalLinkPresentationTests
         Assert.True(MathF.Abs(coordinate.Coordinate) > .1f);
         Assert.True(Vector3.Distance(geometry.SourceMarker, geometry.Points[0]) > .01f, "Moving shaft must move its witness.");
 
-        // Same committed read, later cosmetic evaluations: holding cannot integrate speed into invented travel.
-        var held = geometry.SourceMarker;
-        h.Presentation.Advance(new PhysicalTime(240));
-        Assert.Equal(held, Assert.Single(h.Presentation.MechanicalGeometry).SourceMarker);
+        // The same committed read evaluated again: holding cannot integrate speed into invented travel.
+        Assert.Equal(geometry.SourceMarker, Assert.Single(h.CommittedLinks()).SourceMarker);
         await h.Require(WorkshopCommandKind.Reset);
-        h.Presentation!.Advance(default(PhysicalTime));
-        var reset = Assert.Single(h.Presentation.MechanicalGeometry);
+        var reset = Assert.Single(h.CommittedLinks());
         Assert.Equal(reset.Points[0], reset.SourceMarker);
     }
 
@@ -94,8 +88,7 @@ public sealed partial class MechanicalLinkPresentationTests
         Assert.True(input.Speed < -.1f);
         Assert.True(output.Speed > .1f);
         Assert.InRange(input.Speed + output.Speed, -.05f, .05f);
-        h.Presentation!.Advance(new PhysicalTime(480));
-        Assert.Equal(cosmetics ? 1 : 0, h.Presentation.MechanicalGeometry.Count);
+        Assert.Equal(cosmetics ? 1 : 0, h.CommittedLinks().Count);
     }
 
     public enum InvalidRim { ZeroRadius, NonfiniteRadius, MissingSupport, InvalidFrame, WrongDomain }
@@ -124,102 +117,6 @@ public sealed partial class MechanicalLinkPresentationTests
         if (defect == InvalidRim.WrongDomain) ports[0] = ports[0] with { MechanicalRim = rim };
         var errors = BundleValidator.Validate([new("probe", entry with { Ports = ports })]);
         Assert.Contains(errors, error => error.Code == BundleErrorCode.OutOfRange);
-    }
-
-    [Fact]
-    public async Task GeometryCodecPreservesSemanticValuesAndRefusesMalformedSamples()
-    {
-        await using var h = await WorkshopIntegrationHarness.Running(Construction(Quaternion.Identity, new(0f, 4f, 0f)));
-        await h.Advance(20);
-        h.Presentation!.Advance(new PhysicalTime(80));
-        var geometry = Assert.Single(h.Presentation.MechanicalGeometry);
-        var sample = new MechanicalLinkSample(h.Committed.Epoch, h.Schedule.World.Epoch.Value, new(1), new(100), geometry);
-        var codec = RuntimeTestServices.Core.Codecs.Animation;
-        var bytes = codec.Geometry(h.Latest.Session, h.Latest.MasterGeneration, h.Latest.Cadence, sample);
-        var decoded = codec.ReadGeometry(bytes, h.Latest.Session, h.Latest.MasterGeneration, h.Latest.Cadence);
-        Assert.Equal(geometry.Target, decoded.Geometry.Target);
-        Assert.Equal(geometry.Tick, decoded.Geometry.Tick);
-        Assert.Equal(geometry.SourceMarker, decoded.Geometry.SourceMarker);
-        Assert.Equal(geometry.TargetMarker, decoded.Geometry.TargetMarker);
-        Assert.Equal(geometry.Points.Length, decoded.Geometry.Points.Length);
-        Assert.Throws<ArgumentException>(() => codec.ReadGeometry(bytes.AsSpan(0, bytes.Length - 1), h.Latest.Session, h.Latest.MasterGeneration, h.Latest.Cadence));
-        BinaryPrimitives.WriteSingleLittleEndian(bytes.AsSpan(128), float.NaN);
-        Assert.Throws<ArgumentException>(() => codec.ReadGeometry(bytes, h.Latest.Session, h.Latest.MasterGeneration, h.Latest.Cadence));
-    }
-    public enum BadSample { Target, World, Epoch, Cadence, Pulse, FutureTime, FutureTick, Truncated }
-    [Theory]
-    [InlineData(BadSample.Target)]
-    [InlineData(BadSample.World)]
-    [InlineData(BadSample.Epoch)]
-    [InlineData(BadSample.Cadence)]
-    [InlineData(BadSample.Pulse)]
-    [InlineData(BadSample.FutureTime)]
-    [InlineData(BadSample.FutureTick)]
-    [InlineData(BadSample.Truncated)]
-    public async Task ClientRejectsInvalidGeometryAtomicallyAndRetiresItOnReset(BadSample defect)
-    {
-        using var session = new WorkshopActivationAnimationTests.NativeClient();
-        await session.Construct(Construction(Quaternion.Identity, new(0f, 4f, 0f)));
-        await session.Client.Execute(WorkshopCommandKind.Run);
-        await session.Advance(12);
-        var scene = session.InstalledScene;
-        var route = MechanicalLinkPresentation.Evaluate(Assert.Single(scene.MechanicalLinks), session.Committed, scene.Physics);
-        var schedule = session.Schedule;
-        var scheduling = RuntimeTestServices.Core.Scheduling;
-        var rate = schedule.Settings.AnimationRate;
-        var tickAt = schedule.World.AnchorMaster.Value + scheduling.Deadline(schedule.Settings.SimulationRate,
-            new(route.Tick.Value - schedule.World.AnchorTick.Value)).Value;
-        var pulse = scheduling.FirstAfter(rate, new(tickAt));
-        if (pulse.Value < schedule.FirstAnimation.Value) pulse = schedule.FirstAnimation;
-        var valid = new MechanicalLinkSample(session.Committed.Epoch, schedule.World.Epoch.Value,
-            pulse, scheduling.Deadline(rate, pulse), route);
-        session.Frame();
-        var codec = RuntimeTestServices.Core.Codecs.Animation;
-        byte[] Encode(MechanicalLinkSample sample, CadenceRevision? cadence = null) =>
-            codec.Geometry(new(101, 206), new(1), cadence ?? schedule.Revision, sample);
-        session.Client.ReceiveAnimation(Encode(valid));
-        var physical = new WorkshopPresentationSample(default, new(valid.AppliedAt.Value + schedule.MasterNativeOrigin.Value),
-            new(new(route.Tick.Value * schedule.Settings.PhysicalStepsPerCommit)), PresentationQuality.Terminal);
-        var admitted = Assert.Single(session.Client.MechanicalFrames(physical));
-        Assert.Equal(route.Target, admitted.Target); Assert.Equal(route.Tick, admitted.Tick);
-        Assert.Equal(route.SourceMarker, admitted.SourceMarker); Assert.Equal(route.TargetMarker, admitted.TargetMarker);
-        Assert.Equal(route.Points.ToArray(), admitted.Points.ToArray());
-        var nextPulse = new PulseOrdinal(pulse.Value + 1);
-        var next = valid with { Pulse = nextPulse, AppliedAt = scheduling.Deadline(rate, nextPulse) };
-        session.Frame();
-        var invalid = defect switch
-        {
-            BadSample.Target => next with { Geometry = route with { Target = new(route.Target.Value + 999) } },
-            BadSample.World => next with { World = new(valid.World.Value + 1) },
-            BadSample.Epoch => next with { World = new(valid.World.Value - 1), Generation = valid.Generation + 1 },
-            BadSample.FutureTime => next with { AppliedAt = new(next.AppliedAt.Value + 1_000_000_000) },
-            BadSample.FutureTick => next with { Geometry = route with
-                { Tick = new(scheduling.DueTick(schedule.World, schedule.Settings, next.AppliedAt).Value + 1) } },
-            BadSample.Pulse => valid,
-            _ => next
-        };
-        var bytes = Encode(invalid, defect == BadSample.Cadence ? new(schedule.Revision.Value + 1) : null);
-        if (defect == BadSample.Truncated) bytes = bytes[..^1];
-        Assert.Throws<ArgumentException>(() => session.Client.ReceiveAnimation(bytes));
-        Assert.Same(admitted, Assert.Single(session.Client.MechanicalFrames(physical)));
-        await session.Client.Execute(WorkshopCommandKind.Reset);
-        session.Frame();
-        var installed = Assert.Single(session.Client.MechanicalFrames(physical));
-        Assert.Equal(0ul, installed.Tick.Value);
-        session.Client.ReceiveAnimation(Encode(valid));
-        Assert.Same(installed, Assert.Single(session.Client.MechanicalFrames(physical)));
-        var currentSchedule = session.Schedule;
-        var currentRoute = MechanicalLinkPresentation.Evaluate(Assert.Single(session.InstalledScene.MechanicalLinks),
-            session.Committed, session.InstalledScene.Physics);
-        var current = new MechanicalLinkSample(session.Committed.Epoch, currentSchedule.World.Epoch.Value,
-            currentSchedule.FirstAnimation, RuntimeTestServices.Core.Scheduling.Deadline(currentSchedule.Settings.AnimationRate,
-                currentSchedule.FirstAnimation), currentRoute);
-        session.Client.ReceiveAnimation(codec.Geometry(new(101, 206), new(1), currentSchedule.Revision, current));
-        var resetPhysical = physical with { SimulationTime = new(new(0)) };
-        var resetFrame = Assert.Single(session.Client.MechanicalFrames(resetPhysical));
-        Assert.NotSame(installed, resetFrame);
-        session.Client.ReceiveAnimation(Encode(valid));
-        Assert.Same(resetFrame, Assert.Single(session.Client.MechanicalFrames(resetPhysical)));
     }
 
     public enum BadCompiledRim { ForeignSupport, MissingJoint, Radius, DuplicateTarget }

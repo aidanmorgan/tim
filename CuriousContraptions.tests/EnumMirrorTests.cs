@@ -183,10 +183,10 @@ public sealed class EnumMirrorTests
         var owners = MirrorAttribute.Assembly.GetTypes()
             .Where(type => type.IsEnum && type.IsDefined(MirrorAttribute, false))
             .ToDictionary(type => type.Name, StringComparer.Ordinal);
-        // E8 classifies two generator sets, the merge with main added CommittedReadAdmission (run log E14), the B2a review repair
-        // added WorkshopTransportState (run log E23) and its third round the observation sets workshop-observation.ts used to
-        // copy by hand (run log E24); a marked set lost from the source would leave TypeScript without it.
-        Assert.Equal(["ClockProbeOutcome", "CommittedReadAdmission", "WorkshopDiagnosticCategory",
+        // E8 classifies two generator sets, the B2a review repair added WorkshopTransportState (run log E23) and its third round the
+        // observation sets workshop-observation.ts used to copy by hand (run log E24); a marked set lost from the source would leave
+        // TypeScript without it.
+        Assert.Equal(["ClockProbeOutcome", "WorkshopDiagnosticCategory",
                 "WorkshopObservationQuery", "WorkshopObservationRefusal", "WorkshopTransportState"],
             owners.Keys.Order(StringComparer.Ordinal));
         var shipped = EnumObjects(MirroredModule);
