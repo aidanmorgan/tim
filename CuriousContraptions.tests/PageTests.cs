@@ -183,6 +183,34 @@ public sealed partial class PalettePlacementTests
         }
     });
 
+    /// <summary>The status line shows all its words, those of every lesson and the longest that the page can say. failure: the second line
+    /// hangs below the window, and the player does not read what to do.</summary>
+    [Theory]
+    [InlineData(1280, 720)]
+    [InlineData(1366, 650)]
+    [InlineData(1920, 1080)]
+    [InlineData(1093, 520)]
+    public void TheStatusLineShowsAllItsWords(int width, int height) => OnPage(width, height, 1, (scene, _) =>
+    {
+        var status = Assert.IsType<Label>(Named(scene, "WorkshopStatus"));
+        foreach (var lesson in PuzzleCatalogue.Playable)
+        {
+            Open(scene, lesson);
+            Whole();
+        }
+        status.Text = "This device has no memory free to go back to building. Try again, or reload the page. Reloading loses changes since your " +
+            "last save. What was still waiting is not done.";
+        Frame(scene);
+        Whole();
+
+        void Whole()
+        {
+            var (page, words, run) = (scene.GetViewport().GetVisibleRect(), On(status), On(RunButton(scene)));
+            Assert.True(status.GetLineCount() * status.GetLineHeight() <= words.Size.Y + 1, $"'{status.Text}' has {status.GetLineCount()} lines in {words}");
+            Assert.True(page.Encloses(words) && words.Position.Y >= run.End.Y, $"'{status.Text}' at {words} on a page of {page} under Run at {run}");
+        }
+    });
+
     /// <summary>The panels of Goal and Menu fit the page whatever its height, and shut each other. failure: the last rows of the menu lie
     /// below the window, or a panel covers Run.</summary>
     [Theory]

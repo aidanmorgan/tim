@@ -122,7 +122,7 @@ public partial class Workshop
     /// <summary>A Choice is picked from its declared options, by index, and counts when it is picked.</summary>
     private void AddChoice(VBoxContainer setting, SettingsPanel open, ParameterDescriptor descriptor, ParameterId key, Action<float> set)
     {
-        var options = SwitchedOff.Dress(new OptionButton { Name = descriptor.Key, CustomMinimumSize = new(140, 44), Disabled = open.Part.Locked });
+        var options = ListLook.Dress(new OptionButton { Name = descriptor.Key, CustomMinimumSize = new(140, 44), Disabled = open.Part.Locked });
         for (var i = 0; i < descriptor.Options.Count; i++) options.AddItem(descriptor.Options[i], i);
         options.Select((int)open.Part.Parameters[key]);
         setting.AddChild(Text(descriptor.Label, 14));

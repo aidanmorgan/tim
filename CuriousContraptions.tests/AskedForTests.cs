@@ -236,15 +236,9 @@ public sealed partial class PalettePlacementTests
     private static string[] SwitchedOffAndReadable(Workshop scene)
     {
         var off = Descendants<Button>(scene).Where(button => button.Disabled && button.IsVisibleInTree() && button.Text.Length > 0).ToArray();
-        var page = Assert.Single(Descendants<WorldEnvironment>(scene)).Environment.BackgroundColor;
-        Assert.All(off, button =>
-        {
-            var box = Assert.IsType<StyleBoxFlat>(button.GetThemeStylebox("disabled"));
-            var ground = GroundUnder(button, page).Blend(box.BgColor);
-            var ink = ground.Blend(button.GetThemeColor("font_disabled_color"));
-            var (one, other) = (ground.SrgbToLinear().Luminance + .05f, ink.SrgbToLinear().Luminance + .05f);
-            Assert.True(Mathf.Max(one, other) / Mathf.Min(one, other) >= 4.5f, $"{button.Name} '{button.Text}': {ink} on {ground}");
-        });
+        var page = PageColour(scene);
+        Assert.All(off, button => Readable($"{button.Name} '{button.Text}'",
+            GroundUnder(button, page).Blend(Fill(button.GetThemeStylebox("disabled"))), button.GetThemeColor("font_disabled_color")));
         return [.. off.Select(button => button.Name.ToString())];
     }
 

@@ -50,6 +50,17 @@ public static class WorkshopIcons
         return texture;
     }
 
+    /// <summary>The mark beside a choice of an opened list, as large as it is drawn there: a ring, with a dot in it for the one that counts.</summary>
+    public static Texture2D Choice(bool chosen)
+    {
+        var key = chosen ? "choice:chosen" : "choice:open";
+        if (Cache.TryGetValue(key, out var cached)) return cached;
+        var texture = Rasterise("<svg xmlns='http://www.w3.org/2000/svg' width='8' height='8' viewBox='0 0 16 16'><circle cx='8' cy='8' r='6.5' fill='none' stroke='#293954' stroke-width='1.5'/>"
+            + (chosen ? "<circle cx='8' cy='8' r='3.5' fill='#293954'/>" : "") + "</svg>", key);
+        Cache.Add(key, texture);
+        return texture;
+    }
+
     private static ImageTexture Rasterise(string svg, string name)
     {
         using var image = new Image();

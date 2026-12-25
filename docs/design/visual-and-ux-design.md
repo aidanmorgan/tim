@@ -89,6 +89,8 @@ Values below are authored linear/sRGB source colours before lighting and display
 <a id="text-and-states"></a>
 **Text and states.** Text on a panel, a button or a list has a contrast of at least 4.5 to 1 with its ground, also where the button or list is switched off: then it is in the secondary label ink on the cream of the panels, which it carries with it onto the open page, with a thin edge in the panel border's colour. What only tells a state ("Rope cut") is text, not a switched-off button.
 
+**Lists.** Every list of choices has one look, the level picker's: the level selector fill `#eee5cc`, the edge `#867961` and words and arrow in icon ink. Under the pointer its fill is `#fff4d8`, while it is open `#cbbd9b`. The opened list is a sheet of cream `#fff8e9` with the same edge; the row under the pointer is `#cbbd9b`, and a dot in a ring marks the choice that counts. Switched off, a list loses its fill and its strong edge.
+
 One thing has one name in everything the player reads. What ends a Run is called "Back to building" on its buttons and in every sentence; "Reset" is its name in code and in these pages only. The Menu shows it only during a Run; while building, the same place shows "Cancel" when a change has no answer after two seconds, and is empty otherwise. The sign "SOLVED!" stands in the top row, where the tools stand while building, so that it covers no part.
 
 <a id="connection-kinds"></a>

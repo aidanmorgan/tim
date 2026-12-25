@@ -49,6 +49,7 @@
         <Compile Include="ui/SwipeList.cs" />
         <Compile Include="ui/StepButton.cs" />
         <Compile Include="ui/SwitchedOff.cs" />
+        <Compile Include="ui/ListLook.cs" />
         <Compile Include="ui/NumberPad.cs" />
         <Compile Include="ui/WorkshopNumbers.cs" />
         <Compile Include="ui/WaitingLine.cs" />

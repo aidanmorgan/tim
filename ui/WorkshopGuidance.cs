@@ -74,7 +74,7 @@ public partial class Workshop
         modes.AddChild(Button("Front view", () => SetBuildView(true)));
         modes.AddChild(Button("3D view", () => SetBuildView(false)));
         advanced.AddChild(modes);
-        _layers = SwitchedOff.Dress(new OptionButton { Name = "LayerPicker", CustomMinimumSize = new(190, 36) });
+        _layers = ListLook.Dress(new OptionButton { Name = "LayerPicker", CustomMinimumSize = new(190, 36) });
         _layers.ItemSelected += index => SetLayer(_layers.GetItemMetadata((int)index).AsSingle());
         advanced.AddChild(_layers);
         var (row, depth) = (new HBoxContainer(), Text("Depth", 14));
@@ -229,7 +229,7 @@ public partial class Workshop
         if (_workGrid == null) return;
         _workGrid.Visible = false;
         _buildHelp.Text = _inRun ? "Watch your machine work" :
-            _buildView ? "Front view · drag up/down or sideways" : "Drag a part to slide it · WASD moves the view · Q/E turns it";
+            _buildView ? "Front view · drag up/down or sideways" : "Drag to slide a part · WASD and Q/E move the view";
         foreach (var part in World.Parts)
         {
             var fade = !InChosenLayer(part);

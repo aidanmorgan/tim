@@ -60,6 +60,7 @@ internal sealed class ImpactRules
         ["ui/WorkshopPresses.cs"] = WorkshopArea.AllInteraction,
         ["ui/StepButton.cs"] = WorkshopArea.Configuration,
         ["ui/SwitchedOff.cs"] = WorkshopArea.AllInteraction,
+        ["ui/ListLook.cs"] = WorkshopArea.AllInteraction,
         ["ui/NumberPad.cs"] = WorkshopArea.Configuration,
         ["ui/WorkshopSettings.cs"] = WorkshopArea.Configuration,
         ["ui/WorkshopGpu.cs"] = WorkshopArea.AllInteraction,
