@@ -169,10 +169,10 @@ public sealed partial class PalettePlacementTests
         finally { Release(scene); }
     });
 
-    /// <summary>Numbers of two rows that wait for one answer go as one change. failure: the second change is built on the old part and
-    /// takes the first one back.</summary>
+    /// <summary>Numbers of two rows that wait for one answer go one after the other, and each is a step of Undo. failure: the second change
+    /// is built on the old part and takes the first one back.</summary>
     [Fact]
-    public void NumbersThatWaitInTwoRowsGoAsOneChange() => InTurn(() =>
+    public void NumbersThatWaitInTwoRowsGoOneAfterTheOther() => InTurn(() =>
     {
         var (scene, client) = BenchScene(new("battery"), PlacementAnswer.Applied);
         try
@@ -187,7 +187,9 @@ public sealed partial class PalettePlacementTests
             Assert.Equal(edits + 1, client.EditCount);
             client.Complete();
             Assert.Equal((100f, 100f), (Setting(scene, "capacity"), Setting(scene, "power_limit")));
-            Assert.Equal(edits + 2, client.EditCount);
+            Assert.Equal(edits + 3, client.EditCount);
+            Assert.Empty(Undo(scene));
+            Assert.Equal((100f, power), (Setting(scene, "capacity"), Setting(scene, "power_limit")));
             Assert.Empty(Undo(scene));
             Assert.Equal((capacity, power), (Setting(scene, "capacity"), Setting(scene, "power_limit")));
             Assert.Equal(AtmospherePreset.Vacuum, scene.World.Construction.Atmosphere);
@@ -422,12 +424,12 @@ public sealed partial class PalettePlacementTests
         OpenSettings(scene);
         var pad = Digits(scene);
         pad.Open(RowOf(scene, "target_count"));
-        Assert.Equal((true, true), (KeyOf(pad, "−").Disabled, KeyOf(pad, ".").Disabled));
+        Assert.Equal((false, false), (KeyOf(pad, "−").Visible, KeyOf(pad, ".").Visible));
         KeyOf(pad, "5").EmitSignal(Button.SignalName.Pressed);
         KeyOf(pad, "Done").EmitSignal(Button.SignalName.Pressed);
         Assert.Equal(5, Setting(scene, "target_count"));
         pad.Open(DepthRow(scene));
-        Assert.Equal((false, false), (KeyOf(pad, "−").Disabled, KeyOf(pad, ".").Disabled));
+        Assert.Equal((true, true), (KeyOf(pad, "−").Visible, KeyOf(pad, ".").Visible));
         pad.Close();
     });
 
@@ -456,6 +458,62 @@ public sealed partial class PalettePlacementTests
         }
         using (var enter = new InputEventKey { Keycode = Key.Enter, Pressed = true }) Send(enter);
         Assert.Equal(1.5f, depth.Value);
+    });
+
+    /// <summary>Only a mouse gives the field the keyboard, until − or + is pressed. failure: a tap on a number opens the phone's own
+    /// keyboard over the page, and a page that is hidden under a hold afterwards goes on stepping, because the browser's typing element
+    /// has the focus and not the game.</summary>
+    [Fact]
+    public void AFingerNeverGivesANumberTheKeyboard() => InWindow(new(1440, 900), new("battery"), (scene, _) =>
+    {
+        Assert.Empty(ClickBench(scene));
+        OpenSettings(scene);
+        Frame(scene);
+        var field = Assert.Single(Descendants<LineEdit>(Choices(scene)), field => field.Name == "capacity");
+        Tap(scene, Middle(field));
+        Assert.True(Digits(scene).Visible);
+        Assert.Equal((false, true), (field.HasFocus(), field.CaretForceDisplayed));
+        Type(scene, "9", "0", "0", "Done");
+        Assert.Equal((900f, false, false), (Setting(scene, "capacity"), field.HasFocus(), field.CaretForceDisplayed));
+
+        Godot.Input.EmulateTouchFromMouse = false;
+        Mouse(Middle(field), true);
+        Mouse(Middle(field), false);
+        Assert.Equal((true, false), (field.HasFocus(), Digits(scene).Visible));
+        var more = Middle(StepOf(scene, "capacity", 1));
+        Mouse(more, true);
+        Assert.False(field.HasFocus());
+        Mouse(more, false);
+    });
+
+    /// <summary>A number can be read on its ground while it stands, while a finger or a mouse types it, and where the lesson has fixed it;
+    /// and the one that is typed has another outline. failure: the player types a number that can hardly be seen.</summary>
+    [Fact]
+    public void ANumberCanBeReadWhileItIsTyped() => InWindow(new(1440, 900), new("battery"), (scene, _) =>
+    {
+        Assert.Empty(ClickBench(scene));
+        OpenSettings(scene);
+        Frame(scene);
+        var field = Assert.Single(Descendants<LineEdit>(Choices(scene)), field => field.Name == "capacity");
+        var quiet = Edge("normal");
+        foreach (var (words, ground) in new[] { ("font_color", "normal"), ("font_uneditable_color", "read_only"), ("font_color", "focus") })
+            Assert.True(Contrast(field.GetThemeColor(words), Ground(ground)) >= 4.5f, $"{words} on {ground}");
+        Assert.NotEqual(quiet, Edge("focus"));
+        Tap(scene, Middle(field));
+        Assert.NotEqual(quiet, Edge("normal"));
+        Assert.True(Contrast(field.GetThemeColor("font_color"), Ground("normal")) >= 4.5f);
+        Type(scene, "Done");
+        Assert.Equal(quiet, Edge("normal"));
+
+        Color Ground(string state) => Assert.IsType<StyleBoxFlat>(field.GetThemeStylebox(state)).BgColor;
+        Color Edge(string state) => Assert.IsType<StyleBoxFlat>(field.GetThemeStylebox(state)).BorderColor;
+        static float Contrast(Color one, Color other)
+        {
+            var (a, b) = (Light(one), Light(other));
+            return (MathF.Max(a, b) + .05f) / (MathF.Min(a, b) + .05f);
+        }
+        // The relative luminance of the web's contrast rules (WCAG 2).
+        static float Light(Color colour) { var linear = colour.SrgbToLinear(); return .2126f * linear.R + .7152f * linear.G + .0722f * linear.B; }
     });
 
     /// <summary>On every size of page the keys lie inside it and off the number, and every key, − and + is big enough for a finger.
@@ -506,11 +564,42 @@ public sealed partial class PalettePlacementTests
             var number = OnPage(row.GetChild<Control>(1));
             Assert.True(page.Encloses(OnPage(pad)), $"the keys {OnPage(pad)} leave the page {page}");
             Assert.False(OnPage(pad).Intersects(number), $"the keys {OnPage(pad)} cover the number {number}");
+            Assert.True(!OnPage(pad).Intersects(OnPage(row.Caption.Label)) ||
+                Descendants<Label>(pad).Any(label => label.IsVisibleInTree() && label.Text == row.Caption.Words), $"the keys cover the name {row.Caption.Words}");
             Assert.All(Descendants<Button>(pad).Concat(Descendants<StepButton>(row)), key =>
                 Assert.True(key.Size.X >= 44 && key.Size.Y >= 44, $"{key.Text} is {key.Size}"));
             pad.Close();
         }
         static Rect2 OnPage(Control control) => control.GetGlobalTransformWithCanvas() * new Rect2(Vector2.Zero, control.Size);
+    }
+
+    /// <summary>On a phone's page, where a unit is 1.2 CSS pixels, there is a place for the keys beside a number wherever the number
+    /// stands, and they leave its name free or say it. failure: on a small phone the keys cover the number, so the player types without
+    /// seeing it, or forgets which setting it is.</summary>
+    [Theory]
+    [InlineData(412, 915)]
+    [InlineData(915, 412)]
+    [InlineData(320, 568)]
+    [InlineData(568, 320)]
+    [InlineData(360, 740)]
+    public void TheKeysFindAPlaceBesideANumberAnywhereOnAPhone(int width, int height)
+    {
+        using var pad = new NumberPad();
+        godot.Tree.Root.AddChild(pad);
+        var named = pad.GetCombinedMinimumSize();
+        Assert.Single(Descendants<Label>(pad)).Visible = false;
+        var plain = pad.GetCombinedMinimumSize();
+        godot.Tree.Root.RemoveChild(pad);
+        var page = new Vector2(width, height) / 1.2f;
+        for (var x = 0f; x <= page.X - 72; x++)
+            for (var y = 0f; y <= page.Y - 44; y++)
+            {
+                var (number, name) = (new Rect2(x, y, 72, 44), new Rect2(x - 48, y - 24, 184, 20));
+                var (at, saysName) = NumberPad.Place(plain, named, number, name, page);
+                var keys = new Rect2(at, saysName ? named : plain);
+                Assert.True(saysName || !keys.Intersects(name), $"the keys {keys} on the page {page} cover the name {name}");
+                Assert.True(new Rect2(Vector2.Zero, page).Encloses(keys) && !keys.Intersects(number), $"the keys {keys} on the page {page} for the number {number}");
+            }
     }
 
     /// <summary>− and + take every number of every part from its usual value to both ends of its range, always in their own direction
@@ -536,8 +625,9 @@ public sealed partial class PalettePlacementTests
             }
     });
 
-    /// <summary>No setting, run control, socket or prompt of any part shows a name from the code. failure: the player reads
-    /// "power_limit" or "MechanicalInput" and has to guess.</summary>
+    /// <summary>No setting, run control, socket or prompt of any part shows a name from the code, and every button that connects says
+    /// what it connects. failure: the player reads "power_limit" or "MechanicalInput", or sees a picture without a word, and has to
+    /// guess.</summary>
     [Fact]
     public void NoPartShowsANameFromTheCode()
     {
@@ -552,9 +642,17 @@ public sealed partial class PalettePlacementTests
                 Assert.Empty(ClickBench(scene));
                 Assert.Equal(id, Assert.Single(scene.World.Construction.Instances).PartId);
                 Read(id);
+                var part = Assert.IsType<WorkshopGenericInstance>(scene.World.Construction.Instances[0]);
+                Assert.Equal(DeclaredPorts.Current.Of(id).ToArray().Where(port => port.IsAvailable(part) && WorkshopPortDirections.StartsConnection(port.Direction))
+                        .Select(port => ("Connect " + port.Presentation.Label, port.Presentation.GlyphPath is not null)),
+                    Descendants<Button>(Choices(scene)).Where(button => button.Text.StartsWith("Connect", StringComparison.Ordinal))
+                        .Select(button => (button.Text, button.Icon is not null)));
                 if (definition.Parameters.Count > 0)
                 {
                     OpenSettings(scene);
+                    // Four keys of 44 units and three gaps of 4: a longer name is cut in the panel of keys.
+                    Assert.All(Descendants<NumberRow>(Choices(scene)), row => Assert.True(
+                        ThemeDB.Singleton.FallbackFont.GetStringSize(row.Caption.Words, fontSize: 12).X <= 188, $"{row.Caption.Words} is cut"));
                     Read(id);
                     var texts = Descendants<Label>(Choices(scene)).Select(label => label.Text).ToArray();
                     Assert.All(definition.Parameters, setting => Assert.Contains(texts, text => text.StartsWith(setting.Label, StringComparison.Ordinal)));
@@ -602,8 +700,8 @@ public sealed partial class PalettePlacementTests
     private static void OpenSettings(Workshop scene)
     {
         NextKey(scene);
-        if (Descendants<Button>(Choices(scene)).SingleOrDefault(button => button.Text == "Configure") is { } configure)
-            configure.EmitSignal(Button.SignalName.Pressed);
+        if (Descendants<Button>(Choices(scene)).SingleOrDefault(button => button.Text == "Settings") is { } settings)
+            settings.EmitSignal(Button.SignalName.Pressed);
         Assert.NotEmpty(Descendants<VBoxContainer>(Choices(scene)));
     }
 

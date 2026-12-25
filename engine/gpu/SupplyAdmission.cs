@@ -154,13 +154,12 @@ public sealed class SupplyAdmission : ISupplyAdmission
         return reached;
     }
 
-    private SupplyTopologyException Refused(SupplyEdgeRefusal refusal) => new(refusal.Reason, refusal.Reason switch
+    private static SupplyTopologyException Refused(SupplyEdgeRefusal refusal) => new(refusal.Reason, refusal.Reason switch
     {
         SupplyTopologyRefusal.InvalidConnection => "Unsupported resolved supply edge.",
         SupplyTopologyRefusal.DuplicateConnection => "Duplicate resolved supply edge.",
         SupplyTopologyRefusal.InputSupplied => "Consumer already has a supplier.",
-        SupplyTopologyRefusal.NonmonotoneFeedback => SupplyTopologyException.LoopMessage(
-            [.. refusal.Nodes.Select(node => _nodes[_slots[node]].Owner).Distinct().OrderBy(owner => owner.Value)]),
+        SupplyTopologyRefusal.NonmonotoneFeedback => "A supply loop through an inverting node never settles.",
         SupplyTopologyRefusal.DriveStores => "A drive can be paid by at most one energy store.",
         SupplyTopologyRefusal.ConsumerSources => "A storage, standing draw or continuous work requires at most one potential power source.",
         SupplyTopologyRefusal.StoreRouteTarget =>

@@ -21,7 +21,6 @@ public partial class Workshop
     // The per-frame refresh updates the label and the toggle only, never a number the player is setting.
     private readonly System.Collections.Generic.List<(RunControlSite Site, Action<string> Show)> _runControlViews = new(4);
     private readonly System.Collections.Generic.Dictionary<RunControlId, (ulong Epoch, ulong Tick, RunControlValue Value)> _runControlQueued = new(16);
-    private bool _runControlSending;
 
     /// <summary>What a control shows: the owner's committed lane value, unless an accepted change to its row is still queued (until a
     /// later committed tick of the same epoch reports it).</summary>
@@ -110,17 +109,19 @@ public partial class Workshop
     private void AddEnableControl(RunControlSite site)
     {
         var open = _settings!;
+        var number = new SetNumber(open, new(site.Parameter.Key));
         ElectricalEnable? wanted = null;
-        Func<Task> send = async () =>
-        {
-            if (wanted is not { } sent || !StillOf(open) || site.Row is not { } row) return;
-            if (!await ApplyRunControlAsync(new(site.Owner, row.Id, RunControlValue.Of(sent)), site.Parameter.Label) && wanted == sent) _numberRefused = true;
-            if (wanted == sent) wanted = null;
-        };
         var view = SignalButton("", () =>
         {
-            wanted = (wanted ?? RunControlIntent(site).Enable) == ElectricalEnable.Enabled ? ElectricalEnable.Disabled : ElectricalEnable.Enabled;
-            Change(send);
+            var sent = (wanted ?? RunControlIntent(site).Enable) == ElectricalEnable.Enabled ? ElectricalEnable.Disabled : ElectricalEnable.Enabled;
+            wanted = sent;
+            AskNumber(number, async () =>
+            {
+                if (!StillOf(open) || site.Row is not { } row) return true;
+                var taken = await ApplyRunControlAsync(new(site.Owner, row.Id, RunControlValue.Of(sent)), site.Parameter.Label);
+                if (!IsSetAgain(number)) wanted = null;
+                return taken;
+            }, () => wanted = null);
         });
         view.Disabled = site.Row is null;
         open.Box.AddChild(view);
@@ -137,24 +138,23 @@ public partial class Workshop
         _runControlViews.Add((site, text => value.Text = text));
         // The number is the value the control intends: a queued change while it is pending, else the committed value.
         var number = AddNumber(site.Parameter.Key, RunControlIntent(site).Scalar, RangeOf(site.Parameter,
-            site.Row?.Minimum ?? site.Parameter.Minimum, site.Row?.Maximum ?? site.Parameter.Maximum));
+            site.Row?.Minimum ?? site.Parameter.Minimum, site.Row?.Maximum ?? site.Parameter.Maximum), value, NameOf(site.Parameter));
         control.AddChild(number);
         if (site.Row is not { } row) { number.Editable = false; return; }
         open.Numbers.Add(number);
         open.Refreshes.Add(() => number.Refresh(RunControlIntent(site).Scalar));
-        float? waiting = null;
-        Func<Task> send = async () =>
+        var asked = new SetNumber(open, new(site.Parameter.Key));
+        number.Ended += () =>
         {
-            if (waiting is not { } sent) return;
-            waiting = null;
-            if (!StillOf(open)) return;
-            var taken = await SubmitScalarRunControl(site.Owner, row, site.Parameter, sent);
-            // Set again since: that number is sent next.
-            if (waiting is not null || !StillOf(open)) return;
-            _numberRefused |= !taken;
-            number.Answer(sent, RunControlIntent(site).Scalar);
+            var sent = number.Value;
+            AskNumber(asked, async () =>
+            {
+                if (!StillOf(open)) return true;
+                var taken = await SubmitScalarRunControl(site.Owner, row, site.Parameter, sent);
+                if (taken && StillOf(open) && !IsSetAgain(asked)) number.Answer(sent, RunControlIntent(site).Scalar);
+                return taken;
+            }, () => { if (StillOf(open)) number.Answer(sent, RunControlIntent(site).Scalar); });
         };
-        number.Ended += () => { waiting = number.Value; Change(send); };
     }
 
     /// <summary>A scalar control's new number takes the parameter's editor policy (a Clamp parameter clamps into its range), and a value
@@ -181,8 +181,7 @@ public partial class Workshop
     /// <summary>Sends one run control and names its <paramref name="subject"/> in the status line. True when the machine has taken it.</summary>
     private async Task<bool> ApplyRunControlAsync(WorkshopRunControl control, string subject)
     {
-        if (_gpuPending || _runControlSending) { _status.Text = WorkshopRejectionWords.StillWorking; return false; }
-        _runControlSending = true;
+        if (_gpuPending) { _status.Text = WorkshopRejectionWords.StillWorking; return false; }
         var epoch = World.WorkshopRead.Epoch.Value;
         var tick = World.WorkshopRead.Tick.Value;
         var accepted = false;
@@ -199,11 +198,7 @@ public partial class Workshop
             }
         }
         catch (Exception error) { var failure = WorkshopUiFailure.Report(error, Diagnostics); if (!_workshopUiRemoved) _status.Text = failure; }
-        finally
-        {
-            _runControlSending = false;
-            if (!_workshopUiRemoved) RefreshConnectionChoices();
-        }
+        finally { if (!_workshopUiRemoved) RefreshConnectionChoices(); }
         return accepted;
     }
 
@@ -241,7 +236,6 @@ public partial class Workshop
     internal async Task<bool> ApplyDeclaredParametersAsync(GpuBodyId owner, InstanceParameterCollection parameters)
     {
         if (!CanEdit) return false;
-        using var turn = TakeTurn();
         try
         {
             if (World.Construction.Instances.Single(instance => instance.Id == owner) is not WorkshopGenericInstance current || current.Locked)
@@ -266,7 +260,7 @@ public partial class Workshop
             var proposed = previous.WithInstance(_bundle, current with { Parameters = parameters });
             proposed.Validate(_core.Supply, _bundle);
             if (!await SubmitUndoableConstruction(previous, proposed)) return false;
-            _status.Text = "Parameters updated.";
+            _status.Text = "Settings changed.";
             return true;
         }
         catch (Exception error)

@@ -58,6 +58,7 @@ public partial class NumberRow : HBoxContainer
             CustomMinimumSize = new(72, 44), SizeFlagsHorizontal = SizeFlags.ExpandFill, Alignment = HorizontalAlignment.Center,
             VirtualKeyboardEnabled = false
         };
+        Dress();
         (_less, _more) = (Step(" −", -1), Step(" +", 1));
         AddChild(_less);
         AddChild(_field);
@@ -66,9 +67,9 @@ public partial class NumberRow : HBoxContainer
         _field.FocusExited += () => Left?.Invoke();
         _field.GuiInput += input =>
         {
-            // The engine reports a finger as a mouse with this device.
-            if (Editable && input is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: false } lift &&
-                lift.Device == InputEvent.DeviceIdEmulation && new Rect2(Vector2.Zero, _field.Size).HasPoint(lift.Position)) Tapped?.Invoke();
+            if (input is not InputEventMouseButton { ButtonIndex: MouseButton.Left } finger || !IsFinger(finger)) return;
+            _field.AcceptEvent(); // The field would open the keyboard for it.
+            if (Editable && !finger.Pressed && new Rect2(Vector2.Zero, _field.Size).HasPoint(finger.Position)) Tapped?.Invoke();
         };
 
         StepButton Step(string sign, int direction)
@@ -83,13 +84,61 @@ public partial class NumberRow : HBoxContainer
                 Stepped?.Invoke();
             };
             button.LetGo += End;
+            button.ButtonDown += _field.ReleaseFocus;
             return button;
         }
     }
 
-    public static NumberRow Of(string name, float value, NumberRange range)
+    /// <summary>The engine reports a finger as a mouse with this device.</summary>
+    private static bool IsFinger(InputEventMouseButton press) => press.Device == InputEvent.DeviceIdEmulation;
+
+    /// <summary>A field with the keyboard makes the browser type into an element of its own. A phone then opens its keyboard, and the
+    /// canvas never hears that the page is hidden. So a finger does not give the field the keyboard.</summary>
+    public override void _Input(InputEvent @event)
     {
-        var row = new NumberRow { Range = range };
+        if (@event is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true } press)
+            _field.FocusMode = IsFinger(press) ? FocusModeEnum.None : FocusModeEnum.All;
+    }
+
+    /// <summary>The panel's keys type into this number: it shows where, without the keyboard.</summary>
+    public bool TakesKeys
+    {
+        set
+        {
+            _field.CaretForceDisplayed = value;
+            _field.AddThemeStyleboxOverride("normal", value ? _active : _quiet);
+        }
+    }
+
+    /// <summary>What the page writes for the number, and the words that stand for it where the keys cover that.</summary>
+    public (Control Label, string Words) Caption { get; init; }
+    public Rect2 CaptionRect => Caption.Label.GetGlobalRect();
+
+    private readonly StyleBoxFlat _quiet = Ground(new("#c5bca8"), 1), _active = Ground(new("#293954"), 2);
+
+    private static StyleBoxFlat Ground(Color edge, int width)
+    {
+        var ground = Workshop.Style(new("#fff8e9"), edge);
+        ground.SetBorderWidthAll(width);
+        (ground.ContentMarginLeft, ground.ContentMarginRight, ground.ContentMarginTop, ground.ContentMarginBottom) = (6, 6, 4, 4);
+        return ground;
+    }
+
+    private void Dress()
+    {
+        _field.AddThemeColorOverride("font_color", new("#293954"));
+        _field.AddThemeColorOverride("font_selected_color", new("#293954"));
+        _field.AddThemeColorOverride("caret_color", new("#293954"));
+        _field.AddThemeColorOverride("selection_color", new("#cbbd9b"));
+        _field.AddThemeColorOverride("font_uneditable_color", new("#48556a"));
+        _field.AddThemeStyleboxOverride("normal", _quiet);
+        _field.AddThemeStyleboxOverride("read_only", _quiet);
+        _field.AddThemeStyleboxOverride("focus", _active);
+    }
+
+    public static NumberRow Of(string name, float value, NumberRange range, (Control Label, string Words) caption)
+    {
+        var row = new NumberRow { Range = range, Caption = caption };
         row._field.Name = name;
         row._less.SetMeta("action_label", name + " −");
         row._more.SetMeta("action_label", name + " +");
@@ -200,24 +249,6 @@ public partial class NumberRow : HBoxContainer
 
 public partial class Workshop
 {
-    /// <summary>Changes that wait for the one on its way, so quick taps on a slow phone become one change.</summary>
-    private readonly List<Func<Task>> _changes = new(4);
-    private Task _sentChanges = Task.CompletedTask;
-    private bool _sendsChanges;
-    /// <summary>The last change, save, load or playback command, and whether it was carried out.</summary>
-    private Task<bool> _command = Task.FromResult(true);
-    /// <summary>One change from its start to the last word about it. What waits goes on only then, so that an Undo finds the change in its
-    /// list and no older word covers a newer one.</summary>
-    private sealed class ChangeTurn : IDisposable
-    {
-        private readonly TaskCompletionSource _over = new();
-        public Task Over => _over.Task;
-        public void Dispose() => _over.TrySetResult();
-    }
-    private ChangeTurn? _turn;
-    private bool TurnTaken => _turn is { Over.IsCompleted: false };
-    private ChangeTurn TakeTurn() => _turn = new();
-
     /// <summary>A number was refused since the player's last press.</summary>
     private bool _numberRefused;
     private NumberPad _numberPad = null!;
@@ -231,82 +262,31 @@ public partial class Workshop
     /// answer.</summary>
     private bool InBuild => CanEdit || _changing;
 
-    private NumberRow AddNumber(string name, float value, NumberRange range)
+    private NumberRow AddNumber(string name, float value, NumberRange range, Control label, string words)
     {
-        var row = NumberRow.Of(name, value, range);
-        row.Unreadable += () => { _numberRefused = true; if (!_workshopUiRemoved) _status.Text = WorkshopRejectionWords.OutsideRange; };
+        var row = NumberRow.Of(name, value, range, (label, words));
+        row.Unreadable += () => { _numberRefused = true; SayOutsideRange(); };
         row.Tapped += () => _numberPad.Open(row);
         row.Left += () => { if (_pressing) _leaving = row; else row.End(); };
         return row;
     }
 
-    private void Change(Func<Task> send)
+    /// <summary>Says it now, and again when what is under way has written its own words.</summary>
+    private void SayOutsideRange()
     {
         if (_workshopUiRemoved) return;
-        if (!_changes.Contains(send)) _changes.Add(send);
-        if (!_sendsChanges) _sentChanges = SendChanges();
+        _status.Text = WorkshopRejectionWords.OutsideRange;
+        if (!_line.IsEmpty) Join(new(nameof(SayOutsideRange), () => { _status.Text = WorkshopRejectionWords.OutsideRange; return Task.FromResult(true); }));
     }
 
-    private async Task SendChanges()
-    {
-        _sendsChanges = true;
-        while (_changes.Count > 0 && !_workshopUiRemoved)
-        {
-            try
-            {
-                while (!_command.IsCompleted || TurnTaken) await (_command.IsCompleted ? _turn!.Over : _command);
-                var send = _changes[0];
-                _changes.RemoveAt(0);
-                await send();
-            }
-            catch (Exception error) { HandlerFailed(nameof(SendChanges), error); }
-        }
-        _sendsChanges = false;
-    }
-
+    /// <summary>Ends every number that is being held, typed or dragged, which puts it in the line.</summary>
     private void EndNumbers()
     {
         _numberPad.Close();
         _layerDepth.End();
         EndSettings();
+        if (_sliding) AskPrecision();
     }
-
-    /// <summary>What everything that uses the machine does first: it ends what is being held or typed and waits until no change is on the
-    /// way. False when a change was refused or cancelled, so that nothing goes on with another machine than the player has just seen.</summary>
-    internal async Task<bool> NumbersSettled()
-    {
-        EndNumbers();
-        while (!_sentChanges.IsCompleted || !_command.IsCompleted || TurnTaken)
-        {
-            if (!_sentChanges.IsCompleted) await _sentChanges;
-            else if (_command.IsCompleted) await _turn!.Over;
-            else if (!await _command) return false;
-        }
-        return !_numberRefused && !_workshopUiRemoved;
-    }
-
-    /// <summary>Settles the numbers and says whether the machine can be changed then. A press that has waited in vain is told why.</summary>
-    private async Task<bool> ReadyToBuild()
-    {
-        var settled = NumbersSettled();
-        var waited = !settled.IsCompleted;
-        if (!await settled) return false;
-        if (!CanEdit && waited) ShowBuildActionRefusal("Return to building first.");
-        return CanEdit;
-    }
-
-    private void ShowBuildActionRefusal(string message)
-    {
-        if (World.WorkshopPhase != WorkshopSimulationPhase.Faulted) _status.Text = message;
-    }
-
-    /// <summary>Does <paramref name="work"/>, which changes the machine or prepares it, once the numbers are settled.</summary>
-    private async void AfterNumbers(Action work)
-    {
-        try { await AfterNumbersAsync(work); }
-        catch (Exception error) { HandlerFailed(nameof(AfterNumbers), error); }
-    }
-    private async Task AfterNumbersAsync(Action work) { if (await ReadyToBuild()) work(); }
 
     /// <summary>A press, a lift or a key, before any control hears of it. A press elsewhere ends the typing only after the lift, because
     /// the change may rebuild a list and take the button away from under the finger.</summary>

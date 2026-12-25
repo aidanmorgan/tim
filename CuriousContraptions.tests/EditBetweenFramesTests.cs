@@ -37,7 +37,7 @@ public sealed partial class PalettePlacementTests
         try
         {
             var before = scene.World.Construction;
-            await AnswerBetweenFrames(transport, () => Perform(scene, edit));
+            await AnswerBetweenFrames(scene, transport,() => Perform(scene, edit));
             var edited = scene.World.Construction;
             Assert.NotEqual((before.Instances, before.Connections, before.Atmosphere, before.Puzzle.Id),
                 (edited.Instances, edited.Connections, edited.Atmosphere, edited.Puzzle.Id));
@@ -62,7 +62,7 @@ public sealed partial class PalettePlacementTests
         var scene = await LiveBench(transport);
         try
         {
-            await AnswerBetweenFrames(transport, () => Perform(scene, PlayerEdit.Raise));
+            await AnswerBetweenFrames(scene, transport,() => Perform(scene, PlayerEdit.Raise));
             WorkerMessage(transport, 5);
             transport.ReverseBrowserClock(1);
             godot.Engine.Iteration();
@@ -96,7 +96,7 @@ public sealed partial class PalettePlacementTests
             Assert.Equal(.1f, hint.Modulate.A);
 
             var shown = new List<float>();
-            await HoldNativeEditorAcknowledgement(transport, () => ObserveEditorCompletion(() => Perform(scene, PlayerEdit.Raise)), () =>
+            await HoldNativeEditorAcknowledgement(transport, () => ObserveEditorCompletion(scene, () => Perform(scene, PlayerEdit.Raise)), () =>
             {
                 ulong pulse = 0;
                 foreach (var opacity in HintFade)
@@ -124,9 +124,9 @@ public sealed partial class PalettePlacementTests
         try
         {
             var movable = new PartId("weight");
-            await scene.PlaceAsync(movable, new(new(-2f, 3f, 0f), Quaternion.Identity, null, PlacementRefusal.None));
+            await scene.Ask(_ => scene.PlaceAsync(movable, new(new(-2f, 3f, 0f), Quaternion.Identity, null, PlacementRefusal.None)));
             Assert.Empty(Select(scene, scene.World.Parts.Single(part => part.PartId == new PartId("wall"))));
-            await HoldNativeEditorAcknowledgement(transport, () => ObserveEditorCompletion(() => Perform(scene, PlayerEdit.Raise)), () =>
+            await HoldNativeEditorAcknowledgement(transport, () => ObserveEditorCompletion(scene, () => Perform(scene, PlayerEdit.Raise)), () =>
             {
                 WorkerMessage(transport, 40);
                 godot.Engine.Iteration();
@@ -334,10 +334,10 @@ public sealed partial class PalettePlacementTests
         try
         {
             scene.CancelTool();
-            await scene.PlaceAsync(new("battery"), At(new(-4f, 3f, 0f)));
-            await scene.PlaceAsync(new("cannon"), At(new(4f, 3f, 0f)));
-            await SettleEditor(() => ObserveEditorCompletion(() => Action(scene, "Save")));
-            await scene.PlaceAsync(wall, At(new(0f, 3f, 0f)));
+            await scene.Ask(_ => scene.PlaceAsync(new("battery"), At(new(-4f, 3f, 0f))));
+            await scene.Ask(_ => scene.PlaceAsync(new("cannon"), At(new(4f, 3f, 0f))));
+            await SettleEditor(() => ObserveEditorCompletion(scene, () => Action(scene, "Save")));
+            await scene.Ask(_ => scene.PlaceAsync(wall, At(new(0f, 3f, 0f))));
             Assert.Equal(3, scene.World.Parts.Count);
             Assert.Empty(Select(scene, scene.World.Parts.Single(part => part.PartId == wall)));
             scene.SetProcess(true);
@@ -353,8 +353,8 @@ public sealed partial class PalettePlacementTests
     }
 
     /// <summary>Holds the worker's answer until a display frame is due, then lets the edit finish before that frame is drawn.</summary>
-    private static Task AnswerBetweenFrames(WorkshopActivationAnimationTests.NativeClient transport, Action edit) =>
-        HoldNativeEditorAcknowledgement(transport, () => ObserveEditorCompletion(edit), () => WorkerMessage(transport, 40));
+    private static Task AnswerBetweenFrames(Workshop scene, WorkshopActivationAnimationTests.NativeClient transport, Action edit) =>
+        HoldNativeEditorAcknowledgement(transport, () => ObserveEditorCompletion(scene, edit), () => WorkerMessage(transport, 40));
 
     private static void WorkerMessage(WorkshopActivationAnimationTests.NativeClient transport, long afterMilliseconds) =>
         transport.AdvanceBrowserClockTo(new(transport.NativeNow().Value + afterMilliseconds * NanosecondsPerMillisecond));

@@ -700,7 +700,7 @@ public sealed class WorkshopIntegrationStartupTests(NativeSceneFixture godot)
             {
                 var placement = RuntimeTestServices.Placement.Compose(scene.World.Registry.Definitions, scene.World.Construction.Instances,
                     new(id, default, false), at, Quaternion.Identity);
-                await scene.PlaceAsync(id, placement);
+                await scene.Ask(_ => scene.PlaceAsync(id, placement));
             }
             await Place(new("cannon"), new(0, 3, 0));
             await Place(new("battery"), new(-4, 3, 0));
@@ -709,13 +709,13 @@ public sealed class WorkshopIntegrationStartupTests(NativeSceneFixture godot)
             await scene.ChangeConnectionAsync(new(battery.Id, new PortId("Supply"), cannon.Id, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical), true);
             var parameters = cannon.Parameters.ToDictionary();
             parameters[new("capacity")] = 60f;
-            await scene.ApplyDeclaredParametersAsync(cannon.Id, new(parameters));
+            await scene.Ask(_ => scene.ApplyDeclaredParametersAsync(cannon.Id, new(parameters)));
             var before = scene.World.Construction;
             var installed = harness.Simulation.Scene;
             var read = harness.Committed;
             var consumer = harness.Presentation;
             parameters[new("capacity")] = float.NaN;
-            await scene.ApplyDeclaredParametersAsync(cannon.Id, new(parameters));
+            await scene.Ask(_ => scene.ApplyDeclaredParametersAsync(cannon.Id, new(parameters)));
             Assert.True(HasLabel(scene, "This number is outside the range shown."));
             Assert.Equal(before.Revision, scene.World.Construction.Revision);
             Assert.Equal(before.Instances, scene.World.Construction.Instances);
@@ -758,7 +758,7 @@ public sealed class WorkshopIntegrationStartupTests(NativeSceneFixture godot)
             {
                 var placement = RuntimeTestServices.Placement.Compose(scene.World.Registry.Definitions, scene.World.Construction.Instances,
                     new(new("ball"), default, false), at, Quaternion.Identity);
-                await scene.PlaceAsync(new("ball"), placement);
+                await scene.Ask(_ => scene.PlaceAsync(new("ball"), placement));
             }
             await Place(new(0, 3, 0));
             var before = scene.World.Construction;
@@ -1037,7 +1037,7 @@ public sealed class WorkshopIntegrationStartupTests(NativeSceneFixture godot)
             await scene.UndoAsync();
             Assert.Empty(scene.World.Construction.Connections); // Refusal must not insert an Undo entry.
             await scene.ChangeConnectionAsync(request, true);
-            await scene.ApplyDeclaredParametersAsync(weight.Id, new([new(new("mass"), 8f)]));
+            await scene.Ask(_ => scene.ApplyDeclaredParametersAsync(weight.Id, new([new(new("mass"), 8f)])));
             Assert.Equal(connected.RopeLength, Assert.Single(scene.World.Construction.Connections).RopeLength);
             await scene.ChangeConnectionAsync(connected, false);
             await scene.ChangeConnectionAsync(request, true);
@@ -1224,7 +1224,7 @@ public sealed class WorkshopIntegrationStartupTests(NativeSceneFixture godot)
             {
                 var composed = RuntimeTestServices.Placement.Compose(scene.World.Registry.Definitions, scene.World.Construction.Instances,
                     new(part, default, false), at, Quaternion.Identity);
-                await scene.PlaceAsync(part, composed);
+                await scene.Ask(_ => scene.PlaceAsync(part, composed));
             }
             await Place(new PartId("powered_gate"), new(0, 3, 0));
             await Place(new PartId("battery"), new(3, 3, 0));
@@ -1232,7 +1232,7 @@ public sealed class WorkshopIntegrationStartupTests(NativeSceneFixture godot)
             Assert.Equal(2, instances.Count);
             var source = Assert.IsType<WorkshopGenericInstance>(instances[1]);
             var changed = source.Parameters.ToDictionary(); changed[new("enabled")] = 0;
-            await scene.ApplyDeclaredParametersAsync(source.Id, new(changed));
+            await scene.Ask(_ => scene.ApplyDeclaredParametersAsync(source.Id, new(changed)));
             Assert.Equal(0, Assert.IsType<WorkshopGenericInstance>(scene.World.Construction.Instances[1]).Parameters[new("enabled")]);
             await scene.UndoAsync();
             Assert.Equal(1, Assert.IsType<WorkshopGenericInstance>(scene.World.Construction.Instances[1]).Parameters[new("enabled")]);
@@ -1244,24 +1244,24 @@ public sealed class WorkshopIntegrationStartupTests(NativeSceneFixture godot)
             await scene.UndoAsync();
             Assert.Single(scene.World.Construction.Connections);
             var before = scene.World.Construction;
-            await scene.PlaceAsync(new PartId("ball"), new(new(8, 2, 0), Quaternion.Identity, null, PlacementRefusal.OutsideBench));
+            await scene.Ask(_ => scene.PlaceAsync(new PartId("ball"), new(new(8, 2, 0), Quaternion.Identity, null, PlacementRefusal.OutsideBench)));
             Assert.Equal(before.Revision, scene.World.Construction.Revision);
             Assert.Equal(before.Instances.Count, scene.World.Construction.Instances.Count);
             scene.CancelTool();
-            Assert.True(HasLabel(scene, "Choose a part, or click a placed part to adjust it."));
+            Assert.True(HasLabel(scene, "Choose a part, or a placed part to adjust it."));
             await scene.UndoAsync();
             Assert.Empty(scene.World.Construction.Connections);
             await Place(new PartId("clock"), new(-3, 3, 0));
             var clock = Assert.IsType<WorkshopGenericInstance>(scene.World.Construction.Instances[2]);
             Assert.Equal(new GpuBodyId(3), clock.Id);
-            await scene.ApplyDeclaredParametersAsync(clock.Id, new([new(new("interval_seconds"), -1)]));
+            await scene.Ask(_ => scene.ApplyDeclaredParametersAsync(clock.Id, new([new(new("interval_seconds"), -1)])));
             Assert.Equal(.1f, Assert.IsType<WorkshopGenericInstance>(scene.World.Construction.Instances[2]).Parameters[new("interval_seconds")]);
-            await scene.ApplyDeclaredParametersAsync(clock.Id, new([new(new("interval_seconds"), 13)]));
+            await scene.Ask(_ => scene.ApplyDeclaredParametersAsync(clock.Id, new([new(new("interval_seconds"), 13)])));
             Assert.Equal(12f, Assert.IsType<WorkshopGenericInstance>(scene.World.Construction.Instances[2]).Parameters[new("interval_seconds")]);
             var valid = scene.World.Construction;
-            await scene.ApplyDeclaredParametersAsync(clock.Id, new([new(new("interval_seconds"), float.NaN)]));
+            await scene.Ask(_ => scene.ApplyDeclaredParametersAsync(clock.Id, new([new(new("interval_seconds"), float.NaN)])));
             await scene.ChangeConnectionAsync(link with { Target = new(999) }, true);
-            Assert.True(HasLabel(scene, "That is not a connection between two declared sockets."));
+            Assert.True(HasLabel(scene, "That cannot be connected."));
             Assert.Equal(valid.Revision, scene.World.Construction.Revision);
             Assert.Equal(valid.Instances, scene.World.Construction.Instances);
             Assert.Empty(scene.World.Construction.Connections);

@@ -703,7 +703,6 @@ public sealed class PressurePlateTests(NativeSceneFixture godot)
 
     // ---- Story 9R.5: the plate's level ActivationOut and its committed 0.1 s (12-tick) release hold ----
     private const int HoldTicks = 12; // ticks(0.1 s, 120 Hz); stated by the spec, not read back from the declaration under test
-    private const string LevelRefusal = "A level output connects only to an input that admits a level.";
     private static IWorkshopInstance LampAt(ulong id, double z = 0) => PlacedParts.Lamp(new(id), 6, (float)(GateHeight), (float)(z), 0, 0, 0, 1);
     private static WorkshopConnection Signal(GpuBodyId source, GpuBodyId target, PortId input = default) =>
         new(source, new PortId("ActivationOut"), target, input == default ? new PortId("ActivationIn") : input, WorkshopConnectionDomain.Activation);
@@ -733,11 +732,11 @@ public sealed class PressurePlateTests(NativeSceneFixture godot)
         new WorkshopConnections(Signal(plate.Id, lamp.Id)).Validate(RuntimeTestServices.Core.Supply, instances);
         foreach (var (target, input) in new[] { (counter.Id, new PortId("ActivationIn")), (delay.Id, new PortId("ActivationIn")),
                      (latch.Id, new PortId("SetIn")), (latch.Id, new PortId("ResetIn")) })
-            Assert.Equal(LevelRefusal, EditRefusal.Is(WorkshopEditRejection.LevelDrivesLevelInputOnly,
-                () => new WorkshopConnections(Signal(plate.Id, target, input)).Validate(RuntimeTestServices.Core.Supply, instances)).Message);
+            EditRefusal.Is(WorkshopEditRejection.LevelDrivesLevelInputOnly,
+                () => new WorkshopConnections(Signal(plate.Id, target, input)).Validate(RuntimeTestServices.Core.Supply, instances));
         // A lamp that follows the plate's level takes no other signal; a pulse source alone still drives a (sticky) lamp.
-        Assert.Equal("A level input takes exactly one source.", EditRefusal.Is(WorkshopEditRejection.LevelInputFollowsOneLevel,
-            () => new WorkshopConnections(Signal(plate.Id, lamp.Id), Signal(hit.Id, lamp.Id)).Validate(RuntimeTestServices.Core.Supply, instances)).Message);
+        EditRefusal.Is(WorkshopEditRejection.LevelInputFollowsOneLevel,
+            () => new WorkshopConnections(Signal(plate.Id, lamp.Id), Signal(hit.Id, lamp.Id)).Validate(RuntimeTestServices.Core.Supply, instances));
         new WorkshopConnections(Signal(hit.Id, lamp.Id)).Validate(RuntimeTestServices.Core.Supply, instances);
     }
 

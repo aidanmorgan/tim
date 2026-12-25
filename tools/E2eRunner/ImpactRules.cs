@@ -56,6 +56,8 @@ internal sealed class ImpactRules
         ["ui/Workshop.cs"] = WorkshopArea.AllInteraction,
         ["ui/SwipeList.cs"] = WorkshopArea.AllInteraction,
         ["ui/WorkshopNumbers.cs"] = WorkshopArea.AllInteraction,
+        ["ui/WaitingLine.cs"] = WorkshopArea.AllInteraction,
+        ["ui/WorkshopPresses.cs"] = WorkshopArea.AllInteraction,
         ["ui/StepButton.cs"] = WorkshopArea.Configuration,
         ["ui/NumberPad.cs"] = WorkshopArea.Configuration,
         ["ui/WorkshopSettings.cs"] = WorkshopArea.Configuration,

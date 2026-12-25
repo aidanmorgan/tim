@@ -52,16 +52,4 @@ public sealed class SupplyTopologyException : ArgumentException
 {
     public SupplyTopologyRefusal Reason { get; }
     public SupplyTopologyException(SupplyTopologyRefusal reason, string message) : base(message) => Reason = reason;
-
-    /// <summary>How many part ids a feedback refusal names before it counts the remainder.</summary>
-    private const int LoopPartsNamed = 4;
-
-    /// <summary>The words for a loop that cannot settle, naming its parts in identity order.</summary>
-    public static string LoopMessage(IReadOnlyList<GpuBodyId> parts)
-    {
-        ArgumentNullException.ThrowIfNull(parts);
-        var named = string.Join(", ", parts.Take(LoopPartsNamed).Select(owner => owner.Value));
-        var rest = parts.Count > LoopPartsNamed ? $" and {parts.Count - LoopPartsNamed} more." : ".";
-        return $"Break the wire loop through parts {named}{rest} This gate's output cannot feed its own inputs.";
-    }
 }

@@ -50,6 +50,8 @@
         <Compile Include="ui/StepButton.cs" />
         <Compile Include="ui/NumberPad.cs" />
         <Compile Include="ui/WorkshopNumbers.cs" />
+        <Compile Include="ui/WaitingLine.cs" />
+        <Compile Include="ui/WorkshopPresses.cs" />
         <Compile Include="ui/WorkshopSettings.cs" />
         <Compile Include="ui/WorkshopUiFailure.cs" />
         <Compile Include="ui/WorkshopRejectionWords.cs" />

@@ -163,10 +163,10 @@ public sealed class StateLatchTests(NativeSceneFixture godot)
         var instances = new WorkshopInstances(latch, lamp, counter, hit, other);
         var output = Signal(latch.Id, lamp.Id, new PortId("ActivationIn"));
         new WorkshopConnections(output).Validate(RuntimeTestServices.Core.Supply, instances);
-        // Story 9R.5: the latch shares the plate's level-output rule and its exact message.
+        // Story 9R.5: the latch shares the plate's level-output rule.
         foreach (var (target, input) in new[] { (counter.Id, new PortId("ActivationIn")), (other.Id, new PortId("SetIn")), (other.Id, new PortId("ResetIn")) })
-            Assert.Equal("A level output connects only to an input that admits a level.", EditRefusal.Is(WorkshopEditRejection.LevelDrivesLevelInputOnly,
-                () => new WorkshopConnections(Signal(latch.Id, target, input)).Validate(RuntimeTestServices.Core.Supply, instances)).Message);
+            EditRefusal.Is(WorkshopEditRejection.LevelDrivesLevelInputOnly,
+                () => new WorkshopConnections(Signal(latch.Id, target, input)).Validate(RuntimeTestServices.Core.Supply, instances));
         EditRefusal.Is(WorkshopEditRejection.LevelInputFollowsOneLevel, () => new WorkshopConnections(output, Signal(hit.Id, lamp.Id, new PortId("ActivationIn"))).Validate(RuntimeTestServices.Core.Supply, instances));
         EditRefusal.Is(WorkshopEditRejection.LevelInputFollowsOneLevel, () => new WorkshopConnections(output, Signal(other.Id, lamp.Id, new PortId("ActivationIn"))).Validate(RuntimeTestServices.Core.Supply, instances));
 

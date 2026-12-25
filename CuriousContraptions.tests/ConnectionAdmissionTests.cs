@@ -11,6 +11,27 @@ namespace CuriousContraptions.Tests;
 /// <summary>What fits, and why not: one typed answer for a changed machine.</summary>
 public sealed class ConnectionAdmissionTests
 {
+    /// <summary>Every cause of a refused connection has words, and none of them is a word of the code. failure: the player reads "level
+    /// input" or "socket", which stand nowhere on the page.</summary>
+    [Fact]
+    public void EveryRefusedConnectionIsExplainedInPlainWords()
+    {
+        WorkshopEditRejection[] others =
+        [
+            WorkshopEditRejection.None, WorkshopEditRejection.FixedPart, WorkshopEditRejection.NotConfigurable, WorkshopEditRejection.OutOfRange,
+            WorkshopEditRejection.IdentityExhausted, WorkshopEditRejection.SaveSettingsMismatch, WorkshopEditRejection.InventoryExceeded,
+            WorkshopEditRejection.InventoryUnsupported, WorkshopEditRejection.PuzzleSettings, WorkshopEditRejection.UnsupportedPart,
+            WorkshopEditRejection.InitialOverlap, WorkshopEditRejection.LogicInputsExceeded
+        ];
+        string[] codeWords = ["port", "input", "output", "level", "pulse", "consumer", "socket", "node", "click"];
+        Assert.All(Enum.GetValues<WorkshopEditRejection>().Except(others), cause =>
+        {
+            var words = ConnectionCauses.Text(cause);
+            Assert.EndsWith(".", words);
+            Assert.DoesNotContain(codeWords, word => words.Contains(word, StringComparison.OrdinalIgnoreCase));
+        });
+    }
+
     private const string LevelProbe = "level_probe";
     private const string StoreProbe = "store_probe";
     private const string TwinGuide = "twin_guide";

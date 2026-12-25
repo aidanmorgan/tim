@@ -3,6 +3,7 @@ using CuriousContraptions.Abstractions;
 using CuriousContraptions.Gpu;
 using System;
 using System.Linq;
+using System.Threading.Tasks;
 
 namespace CuriousContraptions;
 
@@ -60,14 +61,14 @@ public partial class Workshop
         AddRotationRow(advanced, "Turn", Vector3.Up);
         AddRotationRow(advanced, "Tilt", Vector3.Back);
         var quick = new HBoxContainer();
-        quick.AddChild(Button("↶ Tilt", () => AfterNumbers(() => Rotate(new(0, 0, 5)))));
-        quick.AddChild(Button("Tilt ↷", () => AfterNumbers(() => Rotate(new(0, 0, -5)))));
-        quick.AddChild(Button("Turn 90°", () => AfterNumbers(() => Rotate(new(0, -90, 0)))));
+        quick.AddChild(Button("↶ Tilt", () => AskToBuild(() => Rotate(new(0, 0, 5)))));
+        quick.AddChild(Button("Tilt ↷", () => AskToBuild(() => Rotate(new(0, 0, -5)))));
+        quick.AddChild(Button("Turn 90°", () => AskToBuild(() => Rotate(new(0, -90, 0)))));
         advanced.AddChild(quick);
         var height = new HBoxContainer();
         height.AddChild(Text("Height", 14));
-        height.AddChild(Button("↑", () => AfterNumbers(() => LiftStep(.5f))));
-        height.AddChild(Button("↓", () => AfterNumbers(() => LiftStep(-.5f))));
+        height.AddChild(Button("↑", () => AskToBuild(() => LiftStep(.5f))));
+        height.AddChild(Button("↓", () => AskToBuild(() => LiftStep(-.5f))));
         advanced.AddChild(height);
         var modes = new HBoxContainer();
         modes.AddChild(Button("Front view", () => SetBuildView(true)));
@@ -76,14 +77,14 @@ public partial class Workshop
         _layers = new OptionButton { Name = "LayerPicker", CustomMinimumSize = new(190, 36) };
         _layers.ItemSelected += index => SetLayer(_layers.GetItemMetadata((int)index).AsSingle());
         advanced.AddChild(_layers);
-        var row = new HBoxContainer();
-        row.AddChild(Text("Depth", 14));
-        _layerDepth = AddNumber("LayerDepth", 0, new(-4, 4, .1f));
+        var (row, depth) = (new HBoxContainer(), Text("Depth", 14));
+        row.AddChild(depth);
+        _layerDepth = AddNumber("LayerDepth", 0, new(-4, 4, .1f), depth, "Depth (m)");
         _layerDepth.Stepped += TakeLayerDepth;
         _layerDepth.Ended += TakeLayerDepth;
         row.AddChild(_layerDepth);
         advanced.AddChild(row);
-        _moveToLayer = Button("Move selected here", () => AfterNumbers(MoveSelectedToLayer));
+        _moveToLayer = Button("Move selected here", () => AskToBuild(MoveSelectedToLayer));
         advanced.AddChild(_moveToLayer);
 
         var contextual = new VBoxContainer();
@@ -114,7 +115,7 @@ public partial class Workshop
         {
             if (input is not InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true }) return;
             var (screen, atOnce) = (GetViewport().GetMousePosition(), true);
-            AfterNumbers(() => { if (atOnce) BeginLift(screen); else _status.Text = WorkshopRejectionWords.StillWorking; });
+            AskToBuild(() => { if (atOnce) BeginLift(screen); else _status.Text = WorkshopRejectionWords.StillWorking; });
             atOnce = false;
         };
         advanced.AddChild(lift);
@@ -143,8 +144,8 @@ public partial class Workshop
         label.CustomMinimumSize = new(55, 0);
 
         row.AddChild(label);
-        var decrease = Button(title + " −", () => AfterNumbers(() => Rotate(axis * -5)));
-        var increase = Button(title + " +", () => AfterNumbers(() => Rotate(axis * 5)));
+        var decrease = Button(title + " −", () => AskToBuild(() => Rotate(axis * -5)));
+        var increase = Button(title + " +", () => AskToBuild(() => Rotate(axis * 5)));
         decrease.TooltipText = "";
         increase.TooltipText = "";
         row.AddChild(decrease);
@@ -215,16 +216,16 @@ public partial class Workshop
         }
     }
 
-    private void MoveSelectedToLayer()
+    private async Task<bool> MoveSelectedToLayer()
     {
-        if (!CanEdit) return;
+        if (!CanEdit) return true;
         if (_selected is not { Locked: false } part)
-        { _status.Text = "Select a movable part, choose a layer, then move it here."; return; }
+        { _status.Text = "Select a movable part, choose a layer, then move it here."; return true; }
         CancelPosePreview();
-        CommitSelectedPosition(part, new(part.Position.X, part.Position.Y, (float)_depth.Value));
-
+        var moved = CommitSelectedPosition(part, new(part.Position.X, part.Position.Y, (float)_depth.Value));
         RefreshLayers();
         RefreshLayerAppearance();
+        return await moved;
     }
 
     private void RefreshLayerAppearance()
@@ -311,7 +312,7 @@ public partial class Workshop
         ClearPreview();
         Select(null);
         RefreshLayerAppearance();
-        if (_status != null && CanEdit) _status.Text = "Choose a part, or click a placed part to adjust it.";
+        if (_status != null && CanEdit) _status.Text = "Choose a part, or a placed part to adjust it.";
     }
 
     public override void _Process(double delta) => ProcessFrame(FrameDelta(delta));
@@ -389,18 +390,18 @@ public partial class Workshop
         RefreshLayerAppearance();
     }
 
-    private void LiftStep(float amount)
+    private Task<bool> LiftStep(float amount)
     {
         var target = _preview ?? _selected;
-        if (target is not { Locked: false }) { _status.Text = "Select a movable part first."; return; }
+        if (target is not { Locked: false }) { _status.Text = "Select a movable part first."; return Task.FromResult(true); }
         if (_preview is null) CancelPosePreview();
         // A preview steps its placement plane, which it may not have reached yet while the pointer is over the menu.
         var height = _preview != null ? (float)_placementHeight.Value : target.Position.Y;
         var position = new Vector3(target.Position.X, Mathf.Clamp(height + amount, 0, 9), target.Position.Z);
         _placementHeight = new(position.Y);
-        if (_preview != null) target.Position = position;
-        else CommitSelectedPosition(target, position);
-        
+        if (_preview is null) return CommitSelectedPosition(target, position);
+        target.Position = position;
+        return Task.FromResult(true);
     }
 
     private void BeginLift(Vector2 screen)

@@ -22,13 +22,38 @@ public partial class Workshop
         public List<NumberRow> Numbers { get; } = new(4);
         /// <summary>Each shows again what the machine has now.</summary>
         public List<Action> Refreshes { get; } = new(4);
-        /// <summary>The settings that the player has finished and that are not on their way yet.</summary>
-        public Dictionary<ParameterId, float> Waiting { get; } = new(4);
         /// <summary>What each setting does with the value that was sent and the one that the part has then.</summary>
         public Dictionary<ParameterId, Action<float, float>> Answers { get; } = new(4);
     }
 
     private SettingsPanel? _settings;
+
+    /// <summary>What a button of the selected part does: it opens the settings, starts a connection at a socket, or takes one away.</summary>
+    private readonly record struct PartButton(PartId Kind, GpuBodyId Part, PortId? Socket, WorkshopConnection? Connection);
+
+    private Dictionary<PartButton, WorkshopButton> _partButtons = new(8), _oldPartButtons = new(8);
+
+    /// <summary>Shows the button as the last one of the list. One that does the same already stays, so a finger on it keeps its tap when
+    /// an answer comes.</summary>
+    private WorkshopButton ShowPartButton(PartButton use, Func<WorkshopButton> make)
+    {
+        if (!_oldPartButtons.Remove(use, out var button)) _connectionChoices.AddChild(button = make());
+        _connectionChoices.MoveChild(button, -1);
+        _partButtons.Add(use, button);
+        return button;
+    }
+
+    private void ClosePanel() { DropSettings(); _runControlViews.Clear(); }
+
+    /// <summary>Takes away everything but the open panel and the buttons of the selected part.</summary>
+    private void RemoveOtherChoices()
+    {
+        foreach (var child in _connectionChoices.GetChildren())
+        {
+            if (child == _settings?.Box || child is WorkshopButton button && _partButtons.ContainsValue(button)) continue;
+            _connectionChoices.RemoveChild(child); child.QueueFree();
+        }
+    }
 
     private SettingsPanel OpenPanel(WorkshopGenericInstance part, ulong? run)
     {
@@ -72,17 +97,15 @@ public partial class Workshop
         if (World.WorkshopPhase is WorkshopSimulationPhase.Running or WorkshopSimulationPhase.Paused &&
             DeclaredPhysics.RunControls(_bundle, instance.PartId) is { Count: > 0 } runControls)
         { AddRunControls(part, instance, runControls); return; }
-        var configure = SignalButton("Configure", () => AfterNumbers(() => OpenSettings(part)));
-        configure.Disabled = !InBuild;
-        _connectionChoices.AddChild(configure);
+        ShowPartButton(new(instance.PartId, instance.Id, null, null),
+            () => SignalButton("Settings", () => AskToBuild(() => OpenSettings(instance.Id)))).Disabled = !InBuild;
     }
 
-    private void OpenSettings(MachinePart part)
+    private void OpenSettings(GpuBodyId id)
     {
-        if (_selected != part) { _status.Text = WorkshopRejectionWords.ChangedMeanwhile; return; }
+        if (_selected is not { } part || part.AuthoredId != id) { _status.Text = WorkshopRejectionWords.ChangedMeanwhile; return; }
         if (World.Construction.Instances.Single(instance => instance.Id == part.AuthoredId) is not WorkshopGenericInstance instance) return;
         var open = OpenPanel(instance, null);
-        Func<Task> send = () => SendSettings(open);
         foreach (var descriptor in part.Definition.Parameters)
         {
             var key = new ParameterId(descriptor.Key);
@@ -91,7 +114,7 @@ public partial class Workshop
             else AddNumberSetting(setting, open, descriptor, key, Set);
             open.Box.AddChild(setting);
 
-            void Set(float value) { open.Waiting[key] = value; Change(send); }
+            void Set(float value) => AskNumber(new(open, key), () => SendSettingAsync(open, key, value), () => ShowAnswer(open, key, value));
         }
         RefreshConnectionChoices();
     }
@@ -106,14 +129,15 @@ public partial class Workshop
         setting.AddChild(options);
         options.ItemSelected += index => set(index);
         open.Answers[key] = (_, now) => { if (GodotObject.IsInstanceValid(options)) options.Select((int)now); };
-        open.Refreshes.Add(() => { if (!open.Waiting.ContainsKey(key) && PartOf(open) is { } now) options.Select((int)now.Parameters[key]); });
+        open.Refreshes.Add(() => { if (!IsSetAgain(new(open, key)) && PartOf(open) is { } now) options.Select((int)now.Parameters[key]); });
     }
 
     private void AddNumberSetting(VBoxContainer setting, SettingsPanel open, ParameterDescriptor descriptor, ParameterId key, Action<float> set)
     {
-        var number = AddNumber(descriptor.Key, open.Part.Parameters[key], RangeOf(descriptor, descriptor.Minimum, descriptor.Maximum));
+        var label = Text($"{descriptor.Label} ({Limit(descriptor.Minimum)} to {Limit(descriptor.Maximum)}{Units(descriptor)})", 14);
+        var number = AddNumber(descriptor.Key, open.Part.Parameters[key], RangeOf(descriptor, descriptor.Minimum, descriptor.Maximum), label, NameOf(descriptor));
         number.Editable = !open.Part.Locked;
-        setting.AddChild(Text($"{descriptor.Label} ({Limit(descriptor.Minimum)} to {Limit(descriptor.Maximum)}{Units(descriptor)})", 14));
+        setting.AddChild(label);
         setting.AddChild(number);
         open.Numbers.Add(number);
         number.Ended += () => set(number.Value);
@@ -129,22 +153,22 @@ public partial class Workshop
 
     private static string Units(ParameterDescriptor descriptor) => ParameterUnits(descriptor.Unit) is { Length: > 0 } units ? " " + units : "";
 
-    /// <summary>Sends everything that waits as one change of the part.</summary>
-    private async Task SendSettings(SettingsPanel open)
+    private static string NameOf(ParameterDescriptor descriptor) =>
+        ParameterUnits(descriptor.Unit) is { Length: > 0 } units ? $"{descriptor.Label} ({units})" : descriptor.Label;
+
+    /// <summary>Changes one setting of the part as it is when its turn comes. The panel may be closed by then; the number still counts while
+    /// the part is there.</summary>
+    private async Task<bool> SendSettingAsync(SettingsPanel open, ParameterId key, float value)
     {
-        var sent = open.Waiting.ToArray();
-        open.Waiting.Clear();
-        if (sent.Length == 0 || !StillOf(open) || PartOf(open) is not { } part) return;
-        var values = part.Parameters.ToDictionary();
-        foreach (var (key, value) in sent) values[key] = value;
-        if (!CanEdit) _status.Text = WorkshopRejectionWords.StillWorking;
-        var taken = await ApplyDeclaredParametersAsync(part.Id, new(values));
-        foreach (var (key, value) in sent)
-        {
-            // Set again since: that number is sent next.
-            if (open.Waiting.ContainsKey(key)) continue;
-            _numberRefused |= !taken;
-            if (PartOf(open) is { } now) open.Answers[key](value, now.Parameters[key]);
-        }
+        if (_inRun) ShowBuildActionRefusal(ReturnToBuilding);
+        if (!StillOf(open) || PartOf(open) is not { } part) return true;
+        if (!await ApplyDeclaredParametersAsync(part.Id, new(new Dictionary<ParameterId, float>(part.Parameters.ToDictionary()) { [key] = value }))) return false;
+        if (!IsSetAgain(new(open, key))) ShowAnswer(open, key, value);
+        return true;
+    }
+
+    private void ShowAnswer(SettingsPanel open, ParameterId key, float sent)
+    {
+        if (PartOf(open) is { } now) open.Answers[key](sent, now.Parameters[key]);
     }
 }

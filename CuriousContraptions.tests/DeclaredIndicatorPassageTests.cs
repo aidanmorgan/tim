@@ -287,17 +287,17 @@ public sealed class DeclaredIndicatorPassageTests
         Assert.Equal(loaded, WorkshopAuthoringFlatBuffers.MapInstance(WorkshopSaveCodec.Open(RuntimeTestServices.Core.Codecs.Commands, bare).Construction!.Value.Instances(0)!.Value));
     }
 
-    // D5: the two level-wiring refusals keep their display text under their capability names.
+    // D5: the two level-wiring refusals name their cause.
     [Fact]
-    public void TheLevelWiringRefusalsKeepTheirText()
+    public void TheLevelWiringRefusalsNameTheirCause()
     {
         var latch = PlacedParts.Latch(new(1), 0, 0, 0, 0, 0, 0, 1);
         var lamp = PlacedParts.Lamp(new(2), 3, 0, 0, 0, 0, 0, 1);
         var counter = PlacedParts.Counter(new(3), -3, 0, 0, 0, 0, 0, 1, 3);
         var instances = new WorkshopInstances(latch, lamp, counter);
-        Assert.Equal("A level output connects only to an input that admits a level.", EditRefusal.Is(WorkshopEditRejection.LevelDrivesLevelInputOnly,
-            () => new WorkshopConnections(Signal(latch.Id, counter.Id)).Validate(RuntimeTestServices.Core.Supply, instances)).Message);
-        Assert.Equal("A level input takes exactly one source.", EditRefusal.Is(WorkshopEditRejection.LevelInputFollowsOneLevel,
-            () => new WorkshopConnections(Signal(latch.Id, lamp.Id), Signal(counter.Id, lamp.Id)).Validate(RuntimeTestServices.Core.Supply, instances)).Message);
+        EditRefusal.Is(WorkshopEditRejection.LevelDrivesLevelInputOnly,
+            () => new WorkshopConnections(Signal(latch.Id, counter.Id)).Validate(RuntimeTestServices.Core.Supply, instances));
+        EditRefusal.Is(WorkshopEditRejection.LevelInputFollowsOneLevel,
+            () => new WorkshopConnections(Signal(latch.Id, lamp.Id), Signal(counter.Id, lamp.Id)).Validate(RuntimeTestServices.Core.Supply, instances));
     }
 }

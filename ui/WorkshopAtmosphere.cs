@@ -29,30 +29,28 @@ public partial class Workshop
         choices.Select(choices.GetItemIndex((int)World.Construction.Atmosphere));
     }
 
-    private async void ApplyAtmosphere(AtmospherePreset selected)
-    {
-        try { await ApplyAtmosphereAsync(selected); }
-        catch (Exception error) { HandlerFailed(nameof(ApplyAtmosphere), error); }
-    }
+    private void ApplyAtmosphere(AtmospherePreset selected) => ApplyAtmosphereAsync(selected);
 
-    internal async Task ApplyAtmosphereAsync(AtmospherePreset selected)
+    internal Task<bool> ApplyAtmosphereAsync(AtmospherePreset selected) => AskToBuild(() => SetAtmosphereAsync(selected), RefreshAtmosphere);
+
+    private async Task<bool> SetAtmosphereAsync(AtmospherePreset selected)
     {
-        if (!await ReadyToBuild()) { if (!_workshopUiRemoved) RefreshAtmosphere(); return; }
-        using var turn = TakeTurn();
         try
         {
             _ = AtmosphereBoundary.For(selected);
-            if (selected == World.Construction.Atmosphere) return;
+            if (selected == World.Construction.Atmosphere) return true;
             var previous = World.Construction;
             var proposed = previous with { Atmosphere = selected };
             proposed.Validate(_core.Supply, _bundle);
-            if (!await SubmitUndoableConstruction(previous, proposed)) return;
+            if (!await SubmitUndoableConstruction(previous, proposed)) return false;
             if (!_workshopUiRemoved) _status.Text = "Atmosphere updated.";
+            return true;
         }
         catch (Exception error)
         {
             var failure = WorkshopUiFailure.Report(error, Diagnostics);
             if (!_workshopUiRemoved) _status.Text = failure;
+            return false;
         }
         finally { if (!_workshopUiRemoved) RefreshAtmosphere(); }
     }

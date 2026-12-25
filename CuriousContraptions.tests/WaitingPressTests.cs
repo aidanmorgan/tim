@@ -43,9 +43,9 @@ public sealed partial class PalettePlacementTests
         Assert.Empty(turns.Escaped);
     }
     private static void Ended(Task work) => Assert.Equal(TaskStatus.RanToCompletion, work.Status);
-    private static void PlaceAt(Workshop scene, PartId part, Vector3 at) => Ended(scene.PlaceAsync(part,
+    private static void PlaceAt(Workshop scene, PartId part, Vector3 at) => Ended(scene.Ask(_ => scene.PlaceAsync(part,
         RuntimeTestServices.Placement.Compose(scene.World.Registry.Definitions, scene.World.Construction.Instances, new(part, default, false),
-            at, Quaternion.Identity)));
+            at, Quaternion.Identity))));
 
     private void Await(Awaited awaited, BenchPress press)
     {
@@ -71,8 +71,8 @@ public sealed partial class PalettePlacementTests
                 case Awaited.RefusedEdit:
                     client.HoldNextCompletion = true;
                     if (awaited == Awaited.RefusedEdit) client.Answer = PlacementAnswer.Rejected;
-                    edit = scene.ApplyDeclaredParametersAsync(battery, new(new Dictionary<ParameterId, float>(start.Parameters.ToDictionary())
-                        { [new("capacity")] = 900f }));
+                    edit = scene.Ask(_ => scene.ApplyDeclaredParametersAsync(battery, new(new Dictionary<ParameterId, float>(start.Parameters.ToDictionary())
+                        { [new("capacity")] = 900f })));
                     client.Answer = PlacementAnswer.Applied;
                     break;
                 case Awaited.Save:
@@ -140,7 +140,7 @@ public sealed partial class PalettePlacementTests
                     case BenchPress.MoveToLayer: Action(scene, "Move selected here"); break;
                     case BenchPress.Connect: Of("Connect").EmitSignal(Button.SignalName.Pressed); break;
                     case BenchPress.Disconnect: Of("Disconnect").EmitSignal(Button.SignalName.Pressed); break;
-                    case BenchPress.Configure: Of("Configure").EmitSignal(Button.SignalName.Pressed); break;
+                    case BenchPress.Configure: Of("Settings").EmitSignal(Button.SignalName.Pressed); break;
                     case BenchPress.Lesson:
                         var lesson = PuzzleCatalogue.Presentation(new("first_principles")).Title;
                         var picker = LevelPicker(scene);
@@ -183,7 +183,7 @@ public sealed partial class PalettePlacementTests
         }
         finally { Release(scene); }
 
-        Button Of(string start) => Descendants<Button>(Choices(scene)).First(button => (button.Text + button.TooltipText).StartsWith(start, StringComparison.Ordinal));
+        Button Of(string start) => Descendants<Button>(Choices(scene)).First(button => button.Text.StartsWith(start, StringComparison.Ordinal));
         Vector2 OnBench(Vector3 at) => Assert.Single(Descendants<Camera3D>(scene)).UnprojectPosition(at);
     }
 
@@ -205,6 +205,54 @@ public sealed partial class PalettePlacementTests
         }
         finally { Release(scene); }
     });
+
+    /// <summary>A press on the bench that waited behind a Run places nothing, and the page says why. failure: the player taps, no part
+    /// comes and nothing tells what to do.</summary>
+    [Fact]
+    public void ABenchPressBehindARunSaysWhyNothingIsPlaced() => InTurn(() =>
+    {
+        var (scene, client) = BenchScene(new("wall"), PlacementAnswer.Applied);
+        try
+        {
+            client.HoldNextCompletion = true;
+            Assert.Empty(ClickBench(scene));
+            RunButton(scene).EmitSignal(Button.SignalName.Pressed);
+            Assert.Empty(ClickBench(scene));
+            client.HoldNextCompletion = true;
+            client.Complete();
+            client.Complete();
+            Assert.Equal((WorkshopSimulationPhase.Running, "Return to building first."), (scene.World.WorkshopPhase, Status(scene)));
+            Assert.Single(scene.World.Construction.Instances);
+        }
+        finally { Release(scene); }
+    });
+
+    /// <summary>A finger that is on a part's connection button while an answer comes keeps its tap, with the settings closed or open.
+    /// failure: the button is built anew under the finger and the tap does nothing.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AFingerOnAConnectionButtonKeepsItsTapWhenAnAnswerComes(bool settingsOpen) => InTurn(() =>
+        InWindow(new(1440, 900), new("battery"), (scene, client) =>
+        {
+            Assert.Empty(ClickBench(scene));
+            if (settingsOpen) OpenSettings(scene);
+            Frame(scene);
+            var battery = Assert.IsType<WorkshopGenericInstance>(Assert.Single(scene.World.Construction.Instances));
+            var finger = Middle(Assert.Single(Descendants<Button>(Choices(scene)),
+                button => button.HasMeta("socket") && button.GetMeta("socket").AsString() == "Supply"));
+            client.HoldNextCompletion = true;
+            var edit = scene.Ask(_ => scene.ApplyDeclaredParametersAsync(battery.Id, new(new Dictionary<ParameterId, float>(battery.Parameters.ToDictionary())
+                { [new("capacity")] = 900f })));
+            Touch(finger, true);
+            Frame(scene);
+            client.Complete();
+            Ended(edit);
+            Frame(scene);
+            Touch(finger, false);
+            Frame(scene);
+            Assert.Equal("Choose a part that takes power.", Status(scene));
+        }));
 
     /// <summary>An Undo pressed while a part is being placed takes that part back. failure: it takes back the change before it, or
     /// nothing.</summary>

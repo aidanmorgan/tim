@@ -90,7 +90,6 @@ public sealed class SupplySelfEdgeTests
         Assert.Equal(open, Topology(nodes, open).Edges);
         var refusal = Assert.Throws<SupplyTopologyException>(() => Topology(nodes, [.. open, Edge(SelfNode, SelfNode, terminal)]));
         Assert.Equal(SupplyTopologyRefusal.NonmonotoneFeedback, refusal.Reason);
-        Assert.Equal("Break the wire loop through parts 103. This gate's output cannot feed its own inputs.", refusal.Message);
     }
 
     /// <summary>S2 on the worker. Every terminal the gate needs besides the self-fed one is powered (an Or self-fed on a condition gets

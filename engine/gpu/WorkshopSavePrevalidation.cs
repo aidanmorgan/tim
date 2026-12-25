@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using CuriousContraptions.Abstractions;
 using CuriousContraptions.Wire;
 
@@ -115,7 +116,19 @@ internal static class WorkshopSavePrevalidation
         for (var i = 0; i < r.ParametersLength; i++)
             if (r.Parameters(i) is { } parameter) Finite(r.Id, parameter.Key, parameter.Value);
         try { _ = WorkshopAuthoringFlatBuffers.DecodeParameters(r, part); }
-        catch (WireFaultException error) { throw Refuse(WorkshopSaveRejection.OutOfRange, error.Message); }
+        catch (WireFaultException) { throw Refuse(WorkshopSaveRejection.OutOfRange, WhatDoesNotFit(part, r)); }
+    }
+
+    /// <summary>The setting that is refused, by the names and the limits that its part shows.</summary>
+    private static string WhatDoesNotFit(PartId part, InstanceRecord r)
+    {
+        var shown = DeclaredPhysics.Of(part).Metadata;
+        foreach (var setting in shown.Parameters)
+            for (var i = 0; i < r.ParametersLength; i++)
+                if (r.Parameters(i) is { } stored && stored.Key == setting.Key && (stored.Value < setting.Minimum || stored.Value > setting.Maximum))
+                    return string.Create(CultureInfo.InvariantCulture,
+                        $"\"{setting.Label}\" of the part \"{shown.DisplayName}\" must be from {setting.Minimum} to {setting.Maximum}.");
+        return $"the settings of the part \"{shown.DisplayName}\" are not those that it has in this game.";
     }
 
     // ---------- connections and the puzzle ----------

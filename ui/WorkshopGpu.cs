@@ -36,15 +36,8 @@ public partial class Workshop
         _run.Disabled = _reset.Disabled = stopped;
         foreach (var button in _playbackControls) button.Disabled = stopped;
     }
-    private async void Playback(WorkshopCommandKind kind)
-    {
-        try { await PlaybackAsync(kind); }
-        catch (Exception error) { HandlerFailed(nameof(Playback), error); }
-    }
-    private async Task PlaybackAsync(WorkshopCommandKind kind)
-    {
-        if (await NumbersSettled() && !_gpuPending && CanResetAuthority) await (_command = SendPlayback(kind));
-    }
+    private void Playback(WorkshopCommandKind kind) =>
+        Ask(_ => !_gpuPending && CanResetAuthority ? SendPlayback(kind) : Task.FromResult(true));
     /// <summary>True when the machine took it.</summary>
     private async Task<bool> SendPlayback(WorkshopCommandKind kind)
     {
@@ -94,10 +87,10 @@ public partial class Workshop
         _status.Text = words;
     }
 
-    /// <summary>The caller has taken the turn (<see cref="TakeTurn"/>), so its own work after the answer comes before what waits.</summary>
-    private Task<bool> SubmitConstruction(WorkshopConstruction construction) => !TurnTaken
+    /// <summary>Only what has its turn in the line (<see cref="Ask"/>) submits, so its own work after the answer comes before what waits.</summary>
+    private Task<bool> SubmitConstruction(WorkshopConstruction construction) => _line.UnderWay is null
         ? throw new InvalidOperationException("A change was submitted without its turn.")
-        : CanEdit ? _command = SubmitConstructionAsync(construction) : Task.FromResult(false);
+        : CanEdit ? SubmitConstructionAsync(construction) : Task.FromResult(false);
 
     private async Task<bool> SubmitConstructionAsync(WorkshopConstruction construction)
     {
@@ -150,21 +143,23 @@ public partial class Workshop
         return true;
     }
 
-    private void CommitSelectedPosition(MachinePart part, Vector3 position)
+    private Task<bool> CommitSelectedPosition(MachinePart part, Vector3 position)
     {
         var start = part.Position;
-        if (position == start) return;
+        if (position == start) return Task.FromResult(true);
         part.Position = position;
-        CommitSelected(() => part.Position = start);
+        return CommitSelectedAsync(() => part.Position = start);
     }
 
-    private async void CommitSelected(Action restorePreview, bool dock = false)
+    /// <summary>Commits what the pointer has done with the selected part. A drag begins only when nothing waits; when something was asked
+    /// since, the part goes back.</summary>
+    private void CommitSelected(Action restorePreview, bool dock = false)
     {
-        try { await CommitSelectedAsync(restorePreview, dock); }
-        catch (Exception error) { HandlerFailed(nameof(CommitSelected), error); }
+        if (_line.IsEmpty) Join(new(nameof(CommitSelected), () => CommitSelectedAsync(restorePreview, dock)));
+        else restorePreview();
     }
 
-    private async Task CommitSelectedAsync(Action restorePreview, bool dock)
+    private async Task<bool> CommitSelectedAsync(Action restorePreview, bool dock = false)
     {
         try
         {
@@ -172,7 +167,7 @@ public partial class Workshop
             WorkshopConstruction proposed;
             try
             {
-                if (!CanEdit || _selected is not { } part) return;
+                if (!CanEdit || _selected is not { } part) return true;
                 if (part.Locked)
                     throw new WorkshopEditRejectedException(WorkshopEditRejection.FixedPart, "Fixed puzzle instances cannot be edited.");
                 var snap = dock ? MoveSnap(part) : null;
@@ -181,13 +176,13 @@ public partial class Workshop
             }
             finally { restorePreview(); }
 
-            using var turn = TakeTurn();
-            await SubmitUndoableConstruction(previous, proposed);
+            return proposed == previous || await SubmitUndoableConstruction(previous, proposed);
         }
         catch (Exception error)
         {
             var failure = WorkshopUiFailure.Report(error, Diagnostics);
             if (!_workshopUiRemoved) _status.Text = failure;
+            return false;
         }
     }
 }

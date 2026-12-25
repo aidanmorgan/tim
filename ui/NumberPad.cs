@@ -4,15 +4,21 @@ using System.Linq;
 
 namespace CuriousContraptions;
 
-/// <summary>The keys for a finger that types a number. The number itself shows what is typed, so the panel never covers it. The first key
-/// replaces the number; Done, a press elsewhere and a closed panel end the typing.</summary>
+/// <summary>The keys for a finger that types a number. The number itself shows what is typed, so the panel never covers it; where it has to
+/// cover the number's name, it says the name itself. The first key replaces the number; Done, a press elsewhere and a closed panel end the
+/// typing.</summary>
 public partial class NumberPad : PanelContainer
 {
-    public const float KeySize = 48;
+    // The least size of a key for a finger. With larger keys or a wider edge the panel finds no place beside a number in the middle of
+    // the smallest phone's page (267 × 473 units).
+    private const float KeySize = 44, Edge = 6;
     private const float Gap = 8;
     private const int Longest = 12;
 
     private readonly WorkshopButton _minus, _point;
+    private readonly Label _name = new()
+        { ClipText = true, TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis, HorizontalAlignment = HorizontalAlignment.Center };
+    private Vector2 _plain, _named;
     private NumberRow? _row;
     private bool _fresh;
 
@@ -20,10 +26,13 @@ public partial class NumberPad : PanelContainer
     {
         (Name, Visible) = ("NumberPad", false);
         var style = Workshop.Style(new("#fff8e9"), new("#c5bca8"));
-        style.ContentMarginLeft = style.ContentMarginRight = style.ContentMarginTop = style.ContentMarginBottom = 8;
+        style.ContentMarginLeft = style.ContentMarginRight = style.ContentMarginTop = style.ContentMarginBottom = Edge;
         AddThemeStyleboxOverride("panel", style);
         var rows = new VBoxContainer();
         AddChild(rows);
+        _name.AddThemeFontSizeOverride("font_size", 12);
+        _name.AddThemeColorOverride("font_color", new("#25344b"));
+        rows.AddChild(_name);
         Row(Digit(7), Digit(8), Digit(9), Key("Delete", text => text.Length > 0 ? text[..^1] : text));
         _minus = Key("−", text => text.StartsWith('-') ? text[1..] : "-" + text);
         Row(Digit(4), Digit(5), Digit(6), _minus);
@@ -54,6 +63,8 @@ public partial class NumberPad : PanelContainer
         var key = Workshop.Dressed(new WorkshopButton(), label, press);
         (key.Text, key.Icon, key.CustomMinimumSize, key.FocusMode) = (label, null, new(KeySize, KeySize), FocusModeEnum.None);
         key.AddThemeFontSizeOverride("font_size", label.Length > 1 ? 12 : 18);
+        // The words must not make a key larger than that.
+        foreach (var state in new[] { "normal", "hover", "pressed" }) ((StyleBoxFlat)key.GetThemeStylebox(state)).SetContentMarginAll(2);
         return key;
     }
 
@@ -61,8 +72,12 @@ public partial class NumberPad : PanelContainer
     {
         if (row == _row) return;
         Close();
-        (_row, _fresh, Visible) = (row, true, true);
-        (_minus.Disabled, _point.Disabled) = (row.Range.Minimum >= 0, row.Range.WholeOnly);
+        (_row, _fresh, Visible, row.TakesKeys) = (row, true, true, true);
+        (_minus.Visible, _point.Visible, _name.Text) = (row.Range.Minimum < 0, !row.Range.WholeOnly, row.Caption.Words);
+        _name.Visible = true;
+        _named = GetCombinedMinimumSize();
+        _name.Visible = false;
+        _plain = GetCombinedMinimumSize();
         Follow();
     }
 
@@ -71,7 +86,9 @@ public partial class NumberPad : PanelContainer
     {
         if (_row is not { } row) return;
         (_row, Visible) = (null, false);
-        if (IsInstanceValid(row)) row.End();
+        if (!IsInstanceValid(row)) return;
+        row.TakesKeys = false;
+        row.End();
     }
 
     /// <summary>The number that is being typed.</summary>
@@ -91,22 +108,28 @@ public partial class NumberPad : PanelContainer
     {
         if (_row is not { } row) return;
         if (!IsInstanceValid(row) || !row.IsVisibleInTree() || !row.Editable) { Close(); return; }
-        Size = GetCombinedMinimumSize();
         var scale = GetCanvasLayerNode()?.Transform.Scale ?? Vector2.One;
-        Position = Place(Size, row.NumberRect, GetViewport().GetVisibleRect().Size / scale);
+        (Position, _name.Visible) = Place(_plain, _named, row.NumberRect, row.CaptionRect, GetViewport().GetVisibleRect().Size / scale);
+        Size = _name.Visible ? _named : _plain;
     }
 
-    /// <summary>Below the number, else above it, else beside it: the first place inside the page that leaves the number free.</summary>
-    internal static Vector2 Place(Vector2 size, Rect2 number, Vector2 page)
+    /// <summary>Where the panel leaves the number and its name free, or else the number alone; then the panel says the name.</summary>
+    internal static (Vector2 At, bool SaysName) Place(Vector2 plain, Vector2 named, Rect2 number, Rect2 name, Vector2 page) =>
+        Beside(plain, number.Merge(name), page) is { } clear ? (clear, false)
+            : (Beside(named, number, page) ?? Inside(number.GetCenter() - named / 2, named, page), true);
+
+    /// <summary>Below, else above, else beside: the first place inside the page that leaves <paramref name="shown"/> free.</summary>
+    private static Vector2? Beside(Vector2 size, Rect2 shown, Vector2 page)
     {
-        var centred = number.GetCenter() - size / 2;
-        Vector2[] places =
+        var centred = shown.GetCenter() - size / 2;
+        foreach (var place in (ReadOnlySpan<Vector2>)
         [
-            new(centred.X, number.End.Y + Gap), new(centred.X, number.Position.Y - Gap - size.Y),
-            new(number.End.X + Gap, centred.Y), new(number.Position.X - Gap - size.X, centred.Y)
-        ];
-        var inside = places.Select(place => place.Clamp(Vector2.Zero, (page - size).Max(Vector2.Zero))).ToArray();
-        var free = Array.FindIndex(inside, place => !new Rect2(place, size).Intersects(number));
-        return inside[Math.Max(free, 0)];
+            new(centred.X, shown.End.Y + Gap), new(centred.X, shown.Position.Y - Gap - size.Y),
+            new(shown.End.X + Gap, centred.Y), new(shown.Position.X - Gap - size.X, centred.Y)
+        ])
+            if (Inside(place, size, page) is var at && !new Rect2(at, size).Intersects(shown)) return at;
+        return null;
     }
+
+    private static Vector2 Inside(Vector2 place, Vector2 size, Vector2 page) => place.Clamp(Vector2.Zero, (page - size).Max(Vector2.Zero));
 }

@@ -23,8 +23,8 @@ public sealed class FanElementDeclaration : IHingeElement, IEnergyStoreElement, 
         [new("supply", "Runs on", ParameterUnit.None, ParameterKind.Choice, 0, 2, 0, ["Its own power", "Electrical", "Shaft"]),
          new("powered", "Switch", ParameterUnit.None, ParameterKind.Choice, 0, 1, 1, ["Off", "On"]),
          new("force", "Force", ParameterUnit.Newton, ParameterKind.Real, 0, 40, 9, []),
-         new("reach", "Reach", ParameterUnit.Metre, ParameterKind.Real, float.Epsilon, 12, 5, []),
-         new("width", "Width", ParameterUnit.Metre, ParameterKind.Real, float.Epsilon, 4, .85f, [])]);
+         new("reach", "Reach", ParameterUnit.Metre, ParameterKind.Real, .1f, 12, 5, []),
+         new("width", "Width", ParameterUnit.Metre, ParameterKind.Real, .1f, 4, .85f, [])]);
     public ElementFootprint Footprint => new(2, 1, 0, 1);
     public SimulationDomain SupportedDomains => SimulationDomain.Mechanical | SimulationDomain.Electrical | SimulationDomain.Signal;
     public KinematicMode KinematicMode => KinematicMode.Static;

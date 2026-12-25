@@ -95,41 +95,41 @@ public sealed class ConnectionAdmission
         foreach (var link in connections)
         {
             if (machine.Refusal(link, allowed) is { } refusal)
-                throw new WorkshopEditRejectedException(refusal, ConnectionCauses.Text(refusal, link.Domain));
+                throw new WorkshopEditRejectedException(refusal, ConnectionCauses.Text(refusal.Cause));
             machine.Add(link);
         }
     }
 }
 
-/// <summary>Every cause a connection is refused for, in the order it is asked, with interim words. The place decides which of a part's
-/// sockets came nearest to fitting; the words go when the player's own words arrive (PLAY-CONNECT-3).</summary>
+/// <summary>Every cause a connection is refused for, in the order it is asked, with the words for the player. The place decides which of a
+/// part's sockets came nearest to fitting. The words name no part until PLAY-CONNECT-3.</summary>
 internal static class ConnectionCauses
 {
     private static readonly ImmutableArray<(WorkshopEditRejection Cause, string Text)> Ordered =
     [
-        (WorkshopEditRejection.MalformedConnection, "That is not a connection between two declared sockets."),
-        (WorkshopEditRejection.ConnectionsNotAllowed, "This puzzle has no connections to make."),
-        (WorkshopEditRejection.PartHasNoSocket, "That part has no socket."),
-        (WorkshopEditRejection.SocketKindDiffers, "These sockets are of different kinds."),
-        (WorkshopEditRejection.SocketDirectionSame, "Both of these sockets give, or both take."),
-        (WorkshopEditRejection.InactivePort, "Connection names a port inactive in the selected configuration."),
+        (WorkshopEditRejection.MalformedConnection, "That cannot be connected."),
+        (WorkshopEditRejection.ConnectionsNotAllowed, "This puzzle is solved without connections."),
+        (WorkshopEditRejection.PartHasNoSocket, "This part has nothing to connect."),
+        (WorkshopEditRejection.SocketKindDiffers, "This part takes something else."),
+        (WorkshopEditRejection.SocketDirectionSame, "Both of these give, or both take. One has to do the other."),
+        (WorkshopEditRejection.InactivePort, "This part is not set to use that. Look in its settings."),
         (WorkshopEditRejection.SamePart, "A rope or a belt joins two different parts."),
-        (WorkshopEditRejection.LevelDrivesLevelInputOnly, "A level output connects only to an input that admits a level."),
-        (WorkshopEditRejection.PulseIntoLevelInput, "This input takes a level only."),
-        (WorkshopEditRejection.AlreadyConnected, "These sockets are connected already."),
-        (WorkshopEditRejection.PowerInputSupplied, "Consumer already has a supplier."),
-        (WorkshopEditRejection.DriveInputTaken, "This turning input is driven already."),
-        (WorkshopEditRejection.DriveOutputTaken, "This turning output already drives a part."),
-        (WorkshopEditRejection.RopeEndTaken, "This tie holds no further rope."),
-        (WorkshopEditRejection.LevelInputFollowsOneLevel, "A level input takes exactly one source."),
-        (WorkshopEditRejection.LevelIntoPulsedInput, "This input already receives pulses, so it cannot follow a level."),
-        (WorkshopEditRejection.RopeTooShort, "Rope length must be between 0.05 and 200 metres."),
-        (WorkshopEditRejection.RopeTooLong, "Rope length must be between 0.05 and 200 metres."),
+        (WorkshopEditRejection.LevelDrivesLevelInputOnly, "This needs a short signal. That one stays on."),
+        (WorkshopEditRejection.PulseIntoLevelInput, "This needs a signal that stays on."),
+        (WorkshopEditRejection.AlreadyConnected, "These are already connected."),
+        (WorkshopEditRejection.PowerInputSupplied, "This part already gets power."),
+        (WorkshopEditRejection.DriveInputTaken, "Something already turns this part."),
+        (WorkshopEditRejection.DriveOutputTaken, "This part already turns another."),
+        (WorkshopEditRejection.RopeEndTaken, "A rope is already tied here."),
+        (WorkshopEditRejection.LevelInputFollowsOneLevel, "This already follows a signal that stays on."),
+        (WorkshopEditRejection.LevelIntoPulsedInput, "This already gets short signals. One that stays on needs it alone."),
+        (WorkshopEditRejection.RopeTooShort, "These are too close for a rope."),
+        (WorkshopEditRejection.RopeTooLong, "These are too far apart for a rope."),
         (WorkshopEditRejection.RopeClosesRing, "A rope needs two ends."),
-        (WorkshopEditRejection.RopeMeetsBodyTwice, "A rope can meet a body only once."),
-        (WorkshopEditRejection.NonmonotoneFeedback, "A signal loop needs a delay in it."),
-        (WorkshopEditRejection.SecondPowerSource, "A second power source would reach a part that one source pays."),
-        (WorkshopEditRejection.StoreRouteTarget, "An energy store cannot feed a part further down this wire."),
+        (WorkshopEditRejection.RopeMeetsBodyTwice, "A rope can meet a part only once."),
+        (WorkshopEditRejection.NonmonotoneFeedback, "This would never settle."),
+        (WorkshopEditRejection.SecondPowerSource, "This would bring a second power source to a part that takes only one."),
+        (WorkshopEditRejection.StoreRouteTarget, "A part further along this wire cannot run on stored power."),
     ];
 
     public static int Place(WorkshopEditRejection cause)
@@ -138,7 +138,5 @@ internal static class ConnectionCauses
         throw new ArgumentOutOfRangeException(nameof(cause), cause, "Not a cause of a refused connection.");
     }
 
-    public static string Text(ConnectionRefusal refusal, WorkshopConnectionDomain domain) =>
-        (refusal.Cause, domain) == (WorkshopEditRejection.NonmonotoneFeedback, WorkshopConnectionDomain.Electrical)
-            ? SupplyTopologyException.LoopMessage(refusal.Parts) : Ordered[Place(refusal.Cause)].Text;
+    public static string Text(WorkshopEditRejection cause) => Ordered[Place(cause)].Text;
 }

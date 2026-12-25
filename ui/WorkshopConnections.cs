@@ -23,16 +23,16 @@ public partial class Workshop
         var button = Button(label, action); button.Text = label; button.Icon = null;
         button.AddThemeFontSizeOverride("font_size", 12); return button;
     }
-    private static WorkshopButton SocketButton(WorkshopPort port, Action action, string prefix = "")
+    /// <summary>A button for one socket: the words of what it does, beside the socket's picture where it has one.</summary>
+    private static WorkshopButton SocketButton(WorkshopPort port, Action action, string words)
     {
-        var presentation = port.Presentation;
-        var button = SignalButton(presentation.GlyphPath is null ? prefix + presentation.Label : "", action);
-        button.TooltipText = presentation.Label;
-        button.AccessibilityName = presentation.Label;
-        if (presentation.GlyphPath is { } glyph)
+        var button = SignalButton(words, action);
+        // Long words take a second line and leave the panel as wide as it is.
+        button.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        if (port.Presentation.GlyphPath is { } glyph)
         {
             button.Icon = WorkshopIcons.Element(glyph);
-            button.IconAlignment = HorizontalAlignment.Center;
+            button.IconAlignment = HorizontalAlignment.Left;
             button.AddThemeConstantOverride("icon_max_width", 28);
         }
         // The socket's package-local id: several sockets of one part may share a role (D8), the id tells them apart.
@@ -42,31 +42,27 @@ public partial class Workshop
     private void ClearConnectionChoices()
     {
         if (_connectionChoices is null) return;
-        DropSettings();
-        _runControlViews.Clear();
-        RemoveChoicesBut(null);
-    }
-    private void RemoveChoicesBut(Node? kept)
-    {
-        foreach (var child in _connectionChoices.GetChildren())
-        {
-            if (child == kept) continue;
-            _connectionChoices.RemoveChild(child); child.QueueFree();
-        }
+        ClosePanel(); _partButtons.Clear(); RemoveOtherChoices();
     }
     private void RefreshConnectionChoices()
     {
-        var stays = SettingsStay();
-        if (!stays) ClearConnectionChoices();
-        if (_connectionChoices is null || _selected is not { } part) return;
-        if (stays)
+        if (_connectionChoices is null) return;
+        if (_selected is not { } part) { ClearConnectionChoices(); return; }
+        if (!SettingsStay()) ClosePanel();
+        RemoveOtherChoices();
+        (_oldPartButtons, _partButtons) = (_partButtons, _oldPartButtons);
+        if (_settings is { } open)
         {
-            // Only the rows stay: a changed setting can give the part other sockets.
-            RemoveChoicesBut(_settings!.Box);
-            foreach (var refresh in _settings.Refreshes) refresh();
+            foreach (var refresh in open.Refreshes) refresh();
             RefreshRunControlObservation();
         }
         else AddConfigurationChoices(part);
+        AddConnectionChoices(part);
+        foreach (var gone in _oldPartButtons.Values) { _connectionChoices.RemoveChild(gone); gone.QueueFree(); }
+        _oldPartButtons.Clear();
+    }
+    private void AddConnectionChoices(MachinePart part)
+    {
         if (!InBuild)
         {
             if (World.WorkshopPhase is WorkshopSimulationPhase.Running or WorkshopSimulationPhase.Paused)
@@ -88,20 +84,19 @@ public partial class Workshop
             if (!port.IsAvailable((WorkshopGenericInstance)World.Construction.Instances.Single(p => p.Id == part.AuthoredId))) continue;
             if (!WorkshopPortDirections.StartsConnection(port.Direction)) continue;
             var owner = part.AuthoredId;
-            var button = SocketButton(port, () => AfterNumbers(() =>
+            ShowPartButton(new(part.PartId, owner, port.Id, null), () => SocketButton(port, () => AskToBuild(() =>
             {
-                if (_selected != part) { _status.Text = WorkshopRejectionWords.ChangedMeanwhile; return; }
+                if (_selected?.AuthoredId != owner) { _status.Text = WorkshopRejectionWords.ChangedMeanwhile; return; }
                 EndGizmo(false); _tool = null; ClearPreview(); _dragging = _lifting = false;
                 _linkSource = (owner, port); ClearConnectionChoices();
                 _status.Text = ConnectionPrompt(port.Domain);
-            }), "Connect ");
-            _connectionChoices.AddChild(button);
+            }), "Connect " + port.Presentation.Label));
         }
         foreach (var link in World.Construction.Connections)
         {
             if (link.Source != part.AuthoredId && link.Target != part.AuthoredId) continue;
-            var button = SignalButton(DisconnectLabel(link.Domain), () => ChangeConnection(link, false));
-            button.Icon = null; _connectionChoices.AddChild(button);
+            ShowPartButton(new(part.PartId, part.AuthoredId, null, link),
+                () => SignalButton(DisconnectLabel(link.Domain), () => ChangeConnection(link, false)));
         }
     }
     private void ChooseConnectionTarget(MachinePart? target)
@@ -116,55 +111,49 @@ public partial class Workshop
             if (!port.IsAvailable((WorkshopGenericInstance)World.Construction.Instances.Single(p => p.Id == target.AuthoredId))) continue;
             if (!WorkshopPortDirections.EndsConnection(port.Direction) || port.Domain != source.Port.Domain) continue;
             var link = new WorkshopConnection(source.Owner, source.Port.Id, target.AuthoredId, port.Id, port.Domain);
-            var button = SocketButton(port, () => ChangeConnection(link, true), source.Port.Presentation.Label + " to ");
+            var button = SocketButton(port, () => ChangeConnection(link, true), source.Port.Presentation.Label + " to " + port.Presentation.Label);
             _connectionChoices.AddChild(button); choices++;
         }
         _status.Text = choices == 0 ? "These parts do not fit together. Choose another part."
             : "Choose what to connect.";
     }
-    private async void ChangeConnection(WorkshopConnection link, bool add)
+    private void ChangeConnection(WorkshopConnection link, bool add) => ChangeConnectionAsync(link, add);
+    internal Task<bool> ChangeConnectionAsync(WorkshopConnection link, bool add) => !add && ConnectionViewOf(link.Domain).RopeSpan &&
+        World.WorkshopPhase is WorkshopSimulationPhase.Running or WorkshopSimulationPhase.Paused
+            ? Ask(_ => CutAsync(link)) : AskToBuild(() => ReconnectAsync(link, add), ofThisMachine: true);
+    private async Task<bool> CutAsync(WorkshopConnection link)
     {
-        try { await ChangeConnectionAsync(link, add); }
-        catch (Exception error) { HandlerFailed(nameof(ChangeConnection), error); }
+        if (World.WorkshopPhase is not (WorkshopSimulationPhase.Running or WorkshopSimulationPhase.Paused)) return true;
+        var span = World.WorkshopRead.Presentation.Ropes.ToArray().Single(rope =>
+            (rope.BodyA == link.Source && rope.BodyB == link.Target) || (rope.BodyA == link.Target && rope.BodyB == link.Source)).Id;
+        var epoch = World.WorkshopRead.Epoch;
+        var completion = await World.CutRope(span);
+        if (_workshopUiRemoved || !completion.Applicable) return false;
+        var taken = completion.Result.Outcome == WorkshopCommandOutcome.Applied;
+        if (taken) _queuedCuts.Add((epoch, span));
+        _status.Text = taken ? "Cut queued. It takes effect on the next physical step." : WorkshopRejectionWords.Of(completion.Result);
+        RefreshConnectionChoices();
+        return taken;
     }
-    internal async Task ChangeConnectionAsync(WorkshopConnection link, bool add)
+    private async Task<bool> ReconnectAsync(WorkshopConnection link, bool add)
     {
-        if (!add && ConnectionViewOf(link.Domain).RopeSpan &&
-            World.WorkshopPhase is WorkshopSimulationPhase.Running or WorkshopSimulationPhase.Paused)
-        {
-            if (!await NumbersSettled()) return;
-            var span = World.WorkshopRead.Presentation.Ropes.ToArray().Single(rope =>
-                (rope.BodyA == link.Source && rope.BodyB == link.Target) || (rope.BodyA == link.Target && rope.BodyB == link.Source)).Id;
-            var epoch = World.WorkshopRead.Epoch;
-            var completion = await World.CutRope(span);
-            if (_workshopUiRemoved || !completion.Applicable) return;
-            if (completion.Result.Outcome == WorkshopCommandOutcome.Applied)
-            {
-                _queuedCuts.Add((epoch, span));
-                _status.Text = "Cut queued. It takes effect on the next physical step.";
-            }
-            else _status.Text = WorkshopRejectionWords.Of(completion.Result);
-            RefreshConnectionChoices();
-            return;
-        }
-        if (!await ReadyToBuild()) return;
-        if (!add && !World.Construction.Connections.Contains(link)) { _status.Text = WorkshopRejectionWords.ChangedMeanwhile; return; }
-        using var turn = TakeTurn();
         try
         {
             if (add && ConnectionDomains.TryGet(link.Domain, out var connection) && connection.CarriesLength)
             {
                 link = CuriousContraptions.Gpu.WorkshopConnections.MeasureRope(World.Construction.Instances, link.Source, link.Target, link.Output, link.Input);
             }
+            if (World.Construction.Connections.Contains(link) == add) return true; // A second tap on the same button.
             var previous = World.Construction;
             var next = previous with { Connections = add ? previous.Connections.With(link) : previous.Connections.Without(link) };
             next.Validate(_core.Supply, _bundle);
-            if (!await SubmitUndoableConstruction(previous, next)) return;
+            if (!await SubmitUndoableConstruction(previous, next)) return false;
             _linkSource = null; RefreshConnectionChoices(); RefreshConnectionArtwork(World.WorkshopRead.Presentation.Ropes);
             var view = ConnectionViewOf(link.Domain);
             _status.Text = add ? view.Connected : view.Disconnected;
+            return true;
         }
-        catch (Exception error) { var failure = WorkshopUiFailure.Report(error, Diagnostics); if (!_workshopUiRemoved) _status.Text = failure; }
+        catch (Exception error) { var failure = WorkshopUiFailure.Report(error, Diagnostics); if (!_workshopUiRemoved) _status.Text = failure; return false; }
     }
     private Vector3 SocketWorld(MachinePart part, PortId socket)
     {

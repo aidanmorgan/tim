@@ -46,7 +46,7 @@ public sealed class WorkshopUiFailureTests
         var rejection = Assert.IsType<WorkshopEditRejectedException>(error);
         Assert.Equal(WorkshopEditRejection.MalformedConnection, rejection.Reason);
         var (status, diagnostic) = Report(rejection);
-        Assert.Equal("That is not a connection between two declared sockets.", status);
+        Assert.Equal("That cannot be connected.", status);
         Assert.Equal(WorkshopFaultKind.Rejection, diagnostic.Kind);
         Assert.Equal(typeof(WorkshopEditRejectedException).FullName, diagnostic.ExceptionType);
     }

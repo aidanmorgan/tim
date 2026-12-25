@@ -250,8 +250,7 @@ public sealed class ElectricalNorTests
         open.Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle); // the control: the same parts without the closing wire are admitted
         var looped=open with {Connections=open.Connections.With(closing)};
         var refusal=EditRefusal.Is(WorkshopEditRejection.NonmonotoneFeedback,() => looped.Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
-        Assert.Contains("parts "+ids+".",refusal.Message,StringComparison.Ordinal);
-        Assert.StartsWith("Break the wire loop",refusal.Message,StringComparison.Ordinal);
+        Assert.Equal(ids,string.Join(", ",refusal.Connection!.Parts.Select(part=>part.Value)));
         // Wire order does not change the refusal.
         EditRefusal.Is(WorkshopEditRejection.NonmonotoneFeedback,()=>(open with {Connections=new(looped.Connections.Reverse().ToArray())}).Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
         // A stored save holding the loop is refused before any instance is constructed.

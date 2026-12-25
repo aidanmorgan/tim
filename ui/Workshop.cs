@@ -335,7 +335,7 @@ public partial class Workshop : Node3D
         _palette = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         _palette.AddThemeConstantOverride("separation", 7);
         _paletteScroll.AddChild(_palette);
-        _detail = Paragraph("Choose a part, then click the workbench.", 14, Muted, new(180, 0));
+        _detail = Paragraph("Choose a part, then a place on the bench.", 14, Muted, new(180, 0));
         left.AddChild(_detail);
         _connectionChoices = new VBoxContainer { Name = "ConnectionChoices" }; left.AddChild(_connectionChoices);
         _cancelButton = Button("Cancel / deselect", CancelTool);
@@ -470,7 +470,7 @@ public partial class Workshop : Node3D
                 var definition = World.Registry.Definitions[key];
                 var remaining = Remaining(key);
                 var countText = remaining.Kind == PartAllowanceKind.Unlimited ? "∞" : remaining.Count.ToString(CultureInfo.CurrentCulture);
-                var button = Button(definition.Title + "  × " + countText, () => AfterNumbers(() => ChooseTool(key)));
+                var button = Button(definition.Title + "  × " + countText, () => AskToBuild(() => ChooseTool(key)));
                 button.Disabled = remaining.Exhausted || !InBuild;
                 button.TooltipText = ""; // Description already appears in the drawer when chosen.
                 button.Icon = WorkshopIcons.Element(definition.IconPath);
@@ -509,7 +509,7 @@ public partial class Workshop : Node3D
         Select(null);
         _detail.Text = World.Registry.Definitions[id].Title;
         CreatePreview(id);
-        _status.Text = "Click to place. Escape cancels.";
+        _status.Text = "Choose a place on the bench.";
     }
     private void Select(MachinePart? part)
     {
@@ -607,8 +607,8 @@ public partial class Workshop : Node3D
             switch (key.Keycode)
             {
                 case Key.Delete: case Key.Backspace: DeleteSelected(); break;
-                case Key.Pageup: AfterNumbers(() => ChangeDepth(.5f)); break;
-                case Key.Pagedown: AfterNumbers(() => ChangeDepth(-.5f)); break;
+                case Key.Pageup: AskToBuild(() => ChangeDepth(.5f)); break;
+                case Key.Pagedown: AskToBuild(() => ChangeDepth(-.5f)); break;
             }
         }
     }
@@ -630,57 +630,54 @@ public partial class Workshop : Node3D
         }
         return closest;
     }
-    private async void Click(Vector2 screen)
+    private void Click(Vector2 screen)
     {
-        try { await ClickAsync(screen); }
-        catch (Exception error) { HandlerFailed(nameof(Click), error); }
+        var (lifts, builds) = (_lifts, _tool is not null || _linkSource is not null);
+        Ask(waited => ClickAsync(screen, lifts, builds, !waited)); // A drag that began before the answer moves no part.
     }
-    private async Task ClickAsync(Vector2 screen)
+    private async Task<bool> ClickAsync(Vector2 screen, int lifts, bool builds, bool atOnce)
     {
-        var (lifts, settled) = (_lifts, NumbersSettled());
-        var atOnce = settled.IsCompleted; // A drag that began before the answer moves no part.
-        if (!await settled) return;
-        if (_inRun && !_gpuPending) Select(Pick(screen));
-        if (!CanEdit) return;
-        if (_linkSource is not null) { ChooseConnectionTarget(Pick(screen)); return; }
+        if (!CanEdit)
+        {
+            // It waited behind a Run, and was to place or connect something.
+            if (!atOnce && (builds || !_inRun)) ShowBuildActionRefusal(ReturnToBuilding);
+            else if (_inRun && !_gpuPending) Select(Pick(screen));
+            return true;
+        }
+        if (_linkSource is not null) { ChooseConnectionTarget(Pick(screen)); return true; }
         if (_tool is null && atOnce && _rotationGizmo.Begin(_camera, screen))
         {
             _dragging = _lifting = _orbiting = false;
             _status.Text = _rotationGizmo.ResizeMode ? "Drag a square to stretch. Shift snaps; Escape cancels." : _rotationGizmo.MoveMode ? "Drag an arrow. Shift aligns to 0.1; Escape cancels." : "Drag to rotate. Shift snaps; Escape cancels.";
-            return;
+            return true;
         }
         if (_tool is not null)
         {
-            if (Remaining(_tool.Value).Exhausted || WorkPoint(screen, _buildView ? (float)_depth.Value : (float)_placementHeight.Value) is not { } at || !PlacementInside(at)) return;
-            await PlaceAsync(_tool.Value, PlacementPose(_tool.Value, at), _preview?.Dimensions);
+            if (Remaining(_tool.Value).Exhausted || WorkPoint(screen, _buildView ? (float)_depth.Value : (float)_placementHeight.Value) is not { } at || !PlacementInside(at)) return true;
+            return await PlaceAsync(_tool.Value, PlacementPose(_tool.Value, at), _preview?.Dimensions);
         }
-        else
-        {
-            Select(Pick(screen));
-            if (_selected is { Locked: false } && !atOnce) { if (lifts == _lifts) _status.Text = WorkshopRejectionWords.StillWorking; }
-            else if (_selected is { Locked: false })
-            {
-                _dragging = true;
-                _dragMoved = false;
-                _dragPressScreen = screen;
-                _dragStartPosition = _selected.Position;
-                _grabOffset = WorkPoint(screen, _buildView ? _selected.Position.Z : _selected.Position.Y) is { } grabbed ? _selected.Position - grabbed : Vector3.Zero;
-                _depth = new(_selected.Position.Z);
-                ChangeDepth(0);
-            }
-        }
+        Select(Pick(screen));
+        if (_selected is not { Locked: false }) return true;
+        if (!atOnce) { if (lifts == _lifts) _status.Text = WorkshopRejectionWords.StillWorking; return true; }
+        _dragging = true;
+        _dragMoved = false;
+        _dragPressScreen = screen;
+        _dragStartPosition = _selected.Position;
+        _grabOffset = WorkPoint(screen, _buildView ? _selected.Position.Z : _selected.Position.Y) is { } grabbed ? _selected.Position - grabbed : Vector3.Zero;
+        _depth = new(_selected.Position.Z);
+        return await ChangeDepth(0);
     }
-    internal async Task PlaceAsync(PartId chosen, ComposedPlacement composed, Vector3? dimensions = null)
+    /// <summary>False when the part could not be placed.</summary>
+    internal async Task<bool> PlaceAsync(PartId chosen, ComposedPlacement composed, Vector3? dimensions = null)
     {
-        if (!CanEdit || Remaining(chosen).Exhausted) return;
-        if (_nextId.Value == ulong.MaxValue) { _status.Text = "Part identity is exhausted."; return; }
+        if (!CanEdit || Remaining(chosen).Exhausted) return true;
+        if (_nextId.Value == ulong.MaxValue) { _status.Text = "Part identity is exhausted."; return false; }
         // Use the same composed pose and refusal as the preview.
         if (composed.Refusal != PlacementRefusal.None)
         {
             _status.Text = WorkshopBenchPlacement.RefusalMessage(composed.Refusal);
-            return;
+            return false;
         }
-        using var turn = TakeTurn();
         var placedId = _nextId;
         var previous = World.Construction;
         WorkshopConstruction placement;
@@ -688,9 +685,9 @@ public partial class Workshop : Node3D
         catch (WorkshopEditRejectedException error)
         {
             _status.Text = WorkshopUiFailure.Report(error, Diagnostics);
-            return;
+            return false;
         }
-        if (!await SubmitUndoableConstruction(previous, placement)) return;
+        if (!await SubmitUndoableConstruction(previous, placement)) return false;
         // The worker admitted the part: its identity is consumed before any presentation step can fail.
         _nextId = new(placedId.Value + 1);
         try
@@ -715,10 +712,11 @@ public partial class Workshop : Node3D
             catch (Exception recovery) { GD.PushError($"Leaving placement mode after body {placedId.Value} failed to present also failed: {recovery}"); }
             _status.Text = "The part was placed, but it could not be shown. Choose a part to continue.";
         }
+        return true;
     }
-    private void Rotate(Vector3 angles)
+    private Task<bool> Rotate(Vector3 angles)
     {
-        if (!CanEdit) return;
+        if (!CanEdit) return Task.FromResult(true);
         if (_tool is not null)
         {
             if (_preview != null)
@@ -728,13 +726,13 @@ public partial class Workshop : Node3D
                 ApplyRotation(_preview, angles);
                 _previewOrientation = CaptureEditorRotation(_preview.Quaternion);
             }
-            return;
+            return Task.FromResult(true);
         }
-        if (_selected is not { Locked: false } part) { _status.Text = "Choose a part to place, or select a movable part first."; return; }
+        if (_selected is not { Locked: false } part) { _status.Text = "Choose a part to place, or select a movable part first."; return Task.FromResult(true); }
         CancelPosePreview();
         var start = part.Quaternion;
         ApplyRotation(part, angles);
-        if (part.Quaternion != start) CommitSelected(() => part.Quaternion = start);
+        return part.Quaternion == start ? Task.FromResult(true) : CommitSelectedAsync(() => part.Quaternion = start);
     }
     // Compose rotations around fixed workbench axes, not Euler components.
     // This keeps every axis usable even after a part has been tipped through 90°.
@@ -746,30 +744,34 @@ public partial class Workshop : Node3D
         part.Quaternion = (rotation * part.Quaternion).Normalized();
     }
 
-    private void ChangeDepth(float amount)
+    private async Task<bool> ChangeDepth(float amount)
     {
-        if (!CanEdit) return;
+        if (!CanEdit) return true;
         if (amount != 0) CancelPosePreview();
         _depth = new(Mathf.Clamp(_depth.Value + amount, -4f, 4f));
-        if (_selected is { Locked: false } part && amount != 0)
-            CommitSelectedPosition(part, new(part.Position.X, part.Position.Y, (float)_depth.Value));
+        var moved = _selected is { Locked: false } part && amount != 0
+            ? CommitSelectedPosition(part, new(part.Position.X, part.Position.Y, (float)_depth.Value)) : Task.FromResult(true);
         SetLayer((float)_depth.Value);
+        return await moved;
     }
-    private async void DeleteSelected()
+    private void DeleteSelected()
     {
-        try { await DeleteSelectedAsync(); }
-        catch (Exception error) { HandlerFailed(nameof(DeleteSelected), error); }
+        var atOnce = _line.IsEmpty;
+        AskToBuild(() => DeleteAsync(atOnce));
     }
-    private async Task DeleteSelectedAsync()
+    private async Task<bool> DeleteAsync(bool atOnce)
     {
-        if (!await ReadyToBuild()) return;
-        if (_selected is not { Locked: false } chosen) { _status.Text = "Select a movable part first."; return; }
-        using var turn = TakeTurn();
+        if (_selected is not { Locked: false } chosen)
+        {
+            // Behind another press it may be gone already, as after a double tap.
+            if (atOnce || _selected is not null) _status.Text = "Select a movable part first.";
+            return true;
+        }
         var id = chosen.AuthoredId;
         var previous = World.Construction;
         CancelPosePreview();
         Select(null);
-        await SubmitUndoableConstruction(previous, previous.WithoutInstance(id));
+        return await SubmitUndoableConstruction(previous, previous.WithoutInstance(id));
     }
 
     private void PushUndo(WorkshopConstruction construction)
@@ -777,48 +779,44 @@ public partial class Workshop : Node3D
         _undo.Add(construction);
         if (_undo.Count > 40) _undo.RemoveAt(0);
     }
-    private async void Undo()
+    private void Undo() => UndoAsync();
+    internal Task<bool> UndoAsync() => AskToBuild(UndoLastAsync);
+    private async Task<bool> UndoLastAsync()
     {
-        try { await UndoAsync(); }
-        catch (Exception error) { HandlerFailed(nameof(Undo), error); }
-    }
-    internal async Task UndoAsync()
-    {
-        if (!await ReadyToBuild()) return;
         CancelPosePreview();
-        if (_undo.Count == 0) { _status.Text = "There is nothing to undo."; return; }
-        using var turn = TakeTurn();
+        if (_undo.Count == 0) { _status.Text = "There is nothing to undo."; return true; }
         Select(null);
         var accepted = await SubmitConstruction(_undo[^1]);
-        if (_workshopUiRemoved) return;
+        if (_workshopUiRemoved) return false;
         if (accepted) _undo.RemoveAt(_undo.Count - 1);
         RefreshPalette();  RefreshLayers();
+        return accepted;
     }
-    private async void ToggleRun()
+    /// <summary>A second tap while the machine starts does not stop it.</summary>
+    private void ToggleRun()
     {
-        try { await ToggleRunAsync(); }
-        catch (Exception error) { HandlerFailed(nameof(ToggleRun), error); }
+        if (IsRuntimePhase(World.WorkshopPhase)) { if (!_gpuPending) ResetRun(); }
+        else Ask(_ => CanEdit ? RunAsync() : Task.FromResult(true));
     }
-    private async Task ToggleRunAsync()
+    private async Task<bool> RunAsync()
     {
-        if (IsRuntimePhase(World.WorkshopPhase)) { if (!_gpuPending) await ResetRunAsync(); return; }
-        if (!await NumbersSettled() || !CanEdit) return;
         CancelTool();
         _gpuPending = true; _state.Text = "STARTING"; RefreshPalette(); RefreshLayers();
         string? refusal = null;
         try
         {
             var result = await World.RunWorkshop();
-            if (_workshopUiRemoved) return;
-            if (!result.Applicable) return;
-            if (result.Result.Outcome != WorkshopCommandOutcome.Applied) { refusal = WorkshopRejectionWords.Of(result.Result); return; }
+            if (_workshopUiRemoved) return false;
+            if (!result.Applicable) return false;
+            if (result.Result.Outcome != WorkshopCommandOutcome.Applied) { refusal = WorkshopRejectionWords.Of(result.Result); return false; }
             _inRun = true;
             WorkshopIcons.Apply(_run, "■  Back to building");
             _state.Text = "MACHINE RUNNING";
             _precision.Editable = false; _friction.Disabled = true;
             _status.Text = "Reset restores the starting arrangement.";
+            return true;
         }
-        catch (Exception error) { refusal = WorkshopUiFailure.Report(error, Diagnostics); }
+        catch (Exception error) { refusal = WorkshopUiFailure.Report(error, Diagnostics); return false; }
         finally { if (!_workshopUiRemoved) { _gpuPending = false; ShowCommittedUi(refusal); } }
     }
 
@@ -857,6 +855,7 @@ public partial class Workshop : Node3D
             finally { _cancelPending = false; }
             return;
         }
+        DropWaiting(_ => true); // It was asked of a machine that is not there any more.
         _gpuPending = true; _state.Text = "RESETTING"; Select(null); RefreshPalette(); RefreshLayers();
         string? refusal = null;
         try
@@ -951,19 +950,13 @@ public partial class Workshop : Node3D
         }
     }
 
-    private async void Save()
+    private void Save() => Ask(_ =>
     {
-        try { await SaveAsync(); }
-        catch (Exception error) { HandlerFailed(nameof(Save), error); }
-    }
-    private async Task SaveAsync()
-    {
-        if (!await NumbersSettled()) return;
-        if (!CanEdit) { ShowBuildActionRefusal("Return to building before saving."); return; }
-        if (World.WorkshopRead.Revision.Value == ulong.MaxValue)
-        { _status.Text = "The session cannot acknowledge another save."; return; }
-        await (_command = StoreAsync());
-    }
+        if (!CanEdit) ShowBuildActionRefusal("Return to building before saving.");
+        else if (World.WorkshopRead.Revision.Value == ulong.MaxValue) _status.Text = "The session cannot acknowledge another save.";
+        else return StoreAsync();
+        return Task.FromResult(true);
+    });
     /// <summary>True when the construction is stored.</summary>
     private async Task<bool> StoreAsync()
     {
@@ -1000,22 +993,15 @@ public partial class Workshop : Node3D
         RefreshPalette(); RefreshLayers();
     }
 
-    private async void LoadSave()
+    private void LoadSave() => Ask(_ =>
     {
-        try { await LoadSaveAsync(); }
-        catch (Exception error) { HandlerFailed(nameof(LoadSave), error); }
-    }
-    private async Task LoadSaveAsync()
-    {
-        if (!await NumbersSettled()) return;
-        if (!CanEdit) { ShowBuildActionRefusal("Return to building before loading."); return; }
+        if (!CanEdit) { ShowBuildActionRefusal("Return to building before loading."); return Task.FromResult(true); }
         CancelPosePreview();
-        await (_command = FetchAsync());
-    }
+        return FetchAsync();
+    });
     /// <summary>True when the stored construction is on the bench.</summary>
     private async Task<bool> FetchAsync()
     {
-        using var turn = TakeTurn();
         var (applied, submitted) = (false, false);
         _gpuPending = _changing = true; RefreshPalette(); RefreshLayers();
         try
@@ -1045,8 +1031,7 @@ public partial class Workshop : Node3D
                 if (applied) _status.Text = "Construction loaded; scene restoration is incomplete.";
                 return false;
             }
-            Select(null); _tool = null; ClearPreview(); _dragging = false; _undo.Clear();
-            ResetUiAnimations(); PresentMode();
+            PresentOtherMachine();
             _status.Text = "Construction loaded. Ready to run.";
             return true;
         }
@@ -1056,7 +1041,7 @@ public partial class Workshop : Node3D
             if (!_workshopUiRemoved) _status.Text = applied
                 ? "Construction loaded; presentation could not finish. " + failure
                 : submitted ? "Load acknowledgement is incomplete; recover the session. " + failure
-                : "Load rejected; construction unchanged. " + failure;
+                : "Your machine stays as it is. " + failure;
             return false;
         }
         finally { FinishFileEdit(); }
