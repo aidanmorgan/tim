@@ -71,7 +71,6 @@ public interface IPresentationServices
     void ValidateAuthoredRead(WorkshopRead read, ICompiledScene scene, SimulationEpoch epoch);
     ulong TargetBase { get; }
     IWorkshopDeclaredPresentation Create(IAnimationServices animation, ICompiledScene construction, WorkshopResponse endpoint);
-    IReadOnlyList<(AnimationTargetId Target, GpuBodyId Owner, int Binding)> Targets(ICompiledScene construction);
     /// <summary>Each committed-state binding's value at an installed endpoint, from the same mapping the Animation worker applies to
     /// every committed read (ENGINE-ONE-WAY-INSTALL D8); bindings without a first committed sample
     /// (<see cref="PresentationDriverRules.HasCommittedSample"/>) are absent.</summary>

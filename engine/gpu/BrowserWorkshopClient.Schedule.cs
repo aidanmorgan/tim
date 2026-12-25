@@ -207,7 +207,7 @@ public sealed partial class BrowserWorkshopClient
     }
     private void ReconcileAnimationSchedule(WorkshopSchedule schedule)
     {
-        _declaredVisibilitySent.Clear();
+        _declared.ForgetTold();
         if (_schedule?.World.WorldGeneration != schedule.World.WorldGeneration) RetireGoalFeedback();
         if (_schedule?.Revision != schedule.Revision) { _declaredSamples.Clear(); _hintOrdinal = _goalOrdinal = 0; }
     }
