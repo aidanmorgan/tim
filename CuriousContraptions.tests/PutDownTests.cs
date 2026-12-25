@@ -662,6 +662,36 @@ public sealed class PutDownTests
         Assert.True(paused > 20 && refusedLate > 0, $"{paused} searches paused, {refusedLate} refused at the end");
     }
 
+    /// <summary>What a search has learned about places is kept for the next pointer. A part that followed the pointer over a crowded bench, was
+    /// turned there, or found the bench changed, gets the same place as one taken in hand just now. failure: the preview shows a place that
+    /// was free for the part as it was turned before, or before another part stood there.</summary>
+    [Fact]
+    public void WhereThePointerCameFromDoesNotChangeThePlace()
+    {
+        var registry = Registry();
+        IWorkshopInstance[] machine = [];
+        foreach (var id in registry.Definitions.Keys.Take(30))
+        {
+            var next = machine.Length + 1;
+            var made = PutDown(id, new(-6f + next % 7 * 2f, Bench, -3f + next % 5 * 1.5f), machine, registry: registry);
+            if (made.Refusal == PlacementRefusal.None) machine = [.. machine, Placed(id, (ulong)next, made)];
+        }
+        IWorkshopInstance[] fewer = machine[..^5];
+        var followed = new PlacementPose(RuntimeTestServices.Core.Geometry, RuntimeTestServices.Bundle);
+        foreach (var name in new[] { "pipe", "funnel" })
+            foreach (var (turn, bench) in new[] { (0f, machine), (45f, machine), (45f, fewer), (0f, machine) })
+            {
+                var rotation = new Quaternion(Vector3.Up, Mathf.DegToRad(turn));
+                for (var step = 0; step <= 40; step++)
+                {
+                    var target = new Vector3(-6f, Bench, -2f).Lerp(new(6f, Bench, 1f), step / 40f);
+                    ComposedPlacement Ask(PlacementPose placement) => placement.PutDown(registry.Definitions, bench, new(new(name), new(99), false),
+                        Pointed(target, bench), 0f, rotation);
+                    Assert.Equal(Ask(new PlacementPose(RuntimeTestServices.Core.Geometry, RuntimeTestServices.Bundle)), Ask(followed));
+                }
+            }
+    }
+
     /// <summary>The only room for a Pipe 1 m long is under the arch of a bend: walls fill the bench around it. Pointed at the arch's leg, the
     /// Pipe goes there. failure: "There is no room for this part here", with a free place 1 m aside, because the bend counted as a
     /// solid box.</summary>

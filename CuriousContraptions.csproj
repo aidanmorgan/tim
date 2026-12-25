@@ -47,6 +47,7 @@
         <Compile Include="engine/Workbench.cs" />
         <Compile Include="engine/IResizablePart.cs" />
         <Compile Include="ui/Workshop.cs" />
+        <Compile Include="ui/PlaceSearch.cs" />
         <Compile Include="ui/WorkshopUiFailure.cs" />
         <Compile Include="ui/WorkshopGpu.cs" />
         <Compile Include="ui/WorkshopConnections.cs" />

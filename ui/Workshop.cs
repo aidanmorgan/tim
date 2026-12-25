@@ -581,12 +581,12 @@ public partial class Workshop : Node3D
             // Back where it was pressed, the part is back where it stood.
             if (atPress)
             {
-                _dragSearch = null;
+                StopSearch();
                 _selected.Transform = _pointerStart;
                 RefreshLayerAppearance();
                 return;
             }
-            DragSelected(_selected, motion.Position, SearchTime);
+            DragSelected(_selected, motion.Position);
             RefreshLayerAppearance();
         }
     }
@@ -648,7 +648,7 @@ public partial class Workshop : Node3D
         if (_tool is not null)
         {
             if (Remaining(_tool.Value).Exhausted) { Refuse("There are no more of these parts to place."); return; }
-            await PlaceAsync(_tool.Value, PointerPlacement(_tool.Value, screen, TimeSpan.MaxValue)!.Value, _preview?.Dimensions);
+            await PlaceAsync(_tool.Value, PointerPlacement(_tool.Value, screen),_preview?.Dimensions);
         }
         else
         {
@@ -658,7 +658,7 @@ public partial class Workshop : Node3D
                 _dragging = true;
                 _dragMoved = false;
                 _dragPressScreen = screen;
-                _dragSearch = null;
+                StopSearch();
                 GrabSelected(_selected, screen);
                 _depth = new(_selected.Position.Z);
                 ChangeDepth(0);

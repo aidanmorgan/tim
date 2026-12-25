@@ -63,6 +63,7 @@ internal sealed class ImpactRules
         ["engine/Workbench.cs"] = WorkshopArea.BenchPlacement,
         ["ui/WorkshopBenchPlacement.cs"] = WorkshopArea.BenchPlacement,
         ["ui/PlacementShadows.cs"] = WorkshopArea.BenchPlacement,
+        ["ui/PlaceSearch.cs"] = WorkshopArea.BenchPlacement,
         ["engine/SnapSockets.cs"] = WorkshopArea.BenchPlacement,
         ["engine/PlacementPose.cs"] = WorkshopArea.BenchPlacement,
         ["engine/PlacementPutDown.cs"] = WorkshopArea.BenchPlacement,

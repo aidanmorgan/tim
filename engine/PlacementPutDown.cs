@@ -68,8 +68,8 @@ public sealed partial class PlacementPose
     /// <summary>The smallest cell in which two shapes are told apart by distance alone (m), and the most cells looked at.</summary>
     private const float LeastCell = .02f;
     private const int MostCells = 512;
-    /// <summary>The most cells of a first look at two shapes, and of all looks at places aside together: the preview asks on every frame.</summary>
-    private const int FewCells = 64, MostCellsInSearch = 32768;
+    /// <summary>The most cells of a first look at two shapes, and of a look at one place aside.</summary>
+    private const int FewCells = 64;
     /// <summary>How many points at which a place was taken are kept to be asked first at the next place.</summary>
     private const int MostClose = 4;
     /// <summary>What a distance must show beyond the bare minimum to count as sure (m): more than its rounding on the largest bench.</summary>
@@ -135,6 +135,17 @@ public sealed partial class PlacementPose
     }
     private Bench? _bench;
     private Search? _last;
+    /// <summary>Whether a part fits, as it is turned, at the places among hollow parts that a search has looked at.</summary>
+    private sealed record Judged(Bench Bench, SnapMover Candidate, Quaternion Rotation, Dictionary<Vector3I, bool> Places);
+    private Judged? _judged;
+
+    private Dictionary<Vector3I, bool> JudgedPlaces(Question question)
+    {
+        if (_judged is not { } known || !ReferenceEquals(known.Bench, question.Bench) || known.Candidate != question.Candidate ||
+            known.Rotation != question.Rotation)
+            _judged = known = new(question.Bench, question.Candidate, question.Rotation, []);
+        return known.Places;
+    }
 
     /// <summary>The first surface that the pointer's ray meets: another part's, or the bench top's level. A side that faces its own
     /// part's inside, as a basket's far wall does, leads down to the surface inside. Null for a ray that does not look down.</summary>
@@ -265,7 +276,7 @@ public sealed partial class PlacementPose
         var place = held;
         if (place is null)
             foreach (var found in (raised > 0f ? Beside(part, wanted, on: null, front: null, hollow) : pointed.Only ? OnOwnTop(part, pointed)
-                : Place(part, ways, hollow)).Concat(InHollow(hollow)).Concat(raised > 0f && pointed.Only ? Back(part, wanted) : []))
+                : Place(part, ways, hollow)).Concat(InHollow(hollow, JudgedPlaces(question))).Concat(raised > 0f && pointed.Only ? Back(part, wanted) : []))
             {
                 place = found;
                 if (place is not null) break;
@@ -362,6 +373,14 @@ public sealed partial class PlacementPose
     public float Footing(SnapMover candidate, Quaternion rotation) =>
         DeclaredPhysics.Contains(candidate.Part) && PoseBodies(candidate, Vector3.Zero, rotation.Normalized()) is { Length: > 0 } shapes
             ? BenchLow.Y - Extent(shapes).Min.Y : BenchLow.Y;
+
+    /// <summary>The place at the pointer itself, on the grid and inside the bench, whatever stands there: where a part in hand is shown while
+    /// the search for a place that is free still goes on.</summary>
+    public Vector3 Aim(IReadOnlyList<IWorkshopInstance> placed, SnapMover candidate, PointedSurface pointed, float raised, Quaternion rotation)
+    {
+        ArgumentNullException.ThrowIfNull(placed);
+        return Stander(OnBench(placed, candidate.Body), candidate, rotation.Normalized()) is { } part ? Raise(part.At(pointed.Point), raised) : pointed.Point;
+    }
 
     private static Vector3 Raise(Vector3 at, float raised) =>
         raised > 0f ? at with { Y = MathF.Ceiling((at.Y + raised) / Grid - GridRounding) * Grid } : at;
@@ -540,7 +559,7 @@ public sealed partial class PlacementPose
         for (var pair = 0; !taken && pair < pairs.Count; pair++)
         {
             yield return null;
-            taken = Overlap(pairs[pair], slop);
+            taken = Overlap(pairs[pair], slop, MostCells);
         }
         yield return !taken;
     }
@@ -699,43 +718,46 @@ public sealed partial class PlacementPose
     }
 
     /// <summary>The nearest of the places that only the solids around hollow parts take at which distance alone shows the drawn shapes
-    /// apart: the exact test is too dear for a search. Those before the side pointed at come first.</summary>
-    private IEnumerable<Vector3?> InHollow(List<HollowPlace> places)
+    /// apart: the exact test is too dear for a search. Those before the side pointed at come first. A place is judged once while the bench
+    /// and the part in hand stay as they are: a pointer that moves on asks for mostly the same places again.</summary>
+    private IEnumerable<Vector3?> InHollow(List<HollowPlace> places, Dictionary<Vector3I, bool> judged)
     {
-        var left = MostCellsInSearch;
-        bool Close(Pair pair, Vector3 aside)
+        // Only a point in the other shape itself: near it, the cells may still show the two apart, and the verdict on a place must not
+        // depend on the places looked at before.
+        bool Inside(Pair pair, Vector3 aside)
         {
             foreach (var point in pair.Close)
-                if (geometry.SurfaceDistance(pair.Other.Shape.Partner, Numeric(point + aside), out _, out _) < LeastCell) return true;
+                if (geometry.SurfaceDistance(pair.Other.Shape.Partner, Numeric(point + aside), out _, out _) <= 0f) return true;
             return false;
         }
         bool Apart(Pair pair, Vector3 aside)
         {
-            var most = Math.Min(left, FewCells);
-            left -= most;
-            var apart = SurelyApart(pair.Drawn.Moved(aside), pair.Other.Shape, ref most, out var close);
-            left += most;
-            if (apart == true) return true;
+            var most = FewCells;
+            if (SurelyApart(pair.Drawn.Moved(aside), pair.Other.Shape, ref most, out var close) == true) return true;
             if (pair.Close.Count == MostClose) pair.Close.Dequeue();
             pair.Close.Enqueue(close - aside);
             return false;
         }
         foreach (var place in places.OrderBy(place => place.Behind))
         {
-            if (left <= 0) yield break;
-            yield return null;
-            var (pairs, aside) = (place.Pairs, place.Aside);
-            var blocking = pairs.FindIndex(pair => Meet(pair, aside) && Close(pair, aside));
-            if (blocking < 0) blocking = pairs.FindIndex(pair => Meet(pair, aside) && !Apart(pair, aside));
-            if (blocking < 0) yield return place.At;
-            // What is in the way here is most often in the way at the next place too.
-            else (pairs[0], pairs[blocking]) = (pairs[blocking], pairs[0]);
+            var spot = (Vector3I)(place.At / ContactSlop).Round();
+            if (!judged.TryGetValue(spot, out var free))
+            {
+                yield return null;
+                var (pairs, aside) = (place.Pairs, place.Aside);
+                var blocking = pairs.FindIndex(pair => Meet(pair, aside) && Inside(pair, aside));
+                if (blocking < 0) blocking = pairs.FindIndex(pair => Meet(pair, aside) && !Apart(pair, aside));
+                judged[spot] = free = blocking < 0;
+                // What is in the way here is most often in the way at the next place too.
+                if (!free) (pairs[0], pairs[blocking]) = (pairs[blocking], pairs[0]);
+            }
+            if (free) yield return place.At;
         }
     }
 
     /// <summary>Whether the shapes, moved, overlap one of the others by more than <paramref name="slop"/>.</summary>
     private bool Taken(Posed[] shapes, Vector3 move, Neighbour[] others, float slop) =>
-        NotSettled(shapes, move, others, slop) is not { } pairs || pairs.Exists(pair => Overlap(pair, slop));
+        NotSettled(shapes, move, others, slop) is not { } pairs || pairs.Exists(pair => Overlap(pair, slop, MostCells));
 
     /// <summary>The pairs of hollow shapes that <see cref="Overlap"/> must still decide, or null when the shapes, moved, surely overlap one
     /// of the others. The exact test of a hollow shape is by far the dearest: it runs last, and only for shapes whose enclosing solids
@@ -757,13 +779,14 @@ public sealed partial class PlacementPose
             }
         }
         static bool Both((Posed Moved, Posed Other) pair) => pair.Moved.Row.Hollow && pair.Other.Row.Hollow;
-        if (hollow.Exists(pair => !Both(pair) && Overlaps(pair.Moved, pair.Other, slop))) return null;
+        if (hollow.Exists(pair => !Both(pair) && Overlap(pair, slop, FewCells))) return null;
         var both = hollow.FindAll(Both);
         return both.Exists(pair => SurelyApart(pair.Moved, pair.Other, FewCells) == false) ? null : both;
     }
 
-    private bool Overlap((Posed Moved, Posed Other) pair, float slop) =>
-        SurelyApart(pair.Moved, pair.Other, MostCells) is { } apart ? !apart : Overlaps(pair.Moved, pair.Other, slop);
+    /// <summary>The exact test, asked only where distances in at most <paramref name="cells"/> cells do not already tell.</summary>
+    private bool Overlap((Posed Moved, Posed Other) pair, float slop, int cells) =>
+        SurelyApart(pair.Moved, pair.Other, cells) is { } apart ? !apart : Overlaps(pair.Moved, pair.Other, slop);
 
     private bool? SurelyApart(Posed one, Posed other, ref int most, out Vector3 close)
     {

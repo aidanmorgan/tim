@@ -6130,6 +6130,128 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
         finally { Release(scene); viewport.Free(); }
     }
 
+    /// <summary>The pointer moves on every frame along places that another ball takes, where one search takes many frames. The part in hand still
+    /// gets places that are free, and where they stay away it goes with the pointer, paler, so it never stands still for more than about
+    /// 0.25 s. At rest it is where a click or a release puts it, and no longer pale. failure: the part stands still for as long as the mouse
+    /// moves, or a place that nobody judged looks like a good one.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void APartInHandFollowsAPointerThatKeepsMoving(bool drag)
+    {
+        var viewport = new SubViewport { Size = new(1440, 900), HandleInputLocally = true };
+        godot.Tree.Root.AddChild(viewport);
+        var ball = new PartId("ball");
+        var (scene, _) = BenchScene(ball, PlacementAnswer.Applied, viewport: viewport);
+        try
+        {
+            var taken = new Vector3(-3f, BallStanding, 0f);
+            WorkshopGenericInstance Ball(ulong id, Vector3 at) => WorkshopInput.Generic(RuntimeTestServices.Bundle, ball, new(id), at.X, at.Y, at.Z, 0, 0, 0, 1);
+            var start = new Vector3(0f, BallStanding, 0f);
+            Install(scene, scene.World.Construction with { Instances = drag ? new(Ball(50, taken), Ball(51, start)) : new(Ball(50, taken)) });
+            godot.Engine.Iteration();
+            var camera = Assert.Single(Descendants<Camera3D>(scene));
+            var middle = camera.UnprojectPosition(BenchMiddle);
+            var grabbed = drag ? camera.UnprojectPosition(start) : middle;
+            Vector2 On(float x, float z) => grabbed + camera.UnprojectPosition(new(x, BenchMiddle.Y, z)) - middle;
+            void MoveTo(Vector2 at, double seconds)
+            {
+                using var slide = new InputEventMouseMotion { Position = at, GlobalPosition = at };
+                viewport.PushInput(slide, true);
+                scene._Process(seconds);
+            }
+            void Button(Vector2 at, bool down)
+            {
+                using var press = new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = down, Position = at, GlobalPosition = at };
+                viewport.PushInput(press, true);
+            }
+            if (drag)
+            {
+                Assert.Empty(Cancel(scene));
+                Button(grabbed, true);
+            }
+            else MoveTo(middle, 0);
+            var part = drag ? scene.World.Parts.Single(part => part.AuthoredId == new GpuBodyId(51))
+                : Assert.Single(Descendants<MachinePart>(scene).Except(scene.World.Parts));
+            float Paleness() => part.FindChildren("*", "MeshInstance3D", true, false).OfType<MeshInstance3D>().Min(mesh => mesh.Transparency);
+            var judged = Paleness();
+
+            scene.SearchTime = TimeSpan.Zero; // One step in each frame.
+            const float frame = 1f / 60f;
+            var (last, still, longest, pale) = (part.Position, 0f, 0f, 0);
+            for (var step = 0; step < 600; step++)
+            {
+                MoveTo(On(-3f + .4f * MathF.Sin(step * .15f), .4f), frame);
+                still = part.Position.DistanceTo(last) < .01f ? still + frame : 0f;
+                (last, longest) = (part.Position, MathF.Max(longest, still));
+                if (Paleness() > judged) pale++;
+                else Assert.True(part.Position.DistanceTo(taken) > .67f, $"step {step}: {part.Position} looks free");
+            }
+            Assert.InRange(longest, 0f, .3f);
+            Assert.True(pale > 0, "no search took long");
+
+            var rest = On(-3f, .4f);
+            for (var step = 0; step < 5000 && (step == 0 || Paleness() > judged); step++) MoveTo(rest, frame);
+            Assert.Equal(judged, Paleness());
+            var shown = part.Position;
+            Assert.InRange(shown.DistanceTo(taken), .67f, 1.2f);
+            if (drag) Button(rest, false);
+            else Assert.Empty(Click(scene, rest));
+            Assert.InRange(scene.World.Parts.Single(placed => placed.AuthoredId != new GpuBodyId(50)).Position.DistanceTo(shown), 0f, .002f);
+            Assert.Empty(godot.Errors.Drain());
+        }
+        finally { Release(scene); viewport.Free(); }
+    }
+
+    /// <summary>A dragged ball that went with the pointer before its place was judged goes back to where it stood when the drag is given up, or
+    /// when there is no room at the pointer, and has its own look again. failure: the ball stays inside another part.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AnUnjudgedDragLeavesNothingBehind(bool givenUp)
+    {
+        var viewport = new SubViewport { Size = new(1440, 900), HandleInputLocally = true };
+        godot.Tree.Root.AddChild(viewport);
+        var (scene, _) = BenchScene(new PartId("ball"), PlacementAnswer.Applied, viewport: viewport);
+        try
+        {
+            // The upper block leaves a rim 0.1 m wide on the lower one: no room for a ball there.
+            var start = new Vector3(0f, BallStanding, 0f);
+            var lower = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("wall"), new(50), 3f, .04f, 0f, 0, 0, 0, 1, WallFixture.Values(1.2f, 1f, 1.2f));
+            var upper = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("wall"), new(51), 3f, 1.04f, 0f, 0, 0, 0, 1, WallFixture.Values(1f, 1f, 1f));
+            Install(scene, scene.World.Construction with
+            {
+                Instances = new(lower, upper, WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("ball"), new(52), start.X, start.Y, start.Z, 0, 0, 0, 1))
+            });
+            godot.Engine.Iteration();
+            Assert.Empty(Cancel(scene));
+            var part = scene.World.Parts.Single(part => part.AuthoredId == new GpuBodyId(52));
+            float Paleness() => part.FindChildren("*", "MeshInstance3D", true, false).OfType<MeshInstance3D>().Min(mesh => mesh.Transparency);
+            var own = Paleness();
+            var camera = Assert.Single(Descendants<Camera3D>(scene));
+            var grabbed = camera.UnprojectPosition(start);
+            var rim = grabbed + camera.UnprojectPosition(new(3f, .54f, .55f)) - camera.UnprojectPosition(BenchMiddle);
+            using (var press = new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true, Position = grabbed, GlobalPosition = grabbed })
+                viewport.PushInput(press, true);
+            scene.SearchTime = TimeSpan.Zero; // One step in each frame.
+            using (var slide = new InputEventMouseMotion { Position = rim, GlobalPosition = rim }) viewport.PushInput(slide, true);
+            for (var frame = 0; frame < 60 && Paleness() == own; frame++) scene._Process(1.0 / 60);
+            Assert.True(Paleness() > own && part.Position.X > 2f, $"{part.Position}");
+
+            if (givenUp) Assert.Empty(Cancel(scene));
+            else
+            {
+                using var release = new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = false, Position = rim, GlobalPosition = rim };
+                viewport.PushInput(release, true);
+                Assert.Equal("There is no room for this part here. Point at a free place, or move something first.", VisibleStatus(scene));
+            }
+            Assert.InRange(part.Position.DistanceTo(start), 0f, .002f);
+            Assert.Equal(own, Paleness());
+            Assert.Empty(godot.Errors.Drain());
+        }
+        finally { Release(scene); viewport.Free(); }
+    }
+
     /// <summary>The pointer goes to a taken place, where the search takes a while, then off the bench, or for a dragged part back to where it was
     /// pressed, and then to another taken place. From then on only a place at the last one is shown. failure: the part jumps to where the
     /// pointer was before it left.</summary>
