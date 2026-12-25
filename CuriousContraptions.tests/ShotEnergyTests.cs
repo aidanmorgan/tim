@@ -10,7 +10,7 @@ namespace CuriousContraptions.Tests;
 /// payload is a 1 kg box of 0.25 m and the target 12 m/s, so a free payload takes 72 J from rest.</summary>
 public sealed class ShotEnergyTests(ITestOutputHelper output)
 {
-    private const float Target = 12f, Mass = 1f, Half = .125f, FullShot = .5f * Mass * Target * Target;
+    private const float Target = 12f, Mass = 1f, HalfSide = .125f, FullShot = .5f * Mass * Target * Target;
 
     /// <summary>The energy tolerance, 2 %: the motion it hides is under 1 % of a speed.</summary>
     private const float Share = .02f;
@@ -73,7 +73,7 @@ public sealed class ShotEnergyTests(ITestOutputHelper output)
         {
             var scene = new LawScene(false);
             var frame = scene.StaticBox(new(0f, 3f, 0f), new(.1f), material: Smooth, colliderOffset: new(0f, -2f, 0f));
-            var payload = scene.Box(new(0f, 3f, 0f), new(Half), mass, Smooth, gravity: 0f);
+            var payload = scene.Box(new(0f, 3f, 0f), new(HalfSide), mass, Smooth, gravity: 0f);
             var launcher = Launcher(scene, frame, payload, store);
             var end = scene.Sphere(new(2f, -1f, 0f), .1f, other, Smooth, new(0f, coming, 0f), default, 0f, 0f);
             scene.Tensile(payload, end, new Vector3(2f, -4f, 0f).Length() + slack);
@@ -92,7 +92,7 @@ public sealed class ShotEnergyTests(ITestOutputHelper output)
         var material = new LawMaterial(0f, 0f, friction, 0f);
         // A 1 mm seated overlap selects the closed contact row.
         var frame = scene.StaticBox(new(0f, 3f, 0f), new(3f, .1f, 3f), material: material, colliderOffset: new(0f, -.224f, 0f));
-        var payload = scene.Box(new(0f, 3f, 0f), new(Half), Mass, material);
+        var payload = scene.Box(new(0f, 3f, 0f), new(HalfSide), Mass, material);
         return new(scene, frame, [Launcher(scene, frame, payload, store, degrees)], [(payload, Mass)], -LawScene.Gravity);
     }
 
@@ -141,7 +141,7 @@ public sealed class ShotEnergyTests(ITestOutputHelper output)
             (GpuBodyId Payload, GpuBodyId Frame, FiniteWorkActuatorId Shot) Side(float side, float store, float degrees)
             {
                 var frame = scene.StaticBox(new(side, 3f, 0f), new(.1f), material: Smooth, colliderOffset: new(0f, -2f, 0f));
-                var payload = scene.Box(new(side, 3f, 0f), new(Half), Mass, Smooth, velocity: new(-side * closing, 0f, 0f), gravity: 0f);
+                var payload = scene.Box(new(side, 3f, 0f), new(HalfSide), Mass, Smooth, velocity: new(-side * closing, 0f, 0f), gravity: 0f);
                 return (payload, frame, Launcher(scene, frame, payload, store, degrees));
             }
             var (a, frame, outward) = Side(-1f, left, -90f);
@@ -179,7 +179,7 @@ public sealed class ShotEnergyTests(ITestOutputHelper output)
             {
                 var at = new Vector3(2f - 2f * i, 3f, 0f);
                 frame = scene.StaticBox(at, new(.1f), material: Smooth, colliderOffset: new(0f, -2f, 0f));
-                payloads.Add(scene.Box(at, new(Half), Mass, Smooth, gravity: 0f));
+                payloads.Add(scene.Box(at, new(HalfSide), Mass, Smooth, gravity: 0f));
                 if (i < stores.Length) shots.Add(Launcher(scene, frame, payloads[i], stores[i], 90f));
                 if (i > 0) scene.Tensile(payloads[i - 1], payloads[i], 2f);
             }
@@ -217,14 +217,14 @@ public sealed class ShotEnergyTests(ITestOutputHelper output)
         {
             var scene = new LawScene(false);
             var frame = scene.StaticBox(new(0f, 3f, 0f), new(.1f), material: Smooth, colliderOffset: new(0f, -2f, 0f));
-            var payload = scene.Box(new(0f, 3f, 0f), new(Half), Mass, Smooth, gravity: 0f);
+            var payload = scene.Box(new(0f, 3f, 0f), new(HalfSide), Mass, Smooth, gravity: 0f);
             // The payload's rear must clear the region's face by the 20 mm exit padding: its front then stands .3 + .02 + .25 m up.
-            var target = scene.Box(new(0f, 3f + .575f + Half, 0f), new(Half), Mass, Smooth, gravity: 0f);
+            var target = scene.Box(new(0f, 3f + .575f + HalfSide, 0f), new(HalfSide), Mass, Smooth, gravity: 0f);
             return new(scene, frame, [Launcher(scene, frame, payload, 114f)], [(payload, Mass), (target, Mass)], 0f);
         }, ticks: 12);
         LawBody payload = shot.End[shot.Rig.Bodies[0].Id], struck = shot.End[shot.Rig.Bodies[1].Id];
         Assert.Equal(Target, payload.Velocity.Y + struck.Velocity.Y, Share * Target);
-        Assert.True(struck.Velocity.Y > .4f * Target && struck.Position.Y > payload.Position.Y + 2f * Half - .01f);
+        Assert.True(struck.Velocity.Y > .4f * Target && struck.Position.Y > payload.Position.Y + 2f * HalfSide - .01f);
         Assert.InRange(shot.Gained, 0f, shot.Paid[0]);
     }
 }
