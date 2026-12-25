@@ -4,7 +4,7 @@ namespace CuriousContraptions.Tests;
 
 /// <summary>
 /// The Simulation run loop's real scheduling policy (WorkshopTickLoop, which the worker links) driven in virtual time.
-/// The fake worker answers DropLateTime and CaughtUp through the production WorkshopWorldProjection rules; each tick, turn boundary and timer wake advances the virtual master clock by its modelled cost.
+/// The fake worker answers DropLateTime and CaughtUp through the production WorkshopRunClock; each tick, turn boundary and timer wake advances the virtual time by its modelled cost.
 /// </summary>
 public sealed class WorkshopTickLoopTests
 {
@@ -24,8 +24,7 @@ public sealed class WorkshopTickLoopTests
     private sealed class VirtualWorker(Func<ulong, long> tickCost, long competingWorkPerTurn = 0, long timerWake = 4 * Millisecond)
         : ITickLoopHost
     {
-        private readonly WorkshopSchedule _schedule = WorkshopScheduleRules.Create(Settings, new(1), new(1), new(0), new(0),
-            new(new(1), new(1), new(0), new(0), WorldPlayback.Running));
+        private WorkshopRunClock _run = new(new(0), new(0));
         private int _turnTicks;
         private long _turnBegan, _beat;
         /// <summary>The longest time for which a command had to wait, because a turn went on.</summary>
@@ -38,7 +37,8 @@ public sealed class WorkshopTickLoopTests
         public ulong Committed { get; private set; }
         public List<int> Turns { get; } = [];
         public int Completions { get; private set; }
-        public LostTime Lost { get; private set; }
+        /// <summary>The time that the run has given up: it began at nothing.</summary>
+        public long Lost => _run.Start.Value;
         public long MaximumLateness { get; private set; }
         public Queue<TickAttempt> Scripted { get; } = new();
 
@@ -55,11 +55,11 @@ public sealed class WorkshopTickLoopTests
         }
         public void DropLateTime()
         {
-            Lost = _schedule.World.LostAfter(Settings, new(Committed), new(Now), Lost);
-            MaximumLateness = Math.Max(MaximumLateness, Now - Lost.Nanoseconds - WorkshopPulse.Deadline(Settings.SimulationRate, new(Committed)).Value);
+            _run = _run.WithoutLateTime(Settings, new(Committed), new(Now));
+            MaximumLateness = Math.Max(MaximumLateness, Now - Lost -WorkshopPulse.Deadline(Settings.SimulationRate, new(Committed)).Value);
         }
         public bool AtRunLimit => Committed == Settings.RunTickLimit;
-        public bool CaughtUp => Committed >= _schedule.World.DueTick(Settings, _schedule.World.Counted(new(Now), Lost)).Value;
+        public bool CaughtUp => Committed >= _run.DueTick(Settings, new(Now)).Value;
 
         public ValueTask<TickAttempt> Advance()
         {
@@ -152,7 +152,7 @@ public sealed class WorkshopTickLoopTests
             if (recoveredAt == 0 && worker.Committed > stallTick + 1 && worker.CaughtUp) recoveredAt = worker.Now;
         }));
         Assert.Equal(1, worker.Completions);
-        Assert.Equal(default, worker.Lost);
+        Assert.Equal(0, worker.Lost);
         Assert.True(recoveredAt > 0 && recoveredAt - stallStarted < 400 * Millisecond,
             $"caught up {(recoveredAt - stallStarted) / 1e6:F1} ms after the stall began");
     }
@@ -162,12 +162,11 @@ public sealed class WorkshopTickLoopTests
     [InlineData(2_600_000L)]
     public async Task UnderTheTwentyMillisecondInjectionASceneBelowTheTurnBoundKeepsUp(long tickCost)
     {
-        // Twenty milliseconds of competing work at every turn boundary (tools/e2e/clock-master.test.ts): four ticks cover
-        // 33.3 ms of master time and fit in one turn while three of them take less than 8 ms, that is c < 2.67 ms.
+        // Twenty milliseconds of competing work at every turn boundary: four ticks cover 33.3 ms and fit in one turn while three of them take less than 8 ms, that is c < 2.67 ms.
         var worker = new VirtualWorker(_ => tickCost, 20 * Millisecond);
         await WorkshopTickLoop.Run(worker);
         Assert.Equal(1, worker.Completions);
-        Assert.Equal(default, worker.Lost);
+        Assert.Equal(0, worker.Lost);
     }
 
     /// <summary>docs/design/worker-transport-and-lifecycle.md §Master Clock &amp; Scheduling: a run is never stopped for being slow. Defects
@@ -212,7 +211,7 @@ public sealed class WorkshopTickLoopTests
         var worker = new VirtualWorker(tick => tick % 60 == 30 ? 60 * Millisecond : Millisecond);
         await WorkshopTickLoop.Run(worker);
         Assert.Equal(1, worker.Completions);
-        Assert.Equal(default, worker.Lost);
+        Assert.Equal(0, worker.Lost);
     }
 
     [Fact]

@@ -64,7 +64,7 @@ public sealed class EnumMirrorTests
     {
         var sets = CSharpEnumSets();
         var reserved = sets.Select(set => set.Name).Union(SchemaEnumNames()).ToHashSet(StringComparer.Ordinal);
-        Assert.Contains("ClockProbeOutcome", reserved);   // a generator set, reflected
+        Assert.Contains("WorkshopTransportState", reserved); // a generator set, reflected
         Assert.Contains("CrossingKind", reserved);        // a C#-only set in CuriousContraptions.Core, reflected
         Assert.Contains("CommandKind", reserved);         // a schema set, parsed
         var sources = TrackedTypeScript();
@@ -81,13 +81,13 @@ public sealed class EnumMirrorTests
         Assert.True(hits.Length == 0, string.Join(Environment.NewLine, hits));
 
         // Controls: the old hand copy (no IntegritySource) is refused in each declaration form; a TypeScript-only set stays legal.
-        Assert.Equal(["ActivationNodeKind", "ClockProbeOutcome", "PortRole"], HandMirrors(
-            "export enum ActivationNodeKind { ContactSource = 1, PhysicalRequest = 11 }\n  export const enum ClockProbeOutcome { Accepted }\n" +
+        Assert.Equal(["ActivationNodeKind", "PortRole", "WorkshopTransportState"], HandMirrors(
+            "export enum ActivationNodeKind { ContactSource = 1, PhysicalRequest = 11 }\n  export const enum WorkshopTransportState { Ready }\n" +
             "declare enum PortRole { Tie = 9 }\nenum Phase { waiting }\n// enum WorkshopRejection { None }\n", reserved));
-        // Controls: the e2e socket table and the clock-ring role table this guard replaced are refused as numeric tables of two or
+        // Controls: the e2e socket table and the role table this guard replaced are refused as numeric tables of two or
         // more members of one set; one member, lower-case keys and non-numeric values are not such a table.
         Assert.Contains("PortRole", HandTables("const Socket = { Supply: 7, PowerIn: 8 } as const;", sets));
-        Assert.Contains("WorkshopRuntimeRole", HandTables("export const ClockRole = Object.freeze({ Browser: 1, Simulation: 2, Animation: 3 });", sets));
+        Assert.Contains("WorkshopRuntimeRole", HandTables("export const Role =Object.freeze({ Browser: 1, Simulation: 2, Animation: 3 });", sets));
         Assert.Empty(HandTables("const one = { Supply: 7 }; const states = { ready: 1, backpressure: 2 }; const flags = { Supply: true, PowerIn: false };", sets));
     }
 
@@ -183,10 +183,10 @@ public sealed class EnumMirrorTests
         var owners = MirrorAttribute.Assembly.GetTypes()
             .Where(type => type.IsEnum && type.IsDefined(MirrorAttribute, false))
             .ToDictionary(type => type.Name, StringComparer.Ordinal);
-        // E8 classifies two generator sets, the B2a review repair added WorkshopTransportState (run log E23) and its third round the
+        // E8 classifies the diagnostic categories, the B2a review repair added WorkshopTransportState (run log E23) and its third round the
         // observation sets workshop-observation.ts used to copy by hand (run log E24); a marked set lost from the source would leave
         // TypeScript without it.
-        Assert.Equal(["ClockProbeOutcome", "WorkshopDiagnosticCategory",
+        Assert.Equal(["WorkshopDiagnosticCategory",
                 "WorkshopObservationQuery", "WorkshopObservationRefusal", "WorkshopTransportState"],
             owners.Keys.Order(StringComparer.Ordinal));
         var shipped = EnumObjects(MirroredModule);

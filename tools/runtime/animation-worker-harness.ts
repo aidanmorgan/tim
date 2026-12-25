@@ -56,13 +56,12 @@ export async function animationWorker() {
         function () { for (const [name, value] of Object.entries(values)) this.setExport(name, value); }, { context });
     await module.link(name => {
         if (name === './_framework/dotnet.js') return synthetic({ dotnet: { withModuleConfig() { return this; }, create: async () => runtime } });
-        if (name === '../native-clock.js') return synthetic({ admitNativeClock: async () => {}, nativeNow: () => 1 });
         if (name === '../event-ring-cursor.js') return synthetic({ ...eventRingCursor, EventRingCursor: ObservedCursor });
         if (name === '../tick-ring.js') return synthetic({ ...tickRing });
         throw Error('Unexpected import ' + name);
     });
     await module.evaluate();
-    self.onmessage({ data: { bootstrap: new Uint8Array(64), masterPort: channel.port1 }, ports: [channel.port1] });
+    self.onmessage({ data: { bootstrap: new Uint8Array(16), masterPort: channel.port1 }, ports: [channel.port1] });
     const masterMessage = channel.port1.onmessage;
     assert.ok(masterMessage);
     return {

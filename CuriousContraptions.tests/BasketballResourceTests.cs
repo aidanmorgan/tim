@@ -291,13 +291,13 @@ public sealed class BasketballResourceTests(NativeSceneFixture godot)
             client.NextRead = new(default, phase == WorkshopSimulationPhase.Completed ? WorkshopResponseKind.AutonomousEndpoint : WorkshopResponseKind.Read,
                 new(phase == WorkshopSimulationPhase.Faulted ? WorkshopCommandOutcome.Faulted : WorkshopCommandOutcome.Applied,
                     phase == WorkshopSimulationPhase.Faulted ? WorkshopRejection.Capacity : WorkshopRejection.None),
-                phase, new(new(1), new(tick), new(tick), default, new(tick + 1), new(WorkshopClockDomain.SimulationMonotonic, new(1), new(110_000_000), new(100_000))));
+                phase, new(new(1), new(tick), new(tick), default, new(tick + 1)));
             client.AdmitPendingRead(); // Actual callback admission may precede the next scene frame.
             if (sceneBeforeAck) world._Process(0);
             Assert.Equal(sceneBeforeAck ? phase : WorkshopSimulationPhase.Starting, world.WorkshopPhase);
             var original = new WorkshopResponse(new(1), WorkshopResponseKind.Acknowledgement,
                 new(WorkshopCommandOutcome.Applied, WorkshopRejection.None), WorkshopSimulationPhase.Running,
-                new(new(1), default, new(0), default, new(1), new(WorkshopClockDomain.SimulationMonotonic, new(1), new(100_000_000), new(100_000))), new(11, 23), Cadence: new(1), MasterGeneration: new(1), Projection: new(1));
+                new(new(1), default, new(0), default, new(1)), new(11, 23), Cadence: new(1), Projection: new(1));
             client.RunAck.SetResult(original);
             var completion = await run;
             Assert.Equal(original, client.LastDelivery.Response);
@@ -407,7 +407,7 @@ public sealed class BasketballResourceTests(NativeSceneFixture godot)
             world._ExitTree();
             var original = new WorkshopResponse(new(1), WorkshopResponseKind.Acknowledgement,
                 new(WorkshopCommandOutcome.Applied, WorkshopRejection.None), WorkshopSimulationPhase.Running,
-                new(new(1), default, new(0), default, new(1), new(WorkshopClockDomain.SimulationMonotonic, new(1), new(100_000_000), new(100_000))), new(11, 23), Cadence: new(1), MasterGeneration: new(1), Projection: new(1));
+                new(new(1), default, new(0), default, new(1)), new(11, 23), Cadence: new(1), Projection: new(1));
             client.RunAck.SetResult(original);
             var completion = await run;
             Assert.False(completion.Applicable);
@@ -565,8 +565,7 @@ public sealed class BasketballResourceTests(NativeSceneFixture godot)
             if (kind is WorkshopCommandKind.Run or WorkshopCommandKind.Pause)
             {
                 response = await (kind == WorkshopCommandKind.Run ? RunAck.Task : PauseAck.Task);
-                response = response with { Session = Session, Cadence = new(1), MasterGeneration = new(1),
-                    Projection = new(response.Read.Epoch.Value), SourcePulse = new(response.Read.Tick.Value) };
+                response = response with { Session = Session, Cadence = new(1),                    Projection = new(response.Read.Epoch.Value), SourcePulse = new(response.Read.Tick.Value) };
             }
             else if (kind == WorkshopCommandKind.Reset) response = CommitReset(command.Sequence);
             else throw new ArgumentException("Unexpected test transport command.");
@@ -580,8 +579,8 @@ public sealed class BasketballResourceTests(NativeSceneFixture godot)
             var epoch = new SimulationEpoch(Epoch.Value + 1);
             var endpoint = new WorkshopResponse(sequence, WorkshopResponseKind.Acknowledgement,
                 new(WorkshopCommandOutcome.Applied, WorkshopRejection.None), WorkshopSimulationPhase.Building,
-                new(epoch, default, new(0), default, new(Revision.Value + 1), new(WorkshopClockDomain.SimulationMonotonic, new(1), new(120_000_000), new(100_000))),
-                Session, Cadence: new(1), MasterGeneration: new(1), Projection: new(epoch.Value));
+                new(epoch, default, new(0), default, new(Revision.Value + 1)),
+                Session, Cadence: new(1), Projection: new(epoch.Value));
             _cursor.Commit(_cursor.PrepareInstallation(endpoint));
             return endpoint;
         }
@@ -599,7 +598,7 @@ public sealed class BasketballResourceTests(NativeSceneFixture godot)
             // The real client installs the message of a Run's end; it admits a tick as the next read.
             var tick = next.Kind == WorkshopResponseKind.Read;
             var response = next with
-                { Session = Session, Publication = tick ? new(_cursor.ReadOrder + 1) : default, Cadence = new(1), MasterGeneration = new(1), Projection = new(1), SourcePulse = new(next.Read.Tick.Value) };
+                { Session = Session, Publication = tick ? new(_cursor.ReadOrder + 1) : default, Cadence = new(1), Projection = new(1), SourcePulse = new(next.Read.Tick.Value) };
             var prepared = tick ? _cursor.PrepareRead(response) : _cursor.PrepareInstallation(response);
             Assert.True(prepared.Applicable);
             _cursor.Commit(prepared); NextRead = response; _readAdmitted = true;

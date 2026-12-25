@@ -15,7 +15,7 @@ public sealed partial class BrowserWorkshopClient
     private void ReceiveChannels()
     {
         var batch = _core.Codecs.Animation.ReadChannels(_transport.EventBytes(_id.Value));
-        if (batch.Session != Peer.Session) throw new ArgumentException("Animation channels of another session.");
+        if (batch.Session != Session) throw new ArgumentException("Animation channels of another session.");
         if (batch.World.Value != 0) { _channels.Add(batch); return; }
         foreach (var channel in batch.Channels)
             if ((channel.Target != _core.UiCurves.Hint.AnimationTarget && channel.Target != _core.UiCurves.Goal.AnimationTarget) ||

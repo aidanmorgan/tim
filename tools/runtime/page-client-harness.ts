@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import vm from 'node:vm';
 import { EventRingCursor, eventDelivery } from '../../CuriousContraptions.web/wwwroot/event-ring-cursor.js';
 import { HarnessPort } from './event-worker-harness.js';
-import { NativeClockProfile, WorkshopCaptureMode, WorkshopRuntimeRole } from '../e2e/.wire/curious-contraptions/wire.js';
+import { WorkshopCaptureMode } from '../e2e/.wire/curious-contraptions/wire.js';
 import type * as ClientModule from '../../CuriousContraptions.web/wwwroot/workshop-client.js';
 
 type ClientApi = Pick<typeof ClientModule, 'create' | 'dispose' | 'status' | 'readEvents' | 'openObservationEvents' |
@@ -30,50 +30,31 @@ export async function pageClient(connection?: PlatformConnection) {
         emit(data: unknown) { this.onmessage?.({ data }); }
         postMessage(data: unknown) {
             assert.ok(data !== null && typeof data === 'object');
-            if ('bootstrap' in data) {
-                if (this.animation) {
-                    queueMicrotask(() => this.emit({ ready: true, nativeClock: new Float64Array([NativeClockProfile.IsolatedWitnessedPerformanceNow, 1, 1, 0, .001, 1, 0]) }));
-                } else {
-                    assert.ok(data.bootstrap instanceof Uint8Array);
-                    const peer = new Uint8Array(64), view = new DataView(peer.buffer);
-                    view.setUint32(4, NativeClockProfile.IsolatedWitnessedPerformanceNow, true); peer.set(data.bootstrap, 8);
-                    view.setBigUint64(24, 1n, true); view.setBigUint64(40, 1n, true);
-                    view.setBigUint64(48, 100000n, true); view.setUint32(56, WorkshopRuntimeRole.Browser, true);
-                    view.setUint32(60, WorkshopRuntimeRole.Simulation, true);
-                    queueMicrotask(() => this.emit({ ready: true, captureMode: WorkshopCaptureMode.Production, masterPeer: peer,
-                        nativeClock: new Float64Array([NativeClockProfile.IsolatedWitnessedPerformanceNow, 1, 1, 0, .001, 1, 0]) }));
-                }
-            } else if ('animationPort' in data) {
-                queueMicrotask(() => this.emit({ animationPeer: new Uint8Array(64) }));
-            } else if (!this.animation) connection?.toWorker(data);
+            if ('bootstrap' in data)
+                queueMicrotask(() => this.emit(this.animation ? { ready: true } : { ready: true, captureMode: WorkshopCaptureMode.Production }));
+            else if (!this.animation && !('animationPort' in data)) connection?.toWorker(data);
         }
         terminate() {}
     }
     const context = vm.createContext({ console, Uint8Array, Float32Array, Float64Array, SharedArrayBuffer,
         BigInt64Array, DataView, Atomics, URL, MessageChannel: Channel, Worker: PlatformWorker,
-        document: { baseURI: 'https://example.test/', hidden: false }, setTimeout, clearTimeout, setInterval, clearInterval });
+        document: { baseURI: 'https://example.test/', hidden: false }, performance, setTimeout, clearTimeout, setInterval, clearInterval });
     const source = await fs.readFile('CuriousContraptions.web/wwwroot/workshop-client.js', 'utf8');
     const module = new vm.SourceTextModule(source, { context });
     await module.link(async specifier => {
         const exports: Record<string, unknown> = specifier.includes('tick-ring') ? tickRing : specifier.includes('event-ring-cursor')
             ? { EventRingCursor, eventDelivery }
-            : specifier.includes('native-clock')
-                ? { admitNativeClock: async () => {}, nativeNow: () => 0, nativeClockEvidence: () => [] }
-                : specifier.includes('clock-ring')
-                    ? { createClockRing: () => new SharedArrayBuffer(64), attachClockRing: () => ({}),
-                        requestReply: () => { throw new Error('Unused page clock request.'); } }
-                    : { requireIsolation: () => {}, watchIsolation: () => () => {}, isolationQualified: () => {},
-                        isolationEvidence: () => ({}), stopIsolation: () => {}, reportStage: () => {} };
+            : { requireIsolation: () => {}, watchIsolation: () => () => {}, isolationQualified: () => {},
+                isolationEvidence: () => ({}), stopIsolation: () => {}, reportStage: () => {} };
         return new vm.SyntheticModule(Object.keys(exports), function () {
             for (const [key, value] of Object.entries(exports)) this.setExport(key, value);
         }, { context });
     });
     await module.evaluate();
     const api = module.namespace as unknown as ClientApi;
-    const id: number = await api.create(connection?.bootstrap ?? new Uint8Array(16).fill(1), [64, 64, 64],
+    const id: number = await api.create(connection?.bootstrap ?? new Uint8Array(16).fill(1),
         WorkshopCaptureMode.Production, false, () => {},
-        () => {},
-        () => connection?.schedule(api.eventBytes(id)), () => {}, () => {}, () => {}, () => {}, () => {}, () => {}, () => {});
+        () => connection?.schedule(api.eventBytes(id)), () => {}, () => {}, () => {}, () => {}, () => {}, () => {});
     const simulation = workers.find(worker => !worker.animation)!;
     return { api, id, deliver(data: unknown) { simulation.emit(data); },
         deliverEvents(buffer: SharedArrayBuffer) { simulation.emit({ eventRing: buffer }); },

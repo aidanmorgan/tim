@@ -5,8 +5,8 @@ namespace CuriousContraptions.Runtime;
 
 /// <summary>Owns the worker's one-way schedule installation. Prepare, Commit and Abort are sent to every consumer and the physical
 /// commit never waits for one: nothing flows from a presentation consumer back to the simulation (transport §7).</summary>
-internal sealed class WorkshopScheduleInstallation(MonotonicNanoseconds origin,
-    Func<MasterTimeNanoseconds> now, Action<byte[], WorkshopRuntimeRole> send) : IWorkshopScheduleInstallation
+internal sealed class WorkshopScheduleInstallation(Func<MonotonicNanoseconds> now,
+    Action<byte[], WorkshopRuntimeRole> send) : IWorkshopScheduleInstallation
 {
     private static readonly WorkshopRuntimeRole[] Recipients = [WorkshopRuntimeRole.Browser, WorkshopRuntimeRole.Animation];
     private readonly List<WorkshopRuntimeRole> _prepared = new(Recipients.Length);
@@ -15,15 +15,15 @@ internal sealed class WorkshopScheduleInstallation(MonotonicNanoseconds origin,
     private ScheduleTransition _transition;
 
     public WorkshopSchedule? Installed { get; private set; }
-    public LostTime Lost { get; private set; }
+    private WorkshopRunClock? _run;
     public bool Pending => _endpoint is not null;
-    private WorkshopSchedule Running => Installed ?? throw new InvalidOperationException("Missing physical schedule.");
+    private WorkshopCadenceSettings Settings => (Installed ?? throw new InvalidOperationException("Missing physical schedule.")).Settings;
 
     public bool CaughtUp(SimulationTick committed) =>
-        committed.Value >= Running.World.DueTick(Running.Settings, Running.World.Counted(now(), Lost)).Value;
+        _run is not { } run || committed.Value >= run.DueTick(Settings, now()).Value;
 
     public void DropLateTime(SimulationTick committed) =>
-        Lost = Running.World.LostAfter(Running.Settings, committed, now(), Lost);
+        _run = _run?.WithoutLateTime(Settings, committed, now());
 
     public void Prepare(CommandSequence owner, WorkshopResponse endpoint, ScheduleTransition transition)
     {
@@ -46,7 +46,8 @@ internal sealed class WorkshopScheduleInstallation(MonotonicNanoseconds origin,
         }
         try
         {
-            Installed = schedule; Lost = default;
+            Installed = schedule;
+            _run = schedule.World.Playback == WorldPlayback.Running ? new(schedule.World.AnchorTick, now()) : null;
             foreach (var recipient in Recipients)
             {
                 var bytes = new byte[WorkshopScheduleWire.HeaderBytes + WorkshopScheduleWire.ScheduleBytes];
@@ -58,9 +59,8 @@ internal sealed class WorkshopScheduleInstallation(MonotonicNanoseconds origin,
         finally { Clear(); }
     }
 
-    private WorkshopSchedule BuildSchedule(WorkshopResponse endpoint)
+    private static WorkshopSchedule BuildSchedule(WorkshopResponse endpoint)
     {
-        var installed = now();
         var playback = endpoint.Phase switch
         {
             WorkshopSimulationPhase.Building => WorldPlayback.Building,
@@ -69,8 +69,10 @@ internal sealed class WorkshopScheduleInstallation(MonotonicNanoseconds origin,
             WorkshopSimulationPhase.Completed => WorldPlayback.Completed,
             _ => throw new ArgumentException("Unsupported installed phase.")
         };
-        return WorkshopScheduleRules.Create(endpoint.Scene!.Settings, endpoint.Cadence, endpoint.MasterGeneration, origin,
-            installed, new(endpoint.Read.Epoch, endpoint.Projection, endpoint.Read.Tick, installed, playback));
+        var schedule = new WorkshopSchedule(endpoint.Scene!.Settings, endpoint.Cadence,
+            new(endpoint.Read.Epoch, endpoint.Projection, endpoint.Read.Tick, playback));
+        schedule.Validate();
+        return schedule;
     }
 
     private void CaptureTrace(IWorkshopTrace? trace, WorkshopResponse endpoint, WorkshopSchedule schedule,
@@ -89,7 +91,7 @@ internal sealed class WorkshopScheduleInstallation(MonotonicNanoseconds origin,
     private ScheduleControlHeader Header(ScheduleControlKind kind, WorkshopRuntimeRole recipient)
     {
         var endpoint = _endpoint!.Value;
-        return new(kind, endpoint.Session, endpoint.MasterGeneration, endpoint.Cadence, endpoint.Projection,
+        return new(kind, endpoint.Session, endpoint.Cadence,endpoint.Projection,
             WorkshopRuntimeRole.Simulation, recipient);
     }
 

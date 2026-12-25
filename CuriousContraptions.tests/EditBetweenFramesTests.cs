@@ -170,8 +170,7 @@ public sealed partial class PalettePlacementTests
         }
         finally { Release(scene); }
 
-        // The clock's own probes go on with the time, not with the frames.
-        int Records() => transport.Client.Diagnostics.Snapshot().Count(record => record is not WorkshopClockSampleDiagnostic);
+        int Records() => transport.Client.Diagnostics.Snapshot().Length;
     }
 
     /// <summary>A running shaft turns in each frame that shows a later moment, and a redraw between frames leaves it where it is.
@@ -343,7 +342,7 @@ public sealed partial class PalettePlacementTests
         HoldNativeEditorAcknowledgement(transport, () => ObserveEditorCompletion(edit), () => WorkerMessage(transport, 40));
 
     private static void WorkerMessage(WorkshopActivationAnimationTests.NativeClient transport, long afterMilliseconds) =>
-        transport.AdvanceBrowserClockTo(new(transport.NativeNow().Value + afterMilliseconds * NanosecondsPerMillisecond));
+        transport.AdvanceBrowserClockTo(new(transport.BrowserNow().Value + afterMilliseconds * NanosecondsPerMillisecond));
 
     private static OptionButton LevelPicker(Workshop scene) => Assert.Single(Descendants<OptionButton>(scene),
         node => node.Name == WorkshopUiControlBoundary.NodeName(WorkshopUiControl.LevelPicker));

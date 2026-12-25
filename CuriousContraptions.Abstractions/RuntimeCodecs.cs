@@ -17,42 +17,19 @@ public interface ICommandCodec
     IWorkshopResponseEncoder CreateResponseEncoder();
 }
 
-public interface IClockCodec
-{
-    byte[] EncodePeer(WorkshopClockPeer peer);
-    WorkshopClockPeer DecodePeer(ReadOnlySpan<byte> data);
-    byte[] EncodeProbe(ClockProbe probe, WorkshopClockPeer peer);
-    ClockProbe DecodeProbe(ReadOnlySpan<byte> data, WorkshopClockPeer peer);
-    byte[] EncodeReply(ReadOnlySpan<byte> encodedProbe, WorkshopClockPeer peer,
-        MonotonicNanoseconds received, MonotonicNanoseconds sent, ClockDerivationEpoch derivation, uint uncertainty);
-    ClockReply DecodeReply(ReadOnlySpan<byte> data, WorkshopClockPeer peer, MonotonicNanoseconds received);
-    ClockObservation? ReceiveEncoded(IClockMapping mapping, ReadOnlySpan<byte> bytes, MonotonicNanoseconds received);
-    int PeerBytes { get; }
-    int ProbeBytes { get; }
-    int ReplyBytes { get; }
-    ClockDerivationExchange DecodeExchange(ReadOnlySpan<byte> bytes);
-    byte[] EncodeCorrection(long correction, long uncertainty, ClockDerivationOutcome outcome);
-    int ExchangeBytes { get; }
-    int CorrectionBytes { get; }
-}
-
 public interface IAnimationCodec
 {
     byte[] Channels(AnimationChannelBatch batch);
     AnimationChannelBatch ReadChannels(ReadOnlySpan<byte> bytes);
-    byte[] Control(RuntimeSessionId session, ClockGeneration master, CadenceRevision cadence,
-        WorkshopAnimationControl control);
-    WorkshopAnimationControl ReadControl(ReadOnlySpan<byte> bytes, RuntimeSessionId session,
-        ClockGeneration master, CadenceRevision cadence);
+    byte[] Control(RuntimeSessionId session, CadenceRevision cadence, WorkshopAnimationControl control);
+    WorkshopAnimationControl ReadControl(ReadOnlySpan<byte> bytes, RuntimeSessionId session, CadenceRevision cadence);
     void Validate(WorkshopAnimationControl value);
-    WorkshopAnimationReply Read(ReadOnlySpan<byte> bytes, RuntimeSessionId session,
-        ClockGeneration master, CadenceRevision cadence, out AnimationOutputKind kind);
+    WorkshopAnimationReply Read(ReadOnlySpan<byte> bytes, RuntimeSessionId session, CadenceRevision cadence, out AnimationOutputKind kind);
     bool IsChannel(AnimationProperty channel);
     AnimationValue Value(AnimationProperty channel, float value);
     int ControlBytes { get; }
     int OutputBytes { get; }
     int SessionOffset { get; }
-    int MasterOffset { get; }
     int CadenceOffset { get; }
     int ControlSequenceOffset { get; }
     int ControlGenerationOffset { get; }
@@ -119,7 +96,6 @@ public interface IWorkshopResponseEncoder
 public interface IRuntimeCodecs
 {
     ICommandCodec Commands { get; }
-    IClockCodec Clocks { get; }
     IAnimationCodec Animation { get; }
     IScheduleCodec Schedules { get; }
     ICanonicalBodyCodec Bodies { get; }

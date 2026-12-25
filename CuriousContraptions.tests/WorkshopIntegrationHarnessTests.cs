@@ -181,16 +181,11 @@ public sealed class WorkshopIntegrationHarnessTests
         await harness.Require(WorkshopCommandKind.Pause);
         Assert.Equal(WorkshopRejection.WrongPhase, (await harness.AdvanceOne()).Reason);
         Assert.Equal(retained.Tick, harness.Committed.Tick);
-        var masterBeforeStep = harness.Time.Nanoseconds;
+        var beforeStep = harness.Time.Nanoseconds;
         await harness.Require(WorkshopCommandKind.Step);
         Assert.Equal(retained.Tick.Value + 1, harness.Committed.Tick.Value);
-        Assert.Equal(masterBeforeStep, harness.Committed.Capture!.Value.Time.Value);
-        var schedule = harness.Schedule;
-        var first = RuntimeTestServices.Core.Scheduling.Deadline(schedule.Settings.PresentationRate, schedule.FirstPresentation);
-        // One-way installation: Step completes without waiting for a presentation pulse, and the installed schedule's first pulse
-        // follows the install instead of rewinding to a past one.
-        Assert.Equal(masterBeforeStep, harness.Time.Nanoseconds);
-        Assert.True(first.Value > masterBeforeStep, "The Step's first presentation pulse follows its install.");
+        // One-way installation: Step completes without waiting for a presentation pulse.
+        Assert.Equal(beforeStep, harness.Time.Nanoseconds);
         await harness.Require(WorkshopCommandKind.Resume);
         await harness.Advance(2);
         Assert.Equal(retainedHeight, retained.Bodies[0].Body.Local.Y);
@@ -277,7 +272,7 @@ public sealed class WorkshopIntegrationHarnessTests
             Assert.Equal(WorkshopSimulationPhase.Running, endpoint.Phase);
             Assert.Equal(endpoint.Sequence, terminal.Sequence);
             Assert.Equal(endpoint.Projection, terminal.Projection);
-            Assert.Equal(endpoint.Read.Capture, terminal.Read.Capture);
+            Assert.Equal(endpoint.Read.PhysicalRevision, terminal.Read.PhysicalRevision);
             Assert.Contains(evaluator.Advance(new PhysicalTime(active.World.AnchorTick.Value * active.Settings.PhysicalStepsPerCommit)),
                 sample => sample.Owner == new GpuBodyId(1));
             reserved = terminal;
@@ -295,7 +290,7 @@ public sealed class WorkshopIntegrationHarnessTests
             Assert.False(run.IsCompleted);
             Assert.Equal(sequence, terminal.Sequence);
             Assert.Equal(terminal.Projection, evaluator.Endpoint.Projection);
-            Assert.Equal(terminal.Read.Capture, evaluator.Endpoint.Read.Capture);
+            Assert.Equal(terminal.Read.PhysicalRevision, evaluator.Endpoint.Read.PhysicalRevision);
             Assert.Equal(receipt, client.Observation.Receipts(building.Session, default).Value![^1]);
             Assert.DoesNotContain(sequence, transport.CompletedAcknowledgements);
         }
@@ -315,7 +310,7 @@ public sealed class WorkshopIntegrationHarnessTests
         Assert.Same(evaluator, transport.Presentation);
         Assert.Equal(completed.Response.Projection, evaluator.Endpoint.Projection);
         Assert.True(evaluator.Endpoint.Read.Tick.Value > completed.Response.Read.Tick.Value);
-        Assert.Equal(transport.LatestWorkerRead.Read.Capture, evaluator.Endpoint.Read.Capture);
+        Assert.Equal(transport.LatestWorkerRead.Read.PhysicalRevision, evaluator.Endpoint.Read.PhysicalRevision);
         Assert.Contains(evaluator.Advance(new PhysicalTime(evaluator.Endpoint.Read.Tick.Value * transport.Schedule.Settings.PhysicalStepsPerCommit)),
             sample => sample.Owner == new GpuBodyId(1));
     }
@@ -333,12 +328,10 @@ public sealed class WorkshopIntegrationHarnessTests
         Assert.True((await client.Execute(WorkshopCommandKind.ConfigureCadence, settings: settings)).Applicable);
         Assert.True((await client.Execute(WorkshopCommandKind.Run)).Applicable);
         await transport.Advance(1);
-        var schedule = transport.Schedule;
-        var clock = RuntimeTestServices.Core.Scheduling;
-        var master = new MasterTimeNanoseconds(transport.WorkerNow().Value - schedule.MasterNativeOrigin.Value);
+        var now = new ElapsedNanoseconds(transport.WorkerNow().Value);
         // Reset at a lattice deadline leaves a full presentation period before its first eligible frame.
-        var next = clock.Deadline(settings.PresentationRate, new(clock.Due(settings.PresentationRate, master).Value + 1));
-        transport.AdvanceWorkerClock(next.Value - master.Value);
+        var next = WorkshopPulse.Deadline(settings.PresentationRate, new(WorkshopPulse.Due(settings.PresentationRate, now).Value + 1));
+        transport.AdvanceWorkerClock(next.Value - now.Value);
         transport.AdvanceBrowserClockTo(transport.WorkerNow());
         var previousFrame = transport.FrameNumber;
         var incumbent = client.Epoch;
@@ -421,7 +414,7 @@ public sealed class WorkshopIntegrationHarnessTests
         Assert.True(result.Applicable);
         Assert.Equal(prepared.Sequence, result.Response.Sequence);
         Assert.Equal(prepared.Projection, result.Response.Projection);
-        Assert.Equal(prepared.Read.Capture, result.Response.Read.Capture);
+        Assert.Equal((prepared.Read.Epoch, prepared.Read.Tick), (result.Response.Read.Epoch, result.Response.Read.Tick));
         Assert.Equal(new(WorkshopCommandOutcome.Applied, WorkshopRejection.None), result.Response.Result);
         Assert.Single(transport.CompletedAcknowledgements, sequence => sequence == prepared.Sequence);
         var run = await client.Execute(WorkshopCommandKind.Run).WaitAsync(timeout, cancellation);
@@ -459,7 +452,7 @@ public sealed class WorkshopIntegrationHarnessTests
             {
                 var endpoint = WorkshopWireFlatBuffers.DecodeResponse(bytes.AsSpan(
                     WorkshopScheduleWire.HeaderBytes + WorkshopScheduleWire.PrepareFieldBytes));
-                unmatchedCommit = EncodeMatchingCommit(header, endpoint, transport.Schedule, transport.WorkerNow());
+                unmatchedCommit = EncodeMatchingCommit(header, endpoint);
                 RefuseUnmatchedCommit(unmatchedCommit);
             }
             transport.DeliverAnimationControl(bytes);
@@ -520,17 +513,14 @@ public sealed class WorkshopIntegrationHarnessTests
             Assert.Equal(incumbent.Projection, evaluator.Endpoint.Projection);
             Assert.Equal(incumbent.Read.Epoch, evaluator.Endpoint.Read.Epoch);
             Assert.Equal(incumbent.Read.Tick, evaluator.Endpoint.Read.Tick);
-            Assert.Equal(incumbent.Read.Capture, evaluator.Endpoint.Read.Capture);
+            Assert.Equal(incumbent.Read.PhysicalRevision, evaluator.Endpoint.Read.PhysicalRevision);
         }
     }
 
-    private static byte[] EncodeMatchingCommit(ScheduleControlHeader prepare, WorkshopResponse endpoint,
-        WorkshopSchedule incumbent, MonotonicNanoseconds native)
+    private static byte[] EncodeMatchingCommit(ScheduleControlHeader prepare, WorkshopResponse endpoint)
     {
-        var master = new MasterTimeNanoseconds(native.Value - incumbent.MasterNativeOrigin.Value);
-        var world = new WorkshopWorldProjection(endpoint.Read.Epoch, endpoint.Projection, endpoint.Read.Tick, master, WorldPlayback.Building);
-        var schedule = WorkshopScheduleRules.Create(endpoint.Scene!.Settings, endpoint.Cadence, endpoint.MasterGeneration,
-            incumbent.MasterNativeOrigin, master, world);
+        var schedule = new WorkshopSchedule(endpoint.Scene!.Settings, endpoint.Cadence,
+            new(endpoint.Read.Epoch, endpoint.Projection, endpoint.Read.Tick, WorldPlayback.Building));
         var control = new byte[WorkshopScheduleWire.HeaderBytes + WorkshopScheduleWire.ScheduleBytes];
         WorkshopScheduleWire.WriteCommit(prepare with { Kind = ScheduleControlKind.Commit }, schedule, control);
         return control;
@@ -655,8 +645,7 @@ public sealed class WorkshopIntegrationStartupTests(NativeSceneFixture godot)
             Assert.DoesNotContain(staged.Sequence, transport.CompletedAcknowledgements);
             Assert.False(reset.IsCompleted);
 
-            var first = RuntimeTestServices.Core.Scheduling.Deadline(schedule.Settings.PresentationRate, schedule.FirstPresentation);
-            transport.AdvanceBrowserClockTo(new(schedule.MasterNativeOrigin.Value + first.Value + WorkshopClockMapping.MaximumMappedWidth));
+            transport.AdvanceBrowserClockTo(new(transport.BrowserNow().Value + WorkshopPulse.Deadline(schedule.Settings.PresentationRate, new(1)).Value));
             scene.World._Process(0);
             Assert.InRange(head.Position.Y, .899f, .901f);
             // The span's midpoint moves half the endpoint change; a millimetre separates an authored frame from this one.

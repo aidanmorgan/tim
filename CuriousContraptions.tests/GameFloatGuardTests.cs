@@ -12,12 +12,9 @@ public sealed class GameFloatGuardTests
     // observe performance, or implement the framework's required callback signature.
     internal static readonly HashSet<string> Adapters = new(StringComparer.Ordinal)
     {
-        "CuriousContraptions.Gpu.WorkshopNativeClock.FromMilliseconds",
-        "CuriousContraptions.Gpu.IClockServices.FromMilliseconds",
-        "CuriousContraptions.Runtime.CoreClockServices.FromMilliseconds",
+        "CuriousContraptions.Gpu.MonotonicNanoseconds.FromMilliseconds",
         "CuriousContraptions.Gpu.IWorkshopTrace.RecordTickDuration",
         "CuriousContraptions.Gpu.BrowserWorkshopTransport.JsNativeMilliseconds",
-        "CuriousContraptions.Gpu.BrowserWorkshopTransport.JsEventMilliseconds",
         "CuriousContraptions.Simulation.Program.NativeMilliseconds",
         "CuriousContraptions.Simulation.Program.ObservationMilliseconds",
         "CuriousContraptions.Simulation.Program.RecordObservedTickDuration",
@@ -162,7 +159,7 @@ public sealed class GameFloatGuardTests
     {
         var tree = CSharpSyntaxTree.ParseText("""
             namespace CuriousContraptions.Gpu;
-            class WorkshopNativeClock {
+            class MonotonicNanoseconds {
                 public static long FromMilliseconds(double value) => checked((long)(value * 1e6));
                 public static float Neighbor(float value) => (float)System.Math.Sin(value);
             }
@@ -179,7 +176,7 @@ public sealed class GameFloatGuardTests
     {
         var tree = CSharpSyntaxTree.ParseText("""
             namespace CuriousContraptions.Gpu;
-            class WorkshopNativeClock {
+            class MonotonicNanoseconds {
                 public static long FromMilliseconds(double value) => checked((long)(value * 1e6));
                 public static long Consumer(float input) => FromMilliseconds((double)input * input);
             }
@@ -200,12 +197,12 @@ public sealed class GameFloatGuardTests
     {
         var tree = CSharpSyntaxTree.ParseText("""
             namespace CuriousContraptions.Gpu;
-            class WorkshopNativeClock {
+            class MonotonicNanoseconds {
                 public static long FromMilliseconds(double value) => checked((long)value);
             }
             class Payload { public float Amount; public uint Count; }
             class Consumer {
-                public long Project(Payload value) => WorkshopNativeClock.FromMilliseconds(
+                public long Project(Payload value) => MonotonicNanoseconds.FromMilliseconds(
             """ + value + "); }", path: "member-output-control.cs", cancellationToken: TestContext.Current.CancellationToken);
         var compilation = CSharpCompilation.Create("control", [tree], References(),
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));

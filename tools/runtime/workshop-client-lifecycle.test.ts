@@ -1,14 +1,12 @@
 import * as tickRing from '../../CuriousContraptions.web/wwwroot/tick-ring.js';
 import { pathToFileURL } from 'node:url';
 import type { TestContext } from 'node:test';
-import type { ClockRing } from './worker-contracts.js';
 type ClientApi = typeof import('../../CuriousContraptions.web/wwwroot/workshop-client.js');
 interface Timer { callback(): void; delay: number; }
-interface Posted { clockRing?: SharedArrayBuffer; animationControl?: Uint8Array; [key: string]: unknown; }
+interface Posted { animationControl?: Uint8Array; [key: string]: unknown; }
 interface HarnessWorker { terminated: boolean; onmessage(event: { data: unknown }): void; onerror(event: { message: string }): void; onmessageerror(event: unknown): void; }
 type Harness = Awaited<ReturnType<typeof clientHarness>>;
-// Deterministic controls for the actual JS client at its native-clock, Worker,
-// timer and managed-delegate boundaries. No browser/GPU qualification is claimed.
+// Deterministic controls for the actual JS client at its clock, Worker, timer and managed-delegate boundaries. No browser/GPU qualification is claimed.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import nodeTest from 'node:test';
@@ -17,9 +15,8 @@ import nodeTest from 'node:test';
 const TestBoundMilliseconds = 10_000;
 const test = (name: string, body: (context: TestContext) => void | Promise<void>) => nodeTest(name, { timeout: TestBoundMilliseconds }, body);
 import vm from 'node:vm';
-import * as clockRing from '../../CuriousContraptions.web/wwwroot/clock-ring.js';
 import { EventRingCursor, eventDelivery } from '../../CuriousContraptions.web/wwwroot/event-ring-cursor.js';
-import { AnimationOutputKind, NativeClockProfile, WorkshopCaptureMode, WorkshopRuntimeRole } from '../e2e/.wire/curious-contraptions/wire.js';
+import { AnimationOutputKind, WorkshopCaptureMode } from '../e2e/.wire/curious-contraptions/wire.js';
 import { WorkshopTransportState } from '../e2e/.enums/mirrored.js';
 import { LoadingStage } from '../../CuriousContraptions.web/wwwroot/workshop-isolation.js';
 
@@ -27,8 +24,8 @@ const path = pathToFileURL('CuriousContraptions.web/wwwroot/workshop-client.js')
 const source = readFileSync(path, 'utf8');
 
 async function clientHarness(loadRuntimes = true, failAnimationConstructor = false, captureMode: WorkshopCaptureMode = WorkshopCaptureMode.Production) {
-    const intervals = new Map<number, Timer>(), timers = new Map<number, Timer>(), workers: HarnessWorker[] = [], errors: unknown[][] = [], probes: number[] = [], messages: Posted[] = [];
-    let timerId = 0, milliseconds = 0, publishedId = 0, calls = 0, outputCalls = 0, clockReplies = 0, simulationRuns = true;
+    const intervals = new Map<number, Timer>(), timers = new Map<number, Timer>(), workers: HarnessWorker[] = [], errors: unknown[][] = [], messages: Posted[] = [];
+    let timerId = 0, milliseconds = 0, clockReads = 0, outputCalls = 0, simulationRuns = true;
     let outputCallback: (() => void) | undefined, batchCallback: (() => void) | undefined, readCallback: (() => void) | undefined;
     let observationCallback: (() => void) | undefined, resolveWorker!: () => void;
     let retiredCallback: (() => void) | undefined, controlCallback: (() => void) | undefined;
@@ -36,31 +33,18 @@ async function clientHarness(loadRuntimes = true, failAnimationConstructor = fal
     const ticks = new tickRing.TickRingWriter(4);
     const stops: unknown[] = []; // the reasons handed to the page to show
     const stages: { stage: LoadingStage; done?: number }[] = []; // what the loading screen is told
-    // Every clock reply wait the client starts (the real ring's Atomics.waitAsync). A test awaits these waits themselves, not a
-    // wall-clock pause: the client's own continuation is attached first, so once a wait has settled its reply was delivered
-    // or dropped.
-    const replyWaits: ReturnType<typeof clockRing.requestReply>[] = [];
     const workerCreated = new Promise<void>(resolve => { resolveWorker = resolve; });
-    const profile = new Float64Array([NativeClockProfile.IsolatedWitnessedPerformanceNow, 1, 1, 0, 0.001, 1, 1]);
     let isolationFailure: Error | undefined;
-    let isolationChecksBeforeFailure = 0;
     const notice = { hidden: true };
     const page = { baseURI: 'http://127.0.0.1:8060/', hidden: false, getElementById: (name: string) => name === 'silence-notice' ? notice : null };
     const context = {
         Uint8Array, Float64Array, DataView, URL, Map, Error, Array, Promise, Math,
         SharedArrayBuffer, BigInt64Array, Float32Array, Atomics,
-        createClockRing: clockRing.createClockRing, attachClockRing: clockRing.attachClockRing,
-        // The harness clock moves only when a test moves it, so the short watch before the wait reads one that moves by itself.
-        requestReply: (clock: Parameters<typeof clockRing.requestReply>[0], role: WorkshopRuntimeRole, probe: Uint8Array) => {
-            let watched = 0;
-            const wait = clockRing.requestReply(clock, role, probe, () => milliseconds + (watched += 0.25));
-            replyWaits.push(wait); return wait;
-        },
         EventRingCursor, eventDelivery,
         document: page,
-        nativeNow: () => milliseconds,
-        nativeClockEvidence: () => Array.from(profile), admitNativeClock: async () => {},
-        requireIsolation: () => { if (isolationFailure && isolationChecksBeforeFailure-- <= 0) throw isolationFailure; }, watchIsolation: () => () => {}, isolationQualified: () => {},
+        // The harness clock moves only when a test moves it.
+        performance: { now: () => { clockReads++; return milliseconds; } },
+        requireIsolation: () => { if (isolationFailure) throw isolationFailure; }, watchIsolation: () => () => {}, isolationQualified: () => {},
         isolationEvidence: () => ({}), stopIsolation: (error: unknown) => { stops.push(error); },
         console: { error: (...args: unknown[]) => errors.push(args) },
         setInterval: (callback: () => void, delay: number) => {
@@ -86,36 +70,15 @@ async function clientHarness(loadRuntimes = true, failAnimationConstructor = fal
     const module = new vm.SourceTextModule(source, { context: realm });
     await module.link(name => {
         const values: Record<string, unknown> = name.includes('tick-ring') ? tickRing
-            : name.includes('clock-ring') ? { ...clockRing, requestReply: context.requestReply }
             : name.includes('event-ring') ? { EventRingCursor, eventDelivery }
-            : name.includes('native-clock') ? { admitNativeClock: context.admitNativeClock, nativeNow: context.nativeNow, nativeClockEvidence: context.nativeClockEvidence }
             : { requireIsolation: context.requireIsolation, watchIsolation: context.watchIsolation, isolationQualified: context.isolationQualified, isolationEvidence: context.isolationEvidence, stopIsolation: context.stopIsolation, reportStage: (stage: LoadingStage, done?: number) => { stages.push({ stage, done }); } };
         return new vm.SyntheticModule(Object.keys(values), function () { for (const [key, value] of Object.entries(values)) this.setExport(key, value); }, { context: realm });
     });
     await module.evaluate();
     const api = module.namespace as unknown as ClientApi;
     const session = new Uint8Array(16); session[0] = 1;
-    const peer = new Uint8Array(64), view = new DataView(peer.buffer);
-    view.setUint32(4, NativeClockProfile.IsolatedWitnessedPerformanceNow, true); peer.set(session, 8); // bytes 0..3: zero padding
-    view.setBigUint64(24, 1n, true); view.setBigUint64(40, 1n, true); view.setBigUint64(48, 100000n, true);
-    view.setUint32(56, WorkshopRuntimeRole.Browser, true); view.setUint32(60, WorkshopRuntimeRole.Simulation, true);
-    // The managed service sends one owned probe per tick and a stand-in clock master answers it through the ring, as the
-    // Simulation-owned master context does; the reply is delivered to the managed callback when the wait resolves.
-    let probeSequence = 0n;
-    const service = () => {
-        calls++; probes.push(publishedId);
-        const probe = new Uint8Array(clockRing.ProbeBytes), probeView = new DataView(probe.buffer);
-        probe.set(peer, 0); probeView.setBigUint64(64, ++probeSequence, true); probeView.setBigInt64(72, 0n, true);
-        api.probe(publishedId, probe);
-        const ringBuffer = messages.find(message => message.clockRing)?.clockRing;
-        if (!ringBuffer) return;
-        const clock = clockRing.attachClockRing(ringBuffer);
-        clockRing.serveRequests(clock, { [WorkshopRuntimeRole.Browser]: peer }, () => clockRing.nanoseconds(milliseconds));
-        // A running Simulation gives a sign of work between its turns (worker.ts); a hung one stops.
-        if (simulationRuns) ticks.beat();
-    };
-    const creation = api.create(session, [64, 72, 96], captureMode, false,
-        () => { clockReplies++; }, () => readCallback?.(), () => controlCallback?.(), () => { outputCalls++; outputCallback?.(); }, () => batchCallback?.(), service, () => observationCallback?.(),
+    const creation = api.create(session, captureMode, false,
+        () => readCallback?.(), () => controlCallback?.(), () => { outputCalls++; outputCallback?.(); }, () => batchCallback?.(), () => observationCallback?.(),
         detail => errors.push(['observation', detail]), detail => { errors.push(['retired', detail]); retiredCallback?.(); },
         detail => errors.push(['animationRetired', detail]));
     creation.catch(() => {});
@@ -128,9 +91,9 @@ async function clientHarness(loadRuntimes = true, failAnimationConstructor = fal
     const runtimeReady = (index: number) => workers[index].onmessage({ data: { awaitingBootstrap: true } });
     if (loadRuntimes && !failAnimationConstructor) { runtimeReady(0); runtimeReady(1); }
     return {
-        api, creation, intervals, timers, workers, errors, probes, messages, runtimeReady, stops, stages,
+        api, creation, intervals, timers, workers, errors, messages, runtimeReady, stops, stages,
         onRetired: (callback: () => void) => { retiredCallback = callback; },
-        failIsolation: (error: Error, after = 0) => { isolationFailure = error; isolationChecksBeforeFailure = after; },
+        failIsolation: (error: Error) => { isolationFailure = error; },
         onOutput: (callback: () => void) => { outputCallback = callback; },
         onBatch: (callback: () => void) => { batchCallback = callback; },
         onRead: (callback: () => void) => { readCallback = callback; },
@@ -138,64 +101,46 @@ async function clientHarness(loadRuntimes = true, failAnimationConstructor = fal
         /** The Simulation commits a tick of `world`, after it has handed over `message` messages for the page. */
         commitTick: (tick: number, world: number, message = 0) => ticks.write(new Uint8Array([tick]), { world, tick, message, depth: 4 }),
         onObservation: (callback: () => void) => { observationCallback = callback; },
-        calls: () => calls, outputCalls: () => outputCalls, clockReplies: () => clockReplies, publish: (id: number) => { publishedId = id; },
-        /** The outcomes of every reply wait, including any started while settling, once each has settled and the client has
-         * handled it. */
-        replyWaitsSettled: async () => {
-            const outcomes = [];
-            while (replyWaits.length) outcomes.push(...await Promise.allSettled(replyWaits.splice(0)));
-            return outcomes;
-        },
-        peer,
-        /** The stand-in master answers whatever is requested in the ring now (a reply that lands late). */
-        serveRing: () => {
-            const ringBuffer = messages.find(message => message.clockRing)?.clockRing;
-            clockRing.serveRequests(clockRing.attachClockRing(ringBuffer!), { [WorkshopRuntimeRole.Browser]: peer }, () => clockRing.nanoseconds(milliseconds));
-        },
+        /** How often the page has read its clock; every turn of its service does. */
+        clockReads: () => clockReads, outputCalls: () => outputCalls,
         clock: (value: number) => { milliseconds = value; },
         hangSimulation: () => { simulationRuns = false; }, resumeSimulation: () => { simulationRuns = true; },
         notice, hide: (hidden: boolean) => { page.hidden = hidden; },
         ready: async () => {
             ticks.attach({ postMessage: message => workers[0].onmessage({ data: message }) });
-            workers[0].onmessage({ data: { ready: true, captureMode, nativeClock: profile, masterPeer: peer } });
+            workers[0].onmessage({ data: { ready: true, captureMode } });
             return await creation;
         },
+        /** One turn of the page's service. A running Simulation has given its sign of work before it; a hung one gives none. */
         tick: () => {
             assert.equal(intervals.size, 1);
             const interval = [...intervals.values()][0];
-            assert.equal(interval.delay, 10);
+            assert.ok(interval.delay <= 1000, 'a notice comes and goes within a second of its cause');
+            if (simulationRuns) ticks.beat();
             interval.callback();
         }
     };
 }
 
-test('normal publication activates exactly one service', async () => {
+// Defect: a page whose clock never agrees with its workers' stays on the loading screen for ever. Correct: a start needs no clock.
+test('a start sends each worker its session and one end of their channel, and no clock takes part in it', async () => {
     const h = await clientHarness(), id = await h.ready();
-    assert.equal(id, 1); h.publish(id); h.api.activate(id); h.tick();
-    assert.deepEqual(h.probes, [id]); assert.equal(h.api.status(id), WorkshopTransportState.Ready);
-    assert.equal(h.errors.length, 0);
-    assert.equal(h.messages.length, 2, 'the probe travels through the clock ring, never as a Simulation worker message');
+    assert.deepEqual(h.messages.map(message => Object.keys(message)), [['bootstrap', 'captureMode'], ['animationPort'], ['bootstrap', 'masterPort']]);
+    h.workers[1].onmessage({ data: { ready: true } });
+    assert.equal(h.api.animationReady(id), true);
+    assert.equal(h.clockReads(), 0);
+    h.api.activate(id); h.tick();
+    assert.equal(h.api.status(id), WorkshopTransportState.Ready); assert.deepEqual(h.errors, []);
     h.api.dispose(id);
     assert.equal(h.intervals.size, 0);
 });
-
-// Story 9A.1 (F.10): bytes 0..3 of the master peer are zero padding where the clock wire version stood. The retired version 4,
-// or any non-zero byte there, is not the authoritative bootstrap and the session is refused; the test above is the zero control.
-for (const [label, offset, value] of [['the retired clock wire version 4', 0, 4], ['a non-zero high padding byte', 3, 1]] as const) {
-    test('a master peer whose leading padding holds ' + label + ' is refused', async () => {
-        const h = await clientHarness();
-        h.peer[offset] = value;
-        await assert.rejects(h.ready(), /Invalid authoritative master bootstrap/);
-    });
-}
 
 test('delayed managed publication has no callback until explicit activation', async () => {
     const h = await clientHarness(), id = await h.ready();
     await Promise.resolve(); await Promise.resolve();
     assert.equal(h.intervals.size, 0);
-    assert.equal(h.calls(), 0); assert.deepEqual(h.probes, []);
-    h.publish(id); h.api.activate(id); h.tick();
-    assert.deepEqual(h.probes, [id]); assert.equal(h.errors.length, 0);
+    h.api.activate(id); h.tick();
+    assert.equal(h.api.status(id), WorkshopTransportState.Ready); assert.equal(h.errors.length, 0);
     h.api.dispose(id);
 });
 
@@ -203,25 +148,25 @@ test('default and missing IDs reject without scheduling or changing the ready ow
     const h = await clientHarness(), id = await h.ready();
     for (const invalid of [0, 2]) assert.throws(() => h.api.activate(invalid), /disposed/);
     assert.equal(h.intervals.size, 0); assert.equal(h.api.status(id), WorkshopTransportState.Ready);
-    h.publish(id); h.api.activate(id); h.tick();
-    assert.deepEqual(h.probes, [id]); h.api.dispose(id);
+    h.api.activate(id); h.tick();
+    assert.equal(h.api.status(id), WorkshopTransportState.Ready); assert.deepEqual(h.errors, []); h.api.dispose(id);
 });
 
 test('pre-ready activation rejects atomically and subsequent legitimate activation succeeds', async () => {
     const h = await clientHarness();
     assert.throws(() => h.api.activate(1), /one ready owner/);
-    assert.equal(h.intervals.size, 0); assert.equal(h.calls(), 0);
-    const id = await h.ready(); h.publish(id); h.api.activate(id); h.tick();
-    assert.deepEqual(h.probes, [id]); h.api.dispose(id);
+    assert.equal(h.intervals.size, 0);
+    const id = await h.ready(); h.api.activate(id); h.tick();
+    assert.equal(h.api.status(id), WorkshopTransportState.Ready); assert.deepEqual(h.errors, []); h.api.dispose(id);
 });
 
 test('duplicate activation preserves the one original timer and owner state', async () => {
     const h = await clientHarness(), id = await h.ready();
-    h.publish(id); h.api.activate(id);
+    h.api.activate(id);
     const timer = [...h.intervals.values()][0];
     assert.throws(() => h.api.activate(id), /one ready owner/);
     assert.equal(h.intervals.size, 1); assert.equal([...h.intervals.values()][0], timer);
-    h.tick(); assert.deepEqual(h.probes, [id]); assert.equal(h.api.status(id), WorkshopTransportState.Ready);
+    h.tick(); assert.equal(h.api.status(id), WorkshopTransportState.Ready);
     h.api.dispose(id);
 });
 
@@ -246,30 +191,9 @@ test('the loading screen hears of the simulation files as they arrive, then of t
         { stage: LoadingStage.DownloadingSimulation, done: 7 }, { stage: LoadingStage.StartingWorkshop, done: undefined }]);
     h.api.dispose(1); await assert.rejects(h.creation);
 });
-// Defect: a device on which the clocks take long shows "Starting the workshop" without a reason, and the player reloads in vain.
-test('the loading screen says when the clocks take long to match, and that the start goes on once they do', async () => {
-    const h = await clientHarness();
-    const shown = () => h.stages.map(({ stage }) => stage).filter(stage => stage !== LoadingStage.DownloadingSimulation);
-    assert.deepEqual(shown(), [LoadingStage.StartingWorkshop]);
-    h.workers[0].onmessage({ data: { matchingClocks: true } }); // the Simulation's own clocks
-    assert.deepEqual(shown(), [LoadingStage.StartingWorkshop, LoadingStage.MatchingClocks]);
-    const id = await h.ready();
-    assert.equal(shown().at(-1), LoadingStage.StartingWorkshop);
-    h.clock(1000); h.publish(id); h.api.activate(id);
-    h.clock(3900); h.tick();
-    assert.equal(shown().at(-1), LoadingStage.StartingWorkshop, 'control: a start of ordinary length says nothing');
-    h.clock(4100); h.tick(); h.tick();
-    assert.equal(shown().at(-1), LoadingStage.MatchingClocks);
-    const sequence = new Uint8Array(8); sequence[0] = 1;
-    h.api.send(id, new Uint8Array(8), sequence, () => {}).catch(() => {});
-    h.clock(9000); h.tick();
-    assert.deepEqual(shown(), [LoadingStage.StartingWorkshop, LoadingStage.MatchingClocks, LoadingStage.StartingWorkshop,
-        LoadingStage.MatchingClocks, LoadingStage.StartingWorkshop]);
-    h.api.dispose(id);
-});
 test('a simulation that is silent while the game starts is not taken for hung', async () => {
     const h = await clientHarness(), id = await h.ready();
-    h.clock(1000); h.publish(id); h.api.activate(id); h.hangSimulation();
+    h.clock(1000); h.api.activate(id); h.hangSimulation();
     serviceFor(h, 1010, 5000);
     assert.equal(h.api.status(id), WorkshopTransportState.Ready); assert.deepEqual(h.errors, []);
     h.api.dispose(id);
@@ -285,96 +209,35 @@ test('worker failure rejects activation without invoking managed service', async
     const h = await clientHarness(), id = await h.ready();
     h.workers[0].onerror({ message: 'controlled worker failure' });
     assert.throws(() => h.api.activate(id), /controlled worker failure/);
-    assert.equal(h.intervals.size, 0); assert.equal(h.calls(), 0);
+    assert.equal(h.intervals.size, 0);
     h.api.dispose(id);
 });
 
 test('disposal before managed publication prevents later activation', async () => {
     const h = await clientHarness(), id = await h.ready();
-    h.api.dispose(id); h.publish(id);
+    h.api.dispose(id);
     assert.throws(() => h.api.activate(id), /disposed/);
-    assert.equal(h.calls(), 0); assert.equal(h.intervals.size, 0);
+    assert.equal(h.intervals.size, 0);
     assert.equal(h.workers[0].terminated, true);
 });
 
 test('disposal after activation makes a captured late callback inert', async () => {
     const h = await clientHarness(), id = await h.ready();
-    h.publish(id); h.api.activate(id);
-    const late = [...h.intervals.values()][0].callback;
+    h.api.activate(id);
+    const late = [...h.intervals.values()][0].callback, before = h.clockReads();
     h.api.dispose(id); late();
-    assert.equal(h.calls(), 0); assert.equal(h.intervals.size, 0);
+    assert.equal(h.clockReads(), before, 'the service does nothing any more'); assert.equal(h.intervals.size, 0);
     assert.throws(() => h.api.activate(id), /disposed/);
     assert.equal(h.errors.length, 0);
 });
 
 test('failure after activation makes a captured late callback inert', async () => {
     const h = await clientHarness(), id = await h.ready();
-    h.publish(id); h.api.activate(id);
-    const late = [...h.intervals.values()][0].callback;
+    h.api.activate(id);
+    const late = [...h.intervals.values()][0].callback, before = h.clockReads();
     h.workers[0].onerror({ message: 'controlled worker failure' }); late();
-    assert.equal(h.calls(), 0); assert.equal(h.intervals.size, 0);
+    assert.equal(h.clockReads(), before, 'the service does nothing any more'); assert.equal(h.intervals.size, 0);
     assert.throws(() => h.api.activate(id), /controlled worker failure/); h.api.dispose(id);
-});
-
-// Murdoch-2 R2-F2 (Story 9.4b): the BH10 cleanup, proved. A failed client holds no clock ring, and a clock reply that the
-// master writes after the failure (the probe was already waiting) is never delivered to the retired managed client.
-function ownedProbe(h: Harness, sequence: number) {
-    const probe = new Uint8Array(clockRing.ProbeBytes), view = new DataView(probe.buffer);
-    probe.set(h.peer, 0); view.setBigUint64(64, BigInt(sequence), true); view.setBigInt64(72, 0n, true);
-    return probe;
-}
-test('a failed client detaches its clock ring', async () => {
-    const h = await clientHarness(), id = await h.ready();
-    h.publish(id); h.api.activate(id);
-    assert.doesNotThrow(() => h.api.probe(id, ownedProbe(h, 1)));
-    h.workers[0].onerror({ message: 'controlled worker failure' });
-    assert.throws(() => h.api.probe(id, ownedProbe(h, 2)), /clock ring|failure|retired/);
-    h.api.dispose(id);
-});
-/** Exactly one reply wait was pending, and it settled with the master's answer (not the 250 ms release, which is null). */
-function assertOneAnsweredWait(outcomes: PromiseSettledResult<clockRing.ClockAnswer | null>[], label: string) {
-    assert.equal(outcomes.length, 1, `${label}: exactly one reply wait was pending`);
-    assert.equal(outcomes[0].status, 'fulfilled', `${label}: the wait settled without error`);
-    assert.notEqual(outcomes[0].value, null, `${label}: the master answered it`);
-}
-test('a clock reply landing after the client failed is never delivered', async () => {
-    const h = await clientHarness(), id = await h.ready();
-    h.publish(id); h.api.activate(id);
-    h.tick();
-    assertOneAnsweredWait(await h.replyWaitsSettled(), 'control');
-    assert.equal(h.clockReplies(), 1, 'control: an answered probe is delivered');
-    h.api.probe(id, ownedProbe(h, 100)); // the master has not answered it yet
-    h.workers[0].onerror({ message: 'controlled worker failure' });
-    h.serveRing(); // the master answers the waiting probe after the failure
-    assertOneAnsweredWait(await h.replyWaitsSettled(), 'after the failure');
-    assert.equal(h.clockReplies(), 1, 'the failed client dropped the answered reply');
-    assert.deepEqual(h.errors.filter(([kind]) => kind !== 'retired'), []);
-    h.api.dispose(id);
-});
-test('a clock reply landing after disposal is never delivered', async () => {
-    const h = await clientHarness(), id = await h.ready();
-    h.publish(id); h.api.activate(id);
-    h.api.probe(id, ownedProbe(h, 100));
-    h.api.dispose(id);
-    h.serveRing();
-    assertOneAnsweredWait(await h.replyWaitsSettled(), 'after disposal');
-    assert.equal(h.clockReplies(), 0, 'the disposed client dropped the answered reply');
-});
-
-// Story 9.4b (game-grade envelope): a clock reply missing for longer than the former 1000 ms liveness bound never faults
-// the session. The C# mapping recalibrates as counted telemetry (WorkshopClockDerivationTests,
-// ALapsedMappingLifetimeIsACountedRecalibration); the service keeps running and keeps probing.
-test('a clock reply missing beyond 1000ms never faults the session and the service keeps probing', async () => {
-    const h = await clientHarness(), id = await h.ready();
-    h.clock(1000); h.publish(id); h.api.activate(id); h.tick();
-    assert.equal(h.api.status(id), WorkshopTransportState.Ready);
-    const probes = h.probes.length;
-    h.clock(1000.001); h.tick(); h.clock(5000); h.tick();
-    assert.equal(h.api.status(id), WorkshopTransportState.Ready);
-    assert.deepEqual(h.errors, []);
-    assert.equal(h.intervals.size, 1, 'the service interval still runs');
-    assert.ok(h.probes.length > probes, 'the C# service callback keeps probing');
-    h.api.dispose(id);
 });
 
 // The owner's rule: a game is never stopped for being slow. A silent Simulation keeps its session and its machine for as long as the
@@ -389,7 +252,7 @@ function assertAlive(h: Harness, id: number) {
 }
 test('a Simulation silent for a second and a half goes on without a word', async () => {
     const h = await clientHarness(), id = await h.ready();
-    h.clock(1000); h.publish(id); h.api.activate(id); h.tick();
+    h.clock(1000); h.api.activate(id); h.tick();
     h.hangSimulation(); serviceFor(h, 1010, 1500);
     h.resumeSimulation(); serviceFor(h, 2520, 100);
     assertAlive(h, id);
@@ -399,7 +262,7 @@ test('a Simulation silent for a second and a half goes on without a word', async
 
 test('a long silence shows the notice, ends nothing, and the next beat takes the notice away', async () => {
     const h = await clientHarness(), id = await h.ready();
-    h.clock(1000); h.publish(id); h.api.activate(id); h.tick();
+    h.clock(1000); h.api.activate(id); h.tick();
     h.hangSimulation();
     serviceFor(h, 1010, 9900);
     assert.equal(h.notice.hidden, true, 'nothing is said before ten seconds');
@@ -415,7 +278,7 @@ test('a long silence shows the notice, ends nothing, and the next beat takes the
 
 test('time in which the page slept or was hidden is no silence of the Simulation', async () => {
     const h = await clientHarness(), id = await h.ready();
-    h.clock(1000); h.publish(id); h.api.activate(id); h.tick();
+    h.clock(1000); h.api.activate(id); h.tick();
     h.hangSimulation();
     h.clock(61_000); h.tick(); // the page itself did not run for a minute
     assert.equal(h.notice.hidden, true);
@@ -428,7 +291,7 @@ test('time in which the page slept or was hidden is no silence of the Simulation
 
 test('a worker that dies ends the session at once and takes the notice with it', async () => {
     const h = await clientHarness(), id = await h.ready();
-    h.clock(1000); h.publish(id); h.api.activate(id); h.tick();
+    h.clock(1000); h.api.activate(id); h.tick();
     h.hangSimulation(); serviceFor(h, 1010, 10_100);
     assert.equal(h.notice.hidden, false, 'precondition: the notice is shown');
     h.workers[0].onerror({ message: 'out of memory' });
@@ -447,9 +310,6 @@ for (const order of [[0, 1], [1, 0]]) {
         h.runtimeReady(order[1]);
         assert.equal(h.messages.length, 1);
         const id = await h.ready();
-        h.workers[0].onmessage({ data: { animationPeer: new Uint8Array(64) } });
-        assert.ok(h.messages.at(-1)!.masterPort);
-        assert.equal(h.messages.at(-1)!.clockRing, undefined, 'the Animation runtime needs no clock');
         assert.equal(h.api.animationReady(id), false);
         h.workers[1].onmessage({ data: { ready: true } });
         assert.equal(h.api.animationReady(id), true);
@@ -477,11 +337,10 @@ test('Animation channels before the bootstrap reject the creation', async () => 
     await assert.rejects(h.creation, /precede admission/);
     assert.ok(h.workers.every(worker => worker.terminated));
 });
-test('duplicate authoritative Animation peer rejects without a second transfer', async () => {
+test('a second ready of the Simulation ends the session without a second channel', async () => {
     const h = await clientHarness(), id = await h.ready();
-    h.workers[0].onmessage({ data: { animationPeer: new Uint8Array(64) } });
     const count = h.messages.length;
-    h.workers[0].onmessage({ data: { animationPeer: new Uint8Array(64) } });
+    h.workers[0].onmessage({ data: { ready: true, captureMode: WorkshopCaptureMode.Production } });
     assert.equal(h.api.status(id), WorkshopTransportState.Indeterminate); assert.equal(h.messages.length, count);
     assert.ok(h.workers.every(worker => worker.terminated)); h.api.dispose(id);
 });
@@ -503,7 +362,7 @@ test('Animation constructor failure closes the already owned Simulation worker',
 test('premature Animation output fails without delivering to the managed consumer', async () => {
     const envelopes = [
         { data: { animationBatch: new Uint8Array(8) }, refusal: /precede admission/ },
-        { data: { animationOutput: new Uint8Array(104) }, refusal: /Unsolicited animation reply/ },
+        { data: { animationOutput: new Uint8Array(96) }, refusal: /Unsolicited animation reply/ },
     ];
     for (const { data, refusal } of envelopes) {
         const h = await clientHarness(false);
@@ -517,7 +376,7 @@ enum ResponseFixture { Mixed, ObsoleteAcknowledgement }
 for (const kind of [ResponseFixture.Mixed, ResponseFixture.ObsoleteAcknowledgement]) {
     test('worker client refuses ' + ResponseFixture[kind] + ' response before the managed client hears of it', async () => {
         const h = await clientHarness(), id = await h.ready();
-        h.publish(id); h.api.activate(id);
+        h.api.activate(id);
         const sequence = commandIdentity(1n);
         let arrivals = 0;
         const pending = h.api.send(id, sequence, sequence, () => { arrivals++; });
@@ -537,7 +396,7 @@ for (const kind of [ResponseFixture.Mixed, ResponseFixture.ObsoleteAcknowledgeme
 // Reset and a second Run while ticks of the first Run are still unread.
 test('a page that comes back late keeps the worlds apart, and nothing ends', async () => {
     const h = await clientHarness(), id = await h.ready();
-    h.publish(id); h.api.activate(id);
+    h.api.activate(id);
     const install = () => h.workers[0].onmessage({ data: { scheduleControl: new Uint8Array(1) } });
     const newest = () => [1, 2, 3].map(world => h.api.newestTick(id, world));
     install();
@@ -557,7 +416,7 @@ test('a page that comes back late keeps the worlds apart, and nothing ends', asy
 
 test('a failed attempt reaches the managed client, and the ticks after it wait for it', async () => {
     const h = await clientHarness(), id = await h.ready();
-    h.publish(id); h.api.activate(id);
+    h.api.activate(id);
     const heard: number[] = [];
     h.onRead(() => { heard.push(h.api.eventBytes(id)[0]); });
     h.commitTick(1, 1); h.commitTick(2, 1); h.commitTick(3, 1, 1);
@@ -571,7 +430,7 @@ test('a failed attempt reaches the managed client, and the ticks after it wait f
 
 test('a message that the managed client refuses ends the session with its reason', async () => {
     const h = await clientHarness(), id = await h.ready();
-    h.publish(id); h.api.activate(id);
+    h.api.activate(id);
     h.onRead(() => { throw new Error('The tick names another session.'); });
     h.workers[0].onmessage({ data: { failedAttempt: new Uint8Array(1) } });
     assert.equal(h.api.status(id), WorkshopTransportState.Indeterminate);
@@ -589,7 +448,7 @@ function commandIdentity(sequence: bigint) {
 function stallFlags(h: Harness) { return h.messages.filter(item => Object.hasOwn(item, 'reliableStalled')).length; }
 
 test('delayed valid ACK keeps Backpressure until managed validation completes, and posts no stall flag', async () => {
-    const h = await clientHarness(), id = await h.ready(); h.publish(id); h.api.activate(id);
+    const h = await clientHarness(), id = await h.ready(); h.api.activate(id);
     const bytes = commandIdentity(1n), pending = h.api.send(id, bytes, bytes, () => {});
     h.clock(1000); h.tick(); assert.equal(h.api.status(id), WorkshopTransportState.Ready, 'a second of waiting is not worth a word');
     h.clock(1001); h.tick(); assert.equal(h.api.status(id), WorkshopTransportState.Backpressure);
@@ -607,7 +466,7 @@ test('delayed valid ACK keeps Backpressure until managed validation completes, a
 });
 
 test('a command older than two seconds is TimedOut for the player, still without a stall flag', async () => {
-    const h = await clientHarness(), id = await h.ready(); h.publish(id); h.api.activate(id);
+    const h = await clientHarness(), id = await h.ready(); h.api.activate(id);
     const bytes = commandIdentity(1n), pending = h.api.send(id, bytes, bytes, () => {}); pending.catch(() => {});
     h.clock(2000); h.tick(); assert.equal(h.api.status(id), WorkshopTransportState.Backpressure);
     h.clock(2001); h.tick(); assert.equal(h.api.status(id), WorkshopTransportState.TimedOut);
@@ -615,7 +474,7 @@ test('a command older than two seconds is TimedOut for the player, still without
 });
 
 test('completing an older ACK cannot clear another aged request or exceed two leases', async () => {
-    const h = await clientHarness(), id = await h.ready(); h.publish(id); h.api.activate(id);
+    const h = await clientHarness(), id = await h.ready(); h.api.activate(id);
     const a = commandIdentity(1n), b = commandIdentity(2n), c = commandIdentity(3n);
     const pa = h.api.send(id, a, a, () => {}), pb = h.api.send(id, b, b, () => {});
     h.clock(1001); h.tick();
@@ -631,7 +490,7 @@ test('completing an older ACK cannot clear another aged request or exceed two le
 });
 
 test('taken but invalid ACK cannot release capacity or report healthy without completion', async () => {
-    const h = await clientHarness(), id = await h.ready(); h.publish(id); h.api.activate(id);
+    const h = await clientHarness(), id = await h.ready(); h.api.activate(id);
     const a = commandIdentity(1n), b = commandIdentity(2n), c = commandIdentity(3n);
     const pa = h.api.send(id, a, a, () => {});
     h.clock(1001); h.tick();
@@ -650,7 +509,7 @@ test('taken but invalid ACK cannot release capacity or report healthy without co
 });
 
 test('observation delivery failure reports its diagnostic while the command stays live', async () => {
-    const h = await clientHarness(), id = await h.ready(); h.publish(id); h.api.activate(id);
+    const h = await clientHarness(), id = await h.ready(); h.api.activate(id);
     const command = commandIdentity(24n);
     h.onObservation(() => { throw new Error('Observation sink unavailable.'); });
     let arrivals = 0;
@@ -669,10 +528,10 @@ test('observation delivery failure reports its diagnostic while the command stay
     h.api.dispose(id);
 });
 
-test('an observation interrupted by a native clock fault retires exactly once', async () => {
-    const h = await clientHarness(), id = await h.ready(); h.publish(id); h.api.activate(id);
-    h.onObservation(() => assert.fail('The clock fault must precede the observation callback.'));
-    h.failIsolation(new Error('Observation clock lost isolation.'), 1);
+test('an observation during which the page loses its isolation retires exactly once', async () => {
+    const h = await clientHarness(), id = await h.ready(); h.api.activate(id);
+    h.onObservation(() => { h.api.now(); });
+    h.failIsolation(new Error('Observation clock lost isolation.'));
     h.workers[0].onmessage({ data: { observation: new Uint8Array(1) } });
     assert.equal(h.api.status(id), WorkshopTransportState.Indeterminate);
     assert.deepEqual(h.errors.map(([kind]) => kind), ['retired']);
@@ -681,7 +540,7 @@ test('an observation interrupted by a native clock fault retires exactly once', 
 });
 
 test('a duplicate refused ACK retires two charged seats and prevents a third send', async () => {
-    const h = await clientHarness(), id = await h.ready(); h.publish(id); h.api.activate(id);
+    const h = await clientHarness(), id = await h.ready(); h.api.activate(id);
     const first = commandIdentity(21n), second = commandIdentity(22n), third = commandIdentity(23n);
     const handler = h.workers[0].onmessage;
     let arrivals = 0;
@@ -706,7 +565,7 @@ test('a duplicate refused ACK retires two charged seats and prevents a third sen
 });
 
 test('a duplicate original ACK retires its failed seat after the other seat is reused', async () => {
-    const h = await clientHarness(), id = await h.ready(); h.publish(id); h.api.activate(id);
+    const h = await clientHarness(), id = await h.ready(); h.api.activate(id);
     const first = commandIdentity(21n), other = commandIdentity(22n), later = commandIdentity(23n);
     let originalArrivals = 0;
     const handler = h.workers[0].onmessage;
@@ -733,7 +592,7 @@ test('a duplicate original ACK retires its failed seat after the other seat is r
 });
 
 for (const duplicate of [false, true]) test(`unmatched or duplicate ACK faults the session (${duplicate})`, async () => {
-    const h = await clientHarness(), id = await h.ready(); h.publish(id); h.api.activate(id);
+    const h = await clientHarness(), id = await h.ready(); h.api.activate(id);
     const a = commandIdentity(1n), pending = h.api.send(id, a, a, () => {}); pending.catch(() => {});
     h.clock(501); h.tick();
     if (duplicate) { h.workers[0].onmessage({ data: { acknowledgement: a, sequence: a } }); await pending; }
@@ -744,7 +603,7 @@ for (const duplicate of [false, true]) test(`unmatched or duplicate ACK faults t
 });
 
 test('pins an exact terminal arrival before resolving its send lease', async () => {
-    const h = await clientHarness(), id = await h.ready(); h.publish(id); h.api.activate(id);
+    const h = await clientHarness(), id = await h.ready(); h.api.activate(id);
     const a = commandIdentity(1n), b = commandIdentity(2n), c = commandIdentity(3n);
     const received: string[] = [];
     const arrival = (identity: Uint8Array, name: string, expected: bigint) => {
@@ -772,7 +631,7 @@ test('pins an exact terminal arrival before resolving its send lease', async () 
 });
 
 test('Dispose ACK completes its exact browser lease before an unacknowledged Step retires', async () => {
-    const h = await clientHarness(), id = await h.ready(); h.publish(id); h.api.activate(id);
+    const h = await clientHarness(), id = await h.ready(); h.api.activate(id);
     const step = commandIdentity(9_007_199_254_740_993n), dispose = commandIdentity(9_007_199_254_740_994n);
     const arrivals: bigint[] = [];
     const stepping = h.api.send(id, step, step, () => { arrivals.push(9_007_199_254_740_993n); });
@@ -793,7 +652,7 @@ test('Dispose ACK completes its exact browser lease before an unacknowledged Ste
 
 for (const retired of ['memoryResult', 'candidateTimedOut'])
     test(`the deleted worker channel ${retired} is an unknown envelope that faults the session`, async () => {
-        const h = await clientHarness(), id = await h.ready(); h.publish(id); h.api.activate(id);
+        const h = await clientHarness(), id = await h.ready(); h.api.activate(id);
         h.workers[0].onmessage({ data: { [retired]: retired === 'memoryResult' ? new Uint8Array(128) : true } });
         assert.equal(h.api.status(id), WorkshopTransportState.Indeterminate);
         assert.match(String(h.errors.find(entry => entry[0] === 'retired')?.[1]), /Unknown worker transport envelope/);
@@ -804,12 +663,12 @@ for (const retired of ['memoryResult', 'candidateTimedOut'])
 test('two animation owners send sequential controls only after managed ACK delivery returns', async () => {
     const h = await clientHarness(), id = await h.ready();
     startAnimation(h);
-    const first = new Uint8Array(104), second = new Uint8Array(104);
-    new DataView(first.buffer).setBigUint64(56, 4n, true);
-    new DataView(second.buffer).setBigUint64(56, 5n, true);
+    const first = new Uint8Array(96), second = new Uint8Array(96);
+    new DataView(first.buffer).setBigUint64(48, 4n, true);
+    new DataView(second.buffer).setBigUint64(48, 5n, true);
     h.api.animationControl(id, first);
     h.onOutput(() => assert.throws(() => h.api.animationControl(id, second), /pending/));
-    const ack = new Uint8Array(104); new DataView(ack.buffer).setUint32(60, AnimationOutputKind.Acknowledgement, true);
+    const ack = new Uint8Array(96); new DataView(ack.buffer).setUint32(52, AnimationOutputKind.Acknowledgement, true);
     h.workers[1].onmessage({ data: { animationOutput: ack } });
     assert.equal(h.errors.length, 0);
     h.onOutput(() => {}); h.api.animationControl(id, second);
@@ -821,13 +680,12 @@ test('two animation owners send sequential controls only after managed ACK deliv
 // ENGINE-ONE-WAY-INSTALL D7 (OW-3): an Animation worker that is ready and then fails is retired alone; the session keeps its Simulation
 // worker, stays ready and keeps delivering reads, the managed client hears of it once, and later Animation controls post nothing.
 function startAnimation(h: Harness) {
-    h.workers[0].onmessage({ data: { animationPeer: new Uint8Array(64) } });
     h.workers[1].onmessage({ data: { ready: true } });
 }
 for (const failure of ['failure envelope', 'onerror'] as const) {
     test(`an Animation failure retires only the Animation consumer (${failure})`, async () => {
         const h = await clientHarness(), id = await h.ready();
-        h.publish(id); h.api.activate(id);
+        h.api.activate(id);
         startAnimation(h);
         if (failure === 'onerror') h.workers[1].onerror({ message: 'Animation worker crashed.' });
         else h.workers[1].onmessage({ data: { failure: true, detail: 'Animation host faulted.' } });
@@ -839,7 +697,7 @@ for (const failure of ['failure envelope', 'onerror'] as const) {
         assert.match(String(h.errors[0][1]), failure === 'onerror' ? /Animation worker crashed/ : /Animation host faulted/);
         h.commitTick(1, 1);
         assert.equal(h.api.newestTick(id, 1), 1, 'the page still finds the ticks');
-        h.api.animationControl(id, new Uint8Array(104));
+        h.api.animationControl(id, new Uint8Array(96));
         assert.equal(h.messages.filter(message => message.animationControl).length, 0, 'a later Animation control posts nothing');
         assert.equal(h.errors.length, 1);
         h.api.dispose(id);
@@ -876,7 +734,7 @@ test('every batch of Animation channels reaches managed admission whole and in o
 test('an answer to a control that was never sent retires the Animation consumer', async () => {
     const h = await clientHarness(), id = await h.ready();
     startAnimation(h);
-    h.workers[1].onmessage({ data: { animationOutput: new Uint8Array(104) } });
+    h.workers[1].onmessage({ data: { animationOutput: new Uint8Array(96) } });
     assert.equal(h.outputCalls(), 0);
     assert.deepEqual(h.errors.map(entry => entry[0]), ['animationRetired']);
     h.api.dispose(id);

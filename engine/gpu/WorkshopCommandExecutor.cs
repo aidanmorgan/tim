@@ -53,7 +53,7 @@ public sealed class WorkshopCommandExecutor(IWorkshopGpuDevice device, IWorkshop
         {
             case WorkshopCommandKind.Initialize:
                 if (_simulation is not null) throw new InvalidOperationException("Already initialized.");
-                _simulation = new(device, host.Clock, command.Scene!, new(1), host.Installation, GpuDeviceOwnership.Owned, diagnostics, initialOperation);
+                _simulation = new(device, command.Scene!, new(1), host.Installation, GpuDeviceOwnership.Owned, diagnostics, initialOperation);
                 result = await Simulation.Initialize(); break;
             case WorkshopCommandKind.ConfigureCadence:
                 result = await Simulation.Configure(command.Scene!, new(checked(++_nextCadence))); break;
@@ -89,9 +89,7 @@ public sealed class WorkshopCommandExecutor(IWorkshopGpuDevice device, IWorkshop
     public WorkshopResponse Populate(WorkshopResponse response) => response with
     {
         Session = host.Session, Cadence = host.Schedule?.Revision ?? default,
-        MasterGeneration = host.Schedule is null ? default : host.Generation,
-        Projection = host.Schedule?.World.Epoch ?? default, SourcePulse = new(response.Read.Tick.Value),
-        Lost = host.Lost
+        Projection = host.Schedule?.World.Epoch ?? default, SourcePulse = new(response.Read.Tick.Value)
     };
 }
 

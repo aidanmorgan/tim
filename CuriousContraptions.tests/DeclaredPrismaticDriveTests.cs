@@ -652,7 +652,7 @@ public sealed class DeclaredPrismaticDriveTests
         await using var device = new WorkshopGpuDevice(new BrowserGpuTransport(new CuriousContraptions.Abstractions.EventRingPublication()), new(101, 206));
         if (prepareExplicitly) await device.Prepare();
         var settings = WorkshopCadenceSettings.Default();
-        await using var simulation = new WorkshopSimulation(device, new WorkshopPhysicsEngineTests.StepClock(), CompiledSceneFixture.Compile(new(new(1), settings, WorkshopInstances.Empty)), new(1),
+        await using var simulation = new WorkshopSimulation(device, CompiledSceneFixture.Compile(new(new(1), settings, WorkshopInstances.Empty)), new(1),
             new WorkshopPhysicsEngineTests.NoInstallation(), GpuDeviceOwnership.Borrowed);
         Assert.Equal(WorkshopCommandOutcome.Applied, (await simulation.Initialize()).Outcome);
         NoEmittedEvents(device);
@@ -711,7 +711,7 @@ public sealed class DeclaredPrismaticDriveTests
     {
         await using var device = new WorkshopGpuDevice(new BrowserGpuTransport(new CuriousContraptions.Abstractions.EventRingPublication()), new(101, 206));
         var settings = WorkshopCadenceSettings.Default();
-        await using var simulation = new WorkshopSimulation(device, new WorkshopPhysicsEngineTests.StepClock(), CompiledSceneFixture.Compile(new(new(1), settings, WorkshopInstances.Empty)), new(1),
+        await using var simulation = new WorkshopSimulation(device, CompiledSceneFixture.Compile(new(new(1), settings, WorkshopInstances.Empty)), new(1),
             new WorkshopPhysicsEngineTests.NoInstallation(), GpuDeviceOwnership.Borrowed);
         Assert.Equal(WorkshopCommandOutcome.Applied, (await simulation.Initialize()).Outcome);
         NoEmittedEvents(device);

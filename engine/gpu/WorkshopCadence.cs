@@ -9,7 +9,7 @@ public static class WorkshopPulse
 {
     public const long NanosecondsPerSecond = 1_000_000_000;
 
-    public static PulseOrdinal Due(PulseRate rate, MasterTimeNanoseconds elapsed)
+    public static PulseOrdinal Due(PulseRate rate, ElapsedNanoseconds elapsed)
     {
         rate.Validate(); elapsed.Validate();
         var numerator = checked((Int128)elapsed.Value * rate.Numerator);
@@ -17,8 +17,8 @@ public static class WorkshopPulse
         return new(checked((ulong)(numerator / denominator)));
     }
 
-    /// <summary>Earliest integral timestamp at which the exact rational pulse is due.</summary>
-    public static MasterTimeNanoseconds Deadline(PulseRate rate, PulseOrdinal ordinal)
+    /// <summary>The first whole nanosecond at which the exact rational pulse is due.</summary>
+    public static ElapsedNanoseconds Deadline(PulseRate rate, PulseOrdinal ordinal)
     {
         rate.Validate();
         var numerator = checked((Int128)ordinal.Value * NanosecondsPerSecond * rate.Denominator);
@@ -26,26 +26,11 @@ public static class WorkshopPulse
         var ceiling = numerator / denominator + (numerator % denominator == 0 ? 0 : 1);
         return new(checked((long)ceiling));
     }
-
-    /// <summary>The first pulse after an installation.</summary>
-    public static PulseOrdinal FirstAfter(PulseRate rate, MasterTimeNanoseconds installedAt)
-    {
-        installedAt.Validate();
-        return new(checked(Due(rate, installedAt).Value + 1));
-    }
-
-    public static MasterTimeNanoseconds FromNative(MonotonicNanoseconds native,
-        MonotonicNanoseconds masterOrigin)
-    {
-        native.Validate(); masterOrigin.Validate();
-        if (native.Value < masterOrigin.Value)
-            throw new ArgumentException("Native time precedes the admitted master origin.");
-        return new(checked(native.Value - masterOrigin.Value));
-    }
 }
 
-/// <summary>A projection's master time as world time. A run may lose time (<see cref="LostTime"/>); it is subtracted only here.</summary>
-public static class WorkshopProjection
+/// <summary>When the ticks of a run that goes on are due, on the Simulation's own clock: the tick it goes on from and the moment that tick
+/// counts from. A run that falls far behind gives time up: that moment moves, and no tick is skipped.</summary>
+public readonly record struct WorkshopRunClock(SimulationTick From, MonotonicNanoseconds Start)
 {
     /// <summary>A run that is later than this gives time up instead of trying to make all of it good.</summary>
     public const long LatenessLimitNanoseconds = 100_000_000;
@@ -53,45 +38,18 @@ public static class WorkshopProjection
     /// again at once.</summary>
     public const long LatenessKeptNanoseconds = 33_333_334;
 
-    /// <summary>The master time that counts for a run now: all of it but what the run has lost.</summary>
-    public static MasterTimeNanoseconds Counted(this WorkshopWorldProjection projection, MasterTimeNanoseconds now, LostTime lost)
+    public SimulationTick DueTick(WorkshopCadenceSettings settings, MonotonicNanoseconds now)
     {
-        now.Validate(); lost.Validate();
-        return new(Math.Max(projection.AnchorMaster.Value, now.Value - lost.Nanoseconds));
+        var due = WorkshopPulse.Due(settings.SimulationRate, now.Since(Start)).Value;
+        return new(From.Value + Math.Min(due, settings.RunTickLimit - From.Value));
     }
 
-    /// <summary>What a run has lost once its lateness is judged at <paramref name="now"/>. The run goes on from its committed tick either
-    /// way; no tick is skipped, only the time it was due.</summary>
-    public static LostTime LostAfter(this WorkshopWorldProjection projection, WorkshopCadenceSettings settings,
-        SimulationTick committed, MasterTimeNanoseconds now, LostTime lost)
+    /// <summary>The same run once its lateness is judged at <paramref name="now"/>.</summary>
+    public WorkshopRunClock WithoutLateTime(WorkshopCadenceSettings settings, SimulationTick committed, MonotonicNanoseconds now)
     {
-        if (projection.Playback != WorldPlayback.Running) return lost;
-        var done = WorkshopPulse.Deadline(settings.SimulationRate, new(checked(committed.Value - projection.AnchorTick.Value)));
-        var late = checked(projection.Counted(now, lost).Value - projection.AnchorMaster.Value - done.Value);
-        return late > LatenessLimitNanoseconds ? new(checked(lost.Nanoseconds + late - LatenessKeptNanoseconds)) : lost;
-    }
-
-    /// <summary>The moment of the world to show at <paramref name="master"/>. Every picture of the world uses it, so that they agree:
-    /// while the simulation is late, all of them show the newest committed tick.</summary>
-    public static PhysicalTime ShownTime(this WorkshopWorldProjection projection, WorkshopCadenceSettings settings,
-        SimulationTick committed, LostTime lost, PhysicalTime master)
-    {
-        var anchor = new PhysicalTime(checked(projection.AnchorTick.Value * settings.PhysicalStepsPerCommit));
-        var started = PhysicalTime.FromNanoseconds(checked(projection.AnchorMaster.Value + lost.Nanoseconds));
-        if (projection.Playback != WorldPlayback.Running || master <= started) return anchor;
-        var newest = new PhysicalTime(checked(committed.Value * settings.PhysicalStepsPerCommit));
-        var due = anchor.AddElapsed(started, master);
-        return due > newest ? newest : due;
-    }
-
-    public static SimulationTick DueTick(this WorkshopWorldProjection projection, WorkshopCadenceSettings settings, MasterTimeNanoseconds now)
-    {
-        projection.Validate(settings); now.Validate();
-        if (now.Value < projection.AnchorMaster.Value) throw new ArgumentException("Master time precedes the projection anchor.");
-        if (projection.Playback != WorldPlayback.Running) return projection.AnchorTick;
-        var due = WorkshopPulse.Due(settings.SimulationRate, new(now.Value - projection.AnchorMaster.Value));
-        var remaining = settings.RunTickLimit - projection.AnchorTick.Value;
-        return new(projection.AnchorTick.Value + Math.Min(due.Value, remaining));
+        var done = WorkshopPulse.Deadline(settings.SimulationRate, new(checked(committed.Value - From.Value)));
+        var late = checked(now.Since(Start).Value - done.Value);
+        return late > LatenessLimitNanoseconds ? this with { Start = new(Start.Value + late - LatenessKeptNanoseconds) } : this;
     }
 }
 
@@ -132,4 +90,3 @@ public static class WorkshopCadenceWire
         return settings;
     }
 }
-

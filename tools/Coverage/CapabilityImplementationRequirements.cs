@@ -17,7 +17,7 @@ public static class CapabilityImplementationRequirements
             [EngineCapability.StateTransaction]=[new(new("CuriousContraptions.Simulation/WorkshopGpuDevice.cs"),new("WorkshopGpuDevice")),new(new("engine/gpu/WorkshopSimulation.cs"),new("WorkshopSimulation"))],
             [EngineCapability.TimedCommand]=[new(new("CuriousContraptions.Simulation/Program.cs"),new("Program"))],
             [EngineCapability.ReliablePublication]=[new(new("CuriousContraptions.Simulation/Program.cs"),new("Program")),new(new("engine/gpu/BrowserWorkshopClient.cs"),new("BrowserWorkshopClient"))],
-            [EngineCapability.SimulationClock]=[new(new("CuriousContraptions.Simulation/Program.cs"),new("Program")),new(new("engine/gpu/WorkshopCadence.cs"),new("WorkshopCadenceSettings")),new(new("engine/gpu/WorkshopClockMapping.cs"),new("WorkshopClockMapping"))],
+            [EngineCapability.SimulationClock]=[new(new("CuriousContraptions.Simulation/Program.cs"),new("Program")),new(new("engine/gpu/WorkshopCadence.cs"),new("WorkshopRunClock"))],
             [EngineCapability.AnimationEvaluation]=[new(new("engine/presentation/AnimationBatch.cs"),new("AnimationBatch"))],
             [EngineCapability.AnimationLifecycle]=[new(new("CuriousContraptions.Animation.Worker/Program.cs"),new("Program")),new(new("engine/gpu/BrowserWorkshopClient.cs"),new("BrowserWorkshopClient"))],
             [EngineCapability.GeometryQuery]=[new(new("engine/gpu/PhysicsDeclarations.cs"),new("ColliderDeclaration"))],

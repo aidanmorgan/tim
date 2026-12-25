@@ -99,7 +99,7 @@ public sealed class PlayheadTests
         Assert.All(frames, frame => Assert.True(frame.Place <= frame.Newest, $"at {frame.At:F2} s a tick was shown that was not there"));
         var standing = frames.Zip(frames.Skip(1)).Where(pair => pair.First.At > 1 && pair.Second.Place == pair.First.Place).Select(pair => pair.Second.At).ToArray();
         Assert.All(standing, at => Assert.InRange(at, 4, 4 + stall + .02f)); // one stand, no longer than the stall itself
-        // Half a second later it runs at its speed again, a little faster at the most.
+        // 0.5 s later it runs at its speed again, a little faster at the most.
         MovesEvenly([.. frames.Where(frame => frame.At > 4.5f + stall)], 2, .25f);
     }
 

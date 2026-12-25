@@ -401,7 +401,7 @@ public sealed class MemoryGuardTests
     private static async Task<(WorkshopSimulation Simulation, FlipDevice Device)> Admitted(WorkshopConstruction bench)
     {
         var device = new FlipDevice();
-        var simulation = new WorkshopSimulation(device, new WorkshopPhysicsEngineTests.StepClock(), CompiledSceneFixture.Compile(new(new(1), bench.Settings, WorkshopInstances.Empty)), new(1),
+        var simulation = new WorkshopSimulation(device, CompiledSceneFixture.Compile(new(new(1), bench.Settings, WorkshopInstances.Empty)), new(1),
             new WorkshopPhysicsEngineTests.NoInstallation(), GpuDeviceOwnership.Owned);
         Assert.Equal(WorkshopCommandOutcome.Applied, (await simulation.Initialize()).Outcome);
         Assert.Equal(WorkshopCommandOutcome.Applied, (await simulation.Construct(CompiledSceneFixture.Compile(bench))).Outcome);

@@ -17,9 +17,9 @@ public static partial class Program
     private static IWorkshopDiagnostics Diagnostics => _diagnostics ?? throw new InvalidOperationException("Worker diagnostics are not installed.");
     private static IWorkshopWorkerDevice? _device;
     private static IWorkshopWorkerDevice Device => _device ?? throw new InvalidOperationException("Worker document has not bootstrapped.");
-    private static WorkshopClockPeer? _peer;
+    private static RuntimeSessionId? _session;
     private static IWorkshopSimulation Simulation => Executor.Simulation;
-    private static WorkshopClockPeer Peer => _peer ?? throw new InvalidOperationException("Worker clock has not bootstrapped.");
+    private static RuntimeSessionId Session => _session ?? throw new InvalidOperationException("Worker session is not installed.");
     private static IWorkshopCommandExecutor? _executor;
     private static IWorkshopCommandExecutor Executor => _executor ?? throw new InvalidOperationException("Worker has not bootstrapped.");
     private static IWorkshopCommandRouter? _commands;
@@ -33,8 +33,8 @@ public static partial class Program
     private static void PublishDiagnostic(WorkshopDiagnostic record)
     {
         // Pre-session faults stay in the host journal; they never become a future session's events.
-        if (_peer is { } peer)
-            Diagnostics.Publish(record, peer.Session, WorkshopRuntimeRole.Simulation, PublishObservation);
+        if (_session is { } session)
+            Diagnostics.Publish(record, session,WorkshopRuntimeRole.Simulation, PublishObservation);
     }
     [JSExport]
     public static void ReportObservationFailure(string detail) =>
@@ -54,37 +54,27 @@ public static partial class Program
     [JSImport("now", "workshopGpu")]
     internal static partial double NativeMilliseconds();
 
-    private sealed class CaptureClock : IWorkshopCaptureClock
-    {
-        public ClockGeneration Generation => Peer.Generation;
-        public WorkshopClockStamp Capture() => new(WorkshopClockDomain.SimulationMonotonic, Generation,
-            Core.Clocks.FromMilliseconds(NativeMilliseconds()), Peer.Uncertainty);
-    }
+    /// <summary>This worker's own clock, the only one that decides when a tick is due. No message carries it.</summary>
+    private static MonotonicNanoseconds Now() => MonotonicNanoseconds.FromMilliseconds(NativeMilliseconds());
 
     [JSExport]
-    public static byte[] Bootstrap(byte[] bytes)
+    public static void Bootstrap(byte[] bytes)
     {
-        if (_peer is not null) throw new InvalidOperationException("Worker session is already installed.");
-        if (bytes.Length != 16) throw new ArgumentException("Unsupported session bootstrap.");
+        if (_session is not null) throw new InvalidOperationException("Worker session is already installed.");
         var core = Core;
         var session = core.Codecs.Sessions.Read(bytes);
-        var origin = core.Clocks.FromMilliseconds(NativeMilliseconds());
-        var peer = new WorkshopClockPeer(session, new(1), origin, new(1), new(100_000), WorkshopRuntimeRole.Browser);
-        var encoded = core.Codecs.Clocks.EncodePeer(peer);
         var diagnostics = Diagnostics;
         var trace = core.CreateTrace(diagnostics);
-        _scheduleInstallation = core.Scheduling.CreateInstallation(origin, MasterNow,
+        _scheduleInstallation = core.Scheduling.CreateInstallation(Now,
             (bytes, role) => SendScheduleControl(bytes, (int)role));
         var turns = core.CreateTurnRegistry();
-        var derivation = core.Clocks.CreateDerivation(diagnostics);
         var device = core.CreateWorkerDevice(new WorkerEventPublication(), new(session.Low, session.High));
         var executor = core.CreateCommandExecutor(device, new CommandHost(), diagnostics);
         var commands = core.CreateCommandRouter(executor.Execute);
         _trace = trace; _turns = turns;
         _publisher = new(executor, core.Codecs);
-        _clockDerivation = derivation; _device = device; _executor = executor;
-        _commands = commands; _peer = peer;
-        return encoded;
+        _device = device; _executor = executor;
+        _commands = commands; _session = session;
     }
 
     [JSExport]
@@ -165,12 +155,9 @@ public static partial class Program
 
     private sealed class CommandHost : IWorkshopCommandHost
     {
-        public RuntimeSessionId Session => Peer.Session;
+        public RuntimeSessionId Session => Program.Session;
         public WorkshopSchedule? Schedule => _schedule;
-        public ClockGeneration Generation => Peer.Generation;
-        public LostTime Lost => ScheduleInstallation.Lost;
         public bool InstallationPending => ScheduleInstallation.Pending;
-        public IWorkshopCaptureClock Clock { get; } = new CaptureClock();
         public IWorkshopInstallation Installation { get; } = new Installation();
         public WorkshopMemoryMeasurement CaptureMemory() => Core.Memory.Capture();
 
@@ -254,7 +241,7 @@ public static partial class Program
         public void DropLateTime() => ScheduleInstallation.DropLateTime(Simulation.Committed.Tick);
         public bool AtRunLimit => Simulation.Committed.Tick.Value == Simulation.Scene.Settings.RunTickLimit;
         public bool CaughtUp => ScheduleInstallation.CaughtUp(Simulation.Committed.Tick);
-        public MonotonicNanoseconds Now => Core.Clocks.FromMilliseconds(NativeMilliseconds());
+        public MonotonicNanoseconds Now => Program.Now();
         public void Beat() => Program.Beat();
 
         /// <summary>The installation of the finished Run is a message of its own, and it carries the last tick.</summary>

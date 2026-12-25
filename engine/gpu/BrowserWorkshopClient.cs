@@ -24,11 +24,8 @@ public sealed partial class BrowserWorkshopClient : IWorkshopClient, ITickSource
     private readonly IBundleServices _bundle;
     private readonly IWorkshopBrowserTransport _transport;
     private WorkshopClientId _id;
-    private WorkshopClockPeer? _peer;
-    private IClockMapping? _clock;
     private bool _started;
-    private WorkshopClockPeer Peer => _peer ?? throw new InvalidOperationException("Master bootstrap is not installed.");
-    private IClockMapping Clock => _clock ?? throw new InvalidOperationException("Master bootstrap is not installed.");
+    private RuntimeSessionId Session => _observation.Session;
     private readonly IWorkshopShownTicks _shown;
     private WorkshopConstruction _construction = new(new(1), WorkshopCadenceSettings.Default(), WorkshopInstances.Empty);
     private ulong _sequence;
@@ -103,7 +100,7 @@ public sealed partial class BrowserWorkshopClient : IWorkshopClient, ITickSource
             var baseUri = document.GetPropertyAsString("baseURI")
                 ?? throw new InvalidOperationException("The document resource origin is unavailable.");
             await JSHost.ImportAsync("workshopClient", new Uri(new Uri(baseUri), "workshop-client.js").AbsoluteUri);
-            return await Create(core, bundle, observation, new BrowserWorkshopTransport(core.Clocks), diagnostics);
+            return await Create(core, bundle, observation, new BrowserWorkshopTransport(), diagnostics);
         }
         catch (Exception error)
         {
@@ -125,18 +122,11 @@ public sealed partial class BrowserWorkshopClient : IWorkshopClient, ITickSource
         {
             var settings = client._construction.Settings;
             client._id = new(await client._transport.CreateClient(identity,
-                [core.Codecs.Clocks.PeerBytes, core.Codecs.Clocks.ProbeBytes, core.Codecs.Clocks.ReplyBytes],
-                (int)WorkshopBuild.CaptureMode, settings.Presentation == PresentationCadence.AdmittedDisplay, client.ReceiveClockReply, client.ReceiveRead, client.ReceiveSchedule, client.ReceiveAnimation, client.ReceiveChannels,
-                client.Service, client.ReceiveObservation, client.ReceiveObservationFailure, client.ReceiveRetirement, client.ReceiveAnimationRetirement));
+                (int)WorkshopBuild.CaptureMode, settings.Presentation == PresentationCadence.AdmittedDisplay, client.ReceiveRead, client.ReceiveSchedule, client.ReceiveAnimation, client.ReceiveChannels,
+                client.ReceiveObservation, client.ReceiveObservationFailure, client.ReceiveRetirement, client.ReceiveAnimationRetirement));
             client._observation.BindEvents(() => client._transport.OpenObservationEvents(client._id.Value),
                 (cursor, epoch) => client._transport.ReadObservationEvents(client._id.Value, cursor, epoch.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)),
                 cursor => client._transport.CloseObservationEvents(client._id.Value, cursor));
-            var peer = core.Codecs.Clocks.DecodePeer(client._transport.MasterBootstrap(client._id.Value));
-            if (peer.Session != session || peer.Generation.Value != 1 || peer.RequesterGeneration.Value != 1 ||
-                peer.RequesterRole != WorkshopRuntimeRole.Browser)
-                throw new ArgumentException("Unexpected master bootstrap identity.");
-            client._peer = peer;
-            client._clock = core.Clocks.CreateMapping(peer, client.Diagnostics);
             client._transport.ActivateClient(client._id.Value);
             if (settings.Presentation == PresentationCadence.AdmittedDisplay)
             {
@@ -144,7 +134,7 @@ public sealed partial class BrowserWorkshopClient : IWorkshopClient, ITickSource
                 client._admittedDisplay = new(checked((uint)display[0]), checked((uint)display[1]));
                 settings = settings with { PresentationRate = client._admittedDisplay };
             }
-            while (!client.Clock.IsQualified || !client._transport.AnimationReady(client._id.Value))
+            while (!client._transport.AnimationReady(client._id.Value))
             {
                 client.ThrowIfTransportFailed();
                 await Task.Delay(10);
@@ -291,9 +281,9 @@ public sealed partial class BrowserWorkshopClient : IWorkshopClient, ITickSource
             _ => null
         };
         var scene = authored is { } source
-            ? WorkshopSceneCompiler.Compile(_core, _bundle, source, new(Peer.Session.Low, Peer.Session.High), new(sequence.Value)) : null;
+            ? WorkshopSceneCompiler.Compile(_core, _bundle, source, new(Session.Low, Session.High), new(sequence.Value)) : null;
         var command = new WorkshopCommand(sequence, kind, Epoch,
-            revisionKind == ExpectedRevisionKind.Any ? default : Revision, scene, target, revisionKind, Peer.Session,
+            revisionKind == ExpectedRevisionKind.Any ? default : Revision, scene, target, revisionKind, Session,
             _schedule?.Revision ?? default, _schedule?.World.Epoch ?? default, runControl, cut);
         return new(command, authored, _cursor.ReadOrder);
     }
@@ -325,11 +315,10 @@ public sealed partial class BrowserWorkshopClient : IWorkshopClient, ITickSource
         {
             var response = _core.Codecs.Commands.DecodeResponse(_transport.EventBytes(_id.Value));
             var order = WorkshopAcknowledgementOrder.ForReceipt(delivery.Command.Kind, response, _orderedPhase);
-            var received = _transport.EventTime(_id.Value);
-            var lost = LostTick(response, order.WritesAuthority ? 1u : 0u, received);
+            var lost = LostTick(response, order.WritesAuthority ? 1u : 0u);
             if (lost is not null) delivery.Arrival = arrival = arrival with { Read = lost };
             var (phase, latest) = (_orderedPhase, _orderedRead);
-            var ordered = AdmitAcknowledgementArrival(delivery, arrival, response, received, ref phase, ref latest);
+            var ordered = AdmitAcknowledgementArrival(delivery, arrival, response, ref phase, ref latest);
             if (lost is { } place) MoveTo(place);
             (_orderedPhase, _orderedRead) = (phase, latest);
             if (ordered.CutRoute is { } route)
@@ -349,7 +338,7 @@ public sealed partial class BrowserWorkshopClient : IWorkshopClient, ITickSource
     private CommandDelivery? EligibleCancelTarget(WorkshopCommand cancel)
     {
         if (cancel.Kind != WorkshopCommandKind.Cancel || cancel.Target is not { } identity ||
-            _schedule is not { } schedule || cancel.Session != Peer.Session ||
+            _schedule is not { } schedule || cancel.Session != Session ||
             !MatchesRoute(cancel, schedule) || identity.Sequence.Value >= cancel.Sequence.Value || identity.Epoch != cancel.Epoch ||
             identity.Cadence != cancel.Cadence || identity.Projection != cancel.Projection)
             return null;
@@ -377,22 +366,21 @@ public sealed partial class BrowserWorkshopClient : IWorkshopClient, ITickSource
     /// place at the lost tick, or nothing if none was lost. For an answer the page moves there only when it accepts the whole answer; a
     /// Prepare moves it at once, because its other checks start from that place.</summary>
     /// <param name="effect">How far the message's own command moved the authority revision after that tick.</param>
-    private ReadOwner? LostTick(WorkshopRead read, uint effect, MonotonicNanoseconds received)
+    private ReadOwner? LostTick(WorkshopRead read, uint effect)
     {
         if (InstalledReadOwner() is not { Schedule.World.Playback: WorldPlayback.Running } owner ||
             read.Epoch != owner.Latest.Epoch || read.Tick.Value <= owner.Latest.Tick.Value) return null;
         if (read.Revision.Value < effect) throw new ArgumentException("A command effect needs an earlier authority revision.");
         var committed = read with { Revision = new(read.Revision.Value - effect) };
-        ValidateCaptureAtReceipt(committed, received);
         ValidateOrderedAuthority(owner.Latest, committed, writer: false);
         ValidatePendingCuts(owner.Latest, committed, owner.PendingCuts);
         return owner with { Latest = committed, Witness = committed, PendingCuts = CutsAfter(owner.PendingCuts, committed.PhysicalRevision) };
     }
 
     /// <summary>The same for a message of the installed Run, which must also be possible from where the page stands now.</summary>
-    private ReadOwner? LostTick(WorkshopResponse message, uint effect, MonotonicNanoseconds received)
+    private ReadOwner? LostTick(WorkshopResponse message, uint effect)
     {
-        if (LostTick(message.Read, effect, received) is not { } place) return null;
+        if (LostTick(message.Read, effect) is not { } place) return null;
         ValidateInstalledRead(InstalledReadOwner()!.Value, message);
         return place;
     }
@@ -427,15 +415,11 @@ public sealed partial class BrowserWorkshopClient : IWorkshopClient, ITickSource
             throw new ArgumentException("Authority does not follow the ordered committed tick and command effect.");
     }
 
-    private void ValidateCaptureAtReceipt(WorkshopRead read, MonotonicNanoseconds received) =>
-        _core.Clocks.ValidateCaptureAtReceipt(Clock, read.Capture, received);
-
     internal OrderedAcknowledgement AdmitAcknowledgementArrival(CommandDelivery delivery, AcknowledgementOwner arrival,
-        WorkshopResponse response, MonotonicNanoseconds received, ref WorkshopSimulationPhase phase, ref WorkshopRead latest)
+        WorkshopResponse response, ref WorkshopSimulationPhase phase, ref WorkshopRead latest)
     {
         var ordered = ValidateOrderedAcknowledgement(delivery, arrival, response);
         _cursor.PrepareAcknowledgement(delivery.Command, response, delivery.ReadOrder, disposed: true);
-        ValidateCaptureAtReceipt(response.Read, received);
         if (arrival.Read.HasValue) RecordOrderedRead(ref latest, response.Read);
         phase = ordered.NextPhase;
         return ordered;
@@ -551,15 +535,15 @@ public sealed partial class BrowserWorkshopClient : IWorkshopClient, ITickSource
             arrival.Read is { } installed && response.Read.Tick.Value >= installed.Schedule.Settings.RunTickLimit)
             throw new ArgumentException("Faulted acknowledgement cannot be produced by this command.");
         var valid = command.Kind == WorkshopCommandKind.Initialize
-            ? arrival.Read is null && command.Matches(new(1), default, Peer.Session, default, default)
-            : arrival.Read is { } owner && WorkshopCommandResultRules.MatchesFaultedRead(command, response, Peer.Session,
+            ? arrival.Read is null && command.Matches(new(1), default, Session, default, default)
+            : arrival.Read is { } owner && WorkshopCommandResultRules.MatchesFaultedRead(command, response, Session,
                 owner.Schedule, owner.Latest, owner.Witness);
         if (!valid) throw new ArgumentException("Faulted acknowledgement must name its witnessed physical endpoint.");
     }
 
 
     private bool MatchesDispatch(WorkshopCommand command, ReadOwner owner) =>
-        command.Matches(owner.Schedule.World.WorldGeneration, owner.Latest.Revision, Peer.Session,
+        command.Matches(owner.Schedule.World.WorldGeneration, owner.Latest.Revision, Session,
             owner.Schedule.Revision, owner.Schedule.World.Epoch);
 
     private static bool MatchesRoute(WorkshopCommand command, WorkshopSchedule schedule) =>
@@ -650,7 +634,7 @@ public sealed partial class BrowserWorkshopClient : IWorkshopClient, ITickSource
     }
 
     private void ValidateInstalledRead(ReadOwner owner, WorkshopResponse response) =>
-        _core.Presentation.ValidateInstalledRead(Peer.Session, owner.Schedule, owner.Scene, owner.Seed, owner.Latest, response);
+        _core.Presentation.ValidateInstalledRead(Session, owner.Schedule, owner.Scene, owner.Seed, owner.Latest, response);
 
     private static void ValidateFaultEntry(WorkshopResponse response, WorkshopSimulationPhase incumbent, bool entersFault)
     {
@@ -707,19 +691,6 @@ public sealed partial class BrowserWorkshopClient : IWorkshopClient, ITickSource
         return _shown.TryTake(out response);
     }
 
-    private void Service()
-    {
-        if (_disposed) return;
-        var now = _transport.NativeNow();
-        Clock.Observe(now);
-        var pending = Clock.Pending;
-        if (Clock.BeginProbe(now) is { } probe)
-        {
-            if (pending is { } expired) Diagnostics.Capture(() => new WorkshopClockSampleDiagnostic(expired, null, ClockProbeOutcome.Expired, default, now));
-            _transport.SendProbe(_id.Value, _core.Codecs.Clocks.EncodeProbe(probe, Peer));
-        }
-    }
-
     private void ReceiveObservation()
     {
         try
@@ -763,36 +734,25 @@ public sealed partial class BrowserWorkshopClient : IWorkshopClient, ITickSource
     private void ReceiveAnimationRetirement(string detail) =>
         Diagnostics.Fault(FaultSite.Presentation, new InvalidOperationException(detail));
 
-    private void ReceiveClockReply()
-    {
-        if (_disposed) return;
-        var bytes = _transport.EventBytes(_id.Value);
-        var received = _transport.EventTime(_id.Value);
-        // The requesters' one reply path: a malformed reply is one counted, typed rejection, never applied or dropped.
-        if (_core.Codecs.Clocks.ReceiveEncoded(Clock, bytes, received) is { } observation)
-            Diagnostics.Capture(() => new WorkshopClockSampleDiagnostic(observation.Reply.Probe, observation.Reply, observation.Outcome, observation.Offset, received));
-    }
-
     /// <summary>An attempt that failed is a message, and it says where the machine still is.</summary>
     private void ReceiveRead()
     {
         var bytes = _transport.EventBytes(_id.Value);
-        var received = _transport.EventTime(_id.Value);
         var response = _core.Codecs.Commands.DecodeResponse(bytes);
         if (_disposed) return;
         if (response.Result.Outcome == WorkshopCommandOutcome.Applied)
             throw new ArgumentException("A committed tick comes in the ring of ticks, not as a message.");
-        var owner = LostTick(response, 0, received) ?? InstalledReadOwner() ??
+        var owner = LostTick(response, 0) ?? InstalledReadOwner() ??
             throw new ArgumentException("Physical publication preceded Schedule Commit.");
-        AdmitRead(owner, response, received);
+        AdmitRead(owner, response);
         if (response.Result.Outcome == WorkshopCommandOutcome.Faulted)
             _orderedPhase = WorkshopSimulationPhase.Faulted;
         if (response.Phase == WorkshopSimulationPhase.Faulted) _shown.EndAt(response);
     }
 
-    private void AdmitRead(ReadOwner owner, WorkshopResponse response, MonotonicNanoseconds received)
+    private void AdmitRead(ReadOwner owner, WorkshopResponse response)
     {
-        var publication = StageReadAdmission(owner, _orderedPhase, _physicalPublication with { Endpoint = owner.Witness }, response, received);
+        var publication = StageReadAdmission(owner, _orderedPhase, _physicalPublication with { Endpoint = owner.Witness }, response);
         var prepared = _cursor.PrepareRead(response);
         _cursor.Commit(prepared);
         _physicalPublication = publication;
@@ -818,17 +778,16 @@ public sealed partial class BrowserWorkshopClient : IWorkshopClient, ITickSource
             response.Result.Outcome != WorkshopCommandOutcome.Applied)
             throw new ArgumentException("The ring of ticks holds another record than it says.");
         if (_schedule == run.Schedule && tick.Value > _orderedRead.Tick.Value)
-            AdmitRead(InstalledReadOwner()!.Value, response, _transport.NativeNow());
-        else _core.Presentation.ValidateInstalledRead(Peer.Session, run.Schedule, run.Scene, run.Seed, run.Seed, response);
+            AdmitRead(InstalledReadOwner()!.Value, response);
+        else _core.Presentation.ValidateInstalledRead(Session, run.Schedule, run.Scene, run.Seed, run.Seed, response);
         return response;
     }
 
     internal WorkshopPhysicalPublicationCursor StageReadAdmission(ReadOwner owner, WorkshopSimulationPhase phase,
-        WorkshopPhysicalPublicationCursor physical, WorkshopResponse response, MonotonicNanoseconds received)
+        WorkshopPhysicalPublicationCursor physical, WorkshopResponse response)
     {
         var publication = _core.Presentation.StagePhysicalPublication(owner.Schedule, phase, owner.Latest, physical, response);
         ValidateInstalledRead(owner, response);
-        ValidateCaptureAtReceipt(response.Read, received);
         ValidateOrderedAuthority(owner.Latest, response.Read, writer: false);
         ValidatePendingCuts(physical.Endpoint, response.Read, owner.PendingCuts);
         return publication;
@@ -907,14 +866,13 @@ public sealed partial class BrowserWorkshopClient : IWorkshopClient, ITickSource
             _observation.Retire("Worker session disposed.");
             _disposed = true; _deliveries.Clear(); _preparation = null; _charged = 0;
             _pendingCutRoutes = _pendingCutRoutes.Clear();
-            _clock?.Retire();
             if (_id.Value != 0) _transport.DisposeClient(_id.Value);
         }
     }
 }
 
 /// <summary>JavaScript implementation of the browser transport boundary.</summary>
-internal sealed partial class BrowserWorkshopTransport(IClockServices clocks) : IWorkshopBrowserTransport
+internal sealed partial class BrowserWorkshopTransport : IWorkshopBrowserTransport
 {
     [JSImport("animationReady", "workshopClient")]
     private static partial bool JsAnimationReady(int client);
@@ -927,35 +885,26 @@ internal sealed partial class BrowserWorkshopTransport(IClockServices clocks) : 
     public void SendAnimationControl(int client, byte[] bytes) => JsSendAnimationControl(client, bytes);
     [JSImport("now", "workshopClient")]
     private static partial double JsNativeMilliseconds();
-    public MonotonicNanoseconds NativeNow() => clocks.FromMilliseconds(JsNativeMilliseconds());
-    [JSImport("probe", "workshopClient")]
-    private static partial void JsSendProbe(int client, byte[] probe);
-    public void SendProbe(int client, byte[] probe) => JsSendProbe(client, probe);
+    public MonotonicNanoseconds NativeNow() => MonotonicNanoseconds.FromMilliseconds(JsNativeMilliseconds());
     [JSImport("create", "workshopClient")]
-    private static partial Task<int> JsCreateClient(byte[] bootstrap, int[] clockAbi, int captureMode, bool admitDisplay,
-        [JSMarshalAs<JSType.Function>] Action clockReply,
+    private static partial Task<int> JsCreateClient(byte[] bootstrap, int captureMode, bool admitDisplay,
         [JSMarshalAs<JSType.Function>] Action physicalRead,
         [JSMarshalAs<JSType.Function>] Action scheduleControl,
         [JSMarshalAs<JSType.Function>] Action animationOutput,
         [JSMarshalAs<JSType.Function>] Action animationBatch,
-        [JSMarshalAs<JSType.Function>] Action service,
         [JSMarshalAs<JSType.Function>] Action observation,
         [JSMarshalAs<JSType.Function<JSType.String>>] Action<string> observationUnavailable,
         [JSMarshalAs<JSType.Function<JSType.String>>] Action<string> retired,
         [JSMarshalAs<JSType.Function<JSType.String>>] Action<string> animationRetired);
-    public Task<int> CreateClient(byte[] bootstrap, int[] clockAbi, int captureMode, bool admitDisplay,
-        Action clockReply,
+    public Task<int> CreateClient(byte[] bootstrap, int captureMode, bool admitDisplay,
         Action physicalRead,
         Action scheduleControl,
         Action animationOutput,
         Action animationBatch,
-        Action service, Action observation, Action<string> observationUnavailable, Action<string> retired,
+        Action observation, Action<string> observationUnavailable, Action<string> retired,
         Action<string> animationRetired) =>
-        JsCreateClient(bootstrap, clockAbi, captureMode, admitDisplay, clockReply, physicalRead, scheduleControl,
-            animationOutput, animationBatch, service, observation, observationUnavailable, retired, animationRetired);
-    [JSImport("bootstrap", "workshopClient")]
-    private static partial byte[] JsMasterBootstrap(int client);
-    public byte[] MasterBootstrap(int client) => JsMasterBootstrap(client);
+        JsCreateClient(bootstrap, captureMode, admitDisplay, physicalRead, scheduleControl,
+            animationOutput, animationBatch, observation, observationUnavailable, retired, animationRetired);
     [JSImport("activate", "workshopClient")]
     private static partial void JsActivateClient(int client);
     public void ActivateClient(int client) => JsActivateClient(client);
@@ -970,9 +919,6 @@ internal sealed partial class BrowserWorkshopTransport(IClockServices clocks) : 
     private static partial byte[]? JsReadTick(int client, int world, int tick);
     public byte[]? ReadTick(int client, SimulationEpoch world, SimulationTick tick) =>
         JsReadTick(client, checked((int)world.Value), checked((int)tick.Value));
-    [JSImport("eventMilliseconds", "workshopClient")]
-    private static partial double JsEventMilliseconds(int client);
-    public MonotonicNanoseconds EventTime(int client) => clocks.FromMilliseconds(JsEventMilliseconds(client));
     [JSImport("status", "workshopClient")]
     private static partial int JsStatus(int client);
     public int Status(int client) => JsStatus(client);

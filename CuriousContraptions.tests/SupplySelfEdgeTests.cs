@@ -180,7 +180,7 @@ public sealed class SupplySelfEdgeTests
     {
         var entry = SupplyLogicNodeTests.Entry(operation, 3);
         await using var device = new WorkshopGpuDevice(new CuriousContraptions.Simulation.BrowserGpuTransport(new EventRingPublication()), new(101, 206));
-        await using var simulation = new WorkshopSimulation(device, new WorkshopPhysicsEngineTests.StepClock(), CompiledSceneFixture.EmptyWorkshop,
+        await using var simulation = new WorkshopSimulation(device, CompiledSceneFixture.EmptyWorkshop,
             new(1), new WorkshopPhysicsEngineTests.NoInstallation(), GpuDeviceOwnership.Borrowed);
         Assert.Equal(WorkshopCommandOutcome.Applied, (await simulation.Initialize()).Outcome);
         var (open, save, scene) = SupplyLogicNodeTests.Scoped(entry, () =>

@@ -4,11 +4,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import vm from 'node:vm';
-import * as clockRing from '../../CuriousContraptions.web/wwwroot/clock-ring.js';
 import * as eventRingCursor from '../../CuriousContraptions.web/wwwroot/event-ring-cursor.js';
 import * as tickRing from '../../CuriousContraptions.web/wwwroot/tick-ring.js';
 
-enum LoadStep { NativeClock, Runtime, Exports }
+enum LoadStep { Runtime, Exports }
 
 async function load(path: string, failing: LoadStep) {
     const posted: { failure?: boolean; detail?: string }[] = [];
@@ -25,8 +24,7 @@ async function load(path: string, failing: LoadStep) {
     });
     const modules: Record<string, Record<string, unknown>> = {
         './_framework/dotnet.js': { dotnet: { withModuleConfig() { return this; }, create: async () => { await step(LoadStep.Runtime); return runtime; } } },
-        '../native-clock.js': { admitNativeClock: () => step(LoadStep.NativeClock), nativeNow: () => 0, nativeClockEvidence: () => [] },
-        '../tick-ring.js': tickRing, '../clock-ring.js': clockRing, '../event-ring-cursor.js': eventRingCursor
+        '../tick-ring.js': tickRing, '../event-ring-cursor.js': eventRingCursor
     };
     const worker = new vm.SourceTextModule(readFileSync(path, 'utf8'), { context });
     await worker.link(name => {
@@ -40,10 +38,8 @@ async function load(path: string, failing: LoadStep) {
     return { posted, closed, cause };
 }
 
-for (const [path, steps] of [['CuriousContraptions.Simulation/wwwroot/worker.js', [LoadStep.NativeClock, LoadStep.Runtime, LoadStep.Exports]],
-    ['CuriousContraptions.Animation.Worker/wwwroot/worker.js', [LoadStep.NativeClock, LoadStep.Runtime, LoadStep.Exports]],
-    ['CuriousContraptions.Simulation/wwwroot/clock-master.js', [LoadStep.NativeClock]]] as const)
-    for (const failing of steps)
+for (const path of ['CuriousContraptions.Simulation/wwwroot/worker.js', 'CuriousContraptions.Animation.Worker/wwwroot/worker.js'])
+    for (const failing of [LoadStep.Runtime, LoadStep.Exports])
         test(`${path} tells the page when it cannot load (${LoadStep[failing]})`, async () => {
             const { posted, closed, cause } = await load(path, failing);
             assert.equal(posted.length, 1);

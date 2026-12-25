@@ -4,7 +4,7 @@ import { decodeSavedConstruction, decodeWorkshopResponse } from './workshop-wire
 
 // Only these exact top-level response fields are excluded. Motion is an opaque encoded pose vector.
 const EXCLUDED_PATHS: ReadonlySet<string> = new Set([
-    'read.sequence', 'read.revision', 'read.publication', 'read.epoch', 'read.capture', 'read.session', 'read.masterGeneration',
+    'read.sequence', 'read.revision', 'read.publication', 'read.epoch', 'read.session',
     'read.cadence', 'read.projection', 'read.motion',
 ]);
 // Run requires a physical change. These response envelopes and diagnostics still enter Reset and Load comparisons.

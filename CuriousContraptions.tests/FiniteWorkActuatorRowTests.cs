@@ -545,8 +545,8 @@ public sealed class FiniteWorkActuatorRowTests
         float[] Values(WorkshopRead read, ulong publication) => new WorkshopDeclaredPresentation(RuntimeTestServices.Animation, compiled,
                 new WorkshopResponse(default, WorkshopResponseKind.Read, new(WorkshopCommandOutcome.Applied, WorkshopRejection.None),
                     WorkshopSimulationPhase.Running,
-                    read with { Revision = new(publication), Capture = new(WorkshopClockDomain.SimulationMonotonic, new(1), new(0), new(0)) },
-                    new(101, 206), new(publication), new(1), new(1), new(1)))
+                    read with { Revision = new(publication) },
+                    new(101, 206), new(publication), new(1), new(1)))
             .Advance(AnimationTestTime.Seconds(read.Tick.Value / 120d))
             .OrderBy(sample => sample.Binding).Select(sample => BitConverter.UInt32BitsToSingle(sample.Value.CanonicalBits)).ToArray();
         var expectedFraction = inert ? 0f : stored / capacity;

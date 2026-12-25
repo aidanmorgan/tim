@@ -99,15 +99,25 @@ public sealed class WorkshopSlowRunTests(ITestOutputHelper output)
         /// <summary>The page draws one frame in so many.</summary>
         public int EveryFrame { get; init; } = 1;
         public WorkshopActivationAnimationTests.NativeClient Session => _session;
-        public LostTime Lost => _session.Installation.Lost;
         public long Now => _session.WorkerNow().Value;
-        private long RunStarted => _session.Schedule.World.AnchorMaster.Value;
+        /// <summary>The ticks that the run has given up: so many fewer are due than its time since the start would make.</summary>
+        public ulong LostTicks
+        {
+            get
+            {
+                var due = _session.Committed.Tick;
+                while (!_session.Installation.CaughtUp(due)) due = new(due.Value + 1);
+                var schedule = _session.Schedule;
+                return schedule.World.AnchorTick.Value +
+                    WorkshopPulse.Due(schedule.Settings.SimulationRate, new(Now - _session.RunStarted)).Value - due.Value;
+            }
+        }
 
         public async Task Run()
         {
             await _session.Construct(Bench());
             await RunAgain();
-            _pulse = _session.Schedule.FirstAnimation.Value;
+            _pulse = WorkshopPulse.Due(_session.Schedule.Settings.AnimationRate, new(Now)).Value + 1;
         }
 
         public async Task RunAgain()
@@ -153,7 +163,7 @@ public sealed class WorkshopSlowRunTests(ITestOutputHelper output)
             var rate = _session.Schedule.Settings.AnimationRate;
             while (true)
             {
-                var pulseAt = RuntimeTestServices.Core.Scheduling.Deadline(rate, new(_pulse)).Value;
+                var pulseAt = WorkshopPulse.Deadline(rate, new(_pulse)).Value;
                 var next = pulseAt + LookAfterPulse + (_evaluated ? frameAfterLook : 0);
                 if (next > moment) break;
                 _session.AdvanceWorkerClock(next - Now);
@@ -179,7 +189,7 @@ public sealed class WorkshopSlowRunTests(ITestOutputHelper output)
             var middle = new Vector3(weight.Cell.X + weight.Local.X, weight.Cell.Y + weight.Local.Y, weight.Cell.Z + weight.Local.Z) / 16f;
             // The rope's drawn end lies between the two ticks as far as the Weight does.
             var end = Vector3.Lerp(EndAt(_shown.Presentation), EndAt(_shown.Following ?? _shown.Presentation), _shown.Part);
-            Frames.Add(new(Now - RunStarted, tick, _shown.Moment, _belt, _declared, middle, Vector3.Distance(middle, end), slow,
+            Frames.Add(new(Now - _session.RunStarted, tick, _shown.Moment, _belt, _declared, middle, Vector3.Distance(middle, end), slow,
                 _session.Installation.CaughtUp(new(tick.Value + 1))));
         }
 
@@ -189,8 +199,8 @@ public sealed class WorkshopSlowRunTests(ITestOutputHelper output)
             return rope.BodyA == Load ? rope.AttachmentA : rope.AttachmentB;
         }
 
-        public long Deadline(ulong tick) => RunStarted +
-            RuntimeTestServices.Core.Scheduling.Deadline(_session.Schedule.Settings.SimulationRate, new(tick)).Value;
+        public long Deadline(ulong tick) => _session.RunStarted +
+            WorkshopPulse.Deadline(_session.Schedule.Settings.SimulationRate, new(tick)).Value;
 
         public void Dispose() => _session.Dispose();
     }
@@ -255,7 +265,7 @@ public sealed class WorkshopSlowRunTests(ITestOutputHelper output)
             await page.Commit();
         }
         AssertCalm(page.Frames);
-        Assert.Equal(default, page.Lost);
+        Assert.Equal(0UL, page.LostTicks);
         AssertEven(page.Frames.Where(frame => frame.Newest.Value > 30), 2);
         // Late as it is, the picture is only a few ticks behind what there is.
         Assert.All(page.Frames.Where(frame => frame.Newest.Value > 30), frame => Assert.InRange(frame.Newest.Value - Ticks(frame.Time), 0f, Behind));
@@ -320,7 +330,7 @@ public sealed class WorkshopSlowRunTests(ITestOutputHelper output)
         Assert.InRange(slow.Frames[shown].Since, 2 * Second, 5 * Second);
         Assert.All(slow.Frames.Skip(shown), frame => Assert.True(frame.SlowLine));
         Assert.All(full.Frames, frame => Assert.False(frame.SlowLine));
-        Assert.Equal(default, full.Lost);
+        Assert.Equal(0UL, full.LostTicks);
         Assert.Equal(full.Session.Committed.Tick, slow.Session.Committed.Tick);
         for (var index = 0; index < full.Session.Committed.Bodies.Count; index++)
         {
@@ -346,7 +356,7 @@ public sealed class WorkshopSlowRunTests(ITestOutputHelper output)
         await page.RunTo(240);
         Assert.Equal(WorkshopSimulationPhase.Running, page.Session.SimulationPhase);
         AssertCalm(page.Frames, steady: false);
-        Assert.InRange(page.Lost.Nanoseconds, (first + second - 150) * Millisecond, (first + second) * Millisecond);
+        Assert.InRange((long)page.LostTicks * TickPeriod, (first + second - 150) * Millisecond, (first + second) * Millisecond);
         AssertEven(page.Frames.Where(frame => frame.Newest.Value > 130), 2);
         Assert.All(page.Frames, frame => Assert.False(frame.SlowLine));
     }
@@ -392,7 +402,7 @@ public sealed class WorkshopSlowRunTests(ITestOutputHelper output)
         await page.Run();
         await page.RunTo(480);
         AssertCalm(page.Frames, steady: false);
-        Assert.Equal(default, page.Lost);
+        Assert.Equal(0UL, page.LostTicks);
     }
 
     /// <summary>The time given up belongs to one stretch of a run: a Pause that was already on its way is accepted, holds the picture and
@@ -406,9 +416,9 @@ public sealed class WorkshopSlowRunTests(ITestOutputHelper output)
         Assert.True(page.Frames[^1].SlowLine, "precondition: the page says that the run is slow");
         page.Session.HoldNextDispatch = true;
         var pausing = page.Session.Client.Execute(WorkshopCommandKind.Pause);
-        var before = page.Lost;
+        var before = page.LostTicks;
         await page.RunTo(52);
-        Assert.True(page.Lost.Nanoseconds > before.Nanoseconds, "precondition: time was lost while the Pause was on its way");
+        Assert.True(page.LostTicks > before,"precondition: time was lost while the Pause was on its way");
         page.Session.ReleaseDispatch();
         Assert.Equal(WorkshopCommandOutcome.Applied, (await pausing).Response.Result.Outcome);
 
@@ -416,7 +426,7 @@ public sealed class WorkshopSlowRunTests(ITestOutputHelper output)
         page.PassTo(page.Now + 2 * Second);
         Assert.All(page.Frames.Skip(held + 60), frame => Assert.Equal((52f, false), (Ticks(frame.Time), frame.SlowLine)));
         Assert.Equal(WorkshopCommandOutcome.Applied, (await page.Session.Client.Execute(WorkshopCommandKind.Resume)).Response.Result.Outcome);
-        Assert.Equal(default, page.Lost);
+        Assert.Equal(0UL, page.LostTicks);
         var resumed = page.Frames.Count;
         await page.RunTo(120);
         // The picture stands while it is held, and after Resume until it knows the machine's speed: less than a tenth of a second.
@@ -424,7 +434,7 @@ public sealed class WorkshopSlowRunTests(ITestOutputHelper output)
         var moving = page.Frames.FindIndex(resumed, frame => Ticks(frame.Time) > 52);
         Assert.InRange(page.Frames[moving].Since - page.Frames[resumed].Since, 0, 100 * Millisecond);
         AssertCalm(page.Frames.Skip(moving - 1).ToArray(), steady: false);
-        Assert.Equal(default, page.Lost);
+        Assert.Equal(0UL, page.LostTicks);
         Assert.False(page.Frames[^1].SlowLine);
     }
 
@@ -441,7 +451,7 @@ public sealed class WorkshopSlowRunTests(ITestOutputHelper output)
         page.Session.HoldNextDispatch = true;
         var resetting = page.Session.Client.Execute(WorkshopCommandKind.Reset);
         await page.RunTo(52);
-        Assert.True(page.Lost.Nanoseconds > 0, "precondition: the run was late while the Reset was on its way");
+        Assert.True(page.LostTicks > 0,"precondition: the run was late while the Reset was on its way");
         page.Session.ReleaseDispatch();
         Assert.Equal(WorkshopCommandOutcome.Applied, (await resetting).Response.Result.Outcome);
 
@@ -480,18 +490,16 @@ public sealed class WorkshopSlowRunTests(ITestOutputHelper output)
         });
     }
 
-    /// <summary>A page that is itself slow: its clock gets no answer in time, or it draws only every so many frames. Defect excluded: the
-    /// simulation runs and the run timer counts while the picture hangs at the start, or halts whenever the clock is lost.</summary>
+    /// <summary>A page that is itself slow draws only every so many frames. Defect excluded: the simulation runs and the run timer counts
+    /// while the picture hangs at the start, or halts.</summary>
     [Theory]
-    [InlineData(false, 1)]
-    [InlineData(true, 18)]
-    [InlineData(false, 18)]
-    [InlineData(false, 3)]
-    public async Task ASlowPageShowsWhereTheMachineIsInEveryFrameItDraws(bool pageHasClock, int everyFrame)
+    [InlineData(1)]
+    [InlineData(18)]
+    [InlineData(3)]
+    public async Task ASlowPageShowsWhereTheMachineIsInEveryFrameItDraws(int everyFrame)
     {
         using var page = new Page(_ => Millisecond) { EveryFrame = everyFrame };
         await page.Run();
-        page.Session.ClockUnanswered = !pageHasClock;
         await page.RunTo(361);
         if (everyFrame == 1) AssertCalm(page.Frames);
         Assert.InRange(page.Frames.Count, 180 / everyFrame - 2, 180 / everyFrame + 2);

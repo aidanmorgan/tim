@@ -36,9 +36,6 @@ public sealed partial class WireEnumMirrorTests
         // Mirrored: the refusal set as the "refusal" property of the JavaScript object the observation port returns.
         ("CuriousContraptions.Gpu.BrowserWorkshopObservation.Result(CuriousContraptions.Gpu.WorkshopObservationRefusal)",
             "CuriousContraptions.Gpu.WorkshopObservationRefusal", 1),
-        // Mirrored: the clock sample diagnostic's "outcome" property on the observation's JavaScript object.
-        ("CuriousContraptions.Gpu.WorkshopObservationProjection.ProjectDiagnostic<T>(ref T, CuriousContraptions.Gpu.WorkshopClockSampleDiagnostic)",
-            "CuriousContraptions.Gpu.ClockProbeOutcome", 1),
         // Mirrored: the diagnostic's "category" property on the observation's JavaScript object.
         ("CuriousContraptions.Gpu.WorkshopObservationProjection.Diagnostic<T>(CuriousContraptions.Gpu.WorkshopDiagnostic, CuriousContraptions.Gpu.WorkshopAuthoredScene?)",
             "CuriousContraptions.Gpu.WorkshopDiagnosticCategory", 1),

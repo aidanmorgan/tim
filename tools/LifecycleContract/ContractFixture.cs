@@ -43,11 +43,6 @@ public sealed record Schema(
     [property:JsonRequired] Integrity Integrity,
     [property:JsonRequired] CommandKind Command,
     [property:JsonRequired] uint StepTicks);
-public sealed record ClockInterval(decimal Lower,decimal Upper)
-{
-    public decimal Offset=>(Lower+Upper)/2;
-    public decimal Uncertainty=>(Upper-Lower)/2;
-}
 public static class ContractFixture
 {
     static readonly JsonSerializerOptions JsonOptions = new()
@@ -117,34 +112,6 @@ public static class ContractFixture
             FailurePoint.Admitted => new(AuthorityResult.Unchanged,UiResult.Pending),
             _ => new(AuthorityResult.Unchanged,UiResult.Unchanged)
         };
-    }
-    // Milliseconds in this independent arithmetic oracle; wire timestamps are integer nanoseconds.
-    public static ClockInterval Calibrate(decimal b0,decimal w1,decimal w2,decimal b3,
-        decimal endpointPrecision,decimal age)
-    {
-        if(b0<0||w1<0||w2<w1||b3<b0||b3-b0<w2-w1||
-            endpointPrecision<0||endpointPrecision>.1m||age<0||age>500)
-            throw new ArgumentException("Invalid clock observation.");
-        var low=w2-b3;var high=w1-b0;
-        var uncertainty=(high-low)/2+2*endpointPrecision+age*.0005m;
-        if(uncertainty>1)throw new ArgumentException("Mapping uncertainty exceeded.");
-        var midpoint=(low+high)/2;
-        return new(midpoint-uncertainty,midpoint+uncertainty);
-    }
-    public static ClockInterval MapSample(ClockInterval offset,decimal workerStamp,decimal samplePrecision)
-    {
-        if(offset.Lower>offset.Upper||workerStamp<0||samplePrecision<0||samplePrecision>.1m)
-            throw new ArgumentException("Invalid sample stamp.");
-        var mapped=new ClockInterval(workerStamp-samplePrecision-offset.Upper,
-            workerStamp+samplePrecision-offset.Lower);
-        if(mapped.Uncertainty>1)throw new ArgumentException("Sample mapping uncertainty exceeded.");
-        return mapped;
-    }
-    public static bool Consistent(ClockInterval previous,ClockInterval current)
-    {
-        if(previous.Lower>previous.Upper||current.Lower>current.Upper)
-            throw new ArgumentException("Invalid clock interval.");
-        return previous.Lower<=current.Upper&&current.Lower<=previous.Upper;
     }
     public static long HistoryBytes(long physical,long worldAnimation,long uiAnimation)
     {

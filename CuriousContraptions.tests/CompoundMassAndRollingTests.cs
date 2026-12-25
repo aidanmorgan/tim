@@ -629,7 +629,7 @@ public sealed class CompoundCaptureOwnershipTests
     {
         var response = new WorkshopResponse(default, WorkshopResponseKind.Read,
             new(WorkshopCommandOutcome.Applied, WorkshopRejection.None), WorkshopSimulationPhase.Running, read,
-            new(1, 2), new(1), new(1), read.Capture!.Value.Generation, new(1), new(read.Tick.Value));
+            new(1, 2), new(1), new(1), new(1), new(read.Tick.Value));
         var decoded = WorkshopWireFlatBuffers.DecodeResponse(WorkshopWireFlatBuffers.EncodeResponse(response)).Read;
         Assert.Equal(read.Captures.Count, decoded.Captures.Count);
         for (var i = 0; i < read.Captures.Count; i++)
@@ -860,8 +860,7 @@ public sealed class CompoundIdentityRefusalTests
         var valid = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(), new(first, second, tile));
         await using var device = new WorkshopGpuDevice(
             new CuriousContraptions.Simulation.BrowserGpuTransport(new CuriousContraptions.Abstractions.EventRingPublication()), new(101, 206));
-        await using var simulation = new WorkshopSimulation(device, new WorkshopPhysicsEngineTests.StepClock(),
-            CompiledSceneFixture.Compile(new(new(1), WorkshopCadenceSettings.Default(), WorkshopInstances.Empty)), new(1), new WorkshopPhysicsEngineTests.NoInstallation(), GpuDeviceOwnership.Borrowed);
+        await using var simulation = new WorkshopSimulation(device,            CompiledSceneFixture.Compile(new(new(1), WorkshopCadenceSettings.Default(), WorkshopInstances.Empty)), new(1), new WorkshopPhysicsEngineTests.NoInstallation(), GpuDeviceOwnership.Borrowed);
         Assert.Equal(WorkshopCommandOutcome.Applied, (await simulation.Initialize()).Outcome);
         Assert.Equal(WorkshopCommandOutcome.Applied, (await simulation.Construct(CompiledSceneFixture.Compile(valid))).Outcome);
         var before = simulation.Committed;

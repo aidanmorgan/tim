@@ -1,10 +1,10 @@
 import * as tickRing from '../../CuriousContraptions.web/wwwroot/tick-ring.js';
 import { Builder } from 'flatbuffers';
-import { ClockStamp, CommandKind, CommandOutcome, NativeClockProfile, PhysicalCommitRevisionRecord, SimulationPhase, WireRootIdentifier, WorkshopCaptureMode,
+import { AnimationDeferralCause, CommandKind, CommandOutcome, PhysicalCommitRevisionRecord, SimulationPhase, WireRootIdentifier, WorkshopCaptureMode,
     WorkshopRejection, WorkshopResponse, WorkshopRuntimeRole } from '../e2e/.wire/curious-contraptions/wire.js';
-import { ClockProbeOutcome, WorkshopDiagnosticCategory, WorkshopObservationRefusal } from '../e2e/.enums/mirrored.js';
+import { WorkshopDiagnosticCategory, WorkshopObservationRefusal } from '../e2e/.enums/mirrored.js';
 import { openFrame, rootIdentifier } from './wire-frame.js';
-import type { ManagedHost, ManagedImports, ClockRing } from './worker-contracts.js';
+import type { ManagedHost, ManagedImports } from './worker-contracts.js';
 // Supplemental control of the actual shipped worker module; no gameplay outcomes are fabricated.
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -13,84 +13,15 @@ import vm from 'node:vm';
 import { readFile } from 'node:fs/promises';
 import { MessagePort, MessageChannel } from 'node:worker_threads';
 import { pathToFileURL } from 'node:url';
-const clockRing = await import(pathToFileURL('CuriousContraptions.web/wwwroot/clock-ring.js').href) as typeof import('../../CuriousContraptions.web/wwwroot/clock-ring.js');
 import { EventRingMemory } from '../../CuriousContraptions.web/wwwroot/event-ring-cursor.js';
 
 interface Posted {
     awaitingBootstrap?: boolean; ready?: boolean; tickRing?: SharedArrayBuffer; failedAttempt?: Uint8Array; acknowledgement?: Uint8Array; sequence?: Uint8Array;
-    failure?: boolean; rejected?: boolean; detail?: string; clockReply?: Uint8Array; scheduleControl?: Uint8Array; matchingClocks?: boolean;
+    failure?: boolean; rejected?: boolean; detail?: string; scheduleControl?: Uint8Array;
 }
 
 const source = await readFile('CuriousContraptions.Simulation/wwwroot/worker.js', 'utf8');
 const workerUrl = pathToFileURL('CuriousContraptions.Simulation/wwwroot/worker.js').href;
-const ringSource = await readFile('CuriousContraptions.web/wwwroot/clock-ring.js', 'utf8');
-// Production's WorkshopClockDerivation profile: one check every 100 ms, of at most 4 exchanges that together share one 2 ms
-// budget (the exchanges of a check never block the worker loop for longer than that in total).
-const ExchangeTimeoutMilliseconds = 2, CheckIntervalMilliseconds = 100, CheckExchanges = 4;
-// The master reading the stand-in master stamps into every derivation reply (native milliseconds, before correction).
-const MasterReading = 1;
-// How far the stub native clock moves per read; a clock that stood still would keep the worker watching for an answer for ever.
-const ClockStepMilliseconds = 1 / 64;
-const tickingClock = () => { let reading = 1; return () => (reading += ClockStepMilliseconds); };
-// The Simulation-owned clock master context, made deterministic: no thread races the worker's blocking exchange. The worker
-// reads the shipped clock-ring.js, evaluated in its own context, whose Atomics.wait first lets this master serve every
-// request already posted in the ring, as a master scheduled at once would; the shipped wait then finds the reply and returns
-// without blocking. A slow master (`answering` returns false) serves nothing, so the shipped wait runs its whole timeout and
-// the exchange is missed. `waited` hears the timeout of every ring wait, so a test can tell until when the worker would block.
-function clockMaster() {
-    let ring: ClockRing | undefined;
-    const master = {
-        answering: () => true, waited: (_timeout: number) => {},
-        /** The clock context stops with an error, as the browser reports it. */
-        fail: (_message: string) => {},
-        /** The master serves every request now posted in the ring (a slow master's late answer). */
-        serve() { clockRing.serveRequests(ring!, {}, () => BigInt(MasterReading * 1_000_000)); },
-        atomics: Object.create(Atomics, { wait: { value(words: Int32Array<SharedArrayBuffer>, index: number, value: number, timeout: number) {
-            if (ring && words.buffer === ring.buffer) { master.waited(timeout); if (master.answering()) master.serve(); }
-            return Atomics.wait(words, index, value, timeout);
-        } } }),
-        // The context the worker starts; its bootstrap handshake as clock-master.js answers it.
-        Worker: class {
-            onmessage?: (event: { data: unknown }) => void;
-            onerror?: (event: unknown) => void;
-            constructor() { master.fail = message => this.onerror?.({ message }); queueMicrotask(() => this.onmessage?.({ data: { awaitingBootstrap: true } })); }
-            postMessage(bootstrap: { ring: SharedArrayBuffer }) {
-                ring = clockRing.attachClockRing(bootstrap.ring);
-                queueMicrotask(() => this.onmessage?.({ data: { ready: true } }));
-            }
-            terminate() { ring = undefined; }
-        }
-    };
-    return master;
-}
-// The worker's managed derivation check (WorkshopClockDerivation), recorded. Every check's installation is empty, so no
-// correction beyond the startup one is ever adopted.
-function derivationHost() {
-    const record = { qualified: 0, startupMissed: 0, checks: 0, missed: 0, adopted: 0, narrowQueries: 0, retried: 0 };
-    return {
-        record,
-        // [exchange timeout ms, check interval ms, exchanges per check]: production's profile.
-        ClockDerivationProfile: () => [ExchangeTimeoutMilliseconds, CheckIntervalMilliseconds, CheckExchanges],
-        ClockDerivationQualified: () => record.qualified === 16,
-        QualifyClockDerivation: (exchange: Uint8Array) => {
-            const view = new DataView(exchange.buffer, exchange.byteOffset, exchange.byteLength);
-            const before = view.getBigInt64(0, true), master = view.getBigInt64(8, true), after = view.getBigInt64(16, true), epoch = view.getUint32(24, true);
-            assert.ok(after >= before && master === BigInt(MasterReading * 1_000_000) && epoch === 0, 'a consistent startup exchange');
-            record.qualified++;
-            return true;
-        },
-        ClockDerivationQualificationMissed: () => { record.startupMissed++; },
-        // The derived startup offset is zero.
-        ClockDerivationStartupCorrection: () => new Uint8Array(16),
-        // An empty installation: the check was consistent, so nothing is written to the ring.
-        CheckClockDerivation: () => { record.checks++; return new Uint8Array(); },
-        AdoptClockDerivation: () => { record.adopted++; },
-        ClockDerivationMissed: () => { record.missed++; },
-        // The first exchange of every check reads as wide, so each check retries exactly once before its narrow one.
-        ClockDerivationExchangeNarrow: () => (record.narrowQueries++ % 2) === 1,
-        ClockDerivationRetried: () => { record.retried++; }
-    };
-}
 // The worker's run-loop yield channel, unreferenced so the harness process can exit once its checks complete.
 class HarnessMessageChannel {
     port1: { onmessage: ((event: { data: unknown }) => void) | null; close(): void };
@@ -111,15 +42,12 @@ function workerEvent(data: unknown, ports: readonly MessagePort[] = []) {
     return new MessageEvent('message', { data, ports: [...ports] as unknown as globalThis.MessagePort[] });
 }
 
-// `nativeNow` is the stub native clock the worker reads.
-async function loadWorker(host: Partial<ManagedHost>, additionalGlobals: Record<string, unknown> = {}, { nativeNow = tickingClock() }: { nativeNow?: () => number } = {}) {
+async function loadWorker(host: Partial<ManagedHost>, additionalGlobals: Record<string, unknown> = {}) {
     let imports: ManagedImports | undefined;
-    const master = clockMaster();
     const messages: Posted[] = [];
     let closed = 0;
     let signalReady!: () => void;
     const ready = new Promise<void>(resolve => { signalReady = resolve; });
-    const intervals = new Map<number, () => void>(); let nextInterval = 0;
     const runtime = {
         setModuleImports: (_: string, methods: ManagedImports) => { imports = methods; },
         getAssemblyExports: async () => ({ CuriousContraptions: { Simulation: { Program: host } } }),
@@ -131,27 +59,17 @@ async function loadWorker(host: Partial<ManagedHost>, additionalGlobals: Record<
         close: () => { closed++; }
     };
     const context = vm.createContext({ self, Uint8Array, Float64Array, ArrayBuffer, DataView,
-        MessagePort, MessageChannel: HarnessMessageChannel, console, setTimeout, clearTimeout, queueMicrotask, Promise, Error, URL, SharedArrayBuffer, Atomics: master.atomics, performance,
-        // The derivation check interval, unreferenced so the harness process can exit.
-        setInterval: (callback: () => void) => { const id = ++nextInterval; intervals.set(id, callback); return id; }, clearInterval: (id: number) => intervals.delete(id),
-        Worker: master.Worker, ...additionalGlobals });
+        MessagePort, MessageChannel: HarnessMessageChannel, console, setTimeout, clearTimeout, queueMicrotask, Promise, Error, URL, SharedArrayBuffer, Atomics, performance,
+        // The worker's one interval never fires by itself, so the harness process can exit.
+        setInterval: () => 1, clearInterval: () => {}, ...additionalGlobals });
     const dotnet = new vm.SyntheticModule(['dotnet'], function () {
         this.setExport('dotnet', { withModuleConfig() { return this; }, create: async () => runtime });
-    }, { context });
-    // The shipped clock ring, evaluated in the worker's context so its blocking waits go through the stand-in master.
-    const ring = new vm.SourceTextModule(ringSource, { context });
-    const clock = new vm.SyntheticModule(['admitNativeClock', 'nativeNow', 'nativeClockEvidence'], function () {
-        this.setExport('admitNativeClock', async () => {});
-        this.setExport('nativeNow', nativeNow);
-        this.setExport('nativeClockEvidence', () => [NativeClockProfile.IsolatedWitnessedPerformanceNow, 1, 1, 1, .005, 1, 1]);
     }, { context });
     const eventRing = new vm.SyntheticModule(['EventRingMemory'], function () { this.setExport('EventRingMemory', EventRingMemory); }, { context });
     const module = new vm.SourceTextModule(source, { context, initializeImportMeta: meta => { meta.url = workerUrl; } });
     await module.link(name => {
         if (name === '../tick-ring.js') return new vm.SyntheticModule(Object.keys(tickRing), function () { for (const [key, value] of Object.entries(tickRing)) this.setExport(key, value); }, { context });
         if (name === './_framework/dotnet.js') return dotnet;
-        if (name === '../native-clock.js') return clock;
-        if (name === '../clock-ring.js') return ring;
         if (name === '../event-ring-cursor.js') return eventRing;
         throw Error('Unexpected worker import');
     });
@@ -164,7 +82,7 @@ async function loadWorker(host: Partial<ManagedHost>, additionalGlobals: Record<
         reader.attach(messages.flatMap(message => message.tickRing ?? []).at(-1)!);
         return reader;
     };
-    return { ticks, self: { ...self, onmessage: ingress }, messages, master, ready, get closed() { return closed; }, tick: () => { for (const callback of intervals.values()) callback(); }, get imports() { assert.ok(imports); return imports; } };
+    return { ticks, self: { ...self, onmessage: ingress }, messages, ready, get closed() { return closed; }, get imports() { assert.ok(imports); return imports; } };
 }
 
 // Story 9A.3: the worker refuses every envelope no handler owns through the managed typed rejection, which names its keys
@@ -180,47 +98,22 @@ for (const captureMode of [WorkshopCaptureMode.Production, WorkshopCaptureMode.D
     let initialized = false, bootstrapped = false;
     let release!: (sequence: string) => void, releasePreparation!: () => void;
     const rejectedEnvelopes: (string[] | string)[] = [], logged: string[] = [];
-    const derivation = derivationHost();
     const host = {
-        ...derivation,
         ...envelopeRejections(rejectedEnvelopes),
         InitializeHost: () => { assert.equal(initialized, false); initialized = true; },
         CaptureMode: () => { assert.equal(initialized, true); assert.equal(bootstrapped, false); return captureMode; },
-        Bootstrap: () => { assert.equal(initialized, true); bootstrapped = true; return new Uint8Array(16); },
-        AnimationPeer: () => new Uint8Array(64),
+        Bootstrap: () => { assert.equal(initialized, true); bootstrapped = true; },
         PrepareGpu: () => { preparations++; return new Promise<void>(resolve => { releasePreparation = resolve; }); },
         Dispatch: () => new Promise<string>(resolve => { release = resolve; }),
         FlushObservation: () => { flushes++; if (throwOutput) throw Error('Output unavailable'); },
         ReportObservationFailure: (detail: string) => logged.push(detail)
     };
     const recordingConsole = { ...console, error: (...items: unknown[]) => { logged.push(items.map(String).join(' ')); } };
-    let nativeReading = 1;
-    const boundary = await loadWorker(host, { console: recordingConsole }, { nativeNow: () => (nativeReading += ClockStepMilliseconds) });
-    const deadlines: number[] = [];
-    boundary.master.waited = timeout => { deadlines.push(nativeReading + timeout); };
+    const boundary = await loadWorker(host, { console: recordingConsole });
     const { self, messages, imports } = boundary;
-    const preparing = self.onmessage({ data: { bootstrap: new Uint8Array(16), captureMode, clockRing: clockRing.createClockRing() } });
+    const preparing = self.onmessage({ data: { bootstrap: new Uint8Array(16), captureMode } });
     await boundary.ready;
-    assert.equal(derivation.record.qualified, 16, 'every startup exchange qualified the derivation before ready');
-    deadlines.length = 0;
-    const checkStarted = nativeReading;
-    boundary.tick(); assert.ok(derivation.record.checks > 0);
-    // One adoption: the startup correction installed under the initial epoch; no running check needed another.
-    assert.deepEqual([derivation.record.missed, derivation.record.adopted], [0, 1]);
-    assert.equal(derivation.record.retried, derivation.record.checks,
-        'a wide first exchange is retried within its check, and the check rests on the narrow one');
-    // The shared budget: whatever a check watches and waits, and however often it asks, it holds the worker loop for one exchange
-    // timeout (and the few clock reads in between).
-    assert.equal(deadlines.length, 2);
-    for (const deadline of deadlines)
-        assert.ok(deadline <= checkStarted + ExchangeTimeoutMilliseconds + 5 * ClockStepMilliseconds, `blocks until ${deadline - checkStarted} ms`);
     assert.equal(preparations, 1);
-    // The Simulation worker no longer answers clock probes itself (Story 9.4b): the deleted raw probe envelope is
-    // now an unknown envelope, refused by name without dispatch.
-    await self.onmessage({ data: { clockProbe: new Uint8Array(80) } });
-    assert.equal(messages.at(-1)!.rejected, true, 'a raw clock probe envelope has no handler in the Simulation worker');
-    assert.equal(messages.at(-1)!.detail, 'Unsupported worker envelope: clockProbe');
-    assert.equal(messages.filter(item => item.clockReply).length, 0, 'the Simulation worker never posts a clock reply');
     assert.equal(messages.filter(item => item.acknowledgement).length, 0, 'preparation cannot publish a world');
     assert.equal(boundary.ticks().newest, 0);
     releasePreparation();
@@ -278,19 +171,19 @@ for (const captureMode of [WorkshopCaptureMode.Production, WorkshopCaptureMode.D
         assert.equal(messages.at(-1)!.detail, 'Unsupported worker envelope: ' + detail);
     }
     imports.dispose();
-    assert.equal(rejectedEnvelopes.filter(item => item !== 'saturated').length, 6, 'one typed rejection per unknown envelope');
-    console.log(JSON.stringify({ captureMode, passed: true, controls: ['preparationClockOverlap', 'noEarlyWorld', 'ticksPostNothing',
+    assert.equal(rejectedEnvelopes.filter(item => item !== 'saturated').length, 5, 'one typed rejection per unknown envelope');
+    console.log(JSON.stringify({ captureMode, passed: true, controls: ['noEarlyWorld', 'ticksPostNothing',
         'activeCommand', 'outputFailureLogged', 'ordinaryTickNoExport', 'acknowledgementOnlyReset', 'retiredEnvelopesRejected', 'dispose'] }));
 });
 
 // Defect: a bench that stands makes no ticks, so after ten seconds the page would call a healthy Simulation silent.
 test('a Simulation with nothing to do gives a sign of work at least every second, until it is disposed', async () => {
     const intervals = new Map<number, { callback(): void; delay: number }>();
-    const boundary = await loadWorker({ ...derivationHost(), InitializeHost: () => {}, CaptureMode: () => WorkshopCaptureMode.Production,
-        Bootstrap: () => new Uint8Array(16), AnimationPeer: () => new Uint8Array(64), PrepareGpu: async () => {} },
+    const boundary = await loadWorker({ InitializeHost: () => {}, CaptureMode: () => WorkshopCaptureMode.Production,
+        Bootstrap: () => {}, PrepareGpu: async () => {} },
         { setInterval: (callback: () => void, delay: number) => { intervals.set(intervals.size, { callback, delay }); return intervals.size - 1; },
             clearInterval: (id: number) => intervals.delete(id) });
-    await boundary.self.onmessage({ data: { bootstrap: new Uint8Array(16), captureMode: WorkshopCaptureMode.Production, clockRing: clockRing.createClockRing() } });
+    await boundary.self.onmessage({ data: { bootstrap: new Uint8Array(16), captureMode: WorkshopCaptureMode.Production } });
     const signs = boundary.ticks();
     const working = [...intervals.values()].filter(interval => {
         const before = signs.beats;
@@ -308,7 +201,7 @@ test('host provider refusal closes owned startup channels without registering ha
     const turns = manualTurns();
     const host = {
         InitializeHost: () => { initialized++; throw new Error('Core: ProviderUnavailable'); },
-        Bootstrap: () => { bootstrapped++; return new Uint8Array(16); }
+        Bootstrap: () => { bootstrapped++; }
     };
     const boundary = await loadWorker(host, turns.globals);
     assert.equal(initialized, 1);
@@ -326,124 +219,42 @@ test('capture metadata mismatch refuses before session bootstrap', async () => {
     const host = {
         InitializeHost: () => { initialized++; },
         CaptureMode: () => { assert.equal(initialized, 1); captures++; return WorkshopCaptureMode.Production; },
-        Bootstrap: () => { bootstrapped++; return new Uint8Array(16); }
+        Bootstrap: () => { bootstrapped++; }
     };
     const boundary = await loadWorker(host);
-    await boundary.self.onmessage({ data: { bootstrap: new Uint8Array(16), captureMode: WorkshopCaptureMode.Diagnostic,
-        clockRing: clockRing.createClockRing() } });
+    await boundary.self.onmessage({ data: { bootstrap: new Uint8Array(16), captureMode: WorkshopCaptureMode.Diagnostic } });
     assert.equal(captures, 1);
     assert.equal(bootstrapped, 0);
     assert.equal(boundary.messages.filter(message => message.ready).length, 0);
     assert.match(boundary.messages.find(message => message.failure)!.detail!, /capture modes differ/);
 });
 
-// A slow clock master: a running check it does not answer within the shared budget is counted as missed, never a failure. The
-// session keeps beating and checking, and once the master serves the stale request, the next check consumes that late answer
-// unread and completes on its own exchange.
-test('a slow clock master costs counted missed checks, never a failure, and the session continues', async () => {
-    const derivation = derivationHost();
-    const host = { ...derivation, InitializeHost: () => {}, CaptureMode: () => WorkshopCaptureMode.Production, Bootstrap: () => new Uint8Array(16),
-        AnimationPeer: () => new Uint8Array(64), PrepareGpu: () => new Promise<void>(() => {}) };
-    const boundary = await loadWorker(host);
-    const { self, messages, master } = boundary;
-    // The master answers every startup exchange, then no running one.
-    master.answering = () => derivation.record.qualified < 16;
-    self.onmessage({ data: { bootstrap: new Uint8Array(16), captureMode: WorkshopCaptureMode.Production, clockRing: clockRing.createClockRing() } });
-    await boundary.ready;
-    const beats = () => boundary.ticks().beats;
-    boundary.tick(); boundary.tick(); assert.equal(derivation.record.missed, 2);
-    assert.ok(derivation.record.missed > 0);
-    assert.equal(derivation.record.checks, 0, 'no check completed without its master');
-    assert.equal(messages.filter(message => message.failure).length, 0, 'a missed check is never a session failure');
-    master.answering = () => true;
-    master.serve();
-    boundary.tick(); assert.ok(derivation.record.checks > 0);
-    const beforeTicks = beats();
+// Defect: a worker whose clock stands still, or runs hours apart from the page's, never becomes ready. Correct: a start asks no clock.
+for (const [name, reading] of [['stands still', () => 0], ['is hours ahead', () => 6 * 3_600_000 + performance.now()]] as const)
+test(`a Simulation whose clock ${name} is ready as soon as its session is known`, async () => {
+    const sessions: number[] = [];
+    const boundary = await loadWorker({ InitializeHost: () => {}, CaptureMode: () => WorkshopCaptureMode.Production,
+        Bootstrap: bytes => { sessions.push(bytes.length); }, PrepareGpu: () => new Promise<void>(() => {}) }, { performance: { now: reading } });
+    void boundary.self.onmessage({ data: { bootstrap: new Uint8Array(16), captureMode: WorkshopCaptureMode.Production } });
+    assert.deepEqual(sessions, [16]);
+    assert.equal(boundary.messages.filter(message => message.ready).length, 1);
+    assert.equal(boundary.messages.filter(message => message.failure).length, 0);
+    const before = boundary.ticks().beats;
     boundary.imports.beat(); boundary.imports.beat();
-    assert.equal(beats() - beforeTicks, 2, 'each beat of the run loop reaches the page, also while no check turn runs');
-    assert.equal(messages.filter(message => message.failure).length, 0);
-    boundary.imports.dispose();
-    console.log(JSON.stringify({ slowMasterMissesAreCounted: true }));
-});
-
-// Defect: a check that rests on its last answer, not its best one, measures the clock with a slow exchange although it had a fast one.
-for (const [name, slow] of [['first', 0], ['second', 1]] as const)
-test(`a check whose ${name} answer is the slower one rests on the other`, async () => {
-    const derivation = derivationHost(), widths: number[] = [];
-    let reading = 1;
-    const boundary = await loadWorker({ ...derivation, InitializeHost: () => {}, CaptureMode: () => WorkshopCaptureMode.Production,
-        Bootstrap: () => new Uint8Array(16), AnimationPeer: () => new Uint8Array(64), PrepareGpu: () => new Promise<void>(() => {}),
-        CheckClockDerivation: exchange => {
-            const view = new DataView(exchange.buffer, exchange.byteOffset, exchange.byteLength);
-            widths.push(Number(view.getBigInt64(16, true) - view.getBigInt64(0, true)) / 1e6); return new Uint8Array();
-        } }, {}, { nativeNow: () => (reading += ClockStepMilliseconds) });
-    void boundary.self.onmessage({ data: { bootstrap: new Uint8Array(16), captureMode: WorkshopCaptureMode.Production,
-        clockRing: clockRing.createClockRing() } });
-    await boundary.ready;
-    let asked = 0;
-    boundary.master.waited = () => { if (asked++ === slow) reading += 0.5; };
-    boundary.tick();
-    assert.equal(asked, 2);
-    assert.equal(widths.length, 1);
-    assert.ok(widths[0] < 1.3, `the check rests on an exchange of ${widths[0]} ms`);
+    assert.equal(boundary.ticks().beats - before, 2, 'each sign of work reaches the page');
     boundary.imports.dispose();
 });
 
-// Defect: a device on which the clocks take long shows "Starting the workshop" without a reason, and the player reloads in vain.
-test('a start that waits long for its clocks says so once and then completes', async () => {
-    const derivation = derivationHost();
-    let answersInTime = false;
-    const boundary = await loadWorker({ ...derivation, QualifyClockDerivation: exchange => answersInTime && derivation.QualifyClockDerivation(exchange),
-        InitializeHost: () => {}, CaptureMode: () => WorkshopCaptureMode.Production,
-        Bootstrap: () => new Uint8Array(16), AnimationPeer: () => new Uint8Array(64), PrepareGpu: () => new Promise<void>(() => {}) });
-    const told = () => boundary.messages.filter(message => message.matchingClocks).length;
-    void boundary.self.onmessage({ data: { bootstrap: new Uint8Array(16), captureMode: WorkshopCaptureMode.Production,
-        clockRing: clockRing.createClockRing() } });
-    assert.equal(told(), 0);
-    while (told() === 0) await new Promise(resolve => setImmediate(resolve));
-    for (let turn = 0; turn < 100; turn++) await new Promise(resolve => setImmediate(resolve));
-    assert.equal(told(), 1);
-    answersInTime = true;
-    await boundary.ready;
-    assert.deepEqual(boundary.messages.filter(message => message.failure), []);
-    boundary.imports.dispose();
-});
-
-// Defect: a start without a time limit waits for ever on a clock context that has failed. Correct: its error ends the start.
-for (const [name, answering] of [['before it answers', false], ['after only slow answers', true]] as const)
-test(`a clock context that fails ${name} ends the start with its reason`, async () => {
-    const derivation = derivationHost();
-    let slowAnswers = 0;
-    const boundary = await loadWorker({ ...derivation, QualifyClockDerivation: () => { slowAnswers++; return false; },
-        InitializeHost: () => {}, CaptureMode: () => WorkshopCaptureMode.Production,
-        Bootstrap: () => new Uint8Array(16), AnimationPeer: () => new Uint8Array(64) });
-    boundary.master.answering = () => answering;
-    const starting = boundary.self.onmessage({ data: { bootstrap: new Uint8Array(16), captureMode: WorkshopCaptureMode.Production,
-        clockRing: clockRing.createClockRing() } });
-    while (slowAnswers + derivation.record.startupMissed < 1000) await new Promise(resolve => setImmediate(resolve));
-    const failures = () => boundary.messages.filter(message => message.failure).map(message => message.detail);
-    assert.deepEqual(failures(), [], 'slowness alone is not a failure');
-    boundary.master.fail('the clock context ran out of memory');
-    await starting;
-    assert.deepEqual(failures(), ['Clock master failed: the clock context ran out of memory']);
-    assert.equal(boundary.closed, 1);
-});
-
-enum TerminalRoute { DuplicatePort, TransferClockRegression, Good }
+enum TerminalRoute { DuplicatePort, Good }
 
 for (const route of Object.values(TerminalRoute).filter(route => typeof route === 'number')) {
     test('one worker terminal action for ' + TerminalRoute[route], async () => {
-        let commandCalls = 0, registered = 0;
-        let clockReversed = false;
+        let commandCalls = 0;
         const worker = await loadWorker({
             InitializeHost: () => {},
-            AnimationPeer: () => { registered++; return new Uint8Array([1]); },
             ...envelopeRejections([]),
             Dispatch: async () => { commandCalls++; return ''; }
-        }, {}, { nativeNow: () => {
-            if (clockReversed) throw new Error('Native clock reversed.');
-            return 1;
-        } });
+        });
         const channel = new MessageChannel();
         const attached = structuredClone({ animationPort: channel.port1 }, { transfer: [channel.port1] });
         await worker.self.onmessage({ data: attached, ports: [attached.animationPort] });
@@ -465,7 +276,6 @@ for (const route of Object.values(TerminalRoute).filter(route => typeof route ==
             const moved = structuredClone({ animationPort: incoming.port1 }, { transfer: [incoming.port1] });
             try {
                 const incomingClosed = once(moved.animationPort, 'close', { signal: AbortSignal.timeout(5000) });
-                clockReversed = route === TerminalRoute.TransferClockRegression;
                 await worker.self.onmessage({ data: moved, ports: [moved.animationPort] });
                 await incomingClosed;
             } finally { moved.animationPort.close(); incoming.port2.close(); }
@@ -480,7 +290,6 @@ for (const route of Object.values(TerminalRoute).filter(route => typeof route ==
             } finally { transferred.unexpected.close(); late.port2.close(); }
 
             await worker.self.onmessage({ data: { bytes: new Uint8Array([2]) } });
-            assert.equal(registered, 1);
             assertLateWorkerOutputIsClosed(worker);
             assert.equal(commandCalls, 0);
             assert.equal(worker.messages.filter(item => item.failure).length, 1);
@@ -512,7 +321,7 @@ for (const form of [UnexpectedTransfer.UnknownKey, UnexpectedTransfer.MixedEnvel
     `unexpected transfer closes only unowned ports for ${UnexpectedTransfer[form]}`, async () => {
     const rejected: (string[] | string)[] = [];
     const worker = await loadWorker({
-        InitializeHost: () => {}, AnimationPeer: () => new Uint8Array([1]),
+        InitializeHost: () => {},
         ...envelopeRejections(rejected)
     });
     const incumbent = new MessageChannel();
@@ -592,11 +401,11 @@ test('the memory query travels the command transport and a third outstanding com
 test('messages keep their order, wait for no reader, and every tick names the last message handed over before it', async () => {
     const ready = new Map<number, (sequence: string) => void>();
     const { self, messages, imports, ticks } = await loadWorker({
-        ...derivationHost(), InitializeHost: () => {}, CaptureMode: () => WorkshopCaptureMode.Production,
-        Bootstrap: () => new Uint8Array(16), AnimationPeer: () => new Uint8Array(64), PrepareGpu: async () => {},
+        InitializeHost: () => {}, CaptureMode: () => WorkshopCaptureMode.Production,
+        Bootstrap: () => {}, PrepareGpu: async () => {},
         Dispatch: bytes => new Promise<string>(resolve => { ready.set(bytes[0], resolve); })
     });
-    await self.onmessage({ data: { bootstrap: new Uint8Array(16), captureMode: WorkshopCaptureMode.Production, clockRing: clockRing.createClockRing() } });
+    await self.onmessage({ data: { bootstrap: new Uint8Array(16), captureMode: WorkshopCaptureMode.Production } });
     const publish = (tick: number) => imports.publish(new Uint8Array([tick]), 1, tick, 8);
     const seen = () => messages.flatMap(message => message.acknowledgement ? ['answer ' + message.acknowledgement[0]]
         : message.failedAttempt ? ['failed attempt ' + message.failedAttempt[0]]
@@ -692,10 +501,8 @@ test(`ordered terminal reservations and disposal retirement (${ReservationOrder[
         WorkshopResponse.addProjection(builder, projection);
         WorkshopResponse.addEpoch(builder, 1n);
         WorkshopResponse.addCadence(builder, 1n);
-        WorkshopResponse.addMasterGeneration(builder, 1n);
         WorkshopResponse.addSession(builder, session);
         if (outcome === CommandOutcome.Rejected) WorkshopResponse.addReason(builder, 9); // StaleGeneration at the wire boundary.
-        WorkshopResponse.addCapture(builder, ClockStamp.createClockStamp(builder, 0n, 0n, 2)); // SimulationMonotonic.
         WorkshopResponse.addPhysicalCommit(builder, PhysicalCommitRevisionRecord.createPhysicalCommitRevisionRecord(builder, 0n));
         builder.finish(WorkshopResponse.endWorkshopResponse(builder), rootIdentifier(WireRootIdentifier.WorkshopResponse), true);
         imports.reserveAcknowledgement(builder.asUint8Array(), identity, false);
@@ -776,14 +583,12 @@ enum StartupControl { Reject, DisposeThenReject }
 for (const control of [StartupControl.Reject, StartupControl.DisposeThenReject]) test(`startup control ${control}: a rejected preparation`, async () => {
     let rejectPreparation!: (error: Error) => void;
     const host = {
-        ...derivationHost(),
         InitializeHost: () => {},
-        CaptureMode: () => WorkshopCaptureMode.Production, Bootstrap: () => new Uint8Array(16),
-        AnimationPeer: () => new Uint8Array(64),
+        CaptureMode: () => WorkshopCaptureMode.Production, Bootstrap: () => {},
         PrepareGpu: () => new Promise<void>((_, reject) => { rejectPreparation = reject; })
     };
     const boundary = await loadWorker(host);
-    const pending = boundary.self.onmessage({ data: { bootstrap: new Uint8Array(16), captureMode: WorkshopCaptureMode.Production, clockRing: clockRing.createClockRing() } });
+    const pending = boundary.self.onmessage({ data: { bootstrap: new Uint8Array(16), captureMode: WorkshopCaptureMode.Production } });
     await boundary.ready;
     assert.equal(boundary.messages.filter(item => item.ready).length, 1);
     if (control === StartupControl.DisposeThenReject) boundary.imports.dispose();
@@ -901,31 +706,6 @@ test('disposal cancels the timed and the queued scheduler turn', async () => {
     console.log(JSON.stringify({ disposalCancelsSchedulerTurns: true }));
 });
 
-test('nested native-clock retirement during derivation reports once and posts no late output', async () => {
-    let reversed = false;
-    const derivation = derivationHost();
-    const host = {
-        ...derivation, InitializeHost: () => {},
-        CaptureMode: () => WorkshopCaptureMode.Production, Bootstrap: () => new Uint8Array(16),
-        AnimationPeer: () => new Uint8Array(64), PrepareGpu: async () => {}
-    };
-    const ticking = tickingClock();
-    const worker = await loadWorker(host, {}, { nativeNow: () => {
-        if (reversed) throw new Error('Native clock reversed inside the derivation check.');
-        return ticking();
-    } });
-    await worker.self.onmessage({ data: { bootstrap: new Uint8Array(16), captureMode: WorkshopCaptureMode.Production, clockRing: clockRing.createClockRing() } });
-    assert.equal(worker.messages.filter(item => item.ready).length, 1);
-    reversed = true;
-    worker.tick();
-    assert.equal(worker.closed, 1);
-    const failure = worker.messages.filter(item => item.failure);
-    assert.equal(failure.length, 1);
-    assert.match(failure[0].detail ?? '', /Native clock reversed inside/);
-    assert.equal(derivation.record.checks, 0);
-    assertLateWorkerOutputIsClosed(worker);
-});
-
 // A recognized transport field never makes an unknown companion field legal. Rejection is atomic.
 test('a mixed envelope is rejected atomically', async () => {
     let dispatches = 0;
@@ -953,15 +733,13 @@ test('the observation facade freezes every nested result and exposes no command 
     let tick = '4';
     registerObservation('101:206',
         () => ({ refusal: WorkshopObservationRefusal.None, value: {
-            epoch: '2', tick, revision: '3', phase: SimulationPhase.Running, cadence: '1', projection: '2', captures: [], electrical: [], sequence: '1', publication: '2', masterGeneration: '1', sourcePulse: '4',
+            epoch: '2', tick, revision: '3', phase: SimulationPhase.Running, cadence: '1', projection: '2', captures: [], electrical: [], sequence: '1', publication: '2', sourcePulse: '4',
             outcome: CommandOutcome.Applied, reason: WorkshopRejection.None, activations: [], timers: [], contactWorks: [], memory: [], actuators: [], loads: [], logic: [], guides: [], surfaces: [], transmissions: [],
             bodies: [{ id: '7', cell: { x: 0, y: 0, z: 0 }, local: { x: 1, y: 2, z: 3 },
                 velocity: { x: 0, y: 0, z: 0 }, angularVelocity: { x: 0, y: 0, z: 0 }, localCentreOfMass: { x: 0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0, w: 1 } }] } }),
         () => ({ refusal: WorkshopObservationRefusal.None, value: [{ ordinal: '1', sequence: '3', kind: CommandKind.Run, outcome: CommandOutcome.Applied, reason: WorkshopRejection.None, appliedToPresentation: true }] }),
         () => ({ refusal: WorkshopObservationRefusal.None, value: [{ ordinal: '9007199254740993',
-            record: { category: WorkshopDiagnosticCategory.ClockSample, probe: { sessionLow: '101', sessionHigh: '206',
-                generation: '1', requesterGeneration: '1', role: WorkshopRuntimeRole.Browser, sequence: '9007199254740995', sent: '9007199254740997' },
-                outcome: ClockProbeOutcome.Accepted, offset: { lower: '-18446744073709551617', upper: '18446744073709551617' }, received: '9007199254740999' } }] }),
+            record: { category: WorkshopDiagnosticCategory.AnimationControlDeferred, cause: AnimationDeferralCause.Preparation, count: '9007199254740995' } }] }),
         () => ({ refusal: WorkshopObservationRefusal.None, value: '1' }),
         () => ({ refusal: WorkshopObservationRefusal.None, value: { epoch: '2', skipped: '0', records: [] } }),
         () => ({ refusal: WorkshopObservationRefusal.None }),
@@ -980,12 +758,10 @@ test('the observation facade freezes every nested result and exposes no command 
     assert.equal(Object.isFrozen(port.receipts().value), true);
     const diagnostic = port.diagnostics().value![0];
     assert.equal(diagnostic.ordinal, '9007199254740993');
-    assert.equal(diagnostic.record.category, WorkshopDiagnosticCategory.ClockSample);
-    if (diagnostic.record.category !== WorkshopDiagnosticCategory.ClockSample) throw new Error('Expected a typed clock sample.');
-    assert.equal(diagnostic.record.probe.sequence, '9007199254740995');
-    assert.equal(diagnostic.record.offset.lower, '-18446744073709551617');
-    const offset = diagnostic.record.offset;
-    assert.throws(() => { Object.defineProperty(offset, 'lower', { value: '0' }); }, TypeError);
+    const record = diagnostic.record;
+    if (record.category !== WorkshopDiagnosticCategory.AnimationControlDeferred) throw new Error('Expected a typed deferral.');
+    assert.equal(record.count, '9007199254740995');
+    assert.throws(() => { Object.defineProperty(record, 'count', { value: '0' }); }, TypeError);
 });
 
 test('client observation event exports keep two observers independent from UI through growth and Reset', async () => {

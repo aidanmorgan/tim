@@ -1,23 +1,12 @@
 import type { EventPublicationPreparation, TickRingPreparation, WorkshopCaptureMode, WorkshopRuntimeRole } from '../e2e/.wire/curious-contraptions/wire.js';
 export interface ManagedHost {
     InitializeHost(): void;
-    ClockDerivationProfile(): number[];
-    ClockDerivationQualified(): boolean;
-    QualifyClockDerivation(exchange: Uint8Array): boolean;
-    ClockDerivationQualificationMissed(): void;
-    AdoptClockDerivation(epoch: number): void;
-    ClockDerivationStartupCorrection(): Uint8Array;
-    ClockDerivationExchangeNarrow(exchange: Uint8Array): boolean;
-    ClockDerivationRetried(): void;
-    ClockDerivationMissed(): void;
-    CheckClockDerivation(exchange: Uint8Array): Uint8Array;
     FlushObservation(): void;
     ReportObservationFailure(detail: string): void;
     ResumeTurn(turn: number): void;
     RejectUnknownEnvelope(keys: string[]): string;
     CaptureMode(): WorkshopCaptureMode;
-    Bootstrap(bytes: Uint8Array): Uint8Array;
-    AnimationPeer(): Uint8Array;
+    Bootstrap(bytes: Uint8Array): void;
     PrepareGpu(): Promise<void>;
     RejectSaturatedCommand(): string;
     Dispatch(bytes: Uint8Array): Promise<string>;
@@ -46,11 +35,3 @@ export interface ManagedRuntime {
     getAssemblyExports<T = { CuriousContraptions: { Simulation: { Program: ManagedHost } } }>(name: string): Promise<T>;
     getConfig(): { mainAssemblyName: string };
 }
-export interface ClockRing {
-    buffer: SharedArrayBuffer;
-    words: Int32Array<SharedArrayBuffer>;
-    bytes: Uint8Array<SharedArrayBuffer>;
-    wide: BigInt64Array<SharedArrayBuffer>;
-    view: DataView<SharedArrayBuffer>;
-}
-export interface ClockExchange { before: bigint; master: bigint; after: bigint; epoch: number; }

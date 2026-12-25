@@ -61,23 +61,19 @@ internal interface IWorkshopBrowserTransport
     int[] DisplayRate(int client);
     void SendAnimationControl(int client, byte[] bytes);
     MonotonicNanoseconds NativeNow();
-    void SendProbe(int client, byte[] probe);
-    Task<int> CreateClient(byte[] bootstrap, int[] clockAbi, int captureMode, bool admitDisplay,
-        Action clockReply,
+    Task<int> CreateClient(byte[] bootstrap, int captureMode, bool admitDisplay,
         Action physicalRead,
         Action scheduleControl,
         Action animationOutput,
         Action animationBatch,
-        Action service, Action observation, Action<string> observationUnavailable, Action<string> retired,
+        Action observation, Action<string> observationUnavailable, Action<string> retired,
         Action<string> animationRetired);
-    byte[] MasterBootstrap(int client);
     void ActivateClient(int client);
     byte[] EventBytes(int client);
     /// <summary>The number of the world's newest tick whose earlier messages were all delivered, or -1.</summary>
     int NewestTick(int client, SimulationEpoch world);
     /// <summary>A copy of one committed tick, or nothing when the ring no longer holds it.</summary>
     byte[]? ReadTick(int client, SimulationEpoch world, SimulationTick tick);
-    MonotonicNanoseconds EventTime(int client);
     int Status(int client);
     Task Send(int client, byte[] command, byte[] sequence, Action arrived);
     byte[] Acknowledgement(int client, byte[] sequence);

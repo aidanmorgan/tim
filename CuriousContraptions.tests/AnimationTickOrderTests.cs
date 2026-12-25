@@ -54,7 +54,7 @@ public sealed class AnimationTickOrderTests
         {
             foreach (var tick in _ticks) Harness.Animation.Commit(tick.Response.Read, tick.Read);
             _ticks.Clear();
-            Harness.Animation.Turn(new(Harness.Time.Nanoseconds));
+            Harness.AnimationTurn();
             return Harness.Animation.TakeBatches().Select(bytes => RuntimeTestServices.Core.Codecs.Animation.ReadChannels(bytes))
                 .Select(batch => (batch.Moment.Ordinal / StepsPerTick,
                     _ends.IsTo(Assert.Single(batch.Channels, channel => channel.Target == _terminal).Value))).ToArray();

@@ -1,37 +1,29 @@
 import { OrderedTickReader } from './tick-ring.js';
-import type { ClockRing } from '../../tools/runtime/worker-contracts.js';
 interface Client {
-    id: number; worker: Worker; animation?: Worker; animationPort?: MessagePort;
+    id: number; worker: Worker; animation?: Worker;
     pending: Map<bigint, { resolve(): void; reject(error: unknown): void; arrived(): void; started: number }>;
     acknowledgements: Map<bigint, { bytes: Uint8Array; started: number; taken: boolean }>;
     failure: unknown; state: WorkshopTransportState;
-    serviceCallback(): void; clockReplyCallback(): void;
     observationCallback(): void; observationUnavailableCallback(detail: string): void;
     retiredCallback(detail: string): void; animationRetiredCallback(detail: string): void; pendingObservations: Uint8Array[];
     service?: ReturnType<typeof setInterval>; retirement?: ReturnType<typeof setTimeout>;
-    clockRing?: SharedArrayBuffer; clock?: ClockRing; identity?: Uint8Array;
-    clockAbi: { peerBytes: number; probeBytes: number; replyBytes: number };
     captureMode: number; events?: EventRingCursor;
     ticks: OrderedTickReader;
     eventObservers: Map<number, EventRingCursor>; nextEventObserver: number;
     displayRate?: [number, number]; unwatchIsolation?: () => void;
     bootstrapReject?: ((error: unknown) => void) | null; animationReady?: boolean;
     hintPending?: boolean;
-    workerProfile?: Float64Array; silence?: { beats: number; milliseconds: number; seen: number };
-    /** When this page began to match its clock to the simulation's, until its first command; and whether the loading screen says so. */
-    matchingSince?: number; matchingShown?: boolean;
-    eventBytes?: Uint8Array; eventReceived?: number;
+    ready?: boolean; silence?: { beats: number; milliseconds: number; seen: number };
+    eventBytes?: Uint8Array;
 }
 function envelope(value: unknown): Record<string, unknown> {
     if (value === null || typeof value !== 'object') throw new Error('Worker envelope must be an object.');
     return value as Record<string, unknown>;
 }
 
-import { admitNativeClock, nativeNow } from './native-clock.js';
 import { requireIsolation, watchIsolation, stopIsolation, reportStage, LoadingStage } from './workshop-isolation.js';
-import { createClockRing, attachClockRing, requestReply } from './clock-ring.js';
 // Generated const enums (schema and [MirroredToTypeScript]): their members are inlined, so this shipped module keeps no runtime import.
-import { NativeClockProfile, WorkshopCaptureMode, WorkshopRuntimeRole } from '../../tools/e2e/.wire/curious-contraptions/wire.js';
+import { WorkshopCaptureMode } from '../../tools/e2e/.wire/curious-contraptions/wire.js';
 import { WorkshopTransportState } from '../../tools/e2e/.enums/mirrored.js';
 import { EventRingCursor, eventDelivery } from './event-ring-cursor.js';
 
@@ -76,9 +68,6 @@ function fail(client: Client, error: unknown, retiring = false) {
     client.worker.onerror = null;
     client.worker.terminate();
     if (client.animation) { client.animation.onmessage = client.animation.onerror = null; client.animation.terminate(); }
-    client.animationPort?.close(); client.animationPort = undefined;
-    // The session clock ring is detached with its workers (dispose goes through here): nothing probes or reads it again.
-    client.clock = client.clockRing = undefined;
     client.pendingObservations.length = 0;
     client.events?.close(); client.events = undefined;
     client.eventObservers.clear();
@@ -106,25 +95,18 @@ function failAnimation(client: Client, error: unknown) {
     client.animation = undefined; client.hintPending = false;
     client.animationRetiredCallback(failureDetail(error));
 }
-// A device that answers slowly can take long to match its clocks. After this long the loading screen says so; nothing stops.
-const MatchingClocksMilliseconds = 3000;
-function showMatching(client: Client, matching: boolean) {
-    if ((client.matchingShown ?? false) === matching) return;
-    client.matchingShown = matching;
-    reportStage(matching ? LoadingStage.MatchingClocks : LoadingStage.StartingWorkshop);
-}
-function deliver(client: Client, bytes: Uint8Array, received: number, callback: () => void) {
+function deliver(client: Client, bytes: Uint8Array, callback: () => void) {
     if (client.eventBytes) throw new Error('Reentrant worker delivery is unsupported.');
-    client.eventBytes = bytes; client.eventReceived = received;
+    client.eventBytes = bytes;
     try { callback(); }
-    finally { client.eventBytes = undefined; client.eventReceived = undefined; }
+    finally { client.eventBytes = undefined; }
 }
-function receiveAcknowledgement(client: Client, message: Record<string, unknown>, received: number) {
+function receiveAcknowledgement(client: Client, message: Record<string, unknown>) {
     if (Object.keys(message).length !== 2 || !(message.acknowledgement instanceof Uint8Array)) throw new Error('Invalid Workshop response envelope.');
     const key = sequence(message.sequence);
     const pending = client.pending.get(key);
     if (!pending) throw new Error('Unexpected worker acknowledgement.');
-    deliver(client, message.acknowledgement, received, pending.arrived);
+    deliver(client, message.acknowledgement, pending.arrived);
     if (client.failure) return;
     client.pending.delete(key);
     client.acknowledgements.set(key, { bytes: message.acknowledgement, started: pending.started, taken: false });
@@ -154,33 +136,24 @@ async function admitDisplayRate() {
     });
 }
 export function displayRate(id: number) { return owner(id).displayRate; }
-export async function create(bootstrapBytes: Uint8Array, clockAbi: number[], captureMode: number, admitDisplay: boolean, clockReply: () => void, physicalRead: () => void, scheduleControl: () => void, animationOutput: () => void, animationBatch: () => void, service: () => void, observation: () => void, observationUnavailable: (detail: string) => void, retired: (detail: string) => void, animationRetired: (detail: string) => void) {
+export async function create(bootstrapBytes: Uint8Array, captureMode: number, admitDisplay: boolean, physicalRead: () => void, scheduleControl: () => void, animationOutput: () => void, animationBatch: () => void, observation: () => void, observationUnavailable: (detail: string) => void, retired: (detail: string) => void, animationRetired: (detail: string) => void) {
     if (clients.size !== 0 || retiredSession || creating) throw new Error('RecoveryBlocked: reload the page before creating another worker.');
     creating = true;
     let id: number | undefined;
     try {
         if (captureMode !== WorkshopCaptureMode.Production && captureMode !== WorkshopCaptureMode.Diagnostic) throw new Error('Unknown Workshop capture mode.');
         requireIsolation();
-        await admitNativeClock();
-        requireIsolation();
         if (typeof admitDisplay !== 'boolean') throw new Error('Invalid display admission selection.');
         const displayRate = admitDisplay ? await admitDisplayRate() : undefined;
         const session = new Uint8Array(bootstrapBytes);
-        if (session.length !== 16 || !session.some(value => value !== 0) || clockAbi.length !== 3)
-            throw new Error('Unsupported session bootstrap.');
-        const [peerBytes, probeBytes, replyBytes] = clockAbi;
+        if (session.length !== 16 || !session.some(value => value !== 0)) throw new Error('Unsupported session bootstrap.');
         id = nextClient++;
-        // Cross-origin isolation is required before any client exists (requireIsolation), so the shared rings always exist.
-        const clockRing = createClockRing();
         const worker = new Worker(new URL('./simulation/worker.js', document.baseURI), { type: 'module' });
         const client: Client = { id, displayRate, worker, pending: new Map(), acknowledgements: new Map(),
             failure: null,
-            serviceCallback: service, service: undefined, clockReplyCallback: clockReply,
             observationCallback: observation, observationUnavailableCallback: observationUnavailable,
             retiredCallback: retired, animationRetiredCallback: animationRetired, pendingObservations: [],
-            clockRing, clock: attachClockRing(clockRing),
-            state: WorkshopTransportState.Ready,
-            identity: undefined, clockAbi: { peerBytes, probeBytes, replyBytes }, captureMode,
+            state: WorkshopTransportState.Ready, captureMode,
             ticks: new OrderedTickReader(),
             events: new EventRingCursor(), eventObservers: new Map(), nextEventObserver: 0 };
         client.worker = worker;
@@ -188,8 +161,7 @@ export async function create(bootstrapBytes: Uint8Array, clockAbi: number[], cap
         client.unwatchIsolation = watchIsolation(error => fail(client, error));
         await new Promise<void>((resolve, reject) => {
             client.bootstrapReject = reject;
-            let readyReceived = false, simulationAwaiting = false, animationAwaiting = false;
-            let bootstrapStarted = false, animationBootstrapped = false;
+            let simulationAwaiting = false, animationAwaiting = false, bootstrapStarted = false;
             const animation = new Worker(new URL('./animation/worker.js', document.baseURI), { type: 'module' });
             client.animation = animation;
             // No time limit on the downloads or on the bootstrap: each worker reports its own failure.
@@ -202,8 +174,7 @@ export async function create(bootstrapBytes: Uint8Array, clockAbi: number[], cap
                 // The handshake starts once both runtimes have loaded and can take part.
                 reportStage(LoadingStage.StartingWorkshop);
                 const bootstrap = new Uint8Array(bootstrapBytes);
-                const postData = { bootstrap, captureMode, clockRing: client.clockRing };
-                worker.postMessage(postData, [bootstrap.buffer]);
+                worker.postMessage({ bootstrap, captureMode }, [bootstrap.buffer]);
             }
             animation.onerror = error => failAnimation(client, new Error(error.message || 'Animation worker failed.'));
             animation.onmessage = incoming => {
@@ -217,16 +188,16 @@ export async function create(bootstrapBytes: Uint8Array, clockAbi: number[], cap
                         animationAwaiting = true;
                         beginBootstrap();
                     } else if (item.ready === true) {
-                        if (!animationBootstrapped || client.animationReady) throw new Error('Invalid Animation bootstrap.');
+                        if (!client.ready || client.animationReady) throw new Error('Invalid Animation bootstrap.');
                         client.animationReady = true;
                     } else if (item.observation instanceof Uint8Array) {
                         receiveObservation(client, item.observation);
                     } else if (item.animationBatch instanceof Uint8Array) {
                         if (!client.animationReady) throw new Error('Animation channels precede admission.');
-                        deliver(client, item.animationBatch, now(), animationBatch);
+                        deliver(client, item.animationBatch, animationBatch);
                     } else if (item.animationOutput instanceof Uint8Array) {
                         if (!client.hintPending) throw new Error('Unsolicited animation reply.');
-                        deliver(client, item.animationOutput, now(), animationOutput);
+                        deliver(client, item.animationOutput, animationOutput);
                         client.hintPending = false;
                     } else throw new Error(typeof item.detail === 'string' ? item.detail : 'Unknown Animation envelope.');
                 } catch (error) { failAnimation(client, error); }
@@ -238,55 +209,26 @@ export async function create(bootstrapBytes: Uint8Array, clockAbi: number[], cap
                     // The messages that the Simulation numbers: a tick after one of them is not shown before it is handled.
                     if ((message.acknowledgement ?? message.scheduleControl ?? message.failedAttempt) instanceof Uint8Array)
                         client.ticks.countMessage();
-                    const received = now();
                     if (Object.hasOwn(message, 'acknowledgement')) {
-                        receiveAcknowledgement(client, message, received);
+                        receiveAcknowledgement(client, message);
                     } else if (message.failedAttempt instanceof Uint8Array) {
-                        deliver(client, message.failedAttempt, received, physicalRead);
+                        deliver(client, message.failedAttempt, physicalRead);
                     } else if (typeof message.filesLoaded === 'number') {
                         filesLoaded.simulation = message.filesLoaded; reportFiles();
-                    } else if (message.matchingClocks === true) {
-                        showMatching(client, true);
                     } else if (message.awaitingBootstrap === true) {
                         if (simulationAwaiting) throw new Error('Duplicate Simulation runtime readiness.');
                         simulationAwaiting = true;
                         beginBootstrap();
                     } else if (message.ready === true) {
-                        if (!bootstrapStarted || readyReceived) throw new Error('Invalid worker bootstrap.');
+                        if (!bootstrapStarted || client.ready) throw new Error('Invalid worker bootstrap.');
                         if (message.captureMode !== captureMode) throw new Error('Worker capture mode differs from the browser build.');
-                        const profile = message.nativeClock;
-                        if (!(profile instanceof Float64Array) || profile.length !== 7 || !profile.every(Number.isFinite) ||
-                            profile[0] !== NativeClockProfile.IsolatedWitnessedPerformanceNow || profile[1] !== 1 || profile[2] !== 1 ||
-                            profile[3] < 0 || profile[4] <= 0 || profile[4] > 0.007 ||
-                            !Number.isSafeInteger(profile[5]) || profile[5] <= 0 || profile[6] < profile[3])
-                            throw new Error('Worker native clock profile is unproven.');
-                        const masterPeer = message.masterPeer;
-                        if (!(masterPeer instanceof Uint8Array) || masterPeer.length !== peerBytes)
-                            throw new Error('Missing authoritative master bootstrap.');
-                        const declared = new DataView(masterPeer.buffer, masterPeer.byteOffset, masterPeer.byteLength);
-                        if (declared.getUint32(0, true) !== 0 || declared.getUint32(4, true) !== NativeClockProfile.IsolatedWitnessedPerformanceNow || // bytes 0..3: zero padding
-                            !session.every((value, index) => value === masterPeer[index + 8]) ||
-                            declared.getBigUint64(24, true) !== 1n || declared.getBigInt64(32, true) < 0n ||
-                            declared.getBigUint64(40, true) !== 1n || declared.getBigUint64(48, true) !== 100000n ||
-                            declared.getUint32(56, true) !== WorkshopRuntimeRole.Browser || declared.getUint32(60, true) !== WorkshopRuntimeRole.Simulation)
-                            throw new Error('Invalid authoritative master bootstrap.');
-                        client.identity = masterPeer;
-                        const channel = new MessageChannel();
-                        client.animationPort = channel.port2;
+                        // The two workers get the ends of one channel; the Simulation has its end before any command reaches it.
+                        const channel = new MessageChannel(), bootstrap = session.slice();
                         worker.postMessage({ animationPort: channel.port1 }, [channel.port1]);
-                        client.workerProfile = profile;
-                        readyReceived = true;
-                        showMatching(client, false);
+                        animation.postMessage({ bootstrap, masterPort: channel.port2 }, [bootstrap.buffer, channel.port2]);
+                        client.ready = true;
                         client.bootstrapReject = null;
                         resolve();
-                    } else if (message.animationPeer instanceof Uint8Array) {
-                        if (!readyReceived || animationBootstrapped || !animationAwaiting || !client.animationPort)
-                            throw new Error('Invalid Animation ownership.');
-                        const bootstrap = message.animationPeer;
-                        const masterPort = client.animationPort;
-                        client.animationPort = undefined;
-                        animationBootstrapped = true;
-                        animation.postMessage({ bootstrap, masterPort }, [bootstrap.buffer, masterPort]);
                     } else if (message.tickRing instanceof SharedArrayBuffer) {
                         if (!bootstrapStarted) throw new Error('A tick ring arrived before the session began.');
                         client.ticks.ring.attach(message.tickRing);
@@ -294,10 +236,10 @@ export async function create(bootstrapBytes: Uint8Array, clockAbi: number[], cap
                         receiveObservation(client, message.observation);
                     } else if (message.eventRing instanceof SharedArrayBuffer) {
                         // Story 9A.23: the session's event ring for an admitted epoch, read by the main thread's own cursor.
-                        if (!readyReceived) throw new Error('An event ring arrived before the session was ready.');
+                        if (!client.ready) throw new Error('An event ring arrived before the session was ready.');
                         client.events!.attach(message.eventRing);
                     } else if (message.scheduleControl instanceof Uint8Array) {
-                        deliver(client, message.scheduleControl, received, scheduleControl);
+                        deliver(client, message.scheduleControl, scheduleControl);
                     } else if (message.failure || message.rejected) {
                         throw new Error(typeof message.detail === 'string' ? message.detail : 'Worker rejected its transport envelope.');
                     } else throw new Error('Unknown worker transport envelope.');
@@ -322,14 +264,9 @@ export function animationControl(id: number, bytes: Uint8Array) {
     if (client.animationReady && !client.animation) return; // D7: a retired Animation consumer takes no controls.
     if (!client.animationReady || client.hintPending) throw new Error('Animation control is unavailable or pending.');
     const animationControl = new Uint8Array(bytes);
-    if (animationControl.length !== 104) throw new Error('Invalid animation command.');
+    if (animationControl.length !== 96) throw new Error('Invalid animation command.');
     client.hintPending = true;
     client.animation!.postMessage({ animationControl }, [animationControl.buffer]);
-}
-export function bootstrap(id: number) {
-    const client = owner(id);
-    if (!client.identity) throw new Error('Master bootstrap is not available.');
-    return client.identity;
 }
 // Time alone never ends a session: a slow device and a hung one look the same from here. The Simulation counts a sign of work in the
 // tick ring before each tick and once a second besides. After a long silence the page says so and offers a reload; the player decides, and the next beat takes the
@@ -348,32 +285,28 @@ function showSilenceNotice(shown: boolean) {
 }
 function receiveObservation(client: Client, bytes: Uint8Array) {
     if (client.service === undefined) { client.pendingObservations.push(bytes); return; }
-    try { deliver(client, bytes, now(), client.observationCallback); }
+    try { deliver(client, bytes, client.observationCallback); }
     catch (error) { if (!client.failure) client.observationUnavailableCallback(failureDetail(error)); }
 }
+// How often the page looks for the Simulation's sign of work and at the age of its own commands.
+const WatchMilliseconds = 100;
 export function activate(id: number) {
     const client = owner(id);
     if (client.failure) throw client.failure;
-    if (!client.workerProfile || client.service !== undefined)
+    if (!client.ready || client.service !== undefined)
         throw new Error('Workshop service activation requires one ready owner.');
-    const started = now();
-    client.silence = { beats: client.ticks.ring.beats, milliseconds: 0, seen: started };
-    client.matchingSince = started;
+    client.silence = { beats: client.ticks.ring.beats, milliseconds: 0, seen: now() };
     client.service = setInterval(() => {
         if (client.failure) return;
         try {
             const current = now();
-            // A missing clock reply never faults the session: the C# mapping recalibrates on its lifetime and recovery
-            // bounds as counted telemetry (Story 9.4b, game-grade envelope).
-            client.serviceCallback();
             watchSimulation(client, current);
-            if (client.matchingSince !== undefined && current - client.matchingSince > MatchingClocksMilliseconds) showMatching(client, true);
             // Words for the player only: neither state ends or refuses anything.
             const oldest = oldestCommandAge(client, current);
             client.state = oldest > 2000 ? WorkshopTransportState.TimedOut
                 : oldest > 1000 ? WorkshopTransportState.Backpressure : WorkshopTransportState.Ready;
         } catch (error) { fail(client, error); }
-    }, 10);
+    }, WatchMilliseconds);
     for (const bytes of client.pendingObservations) receiveObservation(client, bytes);
     client.pendingObservations.length = 0;
 }
@@ -387,32 +320,13 @@ export function eventBytes(id: number) {
     if (!bytes) throw new Error('No synchronous worker delivery is active.');
     return bytes;
 }
-export function eventMilliseconds(id: number) {
-    const received = owner(id).eventReceived;
-    if (received === undefined) throw new Error('No synchronous worker delivery is active.');
-    return received;
-}
 export function now() {
-    try { requireIsolation(); return nativeNow(); }
+    try { requireIsolation(); return performance.now(); }
     catch (error) {
         for (const client of clients.values()) fail(client, error);
         stopIsolation(error);
         throw error;
     }
-}
-export function probe(id: number, bytes: Uint8Array) {
-    const client = owner(id);
-    if (client.failure) throw client.failure;
-    // The Simulation-owned clock master answers through the clock ring, never the Simulation's busy event loop.
-    // The reply is received when its answer is seen and is delivered under the same clock lease as before.
-    requestReply(client.clock!, WorkshopRuntimeRole.Browser, new Uint8Array(bytes), now).then(reply => {
-        if (!reply || client.failure || !clients.has(client.id)) return;
-        try { deliver(client, reply.bytes, reply.received, client.clockReplyCallback); }
-        catch (error) { fail(client, error); }
-    }, error => {
-        if (client.failure || !clients.has(client.id)) return;
-        fail(client, error);
-    });
 }
 export function status(id: number) { return owner(id).state; }
 export function captureMode(id: number) { return owner(id).captureMode; }
@@ -420,8 +334,6 @@ export function captureMode(id: number) { return owner(id).captureMode; }
 export function send(id: number, bytes: Uint8Array, sequenceBytes: Uint8Array, arrived: () => void) {
     const client = owner(id);
     if (client.failure) return Promise.reject(client.failure);
-    client.matchingSince = undefined; // C# sends its first command only once every clock is matched.
-    showMatching(client, false);
     const key = sequence(new Uint8Array(sequenceBytes));
     if (client.pending.size + client.acknowledgements.size >= 2 || client.pending.has(key) || client.acknowledgements.has(key))
         return Promise.reject(new Error('Workshop transport capacity or identity violation.'));

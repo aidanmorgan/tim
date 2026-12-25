@@ -186,7 +186,6 @@ public sealed class WorkshopReadTests
         var body = bodyPresent ? new CanonicalBody(new(1), 2, 0, default, default, default) : (CanonicalBody?)null;
         var bodies = body.HasValue ? Bodies(body.Value) : default;
         var read = new WorkshopRead(new(2), new(0), new(0), bodies, new(4),
-            new(WorkshopClockDomain.SimulationMonotonic, new(1), new(100_000_000), new(100_000)),
             Captures: captured ? new PhysicsCaptureRead([CaptureLatch.Clear(new(9), new(1))]) : default,
             Motion: PhysicsMotionRead.Decode(new byte[PhysicsMotionRead.ByteLength(bodies.Count)], bodies, new(0)));
         var bytes = WorkshopWireFlatBuffers.EncodeResponse(Response(read));
@@ -196,7 +195,7 @@ public sealed class WorkshopReadTests
         Assert.True(first.HasSameContent(second));
         Assert.True(first == second); // Independent immutable backing arrays must compare by canonical content.
         Assert.False(first.HasSameContent(second with { Revision = new(5) }));
-        Assert.False(first.HasSameContent(second with { Capture = second.Capture!.Value with { Time = new(100_000_001) } }));
+        Assert.False(first.HasSameContent(second with { PhysicalRevision = new(1) }));
         if (bodyPresent)
         {
             var signedZero = second.Bodies[0].Body with { Local = new(BitConverter.UInt32BitsToSingle(0x80000000), 0f, 0f) };
@@ -216,7 +215,6 @@ public sealed class WorkshopReadTests
         var motion = MotionBytes(body);
         var piece = PhysicsMotionRead.HeaderBytes;
         var read = new WorkshopRead(new(2), new(1), new(1), Bodies(body), new(4),
-            new(WorkshopClockDomain.SimulationMonotonic, new(1), new(100_000_000), new(100_000)),
             Captures: new([new(new(9), new(1), CaptureLatchPhase.Latched, 1, 0f)]),
             Motion: PhysicsMotionRead.Decode(motion, Bodies(body), new(1)));
         var encoded = WorkshopWireFlatBuffers.EncodeResponse(Response(read));
@@ -308,7 +306,6 @@ public sealed class WorkshopReadTests
         Assert.Equal(WorkshopSimulationPhase.Running, decoded.Phase);
         Assert.Equal(read.Epoch, decoded.Read.Epoch);
         Assert.Equal(read.Revision, decoded.Read.Revision);
-        Assert.Equal(read.Capture, decoded.Read.Capture);
         NoFixedCapacityTests.AssertSameState(read, decoded.Read, "motion response");
         foreach (var snapshot in new[] { motion, decoded.Read.Motion! })
         {
@@ -364,14 +361,12 @@ public sealed class WorkshopReadTests
         Assert.Throws<ArgumentException>(() => motion.ValidateBinding(default, new(1)));
         motion = PhysicsMotionRead.Decode(new byte[PhysicsMotionRead.ByteLength(0)], default, new(0));
         var read = new WorkshopRead(new(2), new(0), new(0), default, new(4),
-            new(WorkshopClockDomain.SimulationMonotonic, new(1), new(100_000_000), new(100_000)),
             Motion: motion);
         var encoded = WorkshopWireFlatBuffers.EncodeResponse(Response(read));
         var decoded = WorkshopWireFlatBuffers.DecodeResponse(encoded).Read;
         NoFixedCapacityTests.AssertSameState(read, decoded, "empty admission");
         Assert.Equal(read.Epoch, decoded.Epoch);
         Assert.Equal(read.Revision, decoded.Revision);
-        Assert.Equal(read.Capture, decoded.Capture);
         Assert.NotNull(decoded.Motion);
         Assert.Equal(0, decoded.Motion.Count);
         Assert.Equal(0u, decoded.Motion.Substeps);
@@ -451,7 +446,6 @@ public sealed class WorkshopReadTests
 
     private static WorkshopRead MotionRead(CanonicalBody body, PhysicsMotionRead motion) =>
         new(new(2), new(1), new(1), Bodies(body), new(4),
-            new(WorkshopClockDomain.SimulationMonotonic, new(1), new(100_000_000), new(100_000)),
             Motion: motion);
 
     private static PhysicsBodyReadSet Bodies(CanonicalBody body) =>
@@ -475,7 +469,7 @@ public sealed class WorkshopReadTests
     private static WorkshopResponse Response(WorkshopRead read) => new(new(1), WorkshopResponseKind.Acknowledgement,
         new(WorkshopCommandOutcome.Applied, WorkshopRejection.None),
         read.Tick.Value == 0 ? WorkshopSimulationPhase.Building : WorkshopSimulationPhase.Running,
-        read, new(11, 23), default, new(1), new(1), new(1), new(read.Tick.Value));
+        read, new(11, 23), default, new(1), new(1), new(read.Tick.Value));
     private static void U32(byte[] bytes, int offset, uint value) => BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(offset), value);
     private static void F(byte[] bytes, int offset, float value) => BinaryPrimitives.WriteSingleLittleEndian(bytes.AsSpan(offset), value);
 }

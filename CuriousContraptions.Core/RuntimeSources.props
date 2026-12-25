@@ -32,7 +32,6 @@
     <CoreRuntimeSource Include="$(MSBuildThisFileDirectory)CoreMemoryServices.cs" />
     <CoreRuntimeSource Include="$(MSBuildThisFileDirectory)CorePresentationServices.cs" />
     <CoreRuntimeSource Include="$(MSBuildThisFileDirectory)CoreCommandCodec.cs" />
-    <CoreRuntimeSource Include="$(MSBuildThisFileDirectory)CoreClockCodec.cs" />
     <CoreRuntimeSource Include="$(MSBuildThisFileDirectory)CoreAnimationCodec.cs" />
     <CoreRuntimeSource Include="$(MSBuildThisFileDirectory)CoreScheduleCodec.cs" />
     <CoreRuntimeSource Include="$(MSBuildThisFileDirectory)CoreCanonicalBodyCodec.cs" />
@@ -42,7 +41,6 @@
     <CoreRuntimeSource Include="$(MSBuildThisFileDirectory)WorkshopScheduleInstallation.cs" />
 
     <CoreRuntimeSource Include="$(MSBuildThisFileDirectory)CoreServices.cs" />
-    <CoreRuntimeSource Include="$(MSBuildThisFileDirectory)CoreClockServices.cs" />
     <CoreRuntimeSource Include="$(MSBuildThisFileDirectory)../engine/gpu/CanonicalBodyCodec.cs" />
     <CoreRuntimeSource Include="$(MSBuildThisFileDirectory)../engine/gpu/PhysicsDeclarationValidation.cs" />
     <CoreRuntimeSource Include="$(MSBuildThisFileDirectory)../engine/gpu/RuntimeSessionCodec.cs" />
@@ -61,7 +59,6 @@
     <CoreRuntimeSource Include="$(MSBuildThisFileDirectory)../engine/gpu/ActivationTimers.cs" />
     <CoreRuntimeSource Include="$(MSBuildThisFileDirectory)../engine/gpu/AnimationControlDeferral.cs" />
     <CoreRuntimeSource Include="$(MSBuildThisFileDirectory)../engine/gpu/CaptureLatch.cs" />
-    <CoreRuntimeSource Include="$(MSBuildThisFileDirectory)../engine/gpu/ClockDerivationWire.cs" />
     <CoreRuntimeSource Include="$(MSBuildThisFileDirectory)../engine/gpu/CompiledMemoryLayout.cs" />
     <CoreRuntimeSource Include="$(MSBuildThisFileDirectory)../engine/gpu/ContactLoadSensorDeclaration.cs" />
     <CoreRuntimeSource Include="$(MSBuildThisFileDirectory)../engine/gpu/ElectricalSourceDeclaration.cs" />
@@ -108,9 +105,6 @@
     <CoreRuntimeSource Include="$(MSBuildThisFileDirectory)../engine/gpu/WorkshopAnimationTracks.cs" />
     <CoreRuntimeSource Include="$(MSBuildThisFileDirectory)../engine/gpu/WorkshopCadence.cs" />
     <CoreRuntimeSource Include="$(MSBuildThisFileDirectory)../engine/gpu/WorkshopClientCursor.cs" />
-    <CoreRuntimeSource Include="$(MSBuildThisFileDirectory)../engine/gpu/WorkshopClockDerivation.cs" />
-    <CoreRuntimeSource Include="$(MSBuildThisFileDirectory)../engine/gpu/WorkshopClockMapping.cs" />
-    <CoreRuntimeSource Include="$(MSBuildThisFileDirectory)../engine/gpu/WorkshopClockWire.cs" />
     <CoreRuntimeSource Include="$(MSBuildThisFileDirectory)../engine/gpu/WorkshopCommandExecutor.cs" />
     <CoreRuntimeSource Include="$(MSBuildThisFileDirectory)../engine/gpu/WorkshopCommandRouter.cs" />
     <CoreRuntimeSource Include="$(MSBuildThisFileDirectory)../engine/gpu/WorkshopCompiledScene.cs" />
@@ -120,7 +114,6 @@
     <CoreRuntimeSource Include="$(MSBuildThisFileDirectory)../engine/gpu/WorkshopHint.cs" />
     <CoreRuntimeSource Include="$(MSBuildThisFileDirectory)../engine/gpu/WorkshopMemoryObservation.cs" />
     <CoreRuntimeSource Include="$(MSBuildThisFileDirectory)../engine/gpu/WorkshopMessages.cs" />
-    <CoreRuntimeSource Include="$(MSBuildThisFileDirectory)../engine/gpu/WorkshopNativeClock.cs" />
     <CoreRuntimeSource Include="$(MSBuildThisFileDirectory)../engine/gpu/WorkshopPlayhead.cs" />
     <CoreRuntimeSource Include="$(MSBuildThisFileDirectory)../engine/gpu/WorkshopShownTicks.cs" />
     <CoreRuntimeSource Include="$(MSBuildThisFileDirectory)../engine/gpu/WorkshopRunControl.cs" />

@@ -14,57 +14,6 @@ public static partial class Program
     private static ScheduleTransition? _commandTransition;
     [JSImport("scheduleControl", "workshopGpu")] private static partial void SendScheduleControl(byte[] bytes, int recipient);
 
-    private static MasterTimeNanoseconds MasterNow() => Core.Scheduling.FromNative(
-        Core.Clocks.FromMilliseconds(NativeMilliseconds()), Peer.MasterOrigin);
-
-    [JSExport]
-    public static byte[] AnimationPeer() => Core.Codecs.Clocks.EncodePeer(Peer with { RequesterRole = WorkshopRuntimeRole.Animation });
-
-    // The Simulation's continuous check of the clock master context's derived domain (worker.js startClockMaster).
-    private static IClockDerivation? _clockDerivation;
-    private static IClockDerivation ClockDerivation => _clockDerivation ?? throw new InvalidOperationException("Clock derivation is not installed.");
-
-    [JSExport]
-    public static int[] ClockDerivationProfile() =>
-        [Core.Clocks.ExchangeTimeoutMilliseconds, Core.Clocks.CheckIntervalMilliseconds,
-            Core.Clocks.CheckExchangeLimit];
-
-    [JSExport] public static bool ClockDerivationQualified() => ClockDerivation.IsQualified;
-
-    /// <summary>Takes one startup exchange; false when it was too wide to be evidence.</summary>
-    [JSExport]
-    public static bool QualifyClockDerivation(byte[] exchange) =>
-        ClockDerivation.Qualify(Core.Codecs.Clocks.DecodeExchange(exchange)) == ClockDerivationOutcome.Consistent;
-
-    [JSExport] public static void ClockDerivationQualificationMissed() => ClockDerivation.QualificationMissed();
-    /// <summary>The derived startup correction and its uncertainty, which the ring installs under the initial epoch before the session is admitted.</summary>
-    [JSExport] public static byte[] ClockDerivationStartupCorrection() =>
-        Core.Codecs.Clocks.EncodeCorrection(ClockDerivation.StartupCorrection, ClockDerivation.Uncertainty, ClockDerivationOutcome.Consistent);
-
-    /// <summary>An integral correction envelope, or no installation when the current mapping stands.</summary>
-    [JSExport]
-    public static byte[] CheckClockDerivation(byte[] exchange)
-    {
-        var outcome = ClockDerivation.Check(Core.Codecs.Clocks.DecodeExchange(exchange), out var correction);
-        return outcome switch
-        {
-            ClockDerivationOutcome.Rederived or ClockDerivationOutcome.Slewed => Core.Codecs.Clocks.EncodeCorrection(correction, ClockDerivation.Uncertainty, outcome),
-            ClockDerivationOutcome.Consistent or ClockDerivationOutcome.Inconclusive => [],
-            _ => throw new InvalidOperationException("Unexpected clock derivation check outcome."),
-        };
-    }
-
-    [JSExport] public static void AdoptClockDerivation(int epoch) => ClockDerivation.Adopt(DerivationEpoch(epoch));
-    [JSExport] public static void ClockDerivationMissed() => ClockDerivation.Missed();
-    /// <summary>Whether a running check's exchange is as narrow as the installed uncertainty; a wider one is retried within the check.</summary>
-    [JSExport]
-    public static bool ClockDerivationExchangeNarrow(byte[] exchange) =>
-        ClockDerivation.IsNarrow(Core.Codecs.Clocks.DecodeExchange(exchange));
-    [JSExport] public static void ClockDerivationRetried() => ClockDerivation.Retried();
-
-    private static ClockDerivationEpoch DerivationEpoch(int epoch) => epoch >= 0 ? new((uint)epoch)
-        : throw new ArgumentOutOfRangeException(nameof(epoch), epoch, "A clock derivation epoch is nonnegative.");
-
     private sealed class Installation : IWorkshopInstallation
     {
         public void Abort(CommandSequence owner) => ScheduleInstallation.Abort(owner);
@@ -76,7 +25,7 @@ public static partial class Program
             if (owner.Value == 0 || ScheduleInstallation.Pending)
                 throw new InvalidOperationException("A schedule candidate is already owned.");
             var (endpoint, transition) = WorkshopSchedule.PrepareEndpoint(Executor.Pending, _commandTransition, phase,
-                read, construction, Peer.Session, profile.Revision, Peer.Generation, new(checked(++_nextProjection)));
+                read, construction, Session, profile.Revision,new(checked(++_nextProjection)));
             try
             {
                 if (WorkshopSchedule.IsAuthored(transition)) ReserveTicks(endpoint);

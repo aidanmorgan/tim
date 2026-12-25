@@ -822,13 +822,6 @@ public sealed class WorkshopPhysicsEngineTests
         Assert.All(phases.SelectMany(reads => reads), read => Assert.True(Travel(read, gate) < ClosedTravel, $"travel {Travel(read, gate)}"));
     }
 
-    internal sealed class StepClock : IWorkshopCaptureClock
-    {
-        private long _time = 100_000_000;
-        public ClockGeneration Generation => new(1);
-        public WorkshopClockStamp Capture() => new(WorkshopClockDomain.SimulationMonotonic, Generation, new(_time += 8_333_333), new(100_000));
-    }
-
     internal sealed class NoInstallation : IWorkshopInstallation
     {
         public void Abort(CommandSequence owner) { }

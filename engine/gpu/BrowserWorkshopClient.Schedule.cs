@@ -28,10 +28,9 @@ public sealed partial class BrowserWorkshopClient
     {
         var bytes = _transport.EventBytes(_id.Value);
         var header = _core.Codecs.Schedules.ReadHeader(bytes);
-        if (header.Session != Peer.Session || header.MasterGeneration != Peer.Generation ||
-            header.Sender != WorkshopRuntimeRole.Simulation || header.Recipient != WorkshopRuntimeRole.Browser)
+        if (header.Session != Session || header.Sender != WorkshopRuntimeRole.Simulation || header.Recipient != WorkshopRuntimeRole.Browser)
             throw new ArgumentException("Foreign browser schedule control.");
-        var data = bytes.AsSpan(64);
+        var data = bytes.AsSpan(_core.Codecs.Schedules.HeaderBytes);
         switch (header.Kind)
         {
             case ScheduleControlKind.Prepare:
@@ -58,7 +57,7 @@ public sealed partial class BrowserWorkshopClient
         var endpoint = _core.Codecs.Commands.DecodeResponse(data[_core.Codecs.Schedules.PrepareFieldBytes..]);
         header.ValidatePreparedEndpoint(data, endpoint, transition);
         if (!WorkshopSchedule.IsAuthored(transition) && LostTick(endpoint.Read,
-                transition == ScheduleTransition.Completed ? 0u : 1u, _transport.EventTime(_id.Value)) is { } place)
+                transition == ScheduleTransition.Completed ? 0u : 1u) is { } place)
             MoveTo(place);
         var proposal = _proposals.Stage(_schedule, _orderedPhase, header, endpoint, transition);
         _preparation = FreezePreparation(header, settings, endpoint, transition);
@@ -78,7 +77,6 @@ public sealed partial class BrowserWorkshopClient
         if (transition is ScheduleTransition.Run or ScheduleTransition.Pause or ScheduleTransition.Resume)
             ValidatePlaybackEndpoint(transition, endpoint.Read);
         _core.Presentation.ValidateMotionCadence(settings, endpoint.Read);
-        ValidateCaptureAtReceipt(endpoint.Read, _transport.EventTime(_id.Value));
         var construction = owner?.Authored ?? _construction;
         var scene = owner?.Command.Scene ?? _compiledScene;
         if (scene is null || endpoint.Scene is not { } supplied || scene.Settings != settings ||
@@ -157,7 +155,7 @@ public sealed partial class BrowserWorkshopClient
         if (schedule.Settings.Presentation == PresentationCadence.AdmittedDisplay)
             _core.Scheduling.ValidateDisplay(schedule, _admittedDisplay);
         if (_preparation is not { } prepared || !SameInstallation(prepared.Header, header) ||
-            prepared.Owner?.CancelledAtIngress == true || prepared.Settings != schedule.Settings || schedule.MasterNativeOrigin != Peer.MasterOrigin)
+            prepared.Owner?.CancelledAtIngress == true || prepared.Settings != schedule.Settings)
             throw new ArgumentException("Browser Commit lacks its matching preparation.");
         var cursor = _cursor.PrepareInstallation(prepared.Endpoint);
         _shown.Install(schedule, prepared.Endpoint); _cursor.Commit(cursor);
@@ -192,13 +190,13 @@ public sealed partial class BrowserWorkshopClient
     }
 
     private static bool SameInstallation(ScheduleControlHeader a, ScheduleControlHeader b) =>
-        a.Session == b.Session && a.MasterGeneration == b.MasterGeneration && a.Revision == b.Revision && a.Projection == b.Projection;
+        a.Session == b.Session && a.Revision == b.Revision && a.Projection == b.Projection;
 
     /// <summary>The single animation lease: every pump checks <see cref="_animationPending"/> before building a control.</summary>
     private void SendAnimation(WorkshopAnimationControl control, WorkshopSchedule schedule)
     {
         if (_animationPending is not null) throw new InvalidOperationException("An animation control is pending.");
-        var bytes = _core.Codecs.Animation.Control(Peer.Session, Peer.Generation, schedule.Revision, control);
+        var bytes = _core.Codecs.Animation.Control(Session,schedule.Revision, control);
         // The lease is owned once the validated control exists; a failed send faults the transport, never a second lease.
         _animationSequence = control.Sequence; _animationPending = control; _animationPendingCadence = schedule.Revision;
         _transport.SendAnimationControl(_id.Value, bytes);
@@ -213,7 +211,7 @@ public sealed partial class BrowserWorkshopClient
     /// retired the control's target since.</summary>
     private void ReceiveAnimation()
     {
-        var reply = _core.Codecs.Animation.Read(_transport.EventBytes(_id.Value), Peer.Session, Peer.Generation, _animationPendingCadence, out var kind);
+        var reply = _core.Codecs.Animation.Read(_transport.EventBytes(_id.Value), Session,_animationPendingCadence, out var kind);
         if (_animationPending is not { } command || reply.Sequence != command.Sequence ||
             reply.Property != command.Property || reply.Target != command.Target || reply.World != command.World || reply.Generation != command.Generation ||
             reply.EventOrdinal != command.EventOrdinal || !F32Bits.Equal(reply.EventPhase, command.EventPhase))

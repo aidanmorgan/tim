@@ -8,11 +8,7 @@ public interface IWorkshopCommandHost
 {
     RuntimeSessionId Session { get; }
     WorkshopSchedule? Schedule { get; }
-    ClockGeneration Generation { get; }
-    /// <summary>What the installed run has given up so far.</summary>
-    LostTime Lost { get; }
     bool InstallationPending { get; }
-    IWorkshopCaptureClock Clock { get; }
     IWorkshopInstallation Installation { get; }
     ValueTask Before(WorkshopCommandKind kind, IWorkshopSimulation? simulation);
     ValueTask After(WorkshopCommandKind kind, WorkshopCommandResult result, IWorkshopSimulation simulation);

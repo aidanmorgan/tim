@@ -253,7 +253,7 @@ public sealed class BothGatePresentationTests(NativeSceneFixture godot)
 {
     internal static WorkshopResponse Response(WorkshopRead read,ulong publication)=>
         new(default,WorkshopResponseKind.Read,new(WorkshopCommandOutcome.Applied,WorkshopRejection.None),
-            WorkshopSimulationPhase.Running,read,new(101,206),new(publication),new(1),new(1),new(1),new(read.Tick.Value));
+            WorkshopSimulationPhase.Running,read,new(101,206),new(publication),new(1),new(1),new(read.Tick.Value));
 
     [Fact]
     public async Task ThreeNativeLampsFollowCommittedInputsAndSupplyThroughHideAndReset()

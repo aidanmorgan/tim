@@ -4,20 +4,11 @@ namespace CuriousContraptions.Gpu;
 
 public interface ISchedulingServices
 {
-    IWorkshopScheduleInstallation CreateInstallation(MonotonicNanoseconds origin, Func<MasterTimeNanoseconds> now,
-        Action<byte[], WorkshopRuntimeRole> send);
-    void Validate(WorkshopSchedule schedule);
+    /// <param name="now">The Simulation's own clock, the only one that decides when a tick is due.</param>
+    /// <param name="send">Takes one schedule control to its consumer.</param>
+    IWorkshopScheduleInstallation CreateInstallation(Func<MonotonicNanoseconds> now, Action<byte[], WorkshopRuntimeRole> send);
     void ValidateDisplay(WorkshopSchedule schedule, PulseRate admittedDisplayRate);
-    WorkshopSchedule Create(WorkshopCadenceSettings settings, CadenceRevision revision,
-        ClockGeneration masterGeneration, MonotonicNanoseconds masterNativeOrigin, MasterTimeNanoseconds installedAt,
-        WorkshopWorldProjection world);
-    void Match(ScheduleControlHeader header, WorkshopSchedule schedule);
-    PulseOrdinal Due(PulseRate rate, MasterTimeNanoseconds elapsed);
-    MasterTimeNanoseconds Deadline(PulseRate rate, PulseOrdinal ordinal);
-    PulseOrdinal FirstAfter(PulseRate rate, MasterTimeNanoseconds installedAt);
-    MasterTimeNanoseconds FromNative(MonotonicNanoseconds native,
-        MonotonicNanoseconds masterOrigin);
-    SimulationTick DueTick(WorkshopWorldProjection projection, WorkshopCadenceSettings settings, MasterTimeNanoseconds now);
+    PulseOrdinal Due(PulseRate rate, ElapsedNanoseconds elapsed);
 }
 
 /// <summary>The Simulation's one-way schedule installation: Prepare, Commit and Abort are sent to every consumer and nothing is
@@ -25,12 +16,10 @@ public interface ISchedulingServices
 public interface IWorkshopScheduleInstallation
 {
     WorkshopSchedule? Installed { get; }
-    /// <summary>What the installed run has given up so far. Every installation starts it at zero.</summary>
-    LostTime Lost { get; }
     bool Pending { get; }
-    /// <summary>The committed tick has reached the tick that is due now.</summary>
+    /// <summary>The committed tick has reached the tick that is due now. A machine that does not go on is always there.</summary>
     bool CaughtUp(SimulationTick committed);
-    /// <summary>Gives up the lateness that a run cannot be expected to make good (<see cref="WorkshopProjection.LostAfter"/>).</summary>
+    /// <summary>Gives up the lateness that a run cannot be expected to make good (<see cref="WorkshopRunClock"/>).</summary>
     void DropLateTime(SimulationTick committed);
     void Prepare(CommandSequence owner, WorkshopResponse endpoint, ScheduleTransition transition);
     void Commit(WorkshopGpuProfile profile, IWorkshopTrace? trace, Func<byte[]> sample);

@@ -1,5 +1,4 @@
 import * as tickRing from '../../CuriousContraptions.web/wwwroot/tick-ring.js';
-import * as clockRing from '../../CuriousContraptions.web/wwwroot/clock-ring.js';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import vm from 'node:vm';
@@ -55,8 +54,7 @@ export async function eventWorker(dispatch = async (identity: Uint8Array) =>
     const runtime = {
         setModuleImports(_name: string, value: ManagedImports) { imports = value; },
         getAssemblyExports: async () => ({ CuriousContraptions: { Simulation: { Program: {
-            InitializeHost: () => {}, AnimationPeer: () => new Uint8Array(0),
-            Dispatch: dispatch
+            InitializeHost: () => {}, Dispatch: dispatch
         } } } }),
         getConfig: () => ({ mainAssemblyName: 'EventRingControl' })
     };
@@ -67,15 +65,9 @@ export async function eventWorker(dispatch = async (identity: Uint8Array) =>
             for (const [key, value] of Object.entries(tickRing)) this.setExport(key, value); }, { context });
         if (name === '../event-ring-cursor.js')
             return new vm.SyntheticModule(['EventRingMemory'], function () { this.setExport('EventRingMemory', EventRingMemory); }, { context });
-        if (name === '../clock-ring.js') return new vm.SyntheticModule(Object.keys(clockRing), function () {
-            for (const [key, value] of Object.entries(clockRing)) this.setExport(key, value);
-        }, { context });
-        const names = name.includes('dotnet') ? ['dotnet'] : ['admitNativeClock', 'nativeNow', 'nativeClockEvidence'];
-        return new vm.SyntheticModule(names, function () {
-            for (const name of names) this.setExport(name,
-                name === 'dotnet' ? { withModuleConfig() { return this; }, create: async () => runtime } :
-                name === 'admitNativeClock' ? async () => {} :
-                name === 'nativeNow' ? () => 0 : () => { throw new Error('Unused event harness boundary.'); });
+        assert.ok(name.includes('dotnet'), 'Unexpected worker import ' + name);
+        return new vm.SyntheticModule(['dotnet'], function () {
+            this.setExport('dotnet', { withModuleConfig() { return this; }, create: async () => runtime });
         }, { context });
     });
     await worker.evaluate();

@@ -24,7 +24,7 @@ public static partial class Program
     private static IWorkshopDiagnostics Diagnostics => _diagnostics ?? throw new InvalidOperationException("Animation diagnostics are not installed.");
     private static ICoreServices? _core;
     private static ICoreServices Core => _core ?? throw new InvalidOperationException("Core provider is not installed.");
-    private static WorkshopClockPeer? _peer;
+    private static RuntimeSessionId? _session;
     private static WorkshopSchedule? _schedule;
     private static Preparation? _prepared;
     private static WorkshopProposalAdmission _proposals;
@@ -52,7 +52,7 @@ public static partial class Program
     private readonly record struct Preparation(ScheduleControlHeader Header, WorkshopCadenceSettings Settings,
         SimulationEpoch World, SimulationTick Tick, WorkshopSimulationPhase Phase, IWorkshopDeclaredPresentation Presentation, WorkshopResponse Endpoint,
         ScheduleTransition Transition, bool Retained);
-    private static WorkshopClockPeer Peer => _peer ?? throw new InvalidOperationException("Animation master is not installed.");
+    private static RuntimeSessionId Session => _session ?? throw new InvalidOperationException("Animation session is not installed.");
 
     [JSImport("observation", "workshopAnimation")]
     private static partial void PublishObservation(byte[] bytes);
@@ -71,19 +71,17 @@ public static partial class Program
     /// <summary>Starts the worker for the session that <paramref name="bytes"/> names; its diagnostics go to <paramref name="observe"/>.</summary>
     public static void Start(byte[] bytes, Action<byte[]> observe)
     {
-        if (_peer is not null) throw new InvalidOperationException("Animation master cannot be replaced.");
+        if (_session is not null) throw new InvalidOperationException("Animation session cannot be replaced.");
         var core = RuntimeProviders.Core();
         var animation = RuntimeProviders.Animation();
-        var peer = core.Codecs.Clocks.DecodePeer(bytes);
-        if (peer.RequesterRole != WorkshopRuntimeRole.Animation || peer.RequesterGeneration.Value != 1)
-            throw new ArgumentException("Wrong Animation bootstrap role.");
+        var session = core.Codecs.Sessions.Read(bytes);
         IWorkshopDiagnostics diagnostics = null!;
-        diagnostics = core.CreateDiagnostics(record => diagnostics.Publish(record, peer.Session, WorkshopRuntimeRole.Animation, observe));
+        diagnostics = core.CreateDiagnostics(record => diagnostics.Publish(record, session,WorkshopRuntimeRole.Animation, observe));
         var controls = core.CreateAnimationTracks(animation);
         var deferred = core.CreateAnimationDeferral(diagnostics);
         var output = new byte[core.Codecs.Animation.OutputBytes];
         _core = core; _animation = animation; _diagnostics = diagnostics; _controls = controls;
-        _deferred = deferred; _output = output; _peer = peer;
+        _deferred = deferred; _output = output; _session = session;
     }
 
     /// <summary>The player interface's channels run on this worker's own elapsed time: they belong to no world.</summary>
@@ -106,7 +104,7 @@ public static partial class Program
         var channels = values.ToImmutable();
         if (channels.AsSpan().SequenceEqual(_sentControls.AsSpan())) return;
         _sentControls = channels;
-        send(Core.Codecs.Animation.Channels(new(Peer.Session, default, time, channels)));
+        send(Core.Codecs.Animation.Channels(new(Session, default, time, channels)));
     }
 
     /// <summary>The number of the tick to read next, or <see cref="NoTick"/>: the one after the tick read last, once
@@ -140,15 +138,14 @@ public static partial class Program
     [JSExport]
     public static void ScheduleControl(byte[] bytes) => ReceiveScheduleControl(bytes, CaptureNativeTime(), SendBatch, SendReply);
 
-    private static MonotonicNanoseconds CaptureNativeTime() => Core.Clocks.FromMilliseconds(NativeMilliseconds());
+    private static MonotonicNanoseconds CaptureNativeTime() => MonotonicNanoseconds.FromMilliseconds(NativeMilliseconds());
 
     /// <summary>Receives a one-way control from the Simulation transport. Nothing is sent back to it; an installation's channels, and the
     /// answer to a control that waited for it, go to the page.</summary>
     public static void ReceiveScheduleControl(byte[] bytes, MonotonicNanoseconds now, Action<byte[]> send, Action<byte[]> reply)
     {
         var header = Core.Codecs.Schedules.ReadHeader(bytes);
-        if (header.Session != Peer.Session || header.MasterGeneration != Peer.Generation ||
-            header.Sender != WorkshopRuntimeRole.Simulation || header.Recipient != WorkshopRuntimeRole.Animation)
+        if (header.Session != Session || header.Sender != WorkshopRuntimeRole.Simulation || header.Recipient != WorkshopRuntimeRole.Animation)
             throw new ArgumentException("Wrong Animation schedule identity or route.");
         _awaitingInstallation = false;
         var data = bytes.AsSpan(Core.Codecs.Schedules.HeaderBytes);
@@ -274,8 +271,7 @@ public static partial class Program
         var schedule = Core.Codecs.Schedules.ReadCommit(bytes, out _);
         if (_prepared is not { } candidate || !Matches(candidate.Header, header) ||
             candidate.Settings != schedule.Settings || candidate.World != schedule.World.WorldGeneration ||
-            candidate.Tick != schedule.World.AnchorTick || !Core.Presentation.MatchesPlayback(candidate.Phase, schedule.World.Playback) ||
-            schedule.MasterNativeOrigin != Peer.MasterOrigin)
+            candidate.Tick != schedule.World.AnchorTick || !Core.Presentation.MatchesPlayback(candidate.Phase, schedule.World.Playback))
             throw new ArgumentException("Animation Commit lacks its matching prepared endpoint.");
         Controls.RetireWorld(schedule.World.WorldGeneration);
         if (candidate.Retained) candidate.Presentation.Rebind(candidate.Endpoint.Scene!, candidate.Endpoint);
@@ -307,7 +303,7 @@ public static partial class Program
         var values = ImmutableArray.CreateBuilder<AnimationChannelValue>(samples.Count);
         foreach (var sample in samples)
             values.Add(new(sample.Target, 0, sample.Value.Property, BitConverter.UInt32BitsToSingle(sample.Value.CanonicalBits)));
-        send(Core.Codecs.Animation.Channels(new(Peer.Session, _schedule!.Value.World.WorldGeneration, moment, values.ToImmutable())));
+        send(Core.Codecs.Animation.Channels(new(Session, _schedule!.Value.World.WorldGeneration, moment, values.ToImmutable())));
     }
 
     /// <summary>Story 9A.23 D5: the world whose events and ticks this worker reads, the installed one (0 while none is installed or an
@@ -340,7 +336,7 @@ public static partial class Program
         var committed = _declared.Endpoint;
         var publication = Core.Presentation.StagePhysicalPublication(schedule, committed.Phase, committed.Read,
             _physicalPublication, response);
-        Core.Presentation.ValidateInstalledRead(Peer.Session, schedule, _scene, _installedRead, committed.Read, response);
+        Core.Presentation.ValidateInstalledRead(Session, schedule, _scene, _installedRead, committed.Read, response);
         var ticks = (Int128)response.Read.Tick.Value - committed.Read.Tick.Value;
         if (ticks < 0 || (Int128)committed.Read.Revision.Value + ticks > response.Read.Revision.Value)
             throw new ArgumentException("Animation publication regresses committed authority.");
@@ -353,8 +349,7 @@ public static partial class Program
     }
 
     private static bool Matches(ScheduleControlHeader first, ScheduleControlHeader second) =>
-        first.Session == second.Session && first.MasterGeneration == second.MasterGeneration &&
-        first.Revision == second.Revision && first.Projection == second.Projection;
+        first.Session == second.Session && first.Revision == second.Revision && first.Projection == second.Projection;
 
     [JSExport]
     public static void AnimationControl(byte[] bytes)
@@ -370,7 +365,7 @@ public static partial class Program
             throw new InvalidOperationException("Animation installation is not available.");
         var cadence = new CadenceRevision(BinaryPrimitives.ReadUInt64LittleEndian(bytes.AsSpan(Core.Codecs.Animation.CadenceOffset)));
         cadence.Validate();
-        var control = Core.Codecs.Animation.ReadControl(bytes, Peer.Session, Peer.Generation, cadence);
+        var control = Core.Codecs.Animation.ReadControl(bytes, Session,cadence);
         if (control.Sequence <= _commandSequence || cadence.Value > schedule.Revision.Value ||
             control.World.Value > schedule.World.WorldGeneration.Value)
             throw new ArgumentException("Foreign channel control.");
@@ -407,8 +402,7 @@ public static partial class Program
     {
         _ = Core.Codecs.Animation.Value(control.Property, channel);
         Output.AsSpan().Clear();
-        Core.Codecs.Sessions.WriteTo(Peer.Session, Output.AsSpan(Core.Codecs.Animation.SessionOffset, RuntimeSessionId.ByteLength));
-        BinaryPrimitives.WriteUInt64LittleEndian(Output.AsSpan(Core.Codecs.Animation.MasterOffset), Peer.Generation.Value);
+        Core.Codecs.Sessions.WriteTo(Session, Output.AsSpan(Core.Codecs.Animation.SessionOffset, RuntimeSessionId.ByteLength));
         BinaryPrimitives.WriteUInt64LittleEndian(Output.AsSpan(Core.Codecs.Animation.CadenceOffset), cadence.Value);
         BinaryPrimitives.WriteUInt64LittleEndian(Output.AsSpan(Core.Codecs.Animation.OutputGenerationOffset), control.Generation);
         BinaryPrimitives.WriteUInt64LittleEndian(Output.AsSpan(Core.Codecs.Animation.OutputSequenceOffset), control.Sequence);

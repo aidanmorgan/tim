@@ -1547,7 +1547,7 @@ public sealed class IndependentResidenceGuideTests
         var (scene, _, target, _, _) = PooledCompoundCaptureScene(.35f);
         await using var real = new WorkshopGpuDevice(new BrowserGpuTransport(new EventRingPublication()), scene.Physics.Document);
         await using var device = new CaptureReadSubstitution(real);
-        await using var simulation = new WorkshopSimulation(device, new WorkshopPhysicsEngineTests.StepClock(), scene, new(1),
+        await using var simulation = new WorkshopSimulation(device, scene, new(1),
             new WorkshopPhysicsEngineTests.NoInstallation(), GpuDeviceOwnership.Borrowed);
         Assert.Equal(WorkshopCommandOutcome.Applied, (await simulation.Initialize()).Outcome);
         Assert.Equal(WorkshopCommandOutcome.Applied, (await simulation.Run()).Outcome);
@@ -1690,14 +1690,10 @@ public sealed class IndependentResidenceGuideTests
 
     private static WorkshopPresentationSample SampleNamedResidence(WorkshopRead read, WorkshopCadenceSettings settings)
     {
-        var now = new MonotonicNanoseconds(500_000_000);
-        var peer = new WorkshopClockPeer(new(1, 2), new(1), default, new(1), default, WorkshopRuntimeRole.Browser);
-        read = read with { Capture = new(WorkshopClockDomain.SimulationMonotonic, peer.Generation, now, default) };
-        var schedule = WorkshopScheduleRules.Create(settings, new(1), peer.Generation, default, new(now.Value),
-            new(read.Epoch, new(1), read.Tick, new(now.Value), WorldPlayback.Paused));
+        var schedule = new WorkshopSchedule(settings, new(1), new(read.Epoch, new(1), read.Tick, WorldPlayback.Paused));
         var endpoint = new WorkshopResponse(new(1), WorkshopResponseKind.Acknowledgement,
             new(WorkshopCommandOutcome.Applied, WorkshopRejection.None), WorkshopSimulationPhase.Paused, read,
-            peer.Session, Cadence: schedule.Revision, MasterGeneration: peer.Generation, Projection: schedule.World.Epoch);
+            new(1, 2), Cadence: schedule.Revision, Projection: schedule.World.Epoch);
         var shown = RuntimeTestServices.Core.CreateShownTicks();
         shown.Install(schedule, endpoint);
         Assert.True(shown.TryPresent(0f, new NoTicks(), out var sample));

@@ -25,26 +25,23 @@ internal sealed class WorkshopIntegrationHarness : IAsyncDisposable
     internal Action<WorkshopResponse>? BeforeCommit { get; set; }
     internal IWorkshopTrace? Trace { get; set; }
 
-    internal sealed class Clock : IWorkshopCaptureClock
+    internal sealed class Clock
     {
         public long Nanoseconds { get; private set; }
         private ulong _physicalSteps;
         private long _offset;
-        public ClockGeneration Generation => new(1);
-        public WorkshopClockStamp Capture() => new(WorkshopClockDomain.SimulationMonotonic, Generation,
-            new(Nanoseconds), new(0));
         public void Tick(WorkshopCadenceSettings settings)
         {
             _physicalSteps = checked(_physicalSteps + settings.PhysicalStepsPerCommit);
             SetTime(checked(_offset + (long)(((UInt128)_physicalSteps * 1_000_000_000 + 479) / 480)));
         }
 
-        public void Tick(WorkshopSchedule schedule, SimulationTick prior)
+        /// <summary>To the moment at which the tick after <paramref name="prior"/> is due in a run that began at <paramref name="started"/>.</summary>
+        public void Tick(WorkshopSchedule schedule, SimulationTick prior, long started)
         {
             Tick(schedule.Settings);
-            var due = RuntimeTestServices.Core.Scheduling.Deadline(schedule.Settings.SimulationRate,
-                new(checked(prior.Value - schedule.World.AnchorTick.Value + 1)));
-            SetTime(checked(schedule.MasterNativeOrigin.Value + schedule.World.AnchorMaster.Value + due.Value));
+            var due = WorkshopPulse.Deadline(schedule.Settings.SimulationRate, new(checked(prior.Value - schedule.World.AnchorTick.Value + 1)));
+            SetTime(checked(started + due.Value));
         }
         public void AdvanceTo(long nanoseconds)
         {
@@ -67,10 +64,8 @@ internal sealed class WorkshopIntegrationHarness : IAsyncDisposable
         public IWorkshopRunTick RunTick { get; } = RuntimeTestServices.Core.CreateRunTick();
         public RuntimeSessionId Session => new(101, 206);
         public WorkshopSchedule? Schedule => Coordinator.Installed;
-        public ClockGeneration Generation => _harness.Time.Generation;
-        public LostTime Lost => Coordinator.Lost;
+        public long RunStarted { get; private set; }
         public bool InstallationPending => Coordinator.Pending;
-        public IWorkshopCaptureClock Clock => _harness.Time;
         public IWorkshopInstallation Installation => this;
         private WorkshopResponse _candidate;
         public WorkshopResponse? InstalledEndpoint { get; private set; }
@@ -88,7 +83,7 @@ internal sealed class WorkshopIntegrationHarness : IAsyncDisposable
         public Host(WorkshopIntegrationHarness harness)
         {
             _harness = harness;
-            Coordinator = RuntimeTestServices.Core.Scheduling.CreateInstallation(default, () => new(harness.Time.Nanoseconds), SendControl);
+            Coordinator = RuntimeTestServices.Core.Scheduling.CreateInstallation(() => new(harness.Time.Nanoseconds), SendControl);
         }
 
         public async ValueTask Prepare(CommandSequence command, WorkshopRead read, ICompiledScene construction,
@@ -96,7 +91,7 @@ internal sealed class WorkshopIntegrationHarness : IAsyncDisposable
         {
             _owner = command;
             (_candidate, _transition) = WorkshopSchedule.PrepareEndpoint(_harness.Executor.Pending, _commandTransition,
-                phase, read, construction, Session, profile.Revision, Generation, new(checked(++_projection)));
+                phase, read, construction, Session, profile.Revision, new(checked(++_projection)));
             try
             {
                 if (FailNextStep && _transition == ScheduleTransition.Step)
@@ -169,6 +164,7 @@ internal sealed class WorkshopIntegrationHarness : IAsyncDisposable
             _harness.BeforeCommit?.Invoke(_candidate);
             Install(_candidate);
             Coordinator.Commit(_harness.Simulation.Profile, _harness.Trace, _harness.TraceSample);
+            if (Schedule is { World.Playback: WorldPlayback.Running }) RunStarted = _harness.Time.Nanoseconds;
         }
 
         private void Install(WorkshopResponse endpoint)
@@ -203,6 +199,11 @@ internal sealed class WorkshopIntegrationHarness : IAsyncDisposable
     }
 
     public Clock Time { get; }
+    /// <summary>The Simulation's own time at which the installed run began or was resumed.</summary>
+    internal long RunStarted => _host.RunStarted;
+    /// <summary>How far the Animation worker's own clock is ahead of the Simulation's. Nothing may depend on it.</summary>
+    internal long AnimationClockAhead { get; set; }
+    private MonotonicNanoseconds AnimationNow => new(checked(Time.Nanoseconds + AnimationClockAhead));
     public EventRingPublication Publication { get; } = new();
     public WorkshopGpuDevice Device { get; }
     public WorkshopCommandExecutor Executor { get; }
@@ -242,18 +243,21 @@ internal sealed class WorkshopIntegrationHarness : IAsyncDisposable
     }
 
     internal void DeliverAnimationControl(byte[] control) =>
-        Animation.Receive(control, new(Time.Nanoseconds));
+        Animation.Receive(control, AnimationNow);
 
     /// <summary>The real Animation worker's reply to one main-thread animation control.</summary>
     internal byte[]? ReplyToAnimationControl(byte[] control) =>
-        Animation.Control(control, new(Time.Nanoseconds));
+        Animation.Control(control, AnimationNow);
 
     /// <summary>The tick is in the ring, and the real Animation worker takes a turn.</summary>
     internal void DeliverAnimationRead(WorkshopPhysicalPublication publication)
     {
         Animation.Commit(publication.Response.Read, publication.Read);
-        Animation.Turn(new(Time.Nanoseconds));
+        AnimationTurn();
     }
+
+    /// <summary>One turn of the real Animation worker at its own time.</summary>
+    internal void AnimationTurn() => Animation.Turn(AnimationNow);
 
     // The Simulation writes only committed (Applied) ticks into the ring that the Animation worker reads (ENGINE-ONE-TICK):
     // a failed advance carries no new physical state.
@@ -332,7 +336,7 @@ internal sealed class WorkshopIntegrationHarness : IAsyncDisposable
         Animation = new();
         Time = new();
         _host = new(this);
-        Animation.Start(new(_host.Session, Time.Generation, default, new(1), new(100_000), WorkshopRuntimeRole.Animation));
+        Animation.Start(_host.Session);
         Executor = new(Device, _host, initialOperation: initialOperation);
         _publisher = new(Executor, RuntimeTestServices.Core.Codecs);
         Router = new(Executor.Execute);
@@ -539,7 +543,7 @@ internal sealed class WorkshopIntegrationHarness : IAsyncDisposable
     public async Task<WorkshopCommandResult> AdvanceOne()
     {
         var schedule = _host.Schedule!.Value;
-        if (!ClockHeld) Time.Tick(schedule, Simulation.Committed.Tick);
+        if (!ClockHeld) Time.Tick(schedule, Simulation.Committed.Tick, RunStarted);
         if (schedule.World.Playback != WorldPlayback.Running)
             return await Simulation.Advance();
         var owner = _host.RunTick.Owner;

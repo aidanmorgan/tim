@@ -305,8 +305,7 @@ public sealed class WorkshopDeclaredPresentation : IWorkshopDeclaredPresentation
 
     public void Accept(WorkshopResponse response)
     {
-        if (response.Session != _latest.Session || response.MasterGeneration != _latest.MasterGeneration ||
-            response.Cadence != _latest.Cadence || response.Projection != _latest.Projection ||
+        if (response.Session != _latest.Session || response.Cadence != _latest.Cadence || response.Projection != _latest.Projection ||
             response.Read.Epoch != _latest.Read.Epoch || response.Read.Revision.Value < _latest.Read.Revision.Value ||
             response.Read.Tick.Value < _latest.Read.Tick.Value || response.Read.PhysicalRevision.Value < _latest.Read.PhysicalRevision.Value ||
             response.Publication.Value <= _latest.Publication.Value)
@@ -325,7 +324,7 @@ public sealed class WorkshopDeclaredPresentation : IWorkshopDeclaredPresentation
     private StagedTrack[] StageRebind(ICompiledScene construction, WorkshopResponse endpoint)
     {
         if (!CanRetain(construction, endpoint) || endpoint.Session != _latest.Session ||
-            endpoint.MasterGeneration != _latest.MasterGeneration || endpoint.Projection.Value <= _latest.Projection.Value ||
+            endpoint.Projection.Value <= _latest.Projection.Value ||
             endpoint.Cadence.Value < _latest.Cadence.Value || endpoint.Read.Tick.Value < _latest.Read.Tick.Value ||
             endpoint.Read.PhysicalRevision.Value < _latest.Read.PhysicalRevision.Value ||
             endpoint.Read.Revision.Value < _latest.Read.Revision.Value || endpoint.Publication.Value != 0)

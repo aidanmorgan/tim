@@ -20,18 +20,17 @@ internal static class SuiteProcess
     /// <summary>The 15-minute wall limit per file.</summary>
     public static readonly TimeSpan WallLimit = TimeSpan.FromMinutes(15);
 
-    /// <summary>The inherited parent variables; every other parent variable (E2E_*, CLOCK_*, *_PREVIEW_URL, …) is dropped.</summary>
+    /// <summary>The inherited parent variables; every other parent variable (E2E_*, *_PREVIEW_URL, …) is dropped.</summary>
     public static readonly IReadOnlyList<string> Inherited = ["PATH", "HOME", "TMPDIR"];
 
     /// <summary>A suite's explicit environment (spec SuiteProcess task).</summary>
-    public static Dictionary<string, string> Environment(IDictionary parent, string previewUrl, string outputDirectory, string label, string evidenceRoot)
+    public static Dictionary<string, string> Environment(IDictionary parent, string previewUrl, string label, string evidenceRoot)
     {
         ArgumentNullException.ThrowIfNull(parent);
         var environment = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var name in Inherited)
             if (parent[name] is string value) environment[name] = value;
         environment["E2E_PREVIEW_URL"] = previewUrl;
-        environment["CLOCK_DERIVATION_LOG"] = Path.Combine(outputDirectory, label + ".derivations.jsonl");
         environment["CAT015B_EVIDENCE_DIR"] = Path.Combine(evidenceRoot, label + "-cat015b");
         environment["PRELOAD_EVIDENCE_DIR"] = Path.Combine(evidenceRoot, label + "-preload");
         environment["SPRING_EVIDENCE_DIR"] = Path.Combine(evidenceRoot, label + "-spring");

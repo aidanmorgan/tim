@@ -68,7 +68,7 @@ public sealed class DeclaredPresentationTests(NativeSceneFixture godot)
         Assert.Equal(timing, compiled.ImpulseTiming);
         Assert.Equal(overlap, compiled.Overlap);
         Assert.Equal(binding.ImpulsePeak, compiled.ImpulsePeak);
-        var projection = new WorkshopWorldProjection(h.Committed.Epoch, new(1), new(0), new(0), WorldPlayback.Running);
+        var projection = new WorkshopWorldProjection(h.Committed.Epoch, new(1), new(0), WorldPlayback.Running);
         var delivery = new EventRingDelivery(h.Committed.Epoch.Value, 0,
             [new(1, 0, SimulationEventKind.Impact, new(1), 0, 0, 0f, 1f, 1, 0),
              new(2, 0, SimulationEventKind.Impact, new(1), 0, 0, 0f, 1f, 1, 0)]);
@@ -179,7 +179,6 @@ public sealed class DeclaredPresentationTests(NativeSceneFixture godot)
             var next = Response(reads[2], 3);
             Assert.Throws<ArgumentException>(() => evaluator.Accept(next with { Read = reads[2] with { Revision = read.Revision } }));
             Assert.Throws<ArgumentException>(() => evaluator.Accept(next with { Session = new(1, 2) }));
-            Assert.Throws<ArgumentException>(() => evaluator.Accept(next with { MasterGeneration = new(2) }));
             Assert.Throws<ArgumentException>(() => evaluator.Accept(next with { Read = reads[2] with { Epoch = new(99) } }));
             Assert.Throws<ArgumentException>(() => evaluator.Accept(Response(reads[2], 3) with { Projection = new(2) }));
         }
@@ -255,8 +254,8 @@ public sealed class DeclaredPresentationTests(NativeSceneFixture godot)
         var control = new WorkshopAnimationControl(new(AnimationTargets.DeclaredBase), new(1), 1, 1,
             AnimationControlKind.Endpoint, true, endpoint, endpoint, .125f, AnimationCurve.Linear,
             Property: AnimationProperty.LocalRotationAngle);
-        var bytes = WorkshopAnimationWire.Control(new(1, 2), new(1), new(1), control);
-        Assert.Equal(control, WorkshopAnimationWire.ReadControl(bytes, new(1, 2), new(1), new(1)));
+        var bytes = WorkshopAnimationWire.Control(new(1, 2), new(1), control);
+        Assert.Equal(control, WorkshopAnimationWire.ReadControl(bytes, new(1, 2), new(1)));
         Assert.Throws<ArgumentOutOfRangeException>(() => WorkshopAnimationWire.Value(AnimationProperty.LocalRotationAngle, float.NaN));
         Assert.Throws<ArgumentOutOfRangeException>(() => WorkshopAnimationWire.Value(AnimationProperty.UniformScale, 0));
         Assert.Throws<ArgumentOutOfRangeException>(() => WorkshopAnimationWire.Value(AnimationProperty.ColourRed, 1.01f));
@@ -658,7 +657,7 @@ public sealed class DeclaredPresentationTests(NativeSceneFixture godot)
         var construction = new WorkshopConstruction(new(2), settings,
             new(WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("switch"), owner, 0, 3, 0, 0, 0, 0, 1)));
         await using var device = new WorkshopGpuDevice(new BrowserGpuTransport(new EventRingPublication()), new(101, 206));
-        await using var simulation = new WorkshopSimulation(device, new WorkshopPhysicsEngineTests.StepClock(),
+        await using var simulation = new WorkshopSimulation(device,
             CompiledSceneFixture.Compile(new(new(1), settings, WorkshopInstances.Empty)), new(1), new WorkshopPhysicsEngineTests.NoInstallation(), GpuDeviceOwnership.Borrowed);
         Assert.Equal(WorkshopCommandOutcome.Applied, (await simulation.Initialize()).Outcome);
         Assert.Equal(WorkshopCommandOutcome.Applied, (await simulation.Construct(CompiledSceneFixture.Compile(construction))).Outcome);
@@ -675,7 +674,7 @@ public sealed class DeclaredPresentationTests(NativeSceneFixture godot)
         evaluator.AcceptEvents(new(reads[3].Epoch.Value, 0,
             [new(1, reads[3].Tick.Value, SimulationEventKind.TriggerActivated, new(construction.Instances.Identities[owner].Signals[new("signal")].Node.Value), 9,
                 checked((uint)(reads[3].Tick.Value * settings.PhysicalStepsPerCommit)), 512, 1, 1, 0)]),
-            new(reads[3].Epoch, new(1), reads[3].Tick, default, WorldPlayback.Running));
+            new(reads[3].Epoch, new(1), reads[3].Tick, WorldPlayback.Running));
         float At(WorkshopDeclaredPresentation shown, ulong tick) => Scalar(shown.Advance(new(tick * settings.PhysicalStepsPerCommit)), owner, 0);
         Assert.Equal(.06f, At(evaluator, 3));
         evaluator.Accept(Response(reads[5], 2)); control.Accept(Response(reads[5], 2));
@@ -809,5 +808,5 @@ public sealed class DeclaredPresentationTests(NativeSceneFixture godot)
 
     private static WorkshopResponse Response(WorkshopRead read, ulong publication) =>
         new(default, WorkshopResponseKind.Read, new(WorkshopCommandOutcome.Applied, WorkshopRejection.None),
-            WorkshopSimulationPhase.Running, read, new(101, 206), new(publication), new(1), new(1), new(1), new(read.Tick.Value));
+            WorkshopSimulationPhase.Running, read, new(101, 206), new(publication), new(1), new(1), new(read.Tick.Value));
 }

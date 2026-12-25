@@ -1,6 +1,5 @@
 declare const self: { postMessage(message: unknown, transfer?: Transferable[]): void; close(): void; onmessage: ((event: MessageEvent<unknown>) => void) | null; };
 import { dotnet } from './_framework/dotnet.js';
-import { admitNativeClock, nativeNow } from '../native-clock.js';
 import { EventRingCursor, eventDelivery } from '../event-ring-cursor.js';
 import { TickRingReader } from '../tick-ring.js';
 
@@ -10,7 +9,6 @@ function loadFailed(error: unknown): never {
     self.close();
     throw error;
 }
-await admitNativeClock().catch(loadFailed);
 // The loading screen shows how many files have arrived; the runtime finds its files as it loads, so there is no true total.
 const runtime = await dotnet.withModuleConfig({ onDownloadResourceProgress: loaded => self.postMessage({ filesLoaded: loaded }) }).create().catch(loadFailed);
 interface AnimationHost {
@@ -33,7 +31,7 @@ let disposed = false, bootstrapped = false;
 const events = new EventRingCursor();
 // ENGINE-ONE-TICK: the ring of committed ticks, which the Simulation worker posts on the master port.
 const ticks = new TickRingReader();
-// Half of the shortest animation pulse at 120 a second: a pulse's batch leaves soon after the tick it is made from.
+// Well under the shortest animation pulse, 8.3 ms at 120 a second: a pulse's batch leaves soon after the tick it is made from.
 const TurnMilliseconds = 4;
 function closeOwned() {
     if (disposed) return;
@@ -74,7 +72,7 @@ function turn() {
 }
 runtime.setModuleImports<AnimationImports>('workshopAnimation', {
     observation(bytes) { const observation = new Uint8Array(bytes); self.postMessage({ observation }, [observation.buffer]); },
-    now: nativeNow,
+    now: () => performance.now(),
     reply(bytes) { post('animationOutput', bytes); },
     batch(bytes) { post('animationBatch', bytes); }
 });

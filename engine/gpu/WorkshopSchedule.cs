@@ -8,21 +8,8 @@ public static class WorkshopScheduleRules
 
     public static void Validate(this WorkshopSchedule schedule)
     {
-        schedule.Settings.Validate(); schedule.Revision.Validate(); schedule.MasterNativeOrigin.Validate(); schedule.InstalledAt.Validate();
+        schedule.Settings.Validate(); schedule.Revision.Validate();
         schedule.World.Validate(schedule.Settings);
-        if (schedule.MasterGeneration.Value == 0 || schedule.World.AnchorMaster.Value > schedule.InstalledAt.Value ||
-            schedule.FirstAnimation != WorkshopPulse.FirstAfter(schedule.Settings.AnimationRate, schedule.InstalledAt) ||
-            schedule.FirstPresentation != WorkshopPulse.FirstAfter(schedule.Settings.PresentationRate, schedule.InstalledAt))
-            throw new ArgumentException("Invalid shared-master schedule.");
-        // A valid ordinal alone does not prove its timestamp fits the admitted clock representation.
-        var animationDeadline = WorkshopPulse.Deadline(schedule.Settings.AnimationRate, schedule.FirstAnimation);
-        var presentationDeadline = WorkshopPulse.Deadline(schedule.Settings.PresentationRate, schedule.FirstPresentation);
-        checked
-        {
-            _ = schedule.MasterNativeOrigin.Value + schedule.InstalledAt.Value;
-            _ = schedule.MasterNativeOrigin.Value + animationDeadline.Value;
-            _ = schedule.MasterNativeOrigin.Value + presentationDeadline.Value;
-        }
     }
 
     public static void ValidateDisplay(this WorkshopSchedule schedule, PulseRate admittedDisplayRate)
@@ -33,29 +20,18 @@ public static class WorkshopScheduleRules
             throw new ArgumentException("Schedule does not match the admitted display rate.");
     }
 
-    public static WorkshopSchedule Create(WorkshopCadenceSettings settings, CadenceRevision revision,
-        ClockGeneration masterGeneration, MonotonicNanoseconds masterNativeOrigin, MasterTimeNanoseconds installedAt,
-        WorkshopWorldProjection world)
-    {
-        var result = new WorkshopSchedule(settings, revision, masterGeneration, masterNativeOrigin, installedAt,
-            WorkshopPulse.FirstAfter(settings.AnimationRate, installedAt),
-            WorkshopPulse.FirstAfter(settings.PresentationRate, installedAt), world);
-        result.Validate();
-        return result;
-    }
-
     public static void Match(this ScheduleControlHeader header, WorkshopSchedule schedule)
     {
         header.Validate(); schedule.Validate();
-        if (header.Revision != schedule.Revision || header.Projection != schedule.World.Epoch || header.MasterGeneration != schedule.MasterGeneration)
+        if (header.Revision != schedule.Revision || header.Projection != schedule.World.Epoch)
             throw new ArgumentException("Header and schedule identities differ.");
     }
 }
 
 public static class WorkshopScheduleWire
 {
-    public const int HeaderBytes = 64;
-    public const int ScheduleBytes = 128;
+    public const int HeaderBytes = 56;
+    public const int ScheduleBytes = 72;
     /// <summary>Prepare's fixed fields before its embedded endpoint response.</summary>
     public const int PrepareFieldBytes = 80;
     public const int AbortBytes = 8;
@@ -89,22 +65,21 @@ public static class WorkshopScheduleWire
         destination.Clear();
         BinaryPrimitives.WriteUInt32LittleEndian(destination[4..], (uint)header.Kind);
         header.Session.WriteTo(destination[8..24]);
-        BinaryPrimitives.WriteUInt64LittleEndian(destination[24..], header.MasterGeneration.Value);
-        BinaryPrimitives.WriteUInt64LittleEndian(destination[32..], header.Revision.Value);
-        BinaryPrimitives.WriteUInt64LittleEndian(destination[40..], header.Projection.Value);
-        BinaryPrimitives.WriteUInt32LittleEndian(destination[48..], (uint)header.Sender);
-        BinaryPrimitives.WriteUInt32LittleEndian(destination[52..], (uint)header.Recipient);
-        BinaryPrimitives.WriteUInt32LittleEndian(destination[56..], checked((uint)payloadBytes));
+        BinaryPrimitives.WriteUInt64LittleEndian(destination[24..], header.Revision.Value);
+        BinaryPrimitives.WriteUInt64LittleEndian(destination[32..], header.Projection.Value);
+        BinaryPrimitives.WriteUInt32LittleEndian(destination[40..], (uint)header.Sender);
+        BinaryPrimitives.WriteUInt32LittleEndian(destination[44..], (uint)header.Recipient);
+        BinaryPrimitives.WriteUInt32LittleEndian(destination[48..], checked((uint)payloadBytes));
     }
 
     public static ScheduleControlHeader ReadHeader(ReadOnlySpan<byte> control)
     {
         if (control.Length < HeaderBytes ||
             BinaryPrimitives.ReadUInt32LittleEndian(control) != 0 || // bytes 0..3: zero padding (one bundle, one schema)
-            BinaryPrimitives.ReadUInt32LittleEndian(control[60..]) != 0)
+            BinaryPrimitives.ReadUInt32LittleEndian(control[52..]) != 0)
             throw new ArgumentException("Unsupported schedule-control header.");
         var kind = (ScheduleControlKind)BinaryPrimitives.ReadUInt32LittleEndian(control[4..]);
-        var declared = BinaryPrimitives.ReadUInt32LittleEndian(control[56..]);
+        var declared = BinaryPrimitives.ReadUInt32LittleEndian(control[48..]);
         // A Prepare declares its own width (its endpoint's populations); every other kind is fixed.
         if (!ClosedSet.IsDefined(kind) || (kind == ScheduleControlKind.Prepare
                 ? declared <= PrepareFieldBytes
@@ -114,9 +89,8 @@ public static class WorkshopScheduleWire
         var header = new ScheduleControlHeader(kind, RuntimeSessionCodec.Read(control[8..24]),
             new(BinaryPrimitives.ReadUInt64LittleEndian(control[24..])),
             new(BinaryPrimitives.ReadUInt64LittleEndian(control[32..])),
-            new(BinaryPrimitives.ReadUInt64LittleEndian(control[40..])),
-            (WorkshopRuntimeRole)BinaryPrimitives.ReadUInt32LittleEndian(control[48..]),
-            (WorkshopRuntimeRole)BinaryPrimitives.ReadUInt32LittleEndian(control[52..]));
+            (WorkshopRuntimeRole)BinaryPrimitives.ReadUInt32LittleEndian(control[40..]),
+            (WorkshopRuntimeRole)BinaryPrimitives.ReadUInt32LittleEndian(control[44..]));
         header.Validate();
         if (kind == ScheduleControlKind.Abort &&
             (BinaryPrimitives.ReadUInt32LittleEndian(control[HeaderBytes..]) != (uint)WorkshopRejection.Transport ||
@@ -132,36 +106,22 @@ public static class WorkshopScheduleWire
         destination.Clear();
         WorkshopCadenceWire.Write(schedule.Settings, destination[..32]);
         BinaryPrimitives.WriteUInt64LittleEndian(destination[32..], schedule.Revision.Value);
-        BinaryPrimitives.WriteUInt64LittleEndian(destination[40..], schedule.MasterGeneration.Value);
-        BinaryPrimitives.WriteInt64LittleEndian(destination[48..], schedule.MasterNativeOrigin.Value);
-        BinaryPrimitives.WriteInt64LittleEndian(destination[56..], schedule.InstalledAt.Value);
-        BinaryPrimitives.WriteUInt64LittleEndian(destination[64..], schedule.FirstAnimation.Value);
-        BinaryPrimitives.WriteUInt64LittleEndian(destination[72..], schedule.FirstPresentation.Value);
-        BinaryPrimitives.WriteUInt64LittleEndian(destination[80..], schedule.World.WorldGeneration.Value);
-        BinaryPrimitives.WriteUInt64LittleEndian(destination[88..], schedule.World.AnchorTick.Value);
-        BinaryPrimitives.WriteInt64LittleEndian(destination[96..], schedule.World.AnchorMaster.Value);
-        BinaryPrimitives.WriteUInt32LittleEndian(destination[104..], (uint)schedule.World.Playback);
-        BinaryPrimitives.WriteUInt64LittleEndian(destination[112..], schedule.World.Epoch.Value);
+        BinaryPrimitives.WriteUInt64LittleEndian(destination[40..], schedule.World.WorldGeneration.Value);
+        BinaryPrimitives.WriteUInt64LittleEndian(destination[48..], schedule.World.AnchorTick.Value);
+        BinaryPrimitives.WriteUInt64LittleEndian(destination[56..], schedule.World.Epoch.Value);
+        BinaryPrimitives.WriteUInt32LittleEndian(destination[64..], (uint)schedule.World.Playback);
     }
 
     public static WorkshopSchedule ReadSchedule(ReadOnlySpan<byte> source)
     {
-        if (source.Length != ScheduleBytes ||
-            BinaryPrimitives.ReadUInt32LittleEndian(source[108..]) != 0 ||
-            BinaryPrimitives.ReadUInt64LittleEndian(source[120..]) != 0)
+        if (source.Length != ScheduleBytes || BinaryPrimitives.ReadUInt32LittleEndian(source[68..]) != 0)
             throw new ArgumentException("Unsupported schedule shape.");
         var result = new WorkshopSchedule(WorkshopCadenceWire.Read(source[..32]),
             new(BinaryPrimitives.ReadUInt64LittleEndian(source[32..])),
-            new(BinaryPrimitives.ReadUInt64LittleEndian(source[40..])),
-            new(BinaryPrimitives.ReadInt64LittleEndian(source[48..])),
-            new(BinaryPrimitives.ReadInt64LittleEndian(source[56..])),
-            new(BinaryPrimitives.ReadUInt64LittleEndian(source[64..])),
-            new(BinaryPrimitives.ReadUInt64LittleEndian(source[72..])),
-            new(new(BinaryPrimitives.ReadUInt64LittleEndian(source[80..])),
-                new(BinaryPrimitives.ReadUInt64LittleEndian(source[112..])),
-                new(BinaryPrimitives.ReadUInt64LittleEndian(source[88..])),
-                new(BinaryPrimitives.ReadInt64LittleEndian(source[96..])),
-                (WorldPlayback)BinaryPrimitives.ReadUInt32LittleEndian(source[104..])));
+            new(new(BinaryPrimitives.ReadUInt64LittleEndian(source[40..])),
+                new(BinaryPrimitives.ReadUInt64LittleEndian(source[56..])),
+                new(BinaryPrimitives.ReadUInt64LittleEndian(source[48..])),
+                (WorldPlayback)BinaryPrimitives.ReadUInt32LittleEndian(source[64..])));
         result.Validate();
         return result;
     }
@@ -171,7 +131,6 @@ public static class WorkshopScheduleWire
         header.Match(schedule);
         if (header.Kind != ScheduleControlKind.Commit || destination.Length != HeaderBytes + ScheduleBytes)
             throw new ArgumentException("Invalid schedule Commit.");
-        // No writes precede complete admission, including first-deadline representability.
         WriteHeader(header, destination[..HeaderBytes]);
         WriteSchedule(schedule, destination[HeaderBytes..]);
     }

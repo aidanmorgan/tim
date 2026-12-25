@@ -4,8 +4,7 @@
 // 2. Thirty bends, a cradle bend (rotated -135 degrees about Z) and a Basketball inside it (2,234 colliders): the ball rests on the
 //    cradle's colliders, whose slots lie beyond 2,048; Run/Reset and Save/Load use the Story 9R.1 snapshot (one committed body).
 // 3. Control: the same bench without the cradle bend; the ball falls to the bench.
-// Every leg fails on a worker or console error, and WorkshopDriver.close() fails it on any session fault (clock
-// recalibration, rejected clock reply).
+// Every leg fails on a worker or console error.
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import type { ConsoleMessage, Worker } from 'playwright';

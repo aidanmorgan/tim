@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using CuriousContraptions.Abstractions;
 using CuriousContraptions.Gpu;
 using CuriousContraptions.Presentation;
@@ -121,7 +122,7 @@ public sealed class OneWayInstallTests(NativeSceneFixture godot)
         harness.DeliverAnimationRead(newest);
         Assert.Empty(harness.Animation.TakeBatches()); // The Run is prepared and not committed: its ticks wait in the ring.
         harness.DeliverAnimationControl(controls[5]);
-        harness.Animation.Turn(new(harness.Time.Nanoseconds));
+        harness.AnimationTurn();
         // Every animation pulse up to the newest tick is evaluated: at most one 60 Hz pulse remains, two ticks.
         var shown = RuntimeTestServices.Core.Codecs.Animation.ReadChannels(harness.Animation.TakeBatches()[^1]).Moment.Ordinal;
         var reached = newest.Response.Read.Tick.Value * settings.PhysicalStepsPerCommit;
@@ -129,17 +130,16 @@ public sealed class OneWayInstallTests(NativeSceneFixture godot)
         Assert.Equal("Physical publication identity must advance within the session.",
             Assert.Throws<ArgumentException>(() => harness.Animation.Read(supplied.Read)).Message);
         // The Pause Prepare names an endpoint later than the read this consumer adopted; it follows that read, so it is accepted below.
-        // Control: the same Prepare with its endpoint captured one nanosecond before the adopted read does not follow it and is refused.
+        // Control: the same Prepare with the endpoint of the tick before the adopted read does not follow it and is refused.
         const int EndpointOffset = WorkshopScheduleWire.HeaderBytes + WorkshopScheduleWire.PrepareFieldBytes;
         var pause = WorkshopWireFlatBuffers.DecodeResponse(controls[6].AsSpan(EndpointOffset));
         Assert.True(pause.Read.Tick.Value > newest.Response.Read.Tick.Value, "precondition: the consumer lags the Pause endpoint");
-        var adoptedCapture = newest.Response.Read.Capture!.Value;
-        var regressed = WorkshopWireFlatBuffers.EncodeResponse(pause with
-        {
-            Read = pause.Read with { Capture = pause.Read.Capture!.Value with { Time = new(adoptedCapture.Time.Value - 1) } }
-        });
+        var before = reads[^3].Response;
+        Assert.Equal(newest.Response.Read.Tick.Value - 1, before.Read.Tick.Value);
+        var regressed = WorkshopWireFlatBuffers.EncodeResponse(pause with { Read = before.Read, SourcePulse = before.SourcePulse });
         Assert.Equal(controls[6].Length - EndpointOffset, regressed.Length);
         var notFollowing = controls[6].ToArray();
+        BinaryPrimitives.WriteUInt64LittleEndian(notFollowing.AsSpan(WorkshopScheduleWire.HeaderBytes + 64), before.Read.Tick.Value);
         regressed.CopyTo(notFollowing, EndpointOffset);
         Assert.Equal("Animation playback Prepare changes the committed timed endpoint.",
             Assert.Throws<ArgumentException>(() => harness.DeliverAnimationControl(notFollowing)).Message);
@@ -319,7 +319,7 @@ public sealed class OneWayInstallTests(NativeSceneFixture godot)
             track.Declaration.Driver == PresentationDriver.CommittedOscillatorPhase);
         Assert.Equal(PresentationCurve.ExponentialFollow, phase.Declaration.Curve);
         var endpoint = new WorkshopResponse(default, WorkshopResponseKind.Read, new(WorkshopCommandOutcome.Applied, WorkshopRejection.None),
-            WorkshopSimulationPhase.Running, read, new(101, 206), new(1), new(1), new(1), new(1), new(read.Tick.Value));
+            WorkshopSimulationPhase.Running, read, new(101, 206), new(1), new(1), new(1), new(read.Tick.Value));
         var evaluator = new WorkshopDeclaredPresentation(new AnimationServices(), scene, endpoint);
         float Sample(double seconds) => evaluator.Advance(AnimationTestTime.Seconds(seconds))
             .Single(sample => sample.Owner == clock.Id && sample.Binding == phase.Binding).Value.Number;
