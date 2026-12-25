@@ -633,7 +633,7 @@ public sealed class MechanicalKindRouteTests
                     Free(Part("ball", 1, 0, 3)), new(1, 2)));
                 var layout = PhysicsGpuAbi.Layout(world);
                 Refused("Target policy does not name admitted bodies.",
-                    () => PhysicsGpuAbi.MatchesTarget(world, layout,9u, PhysicsGpuAbi.NoBody, 0u));
+                    () => PhysicsGpuAbi.MatchesTarget(world, layout, 9u, PhysicsGpuAbi.NoBody, 0u));
                 break;
             }
             case UndefinedSite.SelectorResolution:

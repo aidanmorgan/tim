@@ -93,14 +93,6 @@ public sealed partial class BrowserWorkshopClient
         _declared.Tell(target.Owner, visible);
     }
 
-    /// <summary>The worker refused the change, so it still holds the opposite: a change is sent only when the two differ. A refusal of a
-    /// change for an earlier world or cadence says nothing about the present ones, which began anew.</summary>
-    private void RetryDeclaredVisibility(WorkshopAnimationControl command)
-    {
-        if (_schedule is { } active && command.World == active.World.WorldGeneration && _animationPendingCadence == active.Revision &&
-            _declared.TryValue(command.Target, out var value)) _declared.Tell(value.Target.Owner, !command.Visible);
-    }
-
     private SimulationEpoch _firstSamplesEpoch;
     private readonly Dictionary<GpuBodyId, List<DeclaredPresentationSample>> _firstSamples = new(16);
 

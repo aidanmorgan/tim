@@ -239,7 +239,7 @@ public sealed partial class BrowserWorkshopClient
                 sample.EventOrdinal != command.EventOrdinal || !F32Bits.Equal(sample.EventPhase, command.EventPhase))
                 throw new ArgumentException("Unowned animation acknowledgement.");
             _animationPending = null;
-            if (kind == AnimationOutputKind.Rejected) { RetryRejectedGoal(command); RetryDeclaredVisibility(command); return; }
+            if (kind == AnimationOutputKind.Rejected) { RetryRejectedGoal(command); return; }
         }
         if (_schedule is { } installed && cadence.Value < installed.Revision.Value) return;
         // Target ranges are declared identities: the fixed UI targets, then the declared (package binding) range. Every one-shot cue is

@@ -88,21 +88,21 @@ public sealed class DeclaredPresentationIndexTests
     {
         using var session = await Bench(3);
         GpuBodyId[] parts = [First, Second, Third];
-        // The worker takes one control at a time, and refuses the first once: that one is told again.
-        Draw(session, parts, hidden: [First, Third]);
-        session.Output(session.Controls[0], AnimationOutputKind.Rejected);
-        for (var told = 1; told < 5; told++)
+        // The worker takes one control at a time.
+        for (var told = 0; told < 4; told++)
         {
             Draw(session, parts, hidden: [First, Third]);
             if (session.Controls.Count > told) session.Output(session.Controls[told], AnimationOutputKind.Acknowledgement);
         }
         Assert.All(session.Controls, control => Assert.False(control.Visible));
-        Assert.Equal([First, First, Third], session.Controls.Select(control =>
+        Assert.Equal([First, Third], session.Controls.Select(control =>
             session.InstalledScene.Presentation.Single(track => track.Target == control.Target).Owner));
     }
 
     private static async Task Apply(WorkshopActivationAnimationTests.NativeClient session, WorkshopCommandKind command) =>
-        Assert.Equal(WorkshopCommandOutcome.Applied, (await session.Client.Execute(command)).Response.Result.Outcome);
+        Assert.Equal(WorkshopCommandOutcome.Applied, (await session.Client.Execute(command,
+            settings: command == WorkshopCommandKind.ConfigureCadence
+                ? WorkshopCadenceSettings.Default() with { Simulation = SimulationCadence.Hz60 } : null)).Response.Result.Outcome);
 
     /// <summary>The page shows or hides the part, and the real worker answers what the page sends for it, if anything.</summary>
     private static void ShowAndAnswer(WorkshopActivationAnimationTests.NativeClient session, bool shown)
@@ -138,11 +138,13 @@ public sealed class DeclaredPresentationIndexTests
     [InlineData(WorkshopCommandKind.Pause, true)]
     [InlineData(WorkshopCommandKind.Reset, false)]
     [InlineData(WorkshopCommandKind.Reset, true)]
+    [InlineData(WorkshopCommandKind.ConfigureCadence, false)]
+    [InlineData(WorkshopCommandKind.ConfigureCadence, true)]
     public async Task APartHiddenBeforeACommandMovesAgainWhenItIsShownAfterIt(WorkshopCommandKind command, bool frameBetween)
     {
         using var session = await Bench(1);
         session.QualifyAnimationClock();
-        if (command != WorkshopCommandKind.Run) await Apply(session, WorkshopCommandKind.Run);
+        if (command is WorkshopCommandKind.Pause or WorkshopCommandKind.Reset) await Apply(session, WorkshopCommandKind.Run);
         ShowAndAnswer(session, shown: false);
         await Apply(session, command);
         if (frameBetween)
