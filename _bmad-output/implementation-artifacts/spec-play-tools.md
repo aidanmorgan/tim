@@ -157,15 +157,24 @@ Written on 26 December 2026, by reading `bfa85053` (placement with the bumper; i
 
 **Files that both sides change**
 
-Read on 26 December 2026 by a dry run of the merge of `151949ec` (`bumper-shape`, which then held placement, the parts list and the one tick clock) with `880f49ee`; no tree was changed. 56 files are changed by both, 22 of them conflict. The dry run is repeated on the SHA of main that the coordinator names. "Here" is this branch, "there" the other one.
+Read on 26 December 2026 by a dry run of the merge of main `3fee2812` (placement, parts list, bumper, one tick clock) with `7a6f0e9f`; no tree was changed. 56 files are changed by both, 22 of them conflict: the same files as with `151949ec`. "Here" is this branch, "there" main. The merge commit holds the merge alone. One commit after it brings Undo, the end of "More surface friction", the Run button, Pause and Step in one go, and every lesson in the angled view. The page start and the memory settings come later with one more small merge.
+
+What `3fee2812` adds to `151949ec`, and what stays true after the merge:
+
+- A release counts where it happened.
+- `FollowDepth`: the depth in use follows the one part that an accepted change touched, a new part or one whose depth changed; after Undo the part that was put back. A turn, a lift or a move aside leaves it. "Move selected here" says when the part is already at that depth.
+- `KeepSpaceForRun`: Enter alone answers a row of the parts list, and Space is Run.
+- `BuildStatus` says what can be done next, and a refusal goes once a change is accepted. It asks this branch's tools in place of `_linkSource`.
+- No `_PhysicsProcess` (`PartsListTests` forbids it). `RefreshPlayback` runs from the drawn frame.
+- The points of `spec-placement-cues.md` stay open, unless the merge replaces the very code.
 
 | File, number of places | Decision |
 | :--- | :--- |
-| `ui/Workshop.cs`, 25 | The input path from there, with the tool press and the handles in front of it (rule 4). Camera, layout and panels from here (rule 5): `ViewAspect`, `_cameraAside`, `ResizeInterface`, `ResizePartsToolbox` and the panel of 220 go. The list rows that are built here go, `ui/WorkshopPalette.cs` stays. Every `TakesEdit()` goes: the action waits in the line (rule 1). `Refuse` stays and shows its words where rule 2 says. Undo puts the depth in use to the part that comes back (there) and says what it took back (here). |
+| `ui/Workshop.cs`, 31 | The input path from there, with the tool press and the handles in front of it (rule 4). Camera, layout and panels from here (rule 5): `ViewAspect`, `_cameraAside`, `ResizeInterface`, `ResizePartsToolbox` and the panel of 220 go. The list rows that are built here go, `ui/WorkshopPalette.cs` stays. Every `TakesEdit()` goes: the action waits in the line (rule 1). `Refuse` stays and shows its words where rule 2 says. Undo puts the depth in use to the part that comes back (there) and says what it took back (here). |
 | `ui/WorkshopGuidance.cs`, 14 | The search, the height above the standing place and the depth in use from there. `OpenView`, the number rows, `HandlesButton`, the tool bar and the strands from here. How pale a part is comes from the one function (rule 3); it takes `InChosenLayer`, the unjudged place and the tool as reasons. |
 | `ui/WorkshopConfiguration.cs`, 11 | The settings panel and its number rows from here; the old "Configure" and "Apply parameters" stay deleted. The run controls take their value from `RunWishes.ValueOf` and send through its line ([number rows](spec-play-numbers.md#the-merge-with-the-rope-lane), points 4 to 6). |
 | `ui/WorkshopConnections.cs`, 9 | The old connection buttons stay deleted. Cut goes through the run line, `RopeOf` and `SendCutAsync` from there. "Cut queued" and "Rope cut" stay text. The words with the names of both parts from here. The panel keeps its rows when it is refreshed (here), and is made anew when it changes between building and the machine (there). |
-| `ui/WorkshopGpu.cs`, 6 | Playback through the run line. `ShowMachineControls` from there also calls `RefreshWayOut`. `RefreshPlayback` from here decides which of Pause, Resume and Step is on; there all three are on for the whole Run. It asks for the phase in which the run line will leave the machine, so that Pause and Step at once after it are both taken. The words of refusals from here (`WorkshopRejectionWords`), shown by `Refuse`. |
+| `ui/WorkshopGpu.cs`, 5 | Playback through the run line. `ShowMachineControls` from there also calls `RefreshWayOut`. `RefreshPlayback` from here decides which of Pause, Resume and Step is on; there all three are on for the whole Run. It asks for the phase in which the run line will leave the machine, so that Pause and Step at once after it are both taken. The words of refusals from here (`WorkshopRejectionWords`), shown by `Refuse`. |
 | `ui/WorkshopPuzzle.cs`, 3 | `TakesEdit` goes, the wait in the line stays. A lesson opens in the angled view, with the depth in use at 0. |
 | `ui/WorkshopAtmosphere.cs`, 2 | From here. `InBuild` here and `Builds` there mean the same; one of them stays, `Builds`. |
 | `ui/WorkshopPresses.cs`, `ui/RunWishes.cs`, `ui/WorkshopRunCommands.cs`: no conflict of text, but two lines | One line for building and one for a Run, as decided in the [number rows](spec-play-numbers.md#the-merge-with-the-rope-lane), points 1 to 7 and 9. `RunWishes` takes its order from `WaitingLine`. The building line is settled before the run line opens. The last refusal that is written back in each frame must not cover the words of building. |
@@ -186,7 +195,7 @@ Read on 26 December 2026 by a dry run of the merge of `151949ec` (`bumper-shape`
 The other 34 files merge without a conflict of text. Read by eye all the same, because both sides changed their meaning: `ui/RotationGizmo.cs`, `NativeSceneFixture`, `WorkshopIntegrationHarnessTests` and the tests of the gates, whose helper moved here.
 
 <a id="run-button"></a>
-**The Run button** (decided by the coordinator on 26 December 2026; built in the merge). A button does what it says at the moment of the press.
+**The Run button** (decided by the coordinator on 26 December 2026; built in the commit after the merge). A button does what it says at the moment of the press.
 
 - As soon as Run is asked for, the button says "Back to building", also while a slow change is still being checked. A press then leads back to building. Main does the same during a normal start.
 - The second half of a double-click, as the system marks it (`DoubleClick` of the mouse event), belongs to the first press and does nothing on this button. This holds in both directions: a double-click on "Back to building" does not start the machine again. The page has no time limit of its own for this and no other special case.
@@ -223,7 +232,10 @@ Both passed `aa128021`. Repaired after it, from the coordinator's look at the pi
 - Pause, Resume and Step are on only while the machine takes them (`PlaybackShowsWhatCanBeDoneNow`, `EachPressOnStepCounts`, `PlaybackIsOffOnTheWayBackToBuilding`).
 - One edge for every usable list, seen on the open page too; `AUsableListDiffersFromASwitchedOffOne` covers the level picker.
 
-Open: "More surface friction" in the Menu can never be used, here and on main. It is switched off while building and during a Run, and changes nothing. It looks switched off; whether it goes is the coordinator's decision.
+Both passed `7a6f0e9f` with no finding. Decided by the coordinator for the commit after the merge:
+
+- "More surface friction" in the Menu can never be used and goes.
+- Undo is on while building when there is something to take back, or when a change is being checked or waits; during a Run and on the way back it is switched off. Its key then says "Press Back to building first." Tests: during a Run, after coming back, with nothing to undo, during a check (the very first change too), and the key.
 
 **The deleted gate choosers.** Each case laid a wire that closes a loop of gates. The page asks `ConnectionAdmission`, and storing a machine asks the same rules, so the loop itself is tested natively. All 21 cases have a native test, each on the same `LoopCase`, and none had to come back.
 
