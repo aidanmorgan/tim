@@ -1085,7 +1085,7 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 
 - **source_spec:** `spec-lesson-goal-hotfix.md` section 9, "One search in portions"; the frame limit there is 100 ms.
 - **summary:** a Pipe in hand that comes near another pipe's end needs one exact overlap test of two hollow shapes. The placement search can pause only between such tests. The query itself has to become cheaper.
-- **evidence:** Chrome, release build, 36 parts, on a Mac only: one frame in about 300 with a Pipe in hand took 100 to 167 ms, all others at most 33 ms. A click over a full bench, its search spread over frames, holds the page for at most 200 ms, and 800 ms slowed 4 times. A part of a full bench dragged across it took frames of up to 100 ms (Pipe) and 133 ms (Funnel), the same as before that change, and 367 and 433 ms slowed 4 times, against 300 and 400 ms before. On the bumper-shape branch, 25 December 2026, with the search changed (spec section 9): no frame over 67 ms at normal speed in nine sweeps, and one of 283 ms slowed 4 times, a 90 degree bend put on a bend. An 8 m Pipe dragged beside a 6.9 m Wall or beside another 8 m Pipe, 101 and 140 ms natively in a Debug build, took frames of at most 33 to 67 ms in Chrome, and 100 to 183 ms slowed 4 times. Natively that test takes about 1.7 ms; that it is the cause of the long frame follows from native timing, not from a measurement in the page. No real phone was measured. A Weight 0.16 m through the breech of a level cannon keeps the Simulation worker 67 to 100 % busy for as long as it lies there (Chrome, loaded Mac).
+- **evidence:** Chrome, release build, 36 parts, on a Mac only: one frame in about 300 with a Pipe in hand took 100 to 167 ms, all others at most 33 ms. A click over a full bench, its search spread over frames, holds the page for at most 200 ms, and 800 ms slowed 4 times. A part of a full bench dragged across it took frames of up to 100 ms (Pipe) and 133 ms (Funnel), the same as before that change, and 367 and 433 ms slowed 4 times, against 300 and 400 ms before. On the bumper-shape branch, 25 December 2026, with the search changed (spec section 9): no frame over 67 ms at normal speed in nine sweeps, and one of 283 ms slowed 4 times, a 90 degree bend put on a bend. An 8 m Pipe dragged beside a 6.9 m Wall or beside another 8 m Pipe, 101 and 140 ms natively in a Debug build, took frames of at most 33 to 67 ms in Chrome, and 100 to 183 ms slowed 4 times. On `c2dc6485`, 26 December 2026, load 7 to 19: a click held the page for at most 67 ms, and 267 ms slowed 4 times; the longest frame with a part in hand or dragged was 67 ms, and 117 ms slowed 4 times (the dragged Pipe), 17 ms with the bend put on a bend. Natively that test takes about 1.7 ms; that it is the cause of the long frame follows from native timing, not from a measurement in the page. No real phone was measured. A Weight 0.16 m through the breech of a level cannon keeps the Simulation worker 67 to 100 % busy for as long as it lies there (Chrome, loaded Mac).
 - **rationale:** the query belongs to the shared physics engine, outside the opening view.
 - **destination:** the engine performance stories.
 - **status:** open; accepted by the coordinator for this slice.
@@ -1249,4 +1249,21 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **summary:** a bend with a sweep of 120 degrees or more that leans 1 to 2 degrees on a wide flat face has its nearest contact up to 9 mm too high.
 - **evidence:** the reviewer's contact probe; no shipped part is known to reach it. The code is older than this lane's changes.
 - **destination:** commit 10 of lane `play-faults` (box and cylinder against hollow solids), directly after the slow-run change.
+- **status:** open.
+
+### Tab does not lead from the menu button to the parts list (bumper-shape, 26 December 2026)
+
+- **source_spec:** `_bmad-output/implementation-artifacts/spec-parts-list.md`.
+- **summary:** Tab and the arrow keys stay within the panel that has the focus. From the menu button they never come to the parts list, so without a pointer no part can be taken from it.
+- **evidence:** Chrome, 26 December 2026, page of `c2dc6485`: after a click on a button in the parts panel, Tab goes through the list and Enter takes a part; from the menu button Tab does not leave the bar. It was so on main (`2715d877`) before this branch.
+- **destination:** the package of `spec-placement-cues.md`, built there; the coordinator's decision of 26 December 2026.
+- **status:** open.
+
+### Several places write the building sentence of the status line themselves (review of `f594ffa6`, 26 December 2026)
+
+- **source_spec:** `_bmad-output/implementation-artifacts/spec-lesson-goal-hotfix.md` section 9.
+- **summary:** `Workshop.BuildStatus` says what fits the moment: a part in hand, a connection begun, a part chosen, or nothing. Only an accepted change that ends an old refusal uses it. Choosing a part, putting one down, Escape (`CancelTool`), going back to building (`SetBuildUi`), beginning a connection, a drag of the gizmo and the phases of a Run each write their own sentence. Each fits its moment today, but a new sentence has to be kept right in several places.
+- **what it needs:** the places that mean "what can be done now" use `BuildStatus`; news of a Run and of a drag stays where it is.
+- **also:** after an Undo with a part in hand, the name above the X button of the parts panel is empty, because Undo clears the chosen part's name. The part stays in hand and the next click puts it down.
+- **destination:** the package of `spec-placement-cues.md`.
 - **status:** open.
