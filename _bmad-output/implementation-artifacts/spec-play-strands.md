@@ -74,3 +74,36 @@ Native, real page and real engine.
 In Chrome on the live site, with mouse and keyboard only: S1, S2, S7 and S8, and both rope lessons.
 
 `RopeTopology` is shared by all, so one full local round runs at the end.
+
+## Plan
+
+Written after reading the code on branch `play-tools`. Nothing here is built. Each stage is one commit that compiles and passes its tests.
+
+**Stage 1. Ties hold many ropes** (`engine/gpu/RopeTopology.cs`, `engine/gpu/ConnectionMachine.cs`; S3, S4, S10)
+- `Full` refuses only a guide with two spans.
+- `Rope(end)` answers `[end]` for a tie. For a guide it follows its one span until a tie or an open guide. The route a new span would make is both of these lists together; ring and "meets a part twice" are judged on it, as today.
+- `Compile` walks the endpoints in their order. A route begins at each unvisited span of a tie, and at a guide with one span; it ends at the next tie. The spans of one tie are taken in the order of their other endpoints. Today they stand in the order in which they were laid, which would make S10 fail as soon as a tie has two.
+- The same two sockets twice is `AlreadyConnected`. The cause exists; first test whether `ConnectionMachine` already gives it for a rope.
+- `WorkshopPhysicsCompiler.CompileConnections` and `ValidateTensileRoutes` take routes one by one and should need no change. A test on a tie with three ropes shows it.
+- Failing tests first: three ropes on one anchor; two orders of laying, one result; anchor, weight, weight with separate lengths; the pulley control.
+
+**Stage 2. One edit, one construction** (new `ui/StrandEdits.cs`; S6 to S8)
+- One function takes the connections to drop and the pairs to join, asks `ConnectionAdmission.Prepare(without)` and `Ask(joins)`, and sends the result once through `SubmitUndoableConstruction`. Laying, moving an end, adding a part, taking one out and removing all use it. `ReconnectAsync` then goes.
+- Laying on from a knot replaces the last step of Undo (decision 4). This needs one new operation of the Undo list: replace the last step if it is this strand's.
+
+**Stage 3. Legs in hand** (`ui/WorkshopStrands.cs`, `ui/StrandOffers.cs`; S1, S2, S5, S12)
+- The tool holds the end in hand and the legs laid so far. `StrandOffers` is prepared for the construction with these legs.
+- A tie or putting away sends them all. Run, Undo, Remove and Save put away first and then wait in the same queue; Load and a lesson drop them.
+
+**Stage 4. Choosing a strand** (new `ui/StrandPicking.cs`; S6, S7, S9)
+- The picture and the press read one list of drawn curves on the page: what is drawn is what can be hit, within 22 units. Order of a press: end of the chosen strand, lit point, strand, part.
+- Remove, `Delete`, the marks at the ends and "Take out" on a knot.
+
+**Stage 5. Look and removal**
+- Navy edge, hanging curve and twin belts, which PLAY-TOOLS left out; dashes for an open rope.
+- "Disconnect" and "Cut rope" leave the parts panel with `DisconnectLabel` and `ConnectionChoices`. Cutting in Run is a press on the rope, so stage 4 has to stand first.
+- CAT-058 and EL-205.
+
+**Risks**
+- Drawing and hitting read the rope's present curve. For a rope in Run that is the observation of the engine, in Build the construction. Both go through `RopeOf`, which throws while the installed scene is older than the construction; the page must keep the last curve until the answer is there.
+- Picking 150 strands on every move of the pointer has to stay within a frame. Boxes around the curves come first, the exact distance second.

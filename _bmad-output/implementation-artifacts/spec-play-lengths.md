@@ -84,3 +84,42 @@ Native, real page and real engine.
 In Chrome on the live site, with mouse and keyboard only: L1, L4, L5, and a loose power cord by picture.
 
 c1 changes the measure of every rope and c2 the compile of every connection: one full local round for each.
+
+## Plan
+
+Written after reading the code on branch `play-tools`. Nothing here is built. Each stage is one commit that compiles and passes its tests.
+
+### c1, ropes
+
+**Stage 1. The way of a section** (new `engine/gpu/RopeSections.cs`; L2, L6)
+- One function takes a construction and a route of `RopeTopology.Compile` and gives the way of each leg and their sum, from `RopeGeometry.EvaluateRoute` with the guide frames of the placed parts. An arc is halved between the legs on both sides of its guide.
+- First a table for both rope lessons: stored length, straight measure and way. It goes into this spec before anything else changes.
+- `WorkshopConnections.Distance` and `MeasureRope` go. `MeasureRope` is called in about fifteen places of the tests and once on the page; a route without a guide keeps its number, so most of those tests keep theirs.
+
+**Stage 2. One rule for every edit** (`RopeSections`; L4, L5, L12, L13)
+- A function of the construction before, the one after and nothing else. A section whose way has changed is measured again if it was as short as fits, and otherwise grown to its way if it must.
+- It is called in one place, where the page submits an undoable construction. Loading does not pass there, so a stored rope stays as it is.
+- "As short as fits" compares with the way before the edit, never with the old straight measure. A lesson's rope over a pulley, measured the old way, is therefore shorter than its way and counts as short as fits: its first edit measures it again. L13 covers this.
+
+**Stage 3. The check for immovable ropes goes** (`PhysicsDeclarations.ValidateTensile`, the second half of its test in `RopeTests`; L13).
+
+**Stage 4. The length row and the loose curve** (new `ui/StrandLength.cs`; L1, L3, L7)
+- The number row of PLAY-NUMBERS at the middle of the chosen section, "As short as fits", and `RopeGeometry.Evaluate` in Build, laid on the bench top.
+- Pulling a strand longer comes last and may be left out (decision 4 for the page).
+
+### c2, cords
+
+**Stage 5. A length that may be absent** (`ConnectionDomains`, `ConnectionMachine`, `schemas/workshop_wire.fbs`; L10, L11)
+- `CarriesLength` becomes a closed enum of three. `ConnectionMachine` compares it in two places, when it makes a link and when it judges one.
+- The fields of `ConnectionRecord` are renamed in the schema and both bindings are generated again. Place and type stay.
+
+**Stage 6. A cord holds** (`WorkshopPhysicsCompiler.CompileConnections`, `TensileSpanDeclaration`; L8, L9, L14)
+- After the ropes, one span for each cord with a length whose ends lie on two bodies that are not both static. Ropes come first, so that their numbers stay.
+- `TensileSpanDeclaration` says whether it can be cut; the worker refuses with a new cause in `WorkshopRejection`. Both sides of the wire are generated from the schema.
+- `ValidateTensile` admits static and dynamic bodies only. Before this stage, list the parts with a power or signal socket on any other kind of body. If there is one, the span ties to it as to a fixed one, or this spec is changed first.
+
+**Stage 7. The page for cords**: the same row with "No set length", and "how it hangs" for power.
+
+**Risks**
+- Stage 2 reads "as short as fits" out of two numbers and saves no mark. A player who sets a length within 0.005 m of the way gets a rope that is measured again. That is the rule of this spec and is said on the page by the lit button.
+- Stage 1 changes the start of every rope that a player lays over a pulley. Tests that hold a measured length over a guide have to be judged one by one, not adjusted to the new number.
