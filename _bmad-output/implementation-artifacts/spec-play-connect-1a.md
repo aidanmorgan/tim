@@ -19,7 +19,7 @@ sources:
 
 ## Why
 
-The owner plays on an Android phone. Phone-play makes the page fit a phone, but its two reviews left findings, and it contradicts the placement lane in ten places. The buttons that connect parts also show identifiers, such as "Connect ActivationOut". This slice merges phone-play, repairs it, and gives every socket a plain name. The player still connects with the present buttons; they now read "Connect Power in". [PLAY-CONNECT-1b](spec-play-connect-1b.md) replaces them on top of this page.
+The owner plays on an Android phone. Phone-play makes the page fit a phone, but its two reviews left findings, and it contradicts the placement lane in ten places. The buttons that connect parts also show identifiers, such as "Connect ActivationOut". This slice merges phone-play, repairs it, and gives every socket a plain name. The player still connects with the present buttons; they now read "Connect Power in". [PLAY-TOOLS](spec-play-tools.md) replaces them on top of this page.
 
 ## Capabilities
 

@@ -99,7 +99,9 @@ Written on 25 December 2026 from the informed review of `4067e710` against the r
 7. **Words after Reset.** The rope lane writes its last refusal back in every frame. It must not cover the words of building after a Reset.
 8. **The design.** Rule 10.6 is limited to building and names "Presses During a Run" for the rest.
 
-Each of 1, 2, 3, 5 and 7 gets a scenario on the real page in the merge, and the rule across both lines one of its own: a slow change, then Run, Pause and "Back to building", once with the change accepted and once with it refused.
+9. **A second Reset while the first is overdue** (from the review of the rope merge `23feff95`, by reading). When a Reset has had no answer for 2 s and the player presses Reset again, `ResetRunAsync` sends a Cancel. If the worker still prepares that Reset, the Cancel takes it away, the line refuses the second press, and the player reads "Reset rejected: Cancelled". No Cancel is sent while a Reset is already in the line. The comment "The Reset follows either way" and the status "Reset asks it to stop" are put right for that case. The test holds a Reset back in the worker for more than 2 s, presses Reset again and finds the machine back in building with no refusal; control: an overdue edit is still cancelled by the first Reset.
+
+Each of 1, 2, 3, 5, 7 and 9 gets a scenario on the real page in the merge, and the rule across both lines one of its own: a slow change, then Run, Pause and "Back to building", once with the change accepted and once with it refused.
 
 ## The merge with phone-play, deferred with the phone
 
