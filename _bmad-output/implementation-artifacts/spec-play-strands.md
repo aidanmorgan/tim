@@ -38,7 +38,7 @@ The binding rules are [Player Experience](../../docs/design/player-experience.md
 ## Decisions
 
 1. Nothing about sections is saved. A section is worked out from the connections by `RopeTopology`, the one place that knows it.
-2. **Laying over guides.** The legs stay on the page until the rope reaches a tie or is put away; then they go to the machine as one change. Until then the offers judge the machine with these legs added. Run, Undo and Remove put the strand away first, so they wait behind that change, and Undo takes these legs back. Load and another lesson drop them.
+2. **Laying over guides.** The legs stay on the page until the rope reaches a tie or is put away; then they go to the machine as one change. Until then the offers judge the machine with these legs added. Run, Undo, Remove and Save put the strand away first, so they wait behind that change, and Undo takes these legs back. Load and another lesson drop them.
 3. Every edit is one construction, minus some connections and plus others, judged by `ConnectionAdmission` and sent once through `SubmitUndoableConstruction`: laying on, moving an end, adding a part, taking one out, joining, removing. If it is refused, nothing has changed.
 4. Laying on from a knot without a break replaces the last step of Undo by one that holds all of it. A press elsewhere, another command or putting the tool away ends the row.
 5. A guide laid into a rope keeps the rope's two ends. A tie laid into it makes two sections.
@@ -69,7 +69,7 @@ Native, real page and real engine.
 - **S9** Two ropes between the same two levers, at different sockets: each is chosen, cut and removed by itself. Two crossing strands: a second click takes the other.
 - **S10** The same machine laid in another order gives the same routes. Save, load and Reset give it back.
 - **S11** "A helping weight" and "The long way round" are solved by their stored answers as before.
-- **S12** Undo pressed with two legs laid over pulleys and the strand still in hand leaves the machine as it was before the rope. Run pressed there starts with the open rope laid.
+- **S12** Undo pressed with two legs laid over pulleys and the strand still in hand leaves the machine as it was before the rope. Run pressed there starts with the open rope laid. Save pressed there holds the open rope.
 
 In Chrome on the live site, with mouse and keyboard only: S1, S2, S7 and S8, and both rope lessons.
 

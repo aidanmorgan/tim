@@ -25,7 +25,7 @@ This document says how a player connects parts, sees what is connected, changes 
 <a id="points"></a>
 ### 1. The tools at the top
 
-1. One button with a picture, a word and its key stands at the top of the page for each kind of strand: Rope `1`, Power `2`, Signal `3`, Belt `4`. A kind gets its button when it is delivered; there is no button without a function. The buttons and their order come from the table of kinds.
+1. One button with a picture, a word and its key stands at the top of the page for each kind of strand: Rope `1`, Power `2`, Signal `3`, Belt `4`. A kind gets its button when it is delivered; there is no button without a function. The buttons and their order come from the table of kinds. On a page too narrow for the whole row, first the title gives way, then the key numbers on the buttons; no button overlaps another or leaves the page.
 2. A puzzle that allows no connections shows no tools. A lesson shows a tool only when two sockets of that kind among its parts, on the bench and in its list, can fit together. A socket that a setting can switch on counts for this. The Free workshop shows all.
 3. A press on the button takes the tool, and a second press puts it away. Taking a tool lets go of the selected part and its panel. `Escape` goes one step back each time: the strand in hand, the chosen strand, the tool. Choosing a part from the list, Run and another lesson put it away too. During Run the tools are not shown.
 4. While a tool is taken, every point of its kind on every part shows at once, no part has to be chosen first. The strands of the kind stand out, and all other parts and strands fade. Parts cannot be dragged then.
@@ -38,10 +38,10 @@ This document says how a player connects parts, sees what is connected, changes 
 1. Click the point where the strand begins, giving or taking, then the next point. The strand is in hand as soon as the button goes down, so dragging does the same: let go on a point or a part, it counts as a press there; let go within 10 units of where it began, on the empty bench or on the part it started from, it stays in hand. The game puts the giving end first when it makes the connection.
 2. While a strand is in hand it runs to the pointer. Points that fit stay lit, the others fade. The strand snaps to a lit point within 24 units. In a large machine the points are judged one after the other: one that is not judged yet is neither lit nor faded, and can still be chosen.
 3. A press on a part takes its point where only one fits. With more than one, the part's points show with their names and nothing is chosen: the game never chooses between two. A press on a part with none says why (rule 6). This is the same with nothing in hand, where every point of the kind that is switched on counts. A strand in hand stays in hand until it is connected.
-4. The part that a strand started from takes it back only at a lit point, never by a press on its body. A second press on the starting point changes nothing.
+4. On the part a strand started from, only a point takes it, never the body. The point is judged like any other. A second press on the starting point changes nothing.
 5. A cord or a belt ends at its second point. The tool stays taken, so the next strand can begin at once.
 6. A press on empty bench puts the strand in hand away; without one it lets go of the chosen strand. The tool stays. The right mouse button and the wheel move the view at any time.
-7. Each finished strand is one step of Undo, and the status line says what Undo took back. Undo, Run and Remove first put the strand in hand away.
+7. Each finished strand is one step of Undo, and the status line says what Undo took back. Run, Undo, Remove and Save put the strand away first.
 
 <a id="ropes"></a>
 ### 3. A rope across several parts

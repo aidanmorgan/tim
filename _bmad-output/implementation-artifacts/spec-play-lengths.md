@@ -57,7 +57,9 @@ A cord that holds can be seen before Run and does the same each time; it uses th
 
 ## What goes
 
-- `MeasurementPersistsAcrossMovesAndMassEditsButReconnectMeasuresAgain` in `RopeTests` states the old rule for a move and is replaced by L4. The part about mass stays.
+- `MeasurementPersistsAcrossMovesAndMassEditsButReconnectMeasuresAgain` in `RopeTests` states the old rule for a move and for a mass. It is replaced by L4 and L12. Its checks that a reversed rope measures the same and that a save keeps the length stay.
+- `StaticFeasibleRoutesDisplayAndImmovableOverlengthRoutesRefuseAtomically` in `RopeTests`: its second half goes with the check. The first half, that a rope between two fixed ends is shown, stays, and L13 covers the short one.
+- These places state the old rules or name these tests, and change in c1: [CAT-058](../../docs/planning/elements/CAT-058-rope_anchor.md) lines 39, 54 and 55, [CAT-053](../../docs/planning/elements/CAT-053-pulley.md) lines 63 and 123, [EL-205](../../docs/planning/elements/EL-205-rope.md) line 50, [EL-067](../../docs/planning/elements/EL-067-steel-cable.md) line 88. CAT-058 (39) and CAT-053 (123) also claim that a rope without a moving part is refused; the code has no such refusal, so the claim goes. Row R16 of CAT-058 (line 82) keeps its record of the old engine and is no longer carried forward.
 - `MeasureRope`'s own distance, for the one function of the way; the names `RopeLength` and `has_rope_length`.
 
 ## Acceptance
