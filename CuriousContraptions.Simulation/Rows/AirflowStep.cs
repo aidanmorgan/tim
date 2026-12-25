@@ -10,7 +10,7 @@ internal readonly record struct CaptureBranchAllocation(int Source, int Payer, f
 
 /// <summary>The airflow L2S step's laws (Multi-Domain §4, Airflow source and rotary capture, one mechanism), each source in turn: its
 /// substep limit from what its payer holds, its branches' allocation by the receiver rule, the reservation of its allocations to
-/// receivers other than rotary captures on its payer, and each capture's row-source record. The geometry the step reads (the cone, the
+/// receivers other than rotary captures on its payer, and each capture's row-source record. The geometry the step reads (the jet, the
 /// line of sight, the branches' requests) is the delivered gather's; the shaft allowance a shaft-paid source's payer holds is
 /// <see cref="ShaftAllowances"/>'.</summary>
 internal static class AirflowStep

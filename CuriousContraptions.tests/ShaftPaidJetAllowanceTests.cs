@@ -127,7 +127,7 @@ public sealed class ShaftPaidJetAllowanceTests(ITestOutputHelper output)
             travel: RevoluteTravel.Continuous);
         scene.Prismatic(anchor, plate, new(plateAt - anchorAt, alongX), new(Vector3.Zero, alongX), -2f, 2f, 0f, 0f,
             ConnectedCollision.Disabled);
-        scene.ShapedShaftAirflow(nozzle, shaft, 2f, 10f, Vector3.UnitX, reach: 1f, terminalRadius: .25f, flowSpeed: 5f,
+        scene.ShapedShaftAirflow(nozzle, shaft, 2f, 10f, Vector3.UnitX, reach: 1f, outletRadius: .05f, terminalRadius: .25f, flowSpeed: 5f,
             maximumForce: 5f, maximumPower: 20f, scene.ColliderOf(rotor));
         scene.AirflowTarget(plate, new(new(-half.X, .05f, .05f), .25f), new(new(-half.X, .05f, -.05f), .25f),
             new(new(-half.X, -.05f, .05f), .25f), new(new(-half.X, -.05f, -.05f), .25f));
@@ -162,11 +162,11 @@ internal sealed partial class LawScene
     /// Revolute coordinate <paramref name="shaft"/> rated <paramref name="shaftTorque"/> N·m and <paramref name="shaftPower"/> W
     /// (Multi-Domain §4, Airflow source), pressure scale 1; <paramref name="exclusions"/> join the frame's own collider.</summary>
     public AirflowSourceId ShapedShaftAirflow(GpuBodyId frame, RevoluteConstraintId shaft, float shaftTorque, float shaftPower,
-        Vector3 axis, float reach, float terminalRadius, float flowSpeed, float maximumForce, float maximumPower,
+        Vector3 axis, float reach, float outletRadius, float terminalRadius, float flowSpeed, float maximumForce, float maximumPower,
         params GpuColliderId[] exclusions)
     {
         var id = new AirflowSourceId(_next++);
-        _airflowSources.Add(new(id, frame, frame, Vector3.Zero, axis, reach, terminalRadius, flowSpeed, maximumForce, maximumPower, 1f,
+        _airflowSources.Add(new(id, frame, frame, Vector3.Zero, axis, reach, outletRadius, terminalRadius, flowSpeed, maximumForce, maximumPower, 1f,
             [ColliderOf(frame), .. exclusions],
             new(ContinuousWorkInputKind.Coordinate, default, default, shaft, 1, true) { ShaftTorque = shaftTorque, ShaftPower = shaftPower }));
         return id;

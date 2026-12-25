@@ -730,7 +730,7 @@ public sealed class RotaryCaptureRowTests(ITestOutputHelper output)
 
     // An oblique source turns the rotor only through the capture row (Multi-Domain §4, Reaction; coordinator ruling of 11 December
     // 2026). A capture with two blade samples at (−0.12, ±0.42, 0) m (weight 0.5 each) on the story's rotor, under the story's source
-    // yawed 30° about y (flow axis (cos 30°, 0, −sin 30°)) through the +y sample, 2 m from it: its cone (radius 0.4 m there) misses the
+    // yawed 30° about y (flow axis (cos 30°, 0, −sin 30°)) through the +y sample, 2 m from it: its jet (radius 0.43 m there) misses the
     // −y sample, 0.84 m off its axis, so the blades are covered unequally. The one branch's aligned load is cos 30° × 0.2 N·s/m × 5 m/s
     // = 0.866 N = R₀, Ω = 2 × 0.866 = 1.732 rad/s, p = p_max (the branch still pushes there) and b = 0.5 × 0.866 ÷ 1.732 = 0.25 N·m·s:
     // the rotor reaches 1.732·(1 − e^(−1)) = 1.095 rad/s at 0.4 s. Were the blade impulse's moment about the hinge, 0.42 × sin 30° =

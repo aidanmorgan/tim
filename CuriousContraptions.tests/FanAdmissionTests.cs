@@ -313,10 +313,11 @@ public sealed class FanAdmissionTests
         Assert.NotEmpty(BundleValidator.Validate([new("invalid receiver", entry)]));
     }
 
-    public enum SourceDamage { Duplicate, MissingFrame, DuplicateExclusion, ForeignExclusion, MissingInput, UnknownConsumer, BadSense, ConflictingWriter }
+    public enum SourceDamage { Duplicate, NoOutlet, MissingFrame, DuplicateExclusion, ForeignExclusion, MissingInput, UnknownConsumer, BadSense, ConflictingWriter }
 
     [Theory]
     [InlineData(SourceDamage.Duplicate)]
+    [InlineData(SourceDamage.NoOutlet)]
     [InlineData(SourceDamage.MissingFrame)]
     [InlineData(SourceDamage.DuplicateExclusion)]
     [InlineData(SourceDamage.ForeignExclusion)]
@@ -330,6 +331,7 @@ public sealed class FanAdmissionTests
         var source = Assert.Single(entry.Mechanical!.AirflowSources);
         var changed = damage switch
         {
+            SourceDamage.NoOutlet => source with { OutletRadius = CuriousContraptions.Abstractions.Mechanical.MechanicalValue.Fixed(0) },
             SourceDamage.MissingFrame => source with { Frame = new(99) },
             SourceDamage.DuplicateExclusion => source with { InternalOccluders = [source.InternalOccluders[0], source.InternalOccluders[0]] },
             SourceDamage.ForeignExclusion => source with { InternalOccluders = [new(new(99), new(0))] },
