@@ -551,7 +551,7 @@ public partial class Workshop : Node3D
         {
             if (!mouse.Pressed) _dragging = _lifting = false;
             else if (CanEdit) Click(mouse.Position);
-            else if (_inRun && !_gpuPending) Select(Pick(mouse.Position));
+            else if (_inRun) Select(Pick(mouse.Position));
         }
     }
 
@@ -790,23 +790,21 @@ public partial class Workshop : Node3D
     }
     private async Task ToggleRunAsync()
     {
-        if (_gpuPending) return;
-        if (IsRuntimePhase(World.WorkshopPhase)) { await ResetRunAsync(); return; }
+        if (IsMachineShown) { await ResetRunAsync(); return; }
         if (!CanEdit) return;
         CancelTool();
         await WishAsync(new(WorkshopCommandKind.Run));
     }
     private async Task SendRunAsync()
     {
-        _gpuPending = true; _state.Text = "STARTING"; RefreshPalette(); RefreshLayers();
+        _gpuPending = _inRun = true; _state.Text = "STARTING"; RefreshPalette(); RefreshLayers();
+        WorkshopIcons.Apply(_run, "■  Back to building");
         try
         {
             var result = await World.RunWorkshop();
             if (_workshopUiRemoved) return;
+            if (result.Result.Outcome != WorkshopCommandOutcome.Applied) { _runWishes.Close(); _refusal = $"Run rejected: {result.Result.Reason}"; return; }
             if (!result.Applicable) return;
-            if (result.Result.Outcome != WorkshopCommandOutcome.Applied) { _refusal = $"Run rejected: {result.Result.Reason}"; return; }
-            _inRun = true;
-            WorkshopIcons.Apply(_run, "■  Back to building");
             _state.Text = "MACHINE RUNNING";
             _precision.Editable = false; _friction.Disabled = true;
             _status.Text = "Reset restores the starting arrangement.";
@@ -852,8 +850,9 @@ public partial class Workshop : Node3D
         {
             var result = await World.ResetWorkshop();
             if (_workshopUiRemoved) return;
-            if (!result.Applicable) return;
             if (result.Result.Outcome != WorkshopCommandOutcome.Applied) { _refusal = $"Reset rejected: {result.Result.Reason}"; return; }
+            _runWishes.Close();
+            if (!result.Applicable) return;
             ResetUiAnimations(); _inRun = false; SetBuildUi();
         }
         catch (Exception error) { var failure = WorkshopUiFailure.Report(error, Diagnostics); if (!_workshopUiRemoved) _status.Text = failure; }
@@ -997,7 +996,7 @@ public partial class Workshop : Node3D
         if (_workshopUiRemoved) return;
         _gpuPending = false;
         if (World.WorkshopPhase == WorkshopSimulationPhase.Faulted) ReconcileCommittedUi();
-        RefreshPalette(); RefreshLayers();
+        RefreshRecoveryControls(); RefreshPalette(); RefreshLayers();
     }
 
     private async void LoadSave()

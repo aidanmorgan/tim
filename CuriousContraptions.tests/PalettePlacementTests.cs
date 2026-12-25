@@ -1194,23 +1194,18 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
         scene._PhysicsProcess(0);
         return scene.World.Construction;
     }
+    /// <summary>Presses the button that leads to the phase, as the player does.</summary>
     private static void Phase(Workshop scene, WorkshopSimulationPhase phase)
     {
-        var command = phase switch
+        switch (phase)
         {
-            WorkshopSimulationPhase.Running => WorkshopCommandKind.Run,
-            WorkshopSimulationPhase.Paused => WorkshopCommandKind.Pause,
-            WorkshopSimulationPhase.Building => WorkshopCommandKind.Reset,
-            _ => throw new ArgumentOutOfRangeException(nameof(phase))
-        };
-        var operation = command switch
-        {
-            WorkshopCommandKind.Run => scene.World.RunWorkshop(),
-            WorkshopCommandKind.Reset => scene.World.ResetWorkshop(),
-            _ => scene.World.PlaybackWorkshop(command)
-        };
-        operation.GetAwaiter().GetResult();
+            case WorkshopSimulationPhase.Running: RunButton(scene).EmitSignal(Button.SignalName.Pressed); break;
+            case WorkshopSimulationPhase.Paused: Action(scene, "Pause"); break;
+            case WorkshopSimulationPhase.Building: Action(scene, "↶ Reset"); break;
+            default: throw new ArgumentOutOfRangeException(nameof(phase));
+        }
         scene._PhysicsProcess(0);
+        Assert.Equal(phase, scene.World.WorkshopPhase);
     }
 
 
@@ -4706,17 +4701,15 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
     [InlineData(WorkshopCommandKind.Run)]
     [InlineData(WorkshopCommandKind.Pause)]
     [InlineData(WorkshopCommandKind.Resume)]
-    public async Task CanonicalExhaustedAuthorityReceiptDisablesRecovery(WorkshopCommandKind kind)
+    public void CanonicalExhaustedAuthorityReceiptDisablesRecovery(WorkshopCommandKind kind)
     {
         var (scene, client) = BenchScene(new("wall"), PlacementAnswer.Applied);
         try
         {
             Assert.Empty(ClickBench(scene));
             Action(scene, "Menu");
-            if (kind is WorkshopCommandKind.Pause or WorkshopCommandKind.Resume)
-                Assert.Equal(WorkshopCommandOutcome.Applied, (await scene.World.RunWorkshop()).Result.Outcome);
-            if (kind == WorkshopCommandKind.Resume)
-                Assert.Equal(WorkshopCommandOutcome.Applied, (await scene.World.PlaybackWorkshop(WorkshopCommandKind.Pause)).Result.Outcome);
+            if (kind is WorkshopCommandKind.Pause or WorkshopCommandKind.Resume) Phase(scene, WorkshopSimulationPhase.Running);
+            if (kind == WorkshopCommandKind.Resume) Phase(scene, WorkshopSimulationPhase.Paused);
             var previous = scene.World.Construction;
             var requests = client.Commands.Count;
             Assert.Equal(WorkshopCommandResultRules.AuthorityCommandPhase(kind), scene.World.WorkshopPhase);

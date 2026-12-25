@@ -16,18 +16,26 @@ public partial class Workshop
     /// <summary>The words of the last refusal in the line, which stand until the line is empty.</summary>
     private string? _refusal;
 
-    private bool MachineTakesCommands => World.WorkshopPhase is WorkshopSimulationPhase.Running or WorkshopSimulationPhase.Paused;
-    /// <summary>Whether there is a machine to ask something of: it runs or is paused, or it was asked to run and is not drawn yet.</summary>
-    private bool HasMachine => MachineTakesCommands || World.WorkshopPhase == WorkshopSimulationPhase.Starting;
+    /// <summary>Whether the player can ask something of the machine: from the press on Run until Reset is asked, or until the Run has ended
+    /// or the simulation has stopped. Neither a missing answer nor what is drawn so far matters.</summary>
+    private bool MachineTakesCommands => _runWishes.IsOpen && !_runWishes.Has(WorkshopCommandKind.Reset) &&
+        World.WorkshopPhase is not (WorkshopSimulationPhase.Completed or WorkshopSimulationPhase.Faulted);
+    /// <summary>Whether Space and the Run button are the way back to building: with a machine, and after a stopped simulation.</summary>
+    private bool IsMachineShown => _runWishes.IsOpen || World.WorkshopPhase == WorkshopSimulationPhase.Faulted;
+    /// <summary>Whether Reset can be asked: always with a machine, and in Build unless an edit or a save is on its way.</summary>
+    private bool TakesReset => CanResetAuthority && (_runWishes.IsOpen || !_gpuPending);
     private PartPanelForm PanelForm => CanEdit ? PartPanelForm.Building : MachineTakesCommands ? PartPanelForm.Machine : PartPanelForm.Neither;
 
-    /// <summary>Puts the player's wish at the end of the line, shows at once that it is wanted, and sends it when its turn comes. Only Run
-    /// and Reset can be asked without a machine, and nothing while an edit, a save or a Reset is on its way.</summary>
+    /// <summary>Puts the player's wish at the end of the line, shows at once that it is wanted, and sends it when its turn comes.</summary>
     private async Task WishAsync(RunWish wish)
     {
-        if (!CanResetAuthority || (_gpuPending && World.WorkshopPhase != WorkshopSimulationPhase.Starting)) return;
-        if (!HasMachine && wish.Kind is not (WorkshopCommandKind.Run or WorkshopCommandKind.Reset)) return;
-        if (!_runWishes.Add(wish)) return;
+        var taken = wish.Kind switch
+        {
+            WorkshopCommandKind.Run => CanEdit,
+            WorkshopCommandKind.Reset => TakesReset,
+            _ => MachineTakesCommands
+        };
+        if (!taken || !_runWishes.Add(wish)) return;
         if (wish.Kind == WorkshopCommandKind.Reset) { _state.Text = "RESETTING"; Select(null); }
         if (_runWishes.Sending is not null) TellWish(wish.Kind);
         ShowMachineControls();
@@ -99,10 +107,10 @@ public partial class Workshop
     private void ShowMachineControls()
     {
         RefreshRecoveryControls();
-        _reset.Wanted = _runWishes.Has(WorkshopCommandKind.Reset);
-        _run.Wanted = _reset.Wanted || _runWishes.Has(WorkshopCommandKind.Run);
+        // From the press on Run this button is the way back, so it looks pressed for Reset only.
+        _run.Wanted = _reset.Wanted = _runWishes.Has(WorkshopCommandKind.Reset);
         foreach (var (kind, button) in _playbackControls) button.Wanted = _runWishes.Has(kind);
-        if (!_gpuPending && PanelForm != _drawnPanelForm) RefreshConnectionChoices();
+        if ((_runWishes.IsOpen || !_gpuPending) && PanelForm != _drawnPanelForm) RefreshConnectionChoices();
         RefreshCuts();
         RefreshRunControlObservation();
         KeepRefusalReadable();

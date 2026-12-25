@@ -20,7 +20,7 @@ public partial class Workshop
     {
         if (part.Definition.Parameters.Count == 0) return;
         // While the machine runs, a part offers only what its package declares run-editable.
-        if (World.WorkshopPhase is WorkshopSimulationPhase.Running or WorkshopSimulationPhase.Paused &&
+        if (MachineTakesCommands &&
             DeclaredPhysics.RunControls(_bundle, instance.PartId) is { Count: > 0 } runControls)
         { AddRunControls(part, instance, runControls); return; }
         var configure = SignalButton("Configure", () =>

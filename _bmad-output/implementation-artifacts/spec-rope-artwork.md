@@ -132,8 +132,12 @@ changed control and a Cut.
 - The words of any other refusal stand until the line is empty; they are not written over by the presses behind it.
 - A newer value replaces the value of the same control only when that is the last in the line.
 - Reset empties the line and goes next; nothing is taken after it. A stopped machine can still be reset.
-- Pause, Resume, Step, a Cut and a changed control are taken only when a machine runs or is paused, or its Run is on its way. Otherwise
-  Pause, Resume and Step are off.
+- The line is open from the player's press on Run until a Reset is done or that Run was refused (`RunWishes.IsOpen`). While it is open every
+  press is taken, whatever is drawn or unanswered, and Space and the Run button are a Reset; the Run button reads "Back to building" from
+  the press on. Pause, Resume, Step, a Cut and a changed control are off when the line is closed, once Reset is asked, and after the Run has
+  ended or the simulation has stopped, when only Reset is left. A part can be chosen from the press on Run too.
+- In Build, Run and Reset are off while an edit or a save is on its way, because they are not taken then. An overdue edit keeps Reset on,
+  to cancel it.
 - How the buttons look follows from the line and the machine alone (`ShowMachineControls`), on every change of either and on every frame.
   A waiting button looks pressed; a waiting control of the selected part says "queued". There, too, the panel of the selected part is
   drawn anew when it changes between building and the machine.
@@ -156,17 +160,26 @@ the next frame, so a Pause pressed at once was dropped and the machine ran on:
 
 | Fault in `745595b7` | Test (`RunCommandOrderTests`), failing there |
 |---|---|
-| A waiting Pause was lost when the machine had moved on before the answer was read | `WaitingPressesEndAsTheSamePressesOneByOne`, the two settings with ticks before the answer |
-| Pause pressed after the answer to Run but before the next frame was not taken | `PausePressedBeforeTheStartedMachineIsDrawnIsDone` |
+| A waiting Pause was lost when the machine had moved on before the answer was read | `WaitingPressesEndAsTheSamePressesOneByOne`, the settings with ticks before the answer |
+| Pause pressed after the answer to Run but before the next frame was not taken | the same test at `Moment.Answered` |
 | The words of a refused Cut were written over at once by the next press | `ARefusalStaysReadableUntilTheNextPress` |
 
 The worker allows this: a refused Pause, Resume or Step changes neither phase nor revision and costs no tick. A refused Pause on a running
 machine starts its tick loop again.
 
-`RunCommandOrderTests` runs the page over the browser client with answers held back. `AnOverdueCutIsFinishedAndTheResetFollows` passed on
-`da930665` already; it fixes the order Cut, Cancel, Reset. `ResumeTakesBackAWaitingPause` went with the rule that it tested.
+Review of the third form, `cd087fbe`, found the same fault once more: a press was still judged by the drawn phase and by whether an answer
+was missing.
 
-**Checks on the source of this commit:** five builds without warnings, maintainability 0 violations, diff check clean. 54 classes: 2,837
+| Fault in `cd087fbe` | Test (`RunCommandOrderTests`), failing there |
+|---|---|
+| Pause, Resume and Step were lost while Run was drawn but not answered | `WaitingPressesEndAsTheSamePressesOneByOne`: all 39 orders at each of four moments of Run and of Resume |
+| Reset, Space and the Run button were lost there, also behind an overdue Run | `TheWayBackIsTakenAtEveryMoment`, `AnOverdueCommandIsFinishedAndTheResetFollows` |
+| A part could not be chosen, cut or set before Run was answered and drawn | `APartCanBeChangedAtEveryMomentOfRun` |
+
+`RunCommandOrderTests` runs the page over the browser client with answers held back.
+`AnOverdueCommandIsFinishedAndTheResetFollows` with a Cut passed on `da930665` already; it fixes the order Cut, Cancel, Reset. `ResumeTakesBackAWaitingPause` went with the rule that it tested.
+
+**Checks on the source of this commit:** five builds without warnings, maintainability 0 violations, diff check clean. 54 classes: 2,860
 passed; the four small test projects: 917 passed; 0 failed, 0 skipped. Chrome follows on the merge with main.
 
 ## Open

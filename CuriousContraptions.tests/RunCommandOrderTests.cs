@@ -20,6 +20,13 @@ public sealed class RunCommandOrderTests(NativeSceneFixture godot)
 
     public enum Press { Space, Reset, Pause, Resume, Step, Cut, Speed }
 
+    /// <summary>When a press falls while the one before it waits for its answer: at once; after the machine has moved on, but before that is
+    /// drawn; after it is drawn; or after the answer, before anything is drawn.</summary>
+    public enum Moment { AtOnce, NotDrawn, Drawn, Answered }
+
+    /// <summary>The ticks by which the machine moves on before the answer to Run or Resume is read.</summary>
+    private const int MovedOn = 2;
+
     /// <summary>Defect excluded: the second press meets "A Workshop command is pending", so the player reads a fault, or nothing, and the
     /// machine does not do what was asked.</summary>
     [Theory]
@@ -90,7 +97,8 @@ public sealed class RunCommandOrderTests(NativeSceneFixture godot)
         bench.Cut(0);
         bench.Do(Press.Pause);
         bench.Do(Press.Reset);
-        bench.Do(Press.Pause);
+        Assert.True(bench.IsOff("Pause"), "Pause can be pressed though nothing follows Reset");
+        bench.PressEvenIfOff("Pause");
         Assert.Equal((false, true), (bench.LooksPressed("Pause"), bench.LooksPressed("↶ Reset")));
 
         bench.Transport.ReleaseAcknowledgement();
@@ -99,17 +107,22 @@ public sealed class RunCommandOrderTests(NativeSceneFixture godot)
     });
 
     /// <summary>Defect excluded: presses that wait for an answer leave the machine in another state than the same presses made one after
-    /// the other, so a paused machine runs on or a Step is lost. In the last two settings the machine has already moved on when the answer
-    /// arrives and nothing has been drawn since, so a page that judges by what it last drew drops a Pause.</summary>
+    /// the other, so a paused machine runs on or a Step is lost. After Run and Resume the machine moves on by itself, and a page that judges
+    /// a press by what it last drew, or by whether an answer is still missing, drops it at one of the moments.</summary>
     [Theory]
-    [InlineData(WorkshopSimulationPhase.Running, Press.Cut, 0)]
-    [InlineData(WorkshopSimulationPhase.Paused, Press.Cut, 0)]
-    [InlineData(WorkshopSimulationPhase.Running, Press.Pause, 0)]
-    [InlineData(WorkshopSimulationPhase.Paused, Press.Resume, 0)]
-    [InlineData(WorkshopSimulationPhase.Paused, Press.Step, 0)]
-    [InlineData(WorkshopSimulationPhase.Building, Press.Space, 2)]
-    [InlineData(WorkshopSimulationPhase.Paused, Press.Resume, 2)]
-    public Task WaitingPressesEndAsTheSamePressesOneByOne(WorkshopSimulationPhase start, Press first, int ticksBeforeTheAnswer) => Play(async bench =>
+    [InlineData(WorkshopSimulationPhase.Running, Press.Cut, Moment.AtOnce)]
+    [InlineData(WorkshopSimulationPhase.Paused, Press.Cut, Moment.AtOnce)]
+    [InlineData(WorkshopSimulationPhase.Running, Press.Pause, Moment.AtOnce)]
+    [InlineData(WorkshopSimulationPhase.Paused, Press.Resume, Moment.AtOnce)]
+    [InlineData(WorkshopSimulationPhase.Paused, Press.Step, Moment.AtOnce)]
+    [InlineData(WorkshopSimulationPhase.Building, Press.Space, Moment.AtOnce)]
+    [InlineData(WorkshopSimulationPhase.Building, Press.Space, Moment.NotDrawn)]
+    [InlineData(WorkshopSimulationPhase.Building, Press.Space, Moment.Drawn)]
+    [InlineData(WorkshopSimulationPhase.Building, Press.Space, Moment.Answered)]
+    [InlineData(WorkshopSimulationPhase.Paused, Press.Resume, Moment.NotDrawn)]
+    [InlineData(WorkshopSimulationPhase.Paused, Press.Resume, Moment.Drawn)]
+    [InlineData(WorkshopSimulationPhase.Paused, Press.Resume, Moment.Answered)]
+    public Task WaitingPressesEndAsTheSamePressesOneByOne(WorkshopSimulationPhase start, Press first, Moment moment) => Play(async bench =>
     {
         Press[] keys = [Press.Pause, Press.Resume, Press.Step];
         Press[][] orders = [.. keys.Select(a => new[] { a }), .. from a in keys from b in keys select new[] { a, b },
@@ -122,17 +135,16 @@ public sealed class RunCommandOrderTests(NativeSceneFixture godot)
                 await bench.Start(start == WorkshopSimulationPhase.Paused);
                 bench.Select(Lever);
             }
-            var (paused, steps) = (start == WorkshopSimulationPhase.Paused, (ulong)ticksBeforeTheAnswer);
+            var (paused, steps) = (start == WorkshopSimulationPhase.Paused, moment == Moment.AtOnce ? 0ul : MovedOn);
             foreach (var press in order.Prepend(first))
                 if (press == Press.Pause) paused = true;
                 else if (press == Press.Resume) paused = false;
                 else if (press == Press.Step && paused) steps++;
             var tick = bench.Scene.World.WorkshopRead.Tick.Value;
-            bench.Transport.HoldNextAcknowledgement = true;
-            foreach (var press in order.Prepend(first)) bench.Do(press);
-            if (ticksBeforeTheAnswer != 0) await bench.Transport.Advance(ticksBeforeTheAnswer);
+            await bench.HoldAnswerTo(first, moment);
+            foreach (var press in order) bench.Do(press);
 
-            bench.Transport.ReleaseAcknowledgement();
+            if (moment != Moment.Answered) bench.Transport.ReleaseAcknowledgement();
             await bench.Until(() => !bench.AnyLooksPressed);
             var ended = (bench.Scene.World.WorkshopPhase == WorkshopSimulationPhase.Paused, bench.Scene.World.WorkshopRead.Tick.Value - tick);
             if (ended != (paused, steps)) wrong.Add($"{string.Join(", ", order)}: (paused, steps) is {ended}, not {(paused, steps)}");
@@ -142,19 +154,78 @@ public sealed class RunCommandOrderTests(NativeSceneFixture godot)
         Assert.Empty(wrong);
     });
 
-    /// <summary>Defect excluded: Pause pressed after the machine has started, but before anything is drawn again, is lost.</summary>
-    [Fact]
-    public Task PausePressedBeforeTheStartedMachineIsDrawnIsDone() => Play(async bench =>
+    /// <summary>Defect excluded: Reset or "Back to building" is lost while Run or Resume has no answer or is not drawn, and the machine
+    /// runs on.</summary>
+    [Theory]
+    [InlineData(Press.Space, Moment.AtOnce)]
+    [InlineData(Press.Space, Moment.NotDrawn)]
+    [InlineData(Press.Space, Moment.Drawn)]
+    [InlineData(Press.Space, Moment.Answered)]
+    [InlineData(Press.Resume, Moment.AtOnce)]
+    [InlineData(Press.Resume, Moment.NotDrawn)]
+    [InlineData(Press.Resume, Moment.Drawn)]
+    [InlineData(Press.Resume, Moment.Answered)]
+    public Task TheWayBackIsTakenAtEveryMoment(Press first, Moment moment) => Play(async bench =>
     {
+        foreach (var back in new[] { Press.Reset, Press.Space })
+        {
+            if (first == Press.Resume) await bench.Start(paused: true);
+            await bench.HoldAnswerTo(first, moment);
+            var sent = bench.Transport.SentKinds.Count;
+            bench.Do(back);
+            if (moment != Moment.Answered)
+            {
+                Assert.True(bench.LooksPressed("↶ Reset"), "the button does not show that it is wanted");
+                bench.Transport.ReleaseAcknowledgement();
+            }
+            await bench.Until(() => bench.Scene.World.WorkshopPhase == WorkshopSimulationPhase.Building && !bench.AnyLooksPressed);
+            Assert.Equal([WorkshopCommandKind.Reset], bench.Transport.SentKinds.Skip(sent));
+        }
+    });
+
+    /// <summary>Defect excluded: a part cannot be chosen, or its Cut or speed is lost, while the Run that the player asked for has no answer
+    /// or is not drawn.</summary>
+    [Theory]
+    [InlineData(Press.Cut, Moment.AtOnce)]
+    [InlineData(Press.Cut, Moment.NotDrawn)]
+    [InlineData(Press.Cut, Moment.Drawn)]
+    [InlineData(Press.Cut, Moment.Answered)]
+    [InlineData(Press.Speed, Moment.AtOnce)]
+    [InlineData(Press.Speed, Moment.NotDrawn)]
+    [InlineData(Press.Speed, Moment.Drawn)]
+    [InlineData(Press.Speed, Moment.Answered)]
+    public Task APartCanBeChangedAtEveryMomentOfRun(Press change, Moment moment) => Play(async bench =>
+    {
+        await bench.HoldAnswerTo(Press.Space, moment);
+        bench.Select(change == Press.Cut ? Lever : Motor);
+        bench.Do(change);
+        if (change == Press.Cut) Assert.Equal(["Cut queued", "Cut rope"], bench.CutWords);
+        else Assert.Equal("speed: 6 rad/s (queued)", bench.Speed);
+
+        if (moment != Moment.Answered) bench.Transport.ReleaseAcknowledgement();
+        bench.Do(Press.Pause);
+        await bench.Until(() => bench.Scene.World.WorkshopPhase == WorkshopSimulationPhase.Paused && !bench.AnyLooksPressed);
+        bench.Do(Press.Step);
+        await bench.Until(() => change == Press.Cut ? bench.CutWords.SequenceEqual(["Rope cut", "Cut rope"]) : bench.Speed == "speed: 7 rad/s");
+    });
+
+    /// <summary>Defect excluded: a refused Run leaves the page as if a machine ran, so that nothing can be built and no Run asked again.</summary>
+    [Fact]
+    public Task ARefusedRunLeavesTheBenchUsable() => Play(async bench =>
+    {
+        var wall = new PartId("wall");
+        bench.Transport.RewriteNextDispatch = command => command with { Revision = new(command.Revision.Value + 1) };
         bench.Transport.HoldNextAcknowledgement = true;
         bench.Do(Press.Space);
-        await bench.Transport.Advance(2);
-        bench.Transport.ReleaseAcknowledgement();
-        var run = WorkshopUiControlBoundary.NodeName(WorkshopUiControl.Run);
-        await bench.Until(() => !bench.LooksPressed(run), drawn: false);
-
         bench.Do(Press.Pause);
-        await bench.Until(() => bench.Scene.World.WorkshopPhase == WorkshopSimulationPhase.Paused);
+        bench.Transport.ReleaseAcknowledgement();
+        await bench.Until(() => bench.IsOff("Pause") && !bench.AnyLooksPressed);
+        Assert.StartsWith("Run rejected", bench.Status, StringComparison.Ordinal);
+        Assert.Equal(WorkshopSimulationPhase.Building, bench.Scene.World.WorkshopPhase);
+
+        await bench.Scene.PlaceAsync(wall, new(new(-5, 6, 0), Quaternion.Identity, null, PlacementRefusal.None));
+        Assert.Single(bench.Scene.World.Parts, part => part.PartId == wall);
+        await bench.Start();
     });
 
     /// <summary>Defect excluded: the words of a refused Cut are gone before the player can read them, because the next press in the line
@@ -219,7 +290,7 @@ public sealed class RunCommandOrderTests(NativeSceneFixture godot)
         bench.Do(Press.Pause);
         bench.Do(Press.Reset);
         bench.Select(Lever);
-        Assert.Equal(2, bench.CutWords.Length);
+        Assert.Empty(bench.CutWords);
 
         bench.Transport.ReleaseAcknowledgement();
         await bench.Until(() => bench.Scene.World.WorkshopPhase == WorkshopSimulationPhase.Building && !bench.AnyLooksPressed);
@@ -343,27 +414,32 @@ public sealed class RunCommandOrderTests(NativeSceneFixture godot)
         Assert.False(bench.IsOff(Label(playback)), "the button takes no press though the machine runs");
     });
 
-    /// <summary>Defect excluded: Reset behind an overdue Cut is lost, or overtakes the Cut, when the worker answers the Cancel that the cut
-    /// was already done.</summary>
-    [Fact]
-    public Task AnOverdueCutIsFinishedAndTheResetFollows() => Play(async bench =>
+    /// <summary>Defect excluded: Reset behind an overdue Cut or Run is lost, or overtakes it, when the worker answers the Cancel that the
+    /// command was already done.</summary>
+    [Theory]
+    [InlineData(Press.Cut, Moment.AtOnce, WorkshopCommandKind.CutRope)]
+    [InlineData(Press.Space, Moment.NotDrawn, WorkshopCommandKind.Run)]
+    [InlineData(Press.Space, Moment.Drawn, WorkshopCommandKind.Run)]
+    public Task AnOverdueCommandIsFinishedAndTheResetFollows(Press first, Moment moment, WorkshopCommandKind command) => Play(async bench =>
     {
-        await bench.Start();
-        bench.Select(Lever);
+        if (first == Press.Cut)
+        {
+            await bench.Start();
+            bench.Select(Lever);
+        }
         var sent = bench.Transport.SentKinds.Count;
-        bench.Transport.HoldNextAcknowledgement = true;
-        bench.Cut(0);
+        await bench.HoldAnswerTo(first, moment);
         bench.Transport.AnswerOverdue = true;
         bench.Frame();
         bench.Do(Press.Reset);
         Assert.True(bench.LooksPressed("↶ Reset"), "the button does not show that it is wanted");
         await bench.Until(() => bench.Transport.SentKinds.Count == sent + 2);
-        Assert.Equal([WorkshopCommandKind.CutRope, WorkshopCommandKind.Cancel], bench.Transport.SentKinds.Skip(sent));
+        Assert.Equal([command, WorkshopCommandKind.Cancel], bench.Transport.SentKinds.Skip(sent));
 
         bench.Transport.AnswerOverdue = false;
         bench.Transport.ReleaseAcknowledgement();
         await bench.Until(() => bench.Scene.World.WorkshopPhase == WorkshopSimulationPhase.Building && !bench.LooksPressed("↶ Reset"));
-        Assert.Equal([WorkshopCommandKind.CutRope, WorkshopCommandKind.Cancel, WorkshopCommandKind.Reset], bench.Transport.SentKinds.Skip(sent));
+        Assert.Equal([command, WorkshopCommandKind.Cancel, WorkshopCommandKind.Reset], bench.Transport.SentKinds.Skip(sent));
         bench.Do(Press.Space);
         await bench.Until(() => bench.Scene.World.WorkshopPhase == WorkshopSimulationPhase.Running);
     });
@@ -420,6 +496,20 @@ public sealed class RunCommandOrderTests(NativeSceneFixture godot)
             await transport.Advance(2);
             if (paused) Do(Press.Pause);
             await Until(() => scene.World.WorkshopPhase == (paused ? WorkshopSimulationPhase.Paused : WorkshopSimulationPhase.Running));
+        }
+
+        /// <summary>Presses <paramref name="first"/>, holds its answer back, and goes on to <paramref name="moment"/>.</summary>
+        public async Task HoldAnswerTo(Press first, Moment moment)
+        {
+            transport.HoldNextAcknowledgement = true;
+            Do(first);
+            if (moment == Moment.AtOnce) return;
+            await transport.Advance(MovedOn);
+            if (moment == Moment.Drawn) Frame();
+            if (moment != Moment.Answered) return;
+            var answers = transport.CompletedAcknowledgements.Count;
+            transport.ReleaseAcknowledgement();
+            await Until(() => transport.CompletedAcknowledgements.Count > answers, drawn: false);
         }
 
         public void Do(Press press)

@@ -125,8 +125,7 @@ public partial class Workshop
     }
     internal async Task ChangeConnectionAsync(WorkshopConnection link, bool add)
     {
-        if (!add && ConnectionViewOf(link.Domain).RopeSpan &&
-            World.WorkshopPhase is WorkshopSimulationPhase.Running or WorkshopSimulationPhase.Paused)
+        if (!add && ConnectionViewOf(link.Domain).RopeSpan && MachineTakesCommands)
         {
             await WishAsync(new(WorkshopCommandKind.CutRope, Rope: World.RopeOf(link).Span));
             return;

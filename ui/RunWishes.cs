@@ -21,6 +21,9 @@ internal sealed class RunWishes
     private IEnumerable<RunWish> Unanswered => Sending is { } sending ? _waiting.Prepend(sending) : _waiting;
 
     public bool IsEmpty => Sending is null && _waiting.Count == 0;
+    /// <summary>Whether a machine belongs to the line: from the player's press on Run until a Reset is done or that Run was refused.</summary>
+    public bool IsOpen { get; private set; }
+    public void Close() => IsOpen = false;
     public bool Has(WorkshopCommandKind kind) => Unanswered.Any(wish => wish.Kind == kind);
     public bool HasCut(RopeSpanId rope) => Unanswered.Any(wish => wish.Rope == rope);
 
@@ -36,6 +39,7 @@ internal sealed class RunWishes
         else if (wish.Control is { } control && _waiting.Count != 0 && _waiting[^1].Control?.Control == control.Control)
             _waiting.RemoveAt(_waiting.Count - 1);
         _waiting.Add(wish);
+        if (wish.Kind == WorkshopCommandKind.Run) IsOpen = true;
         return true;
     }
 

@@ -32,9 +32,10 @@ public partial class Workshop
 
     private void RefreshRecoveryControls()
     {
-        var stopped = !CanResetAuthority;
-        _run.Disabled = _reset.Disabled = stopped;
-        foreach (var (_, button) in _playbackControls) button.Disabled = stopped || !HasMachine;
+        // An overdue edit keeps Reset on, which then asks the worker to cancel it.
+        _reset.Disabled = !TakesReset && !(CanResetAuthority && World.TransportState == WorkshopTransportState.TimedOut);
+        _run.Disabled = !CanEdit && !(IsMachineShown && TakesReset);
+        foreach (var (_, button) in _playbackControls) button.Disabled = !MachineTakesCommands;
     }
     private async void Playback(WorkshopCommandKind kind)
     {
@@ -115,7 +116,7 @@ public partial class Workshop
             }
             return false;
         }
-        finally { if (!_workshopUiRemoved) { _gpuPending = false; RefreshPalette(); RefreshLayers(); RefreshConnectionChoices(); RefreshConnectionArtwork(World.WorkshopRead.Presentation.Ropes); } }
+        finally { if (!_workshopUiRemoved) { _gpuPending = false; RefreshRecoveryControls(); RefreshPalette(); RefreshLayers(); RefreshConnectionChoices(); RefreshConnectionArtwork(World.WorkshopRead.Presentation.Ropes); } }
     }
 
     private async Task<bool> SubmitUndoableConstruction(WorkshopConstruction previous, WorkshopConstruction proposed)
