@@ -353,6 +353,48 @@ public sealed class RunCommandOrderTests(NativeSceneFixture godot)
         Assert.True(bench.IsOff("Pause"), "Pause can be pressed though the Run has ended");
     });
 
+    /// <summary>The way back is pressed just before the Run ends by itself, and pressed again while the worker refuses it and while it is sent
+    /// once more. Defect excluded: the press is lost with the Run that it named; or the presses after it bring a Reset of their own, or get
+    /// between the two, so that the bench is taken away again or never comes.</summary>
+    [Theory]
+    [InlineData(Press.Reset)]
+    [InlineData(Press.Space)]
+    public Task AResetThatMeetsTheEndOfTheRunIsOneResetForThePlayer(Press back) => Play(async bench =>
+    {
+        var wall = new PartId("wall");
+        var built = bench.Scene.World.Construction;
+        await bench.Scene.World.ReplaceConstruction(built with { Settings = built.Settings with { RunLength = new(.1f) } });
+        await bench.Start();
+        await bench.Transport.Advance((int)(bench.Scene.World.Construction.Settings.RunTickLimit - bench.Transport.Committed.Tick.Value));
+        var sent = bench.Transport.SentKinds.Count;
+        bench.Transport.HoldNextDispatch = bench.Transport.HoldNextAcknowledgement = true;
+        bench.Do(back);
+        await bench.Transport.CompleteRun();
+        bench.Transport.ReleaseDispatch();
+        PressAgain();
+
+        bench.Transport.HoldNextAcknowledgement = true;
+        bench.Transport.ReleaseAcknowledgement();
+        await bench.Until(() => bench.Transport.SentKinds.Count == sent + 2);
+        PressAgain();
+        bench.Transport.ReleaseAcknowledgement();
+        await bench.Until(() => bench.Scene.World.WorkshopPhase == WorkshopSimulationPhase.Building && !bench.AnyLooksPressed);
+        Assert.Equal([WorkshopCommandKind.Reset, WorkshopCommandKind.Reset], bench.Transport.SentKinds.Skip(sent));
+        Assert.DoesNotContain("rejected", bench.Status, StringComparison.Ordinal);
+        await bench.Scene.PlaceAsync(wall, new(new(-5, 6, 0), Quaternion.Identity, null, PlacementRefusal.None));
+        Assert.Single(bench.Scene.World.Parts, part => part.PartId == wall);
+        await bench.Start();
+
+        void PressAgain()
+        {
+            bench.Frame();
+            Assert.True(bench.LooksPressed("↶ Reset"), "the button does not show that it is wanted");
+            bench.Do(Press.Reset);
+            bench.Do(Press.Space);
+            bench.PressEvenIfOff("Pause");
+        }
+    });
+
     /// <summary>Defect excluded: a Cut or a speed that is pressed before Pause is answered is dropped without a word.</summary>
     [Theory]
     [InlineData(Press.Cut)]

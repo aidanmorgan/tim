@@ -182,6 +182,11 @@ Review of the fourth form, `822a8288`, found one fault: after a refused Run the 
 at that moment was lost without a word. Closing the line now empties it (`RunWishes.Close`). `ARefusedRunLeavesTheBenchUsable` failed there
 with Pause, Step, a changed speed, a Cut and a Reset waiting.
 
+In Chrome a Reset pressed just as the Run ended by itself was lost: it names the Run that the player sees, and the worker refuses it as stale
+when that Run is over. `MachineWorld.ResetWorkshop` now sends it once more (repair of the ENGINE-ONE-TICK lane, `8295b37d`). For the line it is
+one wish: nothing is taken between the two, and the line closes once, after the last answer. Tests:
+`AResetThatMeetsTheRunsOwnEndStillReturnsToTheBench` (`RunLengthTests`) and, on the page, `AResetThatMeetsTheEndOfTheRunIsOneResetForThePlayer`.
+
 `RunCommandOrderTests` runs the page over the browser client with answers held back.
 `AnOverdueCommandIsFinishedAndTheResetFollows` with a Cut passed on `da930665` already; it fixes the order Cut, Cancel, Reset. `ResumeTakesBackAWaitingPause` went with the rule that it tested.
 
