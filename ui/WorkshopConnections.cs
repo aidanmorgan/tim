@@ -14,7 +14,10 @@ public partial class Workshop
     private (GpuBodyId Owner, WorkshopPort Port)? _linkSource;
     private Node3D? _connectionArtwork;
     private readonly List<MeshInstance3D> _connectionSegments = new();
+    private readonly List<ShownSegment> _shownSegments = new();
     private readonly List<MeshInstance3D> _connectionKnots = new();
+    private readonly List<Vector3> _shownKnots = new();
+    private readonly record struct ShownSegment(Vector3 Start, Vector3 End, Color Colour, float Width);
     private readonly HashSet<(SimulationEpoch Epoch, RopeSpanId Span)> _queuedCuts = new();
     private readonly List<(RopeSpanId Rope, Button Button)> _cutViews = new(4);
 
@@ -184,8 +187,6 @@ public partial class Workshop
             _connectionArtwork = new Node3D { Name = "WorkshopConnections" };
             AddChild(_connectionArtwork);
         }
-        foreach (var node in _connectionSegments) node.Visible = false;
-        foreach (var node in _connectionKnots) node.Visible = false;
         var segmentCount = 0; var knotCount = 0;
         foreach (var link in World.Construction.Connections)
         {
@@ -286,10 +287,17 @@ public partial class Workshop
     private void DrawConnectionSegment(Node3D parent, ref int segmentCount, Vector3 start, Vector3 end, Color colour, float width, bool visible)
     {
         while (_connectionSegments.Count <= segmentCount)
+        {
             _connectionSegments.Add(WorkshopArtwork.Cylinder(parent, width, 1f, colour));
-        var node = _connectionSegments[segmentCount++];
+            _shownSegments.Add(default);
+        }
+        var index = segmentCount++;
+        var node = _connectionSegments[index];
         var offset = end - start; var length = offset.Length();
         node.Visible = visible && length > 0f;
+        var shown = new ShownSegment(start, end, colour, width);
+        if (_shownSegments[index] == shown) return;
+        _shownSegments[index] = shown;
         node.Position = (start + end) * .5f;
         node.Quaternion = length > 0f ? new Quaternion(Vector3.Up, offset / length) : Quaternion.Identity;
         var mesh = (CylinderMesh)node.Mesh;
@@ -300,8 +308,15 @@ public partial class Workshop
     private void DrawConnectionKnot(Node3D parent, ref int knotCount, Vector3 position)
     {
         while (_connectionKnots.Count <= knotCount)
+        {
             _connectionKnots.Add(WorkshopArtwork.Sphere(parent, .055f, new("#f7cb52")));
-        var node = _connectionKnots[knotCount++]; node.Position = position; node.Visible = true;
+            _shownKnots.Add(Vector3.Zero);
+        }
+        var index = knotCount++;
+        _connectionKnots[index].Visible = true;
+        if (_shownKnots[index] == position) return;
+        _shownKnots[index] = position;
+        _connectionKnots[index].Position = position;
     }
 
 

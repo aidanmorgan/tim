@@ -471,6 +471,7 @@ public partial class Workshop : Node3D
     /// it breaks into more and grows upwards.</summary>
     private void PlaceSlowRun()
     {
+        if (!_slowRun.Visible) return;
         var layout = GetViewport().GetVisibleRect().Size / _canvas.Transform.Scale;
         var list = _partDockContents.GetParent<PanelContainer>();
         var half = layout.X / 2 - list.Position.X - list.Size.X - 16;

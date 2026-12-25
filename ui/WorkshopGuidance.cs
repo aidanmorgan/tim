@@ -408,9 +408,9 @@ public partial class Workshop
         if (((TorusMesh)_snapMarker.Mesh).OuterRadius != radius + SnapRingThickness)
             _snapMarker.Mesh = WorkshopArtwork.RingMesh(radius, SnapRingThickness);
         _snapMarker.Name = "SnapSocketMarker";
-        _snapMarker.Position = joined.Joint;
         // The ring is symmetric: an axis pointing straight down needs no turn.
-        _snapMarker.Quaternion = joined.Axis.Dot(Vector3.Up) > -.999f ? new Quaternion(Vector3.Up, joined.Axis.Normalized()) : Quaternion.Identity;
+        var turn = joined.Axis.Dot(Vector3.Up) > -.999f ? new Quaternion(Vector3.Up, joined.Axis.Normalized()) : Quaternion.Identity;
+        WorkshopPhysicalPresentation.Move(_snapMarker, new(new Basis(turn), joined.Joint));
         _snapMarker.Visible = true;
     }
 
@@ -554,7 +554,7 @@ public partial class Workshop
         if (_preview == null) return;
         _preview.SetOpacity(opacity);
         _preview.Visible = composed.Refusal == PlacementRefusal.None;
-        if (_preview.Visible) (_preview.Position, _preview.Quaternion) = (composed.Position, composed.Rotation);
+        if (_preview.Visible) WorkshopPhysicalPresentation.Move(_preview, new(new Basis(composed.Rotation), composed.Position));
         ShowSnap(_preview.Visible ? composed.Snap : null);
     }
 
