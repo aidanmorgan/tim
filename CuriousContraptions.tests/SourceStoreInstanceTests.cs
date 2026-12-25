@@ -130,8 +130,8 @@ public sealed class SourceStoreInstanceTests
         Assert.Equal(initial, SourceRead(harness.Committed).Remaining.Value);
         Assert.Equal(WorkshopCommandOutcome.Applied, ((await harness.Execute(WorkshopCommandKind.Run)).Result).Outcome);
         var reads = await harness.Advance(960);
-        // Independently stated 120 Hz accounting contract; no production residual or incidental motion tolerance.
-        var limit = power * (1f / 120f);
+        // Independently stated 120 Hz accounting contract; a millionth of it admits the f32 rounding of a tick's summed payments.
+        var limit = power * (1f / 120f) * 1.000001f;
         double previousBalance = initial;
         double accepted = 0;
         foreach (var read in reads)

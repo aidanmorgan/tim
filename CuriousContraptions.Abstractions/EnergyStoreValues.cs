@@ -85,9 +85,8 @@ public static class StorePayable
         !Inert(capacity) && left >= capacity - MinimumPayable(capacity);
 }
 
-/// <summary>A declared energy expression: either an energy value, or the launch balance of an explicit mass and speed, m·v², the
-/// balance one release row capped at balance ÷ (v + ε_v) needs to bring that mass from rest to that speed (the drive ledger's one
-/// charge rule, Multi-Domain §1).</summary>
+/// <summary>A declared energy expression: either an energy value, or the launch balance of an explicit mass and speed, ½·m·v²,
+/// the work one release does to bring that mass from rest to that speed (Multi-Domain §1, release work).</summary>
 public enum EnergyExpressionKind : byte { Direct, Launch }
 
 public readonly record struct EnergyExpression(EnergyExpressionKind Kind, MechanicalValue Value, MechanicalValue Speed)
@@ -109,7 +108,7 @@ public readonly record struct EnergyExpression(EnergyExpressionKind Kind, Mechan
         }
         var speed = Speed.Evaluate(parameters);
         if (speed < 0f) throw new ArgumentException("A launch balance's speed operand is never negative.");
-        return value * speed * speed;
+        return .5f * value * speed * speed;
     }
 }
 

@@ -489,8 +489,8 @@ public sealed class SignalNodeRowTests
     /// its level never asserts and the Run goes on. Failures excluded: energy read in joules instead of as a share, and a store of no
     /// capacity that faults the machine.</summary>
     [Theory]
-    [InlineData(8f, 32f)]
-    [InlineData(4f, 8f)]
+    [InlineData(8f, 16f)]
+    [InlineData(4f, 4f)]
     [InlineData(0f, null)]
     public Task AThresholdOnAStoreReadsItsShareOfTheCapacity(float strength, float? halfFull)
     {

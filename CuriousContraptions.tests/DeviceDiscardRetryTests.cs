@@ -116,11 +116,11 @@ public sealed class DeviceDiscardRetryTests(ITestOutputHelper output)
     }
 
     /// <summary>Chamber departure: <c>CannonIntegrationTests.Vertical</c>'s vertical Cannon and the Basketball that falls into its
-    /// barrel, the Cannon's capacity 95 J and its clock requesting a release every 0.1 s, the clock's shortest interval
+    /// barrel, the Cannon's capacity 31.25 J and its clock requesting a release every 0.1 s, the clock's shortest interval
     /// (⌈0.1 s × 120⌉ = 12 ticks); the staged tick R is the first release (its request comes from the committed activations, so the
     /// candidate and the retry both carry it). r_b: the Basketball's 0.34 m. Its keep phase stages R + 12, the next request. The
-    /// release sends the 1 kg ball out at 95 J ÷ 12 m/s − g·h = 7.896 m/s (the release's impulse its capacity over its 12 m/s
-    /// TargetSpeed, CannonIntegrationTests); before 0-based substep n after the release it has risen h·(n·v₀ − g·h·n(n − 1)/2), and
+    /// release sends the 1 kg ball out at √(2 · 31.25 J ÷ 1 kg) − g·h/2 = 7.896 m/s (its whole store as the ball's motion,
+    /// CannonIntegrationTests); before 0-based substep n after the release it has risen h·(n·v₀ − g·h·n(n − 1)/2), and
     /// its centre leaves the region 0.76 m from its seat (region half-length 0.55 m; seated centre at axial −0.21 m, the breech face
     /// at −0.55 m plus the 0.34 m radius). So the committed tick R + 11 ends departing, R + 12's request in its substep 0 meets the
     /// departure (0.742 m risen, 18 mm short) and reads Busy, and the departure ends at R + 12's substep 2 (0.770 m), inside the
@@ -132,7 +132,7 @@ public sealed class DeviceDiscardRetryTests(ITestOutputHelper output)
         var rig = Ordered(
         [
             WorkshopInput.Generic(RuntimeTestServices.Bundle, new("cannon"), cannon, 0, 3, 0, q.X, q.Y, q.Z, q.W,
-                new([new(new("capacity"), 95f), new(new("charge_power"), 60f)])),
+                new([new(new("capacity"), 31.25f), new(new("charge_power"), 60f)])),
             WorkshopInput.Generic(RuntimeTestServices.Bundle, new("ball"), ball, 0, 5, 0, 0, 0, 0, 1),
             PlacedParts.Clock(clock, -4, 3, 0, 0, 0, 0, 1, .1f),
             PlacedParts.Battery(battery, -7, 3, 0),
@@ -142,12 +142,12 @@ public sealed class DeviceDiscardRetryTests(ITestOutputHelper output)
             new(battery, new PortId("Supply"), cannon, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical));
         return new(rig, [(ball, .34f)], null, 480, read => read.FiniteWorkActuators[0].LastResult == FiniteWorkRequestResult.Fired,
             "defect: the discarded release's chamber departure carried makes the retried release read Busy and leaves the 1 kg ball " +
-            "in the barrel, about 7.9 m/s below the fresh Run's launch (95 J over 12 m/s, CannonIntegrationTests); correct: Fired, the " +
+            "in the barrel, about 7.9 m/s below the fresh Run's launch (31.25 J on 1 kg, CannonIntegrationTests); correct: Fired, the " +
             "fresh Run's launch",
             (12, "defect: a no-op Keep leaves the departures' kept copy without the departure the committed tick R + 11 ended with, " +
             "and a Discard that does not restore a departure its candidate ended (R + 12's substep 2) does the same: the retried " +
             "request at R + 12 finds no departure, the ball 0.742 m out of its seat and rising at about 6.9 m/s, and reads Unseated, " +
-            "Empty or Ambiguous by the region's occupancy (Uncharged were it seated: the store holds 12 ticks × 0.5 J of its 95 J); " +
+            "Empty or Ambiguous by the region's occupancy (Uncharged were it seated: the store holds 12 ticks × 0.5 J of its 31.25 J); " +
             "correct: Busy, as the fresh Run"));
     }
 

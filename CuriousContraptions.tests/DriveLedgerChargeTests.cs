@@ -15,14 +15,13 @@ public sealed class DriveLedgerChargeTests
     /// <summary>The records' two payers: a grant and a store (its capacity does not enter the charge).</summary>
     private const int GrantPayer = 0, StorePayer = 1;
 
-    /// <summary>One record: its kind, impulse λ, cap λ_cap, target v_t, committed row speed, and its payer set, each member's payer,
-    /// offered energy and the part of the row's reserved share L4 reserved from it.</summary>
-    private sealed record Row(LedgerRowKind Kind, float Impulse, float Cap, float Target, float Speed,
-        (int Payer, float Energy, float Reserved)[] Members);
+    /// <summary>One record: its kind, impulse λ, work, and its payer set, each member's payer, offered energy and the part of the row's
+    /// reserved share L4 reserved from it.</summary>
+    private sealed record Row(LedgerRowKind Kind, float Impulse, float Work, (int Payer, float Energy, float Reserved)[] Members);
 
-    /// <summary>A drive record, λ = λ_cap = 1 N·s toward v_t = 2 m/s, committed at <paramref name="speed"/>: charged 1 N·s × speed.</summary>
+    /// <summary>A drive record, λ = λ_cap = 1 N·s toward v_t = 2 m/s, committed at <paramref name="speed"/>: its work is 1 N·s × speed.</summary>
     private static Row Drive(float speed, params (int Payer, float Energy, float Reserved)[] members) =>
-        new(LedgerRowKind.Drive, 1f, 1f, 2f, speed, members);
+        new(LedgerRowKind.Drive, 1f, 1f * speed, members);
 
     /// <summary>Charges <paramref name="rows"/> on a grant holding <paramref name="grant"/> and a store holding <paramref name="store"/>,
     /// each payer's reserved amount the sum of its members' given reserved parts; the grant also holds
@@ -38,7 +37,7 @@ public sealed class DriveLedgerChargeTests
         for (var i = 0; i < rows.Length; i++)
         {
             var row = rows[i];
-            records[i] = new(row.Kind, row.Impulse, row.Cap, row.Target, row.Speed, members.Count, row.Members.Length);
+            records[i] = new(row.Kind, row.Impulse, row.Work, row.Members.Sum(member => member.Reserved), members.Count, row.Members.Length);
             foreach (var (payer, energy, reserved) in row.Members)
             {
                 members.Add(new(payer, energy));
@@ -91,8 +90,8 @@ public sealed class DriveLedgerChargeTests
         Row[] rows = reversed ? [z, y, x] : [x, y, z];
         var (charges, payers) = Charge(rows, grant, store);
         LedgerCharge Of(Row row) => charges[Array.IndexOf(rows, row)];
-        static float Excess(Row row) => row.Impulse * row.Speed - row.Members.Sum(member => member.Reserved);
-        var charged = rows.Sum(row => row.Impulse * row.Speed);
+        static float Excess(Row row) => row.Work - row.Members.Sum(member => member.Reserved);
+        var charged = rows.Sum(row => row.Work);
         Assert.Equal(charged, payers.Debited[GrantPayer] + payers.Debited[StorePayer] + rows.Sum(row => Of(row).Shortfall), joules);
         Assert.Equal(grant, payers.Debited[GrantPayer], joules);
         Assert.Equal(store, payers.Debited[StorePayer], joules);
@@ -125,32 +124,33 @@ public sealed class DriveLedgerChargeTests
     // charge: λ = λ_cap = 5000 N·s committed at 4·10⁻⁴ m/s is charged 2.0 J with an allowance of 5000 N·s × 10⁻⁴ m/s = 0.5 J, so it is
     // debited 1.5 J. Its excess over its reserved share (none for a holding row) is drawn on the store's unreserved amount: the 15 J
     // store less the drive's and the release's 5.5 J shares leaves 4.0 J, which covers the 1.5 J, so the row takes its whole excess (the
-    // branch where the stopped rows' excesses fit). A release row (a ContactWork or FiniteWorkActuator release) has the same allowance
-    // but keeps a reserved share: λ = λ_cap = 5000 N·s toward v_t = 10⁻³ m/s (reserved share 5000 N·s × (10⁻³ + 10⁻⁴) m/s = 5.5 J)
-    // committed at 4·10⁻⁴ m/s is charged 2.0 J, of which its 0.5 J allowance is not debited, so it is debited 1.5 J, all within its
-    // share. Control: a drive with the release's numbers is debited its whole 2.0 J charge. Failure: the holding row's or the release's
-    // allowance not taken off (a release debited as a drive), 2.0 J; the holding row's fitting excess taken as nothing, 0 J, or as the
-    // whole unreserved 4.0 J (the proportional branch taken although the excess fits); the drive given the allowance, 1.5 J. The nearest
-    // gap, 0.5 J (the allowance itself, a game-scale energy, for example 0.1 kg lifted 0.5 m), puts the 0.1 J tolerance inside half of
-    // it. The impulse is scaled to 5000 N·s so that the allowance |λ|·10⁻⁴ m/s is that visible: at a real release's impulse (0.67 N·s for
-    // a 4 J shot at 6 m/s) it is under 0.1 mJ, which no Run can tell from its charge. The brake Run
+    // branch where the stopped rows' excesses fit). A release row (a ContactWork or FiniteWorkActuator release) of the same impulse and
+    // 2.0 J of work is debited all of it, as a drive is; one whose work, 0.25 J at 5·10⁻⁵ m/s, lies within the allowance is a shot
+    // something holds and costs nothing. Failure: the holding row's allowance not taken off, 2.0 J; the release's taken off, 1.5 J, 0.5 J
+    // given away; the held shot debited, 0.25 J; the holding row's fitting excess taken as nothing, 0 J, or as the whole unreserved
+    // 4.0 J (the proportional branch taken although the excess fits); the drive given the allowance, 1.5 J.
+    // The nearest gap, 0.5 J (the allowance itself, a game-scale energy, for example 0.1 kg lifted 0.5 m), puts the 0.1 J tolerance
+    // inside half of it. The impulse is scaled to 5000 N·s so that the allowance |λ|·10⁻⁴ m/s is that visible: at a real release's
+    // impulse (37 N·s for a full shot of the Cannonball) it is under 4 mJ of 114 J. The brake Run
     // (RevoluteDriveTests.ASuppliedDriveWithZeroTargetSpeedHoldsItsShaftAsABrake) asserts the allowance's gameplay outcome, a held
     // brake not draining its battery (at most 0.01 J a tick); its creeping brake's charge above the allowance is microjoules, so that
     // Run cannot tell this arithmetic. Kept on a built record (T0, test-quality-cleanup A): no compiled Run sets a holding row's charge
     // above its allowance to a chosen amount; only a solve ended by the stop rule, or a held brake's creep of microjoules, leaves one.
-    // Asserted as relations: the drive is debited its record's own charge λ·v, and each allowance row the drive's debit less its
+    // Asserted as relations: the drive and the release are debited their record's own work, and the holding row that less its
     // allowance |λ|·ε_v (ε_v the declared drive residual).
     [Fact]
-    public void AHoldingRowIsDebitedOnlyTheChargeAboveItsAllowance()
+    public void AHoldingRowIsDebitedAboveItsAllowanceAndAReleaseWholeUnlessItIsHeld()
     {
         const float joules = .1f, impulse = 5000f, speed = 4e-4f, residual = 1e-4f;
-        Row holding = new(LedgerRowKind.Holding, impulse, impulse, 0f, speed, [(StorePayer, 1f, 0f)]);
-        Row release = new(LedgerRowKind.Release, impulse, impulse, 1e-3f, speed, [(StorePayer, 1f, 5.5f)]);
-        Row drive = new(LedgerRowKind.Drive, impulse, impulse, 1e-3f, speed, [(StorePayer, 1f, 5.5f)]);
-        var (charges, _) = Charge([holding, release, drive], 0f, 15f);
+        Row holding = new(LedgerRowKind.Holding, impulse, impulse * speed, [(StorePayer, 1f, 0f)]);
+        Row release = new(LedgerRowKind.Release, impulse, impulse * speed, [(StorePayer, 1f, 5.5f)]);
+        Row drive = new(LedgerRowKind.Drive, impulse, impulse * speed, [(StorePayer, 1f, 5.5f)]);
+        Row held = new(LedgerRowKind.Release, impulse, impulse * .5f * residual, [(StorePayer, 1f, 0f)]);
+        var (charges, _) = Charge([holding, release, drive, held], 0f, 15f);
         var allowance = impulse * residual;
         Assert.Equal(impulse * speed, charges[2].Debit, joules);
-        Assert.Equal(charges[2].Debit - allowance, charges[1].Debit, joules);
+        Assert.Equal(impulse * speed, charges[1].Debit, joules);
+        Assert.Equal(0f, charges[3].Debit);
         Assert.Equal(charges[2].Debit - allowance, charges[0].Debit, joules);
     }
 }

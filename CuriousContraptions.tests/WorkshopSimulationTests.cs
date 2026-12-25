@@ -1195,10 +1195,10 @@ public sealed class WorkshopSimulationTests
         await simulation.Run(); await simulation.Pause();
         var before = simulation.Committed; var commits = device.Commits;
         // The read carries the owner's stores alone (Story 9A.23 D9: the hit's occurrence row is the device's private ledger): a paid
-        // hit releasing 16 J of the default Bumper's 64 J preload (CAT-015 §8, 1 kg · (8 m/s)²) leaves 48 J, an accountable advance.
+        // hit releasing 12 J of the default Bumper's 32 J preload (CAT-015 §8, ½ · 1 kg · (8 m/s)²) leaves 20 J, an accountable advance.
         WorkshopRead Paid(WorkshopRead read) => read with {
             ContactWorks = new(new[] { read.ContactWorks[0] with { OccurrenceCount=1 } }),
-            EnergyStores = new(new[] { read.EnergyStores[0] with { Balance=new(48, 0f), Released=new(16), CommitReleased=new(16), Transactions=1 } }) };
+            EnergyStores = new(new[] { read.EnergyStores[0] with { Balance=new(20, 0f), Released=new(12), CommitReleased=new(12), Transactions=1 } }) };
         installation.HoldNext = true;
         var rejected = simulation.StepOnce().AsTask(); device.CompleteAdvance(0,Paid);
         Assert.Equal(before,simulation.Committed); Assert.Equal(commits,device.Commits);
@@ -1207,13 +1207,13 @@ public sealed class WorkshopSimulationTests
         Assert.Equal(before,simulation.Committed); Assert.Equal(commits,device.Commits);
         var accepted = simulation.StepOnce().AsTask(); device.CompleteAdvance(1,Paid); await accepted;
         Assert.Equal(1u,simulation.Committed.ContactWorks[0].OccurrenceCount);
-        Assert.Equal(48,simulation.Committed.EnergyStores[0].Energy.Value);
+        Assert.Equal(20,simulation.Committed.EnergyStores[0].Energy.Value);
         var spent = simulation.Committed;
         var pending = simulation.StepOnce().AsTask();
         var reset = simulation.Reset().AsTask(); device.CompleteAdmission(1); await reset;
         var restored = simulation.Committed;
         Assert.Equal(0u,restored.ContactWorks[0].OccurrenceCount);
-        Assert.Equal(64,restored.EnergyStores[0].Energy.Value);
+        Assert.Equal(32,restored.EnergyStores[0].Energy.Value);
         Assert.Equal(0,restored.EnergyStores[0].Supplied.Value);
         Assert.Equal(0ul,restored.Tick.Value); Assert.NotEqual(spent.Epoch,restored.Epoch);
         device.CompleteAdvance(2); Assert.Equal(WorkshopCommandOutcome.Superseded,(await pending).Outcome);

@@ -43,12 +43,16 @@ internal sealed class SubstepPasses
     /// <summary>Each table row's committed impulse, its total over the substep's passes after Push, within its own bound (L8 reads
     /// it).</summary>
     public float[] Impulse = [];
+    /// <summary>Each release row's work (J) over the substep's passes after Push (<see cref="ReleaseWork"/>), each pass adding its own
+    /// impulse times the mean of the row speeds it started from and ended at; 0 for every other row. The energy caps, the kick's payment
+    /// limit and L8's charge read this one record.</summary>
+    public float[] ReleaseWorks = [];
     /// <summary>Each table row's status after Relax (kernel contract <c>rowStatus</c>).</summary>
     public RowStatus[] Status = [];
     /// <summary>Each table row's start impulse in Push and Relax: a sweep row's warm impulse clamped to its current bound, 0 for a row
     /// with no warm match and for every exact row.</summary>
     public float[] StartImpulse = [];
-    private float[] _relax = [], _postBounce = [], _kick = [], _earlier = [], _kickDemand = [], _share = [];
+    private float[] _relax = [], _postBounce = [], _kick = [], _earlier = [], _kickMass = [], _kickSpeed = [], _share = [];
     /// <summary>Each sleeping row's retained impulse, committed again this substep (0 for every awake row).</summary>
     private float[] _held = [];
     private bool[] _warmActive = [], _relaxActive = [], _committed = [], _kicked = [], _kickMask = [];
@@ -67,9 +71,10 @@ internal sealed class SubstepPasses
         Grow(ref Impulse, rows); Grow(ref Status, rows); Grow(ref StartImpulse, rows); Grow(ref _relax, rows); Grow(ref _postBounce, rows);
         Grow(ref _warmActive, rows); Grow(ref _relaxActive, rows); Grow(ref _committed, rows); Grow(ref _warmSide, rows);
         Grow(ref _relaxSide, rows); Grow(ref _seeds, rows);
-        Grow(ref _kick, rows); Grow(ref _earlier, rows); Grow(ref _kickDemand, rows); Grow(ref _kicked, rows); Grow(ref _kickMask, rows);
-        Grow(ref _kicks, rows); Grow(ref _share, rows); Grow(ref _held, rows);
-        Array.Clear(Impulse, 0, rows); Array.Clear(Status, 0, rows); Array.Clear(StartImpulse, 0, rows); Array.Clear(_relax, 0, rows);
+        Grow(ref _kick, rows); Grow(ref _earlier, rows); Grow(ref _kickMass, rows); Grow(ref _kickSpeed, rows);
+        Grow(ref _kicked, rows); Grow(ref _kickMask, rows); Grow(ref _kicks, rows); Grow(ref _share, rows); Grow(ref _held, rows);
+        Grow(ref ReleaseWorks, rows);
+        Array.Clear(ReleaseWorks, 0, rows); Array.Clear(Impulse, 0, rows); Array.Clear(Status, 0, rows); Array.Clear(StartImpulse, 0, rows); Array.Clear(_relax, 0, rows);
         Array.Clear(_postBounce, 0, rows); Array.Clear(_warmActive, 0, rows); Array.Clear(_relaxActive, 0, rows);
         Array.Clear(_committed, 0, rows); Array.Clear(_warmSide, 0, rows); Array.Clear(_relaxSide, 0, rows); Array.Clear(_kick, 0, rows);
         Array.Clear(_share, 0, rows); Array.Clear(_held, 0, rows);
@@ -136,6 +141,10 @@ internal sealed class SubstepPasses
                 _v[bodySet[k]] = _startV[bodySet[k]] + result.DeltaVelocity[k];
                 _w[bodySet[k]] = _startW[bodySet[k]] + result.DeltaSpin[k];
             }
+            foreach (var r in rowSet)
+                if (BudgetResolver.IsRelease(table, r))
+                    ReleaseWorks[r] = ReleaseWork.Of(_relax[r], BudgetResolver.RowSpeed(table, bodies, _startV, _startW, r),
+                        BudgetResolver.RowSpeed(table, bodies, _v, _w, r));
         }
         var seeds = 0; var kicks = 0;
         for (var r = 0; r < rows; r++)
@@ -248,27 +257,19 @@ internal sealed class SubstepPasses
         }
     }
 
-    /// <summary>The kick split and the Kick pass (Physics Core §5.6 item 5): each admitted kick row's demand is v_t times its uncapped
-    /// impulse m_eff·max(0, v_t − v_bounce), m_eff its own (share-weighted) row's and v_bounce its loaded rows' share-weighted bounce
-    /// e·v_approach (0 for a row that did not bounce); the stores
-    /// split their balances by demand; then each restitution group holding a kick row is solved once from its committed PostBounce
+    /// <summary>The kick split and the Kick pass (Physics Core §5.6 item 5): each admitted kick row's demand is the work of bringing its own
+    /// (share-weighted) row from its speed after the bounce to its target (<see cref="ReleaseWork.ToReach"/>); the stores split their
+    /// balances by demand (<see cref="BudgetResolver.ResolveKicks"/>); then each restitution group holding a kick row is solved once from its committed PostBounce
     /// velocities, the kicked manifolds' friction and rolling rows admitted and every other <c>Coulomb</c> row masked, every box row
     /// keeping only the bound its earlier passes left, and capped at its kinetic energy at the pass's start plus the pass's work.</summary>
     private void Kick(RowTable table, RowBodyTable bodies, float step, SolverDiagnostics diagnostics, LedgerPayers payers, int kicks)
     {
         for (var i = 0; i < kicks; i++)
         {
-            var r = _kicks[i];
-            var bounce = 0f;
-            for (var k = table.NormalStart[r]; k < table.NormalStart[r] + table.NormalCount[r]; k++)
-            {
-                var normal = table.NormalRows[k];
-                if (Bounces(table, normal)) bounce += table.NormalShare[k] * table.Restitution[normal] * table.Approach[normal];
-            }
-            var target = table.TargetKick[r];
-            _kickDemand[i] = target * EffectiveMass(table, bodies, r) * MathF.Max(0f, target - bounce);
+            _kickMass[i] = BudgetResolver.EffectiveMass(table, bodies, _kicks[i]);
+            _kickSpeed[i] = BudgetResolver.RowSpeed(table, bodies, _v, _w, _kicks[i]);
         }
-        _kickSplit.ResolveKicks(table, payers, _kicks.AsSpan(0, kicks), _kickDemand.AsSpan(0, kicks));
+        _kickSplit.ResolveKicks(table, payers, _kicks.AsSpan(0, kicks), _kickMass.AsSpan(0, kicks), _kickSpeed.AsSpan(0, kicks));
         Array.Clear(_kicked, 0, table.Count);
         for (var i = 0; i < kicks; i++)
         {
@@ -289,37 +290,36 @@ internal sealed class SubstepPasses
             var holds = false;
             foreach (var r in Groups.GroupRows(group))
                 holds |= table.Key[r].Family == RowFamily.ContactWorkRelease && table.PassMask[r] != RowPasses.None;
-            if (holds) KickGroup(table, bodies, group, step, diagnostics);
+            if (holds) KickGroup(table, bodies, group, step, diagnostics, kicks);
         }
-        SplitSharedKicks(table, kicks);
     }
 
     /// <summary>Admitted kick rows on one owner–target pair in one substep (two works on one owner naming the same target) share one
-    /// kick, split between them in proportion to their caps λ_cap (Multi-Domain §1, contact work): a declared, order-free split, where
-    /// the solve would leave their redundant rows' impulses to its rank order. Rows on one owner–target pair list the same normal rows
-    /// and carry the same Jacobian, so the split leaves every velocity as solved, and each row is charged its share; kicks from
-    /// different owners on one target list different normal rows and keep their own impulses. Rerunning it from a later member of a set
-    /// gives that member and the rest the same shares, so every set is split once whichever member reaches it first.</summary>
+    /// kick, split between them in proportion to their balance shares (Multi-Domain §1, contact work), so they pay for it in the
+    /// proportion they can: a declared, order-free split, where the solve would leave their redundant rows' impulses to its rank order.
+    /// Rows on one owner–target pair list the same normal rows and carry the same Jacobian, so the split leaves every velocity as
+    /// solved, and each row is charged its share; kicks from different owners on one target list different normal rows and keep their own
+    /// impulses. Rerunning it from a later member of a set, or for a later group, gives that member and the rest the same shares.</summary>
     private void SplitSharedKicks(RowTable table, int kicks)
     {
         for (var i = 0; i < kicks; i++)
         {
             var r = _kicks[i];
             if (table.PassMask[r] == RowPasses.None) continue;
-            float total = _kick[r], caps = table.ImpulseCap[r];
+            float total = _kick[r], offered = table.BalanceShare[r];
             var shared = false;
             for (var j = i + 1; j < kicks; j++)
             {
                 var q = _kicks[j];
                 if (table.PassMask[q] == RowPasses.None || !SamePair(table, r, q)) continue;
-                total += _kick[q]; caps += table.ImpulseCap[q]; shared = true;
+                total += _kick[q]; offered += table.BalanceShare[q]; shared = true;
             }
-            if (!shared || !(caps > 0f)) continue;
-            _kick[r] = total * (table.ImpulseCap[r] / caps);
+            if (!shared || !(offered > 0f)) continue;
+            _kick[r] = total * (table.BalanceShare[r] / offered);
             for (var j = i + 1; j < kicks; j++)
             {
                 var q = _kicks[j];
-                if (table.PassMask[q] != RowPasses.None && SamePair(table, r, q)) _kick[q] = total * (table.ImpulseCap[q] / caps);
+                if (table.PassMask[q] != RowPasses.None && SamePair(table, r, q)) _kick[q] = total * (table.BalanceShare[q] / offered);
             }
         }
     }
@@ -339,7 +339,11 @@ internal sealed class SubstepPasses
         return true;
     }
 
-    private void KickGroup(RowTable table, RowBodyTable bodies, int group, float step, SolverDiagnostics diagnostics)
+    /// <summary>One group's Kick pass, scaled by the largest factor s ∈ [0, 1] that meets two limits (Physics Core §5.6 item 5): the
+    /// group's kinetic energy at the pass's start plus the pass's work, and each release's work within its balance share. Each kick's
+    /// cap already keeps it there alone; two kicks on one body from different stores each push it faster than the other's cap assumed,
+    /// so the second limit is what keeps both within what they pay.</summary>
+    private void KickGroup(RowTable table, RowBodyTable bodies, int group, float step, SolverDiagnostics diagnostics, int kicks)
     {
         var bodySet = Groups.GroupBodies(group); var rowSet = Groups.GroupRows(group);
         SetState(_v, _w, null, _earlier, _relaxActive, _relaxSide);
@@ -357,43 +361,70 @@ internal sealed class SubstepPasses
             k1 += Vector3.Dot(_v[i], dv) / bodies.InverseMass[i] + bodies.Rotational(i, _w[i], dw);
             k2 += bodies.Kinetic(i, dv, dw);
         }
-        float w1 = 0f, w2 = 0f;
+        for (var k = 0; k < rowSet.Length; k++) _kick[rowSet[k]] = result.Lambda[k];
+        SplitSharedKicks(table, kicks);
+        float w1 = 0f, w2 = 0f, s = 1f;
         for (var k = 0; k < rowSet.Length; k++)
         {
             var r = rowSet[k];
             if (table.Bound[r] != RowBoundKind.BudgetResolved) continue;
-            var speed = _view.RowVelocity(k, _view.Velocity, _view.Spin);
-            var change = _view.RowVelocity(k, result.DeltaVelocity, result.DeltaSpin);
-            w1 += _earlier[r] * change + result.Lambda[k] * speed;
-            w2 += result.Lambda[k] * change;
+            // The kick's own push gives exactly what it is paid, so every other row counts here for what its own push gives too: a drive
+            // whose part the kick slows has already done its earlier passes' work, and repricing it would leave the kick nothing.
+            var (first, second) = PassWork(table, k, r, _kick[r], 0f, result);
+            if (!BudgetResolver.IsRelease(table, r)) second *= .5f;
+            w1 += first; w2 += second;
+            if (BudgetResolver.IsRelease(table, r) && _kick[r] > 0f)
+                s = MathF.Min(s, EnergyCap.Scale(ReleaseWorks[r], first, second, table.BalanceShare[r] * (1f + ReleaseWork.Rounding), 0f, 0f));
         }
-        var s = EnergyCap.Scale(start, k1, k2, start, w1, w2);
+        s = MathF.Min(s, EnergyCap.Scale(start, k1, k2, Rounded(start, start, k1, k2), w1, w2));
+        CommitPass(table, bodySet, rowSet, result, s, _kick, _earlier);
+    }
+
+    /// <summary>A budgeted row's work over a pass scaled by s, W₁s + W₂s² (Physics Core §5.6 item 4, pass work), row
+    /// <paramref name="k"/> of the pass's view: a release's <see cref="ReleaseWork"/> of its increment
+    /// <paramref name="impulse"/>; any other row's change of its charge λ·J·v, λ its total with <paramref name="earlier"/> from the
+    /// passes before.</summary>
+    private (float First, float Second) PassWork(RowTable table, int k, int r, float impulse, float earlier, KernelResult result)
+    {
+        var speed = _view.RowVelocity(k, _view.Velocity, _view.Spin);
+        var change = _view.RowVelocity(k, result.DeltaVelocity, result.DeltaSpin);
+        return BudgetResolver.IsRelease(table, r)
+            ? (ReleaseWork.Of(impulse, speed, speed), .5f * impulse * change)
+            : (earlier * change + impulse * speed, impulse * change);
+    }
+
+    /// <summary>A kinetic energy cap with the rounding of the sums compared with it (<see cref="ReleaseWork.Rounding"/>): a release's work
+    /// equals the energy it gives, so without it the last digit would decide whether the pass acts at all.</summary>
+    private static float Rounded(float cap, float k0, float k1, float k2) =>
+        cap + ReleaseWork.Rounding * (k0 + MathF.Abs(k1) + MathF.Abs(k2));
+
+    /// <summary>Commits a pass scaled by <paramref name="s"/>: each release's work, its rows' <paramref name="increments"/> and its
+    /// group's velocities.</summary>
+    private void CommitPass(RowTable table, ReadOnlySpan<int> bodySet, ReadOnlySpan<int> rowSet, KernelResult result, float s,
+        float[] increments, float[] earlier)
+    {
+        for (var k = 0; k < rowSet.Length; k++)
+        {
+            var r = rowSet[k];
+            if (BudgetResolver.IsRelease(table, r))
+            {
+                var (first, second) = PassWork(table, k, r, increments[r], earlier[r], result);
+                ReleaseWorks[r] += s * (first + s * second);
+            }
+            increments[r] *= s;
+        }
         for (var k = 0; k < bodySet.Length; k++)
         {
             _v[bodySet[k]] += s * result.DeltaVelocity[k];
             _w[bodySet[k]] += s * result.DeltaSpin[k];
         }
-        for (var k = 0; k < rowSet.Length; k++) _kick[rowSet[k]] = s * result.Lambda[k];
-    }
-
-    /// <summary>A row's effective mass 1/K, K = Σ J M⁻¹ Jᵀ over its entries.</summary>
-    private static float EffectiveMass(RowTable table, RowBodyTable bodies, int r)
-    {
-        var mobility = 0f;
-        for (var e = table.EntryStart[r]; e < table.EntryStart[r] + table.EntryCount[r]; e++)
-        {
-            var i = bodies.IndexOf(table.EntryBody[e]);
-            mobility += table.EntryTranslation[e].LengthSquared() * bodies.InverseMass[i] +
-                Vector3.Dot(table.EntryAngular[e], bodies.InverseInertia(i, table.EntryAngular[e]));
-        }
-        return mobility > 0f ? 1f / mobility : 0f;
     }
 
     /// <summary>One restitution group's PostBounce pass from the Relax velocities, then L7's restitution energy cap: the group's kinetic
     /// energy is held to max(E_relaxed, E_start + W_Relax) + W_PostBounce by the largest factor s ∈ [0, 1] on the pass's velocity
     /// change and impulse increments, E_start its kinetic energy at the substep's start before the loads plus its gravity work over the
     /// substep's displacement (<see cref="RowBodyTable.GravityWork"/>), so its mechanical energy never rises across a bounce, and W the
-    /// change of its budgeted rows' charge λ·J·v over each pass (Physics Core §5.6 item 4).</summary>
+    /// work of its budgeted rows over each pass (<see cref="PassWork"/>; Physics Core §5.6 item 4).</summary>
     private void PostBounce(RowTable table, RowBodyTable bodies, int group, float step, SolverDiagnostics diagnostics)
     {
         var bodySet = Groups.GroupBodies(group); var rowSet = Groups.GroupRows(group);
@@ -416,20 +447,14 @@ internal sealed class SubstepPasses
         for (var k = 0; k < rowSet.Length; k++)
         {
             var r = rowSet[k];
+            _postBounce[r] = result.Lambda[k];
             if (table.Bound[r] != RowBoundKind.BudgetResolved) continue;
-            var speed = _view.RowVelocity(k, _view.Velocity, _view.Spin);
-            var change = _view.RowVelocity(k, result.DeltaVelocity, result.DeltaSpin);
-            relaxWork += _relax[r] * speed;
-            w1 += _relax[r] * change + result.Lambda[k] * speed;
-            w2 += result.Lambda[k] * change;
+            relaxWork += BudgetResolver.IsRelease(table, r) ? ReleaseWorks[r] : _relax[r] * _view.RowVelocity(k, _view.Velocity, _view.Spin);
+            var (first, second) = PassWork(table, k, r, _postBounce[r], _relax[r], result);
+            w1 += first; w2 += second;
         }
-        var s = EnergyCap.Scale(relaxed, k1, k2, MathF.Max(relaxed, start + relaxWork), w1, w2);
-        for (var k = 0; k < bodySet.Length; k++)
-        {
-            _v[bodySet[k]] += s * result.DeltaVelocity[k];
-            _w[bodySet[k]] += s * result.DeltaSpin[k];
-        }
-        for (var k = 0; k < rowSet.Length; k++) _postBounce[rowSet[k]] = s * result.Lambda[k];
+        var cap = Rounded(MathF.Max(relaxed, start + relaxWork), relaxed, k1, k2);
+        CommitPass(table, bodySet, rowSet, result, EnergyCap.Scale(relaxed, k1, k2, cap, w1, w2), _postBounce, _relax);
     }
 
     private void SetState(Vector3[] velocity, Vector3[] spin, float[]? start, float[]? earlier, bool[] active, BoxSide[] side)

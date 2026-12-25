@@ -91,9 +91,10 @@ internal static class FiniteWorkAdmission
 
     /// <summary>L4: adds each fired request's release row to the assembled <paramref name="table"/>, along the region's axis through the
     /// payload's centre of mass, its store payer and balance share its reserved <paramref name="shots"/> and its cap from that share
-    /// (<see cref="BudgetResolver.CapShot"/>); the table is re-sorted when any row joins.</summary>
-    public static void AddRows(RowTable table, ReadOnlySpan<ChamberSample> regions, ReadOnlySpan<FiniteWorkRequest> requests,
-        ReadOnlySpan<FiniteWorkRequestResult> results, ReadOnlySpan<float> shots)
+    /// and the row's mass and speed in <paramref name="bodies"/> (<see cref="BudgetResolver.CapShot"/>); the table is re-sorted when any
+    /// row joins.</summary>
+    public static void AddRows(RowTable table, RowBodyTable bodies, ReadOnlySpan<ChamberSample> regions,
+        ReadOnlySpan<FiniteWorkRequest> requests, ReadOnlySpan<FiniteWorkRequestResult> results, ReadOnlySpan<float> shots)
     {
         if (results.Length != requests.Length || shots.Length != requests.Length)
             throw new ArgumentException("One result and one shot per request.");
@@ -112,7 +113,7 @@ internal static class FiniteWorkAdmission
             table.TargetPush[r] = table.TargetRelax[r] = table.TargetPostBounce[r] = table.TargetKick[r] = request.TargetSpeed;
             table.Side[r] = BudgetSide.Release;
             table.StorePayer[r] = request.Store;
-            BudgetResolver.CapShot(table, r, shots[i]);
+            BudgetResolver.CapShot(table, bodies, r, shots[i]);
             added = true;
         }
         if (added) table.Sort();

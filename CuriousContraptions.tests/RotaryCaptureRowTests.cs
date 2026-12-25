@@ -758,9 +758,9 @@ public sealed class RotaryCaptureRowTests(ITestOutputHelper output)
     // the capture reserves at L4, a ContactWork kick splits its store's unreserved balance at L7; B4, test-quality-cleanup A). The rig
     // (KickBesideACapture) is run twice: offers 3 : 1 (18 N on the large store, 6 N on the small) and a control with offers 1 : 1 (12 N
     // each), the same 24 N in all, so the capture's reserved share is the same in both and only its split moves. Each Run reads the
-    // ball's launch off the release, a partial kick (below its 2 m/s target) that spends what the small store has left after the
+    // ball's launch off the release, a partial kick (below its 3 m/s target) that spends what the small store has left after the
     // capture's reservation. Asserted: the 3 : 1 kick is partial (precondition); the 3 : 1 Run launches the ball faster than the 1 : 1
-    // control by the predicted 0.625 m/s, within 0.07 m/s (a relation against the control Run, so the contact's closing speed and
+    // control by the predicted 0.655 m/s, within 0.07 m/s (a relation against the control Run, so the contact's closing speed and
     // gravity, the same in both, cancel); and in the 3 : 1 Run the small store pays its kick's observed debit while the large one pays a
     // small fraction of it (relations). Both declaration orders (epics.md
     // ENGINE-ROW-KERNEL, declaration-order variations): reversed, the ball, the rotor before its support, the nozzle, then the small
@@ -773,21 +773,20 @@ public sealed class RotaryCaptureRowTests(ITestOutputHelper output)
     // min(b·Ω·h, E ÷ (Ω + ε_v)) = min(0.025, 0.03125) N·m·s is standstill-bound, so the capture reserves 0.025 × 8.0001 = 0.2 J. The
     // 0.04 kg ball touches the release closing at 1 m/s and lands in the first substep with no bounce (pair restitution 0 × 1); its
     // speculative contact row (target −s/h, s = 0 + s_slop = 0.2 mm, Physics Core, row classes) lets it close at 0.096 m/s in that
-    // substep. 3 : 1: the small store reserves 0.05 J and keeps 0.10 J, under the kick's 2 × 0.04 × 2 = 0.16 J demand, so λ = 0.05 N·s,
-    // v_after = 0.05 ÷ 0.04 − 0.096 = 1.154 m/s, debit 0.0577 J. 1 : 1: it reserves 0.10 J and keeps 0.05 J: λ = 0.025 N·s,
-    // v_after = 0.529 m/s, debit 0.0132 J. Launch difference 1.154 − 0.529 = 0.625 m/s, the 0.05 J the control reserves beyond the
-    // 3 : 1 Run's bought at the 2 m/s target by the 0.04 kg ball. In the 3 : 1 Run's landing tick the large store pays only its part
+    // substep. The kick to 3 m/s demands 0.04 × 3.096 × 3 ÷ 2 = 0.19 J, more than either Run leaves, so it spends all that is left, E:
+    // a kick of impulse λ from v₀ = −0.096 m/s reaches v = v₀ + λ ÷ 0.04 for the work λ·v ÷ 2 (its braking is not credited). 3 : 1: the
+    // small store reserves 0.05 J and keeps 0.10 J: λ = 0.0914 N·s, v = 2.19 m/s. 1 : 1: it reserves 0.10 J and keeps 0.05 J:
+    // λ = 0.0652 N·s, v = 1.53 m/s. Launch difference 0.655 m/s. In the 3 : 1 Run's landing tick the large store pays only its part
     // of the capture's work (the 1000 kg·m² rotor reaches 10⁻⁴ rad/s, under 10 µJ) and of the reaction pair's (from the second
-    // substep ½ × (0.025 ÷ 0.5)² ÷ 10 = 0.125 mJ a substep, under 0.4 mJ in all), under 1 % of the kick's 57.7 mJ.
+    // substep ½ × (0.025 ÷ 0.5)² ÷ 10 = 0.125 mJ a substep, under 0.4 mJ in all), under 1 % of the kick's 100 mJ.
     //
-    // Failure: a reservation split 1 : 1 whatever the offers, or no reservation at all, launches the two Runs alike, difference 0 (the
-    // 3 : 1 kick then rises 1.4 cm, not 6.8 cm). A capture reserving the energy its offers carry, A·u = 0.25 J (as a linear receiver's
-    // allocation is reserved), in place of λ_cap·(Ω + ε_v) = 0.2 J reserves 0.0625 J and 0.125 J from the small store, launching at
-    // 0.998 and 0.216 m/s, difference 0.781 m/s; a reservation of λ_cap alone, 0.025 J in all, launches at 1.701 and 1.623 m/s,
-    // difference 0.078 m/s. The nearest, 0.156 m/s from the predicted 0.625 m/s, puts ±0.07 m/s inside half of it. The small store's
-    // debit matches its kick's within 2 mJ
+    // Failure: a reservation split 1 : 1 whatever the offers, or no reservation at all, launches the two Runs alike, difference 0. A
+    // capture reserving the energy its offers carry, A·u = 0.25 J (as a linear receiver's allocation is reserved), in place of
+    // λ_cap·(Ω + ε_v) = 0.2 J reserves 0.0625 J and 0.125 J from the small store, launching at 2.04 and 1.07 m/s, difference 0.97 m/s; a
+    // reservation of λ_cap alone, 0.025 J in all, launches at 2.63 and 2.57 m/s, difference 0.06 m/s. The nearest, 0.32 m/s from the
+    // predicted 0.655 m/s, puts ±0.07 m/s inside half of it. The small store's debit matches its kick's within 2 mJ
     // (the pair's 0.4 mJ and the story's 2 % of the kick), and the large store's stays under 5 % of it; a kick paid from the large store
-    // debits it the kick's 57.7 mJ and the small one nothing, failing both debit relations. The store debits alone cannot show a 1 : 1
+    // debits it the kick's 100 mJ and the small one nothing, failing both debit relations. The store debits alone cannot show a 1 : 1
     // reservation, since L8 splits the capture's debit by offer whatever was reserved, and every other consumer of a store (a second
     // jet's share, a linear receiver's allocation, the reaction pair) draws on it in L2S, before the capture reserves: the kick is the
     // consumer that reads the store after L4.
@@ -796,14 +795,14 @@ public sealed class RotaryCaptureRowTests(ITestOutputHelper output)
     [InlineData(true)]
     public void ACapturesSmallerStoreKeepsForAKickOnlyWhatItsOfferDoesNotReserve(bool reversed)
     {
-        const float target = 2f;
+        const float target = 3f;
         var offered = KickBesideACapture(18f, 6f, reversed);
         var even = KickBesideACapture(12f, 12f, reversed);
         foreach (var (name, run) in new[] { ("3 : 1", offered), ("1 : 1", even) })
             output.WriteLine($"{name}: launch {run.Launch} m/s, kick debit {run.Kick.Debit.Value} J, " +
                 $"store debits large {run.LargeDebit} J, small {run.SmallDebit} J");
         Assert.True(offered.Launch < target, $"precondition: the 3 : 1 kick launched the ball at {offered.Launch} m/s, not partially");
-        Assert.Equal(.625f, offered.Launch - even.Launch, .07f);
+        Assert.Equal(.655f, offered.Launch - even.Launch, .07f);
         Assert.Equal(offered.Kick.Debit.Value, offered.SmallDebit, .002f);
         Assert.True(offered.LargeDebit < .05f * offered.SmallDebit,
             $"the large store paid {offered.LargeDebit} J beside the small store's {offered.SmallDebit} J");
@@ -814,7 +813,7 @@ public sealed class RotaryCaptureRowTests(ITestOutputHelper output)
 
     /// <summary>B4's rig: one static nozzle box carries two sources blowing +x at the capture's one sample 2 m away at 5 m/s,
     /// <paramref name="largeForce"/> N from a 100 J store and <paramref name="smallForce"/> N from a store of capacity 1 J holding
-    /// <see cref="SmallBalance"/>; its top is a ContactWork release (target 2 m/s) paid by the small store. The rotor (10 kg,
+    /// <see cref="SmallBalance"/>; its top is a ContactWork release (target 3 m/s) paid by the small store. The rotor (10 kg,
     /// 1000 kg·m², g = 1 rad/s/N, Ω_max = 8 rad/s, p_max = 0.5 m/rad) is heavy so that neither its work nor the reaction pair's drains
     /// the stores before the landing. A 0.04 kg ball (restitution 0) starts touching the release, closing at 1 m/s. Returns, after the
     /// first tick, its one kick (Paid in that tick), the ball's speed just after it (the tick's committed speed plus the gravity of the
@@ -845,7 +844,7 @@ public sealed class RotaryCaptureRowTests(ITestOutputHelper output)
             () => CaptureRotor(scene, 1f, 8f, 1000f, 1f, 0f, reversed: reversed),
             () => ball = scene.Sphere(new(0, 5.1f, 0), .05f, .04f, new LawMaterial(0f, .5f, 0f, 0f), new(0, -1, 0), Vector3.Zero, 0f,
                 -9.81f));
-        scene.ContactWork(nozzle, new(BodyTargetKind.NamedBody, ball), 2f, 0f, .05f, ContactWorkDeclaration.MinimumCooldownPhysicalSteps,
+        scene.ContactWork(nozzle, new(BodyTargetKind.NamedBody, ball), 3f, 0f, .05f, ContactWorkDeclaration.MinimumCooldownPhysicalSteps,
             small);
         var end = scene.Admit().Step(1);
         var kicks = new List<ContactWorkOccurrence>();

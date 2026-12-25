@@ -23,9 +23,11 @@ namespace CuriousContraptions.Simulation.Rows;
 /// max(0, min(F_max·h, P_max·h/|v_t|)·(|v_t| + ε_v) − E_c); B_share is that want when the store's balance left covers every want on
 /// it, and otherwise the balance left split in proportion to demand, at most its want; a store failing the payable test offers 0. Its
 /// reserved share λ_cap·(|v_t| + ε_v) is reserved from its members in proportion to their energies.</item>
-/// <item>L8 charges each active row λ·J·v_after at the committed velocities and debits it over its payer set by
-/// <see cref="DriveLedger.Charge"/>, the one rule for every mix of payers. Each shortfall is recorded in the solver diagnostics
-/// read.</item>
+/// <item>A release's cap is the push whose work is its share of its store (<see cref="ReleaseWork"/>), and that share is its reserved
+/// share.</item>
+/// <item>L8 charges each active row λ·J·v_after at the committed velocities, a release its <see cref="ReleaseWork"/>, and debits it
+/// over its payer set by <see cref="DriveLedger.Charge"/>, the one rule for every mix of payers. Each shortfall is recorded in the
+/// solver diagnostics read.</item>
 /// </list></summary>
 internal sealed class BudgetResolver
 {
@@ -37,8 +39,8 @@ internal sealed class BudgetResolver
     private float[] _rowCharge = [], _rowDebit = [];
     private int _rows;
 
-    /// <summary>Each row's charge λ·J·v_after (J) at the last <see cref="Charge"/>, indexed by table row; 0 for a row L8 did not charge
-    /// (not budgeted, or with no pass).</summary>
+    /// <summary>Each row's charge (J) at the last <see cref="Charge"/>, λ·J·v_after or a release's work, indexed by table row; 0 for a row
+    /// L8 did not charge (not budgeted, or with no pass).</summary>
     public ReadOnlySpan<float> RowCharges => _rowCharge.AsSpan(0, _rows);
 
     /// <summary>Each row's debit (J) at the last <see cref="Charge"/>, indexed by table row: what its payers paid for it, which an
@@ -105,41 +107,51 @@ internal sealed class BudgetResolver
         return left;
     }
 
-    /// <summary>L4: an admitted release row's balance share, its reserved <paramref name="shot"/> (J), and its cap, that share over
-    /// (|v_t| + ε_v), bound [0, λ_cap].</summary>
-    public static void CapShot(RowTable table, int r, float shot)
+    /// <summary>L4: an admitted release row's balance share, its reserved <paramref name="shot"/> (J), and its cap, the push whose work on
+    /// the row, free and at its speed in <paramref name="bodies"/>, is that share (<see cref="ReleaseWork.Impulse"/>), bound
+    /// [0, λ_cap].</summary>
+    public static void CapShot(RowTable table, RowBodyTable bodies, int r, float shot)
     {
         table.BalanceShare[r] = shot;
-        SetCap(table, r, shot / (MathF.Abs(table.TargetRelax[r]) + DriveLedger.DriveResidual));
+        SetCap(table, r, ReleaseWork.Impulse(shot, EffectiveMass(table, bodies, r),
+            RowSpeed(table, bodies, bodies.Velocity, bodies.Spin, r)));
     }
 
     /// <summary>L7's kick split (Physics Core §5.6 item 5; Multi-Domain §1 contact work): once per substep, after every restitution
-    /// group's PostBounce, each store's admitted kick rows (<paramref name="kicks"/>, with their demands v_t·m_eff·max(0, v_t − v_bounce)
-    /// in <paramref name="demands"/>) split the balance its earlier reservations left in proportion to demand, each cap its share over
-    /// (v_t + ε_v), bound [0, λ_cap], its share reserved as its balance share. A store failing the payable test on that balance (inert,
-    /// or holding less than its minimum payable work) adds no kick: its rows leave every pass and are charged nothing.</summary>
-    public void ResolveKicks(RowTable table, LedgerPayers payers, ReadOnlySpan<int> kicks, ReadOnlySpan<float> demands)
+    /// group's PostBounce, each store's admitted kick rows (<paramref name="kicks"/>, with their effective masses in
+    /// <paramref name="masses"/> and their row speeds at the Kick pass's start in <paramref name="speeds"/>) split the balance its
+    /// earlier reservations left in proportion to demand, the work of reaching the target (<see cref="ReleaseWork.ToReach"/>), each cap
+    /// the push whose work is its share (<see cref="ReleaseWork.Impulse"/>), bound [0, λ_cap], its share reserved as its balance share.
+    /// A store failing the payable test on that balance (inert, or holding less than its minimum payable work) adds no kick: its rows
+    /// leave every pass and are charged nothing.</summary>
+    public void ResolveKicks(RowTable table, LedgerPayers payers, ReadOnlySpan<int> kicks, ReadOnlySpan<float> masses,
+        ReadOnlySpan<float> speeds)
     {
-        Grow(ref _demandSum, payers.Count); Grow(ref _left, payers.Count);
+        Grow(ref _want, kicks.Length); Grow(ref _demandSum, payers.Count); Grow(ref _left, payers.Count);
         Array.Clear(_demandSum, 0, payers.Count);
         for (var p = 0; p < payers.Count; p++) _left[p] = Unreserved(payers, p);
         for (var i = 0; i < kicks.Length; i++)
-            if (table.StorePayer[kicks[i]] >= 0) _demandSum[table.StorePayer[kicks[i]]] += demands[i];
+        {
+            _want[i] = ReleaseWork.ToReach(table.TargetKick[kicks[i]], masses[i], speeds[i]);
+            if (table.StorePayer[kicks[i]] >= 0) _demandSum[table.StorePayer[kicks[i]]] += _want[i];
+        }
         for (var i = 0; i < kicks.Length; i++)
         {
             var r = kicks[i]; var store = table.StorePayer[r];
             if (store < 0 || !payers.Delivers(store, _left[store])) { Deactivate(table, r); continue; }
-            var share = _demandSum[store] > 0f ? _left[store] * (demands[i] / _demandSum[store]) : 0f;
-            SetCap(table, r, share / (MathF.Abs(table.TargetKick[r]) + DriveLedger.DriveResidual));
+            var share = _demandSum[store] > 0f ? _left[store] * (_want[i] / _demandSum[store]) : 0f;
+            SetCap(table, r, ReleaseWork.Impulse(share, masses[i], speeds[i]));
             table.BalanceShare[r] = share;
             payers.Reserved[store] += share;
         }
     }
 
-    /// <summary>L8: charges every active budgeted row of <paramref name="table"/> its committed impulse
-    /// (<paramref name="impulses"/>) times its row speed at the committed velocities of <paramref name="bodies"/>, debits its payer set
-    /// (its consumers, then its store payer with its balance share) and records each shortfall in <paramref name="diagnostics"/>.</summary>
-    public void Charge(RowTable table, RowBodyTable bodies, ReadOnlySpan<float> impulses, LedgerPayers payers, SolverDiagnostics diagnostics)
+    /// <summary>L8: charges every active budgeted row of <paramref name="table"/> its work, a release's <paramref name="releaseWorks"/>
+    /// (<see cref="SubstepPasses.ReleaseWorks"/>), any other row's committed impulse (<paramref name="impulses"/>) times its row speed at
+    /// the committed velocities of <paramref name="bodies"/>; debits its payer set (its consumers, then its store payer with its balance
+    /// share) and records each shortfall in <paramref name="diagnostics"/>.</summary>
+    public void Charge(RowTable table, RowBodyTable bodies, ReadOnlySpan<float> impulses, ReadOnlySpan<float> releaseWorks,
+        LedgerPayers payers, SolverDiagnostics diagnostics)
     {
         var count = 0; var members = 0;
         _rows = table.Count;
@@ -150,14 +162,13 @@ internal sealed class BudgetResolver
         for (var r = 0; r < table.Count; r++)
         {
             if (table.Bound[r] != RowBoundKind.BudgetResolved || table.PassMask[r] == RowPasses.None) continue;
-            var release = table.Key[r].Family is RowFamily.ContactWorkRelease or RowFamily.FiniteWorkActuatorRelease;
-            var target = table.Key[r].Family == RowFamily.ContactWorkRelease ? table.TargetKick[r] : table.TargetRelax[r];
-            var kind = release ? LedgerRowKind.Release : target == 0f ? LedgerRowKind.Holding : LedgerRowKind.Drive;
             var start = members;
             for (var c = table.ConsumerStart[r]; c < table.ConsumerStart[r] + table.ConsumerCount[r]; c++) _members[members++] = table.Consumer[c];
             if (table.StorePayer[r] >= 0) _members[members++] = new(table.StorePayer[r], table.BalanceShare[r]);
-            _records[count] = new(kind, impulses[r], table.ImpulseCap[r], target, RowSpeed(table, bodies, bodies.Velocity, bodies.Spin, r),
-                start, members - start);
+            _records[count] = IsRelease(table, r)
+                ? new(LedgerRowKind.Release, impulses[r], releaseWorks[r], table.BalanceShare[r], start, members - start)
+                : new(table.TargetRelax[r] == 0f ? LedgerRowKind.Holding : LedgerRowKind.Drive, impulses[r], Work(table, bodies, impulses, r),
+                    DriveShare(table, r), start, members - start);
             _recordRow[count++] = r;
         }
         DriveLedger.Charge(_records.AsSpan(0, count), payers, _charges.AsSpan(0, count), _members.AsSpan(0, members));
@@ -167,6 +178,28 @@ internal sealed class BudgetResolver
             _rowDebit[_recordRow[i]] = _charges[i].Debit;
             if (_charges[i].Shortfall > 0f) diagnostics.RecordShortfall(table.WarmKey[_recordRow[i]], _charges[i].Shortfall);
         }
+    }
+
+    /// <summary>A release row, charged by <see cref="ReleaseWork"/>: a <c>ContactWork</c> or <c>FiniteWorkActuator</c> release.</summary>
+    public static bool IsRelease(RowTable table, int r) =>
+        table.Key[r].Family is RowFamily.ContactWorkRelease or RowFamily.FiniteWorkActuatorRelease;
+
+    /// <summary>The reserved share λ_cap·(|v_t| + ε_v) of a row that is not a release; a holding row (v_t = 0) reserves none.</summary>
+    private static float DriveShare(RowTable table, int r) => table.TargetRelax[r] == 0f ? 0f
+        : table.ImpulseCap[r] * (MathF.Abs(table.TargetRelax[r]) + DriveLedger.DriveResidual);
+
+    /// <summary>A row's effective mass 1/K, K = Σ J M⁻¹ Jᵀ over its entries, its bodies free of every other row; 0 for a row that joins no
+    /// dynamic body.</summary>
+    public static float EffectiveMass(RowTable table, RowBodyTable bodies, int r)
+    {
+        var mobility = 0f;
+        for (var e = table.EntryStart[r]; e < table.EntryStart[r] + table.EntryCount[r]; e++)
+        {
+            var i = bodies.IndexOf(table.EntryBody[e]);
+            mobility += table.EntryTranslation[e].LengthSquared() * bodies.InverseMass[i] +
+                Vector3.Dot(table.EntryAngular[e], bodies.InverseInertia(i, table.EntryAngular[e]));
+        }
+        return mobility > 0f ? 1f / mobility : 0f;
     }
 
     /// <summary>Row <paramref name="r"/>'s work in the committed state, λ·J·v_after (J), for any row: <paramref name="impulses"/> its

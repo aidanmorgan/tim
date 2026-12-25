@@ -20,7 +20,7 @@ public sealed class ContactWorkHitReportTests
 
     /// <summary>A small ball dropped <paramref name="drop"/> m, at <paramref name="x"/>, onto one static body of two round solids that
     /// overlap, their centres 0.3 m apart; three seconds of its Run. The body's work aims at <paramref name="target"/> m/s; 0 is a work
-    /// that pays nothing.</summary>
+    /// that pays nothing. Its 4.5 J store is one launch of the 1 kg ball to 3 m/s.</summary>
     private static (List<Hit> Hits, uint First) DropOntoTwoRoundSolids(float x, float drop, float target)
     {
         var scene = new LawScene(false);
@@ -28,7 +28,7 @@ public sealed class ContactWorkHitReportTests
         scene.ChildCollider(owner, ColliderShapeKind.Sphere, new(.3f, 0f, 0f), Radius);
         var ball = scene.Sphere(new(x, Radius + Small + drop, 0f), Small, 1f, new LawMaterial(.55f, .1f, .3f, 0f), Vector3.Zero, Vector3.Zero,
             0f, -Gravity);
-        scene.ContactWork(owner, new(BodyTargetKind.AllDynamic, default), target, 9f, Admission, 72);
+        scene.ContactWork(owner, new(BodyTargetKind.AllDynamic, default), target, 4.5f, Admission, 72);
         var world = scene.Admit();
         var ballSlot = (uint)world.Scene.Layout.GetColliderSlot(scene.ColliderOf(ball));
         var rows = new List<(ulong Pair, float Approach)[]>();
