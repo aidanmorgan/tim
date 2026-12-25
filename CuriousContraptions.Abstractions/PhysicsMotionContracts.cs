@@ -14,5 +14,5 @@ public interface IPhysicsMotionRead
     uint LastOrdinal { get; }
     void ValidateBinding(PhysicsBodyReadSet bodies, SimulationTick tick);
     /// <summary>A body's place at a moment of this tick. False when another body has that index in the tick's body set.</summary>
-    bool TrySample(int bodyIndex, GpuBodyId body,PhysicalTime physicalTime, out PresentedBody pose);
+    bool TrySample(int bodyIndex, GpuBodyId body, PhysicalTime physicalTime, out PresentedBody pose);
 }

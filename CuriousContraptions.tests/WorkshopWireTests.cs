@@ -1172,7 +1172,7 @@ public sealed class WorkshopWireTests
             WriteSingle(bytes, offset + PhysicsMotionRead.AngularVelocityOffset + 4, 64f);
         }
         var motion = PhysicsMotionRead.Decode(bytes, Bodies(body), new(1));
-        Assert.True(motion.TrySample(0, body.Id,new(1, -2048), out var pose));
+        Assert.True(motion.TrySample(0, body.Id, new(1, -2048), out var pose));
         // The record describes the actual integrated velocity, not an acceleration to integrate again.
         var expected = 16 * 32 * .5 / 480;
         Assert.InRange(pose.Cell.X + pose.Local.X - expected, -1e-6, 1e-6);
@@ -1186,7 +1186,7 @@ public sealed class WorkshopWireTests
             WriteSingle(invalid, PhysicsMotionRead.HeaderBytes + lane, value);
             Assert.Throws<ArgumentException>(() => PhysicsMotionRead.Decode(invalid, Bodies(body), new(1)));
         }
-        Assert.False(motion.TrySample(0, body.Id,new(4), out _));
+        Assert.False(motion.TrySample(0, body.Id, new(4), out _));
     }
 
     [Fact]
@@ -1242,8 +1242,8 @@ public sealed class WorkshopWireTests
         Assert.Equal(originalMotion.Motion.LastOrdinal, repeated.Motion.LastOrdinal);
         for (var ordinal = 0; ordinal < 4; ordinal++)
         {
-            Assert.True(originalMotion.Motion.TrySample(0, new(1),new((ulong)ordinal), out var expected));
-            Assert.True(repeated.Motion.TrySample(0, new(1),new((ulong)ordinal), out var actual));
+            Assert.True(originalMotion.Motion.TrySample(0, new(1), new((ulong)ordinal), out var expected));
+            Assert.True(repeated.Motion.TrySample(0, new(1), new((ulong)ordinal), out var actual));
             Assert.Equal(expected, actual);
         }
     }

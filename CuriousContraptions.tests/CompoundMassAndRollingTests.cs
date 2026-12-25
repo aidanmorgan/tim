@@ -743,7 +743,7 @@ public sealed class CompoundPassageBoundaryTests
         var motion = PhysicsMotionRead.Decode(final.World.AsSpan(layout.MotionOffset, layout.MotionBytes),
             PhysicsGpuAbi.ReadDynamicBodies(final.World), new(1));
         Assert.True(final[body].Position.X < 0, "setup precondition: the committed endpoint has returned upstream");
-        Assert.True(Enumerable.Range(1, 7).Any(i => motion.TrySample(0, body,new((ulong)i, -.4096f), out var pose) &&
+        Assert.True(Enumerable.Range(1, 7).Any(i => motion.TrySample(0, body, new((ulong)i, -.4096f), out var pose) &&
             (pose.Cell.X + pose.Local.X) / 16 > 0), "setup precondition: the real trajectory crossed within the tick");
         Assert.Equal(Enumerable.Repeat((aperture, body), expected), fired.Select(read => (read.Id, read.Body)));
     }

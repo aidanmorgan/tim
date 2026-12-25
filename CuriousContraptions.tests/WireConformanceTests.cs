@@ -517,7 +517,7 @@ public sealed class WireConformanceTests
         Assert.Equal(4u, motion.Substeps);
         Assert.Equal(0u, motion.FirstOrdinal);
         Assert.Equal(4u, motion.LastOrdinal);
-        Assert.True(motion.TrySample(0, new(1),new(1, -2048), out var pose));
+        Assert.True(motion.TrySample(0, new(1), new(1, -2048), out var pose));
         Assert.Equal(new GpuBodyId(1), pose.Id);
         Assert.Equal(default, pose.Cell);
         Assert.Equal(CanonicalRotation.Identity, pose.Rotation);
@@ -526,7 +526,7 @@ public sealed class WireConformanceTests
         var errorMetres = MathF.ScaleB((new Vector3(pose.Local.X, pose.Local.Y, pose.Local.Z) - expectedLocal).Length(),
             (int)CellScale.Metres);
         Assert.InRange(errorMetres, 0f, PhysicalTolerance.ContactSeparationMetres);
-        Assert.False(motion.TrySample(0, new(1),new(4), out _));
+        Assert.False(motion.TrySample(0, new(1), new(4), out _));
     }
 
     [Theory]

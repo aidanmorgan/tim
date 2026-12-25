@@ -137,7 +137,7 @@ public sealed class WorkshopReadTests
         var layout = PhysicsGpuAbi.Layout(result.World);
         var bodies = PhysicsGpuAbi.ReadDynamicBodies(result.World);
         var motion = PhysicsMotionRead.Decode(result.World.AsSpan(layout.MotionOffset, layout.MotionBytes), bodies, new(1));
-        Assert.True(motion.TrySample(0, body,new(1, -2048), out var pose));
+        Assert.True(motion.TrySample(0, body, new(1, -2048), out var pose));
         const double elapsed = .5 / 480;
         var angle = 128 * elapsed;
         var x = (pose.Cell.X + (double)pose.Local.X) / 16;
@@ -149,7 +149,7 @@ public sealed class WorkshopReadTests
         var axis = System.Numerics.Vector3.Transform(System.Numerics.Vector3.UnitX, q);
         Assert.InRange(axis.X - Math.Cos(angle), -.002, .002);
         Assert.InRange(axis.Y - Math.Sin(angle), -.002, .002);
-        Assert.False(motion.TrySample(0, body,new(motion.LastOrdinal), out _));
+        Assert.False(motion.TrySample(0, body, new(motion.LastOrdinal), out _));
         // Unsupported record width is refused, with no alternate reader for the former payload.
         Assert.Throws<ArgumentException>(() => PhysicsMotionRead.Decode(new byte[16 + 8 * 160], bodies, new(1)));
     }
@@ -169,12 +169,12 @@ public sealed class WorkshopReadTests
         var bodies = PhysicsGpuAbi.ReadDynamicBodies(result.World);
         var motion = PhysicsMotionRead.Decode(result.World.AsSpan(layout.MotionOffset, layout.MotionBytes), bodies, new(1));
         Assert.True(result[body].Velocity.Y > 15, "The ordinary contact must produce a substantial elastic rebound.");
-        Assert.True(motion.TrySample(0, body,new(1, -2048), out var pose));
+        Assert.True(motion.TrySample(0, body, new(1, -2048), out var pose));
         var sampledHeight = (pose.Cell.Y + pose.Local.Y) / 16;
         // The first interval is integrated while support arrests the incoming sphere; restitution is applied afterward.
         // A 5 mm contact allowance excludes using the later >15 m/s rebound early (over 15 mm at this midpoint).
         Assert.InRange(sampledHeight - height, -.005f, .005f);
-        Assert.False(motion.TrySample(0, body,new(motion.LastOrdinal), out _));
+        Assert.False(motion.TrySample(0, body, new(motion.LastOrdinal), out _));
     }
 
     [Theory]
@@ -274,13 +274,13 @@ public sealed class WorkshopReadTests
         for (var i = 0; i < 4; i++)
             F(bytes, PhysicsMotionRead.HeaderBytes + i * PhysicsMotionRead.PieceBytes + PhysicsMotionRead.VelocityOffset, 8f);
         var motion = PhysicsMotionRead.Decode(bytes, Bodies(body), new(15));
-        Assert.True(motion.TrySample(0, body.Id,new(58, -2048), out var pose));
+        Assert.True(motion.TrySample(0, body.Id, new(58, -2048), out var pose));
         // Each piece starts at its own committed COM; half a substep at 8 m/s is 1/120 m.
         Assert.InRange((pose.Cell.X + (double)pose.Local.X) / 16 - 1.0 / 120, -1e-7, 1e-7);
-        Assert.True(motion.TrySample(0, body.Id,new(58), out var boundary));
+        Assert.True(motion.TrySample(0, body.Id, new(58), out var boundary));
         Assert.Equal(default(CellOrigin), boundary.Cell);
         Assert.Equal(default(LocalPosition), boundary.Local);
-        Assert.False(motion.TrySample(0, body.Id,new(60), out _)); // The endpoint is the committed tick itself.
+        Assert.False(motion.TrySample(0, body.Id, new(60), out _)); // The endpoint is the committed tick itself.
         var gap = (byte[])bytes.Clone();
         U32(gap, PhysicsMotionRead.HeaderBytes + PhysicsMotionRead.StartOrdinalOffset, 55);
         Assert.Throws<ArgumentException>(() => PhysicsMotionRead.Decode(gap, Bodies(body), new(15)));
@@ -315,17 +315,17 @@ public sealed class WorkshopReadTests
             Assert.Equal(4u, snapshot.LastOrdinal);
             foreach (var ordinal in new[] { .5, 1.5, 2.5, 3.5 })
             {
-                Assert.True(snapshot.TrySample(0, body.Id,new((ulong)(ordinal + .5), -2048), out var pose));
+                Assert.True(snapshot.TrySample(0, body.Id, new((ulong)(ordinal + .5), -2048), out var pose));
                 Assert.Equal(body.Id, pose.Id);
                 Assert.Equal(CanonicalRotation.Identity, pose.Rotation);
                 Assert.Equal(0, pose.Cell.Y); Assert.Equal(0f, pose.Local.Y);
                 Assert.Equal(0, pose.Cell.Z); Assert.Equal(0f, pose.Local.Z);
                 // This codec/interpolation check allows f32 rounding of x=v*t; it is not a scene-drift acceptance bound.
                 Assert.InRange((pose.Cell.X + (double)pose.Local.X) / 16 - 8 * .5 / 480, -1e-7, 1e-7);
-                Assert.True(changed.TrySample(0, body.Id,new((ulong)(ordinal + .5), -2048), out var faster));
+                Assert.True(changed.TrySample(0, body.Id, new((ulong)(ordinal + .5), -2048), out var faster));
                 Assert.True((faster.Cell.X + (double)faster.Local.X) / 16 > (pose.Cell.X + (double)pose.Local.X) / 16);
             }
-            Assert.False(snapshot.TrySample(0, new(2),new(1), out _));
+            Assert.False(snapshot.TrySample(0, new(2), new(1), out _));
         }
     }
 
@@ -372,7 +372,7 @@ public sealed class WorkshopReadTests
         Assert.Equal(0u, decoded.Motion.Substeps);
         Assert.Equal(0u, decoded.Motion.FirstOrdinal);
         Assert.Equal(0u, decoded.Motion.LastOrdinal);
-        Assert.False(decoded.Motion.TrySample(0, body.Id,default, out _));
+        Assert.False(decoded.Motion.TrySample(0, body.Id, default, out _));
     }
 
     [Theory]

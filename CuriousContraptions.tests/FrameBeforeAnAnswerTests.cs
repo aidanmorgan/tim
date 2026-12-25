@@ -67,7 +67,8 @@ public sealed class FrameBeforeAnAnswerTests(NativeSceneFixture godot)
             }
             await play(page);
         }
-        finally { godot.Tree.Root.RemoveChild(world); world.Free(); _ = godot.Errors.Drain(); }
+        finally { godot.Tree.Root.RemoveChild(world); world.Free(); }
+        Assert.Empty(godot.Errors.Drain());
     }
 
     /// <summary>Defect excluded: the frame between an answer and its handling refuses the tick that it draws, and a fault that the machine

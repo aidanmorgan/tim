@@ -599,7 +599,7 @@ public sealed class DeclaredPrismaticDriveTests
                 for (var sample = 0; sample < 16; sample++)
                 {
                     var ordinal = new PhysicalTime(motion.FirstOrdinal + (uint)((sample + 2) / 4), ((sample + 2) % 4 - 2) * 1024f);
-                    Assert.True(motion.TrySample(index, id,ordinal, out poses[sample]),
+                    Assert.True(motion.TrySample(index, id, ordinal, out poses[sample]),
                         $"tick {tick}, body {id.Value}: missing presentation at {ordinal}");
                     Same(id, poses[sample].Id, $"tick {tick}: presented owner");
                     var pose = poses[sample];
@@ -611,7 +611,7 @@ public sealed class DeclaredPrismaticDriveTests
                     Assert.InRange(MathF.Abs(new Quaternion(pose.Rotation.X, pose.Rotation.Y, pose.Rotation.Z, pose.Rotation.W).Length() - 1f), 0, 1e-4f);
                 }
                 // The interval is right-open: its final exact endpoint is the committed body pose.
-                Assert.False(motion.TrySample(index, id,new(motion.LastOrdinal), out _));
+                Assert.False(motion.TrySample(index, id, new(motion.LastOrdinal), out _));
                 var committed = dynamicBodies[id];
                 poses[16] = new(id, committed.Body.Cell, committed.Body.Local, committed.Rotation);
                 presentation.Add(id, poses);
