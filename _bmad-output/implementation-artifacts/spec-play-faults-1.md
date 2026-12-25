@@ -315,7 +315,8 @@ The owner's rule: "We shouldn't stop the game due to slowness". It covers runs, 
 | Clock answers that are 2 to 400 ms ahead and are then corrected, without the Animation worker hearing of it, end nothing: the picture and the belt never go back, and the belt stays with its wheels | `WorkshopSlowRunTests.ABeltGoesOnWhenTheClockIsCorrectedBackAndItsWorkerIsNotTold` |
 | Clock answers that are 1, 40 or 400 ms behind, for the page, the Animation worker or both, and are then corrected, end nothing: Pause, Resume, Reset, an edit and a new run work meanwhile, nothing steps back, and belt and blades stay with the bodies | `WorkshopSlowRunTests.ARunGoesOnWhileTheClocksAnswersAreBehind` |
 | A master clock that reads a time before the session began answers all the same, and the next answer counts | `WorkshopClockDerivationTests.AnAnswerFromBeforeTheSessionBeganIsPassedOverAndTheNextOneCounts`, `workshop-clock-ring.test.ts` |
-| A start in which a clock was set asks again until the answers agree | `WorkshopClockDerivationTests.AStartWhoseExchangesDoNotAgreeAsksAgainUntilTheyDo` |
+| A start in which a clock was set asks again until the answers agree; every batch that does not agree leaves the event loop a turn, and a long start says once why it waits | `WorkshopClockDerivationTests.AStartWhoseExchangesDoNotAgreeAsksAgainUntilTheyDo`, `workshop-clock-ring.test.ts`, `workshop-observation.test.ts` |
+| An answer from before the session in the journal does not make the worker's diagnostics unsendable | `WireConformanceTests.ARecalibrationKeepsAnAnswerFromBeforeTheSessionBegan` |
 | While the Animation worker stays 40 or 400 ms ahead of the page, the hint fades in with every frame | `AnimationWithoutAClockTests.TheHintFadesInWhileTheWorkerIsAheadOfThePage` |
 | The slow line has full, sharp letters on a phone and lies across neither the parts list, the main actions nor the status line | `PalettePlacementTests.TheSlowLineIsReadableCoversNothingAndGoesWithAPause` |
 | What is received bounds the master time; a late word takes nothing back, an exchange that disproves the bound does | `WorkshopClockDerivationTests.WhatIsReceivedBoundsTheMasterTimeUntilAnExchangeDisprovesIt` |
@@ -345,7 +346,7 @@ Four faults were found in review and are closed:
 | Answer to a probe (`WorkshopClockMapping.Receive`) | counted, the next probe asks; the reader goes on by `Reached` | the same | the same |
 | Display frame and pose history | the first tick that is held is shown | the newest committed tick is shown | the best proven time is used |
 | A frame or pulse after a correction backwards (`_lastPresentation`, `_lastOrdinal`, the floor of an installation) | the last one stays until time has passed it | shown | as above |
-| Belts and other mechanical links (`ReceiveMechanicalGeometry`, `MechanicalSamples`) | wait for their tick; bounds are compared with the sample's own schedule and time only | the newest due one is drawn | the last one stays |
+| Belts and other mechanical links (`ReceiveMechanicalGeometry`, `MechanicalSamples`) | wait for their tick; their bounds (`InstalledAt` among them) are compared with the sample's own schedule and time only, and the Animation worker sends no link sample before that moment (`WorkshopDeclaredPresentation`) | the newest due one is drawn | the last one stays |
 | Declared parts, the hint, SOLVED! | due on arrival | the newest due one is drawn | the last one stays |
 | Animation controls (`Controls.Apply`) | start from the later of the control's time and the last pulse | the same | the same |
 

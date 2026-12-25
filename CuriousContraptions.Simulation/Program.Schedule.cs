@@ -36,10 +36,10 @@ public static partial class Program
 
     [JSExport] public static bool ClockDerivationQualified() => ClockDerivation.IsQualified;
 
-    /// <summary>Takes one startup exchange; false when it was too wide to be evidence.</summary>
+    /// <summary>Takes one startup exchange.</summary>
     [JSExport]
-    public static bool QualifyClockDerivation(byte[] exchange) =>
-        ClockDerivation.Qualify(Core.Codecs.Clocks.DecodeExchange(exchange)) == ClockDerivationOutcome.Consistent;
+    public static void QualifyClockDerivation(byte[] exchange) =>
+        ClockDerivation.Qualify(Core.Codecs.Clocks.DecodeExchange(exchange));
 
     [JSExport] public static void ClockDerivationQualificationMissed() => ClockDerivation.QualificationMissed();
     /// <summary>The derived startup correction and its uncertainty, which the ring installs under the initial epoch before the session is admitted.</summary>

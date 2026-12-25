@@ -351,7 +351,7 @@ test('startup qualification waits for a master that answers after a minute', asy
     } } });
     await controlled.qualifyDerivation(clock, ticking(), 2, {
         qualified: () => qualified >= 3,
-        qualify: exchange => { assert.equal(exchange.master, 1_501_000n); qualified++; return true; },
+        qualify: exchange => { assert.equal(exchange.master, 1_501_000n); qualified++; },
         missed: () => { missed++; }, turn: async () => {}, retired: () => false
     });
     assert.equal(missed, stalls, 'one miss for each wait that timed out');
@@ -370,7 +370,7 @@ for (const [name, asleep] of [['slowly', 'wide'], ['too late', 'timed-out']] as 
         } } });
         await controlled.qualifyDerivation(clock, ticking(), 2, {
             qualified: () => narrow === 16,
-            qualify: () => { const wasAwake = awake; awake = true; if (wasAwake) narrow++; return wasAwake; },
+            qualify: () => { if (awake) narrow++; awake = true; },
             missed: () => {}, turn: async () => { awake = false; assert.ok(++turns < 100, 'the start makes no progress'); }, retired: () => false
         });
         assert.equal(narrow, 16);
@@ -380,9 +380,22 @@ test('a master that always answers slowly leaves the event loop its turns', asyn
     const clock = clockRing.attachClockRing(clockRing.createClockRing());
     const controlled = await controlledClock({ wait: { value() { clockRing.serveRequests(clock, {}, () => 1_501_000n); return 'ok'; } } });
     let turns = 0, slow = 0;
-    await controlled.qualifyDerivation(clock, ticking(), 2, { qualified: () => false, qualify: () => { assert.ok(++slow < 1000); return false; },
+    await controlled.qualifyDerivation(clock, ticking(), 2, { qualified: () => false, qualify: () => { assert.ok(++slow < 1000); },
         missed: () => {}, turn: async () => { turns++; }, retired: () => turns === 10 });
     assert.equal(turns, 10);
+});
+// Defect: answers that all come in time but do not agree leave no turn, so the page hears nothing for as long as that lasts.
+test('every batch of answers that do not agree leaves the event loop a turn', async () => {
+    const clock = clockRing.attachClockRing(clockRing.createClockRing());
+    const controlled = await controlledClock({ wait: { value() { clockRing.serveRequests(clock, {}, () => 1_501_000n); return 'ok'; } } });
+    const batch = 64, disagreeing = 10;
+    let answers = 0, turns = 0;
+    await controlled.qualifyDerivation(clock, ticking(), 2, {
+        qualified: () => answers === (disagreeing + 1) * batch,
+        qualify: () => { answers++; },
+        missed: () => assert.fail('every answer came in time'), turn: async () => { turns++; }, retired: () => false
+    });
+    assert.ok(turns >= disagreeing, `${turns} turns in ${disagreeing} batches`);
 });
 // Defect: a master that failed never answers, so a start without a time limit would wait for ever.
 test('startup qualification ends when the session is retired while the master is silent', async () => {

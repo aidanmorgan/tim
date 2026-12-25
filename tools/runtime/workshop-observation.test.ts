@@ -78,7 +78,6 @@ function derivationHost() {
             const before = view.getBigInt64(0, true), master = view.getBigInt64(8, true), after = view.getBigInt64(16, true), epoch = view.getUint32(24, true);
             assert.ok(after >= before && master === BigInt(MasterReading * 1_000_000) && epoch === 0, 'a consistent startup exchange');
             record.qualified++;
-            return true;
         },
         ClockDerivationQualificationMissed: () => { record.startupMissed++; },
         // The derived startup offset is zero.
@@ -431,7 +430,7 @@ test(`a check whose ${name} answer is the slower one rests on the other`, async 
 test('a start that waits long for its clocks says so once and then completes', async () => {
     const derivation = derivationHost();
     let answersInTime = false;
-    const boundary = await loadWorker({ ...derivation, QualifyClockDerivation: exchange => answersInTime && derivation.QualifyClockDerivation(exchange),
+    const boundary = await loadWorker({ ...derivation, QualifyClockDerivation: exchange => { if (answersInTime) derivation.QualifyClockDerivation(exchange); },
         InitializeHost: () => {}, CaptureMode: () => WorkshopCaptureMode.Production,
         Bootstrap: () => new Uint8Array(16), AnimationPeer: () => new Uint8Array(64), PrepareGpu: () => new Promise<void>(() => {}) });
     const told = () => boundary.messages.filter(message => message.matchingClocks).length;
@@ -447,12 +446,35 @@ test('a start that waits long for its clocks says so once and then completes', a
     boundary.imports.dispose();
 });
 
+// Defect: answers that come in time but do not agree leave the event loop no turn, so the player reads no reason and nothing else is heard.
+test('a start whose clocks do not agree for long says so once and then completes', async () => {
+    const derivation = derivationHost();
+    let agree = false, asked = 0;
+    const boundary = await loadWorker({ ...derivation, QualifyClockDerivation: exchange => {
+        assert.ok(++asked < 200_000, 'the start left the event loop no turn');
+        if (agree) derivation.QualifyClockDerivation(exchange);
+    }, InitializeHost: () => {}, CaptureMode: () => WorkshopCaptureMode.Production,
+        Bootstrap: () => new Uint8Array(16), AnimationPeer: () => new Uint8Array(64), PrepareGpu: () => new Promise<void>(() => {}) });
+    const told = () => boundary.messages.filter(message => message.matchingClocks).length;
+    const failures = () => boundary.messages.filter(message => message.failure);
+    void boundary.self.onmessage({ data: { bootstrap: new Uint8Array(16), captureMode: WorkshopCaptureMode.Production,
+        clockRing: clockRing.createClockRing(), poseRing: new SharedArrayBuffer(3 * (16 + 16 * 64)) } });
+    while (told() === 0 && failures().length === 0) await new Promise(resolve => setImmediate(resolve));
+    for (let turn = 0; turn < 100; turn++) await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(failures(), []);
+    assert.equal(told(), 1);
+    agree = true;
+    await boundary.ready;
+    assert.deepEqual(failures(), []);
+    boundary.imports.dispose();
+});
+
 // Defect: a start without a time limit waits for ever on a clock context that has failed. Correct: its error ends the start.
 for (const [name, answering] of [['before it answers', false], ['after only slow answers', true]] as const)
 test(`a clock context that fails ${name} ends the start with its reason`, async () => {
     const derivation = derivationHost();
     let slowAnswers = 0;
-    const boundary = await loadWorker({ ...derivation, QualifyClockDerivation: () => { slowAnswers++; return false; },
+    const boundary = await loadWorker({ ...derivation, QualifyClockDerivation: () => { slowAnswers++; },
         InitializeHost: () => {}, CaptureMode: () => WorkshopCaptureMode.Production,
         Bootstrap: () => new Uint8Array(16), AnimationPeer: () => new Uint8Array(64) });
     boundary.master.answering = () => answering;

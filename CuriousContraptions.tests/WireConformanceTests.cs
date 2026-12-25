@@ -1136,6 +1136,19 @@ public sealed class WireConformanceTests
             MakeResponse(WorkshopResponseKind.Acknowledgement) with { Lost = new(1) }));
     }
 
+    /// <summary>Defect excluded: an answer read before the session began makes the worker's whole batch of diagnostics unsendable.</summary>
+    [Fact]
+    public void ARecalibrationKeepsAnAnswerFromBeforeTheSessionBegan()
+    {
+        var batch = MakeObservationBatch(W.ObservationPayload.Recalibration);
+        var record = Assert.IsType<ClockRecalibrationDiagnostic>(Assert.Single(batch.Records));
+        var reply = new ClockReply(new(Session, new(1), new(2), WorkshopRuntimeRole.Animation, new(3), new(8)),
+            new(-5), new(-4), new(10), new(1));
+        var sent = WorkshopWireFlatBuffers.EncodeObservations(batch with { Records = [record with { Reply = reply }] });
+        var received = Assert.IsType<ClockRecalibrationDiagnostic>(Assert.Single(WorkshopWireFlatBuffers.DecodeObservations(sent).Records));
+        Assert.Equal(reply, received.Reply);
+    }
+
     private static WorkshopResponse MakeResponse(WorkshopResponseKind kind)
     {
         var result = new WorkshopCommandResult(WorkshopCommandOutcome.Applied, WorkshopRejection.None);

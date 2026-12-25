@@ -3,7 +3,7 @@ export interface ManagedHost {
     InitializeHost(): void;
     ClockDerivationProfile(): number[];
     ClockDerivationQualified(): boolean;
-    QualifyClockDerivation(exchange: Uint8Array): boolean;
+    QualifyClockDerivation(exchange: Uint8Array): void;
     ClockDerivationQualificationMissed(): void;
     AdoptClockDerivation(epoch: number): void;
     ClockDerivationStartupCorrection(): Uint8Array;

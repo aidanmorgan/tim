@@ -364,8 +364,8 @@ public static partial class WorkshopWireFlatBuffers
     private static void ValidateDiagnostic(ClockRecalibrationDiagnostic d)
     {
         d.Peer.Validate(); Defined(d.Cause); Defined(d.StateBefore); d.At.Validate(); d.RecoveryStarted.Validate();
-        if (d.Reply is { } reply) { reply.MasterReceived.Validate(); reply.MasterSent.Validate(); reply.RequesterReceived.Validate(); }
-        // A reversed reply is diagnostic evidence of recovery, not an admitted clock mapping.
+        // A reversed reply, or one read before the session began, is diagnostic evidence of recovery, not an admitted clock mapping.
+        d.Reply?.RequesterReceived.Validate();
         if (d.Count == 0 || d.RecoverySends < 0 || d.Slots.IsDefault) throw new ArgumentException("Invalid recalibration.");
         foreach (var slot in d.Slots) { slot.Receipt.Validate(); if (slot.Sequence.Value == 0 || slot.Interval.Upper < slot.Interval.Lower) throw new ArgumentException("Invalid clock slot."); }
     }
