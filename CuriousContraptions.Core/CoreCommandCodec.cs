@@ -12,7 +12,8 @@ public sealed class CoreCommandCodec : ICommandCodec
     public WorkshopCommand DecodeCommand(ReadOnlySpan<byte> bytes) => WorkshopWireFlatBuffers.DecodeCommand(bytes);
     public bool MatchesScene(ICompiledScene expected, ICompiledScene supplied) => WorkshopWireFlatBuffers.MatchesScene(expected, supplied);
     public byte[] EncodeResponse(WorkshopResponse response) => WorkshopWireFlatBuffers.EncodeResponse(response);
-    public WorkshopResponse DecodeResponse(ReadOnlySpan<byte> bytes) => WorkshopWireFlatBuffers.DecodeResponse(bytes);
+    public WorkshopResponse DecodeResponse(ReadOnlySpan<byte> bytes, TickContent content = TickContent.Whole) =>
+        WorkshopWireFlatBuffers.DecodeResponse(bytes, content);
     public byte[] EncodeObservations(WorkshopObservationBatch batch) => WorkshopWireFlatBuffers.EncodeObservations(batch);
     public WorkshopObservationBatch DecodeObservations(ReadOnlySpan<byte> bytes) => WorkshopWireFlatBuffers.DecodeObservations(bytes);
     public IWorkshopResponseEncoder CreateResponseEncoder() => new CoreResponseEncoder();

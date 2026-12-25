@@ -207,7 +207,7 @@ public static partial class WorkshopWireFlatBuffers
         new(EncodeMemoryOffset,
             Wire.WorkshopResponse.AddActivationMemory, static (Wire.WorkshopResponse fb, ref ResponseReadState state) => state.Memory = DecodeMemoryRead(fb)),
         new(EncodeMotionOffset,
-            Wire.WorkshopResponse.AddMotion, static (Wire.WorkshopResponse fb, ref ResponseReadState state) => state.Motion = DecodeMotionRead(fb, state.Bodies, state.Tick)),
+            Wire.WorkshopResponse.AddMotion, static (Wire.WorkshopResponse fb, ref ResponseReadState state) => state.Motion = DecodeMotionRead(fb, state.Bodies, state.Tick, state.Content)),
         new(static (FlatBufferBuilder builder, in WorkshopRead read) => EncodeRetentions(builder, read.Presentation.Retentions),
             Wire.WorkshopResponse.AddRetentions, static (Wire.WorkshopResponse fb, ref ResponseReadState state) => state.Retentions = DecodeRetentions(fb), ResponseReadPhase.Retention),
         new(static (FlatBufferBuilder builder, in WorkshopRead read) => EncodeChamberRead(builder, read.ChamberRegions),
@@ -226,10 +226,11 @@ public static partial class WorkshopWireFlatBuffers
             Wire.WorkshopResponse.AddResidences, static (Wire.WorkshopResponse fb, ref ResponseReadState state) => state.Residences = DecodeResidenceRead(fb), ResponseReadPhase.Late),
     ];
 
-    private ref struct ResponseReadState(SimulationEpoch epoch, SimulationTick tick)
+    private ref struct ResponseReadState(SimulationEpoch epoch, SimulationTick tick, TickContent content)
     {
         public readonly SimulationEpoch Epoch = epoch;
         public readonly SimulationTick Tick = tick;
+        public readonly TickContent Content = content;
         public PhysicsBodyReadSet Bodies;
         public ReadOnlySpan<CaptureLatch> Captures;
         public ReadOnlySpan<ActivationLatch> Activations;
@@ -606,16 +607,16 @@ public static partial class WorkshopWireFlatBuffers
         return builder.SizedByteArray();
     }
 
-    public static WorkshopResponse DecodeResponse(ReadOnlySpan<byte> bytes)
+    public static WorkshopResponse DecodeResponse(ReadOnlySpan<byte> bytes, TickContent content = TickContent.Whole)
     {
-        try { return DecodeResponseRecord(bytes); }
+        try { return DecodeResponseRecord(bytes, content); }
         catch (Exception error) when (error is ArgumentException or OverflowException)
         {
             throw new WireFaultException(WireFaultReason.OutOfRange, "Invalid committed response fields.", error);
         }
     }
 
-    private static WorkshopResponse DecodeResponseRecord(ReadOnlySpan<byte> bytes)
+    private static WorkshopResponse DecodeResponseRecord(ReadOnlySpan<byte> bytes, TickContent content)
     {
         var fb = Wire.WorkshopResponse.GetRootAsWorkshopResponse(OpenFrame(bytes, WireRootIdentifier.WorkshopResponse, WorkshopResponseVerify.Verify));
         var sequence = new CommandSequence(fb.Sequence);
@@ -629,7 +630,7 @@ public static partial class WorkshopWireFlatBuffers
 
         var session = RequiredSession(fb.GetSessionArray());
         var tick = new SimulationTick(fb.Tick);
-        var read = DecodeResponseRead(fb, epoch, tick);
+        var read = DecodeResponseRead(fb, epoch, tick, content);
         WorkshopMessages.ValidatePhysicalRead(read);
 
         WorkshopMemoryMeasurement? memory = fb.Memory is { } r
@@ -644,9 +645,9 @@ public static partial class WorkshopWireFlatBuffers
         return response;
     }
 
-    private static WorkshopRead DecodeResponseRead(Wire.WorkshopResponse fb, SimulationEpoch epoch, SimulationTick tick)
+    private static WorkshopRead DecodeResponseRead(Wire.WorkshopResponse fb, SimulationEpoch epoch, SimulationTick tick, TickContent content)
     {
-        var state = new ResponseReadState(epoch, tick);
+        var state = new ResponseReadState(epoch, tick, content);
         var remaining = ResponseFamilies.AsSpan();
         DecodeFamilies(fb, ref state, ref remaining, ResponseReadPhase.Raw);
 
@@ -818,13 +819,13 @@ public static partial class WorkshopWireFlatBuffers
         return loadValues;
     }
 
-    private static PhysicsMotionRead? DecodeMotionRead(Wire.WorkshopResponse fb, PhysicsBodyReadSet bodies, SimulationTick tick)
+    private static PhysicsMotionRead? DecodeMotionRead(Wire.WorkshopResponse fb, PhysicsBodyReadSet bodies, SimulationTick tick, TickContent content)
     {
         // Admission has no preceding motion interval. Committed motion binds to the decoded bodies and tick.
-        var bytes = fb.GetMotionArray();
-        if (bytes is null && tick.Value != 0)
-            throw new WireFaultException(WireFaultReason.MissingField, $"The committed read at tick {tick.Value} has no motion.");
-        return bytes is null ? null : PhysicsMotionRead.Decode(bytes, bodies, tick);
+        if (fb.GetMotionBytes() is not { } bytes)
+            return tick.Value == 0 ? null
+                : throw new WireFaultException(WireFaultReason.MissingField, $"The committed read at tick {tick.Value} has no motion.");
+        return content == TickContent.Whole ? PhysicsMotionRead.Decode(bytes, bodies, tick) : PhysicsMotionRead.DecodeTimes(bytes, bodies, tick);
     }
 
     /// <summary>A memory measurement rides only on an applied acknowledgement (the memory query's), and is a valid measurement.</summary>
@@ -883,6 +884,7 @@ public static partial class WorkshopWireFlatBuffers
         WorkshopMessages.ValidateResponseHeader(response.Kind, response.Phase, response.Result, response.Sequence,
             response.Publication, response.Read.Epoch, response.Scene is not null);
         response.Session.Validate();
+        if (response.Read.Motion is { HasPaths: false }) throw new ArgumentException("A tick that was read without its paths is not sent on.");
         ValidateMemory(response);
         WorkshopMessages.ValidateScheduleIdentity(response);
         if (response.Scene is { } ownerConstruction) WorkshopMessages.ValidatePresentationOwners(response.Read, ownerConstruction);

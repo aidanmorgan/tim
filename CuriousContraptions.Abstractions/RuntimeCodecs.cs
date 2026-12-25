@@ -11,7 +11,7 @@ public interface ICommandCodec
     WorkshopCommand DecodeCommand(ReadOnlySpan<byte> bytes);
     bool MatchesScene(ICompiledScene expected, ICompiledScene supplied);
     byte[] EncodeResponse(WorkshopResponse response);
-    WorkshopResponse DecodeResponse(ReadOnlySpan<byte> bytes);
+    WorkshopResponse DecodeResponse(ReadOnlySpan<byte> bytes, TickContent content = TickContent.Whole);
     byte[] EncodeObservations(WorkshopObservationBatch batch);
     WorkshopObservationBatch DecodeObservations(ReadOnlySpan<byte> bytes);
     IWorkshopResponseEncoder CreateResponseEncoder();

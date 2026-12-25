@@ -1705,7 +1705,7 @@ public sealed class IndependentResidenceGuideTests
     private sealed class NoTicks : ITickSource
     {
         public SimulationTick? Newest(SimulationEpoch world) => null;
-        public WorkshopResponse? Read(SimulationEpoch world, SimulationTick tick) => null;
+        public WorkshopResponse? Read(SimulationEpoch world, SimulationTick tick, TickContent content) => null;
     }
 
     [Fact]

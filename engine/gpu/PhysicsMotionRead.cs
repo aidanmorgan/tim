@@ -40,6 +40,7 @@ public sealed class PhysicsMotionRead : IPhysicsMotionRead
     private readonly GpuBodyId[] _bodyIds;
     private readonly MetreVector[] _localCentresOfMass;
     public ReadOnlySpan<byte> Bytes => _bytes;
+    public bool HasPaths => _bytes.Length == ByteLength(_bodyIds.Length);
     public int Count => checked((int)U32(_bytes, CountOffset));
     public uint Substeps => U32(_bytes, SubstepsOffset);
     public uint FirstOrdinal => U32(_bytes, FirstOrdinalOffset);
@@ -72,23 +73,37 @@ public sealed class PhysicsMotionRead : IPhysicsMotionRead
                 throw new ArgumentException("Motion body identity or centre of mass changed.");
     }
 
-    public static void Validate(ReadOnlySpan<byte> bytes, PhysicsBodyReadSet bodies, SimulationTick tick)
+    /// <summary>The times of a tick, for a reader that wants no path. The pieces are neither kept nor checked, and no pose comes from them.</summary>
+    public static PhysicsMotionRead DecodeTimes(ReadOnlySpan<byte> bytes, PhysicsBodyReadSet bodies, SimulationTick tick)
+    {
+        ValidateTimes(bytes, bodies, tick);
+        return new(bytes[..HeaderBytes], bodies, tick);
+    }
+
+    private static void ValidateTimes(ReadOnlySpan<byte> bytes, PhysicsBodyReadSet bodies, SimulationTick tick)
     {
         if (bytes.Length != ByteLength(bodies.Count)) throw new ArgumentException("Invalid motion payload width.");
-        var count = U32(bytes, CountOffset);
-        if (count > (uint)(bodies.Count * PiecesPerBody) || !Zero(bytes[(HeaderBytes + checked((int)count) * PieceBytes)..]))
-            throw new ArgumentException("Invalid motion capacity or unused slots.");
         if (tick.Value == 0)
         {
-            if (!Zero(bytes)) throw new ArgumentException("Admission has no preceding motion interval.");
+            if (!Zero(bytes[..HeaderBytes])) throw new ArgumentException("Admission has no preceding motion interval.");
             return;
         }
         var steps = U32(bytes, SubstepsOffset);
-        var first = U32(bytes, FirstOrdinalOffset); var last = U32(bytes, LastOrdinalOffset);
         // A tick beyond the u32 ordinal range cannot be covered: an input rejection, never an arithmetic fault (decoded wire input).
-        if (steps is not (2 or 4 or 8) || tick.Value > uint.MaxValue || last != tick.Value * steps ||
-            (ulong)first + steps != last || count != (ulong)steps * (ulong)bodies.Count)
+        if (steps is not (2 or 4 or 8) || tick.Value > uint.MaxValue || U32(bytes, LastOrdinalOffset) != tick.Value * steps ||
+            (ulong)U32(bytes, FirstOrdinalOffset) + steps != U32(bytes, LastOrdinalOffset) ||
+            U32(bytes, CountOffset) != (ulong)steps * (ulong)bodies.Count)
             throw new ArgumentException("Motion does not cover its owning commit.");
+    }
+
+    public static void Validate(ReadOnlySpan<byte> bytes, PhysicsBodyReadSet bodies, SimulationTick tick)
+    {
+        ValidateTimes(bytes, bodies, tick);
+        var count = U32(bytes, CountOffset);
+        if (!Zero(bytes[(HeaderBytes + checked((int)count) * PieceBytes)..])) throw new ArgumentException("Motion has unused slots that are not empty.");
+        if (tick.Value == 0) return;
+        var steps = U32(bytes, SubstepsOffset);
+        var first = U32(bytes, FirstOrdinalOffset); var last = U32(bytes, LastOrdinalOffset);
         var previous = new PhysicalTime(first);
         for (var i = 0; i < count; i++)
         {
@@ -132,7 +147,7 @@ public sealed class PhysicsMotionRead : IPhysicsMotionRead
     public bool TrySample(int bodyIndex, GpuBodyId body, PhysicalTime physicalTime, out PresentedBody pose)
     {
         // The next interval owns a shared boundary; the final endpoint belongs to the committed pose.
-        if ((uint)bodyIndex >= (uint)_bodyIds.Length || _bodyIds[bodyIndex] != body || physicalTime < new PhysicalTime(FirstOrdinal) || physicalTime >= new PhysicalTime(LastOrdinal))
+        if (!HasPaths || (uint)bodyIndex >= (uint)_bodyIds.Length || _bodyIds[bodyIndex] != body || physicalTime < new PhysicalTime(FirstOrdinal) || physicalTime >= new PhysicalTime(LastOrdinal))
         {
             pose = default;
             return false;

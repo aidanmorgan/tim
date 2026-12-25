@@ -61,14 +61,19 @@ public sealed class WorkshopShownTicks : IWorkshopShownTicks
         for (var attempt = 0; attempt < Attempts; attempt++)
         {
             var (tick, part) = _playhead.Place;
-            if (Find(ticks, world, tick) is { } earlier && (part == 0f ? earlier : Find(ticks, world, tick + 1)) is { } later)
+            // The later tick is read first: it moves the page's place in the Run, so of the earlier one only the states are read. In an
+            // earlier frame that one may have been the later: then the page has it already.
+            var held = Held(_earlier, tick) ?? Held(_later, tick) ?? Held(_end, tick);
+            var later = part == 0f ? null : Held(_later, tick + 1) ?? Held(_end, tick + 1) ?? ticks.Read(world, new(tick + 1), TickContent.Whole);
+            _later = later ?? _later;
+            if ((part == 0f || later is not null) && (held ?? ticks.Read(world, new(tick), TickContent.States)) is { } earlier)
             {
                 _untaken |= earlier.Read.Tick != standing.Read.Tick || _playhead.AtEnd && !wasAtEnd;
-                (_earlier, _later) = (earlier, later);
+                _earlier = earlier;
                 // Nothing is drawn again for a place that is drawn already.
                 if (!_undrawn && _playhead.Place == before) return false;
                 _undrawn = false;
-                sample = Sample(earlier.Read, later.Read, part, schedule.Settings.PhysicalStepsPerCommit);
+                sample = Sample(earlier.Read, (later ?? earlier).Read, part, schedule.Settings.PhysicalStepsPerCommit);
                 return true;
             }
             _playhead.Skip();
@@ -76,9 +81,7 @@ public sealed class WorkshopShownTicks : IWorkshopShownTicks
         return false;
     }
 
-    private WorkshopResponse? Find(ITickSource ticks, SimulationEpoch world, ulong tick) =>
-        _earlier?.Read.Tick.Value == tick ? _earlier : _later?.Read.Tick.Value == tick ? _later :
-        _end?.Read.Tick.Value == tick ? _end : ticks.Read(world, new(tick));
+    private static WorkshopResponse? Held(WorkshopResponse? response, ulong tick) => response?.Read.Tick.Value == tick ? response : null;
 
     private static WorkshopPresentationSample Sample(WorkshopRead earlier, WorkshopRead later, float part, uint steps)
     {

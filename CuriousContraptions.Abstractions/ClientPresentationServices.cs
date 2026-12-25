@@ -25,8 +25,8 @@ public interface ITickSource
 {
     /// <summary>The newest tick of a world whose earlier messages the page has all handled, or nothing.</summary>
     SimulationTick? Newest(SimulationEpoch world);
-    /// <summary>One tick, whole, or nothing when it was overwritten.</summary>
-    WorkshopResponse? Read(SimulationEpoch world, SimulationTick tick);
+    /// <summary>One tick with at least this content, or nothing when it was overwritten.</summary>
+    WorkshopResponse? Read(SimulationEpoch world, SimulationTick tick, TickContent content);
 }
 
 /// <summary>What the page shows of the committed ticks, at its own even pace.</summary>

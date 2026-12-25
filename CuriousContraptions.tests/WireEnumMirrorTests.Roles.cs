@@ -151,6 +151,7 @@ public sealed partial class WireEnumMirrorTests
         "CuriousContraptions.Gpu.SimulationMemoryPhase",
         "CuriousContraptions.Gpu.SupplyTopologyRefusal",
         "CuriousContraptions.Gpu.TickAttempt",
+        "CuriousContraptions.Gpu.TickContent",
         "CuriousContraptions.Gpu.WireFaultReason",
         "CuriousContraptions.Gpu.WorkerEnvelopeRejection",
         "CuriousContraptions.Gpu.WorkshopCommandEffect",
