@@ -1094,14 +1094,27 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **owner and order:** the play-faults lane, its next slice, not before this slice's three open commits (pause rule, declared parts, box and ring) are in. The lane then first gives the coordinator its plan and what it would do differently.
 - **status:** built (`spec-engine-one-tick.md`), not yet published.
 
-### Does the page's memory keep growing from Run to Run? (ENGINE-ONE-TICK, 25 December 2026)
+### PAGE-MEMORY-GROWTH: the page's memory grows for as long as the game is open (ENGINE-ONE-TICK, 26 December 2026)
 
 - **source_spec:** `_bmad-output/implementation-artifacts/spec-engine-one-tick.md`.
-- **summary:** with 142 parts the page's process still grew by about 6 MB a minute at the end of 14 Runs. Nine minutes neither show nor exclude a leak.
-- **evidence:** Chrome, interpreted page, two sessions each in turns, after the last Reset: `cdd04ada` 853 and 852 MB (6.0 and 6.6 MB a minute over the last seven Runs), main `d1128e49` 1,077 and 1,051 MB (8.3 and -0.7).
-- **what it needs:** one session of 30 minutes on the compiled page, and if it still grows, the kind of memory that grows.
-- **destination:** the ENGINE-ONE-TICK lane, directly after its publication.
-- **status:** open.
+- **summary:** a page with 142 parts grows by 4 to 5 MB a minute and does not stop within 40 Runs. The published main does the same, so ENGINE-ONE-TICK neither brings nor worsens it. The cause is not found.
+- **evidence:** Chrome, compiled bundles, 142 standing parts, a Run of 25 s and a Reset of 5 s, 26 December 2026.
+  - The page's process after Reset at Run 1, 20 and 40: main (`2715d877`) 1,164, 1,223 and 1,267 MB; `01a86358` 841, 936 and 1,006 MB. Over the second half that is 4.7 and 4.6 MB a minute.
+  - **Not .NET:** after a forced full collection at Run 1, 5, 20 and 40 the live heap is 10.7, 10.2, 10.2 and 10.2 MB on the page, 5.3 MB in Simulation and 5.8 MB in Animation each time. It is as flat after 200 Runs of 3 s.
+  - **Not the workers:** the used pages of their wasm memories stop by Run 10, at 48 of 66.5 MB (Simulation) and 44 of 66.5 MB (Animation).
+  - **The page's wasm memory:** its used pages rise in Runs of 12 s with a Reset of 3 s, `3c6a35e3` 158, 164, 176, 196 and 219 MB at Run 1, 10, 30, 60 and 90, main 162, 168, 184, 209 and 237 MB at the same Runs. **It does not stop at the memory's size of 256 MB:** by Run 90 main's memory itself had grown to 307 MB. `3c6a35e3` still had 256 MB there; that its memory stops is not shown.
+  - The page's JavaScript heap grows by about 0.07 MB a Run in both. The graphics buffers do not grow.
+  - In Runs of 3 s the growth followed the time and not the number of Runs. That points to something done in each frame.
+- **what it needs:** three pages of 20 minutes each, one that stands in Build, one in a Run without parts and one with 142 parts, and the used pages of the page's memory; then the engine's own memory counter beside them; then what each frame hands over between .NET and the engine (strings, arrays, callables, handles that are not freed).
+- **owner:** the ENGINE-ONE-TICK lane (agent `a02a9638971564291`), directly after its publication.
+- **status:** open. Deferred by the coordinator under the re-review exception (owner decision, 21 November 2026): confirmed after the third review pass, outside the repair diff, as old as main.
+
+### Screens above 165 Hz do not show quite even motion (ENGINE-ONE-TICK, 26 December 2026)
+
+- **source_spec:** `_bmad-output/implementation-artifacts/spec-engine-one-tick.md`.
+- **summary:** an observation, not a promise. The page draws 60 pictures a second. On screens faster than 165 Hz, frames that come unevenly still shift some pictures by one screen frame.
+- **evidence:** the blind reviewer's model of the rule with frames up to 2 ms early or late: 22 % of the distances are wrong at 240 Hz (51 % before `3c6a35e3`) and 48 % at 360 Hz. From 60 to 165 Hz the tests cover it.
+- **status:** open, without a date.
 
 ### HIDDEN-TAB-PAUSE: a tab that is hidden pauses its run (play faults, 24 December 2026)
 

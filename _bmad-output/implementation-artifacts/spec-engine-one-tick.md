@@ -11,7 +11,14 @@ context:
   - '{project-root}/docs/design/architecture-and-isolation.md'
   - '{project-root}/docs/design/animation-and-rendering.md'
 warnings: []
-deferred: []
+deferred:
+  - summary: >-
+      PAGE-MEMORY-GROWTH: the page's memory grows by 4 to 5 MB a minute for as long as the game is open.
+    evidence: |-
+      40 Runs with 142 parts, second half: published main 2715d877 4.7 MB a minute, this slice 4.6. The live .NET heaps and both workers' memories are flat; the used pages of the page's wasm memory rise in both versions. Cause not found. Figures and next steps in deferred-work.md. Deferred by the coordinator under Re-review scope.
+    location: >-
+      _bmad-output/implementation-artifacts/deferred-work.md
+    severity: medium
 ---
 
 <intent-contract>
@@ -233,7 +240,39 @@ What the page would pay for the Animation worker's work is measured last, by eva
 
 ### Measured on 26 December 2026
 
-Chrome on the shared Mac (load 19–33 with 133 parts), page slowed 4 times, compiled bundles of main and of this slice built the same way, in the order main, new, new, main, two Runs each. The bundle is a quick local one of `83980f2c`. "Page work" is the frame callback and all messages of the page's thread together, in ms for each drawn frame, from profiles of their own.
+Chrome on the shared Mac, compiled bundles, in the order main, new, new, main, two Runs each. A new picture is one whose matrices differ by 0.001 or more from the picture before it. All rates are after the first two seconds of a Run.
+
+**The candidate's code, `3c6a35e3`, against the published main, `2715d877`** (load 17–47):
+
+| | Main | This slice |
+| --- | --- | --- |
+| 120 Hz, 33 parts: new pictures a second | 60.0–60.2 | 60.0–60.1 |
+| 120 Hz, 33 parts: 99 % of the gaps within | 16.7 ms in two Runs, 25.0 ms in the other two | 16.7 ms |
+| 120 Hz, 133 parts: new pictures a second | 57.0–58.4 | 60.0–60.2 |
+| 120 Hz, 133 parts: 99 % of the gaps within | 33.3 ms | 16.7 ms |
+| 144 Hz, 33 parts: new pictures a second | 60.0–60.2 | 60.0–60.3 |
+| 144 Hz, 133 parts: new pictures a second | 57.1–59.2 | 60.2–60.6 |
+| 144 Hz, 133 parts: 99 % of the gaps within | 34.7 ms | 20.8 ms |
+| Slowed 4 times, 133 parts: new pictures a second | 40.6–48.9 | 46.1–49.6 |
+| Slowed 4 times, 133 parts: longest standstill at the start of a Run | 117 and 267 ms, then 1,267 and 1,633 ms | 283–317 ms |
+
+- Slowed 4 times the two rates overlap, so a higher rate is not shown there. Main's standstill was short on one page load and long on the other.
+- 120 and 144 Hz are frames that the measuring script gives out at that rate. How late real frames begin was measured at Chrome's own 60 Hz only: at most 1.3 ms off their usual lateness in three Runs and 5.6 ms once in the fourth. All four Runs showed 60.0 new pictures a second and no gap longer than 16.7 ms.
+
+**`01a86358` against a compiled main of the same day, `d1128e49`.** `3c6a35e3` changes only when a picture is due:
+
+| | Main | This slice |
+| --- | --- | --- |
+| Slowed 4 times, 142 standing parts: new pictures in the 10 s window (nothing moves after the start) | 6–9 | 55–58 |
+| Slowed 4 times, 142 standing parts: longest standstill at the start of a Run | 1,017–1,167 ms | 267–350 ms |
+| Normal speed, 133 parts: page work for a frame | 9.7–10.1 ms | 5.1–5.6 ms |
+| Normal speed, 142 standing parts: page work for a frame | 10.2–10.4 ms | 5.8–6.1 ms |
+| Normal speed, 133 parts: from Run to tick 900, 7.5 s of the game | 10.93–12.08 s | 10.43–11.65 s |
+| Normal speed, 142 standing parts: from Run to tick 900 | 10.68–11.06 s | 10.62–10.83 s |
+
+Both large machines still run slower than real time, because their tick takes the physics worker longer than 8.3 ms. This slice does not change that.
+
+**Replaced by the figures above:** the first measurement, a quick local bundle of `83980f2c`, page slowed 4 times (load 19–33 with 133 parts). "Page work" is the frame callback and all messages of the page's thread together, in ms for each drawn frame, from profiles of their own.
 
 | | Main | This slice |
 | --- | --- | --- |
@@ -246,6 +285,18 @@ Chrome on the shared Mac (load 19–33 with 133 parts), page slowed 4 times, com
 
 - Main's standstill at the start has a cause of its own, which the branch `parts-list` repairs by itself: the page rebuilds the list of parts at every step of catching up. That gain and this slice's overlap, so they must not be added.
 - With 142 standing parts the page's work for a frame is 0.7 ms higher on average, and the two ranges overlap.
+
+## Review Triage Log
+
+Two reviewers read every candidate, one informed and one blind. Each confirmed finding is repaired in the commit named, unless the row says deferred.
+
+1. `109d4be1`, design: ten findings, all `[patch]`, in `326510ad`.
+2. `7f0d5478`, informed and blind: a frame before an answer stopped the game; the last ticks after Pause came late; a long delay after a hidden page; a search for every body; ticks unread before a schedule message; design texts. All `[patch]`, in `6a8a27d0`.
+3. `6a8a27d0`: engine errors ignored in one test, one sentence of the design, spacing. `[low]` `[patch]`, in `0c1c6fc6`.
+4. `cdd04ada`, merge of main: one coupling violation of the maintainability gate, `[patch]`, in `46cbac40`. Both Pass there.
+5. `bd46cbba`, merge of main, and `73f6e386`: both Pass. A Construct with another cadence ended the session, `[patch]`, in `a2098d1a`. Both Pass there.
+6. `55105628`: blind Fail with two findings, a test case that always failed and a tick larger than its room in the ring. `[patch]`, in `01a86358`. Both Pass there.
+7. `01a86358`, before approval: uneven pictures at 120 Hz, `[patch]`, in `3c6a35e3`. Both Pass there. `[defer]` PAGE-MEMORY-GROWTH, as old as main and outside the repair, under Re-review scope (owner decision, 21 November 2026); figures in `deferred-work.md`. `[info]` screens above 165 Hz, recorded there too.
 
 ## Later slices, not here
 
