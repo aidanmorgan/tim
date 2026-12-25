@@ -14,6 +14,7 @@ public partial class MachineWorld
 {
     public IWorkshopDiagnostics Diagnostics { get; init; } = null!;
     private readonly WorkshopPhysicalPresentation _physicalPresentation = new();
+    private InstalledParts _installedParts = InstalledParts.None;
     private IWorkshopClient? _workshopClient;
     private IPhysicsSceneDeclaration _installedPhysics = null!;
     private bool _workshopPending;
@@ -349,7 +350,7 @@ public partial class MachineWorld
                 response.Read.Revision.Value < WorkshopRead.Revision.Value)) ApplyPublishedWorkshopRead(response);
             if (selected)
             {
-                _physicalPresentation.Apply(_parts, GlobalTransform, presentation.Bodies);
+                _physicalPresentation.Apply(_installedParts, GlobalTransform, presentation.Bodies);
                 _workshopPresentation = presentation;
                 _shownRopes = RopesAt(presentation);
                 DisplaySimulationTime = presentation.Moment;
@@ -459,6 +460,7 @@ public partial class MachineWorld
 
     private void InstallConstructionPresentation(ConstructionPreparation preparation)
     {
+        _installedParts = InstalledParts.None;
         foreach (var part in _parts.ToArray())
         {
             if (preparation.Parts.Exists(candidate => candidate.Part == part)) continue;
@@ -479,6 +481,7 @@ public partial class MachineWorld
             _parts.Add(part);
             _bodies.Add(part);
         }
+        _installedParts = new([.. _parts], preparation.Physics.Bodies);
     }
 
     public void RestoreConstructionPresentation()

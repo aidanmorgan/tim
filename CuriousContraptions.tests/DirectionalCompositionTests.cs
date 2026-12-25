@@ -186,7 +186,7 @@ public sealed class DirectionalCompositionTests(NativeSceneFixture godot)
                 var samples = new List<PresentedBody>();
                 foreach (var id in new[] { Owner, identities.Sliders[0].Body, identities.Sliders[1].Body })
                 { Assert.True(read.Bodies.TryGet(id, out var body)); samples.Add(new(id, body.Body.Cell, body.Body.Local, body.Rotation)); }
-                physical.Apply([part], Transform3D.Identity, new PresentedBodySet(samples.ToArray()));
+                physical.Apply(new([part], []), Transform3D.Identity, new PresentedBodySet(samples.ToArray()));
                 foreach (var sample in harness.Presentation!.Advance(AnimationTestTime.Seconds(read.Tick.Value / 120.0)))
                     if (sample.Owner == Owner) part.ApplyDeclaredProperty(sample.Binding, sample.Value);
                 Assert.True(read.Bodies.TryGet(Owner, out var root));

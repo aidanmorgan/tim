@@ -940,7 +940,7 @@ public sealed class MultiBodyPresentationTests(NativeSceneFixture godot)
                     var state = read.Bodies[index];
                     return new PresentedBody(state.Body.Id, state.Body.Cell, state.Body.Local, state.Rotation);
                 }).ToArray());
-                presentation.Apply(parts, root.GlobalTransform, poses);
+                presentation.Apply(new(parts, []), root.GlobalTransform, poses);
                 Assert.Equal(capacity, presentation.Capacity);
                 for (var index = 0; index < count; index++)
                 {
@@ -1046,7 +1046,11 @@ public sealed class MultiBodyPresentationTests(NativeSceneFixture godot)
                 var body = state[ids.Body]; var q = body.Rotation;
                 return new PresentedBody(ids.Body,body.Cell,body.Local,new(q.X,q.Y,q.Z,q.W));
             }).ToArray());
-            presentation.Apply([part],root.GlobalTransform,poses);
+            var installed = new InstalledParts([part], ((IPhysicsSceneDeclaration)scene).Bodies);
+            Assert.Same(first, installed.Node(rows.Sliders[0].Body)); Assert.Same(second, installed.Node(rows.Sliders[1].Body));
+            Assert.Throws<ArgumentException>(() => new InstalledParts([], ((IPhysicsSceneDeclaration)scene).Bodies));
+            Assert.Throws<ArgumentException>(() => new InstalledParts([part, part], []));
+            presentation.Apply(installed,root.GlobalTransform,poses);
             // k=1/1024 N/m, mass1 and |offset|<.2 bound spring displacement
             // over .25s below7 micrometres; the1mm motion interval is independent.
             Assert.InRange(first.Position.Y - initialFirst.Origin.Y, .049f,.051f);
@@ -1054,7 +1058,7 @@ public sealed class MultiBodyPresentationTests(NativeSceneFixture godot)
             var beforeFirst = first.Transform; var beforeSecond = second.Transform;
             var bad = new PresentedBodySet([poses[0] with { Local = new(0,0,0) },
                 poses[1] with { Id = duplicate ? poses[1].Id : new(9999) }]);
-            Assert.Throws<ArgumentException>(() => presentation.Apply(duplicate ? [part,part] : [part],root.GlobalTransform,bad));
+            Assert.Throws<ArgumentException>(() => presentation.Apply(installed,root.GlobalTransform,bad));
             Assert.Equal(beforeFirst,first.Transform); Assert.Equal(beforeSecond,second.Transform);
             part.ResetPhysicalVisuals();
             Assert.Equal(initialFirst,first.Transform); Assert.Equal(initialSecond,second.Transform);

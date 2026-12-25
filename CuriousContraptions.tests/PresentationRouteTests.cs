@@ -1548,7 +1548,7 @@ public sealed class PresentationRouteTests(NativeSceneFixture godot)
 
                 var poses = new PresentedBodySet(new[] { owner.Id, input, output }.OrderBy(body => body.Value)
                     .Select(body => new PresentedBody(body, bodyRows[body].Cell, bodyRows[body].Local, bodyRows[body].Rotation)).ToArray());
-                new WorkshopPhysicalPresentation().Apply([ready], parent.GlobalTransform, poses);
+                new WorkshopPhysicalPresentation().Apply(new([ready], []),parent.GlobalTransform, poses);
                 CheckWheels(ready, authoredOffset: false);
                 ready.ResetPhysicalVisuals();
                 CheckWheels(ready, authoredOffset: true);
@@ -1988,7 +1988,7 @@ public sealed class PresentationRouteTests(NativeSceneFixture godot)
             var coil = part.GetNode<Node3D>(span.SpanNode);
             var before = coil.Position;
             head.Position += Vector3.Up * .5f;
-            new WorkshopPhysicalPresentation().Apply([part], Transform3D.Identity, default);
+            new WorkshopPhysicalPresentation().Apply(new([part], []),Transform3D.Identity, default);
             // The centre must travel half the moving end's .5 m displacement. A stale span stays .25 m away.
             Assert.InRange(coil.Position.DistanceTo(before + Vector3.Up * .25f), 0f, .001f);
         }
@@ -2091,19 +2091,19 @@ public sealed class PresentationRouteTests(NativeSceneFixture godot)
             var coilInitial = coil.Position;
             var outputInitial = output.Position;
             head.Position += Vector3.Up * .5f;
-            new WorkshopPhysicalPresentation().Apply([part], Transform3D.Identity, default);
+            new WorkshopPhysicalPresentation().Apply(new([part], []),Transform3D.Identity, default);
             // With a stationary fixed end, .5 m of head travel moves only its own midpoint by .25 m.
             Assert.InRange(coil.Position.DistanceTo(coilInitial + Vector3.Up * .25f), 0f, .001f);
             Assert.Equal(outputInitial, output.Position);
             var coilAfterHeadMoved = coil.Position;
 
             marker.Position = fixedEnd + Vector3.Right * .5f;
-            new WorkshopPhysicalPresentation().Apply([part], Transform3D.Identity, default);
+            new WorkshopPhysicalPresentation().Apply(new([part], []),Transform3D.Identity, default);
             Assert.InRange(output.Position.DistanceTo(fixedEnd + Vector3.Right * .25f), 0f, .001f);
             Assert.InRange(output.Basis.Y.Length(), .499f, .501f);
             var (cross, normal) = (output.Basis.X, output.Basis.Z);
             marker.Position = fixedEnd;
-            new WorkshopPhysicalPresentation().Apply([part], Transform3D.Identity, default);
+            new WorkshopPhysicalPresentation().Apply(new([part], []),Transform3D.Identity, default);
             Assert.Equal(fixedEnd, output.Position);
             Assert.Equal(Vector3.Zero, output.Basis.Y); // The exact coincident span must cease drawing its old length.
             // The remaining unit axes distinguish preserving the last direction from reorienting at collapse.
@@ -2111,7 +2111,7 @@ public sealed class PresentationRouteTests(NativeSceneFixture godot)
             Assert.InRange(output.Basis.Z.DistanceTo(normal), 0f, .001f);
 
             marker.Position = fixedEnd + Vector3.Forward * .75f;
-            new WorkshopPhysicalPresentation().Apply([part], Transform3D.Identity, default);
+            new WorkshopPhysicalPresentation().Apply(new([part], []),Transform3D.Identity, default);
             Assert.InRange(output.Position.DistanceTo(fixedEnd + Vector3.Forward * .375f), 0f, .001f);
             Assert.InRange(output.Basis.Y.DistanceTo(Vector3.Forward * .75f), 0f, .001f);
             Assert.Equal(coilAfterHeadMoved, coil.Position);
@@ -2551,21 +2551,21 @@ public sealed class PresentationRouteTests(NativeSceneFixture godot)
                 var headId = construction.Instances.Identities.Body(owner.Id, new(1));
                 var turn = CanonicalRotation.Normalize(0f, 0f, 1f, 0f);
                 var live = new PresentedBodySet([new(headId, new(32, 48, 0), default, turn)]);
-                presentation.Apply([part], world.GlobalTransform, live);
+                presentation.Apply(new([part], []),world.GlobalTransform, live);
                 Assert.InRange(head.GlobalPosition.DistanceTo(world.ToGlobal(new(2f, 3f, 0f))), 0f, .001f);
                 Assert.InRange(head.GlobalBasis.Y.DistanceTo(-world.GlobalBasis.Y), 0f, .001f);
                 var disabled = CheckArt();
                 Assert.True(disabled.DistanceTo(moving.Transform * anchor) > .25f);
 
                 moving.SetDisableScale(false);
-                presentation.Apply([part], world.GlobalTransform, live);
+                presentation.Apply(new([part], []),world.GlobalTransform, live);
                 var enabled = CheckArt();
                 Assert.InRange(enabled.DistanceTo(moving.Transform * anchor), 0f, .001f);
                 Assert.True(disabled.DistanceTo(enabled) > .25f);
 
                 coil.SetDisableScale(true);
                 var old = (head.Transform, moving.Transform, coil.Transform);
-                var refusal = Assert.Throws<ArgumentException>(() => presentation.Apply([part], world.GlobalTransform,
+                var refusal = Assert.Throws<ArgumentException>(() => presentation.Apply(new([part], []),world.GlobalTransform,
                     new PresentedBodySet([new(headId, new(64, 48, 0), default, turn)])));
                 Assert.Equal("Scale-disabled native span output cannot represent its authored length.", refusal.Message);
                 Assert.Equal(old, (head.Transform, moving.Transform, coil.Transform));
@@ -2672,7 +2672,7 @@ public sealed class PresentationRouteTests(NativeSceneFixture godot)
                     Body(headId, new(x, 1f, 0f), halfTurn),
                     Body(shaftId, new(x + .625f, shaftY, .5f), CanonicalRotation.Identity)
                 ]);
-                presentation.Apply([part], Transform3D.Identity, Update(2f, 2.34375f));
+                presentation.Apply(new([part], []),Transform3D.Identity, Update(2f, 2.34375f));
                 // A millimetre detects stale parent pose, inherited scale, and any world/local axis spill.
                 Assert.InRange(liveFrame.GlobalBasis.X.DistanceTo(Vector3.Left), 0f, .001f);
                 Assert.InRange(liveHead.GlobalPosition.DistanceTo(new(2f, 1f, 0f)), 0f, .001f);
@@ -2682,7 +2682,7 @@ public sealed class PresentationRouteTests(NativeSceneFixture godot)
 
                 var before = (liveHead.Transform, liveShaft.Transform, coil.Transform, output.Transform);
                 var refusal = Assert.Throws<WorkshopEditRejectedException>(() =>
-                    presentation.Apply([part], Transform3D.Identity, Update(3f, 2.125f)));
+                    presentation.Apply(new([part], []),Transform3D.Identity, Update(3f, 2.125f)));
                 Assert.Equal(WorkshopEditRejection.OutOfRange, refusal.Reason);
                 Assert.Equal("Unrepresentable native physical span.", refusal.Message);
                 Assert.Equal(before, (liveHead.Transform, liveShaft.Transform, coil.Transform, output.Transform));

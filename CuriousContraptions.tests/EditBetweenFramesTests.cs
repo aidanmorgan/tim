@@ -144,6 +144,44 @@ public sealed partial class PalettePlacementTests
         finally { Release(scene); }
     }
 
+    /// <summary>An edit that replaces the machine: each body of the new one moves its own node, and a part that is gone is never reached.
+    /// Defect excluded: the frame still finds a body at the node of the machine before, which stops the bench.</summary>
+    [Theory]
+    [InlineData(PlayerEdit.Undo)]
+    [InlineData(PlayerEdit.SwitchLesson)]
+    [InlineData(PlayerEdit.Load)]
+    public async Task AReplacedMachineMovesItsOwnPartsOnly(PlayerEdit edit)
+    {
+        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        var scene = await LiveBench(transport);
+        try
+        {
+            var weight = new PartId("weight");
+            await scene.PlaceAsync(weight, new(new(-2f, 3f, 0f), Quaternion.Identity, null, PlacementRefusal.None));
+            await SettleEditor(() => ObserveEditorCompletion(() => Action(scene, "Save")));
+            await scene.PlaceAsync(weight, new(new(-2f, 5f, 0f), Quaternion.Identity, null, PlacementRefusal.None));
+            var gone = scene.World.Parts.Where(part => part.PartId == weight).MaxBy(part => part.AuthoredId.Value)!;
+            await AnswerBetweenFrames(transport, () => Perform(scene, edit));
+            Assert.False(GodotObject.IsInstanceValid(gone), "precondition: the edit took the second Weight away");
+
+            var read = scene.World.WorkshopRead;
+            var moving = Enumerable.Range(0, read.Bodies.Count).Select(body => read.Bodies[body].Body.Id).Select(id =>
+                Assert.Single(scene.World.Parts.Select(part => part.PhysicalVisual(id)).OfType<Node3D>())).ToArray();
+            Assert.NotEmpty(moving);
+            var placed = moving.Select(node => node.Position).ToArray();
+            // Only the new machine's own poses put them back.
+            foreach (var node in moving) node.Position += Vector3.Up;
+            WorkerMessage(transport, 40);
+            godot.Engine.Iteration();
+
+            Assert.Null(scene.World.WorkshopFault);
+            for (var i = 0; i < moving.Length; i++)
+                Assert.True(placed[i].IsEqualApprox(moving[i].Position), $"{moving[i].Name} is drawn at {moving[i].Position}, not at {placed[i]}");
+            Assert.Empty(godot.Errors.Drain());
+        }
+        finally { Release(scene); }
+    }
+
     /// <summary>Display frames and animation samples leave nothing behind in the session's journal. Defect excluded: each one is kept, so
     /// the page's memory grows by thousands of records a second for as long as the game is open.</summary>
     [Fact]

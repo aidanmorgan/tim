@@ -1179,7 +1179,7 @@ public sealed class MotorRotorArtTests(NativeSceneFixture godot)
 
             Assert.True(harness.Committed.Bodies.TryGet(rotor, out var body));
             var q = body.Rotation;
-            presentation.Apply([part], root.GlobalTransform, new PresentedBodySet([new PresentedBody(rotor, body.Body.Cell, body.Body.Local, q)]));
+            presentation.Apply(new([part], []), root.GlobalTransform, new PresentedBodySet([new PresentedBody(rotor, body.Body.Cell, body.Body.Local, q)]));
             var committed = new Godot.Vector3((body.Body.Cell.X + body.Body.Local.X) / 16f, (body.Body.Cell.Y + body.Body.Local.Y) / 16f,
                 (body.Body.Cell.Z + body.Body.Local.Z) / 16f);
             Assert.True(art.GlobalPosition.DistanceTo(committed) <= PositionTolerance, $"The rotor art is at {art.GlobalPosition}; the body at {committed}");
@@ -1195,7 +1195,7 @@ public sealed class MotorRotorArtTests(NativeSceneFixture godot)
             part.ResetPhysicalVisuals();
             Assert.Equal(authored, art.Transform);
             Assert.True(harness.Committed.Bodies.TryGet(rotor, out var reset));
-            presentation.Apply([part], root.GlobalTransform, new PresentedBodySet([new PresentedBody(rotor, reset.Body.Cell, reset.Body.Local, reset.Rotation)]));
+            presentation.Apply(new([part], []), root.GlobalTransform, new PresentedBodySet([new PresentedBody(rotor, reset.Body.Cell, reset.Body.Local, reset.Rotation)]));
             Assert.True(art.Transform.Origin.DistanceTo(authored.Origin) <= PositionTolerance &&
                 art.Transform.Basis.GetRotationQuaternion().AngleTo(authored.Basis.GetRotationQuaternion()) <= AngleTolerance,
                 $"After Reset the rotor art is at {art.Transform}; its scene pose is {authored}");
