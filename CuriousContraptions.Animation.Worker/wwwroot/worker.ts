@@ -9,15 +9,16 @@ import { CommittedReadAdmission } from '../../tools/e2e/.enums/mirrored.js';
 import { EventRingCursor, eventDelivery } from '../event-ring-cursor.js';
 import { CommittedReadSlotReader } from '../committed-read-slot.js';
 
-// A rejected module evaluation raises no error event on the page, so a runtime that cannot load reports itself.
-function loadFailed(error: unknown): never {
-    self.postMessage({ failure: true, detail: 'The animation could not load. ' + String(error) });
+// A rejected module evaluation raises no error event on the page, so a runtime that cannot load reports itself, and whether the cause is a file.
+function loadFailed(error: unknown, fileFailure: boolean): never {
+    self.postMessage({ failure: true, fileFailure, detail: 'The animation could not load. ' + String(error) });
     self.close();
     throw error;
 }
-await admitNativeClock().catch(loadFailed);
+const filesFailed = (error: unknown) => loadFailed(error, true);
+await admitNativeClock().catch(error => loadFailed(error, false));
 // The loading screen shows how many files have arrived; the runtime finds its files as it loads, so there is no true total.
-const runtime = await dotnet.withModuleConfig({ onDownloadResourceProgress: loaded => self.postMessage({ filesLoaded: loaded }) }).create().catch(loadFailed);
+const runtime = await dotnet.withModuleConfig({ onDownloadResourceProgress: loaded => self.postMessage({ filesLoaded: loaded }) }).create().catch(filesFailed);
 interface AnimationHost {
     Reply(bytes: Uint8Array, now: number): void;
     Bootstrap(bytes: Uint8Array): void;
@@ -109,7 +110,7 @@ runtime.setModuleImports<AnimationImports>('workshopAnimation', {
         if (!qualified) { qualified = true; self.postMessage({ qualified: true }); }
     }
 });
-const exports = await runtime.getAssemblyExports<AnimationExports>(runtime.getConfig().mainAssemblyName).catch(loadFailed);
+const exports = await runtime.getAssemblyExports<AnimationExports>(runtime.getConfig().mainAssemblyName).catch(filesFailed);
 host = exports.CuriousContraptions.Animation.Worker.Program;
 self.onmessage = event => {
     if (disposed) { closeUnownedPorts(event.ports); return; }

@@ -9,15 +9,16 @@ import { attachClockRing, deriveExchange, qualifyDerivation, writeDerivation, be
 import { EventRingMemory } from '../event-ring-cursor.js';
 import { CommittedReadSlotWriter, readIdentityPublication } from '../committed-read-slot.js';
 
-// A rejected module evaluation raises no error event on the page, so a runtime that cannot load reports itself.
-function loadFailed(error: unknown): never {
-    self.postMessage({ failure: true, detail: 'The simulation could not load. ' + String(error) });
+// A rejected module evaluation raises no error event on the page, so a runtime that cannot load reports itself, and whether the cause is a file.
+function loadFailed(error: unknown, fileFailure: boolean): never {
+    self.postMessage({ failure: true, fileFailure, detail: 'The simulation could not load. ' + String(error) });
     self.close();
     throw error;
 }
-await admitNativeClock().catch(loadFailed);
+const filesFailed = (error: unknown) => loadFailed(error, true);
+await admitNativeClock().catch(error => loadFailed(error, false));
 // The loading screen shows how many files have arrived; the runtime finds its files as it loads, so there is no true total.
-const runtime = await dotnet.withModuleConfig({ onDownloadResourceProgress: loaded => self.postMessage({ filesLoaded: loaded }) }).create().catch(loadFailed);
+const runtime = await dotnet.withModuleConfig({ onDownloadResourceProgress: loaded => self.postMessage({ filesLoaded: loaded }) }).create().catch(filesFailed);
 let host: ManagedHost;
 let activeRequests = 0, observationPending = false;
 let animationPort: MessagePort | undefined, clockMaster: Worker | undefined;
@@ -161,7 +162,12 @@ async function startClockMaster(ringBuffer: SharedArrayBuffer, browserPeer: Uint
     const context = new Worker(new URL('./clock-master.js', import.meta.url), { type: 'module' });
     clockMaster = context;
     await new Promise<void>((resolve, reject) => {
-        context.onerror = event => reject(new Error(event.message || 'The clock master context failed to load.'));
+        context.onerror = event => {
+            const detail = event.message || 'The clock of the simulation could not be loaded.';
+            // An event without a message: its script did not arrive. The page hears that first; the retirement that follows says no more.
+            if (!event.message) self.postMessage({ failure: true, fileFailure: true, detail });
+            reject(new Error(detail));
+        };
         context.onmessage = (message: MessageEvent<Record<string, unknown>>) => {
             if (message.data?.awaitingBootstrap === true)
                 context.postMessage({ ring: ringBuffer, simulationOrigin: performance.timeOrigin, browserPeer, animationPeer });
@@ -379,7 +385,7 @@ function rejectEnvelope(keys: string[], ports: readonly MessagePort[]) {
     self.postMessage({ rejected: true, detail: host.RejectUnknownEnvelope(keys) });
 }
 
-const exports = await runtime.getAssemblyExports(runtime.getConfig().mainAssemblyName).catch(loadFailed);
+const exports = await runtime.getAssemblyExports(runtime.getConfig().mainAssemblyName).catch(filesFailed);
 host = exports.CuriousContraptions.Simulation.Program;
 try {
     host.InitializeHost();

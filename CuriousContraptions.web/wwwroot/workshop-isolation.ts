@@ -5,6 +5,11 @@ enum Phase { waiting, booting, qualified, failed }
 // What the loading screen says is happening. A start has no time limit: a slow one is explained, and only a reported failure ends it.
 export const enum LoadingStage { Preparing, PreparingWithReload, Reloaded, LoadingGame, DownloadingGame, LoadingEngine, UnpackingParts, LoadingSimulation, DownloadingSimulation, StartingWorkshop, MatchingClocks, NewBuild }
 export type ShowStage = (stage: LoadingStage, done?: number, total?: number) => void;
+/** A file of the game did not arrive, or does not fit the others. Raised where the file is loaded: every browser words it differently, so nobody
+ * can tell it from the text later. */
+export class FileFailure extends Error {
+    constructor(message: string, cause?: unknown) { super(message, { cause }); this.name = 'FileFailure'; }
+}
 // The page and its worker lie beside the folders of the builds; document.baseURI names this build's own folder.
 const scope = new URL('./', location.href);
 const script = new URL('workshop-isolation-worker.js', scope);
@@ -142,6 +147,10 @@ function reloadOnce(attempt: StartAttempt, kind: 'isolationReload' | 'workerRelo
     reload({ ...attempt, [kind]: true });
     return false;
 }
+/** The browser refuses a worker whose script did not arrive with a TypeError, and one that it does not allow with another error. */
+function scriptFailure(error: unknown): never {
+    throw error instanceof TypeError ? new FileFailure(error.message, error) : error;
+}
 export async function prepareIsolation(displayFailure: (error: unknown) => void, displayStage: ShowStage) {
     showFailure = displayFailure; showStage = displayStage;
     try {
@@ -152,11 +161,11 @@ export async function prepareIsolation(displayFailure: (error: unknown) => void,
             : globalThis.crossOriginIsolated ? LoadingStage.Preparing : LoadingStage.PreparingWithReload);
         navigator.serviceWorker.addEventListener('controllerchange', changedController);
         const registration = await bounded(navigator.serviceWorker.register(script.href,
-            { scope: scope.href, updateViaCache: 'none' }));
+            { scope: scope.href, updateViaCache: 'none' }).catch(scriptFailure));
         if (registration.scope !== scope.href) throw new Error('Unsupported isolation registration scope.');
         // First the site's present worker, so that one which has waited since an earlier visit is asked only if it is still that one.
         const returning = !!registration.active;
-        if (returning) await bounded(registration.update());
+        if (returning) await bounded(registration.update().catch(scriptFailure));
         const installing = registration.installing;
         await bounded(waitForInstall(installing));
         if (returning && await bounded(admitChangedWorker(attempt, installing ?? registration.waiting))) return false;

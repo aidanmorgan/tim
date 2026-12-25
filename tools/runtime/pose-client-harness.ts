@@ -67,7 +67,7 @@ export async function poseClient(connection?: PlatformConnection) {
                 : specifier.includes('clock-ring')
                     ? { createClockRing: () => new SharedArrayBuffer(64), attachClockRing: () => ({}),
                         requestReply: () => { throw new Error('Unused pose clock request.'); }, heartbeat: () => 0 }
-                    : { requireIsolation: () => {}, watchIsolation: () => () => {}, isolationQualified: () => {},
+                    : { FileFailure: class extends Error {}, requireIsolation: () => {}, watchIsolation: () => () => {}, isolationQualified: () => {},
                         isolationEvidence: () => ({}), stopIsolation: () => {}, reportStage: () => {} };
         return new vm.SyntheticModule(Object.keys(exports), function () {
             for (const [key, value] of Object.entries(exports)) this.setExport(key, value);

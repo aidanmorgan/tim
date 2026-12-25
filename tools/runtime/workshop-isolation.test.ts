@@ -94,6 +94,8 @@ async function harness({ isolated = true, heldRegistration = false, storage = ne
             await (vm.runInContext('workshopStart', context) as typeof workshopStart).recover('It failed.', missingFile);
             return { reads: element('status-notice').textContent, restarts: reloads > before };
         },
+        /** An error as the browser itself makes it for the page. */
+        errorOfPage: (name: 'TypeError' | 'Error') => vm.runInContext(`new ${name}('The script did not come.')`, context) as Error,
         api, timers, failures, stages, storage, admitRegistration, refuseRegistration, get reloads() { return reloads; },
         prepare: () => api.prepareIsolation(error => failures.push(error instanceof Error ? error : new Error(String(error))), stage => stages.push(stage)),
         advance: (value: number) => { elapsed = value; },
@@ -144,6 +146,13 @@ test('a refused handshake reports at once', async () => {
     assert.deepEqual(h.failures.map(failure => failure.message), ['The isolation worker was refused.']);
     assert.equal(h.timers.size, 0, 'nothing is left waiting');
 });
+
+// The browser's own error for a worker script that did not arrive is a TypeError; for a worker that it does not allow it is another one.
+for (const [name, fileFailure] of [['TypeError', true], ['Error', false]] as const)
+    test(`an isolation worker refused with a ${name} is ${fileFailure ? '' : 'not '}a missing file`, async () => {
+        const h = await harness({ heldRegistration: true }), preparing = h.prepare(); h.refuseRegistration(h.errorOfPage(name));
+        assert.equal(await preparing, false); assert.equal(h.failures[0] instanceof h.api.FileFailure, fileFailure);
+    });
 
 test('the reason is shown even when the transport cleanup throws', async () => {
     const h = await harness(); assert.equal(await h.prepare(), true);

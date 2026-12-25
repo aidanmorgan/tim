@@ -29,7 +29,7 @@ function envelope(value: unknown): Record<string, unknown> {
 }
 
 import { admitNativeClock, nativeNow } from './native-clock.js';
-import { requireIsolation, watchIsolation, stopIsolation, reportStage, LoadingStage } from './workshop-isolation.js';
+import { requireIsolation, watchIsolation, stopIsolation, reportStage, FileFailure, LoadingStage } from './workshop-isolation.js';
 import { createClockRing, attachClockRing, requestReply, heartbeat } from './clock-ring.js';
 // Generated const enums (schema and [MirroredToTypeScript]): their members are inlined, so this shipped module keeps no runtime import.
 import { AnimationOutputKind, NativeClockProfile, WorkshopCaptureMode, WorkshopRuntimeRole } from '../../tools/e2e/.wire/curious-contraptions/wire.js';
@@ -98,6 +98,15 @@ function fail(client: Client, error: unknown, retiring = false) {
         client.retirement = setTimeout(() => { client.state = WorkshopTransportState.RecoveryBlocked; }, 1000);
         if (!retiring) stopIsolation(error);
     }
+}
+/** A worker's own error has a message. A worker whose script did not arrive raises an event without one. */
+function workerError(event: ErrorEvent, notLoaded: string) {
+    return event.message?.trim() ? new Error(event.message) : new FileFailure(notLoaded);
+}
+/** The failure that a worker reports of itself. Only the worker knows whether it was loading its files. */
+function reportedFailure(message: Record<string, unknown>, unnamed: string) {
+    const detail = typeof message.detail === 'string' ? message.detail : unnamed;
+    return message.fileFailure === true ? new FileFailure(detail) : new Error(detail);
 }
 // ENGINE-ONE-WAY-INSTALL D7: once qualified, the Animation worker is a cosmetic consumer. Its failure retires only that consumer (the
 // worker is terminated, declared animation stops, the session and pose rendering continue) and is reported as a presentation fault.
@@ -222,7 +231,7 @@ export async function create(bootstrapBytes: Uint8Array, clockAbi: number[], cap
                 const postData = { bootstrap, captureMode, clockRing: client.clockRing, poseRing };
                 worker.postMessage(postData, [bootstrap.buffer]);
             }
-            animation.onerror = error => failAnimation(client, new Error(error.message || 'Animation worker failed.'));
+            animation.onerror = event => failAnimation(client, workerError(event, 'The animation worker could not be loaded.'));
             animation.onmessage = incoming => {
                 if (client.failure || !clients.has(client.id)) return;
                 try {
@@ -260,7 +269,7 @@ export async function create(bootstrapBytes: Uint8Array, clockAbi: number[], cap
                             if (!client.hintPending) throw new Error('Unsolicited hint acknowledgement.');
                             client.hintPending = false;
                         } else throw new Error('Unknown Animation output.');
-                    } else throw new Error(typeof item.detail === 'string' ? item.detail : 'Unknown Animation envelope.');
+                    } else throw reportedFailure(item, 'Unknown Animation envelope.');
                 } catch (error) { failAnimation(client, error); }
             };
             worker.onmessage = event => {
@@ -327,13 +336,11 @@ export async function create(bootstrapBytes: Uint8Array, clockAbi: number[], cap
                     } else if (message.scheduleControl instanceof Uint8Array) {
                         deliver(client, message.scheduleControl, received, scheduleControl);
                     } else if (message.failure || message.rejected) {
-                        throw new Error(typeof message.detail === 'string' ? message.detail : 'Worker rejected its transport envelope.');
+                        throw reportedFailure(message, 'Worker rejected its transport envelope.');
                     } else throw new Error('Unknown worker transport envelope.');
                 } catch (error) { fail(client, error); }
             };
-            worker.onerror = event => fail(client, new Error(
-                typeof event.message === 'string' && event.message.trim().length > 0
-                    ? event.message : 'Workshop simulation worker failed to load or execute. Reload the page to try again.'));
+            worker.onerror = event => fail(client, workerError(event, 'The simulation worker could not be loaded.'));
         });
         return id;
     } catch (error) {
