@@ -5702,7 +5702,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
     }
 
     /// <summary>Every part of the Free workshop stands on the bench's middle, and on a Conveyor's belt, when the player points there:
-    /// its lowest drawn point is on that surface, at the pointer. failure: a part is
+    /// it touches that surface, at the pointer, and its lowest drawn point is not above it. failure: a part is
     /// refused at a free place, floats, or looks as if it stands on the belt while it hangs in front of it.</summary>
     [Fact]
     public void EveryPartStandsWhereThePlayerPoints()
@@ -5728,9 +5728,11 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
                     if (scene.World.Parts.SingleOrDefault(part => !before.Contains(part.AuthoredId)) is not { } part)
                     { wrong.Add($"{id}, belt {onBelt}: {Status(scene)}"); Assert.Empty(Cancel(scene)); continue; }
                     // The belt lies 3 cm below the Conveyor's highest drawn point, and a bend's artwork dips 3 cm below its solid. The
-                    // Balloon's string is not solid and hangs below it.
+                    // Balloon's string is not solid and hangs below it. On the belt a wide part's feet or collars may hang beside it.
                     var gap = Drawn(part).Position.Y - (onBelt ? top.Y : BenchMiddle.Y);
-                    if (gap > .05f || gap < -.07f && id != new PartId("balloon")) wrong.Add($"{id}, belt {onBelt}: {gap} m from the surface");
+                    if (gap > .05f || gap < -.07f && !onBelt && id != new PartId("balloon")) wrong.Add($"{id}, belt {onBelt}: {gap} m from the surface");
+                    var (below, raised) = scene.World.Placement.Held(scene.World.Construction.Instances, new(id, part.AuthoredId, false), part.Position, part.Quaternion);
+                    if (raised != 0f || (below.Owner != default) != onBelt) wrong.Add($"{id}, belt {onBelt}: held {raised} m over {below.Owner}");
                     if (new Vector2(part.Position.X, part.Position.Z).Length() > GridMiss) wrong.Add($"{id}, belt {onBelt}: at {part.Position}");
                     Assert.Empty(Undo(scene));
                 }
