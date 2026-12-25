@@ -22,6 +22,7 @@ internal sealed class ArtifactGeneratedPaths
         "CuriousContraptions.web/wwwroot/pose-ring.js",
         "CuriousContraptions.web/wwwroot/workshop-isolation.js",
         "CuriousContraptions.web/wwwroot/workshop-isolation-worker.js",
+        "CuriousContraptions.web/wwwroot/workshop-start.js",
         "CuriousContraptions.web/wwwroot/workshop-bootstrap.js",
     };
     private readonly string[] _directories;

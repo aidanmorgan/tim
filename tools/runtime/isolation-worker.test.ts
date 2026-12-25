@@ -8,8 +8,8 @@ const source = readFileSync('CuriousContraptions.web/wwwroot/workshop-isolation-
 const game = 'https://example.test/tim/', build = game + 'build-1/';
 interface Kept { status: number; }
 
-/** The worker, the windows of the site that are open, and what the browser's own store holds. */
-function worker(windows = [game], store = new Map<string, Kept>()) {
+/** The worker, the windows of the site that are open, what the browser's own store holds, and what an answer says of its length. */
+function worker(windows = [game], store = new Map<string, Kept>(), length: Record<string, string> = { 'Content-Length': '22451753' }) {
     const handlers = new Map<string, (event: unknown) => void>(), requested: { address: string; cache?: RequestCache }[] = [], told: unknown[] = [];
     let tookOver = 0, claimed = 0;
     const context = vm.createContext({ URL, Headers, Response, Error,
@@ -20,14 +20,15 @@ function worker(windows = [game], store = new Map<string, Kept>()) {
             if (fromStore) assert.equal(options.mode, 'same-origin', 'a browser refuses the question in any other mode');
             else requested.push({ address, cache: options.cache });
             if (fromStore && !kept) throw new TypeError('Failed to fetch');
-            const response = new Response('body', { status: fromStore ? kept?.status : 200, headers: { 'Cache-Control': 'max-age=600', 'Content-Length': '22451753' } });
+            const response = new Response('body', { status: fromStore ? kept?.status : 200, headers: { 'Cache-Control': 'max-age=600', ...length } });
             Object.defineProperty(response, 'url', { value: address });
             return response;
         },
         self: { registration: { scope: game }, skipWaiting: async () => { tookOver++; },
             addEventListener: (name: string, callback: (event: unknown) => void) => handlers.set(name, callback),
             // The starting page has no worker yet after a hard reload, so only a question about all windows finds it.
-            clients: { get: async (id: string) => id === 'page' ? { postMessage: (message: unknown) => told.push(message) } : undefined, claim: async () => { claimed++; }, matchAll: async (options: { includeUncontrolled?: boolean }) => options.includeUncontrolled ? windows.map(url => ({ url })) : [] } } });
+            clients: { get: async (id: string) => id === 'page' ? { type: 'window', postMessage: (message: unknown) => told.push(message) } : { type: 'worker', postMessage() { assert.fail('a worker cannot hear this'); } }, claim: async () => { claimed++; },
+                matchAll: async (options: { includeUncontrolled?: boolean }) => options.includeUncontrolled ? windows.map(url => ({ url, postMessage: (message: unknown) => told.push(message) })) : [] } } });
     new vm.Script(source).runInContext(context); // registered as a classic service worker
     const raise = async (name: string, event: object = {}) => {
         let task: Promise<unknown> = Promise.resolve();
@@ -40,9 +41,9 @@ function worker(windows = [game], store = new Map<string, Kept>()) {
             await raise('message', { data, source: { url }, ports: [{ postMessage: (reply: unknown) => replies.push(reply), close() {} }] });
             return JSON.parse(JSON.stringify(replies)) as unknown; // the replies were built in the worker's realm
         },
-        async load(url: string) {
+        async load(url: string, clientId = 'page') {
             let answer: Promise<Response> | undefined;
-            handlers.get('fetch')?.({ clientId: 'page', request: { url, method: 'GET' }, respondWith: (response: Promise<Response>) => { answer = response; } });
+            handlers.get('fetch')?.({ clientId, request: { url, method: 'GET' }, respondWith: (response: Promise<Response>) => { answer = response; } });
             const response = await answer;
             await new Promise(resolve => setImmediate(resolve)); // the page has been told of the file
             return response;
@@ -78,6 +79,16 @@ test('a file of a build that the browser does not hold comes from the site, and 
     const h = worker(), response = await h.load(build + 'godot.wasm'); assert.equal(response?.status, 200);
     assert.deepEqual(h.requested, [{ address: build + 'godot.wasm', cache: 'no-cache' }]);
     assert.deepEqual(h.told, [{ file: build + 'godot.wasm', bytes: 22451753, fromStore: false }]);
+});
+// Defect: a site that does not name the length of a file is reported as sending none of it.
+test('the page hears that the length of a file is not known', async () => {
+    const h = worker([game], new Map(), {}); await h.load(build + 'godot.wasm');
+    assert.deepEqual(h.told, [{ file: build + 'godot.wasm', bytes: null, fromStore: false }]);
+});
+// Defect: the page cannot say that the simulation's files travel, because a worker asked for them.
+test('the page also hears of the files that its workers ask for', async () => {
+    const h = worker(); await h.load(build + 'simulation/_framework/dotnet.native.wasm', 'worker');
+    assert.deepEqual(h.told, [{ file: build + 'simulation/_framework/dotnet.native.wasm', bytes: 22451753, fromStore: false }]);
 });
 // Defect: a server that does not have a new build yet says "not found", the browser keeps that answer, and the game never starts again.
 test('a stored "not found" is asked for again', async () => {

@@ -4,8 +4,8 @@
     interface PolicyLifecycle { waitUntil(task: Promise<unknown>): void; }
     const workerScope = self as unknown as {
         registration: { scope: string }; skipWaiting(): Promise<void>;
-        clients: { claim(): Promise<void>; matchAll(options: { type: 'window'; includeUncontrolled: true }): Promise<{ url: string }[]>;
-            get(id: string): Promise<{ postMessage(message: unknown): void } | undefined> };
+        clients: { claim(): Promise<void>; matchAll(options: { type: 'window'; includeUncontrolled: true }): Promise<{ url: string; postMessage(message: unknown): void }[]>;
+            get(id: string): Promise<{ type: string; postMessage(message: unknown): void } | undefined> };
         addEventListener(type: 'activate', callback: (event: PolicyLifecycle) => void): void;
         addEventListener(type: 'message', callback: (event: PolicyMessage) => void): void;
         addEventListener(type: 'fetch', callback: (event: PolicyFetch) => void): void;
@@ -28,10 +28,12 @@
         // worker started.
         return { response: await fetch(url, { redirect: 'error', cache: 'no-cache', signal }), fromStore: false };
     }
-    /** Tells the page how many bytes travel for a file, or that none do, for its loading screen. */
+    /** Tells the page the packed size of a file, if the site names it, and whether the browser's store has it, for its loading screen. A worker
+     * cannot hear this, so its files are told to all windows; each knows its own build by the address. */
     async function announce(clientId: string, file: string, response: Response, fromStore: boolean) {
-        const client = await workerScope.clients.get(clientId);
-        client?.postMessage({ file, bytes: Number(response.headers.get('Content-Length') ?? 0), fromStore });
+        const client = await workerScope.clients.get(clientId), length = response.headers.get('Content-Length');
+        const hearers = client?.type === 'worker' ? await workerScope.clients.matchAll({ type: 'window', includeUncontrolled: true }) : client ? [client] : [];
+        for (const hearer of hearers) hearer.postMessage({ file, bytes: length === null ? null : Number(length), fromStore });
     }
     // A changed worker waits until a starting page asks for it; that page then loads itself again. Taking over ends the machine that
     // runs in another window, so the worker goes on waiting while there are two.

@@ -14,8 +14,8 @@
            by C# keywords, so the check cannot match them; (c) covers it. Mono compiles no wrapper for a call through a native function
            pointer: a line of the log names the assemblies with such calls (WORKER_AOT_NOT_COMPILED), and any but Godot's C# and its
            host fails. No check covers (2): a line of the log says so (WORKER_AOT_NOT_CHECKED).
-       The web host (WorkerAotRole=Host) also checks that its final simulation/ and animation/ folders are exactly the verified worker
-       bundles. A misspelled role fails.
+       The web host (WorkerAotRole=Host) also checks the site that ships (PublishedSite.targets): in the folder of its build, simulation/
+       and animation/ are exactly the verified worker bundles. A misspelled role fails.
        The byte, disassembly, symbol and copy inspections are tools/WorkerAotGuard (C#, under the static gate, unit-tested). -->
 
   <!-- Mono's per-method skip report (print-skipped) goes to the detailed publish log. It lists the forms of generic methods that
@@ -120,23 +120,24 @@
           CustomErrorRegularExpression="^WorkerAot \(" StandardOutputImportance="High" />
   </Target>
 
-  <!-- Web host, after its bundle is final: its simulation/ and animation/ folders are the verified bundles, and its
-       own native module, which 2dog renames to godot.wasm, is this publish's AOT link output. -->
-  <Target Name="VerifyWorkerAotHostBundle" AfterTargets="TwoDogWebWriteSizeManifest" DependsOnTargets="BuildWorkerAotGuard" Condition="'$(WorkerAotRole)' == 'Host'">
+  <!-- Web host, after its site is assembled, in the folder of the build that ships: simulation/ and animation/ are the verified bundles,
+       and the page's own native module, which 2dog renames to godot.wasm, is this publish's AOT link output. -->
+  <Target Name="VerifyWorkerAotHostBundle" AfterTargets="AssemblePublishedSite" DependsOnTargets="BuildWorkerAotGuard" Condition="'$(WorkerAotRole)' == 'Host'">
+    <Error Condition="'$(PublishedBuild)' == ''" Text="WorkerAot (host): there is no assembled site to check." />
     <Error Condition="'@(_WorkshopWorkerBundle)' == '' or '@(_WorkshopAnimationBundle)' == ''" Text="WorkerAot (host): the host has no verified worker bundle to check." />
     <PropertyGroup>
       <_WorkerAotLinked>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'wasm', 'for-publish'))dotnet.native.wasm</_WorkerAotLinked>
     </PropertyGroup>
     <ItemGroup>
-      <_WorkerAotHostFile Include="@(_WorkshopWorkerBundle)" Copy="$(WasmAppDir)/simulation/%(_WorkshopWorkerBundle.BundleRelativePath)" />
-      <_WorkerAotHostFile Include="@(_WorkshopAnimationBundle)" Copy="$(WasmAppDir)/animation/%(_WorkshopAnimationBundle.BundleRelativePath)" />
-      <_WorkerAotHostFile Include="$(_WorkerAotLinked)" Copy="$(WasmAppDir)/godot.wasm" />
-      <_WorkerAotBundleAssembly Include="$(WasmAppDir)/_framework/CuriousContraptions*.wasm;$(WasmAppDir)/_framework/GodotSharp.wasm;$(WasmAppDir)/_framework/twodog.wasm" />
+      <_WorkerAotHostFile Include="@(_WorkshopWorkerBundle)" Copy="$(PublishedBuild)/simulation/%(_WorkshopWorkerBundle.BundleRelativePath)" />
+      <_WorkerAotHostFile Include="@(_WorkshopAnimationBundle)" Copy="$(PublishedBuild)/animation/%(_WorkshopAnimationBundle.BundleRelativePath)" />
+      <_WorkerAotHostFile Include="$(_WorkerAotLinked)" Copy="$(PublishedBuild)/godot.wasm" />
+      <_WorkerAotBundleAssembly Include="$(PublishedBuild)/_framework/CuriousContraptions*.wasm;$(PublishedBuild)/_framework/GodotSharp.wasm;$(PublishedBuild)/_framework/twodog.wasm" />
     </ItemGroup>
     <WriteLinesToFile File="$(IntermediateOutputPath)worker-aot-host-files.txt" Lines="@(_WorkerAotHostFile->'%(FullPath)|%(Copy)')" Overwrite="true" />
     <Exec Command="&quot;$(DOTNET_HOST_PATH)&quot; &quot;$(_WorkerAotGuard)&quot; host-copies &quot;$(IntermediateOutputPath)worker-aot-host-files.txt&quot;"
           CustomErrorRegularExpression="^WorkerAot \(" StandardOutputImportance="High" />
-    <Exec Command="&quot;$(DOTNET_HOST_PATH)&quot; &quot;$(_WorkerAotGuard)&quot; native-modules &quot;$(WasmAppDir)/godot.wasm&quot; @(_WorkerAotBundleAssembly->'%(Filename)', ' ')"
+    <Exec Command="&quot;$(DOTNET_HOST_PATH)&quot; &quot;$(_WorkerAotGuard)&quot; native-modules &quot;$(PublishedBuild)/godot.wasm&quot; @(_WorkerAotBundleAssembly->'%(Filename)', ' ')"
           CustomErrorRegularExpression="^WorkerAot \(" StandardOutputImportance="High" />
   </Target>
 </Project>

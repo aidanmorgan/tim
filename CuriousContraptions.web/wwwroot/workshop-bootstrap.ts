@@ -26,8 +26,7 @@ async function loadManifest(): Promise<Record<string, number>> {
     }
     return sizes;
 }
-import { prepareIsolation, waitForQualification, stopIsolation, requireIsolation, reportStage, startupMilliseconds, newBuildPublished, restartForNewBuild,
-    restartedForNewBuild, publishedRecently, LoadingStage, NewBuild } from './workshop-isolation.js';
+import { prepareIsolation, waitForQualification, stopIsolation, requireIsolation, reportStage, startupMilliseconds, LoadingStage } from './workshop-isolation.js';
 const STAGE_WORDS: Readonly<Record<LoadingStage, string>> = {
     [LoadingStage.Preparing]: 'Preparing your browser',
     [LoadingStage.PreparingWithReload]: 'Preparing your browser (the page reloads once)',
@@ -37,26 +36,22 @@ const STAGE_WORDS: Readonly<Record<LoadingStage, string>> = {
     [LoadingStage.LoadingEngine]: 'Loading the game engine',
     [LoadingStage.UnpackingParts]: 'Unpacking the parts',
     [LoadingStage.LoadingSimulation]: 'Loading the simulation',
+    [LoadingStage.DownloadingSimulation]: 'Downloading the simulation',
     [LoadingStage.StartingWorkshop]: 'Starting the workshop',
     [LoadingStage.MatchingClocks]: 'Matching the clocks of the game\'s parts. This device is busy and answers slowly. The game goes on as soon as they agree; '
         + 'reloading the page does not help',
-    [LoadingStage.NewBuild]: 'A new version of the game has been published: loading it'
+    [LoadingStage.NewBuild]: workshopStart.loadingNewBuild
 };
-/** The site can serve files of two builds for some minutes after a deployment. That is not a fault: the player loads the page again. */
-class NewBuildArriving extends Error {
-    constructor(detail?: string) {
-        super('The game has just been updated, and some of its new files may not have arrived yet. Wait a minute, then reload the page.'
-            + (detail ? `\n(${detail})` : ''));
-        this.name = 'NewBuildArriving';
-    }
-}
 /** What the browser, .NET and the engine say of a file that did not arrive or does not fit the others. Any other reason of a failed start
  * tells the player what to do, so it shows as it is. */
 const FILE_FAILURE = /\b(TypeError|SyntaxError|CompileError|LinkError|BootstrapFailure)\b|failed (to load|loading)|download '/i;
-/** What the isolation worker says of a file that it passes on: the bytes that travel for it, or that it came from the browser's own store. */
-interface Arrival { file: string; bytes: number; fromStore: boolean; }
+/** Of these, what they say of a file that did not arrive. */
+const NOT_ARRIVED = /failed (to (load|fetch)|loading)|download '/i;
+/** What the isolation worker says of a file that it passes on: its packed size, null when the site does not name it, and whether the browser's own
+ * store has it. */
+interface Arrival { file: string; bytes: number | null; fromStore: boolean; }
 const isArrival = (value: unknown): value is Arrival => value !== null && typeof value === 'object' && 'file' in value && typeof value.file === 'string'
-    && 'bytes' in value && typeof value.bytes === 'number' && 'fromStore' in value && typeof value.fromStore === 'boolean';
+    && 'bytes' in value && (value.bytes === null || typeof value.bytes === 'number') && 'fromStore' in value && typeof value.fromStore === 'boolean';
 // Information only: nothing stops when this line appears.
 const SLOW_START_MILLISECONDS = 20000;
 const SLOW_START_WORDS = 'This can take a few minutes on a slow connection or a busy device. You can leave this page open.';
@@ -87,13 +82,19 @@ const GODOT_THREADS_ENABLED = false;
     let statusMode = StatusMode.Initial;
     let slowStart: ReturnType<typeof setTimeout> | undefined;
 
+    // The workers' files lie in folders of their own. The simulation is downloaded, and not only loaded, once one of them travels.
+    const workerFolders = ['simulation/', 'animation/'].map(folder => new URL(folder, document.baseURI).href);
+    let simulationTravels = false, simulationFiles: number | undefined;
+
     // A new stage is announced politely. The amount beside it changes often and is not announced; the progress bar carries it.
     function showStage(stage: LoadingStage, done = 0, total = 0) {
         if (!initializing) return;
+        simulationFiles = stage === LoadingStage.LoadingSimulation ? done : undefined;
+        if (simulationFiles !== undefined && simulationTravels) stage = LoadingStage.DownloadingSimulation;
         slowStart ??= setTimeout(() => { statusSlow.textContent = SLOW_START_WORDS; }, Math.max(0, SLOW_START_MILLISECONDS - startupMilliseconds()));
         if (statusStage.textContent !== STAGE_WORDS[stage]) statusStage.textContent = STAGE_WORDS[stage];
         const megabytes = (bytes: number) => Math.round(bytes / 1000000);
-        statusAmount.textContent = done === 0 ? '' : stage === LoadingStage.LoadingSimulation ? ` (${done} files so far)`
+        statusAmount.textContent = done === 0 ? '' : simulationFiles !== undefined ? ` (${done} files so far)`
             : total > 0 ? `: ${megabytes(done)} of ${megabytes(total)} MB` : `: ${megabytes(done)} MB so far`;
         if (done > 0 && total > 0) {
             statusProgress.value = done;
@@ -129,19 +130,54 @@ const GODOT_THREADS_ENABLED = false;
         if (!starting) document.body.appendChild(statusOverlay);
         initializing = true;
         statusMode = StatusMode.Initial;
-        const description = err instanceof Error ? err.message : String(err);
-        const reason = typeof description === 'string' && description.trim().length > 0
-            ? description : 'Workshop stopped because an error did not include a description. Reload the page to try again.';
-        statusNotice.textContent = starting && !(err instanceof NewBuildArriving) ? 'The game could not start.\n' + reason : reason;
+        const reason = reasonOf(err);
+        statusNotice.textContent = starting ? 'The game could not start.\n' + reason : reason;
         setStatusMode(StatusMode.Notice);
         initializing = false;
     }
+    function reasonOf(err: unknown) {
+        const description = err instanceof Error ? err.message : String(err);
+        return typeof description === 'string' && description.trim().length > 0
+            ? description : 'Workshop stopped because an error did not include a description. Reload the page to try again.';
+    }
 
     let downloadsDone = false, engineLoaded = false;
-    const arrivals = new Map<string, Arrival>();
-    navigator.serviceWorker?.addEventListener('message', (event: MessageEvent<unknown>) => {
-        if (isArrival(event.data)) arrivals.set(event.data.file, event.data);
+    /** The large files by address: when each has arrived here, and which of them travel. */
+    const downloads = new Map<string, Promise<void>>(), arrivals = new Map<string, { bytes: number | null; travels: boolean }>();
+    /** The large files for which this tab waits because another tab is downloading them. */
+    const shared = new Set<string>();
+    let endDownloads!: () => void, downloadsOver = false, lastProgress: [current: number, total: number] = [0, 0];
+    const downloadsEnded = new Promise<void>(resolve => { endDownloads = () => { downloadsOver = true; resolve(); }; });
+    navigator.serviceWorker?.addEventListener('message', ({ data }: MessageEvent<unknown>) => {
+        if (!isArrival(data)) return;
+        arrivals.set(data.file, { bytes: data.bytes, travels: !data.fromStore || shared.has(data.file) });
+        if (!data.fromStore && !simulationTravels && workerFolders.some(folder => data.file.startsWith(folder))) {
+            simulationTravels = true;
+            if (simulationFiles !== undefined) reportStage(LoadingStage.LoadingSimulation, simulationFiles);
+        }
+        const download = downloads.get(data.file);
+        if (download && !data.fromStore) shareDownload(data.file, download).catch(() => {}); // It changes only the words of other tabs.
     });
+    /** While a file travels to this tab, it holds a lock with the file's address. The browser gives the lock back when the tab closes. */
+    async function shareDownload(file: string, download: Promise<void>) {
+        await navigator.locks.request(file, () => Promise.race([download, downloadsEnded]));
+    }
+    /** The browser's store also answers with a file that another tab is downloading, but only as fast as that download goes, or when it has ended.
+     * Such a file travels too. */
+    async function noticeSharedDownloads() {
+        const { held = [] } = await navigator.locks.query();
+        for (const { name = '' } of held) {
+            const arrival = arrivals.get(name);
+            if (arrival) arrival.travels = true;
+            else if (downloads.has(name)) shared.add(name);
+        }
+    }
+    /** Until each large file has answered, asks every second whether another tab is downloading it. */
+    function watchOtherTabs() {
+        if (downloadsOver || [...downloads.keys()].every(file => arrivals.has(file))) return;
+        noticeSharedDownloads().then(() => { if (shared.size > 0) reportProgress(...lastProgress); }).catch(() => {}); // It changes only words.
+        setTimeout(watchOtherTabs, 1000);
+    }
 
     function reportProgress(current: number, total: number) {
         if (!downloadsDone && total > 0 && current >= total) {
@@ -149,12 +185,21 @@ const GODOT_THREADS_ENABLED = false;
             performance.mark('2dog:downloads-done');
         }
         if (engineLoaded) return;
-        // The engine counts unpacked bytes. The player reads the bytes that travel: the same share of the packed files.
-        const files = Object.keys(GODOT_CONFIG.fileSizes ?? {}).map(name => arrivals.get(new URL(name, document.baseURI).href));
-        const travelling = files.reduce((sum, file) => sum + (file && !file.fromStore ? file.bytes : 0), 0);
-        if (total > 0 && current >= total) reportStage(LoadingStage.LoadingEngine);
-        else if (travelling > 0 && total > 0 && !files.includes(undefined)) reportStage(LoadingStage.DownloadingGame, travelling * current / total, travelling);
-        else reportStage(LoadingStage.LoadingGame);
+        lastProgress = [current, total];
+        if (total > 0 && current >= total) { reportStage(LoadingStage.LoadingEngine); return; }
+        noticeSharedDownloads().catch(() => {}); // It changes only words, so it must not end the start.
+        // The engine counts the unpacked bytes of all files. The player reads the bytes that travel: the same share of the packed files.
+        let packed: number | null = 0, held = 0, travelling = 0, unknown = total <= 0;
+        for (const [name, size] of Object.entries(GODOT_CONFIG.fileSizes ?? {})) {
+            const arrival = arrivals.get(new URL(name, document.baseURI).href);
+            if (!arrival) unknown = true;
+            else if (!arrival.travels) held += size;
+            else { travelling += size; packed = packed === null || arrival.bytes === null ? null : packed + arrival.bytes; }
+        }
+        if (unknown ? shared.size === 0 : travelling === 0) reportStage(LoadingStage.LoadingGame);
+        else if (unknown || packed === null) reportStage(LoadingStage.DownloadingGame);
+        // What the browser holds arrives first, and is not counted.
+        else reportStage(LoadingStage.DownloadingGame, packed * Math.max(0, current - held) / travelling, packed);
     }
 
     function reportTimings() {
@@ -198,23 +243,15 @@ const GODOT_THREADS_ENABLED = false;
         activeEngine = undefined;
         try { retiring?.requestQuit(); } catch (cleanupError) { console.error(cleanupError); }
         try { Engine.unload(); } catch (cleanupError) { console.error(cleanupError); }
+        endDownloads();
         const starting = statusOverlay.isConnected;
         displayFailureNotice(error);
-        if (starting && !(error instanceof NewBuildArriving)) void explainNewBuild(error);
-        else if (!starting) void nameNewBuild();
+        if (starting) void workshopStart.recover(reasonOf(error), FILE_FAILURE.test(String(error)), NOT_ARRIVED.test(String(error)) ? workshopStart.notArrived : '');
+        else void nameNewBuild();
     }
-    // A game that has stopped needs the page loaded again. If that brings a new version, the player hears of it first.
+    // A game that has stopped needs the page loaded again. If that brings another build, the player hears of it first.
     async function nameNewBuild() {
-        if (await newBuildPublished()) statusNotice.textContent += '\nA new version of the game has been published. Reload the page to load it.';
-    }
-    // A deployment during the start gives it the files of two builds. The new build is the cure, so the reason makes way for it.
-    async function explainNewBuild(error: unknown) {
-        const build = await restartForNewBuild();
-        if (build === NewBuild.Restarting) {
-            statusNotice.textContent = STAGE_WORDS[LoadingStage.NewBuild];
-            statusReload.hidden = true;
-        } else if (FILE_FAILURE.test(String(error)) && (build === NewBuild.Arriving || restartedForNewBuild() || publishedRecently()))
-            displayFailureNotice(new NewBuildArriving(error instanceof Error ? error.message : String(error)));
+        if (await workshopStart.newBuildPublished()) statusNotice.textContent += '\n' + workshopStart.reloadForNewBuild;
     }
     // The engine's loader never settles its init promise when a download or the .NET runtime fails: the browser only reports an
     // unhandled rejection. So until the loader settles, an unhandled rejection is a failed start, and until the game is ready so is an
@@ -246,10 +283,10 @@ const GODOT_THREADS_ENABLED = false;
             reportStage(LoadingStage.LoadingGame);
             // Use the public manual initialization boundary so a failed start cannot callMain later.
             try {
-                await Promise.all([
-                    engine.init(GODOT_CONFIG['executable']),
-                    engine.preloadFile('godot.pck', 'godot.pck')
-                ]);
+                const program = engine.init(GODOT_CONFIG['executable']), pack = engine.preloadFile('godot.pck', 'godot.pck');
+                downloads.set(new URL('godot.wasm', document.baseURI).href, program).set(new URL('godot.pck', document.baseURI).href, pack);
+                watchOtherTabs();
+                await Promise.all([program, pack]);
             } finally {
                 removeEventListener('unhandledrejection', rejected);
             }
