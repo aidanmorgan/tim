@@ -72,7 +72,7 @@ internal sealed class RowAssembler
             var i = bodies.Add(BodyEntries.Handle(body), body.InvMass, Quaternion.Multiply(body.Rotation, body.Principal), body.InvI,
                 body.LinearVelocity, body.AngularVelocity, body.V0, body.W0);
             var load = body.Mass * MathF.Max(new Vector3(body.Gx, body.Gy, body.Gz).Length(), IslandSleep.ReferenceGravity);
-            bodies.SetSleep(i, body.Asleep, body.SleepSubsteps, body.SleepForce, body.SleepTorque, body.SleepMidSpeed, body.SleepMidSpin, load, 0f);
+            bodies.SetSleep(i, body.Asleep, body.SleepSubsteps, body.SleepForce, body.SleepTorque, body.SleepWindow, load, 0f);
             bodies.SetDeliveries(i, body.SleepDeliveries, body.SleepDeliveredImpulse, body.SleepDeliveredMoment, body.Deliveries,
                 body.DeliveredImpulse, body.DeliveredMoment);
         }

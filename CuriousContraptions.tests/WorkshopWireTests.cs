@@ -1648,11 +1648,11 @@ public sealed class WorkshopWireTests
     }
 
     // ENGINE-ISLANDS-SLEEP: a dynamic body's sleep lanes hold only what L5 writes (a defined phase; an asleep substep lane of 0 or 1;
-    // finite recorded loads; finite, non-negative magnitudes: the awake midpoint speed and spin and the asleep delivered impulse and
-    // moment; zero tail padding), so a world holding anything else is refused (failure excluded: a corrupt or hand-edited world resuming
-    // with an undefined phase, or a negative recorded magnitude that would pass any growth or delivery comparison). Controls: an asleep
+    // finite recorded loads and rest-window sums; finite, non-negative asleep delivered impulse and moment magnitudes; zero tail
+    // padding), so a world holding anything else is refused (failure excluded: a corrupt or hand-edited world resuming with an undefined
+    // phase, a window sum that no comparison can judge, or a negative recorded magnitude no delivery can match). Controls: an asleep
     // body with its reference recorded, and one holding a delivered-load record, commit.
-    public enum SleepLaneEdit { None, AsleepRecorded, AsleepWithLoadRecord, UndefinedPhase, AsleepSubstepsTwo, NonFiniteLoad, NegativeMidSpeed,
+    public enum SleepLaneEdit { None, AsleepRecorded, AsleepWithLoadRecord, UndefinedPhase, AsleepSubstepsTwo, NonFiniteLoad, NonFiniteWindowSum,
         NegativeDeliveredImpulse, NonzeroPadding }
 
     [Theory]
@@ -1662,7 +1662,7 @@ public sealed class WorkshopWireTests
     [InlineData(SleepLaneEdit.UndefinedPhase, false)]
     [InlineData(SleepLaneEdit.AsleepSubstepsTwo, false)]
     [InlineData(SleepLaneEdit.NonFiniteLoad, false)]
-    [InlineData(SleepLaneEdit.NegativeMidSpeed, false)]
+    [InlineData(SleepLaneEdit.NonFiniteWindowSum, false)]
     [InlineData(SleepLaneEdit.NegativeDeliveredImpulse, false)]
     [InlineData(SleepLaneEdit.NonzeroPadding, false)]
     public void DynamicSleepLanesRefuseValuesL5CannotWrite(SleepLaneEdit edit, bool commits)
@@ -1675,8 +1675,7 @@ public sealed class WorkshopWireTests
         {
             BinaryPrimitives.WriteUInt32LittleEndian(Lane(PhysicsGpuAbi.BodySleepPhaseOffset), (uint)phase);
             BinaryPrimitives.WriteUInt32LittleEndian(Lane(PhysicsGpuAbi.BodySleepSubstepsOffset), substeps);
-            BinaryPrimitives.WriteSingleLittleEndian(Lane(PhysicsGpuAbi.BodySleepMidSpeedOffset), 0f);
-            BinaryPrimitives.WriteSingleLittleEndian(Lane(PhysicsGpuAbi.BodySleepMidSpinOffset), 0f);
+            candidate.AsSpan(body + PhysicsGpuAbi.BodySleepTravelOffset, PhysicsGpuAbi.BodySleepDeliveriesOffset - PhysicsGpuAbi.BodySleepTravelOffset).Clear();
             BinaryPrimitives.WriteSingleLittleEndian(Lane(PhysicsGpuAbi.BodySleepDeliveredImpulseOffset), 0f);
             BinaryPrimitives.WriteSingleLittleEndian(Lane(PhysicsGpuAbi.BodySleepDeliveredMomentOffset), 0f);
         }
@@ -1686,7 +1685,8 @@ public sealed class WorkshopWireTests
             case SleepLaneEdit.UndefinedPhase: Phase((BodySleepPhase)3, 0); break;
             case SleepLaneEdit.AsleepSubstepsTwo: Phase(BodySleepPhase.Asleep, 2); break;
             case SleepLaneEdit.NonFiniteLoad: BinaryPrimitives.WriteSingleLittleEndian(Lane(PhysicsGpuAbi.BodySleepForceOffset), float.NaN); break;
-            case SleepLaneEdit.NegativeMidSpeed: BinaryPrimitives.WriteSingleLittleEndian(Lane(PhysicsGpuAbi.BodySleepMidSpeedOffset), -.001f); break;
+            case SleepLaneEdit.NonFiniteWindowSum:
+                BinaryPrimitives.WriteSingleLittleEndian(Lane(PhysicsGpuAbi.BodySleepHalfTurnOffset), float.NaN); break;
             case SleepLaneEdit.NegativeDeliveredImpulse:
                 BinaryPrimitives.WriteSingleLittleEndian(Lane(PhysicsGpuAbi.BodySleepDeliveredImpulseOffset), -.001f); break;
             case SleepLaneEdit.NonzeroPadding: BinaryPrimitives.WriteUInt32LittleEndian(Lane(PhysicsGpuAbi.BodySleepPaddingOffset), 1u); break;

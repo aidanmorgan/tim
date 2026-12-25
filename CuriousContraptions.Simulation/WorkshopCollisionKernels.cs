@@ -61,12 +61,12 @@ internal sealed class SimBody
     public Quaternion TickStartRotation;
     public Quaternion TickRelativeRotation;
     /// <summary>L5's sleep state, carried in the world body record's sleep lanes (Physics Core §5.3, sleep rule): whether the body is
-    /// asleep, its sleep substeps, its recorded net L2S force and torque, its speed and spin recorded at the quiet window's midpoint,
+    /// asleep, its sleep substeps, its recorded net L2S force and torque, its running rest window,
     /// its recorded source deliveries and delivered impulse and moment magnitudes (<see cref="Rows.IslandSleep"/>).</summary>
     public bool Asleep;
     public int SleepSubsteps;
     public Vector3 SleepForce, SleepTorque;
-    public float SleepMidSpeed, SleepMidSpin;
+    public Rows.RestWindow SleepWindow;
     public uint SleepDeliveries;
     public float SleepDeliveredImpulse, SleepDeliveredMoment;
     /// <summary>This substep's continuous-source deliveries to the body and the magnitudes of their summed impulse and moment about its

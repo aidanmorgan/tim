@@ -231,8 +231,11 @@ internal sealed partial class WorkshopPhysicsEngine
             WriteU32(span, b.BodyOffset + PhysicsGpuAbi.BodySleepSubstepsOffset, (uint)b.SleepSubsteps);
             WriteVector(span, b.BodyOffset + PhysicsGpuAbi.BodySleepForceOffset, b.SleepForce.X, b.SleepForce.Y, b.SleepForce.Z);
             WriteVector(span, b.BodyOffset + PhysicsGpuAbi.BodySleepTorqueOffset, b.SleepTorque.X, b.SleepTorque.Y, b.SleepTorque.Z);
-            WriteF32(span, b.BodyOffset + PhysicsGpuAbi.BodySleepMidSpeedOffset, b.SleepMidSpeed);
-            WriteF32(span, b.BodyOffset + PhysicsGpuAbi.BodySleepMidSpinOffset, b.SleepMidSpin);
+            WriteVector(span, b.BodyOffset + PhysicsGpuAbi.BodySleepTravelOffset, b.SleepWindow.Travel);
+            WriteVector(span, b.BodyOffset + PhysicsGpuAbi.BodySleepTurnOffset, b.SleepWindow.Turn);
+            WriteVector(span, b.BodyOffset + PhysicsGpuAbi.BodySleepHalfTravelOffset, b.SleepWindow.HalfTravel);
+            WriteVector(span, b.BodyOffset + PhysicsGpuAbi.BodySleepHalfTurnOffset, b.SleepWindow.HalfTurn);
+            WriteU32(span, b.BodyOffset + PhysicsGpuAbi.BodySleepWindowOffset, (uint)b.SleepWindow.Substeps);
             WriteU32(span, b.BodyOffset + PhysicsGpuAbi.BodySleepDeliveriesOffset, b.SleepDeliveries);
             WriteF32(span, b.BodyOffset + PhysicsGpuAbi.BodySleepDeliveredImpulseOffset, b.SleepDeliveredImpulse);
             WriteF32(span, b.BodyOffset + PhysicsGpuAbi.BodySleepDeliveredMomentOffset, b.SleepDeliveredMoment);
@@ -372,8 +375,11 @@ internal sealed partial class WorkshopPhysicsEngine
                 b.SleepSubsteps = (int)ReadU32(span, bodyOffset + PhysicsGpuAbi.BodySleepSubstepsOffset);
                 b.SleepForce = ReadVector(span, bodyOffset + PhysicsGpuAbi.BodySleepForceOffset);
                 b.SleepTorque = ReadVector(span, bodyOffset + PhysicsGpuAbi.BodySleepTorqueOffset);
-                b.SleepMidSpeed = ReadF32(span, bodyOffset + PhysicsGpuAbi.BodySleepMidSpeedOffset);
-                b.SleepMidSpin = ReadF32(span, bodyOffset + PhysicsGpuAbi.BodySleepMidSpinOffset);
+                b.SleepWindow = new(ReadVector(span, bodyOffset + PhysicsGpuAbi.BodySleepTravelOffset),
+                    ReadVector(span, bodyOffset + PhysicsGpuAbi.BodySleepTurnOffset),
+                    ReadVector(span, bodyOffset + PhysicsGpuAbi.BodySleepHalfTravelOffset),
+                    ReadVector(span, bodyOffset + PhysicsGpuAbi.BodySleepHalfTurnOffset),
+                    (int)ReadU32(span, bodyOffset + PhysicsGpuAbi.BodySleepWindowOffset));
                 b.SleepDeliveries = ReadU32(span, bodyOffset + PhysicsGpuAbi.BodySleepDeliveriesOffset);
                 b.SleepDeliveredImpulse = ReadF32(span, bodyOffset + PhysicsGpuAbi.BodySleepDeliveredImpulseOffset);
                 b.SleepDeliveredMoment = ReadF32(span, bodyOffset + PhysicsGpuAbi.BodySleepDeliveredMomentOffset);

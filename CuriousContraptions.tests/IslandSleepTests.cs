@@ -569,7 +569,7 @@ public sealed class IslandSleepTests
         const float step = 1f / 480f, inverseMass = 10f, inverseMoment = 2500f;
         var table = new RowTable(); var bodies = new RowBodyTable();
         bodies.Add(1, inverseMass, Quaternion.Identity, new(inverseMoment), Vector3.Zero, Vector3.Zero, Vector3.Zero, Vector3.Zero);
-        bodies.SetSleep(0, true, 0, new(0f, held, 0f), Vector3.Zero, 0f, 0f, .981f, .0981f);
+        bodies.SetSleep(0, true, 0, new(0f, held, 0f), Vector3.Zero, default, .981f, .0981f);
         int[] root = [0];
         bool[] awake = [false], quiet = [false], holding = [false];
         void Substep(Vector3 force, Vector3 torque)
@@ -695,6 +695,7 @@ public sealed class IslandSleepTests
         for (var substep = 0; substep < 10 * 480 && firstAsleep is null; substep++)
         {
             IslandSleep.Settle(table, bodies, root, step, awake, quiet, holding);
+            IslandSleep.Observe(bodies, [Vector3.Zero], [Vector3.Zero], step);
             if (bodies.Asleep[0]) firstAsleep = substep;
         }
         if (held) Assert.Null(firstAsleep);
@@ -733,29 +734,37 @@ public sealed class IslandSleepTests
         Assert.All(window, m => Assert.InRange(m.Momentum, 1.98f, 2.02f));
     }
 
-    // S9: a 0.2 m box sliding at 0.012 m/s (above the 0.01 m/s sleep speed) on a resting 1 m box, frictionless, keeps both awake for 10 s
-    // and travels v·t = 0.12 m ± 10 %. At 0.008 m/s (below it) both fall asleep within the guard and the top box's position does not
-    // change while asleep. Failures excluded: a slow slide frozen by sleep (travel 0.006 m at 0.5 s), and a slide below the threshold
-    // never sleeping.
+    // S9 and ENGINE-RESTING-ISLANDS E3b: a 0.2 m box sliding on a resting 1 m box, frictionless, above and below the 0.01 m/s that restarts
+    // a rest window, keeps itself awake for 10 s and travels v·t ± 10 %. Failure excluded: a slow slide frozen by sleep (travel 4 to 6 mm
+    // at 0.5 s).
     [Theory]
     [InlineData(.012f)]
     [InlineData(.008f)]
-    public void ASlideAboveTheSleepSpeedStaysAwakeAndOneBelowItSleeps(float speed)
+    public void ASlowSlideIsNeverFrozenBySleep(float speed)
     {
         var scene = new LawScene();
         var bottom = scene.Box(new(0f, LawScene.BenchY + .5f, 0f), new(.5f), 10f, Frictionless);
         var top = scene.Box(new(-.3f, LawScene.BenchY + 1.1f, 0f), new(.1f), 1f, Frictionless, velocity: new(speed, 0f, 0f));
         var world = scene.Admit();
         var watch = new SleepWatch(bottom, top);
+        const float seconds = 10f;
         var start = world.Initial(top).Position.X;
+        var end = world.Step((int)seconds * world.TicksPerSecond, watch.Observe);
+        Assert.Empty(watch.FirstAsleep);
+        Assert.InRange(end[top].Position.X - start, .9f * speed * seconds, 1.1f * speed * seconds);
+    }
+
+    // E3b's control: a free box drifting at 0.0002 m/s, 0.1 mm in a rest window, sleeps within the guard and holds still. Failure
+    // excluded: a rest rule so strict that what nobody can see moving stays awake.
+    [Fact]
+    public void ADriftNobodyCanSeeSleeps()
+    {
+        var scene = new LawScene(false);
+        var box = scene.Box(Vector3.Zero, new(.1f), 1f, Frictionless, velocity: new(.0002f, 0f, 0f), gravity: 0f);
+        var world = scene.Admit();
+        var watch = new SleepWatch(box);
         var end = world.Step(10 * world.TicksPerSecond, watch.Observe);
-        if (speed > .01f)
-        {
-            Assert.Empty(watch.FirstAsleep);
-            Assert.InRange(end[top].Position.X - start, .108f, .132f);
-            return;
-        }
-        Assert.True(watch.FirstAsleep.ContainsKey(bottom) && watch.FirstAsleep.ContainsKey(top), "the slow slide never fell asleep");
+        Assert.True(end.Asleep(box), "the drifting box never fell asleep");
         Assert.Empty(watch.MovedAsleep);
     }
 
