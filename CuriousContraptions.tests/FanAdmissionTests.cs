@@ -313,11 +313,34 @@ public sealed class FanAdmissionTests
         Assert.NotEmpty(BundleValidator.Validate([new("invalid receiver", entry)]));
     }
 
-    public enum SourceDamage { Duplicate, NoOutlet, MissingFrame, DuplicateExclusion, ForeignExclusion, MissingInput, UnknownConsumer, BadSense, ConflictingWriter }
+    // A jet leaves through a real opening: an outlet radius that is no positive finite length is refused both where a part declares its
+    // source and where a Run admits it (failure: a jet of no or endless width, or a NaN that spreads through every body it blows on). The
+    // Fan as delivered, and the same source with a 0.05 m outlet, are accepted.
+    [Theory]
+    [InlineData(0f)]
+    [InlineData(-.1f)]
+    [InlineData(float.NaN)]
+    [InlineData(float.PositiveInfinity)]
+    [InlineData(float.NegativeInfinity)]
+    public void AnOutletRadiusThatIsNoPositiveLengthIsRefused(float radius)
+    {
+        var entry = TestBundle.Entry(new("fan"));
+        Assert.Empty(BundleValidator.Validate([new("fan", entry)]));
+        var source = Assert.Single(entry.Mechanical!.AirflowSources) with
+            { OutletRadius = CuriousContraptions.Abstractions.Mechanical.MechanicalValue.Fixed(radius) };
+        Assert.NotEmpty(BundleValidator.Validate([new("fan", entry with { Mechanical = entry.Mechanical with { AirflowSources = [source] } })]));
+
+        static AirflowSourceDeclaration Admitted(float outlet) => new(new(1), new(1), new(1), System.Numerics.Vector3.Zero,
+            System.Numerics.Vector3.UnitX, 5f, outlet, 1f, 12f, 9f, 108f, 1f, [],
+            new(ContinuousWorkInputKind.Store, new(1), default, default, 0, true));
+        Admitted(.05f).Validate();
+        Assert.Throws<ArgumentException>(() => Admitted(radius).Validate());
+    }
+
+    public enum SourceDamage { Duplicate, MissingFrame, DuplicateExclusion, ForeignExclusion, MissingInput, UnknownConsumer, BadSense, ConflictingWriter }
 
     [Theory]
     [InlineData(SourceDamage.Duplicate)]
-    [InlineData(SourceDamage.NoOutlet)]
     [InlineData(SourceDamage.MissingFrame)]
     [InlineData(SourceDamage.DuplicateExclusion)]
     [InlineData(SourceDamage.ForeignExclusion)]
@@ -331,7 +354,6 @@ public sealed class FanAdmissionTests
         var source = Assert.Single(entry.Mechanical!.AirflowSources);
         var changed = damage switch
         {
-            SourceDamage.NoOutlet => source with { OutletRadius = CuriousContraptions.Abstractions.Mechanical.MechanicalValue.Fixed(0) },
             SourceDamage.MissingFrame => source with { Frame = new(99) },
             SourceDamage.DuplicateExclusion => source with { InternalOccluders = [source.InternalOccluders[0], source.InternalOccluders[0]] },
             SourceDamage.ForeignExclusion => source with { InternalOccluders = [new(new(99), new(0))] },

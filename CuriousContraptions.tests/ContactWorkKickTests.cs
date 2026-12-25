@@ -746,13 +746,18 @@ public sealed class ContactWorkKickTests(ITestOutputHelper output)
     }
 
     // Two stores kicking one body nearly the same way at once (Multi-Domain §1, release work). A 1 kg ball dropped 0.5 m (e = 0.5) into a
-    // shallow groove of two owners, each face sloped 20°, bounces at 1.57 m/s, and each owner's 4 J store kicks it towards 20 m/s, far
-    // more than it can pay. The ball may rise no higher than its bounce and the energy paid lift it (failure: each push sized as if the
-    // other were not there → 10.3 J of motion for the 8 J paid; 2 %), and most of both stores reaches it (failure: a kick refused).
-    [Fact]
-    public void TwoStoresKickingOneBallTheSameWayNeverGiveItMoreThanTheyPay()
+    // shallow groove of two owners, each face sloped 20°, bounces at 1.57 m/s, and each owner's store kicks it towards 20 m/s, far more
+    // than it can pay. The ball may rise no higher than its bounce and the energy paid lift it (failure: each push sized as if the
+    // other were not there → for two 4 J stores 10.3 J of motion for the 8 J paid; 2 %). Of two equal stores most reaches the ball
+    // (failure: a kick refused). Of 30 J beside 2 J the larger store may keep a good part, since one factor scales both pushes until
+    // the smaller store can pay its own, but the ball gets at least 8 J (failure: the larger store held down to the smaller one's
+    // balance → at most 2 × 2 = 4 J; the larger store's kick refused → 2 J).
+    [Theory]
+    [InlineData(4f, 4f, 4f)]
+    [InlineData(30f, 2f, 8f)]
+    public void TwoStoresKickingOneBallTheSameWayNeverGiveItMoreThanTheyPay(float leftStore, float rightStore, float least)
     {
-        const float drop = .5f, restitution = .5f, radius = .1f, thick = .1f, store = 4f, slope = MathF.PI / 9f;
+        const float drop = .5f, restitution = .5f, radius = .1f, thick = .1f, slope = MathF.PI / 9f;
         var scene = new LawScene(false);
         var ball = scene.Sphere(new(0f, drop, 0f), radius, 1f, new LawMaterial(restitution, Threshold, 0f, 0f), Vector3.Zero, Vector3.Zero,
             0f, -Gravity);
@@ -761,13 +766,13 @@ public sealed class ContactWorkKickTests(ITestOutputHelper output)
             var turn = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, side * slope);
             var face = scene.StaticBox(-(radius + thick) * Vector3.Transform(Vector3.UnitY, turn), new(.5f, thick, .3f), turn,
                 new LawMaterial(1f, Threshold, 0f, 0f));
-            scene.ContactWork(face, new(BodyTargetKind.NamedBody, ball), 20f, store, .05f, 480);
+            scene.ContactWork(face, new(BodyTargetKind.NamedBody, ball), 20f, side < 0f ? leftStore : rightStore, .05f, 480);
         }
         var heights = new List<float>();
         var end = scene.Admit().Step(150, (_, state) => heights.Add(state[ball].Position.Y));
         var paid = PhysicsGpuAbi.ReadEnergyStores(end.World).Sum(value => value.Released.Value);
         var gained = Gravity * Apex(heights, heights.FindIndex(height => height < .01f)) - .5f * MathF.Pow(Bounce(drop, restitution), 2f);
-        Assert.InRange(gained, .5f * 2f * store, 1.02f * paid);
+        Assert.InRange(gained, least, 1.02f * paid);
     }
 
     // A release belongs to its owner body, not to one of its colliders (Multi-Domain §1, contact work; the coordinator's C2f ruling 2):

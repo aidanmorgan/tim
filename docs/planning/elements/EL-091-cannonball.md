@@ -89,7 +89,7 @@ A later identity, EL-227 Magnetic impulse relay, needs a ferrous Cannonball. The
 | --- | --- | --- | --- |
 | L1 | The cannon seats only payloads 0.6–0.84 m wide | `parts/CannonPart.cs@a6c914e:L44-L45` | carry forward; current value at `CannonElementDeclaration.cs:32` |
 | L2 | Radii 0.29 and 0.43 are unseated, keep the charge and are not launched | `CuriousContraptions.tests/CannonTests.cs@a6c914e:L413-L431` | carry forward as the size control of A2 |
-| L3 | Release targets an axial speed with impulse limited by stored work (default 45 J) | `parts/CannonPart.cs@a6c914e:L46-L46` | carry forward: 3.87 m/s for 6 kg |
+| L3 | Release targets an axial speed with impulse limited by stored work (default 45 J) | `parts/CannonPart.cs@a6c914e:L46-L46` | carry forward the rule; the resized 114 J store gives 6.2 m/s for 6 kg (section 2) |
 | L4 | A default shot of a 1 kg Basketball gives about 9.5 m/s | `CuriousContraptions.tests/CannonTests.cs@a6c914e:L38-L63` | carry forward as the light-ball comparison |
 
 **Files harvested:** `parts/CannonPart.cs`, `parts/catalog/cannon.tres`, `CuriousContraptions.tests/CannonTests.cs`, `CuriousContraptions.tests/PhysicsCalibrationTests.cs`.

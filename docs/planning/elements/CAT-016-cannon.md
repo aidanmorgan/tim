@@ -28,14 +28,14 @@ The current declaration is `elements/Cannon/CannonElementDeclaration.cs`; the sc
 | Energy store | capacity `capacity`, initial energy 0, charge power `charge_power` | `:26`–`:28` |
 | Chamber region | along the barrel (local +X): radius 0.48 m, half-length 0.55 m, admitted transverse widths 0.6–0.84 m, containment allowance 0.001 m, maximum relative arrival speed 1 m/s | `:29`–`:31` |
 | Finite-work actuator | one release from store 1 on chamber 1, speed cap 12 m/s, muzzle sweep padding 0.02 m | `:32`–`:33` |
-| Parameters | `capacity` J, default 45, 1–100; `charge_power` W, default 30, 1–100. Real, editor policy Reject, Build only (descriptor defaults) | `:17`–`:18` |
+| Parameters | `capacity` J, default 114, 1–200; `charge_power` W, default 60, 1–100. Real, editor policy Reject, Build only (descriptor defaults) | `:17`–`:18` |
 | Ports | `PowerIn`: Electrical, Input, role PowerIn, (−0.45, −0.55, 0.55). `ActivationIn`: Signal, Input, role ActivationIn, pulse, (0.15, −0.55, 0.55). Normals +Z; no output | `:34`–`:40` |
 | Supply and signal | `PowerIn` → supply consumer `charge` → the energy store; `ActivationIn` → a physical release request on actuator 1. The former electrical node `charge` and its unread ratings were deleted; the supply graph is the whole electrical declaration (D6; resolved by ENGINE-SUPPLY-DEMAND). Charging itself is governed by `charge_power` and debits the source | `:41`–`:50` |
 | Event | `FiniteWorkReleased` for actuator 1 | `:51` |
 | Presentation | `ChargeBar` X scale by `CommittedStoredFraction` (0.001–1); `ReadyFlag` Z rotation 0° when ready, −70° otherwise; `Indicator` albedo by `CommittedFiniteWorkState` (slate, cyan, gold); `Sleeve` local X recoil from −0.22 to −0.38 on the release event, smooth rise and fall over 0.53 s, tanh-sum overlap; pick radius 1.1 m | `:52`–`:74` |
 | Palette | category Motion, order 42, colour (0.4, 0.72, 0.79), display name "Toy cannon" | `:14`–`:16` |
 
-At the defaults a full charge takes 1.5 s (45 J ÷ 30 W). The connection kind for `ActivationIn` is Activation; its domain is `SimulationDomain.Signal`.
+At the defaults a full charge takes 1.9 s (114 J ÷ 60 W). The connection kind for `ActivationIn` is Activation; its domain is `SimulationDomain.Signal`.
 
 ### Art and solidity (delivered scene)
 
