@@ -2,7 +2,7 @@
 title: 'The page is always compiled (PAGE-COMPILED)'
 type: 'performance'
 created: '2026-12-25'
-status: 'in-review'
+status: 'done'
 baseline_revision: 'd1128e49'
 context:
   - '{project-root}/docs/testing-guidance.md'
@@ -62,7 +62,7 @@ Some older play scripts stopped early or did not solve the lesson: they aim by w
 - Start from a local server, middle of three: cold 5.6 to 5.4 s, warm 3.8 to 3.4 s.
 - Download of the whole game with gzip: 28.2 to 37.8 MB. All of it is the page; the workers keep their size.
 - The publish from empty folders took 474 s on this Mac at load 24. On the CI machine, whose job took 16.5 minutes of its 50, the page's compile should add 5 to 8 minutes: an estimate from the times of the workers' compiles there.
-- **Open:** whether the CI machine has the memory for it. One compile step of the page peaked at 4.9 GB here. The first build of main answers it; a failed build publishes nothing, so the live page stays as it is.
+- The CI machine has the memory for it: run 51797151309 built and deployed `2715d877`. Its publish step took 14 minutes 25 seconds and the whole build job 22 minutes 13 seconds of its 50. The log gives no figure for memory; here one compile step of the page peaked at 4.9 GB.
 
 **The rest of the chain.** The engine is Godot's release template. The TypeScript is compiled by the pinned `tsc` in the build. Assemblies are built optimised; the page's code is compiled and linked with `-O2`. The publish sets `PlaytestDiagnostics` to false. The element bundle is data that the build generates.
 

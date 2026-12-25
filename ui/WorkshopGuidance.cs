@@ -331,6 +331,7 @@ public partial class Workshop
 
     private void ProcessFrame(float delta)
     {
+        RefreshPhysicsObservation();
         RefreshConnectionArtwork(World.ShownRopes);
         // The clock shows the moment that the parts and ropes are drawn at.
         _time.Text = $"{World.DisplaySimulationTime.SecondsSince(default):00.00} s";

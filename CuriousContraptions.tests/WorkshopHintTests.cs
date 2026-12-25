@@ -18,7 +18,6 @@ public sealed class WorkshopHintTests(NativeSceneFixture godot) : IAsyncDisposab
         _client.Epoch = new(epoch);
         _client.NextRead = _client.Response(phase);
         scene.World._Process(0);
-        scene._PhysicsProcess(0);
         scene._Process(0);
     }
     /// <summary>The player presses Run, and the machine is drawn running.</summary>
@@ -44,7 +43,6 @@ public sealed class WorkshopHintTests(NativeSceneFixture godot) : IAsyncDisposab
         godot.Tree.Root.AddChild(scene);
         scene.Startup.GetAwaiter().GetResult();
         scene.SetProcess(false);
-        scene.SetPhysicsProcess(false);
         return scene;
     }
     private void Release(Workshop scene)

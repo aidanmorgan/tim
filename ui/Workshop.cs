@@ -5,7 +5,6 @@ using CuriousContraptions.Gpu;
 using System.Threading.Tasks;
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 using System.Text.Json;
 
@@ -472,47 +471,6 @@ public partial class Workshop : Node3D
             panel.Size = new(panel.Size.X, targetHeight);
     }
 
-    private void RefreshPalette()
-    {
-        RefreshAtmosphere();
-        foreach (var child in _palette.GetChildren()) { _palette.RemoveChild(child); child.QueueFree(); }
-        foreach (var group in _inventory.Keys.GroupBy(key => World.Registry.Definitions[key].Category).OrderBy(group => group.Key))
-        {
-            _palette.AddChild(Text(group.Key.ToString(), 13, Muted));
-            foreach (var key in group)
-            {
-                var definition = World.Registry.Definitions[key];
-                var remaining = Remaining(key);
-                var countText = remaining.Kind == PartAllowanceKind.Unlimited ? "∞" : remaining.Count.ToString(CultureInfo.CurrentCulture);
-                var button = Button(definition.Title + "  × " + countText, () => ChooseTool(key));
-                button.Disabled = remaining.Exhausted || !CanEdit;
-                button.TooltipText = ""; // Description already appears in the drawer when chosen.
-                button.Icon = WorkshopIcons.Element(definition.IconPath);
-                button.SetMeta("part_kind", definition.Id);
-                button.CustomMinimumSize = new(180, 40);
-                button.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-                button.IconAlignment = HorizontalAlignment.Left;
-                // The single button owns the whole row. Decorative labels ignore
-                // mouse input so the name/count activate the same placement preview.
-                var row = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-                button.AddChild(row);
-                row.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
-                row.OffsetLeft = 40;
-                row.OffsetRight = -6;
-                var name = Text(definition.Title, 14, button.Disabled ? Muted : Navy);
-                name.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-                name.ClipText = true;
-                name.MouseFilter = Control.MouseFilterEnum.Ignore;
-                row.AddChild(name);
-                var countLabel = Text(countText, 14, Muted);
-                countLabel.MouseFilter = Control.MouseFilterEnum.Ignore;
-                row.AddChild(countLabel);
-                _palette.AddChild(button);
-            }
-        }
-    }
-    private PartAllowance Remaining(PartId id) => _inventory.GetValueOrDefault(id, PartAllowance.None)
-        .Less(World.Parts.Count(p => !p.Locked && p.Definition.PartId == id));
     private void ChooseTool(PartId id)
     {
         if (!CanEdit) return;
@@ -883,11 +841,13 @@ public partial class Workshop : Node3D
     private static bool IsRuntimePhase(WorkshopSimulationPhase phase) =>
         phase is WorkshopSimulationPhase.Running or WorkshopSimulationPhase.Paused or WorkshopSimulationPhase.Completed or WorkshopSimulationPhase.Faulted;
 
+    /// <summary>A phase that stays until something happens, not one on the way to another, such as Starting.</summary>
+    private static bool IsCommittedPhase(WorkshopSimulationPhase phase) => phase == WorkshopSimulationPhase.Building || IsRuntimePhase(phase);
+
     private void ReconcileCommittedUi()
     {
         var phase = World.WorkshopPhase;
-        if (phase is not (WorkshopSimulationPhase.Building or WorkshopSimulationPhase.Running or WorkshopSimulationPhase.Paused or
-            WorkshopSimulationPhase.Completed or WorkshopSimulationPhase.Faulted)) return;
+        if (!IsCommittedPhase(phase)) return;
         _displayedWorkshopPhase = phase;
         _inRun = IsRuntimePhase(phase);
         if (phase == WorkshopSimulationPhase.Building)
@@ -925,8 +885,8 @@ public partial class Workshop : Node3D
         _friction.Disabled = true;
         _status.Text = "Choose a part. Arrows move; rings rotate.";
     }
-    public override void _PhysicsProcess(double delta) => RefreshPhysicsObservation();
 
+    /// <summary>Shows what the machine's worker reported since the last drawn frame.</summary>
     private void RefreshPhysicsObservation()
     {
         ShowMachineControls();
@@ -953,9 +913,13 @@ public partial class Workshop : Node3D
         }
         // A physical read may supersede the original Run ACK before its await resumes.
         // Reconcile on the committed transition, preserving later visible action rejections.
-        if (!_gpuPending && (World.WorkshopPhase != _displayedWorkshopPhase || transportChanged))
+        var phase = World.WorkshopPhase;
+        var settled = IsCommittedPhase(phase) && (phase != _displayedWorkshopPhase || _inRun != IsRuntimePhase(phase));
+        // A phase on the way, such as Starting, is shown once and not in every frame until it ends.
+        if (!_gpuPending && (settled || phase != _listedPhase || transportChanged))
         {
-            ReconcileCommittedUi(); RefreshPalette(); RefreshLayers(); RefreshLayerAppearance();
+            if (settled || transportChanged) ReconcileCommittedUi();
+            RefreshPalette(); RefreshLayers(); RefreshLayerAppearance();
         }
         KeepRefusalReadable();
         if (_runWishes.IsEmpty) _refusal = null;

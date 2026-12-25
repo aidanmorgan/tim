@@ -177,7 +177,7 @@ public sealed partial class PalettePlacementTests
 
         void DrawFrames()
         {
-            for (var frame = 0; frame < 3; frame++) { Frame(scene); scene._PhysicsProcess(0); }
+            for (var frame = 0; frame < 3; frame++) Frame(scene);
         }
     });
 
@@ -262,7 +262,7 @@ public sealed partial class PalettePlacementTests
         var row = MiddleButton(Named(scene, "PartsScroll"));
         var at = Middle(row);
         Touch(at, true);
-        ActionButton(scene, "↶ Reset").EmitSignal(Button.SignalName.Pressed);
+        ChooseLesson(scene, new("first_principles"));
         Frame(scene);
         Assert.False(GodotObject.IsInstanceValid(row), "precondition: the list was built anew");
         Touch(at, false);

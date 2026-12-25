@@ -625,7 +625,6 @@ public sealed class WorkshopIntegrationStartupTests(NativeSceneFixture godot)
         {
             await scene.Startup;
             scene.SetProcess(false);
-            scene.SetPhysicsProcess(false);
             scene.World.SetProcess(false);
             var id = new PartId("wound_spring");
             var stock = DeclaredPhysics.Of(id);
@@ -1072,7 +1071,7 @@ public sealed class WorkshopIntegrationStartupTests(NativeSceneFixture godot)
         try
         {
             Assert.False(scene.Startup.IsCompleted);
-            scene._Process(0); scene._PhysicsProcess(0);
+            scene._Process(0);
             Assert.Empty(scene.World.Registry.Definitions);
             if (remove) { godot.Tree.Root.RemoveChild(scene); pending.SetResult(); }
             else pending.SetException(new InvalidOperationException("external module import failed"));
@@ -1098,7 +1097,7 @@ public sealed class WorkshopIntegrationStartupTests(NativeSceneFixture godot)
         try
         {
             Assert.False(scene.Startup.IsCompleted);
-            scene._Process(0); scene._PhysicsProcess(0);
+            scene._Process(0);
             discovery.SetResult();
             await scene.Startup;
             Assert.Null(scene.Observation!.Terminal);

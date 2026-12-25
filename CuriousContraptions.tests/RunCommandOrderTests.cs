@@ -519,7 +519,7 @@ public sealed class RunCommandOrderTests(NativeSceneFixture godot)
         {
             await scene.Startup;
             // Each test draws its own frames, so none comes between a press and what the test reads after it.
-            scene.SetProcess(false); scene.SetPhysicsProcess(false); scene.World.SetProcess(false);
+            scene.SetProcess(false); scene.World.SetProcess(false);
             await scene.World.ReplaceConstruction(new(new(2), WorkshopCadenceSettings.Default(),
                 new([Part("impact_lever", Lever, 0, 6), Part("impact_lever", OtherLever, 0, 3), Part("motor", Motor, 5, 4)])));
             foreach (var tie in new[] { TieB, TieA })
@@ -621,7 +621,7 @@ public sealed class RunCommandOrderTests(NativeSceneFixture godot)
         }
 
         public void Tick() => transport.Advance(1).GetAwaiter().GetResult();
-        public void Frame() { scene.World._Process(0); scene._Process(0); scene._PhysicsProcess(0); }
+        public void Frame() { scene.World._Process(0); scene._Process(0); }
 
         /// <summary>Waits, drawing frames unless told not to, until the page shows what the answers on their way bring.</summary>
         public async Task Until(Func<bool> shown, bool drawn = true)
