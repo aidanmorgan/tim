@@ -702,10 +702,9 @@ public sealed class WorkshopDeclaredPresentation : IWorkshopDeclaredPresentation
         var anchor = new PhysicalTime(checked(schedule.World.AnchorTick.Value * _substeps));
         var committed = new PhysicalTime(checked(_latest.Read.Tick.Value * _substeps));
         if (anchor > committed) throw new ArgumentException("Projection exceeds admitted committed time.");
-        var world = schedule.World.Playback == WorldPlayback.Running
-            ? anchor.AddElapsed(PhysicalTime.FromNanoseconds(schedule.World.AnchorMaster.Value), master)
-            : anchor;
-        return Advance(world > committed ? committed : world);
+        var shown = schedule.World.ShownTime(schedule.Settings, _latest.Read.Tick, _latest.Lost, master);
+        // A run that has just lost time is due a little less than it has already shown: that stays.
+        return Advance(shown < _time ? _time : shown);
     }
 
     public IReadOnlyList<DeclaredPresentationSample> Advance(PhysicalTime worldTime)

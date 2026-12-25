@@ -952,48 +952,6 @@ public sealed class WorkshopObservationTests
     }
 
     [Fact]
-    public async Task DemonstrablyFuturePhysicalCaptureRefusesBeforeAuthorityOrPresentation()
-    {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
-        var client = transport.Client;
-        await client.Execute(WorkshopCommandKind.Run);
-        var seed = Committed(client);
-        await transport.AdvanceWithoutDelivery();
-        var current = transport.LatestWorkerRead;
-        var stamp = current.Read.Capture!.Value;
-        var future = current with { Read = current.Read with { Capture = stamp with { Time = new(stamp.Time.Value + 1_000_000_000) } } };
-        Assert.Throws<ArgumentException>(() => transport.DeliverRead(future));
-        Assert.Equal(seed, Committed(client));
-        transport.DeliverRead(current);
-        Assert.Equal(current, Committed(client));
-    }
-
-    [Fact]
-    public async Task FutureAcknowledgementCannotWitnessProgressBeforeItsReceipt()
-    {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
-        var client = transport.Client;
-        await client.Execute(WorkshopCommandKind.Run);
-        var seed = Committed(client);
-        var receipt = ReceiptAfter(client);
-        await transport.AdvanceWithoutDelivery();
-        transport.TransformNextAcknowledgement = worker => Encode(worker with { Read = FutureCapture(worker.Read) });
-        await Assert.ThrowsAsync<ArgumentException>(() => client.Execute(WorkshopCommandKind.ObserveMemory));
-        Assert.Equal(seed.Read.Tick, Committed(client).Read.Tick);
-        Assert.Equal(receipt, ReceiptAfter(client));
-        var genuine = await client.Execute(WorkshopCommandKind.ObserveMemory);
-        Assert.True(genuine.Applicable);
-        Assert.Equal(new WorkshopCommandResult(WorkshopCommandOutcome.Rejected, WorkshopRejection.WrongPhase), genuine.Response.Result);
-        Assert.Equal(seed.Read.Tick.Value + 1, genuine.Response.Read.Tick.Value);
-    }
-
-    private static WorkshopRead FutureCapture(WorkshopRead read)
-    {
-        var stamp = read.Capture!.Value;
-        return read with { Capture = stamp with { Time = new(stamp.Time.Value + 1_000_000_000) } };
-    }
-
-    [Fact]
     public async Task OrdinaryReadsCannotOpenOrCompleteInstalledPlayback()
     {
         using var transport = new WorkshopActivationAnimationTests.NativeClient();
@@ -3484,7 +3442,7 @@ public sealed class WorkshopObservationTests
     }
 
     [Fact]
-    public async Task RepeatedRunningEndpointCommitsItsNewClockEpochAndWaitsForNewHistory()
+    public async Task RepeatedRunningEndpointCommitsItsNewClockEpochAndKeepsThePicture()
     {
         using var transport = new WorkshopActivationAnimationTests.NativeClient();
         var client = transport.Client;
@@ -3506,7 +3464,9 @@ public sealed class WorkshopObservationTests
         Assert.True(recalibrated.Evidence.ClockEpoch > sameEpoch.ClockEpoch);
         Assert.Equal(sameEpoch.Latest!.Value.Capture, recalibrated.Evidence.Latest!.Value.Capture);
         Assert.NotEqual(sameEpoch.Latest.Value.Mapped, recalibrated.Evidence.Latest.Value.Mapped);
-        Assert.Null(recalibrated.Evidence.After);
+        // The poses need no clock: the newest one is drawn, and only its wall time is unknown.
+        Assert.Equal(repeated.Response.Read.Tick, recalibrated.Evidence.After!.Value.Tick);
+        Assert.Equal(repeated.Response.Read.Tick.Value * transport.Schedule.Settings.PhysicalStepsPerCommit, recalibrated.SimulationTime.Time.Ordinal);
         Assert.Null(recalibrated.DisplayWall);
         await transport.Advance(1);
         var next = SampleHistory(transport).Evidence;
@@ -3838,8 +3798,7 @@ public sealed class WorkshopObservationTests
                 endpoint.Read with { Presentation = PoweredAdmissionActuator(present, motor.Id) },
                 endpoint.Read with { Presentation = OmitAdmissionActuator(present, motor.Id) },
                 endpoint.Read with { Presentation = GuideOwnershipDefect(present, false) },
-                endpoint.Read with { Presentation = GuideOwnershipDefect(present, true) },
-                FutureCapture(endpoint.Read)
+                endpoint.Read with { Presentation = GuideOwnershipDefect(present, true) }
             };
             foreach (var changed in mismatches)
                 Assert.Throws<ArgumentException>(() => transport.DeliverPrepare(endpoint with { Read = changed }, transition));

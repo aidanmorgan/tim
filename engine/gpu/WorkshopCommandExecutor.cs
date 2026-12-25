@@ -97,7 +97,8 @@ public sealed class WorkshopCommandExecutor(IWorkshopGpuDevice device, IWorkshop
     {
         Session = host.Session, Cadence = host.Schedule?.Revision ?? default,
         MasterGeneration = host.Schedule is null ? default : host.Generation,
-        Projection = host.Schedule?.World.Epoch ?? default, SourcePulse = new(response.Read.Tick.Value)
+        Projection = host.Schedule?.World.Epoch ?? default, SourcePulse = new(response.Read.Tick.Value),
+        Lost = host.Lost
     };
 }
 

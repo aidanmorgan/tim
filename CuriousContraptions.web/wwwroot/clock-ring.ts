@@ -76,7 +76,7 @@ const isWord = (value: number) => Number.isInteger(value) && value >= 0 && value
 export function encodeDerivationExchange(exchange: ClockExchange) {
     const { before, master, after, epoch } = exchange;
     signedNanoseconds(before); signedNanoseconds(master); signedNanoseconds(after);
-    if (before < 0n || master < 0n || after < before || !isWord(epoch))
+    if (before < 0n || after < before || !isWord(epoch))
         throw new RangeError('Invalid clock derivation exchange.');
     const bytes = new Uint8Array(32), view = new DataView(bytes.buffer);
     view.setBigInt64(0, before, true); view.setBigInt64(8, master, true); view.setBigInt64(16, after, true);
@@ -126,10 +126,10 @@ export function writeDerivation(clock: ClockRing, correction: bigint, uncertaint
     return rederive ? epoch + 1 : epoch;
 }
 
-/** Simulation: one liveness beat from its own event loop, between tick turns. */
+/** Simulation: a sign that it works, before every tick and at every check of the clock. */
 export function beat(clock: ClockRing) { Atomics.add(clock.words, Heartbeat, 1); }
 
-/** Browser: the Simulation's liveness count; it stops advancing only if the Simulation's event loop stops running. */
+/** Browser: the number of those signs. While it stands still, one step of work is taking long; that never ends a session. */
 export function heartbeat(clock: ClockRing) { return Atomics.load(clock.words, Heartbeat); }
 
 /** A reply and the requester's native milliseconds at which it saw the answer; what the requester does before it takes the reply up is no
@@ -208,9 +208,8 @@ export function probeOwnsPeer(probe: Uint8Array, peer: Uint8Array) {
 
 /** Master: WorkshopClockWire.EncodeReply. The probe is copied unchanged, then the two master stamps, their epoch and uncertainty. */
 export function encodeReply(probe: Uint8Array, peer: Uint8Array, received: bigint, sent: bigint, epoch: number, uncertainty: number) {
-    const origin = new DataView(peer.buffer, peer.byteOffset, peer.byteLength).getBigInt64(32, true);
-    if (typeof received !== 'bigint' || typeof sent !== 'bigint' || received > MaximumStamp || sent > MaximumStamp ||
-        !probeOwnsPeer(probe, peer) || received < origin || sent < received || !isWord(epoch) || !isWord(uncertainty))
+    if (typeof received !== 'bigint' || typeof sent !== 'bigint' || received < MinimumStamp || sent > MaximumStamp ||
+        !probeOwnsPeer(probe, peer) || sent < received || !isWord(epoch) || !isWord(uncertainty))
         return null;
     const reply = new Uint8Array(ReplyBytes);
     reply.set(probe, 0);
@@ -234,11 +233,8 @@ export function serveRequests(clock: ClockRing, peers: Readonly<Partial<Record<W
         const state = stateIndex(role), base = slotBase(role);
         if (Atomics.load(clock.words, state) !== ClockSlotState.Requested) continue;
         const { epoch, correction, uncertainty } = readDerivation(clock);
-        const masterNow = () => {
-            const value = signedNanoseconds(signedNanoseconds(derivedNow()) + correction);
-            if (value < 0n) throw new Error('Clock master reading precedes the Simulation origin.');
-            return value;
-        };
+        // Before the derivation is found, or after a clock was set, the reading may lie before the session's first moment. The asker judges it.
+        const masterNow = () => signedNanoseconds(signedNanoseconds(derivedNow()) + correction);
         if (role === WorkshopRuntimeRole.Simulation) {
             clock.view.setBigInt64(base + ReplyOffset, masterNow(), true);
             clock.view.setBigUint64(base + ReplyOffset + 8, BigInt(epoch), true);
@@ -261,29 +257,29 @@ export function awaitRequest(clock: ClockRing, seen: number, now: () => number) 
     if (!watch(clock, Doorbell, seen, now, RequestWatchMilliseconds)) Atomics.wait(clock.words, Doorbell, seen);
 }
 
-// Slow or missing answers in a row before a turn of the event loop. A master that has slept answers its first request late, so an
-// exchange that follows a turn is often slow and those that follow at once are not.
-const ExchangesBetweenTurns = 4;
+// Questions of a start before a turn of the event loop. A master that has slept answers its first request late, so an exchange that follows
+// a turn is often slow and those that follow at once are not. No more than the exchanges a start takes, so one whose answers do not
+// agree gives a turn before it is through the next ones. With slow or missing answers it is about an eighth of a second.
+const ExchangesBetweenTurns = 64;
 /**
  * Simulation startup: runs derivation exchanges until `host.qualified()` (WorkshopClockDerivation.Qualify through the
  * host). Every missed attempt costs a full timeout of real waiting: an exchange that timed out leaves its request in the
  * slot, and the next attempt waits for the master to serve that stale request (or times out again) instead of counting
- * a miss at once. A master that answers late or slowly has no limit. After every few such answers in a row
- * `host.turn()` gives the event loop a turn, so a master that failed is heard and `host.retired()` ends the loop.
- * `host.qualify` returns whether the exchange was evidence.
+ * a miss at once. A master whose answers are late, slow or do not agree has no limit. After every ExchangesBetweenTurns questions
+ * `host.turn()` gives the event loop a turn, whatever the answers were, so a long start can say so, a master that failed is heard and
+ * `host.retired()` ends the loop.
  */
-export async function qualifyDerivation(clock: ClockRing, now: () => number, timeoutMilliseconds: number, host: { qualified(): boolean; qualify(exchange: ClockExchange): boolean; missed(): void; turn(): Promise<void>; retired(): boolean }) {
+export async function qualifyDerivation(clock: ClockRing, now: () => number, timeoutMilliseconds: number, host: { qualified(): boolean; qualify(exchange: ClockExchange): void; missed(): void; turn(): Promise<void>; retired(): boolean }) {
     const state = stateIndex(WorkshopRuntimeRole.Simulation);
-    let slow = 0;
+    let asked = 0;
     while (!host.retired() && !host.qualified()) {
         let exchange: ClockExchange | null = null;
         if (Atomics.load(clock.words, state) === ClockSlotState.Requested) {
             // Served late: the next exchange consumes that answer unread and posts its own.
             if (Atomics.wait(clock.words, state, ClockSlotState.Requested, timeoutMilliseconds) !== 'timed-out') continue;
         } else exchange = deriveExchange(clock, now, timeoutMilliseconds);
-        if (exchange === null) host.missed();
-        slow = exchange !== null && host.qualify(exchange) ? 0 : slow + 1;
-        if (slow === ExchangesBetweenTurns) { slow = 0; await host.turn(); }
+        if (exchange === null) host.missed(); else host.qualify(exchange);
+        if (++asked === ExchangesBetweenTurns) { asked = 0; await host.turn(); }
     }
 }
 

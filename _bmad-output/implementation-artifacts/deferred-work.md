@@ -1028,6 +1028,15 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **destination:** the next clock slice. Owner: startup lane.
 - **status:** open.
 
+### A Bumper put down slightly overlapping the ball stops the Run (lesson-goal-hotfix, 24 December 2026)
+
+- **source_spec:** `_bmad-output/implementation-artifacts/spec-lesson-goal-hotfix.md` (section 7).
+- **summary:** the bench accepts a Bumper that slightly overlaps a ball. On Run the simulation stops and the player reads "The GPU simulation stopped: InvalidRead. Reset to retry.". Natively the refusal is "Contact speed exceeds its admitted domain." from `ContactSpeed.Validate` (`ContactWorkDeclarationValues.cs`).
+- **evidence:** "A little sidekick", ball at (-3, 4): Bumper at (-3.4, 3.1) in Chrome, stopped at 0.25 s; the same place and (-3.3, 3.1), and x -3.5 to -3.3 at y 3.2, natively. It also happens with the ball at y 3 and 3.4, so it does not come from the lesson's new layout.
+- **cause:** the reported speed was not too high but negative. A ball that touches two solids of one part at once was reported at the contact with the most load, also where the ball was leaving that solid, instead of the one it arrived at. No energy came in.
+- **destination:** none left.
+- **status:** done (contact-hit-report, 25 December 2026): a hit names the most loaded contact among those that arrived at the admission speed or faster (`ContactWorkHitReportTests`). Bumpers put down over the ball at x -3.5 to -3.0 and y 3.05 to 3.45 either run or are refused in words before the Run.
+
 ### A second window opened while a takeover is under way (live-load-repair blind review, Low, 24 December 2026)
 
 - **source_spec:** `_bmad-output/implementation-artifacts/spec-live-load-repair.md` (L10).
@@ -1061,12 +1070,47 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **destination:** a later slice for editing comfort; the coordinator chooses it.
 - **status:** open.
 
+### ENGINE-ONE-TICK: one master tick, one snapshot per tick, and a page that paces itself (play faults, 24 December 2026)
+
+- **source_spec:** `_bmad-output/implementation-artifacts/spec-play-faults-1.md` (Fault 1d, open limit).
+- **aim:** the owner asks for no separate clocks but one master tick clock, better buffering, and performance on highly complicated machines. The tick number is the only time that workers share, so no picture depends on a clock agreed between workers.
+- **evidence:** the workers share lock-free rings, but also wall time, and that is the coupling that still causes timing faults. Bodies are drawn from the page's pose history, belts and declared parts from the worker's own pulse. After a pause a belt was up to 53 ms and a declared part up to 37 ms behind the bodies (numbers in the contract). A belt whose ends move then stands off its wheels for up to two frames.
+- **the design text comes first:** `docs/design/worker-transport-and-lifecycle.md` sections 1, 5, 6 and 7, `architecture-and-isolation.md` and `animation-and-rendering.md`. The coordinator's design (24 December 2026):
+  1. **Master tick.** Only Simulation decides when a tick happens, paced by its own local monotonic clock. A tick number and the run epoch are the only time that crosses a worker: no nanosecond stamps, mappings, probes or renewals between workers.
+  2. **One snapshot per tick in the ring.** The pose ring's slot grows to everything that a frame needs of a tick: poses and velocities, connection state, declared channels' values, run clock, completion and lost time, and the range of the event ring up to that tick. One sequence-locked slot, written once, read whole. The ring keeps N slots, not two: with two the writer must wait or the reader tears. Its depth follows from the delay, the tick rate and the catch-up burst, as section 6 derives it.
+  3. **The page paces itself.** It keeps a playhead in ticks, advanced by its own frame time and held a small delay behind the newest tick. A rate change of a few per cent, not a jump, corrects it towards that distance. It interpolates between two slots and holds the last one if none is newer; after a long gap it jumps once. The delay adapts to the measured irregularity of arriving ticks, within limits, so that a phone gets a longer one and a fast computer a short one.
+  4. **Everything of a frame comes from that one read:** bodies, belts, ropes, lamps, gauges, clock.
+  5. **Deletions, forward only:** `clock-master.ts`, `clock-ring.ts`, the derivation and mapping classes, their codecs and schema records, the start's clock qualification, the renewals and their tests. This also removes the start condition that shuts phones out. To be verified first: that only the page, the Animation worker and Simulation's schedule use them, that commands already use ticks, and that there is no sound yet. If a user is left, the start must not wait for it. Future sound takes ticks and the page's playhead.
+  6. **Animation worker.** If only event pulses and easing remain after 4, the page evaluates them from tick numbers, and the worker goes with its .NET runtime. If the page's frame time on a slow device forbids that, the worker stays and reads the same slot. Decided by measuring.
+  7. **Large machines.** Measured before and after, on the 34-part machine and on one of about 150 parts, in Chrome, at normal speed and with the processor slowed six times: tick time, page frame time, bytes copied per tick, start time, memory. The slot is written straight from the solver's columns, without composing and a second copy, if the threads build allows it today. Sleeping bodies are marked unchanged, so that the page skips them. No allocation per frame. The largest remaining cost is named for the performance stories.
+- **first numbers of a large machine** (142 standing parts, native Release, optimised, loaded Mac, 24 December 2026): 4 to 6 ms a tick once the parts stand. Finding contacts takes 45 % of a tick, building the solver's rows 14 %, checking the finished tick 10 %, dropping contacts at inner edges 7.5 %, publishing 6 %, finding pairs 5 %. Two leads:
+  1. Boxes against hollow shapes take 31 %, although nothing moves. Their contacts could be kept while neither body moves.
+  2. Checking the finished tick takes 10 %.
+- **the same machine in Chrome** (release bundle, loaded Mac, 25 December 2026): 55 % of real time, a frame each 22 ms, the longest gap between two frames 130 ms.
+- **also to be accepted by it:**
+  1. A device whose workers answer each other only after 2 ms or more starts and plays; until now it never started.
+  2. A page slowed 6 and 20 times shows the ball moving in the frames that it draws, measured by the ball's height against the run clock. The play-faults slice repaired this for the present history of poses; the new ring must keep it, and remove the gap of about a second without a frame just after the start at 20 times.
+- **tests:** irregular, late and burst arrivals; any clock offset or drift between the workers, which must make no difference at all; 10 to 100 % speed; screens of 30, 60 and 120 Hz.
+- **owner and order:** the play-faults lane, its next slice, not before this slice's three open commits (pause rule, declared parts, box and ring) are in. The lane then first gives the coordinator its plan and what it would do differently.
+- **status:** open.
+
+### HIDDEN-TAB-PAUSE: a tab that is hidden pauses its run (play faults, 24 December 2026)
+
+- **source_spec:** `_bmad-output/implementation-artifacts/spec-play-faults-1.md` (Fault 1g).
+- **summary:** `docs/design/worker-transport-and-lifecycle.md` section 5 says that hidden tabs pause by themselves. This is not built: a hidden run goes on, and a player who comes back finds it further on or over.
+- **what it needs:**
+  1. A new call from the page to C#, because the page's `visibilitychange` does not reach the Workshop today.
+  2. A rule for a Run that is still starting when the tab is hidden: it has no phase that Pause accepts.
+  3. A visible Resume in the bottom bar, with words, so that a player on a phone sees why the machine stands still and how it goes on.
+- **destination:** its own slice, after the phone layout has landed.
+- **status:** open.
+
 ### Part animation, hint and goal channels keep only their newest sample (drag clock hotfix, 24 December 2026)
 
 - **source_spec:** `_bmad-output/implementation-artifacts/spec-drag-clock-hotfix.md` (known limits).
 - **summary:** a sample that is ahead of the drawn frame can be replaced before its time is shown, as happened to the belt. That is safe while animation does not run faster than presentation, and no control in `ui/` changes these rates.
 - **destination:** the slice that adds a control for either rate; it gives these channels the belt's queue.
-- **status:** open.
+- **status:** closed by play faults (Fault 1f, 24 December 2026). It was not safe at equal rates either: with the frames on the worker's pulses, or the page's clock behind, every sample was replaced before it was shown. Each channel now keeps its samples in order.
 
 ### A jet's two allocations can each allow a rounding step (ENGINE-SIGNAL-NODES blind review, 24 December 2026)
 
@@ -1074,4 +1118,46 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **summary:** a supply-fed jet passes the shared allocator twice: once for its share of the source, once to share its own limit between the samples it reaches. Each pass may allow one rounding step over its budget, so a jet with many samples could add enough of them for the committed read's budget check to stop the Run.
 - **evidence:** no shipped part reaches it, because none has more than four airflow samples. The blind reviewer's probe of both passes with four samples is `AJetPastBothItsLimitsPassesTheRead`, in the review checkout only.
 - **destination:** the first slice that adds a part with more than four airflow samples; it checks a jet on a fully loaded source.
+- **status:** open.
+
+### Asking the observation port for the committed state ends the page's .NET runtime (play faults, 25 December 2026)
+
+- **source_spec:** `_bmad-output/implementation-artifacts/spec-play-faults-1.md` (Fault 1g).
+- **summary:** `freeze` in `CuriousContraptions.web/wwwroot/workshop-observation.ts` freezes the answer of each query with all that it holds, and with it the objects through which the page and .NET know each other. The runtime later cannot write its handle (`cs_owned_js_handle`) into one of them and exits, and the game stands still.
+- **evidence:** seen once in Chrome on a release bundle, in a test script that called `query`; the same recipes without the call run clean. No player's action calls the port, only browser suites and scripts do.
+- **what it needs:** freeze only the plain data of an answer, or copy it out first; and a test that a queried page still plays after a garbage collection.
+- **destination:** the browser phase after the catalogue at the latest, because its suites use the port.
+- **status:** open.
+
+### A cannon does not say why a ball never fires (play faults, 25 December 2026)
+
+- **source_spec:** `_bmad-output/implementation-artifacts/spec-play-faults-1.md` (Fault 1g).
+- **summary:** the Bowling ball, the Baseball and the Tennis ball at its default size are narrower than the barrel admits (0.60 to 0.84 m). They can be put into the barrel, the clock strikes, and nothing happens. The game does not say that the load does not fit.
+- **evidence:** Chrome, 25 December 2026: each of the three stays in the barrel for a whole Run without a word; a Soccer ball fires.
+- **what it needs:** the words before or at the shot, from the admitted widths that the part declares, for every part with a barrel and not for one.
+- **destination:** the playability lane.
+- **status:** open.
+
+### The status line cuts off the reason of a refused load (play faults, 25 December 2026)
+
+- **source_spec:** `_bmad-output/implementation-artifacts/spec-play-faults-1.md` (Fault 1g).
+- **summary:** a saved machine that is refused says why in one long line, and the status line shows only its beginning, so the player does not read the reason.
+- **evidence:** Chrome, 25 December 2026, a machine saved by another build. Nothing else suffers: six Runs and an own Save and Load after it were clean.
+- **destination:** the playability lane.
+- **status:** open.
+
+### A flat disc pressed into a narrower ring reads far too deep (blind review of `82ef1e1c`, 25 December 2026)
+
+- **source_spec:** `_bmad-output/implementation-artifacts/spec-play-faults-1.md` (Fault 1g).
+- **summary:** a flat cylinder pressed more than about 10 mm into a thin ring that is narrower than itself reads far too deep, and sideways: 12 mm into the Linear pusher's ring reads 115 mm.
+- **evidence:** `HollowContactQuery.CollideCylinderHollow`, the side test on the cylinder's axis. The reviewer's probe found it; no play is known to press two parts that deep into each other. The code is older than this lane's changes.
+- **destination:** commit 10 of lane `play-faults` (box and cylinder against hollow solids), directly after the slow-run change.
+- **status:** open.
+
+### A long bend that leans slightly on a wide flat face reads up to 9 mm too high (blind review of `82ef1e1c`, 25 December 2026)
+
+- **source_spec:** `_bmad-output/implementation-artifacts/spec-play-faults-1.md` (Fault 1g).
+- **summary:** a bend with a sweep of 120 degrees or more that leans 1 to 2 degrees on a wide flat face has its nearest contact up to 9 mm too high.
+- **evidence:** the reviewer's contact probe; no shipped part is known to reach it. The code is older than this lane's changes.
+- **destination:** commit 10 of lane `play-faults` (box and cylinder against hollow solids), directly after the slow-run change.
 - **status:** open.

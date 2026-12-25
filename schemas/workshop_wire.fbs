@@ -106,7 +106,7 @@ enum ActivationOccurrenceKind : uint32 { Contact = 1, TimerElapsed = 2, Orientat
 enum ActivationPhase : uint32 { Clear = 0, Latched = 1 }
 enum ActivationTimerPhase : uint32 { Ready = 0, Counting = 1, Finished = 2 }
 enum AnimationCadence : uint32 { Hz30 = 1, Hz60 = 2, Hz90 = 3, Hz120 = 4 }
-enum AnimationDeferralCause : uint32 { Preparation = 1, Recalibrating = 2 }
+enum AnimationDeferralCause : uint32 { Preparation = 1 }
 enum AnimationOutputKind : uint32 { Acknowledgement = 1, Sample = 2, Rejected = 3, Geometry = 4 }
 enum AnimationProperty : int32 { LocalRotationAngle = 1, LocalTranslation = 2, Opacity = 3, UniformScale = 4, ColourBlend = 5, ColourRed = 6, ColourGreen = 7, ColourBlue = 8 }
 enum CaptureLatchPhase : uint32 { Clear = 0, Latched = 1 }
@@ -499,6 +499,8 @@ table WorkshopResponse {
     physical_commit: PhysicalCommitRevisionRecord (required);
     // Residence levels ordered by sensor and then body (ENGINE-SENSOR-VOLUMES D8).
     residences: [ResidenceLevelRead];
+    // Nanoseconds of master time this installation's run has given up so far: its physics needed longer than there was.
+    lost_time: int64;
 }
 
 table WorkshopCommand {
@@ -549,7 +551,6 @@ table DerivationObservation {
     checks:uint64; slews:uint64; rederivations:uint64; inconclusive:uint64; unanswered:uint64; check_retries:uint64;
 }
 table DeferralObservation { cause:uint32; count:uint64; }
-table DebtObservation { tick:uint64; }
 table TickFailureObservation { outcome:uint32; reason:uint32; fault:uint32; }
 table TraceSampleObservation { record:[uint8] (required); }
 table CaptureObservation {
@@ -557,12 +558,12 @@ table CaptureObservation {
     end:uint32; status:uint32; expected_count:int32; count:int32; chunk:int32; chunks:int32; first:int32;
     scene:uint64 = null; session:[uint8] (required); samples:[TraceSampleObservation] (required); milliseconds:[double] (required);
 }
-enum ObservationPayload: uint8 { None, Fault, Recalibration, RejectedClock, LateRenewal, WideOffset, Derivation, Deferral, Debt, TickFailure, Capture }
+enum ObservationPayload: uint8 { None, Fault, Recalibration, RejectedClock, LateRenewal, WideOffset, Derivation, Deferral, TickFailure, Capture }
 table DiagnosticObservation {
     kind:ObservationPayload;
     fault:FaultObservation; recalibration:RecalibrationObservation; rejected_clock:RejectedClockObservation;
     late_renewal:LateRenewalObservation; wide_offset:WideOffsetObservation; derivation:DerivationObservation;
-    deferral:DeferralObservation; debt:DebtObservation; tick_failure:TickFailureObservation; capture:CaptureObservation;
+    deferral:DeferralObservation; tick_failure:TickFailureObservation; capture:CaptureObservation;
 }
 table WorkshopObservationBatch {
     session:[uint8] (required); role:uint32; records:[DiagnosticObservation] (required); incomplete:string;

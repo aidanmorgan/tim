@@ -70,6 +70,7 @@ internal sealed class WorkshopIntegrationHarness : IAsyncDisposable
         public RuntimeSessionId Session => new(101, 206);
         public WorkshopSchedule? Schedule => Coordinator.Installed;
         public ClockGeneration Generation => _harness.Time.Generation;
+        public LostTime Lost => Coordinator.Lost;
         public bool InstallationPending => Coordinator.Pending;
         public bool ReadsIdle => _harness.ReadsIdle;
         public IWorkshopCaptureClock Clock => _harness.Time;
@@ -211,6 +212,7 @@ internal sealed class WorkshopIntegrationHarness : IAsyncDisposable
     public WorkshopConstruction Construction => _authored[Simulation.Scene.Identity];
     private readonly Dictionary<CompiledSceneId, WorkshopConstruction> _authored = new();
     public WorkshopSchedule Schedule => _host.Schedule ?? throw new InvalidOperationException("No schedule installed.");
+    internal IWorkshopScheduleInstallation Installation => _host.Coordinator;
     internal WorkshopResponse? InstalledEndpoint => _host.InstalledEndpoint;
     public bool ReadsIdle { get; set; } = true;
     public bool FailNextStep { set => _host.FailNextStep = value; }
@@ -522,10 +524,14 @@ internal sealed class WorkshopIntegrationHarness : IAsyncDisposable
         return _host.InstalledEndpoint!.Value;
     }
 
+    /// <summary>A tick is committed at the clock's present time, which the test moves itself: the worker is as late as the test makes it.
+    /// Otherwise each tick moves the clock to its own deadline.</summary>
+    public bool ClockHeld { get; set; }
+
     public async Task<WorkshopCommandResult> AdvanceOne()
     {
         var schedule = _host.Schedule!.Value;
-        Time.Tick(schedule, Simulation.Committed.Tick);
+        if (!ClockHeld) Time.Tick(schedule, Simulation.Committed.Tick);
         if (schedule.World.Playback != WorldPlayback.Running)
             return await Simulation.Advance();
         var owner = _host.RunTick.Owner;

@@ -29,8 +29,8 @@ public sealed class SuiteProcessTests
         var result = RunFixture("pass");
         Assert.Equal(FileOutcome.Pass, result.Outcome);
         Assert.Equal((0, 2, 2, 0), (result.ExitCode, result.Tap!.Tests, result.Tap.Pass, result.Tap.Fail));
-        Assert.Equal((1, 1, 1, 1, 1, 1, 1), (result.Tap.DebtFaults, result.Tap.Recalibrated, result.Tap.Rejected, result.Tap.RenewedLate,
-            result.Tap.WideOffset, result.Tap.Unresponsive, result.Tap.LateRenewalsReported));
+        Assert.Equal((1, 1, 1, 1, 1), (result.Tap.Recalibrated, result.Tap.Rejected, result.Tap.RenewedLate,
+            result.Tap.WideOffset, result.Tap.LateRenewalsReported));
     }
 
     [Fact]

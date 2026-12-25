@@ -208,7 +208,6 @@ export async function replayManagedPauseEgress(input: {
     });
     try {
         const { api, id } = client;
-        api.qualified(id);
         const settled = api.send(id, sent, sequence, () => {
             assert.equal(delivered.length, 3, 'Browser arrives after its Read, Prepare and Commit callbacks.');
             const ordered = decodeResponse(api.eventBytes(id));

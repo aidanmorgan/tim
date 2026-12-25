@@ -24,7 +24,10 @@ public partial class Workshop : Node3D
     private CanvasLayer _canvas = null!;
     private VBoxContainer _palette = null!;
     private ScrollContainer _paletteScroll = null!;
-    private Label _title = null!, _task = null!, _status = null!, _detail = null!, _state = null!, _precisionText = null!, _depthText = null!, _time = null!, _hint = null!;
+    private Label _title = null!, _task = null!, _status = null!, _detail = null!, _state = null!, _precisionText = null!, _depthText = null!, _time = null!, _hint = null!, _slowRun = null!;
+    private readonly WorkshopSpeedWatch _speed = new();
+    /// <summary>The wall time of a display frame.</summary>
+    internal Func<MonotonicNanoseconds> FrameClock { get; set; } = () => new(checked((long)Time.GetTicksUsec() * 1000));
     private WorkshopButton _run = null!;
     private Button _cancelButton = null!, _removeButton = null!;
     private Control _optionsPanel = null!, _objectivePanel = null!;
@@ -319,11 +322,7 @@ public partial class Workshop : Node3D
         var left = Panel(new(24, 94), new(216, 0));
         _partDockContents = left;
         left.AddChild(Text("PARTS", 11, Muted));
-        _paletteScroll = new ScrollContainer
-        {
-            Name = "PartsScroll", CustomMinimumSize = new(180, 40),
-            HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled
-        };
+        _paletteScroll = new SwipeList { Name = "PartsScroll" };
         left.AddChild(_paletteScroll);
         _palette = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         _palette.AddThemeConstantOverride("separation", 7);
@@ -377,13 +376,19 @@ public partial class Workshop : Node3D
         _status.HorizontalAlignment = HorizontalAlignment.Center;
         _status.MouseFilter = Control.MouseFilterEnum.Ignore;
         _canvas.AddChild(_status);
+        _slowRun = Paragraph("Running slowly: this device needs more time for this machine.", 12, Muted, Vector2.Zero);
+        _slowRun.Name = "WorkshopSlowRun";
+        _slowRun.HorizontalAlignment = HorizontalAlignment.Center;
+        _slowRun.MouseFilter = Control.MouseFilterEnum.Ignore;
+        _slowRun.Visible = false;
+        _canvas.AddChild(_slowRun);
         _success = Text("SOLVED!", 26, Mint); _success.Name = WorkshopUiControlBoundary.NodeName(WorkshopUiControl.Solved);
         _canvas.AddChild(_success);
         // Secondary actions live in one scrollable menu, closed by default.
         var options = Panel(new(1020, 90), new(396, 680));
         _optionsPanel = options.GetParent<Control>();
         _optionsPanel.Name = "WorkshopMenu";
-        var optionsScroll = new ScrollContainer { CustomMinimumSize = new(360, 650) };
+        var optionsScroll = new SwipeList { Name = "MenuScroll", CustomMinimumSize = new(360, 650) };
         options.AddChild(optionsScroll);
         _optionsContents = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         _optionsContents.AddThemeConstantOverride("separation", 10);
@@ -429,7 +434,23 @@ public partial class Workshop : Node3D
         _objectivePanel.Position = new(layout.X - 290, 94);
         _mainActions.Position = new(layout.X / 2 - 60, layout.Y - 88);
         _status.Position = new(layout.X / 2 - 240, layout.Y - 32);
+        // On a small screen the whole interface shrinks; this line keeps the size of its letters there. A larger font draws them sharp,
+        // where a larger scale would only enlarge the picture of small ones.
+        var shrunk = Mathf.Max(1, DisplayServer.ScreenGetScale() / (factor * GetViewport().GetStretchTransform().Scale.X));
+        _slowRun.AddThemeFontSizeOverride("font_size", Mathf.RoundToInt(12 * shrunk));
         ResizePartsToolbox();
+        PlaceSlowRun();
+    }
+
+    /// <summary>The line stands centred above Run, no wider than the parts list leaves room for. Where that is too narrow for one line
+    /// it breaks into more and grows upwards.</summary>
+    private void PlaceSlowRun()
+    {
+        var layout = GetViewport().GetVisibleRect().Size / _canvas.Transform.Scale;
+        var list = _partDockContents.GetParent<PanelContainer>();
+        var half = layout.X / 2 - list.Position.X - list.Size.X - 16;
+        _slowRun.Size = new(2 * half, 0);
+        _slowRun.Position = new(layout.X / 2 - half, layout.Y - 96 - _slowRun.Size.Y);
     }
 
     private void ResizePartsToolbox()
@@ -821,8 +842,8 @@ public partial class Workshop : Node3D
         try { await ResetRunAsync(); }
         catch (Exception error) { HandlerFailed(nameof(ResetRun), error); }
     }
-    /// <summary>Asks for a Reset, and asks the worker to cancel the command before it when that is overdue. The worker cancels only what
-    /// it still prepares, such as a Run; a Cut or a changed control is finished instead. The Reset follows either way.</summary>
+    /// <summary>Asks for a Reset, and asks the worker to cancel the command before it when that is overdue. The worker cancels only an edit
+    /// or a Reset that it still prepares; any other command, a Run too, is finished. The Reset follows either way.</summary>
     private async Task ResetRunAsync()
     {
         if (!CanResetAuthority) return;
@@ -909,7 +930,6 @@ public partial class Workshop : Node3D
     private void RefreshPhysicsObservation()
     {
         ShowMachineControls();
-        _time.Text = $"{World.Ticks / (float)World.Construction.Settings.SimulationRate.Numerator:00.00} s";
         var transport = World.TransportState;
         var transportChanged = transport != _displayedTransportState;
         _displayedTransportState = transport;
@@ -921,16 +941,14 @@ public partial class Workshop : Node3D
         }
         if (transport == WorkshopTransportState.TimedOut)
         {
-            _state.Text = "OPERATION TIMED OUT";
-            _status.Text = World.HasPendingCommand
-                ? "Reset requests Cancel for the original pending operation. Timeout does not imply rollback."
-                : "The GPU candidate is still pending. Reset requests recovery; reload the page if it cannot complete.";
+            _state.Text = "STILL WAITING";
+            _status.Text = "The machine has not answered yet. It goes on when it does. Reset asks it to stop.";
             return;
         }
         if (transport == WorkshopTransportState.Backpressure)
         {
-            _state.Text = "WAITING FOR WORKER";
-            _status.Text = "Reliable response exceeded 50 ms; simulation stops if unresolved for 500 ms.";
+            _state.Text = "WAITING";
+            _status.Text = "Waiting for the machine to answer.";
             return;
         }
         // A physical read may supersede the original Run ACK before its await resumes.

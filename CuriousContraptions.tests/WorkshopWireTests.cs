@@ -177,13 +177,13 @@ public sealed class WorkshopWireTests
             Assert.ThrowsAny<ArgumentException>(() => WorkshopClockWire.DecodeProbe(corrupt, peer));
         }
         var reply = WorkshopClockWire.EncodeReply(bytes, peer, new(150_000_000), new(150_000_000), new(7), 315_800);
-        Assert.Throws<ArgumentException>(() => WorkshopClockWire.EncodeReply(bytes, peer, new(49_999_999), new(50_000_000), new(7), 0));
-        var preOrigin = (byte[])reply.Clone();
-        BinaryPrimitives.WriteInt64LittleEndian(preOrigin.AsSpan(80), 49_999_999);
-        Assert.Throws<ArgumentException>(() => WorkshopClockWire.DecodeReply(preOrigin, peer, new(100_000_000)));
+        Assert.Throws<ArgumentException>(() => WorkshopClockWire.EncodeReply(bytes, peer, new(150_000_001), new(150_000_000), new(7), 0));
+        var reversed = (byte[])reply.Clone();
+        BinaryPrimitives.WriteInt64LittleEndian(reversed.AsSpan(80), 150_000_001);
+        Assert.Throws<ArgumentException>(() => WorkshopClockWire.DecodeReply(reversed, peer, new(100_000_000)));
         var mapping = new WorkshopClockMapping(peer);
         Assert.Equal(probe, mapping.BeginProbe(new(100_000_000))!.Value);
-        Assert.Throws<ArgumentException>(() => WorkshopClockWire.DecodeReply(preOrigin, peer, new(100_000_000)));
+        Assert.Throws<ArgumentException>(() => WorkshopClockWire.DecodeReply(reversed, peer, new(100_000_000)));
         Assert.Equal(probe, mapping.Pending!.Value);
         Assert.Equal(0, mapping.ValidProbeCount);
         Assert.Equal(ClockProbeOutcome.Accepted,
@@ -278,15 +278,17 @@ public sealed class WorkshopWireTests
     }
 
     [Fact]
-    public void PhysicalDebtUsesUnclampedMasterElapsedAndStrictHundredMillisecondBoundary()
+    public void ARunLosesTimeOnlyBeyondAHundredMillisecondsOfLateness()
     {
-        var schedule = SharedSchedule();
-        Assert.False(schedule.ExceedsPhysicalDebt(new(0), new(150_000_000)));
-        Assert.True(schedule.ExceedsPhysicalDebt(new(0), new(150_000_001)));
-        Assert.Equal(new SimulationTick(3600), schedule.World.DueTick(schedule.Settings, new(31_050_000_000)));
-        Assert.True(schedule.ExceedsPhysicalDebt(new(3599), new(31_050_000_000)));
-        Assert.False((schedule with { World = schedule.World with { Playback = WorldPlayback.Paused } })
-            .ExceedsPhysicalDebt(new(0), new(31_050_000_000)));
+        // The run began at 50 ms.
+        var (world, settings) = (SharedSchedule().World, SharedSchedule().Settings);
+        Assert.Equal(default, world.LostAfter(settings, new(0), new(150_000_000), default));
+        var lost = world.LostAfter(settings, new(0), new(150_000_001), default);
+        Assert.True(lost.Nanoseconds > 0);
+        // Judged again at once, nothing more is lost, and the run is still a little late: it goes on from work that is due.
+        Assert.Equal(lost, world.LostAfter(settings, new(0), new(150_000_001), lost));
+        Assert.True(world.DueTick(settings, world.Counted(new(150_000_001), lost)).Value > 0);
+        Assert.Equal(default, (world with { Playback = WorldPlayback.Paused }).LostAfter(settings, new(0), new(31_050_000_000), default));
     }
 
     [Theory]

@@ -81,7 +81,6 @@ public sealed partial class BrowserWorkshopClient
         if (transition is ScheduleTransition.Run or ScheduleTransition.Pause or ScheduleTransition.Resume)
             ValidatePlaybackEndpoint(transition, endpoint.Read);
         _core.Presentation.ValidateMotionCadence(settings, endpoint.Read);
-        ValidateCaptureAtReceipt(endpoint.Read, _transport.EventTime(_id.Value));
         var construction = owner?.Authored ?? _construction;
         var scene = owner?.Command.Scene ?? _compiledScene;
         if (scene is null || endpoint.Scene is not { } supplied || scene.Settings != settings ||
@@ -171,6 +170,7 @@ public sealed partial class BrowserWorkshopClient
         // This consumer's own floor keeps it from presenting a moment twice across installations, at any pair of rates: it is
         // re-derived from the master time of the last presented moment (_frameMaster), never from a converted ordinal.
         _lastPresentation = _core.Scheduling.InstalledFloor(schedule.Settings.PresentationRate, schedule.InstalledAt, _frameMaster);
+        Clock.Prove(schedule.InstalledAt, now);
         _schedule = schedule;
         _construction = prepared.Construction;
         _observation.Install(prepared.Endpoint, prepared.Scene.Identity, prepared.Transition);
@@ -189,8 +189,8 @@ public sealed partial class BrowserWorkshopClient
             throw new ArgumentException("Foreign browser Abort.");
         if (pending.Owner is { } owner) owner.PreparationAborted = true;
         _preparation = null;
-        if (_schedule is { } old && Clock.TryMasterNow(_transport.EventTime(_id.Value), out var current))
-            _lastPresentation = new(Math.Max(_lastPresentation.Value, _core.Scheduling.Due(old.Settings.PresentationRate, new(checked((long)current.Lower))).Value));
+        if (_schedule is { } old)
+            _lastPresentation = new(Math.Max(_lastPresentation.Value, _core.Scheduling.Due(old.Settings.PresentationRate, Clock.Reached(_transport.EventTime(_id.Value))).Value));
     }
 
     private static bool SameInstallation(ScheduleControlHeader a, ScheduleControlHeader b) =>
@@ -251,6 +251,9 @@ public sealed partial class BrowserWorkshopClient
         if (_schedule is not { } active || (ui ? cadence.Value > active.Revision.Value
             : PrecedesCommit(active, cadence, sample.World, sample.Generation)))
             return;
+        // What has arrived is due. A worker ahead of the page's clock would else have each sample dropped as stale before its time came.
+        var reached = Clock.Reached(_transport.EventTime(_id.Value));
+        if (sample.AppliedAt.Value > reached.Value) sample = sample with { AppliedAt = reached };
         if (sample.Target == _core.UiCurves.Hint.AnimationTarget) ReceiveHintSample(sample, kind);
         else if (sample.Target == _core.UiCurves.Goal.AnimationTarget) ReceiveGoalSample(sample, kind, active);
         else ReceiveDeclaredSample(sample, kind, active);
@@ -267,9 +270,8 @@ public sealed partial class BrowserWorkshopClient
         _hasPresentationFrame = true; _presentationFrame = frame;
         _frameAdmitted = _frameHintTaken = _frameGoalTaken = false;
         observedAt = _transport.NativeNow();
-        if (_preparation is not null || _schedule is not { } schedule ||
-            !Clock.TryMasterNow(observedAt, out var master)) return false;
-        var due = _core.Scheduling.Due(schedule.Settings.PresentationRate, new(checked((long)master.Lower)));
+        if (_preparation is not null || _schedule is not { } schedule) return false;
+        var due = _core.Scheduling.Due(schedule.Settings.PresentationRate, Clock.Reached(observedAt));
         if (due.Value < schedule.FirstPresentation.Value || due.Value <= _lastPresentation.Value) return false;
         _lastPresentation = due;
         _frameMaster = _core.Scheduling.Deadline(schedule.Settings.PresentationRate, due);

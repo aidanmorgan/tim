@@ -117,6 +117,7 @@ At build time `tools/BundleElements` discovers every `elements/<Name>/` package,
 
 Minimal, generous HUD framing (`system-ui, -apple-system, sans-serif`) at the `1440 × 900` reference canvas (scaled uniformly via `min(w/1440, h/900)`):
 - Small title at top left (`18 px` uppercase), section headers (`11 px`), level selector & drawer headings (`16 px`), inventory rows (`14 px`), secondary help (`13 px`), bottom status line (`12 px`).
+- While a run stays [clearly below full speed](worker-transport-and-lifecycle.md#lost-time), one quiet line stands above the main actions: "Running slowly: this device needs more time for this machine." (`12 px`, muted, no panel). It takes no clicks. On a small screen it keeps its letter size, sharp, where the rest of the interface shrinks. It never lies across the parts list, the main actions or the status line: where the room beside the list is too narrow, on a page `412 px` wide, it breaks into more lines and grows upwards.
 - Panel radius `10 px`, `1 px` border, `16 × 12 px` padding, `10 px` vertical spacing; ordinary action buttons `>= 40 × 40`, top goal/menu buttons `>= 44 × 44`, primary Run `>= 56 × 48` (borderless states, zero drop shadow).
 - Keep goal/introduction panels collapsed initially; show long explanations only on explicit help requests (ordinary toolbar controls suppress hover tooltip noise).
 
@@ -126,7 +127,7 @@ Minimal, generous HUD framing (`system-ui, -apple-system, sans-serif`) at the `1
 
 All buttons render sharp SVG-derived vector icons (never Unicode emoji or icon fonts), preserving Lucide/Feather MIT/ISC attribution in [assets/icons/LICENSE.txt](../../assets/icons/LICENSE.txt):
 - Toolbar SVGs: `24 × 24` viewBox, `#293954` stroke, `2.0` round caps/joins (custom part/move/front/cube pictograms: `1.7` stroke rasterised at `2×`), displayed at `<= 20 px` (`64 × 40` paired source/target selector buttons `42 px` combined width).
-- Each inventory row combines its part pictogram, label, and count inside a single accessible click target, scrolling overflow smoothly and disabling exhausted items.
+- Each inventory row combines its part pictogram, label, and count inside a single accessible click target, scrolling overflow smoothly and disabling exhausted items. In this list and in the menu a finger is given 24 units to stray. Lifted before that it taps what it landed on, if that still stands there; the first tap on a list that still glides only stops it. Rested for 0.4 s on an arrow of a number field it steps the number that way, ten times a second, wherever it slips, until it lifts; resting on anything else decides nothing. Strayed further up or down it scrolls, whatever it landed on, and presses, sets and focuses nothing. Strayed further sideways it does nothing, except that it moves a slider it landed on. The Lift button keeps its drag from the start, and mouse, wheel and scroll bar act as on any list.
 
 ---
 

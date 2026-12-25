@@ -231,7 +231,7 @@ public sealed class RunCommandOrderTests(NativeSceneFixture godot)
         bench.Transport.ReleaseAcknowledgement();
         await bench.Until(() => bench.Status.StartsWith("Run rejected", StringComparison.Ordinal));
         Assert.Equal("BUILD MODE", bench.State);
-        var sentForRun =bench.Transport.SentKinds.Skip(sent).ToArray();
+        var sentForRun = bench.Transport.SentKinds.Skip(sent).ToArray();
         bench.Transport.HoldNextAcknowledgement = false;
 
         await bench.Scene.PlaceAsync(wall, new(new(-5, 6, 0), Quaternion.Identity, null, PlacementRefusal.None));
@@ -542,7 +542,7 @@ public sealed class RunCommandOrderTests(NativeSceneFixture godot)
         public WorkshopActivationAnimationTests.NativeClient Transport => transport;
         public string Status => Assert.Single(All<Label>(), label => label.Name == "WorkshopStatus").Text;
         public string State => Assert.Single(All<Label>(), label => label.Name == "WorkshopState").Text;
-        public string Speed =>Assert.Single(All<Label>(), label => label.Text.StartsWith("speed:", StringComparison.Ordinal)).Text;
+        public string Speed => Assert.Single(All<Label>(), label => label.Text.StartsWith("speed:", StringComparison.Ordinal)).Text;
         public Button SetSpeed => Assert.Single(All<Button>(), button => button.Text == "Set speed");
         public string[] CutWords => [.. Cuts.Select(button => button.Text)];
         private Button[] Cuts => [.. All<Button>().Where(button => button.Text is "Cut rope" or "Cut queued" or "Rope cut")];

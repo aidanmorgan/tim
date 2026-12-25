@@ -18,6 +18,13 @@ public interface IClockMapping
     ClockObservation Receive(ClockReply reply);
     bool TryMap(WorkshopClockStamp capture, MonotonicNanoseconds now, out MappedCapture mapped);
     bool TryMasterNow(MonotonicNanoseconds now, out ClockInterval masterInterval);
+    /// <summary>Learns that master time had reached a moment when word of it was received.</summary>
+    void Prove(MasterTimeNanoseconds reached, MonotonicNanoseconds received);
+    /// <summary>Learns the same from the master's stamp on something received.</summary>
+    void Prove(WorkshopClockStamp sent, MonotonicNanoseconds received);
+    /// <summary>A moment that master time has reached at <paramref name="now"/>, also while the mapping is not qualified. It may lie
+    /// before an earlier answer, so whoever shows it keeps its own floor.</summary>
+    MasterTimeNanoseconds Reached(MonotonicNanoseconds now);
     ulong Recalibrations { get; }
     ClockRecalibration? LastRecalibration { get; }
     ulong MalformedReplies { get; }
@@ -62,7 +69,6 @@ public interface IClockServices
     int CheckIntervalMilliseconds { get; }
     int CheckExchangeLimit { get; }
     IClockMapping CreateMapping(WorkshopClockPeer peer, IWorkshopDiagnostics? diagnostics = null);
-    void ValidateCaptureAtReceipt(IClockMapping clock, WorkshopClockStamp? stamp, MonotonicNanoseconds received);
     IClockDerivation CreateDerivation(IWorkshopDiagnostics? diagnostics = null);
     ClockInterval Offset(ClockReply reply, TimestampUncertainty uncertainty);
     ClockInterval Expand(ClockInterval interval, long elapsed);

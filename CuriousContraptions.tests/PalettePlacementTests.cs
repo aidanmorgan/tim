@@ -885,6 +885,74 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
         finally { world.Free(); }
     }
 
+    /// <summary>A desktop's window and a phone's, held upright and sideways, with the parts list as it opens and as wide as a chosen
+    /// part's sockets make it. Defects excluded: a line that shrinks with the rest of the interface to letters that nobody can read; one
+    /// whose letters are blurred, because they are drawn small and then enlarged; one that lies across the parts list, the main actions
+    /// or the status line; and one that stands after a Pause.</summary>
+    [Theory]
+    [InlineData(412, 915, false)]
+    [InlineData(412, 915, true)]
+    [InlineData(915, 412, false)]
+    [InlineData(915, 412, true)]
+    [InlineData(1440, 900, true)]
+    public void TheSlowLineIsReadableCoversNothingAndGoesWithAPause(int width, int height, bool wideList)
+    {
+        var root = godot.Tree.Root;
+        var before = root.Size;
+        root.Size = new(width, height);
+        var (scene, client) = BenchScene(new PartId("ramp"), PlacementAnswer.Applied);
+        try
+        {
+            var now = 1_000_000_000L;
+            scene.FrameClock = () => new(now);
+            Assert.Empty(ClickBench(scene));
+            var list = Assert.Single(Descendants<PanelContainer>(scene), panel => panel.IsAncestorOf(Named(scene, "PartsScroll")));
+            if (wideList) list.Size = new(354, list.Size.Y);
+            Phase(scene, WorkshopSimulationPhase.Running);
+            var line = Assert.IsAssignableFrom<Label>(Named(scene, "WorkshopSlowRun"));
+            for (var tick = 1UL; tick <= 60; tick++) See(tick);
+            Frame(scene);
+            Assert.True(line.Visible);
+
+            // The design's 12 px, in pixels of the page. A letter is drawn at its font size, so nothing may enlarge it afterwards.
+            var page = root.GetStretchTransform().Scale.Y;
+            Assert.InRange(line.GetThemeFontSize("font_size") * line.GetGlobalTransformWithCanvas().Scale.Y * page, 11.5f, 12.5f);
+            var status = Assert.IsAssignableFrom<Label>(Named(scene, "WorkshopStatus"));
+            Assert.Equal(status.GetGlobalTransformWithCanvas().Scale, line.GetGlobalTransformWithCanvas().Scale);
+
+            var drawn = Drawn(line);
+            Assert.True(root.GetVisibleRect().Encloses(drawn), $"the line leaves the page: {drawn}");
+            var run = Named(scene, WorkshopUiControlBoundary.NodeName(WorkshopUiControl.Run)).GetParent<Control>();
+            foreach (var read in new[] { list, run, status })
+                Assert.False(Drawn(read).Intersects(drawn), $"the line {drawn} lies across {read.Name} {Drawn(read)}");
+            Phase(scene, WorkshopSimulationPhase.Paused);
+            now += 16_666_667;
+            scene._Process(0);
+            Assert.False(line.Visible);
+            Assert.Empty(godot.Errors.Drain());
+
+            // A tick every 100 ms, a twelfth of the speed.
+            void See(ulong tick)
+            {
+                now += 100_000_000;
+                client.NextRead = client.LastAcknowledgement with
+                {
+                    Sequence = default, Kind = WorkshopResponseKind.Read, Publication = new(tick),
+                    Read = client.LastAcknowledgement.Read with { Tick = new(tick), PhysicalRevision = new(tick) }
+                };
+                scene.World._Process(0);
+                scene._Process(0);
+            }
+            static Rect2 Drawn(Control control) => control.GetGlobalTransformWithCanvas() * new Rect2(Vector2.Zero, control.Size);
+        }
+        finally
+        {
+            Release(scene);
+            root.Size = before;
+            godot.Engine.Iteration();
+        }
+    }
+
     [Fact]
     public async Task ABenchPlacementDefectIsNotARejectionAndReachesTheHandlerBoundary()
     {

@@ -37,9 +37,9 @@ public sealed partial class BrowserWorkshopClient
         if (sample.World != active.World.WorldGeneration || sample.Generation != active.World.Epoch.Value ||
             !_mechanicalSamples.TryGetValue(sample.Geometry.Target, out var samples))
             throw new ArgumentException("Foreign geometry sample.");
-        // While the clock renews, the sample's time cannot be checked and no display frame is admitted; the next pulse publishes the link again.
-        if (!Clock.TryMasterNow(_transport.EventTime(_id.Value), out var now)) return;
-        if (sample.AppliedAt.Value < active.InstalledAt.Value || sample.AppliedAt.Value > now.Upper ||
+        // A sample may lie ahead of the page's clock: after a correction the worker goes on by its own until it is answered. Such a sample
+        // waits, like every other, until the tick that it shows is drawn.
+        if (sample.AppliedAt.Value < active.InstalledAt.Value ||
             sample.Pulse.Value < active.FirstAnimation.Value ||
             _core.Scheduling.Deadline(active.Settings.AnimationRate, sample.Pulse).Value > sample.AppliedAt.Value ||
             sample.Geometry.Tick.Value < active.World.AnchorTick.Value ||
@@ -48,16 +48,16 @@ public sealed partial class BrowserWorkshopClient
             throw new ArgumentException("Geometry sample is outside its installation's time or reversed.");
         samples.Add(sample);
         // While no frame or pose advances, the shown sample stays and those waiting behind it are kept no longer than the poses' own stale limit.
-        while (samples.Count > 2 && samples[2].AppliedAt.Value <= now.Lower - WorkshopPoseHistory.StaleNanoseconds) samples.RemoveAt(1);
+        while (samples.Count > 2 && samples[2].AppliedAt.Value <= sample.AppliedAt.Value - WorkshopPoseHistory.StaleNanoseconds) samples.RemoveAt(1);
     }
 
-    /// <summary>Each installed link's newest geometry that is not later than the frame's time or the physics time shown with it, or its
-    /// installation's endpoint while there is none.</summary>
+    /// <summary>Each installed link's newest geometry that is not later than the physics time shown with it, or its installation's
+    /// endpoint while there is none.</summary>
     public IReadOnlyList<MechanicalLinkGeometry> MechanicalFrames(WorkshopPresentationSample physical)
     {
         _mechanicalFrame.Clear();
         if (_schedule is not { } active) return _mechanicalFrame;
-        bool Shown(MechanicalLinkSample sample) => sample.AppliedAt.Value <= _frameMaster.Value &&
+        bool Shown(MechanicalLinkSample sample) =>
             new PhysicalTime(checked(sample.Geometry.Tick.Value * active.Settings.PhysicalStepsPerCommit)) <= physical.SimulationTime.Time;
         foreach (var samples in _mechanicalSamples.Values)
         {
@@ -67,8 +67,37 @@ public sealed partial class BrowserWorkshopClient
         return _mechanicalFrame;
     }
 
+    /// <summary>One animation channel's samples in the order of their times. The one that is due stays shown until the next one is due,
+    /// so a channel moves with every frame wherever the frames fall between the worker's pulses, and however far the page's clock is off
+    /// within its mapping.</summary>
+    private sealed class ChannelSamples
+    {
+        private readonly List<WorkshopAnimationSample> _samples = new(4);
+        public WorkshopAnimationSample? Newest => _samples.Count > 0 ? _samples[^1] : null;
+        public void Clear() => _samples.Clear();
+
+        /// <summary>While no frame comes, samples wait no longer than the poses' own stale limit. That bounds the queue: one sample that
+        /// is due, and those of the 50 ms before the newest.</summary>
+        public void Add(WorkshopAnimationSample sample)
+        {
+            _samples.Add(sample);
+            while (_samples.Count > 1 && _samples[1].AppliedAt.Value <= sample.AppliedAt.Value - WorkshopPoseHistory.StaleNanoseconds) _samples.RemoveAt(0);
+        }
+
+        /// <summary>The newest sample whose time the frame has reached.</summary>
+        public bool TryDue(MasterTimeNanoseconds frame, out WorkshopAnimationSample sample)
+        {
+            while (_samples.Count > 1 && _samples[1].AppliedAt.Value <= frame.Value) _samples.RemoveAt(0);
+            sample = _samples.Count > 0 ? _samples[0] : default;
+            return _samples.Count > 0 && sample.AppliedAt.Value <= frame.Value;
+        }
+
+        /// <summary>The due sample is applied and not needed again.</summary>
+        public void RemoveDue() => _samples.RemoveAt(0);
+    }
+
     private readonly Dictionary<AnimationTargetId, (GpuBodyId Owner, int Binding)> _declaredTargets = new(16);
-    private readonly Dictionary<AnimationTargetId, WorkshopAnimationSample> _declaredSamples = new(16);
+    private readonly Dictionary<AnimationTargetId, ChannelSamples> _declaredSamples = new(16);
     private readonly List<DeclaredPresentationSample> _declaredFrame = new(16);
     private readonly Dictionary<GpuBodyId, bool> _declaredVisibility = new(16);
     private readonly Dictionary<AnimationTargetId, bool> _declaredVisibilitySent = new(16);
@@ -165,10 +194,13 @@ public sealed partial class BrowserWorkshopClient
         if (!found) throw new ArgumentException("Declared presentation owner disappeared.");
         if (kind == AnimationOutputKind.Acknowledgement) return;
         if (kind != AnimationOutputKind.Sample) throw new ArgumentException("Unsupported declared output.");
-        if (_declaredSamples.TryGetValue(sample.Target, out var previous) &&
-            previous.Generation == sample.Generation && sample.Pulse.Value <= previous.Pulse.Value)
-            throw new ArgumentException("Declared presentation publication reversed.");
-        _declaredSamples[sample.Target] = sample;
+        if (!_declaredSamples.TryGetValue(sample.Target, out var samples)) _declaredSamples.Add(sample.Target, samples = new());
+        if (samples.Newest is { } previous)
+        {
+            if (previous.Generation != sample.Generation) samples.Clear();
+            else if (sample.Pulse.Value <= previous.Pulse.Value) throw new ArgumentException("Declared presentation publication reversed.");
+        }
+        samples.Add(sample);
     }
 
     public bool TryDeclaredFrame(WorkshopPresentationSample physical, GpuBodyId owner,
@@ -179,9 +211,9 @@ public sealed partial class BrowserWorkshopClient
         if (!_frameAdmitted || _schedule is not { } active) return false;
         foreach (var item in _declaredSamples)
         {
-            var binding = _declaredTargets[item.Key]; var sample = item.Value;
-            if (binding.Owner != owner || sample.World != active.World.WorldGeneration ||
-                sample.Generation != active.World.Epoch.Value || sample.AppliedAt.Value > _frameMaster.Value ||
+            var binding = _declaredTargets[item.Key];
+            if (binding.Owner != owner || !item.Value.TryDue(_frameMaster, out var sample) ||
+                sample.World != active.World.WorldGeneration || sample.Generation != active.World.Epoch.Value ||
                 (_declaredVisibility.TryGetValue(owner, out var visible) && !visible)) continue;
             _declaredFrame.Add(new(item.Key, owner, binding.Binding, _core.Codecs.Animation.Value(sample.Property, sample.Value)));
         }

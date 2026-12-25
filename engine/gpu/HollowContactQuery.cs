@@ -221,7 +221,8 @@ public static class HollowContactQuery
         return dy;
     }
 
-    private static float RefineMinimum<T>(in T curve, float lo, float hi, int steps) where T : struct, IDistanceCurve
+    /// <summary><paramref name="samples"/> is the number of points the refinement measured.</summary>
+    private static float RefineMinimum<T>(in T curve, float lo, float hi, int steps, out int samples) where T : struct, IDistanceCurve
     {
         // Four unit roundoffs times the finite geometry/arithmetic scale is a practical
         // distance-plateau tie window, independent of contact slop or acceptance bounds.
@@ -232,11 +233,13 @@ public static class HollowContactQuery
         var bestDistance = first.Distance;
         var bestDerivative = first.HasTangent ? MathF.Abs(first.Derivative) : float.PositiveInfinity;
         Consider(hi, curve.Sample(hi));
+        samples = 4;
         for (var step = 0; step < steps; step++)
         {
             var middle = lo + .5f * (hi - lo);
             if (!(lo < middle && middle < hi)) break;
             var sample = curve.Sample(middle);
+            samples++;
             Consider(middle, sample);
             if (!sample.HasTangent || sample.Derivative == 0f) break;
             if (sample.Derivative < 0f) lo = middle;
@@ -286,7 +289,7 @@ public static class HollowContactQuery
             var distance = curve.Distance(s);
             if (distance < bestDistance) { bestDistance = distance; best = s; }
         }
-        return RefineMinimum(in curve, MathF.Max(lo, best - step), MathF.Min(hi, best + step), steps);
+        return RefineMinimum(in curve, MathF.Max(lo, best - step), MathF.Min(hi, best + step), steps, out _);
     }
 
     private static void AddHollowCandidate(ref CandidateBuffer points, int first, Vector3 n,
@@ -503,7 +506,7 @@ public static class HollowContactQuery
                 var distance = curve.Distance(k * step);
                 if (distance < bestDistance) { bestDistance = distance; bestAngle = k * step; }
             }
-            var angle = RefineMinimum(in curve, bestAngle - step, bestAngle + step, RimSteps);
+            var angle = RefineMinimum(in curve, bestAngle - step, bestAngle + step, RimSteps, out _);
             var onRim = centre + cyl.Radius * (MathF.Cos(angle) * cyl.U0 + MathF.Sin(angle) * cyl.U2);
             rimGap[s] = hollow.Distance(onRim, out _, out var normal, out _);
             // A rim point whose normal lies within the side tolerance of the axis's perpendicular plane is an end of the side's
@@ -728,6 +731,12 @@ public static class HollowContactQuery
         }
     }
 
+    [ThreadStatic] private static long searchDistances;
+
+    /// <summary>The distances the surface search has measured on this thread since it started, on its grids and in refining their minima; a
+    /// reader takes the difference over the calls it measures.</summary>
+    public static long SearchDistances => searchDistances;
+
     private static void SurfaceWitnesses(HollowSolid source, HollowSolid target, bool reverse, float margin, ref CandidateBuffer points)
     {
         const int width = SurfacePartitions + 1;
@@ -738,26 +747,35 @@ public static class HollowContactQuery
         Span<Vector3> supportNormals = stackalloc Vector3[4];
         Span<Vector3> supportPoints = stackalloc Vector3[4];
         var faces = source.SurfaceCount;
+        var measured = 0;
+        var shape = new HollowPartner(source.Kind, source.Position, source.X, source.Y, source.Z, source.Radius, source.LaneX, source.LaneY,
+            source.LaneZ);
+        // The contact allowance, plus the rounding of a distance at these coordinates.
+        var allowance = CuriousContraptions.Abstractions.PhysicalTolerance.ContactSeparationMetres + (64f / 16777216f) *
+            (source.Reach + target.Reach + CoordinateScale(source.Position) + CoordinateScale(target.Position));
         for (var face = 0; face < faces; face++)
         {
             if (source.EmptyFace(face)) continue;
             distances.Fill(float.PositiveInfinity);
             supportGaps.Fill(float.PositiveInfinity);
             supportNormals.Clear(); supportPoints.Clear();
-            for (var i = 0; i <= SurfacePartitions; i++)
-                for (var j = 0; j <= SurfacePartitions; j++)
-                    grid[i * width + j] = target.Distance(source.SurfacePoint(face,
-                        (float)i / SurfacePartitions, (float)j / SurfacePartitions));
+            // How far the distance field can change over one grid cell along u and along v (it changes by at most the length moved).
+            var cell = new MaterialSurface(shape, face).DerivativeBounds / SurfacePartitions;
+            var limit = margin + allowance + .5f * (cell.X + cell.Y);
+            grid.Fill(float.PositiveInfinity);
+            MeasureBlock(source, target, face, cell, limit, grid, 0, SurfacePartitions, 0, SurfacePartitions, ref measured);
             for (var i = 0; i <= SurfacePartitions; i++)
                 for (var j = 0; j <= SurfacePartitions; j++)
                 {
-                    if (!IsSurfaceMinimum(grid, width, i, j)) continue;
+                    if (grid[i * width + j] > limit || !IsSurfaceMinimum(grid, width, i, j)) continue;
                     var loU = (float)Math.Max(0, i - 1) / SurfacePartitions;
                     var hiU = (float)Math.Min(SurfacePartitions, i + 1) / SurfacePartitions;
                     var loV = (float)Math.Max(0, j - 1) / SurfacePartitions;
                     var hiV = (float)Math.Min(SurfacePartitions, j + 1) / SurfacePartitions;
+                    if (!MayReach(source, target, face, SurfacePartitions * cell, margin + allowance, loU, hiU, loV, hiV, BracketHalvings,
+                        ref measured)) continue;
                     var (at, distance) = DeepestDescent(source, target, face,
-                        new Vector2((float)i / SurfacePartitions, (float)j / SurfacePartitions), loU, hiU, loV, hiV);
+                        new Vector2((float)i / SurfacePartitions, (float)j / SurfacePartitions), loU, hiU, loV, hiV, ref measured);
                     var (u, v) = (at.X, at.Y);
                     var sector = Math.Min(3, i / 8);
                     if (distance < distances[sector]) { distances[sector] = distance; best[sector] = new(u, v); }
@@ -790,6 +808,7 @@ public static class HollowContactQuery
                         HollowContactSupport.Material, margin);
             }
         }
+        searchDistances += measured;
     }
 
 
@@ -868,28 +887,93 @@ public static class HollowContactQuery
     /// two of its faces), where descent along one coordinate can stop before the crease's lowest point, so both orders run from the
     /// grid node and the deeper is kept.</summary>
     private static (Vector2 At, float Distance) DeepestDescent(HollowSolid source, HollowSolid target, int face, Vector2 start,
-        float loU, float hiU, float loV, float hiV)
+        float loU, float hiU, float loV, float hiV, ref int measured)
     {
-        var alongU = Descend(source, target, face, start, true, loU, hiU, loV, hiV);
-        var alongV = Descend(source, target, face, start, false, loU, hiU, loV, hiV);
+        var alongU = Descend(source, target, face, start, true, loU, hiU, loV, hiV, ref measured);
+        var alongV = Descend(source, target, face, start, false, loU, hiU, loV, hiV, ref measured);
         var distanceU = target.Distance(source.SurfacePoint(face, alongU.X, alongU.Y));
         var distanceV = target.Distance(source.SurfacePoint(face, alongV.X, alongV.Y));
+        measured += 2;
         return distanceV < distanceU ? (alongV, distanceV) : (alongU, distanceU);
     }
 
     /// <summary>Coordinate descent on one face from a grid node within its one-cell bracket: <see cref="CoordinatePasses"/> passes,
     /// each refining u then v (or v then u).</summary>
     private static Vector2 Descend(HollowSolid source, HollowSolid target, int face, Vector2 start, bool uFirst,
-        float loU, float hiU, float loV, float hiV)
+        float loU, float hiU, float loV, float hiV, ref int measured)
     {
         var (u, v) = (start.X, start.Y);
-        for (var pass = 0; pass < CoordinatePasses; pass++)
+        for (var step = 0; step < 2 * CoordinatePasses; step++)
         {
-            if (uFirst) u = RefineMinimum(new SurfaceCurve(source, target, face, v, true), loU, hiU, SurfaceSteps);
-            v = RefineMinimum(new SurfaceCurve(source, target, face, u, false), loV, hiV, SurfaceSteps);
-            if (!uFirst) u = RefineMinimum(new SurfaceCurve(source, target, face, v, true), loU, hiU, SurfaceSteps);
+            int samples;
+            if (uFirst == (step % 2 == 0)) u = RefineMinimum(new SurfaceCurve(source, target, face, v, true), loU, hiU, SurfaceSteps, out samples);
+            else v = RefineMinimum(new SurfaceCurve(source, target, face, u, false), loV, hiV, SurfaceSteps, out samples);
+            measured += samples;
         }
         return new(u, v);
+    }
+
+    /// <summary>Measures the grid nodes of one block [i0, i1] × [j0, j1] that can matter to a search of this limit, halving the block until
+    /// it is four cells across; a node left out keeps +∞. The solid's distance changes by at most the length moved, and a node of the block
+    /// lies within the block's half extents of its centre, so a centre farther than the limit plus that length has every node beyond the
+    /// limit. The limit is the margin plus half a cell each way. A minimum's descent keeps to the cells around it (<see cref="Descend"/>),
+    /// where every point lies within half a cell each way of a node no nearer than the minimum; so a minimum beyond the limit stays
+    /// beyond the margin wherever its descent ends. A neighbour left out is farther than any node within the limit, so it changes no
+    /// minimum there. The search therefore refines the same minima within the limit, and finds the same contacts, as one that measures
+    /// every node.</summary>
+    private static void MeasureBlock(HollowSolid source, HollowSolid target, int face, Vector2 cell, float limit, Span<float> grid,
+        int i0, int i1, int j0, int j1, ref int measured)
+    {
+        const int width = SurfacePartitions + 1, leaf = 4;
+        var i = (i0 + i1) / 2; var j = (j0 + j1) / 2;
+        var distance = MeasureNode(source, target, face, grid, i, j, ref measured);
+        var reachU = .5f * (i1 - i0) * cell.X; var reachV = .5f * (j1 - j0) * cell.Y;
+        if (distance - (reachU + reachV) > limit) return;
+        if (i1 - i0 > leaf && (reachU >= reachV || j1 - j0 <= leaf))
+        {
+            MeasureBlock(source, target, face, cell, limit, grid, i0, i, j0, j1, ref measured);
+            MeasureBlock(source, target, face, cell, limit, grid, i, i1, j0, j1, ref measured);
+        }
+        else if (j1 - j0 > leaf)
+        {
+            MeasureBlock(source, target, face, cell, limit, grid, i0, i1, j0, j, ref measured);
+            MeasureBlock(source, target, face, cell, limit, grid, i0, i1, j, j1, ref measured);
+        }
+        else
+        {
+            for (var k = i0; k <= i1; k++)
+                for (var l = j0; l <= j1; l++)
+                    if (grid[k * width + l] == float.PositiveInfinity) MeasureNode(source, target, face, grid, k, l, ref measured);
+        }
+    }
+
+    /// <summary>The halvings that may show a minimum's cells to lie beyond the margin before it is refined: 63 distances at most, against
+    /// the few hundred of a refinement.</summary>
+    private const int BracketHalvings = 5;
+
+    /// <summary>Whether any point of a patch may lie within a limit of the target: false only when halving it shows every part beyond the
+    /// limit, by the rule of <see cref="MeasureBlock"/>. The rates bound the distance's change per unit u and per unit v.</summary>
+    private static bool MayReach(HollowSolid source, HollowSolid target, int face, Vector2 rates, float limit,
+        float loU, float hiU, float loV, float hiV, int halvings, ref int measured)
+    {
+        var u = .5f * (loU + hiU); var v = .5f * (loV + hiV);
+        measured++;
+        var distance = target.Distance(source.SurfacePoint(face, u, v));
+        var reachU = .5f * (hiU - loU) * rates.X; var reachV = .5f * (hiV - loV) * rates.Y;
+        if (distance - (reachU + reachV) > limit) return false;
+        if (halvings == 0 || distance <= limit) return true;
+        return reachU >= reachV
+            ? MayReach(source, target, face, rates, limit, loU, u, loV, hiV, halvings - 1, ref measured) ||
+                MayReach(source, target, face, rates, limit, u, hiU, loV, hiV, halvings - 1, ref measured)
+            : MayReach(source, target, face, rates, limit, loU, hiU, loV, v, halvings - 1, ref measured) ||
+                MayReach(source, target, face, rates, limit, loU, hiU, v, hiV, halvings - 1, ref measured);
+    }
+
+    private static float MeasureNode(HollowSolid source, HollowSolid target, int face, Span<float> grid, int i, int j, ref int measured)
+    {
+        measured++;
+        return grid[i * (SurfacePartitions + 1) + j] = target.Distance(source.SurfacePoint(face,
+            (float)i / SurfacePartitions, (float)j / SurfacePartitions));
     }
 
     private static bool IsSurfaceMinimum(ReadOnlySpan<float> grid, int width, int i, int j)

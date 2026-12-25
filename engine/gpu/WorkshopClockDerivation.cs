@@ -16,8 +16,7 @@ namespace CuriousContraptions.Gpu;
 /// as the startup correction, whatever its size: an offset beyond
 /// <see cref="WideStartupOffsetNanoseconds"/> is applied and recorded once as typed, counted ClockOffsetWide diagnostic
 /// telemetry (each worker's time origin carries its own host-clock reference, so a host clock step widens it; D14 as
-/// amended 19 Oct 2026). Only narrowest exchanges that admit no common correction beyond the outlier allowance refuse the
-/// session.</item>
+/// amended 19 Oct 2026). When too few of them agree, because a clock was set in between, the startup takes as many again.</item>
 /// <item>Uncertainty: half of the range those exchanges admit is how far the installed correction may be off. Every clock reply
 /// carries it with its epoch, and each requester adds it to the width of its mapping.</item>
 /// <item>Running, every <see cref="CheckIntervalMilliseconds"/> between tick turns, up to <see cref="CheckExchangeLimit"/>
@@ -67,8 +66,8 @@ public sealed class WorkshopClockDerivation : IClockDerivation
     // intersected over the exchanges.
     private (long Lower, long Upper)? _admitted;
     private readonly List<(long Lower, long Upper)> _narrowest = new(StartupAgreement + StartupOutlierLimit + 1);
-    /// <summary>Exchanges the qualifying correction may set aside as outliers among the narrowest (one jittered sample must not
-    /// refuse the session; a master that is no stable offset of the Simulation clock still does).</summary>
+    /// <summary>Exchanges the qualifying correction may set aside as outliers among the narrowest: one jittered sample must not
+    /// make the startup begin again.</summary>
     public const int StartupOutlierLimit = 4;
     public int StartupOutliers { get; private set; }
     private ClockDerivationOutcome _last = ClockDerivationOutcome.Consistent;
@@ -91,7 +90,8 @@ public sealed class WorkshopClockDerivation : IClockDerivation
 
     public static void Validate(ClockDerivationExchange exchange)
     {
-        if (exchange.Before < 0 || exchange.Master < 0 || exchange.After < exchange.Before)
+        // The master's clock may read a time before this one began; that difference is what the derivation finds.
+        if (exchange.Before < 0 || exchange.After < exchange.Before)
             throw new ArgumentException($"Invalid clock derivation exchange {exchange}.");
     }
 
@@ -134,7 +134,11 @@ public sealed class WorkshopClockDerivation : IClockDerivation
         {
             var (covered, lower, upper) = MostAdmitted();
             if (covered < StartupAgreement)
-                throw new InvalidOperationException("Clock master derivation is not a stable offset within the nanosecond bound.");
+            {
+                // A clock was set in between: only what is asked from now on can agree.
+                _narrowest.Clear(); Qualified = 0; StartupInconclusive++;
+                return ClockDerivationOutcome.Inconclusive;
+            }
             StartupOutliers = _narrowest.Count - covered;
             _admitted = (lower, upper);
             _pending = checked((long)(((Int128)lower + upper) / 2)); _pendingRederives = false;

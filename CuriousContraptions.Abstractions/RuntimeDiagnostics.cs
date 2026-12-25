@@ -20,7 +20,7 @@ public enum WorkshopObservationQuery { Committed }
 public enum WorkshopDiagnosticCategory
 {
     Fault, Rejection, AfterRetirement, ClockRecalibrated, ClockReplyRejected, ClockRenewedLate,
-    ClockOffsetWide, ClockDerivation, AnimationControlDeferred, DebtFault, TickFailed, Capture, ClockSample
+    ClockOffsetWide, ClockDerivation, AnimationControlDeferred, TickFailed, Capture, ClockSample
 }
 /// <summary>The browser client's transport state, which workshop-client.ts reports through its <c>status</c> export and the
 /// managed caller reads back.</summary>
@@ -71,9 +71,6 @@ public sealed record ClockDerivationDiagnostic(ClockDerivationReport Report, Clo
 { public override WorkshopDiagnosticCategory Category => WorkshopDiagnosticCategory.ClockDerivation; }
 public sealed record AnimationDeferralDiagnostic(AnimationDeferralCause Cause, ulong Count) : WorkshopDiagnostic
 { public override WorkshopDiagnosticCategory Category => WorkshopDiagnosticCategory.AnimationControlDeferred; }
-/// <summary>The run stopped on its physical debt at this committed tick; the stop's rejection is always Capacity.</summary>
-public sealed record WorkshopDebtDiagnostic(SimulationTick CommittedTick) : WorkshopDiagnostic
-{ public override WorkshopDiagnosticCategory Category => WorkshopDiagnosticCategory.DebtFault; }
 public sealed record WorkshopTickFailureDiagnostic(WorkshopCommandResult Result, WorkshopRejection Fault) : WorkshopDiagnostic
 { public override WorkshopDiagnosticCategory Category => WorkshopDiagnosticCategory.TickFailed; }
 public readonly record struct WorkshopTraceSample(SimulationEpoch Epoch, SimulationTick Tick,

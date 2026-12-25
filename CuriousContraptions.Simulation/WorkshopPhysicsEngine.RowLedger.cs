@@ -125,24 +125,21 @@ internal sealed partial class WorkshopPhysicsEngine
     }
 
     /// <summary>Each <c>ContactWork</c> occurrence L8 marked this substep: its work's occurrence count, and its pair's committed
-    /// <see cref="ContactWorkOccurrence"/> (event ordinal, the static collider and approach of the point it reports, its release row's
+    /// <see cref="ContactWorkOccurrence"/> (event ordinal, the owner's collider and approach of the point it reports, its release row's
     /// debit, and <c>Paid</c> when that debit is positive, else <c>Passive</c>).</summary>
     private void CommitContactWorkOccurrences(Span<byte> world, PhysicsWorldLayout layout, int substep)
     {
-        var points = _rowAssembler.SortedContacts;
         var normals = _rowAssembler.ContactNormalRows;
         var ordinal = _rowSourceOrdinal + (uint)substep + 1;
         foreach (var mark in _contactWorkMarks)
         {
-            var point = points[mark.Point];
             var offset = layout.ContactWorkOffset((int)mark.Work);
             var count = ReadU32(world, offset + PhysicsGpuAbi.ContactWorkOccurrenceCountOffset) + 1;
             WriteU32(world, offset + PhysicsGpuAbi.ContactWorkOccurrenceCountOffset, count);
-            var staticCollider = point.A.Motion == RigidMotionKind.Static ? point.ColA : point.ColB;
             var debit = mark.Release >= 0 ? _rowBudgets.RowDebits[mark.Release] : 0f;
             var key = new WorkPairKey(new(BinaryPrimitives.ReadUInt64LittleEndian(world[(offset + PhysicsGpuAbi.RecordIdentityOffset)..])),
                 new(mark.Target));
-            _rowWorks[key] = new(new((uint)mark.Work), new((uint)staticCollider.Index), key.Target, count, ordinal, 0,
+            _rowWorks[key] = new(new((uint)mark.Work), new((uint)mark.Collider), key.Target, count, ordinal, 0,
                 new(_rowTable.Approach[normals[mark.Point]]), new(debit), debit > 0f ? ContactWorkEffect.Paid : ContactWorkEffect.Passive);
         }
         _contactWorkMarks.Clear();

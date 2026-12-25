@@ -110,6 +110,112 @@ public sealed class CannonIntegrationTests
         Assert.Equal(0f, h.Committed.EnergyStores[0].Energy.Value);
     }
 
+    /// <summary>A ball dropped into a raised cannon comes to rest in its barrel, the chamber reports that ball, and no tick on the way or at
+    /// rest spends more surface points on asking than a small part of a tick's time. The rows are balls smaller than the barrel by a
+    /// little and by a lot, the Baseball with its raised band, at two angles a player loads from above. Defect: searching the whole
+    /// chamber surface beside a ball near it → tens to hundreds of thousands of points a tick, several ticks' time → the Run falls behind.</summary>
+    [Theory]
+    [InlineData("ball", 60f)]
+    [InlineData("ball", 90f)]
+    [InlineData("tennis", 60f)]
+    [InlineData("tennis", 90f)]
+    [InlineData("baseball", 60f)]
+    [InlineData("baseball", 90f)]
+    public void ABallLoadedIntoARaisedCannonIsFoundAtLittleCost(string ball, float degrees)
+    {
+        var angle = degrees * MathF.PI / 180f;
+        var raised = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, angle);
+        // Above the muzzle, which lies up the barrel from the cannon's origin.
+        var above = new Vector3(1.2f * MathF.Cos(angle), 1.6f + 2f, 0f);
+        var scene = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle,
+            new(new(1), WorkshopCadenceSettings.Default(), new(
+                WorkshopInput.Generic(RuntimeTestServices.Bundle, new("cannon"), new(1), 0f, 1.6f, 0f, raised.X, raised.Y, raised.Z, raised.W),
+                WorkshopInput.Generic(RuntimeTestServices.Bundle, new(ball), new(2), above.X, above.Y, 0f, 0f, 0f, 0f, 1f))), new(1, 2));
+        var points = new List<long>();
+        var end = SpatialQueryTests.StepFixture(scene, 480, (_, diagnostics, _) => points.Add(diagnostics.RegionPoints + diagnostics.ExitSweepPoints));
+        var chamber = Assert.Single(PhysicsGpuAbi.ReadChamberRegions(end.World));
+        Assert.Equal((new GpuBodyId(2), 1u), (chamber.Candidate, chamber.Occupancy));
+        Assert.True(points.Max() <= 5_000, $"{points.Max()} points in tick {points.IndexOf(points.Max()) + 1}, {points[^1]} at rest");
+    }
+
+    /// <summary>A powered cannon stands upright and leans 15° out of the bench's plane; a clock asks it for a shot every 4 s. A Tennis ball
+    /// of 0.34 m, dropped from above, comes to rest in the barrel and reads seated for the second before the first request. That request
+    /// fires it: half a second later it is farther up the barrel's line than the 1.2 m muzzle. The next request, at 8 s, finds an empty
+    /// barrel. The points counted are those of the questions "what is in the chamber" and "is the way out clear"; the contact search and
+    /// the seat test are not in them, so this does not guard the time those take. Defect: a ball in a barrel out of the bench's plane
+    /// read as absent or as sticking out → no shot; one of the two questions taken to its limit → a slow tick.</summary>
+    [Fact]
+    public async Task ABallThatLandsInALeaningBarrelSeatsAndIsFired()
+    {
+        const int request = 4 * 120;
+        var leaning = Quaternion.CreateFromAxisAngle(Vector3.UnitX, 15f * MathF.PI / 180f) *
+            Quaternion.CreateFromAxisAngle(Vector3.UnitZ, MathF.PI / 2f);
+        var breech = new Vector3(0f, 1.6f, -3f);
+        IWorkshopInstance Set(string part, ulong id, Vector3 at, Quaternion turn, params (string Name, float Value)[] settings) =>
+            WorkshopInput.Generic(RuntimeTestServices.Bundle, new(part), new(id), at.X, at.Y, at.Z, turn.X, turn.Y, turn.Z, turn.W,
+                new InstanceParameterCollection([.. InstanceParameterCollection.Defaults(new(part)).Select(pair => new KeyValuePair<ParameterId, float>(
+                    pair.Key, settings.Where(setting => setting.Name == pair.Key.Value).Select(setting => setting.Value).DefaultIfEmpty(pair.Value).Single()))]));
+        var construction = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(), new(
+            Set("cannon", 1, breech, leaning, ("charge_power", 80f)),
+            Set("tennis", 2, new(0f, 4.5f, -2.6f), Quaternion.Identity, ("radius", .34f), ("bounce", 0f)),
+            PlacedParts.Clock(new(3), -4f, 3f, -1f, 0f, 0f, 0f, 1f, 4f), PlacedParts.Battery(new(4), -4f, .6f, -3f)), Connections: new(
+            new(new(4), new PortId("Supply"), new(1), new PortId("PowerIn"), WorkshopConnectionDomain.Electrical),
+            new(new(4), new PortId("Supply"), new(3), new PortId("PowerIn"), WorkshopConnectionDomain.Electrical),
+            new(new(3), new PortId("ActivationOut"), new(1), new PortId("ActivationIn"), WorkshopConnectionDomain.Activation)));
+        // The physics alone, up to the first request: a Run does not report its work.
+        var points = new List<long>();
+        SpatialQueryTests.StepFixture(WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction, new(1, 2)),
+            request, (_, diagnostics, _) => points.Add(diagnostics.RegionPoints + diagnostics.ExitSweepPoints));
+        Assert.True(points.Max() <= 5_000, $"{points.Max()} points in tick {points.IndexOf(points.Max()) + 1}");
+
+        await using var h = await WorkshopIntegrationHarness.Running(construction);
+        await h.Advance(request - 120);
+        foreach (var read in await h.Advance(119)) Assert.Equal(ChamberPhase.Seated, read.ChamberRegions[0].Phase);
+        Assert.Equal(0u, h.Committed.FiniteWorkActuators[0].OccurrenceCount);
+        await h.Advance(61);
+        Assert.Equal((1u, new GpuBodyId(2)), (h.Committed.FiniteWorkActuators[0].OccurrenceCount, h.Committed.FiniteWorkActuators[0].LastPayload));
+        Assert.True(h.Committed.Bodies.TryGet(new(2), out var ball));
+        var at = new Vector3(ball.Body.Cell.X + ball.Body.Local.X, ball.Body.Cell.Y + ball.Body.Local.Y, ball.Body.Cell.Z + ball.Body.Local.Z) / 16f;
+        var along = Vector3.Dot(at - breech, Vector3.Transform(Vector3.UnitX, leaning));
+        Assert.True(along > 1.2f, $"{along} m up the barrel's line half a second after the shot");
+        await h.Advance(request);
+        Assert.Equal((1u, FiniteWorkRequestResult.Empty), (h.Committed.FiniteWorkActuators[0].OccurrenceCount, h.Committed.FiniteWorkActuators[0].LastResult));
+    }
+
+    /// <summary>A Weight, small to as large as the chamber admits, put into a cannon raised to 60° slides against the barrel's lower wall
+    /// and reads seated in every tick of its second second, on under a small part of a tick's surface points. At 90° it stands where it
+    /// was put, 20 mm off the axis. Defect: a load that touches the wall, 1 mm from the limit of the chamber, taken for one that sticks
+    /// out → the loaded cannon never fires.</summary>
+    [Theory]
+    [InlineData(2.9f, 60f)]
+    [InlineData(4f, 60f)]
+    [InlineData(5f, 60f)]
+    [InlineData(2.9f, 90f)]
+    [InlineData(5f, 90f)]
+    public void AWeightAgainstTheBarrelsWallIsSeated(float mass, float degrees)
+    {
+        var angle = degrees * MathF.PI / 180f;
+        var raised = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, angle);
+        // The Weight's axis along the barrel, its base just above the breech.
+        var along = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, angle - MathF.PI / 2f);
+        var muzzle = new Vector3(0f, 4f, 0f);
+        var at = muzzle + Vector3.Transform(new Vector3(.02f, -.545f, 0f), along);
+        var scene = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle,
+            new(new(1), WorkshopCadenceSettings.Default(), new(
+                WorkshopInput.Generic(RuntimeTestServices.Bundle, new("cannon"), new(1), muzzle.X, muzzle.Y, 0f, raised.X, raised.Y, raised.Z, raised.W),
+                WorkshopInput.Generic(RuntimeTestServices.Bundle, new("weight"), new(2), at.X, at.Y, 0f, along.X, along.Y, along.Z, along.W,
+                    new InstanceParameterCollection([new KeyValuePair<ParameterId, float>(new("mass"), mass)])))), new(1, 2));
+        var points = new List<long>();
+        var end = SpatialQueryTests.StepFixture(scene, 240, (tick, diagnostics, state) =>
+        {
+            points.Add(diagnostics.RegionPoints + diagnostics.ExitSweepPoints);
+            if (tick > 120) Assert.Equal(ChamberPhase.Seated, Assert.Single(PhysicsGpuAbi.ReadChamberRegions(state.World)).Phase);
+        });
+        var across = Vector3.Transform(end[new GpuBodyId(2)].Position - muzzle, Quaternion.Conjugate(along)).X;
+        Assert.True(degrees < 90f ? across > .05f : MathF.Abs(across - .02f) < .005f, $"rests {across} m off the axis");
+        Assert.True(points.Max() <= 5_000, $"{points.Max()} points in tick {points.IndexOf(points.Max()) + 1}");
+    }
+
     [Fact]
     public async Task TwoPhysicalOccupantsPresentUnavailableAndResetToEmpty()
     {

@@ -141,7 +141,7 @@ public partial class Workshop
             var next = previous with { Connections = add ? previous.Connections.With(link) : previous.Connections.Without(link) };
             next.Validate(_core.Supply, _bundle);
             if (!await SubmitUndoableConstruction(previous, next)) return;
-            _linkSource = null; RefreshConnectionChoices(); RefreshConnectionArtwork(World.WorkshopRead.Presentation.Ropes);
+            _linkSource = null; RefreshConnectionChoices(); RefreshConnectionArtwork(World.ShownRopes);
             var view = ConnectionViewOf(link.Domain);
             _status.Text = add ? view.Connected : view.Disconnected;
         }

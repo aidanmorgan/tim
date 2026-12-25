@@ -238,7 +238,7 @@ internal static class Program
                 break;
             }
             var trial = new CalibrationTrial(workers, (run.Finished - run.Started).TotalSeconds, run.Verdict == Verdict.Pass,
-                run.Files.Sum(file => file.Tap?.DebtFaults ?? 0), long.Parse(run.Header["peakRssBytes"], CultureInfo.InvariantCulture),
+                long.Parse(run.Header["peakRssBytes"], CultureInfo.InvariantCulture),
                 run.Files.ToDictionary(file => file.Label, file => file.DurationMs, StringComparer.Ordinal));
             trials.Add(trial);
             baseline ??= trial.DurationsMs;

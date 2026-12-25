@@ -144,8 +144,8 @@ changed control and a Cut.
   A waiting button looks pressed; a waiting control of the selected part says "queued". There, too, the panel of the selected part is
   drawn anew when it changes between building and the machine.
 - A run control is off only when its part is locked, whatever is on its way.
-- Reset behind an overdue command also asks the worker to cancel it. The worker cancels only what it still prepares, such as a Run. An
-  overdue Cut or changed control is finished (the worker answers `AlreadyCommitted`), and the Reset follows.
+- Reset behind an overdue command also asks the worker to cancel it. The worker cancels only an edit or a Reset that it still prepares. An
+  overdue Run, Cut or changed control is finished (the worker answers `AlreadyCommitted`), and the Reset follows.
 
 Two reviews of the first form of this rule, `da930665`, found faults, because its line let presses take each other back:
 
@@ -182,7 +182,8 @@ Review of the fourth form, `822a8288`, found one fault: after a refused Run the 
 at that moment was lost without a word. Closing the line now empties it (`RunWishes.Close`). `ARefusedRunLeavesTheBenchUsable` failed there
 with Pause, Step, a changed speed, a Cut and a Reset waiting.
 
-In Chrome a Reset pressed just as the Run ended by itself was lost: it names the Run that the player sees, and the worker refuses it as stale
+In Chrome a Reset pressed just as the Run ended by itself was lost; the level cannon's Chrome run saw it once (`dominoLiesLevel`,
+`final-barrels.log`). The Reset names the Run that the player sees, and the worker refuses it as stale
 when that Run is over. `MachineWorld.ResetWorkshop` now sends it once more (repair of the ENGINE-ONE-TICK lane, `8295b37d`). For the line it is
 one wish: nothing is taken between the two, and the line closes once, after the last answer. Tests:
 `AResetThatMeetsTheRunsOwnEndStillReturnsToTheBench` (`RunLengthTests`) and, on the page, `AResetThatMeetsTheEndOfTheRunIsOneResetForThePlayer`.

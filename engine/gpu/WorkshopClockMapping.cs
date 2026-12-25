@@ -9,7 +9,7 @@ internal enum ClockBookkeepingFlags : byte { None = 0, Pending = 1 }
 
 /// <summary>
 /// Browser-owned mapping of one native worker origin. External-clock arithmetic is integral.
-/// Live payload: eight 24-byte slots plus 88-byte aligned owner fields = 280 bytes. Array/object
+/// Live payload: eight 24-byte slots plus 104-byte aligned owner fields = 296 bytes. Array/object
 /// headers are additional resident memory. Raw diagnostic observations are returned, not retained.
 /// </summary>
 public sealed class WorkshopClockMapping : IClockMapping
@@ -28,8 +28,8 @@ public sealed class WorkshopClockMapping : IClockMapping
     /// derivation uncertainty of both its ends, and the 500 ppm drift of <see cref="ProbeCapacity"/> - 1 refreshes.</summary>
     public const long MaximumOffsetSpan = 2 * (ProbeLifetime + 4 * (long)TimestampUncertainty.Maximum +
         2 * WorkshopClockDerivation.MaximumUncertaintyNanoseconds) + 2 * (ProbeCapacity - 1) * (RefreshSpacing / 2_000);
-    /// <summary>Eight 24-byte slots plus 88-byte aligned owner fields (the renewal lapse age added 8, Story 9.4b D23).</summary>
-    public const int BookkeepingBytes = 280;
+    /// <summary>Eight 24-byte slots plus 104-byte aligned owner fields.</summary>
+    public const int BookkeepingBytes = 296;
     public const long RecoveryLifetime = RefreshSpacing;
     public const int RecoveryProbeLimit = ProbeCapacity;
     private readonly WorkshopClockPeer _peer;
@@ -38,6 +38,10 @@ public sealed class WorkshopClockMapping : IClockMapping
     private ulong _sequence;
     private long _lastRequester, _lastSent, _recoveryStarted;
     private long _renewalLapseAge;
+    /// <summary>What master time is ahead of the requester's own clock, at least; empty until something has proved a bound. What the
+    /// master stamps was sent before it is received, so everything received proves one, and the largest is nearest. It is kept until
+    /// an exchange disproves it.</summary>
+    private long? _ahead;
     // One budget for both bounded episodes (R3-F1): probes sent in the current recovery or renewal, at most
     // RecoveryProbeLimit, within RecoveryLifetime of _recoveryStarted.
     private byte _recoverySends;
@@ -105,7 +109,8 @@ public sealed class WorkshopClockMapping : IClockMapping
         // A reply stamped under a newer master derivation cannot be mapped together with intervals from the old one;
         // with no retained slot there is nothing to discard and no recalibration to report (edge-case E3).
         AcceptDerivation(reply, outcome);
-        var interval = outcome == ClockProbeOutcome.Accepted ? Offset(reply, EndpointUncertainty) : default;
+        var answered = outcome == ClockProbeOutcome.Accepted;
+        var interval = answered ? Offset(reply, EndpointUncertainty) : default;
         // Renewing (R2-F1, R3-F1): an exchange concludes the renewal only when it alone qualifies the mapping through the
         // refresh horizon, the width bound that ends ordinary recovery. A wider one cannot see a clock move smaller than
         // its own width, so it is inconclusive: not retained, consumers keep holding, the renewal keeps probing within
@@ -138,6 +143,7 @@ public sealed class WorkshopClockMapping : IClockMapping
 
         CommitClockSlots(reply, outcome, interval, candidate, candidateAnchor, candidateCount, candidateNext,
             expired, suspect, exhausted, stalledPastWidth, renewed, retained);
+        if (answered) TestBound(interval);
         UpdateAvailability(reply.RequesterReceived, outcome == ClockProbeOutcome.Accepted ? interval : null, reply);
         return new(reply, outcome, interval);
     }
@@ -311,6 +317,42 @@ public sealed class WorkshopClockMapping : IClockMapping
         if (candidate.Lower < 0 || candidate.Upper > long.MaxValue || candidate.Width > MaximumMappedWidth) return false;
         masterInterval = candidate;
         return true;
+    }
+
+    public void Prove(MasterTimeNanoseconds reached, MonotonicNanoseconds received) =>
+        Raise((Int128)reached.Value - received.Value);
+
+    public void Prove(WorkshopClockStamp sent, MonotonicNanoseconds received)
+    {
+        sent.Validate();
+        if (sent.Domain != WorkshopClockDomain.SimulationMonotonic || sent.Generation != Generation)
+            throw new ArgumentException("Stamp belongs to another native clock.");
+        Raise((Int128)sent.Time.Value - sent.Uncertainty.Value - _peer.MasterOrigin.Value - received.Value);
+    }
+
+    private void Raise(Int128 ahead)
+    {
+        var bound = checked((long)ahead);
+        _ahead = _ahead is { } known ? Math.Max(known, bound) : bound;
+    }
+
+    /// <summary>Holds the bound against one answered exchange: a bound above all that the exchange admits comes from a clock that has
+    /// since been set back or has drifted, and gives way to it.</summary>
+    private void TestBound(ClockInterval offset)
+    {
+        var upper = offset.Upper - _peer.MasterOrigin.Value + EndpointUncertainty.Value;
+        if (_ahead is { } known && known > upper) _ahead = null;
+        Raise(offset.Lower - _peer.MasterOrigin.Value - EndpointUncertainty.Value);
+    }
+
+    /// <summary>The later of two moments that master time has reached: the early end of the mapped time, and the requester's own clock
+    /// plus the proven bound. A requester too slow for the clock's own exchanges has the second alone.</summary>
+    public MasterTimeNanoseconds Reached(MonotonicNanoseconds now)
+    {
+        var mapped = TryMasterNow(now, out var master);
+        var ahead = _ahead ?? throw new InvalidOperationException("Nothing has proved a master time yet.");
+        var reached = Math.Max(0, checked(now.Value + ahead));
+        return new(mapped ? Math.Max(reached, checked((long)master.Lower)) : reached);
     }
 
     /// <summary>The one mapped-width bound: a drift-widened interval plus twice the maximum admitted sample uncertainty

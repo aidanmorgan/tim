@@ -96,7 +96,6 @@ test('the master rejects every probe, stamp or epoch WorkshopClockWire.EncodeRep
         'another origin': [probe(peer(WorkshopRuntimeRole.Browser, 5n)), 3_000_000n, 3_000_000n, 0],
         'a zero sequence': [probe(owner, 0n), 3_000_000n, 3_000_000n, 0],
         'a negative requester stamp': [probe(owner, 7n, -1n), 3_000_000n, 3_000_000n, 0],
-        'a receipt before the master origin': [probe(owner), 999_999n, 1_000_000n, 0],
         'a reply that reverses time': [probe(owner), 3_000_000n, 2_999_999n, 0],
         'a short probe': [probe(owner).subarray(0, 79), 3_000_000n, 3_000_000n, 0],
         'a negative epoch': [probe(owner), 3_000_000n, 3_000_000n, -1],
@@ -107,7 +106,18 @@ test('the master rejects every probe, stamp or epoch WorkshopClockWire.EncodeRep
     };
     for (const [label, [asked, received, sent, epoch, uncertainty = 0]] of Object.entries(cases))
         assert.equal(clockRing.encodeReply(asked, owner, received, sent, epoch, uncertainty), null, label);
-    assert.ok(clockRing.encodeReply(probe(owner), owner, 1_000_000n, 1_000_000n, 0, 0), 'control: the origin itself is admitted');
+    assert.ok(clockRing.encodeReply(probe(owner), owner, 1_000_000n, 1_000_000n, 0, 0), 'control: an ordered answer is admitted');
+});
+
+test('a master whose clock reads a time before the session began answers all the same', async () => {
+    // Each context's time origin carries the host clock's own setting, so a clock set back during a start reads like this.
+    const before = -3_600_000_000_000n, clock = clockRing.attachClockRing(clockRing.createClockRing());
+    const owner = peer(WorkshopRuntimeRole.Browser);
+    const answer = ask(clock, WorkshopRuntimeRole.Browser, probe(owner));
+    clockRing.serveRequests(clock, { [WorkshopRuntimeRole.Browser]: owner }, () => before);
+    assert.equal(stamps(await answer).received, before);
+    const exchange = clockRing.encodeDerivationExchange({ before: 1n, master: before, after: 2n, epoch: 0 });
+    assert.equal(new DataView(exchange.buffer).getBigInt64(8, true), before);
 });
 
 function startMaster(buffer: SharedArrayBuffer, peers: Partial<Record<WorkshopRuntimeRole, Uint8Array>>) {
@@ -341,7 +351,7 @@ test('startup qualification waits for a master that answers after a minute', asy
     } } });
     await controlled.qualifyDerivation(clock, ticking(), 2, {
         qualified: () => qualified >= 3,
-        qualify: exchange => { assert.equal(exchange.master, 1_501_000n); qualified++; return true; },
+        qualify: exchange => { assert.equal(exchange.master, 1_501_000n); qualified++; },
         missed: () => { missed++; }, turn: async () => {}, retired: () => false
     });
     assert.equal(missed, stalls, 'one miss for each wait that timed out');
@@ -360,7 +370,7 @@ for (const [name, asleep] of [['slowly', 'wide'], ['too late', 'timed-out']] as 
         } } });
         await controlled.qualifyDerivation(clock, ticking(), 2, {
             qualified: () => narrow === 16,
-            qualify: () => { const wasAwake = awake; awake = true; if (wasAwake) narrow++; return wasAwake; },
+            qualify: () => { if (awake) narrow++; awake = true; },
             missed: () => {}, turn: async () => { awake = false; assert.ok(++turns < 100, 'the start makes no progress'); }, retired: () => false
         });
         assert.equal(narrow, 16);
@@ -370,9 +380,22 @@ test('a master that always answers slowly leaves the event loop its turns', asyn
     const clock = clockRing.attachClockRing(clockRing.createClockRing());
     const controlled = await controlledClock({ wait: { value() { clockRing.serveRequests(clock, {}, () => 1_501_000n); return 'ok'; } } });
     let turns = 0, slow = 0;
-    await controlled.qualifyDerivation(clock, ticking(), 2, { qualified: () => false, qualify: () => { assert.ok(++slow < 1000); return false; },
+    await controlled.qualifyDerivation(clock, ticking(), 2, { qualified: () => false, qualify: () => { assert.ok(++slow < 1000); },
         missed: () => {}, turn: async () => { turns++; }, retired: () => turns === 10 });
     assert.equal(turns, 10);
+});
+// Defect: answers that all come in time but do not agree leave no turn, so the page hears nothing for as long as that lasts.
+test('every batch of answers that do not agree leaves the event loop a turn', async () => {
+    const clock = clockRing.attachClockRing(clockRing.createClockRing());
+    const controlled = await controlledClock({ wait: { value() { clockRing.serveRequests(clock, {}, () => 1_501_000n); return 'ok'; } } });
+    const batch = 64, disagreeing = 10;
+    let answers = 0, turns = 0;
+    await controlled.qualifyDerivation(clock, ticking(), 2, {
+        qualified: () => answers === (disagreeing + 1) * batch,
+        qualify: () => { answers++; },
+        missed: () => assert.fail('every answer came in time'), turn: async () => { turns++; }, retired: () => false
+    });
+    assert.ok(turns >= disagreeing, `${turns} turns in ${disagreeing} batches`);
 });
 // Defect: a master that failed never answers, so a start without a time limit would wait for ever.
 test('startup qualification ends when the session is retired while the master is silent', async () => {

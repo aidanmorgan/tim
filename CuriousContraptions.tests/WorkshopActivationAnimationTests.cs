@@ -631,6 +631,7 @@ public sealed class WorkshopActivationAnimationTests
         public WorkshopResponse LatestWorkerRead => _world.Latest;
         public IWorkshopDeclaredPresentation Presentation => _world.Presentation!;
         public WorkshopSchedule Schedule => _installed!.Value;
+        public IWorkshopScheduleInstallation Installation => _world.Installation;
         public List<ChannelControl> Controls { get; } = [];
         public bool HoldPreparation { get; set; }
         private TaskCompletionSource? _heldEgress;
@@ -813,6 +814,15 @@ public sealed class WorkshopActivationAnimationTests
             return _world.Committed;
         }
 
+        /// <summary>Commits one tick at the worker clock's present time, however late that is, and delivers its read, unless the page is
+        /// still busy with an earlier one.</summary>
+        public async Task CommitNow(bool deliver = true)
+        {
+            _world.ClockHeld = true;
+            try { if (deliver) await Advance(1); else await AdvanceWithoutDelivery(); }
+            finally { _world.ClockHeld = false; }
+        }
+
         private void ObserveWorkerTime() => AdvanceBrowserClockTo(WorkerNow());
 
         public void AdvanceBrowserClockTo(MonotonicNanoseconds target)
@@ -882,10 +892,12 @@ public sealed class WorkshopActivationAnimationTests
             return Control with { Target = target, World = Client.Epoch, Generation = Schedule.World.Epoch.Value,
                 Property = WorkshopDeclaredPresentation.Property(declaration.Property), From = declaration.From, To = declaration.To };
         }
-        public void Output(ChannelControl control, AnimationOutputKind kind, ulong ordinal = 1, CadenceRevision? cadence = null)
+        public void Output(ChannelControl control, AnimationOutputKind kind, ulong ordinal = 1, CadenceRevision? cadence = null,
+            MasterTimeNanoseconds appliedAt = default)
         {
             _event = WorkshopActivationAnimationTests.Output(control, cadence ?? Schedule.Revision, kind,
                 kind is AnimationOutputKind.Acknowledgement or AnimationOutputKind.Rejected ? control.Sequence : ordinal);
+            BinaryPrimitives.WriteInt64LittleEndian(_event.AsSpan(WorkshopAnimationWire.OutputAppliedAtOffset), appliedAt.Value);
             _animationOutput();
         }
         public void CompletePreparation()
@@ -949,18 +961,36 @@ public sealed class WorkshopActivationAnimationTests
         {
             for (var i = 0; i < 8; i++) { _milliseconds += 10; _service(); }
         }
+        /// <summary>A page so slow that no answer of the master clock reaches it before the question has expired.</summary>
+        public bool ClockUnanswered { get; set; }
         public void SendProbe(int client, byte[] probe)
         {
-            var now = WorkshopNativeClock.FromMilliseconds(_milliseconds);
-            _event = WorkshopClockWire.EncodeReply(probe, _peer, now, now, _derivation, 0);
+            if (ClockUnanswered) return;
+            var master = WorkshopNativeClock.FromMilliseconds(_milliseconds - _masterBack);
+            _event = WorkshopClockWire.EncodeReply(probe, _peer, master, master, _derivation, 0);
             _clockReply();
+        }
+        private double _masterBack;
+        /// <summary>From now on the master clock answers the page and the Animation worker with a new derivation that is this much earlier.</summary>
+        public void SetMasterBack(int milliseconds)
+        {
+            (_masterBack, _derivation) = (_masterBack + milliseconds, new(_derivation.Value + 1));
+            Animation.SetMasterBack(milliseconds * 1_000_000L);
+        }
+        /// <summary>One look of the real Animation worker for its next pulse; the page receives what it sends.</summary>
+        public void ServiceAnimation()
+        {
+            foreach (var bytes in Animation.Evaluate(WorkerNow()))
+            {
+                _event = bytes;
+                _animationOutput();
+            }
         }
         public byte[] EventBytes(int client) => _event;
         public byte[] EventReadIdentity(int client) => _readIdentity;
         public MonotonicNanoseconds EventTime(int client) => WorkshopNativeClock.FromMilliseconds(_milliseconds);
         public bool AnimationQualified(int client) => _startupFailure != WorkshopObservationTests.StartupFailure.Qualification;
         public int[] DisplayRate(int client) => [60, 1];
-        public void Qualified(int client) { }
         private WorkshopPublicationException? _badPublication;
         private InvalidOperationException? _retiredTransport;
         public int Status(int client) => (int)(_badPublication is not null || _retiredTransport is not null ||

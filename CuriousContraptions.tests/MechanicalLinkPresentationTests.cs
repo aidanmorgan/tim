@@ -146,14 +146,13 @@ public sealed partial class MechanicalLinkPresentationTests
         BinaryPrimitives.WriteSingleLittleEndian(bytes.AsSpan(128), float.NaN);
         Assert.Throws<ArgumentException>(() => codec.ReadGeometry(bytes, h.Latest.Session, h.Latest.MasterGeneration, h.Latest.Cadence));
     }
-    public enum BadSample { Target, World, Epoch, Cadence, Pulse, FutureTime, FutureTick, Truncated }
+    public enum BadSample { Target, World, Epoch, Cadence, Pulse, FutureTick, Truncated }
     [Theory]
     [InlineData(BadSample.Target)]
     [InlineData(BadSample.World)]
     [InlineData(BadSample.Epoch)]
     [InlineData(BadSample.Cadence)]
     [InlineData(BadSample.Pulse)]
-    [InlineData(BadSample.FutureTime)]
     [InlineData(BadSample.FutureTick)]
     [InlineData(BadSample.Truncated)]
     public async Task ClientRejectsInvalidGeometryAtomicallyAndRetiresItOnReset(BadSample defect)
@@ -192,7 +191,6 @@ public sealed partial class MechanicalLinkPresentationTests
             BadSample.Target => next with { Geometry = route with { Target = new(route.Target.Value + 999) } },
             BadSample.World => next with { World = new(valid.World.Value + 1) },
             BadSample.Epoch => next with { World = new(valid.World.Value - 1), Generation = valid.Generation + 1 },
-            BadSample.FutureTime => next with { AppliedAt = new(next.AppliedAt.Value + 1_000_000_000) },
             BadSample.FutureTick => next with { Geometry = route with
                 { Tick = new(scheduling.DueTick(schedule.World, schedule.Settings, next.AppliedAt).Value + 1) } },
             BadSample.Pulse => valid,

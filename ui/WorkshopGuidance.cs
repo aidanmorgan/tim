@@ -118,6 +118,7 @@ public partial class Workshop
         _removeButton = Button("Remove", DeleteSelected);
         actions.AddChild(_removeButton);
         contextual.AddChild(actions);
+        lift.MouseBehaviorRecursive = Control.MouseBehaviorRecursiveEnum.Enabled; // A drag on this button lifts the part and never scrolls.
     }
 
     private void SetGizmoMode(bool move)
@@ -330,12 +331,16 @@ public partial class Workshop
 
     private void ProcessFrame(float delta)
     {
-        RefreshConnectionArtwork(World.WorkshopRead.Presentation.Ropes);
+        RefreshConnectionArtwork(World.ShownRopes);
+        // The clock shows the moment that the parts and ropes are drawn at.
+        _time.Text = $"{World.DisplaySimulationTime.SecondsSince(default):00.00} s";
+        _slowRun.Visible = _speed.Observe(World.WorkshopPhase, World.WorkshopRead.Tick, World.Construction.Settings.SimulationRate, FrameClock());
         ApplyUiBindings();
         PanCamera(delta);
         RefreshPlacementPreview();
         RefreshToolVisibility();
         ResizePartsToolbox();
+        PlaceSlowRun();
     }
 
     private void RefreshPlacementPreview()

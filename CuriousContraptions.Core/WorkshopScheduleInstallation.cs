@@ -15,7 +15,15 @@ internal sealed class WorkshopScheduleInstallation(MonotonicNanoseconds origin,
     private ScheduleTransition _transition;
 
     public WorkshopSchedule? Installed { get; private set; }
+    public LostTime Lost { get; private set; }
     public bool Pending => _endpoint is not null;
+    private WorkshopSchedule Running => Installed ?? throw new InvalidOperationException("Missing physical schedule.");
+
+    public bool CaughtUp(SimulationTick committed) =>
+        committed.Value >= Running.World.DueTick(Running.Settings, Running.World.Counted(now(), Lost)).Value;
+
+    public void DropLateTime(SimulationTick committed) =>
+        Lost = Running.World.LostAfter(Running.Settings, committed, now(), Lost);
 
     public void Prepare(CommandSequence owner, WorkshopResponse endpoint, ScheduleTransition transition)
     {
@@ -44,7 +52,7 @@ internal sealed class WorkshopScheduleInstallation(MonotonicNanoseconds origin,
         }
         try
         {
-            Installed = schedule;
+            Installed = schedule; Lost = default;
             foreach (var recipient in Recipients)
             {
                 var bytes = new byte[WorkshopScheduleWire.HeaderBytes + WorkshopScheduleWire.ScheduleBytes];

@@ -157,7 +157,7 @@ public sealed partial class MechanicalLinkPresentationTests
                 session.Committed, session.InstalledScene.Physics);
             session.Client.ReceiveAnimation(core.Codecs.Animation.Geometry(new(101, 206), new(1), schedule.Revision,
                 new(schedule.World.WorldGeneration, schedule.World.Epoch.Value, new(pulse), observed, geometry)));
-            if (session.Client.TryPresent(1_000 + pulse, out var sample)) physical = sample;
+            if (session.Client.TryPresent(1_000 + pulse, out var sample) && bench != BeltBench.RunningWithHeldPoses) physical = sample;
             if (running && (bench == BeltBench.Running || pulse <= settled))
                 physical = physical with { SimulationTime = new(PhysicalTime.FromNanoseconds(
                     core.Scheduling.Deadline(rate, new(pulse - 1)).Value - schedule.World.AnchorMaster.Value)) };

@@ -67,13 +67,32 @@ public readonly struct HollowSolid(ColliderShapeKind kind, Vector3 position, Vec
         }
     }
 
-    /// <summary>Conservative world bounds of the transformed local box, including every partial-sweep endpoint.</summary>
+    /// <summary>World bounds that contain the solid: a quadrilateral profile's transformed local box, and an annular profile's extent
+    /// along each world axis, which for a partial sweep covers the swept material and not the rest of its revolution.</summary>
     public void Bounds(out Vector3 min, out Vector3 max)
     {
-        var radial = Annular ? Radius + LaneY : OuterRadius;
+        if (Annular)
+        {
+            min = Position - new Vector3(SweptExtent(-Vector3.UnitX), SweptExtent(-Vector3.UnitY), SweptExtent(-Vector3.UnitZ));
+            max = Position + new Vector3(SweptExtent(Vector3.UnitX), SweptExtent(Vector3.UnitY), SweptExtent(Vector3.UnitZ));
+            return;
+        }
+        var radial = OuterRadius;
         var extent = radial * Vector3.Abs(X) + LaneY * Vector3.Abs(Y) + radial * Vector3.Abs(Z);
         min = Position - extent;
         max = Position + extent;
+    }
+
+    /// <summary>An annular profile's largest signed distance from <see cref="Position"/> along the unit direction d (its support value).
+    /// At an azimuth whose radial direction makes the dot product p with d, the tube circle reaches R·p + r_o·√(p² + (d·Y)²), which
+    /// rises with p because R > r_o; so the extreme azimuth is d's own when the sweep contains it, and otherwise the end nearer to it.</summary>
+    private float SweptExtent(Vector3 d)
+    {
+        var x = Vector3.Dot(d, X); var y = Vector3.Dot(d, Y); var z = Vector3.Dot(d, Z);
+        var p = Full || InSweep(MathF.Atan2(z, x), LaneZ)
+            ? MathF.Sqrt(x * x + z * z)
+            : MathF.Max(x, x * MathF.Cos(LaneZ) + z * MathF.Sin(LaneZ));
+        return Radius * p + LaneY * MathF.Sqrt(p * p + y * y);
     }
 
     /// <summary>Analytic incident outward feature normals at a measured surface witness.
@@ -460,38 +479,12 @@ public readonly struct HollowSolid(ColliderShapeKind kind, Vector3 position, Vec
         return Vector3.Dot(top - bottom, d) >= 0f ? top : bottom;
     }
 
-    /// <summary>Reconstructs a curved feature's support from its initial profile and radial branch.
-    /// The reference radial direction is world-fixed, so pure revolution-axis spin leaves a full solid unchanged.</summary>
-    public Vector3 CurvedSupport(Vector3 facing, Vector3 referenceRadial, float radialSign, float axial, float profileRadius,
-        HollowSurface surface)
-    {
-        var reference = RadialUnit(referenceRadial, X);
-        var projected = facing - Vector3.Dot(facing, Y) * Y;
-        var length = projected.Length();
-        var radial = length > 1e-6f ? radialSign * projected / length : reference;
-        if (Annular)
-        {
-            if (!Full)
-            {
-                var angle = MathF.Atan2(Vector3.Dot(radial, Z), Vector3.Dot(radial, X));
-                if (!InSweep(angle, LaneZ))
-                {
-                    var end = MathF.Cos(LaneZ) * X + MathF.Sin(LaneZ) * Z;
-                    radial = Vector3.Dot(radial, X) >= Vector3.Dot(radial, end) ? X : end;
-                }
-            }
-            var meridian = Vector3.Dot(facing, radial) * radial + Vector3.Dot(facing, Y) * Y;
-            var unit = meridian.LengthSquared() > 1e-18f ? Vector3.Normalize(meridian) : Y;
-            var radius = surface == HollowSurface.Bore ? -LaneX : LaneY;
-            return Position + Radius * radial + radius * unit;
-        }
-        return Position + axial * Y + profileRadius * radial;
-    }
-
-    /// <summary>The unit direction of v perpendicular to the axis, or the fallback when v lies (nearly) along it.</summary>
+    /// <summary>The unit direction of v perpendicular to the axis, or the fallback when v lies (nearly) along it. It is built from v's
+    /// parts along the solid's own X and Z, so it lies across the axis also when almost all of v lies along it; what is left of v
+    /// without its axial part would then be mostly rounding, much of it along the axis.</summary>
     public Vector3 RadialUnit(Vector3 v, Vector3 fallback)
     {
-        var p = v - Vector3.Dot(v, Y) * Y;
+        var p = Vector3.Dot(v, X) * X + Vector3.Dot(v, Z) * Z;
         var length = p.Length();
         return length > 1e-6f * MathF.Max(1f, v.Length()) ? p / length : fallback;
     }

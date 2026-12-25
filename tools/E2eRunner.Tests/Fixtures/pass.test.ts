@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 test('first passes', () => {
-    for (const signal of ['DebtFault', 'ClockRecalibrated', 'ClockReplyRejected', 'ClockRenewedLate', 'ClockOffsetWide', 'SimulationUnresponsive'])
+    for (const signal of ['ClockRecalibrated', 'ClockReplyRejected', 'ClockRenewedLate', 'ClockOffsetWide'])
         console.log(`E2E_OBSERVED ${signal} fixture line`);
     console.log('Session clock late renewals (reported, not a failure): 1; first: fixture');
     assert.equal(1, 1);

@@ -194,14 +194,41 @@ public sealed class WorkshopClockDerivationTests
     }
 
     [Fact]
-    public void MoreOutliersThanTheAllowanceRefuseTheSessionAsNoStableOffset()
+    public void AStartWhoseExchangesDoNotAgreeAsksAgainUntilTheyDo()
     {
-        // Two masters 1 ms apart in turn: no correction is admitted by all but at most StartupOutlierLimit exchanges.
+        // failure: a clock that is set while the game starts ends the start. Two masters 1 ms apart in turn: too few exchanges agree.
         var derivation = new WorkshopClockDerivation();
-        for (var i = 0; i < WorkshopClockDerivation.StartupExchanges - 1; i++)
+        for (var i = 0; i < WorkshopClockDerivation.StartupExchanges; i++)
             derivation.Qualify(new(100000000 + i, 100000000 + i + 5000 + (i % 2) * 1_000_000, 100000000 + i + 10000, Initial));
-        var error = Assert.Throws<InvalidOperationException>(() => derivation.Qualify(new(200000000, 201005000, 200010000, Initial)));
-        Assert.Contains("not a stable offset within the nanosecond bound", error.Message);
+        Assert.False(derivation.IsQualified);
+        Assert.Throws<InvalidOperationException>(() => derivation.StartupCorrection);
+        // From now on the master stays an hour behind, before the session's first moment, and only what is asked from now on counts.
+        const long hour = 3_600_000_000_000;
+        for (var i = 0; i < WorkshopClockDerivation.StartupExchanges; i++)
+            derivation.Qualify(new(200000000 + i, 200005000 + i - hour, 200010000 + i, Initial));
+        Assert.True(derivation.IsQualified);
+        Assert.Equal(hour, derivation.StartupCorrection);
+        Assert.Equal(0, derivation.StartupOutliers);
+    }
+
+    /// <summary>The master may read a time before the session's first moment. failure: its answer is refused as a foreign one, which ends
+    /// the session.</summary>
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(-5_000_000)]
+    public void AnAnswerFromBeforeTheSessionBeganIsPassedOverAndTheNextOneCounts(long reading)
+    {
+        var map = Ready(Initial);
+        Assert.Equal(ClockProbeOutcome.Reversed, Answer(320_000_000, reading));
+        Assert.True(map.IsQualified);
+        Assert.Equal(ClockProbeOutcome.Accepted, Answer(570_000_000, 620_000_000));
+
+        ClockProbeOutcome? Answer(long asked, long read)
+        {
+            var probe = map.BeginProbe(new(asked))!.Value;
+            var reply = WorkshopClockWire.EncodeReply(WorkshopClockWire.EncodeProbe(probe, Peer), Peer, new(read), new(read), Initial, 0);
+            return map.ReceiveEncoded(reply, new(asked))?.Outcome;
+        }
     }
 
     [Fact]
@@ -542,6 +569,28 @@ public sealed class WorkshopClockDerivationTests
     {
         var probe = map.BeginProbe(new(sent))!.Value;
         return map.Receive(new(probe, new(sent + offset), new(sent + offset), new(sent), derivation));
+    }
+
+    /// <summary>What a requester receives tells it the least that master time can be, also before or without an answered exchange. A word
+    /// that arrives late tells less and takes nothing back; an exchange that disproves the bound does. Defects excluded: a time that
+    /// falls behind by the delay of the latest word, and one that stays ahead of a master that was set back.</summary>
+    [Fact]
+    public void WhatIsReceivedBoundsTheMasterTimeUntilAnExchangeDisprovesIt()
+    {
+        const long millisecond = 1_000_000;
+        var map = new WorkshopClockMapping(Peer);
+        Assert.Throws<InvalidOperationException>(() => map.Reached(new(0)));
+        map.Prove(new MasterTimeNanoseconds(20 * millisecond), new(0));
+        Assert.Equal(25 * millisecond, map.Reached(new(5 * millisecond)).Value);
+        map.Prove(new MasterTimeNanoseconds(10 * millisecond), new(5 * millisecond));
+        Assert.Equal(26 * millisecond, map.Reached(new(6 * millisecond)).Value);
+
+        // One answered exchange does not qualify the mapping. It says 50 ms, less its uncertainty of a few tenths.
+        Accept(map, 10 * millisecond, Initial);
+        Assert.False(map.IsQualified);
+        Assert.InRange(map.Reached(new(10 * millisecond)).Value, 59 * millisecond, 60 * millisecond);
+        Accept(map, 20 * millisecond, new(1), 30 * millisecond);
+        Assert.InRange(map.Reached(new(20 * millisecond)).Value, 49 * millisecond, 50 * millisecond);
     }
 
     [Fact]

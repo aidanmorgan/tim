@@ -99,7 +99,7 @@ These labels sit under their existing canonical work IDs ([requirements](../requ
 <a id="p019-debt"></a>
 ### P0-019 · p019-debt
 
-**Outcome:** overload is bounded and visible; physics time is never silently stretched. Exact debt counters are release-checklist measurements.
+**Outcome:** a run that is too slow for real time goes on more slowly, without skipping a tick, and the page says so. It is never stopped for being slow.
 
 <a id="p020-run"></a>
 ### P0-020 · p020-run
@@ -186,7 +186,7 @@ Delivered through thin vertical slices (<1 day developer effort each), followed 
 <a id="p011-bounds"></a>
 ### P0-011 · p011-bounds (delivered at ENGINE-CORE-2a3 and 2a4)
 
-**Outcome:** the AABB broadphase with speculative margin |v|·dt + slop cannot miss a declared interaction. **Acceptance:** a 64 m/s ball never tunnels a 1-cell wall in 20 runs; three stacked boxes settle within 60 frames. Timing latency and clock debt are advisory telemetry.
+**Outcome:** the AABB broadphase with speculative margin |v|·dt + slop cannot miss a declared interaction. **Acceptance:** a 64 m/s ball never tunnels a 1-cell wall in 20 runs; three stacked boxes settle within 60 frames. Timing latency and lost time are advisory telemetry.
 
 <a id="p011-intervals"></a>
 ### P0-011 · p011-intervals

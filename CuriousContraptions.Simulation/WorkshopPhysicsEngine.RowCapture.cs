@@ -95,8 +95,8 @@ internal sealed partial class WorkshopPhysicsEngine
         _captureReactions.Commit(_rowTable, _rowPasses.Impulse, _rowBudgets.RowDebits);
         RecordShaftAllowances();
         var points = _rowAssembler.SortedContacts;
-        _contactWorkReleases.Commit(points, _rowAssembler.ContactNormalRows, _rowAssembler.ContactReleases, _rowPasses.Impulse,
-            _contactWorkMarks);
+        _contactWorkReleases.Commit(points, _rowAssembler.ContactNormalRows, _rowAssembler.ContactReleases, _rowTable.Approach,
+            _rowPasses.Impulse, _contactWorkMarks);
         CarryMomentum();
         WriteRowVelocities(_rowBodies.Velocity, _rowBodies.Spin);
         ContactObservations.CommitPoints(points, _rowAssembler.ContactNormalRows, _rowAssembler.ContactReleases, _rowTable,

@@ -3,11 +3,11 @@ using System.Globalization;
 namespace CuriousContraptions.E2eRunner;
 
 /// <summary>One calibration trial: the Parallel set on <see cref="Workers"/> workers.</summary>
-internal sealed record CalibrationTrial(int Workers, double WallSeconds, bool AllPassed, int DebtFaults, long PeakRssBytes,
+internal sealed record CalibrationTrial(int Workers, double WallSeconds, bool AllPassed, long PeakRssBytes,
     IReadOnlyDictionary<string, double> DurationsMs);
 
 /// <summary>Why a trial's N is not eligible (spec D9).</summary>
-internal enum TrialRejection { NotAllPassed = 1, DebtFaults, Memory, SlowerThanTwiceSerial, GainBelowTenPercent }
+internal enum TrialRejection { NotAllPassed = 1, Memory, SlowerThanTwiceSerial, GainBelowTenPercent }
 
 internal static class Calibration
 {
@@ -23,7 +23,6 @@ internal static class Calibration
         ArgumentNullException.ThrowIfNull(trials);
         var rejections = new List<TrialRejection>();
         if (!trial.AllPassed) rejections.Add(TrialRejection.NotAllPassed);
-        if (trial.DebtFaults > 0) rejections.Add(TrialRejection.DebtFaults);
         if (trial.PeakRssBytes > physicalMemory / 2) rejections.Add(TrialRejection.Memory);
         if (trial.Workers == 1) return rejections;
         var baseline = trials.Single(candidate => candidate.Workers == 1);
@@ -41,7 +40,7 @@ internal static class Calibration
     public static string Table(IReadOnlyList<CalibrationTrial> trials, long physicalMemory)
     {
         ArgumentNullException.ThrowIfNull(trials);
-        var lines = new List<string> { "| N | wall s | pass | debt faults | peak RSS GiB | slowest file vs N=1 | rejections |", "|---|---|---|---|---|---|---|" };
+        var lines = new List<string> { "| N | wall s | pass | peak RSS GiB | slowest file vs N=1 | rejections |", "|---|---|---|---|---|---|" };
         var baseline = trials.FirstOrDefault(trial => trial.Workers == 1);
         foreach (var trial in trials.OrderBy(trial => trial.Workers))
         {
@@ -50,7 +49,7 @@ internal static class Calibration
             var slowest = ratios.Length == 0 ? "-" : ratios.MaxBy(file => file.Ratio) is var worst
                 ? FormattableString.Invariant($"{worst.Ratio:F2}x ({worst.Name})") : "-";
             lines.Add(FormattableString.Invariant(
-                $"| {trial.Workers} | {trial.WallSeconds:F1} | {trial.AllPassed} | {trial.DebtFaults} | {trial.PeakRssBytes / (1024.0 * 1024 * 1024):F2} | {slowest} | {string.Join(",", Rejections(trial, trials, physicalMemory))} |"));
+                $"| {trial.Workers} | {trial.WallSeconds:F1} | {trial.AllPassed} | {trial.PeakRssBytes / (1024.0 * 1024 * 1024):F2} | {slowest} | {string.Join(",", Rejections(trial, trials, physicalMemory))} |"));
         }
         return string.Join('\n', lines) + "\n";
     }

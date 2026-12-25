@@ -32,7 +32,10 @@ reply. Retain raw times/rejections. Refresh every250ms in foreground. The500ppm 
 frozen maximum drift assumption requiring independent actual-clock qualification, not established
 by fitting. At receipt compare the NEW quantization-expanded offset interval with the OLD interval
 expanded to that same B receipt time; touching endpoints overlap. Disjoint intervals produce
-ClockSuspect, stop interpolation and require fresh8-probe calibration. A new estimate does not
+ClockSuspect and require fresh8-probe calibration. Neither that nor an expired mapping holds the picture:
+the page and the Animation worker go on without the clock's answers, by the one rule in
+[section 5 of the design](../../design/worker-transport-and-lifecycle.md#5-master-clock-physicaltime--rational-scheduling)
+("Display Frame Admission"). A new estimate does not
 shrink/erase the recorded uncertainty of already retained samples. Never rescale physics.
 At age>500ms or any mapped sample halfwidth>1ms the mapping/sample is invalid. Expired mapping
 never becomes zero uncertainty. The arithmetic still needs independently measured<=1ms actual
@@ -170,9 +173,9 @@ Missing deliveries can exhaust either. P0-025/034 must measure whether the fixed
 
 S wakes independently, computes whole due ticks from monotonic elapsed at120Hz and executes at
 most4 ticks per scheduler turn, then yields to control/returns. Each tick retains four substeps.
-No skipped tick, adaptive physics dt or renderer-driven catch-up. Debt remains measured; if debt
-exceeds100ms stop scheduling new ticks at the last commit, emit sticky Capacity fault and enter
-ReversibleFailure. Explicit Reset/Load/recovery is needed; never silently erase debt and resume.
+No skipped tick, adaptive physics dt or renderer-driven catch-up. Debt remains measured; debt over
+100ms becomes lost time, which is counted, published and shown to the player, and the run goes on
+([a slow run is never stopped for being slow](../../design/worker-transport-and-lifecycle.md#lost-time)).
 A evaluates at60Hz independently, at most1 evaluation per turn at actual elapsed clock time.
 Missed cosmetic samples may be replaced, not reliable occurrences; analytic evaluator phase is
 advanced to current admitted clock time, with existing present-once rules preserved.
@@ -182,17 +185,19 @@ envelopes before its bounded evaluation/tick group. Rotate the finite incoming e
 no permanently preferred peer. Pending controls force a yield between whole ticks, not interruption
 of a transaction. Target foreground service gap<=8.333334ms S,<=16.666667ms A; actual gap/CPU is
 recorded. These algorithmic limits do not promise OS scheduling or cancel a long synchronous solver.
->50ms unexplained application work remains P0-003 failure even if watchdog eventually recovers.
+>50ms unexplained application work remains P0-003 failure.
 
 A history age>50ms or reliable age>50ms immediately flags stale/performance failure while keeping
-UI controls responsive; it is not a new acceptable latency. Bracket shortage freezes affected world
-display. At500ms unresolved reliable stall stop S as above;1000ms missing liveness faults Worker.
+UI controls responsive; it is not a new acceptable latency. A page that holds only ticks later than the
+frame's moment shows the first of them. No age stops S and no silence faults a Worker: a slow device runs
+slower, and the page and A go on without the clock's answers
+([section 5 of the design](../../design/worker-transport-and-lifecycle.md#5-master-clock-physicaltime--rational-scheduling)).
 A stall does not synchronously block physical computation; eventual bounded event/output capacity
 can backpressure S before commit. Do not discard reliable physical events to keep ticking.
 
 On page hidden, B requests Pause via ordinary lifecycle control and hides cosmetic targets through
 existing SetVisible requests. If browser scheduling is suspended before those arrive, no invented
-Pause acknowledgement: S continues only until its own bounded debt/backpressure rules stop it.
+Pause acknowledgement: S continues, and gives up the time that it cannot make good.
 No hidden-tab performance pass. Foreground resumes calibration, validates session/result identities,
 seeds coherent histories and remains paused/faulted until explicit Resume/Reset. Autonomous
 presentation phase uses elapsed monotonic time; hidden intervals skip sampling, not phase identity.

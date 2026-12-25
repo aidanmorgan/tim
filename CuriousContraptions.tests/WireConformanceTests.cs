@@ -327,9 +327,6 @@ public sealed class WireConformanceTests
             case AnimationDeferralDiagnostic value:
                 ExpectUInt64(errors, "count", value.Count, record.GetProperty("deferral"));
                 break;
-            case WorkshopDebtDiagnostic value:
-                ExpectUInt64(errors, "tick", value.CommittedTick.Value, record.GetProperty("debt"));
-                break;
             case WorkshopTickFailureDiagnostic value:
                 ExpectUInt(errors, "fault", (uint)value.Fault, record.GetProperty("tickFailure"));
                 break;
@@ -778,7 +775,7 @@ public sealed class WireConformanceTests
     {
         W.WireRootIdentifier.WorkshopCommand => WorkshopWireFlatBuffers.EncodeCommand(MakeCommand(WorkshopCommandKind.Run)),
         W.WireRootIdentifier.WorkshopResponse => WorkshopWireFlatBuffers.EncodeResponse(MakeResponse(WorkshopResponseKind.Read)),
-        W.WireRootIdentifier.WorkshopObservationBatch => WorkshopWireFlatBuffers.EncodeObservations(MakeObservationBatch(W.ObservationPayload.Debt)),
+        W.WireRootIdentifier.WorkshopObservationBatch => WorkshopWireFlatBuffers.EncodeObservations(MakeObservationBatch(W.ObservationPayload.Deferral)),
         W.WireRootIdentifier.SavedConstruction => EncodeSave(SampleSave()),
         _ => throw new ArgumentOutOfRangeException(nameof(root))
     };
@@ -1129,6 +1126,29 @@ public sealed class WireConformanceTests
         };
     }
 
+    [Fact]
+    public void LostTimeTravelsOnlyWithTheRunItBelongsTo()
+    {
+        var read = MakeResponse(WorkshopResponseKind.Read) with { SourcePulse = default, Lost = new(66_666_667) };
+        Assert.Equal(read.Lost, WorkshopWireFlatBuffers.DecodeResponse(WorkshopWireFlatBuffers.EncodeResponse(read)).Lost);
+        Assert.ThrowsAny<ArgumentException>(() => WorkshopWireFlatBuffers.EncodeResponse(read with { Lost = new(-1) }));
+        Assert.ThrowsAny<ArgumentException>(() => WorkshopWireFlatBuffers.EncodeResponse(
+            MakeResponse(WorkshopResponseKind.Acknowledgement) with { Lost = new(1) }));
+    }
+
+    /// <summary>Defect excluded: an answer read before the session began makes the worker's whole batch of diagnostics unsendable.</summary>
+    [Fact]
+    public void ARecalibrationKeepsAnAnswerFromBeforeTheSessionBegan()
+    {
+        var batch = MakeObservationBatch(W.ObservationPayload.Recalibration);
+        var record = Assert.IsType<ClockRecalibrationDiagnostic>(Assert.Single(batch.Records));
+        var reply = new ClockReply(new(Session, new(1), new(2), WorkshopRuntimeRole.Animation, new(3), new(8)),
+            new(-5), new(-4), new(10), new(1));
+        var sent = WorkshopWireFlatBuffers.EncodeObservations(batch with { Records = [record with { Reply = reply }] });
+        var received = Assert.IsType<ClockRecalibrationDiagnostic>(Assert.Single(WorkshopWireFlatBuffers.DecodeObservations(sent).Records));
+        Assert.Equal(reply, received.Reply);
+    }
+
     private static WorkshopResponse MakeResponse(WorkshopResponseKind kind)
     {
         var result = new WorkshopCommandResult(WorkshopCommandOutcome.Applied, WorkshopRejection.None);
@@ -1162,7 +1182,6 @@ public sealed class WireConformanceTests
             W.ObservationPayload.Derivation => new ClockDerivationDiagnostic(
                 ClockDerivationReport.Startup, ClockDerivationOutcome.Consistent, new(1), 5, null, 1, 2, null, 1, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0),
             W.ObservationPayload.Deferral => new AnimationDeferralDiagnostic(AnimationDeferralCause.Preparation, 3),
-            W.ObservationPayload.Debt => new WorkshopDebtDiagnostic(new(5)),
             W.ObservationPayload.TickFailure => new WorkshopTickFailureDiagnostic(
                 new(WorkshopCommandOutcome.Rejected, WorkshopRejection.WrongPhase), WorkshopRejection.WrongPhase),
             W.ObservationPayload.Capture => new WorkshopCaptureDiagnostic(
