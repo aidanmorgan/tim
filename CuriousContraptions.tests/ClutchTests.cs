@@ -1441,7 +1441,7 @@ public sealed class ClutchArtTests(NativeSceneFixture godot)
             Assert.True(read.Bodies.TryGet(ownedBodies[i], out var state));
             poses[i] = new PresentedBody(state.Body.Id, state.Body.Cell, state.Body.Local, state.Rotation);
         }
-        presentation.Apply([part], root.GlobalTransform, new PresentedBodySet(poses));
+        presentation.Apply(new([part], []), root.GlobalTransform, new PresentedBodySet(poses));
     }
 
     [Fact]

@@ -1110,7 +1110,10 @@ table PrismaticRetentionReadRecord {
     positive_winding_transfer: float;
     contact_work: float;
     gravity_work: float;
-    request_result: ubyte = null;
+    // Whether a release was requested; when it was, request_result carries that RetentionRequestResult's own value. Not an optional field:
+    // a tick's record has one size, whatever happened in the tick.
+    has_request_result: bool;
+    request_result: ubyte;
 }
 
 table MechanicalTransmissionReadRecord {

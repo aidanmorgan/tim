@@ -11,7 +11,9 @@ public interface ICommandCodec
     WorkshopCommand DecodeCommand(ReadOnlySpan<byte> bytes);
     bool MatchesScene(ICompiledScene expected, ICompiledScene supplied);
     byte[] EncodeResponse(WorkshopResponse response);
-    WorkshopResponse DecodeResponse(ReadOnlySpan<byte> bytes);
+    WorkshopResponse DecodeResponse(ReadOnlySpan<byte> bytes, TickContent content = TickContent.Whole);
+    /// <summary>The bytes to keep free for each tick of an installed machine: its first read, which has no motion yet, and every body's paths.</summary>
+    int TickRoom(WorkshopResponse installation);
     byte[] EncodeObservations(WorkshopObservationBatch batch);
     WorkshopObservationBatch DecodeObservations(ReadOnlySpan<byte> bytes);
     IWorkshopResponseEncoder CreateResponseEncoder();

@@ -107,7 +107,7 @@ public sealed class FrameBeforeAnAnswerTests(NativeSceneFixture godot)
                 page.Machine.ReleaseAcknowledgement();
                 Assert.Equal(outcome, (await press.WaitAsync(Stall, TestContext.Current.CancellationToken)).Result.Outcome);
                 shown = world.DisplaySimulationTime;
-                // Half a second: long enough for the picture to come to the tick at which a machine stands.
+                // Thirty frames: long enough for the picture to come to the tick at which a machine stands.
                 for (var frame = 0; frame < 30; frame++) await page.Frame();
                 Assert.Equal((null, end), (world.WorkshopFault, world.WorkshopPhase));
                 if (end == WorkshopSimulationPhase.Running) Assert.True(world.DisplaySimulationTime.Ordinal > shown.Ordinal, "the picture stands after the answer");

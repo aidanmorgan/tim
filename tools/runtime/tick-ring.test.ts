@@ -27,6 +27,21 @@ test('a reader finds every record that the ring still holds, and none that it ha
     assert.equal(reader.read(13), undefined, 'a record that is not written yet is not an old one');
 });
 
+// A tick is as long as its own motion. Defect excluded: a short record in the slot of a longer one keeps that one's length or its end.
+test('records of different lengths follow each other in a slot, each with its own length and bytes', () => {
+    const { reader, write } = joined(4), lengths = [40, 9, 400, 16, 123];
+    const lengthOf = (record: number) => lengths[record % lengths.length]!;
+    for (let record = 1; record <= 40; record++) {
+        write(record, lengthOf(record));
+        for (let held = Math.max(1, record - 3); held <= record; held++) {
+            const found = reader.read(held);
+            assert.equal(found?.length, lengthOf(held));
+            assert.ok(whole(found!, held), `record ${held} is whole`);
+        }
+        assert.equal(reader.read(record - 4), undefined, 'the one before them is overwritten');
+    }
+});
+
 // Reset and a second Run: the numbers of the ticks begin again, and the first Run's are still in the ring.
 test('a tick is found by its number in its own world', () => {
     const { writer, reader } = joined(5);

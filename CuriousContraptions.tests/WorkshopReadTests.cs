@@ -154,7 +154,59 @@ public sealed class WorkshopReadTests
         Assert.Throws<ArgumentException>(() => PhysicsMotionRead.Decode(new byte[16 + 8 * 160], bodies, new(1)));
     }
 
-     [Theory]
+    /// <summary>A tick carries a piece for each step of each body and no empty ones, at every cadence.</summary>
+    [Theory]
+    [InlineData(SimulationCadence.Hz60, 8)]
+    [InlineData(SimulationCadence.Hz120, 4)]
+    [InlineData(SimulationCadence.Hz240, 2)]
+    public void AMotionRecordIsAsLongAsThePiecesOfItsTick(SimulationCadence cadence, int stepsPerTick)
+    {
+        var scene = new LawScene(false);
+        var body = scene.Sphere(new(0, 5, 0), .1f, 1f, LawMaterial.Domino, new(1, 0, 0), default, 0, 0);
+        scene.Sphere(new(3, 5, 0), .1f, 1f, LawMaterial.Domino, new(1, 0, 0), default, 0, 0);
+        var world = scene.Admit(cadence).Step(1).World;
+        var layout = PhysicsGpuAbi.Layout(world);
+        var bodies = PhysicsGpuAbi.ReadDynamicBodies(world);
+        var motion = PhysicsMotionRead.Decode(world.AsSpan(layout.MotionOffset, layout.MotionBytes), bodies, new(1));
+
+        Assert.Equal(PhysicsMotionRead.HeaderBytes + 2 * stepsPerTick * PhysicsMotionRead.PieceBytes, motion.Bytes.Length);
+        var received = PhysicsMotionRead.DecodeRecord(motion.Bytes, bodies, new(1), TickContent.Whole);
+        Assert.True(motion.TrySample(0, body, new(1, -2048), out var sent));
+        Assert.True(received.TrySample(0, body, new(1, -2048), out var drawn));
+        Assert.Equal(sent, drawn);
+    }
+
+    /// <summary>A record of one body with so many pieces that states another number, or whose number does not fit the tick's four steps, is
+    /// refused, also by a reader that wants no path. Eight pieces of which four are used is the world's own room, not a record.</summary>
+    [Theory]
+    [InlineData(3, 4u)]
+    [InlineData(5, 4u)]
+    [InlineData(8, 4u)]
+    [InlineData(4, 3u)]
+    [InlineData(4, 5u)]
+    [InlineData(4, uint.MaxValue)]
+    [InlineData(3, 3u)]
+    [InlineData(5, 5u)]
+    [InlineData(0, 0u)]
+    public void AMotionRecordOfAnotherLengthIsRefused(int pieces, uint stated)
+    {
+        var body = new CanonicalBody(new(1), 2, 1, default, default, default);
+        var bytes = MotionBytes(body)[..(PhysicsMotionRead.HeaderBytes + pieces * PhysicsMotionRead.PieceBytes)];
+        U32(bytes, PhysicsMotionRead.CountOffset, stated);
+        Assert.Throws<ArgumentException>(() => PhysicsMotionRead.DecodeRecord(bytes, Bodies(body), new(1), TickContent.Whole));
+        Assert.Throws<ArgumentException>(() => PhysicsMotionRead.DecodeRecord(bytes, Bodies(body), new(1), TickContent.States));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(PhysicsMotionRead.HeaderBytes - 1)]
+    public void AMotionRecordWithoutAWholeHeaderIsRefused(int length)
+    {
+        var body = new CanonicalBody(new(1), 2, 1, default, default, default);
+        Assert.Throws<ArgumentException>(() => PhysicsMotionRead.DecodeRecord(new byte[length], Bodies(body), new(1), TickContent.States));
+    }
+
+    [Theory]
     [InlineData(SimulationCadence.Hz60)]
     [InlineData(SimulationCadence.Hz120)]
     [InlineData(SimulationCadence.Hz240)]

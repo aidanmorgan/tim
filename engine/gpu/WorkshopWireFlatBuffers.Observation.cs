@@ -55,6 +55,10 @@ public static partial class WorkshopWireFlatBuffers
         return result;
     }
 
+    /// <summary>Whether a record of fixed size has the value that it states beside this flag. An absent one that is not zero is refused.</summary>
+    private static bool HasStated(bool present, uint value) =>
+        present || value == 0 ? present : throw new ArgumentException("An absent observation carries a value.");
+
     private static Offset<W.DiagnosticObservation> EncodeDiagnostic(FlatBufferBuilder b, WorkshopDiagnostic diagnostic)
     {
         ValidateDiagnostic(diagnostic);

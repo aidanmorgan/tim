@@ -771,7 +771,7 @@ public sealed class WorkshopActivationAnimationTests
             {
                 var ring = _ring.ToArray();
                 Store(read);
-                try { taken = ((ITickSource)Client).Read(read.Read.Epoch, read.Read.Tick) is not null; }
+                try { taken = ((ITickSource)Client).Read(read.Read.Epoch, read.Read.Tick, TickContent.Whole) is not null; }
                 catch { _ring.Clear(); _ring.AddRange(ring); throw; }
             }
             else

@@ -771,15 +771,16 @@ public sealed partial class BrowserWorkshopClient : IWorkshopClient, ITickSource
         _transport.NewestTick(_id.Value, world) is var tick and >= 0 ? new((ulong)tick) : null;
 
     /// <summary>One decode: a refused tick is its WireFaultException, never retried through another codec. A tick that a message has gone
-    /// past is only drawn; any other one also moves the page's place in the Run.</summary>
-    WorkshopResponse? ITickSource.Read(SimulationEpoch world, SimulationTick tick)
+    /// past is only drawn; any other one also moves the page's place in the Run, and is read whole for that, whatever the caller wants.</summary>
+    WorkshopResponse? ITickSource.Read(SimulationEpoch world, SimulationTick tick, TickContent content)
     {
         if (_run is not { } run || _transport.ReadTick(_id.Value, world, tick) is not { } bytes) return null;
-        var response = _core.Codecs.Commands.DecodeResponse(bytes);
+        var moves = _schedule == run.Schedule && tick.Value > _orderedRead.Tick.Value;
+        var response = _core.Codecs.Commands.DecodeResponse(bytes, moves ? TickContent.Whole : content);
         if (response.Read.Epoch != world || response.Read.Tick != tick || response.Phase != WorkshopSimulationPhase.Running ||
             response.Result.Outcome != WorkshopCommandOutcome.Applied)
             throw new ArgumentException("The ring of ticks holds another record than it says.");
-        if (_schedule == run.Schedule && tick.Value > _orderedRead.Tick.Value)
+        if (moves)
             AdmitRead(InstalledReadOwner()!.Value, response);
         else _core.Presentation.ValidateInstalledRead(Session, run.Schedule, run.Scene, run.Seed, run.Seed, response);
         return response;

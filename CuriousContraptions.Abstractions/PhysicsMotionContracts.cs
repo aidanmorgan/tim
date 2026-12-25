@@ -8,6 +8,8 @@ public readonly record struct PresentedBody(GpuBodyId Id, CellOrigin Cell, Local
 public interface IPhysicsMotionRead
 {
     ReadOnlySpan<byte> Bytes { get; }
+    /// <summary>False when only the times of the tick were read: then there is no pose to take and nothing to send on.</summary>
+    bool HasPaths { get; }
     int Count { get; }
     uint Substeps { get; }
     uint FirstOrdinal { get; }

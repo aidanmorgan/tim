@@ -65,8 +65,9 @@ deferred: []
 
 - Of the newest record the page reads the header only.
 - A frame draws from the *later* of the two records around the playhead: its motion covers the whole tick. Of the earlier one it decodes only the states that have no in-between (lamps, cuts, the goal), and nothing if it has that record already. A page that draws 10 frames a second decodes at most 10 whole ticks a second, not 120.
-- The motion holds only the pieces that the tick used. Today every body has 8 pieces of 80 bytes; at 120 Hz 4 are used, so half of it is empty.
+- The motion holds only the pieces that the tick used: at 120 Hz 4 for each body, of 80 bytes each. Before this slice every body had 8, so half of it was empty. The solver's own table keeps room for 8, the finest cadence; the checked read takes the used ones out of it. An installation reserves the ring's room for the paths of all its bodies. A tick writes every state field, a zero one too, so its size does not depend on what happened in it and the room measured at the installation holds.
 - A body's pieces are found by its place in the list. Today every look-up searches all pieces of all bodies, so the cost grows with the square of the number of bodies.
+- *Added on 26 December 2026, outside the reading of ticks:* the node that a body moves is found once, when the construction is installed (`InstalledParts`). Until then every frame asked every part for every body: 3.2–3.4 ms of a frame of 133 parts on a page slowed 4 times. This cost is older than this slice. A replaced construction gets its own index. A body that two nodes claim, and a moving body that none does, are refused at the installation.
 
 **Copies of one tick.** Today, in this order: (1) the encoder's result becomes a new array; (2) handing it to JavaScript copies it; (3) the worker copies it into another new array; (4) it is written into the latest-read slot, word by word; (5) the pose slot is composed, handed over, copied and written into the pose ring, all the same; (6) the 24-byte identity takes the same way and comes back as a receipt; (7) the page copies the posted array into C#. Stage 2 removes 3, 5 and 6. Copy 4 becomes the write into the ring. A reader's copy out of the ring is new; it is made only for records that are read. Copies 1 and 2 stay: measured, they cost too little to change (see stage 5).
 
@@ -229,6 +230,22 @@ Chrome's setting slows the page only; the workers need their own. The machine's 
 **Expected result:** the machine of 142 parts gets clearly better in frame time or in its longest gap. "Not worse" is not enough. A worse start, frame time or memory than before is a finding that is repaired.
 
 What the page would pay for the Animation worker's work is measured last, by evaluating the channels of both machines on the page, slowed 4 times. The page's C# is probably interpreted, not compiled, so this is not to be guessed. The numbers go to the later decision about that worker.
+
+### Measured on 26 December 2026
+
+Chrome on the shared Mac (load 19–33 with 133 parts), page slowed 4 times, compiled bundles of main and of this slice built the same way, in the order main, new, new, main, two Runs each. The bundle is a quick local one of `83980f2c`. "Page work" is the frame callback and all messages of the page's thread together, in ms for each drawn frame, from profiles of their own.
+
+| | Main | This slice |
+| --- | --- | --- |
+| 133 parts: new pictures a second, after the first two seconds | 43.9–46.2 | 47.7–52.1 |
+| 133 parts: longest standstill at the start of a Run | 950–1,233 ms | 150–317 ms |
+| 133 parts: page work | 19.0–21.0 | 17.4–18.9 |
+| 142 standing parts: new pictures in the 10 s window (nothing moves after the start) | 7–16 | 57–62 |
+| 142 standing parts: longest standstill at the start of a Run | 900–1,117 ms | 267–317 ms |
+| 142 standing parts: page work | 18.4–19.1 | 18.7–19.9 |
+
+- Main's standstill at the start has a cause of its own, which the branch `parts-list` repairs by itself: the page rebuilds the list of parts at every step of catching up. That gain and this slice's overlap, so they must not be added.
+- With 142 standing parts the page's work for a frame is 0.7 ms higher on average, and the two ranges overlap.
 
 ## Later slices, not here
 

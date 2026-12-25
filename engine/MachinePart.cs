@@ -374,6 +374,8 @@ public sealed partial class MachinePart : Node3D, IResizablePart
         _highlight.Visible = false;
     }
 
+    internal IEnumerable<GpuBodyId> BodyIds => _physicalBodies.Keys.Prepend(AuthoredId);
+
     internal Node3D? PhysicalVisual(GpuBodyId id)
     {
         if (id.Value == 0) return null;
@@ -838,15 +840,16 @@ public sealed class WorkshopPhysicalPresentation
         return inverse;
     }
 
-    public void Apply(IReadOnlyList<MachinePart> parts, Transform3D worldTransform, PresentedBodySet poses)
+    public void Apply(InstalledParts installed, Transform3D worldTransform, PresentedBodySet poses)
     {
+        var parts = installed.Parts;
         GrowTargets(poses.Count);
         try
         {
             for (var index = 0; index < poses.Count; index++)
             {
                 var pose = poses[index];
-                var target = ResolveTarget(parts, pose.Id);
+                var target = installed.Node(pose.Id);
                 _targets[index] = target;
                 var desired = worldTransform * BodyTransform(pose.Cell, pose.Local, pose.Rotation);
                 _frames.Add(target, LocalPose(target, desired, _frames));
@@ -871,16 +874,27 @@ public sealed class WorkshopPhysicalPresentation
         _frames.EnsureCapacity(capacity);
     }
 
-    private static Node3D ResolveTarget(IReadOnlyList<MachinePart> parts, GpuBodyId id)
+}
+
+/// <summary>The parts of one installed construction and the node of each body, found once. The next construction gets its own.</summary>
+public sealed class InstalledParts
+{
+    internal static readonly InstalledParts None = new([], []);
+    private readonly Dictionary<GpuBodyId, Node3D> _nodes = [];
+    internal IReadOnlyList<MachinePart> Parts { get; }
+
+    /// <summary>Refuses a body that two nodes claim, and a moving one of <paramref name="bodies"/> that none does.</summary>
+    internal InstalledParts(IReadOnlyList<MachinePart> parts, ReadOnlySpan<RigidBodyDeclaration> bodies)
     {
-        Node3D? owned = null;
-        for (var i = 0; i < parts.Count; i++)
-        {
-            var target = parts[i].PhysicalVisual(id);
-            if (target is null) continue;
-            if (owned is not null) throw new ArgumentException("Presented body has multiple owned visual bindings.");
-            owned = target;
-        }
-        return owned ?? throw new ArgumentException("Presented body has no owned visual binding.");
+        Parts = parts;
+        foreach (var part in parts)
+            foreach (var id in part.BodyIds)
+                if (part.PhysicalVisual(id) is { } node && !_nodes.TryAdd(id, node))
+                    throw new ArgumentException("Presented body has multiple owned visual bindings.");
+        foreach (var body in bodies)
+            if (body.Motion == RigidMotionKind.Dynamic) _ = Node(body.Id);
     }
+
+    internal Node3D Node(GpuBodyId id) => _nodes.TryGetValue(id, out var node) ? node :
+        throw new ArgumentException("Presented body has no owned visual binding.");
 }
