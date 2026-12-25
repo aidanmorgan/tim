@@ -727,6 +727,68 @@ public sealed class PutDownTests
             }
     }
 
+    /// <summary>Put down at each other, both ways round and turned by every 5 degrees, two parts share no material. Every pair of their
+    /// colliders is looked through at points 2 cm apart, closer than the 5 cm wall of a Pipe is thick. failure: a Pipe turned 65 degrees
+    /// stands through a Wall with 55 litres of it inside, because no corner, edge or rim of the one is in the other, and the Run starts.</summary>
+    [Theory]
+    [InlineData("pipe", "wall")]
+    [InlineData("wall", "pipe")]
+    [InlineData("pipe_bend_45", "wall")]
+    [InlineData("trampoline", "pipe")]
+    [InlineData("conveyor", "funnel")]
+    [InlineData("ramp", "ball_detector")]
+    [InlineData("ball_detector", "ramp")]
+    [InlineData("spring", "ball_detector")]
+    [InlineData("conveyor", "ball_detector")]
+    public void NoPartStandsInTheMaterialOfAnother(string part, string at)
+    {
+        var registry = Registry();
+        var stand = Placed(new(at), 1, PutDown(new(at), new(0f, Bench, 0f), [], registry: registry));
+        var shared = new List<string>();
+        for (var turn = 0; turn < 360; turn += 5)
+            foreach (var target in from x in new[] { -.9f, -.45f, 0f, .45f, .9f } from y in new[] { Bench, .2f, .88f } select new Vector3(x, y, .2f))
+            {
+                var made = RuntimeTestServices.Placement.PutDown(registry.Definitions, [stand], new(new(part), new(99), false), Pointed(target, [stand]), 0f,
+                    new Quaternion(Vector3.Up, Mathf.DegToRad(turn)));
+                if (made.Refusal == PlacementRefusal.None && Shared(stand, Placed(new(part), 2, made)) is { } point)
+                    shared.Add($"{part} turned {turn} pointed at {target} stands at {made.Position}: {point} is in both");
+            }
+        Assert.Empty(shared);
+    }
+
+    /// <summary>A point more than 2 mm deep in the material of both parts, or none.</summary>
+    private static System.Numerics.Vector3? Shared(IWorkshopInstance one, IWorkshopInstance other)
+    {
+        const float apart = .02f, deep = -.002f;
+        var scene = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle,
+            new(new(1), WorkshopCadenceSettings.Default(), new([one, other])), new(1, 2));
+        var bodies = scene.Bodies.ToArray().ToDictionary(body => body.Id);
+        HollowPartner[] Of(ulong owner) => [.. scene.Colliders.ToArray().Where(collider => bodies[collider.Body].Owner.Value == owner &&
+            collider.Participation == CuriousContraptions.Abstractions.CollisionParticipation.Enabled).Select(collider =>
+            {
+                var body = bodies[collider.Body];
+                return CuriousContraptions.Simulation.WorkshopCollisionKernels.Partner(InitialOverlapAdmission.Pose(new CuriousContraptions.Simulation.SimBody
+                {
+                    Id = body.Id.Value, Motion = body.Motion, Px = (body.Cell.X + body.Local.X) / 16f, Py = (body.Cell.Y + body.Local.Y) / 16f,
+                    Pz = (body.Cell.Z + body.Local.Z) / 16f, Qx = body.Rotation.X, Qy = body.Rotation.Y, Qz = body.Rotation.Z, Qw = body.Rotation.W
+                }, collider));
+            })];
+        static System.Numerics.Vector3 End(HollowPartner shape, float way) => new(MaterialSupport.Point(shape, way * System.Numerics.Vector3.UnitX).X,
+            MaterialSupport.Point(shape, way * System.Numerics.Vector3.UnitY).Y, MaterialSupport.Point(shape, way * System.Numerics.Vector3.UnitZ).Z);
+        var others = Of(2);
+        foreach (var a in Of(1))
+            foreach (var b in others)
+            {
+                var (low, high) = (System.Numerics.Vector3.Max(End(a, -1f), End(b, -1f)), System.Numerics.Vector3.Min(End(a, 1f), End(b, 1f)));
+                for (var x = low.X; x <= high.X; x += apart)
+                    for (var y = low.Y; y <= high.Y; y += apart)
+                        for (var z = low.Z; z <= high.Z; z += apart)
+                            if (HollowContactQuery.SurfaceDistance(a, new(x, y, z), out _, out _) < deep &&
+                                HollowContactQuery.SurfaceDistance(b, new(x, y, z), out _, out _) < deep) return new(x, y, z);
+            }
+        return null;
+    }
+
     /// <summary>Pointed at any corner of the bench, every part, turned by any 5 degree step, is moved inside and accepted. failure: a Ramp
     /// turned 55 degrees reaches a hair past the edge, and up to 1.3 m from there the player reads that it is outside the bench.</summary>
     [Fact]
