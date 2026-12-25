@@ -1,0 +1,274 @@
+using Godot;
+using System;
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.Linq;
+using CuriousContraptions.Gpu;
+
+namespace CuriousContraptions;
+
+/// <summary>Laying a strand with a tool: the marks of its points, the strand in hand, and what a press does with both
+/// (player-experience.md, rules 1, 2, 5 and 6).</summary>
+public partial class Workshop
+{
+    /// <summary>Let go this near to where it began, a strand stays in hand.</summary>
+    private const float StaysInHand = 10;
+    /// <summary>A reason stands until the pointer has gone this far.</summary>
+    private const float ReasonStays = BenchPoints.Apart;
+
+    /// <summary>A point of the taken tool's kind. The only one of its part goes by the part's name.</summary>
+    private readonly record struct ToolPoint(ConnectionEnd End, MachinePart Part, WorkshopPort Port, Vector2 At, bool Only)
+    {
+        public string Words => Only ? Part.Definition.Title : $"{Part.Definition.Title}: {Port.Presentation.Label}";
+    }
+
+    /// <summary>What the marks were placed for. The machines that were on the bench are counted, because comparing two takes long.</summary>
+    private readonly record struct MarksFor(WorkshopConnectionDomain Domain, int Machine, bool Changing, GpuBodyId? Named, BenchView View);
+    /// <summary>What the marks were drawn for.</summary>
+    private readonly record struct MarksSeen(MarksFor? Marks, BenchPage Page, ConnectionEnd? Held, int Judged, int? Hovered);
+    private readonly record struct Reason(string Words, Vector2 At);
+
+    private readonly BenchDrawing _drawing = new() { Name = "ConnectionPoints" };
+    private readonly HashSet<MachinePart> _veiled = [];
+    private ImmutableArray<ToolPoint> _points = [];
+    private ImmutableArray<SocketMark> _marks = [];
+    private Vector2[] _markPlaces = [];
+    private (WorkshopInstances? Parts, int Count) _machine;
+    private MarksFor? _marksFor;
+    private MarksSeen _marksSeen;
+    private BenchPage _benchPage = new(Vector2.Zero, []);
+    private StrandOffers? _offers;
+    private Vector2 _pointer;
+    private Vector2? _strandBegan;
+    private Reason? _reason;
+
+    /// <summary>For how long of each frame the points are judged.</summary>
+    internal TimeSpan JudgingTime { get; set; } = TimeSpan.FromMilliseconds(8);
+
+    private void RefreshStrands()
+    {
+        var taken = InBuild ? _tools.Taken : null;
+        if (_tools.Held is { } start && !World.Parts.Any(part => part.AuthoredId == start.Part)) _tools.LetGo();
+        if (_tools.Held is not { } held) _offers = null;
+        else
+        {
+            if (_offers?.IsFor(World.Construction, held) != true) _offers = new(_core.Supply, World.Construction, held);
+            _offers.Judge(JudgingTime);
+        }
+        if (taken is null || _reason is { } reason && _pointer.DistanceTo(reason.At) > ReasonStays) _reason = null;
+        PlaceMarks(taken);
+        int? hovered = taken is not null && GetViewport().GuiGetHoveredControl() is null &&
+            BenchPoints.Press(_pointer, _markPlaces, []) is { Target: BenchTarget.Point } near ? near.Index : null;
+        var seen = new MarksSeen(_marksFor, _benchPage, _tools.Held, _offers?.Count ?? 0, hovered);
+        if (seen != _marksSeen)
+        {
+            _marksSeen = seen;
+            PaintMarks(hovered);
+            FadeParts(taken);
+        }
+        PaintHand(hovered);
+    }
+
+    private void PlaceMarks(WorkshopConnectionDomain? taken)
+    {
+        if (taken is not { } domain)
+        {
+            (_marksFor, _points, _marks, _markPlaces) = (null, [], [], []);
+            return;
+        }
+        if (!ReferenceEquals(_machine.Parts, World.Construction.Instances)) _machine = (World.Construction.Instances, _machine.Count + 1);
+        var wanted = new MarksFor(domain, _machine.Count, _changing, _tools.Named, BenchView.Of(_camera));
+        var page = BenchPageNow();
+        var samePage = page.Size == _benchPage.Size && page.Panels.SequenceEqual(_benchPage.Panels);
+        if (samePage && _marksFor == wanted) return;
+        if (!samePage) _benchPage = page;
+        _marksFor = wanted;
+        _points = [.. World.Parts.SelectMany(part => PointsOf(part, domain, wanted.View))];
+        var parts = _points.Select(point => point.End.Part).Distinct().Select((part, place) => (part, place)).ToDictionary(row => row.part, row => row.place);
+        int? spread = _tools.Named is { } named && parts.TryGetValue(named, out var chosen) ? chosen : null;
+        _marks = SocketMarks.Place(_benchPage, _points.Select(point => new SocketSpot(parts[point.End.Part], point.At)).ToArray(), spread);
+        _markPlaces = [.. _marks.Select(mark => mark.At)];
+    }
+
+    /// <summary>The points of this kind that a part has switched on now.</summary>
+    private IEnumerable<ToolPoint> PointsOf(MachinePart part, WorkshopConnectionDomain domain, BenchView view)
+    {
+        if (World.Construction.Instances.FirstOrDefault(row => row.Id == part.AuthoredId) is not WorkshopGenericInstance instance) return [];
+        var ports = World.Registry.Ports.Of(part.PartId).ToArray().Where(port => port.Domain == domain && port.IsAvailable(instance)).ToArray();
+        return ports.Select(port =>
+        {
+            var place = World.Registry.Ports.LocalPosition(instance, port.Id);
+            return new ToolPoint(new(part.AuthoredId, port.Id), part, port, view.On(part.ToGlobal(new(place.X, place.Y, place.Z))), ports.Length == 1);
+        });
+    }
+
+    private void PaintMarks(int? hovered)
+    {
+        var picture = new BenchPicture();
+        if (_marksFor is { } shown)
+        {
+            var kind = ConnectionKinds.Of(shown.Domain);
+            for (var i = 0; i < _marks.Length; i++)
+            {
+                var mark = _marks[i];
+                var look = LookOf(mark, i == hovered);
+                foreach (var socket in mark.Sockets) if (_points[socket].At != mark.At) picture.Lead(_points[socket].At, mark.At);
+                if (mark.Sockets.Length == 1) picture.Mark(kind, _points[mark.Sockets[0]].Port.Direction, mark.At, look);
+                else picture.Group(kind, mark.At, mark.Sockets.Length, look);
+            }
+            var named = Enumerable.Range(0, _marks.Length).Where(i => _marks[i].Sockets.Length == 1 && _points[_marks[i].Sockets[0]].End.Part == shown.Named)
+                .Select(i => (Mark: i, _points[_marks[i].Sockets[0]].Words)).ToArray();
+            var places = SocketMarks.Names(_benchPage, _marks, named.Select(name => (name.Mark, BenchDrawing.NameBox(name.Words, _benchPage.Size.X))).ToArray());
+            for (var i = 0; i < named.Length; i++) picture.Label(places[i], named[i].Words);
+        }
+        _drawing.Paint(picture);
+    }
+
+    /// <summary>With a strand in hand the points that fit are lit and the others faint; one that is not judged yet is neither. With nothing
+    /// in hand the point under the pointer is lit.</summary>
+    private MarkLook LookOf(SocketMark mark, bool hovered)
+    {
+        if (_offers is null) return hovered ? MarkLook.Lit : MarkLook.Plain;
+        var (fits, open) = (false, false);
+        foreach (var socket in mark.Sockets)
+        {
+            var end = _points[socket].End;
+            fits |= _offers.Fits(end) == true;
+            open |= _offers.Fits(end) is null || end == _tools.Held;
+        }
+        return fits ? MarkLook.Lit : open ? MarkLook.Plain : MarkLook.Faint;
+    }
+
+    /// <summary>Every part fades that the tool, or the strand in hand, has no use for.</summary>
+    private void FadeParts(WorkshopConnectionDomain? taken)
+    {
+        var used = new HashSet<GpuBodyId>();
+        foreach (var point in _points)
+            if (_offers is null || _offers.Fits(point.End) != false || point.End.Part == _tools.Held?.Part) used.Add(point.End.Part);
+        _veiled.RemoveWhere(part => !GodotObject.IsInstanceValid(part));
+        foreach (var part in World.Parts)
+        {
+            var veiled = taken is not null && !used.Contains(part.AuthoredId);
+            if (veiled ? !_veiled.Add(part) : !_veiled.Remove(part)) continue;
+            Veil.Lay(part, veiled);
+        }
+    }
+
+    private bool FadesStrand(WorkshopConnectionDomain domain) => InBuild && _tools.Taken is { } taken && taken != domain;
+
+    /// <summary>The strand to the pointer or to the point it has snapped to, and the words there.</summary>
+    private void PaintHand(int? hovered)
+    {
+        var hand = new HandPicture();
+        SocketMark? near = hovered is { } index ? _marks[index] : null;
+        if (_marksFor is { } shown && _tools.Held is { } held && StartOf(held) is { } from)
+            hand.Strand(ConnectionKinds.Of(shown.Domain), from, near is { } fitting && LookOf(fitting, true) == MarkLook.Lit ? fitting.At : _pointer);
+        var words = _reason is { } reason ? reason.Words
+            : near is { Sockets: [var only] } && _points[only].End.Part != _tools.Named ? _points[only].Words : "";
+        if (words.Length > 0)
+            hand.AtFinger(BenchPoints.AtFinger(_benchPage.Size, _pointer, near?.At, BenchDrawing.NameBox(words, _benchPage.Size.X)), words, _reason is not null);
+        _drawing.Hold(hand);
+    }
+
+    /// <summary>Where the strand in hand begins on the page: at the mark of its point, or at the socket where that has no mark.</summary>
+    private Vector2? StartOf(ConnectionEnd held)
+    {
+        foreach (var mark in _marks) if (mark.Sockets.Any(socket => _points[socket].End == held)) return mark.At;
+        foreach (var point in _points) if (point.End == held) return point.At;
+        return null;
+    }
+
+    private void PressWithTool(Vector2 at, WorkshopConnectionDomain domain)
+    {
+        (_reason, _strandBegan) = (null, null);
+        var press = TakenAt(at, _markPlaces);
+        if (press.Target == BenchTarget.Bench)
+        {
+            _tools.LetGo();
+            _status.Text = StartWords(domain);
+        }
+        else if (_tools.Held is { } held) Join(held, press, at);
+        else if (press.Target == BenchTarget.Point)
+        {
+            var sockets = _marks[press.Index].Sockets;
+            if (sockets.Length == 1) Begin(_points[sockets[0]].End, at, domain);
+            else ShowNames(_points[sockets[0]].Part);
+        }
+        else
+        {
+            var points = PointsOf(press.Part!, domain, BenchView.Of(_camera)).ToArray();
+            if (points.Length == 1) Begin(points[0].End, at, domain);
+            else if (points.Length > 1) ShowNames(press.Part!);
+            else Refuse(WhyNone(press.Part!, domain), at);
+        }
+    }
+
+    private void Begin(ConnectionEnd start, Vector2 at, WorkshopConnectionDomain domain)
+    {
+        _tools.Hold(start);
+        _strandBegan = at;
+        _status.Text = $"{ConnectionKinds.Of(domain).Word}: choose where it ends. Escape puts it away.";
+    }
+
+    /// <summary>A strand that was dragged ends where the button is let go, if anything there can take it.</summary>
+    private void ReleaseWithTool(Vector2 at)
+    {
+        if (_strandBegan is not { } began) return;
+        _strandBegan = null;
+        if (_tools.Held is not { } held || at.DistanceTo(began) <= StaysInHand) return;
+        var press = TakenAt(at, _markPlaces);
+        if (press.Target != BenchTarget.Bench) Join(held, press, at);
+    }
+
+    private void Join(ConnectionEnd held, TakenPlace press, Vector2 at)
+    {
+        if (press.Part is { } part)
+        {
+            // On the part it began at only a point takes a strand.
+            if (part.AuthoredId != held.Part) AskToJoin(held, part, at, machine => machine.Drop(held, part.AuthoredId));
+            return;
+        }
+        var sockets = _marks[press.Index].Sockets;
+        var point = _points[sockets[0]];
+        if (sockets.Length > 1) ShowNames(point.Part);
+        else if (point.End != held) AskToJoin(held, point.Part, at, machine => machine.Ask(new ConnectionPair(held, point.End)));
+    }
+
+    /// <summary>Connects when it is this press's turn, if the strand is still in hand and fits then.</summary>
+    private void AskToJoin(ConnectionEnd held, MachinePart part, Vector2 at, Func<ConnectionAdmission, ConnectionAnswer> question) => AskToBuild(async () =>
+    {
+        if (_tools.Held != held) return true;
+        var answer = question(ConnectionAdmission.Prepare(_core.Supply, World.Construction));
+        if (answer.Refusal is { } refusal) { Refuse(ConnectionCauses.Text(refusal.Cause), at); return true; }
+        if (answer.Connections.Length > 1) { ShowNames(part); return true; }
+        var link = answer.Connections[0];
+        _tools.LetGo();
+        if (!await ReconnectAsync(link, true)) return false;
+        _status.Text = $"Connected: {TitleOf(link.Source)} to {TitleOf(link.Target)}.";
+        return true;
+    }, ofThisMachine: true);
+
+    private string TitleOf(GpuBodyId part) => World.Parts.Single(row => row.AuthoredId == part).Definition.Title;
+
+    private void ShowNames(MachinePart part)
+    {
+        _tools.Name(part.AuthoredId);
+        _status.Text = $"{part.Definition.Title} has more than one point. Choose one.";
+    }
+
+    /// <summary>The strand stays in hand after a reason, so that the player can go on to another part.</summary>
+    private void Refuse(string why, Vector2 at)
+    {
+        _reason = new(why, at);
+        _status.Text = why;
+    }
+
+    private string WhyNone(MachinePart part, WorkshopConnectionDomain domain)
+    {
+        var ports = World.Registry.Ports.Of(part.PartId).ToArray();
+        return ConnectionCauses.Text(ports.Length == 0 ? WorkshopEditRejection.PartHasNoSocket
+            : ports.Any(port => port.Domain == domain) ? WorkshopEditRejection.InactivePort : WorkshopEditRejection.SocketKindDiffers);
+    }
+
+    private static string StartWords(WorkshopConnectionDomain domain) => $"{ConnectionKinds.Of(domain).Word}: choose where it starts. Escape leaves the tool.";
+}

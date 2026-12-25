@@ -3,6 +3,9 @@ using System;
 
 namespace CuriousContraptions;
 
+/// <summary>What the player can do with the handles around a selected part.</summary>
+public enum PartHandles { None, Move, Turn, Resize }
+
 // Visual editing handles only. Fixed world axes, no physics bodies or Euler-angle drag math.
 public partial class RotationGizmo : Node3D
 {
@@ -16,23 +19,18 @@ public partial class RotationGizmo : Node3D
     private MachinePart? _target;
     private Vector3 _startPosition;
     private Vector2 _moveScreenAxis, _startMouse;
-    public bool ResizeMode { get; private set; }
+    /// <summary>What the player has chosen to do with the selected part. The handles show only then (player-experience.md, rule 1.6).</summary>
+    public PartHandles Shown { get; private set; }
+    private bool ResizeMode => Shown == PartHandles.Resize;
+    private bool MoveMode => Shown == PartHandles.Move;
     private Vector3 _startDimensions;
     private Action? _restoreResize;
     private bool _previewedResize;
     private Vector3 Direction(int axis) => ResizeMode && _target != null ? _target.GlobalBasis * Axes[axis] : Axes[axis];
-    public void SetResizeMode()
+    public void Show(PartHandles handles)
     {
         End(true);
-        MoveMode = false;
-        ResizeMode = true;
-    }
-    public bool MoveMode { get; private set; }
-    public void SetMoveMode(bool move)
-    {
-        End(true);
-        MoveMode = move;
-        ResizeMode = false;
+        Shown = handles;
     }
     private Quaternion _start;
     private Vector2 _lastMouse;
@@ -81,8 +79,8 @@ public partial class RotationGizmo : Node3D
     {
         if (target != _target || !enabled) End(false);
         _target = target;
-        if (ResizeMode && target is not IResizablePart) SetMoveMode(true);
-        Visible = enabled && GodotObject.IsInstanceValid(target) && target is { Locked: false, Visible: true };
+        if (ResizeMode && target is not IResizablePart) Show(PartHandles.None);
+        Visible = enabled && Shown != PartHandles.None && GodotObject.IsInstanceValid(target) && target is { Locked: false, Visible: true };
         if (!Visible) return;
         GlobalPosition = target!.GlobalPosition;
         if (!Dragging) _radius = ArtworkRadius(target, camera);

@@ -221,13 +221,6 @@ public partial class Workshop : Node3D
         AddChild(_camera);
         UpdateCamera();
     }
-    private void UpdateCamera()
-    {
-        var focus = new Vector3(0, 3.6f, 0) + _cameraPan;
-        _camera.Position = focus + new Vector3(Mathf.Sin(_azimuth) * Mathf.Cos(_elevation), Mathf.Sin(_elevation), Mathf.Cos(_azimuth) * Mathf.Cos(_elevation)) * 26;
-        _camera.LookAt(focus);
-        _camera.Size = _zoom;
-    }
     internal static StyleBoxFlat Style(Color color, Color border = default)
     {
         var style = new StyleBoxFlat
@@ -281,15 +274,17 @@ public partial class Workshop : Node3D
         if (action is not null) button.Pressed += action;
         return button;
     }
-    private VBoxContainer Panel(Vector2 at, Vector2 size)
+    private PanelContainer Panel(string name, params ReadOnlySpan<Control> lists)
     {
-        var panel = new PanelContainer { Position = at, Size = size };
+        // The wheel over a panel scrolls its list, and never goes on to zoom the bench.
+        var panel = new PanelContainer { Name = name, MouseForcePassScrollEvents = false };
         panel.AddThemeStyleboxOverride("panel", Style(new("#fff8e9eb"), new("#c5bca8")));
         _canvas.AddChild(panel);
         var contents = new VBoxContainer();
         contents.AddThemeConstantOverride("separation", 10);
         panel.AddChild(contents);
-        return contents;
+        foreach (var list in lists) contents.AddChild(list);
+        return panel;
     }
     private static Label Paragraph(string text, int size, Color color, Vector2 minimum)
     {
@@ -298,16 +293,33 @@ public partial class Workshop : Node3D
         label.CustomMinimumSize = minimum;
         return label;
     }
+    /// <summary>A list in a panel: it takes the panel's width and scrolls when the page has no room for its height.</summary>
+    private static SwipeList Scrolling(string name, VBoxContainer contents)
+    {
+        contents.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        var list = new SwipeList { Name = name };
+        list.AddChild(contents);
+        return list;
+    }
+    /// <summary>A button of the page itself, with its word beside its picture.</summary>
+    private static WorkshopButton WordButton(string action, Action pressed, bool accent = false)
+    {
+        var button = Button(action, pressed, accent);
+        button.AddThemeFontSizeOverride("font_size", 16);
+        WorkshopIcons.ApplyWithWord(button, action);
+        return button;
+    }
     private void MakeInterface()
     {
         _canvas = new CanvasLayer();
         AddChild(_canvas);
-        var heading = Text("CURIOUS CONTRAPTIONS", 18);
-        heading.Position = new(28, 23);
-        _canvas.AddChild(heading);
+        _heading = Text("CURIOUS CONTRAPTIONS", 18);
+        _heading.AddThemeFontOverride("font", new FontVariation { BaseFont = _heading.GetThemeFont("font"), SpacingGlyph = -1 }); // It fits its place.
+        _heading.VerticalAlignment = VerticalAlignment.Center;
+        _canvas.AddChild(_heading);
         // Pointer-only: a focused picker would consume Space (ui_accept) before the Run/Reset shortcut reaches _UnhandledInput.
         _picker = new OptionButton { Name = WorkshopUiControlBoundary.NodeName(WorkshopUiControl.LevelPicker),
-            Position = new(470, 24), Size = new(350, 42), FocusMode = Control.FocusModeEnum.None };
+            FocusMode = Control.FocusModeEnum.None, FitToLongestItem = false, ClipText = true, TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis };
         _picker.AddThemeFontSizeOverride("font_size", 16);
         _picker.AddThemeColorOverride("font_color", Navy);
         _picker.AddThemeColorOverride("font_hover_color", Navy);
@@ -316,54 +328,50 @@ public partial class Workshop : Node3D
         _canvas.AddChild(_picker);
         _state = Text("BUILD MODE", 13, Mint);
         _state.Name = "WorkshopState";
-        _state.Position = new(1050, 36);
         _state.Visible = false;
         _canvas.AddChild(_state);
-        _menuButton = Button("Menu", () =>
+        MakeTools();
+        _menuButton = WordButton("Menu", () =>
         {
             _optionsPanel.Visible = !_optionsPanel.Visible;
             _objectivePanel.Visible = false;
         });
         _menuButton.Name = WorkshopUiControlBoundary.NodeName(WorkshopUiControl.Menu);
-        _menuButton.Size = new(44, 44);
         _canvas.AddChild(_menuButton);
-        var left = Panel(new(24, 94), new(216, 0));
-        _partDockContents = left;
-        left.AddChild(Text("PARTS", 11, Muted));
-        _paletteScroll = new SwipeList { Name = "PartsScroll" };
-        left.AddChild(_paletteScroll);
-        _palette = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-        _palette.AddThemeConstantOverride("separation", 7);
-        _paletteScroll.AddChild(_palette);
-        _detail = Paragraph("Choose a part, then a place on the bench.", 14, Muted, new(180, 0));
-        left.AddChild(_detail);
-        _connectionChoices = new VBoxContainer { Name = "ConnectionChoices" }; left.AddChild(_connectionChoices);
+        _palette = new VBoxContainer();
+        _palette.AddThemeConstantOverride("separation", 0);
+        _partDockContents = new VBoxContainer();
+        _partDockContents.AddThemeConstantOverride("separation", 10);
+        (_paletteScroll, _detailScroll) = (Scrolling("PartsScroll", _palette), Scrolling("PartSettings", _partDockContents));
+        _partsPanel = Panel("PartsPanel", _paletteScroll, _detailScroll);
+        _detail = Paragraph("Choose a part, then a place on the bench.", 14, Muted, Vector2.Zero);
+        _partDockContents.AddChild(_detail);
+        _connectionChoices = new VBoxContainer { Name = "ConnectionChoices" }; _partDockContents.AddChild(_connectionChoices);
         _cancelButton = Button("Cancel / deselect", CancelTool);
         _cancelButton.Visible = false;
-        left.AddChild(_cancelButton);
-        var objective = Panel(new(1150, 94), new(266, 0));
-        _objectivePanel = objective.GetParent<Control>();
-        _objectivePanel.Name = "PuzzleInfo";
-        _title = Paragraph("", 16, Navy, new(230, 0));
+        _partDockContents.AddChild(_cancelButton);
+        var objective = new VBoxContainer();
+        objective.AddThemeConstantOverride("separation", 10);
+        _goalScroll = Scrolling("GoalScroll", objective);
+        _objectivePanel = Panel("PuzzleInfo", _goalScroll);
+        _title = Paragraph("", 16, Navy, Vector2.Zero);
         objective.AddChild(_title);
-        _goalButton = Button("Goal", () =>
+        _goalButton = WordButton("Goal", () =>
         {
             _objectivePanel.Visible = !_objectivePanel.Visible;
             _task.Visible = _hintButton.Visible = _objectivePanel.Visible;
             _optionsPanel.Visible = false;
             if (!_objectivePanel.Visible) HideHint();
-            _objectivePanel.Size = new(266, 0);
         });
         _goalButton.Name = WorkshopUiControlBoundary.NodeName(WorkshopUiControl.Goal);
-        _goalButton.Size = new(44, 44);
         _canvas.AddChild(_goalButton);
-        _task = Paragraph("", 14, Muted, new(230, 0));
+        _task = Paragraph("", 14, Muted, Vector2.Zero);
         _task.Name = "PuzzleIntroduction";
         objective.AddChild(_task);
         _hintButton = Button("Show hint", ShowHint);
         _hintButton.Name = WorkshopUiControlBoundary.NodeName(WorkshopUiControl.ShowHint);
         objective.AddChild(_hintButton);
-        _hint = Paragraph("", 14, Mint, new(230, 0));
+        _hint = Paragraph("", 14, Mint, Vector2.Zero);
         _hint.Name = WorkshopUiControlBoundary.NodeName(WorkshopUiControl.Hint);
         _hint.Visible = false;
         objective.AddChild(_hint);
@@ -372,29 +380,32 @@ public partial class Workshop : Node3D
         _mainActions = new HBoxContainer();
         _mainActions.AddThemeConstantOverride("separation", 8);
         _canvas.AddChild(_mainActions);
-        _run = Button("▶  Run machine", ToggleRun, true);
+        _run = WordButton("▶  Run machine", ToggleRun, true);
         _run.Name = WorkshopUiControlBoundary.NodeName(WorkshopUiControl.Run);
         _run.CustomMinimumSize = new(56, 48);
         _mainActions.AddChild(_run);
-        _mainActions.AddChild(Button("↺ Undo", Undo));
-        _time = Text("00.00 s", 13, Muted);
+        var undo = WordButton("↺ Undo", Undo);
+        undo.AddThemeStyleboxOverride("normal", Style(new("#fff8e9eb"), new("#c5bca8")));
+        _mainActions.AddChild(undo);
+        _time = Text("00.00 s", 14, Navy);
+        _time.AddThemeStyleboxOverride("normal", HintGround());
+        _time.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter; // Its ground is no taller than its words.
         _mainActions.AddChild(_time);
-        _status = Paragraph("Choose a part to get started.", 12, Muted, new(480, 28));
+        _status = Paragraph("", 14, Navy, Vector2.Zero);
         _status.Name = "WorkshopStatus";
         _status.HorizontalAlignment = HorizontalAlignment.Center;
         _status.MouseFilter = Control.MouseFilterEnum.Ignore;
-        _canvas.AddChild(_status);
+        _statusBox = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        _statusBox.AddThemeStyleboxOverride("panel", HintGround());
+        _statusBox.AddChild(_status);
+        _canvas.AddChild(_statusBox);
         _success = Text("SOLVED!", 26, Mint); _success.Name = WorkshopUiControlBoundary.NodeName(WorkshopUiControl.Solved);
         _canvas.AddChild(_success);
         // Secondary actions live in one scrollable menu, closed by default.
-        var options = Panel(new(1020, 90), new(396, 680));
-        _optionsPanel = options.GetParent<Control>();
-        _optionsPanel.Name = "WorkshopMenu";
-        var optionsScroll = new SwipeList { Name = "MenuScroll", CustomMinimumSize = new(360, 650) };
-        options.AddChild(optionsScroll);
-        _optionsContents = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        _optionsContents = new VBoxContainer();
         _optionsContents.AddThemeConstantOverride("separation", 10);
-        optionsScroll.AddChild(_optionsContents);
+        _menuScroll = Scrolling("MenuScroll", _optionsContents);
+        _optionsPanel = Panel("WorkshopMenu", _menuScroll);
         _optionsContents.AddChild(Text("WORKSHOP", 16));
         var files = new HBoxContainer();
         files.AddChild(Button("Save", Save));
@@ -410,7 +421,7 @@ public partial class Workshop : Node3D
         _precision = new HSlider { MinValue = 0, MaxValue = 100, Value = 45 };
         HearPrecision();
         _optionsContents.AddChild(_precision);
-        _optionsContents.AddChild(Text("Forgiving                         Precise", 12, Muted));
+        _optionsContents.AddChild(Text("Forgiving                         Precise", 13, Muted));
         _friction = new CheckButton { Text = "More surface friction" };
         _friction.AddThemeColorOverride("font_color", Navy);
         _friction.Toggled += _ => _status.Text = "Each part keeps the friction its declared material gives it.";
@@ -422,42 +433,6 @@ public partial class Workshop : Node3D
         GetViewport().SizeChanged += ResizeInterface;
         ResizeInterface();
     }
-    private void ResizeInterface()
-    {
-        var size = GetViewport().GetVisibleRect().Size;
-        var factor = Mathf.Min(size.X / 1440, size.Y / 900);
-        _canvas.Transform = new Transform2D(0, Vector2.One * factor, 0, Vector2.Zero);
-        var layout = size / factor;
-        _picker.Position = new(layout.X / 2 - 175, 24);
-        _success.Position = new(_picker.Position.X + _picker.Size.X + 30, 30);
-        _menuButton.Position = new(layout.X - 68, 24);
-        _goalButton.Position = new(layout.X - 122, 24);
-        _optionsPanel.Position = new(layout.X - 420, 94);
-        _objectivePanel.Position = new(layout.X - 290, 94);
-        _mainActions.Position = new(layout.X / 2 - 60, layout.Y - 88);
-        _status.Position = new(layout.X / 2 - 240, layout.Y - 32);
-        ResizePartsToolbox();
-    }
-
-    private void ResizePartsToolbox()
-    {
-        if (_paletteScroll == null || _partDockContents == null) return;
-        var panel = _partDockContents.GetParent<PanelContainer>();
-        var layoutHeight = GetViewport().GetVisibleRect().Size.Y / _canvas.Transform.Scale.Y;
-        var children = _partDockContents.GetChildren().OfType<Control>().Where(c => c.Visible).ToArray();
-        var chromeHeight = panel.GetThemeStylebox("panel").GetMinimumSize().Y +
-            children.Where(c => c != _paletteScroll).Sum(c => c.GetCombinedMinimumSize().Y) +
-            Mathf.Max(0, children.Length - 1) * _partDockContents.GetThemeConstant("separation");
-        var available = Mathf.Max(40, layoutHeight - panel.Position.Y - 24 - chromeHeight);
-        var height = Mathf.Clamp(_palette.GetCombinedMinimumSize().Y, 40, available);
-        _paletteScroll.CustomMinimumSize = new(180, height);
-        // Containers grow automatically but do not otherwise shrink after changing
-        // from a full inventory to a small puzzle or hiding contextual controls.
-        var targetHeight = height + chromeHeight;
-        if (Mathf.Abs(panel.Size.Y - targetHeight) > .1f)
-            panel.Size = new(panel.Size.X, targetHeight);
-    }
-
     private void RefreshPalette()
     {
         RefreshAtmosphere();
@@ -475,17 +450,20 @@ public partial class Workshop : Node3D
                 button.TooltipText = ""; // Description already appears in the drawer when chosen.
                 button.Icon = WorkshopIcons.Element(definition.IconPath);
                 button.SetMeta("part_kind", definition.Id);
-                button.CustomMinimumSize = new(180, 40);
+                button.CustomMinimumSize = new(0, 42);
                 button.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
                 button.IconAlignment = HorizontalAlignment.Left;
+                button.AddThemeConstantOverride("icon_max_width", 28);
+                foreach (var state in new[] { "normal", "hover", "pressed", "disabled" })
+                    if (button.GetThemeStylebox(state) is StyleBoxFlat box) box.ContentMarginLeft = 2;
                 // The single button owns the whole row. Decorative labels ignore
                 // mouse input so the name/count activate the same placement preview.
                 var row = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
                 button.AddChild(row);
                 row.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
-                row.OffsetLeft = 40;
-                row.OffsetRight = -6;
-                var name = Text(definition.Title, 14, button.Disabled ? Muted : Navy);
+                row.OffsetLeft = 38;
+                row.OffsetRight = -4;
+                var name = Text(definition.Title, 15, button.Disabled ? Muted : Navy);
                 name.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
                 name.ClipText = true;
                 name.MouseFilter = Control.MouseFilterEnum.Ignore;
@@ -502,6 +480,7 @@ public partial class Workshop : Node3D
     private void ChooseTool(PartId id)
     {
         if (!CanEdit) return;
+        _tools.PutAway();
         ClearPreview();
         _previewOrientation = CanonicalRotation.Identity;
         _placementHeight = new(3f);
@@ -514,6 +493,7 @@ public partial class Workshop : Node3D
     private void Select(MachinePart? part)
     {
         EndGizmo(false);
+        if (part?.AuthoredId != _selected?.AuthoredId) _rotationGizmo.Show(PartHandles.None); // The handles belong to the part they were chosen for.
         if (GodotObject.IsInstanceValid(_selected)) _selected!.SetSelected(false);
         _selected = part;
         if (part is null) _linkSource = null;
@@ -550,13 +530,13 @@ public partial class Workshop : Node3D
         if (mouse.ButtonIndex == MouseButton.Right) { _orbiting = mouse.Pressed; if (_orbiting) { _buildView = false; RefreshLayerAppearance(); } }
         if (mouse.Pressed && mouse.ButtonIndex is MouseButton.WheelUp or MouseButton.WheelDown)
         {
-            if (mouse.Position.X < 260 || mouse.Position.X > 1000) return;
             _zoom = Mathf.Clamp(_zoom + (mouse.ButtonIndex == MouseButton.WheelUp ? -.6f : .6f), 8, 22);
             UpdateCamera();
         }
         if (mouse.ButtonIndex == MouseButton.Left)
         {
-            if (!mouse.Pressed) _dragging = _lifting = false;
+            if (!mouse.Pressed) { _dragging = _lifting = false; ReleaseWithTool(mouse.Position); }
+            else if (InBuild && _tools.Taken is { } domain) PressWithTool(mouse.Position, domain);
             else Click(mouse.Position);
         }
     }
@@ -599,8 +579,9 @@ public partial class Workshop : Node3D
 
     private void HandleShortcut(InputEventKey key)
     {
+        if (TakesToolKey(key)) return;
         if (key.Keycode == Key.Space) ToggleRun();
-        else if (key.Keycode == Key.Escape) { _optionsPanel.Visible = false; EndNumbers(); CancelTool(); }
+        else if (key.Keycode == Key.Escape) { _optionsPanel.Visible = false; EndNumbers(); if (!StepBack()) CancelTool(); }
         else if (!_inRun)
         {
             if (IsUndoShortcut(key)) Undo();
@@ -615,21 +596,6 @@ public partial class Workshop : Node3D
 
     private Vector3? WorkPoint(Vector2 screen, float z) =>
         new Plane(_buildView ? Vector3.Back : Vector3.Up, z).IntersectsRay(_camera.ProjectRayOrigin(screen), _camera.ProjectRayNormal(screen));
-    private MachinePart? Pick(Vector2 screen)
-    {
-        MachinePart? closest = null;
-        var best = 65f;
-        foreach (var part in World.Parts)
-        {
-            if (!part.Visible) continue;
-            if (_buildView && Mathf.Abs(part.Position.Z - (float)_depth.Value) > .26f) continue;
-            var distance = _camera.UnprojectPosition(part.Position).DistanceTo(screen);
-            if (distance >= best) continue;
-            best = distance;
-            closest = part;
-        }
-        return closest;
-    }
     private void Click(Vector2 screen)
     {
         var (lifts, builds) = (_lifts, _tool is not null || _linkSource is not null);
@@ -641,14 +607,19 @@ public partial class Workshop : Node3D
         {
             // It waited behind a Run, and was to place or connect something.
             if (!atOnce && (builds || !_inRun)) ShowBuildActionRefusal(ReturnToBuilding);
-            else if (_inRun && !_gpuPending) Select(Pick(screen));
+            else if (_inRun && !_gpuPending) Select(PartAt(screen));
             return true;
         }
-        if (_linkSource is not null) { ChooseConnectionTarget(Pick(screen)); return true; }
+        if (_linkSource is not null) { ChooseConnectionTarget(PartAt(screen)); return true; }
         if (_tool is null && atOnce && _rotationGizmo.Begin(_camera, screen))
         {
             _dragging = _lifting = _orbiting = false;
-            _status.Text = _rotationGizmo.ResizeMode ? "Drag a square to stretch. Shift snaps; Escape cancels." : _rotationGizmo.MoveMode ? "Drag an arrow. Shift aligns to 0.1; Escape cancels." : "Drag to rotate. Shift snaps; Escape cancels.";
+            _status.Text = _rotationGizmo.Shown switch
+            {
+                PartHandles.Resize => "Drag a square to stretch. Shift snaps; Escape cancels.",
+                PartHandles.Move => "Drag an arrow. Shift aligns to 0.1; Escape cancels.",
+                _ => "Drag to turn. Shift snaps; Escape cancels."
+            };
             return true;
         }
         if (_tool is not null)
@@ -656,7 +627,7 @@ public partial class Workshop : Node3D
             if (Remaining(_tool.Value).Exhausted || WorkPoint(screen, _buildView ? (float)_depth.Value : (float)_placementHeight.Value) is not { } at || !PlacementInside(at)) return true;
             return await PlaceAsync(_tool.Value, PlacementPose(_tool.Value, at), _preview?.Dimensions);
         }
-        Select(Pick(screen));
+        Select(PartAt(screen));
         if (_selected is not { Locked: false }) return true;
         if (!atOnce) { if (lifts == _lifts) _status.Text = WorkshopRejectionWords.StillWorking; return true; }
         _dragging = true;
@@ -699,7 +670,7 @@ public partial class Workshop : Node3D
             RefreshPalette();
             RefreshLayers();
             _dragging = false;
-            _status.Text = "Drag to slide. Choose arrows to move or rings to rotate.";
+            _status.Text = "Drag the part to slide it, or choose Move or Turn.";
         }
         catch (Exception error)
         {
@@ -756,6 +727,7 @@ public partial class Workshop : Node3D
     }
     private void DeleteSelected()
     {
+        _tools.LetGo();
         var atOnce = _line.IsEmpty;
         AskToBuild(() => DeleteAsync(atOnce));
     }
@@ -780,7 +752,11 @@ public partial class Workshop : Node3D
         if (_undo.Count > 40) _undo.RemoveAt(0);
     }
     private void Undo() => UndoAsync();
-    internal Task<bool> UndoAsync() => AskToBuild(UndoLastAsync);
+    internal Task<bool> UndoAsync()
+    {
+        _tools.LetGo();
+        return AskToBuild(UndoLastAsync);
+    }
     private async Task<bool> UndoLastAsync()
     {
         CancelPosePreview();
@@ -810,7 +786,7 @@ public partial class Workshop : Node3D
             if (!result.Applicable) return false;
             if (result.Result.Outcome != WorkshopCommandOutcome.Applied) { refusal = WorkshopRejectionWords.Of(result.Result); return false; }
             _inRun = true;
-            WorkshopIcons.Apply(_run, "■  Back to building");
+            WorkshopIcons.ApplyWithWord(_run, "■  Back to building");
             _state.Text = "MACHINE RUNNING";
             _precision.Editable = false; _friction.Disabled = true;
             _status.Text = "Reset restores the starting arrangement.";
@@ -887,7 +863,7 @@ public partial class Workshop : Node3D
             ClearGoalFeedback(); SetBuildUi(); return;
         }
         if (!_inRun) return;
-        WorkshopIcons.Apply(_run, "■  Back to building");
+        WorkshopIcons.ApplyWithWord(_run, "■  Back to building");
         RefreshRecoveryControls();
         _precision.Editable = false; _friction.Disabled = true;
         _state.Text = phase switch
@@ -908,11 +884,11 @@ public partial class Workshop : Node3D
 
     private void SetBuildUi()
     {
-        WorkshopIcons.Apply(_run, "▶  Run machine");
+        WorkshopIcons.ApplyWithWord(_run, "▶  Run machine");
         RefreshRecoveryControls();
         _state.Text = _gpuPending ? "ONE MOMENT" : "BUILD MODE";
         (_precision.Editable, _friction.Disabled) = (true, true);
-        _status.Text = "Choose a part. Arrows move; rings rotate.";
+        _status.Text = RestingWords;
     }
     public override void _PhysicsProcess(double delta) => RefreshPhysicsObservation();
 
@@ -952,6 +928,7 @@ public partial class Workshop : Node3D
 
     private void Save() => Ask(_ =>
     {
+        _tools.LetGo();
         if (!CanEdit) ShowBuildActionRefusal("Return to building before saving.");
         else if (World.WorkshopRead.Revision.Value == ulong.MaxValue) _status.Text = "The session cannot acknowledge another save.";
         else return StoreAsync();
@@ -995,6 +972,7 @@ public partial class Workshop : Node3D
 
     private void LoadSave() => Ask(_ =>
     {
+        _tools.LetGo();
         if (!CanEdit) { ShowBuildActionRefusal("Return to building before loading."); return Task.FromResult(true); }
         CancelPosePreview();
         return FetchAsync();

@@ -1248,7 +1248,7 @@ public sealed class WorkshopIntegrationStartupTests(NativeSceneFixture godot)
             Assert.Equal(before.Revision, scene.World.Construction.Revision);
             Assert.Equal(before.Instances.Count, scene.World.Construction.Instances.Count);
             scene.CancelTool();
-            Assert.True(HasLabel(scene, "Choose a part, or a placed part to adjust it."));
+            Assert.True(HasLabel(scene, "Choose a part to place it, or a tool at the top to connect parts."));
             await scene.UndoAsync();
             Assert.Empty(scene.World.Construction.Connections);
             await Place(new PartId("clock"), new(-3, 3, 0));

@@ -92,21 +92,12 @@ public partial class Workshop
         _partTools = contextual;
         _partTools.Name = "PartTools";
         _partTools.Visible = false;
-        var actions = new HBoxContainer();
-        _moveModeButton = Button("Move mode", () => SetGizmoMode(true));
-        _rotateModeButton = Button("Rotate mode", () => SetGizmoMode(false));
-        _moveModeButton.ToggleMode = _rotateModeButton.ToggleMode = true;
-        _rotateModeButton.ButtonPressed = true;
+        var actions = new GridContainer { Columns = 2 };
+        _moveModeButton = HandlesButton("Move mode", PartHandles.Move);
+        _rotateModeButton = HandlesButton("Rotate mode", PartHandles.Turn);
         actions.AddChild(_moveModeButton);
         actions.AddChild(_rotateModeButton);
-        _resizeModeButton = Button("Resize mode", () =>
-        {
-            if (_selected is not IResizablePart resizable || resizable.ResizableAxes == ResizeAxes.None || _selected.Locked) return;
-            EndGizmo(true);
-            _dragging = _lifting = false;
-            _rotationGizmo.SetResizeMode();
-        });
-        _resizeModeButton.ToggleMode = true;
+        _resizeModeButton = HandlesButton("Resize mode", PartHandles.Resize);
         _resizeModeButton.Visible = false;
         actions.AddChild(_resizeModeButton);
         var lift = Button("↕ Lift", () => { });
@@ -120,6 +111,7 @@ public partial class Workshop
         };
         advanced.AddChild(lift);
         _removeButton = Button("Remove", DeleteSelected);
+        WorkshopIcons.ApplyWithWord(_removeButton, "Remove");
         actions.AddChild(_removeButton);
         contextual.AddChild(actions);
         lift.MouseBehaviorRecursive = Control.MouseBehaviorRecursiveEnum.Enabled; // A drag on this button lifts the part and never scrolls.
@@ -127,14 +119,21 @@ public partial class Workshop
         _canvas.AddChild(_numberPad); // Last, so that it stands over every panel.
     }
 
-    private void SetGizmoMode(bool move)
+    /// <summary>Move, Turn or Resize: pressed once it shows its handles, pressed again it hides them.</summary>
+    private WorkshopButton HandlesButton(string action, PartHandles handles)
+    {
+        var button = Button(action, () => ShowHandles(_rotationGizmo.Shown == handles ? PartHandles.None : handles));
+        WorkshopIcons.ApplyWithWord(button, action);
+        button.ToggleMode = true;
+        return button;
+    }
+
+    private void ShowHandles(PartHandles handles)
     {
         EndGizmo(true);
         _dragging = _lifting = false;
-        _rotationGizmo.SetMoveMode(move);
-        _moveModeButton.ButtonPressed = move;
-        _rotateModeButton.ButtonPressed = !move;
-        _rotationGizmo.Follow(_selected, !_inRun && _tool is null, _camera);
+        _rotationGizmo.Show(handles);
+        RefreshToolVisibility();
     }
 
     private void AddRotationRow(VBoxContainer parent, string title, Vector3 axis)
@@ -168,11 +167,8 @@ public partial class Workshop
         _buildView = build;
         _cameraPan = Vector3.Zero;
         ClearCameraMotion();
-        _azimuth = build ? 0 : .6f;
-        _elevation = build ? 0 : .48f;
-        _zoom = 13.8f;
         _orbiting = _dragging = _lifting = false;
-        UpdateCamera();
+        OpenView(front: build);
         RefreshLayerAppearance();
     }
 
@@ -307,12 +303,13 @@ public partial class Workshop
     {
         _linkSource = null;
         _tool = null;
+        _tools.PutAway();
         CancelPosePreview();
         _orbiting = false;
         ClearPreview();
         Select(null);
         RefreshLayerAppearance();
-        if (_status != null && CanEdit) _status.Text = "Choose a part, or a placed part to adjust it.";
+        if (_status != null && CanEdit) _status.Text = RestingWords;
     }
 
     public override void _Process(double delta) => ProcessFrame(FrameDelta(delta));
@@ -332,7 +329,9 @@ public partial class Workshop
         PanCamera(delta);
         RefreshPlacementPreview();
         RefreshToolVisibility();
-        ResizePartsToolbox();
+        RefreshToolBar();
+        FitPanels();
+        RefreshStrands();
     }
 
     private void RefreshPlacementPreview()
@@ -357,15 +356,15 @@ public partial class Workshop
                 World.Registry.Ports.HasRopeAttachment(selectedPart)) &&
                 World.WorkshopPhase is WorkshopSimulationPhase.Running or WorkshopSimulationPhase.Paused);
         _removeButton.Visible = _preview == null && _selected is { Locked: false };
-        _partTools.Visible = !_inRun && target is { Locked: false } && !_rotationGizmo.Dragging && !_optionsPanel.Visible;
+        _partTools.Visible = !_inRun && _preview is null && _selected is { Locked: false } && !_rotationGizmo.Dragging && !_optionsPanel.Visible;
         _rotationGizmo.Follow(_selected, !_inRun && _tool is null, _camera);
         _placementShadows.Follow(World.Parts, _preview, _selected, !_inRun);
         _detail.Visible = target != null;
         _time.Visible = _inRun;
         _resizeModeButton.Visible = _preview == null && _selected is IResizablePart resizable && resizable.ResizableAxes != ResizeAxes.None && !_selected.Locked;
-        _resizeModeButton.ButtonPressed = _rotationGizmo.ResizeMode;
-        _moveModeButton.ButtonPressed = _rotationGizmo.MoveMode;
-        _rotateModeButton.ButtonPressed = !_rotationGizmo.MoveMode && !_rotationGizmo.ResizeMode;
+        _resizeModeButton.ButtonPressed = _rotationGizmo.Shown == PartHandles.Resize;
+        _moveModeButton.ButtonPressed = _rotationGizmo.Shown == PartHandles.Move;
+        _rotateModeButton.ButtonPressed = _rotationGizmo.Shown == PartHandles.Turn;
     }
 
     /// <summary>The placement preview at a bench point: the composed pose the click would place, hidden when the point is outside the
@@ -511,6 +510,7 @@ public partial class Workshop
     public override void _Input(InputEvent @event)
     {
         NumbersHear(@event);
+        if (@event is InputEventMouse pointer) _pointer = pointer.Position;
         if (@event is InputEventKey { Pressed: false } released)
             _cameraKeys.Remove(released.PhysicalKeycode != Key.None ? released.PhysicalKeycode : released.Keycode);
         if (_rotationGizmo != null && _rotationGizmo.Dragging)

@@ -2487,7 +2487,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
         var centre = part.GlobalPosition;
         var gizmo = Assert.Single(Descendants<RotationGizmo>(scene));
         var originalCamera = camera.GlobalTransform;
-        gizmo.SetMoveMode(move);
+        gizmo.Show(move ? PartHandles.Move : PartHandles.Turn);
         try
         {
             if (!move)
@@ -2775,7 +2775,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             {
                 var part = Assert.Single(scene.World.Parts);
                 Assert.Empty(Select(scene, part));
-                gizmo.SetMoveMode(move);
+                gizmo.Show(move ? PartHandles.Move : PartHandles.Turn);
                 gizmo.Follow(part, true, camera);
                 var before = scene.World.Construction;
                 var handle = camera.UnprojectPosition(gizmo.HandlePosition(axis));
@@ -3345,7 +3345,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             {
                 var part = scene.World.Parts.Single(part => part.AuthoredId == board.Id);
                 Assert.Empty(Select(scene, part));
-                gizmo.SetMoveMode(true);
+                gizmo.Show(PartHandles.Move);
                 gizmo.Follow(part, true, camera);
                 var handle = camera.UnprojectPosition(gizmo.HandlePosition(axis));
                 Assert.Empty(Click(scene, handle));
@@ -4563,7 +4563,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
     {
         var camera = Assert.Single(Descendants<Camera3D>(scene));
         var gizmo = Assert.Single(Descendants<RotationGizmo>(scene));
-        Action(scene, "Resize mode");
+        if (gizmo.Shown != PartHandles.Resize) Action(scene, "Resize mode");
         gizmo.Follow(part, true, camera);
         var start = camera.UnprojectPosition(gizmo.HandlePosition(0));
         Assert.Empty(Click(scene, start));
@@ -5244,7 +5244,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             Slow(() => Assert.Empty(ClickBench(scene)));
             Assert.Equal(refused ? 0 : 1, scene.World.Parts.Count);
             // The placed part is selected, and its prompt answers.
-            Assert.StartsWith(refused ? "This machine cannot be built like that, so nothing changed. Try another place or setting." : "Drag to slide.", Status(scene), StringComparison.Ordinal);
+            Assert.StartsWith(refused ? "This machine cannot be built like that, so nothing changed. Try another place or setting." : "Drag the part to slide it", Status(scene), StringComparison.Ordinal);
             Slow(() => Press("▶  Run machine"));
             Assert.Equal(refused ? WorkshopSimulationPhase.Building : WorkshopSimulationPhase.Running, scene.World.WorkshopPhase);
             Assert.Equal(refused ? Refused : "Reset restores the starting arrangement.", Status(scene));
@@ -5260,7 +5260,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             Assert.NotEqual(Refused, Status(scene));
             client.TransportState = WorkshopTransportState.Ready;
             scene._PhysicsProcess(0);
-            Assert.Equal(refused ? "Choose a part. Arrows move; rings rotate." : "Reset restores the starting arrangement.", Status(scene));
+            Assert.Equal(refused ? "Choose a part to place it, or a tool at the top to connect parts." : "Reset restores the starting arrangement.", Status(scene));
             Assert.Empty(godot.Errors.Drain());
         }
         finally { Release(scene); }
@@ -5379,7 +5379,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             var gizmo = Assert.Single(Descendants<RotationGizmo>(scene));
             camera.Projection = Camera3D.ProjectionType.Orthogonal;
             camera.Size = 9f;
-            gizmo.SetMoveMode(false);
+            gizmo.Show(PartHandles.Turn);
             // The initial world-Y handle is the radius. Looking along its perpendicular makes its tangent disappear.
             var radial = (gizmo.HandlePosition(1) - gizmo.GlobalPosition).Normalized();
             var tangent = Vector3.Up.Cross(radial);
@@ -5459,6 +5459,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
         {
             case IdlePointerGesture.GizmoClick:
                 var gizmo = Assert.Single(Descendants<RotationGizmo>(scene));
+                gizmo.Show(PartHandles.Turn);
                 gizmo.Follow(part, true, camera);
                 Assert.Empty(Click(scene, camera.UnprojectPosition(gizmo.HandlePosition(0))));
                 Assert.True(gizmo.Dragging);
@@ -5506,7 +5507,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             var originalDimensions = part.Dimensions;
             var camera = Assert.Single(Descendants<Camera3D>(scene));
             var gizmo = Assert.Single(Descendants<RotationGizmo>(scene));
-            gizmo.SetResizeMode();
+            gizmo.Show(PartHandles.Resize);
             gizmo.Follow(part, true, camera);
             for (var axis = 0; axis < 3; axis++)
             {
@@ -5551,7 +5552,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             var dimensions = part.Dimensions;
             var camera = Assert.Single(Descendants<Camera3D>(scene));
             var gizmo = Assert.Single(Descendants<RotationGizmo>(scene));
-            gizmo.SetResizeMode(); gizmo.Follow(part, true, camera);
+            gizmo.Show(PartHandles.Resize); gizmo.Follow(part, true, camera);
             foreach (var axis in new[] { 0, 2 })
             {
                 var handle = camera.UnprojectPosition(gizmo.HandlePosition(axis));

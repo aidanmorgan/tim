@@ -15,13 +15,15 @@ public partial class Workshop
     private Node3D? _connectionArtwork;
     private readonly List<MeshInstance3D> _connectionSegments = new();
     private readonly List<MeshInstance3D> _connectionKnots = new();
+    /// <summary>What lies over the strand that is drawn now, while another kind's tool is taken.</summary>
+    private Material? _strandVeil;
     private readonly HashSet<(SimulationEpoch Epoch, RopeSpanId Span)> _queuedCuts = new();
 
     /// <summary>A compact text button; a null action leaves it inert (a control shown without an action).</summary>
     private static WorkshopButton SignalButton(string label, Action? action)
     {
         var button = Button(label, action); button.Text = label; button.Icon = null;
-        button.AddThemeFontSizeOverride("font_size", 12); return button;
+        button.AddThemeFontSizeOverride("font_size", 13); return button;
     }
     /// <summary>A button for one socket: the words of what it does, beside the socket's picture where it has one.</summary>
     private static WorkshopButton SocketButton(WorkshopPort port, Action action, string words)
@@ -177,6 +179,7 @@ public partial class Workshop
         {
             var view = ConnectionViewOf(link.Domain);
             if (view.Colour is not { } colour) continue;
+            _strandVeil = Veil.Over(FadesStrand(link.Domain));
             if (!view.RopeSpan)
             {
                 var source = World.Parts.Single(part => part.AuthoredId == link.Source);
@@ -220,6 +223,7 @@ public partial class Workshop
     private void DrawMechanicalLinks(ref int segmentCount, ref int knotCount)
     {
         var artwork = _connectionArtwork ?? throw new InvalidOperationException("Connection artwork is absent.");
+        _strandVeil = Veil.Over(FadesStrand(WorkshopConnectionDomain.Mechanical));
         foreach (var geometry in World.MechanicalFrames)
         {
             for (var index = 1; index < geometry.Points.Length; index++)
@@ -279,6 +283,7 @@ public partial class Workshop
         var node = _connectionSegments[segmentCount++];
         var offset = end - start; var length = offset.Length();
         node.Visible = visible && length > 0f;
+        node.MaterialOverlay = _strandVeil;
         node.Position = (start + end) * .5f;
         node.Quaternion = length > 0f ? new Quaternion(Vector3.Up, offset / length) : Quaternion.Identity;
         var mesh = (CylinderMesh)node.Mesh;
@@ -291,6 +296,7 @@ public partial class Workshop
         while (_connectionKnots.Count <= knotCount)
             _connectionKnots.Add(WorkshopArtwork.Sphere(parent, .055f, new("#f7cb52")));
         var node = _connectionKnots[knotCount++]; node.Position = position; node.Visible = true;
+        node.MaterialOverlay = _strandVeil;
     }
 
 

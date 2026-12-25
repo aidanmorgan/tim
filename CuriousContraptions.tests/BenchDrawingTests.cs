@@ -28,6 +28,14 @@ public sealed class BenchDrawingTests(NativeSceneFixture godot)
         return hand;
     }
 
+    /// <summary>A point as the page shows it when it has moved aside: a lit mark, the line to its socket, and its name.</summary>
+    private static void Point(BenchPicture picture, ConnectionKind kind, Vector2 socket, string name)
+    {
+        picture.Lead(socket, Here);
+        picture.Mark(kind, WorkshopPortDirection.Output, Here, MarkLook.Lit);
+        picture.Label(new(120, 90, 60, 20), name);
+    }
+
     /// <summary>Colour is never the only difference between two kinds. failure: a colour-blind player cannot tell power from rope.</summary>
     [Fact]
     public void EveryKindHasItsOwnWordColourShapeSymbolAndStrand()
@@ -48,7 +56,7 @@ public sealed class BenchDrawingTests(NativeSceneFixture godot)
     public void AMarkShowsWhetherItsSocketTakes(WorkshopConnectionDomain domain)
     {
         var kind = ConnectionKinds.Of(domain);
-        Color Ground(WorkshopPortDirection direction) => Drawn(picture => picture.Mark(kind, direction, Here, false)).OfType<BenchFill>().Last().Colour;
+        Color Ground(WorkshopPortDirection direction) => Drawn(picture => picture.Mark(kind, direction, Here, MarkLook.Plain)).OfType<BenchFill>().Last().Colour;
         Assert.Equal(kind.Colour, Ground(WorkshopPortDirection.Output));
         Assert.Equal(kind.Colour, Ground(WorkshopPortDirection.Bidirectional));
         Assert.Equal(Cream, Ground(WorkshopPortDirection.Input));
@@ -61,7 +69,7 @@ public sealed class BenchDrawingTests(NativeSceneFixture godot)
     {
         foreach (var direction in Enum.GetValues<WorkshopPortDirection>())
         {
-            var paints = Drawn(picture => picture.Mark(ConnectionKinds.Of(domain), direction, Here, false));
+            var paints = Drawn(picture => picture.Mark(ConnectionKinds.Of(domain), direction, Here, MarkLook.Plain));
             var ground = paints.OfType<BenchFill>().Last().Colour;
             Assert.All(paints.OfType<BenchLine>().Skip(1), line => Assert.NotEqual(ground, line.Colour));
         }
@@ -74,8 +82,8 @@ public sealed class BenchDrawingTests(NativeSceneFixture godot)
     public void AMarkKeepsToItsPlace(WorkshopConnectionDomain domain)
     {
         foreach (var direction in Enum.GetValues<WorkshopPortDirection>())
-            foreach (var (lit, reach) in new[] { (false, 14f), (true, BenchPoints.MarkReach) })
-                foreach (var paint in Drawn(picture => picture.Mark(ConnectionKinds.Of(domain), direction, Here, lit)))
+            foreach (var (look, reach) in new[] { (MarkLook.Plain, 14f), (MarkLook.Lit, BenchPoints.MarkReach) })
+                foreach (var paint in Drawn(picture => picture.Mark(ConnectionKinds.Of(domain), direction, Here, look)))
                 {
                     var (line, half) = paint switch
                     {
@@ -95,7 +103,7 @@ public sealed class BenchDrawingTests(NativeSceneFixture godot)
     {
         var kind = ConnectionKinds.Of(WorkshopConnectionDomain.Electrical);
         var picture = new BenchPicture();
-        picture.Point(kind, WorkshopPortDirection.Output, new(0, Here, new(120, 90, 60, 20)), Here + new Vector2(0, 40), "Power out", true);
+        Point(picture, kind, Here + new Vector2(0, 40), "Power out");
         var drawing = new BenchDrawing();
         drawing.Hold(InHand(hand =>
         {
@@ -142,10 +150,30 @@ public sealed class BenchDrawingTests(NativeSceneFixture godot)
     public void AnEmptyNameDrawsNothing()
     {
         Assert.Empty(InHand(hand => hand.AtFinger(new(0, 0, 80, 20), "", true)).Words);
-        ImmutableArray<BenchPaint> Point(string name) => Drawn(picture => picture.Point(ConnectionKinds.Of(WorkshopConnectionDomain.Rope),
-            WorkshopPortDirection.Bidirectional, new(0, Here, new(120, 90, 60, 20)), There, name, false));
-        Assert.Empty(Point("").OfType<BenchWords>());
-        Assert.Equal(Point("Hook").OfType<BenchFill>().Count() - 1, Point("").OfType<BenchFill>().Count());
+        Assert.Empty(Drawn(picture => picture.Label(new(120, 90, 60, 20), "")));
+        Assert.NotEmpty(Drawn(picture => picture.Label(new(120, 90, 60, 20), "Hook")));
+    }
+
+    /// <summary>A mark that the strand in hand does not fit is a third as strong as one that waits to be judged. failure: the player cannot
+    /// tell what fits.</summary>
+    [Theory]
+    [MemberData(nameof(Domains))]
+    public void AMarkThatDoesNotFitIsFaint(WorkshopConnectionDomain domain)
+    {
+        float Strength(MarkLook look) => Drawn(picture => picture.Mark(ConnectionKinds.Of(domain), WorkshopPortDirection.Output, Here, look))
+            .Max(paint => paint switch { BenchFill fill => fill.Colour.A, BenchLine line => line.Colour.A, _ => 0 });
+        Assert.Equal(1, Strength(MarkLook.Plain));
+        Assert.InRange(Strength(MarkLook.Faint), .3f, .37f);
+    }
+
+    /// <summary>One mark for several points carries their number, in its middle. failure: the player sees one point where a press asks for a
+    /// choice.</summary>
+    [Fact]
+    public void AMarkForSeveralPointsShowsTheirNumber()
+    {
+        var words = Assert.Single(Drawn(picture => picture.Group(ConnectionKinds.Of(WorkshopConnectionDomain.Activation), Here, 5, MarkLook.Plain)).OfType<BenchWords>());
+        Assert.Equal("5", words.Words);
+        Assert.True(words.Place.GetCenter().DistanceTo(Here) < 1);
     }
 
     /// <summary>A finger that moves with a strand draws the strand and the words again, and not the marks. failure: every movement draws
@@ -164,7 +192,7 @@ public sealed class BenchDrawingTests(NativeSceneFixture godot)
                 hand.AtFinger(new(at, new(80, 20)), "Weight: Hook", false);
             });
             var picture = new BenchPicture();
-            picture.Point(kind, WorkshopPortDirection.Bidirectional, new(0, Here, new(120, 90, 60, 20)), There, "Hook", true);
+            Point(picture, kind, There, "Hook");
             drawing.Paint(picture);
             drawing.Hold(Hand(There));
             godot.Engine.Iteration();
@@ -262,7 +290,8 @@ public sealed class BenchDrawingTests(NativeSceneFixture godot)
             foreach (var domain in Enum.GetValues<WorkshopConnectionDomain>())
             {
                 hand.Strand(ConnectionKinds.Of(domain), Here, There);
-                picture.Point(ConnectionKinds.Of(domain), WorkshopPortDirection.Input, new(0, Here, new(120, 90, 60, 20)), There, "Power in", true);
+                Point(picture, ConnectionKinds.Of(domain), There, "Power in");
+                picture.Group(ConnectionKinds.Of(domain), There, 3, MarkLook.Faint);
             }
             hand.AtFinger(new(new(10, 10), BenchDrawing.NameBox(Said[^1], 400)), Said[^1], true);
             drawing.Paint(picture);

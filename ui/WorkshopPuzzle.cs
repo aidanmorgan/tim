@@ -51,11 +51,12 @@ public partial class Workshop
         _title.Text = presentation?.Title ?? FreeWorkshopTitle;
         _task.Text = presentation?.Task ?? "Place parts and connect them. Run tries the machine; Reset restores its starting arrangement.";
         _hint.Visible = false; _task.Visible = _hintButton.Visible = authored;
-        _optionsPanel.Visible = false; _objectivePanel.Visible = authored;
+        _optionsPanel.Visible = _objectivePanel.Visible = false;
+        OfferTools();
         if (authored) _precision.SetValueNoSignal(World.Construction.Puzzle.Precision.Value * 100f);
         _precisionText.Text = PrecisionWord(PrecisionInput(_precision.Value));
         SetBuildUi(); RefreshPalette(); RefreshLayers();
-        _placementHeight = new(3f); SetBuildView(authored);
+        _placementHeight = new(3f); SetBuildView(false);
         if (presentation is not null) _status.Text = presentation.Status;
     }
 
@@ -73,7 +74,6 @@ public partial class Workshop
             : "Place a ball at two different heights and compare its fall.";
         if (_hint.Visible) HideHint();
         else { _hint.Visible = true; RevealHint(); }
-        _objectivePanel.Size = new(266, 0);
     }
 
     private bool _sliding;

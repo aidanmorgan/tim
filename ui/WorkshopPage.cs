@@ -1,0 +1,125 @@
+using Godot;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace CuriousContraptions;
+
+/// <summary>Puts the controls where <see cref="PageLayout"/> says, and the bench in the part of the page that they leave free.</summary>
+public partial class Workshop
+{
+    private const float GoalWidth = 300, MenuWidth = 396, ListAtLeast = 136, StatusSides = 14;
+    private PanelContainer _partsPanel = null!, _statusBox = null!;
+    private ScrollContainer _detailScroll = null!, _goalScroll = null!, _menuScroll = null!;
+    private Label _heading = null!;
+    private Vector3 _cameraFocus;
+
+    /// <summary>The number of pixels of the screen in one CSS pixel.</summary>
+    internal Func<float> ScreenScale { get; set; } = static () => DisplayServer.ScreenGetScale();
+
+    private PageLayout Layout => new(GetViewport().GetVisibleRect().Size);
+
+    private void ResizeInterface()
+    {
+        if (GetViewport() is Window window)
+        {
+            var unit = PageLayout.UnitPixels(window.Size, ScreenScale());
+            if (!Mathf.IsEqualApprox(window.ContentScaleFactor, unit)) window.ContentScaleFactor = unit;
+        }
+        var layout = Layout;
+        _heading.Visible = layout.ShowsTitle;
+        Stand(_heading, PageLayout.Title);
+        Stand(_picker, layout.Picker);
+        _toolBar.Position = layout.Tools;
+        Stand(_goalButton, layout.Goal);
+        Stand(_menuButton, layout.Menu);
+        // Its left end stays where it is, so that Run does not move under the pointer when the clock appears beside it.
+        _mainActions.Position = new(layout.Bench.GetCenter().X - 100, layout.RunTop);
+        FitPanels();
+        UpdateCamera();
+    }
+
+    private static void Stand(Control control, Rect2 place) => (control.Position, control.Size) = (place.Position, place.Size);
+
+    /// <summary>Containers grow by themselves but do not shrink, so every panel gets its size here.</summary>
+    private void FitPanels()
+    {
+        var layout = Layout;
+        FitParts(layout.Parts);
+        FitSide(_objectivePanel, _goalScroll, layout.SidePanel(GoalWidth));
+        FitSide(_optionsPanel, _menuScroll, layout.SidePanel(MenuWidth));
+        FitStatus(layout);
+        _success.ResetSize();
+        _success.Position = new(layout.Bench.GetCenter().X - _success.Size.X / 2, layout.Bench.Position.Y);
+    }
+
+    /// <summary>The list and the settings of the part share the height. Each scrolls when it does not fit.</summary>
+    private void FitParts(Rect2 room)
+    {
+        var details = _partDockContents.GetCombinedMinimumSize().Y;
+        _detailScroll.Visible = details > 0;
+        var gap = _detailScroll.Visible ? _detailScroll.GetParent<VBoxContainer>().GetThemeConstant("separation") : 0;
+        var free = room.Size.Y - _partsPanel.GetThemeStylebox("panel").GetMinimumSize().Y - gap;
+        var list = _palette.GetCombinedMinimumSize().Y;
+        details = Mathf.Min(details, free - Mathf.Min(list, ListAtLeast));
+        list = Mathf.Min(list, free - details);
+        (_paletteScroll.CustomMinimumSize, _detailScroll.CustomMinimumSize) = (new(0, list), new(0, details));
+        Stand(_partsPanel, room with { Size = new(room.Size.X, room.Size.Y - free + list + details) });
+    }
+
+    private static void FitSide(Control panel, ScrollContainer scroll, Rect2 room)
+    {
+        if (!panel.Visible) return;
+        var chrome = panel.GetThemeStylebox("panel").GetMinimumSize().Y;
+        var height = Mathf.Min(scroll.GetChild<Control>(0).GetCombinedMinimumSize().Y, room.Size.Y - chrome);
+        scroll.CustomMinimumSize = new(0, height);
+        Stand(panel, room with { Size = new(room.Size.X, height + chrome) });
+    }
+
+    /// <summary>The quiet ground of words that stand over the bench, so that they can be read on any part.</summary>
+    private static StyleBoxFlat HintGround()
+    {
+        var ground = Style(new("#fff8e9eb"), new("#c5bca8"));
+        (ground.ContentMarginLeft, ground.ContentMarginRight, ground.ContentMarginTop, ground.ContentMarginBottom) = (StatusSides, StatusSides, 5, 5);
+        return ground;
+    }
+
+    private void FitStatus(PageLayout layout)
+    {
+        var line = _status.GetThemeFont("font").GetStringSize(_status.Text, fontSize: _status.GetThemeFontSize("font_size")).X;
+        _status.CustomMinimumSize = new(Mathf.Min(Mathf.Ceil(line) + 1, layout.Bench.Size.X - 2 * StatusSides), 0);
+        _statusBox.ResetSize();
+        _statusBox.Position = new(layout.Bench.GetCenter().X - _statusBox.Size.X / 2, layout.StatusTop);
+    }
+
+    /// <summary>Turns the camera to the front or to the angled view, near enough that every part stands in the free part of the page.</summary>
+    private void OpenView(bool front)
+    {
+        (_azimuth, _elevation) = front ? (0, 0) : (.6f, .48f);
+        UpdateCamera();
+        (_cameraFocus, _zoom) = OpeningView.Of(_camera.Basis, [.. Workbench.Corners, .. World.Parts.SelectMany(Corners)], Layout);
+        UpdateCamera();
+    }
+
+    private static IEnumerable<Vector3> Corners(MachinePart part)
+    {
+        foreach (var mesh in part.AuthoredRenderMeshes.ToArray())
+        {
+            if (!mesh.IsVisibleInTree()) continue;
+            var box = mesh.GetAabb();
+            for (var corner = 0; corner < 8; corner++) yield return mesh.GlobalTransform * box.GetEndpoint(corner);
+        }
+    }
+
+    /// <summary>The camera looks at its focus, which stands in the middle of the free part of the page.</summary>
+    private void UpdateCamera()
+    {
+        var focus = _cameraFocus + _cameraPan;
+        _camera.Position = focus + new Vector3(Mathf.Sin(_azimuth) * Mathf.Cos(_elevation), Mathf.Sin(_elevation), Mathf.Cos(_azimuth) * Mathf.Cos(_elevation)) * 26;
+        _camera.LookAt(focus);
+        _camera.Size = _zoom;
+        var layout = Layout;
+        var aside = (layout.Bench.GetCenter() - layout.Page / 2) * _zoom / layout.Page.Y;
+        (_camera.HOffset, _camera.VOffset) = (-aside.X, aside.Y);
+    }
+}

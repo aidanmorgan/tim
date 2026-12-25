@@ -30,7 +30,7 @@ public partial class NumberPad : PanelContainer
         AddThemeStyleboxOverride("panel", style);
         var rows = new VBoxContainer();
         AddChild(rows);
-        _name.AddThemeFontSizeOverride("font_size", 12);
+        _name.AddThemeFontSizeOverride("font_size", 13);
         _name.AddThemeColorOverride("font_color", new("#25344b"));
         rows.AddChild(_name);
         Row(Digit(7), Digit(8), Digit(9), Key("Delete", text => text.Length > 0 ? text[..^1] : text));

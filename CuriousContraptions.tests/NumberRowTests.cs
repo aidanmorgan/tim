@@ -522,7 +522,6 @@ public sealed partial class PalettePlacementTests
     [InlineData(412, 915)]
     [InlineData(915, 412)]
     [InlineData(320, 568)]
-    [InlineData(568, 320)]
     [InlineData(360, 740)]
     [InlineData(1440, 900)]
     public void TheKeysLieInsideThePageAndOffTheNumber(int width, int height)

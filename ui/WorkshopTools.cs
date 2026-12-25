@@ -1,0 +1,78 @@
+using Godot;
+using System.Collections.Generic;
+using System.Linq;
+using CuriousContraptions.Gpu;
+
+namespace CuriousContraptions;
+
+/// <summary>The tools of the top row on the page: taking one, putting it away, and which of them a lesson shows.</summary>
+public partial class Workshop
+{
+    private readonly ConnectionTools _tools = new();
+    private ConnectionToolBar _toolBar = null!;
+
+    private void MakeTools()
+    {
+        _toolBar = new ConnectionToolBar(ChooseConnectionTool);
+        _canvas.AddChild(_toolBar);
+        _canvas.AddChild(_drawing);
+        _canvas.MoveChild(_drawing, 0); // Under every panel.
+    }
+
+    /// <summary>Goes one step back: the strand in hand or the names, then the tool. False when there is neither.</summary>
+    private bool StepBack()
+    {
+        if (_tools.Taken is not { } domain) return false;
+        if (_tools.Held is null && _tools.Named is null) { CancelTool(); return true; }
+        _tools.LetGo();
+        _reason = null;
+        _status.Text = StartWords(domain);
+        return true;
+    }
+
+    /// <summary>The tools of the machine on the bench: those that its parts and the parts of its list can use.</summary>
+    private void OfferTools() => _tools.Offer(PuzzleCatalogue.AllowsConnections(World.Construction.Puzzle)
+        ? LessonTools.For(World.Registry.Ports, PartsOfLesson()) : []);
+
+    private IEnumerable<(PartId Part, bool Two)> PartsOfLesson()
+    {
+        var fixtures = World.Construction.Instances.Where(part => part.Locked).ToLookup(part => part.PartId);
+        foreach (var part in _inventory.Keys.Union(World.Construction.Instances.Select(part => part.PartId)))
+        {
+            var allowed = _inventory.GetValueOrDefault(part, PartAllowance.None);
+            yield return (part, allowed.Kind == PartAllowanceKind.Unlimited || allowed.Count + fixtures[part].Count() > 1);
+        }
+    }
+
+    /// <summary>Takes a tool, or puts it away when it is taken already.</summary>
+    private void ChooseConnectionTool(WorkshopConnectionDomain domain) => AskToBuild(() =>
+    {
+        if (!_tools.Shown.Contains(domain)) return;
+        var again = _tools.Taken == domain;
+        CancelTool();
+        if (again) return;
+        _tools.Take(domain);
+        _status.Text = StartWords(domain);
+    });
+
+    /// <summary>Whether this key takes or leaves a tool. The numbers count by their place on the keyboard, as the camera's keys do.</summary>
+    private bool TakesToolKey(InputEventKey key)
+    {
+        if (key.CtrlPressed || key.MetaPressed || key.AltPressed || !InBuild || GetViewport().GuiGetFocusOwner() is LineEdit or TextEdit) return false;
+        for (var place = 0; place < ConnectionKinds.InToolOrder.Length; place++)
+        {
+            if (key.PhysicalKeycode != ConnectionToolBar.KeyOf(place)) continue;
+            var domain = ConnectionKinds.InToolOrder[place];
+            if (!_tools.Shown.Contains(domain)) return false;
+            ChooseConnectionTool(domain);
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>What a player with nothing in hand can do here.</summary>
+    private string RestingWords => _tools.Shown.IsEmpty ? "Choose a part to place it." : "Choose a part to place it, or a tool at the top to connect parts.";
+
+    /// <summary>During Run nothing can be connected, and the tools are away.</summary>
+    private void RefreshToolBar() => _toolBar.Show(_inRun ? [] : _tools.Shown, _tools.Taken, InBuild, Layout.ShowsKeys);
+}

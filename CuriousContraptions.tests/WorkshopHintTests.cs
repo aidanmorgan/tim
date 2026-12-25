@@ -344,7 +344,7 @@ public sealed class WorkshopHintTests(NativeSceneFixture godot) : IAsyncDisposab
             // Defect: SOLVED drawn across the picker's right edge, where the lesson's name and the words cover each other.
             var picker = Control<OptionButton>(scene, WorkshopUiControl.LevelPicker);
             var solved = Control<Label>(scene, WorkshopUiControl.Solved);
-            Assert.True(solved.Position.X > picker.Position.X + picker.Size.X);
+            Assert.False(solved.GetGlobalRect().Intersects(picker.GetGlobalRect()));
         }
         finally { Release(scene); }
     }

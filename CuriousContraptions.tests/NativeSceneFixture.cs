@@ -152,6 +152,7 @@ public sealed class NativeSceneFixture : FixtureBase, IAsyncLifetime
 
     public async ValueTask InitializeAsync()
     {
+        Tree.Root.Size = new(1440, 900); // The page fills its window, and the headless one is as small as a stamp.
         // This assembly's single fixture must establish cold startup before any test accesses the catalogue.
         Assert.Throws<InvalidOperationException>(() => PuzzleCatalogue.Playable);
         var scene = new Workshop { Name = "Workshop" };

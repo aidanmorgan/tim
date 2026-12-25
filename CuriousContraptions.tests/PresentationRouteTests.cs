@@ -2885,7 +2885,7 @@ public sealed class PresentationRouteTests(NativeSceneFixture godot)
             viewport.AddChild(gizmo);
             viewport.AddChild(camera);
             camera.MakeCurrent();
-            gizmo.SetMoveMode(true);
+            gizmo.Show(PartHandles.Move);
             shadows.Follow([part], null, null, true);
             var projection = Assert.IsType<MeshInstance3D>(Assert.Single(shadows.GetChildren()));
             var dashes = Assert.IsType<ImmediateMesh>(projection.Mesh);
@@ -2964,7 +2964,7 @@ public sealed class PresentationRouteTests(NativeSceneFixture godot)
             viewport.AddChild(camera);
             viewport.AddChild(gizmo);
             camera.MakeCurrent();
-            gizmo.SetMoveMode(true);
+            gizmo.Show(PartHandles.Move);
             var expected = AuthoredRootBounds(part, ["Visual_Mount", "Visual_Eye"]);
             var proxy = part.GetNode<MeshInstance3D>("Visual/Physics/Polygon/ProxyDecoration");
             Assert.True(proxy.IsVisibleInTree() && proxy.GetBase().IsValid);

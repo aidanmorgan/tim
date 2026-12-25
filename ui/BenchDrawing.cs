@@ -1,5 +1,7 @@
 using Godot;
+using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Globalization;
 using System.Linq;
 using CuriousContraptions.Gpu;
 
@@ -10,6 +12,9 @@ internal abstract record BenchPaint;
 internal sealed record BenchFill(ImmutableArray<Vector2> Outline, Color Colour) : BenchPaint;
 internal sealed record BenchLine(ImmutableArray<Vector2> Line, Color Colour, float Width) : BenchPaint;
 internal sealed record BenchWords(Rect2 Place, string Words) : BenchPaint;
+
+/// <summary>How a mark stands out: as it is, in a ring because it can be taken, or faint because the strand in hand does not fit.</summary>
+internal enum MarkLook { Plain, Lit, Faint }
 
 /// <summary>Collects what stands over the bench while the player connects parts: points, marks and names (visual-and-ux-design.md,
 /// "Connection Kinds"). Whatever the order it is told, marks lie over the thin lines, and names over marks.</summary>
@@ -24,31 +29,50 @@ internal sealed class BenchPicture
 
     public ImmutableArray<BenchPaint> Paints => [.. _lines, .. _marks, .. _names];
 
-    /// <summary>The mark of a socket, or of a part that has sockets that fit. One that only takes is open; every other is filled.</summary>
-    public void Mark(ConnectionKind kind, WorkshopPortDirection direction, Vector2 at, bool lit)
+    /// <summary>The mark of a socket. One that only takes is open; every other is filled.</summary>
+    public void Mark(ConnectionKind kind, WorkshopPortDirection direction, Vector2 at, MarkLook look)
     {
-        if (lit)
+        var takes = direction == WorkshopPortDirection.Input;
+        // Navy shows on every colour but navy.
+        var symbol = !takes && kind.Colour == Edge ? Open : Edge;
+        Stand(kind, at, takes, look, kind.Symbol.Select(line => new BenchLine(Moved(line, at), symbol, SymbolWidth)));
+    }
+
+    /// <summary>One mark for all points of a part that have no room of their own, with their number.</summary>
+    public void Group(ConnectionKind kind, Vector2 at, int count, MarkLook look)
+    {
+        var words = count.ToString(CultureInfo.InvariantCulture);
+        var size = BenchDrawing.NameBox(words, float.PositiveInfinity);
+        Stand(kind, at, true, look, [new BenchWords(new(at - size / 2, size), words)]);
+    }
+
+    /// <summary>The thin line from a mark that has moved aside to its socket.</summary>
+    public void Lead(Vector2 socket, Vector2 at) => _lines.Add(new BenchLine([socket, at], Edge, LineWidth));
+
+    /// <summary>The name of a point that stands on the page.</summary>
+    public void Label(Rect2 place, string words) => _names.AddRange(Name(place, words, Edge, 1));
+
+    private void Stand(ConnectionKind kind, Vector2 at, bool open, MarkLook look, IEnumerable<BenchPaint> symbol)
+    {
+        if (look == MarkLook.Lit)
         {
             _marks.Add(new BenchFill(Disc(at, BenchPoints.MarkReach), Edge));
             _marks.Add(new BenchFill(Disc(at, BenchPoints.MarkReach - 1), Lit));
         }
-        var takes = direction == WorkshopPortDirection.Input;
         var outline = Moved(kind.Outline, at);
-        _marks.Add(new BenchFill(outline, kind.Colour));
-        if (takes) _marks.Add(new BenchFill(Moved([.. kind.Outline.Select(corner => corner * (1 - RimWidth / BenchPoints.MarkReach))], at), Open));
-        _marks.Add(new BenchLine(Closed(outline), Edge, EdgeWidth));
-        // Navy shows on every colour but navy.
-        var symbol = !takes && kind.Colour == Edge ? Open : Edge;
-        foreach (var line in kind.Symbol) _marks.Add(new BenchLine(Moved(line, at), symbol, SymbolWidth));
+        BenchPaint[] mark = [new BenchFill(outline, kind.Colour),
+            .. open ? [new BenchFill(Moved([.. kind.Outline.Select(corner => corner * (1 - RimWidth / BenchPoints.MarkReach))], at), Open)] : (BenchPaint[])[],
+            new BenchLine(Closed(outline), Edge, EdgeWidth), .. symbol];
+        _marks.AddRange(look == MarkLook.Faint ? mark.Select(Faint) : mark);
     }
 
-    /// <summary>A point of a part: its mark, the thin line to its true socket, and its name.</summary>
-    public void Point(ConnectionKind kind, WorkshopPortDirection direction, StandingPoint point, Vector2 socket, string name, bool lit)
+    /// <summary>At a third of its strength, as the parts that do not fit are.</summary>
+    private static BenchPaint Faint(BenchPaint paint) => paint switch
     {
-        _lines.Add(new BenchLine([socket, point.At], Edge, LineWidth));
-        Mark(kind, direction, point.At, lit);
-        _names.AddRange(Name(point.Name, name, Edge, 1));
-    }
+        BenchFill fill => fill with { Colour = new(fill.Colour, 1 / 3f) },
+        BenchLine line => line with { Colour = new(line.Colour, 1 / 3f) },
+        _ => paint
+    };
 
     /// <summary>Words on an opaque ground, or nothing where there are none.</summary>
     public static ImmutableArray<BenchPaint> Name(Rect2 place, string words, Color edge, float width)

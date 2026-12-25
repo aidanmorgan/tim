@@ -1075,3 +1075,12 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **evidence:** no shipped part reaches it, because none has more than four airflow samples. The blind reviewer's probe of both passes with four samples is `AJetPastBothItsLimitsPassesTheRead`, in the review checkout only.
 - **destination:** the first slice that adds a part with more than four airflow samples; it checks a jet on a fully loaded source.
 - **status:** open.
+
+### The page of a small phone on its side has no room for the menu (PLAY-TOOLS, 25 December 2026)
+
+- **source_spec:** `_bmad-output/implementation-artifacts/spec-play-tools.md` (the page is laid out for desktop and laptop windows).
+- **summary:** at 568 by 320 CSS pixels the list inside the Menu panel shows no whole button, so the row "Fine rotate" and the numbers below it are hard to reach. The panel stands between the top row (74 units) and Run (112 units above the lower edge), which leaves about 124 units with its margins.
+- **evidence:** the row `568, 320` of `TheKeysLieInsideThePageAndOffTheNumber` found no whole button to swipe on and was removed with this entry. The rows 412 by 915, 915 by 412, 320 by 568 and 360 by 740 stay.
+- **decision:** the user has set phones aside ("let's focus on desktop or laptop play only").
+- **destination:** the phone layout, when phones are taken up again. It restores the row.
+- **status:** open.

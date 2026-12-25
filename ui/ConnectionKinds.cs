@@ -23,15 +23,19 @@ internal static class ConnectionKinds
         [Arc(new(-5, 0), 1, 0, 360), Arc(new(-5, 0), 5, -45, 45), Arc(new(-5, 0), 9, -40, 40)], 3, 0);
     private static readonly ConnectionKind Rope = new("Rope", new("#9c743f"), Polygon(32, 0),
         [[new(-4, -9), .. Arc(new(0, 2), 5, -35, 215), new(4, -9)]], 5, 0);
-    private static readonly ConnectionKind Turning = new("Turning", new("#293954"), Polygon(6, 0),
+    private static readonly ConnectionKind Belt = new("Belt", new("#293954"), Polygon(6, 0),
         [Arc(Vector2.Zero, 4.5f, -190, 60), [new(6, 4.2f), new(2.25f, 3.9f), new(3.9f, .5f)]], 2, 7);
+
+    /// <summary>The kinds in the order of their tools and of the keys that take them.</summary>
+    public static ImmutableArray<WorkshopConnectionDomain> InToolOrder { get; } =
+        [WorkshopConnectionDomain.Rope, WorkshopConnectionDomain.Electrical, WorkshopConnectionDomain.Activation, WorkshopConnectionDomain.Mechanical];
 
     public static ConnectionKind Of(WorkshopConnectionDomain domain) => domain switch
     {
         WorkshopConnectionDomain.Electrical => Power,
         WorkshopConnectionDomain.Activation => Signal,
         WorkshopConnectionDomain.Rope => Rope,
-        WorkshopConnectionDomain.Mechanical => Turning,
+        WorkshopConnectionDomain.Mechanical => Belt,
         _ => throw new ArgumentOutOfRangeException(nameof(domain))
     };
 

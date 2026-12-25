@@ -58,11 +58,19 @@ public static class WorkshopIcons
         return ImageTexture.CreateFromImage(image);
     }
 
-    public static void Apply(Button button, string action)
+    public static void Apply(Button button, string action) => Show(button, action, Picture(action).Icon);
+
+    /// <summary>The picture with its word beside it, for the buttons that stand on the page itself.</summary>
+    public static void ApplyWithWord(Button button, string action)
     {
-        var (_, icon) = action switch
+        var (word, icon) = Picture(action);
+        Show(button, action, icon);
+        button.Text = word;
+    }
+
+    private static (string Word, string Icon) Picture(string action) => action switch
         {
-            "▶  Run machine" => ("Run machine", "play"),
+            "▶  Run machine" => ("Run", "play"),
             "■  Back to building" => ("Back to building", "square"),
             "↶  Build again" => ("Build again", "rotate-ccw"),
             "↶ Reset" => ("Reset", "rotate-ccw"),
@@ -88,7 +96,7 @@ public static class WorkshopIcons
             "Goal" => ("Goal", "lightbulb"),
             "Reset camera" => ("Reset camera", "rotate-ccw"),
             "Move mode" => ("Move", "custom:move"),
-            "Rotate mode" => ("Rotate", "rotate-cw"),
+            "Rotate mode" => ("Turn", "rotate-cw"),
             "Resize mode" => ("Resize", "custom:resize"),
             "Front view" => ("Front view", "custom:front"),
             "3D view" => ("3D view", "custom:cube"),
@@ -98,6 +106,9 @@ public static class WorkshopIcons
             _ when action.EndsWith(" +", StringComparison.Ordinal) => (action[..^2], "plus"),
             _ => (action, "")
         };
+
+    private static void Show(Button button, string action, string icon)
+    {
         button.SetMeta("action_label", action);
         button.Text = "";
         button.Icon = icon.StartsWith("custom:", StringComparison.Ordinal) ? Pictogram(icon[7..]) : icon.Length > 0 ? Load(icon) : Pictogram("move");
