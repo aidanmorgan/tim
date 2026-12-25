@@ -372,15 +372,80 @@ public sealed class WorkshopSlowRunTests(ITestOutputHelper output)
         var corrected = page.Frames.Count;
         await page.RunTo(360);
 
-        foreach (var (before, after) in page.Frames.Zip(page.Frames.Skip(1)))
+        AssertNothingGoesBack(page.Frames);
+        // Two seconds later the belt has followed its wheels.
+        Assert.True(page.Frames[^1].Belt.Value > page.Frames[corrected].Belt.Value + 120, $"the belt stood at tick {page.Frames[^1].Belt.Value}");
+        AssertTogether(page.Frames[^1]);
+    }
+
+    /// <summary>During a run the clock's answers fall behind by so much, for those who still get any. The player pauses, goes on, resets,
+    /// edits and runs again; then the answers are right again. failure: a read that is newer than the wrong clock ends the session, or
+    /// takes the belts, the blades, the hint and SOLVED! away; or the picture steps back.</summary>
+    [Theory]
+    [InlineData(1, true, false)]
+    [InlineData(40, true, false)]
+    [InlineData(400, true, false)]
+    [InlineData(1, false, true)]
+    [InlineData(40, false, true)]
+    [InlineData(400, false, true)]
+    [InlineData(1, true, true)]
+    [InlineData(40, true, true)]
+    [InlineData(400, true, true)]
+    public async Task ARunGoesOnWhileTheClocksAnswersAreBehind(int behind, bool pageAsks, bool workerAsks)
+    {
+        using var page = new Page(_ => Millisecond);
+        await page.Run();
+        await page.RunTo(120);
+        page.Session.ClockUnanswered = !pageAsks;
+        page.Session.Animation.ClockUnanswered = !workerAsks;
+        page.Session.SetMasterBack(behind);
+        await page.RunTo(240);
+        await Order(WorkshopCommandKind.Pause);
+        page.PassTo(page.Now + Second);
+        await Order(WorkshopCommandKind.Resume);
+        await page.RunTo(360);
+        AssertNothingGoesBack(page.Frames);
+        AssertGoesOnTo(360);
+
+        await Order(WorkshopCommandKind.Reset);
+        page.PassTo(page.Now + Second);
+        var edited = page.Frames.Count;
+        await page.Run(); // places the bench anew first
+        await page.RunTo(120);
+        page.Session.ClockUnanswered = page.Session.Animation.ClockUnanswered = false;
+        page.Session.SetMasterBack(-behind);
+        await page.RunTo(360);
+        AssertNothingGoesBack([.. page.Frames.Skip(edited)]);
+        AssertGoesOnTo(360);
+
+        async Task Order(WorkshopCommandKind command) =>
+            Assert.Equal(WorkshopCommandOutcome.Applied, (await page.Session.Client.Execute(command)).Response.Result.Outcome);
+        void AssertGoesOnTo(ulong tick)
+        {
+            var last = page.Frames[^1];
+            // The picture is a frame of 60 Hz late, and that frame may lie before the newest tick.
+            Assert.InRange(tick - Ticks(last.Time), 0f, 4f);
+            AssertTogether(last);
+        }
+    }
+
+    private static void AssertNothingGoesBack(IReadOnlyList<Drawn> frames)
+    {
+        foreach (var (before, after) in frames.Zip(frames.Skip(1)))
         {
             Assert.True(after.Time >= before.Time, $"the picture went back from tick {Ticks(before.Time)} to {Ticks(after.Time)}");
             Assert.True(after.Belt.Value >= before.Belt.Value, $"the belt went back from tick {before.Belt.Value} to {after.Belt.Value}");
+            Assert.True(after.Declared >= before.Declared - Rounding, $"the blades went back from tick {before.Declared} to {after.Declared}");
             Assert.True(after.Belt.Value <= Ticks(after.Time) + Rounding, $"the belt at tick {after.Belt.Value} is ahead of its wheels at {Ticks(after.Time)}");
+            Assert.True(after.DeclaredLag >= -(2 + Rounding), $"the blades at tick {after.Declared} are ahead of the bodies at {Ticks(after.Time)}");
         }
-        // Two seconds later the belt has followed its wheels, and is with them.
-        Assert.True(page.Frames[^1].Belt.Value > page.Frames[corrected].Belt.Value + 120, $"the belt stood at tick {page.Frames[^1].Belt.Value}");
-        Assert.InRange(page.Frames[^1].BeltLag, 0f, 2 + Rounding);
+    }
+
+    /// <summary>The belt and the blades are within one 60 Hz evaluation of the bodies.</summary>
+    private static void AssertTogether(Drawn frame)
+    {
+        Assert.InRange(frame.BeltLag, -Rounding, 2 + Rounding);
+        Assert.InRange(frame.DeclaredLag, -(2 + Rounding), 2 + Rounding);
     }
 
     /// <summary>Again and again late, by less than a run gives up.</summary>

@@ -194,14 +194,41 @@ public sealed class WorkshopClockDerivationTests
     }
 
     [Fact]
-    public void MoreOutliersThanTheAllowanceRefuseTheSessionAsNoStableOffset()
+    public void AStartWhoseExchangesDoNotAgreeAsksAgainUntilTheyDo()
     {
-        // Two masters 1 ms apart in turn: no correction is admitted by all but at most StartupOutlierLimit exchanges.
+        // failure: a clock that is set while the game starts ends the start. Two masters 1 ms apart in turn: too few exchanges agree.
         var derivation = new WorkshopClockDerivation();
-        for (var i = 0; i < WorkshopClockDerivation.StartupExchanges - 1; i++)
+        for (var i = 0; i < WorkshopClockDerivation.StartupExchanges; i++)
             derivation.Qualify(new(100000000 + i, 100000000 + i + 5000 + (i % 2) * 1_000_000, 100000000 + i + 10000, Initial));
-        var error = Assert.Throws<InvalidOperationException>(() => derivation.Qualify(new(200000000, 201005000, 200010000, Initial)));
-        Assert.Contains("not a stable offset within the nanosecond bound", error.Message);
+        Assert.False(derivation.IsQualified);
+        Assert.Throws<InvalidOperationException>(() => derivation.StartupCorrection);
+        // From now on the master stays an hour behind, before the session's first moment, and only what is asked from now on counts.
+        const long hour = 3_600_000_000_000;
+        for (var i = 0; i < WorkshopClockDerivation.StartupExchanges; i++)
+            derivation.Qualify(new(200000000 + i, 200005000 + i - hour, 200010000 + i, Initial));
+        Assert.True(derivation.IsQualified);
+        Assert.Equal(hour, derivation.StartupCorrection);
+        Assert.Equal(0, derivation.StartupOutliers);
+    }
+
+    /// <summary>The master may read a time before the session's first moment. failure: its answer is refused as a foreign one, which ends
+    /// the session.</summary>
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(-5_000_000)]
+    public void AnAnswerFromBeforeTheSessionBeganIsPassedOverAndTheNextOneCounts(long reading)
+    {
+        var map = Ready(Initial);
+        Assert.Equal(ClockProbeOutcome.Reversed, Answer(320_000_000, reading));
+        Assert.True(map.IsQualified);
+        Assert.Equal(ClockProbeOutcome.Accepted, Answer(570_000_000, 620_000_000));
+
+        ClockProbeOutcome? Answer(long asked, long read)
+        {
+            var probe = map.BeginProbe(new(asked))!.Value;
+            var reply = WorkshopClockWire.EncodeReply(WorkshopClockWire.EncodeProbe(probe, Peer), Peer, new(read), new(read), Initial, 0);
+            return map.ReceiveEncoded(reply, new(asked))?.Outcome;
+        }
     }
 
     [Fact]

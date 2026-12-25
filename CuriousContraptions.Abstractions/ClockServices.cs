@@ -69,7 +69,6 @@ public interface IClockServices
     int CheckIntervalMilliseconds { get; }
     int CheckExchangeLimit { get; }
     IClockMapping CreateMapping(WorkshopClockPeer peer, IWorkshopDiagnostics? diagnostics = null);
-    void ValidateCaptureAtReceipt(IClockMapping clock, WorkshopClockStamp? stamp, MonotonicNanoseconds received);
     IClockDerivation CreateDerivation(IWorkshopDiagnostics? diagnostics = null);
     ClockInterval Offset(ClockReply reply, TimestampUncertainty uncertainty);
     ClockInterval Expand(ClockInterval interval, long elapsed);

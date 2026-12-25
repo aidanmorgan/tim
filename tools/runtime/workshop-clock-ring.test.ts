@@ -96,7 +96,6 @@ test('the master rejects every probe, stamp or epoch WorkshopClockWire.EncodeRep
         'another origin': [probe(peer(WorkshopRuntimeRole.Browser, 5n)), 3_000_000n, 3_000_000n, 0],
         'a zero sequence': [probe(owner, 0n), 3_000_000n, 3_000_000n, 0],
         'a negative requester stamp': [probe(owner, 7n, -1n), 3_000_000n, 3_000_000n, 0],
-        'a receipt before the master origin': [probe(owner), 999_999n, 1_000_000n, 0],
         'a reply that reverses time': [probe(owner), 3_000_000n, 2_999_999n, 0],
         'a short probe': [probe(owner).subarray(0, 79), 3_000_000n, 3_000_000n, 0],
         'a negative epoch': [probe(owner), 3_000_000n, 3_000_000n, -1],
@@ -107,7 +106,18 @@ test('the master rejects every probe, stamp or epoch WorkshopClockWire.EncodeRep
     };
     for (const [label, [asked, received, sent, epoch, uncertainty = 0]] of Object.entries(cases))
         assert.equal(clockRing.encodeReply(asked, owner, received, sent, epoch, uncertainty), null, label);
-    assert.ok(clockRing.encodeReply(probe(owner), owner, 1_000_000n, 1_000_000n, 0, 0), 'control: the origin itself is admitted');
+    assert.ok(clockRing.encodeReply(probe(owner), owner, 1_000_000n, 1_000_000n, 0, 0), 'control: an ordered answer is admitted');
+});
+
+test('a master whose clock reads a time before the session began answers all the same', async () => {
+    // Each context's time origin carries the host clock's own setting, so a clock set back during a start reads like this.
+    const before = -3_600_000_000_000n, clock = clockRing.attachClockRing(clockRing.createClockRing());
+    const owner = peer(WorkshopRuntimeRole.Browser);
+    const answer = ask(clock, WorkshopRuntimeRole.Browser, probe(owner));
+    clockRing.serveRequests(clock, { [WorkshopRuntimeRole.Browser]: owner }, () => before);
+    assert.equal(stamps(await answer).received, before);
+    const exchange = clockRing.encodeDerivationExchange({ before: 1n, master: before, after: 2n, epoch: 0 });
+    assert.equal(new DataView(exchange.buffer).getBigInt64(8, true), before);
 });
 
 function startMaster(buffer: SharedArrayBuffer, peers: Partial<Record<WorkshopRuntimeRole, Uint8Array>>) {

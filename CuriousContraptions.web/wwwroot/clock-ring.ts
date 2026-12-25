@@ -76,7 +76,7 @@ const isWord = (value: number) => Number.isInteger(value) && value >= 0 && value
 export function encodeDerivationExchange(exchange: ClockExchange) {
     const { before, master, after, epoch } = exchange;
     signedNanoseconds(before); signedNanoseconds(master); signedNanoseconds(after);
-    if (before < 0n || master < 0n || after < before || !isWord(epoch))
+    if (before < 0n || after < before || !isWord(epoch))
         throw new RangeError('Invalid clock derivation exchange.');
     const bytes = new Uint8Array(32), view = new DataView(bytes.buffer);
     view.setBigInt64(0, before, true); view.setBigInt64(8, master, true); view.setBigInt64(16, after, true);
@@ -208,9 +208,8 @@ export function probeOwnsPeer(probe: Uint8Array, peer: Uint8Array) {
 
 /** Master: WorkshopClockWire.EncodeReply. The probe is copied unchanged, then the two master stamps, their epoch and uncertainty. */
 export function encodeReply(probe: Uint8Array, peer: Uint8Array, received: bigint, sent: bigint, epoch: number, uncertainty: number) {
-    const origin = new DataView(peer.buffer, peer.byteOffset, peer.byteLength).getBigInt64(32, true);
-    if (typeof received !== 'bigint' || typeof sent !== 'bigint' || received > MaximumStamp || sent > MaximumStamp ||
-        !probeOwnsPeer(probe, peer) || received < origin || sent < received || !isWord(epoch) || !isWord(uncertainty))
+    if (typeof received !== 'bigint' || typeof sent !== 'bigint' || received < MinimumStamp || sent > MaximumStamp ||
+        !probeOwnsPeer(probe, peer) || sent < received || !isWord(epoch) || !isWord(uncertainty))
         return null;
     const reply = new Uint8Array(ReplyBytes);
     reply.set(probe, 0);
@@ -234,11 +233,8 @@ export function serveRequests(clock: ClockRing, peers: Readonly<Partial<Record<W
         const state = stateIndex(role), base = slotBase(role);
         if (Atomics.load(clock.words, state) !== ClockSlotState.Requested) continue;
         const { epoch, correction, uncertainty } = readDerivation(clock);
-        const masterNow = () => {
-            const value = signedNanoseconds(signedNanoseconds(derivedNow()) + correction);
-            if (value < 0n) throw new Error('Clock master reading precedes the Simulation origin.');
-            return value;
-        };
+        // Before the derivation is found, or after a clock was set, the reading may lie before the session's first moment. The asker judges it.
+        const masterNow = () => signedNanoseconds(signedNanoseconds(derivedNow()) + correction);
         if (role === WorkshopRuntimeRole.Simulation) {
             clock.view.setBigInt64(base + ReplyOffset, masterNow(), true);
             clock.view.setBigUint64(base + ReplyOffset + 8, BigInt(epoch), true);

@@ -81,7 +81,6 @@ public sealed partial class BrowserWorkshopClient
         if (transition is ScheduleTransition.Run or ScheduleTransition.Pause or ScheduleTransition.Resume)
             ValidatePlaybackEndpoint(transition, endpoint.Read);
         _core.Presentation.ValidateMotionCadence(settings, endpoint.Read);
-        ValidateCaptureAtReceipt(endpoint.Read, _transport.EventTime(_id.Value));
         var construction = owner?.Authored ?? _construction;
         var scene = owner?.Command.Scene ?? _compiledScene;
         if (scene is null || endpoint.Scene is not { } supplied || scene.Settings != settings ||

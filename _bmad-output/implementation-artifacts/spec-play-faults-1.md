@@ -313,6 +313,9 @@ The owner's rule: "We shouldn't stop the game due to slowness". It covers runs, 
 | A page that answers the clock too late, draws seldom, or gets only every sixth read shows where the ball is in every frame that it draws | `WorkshopSlowRunTests.ASlowPageShowsWhereTheMachineIsInEveryFrameItDraws` |
 | Without the clock's answers, in the page, the Animation worker or both, and with a Commit 300 ms late, the hint fades in with every frame and SOLVED! appears; a clock set back 40 ms in a fade never takes it back | `AnimationWithoutAClockTests` |
 | Clock answers that are 2 to 400 ms ahead and are then corrected, without the Animation worker hearing of it, end nothing: the picture and the belt never go back, and the belt stays with its wheels | `WorkshopSlowRunTests.ABeltGoesOnWhenTheClockIsCorrectedBackAndItsWorkerIsNotTold` |
+| Clock answers that are 1, 40 or 400 ms behind, for the page, the Animation worker or both, and are then corrected, end nothing: Pause, Resume, Reset, an edit and a new run work meanwhile, nothing steps back, and belt and blades stay with the bodies | `WorkshopSlowRunTests.ARunGoesOnWhileTheClocksAnswersAreBehind` |
+| A master clock that reads a time before the session began answers all the same, and the next answer counts | `WorkshopClockDerivationTests.AnAnswerFromBeforeTheSessionBeganIsPassedOverAndTheNextOneCounts`, `workshop-clock-ring.test.ts` |
+| A start in which a clock was set asks again until the answers agree | `WorkshopClockDerivationTests.AStartWhoseExchangesDoNotAgreeAsksAgainUntilTheyDo` |
 | While the Animation worker stays 40 or 400 ms ahead of the page, the hint fades in with every frame | `AnimationWithoutAClockTests.TheHintFadesInWhileTheWorkerIsAheadOfThePage` |
 | The slow line has full, sharp letters on a phone and lies across neither the parts list, the main actions nor the status line | `PalettePlacementTests.TheSlowLineIsReadableCoversNothingAndGoesWithAPause` |
 | What is received bounds the master time; a late word takes nothing back, an exchange that disproves the bound does | `WorkshopClockDerivationTests.WhatIsReceivedBoundsTheMasterTimeUntilAnExchangeDisprovesIt` |
@@ -324,11 +327,31 @@ The owner's rule: "We shouldn't stop the game due to slowness". It covers runs, 
 1. The page drew bodies only while its clock exchange with Simulation was qualified and the time at which each pose was made could be mapped to its own clock. A slow page answers too late for that. It now needs neither. A worker stamps what it sends before the page receives it, so each stamp is a time that the run has reached. The page paces itself by the later of that time and the clock.
 2. Simulation sends a busy page only the newest read. The page drew a moment between two reads only when they were one tick apart, and otherwise nothing. It now shows the later of the two.
 
-Three faults of that repair were found in review and are closed:
+Four faults were found in review and are closed:
 
 1. Only the page went on without the clock. The Animation worker still waited for it, so lamps, belts, the hint and SOLVED! stood still when its own exchanges came back too late. Both now take the time from one rule, `IClockMapping.Reached`: the later of the mapped time and the own clock plus the best offset that anything received has proved. A control no longer waits for the clock (`AnimationDeferralCause.Recalibrating` and `AnimationServiceTurn` are deleted).
 2. Every installation replaced the best offset by its own, so a Commit that arrived late set the page back by that delay. The offset is now kept until an answered exchange disproves it. After such a correction neither the page nor the worker shows a moment again.
 3. After a correction a worker that is not answered goes on by its own clock, ahead of the page. The page refused its next belt sample as one from the future and retired the worker, so belts, blades, the hint and SOLVED! were gone until a reload. The page now keeps the sample until the tick that it shows is drawn. Declared parts, the hint and SOLVED! had no such refusal, but with a worker more than 50 ms ahead each of their samples was dropped as stale before its time came, so they stood still. What has arrived is now due at once.
+4. With clock answers 0.4 ms or more behind, every message of Simulation looked as if it came from the future. A check (`ValidateCaptureAtReceipt`) then ended the page's session, or the Animation worker. The check is deleted at all five places. It compared a stamp of Simulation with another worker's estimate of the same clock, and a wrong estimate says nothing about the message. Tick, revision, publication and the order of Simulation's own stamps are checked as before. A stamp that is ahead moves the reader's time up.
+
+**Every comparison between one worker's stamp and another's clock.** The page, both workers, Core, the transport and the TypeScript were read for them. None ends, retires or drops anything for good. "Repaired" marks what this round changed.
+
+| Comparison | Too early | Too late | Unknown |
+| :-- | :-- | :-- | :-- |
+| Capture stamp of a read, acknowledgement or Prepare against the receiver's clock (page, Animation worker) | nothing | no refusal any more (repaired); the receiver's time moves up | the pose is drawn, its wall time is not reported |
+| Master's answer against the session's first moment (`encodeReply`, `masterNow`, `EncodeReply`, `DecodeReply`) | the answer goes out, and the asker passes it over as `Reversed` and asks again (repaired; it ended the session) | no such limit | the probe expires and the next one asks |
+| Start: Simulation's bracket against the master's reading | the difference is what the start looks for | the same | too few that agree, or no answer: it asks again (repaired; it refused the start) |
+| Running check of the master, every 100 ms | corrected slowly up to 0.1 ms, at once beyond it | the same | counted; the next check asks again |
+| Answer to a probe (`WorkshopClockMapping.Receive`) | counted, the next probe asks; the reader goes on by `Reached` | the same | the same |
+| Display frame and pose history | the first tick that is held is shown | the newest committed tick is shown | the best proven time is used |
+| A frame or pulse after a correction backwards (`_lastPresentation`, `_lastOrdinal`, the floor of an installation) | the last one stays until time has passed it | shown | as above |
+| Belts and other mechanical links (`ReceiveMechanicalGeometry`, `MechanicalSamples`) | wait for their tick; bounds are compared with the sample's own schedule and time only | the newest due one is drawn | the last one stays |
+| Declared parts, the hint, SOLVED! | due on arrival | the newest due one is drawn | the last one stays |
+| Animation controls (`Controls.Apply`) | start from the later of the control's time and the last pulse | the same | the same |
+
+Two groups stay strict, because each compares the stamps of one clock with each other: the run's tick deadline, `CaptureFollows` and `DueTick` compare Simulation with Simulation, and the refusals of a reversed answer, pulse number or derivation epoch compare one sender with itself. The page's notice after 10 s compares the heartbeat with the page's own clock, and it ends nothing.
+
+Deleted with the check, because they asked for exactly that refusal: `DemonstrablyFuturePhysicalCaptureRefusesBeforeAuthorityOrPresentation` and `FutureAcknowledgementCannotWitnessProgressBeforeItsReceipt`, one entry in the list of changed Prepares in `WorkshopObservationTests`, and two refusals in `WorkerHostStartupTests`. `MoreOutliersThanTheAllowanceRefuseTheSessionAsNoStableOffset` asked for the refused start and is replaced by the test above. `MasterPeerAndProbeBindEveryRequesterAndAuthorityIdentity` used an answer from before the session as its bad reply; it now uses one that reverses its own time.
 
 One existing test changed its setup, not its assertions: the bench `RunningWithHeldPoses` in `MechanicalLinkSchedulingTests` relied on a page that draws nothing without a clock. It now holds the poses itself.
 

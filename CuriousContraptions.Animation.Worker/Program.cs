@@ -147,7 +147,7 @@ public static partial class Program
         switch (header.Kind)
         {
             case ScheduleControlKind.Prepare:
-                PrepareSchedule(data, header, received); return;
+                PrepareSchedule(data, header); return;
             case ScheduleControlKind.Commit:
                 CommitSchedule(bytes, header, received); return;
             case ScheduleControlKind.Abort:
@@ -156,7 +156,7 @@ public static partial class Program
         }
     }
 
-    private static void PrepareSchedule(ReadOnlySpan<byte> data, ScheduleControlHeader header, MonotonicNanoseconds received)
+    private static void PrepareSchedule(ReadOnlySpan<byte> data, ScheduleControlHeader header)
     {
         if (_prepared is not null) throw new InvalidOperationException("Animation installation already prepared.");
         var settings = Core.Codecs.Schedules.ReadCadence(data[..32]);
@@ -168,7 +168,6 @@ public static partial class Program
             throw new ArgumentException("Stale Animation installation.");
         var endpoint = Core.Codecs.Commands.DecodeResponse(data[Core.Codecs.Schedules.PrepareFieldBytes..]);
         header.ValidatePreparedEndpoint(data, endpoint, transition);
-        Core.Clocks.ValidateCaptureAtReceipt(Clock, endpoint.Read.Capture, received);
         ValidatePlaybackEndpoint(endpoint.Read, transition);
         var proposal = _proposals.Stage(_schedule, _declared?.Endpoint.Phase ?? WorkshopSimulationPhase.Uninitialized, header, endpoint, transition);
         ValidateAuthority(endpoint, transition);
@@ -332,7 +331,6 @@ public static partial class Program
         var publication = Core.Presentation.StagePhysicalPublication(schedule, committed.Phase, committed.Read,
             _physicalPublication, response);
         Core.Presentation.ValidateInstalledRead(Peer.Session, schedule, _scene, _installedRead, committed.Read, response);
-        Core.Clocks.ValidateCaptureAtReceipt(Clock, response.Read.Capture, received);
         var ticks = (Int128)response.Read.Tick.Value - committed.Read.Tick.Value;
         if (ticks < 0 || (Int128)committed.Read.Revision.Value + ticks > response.Read.Revision.Value)
             throw new ArgumentException("Animation publication regresses committed authority.");

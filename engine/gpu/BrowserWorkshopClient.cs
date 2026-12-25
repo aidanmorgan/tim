@@ -324,8 +324,7 @@ public sealed partial class BrowserWorkshopClient : IWorkshopClient
         try
         {
             var response = _core.Codecs.Commands.DecodeResponse(_transport.EventBytes(_id.Value));
-            var ordered = AdmitAcknowledgementArrival(delivery, arrival, response, _transport.EventTime(_id.Value),
-                ref _orderedPhase, ref _orderedRead);
+            var ordered = AdmitAcknowledgementArrival(delivery, arrival, response, ref _orderedPhase, ref _orderedRead);
             if (ordered.CutRoute is { } route)
                 _pendingCutRoutes = _pendingCutRoutes.Add(route, new(delivery.Command.Cut!.Value, response.Read.PhysicalRevision));
             if (response.Result.Outcome == WorkshopCommandOutcome.Applied && arrival.CancelTarget is { } cancelled)
@@ -388,15 +387,11 @@ public sealed partial class BrowserWorkshopClient : IWorkshopClient
             throw new ArgumentException("Authority does not follow the ordered committed tick and command effect.");
     }
 
-    private void ValidateCaptureAtReceipt(WorkshopRead read, MonotonicNanoseconds received) =>
-        _core.Clocks.ValidateCaptureAtReceipt(Clock, read.Capture, received);
-
     internal OrderedAcknowledgement AdmitAcknowledgementArrival(CommandDelivery delivery, AcknowledgementOwner arrival,
-        WorkshopResponse response, MonotonicNanoseconds received, ref WorkshopSimulationPhase phase, ref WorkshopRead latest)
+        WorkshopResponse response, ref WorkshopSimulationPhase phase, ref WorkshopRead latest)
     {
         var ordered = ValidateOrderedAcknowledgement(delivery, arrival, response);
         _cursor.PrepareAcknowledgement(delivery.Command, response, delivery.ReadOrder, disposed: true);
-        ValidateCaptureAtReceipt(response.Read, received);
         if (arrival.Read.HasValue) RecordOrderedRead(ref latest, response.Read);
         phase = ordered.NextPhase;
         return ordered;
@@ -760,7 +755,7 @@ public sealed partial class BrowserWorkshopClient : IWorkshopClient
             throw new ArgumentException("Physical read does not own its transport receipt identity.");
         if (_disposed) return;
         var owner = InstalledReadOwner() ?? throw new ArgumentException("Physical publication preceded Schedule Commit.");
-        var publication = StageReadAdmission(owner, _orderedPhase, _physicalPublication, response, received);
+        var publication = StageReadAdmission(owner, _orderedPhase, _physicalPublication, response);
         var prepared = _cursor.PrepareRead(response);
         var history = prepared.Applicable ? PrepareHistory(response, received) : null;
         _cursor.Commit(prepared);
@@ -776,13 +771,12 @@ public sealed partial class BrowserWorkshopClient : IWorkshopClient
     }
 
     internal WorkshopPhysicalPublicationCursor StageReadAdmission(ReadOwner owner, WorkshopSimulationPhase phase,
-        WorkshopPhysicalPublicationCursor physical, WorkshopResponse response, MonotonicNanoseconds received)
+        WorkshopPhysicalPublicationCursor physical, WorkshopResponse response)
     {
         var publication = _core.Presentation.StagePhysicalPublication(owner.Schedule, phase, owner.Latest, physical, response);
         var intermediate = response.Read.Tick.Value < owner.Latest.Tick.Value;
         var predecessor = intermediate ? owner with { Latest = physical.Endpoint } : owner;
         ValidateInstalledRead(predecessor, response);
-        ValidateCaptureAtReceipt(response.Read, received);
         if (intermediate && response.Read.Capture!.Value.Time.Value > owner.Latest.Capture!.Value.Time.Value)
             throw new ArgumentException("Intermediate physical capture follows a newer witnessed tick.");
         ValidateOrderedAuthority(owner.Latest, response.Read, writer: false);

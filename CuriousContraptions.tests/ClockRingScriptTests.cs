@@ -66,7 +66,7 @@ public sealed class ClockRingScriptTests(ITestOutputHelper output)
         var otherPeer = (byte[])probe.Clone(); otherPeer[33] ^= 1; // another master origin
         var probes = new[] { probe, Mutated(64, 0), Mutated(72, -1), Mutated(72, 0), otherPeer };
         var replies = new (long Received, long Sent, uint Epoch, uint Uncertainty)[]
-            { (3_000, 3_001, 0, 0), (3_000, 3_000, 9, 315_800), (1_000, 1_000, uint.MaxValue, 1), (999, 1_000, 0, 0), (3_001, 3_000, 0, 0) };
+            { (3_000, 3_001, 0, 0), (3_000, 3_000, 9, 315_800), (1_000, 1_000, uint.MaxValue, 1), (999, 1_000, 0, 0), (-5, -4, 0, 0), (3_001, 3_000, 0, 0) };
         var sweep = Sweep().ToArray();
 
         var result = RunRing(new
@@ -95,7 +95,7 @@ public sealed class ClockRingScriptTests(ITestOutputHelper output)
         var scriptReplies = result.GetProperty("replies").EnumerateArray().Select(value => value.ValueKind == JsonValueKind.Null ? null : value.GetString()).ToArray();
         for (var i = 0; i < replies.Length; i++)
         {
-            if (replies[i].Received < 1_000 || replies[i].Sent < replies[i].Received)
+            if (replies[i].Sent < replies[i].Received)
             {
                 Assert.Null(scriptReplies[i]);
                 continue;

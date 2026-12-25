@@ -177,13 +177,13 @@ public sealed class WorkshopWireTests
             Assert.ThrowsAny<ArgumentException>(() => WorkshopClockWire.DecodeProbe(corrupt, peer));
         }
         var reply = WorkshopClockWire.EncodeReply(bytes, peer, new(150_000_000), new(150_000_000), new(7), 315_800);
-        Assert.Throws<ArgumentException>(() => WorkshopClockWire.EncodeReply(bytes, peer, new(49_999_999), new(50_000_000), new(7), 0));
-        var preOrigin = (byte[])reply.Clone();
-        BinaryPrimitives.WriteInt64LittleEndian(preOrigin.AsSpan(80), 49_999_999);
-        Assert.Throws<ArgumentException>(() => WorkshopClockWire.DecodeReply(preOrigin, peer, new(100_000_000)));
+        Assert.Throws<ArgumentException>(() => WorkshopClockWire.EncodeReply(bytes, peer, new(150_000_001), new(150_000_000), new(7), 0));
+        var reversed = (byte[])reply.Clone();
+        BinaryPrimitives.WriteInt64LittleEndian(reversed.AsSpan(80), 150_000_001);
+        Assert.Throws<ArgumentException>(() => WorkshopClockWire.DecodeReply(reversed, peer, new(100_000_000)));
         var mapping = new WorkshopClockMapping(peer);
         Assert.Equal(probe, mapping.BeginProbe(new(100_000_000))!.Value);
-        Assert.Throws<ArgumentException>(() => WorkshopClockWire.DecodeReply(preOrigin, peer, new(100_000_000)));
+        Assert.Throws<ArgumentException>(() => WorkshopClockWire.DecodeReply(reversed, peer, new(100_000_000)));
         Assert.Equal(probe, mapping.Pending!.Value);
         Assert.Equal(0, mapping.ValidProbeCount);
         Assert.Equal(ClockProbeOutcome.Accepted,

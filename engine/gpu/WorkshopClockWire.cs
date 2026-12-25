@@ -78,9 +78,7 @@ public static class WorkshopClockWire
         MonotonicNanoseconds received, MonotonicNanoseconds sent, ClockDerivationEpoch derivation, uint uncertainty)
     {
         DecodeProbe(encodedProbe, peer);
-        received.Validate(); sent.Validate();
-        if (received.Value < peer.MasterOrigin.Value || sent.Value < received.Value)
-            throw new ArgumentException("Master reply predates its origin or reverses time.");
+        RequireOrder(received, sent);
         RequireUncertainty(uncertainty);
         var bytes = new byte[ReplyBytes]; encodedProbe.CopyTo(bytes);
         BinaryPrimitives.WriteInt64LittleEndian(bytes.AsSpan(80), received.Value);
@@ -88,6 +86,13 @@ public static class WorkshopClockWire
         BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(96), derivation.Value);
         BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(100), uncertainty);
         return bytes;
+    }
+
+    /// <summary>The master's two stamps come from its one clock. That clock may read a time before the session began; the mapping passes
+    /// such an answer over (<see cref="ClockProbeOutcome.Reversed"/>).</summary>
+    private static void RequireOrder(MonotonicNanoseconds received, MonotonicNanoseconds sent)
+    {
+        if (sent.Value < received.Value) throw new ArgumentException("Master reply reverses time.");
     }
 
     private static void RequireUncertainty(uint uncertainty)
@@ -102,8 +107,7 @@ public static class WorkshopClockWire
         var probe = DecodeProbe(data[..ProbeBytes], peer);
         var masterReceived = new MonotonicNanoseconds(BinaryPrimitives.ReadInt64LittleEndian(data[80..]));
         var masterSent = new MonotonicNanoseconds(BinaryPrimitives.ReadInt64LittleEndian(data[88..]));
-        if (masterReceived.Value < peer.MasterOrigin.Value || masterSent.Value < masterReceived.Value)
-            throw new ArgumentException("Master reply predates its origin or reverses time.");
+        RequireOrder(masterReceived, masterSent);
         var uncertainty = BinaryPrimitives.ReadUInt32LittleEndian(data[100..]);
         RequireUncertainty(uncertainty);
         return new(probe, masterReceived, masterSent, received, new(BinaryPrimitives.ReadUInt32LittleEndian(data[96..]))) { DerivationUncertainty = uncertainty };
