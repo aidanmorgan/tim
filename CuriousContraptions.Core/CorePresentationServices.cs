@@ -79,15 +79,6 @@ public sealed class CorePresentationServices : IPresentationServices
                 throw new ArgumentException("An unsuccessful publication must retain its committed physical endpoint.");
             return advanced;
         }
-        if (response.Phase == WorkshopSimulationPhase.Completed)
-        {
-            // A coalescing consumer lags several publications, so the completed read need only follow the last adopted one
-            // (checked above) and match the unconsumed autonomous Commit (ENGINE-ONE-WAY-INSTALL D12).
-            if (!cursor.AwaitingCompletion || read.Revision != cursor.Endpoint.Revision ||
-                !MatchesTimedEndpoint(read, cursor.Endpoint))
-                throw new ArgumentException("Physical completion must match its unconsumed autonomous Commit.");
-            return advanced with { AwaitingCompletion = false };
-        }
         if (read.Tick.Value <= cursor.Endpoint.Tick.Value)
             throw new ArgumentException("Successful Running publication must advance its previous physical tick.");
         return advanced with { Endpoint = read };

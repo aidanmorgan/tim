@@ -14,7 +14,6 @@ public static class WorkshopClockWire
     /// <summary>The probe, the two master stamps, the u32 master derivation epoch they were taken under (Story 9.4b) and how far
     /// that derivation may be off in u32 nanoseconds. A peer's bytes 0..3 are zero padding (one bundle, one schema).</summary>
     public const int ReplyBytes = 104;
-    public const int ReceiptBytes = 24;
 
     public static byte[] EncodePeer(WorkshopClockPeer peer)
     {
@@ -120,13 +119,5 @@ public static class WorkshopClockWire
         try { reply = DecodeReply(bytes, mapping.Peer, received); }
         catch (ArgumentException error) { mapping.RejectMalformedReply(bytes.Length, received, error.Message); return null; }
         return mapping.Receive(reply);
-    }
-
-    public static void WriteReceipt(WorkshopResponse response, Span<byte> destination)
-    {
-        if (destination.Length != ReceiptBytes || response.Kind != WorkshopResponseKind.Read || response.Publication.Value == 0)
-            throw new ArgumentException("Invalid physical publication receipt.");
-        response.Session.WriteTo(destination[..RuntimeSessionId.ByteLength]);
-        BinaryPrimitives.WriteUInt64LittleEndian(destination[16..], response.Publication.Value);
     }
 }

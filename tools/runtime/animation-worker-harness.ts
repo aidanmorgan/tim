@@ -6,7 +6,7 @@ import vm from 'node:vm';
 import type { MessagePort } from 'node:worker_threads';
 import * as clockRing from '../../CuriousContraptions.web/wwwroot/clock-ring.js';
 import * as eventRingCursor from '../../CuriousContraptions.web/wwwroot/event-ring-cursor.js';
-import * as committedReadSlot from '../../CuriousContraptions.web/wwwroot/committed-read-slot.js';
+import * as tickRing from '../../CuriousContraptions.web/wwwroot/tick-ring.js';
 import { AnimationOutputKind, NativeClockProfile, WorkshopRuntimeRole } from '../e2e/.wire/curious-contraptions/wire.js';
 import { CommittedReadAdmission } from '../e2e/.enums/mirrored.js';
 
@@ -79,7 +79,7 @@ export async function animationWorker() {
                 const pending = clockRing.requestReply(clock, role, probe, () => (watched += 0.25)); waits.push(pending); return pending;
             } });
         if (name === '../event-ring-cursor.js') return synthetic(['EventRingCursor', 'eventDelivery'], { ...eventRingCursor, EventRingCursor: ObservedCursor });
-        if (name === '../committed-read-slot.js') return synthetic(Object.keys(committedReadSlot), committedReadSlot);
+        if (name === '../tick-ring.js') return synthetic(Object.keys(tickRing), tickRing);
         throw Error('Unexpected import ' + name);
     });
     await module.evaluate();

@@ -4,10 +4,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import vm from 'node:vm';
-import * as poseRing from '../../CuriousContraptions.web/wwwroot/pose-ring.js';
 import * as clockRing from '../../CuriousContraptions.web/wwwroot/clock-ring.js';
 import * as eventRingCursor from '../../CuriousContraptions.web/wwwroot/event-ring-cursor.js';
-import * as committedReadSlot from '../../CuriousContraptions.web/wwwroot/committed-read-slot.js';
+import * as tickRing from '../../CuriousContraptions.web/wwwroot/tick-ring.js';
 
 enum LoadStep { NativeClock, Runtime, Exports }
 
@@ -27,8 +26,7 @@ async function load(path: string, failing: LoadStep) {
     const modules: Record<string, Record<string, unknown>> = {
         './_framework/dotnet.js': { dotnet: { withModuleConfig() { return this; }, create: async () => { await step(LoadStep.Runtime); return runtime; } } },
         '../native-clock.js': { admitNativeClock: () => step(LoadStep.NativeClock), nativeNow: () => 0, nativeClockEvidence: () => [] },
-        '../pose-ring.js': poseRing, '../clock-ring.js': clockRing, '../event-ring-cursor.js': eventRingCursor,
-        '../committed-read-slot.js': committedReadSlot
+        '../tick-ring.js': tickRing, '../clock-ring.js': clockRing, '../event-ring-cursor.js': eventRingCursor
     };
     const worker = new vm.SourceTextModule(readFileSync(path, 'utf8'), { context });
     await worker.link(name => {

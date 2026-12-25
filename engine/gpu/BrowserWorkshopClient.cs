@@ -305,12 +305,12 @@ public sealed partial class BrowserWorkshopClient : IWorkshopClient
             ? delivery.CancelTargetAbortedBeforeSend ? CancelPreparation.AbortedBeforeSend : CancelPreparation.AbortedAfterSend
             : target is not null && target == _preparation?.Owner ? CancelPreparation.AwaitingAbort : CancelPreparation.Unprepared;
         var otherOperationBusy = (_preparation is { } other && other.Owner != delivery) ||
-            _physicalPublication.AwaitingCompletion || EarlierWorkerOperationAwaitingTerminal(delivery);
+            EarlierWorkerOperationAwaitingTerminal(delivery);
         return new(InstalledReadOwner(), _orderedPhase, _cursor.ReadOrder, _preparation?.Owner == delivery,
             otherOperationBusy, target, preparation);
     }
 
-    // Worker terminal reservations are FIFO, even when a nonwriter passes an earlier queued Read.
+    // Worker terminal reservations are FIFO.
     private bool EarlierWorkerOperationAwaitingTerminal(CommandDelivery delivery) =>
         _schedule is { } active && _deliveries.Exists(candidate =>
             candidate.Command.Sequence.Value < delivery.Command.Sequence.Value && candidate.Arrival is null &&
@@ -324,8 +324,14 @@ public sealed partial class BrowserWorkshopClient : IWorkshopClient
         try
         {
             var response = _core.Codecs.Commands.DecodeResponse(_transport.EventBytes(_id.Value));
-            var ordered = AdmitAcknowledgementArrival(delivery, arrival, response, _transport.EventTime(_id.Value),
-                ref _orderedPhase, ref _orderedRead);
+            var order = WorkshopAcknowledgementOrder.ForReceipt(delivery.Command.Kind, response, _orderedPhase);
+            var received = _transport.EventTime(_id.Value);
+            var lost = LostTick(response, order.WritesAuthority ? 1u : 0u, received);
+            if (lost is not null) delivery.Arrival = arrival = arrival with { Read = lost };
+            var (phase, latest) = (_orderedPhase, _orderedRead);
+            var ordered = AdmitAcknowledgementArrival(delivery, arrival, response, received, ref phase, ref latest);
+            if (lost is { } place) MoveTo(place);
+            (_orderedPhase, _orderedRead) = (phase, latest);
             if (ordered.CutRoute is { } route)
                 _pendingCutRoutes = _pendingCutRoutes.Add(route, new(delivery.Command.Cut!.Value, response.Read.PhysicalRevision));
             if (response.Result.Outcome == WorkshopCommandOutcome.Applied && arrival.CancelTarget is { } cancelled)
@@ -366,11 +372,43 @@ public sealed partial class BrowserWorkshopClient : IWorkshopClient
             IPhysicsSceneDeclaration.ValidateRopeAdvance(previous, next, cuts);
     }
 
-    private void RetireWitnessedCuts(PhysicalCommitRevision revision)
+    /// <summary>The ring keeps the newest ticks only, so a page that was held up can meet a message about a tick that never reached it. The
+    /// message carries that tick and its revision, and it is checked against that tick. A lost tick is never a fault. Returns the page's
+    /// place at the lost tick, or nothing if none was lost; the page moves there only when it accepts the message.</summary>
+    /// <param name="effect">How far the message's own command moved the authority revision after that tick.</param>
+    private ReadOwner? LostTick(WorkshopRead read, uint effect, MonotonicNanoseconds received)
     {
-        // The ordered ACK cursor can advance before the recipient sees an intermediate physical publication.
-        foreach (var (route, cut) in _pendingCutRoutes)
-            if (cut.AppliesAt(revision)) _pendingCutRoutes = _pendingCutRoutes.Remove(route);
+        if (InstalledReadOwner() is not { Schedule.World.Playback: WorldPlayback.Running } owner ||
+            read.Epoch != owner.Latest.Epoch || read.Tick.Value <= owner.Latest.Tick.Value) return null;
+        if (read.Revision.Value < effect) throw new ArgumentException("A command effect needs an earlier authority revision.");
+        var committed = read with { Revision = new(read.Revision.Value - effect) };
+        ValidateCaptureAtReceipt(committed, received);
+        ValidateOrderedAuthority(owner.Latest, committed, writer: false);
+        ValidatePendingCuts(owner.Latest, committed, owner.PendingCuts);
+        return owner with { Latest = committed, Witness = committed, PendingCuts = CutsAfter(owner.PendingCuts, committed.PhysicalRevision) };
+    }
+
+    /// <summary>The same for a message of the installed Run, which must also be possible from where the page stands now.</summary>
+    private ReadOwner? LostTick(WorkshopResponse message, uint effect, MonotonicNanoseconds received)
+    {
+        if (LostTick(message.Read, effect, received) is not { } place) return null;
+        ValidateInstalledRead(InstalledReadOwner()!.Value, message);
+        return place;
+    }
+
+    private void MoveTo(ReadOwner place)
+    {
+        _orderedRead = place.Latest;
+        _physicalPublication = _physicalPublication with { Endpoint = place.Witness };
+        _pendingCutRoutes = place.PendingCuts;
+    }
+
+    private static ImmutableDictionary<RopeRouteId, RopeCutCommit> CutsAfter(ImmutableDictionary<RopeRouteId, RopeCutCommit> cuts,
+        PhysicalCommitRevision revision)
+    {
+        foreach (var (route, cut) in cuts)
+            if (cut.AppliesAt(revision)) cuts = cuts.Remove(route);
+        return cuts;
     }
 
     private static void ValidateOrderedAuthority(WorkshopRead predecessor, WorkshopRead read, bool writer)
@@ -756,17 +794,17 @@ public sealed partial class BrowserWorkshopClient : IWorkshopClient
         var received = _transport.EventTime(_id.Value);
         // One decode: a refused read is its WireFaultException, a transport fault, never retried through another codec.
         var response = _core.Codecs.Commands.DecodeResponse(bytes);
-        if (!_core.Codecs.Commands.ReadIdentity(response).AsSpan().SequenceEqual(_transport.EventReadIdentity(_id.Value)))
-            throw new ArgumentException("Physical read does not own its transport receipt identity.");
         if (_disposed) return;
-        var owner = InstalledReadOwner() ?? throw new ArgumentException("Physical publication preceded Schedule Commit.");
-        var publication = StageReadAdmission(owner, _orderedPhase, _physicalPublication, response, received);
+        // An attempt that failed is a message, and it says where the machine still is.
+        var lost = response.Result.Outcome == WorkshopCommandOutcome.Applied ? null : LostTick(response, 0, received);
+        var owner = lost ?? InstalledReadOwner() ?? throw new ArgumentException("Physical publication preceded Schedule Commit.");
+        var publication = StageReadAdmission(owner, _orderedPhase, _physicalPublication with { Endpoint = owner.Witness }, response, received);
         var prepared = _cursor.PrepareRead(response);
         var history = prepared.Applicable ? PrepareHistory(response, received) : null;
         _cursor.Commit(prepared);
         _physicalPublication = publication;
         RecordOrderedRead(ref _orderedRead, response.Read);
-        RetireWitnessedCuts(publication.Endpoint.PhysicalRevision);
+        _pendingCutRoutes = CutsAfter(_pendingCutRoutes, publication.Endpoint.PhysicalRevision);
         if (response.Result.Outcome == WorkshopCommandOutcome.Faulted)
             _orderedPhase = WorkshopSimulationPhase.Faulted;
         if (response.Read.Capture is { } stamp) Clock.Prove(stamp, received);
@@ -779,12 +817,8 @@ public sealed partial class BrowserWorkshopClient : IWorkshopClient
         WorkshopPhysicalPublicationCursor physical, WorkshopResponse response, MonotonicNanoseconds received)
     {
         var publication = _core.Presentation.StagePhysicalPublication(owner.Schedule, phase, owner.Latest, physical, response);
-        var intermediate = response.Read.Tick.Value < owner.Latest.Tick.Value;
-        var predecessor = intermediate ? owner with { Latest = physical.Endpoint } : owner;
-        ValidateInstalledRead(predecessor, response);
+        ValidateInstalledRead(owner, response);
         ValidateCaptureAtReceipt(response.Read, received);
-        if (intermediate && response.Read.Capture!.Value.Time.Value > owner.Latest.Capture!.Value.Time.Value)
-            throw new ArgumentException("Intermediate physical capture follows a newer witnessed tick.");
         ValidateOrderedAuthority(owner.Latest, response.Read, writer: false);
         ValidatePendingCuts(physical.Endpoint, response.Read, owner.PendingCuts);
         return publication;
@@ -897,9 +931,9 @@ internal sealed partial class BrowserWorkshopTransport(IClockServices clocks) : 
     private static partial byte[] JsEventBytes(int client);
     public byte[] EventBytes(int client) => JsEventBytes(client);
 
-    [JSImport("eventReadIdentity", "workshopClient")]
-    private static partial byte[] JsEventReadIdentity(int client);
-    public byte[] EventReadIdentity(int client) => JsEventReadIdentity(client);
+    [JSImport("installWorld", "workshopClient")]
+    private static partial void JsInstallWorld(int client, int world);
+    public void InstallWorld(int client, SimulationEpoch world) => JsInstallWorld(client, checked((int)world.Value));
     [JSImport("eventMilliseconds", "workshopClient")]
     private static partial double JsEventMilliseconds(int client);
     public MonotonicNanoseconds EventTime(int client) => clocks.FromMilliseconds(JsEventMilliseconds(client));

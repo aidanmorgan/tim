@@ -246,9 +246,6 @@ public sealed class WorkshopIntegrationHarnessTests
         Assert.Equal(WorkshopCommandOutcome.Applied, measured.Result.Outcome);
         Assert.NotNull(measured.Memory);
         measured.Memory.Value.Validate();
-        harness.ReadsIdle = false;
-        Assert.Equal(WorkshopRejection.Busy, (await harness.Execute(WorkshopCommandKind.ObserveMemory)).Result.Reason);
-        harness.ReadsIdle = true;
         await harness.Run();
         Assert.Equal(WorkshopRejection.WrongPhase, (await harness.Execute(WorkshopCommandKind.ObserveMemory)).Result.Reason);
     }
@@ -265,7 +262,7 @@ public sealed class WorkshopIntegrationHarnessTests
         var receipt = client.Observation.Receipts(building.Session, default).Value![^1];
         var arrived = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         WorkshopResponse? reserved = null;
-        transport.TerminalReservation = (bytes, _, _, _) =>
+        transport.TerminalReservation = (bytes, _, _) =>
         {
             Assert.Null(reserved);
             var terminal = WorkshopWireFlatBuffers.DecodeResponse(bytes);

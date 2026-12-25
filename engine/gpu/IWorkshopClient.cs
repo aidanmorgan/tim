@@ -71,7 +71,8 @@ internal interface IWorkshopBrowserTransport
     byte[] MasterBootstrap(int client);
     void ActivateClient(int client);
     byte[] EventBytes(int client);
-    byte[] EventReadIdentity(int client);
+    /// <summary>From here on only the ticks of this world are delivered.</summary>
+    void InstallWorld(int client, SimulationEpoch world);
     MonotonicNanoseconds EventTime(int client);
     int Status(int client);
     Task Send(int client, byte[] command, byte[] sequence, Action arrived);

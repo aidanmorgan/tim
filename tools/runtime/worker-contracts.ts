@@ -1,4 +1,4 @@
-import type { EventPublicationPreparation, PosePublicationPreparation, WorkshopCaptureMode, WorkshopRuntimeRole } from '../e2e/.wire/curious-contraptions/wire.js';
+import type { EventPublicationPreparation, TickRingPreparation, WorkshopCaptureMode, WorkshopRuntimeRole } from '../e2e/.wire/curious-contraptions/wire.js';
 export interface ManagedHost {
     InitializeHost(): void;
     ClockDerivationProfile(): number[];
@@ -13,7 +13,6 @@ export interface ManagedHost {
     CheckClockDerivation(exchange: Uint8Array): Uint8Array;
     FlushObservation(): void;
     ReportObservationFailure(detail: string): void;
-    AcknowledgeRead(receipt: Uint8Array): void;
     ResumeTurn(turn: number): void;
     RejectUnknownEnvelope(keys: string[]): string;
     CaptureMode(): WorkshopCaptureMode;
@@ -29,17 +28,17 @@ export interface ManagedImports {
     beat(): void;
     scheduleTurn(turn: number, delayMilliseconds: number): void;
     scheduleControl(bytes: Uint8Array, recipient: WorkshopRuntimeRole): void;
-    reserveAcknowledgement(bytes: Uint8Array, sequenceBytes: Uint8Array, pending: boolean, requiresEarlierRead: boolean): void;
+    reserveAcknowledgement(bytes: Uint8Array, sequenceBytes: Uint8Array, pending: boolean): void;
+    failedAttempt(bytes: Uint8Array): void;
+    observationReady(ready: boolean): void;
     retire(detail: string): void;
-    preparePose(identity: Uint8Array, bodies: number, capacity: number): PosePublicationPreparation;
-    commitPose(identity: Uint8Array): void;
-    discardPose(identity: Uint8Array): void;
     prepareEvents(batch: Uint8Array): EventPublicationPreparation;
     commitEvents(): void;
     discardEvents(): void;
     publishEvents(): void;
     disposeEvents(): void;
-    publish(bytes: Uint8Array, identity: Uint8Array, poseSlot: Uint8Array, pending: boolean, committed: boolean): void;
+    reserveTicks(payloadBytes: number, depth: number): TickRingPreparation;
+    publish(bytes: Uint8Array, world: number, depth: number): void;
     dispose(): void;
 }
 export interface ManagedRuntime {

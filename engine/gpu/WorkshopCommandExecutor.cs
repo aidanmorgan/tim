@@ -30,7 +30,7 @@ public sealed class WorkshopCommandExecutor(IWorkshopGpuDevice device, IWorkshop
             return Reply(command, new(WorkshopCommandOutcome.Rejected, WorkshopRejection.InvalidConstruction));
         if (command.Kind == WorkshopCommandKind.ObserveMemory)
         {
-            var admitted = WorkshopMemoryQuery.Admit(Simulation.Phase, Simulation.HasPendingGpuOperation, host.ReadsIdle);
+            var admitted = WorkshopMemoryQuery.Admit(Simulation.Phase, Simulation.HasPendingGpuOperation);
             return Terminal(command, new(admitted), admitted.Outcome == WorkshopCommandOutcome.Applied ? host.CaptureMemory() : null);
         }
         Pending = identity;
@@ -79,16 +79,9 @@ public sealed class WorkshopCommandExecutor(IWorkshopGpuDevice device, IWorkshop
     private byte[] Terminal(WorkshopCommand command, WorkshopCommandTerminal terminal, WorkshopMemoryMeasurement? memory = null)
     {
         var phase = _simulation?.Phase ?? WorkshopSimulationPhase.Uninitialized;
-        var endpoint = Populate(new(command.Sequence, WorkshopResponseKind.Acknowledgement, terminal.Result,
-            phase, _simulation?.Committed ?? default, Memory: memory));
-        return ReserveTerminal(command.Kind, terminal, endpoint, host.ReserveAcknowledgement);
-    }
-
-    internal static byte[] ReserveTerminal(WorkshopCommandKind kind, WorkshopCommandTerminal terminal, WorkshopResponse endpoint,
-        Action<CommandSequence, WorkshopSimulationPhase, byte[], WorkshopAcknowledgementOrder> reserve)
-    {
-        var bytes = WorkshopWireFlatBuffers.EncodeResponse(endpoint with { Result = terminal.Result });
-        reserve(endpoint.Sequence, endpoint.Phase, bytes, WorkshopAcknowledgementOrder.ForTerminal(kind, terminal));
+        var bytes = WorkshopWireFlatBuffers.EncodeResponse(Populate(new(command.Sequence, WorkshopResponseKind.Acknowledgement,
+            terminal.Result, phase, _simulation?.Committed ?? default, Memory: memory)));
+        host.ReserveAcknowledgement(command.Sequence, phase, bytes);
         return bytes;
     }
 

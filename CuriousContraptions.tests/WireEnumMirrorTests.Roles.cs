@@ -151,7 +151,6 @@ public sealed partial class WireEnumMirrorTests
         "CuriousContraptions.Gpu.PresentationBoundary",
         "CuriousContraptions.Gpu.PresentationQuality",
         "CuriousContraptions.Gpu.PuzzleAvailability",
-        "CuriousContraptions.Gpu.ReadReceiptRejection",
         "CuriousContraptions.Gpu.SimulationMemoryPhase",
         "CuriousContraptions.Gpu.SupplyTopologyRefusal",
         "CuriousContraptions.Gpu.TickAttempt",

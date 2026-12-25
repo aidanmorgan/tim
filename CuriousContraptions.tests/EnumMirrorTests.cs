@@ -167,7 +167,7 @@ public sealed class EnumMirrorTests
         // Controls: each import form naming a generated or tool module is found; a sibling shipped module is not.
         Assert.Equal(["../../tools/e2e/.enums/mirrored.js", "../../tools/e2e/.wire/curious-contraptions/wire.js", "../tools/runtime/x.js", "./.wire/y.js"],
             ToolImports("import { A } from '../../tools/e2e/.wire/curious-contraptions/wire.js';\nexport { B } from \"../../tools/e2e/.enums/mirrored.js\";\n" +
-                "import '../tools/runtime/x.js';\nconst late = await import('./.wire/y.js');\nimport { PoseReader } from './pose-ring.js';\n").Order(StringComparer.Ordinal));
+                "import '../tools/runtime/x.js';\nconst late = await import('./.wire/y.js');\nimport { TickRingReader } from './tick-ring.js';\n").Order(StringComparer.Ordinal));
     }
 
     private static readonly Regex ImportSpecifier = new(@"(?:\bfrom|\bimport)\s*\(?\s*(['""])([^'""]+)\1");

@@ -671,10 +671,9 @@ public sealed class WorkshopActivationAnimationTests
             set => _world.PhysicalProduced = value is null ? null : (_, packet) => value(packet);
         }
         public int SentCommands { get; private set; }
-        public Action<byte[], byte[], bool, bool>? TerminalReservation { set => _world.TerminalReservation = value; }
+        public Action<byte[], byte[], bool>? TerminalReservation { set => _world.TerminalReservation = value; }
         public List<CommandSequence> CompletedAcknowledgements { get; } = [];
         public int Disposals { get; private set; }
-        public byte[]? LastPhysicalReceipt { get; private set; }
         public Func<WorkshopResponse, ValueTask>? BeforeWorkerPrepared { set => _world.BeforePrepared = value; }
         public Func<WorkshopResponse, ValueTask>? AfterRecipientPrepared { set => _world.AfterPrepared = value; }
         public Action<byte[]>? CorruptNextPhysicalCandidate { set => _world.ChangeNextCandidate = value; }
@@ -690,7 +689,6 @@ public sealed class WorkshopActivationAnimationTests
         public Func<WorkshopResponse, Task>? BeforeTerminalIngress { get; set; }
         public Func<byte[], string, byte[], Task<byte[]>>? TransitAcknowledgement { get; set; }
         public Func<WorkshopCommand, WorkshopCommand>? RewriteNextDispatch { get; set; }
-        public Action<bool>? OnAuthorityReservation { set => _world.TerminalAuthority = value; }
         private readonly Queue<(CommandSequence Sequence, TaskCompletionSource Completion)> _heldAcknowledgements = new();
         private TaskCompletionSource? _heldDispatch;
 
@@ -703,16 +701,10 @@ public sealed class WorkshopActivationAnimationTests
         }
         public void ReleaseAcknowledgement() => _heldAcknowledgements.Dequeue().Completion.SetResult();
         public void ReleaseDispatch() { var held = _heldDispatch!; _heldDispatch = null; held.SetResult(); }
-        private byte[] _readIdentity = [];
-        public void DeliverRead(WorkshopResponse read, byte[]? identity = null) =>
-            DeliverReadPacket(WorkshopWireFlatBuffers.EncodeResponse(read), identity ?? WorkshopWireFlatBuffers.ReadIdentity(read));
-
-        private void DeliverReadPacket(byte[] bytes, byte[] identity)
+        public void DeliverRead(WorkshopResponse read)
         {
-            _event = bytes;
-            _readIdentity = identity;
+            _event = WorkshopWireFlatBuffers.EncodeResponse(read);
             _physicalRead();
-            LastPhysicalReceipt = _readIdentity;
             DeliveredPhysicalReads++;
         }
         public async Task<ChannelControl> Solve(bool construct = true)
@@ -785,7 +777,6 @@ public sealed class WorkshopActivationAnimationTests
         {
             await _world.CompleteRun();
             ObserveWorkerTime();
-            DeliverRead(_world.Latest);
         }
         public async Task AdvanceWithRunScheduleFailure(Exception cause)
         {
@@ -849,7 +840,6 @@ public sealed class WorkshopActivationAnimationTests
             {
                 ObserveWorkerTime();
                 _queuedPhysicalRead = packet;
-                _world.ReadsIdle = false;
                 recordPacket?.Invoke(packet);
                 beforePhysicalDelivery?.Invoke();
             };
@@ -863,8 +853,7 @@ public sealed class WorkshopActivationAnimationTests
             _queuedPhysicalRead = null;
             _world.PhysicalProduced = null;
             _world.PauseDraining = null;
-            DeliverReadPacket(packet.Read, packet.Identity);
-            _world.ReadsIdle = true;
+            DeliverRead(packet.Response);
             return packet.Response;
         }
 
@@ -985,7 +974,9 @@ public sealed class WorkshopActivationAnimationTests
             }
         }
         public byte[] EventBytes(int client) => _event;
-        public byte[] EventReadIdentity(int client) => _readIdentity;
+        /// <summary>The world whose ticks the page last asked for.</summary>
+        public SimulationEpoch InstalledWorld { get; private set; }
+        public void InstallWorld(int client, SimulationEpoch world) => InstalledWorld = world;
         public MonotonicNanoseconds EventTime(int client) => WorkshopNativeClock.FromMilliseconds(_milliseconds);
         public bool AnimationQualified(int client) => _startupFailure != WorkshopObservationTests.StartupFailure.Qualification;
         public int[] DisplayRate(int client) => [60, 1];

@@ -13,7 +13,6 @@ public sealed class CoreServices : ICoreServices
     public IWorkshopPoseHistory CreatePoseHistory() => new WorkshopPoseHistory();
     public IMemoryServices Memory { get; } = new CoreMemoryServices();
     public IWorkshopTurnRegistry CreateTurnRegistry() => new WorkshopTurnRegistry();
-    public IReliableReadLedger CreateReadLedger(RuntimeSessionId session) => new WorkshopReliableReadLedger(session);
     public IWorkshopCommandRouter CreateCommandRouter(Func<WorkshopCommand, Task<byte[]>> execute) => new WorkshopCommandRouter(execute);
     public IWorkshopCommandExecutor CreateCommandExecutor(IWorkshopGpuDevice device, IWorkshopCommandHost host, IWorkshopDiagnostics? diagnostics = null) => new WorkshopCommandExecutor(device, host, diagnostics);
     public IWorkshopWorkerDevice CreateWorkerDevice(CuriousContraptions.Abstractions.IEventRingPublication publication, PhysicsDocumentId document) => new WorkshopGpuDevice(new CuriousContraptions.Simulation.BrowserGpuTransport(publication), document);

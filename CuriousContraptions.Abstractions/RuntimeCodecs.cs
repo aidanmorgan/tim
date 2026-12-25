@@ -10,7 +10,6 @@ public interface ICommandCodec
     byte[] EncodeCommand(WorkshopCommand command);
     WorkshopCommand DecodeCommand(ReadOnlySpan<byte> bytes);
     bool MatchesScene(ICompiledScene expected, ICompiledScene supplied);
-    byte[] ReadIdentity(WorkshopResponse response);
     byte[] EncodeResponse(WorkshopResponse response);
     WorkshopResponse DecodeResponse(ReadOnlySpan<byte> bytes);
     byte[] EncodeObservations(WorkshopObservationBatch batch);
@@ -28,11 +27,9 @@ public interface IClockCodec
         MonotonicNanoseconds received, MonotonicNanoseconds sent, ClockDerivationEpoch derivation, uint uncertainty);
     ClockReply DecodeReply(ReadOnlySpan<byte> data, WorkshopClockPeer peer, MonotonicNanoseconds received);
     ClockObservation? ReceiveEncoded(IClockMapping mapping, ReadOnlySpan<byte> bytes, MonotonicNanoseconds received);
-    void WriteReceipt(WorkshopResponse response, Span<byte> destination);
     int PeerBytes { get; }
     int ProbeBytes { get; }
     int ReplyBytes { get; }
-    int ReceiptBytes { get; }
     ClockDerivationExchange DecodeExchange(ReadOnlySpan<byte> bytes);
     byte[] EncodeCorrection(long correction, long uncertainty, ClockDerivationOutcome outcome);
     int ExchangeBytes { get; }
@@ -102,24 +99,6 @@ public interface IScheduleCodec
     int AbortBytes { get; }
 }
 
-public interface IPoseRingCodec
-{
-    int Capacity(int bodies);
-    int SlotBytes(int bodyCapacity);
-    int TotalBytes(int bodyCapacity);
-    int BodyCapacity(int ringBytes);
-    int SlotOffset(int slot, int bodyCapacity);
-    int SequenceOffset(int slot, int bodyCapacity);
-    int TimestampOffset(int slot, int bodyCapacity);
-    int BodyOffset(int slot, int bodyIndex, int bodyCapacity);
-    byte[] ComposeSlot(long timestampNanoseconds, PhysicsBodyReadSet bodies);
-    bool TryReadSlot(ReadOnlySpan<byte> ring, int slot, out ulong sequence, out long timestampNanoseconds, Span<PoseRingBody> bodies, out int bodyCount);
-    int SlotCount { get; }
-    int DefaultBodyCapacity { get; }
-    int HeaderBytes { get; }
-    int BodyBytes { get; }
-}
-
 public interface ICanonicalBodyCodec
 {
     byte[] Encode(CanonicalBody body);
@@ -144,7 +123,6 @@ public interface IRuntimeCodecs
     IClockCodec Clocks { get; }
     IAnimationCodec Animation { get; }
     IScheduleCodec Schedules { get; }
-    IPoseRingCodec Poses { get; }
     ICanonicalBodyCodec Bodies { get; }
     IRuntimeSessionCodec Sessions { get; }
 }

@@ -1,4 +1,4 @@
-import * as poseRing from '../../CuriousContraptions.web/wwwroot/pose-ring.js';
+import * as tickRing from '../../CuriousContraptions.web/wwwroot/tick-ring.js';
 import { pathToFileURL } from 'node:url';
 import type { TestContext } from 'node:test';
 import type { ClockRing } from './worker-contracts.js';
@@ -31,7 +31,9 @@ async function clientHarness(loadRuntimes = true, failAnimationConstructor = fal
     let timerId = 0, milliseconds = 0, publishedId = 0, calls = 0, outputCalls = 0, clockReplies = 0, simulationRuns = true;
     let outputCallback: (() => void) | undefined, readCallback: (() => void) | undefined;
     let observationCallback: (() => void) | undefined, resolveWorker!: () => void;
-    let retiredCallback: (() => void) | undefined;
+    let retiredCallback: (() => void) | undefined, controlCallback: (() => void) | undefined;
+    // The stand-in Simulation's ring of ticks, with its sign of work.
+    const ticks = new tickRing.TickRingWriter(4);
     const stops: unknown[] = []; // the reasons handed to the page to show
     const stages: { stage: LoadingStage; done?: number }[] = []; // what the loading screen is told
     // Every clock reply wait the client starts (the real ring's Atomics.waitAsync). A test awaits these waits themselves, not a
@@ -54,7 +56,7 @@ async function clientHarness(loadRuntimes = true, failAnimationConstructor = fal
             const wait = clockRing.requestReply(clock, role, probe, () => milliseconds + (watched += 0.25));
             replyWaits.push(wait); return wait;
         },
-        heartbeat: clockRing.heartbeat, EventRingCursor, eventDelivery,
+        EventRingCursor, eventDelivery,
         document: page,
         nativeNow: () => milliseconds,
         nativeClockEvidence: () => Array.from(profile), admitNativeClock: async () => {},
@@ -83,7 +85,7 @@ async function clientHarness(loadRuntimes = true, failAnimationConstructor = fal
     const realm = vm.createContext(context);
     const module = new vm.SourceTextModule(source, { context: realm });
     await module.link(name => {
-        const values: Record<string, unknown> = name.includes('pose-ring') ? poseRing
+        const values: Record<string, unknown> = name.includes('tick-ring') ? tickRing
             : name.includes('clock-ring') ? { ...clockRing, requestReply: context.requestReply }
             : name.includes('event-ring') ? { EventRingCursor, eventDelivery }
             : name.includes('native-clock') ? { admitNativeClock: context.admitNativeClock, nativeNow: context.nativeNow, nativeClockEvidence: context.nativeClockEvidence }
@@ -109,11 +111,11 @@ async function clientHarness(loadRuntimes = true, failAnimationConstructor = fal
         if (!ringBuffer) return;
         const clock = clockRing.attachClockRing(ringBuffer);
         clockRing.serveRequests(clock, { [WorkshopRuntimeRole.Browser]: peer }, () => clockRing.nanoseconds(milliseconds));
-        // A running Simulation beats the ring between its tick turns (worker.js); a hung one stops.
-        if (simulationRuns) clockRing.beat(clock);
+        // A running Simulation gives a sign of work between its turns (worker.ts); a hung one stops.
+        if (simulationRuns) ticks.beat();
     };
     const creation = api.create(session, [64, 72, 96], captureMode, false,
-        () => { clockReplies++; }, () => readCallback?.(), () => {}, () => { outputCalls++; outputCallback?.(); }, service, () => observationCallback?.(),
+        () => { clockReplies++; }, () => readCallback?.(), () => controlCallback?.(), () => { outputCalls++; outputCallback?.(); }, service, () => observationCallback?.(),
         detail => errors.push(['observation', detail]), detail => { errors.push(['retired', detail]); retiredCallback?.(); },
         detail => errors.push(['animationRetired', detail]));
     creation.catch(() => {});
@@ -131,6 +133,9 @@ async function clientHarness(loadRuntimes = true, failAnimationConstructor = fal
         failIsolation: (error: Error, after = 0) => { isolationFailure = error; isolationChecksBeforeFailure = after; },
         onOutput: (callback: () => void) => { outputCallback = callback; },
         onRead: (callback: () => void) => { readCallback = callback; },
+        onControl: (callback: () => void) => { controlCallback = callback; },
+        /** The Simulation commits a tick of `world`, after it has handed over `message` messages for the page. */
+        commitTick: (tick: number, world: number, message = 0) => ticks.write(new Uint8Array([tick]), { world, message, depth: 4 }),
         onObservation: (callback: () => void) => { observationCallback = callback; },
         calls: () => calls, outputCalls: () => outputCalls, clockReplies: () => clockReplies, publish: (id: number) => { publishedId = id; },
         /** The outcomes of every reply wait, including any started while settling, once each has settled and the client has
@@ -150,6 +155,7 @@ async function clientHarness(loadRuntimes = true, failAnimationConstructor = fal
         hangSimulation: () => { simulationRuns = false; }, resumeSimulation: () => { simulationRuns = true; },
         notice, hide: (hidden: boolean) => { page.hidden = hidden; },
         ready: async () => {
+            ticks.attach({ postMessage: message => workers[0].onmessage({ data: message }) });
             workers[0].onmessage({ data: { ready: true, captureMode, nativeClock: profile, masterPeer: peer } });
             return await creation;
         },
@@ -499,56 +505,78 @@ test('premature Animation output fails without delivering to the managed consume
     assert.equal(h.outputCalls(), 0); assert.ok(h.workers.every(worker => worker.terminated));
 });
 
-enum ResponseFixture { Mixed, ObsoleteAcknowledgement, ObsoleteRead, ShortRead }
-for (const kind of [ResponseFixture.Mixed, ResponseFixture.ObsoleteAcknowledgement, ResponseFixture.ObsoleteRead, ResponseFixture.ShortRead]) {
-    test('worker client refuses ' + ResponseFixture[kind] + ' response before dispatching a receipt', async () => {
+enum ResponseFixture { Mixed, ObsoleteAcknowledgement }
+for (const kind of [ResponseFixture.Mixed, ResponseFixture.ObsoleteAcknowledgement]) {
+    test('worker client refuses ' + ResponseFixture[kind] + ' response before the managed client hears of it', async () => {
         const h = await clientHarness(), id = await h.ready();
         h.publish(id); h.api.activate(id);
         const sequence = commandIdentity(1n);
         let arrivals = 0;
         const pending = h.api.send(id, sequence, sequence, () => { arrivals++; });
-        const read = { read: new Uint8Array(4), readIdentity: new Uint8Array(24) };
         const acknowledgement = { acknowledgement: sequence, sequence };
         const fixtures = {
-            [ResponseFixture.Mixed]: { ...acknowledgement, ...read },
-            [ResponseFixture.ObsoleteAcknowledgement]: { ...acknowledgement, dispatchReadbackMs: 0 },
-            [ResponseFixture.ObsoleteRead]: { ...read, dispatchReadbackMs: 0 },
-            [ResponseFixture.ShortRead]: { ...read, readIdentity: new Uint8Array(23) }
+            [ResponseFixture.Mixed]: { ...acknowledgement, failedAttempt: new Uint8Array(4) },
+            [ResponseFixture.ObsoleteAcknowledgement]: { ...acknowledgement, dispatchReadbackMs: 0 }
         } satisfies Record<ResponseFixture, Record<string, unknown>>;
         const data = fixtures[kind];
         h.workers[0].onmessage({ data });
-        await assert.rejects(pending, kind === ResponseFixture.ShortRead ? /receipt identity/ : /Invalid Workshop response envelope/);
+        await assert.rejects(pending, /Invalid Workshop response envelope/);
         assert.equal(arrivals, 0);
-        assert.equal(h.messages.filter(message => message.readAcknowledged).length, 0);
         h.api.dispose(id);
     });
 }
 
-test('the exact physical read identity is available to managed admission before its echo', async () => {
+// Reset and a second Run while ticks of the first Run are still unread.
+test('a page that comes back late never hears of a world that is over, and nothing ends', async () => {
     const h = await clientHarness(), id = await h.ready();
     h.publish(id); h.api.activate(id);
-    const read = new Uint8Array([73]), readIdentity = new Uint8Array(24);
-    const publication = 9_007_199_254_740_993n;
-    const posted = () => h.messages.filter(message => message.readAcknowledged instanceof Uint8Array);
-    new DataView(readIdentity.buffer).setBigUint64(16, publication, true);
-    let admitted = false;
-    h.onRead(() => {
-        assert.equal(posted().length, 0);
-        assert.equal(h.api.eventBytes(id)[0], 73);
-        const receipt = h.api.eventReadIdentity(id);
-        assert.equal(new DataView(receipt.buffer, receipt.byteOffset, receipt.byteLength).getBigUint64(16, true), publication);
-        admitted = true;
-    });
-    h.workers[0].onmessage({ data: { read, readIdentity } });
-    assert.ok(admitted);
-    const receipt = posted()[0].readAcknowledged;
-    assert.ok(receipt instanceof Uint8Array);
-    assert.equal(new DataView(receipt.buffer, receipt.byteOffset, receipt.byteLength).getBigUint64(16, true), publication);
-    assert.throws(() => h.api.eventReadIdentity(id), /No current physical read identity/);
-    h.onRead(() => { throw new Error('managed receipt mismatch'); });
-    h.workers[0].onmessage({ data: { read, readIdentity } });
-    assert.equal(posted().length, 1);
+    const heard: number[] = [];
+    h.onRead(() => { heard.push(h.api.eventBytes(id)[0]); });
+    h.onControl(() => { const [name, world] = h.api.eventBytes(id); heard.push(name); h.api.installWorld(id, world); });
+    const install = (name: number, world: number) => h.workers[0].onmessage({ data: { scheduleControl: new Uint8Array([name, world]) } });
+    install(101, 1);
+    h.commitTick(1, 1, 1); h.tick();
+    h.commitTick(2, 1, 1); h.commitTick(3, 1, 1);
+    // The Simulation has posted the Reset (102) and the second Run (103), and that Run ticks; the page has met neither message.
+    h.commitTick(4, 3, 3);
+    h.tick();
+    assert.deepEqual(heard, [101, 1, 3], 'a tick waits for the installation of its world');
+    install(102, 2);
+    h.tick();
+    install(103, 3);
+    h.tick();
+    assert.deepEqual(heard, [101, 1, 3, 102, 103, 4]);
+    assertAlive(h, id);
+    h.api.dispose(id);
+});
+
+test('a failed attempt reaches the managed client after the last good tick, and also when that tick was lost', async () => {
+    const h = await clientHarness(), id = await h.ready();
+    h.publish(id); h.api.activate(id); h.api.installWorld(id, 1);
+    const heard: number[] = [];
+    h.onRead(() => { heard.push(h.api.eventBytes(id)[0]); });
+    const fail = (name: number) => h.workers[0].onmessage({ data: { failedAttempt: new Uint8Array([name]) } });
+    h.commitTick(1, 1); h.commitTick(2, 1);
+    fail(101);
+    assert.deepEqual(heard, [2, 101]);
+    // Tick 3 comes before the second message, and the ring of four has lost it when the message arrives.
+    h.commitTick(3, 1, 1);
+    for (let tick = 4; tick <= 9; tick++) h.commitTick(tick, 1, 2);
+    fail(102);
+    assert.deepEqual(heard, [2, 101, 102]);
+    h.tick();
+    assert.deepEqual(heard, [2, 101, 102, 9]);
+    assertAlive(h, id);
+    h.api.dispose(id);
+});
+
+test('a tick that the managed client refuses ends the session with its reason', async () => {
+    const h = await clientHarness(), id = await h.ready();
+    h.publish(id); h.api.activate(id); h.api.installWorld(id, 1);
+    h.onRead(() => { throw new Error('The tick names another session.'); });
+    h.commitTick(1, 1); h.tick();
     assert.equal(h.api.status(id), WorkshopTransportState.Indeterminate);
+    assert.match(String(h.errors[0][1]), /names another session/);
     h.api.dispose(id);
 });
 
@@ -558,8 +586,7 @@ function commandIdentity(sequence: bigint) {
     new DataView(bytes.buffer).setBigUint64(0, sequence, true);
     return bytes;
 }
-// Story 9A.3: the browser posts no stall flag, and a withheld read receipt never stops a run (ENGINE-ONE-WAY-INSTALL D3);
-// the browser's command ages drive only the player's Backpressure and TimedOut state.
+// Story 9A.3: the browser posts no stall flag; its command ages drive only the player's Backpressure and TimedOut state.
 function stallFlags(h: Harness) { return h.messages.filter(item => Object.hasOwn(item, 'reliableStalled')).length; }
 
 test('delayed valid ACK keeps Backpressure until managed validation completes, and posts no stall flag', async () => {
@@ -816,8 +843,8 @@ for (const failure of ['failure envelope', 'onerror'] as const) {
         assert.match(String(h.errors[0][1]), failure === 'onerror' ? /Animation worker crashed/ : /Animation host faulted/);
         let reads = 0;
         h.onRead(() => { reads++; });
-        h.workers[0].onmessage({ data: { read: new Uint8Array(4), readIdentity: new Uint8Array(24) } });
-        assert.equal(reads, 1, 'reads keep reaching the managed client');
+        h.api.installWorld(id, 1); h.commitTick(1, 1); h.tick();
+        assert.equal(reads, 1, 'ticks keep reaching the managed client');
         h.api.animationControl(id, new Uint8Array(104));
         assert.equal(h.messages.filter(message => message.animationControl).length, 0, 'a later Animation control posts nothing');
         assert.equal(h.errors.length, 1);

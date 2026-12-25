@@ -1,0 +1,114 @@
+using System.Buffers.Binary;
+using CuriousContraptions.Gpu;
+
+namespace CuriousContraptions.Tests;
+
+/// <summary>ENGINE-ONE-TICK rows 13, 14 and 18: a page that was held up for longer than the ring of ticks reaches back. The ticks in
+/// between are gone, and that ends nothing: the next message carries the tick it belongs to.</summary>
+public sealed class SleepingPageTests
+{
+    /// <summary>More ticks than the ring holds at the default rate, so the page has lost some for good.</summary>
+    private static readonly int Asleep = WorkshopTickRing.Depth(WorkshopCadenceSettings.Default().SimulationRate) + 10;
+
+    /// <summary>The page looks back over a fifth of a second, and ticks go on being written while it copies one. Too few slots would
+    /// make the picture jump; a ring of half a second and more would only cost memory.</summary>
+    [Theory]
+    [InlineData(SimulationCadence.Hz60)]
+    [InlineData(SimulationCadence.Hz120)]
+    [InlineData(SimulationCadence.Hz240)]
+    public void TheRingHoldsAFifthOfASecondWithRoomForTheWriter(SimulationCadence cadence)
+    {
+        var rate = (WorkshopCadenceSettings.Default() with { Simulation = cadence }).SimulationRate;
+        var second = rate.Numerator / (double)rate.Denominator;
+        Assert.InRange(WorkshopTickRing.Depth(rate), second / 5 + 2, second / 2);
+    }
+
+    private static async Task<WorkshopActivationAnimationTests.NativeClient> RunningAsleep()
+    {
+        var transport = new WorkshopActivationAnimationTests.NativeClient();
+        Assert.True((await transport.Client.Execute(WorkshopCommandKind.Run)).Applicable);
+        await transport.Advance(1);
+        await transport.AdvanceWithoutDelivery(Asleep);
+        Assert.Equal(1UL, Shown(transport).Read.Tick.Value);
+        return transport;
+    }
+
+    private static WorkshopResponse Shown(WorkshopActivationAnimationTests.NativeClient transport)
+    {
+        var observation = transport.Client.Observation;
+        return observation.Query(observation.Session, WorkshopObservationQuery.Committed).Value;
+    }
+
+    [Fact]
+    public async Task PauseAfterLostTicksStopsAtTheTickItNamesAndTheRunGoesOn()
+    {
+        using var transport = await RunningAsleep();
+        var client = transport.Client;
+        Assert.True((await client.Execute(WorkshopCommandKind.Pause)).Applicable);
+        Assert.Equal(WorkshopSimulationPhase.Paused, Shown(transport).Phase);
+        Assert.Equal((ulong)Asleep + 1, Shown(transport).Read.Tick.Value);
+
+        Assert.True((await client.Execute(WorkshopCommandKind.Resume)).Applicable);
+        await transport.Advance(1);
+        Assert.Equal((ulong)Asleep + 2, Shown(transport).Read.Tick.Value);
+        Assert.Equal(WorkshopTransportState.Ready, client.TransportState);
+    }
+
+    [Fact]
+    public async Task ResetAfterLostTicksOpensTheMachineAndTheNextRunIsHeard()
+    {
+        using var transport = await RunningAsleep();
+        var client = transport.Client;
+        var ended = client.Epoch;
+        Assert.True((await client.Execute(WorkshopCommandKind.Reset)).Applicable);
+        Assert.Equal(WorkshopSimulationPhase.Building, Shown(transport).Phase);
+        Assert.Equal(0UL, Shown(transport).Read.Tick.Value);
+        Assert.True(client.Epoch.Value > ended.Value);
+        Assert.Equal(client.Epoch, transport.InstalledWorld); // ticks of the ended Run are no longer delivered
+
+        Assert.True((await client.Execute(WorkshopCommandKind.Run)).Applicable);
+        await transport.Advance(1);
+        Assert.Equal(1UL, Shown(transport).Read.Tick.Value);
+        Assert.Equal(WorkshopTransportState.Ready, client.TransportState);
+    }
+
+    [Fact]
+    public async Task ARunThatEndsWhileThePageSleepsIsShownFinished()
+    {
+        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        var client = transport.Client;
+        Assert.True((await client.Execute(WorkshopCommandKind.Run)).Applicable);
+        await transport.Advance(1);
+        var limit = transport.Schedule.Settings.RunTickLimit;
+        await transport.AdvanceWithoutDelivery(checked((int)limit - 1));
+        await transport.CompleteRun();
+        Assert.Equal(WorkshopSimulationPhase.Completed, Shown(transport).Phase);
+        Assert.Equal(limit, Shown(transport).Read.Tick.Value);
+        Assert.Equal(WorkshopTransportState.Ready, client.TransportState);
+    }
+
+    /// <summary>The attempt after the lost ticks fails. The page says so and shows the machine at its last good tick; a machine that was
+    /// only refused memory runs on.</summary>
+    [Theory]
+    [InlineData(WorkshopCommandOutcome.Rejected)]
+    [InlineData(WorkshopCommandOutcome.Faulted)]
+    public async Task AFailedAttemptAfterLostTicksShowsTheLastGoodTick(WorkshopCommandOutcome outcome)
+    {
+        using var transport = await RunningAsleep();
+        transport.CorruptNextPhysicalCandidate = outcome == WorkshopCommandOutcome.Rejected
+            ? _ => throw new WorkshopStorageException("Native tick storage refused.")
+            : bytes => BinaryPrimitives.WriteUInt64LittleEndian(bytes.AsSpan(PhysicsGpuAbi.HeaderEpochOffset), ulong.MaxValue);
+        var failed = await transport.AdvanceFault();
+        Assert.Equal(outcome, failed.Result.Outcome);
+        transport.DeliverRead(failed);
+        Assert.Equal((ulong)Asleep + 1, Shown(transport).Read.Tick.Value);
+        Assert.Equal(outcome, Shown(transport).Result.Outcome);
+        Assert.Equal(outcome == WorkshopCommandOutcome.Faulted ? WorkshopSimulationPhase.Faulted : WorkshopSimulationPhase.Running,
+            Shown(transport).Phase);
+
+        if (outcome == WorkshopCommandOutcome.Faulted) return;
+        transport.CorruptNextPhysicalCandidate = null;
+        await transport.Advance(1);
+        Assert.Equal((ulong)Asleep + 2, Shown(transport).Read.Tick.Value);
+    }
+}

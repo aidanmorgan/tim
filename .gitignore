@@ -36,7 +36,7 @@ tools/e2e/.enums/
 /.runtime-build/
 /CuriousContraptions.Simulation/wwwroot/worker.js
 /CuriousContraptions.web/wwwroot/event-ring-cursor.js
-/CuriousContraptions.web/wwwroot/committed-read-slot.js
+/CuriousContraptions.web/wwwroot/tick-ring.js
 
 CuriousContraptions.web/wwwroot/workshop-client.js
 CuriousContraptions.web/wwwroot/workshop-observation.js
@@ -46,7 +46,6 @@ CuriousContraptions.web/wwwroot/workshop-observation.js
 /CuriousContraptions.web/wwwroot/clock-ring.js
 /CuriousContraptions.web/wwwroot/native-clock.js
 
-/CuriousContraptions.web/wwwroot/pose-ring.js
 /CuriousContraptions.web/wwwroot/workshop-isolation.js
 /CuriousContraptions.web/wwwroot/workshop-isolation-worker.js
 /CuriousContraptions.web/wwwroot/workshop-bootstrap.js

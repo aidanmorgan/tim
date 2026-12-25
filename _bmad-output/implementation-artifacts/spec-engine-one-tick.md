@@ -53,8 +53,9 @@ deferred: []
 ### The tick ring
 
 - One shared buffer, one writer (Simulation), any number of readers. Header: slot count, slot capacity, the count of ticks written, the sign of work.
-- Tick record *n* goes to slot *n mod depth*. Slot header: sequence, record number, tick, last message, newest committed record, byte length. Then the encoded read. The world needs no word of its own: a record belongs to the installation whose message it names or follows.
-- An attempt that failed is a record too. "Newest committed record" is then the last one that succeeded; for every other record it is the record itself.
+- Tick record *n* goes to slot *n mod depth*. Slot header: sequence, record number, world epoch, last message, byte length. Then the encoded read.
+- The world epoch says which world the record belongs to. A reader takes only records of the installed world. Any other record is skipped; that is never a fault. The Animation worker needs this most, because it never sees the answers of commands. Pause, Resume and Completed keep the world, so older records are still drawn after them. A Reset and an edit change it, so they are not.
+- The ring holds committed ticks only. An attempt that failed is no record: it is a message, with its reason and the tick and revision at which the machine still stands.
 - Every access is one atomic 32-bit load or store. The writer makes the sequence odd, writes, makes it even. A reader keeps a copy only if the sequence was even and did not change, and the record number is the one it asked for. Other accesses are not ordered on ARM processors.
 - A read that outgrows its slot allocates a new ring with twice the slot capacity. It is posted to the readers. The newest records are copied into it first, so that growth never loses the pair being drawn.
 - The writer never waits for a reader.
@@ -95,7 +96,7 @@ All in ticks; the page's own frame time is the only time in it. In each engine f
 
 The frame shows the playhead's exact place between its two records: bodies by the motion that the later record carries, belts from the same bodies, declared channels, ropes, gauges, lamps and the run clock for that same moment. A state that has no between (a lamp, a cut rope, the goal) is that of the earlier record, the one that the playhead has reached.
 
-The numbers in rules 2 to 6 come from a model of arrivals, not from a measurement. Stage 3 proves them with real ticks at 10, 25, 55 and 100 % speed and with stalls; one that fails is changed here.
+The numbers in rules 2 to 6 come from a model of arrivals, not from a measurement. The reviewer's own model of these rules ran evenly at 10, 25, 55 and 100 % speed, with ticks at 60, 120 and 240 Hz, screens at 30, 60 and 120 Hz, and after stalls of 50 ms to 1 s; the usual delay was about 22 ms at 120 Hz on a 60 Hz screen. Stage 3 proves them with real ticks at 10, 25, 55 and 100 % speed and with stalls; one that fails is changed here.
 
 ### What happens when
 
@@ -105,7 +106,7 @@ The numbers in rules 2 to 6 come from a model of arrivals, not from a measuremen
 | Burst after a stall | The playhead waits on the last tick, then goes on at normal speed. The new lateness raises `g`, so the next stall of that length is not seen. |
 | Lost ticks | A record that is overwritten before the page read it is normal. The page jumps once and nothing ends. |
 | Pause, Completed | No more ticks come. The playhead goes on at its last speed to the final tick and stands there. Then the page shows the end. The run clock ends on the committed time exactly. |
-| Fault, or a tick refused | It is a numbered message, like Completed. The playhead goes on to the last committed tick; then the page shows the fault. |
+| Fault, or a tick refused | It is a numbered message, like Completed, and never a record of the ring. It carries the last committed tick. The playhead goes on to the last committed tick; then the page shows the fault. |
 | Goal reached | "SOLVED!" comes when the shown state holds the goal, not when the newest record does. |
 | Step | One tick is written; the playhead moves over it and stands. |
 | Resume | From the standing tick, like a new Run. |
@@ -120,13 +121,13 @@ The numbers in rules 2 to 6 come from a model of arrivals, not from a measuremen
 
 ### Order
 
-Each message from Simulation to the page has a number. A slot carries the number of the last message sent before it. The page does not adopt a record while that message is still on its way, and before it handles a message it adopts the newest record written before it, if the ring still holds one. So a tick never belongs to an installation that the page does not know.
+Each message from Simulation to the page has a number, given when Simulation hands it over: it may still wait in the worker's queue while the next ticks are written. A slot carries the number of the last message handed over before it. This number serves the page's order only; which world a record belongs to is said by its epoch. The page does not adopt a record while that message is still on its way, and before it handles a message it adopts the newest record written before it, if the ring still holds one. So a tick never belongs to an installation that the page does not know.
 
-A page that slept may have lost the records before a message. So each message carries the tick and the authority revision at which it was made. The page checks a message, and the records after it, against those and against the installation, never against a record that can be overwritten. That holds for the steps of the revision, for cuts that wait for their tick, for the committed state behind a fault, and for the end of a Run.
+A page that slept may have lost the records before a message. So each message carries the tick and the authority revision at which it was made. The page checks a message, and the records after it, against those and against the installation, never against a record that can be overwritten. That holds for the steps of the revision, for cuts that wait for their tick, for the committed state behind a fault, and for the end of a Run. Such a message takes the place of the lost tick before anything is checked against it. Only a Reset cannot say how far the Run went that it ends; its revision may then lie as many ticks further as the Run could still have made.
 
 ### The Animation worker without a clock
 
-It reads the same ring. Its own timer only wakes it. For each pulse it evaluates all world channels at the pulse's moment of the world and sends one batch, stamped with that moment in 480 Hz steps. When several ticks are there at once it evaluates each pulse up to the newest record, at most as far back as the ring reaches. Nothing is sent back for a batch, so a machine with many channels needs no more round trips than one with few. The page keeps batches until the playhead has passed them, at most a ring's span of them, and draws the newest one that is not later than the playhead. The hint and the goal banner belong to no world: they run on the worker's own elapsed time, and the page shows the newest result.
+It reads the same ring. Its own timer only wakes it. For each pulse it evaluates all world channels at the pulse's moment of the world and sends one batch, stamped with the world's epoch and that moment in 480 Hz steps. The page drops a batch of any other world than the installed one. When several ticks are there at once it evaluates each pulse up to the newest record, at most as far back as the ring reaches. Nothing is sent back for a batch, so a machine with many channels needs no more round trips than one with few. The page keeps batches until the playhead has passed them, at most a ring's span of them, and draws the newest one that is not later than the playhead. The hint and the goal banner belong to no world: they run on the worker's own elapsed time, and the page shows the newest result.
 
 Belts are not evaluated there any more: the page draws them from the frame's own bodies.
 
@@ -139,12 +140,14 @@ Each stage builds and passes its tests, and is one commit. Tests come first.
 | Stage | Built | Deleted in the same commit |
 | --- | --- | --- |
 | 1 | This spec and the design text | The design text of the clock exchange |
-| 2 | Tick ring; page and Animation worker read it; message order; sign of work in its header, and its idle timer | Posted reads and their receipts and ledger; the shared pose ring with its encoder and its reader in the e2e driver; the latest-read slot; the sign of work in the clock ring |
-| 3 | Playhead; everything of a frame from one place; messages carry their tick and revision; one Animation batch for each pulse, stamped with the world's moment; motion pieces indexed by body and only those used | The page's clock mapping and use of master time; the seven-pose history; the capture stamp on reads, `ValidateCaptureAtReceipt` and the check of a tick's due time; lost time on the wire; Animation's messages for each target, their receipts and `latestSamples`; its belt geometry (`MechanicalSamples`, `AnimationOutputKind.Geometry`, `MechanicalLinkWire.cs`) |
+| 2 | Tick ring; page and Animation worker read it; message order; messages carry their tick and revision; the end of a Run and a failed attempt are messages; sign of work in the ring's header, and its idle timer | Posted reads and their receipts and ledger; the shared pose ring with its encoder; the latest-read slot; the sign of work in the clock ring; the extra read after the end of a Run |
+| 3 | Playhead; everything of a frame from one place; one Animation batch for each pulse, stamped with the world's epoch and moment; motion pieces indexed by body and only those used | The page's clock mapping and use of master time; the seven-pose history; the capture stamp on reads, `ValidateCaptureAtReceipt` and the check of a tick's due time; lost time on the wire; Animation's messages for each target, their receipts and `latestSamples`; its belt geometry (`MechanicalSamples`, `AnimationOutputKind.Geometry`, `MechanicalLinkWire.cs`) |
 | 4 | Simulation paces itself with its local clock alone | Clock master context, clock ring, peers, probes, replies, derivation, mapping; the master generation on answers and controls; `MasterNativeOrigin`, `InstalledAt`, `AnchorMaster`, `OutputAppliedAt`; the admission in `native-clock.ts`, which can still refuse a device with a coarse clock; their schema records, enums and diagnostic records; the "match their clocks" line and its message; their tests; the clock fixtures in `tools/LifecycleContract` and `tools/WireContract` |
 | 5 | Unchanged bodies marked; no allocation and no second copy per tick in the ring and the playhead; measurements after | What the marks make superfluous |
 
 A stage that leaves something half used says so in its commit. Stage 2 does: until stage 3 the page still places a frame by its clock mapping. After stage 4 a search for the deleted names must find nothing outside history and archives.
+
+Today a page whose clocks never match waits on the loading screen for ever (`BrowserWorkshopClient.Create`, its loop on `Clock.IsQualified`). The stage that deletes that loop proves that this start is gone (row 7).
 
 ## Acceptance
 
@@ -162,11 +165,12 @@ A stage that leaves something half used says so in its commit. Stage 2 does: unt
 | 10 | Growing machines lose no picture | A read that outgrows its slot during a Run |
 | 11 | On a page slowed 6 and 20 times the ball moves in the frames drawn, and no second passes without a frame after the start | Chrome, ball height against run clock |
 | 12 | A bench that only stands, in Building or Paused, never says that the machine is slow to answer | More than 10 s without a tick: no notice. Control: a Simulation that stopped does bring it |
-| 13 | A Run that faults shows its last good tick first and then says what happened | A real fault in the middle of a Run |
+| 13 | A Run that faults shows its last good tick first and then says what happened | A real fault in the middle of a Run. Stage 2: it arrives with its last good tick, also when that record was lost. Stage 3: the playhead reaches that tick first |
 | 14 | A page that slept goes on | A Cut is answered, then more than a ring of ticks passes with the page asleep: the rope is cut, the Run goes on, nothing ends |
 | 15 | A new Run at 10 % speed moves evenly from its second tick on | Drawn place in the first two seconds |
 | 16 | "SOLVED!" does not come before the picture shows it | A goal in the newest tick while the playhead is behind it |
 | 17 | A machine with many lamps and gauges shows them for the same moment as one with few | All channels of a pulse arrive together, whatever their number |
+| 18 | After a Reset nothing of the first Run comes back, neither in the picture nor in a lamp | Reset and a second Run while records (stage 2) and an Animation batch (stage 3) of the first Run are still unread, for the page and for the Animation worker; nothing ends |
 
 Tolerances follow `docs/testing-guidance.md`. Row 11 is a measurement on a real page; the others are native or Node tests.
 

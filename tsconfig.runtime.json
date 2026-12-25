@@ -24,7 +24,7 @@
   "include": [
     "CuriousContraptions.Simulation/wwwroot/worker.ts",
     "CuriousContraptions.web/wwwroot/event-ring-cursor.ts",
-    "CuriousContraptions.web/wwwroot/committed-read-slot.ts",
+    "CuriousContraptions.web/wwwroot/tick-ring.ts",
     "CuriousContraptions.web/wwwroot/workshop-client.ts",
     "tools/runtime/**/*.ts",
     "tools/e2e/.enums/mirrored.ts",
@@ -33,7 +33,6 @@
     "CuriousContraptions.Animation.Worker/wwwroot/worker.ts",
     "CuriousContraptions.web/wwwroot/clock-ring.ts",
     "CuriousContraptions.web/wwwroot/native-clock.ts",
-    "CuriousContraptions.web/wwwroot/pose-ring.ts",
     "CuriousContraptions.web/wwwroot/workshop-isolation.ts",
     "CuriousContraptions.web/wwwroot/workshop-isolation-worker.ts",
     "CuriousContraptions.web/wwwroot/workshop-bootstrap.ts",

@@ -36,7 +36,6 @@
     <CoreRuntimeSource Include="$(MSBuildThisFileDirectory)CoreClockCodec.cs" />
     <CoreRuntimeSource Include="$(MSBuildThisFileDirectory)CoreAnimationCodec.cs" />
     <CoreRuntimeSource Include="$(MSBuildThisFileDirectory)CoreScheduleCodec.cs" />
-    <CoreRuntimeSource Include="$(MSBuildThisFileDirectory)CorePoseRingCodec.cs" />
     <CoreRuntimeSource Include="$(MSBuildThisFileDirectory)CoreCanonicalBodyCodec.cs" />
     <CoreRuntimeSource Include="$(MSBuildThisFileDirectory)CoreRuntimeSessionCodec.cs" />
     <CoreRuntimeSource Include="$(MSBuildThisFileDirectory)CoreRuntimeCodecs.cs" />
@@ -124,8 +123,6 @@
     <CoreRuntimeSource Include="$(MSBuildThisFileDirectory)../engine/gpu/WorkshopMessages.cs" />
     <CoreRuntimeSource Include="$(MSBuildThisFileDirectory)../engine/gpu/WorkshopNativeClock.cs" />
     <CoreRuntimeSource Include="$(MSBuildThisFileDirectory)../engine/gpu/WorkshopPoseHistory.cs" />
-    <CoreRuntimeSource Include="$(MSBuildThisFileDirectory)../engine/gpu/WorkshopPoseRing.cs" />
-    <CoreRuntimeSource Include="$(MSBuildThisFileDirectory)../engine/gpu/WorkshopReliableReadLedger.cs" />
     <CoreRuntimeSource Include="$(MSBuildThisFileDirectory)../engine/gpu/WorkshopRunControl.cs" />
     <CoreRuntimeSource Include="$(MSBuildThisFileDirectory)../engine/gpu/WorkshopSchedule.cs" />
     <CoreRuntimeSource Include="$(MSBuildThisFileDirectory)../engine/gpu/WorkshopSimulation.cs" />

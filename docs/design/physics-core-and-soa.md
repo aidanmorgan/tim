@@ -245,7 +245,7 @@ A slack `TensileSpan` beyond reach, an open or disengaged clutch, a retention, b
 
 <a id="8-demand-grown-reusable-scratch-and-scene-buffers"></a>
 ### 5.7 Demand-Grown Zero-Allocation Buffers
-SoA islands, BVH nodes, sparse capability engagement tables (`CompliantEngagement`), `Scratch<T>` pools, pose slots, and event slots (`32` default) grow geometrically at `75%` watermarks from actual observed demand (never worst-case Cartesian reservations), committing replacement buffers atomically prior to epoch swaps (`ENGINE-TICK-ALLOCATION`, `ENGINE-CAPABILITY-INSTANCES`).
+SoA islands, BVH nodes, sparse capability engagement tables (`CompliantEngagement`), `Scratch<T>` pools, tick slots, and event slots (`32` default) grow geometrically at `75%` watermarks from actual observed demand (never worst-case Cartesian reservations), committing replacement buffers atomically prior to epoch swaps (`ENGINE-TICK-ALLOCATION`, `ENGINE-CAPABILITY-INSTANCES`).
 
 ---
 

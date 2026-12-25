@@ -9,7 +9,7 @@ import { readFile } from 'node:fs/promises';
 import { MessagePort, MessageChannel } from 'node:worker_threads';
 import * as clockRing from '../../CuriousContraptions.web/wwwroot/clock-ring.js';
 import * as eventRingCursor from '../../CuriousContraptions.web/wwwroot/event-ring-cursor.js';
-import * as committedReadSlot from '../../CuriousContraptions.web/wwwroot/committed-read-slot.js';
+import * as tickRing from '../../CuriousContraptions.web/wwwroot/tick-ring.js';
 import { AnimationOutputKind, NativeClockProfile } from '../e2e/.wire/curious-contraptions/wire.js';
 
 test('every admitted target publishes its latest sample in order, holding one receipt, and a disposed worker publishes nothing', async () => {
@@ -48,15 +48,15 @@ test('every admitted target publishes its latest sample in order, holding one re
         this.setExport('EventRingCursor', eventRingCursor.EventRingCursor);
         this.setExport('eventDelivery', eventRingCursor.eventDelivery);
     }, { context });
-    const readSlot = new vm.SyntheticModule(Object.keys(committedReadSlot), function () {
-        for (const [key, value] of Object.entries(committedReadSlot)) this.setExport(key, value); }, { context });
+    const ticks = new vm.SyntheticModule(Object.keys(tickRing), function () {
+        for (const [key, value] of Object.entries(tickRing)) this.setExport(key, value); }, { context });
     const module = new vm.SourceTextModule(source, { context });
     await module.link(name => {
         if (name === './_framework/dotnet.js') return dotnet;
         if (name === '../native-clock.js') return clock;
         if (name === '../clock-ring.js') return ring;
         if (name === '../event-ring-cursor.js') return cursor;
-        if (name === '../committed-read-slot.js') return readSlot;
+        if (name === '../tick-ring.js') return ticks;
         throw Error('Unexpected import');
     });
     await module.evaluate();

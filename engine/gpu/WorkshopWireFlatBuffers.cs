@@ -159,13 +159,6 @@ public static partial class WorkshopWireFlatBuffers
             target, revisionKind, session, cadence, projection, runControl, fb.CutSpan is { } cut ? new RopeSpanId(cut) : null);
     }
 
-    public static byte[] ReadIdentity(WorkshopResponse response)
-    {
-        var identity = new byte[WorkshopClockWire.ReceiptBytes];
-        WorkshopClockWire.WriteReceipt(response, identity);
-        return identity;
-    }
-
     public static byte[] EncodeResponse(WorkshopResponse response) => EncodeResponse(response, new FlatBufferBuilder(4096));
 
     private delegate VectorOffset EncodeResponseFamily(FlatBufferBuilder builder, in WorkshopRead read);

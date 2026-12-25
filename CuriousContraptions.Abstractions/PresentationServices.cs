@@ -50,11 +50,8 @@ public interface IWorkshopDeclaredPresentation
 [MirroredToTypeScript]
 public enum CommittedReadAdmission { Adopted = 1, Held = 2, Superseded = 3 }
 
-public readonly record struct WorkshopPhysicalPublicationCursor(PublicationSequence Publication, WorkshopRead Endpoint, bool AwaitingCompletion = false)
-{
-    public WorkshopPhysicalPublicationCursor Install(WorkshopRead endpoint, ScheduleTransition transition) =>
-        new(Publication, endpoint, transition == ScheduleTransition.Completed);
-}
+/// <summary>The last physical publication taken, and the last committed read that this consumer knows of.</summary>
+public readonly record struct WorkshopPhysicalPublicationCursor(PublicationSequence Publication, WorkshopRead Endpoint);
 
 public interface IPresentationServices
 {

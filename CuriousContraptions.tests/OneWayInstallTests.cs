@@ -76,7 +76,7 @@ public sealed class OneWayInstallTests(NativeSceneFixture godot)
 
     /// <summary>OW-2. A withheld session (Balloon and an enabled Battery) runs, switches the Battery's <c>enabled</c> run control off and
     /// pauses, while every Animation control and read is buffered. The consumer then returns: the buffered controls are delivered in order
-    /// and the latest-read slot is offered, as the real Animation worker's Service turn offers it. Defects excluded: a returning consumer
+    /// and the newest tick of the ring is offered, as the real Animation worker's Service turn offers it. Defects excluded: a returning consumer
     /// stuck on an old epoch, refusing a Pause it reaches with reads missed, replaying a stale read, taking a read before its Commit, or
     /// crashing on a retired install's read. Control: a Pause Prepare whose endpoint does not follow the adopted read (captured one
     /// nanosecond before it) is refused. Admissions, identities and epochs are exact. The drawn values are evaluated by the production
@@ -185,15 +185,8 @@ public sealed class OneWayInstallTests(NativeSceneFixture godot)
 
         var completed = await harness.CompleteRun();
         Assert.Equal(WorkshopSimulationPhase.Completed, completed.Phase);
-        var completion = reads[^1];
-        Assert.Equal(WorkshopSimulationPhase.Completed, completion.Response.Phase);
-        var changed = completion.Response with
-        {
-            Read = completion.Response.Read with { Revision = new(completion.Response.Read.Revision.Value + 1) }
-        };
-        Assert.Equal("Physical completion must match its unconsumed autonomous Commit.", Assert.Throws<ArgumentException>(
-            () => harness.DeliverAnimationRead(WorkshopWireFlatBuffers.EncodeResponse(changed))).Message);
-        Assert.Equal(CommittedReadAdmission.Adopted, harness.DeliverAnimationRead(completion.Read));
+        Assert.Equal(settings.RunTickLimit, completed.Read.Tick.Value);
+        Assert.All(reads, read => Assert.Equal(WorkshopSimulationPhase.Running, read.Response.Phase)); // the completion is no tick
         Assert.Equal(CommittedReadAdmission.Superseded, harness.DeliverAnimationRead(lagging.Read));
         Assert.Equal(harness.Schedule.World.WorldGeneration, harness.Animation.EventEpoch);
     }

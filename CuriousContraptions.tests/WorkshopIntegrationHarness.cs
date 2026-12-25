@@ -15,8 +15,7 @@ internal sealed class WorkshopIntegrationHarness : IAsyncDisposable
     private readonly WorkshopPhysicalPublisher _publisher;
     internal Action<WorkshopPublicationException>? TransportRetired { get; set; }
     internal Action? BeforeRunScheduleRead { get; set; }
-    internal Action<bool>? TerminalAuthority { get; set; }
-    internal Action<byte[], byte[], bool, bool>? TerminalReservation { get; set; }
+    internal Action<byte[], byte[], bool>? TerminalReservation { get; set; }
     internal Action? PauseDraining { get; set; }
     internal Func<WorkshopResponse, ValueTask>? BeforePrepared { get; set; }
     internal Func<WorkshopResponse, ValueTask>? AfterPrepared { get; set; }
@@ -72,7 +71,6 @@ internal sealed class WorkshopIntegrationHarness : IAsyncDisposable
         public ClockGeneration Generation => _harness.Time.Generation;
         public LostTime Lost => Coordinator.Lost;
         public bool InstallationPending => Coordinator.Pending;
-        public bool ReadsIdle => _harness.ReadsIdle;
         public IWorkshopCaptureClock Clock => _harness.Time;
         public IWorkshopInstallation Installation => this;
         private WorkshopResponse _candidate;
@@ -182,12 +180,15 @@ internal sealed class WorkshopIntegrationHarness : IAsyncDisposable
         }
 
         public WorkshopMemoryMeasurement CaptureMemory() => WorkshopMemorySampler.Capture();
-        public void ReserveAcknowledgement(CommandSequence sequence, WorkshopSimulationPhase phase, byte[] response, WorkshopAcknowledgementOrder order)
+        public void ReserveAcknowledgement(CommandSequence sequence, WorkshopSimulationPhase phase, byte[] response)
         {
             RunTick.RequireHealthyPublication();
             if (_harness.TerminalReservation is { } reserve)
-                order.Reserve(sequence, response, _harness.Trace?.CanFlush(phase) == true, reserve);
-            _harness.TerminalAuthority?.Invoke(order.WritesAuthority);
+            {
+                var identity = new byte[sizeof(ulong)];
+                BinaryPrimitives.WriteUInt64LittleEndian(identity, sequence.Value);
+                reserve(response, identity, _harness.Trace?.CanFlush(phase) == true);
+            }
             _harness.TerminalProduced?.Invoke(sequence, response);
         }
     }
@@ -214,7 +215,6 @@ internal sealed class WorkshopIntegrationHarness : IAsyncDisposable
     public WorkshopSchedule Schedule => _host.Schedule ?? throw new InvalidOperationException("No schedule installed.");
     internal IWorkshopScheduleInstallation Installation => _host.Coordinator;
     internal WorkshopResponse? InstalledEndpoint => _host.InstalledEndpoint;
-    public bool ReadsIdle { get; set; } = true;
     public bool FailNextStep { set => _host.FailNextStep = value; }
     public EventRingMemory? Shared => Publication.Memory;
     public List<SimulationEventRecord> Records { get; } = [];
@@ -243,8 +243,8 @@ internal sealed class WorkshopIntegrationHarness : IAsyncDisposable
     internal CommittedReadAdmission DeliverAnimationRead(byte[] read) =>
         Animation.CommittedRead(read, new(Time.Nanoseconds));
 
-    // The Simulation writes only committed (Applied) reads into the Animation worker's latest-read slot (ENGINE-ONE-WAY-INSTALL D5):
-    // a failed advance carries no new physical state. This in-order consumer takes every committed read as it is written, and the
+    // The Simulation writes only committed (Applied) ticks into the ring that the Animation worker reads (ENGINE-ONE-TICK):
+    // a failed advance carries no new physical state. This in-order consumer takes every committed tick as it is written, and the
     // real Animation worker adopts each one.
     private void ForwardAnimationRead(WorkshopPhysicalPublication publication)
     {
@@ -513,10 +513,12 @@ internal sealed class WorkshopIntegrationHarness : IAsyncDisposable
         }
         return result;
     }
+    /// <summary>The installation of the finished Run carries its last tick; nothing is published besides.</summary>
     public async Task<WorkshopResponse> CompleteRun()
     {
-        await _publisher.CompleteRun(_host.CommitCandidate, AcceptPublication);
-        return _host.InstalledEndpoint!.Value;
+        await Simulation.CompleteRun();
+        _host.CommitCandidate();
+        return Latest = _host.InstalledEndpoint!.Value;
     }
 
     /// <summary>A tick is committed at the clock's present time, which the test moves itself: the worker is as late as the test makes it.

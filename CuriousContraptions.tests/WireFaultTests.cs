@@ -216,16 +216,6 @@ public sealed class WireFaultTests
         Assert.Equal(WireFaultReason.MissingField, Assert.Throws<WireFaultException>(() => WorkshopWireFlatBuffers.DecodeCommand(builder.SizedByteArray())).Reason);
     }
 
-    [Fact]
-    public void ReadIdentityIsTheSessionAndPublication()
-    {
-        var response = PhysicalRead();
-        var identity = WorkshopWireFlatBuffers.ReadIdentity(response);
-        Assert.Equal(24, identity.Length);
-        Assert.Equal(Session, RuntimeSessionCodec.Read(identity.AsSpan(0, 16)));
-        Assert.Equal(response.Publication.Value, BinaryPrimitives.ReadUInt64LittleEndian(identity.AsSpan(16)));
-    }
-
     /// <summary>The 72-byte header the deleted fixed-binary codec admitted for a Run command. Nothing decodes it any more.</summary>
     private static byte[] FormerBinaryRunCommand()
     {
@@ -260,24 +250,6 @@ public sealed class WireFaultTests
         Session.WriteTo(formerResponse.AsSpan(40, 16));
         Assert.IsType<WireFaultException>(Record.Exception(() => WorkshopWireFlatBuffers.DecodeResponse(formerResponse)));
         Assert.IsType<WorkshopSaveRejectedException>(Record.Exception(() => WorkshopSaveCodec.Decode(RuntimeTestServices.Core.Codecs.Commands, RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, SaveFixture.Elements,formerResponse)));
-    }
-
-    [Fact]
-    public void PoseSlotHoldsEveryCommittedBodyRecord()
-    {
-        var read = PhysicalRead(3).Read;
-        var slot = WorkshopPoseRing.ComposeSlot(read.Capture!.Value.Time.Value, read.Bodies);
-        Assert.Equal(WorkshopPoseRing.SlotBytes(read.Bodies.Count), slot.Length);
-        var ring = new byte[WorkshopPoseRing.TotalBytes(read.Bodies.Count)];
-        slot.CopyTo(ring.AsSpan(WorkshopPoseRing.SlotOffset(1, read.Bodies.Count)));
-        var bodies = new PoseRingBody[1];
-        Assert.True(WorkshopPoseRing.TryReadSlot(ring, 1, out var sequence, out var timestamp, bodies, out var count));
-        Assert.Equal(0UL, sequence);
-        Assert.Equal(read.Capture!.Value.Time.Value, timestamp);
-        Assert.Equal(1, count);
-        Assert.Equal(read.Bodies[0].Body.Id, bodies[0].Id);
-        Assert.Equal((2 + .25f) / 16f, bodies[0].Px);
-        Assert.Equal(1.5f, bodies[0].Vx);
     }
 
     private static readonly string[] AdmittedCatches = ["OverflowException", "WireFaultException", "WorkshopEditRejectedException"];

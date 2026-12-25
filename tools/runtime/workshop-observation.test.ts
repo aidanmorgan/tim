@@ -1,4 +1,4 @@
-import * as poseRing from '../../CuriousContraptions.web/wwwroot/pose-ring.js';
+import * as tickRing from '../../CuriousContraptions.web/wwwroot/tick-ring.js';
 import { Builder } from 'flatbuffers';
 import { ClockStamp, CommandKind, CommandOutcome, NativeClockProfile, PhysicalCommitRevisionRecord, SimulationPhase, WireRootIdentifier, WorkshopCaptureMode,
     WorkshopRejection, WorkshopResponse, WorkshopRuntimeRole } from '../e2e/.wire/curious-contraptions/wire.js';
@@ -15,10 +15,9 @@ import { MessagePort, MessageChannel } from 'node:worker_threads';
 import { pathToFileURL } from 'node:url';
 const clockRing = await import(pathToFileURL('CuriousContraptions.web/wwwroot/clock-ring.js').href) as typeof import('../../CuriousContraptions.web/wwwroot/clock-ring.js');
 import { EventRingMemory } from '../../CuriousContraptions.web/wwwroot/event-ring-cursor.js';
-import * as committedReadSlot from '../../CuriousContraptions.web/wwwroot/committed-read-slot.js';
 
 interface Posted {
-    awaitingBootstrap?: boolean; ready?: boolean; read?: Uint8Array; readIdentity?: Uint8Array; acknowledgement?: Uint8Array; sequence?: Uint8Array;
+    awaitingBootstrap?: boolean; ready?: boolean; tickRing?: SharedArrayBuffer; failedAttempt?: Uint8Array; acknowledgement?: Uint8Array; sequence?: Uint8Array;
     failure?: boolean; rejected?: boolean; detail?: string; clockReply?: Uint8Array; scheduleControl?: Uint8Array; matchingClocks?: boolean;
 }
 
@@ -132,7 +131,7 @@ async function loadWorker(host: Partial<ManagedHost>, additionalGlobals: Record<
         close: () => { closed++; }
     };
     const context = vm.createContext({ self, Uint8Array, Float64Array, ArrayBuffer, DataView,
-        MessagePort, MessageChannel: HarnessMessageChannel, console, setTimeout, clearTimeout, Promise, Error, URL, SharedArrayBuffer, Atomics: master.atomics, performance,
+        MessagePort, MessageChannel: HarnessMessageChannel, console, setTimeout, clearTimeout, queueMicrotask, Promise, Error, URL, SharedArrayBuffer, Atomics: master.atomics, performance,
         // The derivation check interval, unreferenced so the harness process can exit.
         setInterval: (callback: () => void) => { const id = ++nextInterval; intervals.set(id, callback); return id; }, clearInterval: (id: number) => intervals.delete(id),
         Worker: master.Worker, ...additionalGlobals });
@@ -147,22 +146,25 @@ async function loadWorker(host: Partial<ManagedHost>, additionalGlobals: Record<
         this.setExport('nativeClockEvidence', () => [NativeClockProfile.IsolatedWitnessedPerformanceNow, 1, 1, 1, .005, 1, 1]);
     }, { context });
     const eventRing = new vm.SyntheticModule(['EventRingMemory'], function () { this.setExport('EventRingMemory', EventRingMemory); }, { context });
-    const readSlot = new vm.SyntheticModule(Object.keys(committedReadSlot), function () {
-        for (const [key, value] of Object.entries(committedReadSlot)) this.setExport(key, value); }, { context });
     const module = new vm.SourceTextModule(source, { context, initializeImportMeta: meta => { meta.url = workerUrl; } });
     await module.link(name => {
-        if (name === '../pose-ring.js') return new vm.SyntheticModule(Object.keys(poseRing), function () { for (const [key, value] of Object.entries(poseRing)) this.setExport(key, value); }, { context });
+        if (name === '../tick-ring.js') return new vm.SyntheticModule(Object.keys(tickRing), function () { for (const [key, value] of Object.entries(tickRing)) this.setExport(key, value); }, { context });
         if (name === './_framework/dotnet.js') return dotnet;
         if (name === '../native-clock.js') return clock;
         if (name === '../clock-ring.js') return ring;
         if (name === '../event-ring-cursor.js') return eventRing;
-        if (name === '../committed-read-slot.js') return readSlot;
         throw Error('Unexpected worker import');
     });
     await module.evaluate();
     const ingress = ({ data, ports = [] }: { data: unknown; ports?: readonly MessagePort[] }) =>
         self.onmessage(workerEvent(data, ports));
-    return { self: { ...self, onmessage: ingress }, messages, master, ready, get closed() { return closed; }, tick: () => { for (const callback of intervals.values()) callback(); }, get imports() { assert.ok(imports); return imports; } };
+    /** The worker's ring of ticks, as the page finds it. */
+    const ticks = () => {
+        const reader = new tickRing.TickRingReader();
+        reader.attach(messages.flatMap(message => message.tickRing ?? []).at(-1)!);
+        return reader;
+    };
+    return { ticks, self: { ...self, onmessage: ingress }, messages, master, ready, get closed() { return closed; }, tick: () => { for (const callback of intervals.values()) callback(); }, get imports() { assert.ok(imports); return imports; } };
 }
 
 // Story 9A.3: the worker refuses every envelope no handler owns through the managed typed rejection, which names its keys
@@ -171,17 +173,13 @@ const envelopeRejections = (record: (string[] | string)[]) => ({
     RejectUnknownEnvelope: (keys: string[]) => { record.push(Array.from(keys)); return 'Unsupported worker envelope: ' + (keys.length ? Array.from(keys).join(', ') : '(no keys)'); },
     RejectSaturatedCommand: () => { record.push('saturated'); return 'The Workshop command transport already holds its two outstanding commands.'; }
 });
-const receiptIdentity = (bytes: Uint8Array) => {
-    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-    return { sessionHigh: view.getBigUint64(0, true), sessionLow: view.getBigUint64(8, true), publication: view.getBigUint64(16, true) };
-};
 
-for (const captureMode of [WorkshopCaptureMode.Production, WorkshopCaptureMode.Diagnostic]) test(`capture mode ${captureMode}: preparation, receipts, queued terminal, output failure, retired envelopes and disposal`,
+for (const captureMode of [WorkshopCaptureMode.Production, WorkshopCaptureMode.Diagnostic]) test(`capture mode ${captureMode}: preparation, trace output, output failure, retired envelopes and disposal`,
     async () => {
     let flushes = 0, preparations = 0, throwOutput = false;
     let initialized = false, bootstrapped = false;
     let release!: (sequence: string) => void, releasePreparation!: () => void;
-    const receipts: ReturnType<typeof receiptIdentity>[] = [], rejectedEnvelopes: (string[] | string)[] = [], logged: string[] = [];
+    const rejectedEnvelopes: (string[] | string)[] = [], logged: string[] = [];
     const derivation = derivationHost();
     const host = {
         ...derivation,
@@ -193,9 +191,7 @@ for (const captureMode of [WorkshopCaptureMode.Production, WorkshopCaptureMode.D
         PrepareGpu: () => { preparations++; return new Promise<void>(resolve => { releasePreparation = resolve; }); },
         Dispatch: () => new Promise<string>(resolve => { release = resolve; }),
         FlushObservation: () => { flushes++; if (throwOutput) throw Error('Output unavailable'); },
-        ReportObservationFailure: (detail: string) => logged.push(detail),
-        // The managed reliable-read ledger: every receipt reaches it, unparsed (it accepts all here; refusals are below).
-        AcknowledgeRead: (receipt: Uint8Array) => { receipts.push(receiptIdentity(receipt)); }
+        ReportObservationFailure: (detail: string) => logged.push(detail)
     };
     const recordingConsole = { ...console, error: (...items: unknown[]) => { logged.push(items.map(String).join(' ')); } };
     let nativeReading = 1;
@@ -203,9 +199,7 @@ for (const captureMode of [WorkshopCaptureMode.Production, WorkshopCaptureMode.D
     const deadlines: number[] = [];
     boundary.master.waited = timeout => { deadlines.push(nativeReading + timeout); };
     const { self, messages, imports } = boundary;
-    const sessionClock = clockRing.createClockRing();
-    const preparing = self.onmessage({ data: { bootstrap: new Uint8Array(16), captureMode, clockRing: sessionClock,
-        poseRing: new SharedArrayBuffer(3 * (16 + 16 * 64)) } });
+    const preparing = self.onmessage({ data: { bootstrap: new Uint8Array(16), captureMode, clockRing: clockRing.createClockRing() } });
     await boundary.ready;
     assert.equal(derivation.record.qualified, 16, 'every startup exchange qualified the derivation before ready');
     deadlines.length = 0;
@@ -220,8 +214,6 @@ for (const captureMode of [WorkshopCaptureMode.Production, WorkshopCaptureMode.D
     assert.equal(deadlines.length, 2);
     for (const deadline of deadlines)
         assert.ok(deadline <= checkStarted + ExchangeTimeoutMilliseconds + 5 * ClockStepMilliseconds, `blocks until ${deadline - checkStarted} ms`);
-    assert.ok(clockRing.heartbeat(clockRing.attachClockRing(sessionClock)) >= derivation.record.checks,
-        'every check turn also beats the Simulation heartbeat the Browser watches');
     assert.equal(preparations, 1);
     // The Simulation worker no longer answers clock probes itself (Story 9.4b): the deleted raw probe envelope is
     // now an unknown envelope, refused by name without dispatch.
@@ -229,113 +221,86 @@ for (const captureMode of [WorkshopCaptureMode.Production, WorkshopCaptureMode.D
     assert.equal(messages.at(-1)!.rejected, true, 'a raw clock probe envelope has no handler in the Simulation worker');
     assert.equal(messages.at(-1)!.detail, 'Unsupported worker envelope: clockProbe');
     assert.equal(messages.filter(item => item.clockReply).length, 0, 'the Simulation worker never posts a clock reply');
-    assert.equal(messages.filter(item => item.read || item.acknowledgement).length, 0, 'preparation cannot publish a world');
+    assert.equal(messages.filter(item => item.acknowledgement).length, 0, 'preparation cannot publish a world');
+    assert.equal(boundary.ticks().newest, 0);
     releasePreparation();
     await preparing;
-    // A published read as C# hands it to the worker (Story 9A.2): its bytes, its 24-byte receipt identity (session, then
-    // publication) and its composed pose slot. The worker never parses the bytes.
-    function publication(identity: bigint) {
-        const bytes = new Uint8Array(64); new DataView(bytes.buffer).setBigUint64(0, identity, true);
-        const receipt = new Uint8Array(24); receipt.fill(7, 0, 16);
-        new DataView(receipt.buffer).setBigUint64(16, identity, true);
-        return { bytes, identity: receipt };
+    const afterTheTick = () => Promise.resolve();
+    imports.reserveTicks(64, 4); // as the installation of a machine does before its first tick
+    const postedBefore = messages.length;
+    for (let tick = 0; tick < 8; tick++) {
+        imports.publish(new Uint8Array(64), 1, 4); imports.observationReady(false);
+        await afterTheTick();
     }
-    const receipt = (read: { identity: Uint8Array }) => read.identity.slice();
-    const publish = (read: { bytes: Uint8Array; identity: Uint8Array }, pending: boolean) => imports.publish(read.bytes, read.identity, new Uint8Array(16), pending, true);
-    const posted = () => messages.filter(item => item.read).at(-1)!;
-    const first = publication(1n), final = publication(2n);
-    for (let index = 0; index < 8; index++) {
-        const running = publication(BigInt(index + 10));
-        publish(running, false);
-        await self.onmessage({ data: { readAcknowledged: receipt(running) } });
-    }
-    assert.equal(flushes, 0, 'ordinary Running reads never call the observation export');
-    assert.deepEqual(receipts, Array.from({ length: 8 }, (_, index) => receiptIdentity(publication(BigInt(index + 10)).identity)),
-        'every receipt reaches the managed ledger unparsed, in order');
-    publish(first, false);
-    assert.equal(Object.hasOwn(posted(), 'dispatchReadbackMs'), false);
-    publish(final, true);
-    assert.equal(flushes, 0);
-    await self.onmessage({ data: { readAcknowledged: receipt(first) } });
-    assert.equal(flushes, 0, 'queued terminal is pending before observation flush');
+    assert.equal(messages.length, postedBefore, 'a committed tick posts nothing');
+    assert.equal(boundary.ticks().newest, 8);
+    assert.equal(flushes, 0, 'ordinary ticks never call the observation export');
+    imports.observationReady(true);
+    assert.equal(flushes, 0, 'the tick itself does not wait for the trace');
+    await afterTheTick();
+    assert.equal(flushes, 1);
     const command = self.onmessage({ data: { bytes: new Uint8Array(72) } });
-    await Promise.resolve();
-    await self.onmessage({ data: { readAcknowledged: receipt(final) } });
-    assert.equal(flushes, 0, 'active command suppresses observation flush');
+    imports.observationReady(true);
+    await afterTheTick();
+    assert.equal(flushes, 1, 'active command suppresses observation flush');
     release('');
     await command;
-    assert.equal(flushes, 1);
-    throwOutput = true;
-    const last = publication(3n);
-    publish(last, true);
-    const failuresBefore = messages.filter(item => item.failure).length;
-    await self.onmessage({ data: { readAcknowledged: receipt(last) } });
     assert.equal(flushes, 2);
+    throwOutput = true;
+    const failuresBefore = messages.filter(item => item.failure).length;
+    imports.observationReady(true);
+    await afterTheTick();
+    assert.equal(flushes, 3);
     assert.equal(messages.filter(item => item.failure).length, failuresBefore, 'observation failure is contained');
     assert.deepEqual(logged, ['Error: Output unavailable'], 'and logged, never swallowed');
     throwOutput = false;
-    const beforeReset = publication(4n), afterReset = publication(5n);
-    publish(beforeReset, false);
     const reset = self.onmessage({ data: { bytes: new Uint8Array(72) } });
-    await Promise.resolve();
     const sequence = new Uint8Array([1, 0, 0, 0, 0, 0, 0, 0]);
-    imports.reserveAcknowledgement(new Uint8Array(64), sequence, true, false);
+    imports.reserveAcknowledgement(new Uint8Array(64), sequence, true);
     assert.equal(messages.filter(message => message.acknowledgement).length, 0, 'a formed reply cannot appear before dispatch releases');
-    assert.equal(flushes, 2);
+    assert.equal(flushes, 3);
     release('1');
     await reset;
     assert.equal(messages.at(-1)!.sequence!.length, 8, 'an acknowledgement carries the 8-byte sequence C# handed over');
-    assert.equal(flushes, 2, 'Reset cannot flush while its earlier read remains in flight');
-    publish(afterReset, true);
-    assert.deepEqual(receiptIdentity(posted().readIdentity!), receiptIdentity(beforeReset.identity), 'Reset keeps the in-flight publication');
-    await self.onmessage({ data: { readAcknowledged: receipt(beforeReset) } });
-    assert.deepEqual(receipts.at(-1), receiptIdentity(beforeReset.identity), 'the delayed pre-Reset receipt reaches managed accounting');
-    assert.deepEqual(receiptIdentity(posted().readIdentity!), receiptIdentity(afterReset.identity), 'the post-Reset publication drains afterwards');
-    await self.onmessage({ data: { readAcknowledged: receipt(afterReset) } });
-    assert.equal(flushes, 3, 'Reset observation flushes once both reads retire');
+    assert.equal(flushes, 4, 'the trace of a run that a command ended follows its answer');
     const nextRun = self.onmessage({ data: { bytes: new Uint8Array(72) } });
-    await Promise.resolve();
     release('');
     await nextRun;
     assert.equal(messages.filter(item => item.failure).length, failuresBefore, 'the recovered transport accepts the next Run');
 
-    // Story 9A.3 negative control: the deleted raw stall flag and raw memory channel are unknown envelopes, refused by name
-    // through the typed rejection; nothing reaches the ledger, the dispatcher or a stall setter.
-    const receiptsBefore = receipts.length;
+    // Story 9A.3 negative control: the deleted raw stall flag, the raw memory channel and the receipt of a read are unknown envelopes,
+    // refused by name through the typed rejection; nothing reaches the dispatcher or a stall setter.
     for (const [data, detail] of [[{ reliableStalled: true }, 'reliableStalled'], [{ reliableStalled: false }, 'reliableStalled'],
-        [{ memoryRequest: new Uint8Array(64) }, 'memoryRequest'], [{ memoryResult: new Uint8Array(128) }, 'memoryResult']]) {
+        [{ memoryRequest: new Uint8Array(64) }, 'memoryRequest'], [{ memoryResult: new Uint8Array(128) }, 'memoryResult'],
+        [{ readAcknowledged: new Uint8Array(24) }, 'readAcknowledged']]) {
         await self.onmessage({ data });
         assert.equal(messages.at(-1)!.rejected, true);
         assert.equal(messages.at(-1)!.detail, 'Unsupported worker envelope: ' + detail);
     }
-    assert.equal(receipts.length, receiptsBefore);
-    assert.equal('SetReliableStall' in host, false, 'no stall setter exists to forward to');
-    // Story 9A.23 D9: no read is reliable or retained (every one-shot occurrence is an event ring record), so the occurrence-read
-    // reservation is gone and the reads behind the one in flight coalesce to the latest; an installation still waits behind it.
-    assert.equal('reserveOccurrenceRead' in imports, false, 'the occurrence-read reservation is deleted');
-    assert.equal('releaseOccurrenceRead' in imports, false, 'the occurrence-read release is deleted');
-    const held = publication(100n), latest = publication(105n);
-    publish(held, false);
-    for (const skipped of [101n, 102n, 103n, 104n]) publish(publication(skipped), false);
-    publish(latest, false);
-    const controlsBefore = messages.filter(item => item.scheduleControl).length;
-    imports.scheduleControl(new Uint8Array([7]), WorkshopRuntimeRole.Browser);
-    assert.equal(messages.filter(item => item.scheduleControl).length, controlsBefore);
-    assert.equal(posted().readIdentity!.length, 24, 'the worker posts the C# receipt identity with its read');
-    await self.onmessage({ data: { readAcknowledged: posted().readIdentity } });
-    assert.equal(new DataView(posted().read!.buffer).getBigUint64(0, true), 105n, 'the reads behind the one in flight coalesce to the latest');
-    assert.equal(messages.filter(item => item.scheduleControl).length, controlsBefore,
-        'installation cannot overtake the final endpoint');
-    await self.onmessage({ data: { readAcknowledged: receipt(latest) } });
-    assert.equal(messages.filter(item => item.scheduleControl).length, controlsBefore + 1);
     imports.dispose();
-    const receiptsAtDisposal = receipts.length;
-    await self.onmessage({ data: { readAcknowledged: receipt(publication(300n)) } });
-    assert.equal(receipts.length, receiptsAtDisposal, 'a disposed worker forwards no receipt');
-    assert.equal(rejectedEnvelopes.filter(item => item !== 'saturated').length, 5, 'one typed rejection per unknown envelope');
-    console.log(JSON.stringify({ captureMode, passed: true, controls: ['preparationClockOverlap', 'noEarlyWorld', 'pending', 'receiptsToLedger',
-        'queuedTerminal', 'activeCommand', 'matchingReceipt', 'outputFailureLogged', 'ordinaryReadNoExport', 'acknowledgementOnlyReset',
-        'retiredEnvelopesRejected', 'dispose'] }));
+    assert.equal(rejectedEnvelopes.filter(item => item !== 'saturated').length, 6, 'one typed rejection per unknown envelope');
+    console.log(JSON.stringify({ captureMode, passed: true, controls: ['preparationClockOverlap', 'noEarlyWorld', 'ticksPostNothing',
+        'activeCommand', 'outputFailureLogged', 'ordinaryTickNoExport', 'acknowledgementOnlyReset', 'retiredEnvelopesRejected', 'dispose'] }));
+});
+
+// Defect: a bench that stands makes no ticks, so after ten seconds the page would call a healthy Simulation silent.
+test('a Simulation with nothing to do gives a sign of work at least every second, until it is disposed', async () => {
+    const intervals = new Map<number, { callback(): void; delay: number }>();
+    const boundary = await loadWorker({ ...derivationHost(), InitializeHost: () => {}, CaptureMode: () => WorkshopCaptureMode.Production,
+        Bootstrap: () => new Uint8Array(16), AnimationPeer: () => new Uint8Array(64), PrepareGpu: async () => {} },
+        { setInterval: (callback: () => void, delay: number) => { intervals.set(intervals.size, { callback, delay }); return intervals.size - 1; },
+            clearInterval: (id: number) => intervals.delete(id) });
+    await boundary.self.onmessage({ data: { bootstrap: new Uint8Array(16), captureMode: WorkshopCaptureMode.Production, clockRing: clockRing.createClockRing() } });
+    const signs = boundary.ticks();
+    const working = [...intervals.values()].filter(interval => {
+        const before = signs.beats;
+        interval.callback();
+        return signs.beats > before;
+    });
+    assert.equal(working.length, 1);
+    assert.ok(working[0].delay <= 1000);
+    boundary.imports.dispose();
+    assert.equal(intervals.size, 0);
 });
 
 test('host provider refusal closes owned startup channels without registering handlers or readiness', async () => {
@@ -365,7 +330,7 @@ test('capture metadata mismatch refuses before session bootstrap', async () => {
     };
     const boundary = await loadWorker(host);
     await boundary.self.onmessage({ data: { bootstrap: new Uint8Array(16), captureMode: WorkshopCaptureMode.Diagnostic,
-        clockRing: clockRing.createClockRing(), poseRing: new SharedArrayBuffer(3 * (16 + 16 * 64)) } });
+        clockRing: clockRing.createClockRing() } });
     assert.equal(captures, 1);
     assert.equal(bootstrapped, 0);
     assert.equal(boundary.messages.filter(message => message.ready).length, 0);
@@ -383,19 +348,16 @@ test('a slow clock master costs counted missed checks, never a failure, and the 
     const { self, messages, master } = boundary;
     // The master answers every startup exchange, then no running one.
     master.answering = () => derivation.record.qualified < 16;
-    const sessionClock = clockRing.createClockRing(), beats = () => clockRing.heartbeat(clockRing.attachClockRing(sessionClock));
-    self.onmessage({ data: { bootstrap: new Uint8Array(16), captureMode: WorkshopCaptureMode.Production, clockRing: sessionClock, poseRing: new SharedArrayBuffer(3 * (16 + 16 * 64)) } });
+    self.onmessage({ data: { bootstrap: new Uint8Array(16), captureMode: WorkshopCaptureMode.Production, clockRing: clockRing.createClockRing() } });
     await boundary.ready;
+    const beats = () => boundary.ticks().beats;
     boundary.tick(); boundary.tick(); assert.equal(derivation.record.missed, 2);
     assert.ok(derivation.record.missed > 0);
     assert.equal(derivation.record.checks, 0, 'no check completed without its master');
     assert.equal(messages.filter(message => message.failure).length, 0, 'a missed check is never a session failure');
-    const beatsWhileSlow = beats();
-    assert.ok(beatsWhileSlow >= derivation.record.missed, 'every missed check turn still beats the heartbeat');
     master.answering = () => true;
     master.serve();
     boundary.tick(); assert.ok(derivation.record.checks > 0);
-    assert.ok(beats() > beatsWhileSlow, 'the worker loop kept running its check turns');
     const beforeTicks = beats();
     boundary.imports.beat(); boundary.imports.beat();
     assert.equal(beats() - beforeTicks, 2, 'each beat of the run loop reaches the page, also while no check turn runs');
@@ -416,7 +378,7 @@ test(`a check whose ${name} answer is the slower one rests on the other`, async 
             widths.push(Number(view.getBigInt64(16, true) - view.getBigInt64(0, true)) / 1e6); return new Uint8Array();
         } }, {}, { nativeNow: () => (reading += ClockStepMilliseconds) });
     void boundary.self.onmessage({ data: { bootstrap: new Uint8Array(16), captureMode: WorkshopCaptureMode.Production,
-        clockRing: clockRing.createClockRing(), poseRing: new SharedArrayBuffer(3 * (16 + 16 * 64)) } });
+        clockRing: clockRing.createClockRing() } });
     await boundary.ready;
     let asked = 0;
     boundary.master.waited = () => { if (asked++ === slow) reading += 0.5; };
@@ -436,7 +398,7 @@ test('a start that waits long for its clocks says so once and then completes', a
         Bootstrap: () => new Uint8Array(16), AnimationPeer: () => new Uint8Array(64), PrepareGpu: () => new Promise<void>(() => {}) });
     const told = () => boundary.messages.filter(message => message.matchingClocks).length;
     void boundary.self.onmessage({ data: { bootstrap: new Uint8Array(16), captureMode: WorkshopCaptureMode.Production,
-        clockRing: clockRing.createClockRing(), poseRing: new SharedArrayBuffer(3 * (16 + 16 * 64)) } });
+        clockRing: clockRing.createClockRing() } });
     assert.equal(told(), 0);
     while (told() === 0) await new Promise(resolve => setImmediate(resolve));
     for (let turn = 0; turn < 100; turn++) await new Promise(resolve => setImmediate(resolve));
@@ -457,7 +419,7 @@ test(`a clock context that fails ${name} ends the start with its reason`, async 
         Bootstrap: () => new Uint8Array(16), AnimationPeer: () => new Uint8Array(64) });
     boundary.master.answering = () => answering;
     const starting = boundary.self.onmessage({ data: { bootstrap: new Uint8Array(16), captureMode: WorkshopCaptureMode.Production,
-        clockRing: clockRing.createClockRing(), poseRing: new SharedArrayBuffer(3 * (16 + 16 * 64)) } });
+        clockRing: clockRing.createClockRing() } });
     while (slowAnswers + derivation.record.startupMissed < 1000) await new Promise(resolve => setImmediate(resolve));
     const failures = () => boundary.messages.filter(message => message.failure).map(message => message.detail);
     assert.deepEqual(failures(), [], 'slowness alone is not a failure');
@@ -467,108 +429,17 @@ test(`a clock context that fails ${name} ends the start with its reason`, async 
     assert.equal(boundary.closed, 1);
 });
 
-// Story 9A.3: a receipt the managed ledger refuses (a mismatched, duplicate or unpublished one) is a typed rejection reported
-// through the failure envelope, never a silent return; the session is retired, so no later read or receipt is handled.
-test('a receipt the managed ledger refuses is a failure and retires the session', async () => {
-    const forwarded: ReturnType<typeof receiptIdentity>[] = [];
-    const host = {
-        InitializeHost: () => {}, ...envelopeRejections([]),
-        AcknowledgeRead: (receipt: Uint8Array) => {
-            forwarded.push(receiptIdentity(receipt));
-            throw new Error('ReadReceiptRejectedException: Publication 1 was never published in the managed ledger.');
-        }
-    };
-    const { self, messages, imports } = await loadWorker(host);
-    const identity = new Uint8Array(24); identity.fill(7, 0, 16); identity[16] = 1;
-    const poseOwner = new Uint8Array(16); new DataView(poseOwner.buffer).setBigUint64(0, 1n, true); new DataView(poseOwner.buffer).setBigUint64(8, 1n, true);
-    imports.preparePose(poseOwner, 0, 16); imports.commitPose(poseOwner);
-    imports.publish(new Uint8Array(8), identity, new Uint8Array(16), false, true);
-    assert.equal(messages.filter(item => item.read).length, 1);
-    await self.onmessage({ data: { readAcknowledged: identity.slice() } });
-    const failure = messages.find(item => item.failure);
-    assert.match(failure?.detail ?? '', /ReadReceiptRejectedException: Publication 1 was never published/);
-    await self.onmessage({ data: { readAcknowledged: identity.slice() } });
-    assert.equal(forwarded.length, 1, 'the retired session forwards no later receipt');
-    console.log(JSON.stringify({ refusedReceiptIsAFailure: true }));
-});
+enum TerminalRoute { DuplicatePort, TransferClockRegression, Good }
 
-enum FlightReceipt { Exact, Queued, ForeignSession, BlockedQueued, BlockedForeign }
-for (const kind of Object.values(FlightReceipt).filter(kind => typeof kind === 'number')) {
-    test('worker binds the receipt to its posted flight ' + FlightReceipt[kind], async () => {
-        const forwarded: ReturnType<typeof receiptIdentity>[] = [];
-        const dispatched: number[] = [], rejected: (string[] | string)[] = [];
-        let readyWriter!: (key: string) => void;
-        const { self, messages, imports } = await loadWorker({
-            InitializeHost: () => {}, ...envelopeRejections(rejected),
-            AcknowledgeRead: receipt => forwarded.push(receiptIdentity(receipt)),
-            Dispatch: bytes => {
-                dispatched.push(bytes[0]);
-                return bytes[0] === 3 ? new Promise<string>(resolve => { readyWriter = resolve; }) : Promise.resolve('');
-            }
-        });
-        const pose = new Uint8Array(16); pose[0] = 1; pose[8] = 1;
-        imports.preparePose(pose, 0, 16); imports.commitPose(pose);
-        const identity = new Uint8Array(24);
-        new DataView(identity.buffer).setBigUint64(0, 41n, true);
-        const sequence = 9_007_199_254_740_992n;
-        new DataView(identity.buffer).setBigUint64(16, sequence, true);
-        const queued = identity.slice();
-        new DataView(queued.buffer).setBigUint64(16, sequence + 1n, true);
-        const foreign = identity.slice(); foreign[8] = 1;
-        const blocked = kind === FlightReceipt.BlockedQueued || kind === FlightReceipt.BlockedForeign;
-        const writer = blocked ? self.onmessage({ data: { bytes: new Uint8Array([3]) } }) : undefined;
-        if (blocked) imports.reserveAcknowledgement(new Uint8Array([3]), new Uint8Array([3, 0, 0, 0, 0, 0, 0, 0]), false, true);
-        else imports.publish(new Uint8Array([1]), identity, new Uint8Array(16), false, true);
-        imports.publish(new Uint8Array([2]), queued, new Uint8Array(16), false, true);
-        imports.scheduleControl(new Uint8Array([3]), WorkshopRuntimeRole.Browser);
-        const fixtures = {
-            [FlightReceipt.Exact]: identity, [FlightReceipt.Queued]: queued, [FlightReceipt.ForeignSession]: foreign,
-            [FlightReceipt.BlockedQueued]: queued, [FlightReceipt.BlockedForeign]: foreign
-        } satisfies Record<FlightReceipt, Uint8Array>;
-        const reads = () => messages.flatMap(item => item.readIdentity ? [receiptIdentity(item.readIdentity)] : []);
-        const controls = () => messages.filter(item => item.scheduleControl).length;
-        await self.onmessage({ data: { readAcknowledged: fixtures[kind] } });
-        if (kind === FlightReceipt.Exact) {
-            assert.deepEqual(forwarded, [receiptIdentity(identity)]);
-            assert.deepEqual(reads(), [receiptIdentity(identity), receiptIdentity(queued)]);
-            assert.equal(controls(), 0);
-            await self.onmessage({ data: { readAcknowledged: queued } });
-            assert.deepEqual(forwarded, [receiptIdentity(identity), receiptIdentity(queued)]);
-            assert.equal(controls(), 1);
-            assert.equal(messages.filter(item => item.failure).length, 0);
-        } else {
-            assert.deepEqual(forwarded, []);
-            assert.deepEqual(reads(), blocked ? [] : [receiptIdentity(identity)]);
-            assert.equal(controls(), 0);
-            assert.match(messages.at(-1)?.detail ?? '', /does not own the posted flight/);
-            await self.onmessage({ data: { bytes: new Uint8Array([4]) } });
-            await self.onmessage({ data: { readAcknowledged: identity } });
-            await self.onmessage({ data: { retired: new Uint8Array(1) } });
-            readyWriter?.('3');
-            await writer;
-            assert.deepEqual(dispatched, blocked ? [3] : []);
-            assert.deepEqual(rejected, []);
-            assert.deepEqual(forwarded, []);
-            assert.deepEqual(reads(), blocked ? [] : [receiptIdentity(identity)]);
-            assert.equal(messages.filter(item => item.acknowledgement || item.scheduleControl).length, 0);
-            assert.equal(messages.filter(item => item.failure).length, 1);
-        }
-        imports.dispose();
-    });
-}
-
-enum TerminalReceipt { Read, DuplicatePort, TransferClockRegression, Good }
-
-for (const route of Object.values(TerminalReceipt).filter(route => typeof route === 'number')) {
-    test('one worker terminal action for ' + TerminalReceipt[route], async () => {
-        let readCalls = 0, commandCalls = 0, registered = 0;
+for (const route of Object.values(TerminalRoute).filter(route => typeof route === 'number')) {
+    test('one worker terminal action for ' + TerminalRoute[route], async () => {
+        let commandCalls = 0, registered = 0;
         let clockReversed = false;
         const worker = await loadWorker({
             InitializeHost: () => {},
             AnimationPeer: () => { registered++; return new Uint8Array([1]); },
             ...envelopeRejections([]),
-            Dispatch: async () => { commandCalls++; return ''; },
-            AcknowledgeRead: () => { readCalls++; }
+            Dispatch: async () => { commandCalls++; return ''; }
         }, {}, { nativeNow: () => {
             if (clockReversed) throw new Error('Native clock reversed.');
             return 1;
@@ -581,7 +452,7 @@ for (const route of Object.values(TerminalReceipt).filter(route => typeof route 
         assert.equal(port.onmessage, null, 'one-way: the Simulation never listens on the Animation port');
         const closing = once(attached.animationPort, 'close', { signal: AbortSignal.timeout(5000) });
         try {
-            if (route === TerminalReceipt.Good) {
+            if (route === TerminalRoute.Good) {
                 const delivered = nextScheduleControl(channel.port2);
                 worker.imports.scheduleControl(new Uint8Array([1]), WorkshopRuntimeRole.Animation);
                 const data = await delivered as { scheduleControl: Uint8Array };
@@ -590,18 +461,14 @@ for (const route of Object.values(TerminalReceipt).filter(route => typeof route 
                 assert.equal(worker.closed, 0);
                 return;
             }
-            if (route === TerminalReceipt.Read)
-                await worker.self.onmessage({ data: { readAcknowledged: new Uint8Array(24) } });
-            else {
-                const incoming = new MessageChannel();
-                const moved = structuredClone({ animationPort: incoming.port1 }, { transfer: [incoming.port1] });
-                try {
-                    const incomingClosed = once(moved.animationPort, 'close', { signal: AbortSignal.timeout(5000) });
-                    clockReversed = route === TerminalReceipt.TransferClockRegression;
-                    await worker.self.onmessage({ data: moved, ports: [moved.animationPort] });
-                    await incomingClosed;
-                } finally { moved.animationPort.close(); incoming.port2.close(); }
-            }
+            const incoming = new MessageChannel();
+            const moved = structuredClone({ animationPort: incoming.port1 }, { transfer: [incoming.port1] });
+            try {
+                const incomingClosed = once(moved.animationPort, 'close', { signal: AbortSignal.timeout(5000) });
+                clockReversed = route === TerminalRoute.TransferClockRegression;
+                await worker.self.onmessage({ data: moved, ports: [moved.animationPort] });
+                await incomingClosed;
+            } finally { moved.animationPort.close(); incoming.port2.close(); }
 
             await closing;
             const late = new MessageChannel();
@@ -613,11 +480,9 @@ for (const route of Object.values(TerminalReceipt).filter(route => typeof route 
             } finally { transferred.unexpected.close(); late.port2.close(); }
 
             await worker.self.onmessage({ data: { bytes: new Uint8Array([2]) } });
-            await worker.self.onmessage({ data: { readAcknowledged: new Uint8Array(24) } });
             assert.equal(registered, 1);
             assertLateWorkerOutputIsClosed(worker);
             assert.equal(commandCalls, 0);
-            assert.equal(readCalls, 0);
             assert.equal(worker.messages.filter(item => item.failure).length, 1);
             assert.equal(worker.closed, 1);
         } finally {
@@ -628,8 +493,7 @@ for (const route of Object.values(TerminalReceipt).filter(route => typeof route 
     });
 }
 
-// The next schedule control on the Animation side of the port; the committed read slot posted when the port is seated comes first
-// (ENGINE-ONE-WAY-INSTALL D5).
+// The next schedule control on the Animation side of the port; the ring of ticks posted when the port is seated comes first.
 function nextScheduleControl(port: MessagePort) {
     const timeout = AbortSignal.timeout(5000);
     return new Promise<unknown>((resolve, reject) => {
@@ -655,10 +519,10 @@ for (const form of [UnexpectedTransfer.UnknownKey, UnexpectedTransfer.MixedEnvel
     const attached = structuredClone({ animationPort: incumbent.port1 }, { transfer: [incumbent.port1] });
     const incoming = Array.from({ length: form === UnexpectedTransfer.UnknownKey ? 1 : 2 }, () => new MessageChannel());
     const transfers = incoming.map(channel => channel.port1);
-    const payload = form === UnexpectedTransfer.AllowedKeys ? { readAcknowledged: new Uint8Array(24) }
+    const payload = form === UnexpectedTransfer.AllowedKeys ? { bytes: new Uint8Array(24) }
         : form === UnexpectedTransfer.MixedEnvelope ? { animationPort: transfers[0], unexpected: transfers[1] }
         : { unexpected: transfers[0] };
-    const refusedKey = form === UnexpectedTransfer.AllowedKeys ? 'readAcknowledged' : 'unexpected';
+    const refusedKey = form === UnexpectedTransfer.AllowedKeys ? 'bytes' : 'unexpected';
     const event = structuredClone({ data: payload, ports: transfers }, { transfer: transfers });
     try {
         await worker.self.onmessage({ data: attached, ports: [attached.animationPort] });
@@ -689,7 +553,8 @@ function assertLateWorkerOutputIsClosed(worker: Awaited<ReturnType<typeof loadWo
     const posted = worker.messages.length;
     worker.imports.retire('late terminal notification');
     worker.imports.observation(new Uint8Array([1]));
-    worker.imports.publish(new Uint8Array([1]), new Uint8Array(24), new Uint8Array(16), false, true);
+    worker.imports.publish(new Uint8Array([1]), 1, 4);
+    worker.imports.failedAttempt(new Uint8Array([1]));
     worker.imports.scheduleControl(new Uint8Array([1]), WorkshopRuntimeRole.Browser);
     assert.equal(worker.messages.length, posted);
 }
@@ -714,7 +579,7 @@ test('the memory query travels the command transport and a third outstanding com
     assert.equal(messages.at(-1)!.detail, 'The Workshop command transport already holds its two outstanding commands.');
     assert.deepEqual(rejected, ['saturated']);
     const sequence = new Uint8Array(8); sequence[0] = 1;
-    imports.reserveAcknowledgement(new Uint8Array(16), sequence, false, false);
+    imports.reserveAcknowledgement(new Uint8Array(16), sequence, false);
     releases[0]('1');
     await first;
     assert.equal(new DataView(messages.at(-1)!.sequence!.buffer).getBigUint64(0, true), 1n, 'its acknowledgement carries its sequence');
@@ -723,100 +588,52 @@ test('the memory query travels the command transport and a third outstanding com
     console.log(JSON.stringify({ memoryQueryOnCommandTransport: true }));
 });
 
-test('authority reservation brackets coalesced reads and controls drain only earlier reads', async () => {
+// An answer has its place from the moment it is formed, although it is posted only when its command has ended; ticks go on meanwhile.
+test('messages keep their order, wait for no reader, and every tick names the last message handed over before it', async () => {
     const ready = new Map<number, (sequence: string) => void>();
-    const { self, messages, imports } = await loadWorker({
-        InitializeHost: () => {}, ...envelopeRejections([]),
-        AcknowledgeRead: () => {}, Dispatch: bytes => new Promise<string>(resolve => { ready.set(bytes[0], resolve); })
+    const { self, messages, imports, ticks } = await loadWorker({
+        ...derivationHost(), InitializeHost: () => {}, CaptureMode: () => WorkshopCaptureMode.Production,
+        Bootstrap: () => new Uint8Array(16), AnimationPeer: () => new Uint8Array(64), PrepareGpu: async () => {},
+        Dispatch: bytes => new Promise<string>(resolve => { ready.set(bytes[0], resolve); })
     });
-    const pose = new Uint8Array(16); pose[0] = 1; pose[8] = 1;
-    imports.preparePose(pose, 0, 16); imports.commitPose(pose);
-    const identity = (n: bigint) => {
-        const key = new Uint8Array(24);
-        new DataView(key.buffer).setBigUint64(16, n, true);
-        return key;
-    };
-    const publish = (n: bigint) => imports.publish(new Uint8Array([Number(n)]), identity(n), new Uint8Array(16), false, true);
-    const seen = () => messages.flatMap(message => message.readIdentity
-        ? ['read ' + new DataView(message.readIdentity.buffer).getBigUint64(16, true)]
-        : message.acknowledgement ? ['ack ' + message.acknowledgement[0]]
+    await self.onmessage({ data: { bootstrap: new Uint8Array(16), captureMode: WorkshopCaptureMode.Production, clockRing: clockRing.createClockRing() } });
+    const publish = (tick: number) => imports.publish(new Uint8Array([tick]), 1, 8);
+    const seen = () => messages.flatMap(message => message.acknowledgement ? ['answer ' + message.acknowledgement[0]]
+        : message.failedAttempt ? ['failed attempt ' + message.failedAttempt[0]]
         : message.scheduleControl ? ['control ' + message.scheduleControl[0]] : []);
-    const drain = (n: bigint) => self.onmessage({ data: { readAcknowledged: identity(n) } });
-    publish(1n); publish(2n); publish(3n);
-    const dispatch = self.onmessage({ data: { bytes: new Uint8Array([1]) } });
-    imports.reserveAcknowledgement(new Uint8Array([8]), new Uint8Array([1, 0, 0, 0, 0, 0, 0, 0]), false, true);
-    publish(4n); publish(5n);
-    imports.scheduleControl(new Uint8Array([9]), WorkshopRuntimeRole.Browser);
-    publish(6n); publish(7n);
+    publish(1);
+    const writer = self.onmessage({ data: { bytes: new Uint8Array([1]) } });
+    imports.reserveAcknowledgement(new Uint8Array([11]), new Uint8Array([1, 0, 0, 0, 0, 0, 0, 0]), false);
+    publish(2); publish(3);
+    imports.scheduleControl(new Uint8Array([12]), WorkshopRuntimeRole.Browser);
+    publish(4);
     const refusal = self.onmessage({ data: { bytes: new Uint8Array([2]) } });
-    imports.reserveAcknowledgement(new Uint8Array([10]), new Uint8Array([2, 0, 0, 0, 0, 0, 0, 0]), false, false);
+    imports.reserveAcknowledgement(new Uint8Array([13]), new Uint8Array([2, 0, 0, 0, 0, 0, 0, 0]), false);
     ready.get(2)!('2');
     await refusal;
-    assert.deepEqual(seen(), ['read 1']);
-    await drain(1n);
-    assert.deepEqual(seen(), ['read 1', 'read 3']);
-    await drain(3n);
-    assert.deepEqual(seen(), ['read 1', 'read 3'], 'later snapshots cannot cross an unready writer');
+    imports.failedAttempt(new Uint8Array([14]));
+    publish(5);
+    assert.deepEqual(seen(), [], 'nothing passes an answer that is not ready');
     ready.get(1)!('1');
-    await dispatch;
-    assert.deepEqual(seen(), ['read 1', 'read 3', 'ack 8', 'read 5']);
-    await drain(5n);
-    const beforeLateRead = ['read 1', 'read 3', 'ack 8', 'read 5', 'control 9', 'ack 10', 'read 7'];
-    assert.deepEqual(seen(), beforeLateRead);
-    publish(8n); publish(9n);
-    const busy = self.onmessage({ data: { bytes: new Uint8Array([3]) } });
-    imports.reserveAcknowledgement(new Uint8Array([11]), new Uint8Array([3, 0, 0, 0, 0, 0, 0, 0]), false, false);
-    ready.get(3)!('3');
-    await busy;
-    assert.deepEqual(seen(), [...beforeLateRead, 'ack 11'], 'a no-write reply can overtake a queued Read but neither barrier');
-    await drain(7n);
-    assert.deepEqual(seen(), [...beforeLateRead, 'ack 11', 'read 9']);
-    await drain(9n);
+    await writer;
+    assert.deepEqual(seen(), ['answer 11', 'control 12', 'answer 13', 'failed attempt 14']);
+    const ring = ticks();
+    assert.deepEqual([1, 2, 3, 4, 5].map(tick => [ring.read(tick)?.[0], ring.message(tick)]), [[1, 0], [2, 1], [3, 1], [4, 2], [5, 4]]);
+    assert.equal(ring.newest, 5, 'an attempt that failed is no tick');
     imports.dispose();
 });
 
-test('a failed tick keeps only its latest successful physical witness ahead of the successor control', async () => {
-    const { self, messages, imports } = await loadWorker({
-        InitializeHost: () => {}, ...envelopeRejections([]), AcknowledgeRead: () => {}
-    });
-    const pose = new Uint8Array(16); pose[0] = 1; pose[8] = 1;
-    imports.preparePose(pose, 0, 16); imports.commitPose(pose);
-    const identity = (n: number) => {
-        const key = new Uint8Array(24);
-        new DataView(key.buffer).setBigUint64(16, BigInt(n), true);
-        return key;
-    };
-    const publish = (n: number, committed: boolean) =>
-        imports.publish(new Uint8Array([n]), identity(n), new Uint8Array(16), false, committed);
-    const seen = () => messages.flatMap(message => message.readIdentity
-        ? ['read ' + new DataView(message.readIdentity.buffer).getBigUint64(16, true)]
-        : message.scheduleControl ? ['control ' + message.scheduleControl[0]] : []);
-    const drain = (n: number) => self.onmessage({ data: { readAcknowledged: identity(n) } });
-    publish(1, true); publish(2, true); publish(3, true); publish(4, false); publish(5, false);
-    imports.scheduleControl(new Uint8Array([6]), WorkshopRuntimeRole.Browser);
-    publish(7, true); publish(8, true);
-    assert.deepEqual(seen(), ['read 1']);
-    await drain(1);
-    assert.deepEqual(seen(), ['read 1', 'read 3']);
-    await drain(3);
-    assert.deepEqual(seen(), ['read 1', 'read 3', 'read 5']);
-    await drain(5);
-    assert.deepEqual(seen(), ['read 1', 'read 3', 'read 5', 'control 6', 'read 8']);
-    await drain(8);
-    imports.dispose();
-});
-
-test('command acknowledgements keep their producing schedule through read drainage', async () => {
+test('command acknowledgements keep their producing schedule', async () => {
     const releases = new Map<number, (sequence: string) => void>();
     const host = {
         InitializeHost: () => {},
-        ...envelopeRejections([]), AcknowledgeRead: () => {},
+        ...envelopeRejections([]),
         Dispatch: (bytes: Uint8Array) => new Promise<string>(resolve => { releases.set(bytes[0], resolve); })
     };
     const { self, messages, imports } = await loadWorker(host);
     const dispatch = (command: number) => self.onmessage({ data: { bytes: new Uint8Array([command]) } });
     const sequence = (command: number) => new Uint8Array([command, 0, 0, 0, 0, 0, 0, 0]);
-    const reserve = (command: number, owner: number) => imports.reserveAcknowledgement(new Uint8Array([owner]), sequence(command), false, false);
+    const reserve = (command: number, owner: number) => imports.reserveAcknowledgement(new Uint8Array([owner]), sequence(command), false);
     const delivery = () => messages.flatMap(message => message.acknowledgement
         ? [{ command: message.sequence![0], owner: message.acknowledgement[0] }]
         : message.scheduleControl ? [{ owner: message.scheduleControl[0] }] : []);
@@ -834,16 +651,11 @@ test('command acknowledgements keep their producing schedule through read draina
     const third = dispatch(3);
     assert.ok(releases.has(3), 'the exact original dispatch slot is reusable while the second remains unresolved');
 
-    const pose = new Uint8Array(16); pose[0] = 1; pose[8] = 1;
-    imports.preparePose(pose, 0, 16); imports.commitPose(pose);
-    const readIdentity = new Uint8Array(24); readIdentity[0] = 7; readIdentity[16] = 1;
-    imports.publish(new Uint8Array(8), readIdentity, new Uint8Array(16), false, true);
     imports.scheduleControl(new Uint8Array([30]), WorkshopRuntimeRole.Browser);
     reserve(3, 30);
+    assert.deepEqual(delivery(), [{ command: 1, owner: 10 }, { owner: 20 }, { owner: 30 }]);
     releases.get(3)!('3');
     await third;
-    assert.deepEqual(delivery(), [{ command: 1, owner: 10 }, { owner: 20 }]);
-    await self.onmessage({ data: { readAcknowledged: readIdentity } });
     assert.deepEqual(delivery(), [{ command: 1, owner: 10 }, { owner: 20 }, { owner: 30 }, { command: 3, owner: 30 }]);
     releases.get(2)!('');
     await second;
@@ -885,7 +697,7 @@ test(`ordered terminal reservations and disposal retirement (${ReservationOrder[
         WorkshopResponse.addCapture(builder, ClockStamp.createClockStamp(builder, 0n, 0n, 2)); // SimulationMonotonic.
         WorkshopResponse.addPhysicalCommit(builder, PhysicalCommitRevisionRecord.createPhysicalCommitRevisionRecord(builder, 0n));
         builder.finish(WorkshopResponse.endWorkshopResponse(builder), rootIdentifier(WireRootIdentifier.WorkshopResponse), true);
-        imports.reserveAcknowledgement(builder.asUint8Array(), identity, false, false);
+        imports.reserveAcknowledgement(builder.asUint8Array(), identity, false);
     }
     const a = 9_007_199_254_740_993n, b = a + 1n;
     const first = dispatch(1);
@@ -970,8 +782,7 @@ for (const control of [StartupControl.Reject, StartupControl.DisposeThenReject])
         PrepareGpu: () => new Promise<void>((_, reject) => { rejectPreparation = reject; })
     };
     const boundary = await loadWorker(host);
-    const pending = boundary.self.onmessage({ data: { bootstrap: new Uint8Array(16), captureMode: WorkshopCaptureMode.Production, clockRing: clockRing.createClockRing(),
-        poseRing: new SharedArrayBuffer(3 * (16 + 16 * 64)) } });
+    const pending = boundary.self.onmessage({ data: { bootstrap: new Uint8Array(16), captureMode: WorkshopCaptureMode.Production, clockRing: clockRing.createClockRing() } });
     await boundary.ready;
     assert.equal(boundary.messages.filter(item => item.ready).length, 1);
     if (control === StartupControl.DisposeThenReject) boundary.imports.dispose();
@@ -981,7 +792,7 @@ for (const control of [StartupControl.Reject, StartupControl.DisposeThenReject])
     assert.equal(boundary.closed, expected);
     assert.equal(boundary.messages.filter(item => item.failure).length, expected);
     assertLateWorkerOutputIsClosed(boundary);
-    assert.equal(boundary.messages.filter(item => item.read || item.acknowledgement).length, 0);
+    assert.equal(boundary.messages.filter(item => item.acknowledgement || item.failedAttempt).length, 0);
     console.log(JSON.stringify({ startupControl: control, passed: true }));
 });
 
@@ -1102,8 +913,7 @@ test('nested native-clock retirement during derivation reports once and posts no
         if (reversed) throw new Error('Native clock reversed inside the derivation check.');
         return ticking();
     } });
-    await worker.self.onmessage({ data: { bootstrap: new Uint8Array(16), captureMode: WorkshopCaptureMode.Production, clockRing: clockRing.createClockRing(),
-        poseRing: new SharedArrayBuffer(3 * (16 + 16 * 64)) } });
+    await worker.self.onmessage({ data: { bootstrap: new Uint8Array(16), captureMode: WorkshopCaptureMode.Production, clockRing: clockRing.createClockRing() } });
     assert.equal(worker.messages.filter(item => item.ready).length, 1);
     reversed = true;
     worker.tick();
@@ -1117,23 +927,22 @@ test('nested native-clock retirement during derivation reports once and posts no
 
 // A recognized transport field never makes an unknown companion field legal. Rejection is atomic.
 test('a mixed envelope is rejected atomically', async () => {
-    let dispatches = 0, receipts = 0;
+    let dispatches = 0;
     const host = {
         InitializeHost: () => {}, ...envelopeRejections([]),
-        Dispatch: async () => { dispatches++; return ''; },
-        AcknowledgeRead: () => { receipts++; }
+        Dispatch: async () => { dispatches++; return ''; }
     };
     const { self, messages } = await loadWorker(host);
     for (const data of [
         { bytes: new Uint8Array(8), memoryRequest: true },
-        { readAcknowledged: new Uint8Array(24), reliableStalled: true },
+        { bytes: new Uint8Array(24), reliableStalled: true },
         { scheduleControl: new Uint8Array(8) }
     ]) {
         await self.onmessage({ data });
         assert.equal(messages.at(-1)!.rejected, true);
         assert.match(messages.at(-1)!.detail!, /Unsupported worker envelope: (memoryRequest|reliableStalled|scheduleControl)$/);
     }
-    assert.deepEqual([dispatches, receipts], [0, 0], 'mixed envelopes and the retired inbound schedule control mutate no managed state');
+    assert.equal(dispatches, 0, 'mixed envelopes and the retired inbound schedule control mutate no managed state');
     console.log(JSON.stringify({ mixedEnvelopesRejectedAtomically: true }));
 });
 
@@ -1179,10 +988,10 @@ test('the observation facade freezes every nested result and exposes no command 
 });
 
 test('client observation event exports keep two observers independent from UI through growth and Reset', async () => {
-    const { poseClient } = await import('./pose-client-harness.js');
+    const { pageClient } = await import('./page-client-harness.js');
     const { eventWorker } = await import('./event-worker-harness.js');
     const { publication, publish } = await import('./event-ring-fixture.js');
-    const client = await poseClient(), worker = await eventWorker();
+    const client = await pageClient(), worker = await eventWorker();
     const delivery = (bytes: Uint8Array) => {
         const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
         return { epoch: view.getBigUint64(0, true), skipped: view.getBigUint64(8, true),

@@ -108,7 +108,6 @@ public interface ICoreServices
     IWorkshopPoseHistory CreatePoseHistory();
     IMemoryServices Memory { get; }
     IWorkshopTurnRegistry CreateTurnRegistry();
-    IReliableReadLedger CreateReadLedger(RuntimeSessionId session);
     IWorkshopCommandRouter CreateCommandRouter(Func<WorkshopCommand, Task<byte[]>> execute);
     IWorkshopCommandExecutor CreateCommandExecutor(IWorkshopGpuDevice device, IWorkshopCommandHost host, IWorkshopDiagnostics? diagnostics = null);
     IWorkshopWorkerDevice CreateWorkerDevice(CuriousContraptions.Abstractions.IEventRingPublication publication, PhysicsDocumentId document);

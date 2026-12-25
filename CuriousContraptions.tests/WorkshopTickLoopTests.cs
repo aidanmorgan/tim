@@ -253,69 +253,6 @@ public sealed class WorkshopTickLoopTests
         Assert.Equal(1, turns.Outstanding);
     }
 
-    /// <summary>OW-5 (ENGINE-ONE-WAY-INSTALL D3). Main-thread read receipts are withheld for 600 ms of master time while the run
-    /// advances on schedule. Defect excluded: a renderer hitch ending a puzzle run (before this story an unreceipted read older than
-    /// 500 ms stopped the run with ReliableStalled). The host publishes every committed tick to the production ledger. Counts are exact by contract.</summary>
-    [Fact]
-    public async Task WithheldReadReceiptsLeaveTheRunAdvancing()
-    {
-        const long withheld = 600 * Millisecond;
-        var worker = new VirtualWorker(_ => Millisecond);
-        var host = new ReceiptLedgerHost(worker, withheld);
-        await WorkshopTickLoop.Run(host);
-        Assert.Equal(1, worker.Completions);
-        Assert.Equal(Settings.RunTickLimit, worker.Committed);
-        Assert.True(host.WithheldUntil >= withheld, "precondition: receipts were withheld for the whole 600 ms");
-        Assert.True(host.CaughtUpWhenReleased, "every tick due by the release committed while receipts were withheld");
-        Assert.False(host.IdleWhenReleased, "precondition: the ledger held unreceipted reads when the receipt was released");
-        Assert.True(host.IdleAfterRelease, "the released receipt retires every withheld read");
-    }
-
-    /// <summary>Publishes every committed tick to the production reliable-read ledger and withholds its receipts until
-    /// <c>withheld</c> nanoseconds of master time, then receipts each publication as it commits.</summary>
-    private sealed class ReceiptLedgerHost(VirtualWorker inner, long withheld) : ITickLoopHost
-    {
-        private static readonly RuntimeSessionId Session = new(7, 11);
-        private readonly WorkshopReliableReadLedger _ledger = new(Session);
-        public long WithheldUntil { get; private set; }
-        public bool Released { get; private set; }
-        public bool CaughtUpWhenReleased { get; private set; }
-        public bool IdleWhenReleased { get; private set; }
-        public bool IdleAfterRelease { get; private set; }
-        public bool Owns => inner.Owns;
-        public bool Blocked => inner.Blocked;
-        public void DropLateTime() => inner.DropLateTime();
-        public bool AtRunLimit => inner.AtRunLimit;
-        public bool CaughtUp => inner.CaughtUp;
-        public MonotonicNanoseconds Now => new(inner.Now);
-        public void Beat() => inner.Beat();
-        public async ValueTask<TickAttempt> Advance()
-        {
-            var attempt = await inner.Advance();
-            if (attempt != TickAttempt.Committed) return attempt;
-            _ledger.Publish(new(inner.Committed));
-            if (inner.Now < withheld) { WithheldUntil = inner.Now; return attempt; }
-            if (!Released)
-            {
-                (Released, CaughtUpWhenReleased, IdleWhenReleased, WithheldUntil) = (true, inner.CaughtUp, _ledger.Idle, inner.Now);
-            }
-            _ledger.Receipt(Receipt(inner.Committed));
-            if (!IdleAfterRelease) IdleAfterRelease = _ledger.Idle;
-            return attempt;
-        }
-        public ValueTask CompleteRun() => inner.CompleteRun();
-        public ValueTask YieldTurn() => inner.YieldTurn();
-        public ValueTask AwaitWork() => inner.AwaitWork();
-
-        private static byte[] Receipt(ulong publication)
-        {
-            var bytes = new byte[WorkshopClockWire.ReceiptBytes];
-            Session.WriteTo(bytes.AsSpan(0, RuntimeSessionId.ByteLength));
-            System.Buffers.Binary.BinaryPrimitives.WriteUInt64LittleEndian(bytes.AsSpan(RuntimeSessionId.ByteLength), publication);
-            return bytes;
-        }
-    }
-
     /// <summary>Calls back around every tick attempt, for stall and recovery timing.</summary>
     private sealed class Observed(VirtualWorker inner, Action before, Action after) : ITickLoopHost
     {

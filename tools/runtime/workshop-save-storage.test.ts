@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import vm from 'node:vm';
 import { setImmediate } from 'node:timers/promises';
-import * as poseRing from '../../CuriousContraptions.web/wwwroot/pose-ring.js';
+import * as tickRing from '../../CuriousContraptions.web/wwwroot/tick-ring.js';
 import * as clockRing from '../../CuriousContraptions.web/wwwroot/clock-ring.js';
 import * as eventRing from '../../CuriousContraptions.web/wwwroot/event-ring-cursor.js';
 type Api = typeof import('../../CuriousContraptions.web/wwwroot/workshop-client.js');
@@ -41,7 +41,7 @@ async function harness(initial?: Uint8Array) {
     });
     const module = new vm.SourceTextModule(readFileSync('CuriousContraptions.web/wwwroot/workshop-client.js', 'utf8'), { context });
     await module.link(name => {
-        const values: Record<string, unknown> = name.includes('pose-ring') ? poseRing : name.includes('clock-ring') ? clockRing : name.includes('event-ring') ? eventRing
+        const values: Record<string, unknown> = name.includes('tick-ring') ? tickRing : name.includes('clock-ring') ? clockRing : name.includes('event-ring') ? eventRing
             : name.includes('native-clock') ? { admitNativeClock: async () => {}, nativeNow: () => 0, nativeClockEvidence: () => [] }
             : { requireIsolation: () => {}, watchIsolation: () => () => {}, isolationQualified: () => {}, isolationEvidence: () => ({}), stopIsolation: () => {}, reportStage: () => {} };
         return new vm.SyntheticModule(Object.keys(values), function () { for (const [key, value] of Object.entries(values)) this.setExport(key, value); }, { context });

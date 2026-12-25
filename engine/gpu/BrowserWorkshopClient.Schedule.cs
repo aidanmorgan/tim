@@ -62,6 +62,9 @@ public sealed partial class BrowserWorkshopClient
         if (!ClosedSet.IsDefined(transition)) throw new ArgumentException("Unknown projection transition.");
         var endpoint = _core.Codecs.Commands.DecodeResponse(data[_core.Codecs.Schedules.PrepareFieldBytes..]);
         header.ValidatePreparedEndpoint(data, endpoint, transition);
+        if (!WorkshopSchedule.IsAuthored(transition) && LostTick(endpoint.Read,
+                transition == ScheduleTransition.Completed ? 0u : 1u, _transport.EventTime(_id.Value)) is { } place)
+            MoveTo(place);
         var proposal = _proposals.Stage(_schedule, _orderedPhase, header, endpoint, transition);
         _preparation = FreezePreparation(header, settings, endpoint, transition);
         _proposals = proposal;
@@ -76,8 +79,7 @@ public sealed partial class BrowserWorkshopClient
         var epoch = nextEpoch ? new SimulationEpoch(checked(Epoch.Value + 1)) : Epoch;
         if (endpoint.Read.Epoch != epoch)
             throw new ArgumentException("Prepared endpoint names another world generation.");
-        ValidateAuthority(_orderedRead.Revision, endpoint.Read.Revision,
-            kind is null or WorkshopCommandKind.Initialize ? 0 : 1);
+        ValidatePreparedAuthority(kind, endpoint.Read.Revision, transition);
         if (transition is ScheduleTransition.Run or ScheduleTransition.Pause or ScheduleTransition.Resume)
             ValidatePlaybackEndpoint(transition, endpoint.Read);
         _core.Presentation.ValidateMotionCadence(settings, endpoint.Read);
@@ -100,6 +102,17 @@ public sealed partial class BrowserWorkshopClient
         }
         return new(header, settings, endpoint with { Scene = scene }, transition, construction, scene, owner, first,
             _core.Presentation.CommittedLinks(scene, endpoint.Read));
+    }
+
+    private void ValidatePreparedAuthority(WorkshopCommandKind? kind, AuthorityRevision reported, ScheduleTransition transition)
+    {
+        var effect = kind is null or WorkshopCommandKind.Initialize ? 0 : 1;
+        // A Reset does not tell how far the Run went that it ends, and the last ticks of it may have been lost.
+        var lost = WorkshopSchedule.IsAuthored(transition) && _schedule is { World.Playback: WorldPlayback.Running } running
+            ? running.Settings.RunTickLimit - _orderedRead.Tick.Value : 0;
+        var ticks = (Int128)reported.Value - _orderedRead.Revision.Value - effect;
+        if (ticks < 0 || ticks > lost)
+            throw new ArgumentException("Authority does not follow the ordered committed tick and command effect.");
     }
 
     private void ValidatePlaybackEndpoint(ScheduleTransition transition, WorkshopRead endpoint)
@@ -164,10 +177,11 @@ public sealed partial class BrowserWorkshopClient
         _installedRead = prepared.Endpoint.Read;
         if (prepared.FirstSamples is { } firstSamples) InstallFirstCommittedSamples(prepared.Endpoint.Read.Epoch, firstSamples);
         if (WorkshopSchedule.IsAuthored(prepared.Transition)) _pendingCutRoutes = _pendingCutRoutes.Clear();
-        else RetireWitnessedCuts(prepared.Endpoint.Read.PhysicalRevision);
+        else _pendingCutRoutes = CutsAfter(_pendingCutRoutes, prepared.Endpoint.Read.PhysicalRevision);
         _orderedRead = prepared.Endpoint.Read;
         _orderedPhase = prepared.Endpoint.Phase;
-        _physicalPublication = _physicalPublication.Install(prepared.Endpoint.Read, prepared.Transition);
+        _physicalPublication = _physicalPublication with { Endpoint = prepared.Endpoint.Read };
+        _transport.InstallWorld(_id.Value, prepared.Endpoint.Read.Epoch);
         // This consumer's own floor keeps it from presenting a moment twice across installations, at any pair of rates: it is
         // re-derived from the master time of the last presented moment (_frameMaster), never from a converted ordinal.
         _lastPresentation = _core.Scheduling.InstalledFloor(schedule.Settings.PresentationRate, schedule.InstalledAt, _frameMaster);

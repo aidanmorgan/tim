@@ -10,7 +10,7 @@ export interface ClockExchange { before: bigint; master: bigint; after: bigint; 
 // Each slot owns at most one outstanding exchange; a reply is consumed exactly once.
 //
 // Header (32 bytes): doorbell, zero padding, derivation seqlock word (odd while the Simulation writes), derivation
-// epoch, Simulation heartbeat, derivation uncertainty in nanoseconds, and the signed i64 nanosecond correction the master
+// epoch, zero padding, derivation uncertainty in nanoseconds, and the signed i64 nanosecond correction the master
 // adds to every stamp.
 export const ClockRingBytes = 1024;
 export const PeerBytes = 64, ProbeBytes = 80, ReplyBytes = 104;
@@ -25,7 +25,7 @@ export const RequestWatchMilliseconds = 0.25;
 // Slots by WorkshopRuntimeRole: Browser and Animation request master time; the Simulation slot carries its derivation check.
 
 // Int32 word indices; BigInt64 index 3 = bytes 24..31.
-const Doorbell = 0, DerivationSequence = 2, DerivationEpoch = 3, Heartbeat = 4, DerivationUncertainty = 5, CorrectionBits = 3;
+const Doorbell = 0, DerivationSequence = 2, DerivationEpoch = 3, DerivationUncertainty = 5, CorrectionBits = 3;
 const HeaderBytes = 32, SlotBytes = 256, ProbeOffset = 8, ReplyOffset = 96;
 const SlotOrder: Partial<Record<WorkshopRuntimeRole, number>> = Object.freeze({ [WorkshopRuntimeRole.Browser]: 0, [WorkshopRuntimeRole.Animation]: 1, [WorkshopRuntimeRole.Simulation]: 2 });
 
@@ -125,12 +125,6 @@ export function writeDerivation(clock: ClockRing, correction: bigint, uncertaint
     Atomics.store(clock.words, DerivationSequence, begin + 2);
     return rederive ? epoch + 1 : epoch;
 }
-
-/** Simulation: a sign that it works, before every tick and at every check of the clock. */
-export function beat(clock: ClockRing) { Atomics.add(clock.words, Heartbeat, 1); }
-
-/** Browser: the number of those signs. While it stands still, one step of work is taking long; that never ends a session. */
-export function heartbeat(clock: ClockRing) { return Atomics.load(clock.words, Heartbeat); }
 
 /** A reply and the requester's native milliseconds at which it saw the answer; what the requester does before it takes the reply up is no
  * part of the exchange. */

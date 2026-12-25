@@ -6,7 +6,7 @@ import test from 'node:test';
 import { once } from 'node:events';
 import { MessageChannel } from 'node:worker_threads';
 import * as clockRing from '../../CuriousContraptions.web/wwwroot/clock-ring.js';
-import { CommittedReadSlotWriter } from '../../CuriousContraptions.web/wwwroot/committed-read-slot.js';
+import { TickRingWriter } from '../../CuriousContraptions.web/wwwroot/tick-ring.js';
 import { animationPeer, animationWorker } from './animation-worker-harness.js';
 
 function probe(sequence: number) {
@@ -132,29 +132,52 @@ test('an unreferenced transfer cannot attach an Animation event ring', async () 
     } finally { transfer.close(); incoming.port2.close(); }
 });
 
-// ENGINE-ONE-WAY-INSTALL D5: the master port carries the read slot, never a read; the slot's read reaches the host in a Service turn.
-function slotWithRead() {
-    const posted: SharedArrayBuffer[] = [];
-    const writer = new CommittedReadSlotWriter();
-    writer.attach({ postMessage: message => posted.push(message.committedReadSlot) });
-    writer.write(new Uint8Array([1, 2, 3]), 1n);
-    return posted[0];
+// ENGINE-ONE-TICK: the master port carries the ring of ticks, never a tick; the ring's newest tick reaches the host in a Service turn.
+function simulationTicks() {
+    const posted: SharedArrayBuffer[] = [], writer = new TickRingWriter(4);
+    writer.attach({ postMessage: message => posted.push(message.tickRing) });
+    return { ring: posted[0], write: (tick: number, world: number) => writer.write(new Uint8Array([tick, 0, 0]), { world, message: 0, depth: 4 }) };
 }
-for (const name of ['scheduleControl', 'committedReadSlot']) {
+const InstalledWorld = 1;
+function ringWithTick() {
+    const simulation = simulationTicks();
+    simulation.write(1, InstalledWorld);
+    return simulation.ring;
+}
+// Reset, and a second Run, while ticks of the first Run are still unread.
+test('a tick of a world that is not installed never reaches the Animation host, and the new world is heard at once', async () => {
+    const worker = await animationWorker(), simulation = simulationTicks();
+    const heard = () => worker.reads.map(bytes => bytes[0]);
+    worker.installed.epoch = 1;
+    worker.send({ tickRing: simulation.ring });
+    simulation.write(1, 1); worker.turn(); worker.turn();
+    assert.deepEqual(heard(), [1], 'a tick is offered once');
+    simulation.write(2, 1);
+    worker.installed.epoch = 2; worker.turn();
+    assert.deepEqual(heard(), [1], 'the first Run is over');
+    simulation.write(3, 3); worker.turn();
+    assert.deepEqual(heard(), [1], 'the second Run already ticks, its installation is still on the way');
+    worker.installed.epoch = 3; worker.turn();
+    assert.deepEqual(heard(), [1, 3]);
+    assert.equal(worker.messages.filter(message => message.failure).length, 0);
+    worker.close();
+});
+for (const name of ['scheduleControl', 'tickRing']) {
     test('owned master-port accepts exactly one ' + name + ' payload', async () => {
         const worker = await animationWorker();
-        worker.send({ [name]: name === 'scheduleControl' ? new Uint8Array([1, 2, 3]) : slotWithRead() }); await worker.settled();
+        worker.installed.epoch = InstalledWorld;
+        worker.send({ [name]: name === 'scheduleControl' ? new Uint8Array([1, 2, 3]) : ringWithTick() }); await worker.settled();
         assert.equal(worker.controls.length, name === 'scheduleControl' ? 1 : 0);
-        assert.equal(worker.reads.length, 0, 'no read reaches the host from the port');
+        assert.equal(worker.reads.length, 0, 'no tick reaches the host from the port');
         worker.turn();
-        assert.equal(worker.reads.length, name === 'committedReadSlot' ? 1 : 0, 'the slot read reaches the host in the Service turn');
+        assert.equal(worker.reads.length, name === 'tickRing' ? 1 : 0, 'the newest tick reaches the host in the Service turn');
         assert.equal(worker.messages.filter(message => message.failure).length, 0);
         worker.close();
     });
 }
 for (const envelope of [
-    { scheduleControl: new Uint8Array(1), committedReadSlot: slotWithRead() },
-    { committedReadSlot: slotWithRead(), unexpected: true },
+    { scheduleControl: new Uint8Array(1), tickRing: ringWithTick() },
+    { tickRing: ringWithTick(), unexpected: true },
     { committedRead: new Uint8Array(1) },
     { scheduleControl: new Uint8Array(1), unexpected: true },
     { unexpected: new Uint8Array(1) }

@@ -274,7 +274,7 @@ public static partial class Program
         _declared = candidate.Presentation;
         _scene = candidate.Endpoint.Scene!;
         _installedRead = candidate.Endpoint.Read;
-        _physicalPublication = _physicalPublication.Install(candidate.Endpoint.Read, candidate.Transition);
+        _physicalPublication = _physicalPublication with { Endpoint = candidate.Endpoint.Read };
         if (candidate.Transition != ScheduleTransition.Completed)
             _authorityOwner = new(candidate.Endpoint.Sequence, candidate.Endpoint.Read.Revision, candidate.Endpoint.Read.Tick);
         // This consumer's own floor keeps it from evaluating a moment twice across installations, at any pair of rates: it is
@@ -314,8 +314,8 @@ public static partial class Program
     [JSExport]
     public static int CommittedRead(byte[] bytes) => (int)ReceiveCommittedRead(bytes, CaptureNativeTime());
 
-    /// <summary>Admits the newest committed read the worker copied from the one-way latest-read slot (ENGINE-ONE-WAY-INSTALL D5).
-    /// The read's projection names its install: below the applied Commit's, or not after the last adopted publication, it is
+    /// <summary>Admits the newest tick of the installed world that the worker copied from the Simulation's ring (ENGINE-ONE-TICK).
+    /// The tick's projection names its install: below the applied Commit's, or not after the last adopted publication, it is
     /// Superseded; above it, or while a Prepare is pending, it is Held until the next control; otherwise it is validated and
     /// Adopted. A read that fails validation is refused with its typed error.</summary>
     public static CommittedReadAdmission ReceiveCommittedRead(byte[] bytes, MonotonicNanoseconds received)

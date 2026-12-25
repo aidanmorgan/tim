@@ -1,4 +1,4 @@
-import { PoseReader, createPoseRing } from './pose-ring.js';
+import { OrderedTickReader } from './tick-ring.js';
 import type { ClockRing } from '../../tools/runtime/worker-contracts.js';
 interface Client {
     id: number; worker: Worker; animation?: Worker; animationPort?: MessagePort;
@@ -12,7 +12,7 @@ interface Client {
     clockRing?: SharedArrayBuffer; clock?: ClockRing; identity?: Uint8Array;
     clockAbi: { peerBytes: number; probeBytes: number; replyBytes: number };
     captureMode: number; events?: EventRingCursor;
-    poses?: PoseReader;
+    ticks: OrderedTickReader;
     eventObservers: Map<number, EventRingCursor>; nextEventObserver: number;
     displayRate?: [number, number]; unwatchIsolation?: () => void;
     bootstrapReject?: ((error: unknown) => void) | null; animationReady?: boolean; animationQualified?: boolean;
@@ -20,8 +20,7 @@ interface Client {
     workerProfile?: Float64Array; silence?: { beats: number; milliseconds: number; seen: number };
     /** When this page began to match its clock to the simulation's, until its first command; and whether the loading screen says so. */
     matchingSince?: number; matchingShown?: boolean;
-    eventBytes?: Uint8Array;
-    eventReadIdentity?: Uint8Array; eventReceived?: number;
+    eventBytes?: Uint8Array; eventReceived?: number;
 }
 function envelope(value: unknown): Record<string, unknown> {
     if (value === null || typeof value !== 'object') throw new Error('Worker envelope must be an object.');
@@ -30,7 +29,7 @@ function envelope(value: unknown): Record<string, unknown> {
 
 import { admitNativeClock, nativeNow } from './native-clock.js';
 import { requireIsolation, watchIsolation, stopIsolation, reportStage, LoadingStage } from './workshop-isolation.js';
-import { createClockRing, attachClockRing, requestReply, heartbeat } from './clock-ring.js';
+import { createClockRing, attachClockRing, requestReply } from './clock-ring.js';
 // Generated const enums (schema and [MirroredToTypeScript]): their members are inlined, so this shipped module keeps no runtime import.
 import { AnimationOutputKind, NativeClockProfile, WorkshopCaptureMode, WorkshopRuntimeRole } from '../../tools/e2e/.wire/curious-contraptions/wire.js';
 import { WorkshopTransportState } from '../../tools/e2e/.enums/mirrored.js';
@@ -54,7 +53,7 @@ function sequence(bytes: unknown) {
     return new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getBigUint64(0, true);
 }
 // The age of the oldest command still pending or unconsumed: the player's Backpressure and TimedOut state only. The browser posts
-// nothing about it, and a withheld read receipt never stops a run (ENGINE-ONE-WAY-INSTALL D3).
+// nothing about it.
 function oldestCommandAge(client: Client, current: number) {
     let oldest = 0;
     for (const pending of client.pending.values()) oldest = Math.max(oldest, current - pending.started);
@@ -87,7 +86,7 @@ function fail(client: Client, error: unknown, retiring = false) {
     client.pendingObservations.length = 0;
     client.events?.close(); client.events = undefined;
     client.eventObservers.clear();
-    client.poses?.dispose(); client.poses = undefined;
+    client.ticks.ring.detach();
     for (const pending of client.pending.values()) pending.reject(error);
     client.pending.clear();
     client.acknowledgements.clear();
@@ -124,27 +123,16 @@ function deliver(client: Client, bytes: Uint8Array, received: number, callback: 
     try { callback(); }
     finally { client.eventBytes = undefined; client.eventReceived = undefined; }
 }
-function receiveWorkerResponse(client: Client, worker: Worker, message: Record<string, unknown>,
-    received: number, physicalRead: () => void) {
-    if (Object.keys(message).length !== 2) throw new Error('Invalid Workshop response envelope.');
-    if (message.acknowledgement instanceof Uint8Array) {
-        const key = sequence(message.sequence);
-        const pending = client.pending.get(key);
-        if (!pending) throw new Error('Unexpected worker acknowledgement.');
-        deliver(client, message.acknowledgement, received, pending.arrived);
-        if (client.failure) return;
-        client.pending.delete(key);
-        client.acknowledgements.set(key, { bytes: message.acknowledgement, started: pending.started, taken: false });
-        pending.resolve();
-        return;
-    }
-    if (!(message.read instanceof Uint8Array) || !(message.readIdentity instanceof Uint8Array) ||
-        message.readIdentity.length !== 24)
-        throw new Error('A physical read arrived without its receipt identity.');
-    client.eventReadIdentity = message.readIdentity;
-    try { deliver(client, message.read, received, physicalRead); }
-    finally { client.eventReadIdentity = undefined; }
-    if (!client.failure) worker.postMessage({ readAcknowledged: message.readIdentity }, [message.readIdentity.buffer]);
+function receiveAcknowledgement(client: Client, message: Record<string, unknown>, received: number) {
+    if (Object.keys(message).length !== 2 || !(message.acknowledgement instanceof Uint8Array)) throw new Error('Invalid Workshop response envelope.');
+    const key = sequence(message.sequence);
+    const pending = client.pending.get(key);
+    if (!pending) throw new Error('Unexpected worker acknowledgement.');
+    deliver(client, message.acknowledgement, received, pending.arrived);
+    if (client.failure) return;
+    client.pending.delete(key);
+    client.acknowledgements.set(key, { bytes: message.acknowledgement, started: pending.started, taken: false });
+    pending.resolve();
 }
 
 // No time limit: a hidden tab draws no frames, so the measurement waits until the player looks at the page.
@@ -187,7 +175,6 @@ export async function create(bootstrapBytes: Uint8Array, clockAbi: number[], cap
         const [peerBytes, probeBytes, replyBytes] = clockAbi;
         id = nextClient++;
         // Cross-origin isolation is required before any client exists (requireIsolation), so the shared rings always exist.
-        const poseRing = createPoseRing();
         const clockRing = createClockRing();
         const worker = new Worker(new URL('./simulation/worker.js', document.baseURI), { type: 'module' });
         const client: Client = { id, displayRate, worker, pending: new Map(), acknowledgements: new Map(),
@@ -198,8 +185,8 @@ export async function create(bootstrapBytes: Uint8Array, clockAbi: number[], cap
             clockRing, clock: attachClockRing(clockRing),
             state: WorkshopTransportState.Ready,
             identity: undefined, clockAbi: { peerBytes, probeBytes, replyBytes }, captureMode,
+            ticks: new OrderedTickReader(bytes => deliver(client, bytes, now(), physicalRead)),
             events: new EventRingCursor(), eventObservers: new Map(), nextEventObserver: 0 };
-        client.poses = new PoseReader(poseRing);
         client.worker = worker;
         clients.set(id, client);
         client.unwatchIsolation = watchIsolation(error => fail(client, error));
@@ -219,7 +206,7 @@ export async function create(bootstrapBytes: Uint8Array, clockAbi: number[], cap
                 // The handshake starts once both runtimes have loaded and can take part.
                 reportStage(LoadingStage.StartingWorkshop);
                 const bootstrap = new Uint8Array(bootstrapBytes);
-                const postData = { bootstrap, captureMode, clockRing: client.clockRing, poseRing };
+                const postData = { bootstrap, captureMode, clockRing: client.clockRing };
                 worker.postMessage(postData, [bootstrap.buffer]);
             }
             animation.onerror = error => failAnimation(client, new Error(error.message || 'Animation worker failed.'));
@@ -266,9 +253,18 @@ export async function create(bootstrapBytes: Uint8Array, clockAbi: number[], cap
             worker.onmessage = event => {
                 if (client.failure || !clients.has(client.id)) return;
                 try {
-                    const received = now(), message = envelope(event.data);
-                    if (Object.hasOwn(message, 'acknowledgement') || Object.hasOwn(message, 'read')) {
-                        receiveWorkerResponse(client, worker, message, received, physicalRead);
+                    const message = envelope(event.data);
+                    // Answers, installations and failed attempts are ordered against the ticks: the last tick before such a message comes
+                    // first, if the ring still holds it.
+                    if ((message.acknowledgement ?? message.scheduleControl ?? message.failedAttempt) instanceof Uint8Array) {
+                        client.ticks.beforeMessage();
+                        if (client.failure) return;
+                    }
+                    const received = now();
+                    if (Object.hasOwn(message, 'acknowledgement')) {
+                        receiveAcknowledgement(client, message, received);
+                    } else if (message.failedAttempt instanceof Uint8Array) {
+                        deliver(client, message.failedAttempt, received, physicalRead);
                     } else if (typeof message.filesLoaded === 'number') {
                         filesLoaded.simulation = message.filesLoaded; reportFiles();
                     } else if (message.matchingClocks === true) {
@@ -313,11 +309,9 @@ export async function create(bootstrapBytes: Uint8Array, clockAbi: number[], cap
                         client.animationPort = undefined;
                         animationBootstrapped = true;
                         animation.postMessage({ bootstrap, masterPort, clockRing: client.clockRing }, [bootstrap.buffer, masterPort]);
-                    } else if (message.poseRing instanceof SharedArrayBuffer) {
-                        // The worker committed the logical population within reserved storage for the newly admitted epoch.
-                        if (!readyReceived) throw new Error('A pose ring arrived before the session was ready.');
-                        const reader = new PoseReader(message.poseRing);
-                        client.poses?.dispose(); client.poses = reader;
+                    } else if (message.tickRing instanceof SharedArrayBuffer) {
+                        if (!bootstrapStarted) throw new Error('A tick ring arrived before the session began.');
+                        client.ticks.ring.attach(message.tickRing);
                     } else if (message.observation instanceof Uint8Array) {
                         receiveObservation(client, message.observation);
                     } else if (message.eventRing instanceof SharedArrayBuffer) {
@@ -359,12 +353,12 @@ export function bootstrap(id: number) {
     if (!client.identity) throw new Error('Master bootstrap is not available.');
     return client.identity;
 }
-// Time alone never ends a session: a slow device and a hung one look the same from here. The Simulation beats the clock ring before each
-// tick and between its turns. After a long silence the page says so and offers a reload; the player decides, and the next beat takes the
+// Time alone never ends a session: a slow device and a hung one look the same from here. The Simulation counts a sign of work in the
+// tick ring before each tick and once a second besides. After a long silence the page says so and offers a reload; the player decides, and the next beat takes the
 // notice away. One look counts for a second at most, so the time in which the page itself slept does not count as silence.
 const SilenceNoticeMilliseconds = 10000, LongestLookMilliseconds = 1000;
 function watchSimulation(client: Client, current: number) {
-    const silence = client.silence!, beats = heartbeat(client.clock!);
+    const silence = client.silence!, beats = client.ticks.ring.beats;
     if (beats !== silence.beats) { silence.beats = beats; silence.milliseconds = 0; }
     else if (!document.hidden) silence.milliseconds += Math.min(current - silence.seen, LongestLookMilliseconds);
     silence.seen = current;
@@ -385,12 +379,13 @@ export function activate(id: number) {
     if (!client.workerProfile || client.service !== undefined)
         throw new Error('Workshop service activation requires one ready owner.');
     const started = now();
-    client.silence = { beats: heartbeat(client.clock!), milliseconds: 0, seen: started };
+    client.silence = { beats: client.ticks.ring.beats, milliseconds: 0, seen: started };
     client.matchingSince = started;
     client.service = setInterval(() => {
         if (client.failure) return;
         try {
             const current = now();
+            client.ticks.takeNewest();
             // A missing clock reply never faults the session: the C# mapping recalibrates on its lifetime and recovery
             // bounds as counted telemetry (Story 9.4b, game-grade envelope).
             client.serviceCallback();
@@ -405,11 +400,8 @@ export function activate(id: number) {
     for (const bytes of client.pendingObservations) receiveObservation(client, bytes);
     client.pendingObservations.length = 0;
 }
-export function eventReadIdentity(id: number) {
-    const identity = owner(id).eventReadIdentity;
-    if (!identity) throw new Error('No current physical read identity.');
-    return identity;
-}
+/** The epoch of the world that C# has installed: from here on only its ticks are delivered. */
+export function installWorld(id: number, epoch: number) { owner(id).ticks.world = epoch; }
 
 export function eventBytes(id: number) {
     const bytes = owner(id).eventBytes;

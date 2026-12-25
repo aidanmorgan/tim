@@ -1,4 +1,3 @@
-using System.Buffers.Binary;
 using System.Runtime.InteropServices.JavaScript;
 using CuriousContraptions.Gpu;
 
@@ -11,11 +10,7 @@ public static partial class Program
         _scheduleInstallation ?? throw new InvalidOperationException("Worker scheduling is not installed.");
     private static WorkshopSchedule? _schedule => ScheduleInstallation.Installed;
     private static ulong _nextProjection;
-    private static CommandSequence _poseOwner;
-    private static byte[] _preparedPoseIdentity = [];
-    [JSImport("preparePose", "workshopGpu")] private static partial int PreparePose(byte[] identity, int bodies, int capacity);
-    [JSImport("commitPose", "workshopGpu")] private static partial void CommitPose(byte[] identity);
-    [JSImport("discardPose", "workshopGpu")] private static partial void DiscardPose(byte[] identity);
+    [JSImport("reserveTicks", "workshopGpu")] private static partial int ReserveTicks(int payloadBytes, int depth);
     private static ScheduleTransition? _commandTransition;
     [JSImport("scheduleControl", "workshopGpu")] private static partial void SendScheduleControl(byte[] bytes, int recipient);
 
@@ -72,28 +67,19 @@ public static partial class Program
 
     private sealed class Installation : IWorkshopInstallation
     {
-        public void Abort(CommandSequence owner)
-        {
-            if (_poseOwner != owner) return;
-            DiscardCandidatePose();
-            ScheduleInstallation.Abort(owner);
-        }
+        public void Abort(CommandSequence owner) => ScheduleInstallation.Abort(owner);
 
-        public void Retire()
-        {
-            DiscardCandidatePose();
-            ScheduleInstallation.Retire();
-        }
+        public void Retire() => ScheduleInstallation.Retire();
 
         public ValueTask Prepare(CommandSequence owner, WorkshopRead read, ICompiledScene construction, WorkshopGpuProfile profile, WorkshopSimulationPhase phase)
         {
-            if (owner.Value == 0 || ScheduleInstallation.Pending || _poseOwner.Value != 0)
+            if (owner.Value == 0 || ScheduleInstallation.Pending)
                 throw new InvalidOperationException("A schedule candidate is already owned.");
             var (endpoint, transition) = WorkshopSchedule.PrepareEndpoint(Executor.Pending, _commandTransition, phase,
                 read, construction, Peer.Session, profile.Revision, Peer.Generation, new(checked(++_nextProjection)));
             try
             {
-                PrepareCandidatePose(owner, read);
+                if (WorkshopSchedule.IsAuthored(transition)) ReserveTicks(endpoint);
                 ScheduleInstallation.Prepare(owner, endpoint, transition);
                 return ValueTask.CompletedTask;
             }
@@ -106,37 +92,18 @@ public static partial class Program
         }
     }
 
-    private static void PrepareCandidatePose(CommandSequence owner, WorkshopRead read)
+    /// <summary>Makes room for this machine's ticks before its first one, so a machine that is too large is refused here and the present
+    /// one stays. A tick leaves out the compiled scene, which only an installation carries.</summary>
+    private static void ReserveTicks(WorkshopResponse endpoint)
     {
-        _preparedPoseIdentity = new byte[16];
-        BinaryPrimitives.WriteUInt64LittleEndian(_preparedPoseIdentity, owner.Value);
-        BinaryPrimitives.WriteUInt64LittleEndian(_preparedPoseIdentity.AsSpan(8), read.Epoch.Value);
-        _poseOwner = owner;
-        var pose = (PosePublicationPreparation)PreparePose(_preparedPoseIdentity, read.Bodies.Count, Core.Codecs.Poses.Capacity(read.Bodies.Count));
-        if (!ClosedSet.IsDefined(pose)) throw new ArgumentException("Undefined pose preparation result.");
-        if (pose == PosePublicationPreparation.StorageUnavailable)
-            throw new WorkshopInstallationException(WorkshopRejection.Capacity);
-    }
-
-    private static void DiscardCandidatePose()
-    {
-        if (_poseOwner.Value == 0) return;
-        DiscardPose(_preparedPoseIdentity);
-        ClearCandidatePose();
-    }
-
-    private static void ClearCandidatePose()
-    {
-        _poseOwner = default;
-        _preparedPoseIdentity = [];
+        var room = (TickRingPreparation)ReserveTicks(Core.Codecs.Commands.EncodeResponse(endpoint with { Scene = null }).Length,
+            WorkshopTickRing.Depth(endpoint.Scene!.Settings.SimulationRate));
+        if (!ClosedSet.IsDefined(room)) throw new ArgumentException("Undefined tick ring preparation result.");
+        if (room == TickRingPreparation.StorageUnavailable) throw new WorkshopInstallationException(WorkshopRejection.Capacity);
     }
 
     private static void CommitInstallation() =>
-        ScheduleInstallation.Commit(Simulation.Profile, Trace, TraceSample, _ =>
-        {
-            CommitPose(_preparedPoseIdentity);
-            ClearCandidatePose();
-        });
+        ScheduleInstallation.Commit(Simulation.Profile, Trace, TraceSample, static _ => { });
 
     private static byte[] TraceSample()
     {

@@ -939,7 +939,7 @@ public sealed class EventRingConsumerTests
     private const string AnimationWorker = "CuriousContraptions.Animation.Worker/wwwroot/worker.ts";
     private const string WorkshopClient = "CuriousContraptions.web/wwwroot/workshop-client.ts";
 
-    // Each file's complete list of views and `.buffer` accesses (pose ring, clock ring, wire and sample buffers); none is over the event
+    // Each file's complete list of views and `.buffer` accesses (clock ring, wire and sample buffers); none is over the event
     // ring, whose one view is the wrapper's `BigUint64Array(buffer` in the module. A new view or `.buffer` access anywhere in these files
     // (the reviewer's G3 `events.ring.buffer` in the client, G4 `const { buffer: shared } = eventRing` in the worker) fails until it is
     // reviewed and listed here; the ring itself must go through EventRingMemory.
@@ -953,12 +953,11 @@ public sealed class EventRingConsumerTests
             ["DataView(batch.buffer", "Uint8Array(batch", "BigUint64Array(copy.buffer",
                 // The second DataView reads the ACK key from an owned copy of the sequence.
                 "DataView(bytes.buffer", "Uint8Array(bytes", "Uint8Array(bytes", "Uint8Array(sequenceBytes", "Uint8Array(bytes",
-                "Uint8Array(bytes", "Uint8Array(identity", "Uint8Array(poseSlot",
+                "Uint8Array(bytes",
                 "Uint8Array(host.Bootstrap", "Uint8Array(host.AnimationPeer", "Float64Array(nativeClockEvidence", "Uint8Array(host.AnimationPeer"],
-            // The queued physical packet owns its bytes and exact receipt, followed by the reliable ACK's owned pair; an ordered
-            // browser schedule control leaves the egress with its own bytes, and an Animation control goes to the port at once. The
-            // committed read reaches Animation through the latest-read slot, not a posted copy (ENGINE-ONE-WAY-INSTALL D5).
-            ["batch", "copy", "bytes", "item.bytes", "item.identity", "item.bytes", "item.bytes", "item.sequence",
+            // The ordered messages each leave with their own bytes: a schedule control or a failed attempt, and an acknowledgement with
+            // its sequence. An Animation control goes to the port at once. Ticks are not posted: they go through the tick ring.
+            ["batch", "copy", "bytes", "item.bytes", "item.bytes", "item.sequence",
                 "observation", "control", "nativeClock", "masterPeer", "animationPeer"]),
         (AnimationWorker,
             ["Uint8Array(bytes", "Uint8Array(bytes", "Uint8Array(bytes", "DataView(value.buffer", "DataView(value.buffer", "Float64Array(nativeClockEvidence"],
@@ -970,7 +969,7 @@ public sealed class EventRingConsumerTests
                 "DataView(masterPeer.buffer", "Uint8Array(bytes", "Uint8Array(bytes", "Uint8Array(sequenceBytes", "Uint8Array(bytes",
                 "Uint8Array(bytes"],
             // One-way installation: the client sends no schedule control back to the Simulation.
-            ["bytes", "message.readIdentity", "bootstrap", "item.animationOutput", "animationAcknowledged", "masterPeer", "bootstrap",
+            ["bytes", "bootstrap", "item.animationOutput", "animationAcknowledged", "masterPeer", "bootstrap",
                 "animationControl", "owned"]),
     ];
 

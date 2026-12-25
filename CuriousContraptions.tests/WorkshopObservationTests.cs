@@ -555,12 +555,12 @@ public sealed class WorkshopObservationTests
         using var transport = new WorkshopActivationAnimationTests.NativeClient(initialOperation: new(ulong.MaxValue - 2));
         var client = transport.Client;
         Assert.True((await client.Execute(WorkshopCommandKind.Run)).Applicable);
-        bool? barrier = null;
-        transport.TerminalReservation = (_, _, _, waits) => barrier = waits;
+        var reserved = 0;
+        transport.TerminalReservation = (_, _, _) => reserved++;
         var pause = await client.Execute(WorkshopCommandKind.Pause);
         Assert.Equal(new WorkshopCommandResult(WorkshopCommandOutcome.Rejected, WorkshopRejection.IdentityExhausted), pause.Response.Result);
         Assert.Equal(WorkshopSimulationPhase.Running, pause.Response.Phase);
-        Assert.False(barrier);
+        Assert.Equal(1, reserved);
         Assert.Equal(WorkshopSimulationPhase.Running, Committed(client).Phase);
         Assert.Equal(pause.Response.Sequence, ReceiptAfter(client).Sequence);
     }
@@ -637,51 +637,57 @@ public sealed class WorkshopObservationTests
         Assert.True((await client.Execute(WorkshopCommandKind.Save)).Applicable);
     }
 
-    public enum FaultWitnessCase { Undelivered, Older, Restamped }
+    public enum FaultWitnessCase { Older, Restamped }
 
     [Theory]
-    [InlineData(FaultWitnessCase.Undelivered)]
     [InlineData(FaultWitnessCase.Older)]
     [InlineData(FaultWitnessCase.Restamped)]
-    public async Task FaultNeedsTheLatestDeliveredPhysicalWitnessRatherThanAnAcknowledgement(FaultWitnessCase witness)
+    public async Task AFaultedAnswerMustNameTheNewestTickThePageHas(FaultWitnessCase witness)
     {
         using var transport = new WorkshopActivationAnimationTests.NativeClient();
         var client = transport.Client;
         Assert.True((await client.Execute(WorkshopCommandKind.Run)).Applicable);
         await transport.Advance(1);
         var earlier = transport.LatestWorkerRead;
-        await transport.AdvanceWithoutDelivery();
-        var queued = transport.LatestWorkerRead;
-        var phaseOnly = await client.Execute(WorkshopCommandKind.ObserveMemory);
-        Assert.Equal(queued.Read.Tick, phaseOnly.Response.Read.Tick);
-        Assert.Equal(WorkshopSimulationPhase.Running, phaseOnly.Response.Phase);
-        if (witness == FaultWitnessCase.Older) transport.DeliverRead(queued);
+        await transport.Advance(1);
+        var newest = transport.LatestWorkerRead;
         var prior = ReceiptAfter(client);
         transport.CorruptNextPhysicalCandidate = bytes =>
             BinaryPrimitives.WriteUInt64LittleEndian(bytes.AsSpan(PhysicsGpuAbi.HeaderEpochOffset), ulong.MaxValue);
         transport.TransformNextAcknowledgement = actual =>
         {
             Assert.Equal(new WorkshopCommandResult(WorkshopCommandOutcome.Faulted, WorkshopRejection.InvalidRead), actual.Result);
-            Assert.Equal(queued.Read.Tick, actual.Read.Tick);
+            Assert.Equal(newest.Read.Tick, actual.Read.Tick);
             var capture = earlier.Read.Capture!.Value;
-            return Encode(witness switch
-            {
-                FaultWitnessCase.Older => actual with { Read = earlier.Read, SourcePulse = earlier.SourcePulse },
-                FaultWitnessCase.Restamped => actual with { SourcePulse = earlier.SourcePulse,
-                    Read = earlier.Read with { Capture = capture with { Time = new(capture.Time.Value + 1) } } },
-                _ => actual
-            });
+            return Encode(witness == FaultWitnessCase.Older
+                ? actual with { Read = earlier.Read, SourcePulse = earlier.SourcePulse }
+                : actual with { SourcePulse = earlier.SourcePulse,
+                    Read = earlier.Read with { Capture = capture with { Time = new(capture.Time.Value + 1) } } });
         };
         var error = await Assert.ThrowsAsync<ArgumentException>(() => client.Execute(WorkshopCommandKind.Reset));
         Assert.Equal("Faulted acknowledgement must name its witnessed physical endpoint.", error.Message);
         Assert.DoesNotContain(transport.ProducedAcknowledgements[^1], transport.CompletedAcknowledgements);
         Assert.Equal(prior, ReceiptAfter(client));
         Assert.Equal(WorkshopSimulationPhase.Running, Committed(client).Phase);
-        if (witness != FaultWitnessCase.Older)
-        {
-            transport.DeliverRead(queued);
-            Assert.Equal(queued.Publication, Committed(client).Publication);
-        }
+        Assert.Equal(newest.Read.Tick, Committed(client).Read.Tick);
+        Assert.True((await client.Execute(WorkshopCommandKind.Reset)).Applicable);
+    }
+
+    [Fact]
+    public async Task AnAnswerThatSaysTheResetFailedAfterALostTickStopsAtThatTick()
+    {
+        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        var client = transport.Client;
+        Assert.True((await client.Execute(WorkshopCommandKind.Run)).Applicable);
+        await transport.Advance(1);
+        await transport.AdvanceWithoutDelivery();
+        var lost = transport.LatestWorkerRead;
+        transport.CorruptNextPhysicalCandidate = bytes =>
+            BinaryPrimitives.WriteUInt64LittleEndian(bytes.AsSpan(PhysicsGpuAbi.HeaderEpochOffset), ulong.MaxValue);
+        var failed = await client.Execute(WorkshopCommandKind.Reset);
+        Assert.Equal(new WorkshopCommandResult(WorkshopCommandOutcome.Faulted, WorkshopRejection.InvalidRead), failed.Response.Result);
+        Assert.Equal(lost.Read.Tick, Committed(client).Read.Tick);
+        Assert.Equal(WorkshopSimulationPhase.Faulted, Committed(client).Phase);
         Assert.True((await client.Execute(WorkshopCommandKind.Reset)).Applicable);
     }
 
@@ -811,11 +817,6 @@ public sealed class WorkshopObservationTests
         {
             Result = new(WorkshopCommandOutcome.Applied, WorkshopRejection.Busy)
         }));
-        Assert.Equal("An unsuccessful publication must retain its committed physical endpoint.",
-            Assert.Throws<ArgumentException>(() => transport.DeliverRead(legitimate with
-            {
-                Result = new(WorkshopCommandOutcome.Rejected, WorkshopRejection.Capacity)
-            })).Message);
         Assert.Throws<ArgumentException>(() => transport.DeliverRead(legitimate with
         {
             Cadence = new(legitimate.Cadence.Value + 1),
@@ -830,6 +831,12 @@ public sealed class WorkshopObservationTests
         transport.DeliverRead(legitimate);
         Assert.Equal(legitimate.Read.Tick, Committed(client).Read.Tick);
         Assert.Equal(battery.Id, Committed(client).Read.Electrical[0].Owner);
+        Assert.Equal("An unsuccessful publication must retain its committed physical endpoint.",
+            Assert.Throws<ArgumentException>(() => transport.DeliverRead(legitimate with
+            {
+                Result = new(WorkshopCommandOutcome.Rejected, WorkshopRejection.Capacity), Read = current.Read, SourcePulse = current.SourcePulse,
+                Publication = new(legitimate.Publication.Value + 1)
+            })).Message);
 
         transport.CorruptNextPhysicalCandidate = _ => throw new WorkshopStorageException("Injected candidate storage refusal.");
         var rejected = await transport.AdvanceFault();
@@ -843,7 +850,7 @@ public sealed class WorkshopObservationTests
     }
 
     [Fact]
-    public async Task PhysicalPublicationIdentityAdvancesEvenWhenTheReadCannotReplaceAnAck()
+    public async Task EachPublicationOfTheSessionIsTakenOnceAndInOrder()
     {
         using var transport = new WorkshopActivationAnimationTests.NativeClient();
         var client = transport.Client;
@@ -852,21 +859,15 @@ public sealed class WorkshopObservationTests
         var older = transport.LatestWorkerRead;
         await transport.AdvanceWithoutDelivery();
         var newer = transport.LatestWorkerRead;
-        var reply = await client.Execute(WorkshopCommandKind.ObserveMemory);
-        Assert.Equal(new WorkshopCommandResult(WorkshopCommandOutcome.Rejected, WorkshopRejection.WrongPhase), reply.Response.Result);
-        Assert.Equal(newer.Read.Tick, Committed(client).Read.Tick);
-        Assert.True(client.TryRead(out _));
 
         transport.DeliverRead(older);
-        Assert.Equal(reply.Response.Read.Revision, client.Revision);
-        Assert.Equal(newer.Read.Tick, Committed(client).Read.Tick);
-        Assert.False(client.TryRead(out _));
+        Assert.Equal(older.Read.Tick, Committed(client).Read.Tick);
+        Assert.True(client.TryRead(out _));
         foreach (var duplicate in new[] { older, newer with { Publication = older.Publication } })
         {
             Assert.Equal("Physical publication identity must advance within the session.",
                 Assert.Throws<ArgumentException>(() => transport.DeliverRead(duplicate)).Message);
-            Assert.Equal(reply.Response.Sequence, ReceiptAfter(client).Sequence);
-            Assert.Equal(reply.Response.Read.Revision, client.Revision);
+            Assert.Equal(older.Read.Revision, client.Revision);
             Assert.False(client.TryRead(out _));
         }
 
@@ -919,36 +920,6 @@ public sealed class WorkshopObservationTests
         transport.DeliverRead(refused);
         Assert.Equal(refused.Result, Committed(client).Result);
         Assert.Equal(WorkshopTransportState.Ready, client.TransportState);
-    }
-
-    [Fact]
-    public async Task PhysicalReadReceiptMustNameTheDecodedSessionAndPublication()
-    {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
-        var client = transport.Client;
-        await client.Execute(WorkshopCommandKind.Run);
-        var seed = Committed(client);
-        await transport.AdvanceWithoutDelivery();
-        var first = transport.LatestWorkerRead;
-        await transport.AdvanceWithoutDelivery();
-        var second = transport.LatestWorkerRead;
-        Assert.Equal(first.Publication.Value + 1, second.Publication.Value);
-        var exact = WorkshopWireFlatBuffers.ReadIdentity(first);
-        var crossed = WorkshopWireFlatBuffers.ReadIdentity(second);
-        var foreign = WorkshopWireFlatBuffers.ReadIdentity(first with { Session = new(first.Session.Low, first.Session.High + 1) });
-        foreach (var receipt in new[] { crossed, foreign, exact[..^1] })
-        {
-            Assert.Throws<ArgumentException>(() => transport.DeliverRead(first, receipt));
-            Assert.Equal(seed, Committed(client));
-        }
-        transport.DeliverRead(first, exact);
-        Assert.Equal(first, Committed(client));
-        var wide = second with { Publication = new(9_007_199_254_740_992) };
-        var neighbour = WorkshopWireFlatBuffers.ReadIdentity(wide with { Publication = new(wide.Publication.Value + 1) });
-        Assert.Throws<ArgumentException>(() => transport.DeliverRead(wide, neighbour));
-        Assert.Equal(first, Committed(client));
-        transport.DeliverRead(wide);
-        Assert.Equal(wide, Committed(client));
     }
 
     [Fact]
@@ -1299,11 +1270,8 @@ public sealed class WorkshopObservationTests
             completion = Committed(client);
             Assert.Equal(WorkshopSimulationPhase.Completed, completion.Phase);
             Assert.Equal(run.Response.Read.Epoch, completion.Read.Epoch);
-            Assert.Equal(WorkshopResponseKind.Read, completion.Kind);
-            Assert.Null(completion.Scene);
+            Assert.Equal(WorkshopResponseKind.AutonomousEndpoint, completion.Kind);
             Assert.Equal(incumbent, transport.InstalledScene.Identity);
-            Assert.Throws<ArgumentException>(() => transport.DeliverRead(completion with { Publication = new(completion.Publication.Value + 1) }));
-            Assert.Equal(completion.Publication, Committed(client).Publication);
             Assert.Equal(last, ReceiptAfter(client));
         }
         finally { transport.ReleaseDispatch(); }
@@ -1822,10 +1790,6 @@ public sealed class WorkshopObservationTests
         Assert.Throws<ArgumentException>(() => transport.DeliverRead(old with { Publication = incumbent.Publication }));
         Assert.Equal(incumbent, Committed(client));
         transport.HoldPreparation = true;
-        transport.BeforePrepareEndpoint = (candidate, transition) =>
-        {
-            Assert.Throws<ArgumentException>(() => transport.DeliverPrepare(candidate, transition));
-        };
         transport.BeforeNextPrepare = _ => transport.DeliverRead(old);
         var reset = client.Execute(WorkshopCommandKind.Reset);
         Assert.Equal(old.Read.Tick, Committed(client).Read.Tick);
@@ -1845,18 +1809,16 @@ public sealed class WorkshopObservationTests
     [InlineData(FaultNeighbour.Busy)]
     [InlineData(FaultNeighbour.StaleGeneration)]
     [InlineData(FaultNeighbour.AlreadyCommitted)]
-    public async Task PauseWrongPhaseMayOvertakeTheActualFaultRead(FaultNeighbour neighbour)
+    public async Task CommandsSentDuringAFailedTickAreRefusedOnceTheFaultIsShown(FaultNeighbour neighbour)
     {
         using var transport = new WorkshopActivationAnimationTests.NativeClient();
         var client = transport.Client;
         await client.Execute(WorkshopCommandKind.Run);
         var running = Committed(client);
-        WorkshopResponse? earlierPublication = null;
-        if (neighbour == FaultNeighbour.StaleGeneration)
-        {
-            await transport.AdvanceWithoutDelivery();
-            earlierPublication = transport.LatestWorkerRead;
-        }
+        // Save names the tick the page has; one more tick makes it stale, and the page never gets that tick.
+        if (neighbour == FaultNeighbour.StaleGeneration) await transport.AdvanceWithoutDelivery();
+        var last = transport.Committed.Tick;
+        WorkshopResponse fault = default;
         transport.CorruptNextPhysicalCandidate = bytes =>
             BinaryPrimitives.WriteUInt64LittleEndian(bytes.AsSpan(PhysicsGpuAbi.HeaderEpochOffset), running.Read.Epoch.Value + 1);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -1874,6 +1836,7 @@ public sealed class WorkshopObservationTests
                 FaultNeighbour.AlreadyCommitted => client.Execute(WorkshopCommandKind.Cancel, target: pending),
                 _ => null
             };
+            fault = transport.ReleasePhysicalRead();
         });
         var pause = client.Execute(WorkshopCommandKind.Pause);
         pendingSequence = client.Pending!.Value.Sequence;
@@ -1909,24 +1872,8 @@ public sealed class WorkshopObservationTests
         }
         Assert.Contains(client.Observation.Receipts(client.Observation.Session, default).Value!,
             row => row.Sequence == refused.Response.Sequence && row.Result == refused.Response.Result);
-        Assert.Equal(running.Read.Tick, Committed(client).Read.Tick);
-        Assert.Equal(WorkshopSimulationPhase.Running, Committed(client).Phase);
-        var memory = await client.Execute(WorkshopCommandKind.ObserveMemory);
-        Assert.Equal(new WorkshopCommandResult(WorkshopCommandOutcome.Rejected, WorkshopRejection.Busy), memory.Response.Result);
-        Assert.Equal(WorkshopSimulationPhase.Faulted, memory.Response.Phase);
-        Assert.False(memory.Applicable);
-        Assert.Equal(memory.Response.Sequence, ReceiptAfter(client).Sequence);
-        Assert.Equal(running, Committed(client));
-        if (earlierPublication is { } witnessed)
-        {
-            transport.DeliverRead(witnessed);
-            Assert.Equal(witnessed.Publication, Committed(client).Publication);
-            Assert.Equal(WorkshopSimulationPhase.Running, Committed(client).Phase);
-        }
-        var fault = transport.ReleasePhysicalRead();
         Assert.Equal(running.Projection, fault.Projection);
-        Assert.Equal(fault.Publication, Committed(client).Publication);
-        Assert.Equal(fault.Result, Committed(client).Result);
+        Assert.Equal(last, Committed(client).Read.Tick);
         Assert.Equal(WorkshopSimulationPhase.Faulted, Committed(client).Phase);
         Assert.Equal(WorkshopCommandOutcome.Applied, (await client.QueryMemory()).Result.Outcome);
     }
@@ -2408,16 +2355,15 @@ public sealed class WorkshopObservationTests
         Assert.True((await reset).Applicable);
     }
 
-    public enum ControlRefusalTiming { Running, BeforeFault, Faulted }
+    public enum ControlRefusalTiming { Running, Faulted }
 
     [Theory]
     [InlineData(WorkshopCommandKind.Cancel, WorkshopRejection.Capacity, ControlRefusalTiming.Running)]
-    [InlineData(WorkshopCommandKind.Cancel, WorkshopRejection.Busy, ControlRefusalTiming.BeforeFault)]
-    [InlineData(WorkshopCommandKind.Cancel, WorkshopRejection.WrongPhase, ControlRefusalTiming.BeforeFault)]
-    [InlineData(WorkshopCommandKind.Cancel, WorkshopRejection.StaleGeneration, ControlRefusalTiming.BeforeFault)]
+    [InlineData(WorkshopCommandKind.Cancel, WorkshopRejection.Busy, ControlRefusalTiming.Faulted)]
+    [InlineData(WorkshopCommandKind.Cancel, WorkshopRejection.StaleGeneration, ControlRefusalTiming.Faulted)]
     [InlineData(WorkshopCommandKind.Cancel, WorkshopRejection.Capacity, ControlRefusalTiming.Faulted)]
     [InlineData(WorkshopCommandKind.Cancel, WorkshopRejection.WrongPhase, ControlRefusalTiming.Faulted)]
-    [InlineData(WorkshopCommandKind.Dispose, WorkshopRejection.Busy, ControlRefusalTiming.BeforeFault)]
+    [InlineData(WorkshopCommandKind.Dispose, WorkshopRejection.Busy, ControlRefusalTiming.Faulted)]
     [InlineData(WorkshopCommandKind.Dispose, WorkshopRejection.Capacity, ControlRefusalTiming.Running)]
     [InlineData(WorkshopCommandKind.Dispose, WorkshopRejection.WrongPhase, ControlRefusalTiming.Faulted)]
     [InlineData(WorkshopCommandKind.Dispose, WorkshopRejection.StaleGeneration, ControlRefusalTiming.Faulted)]
@@ -2433,7 +2379,7 @@ public sealed class WorkshopObservationTests
                 BinaryPrimitives.WriteUInt64LittleEndian(bytes.AsSpan(PhysicsGpuAbi.HeaderEpochOffset), incumbent.Read.Epoch.Value + 1);
             var tick = await transport.AdvanceWithHeldDelivery(Task.CompletedTask, () => { });
             Assert.Equal(new WorkshopCommandResult(WorkshopCommandOutcome.Faulted, WorkshopRejection.InvalidRead), tick);
-            if (timing == ControlRefusalTiming.Faulted) transport.ReleasePhysicalRead();
+            transport.ReleasePhysicalRead();
         }
         var view = Committed(client);
         transport.HoldNextAcknowledgement = true;
@@ -2461,16 +2407,12 @@ public sealed class WorkshopObservationTests
         await Assert.ThrowsAsync<InvalidOperationException>(() => client.Execute(WorkshopCommandKind.Reset));
         transport.ReleaseAcknowledgement();
         var genuine = await memory;
-        var expectedMemory = timing switch
-        {
-            ControlRefusalTiming.Running => new WorkshopCommandResult(WorkshopCommandOutcome.Rejected, WorkshopRejection.WrongPhase),
-            ControlRefusalTiming.BeforeFault => new WorkshopCommandResult(WorkshopCommandOutcome.Rejected, WorkshopRejection.Busy),
-            _ => new WorkshopCommandResult(WorkshopCommandOutcome.Applied, WorkshopRejection.None)
-        };
+        var expectedMemory = timing == ControlRefusalTiming.Running
+            ? new WorkshopCommandResult(WorkshopCommandOutcome.Rejected, WorkshopRejection.WrongPhase)
+            : new WorkshopCommandResult(WorkshopCommandOutcome.Applied, WorkshopRejection.None);
         Assert.Equal(expectedMemory, genuine.Response.Result);
         Assert.Equal(genuine.Response.Sequence, ReceiptAfter(client).Sequence);
         Assert.Equal(view.Phase, Committed(client).Phase);
-        if (timing == ControlRefusalTiming.BeforeFault) transport.ReleasePhysicalRead();
         if (timing != ControlRefusalTiming.Running)
             Assert.Equal(WorkshopSimulationPhase.Faulted, Committed(client).Phase);
         var cancel = await client.Execute(WorkshopCommandKind.Cancel, target: runOwner);
@@ -2522,12 +2464,12 @@ public sealed class WorkshopObservationTests
         var arrival = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var browserControls = new List<byte[]>();
         WorkshopPhysicalPublication? packet = null;
-        (byte[] Response, byte[] Sequence, bool ObservationPending, bool RequiresEarlierRead)? reservation = null;
+        (byte[] Response, byte[] Sequence)? reservation = null;
         transport.BrowserScheduleOutput = browserControls.Add;
-        transport.TerminalReservation = (response, sequence, observationPending, requiresEarlierRead) =>
+        transport.TerminalReservation = (response, sequence, _) =>
         {
             Assert.Null(reservation);
-            reservation = (response, sequence, observationPending, requiresEarlierRead);
+            reservation = (response, sequence);
         };
         transport.TransitAcknowledgement = (command, ready, bytes) =>
         {
@@ -2540,9 +2482,8 @@ public sealed class WorkshopObservationTests
             Assert.Equal(running.Cadence, sent.Cadence);
             Assert.Equal(sent.Sequence.Value, BinaryPrimitives.ReadUInt64LittleEndian(actual.Sequence));
             Assert.Equal(sent.Sequence, WorkshopWireFlatBuffers.DecodeResponse(bytes).Sequence);
-            Assert.False(actual.RequiresEarlierRead);
             return WorkerHostStartupTests.ReplayRegisteredPauseEgress(packet!.Value, browserControls,
-                command, ready, actual.Response, actual.Sequence, actual.ObservationPending, actual.RequiresEarlierRead);
+                command, ready, actual.Response, actual.Sequence);
         };
         transport.HoldNextAcknowledgement = true;
         transport.NextAcknowledgementArrival = arrival;
@@ -2551,7 +2492,6 @@ public sealed class WorkshopObservationTests
             Assert.Equal(WorkshopSimulationPhase.Paused, response.Phase);
             Assert.Equal(new(WorkshopCommandOutcome.Applied, WorkshopRejection.None), response.Result);
             Assert.Equal(readCount + 1, transport.DeliveredPhysicalReads);
-            Assert.Equal(physical.Publication.Value, BinaryPrimitives.ReadUInt64LittleEndian(transport.LastPhysicalReceipt!.AsSpan(16)));
             Assert.Equal(physical.Read.Tick, response.Read.Tick);
             return Task.CompletedTask;
         };
@@ -3528,10 +3468,8 @@ public sealed class WorkshopObservationTests
         return sample;
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task AutonomousCompletionRequiresAnAdmittedTerminalRunRead(bool claimsLimit)
+    [Fact]
+    public async Task AutonomousCompletionRequiresTheLastTickOfTheRun()
     {
         using var transport = new WorkshopActivationAnimationTests.NativeClient();
         var client = transport.Client;
@@ -3540,15 +3478,7 @@ public sealed class WorkshopObservationTests
         await client.Execute(WorkshopCommandKind.Run);
         await transport.Advance(1);
         var current = Committed(client);
-        var read = claimsLimit ? await transport.AdvanceWithoutDelivery(checked((int)settings.RunTickLimit - 1)) : current.Read;
-        var publication = transport.LatestWorkerRead;
-        if (claimsLimit)
-        {
-            var reported = await client.Execute(WorkshopCommandKind.ObserveMemory);
-            Assert.Equal(new WorkshopCommandResult(WorkshopCommandOutcome.Rejected, WorkshopRejection.WrongPhase), reported.Response.Result);
-            Assert.Equal(read.Tick, reported.Response.Read.Tick);
-            Assert.Equal(read.Tick, Committed(client).Read.Tick);
-        }
+        var read = current.Read;
         var early = current with { Sequence = default, Kind = WorkshopResponseKind.AutonomousEndpoint, Publication = default,
             Phase = WorkshopSimulationPhase.Completed, Projection = new(current.Projection.Value + 1), Scene = transport.InstalledScene,
             Read = read, SourcePulse = new(read.Tick.Value) };
@@ -3556,13 +3486,6 @@ public sealed class WorkshopObservationTests
         Assert.Equal(current.Projection, Committed(client).Projection);
         Assert.Equal(read.Tick, Committed(client).Read.Tick);
         Assert.Equal(WorkshopSimulationPhase.Running, Committed(client).Phase);
-        if (claimsLimit)
-        {
-            Assert.Equal(WorkshopResponseKind.Read, publication.Kind);
-            transport.DeliverRead(publication);
-            await transport.CompleteRun().WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
-            Assert.Equal(WorkshopSimulationPhase.Completed, Committed(client).Phase);
-        }
     }
 
     [Fact]
@@ -3616,26 +3539,12 @@ public sealed class WorkshopObservationTests
                 Assert.Throws<ArgumentException>(() => transport.DeliverPrepare(candidate, transition));
         };
 
-        var output = new List<WorkshopPhysicalPublication>();
-        WorkshopResponse completed = default;
-        transport.PhysicalPublication = packet =>
-        {
-            output.Add(packet);
-            // The browser holds the autonomous Commit and has not yet consumed its physical completion read.
-            completed = Committed(client);
-            Assert.Equal(WorkshopResponseKind.AutonomousEndpoint, completed.Kind);
-            // A completion read carrying the pre-Cancel revision differs from the unconsumed autonomous Commit and is refused by type.
-            var earlier = transport.DeliveredPhysicalReads;
-            var stale = AsRead(completed) with { Publication = new(terminal.Publication.Value + 1) };
-            Assert.Equal("Physical completion must match its unconsumed autonomous Commit.", Assert.Throws<ArgumentException>(
-                () => transport.DeliverRead(stale with { Read = stale.Read with { Revision = terminal.Read.Revision } })).Message);
-            // A publication gap before the completed read is no refusal (D12); only its endpoint must match.
-            var changed = packet.Response with { Read = packet.Response.Read with { Revision = new(afterCancel.Revision.Value + 1) } };
-            Assert.Throws<ArgumentException>(() => transport.DeliverRead(changed));
-            Assert.Equal(earlier, transport.DeliveredPhysicalReads);
-            Assert.Equal(WorkshopResponseKind.AutonomousEndpoint, Committed(client).Kind);
-        };
+        // The installation of the finished Run carries its last tick; nothing is published besides.
+        transport.PhysicalPublication = _ => Assert.Fail("A finished Run makes no tick.");
         await transport.CompleteRun().WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        var completed = Committed(client);
+        Assert.Equal(WorkshopResponseKind.AutonomousEndpoint, completed.Kind);
+        Assert.Throws<ArgumentException>(() => transport.DeliverRead(AsRead(completed) with { Publication = new(terminal.Publication.Value + 1) }));
         Assert.Equal(WorkshopSimulationPhase.Completed, completed.Phase);
         Assert.Equal(default, completed.Sequence);
         Assert.Equal(default, completed.Publication);
@@ -3651,22 +3560,6 @@ public sealed class WorkshopObservationTests
         Assert.Equal(completed.Projection, Committed(client).Projection);
         transport.Recalibrate();
         AssertPresentedOnce(transport, completed);
-        var publication = Assert.Single(output);
-        var decoded = WorkshopWireFlatBuffers.DecodeResponse(publication.Read);
-        Assert.Equal(client.Observation.Session, decoded.Session);
-        Assert.Equal(terminal.Publication.Value + 1, decoded.Publication.Value);
-        Assert.Equal(completed.Read.Revision, decoded.Read.Revision);
-        Assert.Equal(completed.Read.PhysicalRevision, decoded.Read.PhysicalRevision);
-        var poseTimestamp = WorkshopPoseRing.TimestampOffset(0, decoded.Read.Bodies.Count);
-        Assert.Equal(decoded.Read.Capture!.Value.Time.Value, BinaryPrimitives.ReadInt64LittleEndian(publication.Pose.AsSpan(poseTimestamp)));
-        Assert.Equal(completed.Read.Electrical[0], decoded.Read.Electrical[0]);
-        Assert.Equal(WorkshopResponseKind.Read, decoded.Kind);
-        Assert.Equal(decoded.Publication, Committed(client).Publication);
-        var receipt = Assert.IsType<byte[]>(transport.LastPhysicalReceipt);
-        Assert.Equal(24, receipt.Length);
-        Assert.Equal(decoded.Session.Low, BinaryPrimitives.ReadUInt64LittleEndian(receipt));
-        Assert.Equal(decoded.Session.High, BinaryPrimitives.ReadUInt64LittleEndian(receipt.AsSpan(8)));
-        Assert.Equal(decoded.Publication.Value, BinaryPrimitives.ReadUInt64LittleEndian(receipt.AsSpan(16)));
         Assert.Equal(completed.Read.Capture, Committed(client).Read.Capture);
         Assert.False(transport.Frame(out _));
     }

@@ -2,7 +2,7 @@ import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 // Story 9.4b R5/P10 and Murdoch-2 H1/M1/M2: the session clock ring, its master-side reply checks (the JS port
-// of WorkshopClockWire.EncodeReply), the Simulation heartbeat and the Simulation's derivation exchange, slew and
+// of WorkshopClockWire.EncodeReply) and the Simulation's derivation exchange, slew and
 // re-derivation. The peer, probe and reply bytes follow WorkshopClockWire exactly (bytes 0..3 of a peer are zero padding); the
 // managed decoder (DecodeReply) consumes these replies in every Chrome suite, and WorkshopWireTests pins the same layout
 // on the C# side. WorkshopClockDerivationTests decide drift natively; this file proves the ring mechanics they rely on.
@@ -199,12 +199,8 @@ test('a slew installs the new correction under the same epoch, so requester mapp
     } finally { await stop(master); }
 });
 
-test('the Simulation heartbeat advances only when the Simulation beats, and a ring of another layout is refused', () => {
-    const buffer = clockRing.createClockRing(), clock = clockRing.attachClockRing(buffer);
-    assert.equal(clockRing.heartbeat(clock), 0);
-    clockRing.beat(clock); clockRing.beat(clock);
-    assert.equal(clockRing.heartbeat(clock), 2, 'the Browser reads exactly the beats of the Simulation event loop');
-    assert.equal(clockRing.readDerivation(clock).epoch, 0, 'the heartbeat word is separate from the derivation epoch');
+test('a clock ring of another layout is refused', () => {
+    const buffer = clockRing.createClockRing();
     // Story 9A.1 (F.10): the ring carries no layout version; a ring of another layout is refused by its structure.
     assert.equal('ClockRingVersion' in clockRing, false);
     assert.equal(new Int32Array(buffer)[1], 0, 'header word 1 is zero padding');

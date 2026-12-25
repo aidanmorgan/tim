@@ -7,7 +7,7 @@ import { attachClockRing, requestReply } from '../clock-ring.js';
 import { AnimationOutputKind, WorkshopRuntimeRole } from '../../tools/e2e/.wire/curious-contraptions/wire.js';
 import { CommittedReadAdmission } from '../../tools/e2e/.enums/mirrored.js';
 import { EventRingCursor, eventDelivery } from '../event-ring-cursor.js';
-import { CommittedReadSlotReader } from '../committed-read-slot.js';
+import { TickRingReader } from '../tick-ring.js';
 
 // A rejected module evaluation raises no error event on the page, so a runtime that cannot load reports itself.
 function loadFailed(error: unknown): never {
@@ -36,10 +36,10 @@ let service: ReturnType<typeof setInterval> | undefined;
 let disposed = false, bootstrapped = false, qualified = false;
 // Story 9A.23: this worker's own cursor over the session event ring (the Simulation worker posts each ring on the master port).
 let events: EventRingCursor | undefined = new EventRingCursor();
-// ENGINE-ONE-WAY-INSTALL D5: the latest-read slot the Simulation worker posts on the master port. Each Service turn offers its newest
-// unoffered read; a read held for a pending install is offered again only after the next schedule control.
-const reads = new CommittedReadSlotReader();
-let offeredPublication = 0n, readHeld = false;
+// ENGINE-ONE-TICK: the ring of committed ticks, which the Simulation worker posts on the master port. Each Service turn offers its newest
+// tick once, if it belongs to the installed world; a tick held for a pending install is offered again only after the next schedule control.
+const ticks = new TickRingReader();
+let offeredTick = 0, tickHeld = false;
 // The latest sample per target: one entry per animated target of the machine, with no fixed target capacity (Story 9R.5b).
 let pendingSample: Uint8Array | undefined;
 const latestSamples = new Map<bigint, Uint8Array<ArrayBuffer>>();
@@ -73,13 +73,14 @@ function flushSample() {
     pendingSample = value.slice();
     self.postMessage({ animationOutput: value }, [value.buffer]);
 }
-function offerNewestRead() {
-    if (readHeld) return;
-    const read = reads.newest(offeredPublication);
-    if (!read) return;
-    const admission = host.CommittedRead(read.bytes);
-    if (admission === CommittedReadAdmission.Held) readHeld = true;
-    else if (admission === CommittedReadAdmission.Adopted || admission === CommittedReadAdmission.Superseded) offeredPublication = read.publication;
+function offerNewestTick() {
+    const newest = ticks.newest;
+    if (tickHeld || newest === offeredTick || ticks.world(newest) !== Number(host.EventEpoch())) return;
+    const bytes = ticks.read(newest);
+    if (!bytes) return;
+    const admission = host.CommittedRead(bytes);
+    if (admission === CommittedReadAdmission.Held) tickHeld = true;
+    else if (admission === CommittedReadAdmission.Adopted || admission === CommittedReadAdmission.Superseded) offeredTick = newest;
     else throw new Error('Unknown committed read admission.');
 }
 runtime.setModuleImports<AnimationImports>('workshopAnimation', {
@@ -135,9 +136,9 @@ self.onmessage = event => {
                         throw new Error('Unsupported Animation master-port envelope.');
                     if (envelope.scheduleControl instanceof Uint8Array) {
                         host.ScheduleControl(envelope.scheduleControl);
-                        readHeld = false;
-                    } else if (envelope.committedReadSlot instanceof SharedArrayBuffer)
-                        reads.attach(envelope.committedReadSlot);
+                        tickHeld = false;
+                    } else if (envelope.tickRing instanceof SharedArrayBuffer)
+                        ticks.attach(envelope.tickRing);
                     else if (envelope.eventRing instanceof SharedArrayBuffer)
                         events!.attach(envelope.eventRing);
                     else throw new Error('Unsupported Animation master-port envelope.');
@@ -151,9 +152,9 @@ self.onmessage = event => {
             // reply never faults the session: the mapping recalibrates as counted telemetry (Story 9.4b).
             service = setInterval(() => {
                 try {
-                    // Each turn first offers the newest committed read, then takes the records committed since this worker's cursor,
+                    // Each turn first offers the newest tick, then takes the event records committed since this worker's cursor, both
                     // for the installed world only.
-                    offerNewestRead();
+                    offerNewestTick();
                     const read = events!.read(BigInt(host.EventEpoch()));
                     if (read.records.length !== 0 || read.skipped !== 0n) host.EventRecords(eventDelivery(read));
                     host.Service();

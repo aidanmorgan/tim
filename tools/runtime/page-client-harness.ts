@@ -1,4 +1,4 @@
-import * as poseRing from '../../CuriousContraptions.web/wwwroot/pose-ring.js';
+import * as tickRing from '../../CuriousContraptions.web/wwwroot/tick-ring.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import vm from 'node:vm';
@@ -8,18 +8,17 @@ import { NativeClockProfile, WorkshopCaptureMode, WorkshopRuntimeRole } from '..
 import type * as ClientModule from '../../CuriousContraptions.web/wwwroot/workshop-client.js';
 
 type ClientApi = Pick<typeof ClientModule, 'create' | 'dispose' | 'status' | 'readEvents' | 'openObservationEvents' |
-    'readObservationEvents' | 'closeObservationEvents' | 'eventBytes' | 'eventReadIdentity' |
+    'readObservationEvents' | 'closeObservationEvents' | 'eventBytes' | 'installWorld' |
     'send' | 'acknowledgement' | 'completeAcknowledgement'>;
 type PlatformConnection = {
     bootstrap: Uint8Array;
     toWorker(data: object): void;
-    physical(read: Uint8Array, identity: Uint8Array): void;
+    physical(read: Uint8Array): void;
     schedule(control: Uint8Array): void;
 };
 class Channel { port1 = new HarnessPort(); port2 = new HarnessPort(); }
-export async function poseClient(connection?: PlatformConnection) {
+export async function pageClient(connection?: PlatformConnection) {
     const workers: PlatformWorker[] = [];
-    let bootstrapRing: SharedArrayBuffer | undefined;
     class PlatformWorker {
         onmessage: ((event: { data: unknown }) => void) | null = null;
         onerror: ((event: { message: string }) => void) | null = null;
@@ -37,8 +36,6 @@ export async function poseClient(connection?: PlatformConnection) {
                     queueMicrotask(() => this.emit({ ready: true, nativeClock: new Float64Array([NativeClockProfile.IsolatedWitnessedPerformanceNow, 1, 1, 0, .001, 1, 0]) }));
                 } else {
                     assert.ok(data.bootstrap instanceof Uint8Array);
-                    assert.ok('poseRing' in data && data.poseRing instanceof SharedArrayBuffer);
-                    bootstrapRing = data.poseRing;
                     const peer = new Uint8Array(64), view = new DataView(peer.buffer);
                     view.setUint32(4, NativeClockProfile.IsolatedWitnessedPerformanceNow, true); peer.set(data.bootstrap, 8);
                     view.setBigUint64(24, 1n, true); view.setBigUint64(40, 1n, true);
@@ -59,14 +56,13 @@ export async function poseClient(connection?: PlatformConnection) {
     const source = await fs.readFile('CuriousContraptions.web/wwwroot/workshop-client.js', 'utf8');
     const module = new vm.SourceTextModule(source, { context });
     await module.link(async specifier => {
-        if (specifier.includes('pose-ring')) return new vm.SyntheticModule(Object.keys(poseRing), function () { for (const [key, value] of Object.entries(poseRing)) this.setExport(key, value); }, { context });
-        const exports: Record<string, unknown> = specifier.includes('event-ring-cursor')
+        const exports: Record<string, unknown> = specifier.includes('tick-ring') ? tickRing : specifier.includes('event-ring-cursor')
             ? { EventRingCursor, eventDelivery }
             : specifier.includes('native-clock')
                 ? { admitNativeClock: async () => {}, nativeNow: () => 0, nativeClockEvidence: () => [] }
                 : specifier.includes('clock-ring')
                     ? { createClockRing: () => new SharedArrayBuffer(64), attachClockRing: () => ({}),
-                        requestReply: () => { throw new Error('Unused pose clock request.'); }, heartbeat: () => 0 }
+                        requestReply: () => { throw new Error('Unused page clock request.'); } }
                     : { requireIsolation: () => {}, watchIsolation: () => () => {}, isolationQualified: () => {},
                         isolationEvidence: () => ({}), stopIsolation: () => {}, reportStage: () => {} };
         return new vm.SyntheticModule(Object.keys(exports), function () {
@@ -77,12 +73,10 @@ export async function poseClient(connection?: PlatformConnection) {
     const api = module.namespace as unknown as ClientApi;
     const id: number = await api.create(connection?.bootstrap ?? new Uint8Array(16).fill(1), [64, 64, 64],
         WorkshopCaptureMode.Production, false, () => {},
-        () => connection?.physical(api.eventBytes(id), api.eventReadIdentity(id)),
+        () => connection?.physical(api.eventBytes(id)),
         () => connection?.schedule(api.eventBytes(id)), () => {}, () => {}, () => {}, () => {}, () => {}, () => {});
-    assert.ok(bootstrapRing);
     const simulation = workers.find(worker => !worker.animation)!;
-    return { api, id, bootstrapRing, deliver(data: unknown) { simulation.emit(data); },
-        deliverRing(buffer: SharedArrayBuffer) { simulation.emit({ poseRing: buffer }); },
+    return { api, id, deliver(data: unknown) { simulation.emit(data); },
         deliverEvents(buffer: SharedArrayBuffer) { simulation.emit({ eventRing: buffer }); },
         dispose() { api.dispose(id); } };
 }

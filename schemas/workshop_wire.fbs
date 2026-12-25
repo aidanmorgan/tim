@@ -124,7 +124,6 @@ enum NativeClockProfile : uint32 { IsolatedWitnessedPerformanceNow = 2 }
 enum OscillatorPhase : uint32 { Stopped = 0, Running = 1 }
 enum PhysicalStepProfile : uint32 { Canonical480Hz = 1 }
 enum PortRole : uint32 { ActivationOut = 1, SetIn = 2, ResetIn = 3, ActivationIn = 4, Supply = 7, PowerIn = 8, Tie = 9, Drive = 12, DriveIn = 13 }
-enum PosePublicationPreparation : int32 { Ready = 0, StorageUnavailable = 1 }
 enum PresentationCadence : uint32 { AdmittedDisplay = 0, Hz30 = 1, Hz60 = 2, Hz90 = 3, Hz120 = 4, Hz144 = 5 }
 enum ScheduleControlKind : uint32 { Prepare = 1, Commit = 3, Abort = 5 }
 enum SimulationCadence : uint32 { Hz60 = 1, Hz120 = 2, Hz240 = 3 }
@@ -134,6 +133,7 @@ enum SimulationEventKind : uint32 { None = 0, Impact = 1, Passage = 2, Threshold
 enum SupplyConsumerKind : uint32 { PrismaticDrive = 0, RevoluteDrive = 1, MechanicalTransmission = 2 }
 enum SupplyNodeKind : int32 { Source = 0, Contact = 1, Consumer = 2, LogicGate = 3, Store = 4, Junction = 5 }
 enum SupplyTerminal : uint8 { Output = 0, PowerIn = 1, Input = 2 }
+enum TickRingPreparation : int32 { Ready = 0, StorageUnavailable = 1 }
 enum TraceEnd : int32 { Complete = 0, Reset = 1, Disposed = 2, Fault = 4, InvalidRecord = 5, Overflow = 6 }
 enum TraceTimingStatus : int32 { Complete = 0, Incomplete = 1 }
 enum TransmissionEngagementPhase : uint32 { Open = 0, Closing = 1, Engaged = 2, Opening = 3 }
