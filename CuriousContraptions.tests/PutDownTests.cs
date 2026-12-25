@@ -707,6 +707,26 @@ public sealed class PutDownTests
         }
     }
 
+    /// <summary>Clicked anywhere on the shoulder of a Weight, round its handle, a part with a hollow in it goes to a place that the game
+    /// takes. failure: it is put 7 to 15 cm into the handle, and the Run is refused.</summary>
+    [Theory]
+    [InlineData("pipe_bend_45")]
+    [InlineData("ball_detector")]
+    [InlineData("powered_gate")]
+    public void APartClickedOntoAWeightsShoulderIsAccepted(string part)
+    {
+        var registry = Registry();
+        var weight = Placed(new("weight"), 1, PutDown(new("weight"), new(0f, Bench, 0f), [], registry: registry));
+        for (var x = -8; x <= 8; x++)
+            for (var z = -8; z <= 8; z++)
+            {
+                var target = new Vector3(x * .04f - .002f, .099f, z * .04f - .007f);
+                var made = PutDown(new(part), target, [weight], registry: registry);
+                Assert.Equal(PlacementRefusal.None, made.Refusal);
+                Assert.True(Refusal(weight, Placed(new(part), 2, made)) is null, $"{part} at {target}: put at {made.Position}, which the game refuses");
+            }
+    }
+
     /// <summary>A 1 m post on a 1.2 m wide block leaves a rim 0.1 m wide. Pointed at the rim, a ball has no room on the block, and says
     /// so. failure: it stands on the post, which the pointer is not on, or half inside it.</summary>
     [Fact]
