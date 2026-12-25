@@ -28,12 +28,11 @@
         // worker started.
         return { response: await fetch(url, { redirect: 'error', cache: 'no-cache', signal }), fromStore: false };
     }
-    /** Tells the page the packed size of a file, if the site names it, and whether the browser's store has it, for its loading screen. A worker
-     * cannot hear this, so its files are told to all windows; each knows its own build by the address. */
+    /** Tells a page the packed size of a file that it asked for, if the site names it, and whether the browser's store has it, for its loading
+     * screen. A file that a worker asked for is told to nobody: which page the worker belongs to is not known here. */
     async function announce(clientId: string, file: string, response: Response, fromStore: boolean) {
         const client = await workerScope.clients.get(clientId), length = response.headers.get('Content-Length');
-        const hearers = client?.type === 'worker' ? await workerScope.clients.matchAll({ type: 'window', includeUncontrolled: true }) : client ? [client] : [];
-        for (const hearer of hearers) hearer.postMessage({ file, bytes: length === null ? null : Number(length), fromStore });
+        if (client?.type === 'window') client.postMessage({file, bytes: length === null ? null : Number(length), fromStore });
     }
     // A changed worker waits until a starting page asks for it; that page then loads itself again. Taking over ends the machine that
     // runs in another window, so the worker goes on waiting while there are two.

@@ -85,10 +85,10 @@ test('the page hears that the length of a file is not known', async () => {
     const h = worker([game], new Map(), {}); await h.load(build + 'godot.wasm');
     assert.deepEqual(h.told, [{ file: build + 'godot.wasm', bytes: null, fromStore: false }]);
 });
-// Defect: the page cannot say that the simulation's files travel, because a worker asked for them.
-test('the page also hears of the files that its workers ask for', async () => {
-    const h = worker(); await h.load(build + 'simulation/_framework/dotnet.native.wasm', 'worker');
-    assert.deepEqual(h.told, [{ file: build + 'simulation/_framework/dotnet.native.wasm', bytes: 22451753, fromStore: false }]);
+// Defect: a page takes the files that the simulation of another tab asks for for its own.
+test('no page hears of a file that a worker asks for, because nobody knows whose worker it is', async () => {
+    const h = worker([game, game + 'index.html']), response = await h.load(build + 'simulation/_framework/dotnet.native.wasm', 'worker');
+    assert.equal(response?.status, 200); assert.deepEqual(h.told, []);
 });
 // Defect: a server that does not have a new build yet says "not found", the browser keeps that answer, and the game never starts again.
 test('a stored "not found" is asked for again', async () => {

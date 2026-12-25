@@ -3,7 +3,7 @@
 // again; beside another game window it is refused below. A controller answering in any other shape is refused by the handshake.
 enum Phase { waiting, booting, qualified, failed }
 // What the loading screen says is happening. A start has no time limit: a slow one is explained, and only a reported failure ends it.
-export const enum LoadingStage { Preparing, PreparingWithReload, Reloaded, LoadingGame, DownloadingGame, LoadingEngine, UnpackingParts, LoadingSimulation, DownloadingSimulation, StartingWorkshop, MatchingClocks, NewBuild }
+export const enum LoadingStage { Preparing, PreparingWithReload, Reloaded, LoadingGame, DownloadingGame, LoadingEngine, UnpackingParts, LoadingSimulation,StartingWorkshop, MatchingClocks, NewBuild }
 export type ShowStage = (stage: LoadingStage, done?: number, total?: number) => void;
 /** A file of the game did not arrive, or does not fit the others. Raised where the file is loaded: every browser words it differently, so nobody
  * can tell it from the text later. */

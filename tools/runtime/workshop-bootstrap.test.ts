@@ -36,13 +36,13 @@ const unpacked = { 'godot.wasm': 40_000_000, 'godot.pck': 13_400_458 }, allUnpac
 const travelling: Files = { wasm: { bytes: 22_000_000, fromStore: false }, pck: { bytes: 4_000_000, fromStore: false }, counted: [12_100_000, 26_700_229, allUnpacked] };
 const stored: Files = { ...travelling, wasm: { bytes: 22_000_000, fromStore: true }, pck: { bytes: 4_000_000, fromStore: true } };
 /** What a deployment does to a start: this page's mark, the mark that the site then shows (null: it cannot be asked), where its answer goes silent,
- * whether this start is already the restarted one or what an earlier page left about it, how the files arrive, a file that a worker then asks for,
- * whether the browser refuses the game its storage, and the reason why the start fails. */
-interface Deployment { mark?: string; site?: string | null; silence?: Silence; restarted?: boolean; marker?: string; files?: Files; workerFile?: { file: string; fromStore: boolean }; refuseStorage?: boolean; reason?: Error; }
+ * whether this start is already the restarted one or what an earlier page left about it, how the files arrive, whether the browser refuses the game
+ * its storage, and the reason why the start fails. */
+interface Deployment { mark?: string; site?: string | null; silence?: Silence; restarted?: boolean; marker?: string; files?: Files; refuseStorage?: boolean; reason?: Error; }
 const refusal = () => { throw new Error('Access is denied for this document.'); };
 const settled = () => new Promise(resolve => setImmediate(resolve));
 const restartMarker = JSON.stringify({ startedAt: 1, lastNavigation: 1, isolationReload: false, workerReload: false, workerChange: false, newBuildRestart: true });
-async function boot(scenario: Scenario, { mark = 'A', site = mark, silence, restarted = false, marker = restarted ? restartMarker : undefined, files = travelling, workerFile, refuseStorage = false, reason }: Deployment = {}) {
+async function boot(scenario: Scenario, { mark = 'A', site = mark, silence, restarted = false, marker = restarted ? restartMarker : undefined, files = travelling, refuseStorage = false, reason }: Deployment = {}) {
     let letSiteAnswer!: () => void; const siteAnswers = new Promise<void>(resolve => { letSiteAnswer = resolve; });
     let resolveDone!: () => void, started = 0, quitted = 0, loaded = 0, reloads = 0, failure: unknown, receivedSizes: unknown;
     const done = new Promise<void>(resolve => { resolveDone = resolve; });
@@ -127,7 +127,6 @@ async function boot(scenario: Scenario, { mark = 'A', site = mark, silence, rest
                 if (scenario === Scenario.EngineStartExit) throw { name: 'ExitStatus', message: 'Program terminated with exit(1)', status: 1 };
                 this.config.onProgress(53_400_458, 53_400_458); // the engine's last progress report does not take the screen back a stage
                 api.reportStage(LoadingStage.LoadingSimulation, 34);
-                if (workerFile) for (const hear of hears) hear({ data: { bytes: 9_000_000, ...workerFile } });
                 api.reportStage(LoadingStage.StartingWorkshop);
                 // The engine is running: an audio file that does not load rejects without an address and must not end the start.
                 const late = new Error('Unable to load a worklet module.'); late.stack = undefined;
@@ -157,8 +156,8 @@ test('actual bootstrap isolates before start, renders progress and hides after q
 test('the loading screen names each stage in order, with the real amounts, and a slow start only adds a line', async () => {
     const h = await boot(Scenario.Ready);
     assert.deepEqual(h.shown, ['Preparing your browser', 'Loading the game', 'Downloading the game: 6 of 26 MB', 'Downloading the game: 13 of 26 MB',
-        'Loading the game engine', 'Unpacking the parts', 'Loading the simulation (34 files so far)', 'Starting the workshop']);
-    assert.deepEqual(h.announced, ['Loading the game', 'Downloading the game', 'Loading the game engine', 'Unpacking the parts', 'Loading the simulation', 'Starting the workshop'],
+        'Loading the game engine', 'Unpacking the parts', 'Getting the simulation ready (34 files so far)', 'Starting the workshop']);
+    assert.deepEqual(h.announced, ['Loading the game', 'Downloading the game', 'Loading the game engine', 'Unpacking the parts', 'Getting the simulation ready', 'Starting the workshop'],
         'a screen reader hears each stage once and no amounts');
     assert.match(h.slow.textContent, /few minutes.*leave this page open/);
     assert.equal(h.overlay.isConnected, false); assert.equal(h.failure, undefined);
@@ -168,14 +167,6 @@ test('a game that the browser holds is loaded and not downloaded', async () => {
     const h = await boot(Scenario.Ready, { files: stored });
     assert.deepEqual(h.shown.slice(0, 3), ['Preparing your browser', 'Loading the game', 'Loading the game engine']);
 });
-// Defect: the last long part of a first visit says "Loading" while 16 MB travel for the workers.
-const simulation = 'https://game.test/build-A/simulation/_framework/dotnet.native.wasm';
-for (const [name, workerFile, words] of [['that travel are downloaded', { file: simulation, fromStore: false }, 'Downloading the simulation (34 files so far)'],
-    ['that the browser holds are loaded', { file: simulation, fromStore: true }, 'Loading the simulation (34 files so far)'],
-    ['of another tab\'s build say nothing about this one', { file: simulation.replace('build-A', 'build-B'), fromStore: false }, 'Loading the simulation (34 files so far)']] as const)
-    test('the simulation\'s files ' + name, async () => {
-        const { shown } = await boot(Scenario.Ready, { workerFile }); assert.equal(shown.at(-2), words); assert.equal(shown.at(-1), 'Starting the workshop');
-    });
 /** What the loading screen says between the first stage and the engine's own. */
 const downloading = async (deployment: Deployment) => { const { shown } = await boot(Scenario.Ready, deployment); return shown.slice(1, shown.indexOf('Loading the game engine')); };
 // Defect: the engine's file, which the browser holds, counts as downloaded bytes of the other one, so the number runs ahead.

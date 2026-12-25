@@ -38,8 +38,7 @@ const STAGE_WORDS: Readonly<Record<LoadingStage, string>> = {
     [LoadingStage.DownloadingGame]: 'Downloading the game',
     [LoadingStage.LoadingEngine]: 'Loading the game engine',
     [LoadingStage.UnpackingParts]: 'Unpacking the parts',
-    [LoadingStage.LoadingSimulation]: 'Loading the simulation',
-    [LoadingStage.DownloadingSimulation]: 'Downloading the simulation',
+    [LoadingStage.LoadingSimulation]: 'Getting the simulation ready',
     [LoadingStage.StartingWorkshop]: 'Starting the workshop',
     [LoadingStage.MatchingClocks]: 'Matching the clocks of the game\'s parts. This device is busy and answers slowly. The game goes on as soon as they agree; '
         + 'reloading the page does not help',
@@ -90,19 +89,13 @@ const GODOT_THREADS_ENABLED = false;
         if (statusSlow.textContent !== words) statusSlow.textContent = words;
     }
 
-    // The workers' files lie in folders of their own. The simulation is downloaded, and not only loaded, once one of them travels.
-    const workerFolders = ['simulation/', 'animation/'].map(folder => new URL(folder, document.baseURI).href);
-    let simulationTravels = false, simulationFiles: number | undefined;
-
     // A new stage is announced politely. The amount beside it changes often and is not announced; the progress bar carries it.
     function showStage(stage: LoadingStage, done = 0, total = 0) {
         if (!initializing) return;
-        simulationFiles = stage === LoadingStage.LoadingSimulation ? done : undefined;
-        if (simulationFiles !== undefined && simulationTravels) stage = LoadingStage.DownloadingSimulation;
         slowStart ??= setTimeout(() => { takesLong = true; showExplanations(); }, Math.max(0, SLOW_START_MILLISECONDS - startupMilliseconds()));
         if (statusStage.textContent !== STAGE_WORDS[stage]) statusStage.textContent = STAGE_WORDS[stage];
         const megabytes = (bytes: number) => Math.round(bytes / 1000000);
-        statusAmount.textContent = done === 0 ? '' : simulationFiles !== undefined ? ` (${done} files so far)`
+        statusAmount.textContent = done === 0 ? '' : stage === LoadingStage.LoadingSimulation ?` (${done} files so far)`
             : total > 0 ? `: ${megabytes(done)} of ${megabytes(total)} MB` : `: ${megabytes(done)} MB so far`;
         if (done > 0 && total > 0) {
             statusProgress.value = done;
@@ -161,10 +154,6 @@ const GODOT_THREADS_ENABLED = false;
         if (!isArrival(data)) return;
         arrivals.set(data.file, data);
         if (noAnswer) explainNoAnswer();
-        if (!data.fromStore && !simulationTravels && workerFolders.some(folder => data.file.startsWith(folder))) {
-            simulationTravels = true;
-            if (simulationFiles !== undefined) reportStage(LoadingStage.LoadingSimulation, simulationFiles);
-        }
     });
 
     function reportProgress(current: number, total: number) {
