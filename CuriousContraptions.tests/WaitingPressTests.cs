@@ -10,7 +10,7 @@ public sealed partial class PalettePlacementTests
     public enum Awaited { Edit, RefusedEdit, Save, FailedSave, TypedNumber, UnreadableNumber }
     public enum BenchPress
     {
-        Run, Space, Place, PartsList, Undo, DeleteKey, Remove, Turn, LiftStep, LayerStep, MoveToLayer, Connect, Disconnect, Configure,
+        Run, Space, Place, PartsList, Undo, DeleteKey, Remove, Turn, LiftStep, LayerStep, MoveToLayer, Disconnect, Configure,
         Lesson, Atmosphere, Save, Load
     }
 
@@ -138,7 +138,6 @@ public sealed partial class PalettePlacementTests
                     case BenchPress.LiftStep: Action(scene, "↑"); break;
                     case BenchPress.LayerStep: PressKey(scene, Key.Pageup); break;
                     case BenchPress.MoveToLayer: Action(scene, "Move selected here"); break;
-                    case BenchPress.Connect: Of("Connect").EmitSignal(Button.SignalName.Pressed); break;
                     case BenchPress.Disconnect: Of("Disconnect").EmitSignal(Button.SignalName.Pressed); break;
                     case BenchPress.Configure: Of("Settings").EmitSignal(Button.SignalName.Pressed); break;
                     case BenchPress.Lesson:
@@ -170,7 +169,6 @@ public sealed partial class PalettePlacementTests
                 BenchPress.LiftStep => Part().Position.Y > stood.Origin.Y + .4f,
                 BenchPress.LayerStep => Part().Position.Z > stood.Origin.Z + .4f,
                 BenchPress.MoveToLayer => Mathf.IsEqualApprox(Part().Position.Z, 1),
-                BenchPress.Connect => Status(scene) == "Choose a part that takes power.",
                 BenchPress.Disconnect => scene.World.Construction.Connections.Count == 0,
                 BenchPress.Configure => Descendants<LineEdit>(Choices(scene)).Any(),
                 BenchPress.Lesson => scene.World.Construction.Puzzle.Id == new PuzzleId("first_principles"),
@@ -235,12 +233,15 @@ public sealed partial class PalettePlacementTests
     public void AFingerOnAConnectionButtonKeepsItsTapWhenAnAnswerComes(bool settingsOpen) => InTurn(() =>
         InWindow(new(1440, 900), new("battery"), (scene, client) =>
         {
-            Assert.Empty(ClickBench(scene));
+            PlaceAt(scene, new("battery"), new(-4, 3, 0));
+            PlaceAt(scene, new("cannon"), new(4, 3, 0));
+            var battery = Assert.IsType<WorkshopGenericInstance>(scene.World.Construction.Instances[0]);
+            Ended(scene.ChangeConnectionAsync(new(battery.Id, new("Supply"), scene.World.Construction.Instances[1].Id, new("PowerIn"),
+                WorkshopConnectionDomain.Electrical), true));
+            Assert.Empty(Select(scene, scene.World.Parts.Single(part => part.AuthoredId == battery.Id)));
             if (settingsOpen) OpenSettings(scene);
             Frame(scene);
-            var battery = Assert.IsType<WorkshopGenericInstance>(Assert.Single(scene.World.Construction.Instances));
-            var finger = Middle(Assert.Single(Descendants<Button>(Choices(scene)),
-                button => button.HasMeta("socket") && button.GetMeta("socket").AsString() == "Supply"));
+            var finger = Middle(Assert.Single(Descendants<Button>(Choices(scene)), button => button.Text == "Disconnect power"));
             client.HoldNextCompletion = true;
             var edit = scene.Ask(_ => scene.ApplyDeclaredParametersAsync(battery.Id, new(new Dictionary<ParameterId, float>(battery.Parameters.ToDictionary())
                 { [new("capacity")] = 900f })));
@@ -251,7 +252,7 @@ public sealed partial class PalettePlacementTests
             Frame(scene);
             Touch(finger, false);
             Frame(scene);
-            Assert.Equal("Choose a part that takes power.", Status(scene));
+            Assert.Empty(scene.World.Construction.Connections);
         }));
 
     /// <summary>An Undo pressed while a part is being placed takes that part back. failure: it takes back the change before it, or

@@ -1,4 +1,5 @@
 using CuriousContraptions.Abstractions;
+using CuriousContraptions.Bundle;
 using CuriousContraptions.Gpu;
 using Godot;
 
@@ -12,6 +13,7 @@ public sealed partial class PalettePlacementTests
     private readonly record struct SeenMark(Vector2 At, bool Lit, bool Faint);
     private static readonly bool[] EitherWay = [true, false];
     private static readonly float[] ShortDrags = [8, 30];
+    private static readonly string[] EndSignals = ["ExtendedOut", "RetractedOut"];
 
     private static BenchDrawing Drawing(Workshop scene) => Assert.IsType<BenchDrawing>(Named(scene, "ConnectionPoints"));
 
@@ -62,6 +64,18 @@ public sealed partial class PalettePlacementTests
 
     private static Vector2 BodyAt(Workshop scene, ulong part) =>
         Assert.Single(Descendants<Camera3D>(scene)).UnprojectPosition(PartOf(scene, part).GlobalPosition);
+
+    /// <summary>The place on a part of about a metre that is farthest from every mark: a press there means the part and no point.</summary>
+    private static Vector2 BetweenMarks(Workshop scene, string tool, ulong part)
+    {
+        var camera = Assert.Single(Descendants<Camera3D>(scene));
+        var marks = Marks(scene, tool);
+        float Nearest(Vector2 at) => marks.Min(mark => mark.At.DistanceTo(at));
+        var place = Enumerable.Range(0, 99).Select(i => new Vector3(i % 11 - 5, i / 11 - 4, 0) * .1f)
+            .Select(at => camera.UnprojectPosition(PartOf(scene, part).ToGlobal(at))).MaxBy(Nearest);
+        Assert.True(Nearest(place) > 24, $"precondition: the part shows a place that no mark takes, and the best is {Nearest(place)} from {string.Join(' ', marks)}");
+        return place;
+    }
 
     /// <summary>An empty place of the bench near its lower left corner.</summary>
     private static Vector2 EmptyBench(Workshop scene) => new(On(Named(scene, "PartsPanel")).End.X + 40, scene.GetViewport().GetVisibleRect().Size.Y - 150);
@@ -337,6 +351,82 @@ public sealed partial class PalettePlacementTests
         Assert.Equal(900f, ((WorkshopGenericInstance)scene.World.Construction.Instances[0]).Parameters[new("capacity")]);
         Assert.StartsWith("Connected: ", Status(scene), StringComparison.Ordinal);
     }));
+
+    /// <summary>T5. Each point of a part with several connects its own socket, and so it does on a part with other names for them. failure: the
+    /// wire that shall pull the pusher back pushes it out, or only the parts that the page was written for can be connected.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void EachPointConnectsItsOwnSocket(bool unfamiliar)
+    {
+        var source = TestBundle.Entry(new("linear_pusher"));
+        var kind = new PartId(unfamiliar ? "unfamiliar_pusher" : "linear_pusher");
+        PortId Name(PortId port) => unfamiliar ? new("own_" + port.Value) : port;
+        var entry = source with
+        {
+            Metadata = source.Metadata with { Id = kind.Value, PaletteOrder = 1001 },
+            Ports = [.. source.Ports.Select(port => port with { Id = Name(port.Id) }).Reverse()],
+            Electrical = source.Electrical! with { SupplyGraph = source.Electrical.SupplyGraph! with
+                { Ports = [.. source.Electrical.SupplyGraph.Ports.Select(binding => binding with { Port = Name(binding.Port) })] } }
+        };
+        OnPage(1366, 650, 1, (scene, _) =>
+        {
+            using var declared = DeclaredPhysics.Scoped(unfamiliar ? [entry] : []);
+            using var ports = DeclaredPorts.Scoped(TestBundle.Ports.Extend(unfamiliar ? [(kind, entry.Ports)] : []));
+            if (unfamiliar) scene.World.Registry.Load(BundleSchema.WriteEntries([.. TestBundle.Entries, entry]));
+            Lay(scene, ("battery", -4, 3), ("linear_pusher", 0, 3), ("powered_gate", 4, 3));
+            var laid = scene.World.Construction;
+            Ended(scene.World.ReplaceConstruction(laid with
+                { Instances = new([.. laid.Instances.Select(part => part.Id.Value == 2 ? (WorkshopGenericInstance)part with { PartId = kind } : part)]) }));
+            Frame(scene);
+            TakeTool(scene, "Power");
+            void PressPoint(ulong part, string socket) => Press(scene, MarkAt(scene, "Power", SocketAt(scene, part, socket)).At);
+
+            foreach (var (label, socket) in new[] { ("Push out", "ExtendIn"), ("Pull back", "RetractIn"), ("Power in", "PowerIn") })
+            {
+                PressPoint(1, "Supply");
+                Press(scene, BetweenMarks(scene, "Power", 2));
+                Assert.Empty(scene.World.Construction.Connections);
+                Assert.Contains($"{PartOf(scene, 2).Definition.Title}: {label}", Names(scene));
+                PressPoint(2, Name(new(socket)).Value);
+                Assert.Equal(Name(new(socket)), Assert.Single(scene.World.Construction.Connections).Input);
+                Assert.Empty(Undo(scene));
+                Frame(scene);
+            }
+            foreach (var socket in EndSignals)
+            {
+                PressPoint(2, Name(new(socket)).Value);
+                Press(scene, BodyAt(scene, 3));
+                Assert.Equal(Name(new(socket)), Assert.Single(scene.World.Construction.Connections).Output);
+                Assert.Empty(Undo(scene));
+                Frame(scene);
+            }
+        });
+    }
+
+    /// <summary>T5. A wire that closes a loop is made if the gates settle, and otherwise refused with the reason while the machine and Undo stay as
+    /// they are. failure: the player builds a machine that can never start, or cannot build a memory.</summary>
+    [Theory]
+    [InlineData("electrical_or", true)]
+    [InlineData("electrical_nand", false)]
+    public void ALoopIsMadeOnlyIfItSettles(string gate, bool settles) => OnPage(1366, 650, 1, (scene, client) =>
+    {
+        Lay(scene, (gate, -3, 3), ("electrical_or", 3, 3));
+        TakeTool(scene, "Power");
+        void Connect(ulong from, ulong to)
+        {
+            Press(scene, MarkAt(scene, "Power", SocketAt(scene, from, "Supply")).At);
+            Press(scene, MarkAt(scene, "Power", SocketAt(scene, to, "FirstIn")).At);
+        }
+        Connect(1, 2);
+        Assert.Single(scene.World.Construction.Connections);
+        var edits = client.EditCount;
+        Connect(2, 1);
+        Assert.Equal(settles ? (2, edits + 1) : (1, edits), (scene.World.Construction.Connections.Count, client.EditCount));
+        Assert.StartsWith(settles ? "Connected: " : "This would never settle.", Status(scene), StringComparison.Ordinal);
+        Assert.Empty(Undo(scene));
+        Assert.Equal(settles ? 1 : 0, scene.World.Construction.Connections.Count);
+    });
 
     /// <summary>T11. A point that has not been judged yet is neither lit nor faint, and a press on it still connects, or says why not. failure:
     /// in a large machine the player must wait before the second press.</summary>

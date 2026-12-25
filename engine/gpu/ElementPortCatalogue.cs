@@ -115,7 +115,7 @@ public sealed class ElementPortCatalogue : IEquatable<ElementPortCatalogue>
             throw Refused(ElementPortRejection.UndefinedSocket, element, index, "A port needs an identity.");
         if (!ClosedSet.IsDefined(port.Role))
             throw Refused(ElementPortRejection.UndefinedSocket, element, index, $"names the undefined role {(uint)port.Role}");
-        if (string.IsNullOrWhiteSpace(port.Presentation.Label) || port.Presentation.GlyphPath is { } glyph && string.IsNullOrWhiteSpace(glyph))
+        if (string.IsNullOrWhiteSpace(port.Presentation.Label))
             throw Refused(ElementPortRejection.UndefinedSocket, element, index, "declares missing or undefined socket presentation");
         if (!ConnectionDomains.TryGetDeclared(port.Domain, out var domain))
             throw Refused(ElementPortRejection.UnsupportedDomain, element, index, $"declares the domain {port.Domain}, which the engine does not connect");

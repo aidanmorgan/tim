@@ -47,33 +47,18 @@ internal static class ConnectionDomains
     public static bool TryGetDeclared(SimulationDomain declared, out WorkshopConnectionDomain domain) => Declared.TryGetValue(declared, out domain);
 }
 
-/// <summary>What one engine port direction is: the declared direction it admits, and whether a connection may start or end at it.</summary>
-internal sealed record WorkshopPortDirectionRoute(PortDirection Declared, bool StartsConnection, bool EndsConnection);
-
-/// <summary>The engine port direction table: one row per <see cref="WorkshopPortDirection"/>.</summary>
+/// <summary>The engine port direction table: the engine's direction for each declared one.</summary>
 internal static class WorkshopPortDirections
 {
-    private static readonly FrozenDictionary<WorkshopPortDirection, WorkshopPortDirectionRoute> Routes =
-        new Dictionary<WorkshopPortDirection, WorkshopPortDirectionRoute>
-        {
-            [WorkshopPortDirection.Input] = new(PortDirection.Input, StartsConnection: false, EndsConnection: true),
-            [WorkshopPortDirection.Output] = new(PortDirection.Output, StartsConnection: true, EndsConnection: false),
-            [WorkshopPortDirection.Bidirectional] = new(PortDirection.Bidirectional, StartsConnection: true, EndsConnection: true),
-        }.ToFrozenDictionary();
-
-    private static readonly FrozenDictionary<PortDirection, WorkshopPortDirection> Declared =
-        Routes.ToFrozenDictionary(route => route.Value.Declared, route => route.Key);
-
-    public static bool TryGet(WorkshopPortDirection direction, out WorkshopPortDirectionRoute route) => Routes.TryGetValue(direction, out route!);
+    private static readonly FrozenDictionary<PortDirection, WorkshopPortDirection> Declared = new Dictionary<PortDirection, WorkshopPortDirection>
+    {
+        [PortDirection.Input] = WorkshopPortDirection.Input,
+        [PortDirection.Output] = WorkshopPortDirection.Output,
+        [PortDirection.Bidirectional] = WorkshopPortDirection.Bidirectional,
+    }.ToFrozenDictionary();
 
     /// <summary>The engine direction of a declared direction; false for a direction the engine does not connect.</summary>
     public static bool TryGetDeclared(PortDirection declared, out WorkshopPortDirection direction) => Declared.TryGetValue(declared, out direction);
-
-    /// <summary>Whether a connection may start at a port of <paramref name="direction"/>.</summary>
-    public static bool StartsConnection(WorkshopPortDirection direction) => TryGet(direction, out var route) && route.StartsConnection;
-
-    /// <summary>Whether a connection may end at a port of <paramref name="direction"/>.</summary>
-    public static bool EndsConnection(WorkshopPortDirection direction) => TryGet(direction, out var route) && route.EndsConnection;
 }
 
 /// <summary>The engine signal kind table: one row per <see cref="WorkshopSignalKind"/>, naming the declared kind it admits.</summary>

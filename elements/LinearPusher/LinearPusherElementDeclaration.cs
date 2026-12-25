@@ -42,11 +42,11 @@ public sealed class LinearPusherElementDeclaration : ISliderElement, ISupplyElem
         [new(new(CoordinateKind.Prismatic, 0), new(1), new(0), new(1), -.25f, 0f, new(.06f))];
     public IReadOnlyList<PortDescriptor> Ports =>
     [
-        new(PowerIn, SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("Power in", "res://elements/LinearPusher/socket_power.svg"), null, new(-.45f, -.4f, .5f), Vector3.UnitZ),
-        new(new("ExtendIn"), SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("Push out", "res://elements/LinearPusher/socket_extend.svg"), null, new(.15f, -.4f, .5f), Vector3.UnitZ),
-        new(new("RetractIn"), SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("Pull back", "res://elements/LinearPusher/socket_retract.svg"), null, new(.55f, -.4f, .5f), Vector3.UnitZ),
-        new(new("RetractedOut"), SimulationDomain.Electrical, PortDirection.Output, PortRole.Supply, new("Power when in", "res://elements/LinearPusher/socket_retracted.svg"), null, new(-.45f, .4f, .45f), Vector3.UnitZ),
-        new(new("ExtendedOut"), SimulationDomain.Electrical, PortDirection.Output, PortRole.Supply, new("Power when out", "res://elements/LinearPusher/socket_extended.svg"), null, new(.45f, .4f, .45f), Vector3.UnitZ)
+        new(PowerIn, SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("Power in"), null, new(-.45f, -.4f, .5f), Vector3.UnitZ),
+        new(new("ExtendIn"), SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("Push out"), null, new(.15f, -.4f, .5f), Vector3.UnitZ),
+        new(new("RetractIn"), SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("Pull back"), null, new(.55f, -.4f, .5f), Vector3.UnitZ),
+        new(new("RetractedOut"), SimulationDomain.Electrical, PortDirection.Output, PortRole.Supply, new("Power when in"), null, new(-.45f, .4f, .45f), Vector3.UnitZ),
+        new(new("ExtendedOut"), SimulationDomain.Electrical, PortDirection.Output, PortRole.Supply, new("Power when out"), null, new(.45f, .4f, .45f), Vector3.UnitZ)
     ];
     /// <summary>Each end contact is closed while the head stands at that stop.</summary>
     public IReadOnlyList<SignalNodeDescriptor> SignalNodes =>

@@ -983,54 +983,18 @@ public sealed class BundleValidatorTests
         finally { Directory.Delete(root, true); }
     }
 
-    /// <summary>ENGINE-CAPABILITY-INSTANCES Q6: a socket glyph is an SVG its own package ships. A glyph file the package does not have,
-    /// or one in another package, fails the bundle build; a socket with no glyph (it shows its label) needs no asset.</summary>
-    [Fact]
-    public void ASocketGlyphIsAnAssetItsOwnPackageShips()
-    {
-        var root = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(Path.Combine(root, "elements", "Fixture"));
-        Directory.CreateDirectory(Path.Combine(root, "elements", "Other"));
-        try
-        {
-            foreach (var file in new[] { "fixture.tscn", "icon.svg" }) File.WriteAllText(Path.Combine(root, "elements", "Fixture", file), "");
-            File.WriteAllText(Path.Combine(root, "elements", "Other", "socket_power.svg"), "");
-            BundlePackage[] Package(string? glyph) =>
-                [new("Fixture", new Fixture { Ports = [Fixture.PowerIn with { Presentation = new("PowerIn", glyph) }] })];
-            string[] Errors(string? glyph) => [.. PackageValidator.Assets(root, Package(glyph)).Select(error => error.ToString())];
-            Assert.Empty(Errors(null));
-            Assert.Equal(["BUNDLE009 Fixture.Ports[0].Presentation.GlyphPath: 'res://elements/Fixture/socket_power.svg' is not a file in elements/Fixture/"],
-                Errors("res://elements/Fixture/socket_power.svg"));
-            File.WriteAllText(Path.Combine(root, "elements", "Fixture", "socket_power.svg"), "");
-            Assert.Empty(Errors("res://elements/Fixture/socket_power.svg"));
-            Assert.Equal(["BUNDLE009 Fixture.Ports[0].Presentation.GlyphPath: 'res://elements/Other/socket_power.svg' is not a file in elements/Fixture/"],
-                Errors("res://elements/Other/socket_power.svg"));
-            // The package prefix alone does not admit a path: a parent step into another package, or a rooted segment, resolves
-            // outside elements/Fixture/ although each names an existing file.
-            Assert.Equal(["BUNDLE009 Fixture.Ports[0].Presentation.GlyphPath: 'res://elements/Fixture/../Other/socket_power.svg' is not a file in elements/Fixture/"],
-                Errors("res://elements/Fixture/../Other/socket_power.svg"));
-            var rooted = "res://elements/Fixture/" + Path.Combine(root, "elements", "Other", "socket_power.svg");
-            Assert.Equal([$"BUNDLE009 Fixture.Ports[0].Presentation.GlyphPath: '{rooted}' is not a file in elements/Fixture/"],
-                Errors(rooted));
-        }
-        finally { Directory.Delete(root, true); }
-    }
-
-    /// <summary>ENGINE-CAPABILITY-INSTANCES Q6: the bundle refuses a socket glyph path that is padded, outside res://elements/, steps to
-    /// a parent, uses a backslash, or names a file that is not an SVG. A package SVG path is admitted.</summary>
+    /// <summary>The bundle refuses an icon path outside res://elements/, one that steps to a parent and one with a backslash. failure: a
+    /// package names a file that the exported game does not have, and no player can start it.</summary>
     [Theory]
-    [InlineData(" res://elements/Fixture/socket_power.svg", Bundle.BundleErrorCode.EmptyText)]
-    [InlineData("res://assets/icons/socket_power.svg", Bundle.BundleErrorCode.UnresolvedReference)]
-    [InlineData("res://elements/Fixture/../Other/socket_power.svg", Bundle.BundleErrorCode.UnresolvedReference)]
-    [InlineData("res://elements/Fixture\\socket_power.svg", Bundle.BundleErrorCode.UnresolvedReference)]
-    [InlineData("res://elements/Fixture/socket_power.png", Bundle.BundleErrorCode.UnresolvedReference)]
-    public void AGlyphPathThatIsNotAPackageSvgIsRefusedByTheBundle(string glyph, Bundle.BundleErrorCode code)
+    [InlineData("res://assets/icons/icon.svg")]
+    [InlineData("res://elements/Fixture/../Other/icon.svg")]
+    [InlineData("res://elements/Fixture\\icon.svg")]
+    public void AnIconPathOutsideThePackagesIsRefusedByTheBundle(string icon)
     {
-        static Bundle.BundleError[] GlyphErrors(string glyph) => [.. Bundle.BundleValidator.Validate([new("Fixture", FixtureBake.Entry(new Fixture
-            { Ports = [Fixture.PowerIn with { Presentation = new("PowerIn", glyph) }] }))])
-            .Where(error => error.Detail.Contains(".Presentation.GlyphPath", StringComparison.Ordinal))];
-        Assert.Contains(GlyphErrors(glyph), error => error.Code == code);
-        Assert.Empty(GlyphErrors("res://elements/Fixture/socket_power.svg"));
+        static Bundle.BundleError[] IconErrors(string icon) => [.. Bundle.BundleValidator.Validate([new("Fixture", FixtureBake.Entry(new Fixture { IconPath = icon }))])
+            .Where(error => error.Detail.Contains("Metadata.IconPath", StringComparison.Ordinal))];
+        Assert.Contains(IconErrors(icon), error => error.Code == Bundle.BundleErrorCode.UnresolvedReference);
+        Assert.Empty(IconErrors("res://elements/Fixture/icon.svg"));
     }
 
     [Fact]

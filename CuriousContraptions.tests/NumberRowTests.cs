@@ -239,7 +239,7 @@ public sealed partial class PalettePlacementTests
             {
                 Assert.True(GodotObject.IsInstanceValid(options) && options.IsVisibleInTree(), "the rows were built anew");
                 Assert.Equal(Fan().Parameters[power.Availability!.Value.Parameter], options.Selected);
-                Assert.Equal(connected ? 1 : 0, Descendants<Button>(Choices(scene)).Count(button => button.Text == "Disconnect supply"));
+                Assert.Equal(connected ? 1 : 0, Descendants<Button>(Choices(scene)).Count(button => button.Text == "Disconnect power"));
             }
         }
         finally { Release(scene); }
@@ -641,11 +641,6 @@ public sealed partial class PalettePlacementTests
                 Assert.Empty(ClickBench(scene));
                 Assert.Equal(id, Assert.Single(scene.World.Construction.Instances).PartId);
                 Read(id);
-                var part = Assert.IsType<WorkshopGenericInstance>(scene.World.Construction.Instances[0]);
-                Assert.Equal(DeclaredPorts.Current.Of(id).ToArray().Where(port => port.IsAvailable(part) && WorkshopPortDirections.StartsConnection(port.Direction))
-                        .Select(port => ("Connect " + port.Presentation.Label, port.Presentation.GlyphPath is not null)),
-                    Descendants<Button>(Choices(scene)).Where(button => button.Text.StartsWith("Connect", StringComparison.Ordinal))
-                        .Select(button => (button.Text, button.Icon is not null)));
                 if (definition.Parameters.Count > 0)
                 {
                     OpenSettings(scene);
@@ -666,12 +661,7 @@ public sealed partial class PalettePlacementTests
                 Action(scene, "Remove");
                 Assert.Empty(scene.World.Construction.Instances);
             }
-            foreach (var domain in Enum.GetValues<WorkshopConnectionDomain>().Where(domain => domain != default))
-            {
-                var view = Workshop.ConnectionViewOf(domain);
-                named.AddRange(new[] { view.Prompt, view.Disconnect, view.Connected, view.Disconnected }.Where(FromTheCode));
-                Assert.DoesNotContain("Escape", view.Prompt, StringComparison.Ordinal);
-            }
+            named.AddRange(ConnectionKinds.InToolOrder.Select(ConnectionKinds.DisconnectLabel).Where(FromTheCode));
             Assert.Empty(named);
 
             void Read(PartId id) => named.AddRange(Descendants<Control>(Choices(scene)).SelectMany(Words).Where(FromTheCode).Select(text => $"{id}: {text}"));

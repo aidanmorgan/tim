@@ -373,6 +373,7 @@ public sealed partial class PalettePlacementTests
         var list = OpenMenuWithFineControls(scene);
         var (depth, more) = (DepthRow(scene), StepOf(scene, "LayerDepth", 1));
         SwipeUntilShown(scene, list, more, -1);
+        Swipe(scene, Middle(MiddleButton(list)), Middle(MiddleButton(list)) + new Vector2(0, -60)); // It shall not leave at the lower edge.
         var from = Middle(Named(scene, "LayerDepth"));
         Swipe(scene, from, from + new Vector2(0, 40), flung: true);
         Assert.True(Moves(list), "precondition: the menu glides on");
@@ -438,15 +439,15 @@ public sealed partial class PalettePlacementTests
     }
 
     /// <summary>Swipes from the middle of a shown button, one after another as a player does, until the wanted control is in the list's
-    /// window.</summary>
+    /// window. A swipe is shorter than the window, so that nothing goes past unseen.</summary>
     private void SwipeUntilShown(Workshop scene, Control list, Control wanted, int direction)
     {
-        var swipes = 0;
+        var (swipes, length) = (0, MathF.Min(200, list.Size.Y / 2));
         while (!Shows(list, wanted))
         {
             Assert.True(++swipes <= 40, $"40 swipes did not bring {wanted.Name} into the list");
             var from = Middle(MiddleButton(list));
-            Swipe(scene, from, from + new Vector2(0, direction * 200));
+            Swipe(scene, from, from + new Vector2(0, direction * length));
         }
     }
 

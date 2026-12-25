@@ -63,13 +63,11 @@ public sealed class SupplyControlPortRouteTests
         Assert.All(Enum.GetValues<WorkshopConnectionDomain>(), domain =>
         {
             Assert.True(ConnectionDomains.TryGet(domain, out _), $"{domain}");
-            Assert.False(string.IsNullOrEmpty(Workshop.ConnectionViewOf(domain).Prompt));
+            Assert.False(string.IsNullOrEmpty(ConnectionKinds.Of(domain).Word));
         });
         Assert.False(ConnectionDomains.TryGet((WorkshopConnectionDomain)255, out _));
         Assert.All(Enum.GetValues<PortDirection>(), direction => Assert.True(WorkshopPortDirections.TryGetDeclared(direction, out _), $"{direction}"));
         Assert.False(WorkshopPortDirections.TryGetDeclared((PortDirection)255, out _));
-        Assert.All(Enum.GetValues<WorkshopPortDirection>(), direction => Assert.True(WorkshopPortDirections.TryGet(direction, out _), $"{direction}"));
-        Assert.False(WorkshopPortDirections.TryGet((WorkshopPortDirection)255, out _));
         Assert.All(Enum.GetValues<PortSignalKind>(), kind => Assert.True(WorkshopSignalKinds.TryGetDeclared(kind, out _), $"{kind}"));
         Assert.False(WorkshopSignalKinds.TryGetDeclared((PortSignalKind)255, out _));
         Assert.All(Enum.GetValues<WorkshopSignalKind>(), kind => Assert.True(WorkshopSignalKinds.TryGet(kind, out _), $"{kind}"));
@@ -512,7 +510,7 @@ public sealed class SupplyControlPortRouteTests
     {
         "Evaluate", "IsMonotone", "topology operation", "graph operation", "topology kind", "graph kind", "At", "edge terminal",
         "Admits", "ValueKind", "Resolves", "BoundsAdmitted", "Slot", "row read", "For", "Find", "TryCreate", "combined domain",
-        "unknown domain bit", "undefined role", "undefined direction", "undefined signal kind", "connection domain", "connection view",
+        "unknown domain bit", "undefined role", "undefined direction", "undefined signal kind", "connection domain", "connection kind",
         "parameter unit", "bundle domains", "owner read",
     };
 
@@ -573,7 +571,7 @@ public sealed class SupplyControlPortRouteTests
                     new WorkshopConnections(new WorkshopConnection(new(1), new PortId("Supply"), new(2), new PortId("PowerIn"), 0)).Validate(RuntimeTestServices.Core.Supply,
                         LaneBench(RunControlLane.SourceEnable).Instances));
                 break;
-            case "connection view": Parameter("domain", () => Workshop.ConnectionViewOf(0)); Parameter("domain", () => Workshop.ConnectionPrompt(0)); break;
+            case "connection kind": Parameter("domain", () => ConnectionKinds.Of(0)); break;
             case "parameter unit":
                 Message<System.Diagnostics.UnreachableException>("The admitted schema contains an undefined parameter unit.", () => ParameterUnitLabels.Of((ParameterUnit)200));
                 break;
@@ -662,37 +660,26 @@ public sealed class SupplyControlPortRouteTests
     public static TheoryData<WorkshopConnectionDomain> ConnectionDomainValues => new(Enum.GetValues<WorkshopConnectionDomain>());
 
     /// <summary>E7: each domain admits its real connection; the same ports under another domain, and (except the bidirectional rope)
-    /// the pair swapped, are refused as no connection that two sockets could give. The Workshop's prompt, labels, status text and drawn link
-    /// are the values written here.</summary>
+    /// the pair swapped, are refused as no connection that two sockets could give.</summary>
     [Theory]
     [MemberData(nameof(ConnectionDomainValues))]
-    public void EveryConnectionDomainValidatesAndTalksAsToday(WorkshopConnectionDomain domain)
+    public void EveryConnectionDomainValidatesItsOwnPair(WorkshopConnectionDomain domain)
     {
-        var (real, other, expected) = domain switch
+        var (real, other) = domain switch
         {
             WorkshopConnectionDomain.Activation => (new WorkshopConnection(new(1), new PortId("ActivationOut"), new(2), new PortId("ActivationIn"), domain),
-                WorkshopConnectionDomain.Electrical,
-                new Workshop.ConnectionView("Choose a part that takes a signal.", "Disconnect signal", "Activation connected.",
-                    "Activation disconnected.", "#ffd899", .025f, false)),
+                WorkshopConnectionDomain.Electrical),
             WorkshopConnectionDomain.Electrical => (new WorkshopConnection(new(4), new PortId("Supply"), new(5), new PortId("PowerIn"), domain),
-                WorkshopConnectionDomain.Activation,
-                new Workshop.ConnectionView("Choose a part that takes power.", "Disconnect supply", "Supply connected.",
-                    "Supply disconnected.", "#293954", .035f, false)),
+                WorkshopConnectionDomain.Activation),
             WorkshopConnectionDomain.Rope => (new WorkshopConnection(new(8), new PortId("Tie"), new(9), new PortId("Tie"), domain, 3f),
-                WorkshopConnectionDomain.Electrical,
-                new Workshop.ConnectionView("Choose the part for the other end.", "Disconnect rope",
-                    "Rope connected.", "Rope disconnected.", "#d69c47", .025f, true)),
+                WorkshopConnectionDomain.Electrical),
             _ => (new WorkshopConnection(new(6), new PortId("Drive"), new(7), new PortId("DriveIn"), domain),
-                WorkshopConnectionDomain.Electrical,
-                new Workshop.ConnectionView("Choose a part that can be turned.", "Disconnect shaft", "Shaft connected.",
-                    "Shaft disconnected.", null, 0f, false)),
+                WorkshopConnectionDomain.Electrical),
         };
         Validate(real);
         RefusedAs(WorkshopEditRejection.MalformedConnection, real with { Domain = other, RopeLength = null });
         if (domain != WorkshopConnectionDomain.Rope)
             RefusedAs(WorkshopEditRejection.MalformedConnection, real with { Source = real.Target, Output = real.Input, Target = real.Source, Input = real.Output });
-        Assert.Equal(expected, Workshop.ConnectionViewOf(domain));
-        Assert.Equal((expected.Prompt, expected.Disconnect), (Workshop.ConnectionPrompt(domain), Workshop.DisconnectLabel(domain)));
     }
 
     public static TheoryData<string> ReachableRules => new()
@@ -731,19 +718,11 @@ public sealed class SupplyControlPortRouteTests
 
     public static TheoryData<WorkshopPortDirection> PortDirections => new(Enum.GetValues<WorkshopPortDirection>());
 
-    /// <summary>E7c: a connection starts exactly at an Output or Bidirectional port and ends exactly at an Input or Bidirectional port.
-    /// A link from an Input port, or into an Output port, is refused; a rope links its bidirectional ties either way.</summary>
+    /// <summary>E7c: a link from an Input port, or into an Output port, is refused; a rope links its bidirectional ties either way.</summary>
     [Theory]
     [MemberData(nameof(PortDirections))]
     public void PortDirectionsStartAndEndConnections(WorkshopPortDirection direction)
     {
-        var (starts, ends) = direction switch
-        {
-            WorkshopPortDirection.Input => (false, true),
-            WorkshopPortDirection.Output => (true, false),
-            _ => (true, true),
-        };
-        Assert.Equal((starts, ends), (WorkshopPortDirections.StartsConnection(direction), WorkshopPortDirections.EndsConnection(direction)));
         switch (direction)
         {
             case WorkshopPortDirection.Input:

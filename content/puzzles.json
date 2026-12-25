@@ -547,7 +547,7 @@
     "title": "A little lightbulb moment",
     "subtitle": "11 / Impact & power",
     "description": "Use a switch to turn on the signal lamp. Place it under the bowling ball, then connect the switch to the lamp.",
-    "hint": "Select the switch, choose Connect Signal out, then choose the lamp. The wire shows where the signal will go.",
+    "hint": "Take Signal at the top. Choose the switch, then the lamp. The wire shows where the signal will go.",
     "inventory": {
       "switch": 1
     },
@@ -4554,7 +4554,7 @@
     "title": "A turn for the better",
     "subtitle": "12 / Electrical supply",
     "description": "Make the motor complete a full turn. It needs a battery, not an activation signal.",
-    "hint": "Place a battery, select it and choose Connect Power out. Choose the motor, then Run.",
+    "hint": "Place a battery. Take Power at the top. Choose the battery, then the motor, then Run.",
     "inventory": {
       "battery": 1
     },

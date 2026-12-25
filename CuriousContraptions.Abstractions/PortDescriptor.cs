@@ -30,9 +30,8 @@ public enum PortRole : uint
     DriveIn = 13
 }
 
-/// <summary>Package-owned label and artwork, independent of routing roles and port identities. <see cref="GlyphPath"/> names an SVG
-/// the package ships (res://elements/&lt;Package&gt;/&lt;file&gt;.svg); a socket with no glyph shows its label text.</summary>
-public readonly record struct SocketPresentation(string Label, string? GlyphPath = null);
+/// <summary>Package-owned label, independent of routing roles and port identities.</summary>
+public readonly record struct SocketPresentation(string Label);
 
 public enum CoordinateKind : byte
 {

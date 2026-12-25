@@ -9,7 +9,12 @@ namespace CuriousContraptions;
 /// <summary>How one kind of connection is named and drawn (visual-and-ux-design.md, "Connection Kinds"). The outline and the lines of the
 /// symbol lie around the middle of the mark, in layout units. A kind with a gap has two strands that far apart.</summary>
 internal readonly record struct ConnectionKind(string Word, Color Colour, ImmutableArray<Vector2> Outline,
-    ImmutableArray<ImmutableArray<Vector2>> Symbol, float StrandWidth, float StrandGap);
+    ImmutableArray<ImmutableArray<Vector2>> Symbol, float StrandWidth, float StrandGap)
+{
+    /// <summary>In metres. About 50 units of the page show one metre in the opening view, so a finished strand is as thick there as it was in
+    /// hand.</summary>
+    public float StrandRadius => StrandWidth / 100;
+}
 
 /// <summary>The one table of the kinds. It knows no part.</summary>
 internal static class ConnectionKinds
@@ -38,6 +43,8 @@ internal static class ConnectionKinds
         WorkshopConnectionDomain.Mechanical => Belt,
         _ => throw new ArgumentOutOfRangeException(nameof(domain))
     };
+
+    public static string DisconnectLabel(WorkshopConnectionDomain domain) => "Disconnect " + Of(domain).Word.ToLowerInvariant();
 
     private static ImmutableArray<Vector2> Polygon(int corners, float turned) =>
         [.. Enumerable.Range(0, corners).Select(i => Vector2.FromAngle(Mathf.DegToRad(turned + 360f * i / corners)) * Reach)];

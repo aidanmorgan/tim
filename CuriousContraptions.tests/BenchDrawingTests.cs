@@ -5,7 +5,7 @@ using Godot;
 namespace CuriousContraptions.Tests;
 
 /// <summary>What is drawn over the bench while the player connects parts (PLAY-CONNECT-1b: A37 and "Connection Kinds" of the visual
-/// design). The page does not use the drawing yet.</summary>
+/// design).</summary>
 [Collection<NativeSceneCollectionDefinition>]
 public sealed class BenchDrawingTests(NativeSceneFixture godot)
 {

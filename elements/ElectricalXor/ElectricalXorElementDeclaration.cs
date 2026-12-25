@@ -26,9 +26,9 @@ public sealed class ElectricalXorElementDeclaration : ISupplyElement, ISceneGeom
     public SimulationDomain SupportedDomains => SimulationDomain.Electrical;
     public IReadOnlyList<PortDescriptor> Ports =>
     [
-        new(First,SimulationDomain.Electrical,PortDirection.Input,PortRole.PowerIn, new("First", "res://elements/ElectricalXor/socket_first.svg"),null,new(-.94f,.35f,0),-Vector3.UnitX),
-        new(Second,SimulationDomain.Electrical,PortDirection.Input,PortRole.PowerIn, new("Second", "res://elements/ElectricalXor/socket_second.svg"),null,new(-.94f,-.35f,0),-Vector3.UnitX),
-        new(PowerIn,SimulationDomain.Electrical,PortDirection.Input,PortRole.PowerIn, new("Power in", "res://elements/ElectricalXor/socket_power.svg"),null,new(0,-.75f,.55f),Vector3.UnitZ),
+        new(First,SimulationDomain.Electrical,PortDirection.Input,PortRole.PowerIn, new("First"),null,new(-.94f,.35f,0),-Vector3.UnitX),
+        new(Second,SimulationDomain.Electrical,PortDirection.Input,PortRole.PowerIn, new("Second"),null,new(-.94f,-.35f,0),-Vector3.UnitX),
+        new(PowerIn,SimulationDomain.Electrical,PortDirection.Input,PortRole.PowerIn, new("Power in"),null,new(0,-.75f,.55f),Vector3.UnitZ),
         new(Supply,SimulationDomain.Electrical,PortDirection.Output,PortRole.Supply, new("Power out"),null,new(.94f,0,0),Vector3.UnitX)
     ];
     public IReadOnlyList<SceneBodyGeometry> SceneBodies => [new(".",new(1f,.3f,0f,.1f))];

@@ -101,7 +101,7 @@ Map families, for navigation only (D14): AnimationEvaluation, AnimationLifecycle
 - Three layers: hold. Every static proud solid has its own collider; the markings are flat prints; the bindings change colour only.
 - One-way flow, typing and flat state: hold, with the counts in section 2.
 - Fix (done): the unread `ElectricalNodes` ratings were deleted (section 7; D6; resolved by ENGINE-SUPPLY-DEMAND).
-- Shared contracts the gates use, not the gates: the socket glyphs `First` and `Second` are a per-product table in shared code (audit E3), owned by `ENGINE-CAPABILITY-INSTANCES` sub-slice B2 (glyph assets shipped by the package). Audit E2's two-input node is resolved: sub-slice B1 delivered the N-input boolean node, which declares its inputs by local id.
+- Shared contracts the gates use, not the gates: audit E2's two-input node is resolved: sub-slice B1 delivered the N-input boolean node, which declares its inputs by local id.
 
 **Performance fitness.** The body is static and is never integrated. Ten colliders against the two of the original housing has one reason: visible = solid. The face panel stands 4.5 cm proud of the body, and each lamp and socket is a drawn sphere standing clear of the housing, so each has its own primitive; merging them into a larger box would collide where nothing is drawn. No collider is cosmetic. The cost for many instances is a recorded engine gap, not measured: "Per-instance collider growth from visible = solid" (`_bmad-output/implementation-artifacts/deferred-work.md:177–179`), owned by the performance qualification gate P0-034. The logic node costs one row in the ordered supply solve per tick. The authorities state no per-part budget, so none is claimed here.
 

@@ -19,8 +19,8 @@ public static class WorkshopIcons
         return texture;
     }
 
-    /// <summary>An SVG an element package ships: its palette icon (ElementMetadata.IconPath, Story 9A.18) or a socket glyph
-    /// (SocketPresentation.GlyphPath), exported byte for byte and rasterised at twice its 24 px design size, as the UI pictograms are.</summary>
+    /// <summary>The palette icon an element package ships (ElementMetadata.IconPath, Story 9A.18), exported byte for byte and rasterised at
+    /// twice its 24 px design size, as the UI pictograms are.</summary>
     public static Texture2D Element(string iconPath)
     {
         var key = "element:" + iconPath;
@@ -31,8 +31,8 @@ public static class WorkshopIcons
         return texture;
     }
 
-    // Small original vector pictograms for UI controls share the toolbar's stroke and palette. Element icons and socket glyphs ship
-    // in their packages (Element); no element or socket is drawn here.
+    // Small original vector pictograms for UI controls share the toolbar's stroke and palette. Element icons ship in their packages
+    // (Element); no element is drawn here.
     public static Texture2D Pictogram(string kind)
     {
         var key = "pictogram:" + kind;

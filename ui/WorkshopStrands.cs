@@ -243,9 +243,7 @@ public partial class Workshop
         if (answer.Connections.Length > 1) { ShowNames(part); return true; }
         var link = answer.Connections[0];
         _tools.LetGo();
-        if (!await ReconnectAsync(link, true)) return false;
-        _status.Text = $"Connected: {TitleOf(link.Source)} to {TitleOf(link.Target)}.";
-        return true;
+        return await ReconnectAsync(link, true);
     }, ofThisMachine: true);
 
     private string TitleOf(GpuBodyId part) => World.Parts.Single(row => row.AuthoredId == part).Definition.Title;

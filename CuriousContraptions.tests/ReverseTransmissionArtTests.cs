@@ -86,7 +86,7 @@ public sealed class ReverseTransmissionArtTests(NativeSceneFixture godot)
             var meshes = scene.GetNode<Node3D>("WorkshopConnections").GetChildren().OfType<MeshInstance3D>().Where(node => node.Visible).ToArray();
             var knots = meshes.Where(node => node.Mesh is SphereMesh).ToArray();
             Assert.Equal(geometry.Count * 2, knots.Length);
-            var routes = meshes.Where(node => node.Mesh is CylinderMesh c && c.TopRadius == .025f).ToArray();
+            var routes = meshes.Where(node => node.Mesh is CylinderMesh && ((StandardMaterial3D)node.MaterialOverride).AlbedoColor == new Color("#293954")).ToArray();
             Assert.Equal(geometry.Sum(route => route.Points.Length - 1), routes.Length);
             var offset = 0;
             for (var link = 0; link < geometry.Count; link++)
@@ -107,19 +107,16 @@ public sealed class ReverseTransmissionArtTests(NativeSceneFixture godot)
                     var a = route.Points[vertex - 1]; var b = route.Points[vertex];
                     Assert.InRange((node.Position - half).DistanceTo(new(a.X, a.Y, a.Z)), 0f, .01f);
                     Assert.InRange((node.Position + half).DistanceTo(new(b.X, b.Y, b.Z)), 0f, .01f);
-                    Assert.Equal(new Color("#293954"), ((StandardMaterial3D)node.MaterialOverride).AlbedoColor);
                 }
             }
             await scene.World.ResetWorkshop(); Frame();
             Assert.Equal(authored[0], input.Transform);
             Assert.Equal(authored[1], output.Transform);
             Assert.Equal(authored[2], pulley.Transform);
-            Assert.Equal("Choose a part that can be turned.", Workshop.ConnectionPrompt(WorkshopConnectionDomain.Mechanical));
-            Assert.Equal("Disconnect shaft", Workshop.DisconnectLabel(WorkshopConnectionDomain.Mechanical));
             await scene.ChangeConnectionAsync(ReverseTransmissionTests.Drive(3, 4), false);
-            Assert.Equal("Shaft disconnected.", scene.FindChild("WorkshopStatus", true, false).Get("text").AsString());
+            Assert.StartsWith("Disconnected: ", scene.FindChild("WorkshopStatus", true, false).Get("text").AsString(), StringComparison.Ordinal);
             await scene.ChangeConnectionAsync(ReverseTransmissionTests.Drive(3, 4), true);
-            Assert.Equal("Shaft connected.", scene.FindChild("WorkshopStatus", true, false).Get("text").AsString());
+            Assert.StartsWith("Connected: ", scene.FindChild("WorkshopStatus", true, false).Get("text").AsString(), StringComparison.Ordinal);
         }
         finally { scene.Free(); godot.Engine.Iteration(); }
         Assert.Empty(godot.Errors.Drain());

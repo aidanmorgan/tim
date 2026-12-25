@@ -11,7 +11,6 @@ namespace CuriousContraptions;
 public partial class Workshop
 {
     private VBoxContainer _connectionChoices = null!;
-    private (GpuBodyId Owner, WorkshopPort Port)? _linkSource;
     private Node3D? _connectionArtwork;
     private readonly List<MeshInstance3D> _connectionSegments = new();
     private readonly List<MeshInstance3D> _connectionKnots = new();
@@ -24,22 +23,6 @@ public partial class Workshop
     {
         var button = Button(label, action); button.Text = label; button.Icon = null;
         button.AddThemeFontSizeOverride("font_size", 13); return button;
-    }
-    /// <summary>A button for one socket: the words of what it does, beside the socket's picture where it has one.</summary>
-    private static WorkshopButton SocketButton(WorkshopPort port, Action action, string words)
-    {
-        var button = SignalButton(words, action);
-        // Long words take a second line and leave the panel as wide as it is.
-        button.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-        if (port.Presentation.GlyphPath is { } glyph)
-        {
-            button.Icon = WorkshopIcons.Element(glyph);
-            button.IconAlignment = HorizontalAlignment.Left;
-            button.AddThemeConstantOverride("icon_max_width", 28);
-        }
-        // The socket's package-local id: several sockets of one part may share a role (D8), the id tells them apart.
-        button.SetMeta("socket", port.Id.Value);
-        return button;
     }
     private void ClearConnectionChoices()
     {
@@ -74,53 +57,22 @@ public partial class Workshop
                     var span = rope.Id;
                     var queued = _queuedCuts.Contains((World.WorkshopRead.Epoch, span));
                     var button = SignalButton(queued ? "Cut queued" : rope.Integrity == RopeIntegrity.Cut ? "Rope cut" : "Cut rope",
-                        () => ChangeConnection(World.Construction.Connections.Single(link => ConnectionViewOf(link.Domain).RopeSpan &&
+                        () => ChangeConnection(World.Construction.Connections.Single(link => link.Domain == WorkshopConnectionDomain.Rope &&
                             ((link.Source == rope.BodyA && link.Target == rope.BodyB) || (link.Source == rope.BodyB && link.Target == rope.BodyA))), false));
                     button.Disabled = queued || rope.Integrity == RopeIntegrity.Cut;
                     _connectionChoices.AddChild(button);
                 }
             return;
         }
-        foreach (var port in World.Registry.Ports.Of(part.PartId))
-        {
-            if (!port.IsAvailable((WorkshopGenericInstance)World.Construction.Instances.Single(p => p.Id == part.AuthoredId))) continue;
-            if (!WorkshopPortDirections.StartsConnection(port.Direction)) continue;
-            var owner = part.AuthoredId;
-            ShowPartButton(new(part.PartId, owner, port.Id, null), () => SocketButton(port, () => AskToBuild(() =>
-            {
-                if (_selected?.AuthoredId != owner) { _status.Text = WorkshopRejectionWords.ChangedMeanwhile; return; }
-                EndGizmo(false); _tool = null; ClearPreview(); _dragging = _lifting = false;
-                _linkSource = (owner, port); ClearConnectionChoices();
-                _status.Text = ConnectionPrompt(port.Domain);
-            }, ofThisMachine: true), "Connect " + port.Presentation.Label));
-        }
         foreach (var link in World.Construction.Connections)
         {
             if (link.Source != part.AuthoredId && link.Target != part.AuthoredId) continue;
-            ShowPartButton(new(part.PartId, part.AuthoredId, null, link),
-                () => SignalButton(DisconnectLabel(link.Domain), () => ChangeConnection(link, false)));
+            ShowPartButton(new(part.PartId, part.AuthoredId, link),
+                () => SignalButton(ConnectionKinds.DisconnectLabel(link.Domain), () => ChangeConnection(link, false)));
         }
-    }
-    private void ChooseConnectionTarget(MachinePart? target)
-    {
-        if (!CanEdit || _linkSource is not { } source) return;
-        ClearConnectionChoices();
-        if (target is null || target.AuthoredId == source.Owner)
-        { _status.Text = "Choose another part."; return; }
-        var choices = 0;
-        foreach (var port in World.Registry.Ports.Of(target.PartId))
-        {
-            if (!port.IsAvailable((WorkshopGenericInstance)World.Construction.Instances.Single(p => p.Id == target.AuthoredId))) continue;
-            if (!WorkshopPortDirections.EndsConnection(port.Direction) || port.Domain != source.Port.Domain) continue;
-            var link = new WorkshopConnection(source.Owner, source.Port.Id, target.AuthoredId, port.Id, port.Domain);
-            var button = SocketButton(port, () => ChangeConnection(link, true), source.Port.Presentation.Label + " to " + port.Presentation.Label);
-            _connectionChoices.AddChild(button); choices++;
-        }
-        _status.Text = choices == 0 ? "These parts do not fit together. Choose another part."
-            : "Choose what to connect.";
     }
     private void ChangeConnection(WorkshopConnection link, bool add) => ChangeConnectionAsync(link, add);
-    internal Task<bool> ChangeConnectionAsync(WorkshopConnection link, bool add) => !add && ConnectionViewOf(link.Domain).RopeSpan &&
+    internal Task<bool> ChangeConnectionAsync(WorkshopConnection link, bool add) => !add && link.Domain == WorkshopConnectionDomain.Rope &&
         World.WorkshopPhase is WorkshopSimulationPhase.Running or WorkshopSimulationPhase.Paused
             ? Ask(_ => CutAsync(link)) : AskToBuild(() => ReconnectAsync(link, add), ofThisMachine: true);
     private async Task<bool> CutAsync(WorkshopConnection link)
@@ -150,9 +102,9 @@ public partial class Workshop
             var next = previous with { Connections = add ? previous.Connections.With(link) : previous.Connections.Without(link) };
             next.Validate(_core.Supply, _bundle);
             if (!await SubmitUndoableConstruction(previous, next)) return false;
-            _linkSource = null; RefreshConnectionChoices(); RefreshConnectionArtwork(World.WorkshopRead.Presentation.Ropes);
-            var view = ConnectionViewOf(link.Domain);
-            _status.Text = add ? view.Connected : view.Disconnected;
+            RefreshConnectionChoices(); RefreshConnectionArtwork(World.WorkshopRead.Presentation.Ropes);
+            _status.Text = add ? $"Connected: {TitleOf(link.Source)} to {TitleOf(link.Target)}."
+                : $"Disconnected: {TitleOf(link.Source)} from {TitleOf(link.Target)}.";
             return true;
         }
         catch (Exception error) { var failure = WorkshopUiFailure.Report(error, Diagnostics); if (!_workshopUiRemoved) _status.Text = failure; return false; }
@@ -177,15 +129,15 @@ public partial class Workshop
         var segmentCount = 0; var knotCount = 0;
         foreach (var link in World.Construction.Connections)
         {
-            var view = ConnectionViewOf(link.Domain);
-            if (view.Colour is not { } colour) continue;
+            if (link.Domain == WorkshopConnectionDomain.Mechanical) continue; // Drawn below from its wheels.
+            var kind = ConnectionKinds.Of(link.Domain);
             _strandVeil = Veil.Over(FadesStrand(link.Domain));
-            if (!view.RopeSpan)
+            if (link.Domain != WorkshopConnectionDomain.Rope)
             {
                 var source = World.Parts.Single(part => part.AuthoredId == link.Source);
                 var target = World.Parts.Single(part => part.AuthoredId == link.Target);
                 DrawConnectionSegment(_connectionArtwork, ref segmentCount, SocketWorld(source, link.Output), SocketWorld(target, link.Input),
-                    new(colour), view.Width, true);
+                    kind, true);
                 continue;
             }
             var sourcePart = World.Parts.Single(part => part.AuthoredId == link.Source);
@@ -209,7 +161,7 @@ public partial class Workshop
             var points = _core.Geometry.EvaluateRope(committed.AttachmentA, committed.AttachmentB, committed.MaximumLength, state);
             for (var i = 1; i < points.Length; i++)
                 DrawConnectionSegment(_connectionArtwork, ref segmentCount, new(points[i - 1].X, points[i - 1].Y, points[i - 1].Z),
-                    new(points[i].X, points[i].Y, points[i].Z), new(colour), view.Width, state != RopeState.Open || i % 2 == 1);
+                    new(points[i].X, points[i].Y, points[i].Z), kind, state != RopeState.Open || i % 2 == 1);
             var startIsGuide = committed.BodyA == link.Source ? isSourceGuide : isTargetGuide;
             var endIsGuide = committed.BodyB == link.Target ? isTargetGuide : isSourceGuide;
             if (!startIsGuide) DrawConnectionKnot(_connectionArtwork, ref knotCount, start);
@@ -228,34 +180,11 @@ public partial class Workshop
         {
             for (var index = 1; index < geometry.Points.Length; index++)
                 DrawConnectionSegment(artwork, ref segmentCount, GeometryPoint(geometry.Points[index - 1]),
-                    GeometryPoint(geometry.Points[index]), new("#293954"), .025f, true);
+                    GeometryPoint(geometry.Points[index]), ConnectionKinds.Of(WorkshopConnectionDomain.Mechanical), true);
             DrawConnectionKnot(artwork, ref knotCount, GeometryPoint(geometry.SourceMarker));
             DrawConnectionKnot(artwork, ref knotCount, GeometryPoint(geometry.TargetMarker));
         }
     }
-    /// <summary>How the Workshop talks about and draws one connection domain: its prompt, disconnect label, connected and disconnected
-    /// status, and the colour and width of its drawn link. A null colour is not drawn from the link (shafts are drawn from their
-    /// mechanical frames); a rope is drawn along its committed span.</summary>
-    internal sealed record ConnectionView(string Prompt, string Disconnect, string Connected, string Disconnected, string? Colour,
-        float Width, bool RopeSpan);
-
-    private static readonly System.Collections.Frozen.FrozenDictionary<WorkshopConnectionDomain, ConnectionView> ConnectionViews =
-        System.Collections.Frozen.FrozenDictionary.ToFrozenDictionary(new Dictionary<WorkshopConnectionDomain, ConnectionView>
-        {
-            [WorkshopConnectionDomain.Activation] = new("Choose a part that takes a signal.", "Disconnect signal",
-                "Activation connected.", "Activation disconnected.", "#ffd899", .025f, RopeSpan: false),
-            [WorkshopConnectionDomain.Electrical] = new("Choose a part that takes power.", "Disconnect supply",
-                "Supply connected.", "Supply disconnected.", "#293954", .035f, RopeSpan: false),
-            [WorkshopConnectionDomain.Rope] = new("Choose the part for the other end.",
-                "Disconnect rope", "Rope connected.", "Rope disconnected.", "#d69c47", .025f, RopeSpan: true),
-            [WorkshopConnectionDomain.Mechanical] = new("Choose a part that can be turned.", "Disconnect shaft",
-                "Shaft connected.", "Shaft disconnected.", null, 0f, RopeSpan: false),
-        });
-
-    internal static ConnectionView ConnectionViewOf(WorkshopConnectionDomain domain) =>
-        ConnectionViews.TryGetValue(domain, out var view) ? view : throw new ArgumentOutOfRangeException(nameof(domain));
-    internal static string ConnectionPrompt(WorkshopConnectionDomain domain) => ConnectionViewOf(domain).Prompt;
-    internal static string DisconnectLabel(WorkshopConnectionDomain domain) => ConnectionViewOf(domain).Disconnect;
     private Vector3 GeometryPoint(System.Numerics.Vector3 point) => World.ToGlobal(new(point.X, point.Y, point.Z));
     private void ReconcileQueuedCuts()
     {
@@ -276,10 +205,9 @@ public partial class Workshop
         return false;
     }
 
-    private void DrawConnectionSegment(Node3D parent, ref int segmentCount, Vector3 start, Vector3 end, Color colour, float width, bool visible)
+    private void DrawConnectionSegment(Node3D parent, ref int segmentCount, Vector3 start, Vector3 end, in ConnectionKind kind, bool visible)
     {
-        while (_connectionSegments.Count <= segmentCount)
-            _connectionSegments.Add(WorkshopArtwork.Cylinder(parent, width, 1f, colour));
+        while (_connectionSegments.Count <= segmentCount) _connectionSegments.Add(NewSegment(parent));
         var node = _connectionSegments[segmentCount++];
         var offset = end - start; var length = offset.Length();
         node.Visible = visible && length > 0f;
@@ -287,17 +215,24 @@ public partial class Workshop
         node.Position = (start + end) * .5f;
         node.Quaternion = length > 0f ? new Quaternion(Vector3.Up, offset / length) : Quaternion.Identity;
         var mesh = (CylinderMesh)node.Mesh;
-        mesh.TopRadius = width; mesh.BottomRadius = width; mesh.Height = Mathf.Max(length, .001f);
-        ((StandardMaterial3D)node.MaterialOverride).AlbedoColor = colour;
+        mesh.TopRadius = kind.StrandRadius; mesh.BottomRadius = kind.StrandRadius; mesh.Height = Mathf.Max(length, .001f);
+        ((StandardMaterial3D)node.MaterialOverride).AlbedoColor = kind.Colour;
+    }
+
+    /// <summary>Without light and shadow a strand has the colour of its kind, as it had it in hand.</summary>
+    private static MeshInstance3D NewSegment(Node3D parent)
+    {
+        var node = WorkshopArtwork.Cylinder(parent, 1f, 1f, Colors.White);
+        ((StandardMaterial3D)node.MaterialOverride).ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded;
+        node.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+        return node;
     }
 
     private void DrawConnectionKnot(Node3D parent, ref int knotCount, Vector3 position)
     {
         while (_connectionKnots.Count <= knotCount)
-            _connectionKnots.Add(WorkshopArtwork.Sphere(parent, .055f, new("#f7cb52")));
+            _connectionKnots.Add(WorkshopArtwork.Sphere(parent, .08f, new("#f7cb52")));
         var node = _connectionKnots[knotCount++]; node.Position = position; node.Visible = true;
         node.MaterialOverlay = _strandVeil;
     }
-
-
 }

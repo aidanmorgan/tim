@@ -118,7 +118,6 @@ public sealed class PartRegistryTests(NativeSceneFixture godot)
     [InlineData("res://elements/Wall/wall.tscn|res://parts/scenes/wall.tscn", "BUNDLE007 wall.Metadata.ScenePath")]
     [InlineData("res://elements/Wall/wall.tscn|res://elements/Wall/missing.tscn", "wall.Metadata.ScenePath: 'res://elements/Wall/missing.tscn' does not exist")]
     [InlineData("res://elements/Wall/icon.svg|res://elements/Wall/missing.svg", "wall.Metadata.IconPath: 'res://elements/Wall/missing.svg' does not exist")]
-    [InlineData("res://elements/StateLatch/socket_set.svg|res://elements/StateLatch/missing.svg", "latch.Ports[0].Presentation.GlyphPath: 'res://elements/StateLatch/missing.svg' does not exist")]
     public void AnInvalidBundleRefusesTheWholeLoadNamingTheProblem(string edit, string expected)
     {
         var bundle = Bundle();
@@ -466,7 +465,7 @@ public sealed class PartRegistryTests(NativeSceneFixture godot)
 
     private static readonly string[] GameSourceDirectories = ["engine", "ui"];
 
-    /// <summary>The UI-control and socket-choice pictograms Story 9A.18 keeps, in ordinal order.</summary>
+    /// <summary>The UI-control pictograms, in ordinal order.</summary>
     private static readonly string[] UiPictograms = ["cube", "front", "move", "resize"];
 
     private static string[] GameSources() =>
@@ -542,7 +541,7 @@ public sealed class PartRegistryTests(NativeSceneFixture godot)
             Assert.DoesNotContain($"\"{id}\"", source, StringComparison.Ordinal);
             Assert.Throws<ArgumentOutOfRangeException>(() => WorkshopIcons.Pictogram(id));
         }
-        // Ratchet: the pictogram table holds exactly the UI-control and socket-choice arms Story 9A.18 keeps, so any re-added
+        // Ratchet: the pictogram table holds exactly the UI-control arms, so any re-added
         // element arm (delivered, undelivered or future, such as "motor") fails here.
         var pictogram = source[source.IndexOf("public static Texture2D Pictogram", StringComparison.Ordinal)..source.IndexOf("private static ImageTexture Rasterise", StringComparison.Ordinal)];
         var arms = System.Text.RegularExpressions.Regex.Matches(pictogram, "\"([a-z_]+)\"(?: or \"([a-z_]+)\")* =>")
@@ -551,8 +550,6 @@ public sealed class PartRegistryTests(NativeSceneFixture godot)
         Assert.Equal(UiPictograms, arms);
         // Control: the UI pictograms stay.
         Assert.NotNull(WorkshopIcons.Pictogram("resize"));
-        // Boundary: socket glyphs are package assets (Q6), so a former shared socket arm is no pictogram.
-        Assert.Throws<ArgumentOutOfRangeException>(() => WorkshopIcons.Pictogram("socket_set"));
         foreach (var definition in Loaded().Definitions.Values)
             Assert.NotNull(WorkshopIcons.Element(definition.IconPath));
         Assert.Throws<InvalidOperationException>(() => WorkshopIcons.Element("res://elements/Wall/missing.svg"));

@@ -79,13 +79,6 @@ public sealed class StateLatchTests(NativeSceneFixture godot)
                 Assert.Equal(.125f, binding.Duration);
                 Assert.Equal(CuriousContraptions.Abstractions.PresentationCurve.SmoothStep, binding.Curve);
             });
-            // Icon-only socket choices: the latch package ships two glyphs with different artwork, and each loads as a socket icon.
-            var glyphs = DeclaredPorts.Current.Of(new PartId("latch")).ToArray().Select(port => port.Presentation.GlyphPath).OfType<string>().ToArray();
-            Assert.Equal(["res://elements/StateLatch/socket_set.svg", "res://elements/StateLatch/socket_reset.svg"], glyphs);
-            Assert.All(glyphs, glyph => Assert.NotNull(WorkshopIcons.Element(glyph)));
-            static string Artwork(string glyph) => File.ReadAllText(Path.Combine(twodog.Engine.ResolveProjectDir(), glyph["res://".Length..]));
-            Assert.NotEqual(Artwork(glyphs[0]), Artwork(glyphs[1]));
-
             for (var i = 0; i < part.Definition.Presentation.Bindings.Count; i++)
             {
                 var binding = part.Definition.Presentation.Bindings[i];
@@ -136,8 +129,8 @@ public sealed class StateLatchTests(NativeSceneFixture godot)
     {
         var ports = DeclaredPorts.Current.Of(new PartId("latch")).ToArray();
         Assert.Equal(
-            [new WorkshopPort(new PortId("SetIn"), PortRole.SetIn, new("Set","res://elements/StateLatch/socket_set.svg"), WorkshopConnectionDomain.Activation, WorkshopPortDirection.Input, WorkshopSignalKind.Pulse, new(-.45f, .72f, 0f)),
-             new WorkshopPort(new PortId("ResetIn"), PortRole.ResetIn, new("Reset","res://elements/StateLatch/socket_reset.svg"), WorkshopConnectionDomain.Activation, WorkshopPortDirection.Input, WorkshopSignalKind.Pulse, new(.45f, .72f, 0f)),
+            [new WorkshopPort(new PortId("SetIn"), PortRole.SetIn, new("Set"), WorkshopConnectionDomain.Activation, WorkshopPortDirection.Input, WorkshopSignalKind.Pulse, new(-.45f, .72f, 0f)),
+             new WorkshopPort(new PortId("ResetIn"), PortRole.ResetIn, new("Reset"), WorkshopConnectionDomain.Activation, WorkshopPortDirection.Input, WorkshopSignalKind.Pulse, new(.45f, .72f, 0f)),
              new WorkshopPort(new PortId("PowerIn"), PortRole.PowerIn, new("Power in"), WorkshopConnectionDomain.Electrical, WorkshopPortDirection.Input, null, new(-.93f, 0f, 0f)),
              new WorkshopPort(new PortId("ActivationOut"), PortRole.ActivationOut, new("Signal out"), WorkshopConnectionDomain.Activation, WorkshopPortDirection.Output, WorkshopSignalKind.Level, new(0f, -.56f, .38f)),
              new WorkshopPort(new PortId("Supply"), PortRole.Supply, new("Power out"), WorkshopConnectionDomain.Electrical, WorkshopPortDirection.Output, null, new(.93f, 0f, 0f))], ports);

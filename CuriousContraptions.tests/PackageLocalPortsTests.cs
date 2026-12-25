@@ -15,15 +15,13 @@ public sealed class PackageLocalPortsTests
         new(id, domain, direction, role, new(id.Value), signal, position ?? Vector3.Zero, Vector3.UnitY);
 
     [Theory]
-    [InlineData(null, null)]
-    [InlineData(" ", null)]
-    [InlineData("Control", "")]
-    [InlineData("Control", " ")]
-    public void MissingOrBlankSocketPresentationRefusesWithoutReplacingInstalledCatalogue(string? label, string? glyph)
+    [InlineData(null)]
+    [InlineData(" ")]
+    public void MissingOrBlankSocketPresentationRefusesWithoutReplacingInstalledCatalogue(string? label)
     {
         var before = DeclaredPorts.Current;
         var port = Port(new("arbitrary"), SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, null)
-            with { Presentation = new(label!, glyph) };
+            with { Presentation = new(label!) };
         var error = Assert.Throws<ElementPortRejectedException>(() =>
             ElementPortCatalogue.Declare([(new("unfamiliar"), [port])]));
         Assert.Equal(ElementPortRejection.UndefinedSocket, error.Reason);

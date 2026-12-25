@@ -28,8 +28,8 @@ public partial class Workshop
 
     private SettingsPanel? _settings;
 
-    /// <summary>What a button of the selected part does: it opens the settings, starts a connection at a socket, or takes one away.</summary>
-    private readonly record struct PartButton(PartId Kind, GpuBodyId Part, PortId? Socket, WorkshopConnection? Connection);
+    /// <summary>What a button of the selected part does: it opens the settings, or takes a connection away.</summary>
+    private readonly record struct PartButton(PartId Kind, GpuBodyId Part, WorkshopConnection? Connection);
 
     private Dictionary<PartButton, WorkshopButton> _partButtons = new(8), _oldPartButtons = new(8);
 
@@ -97,7 +97,7 @@ public partial class Workshop
         if (World.WorkshopPhase is WorkshopSimulationPhase.Running or WorkshopSimulationPhase.Paused &&
             DeclaredPhysics.RunControls(_bundle, instance.PartId) is { Count: > 0 } runControls)
         { AddRunControls(part, instance, runControls); return; }
-        ShowPartButton(new(instance.PartId, instance.Id, null, null),
+        ShowPartButton(new(instance.PartId, instance.Id, null),
             () => SignalButton("Settings", () => AskToBuild(() => OpenSettings(instance.Id), ofThisMachine: true))).Disabled = !InBuild;
     }
 

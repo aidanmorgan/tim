@@ -293,12 +293,10 @@ public sealed partial class PalettePlacementTests
         finally { Release(scene); }
     });
 
-    /// <summary>Settings and Connect that wait behind a Load belong to the machine before it. failure: a good load ends in words that say the
+    /// <summary>A press on Settings that waits behind a Load belongs to the machine before it. failure: a good load ends in words that say the
     /// machine has changed and that the player shall try again.</summary>
-    [Theory]
-    [InlineData("Settings")]
-    [InlineData("Connect Power out")]
-    public void AButtonOfTheOldMachineIsForgottenByALoad(string label) => InTurn(() =>
+    [Fact]
+    public void AButtonOfTheOldMachineIsForgottenByALoad() => InTurn(() =>
     {
         var store = new MemoryStore();
         var (scene, _) = BenchScene(new("battery"), PlacementAnswer.Applied, store);
@@ -306,7 +304,7 @@ public sealed partial class PalettePlacementTests
         {
             Assert.Empty(ClickBench(scene));
             Action(scene, "Save");
-            var button = Descendants<Button>(Choices(scene)).Single(button => button.Text == label);
+            var button = Descendants<Button>(Choices(scene)).Single(button => button.Text == "Settings");
             var loading = new TaskCompletionSource();
             store.LoadReady = loading.Task;
             AskFor(scene, Asked.Load, false);
@@ -375,7 +373,7 @@ public sealed partial class PalettePlacementTests
         finally { Release(scene); }
     });
 
-    /// <summary>A double tap on a socket connects once and one on Remove removes once, and the words are those of what was done. failure: the
+    /// <summary>A double tap on Disconnect takes the connection away once and one on Remove removes once, and the words are those of what was done. failure: the
     /// page says that the machine has changed or that no part is selected, although everything went well.</summary>
     [Fact]
     public void ADoubleTapDoesItOnceAndSaysNothingWrong() => InTurn(() =>
@@ -386,13 +384,13 @@ public sealed partial class PalettePlacementTests
             PlaceAt(scene, new("battery"), new(-4, 3, 0));
             PlaceAt(scene, new("cannon"), new(4, 3, 0));
             var (battery, cannon) = (scene.World.Parts[0], scene.World.Parts[1]);
+            Ended(scene.ChangeConnectionAsync(new(battery.AuthoredId, new("Supply"), cannon.AuthoredId, new("PowerIn"), WorkshopConnectionDomain.Electrical), true));
             Assert.Empty(Select(scene, battery));
-            Descendants<Button>(Choices(scene)).First(button => button.Text.StartsWith("Connect", StringComparison.Ordinal)).EmitSignal(Button.SignalName.Pressed);
-            Assert.Empty(Target(scene, cannon));
-            var socket = Assert.Single(Descendants<Button>(Choices(scene)));
-            Twice(() => socket.EmitSignal(Button.SignalName.Pressed));
-            Assert.Single(scene.World.Construction.Connections);
-            Assert.Equal(Workshop.ConnectionViewOf(WorkshopConnectionDomain.Electrical).Connected, Status(scene));
+            var edits = client.EditCount;
+            var disconnect = Assert.Single(Descendants<Button>(Choices(scene)), button => button.Text == "Disconnect power");
+            Twice(() => disconnect.EmitSignal(Button.SignalName.Pressed));
+            Assert.Equal((0, edits + 1), (scene.World.Construction.Connections.Count, client.EditCount));
+            Assert.StartsWith("Disconnected: ", Status(scene), StringComparison.Ordinal);
 
             Assert.Empty(Select(scene, scene.World.Parts.Single(part => part.PartId == new PartId("battery"))));
             Twice(() => Action(scene, "Remove"));

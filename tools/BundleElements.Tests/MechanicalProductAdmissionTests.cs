@@ -68,13 +68,12 @@ public sealed class MechanicalProductAdmissionTests
     public void SocketPresentationRoundTripsAndMissingOrUnknownValuesRefuse()
     {
         var entry = Entry(Power());
-        var port = entry.Ports[0] with { Presentation = new("Advance carriage", "res://elements/LinearPusher/socket_extend.svg") };
+        var port = entry.Ports[0] with { Presentation = new("Advance carriage") };
         entry = entry with { Ports = [port] };
         var decoded = Assert.Single(BundleSchema.Read(BundleSchema.WriteEntries([entry])).Elements);
         Assert.Equal(port.Presentation, Assert.Single(decoded.Ports).Presentation);
-        // Refused: no label, a blank label, a blank or padded glyph path, and a glyph path outside the element packages.
-        foreach (var presentation in new[] { default(SocketPresentation), new(" "), new("Advance", " "),
-                     new("Advance", " res://elements/LinearPusher/socket_extend.svg"), new("Advance", "res://assets/icons/socket_extend.svg") })
+        // Refused: no label and a blank label.
+        foreach (var presentation in new[] { default(SocketPresentation), new(" ") })
             Assert.NotEmpty(BundleValidator.Validate([new("fixture", entry with { Ports = [port with { Presentation = presentation }] })]));
     }
 

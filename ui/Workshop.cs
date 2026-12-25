@@ -496,7 +496,6 @@ public partial class Workshop : Node3D
         if (part?.AuthoredId != _selected?.AuthoredId) _rotationGizmo.Show(PartHandles.None); // The handles belong to the part they were chosen for.
         if (GodotObject.IsInstanceValid(_selected)) _selected!.SetSelected(false);
         _selected = part;
-        if (part is null) _linkSource = null;
         RefreshConnectionChoices();
         if (part == null) { _detail.Text = ""; return; }
         part.SetSelected(true);
@@ -598,19 +597,18 @@ public partial class Workshop : Node3D
         new Plane(_buildView ? Vector3.Back : Vector3.Up, z).IntersectsRay(_camera.ProjectRayOrigin(screen), _camera.ProjectRayNormal(screen));
     private void Click(Vector2 screen)
     {
-        var (lifts, builds) = (_lifts, _tool is not null || _linkSource is not null);
+        var (lifts, builds) = (_lifts, _tool is not null);
         Ask(waited => ClickAsync(screen, lifts, builds, !waited)); // A drag that began before the answer moves no part.
     }
     private async Task<bool> ClickAsync(Vector2 screen, int lifts, bool builds, bool atOnce)
     {
         if (!CanEdit)
         {
-            // It waited behind a Run, and was to place or connect something.
+            // It waited behind a Run, and was to place something.
             if (!atOnce && (builds || !_inRun)) ShowBuildActionRefusal(ReturnToBuilding);
             else if (_inRun && !_gpuPending) Select(PartAt(screen));
             return true;
         }
-        if (_linkSource is not null) { ChooseConnectionTarget(PartAt(screen)); return true; }
         if (_tool is null && atOnce && _rotationGizmo.Begin(_camera, screen))
         {
             _dragging = _lifting = _orbiting = false;

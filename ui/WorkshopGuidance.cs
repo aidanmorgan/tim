@@ -301,7 +301,6 @@ public partial class Workshop
 
     internal void CancelTool()
     {
-        _linkSource = null;
         _tool = null;
         _tools.PutAway();
         CancelPosePreview();
@@ -350,8 +349,8 @@ public partial class Workshop
     private void RefreshToolVisibility()
     {
         var target = _preview ?? _selected;
-        _cancelButton.Visible = !_inRun && (_tool is not null || _linkSource is not null);
-        _connectionChoices.Visible = (InBuild && (_selected is not null || _linkSource is not null)) ||
+        _cancelButton.Visible = !_inRun && _tool is not null;
+        _connectionChoices.Visible = (InBuild && _selected is not null) ||
             (_selected?.Definition?.PartId is { } selectedPart && (DeclaredPhysics.RunControls(_bundle, selectedPart).Count != 0 ||
                 World.Registry.Ports.HasRopeAttachment(selectedPart)) &&
                 World.WorkshopPhase is WorkshopSimulationPhase.Running or WorkshopSimulationPhase.Paused);
