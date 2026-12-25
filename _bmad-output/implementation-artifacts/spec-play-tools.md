@@ -112,3 +112,56 @@ Native, on the real page scene and the real engine, at 1280 × 720, 1366 × 650,
 In Chrome on the live site, with mouse and keyboard only: T1 by picture at each size, T4 in the Free workshop, and each lesson with connections solved to its goal. In a machine of about 150 parts the strand shows within 100 ms of the press and no task is longer than 50 ms.
 
 Whole-page changes touch every screen, so one full local round runs at the end.
+
+## Merge
+
+Written on 26 December 2026, by reading `bfa85053` (placement with the bumper; its index then held an unfinished merge of the parts list) and `6f0252f5` (parts list) against `7074748c`. Both start from main `2715d877`. Read their final state again before the merge. The coordinator took the decisions below on the same day.
+
+**When.** ONE-TICK goes out first, then placement with bumper and parts list in one update. This branch merges main once, after that update and on the coordinator's word.
+
+**What the merge brings.** The base `d1d2c5d6` (playability-ux) is not in main, so the merge carries that work too: connection causes, points and marks, number rows and the waiting line. What its records say about reviews: the design of connecting was reviewed at `b770cc1f` and at `1480f891`, and approved at `e3eb4fef`; the plan of 1a was approved at `5ffbae89`; the code of the number rows was reviewed at `4067e710`, with repairs up to `26f65867`. The coordinator reports that both reviewers passed the content of `26f65867fb290c0a37dfe56e938fac68ba40f971`: Informed (`a1eb0e9caef775508`; 1,148 of 1,148 tests, builds clean) and Blind (`a3dadd00d5047be1d`; 804 of 804 tests, 168 of 168 probes). Informed repeated it when approving the design at `e3eb4fef`. Both reviewers of this slice are told. The merge points 11 to 13 of [the number rows](spec-play-numbers.md) come with this merge.
+
+**Still open for that base:** its SnapshotApproval, which was to follow the merge with main. It had no full round and was not played in Chrome at that commit. It reaches main only through this merge, so the full round and the Chrome list of the merged commit cover it too.
+
+**Decided rules**
+
+1. **A press while a change is checked waits its turn**, as [the player experience](../../docs/design/player-experience.md) says; the player does not click again. Placement's `TakesEdit` and its refusal go. Its search after a click or a release (`_finishing`) takes its place in the same line. What placement proved stays true:
+   - `Escape` and "Back to building" give up a part that still looks for its place at once, and empty the line behind it.
+   - Turning the view gives nothing up.
+   - An overdue change can be cancelled.
+   - A waiting press whose part or port no longer exists is dropped, with words.
+   - A waiting Run starts the machine that the player sees.
+   - After some time without an answer the words "still being checked" appear by themselves. Nothing ends because of time.
+2. **A refusal has one place:** at the pointer; for a keyboard action beside the selected part; otherwise in the hint line. Placement's notice panel for refusals goes, and one `Refuse` stays.
+3. **One function works out how pale a part is,** from all reasons together: a new part in hand, a place not judged yet, another depth in the front view, and a tool that has no use for the part. `engine/PartOpacity.cs` shows it; `ui/Veil.cs` goes. Strands fade by their own alpha.
+4. **Placement's input path is the base.** The tool press and the handles stand in front of it as one early decision and are not mixed into its branches. `RotationGizmo.Begin` keeps placement's lowest height.
+5. **Camera and layout are those of this slice** (`PageLayout`, `OpeningView`, a parts panel of 250). Placement's fixed focus, zoom and aside go, with `ResizePartsToolbox`. Its click cases are played in Chrome.
+
+**What follows from the other branch**
+
+- **Parts list:** `ui/WorkshopPalette.cs` stays as it is there, with rows built once. The row sizes of this slice and the waiting press go into `CreateRow`. The long stall after Run is repaired there; no work is added to that path.
+- **Frame:** `_PhysicsProcess` is gone and everything runs from the drawn frame. Strands are drawn after the observation is read, and that branch's rule for a committed phase replaces the one here. Native scenes run at a fixed frame of 1/60 s.
+- **Old connection buttons:** `_linkSource`, `SocketButton` and `ChooseConnectionTarget` stay deleted, whatever placement changed in them.
+- **Ropes:** main's `RopeOf` replaces the lookup by two bodies, in `CutAsync` and in the drawing.
+- **Bench:** `engine/Workbench.cs` keeps both additions, `Over` and the corners.
+- **Lessons:** `content/puzzles.json` keeps placement's lessons, the bumper's among them. The words of this slice are put in again: "Back to building" where a text says "Reset", also in texts that are new there.
+- **"Running slowly"** (`_slowRun`) gets `HintGround()`.
+- The coupling finding about `NewestRecords` is main's old one and must be gone after the merge.
+
+**Files that both sides change**
+
+- With placement: `ui/Workshop.cs`, `ui/WorkshopGuidance.cs`, `ui/WorkshopConnections.cs`, `ui/WorkshopPuzzle.cs`, `ui/RotationGizmo.cs`, `engine/Workbench.cs`, `content/puzzles.json`, `CuriousContraptions.csproj`, `tools/E2eRunner/ImpactRules.cs`, `deferred-work.md`, and the tests PalettePlacement, PresentationRoute, ReverseTransmissionArt, SmallWindow, WireEnumMirror.Roles, WorkshopHint and WorkshopIntegrationHarness.
+- With the parts list: `ui/Workshop.cs`, `ui/WorkshopGuidance.cs`, `CuriousContraptions.csproj`, `ImpactRules.cs`, `NativeSceneFixture`, and the tests PalettePlacement, SmallWindow, WorkshopHint and WorkshopIntegrationHarness.
+- Through the older base also: `.editorconfig`, `visual-and-ux-design.md`, the declaration of the bumper, `MachineWorld.Gpu.cs`, `engine/gpu/WorkshopConnections.cs`, `ui/WorkshopAtmosphere.cs`, `ui/WorkshopConfiguration.cs`, `ui/WorkshopGpu.cs`, and the tests CSharpStaticGate, EditBetweenFrames and GameFloatGuard.
+
+**Proof after the merge**
+
+- Native tests for each point of rule 1, for the three places of rule 2, and for a part that is pale for two reasons at once.
+- In Chrome with mouse and keyboard: a click anywhere on the visible board places the part or says why; placement's click cases; every lesson with connections.
+- In Chrome, for the base `d1d2c5d6`, with mouse and keyboard:
+  - The waiting line: turn, Save and Remove, each with Run at once after it, are done in that order. Run pressed twice during a slow change starts the machine once.
+  - The number rows: P8, P8a and P8b of [their contract](spec-play-numbers.md).
+  - Reasons at the pointer: a connection that does not fit says its whole reason there, inside the page, also near an edge.
+  - A late answer after a Cancel: the words of the answer stay readable, and an old Cancel's answer does not replace those of a newer request. Where a real page cannot be made slow enough, the native test is the proof, and the record says so.
+- In a machine of about 150 parts the strand shows within 100 ms of the press and no task is longer than 50 ms.
+- The maintainability gate on the merged commit, and one full local round when the coordinator says so.
