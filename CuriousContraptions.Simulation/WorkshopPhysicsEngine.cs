@@ -928,6 +928,7 @@ internal sealed partial class WorkshopPhysicsEngine
                 b.TickRelativeRotation = prevRelativeRotation;
                 b.Vx = b.Vy = b.Vz = b.Wx = b.Wy = b.Wz = 0f;
             }
+            PositionEdge.Limit(b, offset, dt);
             WorkshopCollisionKernels.UpdateDynamicFrame(b);
         }
 
