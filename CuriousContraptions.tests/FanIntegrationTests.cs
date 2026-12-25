@@ -544,6 +544,25 @@ public sealed class FanIntegrationTests
         Assert.All(balls, ball => Assert.True(Body(h, ball.Id.Value).Velocity.X > 0));
     }
 
+    /// <summary>A default Fan turns a Windmill through a crowd of balls, so one jet pays a rotor and loose parts together (Multi-Domain
+    /// §4, Airflow source). The Run goes on, the rotor turns, the balls take their part (the only jet loss there is), and the Fan's store
+    /// falls by the work the jet reports. Failure excluded: the rotor's or the balls' part paid but not reported, or reported but not
+    /// paid, several joules. In half a second the 108 W jet pays at most 54 J in 240 payments, each rounded by at most 2 µJ in either
+    /// book, 1 mJ together, and the 14,400 J store reads in steps of 1 mJ; ±5 mJ.</summary>
+    [Fact]
+    public async Task AFanThatTurnsAWindmillThroughACrowdPaysWhatItsJetReports()
+    {
+        var balls = Enumerable.Range(0, 12).Select(i => TennisBallTests.Ball(id: (ulong)(3 + i), x: 1.2f + .3f * (i % 3), radius: .08f,
+            y: 5f + .35f * MathF.Cos(2f * MathF.PI * i / 12f), drag: 0, z: .35f * MathF.Sin(2f * MathF.PI * i / 12f)));
+        await using var h = await WorkshopIntegrationHarness.Running(TennisBallTests.Scene([Fan(), WindmillIntegrationTests.Windmill(), .. balls]));
+        var held = h.Committed.EnergyStores[0].Energy.Value;
+        await h.Advance(60);
+        var jet = h.Committed.Airflow[0];
+        Assert.True(WindmillIntegrationTests.Coordinate(h).Speed > 0);
+        Assert.True(jet.JetLoss.Value > 0);
+        Assert.InRange(held - h.Committed.EnergyStores[0].Energy.Value - jet.Work.Value, -.005f, .005f);
+    }
+
     public enum Supply { SelfContained, Electrical, Shaft }
     internal static WorkshopGenericInstance Fan(Supply supply = Supply.SelfContained, bool powered = true) =>
         WorkshopInput.Generic(RuntimeTestServices.Bundle, new("fan"), new(1), 0, 5, 0, 0, 0, 0, 1,
