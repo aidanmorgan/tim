@@ -118,6 +118,7 @@ public partial class Workshop
         _removeButton = Button("Remove", DeleteSelected);
         actions.AddChild(_removeButton);
         contextual.AddChild(actions);
+        lift.MouseBehaviorRecursive = Control.MouseBehaviorRecursiveEnum.Enabled; // A drag on this button lifts the part and never scrolls.
     }
 
     private void SetGizmoMode(bool move)

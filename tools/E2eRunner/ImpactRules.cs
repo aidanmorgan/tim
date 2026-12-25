@@ -54,6 +54,7 @@ internal sealed class ImpactRules
         ["engine/MachinePart.cs"] = WorkshopArea.AllInteraction,
         ["engine/WorkshopResources.cs"] = WorkshopArea.AllInteraction,
         ["ui/Workshop.cs"] = WorkshopArea.AllInteraction,
+        ["ui/SwipeList.cs"] = WorkshopArea.AllInteraction,
         ["ui/WorkshopGpu.cs"] = WorkshopArea.AllInteraction,
         ["ui/WorkshopSpeedWatch.cs"] = WorkshopArea.AllInteraction,
         ["ui/WorkshopUiFailure.cs"] = WorkshopArea.AllInteraction,

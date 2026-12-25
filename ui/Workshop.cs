@@ -321,11 +321,7 @@ public partial class Workshop : Node3D
         var left = Panel(new(24, 94), new(216, 0));
         _partDockContents = left;
         left.AddChild(Text("PARTS", 11, Muted));
-        _paletteScroll = new ScrollContainer
-        {
-            Name = "PartsScroll", CustomMinimumSize = new(180, 40),
-            HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled
-        };
+        _paletteScroll = new SwipeList { Name = "PartsScroll" };
         left.AddChild(_paletteScroll);
         _palette = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         _palette.AddThemeConstantOverride("separation", 7);
@@ -392,7 +388,7 @@ public partial class Workshop : Node3D
         var options = Panel(new(1020, 90), new(396, 680));
         _optionsPanel = options.GetParent<Control>();
         _optionsPanel.Name = "WorkshopMenu";
-        var optionsScroll = new ScrollContainer { CustomMinimumSize = new(360, 650) };
+        var optionsScroll = new SwipeList { Name = "MenuScroll", CustomMinimumSize = new(360, 650) };
         options.AddChild(optionsScroll);
         _optionsContents = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         _optionsContents.AddThemeConstantOverride("separation", 10);
