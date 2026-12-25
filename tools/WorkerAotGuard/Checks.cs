@@ -149,8 +149,10 @@ internal static partial class Checks
     }
 
     /// <summary>The methods whose name has more bodies than functions, each name once. Mono names a function after the method's assembly,
-    /// type, name and parameters and replaces every other character, so only letters and digits are compared. A function also counts for
-    /// each shorter name that it begins with: a compiled Read_All or a type Item_Read hides that Read or Item.Read has no code.</summary>
+    /// type, name and parameters and replaces every other character, so only letters and digits are compared. Two methods whose names
+    /// differ only in the other characters (T.RunGo and TRun.Go) are counted together, and both need a function. A function also counts for
+    /// each shorter name that it begins with, so a missing function stays unseen in three cases: On beside a compiled On_Body, T.Run beside
+    /// a compiled method of a nested type T/Run, and Item.Read beside one of a type Item_Read.</summary>
     internal static IReadOnlyList<string> WithoutFunction(IReadOnlyList<string> methods, IEnumerable<string> symbols)
     {
         var functions = symbols.SelectMany(symbol => Beginnings(symbol).Distinct(StringComparer.Ordinal))
