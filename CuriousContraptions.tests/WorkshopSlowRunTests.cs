@@ -98,8 +98,6 @@ public sealed class WorkshopSlowRunTests(ITestOutputHelper output)
         public List<Drawn> Frames { get; } = [];
         /// <summary>The page draws one frame in so many.</summary>
         public int EveryFrame { get; init; } = 1;
-        /// <summary>One read in so many reaches the page; the worker drops the others while the page is busy.</summary>
-        public int EveryRead { get; init; } = 1;
         public WorkshopActivationAnimationTests.NativeClient Session => _session;
         public LostTime Lost => _session.Installation.Lost;
         public long Now => _session.WorkerNow().Value;
@@ -128,7 +126,7 @@ public sealed class WorkshopSlowRunTests(ITestOutputHelper output)
         public async Task Commit()
         {
             if (_blades.Projection != _session.Presentation.Endpoint.Projection) _blades.Rebind(_session.Presentation.Endpoint);
-            await _session.CommitNow(_session.Committed.Tick.Value % (ulong)EveryRead == 0);
+            await _session.CommitNow();
             _blades.Mark(_session.LatestWorkerRead);
         }
 
@@ -174,15 +172,21 @@ public sealed class WorkshopSlowRunTests(ITestOutputHelper output)
             // Until a run has its first sample, the page keeps the machine as it was built.
             if (_shown.Bodies.Count == 0) return;
             if (_session.Client.TryDeclaredFrame(_shown, Fan, out var declared))
-                _declared = _blades.Moment(BladeClock.Angle(declared), Ticks(_shown.SimulationTime.Time));
+                _declared = _blades.Moment(BladeClock.Angle(declared), Ticks(_shown.Moment));
             var tick = _session.Committed.Tick;
             var slow = _speed.Observe(_session.SimulationPhase, tick, _session.Schedule.Settings.SimulationRate, new(Now));
             var weight = Enumerable.Range(0, _shown.Bodies.Count).Select(index => _shown.Bodies[index]).Single(body => body.Id == Load);
             var middle = new Vector3(weight.Cell.X + weight.Local.X, weight.Cell.Y + weight.Local.Y, weight.Cell.Z + weight.Local.Z) / 16f;
-            var rope = Assert.Single(_shown.Presentation.Ropes.ToArray());
-            Frames.Add(new(Now - RunStarted, tick, _shown.SimulationTime.Time, _belt, _declared, middle,
-                Vector3.Distance(middle, rope.BodyA == Load ? rope.AttachmentA : rope.AttachmentB), slow,
+            // The rope's drawn end lies between the two ticks as far as the Weight does.
+            var end = Vector3.Lerp(EndAt(_shown.Presentation), EndAt(_shown.Following ?? _shown.Presentation), _shown.Part);
+            Frames.Add(new(Now - RunStarted, tick, _shown.Moment, _belt, _declared, middle, Vector3.Distance(middle, end), slow,
                 _session.Installation.CaughtUp(new(tick.Value + 1))));
+        }
+
+        private static Vector3 EndAt(PhysicsPresentationRead tick)
+        {
+            var rope = Assert.Single(tick.Ropes.ToArray());
+            return rope.BodyA == Load ? rope.AttachmentA : rope.AttachmentB;
         }
 
         public long Deadline(ulong tick) => RunStarted +
@@ -196,7 +200,7 @@ public sealed class WorkshopSlowRunTests(ITestOutputHelper output)
     /// <summary>A hundredth of a tick is far less than a picture can show; it covers the rounding of the time.</summary>
     private const float Rounding = .01f;
 
-    /// <summary>What a player must never see: a step back, a picture that stands while the simulation moves, a jump, a belt off its
+    /// <summary>What a player must never see: a step back, a picture that stands while there is something to show, a jump, a belt off its
     /// wheels, and a rope off its Weight.</summary>
     /// <param name="frames">The frames in the order in which they were drawn.</param>
     /// <param name="steady">A belt is drawn from the bodies of its own frame. Declared parts are never ahead of the bodies and in a steady
@@ -205,18 +209,16 @@ public sealed class WorkshopSlowRunTests(ITestOutputHelper output)
     private static void AssertCalm(IReadOnlyList<Drawn> frames, bool steady = true)
     {
         const float evaluation = 2 + Rounding;
+        // The picture jumps only when it is a fifth of a second behind; anything less it makes good at a tenth more than the run's speed.
+        const float jump = .2f * 120, most = 2 * 1.1f + Rounding;
         var onTime = 0;
-        // The drawn time follows the master time by a frame, so a run starts to move that much after its start.
-        const long starting = 40 * Millisecond;
-        Assert.InRange(frames[0].Since, 0, starting);
         foreach (var (before, after) in frames.Zip(frames.Skip(1)))
         {
             var at = $"tick {after.Newest.Value}, {after.Since / Millisecond} ms: ";
             var (shown, step) = (Ticks(after.Time), Ticks(after.Time) - Ticks(before.Time));
-            Assert.True(after.Time >= before.Time, $"{at}the picture went back by {-step} ticks");
-            var arrived = after.Newest.Value - before.Newest.Value;
-            Assert.True(arrived == 0 || after.Since < starting || after.Time > before.Time, $"{at}the picture stood at {shown}");
-            Assert.True(step <= Math.Max(arrived, 2) + Rounding, $"{at}the picture jumped by {step} ticks");
+            Assert.True(step >= 0, $"{at}the picture went back by {-step} ticks");
+            Assert.True(step > 0 || before.Time == default || shown > after.Newest.Value - Rounding, $"{at}the picture stood at {shown}");
+            Assert.True(step <= most || after.Newest.Value - Ticks(before.Time) > jump, $"{at}the picture jumped by {step} ticks");
             Assert.InRange(shown, 0f, after.Newest.Value + Rounding);
             Assert.True(after.Declared >= before.Declared - Rounding, $"{at}a declared part went back");
             Assert.True(MathF.Abs(after.BeltLag) <= Rounding, $"{at}the belt is {after.BeltLag} ticks behind its wheels");
@@ -226,6 +228,15 @@ public sealed class WorkshopSlowRunTests(ITestOutputHelper output)
             // The Weight moves less than this in one tick; a rope drawn at another moment than its Weight is off by more.
             Assert.InRange(after.Rope - frames[0].Rope, -.05f, .05f);
         }
+    }
+
+    /// <summary>Every frame goes on by nearly the same way: a quarter more or less cannot be seen, and a stop would be all of it.</summary>
+    private static void AssertEven(IEnumerable<Drawn> frames, float perFrame)
+    {
+        var drawn = frames.ToArray();
+        Assert.True(drawn.Length > 30, "precondition: half a second of frames");
+        Assert.All(drawn.Zip(drawn.Skip(1)), pair =>
+            Assert.InRange(Ticks(pair.Second.Time) - Ticks(pair.First.Time), perFrame * .75f, perFrame * 1.25f));
     }
 
     /// <summary>Each tick is committed the same time after it was due. Defect excluded: the picture waits for a read that lies after the
@@ -245,14 +256,18 @@ public sealed class WorkshopSlowRunTests(ITestOutputHelper output)
         }
         AssertCalm(page.Frames);
         Assert.Equal(default, page.Lost);
-        // Late as it is, the picture shows what there is.
-        Assert.All(page.Frames.Where(frame => frame.Newest.Value > 2), frame => Assert.InRange(frame.Newest.Value - Ticks(frame.Time), -Rounding, 1f));
+        AssertEven(page.Frames.Where(frame => frame.Newest.Value > 30), 2);
+        // Late as it is, the picture is only a few ticks behind what there is.
+        Assert.All(page.Frames.Where(frame => frame.Newest.Value > 30), frame => Assert.InRange(frame.Newest.Value - Ticks(frame.Time), 0f, Behind));
     }
+
+    /// <summary>The picture stays this many ticks behind at most when ticks come one by one: 50 ms, too little to feel.</summary>
+    private const float Behind = 6;
 
     [Theory]
     [InlineData(80)]
     [InlineData(50)]
-    [InlineData(30)]
+    [InlineData(33)]
     public async Task ADeviceThatReachesPartOfTheSpeedRunsSteadilyAtThatSpeed(int percent)
     {
         const int seconds = 4;
@@ -263,11 +278,28 @@ public sealed class WorkshopSlowRunTests(ITestOutputHelper output)
         AssertCalm(page.Frames);
         Assert.Equal(WorkshopSimulationPhase.Running, page.Session.SimulationPhase);
         Assert.InRange(page.Frames[^1].Since, (seconds - .1f) * Second, (seconds + .1f) * Second);
-        // One lateness is enough for all of it: the picture never shows less than the newest tick but one.
-        Assert.All(page.Frames.Where(frame => frame.Since > Second), frame => Assert.InRange(frame.Newest.Value - Ticks(frame.Time), -Rounding, 1f));
+        AssertEven(page.Frames.Where(frame => frame.Since > Second), 2 * percent / 100f);
+        Assert.All(page.Frames.Where(frame => frame.Since > Second), frame => Assert.InRange(frame.Newest.Value - Ticks(frame.Time), 0f, Behind));
     }
 
-    /// <summary>A tenth of the speed for half a minute. Defects excluded: a stop, a line that is missing or flickers, and a result that
+    /// <summary>Ticks come in uneven groups, as from a worker that shares its processor: at full speed, and at a third of it, as a machine of
+    /// 133 parts runs on a Mac.Defect excluded: a picture that shows each tick when it comes stands between two
+    /// groups and jumps with each, so its steps are nothing and three ticks in place of an even two, or of two thirds.</summary>
+    [Theory]
+    [InlineData(1f, 38, 1, 1, 1, 1, 1)]
+    [InlineData(1 / 3f, 65, 1, 45, 1, 1, 37)]
+    public async Task TicksInUnevenGroupsAreDrawnEvenly(float speed, params int[] milliseconds)
+    {
+        using var page = new Page(tick => milliseconds[tick % (ulong)milliseconds.Length] * Millisecond);
+        await page.Run();
+        await page.RunTo((ulong)(4 * 120 * speed));
+        var frames = page.Frames.Where(frame => frame.Since > Second).ToArray();
+        Assert.Contains(frames.Zip(frames.Skip(1)), pair => pair.First.Newest == pair.Second.Newest);
+        AssertEven(frames, 2 * speed);
+        AssertCalm(page.Frames, steady: false);
+    }
+
+    /// <summary>A tenth of the speed for half a minute.Defects excluded: a stop, a line that is missing or flickers, and a result that
     /// depends on the speed of the device.</summary>
     [Fact]
     public async Task AVerySlowDeviceReachesTheSameResultAndSaysThatItIsSlow()
@@ -315,8 +347,7 @@ public sealed class WorkshopSlowRunTests(ITestOutputHelper output)
         Assert.Equal(WorkshopSimulationPhase.Running, page.Session.SimulationPhase);
         AssertCalm(page.Frames, steady: false);
         Assert.InRange(page.Lost.Nanoseconds, (first + second - 150) * Millisecond, (first + second) * Millisecond);
-        var after = page.Frames.Where(frame => frame.Newest.Value > 70).ToArray();
-        Assert.All(after.Zip(after.Skip(1)), pair => Assert.InRange(Ticks(pair.Second.Time) - Ticks(pair.First.Time), 1.9f, 2.1f));
+        AssertEven(page.Frames.Where(frame => frame.Newest.Value > 130), 2);
         Assert.All(page.Frames, frame => Assert.False(frame.SlowLine));
     }
 
@@ -383,11 +414,16 @@ public sealed class WorkshopSlowRunTests(ITestOutputHelper output)
 
         var held = page.Frames.Count;
         page.PassTo(page.Now + 2 * Second);
-        Assert.All(page.Frames.Skip(held + 1), frame => Assert.Equal((52f, false), (Ticks(frame.Time), frame.SlowLine)));
+        Assert.All(page.Frames.Skip(held + 60), frame => Assert.Equal((52f, false), (Ticks(frame.Time), frame.SlowLine)));
         Assert.Equal(WorkshopCommandOutcome.Applied, (await page.Session.Client.Execute(WorkshopCommandKind.Resume)).Response.Result.Outcome);
         Assert.Equal(default, page.Lost);
+        var resumed = page.Frames.Count;
         await page.RunTo(120);
-        AssertCalm(page.Frames, steady: false);
+        // The picture stands while it is held, and after Resume until it knows the machine's speed: less than a tenth of a second.
+        AssertCalm(page.Frames.Take(resumed).ToArray(), steady: false);
+        var moving = page.Frames.FindIndex(resumed, frame => Ticks(frame.Time) > 52);
+        Assert.InRange(page.Frames[moving].Since - page.Frames[resumed].Since, 0, 100 * Millisecond);
+        AssertCalm(page.Frames.Skip(moving - 1).ToArray(), steady: false);
         Assert.Equal(default, page.Lost);
         Assert.False(page.Frames[^1].SlowLine);
     }
@@ -436,7 +472,7 @@ public sealed class WorkshopSlowRunTests(ITestOutputHelper output)
         var ended = page.Frames.Count;
         page.PassTo(page.Now + Second);
         AssertCalm(page.Frames, steady: false);
-        Assert.All(page.Frames.Skip(ended + 6), frame =>
+        Assert.All(page.Frames.Skip(ended + 30), frame =>
         {
             Assert.Equal((last, false), (frame.Newest.Value, frame.SlowLine));
             Assert.InRange(Ticks(frame.Time) - last, -Rounding, Rounding);
@@ -444,28 +480,25 @@ public sealed class WorkshopSlowRunTests(ITestOutputHelper output)
         });
     }
 
-    /// <summary>A page that is itself slow: its clock gets no answer in time, it draws only every so many frames, or most reads never reach
-    /// it. Defect excluded: the simulation runs and the run timer counts while the picture hangs at the start, or halts whenever the clock
-    /// or a read is lost.</summary>
+    /// <summary>A page that is itself slow: its clock gets no answer in time, or it draws only every so many frames. Defect excluded: the
+    /// simulation runs and the run timer counts while the picture hangs at the start, or halts whenever the clock is lost.</summary>
     [Theory]
-    [InlineData(false, 1, 1)]
-    [InlineData(true, 18, 1)]
-    [InlineData(false, 18, 1)]
-    [InlineData(true, 1, 6)]
-    [InlineData(false, 3, 6)]
-    public async Task ASlowPageShowsWhereTheMachineIsInEveryFrameItDraws(bool pageHasClock, int everyFrame, int everyRead)
+    [InlineData(false, 1)]
+    [InlineData(true, 18)]
+    [InlineData(false, 18)]
+    [InlineData(false, 3)]
+    public async Task ASlowPageShowsWhereTheMachineIsInEveryFrameItDraws(bool pageHasClock, int everyFrame)
     {
-        using var page = new Page(_ => Millisecond) { EveryFrame = everyFrame, EveryRead = everyRead };
+        using var page = new Page(_ => Millisecond) { EveryFrame = everyFrame };
         await page.Run();
         page.Session.ClockUnanswered = !pageHasClock;
-        // The read of the last tick reaches the page in every row, as the worker sends it before it answers the Reset.
         await page.RunTo(361);
-        if (everyFrame == 1 && everyRead == 1) AssertCalm(page.Frames);
+        if (everyFrame == 1) AssertCalm(page.Frames);
         Assert.InRange(page.Frames.Count, 180 / everyFrame - 2, 180 / everyFrame + 2);
-        Assert.All(page.Frames.Where(frame => frame.Since > 100 * Millisecond), frame =>
+        Assert.All(page.Frames.Where(frame => frame.Since > 1_200 * Millisecond), frame =>
         {
-            // The picture is a frame at 60 Hz behind, which is two ticks, and at most one tick more; reads that were dropped add to that.
-            Assert.InRange(frame.Newest.Value - Ticks(frame.Time), -Rounding, 2 + everyRead + Rounding);
+            // Never as far behind as the jump, and with fast frames only a few ticks.
+            Assert.InRange(frame.Newest.Value - Ticks(frame.Time), 0f, everyFrame == 1 ? Behind : .2f * 120);
             Assert.InRange(frame.Rope - page.Frames[0].Rope, -.05f, .05f);
             Assert.InRange(frame.BeltLag, -Rounding, Rounding);
         });

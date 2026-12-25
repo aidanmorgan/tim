@@ -64,10 +64,11 @@ public sealed partial class PalettePlacementTests
         {
             await AnswerBetweenFrames(transport, () => Perform(scene, PlayerEdit.Raise));
             WorkerMessage(transport, 5);
+            godot.Engine.Iteration();
             transport.ReverseBrowserClock(1);
             godot.Engine.Iteration();
 
-            const string reversed = "Native browser clock retired or reversed.";
+            const string reversed = "The page's own clock ran backwards.";
             Assert.Equal((WorkshopSimulationPhase.Faulted, reversed), (scene.World.WorkshopPhase, scene.World.WorkshopFault));
             Assert.Equal(FaultSite.Presentation, Assert.Single(scene.Diagnostics.Snapshot().OfType<WorkshopFaultDiagnostic>()).Site);
         }
@@ -186,14 +187,14 @@ public sealed partial class PalettePlacementTests
             WorkerMessage(transport, 40);
             godot.Engine.Iteration(); // the start of the run, at which nothing has turned
             var before = DrawnShaftEnds(scene);
-            for (var frame = 0; frame < 6; frame++)
+            for (var frame = 0; frame < 7; frame++)
             {
-                // The poses are drawn between two neighbouring ticks, so each tick is delivered.
-                for (var tick = 0; tick < 6; tick++) await transport.Advance(1);
+                await transport.AdvanceWithoutDelivery(6);
                 godot.Engine.Iteration();
                 var drawn = DrawnShaftEnds(scene);
                 Assert.Equal(2, drawn.Length);
-                Assert.NotEqual(before, drawn);
+                // The picture stands until a second group of ticks tells how fast the machine runs.
+                if (frame > 0) Assert.NotEqual(before, drawn);
                 before = drawn;
             }
 

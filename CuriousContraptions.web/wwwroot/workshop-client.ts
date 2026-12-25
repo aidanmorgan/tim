@@ -181,7 +181,7 @@ export async function create(bootstrapBytes: Uint8Array, clockAbi: number[], cap
             clockRing, clock: attachClockRing(clockRing),
             state: WorkshopTransportState.Ready,
             identity: undefined, clockAbi: { peerBytes, probeBytes, replyBytes }, captureMode,
-            ticks: new OrderedTickReader(bytes => deliver(client, bytes, now(), physicalRead)),
+            ticks: new OrderedTickReader(),
             events: new EventRingCursor(), eventObservers: new Map(), nextEventObserver: 0 };
         client.worker = worker;
         clients.set(id, client);
@@ -235,12 +235,9 @@ export async function create(bootstrapBytes: Uint8Array, clockAbi: number[], cap
                 if (client.failure || !clients.has(client.id)) return;
                 try {
                     const message = envelope(event.data);
-                    // Answers, installations and failed attempts are ordered against the ticks: the last tick before such a message comes
-                    // first, if the ring still holds it.
-                    if ((message.acknowledgement ?? message.scheduleControl ?? message.failedAttempt) instanceof Uint8Array) {
-                        client.ticks.beforeMessage();
-                        if (client.failure) return;
-                    }
+                    // The messages that the Simulation numbers: a tick after one of them is not shown before it is handled.
+                    if ((message.acknowledgement ?? message.scheduleControl ?? message.failedAttempt) instanceof Uint8Array)
+                        client.ticks.countMessage();
                     const received = now();
                     if (Object.hasOwn(message, 'acknowledgement')) {
                         receiveAcknowledgement(client, message, received);
@@ -366,7 +363,6 @@ export function activate(id: number) {
         if (client.failure) return;
         try {
             const current = now();
-            client.ticks.takeNewest();
             // A missing clock reply never faults the session: the C# mapping recalibrates on its lifetime and recovery
             // bounds as counted telemetry (Story 9.4b, game-grade envelope).
             client.serviceCallback();
@@ -381,8 +377,10 @@ export function activate(id: number) {
     for (const bytes of client.pendingObservations) receiveObservation(client, bytes);
     client.pendingObservations.length = 0;
 }
-/** The epoch of the world that C# has installed: from here on only its ticks are delivered. */
-export function installWorld(id: number, epoch: number) { owner(id).ticks.world = epoch; }
+/** The number of the newest tick of a world that the page may show, or -1. */
+export function newestTick(id: number, world: number) { return owner(id).ticks.newestTick(world) ?? -1; }
+/** A copy of one tick, or null when the ring no longer holds it. */
+export function readTick(id: number, world: number, tick: number) { return owner(id).ticks.ring.readTick(world, tick) ?? null; }
 
 export function eventBytes(id: number) {
     const bytes = owner(id).eventBytes;

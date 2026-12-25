@@ -1698,12 +1698,18 @@ public sealed class IndependentResidenceGuideTests
         var endpoint = new WorkshopResponse(new(1), WorkshopResponseKind.Acknowledgement,
             new(WorkshopCommandOutcome.Applied, WorkshopRejection.None), WorkshopSimulationPhase.Paused, read,
             peer.Session, Cadence: schedule.Revision, MasterGeneration: peer.Generation, Projection: schedule.World.Epoch);
-        var history = new WorkshopPoseHistory();
-        history.Commit(history.PrepareInstall(schedule, endpoint, null, 1));
-        Assert.True(history.TryPresent(now, new(now.Value), new WorkshopClockMapping(peer), out var sample));
-        Assert.Equal(read.Epoch, sample.Evidence.WorldEpoch);
-        Assert.Equal(read.Capture, sample.FeedbackCapture);
+        var shown = RuntimeTestServices.Core.CreateShownTicks();
+        shown.Install(schedule, endpoint);
+        Assert.True(shown.TryPresent(0f, new NoTicks(), out var sample));
+        Assert.Equal(read.Epoch, sample.World);
         return sample;
+    }
+
+    /// <summary>A machine that stands: its installation is all there is to draw.</summary>
+    private sealed class NoTicks : ITickSource
+    {
+        public SimulationTick? Newest(SimulationEpoch world) => null;
+        public WorkshopResponse? Read(SimulationEpoch world, SimulationTick tick) => null;
     }
 
     [Fact]

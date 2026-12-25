@@ -282,7 +282,7 @@ public sealed class WorkshopReadTests
         Assert.True(motion.TrySample(body.Id, new(58), out var boundary));
         Assert.Equal(default(CellOrigin), boundary.Cell);
         Assert.Equal(default(LocalPosition), boundary.Local);
-        Assert.False(motion.TrySample(body.Id, new(60), out _)); // PoseHistory owns the committed endpoint.
+        Assert.False(motion.TrySample(body.Id, new(60), out _)); // The endpoint is the committed tick itself.
         var gap = (byte[])bytes.Clone();
         U32(gap, PhysicsMotionRead.HeaderBytes + PhysicsMotionRead.StartOrdinalOffset, 55);
         Assert.Throws<ArgumentException>(() => PhysicsMotionRead.Decode(gap, Bodies(body), new(15)));

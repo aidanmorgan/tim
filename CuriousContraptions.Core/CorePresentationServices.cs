@@ -32,7 +32,7 @@ public sealed class CorePresentationServices : IPresentationServices
         ValidateReadProgress(schedule, seed, latest, read);
     }
 
-    private static void ValidateReadProgress(WorkshopSchedule schedule, WorkshopRead seed, WorkshopRead latest, WorkshopRead read)
+    private void ValidateReadProgress(WorkshopSchedule schedule, WorkshopRead seed, WorkshopRead latest, WorkshopRead read)
     {
         var seedTicks = read.Tick.Value - seed.Tick.Value;
         if (read.PhysicalRevision.Value < seed.PhysicalRevision.Value ||
@@ -41,7 +41,7 @@ public sealed class CorePresentationServices : IPresentationServices
         var baseline = read.Tick.Value < latest.Tick.Value ? seed : latest;
         if (read.Tick == baseline.Tick)
         {
-            if (!WorkshopPoseHistory.SameTimedEndpoint(read, baseline))
+            if (!MatchesTimedEndpoint(read, baseline))
                 throw new ArgumentException("Response changed an assigned physical endpoint.");
             return;
         }
@@ -121,8 +121,9 @@ public sealed class CorePresentationServices : IPresentationServices
     public PhysicalTime EventTime(SimulationEventRecord record) => WorkshopDeclaredPresentation.EventTime(record);
     public AnimationProperty PropertyFor(PresentationProperty channel) => WorkshopDeclaredPresentation.Property(channel);
     public AnimationValue ValueFor(PresentationProperty channel, float value) => WorkshopDeclaredPresentation.Value(channel, value);
-    public bool MatchesPlayback(WorkshopSimulationPhase phase, WorldPlayback playback) => WorkshopPoseHistory.MatchesPlayback(phase, playback);
-    public bool MatchesTimedEndpoint(WorkshopRead read, WorkshopRead endpoint) => WorkshopPoseHistory.SameTimedEndpoint(read, endpoint);
+    public bool MatchesPlayback(WorkshopSimulationPhase phase, WorldPlayback playback) => WorkshopShownTicks.MatchesPlayback(phase, playback);
+    public bool MatchesTimedEndpoint(WorkshopRead read, WorkshopRead endpoint) =>
+        read.Capture == endpoint.Capture && WorkshopRead.SamePhysicalContent(read, endpoint);
 
     public bool FollowsRunningEndpoint(WorkshopRead endpoint, WorkshopRead adopted) =>
         endpoint.Epoch == adopted.Epoch && (endpoint.Tick == adopted.Tick

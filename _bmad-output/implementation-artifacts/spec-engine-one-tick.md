@@ -121,7 +121,7 @@ The numbers in rules 2 to 6 come from a model of arrivals, not from a measuremen
 
 ### Order
 
-Each message from Simulation to the page has a number, given when Simulation hands it over: it may still wait in the worker's queue while the next ticks are written. A slot carries the number of the last message handed over before it. This number serves the page's order only; which world a record belongs to is said by its epoch. The page does not adopt a record while that message is still on its way, and before it handles a message it adopts the newest record written before it, if the ring still holds one. So a tick never belongs to an installation that the page does not know.
+Each message from Simulation to the page has a number, given when Simulation hands it over: it may still wait in the worker's queue while the next ticks are written. A slot carries the number of the last message handed over before it. This number serves the page's order only; which world a record belongs to is said by its epoch. The page does not use a record while that message is still on its way. So a tick never belongs to an installation that the page does not know. A message does not wait for the picture either: it names its own tick, the page checks it at once, and the playhead comes to that tick in its own time. (Stage 2 took the newest record before each message; stage 3 removes that, because the page now reads a tick only when it draws it.)
 
 A page that slept may have lost the records before a message. So each message carries the tick and the authority revision at which it was made. The page checks a message, and the records after it, against those and against the installation, never against a record that can be overwritten. That holds for the steps of the revision, for cuts that wait for their tick, for the committed state behind a fault, and for the end of a Run. Such a message takes the place of the lost tick before anything is checked against it. Only a Reset cannot say how far the Run went that it ends; its revision may then lie as many ticks further as the Run could still have made.
 
@@ -159,6 +159,9 @@ The Animation worker waits with a tick whose installation it does not have yet, 
 | Codec and refusal tests of the belt message | Nothing to cover: the message is gone. `MechanicalLinkPresentationTests` and `MechanicalLinkSchedulingTests` test the belts that the page draws |
 | The declared channels' projection from master time | `ACueInProgressGoesOnThroughEveryInstallation`, on the world's time |
 | The hint that opens after a slow clock answer | Nothing to cover: the worker asks for no clock |
+| The seven-pose history: its preparations, its recovery and what it keeps over an installation | `PlayheadTests`, `WorkshopSlowRunTests`, `SleepingPageTests`; an answer to Run that is late: `AnAnswerToRunThatComesAfterARunsOwnResultIsNotApplied` |
+| The presentation rate's own floor over a change of rate | `ACadenceChangePresentsItsNextFrameWithinOneNewPeriod`; the picture cannot go back, because the playhead does not |
+| A late read's lag by its capture stamp; a clock that is matched again within a Run; a restamped read | Nothing to cover: the page compares no clocks and a read carries no time |
 
 ## Stages
 

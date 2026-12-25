@@ -51,9 +51,8 @@ internal sealed class WorkshopIntegrationClient(WorkshopIntegrationHarness harne
         var read = harness.Committed;
         var poses = Enumerable.Range(0, read.Bodies.Count).Select(i => read.Bodies[i])
             .Select(body => new PresentedBody(body.Body.Id, body.Body.Cell, body.Body.Local, body.Rotation)).ToArray();
-        sample = new(new(poses), new(harness.Time.Nanoseconds),
-            new(new(read.Tick.Value * Settings.PhysicalStepsPerCommit)), PresentationQuality.Terminal,
-            Captures: read.Captures, Activations: read.Activations, Timers: read.Timers);
+        sample = new(read.Epoch, new(poses), new(read.Tick.Value * Settings.PhysicalStepsPerCommit), read.Captures, read.Activations, read.Timers,
+            read.IntegrityObservers, read.Presentation);
         return true;
     }
     public IReadOnlyList<CuriousContraptions.Abstractions.MechanicalLinkGeometry> MechanicalFrames(WorkshopPresentationSample physical) =>

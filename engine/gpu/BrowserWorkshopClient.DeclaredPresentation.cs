@@ -30,7 +30,7 @@ public sealed partial class BrowserWorkshopClient
     {
         ObjectDisposedException.ThrowIf(_disposed, this); ThrowIfTransportFailed();
         if (_compiledScene is not { MechanicalLinks.Length: > 0 } scene) return [];
-        return physical.Evidence.WorldEpoch == Epoch ? _core.Presentation.Links(scene, physical)
+        return physical.World == Epoch ? _core.Presentation.Links(scene, physical)
             : _core.Presentation.CommittedLinks(scene, _installedRead);
     }
 
@@ -117,7 +117,7 @@ public sealed partial class BrowserWorkshopClient
     {
         ObjectDisposedException.ThrowIf(_disposed, this); ThrowIfTransportFailed();
         samples = [];
-        if (physical.Evidence.WorldEpoch != Epoch || _channels.At(physical.SimulationTime.Time) is not { } batch ||
+        if (physical.World != Epoch || _channels.At(physical.Moment) is not { } batch ||
             _declaredVisibility.TryGetValue(owner, out var visible) && !visible) return false;
         if (!ReferenceEquals(batch, _declaredBatch)) ArrangeByOwner(batch);
         if (!_declaredFrame.TryGetValue(owner, out var owned) || owned.Count == 0) return false;

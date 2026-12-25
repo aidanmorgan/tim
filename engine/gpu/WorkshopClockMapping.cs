@@ -18,10 +18,7 @@ public sealed class WorkshopClockMapping : IClockMapping
     public const long RefreshSpacing = 250_000_000;
     public const long ProbeLifetime = 250_000_000;
     public const long MappingLifetime = 500_000_000;
-    /// <summary>The widest interval a requester may map master time to. The picture is drawn at the lower end, so it is late by
-    /// at most this much and never early. <see cref="WorkshopPoseHistory.Capacity"/> poses at the fastest cadence, 240 Hz, reach
-    /// 25 ms back; the picture's own delay (<see cref="WorkshopPoseHistory.DelayNanoseconds"/>) takes 16.7 ms of them, and this
-    /// fits in the 8.3 ms that are left.</summary>
+    /// <summary>The widest interval a requester may map master time to.</summary>
     public const long MaximumMappedWidth = 8_000_000;
     public const int ProbeCapacity = 8;
     /// <summary>What two retained intervals can span: two exchanges as long as a probe lives, each with the endpoint and the

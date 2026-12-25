@@ -105,7 +105,7 @@ public interface IWorkshopSimulation : IAsyncDisposable
 public interface ICoreServices
 {
     IWorkshopClientCursor CreateClientCursor(RuntimeSessionId session);
-    IWorkshopPoseHistory CreatePoseHistory();
+    IWorkshopShownTicks CreateShownTicks();
     IMemoryServices Memory { get; }
     IWorkshopTurnRegistry CreateTurnRegistry();
     IWorkshopCommandRouter CreateCommandRouter(Func<WorkshopCommand, Task<byte[]>> execute);

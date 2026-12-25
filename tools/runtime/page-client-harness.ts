@@ -8,12 +8,11 @@ import { NativeClockProfile, WorkshopCaptureMode, WorkshopRuntimeRole } from '..
 import type * as ClientModule from '../../CuriousContraptions.web/wwwroot/workshop-client.js';
 
 type ClientApi = Pick<typeof ClientModule, 'create' | 'dispose' | 'status' | 'readEvents' | 'openObservationEvents' |
-    'readObservationEvents' | 'closeObservationEvents' | 'eventBytes' | 'installWorld' |
+    'readObservationEvents' | 'closeObservationEvents' | 'eventBytes' | 'newestTick' | 'readTick' |
     'send' | 'acknowledgement' | 'completeAcknowledgement'>;
 type PlatformConnection = {
     bootstrap: Uint8Array;
     toWorker(data: object): void;
-    physical(read: Uint8Array): void;
     schedule(control: Uint8Array): void;
 };
 class Channel { port1 = new HarnessPort(); port2 = new HarnessPort(); }
@@ -73,7 +72,7 @@ export async function pageClient(connection?: PlatformConnection) {
     const api = module.namespace as unknown as ClientApi;
     const id: number = await api.create(connection?.bootstrap ?? new Uint8Array(16).fill(1), [64, 64, 64],
         WorkshopCaptureMode.Production, false, () => {},
-        () => connection?.physical(api.eventBytes(id)),
+        () => {},
         () => connection?.schedule(api.eventBytes(id)), () => {}, () => {}, () => {}, () => {}, () => {}, () => {}, () => {});
     const simulation = workers.find(worker => !worker.animation)!;
     return { api, id, deliver(data: unknown) { simulation.emit(data); },

@@ -506,13 +506,6 @@ public sealed class RopeTests
         var prior = CutReceipt(client);
         var physical = transport.Committed.PhysicalRevision;
         var before = ReadFrom(client);
-        PresentationEndpoint LatestPose()
-        {
-            transport.Frame(out var sample);
-            return Assert.IsType<PresentationEndpoint>(sample.Evidence.Latest);
-        }
-        var beforePose = LatestPose();
-        Assert.Equal(before.Capture, beforePose.Capture);
         WorkshopRead Alter(WorkshopRead read)
         {
             AssertCut(read, route[0], independent);
@@ -536,7 +529,6 @@ public sealed class RopeTests
                 Assert.Equal("Rope integrity changed without an admitted cut.", refusal.Message);
                 Assert.Equal(prior, CutReceipt(client));
                 Assert.Equal(before.PhysicalRevision, ReadFrom(client).PhysicalRevision);
-                Assert.Equal(beforePose, LatestPose());
             };
             var step = await client.Execute(WorkshopCommandKind.Step);
             Assert.True(step.Applicable);
@@ -571,7 +563,6 @@ public sealed class RopeTests
         }
         Assert.Equal(prior, CutReceipt(client));
         Assert.Equal(before.PhysicalRevision, ReadFrom(client).PhysicalRevision);
-        Assert.Equal(beforePose, LatestPose());
         if (channel == CutProgress.Acknowledgement)
         {
             var accepted = await client.Execute(WorkshopCommandKind.ObserveMemory);

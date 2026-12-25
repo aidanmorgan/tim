@@ -108,7 +108,7 @@ export interface EgressItem {
 }
 
 /** Sends what the managed Simulation produced through the emitted worker while the page does not run at all, and then says what the page
- * hears when it comes back. */
+ * meets when it comes back: each message, and the newest tick that it may show whenever that is another one. */
 export async function replayManagedEgress(input: { world: number; rows: readonly EgressItem[] }) {
     const worker = await eventWorker(), ring = await presentTickRing(worker);
     for (const row of input.rows) {
@@ -122,16 +122,22 @@ export async function replayManagedEgress(input: { world: number; rows: readonly
         }
     }
     const heard: EgressItem[] = [];
-    const page = new tickRing.OrderedTickReader(tick => heard.push({ tick: hex(tick) }));
+    const page = new tickRing.OrderedTickReader();
     page.ring.attach(ring());
-    page.world = input.world;
+    let shown: number | undefined;
+    const look = () => {
+        const newest = page.newestTick(input.world);
+        if (newest !== undefined && newest !== shown) heard.push({ tick: hex(page.ring.readTick(input.world, newest)!) });
+        shown = newest;
+    };
+    look();
     for (const message of worker.egress) {
-        page.beforeMessage();
+        page.countMessage();
         heard.push('failedAttempt' in message ? { failedAttempt: hex(message.failedAttempt) }
             : 'scheduleControl' in message ? { control: hex(message.scheduleControl) }
             : { acknowledgement: hex(message.acknowledgement), sequence: hex(message.sequence) });
+        look();
     }
-    page.takeNewest();
     process.stdout.write(JSON.stringify(heard));
 }
 
@@ -182,12 +188,10 @@ export async function replayManagedPauseEgress(input: {
             assert.equal(dispatch, undefined);
             dispatch = worker.deliverCommand(data.bytes.slice());
         },
-        physical(tick) { delivered.push({ tick: hex(tick) }); },
         schedule(control) { delivered.push({ control: hex(control) }); }
     });
     try {
         const { api, id } = client;
-        api.installWorld(id, input.world);
         const settled = api.send(id, sent, sequence, () => {
             assert.equal(delivered.length, 3, 'The answer arrives after the last tick, Prepare and Commit.');
             const ordered = decodeResponse(api.eventBytes(id));
@@ -202,6 +206,9 @@ export async function replayManagedPauseEgress(input: {
         assert.equal(arrivals.length, 0);
         assert.throws(() => api.acknowledgement(id, sequence), /not available/);
         client.deliver({ tickRing: ring() });
+        const last = api.readTick(id, input.world, api.newestTick(id, input.world));
+        assert.ok(last, 'The last tick before the Pause needs no message.');
+        delivered.push({ tick: hex(last) });
         for (const message of worker.egress) client.deliver(message);
         await settled;
         assert.equal(arrivals.length, 1);

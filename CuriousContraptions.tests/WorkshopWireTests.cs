@@ -492,7 +492,7 @@ public sealed class WorkshopWireTests
 
 
     [Fact]
-    public void OpaquePresentationPreparationsRejectForeignOwnersImplementationsAndStaleCommitsAtomically()
+    public void OpaqueCursorPreparationsRejectForeignOwnersImplementationsAndStaleCommitsAtomically()
     {
         var core = RuntimeTestServices.Core;
         var response = new WorkshopResponse(new(1), WorkshopResponseKind.Acknowledgement,
@@ -510,34 +510,12 @@ public sealed class WorkshopWireTests
         Assert.Equal(response.Read.Revision, cursor.Revision);
         Assert.Throws<InvalidOperationException>(() => cursor.Commit(stale));
         Assert.Equal(response.Read.Revision, cursor.Revision);
-
-        var schedule = core.Scheduling.Create(Settings, new(1), new(1), default, new(100_000_000),
-            new(new(1), new(1), default, new(100_000_000), WorldPlayback.Building));
-        var history = core.CreatePoseHistory();
-        var otherHistory = core.CreatePoseHistory();
-        var install = history.PrepareInstall(schedule, response, null, 1);
-        var oldInstall = history.PrepareInstall(schedule, response, null, 1);
-        Assert.Throws<InvalidOperationException>(() => otherHistory.Commit(install));
-        Assert.Throws<InvalidOperationException>(() => history.Commit(new ForeignHistoryPreparation()));
-        Assert.Equal(0, history.Count);
-        Assert.Equal(0, otherHistory.Count);
-        history.Commit(install);
-        Assert.Equal(1, history.Count);
-        Assert.Equal(response, history.Latest);
-        Assert.Throws<InvalidOperationException>(() => history.Commit(oldInstall));
-        Assert.Equal(response, history.Latest);
-        var retired = otherHistory.PrepareInstall(schedule, response, null, 1);
-        otherHistory.Retire();
-        Assert.Throws<InvalidOperationException>(() => otherHistory.Commit(retired));
-        Assert.Equal(0, otherHistory.Count);
-        Assert.Equal(PresentationQuality.Retired, otherHistory.Quality);
     }
 
     private sealed record ForeignCursorPreparation(WorkshopResponse Response) : ICursorPreparation
     {
         public bool Applicable => true;
     }
-    private sealed class ForeignHistoryPreparation : IPoseHistoryPreparation;
 
     private static PhysicsBodyReadSet Bodies(CanonicalBody body) =>
         new(new[] { new PhysicsBodyRead(body, CanonicalRotation.Identity, default, default, BodySleepPhase.Awake) });
@@ -589,141 +567,27 @@ public sealed class WorkshopWireTests
         Assert.Throws<ArgumentException>(() => WorkshopClockWire.EncodePeer(peer with { Uncertainty = new(99_999) }));
     }
 
-    [Fact]
-    public void RecoveryKeepsUsableCommittedHistoryAndAdvancesTheDisplay()
-    {
-        var peer = new WorkshopClockPeer(Session, new(1), new(0), new(1), new(100_000), WorkshopRuntimeRole.Browser);
-        var clock = new WorkshopClockMapping(peer);
-        void Probe(long sent, long roundtrip = 0)
-        {
-            var probe = clock.BeginProbe(new(sent))!.Value;
-            Assert.Equal(ClockProbeOutcome.Accepted,
-                clock.Receive(new(probe, new(sent + 50_000_000), new(sent + 50_000_000), new(sent + roundtrip), Derived)).Outcome);
-        }
-        for (var i = 0; i < 8; i++) Probe(i * 10_000_000);
-        var history = new WorkshopPoseHistory();
-        void Admit(ulong tick, long browserTime, PresentationBoundary boundary)
-        {
-            var capture = new WorkshopClockStamp(WorkshopClockDomain.SimulationMonotonic, peer.Generation,
-                new(browserTime + 50_000_000), new(100_000));
-            Assert.True(clock.TryMap(capture, new(browserTime), out var mapped));
-            var response = new WorkshopResponse(new(0), WorkshopResponseKind.Read,
-                new(WorkshopCommandOutcome.Applied, WorkshopRejection.None), WorkshopSimulationPhase.Running,
-                Described(new(new(1), new(tick), new(tick), Bodies(new CanonicalBody(new(1), 1, tick, new(0, 10 - (int)tick, 0), default, default)),
-                    new(tick + 1), capture)), peer.Session, new(tick + 1), new(1), new(1), new(1));
-            if (boundary == PresentationBoundary.Run)
-            {
-                var schedule = WorkshopScheduleRules.Create(Settings, new(1), peer.Generation, peer.MasterOrigin,
-                    new(browserTime + 50_000_000),
-                    new(new(1), new(1), new(tick), new(browserTime + 50_000_000), WorldPlayback.Running));
-                history.Commit(history.PrepareInstall(schedule, response, mapped, clock.DisplayEpoch));
-            }
-            else history.Commit(history.Prepare(response, mapped, clock.DisplayEpoch));
-        }
-        Admit(0, 319_000_000, PresentationBoundary.Run);
-        Assert.True(history.TryPresent(new(319_000_000), new(369_000_000), clock, out _));
-        var epoch = clock.DisplayEpoch;
-        Probe(320_000_000, TooWideToRefresh);
-        Assert.Equal(ClockMappingState.Recovering, clock.State);
-        Admit(1, 328_000_000, PresentationBoundary.Continuous);
-        Admit(2, 336_000_000, PresentationBoundary.Continuous);
-        Assert.True(history.TryPresent(new(351_000_000), new(401_000_000), clock, out var presented));
-        Assert.Equal(PresentationQuality.Interpolated, presented.Quality);
-        Assert.Equal(1UL, presented.Evidence.Before!.Value.Tick.Value);
-        Assert.Equal(2UL, presented.Evidence.After!.Value.Tick.Value);
-        Assert.Equal(epoch, clock.DisplayEpoch);
-        Assert.Equal(ClockMappingState.Recovering, clock.State);
-    }
-
+    /// <summary>The answer to Run may reach the page after a result that the Run produced; it is then old news and changes nothing.</summary>
     [Theory]
-    [InlineData(true, false)]
-    [InlineData(false, false)]
-    [InlineData(true, true)]
-    [InlineData(false, true)]
-    public void InstalledRunKeepsPhysicalCaptureAndProjectsNewAnchorRegardlessOfAckOrder(bool ackFirst, bool faultBeforeTick)
+    [InlineData(WorkshopSimulationPhase.Running)]
+    [InlineData(WorkshopSimulationPhase.Faulted)]
+    public void AnAnswerToRunThatComesAfterARunsOwnResultIsNotApplied(WorkshopSimulationPhase result)
     {
-        var peer = new WorkshopClockPeer(new(11, 23), new(1), new(0), new(1), new(0), WorkshopRuntimeRole.Browser);
-        var clock = new WorkshopClockMapping(peer);
-        for (var i = 0; i < 8; i++)
-        {
-            var time = new MonotonicNanoseconds(i * 10_000_000);
-            var probe = clock.BeginProbe(time)!.Value;
-            clock.Receive(new(probe, time, time, time, Derived));
-        }
-        var history = new WorkshopPoseHistory();
-        var cursor = new WorkshopClientCursor(peer.Session);
-        WorkshopResponse Response(ulong sequence, WorkshopResponseKind kind, ulong tick, ulong revision,
-            long captured, WorkshopSimulationPhase phase, ulong publication = 0) =>
+        var cursor = new WorkshopClientCursor(Session);
+        WorkshopResponse Response(ulong sequence, WorkshopResponseKind kind, ulong tick, ulong revision, WorkshopSimulationPhase phase, ulong publication = 0) =>
             new(new(sequence), kind, new(phase == WorkshopSimulationPhase.Faulted ? WorkshopCommandOutcome.Faulted : WorkshopCommandOutcome.Applied,
                 phase == WorkshopSimulationPhase.Faulted ? WorkshopRejection.Capacity : WorkshopRejection.None), phase,
-                Described(new(new(1), new(tick), new(tick), Bodies(new CanonicalBody(new(1), 1, tick, new(0, 10 - (int)tick, 0), default, default)),
-                    new(revision), new(WorkshopClockDomain.SimulationMonotonic, new(1), new(captured), new(0)))),
-                peer.Session, new(publication), new(1), new(1), new(phase == WorkshopSimulationPhase.Building ? 1UL : 2UL));
-        void Admit(WorkshopResponse response, PresentationBoundary boundary)
-        {
-            var stamp = response.Read.Capture!.Value.Time;
-            var mapped = new MappedCapture(new(stamp.Value, stamp.Value), stamp, new(8));
-            if (boundary is PresentationBoundary.Seed or PresentationBoundary.Run)
-            {
-                var playback = boundary == PresentationBoundary.Seed ? WorldPlayback.Building : WorldPlayback.Running;
-                var at = boundary == PresentationBoundary.Seed ? 100_000_000L : 300_000_000L;
-                var schedule = WorkshopScheduleRules.Create(Settings, new(1), peer.Generation, peer.MasterOrigin,
-                    new(at), new(new(1), response.Projection, response.Read.Tick, new(at), playback));
-                history.Commit(history.PrepareInstall(schedule, response, mapped, 1));
-            }
-            else history.Commit(history.Prepare(response, mapped, 1));
-        }
-        var building = Response(1, WorkshopResponseKind.Acknowledgement, 0, 1, 100_000_000, WorkshopSimulationPhase.Building);
-        var initialized = new WorkshopCommand(new(1), WorkshopCommandKind.Initialize, new(1), default, CompiledSceneFixture.Compile(new(new(1), Settings, WorkshopInstances.Empty)), Session: peer.Session);
-        cursor.Commit(cursor.PrepareAcknowledgement(initialized, building, 0, false));
-        Admit(building, PresentationBoundary.Seed);
-        Assert.True(history.TryPresent(new(100_000_000), new(100_000_000), clock, out _));
-        var command = new WorkshopCommand(new(2), WorkshopCommandKind.Run, cursor.Epoch, cursor.Revision, null, Session: peer.Session, Cadence: new(1), Projection: new(1));
+                Stamped(new(new(1), new(tick), new(tick), Bodies(new CanonicalBody(new(1), 1, tick, new(0, 10, 0), default, default)), new(revision))),
+                Session, new(publication), new(1), new(1), new(phase == WorkshopSimulationPhase.Building ? 1UL : 2UL));
+        var initialize = new WorkshopCommand(new(1), WorkshopCommandKind.Initialize, new(1), default, CompiledSceneFixture.Compile(new(new(1), Settings, WorkshopInstances.Empty)), Session: Session);
+        cursor.Commit(cursor.PrepareAcknowledgement(initialize, Response(1, WorkshopResponseKind.Acknowledgement, 0, 1, WorkshopSimulationPhase.Building), 0, false));
+        var command = new WorkshopCommand(new(2), WorkshopCommandKind.Run, cursor.Epoch, cursor.Revision, null, Session: Session, Cadence: new(1), Projection: new(1));
         var order = cursor.ReadOrder;
-        var run = Response(2, WorkshopResponseKind.Acknowledgement, 0, 2, 100_000_000, WorkshopSimulationPhase.Running);
-        Admit(run, PresentationBoundary.Run); // Schedule commit precedes S publication and the command ACK.
-        if (ackFirst)
-        {
-            var prepared = cursor.PrepareAcknowledgement(command, run, order, false);
-            Assert.True(prepared.Applicable); cursor.Commit(prepared);
-            Assert.True(history.TryPresent(new(300_000_000), new(300_000_000), clock, out var seed));
-            Assert.Equal(100_000_000, seed.Evidence.Before!.Value.Capture.Time.Value);
-        }
-        var first = faultBeforeTick
-            ? Response(0, WorkshopResponseKind.Read, 0, 3, 100_000_000, WorkshopSimulationPhase.Faulted, 1)
-            : Response(0, WorkshopResponseKind.Read, 1, 3, 308_000_000, WorkshopSimulationPhase.Running, 1);
-        cursor.Commit(cursor.PrepareRead(first)); Admit(first, PresentationBoundary.Continuous);
-        if (!ackFirst)
-        {
-            var oldAck = cursor.PrepareAcknowledgement(command, run, order, false);
-            Assert.False(oldAck.Applicable);
-            Assert.Equal(faultBeforeTick ? 1 : 2, history.Count);
-        }
-        var selected = history.TryPresent(new(316_000_000), new(316_000_000), clock, out var held);
-        Assert.Equal(!ackFirst && !faultBeforeTick, selected);
-        if (selected)
-        {
-            // The schedule is installed independently of command ACK order. This branch
-            // has not yet consumed its Run seed; the old physical capture is retained.
-            Assert.Equal(PresentationQuality.Terminal, held.Quality);
-            Assert.Equal(0UL, held.Evidence.Before!.Value.Tick.Value);
-            Assert.Equal(100_000_000, held.Evidence.Before.Value.Capture.Time.Value);
-            Assert.Equal(default, held.SimulationTime.Time);
-            Assert.False(history.TryPresent(new(316_000_000), new(316_000_000), clock, out _));
-        }
-        if (faultBeforeTick)
-        {
-            Assert.Equal(PresentationQuality.Faulted, held.Quality);
-            Assert.Equal(0, held.Bodies.Count); Assert.Null(held.Evidence.Before); Assert.Null(held.Evidence.After);
-            Assert.Equal(100_000_000, held.Evidence.Latest!.Value.Capture.Time.Value);
-            return;
-        }
-        var second = Response(0, WorkshopResponseKind.Read, 2, 4, 316_000_000, WorkshopSimulationPhase.Running, 2);
-        cursor.Commit(cursor.PrepareRead(second)); Admit(second, PresentationBoundary.Continuous);
-        Assert.True(history.TryPresent(new(329_000_000), new(329_000_000), clock, out var presented));
-        Assert.Equal(1UL, presented.Evidence.Before!.Value.Tick.Value);
-        Assert.Equal(2UL, presented.Evidence.After!.Value.Tick.Value);
-        Assert.True(presented.Evidence.Before.Value.Capture.Time.Value >= 300_000_000);
+        var answer = Response(2, WorkshopResponseKind.Acknowledgement, 0, 2, WorkshopSimulationPhase.Running);
+        Assert.True(cursor.PrepareAcknowledgement(command, answer, order, false).Applicable);
+        cursor.Commit(cursor.PrepareRead(Response(0, WorkshopResponseKind.Read, result == WorkshopSimulationPhase.Faulted ? 0UL : 1UL, 3, result, 1)));
+        Assert.False(cursor.PrepareAcknowledgement(command, answer, order, false).Applicable);
+        Assert.Equal(3UL, cursor.Revision.Value);
     }
 
     [Fact]

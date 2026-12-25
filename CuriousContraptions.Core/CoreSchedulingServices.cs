@@ -15,8 +15,6 @@ public sealed class CoreSchedulingServices : ISchedulingServices
     public PulseOrdinal Due(PulseRate rate, MasterTimeNanoseconds elapsed) => WorkshopPulse.Due(rate, elapsed);
     public MasterTimeNanoseconds Deadline(PulseRate rate, PulseOrdinal ordinal) => WorkshopPulse.Deadline(rate, ordinal);
     public PulseOrdinal FirstAfter(PulseRate rate, MasterTimeNanoseconds installedAt) => WorkshopPulse.FirstAfter(rate, installedAt);
-    public PulseOrdinal InstalledFloor(PulseRate rate, MasterTimeNanoseconds installedAt, MasterTimeNanoseconds appliedAt) =>
-        WorkshopPulse.InstalledFloor(rate, installedAt, appliedAt);
     public MasterTimeNanoseconds FromNative(MonotonicNanoseconds native,
         MonotonicNanoseconds masterOrigin) => WorkshopPulse.FromNative(native, masterOrigin);
     public SimulationTick DueTick(WorkshopWorldProjection projection, WorkshopCadenceSettings settings, MasterTimeNanoseconds now) => WorkshopProjection.DueTick(projection, settings, now);

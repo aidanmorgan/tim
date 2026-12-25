@@ -255,7 +255,7 @@ public sealed class WorkshopActivationAnimationTests
     {
         session.ServiceAnimation();
         session.FrameNow(out var sample);
-        moving = sample.Quality == PresentationQuality.Interpolated;
+        moving = sample.Moment != default;
         return session.Client.TryUiFrame(sample, WorkshopUiTarget.Goal, out opacity);
     }
 
@@ -286,6 +286,49 @@ public sealed class WorkshopActivationAnimationTests
             if (ShowsSolved(session, out var opacity)) return opacity;
         }
         throw new Xunit.Sdk.XunitException("SOLVED never showed.");
+    }
+
+    /// <summary>The ball is caught in one tick. The picture that is still behind it shows neither the catch nor SOLVED; one that passed over
+    /// that tick shows both. Defects excluded: SOLVED before the ball is seen to arrive, and a solved lesson that never says so.</summary>
+    /// <param name="passedOver">More ticks at once than the picture is behind; with 41 the tick of the catch is lost from the ring.</param>
+    [Theory]
+    [InlineData(6)]
+    [InlineData(41)]
+    public async Task ACatchIsShownByThePictureThatPassedOverItsTick(int passedOver)
+    {
+        using var session = new NativeClient();
+        var bench = PuzzleCatalogue.CreateSolution(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle,
+            new("first_principles"), new(2), WorkshopCadenceSettings.Default(), new(1), new(.45f));
+        await session.Construct(bench);
+        Assert.Equal(WorkshopCommandOutcome.Applied, (await session.Client.Execute(WorkshopCommandKind.Run)).Response.Result.Outcome);
+        var before = session.Controls.Count;
+        var stall = 10 * WorkshopCadenceSettings.Default().SimulationRate.Numerator;
+        for (var tick = 0; tick < stall && Caught() is null; tick++)
+        {
+            await session.AdvanceWithoutDelivery();
+            Assert.False(ShowsSolved(session, out _));
+        }
+        Assert.NotNull(Caught());
+        Assert.Equal(before, session.Controls.Count);
+        var caught = session.Committed.Tick.Value;
+
+        await session.AdvanceWithoutDelivery(passedOver);
+        session.ServiceAnimation();
+        Assert.True(session.FrameNow(out var sample));
+        Assert.True(sample.Moment.Ordinal / WorkshopCadenceSettings.Default().PhysicalStepsPerCommit > caught,
+            "precondition: the picture passed over the tick of the catch");
+        Assert.Equal(Caught(), WorkshopGoalEvaluator.Occurrence(bench.Puzzle.Goal, sample, bench.Instances.Identities, session.InstalledScene.Physics));
+        for (var tick = 0; tick < 5 && session.Controls.Count == before; tick++)
+        {
+            await session.AdvanceWithoutDelivery();
+            session.FrameNow(out _);
+        }
+        Assert.Equal(WorkshopUiTarget.Goal, session.ControlledUiTarget());
+        Assert.Equal(AnimationOutputKind.Acknowledgement, session.AnswerFromAnimationWorker());
+        Assert.Equal(new AnimationOpacity(1f), await ShownOpacity(session));
+
+        ActivationTime? Caught() => WorkshopGoalEvaluator.Occurrence(bench.Puzzle.Goal, session.Committed, session.Client.Epoch,
+            bench.Instances.Identities, session.InstalledScene.Physics);
     }
 
     // Every other control the client sends: the hint's Reveal, Visibility and Hide before a Run, during it and after Reset, and a
@@ -341,8 +384,7 @@ public sealed class WorkshopActivationAnimationTests
         var epoch = session.Client.Epoch;
 
         Assert.True(session.Frame(out var earlier));
-        Assert.Equal(epoch, earlier.Evidence.WorldEpoch);
-        Assert.NotNull(earlier.FeedbackCapture);
+        Assert.Equal(epoch, earlier.World);
         Assert.Equal(0, earlier.Captures.Count);
         var before = session.Controls.Count;
         var stall = 10 * settings.SimulationRate.Numerator;
@@ -362,9 +404,9 @@ public sealed class WorkshopActivationAnimationTests
         Assert.Equal((capture.Ordinal, capture.Phase), (cue.EventOrdinal, cue.EventPhase));
 
         Assert.Equal(WorkshopCommandOutcome.Applied, (await session.Client.Execute(WorkshopCommandKind.Pause)).Response.Result.Outcome);
-        Assert.True(session.Frame(out var matching));
-        Assert.Equal(epoch, matching.Evidence.WorldEpoch);
-        Assert.True(earlier.FeedbackCapture!.Value.Time.Value < matching.FeedbackCapture!.Value.Time.Value);
+        var matching = session.FrameUntil(sample => sample.Captures.TryGet(new(sensor.Id, goal.Body), out _));
+        Assert.Equal(epoch, matching.World);
+        Assert.True(earlier.Moment < matching.Moment);
         Assert.True(matching.Captures.TryGet(new(sensor.Id, goal.Body), out var displayed));
         Assert.Equal(latch, displayed);
         var decoded = WorkshopWireFlatBuffers.DecodeResponse(WorkshopWireFlatBuffers.EncodeResponse(session.LatestWorkerRead)).Read;
@@ -682,11 +724,54 @@ public sealed class WorkshopActivationAnimationTests
         }
         public void ReleaseAcknowledgement() => _heldAcknowledgements.Dequeue().Completion.SetResult();
         public void ReleaseDispatch() { var held = _heldDispatch!; _heldDispatch = null; held.SetResult(); }
-        public void DeliverRead(WorkshopResponse read)
+        /// <summary>The page takes a result of the machine: a failed attempt as a message, a committed tick as it does when the picture comes to
+        /// it. A tick that it refuses leaves the ring as it was. False: the page shows no Run, so it takes no tick.</summary>
+        public bool DeliverRead(WorkshopResponse read)
         {
-            _event = WorkshopWireFlatBuffers.EncodeResponse(read);
-            _physicalRead();
-            DeliveredPhysicalReads++;
+            var taken = true;
+            if (read.Result.Outcome == WorkshopCommandOutcome.Applied)
+            {
+                var ring = _ring.ToArray();
+                Store(read);
+                try { taken = ((ITickSource)Client).Read(read.Read.Epoch, read.Read.Tick) is not null; }
+                catch { _ring.Clear(); _ring.AddRange(ring); throw; }
+            }
+            else
+            {
+                _event = WorkshopWireFlatBuffers.EncodeResponse(read);
+                _physicalRead();
+            }
+            if (taken) DeliveredPhysicalReads++;
+            return taken;
+        }
+        /// <summary>The Simulation's ring of committed ticks, as deep as the shipped one. The page reads it when it draws.</summary>
+        private readonly List<WorkshopResponse> _ring = [];
+        private void Store(WorkshopResponse tick)
+        {
+            _ring.RemoveAll(held => held.Read.Epoch == tick.Read.Epoch && held.Read.Tick == tick.Read.Tick);
+            _ring.Add(tick);
+            var depth = WorkshopTickRing.Depth(InstalledScene.Settings.SimulationRate);
+            if (_ring.Count > depth) _ring.RemoveRange(0, _ring.Count - depth);
+        }
+        public int NewestTick(int client, SimulationEpoch world) =>
+            _ring.FindLastIndex(tick => tick.Read.Epoch == world) is var found and >= 0 ? checked((int)_ring[found].Read.Tick.Value) : -1;
+        public byte[]? ReadTick(int client, SimulationEpoch world, SimulationTick tick) =>
+            _ring.FindIndex(held => held.Read.Epoch == world && held.Read.Tick == tick) is var found and >= 0
+                ? WorkshopWireFlatBuffers.EncodeResponse(_ring[found]) : null;
+        /// <summary>Frames follow each other until one is as it was waited for, for two seconds at the most.</summary>
+        public WorkshopPresentationSample FrameUntil(Func<WorkshopPresentationSample, bool> shown)
+        {
+            for (var frame = 0; frame < 100; frame++)
+                if (Frame(out var sample) && shown(sample)) return sample;
+            throw new Xunit.Sdk.XunitException("The picture never came to the moment that was waited for.");
+        }
+        /// <summary>Frames follow each other until nothing new is drawn; the last picture that was.</summary>
+        public WorkshopPresentationSample FrameToTheEnd()
+        {
+            var last = FrameUntil(_ => true);
+            for (var frame = 0; frame < 100; frame++)
+                if (Frame(out var sample)) last = sample; else return last;
+            throw new Xunit.Sdk.XunitException("The picture of a machine that stands never stood.");
         }
         public async Task<ChannelControl> Solve(bool construct = true)
         {
@@ -731,7 +816,7 @@ public sealed class WorkshopActivationAnimationTests
             return delivery;
         }
         public ulong FrameNumber { get; private set; } = 1;
-        public void Frame() => Frame(out _);
+        public bool Frame() => Frame(out _);
         /// <summary>One display frame in the world's order: the world presents, then the Workshop reads its UI frame.</summary>
         public bool Frame(out WorkshopPresentationSample sample)
         {
@@ -748,10 +833,10 @@ public sealed class WorkshopActivationAnimationTests
             return presented;
         }
 
+        /// <summary>The machine makes these ticks, and the page takes the newest of them.</summary>
         public async Task Advance(int ticks)
         {
-            for (var tick = 0; tick < ticks; tick++) await _world.Advance(1);
-            ObserveWorkerTime();
+            await AdvanceWithoutDelivery(ticks);
             DeliverRead(_world.Latest);
         }
         public async Task CompleteRun()
@@ -777,19 +862,23 @@ public sealed class WorkshopActivationAnimationTests
             return _world.Latest;
         }
 
+        /// <summary>The machine makes these ticks, and they lie in the ring until the page draws or hears of them.</summary>
         public async Task<WorkshopRead> AdvanceWithoutDelivery(int ticks = 1)
         {
-            await _world.Advance(ticks);
+            for (var tick = 0; tick < ticks; tick++)
+            {
+                await _world.Advance(1);
+                Store(_world.Latest);
+            }
             ObserveWorkerTime();
             return _world.Committed;
         }
 
-        /// <summary>Commits one tick at the worker clock's present time, however late that is, and delivers its read, unless the page is
-        /// still busy with an earlier one.</summary>
-        public async Task CommitNow(bool deliver = true)
+        /// <summary>Commits one tick at the worker clock's present time, however late that is.</summary>
+        public async Task CommitNow()
         {
             _world.ClockHeld = true;
-            try { if (deliver) await Advance(1); else await AdvanceWithoutDelivery(); }
+            try { await AdvanceWithoutDelivery(); }
             finally { _world.ClockHeld = false; }
         }
 
@@ -879,8 +968,7 @@ public sealed class WorkshopActivationAnimationTests
         public void ShowInterface(params ChannelControl[] channels) => DeliverChannels(new(Session, default, default,
             [.. channels.Select(channel => new AnimationChannelValue(channel.Target, channel.Generation, channel.Property, channel.To))]));
         /// <summary>A frame that draws the installed world at this moment.</summary>
-        public WorkshopPresentationSample At(PhysicalTime moment) => new(default, null, new(moment), PresentationQuality.Terminal,
-            new(default, 0, 0, Client.Epoch, null, null, null));
+        public WorkshopPresentationSample At(PhysicalTime moment) => new(Client.Epoch, default, moment);
         public void CompletePreparation()
         {
             var commit = _commit!;
@@ -959,9 +1047,6 @@ public sealed class WorkshopActivationAnimationTests
             foreach (var batch in Animation.TakeBatches()) { _event = batch; _animationBatch(); }
         }
         public byte[] EventBytes(int client) => _event;
-        /// <summary>The world whose ticks the page last asked for.</summary>
-        public SimulationEpoch InstalledWorld { get; private set; }
-        public void InstallWorld(int client, SimulationEpoch world) => InstalledWorld = world;
         public MonotonicNanoseconds EventTime(int client) => WorkshopNativeClock.FromMilliseconds(_milliseconds);
         public bool AnimationReady(int client) => _startupFailure != WorkshopObservationTests.StartupFailure.Qualification;
         public int[] DisplayRate(int client) => [60, 1];

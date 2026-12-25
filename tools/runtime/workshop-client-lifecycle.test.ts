@@ -535,54 +535,45 @@ for (const kind of [ResponseFixture.Mixed, ResponseFixture.ObsoleteAcknowledgeme
 }
 
 // Reset and a second Run while ticks of the first Run are still unread.
-test('a page that comes back late never hears of a world that is over, and nothing ends', async () => {
+test('a page that comes back late keeps the worlds apart, and nothing ends', async () => {
+    const h = await clientHarness(), id = await h.ready();
+    h.publish(id); h.api.activate(id);
+    const install = () => h.workers[0].onmessage({ data: { scheduleControl: new Uint8Array(1) } });
+    const newest = () => [1, 2, 3].map(world => h.api.newestTick(id, world));
+    install();
+    h.commitTick(1, 1, 1); h.commitTick(2, 1, 1); h.commitTick(3, 1, 1);
+    // The Simulation has posted the Reset and the second Run, and that Run ticks; the page has met neither message.
+    h.commitTick(4, 3, 3);
+    assert.deepEqual(newest(), [3, -1, -1], 'a tick waits for the installation of its world');
+    install();
+    assert.deepEqual(newest(), [3, -1, -1]);
+    install();
+    assert.deepEqual(newest(), [3, -1, 4]);
+    assert.equal(h.api.readTick(id, 3, 4)?.[0], 4);
+    assert.equal(h.api.readTick(id, 2, 4), null, 'no world gives the tick of another');
+    assertAlive(h, id);
+    h.api.dispose(id);
+});
+
+test('a failed attempt reaches the managed client, and the ticks after it wait for it', async () => {
     const h = await clientHarness(), id = await h.ready();
     h.publish(id); h.api.activate(id);
     const heard: number[] = [];
     h.onRead(() => { heard.push(h.api.eventBytes(id)[0]); });
-    h.onControl(() => { const [name, world] = h.api.eventBytes(id); heard.push(name); h.api.installWorld(id, world); });
-    const install = (name: number, world: number) => h.workers[0].onmessage({ data: { scheduleControl: new Uint8Array([name, world]) } });
-    install(101, 1);
-    h.commitTick(1, 1, 1); h.tick();
-    h.commitTick(2, 1, 1); h.commitTick(3, 1, 1);
-    // The Simulation has posted the Reset (102) and the second Run (103), and that Run ticks; the page has met neither message.
-    h.commitTick(4, 3, 3);
-    h.tick();
-    assert.deepEqual(heard, [101, 1, 3], 'a tick waits for the installation of its world');
-    install(102, 2);
-    h.tick();
-    install(103, 3);
-    h.tick();
-    assert.deepEqual(heard, [101, 1, 3, 102, 103, 4]);
+    h.commitTick(1, 1); h.commitTick(2, 1); h.commitTick(3, 1, 1);
+    assert.equal(h.api.newestTick(id, 1), 2);
+    h.workers[0].onmessage({ data: { failedAttempt: new Uint8Array([101]) } });
+    assert.deepEqual(heard, [101]);
+    assert.equal(h.api.newestTick(id, 1), 3);
     assertAlive(h, id);
     h.api.dispose(id);
 });
 
-test('a failed attempt reaches the managed client after the last good tick, and also when that tick was lost', async () => {
+test('a message that the managed client refuses ends the session with its reason', async () => {
     const h = await clientHarness(), id = await h.ready();
-    h.publish(id); h.api.activate(id); h.api.installWorld(id, 1);
-    const heard: number[] = [];
-    h.onRead(() => { heard.push(h.api.eventBytes(id)[0]); });
-    const fail = (name: number) => h.workers[0].onmessage({ data: { failedAttempt: new Uint8Array([name]) } });
-    h.commitTick(1, 1); h.commitTick(2, 1);
-    fail(101);
-    assert.deepEqual(heard, [2, 101]);
-    // Tick 3 comes before the second message, and the ring of four has lost it when the message arrives.
-    h.commitTick(3, 1, 1);
-    for (let tick = 4; tick <= 9; tick++) h.commitTick(tick, 1, 2);
-    fail(102);
-    assert.deepEqual(heard, [2, 101, 102]);
-    h.tick();
-    assert.deepEqual(heard, [2, 101, 102, 9]);
-    assertAlive(h, id);
-    h.api.dispose(id);
-});
-
-test('a tick that the managed client refuses ends the session with its reason', async () => {
-    const h = await clientHarness(), id = await h.ready();
-    h.publish(id); h.api.activate(id); h.api.installWorld(id, 1);
+    h.publish(id); h.api.activate(id);
     h.onRead(() => { throw new Error('The tick names another session.'); });
-    h.commitTick(1, 1); h.tick();
+    h.workers[0].onmessage({ data: { failedAttempt: new Uint8Array(1) } });
     assert.equal(h.api.status(id), WorkshopTransportState.Indeterminate);
     assert.match(String(h.errors[0][1]), /names another session/);
     h.api.dispose(id);
@@ -846,10 +837,8 @@ for (const failure of ['failure envelope', 'onerror'] as const) {
         assert.equal(h.errors.length, 1, 'one report, and no session retirement');
         assert.equal(h.errors[0][0], 'animationRetired');
         assert.match(String(h.errors[0][1]), failure === 'onerror' ? /Animation worker crashed/ : /Animation host faulted/);
-        let reads = 0;
-        h.onRead(() => { reads++; });
-        h.api.installWorld(id, 1); h.commitTick(1, 1); h.tick();
-        assert.equal(reads, 1, 'ticks keep reaching the managed client');
+        h.commitTick(1, 1);
+        assert.equal(h.api.newestTick(id, 1), 1, 'the page still finds the ticks');
         h.api.animationControl(id, new Uint8Array(104));
         assert.equal(h.messages.filter(message => message.animationControl).length, 0, 'a later Animation control posts nothing');
         assert.equal(h.errors.length, 1);

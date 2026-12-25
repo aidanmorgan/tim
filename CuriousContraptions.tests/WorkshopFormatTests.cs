@@ -53,7 +53,6 @@ public sealed class WorkshopFormatTests
             ["engine/presentation/AnimationBatch.cs"] = ["Version", "version", "_versions"],
             ["CuriousContraptions.Abstractions/AnimationDefinitions.cs"] = ["Version"],
             // Commit stamps: a prepared commit applies only if nothing committed since it was prepared.
-            ["engine/gpu/WorkshopPoseHistory.cs"] = ["Version", "version", "_version"],
             ["engine/gpu/WorkshopClientCursor.cs"] = ["Version", "_version"],
         };
         var word = new Regex(@"\w*(?:Version|VERSION|(?<![A-Za-z0-9])version)\w*");

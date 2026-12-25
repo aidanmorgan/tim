@@ -18,7 +18,7 @@ public sealed class WorkshopTransportException(WorkshopCommandIdentity identity,
 }
 
 /// <summary>Main-thread transport only; canonical state and numerical decisions remain in the worker.</summary>
-public sealed partial class BrowserWorkshopClient : IWorkshopClient
+public sealed partial class BrowserWorkshopClient : IWorkshopClient, ITickSource
 {
     private readonly ICoreServices _core;
     private readonly IBundleServices _bundle;
@@ -29,7 +29,7 @@ public sealed partial class BrowserWorkshopClient : IWorkshopClient
     private bool _started;
     private WorkshopClockPeer Peer => _peer ?? throw new InvalidOperationException("Master bootstrap is not installed.");
     private IClockMapping Clock => _clock ?? throw new InvalidOperationException("Master bootstrap is not installed.");
-    private readonly IWorkshopPoseHistory _history;
+    private readonly IWorkshopShownTicks _shown;
     private WorkshopConstruction _construction = new(new(1), WorkshopCadenceSettings.Default(), WorkshopInstances.Empty);
     private ulong _sequence;
     private const int ReliableCapacity = 2;
@@ -68,7 +68,7 @@ public sealed partial class BrowserWorkshopClient : IWorkshopClient
     {
         var session = observation.Session;
         session.Validate(); _core = core; _bundle = bundle; _cursor = core.CreateClientCursor(session); _transport = transport;
-        _history = core.CreatePoseHistory(); _memoryQuery = core.Memory.CreateOwner();
+        _shown = core.CreateShownTicks(); _memoryQuery = core.Memory.CreateOwner();
         Diagnostics = diagnostics;
         _observation = observation;
     }
@@ -462,14 +462,12 @@ public sealed partial class BrowserWorkshopClient : IWorkshopClient
         var applicableOwner = schedule.HasValue && schedule == _schedule;
         var canPublishNow = publishes && CanPublishAfterFault(response.Phase, orderedPhase);
         var cursor = _cursor.PrepareAcknowledgement(command, response, readOrder, _disposed || !applicableOwner || !canPublishNow);
-        IPoseHistoryPreparation? history = cursor.Applicable
-            ? PrepareHistory(response, _transport.NativeNow())
-            : null;
-        if (history is not null)
+        if (cursor.Applicable)
         {
-            _history.Commit(history);
             _cursor.Commit(cursor);
             _observation.Commit(response);
+            // In a machine that goes on, the picture shows the ticks and not the answers between them.
+            if (response.Phase != WorkshopSimulationPhase.Running) _shown.EndAt(response);
         }
         _observation.Receipt(command, response, cursor.Applicable);
         complete(command.Sequence);
@@ -706,7 +704,7 @@ public sealed partial class BrowserWorkshopClient : IWorkshopClient
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         ThrowIfTransportFailed();
-        return _history.TryTakeLatest(out response);
+        return _shown.TryTake(out response);
     }
 
     private void Service()
@@ -775,29 +773,54 @@ public sealed partial class BrowserWorkshopClient : IWorkshopClient
             Diagnostics.Capture(() => new WorkshopClockSampleDiagnostic(observation.Reply.Probe, observation.Reply, observation.Outcome, observation.Offset, received));
     }
 
+    /// <summary>An attempt that failed is a message, and it says where the machine still is.</summary>
     private void ReceiveRead()
     {
         var bytes = _transport.EventBytes(_id.Value);
         var received = _transport.EventTime(_id.Value);
-        // One decode: a refused read is its WireFaultException, a transport fault, never retried through another codec.
         var response = _core.Codecs.Commands.DecodeResponse(bytes);
         if (_disposed) return;
-        // An attempt that failed is a message, and it says where the machine still is.
-        var lost = response.Result.Outcome == WorkshopCommandOutcome.Applied ? null : LostTick(response, 0, received);
-        var owner = lost ?? InstalledReadOwner() ?? throw new ArgumentException("Physical publication preceded Schedule Commit.");
+        if (response.Result.Outcome == WorkshopCommandOutcome.Applied)
+            throw new ArgumentException("A committed tick comes in the ring of ticks, not as a message.");
+        var owner = LostTick(response, 0, received) ?? InstalledReadOwner() ??
+            throw new ArgumentException("Physical publication preceded Schedule Commit.");
+        AdmitRead(owner, response, received);
+        if (response.Result.Outcome == WorkshopCommandOutcome.Faulted)
+            _orderedPhase = WorkshopSimulationPhase.Faulted;
+        if (response.Phase == WorkshopSimulationPhase.Faulted) _shown.EndAt(response);
+    }
+
+    private void AdmitRead(ReadOwner owner, WorkshopResponse response, MonotonicNanoseconds received)
+    {
         var publication = StageReadAdmission(owner, _orderedPhase, _physicalPublication with { Endpoint = owner.Witness }, response, received);
         var prepared = _cursor.PrepareRead(response);
-        var history = prepared.Applicable ? PrepareHistory(response, received) : null;
         _cursor.Commit(prepared);
         _physicalPublication = publication;
         RecordOrderedRead(ref _orderedRead, response.Read);
         _pendingCutRoutes = CutsAfter(_pendingCutRoutes, publication.Endpoint.PhysicalRevision);
-        if (response.Result.Outcome == WorkshopCommandOutcome.Faulted)
-            _orderedPhase = WorkshopSimulationPhase.Faulted;
-        if (response.Read.Capture is { } stamp) Clock.Prove(stamp, received);
-        if (history is null) return;
-        _observation.Commit(response);
-        _history.Commit(history);
+        if (prepared.Applicable) _observation.Commit(response);
+    }
+
+    /// <summary>The Run whose ticks the picture shows. The picture is a little behind, so it still needs them after the Run has ended.</summary>
+    private readonly record struct ShownRun(WorkshopSchedule Schedule, ICompiledScene Scene, WorkshopRead Seed);
+    private ShownRun? _run;
+
+    SimulationTick? ITickSource.Newest(SimulationEpoch world) =>
+        _transport.NewestTick(_id.Value, world) is var tick and >= 0 ? new((ulong)tick) : null;
+
+    /// <summary>One decode: a refused tick is its WireFaultException, never retried through another codec. A tick that a message has gone
+    /// past is only drawn; any other one also moves the page's place in the Run.</summary>
+    WorkshopResponse? ITickSource.Read(SimulationEpoch world, SimulationTick tick)
+    {
+        if (_run is not { } run || _transport.ReadTick(_id.Value, world, tick) is not { } bytes) return null;
+        var response = _core.Codecs.Commands.DecodeResponse(bytes);
+        if (response.Read.Epoch != world || response.Read.Tick != tick || response.Phase != WorkshopSimulationPhase.Running ||
+            response.Result.Outcome != WorkshopCommandOutcome.Applied)
+            throw new ArgumentException("The ring of ticks holds another record than it says.");
+        if (_schedule == run.Schedule && tick.Value > _orderedRead.Tick.Value)
+            AdmitRead(InstalledReadOwner()!.Value, response, _transport.NativeNow());
+        else _core.Presentation.ValidateInstalledRead(Peer.Session, run.Schedule, run.Scene, run.Seed, run.Seed, response);
+        return response;
     }
 
     internal WorkshopPhysicalPublicationCursor StageReadAdmission(ReadOwner owner, WorkshopSimulationPhase phase,
@@ -811,18 +834,38 @@ public sealed partial class BrowserWorkshopClient : IWorkshopClient
         return publication;
     }
 
-    private IPoseHistoryPreparation PrepareHistory(WorkshopResponse response, MonotonicNanoseconds now)
-    {
-        MappedCapture? mapped = response.Read.Capture is { } stamp && Clock.TryMap(stamp, now, out var captured) ? captured : null;
-        return _history.Prepare(response, mapped, Clock.DisplayEpoch);
-    }
+    /// <summary>A frame may come a little early and still count as due, or a display at the chosen rate would skip one now and then.</summary>
+    private const float EarlyFrame = .25f;
+    private ulong? _frame;
+    private MonotonicNanoseconds _frameAt;
+    private float _undrawnSeconds;
+    /// <summary>The first frame of all is due at once.</summary>
+    private float _dueFrames = 1f;
 
+    /// <summary>The page's only look at a clock: the time since its last frame, on its own clock.</summary>
     public bool TryPresent(ulong frame, out WorkshopPresentationSample sample)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         ThrowIfTransportFailed();
-        if (!AdmitPresentationFrame(frame, out var observedAt)) { sample = default; return false; }
-        return _history.TryPresent(observedAt, _frameMaster, Clock, out sample);
+        sample = default;
+        if (frame < _frame) throw new ArgumentException("Display frame identity reversed.");
+        if (frame == _frame) return false;
+        var now = _transport.NativeNow();
+        if (now.Value < _frameAt.Value) throw new InvalidOperationException("The page's own clock ran backwards.");
+        var seconds = _frame is null ? 0f : (now.Value - _frameAt.Value) * 1e-9f;
+        (_frame, _frameAt) = (frame, now);
+        if (_schedule is not { } schedule) return false;
+        _undrawnSeconds += seconds;
+        if (schedule.Settings.Presentation != PresentationCadence.AdmittedDisplay)
+        {
+            var rate = schedule.Settings.PresentationRate;
+            _dueFrames += seconds * rate.Numerator / rate.Denominator;
+            if (_dueFrames < 1f - EarlyFrame) return false;
+            _dueFrames -= MathF.Floor(_dueFrames + EarlyFrame);
+        }
+        seconds = _undrawnSeconds;
+        _undrawnSeconds = 0f;
+        return _shown.TryPresent(seconds, this, out sample);
     }
 
     private void ThrowIfTransportFailed()
@@ -864,7 +907,7 @@ public sealed partial class BrowserWorkshopClient : IWorkshopClient
             _observation.Retire("Worker session disposed.");
             _disposed = true; _deliveries.Clear(); _preparation = null; _charged = 0;
             _pendingCutRoutes = _pendingCutRoutes.Clear();
-            _clock?.Retire(); _history.Retire();
+            _clock?.Retire();
             if (_id.Value != 0) _transport.DisposeClient(_id.Value);
         }
     }
@@ -920,9 +963,13 @@ internal sealed partial class BrowserWorkshopTransport(IClockServices clocks) : 
     private static partial byte[] JsEventBytes(int client);
     public byte[] EventBytes(int client) => JsEventBytes(client);
 
-    [JSImport("installWorld", "workshopClient")]
-    private static partial void JsInstallWorld(int client, int world);
-    public void InstallWorld(int client, SimulationEpoch world) => JsInstallWorld(client, checked((int)world.Value));
+    [JSImport("newestTick", "workshopClient")]
+    private static partial int JsNewestTick(int client, int world);
+    public int NewestTick(int client, SimulationEpoch world) => JsNewestTick(client, checked((int)world.Value));
+    [JSImport("readTick", "workshopClient")]
+    private static partial byte[]? JsReadTick(int client, int world, int tick);
+    public byte[]? ReadTick(int client, SimulationEpoch world, SimulationTick tick) =>
+        JsReadTick(client, checked((int)world.Value), checked((int)tick.Value));
     [JSImport("eventMilliseconds", "workshopClient")]
     private static partial double JsEventMilliseconds(int client);
     public MonotonicNanoseconds EventTime(int client) => clocks.FromMilliseconds(JsEventMilliseconds(client));

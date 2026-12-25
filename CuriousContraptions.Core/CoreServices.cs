@@ -10,7 +10,7 @@ namespace CuriousContraptions.Runtime;
 public sealed class CoreServices : ICoreServices
 {
     public IWorkshopClientCursor CreateClientCursor(RuntimeSessionId session) => new WorkshopClientCursor(session);
-    public IWorkshopPoseHistory CreatePoseHistory() => new WorkshopPoseHistory();
+    public IWorkshopShownTicks CreateShownTicks() => new WorkshopShownTicks();
     public IMemoryServices Memory { get; } = new CoreMemoryServices();
     public IWorkshopTurnRegistry CreateTurnRegistry() => new WorkshopTurnRegistry();
     public IWorkshopCommandRouter CreateCommandRouter(Func<WorkshopCommand, Task<byte[]>> execute) => new WorkshopCommandRouter(execute);

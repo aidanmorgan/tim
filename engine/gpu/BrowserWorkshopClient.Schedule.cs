@@ -16,10 +16,6 @@ public sealed partial class BrowserWorkshopClient
     private Preparation? _preparation;
     private WorkshopProposalAdmission _proposals;
     private PulseRate _admittedDisplay;
-    private PulseOrdinal _lastPresentation;
-    private ulong _presentationFrame;
-    private bool _hasPresentationFrame;
-    private MasterTimeNanoseconds _frameMaster;
     private ulong _animationSequence;
     private WorkshopAnimationControl? _animationPending;
     private CadenceRevision _animationPendingCadence;
@@ -163,12 +159,8 @@ public sealed partial class BrowserWorkshopClient
         if (_preparation is not { } prepared || !SameInstallation(prepared.Header, header) ||
             prepared.Owner?.CancelledAtIngress == true || prepared.Settings != schedule.Settings || schedule.MasterNativeOrigin != Peer.MasterOrigin)
             throw new ArgumentException("Browser Commit lacks its matching preparation.");
-        var stamp = prepared.Endpoint.Read.Capture!.Value;
-        var now = _transport.EventTime(_id.Value);
-        MappedCapture? mapped = Clock.TryMap(stamp, now, out var value) ? value : null;
-        var history = _history.PrepareInstall(schedule, prepared.Endpoint, mapped, Clock.DisplayEpoch);
         var cursor = _cursor.PrepareInstallation(prepared.Endpoint);
-        _history.Commit(history); _cursor.Commit(cursor);
+        _shown.Install(schedule, prepared.Endpoint); _cursor.Commit(cursor);
         ReconcileAnimationSchedule(schedule);
         InstallScene(prepared.Scene);
         _channels.Install(schedule.World.WorldGeneration);
@@ -179,12 +171,8 @@ public sealed partial class BrowserWorkshopClient
         _orderedRead = prepared.Endpoint.Read;
         _orderedPhase = prepared.Endpoint.Phase;
         _physicalPublication = _physicalPublication with { Endpoint = prepared.Endpoint.Read };
-        _transport.InstallWorld(_id.Value, prepared.Endpoint.Read.Epoch);
-        // This consumer's own floor keeps it from presenting a moment twice across installations, at any pair of rates: it is
-        // re-derived from the master time of the last presented moment (_frameMaster), never from a converted ordinal.
-        _lastPresentation = _core.Scheduling.InstalledFloor(schedule.Settings.PresentationRate, schedule.InstalledAt, _frameMaster);
-        Clock.Prove(schedule.InstalledAt, now);
         _schedule = schedule;
+        if (schedule.World.Playback == WorldPlayback.Running) _run = new(schedule, prepared.Scene, prepared.Endpoint.Read);
         _construction = prepared.Construction;
         _observation.Install(prepared.Endpoint, prepared.Scene.Identity, prepared.Transition);
         if (prepared.Owner is { } owner)
@@ -201,8 +189,6 @@ public sealed partial class BrowserWorkshopClient
             throw new ArgumentException("Foreign browser Abort.");
         if (pending.Owner is { } owner) owner.PreparationAborted = true;
         _preparation = null;
-        if (_schedule is { } old)
-            _lastPresentation = new(Math.Max(_lastPresentation.Value, _core.Scheduling.Due(old.Settings.PresentationRate, Clock.Reached(_transport.EventTime(_id.Value))).Value));
     }
 
     private static bool SameInstallation(ScheduleControlHeader a, ScheduleControlHeader b) =>
@@ -235,22 +221,5 @@ public sealed partial class BrowserWorkshopClient
         _animationPending = null;
         if (kind == AnimationOutputKind.Rejected) { RetryRejectedGoal(command); RetryDeclaredVisibility(command); }
         // The script's lease releases after this callback returns; the next presentation pumps the next owner.
-    }
-    /// <summary>The presentation clock's one observation. Only <see cref="TryPresent"/> makes it, once for each display frame, and uses it
-    /// at once, so no worker message can come between the time a frame is given and its use. Every other presentation read
-    /// answers for the frame last admitted here, and may run between display frames.</summary>
-    private bool AdmitPresentationFrame(ulong frame, out MonotonicNanoseconds observedAt)
-    {
-        observedAt = default;
-        if (_hasPresentationFrame && frame < _presentationFrame) throw new ArgumentException("Display frame identity reversed.");
-        if (_hasPresentationFrame && frame == _presentationFrame) return false;
-        _hasPresentationFrame = true; _presentationFrame = frame;
-        observedAt = _transport.NativeNow();
-        if (_preparation is not null || _schedule is not { } schedule) return false;
-        var due = _core.Scheduling.Due(schedule.Settings.PresentationRate, Clock.Reached(observedAt));
-        if (due.Value < schedule.FirstPresentation.Value || due.Value <= _lastPresentation.Value) return false;
-        _lastPresentation = due;
-        _frameMaster = _core.Scheduling.Deadline(schedule.Settings.PresentationRate, due);
-        return true;
     }
 }

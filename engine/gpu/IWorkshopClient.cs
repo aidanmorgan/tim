@@ -73,8 +73,10 @@ internal interface IWorkshopBrowserTransport
     byte[] MasterBootstrap(int client);
     void ActivateClient(int client);
     byte[] EventBytes(int client);
-    /// <summary>From here on only the ticks of this world are delivered.</summary>
-    void InstallWorld(int client, SimulationEpoch world);
+    /// <summary>The number of the world's newest tick whose earlier messages were all delivered, or -1.</summary>
+    int NewestTick(int client, SimulationEpoch world);
+    /// <summary>A copy of one committed tick, or nothing when the ring no longer holds it.</summary>
+    byte[]? ReadTick(int client, SimulationEpoch world, SimulationTick tick);
     MonotonicNanoseconds EventTime(int client);
     int Status(int client);
     Task Send(int client, byte[] command, byte[] sequence, Action arrived);

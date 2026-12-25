@@ -2643,7 +2643,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             var row = bodies[index];
             return new PresentedBody(row.Body.Id, row.Body.Cell, row.Body.Local, row.Rotation);
         }).ToArray();
-        client.NextPresent = new(new(samples), default, default, PresentationQuality.Terminal);
+        client.NextPresent = new(client.LastAcknowledgement.Read.Epoch, new(samples), default);
         scene.World._Process(0);
     }
 

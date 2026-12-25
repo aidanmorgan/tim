@@ -127,10 +127,10 @@ export class TickRingReader {
             message: Atomics.load(words, slot + MESSAGE) }));
     }
 
-    /** The newest tick of `world`, or nothing when the ring holds none. */
-    newestTick(world: number) {
+    /** The newest tick of `world` that needs no message later than `message`, or nothing when the ring holds none. */
+    newestTick(world: number, message = Number.MAX_SAFE_INTEGER) {
         for (let record = this.newest, header; (header = this.header(record)) !== undefined; record--)
-            if (header.world === world) return header.tick;
+            if (header.world === world && header.message <= message) return header.tick;
         return undefined;
     }
 
@@ -163,37 +163,15 @@ export class TickRingReader {
     }
 }
 
-/** The page's reading of the ring in the order in which the Simulation worker sent its messages and wrote its records. The two travel apart,
- * so each record names the last message sent before it: a record waits for that message, and a message waits for the records before it.
- * A record that the page came too late for is skipped, like every record that a newer one replaces. */
+/** The page's reading of the ring. Messages and ticks travel apart, so each tick names the last message sent before it, and it waits until
+ * the page has handled that message. */
 export class OrderedTickReader {
     readonly ring = new TickRingReader();
-    /** The epoch of the world that is installed on the page. Ticks of any other world are never delivered. */
-    world = 0;
-    readonly #deliver: (bytes: Uint8Array<ArrayBuffer>) => void;
-    #delivered = 0;
     #messages = 0;
 
-    constructor(deliver: (bytes: Uint8Array<ArrayBuffer>) => void) { this.#deliver = deliver; }
+    /** Called for each numbered message of the Simulation worker before it is handled. */
+    countMessage() { this.#messages++; }
 
-    /** Delivers the newest record of the installed world whose messages have all arrived, once. A record from before a message that was
-     * handled already is of no use any more: the message said more than it. */
-    takeNewest() {
-        for (let record = this.ring.newest; record > this.#delivered; record--) {
-            const header = this.ring.header(record);
-            if (header === undefined || header.message < this.#messages) return;
-            if (header.message > this.#messages) continue;
-            const bytes = header.world === this.world ? this.ring.read(record) : undefined;
-            if (!bytes) return;
-            this.#delivered = record;
-            this.#deliver(bytes);
-            return;
-        }
-    }
-
-    /** Called for each ordered message before it is handled. */
-    beforeMessage() {
-        this.takeNewest();
-        this.#messages++;
-    }
+    /** The newest tick of `world` whose messages have all arrived, or nothing. */
+    newestTick(world: number) { return this.ring.newestTick(world, this.#messages); }
 }

@@ -98,65 +98,37 @@ test('the sign of work goes on when the ring is replaced', () => {
     assert.notEqual(reader.beats, before);
 });
 
-/** A page: the numbers of the ticks it was given, in order with the messages it handled. World 1 is installed. */
+/** A page that reads the ring, and the writer beside it: `message` is the last message that the writer sent before the tick. */
 function page(depth: number) {
-    const seen: string[] = [], writer = new TickRingWriter(depth);
-    const reader = new OrderedTickReader(bytes => { seen.push(`tick ${bytes[0]}`); });
-    reader.world = 1;
+    const writer = new TickRingWriter(depth), reader = new OrderedTickReader();
     writer.attach({ postMessage: message => reader.ring.attach(message.tickRing) });
-    const write = (record: number, message: number, world = 1) => writer.write(Uint8Array.of(record), { world, tick: record, message, depth });
-    const arrives = (name: string, world = 1) => { reader.beforeMessage(); seen.push(name); reader.world = world; };
-    return { seen, reader, write, arrives };
+    return { reader, write: (tick: number, message: number, world = 1) => writer.write(Uint8Array.of(tick), { world, tick, message, depth }) };
 }
 
-test('the page takes the newest tick once and skips the ones it replaced', () => {
-    const { seen, reader, write } = page(8);
-    write(1, 0); write(2, 0); write(3, 0);
-    reader.takeNewest(); reader.takeNewest();
-    assert.deepEqual(seen, ['tick 3']);
+test('ticks after a message wait until the page has handled it, and those before it do not', () => {
+    const { reader, write } = page(8);
+    write(1, 0); write(2, 0); write(3, 1); write(4, 1);
+    assert.equal(reader.newestTick(1), 2, 'the message is still on its way');
+    reader.countMessage();
+    assert.equal(reader.newestTick(1), 4);
+    assert.deepEqual([1, 2, 3, 4].map(tick => reader.ring.readTick(1, tick)?.[0]), [1, 2, 3, 4], 'a page that is behind reads on through it');
 });
 
-test('ticks of a new run wait until the message that starts it has arrived', () => {
-    const { seen, reader, write, arrives } = page(8);
-    write(1, 0); write(2, 1); write(3, 1);
-    reader.takeNewest();
-    assert.deepEqual(seen, ['tick 1'], 'the message is still on its way');
-    arrives('run');
-    reader.takeNewest();
-    assert.deepEqual(seen, ['tick 1', 'run', 'tick 3']);
+test('after a reset the numbers begin again, and each world keeps its own ticks', () => {
+    const { reader, write } = page(8);
+    write(1, 0); write(2, 0); write(1, 1, 2);
+    assert.deepEqual([reader.newestTick(1), reader.newestTick(2)], [2, undefined]);
+    reader.countMessage();
+    assert.deepEqual([reader.newestTick(1), reader.newestTick(2)], [2, 1]);
 });
 
-test('a message finds the last tick before it already on the page', () => {
-    const { seen, write, arrives } = page(8);
-    write(1, 0); write(2, 0);
-    arrives('pause');
-    write(3, 1);
-    arrives('resume');
-    assert.deepEqual(seen, ['tick 2', 'pause', 'tick 3', 'resume']);
-});
-
-test('after a reset no tick of the world before it is shown', () => {
-    const { seen, reader, write, arrives } = page(8);
-    write(1, 0); write(2, 1); write(3, 1);
-    reader.takeNewest();
-    arrives('lamp switched');
-    arrives('reset', 2);
-    reader.takeNewest();
-    write(4, 2, 2);
-    reader.takeNewest();
-    assert.deepEqual(seen, ['tick 1', 'lamp switched', 'tick 3', 'reset', 'tick 4']);
-    write(5, 2);
-    reader.takeNewest();
-    assert.equal(seen.at(-1), 'tick 4', 'whatever its message, a tick of another world is skipped');
-});
-
-test('a page that slept past the whole ring goes on from the newest tick', () => {
-    const { seen, reader, write, arrives } = page(3);
+test('a page that slept past the whole ring finds the newest tick, and says that its own is gone', () => {
+    const { reader, write } = page(3);
     write(1, 0);
-    for (let record = 2; record <= 9; record++) write(record, 1);
-    arrives('lamp switched');
-    reader.takeNewest();
-    assert.deepEqual(seen, ['lamp switched', 'tick 9']);
+    for (let tick = 2; tick <= 9; tick++) write(tick, 0);
+    assert.equal(reader.newestTick(1), 9);
+    assert.equal(reader.ring.readTick(1, 2), undefined);
+    assert.equal(reader.ring.readTick(1, 7)?.[0], 7);
 });
 
 // Two real threads. The writer never pauses and the ring is short, so the reader is overtaken in the middle of a copy.

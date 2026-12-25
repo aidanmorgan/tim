@@ -64,7 +64,8 @@ public sealed class SleepingPageTests
         Assert.Equal(WorkshopSimulationPhase.Building, Shown(transport).Phase);
         Assert.Equal(0UL, Shown(transport).Read.Tick.Value);
         Assert.True(client.Epoch.Value > ended.Value);
-        Assert.Equal(client.Epoch, transport.InstalledWorld); // ticks of the ended Run are no longer delivered
+        var opened = transport.FrameUntil(_ => true);
+        Assert.Equal((client.Epoch, default), (opened.World, opened.Moment));
 
         Assert.True((await client.Execute(WorkshopCommandKind.Run)).Applicable);
         await transport.Advance(1);
@@ -110,5 +111,77 @@ public sealed class SleepingPageTests
         transport.CorruptNextPhysicalCandidate = null;
         await transport.Advance(1);
         Assert.Equal((ulong)Asleep + 2, Shown(transport).Read.Tick.Value);
+    }
+
+    /// <summary>A Weight on a rope whose machine runs, and a page that draws it a little behind the newest tick.</summary>
+    private static async Task<WorkshopActivationAnimationTests.NativeClient> Drawn()
+    {
+        var transport = new WorkshopActivationAnimationTests.NativeClient();
+        var anchor = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("rope_anchor"), new(1), 0f, 6f, -.18f, 0f, 0f, 0f, 1f);
+        var rope = new WorkshopConnection(new(1), new PortId("Tie"), new(2), new PortId("Tie"), WorkshopConnectionDomain.Rope, 3f);
+        await transport.Construct(new(new(2), WorkshopCadenceSettings.Default(), new(anchor, WeightTests.Placed(2, 0, 2.4f, 0, 4f)), Connections: new(rope)));
+        Assert.True((await transport.Client.Execute(WorkshopCommandKind.Run)).Applicable);
+        for (var tick = 0; tick < 40; tick++)
+        {
+            await transport.AdvanceWithoutDelivery();
+            transport.FrameNow(out _);
+        }
+        return transport;
+    }
+
+    private static ulong TickOf(WorkshopPresentationSample sample) => sample.Moment.Ordinal / WorkshopCadenceSettings.Default().PhysicalStepsPerCommit;
+
+    /// <summary>The rope is whole until the picture comes to the tick of the cut, and cut from then on, also when that tick is never drawn.</summary>
+    /// <param name="passedOver">More ticks at once than the picture is behind; with 41 the tick of the cut is lost from the ring.</param>
+    [Theory]
+    [InlineData(6)]
+    [InlineData(41)]
+    public async Task ACutIsShownByThePictureThatPassedOverItsTick(int passedOver)
+    {
+        using var transport = await Drawn();
+        var span = Assert.Single(transport.Committed.Presentation.Ropes.ToArray()).Id;
+        Assert.Equal(WorkshopCommandOutcome.Applied, (await transport.Client.Execute(WorkshopCommandKind.CutRope, cut: span)).Response.Result.Outcome);
+        await transport.AdvanceWithoutDelivery();
+        var cut = transport.Committed.Tick.Value;
+        Assert.Equal(RopeIntegrity.Cut, Assert.Single(transport.Committed.Presentation.Ropes.ToArray()).Integrity);
+
+        Assert.True(transport.FrameNow(out var before));
+        Assert.True(TickOf(before) < cut, "precondition: the picture is behind the cut");
+        Assert.Equal(RopeIntegrity.Intact, Assert.Single(before.Presentation.Ropes.ToArray()).Integrity);
+        await transport.AdvanceWithoutDelivery(passedOver);
+        Assert.True(transport.FrameNow(out var after));
+        Assert.True(TickOf(after) > cut, "precondition: the picture passed over the tick of the cut");
+        Assert.Equal(RopeIntegrity.Cut, Assert.Single(after.Presentation.Ropes.ToArray()).Integrity);
+        Assert.Equal(WorkshopTransportState.Ready, transport.Client.TransportState);
+    }
+
+    /// <summary>The page says that a machine stands only when its picture has come to the tick at which it stands. Defect excluded: the
+    /// parts jump over their last ticks, or the message comes while they still move.</summary>
+    [Theory]
+    [InlineData(WorkshopSimulationPhase.Paused)]
+    [InlineData(WorkshopSimulationPhase.Faulted)]
+    public async Task ThePictureComesToTheLastTickBeforeThePageSaysThatItStands(WorkshopSimulationPhase end)
+    {
+        using var transport = await Drawn();
+        var last = transport.Committed.Tick.Value;
+        while (transport.Client.TryRead(out _)) { }
+        if (end == WorkshopSimulationPhase.Paused) Assert.True((await transport.Client.Execute(WorkshopCommandKind.Pause)).Applicable);
+        else
+        {
+            transport.CorruptNextPhysicalCandidate = bytes => BinaryPrimitives.WriteUInt64LittleEndian(bytes.AsSpan(PhysicsGpuAbi.HeaderEpochOffset), ulong.MaxValue);
+            transport.DeliverRead(await transport.AdvanceFault());
+        }
+
+        var drawn = new List<ulong>();
+        WorkshopResponse told = default;
+        for (var frame = 0; frame < 100 && told.Phase != end; frame++)
+        {
+            transport.StallBrowser(1000 / 240d);
+            if (transport.FrameNow(out var sample)) drawn.Add(TickOf(sample));
+            if (transport.Client.TryRead(out var read)) told = read;
+            Assert.True(told.Phase != end || drawn[^1] == last, $"{end} was told at tick {drawn.LastOrDefault()} of {last}");
+        }
+        Assert.Equal((end, last), (told.Phase, told.Read.Tick.Value));
+        Assert.True(drawn[0] < last, "precondition: the picture was behind");
     }
 }

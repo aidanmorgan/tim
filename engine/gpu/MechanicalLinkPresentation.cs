@@ -38,7 +38,7 @@ public static class MechanicalLinkPresentation
     /// <summary>The belt at the moment and from the bodies that a frame draws, so it always meets the wheels as they are drawn.</summary>
     public static MechanicalLinkGeometry Evaluate(CompiledMechanicalLink link, WorkshopPresentationSample drawn, IPhysicsSceneDeclaration physics)
     {
-        return Route(link.Target, drawn.SimulationTime.Time, Of(link.Source), Of(link.TargetRim));
+        return Route(link.Target, drawn.Moment,Of(link.Source), Of(link.TargetRim));
 
         Rim Of(CompiledMechanicalRim rim)
         {

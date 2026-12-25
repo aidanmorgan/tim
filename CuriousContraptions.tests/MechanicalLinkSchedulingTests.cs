@@ -28,12 +28,11 @@ public sealed partial class MechanicalLinkPresentationTests
         var to = Assert.Single(h.CommittedLinks());
         var bodies = new PresentedBodySet(Enumerable.Range(0, earlier.Bodies.Count).Select(index => earlier.Bodies[index])
             .Select(body => new PresentedBody(body.Body.Id, body.Body.Cell, body.Body.Local, body.Rotation)).ToArray());
-        var drawn = new WorkshopPresentationSample(bodies, null, new(new(earlier.Tick.Value * 4, part)), PresentationQuality.Interpolated,
-            Presentation: earlier.Presentation, Following: later.Presentation, Part: part);
+        var drawn = new WorkshopPresentationSample(earlier.Epoch, bodies, new(earlier.Tick.Value * 4, part), Presentation: earlier.Presentation, Following: later.Presentation, Part: part);
 
         var belt = Assert.Single(RuntimeTestServices.Core.Presentation.Links(h.Simulation.Scene, drawn));
 
-        Assert.Equal(drawn.SimulationTime.Time, belt.Moment);
+        Assert.Equal(drawn.Moment, belt.Moment);
         var step = Vector3.Distance(from.SourceMarker, to.SourceMarker);
         const float visible = .001f;
         Assert.True(step > visible, "precondition: the belt moves by more than a millimetre in a tick");
@@ -51,11 +50,11 @@ public sealed partial class MechanicalLinkPresentationTests
         ulong Tick(MechanicalLinkGeometry belt) => belt.Moment.Ordinal / session.Schedule.Settings.PhysicalStepsPerCommit;
         MechanicalLinkGeometry Belt()
         {
-            var installed = Assert.Single(session.Client.MechanicalFrames(default));
-            session.Frame();
-            Assert.Equal(installed.Moment, Assert.Single(session.Client.MechanicalFrames(default)).Moment);
-            Assert.Equal(session.Committed.Tick.Value, Tick(installed));
-            return installed;
+            var belt = Assert.Single(session.Client.MechanicalFrames(default));
+            // The picture goes on to the tick of a Pause, a Step or the end of a Run; everywhere else it stands there at once.
+            while (session.Frame()) belt = Assert.Single(session.Client.MechanicalFrames(default));
+            Assert.Equal(session.Committed.Tick.Value, Tick(belt));
+            return belt;
         }
         async Task<MechanicalLinkGeometry> After(WorkshopCommandKind kind)
         {

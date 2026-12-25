@@ -132,33 +132,32 @@ public sealed class PhysicsMotionRead : IPhysicsMotionRead
     public bool TrySample(GpuBodyId body, PhysicalTime physicalTime, out PresentedBody pose)
     {
         var bodyIndex = Array.IndexOf(_bodyIds, body);
-        if (bodyIndex < 0) { pose = default; return false; }
-        for (var i = 0; i < Count; i++)
+        // The next interval owns a shared boundary; the final endpoint belongs to the committed pose.
+        if (bodyIndex < 0 || physicalTime < new PhysicalTime(FirstOrdinal) || physicalTime >= new PhysicalTime(LastOrdinal))
         {
-            var p = _bytes.AsSpan(HeaderBytes + i * PieceBytes, PieceBytes);
-            if (U64(p,OwnerOffset) != body.Value) continue;
-            var begin = new PhysicalTime(U32(p, StartOrdinalOffset));
-            var end = new PhysicalTime(U32(p, EndOrdinalOffset));
-            // The next interval owns a shared boundary; the final endpoint belongs to the committed pose.
-            if (physicalTime < begin || physicalTime >= end) continue;
-            var elapsed = physicalTime.SecondsSince(begin);
-            var cell = Cell(p);
-            var px = Position(p, 0, cell.X, elapsed);
-            var py = Position(p, 1, cell.Y, elapsed);
-            var pz = Position(p, 2, cell.Z, elapsed);
-            var rotation = IntegratedRotation(p, elapsed);
-            var centre = _localCentresOfMass[bodyIndex];
-            var qx2 = rotation.X; var qy2 = rotation.Y; var qz2 = rotation.Z; var qw2 = rotation.W;
-            var cx = centre.X; var cy = centre.Y; var cz = centre.Z;
-            var factor = 2 / (qx2*qx2 + qy2*qy2 + qz2*qz2 + qw2*qw2);
-            var tx = factor * (qy2 * cz - qz2 * cy); var ty = factor * (qz2 * cx - qx2 * cz); var tz = factor * (qx2 * cy - qy2 * cx);
-            px = Origin(px, cx + qw2 * tx + qy2 * tz - qz2 * ty);
-            py = Origin(py, cy + qw2 * ty + qz2 * tx - qx2 * tz);
-            pz = Origin(pz, cz + qw2 * tz + qx2 * ty - qy2 * tx);
-            pose = new(body,new(px.Cell,py.Cell,pz.Cell),new(px.Local,py.Local,pz.Local),rotation);
-            return true;
+            pose = default;
+            return false;
         }
-        pose=default;return false;
+        // Validate holds the pieces in the order of the bodies, one for each step of the tick.
+        var step = physicalTime.Ordinal - FirstOrdinal - (physicalTime.Phase < 0f ? 1UL : 0UL);
+        var piece = checked((int)((ulong)bodyIndex * Substeps + step));
+        var p = _bytes.AsSpan(HeaderBytes + piece * PieceBytes, PieceBytes);
+        var elapsed = physicalTime.SecondsSince(new PhysicalTime(U32(p, StartOrdinalOffset)));
+        var cell = Cell(p);
+        var px = Position(p, 0, cell.X, elapsed);
+        var py = Position(p, 1, cell.Y, elapsed);
+        var pz = Position(p, 2, cell.Z, elapsed);
+        var rotation = IntegratedRotation(p, elapsed);
+        var centre = _localCentresOfMass[bodyIndex];
+        var qx2 = rotation.X; var qy2 = rotation.Y; var qz2 = rotation.Z; var qw2 = rotation.W;
+        var cx = centre.X; var cy = centre.Y; var cz = centre.Z;
+        var factor = 2 / (qx2*qx2 + qy2*qy2 + qz2*qz2 + qw2*qw2);
+        var tx = factor * (qy2 * cz - qz2 * cy); var ty = factor * (qz2 * cx - qx2 * cz); var tz = factor * (qx2 * cy - qy2 * cx);
+        px = Origin(px, cx + qw2 * tx + qy2 * tz - qz2 * ty);
+        py = Origin(py, cy + qw2 * ty + qz2 * tx - qx2 * tz);
+        pz = Origin(pz, cz + qw2 * tz + qx2 * ty - qy2 * tx);
+        pose = new(body,new(px.Cell,py.Cell,pz.Cell),new(px.Local,py.Local,pz.Local),rotation);
+        return true;
     }
     private static CanonicalRotation IntegratedRotation(ReadOnlySpan<byte> piece, float elapsed)
     {

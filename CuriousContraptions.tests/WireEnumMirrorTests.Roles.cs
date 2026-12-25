@@ -148,8 +148,6 @@ public sealed partial class WireEnumMirrorTests
         "CuriousContraptions.Gpu.PhysicalRequestLane",
         "CuriousContraptions.Gpu.PartAllowanceKind",
         "CuriousContraptions.Gpu.PassageSensorPhase",
-        "CuriousContraptions.Gpu.PresentationBoundary",
-        "CuriousContraptions.Gpu.PresentationQuality",
         "CuriousContraptions.Gpu.PuzzleAvailability",
         "CuriousContraptions.Gpu.SimulationMemoryPhase",
         "CuriousContraptions.Gpu.SupplyTopologyRefusal",
