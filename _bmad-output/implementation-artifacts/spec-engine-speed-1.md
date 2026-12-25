@@ -20,6 +20,7 @@ context:
 2. *Every read of a table's place in the world adds up all tables before it.* `PhysicsWorldLayout` computes its offsets once, in its constructor, and cannot be changed or copied with other counts. The counts are a record of their own, `PhysicsWorldCounts`. To get another shape, a caller changes the counts and builds a new layout from them. So offsets can never belong to another shape. A reader of one row is given the layout, so the readings of a tick do not build one for each part. Two shapes are compared by their counts. A shape that no array can hold is refused when its layout is built.
 3. *The library's sort and search reach their comparer through Mono's interpreter in the compiled worker.* `Ordering` holds the tick path's own sort, generic over a struct comparer, and its search. Equal items keep their order. The candidate pairs are sorted by one packed key.
 4. *Every contact point is measured against its own solid, also when no other solid could bury it.* The substep's manifolds are indexed by body. The distance is measured only when a neighbour of the same surface with a nearer contact exists.
+5. *Each friction block walks all rows of its island behind its first one to find the one to three that are its own.* The island kernel links the rows of each block once before a sweep. The blocks find the same rows in the same order.
 
 | Row | Acceptance | Proof |
 | --- | --- | --- |
@@ -32,6 +33,7 @@ context:
 | R7 | The sort and the search answer as the library's do: empty, one item, ties, sorted, reversed and random input | `OrderingTests` |
 | R8 | A contact inside a joint of two solids that lie flush is no edge; without the neighbour the same contact stays | `InternalFeatureTests` |
 | R9 | A part hidden before Run, Pause or Reset moves again when it is shown after it, before or after the next frame, also when the change reaches the worker only after the command | `DeclaredPresentationIndexTests.APartHiddenBeforeACommandMovesAgainWhenItIsShownAfterIt`, `.AChangeThatReachesTheWorkerAfterACommandLeavesThePartRight` |
+| R10 | A friction block brakes with its own rows only, wherever they stand and whichever the pass admits; the sweep's visits grow with the friction rows and it allocates nothing once warm | `CoulombBlockTests` |
 
 The existing behaviour tests cover everything else that the simulation does.
 
