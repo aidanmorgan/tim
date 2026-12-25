@@ -91,19 +91,7 @@ Start from a main that contains 26f65867. The rope lane (131afa6c) may be merged
 
 Tests that press the old buttons by their text, chiefly in `PalettePlacementTests` (the five gate choosers and `ImpactContactConnectionChoicesPreserveDomainCancelAndOneUndo`), keep their behaviour and press tools and points instead. The browser suites wait for the browser phase; they must compile.
 
-**Where the deleted chooser tests live on.** Their 21 cases were loops of gates: Not both 3, Neither 6, Either 6, Exactly one 6. The page asks `ConnectionAdmission`, and storing asks the same machine, so each fact is tested once:
-
-| What a case showed | Tested now in |
-| :--- | :--- |
-| Not both: to itself in a pair, through Either, through an open switch | `ElectricalNandTests.ZeroDelayFeedbackThroughTheGateIsRefusedAtomicallyBeforeAnySolve`, same three rows |
-| Neither: all six loops | `ElectricalNorTests`, test of the same name, same six rows |
-| Either: the loop of two Either gates is allowed | `ElectricalOrTests.PureOrLoopIsAdmittedBySaveAndConstruct` |
-| Either: the five mixed loops | `ElectricalOrTests.LoopsMixingANonmonotoneGateAreRefusedAtomicallyBeforeAnySolve`, same five rows |
-| Exactly one: the five loops through the gate | `ElectricalXorTests.ZeroDelayFeedbackThroughTheGateIsRefusedAtomicallyBeforeAnySolve`, same five rows |
-| Exactly one: a loop beside the gate is allowed | `ElectricalXorTests.OrLoopFeedingTheGateIsAdmittedAndPowersIt` |
-| On the page: refused with the reason, no command, Undo unchanged; allowed in one Undo | `StrandTests.ALoopIsMadeOnlyIfItSettles`, one row each |
-| No socket is chosen for the player, each socket gets its own wire | `StrandTests.EachPointConnectsItsOwnSocket`, `ConnectionAdmissionTests` |
-| A list of buttons with a picture for each socket | gone with the list |
+Four of the five gate choosers were deleted with the list. The [review record](#review-record) names the test that covers each of their 21 cases.
 
 ## Acceptance
 
@@ -186,3 +174,26 @@ Written on 26 December 2026, by reading `bfa85053` (placement with the bumper; i
   - A late answer after a Cancel: the words of the answer stay readable, and an old Cancel's answer does not replace those of a newer request. Where a real page cannot be made slow enough, the native test is the proof, and the record says so.
 - In a machine of about 150 parts the strand shows within 100 ms of the press and no task is longer than 50 ms.
 - The maintainability gate on the merged commit, and one full local round when the coordinator says so.
+
+## Review record
+
+Blind: `7074748c` and `85750438` failed; the repair `e442da1c` passed with no open finding. Informed: `7074748c` and `1eb4a4e2` failed; its review of the repair is open.
+
+**The deleted gate choosers.** Each case laid a wire that closes a loop of gates. The page asks `ConnectionAdmission`, and storing a machine asks the same rules, so the loop itself is tested natively. All 21 cases have a native test, each on the same `LoopCase`, and none had to come back.
+
+| Deleted case | Covered by |
+| :--- | :--- |
+| Not both: `NandToNand`, `ThroughOr`, `ThroughOpenSwitch` | `ElectricalNandTests.ZeroDelayFeedbackThroughTheGateIsRefusedAtomicallyBeforeAnySolve`, the rows of the same names |
+| Neither: `NorToNor`, `ThroughBothGate`, `ThroughOr`, `MixedWithNand`, `ThroughOpenSwitch`, `EnteringPowerIn` | `ElectricalNorTests.ZeroDelayFeedbackThroughTheGateIsRefusedAtomicallyBeforeAnySolve`, the rows of the same names |
+| Either: `OrToOr` (allowed) | `ElectricalOrTests.PureOrLoopIsAdmittedBySaveAndConstruct` |
+| Either: `WithNand`, `WithNor`, `WithXor`, `ThroughOpenSwitch`, `EnteringPowerIn` | `ElectricalOrTests.LoopsMixingANonmonotoneGateAreRefusedAtomicallyBeforeAnySolve`, the rows of the same names |
+| Exactly one: `XorToXor`, `WithOr`, `WithNand`, `ThroughOpenSwitch`, `EnteringPowerIn` | `ElectricalXorTests.ZeroDelayFeedbackThroughTheGateIsRefusedAtomicallyBeforeAnySolve`, the rows of the same names |
+| Exactly one: `OrLoopFeedingXor` (allowed) | `ElectricalXorTests.OrLoopFeedingTheGateIsAdmittedAndPowersIt` |
+
+What the cases showed of the page, tested once and not for each loop:
+
+| On the page | Covered by |
+| :--- | :--- |
+| Refused with the reason, no command, Undo unchanged; allowed as one step of Undo | `StrandTests.ALoopIsMadeOnlyIfItSettles` |
+| No socket is chosen for the player, and each gets its own wire | `StrandTests.EachPointConnectsItsOwnSocket` |
+| A button with a picture for each socket | gone with the list |
