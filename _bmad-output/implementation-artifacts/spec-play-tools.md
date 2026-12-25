@@ -151,7 +151,7 @@ Written on 26 December 2026, by reading `bfa85053` (placement with the bumper; i
 - **Bench:** `engine/Workbench.cs` keeps both additions, `Over` and the corners.
 - **Lessons:** `content/puzzles.json` keeps placement's lessons, the bumper's among them. The words of this slice are put in again: "Back to building" where a text says "Reset", also in texts that are new there.
 - **"Running slowly"** (`_slowRun`) gets `HintGround()`.
-- The coupling finding about `NewestRecords` is main's old one and must be gone after the merge.
+- The coupling finding about `NewestRecords` is main's old one and must be gone after the merge: main's `1768a3a0`, which `01a86358` contains too, has moved the type from Core to `CuriousContraptions.Abstractions`, whose types count as a contract.
 - **Already done here:** merge point 13 of [the number rows](spec-play-numbers.md), the one look for "switched off" (`ui/SwitchedOff.cs`). Rows and controls that the merge brings get it too.
 - **One layer rule:** `InChosenLayer` in `ui/WorkshopBenchPress.cs` decides what the front view fades and what takes a press. Placement's own test of the depth in its `Pick` and in its fade goes.
 
@@ -177,7 +177,11 @@ Written on 26 December 2026, by reading `bfa85053` (placement with the bumper; i
 
 ## Review record
 
-Blind: `7074748c` and `85750438` failed; the repair `e442da1c` passed with no open finding. Informed: `7074748c` and `1eb4a4e2` failed; its review of the repair is open.
+Blind: `7074748c` and `85750438` failed; the repair `e442da1c` passed with no open finding. Informed: `7074748c` and `1eb4a4e2` failed; `e442da1c` passed on content with three Low findings, repaired in the commit after `f64eee33`:
+
+- A switched-off button carries the cream of the panels with it, so Run can be read on the open page too (`ASwitchedOffRunCanBeReadOnTheOpenPage`; the check now measures each button against what really lies behind it).
+- "Cancel" for an overdue change has a test (`AnOverdueChangeCanBeCancelledFromTheMenu`).
+- When a press fails while others wait, the page shows the words of the failure and then that what waited is not done (`AFailureSaysAlsoWhatIsNotDone`).
 
 **The deleted gate choosers.** Each case laid a wire that closes a loop of gates. The page asks `ConnectionAdmission`, and storing a machine asks the same rules, so the loop itself is tested natively. All 21 cases have a native test, each on the same `LoopCase`, and none had to come back.
 

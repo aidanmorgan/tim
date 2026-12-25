@@ -75,13 +75,17 @@ public partial class Workshop
     {
         while (_line.TryTakeNext(out var press))
         {
-            var done = false;
+            var (done, dropped) = (false, false);
             try
             {
                 try { done = await press.Work(); }
-                finally { if (!done) Refuse(press); }
+                finally { dropped = !done && Refuse(press); }
             }
-            catch (Exception error) { HandlerFailed(press.Handler, error); }
+            catch (Exception error)
+            {
+                HandlerFailed(press.Handler, error);
+                if (dropped && !_workshopUiRemoved) _status.Text += $" {WaitingDropped}"; // The words of the failure have replaced it.
+            }
             if (_workshopUiRemoved) DropWaiting(_ => true);
             _line.Over();
             press.Answer.SetResult(done);
@@ -89,13 +93,15 @@ public partial class Workshop
     }
 
     /// <summary>After a refusal nothing goes on that was asked for before the player could read it. Only a newer value of the refused number
-    /// does: it takes the refused one's place, and what waits behind it hangs on its answer.</summary>
-    private void Refuse(Press press)
+    /// does: it takes the refused one's place, and what waits behind it hangs on its answer. True when something waited that is now not done.</summary>
+    private bool Refuse(Press press)
     {
-        if (press.Number is { } refused && _line.Next?.Number == refused) return;
+        if (press.Number is { } refused && _line.Next?.Number == refused) return false;
         _numberRefused |= press.Number is not null;
         if (!_workshopUiRemoved) press.PutBack?.Invoke();
-        if (DropWaiting(_ => true) && !_workshopUiRemoved) ShowBuildActionRefusal($"{_status.Text} {WaitingDropped}");
+        var dropped = DropWaiting(_ => true);
+        if (dropped && !_workshopUiRemoved) ShowBuildActionRefusal($"{_status.Text} {WaitingDropped}");
+        return dropped;
     }
 
     /// <summary>True when something waited that is now not done.</summary>

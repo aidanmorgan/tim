@@ -236,16 +236,77 @@ public sealed partial class PalettePlacementTests
     private static string[] SwitchedOffAndReadable(Workshop scene)
     {
         var off = Descendants<Button>(scene).Where(button => button.Disabled && button.IsVisibleInTree() && button.Text.Length > 0).ToArray();
+        var page = Assert.Single(Descendants<WorldEnvironment>(scene)).Environment.BackgroundColor;
         Assert.All(off, button =>
         {
             var box = Assert.IsType<StyleBoxFlat>(button.GetThemeStylebox("disabled"));
-            var ground = new Color("#fff8e9").Blend(box.BgColor);
+            var ground = GroundUnder(button, page).Blend(box.BgColor);
             var ink = ground.Blend(button.GetThemeColor("font_disabled_color"));
             var (one, other) = (ground.SrgbToLinear().Luminance + .05f, ink.SrgbToLinear().Luminance + .05f);
             Assert.True(Mathf.Max(one, other) / Mathf.Min(one, other) >= 4.5f, $"{button.Name} '{button.Text}': {ink} on {ground}");
         });
         return [.. off.Select(button => button.Name.ToString())];
     }
+
+    /// <summary>What the player sees behind a control: the panels it lies in, over the open page.</summary>
+    private static Color GroundUnder(Node control, Color page)
+    {
+        if (control.GetParent() is not { } parent) return page;
+        var under = GroundUnder(parent, page);
+        return parent is PanelContainer panel && panel.GetThemeStylebox("panel") is StyleBoxFlat box ? under.Blend(box.BgColor) : under;
+    }
+
+    /// <summary>When only a reload helps, Run is switched off and stands on the open page. failure: its words are too pale on the blue.</summary>
+    [Fact]
+    public void ASwitchedOffRunCanBeReadOnTheOpenPage() => OnPage(1366, 650, 1, (scene, client) =>
+    {
+        PlaceAt(scene, new("battery"), new(-2, 3, 0));
+        Frame(scene);
+        Press(scene, BodyAt(scene, 1));
+        client.Answer = PlacementAnswer.Faulted;
+        Action(scene, "Turn 90°");
+        client.Answer = PlacementAnswer.Exhausted;
+        Action(scene, "↶ Reset");
+        Frame(scene);
+        Assert.Contains(RunButton(scene).Name.ToString(), SwitchedOffAndReadable(scene));
+    });
+
+    /// <summary>While building, the Menu offers "Cancel" for a change that has no answer in time, and only until the answer. failure: the
+    /// status line names a button that is not there, or the button stays and does nothing.</summary>
+    [Fact]
+    public void AnOverdueChangeCanBeCancelledFromTheMenu() => InTurn(() => OnPage(1366, 650, 1, (scene, client) =>
+    {
+        Lay(scene, ("battery", -2, 3));
+        var edit = AskForCapacity(scene, client);
+        client.TransportState = WorkshopTransportState.TimedOut;
+        scene._PhysicsProcess(0);
+        Action(scene, "Menu");
+        Frame(scene);
+        var cancel = ActionButton(scene, "↶ Reset");
+        Assert.Equal((true, false, "Cancel"), (cancel.IsVisibleInTree(), cancel.Disabled, cancel.Text));
+        Assert.Contains("Cancel in the Menu", Status(scene), StringComparison.Ordinal);
+        client.TransportState = WorkshopTransportState.Ready;
+        client.Complete();
+        Ended(edit);
+        Frame(scene);
+        Assert.False(cancel.IsVisibleInTree());
+    }));
+
+    /// <summary>A press that fails says so and names what it drops. failure: the words of the failure replace those about the Run that the
+    /// player still waits for.</summary>
+    [Fact]
+    public void AFailureSaysAlsoWhatIsNotDone() => InTurn(() => OnPage(1366, 650, 1, (scene, _) =>
+    {
+        var slow = new TaskCompletionSource<bool>();
+        var failing = scene.Ask(_ => slow.Task);
+        RunButton(scene).EmitSignal(Button.SignalName.Pressed);
+        slow.SetException(new InvalidOperationException("this press fails"));
+        Ended(failing);
+        Frame(scene);
+        Assert.Equal((WorkshopSimulationPhase.Building, "Something went wrong, and it was logged. Try again. What was still waiting is not done."),
+            (scene.World.WorkshopPhase, Status(scene)));
+        Assert.Contains("this press fails", Assert.Single(godot.Errors.Drain()).ToString(), StringComparison.Ordinal);
+    }));
 
     /// <summary>"Back to building" says so when it drops something that still waited. failure: a press is forgotten without a word.</summary>
     [Fact]

@@ -87,7 +87,7 @@ Values below are authored linear/sRGB source colours before lighting and display
 **Two-state cues.** A cue that is only off or on goes from slate to gold: the Pool pocket's rim, the Counter and plain lamps. The Receiver keeps its own colours, given in its row below.
 
 <a id="text-and-states"></a>
-**Text and states.** Text on a panel, a button or a list has a contrast of at least 4.5 to 1 with its ground, also where the button or list is switched off: then it is in the secondary label ink with a thin edge in the panel border's colour. What only tells a state ("Rope cut") is text, not a switched-off button.
+**Text and states.** Text on a panel, a button or a list has a contrast of at least 4.5 to 1 with its ground, also where the button or list is switched off: then it is in the secondary label ink on the cream of the panels, which it carries with it onto the open page, with a thin edge in the panel border's colour. What only tells a state ("Rope cut") is text, not a switched-off button.
 
 One thing has one name in everything the player reads. What ends a Run is called "Back to building" on its buttons and in every sentence; "Reset" is its name in code and in these pages only. The Menu shows it only during a Run; while building, the same place shows "Cancel" when a change has no answer after two seconds, and is empty otherwise. The sign "SOLVED!" stands in the top row, where the tools stand while building, so that it covers no part.
 

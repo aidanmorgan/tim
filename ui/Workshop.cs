@@ -325,7 +325,7 @@ public partial class Workshop : Node3D
         _picker.AddThemeColorOverride("font_color", Navy);
         _picker.AddThemeColorOverride("font_hover_color", Navy);
         _picker.AddThemeStyleboxOverride("normal", Style(new("#eee5cc")));
-        SwitchedOff.Dress(_picker, new("#eee5cc"));
+        SwitchedOff.Dress(_picker);
         _picker.ItemSelected += index => SelectModeFromPicker((int)index);
         _canvas.AddChild(_picker);
         _state = Text("BUILD MODE", 13, Mint);
