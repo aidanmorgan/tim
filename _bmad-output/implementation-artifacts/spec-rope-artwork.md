@@ -132,6 +132,8 @@ changed control and a Cut.
 - The words of any other refusal stand until the line is empty; they are not written over by the presses behind it.
 - A newer value replaces the value of the same control only when that is the last in the line.
 - Reset empties the line and goes next; nothing is taken after it. A stopped machine can still be reset.
+- When a Run is refused, every press that waits behind it goes with it, a Reset too: there is no machine for them, and the player can build at
+  once.
 - The line is open from the player's press on Run until a Reset is done or that Run was refused (`RunWishes.IsOpen`). While it is open every
   press is taken, whatever is drawn or unanswered, and Space and the Run button are a Reset; the Run button reads "Back to building" from
   the press on. Pause, Resume, Step, a Cut and a changed control are off when the line is closed, once Reset is asked, and after the Run has
@@ -176,10 +178,14 @@ was missing.
 | Reset, Space and the Run button were lost there, also behind an overdue Run | `TheWayBackIsTakenAtEveryMoment`, `AnOverdueCommandIsFinishedAndTheResetFollows` |
 | A part could not be chosen, cut or set before Run was answered and drawn | `APartCanBeChangedAtEveryMomentOfRun` |
 
+Review of the fourth form, `822a8288`, found one fault: after a refused Run the presses behind it still went to the worker, and a part placed
+at that moment was lost without a word. Closing the line now empties it (`RunWishes.Close`). `ARefusedRunLeavesTheBenchUsable` failed there
+with Pause, Step, a changed speed, a Cut and a Reset waiting.
+
 `RunCommandOrderTests` runs the page over the browser client with answers held back.
 `AnOverdueCommandIsFinishedAndTheResetFollows` with a Cut passed on `da930665` already; it fixes the order Cut, Cancel, Reset. `ResumeTakesBackAWaitingPause` went with the rule that it tested.
 
-**Checks on the source of this commit:** five builds without warnings, maintainability 0 violations, diff check clean. 54 classes: 2,860
+**Checks on the source of this commit:** five builds without warnings, maintainability 0 violations, diff check clean. 54 classes: 2,864
 passed; the four small test projects: 917 passed; 0 failed, 0 skipped. Chrome follows on the merge with main.
 
 ## Open

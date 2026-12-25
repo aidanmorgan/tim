@@ -209,22 +209,37 @@ public sealed class RunCommandOrderTests(NativeSceneFixture godot)
         await bench.Until(() => change == Press.Cut ? bench.CutWords.SequenceEqual(["Rope cut", "Cut rope"]) : bench.Speed == "speed: 7 rad/s");
     });
 
-    /// <summary>Defect excluded: a refused Run leaves the page as if a machine ran, so that nothing can be built and no Run asked again.</summary>
-    [Fact]
-    public Task ARefusedRunLeavesTheBenchUsable() => Play(async bench =>
+    /// <summary>Defect excluded: a refused Run leaves the page as if a machine ran, or the presses behind it still go to the worker, and the
+    /// part that the player places at that moment is refused as busy and gone without a word.</summary>
+    [Theory]
+    [InlineData(Press.Pause)]
+    [InlineData(Press.Step)]
+    [InlineData(Press.Speed)]
+    [InlineData(Press.Cut)]
+    [InlineData(Press.Reset)]
+    public Task ARefusedRunLeavesTheBenchUsable(Press waiting) => Play(async bench =>
     {
         var wall = new PartId("wall");
+        var sent = bench.Transport.SentKinds.Count;
         bench.Transport.RewriteNextDispatch = command => command with { Revision = new(command.Revision.Value + 1) };
         bench.Transport.HoldNextAcknowledgement = true;
         bench.Do(Press.Space);
-        bench.Do(Press.Pause);
+        bench.Select(waiting == Press.Speed ? Motor : Lever);
+        bench.Do(waiting);
+        // Were the waiting press sent, its answer would still be missing when the wall is placed.
+        bench.Transport.HoldNextAcknowledgement = true;
         bench.Transport.ReleaseAcknowledgement();
-        await bench.Until(() => bench.IsOff("Pause") && !bench.AnyLooksPressed);
-        Assert.StartsWith("Run rejected", bench.Status, StringComparison.Ordinal);
-        Assert.Equal(WorkshopSimulationPhase.Building, bench.Scene.World.WorkshopPhase);
+        await bench.Until(() => bench.Status.StartsWith("Run rejected", StringComparison.Ordinal));
+        Assert.Equal("BUILD MODE", bench.State);
+        var sentForRun =bench.Transport.SentKinds.Skip(sent).ToArray();
+        bench.Transport.HoldNextAcknowledgement = false;
 
         await bench.Scene.PlaceAsync(wall, new(new(-5, 6, 0), Quaternion.Identity, null, PlacementRefusal.None));
         Assert.Single(bench.Scene.World.Parts, part => part.PartId == wall);
+        Assert.Equal([WorkshopCommandKind.Run], sentForRun);
+        Assert.Equal(WorkshopSimulationPhase.Building, bench.Scene.World.WorkshopPhase);
+        Assert.True(bench.IsOff("Pause"), "Pause can be pressed though no machine runs");
+        Assert.False(bench.AnyLooksPressed, "a button still waits for a machine that never ran");
         await bench.Start();
     });
 
@@ -484,7 +499,8 @@ public sealed class RunCommandOrderTests(NativeSceneFixture godot)
         public Workshop Scene => scene;
         public WorkshopActivationAnimationTests.NativeClient Transport => transport;
         public string Status => Assert.Single(All<Label>(), label => label.Name == "WorkshopStatus").Text;
-        public string Speed => Assert.Single(All<Label>(), label => label.Text.StartsWith("speed:", StringComparison.Ordinal)).Text;
+        public string State => Assert.Single(All<Label>(), label => label.Name == "WorkshopState").Text;
+        public string Speed =>Assert.Single(All<Label>(), label => label.Text.StartsWith("speed:", StringComparison.Ordinal)).Text;
         public Button SetSpeed => Assert.Single(All<Button>(), button => button.Text == "Set speed");
         public string[] CutWords => [.. Cuts.Select(button => button.Text)];
         private Button[] Cuts => [.. All<Button>().Where(button => button.Text is "Cut rope" or "Cut queued" or "Rope cut")];

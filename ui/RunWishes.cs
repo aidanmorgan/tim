@@ -23,7 +23,12 @@ internal sealed class RunWishes
     public bool IsEmpty => Sending is null && _waiting.Count == 0;
     /// <summary>Whether a machine belongs to the line: from the player's press on Run until a Reset is done or that Run was refused.</summary>
     public bool IsOpen { get; private set; }
-    public void Close() => IsOpen = false;
+    /// <summary>Ends the line. What still waits in it was for a machine that is not there, so it goes too.</summary>
+    public void Close()
+    {
+        IsOpen = false;
+        _waiting.Clear();
+    }
     public bool Has(WorkshopCommandKind kind) => Unanswered.Any(wish => wish.Kind == kind);
     public bool HasCut(RopeSpanId rope) => Unanswered.Any(wish => wish.Rope == rope);
 
