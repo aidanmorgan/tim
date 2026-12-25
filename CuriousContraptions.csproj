@@ -58,6 +58,7 @@
         <Compile Include="ui/WorkshopConfiguration.cs" />
         <Compile Include="ui/WorkshopAtmosphere.cs" />
         <Compile Include="ui/WorkshopPuzzle.cs" />
+        <Compile Include="ui/WorkshopPalette.cs" />
         <Compile Include="ui/WorkshopGuidance.cs" />
         <Compile Include="ui/WorkshopSpeedWatch.cs" />
         <Compile Include="ui/WorkshopAnimation.cs" />

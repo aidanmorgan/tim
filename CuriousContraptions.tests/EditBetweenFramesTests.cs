@@ -326,7 +326,6 @@ public sealed partial class PalettePlacementTests
             Assert.Equal(3, scene.World.Parts.Count);
             Assert.Empty(Select(scene, scene.World.Parts.Single(part => part.PartId == wall)));
             scene.SetProcess(true);
-            scene.SetPhysicsProcess(true);
             WorkerMessage(transport, 40);
             godot.Engine.Iteration();
             Assert.Null(scene.World.WorkshopFault);

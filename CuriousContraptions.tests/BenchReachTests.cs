@@ -262,8 +262,7 @@ public sealed partial class PalettePlacementTests
                 for (var frame = 0; frame < 5000 && !client.HasHeldCompletion; frame++) scene._Process(0);
                 edits++;
             }
-            scene._Process(0);
-            scene._PhysicsProcess(0); // The machine's buttons follow it in this step.
+            scene._Process(0); // The machine's buttons follow it in the next frame.
             Assert.Equal(answerPending, client.HasHeldCompletion);
 
             ClickControl();
@@ -290,14 +289,50 @@ public sealed partial class PalettePlacementTests
         finally { Release(scene); viewport.Free(); }
     }
 
+    /// <summary>The mouse goes down on a row before the machine has answered and up after it, on a slow page a common click. It counts, and the
+    /// list keeps its rows, all of them on, from the change to its answer. failure: the answer builds the list anew or the wait turns the row
+    /// grey, and the click is lost without a word.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AClickOnARowThatSpansTheAnswerCounts(bool drag)
+    {
+        var wait = Waiting(drag);
+        var (scene, client, viewport) = (wait.Scene, wait.Client, wait.Viewport);
+        try
+        {
+            var rows = PaletteRows(scene);
+            client.HoldNextCompletion = true;
+            for (var frame = 0; frame < 5000 && !client.HasHeldCompletion; frame++) scene._Process(0);
+            Assert.True(client.HasHeldCompletion);
+            godot.Engine.Iteration();
+            scene._Process(0);
+            Assert.All(rows, row => Assert.False(row.Disabled));
+
+            MouseClick(viewport, rows[0], held: () =>
+            {
+                client.Complete();
+                wait.Go(answers: true);
+                godot.Engine.Iteration();
+            });
+            Assert.NotNull(wait.Ball);
+            Assert.Equal(rows, PaletteRows(scene));
+            Assert.Equal("Click to place. Escape cancels.", VisibleStatus(scene));
+            Assert.Empty(godot.Errors.Drain());
+        }
+        finally { Release(scene); viewport.Free(); }
+    }
+
     /// <summary>Clicks a control with the mouse, as a player does: a control that is off or covered takes no click.</summary>
-    private static void MouseClick(SubViewport viewport, Control control)
+    /// <param name="held">What happens while the button of the mouse is down.</param>
+    private static void MouseClick(SubViewport viewport, Control control, Action? held = null)
     {
         var at = Middle(control);
         using (var move = new InputEventMouseMotion { Position = at, GlobalPosition = at }) viewport.PushInput(move, true);
         Assert.Same(control, viewport.GuiGetHoveredControl());
         foreach (var down in new[] { true, false })
         {
+            if (!down) held?.Invoke();
             using var press = new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = down, Position = at, GlobalPosition = at };
             viewport.PushInput(press, true);
         }
@@ -352,7 +387,6 @@ public sealed partial class PalettePlacementTests
             Action(scene, "↶ Reset");
             client.TransportState = WorkshopTransportState.TimedOut;
             scene._Process(0);
-            scene._PhysicsProcess(0);
             Assert.Contains("Reset asks it to stop", VisibleStatus(scene), StringComparison.Ordinal);
             Assert.False(ActionButton(scene, "↶ Reset").Disabled);
 

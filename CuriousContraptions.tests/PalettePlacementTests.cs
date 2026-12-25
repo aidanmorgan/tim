@@ -1171,7 +1171,6 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
         else viewport.AddChild(scene);
         scene.Startup.GetAwaiter().GetResult();
         scene.SetProcess(false);
-        scene.SetPhysicsProcess(false);
         // Orbit mode places on the horizontal bench, through the same mouse input as a player.
         using var orbit = new InputEventMouseButton { ButtonIndex = MouseButton.Right, Pressed = true };
         scene._UnhandledInput(orbit);
@@ -1247,7 +1246,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
     {
         var completion = scene.World.ReplaceConstruction(construction).GetAwaiter().GetResult();
         Assert.Equal(WorkshopCommandOutcome.Applied, completion.Result.Outcome);
-        scene._PhysicsProcess(0);
+        scene._Process(0);
         return scene.World.Construction;
     }
     /// <summary>Presses the button that leads to the phase, as the player does.</summary>
@@ -1260,7 +1259,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             case WorkshopSimulationPhase.Building: Action(scene, "↶ Reset"); break;
             default: throw new ArgumentOutOfRangeException(nameof(phase));
         }
-        scene._PhysicsProcess(0);
+        scene._Process(0);
         Assert.Equal(phase, scene.World.WorkshopPhase);
     }
 
@@ -3226,7 +3225,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
                 Assert.Equal(authored, scene.World.Construction);
             }
             Field().Text = "12";
-            scene._PhysicsProcess(0);
+            scene._Process(0);
             Assert.Equal("12", Field().Text);
             Set().EmitSignal(Button.SignalName.Pressed);
             var row = Assert.Single(client.RunControls);
@@ -3420,6 +3419,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
         var (scene, _) = BenchScene(new PartId("spring"), PlacementAnswer.Applied);
         try
         {
+            Assert.Empty(Cancel(scene)); // A whole bench is installed with empty hands.
             var zero = LaunchLessonSolveTests.Bench(LaunchLessonSolveTests.Route.SpringZero);
             zero = Install(scene, zero);
             var board = (WorkshopGenericInstance)zero.Instances.Single(instance => instance.PartId == new PartId("spring"));
@@ -3478,7 +3478,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
         try
         {
             Assert.Empty(ClickBench(scene));
-            scene._PhysicsProcess(0);
+            scene._Process(0);
             var part = Assert.Single(scene.World.Parts);
             var previous = scene.World.Construction;
             var artwork = part.Transform;
@@ -3523,7 +3523,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
                 Assert.Empty(Cancel(scene));
                 picker.EmitSignal(OptionButton.SignalName.ItemSelected, lesson);
                 Action(scene, "Move selected here");
-                scene._PhysicsProcess(0);
+                scene._Process(0);
                 Assert.Equal(installed, picker.Selected);
                 Assert.Equal(message, VisibleStatus(scene));
                 Assert.Equal(requests + 1, client.EditCount);
@@ -4813,7 +4813,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             };
             client.NextRead = WorkshopWireFlatBuffers.DecodeResponse(WorkshopWireFlatBuffers.EncodeResponse(response));
             scene.World._Process(0);
-            scene._PhysicsProcess(0);
+            scene._Process(0);
             Assert.Null(client.NextRead);
             Assert.Equal(running.Revision, scene.World.WorkshopRead.Revision);
             Assert.Equal(running.Tick, scene.World.WorkshopRead.Tick);
@@ -4953,8 +4953,8 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
                     break;
             }
             Assert.Equal(requests + (waitsOnStorage ? 0 : 1), client.Commands.Count);
-            scene._PhysicsProcess(0);
-            var runs = command == PendingEditorCommand.Run;
+            scene._Process(0);
+            var runs =command == PendingEditorCommand.Run;
             Assert.Equal((runs, runs, !runs, runs), (picker.Disabled, layer.Disabled, depth.Editable, move.Disabled));
             Assert.False(RunButton(scene).Disabled);
             if (!runs)
@@ -6571,11 +6571,12 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
         private WorkshopDelivery _heldDelivery;
         private WorkshopConstruction? _construction;
         private ICompiledScene _compiled = CompiledSceneFixture.EmptyWorkshop;
-        public void Complete()
+        /// <summary>Delivers the held answer. One that is not applicable was overtaken by a later read, and the page waits for that read.</summary>
+        public void Complete(bool applicable = true)
         {
             var held = _held ?? throw new InvalidOperationException("No held delivery.");
             _held = null;
-            held.SetResult(_heldDelivery);
+            held.SetResult(_heldDelivery with { Applicable = applicable });
         }
         public List<(WorkshopCommandKind Kind, WorkshopConstruction? Construction)> Commands { get; } = [];
         public int EditCount => Commands.Count(command => command.Kind == WorkshopCommandKind.Construct);

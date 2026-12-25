@@ -65,6 +65,7 @@ internal sealed class ImpactRules
         ["engine/PartDefinition.cs"] = WorkshopArea.Palette,
         ["engine/PartRegistry.cs"] = WorkshopArea.Palette,
         ["ui/WorkshopIcons.cs"] = WorkshopArea.Palette,
+        ["ui/WorkshopPalette.cs"] = WorkshopArea.Palette,
         ["engine/Workbench.cs"] = WorkshopArea.BenchPlacement,
         ["ui/WorkshopBenchPlacement.cs"] = WorkshopArea.BenchPlacement,
         ["ui/PlacementShadows.cs"] = WorkshopArea.BenchPlacement,
