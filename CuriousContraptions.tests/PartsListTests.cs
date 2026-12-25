@@ -51,8 +51,9 @@ public sealed partial class PalettePlacementTests
         Assert.All(PaletteRows(scene), row => Assert.False(row.Disabled));
     });
 
-    /// <summary>The answer to Run is overtaken by the machine's next read, so for a while the machine is only starting. failure: the list keeps
-    /// what it showed during the wait: grey for good although the player is building again, or on offer beside a running machine.</summary>
+    /// <summary>The answer to Run is overtaken by the machine's next read, so for a while the machine is only starting. failure: the page keeps
+    /// what it showed during the wait: the list grey for good although the player is building again, or a machine that runs and is said to be
+    /// starting.</summary>
     [Theory]
     [InlineData(WorkshopSimulationPhase.Building)]
     [InlineData(WorkshopSimulationPhase.Running)]
@@ -68,6 +69,8 @@ public sealed partial class PalettePlacementTests
             scene._Process(0);
             Assert.Equal(WorkshopSimulationPhase.Starting, scene.World.WorkshopPhase);
             Assert.All(PaletteRows(scene), row => Assert.True(row.Disabled));
+            var status = Assert.IsType<Label>(Named(scene, "WorkshopStatus"));
+            var waiting = status.Text;
 
             if (end == WorkshopSimulationPhase.Building) Action(scene, "↶ Reset");
             else
@@ -79,6 +82,7 @@ public sealed partial class PalettePlacementTests
             scene.World._Process(0);
             scene._Process(0);
             Assert.Equal(end, scene.World.WorkshopPhase);
+            Assert.NotEqual(waiting, status.Text);
             Assert.All(PaletteRows(scene), row => Assert.Equal(end != WorkshopSimulationPhase.Building, row.Disabled));
             if (end == WorkshopSimulationPhase.Building)
             {
@@ -91,17 +95,53 @@ public sealed partial class PalettePlacementTests
         finally { Release(scene); }
     }
 
-    /// <summary>failure: after a part is placed, Space chooses that part again instead of running the machine.</summary>
-    [Fact]
-    public void ThePlacedPartsRowDoesNotKeepTheKeyboard() => OnTheBench(scene =>
+    /// <summary>failure: Enter takes a part in hand although no row shows that it has the keyboard, because the player pressed that row before:
+    /// to choose it, or while it was grey during a run.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ARowPressedWithMouseOrFingerDoesNotAnswerToEnter(bool finger) => OnTheBench(scene =>
     {
-        var row = PaletteButton(scene, new("ball"));
-        row.GrabFocus();
-        Choose(scene, new("ball"));
-        Assert.True(row.HasFocus(), "precondition: the chosen row has the keyboard");
+        Frame(scene);
+        var row = PaletteRows(scene)[1];
+        PressRow();
+        Assert.True(HasChosen(scene), "the press chooses the part");
+        Assert.Empty(Cancel(scene));
+        Press(scene, Key.Enter);
+        Assert.False(HasChosen(scene), "Enter chose the part that was pressed before");
+
+        Phase(scene, WorkshopSimulationPhase.Running);
+        Frame(scene);
+        PressRow();
+        Phase(scene, WorkshopSimulationPhase.Building);
+        Frame(scene);
+        Press(scene, Key.Enter);
+        Assert.False(HasChosen(scene), "Enter chose the part that was pressed while it was grey");
+
+        void PressRow()
+        {
+            if (finger) Tap(scene, Middle(row));
+            else Click(scene, row);
+        }
+    });
+
+    /// <summary>failure: the rows cannot be reached or chosen with the keyboard, or Enter chooses a part again after it is placed.</summary>
+    [Fact]
+    public void APartIsChosenWithTheKeyboardOnce() => OnTheBench(scene =>
+    {
+        Frame(scene);
+        var rows = PaletteRows(scene);
+        rows[0].GrabFocus();
+        Press(scene, Key.Tab);
+        Assert.True(rows[1].HasFocus(ignoreHiddenFocus: true), "Tab shows the next row as reached");
+        Press(scene, Key.Enter);
+        Assert.True(HasChosen(scene), "Enter chooses the part");
+
         Assert.Empty(ClickBench(scene));
         Assert.Single(scene.World.Construction.Instances);
-        Assert.False(scene.GetViewport().GuiGetFocusOwner() is Button owner && owner.HasMeta("part_kind"));
+        Assert.Empty(Cancel(scene));
+        Press(scene, Key.Enter);
+        Assert.False(HasChosen(scene), "Enter chose the placed part again");
     });
 
     /// <summary>Architecture guard: placing, Run and Reset change the rows of the list and never build them again. Building the rows of
@@ -144,6 +184,28 @@ public sealed partial class PalettePlacementTests
         picker.Select(index);
         picker.EmitSignal(OptionButton.SignalName.ItemSelected, index);
         Assert.Equal(lesson, scene.World.Construction.Puzzle.Id);
+    }
+
+    /// <summary>A click with the mouse, sent through the window as the player's is.</summary>
+    private void Click(Workshop scene, Control control)
+    {
+        var at = godot.Tree.Root.GetFinalTransform() * Middle(control);
+        foreach (var pressed in new[] { true, false })
+        {
+            using var click = new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = pressed, Position = at, GlobalPosition = at };
+            Send(click);
+        }
+        Frame(scene);
+    }
+
+    private void Press(Workshop scene, Key key)
+    {
+        foreach (var pressed in new[] { true, false })
+        {
+            using var stroke = new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = pressed };
+            Send(stroke);
+            Frame(scene);
+        }
     }
 
     private static Button[] PaletteRows(Workshop scene) =>

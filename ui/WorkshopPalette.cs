@@ -50,6 +50,8 @@ public partial class Workshop
         button.CustomMinimumSize = new(180, 40);
         button.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         button.IconAlignment = HorizontalAlignment.Left;
+        // Godot gives a pressed button the keyboard, also a grey one, and shows no outline for it. A mouse or a finger never leaves it here.
+        button.GuiInput += input => { if (input is InputEventMouseButton { Pressed: true } && button.HasFocus()) button.ReleaseFocus(); };
         // The single button owns the whole row. Decorative labels ignore
         // mouse input so the name/count activate the same placement preview.
         var contents = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
@@ -76,7 +78,7 @@ public partial class Workshop
         if (row.Button.Disabled == disabled) return;
         row.Button.Disabled = disabled;
         row.Name.AddThemeColorOverride("font_color", disabled ? Muted : Navy);
-        // A chosen row gives the keyboard back once it cannot be pressed, so that Space runs the machine after a part is placed.
+        // A row reached with the keyboard gives it back when it turns grey, so that Enter does not choose its part again after it is placed.
         if (disabled && row.Button.HasFocus()) row.Button.ReleaseFocus();
     }
 

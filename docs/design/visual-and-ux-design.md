@@ -89,6 +89,8 @@ Values below are authored linear/sRGB source colours before lighting and display
 
 <a id="dynamic-part-discovery-and-catalog-palette"></a>
 ### Dynamic Part Discovery & Catalog Palette
+The parts list builds its rows once for an inventory: that of the free workshop or of the chosen lesson. While the player builds, runs and resets, only a row's count and whether it can be chosen change. The player can move through the rows with the keyboard, and Enter chooses the outlined part. A row pressed with the mouse or a finger does not keep the keyboard, so Enter never takes a part in hand without an outline.
+
 At build time `tools/BundleElements` discovers every `elements/<Name>/` package, bakes scene colliders and socket anchors into `elements/elements.bundle.json`, and start-up `PartRegistry.Load()` materializes strongly typed `PartId` records and dynamic Free Workshop / puzzle palettes sorted by declared palette order. Package housings/faces/collars use part-body cream `#fff8e9`, bases dark slate, metal accents pale grey, and functional cues gold or pale green alongside these canonical part identities:
 
 | Part | RGB | Approximate Hex |

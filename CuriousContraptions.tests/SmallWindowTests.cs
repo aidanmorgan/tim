@@ -257,17 +257,21 @@ public sealed partial class PalettePlacementTests
     [Fact]
     public void ALiftOnARebuiltListPressesNothing() => InWindow(new(915, 412), scene =>
     {
+        // The lesson's list is short. The free workshop's is long, so another part's row comes to stand under the finger.
         scene.CancelTool();
+        ChooseLesson(scene, new("first_principles"));
         Frame(scene);
         var row = MiddleButton(Named(scene, "PartsScroll"));
         var at = Middle(row);
         Touch(at, true);
-        ChooseLesson(scene, new("first_principles"));
+        ChooseLesson(scene, default);
         Frame(scene);
         Assert.False(GodotObject.IsInstanceValid(row), "precondition: the list was built anew");
         Touch(at, false);
         Frame(scene);
-        Assert.False(HasChosen(scene));
+        Assert.False(HasChosen(scene), "the lift chose a part that was not there when the finger landed");
+        Tap(scene, at);
+        Assert.True(HasChosen(scene), "control: a fresh tap at the same place chooses");
     });
 
     /// <summary>A finger that rests on a name and then swipes scrolls. failure: resting has pressed the name, so the list stands still or a

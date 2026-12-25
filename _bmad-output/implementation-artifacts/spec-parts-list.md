@@ -22,34 +22,32 @@ context:
 
 **Changes.**
 
-1. *The rows stay.* `ui/WorkshopPalette.cs` builds the rows once for an inventory. After that only what a row shows changes: its count, and whether it can be chosen. A row that can no longer be chosen gives the keyboard back, so that Space runs the machine after a part is put down, as before.
+1. *The rows stay.* `ui/WorkshopPalette.cs` builds the rows once for an inventory. After that only what a row shows changes: its count, and whether it can be chosen. The rows used to lose the keyboard whenever they were built anew; now it is a rule. A row pressed with the mouse or a finger never keeps the keyboard, whether it is grey or not. A row reached with the keyboard keeps it until it turns grey.
 2. *A phase on the way is shown once.* The list notes the phase in which it was last brought up to date. When a phase on the way ends, the list follows it, whichever phase comes next.
 3. *Once for each drawn frame.* The page's look at the worker's reports moved from Godot's physics step to the drawn frame. Nothing on the page works in the physics step now. The physics itself runs in the worker and was never there.
-4. *The test engine keeps an even clock.* `ATapOnAGlidingListOnlyStopsIt` failed once in this work. The list takes its speed from the length of the last frame of a swipe, and the tests ran in real time: one late frame made the same swipe glide at 75 instead of 725 pixels a second. The one failure itself could not be repeated. The tests now start Godot with a fixed frame of a sixtieth of a second; with stalls of 0, 0.5 and 3 seconds inside the swipe the glide is the same.
+4. *The test engine keeps an even clock.* `ATapOnAGlidingListOnlyStopsIt` failed once in this work. The list takes its speed from the length of the last frame of a swipe, and the tests ran in real time, so one late frame made the same swipe glide far more slowly. The one failure itself could not be repeated. The tests now start Godot with a fixed frame of a sixtieth of a second, so the load of the machine no longer changes the glide.
 
-`physics_ticks_per_second` stays. Godot's empty physics steps are 3 percent of the page's work in the first second of a Run at 4x.
+`physics_ticks_per_second` stays: nothing on the page depends on it any more.
 
 | Row | Acceptance | Proof |
 | --- | --- | --- |
 | R1 | The list shows how many of a lesson's parts are left, and offers none that is used up | `ALessonCountsItsPartsDownAsTheyArePlacedAndUpAgainOnUndo` |
 | R2 | The list is the chosen lesson's | `TheListFollowsTheChosenLesson` |
 | R3 | Parts can be chosen while building and not during a Run | `PartsCanBeChosenOnlyWhileBuilding` |
-| R4 | A wait for the machine leaves nothing behind in the list | `TheListFollowsThePhaseThatEndsAWait`, ended by the machine's read and by the player's Reset |
-| R5 | Space runs the machine after a part is put down | `ThePlacedPartsRowDoesNotKeepTheKeyboard` |
+| R4 | A wait for the machine leaves nothing behind on the page | `TheListFollowsThePhaseThatEndsAWait`: Reset gives the list back, and the machine's read ends the words of the wait |
+| R5 | Enter chooses a part only from a row that the player reached with the keyboard, and not again after the part is put down | `ARowPressedWithMouseOrFingerDoesNotAnswerToEnter`, `APartIsChosenWithTheKeyboardOnce` |
 | R6 | The rows are built once for an inventory | Architecture guard `GuardTheRowsAreBuiltOnceForAnInventory`: the player sees only the time it takes |
 | R7 | Nothing on the page works in Godot's physics step | Architecture guard `GuardNothingOnThePageWorksInGodotsPhysicsStep`: it reads the assembly's types |
-| R8 | A finger lifted on a list that was built anew presses nothing | `ALiftOnARebuiltListPressesNothing`; it now changes the lesson, because Reset no longer builds the list anew |
+| R8 | A finger lifted on a list that was built anew presses nothing | `ALiftOnARebuiltListPressesNothing`; the list now changes from a lesson's to the free workshop's, because Reset no longer builds it anew |
 
-**Measured.** Chrome on the development Mac, the published page before (`2715d877`) and after, in turn, 131 powered parts, three Runs in a row, twice. The machine was shared, its load 22 at the start and 19 at the end. Longest time that the picture stood still after Run was pressed, for each Run:
+**Measured.** Chrome on the development Mac, a local build with the same page code as `2715d877` and a local release build of this change, in turn, 131 powered parts, three Runs in a row, twice. The machine was shared with other work. Longest time that the picture stood still after Run was pressed, for each Run:
 
 | Processor | Before | After |
 | --- | --- | --- |
 | Slowed 4x | 233, 1417, 1300, 1500, 1267, 1167 ms | 133, 133, 117, 150, 150, 117 ms |
 | Normal | one gap of 50 ms in six Runs | none over 40 ms |
 
-An earlier build of the same change was measured the same way at load 50: up to 1,550 ms before, up to 167 ms after.
-
-**Played.** On the published page, by mouse and keyboard: the counts of "First principles" go from 2 to 0 and back to 1 with Undo, the row is grey during the Run, Space runs the machine after a part is put down, the lesson is solved twice, and the free workshop's list comes back. Nine pictures of these steps show the same as on the page before; only the running clock differs. No console problem.
+**Played.** On a local release build of this change, by mouse and keyboard, before the review's repair of the keyboard rule: the counts of "First principles" go from 2 to 0 and back to 1 with Undo, the row is grey during the Run, Space runs the machine after a part is put down, the lesson is solved twice, and the free workshop's list comes back. Nine pictures of these steps show the same as on the build before; only the running clock differs. No console problem.
 
 **Left.** The gaps of 100 to 150 ms at 4x: the worker's schedule is decoded, encoded again and compared, all parts are placed, and the first pictures are drawn. The grey row is Godot's own look for a disabled button, and its text moves by two pixels; it was so before.
 
