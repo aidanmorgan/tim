@@ -257,7 +257,7 @@ public sealed partial class PalettePlacementTests
             store.Bytes = SaveFixture.Forged(new(new(2), WorkshopCadenceSettings.Default(),
                 new(fan with { Parameters = new(new Dictionary<ParameterId, float>(fan.Parameters.ToDictionary()) { [new("reach")] = .05f }) })), 5000);
             Action(scene, "Load");
-            Assert.Equal("Your machine stays as it is. This save cannot be loaded: \"Reach\" of the part \"Fan\" must be from 0.1 to 12.", Status(scene));
+            Assert.Equal("Your machine stays as it is. This save cannot be loaded: \"Reach\" of the part \"Fan\" must be from 0.1 to 12 m.", Status(scene));
             Assert.Equal((0, 0), (client.EditCount, scene.World.Construction.Instances.Count));
         }
         finally { Release(scene); }
@@ -289,6 +289,88 @@ public sealed partial class PalettePlacementTests
             loading.SetResult();
             Assert.Equal((saved, sent + 1), (Battery(scene, "capacity"), client.EditCount));
             Assert.Equal("Construction loaded. Ready to run.", Status(scene));
+        }
+        finally { Release(scene); }
+    });
+
+    /// <summary>Settings and Connect that wait behind a Load belong to the machine before it. failure: a good load ends in words that say the
+    /// machine has changed and that the player shall try again.</summary>
+    [Theory]
+    [InlineData("Settings")]
+    [InlineData("Connect Power out")]
+    public void AButtonOfTheOldMachineIsForgottenByALoad(string label) => InTurn(() =>
+    {
+        var store = new MemoryStore();
+        var (scene, _) = BenchScene(new("battery"), PlacementAnswer.Applied, store);
+        try
+        {
+            Assert.Empty(ClickBench(scene));
+            Action(scene, "Save");
+            var button = Descendants<Button>(Choices(scene)).Single(button => button.Text == label);
+            var loading = new TaskCompletionSource();
+            store.LoadReady = loading.Task;
+            AskFor(scene, Asked.Load, false);
+            NextKey(scene);
+            button.EmitSignal(Button.SignalName.Pressed);
+            loading.SetResult();
+            Assert.Equal("Construction loaded. Ready to run.", Status(scene));
+        }
+        finally { Release(scene); }
+    });
+
+    /// <summary>A part that is let go while a save is under way goes back, and the page says why. The next drag counts. failure: the part jumps
+    /// back without a word, so the player thinks that it cannot stand there.</summary>
+    [Theory]
+    [InlineData(RunPreviewGesture.Slide)]
+    [InlineData(RunPreviewGesture.Lift)]
+    [InlineData(RunPreviewGesture.Gizmo)]
+    public void ADragThatEndsDuringASaveSaysWhyItIsNotDone(RunPreviewGesture gesture) => InTurn(() =>
+    {
+        var store = new MemoryStore();
+        var (scene, client) = BenchScene(new("wall"), PlacementAnswer.Applied, store);
+        try
+        {
+            Assert.Empty(ClickBench(scene));
+            var part = Assert.Single(scene.World.Parts);
+            var (before, sent) = ((part.Transform, part.Dimensions), client.EditCount);
+            var saving = new TaskCompletionSource();
+            store.SaveReady = saving.Task;
+            Drag(scene, part, gesture);
+            Assert.NotEqual(before, (part.Transform, part.Dimensions));
+            Action(scene, "Save");
+            Assert.Empty(EndGesture(scene, false));
+            Assert.Equal((before, sent), ((part.Transform, part.Dimensions), client.EditCount));
+            Assert.Equal(WorkshopRejectionWords.StillWorking, Status(scene));
+            saving.SetResult();
+            Drag(scene, part, gesture);
+            Assert.Empty(EndGesture(scene, false));
+            Assert.Equal(sent + 1, client.EditCount);
+        }
+        finally { Release(scene); }
+    });
+
+    /// <summary>Ctrl+Z during a drag ends the drag at once, as Run does, and takes back the change before it. failure: the part stays in the
+    /// hand until it is let go and is lost then, or the drag is kept beside the undo.</summary>
+    [Fact]
+    public void UndoEndsADragAtOnce() => InTurn(() =>
+    {
+        var (scene, client) = BenchScene(new("wall"), PlacementAnswer.Applied);
+        try
+        {
+            Assert.Empty(ClickBench(scene));
+            var placed = Assert.Single(scene.World.Parts).Transform;
+            Drag(scene, Assert.Single(scene.World.Parts), RunPreviewGesture.Slide);
+            Assert.Empty(EndGesture(scene, false));
+            var moved = Assert.Single(scene.World.Parts).Transform;
+            Assert.NotEqual(placed, moved);
+            Drag(scene, Assert.Single(scene.World.Parts), RunPreviewGesture.Slide);
+            var sent = client.EditCount;
+            client.HoldNextCompletion = true;
+            PressKey(scene, Key.Z, control: true);
+            Assert.Equal(moved, Assert.Single(scene.World.Parts).Transform);
+            Assert.Empty(EndGesture(scene, false));
+            client.Complete();
+            Assert.Equal((placed, sent + 1), (Assert.Single(scene.World.Parts).Transform, client.EditCount));
         }
         finally { Release(scene); }
     });

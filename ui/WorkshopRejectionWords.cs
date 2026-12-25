@@ -47,7 +47,12 @@ internal static class WorkshopRejectionWords
         _ => "Something went wrong, and it was logged. Press Reset."
     };
 
-    /// <summary>The words that answer Cancel. A request that was answered already may have been carried out or refused; its own answer
+    /// <summary>The words of a refused Reset. The run goes on, so no part can be taken away to make room.</summary>
+    public static string OfReset(WorkshopCommandResult result) => result.Reason == WorkshopRejection.Capacity
+        ? "This device has no memory free to reset the machine. Try again, or reload the page. Reloading loses changes since your last save."
+        : Of(result);
+
+    /// <summary>The words that answer Cancel.A request that was answered already may have been carried out or refused; its own answer
     /// says which.</summary>
     public static string OfCancel(WorkshopCommandResult result) => result switch
     {

@@ -53,7 +53,7 @@ public partial class Workshop
     }
 
     private string ScalarText(RunControlSite site) =>
-        site.Parameter.Label + ": " + RunControlCommitted(site).Scalar.ToString("R", CultureInfo.InvariantCulture) + Units(site.Parameter);
+        site.Parameter.Label + ": " + RunControlCommitted(site).Scalar.ToString("R", CultureInfo.InvariantCulture) + ParameterUnitLabels.After(site.Parameter.Unit);
 
     /// <summary>One declared run control on the panel: its compiled row (null while locked), owner, lane, exact slot identity and parameter.</summary>
     internal readonly record struct RunControlSite(RunControlRow? Row, GpuBodyId Owner, RunControlLane Lane, ElectricalSourceId Source,
@@ -166,7 +166,7 @@ public partial class Workshop
         if (!_core.RunControls.WithinBounds(row, RunControlValue.Of(value)))
         {
             var refusal = new WorkshopEditRejectedException(WorkshopEditRejection.OutOfRange,
-                $"{parameter.Label} must be between {Limit(row.Minimum)} and {Limit(row.Maximum)}{Units(parameter)}.");
+                $"{parameter.Label} must be between {Limit(row.Minimum)} and {Limit(row.Maximum)}{ParameterUnitLabels.After(parameter.Unit)}.");
             _status.Text = WorkshopUiFailure.Report(refusal, Diagnostics);
             return false;
         }
@@ -201,36 +201,6 @@ public partial class Workshop
         finally { if (!_workshopUiRemoved) RefreshConnectionChoices(); }
         return accepted;
     }
-
-    /// <summary>The parameter unit table: the label each unit shows after a value.</summary>
-    private static readonly System.Collections.Frozen.FrozenDictionary<CuriousContraptions.Abstractions.ParameterUnit, string> UnitLabels =
-        System.Collections.Frozen.FrozenDictionary.ToFrozenDictionary(new System.Collections.Generic.Dictionary<CuriousContraptions.Abstractions.ParameterUnit, string>
-        {
-            [CuriousContraptions.Abstractions.ParameterUnit.None] = "",
-            [CuriousContraptions.Abstractions.ParameterUnit.InverseSecond] = "s⁻¹",
-            [CuriousContraptions.Abstractions.ParameterUnit.RadianPerSecondPerNewton] = "rad/s/N",
-            [CuriousContraptions.Abstractions.ParameterUnit.NewtonSecond] = "N·s",
-            [CuriousContraptions.Abstractions.ParameterUnit.Pascal] = "Pa",
-            [CuriousContraptions.Abstractions.ParameterUnit.Metre] = "m",
-            [CuriousContraptions.Abstractions.ParameterUnit.Kilogram] = "kg",
-            [CuriousContraptions.Abstractions.ParameterUnit.Second] = "s",
-            [CuriousContraptions.Abstractions.ParameterUnit.MetrePerSecond] = "m/s",
-            [CuriousContraptions.Abstractions.ParameterUnit.MetrePerSecondSquared] = "m/s²",
-            [CuriousContraptions.Abstractions.ParameterUnit.NewtonPerMetre] = "N/m",
-            [CuriousContraptions.Abstractions.ParameterUnit.NewtonSecondPerMetre] = "N·s/m",
-            [CuriousContraptions.Abstractions.ParameterUnit.Joule] = "J",
-            [CuriousContraptions.Abstractions.ParameterUnit.Watt] = "W",
-            [CuriousContraptions.Abstractions.ParameterUnit.Degree] = "°",
-            [CuriousContraptions.Abstractions.ParameterUnit.RadianPerSecond] = "rad/s",
-            [CuriousContraptions.Abstractions.ParameterUnit.NewtonMetre] = "N·m",
-            [CuriousContraptions.Abstractions.ParameterUnit.Newton] = "N",
-            [CuriousContraptions.Abstractions.ParameterUnit.MetrePerRadian] = "m/rad",
-            [CuriousContraptions.Abstractions.ParameterUnit.RadianPerMetre] = "rad/m",
-        });
-
-    internal static string ParameterUnits(CuriousContraptions.Abstractions.ParameterUnit unit) =>
-        UnitLabels.TryGetValue(unit, out var label) ? label
-            : throw new System.Diagnostics.UnreachableException("The admitted schema contains an undefined parameter unit.");
 
     /// <summary>True when the part has these parameters now, also when it had them already.</summary>
     internal async Task<bool> ApplyDeclaredParametersAsync(GpuBodyId owner, InstanceParameterCollection parameters)

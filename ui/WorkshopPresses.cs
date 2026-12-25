@@ -47,7 +47,8 @@ public partial class Workshop
         return Task.FromResult(true);
     }, putBack, ofThisMachine, handler);
 
-    private void AskToBuild(Action work) => AskToBuild(() => { work(); return Task.FromResult(true); });
+    private void AskToBuild(Action work, bool ofThisMachine = false) =>
+        AskToBuild(() => { work(); return Task.FromResult(true); }, ofThisMachine: ofThisMachine);
 
     /// <summary>Puts a number in the line. It replaces the same number only when nothing was asked in between.</summary>
     private void AskNumber(SetNumber number, Func<Task<bool>> work, Action putBack)

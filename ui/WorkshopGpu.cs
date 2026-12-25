@@ -152,11 +152,11 @@ public partial class Workshop
     }
 
     /// <summary>Commits what the pointer has done with the selected part. A drag begins only when nothing waits; when something was asked
-    /// since, the part goes back.</summary>
+    /// since, the part goes back and the page says why.</summary>
     private void CommitSelected(Action restorePreview, bool dock = false)
     {
         if (_line.IsEmpty) Join(new(nameof(CommitSelected), () => CommitSelectedAsync(restorePreview, dock)));
-        else restorePreview();
+        else { restorePreview(); _status.Text = WorkshopRejectionWords.StillWorking; }
     }
 
     private async Task<bool> CommitSelectedAsync(Action restorePreview, bool dock = false)

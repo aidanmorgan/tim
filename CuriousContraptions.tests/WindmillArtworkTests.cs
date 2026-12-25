@@ -33,7 +33,7 @@ public sealed class WindmillArtworkTests(NativeSceneFixture godot)
             }
             await scene.UndoAsync();
             Assert.Equal(original.Instances, scene.World.Construction.Instances);
-            Assert.Equal("rad/s/N", Workshop.ParameterUnits(ParameterUnit.RadianPerSecondPerNewton));
+            Assert.Equal("rad/s/N", ParameterUnitLabels.Of(ParameterUnit.RadianPerSecondPerNewton));
         }
         finally { scene.Free(); godot.Engine.Iteration(); }
         Assert.Empty(godot.Errors.Drain());

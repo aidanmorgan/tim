@@ -863,7 +863,7 @@ public partial class Workshop : Node3D
             var result = await World.ResetWorkshop();
             if (_workshopUiRemoved) return;
             if (!result.Applicable) return;
-            if (result.Result.Outcome != WorkshopCommandOutcome.Applied) { refusal = WorkshopRejectionWords.Of(result.Result); return; }
+            if (result.Result.Outcome != WorkshopCommandOutcome.Applied) { refusal = WorkshopRejectionWords.OfReset(result.Result); return; }
             ResetUiAnimations(); _inRun = false; SetBuildUi();
         }
         catch (Exception error) { refusal = WorkshopUiFailure.Report(error, Diagnostics); }

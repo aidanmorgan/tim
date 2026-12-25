@@ -90,7 +90,7 @@ public partial class Workshop
                 EndGizmo(false); _tool = null; ClearPreview(); _dragging = _lifting = false;
                 _linkSource = (owner, port); ClearConnectionChoices();
                 _status.Text = ConnectionPrompt(port.Domain);
-            }), "Connect " + port.Presentation.Label));
+            }, ofThisMachine: true), "Connect " + port.Presentation.Label));
         }
         foreach (var link in World.Construction.Connections)
         {

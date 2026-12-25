@@ -159,7 +159,7 @@ The option names of a choice are shown today and stay, except the Fan's "Self-co
 | `RunControlOutOfRange` | "This number is outside the range shown." |
 | `UnknownRunControl`, `ForeignRunControl`, `RunControlKindMismatch` | "This cannot be changed while the machine runs. Press Reset first." |
 | `InvalidConstruction`, `GpuAdmission` | "This machine cannot be built like that, so nothing changed. Try another place or setting." The refused part is not on the bench, so there is nothing to remove |
-| `Capacity` | "This machine is too large for this device. Take some parts away." A Reset can also be refused for this reason, and then no part can be taken away, so the second part of 1a gives a refused Reset words of its own. A run that a slow device stops has words of its own (below), until `play-faults-1` has removed that stop |
+| `Capacity` | "This machine is too large for this device. Take some parts away." A Reset can also be refused for this reason, and then no part can be taken away, so a refused Reset says "This device has no memory free to reset the machine. Try again, or reload the page. Reloading loses changes since your last save." A run that a slow device stops has words of its own (below), until `play-faults-1` has removed that stop |
 | `InvalidRead` | "Something went wrong, and it was logged. Try again, or press Reset." |
 | `Transport` | "That did not get through, so nothing changed. Try again." The simulation records no cause when a newer installation took the place of this one, so the words claim none |
 | `IdentityExhausted` | "Something went wrong, and it was logged. Reload the page." |
@@ -216,7 +216,7 @@ Phone-play's help says that a selected part shows rings. That is still true in t
 
 **The hotfix (branch `parts-swipe-hotfix`: lists that a finger scrolls) and phone-play.** The hotfix comes to main before phone-play. At the merge:
 - Every list that scrolls is the hotfix's `SwipeList`, the lessons too. It holds the one rule of a finger on a list ([visual design](../../docs/design/visual-and-ux-design.md#dynamic-part-discovery-and-catalog-palette)): the press waits until the finger has strayed or lifted, and then scrolls, moves a slider or taps. Phone-play's `LetSwipesThrough` and the dead zone of its lists go: they change the controls one by one, and a swipe that begins on a choice opens it and stops the menu.
-- `SwipeList.TapReach` is 24 units, which is 7 CSS pixels on the hotfix's page upright. On phone-play's page a unit is 1.2 CSS pixels, so there it would be 29. The merge sets it to phone-play's 10 units (12 CSS pixels) with its tests, so that a short swipe scrolls. `FingerTapReach` stays for the bench only.
+- `SwipeList.TapReach` is 24 units, which is 11 CSS pixels on the hotfix's page on a phone. On phone-play's page a unit is 1.2 CSS pixels, so there it would be 29. The merge sets it to phone-play's 10 units (12 CSS pixels) with its tests, so that a short swipe scrolls. `FingerTapReach` stays for the bench only.
 - `SwipeList` makes the list; `WorkshopLayout.cs` places it. The menu's list keeps phone-play's field `_optionsScroll`.
 - `SmallWindowTests.cs` is on both sides. Phone-play's helpers stay; the hotfix's tests of the menu, of a choice and of a finger that leaves the list are kept, and its swipe test over all parts replaces phone-play's shorter one.
 - A tap on a list that still glides only stops it; the hotfix tests that.
@@ -246,6 +246,8 @@ The playtest lane's own scripts press the old buttons. That lane must hear of th
 
 Native scenarios on the real page scene and the real engine unless a row says Chrome. Sizes are layout units.
 
+**The phone is [out of scope for now](../../docs/design/player-experience.md#scope).** Deferred with it, and not counted as proven: CAP-1, the merge of phone-play with the decisions about it, A20 to A30, and in A14 what is asked of a drawer page or by touch. Required are A14 on the wide page with the mouse, A18 and A19, on the page as it is today.
+
 **Tools and words**
 - **A14** On a drawer page the tools are one row directly above Run, or beside it on a page lower than 500 units and at least 444 wide, each at least 40 high and 44 wide, with words; on a wide page they stand in the panel. Nothing leaves the page and no tool, panel or other control covers another, with an open panel too, at every page of A25 and at 740 × 360. Run stands still while the tools come and go. The table "Which tools show when" holds for an unlocked and a locked part with sockets, a locked part with settings and nothing to connect (Settings shows, each value can be read and none changed), a locked part with nothing to set or connect, in Build and in Run. On a drawer page, all by touch, following the five steps above with the panel's state checked at each one:
   - battery to motor; and from a **locked** Impact switch to a Delay and from the Delay to a **locked** lamp;
@@ -262,14 +264,14 @@ Native scenarios on the real page scene and the real engine unless a row says Ch
 - **A22 (informed H3, M1)** The level, Atmosphere, depth list and parameter choices are one kind of list, where a swipe scrolls and only a tap chooses. A swipe that starts on the Difficulty slider changes nothing.
 - **A23 (informed M2)** The size of every visible control is measured in the scene, on a phone and on a tablet: at least 40 units.
 - **A24 (blind M1 to M3)** A press on the bench closes the drawer for a mouse too. One panel is open at a time. A long hint scrolls and covers neither Run nor the tools, down to 740 × 360.
-- **A25 (blind lows)** With every panel open in turn, nothing leaves the page or covers Run or "SOLVED!" at 320 × 568, 568 × 320, 360 × 740, 412 × 915 and 915 × 412. The drawer closes at Run. Turning the phone with a finger down does not turn the view.
+- **A25 (blind lows)** With every panel open in turn, nothing leaves the page or covers Run or "SOLVED!" at 568 × 320, 740 × 360 and 915 × 412. The drawer closes at Run. Turning the phone with a finger down does not turn the view.
 - **A26 (layout rule)** The page's scale has no jump: between 600 and 900 px of height, two windows that differ by one pixel differ by at most 1 % in the size of a button. 1366 × 650 and 1536 × 700 keep the standing parts list.
 - **A27 (informed L1, L2, L4)** One turning function; the narrow page's wider view is named in the design; headings are 12 units.
 - **A28 (pictures)** The level picker is as high as the drawer button. The status line has a ground of the panel's colour and room for two lines.
 - **A29 (placement)** The ten decisions in the table above, each with the scenario of the lane that had it; number 3's 0.3 m scenario on the wide page. The first lesson without a standing panel has the bench in the middle of the page.
 
 **In Chrome, on the live site, with human controls only**
-- **A30 (touch only, 412 × 915 and 915 × 412)** What phone-play could not prove: the ninth lesson is reached sideways; the phone is turned with the drawer open; a second finger lands while a part is carried; − and + after a touch; the centred play sign; a cancelled touch puts nothing down. "Wait for it", whose switch and lamp are locked, is solved by touch in each orientation, and one lesson with a connection at 1440 × 900 with a mouse.
+- **A30 (touch only, 915 × 412)** What phone-play could not prove: the ninth lesson is reached; a second finger lands while a part is carried; − and + after a touch; the centred play sign; a cancelled touch puts nothing down. "Wait for it", whose switch and lamp are locked, is solved by touch, and one lesson with a connection at 1440 × 900 with a mouse.
 
 A browser with touch is not a phone, and the run log says so.
 

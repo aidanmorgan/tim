@@ -98,7 +98,7 @@ public partial class Workshop
             DeclaredPhysics.RunControls(_bundle, instance.PartId) is { Count: > 0 } runControls)
         { AddRunControls(part, instance, runControls); return; }
         ShowPartButton(new(instance.PartId, instance.Id, null, null),
-            () => SignalButton("Settings", () => AskToBuild(() => OpenSettings(instance.Id)))).Disabled = !InBuild;
+            () => SignalButton("Settings", () => AskToBuild(() => OpenSettings(instance.Id), ofThisMachine: true))).Disabled = !InBuild;
     }
 
     private void OpenSettings(GpuBodyId id)
@@ -134,7 +134,7 @@ public partial class Workshop
 
     private void AddNumberSetting(VBoxContainer setting, SettingsPanel open, ParameterDescriptor descriptor, ParameterId key, Action<float> set)
     {
-        var label = Text($"{descriptor.Label} ({Limit(descriptor.Minimum)} to {Limit(descriptor.Maximum)}{Units(descriptor)})", 14);
+        var label = Text($"{descriptor.Label} ({Limit(descriptor.Minimum)} to {Limit(descriptor.Maximum)}{ParameterUnitLabels.After(descriptor.Unit)})", 14);
         var number = AddNumber(descriptor.Key, open.Part.Parameters[key], RangeOf(descriptor, descriptor.Minimum, descriptor.Maximum), label, NameOf(descriptor));
         number.Editable = !open.Part.Locked;
         setting.AddChild(label);
@@ -151,10 +151,8 @@ public partial class Workshop
     /// <summary>A limit as a player reads it. What is refused is still the limit itself.</summary>
     internal static string Limit(float value) => value.ToString("0.###", CultureInfo.InvariantCulture);
 
-    private static string Units(ParameterDescriptor descriptor) => ParameterUnits(descriptor.Unit) is { Length: > 0 } units ? " " + units : "";
-
     private static string NameOf(ParameterDescriptor descriptor) =>
-        ParameterUnits(descriptor.Unit) is { Length: > 0 } units ? $"{descriptor.Label} ({units})" : descriptor.Label;
+        ParameterUnitLabels.Of(descriptor.Unit) is { Length: > 0 } units ? $"{descriptor.Label} ({units})" : descriptor.Label;
 
     /// <summary>Changes one setting of the part as it is when its turn comes. The panel may be closed by then; the number still counts while
     /// the part is there.</summary>

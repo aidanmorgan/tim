@@ -4927,6 +4927,31 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
 
     public enum RunPreviewGesture { Slide, Lift, Gizmo }
 
+    /// <summary>Moves the part with the pointer held.</summary>
+    private static void Drag(Workshop scene, MachinePart part, RunPreviewGesture gesture)
+    {
+        var camera = Assert.Single(Descendants<Camera3D>(scene));
+        switch (gesture)
+        {
+            case RunPreviewGesture.Slide:
+                Assert.Empty(Select(scene, part));
+                using (var slide = new InputEventMouseMotion { Position = camera.UnprojectPosition(part.GlobalPosition + Vector3.Right) })
+                    Assert.Empty(Input(scene, slide));
+                break;
+            case RunPreviewGesture.Lift:
+                using (var press = new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true })
+                    ActionButton(scene, "↕ Lift").EmitSignal(Control.SignalName.GuiInput, press);
+                var rise = camera.UnprojectPosition(part.GlobalPosition + Vector3.Up) - camera.UnprojectPosition(part.GlobalPosition);
+                using (var lift = new InputEventMouseMotion { Position = scene.GetViewport().GetMousePosition() + rise })
+                    scene._Input(lift);
+                break;
+            case RunPreviewGesture.Gizmo:
+                DragResizeX(scene, part, .5f);
+                break;
+            default: throw new ArgumentOutOfRangeException(nameof(gesture));
+        }
+    }
+
     [Theory]
     [InlineData(RunPreviewGesture.Slide)]
     [InlineData(RunPreviewGesture.Lift)]
@@ -4940,25 +4965,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             var part = Assert.Single(scene.World.Parts);
             var previous = scene.World.Construction;
             var artwork = (part.Transform, part.Dimensions);
-            var camera = Assert.Single(Descendants<Camera3D>(scene));
-            switch (gesture)
-            {
-                case RunPreviewGesture.Slide:
-                    Assert.Empty(Select(scene, part));
-                    using (var slide = new InputEventMouseMotion { Position = camera.UnprojectPosition(part.GlobalPosition + Vector3.Right) })
-                        Assert.Empty(Input(scene, slide));
-                    break;
-                case RunPreviewGesture.Lift:
-                    using (var press = new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true })
-                        ActionButton(scene, "↕ Lift").EmitSignal(Control.SignalName.GuiInput, press);
-                    var rise = camera.UnprojectPosition(part.GlobalPosition + Vector3.Up) - camera.UnprojectPosition(part.GlobalPosition);
-                    using (var lift = new InputEventMouseMotion { Position = scene.GetViewport().GetMousePosition() + rise })
-                        scene._Input(lift);
-                    break;
-                case RunPreviewGesture.Gizmo:
-                    DragResizeX(scene, part, .5f);
-                    break;
-            }
+            Drag(scene, part, gesture);
             Assert.NotEqual(artwork, (part.Transform, part.Dimensions));
             var requests = client.Commands.Count;
             client.HoldNextCompletion = true;

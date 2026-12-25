@@ -613,11 +613,11 @@ public sealed class DrivenSurfaceBindingTests
     [InlineData(ParameterUnit.RadianPerSecond, "rad/s")]
     [InlineData(ParameterUnit.NewtonMetre, "N·m")]
     public void ConfigurationFormatsTravelAndSourceQuantities(ParameterUnit unit, string expected) =>
-        Assert.Equal(expected, Workshop.ParameterUnits(unit));
+        Assert.Equal(expected, ParameterUnitLabels.Of(unit));
 
     [Fact]
     public void ConfigurationRefusesAnUndefinedUnit() =>
-        Assert.Throws<System.Diagnostics.UnreachableException>(() => Workshop.ParameterUnits((ParameterUnit)255));
+        Assert.Throws<System.Diagnostics.UnreachableException>(() => ParameterUnitLabels.Of((ParameterUnit)255));
 
     [Fact]
     public async Task PopulatedBundleRoundTripPreservesSignedBindingsAndRunsDecodedDeclarations()

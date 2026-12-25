@@ -74,8 +74,8 @@ public sealed class SupplyControlPortRouteTests
         Assert.False(WorkshopSignalKinds.TryGetDeclared((PortSignalKind)255, out _));
         Assert.All(Enum.GetValues<WorkshopSignalKind>(), kind => Assert.True(WorkshopSignalKinds.TryGet(kind, out _), $"{kind}"));
         Assert.False(WorkshopSignalKinds.TryGet((WorkshopSignalKind)255, out _));
-        Assert.All(Enum.GetValues<ParameterUnit>(), unit => Assert.NotNull(Workshop.ParameterUnits(unit)));
-        Assert.Throws<System.Diagnostics.UnreachableException>(() => Workshop.ParameterUnits((ParameterUnit)255));
+        Assert.All(Enum.GetValues<ParameterUnit>(), unit => Assert.NotNull(ParameterUnitLabels.Of(unit)));
+        Assert.Throws<System.Diagnostics.UnreachableException>(() => ParameterUnitLabels.Of((ParameterUnit)255));
     }
 
     // ---- E1: supply node kinds ------------------------------------------------------------------------------------------------
@@ -575,7 +575,7 @@ public sealed class SupplyControlPortRouteTests
                 break;
             case "connection view": Parameter("domain", () => Workshop.ConnectionViewOf(0)); Parameter("domain", () => Workshop.ConnectionPrompt(0)); break;
             case "parameter unit":
-                Message<System.Diagnostics.UnreachableException>("The admitted schema contains an undefined parameter unit.", () => Workshop.ParameterUnits((ParameterUnit)200));
+                Message<System.Diagnostics.UnreachableException>("The admitted schema contains an undefined parameter unit.", () => ParameterUnitLabels.Of((ParameterUnit)200));
                 break;
             case "bundle domains":
                 var battery = TestBundle.Entry(new("battery"));
@@ -779,5 +779,5 @@ public sealed class SupplyControlPortRouteTests
     [InlineData(ParameterUnit.Newton, "N")]
     [InlineData(ParameterUnit.MetrePerRadian, "m/rad")]
     [InlineData(ParameterUnit.RadianPerMetre, "rad/m")]
-    public void EveryParameterUnitHasItsLabel(ParameterUnit unit, string label) => Assert.Equal(label, Workshop.ParameterUnits(unit));
+    public void EveryParameterUnitHasItsLabel(ParameterUnit unit, string label) => Assert.Equal(label, ParameterUnitLabels.Of(unit));
 }

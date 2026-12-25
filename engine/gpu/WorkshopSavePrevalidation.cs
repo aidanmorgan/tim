@@ -127,7 +127,7 @@ internal static class WorkshopSavePrevalidation
             for (var i = 0; i < r.ParametersLength; i++)
                 if (r.Parameters(i) is { } stored && stored.Key == setting.Key && (stored.Value < setting.Minimum || stored.Value > setting.Maximum))
                     return string.Create(CultureInfo.InvariantCulture,
-                        $"\"{setting.Label}\" of the part \"{shown.DisplayName}\" must be from {setting.Minimum} to {setting.Maximum}.");
+                        $"\"{setting.Label}\" of the part \"{shown.DisplayName}\" must be from {setting.Minimum} to {setting.Maximum}{ParameterUnitLabels.After(setting.Unit)}.");
         return $"the settings of the part \"{shown.DisplayName}\" are not those that it has in this game.";
     }
 

@@ -42,6 +42,15 @@ public sealed class PlayerWordsTests
         Assert.DoesNotContain("Reset", words, StringComparison.Ordinal);
     }
 
+    // Failure excluded: a player whose Reset was refused is told to take parts away, which a run does not allow.
+    [Fact]
+    public void ARefusedResetNamesOnlyWhatARunAllows()
+    {
+        var words = WorkshopRejectionWords.OfReset(new(WorkshopCommandOutcome.Rejected, WorkshopRejection.Capacity));
+        Assert.DoesNotContain("parts", words, StringComparison.Ordinal);
+        Assert.Contains("Try again, or reload the page.", words, StringComparison.Ordinal);
+    }
+
     // Failure excluded: the page claims a record that the simulation does not make for an installation that a newer one replaced.
     [Fact]
     public void ARequestThatDidNotArriveDoesNotClaimToBeLogged() => Assert.DoesNotContain("logged",

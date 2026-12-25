@@ -4,6 +4,9 @@ This document says how a player connects parts, sees what is connected, changes 
 
 **The aim:** a player who sees the game for the first time, on a phone or a computer, connects a rope, a belt, power and a signal without help.
 
+<a id="scope"></a>
+**For now the game is made for a desktop or laptop computer, with mouse and keyboard** (owner, 25 December 2026: "Actually let's ignore phone for now, let's focus on desktop or laptop play only"). The page sizes are 1280 × 720, 1366 × 768 (about 1366 × 650 inside the browser), 1440 × 900 and 1920 × 1080. The phone is deferred: what the rules below and the contracts ask for a phone or a finger is not required until the owner takes the phone up again, and nothing of it counts as proven. Finger controls that already work stay, with their native tests. When the phone is taken up again it is held horizontally only, and its controls are larger (owner, 25 December 2026: "By sideways screen I mean holding it horizontal, we do not support vertical, the part pickers etc. Will need to be larger").
+
 **Status:** designed on 24 December 2026 and not built. The [delivery table](#delivery) names the slice that builds each part and the present behaviour that the slice deletes. Until a slice is published, the live game works as that last column says.
 
 ## Words
@@ -20,7 +23,7 @@ This document says how a player connects parts, sees what is connected, changes 
 ### 1. A selected part shows its points
 
 1. Selecting a part in Build shows a point for each of its sockets that the present settings make available. A puzzle that allows no connections shows no points and no open marks.
-2. Points stand just outside the part's outline on the screen, each on the side where its socket is, with a thin line to the true place and the socket's declared name beside it. The middle of the part stays free: a finger there drags the part, at the default zoom of an upright phone too.
+2. Points stand just outside the part's outline on the screen, each on the side where its socket is, with a thin line to the true place and the socket's declared name beside it. The middle of the part stays free: a finger there drags the part, at the default zoom of a phone too.
 3. A point keeps one size on the screen at every zoom. A press within half a finger's width (24 layout units) of its middle takes it. Points that would stand closer than 48 units move apart, so that their places to press do not overlap. Where a point or its name finds no room, a list of the part's sockets with their marks and names stands for all of its points and does the same, so the player sees either every point or the list. The list never covers the middle of the part. It covers no point of another part and no panel either, except on a page so full that no such place is left: then it covers points, and a panel only where the panels alone leave no room. It scrolls where its room is too low. While the view moves, points stay points and the list stays where it is.
 4. Points are the first thing a selected part shows. The rings and arrows for turning and moving appear only after the player chooses Turn or Move, and the points go away while they show.
 5. The tools of a selected part (Move, Turn, Settings, Remove, and Resize where the part can be resized) have words. Where the parts list is a drawer they stand in one row directly above Run, within reach of the thumb that holds the phone; on a page lower than 500 units that is wide enough for both, they stand to the left of Run in the same row, where they hide less of the machine. Run does not move when they appear, and an open panel ends above them.
@@ -126,6 +129,16 @@ On the bench, `Tab` and `Shift+Tab` go from part to part, then with `Enter` into
 8. A finger that taps the number opens the game's own small number panel: digits, minus, point, delete and done. Minus and point are left out where the number cannot have them. It never covers the number that it sets; where it has to cover the number's name, it says the name and the unit itself. The number stands in dark ink on the light panel colour and has a dark outline while it is typed. The phone's keyboard is not used. A mouse and a real keyboard type into the field itself. A decimal comma and a point mean the same.
 9. −, + and every key of the panel are at least 44 × 44 units.
 
+<a id="height-and-turn"></a>
+### 11. Height and turn in a lesson
+
+1. Where a part of a lesson's answer has to stand raised or turned, the player can find out both without guessing: how high, and which way and how far it is turned. The place itself shows it, or the hint says it. A place that can only be seen and tapped is not enough.
+2. It shows what the lesson asks for within its tolerance, not a single exact number, and it does not place the part for the player.
+3. While the player lifts or turns the part, the page shows its present height and turn, so that they can be compared with what the lesson asks for.
+4. It can be read and done with a mouse and with one finger, in the angled 3D view in which a lesson opens. Nothing appears only under a resting pointer.
+
+Acceptance: for every lesson with a raised or turned part in its answer, that height and turn can be read before the part is placed, and the part can be brought there with human controls only, by mouse at the [page sizes](#scope). The lessons are found from their answers, not from a list. Control: a lesson whose parts all stand unturned on the bench shows nothing of the kind.
+
 <a id="generic"></a>
 ## Nothing names a part
 
@@ -161,7 +174,8 @@ In this order:
 | `PLAY-CONNECT-5` Ropes over pulleys | 3 | |
 | `PLAY-CONNECT-4` What is missing | 7, `SocketNeed` | |
 | `PLAY-CONNECT-6` Help and keyboard | 8, 9 | Lesson hints that explain the controls |
+| `PLAY-POSE` Height and turn in a lesson | 11 | Hints that leave the height or the turn to guessing |
 
 Slices 1a, 1b and 2 follow the placement lane. Slice 1a does not need slice 0. `PLAY-NUMBERS` does not need placement to be built, and is published together with 1a.
 
-Slice 0 is complete when its native acceptance rows pass. Every other slice is complete when its cases pass on the live site with human controls only, at 412 × 915 and 915 × 412 with touch and at 1440 × 900 with a mouse. The cases, the evidence and the reasons for these choices are in the [working experience document](../../_bmad-output/planning-artifacts/ux-designs/ux-tim-2026-12-24/EXPERIENCE.md).
+Slice 0 is complete when its native acceptance rows pass. Every other slice is complete when its cases pass on the live site with human controls only, with mouse and keyboard at the [page sizes](#scope). The cases, the evidence and the reasons for these choices are in the [working experience document](../../_bmad-output/planning-artifacts/ux-designs/ux-tim-2026-12-24/EXPERIENCE.md).

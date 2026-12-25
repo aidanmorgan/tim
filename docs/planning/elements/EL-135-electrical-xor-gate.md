@@ -27,7 +27,7 @@ The `electrical_xor` declaration, art and bindings are [CAT-027 section 2](CAT-0
 
 ### Behaviour and numbers
 
-As [EL-133](EL-133-electrical-and-gate.md#behaviour-and-numbers), with operation Xor. No number of its own. The refusal text is "Break the wire loop through parts N. This gate's output cannot feed its own inputs." (`engine/gpu/SupplyRoute.cs:70`); the legacy wording ("XOR, NOR and NAND outputs cannot feed their own inputs.", `engine/ElectricalNetwork.cs@a6c914e:L116-L122`) is not current.
+As [EL-133](EL-133-electrical-and-gate.md#behaviour-and-numbers), with operation Xor. No number of its own. The refusal text is "This would never settle." (`ConnectionCauses` in `engine/gpu/ConnectionAdmission.cs`), for a loop of any length; the legacy wording ("XOR, NOR and NAND outputs cannot feed their own inputs.", `engine/ElectricalNetwork.cs@a6c914e:L116-L122`) is not current.
 
 ## 3. Engine capabilities
 
