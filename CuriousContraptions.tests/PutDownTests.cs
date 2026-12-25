@@ -112,6 +112,85 @@ public sealed class PutDownTests
         Assert.InRange(again.Position.DistanceTo(made.Position), 0f, Touching);
     }
 
+    /// <summary>A Basketball lifted 1.5 m keeps that height over the middle of a Wall and over its very edge, where its centre is past the
+    /// top: a drag to the free bench ends as high above the ball's standing height there. failure: over an edge the ball counts from the
+    /// bench below, and the drag lifts it by the Wall's height.</summary>
+    [Theory]
+    [InlineData(0f)]
+    [InlineData(1f)]
+    [InlineData(1.05f)]
+    public void ALiftedPartKeepsItsHeightAlsoOverAnEdge(float aside)
+    {
+        const float lifted = 1.5f;
+        var place = RuntimeTestServices.Placement;
+        var ball = Placed(Ball, 2, new(new(aside, 1f + Radius + lifted, 0f), Quaternion.Identity, null, PlacementRefusal.None));
+        IWorkshopInstance[] bench = [Block(1, new(0f, Bench + .73f, 0f), new(2f, 1.46f, 2f)), ball];
+        var mover = new SnapMover(Ball, new(2), false);
+        var (below, raised) = place.Held(bench, mover, SnapSockets.Pose(ball).Position, Quaternion.Identity);
+        Assert.Equal(new GpuBodyId(1), below.Owner);
+        // 0.05 m past the edge the round ball comes 4 mm lower before it touches; the height control adds up to one grid step.
+        Assert.InRange(raised, lifted - Touching, lifted + .004f + Touching);
+        Assert.InRange(FarOnTheBench(Registry(), bench, ball).Position.Y, Bench + Radius + lifted - Touching, Bench + Radius + lifted + .11f);
+    }
+
+    /// <summary>What a drag to the free bench, far from the middle, makes of a part.</summary>
+    private static ComposedPlacement FarOnTheBench(PartRegistry registry, IWorkshopInstance[] placed, WorkshopGenericInstance part)
+    {
+        var place = RuntimeTestServices.Placement;
+        var mover = new SnapMover(part.PartId, part.Id, false);
+        var (at, turn) = SnapSockets.Pose(part);
+        var (below, raised) = place.Held(placed, mover, at, turn);
+        var grabbed = place.Grab(placed, part.Id, below.Point - Look * 20f, below);
+        var pointed = Assert.NotNull(place.Under(placed, part.Id, new Vector3(4.5f, Bench, 2.5f) - Look * 20f, Look, grabbed, far: true));
+        Assert.Equal(default, pointed.Owner);
+        return place.PutDown(registry.Definitions, placed, mover, pointed, raised, turn);
+    }
+
+    /// <summary>What is put down on a part, at every place of its tops that the player sees, rims, edges and slopes included, stands there:
+    /// dragged from there to the free bench it stands on the bench. failure: a ball at the end of a Wall or on the rim of a Basket counts
+    /// as lifted by as much as lies below its middle, and floats that high over the bench for the rest of the drag.</summary>
+    [Theory]
+    [InlineData("ball")]
+    [InlineData("domino")]
+    [InlineData("pipe")]
+    [InlineData("funnel")]
+    [InlineData("basket")]
+    [InlineData("conveyor")]
+    public void WhatIsPutDownAtAnEdgeStandsThereAndComesDownToTheBench(string dragged)
+    {
+        var registry = Registry();
+        var place = RuntimeTestServices.Placement;
+        var part = new PartId(dragged);
+        var mover = new SnapMover(part, new(2), false);
+        var footing = place.Footing(mover, Quaternion.Identity);
+        var right = Look.Cross(Vector3.Up).Normalized();
+        var up = right.Cross(Look).Normalized();
+        var (wrong, tried) = (new List<string>(), 0);
+        foreach (var turn in new[] { 0f, MathF.PI / 6f })
+            foreach (var id in registry.Definitions.Keys)
+            {
+                var stand = Placed(id, 1, place.PutDown(registry.Definitions, [], new(id, new(99), false), Pointed(new(0f, Bench, 0f), []), 0f,
+                    new Quaternion(Vector3.Up, turn)));
+                var seen = new HashSet<Vector3>();
+                for (var across = -3f; across < 3.01f; across += .15f)
+                    for (var along = -2f; along < 3.01f; along += .15f)
+                    {
+                        var pointed = Pointed(right * across + up * along, [stand]);
+                        if (pointed.Face != PointedFace.Top || pointed.Owner == default) continue;
+                        var made = place.PutDown(registry.Definitions, [stand], mover, pointed, 0f, Quaternion.Identity);
+                        if (made.Refusal != PlacementRefusal.None || made.Snap is not null || !seen.Add(made.Position)) continue;
+                        tried++;
+                        var set = Placed(part, 2, made);
+                        var raised = place.Held([stand, set], mover, made.Position, Quaternion.Identity).Raised;
+                        var bench = FarOnTheBench(registry, [stand, set], set);
+                        if (raised != 0f || bench.Snap is null && MathF.Abs(bench.Position.Y - footing) > Touching)
+                            wrong.Add($"{id} turned {turn:0.0}: put down at {made.Position}, held {raised:0.00}, on the bench {bench.Position.Y - footing:0.00} too high");
+                    }
+            }
+        Assert.True(wrong.Count == 0, $"{wrong.Count} of {tried}\n{string.Join("\n", wrong)}");
+        Assert.True(tried > 500, $"{tried} places tried");
+    }
+
     /// <summary>Beside every part, a ball goes where the pointer is, and the game takes it there: on the bench when the pointer is on the
     /// bench or on a side, and at the pointer's height or a little above it on a top. Every part stands on the bench's middle in turn,
     /// with its plates, arms, wheels and doors as they are at the start of a Run. failure: the preview shows a place that the click then
@@ -134,7 +213,8 @@ public sealed class PutDownTests
                     var foot = made.Position.Y - Radius;
                     var onBench = MathF.Abs(foot - Bench) <= Touching;
                     if (made.Refusal != PlacementRefusal.None) wrong.Add($"{id} at {x}, {z}: {made.Refusal}");
-                    else if (!onBench && (pointed.Owner == default || pointed.Face == PointedFace.Side || foot < pointed.Point.Y - Touching ||
+                    // On the grid the ball's centre may be half a cell's diagonal, 0.07 m, past an edge: it touches that edge 8 mm lower.
+                    else if (!onBench && (pointed.Owner == default || pointed.Face == PointedFace.Side || foot < pointed.Point.Y - .008f - Touching ||
                         foot > pointed.Point.Y + LargestLift + Touching))
                         wrong.Add($"{id} at {x}, {z}: pointer at {pointed.Point}, ball at {made.Position}");
                     else if (column % 3 == 0 && row % 3 == 0 && Refusal(other, Placed(Ball, 2, made)) is { } words)
@@ -697,8 +777,8 @@ public sealed class PutDownTests
 
     /// <summary>The preview asks for a place on every frame. Architecture guard (spec-lesson-goal-hotfix section 9): among 30 parts one
     /// place costs at most 100 exact tests of a solid against a hollow shape (about 0.02 ms each, so 2 ms), whatever part is in hand,
-    /// and at most 12 of two hollow shapes (about 1 ms each), one for each pair at the place pointed at; an unchanged pointer, part and
-    /// bench cost none at all.
+    /// and at most 21 of two hollow shapes (about 1 ms each): 12, one for each pair at the place pointed at, and 9 for the way down to what
+    /// is below it, which looks 0.05 m down and halves that seven times. An unchanged pointer, part and bench cost none at all.
     /// failure: a held Pipe costs hundreds of them on every frame, and the page stands still.</summary>
     [Fact]
     public void AHeldPartCostsFewHollowTestsAmongThirtyParts()
@@ -725,7 +805,7 @@ public sealed class PutDownTests
                     var mover = new SnapMover(new(id), new(99), false);
                     var made = placement.PutDown(registry.Definitions, machine, mover, pointed, 0f, Quaternion.Identity);
                     if (geometry.HollowTests > dearest.Tests) dearest = (geometry.HollowTests, $"{id} at {target}");
-                    Assert.True(geometry.HollowPairs <= 12, $"{id} at {target}: {geometry.HollowPairs} hollow pairs");
+                    Assert.True(geometry.HollowPairs <= 21, $"{id} at {target}: {geometry.HollowPairs} hollow pairs");
                     geometry.CountAgain();
                     Assert.Equal(made, placement.PutDown(registry.Definitions, machine, mover, pointed, 0f, Quaternion.Identity));
                     Assert.Equal(0, geometry.HollowTests);

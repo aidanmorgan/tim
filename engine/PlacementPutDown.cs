@@ -48,6 +48,8 @@ public sealed partial class PlacementPose
     /// <summary>How exactly the height on a sloping or curved top is found, and how far a lifted part stands clear of it (m): together a gap no
     /// player sees.</summary>
     private const float RiseStep = .0005f;
+    /// <summary>What a part comes to when it sinks this much further is what it stands on (m): more than the two steps a lifted part may stand clear.</summary>
+    private const float TouchReach = RiseStep * 3f;
     /// <summary>How much higher the surface under the part's centre may be than the point pointed at (m): half the grid's diagonal up a
     /// slope of 60 degrees.</summary>
     private const float SlopeRise = .15f;
@@ -282,20 +284,78 @@ public sealed partial class PlacementPose
                 yield return near;
                 if (near is not null) yield break;
             }
+        // Only the lowest point of a part comes to the height of the point pointed at, so a wide one may still hang over what is below.
+        if (raised <= 0f && stand != part.Stands)
+        {
+            var sunk = 0f;
+            foreach (var step in Sink(part, stand))
+                if (step is { } by) sunk = by;
+                else yield return null;
+            stand += Vector3.Down * sunk;
+        }
         yield return new(stand, rotation, null,
             Within(Array.ConvertAll(part.Shapes, shape => shape.Moved(stand))) ? PlacementRefusal.None : PlacementRefusal.OutsideBench);
     }
 
-    /// <summary>The surface below a placed part, and how far above its standing place there it is held (m): zero for one that stands.
-    /// <see cref="PutDown"/> at that surface, raised as far, gives the part its place back.</summary>
+    /// <summary>The surface below a placed part, and how far above it the part is held (m): the way the part, with all its shapes, sinks
+    /// straight down before one of them touches something. What it touches there is the part below. Less than half a grid step is no
+    /// height a player chose: that part stands. <see cref="PutDown"/> at that surface, raised as far, gives the part its place back.</summary>
     public (PointedSurface Below, float Raised) Held(IReadOnlyList<IWorkshopInstance> placed, SnapMover candidate, Vector3 position, Quaternion rotation)
     {
         ArgumentNullException.ThrowIfNull(placed);
         var bench = OnBench(placed, candidate.Body);
-        var part = Stander(bench, candidate, rotation.Normalized());
-        var below = First(bench.Shapes, position with { Y = position.Y + (part?.Min.Y ?? 0f) }, Vector3.Down, Vector3.Back);
-        var raised = part is null ? 0f : position.Y - Ways(part, Inward(bench.Shapes, below, below.Facing)).Last(way => way is not null)!.Value.Stand!.Value.Y;
-        return (below, raised > Grid * .5f ? raised : 0f);
+        if (Stander(bench, candidate, rotation.Normalized()) is not { } part) return (First(bench.Shapes, position, Vector3.Down, Vector3.Back), 0f);
+        var sunk = Sink(part, position).Last()!.Value;
+        var stand = position + Vector3.Down * sunk;
+        var foot = stand with { Y = stand.Y + part.Min.Y };
+        var touched = Array.FindAll(part.Others, other => Taken(part.Shapes, stand + Vector3.Down * TouchReach, [other], ContactSlop * .5f));
+        // The point is on what it touches, under its centre; a part that hangs over an edge has none there, and keeps the height of its foot.
+        var below = new PointedSurface(foot with { Y = BenchLow.Y }, default, PointedFace.Top, Vector3.Back);
+        if (touched.Length > 0 && foot.Y > BenchLow.Y + TouchReach)
+        {
+            var own = Array.FindAll(part.Others, other => Array.Exists(touched, touch => touch.Owner == other.Owner));
+            below = Met(own, stand with { Y = stand.Y + part.Max.Y }, Vector3.Down, part.Max.Y - part.Min.Y + LargestLift) is { } under
+                ? below with { Point = under.Point, Owner = under.Owner } : below with { Point = foot, Owner = touched[0].Owner };
+        }
+        return (below, sunk > Grid * .5f ? sunk : 0f);
+    }
+
+    /// <summary>How far a part at a place sinks straight down before one of its shapes touches another part or the bench top (m). Null is a
+    /// pause.</summary>
+    private IEnumerable<float?> Sink(Standee part, Vector3 from)
+    {
+        var most = from.Y + part.Min.Y - BenchLow.Y;
+        var (sunk, touch, blocked) = (0f, MathF.Min(TouchReach, most), false);
+        if (most <= RiseStep)
+        {
+            yield return 0f; // It is on the bench.
+            yield break;
+        }
+        while (true)
+        {
+            foreach (var free in Free(part.Shapes, from + Vector3.Down * touch, part.Others, ContactSlop * .5f))
+                if (free is null) yield return null;
+                else blocked = !free.Value;
+            if (blocked) break;
+            sunk = touch;
+            if (sunk >= most) break;
+            touch = MathF.Min(sunk + SideClearance, most);
+        }
+        if (!blocked || sunk == 0f)
+        {
+            yield return sunk;
+            yield break;
+        }
+        while (touch - sunk > RiseStep)
+        {
+            var middle = (sunk + touch) * .5f;
+            foreach (var free in Free(part.Shapes, from + Vector3.Down * middle, part.Others, ContactSlop * .5f))
+                if (free is null) yield return null;
+                else if (free.Value) sunk = middle;
+                else touch = middle;
+        }
+        // As far from what is below as a part that is lifted clear of it.
+        yield return MathF.Max(0f, sunk - RiseStep);
     }
 
     /// <summary>The height of a part's origin when it stands on the bench top (m).</summary>
@@ -333,7 +393,13 @@ public sealed partial class PlacementPose
             if (step is { } way) ways.Add(way);
             yield return null;
         }
-        yield return Raise(ways[^1].Stand ?? part.At(pointed.Point), raised);
+        var stand = ways[^1].Stand ?? part.At(pointed.Point);
+        var sunk = 0f;
+        if (raised > 0f)
+            foreach (var step in Sink(part, stand))
+                if (step is { } by) sunk = by;
+                else yield return null;
+        yield return Raise(stand + Vector3.Down * sunk, raised);
     }
 
     /// <summary>The surfaces the part may stand on, from the one pointed at down to the first with room on it, each with the place there
