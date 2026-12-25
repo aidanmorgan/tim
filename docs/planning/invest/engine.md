@@ -348,7 +348,7 @@ One declared device/workload meets every frozen budget: 30–60 FPS windows, 2.5
 
 <a id="wasm-experiment"></a>
 ### S044 · wasm-experiment
-The page and both workers are always published fully compiled (PERF-12), and a publish with uncompiled C# fails. Never a dual shipped format.
+The page and both workers are always published compiled (PERF-12), and a publish with a method that is neither generic nor compiled fails. Still interpreted: calls through native function pointers, and generic instances that the compiler did not find. Never a dual shipped format.
 
 ## Consumer scope
 

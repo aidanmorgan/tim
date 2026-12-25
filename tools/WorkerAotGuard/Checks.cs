@@ -93,9 +93,10 @@ internal static partial class Checks
     /// wrapper for such a call, because the wrapper holds an address known only while the program runs, so the page interprets it.</summary>
     private static readonly HashSet<string> NativeCallers = new(StringComparer.Ordinal) { "GodotSharp", "twodog" };
 
-    /// <summary>(e) Every method of each assembly is compiled: its AOT object has a function for it. Generic methods are left out, because
-    /// they are compiled where they are used. The calls that Mono does not compile are named: those of <see cref="NativeCallers"/> in a
-    /// note, any other assembly's as a finding.</summary>
+    /// <summary>(e) Every method that is not generic is compiled: its assembly's AOT object has a function for it. Two kinds of code can
+    /// stay interpreted. Calls through native function pointers are named: those of <see cref="NativeCallers"/> in a note, any other
+    /// assembly's as a finding. Generic methods are not checked, and a fixed note says so: Mono compiles the instances it finds in the
+    /// code, and instances over our own enums and structs that it does not find are interpreted.</summary>
     public static CheckResult Compiled(string llvmNm, IReadOnlyList<(string Assembly, string AotObject)> pairs)
     {
         ArgumentNullException.ThrowIfNull(pairs);
@@ -129,7 +130,8 @@ internal static partial class Checks
             if (NativeCallers.Contains(name)) notCompiled.Add($"WORKER_AOT_NOT_COMPILED {calls}");
             else findings.Add($"WorkerAot (e): {calls}.");
         }
-        return new(findings, [FormattableString.Invariant($"WORKER_AOT_METHODS={total}, findings={findings.Count}"), .. notCompiled]);
+        return new(findings, [FormattableString.Invariant($"WORKER_AOT_METHODS={total}, findings={findings.Count}"), .. notCompiled,
+            "WORKER_AOT_NOT_CHECKED generic methods: an instance that the compiler did not find in the code runs in the interpreter"]);
     }
 
     /// <summary>How many different signatures an assembly calls through native function pointers.</summary>
@@ -146,12 +148,15 @@ internal static partial class Checks
         });
     }
 
-    /// <summary>The methods that no symbol starts with. Mono names a function after the method's assembly, type, name and parameters and
-    /// replaces every other character, so only letters and digits are compared. One compiled overload speaks for all of its name.</summary>
+    /// <summary>The methods whose name has more bodies than functions, each name once. Mono names a function after the method's assembly,
+    /// type, name and parameters and replaces every other character, so only letters and digits are compared. A function also counts for
+    /// each shorter name that it begins with: a compiled Read_All or a type Item_Read hides that Read or Item.Read has no code.</summary>
     internal static IReadOnlyList<string> WithoutFunction(IReadOnlyList<string> methods, IEnumerable<string> symbols)
     {
-        var functions = symbols.SelectMany(Beginnings).ToHashSet(StringComparer.Ordinal);
-        return methods.Where(method => !functions.Contains(LettersAndDigits(method))).ToArray();
+        var functions = symbols.SelectMany(symbol => Beginnings(symbol).Distinct(StringComparer.Ordinal))
+            .CountBy(name => name, StringComparer.Ordinal).ToDictionary(StringComparer.Ordinal);
+        return methods.GroupBy(LettersAndDigits, StringComparer.Ordinal)
+            .Where(bodies => functions.GetValueOrDefault(bodies.Key) < bodies.Count()).Select(bodies => bodies.First()).ToArray();
     }
 
     /// <summary>The letters and digits of a symbol up to each place where a part of its name ends.</summary>

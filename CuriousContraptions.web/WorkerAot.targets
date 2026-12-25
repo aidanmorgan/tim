@@ -1,9 +1,9 @@
 <Project>
   <!-- Story 9R.0b and PAGE-COMPILED: the page and both Workshop workers ship as Mono AOT wasm-simd128 code with stripped IL. The
-       workers run LLVMOnly, which has no interpreter mode, so an uncompiled method throws when called. The page runs
-       LLVMOnlyInterp: Mono compiles no wrapper for a call through a native function pointer in that mode, and Godot's C# calls the
-       engine through such pointers, so the interpreter stays for these wrappers only. These checks fail the publish unless that
-       build actually happened and is what ships:
+       page runs LLVMOnlyInterp and the workers LLVMOnly; Mono keeps its interpreter in both, and it runs what has no compiled
+       code: (1) in the page, the wrappers of calls through native function pointers, which Mono does not compile and through which
+       Godot's C# calls the engine; (2) in all three, instances of generic methods that the compiler did not find in the code, such as
+       those over our own enums and structs. These checks fail the publish unless the build actually compiled and is what ships:
        (a) the AOT properties, before the nested publish;
        (b) AOT-only evidence: driver-gen.c registers every AOT module of ours, of Godot's C# and of its host, each module's object
            is a native link input, and the shipped native module is that link's output and carries every module;
@@ -13,13 +13,13 @@
        (e) every method that is not generic has compiled code, in every assembly but the .NET core library, whose functions Mono names
            by C# keywords, so the check cannot match them; (c) covers it. Mono compiles no wrapper for a call through a native function
            pointer: a line of the log names the assemblies with such calls (WORKER_AOT_NOT_COMPILED), and any but Godot's C# and its
-           host fails.
+           host fails. No check covers (2): a line of the log says so (WORKER_AOT_NOT_CHECKED).
        The web host (WorkerAotRole=Host) also checks that its final simulation/ and animation/ folders, and every .br/.gz
        sibling there, are exactly the verified worker bundles. A misspelled role fails.
        The byte, disassembly, symbol and copy inspections are tools/WorkerAotGuard (C#, under the static gate, unit-tested). -->
 
-  <!-- Mono's per-method skip report (print-skipped) goes to the detailed publish log. The shared-generic canonical forms it lists are
-       not failures: each concrete instance is compiled. -->
+  <!-- Mono's per-method skip report (print-skipped) goes to the detailed publish log. It lists the forms of generic methods that
+       are never compiled themselves. It does not list an instance that the compiler did not find, which is then interpreted. -->
   <ItemGroup>
     <MonoAOTCompilerDefaultAotArguments Include="print-skipped" />
   </ItemGroup>

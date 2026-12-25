@@ -137,6 +137,13 @@ public sealed class ChecksTests : IDisposable
     public void AMethodWithoutAFunctionIsNamed(string method) => Assert.Equal([method], Checks.WithoutFunction([method], Functions));
 
     [Fact]
+    public void AnOverloadWithoutItsOwnFunctionIsNamed()
+    {
+        const string constructor = "CuriousContraptions CuriousContraptions.MachineWorld..ctor";
+        Assert.Equal([constructor], Checks.WithoutFunction([constructor, constructor], Functions));
+    }
+
+    [Fact]
     public void TheMethodsOfAnAssemblyAreReadWithTheirTypeAndAssembly() =>
         Assert.Contains("WorkerAotGuard CuriousContraptions.WorkerAotGuard.Checks.ReadPairs", Checks.ConcreteMethods(typeof(Checks).Assembly.Location));
 
