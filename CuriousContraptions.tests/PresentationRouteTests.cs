@@ -1548,7 +1548,7 @@ public sealed class PresentationRouteTests(NativeSceneFixture godot)
 
                 var poses = new PresentedBodySet(new[] { owner.Id, input, output }.OrderBy(body => body.Value)
                     .Select(body => new PresentedBody(body, bodyRows[body].Cell, bodyRows[body].Local, bodyRows[body].Rotation)).ToArray());
-                new WorkshopPhysicalPresentation().Apply(new([ready], []),parent.GlobalTransform, poses);
+                new WorkshopPhysicalPresentation().Apply(new([ready], []), parent.GlobalTransform, poses);
                 CheckWheels(ready, authoredOffset: false);
                 ready.ResetPhysicalVisuals();
                 CheckWheels(ready, authoredOffset: true);

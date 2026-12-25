@@ -380,6 +380,7 @@ public partial class Workshop : Node3D
         _mainActions = new HBoxContainer();
         _mainActions.AddThemeConstantOverride("separation", 8);
         _canvas.AddChild(_mainActions);
+        KeepSpaceForRun();
         _run = Button("▶  Run machine", ToggleRun, true);
         _run.Name = WorkshopUiControlBoundary.NodeName(WorkshopUiControl.Run);
         _run.CustomMinimumSize = new(56, 48);
@@ -612,6 +613,15 @@ public partial class Workshop : Node3D
     private bool AllowsBenchInput(InputEvent input) => _rotationGizmo is not { Dragging: true } ||
         input is InputEventKey key && (IsUndoShortcut(key) || key.Keycode is Key.Delete or Key.Backspace or Key.Pageup or Key.Pagedown);
 
+    /// <summary>Space runs the machine and ends the run. Godot lets it also press the button that has the keyboard, which would choose a part or
+    /// press Run a second time. Enter presses that button.</summary>
+    private static void KeepSpaceForRun()
+    {
+        const string PressesButton = "ui_accept";
+        foreach (var press in InputMap.ActionGetEvents(PressesButton).OfType<InputEventKey>().Where(key => key.Keycode == Key.Space))
+            InputMap.ActionEraseEvent(PressesButton, press);
+    }
+
     private void HandleShortcut(InputEventKey key)
     {
         if (key.Keycode == Key.Space) ToggleRun();
@@ -755,10 +765,11 @@ public partial class Workshop : Node3D
     {
         if (!TakesEdit()) return;
         if (amount != 0) CancelPosePreview();
-        _depth = new(Mathf.Clamp(_depth.Value + amount, -4f, 4f));
-        if (_selected is { Locked: false } part && amount != 0)
-            CommitSelectedPosition(part, new(part.Position.X, part.Position.Y, (float)_depth.Value));
-        SetLayer((float)_depth.Value);
+        var depth = Mathf.Clamp((float)_depth.Value + amount, -4f, 4f);
+        // The depth in use goes with the part once the machine has taken the move.
+        if (_selected is { Locked: false } part && amount != 0 && part.Position.Z != depth)
+            CommitSelectedPosition(part, part.Position with { Z = depth });
+        else SetLayer(depth);
     }
     private async void DeleteSelected()
     {
@@ -791,15 +802,13 @@ public partial class Workshop : Node3D
         CancelPosePreview();
         if (_undo.Count == 0) return;
         Select(null);
-        var depths = World.Parts.ToDictionary(part => part.AuthoredId, part => part.Position.Z);
+        var undone = World.Construction;
         var accepted = await SubmitConstruction(_undo[^1]);
         if (_workshopUiRemoved) return;
         if (accepted)
         {
             _undo.RemoveAt(_undo.Count - 1);
-            // The depth in use goes with the part that is put back.
-            if (World.Parts.FirstOrDefault(part => !depths.TryGetValue(part.AuthoredId, out var depth) || depth != part.Position.Z) is { } back)
-                SetLayer(back.Position.Z);
+            FollowDepth(undone, undo: true);
         }
         RefreshPalette();  RefreshLayers();
     }

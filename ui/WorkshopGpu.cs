@@ -1,6 +1,7 @@
 using Godot;
 using CuriousContraptions.Gpu;
 using System;
+using System.Linq;
 using System.Threading.Tasks;
 
 namespace CuriousContraptions;
@@ -119,10 +120,23 @@ public partial class Workshop
         finally { if (!_workshopUiRemoved) { _gpuPending = false; RefreshRecoveryControls(); RefreshPalette(); RefreshLayers(); RefreshConnectionChoices(); RefreshConnectionArtwork(World.ShownRopes); } }
     }
 
+    /// <summary>After an accepted change the depth in use follows the one part that the change touched, so that the front view shows that part and a
+    /// click takes it: after an Undo always, otherwise only when the part is new or its depth changed. A turn, a lift or a move aside leaves the
+    /// depth that the player picked. A change that touches several parts or none leaves it too.</summary>
+    private void FollowDepth(WorkshopConstruction before, bool undo)
+    {
+        var touched = World.Construction.Instances.Except(before.Instances).Take(2).ToArray();
+        if (touched.Length != 1) return;
+        var now = touched[0];
+        var keepsDepth = before.Instances.FirstOrDefault(was => was.Id == now.Id) is { } earlier && earlier.Cell.Z == now.Cell.Z && earlier.Local.Z == now.Local.Z;
+        if ((undo || !keepsDepth) && World.Parts.FirstOrDefault(shown => shown.AuthoredId == now.Id) is { } part) SetLayer(part.Position.Z);
+    }
+
     private async Task<bool> SubmitUndoableConstruction(WorkshopConstruction previous, WorkshopConstruction proposed)
     {
         if (proposed == previous || !await SubmitConstruction(proposed) || _workshopUiRemoved) return false;
         PushUndo(previous);
+        FollowDepth(previous, undo: false);
         return true;
     }
 
@@ -158,8 +172,6 @@ public partial class Workshop
             finally { restorePreview(); }
 
             await SubmitUndoableConstruction(previous, proposed);
-            // Moved or refused, the depth in use is the part's, so that the front view shows it and a click takes it.
-            if (!_workshopUiRemoved && _selected is { } settled) SetLayer(settled.Position.Z);
         }
         catch (Exception error)
         {

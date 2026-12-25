@@ -238,6 +238,7 @@ public partial class Workshop
         if (_selected is not { Locked: false } part)
         { Refuse("Select a movable part, choose a layer, then move it here."); return; }
         CancelPosePreview();
+        if (Mathf.IsEqualApprox(part.Position.Z, (float)_depth.Value)) { Refuse("The part is already at this depth. Choose another depth first."); return; }
         CommitSelectedPosition(part, new(part.Position.X, part.Position.Y, (float)_depth.Value));
 
         RefreshLayers();

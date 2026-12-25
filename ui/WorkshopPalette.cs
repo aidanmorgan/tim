@@ -80,7 +80,7 @@ public partial class Workshop
         row.Name.AddThemeColorOverride("font_color", disabled ? Muted : Navy);
     }
 
-    /// <summary>A placed part takes the keyboard from the row it was chosen from, so that Enter does not choose it again.</summary>
+    /// <summary>A placed part takes the keyboard from the list, whichever row has it, so that Enter does not choose the part again.</summary>
     private void TakeKeyboardFromList()
     {
         foreach (var row in _paletteRows)

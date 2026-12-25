@@ -147,6 +147,53 @@ public sealed partial class PalettePlacementTests
         Assert.False(HasChosen(scene), "Enter chose the placed part again");
     });
 
+    /// <summary>Space is the key for Run. failure: the player deletes a part, presses Space to run while the delete is checked, and has the part of
+    /// the outlined row in hand.</summary>
+    [Fact]
+    public void SpaceHeldWhileAChangeIsCheckedChoosesNoPart()
+    {
+        var (scene, client) = BenchScene(new PartId("ball"), PlacementAnswer.Applied);
+        try
+        {
+            Assert.Empty(ClickBench(scene));
+            PaletteRows(scene)[1].GrabFocus();
+            client.HoldNextCompletion = true;
+            PressKey(scene, Key.Delete);
+            Stroke(scene, Key.Space, pressed: true);
+            client.Complete();
+            Assert.Empty(scene.World.Parts);
+            Stroke(scene, Key.Space, pressed: false);
+            Assert.False(HasChosen(scene), "Space chose the outlined part");
+            Assert.Empty(godot.Errors.Drain());
+        }
+        finally { Release(scene); }
+    }
+
+    /// <summary>A button keeps the keyboard after a click. failure: a player clicks Run and later presses Space to go back to building, and Space
+    /// also presses the Run button, so that the machine starts again.</summary>
+    [Fact]
+    public void SpaceAfterAClickOnRunOnlyEndsTheRun()
+    {
+        var (scene, client) = BenchScene(new PartId("ball"), PlacementAnswer.Applied);
+        try
+        {
+            scene.CancelTool();
+            Frame(scene);
+            client.Phase = WorkshopSimulationPhase.Running;
+            Click(scene, RunButton(scene));
+            Assert.Equal(WorkshopSimulationPhase.Running, scene.World.WorkshopPhase);
+            Assert.True(RunButton(scene).HasFocus(), "the button has the keyboard");
+
+            var sent = client.Commands.Count;
+            client.Phase = WorkshopSimulationPhase.Building;
+            Press(scene, Key.Space);
+            Assert.Equal(WorkshopSimulationPhase.Building, scene.World.WorkshopPhase);
+            Assert.Equal(sent + 1, client.Commands.Count);
+            Assert.Empty(godot.Errors.Drain());
+        }
+        finally { Release(scene); }
+    }
+
     /// <summary>Architecture guard: placing, Run and Reset change the rows of the list and never build them again. Building the rows of
     /// all parts takes about a tenth of a second on a slow computer, in the moment in which the machine should begin to move.</summary>
     [Fact]
@@ -203,12 +250,15 @@ public sealed partial class PalettePlacementTests
 
     private void Press(Workshop scene, Key key)
     {
-        foreach (var pressed in new[] { true, false })
-        {
-            using var stroke = new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = pressed };
-            Send(stroke);
-            Frame(scene);
-        }
+        Stroke(scene, key, pressed: true);
+        Stroke(scene, key, pressed: false);
+    }
+
+    private void Stroke(Workshop scene, Key key, bool pressed)
+    {
+        using var stroke = new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = pressed };
+        Send(stroke);
+        Frame(scene);
     }
 
     private static Button[] PaletteRows(Workshop scene) =>

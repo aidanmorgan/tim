@@ -370,16 +370,18 @@ public sealed partial class PalettePlacementTests
         finally { Release(scene); viewport.Free(); }
     }
 
-    public enum WayToADepth { Place, Drag, Arrow, RefusedKey, Undo, UndoneDelete }
+    public enum WayToADepth { Place, Drag, EscapedDrag, Arrow, RefusedKey, Undo, UndoneSlide, UndoneDelete }
 
     /// <summary>The depth in use is that of the part that the player has just put down, or that Undo has put back. failure: the player moves a
     /// ball in the angled view, takes the front view, and the ball is pale there and no click takes it.</summary>
     [Theory]
     [InlineData(WayToADepth.Place)]
     [InlineData(WayToADepth.Drag)]
+    [InlineData(WayToADepth.EscapedDrag)]
     [InlineData(WayToADepth.Arrow)]
     [InlineData(WayToADepth.RefusedKey)]
     [InlineData(WayToADepth.Undo)]
+    [InlineData(WayToADepth.UndoneSlide)]
     [InlineData(WayToADepth.UndoneDelete)]
     public void ThePartJustPutDownCanBeTakenInTheFrontView(WayToADepth way)
     {
@@ -389,21 +391,28 @@ public sealed partial class PalettePlacementTests
         {
             var camera = Assert.Single(Descendants<Camera3D>(scene));
             var gizmo = Assert.Single(Descendants<RotationGizmo>(scene));
-            Assert.Empty(Click(scene, camera.UnprojectPosition(BenchMiddle + (way == WayToADepth.Place ? Vector3.Back * Aside : Vector3.Zero))));
-            MachinePart Ball() => Assert.Single(scene.World.Parts);
+            Assert.Empty(Click(scene, camera.UnprojectPosition(BenchMiddle + (way is WayToADepth.Place or WayToADepth.UndoneSlide ? Vector3.Back * Aside : Vector3.Zero))));
+            MachinePart Placed(PartId kind) => Assert.Single(scene.World.Parts, part => part.PartId == kind);
+            MachinePart Ball() => Placed(new("ball"));
             var depth = way switch
             {
-                WayToADepth.Place or WayToADepth.Drag or WayToADepth.Arrow => Aside,
+                WayToADepth.Place or WayToADepth.Drag or WayToADepth.EscapedDrag or WayToADepth.Arrow or WayToADepth.UndoneSlide => Aside,
                 _ => 0f
             };
             switch (way)
             {
-                case WayToADepth.Drag or WayToADepth.Undo:
+                case WayToADepth.Drag or WayToADepth.EscapedDrag or WayToADepth.Undo:
                     Assert.Empty(Select(scene, Ball()));
                     using (var slide = new InputEventMouseMotion { Position = camera.UnprojectPosition(Ball().GlobalPosition + Vector3.Back * Aside) })
                         Assert.Empty(Input(scene, slide));
+                    client.HoldNextCompletion = way == WayToADepth.EscapedDrag;
                     Assert.Empty(EndGesture(scene, false));
-                    if (way == WayToADepth.Drag) break;
+                    if (way == WayToADepth.EscapedDrag)
+                    {
+                        Assert.Empty(Cancel(scene));
+                        client.Complete();
+                    }
+                    if (way != WayToADepth.Undo) break;
                     Assert.InRange(Ball().Position.Z, Aside - .2f, Aside + .2f);
                     Action(scene, "↺ Undo");
                     break;
@@ -419,6 +428,18 @@ public sealed partial class PalettePlacementTests
                 case WayToADepth.RefusedKey:
                     client.Answer = PlacementAnswer.Rejected;
                     using (var key = new InputEventKey { Pressed = true, Keycode = Key.Pageup }) Assert.Empty(Input(scene, key));
+                    break;
+                case WayToADepth.UndoneSlide:
+                    var domino = new PartId("domino");
+                    Choose(scene, domino);
+                    Assert.Empty(Click(scene, camera.UnprojectPosition(BenchMiddle + Vector3.Left * 2f)));
+                    Assert.Empty(Select(scene, Ball()));
+                    using (var slide = new InputEventMouseMotion { Position = camera.UnprojectPosition(Ball().GlobalPosition + Vector3.Right * Aside) })
+                        Assert.Empty(Input(scene, slide));
+                    Assert.Empty(EndGesture(scene, false));
+                    Assert.Empty(Select(scene, Placed(domino)));
+                    Assert.InRange(Depth(scene).Value, -.2, .2);
+                    Action(scene, "↺ Undo");
                     break;
                 case WayToADepth.UndoneDelete:
                     using (var key = new InputEventKey { Pressed = true, Keycode = Key.Delete }) Assert.Empty(Input(scene, key));
@@ -437,6 +458,44 @@ public sealed partial class PalettePlacementTests
             Assert.Empty(Click(scene, camera.UnprojectPosition(Ball().GlobalPosition)));
             scene._Process(0);
             Assert.True(gizmo.Visible, "the click did not take the ball");
+            Assert.Empty(godot.Errors.Drain());
+        }
+        finally { Release(scene); }
+    }
+
+    /// <summary>A turn or a lift leaves the chosen part at its depth, so the depth the player has picked for it stays. failure: the player picks
+    /// a depth, turns the ball first, and "Move selected here" then does nothing, without a word.</summary>
+    [Theory]
+    [InlineData("Turn 90°")]
+    [InlineData("↑")]
+    public void ADepthPickedForThePartOutlastsATurnOrALift(string pressed) => ChosenBall(scene =>
+    {
+        const float Picked = 2f;
+        Depth(scene).Value = Picked;
+        var before = scene.World.Construction;
+        Action(scene, pressed);
+        Assert.NotEqual(before, scene.World.Construction);
+        Action(scene, "Move selected here");
+        Assert.InRange(Assert.Single(scene.World.Parts).Position.Z, Picked - .01f, Picked + .01f);
+    });
+
+    /// <summary>failure: "Move selected here" does nothing without a word, because the part is at that depth already.</summary>
+    [Fact]
+    public void MovingAPartToTheDepthItHasSaysSo() => ChosenBall(scene =>
+    {
+        var before = scene.World.Construction;
+        Action(scene, "Move selected here");
+        Assert.Equal(before, scene.World.Construction);
+        Assert.Contains("already at this depth", VisibleStatus(scene), StringComparison.Ordinal);
+    });
+
+    private void ChosenBall(Action<Workshop> play)
+    {
+        var (scene, _) = BenchScene(new PartId("ball"), PlacementAnswer.Applied);
+        try
+        {
+            Assert.Empty(ClickBench(scene));
+            play(scene);
             Assert.Empty(godot.Errors.Drain());
         }
         finally { Release(scene); }

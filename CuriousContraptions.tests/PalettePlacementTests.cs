@@ -4954,7 +4954,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             }
             Assert.Equal(requests + (waitsOnStorage ? 0 : 1), client.Commands.Count);
             scene._Process(0);
-            var runs =command == PendingEditorCommand.Run;
+            var runs = command == PendingEditorCommand.Run;
             Assert.Equal((runs, runs, !runs, runs), (picker.Disabled, layer.Disabled, depth.Editable, move.Disabled));
             Assert.False(RunButton(scene).Disabled);
             if (!runs)
