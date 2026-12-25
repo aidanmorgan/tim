@@ -731,7 +731,6 @@ public partial class Workshop
         CommitSelected(() => moved.Transform = start, dock: true);
     }
 
-    // Release must be seen even when the pointer ends a drag over a UI panel.
     /// <summary>What an input does while the player holds a handle of the selected part, and whether it is for that handle alone.</summary>
     private bool HoldsHandle(InputEvent input)
     {
@@ -766,6 +765,7 @@ public partial class Workshop
         return false;
     }
 
+    // Release must be seen even when the pointer ends a drag over a UI panel.
     public override void _Input(InputEvent @event)
     {
         if (_refusalNotice is not null && @event is InputEventMouseButton { Pressed: true } or InputEventKey { Pressed: true }) _refusalNotice!.Visible = false;
