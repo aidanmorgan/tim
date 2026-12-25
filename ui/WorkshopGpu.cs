@@ -32,8 +32,8 @@ public partial class Workshop
 
     private void RefreshRecoveryControls()
     {
-        // A change on its way keeps Reset on: it answers, and once the change is overdue it asks the worker to cancel it.
-        _reset.Disabled = !TakesReset && !(CanResetAuthority && Checks);
+        // A change on its way keeps Reset on, which answers. So does any overdue command: Reset then asks the worker to cancel it.
+        _reset.Disabled = !TakesReset && !(CanResetAuthority && (Checks || World.TransportState == WorkshopTransportState.TimedOut));
         _run.Disabled = !Builds && !(IsMachineShown && TakesReset);
         foreach (var (_, button) in _playbackControls) button.Disabled = !MachineTakesCommands;
     }

@@ -155,7 +155,7 @@ public sealed partial class PalettePlacementTests
             if (end == EndOfWait.Escape) Assert.Empty(Cancel(scene));
             if (end == EndOfWait.Reset) Action(scene, "↶ Reset");
             if (end == EndOfWait.FrontView) Action(scene, "Front view");
-            var answers = end == EndOfWait.Answer || end == EndOfWait.FrontView && !drag;
+            var answers = end is EndOfWait.Answer or EndOfWait.FrontView;
             wait.Go(answers);
             if (answers) Assert.InRange(Assert.IsAssignableFrom<MachinePart>(wait.Ball).Position.DistanceTo(new(-3f, BallStanding, 0f)), .67f, 1.2f);
             else if (drag) Assert.InRange(Assert.IsAssignableFrom<MachinePart>(wait.Ball).Position.DistanceTo(Wait.Start), 0f, .002f);
@@ -252,14 +252,7 @@ public sealed partial class PalettePlacementTests
                     ClickedControl.Reset => ActionButton(scene, "↶ Reset"),
                     _ => throw new ArgumentOutOfRangeException(nameof(clicked))
                 };
-                var at = Middle(button);
-                using (var move = new InputEventMouseMotion { Position = at, GlobalPosition = at }) viewport.PushInput(move, true);
-                Assert.Same(button, viewport.GuiGetHoveredControl());
-                foreach (var down in new[] { true, false })
-                {
-                    using var press = new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = down, Position = at, GlobalPosition = at };
-                    viewport.PushInput(press, true);
-                }
+                MouseClick(viewport, button);
             }
 
             var edits = client.Commands.Count;
@@ -295,6 +288,80 @@ public sealed partial class PalettePlacementTests
             Assert.Empty(godot.Errors.Drain());
         }
         finally { Release(scene); viewport.Free(); }
+    }
+
+    /// <summary>Clicks a control with the mouse, as a player does: a control that is off or covered takes no click.</summary>
+    private static void MouseClick(SubViewport viewport, Control control)
+    {
+        var at = Middle(control);
+        using (var move = new InputEventMouseMotion { Position = at, GlobalPosition = at }) viewport.PushInput(move, true);
+        Assert.Same(control, viewport.GuiGetHoveredControl());
+        foreach (var down in new[] { true, false })
+        {
+            using var press = new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = down, Position = at, GlobalPosition = at };
+            viewport.PushInput(press, true);
+        }
+    }
+
+    /// <summary>While the game looks for the place of a click or a release, the player turns the view, or takes the other handles of the released
+    /// ball. That happens, and the ball still gets the place of the click or the release. failure: the released ball goes back to its start
+    /// without a word.</summary>
+    [Theory]
+    [InlineData(false, "View ↷")]
+    [InlineData(true, "View ↷")]
+    [InlineData(true, "Move mode")]
+    public void AnotherViewOrHandleDoesNotCostTheWaitingPart(bool drag, string label)
+    {
+        var wait = Waiting(drag);
+        var (scene, viewport) = (wait.Scene, wait.Viewport);
+        try
+        {
+            var (camera, gizmo) = (Assert.Single(Descendants<Camera3D>(scene)), Assert.Single(Descendants<RotationGizmo>(scene)));
+            var button = ActionButton(scene, label);
+            scene._Process(0);
+            if (!button.IsVisibleInTree()) Action(scene, "Menu");
+            godot.Engine.Iteration();
+            var (from, moves, commands) = (camera.GlobalPosition, gizmo.MoveMode, wait.Client.Commands.Count);
+
+            MouseClick(viewport, button);
+            Assert.True(camera.GlobalPosition.DistanceTo(from) > 1f || gizmo.MoveMode != moves, "the button did nothing");
+            Assert.Equal(commands, wait.Client.Commands.Count);
+
+            wait.Go(answers: true);
+            Assert.InRange(Assert.IsAssignableFrom<MachinePart>(wait.Ball).Position.DistanceTo(new(-3f, BallStanding, 0f)), .67f, 1.2f);
+            Assert.Equal(commands + 1, wait.Client.Commands.Count);
+            Assert.Empty(godot.Errors.Drain());
+        }
+        finally { Release(scene); viewport.Free(); }
+    }
+
+    /// <summary>The simulation has stopped in an edit, and its Reset takes long. Reset stays on as long as the page says that it asks the
+    /// machine to stop. failure: the page names a button that is off.</summary>
+    [Fact]
+    public void AnOverdueResetOfAStoppedMachineCanBeAskedAgain()
+    {
+        var (scene, client) = BenchScene(new PartId("ball"), PlacementAnswer.Applied);
+        try
+        {
+            Assert.Empty(ClickBench(scene));
+            client.Answer = PlacementAnswer.Faulted;
+            Action(scene, "Turn 90°");
+            Assert.Equal(WorkshopSimulationPhase.Faulted, scene.World.WorkshopPhase);
+            client.Answer = PlacementAnswer.Applied;
+            client.HoldNextCompletion = true;
+            Action(scene, "↶ Reset");
+            client.TransportState = WorkshopTransportState.TimedOut;
+            scene._Process(0);
+            scene._PhysicsProcess(0);
+            Assert.Contains("Reset asks it to stop", VisibleStatus(scene), StringComparison.Ordinal);
+            Assert.False(ActionButton(scene, "↶ Reset").Disabled);
+
+            client.TransportState = WorkshopTransportState.Ready;
+            client.Complete();
+            Assert.Equal(WorkshopSimulationPhase.Building, scene.World.WorkshopPhase);
+            Assert.Empty(godot.Errors.Drain());
+        }
+        finally { Release(scene); }
     }
 
     /// <summary>A ball still in hand is lifted twice by half a metre with the lift button and put down a metre above its place on the bench, also

@@ -428,7 +428,7 @@ public partial class Workshop
     {
         _linkSource = null;
         _tool = null;
-        CancelPosePreview();
+        GiveUpPose();
         _orbiting = false;
         ClearPreview();
         Select(null);
@@ -603,7 +603,7 @@ public partial class Workshop
     {
         ClearCameraMotion();
         _orbiting = false;
-        if (_rotationGizmo is not null && _finishing is null) CancelPosePreview();
+        if (_rotationGizmo is not null) CancelPosePreview();
     }
 
     public override void _EnterTree()
@@ -680,8 +680,15 @@ public partial class Workshop
         return part.Transform != _pointerStart ? part : null;
     }
 
-    /// <summary>Puts a part that the pointer moves back where it stood. A click that still looks for its place goes on.</summary>
+    /// <summary>Gives up what the player holds: a part, its lift or one of its handles. A click or a release that still looks for its place goes
+    /// on, whatever the player looks at meanwhile.</summary>
     private void CancelPosePreview()
+    {
+        if (_finishing is null) GiveUpPose();
+    }
+
+    /// <summary>Puts a part that the pointer moved back where it stood, also one that was let go and still looks for its place.</summary>
+    private void GiveUpPose()
     {
         if (MovedPointerTarget() is { } part) part.Transform = _pointerStart;
         _dragging = _lifting = false;

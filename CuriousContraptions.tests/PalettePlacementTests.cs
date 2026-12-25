@@ -6594,7 +6594,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
         public WorkshopResponse? NextRead { get; set; }
         public WorkshopPresentationSample? NextPresent { get; set; }
         public WorkshopCommandIdentity? Pending => null;
-        public WorkshopTransportState TransportState => WorkshopTransportState.Ready;
+        public WorkshopTransportState TransportState { get; set; } = WorkshopTransportState.Ready;
         public void ControlUi(WorkshopUiTarget target, AnimationControlKind kind, bool visible) { }
         public bool TryUiFrame(WorkshopPresentationSample physical, WorkshopUiTarget target, out AnimationOpacity opacity) { opacity = default; return false; }
         public System.Collections.Generic.IReadOnlyList<CuriousContraptions.Abstractions.MechanicalLinkGeometry> MechanicalFrames(WorkshopPresentationSample physical) => [];
