@@ -223,7 +223,7 @@ public sealed partial class PalettePlacementTests
             if (!drag)
             {
                 Assert.Empty(Click(scene, On(3f, 1f)));
-                Assert.Equal("The last change is still being checked. Click again in a moment.", VisibleStatus(scene));
+                Assert.Equal("The last change is still being checked. Try again in a moment.", VisibleStatus(scene));
             }
             Waits();
 

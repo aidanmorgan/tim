@@ -528,8 +528,8 @@ public sealed class PutDownTests
 
     private static readonly PartId Cradle = new("cradle");
 
-    /// <summary>A player who points at the middle of a Capture cradle's floor, or up to 10 cm beside it, where the walls do not hide the floor, puts the ball into the cradle: it stands
-    /// on the cradle and not on the bench. failure: the ball goes to the bench beside the cradle, which is there to hold it.</summary>
+    /// <summary>A player who points at the middle of a Capture cradle's floor, or up to 10 cm beside it, where the walls do not hide the floor,
+    /// puts the ball into the cradle: it stands on the cradle and not on the bench. failure: the ball goes to the bench beside the cradle, which is there to hold it.</summary>
     [Theory]
     [InlineData(0f)]
     [InlineData(MathF.PI / 6f)]

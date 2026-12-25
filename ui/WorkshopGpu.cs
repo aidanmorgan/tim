@@ -34,7 +34,7 @@ public partial class Workshop
     {
         // An overdue edit keeps Reset on, which then asks the worker to cancel it.
         _reset.Disabled = !TakesReset && !(CanResetAuthority && World.TransportState == WorkshopTransportState.TimedOut);
-        _run.Disabled = !Builds &&!(IsMachineShown && TakesReset);
+        _run.Disabled = !Builds && !(IsMachineShown && TakesReset);
         foreach (var (_, button) in _playbackControls) button.Disabled = !MachineTakesCommands;
     }
     private async void Playback(WorkshopCommandKind kind)

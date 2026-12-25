@@ -64,7 +64,7 @@ public partial class Workshop : Node3D
     /// <summary>Whether what the player asks for can be done now. Where only the last change is in the way, it says so.</summary>
     private bool TakesEdit()
     {
-        if (!CanEdit && Checks) Refuse("The last change is still being checked. Click again in a moment.");
+        if (!CanEdit && Checks) Refuse("The last change is still being checked. Try again in a moment.");
         return CanEdit;
     }
     private bool CanResetAuthority => World.AuthorityFault != WorkshopRejection.IdentityExhausted;
@@ -614,8 +614,6 @@ public partial class Workshop : Node3D
         }
         if (mouse.ButtonIndex == MouseButton.Left)
         {
-            // A press during a drag means that the browser lost the release.
-            if (mouse.Pressed && _dragging) CancelPosePreview();
             if (!mouse.Pressed) _dragging = _lifting = false;
             else if (CanEdit) Click(mouse.Position);
             else if (Checks && (_tool is not null || Pick(mouse.Position) is not null)) TakesEdit();

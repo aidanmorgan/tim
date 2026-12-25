@@ -214,13 +214,46 @@ public sealed partial class PalettePlacementTests
         finally { Release(scene); wait.Viewport.Free(); }
     }
 
-    /// <summary>A browser that loses the focus during a drag never tells of the release. The dragged ball goes back to its start then, also when
-    /// only the next press shows it. failure: the ball stays shown at a place where the machine does not have it, and the next drag starts
-    /// from there.</summary>
+    /// <summary>A ball still in hand is lifted twice by half a metre with the lift button and put down a metre above its place on the bench, also
+    /// when the browser lost the first release. failure: the press that begins a lift gives up the ball in hand or its height.</summary>
     [Theory]
-    [InlineData(true)]
     [InlineData(false)]
-    public void ADragWhoseReleaseIsLostIsGivenUp(bool focus)
+    [InlineData(true)]
+    public void APartInHandKeepsItsLiftAtTheNextPress(bool lost)
+    {
+        var (scene, _) = BenchScene(new PartId("ball"), PlacementAnswer.Applied);
+        try
+        {
+            var camera = Assert.Single(Descendants<Camera3D>(scene));
+            using (var over = new InputEventMouseMotion { Position = camera.UnprojectPosition(BenchMiddle) }) Assert.Empty(Input(scene, over));
+            scene._Process(0);
+            var rise = camera.UnprojectPosition(Vector3.Up) - camera.UnprojectPosition(Vector3.Zero);
+            for (var lift = 0; lift < 2; lift++)
+            {
+                using (var press = new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true }) scene._Input(press);
+                BeginSelectedLift(scene);
+                using (var up = new InputEventMouseMotion { Position = scene.GetViewport().GetMousePosition() + rise * .5f }) scene._Input(up);
+                if (!lost || lift == 1) Assert.Empty(EndGesture(scene, false));
+            }
+            Assert.Empty(ClickBench(scene));
+            var ball = Assert.Single(scene.World.Parts);
+            Assert.InRange(ball.Position.Y - BallStanding, .95f, 1.15f); // The height goes up to the next 0.1 m of the grid.
+            Assert.Empty(godot.Errors.Drain());
+        }
+        finally { Release(scene); }
+    }
+
+    /// <summary>A browser may never tell of a release, as when the window loses the focus. The ball that the player held, by itself, by the lift
+    /// button or by a handle, goes back to its start then, also when only the next press shows it. failure: the ball stays shown at a place
+    /// where the machine does not have it, and follows the pointer without a pressed button.</summary>
+    [Theory]
+    [InlineData(ActiveSelectedPreview.Slide, true)]
+    [InlineData(ActiveSelectedPreview.Slide, false)]
+    [InlineData(ActiveSelectedPreview.Lift, true)]
+    [InlineData(ActiveSelectedPreview.Lift, false)]
+    [InlineData(ActiveSelectedPreview.GizmoMove, true)]
+    [InlineData(ActiveSelectedPreview.GizmoMove, false)]
+    public void AHoldWhoseReleaseIsLostIsGivenUp(ActiveSelectedPreview hold, bool focus)
     {
         var (scene, client) = BenchScene(new PartId("ball"), PlacementAnswer.Applied);
         try
@@ -228,15 +261,20 @@ public sealed partial class PalettePlacementTests
             Assert.Empty(ClickBench(scene));
             var ball = Assert.Single(scene.World.Parts);
             var (start, edits) = (ball.Position, client.EditCount);
-            var camera = Assert.Single(Descendants<Camera3D>(scene));
-            Assert.Empty(Select(scene, ball));
-            using (var slide = new InputEventMouseMotion { Position = camera.UnprojectPosition(ball.GlobalPosition + Vector3.Right * 2f) })
-                Assert.Empty(Input(scene, slide));
-            Assert.InRange(ball.Position.X, 1.8f, 2.2f);
+            DragSelectedPreview(scene, ball, hold);
 
             if (focus) scene.GetWindow().EmitSignal(Window.SignalName.FocusExited);
-            else Assert.Empty(Click(scene, camera.UnprojectPosition(ball.GlobalPosition)));
+            else
+            {
+                using var press = new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true };
+                scene._Input(press);
+            }
             Assert.InRange(ball.Position.DistanceTo(start), 0f, .002f);
+            using (var move = new InputEventMouseMotion { Position = new(500f, 300f) })
+            {
+                scene._Input(move);
+                Assert.Empty(Input(scene, move));
+            }
             Assert.Empty(EndGesture(scene, false));
             Assert.InRange(ball.Position.DistanceTo(start), 0f, .002f);
             Assert.Equal(edits, client.EditCount);

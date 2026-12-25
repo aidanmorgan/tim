@@ -494,7 +494,7 @@ public partial class Workshop
     {
         var target = _preview ?? _selected;
         _cancelButton.Visible = !_inRun && (_tool is not null || _linkSource is not null);
-        _connectionChoices.Visible = (Builds &&(_selected is not null || _linkSource is not null)) ||
+        _connectionChoices.Visible = (Builds && (_selected is not null || _linkSource is not null)) ||
             (_selected?.Definition?.PartId is { } selectedPart && (DeclaredPhysics.RunControls(_bundle, selectedPart).Count != 0 ||
                 World.Registry.Ports.HasRopeAttachment(selectedPart)) &&
                 MachineTakesCommands);
@@ -732,42 +732,49 @@ public partial class Workshop
     }
 
     // Release must be seen even when the pointer ends a drag over a UI panel.
+    /// <summary>What an input does while the player holds a handle of the selected part, and whether it is for that handle alone.</summary>
+    private bool HoldsHandle(InputEvent input)
+    {
+        if (input is InputEventKey { Pressed: true, Keycode: Key.Escape })
+        {
+            EndGizmo(true);
+            GetViewport().SetInputAsHandled();
+            return true;
+        }
+        if (input is InputEventMouseMotion rotate)
+        {
+            try
+            {
+                if (!_rotationGizmo.Drag(_camera, rotate.Position, rotate.ShiftPressed)) return false;
+            }
+            // The drag ends and the placement is unchanged either way; a declared refusal shows its message, and
+            // any other ArgumentException subtype (an out-of-range pose) is reported as a fault.
+            catch (ArgumentException error)
+            {
+                EndGizmo(true);
+                var failure = WorkshopUiFailure.Report(error, Diagnostics);
+                Refuse(WorkshopUiFailure.IsRejection(error) ? "Placement unchanged: " + failure : failure);
+            }
+            GetViewport().SetInputAsHandled();
+            return true;
+        }
+        if (input is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: false })
+        {
+            EndGizmo(false);
+            GetViewport().SetInputAsHandled();
+        }
+        return false;
+    }
+
     public override void _Input(InputEvent @event)
     {
         if (_refusalNotice is not null && @event is InputEventMouseButton { Pressed: true } or InputEventKey { Pressed: true }) _refusalNotice!.Visible = false;
         if (@event is InputEventKey { Pressed: false } released)
             _cameraKeys.Remove(released.PhysicalKeycode != Key.None ? released.PhysicalKeycode : released.Keycode);
-        if (_rotationGizmo != null && _rotationGizmo.Dragging)
-        {
-            if (@event is InputEventKey { Pressed: true, Keycode: Key.Escape })
-            {
-                EndGizmo(true);
-                GetViewport().SetInputAsHandled();
-                return;
-            }
-            if (@event is InputEventMouseMotion rotate)
-            {
-                try
-                {
-                    if (_rotationGizmo.Drag(_camera, rotate.Position, rotate.ShiftPressed))
-                    { GetViewport().SetInputAsHandled(); return; }
-                }
-                // The drag ends and the placement is unchanged either way; a declared refusal shows its message, and
-                // any other ArgumentException subtype (an out-of-range pose) is reported as a fault.
-                catch (ArgumentException error)
-                {
-                    EndGizmo(true);
-                    var failure = WorkshopUiFailure.Report(error, Diagnostics);
-                    Refuse(WorkshopUiFailure.IsRejection(error) ? "Placement unchanged: " + failure : failure);
-                    GetViewport().SetInputAsHandled(); return;
-                }
-            }
-            if (@event is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: false })
-            {
-                EndGizmo(false);
-                GetViewport().SetInputAsHandled();
-            }
-        }
+        // A press while the player holds a part, its lift button or one of its handles means that the browser lost the release.
+        if (@event is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true } && (_dragging || _lifting || _rotationGizmo is { Dragging: true }))
+            CancelPosePreview();
+        if (_rotationGizmo is { Dragging: true } && HoldsHandle(@event)) return;
         if (@event is InputEventMouseMotion motion && _lifting && CanEdit)
         {
             var target = _preview ?? _selected;
