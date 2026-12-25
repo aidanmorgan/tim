@@ -51,7 +51,7 @@ public sealed class LinearPusherArtTests(NativeSceneFixture godot)
             }
             var slate = new Color(.333f, .396f, .451f);
             var cyan = new Color(.4f, .72f, .79f);
-            var gold = new Color(.969f, .796f, .322f);
+            var ochre = new Color("#e8b764");
             Observe(slate);
             await harness.Run(); await harness.Advance(1); Observe(slate);
             async Task Enable(ulong owner, ElectricalEnable value) =>
@@ -61,7 +61,7 @@ public sealed class LinearPusherArtTests(NativeSceneFixture godot)
             await harness.Advance(45); Observe(cyan);
             Assert.True(head.Position.X > 1f);
             await Enable(4, ElectricalEnable.Enabled);
-            await harness.Advance(1); Observe(gold);
+            await harness.Advance(1); Observe(ochre);
             await Enable(3, ElectricalEnable.Disabled);
             await harness.Advance(1); Observe(cyan);
             await Enable(2, ElectricalEnable.Disabled);

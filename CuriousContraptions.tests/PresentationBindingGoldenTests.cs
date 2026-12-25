@@ -44,9 +44,9 @@ public sealed class PresentationBindingGoldenTests(NativeSceneFixture godot)
                 new("Visual/Visual_Indicator", PresentationProperty.AlbedoBlue, 115f/255, 82f/255)],
             _ when id == new PartId("basket") => [
                 new("Visual/Visual_Halo", PresentationProperty.UniformScale, 1.02f, 1.02f),
-                new("Visual/Visual_Halo", PresentationProperty.AlbedoRed, 189f/255, 1),
-                new("Visual/Visual_Halo", PresentationProperty.AlbedoGreen, 244f/255, 1),
-                new("Visual/Visual_Halo", PresentationProperty.AlbedoBlue, 189f/255, 1)],
+                new("Visual/Visual_Halo", PresentationProperty.AlbedoRed, 85f/255, 1),
+                new("Visual/Visual_Halo", PresentationProperty.AlbedoGreen, 101f/255, 1),
+                new("Visual/Visual_Halo", PresentationProperty.AlbedoBlue, 115f/255, 1)],
             _ => throw new ArgumentOutOfRangeException(nameof(id))
         };
         var registry = new PartRegistry(RuntimeTestServices.Core.Presentation, RuntimeTestServices.Bundle); registry.Load();

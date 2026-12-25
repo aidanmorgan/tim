@@ -135,7 +135,7 @@ The JS runtime layer (simulation and animation workers, client, rings) is covere
 - Each test states the behaviour of the *system*, not of one unit. If a scenario fails, the assertion message names the observable that diverged.
 - They run in the required local native suite; GitHub builds and deploys without repeating tests (owner, 26 October 2026). Keep them fast: bounded tick counts, the smallest construction that shows the interaction, and fixed seeds for sweeps.
 - New elements add their integration scenarios in the same slice. A slice that adds or changes an interaction adds or updates the scenario that proves it.
-- Browser E2E tests are a separate, later layer (see AGENTS.md). They are not a substitute for, or a prerequisite of, integration proof.
+- Browser proof has two layers, and neither replaces a native test. The [live playtest](delivery-workflow.md#playtest-lane) plays each published commit on GitHub Pages with only a human player's controls, and a slice is complete only when it passes. The exhaustive browser E2E suites follow after the catalogue.
 
 ## Stress and randomised tests (coordinator, 24 October 2026)
 

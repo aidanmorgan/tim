@@ -68,7 +68,7 @@ No stores of its own: the work is paid from the supplying source each tick, with
 
 ### Metadata and bindings
 
-Category `Power` (as the pusher); display name "Pool cue"; description "A supplied stick that strikes whatever its tip meets. A separate command draws it back."; colour (0.76, 0.56, 0.32); pick radius 1.0; palette order 311 (coordinator decision 36, [palette allocation](readiness/palette-allocation.md)). Presentation: body binding `Visual/Stick` → `PackageBodyIndex(1)`; `Visual/Indicator` recoloured from `PresentationDriver.CommittedPrismaticPhase` with the pusher's binding form (`LinearPusherElementDeclaration.cs:69`–`:73`): held slate `#556573`, moving gold `#f7cb52`, blocked amber `#e8b764`.
+Category `Power` (as the pusher); display name "Pool cue"; description "A supplied stick that strikes whatever its tip meets. A separate command draws it back."; colour (0.76, 0.56, 0.32); pick radius 1.0; palette order 311 (coordinator decision 36, [palette allocation](readiness/palette-allocation.md)). Presentation: body binding `Visual/Stick` → `PackageBodyIndex(1)`; `Visual/Indicator` recoloured from `PresentationDriver.CommittedPrismaticPhase` with the pusher's binding form (`LinearPusherElementDeclaration.cs:69`–`:73`): held slate `#556573`, moving cyan `#66b8c9`, blocked ochre `#e8b764`.
 
 ### Art and solidity
 

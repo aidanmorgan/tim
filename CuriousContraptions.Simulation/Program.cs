@@ -306,8 +306,6 @@ public static partial class Program
     private static void PublishRead(WorkshopPhysicalPublication publication)
     {
         Reads.Publish(publication.Response.Publication);
-        // Preserve transfers before the browser coalesces ordinary reads.
-        Diagnostics.RetainTransfer(publication.Response);
         _ = Device.DrainEvents();
         Publish(publication.Read, publication.Identity, publication.Pose, Trace.CanFlush(Simulation.Phase), publication.Committed);
     }

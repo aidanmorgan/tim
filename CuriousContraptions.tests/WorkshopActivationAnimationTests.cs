@@ -731,8 +731,6 @@ public sealed class WorkshopActivationAnimationTests
             Assert.Equal(RuntimeTestServices.Core.UiCurves.Goal.AnimationTarget, goal.Target);
             return goal;
         }
-        private readonly WorkshopDiagnostics _workerDiagnostics;
-        public Action<byte[]> DiagnosticDelivery { get; set; }
         private readonly WorkshopObservationTests.StartupFailure _startupFailure;
         private readonly Action? _beforeReady;
         private readonly Action<NativeClient>? _configureTransport;
@@ -745,11 +743,7 @@ public sealed class WorkshopActivationAnimationTests
             _initialOperation = initialOperation;
             var journal = diagnostics ?? new WorkshopDiagnostics();
             Client = BrowserWorkshopClient.Create(RuntimeTestServices.Core, RuntimeTestServices.Bundle, observation ?? new WorkshopObservation(RuntimeTestServices.Core, Session, journal), this, journal).GetAwaiter().GetResult();
-            DiagnosticDelivery = DeliverObservation;
-            _workerDiagnostics = new(record => PublishWorkerDiagnostic(record));
         }
-        private void PublishWorkerDiagnostic(WorkshopDiagnostic record) =>
-            _workerDiagnostics.Publish(record, Session, WorkshopRuntimeRole.Simulation, DiagnosticDelivery);
         public void Dispose()
         {
             Client.DisposeAsync().AsTask().GetAwaiter().GetResult();
@@ -782,11 +776,7 @@ public sealed class WorkshopActivationAnimationTests
 
         public async Task Advance(int ticks)
         {
-            for (var tick = 0; tick < ticks; tick++)
-            {
-                await _world.Advance(1);
-                _workerDiagnostics.RetainTransfer(_world.Latest);
-            }
+            for (var tick = 0; tick < ticks; tick++) await _world.Advance(1);
             ObserveWorkerTime();
             DeliverRead(_world.Latest);
         }

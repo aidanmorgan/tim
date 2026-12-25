@@ -35,7 +35,7 @@ The current declaration is `elements/LinearPusher/LinearPusherElementDeclaration
 | Electrical nodes | None: the former `motor` and `distribution` rows and their unread ratings were deleted; the supply graph is the whole electrical declaration (D6; resolved by ENGINE-SUPPLY-DEMAND) | deleted |
 | Supply graph | `PowerIn` → `power` (a `Junction`: powered exactly while its PowerIn is) → the motor consumer and the two endpoint contacts (lower → `RetractedOut`, upper → `ExtendedOut`); `ExtendIn` → `positive`, `RetractIn` → `negative` | `:52`–`:65` |
 | Stores, events | none | `:26` |
-| Presentation | head follows package body 1; span `Visual/Rod` from the barrel face (0.6, 0, 0) to the head; `Visual/Indicator` albedo by `CommittedPrismaticPhase` (held, moving, blocked colours); pick radius 1.3 m | `:66`–`:76` |
+| Presentation | head follows package body 1; span `Visual/Rod` from the barrel face (0.6, 0, 0) to the head; `Visual/Indicator` albedo by `CommittedPrismaticPhase` (held slate, moving cyan, blocked ochre `#e8b764`); pick radius 1.3 m | `:66`–`:76` |
 | Palette | category Power, order 40, colour (0.4, 0.72, 0.79) | `:11`–`:13` |
 
 ### Art and solidity (scene with part B's candidate, independently reviewed)

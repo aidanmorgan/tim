@@ -414,7 +414,6 @@ public sealed class WorkshopHintTests(NativeSceneFixture godot) : IAsyncDisposab
         }
         public bool TryRead(out WorkshopResponse response) { response = NextRead ?? default; var available = NextRead is not null; NextRead = null; return available; }
         public bool TryPresent(ulong frame, out WorkshopPresentationSample sample) { sample = default; return false; }
-        public void RecordPresentation(WorkshopPresentationSample sample, bool selected, PresentationScene scene) { }
         public Task<WorkshopDelivery> Execute(WorkshopCommandKind kind, WorkshopConstruction? construction = null,
             WorkshopCommandIdentity? target = null, WorkshopCadenceSettings? settings = null, WorkshopRunControl? runControl = null, RopeSpanId? cut = null, Action<ICompiledScene>? beforeConstruct = null)
         {

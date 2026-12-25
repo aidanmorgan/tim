@@ -143,29 +143,6 @@ public sealed class WorkshopWireTests
     }
 
     [Fact]
-    public void PresentationDiagnosticBindsCadencePulseAndFullWidthTimeWithoutARecordCap()
-    {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
-        var client = transport.Client;
-        var sample = new WorkshopPresentationSample(default, null, new(default), PresentationQuality.AwaitingHistory,
-            new(new(100), 1, 1, new(2), null, null, null));
-        var scene = new PresentationScene(3, 70_000, 300, new(18_014_398_509_481_985, 1024), 0, 0, 0, 0, 0, 0, 1);
-        for (var index = 0; index < 70; index++) client.RecordPresentation(sample, false, scene with { Frame = (ulong)index });
-        var records = client.Observation.Diagnostics(client.Observation.Session, default).Value!
-            .Select(receipt => receipt.Record).OfType<WorkshopPresentationDiagnostic>().ToArray();
-        Assert.Equal(70, records.Length);
-        Assert.Equal(0UL, records[0].Scene.Frame);
-        Assert.Equal(69UL, records[^1].Scene.Frame);
-        Assert.Equal(18_014_398_509_481_985UL, records[^1].Scene.SimulationTime.Ordinal);
-        Assert.Equal(1024f, records[^1].Scene.SimulationTime.Phase);
-        Assert.Equal(70_000u, records[^1].Scene.PositionWrites);
-        Assert.Equal(300u, records[^1].Scene.PartCount);
-        Assert.Equal(transport.Schedule.Revision, records[^1].Cadence);
-        Assert.False(records[^1].Selected);
-        Assert.Equal(PresentationQuality.AwaitingHistory, records[^1].Sample.Quality);
-    }
-
-    [Fact]
     public void MasterClockProjectionKeepsBothBoundsAndDoesNotAuthorizeAnEarlyPulse()
     {
         var peer = new WorkshopClockPeer(Session, new(1), new(25_000_000), new(1), new(100_000), WorkshopRuntimeRole.Browser);

@@ -70,7 +70,7 @@ public sealed class WorkshopObservationTests
         var source = port.Authored(capture.Session, capture.Scene!.Value);
         Assert.Equal(WorkshopObservationRefusal.None, source.Refusal);
         Assert.Equal(original, source.Value.Construction);
-        using var projected = WorkshopObservationProjection.Diagnostic<ExternalObject>(RuntimeTestServices.Core.Presentation, capture, source.Value);
+        using var projected = WorkshopObservationProjection.Diagnostic<ExternalObject>(capture, source.Value);
         var authored = Assert.IsType<ExternalObject>(projected.Fields["construction"]);
         Assert.Equal("first_principles", Assert.IsType<ExternalObject>(authored.Fields["puzzle"]).Fields["id"]);
         Assert.Equal((int)original.Settings.Simulation, authored.Fields["simulation"]);
@@ -3521,7 +3521,6 @@ public sealed class WorkshopObservationTests
         Assert.Equal(endpoint.Read.Capture, sample.FeedbackCapture);
         Assert.Equal(endpoint.Read.Tick.Value * transport.Schedule.Settings.PhysicalStepsPerCommit, sample.SimulationTime.Time.Ordinal);
         Assert.Equal(PresentationQuality.Terminal, sample.Quality);
-        client.RecordPresentation(sample, true, default);
         Assert.Equal(endpoint.Read.Epoch, client.Epoch);
         Assert.False(transport.Frame(out _), "The stopped endpoint presents once.");
         return sample;
@@ -4257,7 +4256,7 @@ public sealed class WorkshopObservationTests
     }
 
     [Fact]
-    public void WorkerDiagnosticsAreDecodedBeforePublicationAndGrowWithoutLosingFaultDetail()
+    public void WorkerDiagnosticsAreDecodedBeforePublicationWithoutLosingFaultDetail()
     {
         using var transport = new WorkshopActivationAnimationTests.NativeClient();
         var client = transport.Client; var port = client.Observation;
@@ -4447,40 +4446,6 @@ public sealed class WorkshopObservationTests
     }
 
     [Fact]
-    public async Task TransferDiagnosticsKeepEveryPaidTickAfterLaterCommittedReads()
-    {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
-        var construction = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(),
-            new(WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("bowling"), new(5), 0, 6, 0, 0, 0, 0, 1),
-                PlacedParts.Bumper(new(6), 0, 3, 0, 8f), PlacedParts.Battery(new(3), 3, 1, 0)),
-            Connections: new(new WorkshopConnection(new(3), new PortId("Supply"), new(6), new PortId("PowerIn"), WorkshopConnectionDomain.Electrical)));
-        await transport.Construct(construction);
-        var client = transport.Client; var port = client.Observation;
-        Assert.False(port.Query(port.Session, WorkshopObservationQuery.Committed).Value.Read.CarriesBalanceTransfer());
-        await client.Execute(WorkshopCommandKind.Run);
-        var expected = new List<(SimulationTick Tick, float Remaining, float Debit, float Supplied)>();
-        for (var tick = 0; tick < 360; tick++)
-        {
-            await transport.Advance(1);
-            var response = port.Query(port.Session, WorkshopObservationQuery.Committed).Value;
-            if (!response.Read.CarriesBalanceTransfer()) continue;
-            var source = response.Read.Electrical[0];
-            expected.Add((response.Read.Tick, source.Remaining.Value, source.Debit.Value, response.Read.EnergyStores[0].Supplied.Value));
-        }
-        Assert.NotEmpty(expected);
-        await transport.Advance(2);
-        var actual = port.Diagnostics(port.Session, default).Value!.Select(receipt => receipt.Record)
-            .OfType<WorkshopTransferDiagnostic>().ToArray();
-        Assert.Equal(expected.Count, actual.Length);
-        for (var i = 0; i < actual.Length; i++)
-        {
-            var read = actual[i].Response.Read;
-            Assert.Equal(expected[i], (read.Tick, read.Electrical[0].Remaining.Value, read.Electrical[0].Debit.Value, read.EnergyStores[0].Supplied.Value));
-        }
-        Assert.True(port.Query(port.Session, WorkshopObservationQuery.Committed).Value.Read.Tick.Value > actual[^1].Response.Read.Tick.Value);
-    }
-
-    [Fact]
     public void EarlyDiscoveryHasNoTransportCursorUntilClientCreationCompletes()
     {
         var journal = new WorkshopDiagnostics();
@@ -4507,35 +4472,6 @@ public sealed class WorkshopObservationTests
         Assert.Contains(error.Message, port.Terminal!.Value.Detail, StringComparison.Ordinal);
         Assert.Equal(WorkshopObservationRefusal.Retired, port.Query(port.Session, WorkshopObservationQuery.Committed).Refusal);
         Assert.Contains(diagnostics.Snapshot(), record => record is WorkshopFaultDiagnostic { Site: FaultSite.Startup });
-    }
-
-    [Fact]
-    public async Task ARecoveredTransferPublicationReportsTheLostRecordAndKeepsTheSimulationRunning()
-    {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
-        var construction = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(),
-            new(WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("bowling"), new(5), 0, 6, 0, 0, 0, 0, 1),
-                PlacedParts.Bumper(new(6), 0, 3, 0, 8f), PlacedParts.Battery(new(3), 3, 1, 0)),
-            Connections: new(new WorkshopConnection(new(3), new PortId("Supply"), new(6), new PortId("PowerIn"), WorkshopConnectionDomain.Electrical)));
-        await transport.Construct(construction);
-        var port = transport.Client.Observation;
-        var first = true;
-        transport.DiagnosticDelivery = bytes =>
-        {
-            if (first) { first = false; throw new System.IO.IOException("transfer output interrupted"); }
-            transport.DeliverObservation(bytes);
-        };
-        await transport.Client.Execute(WorkshopCommandKind.Run);
-        await transport.Advance(360);
-        Assert.Contains("BalanceTransfer", port.Terminal!.Value.Detail, StringComparison.Ordinal);
-        Assert.Contains("transfer output interrupted", port.Terminal.Value.Detail, StringComparison.Ordinal);
-        var terminal = port.Terminal;
-        await transport.Advance(2);
-        Assert.Equal(terminal, port.Terminal);
-        var paused = await transport.Client.Execute(WorkshopCommandKind.Pause);
-        Assert.Equal(WorkshopCommandOutcome.Applied, paused.Response.Result.Outcome);
-        Assert.Equal(WorkshopSimulationPhase.Paused, paused.Response.Phase);
-        Assert.True(paused.Response.Read.Tick.Value > 0);
     }
 
     [Fact]
@@ -4779,14 +4715,14 @@ public sealed class WorkshopObservationTests
         var record = new WorkshopCaptureDiagnostic(WorkshopCaptureKind.Pose, WorkshopCaptureStage.Chunk, new(101, 206), ulong.MaxValue, read.Epoch,
             new(SimulationCadence.Hz120, PhysicalStepProfile.Canonical480Hz, new(1)), TraceEnd.Reset, TraceTimingStatus.Incomplete,
             1, 1, 0, 1, 0, null, [sample], []);
-        using var diagnostic = WorkshopObservationProjection.Diagnostic<ExternalObject>(RuntimeTestServices.Core.Presentation, record);
+        using var diagnostic = WorkshopObservationProjection.Diagnostic<ExternalObject>(record);
         Assert.Equal("18446744073709551615", diagnostic.Fields["identity"]);
         var projectedSample = Assert.Single(Assert.IsType<ExternalObject>(diagnostic.Fields["samples"]).Items);
         Assert.Equal(["bodies", "captures", "epoch", "tick"], projectedSample.Fields.Keys.Order().ToArray());
         Assert.Equal("9007199254740995", projectedSample.Fields["tick"]);
         var clock = new ClockLateRenewalDiagnostic(WorkshopRuntimeRole.Simulation, ulong.MaxValue, 7, 2, new(12),
             new(-9007199254740999, -9007199254740993), new(9007199254740993, 9007199254740999), null, ulong.MaxValue);
-        using var clockDto = WorkshopObservationProjection.Diagnostic<ExternalObject>(RuntimeTestServices.Core.Presentation, clock);
+        using var clockDto = WorkshopObservationProjection.Diagnostic<ExternalObject>(clock);
         Assert.Equal("-9007199254740999", Assert.IsType<ExternalObject>(clockDto.Fields["retained"]).Fields["lower"]);
         Assert.Equal("9007199254740999", Assert.IsType<ExternalObject>(clockDto.Fields["fresh"]).Fields["upper"]);
         Assert.Equal("18446744073709551615", clockDto.Fields["count"]);

@@ -151,6 +151,7 @@ public sealed partial class WireEnumMirrorTests
         "CuriousContraptions.Gpu.PartAllowanceKind",
         "CuriousContraptions.Gpu.PassageSensorPhase",
         "CuriousContraptions.Gpu.PresentationBoundary",
+        "CuriousContraptions.Gpu.PresentationQuality",
         "CuriousContraptions.Gpu.PuzzleAvailability",
         "CuriousContraptions.Gpu.ReadReceiptRejection",
         "CuriousContraptions.Gpu.SimulationMemoryPhase",
@@ -198,6 +199,7 @@ public sealed partial class WireEnumMirrorTests
         "CuriousContraptions.Simulation.Rows.WakeCause",
         "CuriousContraptions.Simulation.SpatialTree",
         "CuriousContraptions.Simulation.WorkshopConstraintSolver.RollingSupport",
+        "CuriousContraptions.SwipeList.Finger",
         "CuriousContraptions.WorkshopUiControl",
         "CuriousContraptions.WorkshopVisualBinding.MaterialUse",
     ];

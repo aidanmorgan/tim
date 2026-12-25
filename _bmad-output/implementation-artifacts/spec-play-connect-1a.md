@@ -83,7 +83,7 @@ Today the whole row hides for a locked part (`WorkshopGuidance.cs:358`), and les
 | Ball detector, Domino | `ActivationOut`: Signal out |
 | Delay | `ActivationIn`: Start; `ActivationOut`: Signal out |
 | Repeating clock | `PowerIn`: Power in; `ActivationOut`: Signal out |
-| Impact switch, Pressure plate | `PowerIn`: Power in; `ActivationOut`: Signal out; `Supply`: Power out |
+| Impact switch, Pressure plate, Weight tray | `PowerIn`: Power in; `ActivationOut`: Signal out; `Supply`: Power out |
 | Counter | `ActivationIn`: Count; `ActivationOut`: Signal out; `PowerIn`: Power in; `Supply`: Power out |
 | Hold timer | `ActivationIn`: Start; `PowerIn`: Power in; `Supply`: Power out |
 | Set/Reset latch | `SetIn`: Set; `ResetIn`: Reset; `PowerIn`: Power in; `ActivationOut`: Signal out; `Supply`: Power out |
@@ -123,7 +123,9 @@ Not published yet; whichever lands second carries the names:
 | Linear pusher | `stroke`: Stroke; `speed`: Speed; `acceleration`: Acceleration; `force`: Force |
 | Electric motor | `speed`: Speed; `torque`: Torque |
 | Clear pipe, Ramp, Wall | `length`: Length; `width`: Width; `height`: Height; `thickness`: Thickness |
-| Pressure plate | `minimum_mass`: Lightest load |
+| Pressure plate, Weight tray | `minimum_mass`: Lightest load |
+| Capture cradle, Size grate | `outlet_width`, `opening`: Opening |
+| Pool pocket | `capture_speed_limit`: Fastest catch; `capture_dwell`: Time to catch; `capture_participation`: Catching |
 | Springboard | `stiffness`: Stiffness; `damping`: Damping; `initial_compression`: Pressed at start |
 | Impact switch | `trigger_threshold`: Speed to trigger |
 | Trampoline | `tension`: Tension; `damping_ratio`: Damping |

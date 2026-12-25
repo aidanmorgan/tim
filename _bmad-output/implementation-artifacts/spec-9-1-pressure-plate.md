@@ -68,3 +68,7 @@
    - Reset restores authoring state; Save/Load roundtrip preserves `minimum_mass` and connections.
 3. **Anvil Verification:**
    - `anvil check` reports 0 errors and 0 warnings.
+
+---
+
+**Note, 24 December 2026.** The Loaded studs are now green `#4aab94`, not the Gold `#f7cb52` of section 2.1. Seen in Chrome in the angled view, a load that was too light (Pool ball, 0.4 kg) and one that was met (Bowling ball) both showed yellow studs. The rule for all parts is in `docs/design/visual-and-ux-design.md`, "Condition cues".

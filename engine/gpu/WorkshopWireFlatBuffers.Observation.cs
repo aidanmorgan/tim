@@ -37,8 +37,6 @@ public static partial class WorkshopWireFlatBuffers
             {
                 var value = DecodeDiagnostic(root.Records(i) ?? throw new ArgumentException("Missing diagnostic."));
                 ValidateDiagnostic(value);
-                if (value is WorkshopTransferDiagnostic transfer && transfer.Response.Session != session)
-                    throw new ArgumentException("Foreign transfer session.");
                 if (value is ClockRecalibrationDiagnostic clock && clock.Peer.Session != session)
                     throw new ArgumentException("Foreign clock session.");
                 if (value is WorkshopCaptureDiagnostic capture && capture.Session != session)
@@ -111,9 +109,6 @@ public static partial class WorkshopWireFlatBuffers
             case WorkshopTickFailureDiagnostic d:
                 kind = W.ObservationPayload.TickFailure; offset = W.TickFailureObservation.CreateTickFailureObservation(b,
                     (uint)d.Result.Outcome, (uint)d.Result.Reason, (uint)d.Fault).Value; break;
-            case WorkshopTransferDiagnostic d:
-                kind = W.ObservationPayload.Transfer; offset = W.TransferObservation.CreateTransferObservation(b,
-                    W.TransferObservation.CreateResponseVector(b, EncodeResponse(d.Response))).Value; break;
             case WorkshopCaptureDiagnostic d:
                 kind = W.ObservationPayload.Capture;
                 offset = EncodeCaptureDiagnostic(b, d); break;
@@ -151,8 +146,6 @@ public static partial class WorkshopWireFlatBuffers
             case W.ObservationPayload.TickFailure:
                 var failed = value.TickFailure!.Value; return new WorkshopTickFailureDiagnostic(
                     new(ObservationEnum<WorkshopCommandOutcome>(failed.Outcome), ObservationEnum<WorkshopRejection>(failed.Reason)), ObservationEnum<WorkshopRejection>(failed.Fault));
-            case W.ObservationPayload.Transfer:
-                return new WorkshopTransferDiagnostic(DecodeResponse(value.Transfer!.Value.GetResponseArray()));
             case W.ObservationPayload.Capture:
                 return DecodeCaptureDiagnostic(value.Capture!.Value);
             default: throw new ArgumentException("Undefined diagnostic payload.");
@@ -185,7 +178,6 @@ public static partial class WorkshopWireFlatBuffers
             // A debt stop carries only its committed tick, which every value admits.
             case WorkshopDebtDiagnostic: break;
             case WorkshopTickFailureDiagnostic d: ValidateDiagnostic(d); break;
-            case WorkshopTransferDiagnostic d: ValidateDiagnostic(d); break;
             case WorkshopCaptureDiagnostic d: ValidateDiagnostic(d); break;
             default: throw new ArgumentException("Unknown diagnostic type.");
         }
@@ -209,7 +201,6 @@ public static partial class WorkshopWireFlatBuffers
             case W.ObservationPayload.Deferral: W.DiagnosticObservation.AddDeferral(b, new Offset<W.DeferralObservation>(offset)); break;
             case W.ObservationPayload.Debt: W.DiagnosticObservation.AddDebt(b, new Offset<W.DebtObservation>(offset)); break;
             case W.ObservationPayload.TickFailure: W.DiagnosticObservation.AddTickFailure(b, new Offset<W.TickFailureObservation>(offset)); break;
-            case W.ObservationPayload.Transfer: W.DiagnosticObservation.AddTransfer(b, new Offset<W.TransferObservation>(offset)); break;
             case W.ObservationPayload.Capture: W.DiagnosticObservation.AddCapture(b, new Offset<W.CaptureObservation>(offset)); break;
             default: throw new ArgumentException("Unsupported diagnostic kind.");
         }
@@ -281,7 +272,6 @@ public static partial class WorkshopWireFlatBuffers
             value.Deferral.HasValue != (value.Kind == W.ObservationPayload.Deferral) ||
             value.Debt.HasValue != (value.Kind == W.ObservationPayload.Debt) ||
             value.TickFailure.HasValue != (value.Kind == W.ObservationPayload.TickFailure) ||
-            value.Transfer.HasValue != (value.Kind == W.ObservationPayload.Transfer) ||
             value.Capture.HasValue != (value.Kind == W.ObservationPayload.Capture))
             throw new ArgumentException("Diagnostic kind requires exactly its matching concrete payload.");
     }
@@ -343,12 +333,6 @@ public static partial class WorkshopWireFlatBuffers
             throw new ArgumentException("Contradictory complete capture metadata.");
         ValidateDurations(d.Milliseconds);
         foreach (var sample in d.Samples) if (sample.Epoch != d.Epoch) throw new ArgumentException("Foreign trace epoch.");
-    }
-
-    private static void ValidateDiagnostic(WorkshopTransferDiagnostic d)
-    {
-        if (d.Response.Kind != WorkshopResponseKind.Read || !d.Response.Read.CarriesBalanceTransfer())
-            throw new ArgumentException("Transfer diagnostics require a physical publication with a transfer.");
     }
 
     private static void ValidateDiagnostic(WorkshopTickFailureDiagnostic d)

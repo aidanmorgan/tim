@@ -176,17 +176,6 @@ public sealed class WorkshopReadTests
         Assert.InRange(sampledHeight - height, -.005f, .005f);
         Assert.False(motion.TrySample(body, new(motion.LastOrdinal), out _));
     }
-    [Fact]
-    public void OnlyACommitThatMovesEnergyCarriesABalanceTransfer()
-    {
-        var baseline = new WorkshopRead(new(1), new(1), new(1), default, new(1),
-            ContactWorks: new([new(new(2), new(3), 0, new(6))]),
-            Electrical: new([new(new(4), new(5), new(100f, 0f), default, ElectricalEnable.Enabled, 0, new(100f), ElectricalSourcePayment.Store)]));
-        Assert.False(baseline.CarriesBalanceTransfer());
-        Assert.True((baseline with { Electrical = new([new(new(4), new(5), new(99f, 0f), new(1f), ElectricalEnable.Enabled, 1, new(100f), ElectricalSourcePayment.Store)]) }).CarriesBalanceTransfer());
-        Assert.False((baseline with { ContactWorks = new([new(new(2), new(3), 1, new(6))]) }).CarriesBalanceTransfer()); // a passive hit
-        Assert.False((baseline with { Electrical = new([new(new(4), new(5), new(100f, 0f), default, ElectricalEnable.Disabled, 0, new(100f), ElectricalSourcePayment.Store)]) }).CarriesBalanceTransfer());
-    }
 
     [Theory]
     [InlineData(false, false)]

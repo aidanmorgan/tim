@@ -36,7 +36,6 @@ internal interface IWorkshopClient : IAsyncDisposable
     /// once in each frame, also while an edit waits for its answer, and before any other node draws. The other presentation reads answer
     /// for the last admitted frame, never observe the clock, and may run between frames.</summary>
     bool TryPresent(ulong frame, out WorkshopPresentationSample sample);
-    void RecordPresentation(WorkshopPresentationSample sample, bool selected, PresentationScene scene);
 }
 
 /// <summary>Native artwork preparation is local to an actual prepared Construct.</summary>

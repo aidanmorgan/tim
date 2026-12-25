@@ -437,6 +437,56 @@ public class CurrentCatalogueTests
         Assert.NotEqual(named.Source.Hash, revisedLedger.Source.Hash);
     }
 
+    public enum OwnAnchorDefect { ForeignElement, LedgerWithoutOwnLink, LedgerWithForeignLink, TaskNotCoAnchored, SharedScopeIndexLead }
+
+    /// <summary>An identity whose ledger todo is a scope index shared by several identities binds through its own requirement anchor,
+    /// immediately followed by its sequence task. The shared todo stays in the ledger as its source. Each refusal changes one part of the
+    /// admitted sources: another identity's anchor as the lead, a ledger that does not link the own anchor or links another's beside it, a
+    /// task under the next identity's anchor, and the shared todo itself as the lead.</summary>
+    [Theory]
+    [InlineData(OwnAnchorDefect.ForeignElement, "Malformed named package source binding.")]
+    [InlineData(OwnAnchorDefect.LedgerWithoutOwnLink, "Named ledger identity or acceptance differs.")]
+    [InlineData(OwnAnchorDefect.LedgerWithForeignLink, "Named ledger identity or acceptance differs.")]
+    [InlineData(OwnAnchorDefect.TaskNotCoAnchored, "Named acceptance lead and task are not co-anchored.")]
+    [InlineData(OwnAnchorDefect.SharedScopeIndexLead, "Named acceptance lead and task are not co-anchored.")]
+    public void AnIdentityUnderASharedScopeIndexBindsThroughItsOwnAnchor(OwnAnchorDefect defect, string message)
+    {
+        const string requirements = """
+            <a id="todo-198"></a> [ ] Several balls share this scope index.
+            <a id="element-239"></a>
+
+            <a id="sequence-task-530"></a>
+
+            - [ ] Baseball distinct role.
+            <a id="element-240"></a>
+
+            <a id="sequence-task-531"></a>
+
+            - [ ] Another identity's role.
+            """;
+        const string ownLink = "[Full specification](../requirements.md#element-239).";
+        var ownText = NamedText.Replace("todo-198", "element-239");
+        var ownLedger = NamedLedger.Replace(NamedOwner, ownLink + "\n" + NamedOwner);
+        var admitted = Assert.Single(Named(ownText, requirements, ownLedger));
+        Assert.Equal(new WorkOrderId("EL-239"), admitted.Identity);
+        Assert.Equal(new SourceKey(RequirementOrigin.Task, new("sequence-task-530")), admitted.Source.Key);
+
+        var text = defect switch
+        {
+            OwnAnchorDefect.ForeignElement => NamedText.Replace("todo-198", "element-240"),
+            OwnAnchorDefect.TaskNotCoAnchored => ownText.Replace("sequence-task-530", "sequence-task-531"),
+            OwnAnchorDefect.SharedScopeIndexLead => NamedText,
+            _ => ownText
+        };
+        var ledger = defect switch
+        {
+            OwnAnchorDefect.LedgerWithoutOwnLink => NamedLedger,
+            OwnAnchorDefect.LedgerWithForeignLink => ownLedger.Replace(ownLink, ownLink + " [Other](../requirements.md#element-240)."),
+            _ => ownLedger
+        };
+        Assert.Equal(message, Assert.Throws<InvalidDataException>(() => Named(text, requirements, ledger)).Message);
+    }
+
     private static string WithoutDecisionLine(string text)
     {
         Assert.Contains(NamedDecisionLine, text);

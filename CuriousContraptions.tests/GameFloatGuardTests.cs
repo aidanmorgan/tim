@@ -37,7 +37,7 @@ public sealed class GameFloatGuardTests
         "CuriousContraptions.Gpu.WorkshopWireFlatBuffers.DecodeDurations",
         "CuriousContraptions.Gpu.WorkshopWireFlatBuffers.ValidateDurations",
         "CuriousContraptions.Workshop.PrecisionInput", "CuriousContraptions.Workshop.FrameDelta", "CuriousContraptions.Workshop.ChangePrecision", "CuriousContraptions.Workshop._Process", "CuriousContraptions.Workshop._PhysicsProcess",
-        "CuriousContraptions.MachineWorld._Process"
+        "CuriousContraptions.MachineWorld._Process", "CuriousContraptions.SwipeList._Process"
     };
     // Exact external observation locals inside mixed methods; their neighboring game expressions are still inspected.
     private static readonly HashSet<string> ObservationLocals = new(StringComparer.Ordinal)

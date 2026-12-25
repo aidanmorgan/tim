@@ -15,8 +15,10 @@ public sealed class WorkshopDeclaredPresentation : IWorkshopDeclaredPresentation
 {
     private sealed class Track
     {
-        /// <summary>A Replace event clip's cue times not yet reached by the presentation clock, oldest first.</summary>
+        /// <summary>An event clip's cue times not yet reached by the presentation clock, oldest first.</summary>
         public List<PhysicalTime> Cues = new(8);
+        /// <summary>A HoldFirst cue has taken its one event; a new installation (Run or Reset) starts without it.</summary>
+        public bool Held;
         /// <summary>A timed Once endpoint transition queued until the presentation clock reaches its committed cue time.</summary>
         public List<(PhysicalTime At, AnimationEndpoint Endpoint)> EndpointCues = new(4);
         /// <summary>A follow target queued until the presentation clock reaches its committed cue time.</summary>
@@ -310,7 +312,11 @@ public sealed class WorkshopDeclaredPresentation : IWorkshopDeclaredPresentation
                 if (!Matches(track, record)) continue;
                 if (track.Curve.Impulse.HasValue)
                     _batch.EnqueueImpulse(track.Handle!, new(record.Sequence), new(1), at);
-                else track.Cues.Add(at);
+                else if (!track.Held)
+                {
+                    track.Cues.Add(at);
+                    track.Held = track.Declaration.Overlap == PresentationOverlap.HoldFirst;
+                }
             }
         }
         _lastSequence = last; Lapped = lapped;

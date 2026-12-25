@@ -8,17 +8,18 @@ using CuriousContraptions.Abstractions.Mechanical;
 namespace CuriousContraptions.Elements.PoweredGate;
 
 /// <summary>The scene-owned frame and blade, with declared material, mass and fixed prismatic slider values. The frame's colliders: the
-/// 16-box sleeve ring (each box turned about +X to its angle), solid from the 0.65 m bore to the drawn 0.70 m sleeve, its tangential
-/// width 2 · 0.70 · tan(π/16) so the outer faces meet; the motor housing above it; the two blade rails; and the PowerIn socket and
-/// indicator spheres. The 0.78 m collars are not yet solid: they need a ring kind (engine-hollow-shapes).</summary>
+/// sleeve tube, solid from the 0.65 m bore to the drawn 0.70 m; the two collar tubes at its mouths, solid from the bore to 0.78 m; the
+/// motor housing above it; the two blade rails; and the PowerIn socket and indicator spheres.</summary>
 public sealed class PoweredGateElementDeclaration : ISliderElement, ISupplyElement, ISceneGeometryElement, ISnapSocketElement
 {
     private static readonly PortId PowerIn = new("PowerIn");
+    /// <summary>The lamp is slate without power, cyan with power and ochre when the blade is blocked. Cyan does not say that the gate is
+    /// open: a weak battery supplies the drive and does not lift the blade.</summary>
     public ElementPresentation Presentation => new(1.5f, PresentationAxes.None,
         [
-            new("Visual/Visual_Indicator", PresentationProperty.AlbedoRed, PresentationDriver.CommittedActuatorState, PresentationValueMapping.StateValues, 0f, 1f, PresentationCurve.Linear, 0f, PresentationOverlap.Replace, 0f, Actuator: new(CoordinateKind.Prismatic, 0), StateValues: new(85f / 255f, 247f / 255f, 232f / 255f)),
-            new("Visual/Visual_Indicator", PresentationProperty.AlbedoGreen, PresentationDriver.CommittedActuatorState, PresentationValueMapping.StateValues, 0f, 1f, PresentationCurve.Linear, 0f, PresentationOverlap.Replace, 0f, Actuator: new(CoordinateKind.Prismatic, 0), StateValues: new(101f / 255f, 203f / 255f, 183f / 255f)),
-            new("Visual/Visual_Indicator", PresentationProperty.AlbedoBlue, PresentationDriver.CommittedActuatorState, PresentationValueMapping.StateValues, 0f, 1f, PresentationCurve.Linear, 0f, PresentationOverlap.Replace, 0f, Actuator: new(CoordinateKind.Prismatic, 0), StateValues: new(115f / 255f, 82f / 255f, 100f / 255f))
+            new("Visual/Visual_Indicator", PresentationProperty.AlbedoRed, PresentationDriver.CommittedActuatorState, PresentationValueMapping.StateValues, 0f, 1f, PresentationCurve.Linear, 0f, PresentationOverlap.Replace, 0f, Actuator: new(CoordinateKind.Prismatic, 0), StateValues: new(85f / 255f, 102f / 255f, 232f / 255f)),
+            new("Visual/Visual_Indicator", PresentationProperty.AlbedoGreen, PresentationDriver.CommittedActuatorState, PresentationValueMapping.StateValues, 0f, 1f, PresentationCurve.Linear, 0f, PresentationOverlap.Replace, 0f, Actuator: new(CoordinateKind.Prismatic, 0), StateValues: new(101f / 255f, 184f / 255f, 183f / 255f)),
+            new("Visual/Visual_Indicator", PresentationProperty.AlbedoBlue, PresentationDriver.CommittedActuatorState, PresentationValueMapping.StateValues, 0f, 1f, PresentationCurve.Linear, 0f, PresentationOverlap.Replace, 0f, Actuator: new(CoordinateKind.Prismatic, 0), StateValues: new(115f / 255f, 201f / 255f, 100f / 255f))
         ], [new("Visual/Blade", new PackageBodyIndex(1), Vector3.Zero)], [], []);
 
     public ElementMetadata Metadata => new(

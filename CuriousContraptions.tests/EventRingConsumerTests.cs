@@ -296,8 +296,8 @@ public sealed class EventRingConsumerTests
         _ => throw new ArgumentOutOfRangeException(nameof(name))
     };
 
-    // A capture, a switch press and each detector crossing (every crossing, CAT-002 §2) restart the owner's clip from its rest value at
-    // the record's own time; it holds the declared end value until the next record of its kind from that owner.
+    // A capture, a switch press and each detector crossing (every crossing, CAT-002 §2) start the owner's clip from its rest value at the
+    // record's own time; it then holds the declared end value.
     [Theory]
     [MemberData(nameof(ClipScenarios))]
     public async Task EachRecordRestartsItsOwnersClipAtItsPhysicalTime(string name)
@@ -344,6 +344,44 @@ public sealed class EventRingConsumerTests
         Assert.Equal(name == "detector" ? 2 : 1, cues.Count);
     }
 
+    // A goal's captured colour stays: a second capture during the blend and a third after it change nothing, and after Reset a capture blends
+    // again. The switch is the control, whose cue restarts from rest at every record. Defect: a goal that looks empty again when another
+    // ball arrives, or one that still looks full after Reset.
+    [Theory]
+    [InlineData("basket", SimulationEventKind.Captured, true)]
+    [InlineData("pool_pocket", SimulationEventKind.Captured, true)]
+    [InlineData("switch", SimulationEventKind.TriggerActivated, false)]
+    public async Task ACapturedGoalKeepsItsColourWhateverArrivesLaterUntilReset(string name, SimulationEventKind kind, bool held)
+    {
+        var part = new PartId(name);
+        GpuBodyId owner = new(1);
+        var bench = Bench([WorkshopInput.Generic(RuntimeTestServices.Bundle, part, owner, 0, 2, 0, 0, 0, 0, 1),
+            WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("ball"), new(2), 6, 3, 0, 0, 0, 0, 1)], []);
+        await using var ring = await WorkshopIntegrationHarness.Running(bench);
+        var run = new Animation(ring, bench);
+        var duration = (double)Duration(part);
+        SimulationEventRecord At(ulong sequence, double seconds)
+        {
+            var step = Math.Round((run.Origin + seconds) * WorkshopCadenceSettings.PhysicalFrequency);
+            return new(sequence, run.World.AnchorTick.Value + 1, kind, EventSource(bench, owner, kind), 2, checked((uint)step), 0f, 1f, 0, 0);
+        }
+        void Deliver(params SimulationEventRecord[] records) =>
+            run.Presentation.AcceptEvents(new(run.World.WorldGeneration.Value, 0, records), run.World);
+        SimulationEventRecord first = At(1, .1), during = At(2, .1 + duration / 2), after = At(3, .1 + 3 * duration);
+        Deliver(first, during);
+        Assert.Equal(Cue(part, 0), run.Sample(run.Origin, owner));
+        Assert.Equal(Cue(part, Quarter[held ? 3 : 1]), run.Sample(Animation.At(during) + duration / 4, owner));
+        Assert.Equal(Cue(part, 1), run.Sample(Animation.At(during) + duration, owner));
+        Deliver(after);
+        Assert.Equal(Cue(part, held ? 1 : Quarter[1]), run.Sample(Animation.At(after) + duration / 4, owner));
+        await run.ResetAndRun();
+        Assert.Equal(Cue(part, 0), run.Sample(run.Origin, owner));
+        var again = At(1, .1);
+        Deliver(again);
+        Assert.Equal(Cue(part, Quarter[2]), run.Sample(Animation.At(again) + duration / 2, owner));
+        Assert.Equal(Cue(part, 1), run.Sample(Animation.At(again) + duration, owner));
+    }
+
     // Controls: a miss, a sub-threshold contact, a glancing or a reverse crossing publish nothing, so nothing is cued.
     [Theory]
     [MemberData(nameof(ClipScenarios))]
@@ -355,6 +393,48 @@ public sealed class EventRingConsumerTests
         await run.Advance(ticks);
         Assert.DoesNotContain(run.Delivered, record => record.Source == EventSource(bench, owner, kind) && record.Kind == kind);
         for (var at = run.Origin; at < run.Origin + ticks / 120.0; at += .05) Assert.Equal(Cue(part, 0), run.Sample(at, owner));
+    }
+
+    // EL-099 A9. On one table, a slow shot drops into the Pool pocket and its rim changes from the rest colour to the pocketed one; a fast
+    // shot crosses the hole and the rim keeps its rest colour. Defect: a rim that never changes, or one that answers a ball passing over.
+    [Theory]
+    [InlineData(.5f, true)]
+    [InlineData(7.4f, false)]
+    public async Task APoolPocketsRimChangesWhenABallIsPocketedAndNotWhenOneCrosses(float up, bool pocketed)
+    {
+        GpuBodyId pocket = new(1);
+        var part = new PartId("pool_pocket");
+        var bench = PoolPocketTests.Played(up);
+        await using var ring = await WorkshopIntegrationHarness.Running(bench);
+        var run = new Animation(ring, bench);
+        Assert.Equal(Cue(part, 0), run.Sample(run.Origin, pocket));
+        await run.Advance(8 * PlayRun.Hz);
+        Assert.Equal(pocketed, ring.Position(8).X < .35f); // in the cup, or past the hole
+        Assert.NotEqual(Cue(part, 0), Cue(part, 1));
+        Assert.Equal(Cue(part, pocketed ? 1 : 0), run.Sample(ring.Committed.Tick.Value / 120.0, pocket));
+    }
+
+    // Two small balls drop into one Pool pocket and both are pocketed. From the first capture on, the rim never goes back towards its rest
+    // colour. Defect: a rim that turns slate again when the second ball settles.
+    [Fact]
+    public async Task ASecondBallPocketedLeavesTheRimAsTheFirstOneTurnedIt()
+    {
+        GpuBodyId pocket = new(1);
+        var part = new PartId("pool_pocket");
+        var bench = PlayRun.Scene(PlayRun.Part("pool_pocket", 1, new(0, 3, 0)),
+            PlayRun.Part("tennis", 2, new(-.1f, 2.9f, 0), null, ("radius", .1f)), PlayRun.Part("tennis", 3, new(.1f, 6, 0), null, ("radius", .1f)));
+        await using var ring = await WorkshopIntegrationHarness.Running(bench);
+        var run = new Animation(ring, bench);
+        var red = Cue(part, 0)[0];
+        for (var tick = 0; tick < 6 * PlayRun.Hz; tick++)
+        {
+            await run.Advance(1);
+            var now = run.Sample(ring.Committed.Tick.Value / 120.0, pocket)[0];
+            Assert.True(now >= red, $"the rim went back from {red} to {now} at tick {tick}");
+            red = now;
+        }
+        Assert.Equal(2, run.Delivered.Count(record => record.Kind == SimulationEventKind.Captured));
+        Assert.Equal(Cue(part, 1)[0], red);
     }
 
     // Controls: a record from another owner, a kind the package does not declare, and level records (memory, contact load) cue nothing.
@@ -527,7 +607,7 @@ public sealed class EventRingConsumerTests
     [Fact]
     public async Task ALappedRingCountsItsSkipLosesOnlyThoseCuesAndKeepsTheRestExact()
     {
-        var (bench, owner, part, kind, _) = Scenario("capture");
+        var (bench, owner, part, kind, _) = Scenario("switch");
         await using var ring = await WorkshopIntegrationHarness.Running(bench);
         var run = new Animation(ring, bench);
         var tick = run.Harness.Committed.Tick.Value + 1;
@@ -725,6 +805,8 @@ public sealed class EventRingConsumerTests
             cue with { Event = (SimulationEventKind)99 },                                              // an undefined kind
             cue with { Driver = PresentationDriver.CommittedActivation },                              // a kind on a committed driver
             cue with { Overlap = PresentationOverlap.SaturatingSum },                                  // SmoothStep must Replace
+            cue with { Overlap = (PresentationOverlap)99 },                                            // an undefined overlap
+            cue with { Driver = PresentationDriver.CommittedActivation, Event = SimulationEventKind.None, Overlap = PresentationOverlap.HoldFirst }, // a level has no first event
             cue with { Curve = PresentationCurve.SineSquaredPulse },                                   // a pulse must saturate
             cue with { Curve = PresentationCurve.Linear }, cue with { Duration = 0 },
             // A magnitude gate on a committed driver (an envelope that driver admits, so only the gate rule refuses it); an undefined gate.
@@ -742,7 +824,7 @@ public sealed class EventRingConsumerTests
         // Every shipped event binding names a kind its own package declares, and these packages are the bundle's only cues.
         var cued = TestBundle.Entries.Where(e => e.Presentation.Bindings.Any(binding => binding.Driver == PresentationDriver.Event))
             .Select(e => e.Metadata.Id).Order().ToArray();
-        Assert.Equal(["ball_detector", "basket", "bumper", "cannon", "clock", "switch"], cued);
+        Assert.Equal(["ball_detector", "basket", "bumper", "cannon", "clock", "pool_pocket", "switch"], cued);
         Assert.All(TestBundle.Entries, e => Assert.All(e.Presentation.Bindings.Where(binding => binding.Driver == PresentationDriver.Event),
             binding => Assert.Contains(e.Events, declared => declared.Kind == binding.Event && declared.SignalNode == binding.SignalNode)));
     }
