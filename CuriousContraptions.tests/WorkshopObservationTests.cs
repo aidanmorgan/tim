@@ -2551,7 +2551,7 @@ public sealed class WorkshopObservationTests
             Assert.Equal(before, ReceiptAfter(client));
         }
         Assert.False(held.IsCompleted);
-        if (!cancel) Assert.Equal(incumbent.Read.Revision, client.Revision);
+        if (!cancel) Assert.Equal(incumbent.Read.Revision.Value + 1, client.Revision.Value);
         transport.BeforePrepareEndpoint = (endpoint, transition) =>
         {
             Assert.Equal(incumbent.Read.Revision.Value + 2, endpoint.Read.Revision.Value);
@@ -2819,25 +2819,50 @@ public sealed class WorkshopObservationTests
         }
     }
 
+    /// <summary>The answer to Save has come and is not handled yet. A Run that is sent now knows of the Save, so the press is not refused.</summary>
     [Fact]
-    public async Task HeldSaveMakesTheOriginalExactRunPrepareStale()
+    public async Task ARunSentAfterTheAnswerToSaveCameIsNotStale()
     {
         using var transport = new WorkshopActivationAnimationTests.NativeClient();
         var client = transport.Client;
-        var incumbent = Committed(client);
-        var prior = ReceiptAfter(client);
+        var before = Committed(client).Read.Revision;
         var arrival = new TaskCompletionSource();
         transport.HoldNextAcknowledgement = true;
         transport.NextAcknowledgementArrival = arrival;
         var save = client.Execute(WorkshopCommandKind.Save);
         await arrival.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
-        Assert.Equal(incumbent.Read.Revision, client.Revision);
-        Assert.Equal(prior, ReceiptAfter(client));
         Assert.False(save.IsCompleted);
+        Assert.Equal(before.Value + 1, client.Revision.Value);
+
+        var run = await client.Execute(WorkshopCommandKind.Run);
+        Assert.Equal((WorkshopCommandOutcome.Applied, true), (run.Response.Result.Outcome, run.Applicable));
+        transport.ReleaseAcknowledgement();
+        Assert.Equal(WorkshopCommandOutcome.Applied, (await save).Response.Result.Outcome);
+        Assert.Equal(WorkshopSimulationPhase.Running, Committed(client).Phase);
+    }
+
+    [Fact]
+    public async Task SaveMakesARunThatWasSentBeforeItsAnswerCameStale()
+    {
+        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        var client = transport.Client;
+        var incumbent = Committed(client);
+        var prior = ReceiptAfter(client);
+        TaskCompletionSource answered = new(), underway = new(), arrival = new();
+        transport.HoldNextAcknowledgement = true;
+        transport.NextAcknowledgementArrival = arrival;
+        transport.BeforeTerminalIngress = _ => { answered.TrySetResult(); return underway.Task; };
+        var save = client.Execute(WorkshopCommandKind.Save);
+        await answered.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        transport.BeforeTerminalIngress = null;
         transport.HoldNextDispatch = true;
         var run = client.Execute(WorkshopCommandKind.Run);
         var stale = client.Pending!.Value;
         Assert.Equal(incumbent.Read.Revision, stale.Revision);
+        underway.SetResult();
+        await arrival.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        Assert.Equal(prior, ReceiptAfter(client));
+        Assert.False(save.IsCompleted);
         var candidate = incumbent with
         {
             Sequence = stale.Sequence, Projection = new(incumbent.Projection.Value + 1),

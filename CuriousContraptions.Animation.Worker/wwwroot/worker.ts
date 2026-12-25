@@ -99,8 +99,11 @@ self.onmessage = event => {
                     const envelope = incoming.data as Record<string, unknown>;
                     if (incoming.ports.length || !envelope || typeof envelope !== 'object' || Object.keys(envelope).length !== 1)
                         throw new Error('Unsupported Animation master-port envelope.');
-                    if (envelope.scheduleControl instanceof Uint8Array)
+                    if (envelope.scheduleControl instanceof Uint8Array) {
+                        // The ticks up to a Pause or the end of a Run are in the ring before the message that tells of it. They come first.
+                        turn();
                         host.ScheduleControl(envelope.scheduleControl);
+                    }
                     else if (envelope.tickRing instanceof SharedArrayBuffer)
                         ticks.attach(envelope.tickRing);
                     else if (envelope.eventRing instanceof SharedArrayBuffer)

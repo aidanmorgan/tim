@@ -67,6 +67,12 @@ public sealed class SleepingPageTests
         var opened = transport.FrameUntil(_ => true);
         Assert.Equal((client.Epoch, default), (opened.World, opened.Moment));
 
+        // The bench takes an edit and its Save, as after any other Reset.
+        await transport.Construct(new(new(2), WorkshopCadenceSettings.Default(), new(WeightTests.Placed(2, 0, 2.4f, 0, 4f))));
+        var saved = await client.Execute(WorkshopCommandKind.Save);
+        Assert.Equal((WorkshopCommandOutcome.Applied, true), (saved.Response.Result.Outcome, saved.Applicable));
+        Assert.Equal((1, new GpuBodyId(2)), (saved.Response.Read.Bodies.Count, saved.Response.Read.Bodies[0].Body.Id));
+
         Assert.True((await client.Execute(WorkshopCommandKind.Run)).Applicable);
         await transport.Advance(1);
         Assert.Equal(1UL, Shown(transport).Read.Tick.Value);
@@ -155,12 +161,12 @@ public sealed class SleepingPageTests
         Assert.Equal(WorkshopTransportState.Ready, transport.Client.TransportState);
     }
 
-    /// <summary>The page says that a machine stands only when its picture has come to the tick at which it stands. Defect excluded: the
-    /// parts jump over their last ticks, or the message comes while they still move.</summary>
+    /// <summary>The state that the picture shows is that of a standing machine only at its last tick. The answer to the press itself comes at
+    /// once. Defect excluded: the parts jump over their last ticks, or stand by name while they still move.</summary>
     [Theory]
     [InlineData(WorkshopSimulationPhase.Paused)]
     [InlineData(WorkshopSimulationPhase.Faulted)]
-    public async Task ThePictureComesToTheLastTickBeforeThePageSaysThatItStands(WorkshopSimulationPhase end)
+    public async Task TheShownStateIsThatOfAStandingMachineOnlyAtItsLastTick(WorkshopSimulationPhase end)
     {
         using var transport = await Drawn();
         var last = transport.Committed.Tick.Value;

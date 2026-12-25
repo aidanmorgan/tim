@@ -168,12 +168,12 @@ public sealed class WireFaultTests
         Assert.Equal((uint)(tick * 4), motion.LastOrdinal);
         if (tick > 0)
         {
-            Assert.True(motion.TrySample(new(1), new(tick * 4, -2048), out var pose));
+            Assert.True(motion.TrySample(0, new(1),new(tick * 4, -2048), out var pose));
             Assert.Equal(new GpuBodyId(1), pose.Id);
             Assert.Equal(default, pose.Cell);
             Assert.Equal(default, pose.Local);
             Assert.Equal(CanonicalRotation.Identity, pose.Rotation);
-            Assert.False(motion.TrySample(new(2), new(tick * 4), out _));
+            Assert.False(motion.TrySample(1, new(2),new(tick * 4), out _));
         }
         Assert.Equal(response with { Read = response.Read with { Motion = null } },
             decoded with { Read = decoded.Read with { Motion = null } });

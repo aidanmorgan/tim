@@ -12,7 +12,6 @@ public interface ICursorPreparation
 public interface IWorkshopClientCursor
 {
     SimulationEpoch Epoch { get; }
-    AuthorityRevision Revision { get; }
     ulong ReadOrder { get; }
 
     ICursorPreparation PrepareRead(WorkshopResponse response);

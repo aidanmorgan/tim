@@ -142,6 +142,16 @@ test('ticks wait in the ring while the host waits for an installation', async ()
     assert.deepEqual(heard(), [[1, 1], [1, 2]]);
     worker.close();
 });
+// Pause, or the end of a Run, comes before the worker's next turn. Defect excluded: the last ticks are passed over, so a lamp that
+// switches in one of them does not start its clip.
+test('the ticks before a message of the schedule are heard before it', async () => {
+    const { worker, simulation, heard } = await listening();
+    simulation.write(1, 1); simulation.write(2, 1);
+    worker.send({ scheduleControl: new Uint8Array([1]) });
+    assert.deepEqual(heard(), [[1, 1], [1, 2]]);
+    assert.deepEqual(worker.served.readsBeforeControl, [2]);
+    worker.close();
+});
 // A worker that slept: the tick after its last one is overwritten. The host asks for a newer one in its next turn.
 test('a tick that the ring has lost ends the turn without a failure', async () => {
     const { worker, simulation, heard } = await listening();

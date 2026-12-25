@@ -29,12 +29,13 @@ export async function animationWorker() {
     // Story 9A.23: the installed epoch the reader may consume. EventRecords refuses a delivery of another epoch exactly as
     // WorkshopDeclaredPresentation.AcceptEvents does ("Foreign event ring epoch."), so a leak faults the worker.
     const installed = { epoch: 0 };
-    /** The next tick that the host wants, or `NoTick` while it waits for an installation; and how many turns it has served. */
-    const wanted = { tick: 1 }, served = { turns: 0, deliveriesBefore: [] as number[] };
+    /** The next tick that the host wants, or `NoTick` while it waits for an installation; how many turns it has served; and what it had heard
+     *  before each turn and each message of the schedule. */
+    const wanted = { tick: 1 }, served = { turns: 0, deliveriesBefore: [] as number[], readsBeforeControl: [] as number[] };
     const host = {
         Bootstrap: () => {}, AnimationControl: () => { browserControls++; },
         Service: () => { served.turns++; served.deliveriesBefore.push(deliveries.length); },
-        ScheduleControl: (bytes: Uint8Array) => controls.push(bytes),
+        ScheduleControl: (bytes: Uint8Array) => { controls.push(bytes); served.readsBeforeControl.push(reads.length); },
         WantedTick: (newest: number) => wanted.tick !== NoTick && wanted.tick <= newest ? wanted.tick : NoTick,
         CommittedRead: (bytes: Uint8Array) => { reads.push(bytes); wanted.tick++; },
         EventEpoch: () => installed.epoch.toString(), EventRecords: (bytes: Uint8Array) => {

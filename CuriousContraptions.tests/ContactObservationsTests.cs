@@ -152,7 +152,7 @@ public sealed class ContactObservationsTests
             var layout = PhysicsGpuAbi.Layout(state.World);
             var motion = PhysicsMotionRead.Decode(state.World.AsSpan(layout.MotionOffset, layout.MotionBytes),
                 PhysicsGpuAbi.ReadDynamicBodies(state.World), new((ulong)tick));
-            Assert.True(motion.TrySample(box, new((ulong)(4 * tick - 2)), out var middle), $"tick {tick}: the motion record has no sample");
+            Assert.True(motion.TrySample(0, box,new((ulong)(4 * tick - 2)), out var middle), $"tick {tick}: the motion record has no sample");
             var current = state[box].Position.Y;
             worst = MathF.Max(worst, MathF.Abs((middle.Cell.Y + middle.Local.Y) / 16f - (previous + current) / 2f));
             previous = current;

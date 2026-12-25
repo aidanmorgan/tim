@@ -106,7 +106,7 @@ public sealed class WorkshopShownTicks : IWorkshopShownTicks
         }
         var motion = later.Motion ?? throw new ArgumentException("A tick of a run carries the motion that led to it.");
         for (var i = 0; i < poses.Length; i++)
-            if (!motion.TrySample(earlier.Bodies[i].Body.Id, moment, out poses[i]))
+            if (!motion.TrySample(i, earlier.Bodies[i].Body.Id, moment, out poses[i]))
                 throw new ArgumentException("The motion of a tick covers every body and moment of it.");
         return new(poses);
     }

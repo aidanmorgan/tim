@@ -1324,8 +1324,8 @@ public sealed class WorkshopPhysicsLawTests
         var layout = PhysicsGpuAbi.Layout(stepped);
         var motion = PhysicsMotionRead.Decode(stepped.AsSpan(layout.MotionOffset, layout.MotionBytes),
             PhysicsGpuAbi.ReadDynamicBodies(stepped), new(1));
-        Assert.True(motion.TrySample(damped, new(1, -2048), out var dragged));
-        Assert.True(motion.TrySample(free, new(1, -2048), out var control));
+        Assert.True(motion.TrySample(0, damped,new(1, -2048), out var dragged));
+        Assert.True(motion.TrySample(1, free,new(1, -2048), out var control));
         var dampedX = (dragged.Cell.X + dragged.Local.X) / 16;
         var freeX = (control.Cell.X + control.Local.X) / 16;
         Assert.True(dampedX > 0 && dampedX < freeX);

@@ -151,6 +151,42 @@ public sealed class PlayheadTests
         Assert.True(PlaceOf(playhead) >= place);
     }
 
+    /// <summary>A page that was hidden for a minute has waited long once. Defect excluded: it keeps its greatest delay for many seconds.</summary>
+    [Fact]
+    public void AMinuteAwayDoesNotLeaveALongDelay()
+    {
+        var playhead = Standing(Rate120);
+        var before = Play(playhead, 2, 60, Steady(120))[^1];
+        playhead.Advance(60, new(62 * 120));
+        var after = Play(playhead, 4, 60, at => Steady(120)(62 + at))[^1];
+        // Two ticks are one frame of this screen: a delay that nobody sees.
+        Assert.InRange(after.Newest - after.Place, 0, before.Newest - before.Place + 2);
+    }
+
+    /// <summary>Defect excluded: a machine at a fiftieth of its speed goes on moving for seconds after the player has pressed Pause.</summary>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(.1f)]
+    [InlineData(.02f)]
+    public void ThePictureStandsSoonAfterPauseHoweverSlowTheMachineIs(float speed)
+    {
+        var playhead = Standing(Rate120);
+        // A stall of two seconds puts the picture as far behind as it gets.
+        Play(playhead, 15, 60, at => Steady(speed * 120)(MathF.Min(at, 10) + MathF.Max(0, at - 12)));
+        var newest = playhead.Newest;
+        playhead.EndAt(newest);
+        var place = PlaceOf(playhead);
+        Assert.True(place < newest.Value, "precondition: ticks are left to be shown");
+        var frames = 0;
+        for (; !playhead.AtEnd && frames < 600; frames++)
+        {
+            playhead.Advance(1 / 60f, newest);
+            Assert.True(PlaceOf(playhead) >= place, "the picture went back");
+            place = PlaceOf(playhead);
+        }
+        Assert.InRange(frames / 60f, 0, .4f); // a player takes less than half a second for the effect of the press
+    }
+
     [Fact]
     public void ANewWorldStandsOnItsOwnTick()
     {

@@ -19,12 +19,14 @@ public sealed class WorkshopPlayhead
     private const float MostWaitSeconds = .1f, JumpSeconds = .2f;
     /// <summary>How much faster or slower the playhead goes to correct its distance: too little to see.</summary>
     private const float Correction = .1f;
+    /// <summary>The longest time in which the last ticks are shown once no more will come: a press on Pause is seen to work.</summary>
+    private const float EndSeconds = .3f;
 
     private readonly record struct Arrival(float Waited, ulong Ticks);
     private readonly Queue<Arrival> _arrivals = new();
     private float _rate;
     private ulong _newest, _tick;
-    private float _part, _sinceArrival, _wait;
+    private float _part, _sinceArrival, _wait, _endRate;
     private bool _arrived, _moving, _ending;
 
     /// <summary>The tick that the playhead has reached, and the part of the way from there to the next one, below 1.</summary>
@@ -42,7 +44,7 @@ public sealed class WorkshopPlayhead
         rate.Validate();
         _rate = (float)rate.Numerator / rate.Denominator;
         _newest = _tick = tick.Value;
-        _part = _sinceArrival = _wait = 0f;
+        _part = _sinceArrival = _wait = _endRate = 0f;
         _arrived = _moving = _ending = false;
         _arrivals.Clear();
         Speed = null;
@@ -53,13 +55,15 @@ public sealed class WorkshopPlayhead
     {
         _newest = Math.Max(_newest, tick.Value);
         _ending = true;
+        // At the machine's own speed, or as much faster as the last ticks of a slow machine need.
+        _endRate = MathF.Max(_endRate, MathF.Max(_rate * (Speed ?? 1f), Behind / EndSeconds));
     }
 
     /// <summary>One frame of the page, this long after the one before it, with the newest tick that has arrived.</summary>
     public void Advance(float seconds, SimulationTick newest)
     {
         if (!float.IsFinite(seconds) || seconds < 0) throw new ArgumentOutOfRangeException(nameof(seconds));
-        if (_ending) { Move(seconds * _rate * (Speed ?? 1f)); return; }
+        if (_ending) { Move(seconds * _endRate); return; }
         Observe(seconds, newest.Value);
         var speed = Speed ?? 0f;
         var aim = Aim(speed);
@@ -96,6 +100,8 @@ public sealed class WorkshopPlayhead
         foreach (var arrival in _arrivals) longest = MathF.Max(longest, arrival.Waited);
         _wait = longest >= _wait ? MathF.Max(longest, seconds)
             : _wait + (longest - _wait) * (1f - MathF.Exp(-seconds / ForgetSeconds));
+        // No more than the largest distance aimed at needs. Else a page that was hidden for a minute keeps that distance for many seconds.
+        _wait = MathF.Min(_wait, MostWaitSeconds / (Speed ?? 1f));
     }
 
     private void Count(Arrival arrival)

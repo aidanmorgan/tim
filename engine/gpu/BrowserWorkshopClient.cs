@@ -60,7 +60,9 @@ public sealed partial class BrowserWorkshopClient : IWorkshopClient, ITickSource
         }
     }
     public SimulationEpoch Epoch => _cursor.Epoch;
-    public AuthorityRevision Revision => _cursor.Revision;
+    /// <summary>The revision of the page's one place in the machine, <see cref="_orderedRead"/>. Every tick that is drawn is either newer and
+    /// moves this place, or not past it, so nothing drawn is ever ahead of it, also while an answer has come and is not handled yet.</summary>
+    public AuthorityRevision Revision => _orderedRead.Revision;
     private BrowserWorkshopClient(ICoreServices core, IBundleServices bundle, WorkshopObservation observation, IWorkshopBrowserTransport transport, IWorkshopDiagnostics diagnostics)
     {
         var session = observation.Session;

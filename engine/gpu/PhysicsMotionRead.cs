@@ -129,11 +129,10 @@ public sealed class PhysicsMotionRead : IPhysicsMotionRead
     }
 
     /// <summary>Render-only sampling of the committed coefficient record; never a physical state update.</summary>
-    public bool TrySample(GpuBodyId body, PhysicalTime physicalTime, out PresentedBody pose)
+    public bool TrySample(int bodyIndex, GpuBodyId body, PhysicalTime physicalTime, out PresentedBody pose)
     {
-        var bodyIndex = Array.IndexOf(_bodyIds, body);
         // The next interval owns a shared boundary; the final endpoint belongs to the committed pose.
-        if (bodyIndex < 0 || physicalTime < new PhysicalTime(FirstOrdinal) || physicalTime >= new PhysicalTime(LastOrdinal))
+        if ((uint)bodyIndex >= (uint)_bodyIds.Length || _bodyIds[bodyIndex] != body || physicalTime < new PhysicalTime(FirstOrdinal) || physicalTime >= new PhysicalTime(LastOrdinal))
         {
             pose = default;
             return false;
