@@ -340,6 +340,7 @@ public partial class Workshop
         RefreshPlacementPreview();
         RefreshToolVisibility();
         ResizePartsToolbox();
+        PlaceSlowRun();
     }
 
     private void RefreshPlacementPreview()

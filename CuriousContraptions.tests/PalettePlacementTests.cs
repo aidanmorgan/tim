@@ -885,27 +885,46 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
         finally { world.Free(); }
     }
 
-    /// <summary>A phone that is held upright. Defects excluded: a line that leaves the page or shrinks with the rest of the interface to
-    /// letters that nobody can read, and one that stands after a Pause.</summary>
-    [Fact]
-    public void TheSlowLineFitsAPhoneAndGoesWithAPause()
+    /// <summary>A desktop's window and a phone's, held upright and sideways, with the parts list as it opens and as wide as a chosen
+    /// part's sockets make it. Defects excluded: a line that shrinks with the rest of the interface to letters that nobody can read; one
+    /// whose letters are blurred, because they are drawn small and then enlarged; one that lies across the parts list, the main actions
+    /// or the status line; and one that stands after a Pause.</summary>
+    [Theory]
+    [InlineData(412, 915, false)]
+    [InlineData(412, 915, true)]
+    [InlineData(915, 412, false)]
+    [InlineData(915, 412, true)]
+    [InlineData(1440, 900, true)]
+    public void TheSlowLineIsReadableCoversNothingAndGoesWithAPause(int width, int height, bool wideList)
     {
-        const int width = 412, height = 915;
-        var viewport = new SubViewport { Size = new(width, height), HandleInputLocally = true };
-        godot.Tree.Root.AddChild(viewport);
-        var (scene, client) = BenchScene(new PartId("ramp"), PlacementAnswer.Applied, viewport: viewport);
+        var root = godot.Tree.Root;
+        var before = root.Size;
+        root.Size = new(width, height);
+        var (scene, client) = BenchScene(new PartId("ramp"), PlacementAnswer.Applied);
         try
         {
             var now = 1_000_000_000L;
             scene.FrameClock = () => new(now);
             Assert.Empty(ClickBench(scene));
+            var list = Assert.Single(Descendants<PanelContainer>(scene), panel => panel.IsAncestorOf(Named(scene, "PartsScroll")));
+            if (wideList) list.Size = new(354, list.Size.Y);
             Phase(scene, WorkshopSimulationPhase.Running);
-            var line = Assert.Single(Descendants<Label>(scene), label => label.Name == "WorkshopSlowRun");
+            var line = Assert.IsAssignableFrom<Label>(Named(scene, "WorkshopSlowRun"));
             for (var tick = 1UL; tick <= 60; tick++) See(tick);
+            Frame(scene);
             Assert.True(line.Visible);
-            var drawn = line.GetGlobalTransformWithCanvas() * new Rect2(Vector2.Zero, line.Size);
-            Assert.True(new Rect2(0, 0, width, height).Encloses(drawn), $"{drawn}");
-            Assert.InRange(drawn.Size.X / line.Size.X, .99f, 1.01f);
+
+            // The design's 12 px, in pixels of the page. A letter is drawn at its font size, so nothing may enlarge it afterwards.
+            var page = root.GetStretchTransform().Scale.Y;
+            Assert.InRange(line.GetThemeFontSize("font_size") * line.GetGlobalTransformWithCanvas().Scale.Y * page, 11.5f, 12.5f);
+            var status = Assert.IsAssignableFrom<Label>(Named(scene, "WorkshopStatus"));
+            Assert.Equal(status.GetGlobalTransformWithCanvas().Scale, line.GetGlobalTransformWithCanvas().Scale);
+
+            var drawn = Drawn(line);
+            Assert.True(root.GetVisibleRect().Encloses(drawn), $"the line leaves the page: {drawn}");
+            var run = Named(scene, WorkshopUiControlBoundary.NodeName(WorkshopUiControl.Run)).GetParent<Control>();
+            foreach (var read in new[] { list, run, status })
+                Assert.False(Drawn(read).Intersects(drawn), $"the line {drawn} lies across {read.Name} {Drawn(read)}");
             Phase(scene, WorkshopSimulationPhase.Paused);
             now += 16_666_667;
             scene._Process(0);
@@ -924,8 +943,14 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
                 scene.World._Process(0);
                 scene._Process(0);
             }
+            static Rect2 Drawn(Control control) => control.GetGlobalTransformWithCanvas() * new Rect2(Vector2.Zero, control.Size);
         }
-        finally { Release(scene); viewport.Free(); }
+        finally
+        {
+            Release(scene);
+            root.Size = before;
+            godot.Engine.Iteration();
+        }
     }
 
     [Fact]

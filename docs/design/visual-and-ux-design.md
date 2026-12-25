@@ -117,7 +117,7 @@ At build time `tools/BundleElements` discovers every `elements/<Name>/` package,
 
 Minimal, generous HUD framing (`system-ui, -apple-system, sans-serif`) at the `1440 × 900` reference canvas (scaled uniformly via `min(w/1440, h/900)`):
 - Small title at top left (`18 px` uppercase), section headers (`11 px`), level selector & drawer headings (`16 px`), inventory rows (`14 px`), secondary help (`13 px`), bottom status line (`12 px`).
-- While a run stays [clearly below full speed](worker-transport-and-lifecycle.md#lost-time), one quiet line stands above the main actions: "Running slowly: this device needs more time for this machine." (`12 px`, muted, no panel). It takes no clicks. On a small screen it keeps its letter size where the rest of the interface shrinks, and fits a page `412 px` wide.
+- While a run stays [clearly below full speed](worker-transport-and-lifecycle.md#lost-time), one quiet line stands above the main actions: "Running slowly: this device needs more time for this machine." (`12 px`, muted, no panel). It takes no clicks. On a small screen it keeps its letter size, sharp, where the rest of the interface shrinks. It never lies across the parts list, the main actions or the status line: where the room beside the list is too narrow, on a page `412 px` wide, it breaks into more lines and grows upwards.
 - Panel radius `10 px`, `1 px` border, `16 × 12 px` padding, `10 px` vertical spacing; ordinary action buttons `>= 40 × 40`, top goal/menu buttons `>= 44 × 44`, primary Run `>= 56 × 48` (borderless states, zero drop shadow).
 - Keep goal/introduction panels collapsed initially; show long explanations only on explicit help requests (ordinary toolbar controls suppress hover tooltip noise).
 

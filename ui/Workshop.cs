@@ -375,10 +375,9 @@ public partial class Workshop : Node3D
         _status.HorizontalAlignment = HorizontalAlignment.Center;
         _status.MouseFilter = Control.MouseFilterEnum.Ignore;
         _canvas.AddChild(_status);
-        _slowRun = Paragraph("Running slowly: this device needs more time for this machine.", 12, Muted, new(SlowRunWidth, 36));
+        _slowRun = Paragraph("Running slowly: this device needs more time for this machine.", 12, Muted, Vector2.Zero);
         _slowRun.Name = "WorkshopSlowRun";
         _slowRun.HorizontalAlignment = HorizontalAlignment.Center;
-        _slowRun.VerticalAlignment = VerticalAlignment.Bottom;
         _slowRun.MouseFilter = Control.MouseFilterEnum.Ignore;
         _slowRun.Visible = false;
         _canvas.AddChild(_slowRun);
@@ -434,14 +433,24 @@ public partial class Workshop : Node3D
         _objectivePanel.Position = new(layout.X - 290, 94);
         _mainActions.Position = new(layout.X / 2 - 60, layout.Y - 88);
         _status.Position = new(layout.X / 2 - 240, layout.Y - 32);
-        // On a small screen the whole interface shrinks; this line keeps the size of its letters there.
+        // On a small screen the whole interface shrinks; this line keeps the size of its letters there. A larger font draws them sharp,
+        // where a larger scale would only enlarge the picture of small ones.
         var shrunk = Mathf.Max(1, DisplayServer.ScreenGetScale() / (factor * GetViewport().GetStretchTransform().Scale.X));
-        _slowRun.Scale = Vector2.One * shrunk;
-        _slowRun.Position = new(layout.X / 2 - SlowRunWidth / 2 * shrunk, layout.Y - 96 - _slowRun.CustomMinimumSize.Y * shrunk);
+        _slowRun.AddThemeFontSizeOverride("font_size", Mathf.RoundToInt(12 * shrunk));
         ResizePartsToolbox();
+        PlaceSlowRun();
     }
-    /// <summary>In pixels of the page: it fits a phone that is held upright.</summary>
-    private const float SlowRunWidth = 360;
+
+    /// <summary>The line stands centred above Run, no wider than the parts list leaves room for. Where that is too narrow for one line
+    /// it breaks into more and grows upwards.</summary>
+    private void PlaceSlowRun()
+    {
+        var layout = GetViewport().GetVisibleRect().Size / _canvas.Transform.Scale;
+        var list = _partDockContents.GetParent<PanelContainer>();
+        var half = layout.X / 2 - list.Position.X - list.Size.X - 16;
+        _slowRun.Size = new(2 * half, 0);
+        _slowRun.Position = new(layout.X / 2 - half, layout.Y - 96 - _slowRun.Size.Y);
+    }
 
     private void ResizePartsToolbox()
     {
