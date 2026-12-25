@@ -99,14 +99,17 @@ public sealed class RunCommandOrderTests(NativeSceneFixture godot)
     });
 
     /// <summary>Defect excluded: presses that wait for an answer leave the machine in another state than the same presses made one after
-    /// the other, so a paused machine runs on or a Step is lost.</summary>
+    /// the other, so a paused machine runs on or a Step is lost. In the last two settings the machine has already moved on when the answer
+    /// arrives and nothing has been drawn since, so a page that judges by what it last drew drops a Pause.</summary>
     [Theory]
-    [InlineData(false, Press.Cut)]
-    [InlineData(true, Press.Cut)]
-    [InlineData(false, Press.Pause)]
-    [InlineData(true, Press.Resume)]
-    [InlineData(true, Press.Step)]
-    public Task WaitingPressesEndAsTheSamePressesOneByOne(bool startsPaused, Press first) => Play(async bench =>
+    [InlineData(WorkshopSimulationPhase.Running, Press.Cut, 0)]
+    [InlineData(WorkshopSimulationPhase.Paused, Press.Cut, 0)]
+    [InlineData(WorkshopSimulationPhase.Running, Press.Pause, 0)]
+    [InlineData(WorkshopSimulationPhase.Paused, Press.Resume, 0)]
+    [InlineData(WorkshopSimulationPhase.Paused, Press.Step, 0)]
+    [InlineData(WorkshopSimulationPhase.Building, Press.Space, 2)]
+    [InlineData(WorkshopSimulationPhase.Paused, Press.Resume, 2)]
+    public Task WaitingPressesEndAsTheSamePressesOneByOne(WorkshopSimulationPhase start, Press first, int ticksBeforeTheAnswer) => Play(async bench =>
     {
         Press[] keys = [Press.Pause, Press.Resume, Press.Step];
         Press[][] orders = [.. keys.Select(a => new[] { a }), .. from a in keys from b in keys select new[] { a, b },
@@ -114,9 +117,12 @@ public sealed class RunCommandOrderTests(NativeSceneFixture godot)
         var wrong = new List<string>();
         foreach (var order in orders)
         {
-            await bench.Start(startsPaused);
-            bench.Select(Lever);
-            var (paused, steps) = (startsPaused, 0ul);
+            if (start != WorkshopSimulationPhase.Building)
+            {
+                await bench.Start(start == WorkshopSimulationPhase.Paused);
+                bench.Select(Lever);
+            }
+            var (paused, steps) = (start == WorkshopSimulationPhase.Paused, (ulong)ticksBeforeTheAnswer);
             foreach (var press in order.Prepend(first))
                 if (press == Press.Pause) paused = true;
                 else if (press == Press.Resume) paused = false;
@@ -124,6 +130,7 @@ public sealed class RunCommandOrderTests(NativeSceneFixture godot)
             var tick = bench.Scene.World.WorkshopRead.Tick.Value;
             bench.Transport.HoldNextAcknowledgement = true;
             foreach (var press in order.Prepend(first)) bench.Do(press);
+            if (ticksBeforeTheAnswer != 0) await bench.Transport.Advance(ticksBeforeTheAnswer);
 
             bench.Transport.ReleaseAcknowledgement();
             await bench.Until(() => !bench.AnyLooksPressed);
@@ -133,6 +140,49 @@ public sealed class RunCommandOrderTests(NativeSceneFixture godot)
             await bench.Until(() => bench.Scene.World.WorkshopPhase == WorkshopSimulationPhase.Building && !bench.AnyLooksPressed);
         }
         Assert.Empty(wrong);
+    });
+
+    /// <summary>Defect excluded: Pause pressed after the machine has started, but before anything is drawn again, is lost.</summary>
+    [Fact]
+    public Task PausePressedBeforeTheStartedMachineIsDrawnIsDone() => Play(async bench =>
+    {
+        bench.Transport.HoldNextAcknowledgement = true;
+        bench.Do(Press.Space);
+        await bench.Transport.Advance(2);
+        bench.Transport.ReleaseAcknowledgement();
+        var run = WorkshopUiControlBoundary.NodeName(WorkshopUiControl.Run);
+        await bench.Until(() => !bench.LooksPressed(run), drawn: false);
+
+        bench.Do(Press.Pause);
+        await bench.Until(() => bench.Scene.World.WorkshopPhase == WorkshopSimulationPhase.Paused);
+    });
+
+    /// <summary>Defect excluded: the words of a refused Cut are gone before the player can read them, because the next press in the line
+    /// writes its own over them.</summary>
+    [Fact]
+    public Task ARefusalStaysReadableUntilTheNextPress() => Play(async bench =>
+    {
+        await bench.Start();
+        bench.Select(Lever);
+        var sent = bench.Transport.SentKinds.Count;
+        bench.Transport.RewriteNextDispatch = command => command with { Cut = new(ulong.MaxValue) };
+        bench.Transport.HoldNextAcknowledgement = true;
+        bench.Cut(0);
+        bench.Do(Press.Pause);
+        Assert.Equal("Pausing.", bench.Status);
+
+        bench.Transport.HoldNextAcknowledgement = true;
+        bench.Transport.ReleaseAcknowledgement();
+        await bench.Until(() => bench.Transport.SentKinds.Count == sent + 2);
+        Assert.StartsWith("Rope cut refused", bench.Status, StringComparison.Ordinal);
+        bench.Transport.ReleaseAcknowledgement();
+        await bench.Until(() => bench.Scene.World.WorkshopPhase == WorkshopSimulationPhase.Paused && !bench.AnyLooksPressed);
+        bench.Frame();
+        Assert.StartsWith("Rope cut refused", bench.Status, StringComparison.Ordinal);
+
+        bench.Do(Press.Resume);
+        await bench.Until(() => bench.Scene.World.WorkshopPhase == WorkshopSimulationPhase.Running && !bench.AnyLooksPressed);
+        Assert.DoesNotContain("refused", bench.Status, StringComparison.Ordinal);
     });
 
     /// <summary>Defect excluded: a newer speed takes the place of one that was asked before a Step, so the Step runs at the old speed; or
@@ -212,7 +262,8 @@ public sealed class RunCommandOrderTests(NativeSceneFixture godot)
 
         bench.Transport.ReleaseAcknowledgement();
         await bench.Until(() => !bench.CutWords.Contains("Cut queued"));
-        Assert.Equal([WorkshopCommandKind.CutRope], bench.Transport.SentKinds.Skip(sent));
+        Assert.Equal([WorkshopCommandKind.CutRope, WorkshopCommandKind.CutRope], bench.Transport.SentKinds.Skip(sent));
+        Assert.DoesNotContain("refused", bench.Status, StringComparison.Ordinal);
         Assert.True(bench.IsOff("Pause"), "Pause can be pressed though the Run has ended");
     });
 
@@ -424,12 +475,14 @@ public sealed class RunCommandOrderTests(NativeSceneFixture godot)
         public void Tick() => transport.Advance(1).GetAwaiter().GetResult();
         public void Frame() { scene.World._Process(0); scene._Process(0); scene._PhysicsProcess(0); }
 
-        /// <summary>Draws frames until the page shows what the answers on their way bring.</summary>
-        public async Task Until(Func<bool> shown)
+        /// <summary>Waits, drawing frames unless told not to, until the page shows what the answers on their way bring.</summary>
+        public async Task Until(Func<bool> shown, bool drawn = true)
         {
             var clock = System.Diagnostics.Stopwatch.StartNew();
-            for (Frame(); !shown(); Frame())
+            while (true)
             {
+                if (drawn) Frame();
+                if (shown()) return;
                 Assert.True(clock.Elapsed < Stall, $"The page stays at {scene.World.WorkshopPhase}, \"{Status}\".");
                 await Task.Delay(1, TestContext.Current.CancellationToken);
             }

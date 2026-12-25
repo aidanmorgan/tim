@@ -20,6 +20,7 @@ internal sealed class RunWishes
 
     private IEnumerable<RunWish> Unanswered => Sending is { } sending ? _waiting.Prepend(sending) : _waiting;
 
+    public bool IsEmpty => Sending is null && _waiting.Count == 0;
     public bool Has(WorkshopCommandKind kind) => Unanswered.Any(wish => wish.Kind == kind);
     public bool HasCut(RopeSpanId rope) => Unanswered.Any(wish => wish.Rope == rope);
 

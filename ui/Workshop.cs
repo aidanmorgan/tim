@@ -804,7 +804,7 @@ public partial class Workshop : Node3D
             var result = await World.RunWorkshop();
             if (_workshopUiRemoved) return;
             if (!result.Applicable) return;
-            if (result.Result.Outcome != WorkshopCommandOutcome.Applied) { _status.Text = $"Run rejected: {result.Result.Reason}"; return; }
+            if (result.Result.Outcome != WorkshopCommandOutcome.Applied) { _refusal = $"Run rejected: {result.Result.Reason}"; return; }
             _inRun = true;
             WorkshopIcons.Apply(_run, "■  Back to building");
             _state.Text = "MACHINE RUNNING";
@@ -853,7 +853,7 @@ public partial class Workshop : Node3D
             var result = await World.ResetWorkshop();
             if (_workshopUiRemoved) return;
             if (!result.Applicable) return;
-            if (result.Result.Outcome != WorkshopCommandOutcome.Applied) { _status.Text = $"Reset rejected: {result.Result.Reason}"; return; }
+            if (result.Result.Outcome != WorkshopCommandOutcome.Applied) { _refusal = $"Reset rejected: {result.Result.Reason}"; return; }
             ResetUiAnimations(); _inRun = false; SetBuildUi();
         }
         catch (Exception error) { var failure = WorkshopUiFailure.Report(error, Diagnostics); if (!_workshopUiRemoved) _status.Text = failure; }
@@ -940,6 +940,8 @@ public partial class Workshop : Node3D
         {
             ReconcileCommittedUi(); RefreshPalette(); RefreshLayers(); RefreshLayerAppearance();
         }
+        KeepRefusalReadable();
+        if (_runWishes.IsEmpty) _refusal = null;
     }
 
     private void ShowHint()

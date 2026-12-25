@@ -157,7 +157,7 @@ public partial class Workshop
         {
             var result = (await World.CutRope(span)).Result;
             if (result.Outcome == WorkshopCommandOutcome.Applied) _queuedCuts.Add((epoch, span));
-            else if (!_workshopUiRemoved && World.WorkshopRead.Epoch == epoch) _status.Text = "Rope cut refused: " + result.Reason;
+            else if (!_workshopUiRemoved && World.WorkshopRead.Epoch == epoch) TellRefusal(result.Reason, "Rope cut refused: " + result.Reason);
         }
         catch (Exception error) { var failure = WorkshopUiFailure.Report(error, Diagnostics); if (!_workshopUiRemoved) _status.Text = failure; }
     }

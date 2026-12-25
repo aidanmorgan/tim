@@ -124,8 +124,12 @@ waited kept "Set speed" off for the rest of the Run.
 One rule in one place (`WishAsync`, `RunWishes`) now takes every press that commands the machine: Run, Reset, Pause, Resume, Step, a
 changed control and a Cut.
 
-- One line, first in, first out. When a press's turn comes and it would change nothing (Pause on a paused machine, a rope already cut,
-  anything on a machine that has ended), it is dropped without a word; otherwise it is sent. No press takes another back.
+- One line, first in, first out, and every press is sent in its turn: only the machine knows whether it runs, because the page's last
+  picture can be older. When a press would change nothing (Pause on a paused machine, anything on a machine that has ended), the machine
+  refuses it as `WrongPhase`, or as `StaleGeneration` for a Resume or Step sent to a machine that runs on, and the player reads nothing
+  of it. The page itself drops only a rope that it has already cut, and everything but Reset after the simulation has stopped with a
+  fault. No press takes another back.
+- The words of any other refusal stand until the line is empty; they are not written over by the presses behind it.
 - A newer value replaces the value of the same control only when that is the last in the line.
 - Reset empties the line and goes next; nothing is taken after it. A stopped machine can still be reset.
 - Pause, Resume, Step, a Cut and a changed control are taken only when a machine runs or is paused, or its Run is on its way. Otherwise
@@ -141,16 +145,28 @@ Two reviews of the first form of this rule, `da930665`, found faults, because it
 
 | Fault in `da930665` | Test (`RunCommandOrderTests`), failing there |
 |---|---|
-| Orders of Pause, Resume and Step ended in the opposite state, or lost a Step | `WaitingPressesEndAsTheSamePressesOneByOne`: all 39 orders of up to three presses in five settings against a simple model |
+| Orders of Pause, Resume and Step ended in the opposite state, or lost a Step | `WaitingPressesEndAsTheSamePressesOneByOne`: all 39 orders of up to three presses, in every setting, against a simple model |
 | Pause, Resume or Step in Build: the next part placed was refused as busy and gone without a word | `APlaybackPressInBuildDoesNotLoseThePartPlacedAfterIt` |
 | A part chosen while Reset waited kept "Cut rope" in Build, where it takes the player's rope away | `APartChosenWhileResetWaitsShowsItsBuildPanelInBuild` |
 | A newer speed took the place of one asked before a Step | `ANewerSpeedReplacesOnlyTheLastPress` |
-| "Cut queued" stayed after the worker was lost; a Cut was sent to an ended Run | `ALostWorkerLeavesNothingQueued`, `AnEndedRunLeavesNothingQueued` |
+| "Cut queued" stayed after the worker was lost or the Run had ended | `ALostWorkerLeavesNothingQueued`, `AnEndedRunLeavesNothingQueued` |
+
+Review of the second form, `745595b7`, found that the page judged by the phase that it last drew. After Run or Resume that phase is old until
+the next frame, so a Pause pressed at once was dropped and the machine ran on:
+
+| Fault in `745595b7` | Test (`RunCommandOrderTests`), failing there |
+|---|---|
+| A waiting Pause was lost when the machine had moved on before the answer was read | `WaitingPressesEndAsTheSamePressesOneByOne`, the two settings with ticks before the answer |
+| Pause pressed after the answer to Run but before the next frame was not taken | `PausePressedBeforeTheStartedMachineIsDrawnIsDone` |
+| The words of a refused Cut were written over at once by the next press | `ARefusalStaysReadableUntilTheNextPress` |
+
+The worker allows this: a refused Pause, Resume or Step changes neither phase nor revision and costs no tick. A refused Pause on a running
+machine starts its tick loop again.
 
 `RunCommandOrderTests` runs the page over the browser client with answers held back. `AnOverdueCutIsFinishedAndTheResetFollows` passed on
 `da930665` already; it fixes the order Cut, Cancel, Reset. `ResumeTakesBackAWaitingPause` went with the rule that it tested.
 
-**Checks on the source of this commit:** five builds without warnings, maintainability 0 violations, diff check clean. 54 classes: 2,833
+**Checks on the source of this commit:** five builds without warnings, maintainability 0 violations, diff check clean. 54 classes: 2,837
 passed; the four small test projects: 917 passed; 0 failed, 0 skipped. Chrome follows on the merge with main.
 
 ## Open

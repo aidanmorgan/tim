@@ -48,10 +48,10 @@ public partial class Workshop
         {
             var result = await World.PlaybackWorkshop(kind);
             if (_workshopUiRemoved) return;
-            // A newer state was drawn before this answer, and has its own words.
-            if (!result.Applicable) ReconcileCommittedUi();
-            else _status.Text = result.Result.Outcome == WorkshopCommandOutcome.Applied
-                ? "Playback updated." : $"Playback rejected: {result.Result.Reason}";
+            if (result.Result.Outcome != WorkshopCommandOutcome.Applied) TellRefusal(result.Result.Reason, $"Playback rejected: {result.Result.Reason}");
+            // A newer state came before this answer, and has its own words.
+            else if (!result.Applicable) ReconcileCommittedUi();
+            else _status.Text = "Playback updated.";
         }
         catch (Exception error) { var failure = WorkshopUiFailure.Report(error, Diagnostics); if (!_workshopUiRemoved) _status.Text = failure; }
         finally

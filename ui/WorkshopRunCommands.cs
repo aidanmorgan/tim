@@ -13,17 +13,19 @@ public partial class Workshop
 {
     private readonly RunWishes _runWishes = new();
     private PartPanelForm _drawnPanelForm;
+    /// <summary>The words of the last refusal in the line, which stand until the line is empty.</summary>
+    private string? _refusal;
 
     private bool MachineTakesCommands => World.WorkshopPhase is WorkshopSimulationPhase.Running or WorkshopSimulationPhase.Paused;
-    /// <summary>Whether there is a machine to ask something of: it runs or is paused, or its Run is on its way.</summary>
-    private bool HasMachine => MachineTakesCommands || _runWishes.Sending?.Kind == WorkshopCommandKind.Run;
+    /// <summary>Whether there is a machine to ask something of: it runs or is paused, or it was asked to run and is not drawn yet.</summary>
+    private bool HasMachine => MachineTakesCommands || World.WorkshopPhase == WorkshopSimulationPhase.Starting;
     private PartPanelForm PanelForm => CanEdit ? PartPanelForm.Building : MachineTakesCommands ? PartPanelForm.Machine : PartPanelForm.Neither;
 
     /// <summary>Puts the player's wish at the end of the line, shows at once that it is wanted, and sends it when its turn comes. Only Run
     /// and Reset can be asked without a machine, and nothing while an edit, a save or a Reset is on its way.</summary>
     private async Task WishAsync(RunWish wish)
     {
-        if (!CanResetAuthority || (_gpuPending && _runWishes.Sending?.Kind != WorkshopCommandKind.Run)) return;
+        if (!CanResetAuthority || (_gpuPending && World.WorkshopPhase != WorkshopSimulationPhase.Starting)) return;
         if (!HasMachine && wish.Kind is not (WorkshopCommandKind.Run or WorkshopCommandKind.Reset)) return;
         if (!_runWishes.Add(wish)) return;
         if (wish.Kind == WorkshopCommandKind.Reset) { _state.Text = "RESETTING"; Select(null); }
@@ -31,9 +33,16 @@ public partial class Workshop
         ShowMachineControls();
         while (_runWishes.TryTakeNext(out var next))
         {
+            if (next.Kind == WorkshopCommandKind.Reset) _refusal = null;
             try
             {
-                if (WouldChangeSomething(next)) { TellWish(next.Kind); ShowMachineControls(); await SendAsync(next); }
+                if (IsWorthSending(next))
+                {
+                    TellWish(next.Kind);
+                    var answer = SendAsync(next);
+                    ShowMachineControls();
+                    await answer;
+                }
                 // Its own words still stand there when no answer has replaced them.
                 else if (_status.Text == WishWords(next.Kind)) ReconcileCommittedUi();
             }
@@ -43,15 +52,25 @@ public partial class Workshop
         }
     }
 
-    /// <summary>Whether a wish whose turn has come still has something to do, after what the wishes before it did.</summary>
-    private bool WouldChangeSomething(RunWish wish) => wish switch
+    /// <summary>Every wish goes to the machine, which alone knows whether it runs: what the page last drew can be older. Only a rope that the
+    /// page itself has cut is not cut again, and a simulation that has stopped takes nothing but Reset.</summary>
+    private bool IsWorthSending(RunWish wish) => wish.Kind == WorkshopCommandKind.Reset ||
+        (World.WorkshopPhase != WorkshopSimulationPhase.Faulted &&
+            !(wish.Rope is { } rope && (_queuedCuts.Contains((World.WorkshopRead.Epoch, rope)) || IsCut(rope))));
+
+    /// <summary>Tells the player that the machine refused a wish. The wrong phase means that it had nothing left to change, such as Pause on
+    /// a paused machine, and needs no words. A stale revision means the same: only a machine that runs moves on by itself.</summary>
+    private void TellRefusal(WorkshopRejection reason, string words)
     {
-        { Kind: WorkshopCommandKind.Run or WorkshopCommandKind.Reset } => true,
-        { Kind: WorkshopCommandKind.Pause } => World.WorkshopPhase == WorkshopSimulationPhase.Running,
-        { Kind: WorkshopCommandKind.Resume or WorkshopCommandKind.Step } => World.WorkshopPhase == WorkshopSimulationPhase.Paused,
-        { Rope: { } rope } => MachineTakesCommands && !_queuedCuts.Contains((World.WorkshopRead.Epoch, rope)) && !IsCut(rope),
-        _ => MachineTakesCommands
-    };
+        if (reason is WorkshopRejection.WrongPhase or WorkshopRejection.StaleGeneration) ReconcileCommittedUi();
+        else _refusal = _status.Text = words;
+    }
+
+    /// <summary>Puts the last refusal back over what was written since.</summary>
+    private void KeepRefusalReadable()
+    {
+        if (_refusal is { } words && World.WorkshopPhase != WorkshopSimulationPhase.Faulted) _status.Text = words;
+    }
 
     private Task SendAsync(RunWish wish) => wish switch
     {
@@ -86,5 +105,6 @@ public partial class Workshop
         if (!_gpuPending && PanelForm != _drawnPanelForm) RefreshConnectionChoices();
         RefreshCuts();
         RefreshRunControlObservation();
+        KeepRefusalReadable();
     }
 }

@@ -264,8 +264,8 @@ public partial class Workshop
                 _runControlQueued[control.Control] = (epoch, tick, control.Value);
             if (!_workshopUiRemoved)
             {
-                _status.Text = accepted
-                    ? subject + " change accepted for the next physics step." : subject + " change was not applied.";
+                if (accepted) _status.Text = subject + " change accepted for the next physics step.";
+                else TellRefusal(result.Result.Reason, subject + " change was not applied.");
             }
         }
         catch (Exception error) { var failure = WorkshopUiFailure.Report(error, Diagnostics); if (!_workshopUiRemoved) _status.Text = failure; }
