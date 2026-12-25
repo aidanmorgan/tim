@@ -506,7 +506,7 @@ public sealed class HoldTimerPresentationTests(NativeSceneFixture godot)
 
             var expiry=expired.Tick.Value*(double)construction.Settings.PhysicalStepsPerCommit/WorkshopCadenceSettings.PhysicalFrequency;
 
-            var target=WorkshopDeclaredPresentation.Targets(CompiledSceneFixture.Compile(construction)).First(row=>row.Owner.Value==3).Target;
+            var target=CompiledSceneFixture.Compile(construction).Presentation.First(row=>row.Owner.Value==3).Target;
             evaluator.SetVisible(target,AnimationProperty.UniformScale,false);
             evaluator.Accept(Response(expired,5));
             Assert.DoesNotContain(evaluator.Advance(AnimationTestTime.Seconds(expiry)),sample=>sample.Owner.Value==3);

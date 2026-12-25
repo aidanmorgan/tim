@@ -798,30 +798,30 @@ public sealed class IndependentResidenceGuideTests
         var layout = PhysicsGpuAbi.Layout(world);
         var body = (uint)scene.Layout.GetBodySlot(pair.Target);
         var staticBody = (uint)scene.Layout.GetBodySlot(frame);
-        Assert.True(PhysicsGpuAbi.MatchesTarget(world, in layout, (uint)BodyTargetKind.NamedBody, body, body));
-        Assert.True(PhysicsGpuAbi.MatchesTarget(world, in layout, (uint)BodyTargetKind.AllDynamic, PhysicsGpuAbi.NoBody, body));
-        Assert.False(PhysicsGpuAbi.MatchesTarget(world, in layout, (uint)BodyTargetKind.AllDynamic, PhysicsGpuAbi.NoBody, staticBody));
+        Assert.True(PhysicsGpuAbi.MatchesTarget(world, layout, (uint)BodyTargetKind.NamedBody, body, body));
+        Assert.True(PhysicsGpuAbi.MatchesTarget(world, layout, (uint)BodyTargetKind.AllDynamic, PhysicsGpuAbi.NoBody, body));
+        Assert.False(PhysicsGpuAbi.MatchesTarget(world, layout, (uint)BodyTargetKind.AllDynamic, PhysicsGpuAbi.NoBody, staticBody));
 
-        var smaller = layout with { Bodies = (int)body };
+        var smaller = new PhysicsWorldLayout(layout.Counts with { Bodies = (int)body });
         Assert.Equal("Target layout does not match the world's body table.",
-            Assert.Throws<ArgumentException>(() => PhysicsGpuAbi.MatchesTarget(world, in smaller,
+            Assert.Throws<ArgumentException>(() => PhysicsGpuAbi.MatchesTarget(world, smaller,
                 (uint)BodyTargetKind.AllDynamic, PhysicsGpuAbi.NoBody, body)).Message);
         Assert.Equal("Target layout does not match the world's body table.",
-            Assert.Throws<ArgumentException>(() => PhysicsGpuAbi.MatchesTarget(world, default,
+            Assert.Throws<ArgumentException>(() => PhysicsGpuAbi.MatchesTarget(world, new(default),
                 (uint)BodyTargetKind.AllDynamic, PhysicsGpuAbi.NoBody, body)).Message);
         Assert.Equal("Target policy does not name admitted bodies.",
-            Assert.Throws<ArgumentException>(() => PhysicsGpuAbi.MatchesTarget(world, in layout,
+            Assert.Throws<ArgumentException>(() => PhysicsGpuAbi.MatchesTarget(world, layout,
                 0x100u | (uint)BodyTargetKind.NamedBody, body, body)).Message);
 
         var truncatedLength = layout.BodyOffset(layout.Bodies - 1);
         Assert.True(layout.BodyOffset((int)body) + PhysicsGpuAbi.BodyBytes <= truncatedLength);
         Assert.Equal("Target layout does not match the world's body table.",
-            Assert.Throws<ArgumentException>(() => PhysicsGpuAbi.MatchesTarget(world.AsSpan(0, truncatedLength), in layout,
+            Assert.Throws<ArgumentException>(() => PhysicsGpuAbi.MatchesTarget(world.AsSpan(0, truncatedLength), layout,
                 (uint)BodyTargetKind.AllDynamic, PhysicsGpuAbi.NoBody, body)).Message);
 
         // A class kind names a class set by its slot: the first slot past the world's sets is refused.
         Assert.Equal("Target policy does not name admitted bodies.",
-            Assert.Throws<ArgumentException>(() => PhysicsGpuAbi.MatchesTarget(world, in layout,
+            Assert.Throws<ArgumentException>(() => PhysicsGpuAbi.MatchesTarget(world, layout,
                 (uint)BodyTargetKind.Classes, (uint)scene.TargetClassSets.Length, body)).Message);
         AssertRawChamberTargets(profile);
     }

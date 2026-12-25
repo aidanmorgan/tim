@@ -203,8 +203,7 @@ public sealed partial class BrowserWorkshopClient
     }
     private void ReconcileAnimationSchedule(WorkshopSchedule schedule)
     {
-        _declaredVisibilitySent.Clear();
-        if (_schedule?.World.WorldGeneration != schedule.World.WorldGeneration) RetireGoalFeedback();
+        if (_schedule?.World.WorldGeneration != schedule.World.WorldGeneration) { _declared.BeginWorld(); RetireGoalFeedback(); }
     }
 
     /// <summary>The Animation worker's answer to the one control that is out. It belongs to that exact control even if an installation has
@@ -217,7 +216,7 @@ public sealed partial class BrowserWorkshopClient
             reply.EventOrdinal != command.EventOrdinal || !F32Bits.Equal(reply.EventPhase, command.EventPhase))
             throw new ArgumentException("Unowned animation acknowledgement.");
         _animationPending = null;
-        if (kind == AnimationOutputKind.Rejected) { RetryRejectedGoal(command); RetryDeclaredVisibility(command); }
+        if (kind == AnimationOutputKind.Rejected) RetryRejectedGoal(command);
         // The script's lease releases after this callback returns; the next presentation pumps the next owner.
     }
 }

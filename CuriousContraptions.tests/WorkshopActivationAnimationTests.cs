@@ -99,9 +99,9 @@ public sealed class WorkshopActivationAnimationTests
         var bumper = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("bumper"), new(1), 0, 1, 0, 0, 0, 0, 1);
         var receiver = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("basket"), new(2), 3, 1, 0, 0, 0, 0, 1);
         var construction = new WorkshopConstruction(new(1), WorkshopCadenceSettings.Default(), new(bumper, receiver));
-        var targets = WorkshopDeclaredPresentation.Targets(CompiledSceneFixture.Compile(construction));
+        var targets = CompiledSceneFixture.Compile(construction).Presentation;
         Assert.Equal(DeclaredPhysics.Of(new PartId("bumper")).Presentation.Bindings.Count + DeclaredPhysics.Of(new PartId("basket")).Presentation.Bindings.Count,
-            targets.Count);
+            targets.Length);
         Assert.Equal([new GpuBodyId(1)], targets.Take(5).Select(target => target.Owner).Distinct());
         using var session = new NativeClient();
         await session.Construct(construction);
@@ -115,8 +115,11 @@ public sealed class WorkshopActivationAnimationTests
     }
 
 
-    [Fact]
-    public async Task SameConstructionProjectionReplacementRequeuesHiddenOwnerVisibility()
+    // Run keeps the worker's presentation, and with it the hidden part; Reset builds a new one, which shows every part until it is told.
+    [Theory]
+    [InlineData(WorkshopCommandKind.Run, false)]
+    [InlineData(WorkshopCommandKind.Reset, true)]
+    public async Task AHiddenPartStaysHiddenAndOnlyANewWorldIsToldAgain(WorkshopCommandKind command, bool toldAgain)
     {
         using var session = new NativeClient();
         var battery = PlacedParts.Battery(new(1), 0, 1, 0);
@@ -125,14 +128,16 @@ public sealed class WorkshopActivationAnimationTests
         var hidden = Assert.Single(session.Controls);
         Assert.False(hidden.Visible);
         session.Output(hidden, AnimationOutputKind.Acknowledgement);
-        await session.Client.Execute(WorkshopCommandKind.Run);
+        await session.Client.Execute(command);
+        session.Client.SetDeclaredVisible(battery.Id, false);
         session.Frame();
-        Assert.Equal(2, session.Controls.Count);
-        var replacement = session.Controls[1];
-        Assert.Equal(hidden.Target, replacement.Target);
-        Assert.False(replacement.Visible);
-        Assert.NotEqual(hidden.Generation, replacement.Generation);
-        session.Output(replacement, AnimationOutputKind.Acknowledgement);
+        var again = session.Controls.Skip(1).ToArray();
+        Assert.Equal(toldAgain, again.Length == 1);
+        foreach (var control in again)
+        {
+            Assert.Equal((hidden.Target, false), (control.Target, control.Visible));
+            session.Output(control, AnimationOutputKind.Acknowledgement);
+        }
         session.Show(default, session.Declared(battery.Id, 0));
         Assert.False(session.Client.TryDeclaredFrame(session.At(default), battery.Id, out _));
         session.Client.SetDeclaredVisible(battery.Id, true);

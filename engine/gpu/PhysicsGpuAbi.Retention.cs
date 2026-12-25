@@ -42,7 +42,8 @@ public static partial class PhysicsGpuAbi
             outcome == 0 ? null : (RetentionRequestResult)(outcome - 1));
     }
 
-    private static void ValidateRetentionState(ReadOnlySpan<byte> record, MechanicalTransmissionDeclaration relation, ReadOnlySpan<byte> data)
+    private static void ValidateRetentionState(ReadOnlySpan<byte> record, MechanicalTransmissionDeclaration relation, ReadOnlySpan<byte> data,
+        PhysicsWorldLayout layout)
     {
         if (!float.IsFinite(RF(record, MechanicalTransmissionWorkOffset)) ||
             !float.IsFinite(RF(record, MechanicalTransmissionPositiveWorkOffset)) ||
@@ -60,9 +61,9 @@ public static partial class PhysicsGpuAbi
                 throw new ArgumentException("Unowned retention state.");
             return;
         }
-        var slot = CoordinateSlotIndex(R32(record, MechanicalTransmissionDrivenOffset), Layout(data).Prismatics);
-        var slider = ReadPrismatic(data, slot);
-        ValidateRetainedSlider(relation, slider, ReadPrismaticDrive(data, slot));
+        var slot = CoordinateSlotIndex(R32(record, MechanicalTransmissionDrivenOffset), layout.Prismatics);
+        var slider = ReadPrismatic(data, layout, slot);
+        ValidateRetainedSlider(relation, slider, ReadPrismaticDrive(data, layout, slot));
         var bound = RF(record, MechanicalTransmissionRetentionBoundOffset);
         if (!float.IsFinite(bound) || bound < slider.Lower || bound > 0f)
             throw new ArgumentException("Invalid attained retention bound.");
@@ -89,7 +90,7 @@ public static partial class PhysicsGpuAbi
         var reads = new List<PrismaticRetentionRead>();
         for (var i = 0; i < layout.MechanicalTransmissions; i++)
         {
-            var relation = ReadMechanicalTransmission(data, i);
+            var relation = ReadMechanicalTransmission(data, layout, i);
             if (relation.Retention is null) continue;
             reads.Add(RetentionRead(data.Slice(layout.MechanicalTransmissionOffset(i), MechanicalTransmissionBytes), relation));
         }

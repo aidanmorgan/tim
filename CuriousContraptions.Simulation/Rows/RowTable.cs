@@ -208,11 +208,15 @@ internal sealed class RowTable
     public void Sort()
     {
         for (var r = 0; r < Count; r++) Order[r] = r;
-        _order ??= Comparer<int>.Create((a, b) => CanonicalRowOrder.Compare(this, a, b));
-        Array.Sort(Order, 0, Count, _order);
+        Ordering.Sort(Order.AsSpan(0, Count), ref _orderSpare, new CanonicalOrder(this));
     }
 
-    private Comparer<int>? _order;
+    private int[] _orderSpare = [];
+
+    private readonly struct CanonicalOrder(RowTable table) : IComparer<int>
+    {
+        public int Compare(int x, int y) => CanonicalRowOrder.Compare(table, x, y);
+    }
 }
 
 /// <summary>The canonical row order (Physics Core §8): rows sort first by their co-solve key, the sorted dynamic body handles compared

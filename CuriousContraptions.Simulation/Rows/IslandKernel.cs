@@ -19,6 +19,8 @@ internal sealed class KernelResult
     /// <summary>A non-finite input or result discarded the pass: no velocity change, every admitted row <see cref="RowStatus.Discarded"/>.</summary>
     public bool Discarded;
     public int AdmittedRows;
+    /// <summary>The rows the sweep looked at to gather its blocks: each sweep row once, however large the island is.</summary>
+    public int BlockVisits;
     /// <summary>The largest position error |C| over the rows of a dependent equality set whose targets conflicted (Solver Annex,
     /// redundant rows), over its linear rows in metres and its angular rows in radians; 0 when no set conflicted.</summary>
     public float ResidualMetres, ResidualRadians;
@@ -35,7 +37,7 @@ internal sealed class KernelResult
         Grow(ref DeltaVelocity, bodies); Grow(ref DeltaSpin, bodies);
         Array.Clear(Lambda, 0, rows); Array.Clear(Status, 0, rows); Array.Clear(FinalActive, 0, rows); Array.Clear(FinalSide, 0, rows);
         Array.Clear(DeltaVelocity, 0, bodies); Array.Clear(DeltaSpin, 0, bodies);
-        FirstSolve = ExactSolveEnd.Converged; ReSolve = ExactSolveEnd.Converged; HasReSolve = false; Discarded = false; AdmittedRows = 0;
+        FirstSolve = ExactSolveEnd.Converged; ReSolve = ExactSolveEnd.Converged; HasReSolve = false; Discarded = false; AdmittedRows = 0; BlockVisits = 0;
         ResidualMetres = 0f; ResidualRadians = 0f;
     }
 
@@ -62,6 +64,8 @@ internal sealed class IslandKernel
     private float[] _loaded = [];
     private bool[] _moved = [];
     private float[] _firstLambda = [];
+    /// <summary>Each block's first sweep row, by block number, and each sweep row's next one in its block (-1 for none).</summary>
+    private int[] _blockHead = [], _nextInBlock = [];
 
     public KernelResult Solve(RowView view, SolverPass pass)
     {
@@ -251,8 +255,28 @@ internal sealed class IslandKernel
     private static float Component(Vector3 v, int k) => k == 0 ? v.X : k == 1 ? v.Y : v.Z;
 
     // ------------------------------------------------------------------ step 2: the projected sweep
+    /// <summary>Links each admitted <c>Coulomb</c> row to the next one of its block in row order, so that a block finds its rows
+    /// without walking over all others of its island. Admission changes from pass to pass, so each sweep links anew. Block numbers
+    /// count over the whole table, so only the heads of this view's own blocks are reset.</summary>
+    private void LinkBlocks(RowView view)
+    {
+        var blocks = 0;
+        for (var r = 0; r < view.RowCount; r++) blocks = Math.Max(blocks, view.CoulombBlock[r] + 1);
+        Grow(ref _blockHead, blocks); Grow(ref _nextInBlock, view.RowCount);
+        for (var r = 0; r < view.RowCount; r++) if (view.CoulombBlock[r] >= 0) _blockHead[view.CoulombBlock[r]] = -1;
+        for (var r = view.RowCount - 1; r >= 0; r--)
+        {
+            _nextInBlock[r] = -1;
+            var block = view.CoulombBlock[r];
+            if (!_admitted[r] || !IsSweepRow(view, r) || block < 0) continue;
+            _nextInBlock[r] = _blockHead[block];
+            _blockHead[block] = r;
+        }
+    }
+
     private void Sweep(RowView view)
     {
+        LinkBlocks(view);
         Array.Clear(_projected, 0, view.RowCount);
         for (var r = 0; r < view.RowCount; r++)
         {
@@ -273,10 +297,9 @@ internal sealed class IslandKernel
     {
         Span<int> block = stackalloc int[3];
         var count = 0;
-        for (var r = first; r < view.RowCount && count < 3; r++)
+        for (var r = first; r >= 0 && count < 3; r = _nextInBlock[r])
         {
-            if (!_admitted[r] || _exactIndex[r] >= 0 || view.Bound[r] != RowBoundKind.Coulomb) continue;
-            if (r != first && (view.CoulombBlock[first] < 0 || view.CoulombBlock[r] != view.CoulombBlock[first])) continue;
+            _result.BlockVisits++;
             block[count++] = r;
             _projected[r] = true;
         }

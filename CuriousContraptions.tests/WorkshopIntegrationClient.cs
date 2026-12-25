@@ -62,7 +62,7 @@ internal sealed class WorkshopIntegrationClient(WorkshopIntegrationHarness harne
         harness.CommittedLinks();
     public void SetDeclaredVisible(GpuBodyId owner, bool visible)
     {
-        foreach (var target in WorkshopDeclaredPresentation.Targets(harness.Simulation.Scene))
+        foreach (var target in harness.Simulation.Scene.Presentation)
             if (target.Owner == owner)
             {
                 var part = harness.Construction.Instances.Single(instance => instance.Id == owner);

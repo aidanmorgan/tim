@@ -2,6 +2,7 @@ using System;
 using CuriousContraptions.Abstractions;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Linq;
 using CuriousContraptions.Presentation;
 
 namespace CuriousContraptions.Gpu;
@@ -34,49 +35,26 @@ public sealed partial class BrowserWorkshopClient
             : _core.Presentation.CommittedLinks(scene, _installedRead);
     }
 
-    private readonly Dictionary<AnimationTargetId, (GpuBodyId Owner, int Binding, AnimationProperty Property)> _declaredTargets = new(16);
-    private readonly Dictionary<GpuBodyId, List<DeclaredPresentationSample>> _declaredFrame = new(16);
-    private AnimationChannelBatch? _declaredBatch;
-    private readonly Dictionary<GpuBodyId, bool> _declaredVisibility = new(16);
-    private readonly Dictionary<AnimationTargetId, bool> _declaredVisibilitySent = new(16);
+    private readonly DeclaredPresentationIndex _declared = new();
+
+    /// <summary>The animated values that this client has looked at, for the test that bounds a frame's work.</summary>
+    internal long DeclaredVisits => _declared.Visits;
 
     public void SetDeclaredVisible(GpuBodyId owner, bool visible)
     {
         ObjectDisposedException.ThrowIf(_disposed, this); ThrowIfTransportFailed();
-        _declaredVisibility[owner] = visible;
+        _declared.Show(owner, visible);
         PumpDeclaredVisibility();
     }
 
     private void PumpDeclaredVisibility()
     {
         if (_animationPending is not null || _preparation is not null || _schedule is not { } schedule ||
-            _compiledScene is null) return;
-        foreach (var target in _declaredTargets)
-        {
-            var visible = !_declaredVisibility.TryGetValue(target.Value.Owner, out var requested) || requested;
-            if (_declaredVisibilitySent.TryGetValue(target.Key, out var sent) ? sent == visible : visible) continue;
-            foreach (var instance in _construction.Instances)
-                if (instance.Id == target.Value.Owner)
-                {
-                    var declaration = DeclaredPhysics.Of(instance.PartId).Presentation.Bindings[target.Value.Binding];
-                    SendAnimation(new(target.Key, schedule.World.WorldGeneration, checked(_animationSequence + 1),
-                        schedule.World.Epoch.Value, AnimationControlKind.Visibility, visible,
-                        CuriousContraptions.Abstractions.PresentationDriverRules.InitialValue(declaration),
-                        CuriousContraptions.Abstractions.PresentationDriverRules.InitialValue(declaration), 1, AnimationCurve.Linear,
-                        Property: target.Value.Property), schedule);
-                    foreach (var owned in _declaredTargets)
-                        if (owned.Value.Owner == target.Value.Owner) _declaredVisibilitySent[owned.Key] = visible;
-                    return;
-                }
-        }
-    }
-
-    private void RetryDeclaredVisibility(WorkshopAnimationControl command)
-    {
-        if (command.Target.Value >= _core.Presentation.TargetBase)
-            if (_declaredTargets.TryGetValue(command.Target, out var target))
-                foreach (var owned in _declaredTargets)
-                    if (owned.Value.Owner == target.Owner) _declaredVisibilitySent.Remove(owned.Key);
+            !_declared.TryUntold(out var target, out var visible)) return;
+        SendAnimation(new(target.Id, schedule.World.WorldGeneration, checked(_animationSequence + 1),
+            schedule.World.Epoch.Value, AnimationControlKind.Visibility, visible, target.InitialValue, target.InitialValue, 1,
+            AnimationCurve.Linear, Property: target.Property), schedule);
+        _declared.Tell(target.Owner, visible);
     }
 
     private SimulationEpoch _firstSamplesEpoch;
@@ -105,10 +83,8 @@ public sealed partial class BrowserWorkshopClient
 
     private void InstallDeclaredTargets(ICompiledScene construction)
     {
-        _declaredTargets.Clear(); _declaredFrame.Clear(); _declaredBatch = null;
-        _declaredVisibility.Clear(); _declaredVisibilitySent.Clear();
-        foreach (var binding in construction.Presentation)
-            _declaredTargets.Add(binding.Target, (binding.Owner, binding.Binding, _core.Presentation.PropertyFor(binding.Declaration.Property)));
+        _declared.Install(construction.Presentation.Select(track => new DeclaredTarget(track.Target, track.Owner, track.Binding,
+            _core.Presentation.PropertyFor(track.Declaration.Property), PresentationDriverRules.InitialValue(track.Declaration))));
     }
 
     /// <summary>One part's channels at the moment that this frame draws its bodies at.</summary>
@@ -116,25 +92,8 @@ public sealed partial class BrowserWorkshopClient
         out IReadOnlyList<DeclaredPresentationSample> samples)
     {
         ObjectDisposedException.ThrowIf(_disposed, this); ThrowIfTransportFailed();
-        samples = [];
-        if (physical.World != Epoch || _channels.At(physical.Moment) is not { } batch ||
-            _declaredVisibility.TryGetValue(owner, out var visible) && !visible) return false;
-        if (!ReferenceEquals(batch, _declaredBatch)) ArrangeByOwner(batch);
-        if (!_declaredFrame.TryGetValue(owner, out var owned) || owned.Count == 0) return false;
-        samples = owned;
-        return true;
-    }
-
-    private void ArrangeByOwner(AnimationChannelBatch batch)
-    {
-        foreach (var owned in _declaredFrame.Values) owned.Clear();
-        foreach (var channel in batch.Channels)
-        {
-            if (!_declaredTargets.TryGetValue(channel.Target, out var target) || channel.Property != target.Property)
-                throw new ArgumentException("A world's channel has no declared target.");
-            if (!_declaredFrame.TryGetValue(target.Owner, out var owned)) _declaredFrame.Add(target.Owner, owned = new(4));
-            owned.Add(new(channel.Target, target.Owner, target.Binding, _core.Codecs.Animation.Value(channel.Property, channel.Value)));
-        }
-        _declaredBatch = batch;
+        samples = physical.World == Epoch && _channels.At(physical.Moment) is { } batch
+            ? _declared.Of(owner, batch, _core.Codecs.Animation) : [];
+        return samples.Count > 0;
     }
 }

@@ -517,7 +517,7 @@ public sealed class EventRingConsumerTests
         await using var ring = await WorkshopIntegrationHarness.Running(bench);
         var run = new Animation(ring, bench);
         var duration = (double)Duration(part);
-        var target = WorkshopDeclaredPresentation.Targets(CompiledSceneFixture.Compile(bench)).First(entry => entry.Owner == owner);
+        var target = CompiledSceneFixture.Compile(bench).Presentation.First(entry => entry.Owner == owner);
         var property = WorkshopDeclaredPresentation.Property(DeclaredPhysics.Of(part).Presentation.Bindings[0].Property);
         var tick = run.Harness.Committed.Tick.Value + 1;
         SimulationEventRecord At(ulong sequence, double seconds) => new(sequence, tick, kind, EventSource(bench, owner, kind), 0,

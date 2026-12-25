@@ -275,7 +275,7 @@ public sealed class CannonIntegrationTests
     {
         var construction = Vertical();
         await using var h = await WorkshopIntegrationHarness.Running(construction);
-        var sleeve = WorkshopDeclaredPresentation.Targets(CompiledSceneFixture.Compile(construction))
+        var sleeve = CompiledSceneFixture.Compile(construction).Presentation
             .Single(target => target.Owner == new GpuBodyId(1) && target.Binding == 5).Target;
         h.Presentation!.SetVisible(sleeve, AnimationProperty.LocalTranslation, false);
         await h.Advance(324); // after the two-second shot and its authored0.53s clip, before another request
