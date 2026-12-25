@@ -887,9 +887,11 @@ public sealed class PutDownTests
     }
 
     /// <summary>The preview asks for a place on every frame. Architecture guard (spec-lesson-goal-hotfix section 9): among 30 parts one
-    /// place costs at most 100 exact tests of a solid against a hollow shape (about 0.02 ms each, so 2 ms), whatever part is in hand,
-    /// and at most 21 of two hollow shapes (about 1 ms each): 12, one for each pair at the place pointed at, and 9 for the way down to what
-    /// is below it, which looks 0.05 m down and halves that seven times. An unchanged pointer, part and bench cost none at all.
+    /// place costs at most 100 exact tests of a solid against a hollow shape, whatever part is in hand, and at most 21 of two hollow shapes:
+    /// 12, one for each pair at the place pointed at, and 9 for the way down to what is below it, which looks 0.05 m down and halves that
+    /// seven times. An unchanged pointer, part and bench cost none at all. The count does not bound the longest frame, because the search
+    /// pauses only between tests. Native Debug, one test with a solid: 0.002 ms in the middle, 0.17 ms for 99 of 100, 3 ms at most; of two
+    /// hollow shapes: 0.010, 2.3 and 104 ms.
     /// failure: a held Pipe costs hundreds of them on every frame, and the page stands still.</summary>
     [Fact]
     public void AHeldPartCostsFewHollowTestsAmongThirtyParts()

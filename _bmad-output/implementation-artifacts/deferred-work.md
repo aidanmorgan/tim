@@ -779,6 +779,14 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - place: `ENGINE-TUNNEL-QUALIFICATION`'s contract ([epics](../planning-artifacts/epics.md#story-engine-tunnel-qualification-tunnelling-envelope-for-every-shape)), which now names these scenarios.
 - owner: `ENGINE-TUNNEL-QUALIFICATION`. Status: backlog.
 
+### Bars and sheets through a 5 cm tube wall at 25 m/s, in `ENGINE-TUNNEL-QUALIFICATION` (lesson-goal-hotfix, 25 December 2026)
+
+- **source:** a native probe on `e978afb8`, 288 runs of 1 s: a bar (5 cm), plate (25 cm) or sheet (4 cm) falls onto a fixed lying tube of radius 0.7 m with a 5 cm wall, or the tube falls onto one of them; 1 kg at 0, 5, 12 and 25 m/s, 50 kg at 0 and 12 m/s.
+- **summary:** three of the 48 runs at 25 m/s end wrong, each with 1 kg and 5.2 cm of way in one substep: a bar along the tube stays in its wall; a bar turned 20 degrees goes through into the bore; a tube that falls on a sheet along it stays there with its wall pierced. Up to 12 m/s none stays in the wall or passes it. The step being longer than the wall is thick is the likely cause, not a proven one.
+- **also open:** the runtime's contacts and admission's candidates come from one `HollowContactQuery.Collect`, which finds no penetrating contact for a wall already straight through a tube. Admission has its own surface search for that state now, the runtime has not. No probe run reached the state from outside.
+- **not tried:** a motor or pusher that presses with force, a torus, a frustum, other wall thicknesses.
+- **owner:** `ENGINE-TUNNEL-QUALIFICATION`. **Status:** backlog.
+
 <a id="hollow-pair-unreduced-solver-load"></a>
 ### Solver load of unreduced hollow–hollow manifolds (initial-overlap-refusal, review pass 6, coordinator decision P6-5)
 
