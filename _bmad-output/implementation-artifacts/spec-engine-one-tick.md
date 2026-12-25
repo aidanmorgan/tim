@@ -231,6 +231,22 @@ Chrome's setting slows the page only; the workers need their own. The machine's 
 
 What the page would pay for the Animation worker's work is measured last, by evaluating the channels of both machines on the page, slowed 4 times. The page's C# is probably interpreted, not compiled, so this is not to be guessed. The numbers go to the later decision about that worker.
 
+### Measured on 26 December 2026
+
+Chrome on the shared Mac (load 19–33 with 133 parts), page slowed 4 times, compiled bundles of main and of this slice built the same way, in the order main, new, new, main, two Runs each. The bundle is a quick local one of `83980f2c`. "Page work" is the frame callback and all messages of the page's thread together, in ms for each drawn frame, from profiles of their own.
+
+| | Main | This slice |
+| --- | --- | --- |
+| 133 parts: new pictures a second, after the first two seconds | 43.9–46.2 | 47.7–52.1 |
+| 133 parts: longest standstill at the start of a Run | 950–1,233 ms | 150–317 ms |
+| 133 parts: page work | 19.0–21.0 | 17.4–18.9 |
+| 142 standing parts: new pictures in the 10 s window (nothing moves after the start) | 7–16 | 57–62 |
+| 142 standing parts: longest standstill at the start of a Run | 900–1,117 ms | 267–317 ms |
+| 142 standing parts: page work | 18.4–19.1 | 18.7–19.9 |
+
+- Main's standstill at the start has a cause of its own, which the branch `parts-list` repairs by itself: the page rebuilds the list of parts at every step of catching up. That gain and this slice's overlap, so they must not be added.
+- With 142 standing parts the page's work for a frame is 0.7 ms higher on average, and the two ranges overlap.
+
 ## Later slices, not here
 
 1. **Contacts of boxes against hollow shapes:** 31 % of a tick of 142 standing parts, although nothing moves. Keep them while neither body moves. Worth its own slice first; it changes physics, so it must not hide in this one.
