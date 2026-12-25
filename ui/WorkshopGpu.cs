@@ -158,6 +158,8 @@ public partial class Workshop
             finally { restorePreview(); }
 
             await SubmitUndoableConstruction(previous, proposed);
+            // Moved or refused, the depth in use is the part's, so that the front view shows it and a click takes it.
+            if (!_workshopUiRemoved && _selected is { } settled) SetLayer(settled.Position.Z);
         }
         catch (Exception error)
         {

@@ -791,9 +791,16 @@ public partial class Workshop : Node3D
         CancelPosePreview();
         if (_undo.Count == 0) return;
         Select(null);
+        var depths = World.Parts.ToDictionary(part => part.AuthoredId, part => part.Position.Z);
         var accepted = await SubmitConstruction(_undo[^1]);
         if (_workshopUiRemoved) return;
-        if (accepted) _undo.RemoveAt(_undo.Count - 1);
+        if (accepted)
+        {
+            _undo.RemoveAt(_undo.Count - 1);
+            // The depth in use goes with the part that is put back.
+            if (World.Parts.FirstOrDefault(part => !depths.TryGetValue(part.AuthoredId, out var depth) || depth != part.Position.Z) is { } back)
+                SetLayer(back.Position.Z);
+        }
         RefreshPalette();  RefreshLayers();
     }
 

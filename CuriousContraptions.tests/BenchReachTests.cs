@@ -370,6 +370,78 @@ public sealed partial class PalettePlacementTests
         finally { Release(scene); viewport.Free(); }
     }
 
+    public enum WayToADepth { Place, Drag, Arrow, RefusedKey, Undo, UndoneDelete }
+
+    /// <summary>The depth in use is that of the part that the player has just put down, or that Undo has put back. failure: the player moves a
+    /// ball in the angled view, takes the front view, and the ball is pale there and no click takes it.</summary>
+    [Theory]
+    [InlineData(WayToADepth.Place)]
+    [InlineData(WayToADepth.Drag)]
+    [InlineData(WayToADepth.Arrow)]
+    [InlineData(WayToADepth.RefusedKey)]
+    [InlineData(WayToADepth.Undo)]
+    [InlineData(WayToADepth.UndoneDelete)]
+    public void ThePartJustPutDownCanBeTakenInTheFrontView(WayToADepth way)
+    {
+        const float Aside = 1.5f; // Metres along the bench's depth, far outside the part of it that the front view shows solid.
+        var (scene, client) = BenchScene(new PartId("ball"), PlacementAnswer.Applied);
+        try
+        {
+            var camera = Assert.Single(Descendants<Camera3D>(scene));
+            var gizmo = Assert.Single(Descendants<RotationGizmo>(scene));
+            Assert.Empty(Click(scene, camera.UnprojectPosition(BenchMiddle + (way == WayToADepth.Place ? Vector3.Back * Aside : Vector3.Zero))));
+            MachinePart Ball() => Assert.Single(scene.World.Parts);
+            var depth = way switch
+            {
+                WayToADepth.Place or WayToADepth.Drag or WayToADepth.Arrow => Aside,
+                _ => 0f
+            };
+            switch (way)
+            {
+                case WayToADepth.Drag or WayToADepth.Undo:
+                    Assert.Empty(Select(scene, Ball()));
+                    using (var slide = new InputEventMouseMotion { Position = camera.UnprojectPosition(Ball().GlobalPosition + Vector3.Back * Aside) })
+                        Assert.Empty(Input(scene, slide));
+                    Assert.Empty(EndGesture(scene, false));
+                    if (way == WayToADepth.Drag) break;
+                    Assert.InRange(Ball().Position.Z, Aside - .2f, Aside + .2f);
+                    Action(scene, "↺ Undo");
+                    break;
+                case WayToADepth.Arrow:
+                    gizmo.SetMoveMode(true);
+                    gizmo.Follow(Ball(), true, camera);
+                    var handle = gizmo.HandlePosition(2);
+                    Assert.Empty(Click(scene, camera.UnprojectPosition(handle)));
+                    Assert.Equal(2, gizmo.ActiveAxis);
+                    using (var pull = new InputEventMouseMotion { Position = camera.UnprojectPosition(handle + Vector3.Back * Aside) }) scene._Input(pull);
+                    Assert.Empty(EndGesture(scene, false));
+                    break;
+                case WayToADepth.RefusedKey:
+                    client.Answer = PlacementAnswer.Rejected;
+                    using (var key = new InputEventKey { Pressed = true, Keycode = Key.Pageup }) Assert.Empty(Input(scene, key));
+                    break;
+                case WayToADepth.UndoneDelete:
+                    using (var key = new InputEventKey { Pressed = true, Keycode = Key.Delete }) Assert.Empty(Input(scene, key));
+                    Assert.Empty(scene.World.Parts);
+                    Depth(scene).Value = Aside;
+                    Action(scene, "↺ Undo");
+                    break;
+            }
+            Assert.InRange(Ball().Position.Z, depth - .2f, depth + .2f);
+
+            Assert.Empty(Cancel(scene));
+            Action(scene, "Front view");
+            scene._Process(0);
+            Assert.False(gizmo.Visible); // Nothing is chosen.
+            Assert.Equal(1f, Opacity(Ball()));
+            Assert.Empty(Click(scene, camera.UnprojectPosition(Ball().GlobalPosition)));
+            scene._Process(0);
+            Assert.True(gizmo.Visible, "the click did not take the ball");
+            Assert.Empty(godot.Errors.Drain());
+        }
+        finally { Release(scene); }
+    }
+
     /// <summary>The simulation has stopped in an edit, and its Reset takes long. Reset stays on as long as the page says that it asks the
     /// machine to stop. failure: the page names a button that is off.</summary>
     [Fact]
