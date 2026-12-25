@@ -1010,7 +1010,7 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **summary:** it breaks the owner's rule "We shouldn't stop the game due to slowness". An exchange counts only when it ends within 2 ms, because the Simulation worker stands still while it asks. If none does, the start waits without end. After three seconds the page says that it matches the clocks and that reloading does not help.
 - **evidence:** Chrome with a clock worker that is 2 to 5 ms late at every answer: not usable after 90 s. If it is that late only after it has slept, as a phone is, the game starts in 5 s. All 500 exchanges on the owner's phone ended within 2 ms.
 - **destination:** ENGINE-ONE-TICK, which leaves no clock exchange at all. Accepted for `812706fc` only (coordinator, 24 December 2026).
-- **status:** open.
+- **status:** done with ENGINE-ONE-TICK (25 December 2026): there is no clock exchange, so no start waits for one.
 
 ### Defect: on a slow page a run plays but its picture stands still (live-load-repair, 24 December 2026)
 
@@ -1025,8 +1025,8 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 
 - **source_spec:** `_bmad-output/implementation-artifacts/spec-live-load-repair.md` (L15).
 - **summary:** Firefox and Safari have not been tried. A clock with 20 µs steps does not fit the declared 100 µs timestamp uncertainty, so that number itself must grow, and it is fixed in several places.
-- **destination:** the next clock slice. Owner: startup lane.
-- **status:** open.
+- **destination:** the browser checks of the release, for trying both browsers.
+- **status:** the clock part is done with ENGINE-ONE-TICK (25 December 2026): no timestamp crosses a worker, so there is no uncertainty to declare. Open: Firefox and Safari have still not been tried.
 
 ### A Bumper put down slightly overlapping the ball stops the Run (lesson-goal-hotfix, 24 December 2026)
 
@@ -1092,6 +1092,24 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
   2. A page slowed 6 and 20 times shows the ball moving in the frames that it draws, measured by the ball's height against the run clock. The play-faults slice repaired this for the present history of poses; the new ring must keep it, and remove the gap of about a second without a frame just after the start at 20 times.
 - **tests:** irregular, late and burst arrivals; any clock offset or drift between the workers, which must make no difference at all; 10 to 100 % speed; screens of 30, 60 and 120 Hz.
 - **owner and order:** the play-faults lane, its next slice, not before this slice's three open commits (pause rule, declared parts, box and ring) are in. The lane then first gives the coordinator its plan and what it would do differently.
+- **status:** built (`spec-engine-one-tick.md`), not yet published.
+
+### A Construct with another cadence is not refused in words (ENGINE-ONE-TICK blind review, 25 December 2026)
+
+- **source_spec:** `_bmad-output/implementation-artifacts/spec-engine-one-tick.md`.
+- **summary:** a Construct command sent straight to the client with a cadence other than the installed one ends as `Faulted` with `InvalidRead`, not as a typed refusal.
+- **evidence:** the blind reviewer's probe on `cdd04ada`. No player can send it: `MachineWorld.ReplaceConstruction` (`engine/MachineWorld.Gpu.cs`) keeps the session's cadence. It looks older than the slice; nobody ran it on main.
+- **what it needs:** the command is refused with its reason and the installed machine stays, with a test through the client.
+- **destination:** the next slice that changes Construct or adds a control for the cadence.
+- **status:** open.
+
+### Does the page's memory keep growing from Run to Run? (ENGINE-ONE-TICK, 25 December 2026)
+
+- **source_spec:** `_bmad-output/implementation-artifacts/spec-engine-one-tick.md`.
+- **summary:** with 142 parts the page's process still grew by about 6 MB a minute at the end of 14 Runs. Nine minutes neither show nor exclude a leak.
+- **evidence:** Chrome, interpreted page, two sessions each in turns, after the last Reset: `cdd04ada` 853 and 852 MB (6.0 and 6.6 MB a minute over the last seven Runs), main `d1128e49` 1,077 and 1,051 MB (8.3 and -0.7).
+- **what it needs:** one session of 30 minutes on the compiled page, and if it still grows, the kind of memory that grows.
+- **destination:** the ENGINE-ONE-TICK lane, directly after its publication.
 - **status:** open.
 
 ### HIDDEN-TAB-PAUSE: a tab that is hidden pauses its run (play faults, 24 December 2026)
