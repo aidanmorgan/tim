@@ -19,7 +19,7 @@ import * as committedReadSlot from '../../CuriousContraptions.web/wwwroot/commit
 
 interface Posted {
     awaitingBootstrap?: boolean; ready?: boolean; read?: Uint8Array; readIdentity?: Uint8Array; acknowledgement?: Uint8Array; sequence?: Uint8Array;
-    failure?: boolean; rejected?: boolean; detail?: string; clockReply?: Uint8Array; scheduleControl?: Uint8Array; matchingClocks?: boolean;
+    failure?: boolean; fileFailure?: boolean; rejected?: boolean; detail?: string; clockReply?: Uint8Array; scheduleControl?: Uint8Array; matchingClocks?: boolean;
 }
 
 const source = await readFile('CuriousContraptions.Simulation/wwwroot/worker.js', 'utf8');
@@ -488,6 +488,24 @@ test(`a clock context that fails ${name} ends the start with its reason`, async 
     assert.deepEqual(failures(), ['Clock master failed: the clock context ran out of memory']);
     assert.equal(boundary.closed, 1);
 });
+// Defect: the script of the clock does not arrive, and the player gets no advice for a missing file. The page takes the first reason that it hears.
+for (const [name, message, fileFailure] of [['whose script does not arrive is a missing file', undefined, true], ['that throws is not', 'A line of the clock threw.', false]] as const)
+    test(`a clock context ${name}`, async () => {
+        const LostWorker = class {
+            onerror?: (event: unknown) => void;
+            constructor() { queueMicrotask(() => this.onerror?.({ message })); }
+            postMessage() {}
+            terminate() {}
+        };
+        const boundary = await loadWorker({ ...derivationHost(), InitializeHost: () => {}, CaptureMode: () => WorkshopCaptureMode.Production,
+            Bootstrap: () => new Uint8Array(16), AnimationPeer: () => new Uint8Array(64) }, { Worker: LostWorker });
+        await boundary.self.onmessage({ data: { bootstrap: new Uint8Array(16), captureMode: WorkshopCaptureMode.Production,
+            clockRing: clockRing.createClockRing(), poseRing: new SharedArrayBuffer(3 * (16 + 16 * 64)) } });
+        const first = boundary.messages.find(posted => posted.failure);
+        assert.ok(first); assert.equal(first.fileFailure === true, fileFailure);
+        assert.ok(first.detail?.includes(message ?? 'clock of the simulation could not be loaded'));
+        assert.equal(boundary.closed, 1);
+    });
 
 // Story 9A.3: a receipt the managed ledger refuses (a mismatched, duplicate or unpublished one) is a typed rejection reported
 // through the failure envelope, never a silent return; the session is retired, so no later read or receipt is handled.

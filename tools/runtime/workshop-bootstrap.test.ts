@@ -68,7 +68,7 @@ async function boot(scenario: Scenario, { mark = 'A', site = mark, silence, rest
         } };
     class Port { onmessage?: (event: { data: unknown }) => void; close() {} }
     const context = vm.createContext({
-        URL, URLSearchParams, Error, Promise, WebAssembly, performance: { timeOrigin: 1000, now: () => 1, mark() {}, measure: () => ({ duration: 1 }), getEntriesByType: () => [] },
+        URL, URLSearchParams, Error, RangeError, Promise, WebAssembly, performance: { timeOrigin: 1000, now: () => 1, mark() {}, measure: () => ({ duration: 1 }), getEntriesByType: () => [] },
         document: { baseURI: 'https://game.test/build-A/', getElementById: (id: string) => elements[id], querySelector: () => ({ content: mark }),
             body: { appendChild() { overlay.isConnected = true; } } },
         location: { href: 'https://game.test/', search: '', reload() { reloads++; resolveDone(); } },
@@ -270,6 +270,19 @@ for (const [file, scenario, reason, words] of lostFiles)
         const h = await boot(scenario, { mark: markOf(300), reason }); assert.equal(h.reloads, 0); assert.equal(h.reload.hidden, false);
         assert.match(h.notice.value, /^The game could not start\./); assert.match(h.notice.value, words); assert.match(h.notice.value, bothCauses);
     });
+// Defect: all files are there, the browser refuses the memory for the game, and the player is told to wait for a new version and check the connection.
+for (const [age, minutes] of [['an old page', 300], ['a page published just now', 5]] as const) {
+    test(`${age} on a device without enough memory says so and what helps`, async () => {
+        const h = await boot(Scenario.EngineFailure, { mark: markOf(minutes), reason: new RangeError('Cannot allocate Wasm memory for new instance') });
+        assert.equal(h.reloads, 0); assert.equal(h.reload.hidden, false);
+        assert.match(h.notice.value, /^The game could not start\.\n[^]*not have enough free memory[^]*Close other tabs or programs, then reload the page/);
+        assert.equal(/new version|just been updated|connection/.test(h.notice.value), false);
+    });
+    test(`${age} whose engine stops while it is prepared shows only that reason`, async () => {
+        const h = await boot(Scenario.EngineFailure, { mark: markOf(minutes), reason: wasmTrap() });
+        assert.equal(h.notice.value, 'The game could not start.\nunreachable'); assert.equal(h.reload.hidden, false);
+    });
+}
 const failedStart = 'The game could not start.\nengine initialization failed';
 test('a failed start shows its reason when the site cannot be reached', async () => {
     const h = await boot(Scenario.EngineFailure, { site: null }); assert.equal(h.reloads, 0); assert.ok(h.notice.value.startsWith(failedStart));

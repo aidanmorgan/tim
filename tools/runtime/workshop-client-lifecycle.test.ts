@@ -22,8 +22,9 @@ import { EventRingCursor, eventDelivery } from '../../CuriousContraptions.web/ww
 import { AnimationOutputKind, AnimationProperty, NativeClockProfile, WorkshopCaptureMode, WorkshopRuntimeRole } from '../e2e/.wire/curious-contraptions/wire.js';
 import { WorkshopTransportState } from '../e2e/.enums/mirrored.js';
 import { LoadingStage } from '../../CuriousContraptions.web/wwwroot/workshop-isolation.js';
-/** Stands for the page's own class: its module needs a page to load. */
+/** These two stand for the page's own classes: their module needs a page to load. */
 class FileFailure extends Error {}
+class MemoryFailure extends Error { constructor(cause?: unknown) { super('not enough memory', { cause }); } }
 
 const path = pathToFileURL('CuriousContraptions.web/wwwroot/workshop-client.js');
 const source = readFileSync(path, 'utf8');
@@ -89,7 +90,7 @@ async function clientHarness(loadRuntimes = true, failAnimationConstructor = fal
             : name.includes('clock-ring') ? { ...clockRing, requestReply: context.requestReply }
             : name.includes('event-ring') ? { EventRingCursor, eventDelivery }
             : name.includes('native-clock') ? { admitNativeClock: context.admitNativeClock, nativeNow: context.nativeNow, nativeClockEvidence: context.nativeClockEvidence }
-            : { FileFailure, requireIsolation: context.requireIsolation, watchIsolation: context.watchIsolation, isolationQualified: context.isolationQualified, isolationEvidence: context.isolationEvidence, stopIsolation: context.stopIsolation, reportStage: (stage: LoadingStage, done?: number) => { stages.push({ stage, done }); } };
+            : { FileFailure, MemoryFailure, requireIsolation: context.requireIsolation, watchIsolation: context.watchIsolation, isolationQualified: context.isolationQualified, isolationEvidence: context.isolationEvidence, stopIsolation: context.stopIsolation, reportStage: (stage: LoadingStage, done?: number) => { stages.push({ stage, done }); } };
         return new vm.SyntheticModule(Object.keys(values), function () { for (const [key, value] of Object.entries(values)) this.setExport(key, value); }, { context: realm });
     });
     await module.evaluate();
@@ -276,6 +277,12 @@ for (const index of [0, 1]) for (const fileFailure of [true, false]) test(`worke
     await assert.rejects(h.creation, /could not load.*download failed/);
     assert.equal(h.stops[0] instanceof FileFailure, fileFailure);
     assert.ok(h.workers.every(worker => worker.terminated));
+});
+for (const index of [0, 1]) test(`worker ${index} that gets no memory rejects the start for that reason and not for a missing file`, async () => {
+    const h = await clientHarness(false);
+    h.workers[index].onmessage({ data: { failure: true, memoryFailure: true, detail: 'The runtime could not load. RangeError: Out of memory' } });
+    await assert.rejects(h.creation, /not enough memory/);
+    assert.ok(h.stops[0] instanceof MemoryFailure);
 });
 for (const index of [0, 1]) for (const [message, fileFailure] of [['', true], ['A line of the worker threw.', false]] as const)
     test(`worker ${index} whose error ${fileFailure ? 'has no message did not arrive' : 'has a message is no missing file'}`, async () => {

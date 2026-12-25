@@ -29,7 +29,7 @@ function envelope(value: unknown): Record<string, unknown> {
 }
 
 import { admitNativeClock, nativeNow } from './native-clock.js';
-import { requireIsolation, watchIsolation, stopIsolation, reportStage, FileFailure, LoadingStage } from './workshop-isolation.js';
+import { requireIsolation, watchIsolation, stopIsolation, reportStage, FileFailure, MemoryFailure, LoadingStage } from './workshop-isolation.js';
 import { createClockRing, attachClockRing, requestReply, heartbeat } from './clock-ring.js';
 // Generated const enums (schema and [MirroredToTypeScript]): their members are inlined, so this shipped module keeps no runtime import.
 import { AnimationOutputKind, NativeClockProfile, WorkshopCaptureMode, WorkshopRuntimeRole } from '../../tools/e2e/.wire/curious-contraptions/wire.js';
@@ -103,9 +103,10 @@ function fail(client: Client, error: unknown, retiring = false) {
 function workerError(event: ErrorEvent, notLoaded: string) {
     return event.message?.trim() ? new Error(event.message) : new FileFailure(notLoaded);
 }
-/** The failure that a worker reports of itself. Only the worker knows whether it was loading its files. */
+/** The failure that a worker reports of itself. Only the worker knows whether a file or the memory for its program was the cause. */
 function reportedFailure(message: Record<string, unknown>, unnamed: string) {
     const detail = typeof message.detail === 'string' ? message.detail : unnamed;
+    if (message.memoryFailure === true) return new MemoryFailure(detail);
     return message.fileFailure === true ? new FileFailure(detail) : new Error(detail);
 }
 // ENGINE-ONE-WAY-INSTALL D7: once qualified, the Animation worker is a cosmetic consumer. Its failure retires only that consumer (the

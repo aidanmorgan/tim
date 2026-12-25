@@ -26,7 +26,7 @@ async function loadManifest(): Promise<Record<string, number>> {
     }
     return sizes;
 }
-import { prepareIsolation, waitForQualification, stopIsolation, requireIsolation, reportStage, startupMilliseconds, FileFailure, LoadingStage } from './workshop-isolation.js';
+import { prepareIsolation, waitForQualification, stopIsolation, requireIsolation, reportStage, startupMilliseconds, FileFailure, MemoryFailure, LoadingStage } from './workshop-isolation.js';
 // The game asks for these two itself later. Named here, they are missed at once and by the page's first script, as every start script is.
 import './workshop-client.js';
 import './workshop-observation.js';
@@ -99,7 +99,7 @@ const GODOT_THREADS_ENABLED = false;
         if (!initializing) return;
         simulationFiles = stage === LoadingStage.LoadingSimulation ? done : undefined;
         if (simulationFiles !== undefined && simulationTravels) stage = LoadingStage.DownloadingSimulation;
-        slowStart ??= setTimeout(() => { takesLong = true; showExplanations(); },Math.max(0, SLOW_START_MILLISECONDS - startupMilliseconds()));
+        slowStart ??= setTimeout(() => { takesLong = true; showExplanations(); }, Math.max(0, SLOW_START_MILLISECONDS - startupMilliseconds()));
         if (statusStage.textContent !== STAGE_WORDS[stage]) statusStage.textContent = STAGE_WORDS[stage];
         const megabytes = (bytes: number) => Math.round(bytes / 1000000);
         statusAmount.textContent = done === 0 ? '' : simulationFiles !== undefined ? ` (${done} files so far)`
@@ -250,12 +250,12 @@ const GODOT_THREADS_ENABLED = false;
         const stack = value.stack ?? '';
         return /-extension:\/\//.test(stack) && !stack.includes(site) ? undefined : value;
     }
-    /** What failed while the engine's loader worked. It loads files and nothing else, so a file is the cause, unless the program that it loaded has
-     * itself stopped. */
+    /** What failed while the engine's loader worked. It loads the files and reserves the memory of the program. So a file is the cause, unless the
+     * browser refused the memory, which it says with a RangeError, or the program has itself stopped. */
     function loaderFailure(value: unknown) {
         const failure = startFailure(value);
         if (failure === undefined || failure !== value || failure instanceof WebAssembly.RuntimeError) return failure;
-        return new FileFailure(failure.message, failure);
+        return failure instanceof RangeError ? new MemoryFailure(failure) : new FileFailure(failure.message, failure);
     }
     const rejected = (event: PromiseRejectionEvent) => { const failure = loaderFailure(event.reason); if (failure) stopIsolation(failure); };
     const thrown = (event: ErrorEvent) => { const failure = startFailure(event.error); if (failure) stopIsolation(failure); };

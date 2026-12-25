@@ -10,6 +10,13 @@ export type ShowStage = (stage: LoadingStage, done?: number, total?: number) => 
 export class FileFailure extends Error {
     constructor(message: string, cause?: unknown) { super(message, { cause }); this.name = 'FileFailure'; }
 }
+/** The browser refused the game the memory that it needs. */
+export class MemoryFailure extends Error {
+    constructor(cause?: unknown) {
+        super('This device does not have enough free memory for the game. Close other tabs or programs, then reload the page.', { cause });
+        this.name = 'MemoryFailure';
+    }
+}
 // The page and its worker lie beside the folders of the builds; document.baseURI names this build's own folder.
 const scope = new URL('./', location.href);
 const script = new URL('workshop-isolation-worker.js', scope);
