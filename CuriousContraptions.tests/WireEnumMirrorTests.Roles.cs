@@ -129,7 +129,6 @@ public sealed partial class WireEnumMirrorTests
         "CuriousContraptions.Gpu.ActivationProvenance",
         "CuriousContraptions.Gpu.ActivationSensor",
         "CuriousContraptions.Gpu.ActivationTransitionKind",
-        "CuriousContraptions.Gpu.AnimationServiceTurn",
         "CuriousContraptions.Gpu.AssistanceValue",
         "CuriousContraptions.Gpu.AuthoredInventoryUse",
         "CuriousContraptions.Gpu.BoxQueryRefusal",

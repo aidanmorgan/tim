@@ -964,9 +964,25 @@ public sealed class WorkshopActivationAnimationTests
         public void SendProbe(int client, byte[] probe)
         {
             if (ClockUnanswered) return;
-            var now = WorkshopNativeClock.FromMilliseconds(_milliseconds);
-            _event = WorkshopClockWire.EncodeReply(probe, _peer, now, now, _derivation, 0);
+            var master = WorkshopNativeClock.FromMilliseconds(_milliseconds - _masterBack);
+            _event = WorkshopClockWire.EncodeReply(probe, _peer, master, master, _derivation, 0);
             _clockReply();
+        }
+        private double _masterBack;
+        /// <summary>From now on the master clock answers the page and the Animation worker with a new derivation that is this much earlier.</summary>
+        public void SetMasterBack(int milliseconds)
+        {
+            (_masterBack, _derivation) = (_masterBack + milliseconds, new(_derivation.Value + 1));
+            Animation.SetMasterBack(milliseconds * 1_000_000L);
+        }
+        /// <summary>One look of the real Animation worker for its next pulse; the page receives what it sends.</summary>
+        public void ServiceAnimation()
+        {
+            foreach (var bytes in Animation.Evaluate(WorkerNow()))
+            {
+                _event = bytes;
+                _animationOutput();
+            }
         }
         public byte[] EventBytes(int client) => _event;
         public byte[] EventReadIdentity(int client) => _readIdentity;

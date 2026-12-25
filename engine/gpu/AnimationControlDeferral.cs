@@ -2,17 +2,10 @@ using System;
 
 namespace CuriousContraptions.Gpu;
 
-/// <summary>Why the Animation worker held a channel control instead of applying it.</summary>
-
-/// <summary>What one Animation service turn does.</summary>
-
 /// <summary>
 /// The Animation worker's one deferred channel control (Story 9.4b). A control that arrives while an installation is
-/// prepared, or while the clock mapping recalibrates and has no master time, is held unapplied and so unacknowledged:
-/// the browser sends no other, so the capacity is one. A service turn applies it once the installation is committed and
-/// master time is available again, and that turn ends there: applying it reads a newer native time, so evaluation
-/// resumes on the next turn and never at a reversed time. Every hold is a counted, typed
-/// AnimationControlDeferred diagnostic.
+/// prepared is held unapplied and so unacknowledged: the browser sends no other, so the capacity is one. The Commit or
+/// Abort that ends the preparation applies it. Every hold is a counted, typed AnimationControlDeferred diagnostic.
 /// </summary>
 public sealed class AnimationControlDeferral : IAnimationControlDeferral
 {
@@ -20,7 +13,6 @@ public sealed class AnimationControlDeferral : IAnimationControlDeferral
     public AnimationControlDeferral(IWorkshopDiagnostics? diagnostics = null) => Diagnostics = diagnostics ?? new WorkshopDiagnostics();
     private byte[]? _held;
 
-    public bool IsHolding => _held is not null;
     public ulong Deferrals { get; private set; }
 
     public void Hold(byte[] control, AnimationDeferralCause cause)
@@ -33,12 +25,6 @@ public sealed class AnimationControlDeferral : IAnimationControlDeferral
         Deferrals++;
         Diagnostics.Capture(() => new AnimationDeferralDiagnostic(cause, Deferrals));
     }
-
-    /// <summary>A turn waits without an installation, while one is prepared, or without master time; otherwise it applies
-    /// the held control and returns, or evaluates when nothing is held.</summary>
-    public AnimationServiceTurn Turn(bool installed, bool preparing, bool masterTimeAvailable) =>
-        !installed || preparing || !masterTimeAvailable ? AnimationServiceTurn.Wait
-        : _held is not null ? AnimationServiceTurn.ApplyDeferred : AnimationServiceTurn.Evaluate;
 
     public byte[]? Release()
     {

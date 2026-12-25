@@ -5,7 +5,6 @@ using CuriousContraptions.Presentation;
 
 namespace CuriousContraptions.Gpu;
 
-public enum AnimationServiceTurn { Wait, ApplyDeferred, Evaluate }
 public readonly record struct AnimationControlApplication(float Value, bool Started);
 public readonly record struct DeclaredPresentationSample(
     AnimationTargetId Target, GpuBodyId Owner, int Binding, AnimationValue Value);
@@ -13,10 +12,8 @@ public readonly record struct DeclaredPresentationSample(
 public interface IAnimationControlDeferral
 {
     IWorkshopDiagnostics Diagnostics { get; }
-    bool IsHolding { get; }
     ulong Deferrals { get; }
     void Hold(byte[] control, AnimationDeferralCause cause);
-    AnimationServiceTurn Turn(bool installed, bool preparing, bool masterTimeAvailable);
     byte[]? Release();
 }
 

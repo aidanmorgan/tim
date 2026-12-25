@@ -1306,6 +1306,7 @@ public sealed class WorkerHostStartupTests
         private readonly Func<MonotonicNanoseconds, byte[]?> _probe;
         private readonly Func<byte[], MonotonicNanoseconds, bool> _reply;
         private readonly Func<byte[], MonotonicNanoseconds, byte[]?> _control;
+        private readonly Action<MonotonicNanoseconds, Action<byte[]>> _evaluate;
         private readonly Func<string> _eventEpoch;
         private WorkshopClockPeer? _peer;
         private MonotonicNanoseconds _nextProbe;
@@ -1323,12 +1324,15 @@ public sealed class WorkerHostStartupTests
                 "CuriousContraptions.Animation.Worker", "bin", output.Parent!.Name, output.Name, "browser-wasm",
                 "CuriousContraptions.Animation.Worker.dll"));
             var program = assembly.GetType("CuriousContraptions.Animation.Worker.Program", throwOnError: true)!;
-            Bootstrap = Bind<Action<byte[]>>("Bootstrap");
+            var start = Bind<Action<byte[], Action<byte[]>>>("Start");
+            // What the worker observes about itself goes nowhere here; a page would write it to its trace.
+            Bootstrap = bytes => start(bytes, static _ => { });
             _read = Bind<Func<byte[], MonotonicNanoseconds, CommittedReadAdmission>>("ReceiveCommittedRead");
             _receive = Bind<Action<byte[], MonotonicNanoseconds>>("ReceiveScheduleControl");
             _probe = Bind<Func<MonotonicNanoseconds, byte[]?>>("CreateClockProbe");
             _reply = Bind<Func<byte[], MonotonicNanoseconds, bool>>("ReceiveClockReply");
             _control = Bind<Func<byte[], MonotonicNanoseconds, byte[]?>>("ReceiveAnimationControl");
+            _evaluate = Bind<Action<MonotonicNanoseconds, Action<byte[]>>>("Evaluate");
             _eventEpoch = Bind<Func<string>>("EventEpoch");
 
             T Bind<T>(string name) where T : Delegate =>
@@ -1351,12 +1355,33 @@ public sealed class WorkerHostStartupTests
                 while (_nextProbe.Value <= now.Value)
                 {
                     var sent = _nextProbe;
-                    var probe = _probe(sent) ?? throw new InvalidOperationException("The native Animation clock probe is not due.");
-                    var reply = core.Codecs.Clocks.EncodeReply(probe, _peer!, sent, sent, new(1), 0);
-                    Qualified = _reply(reply, sent);
-                    _nextProbe = new(checked(sent.Value + (Qualified ? core.Clocks.RefreshSpacing : core.Clocks.StartupSpacing)));
+                    var probe = _probe(sent);
+                    if (!ClockUnanswered)
+                    {
+                        if (probe is null) throw new InvalidOperationException("The native Animation clock probe is not due.");
+                        var master = new MonotonicNanoseconds(sent.Value - _masterBack);
+                        Qualified = _reply(core.Codecs.Clocks.EncodeReply(probe, _peer!, master, master, _derivation, 0), sent);
+                    }
+                    _nextProbe = new(checked(sent.Value + (Qualified && !ClockUnanswered ? core.Clocks.RefreshSpacing : core.Clocks.StartupSpacing)));
                 }
             }
+        }
+
+        private long _masterBack;
+        private ClockDerivationEpoch _derivation = new(1);
+        /// <summary>A worker so slow that no answer of the master clock reaches it before the question has expired.</summary>
+        public bool ClockUnanswered { get; set; }
+
+        /// <summary>From now on the master clock answers with a new derivation that is this much earlier.</summary>
+        public void SetMasterBack(long nanoseconds) =>
+            (_masterBack, _derivation) = (_masterBack + nanoseconds, new(_derivation.Value + 1));
+
+        /// <summary>One look of the worker for its next pulse, and what it sends.</summary>
+        public IReadOnlyList<byte[]> Evaluate(MonotonicNanoseconds now)
+        {
+            var sent = new List<byte[]>();
+            lock (_gate) _evaluate(now, bytes => sent.Add(bytes.ToArray()));
+            return sent;
         }
 
         /// <summary>Offers one committed read, as the worker's Service turn does from the latest-read slot.</summary>

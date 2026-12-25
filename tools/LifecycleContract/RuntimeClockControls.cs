@@ -287,7 +287,7 @@ internal sealed class RuntimeClockControls(IClockServices clocks)
 
     private void CapacityReservation()
     {
-        RequireEqual(clocks.BookkeepingBytes, 280);
+        RequireEqual(clocks.BookkeepingBytes, 296);
         var map = clocks.CreateMapping(Peer);
         for (var i = 0; i < clocks.ProbeCapacity - 1; i++)
         {

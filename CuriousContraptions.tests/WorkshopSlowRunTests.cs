@@ -81,9 +81,11 @@ public sealed class WorkshopSlowRunTests(ITestOutputHelper output)
     }
 
     /// <summary>The page and both workers on one clock. The production run loop drives the simulation, and a tick costs the time that the
-    /// test gives it. Frames come every 1/60 s, a fixed part of a period after the pulses of the Animation worker.</summary>
-    private sealed class Page(Func<ulong, long> tickCost, long frameAfterPulse = 5 * Millisecond) : ITickLoopHost, IDisposable
+    /// test gives it. The real Animation worker looks for its next pulse soon after the pulse is due, and frames come every 1/60 s, a
+    /// fixed part of a period after that look.</summary>
+    private sealed class Page(Func<ulong, long> tickCost, long frameAfterLook = 5 * Millisecond) : ITickLoopHost, IDisposable
     {
+        private const long LookAfterPulse = Millisecond;
         private readonly WorkshopActivationAnimationTests.NativeClient _session = new();
         private readonly WorkshopSpeedWatch _speed = new();
         private ulong _pulse, _end;
@@ -154,28 +156,15 @@ public sealed class WorkshopSlowRunTests(ITestOutputHelper output)
             while (true)
             {
                 var pulseAt = RuntimeTestServices.Core.Scheduling.Deadline(rate, new(_pulse)).Value;
-                var next = _evaluated ? pulseAt + frameAfterPulse : pulseAt;
+                var next = pulseAt + LookAfterPulse + (_evaluated ? frameAfterLook : 0);
                 if (next > moment) break;
                 _session.AdvanceWorkerClock(next - Now);
                 _session.AdvanceBrowserClockTo(new(next));
                 if (_evaluated) { if (_pulse++ % (ulong)EveryFrame == 0) Draw(); }
-                else Evaluate(new(_pulse));
+                else _session.ServiceAnimation();
                 _evaluated = !_evaluated;
             }
             _session.AdvanceWorkerClock(moment - Now);
-        }
-
-        private void Evaluate(PulseOrdinal pulse)
-        {
-            var schedule = _session.Schedule;
-            var animation = _session.Presentation;
-            if (pulse.Value < schedule.FirstAnimation.Value) return;
-            var master = PhysicalTime.FromRatio(pulse.Value, schedule.Settings.AnimationRate.Numerator);
-            var angle = BladeClock.Angle(animation.Advance(schedule, master));
-            _session.Output(_session.Declared(Fan, 0) with { To = angle }, AnimationOutputKind.Sample, pulse.Value,
-                appliedAt: RuntimeTestServices.Core.Scheduling.Deadline(schedule.Settings.AnimationRate, pulse));
-            foreach (var sample in animation.MechanicalSamples(schedule, pulse, new(Now)))
-                _session.Client.ReceiveAnimation(RuntimeTestServices.Core.Codecs.Animation.Geometry(new(101, 206), new(1), schedule.Revision, sample));
         }
 
         private void Draw()
@@ -341,12 +330,13 @@ public sealed class WorkshopSlowRunTests(ITestOutputHelper output)
     public async Task BeltsAndDeclaredPartsAreBackWithTheBodiesSoonAfterAPause(int pause)
     {
         foreach (var tickMilliseconds in new[] { 1, 4, 7 })
-            foreach (var frameAfterPulse in new[] { 0, 1, 5, 10, 16 })
+            // Up to 16 ms after the pulse: a frame nearer to the next pulse than the clock is exact may still show the one before.
+            foreach (var frameAfterLook in new[] { 0, 1, 5, 10, 15 })
             {
-                using var page = new Page(tick => (tick == 60 ? pause : tickMilliseconds) * Millisecond, frameAfterPulse * Millisecond);
+                using var page = new Page(tick => (tick == 60 ? pause : tickMilliseconds) * Millisecond, frameAfterLook * Millisecond);
                 await page.Run();
                 await page.RunTo(180);
-                output.WriteLine($"pause {pause} ms, tick {tickMilliseconds} ms, frame {frameAfterPulse} ms after the pulse: " +
+                output.WriteLine($"pause {pause} ms, tick {tickMilliseconds} ms, frame {frameAfterLook} ms after the worker's look: " +
                     $"belt {Longest(page.Frames, frame => frame.BeltLag)}, declared {Longest(page.Frames, frame => frame.DeclaredLag)}");
                 AssertCalm(page.Frames, steady: false);
             }
@@ -455,20 +445,23 @@ public sealed class WorkshopSlowRunTests(ITestOutputHelper output)
         });
     }
 
-    /// <summary>A page that is itself slow: its clock gets no answer in time, it draws only every so many frames, or most reads never reach
+    /// <summary>A page that is itself slow: its clock or the Animation worker's gets no answer in time, it draws only every so many frames, or most reads never reach
     /// it. Defect excluded: the simulation runs and the run timer counts while the picture hangs at the start, or halts whenever the clock
     /// or a read is lost.</summary>
     [Theory]
-    [InlineData(false, 1, 1)]
-    [InlineData(true, 18, 1)]
-    [InlineData(false, 18, 1)]
-    [InlineData(true, 1, 6)]
-    [InlineData(false, 3, 6)]
-    public async Task ASlowPageShowsWhereTheMachineIsInEveryFrameItDraws(bool clockAnswers, int everyFrame, int everyRead)
+    [InlineData(false, true, 1, 1)]
+    [InlineData(true, false, 1, 1)]
+    [InlineData(false, false, 1, 1)]
+    [InlineData(true, true, 18, 1)]
+    [InlineData(false, true, 18, 1)]
+    [InlineData(true, true, 1, 6)]
+    [InlineData(false, false, 3, 6)]
+    public async Task ASlowPageShowsWhereTheMachineIsInEveryFrameItDraws(bool pageHasClock, bool workerHasClock, int everyFrame, int everyRead)
     {
         using var page = new Page(_ => Millisecond) { EveryFrame = everyFrame, EveryRead = everyRead };
         await page.Run();
-        page.Session.ClockUnanswered = !clockAnswers;
+        page.Session.ClockUnanswered = !pageHasClock;
+        page.Session.Animation.ClockUnanswered = !workerHasClock;
         // The read of the last tick reaches the page in every row, as the worker sends it before it answers the Reset.
         await page.RunTo(361);
         if (everyFrame == 1 && everyRead == 1) AssertCalm(page.Frames);

@@ -20,9 +20,6 @@ public sealed partial class BrowserWorkshopClient
     private ulong _presentationFrame;
     private bool _hasPresentationFrame, _frameAdmitted;
     private MasterTimeNanoseconds _frameMaster;
-    /// <summary>What master time is ahead of the page's own clock, at least. A worker stamps what it sends before the page receives it,
-    /// so each stamp received since the installation is such a bound.</summary>
-    private long _masterAhead;
     private ulong _animationSequence;
     private WorkshopAnimationControl? _animationPending;
     private CadenceRevision _animationPendingCadence;
@@ -174,7 +171,7 @@ public sealed partial class BrowserWorkshopClient
         // This consumer's own floor keeps it from presenting a moment twice across installations, at any pair of rates: it is
         // re-derived from the master time of the last presented moment (_frameMaster), never from a converted ordinal.
         _lastPresentation = _core.Scheduling.InstalledFloor(schedule.Settings.PresentationRate, schedule.InstalledAt, _frameMaster);
-        _masterAhead = checked(schedule.InstalledAt.Value - now.Value);
+        Clock.Prove(schedule.InstalledAt, now);
         _schedule = schedule;
         _construction = prepared.Construction;
         _observation.Install(prepared.Endpoint, prepared.Scene.Identity, prepared.Transition);
@@ -193,8 +190,8 @@ public sealed partial class BrowserWorkshopClient
             throw new ArgumentException("Foreign browser Abort.");
         if (pending.Owner is { } owner) owner.PreparationAborted = true;
         _preparation = null;
-        if (_schedule is { } old && Clock.TryMasterNow(_transport.EventTime(_id.Value), out var current))
-            _lastPresentation = new(Math.Max(_lastPresentation.Value, _core.Scheduling.Due(old.Settings.PresentationRate, new(checked((long)current.Lower))).Value));
+        if (_schedule is { } old)
+            _lastPresentation = new(Math.Max(_lastPresentation.Value, _core.Scheduling.Due(old.Settings.PresentationRate, Clock.Reached(_transport.EventTime(_id.Value))).Value));
     }
 
     private static bool SameInstallation(ScheduleControlHeader a, ScheduleControlHeader b) =>
@@ -272,11 +269,7 @@ public sealed partial class BrowserWorkshopClient
         _frameAdmitted = _frameHintTaken = _frameGoalTaken = false;
         observedAt = _transport.NativeNow();
         if (_preparation is not null || _schedule is not { } schedule) return false;
-        // Both are bounds that master time has reached, so the later one is nearer. A page too slow for the clock's own exchanges has
-        // the second one alone, and draws on.
-        var reached = checked(observedAt.Value + _masterAhead);
-        if (Clock.TryMasterNow(observedAt, out var master)) reached = Math.Max(reached, checked((long)master.Lower));
-        var due = _core.Scheduling.Due(schedule.Settings.PresentationRate, new(reached));
+        var due = _core.Scheduling.Due(schedule.Settings.PresentationRate, Clock.Reached(observedAt));
         if (due.Value < schedule.FirstPresentation.Value || due.Value <= _lastPresentation.Value) return false;
         _lastPresentation = due;
         _frameMaster = _core.Scheduling.Deadline(schedule.Settings.PresentationRate, due);

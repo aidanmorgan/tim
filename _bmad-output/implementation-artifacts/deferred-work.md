@@ -1111,6 +1111,32 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **destination:** the first slice that adds a part with more than four airflow samples; it checks a jet on a fully loaded source.
 - **status:** open.
 
+### Asking the observation port for the committed state ends the page's .NET runtime (play faults, 25 December 2026)
+
+- **source_spec:** `_bmad-output/implementation-artifacts/spec-play-faults-1.md` (Fault 1g).
+- **summary:** `freeze` in `CuriousContraptions.web/wwwroot/workshop-observation.ts` freezes the answer of each query with all that it holds, and with it the objects through which the page and .NET know each other. The runtime later cannot write its handle (`cs_owned_js_handle`) into one of them and exits, and the game stands still.
+- **evidence:** seen once in Chrome on a release bundle, in a test script that called `query`; the same recipes without the call run clean. No player's action calls the port, only browser suites and scripts do.
+- **what it needs:** freeze only the plain data of an answer, or copy it out first; and a test that a queried page still plays after a garbage collection.
+- **destination:** the browser phase after the catalogue at the latest, because its suites use the port.
+- **status:** open.
+
+### A cannon does not say why a ball never fires (play faults, 25 December 2026)
+
+- **source_spec:** `_bmad-output/implementation-artifacts/spec-play-faults-1.md` (Fault 1g).
+- **summary:** the Bowling ball, the Baseball and the Tennis ball at its default size are narrower than the barrel admits (0.60 to 0.84 m). They can be put into the barrel, the clock strikes, and nothing happens. The game does not say that the load does not fit.
+- **evidence:** Chrome, 25 December 2026: each of the three stays in the barrel for a whole Run without a word; a Soccer ball fires.
+- **what it needs:** the words before or at the shot, from the admitted widths that the part declares, for every part with a barrel and not for one.
+- **destination:** the playability lane.
+- **status:** open.
+
+### The status line cuts off the reason of a refused load (play faults, 25 December 2026)
+
+- **source_spec:** `_bmad-output/implementation-artifacts/spec-play-faults-1.md` (Fault 1g).
+- **summary:** a saved machine that is refused says why in one long line, and the status line shows only its beginning, so the player does not read the reason.
+- **evidence:** Chrome, 25 December 2026, a machine saved by another build. Nothing else suffers: six Runs and an own Save and Load after it were clean.
+- **destination:** the playability lane.
+- **status:** open.
+
 ### A flat disc pressed into a narrower ring reads far too deep (blind review of `82ef1e1c`, 25 December 2026)
 
 - **source_spec:** `_bmad-output/implementation-artifacts/spec-play-faults-1.md` (Fault 1g).

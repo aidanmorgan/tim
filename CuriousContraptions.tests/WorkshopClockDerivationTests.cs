@@ -544,6 +544,28 @@ public sealed class WorkshopClockDerivationTests
         return map.Receive(new(probe, new(sent + offset), new(sent + offset), new(sent), derivation));
     }
 
+    /// <summary>What a requester receives tells it the least that master time can be, also before or without an answered exchange. A word
+    /// that arrives late tells less and takes nothing back; an exchange that disproves the bound does. Defects excluded: a time that
+    /// falls behind by the delay of the latest word, and one that stays ahead of a master that was set back.</summary>
+    [Fact]
+    public void WhatIsReceivedBoundsTheMasterTimeUntilAnExchangeDisprovesIt()
+    {
+        const long millisecond = 1_000_000;
+        var map = new WorkshopClockMapping(Peer);
+        Assert.Throws<InvalidOperationException>(() => map.Reached(new(0)));
+        map.Prove(new MasterTimeNanoseconds(20 * millisecond), new(0));
+        Assert.Equal(25 * millisecond, map.Reached(new(5 * millisecond)).Value);
+        map.Prove(new MasterTimeNanoseconds(10 * millisecond), new(5 * millisecond));
+        Assert.Equal(26 * millisecond, map.Reached(new(6 * millisecond)).Value);
+
+        // One answered exchange does not qualify the mapping. It says 50 ms, less its uncertainty of a few tenths.
+        Accept(map, 10 * millisecond, Initial);
+        Assert.False(map.IsQualified);
+        Assert.InRange(map.Reached(new(10 * millisecond)).Value, 59 * millisecond, 60 * millisecond);
+        Accept(map, 20 * millisecond, new(1), 30 * millisecond);
+        Assert.InRange(map.Reached(new(20 * millisecond)).Value, 49 * millisecond, 50 * millisecond);
+    }
+
     [Fact]
     public void AReplyUnderANewDerivationEpochRecalibratesThenSeedsTheFreshCalibration()
     {

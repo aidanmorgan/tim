@@ -18,7 +18,7 @@ Preparing/AwaitingRecipients may admit bounded requests, but dependent lifecycle
 for Idle; returns, acknowledgements and fault reports are always serviced. Cancel can discard a
 still-precommit candidate; after the commit point it cannot undo installation. A new Reset/Load
 cannot overtake completion of the previous install or exceed the two-generation result window.
-Fault/liveness deadlines remain active while waiting. Exit/dispose admits no new work and retires
+Faults are still reported while waiting; waiting has no deadline. Exit/dispose admits no new work and retires
 the session; disposal never reports queued work as Applied.
 
 World animation and standalone UI have distinct active evaluator generations, but share ONE
@@ -58,10 +58,10 @@ The new namespace is empty until acknowledged retirement; target/property claims
 The aggregate result pool is not partitioned or multiplied: saturation returns Full. B drains and
 acks results before admitting more controls; returns/acks need no result slot, so even128 retained
 entries cannot deadlock their own release. Round-robin service prevents a world stream from
-permanently starving UI. Reliable age>50ms still fails performance; at500ms unresolved retirement
-stall the world remains stopped and recovery is offered, and at1000ms missing liveness the session
-faults. No timeout discards terminal results or reports reset completion. UI may continue within its
-remaining quota until explicit recovery retires the session; no indefinite silent pending state.
+permanently starving UI. Reliable age>50ms still fails performance, but no age and no silence ends the
+session ([worker transport and lifecycle](../../design/worker-transport-and-lifecycle.md)). No timeout
+discards terminal results or reports reset completion. UI may continue within its remaining quota; no
+indefinite silent pending state.
 If both streams occupy all128 results, neither gets invented capacity; responsive browser pending/
 recovery controls remain independent of A evaluation. P0-032 must prove this saturated case.
 
@@ -221,11 +221,11 @@ Session bootstrap Unsupported covers missing worker/runtime capabilities; never 
 Freeze these recovery limits (monotonic wall time, not simulated time):
 - Pending indication target <=100ms; poll/service targets below are engineering bounds, not hard
   real-time promises. Total cold usable startup retains P0-003's5s budget.
-- Initial worker handshake+clock readiness:5s from start; deadline expires to StartupFailed.
-- Active foreground peer liveness: one ClockProbe every250ms; no valid reply for1000ms → Worker fault.
-  Return/ack traffic alone cannot qualify a missing clock; missing worker progress remains visible.
-- Reliable oldest item >50ms marks performance failure/backpressure immediately;500ms unresolved
-  stalls stop new simulation ticks and request recovery. This is not a relaxed50ms budget.
+- Neither the start nor a silent worker has a deadline: the page says what it is waiting for and goes on
+  waiting ([worker transport and lifecycle](../../design/worker-transport-and-lifecycle.md)).
+- Active foreground peers exchange one ClockProbe every250ms; a missing reply faults nothing, and missing
+  worker progress remains visible.
+- Reliable oldest item >50ms marks performance failure/backpressure immediately. It stops no tick.
 - Candidate preparation/recipient lifecycle completion >2000ms shows TimedOut and offers Cancel/
   recovery, retaining original ID/results; timeout never means rollback or automatic retry.
 - Termination/disposal confirmation:1000ms. If detached payloads/worker lifetime cannot be proved

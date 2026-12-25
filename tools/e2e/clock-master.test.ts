@@ -150,8 +150,8 @@ test('A running Basketball keeps up while the Simulation worker runs a 20 ms syn
 });
 
 // Reviewer probe R-chain-anim-duty20 (Story 9.4b): loading the Animation worker lapses its own clock mapping. The lapse
-// is a counted recalibration of that requester only, and every animation control that arrives meanwhile waits for
-// requalification instead of faulting the session: the running chain still lights its lamp and solves.
+// is a counted recalibration of that requester only, and the worker animates on meanwhile by the bound that the words it
+// has received prove: the running chain still lights its lamp and solves.
 test('A running wired chain survives a 20 ms duty cycle on the Animation worker (Running)', { timeout: 150000 }, async () => {
     const driver = await WorkshopDriver.launch({ allowClockRecalibrations: true });
     const failures: string[] = [];
@@ -177,7 +177,6 @@ test('A running wired chain survives a 20 ms duty cycle on the Animation worker 
         for (const deadline = Date.now() + 3000; !lit && Date.now() < deadline; await driver.page.waitForTimeout(50))
             lit = (await driver.readLastAnimationSample(LAMP_TARGET))?.value === 1;
         const roles = driver.clockRecalibrations.map(line => JSON.parse(line.slice('CCGPU_CLOCK_RECALIBRATED '.length)).role);
-        const recalibrating = deferrals.filter(deferral => deferral.causeName === 'Recalibrating');
         // Evidence only (Story 9.4b round 3): each recalibration's cause and prior state, and any late renewal.
         const recalibrations = driver.clockRecalibrations.map(line => JSON.parse(line.slice('CCGPU_CLOCK_RECALIBRATED '.length)))
             .map(record => ({ role: record.role, causeName: record.causeName, stateBefore: record.stateBefore }));
@@ -185,11 +184,10 @@ test('A running wired chain survives a 20 ms duty cycle on the Animation worker 
         assert.deepEqual(failures, [], 'No session failure while the Animation worker is loaded');
         assert.ok(roles.every(role => role === 3), 'Only the loaded Animation requester recalibrates');
         // Verification gap V4: the load actually exercised the path this test is about. The Animation mapping
-        // recalibrated at least once, and at least one control was held for it and then applied (the lamp lights).
+        // recalibrated at least once, and the worker animated on through it (the lamp lights).
         assert.ok(roles.length >= 1, 'The loaded Animation requester recalibrated at least once');
-        assert.ok(recalibrating.length >= 1, `At least one control was deferred while the mapping recalibrated (${JSON.stringify(deferrals)})`);
         assert.equal(solved, 1, 'The chain still solves');
-        assert.ok(lit, 'The lamp still lights after the deferred controls applied');
+        assert.ok(lit, 'The lamp still lights while the mapping recalibrates');
         await driver.reset();
         assert.deepEqual(failures, []);
     } finally { await driver.close(); }

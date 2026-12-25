@@ -106,7 +106,7 @@ enum ActivationOccurrenceKind : uint32 { Contact = 1, TimerElapsed = 2, Orientat
 enum ActivationPhase : uint32 { Clear = 0, Latched = 1 }
 enum ActivationTimerPhase : uint32 { Ready = 0, Counting = 1, Finished = 2 }
 enum AnimationCadence : uint32 { Hz30 = 1, Hz60 = 2, Hz90 = 3, Hz120 = 4 }
-enum AnimationDeferralCause : uint32 { Preparation = 1, Recalibrating = 2 }
+enum AnimationDeferralCause : uint32 { Preparation = 1 }
 enum AnimationOutputKind : uint32 { Acknowledgement = 1, Sample = 2, Rejected = 3, Geometry = 4 }
 enum AnimationProperty : int32 { LocalRotationAngle = 1, LocalTranslation = 2, Opacity = 3, UniformScale = 4, ColourBlend = 5, ColourRed = 6, ColourGreen = 7, ColourBlue = 8 }
 enum CaptureLatchPhase : uint32 { Clear = 0, Latched = 1 }
