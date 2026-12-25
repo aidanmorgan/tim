@@ -578,7 +578,7 @@ public sealed class PresentationRouteTests(NativeSceneFixture godot)
 
     private static WorkshopResponse Response(WorkshopRead read, ulong publication) =>
         new(default, WorkshopResponseKind.Read, new(WorkshopCommandOutcome.Applied, WorkshopRejection.None),
-            WorkshopSimulationPhase.Running, read, new(101, 206), new(publication), new(1), new(1), new(1), new(read.Tick.Value));
+            WorkshopSimulationPhase.Running, read, new(101, 206), new(publication), new(1), new(1), new(read.Tick.Value));
 
     private static WorkshopDeclaredPresentation Evaluator(Fixture fixture, WorkshopRead read) =>
         new(RuntimeTestServices.Animation, fixture.Scene, Response(read, 1));
@@ -777,7 +777,7 @@ public sealed class PresentationRouteTests(NativeSceneFixture godot)
     }
 
     private static WorkshopWorldProjection Projection(WorkshopRead read) =>
-        new(read.Epoch, new(1), new(0), new(0), WorldPlayback.Running);
+        new(read.Epoch, new(1), new(0), WorldPlayback.Running);
 
     [Theory]
     [InlineData(PresentationDriver.CommittedActuatorState, .625f)]

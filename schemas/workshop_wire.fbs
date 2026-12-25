@@ -107,24 +107,18 @@ enum ActivationPhase : uint32 { Clear = 0, Latched = 1 }
 enum ActivationTimerPhase : uint32 { Ready = 0, Counting = 1, Finished = 2 }
 enum AnimationCadence : uint32 { Hz30 = 1, Hz60 = 2, Hz90 = 3, Hz120 = 4 }
 enum AnimationDeferralCause : uint32 { Preparation = 1 }
-enum AnimationOutputKind : uint32 { Acknowledgement = 1, Sample = 2, Rejected = 3, Geometry = 4 }
+enum AnimationOutputKind : uint32 { Acknowledgement = 1, Rejected = 2 }
 enum AnimationProperty : int32 { LocalRotationAngle = 1, LocalTranslation = 2, Opacity = 3, UniformScale = 4, ColourBlend = 5, ColourRed = 6, ColourGreen = 7, ColourBlue = 8 }
 enum CaptureLatchPhase : uint32 { Clear = 0, Latched = 1 }
-enum ClockDerivationOutcome : uint8 { Consistent = 0, Slewed = 1, Rederived = 2, Inconclusive = 3, Unanswered = 4 }
-enum ClockDerivationReport : uint8 { Check = 0, Startup = 1, Summary = 2 }
-enum ClockMappingState : uint8 { Calibrating = 0, Ready = 1, Suspect = 2, Expired = 3, Retired = 4, Recovering = 5, Renewing = 6 }
-enum ClockRecalibrationCause : uint8 { Elapsed = 0, ProbeLimit = 1, MappingLifetime = 2, Disjoint = 3, ProfileRange = 4, MasterRederived = 5, StallPastMappedWidth = 6 }
 enum ContactLoadPhase : uint32 { Empty = 0, Underweight = 1, Loaded = 2 }
 enum ElectricalSourcePayment : uint8 { Store = 0, Unlimited = 1, Shaft = 2 }
 enum EventPublicationPreparation : int32 { Ready = 0, StorageUnavailable = 1, SequenceExhausted = 2 }
 enum ExpectedRevisionKind : uint32 { Any = 1, Exact = 2 }
 enum FaultSite : int32 { None = 0, Initialize = 1, Construct = 2, Advance = 3, Reset = 4, Startup = 5, LateDispose = 6, RunLoop = 7, StaleRunLoop = 8, Presentation = 9, Disposal = 10, TraceFlush = 11, Installation = 12, UiHandler = 13, WorkerEnvelope = 14, Transport = 15 }
 enum LogicGateOperation : uint8 { And = 0, Nand = 1, Nor = 2, Or = 3, Xor = 4 }
-enum NativeClockProfile : uint32 { IsolatedWitnessedPerformanceNow = 2 }
 enum OscillatorPhase : uint32 { Stopped = 0, Running = 1 }
 enum PhysicalStepProfile : uint32 { Canonical480Hz = 1 }
 enum PortRole : uint32 { ActivationOut = 1, SetIn = 2, ResetIn = 3, ActivationIn = 4, Supply = 7, PowerIn = 8, Tie = 9, Drive = 12, DriveIn = 13 }
-enum PosePublicationPreparation : int32 { Ready = 0, StorageUnavailable = 1 }
 enum PresentationCadence : uint32 { AdmittedDisplay = 0, Hz30 = 1, Hz60 = 2, Hz90 = 3, Hz120 = 4, Hz144 = 5 }
 enum ScheduleControlKind : uint32 { Prepare = 1, Commit = 3, Abort = 5 }
 enum SimulationCadence : uint32 { Hz60 = 1, Hz120 = 2, Hz240 = 3 }
@@ -134,22 +128,19 @@ enum SimulationEventKind : uint32 { None = 0, Impact = 1, Passage = 2, Threshold
 enum SupplyConsumerKind : uint32 { PrismaticDrive = 0, RevoluteDrive = 1, MechanicalTransmission = 2 }
 enum SupplyNodeKind : int32 { Source = 0, Contact = 1, Consumer = 2, LogicGate = 3, Store = 4, Junction = 5 }
 enum SupplyTerminal : uint8 { Output = 0, PowerIn = 1, Input = 2 }
+enum TickRingPreparation : int32 { Ready = 0, StorageUnavailable = 1 }
 enum TraceEnd : int32 { Complete = 0, Reset = 1, Disposed = 2, Fault = 4, InvalidRecord = 5, Overflow = 6 }
 enum TraceTimingStatus : int32 { Complete = 0, Incomplete = 1 }
 enum TransmissionEngagementPhase : uint32 { Open = 0, Closing = 1, Engaged = 2, Opening = 3 }
 enum WorkshopCaptureKind : int32 { Pose = 0, Timing = 1 }
 enum WorkshopCaptureMode : uint32 { Production = 1, Diagnostic = 2 }
 enum WorkshopCaptureStage : int32 { Begin = 0, Chunk = 1, End = 2 }
-enum WorkshopClockDomain : uint8 { BrowserMonotonic = 1, SimulationMonotonic = 2 }
 enum WorkshopConnectionDomain : uint32 { Activation = 1, Electrical = 2, Rope = 3, Mechanical = 4 }
 enum WorkshopFaultKind : int32 { Fault = 0, Rejection = 1, AfterRetirement = 2 }
 enum WorkshopGoalKind : uint32 { None = 0, Captured = 1, ActivatedAfter = 2, IntegrityBroken = 3 }
 enum WorkshopPlacementMode : uint32 { Manual = 0 }
 enum WorkshopRejection : int32 { None = 0, Busy = 1, InvalidConstruction = 2, WrongRevision = 3, WrongPhase = 4, GpuAdmission = 5, InvalidRead = 7, IdentityExhausted = 8, StaleGeneration = 9, Cancelled = 10, AlreadyCommitted = 11, Capacity = 12, Transport = 14, UnknownRopeSpan = 15, RopeAlreadyCut = 16, UnknownRunControl = 17, ForeignRunControl = 18, RunControlKindMismatch = 19, RunControlOutOfRange = 20 }
 enum WorkshopRuntimeRole : uint32 { Browser = 1, Simulation = 2, Animation = 3 }
-// The state word of one clock-ring request/reply slot (clock-ring.ts), shared by the requesting thread and the clock master thread
-// through a SharedArrayBuffer Int32Array. Only TypeScript reads and writes it; no C# owner exists.
-enum ClockSlotState : int32 { Idle = 0, Requested = 1, Replied = 2, Rejected = 3 }
 // D2 completeness (ENGINE-CAPABILITY-INSTANCES B2): the closed sets decoded from FlatBuffers records (the compiled scene, the
 // construction and save records and the committed reads) and from the hand-laid schedule and animation control records. Each is
 // declared under the same rule as the block above: its C# owner stays until ENGINE-WIRE-ABI, and WireEnumMirrorTests checks the pair.
@@ -388,12 +379,6 @@ struct ContactLoadRecord {
     phase: uint32;
 }
 
-struct ClockStamp {
-    time: int64;
-    uncertainty: uint64;
-    domain: uint8;
-}
-
 // One ConfigureRunControl command: the owner, the compiled row id and the typed value. A struct field cannot name an enum without a
 // zero member, so kind carries a RunControlValueKind and lane a RunControlLane as their uint8 values; decoders refuse undefined ones.
 struct RunControlCommandRecord {
@@ -458,11 +443,9 @@ table WorkshopResponse {
     tick: uint64;
     revision: uint64;
     publication: uint64;
-    master_generation: uint64;
     cadence: uint64;
     projection: uint64;
     session: [uint8];
-    capture: ClockStamp;
     bodies: [BodyRead];
     captures: [CaptureLatchRead];
     activations: [ActivationRecord];
@@ -499,8 +482,6 @@ table WorkshopResponse {
     physical_commit: PhysicalCommitRevisionRecord (required);
     // Residence levels ordered by sensor and then body (ENGINE-SENSOR-VOLUMES D8).
     residences: [ResidenceLevelRead];
-    // Nanoseconds of master time this installation's run has given up so far: its physics needed longer than there was.
-    lost_time: int64;
 }
 
 table WorkshopCommand {
@@ -521,35 +502,15 @@ table WorkshopCommand {
 // Every buffer is size-prefixed and carries its root's identifier: the member named as its root table, whose value is the
 // identifier's four bytes read as a little-endian uint32. No field or check names a format generation.
 enum WireRootIdentifier : uint32 {
+    AnimationChannelBatch = 0x41574343, // "CCWA"
     WorkshopCommand = 0x4D435743, // "CWCM"
     WorkshopResponse = 0x4D525743, // "CWRM"
     WorkshopObservationBatch = 0x4F574343, // "CCWO"
     SavedConstruction = 0x53574343 // "CCWS"
 }
 
-// Existing clock/command/response/trace blobs below are decoded only by their managed codecs.
-struct ObservationInterval { lower_low:uint64; lower_high:int64; upper_low:uint64; upper_high:int64; }
-struct ObservationSlot { receipt:int64; sequence:uint64; interval:ObservationInterval; }
-struct ObservationExchange { before:int64; master:int64; after:int64; epoch:uint32; }
+// Existing command/response/trace blobs below are decoded only by their managed codecs.
 table FaultObservation { kind:uint32; site:uint32; exception_type:string (required); detail:string (required); }
-table ReplyObservation { probe:[uint8] (required); master_received:int64; master_sent:int64; received:int64; derivation:uint32; derivation_uncertainty:uint32; }
-table RecalibrationObservation {
-    peer:[uint8] (required); cause:uint32; count:uint64; state_before:uint32;
-    has_derivation:bool; derivation:uint32; display_epoch:uint64; at:int64;
-    recovery_started:int64; recovery_sends:int32; pending:[uint8]; reply:ReplyObservation; slots:[ObservationSlot] (required);
-}
-table RejectedClockObservation { role:uint32; count:uint64; length:int32; received:int64; detail:string (required); }
-table LateRenewalObservation {
-    role:uint32; count:uint64; lapse_age:int64; exchanges:int32; renewed_at:int64;
-    retained:ObservationInterval; fresh:ObservationInterval; has_derivation:bool; derivation:uint32; display_epoch:uint64;
-}
-table WideOffsetObservation { offset:int64; admitted_lower:int64; admitted_upper:int64; declared_uncertainty:int64; count:uint64; }
-table DerivationObservation {
-    report:uint32; outcome:uint32; epoch:uint32; correction:int64; has_pending:bool; pending:int64;
-    has_admitted:bool; admitted_lower:int64; admitted_upper:int64; exchange:ObservationExchange;
-    qualified:int32; startup_attempts:int32; startup_outliers:int32; startup_inconclusive:int32; startup_unanswered:int32;
-    checks:uint64; slews:uint64; rederivations:uint64; inconclusive:uint64; unanswered:uint64; check_retries:uint64;
-}
 table DeferralObservation { cause:uint32; count:uint64; }
 table TickFailureObservation { outcome:uint32; reason:uint32; fault:uint32; }
 table TraceSampleObservation { record:[uint8] (required); }
@@ -558,15 +519,19 @@ table CaptureObservation {
     end:uint32; status:uint32; expected_count:int32; count:int32; chunk:int32; chunks:int32; first:int32;
     scene:uint64 = null; session:[uint8] (required); samples:[TraceSampleObservation] (required); milliseconds:[double] (required);
 }
-enum ObservationPayload: uint8 { None, Fault, Recalibration, RejectedClock, LateRenewal, WideOffset, Derivation, Deferral, TickFailure, Capture }
+enum ObservationPayload: uint8 { None, Fault, Deferral, TickFailure, Capture }
 table DiagnosticObservation {
     kind:ObservationPayload;
-    fault:FaultObservation; recalibration:RecalibrationObservation; rejected_clock:RejectedClockObservation;
-    late_renewal:LateRenewalObservation; wide_offset:WideOffsetObservation; derivation:DerivationObservation;
-    deferral:DeferralObservation; tick_failure:TickFailureObservation; capture:CaptureObservation;
+    fault:FaultObservation; deferral:DeferralObservation; tick_failure:TickFailureObservation; capture:CaptureObservation;
 }
 table WorkshopObservationBatch {
     session:[uint8] (required); role:uint32; records:[DiagnosticObservation] (required); incomplete:string;
+}
+// ENGINE-ONE-TICK: every declared animation channel of one world at one moment of its time, in 480 Hz steps with a part of a step. World 0
+// is the player interface, whose moment is the Animation worker's own time. A channel's property is an AnimationProperty value.
+struct AnimationChannelRecord { target:uint64; generation:uint64; property:int32; value:float; }
+table AnimationChannelBatch {
+    session:[uint8] (required); world:uint64; moment:uint64; phase:float; channels:[AnimationChannelRecord] (required);
 }
 table CapabilityRigidBodyDeclarationRecord {
     id: ulong;

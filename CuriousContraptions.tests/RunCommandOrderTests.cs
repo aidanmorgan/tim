@@ -20,8 +20,9 @@ public sealed class RunCommandOrderTests(NativeSceneFixture godot)
 
     public enum Press { Space, Reset, Pause, Resume, Step, Cut, Speed }
 
-    /// <summary>When a press falls while the one before it waits for its answer: at once; after the machine has moved on, but before that is
-    /// drawn; after it is drawn; or after the answer, before anything is drawn.</summary>
+    /// <summary>When a press falls while the one before it waits for its answer: at once; after the machine has moved on, with no picture
+    /// since; after it has moved on and a picture was drawn, which cannot show it before the answer; or after the answer, before anything is
+    /// drawn.</summary>
     public enum Moment { AtOnce, NotDrawn, Drawn, Answered }
 
     /// <summary>The ticks by which the machine moves on before the answer to Run or Resume is read.</summary>
@@ -44,7 +45,7 @@ public sealed class RunCommandOrderTests(NativeSceneFixture godot)
     {
         await bench.Start(paused: second is Press.Resume or Press.Step);
         bench.Select(first == Press.Cut ? Lever : Motor);
-        var tick = bench.Scene.World.WorkshopRead.Tick.Value;
+        var tick = bench.MachineTick;
         bench.Transport.HoldNextAcknowledgement = true;
         bench.Do(first);
 
@@ -63,7 +64,7 @@ public sealed class RunCommandOrderTests(NativeSceneFixture godot)
             _ => WorkshopSimulationPhase.Building
         };
         await bench.Until(() => bench.Scene.World.WorkshopPhase == expected && !bench.LooksPressed(button));
-        if (second == Press.Step) Assert.Equal(tick + 1, bench.Scene.World.WorkshopRead.Tick.Value);
+        if (second == Press.Step) Assert.Equal(tick + 1, bench.MachineTick);
     });
 
     /// <summary>Defect excluded: a later press pushes an earlier one out, although its button says that it is queued.</summary>
@@ -140,13 +141,13 @@ public sealed class RunCommandOrderTests(NativeSceneFixture godot)
                 if (press == Press.Pause) paused = true;
                 else if (press == Press.Resume) paused = false;
                 else if (press == Press.Step && paused) steps++;
-            var tick = bench.Scene.World.WorkshopRead.Tick.Value;
+            var tick = bench.MachineTick;
             await bench.HoldAnswerTo(first, moment);
             foreach (var press in order) bench.Do(press);
 
             if (moment != Moment.Answered) bench.Transport.ReleaseAcknowledgement();
             await bench.Until(() => !bench.AnyLooksPressed);
-            var ended = (bench.Scene.World.WorkshopPhase == WorkshopSimulationPhase.Paused, bench.Scene.World.WorkshopRead.Tick.Value - tick);
+            var ended = (bench.Scene.World.WorkshopPhase == WorkshopSimulationPhase.Paused, bench.MachineTick - tick);
             if (ended != (paused, steps)) wrong.Add($"{string.Join(", ", order)}: (paused, steps) is {ended}, not {(paused, steps)}");
             bench.Do(Press.Reset);
             await bench.Until(() => bench.Scene.World.WorkshopPhase == WorkshopSimulationPhase.Building && !bench.AnyLooksPressed);
@@ -525,7 +526,7 @@ public sealed class RunCommandOrderTests(NativeSceneFixture godot)
             foreach (var tie in new[] { TieB, TieA })
                 await scene.ChangeConnectionAsync(new(Lever, tie, OtherLever, tie, WorkshopConnectionDomain.Rope), true);
             Assert.Equal(2, scene.World.Construction.Connections.Count);
-            await play(new(scene, transport));
+            await play(new(godot, scene, transport));
             Assert.Equal(workerIsLost, scene.Diagnostics.Snapshot().OfType<WorkshopFaultDiagnostic>().Any());
         }
         finally { scene.Free(); godot.Engine.Iteration(); }
@@ -536,8 +537,10 @@ public sealed class RunCommandOrderTests(NativeSceneFixture godot)
     private static WorkshopGenericInstance Part(string id, GpuBodyId body, float x, float y) =>
         WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId(id), body, x, y, 0, 0, 0, 0, 1, InstanceParameterCollection.Defaults(new PartId(id)));
 
-    private sealed class Bench(Workshop scene, WorkshopActivationAnimationTests.NativeClient transport)
+    private sealed class Bench(NativeSceneFixture godot, Workshop scene, WorkshopActivationAnimationTests.NativeClient transport)
     {
+        /// <summary>The tick at which the machine itself is; the picture follows it.</summary>
+        public ulong MachineTick => transport.Committed.Tick.Value;
         public Workshop Scene => scene;
         public WorkshopActivationAnimationTests.NativeClient Transport => transport;
         public string Status => Assert.Single(All<Label>(), label => label.Name == "WorkshopStatus").Text;
@@ -621,7 +624,13 @@ public sealed class RunCommandOrderTests(NativeSceneFixture godot)
         }
 
         public void Tick() => transport.Advance(1).GetAwaiter().GetResult();
-        public void Frame() { scene.World._Process(0); scene._Process(0); scene._PhysicsProcess(0); }
+        /// <summary>One display frame of a 60 Hz screen: the engine's next frame, a sixtieth of a second later.</summary>
+        public void Frame()
+        {
+            transport.StallBrowser(1000 / 60d);
+            godot.Engine.Iteration();
+            scene.World._Process(0); scene._Process(0); scene._PhysicsProcess(0);
+        }
 
         /// <summary>Waits, drawing frames unless told not to, until the page shows what the answers on their way bring.</summary>
         public async Task Until(Func<bool> shown, bool drawn = true)

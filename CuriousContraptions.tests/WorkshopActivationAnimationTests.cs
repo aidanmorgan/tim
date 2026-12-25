@@ -14,21 +14,21 @@ public sealed class WorkshopActivationAnimationTests
     private static ChannelControl Control => new(new(4), new(1), 1, 1, AnimationControlKind.Endpoint,
         true, (float)1, (float)1, (float)1, AnimationCurve.Linear, 10, (float)0, AnimationProperty.ColourBlend);
 
-    // The removed timer control (5), retired relay kinds (Impulse 6, Transition 7) and the impulse envelope words (bytes 92..95) are refused, never read.
+    // The removed timer control (5), retired relay kinds (Impulse 6, Transition 7) and the impulse envelope words (bytes 84..87) are refused, never read.
     [Theory]
-    [InlineData(48, 5u)]
-    [InlineData(48, 6u)]
-    [InlineData(48, 7u)]
-    [InlineData(92, 2u)]
-    [InlineData(94, 1u)]
+    [InlineData(40, 5u)]
+    [InlineData(40, 6u)]
+    [InlineData(40, 7u)]
+    [InlineData(84, 2u)]
+    [InlineData(86, 1u)]
     public void TheRetiredOneShotRelayControlsAreRefused(int offset, uint value)
     {
-        var bytes = WorkshopAnimationWire.Control(Session, new(1), new(1), Control);
-        Assert.Equal(Control, WorkshopAnimationWire.ReadControl(bytes, Session, new(1), new(1)));
+        var bytes = WorkshopAnimationWire.Control(Session, new(1), Control);
+        Assert.Equal(Control, WorkshopAnimationWire.ReadControl(bytes, Session, new(1)));
         var changed = (byte[])bytes.Clone();
-        if (offset == 48) BinaryPrimitives.WriteUInt32LittleEndian(changed.AsSpan(offset), value);
+        if (offset == WorkshopAnimationWire.ControlKindOffset) BinaryPrimitives.WriteUInt32LittleEndian(changed.AsSpan(offset), value);
         else BinaryPrimitives.WriteUInt16LittleEndian(changed.AsSpan(offset), (ushort)value);
-        Assert.Throws<ArgumentException>(() => WorkshopAnimationWire.ReadControl(changed, Session, new(1), new(1)));
+        Assert.Throws<ArgumentException>(() => WorkshopAnimationWire.ReadControl(changed, Session, new(1)));
         Assert.False(Enum.IsDefined((AnimationControlKind)6));
         Assert.False(Enum.IsDefined((AnimationControlKind)7));
     }
@@ -36,20 +36,20 @@ public sealed class WorkshopActivationAnimationTests
     [Fact]
     public void TypedAnimationChannelRejectsRetiredSchemaUnknownPropertyAndForeignIdentity()
     {
-        var bytes = WorkshopAnimationWire.Control(Session, new(1), new(1), Control);
-        Assert.Equal(Control, WorkshopAnimationWire.ReadControl(bytes, Session, new(1), new(1)));
-        // Story 9A.1 (F.10): bytes 102..103 are zero padding where the version was; the retired version 5 now rejects.
-        Assert.Equal(0, BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(102)));
-        foreach (var (offset, value) in new[] { (102, 5), (102, 1), (100, 0), (100, 99), (92, 1) })
+        var bytes = WorkshopAnimationWire.Control(Session, new(1), Control);
+        Assert.Equal(Control, WorkshopAnimationWire.ReadControl(bytes, Session, new(1)));
+        // Story 9A.1 (F.10): bytes 94..95 are zero padding where the version was; the retired version 5 now rejects.
+        Assert.Equal(0, BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(94)));
+        foreach (var (offset, value) in new[] { (94, 5), (94, 1), (92, 0), (92, 99), (84, 1) })
         {
             var changed = (byte[])bytes.Clone(); BinaryPrimitives.WriteUInt16LittleEndian(changed.AsSpan(offset), (ushort)value);
-            Assert.Throws<ArgumentException>(() => WorkshopAnimationWire.ReadControl(changed, Session, new(1), new(1)));
+            Assert.Throws<ArgumentException>(() => WorkshopAnimationWire.ReadControl(changed, Session, new(1)));
         }
-        Assert.Throws<ArgumentException>(() => WorkshopAnimationWire.ReadControl(bytes, new(1, 2), new(1), new(1)));
-        var output = Output(Control, new(1), AnimationOutputKind.Acknowledgement, 1);
-        Assert.Equal(AnimationProperty.ColourBlend, WorkshopAnimationWire.Read(output, Session, new(1), new(1), out _).Property);
-        output[88] = 5; // the retired output version, where zero padding now stands
-        Assert.Throws<ArgumentException>(() => WorkshopAnimationWire.Read(output, Session, new(1), new(1), out _));
+        Assert.Throws<ArgumentException>(() => WorkshopAnimationWire.ReadControl(bytes, new(1, 2), new(1)));
+        var output = Output(Control, new(1), AnimationOutputKind.Acknowledgement);
+        Assert.Equal(AnimationProperty.ColourBlend, WorkshopAnimationWire.Read(output, Session, new(1), out _).Property);
+        output[80] = 5; // the retired output version, where zero padding now stands
+        Assert.Throws<ArgumentException>(() => WorkshopAnimationWire.Read(output, Session, new(1), out _));
     }
 
     [Fact]
@@ -64,36 +64,13 @@ public sealed class WorkshopActivationAnimationTests
         Assert.Throws<ArgumentException>(() => AnimationValue.Blend(neutral, new(new AnimationOpacity((float)1)), new((float)1)));
     }
 
-    // No relay owns a target outside the UI and declared ranges: its output is refused once the lease it answers is released.
     [Fact]
-    public void AnOutputForATargetNoChannelOwnsIsRefused()
+    public void AnAnswerThatNoControlAskedForAndAnUnknownInterfaceChannelAreRefused()
     {
         using var session = new NativeClient();
         Assert.Throws<ArgumentException>(() => session.Output(Control, AnimationOutputKind.Acknowledgement));
-        Assert.Throws<ArgumentException>(() => session.Output(Control, AnimationOutputKind.Sample, 2));
+        Assert.Throws<ArgumentException>(() => session.ShowInterface(Control));
     }
-
-    [Fact]
-    public async Task DeclaredCadenceBoundaryRestartsOrdinalsAndRejectsReplay()
-    {
-        using var session = new NativeClient();
-        await session.Construct(new(new(1), WorkshopCadenceSettings.Default(), new(PlacedParts.Battery(new(1), 0, 1, 0))));
-        var control = session.Declared(new(1), 0);
-        var oldCadence = session.Schedule.Revision;
-        session.Output(control, AnimationOutputKind.Sample, 100);
-        await session.Client.Execute(WorkshopCommandKind.ConfigureCadence,
-            settings: WorkshopCadenceSettings.Default() with { Simulation = SimulationCadence.Hz60 });
-        Assert.NotEqual(oldCadence, session.Schedule.Revision);
-        var fresh = session.Declared(new(1), 0);
-        session.Output(fresh, AnimationOutputKind.Sample, 1);
-        Assert.Throws<ArgumentException>(() => session.Output(fresh, AnimationOutputKind.Sample, 1));
-        session.Output(control, AnimationOutputKind.Sample, 200, oldCadence);
-        session.Frame();
-        Assert.True(session.Client.TryDeclaredFrame(default, new(1), out var samples));
-        Assert.Equal(fresh.Target, Assert.Single(samples).Target);
-        Assert.Throws<ArgumentException>(() => session.Output(fresh, AnimationOutputKind.Sample, 1));
-    }
-
 
     // engine-run-control-table: the production client's run-control table (the one the UI reads) is the installed worker scene's; a
     // control built from its row and sent through the client applies, and the next committed source enable flips.
@@ -129,10 +106,9 @@ public sealed class WorkshopActivationAnimationTests
         using var session = new NativeClient();
         await session.Construct(construction);
         var halo = session.Declared(receiver.Id, 1);
-        session.Output(halo, AnimationOutputKind.Sample);
-        session.Frame();
-        Assert.False(session.Client.TryDeclaredFrame(default, bumper.Id, out _));
-        Assert.True(session.Client.TryDeclaredFrame(default, receiver.Id, out var samples));
+        session.Show(default, halo);
+        Assert.False(session.Client.TryDeclaredFrame(session.At(default), bumper.Id, out _));
+        Assert.True(session.Client.TryDeclaredFrame(session.At(default), receiver.Id, out var samples));
         var sample = Assert.Single(samples);
         Assert.Equal((halo.Target, receiver.Id, 1), (sample.Target, sample.Owner, sample.Binding));
         Assert.Equal(halo.To, BitConverter.UInt32BitsToSingle(sample.Value.CanonicalBits));
@@ -162,11 +138,11 @@ public sealed class WorkshopActivationAnimationTests
             Assert.Equal((hidden.Target, false), (control.Target, control.Visible));
             session.Output(control, AnimationOutputKind.Acknowledgement);
         }
-        session.Output(session.Declared(battery.Id, 0), AnimationOutputKind.Sample);
-        Assert.False(session.Client.TryDeclaredFrame(default, battery.Id, out _));
+        session.Show(default, session.Declared(battery.Id, 0));
+        Assert.False(session.Client.TryDeclaredFrame(session.At(default), battery.Id, out _));
         session.Client.SetDeclaredVisible(battery.Id, true);
         session.Output(session.Controls[^1], AnimationOutputKind.Acknowledgement);
-        Assert.True(session.Client.TryDeclaredFrame(default, battery.Id, out _));
+        Assert.True(session.Client.TryDeclaredFrame(session.At(default), battery.Id, out _));
     }
 
 
@@ -196,18 +172,16 @@ public sealed class WorkshopActivationAnimationTests
         var timer = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("delay"), new(1), 0, 1, 0, 0, 0, 0, 1);
         await session.Construct(new(new(1), WorkshopCadenceSettings.Default(), new(timer)));
         var control = session.Declared(timer.Id, 0);
-        var oldCadence = session.Schedule.Revision;
-        session.Output(control, AnimationOutputKind.Sample);
-        Assert.Throws<ArgumentException>(() => session.Output(control with { Property = AnimationProperty.Opacity, To = .5f }, AnimationOutputKind.Sample, 2));
+        session.Show(new(4), control with { Property = AnimationProperty.Opacity, To = .5f });
+        Assert.Throws<ArgumentException>(() => session.Client.TryDeclaredFrame(session.At(new(4)), timer.Id, out _));
         await session.Client.Execute(WorkshopCommandKind.Run);
         await session.Client.Execute(WorkshopCommandKind.Reset);
-        session.Output(control, AnimationOutputKind.Sample, 2, oldCadence);
-        session.Frame();
-        Assert.False(session.Client.TryDeclaredFrame(default, timer.Id, out _));
+        session.DeliverChannels(new(Session, control.World, new(8), [new(control.Target, 0, control.Property, control.To)]));
+        Assert.False(session.Client.TryDeclaredFrame(session.At(new(8)), timer.Id, out _));
         var fresh = session.Declared(timer.Id, 0);
         Assert.NotEqual(control.World, fresh.World);
-        session.Output(fresh, AnimationOutputKind.Sample);
-        Assert.True(session.Client.TryDeclaredFrame(default, timer.Id, out var samples));
+        session.Show(default, fresh);
+        Assert.True(session.Client.TryDeclaredFrame(session.At(default), timer.Id, out var samples));
         Assert.Equal(timer.Id, Assert.Single(samples).Owner);
     }
 
@@ -243,10 +217,10 @@ public sealed class WorkshopActivationAnimationTests
         await session.Client.Execute(WorkshopCommandKind.Reset);
         await session.Client.Execute(WorkshopCommandKind.ConfigureCadence,
             settings: WorkshopCadenceSettings.Default() with { Simulation = SimulationCadence.Hz60 });
-        session.Output(projected, AnimationOutputKind.Sample, 100);
+        session.ShowInterface(projected);
         session.Frame();
         Assert.Equal(count, session.Controls.Count);
-        Assert.False(session.Client.TryUiFrame(default, WorkshopUiTarget.Goal, out _));
+        Assert.False(session.Client.TryUiFrame(session.At(default), WorkshopUiTarget.Goal, out _));
         var fresh = await session.Solve(construct: false);
         Assert.NotEqual(goal.World, fresh.World);
         Assert.Equal(RuntimeTestServices.Core.UiCurves.Goal.AnimationTarget, fresh.Target);
@@ -265,7 +239,6 @@ public sealed class WorkshopActivationAnimationTests
         using var session = new NativeClient();
         await session.Construct(PuzzleCatalogue.CreateSolution(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle,
             new(lesson), new(2), WorkshopCadenceSettings.Default(), new(1), new(.45f)));
-        session.QualifyAnimationClock();
         Assert.False(ShowsSolved(session, out _));
 
         await SolveUnshown(session);
@@ -285,8 +258,9 @@ public sealed class WorkshopActivationAnimationTests
 
     private static bool ShowsSolved(NativeClient session, out AnimationOpacity opacity, out bool moving)
     {
+        session.ServiceAnimation();
         session.FrameNow(out var sample);
-        moving = sample.Quality == PresentationQuality.Interpolated;
+        moving = sample.Moment != default;
         return session.Client.TryUiFrame(sample, WorkshopUiTarget.Goal, out opacity);
     }
 
@@ -319,6 +293,49 @@ public sealed class WorkshopActivationAnimationTests
         throw new Xunit.Sdk.XunitException("SOLVED never showed.");
     }
 
+    /// <summary>The ball is caught in one tick. The picture that is still behind it shows neither the catch nor SOLVED; one that passed over
+    /// that tick shows both. Defects excluded: SOLVED before the ball is seen to arrive, and a solved lesson that never says so.</summary>
+    /// <param name="passedOver">More ticks at once than the picture is behind; with 41 the tick of the catch is lost from the ring.</param>
+    [Theory]
+    [InlineData(6)]
+    [InlineData(41)]
+    public async Task ACatchIsShownByThePictureThatPassedOverItsTick(int passedOver)
+    {
+        using var session = new NativeClient();
+        var bench = PuzzleCatalogue.CreateSolution(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle,
+            new("first_principles"), new(2), WorkshopCadenceSettings.Default(), new(1), new(.45f));
+        await session.Construct(bench);
+        Assert.Equal(WorkshopCommandOutcome.Applied, (await session.Client.Execute(WorkshopCommandKind.Run)).Response.Result.Outcome);
+        var before = session.Controls.Count;
+        var stall = 10 * WorkshopCadenceSettings.Default().SimulationRate.Numerator;
+        for (var tick = 0; tick < stall && Caught() is null; tick++)
+        {
+            await session.AdvanceWithoutDelivery();
+            Assert.False(ShowsSolved(session, out _));
+        }
+        Assert.NotNull(Caught());
+        Assert.Equal(before, session.Controls.Count);
+        var caught = session.Committed.Tick.Value;
+
+        await session.AdvanceWithoutDelivery(passedOver);
+        session.ServiceAnimation();
+        Assert.True(session.FrameNow(out var sample));
+        Assert.True(sample.Moment.Ordinal / WorkshopCadenceSettings.Default().PhysicalStepsPerCommit > caught,
+            "precondition: the picture passed over the tick of the catch");
+        Assert.Equal(Caught(), WorkshopGoalEvaluator.Occurrence(bench.Puzzle.Goal, sample, bench.Instances.Identities, session.InstalledScene.Physics));
+        for (var tick = 0; tick < 5 && session.Controls.Count == before; tick++)
+        {
+            await session.AdvanceWithoutDelivery();
+            session.FrameNow(out _);
+        }
+        Assert.Equal(WorkshopUiTarget.Goal, session.ControlledUiTarget());
+        Assert.Equal(AnimationOutputKind.Acknowledgement, session.AnswerFromAnimationWorker());
+        Assert.Equal(new AnimationOpacity(1f), await ShownOpacity(session));
+
+        ActivationTime? Caught() => WorkshopGoalEvaluator.Occurrence(bench.Puzzle.Goal, session.Committed, session.Client.Epoch,
+            bench.Instances.Identities, session.InstalledScene.Physics);
+    }
+
     // Every other control the client sends: the hint's Reveal, Visibility and Hide before a Run, during it and after Reset, and a
     // part's declared visibility. The real worker acknowledges each; a refused one would retire it and stop every animation.
     [Fact]
@@ -327,7 +344,6 @@ public sealed class WorkshopActivationAnimationTests
         using var session = new NativeClient();
         var battery = PlacedParts.Battery(new(1), 0, 1, 0);
         await session.Construct(new(new(1), WorkshopCadenceSettings.Default(), new(battery)));
-        session.QualifyAnimationClock();
         foreach (var transition in new WorkshopCommandKind?[] { null, WorkshopCommandKind.Run, WorkshopCommandKind.Reset })
         {
             if (transition is { } command)
@@ -373,8 +389,7 @@ public sealed class WorkshopActivationAnimationTests
         var epoch = session.Client.Epoch;
 
         Assert.True(session.Frame(out var earlier));
-        Assert.Equal(epoch, earlier.Evidence.WorldEpoch);
-        Assert.NotNull(earlier.FeedbackCapture);
+        Assert.Equal(epoch, earlier.World);
         Assert.Equal(0, earlier.Captures.Count);
         var before = session.Controls.Count;
         var stall = 10 * settings.SimulationRate.Numerator;
@@ -394,16 +409,16 @@ public sealed class WorkshopActivationAnimationTests
         Assert.Equal((capture.Ordinal, capture.Phase), (cue.EventOrdinal, cue.EventPhase));
 
         Assert.Equal(WorkshopCommandOutcome.Applied, (await session.Client.Execute(WorkshopCommandKind.Pause)).Response.Result.Outcome);
-        Assert.True(session.Frame(out var matching));
-        Assert.Equal(epoch, matching.Evidence.WorldEpoch);
-        Assert.True(earlier.FeedbackCapture!.Value.Time.Value < matching.FeedbackCapture!.Value.Time.Value);
+        var matching = session.FrameUntil(sample => sample.Captures.TryGet(new(sensor.Id, goal.Body), out _));
+        Assert.Equal(epoch, matching.World);
+        Assert.True(earlier.Moment < matching.Moment);
         Assert.True(matching.Captures.TryGet(new(sensor.Id, goal.Body), out var displayed));
         Assert.Equal(latch, displayed);
         var decoded = WorkshopWireFlatBuffers.DecodeResponse(WorkshopWireFlatBuffers.EncodeResponse(session.LatestWorkerRead)).Read;
         Assert.True(decoded.Captures.TryGet(new(sensor.Id, goal.Body), out var decodedLatch));
         Assert.Equal(displayed, decodedLatch);
         session.Output(cue, AnimationOutputKind.Acknowledgement);
-        session.Output(cue, AnimationOutputKind.Sample);
+        session.ShowInterface(cue);
         Assert.False(session.Client.TryUiFrame(earlier, WorkshopUiTarget.Goal, out _));
         // Keep the actual current timestamp, epoch and poses while withholding the selected capture.
         var withoutCapture = matching with { Captures = default };
@@ -480,29 +495,43 @@ public sealed class WorkshopActivationAnimationTests
     }
 
     [Fact]
-    public void HintControlSampleAppliesOnceOnAnAdmittedFrameAndNeverWhileHidden()
+    public void TheHintShowsItsNewestOpacityInEveryFrameAndNeverWhileHidden()
     {
         using var session = new NativeClient();
         var client = session.Client;
         client.ControlUi(WorkshopUiTarget.Hint, AnimationControlKind.Reveal, true);
         var reveal = Assert.Single(session.Controls);
-        session.Output(reveal with { To = .25f }, AnimationOutputKind.Acknowledgement);
-        session.Frame();
-        Assert.True(client.TryUiFrame(default, WorkshopUiTarget.Hint, out var opacity));
-        Assert.Equal(new AnimationOpacity(.25f), opacity);
+        session.Output(reveal, AnimationOutputKind.Acknowledgement);
         Assert.False(client.TryUiFrame(default, WorkshopUiTarget.Hint, out _));
-        session.Output(reveal with { To = .5f }, AnimationOutputKind.Sample, 2);
-        Assert.False(client.TryUiFrame(default, WorkshopUiTarget.Hint, out _));
+        foreach (var shown in new[] { .25f, .5f })
+        {
+            session.ShowInterface(reveal with { To = shown });
+            for (var frame = 0; frame < 2; frame++)
+            {
+                Assert.True(client.TryUiFrame(default, WorkshopUiTarget.Hint, out var opacity));
+                Assert.Equal(new AnimationOpacity(shown), opacity);
+            }
+        }
         client.ControlUi(WorkshopUiTarget.Hint, AnimationControlKind.Visibility, false);
-        var hidden = session.Controls[^1];
-        session.Output(hidden with { To = .5f }, AnimationOutputKind.Acknowledgement);
-        session.Frame();
+        session.Output(session.Controls[^1], AnimationOutputKind.Acknowledgement);
         Assert.False(client.TryUiFrame(default, WorkshopUiTarget.Hint, out _));
         client.ControlUi(WorkshopUiTarget.Hint, AnimationControlKind.Visibility, true);
-        session.Output(session.Controls[^1] with { To = .5f }, AnimationOutputKind.Acknowledgement);
-        Assert.True(client.TryUiFrame(default, WorkshopUiTarget.Hint, out opacity));
-        Assert.Equal(new AnimationOpacity(.5f), opacity);
+        Assert.True(client.TryUiFrame(default, WorkshopUiTarget.Hint, out _));
         Assert.False(client.TryUiFrame(default, WorkshopUiTarget.Goal, out _));
+    }
+
+    /// <summary>A hint that is opened again starts from nothing. Defect: the last opacity of its earlier fade is drawn until the worker has
+    /// evaluated the new one, so the hint flashes.</summary>
+    [Fact]
+    public void AnOpacityOfAnEarlierRevealIsNotDrawn()
+    {
+        using var session = new NativeClient();
+        session.Client.ControlUi(WorkshopUiTarget.Hint, AnimationControlKind.Reveal, true);
+        var first = Assert.Single(session.Controls);
+        session.Output(first, AnimationOutputKind.Acknowledgement);
+        session.ShowInterface(first);
+        session.Client.ControlUi(WorkshopUiTarget.Hint, AnimationControlKind.Reveal, true);
+        Assert.False(session.Client.TryUiFrame(default, WorkshopUiTarget.Hint, out _));
     }
 
     [Fact]
@@ -559,28 +588,29 @@ public sealed class WorkshopActivationAnimationTests
     [InlineData(1)]
     public void AnAnimationChannelRecordOfAnyOtherLengthRejects(int change)
     {
-        var control = WorkshopAnimationWire.Control(Session, new(1), new(1), Control);
-        var output = Output(Control, new(1), AnimationOutputKind.Acknowledgement, 1);
-        Assert.Equal(Control, WorkshopAnimationWire.ReadControl(control, Session, new(1), new(1)));
-        WorkshopAnimationWire.Read(output, Session, new(1), new(1), out _);
+        var control = WorkshopAnimationWire.Control(Session, new(1), Control);
+        var output = Output(Control, new(1), AnimationOutputKind.Acknowledgement);
+        Assert.Equal(Control, WorkshopAnimationWire.ReadControl(control, Session, new(1)));
+        WorkshopAnimationWire.Read(output, Session, new(1), out _);
         byte[] Resized(byte[] bytes) => change < 0 ? bytes[..^1] : [.. bytes, 0];
-        Assert.Throws<ArgumentException>(() => WorkshopAnimationWire.ReadControl(Resized(control), Session, new(1), new(1)));
-        Assert.Throws<ArgumentException>(() => WorkshopAnimationWire.Read(Resized(output), Session, new(1), new(1), out _));
+        Assert.Throws<ArgumentException>(() => WorkshopAnimationWire.ReadControl(Resized(control), Session, new(1)));
+        Assert.Throws<ArgumentException>(() => WorkshopAnimationWire.Read(Resized(output), Session, new(1), out _));
     }
 
     // Every reserved word in the current output frame is zero padding and rejects nonzero data.
     [Fact]
     public void AnimationOutputRejectsNonzeroPadding()
     {
-        var output = Output(Control, new(1), AnimationOutputKind.Sample, 1);
-        WorkshopAnimationWire.Read(output, Session, new(1), new(1), out _);
+        var output = Output(Control, new(1), AnimationOutputKind.Acknowledgement);
+        WorkshopAnimationWire.Read(output, Session, new(1), out _);
         foreach (var mutate in new Action<byte[]>[] {
-            bytes => BinaryPrimitives.WriteSingleLittleEndian(bytes.AsSpan(88), (float).32),
-            bytes => BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(98), 1),
-            bytes => BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(100), 1) })
+            bytes => BinaryPrimitives.WriteUInt64LittleEndian(bytes.AsSpan(40), 1),
+            bytes => BinaryPrimitives.WriteSingleLittleEndian(bytes.AsSpan(80), (float).32),
+            bytes => BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(90), 1),
+            bytes => BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(92), 1) })
         {
             var changed = (byte[])output.Clone(); mutate(changed);
-            Assert.Throws<ArgumentException>(() => WorkshopAnimationWire.Read(changed, Session, new(1), new(1), out _));
+            Assert.Throws<ArgumentException>(() => WorkshopAnimationWire.Read(changed, Session, new(1), out _));
         }
     }
 
@@ -610,12 +640,40 @@ public sealed class WorkshopActivationAnimationTests
         Assert.Equal(WorkshopSimulationPhase.Disposed, response.Phase);
     }
 
+    // Failure: a machine with another cadence than the session's is installed under the session's cadence revision -> its first read does
+    // not fit -> the session faults, instead of a refusal. A level's own Run length is no other cadence.
+    [Theory]
+    [InlineData(SimulationCadence.Hz60, 30f, false)]
+    [InlineData(SimulationCadence.Hz120, 30f, true)]
+    [InlineData(SimulationCadence.Hz120, 5f, true)]
+    public async Task AConstructWithAnotherCadenceIsRefusedAndTheSessionGoesOn(SimulationCadence cadence, float seconds, bool taken)
+    {
+        using var session = new NativeClient();
+        var settings = WorkshopCadenceSettings.Default();
+        await session.Construct(new(new(1), settings, new(PlacedParts.Battery(new(1), 0, 1, 0))));
+        var (installed, committed) = (session.InstalledScene, session.Committed);
+        var next = new WorkshopConstruction(new(installed.Revision.Value + 1),
+            settings with { Simulation = cadence, RunLength = new(seconds) }, new(PlacedParts.Battery(new(2), 2, 1, 0)));
+        var answer = (await session.Client.Execute(WorkshopCommandKind.Construct, next)).Response.Result;
+        Assert.Equal(taken ? new WorkshopCommandResult(WorkshopCommandOutcome.Applied, WorkshopRejection.None)
+            : new(WorkshopCommandOutcome.Rejected, WorkshopRejection.InvalidConstruction), answer);
+        Assert.Equal((WorkshopSimulationPhase.Building, WorkshopRejection.None), (session.SimulationPhase, session.SimulationFault));
+        if (!taken)
+        {
+            Assert.Same(installed, session.InstalledScene);
+            Assert.Equal((committed.Epoch, committed.Revision), (session.Committed.Epoch, session.Committed.Revision));
+            await session.Construct(next with { Settings = settings });
+        }
+        Assert.Equal(new GpuBodyId(2), Assert.Single(session.InstalledScene.Presentation.Select(track => track.Owner).Distinct()));
+        Assert.Equal(WorkshopCommandOutcome.Applied, (await session.Client.Execute(WorkshopCommandKind.Run)).Response.Result.Outcome);
+    }
+
     // A deterministic browser/worker boundary around the shared native integration harness.
     // The production client owns startup, clocks, schedule admission, animation leases and disposal.
     internal sealed class NativeClient : IWorkshopBrowserTransport, IDisposable
     {
         private WorkshopIntegrationHarness _world = null!;
-        private Action _clockReply = null!, _physicalRead = null!, _scheduleControl = null!, _animationOutput = null!, _service = null!, _observation = null!;
+        private Action _physicalRead = null!, _scheduleControl = null!, _animationOutput = null!, _animationBatch = null!, _observation = null!;
         private Action<string> _retired = null!;
         private byte[] _event = [];
         private WorkshopSchedule? _installed;
@@ -624,9 +682,10 @@ public sealed class WorkshopActivationAnimationTests
         private TaskCompletionSource<WorkshopResponse>? _nextInjection;
         private TaskCompletionSource<WorkshopResponse>? _activeInjection;
         private Task<WorkshopResponse>? _injectedDispatch;
+        /// <summary>How far the page's own clock and the Animation worker's are ahead of the Simulation's, whose time the tests count in.
+        /// Each thread has its own time in every test here, and none may matter to another.</summary>
+        private static readonly TimeSpan PageClockAhead = TimeSpan.FromHours(2), AnimationClockAhead = TimeSpan.FromHours(5);
         private double _milliseconds;
-        private ClockDerivationEpoch _derivation;
-        private readonly WorkshopClockPeer _peer = new(Session, new(1), new(0), new(1), new(100_000), WorkshopRuntimeRole.Browser);
         public BrowserWorkshopClient Client { get; }
         public ICompiledScene InstalledScene => _world.Simulation.Scene;
         public WorkshopRead Committed => _world.Committed;
@@ -650,16 +709,11 @@ public sealed class WorkshopActivationAnimationTests
         public List<CommandSequence> ProducedAcknowledgements { get; } = [];
         public IWorkshopTrace EnableTrace() => _world.Trace = RuntimeTestServices.Core.CreateTrace();
         public Action<WorkshopResponse>? BeforeRecipientCommit { get => _world.BeforeCommit; set => _world.BeforeCommit = value; }
+        /// <summary>The Simulation's own time at which the installed run began or was resumed.</summary>
+        public long RunStarted => _world.RunStarted;
         public MonotonicNanoseconds WorkerNow() => new(_world.Time.Nanoseconds);
         public void AdvanceWorkerClock(long nanoseconds) => _world.Time.AdvanceTo(checked(_world.Time.Nanoseconds + nanoseconds));
 
-        public void QualifyAnimationClock()
-        {
-            var clocks = RuntimeTestServices.Core.Clocks;
-            for (var index = 0; index < clocks.ProbeCapacity && !Animation.Qualified; index++)
-                AdvanceWorkerClock(clocks.StartupSpacing);
-            Assert.True(Animation.Qualified);
-        }
         public void HoldInjectedAcknowledgement() => _nextInjection = new();
         public void InjectAcknowledgement(WorkshopResponse response) => _activeInjection!.SetResult(response);
         public Task<WorkshopResponse> InjectedDispatch => _injectedDispatch!;
@@ -670,7 +724,7 @@ public sealed class WorkshopActivationAnimationTests
         public Action<byte[]>? AnimationScheduleDelivery { get; set; }
         public WorkerHostStartupTests.AnimationHost Animation => _world.Animation;
         public Action<WorkshopPhysicalPublication>? AnimationReadDelivery { set => _world.AnimationReadDelivery = value; }
-        public CommittedReadAdmission DeliverAnimationRead(byte[] bytes) => _world.DeliverAnimationRead(bytes);
+        public void DeliverAnimationRead(WorkshopPhysicalPublication publication) => _world.DeliverAnimationRead(publication);
         public Action<WorkshopPhysicalPublication>? PhysicalPublication
         {
             set => _world.PhysicalProduced = value is null ? null : (_, packet) => value(packet);
@@ -678,10 +732,9 @@ public sealed class WorkshopActivationAnimationTests
         public int SentCommands { get; private set; }
         /// <summary>The kinds of the commands that reached the worker, in order.</summary>
         public List<WorkshopCommandKind> SentKinds { get; } = [];
-        public Action<byte[], byte[], bool, bool>? TerminalReservation { set => _world.TerminalReservation = value; }
+        public Action<byte[], byte[], bool>? TerminalReservation { set => _world.TerminalReservation = value; }
         public List<CommandSequence> CompletedAcknowledgements { get; } = [];
         public int Disposals { get; private set; }
-        public byte[]? LastPhysicalReceipt { get; private set; }
         public Func<WorkshopResponse, ValueTask>? BeforeWorkerPrepared { set => _world.BeforePrepared = value; }
         public Func<WorkshopResponse, ValueTask>? AfterRecipientPrepared { set => _world.AfterPrepared = value; }
         public Action<byte[]>? CorruptNextPhysicalCandidate { set => _world.ChangeNextCandidate = value; }
@@ -697,7 +750,6 @@ public sealed class WorkshopActivationAnimationTests
         public Func<WorkshopResponse, Task>? BeforeTerminalIngress { get; set; }
         public Func<byte[], string, byte[], Task<byte[]>>? TransitAcknowledgement { get; set; }
         public Func<WorkshopCommand, WorkshopCommand>? RewriteNextDispatch { get; set; }
-        public Action<bool>? OnAuthorityReservation { set => _world.TerminalAuthority = value; }
         private readonly Queue<(CommandSequence Sequence, TaskCompletionSource Completion)> _heldAcknowledgements = new();
         private TaskCompletionSource? _heldDispatch;
 
@@ -710,17 +762,54 @@ public sealed class WorkshopActivationAnimationTests
         }
         public void ReleaseAcknowledgement() => _heldAcknowledgements.Dequeue().Completion.SetResult();
         public void ReleaseDispatch() { var held = _heldDispatch!; _heldDispatch = null; held.SetResult(); }
-        private byte[] _readIdentity = [];
-        public void DeliverRead(WorkshopResponse read, byte[]? identity = null) =>
-            DeliverReadPacket(WorkshopWireFlatBuffers.EncodeResponse(read), identity ?? WorkshopWireFlatBuffers.ReadIdentity(read));
-
-        private void DeliverReadPacket(byte[] bytes, byte[] identity)
+        /// <summary>The page takes a result of the machine: a failed attempt as a message, a committed tick as it does when the picture comes to
+        /// it. A tick that it refuses leaves the ring as it was. False: the page shows no Run, so it takes no tick.</summary>
+        public bool DeliverRead(WorkshopResponse read)
         {
-            _event = bytes;
-            _readIdentity = identity;
-            _physicalRead();
-            LastPhysicalReceipt = _readIdentity;
-            DeliveredPhysicalReads++;
+            var taken = true;
+            if (read.Result.Outcome == WorkshopCommandOutcome.Applied)
+            {
+                var ring = _ring.ToArray();
+                Store(read);
+                try { taken = ((ITickSource)Client).Read(read.Read.Epoch, read.Read.Tick) is not null; }
+                catch { _ring.Clear(); _ring.AddRange(ring); throw; }
+            }
+            else
+            {
+                _event = WorkshopWireFlatBuffers.EncodeResponse(read);
+                _physicalRead();
+            }
+            if (taken) DeliveredPhysicalReads++;
+            return taken;
+        }
+        /// <summary>The Simulation's ring of committed ticks, as deep as the shipped one. The page reads it when it draws.</summary>
+        private readonly List<WorkshopResponse> _ring = [];
+        private void Store(WorkshopResponse tick)
+        {
+            _ring.RemoveAll(held => held.Read.Epoch == tick.Read.Epoch && held.Read.Tick == tick.Read.Tick);
+            _ring.Add(tick);
+            var depth = WorkshopTickRing.Depth(InstalledScene.Settings.SimulationRate);
+            if (_ring.Count > depth) _ring.RemoveRange(0, _ring.Count - depth);
+        }
+        public int NewestTick(int client, SimulationEpoch world) =>
+            _ring.FindLastIndex(tick => tick.Read.Epoch == world) is var found and >= 0 ? checked((int)_ring[found].Read.Tick.Value) : -1;
+        public byte[]? ReadTick(int client, SimulationEpoch world, SimulationTick tick) =>
+            _ring.FindIndex(held => held.Read.Epoch == world && held.Read.Tick == tick) is var found and >= 0
+                ? WorkshopWireFlatBuffers.EncodeResponse(_ring[found]) : null;
+        /// <summary>Frames follow each other until one is as it was waited for, for two seconds at the most.</summary>
+        public WorkshopPresentationSample FrameUntil(Func<WorkshopPresentationSample, bool> shown)
+        {
+            for (var frame = 0; frame < 100; frame++)
+                if (Frame(out var sample) && shown(sample)) return sample;
+            throw new Xunit.Sdk.XunitException("The picture never came to the moment that was waited for.");
+        }
+        /// <summary>Frames follow each other until nothing new is drawn; the last picture that was.</summary>
+        public WorkshopPresentationSample FrameToTheEnd()
+        {
+            var last = FrameUntil(_ => true);
+            for (var frame = 0; frame < 100; frame++)
+                if (Frame(out var sample)) last = sample; else return last;
+            throw new Xunit.Sdk.XunitException("The picture of a machine that stands never stood.");
         }
         public async Task<ChannelControl> Solve(bool construct = true)
         {
@@ -765,7 +854,7 @@ public sealed class WorkshopActivationAnimationTests
             return delivery;
         }
         public ulong FrameNumber { get; private set; } = 1;
-        public void Frame() => Frame(out _);
+        public bool Frame() => Frame(out _);
         /// <summary>One display frame in the world's order: the world presents, then the Workshop reads its UI frame.</summary>
         public bool Frame(out WorkshopPresentationSample sample)
         {
@@ -776,23 +865,21 @@ public sealed class WorkshopActivationAnimationTests
         /// display delay then lies inside the delivered motion, as it does in a browser fed by a running worker.</summary>
         public bool FrameNow(out WorkshopPresentationSample sample)
         {
-            _service();
             var presented = Client.TryPresent(++FrameNumber, out sample);
             Client.TryUiFrame(default, WorkshopUiTarget.Goal, out _);
             return presented;
         }
 
+        /// <summary>The machine makes these ticks, and the page takes the newest of them.</summary>
         public async Task Advance(int ticks)
         {
-            for (var tick = 0; tick < ticks; tick++) await _world.Advance(1);
-            ObserveWorkerTime();
+            await AdvanceWithoutDelivery(ticks);
             DeliverRead(_world.Latest);
         }
         public async Task CompleteRun()
         {
             await _world.CompleteRun();
             ObserveWorkerTime();
-            DeliverRead(_world.Latest);
         }
         public async Task AdvanceWithRunScheduleFailure(Exception cause)
         {
@@ -812,35 +899,29 @@ public sealed class WorkshopActivationAnimationTests
             return _world.Latest;
         }
 
+        /// <summary>The machine makes these ticks, and they lie in the ring until the page draws or hears of them.</summary>
         public async Task<WorkshopRead> AdvanceWithoutDelivery(int ticks = 1)
         {
-            await _world.Advance(ticks);
+            for (var tick = 0; tick < ticks; tick++)
+            {
+                await _world.Advance(1);
+                Store(_world.Latest);
+            }
             ObserveWorkerTime();
             return _world.Committed;
         }
 
-        /// <summary>Commits one tick at the worker clock's present time, however late that is, and delivers its read, unless the page is
-        /// still busy with an earlier one.</summary>
-        public async Task CommitNow(bool deliver = true)
+        /// <summary>Commits one tick at the worker clock's present time, however late that is.</summary>
+        public async Task CommitNow()
         {
             _world.ClockHeld = true;
-            try { if (deliver) await Advance(1); else await AdvanceWithoutDelivery(); }
+            try { await AdvanceWithoutDelivery(); }
             finally { _world.ClockHeld = false; }
         }
 
         private void ObserveWorkerTime() => AdvanceBrowserClockTo(WorkerNow());
 
-        public void AdvanceBrowserClockTo(MonotonicNanoseconds target)
-        {
-            var spacing = RuntimeTestServices.Core.Clocks.RefreshSpacing;
-            while (target.Value - NativeNow().Value > spacing)
-            {
-                _milliseconds += spacing / 1_000_000d;
-                _service();
-            }
-            _milliseconds = Math.Max(_milliseconds, target.Value / 1_000_000d);
-            _service();
-        }
+        public void AdvanceBrowserClockTo(MonotonicNanoseconds target) => _milliseconds = Math.Max(_milliseconds, target.Value / 1_000_000d);
 
         /// <summary>Runs the native clock backwards, which no browser's own clock may do.</summary>
         public void ReverseBrowserClock(double milliseconds) => _milliseconds -= milliseconds;
@@ -856,7 +937,6 @@ public sealed class WorkshopActivationAnimationTests
             {
                 ObserveWorkerTime();
                 _queuedPhysicalRead = packet;
-                _world.ReadsIdle = false;
                 recordPacket?.Invoke(packet);
                 beforePhysicalDelivery?.Invoke();
             };
@@ -870,21 +950,8 @@ public sealed class WorkshopActivationAnimationTests
             _queuedPhysicalRead = null;
             _world.PhysicalProduced = null;
             _world.PauseDraining = null;
-            DeliverReadPacket(packet.Read, packet.Identity);
-            _world.ReadsIdle = true;
+            DeliverRead(packet.Response);
             return packet.Response;
-        }
-
-        public void Recalibrate()
-        {
-            _derivation = new(_derivation.Value + 1);
-            _milliseconds += WorkshopClockMapping.RefreshSpacing / 1_000_000d;
-            _service();
-            for (var i = 1; i < WorkshopClockMapping.ProbeCapacity; i++)
-            {
-                _milliseconds += WorkshopClockMapping.StartupSpacing / 1_000_000d;
-                _service();
-            }
         }
 
         public void DeliverScheduleControl(byte[] control) { _event = control; _scheduleControl(); }
@@ -897,14 +964,26 @@ public sealed class WorkshopActivationAnimationTests
             return Control with { Target = target, World = Client.Epoch, Generation = Schedule.World.Epoch.Value,
                 Property = WorkshopDeclaredPresentation.Property(declaration.Property), From = declaration.From, To = declaration.To };
         }
-        public void Output(ChannelControl control, AnimationOutputKind kind, ulong ordinal = 1, CadenceRevision? cadence = null,
-            MasterTimeNanoseconds appliedAt = default)
+        /// <summary>The Animation worker's answer to one control.</summary>
+        public void Output(ChannelControl control, AnimationOutputKind kind)
         {
-            _event = WorkshopActivationAnimationTests.Output(control, cadence ?? Schedule.Revision, kind,
-                kind is AnimationOutputKind.Acknowledgement or AnimationOutputKind.Rejected ? control.Sequence : ordinal);
-            BinaryPrimitives.WriteInt64LittleEndian(_event.AsSpan(WorkshopAnimationWire.OutputAppliedAtOffset), appliedAt.Value);
+            _event = WorkshopActivationAnimationTests.Output(control, Schedule.Revision, kind);
             _animationOutput();
         }
+        /// <summary>The page receives a batch of channels, as the Animation worker sends it.</summary>
+        public void DeliverChannels(AnimationChannelBatch batch)
+        {
+            _event = RuntimeTestServices.Core.Codecs.Animation.Channels(batch);
+            _animationBatch();
+        }
+        /// <summary>A batch of the installed world at this moment, in which each channel has the end value of its control.</summary>
+        public void Show(PhysicalTime moment, params ChannelControl[] channels) =>
+            DeliverChannels(new(Session, Client.Epoch, moment, [.. channels.Select(channel => new AnimationChannelValue(channel.Target, 0, channel.Property, channel.To))]));
+        /// <summary>A batch of the player interface, in which each channel has the end value of its control.</summary>
+        public void ShowInterface(params ChannelControl[] channels) => DeliverChannels(new(Session, default, default,
+            [.. channels.Select(channel => new AnimationChannelValue(channel.Target, channel.Generation, channel.Property, channel.To))]));
+        /// <summary>A frame that draws the installed world at this moment.</summary>
+        public WorkshopPresentationSample At(PhysicalTime moment) => new(Client.Epoch, default, moment);
         public void CompletePreparation()
         {
             var commit = _commit!;
@@ -921,16 +1000,22 @@ public sealed class WorkshopActivationAnimationTests
             var window = _world.HoldPreparedCandidate();
             return () => window.TrySetResult();
         }
-        public MonotonicNanoseconds NativeNow() => WorkshopNativeClock.FromMilliseconds(_milliseconds);
-        public Task<int> CreateClient(byte[] bootstrap, int[] clockAbi, int captureMode, bool admitDisplay,
-            Action clockReply, Action physicalRead, Action scheduleControl, Action animationOutput, Action service, Action observation, Action<string> observationUnavailable, Action<string> retired,
+        /// <summary>The page's present moment, counted as the Simulation counts.</summary>
+        public MonotonicNanoseconds BrowserNow() => MonotonicNanoseconds.FromMilliseconds(_milliseconds);
+        MonotonicNanoseconds IWorkshopBrowserTransport.NativeNow() =>
+            MonotonicNanoseconds.FromMilliseconds(_milliseconds + PageClockAhead.TotalMilliseconds);
+        public Task<int> CreateClient(byte[] bootstrap, int captureMode, bool admitDisplay,
+            Action physicalRead, Action scheduleControl, Action animationOutput, Action animationBatch, Action observation, Action<string> observationUnavailable, Action<string> retired,
             Action<string> animationRetired)
         {
-            _clockReply = clockReply; _physicalRead = physicalRead; _scheduleControl = scheduleControl;
-            _animationOutput = animationOutput; _service = service; _observation = observation;
+            if (_startupFailure == WorkshopObservationTests.StartupFailure.Bootstrap)
+                throw new InvalidOperationException("external bootstrap failure");
+            _physicalRead = physicalRead; _scheduleControl = scheduleControl;
+            _animationOutput = animationOutput; _animationBatch = animationBatch; _observation = observation;
             _observationUnavailable = observationUnavailable; _retired = retired; _animationRetired = animationRetired;
             _world = new(initialOperation: _initialOperation)
             {
+                AnimationClockAhead = AnimationClockAhead.Ticks * TimeSpan.NanosecondsPerTick,
                 TerminalProduced = (sequence, response) =>
                 {
                     ProducedAcknowledgements.Add(sequence);
@@ -960,41 +1045,16 @@ public sealed class WorkshopActivationAnimationTests
             _acknowledgements.Clear();
             _retired(detail);
         }
-        public byte[] MasterBootstrap(int client) => _startupFailure == WorkshopObservationTests.StartupFailure.Bootstrap
-            ? throw new InvalidOperationException("external bootstrap failure") : WorkshopClockWire.EncodePeer(_peer);
-        public void ActivateClient(int client)
-        {
-            for (var i = 0; i < 8; i++) { _milliseconds += 10; _service(); }
-        }
-        /// <summary>A page so slow that no answer of the master clock reaches it before the question has expired.</summary>
-        public bool ClockUnanswered { get; set; }
-        public void SendProbe(int client, byte[] probe)
-        {
-            if (ClockUnanswered) return;
-            var master = WorkshopNativeClock.FromMilliseconds(_milliseconds - _masterBack);
-            _event = WorkshopClockWire.EncodeReply(probe, _peer, master, master, _derivation, 0);
-            _clockReply();
-        }
-        private double _masterBack;
-        /// <summary>From now on the master clock answers the page and the Animation worker with a new derivation that is this much earlier.</summary>
-        public void SetMasterBack(int milliseconds)
-        {
-            (_masterBack, _derivation) = (_masterBack + milliseconds, new(_derivation.Value + 1));
-            Animation.SetMasterBack(milliseconds * 1_000_000L);
-        }
-        /// <summary>One look of the real Animation worker for its next pulse; the page receives what it sends.</summary>
+        public void ActivateClient(int client) { }
+        /// <summary>One turn of the real Animation worker; the page receives what the worker has sent by then.</summary>
         public void ServiceAnimation()
         {
-            foreach (var bytes in Animation.Evaluate(WorkerNow()))
-            {
-                _event = bytes;
-                _animationOutput();
-            }
+            _world.AnimationTurn();
+            foreach (var reply in Animation.TakeReleasedReplies()) { _event = reply; _animationOutput(); }
+            foreach (var batch in Animation.TakeBatches()) { _event = batch; _animationBatch(); }
         }
         public byte[] EventBytes(int client) => _event;
-        public byte[] EventReadIdentity(int client) => _readIdentity;
-        public MonotonicNanoseconds EventTime(int client) => WorkshopNativeClock.FromMilliseconds(_milliseconds);
-        public bool AnimationQualified(int client) => _startupFailure != WorkshopObservationTests.StartupFailure.Qualification;
+        public bool AnimationReady(int client) => _startupFailure != WorkshopObservationTests.StartupFailure.Qualification;
         public int[] DisplayRate(int client) => [60, 1];
         private WorkshopPublicationException? _badPublication;
         private InvalidOperationException? _retiredTransport;
@@ -1005,7 +1065,7 @@ public sealed class WorkshopActivationAnimationTests
         public bool AnswerOverdue { get; set; }
         public void SendAnimationControl(int client, byte[] bytes)
         {
-            Controls.Add(WorkshopAnimationWire.ReadControl(bytes, Session, new(1), Schedule.Revision));
+            Controls.Add(WorkshopAnimationWire.ReadControl(bytes, Session, Schedule.Revision));
             _unansweredControl = bytes;
         }
         private byte[]? _unansweredControl;
@@ -1085,7 +1145,7 @@ public sealed class WorkshopActivationAnimationTests
                 await _heldDispatch.Task;
             }
 
-            _world.Time.AdvanceTo(NativeNow().Value);
+            _world.Time.AdvanceTo(BrowserNow().Value);
             var injection = _nextInjection;
             _nextInjection = null;
             var rewrite = RewriteNextDispatch;
@@ -1149,21 +1209,25 @@ public sealed class WorkshopActivationAnimationTests
             return header;
         }
 
+        /// <summary>Where a Prepare's fields name its transition.</summary>
+        private const int TransitionField = 48;
+
         private (ScheduleControlHeader Header, byte[] Payload) EncodePrepare(WorkshopResponse endpoint, ScheduleTransition transition)
         {
             var installation = WorkshopWireFlatBuffers.EncodeResponse(endpoint);
             var payload = new byte[WorkshopScheduleWire.HeaderBytes + WorkshopScheduleWire.PrepareBytes(installation.Length)];
-            var header = new ScheduleControlHeader(ScheduleControlKind.Prepare, Session, new(1), endpoint.Cadence,
+            var header = new ScheduleControlHeader(ScheduleControlKind.Prepare, Session, endpoint.Cadence,
                 endpoint.Projection, WorkshopRuntimeRole.Simulation, WorkshopRuntimeRole.Browser);
-            WorkshopScheduleWire.WriteHeader(header, payload.AsSpan(0, 64), payload.Length - 64);
-            WorkshopCadenceWire.Write(endpoint.Scene!.Settings, payload.AsSpan(64, 32));
-            BinaryPrimitives.WriteUInt64LittleEndian(payload.AsSpan(96), _installed?.Revision.Value ?? 0);
-            BinaryPrimitives.WriteUInt64LittleEndian(payload.AsSpan(104), _installed?.World.Epoch.Value ?? 0);
-            BinaryPrimitives.WriteUInt32LittleEndian(payload.AsSpan(112), (uint)transition);
-            BinaryPrimitives.WriteUInt64LittleEndian(payload.AsSpan(120), endpoint.Read.Epoch.Value);
-            BinaryPrimitives.WriteUInt64LittleEndian(payload.AsSpan(128), endpoint.Read.Tick.Value);
-            BinaryPrimitives.WriteUInt64LittleEndian(payload.AsSpan(136), endpoint.Publication.Value);
-            installation.CopyTo(payload, 144);
+            WorkshopScheduleWire.WriteHeader(header, payload.AsSpan(0, WorkshopScheduleWire.HeaderBytes), payload.Length - WorkshopScheduleWire.HeaderBytes);
+            var fields = payload.AsSpan(WorkshopScheduleWire.HeaderBytes, WorkshopScheduleWire.PrepareFieldBytes);
+            WorkshopCadenceWire.Write(endpoint.Scene!.Settings, fields[..32]);
+            BinaryPrimitives.WriteUInt64LittleEndian(fields[32..], _installed?.Revision.Value ?? 0);
+            BinaryPrimitives.WriteUInt64LittleEndian(fields[40..], _installed?.World.Epoch.Value ?? 0);
+            BinaryPrimitives.WriteUInt32LittleEndian(fields[TransitionField..], (uint)transition);
+            BinaryPrimitives.WriteUInt64LittleEndian(fields[56..], endpoint.Read.Epoch.Value);
+            BinaryPrimitives.WriteUInt64LittleEndian(fields[64..], endpoint.Read.Tick.Value);
+            BinaryPrimitives.WriteUInt64LittleEndian(fields[72..], endpoint.Publication.Value);
+            installation.CopyTo(payload, WorkshopScheduleWire.HeaderBytes + WorkshopScheduleWire.PrepareFieldBytes);
             return (header, payload);
         }
 
@@ -1201,8 +1265,8 @@ public sealed class WorkshopActivationAnimationTests
 
         private void InspectPrepare(byte[] bytes)
         {
-            _browserTransition = (ScheduleTransition)BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(112));
-            var endpoint = WorkshopWireFlatBuffers.DecodeResponse(bytes.AsSpan(144));
+            _browserTransition = (ScheduleTransition)BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(WorkshopScheduleWire.HeaderBytes + TransitionField));
+            var endpoint = WorkshopWireFlatBuffers.DecodeResponse(bytes.AsSpan(WorkshopScheduleWire.HeaderBytes + WorkshopScheduleWire.PrepareFieldBytes));
             var before = BeforePrepareEndpoint;
             BeforePrepareEndpoint = null;
             before?.Invoke(endpoint, _browserTransition);
@@ -1229,17 +1293,17 @@ public sealed class WorkshopActivationAnimationTests
         }
     }
 
-    private static byte[] Output(ChannelControl control, CadenceRevision cadence, AnimationOutputKind kind, ulong ordinal)
+    private static byte[] Output(ChannelControl control, CadenceRevision cadence, AnimationOutputKind kind)
     {
         var bytes = new byte[WorkshopAnimationWire.OutputBytes];
-        U64(0, Session.Low); U64(8, Session.High); U64(16, 1); U64(24, cadence.Value);
-        U64(32, control.Generation); U64(40, ordinal);
-        BinaryPrimitives.WriteSingleLittleEndian(bytes.AsSpan(56), control.To);
+        U64(0, Session.Low); U64(8, Session.High); U64(16, cadence.Value);
+        U64(24, control.Generation); U64(32, control.Sequence);
+        BinaryPrimitives.WriteSingleLittleEndian(bytes.AsSpan(48), control.To);
         BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(WorkshopAnimationWire.OutputPropertyOffset), (ushort)control.Property);
-        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(60), (uint)kind);
-        U64(64, control.Target.Value); U64(72, control.World.Value);
-        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(80), control.EventOrdinal);
-        BinaryPrimitives.WriteSingleLittleEndian(bytes.AsSpan(84), control.EventPhase);
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(52), (uint)kind);
+        U64(56, control.Target.Value); U64(64, control.World.Value);
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(72), control.EventOrdinal);
+        BinaryPrimitives.WriteSingleLittleEndian(bytes.AsSpan(76), control.EventPhase);
         return bytes;
         void U64(int offset, ulong value) => BinaryPrimitives.WriteUInt64LittleEndian(bytes.AsSpan(offset), value);
     }

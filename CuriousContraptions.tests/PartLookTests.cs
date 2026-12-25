@@ -124,11 +124,11 @@ public sealed partial class PalettePlacementTests
             await session.Construct(scene.World.Construction);
             var part = Assert.Single(scene.World.Parts);
             var bindings = part.Definition.Presentation.Bindings;
-            for (var i = 0; i < bindings.Count; i++) session.Output(session.Declared(id, i), AnimationOutputKind.Sample);
+            session.Show(default, [.. Enumerable.Range(0, bindings.Count).Select(i => session.Declared(id, i))]);
             // As the world does in each display frame.
             session.Client.SetDeclaredVisible(id, part.IsVisibleInTree());
             session.Frame();
-            Assert.True(session.Client.TryDeclaredFrame(default, id, out var samples));
+            Assert.True(session.Client.TryDeclaredFrame(session.At(default), id, out var samples));
             foreach (var sample in samples) part.ApplyDeclaredProperty(sample.Binding, sample.Value);
             var ring = part.Visual.GetNode<MeshInstance3D>("ImpactRing");
             var drawn = Assert.IsType<StandardMaterial3D>(ring.GetActiveMaterial(0));

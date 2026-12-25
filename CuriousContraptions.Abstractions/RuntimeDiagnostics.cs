@@ -17,11 +17,7 @@ public enum WorkshopObservationRefusal { None, Retired, ForeignSession, UnknownQ
 public enum WorkshopObservationQuery { Committed }
 /// <summary>The category of one observed diagnostic record; workshop-observation.ts narrows each record by it.</summary>
 [CuriousContraptions.Abstractions.MirroredToTypeScript]
-public enum WorkshopDiagnosticCategory
-{
-    Fault, Rejection, AfterRetirement, ClockRecalibrated, ClockReplyRejected, ClockRenewedLate,
-    ClockOffsetWide, ClockDerivation, AnimationControlDeferred, TickFailed, Capture, ClockSample
-}
+public enum WorkshopDiagnosticCategory { Fault, Rejection, AfterRetirement, AnimationControlDeferred, TickFailed, Capture }
 /// <summary>The browser client's transport state, which workshop-client.ts reports through its <c>status</c> export and the
 /// managed caller reads back.</summary>
 [CuriousContraptions.Abstractions.MirroredToTypeScript]
@@ -47,28 +43,6 @@ public sealed record WorkshopFaultDiagnostic(WorkshopFaultKind Kind, FaultSite S
         _ => throw new InvalidOperationException("Undefined fault kind.")
     };
 }
-public readonly record struct ClockSlotDiagnostic(MonotonicNanoseconds Receipt, ClockProbeSequence Sequence, ClockInterval Interval);
-public sealed record ClockRecalibrationDiagnostic(WorkshopClockPeer Peer, ClockRecalibrationCause Cause,
-    ulong Count, ClockMappingState StateBefore, ClockDerivationEpoch? Derivation, ulong DisplayEpoch,
-    MonotonicNanoseconds At, MonotonicNanoseconds RecoveryStarted, int RecoverySends,
-    ClockProbe? Pending, ClockReply? Reply, ImmutableArray<ClockSlotDiagnostic> Slots) : WorkshopDiagnostic
-{ public override WorkshopDiagnosticCategory Category => WorkshopDiagnosticCategory.ClockRecalibrated; }
-public sealed record ClockReplyRejectedDiagnostic(WorkshopRuntimeRole Role, ulong Count, int Length,
-    MonotonicNanoseconds Received, string Detail) : WorkshopDiagnostic
-{ public override WorkshopDiagnosticCategory Category => WorkshopDiagnosticCategory.ClockReplyRejected; }
-public sealed record ClockLateRenewalDiagnostic(WorkshopRuntimeRole Role, ulong Count, long LapseAge,
-    int Exchanges, MonotonicNanoseconds RenewedAt, ClockInterval Retained, ClockInterval Fresh,
-    ClockDerivationEpoch? Derivation, ulong DisplayEpoch) : WorkshopDiagnostic
-{ public override WorkshopDiagnosticCategory Category => WorkshopDiagnosticCategory.ClockRenewedLate; }
-public sealed record ClockWideOffsetDiagnostic(long Offset, long AdmittedLower, long AdmittedUpper,
-    long DeclaredUncertainty, ulong Count) : WorkshopDiagnostic
-{ public override WorkshopDiagnosticCategory Category => WorkshopDiagnosticCategory.ClockOffsetWide; }
-public sealed record ClockDerivationDiagnostic(ClockDerivationReport Report, ClockDerivationOutcome Outcome,
-    ClockDerivationEpoch Epoch, long Correction, long? PendingCorrection, long? AdmittedLower, long? AdmittedUpper,
-    ClockDerivationExchange? Exchange, int Qualified, int StartupAttempts, int StartupOutliers,
-    int StartupInconclusive, int StartupUnanswered, ulong Checks, ulong Slews, ulong Rederivations,
-    ulong Inconclusive, ulong Unanswered, ulong CheckRetries) : WorkshopDiagnostic
-{ public override WorkshopDiagnosticCategory Category => WorkshopDiagnosticCategory.ClockDerivation; }
 public sealed record AnimationDeferralDiagnostic(AnimationDeferralCause Cause, ulong Count) : WorkshopDiagnostic
 { public override WorkshopDiagnosticCategory Category => WorkshopDiagnosticCategory.AnimationControlDeferred; }
 public sealed record WorkshopTickFailureDiagnostic(WorkshopCommandResult Result, WorkshopRejection Fault) : WorkshopDiagnostic
@@ -80,10 +54,6 @@ public sealed record WorkshopCaptureDiagnostic(WorkshopCaptureKind Kind, Worksho
     int ExpectedCount, int Count, int Chunk, int Chunks, int First,
     CompiledSceneId? Scene, ImmutableArray<WorkshopTraceSample> Samples, ImmutableArray<double> Milliseconds) : WorkshopDiagnostic
 { public override WorkshopDiagnosticCategory Category => WorkshopDiagnosticCategory.Capture; }
-// This record originates in the managed browser after admission; it does not cross a worker wire.
-public sealed record WorkshopClockSampleDiagnostic(ClockProbe Probe, ClockReply? Reply, ClockProbeOutcome Outcome,
-    ClockInterval Offset, MonotonicNanoseconds Received) : WorkshopDiagnostic
-{ public override WorkshopDiagnosticCategory Category => WorkshopDiagnosticCategory.ClockSample; }
 public readonly record struct WorkshopDiagnosticReceipt(WorkshopObservationOrdinal Ordinal, WorkshopDiagnostic Record);
 
 public interface IWorkshopDiagnostics

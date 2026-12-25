@@ -65,15 +65,27 @@ public sealed class ChecksTests : IDisposable
         Assert.False(Checks.NativeModules(native, []).Passed);
     }
 
+    private static readonly byte[] OneBody = "input.dll\nidentity\n6000001\n"u8.ToArray(), NoBody = "input.dll\nidentity\n"u8.ToArray();
+
     [Fact]
     public void AnAssemblyIdenticalToItsAotInputIsACheckCFinding()
     {
         var input = Write("input.dll", [1, 2, 3, 4]);
         var stripped = Write("stripped.dll", [1, 2, 3, 4]);
+        Write("input_dll_compiled_methods.txt", OneBody);
 
-        var result = Checks.IlStripped([(stripped, input)]);
+        var result = Checks.IlStripped([(stripped, input)], _directory);
 
         Assert.Equal([$"WorkerAot (c): {stripped} still carries its IL (identical to {input})."], result.Findings);
+    }
+
+    [Fact]
+    public void AnAssemblyWithoutABodyToRemoveMayBeIdentical()
+    {
+        var input = Write("input.dll", [1, 2, 3, 4]);
+        Write("input_dll_compiled_methods.txt", NoBody);
+
+        Assert.True(Checks.IlStripped([(input, input)], _directory).Passed);
     }
 
     [Fact]
@@ -81,8 +93,9 @@ public sealed class ChecksTests : IDisposable
     {
         var input = Write("input.dll", [1, 2, 3, 4]);
         var stripped = Write("stripped.dll", [1, 0, 0, 4]);
+        Write("input_dll_compiled_methods.txt", OneBody);
 
-        var result = Checks.IlStripped([(stripped, input)]);
+        var result = Checks.IlStripped([(stripped, input)], _directory);
 
         Assert.Equal(["WORKER_AOT_IL_STRIPPED stripped.dll: 2 of 4 bytes rewritten"], result.Notes);
     }
@@ -91,9 +104,69 @@ public sealed class ChecksTests : IDisposable
     public void AMissingStrippedAssemblyIsAFinding()
     {
         var input = Write("input.dll", [1, 2, 3, 4]);
+        Write("input_dll_compiled_methods.txt", OneBody);
 
-        Assert.False(Checks.IlStripped([(Path.Combine(_directory, "absent.dll"), input)]).Passed);
+        Assert.False(Checks.IlStripped([(Path.Combine(_directory, "absent.dll"), input)], _directory).Passed);
     }
+
+    [Fact]
+    public void AMissingListOfBodiesIsAFinding()
+    {
+        var input = Write("input.dll", [1, 2, 3, 4]);
+
+        Assert.False(Checks.IlStripped([(Write("stripped.dll", [1, 0, 0, 4]), input)], _directory).Passed);
+    }
+
+    private static readonly string[] Functions =
+    [
+        "CuriousContraptions_CuriousContraptions_MachineWorld_PresentWorkshopRead",
+        "CuriousContraptions_CuriousContraptions_MachineWorld__ctor_int",
+        "CuriousContraptions_CuriousContraptions_MachineWorld__c__DisplayClass24_0__Colourb__0_single",
+    ];
+
+    [Theory]
+    [InlineData("CuriousContraptions CuriousContraptions.MachineWorld.PresentWorkshopRead")]
+    [InlineData("CuriousContraptions CuriousContraptions.MachineWorld..ctor")]
+    [InlineData("CuriousContraptions CuriousContraptions.MachineWorld/<>c__DisplayClass24_0.<Colour>b__0")]
+    public void AMethodWithAFunctionIsCompiled(string method) => Assert.Empty(Checks.WithoutFunction([method], Functions));
+
+    [Theory]
+    [InlineData("CuriousContraptions CuriousContraptions.MachineWorld.Present")]
+    [InlineData("CuriousContraptions CuriousContraptions.Workshop.PresentWorkshopRead")]
+    [InlineData("CuriousContraptions.Core CuriousContraptions.MachineWorld.PresentWorkshopRead")]
+    public void AMethodWithoutAFunctionIsNamed(string method) => Assert.Equal([method], Checks.WithoutFunction([method], Functions));
+
+    [Fact]
+    public void AnOverloadWithoutItsOwnFunctionIsNamed()
+    {
+        const string constructor = "CuriousContraptions CuriousContraptions.MachineWorld..ctor";
+        Assert.Equal([constructor], Checks.WithoutFunction([constructor, constructor], Functions));
+    }
+
+    [Fact]
+    public void TheMethodsOfAnAssemblyAreReadWithTheirTypeAndAssembly() =>
+        Assert.Contains("WorkerAotGuard CuriousContraptions.WorkerAotGuard.Checks.ReadPairs", Checks.ConcreteMethods(typeof(Checks).Assembly.Location));
+
+    [Fact]
+    public void CallsThroughNativeFunctionPointersAreCounted()
+    {
+        Assert.True(Checks.NativeCallShapes(typeof(object).Assembly.Location) > 0);
+        Assert.Equal(0, Checks.NativeCallShapes(typeof(Checks).Assembly.Location));
+    }
+
+    [Fact]
+    public void AMissingAotObjectIsACheckEFinding()
+    {
+        var tool = Write("llvm-nm", [0]);
+        var assembly = Write("engine.dll", [0]);
+
+        var result = Checks.Compiled(tool, [(assembly, Path.Combine(_directory, "absent.o"))]);
+
+        Assert.Equal([$"WorkerAot (e): {assembly} or its AOT object {Path.Combine(_directory, "absent.o")} is missing."], result.Findings);
+    }
+
+    [Fact]
+    public void NoAssemblyToCheckForCompiledMethodsIsAFinding() => Assert.False(Checks.Compiled(Write("llvm-nm", [0]), []).Passed);
 
     private static readonly string[] Disassembly =
     [

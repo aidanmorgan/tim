@@ -5,10 +5,8 @@ namespace CuriousContraptions.Runtime;
 public sealed class CoreRuntimeCodecs : IRuntimeCodecs
 {
     public ICommandCodec Commands { get; } = new CoreCommandCodec();
-    public IClockCodec Clocks { get; } = new CoreClockCodec();
     public IAnimationCodec Animation { get; } = new CoreAnimationCodec();
     public IScheduleCodec Schedules { get; } = new CoreScheduleCodec();
-    public IPoseRingCodec Poses { get; } = new CorePoseRingCodec();
     public ICanonicalBodyCodec Bodies { get; } = new CoreCanonicalBodyCodec();
     public IRuntimeSessionCodec Sessions { get; } = new CoreRuntimeSessionCodec();
 }

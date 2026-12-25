@@ -15,7 +15,7 @@ Under [Architecture & Isolation](architecture-and-isolation.md), zero external p
 ## 1. Platform Authority & Lock-Free Worker Concurrency
 
 - **Dedicated Simulation Worker (`CuriousContraptions.Simulation`, WASM Threads + `wasm-simd128`):** Built with Full-AOT (`LLVMOnly`), `WasmEnableThreads`, and 128-bit SIMD (`wasm-simd128`) over shared WASM linear memory under mandatory `crossOriginIsolated`. All physics, broadphase, narrowphase, constraints, multi-domain networks, and discrete controllers execute in compiled C# WASM across a deterministic island worker pool (`1..N` threads committed in canonical island order); `worker.ts`/`worker.js` is purely runtime bootstrap and envelope forwarding.
-- **Parallel One-Way Execution:** Simulation executes concurrently with `clock-master.js` (lock-free clock probes), the 60 Hz `Animation.Worker` (cosmetic evaluators), and the universal **WebGL 2 / WebGPU** GPU-instanced renderer (`ENGINE-INSTANCED-RENDERING`). Physics commits unilaterally (`ENGINE-ONE-WAY-INSTALL`) into zero-copy shared memory (`WorkshopPoseRing`, `EventRing`) with zero producer byte copies, zero GPU readbacks (`mapAsync`), and no compute-shader or `shader-f16` dependencies. Unisolated browsers refuse execution explicitly before `Run` with zero single-thread fallback.
+- **Parallel One-Way Execution:** Simulation executes concurrently with the 60 Hz `Animation.Worker` (cosmetic evaluators), and the universal **WebGL 2 / WebGPU** GPU-instanced renderer (`ENGINE-INSTANCED-RENDERING`). Physics commits unilaterally (`ENGINE-ONE-WAY-INSTALL`) into shared memory (tick ring, `EventRing`) with zero producer byte copies, zero GPU readbacks (`mapAsync`), and no compute-shader or `shader-f16` dependencies. Unisolated browsers refuse execution explicitly before `Run` with zero single-thread fallback.
 
 ---
 
@@ -34,7 +34,7 @@ Under [Architecture & Isolation](architecture-and-isolation.md), zero external p
 |  64-byte Aligned Shared-Memory SoA Columns | Batched Dual Quad-BVH            |
 |  DSU Parallel Islands & Sleeping | 4-Lane Narrowphase | Row Kernel 480 Hz     |
 +---------------------------------------+---------------------------------------+
-                                        | Zero-Copy Derived PoseRing & EventRing
+                                        | Tick Ring & EventRing
                                         v
 +-------------------------------------------------------------------------------+
 |               3. RENDERING GRAPH (Main Thread + 60 Hz Animation Worker)       |
@@ -55,7 +55,7 @@ Under [Architecture & Isolation](architecture-and-isolation.md), zero external p
 - **Linear & rotary actuation:** Exclusively `Prismatic`, `Revolute`, `Fixed`, and `Spherical` joint rows and bounded drive rows (§5.5, [Constraints & Drives](constraints-drives-and-transmissions.md))—never direct velocity overwrites or teleportation.
 - **Belt surfaces:** Exclusively `DrivenSurface` reading a bound coordinate (`g * qdot * direction`)—never a second surface velocity motor.
 - **Spatial guidance vs Deformable beds:** Spatial fields use `FieldForce` / `PlanarGuide` accelerations; deformable elastic beds use `CompliantSurface` rows from sparse engagements (§5.5).
-- **Real-time poses vs Step telemetry:** Display interpolation reads directly from zero-copy `WorkshopPoseRing` (`PoseReader` / `ENGINE-WIRE-ABI`); committed `WorkshopRead` / telemetry inspection uses `schemas/workshop_wire.fbs` FlatBuffers structures.
+- **One committed read:** Display interpolation and telemetry inspection read the same committed `WorkshopRead` from the tick ring, as `schemas/workshop_wire.fbs` declares it.
 
 <a id="zero-element-assumptions-physics"></a>
 ### Zero Element Assumptions & Forward-Only Deletion
@@ -79,8 +79,8 @@ All authoritative coordinates, velocities, parameters, and impulses use **IEEE-7
 <a id="precision-status"></a>
 ### 3.2 Shared-Memory SoA Layout (`ENGINE-SOA-SIMD`) & Zero-Copy Wire Boundaries (`ENGINE-WIRE-ABI`)
 - **Persistent Columnar SoA Tables:** Compiled directly at `Run` inside shared WASM linear memory with **64-byte cache-line alignment** across separate flat columns (`posX/Y/Z + invMass`, `rotX/Y/Z/W`, `velX/Y/Z + linearDrag`, `angVelX/Y/Z + flags`, principal axes/inertia, colliders, materials, constraints, sensors, domain nodes, and contiguous island slices). Tables keep logical entity counts cleanly across ticks with zero per-tick AoS unpack/repack overhead.
-- **Compiled Wire & Ring Structs (`schemas/workshop_wire.fbs`):** Every record crossing the authoring/worker boundary or shared ring (`CompiledScene`, `WorkshopCommand`, `WorkshopResponse`, `WorkshopPoseRing` header + pose/velocity/motion pieces, `EventRing`, `WorkshopClockRing`, `ScheduleControl`, trace records) is declared **once** in version-free FlatBuffers (`schemas/workshop_wire.fbs`) and generated via pinned `flatc` (`25.2.10`). Shared rings write generated `struct` fields directly in place via whole-word atomics—zero hand-coded byte offsets or opaque blobs (`motion: [uint8]`).
-- **Derived Multi-Buffered Pose Ring:** Slot count derives from maximum tick rate and display delay ($\ge \text{delayTicks}_{\max} + 2\text{ bracket slots} + 1\text{ write slot}$: `4`/`5`/`7` slots at `60`/`120`/`240 Hz` for `16.67 ms` delay). Header stores `(sequence, timestamp, epoch, tick, bodyCount)`; body records carry `(pose, linearVelocity, angularVelocity, motion/bracket info, bodyId)`. Simulation writes directly from SoA columns; Renderer and Animation read lock-free with zero heap allocations.
+- **Compiled Wire & Ring Structs (`schemas/workshop_wire.fbs`):** Every record crossing the authoring/worker boundary or shared ring (`CompiledScene`, `WorkshopCommand`, `WorkshopResponse`, tick-ring headers, motion pieces, `EventRing`, `ScheduleControl`, trace records) is declared **once** in version-free FlatBuffers (`schemas/workshop_wire.fbs`) and generated via pinned `flatc` (`25.2.10`). Shared rings write generated `struct` fields directly in place via whole-word atomics—zero hand-coded byte offsets or opaque blobs (`motion: [uint8]`).
+- **Tick Ring:** one whole committed record per tick; [Worker Transport §6](worker-transport-and-lifecycle.md#history-capacity-and-unchanged-ceilings) owns its depth and layout.
 
 ### 3.3 Single Batched Spatial Query Interface (`ENGINE-SPATIAL-QUERIES`)
 All subsystems share **one** zero-allocation query interface over the persistent Dual Quad-BVH, with zero per-hit delegates or per-query allocations. The region, point-containment and segment-cast queries are batched: they take a column of inputs and write engine-owned result columns (one offset per input, then the hits; grown on demand and reused). Box overlap takes one box and appends to a list its caller passes in, which each user keeps and reuses. Each query culls through the trees and then applies its exact predicate, so its result never depends on the trees' shape. A collider whose box is not finite is kept out of the trees until it is finite again, so no query finds it:
@@ -122,7 +122,7 @@ The step scheduler S of the [engine layer model](architecture-and-isolation.md#e
   [After the Last Substep, L2T: Optical Ray & Grouped Ionizing Radiation Solve -> Thermal Exchange, Phase & Burn (act from tick n+1)]
                  |
                  v
-  [L8 Tick Commit: In-Tick Frame Sensors, Indexed Contacts -> Shared-Memory PoseRing, EventRing, WorkshopRead]
+  [L8 Tick Commit: In-Tick Frame Sensors, Indexed Contacts -> Shared-Memory Tick Ring (WorkshopRead), EventRing]
 ```
 
 Push and Relax run the kernel once per awake island holding a row, PostBounce once per restitution group and Kick once per restitution group holding an admitted kick row (§5.6), each over the rows whose pass mask holds that pass (§5.5). No step restores state or repeats.
@@ -246,7 +246,7 @@ A slack `TensileSpan` beyond reach, an open or disengaged clutch, a retention, b
 
 <a id="8-demand-grown-reusable-scratch-and-scene-buffers"></a>
 ### 5.7 Demand-Grown Zero-Allocation Buffers
-SoA islands, BVH nodes, sparse capability engagement tables (`CompliantEngagement`), `Scratch<T>` pools, pose slots, and event slots (`32` default) grow geometrically at `75%` watermarks from actual observed demand (never worst-case Cartesian reservations), committing replacement buffers atomically prior to epoch swaps (`ENGINE-TICK-ALLOCATION`, `ENGINE-CAPABILITY-INSTANCES`).
+SoA islands, BVH nodes, sparse capability engagement tables (`CompliantEngagement`), `Scratch<T>` pools, tick slots, and event slots (`32` default) grow geometrically at `75%` watermarks from actual observed demand (never worst-case Cartesian reservations), committing replacement buffers atomically prior to epoch swaps (`ENGINE-TICK-ALLOCATION`, `ENGINE-CAPABILITY-INSTANCES`).
 
 ---
 

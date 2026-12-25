@@ -23,17 +23,17 @@ public static class WorkshopMemorySampler
 /// <summary>
 /// The stopped memory observation query (Story 9A.3): a typed command, <see cref="WorkshopCommandKind.ObserveMemory"/>, routed with
 /// its sequence like every other command and answered by its acknowledgement, which carries the Simulation worker's measurement.
-/// The query is admitted only while the world is stopped and the transport is quiet, so its blocking collection never delays a tick.
+/// The query is admitted only while the world is stopped, so its blocking collection never delays a tick.
 /// </summary>
 public static class WorkshopMemoryQuery
 {
     public static bool IsStopped(WorkshopSimulationPhase phase) =>
         phase is WorkshopSimulationPhase.Building or WorkshopSimulationPhase.Completed or WorkshopSimulationPhase.Faulted;
 
-    /// <summary>The worker's admission: a stopped phase, no GPU operation in progress and every published read receipted.</summary>
-    public static WorkshopCommandResult Admit(WorkshopSimulationPhase phase, bool gpuOperationPending, bool readsReceipted) =>
+    /// <summary>The worker's admission: a stopped phase and no GPU operation in progress.</summary>
+    public static WorkshopCommandResult Admit(WorkshopSimulationPhase phase, bool gpuOperationPending) =>
         !IsStopped(phase) ? new(WorkshopCommandOutcome.Rejected, WorkshopRejection.WrongPhase)
-        : gpuOperationPending || !readsReceipted ? new(WorkshopCommandOutcome.Rejected, WorkshopRejection.Busy)
+        : gpuOperationPending ? new(WorkshopCommandOutcome.Rejected, WorkshopRejection.Busy)
         : new(WorkshopCommandOutcome.Applied, WorkshopRejection.None);
 
     /// <summary>A measurement rides only on the acknowledgement of an applied memory query, and that acknowledgement always has one.</summary>

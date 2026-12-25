@@ -1,24 +1,12 @@
-import type { EventPublicationPreparation, PosePublicationPreparation, WorkshopCaptureMode, WorkshopRuntimeRole } from '../e2e/.wire/curious-contraptions/wire.js';
+import type { EventPublicationPreparation, TickRingPreparation, WorkshopCaptureMode, WorkshopRuntimeRole } from '../e2e/.wire/curious-contraptions/wire.js';
 export interface ManagedHost {
     InitializeHost(): void;
-    ClockDerivationProfile(): number[];
-    ClockDerivationQualified(): boolean;
-    QualifyClockDerivation(exchange: Uint8Array): void;
-    ClockDerivationQualificationMissed(): void;
-    AdoptClockDerivation(epoch: number): void;
-    ClockDerivationStartupCorrection(): Uint8Array;
-    ClockDerivationExchangeNarrow(exchange: Uint8Array): boolean;
-    ClockDerivationRetried(): void;
-    ClockDerivationMissed(): void;
-    CheckClockDerivation(exchange: Uint8Array): Uint8Array;
     FlushObservation(): void;
     ReportObservationFailure(detail: string): void;
-    AcknowledgeRead(receipt: Uint8Array): void;
     ResumeTurn(turn: number): void;
     RejectUnknownEnvelope(keys: string[]): string;
     CaptureMode(): WorkshopCaptureMode;
-    Bootstrap(bytes: Uint8Array): Uint8Array;
-    AnimationPeer(): Uint8Array;
+    Bootstrap(bytes: Uint8Array): void;
     PrepareGpu(): Promise<void>;
     RejectSaturatedCommand(): string;
     Dispatch(bytes: Uint8Array): Promise<string>;
@@ -29,17 +17,17 @@ export interface ManagedImports {
     beat(): void;
     scheduleTurn(turn: number, delayMilliseconds: number): void;
     scheduleControl(bytes: Uint8Array, recipient: WorkshopRuntimeRole): void;
-    reserveAcknowledgement(bytes: Uint8Array, sequenceBytes: Uint8Array, pending: boolean, requiresEarlierRead: boolean): void;
+    reserveAcknowledgement(bytes: Uint8Array, sequenceBytes: Uint8Array, pending: boolean): void;
+    failedAttempt(bytes: Uint8Array): void;
+    observationReady(ready: boolean): void;
     retire(detail: string): void;
-    preparePose(identity: Uint8Array, bodies: number, capacity: number): PosePublicationPreparation;
-    commitPose(identity: Uint8Array): void;
-    discardPose(identity: Uint8Array): void;
     prepareEvents(batch: Uint8Array): EventPublicationPreparation;
     commitEvents(): void;
     discardEvents(): void;
     publishEvents(): void;
     disposeEvents(): void;
-    publish(bytes: Uint8Array, identity: Uint8Array, poseSlot: Uint8Array, pending: boolean, committed: boolean): void;
+    reserveTicks(payloadBytes: number, depth: number): TickRingPreparation;
+    publish(bytes: Uint8Array, world: number, tick: number, depth: number): void;
     dispose(): void;
 }
 export interface ManagedRuntime {
@@ -47,11 +35,3 @@ export interface ManagedRuntime {
     getAssemblyExports<T = { CuriousContraptions: { Simulation: { Program: ManagedHost } } }>(name: string): Promise<T>;
     getConfig(): { mainAssemblyName: string };
 }
-export interface ClockRing {
-    buffer: SharedArrayBuffer;
-    words: Int32Array<SharedArrayBuffer>;
-    bytes: Uint8Array<SharedArrayBuffer>;
-    wide: BigInt64Array<SharedArrayBuffer>;
-    view: DataView<SharedArrayBuffer>;
-}
-export interface ClockExchange { before: bigint; master: bigint; after: bigint; epoch: number; }

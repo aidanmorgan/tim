@@ -7,51 +7,12 @@ There is no simulation slow-motion mode. Presentation-time rate1 and simulation-
 while Running are distinct domains; paused simulation time is constant.
 Animation definitions retain their explicit Presentation or Simulation clock.
 
-## Calibration and uncertainty
+## One clock per context, never compared
 
-B maps S and A independently using the existing ClockProbe/ClockReply fields; no S↔A clock
-message, new wire field or assumed common performance.timeOrigin. A needs no monotonic S clock
-to interpret an authoritative tick. For probe timestamps b0,w1,w2,b3, all converted to ns:
-r=(b3-b0)-(w2-w1) must be nonnegative; w2>=w1, b3>=b0.
-Let q be a conservative bound on EACH probe timestamp's quantization error, frozen for both
-contexts from measured/configured platform resolution,0<=q<=100000ns. Use the larger endpoint
-bound when they differ. Otherwise calibration is Unsupported/Clock fault. The one normative
-worker-minus-browser offset interval at probe receipt is
-L=w2-b3-2q, U=w1-b0+2q. The two timestamp errors in each difference are both included.
-At elapsed B time a, expand to [L-d,U+d], d=500*a/1000000. Its midpoint is (L+U)/2 and its
-offset uncertainty is (U-L)/2+d; these are derived views of this same interval, never separate bounds.
-For a sample worker stamp w with its OWN encoded timestamp uncertainty qs, map to browser
-[w-qs-(U+d), w+qs-(L-d)]. qs is not already included in the probe errors and must be added once.
-Require0<=qs<=100000ns and mapped-sample halfwidth<=1000000ns; no sample with excessive
-uncertainty is displayed/qualified, even if the offset estimate alone meets1ms.
-
-Collect8 valid probes, spaced10ms at startup, retain the most recent8 (one outstanding per peer;
-lost probe expires after250ms). Select smallest current expanded offset halfwidth, newest on ties.
-Reject negative raw RTT, wrong sequence/session/clock generation, timestamp reversal and duplicate
-reply. Retain raw times/rejections. Refresh every250ms in foreground. The500ppm expansion is a
-frozen maximum drift assumption requiring independent actual-clock qualification, not established
-by fitting. At receipt compare the NEW quantization-expanded offset interval with the OLD interval
-expanded to that same B receipt time; touching endpoints overlap. Disjoint intervals produce
-ClockSuspect and require fresh8-probe calibration. Neither that nor an expired mapping holds the picture:
-the page and the Animation worker go on without the clock's answers, by the one rule in
-[section 5 of the design](../../design/worker-transport-and-lifecycle.md#5-master-clock-physicaltime--rational-scheduling)
-("Display Frame Admission"). A new estimate does not
-shrink/erase the recorded uncertainty of already retained samples. Never rescale physics.
-At age>500ms or any mapped sample halfwidth>1ms the mapping/sample is invalid. Expired mapping
-never becomes zero uncertainty. The arithmetic still needs independently measured<=1ms actual
-mapping error for P0-025/032/034 qualification.
-
-Example (ms): b0=100,w1=150.2,w2=150.3,b3=100.7,q=.01:
-r=.6; raw offset[49.6,50.2]; normative offset[49.58,50.22], midpoint49.9,halfwidth.32.
-At250ms drift adds.125 →[49.455,50.345], offset halfwidth.445.
-For w=175,qs=.01, mapped interval[124.645,125.555], midpoint125.1,halfwidth.455.
-At age0, the sample interval[124.77,125.43] contains125.41 for actual offset49.59.
-Two raw point-offset probes50.0 and50.03 with q=.01 overlap after expansion
-([49.98,50.02] and[50.01,50.05]);50.05 gives[50.03,50.07], genuinely disjoint
-at zero elapsed drift. Exactly touching50.04 is accepted at zero drift.
-b3=100.05 gives negative raw r and rejects. A sample halfwidth1.001ms rejects.
-At clock counter overflow/reversal or worker restart invalidate the clock generation and entire
-affected history; a new runtime session is required for producer restart. No interpolation across it.
+No context maps, probes or compares another context's clock, and no reading crosses a thread. Only S decides
+when a tick happens; the page and A follow the ticks they receive. The rule is
+[section 5 of the design](../../design/worker-transport-and-lifecycle.md#5-one-master-tick-physicaltime--the-pages-playhead),
+and it replaces every capture stamp, mapping and uncertainty that the sections below still name.
 
 ## Wall and simulation axes
 
@@ -174,7 +135,7 @@ Missing deliveries can exhaust either. P0-025/034 must measure whether the fixed
 S wakes independently, computes whole due ticks from monotonic elapsed at120Hz and executes at
 most4 ticks per scheduler turn, then yields to control/returns. Each tick retains four substeps.
 No skipped tick, adaptive physics dt or renderer-driven catch-up. Debt remains measured; debt over
-100ms becomes lost time, which is counted, published and shown to the player, and the run goes on
+100ms is given up inside S, the player is told that the run is slow, and the run goes on
 ([a slow run is never stopped for being slow](../../design/worker-transport-and-lifecycle.md#lost-time)).
 A evaluates at60Hz independently, at most1 evaluation per turn at actual elapsed clock time.
 Missed cosmetic samples may be replaced, not reliable occurrences; analytic evaluator phase is
@@ -190,8 +151,8 @@ recorded. These algorithmic limits do not promise OS scheduling or cancel a long
 A history age>50ms or reliable age>50ms immediately flags stale/performance failure while keeping
 UI controls responsive; it is not a new acceptable latency. A page that holds only ticks later than the
 frame's moment shows the first of them. No age stops S and no silence faults a Worker: a slow device runs
-slower, and the page and A go on without the clock's answers
-([section 5 of the design](../../design/worker-transport-and-lifecycle.md#5-master-clock-physicaltime--rational-scheduling)).
+slower, and the page and A follow the ticks as they arrive
+([section 5 of the design](../../design/worker-transport-and-lifecycle.md#5-one-master-tick-physicaltime--the-pages-playhead)).
 A stall does not synchronously block physical computation; eventual bounded event/output capacity
 can backpressure S before commit. Do not discard reliable physical events to keep ticking.
 

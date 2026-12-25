@@ -195,7 +195,7 @@ public sealed class LaunchLessonSolveTests
         var goal = harness.Construction.Puzzle.Goal;
         var capture = goal.Kind == WorkshopGoalKind.Captured;
         var owner = goal.Integrity?.Owner ?? goal.Target;
-        var samples = harness.Presentation!.Advance(harness.Schedule, PhysicalTime.FromNanoseconds(harness.Time.Nanoseconds));
+        var samples = harness.CommittedChannels();
         if (goal.Kind == WorkshopGoalKind.IntegrityBroken)
         {
             var envelope = Assert.Single(samples, sample => sample.Owner == owner && sample.Binding == 0);

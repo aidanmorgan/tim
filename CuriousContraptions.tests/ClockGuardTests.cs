@@ -311,7 +311,7 @@ public sealed class ClockGuardTests
     private static double Time(WorkshopRead read) => read.Tick.Value / 120.0;
     private static WorkshopResponse Response(WorkshopRead read, ulong publication) =>
         new(default, WorkshopResponseKind.Read, new(WorkshopCommandOutcome.Applied, WorkshopRejection.None),
-            WorkshopSimulationPhase.Running, read, new(101, 206), new(publication), new(1), new(1), new(1), new(read.Tick.Value));
+            WorkshopSimulationPhase.Running, read, new(101, 206), new(publication), new(1), new(1), new(read.Tick.Value));
     private static float Sample(IReadOnlyList<DeclaredPresentationSample> samples, int binding) =>
         Sample(samples, Owner, binding);
 
@@ -452,8 +452,7 @@ public sealed class ClockGuardTests
         Assert.Equal(new PhysicalTime(60), WorkshopDeclaredPresentation.EventTime(restarted));
         AssertIndicator(SampleNow(), 1f);
 
-        IReadOnlyList<DeclaredPresentationSample> SampleNow() =>
-            harness.Presentation!.Advance(harness.Schedule, PhysicalTime.FromNanoseconds(harness.Time.Nanoseconds));
+        IReadOnlyList<DeclaredPresentationSample> SampleNow() => harness.CommittedChannels();
     }
 
     private static SimulationEventRecord[] ClockPulses(WorkshopIntegrationHarness harness, GpuBodyId owner)

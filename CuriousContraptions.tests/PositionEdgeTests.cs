@@ -113,11 +113,12 @@ public sealed class PositionEdgeTests
     private static Vector3[] Drawn(LawState state, GpuBodyId body, int tick)
     {
         var layout = PhysicsGpuAbi.Layout(state.World);
-        var motion = PhysicsMotionRead.Decode(state.World.AsSpan(layout.MotionOffset, layout.MotionBytes),
-            PhysicsGpuAbi.ReadDynamicBodies(state.World), new((ulong)tick));
+        var bodies = PhysicsGpuAbi.ReadDynamicBodies(state.World);
+        var place = Enumerable.Range(0, bodies.Count).Single(index => bodies[index].Body.Id == body);
+        var motion = PhysicsMotionRead.Decode(state.World.AsSpan(layout.MotionOffset, layout.MotionBytes), bodies, new((ulong)tick));
         return [.. Enumerable.Range((int)motion.FirstOrdinal + 1, (int)motion.Substeps).Select(end =>
         {
-            Assert.True(motion.TrySample(body, new((ulong)end, -1f), out var pose), $"tick {tick}: the motion record has no sample before {end}");
+            Assert.True(motion.TrySample(place, body, new((ulong)end, -1f), out var pose), $"tick {tick}: the motion record has no sample before {end}");
             return new Vector3((pose.Cell.X + pose.Local.X) / 16f, (pose.Cell.Y + pose.Local.Y) / 16f, (pose.Cell.Z + pose.Local.Z) / 16f);
         })];
     }

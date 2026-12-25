@@ -70,11 +70,10 @@ public sealed class PresentationBindingGoldenTests(NativeSceneFixture godot)
             var bench = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(), new(WorkshopInput.Generic(RuntimeTestServices.Bundle, id, owner, 0, 2, 0, 0, 0, 0, 1),
                 WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("ball"), new(2), 6, 3, 0, 0, 0, 0, 1)));
             var read = (await WorkshopIntegrationHarness.Observe(bench, 1))[1];
-            var start = read.Capture!.Value.Time;
             var presentation = new WorkshopDeclaredPresentation(new CuriousContraptions.Presentation.AnimationServices(), CompiledSceneFixture.Compile(bench), new(default, WorkshopResponseKind.Read,
                 new(WorkshopCommandOutcome.Applied, WorkshopRejection.None), WorkshopSimulationPhase.Running, read, new(101, 206), new(1),
-                new(1), new(1), new(1), new(read.Tick.Value)));
-            var world = new WorkshopWorldProjection(read.Epoch, new(1), read.Tick, new(start.Value), WorldPlayback.Running);
+                new(1), new(1), new(read.Tick.Value)));
+            var world = new WorkshopWorldProjection(read.Epoch, new(1), read.Tick, WorldPlayback.Running);
             var substeps = (uint)(WorkshopCadenceSettings.PhysicalFrequency * WorkshopCadenceSettings.Default().SimulationRate.Denominator /
                 WorkshopCadenceSettings.Default().SimulationRate.Numerator);
             var source = SimulationEvents.SignalSource(kind) ? bench.Instances.Identities[owner].Signals[new("signal")].Node.Value : owner.Value;

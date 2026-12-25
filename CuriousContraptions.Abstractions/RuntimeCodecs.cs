@@ -10,7 +10,6 @@ public interface ICommandCodec
     byte[] EncodeCommand(WorkshopCommand command);
     WorkshopCommand DecodeCommand(ReadOnlySpan<byte> bytes);
     bool MatchesScene(ICompiledScene expected, ICompiledScene supplied);
-    byte[] ReadIdentity(WorkshopResponse response);
     byte[] EncodeResponse(WorkshopResponse response);
     WorkshopResponse DecodeResponse(ReadOnlySpan<byte> bytes);
     byte[] EncodeObservations(WorkshopObservationBatch batch);
@@ -18,44 +17,19 @@ public interface ICommandCodec
     IWorkshopResponseEncoder CreateResponseEncoder();
 }
 
-public interface IClockCodec
-{
-    byte[] EncodePeer(WorkshopClockPeer peer);
-    WorkshopClockPeer DecodePeer(ReadOnlySpan<byte> data);
-    byte[] EncodeProbe(ClockProbe probe, WorkshopClockPeer peer);
-    ClockProbe DecodeProbe(ReadOnlySpan<byte> data, WorkshopClockPeer peer);
-    byte[] EncodeReply(ReadOnlySpan<byte> encodedProbe, WorkshopClockPeer peer,
-        MonotonicNanoseconds received, MonotonicNanoseconds sent, ClockDerivationEpoch derivation, uint uncertainty);
-    ClockReply DecodeReply(ReadOnlySpan<byte> data, WorkshopClockPeer peer, MonotonicNanoseconds received);
-    ClockObservation? ReceiveEncoded(IClockMapping mapping, ReadOnlySpan<byte> bytes, MonotonicNanoseconds received);
-    void WriteReceipt(WorkshopResponse response, Span<byte> destination);
-    int PeerBytes { get; }
-    int ProbeBytes { get; }
-    int ReplyBytes { get; }
-    int ReceiptBytes { get; }
-    ClockDerivationExchange DecodeExchange(ReadOnlySpan<byte> bytes);
-    byte[] EncodeCorrection(long correction, long uncertainty, ClockDerivationOutcome outcome);
-    int ExchangeBytes { get; }
-    int CorrectionBytes { get; }
-}
-
 public interface IAnimationCodec
 {
-    byte[] Geometry(RuntimeSessionId session, ClockGeneration master, CadenceRevision cadence, MechanicalLinkSample sample);
-    MechanicalLinkSample ReadGeometry(ReadOnlySpan<byte> bytes, RuntimeSessionId session, ClockGeneration master, CadenceRevision cadence);
-    byte[] Control(RuntimeSessionId session, ClockGeneration master, CadenceRevision cadence,
-        WorkshopAnimationControl control);
-    WorkshopAnimationControl ReadControl(ReadOnlySpan<byte> bytes, RuntimeSessionId session,
-        ClockGeneration master, CadenceRevision cadence);
+    byte[] Channels(AnimationChannelBatch batch);
+    AnimationChannelBatch ReadChannels(ReadOnlySpan<byte> bytes);
+    byte[] Control(RuntimeSessionId session, CadenceRevision cadence, WorkshopAnimationControl control);
+    WorkshopAnimationControl ReadControl(ReadOnlySpan<byte> bytes, RuntimeSessionId session, CadenceRevision cadence);
     void Validate(WorkshopAnimationControl value);
-    WorkshopAnimationSample Read(ReadOnlySpan<byte> bytes, RuntimeSessionId session,
-        ClockGeneration master, CadenceRevision cadence, out AnimationOutputKind kind);
+    WorkshopAnimationReply Read(ReadOnlySpan<byte> bytes, RuntimeSessionId session, CadenceRevision cadence, out AnimationOutputKind kind);
     bool IsChannel(AnimationProperty channel);
     AnimationValue Value(AnimationProperty channel, float value);
     int ControlBytes { get; }
     int OutputBytes { get; }
     int SessionOffset { get; }
-    int MasterOffset { get; }
     int CadenceOffset { get; }
     int ControlSequenceOffset { get; }
     int ControlGenerationOffset { get; }
@@ -71,8 +45,7 @@ public interface IAnimationCodec
     int ControlDurationOffset { get; }
     int ControlPropertyOffset { get; }
     int OutputGenerationOffset { get; }
-    int OutputPulseOffset { get; }
-    int OutputAppliedAtOffset { get; }
+    int OutputSequenceOffset { get; }
     int OutputValueOffset { get; }
     int OutputKindOffset { get; }
     int OutputTargetOffset { get; }
@@ -102,24 +75,6 @@ public interface IScheduleCodec
     int AbortBytes { get; }
 }
 
-public interface IPoseRingCodec
-{
-    int Capacity(int bodies);
-    int SlotBytes(int bodyCapacity);
-    int TotalBytes(int bodyCapacity);
-    int BodyCapacity(int ringBytes);
-    int SlotOffset(int slot, int bodyCapacity);
-    int SequenceOffset(int slot, int bodyCapacity);
-    int TimestampOffset(int slot, int bodyCapacity);
-    int BodyOffset(int slot, int bodyIndex, int bodyCapacity);
-    byte[] ComposeSlot(long timestampNanoseconds, PhysicsBodyReadSet bodies);
-    bool TryReadSlot(ReadOnlySpan<byte> ring, int slot, out ulong sequence, out long timestampNanoseconds, Span<PoseRingBody> bodies, out int bodyCount);
-    int SlotCount { get; }
-    int DefaultBodyCapacity { get; }
-    int HeaderBytes { get; }
-    int BodyBytes { get; }
-}
-
 public interface ICanonicalBodyCodec
 {
     byte[] Encode(CanonicalBody body);
@@ -141,10 +96,8 @@ public interface IWorkshopResponseEncoder
 public interface IRuntimeCodecs
 {
     ICommandCodec Commands { get; }
-    IClockCodec Clocks { get; }
     IAnimationCodec Animation { get; }
     IScheduleCodec Schedules { get; }
-    IPoseRingCodec Poses { get; }
     ICanonicalBodyCodec Bodies { get; }
     IRuntimeSessionCodec Sessions { get; }
 }

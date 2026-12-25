@@ -629,7 +629,7 @@ public sealed class CompoundCaptureOwnershipTests
     {
         var response = new WorkshopResponse(default, WorkshopResponseKind.Read,
             new(WorkshopCommandOutcome.Applied, WorkshopRejection.None), WorkshopSimulationPhase.Running, read,
-            new(1, 2), new(1), new(1), read.Capture!.Value.Generation, new(1), new(read.Tick.Value));
+            new(1, 2), new(1), new(1), new(1), new(read.Tick.Value));
         var decoded = WorkshopWireFlatBuffers.DecodeResponse(WorkshopWireFlatBuffers.EncodeResponse(response)).Read;
         Assert.Equal(read.Captures.Count, decoded.Captures.Count);
         for (var i = 0; i < read.Captures.Count; i++)
@@ -743,7 +743,7 @@ public sealed class CompoundPassageBoundaryTests
         var motion = PhysicsMotionRead.Decode(final.World.AsSpan(layout.MotionOffset, layout.MotionBytes),
             PhysicsGpuAbi.ReadDynamicBodies(final.World), new(1));
         Assert.True(final[body].Position.X < 0, "setup precondition: the committed endpoint has returned upstream");
-        Assert.True(Enumerable.Range(1, 7).Any(i => motion.TrySample(body, new((ulong)i, -.4096f), out var pose) &&
+        Assert.True(Enumerable.Range(1, 7).Any(i => motion.TrySample(0, body, new((ulong)i, -.4096f), out var pose) &&
             (pose.Cell.X + pose.Local.X) / 16 > 0), "setup precondition: the real trajectory crossed within the tick");
         Assert.Equal(Enumerable.Repeat((aperture, body), expected), fired.Select(read => (read.Id, read.Body)));
     }
@@ -860,8 +860,7 @@ public sealed class CompoundIdentityRefusalTests
         var valid = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(), new(first, second, tile));
         await using var device = new WorkshopGpuDevice(
             new CuriousContraptions.Simulation.BrowserGpuTransport(new CuriousContraptions.Abstractions.EventRingPublication()), new(101, 206));
-        await using var simulation = new WorkshopSimulation(device, new WorkshopPhysicsEngineTests.StepClock(),
-            CompiledSceneFixture.Compile(new(new(1), WorkshopCadenceSettings.Default(), WorkshopInstances.Empty)), new(1), new WorkshopPhysicsEngineTests.NoInstallation(), GpuDeviceOwnership.Borrowed);
+        await using var simulation = new WorkshopSimulation(device,            CompiledSceneFixture.Compile(new(new(1), WorkshopCadenceSettings.Default(), WorkshopInstances.Empty)), new(1), new WorkshopPhysicsEngineTests.NoInstallation(), GpuDeviceOwnership.Borrowed);
         Assert.Equal(WorkshopCommandOutcome.Applied, (await simulation.Initialize()).Outcome);
         Assert.Equal(WorkshopCommandOutcome.Applied, (await simulation.Construct(CompiledSceneFixture.Compile(valid))).Outcome);
         var before = simulation.Committed;

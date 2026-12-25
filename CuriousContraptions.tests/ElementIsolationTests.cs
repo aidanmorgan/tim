@@ -170,7 +170,7 @@ public sealed class ElementIsolationTests
     [InlineData("class Probe { RopeWinding W = RopeWinding.CounterClockwise; }")]
     [InlineData("class Probe { bool S(Vector3 p) => SmoothClosestWall(p, Vector3.Zero, default); }")]
     [InlineData("class Probe { MonotonicNanoseconds? Wall => DisplayWall; }")]
-    [InlineData("class Probe { ClockProbe Probe; }")]
+    [InlineData("class Probe { WorkshopRunClock Clock; }")]
     [InlineData("class Probe { ClockObservation Observation; }")]
     [InlineData("class Probe { void Check() { var Clocks = 1; } }")]
     [InlineData("class Probe { int latches; }")]

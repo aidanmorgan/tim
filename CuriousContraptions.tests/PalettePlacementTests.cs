@@ -2651,7 +2651,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             var row = bodies[index];
             return new PresentedBody(row.Body.Id, row.Body.Cell, row.Body.Local, row.Rotation);
         }).ToArray();
-        client.NextPresent = new(new(samples), default, default, PresentationQuality.Terminal);
+        client.NextPresent = new(client.LastAcknowledgement.Read.Epoch, new(samples), default);
         scene.World._Process(0);
     }
 
@@ -4134,9 +4134,8 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
 
     private void PresentBrowserTerminal(Workshop scene, WorkshopActivationAnimationTests.NativeClient transport)
     {
-        var schedule = transport.Schedule;
-        var first = RuntimeTestServices.Core.Scheduling.Deadline(schedule.Settings.PresentationRate, schedule.FirstPresentation);
-        transport.AdvanceBrowserClockTo(new(schedule.MasterNativeOrigin.Value + first.Value + WorkshopClockMapping.MaximumMappedWidth));
+        var period = WorkshopPulse.Deadline(transport.Schedule.Settings.PresentationRate, new(1));
+        transport.AdvanceBrowserClockTo(new(transport.BrowserNow().Value + period.Value));
         // A schedule installed during this display frame admits the next Godot frame.
         godot.Engine.Iteration();
         scene.World._Process(0);
@@ -6657,10 +6656,9 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             var bodies=admission is null ? default : PhysicsGpuAbi.ReadDynamicBodies(admission);
             var response = new WorkshopResponse(new((ulong)Commands.Count), WorkshopResponseKind.Acknowledgement, result,
                 Phase, new WorkshopRead(Epoch, new(0), new(0), bodies, Revision,
-                    new(WorkshopClockDomain.SimulationMonotonic, new(1), new(120_000_000), new(100_000)),
                     Electrical: admission is null ? default : PhysicsGpuAbi.ReadElectrical(admission),
                     DriveTargets: admission is null ? default : PhysicsGpuAbi.ReadDriveTargets(admission)),
-                Session: new(1, 1), Cadence: new(1), MasterGeneration: new(1), Projection: new(1));
+                Session: new(1, 1), Cadence: new(1), Projection: new(1));
             LastAcknowledgement = response;
             var delivery = new WorkshopDelivery(response, true);
             if (Answer == PlacementAnswer.Pending || HoldNextCompletion)
