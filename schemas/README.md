@@ -61,7 +61,7 @@ The domain mapping codecs (`WorkshopWireFlatBuffers` and its partial files, `Wor
 `WorkshopSaveCodec` and Core's response encoder) are ordinary typed C# that converts between engine types and the generated
 accessors; they are not generated. Unknown-field refusal is the vendored verifier's one derived rule, with no hand-written field
 count. Some wire code is still hand-coded until its owner replaces it: the opaque `motion` byte vector and the non-FlatBuffers
-boundary layouts (the pose ring, the clock and event rings and the physics GPU ABI records) until `ENGINE-WIRE-ABI`.
+boundary layouts (the headers of the tick ring, the event ring and the physics GPU ABI records) until `ENGINE-WIRE-ABI`.
 
 ### TypeScript: generated in every build graph
 

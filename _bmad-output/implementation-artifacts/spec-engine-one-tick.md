@@ -10,7 +10,7 @@ context:
   - '{project-root}/docs/design/worker-transport-and-lifecycle.md'
   - '{project-root}/docs/design/architecture-and-isolation.md'
   - '{project-root}/docs/design/animation-and-rendering.md'
-warnings: ['Whether the Animation worker goes is an owner decision: AGENTS.md names it. See "Where this differs from the entry".']
+warnings: []
 deferred: []
 ---
 
@@ -45,7 +45,7 @@ deferred: []
 1. **The playhead's speed follows the simulation's, not only "a few per cent".** A machine that runs at 55 % of real time brings 66 ticks a second. A playhead that moves at 97 % or more would reach the newest tick and stop, again and again. So its speed is the measured speed of the arriving ticks, and the few per cent only correct the distance.
 2. **The slot holds the committed read as the schema already encodes it,** not a new pose layout. It already holds everything that a frame needs. A second layout would be a second description of the same tick.
 3. **Messages and ticks need an order.** Commands' answers and installations stay messages; ticks go through memory and can overtake them. Each slot therefore names the last message that Simulation sent before it (see "Order").
-4. **Removing the Animation worker is not mine to decide.** `AGENTS.md` and the requirements name it as one of three graphs. This slice makes it work without a clock and measures what the page would pay without it. The owner then decides, with the numbers. The other stages do not depend on the answer.
+4. **The Animation worker stays** (coordinator's ruling, 25 December 2026). This slice makes it work without a clock and measures, last, what the page would pay without it. Removing it is a later decision of its own, with those numbers.
 5. **Hidden pages keep their own slice** (HIDDEN-TAB-PAUSE).
 
 ## Design
@@ -53,11 +53,21 @@ deferred: []
 ### The tick ring
 
 - One shared buffer, one writer (Simulation), any number of readers. Header: slot count, slot capacity, the count of ticks written, the sign of work.
-- Tick record *n* goes to slot *n mod depth*. Slot header: sequence, record number, world epoch, projection, tick, last message, byte length. Then the encoded read.
+- Tick record *n* goes to slot *n mod depth*. Slot header: sequence, record number, tick, last message, newest committed record, byte length. Then the encoded read. The world needs no word of its own: a record belongs to the installation whose message it names or follows.
+- An attempt that failed is a record too. "Newest committed record" is then the last one that succeeded; for every other record it is the record itself.
 - Every access is one atomic 32-bit load or store. The writer makes the sequence odd, writes, makes it even. A reader keeps a copy only if the sequence was even and did not change, and the record number is the one it asked for. Other accesses are not ordered on ARM processors.
 - A read that outgrows its slot allocates a new ring with twice the slot capacity. It is posted to the readers. The newest records are copied into it first, so that growth never loses the pair being drawn.
 - The writer never waits for a reader.
-- The reader copies only the records it draws: the two around the playhead, one of which it usually already has. A page that draws 10 frames a second decodes at most 20 ticks a second, not 120.
+- An installation reserves the room for its machine before it is committed. If the memory is not there, the edit is refused for lack of room and the present machine stays, as today.
+
+**Cost of a frame.**
+
+- Of the newest record the page reads the header only.
+- A frame draws from the *later* of the two records around the playhead: its motion covers the whole tick. Of the earlier one it decodes only the states that have no in-between (lamps, cuts, the goal), and nothing if it has that record already. A page that draws 10 frames a second decodes at most 10 whole ticks a second, not 120.
+- The motion holds only the pieces that the tick used. Today every body has 8 pieces of 80 bytes; at 120 Hz 4 are used, so half of it is empty.
+- A body's pieces are found by its place in the list. Today every look-up searches all pieces of all bodies, so the cost grows with the square of the number of bodies.
+
+**Copies of one tick.** Today, in this order: (1) the encoder's result becomes a new array; (2) handing it to JavaScript copies it; (3) the worker copies it into another new array; (4) it is written into the latest-read slot, word by word; (5) the pose slot is composed, handed over, copied and written into the pose ring, all the same; (6) the 24-byte identity takes the same way and comes back as a receipt; (7) the page copies the posted array into C#. Stage 2 removes 3, 5 and 6. Copy 4 becomes the write into the ring. A reader's copy out of the ring is new; it is made only for records that are read. Copies 1 and 2 go in stage 5, where the encoder's own memory is written straight into the ring.
 
 **Depth.** The playhead may be up to 200 ms behind the newest tick before it jumps (see below). Added to that: 2 records around the playhead, 4 ticks that one turn may write while a frame reads, and 1 being written.
 
@@ -75,14 +85,17 @@ Memory is depth × slot capacity. Bytes per tick are measured first, for 34 and 
 
 All in ticks; the page's own frame time is the only time in it. In each engine frame, once:
 
-1. **Newest.** Read the newest adoptable record.
-2. **Speed.** `r` = ticks that arrived ÷ ticks that real time would have brought, over about the last half second, from 0 to 1. A new Run starts with 1.
-3. **Wait.** `g` = the longest recent time between two frames that saw a newer tick; it shrinks slowly while arrivals are even.
-4. **Distance aimed at.** `d` = `r × g × rate`, plus half a tick; at least 1 tick and at most 100 ms of ticks. An even 120 Hz worker and a 60 Hz screen give 2.5 ticks, about 21 ms. A machine at 10 % speed gives 1.5 ticks.
-5. **Move.** The playhead advances by `frame time × rate × r`, up to 10 % faster or slower, in proportion to how far it is from `d`.
-6. **Limits.** Never past the newest tick: there it waits and nothing is extrapolated. Never backwards within one world. More than 200 ms of ticks behind, or its record is overwritten: one jump to `d` behind the newest.
+1. **Newest.** Look at the header of the newest adoptable record.
+2. **Speed.** `r` = ticks that arrived ÷ ticks that real time would have brought, from 0 to 1, over the last half second and at least the last four arrivals. The longest wait in it, with the ticks that ended it, is left out when it is more than three times the next longest: that is a stall, not the machine's speed.
+3. **Speed of a new Run.** `r` is counted from the first tick that arrived: the later ticks ÷ the time since then. It never starts from an assumed value. Until a second arrival there is no speed and the playhead stands.
+4. **Wait.** `g` = the longest time between two frames that saw a newer tick. A longer wait counts at once. Otherwise `g` falls towards the longest wait of the last half second, with a time constant of 2 s. In a new Run it is the longest wait so far, at least one frame.
+5. **Distance aimed at.** `d` = `r × g × rate`, plus half a tick; at least 1 tick and at most 100 ms of ticks. An even 120 Hz worker and a 60 Hz screen give 2.5 ticks, about 21 ms. A machine at 10 % speed gives 1.5 ticks.
+6. **Move.** The playhead advances by `frame time × rate × r`. The distance that is left after this move is compared with `d`: one tick or more too far makes the move 10 % larger, one tick or more too near 10 % smaller, in proportion between.
+7. **Limits.** Never past the newest tick: there it waits and nothing is extrapolated. Never backwards within one world. More than 200 ms of ticks behind, or its record is overwritten: one jump to `d` behind the newest.
 
-The frame shows the playhead's exact place between its two records: bodies by the motion that the later record carries, belts from the same bodies, declared channels, ropes, gauges, lamps and the run clock for that same moment. A state that has no between (a lamp, a cut rope) is that of the earlier record.
+The frame shows the playhead's exact place between its two records: bodies by the motion that the later record carries, belts from the same bodies, declared channels, ropes, gauges, lamps and the run clock for that same moment. A state that has no between (a lamp, a cut rope, the goal) is that of the earlier record, the one that the playhead has reached.
+
+The numbers in rules 2 to 6 come from a model of arrivals, not from a measurement. Stage 3 proves them with real ticks at 10, 25, 55 and 100 % speed and with stalls; one that fails is changed here.
 
 ### What happens when
 
@@ -90,8 +103,10 @@ The frame shows the playhead's exact place between its two records: bodies by th
 | --- | --- |
 | New Run | The playhead stands on tick 0 until `d` ticks are there, at most 100 ms of ticks. Then it moves. No clock is waited for. |
 | Burst after a stall | The playhead waits on the last tick, then goes on at normal speed. The new lateness raises `g`, so the next stall of that length is not seen. |
-| Lost ticks | None is lost in memory. If the page slept past the ring, it jumps once. |
-| Pause, Completed, end of a Run | No more ticks come. The playhead goes on at its last speed to the final tick and stands there. The run clock ends on the committed time exactly. |
+| Lost ticks | A record that is overwritten before the page read it is normal. The page jumps once and nothing ends. |
+| Pause, Completed | No more ticks come. The playhead goes on at its last speed to the final tick and stands there. Then the page shows the end. The run clock ends on the committed time exactly. |
+| Fault, or a tick refused | It is a numbered message, like Completed. The playhead goes on to the last committed tick; then the page shows the fault. |
+| Goal reached | "SOLVED!" comes when the shown state holds the goal, not when the newest record does. |
 | Step | One tick is written; the playhead moves over it and stands. |
 | Resume | From the standing tick, like a new Run. |
 | Reset, new Run, edit | A new epoch. The page shows its installed state at once. Records of the old epoch are not drawn any more. |
@@ -101,14 +116,19 @@ The frame shows the playhead's exact place between its two records: bodies by th
 | Simulation worker lost | The session ends with its reason, as today. The last frame stays. |
 | Animation worker lost | It alone is retired, as today. |
 | Simulation silent for 10 s | The page says so and offers to reload, as today; the sign of work is read from the ring's header. |
+| Building or Paused for a long time | No notice. Simulation has one timer of one second that does nothing but count the sign of work. |
 
 ### Order
 
-Each message from Simulation to the page has a number. A slot carries the number of the last message sent before it. The page does not adopt a record while that message is still on its way, and before it handles a message it adopts the newest record written before it. So an answer never refers to a tick the page has not admitted, and a tick never belongs to an installation that the page does not know.
+Each message from Simulation to the page has a number. A slot carries the number of the last message sent before it. The page does not adopt a record while that message is still on its way, and before it handles a message it adopts the newest record written before it, if the ring still holds one. So a tick never belongs to an installation that the page does not know.
+
+A page that slept may have lost the records before a message. So each message carries the tick and the authority revision at which it was made. The page checks a message, and the records after it, against those and against the installation, never against a record that can be overwritten. That holds for the steps of the revision, for cuts that wait for their tick, for the committed state behind a fault, and for the end of a Run.
 
 ### The Animation worker without a clock
 
-It reads the same ring. Its own timer only wakes it. It evaluates world channels at the newest record's moment and stamps each result with that moment in 480 Hz steps. The page keeps results until the playhead reaches them, then draws the newest one that is not later than the playhead. The hint and the goal banner belong to no world: they run on the worker's own elapsed time, and the page shows the newest result.
+It reads the same ring. Its own timer only wakes it. For each pulse it evaluates all world channels at the pulse's moment of the world and sends one batch, stamped with that moment in 480 Hz steps. When several ticks are there at once it evaluates each pulse up to the newest record, at most as far back as the ring reaches. Nothing is sent back for a batch, so a machine with many channels needs no more round trips than one with few. The page keeps batches until the playhead has passed them, at most a ring's span of them, and draws the newest one that is not later than the playhead. The hint and the goal banner belong to no world: they run on the worker's own elapsed time, and the page shows the newest result.
+
+Belts are not evaluated there any more: the page draws them from the frame's own bodies.
 
 A world result can so be at most one pulse older than the bodies. Belts and every value that is in the read itself are exact, because the page takes them from the frame's own record.
 
@@ -119,12 +139,12 @@ Each stage builds and passes its tests, and is one commit. Tests come first.
 | Stage | Built | Deleted in the same commit |
 | --- | --- | --- |
 | 1 | This spec and the design text | The design text of the clock exchange |
-| 2 | Tick ring; page and Animation worker read it; message order; sign of work in its header | Posted reads and their receipts and ledger; the shared pose ring and its encoder; the latest-read slot |
-| 3 | Playhead; everything of a frame from one place; Animation results stamped with the world's moment | The page's clock mapping and use of master time; the seven-pose history; lost time on the wire |
-| 4 | Simulation paces itself with its local clock alone | Clock master context, clock ring, peers, probes, replies, derivation, mapping, their schema records, enums and diagnostic records, the "match their clocks" line and its message, their tests |
-| 5 | Unchanged bodies marked, no allocation per frame in the ring and the playhead; measurements after; the Animation worker removed if the owner says so | What the marks make superfluous; possibly the Animation worker with its .NET runtime |
+| 2 | Tick ring; page and Animation worker read it; message order; sign of work in its header, and its idle timer | Posted reads and their receipts and ledger; the shared pose ring with its encoder and its reader in the e2e driver; the latest-read slot; the sign of work in the clock ring |
+| 3 | Playhead; everything of a frame from one place; messages carry their tick and revision; one Animation batch for each pulse, stamped with the world's moment; motion pieces indexed by body and only those used | The page's clock mapping and use of master time; the seven-pose history; the capture stamp on reads, `ValidateCaptureAtReceipt` and the check of a tick's due time; lost time on the wire; Animation's messages for each target, their receipts and `latestSamples`; its belt geometry (`MechanicalSamples`, `AnimationOutputKind.Geometry`, `MechanicalLinkWire.cs`) |
+| 4 | Simulation paces itself with its local clock alone | Clock master context, clock ring, peers, probes, replies, derivation, mapping; the master generation on answers and controls; `MasterNativeOrigin`, `InstalledAt`, `AnchorMaster`, `OutputAppliedAt`; the admission in `native-clock.ts`, which can still refuse a device with a coarse clock; their schema records, enums and diagnostic records; the "match their clocks" line and its message; their tests; the clock fixtures in `tools/LifecycleContract` and `tools/WireContract` |
+| 5 | Unchanged bodies marked; no allocation and no second copy per tick in the ring and the playhead; measurements after | What the marks make superfluous |
 
-A stage that leaves something half used says so in its commit. After stage 4 a search for the deleted names must find nothing outside history and archives.
+A stage that leaves something half used says so in its commit. Stage 2 does: until stage 3 the page still places a frame by its clock mapping. After stage 4 a search for the deleted names must find nothing outside history and archives.
 
 ## Acceptance
 
@@ -141,8 +161,14 @@ A stage that leaves something half used says so in its commit. After stage 4 a s
 | 9 | A torn or overwritten record is never drawn | Two real threads on the compiled ring |
 | 10 | Growing machines lose no picture | A read that outgrows its slot during a Run |
 | 11 | On a page slowed 6 and 20 times the ball moves in the frames drawn, and no second passes without a frame after the start | Chrome, ball height against run clock |
+| 12 | A bench that only stands, in Building or Paused, never says that the machine is slow to answer | More than 10 s without a tick: no notice. Control: a Simulation that stopped does bring it |
+| 13 | A Run that faults shows its last good tick first and then says what happened | A real fault in the middle of a Run |
+| 14 | A page that slept goes on | A Cut is answered, then more than a ring of ticks passes with the page asleep: the rope is cut, the Run goes on, nothing ends |
+| 15 | A new Run at 10 % speed moves evenly from its second tick on | Drawn place in the first two seconds |
+| 16 | "SOLVED!" does not come before the picture shows it | A goal in the newest tick while the playhead is behind it |
+| 17 | A machine with many lamps and gauges shows them for the same moment as one with few | All channels of a pulse arrive together, whatever their number |
 
-Tolerances follow `docs/testing-guidance.md`. Rows 1 to 10 are native or Node tests; row 11 is a measurement on a real page.
+Tolerances follow `docs/testing-guidance.md`. Row 11 is a measurement on a real page; the others are native or Node tests.
 
 ## Measuring
 
@@ -150,11 +176,17 @@ Before stage 2 and after stage 5, with the same machines, the same Mac and the s
 
 - machines: the 34-part powered one, and the 142 standing parts (30 of them fixed);
 - Chrome, release bundle, normal and with the page's processor slowed 6 times;
-- tick time, frame time and longest gap, share of real time, bytes per tick, memory, time from opening to a usable page.
+- tick time; frame gaps (median, 95 %, longest); share of real time; bytes per tick; memory and its growth in a minute; time from opening to a usable page;
+- in each frame, the time to decode the ticks and the time to prepare the drawing, belts included;
+- Animation messages a second, and the age of a result when it is shown;
+- time from a press to the changed picture;
+- one run with the workers slowed as well as the page, because the owner plays on an Android phone.
 
-Slowing the page in Chrome slows the page only, not the workers. The numbers are of a loaded Mac and compare with each other only. No fixed limit on time is a gate; a worse frame time or start than before is a finding that is repaired or reported.
+Chrome's setting slows the page only; the workers need their own. The machine's load is written beside each number, because the Mac is shared; the numbers compare with each other only.
 
-Whether the page can carry the Animation worker's work is measured in stage 5 by evaluating the 34-part and the 142-part machine's channels on the page, slowed 6 times. The page's C# is probably interpreted, not compiled, so this is not to be guessed. The proposal is to remove the worker if that costs less than 1 ms of a frame.
+**Expected result:** the machine of 142 parts gets clearly better in frame time or in its longest gap. "Not worse" is not enough. A worse start, frame time or memory than before is a finding that is repaired.
+
+What the page would pay for the Animation worker's work is measured last, by evaluating the channels of both machines on the page, slowed 6 times. The page's C# is probably interpreted, not compiled, so this is not to be guessed. The numbers go to the later decision about that worker.
 
 ## Later slices, not here
 
