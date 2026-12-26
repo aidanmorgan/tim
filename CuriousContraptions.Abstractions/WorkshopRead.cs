@@ -3,7 +3,7 @@ using System;
 namespace CuriousContraptions.Gpu;
 
 /// <summary>Exact committed read content; inline storage and decoded motion wrappers have no reference authority.</summary>
-public readonly partial record struct WorkshopRead(SimulationEpoch Epoch, SimulationTick Tick, PhysicalCommitRevision PhysicalRevision, PhysicsBodyReadSet Bodies, AuthorityRevision Revision = default, WorkshopClockStamp? Capture = null,
+public readonly partial record struct WorkshopRead(SimulationEpoch Epoch, SimulationTick Tick, PhysicalCommitRevision PhysicalRevision, PhysicsBodyReadSet Bodies, AuthorityRevision Revision = default,
     PhysicsCaptureRead Captures = default, IPhysicsMotionRead? Motion = null, PhysicsActivationRead Activations = default, PhysicsTimerRead Timers = default, PhysicsContactWorkRead ContactWorks = default, PhysicsElectricalRead Electrical = default,
     PhysicsMemoryRead Memory = default, PhysicsPresentationRead Presentation = default, PhysicsDriveTargetRead DriveTargets = default, PhysicsEnergyStoreRead EnergyStores = default,
     PhysicsChamberRead ChamberRegions = default, PhysicsFiniteWorkActuatorRead FiniteWorkActuators = default,
@@ -11,10 +11,10 @@ public readonly partial record struct WorkshopRead(SimulationEpoch Epoch, Simula
     PhysicsCoordinateTravelRead CoordinateTravelObservers = default, PhysicsResidenceRead Residences = default)
 {
     public bool HasSameContent(WorkshopRead other) => Epoch == other.Epoch && Tick == other.Tick &&
-        Revision == other.Revision && PhysicalRevision == other.PhysicalRevision && Capture == other.Capture && SamePhysicalContent(this, other);
+        Revision == other.Revision && PhysicalRevision == other.PhysicalRevision && SamePhysicalContent(this, other);
     public bool Equals(WorkshopRead other) => HasSameContent(other);
     // Identity hashes avoid rehashing a full motion record. Equal content always shares these identities.
-    public override int GetHashCode() => HashCode.Combine(Epoch, Tick, PhysicalRevision, Revision, Capture);
+    public override int GetHashCode() => HashCode.Combine(Epoch, Tick, PhysicalRevision, Revision);
 
     public static bool SamePhysicalContent(WorkshopRead first, WorkshopRead second)
     {

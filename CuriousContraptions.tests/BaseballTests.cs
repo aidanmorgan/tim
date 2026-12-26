@@ -136,7 +136,7 @@ public sealed class BaseballTests(NativeSceneFixture godot, Xunit.ITestOutputHel
         void Apply()
         {
             Assert.True(h.Committed.Bodies.TryGet(new(1), out var read));
-            presentation.Apply([part], root.GlobalTransform,
+            presentation.Apply(new([part], []), root.GlobalTransform,
                 new PresentedBodySet([new(read.Body.Id, read.Body.Cell, read.Body.Local, read.Rotation)]));
             // One millimetre is the visible body/contact alignment allowance.
             Assert.InRange(MathF.Abs(part.Position.Y - Y(Body(h))), 0, .001f);

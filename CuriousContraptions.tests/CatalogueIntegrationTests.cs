@@ -51,8 +51,7 @@ public sealed class CatalogueIntegrationTests(ITestOutputHelper output)
                 Assert.Equal(supply, blade.SupplyClosed);
                 Assert.True(supply ? blade.Coordinate > 1.0f : blade.Coordinate < .2f,
                     "Only separately supplied logic may open the downstream blade.");
-                var outputLamp = Assert.Single(harness.Presentation!.Advance(harness.Schedule,
-                    PhysicalTime.FromNanoseconds(harness.Time.Nanoseconds)), sample => sample.Owner.Value == gate && sample.Binding == 6);
+                var outputLamp = Assert.Single(harness.CommittedChannels(), sample => sample.Owner.Value == gate && sample.Binding == 6);
                 Assert.True(supply ? outputLamp.Value.ColourChannel.Value > .9f : outputLamp.Value.ColourChannel.Value < .4f,
                     "The output lamp visibly distinguishes supplied output from off.");
                 await harness.Reset();

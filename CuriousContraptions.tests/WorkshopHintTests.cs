@@ -18,8 +18,13 @@ public sealed class WorkshopHintTests(NativeSceneFixture godot) : IAsyncDisposab
         _client.Epoch = new(epoch);
         _client.NextRead = _client.Response(phase);
         scene.World._Process(0);
-        scene._PhysicsProcess(0);
         scene._Process(0);
+    }
+    /// <summary>The player presses Run, and the machine is drawn running.</summary>
+    private void Run(Workshop scene)
+    {
+        Press(scene, WorkshopUiControl.Run);
+        PublishState(scene, WorkshopSimulationPhase.Running, 1);
     }
     private void Solve(Workshop scene)
     {
@@ -38,7 +43,6 @@ public sealed class WorkshopHintTests(NativeSceneFixture godot) : IAsyncDisposab
         godot.Tree.Root.AddChild(scene);
         scene.Startup.GetAwaiter().GetResult();
         scene.SetProcess(false);
-        scene.SetPhysicsProcess(false);
         return scene;
     }
     private void Release(Workshop scene)
@@ -278,7 +282,7 @@ public sealed class WorkshopHintTests(NativeSceneFixture godot) : IAsyncDisposab
         try
         {
             var solved = Control<Label>(scene, WorkshopUiControl.Solved);
-            PublishState(scene, WorkshopSimulationPhase.Running, 1);
+            Run(scene);
             Solve(scene);
             _client.HoldReset = !acknowledgementFirst;
             Press(scene, WorkshopUiControl.Run);
@@ -305,7 +309,7 @@ public sealed class WorkshopHintTests(NativeSceneFixture godot) : IAsyncDisposab
             PublishState(scene, WorkshopSimulationPhase.Building, 1);
             scene._Process(0);
             Assert.True(hint.Visible); Assert.Equal(.5f, hint.Modulate.A);
-            PublishState(scene, WorkshopSimulationPhase.Running, 1);
+            Run(scene);
             _client.HoldReset = true;
             Press(scene, WorkshopUiControl.Run);
             PublishState(scene, WorkshopSimulationPhase.Running, 2);
@@ -324,7 +328,7 @@ public sealed class WorkshopHintTests(NativeSceneFixture godot) : IAsyncDisposab
         try
         {
             var hint = Reveal(scene);
-            PublishState(scene, WorkshopSimulationPhase.Running, 1);
+            Run(scene);
             var solved = Control<Label>(scene, WorkshopUiControl.Solved); Solve(scene);
             _client.LeaseBusy = true;
             Press(scene, WorkshopUiControl.Run);
@@ -336,23 +340,26 @@ public sealed class WorkshopHintTests(NativeSceneFixture godot) : IAsyncDisposab
     }
 
     [Fact]
-    public void SolvedStandsClearOfTheLevelPicker()
+    public void SolvedStandsBetweenTheLevelPickerAndTheGoalButtonClearOfBoth()
     {
         var scene = Scene();
         try
         {
-            // Defect: SOLVED drawn across the picker's right edge, where the lesson's name and the words cover each other.
+            // Defect: SOLVED drawn across the picker's right edge, where the lesson's name and the words cover each other, or
+            // pushed so far right that it covers the Goal button.
             var picker = Control<OptionButton>(scene, WorkshopUiControl.LevelPicker);
             var solved = Control<Label>(scene, WorkshopUiControl.Solved);
+            var goal = Control<Button>(scene, WorkshopUiControl.Goal);
             Assert.True(solved.Position.X > picker.Position.X + picker.Size.X);
+            Assert.True(solved.Position.X + solved.GetCombinedMinimumSize().X < goal.Position.X);
         }
         finally { Release(scene); }
     }
 
     [Fact]
-    public void ClickingTheLevelPickerLeavesKeyboardFocusWithTheWorkshopShortcuts()
+    public void EnterDoesNotOpenTheLevelsAgainAfterAClickOnThem()
     {
-        // A focused OptionButton consumes Space (ui_accept) before Workshop._UnhandledInput, so Run/Reset would never fire.
+        // failure: the player has clicked the level picker before, presses Enter much later, and the list of levels opens over the bench.
         var scene = Scene();
         try
         {
@@ -369,7 +376,13 @@ public sealed class WorkshopHintTests(NativeSceneFixture godot) : IAsyncDisposab
             Assert.True(picker.GetPopup().Visible, "the click reached the picker and opened its list");
             picker.GetPopup().Hide();
             godot.Engine.Iteration();
-            Assert.NotSame(picker, viewport.GuiGetFocusOwner());
+            foreach (var pressed in new[] { true, false })
+            {
+                using var enter = new InputEventKey { Keycode = Key.Enter, PhysicalKeycode = Key.Enter, Pressed = pressed };
+                viewport.PushInput(enter);
+            }
+            godot.Engine.Iteration();
+            Assert.False(picker.GetPopup().Visible, "Enter opened the levels again");
         }
         finally { Release(scene); }
     }
@@ -389,8 +402,8 @@ public sealed class WorkshopHintTests(NativeSceneFixture godot) : IAsyncDisposab
         private TaskCompletionSource<WorkshopDelivery>? _reset;
         public WorkshopResponse Response(WorkshopSimulationPhase phase) => new(new(1), WorkshopResponseKind.Acknowledgement,
             new(WorkshopCommandOutcome.Applied, WorkshopRejection.None), phase,
-            new(Epoch, default, new(0), default, Revision, new(WorkshopClockDomain.SimulationMonotonic, new(1), new(0), new(0))),
-            new(1, 1), Cadence: new(1), MasterGeneration: new(1), Projection: new(1));
+            new(Epoch, default, new(0), default, Revision),
+            new(1, 1), Cadence: new(1), Projection: new(1));
         public void CompleteReset(bool applicable)
         {
             _reset!.SetResult(new(Response(WorkshopSimulationPhase.Building), applicable));
@@ -417,6 +430,7 @@ public sealed class WorkshopHintTests(NativeSceneFixture godot) : IAsyncDisposab
         public Task<WorkshopDelivery> Execute(WorkshopCommandKind kind, WorkshopConstruction? construction = null,
             WorkshopCommandIdentity? target = null, WorkshopCadenceSettings? settings = null, WorkshopRunControl? runControl = null, RopeSpanId? cut = null, Action<ICompiledScene>? beforeConstruct = null)
         {
+            if (kind == WorkshopCommandKind.Run) return Task.FromResult(new WorkshopDelivery(Response(WorkshopSimulationPhase.Running), true));
             Assert.Equal(WorkshopCommandKind.Reset, kind);
             if (HoldReset) { _reset = new(); return _reset.Task; }
             Epoch = new(Epoch.Value + 1);

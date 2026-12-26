@@ -6,8 +6,9 @@ import { LoadingStage } from '../../CuriousContraptions.web/wwwroot/workshop-iso
 type Isolation = typeof import('../../CuriousContraptions.web/wwwroot/workshop-isolation.js');
 const isolationSource = readFileSync('CuriousContraptions.web/wwwroot/workshop-isolation.js', 'utf8');
 const bootstrapSource = readFileSync('CuriousContraptions.web/wwwroot/workshop-bootstrap.js', 'utf8');
+const startSource = readFileSync('CuriousContraptions.web/wwwroot/workshop-start.js', 'utf8');
 enum Scenario { Ready, Waiting, WrongController, EngineFailure, HttpFailure, NetworkFailure, InvalidJson, InvalidManifest, GameRefusal,
-    UnhandledRejection, UncaughtError, WasmTrap, UncaughtWasmTrap, EngineExit, EngineStartExit, ForeignFailure, LateRejection }
+    UnhandledRejection, UncaughtError, WasmTrap, UncaughtWasmTrap, EngineExit, EngineStartExit, ForeignFailure, LateRejection, PackFailure, SimulationFailure }
 interface PageEvent { reason?: unknown; error?: unknown; message?: string; }
 function failureFrom(address: string, message = 'Failed to fetch dotnet.native.wasm') {
     const error = new Error(message);
@@ -15,7 +16,7 @@ function failureFrom(address: string, message = 'Failed to fetch dotnet.native.w
     return error;
 }
 // What the page hears when the engine fails and its init never settles, with the reason the player reads.
-const wasmTrap = () => failureFrom('wasm://wasm/00a1b2c3:wasm-function[42]:0x1f', 'unreachable');
+const wasmTrap = () => new WebAssembly.RuntimeError('unreachable');
 const lostFailures = new Map<Scenario, { event: string; failure(): PageEvent; reason: RegExp }>([
     [Scenario.UnhandledRejection, { event: 'unhandledrejection', failure: () => ({ reason: failureFrom('https://game.test/godot.js') }), reason: /Failed to fetch dotnet\.native\.wasm/ }],
     [Scenario.UncaughtError, { event: 'error', failure: () => ({ error: failureFrom('https://game.test/godot.js') }), reason: /Failed to fetch dotnet\.native\.wasm/ }],
@@ -25,26 +26,41 @@ const lostFailures = new Map<Scenario, { event: string; failure(): PageEvent; re
         reason: /engine stopped: Program terminated with exit\(1\)/ }]
 ]);
 const gameRefusal = "The element bundle is invalid: 'res://elements/Fixture/icon.svg' does not exist.";
-/** How the site's answer about its build goes silent: from the start, or after its first part. */
+/** Where the site's answer about its build stops until the test lets it go on: before its start, or after its first part. */
 enum Silence { Answer, Body }
-/** What a deployment does to a start: this page's mark, the mark that the site then shows (null: it cannot be asked), how its answer goes silent,
- * whether this start is already the restarted one, and the reason why it fails. */
-interface Deployment { mark?: string; site?: string | null; silence?: Silence; restarted?: boolean; reason?: Error; }
-async function boot(scenario: Scenario, { mark = 'A', site = mark, silence, restarted = false, reason }: Deployment = {}) {
+/** What the isolation worker says of the two large files, and how far the engine then counts, in unpacked bytes. When late, godot.wasm answers only
+ * after every timer of the start has run out. */
+interface Files { wasm: Arrival; pck: Arrival; counted: number[]; late?: boolean; }
+interface Arrival { bytes: number | null; fromStore: boolean; }
+const unpacked = { 'godot.wasm': 40_000_000, 'godot.pck': 13_400_458 }, allUnpacked = 53_400_458;
+const travelling: Files = { wasm: { bytes: 22_000_000, fromStore: false }, pck: { bytes: 4_000_000, fromStore: false }, counted: [12_100_000, 26_700_229, allUnpacked] };
+const stored: Files = { ...travelling, wasm: { bytes: 22_000_000, fromStore: true }, pck: { bytes: 4_000_000, fromStore: true } };
+/** What a deployment does to a start: this page's mark, the mark that the site then shows (null: it cannot be asked), where its answer goes silent,
+ * whether this start is already the restarted one or what an earlier page left about it, how the files arrive, whether the browser refuses the game
+ * its storage, and the reason why the start fails. */
+interface Deployment { mark?: string; site?: string | null; silence?: Silence; restarted?: boolean; marker?: string; files?: Files; refuseStorage?: boolean; reason?: Error; }
+const refusal = () => { throw new Error('Access is denied for this document.'); };
+const settled = () => new Promise(resolve => setImmediate(resolve));
+const restartMarker = JSON.stringify({ startedAt: 1, lastNavigation: 1, isolationReload: false, workerReload: false, workerChange: false, newBuildRestart: true });
+async function boot(scenario: Scenario, { mark = 'A', site = mark, silence, restarted = false, marker = restarted ? restartMarker : undefined, files = travelling, refuseStorage = false, reason }: Deployment = {}) {
+    let letSiteAnswer!: () => void; const siteAnswers = new Promise<void>(resolve => { letSiteAnswer = resolve; });
     let resolveDone!: () => void, started = 0, quitted = 0, loaded = 0, reloads = 0, failure: unknown, receivedSizes: unknown;
     const done = new Promise<void>(resolve => { resolveDone = resolve; });
     const overlay = { isConnected: true, remove() { this.isConnected = false; resolveDone(); } };
     const splash = { style: { display: '' } };
     const progress = { style: { display: '' }, value: 0, max: 0, removeAttribute() {} };
-    const notice = { style: { display: '' }, value: '', set textContent(value: string) { this.value = value; resolveDone(); } };
+    const notice = { style: { display: '' }, value: '', get textContent() { return this.value; }, set textContent(value: string) { this.value = value; resolveDone(); } };
     // The loading text as the player reads it, one entry for each change, and what a screen reader is told.
     const shown: string[] = [], announced: string[] = [], timers: (() => void)[] = [];
-    const text = { style: { display: '' } }, slow = { textContent: '' }, reload = { hidden: true };
+    const text = { style: { display: '' } }, explained: string[] = [], reload = { hidden: true };
+    // The lines below the stage, one entry for each change.
+    const slow = { value: '', get textContent() { return this.value; }, set textContent(value: string) { this.value = value; explained.push(value); } };
     const stage = { value: 'Preparing your browser', get textContent() { return this.value; }, set textContent(value: string) { this.value = value; announced.push(value); } };
     const amount = { set textContent(value: string) { const line = stage.value + value; if (shown.at(-1) !== line) shown.push(line); } };
     const elements: Record<string, object> = { 'status': overlay, 'status-splash': splash, 'status-progress': progress, 'status-notice': notice,
         'status-text': text, 'status-stage': stage, 'status-amount': amount, 'status-slow': slow, 'status-reload': reload };
     const listeners = new Map<string, Set<(event: PageEvent) => void>>();
+    const hears: ((event: { data: unknown }) => void)[] = [];
     const raise = (name: string, event: PageEvent) => { for (const listener of [...listeners.get(name) ?? []]) listener(event); };
     const controller = { scriptURL: scenario === Scenario.WrongController ? 'https://game.test/wrong.js' : 'https://game.test/workshop-isolation-worker.js', addEventListener() {},
         postMessage(_request: unknown, ports: { peer: { onmessage?: (event: { data: unknown }) => void } }[]) {
@@ -52,31 +68,30 @@ async function boot(scenario: Scenario, { mark = 'A', site = mark, silence, rest
         } };
     class Port { onmessage?: (event: { data: unknown }) => void; close() {} }
     const context = vm.createContext({
-        AbortSignal: { timeout: (milliseconds: number) => { assert.ok(milliseconds <= 10_000, 'a player hardly notices the wait'); const limit = new AbortController(); setImmediate(() => limit.abort()); return limit.signal; } },
-        URL, URLSearchParams, Error, Promise, performance: { timeOrigin: 1000, now: () => 1, mark() {}, measure: () => ({ duration: 1 }), getEntriesByType: () => [] },
-        document: { baseURI: 'https://game.test/', getElementById: (id: string) => elements[id], querySelector: () => ({ content: mark }),
+        URL, URLSearchParams, Error, RangeError, Promise, WebAssembly, performance: { timeOrigin: 1000, now: () => 1, mark() {}, measure: () => ({ duration: 1 }), getEntriesByType: () => [] },
+        document: { baseURI: 'https://game.test/build-A/', getElementById: (id: string) => elements[id], querySelector: () => ({ content: mark }),
             body: { appendChild() { overlay.isConnected = true; } } },
-        location: { search: '', reload() { reloads++; resolveDone(); } },
-        sessionStorage: { getItem: () => restarted ? JSON.stringify({ startedAt: 1, lastNavigation: 1, isolationReload: false, workerReload: false, workerChange: false, newBuildRestart: true }) : null, setItem() {}, removeItem() {} },
+        location: { href: 'https://game.test/', search: '', reload() { reloads++; resolveDone(); } },
+        sessionStorage: refuseStorage ? { getItem: refusal, setItem: refusal, removeItem: refusal } : { getItem: () => marker ?? null, setItem() {}, removeItem() {} },
         isSecureContext: true, crossOriginIsolated: true,
-        navigator: { serviceWorker: { controller, addEventListener() {}, removeEventListener() {}, register: async () => ({
+        navigator: { serviceWorker: { controller, removeEventListener() {},
+            addEventListener(name: string, listener: (event: { data: unknown }) => void) { if (name === 'message') hears.push(listener); }, register: async () => ({
             scope: 'https://game.test/', update: async () => {}, installing: null, active: controller, waiting: scenario === Scenario.Waiting ? controller : null }) } },
         MessageChannel: class { port1 = new Port(); port2 = { peer: this.port1, close() {} }; },
         setTimeout: (callback: () => void) => timers.push(callback), clearTimeout() {},
         addEventListener(name: string, listener: (event: PageEvent) => void) { listeners.set(name, (listeners.get(name) ?? new Set()).add(listener)); },
         removeEventListener(name: string, listener: (event: PageEvent) => void) { listeners.get(name)?.delete(listener); },
         console: { error(value: unknown) { failure = value; }, log() {} },
-        fetch: async (address: string, options?: { signal?: AbortSignal }) => {
+        fetch: async (address: string) => {
             if (address === 'https://game.test/') {
                 if (site === null) throw Error('network unavailable');
-                const silent = () => new Promise<never>((_, reject) => options?.signal?.addEventListener('abort', () => reject(new Error('timed out'))));
-                if (silence === Silence.Answer) return await silent();
-                return { ok: true, text: async () => silence === Silence.Body ? await silent() : `<meta name="build" content="${site}">` };
+                if (silence === Silence.Answer) await siteAnswers;
+                return { ok: true, text: async () => { if (silence === Silence.Body) await siteAnswers; return `<meta name="build" content="${site}">`; } };
             }
             if (scenario === Scenario.NetworkFailure) throw Error('network unavailable');
             return { ok: scenario !== Scenario.HttpFailure, json: async () => {
                 if (scenario === Scenario.InvalidJson) throw new SyntaxError('invalid JSON');
-                return scenario === Scenario.InvalidManifest ? { 'godot.wasm': -1 } : { 'godot.wasm': 100, 'godot.pck': 200 };
+                return scenario === Scenario.InvalidManifest ? { 'godot.wasm': -1 } : unpacked;
             } };
         },
         Engine: class {
@@ -85,8 +100,15 @@ async function boot(scenario: Scenario, { mark = 'A', site = mark, silence, rest
             requestQuit() { quitted++; }
             async init() {
                 this.config.onProgress(12_100_000, 0); // before the engine knows the total
-                for (const bytes of [12_100_000, 12_300_000, 53_400_458]) this.config.onProgress(bytes, 53_400_458);
-                for (const expired of timers.splice(0)) expired(); // a very slow download: every timer of the start has run out
+                await settled();
+                const everyTimerRunsOut = () => { for (const expired of timers.splice(0)) expired(); };
+                // The isolation worker passes the two large files on, packed; the engine counts them unpacked.
+                for (const [file, arrival] of [['godot.pck', files.pck], ['godot.wasm', files.wasm]] as const) {
+                    if (files.late && file === 'godot.wasm') everyTimerRunsOut();
+                    for (const hear of hears) hear({ data: { file: 'https://game.test/build-A/' + file, ...arrival } });
+                }
+                for (const bytes of files.counted) { this.config.onProgress(bytes, allUnpacked); await settled(); }
+                everyTimerRunsOut(); // a very slow download
                 if (scenario === Scenario.EngineFailure) throw reason ?? Error('engine initialization failed');
                 // The engine's loader drops its own rejection: init never settles and only the page hears of the failure.
                 const lost = lostFailures.get(scenario);
@@ -98,44 +120,74 @@ async function boot(scenario: Scenario, { mark = 'A', site = mark, silence, rest
                     raise('error', { message: 'ResizeObserver loop completed with undelivered notifications.', error: null });
                 }
             }
-            async preloadFile() {}
+            async preloadFile() { if (scenario === Scenario.PackFailure) throw reason ?? Error('godot.pck failed'); }
             async start() {
                 started++;
                 // The engine's own exit is an object that is not an Error.
                 if (scenario === Scenario.EngineStartExit) throw { name: 'ExitStatus', message: 'Program terminated with exit(1)', status: 1 };
                 this.config.onProgress(53_400_458, 53_400_458); // the engine's last progress report does not take the screen back a stage
-                api.reportStage(LoadingStage.DownloadingSimulation, 34); api.reportStage(LoadingStage.StartingWorkshop);
+                api.reportStage(LoadingStage.LoadingSimulation, 34);
+                api.reportStage(LoadingStage.StartingWorkshop);
                 // The engine is running: an audio file that does not load rejects without an address and must not end the start.
                 const late = new Error('Unable to load a worklet module.'); late.stack = undefined;
                 if (scenario === Scenario.LateRejection) raise('unhandledrejection', { reason: late });
                 // The engine starts, and only then does the game itself refuse: nothing will ever qualify the start.
-                if (scenario === Scenario.GameRefusal) setImmediate(() => api.stopIsolation(gameRefusal));
+                if (scenario === Scenario.GameRefusal) setImmediate(() => api.stopIsolation(reason ?? gameRefusal));
+                else if (scenario === Scenario.SimulationFailure) setImmediate(() => api.stopIsolation(new api.FileFailure('The simulation could not load. Its file broke off.')));
                 else api.isolationQualified();
             }
         }
     });
+    vm.runInContext(startSource, context);
     const isolation = new vm.SourceTextModule(isolationSource, { context });
     await isolation.link(() => { throw Error('unexpected dependency'); }); await isolation.evaluate();
     const api = isolation.namespace as unknown as Isolation;
     const bootstrap = new vm.SourceTextModule(bootstrapSource, { context });
     await bootstrap.link(() => isolation); await bootstrap.evaluate(); await done;
     await new Promise(resolve => setImmediate(resolve)); // the site has been asked for its build
-    return { overlay, splash, progress, notice, text, slow, reload, reloads, shown, announced, started, quitted, loaded, failure, receivedSizes, raise,
+    return { overlay, splash, progress, notice, text, slow, explained, reload, get reloads() { return reloads; }, letSiteAnswer, shown, announced, started, quitted, loaded, failure, receivedSizes, raise, stop: api.stopIsolation,
         bootstrap: bootstrap.namespace as unknown as typeof import('../../CuriousContraptions.web/wwwroot/workshop-bootstrap.js') };
 }
 test('actual bootstrap isolates before start, renders progress and hides after qualification', async () => {
     const h = await boot(Scenario.Ready); assert.equal(h.started, 1); assert.equal(h.overlay.isConnected, false);
-    assert.deepEqual(JSON.parse(JSON.stringify(h.receivedSizes)), { 'godot.wasm': 100, 'godot.pck': 200 });
-    assert.equal(h.progress.value, 12_300_000); assert.equal(h.progress.max, 53_400_458); assert.equal(h.failure, undefined);
+    assert.deepEqual(JSON.parse(JSON.stringify(h.receivedSizes)), unpacked);
+    assert.equal(h.progress.value / h.progress.max, 0.5, 'half of the files has arrived'); assert.equal(h.failure, undefined);
 });
 test('the loading screen names each stage in order, with the real amounts, and a slow start only adds a line', async () => {
     const h = await boot(Scenario.Ready);
-    assert.deepEqual(h.shown, ['Preparing your browser', 'Downloading the game', 'Downloading the game: 12 MB so far', 'Downloading the game: 12 of 53 MB',
-        'Loading the game engine', 'Unpacking the parts', 'Downloading the simulation (34 files so far)', 'Starting the workshop']);
-    assert.deepEqual(h.announced, ['Downloading the game', 'Loading the game engine', 'Unpacking the parts', 'Downloading the simulation', 'Starting the workshop'],
+    assert.deepEqual(h.shown, ['Preparing your browser', 'Loading the game', 'Downloading the game: 6 of 26 MB', 'Downloading the game: 13 of 26 MB',
+        'Loading the game engine', 'Unpacking the parts', 'Getting the simulation ready (34 files so far)', 'Starting the workshop']);
+    assert.deepEqual(h.announced, ['Loading the game', 'Downloading the game', 'Loading the game engine', 'Unpacking the parts', 'Getting the simulation ready', 'Starting the workshop'],
         'a screen reader hears each stage once and no amounts');
     assert.match(h.slow.textContent, /few minutes.*leave this page open/);
     assert.equal(h.overlay.isConnected, false); assert.equal(h.failure, undefined);
+});
+// Defect: a return visit says "Downloading the game: 53 MB" although nothing travels.
+test('a game that the browser holds is loaded and not downloaded', async () => {
+    const h = await boot(Scenario.Ready, { files: stored });
+    assert.deepEqual(h.shown.slice(0, 3), ['Preparing your browser', 'Loading the game', 'Loading the game engine']);
+});
+/** What the loading screen says between the first stage and the engine's own. */
+const downloading = async (deployment: Deployment) => { const { shown } = await boot(Scenario.Ready, deployment); return shown.slice(1, shown.indexOf('Loading the game engine')); };
+// Defect: the engine's file, which the browser holds, counts as downloaded bytes of the other one, so the number runs ahead.
+test('only the file that travels is counted when the browser holds the other', async () => {
+    const files = { ...travelling, wasm: stored.wasm, counted: [20_000_000, 46_700_229, allUnpacked] };
+    assert.deepEqual(await downloading({ files }), ['Loading the game', 'Downloading the game', 'Downloading the game: 2 of 4 MB']);
+});
+// Defect: a site that does not name the length of the large file is counted as sending none of it: "1 of 1 MB" while 5 MB more travel.
+test('a file of unknown length leaves the amounts out', async () => {
+    assert.deepEqual(await downloading({ files: { ...travelling, wasm: { bytes: null, fromStore: false } } }), ['Loading the game', 'Downloading the game']);
+});
+// The browser keeps a second tab waiting until the first one has downloaded the file, and does not tell the page.
+// Defect: the second tab counts bytes that do not travel to it, or stands still without a word.
+test('while a large file does not answer, the page explains another tab without counting its bytes, and stops when a file answers', async () => {
+    const h = await boot(Scenario.Ready, { files: { ...stored, late: true } }); assert.equal(h.started, 1);
+    assert.equal(h.shown.some(words => words.startsWith('Downloading')), false);
+    assert.ok(h.explained.some(words => /another tab, this one waits for that download/.test(words)));
+    assert.equal(/another tab/.test(h.slow.textContent), false); assert.match(h.slow.textContent, /leave this page open/, 'the other line stays');
+});
+test('a page whose files answer in time says nothing about another tab', async () => {
+    assert.equal((await boot(Scenario.Ready)).explained.some(words => /another tab/.test(words)), false);
 });
 for (const scenario of [Scenario.Waiting, Scenario.WrongController]) test('actual bootstrap displays isolation refusal ' + scenario, async () => {
     const h = await boot(scenario); assert.equal(h.started, 0); assert.equal(h.loaded, -1); assert.equal(h.overlay.isConnected, true);
@@ -146,11 +198,19 @@ test('engine failure retires startup and displays the cause', async () => {
     assert.match(h.notice.value, /engine initialization failed/); assert.equal(h.overlay.isConnected, true); assert.equal(h.reload.hidden, false);
 });
 const newBuild = 'A new version of the game has been published: loading it';
-// Defect: a deployment during the download leaves the player with an error, or with a game made of two builds.
-test('a deployment while the game loads starts it again with the new build and says so', async () => {
-    const h = await boot(Scenario.Ready, { site: 'B' }); assert.equal(h.reloads, 1);
-    assert.equal(h.overlay.isConnected, true); assert.equal(h.shown.at(-1), newBuild); assert.equal(h.failure, undefined);
+// Defect: a player whose files have all arrived has to load the next build before the first game.
+test('a game whose files have all arrived starts, although a newer build is on the site', async () => {
+    const h = await boot(Scenario.Ready, { site: 'B' }); assert.equal(h.reloads, 0);
+    assert.equal(h.overlay.isConnected, false); assert.equal(h.failure, undefined);
 });
+// Defect: an open game needs a file of a build that is gone, and stops without telling the player what helps.
+for (const [name, site, offered] of [['after a new build was published says so', 'B', true], ['while its build is still published shows only its reason', 'A', false],
+    ['without a connection shows only its reason', null, false]] as const)
+    test(`a running game that stops ${name}, and never reloads by itself`, async () => {
+        const h = await boot(Scenario.Ready, { site }); h.stop(new Error('The simulation stopped.')); await new Promise(resolve => setImmediate(resolve));
+        assert.match(h.notice.value, /^The simulation stopped\./); assert.equal(/new version of the game has been published\. Reload the page/.test(h.notice.value), offered);
+        assert.equal(h.reload.hidden, false); assert.equal(h.reloads, 0);
+    });
 test('a start that fails because of a deployment starts again with the new build and says so', async () => {
     const h = await boot(Scenario.EngineFailure, { site: 'B' }); assert.equal(h.reloads, 1);
     assert.equal(h.notice.value, newBuild); assert.equal(h.reload.hidden, true);
@@ -158,7 +218,7 @@ test('a start that fails because of a deployment starts again with the new build
 const lostFile = new TypeError('Failed to fetch');
 // GitHub's edge caches can serve files of two builds side by side for some minutes.
 const mixed: [string, Scenario, string, RegExp][] = [['whose files do not fit together', Scenario.EngineFailure, 'A', /\(Failed to fetch\)$/],
-    ['that fails while the site changes again', Scenario.EngineFailure, 'C', /\(Failed to fetch\)$/], ['that loads while the site changes again', Scenario.Ready, 'C', /reload the page\.$/]];
+    ['that fails while the site changes again', Scenario.EngineFailure, 'C', /\(Failed to fetch\)$/]];
 for (const [name, scenario, site, ending] of mixed)
     test(`a restarted game ${name} asks the player to reload in a minute, without a loop`, async () => {
         const h = await boot(scenario, { site, restarted: true, reason: lostFile }); assert.equal(h.reloads, 0);
@@ -166,10 +226,10 @@ for (const [name, scenario, site, ending] of mixed)
     });
 // Defect: the calm sentence hides what the player can do.
 const instructions = ['A waiting isolation policy requires closing all game tabs and windows, including this one, then reopening the game.',
-    'Unsupported native clock: its steps are too coarse.'];
+    'Unsupported: secure service-worker isolation is required.'];
 for (const instruction of instructions) for (const site of ['A', 'C'])
     test(`a restarted game shows its own reason when that is no missing file (${instruction.slice(0, 24)}, site ${site})`, async () => {
-        const h = await boot(Scenario.EngineFailure, { site, restarted: true, reason: new Error(instruction) }); assert.equal(h.reloads, 0);
+        const h = await boot(Scenario.GameRefusal, { site, restarted: true, reason: new Error(instruction) }); assert.equal(h.reloads, 0);
         assert.equal(h.notice.value, 'The game could not start.\n' + instruction);
     });
 // Defect: minutes after a deployment an edge cache still serves one old file to the new page, and the player reads only "Failed to fetch".
@@ -179,19 +239,62 @@ test('a download that fails just after the game was published asks the player to
     const h = await boot(Scenario.EngineFailure, { mark: markOf(5), reason: lostFile }); assert.equal(h.reloads, 0);
     assert.match(h.notice.value, /^The game has just been updated.*Wait a minute[^]*\(Failed to fetch\)$/); assert.equal(h.reload.hidden, false);
 });
-for (const [name, minutesAgo, reason] of [['a download that fails hours after the game was published', 300, lostFile],
-    ['another failure just after the game was published', 5, new Error('This browser is not supported.')]] as const)
-    test(name + ' shows its own reason', async () => {
-        const h = await boot(Scenario.EngineFailure, { mark: markOf(minutesAgo), reason }); assert.equal(h.reloads, 0);
-        assert.equal(h.notice.value, 'The game could not start.\n' + reason.message);
+// Defect: the site's own cache serves a page whose build is long gone, and the player is told only to check the connection.
+const bothCauses = /new version of the game may be on its way[^]*Wait a minute, then reload the page[^]*check the connection/;
+test('a download that fails hours after the game was published shows its reason and what can help', async () => {
+    const h = await boot(Scenario.EngineFailure, { mark: markOf(300), reason: lostFile }); assert.equal(h.reloads, 0);
+    assert.ok(h.notice.value.startsWith('The game could not start.\nFailed to fetch')); assert.match(h.notice.value, bothCauses);
+});
+test('another failure just after the game was published shows its own reason', async () => {
+    const h = await boot(Scenario.GameRefusal, { mark: markOf(5), reason: new Error('This browser is not supported.') }); assert.equal(h.reloads, 0);
+    assert.equal(h.notice.value, 'The game could not start.\nThis browser is not supported.');
+});
+// Defect: the advice hangs on the words of one browser, so a missing list of files, a file that breaks off, or another browser gets none.
+const lostFiles: [string, Scenario, Error | undefined, RegExp][] = [
+    ['the list of files', Scenario.HttpFailure, undefined, /manifest is unavailable/], ['the list of files, without a connection', Scenario.NetworkFailure, undefined, /manifest is unavailable/],
+    ['godot.wasm', Scenario.EngineFailure, new Error("Failed loading file 'godot.wasm'"), /godot\.wasm/], ['godot.wasm, cut in the middle', Scenario.EngineFailure, new TypeError('network error'), /network error/],
+    ['godot.wasm, in the words of another browser', Scenario.EngineFailure, new TypeError('Die Datei kam nicht an'), /kam nicht an/],
+    ['a file of .NET, whose failure only the page hears', Scenario.UnhandledRejection, undefined, /dotnet\.native\.wasm/],
+    ['godot.pck', Scenario.PackFailure, new TypeError('Load failed'), /Load failed/], ['a file of the simulation', Scenario.SimulationFailure, undefined, /simulation could not load/]];
+for (const [file, scenario, reason, words] of lostFiles)
+    test(`an old page that cannot get ${file} shows the reason and names both causes`, async () => {
+        const h = await boot(scenario, { mark: markOf(300), reason }); assert.equal(h.reloads, 0); assert.equal(h.reload.hidden, false);
+        assert.match(h.notice.value, /^The game could not start\./); assert.match(h.notice.value, words); assert.match(h.notice.value, bothCauses);
     });
-// Defect: a connection that goes silent after the last file leaves a loaded game behind the loading screen.
-for (const silence of [Silence.Answer, Silence.Body])
-    test(`a game that has loaded starts when the site's answer about its build never arrives (${Silence[silence]})`, async () => {
-        const h = await boot(Scenario.Ready, { silence }); assert.equal(h.overlay.isConnected, false); assert.equal(h.failure, undefined); assert.equal(h.reloads, 0);
+// Defect: all files are there, the browser refuses the memory for the game, and the player is told to wait for a new version and check the connection.
+for (const [age, minutes] of [['an old page', 300], ['a page published just now', 5]] as const) {
+    test(`${age} on a device without enough memory says so and what helps`, async () => {
+        const h = await boot(Scenario.EngineFailure, { mark: markOf(minutes), reason: new RangeError('Cannot allocate Wasm memory for new instance') });
+        assert.equal(h.reloads, 0); assert.equal(h.reload.hidden, false);
+        assert.match(h.notice.value, /^The game could not start\.\n[^]*not have enough free memory[^]*Close other tabs or programs, then reload the page/);
+        assert.equal(/new version|just been updated|connection/.test(h.notice.value), false);
     });
-test('a game that has loaded starts even when the site cannot be asked for its build', async () => {
-    const h = await boot(Scenario.Ready, { site: null }); assert.equal(h.overlay.isConnected, false); assert.equal(h.failure, undefined); assert.equal(h.reloads, 0);
+    test(`${age} whose engine stops while it is prepared shows only that reason`, async () => {
+        const h = await boot(Scenario.EngineFailure, { mark: markOf(minutes), reason: wasmTrap() });
+        assert.equal(h.notice.value, 'The game could not start.\nunreachable'); assert.equal(h.reload.hidden, false);
+    });
+}
+const failedStart = 'The game could not start.\nengine initialization failed';
+test('a failed start shows its reason when the site cannot be reached', async () => {
+    const h = await boot(Scenario.EngineFailure, { site: null }); assert.equal(h.reloads, 0); assert.ok(h.notice.value.startsWith(failedStart));
+});
+// Defect: a start that fails on a slow connection hides its reason, or gives up on the site's answer after some seconds and never loads the new build.
+for (const [name, silence] of [['has not answered', Silence.Answer], ['stops in its answer', Silence.Body]] as const) {
+    test(`while the site ${name}, a failed start shows its reason, what it waits for and the button`, async () => {
+        const h = await boot(Scenario.EngineFailure, { silence, site: 'B' }); assert.equal(h.reloads, 0);
+        assert.ok(h.notice.value.startsWith(failedStart)); assert.match(h.notice.value, /Asking the site/); assert.equal(h.reload.hidden, false);
+        h.letSiteAnswer(); await settled(); assert.equal(h.reloads, 1); assert.equal(h.notice.value, newBuild);
+    });
+}
+test('a failed start whose build the site still shows, after a long silence, keeps its reason', async () => {
+    const h = await boot(Scenario.EngineFailure, { silence: Silence.Answer }); h.letSiteAnswer(); await settled();
+    assert.equal(h.reloads, 0); assert.ok(h.notice.value.startsWith(failedStart)); assert.equal(h.reload.hidden, false);
+    assert.equal(/Asking the site/.test(h.notice.value), false);
+});
+// Defect: without its storage the page cannot know that it has already started again, so it must leave the reload to the player.
+test('a failed start that may not remember its restart offers the new build and does not reload by itself', async () => {
+    const h = await boot(Scenario.EngineFailure, { site: 'B', refuseStorage: true }); assert.equal(h.reloads, 0);
+    assert.match(h.notice.value, /new version of the game has been published\. Reload the page/); assert.equal(h.reload.hidden, false);
 });
 // Defect: the loading screen stays up for ever over the reason. Correct: it stops and the player reads the reason.
 test('a game that refuses to start after the engine has started replaces the loading screen with the reason', async () => {
@@ -213,6 +316,8 @@ for (const [scenario, lost] of lostFailures)
         const h = await boot(scenario); assert.equal(h.started, 0); assert.equal(h.quitted, 1);
         assert.equal(h.notice.style.display, 'block'); assert.equal(h.splash.style.display, 'none');
         assert.match(h.notice.value, /could not start/); assert.match(h.notice.value, lost.reason);
+        // The engine's loader loads files. A program that has itself stopped, or an error that nobody caught, is no missing file.
+        assert.equal(bothCauses.test(h.notice.value), scenario === Scenario.UnhandledRejection);
     });
 for (const [name, scenario] of [['a failure in a browser extension, a stray object or a browser notice', Scenario.ForeignFailure],
     ['a rejection after the engine has loaded', Scenario.LateRejection]] as const)
@@ -227,41 +332,92 @@ test('once the game has started, an unhandled failure no longer counts as a fail
     assert.equal(h.quitted, 0); assert.equal(h.overlay.isConnected, false);
 });
 // Defect: a start script that does not download runs nothing, so nothing replaces the loading screen.
-test('a start script that cannot be loaded replaces the loading screen with the reason', () => {
-    const page = readFileSync('CuriousContraptions.web/wwwroot/index.html', 'utf8');
-    const scripts = [...page.matchAll(/<script\b([^>]*)>([^]*?)<\/script>/g)];
-    const loaded = scripts.filter(script => script[1].includes('src='));
-    assert.deepEqual(loaded.map(script => /src="([^"]*)"/.exec(script[1])?.[1]), ['godot.js', 'workshop-bootstrap.js']);
-    for (const script of loaded) {
-        const source = /src="([^"]*)"/.exec(script[1])![1], handler = /onerror="([^"]*)"/.exec(script[1]);
-        assert.ok(handler, source + ' has no failure handler');
-        const h = inlineScript(page);
-        vm.runInContext(handler[1], h.context);
+const startScripts = ['godot.js', 'workshop-bootstrap.js'];
+/** What a browser refuses the page of its storage: all of it, or only writing, when the storage is full. */
+enum Refused { Everything, Writing }
+for (const [name, site] of [['on the same build', 'A'], ['without a connection', null]] as const) for (const source of startScripts)
+    test(`a start script that cannot be loaded ${name} replaces the loading screen with the reason (${source})`, async () => {
+        const h = inlineScript({ site }); await h.miss(source);
         assert.equal(h.element('status-splash').style.display, 'none'); assert.equal(h.element('status-progress').style.display, 'none');
         assert.equal(h.element('status-text').style.display, 'none');
         assert.equal(h.element('status-notice').style.display, 'block'); assert.equal(h.element('status-reload').hidden, false);
         assert.ok(h.element('status-notice').textContent.startsWith('The game could not start.\n' + source));
-        assert.equal(h.errors.length, 1);
-    }
+        assert.equal(h.errors.length, 1); assert.equal(h.reloads, 0);
+    });
+// Defect: the browser holds the page for ten minutes, and after a deployment that page names a folder that is gone.
+test('a page of an earlier build asks for the new page once, says so and starts again', async () => {
+    const h = inlineScript({ site: 'B' }); for (const source of startScripts) await h.miss(source);
+    assert.deepEqual(h.asked, [{ address: 'https://game.test/', cache: 'reload' }], 'past the browser\'s store'); assert.equal(h.reloads, 1);
+    assert.equal(h.element('status-notice').textContent, newBuild); assert.equal(h.element('status-reload').hidden, true);
+    const next = await boot(Scenario.Ready, { mark: 'B', marker: h.storage.get('workshop-start:/') });
+    assert.equal(next.shown.includes(newBuild), true, 'the next page knows why it was loaded'); assert.equal(next.overlay.isConnected, false);
 });
+test('a page that was loaded anew and still misses its files asks the player to wait, without a loop', async () => {
+    const first = inlineScript({ site: 'B' }); await first.miss('godot.js');
+    const next = inlineScript({ site: 'C', storage: first.storage }); for (const source of startScripts) await next.miss(source);
+    assert.equal(next.reloads, 0); assert.match(next.element('status-notice').textContent, /has just been updated.*Wait a minute, then reload the page/);
+    assert.equal(next.element('status-reload').hidden, false);
+    const later = inlineScript({ site: 'C', storage: next.storage }); await later.miss('godot.js'); assert.equal(later.reloads, 1, 'a later start has its restart again');
+});
+// Defect: the browser refuses the page its storage, or the storage is full; the page fails while it reads or writes its marker, and the loading screen stays.
+for (const refused of [Refused.Everything, Refused.Writing])
+    test(`a page that may not remember its restart offers the new build and does not reload by itself (${Refused[refused]})`, async () => {
+        const h = inlineScript({ site: 'B', refused }); await h.miss('godot.js'); assert.equal(h.reloads, 0);
+        assert.match(h.element('status-notice').textContent, /new version of the game has been published\. Reload the page/); assert.equal(h.element('status-reload').hidden, false);
+    });
+// Defect: a slow site is taken for a broken connection after some seconds, and the player reads the wrong advice.
+test('a page whose start script is missing says what it waits for, and goes on when the site answers', async () => {
+    let answer!: () => void; const h = inlineScript({ site: 'B', until: new Promise(resolve => { answer = resolve; }) }); await h.miss('godot.js');
+    assert.match(h.element('status-notice').textContent, /^The game could not start\.\ngodot\.js could not be loaded[^]*Asking the site/); assert.equal(h.element('status-reload').hidden, false);
+    assert.equal(h.reloads, 0); answer(); await settled(); assert.equal(h.reloads, 1);
+});
+// Defect: just after a deployment one server lacks the new folder, and the player is told to check the connection.
+test('a new page whose folder has not arrived yet asks the player to wait a minute', async () => {
+    const h = inlineScript({ mark: markOf(5) }); await h.miss('godot.js'); assert.equal(h.reloads, 0);
+    assert.match(h.element('status-notice').textContent, /^The game has just been updated.*Wait a minute, then reload the page.*check the connection/); assert.equal(h.element('status-reload').hidden, false);
+});
+for (const refused of [undefined, Refused.Everything])
+    test(`an old page that the site still serves although its folder is gone names both causes (${refused === undefined ? 'storage allowed' : 'storage refused'})`, async () => {
+        const h = inlineScript({ mark: markOf(300), refused }); await h.miss('godot.js'); assert.equal(h.reloads, 0);
+        assert.ok(h.element('status-notice').textContent.startsWith('The game could not start.\ngodot.js')); assert.match(h.element('status-notice').textContent, bothCauses);
+        assert.equal(h.element('status-reload').hidden, false);
+    });
 // Defect: scripts of two builds do not link, so no code of the game runs and nothing replaces the loading screen.
-test('start scripts that do not fit together replace the loading screen with the reason', () => {
-    const h = inlineScript(readFileSync('CuriousContraptions.web/wwwroot/index.html', 'utf8'));
+test('start scripts that do not fit together replace the loading screen with the reason', async () => {
+    const h = inlineScript();
     const mismatch: unknown = vm.runInContext(`new SyntaxError("no export named 'x'")`, h.context);
     h.raise({ error: mismatch, message: "no export named 'x'", filename: 'chrome-extension://wallet/inject.js' });
     assert.equal(h.element('status-notice').style.display, '', 'an extension is not the game');
-    h.raise({ error: mismatch, message: "no export named 'x'", filename: 'https://game.test/workshop-bootstrap.js' });
+    h.raise({ error: mismatch, message: "no export named 'x'", filename: 'https://game.test/workshop-bootstrap.js' }); await settled();
     assert.equal(h.element('status-notice').style.display, 'block'); assert.match(h.element('status-notice').textContent, /do not fit together.*Reload the page/);
 });
-/** Runs the page's own inline script over scripted elements. */
-function inlineScript(page: string) {
-    const elements = new Map(['status-splash', 'status-progress', 'status-text', 'status-notice', 'status-reload'].map(id => [id, { style: { display: '' }, textContent: '', hidden: true }]));
+interface OldPage { mark?: string; site?: string | null; until?: Promise<void>; storage?: Map<string, string>; refused?: Refused; }
+/** Runs the page's own first script over scripted elements: a page with this mark, on a site that shows the given build (null: it cannot be asked)
+ * and answers at the given time, in a browser that refuses the page some of its storage. */
+function inlineScript({ mark = 'A', site = mark, until, storage = new Map<string, string>(), refused }: OldPage = {}) {
+    const page = readFileSync('CuriousContraptions.web/wwwroot/index.html', 'utf8');
+    const elements = new Map(['status-splash', 'status-progress', 'status-text', 'status-stage', 'status-notice', 'status-reload'].map(id => [id, { style: { display: '' }, textContent: '', hidden: true }]));
     const element = (id: string) => { const found = elements.get(id); assert.ok(found, id); return found; };
     const errors: string[] = []; let raise: (event: { error: unknown; message: string; filename: string }) => void = () => {};
-    const context = vm.createContext({ URL, document: { baseURI: 'https://game.test/', getElementById: element }, console: { error: (text: string) => errors.push(text) },
+    const asked: { address: string; cache?: RequestCache }[] = []; let reloads = 0;
+    const context = vm.createContext({ URL, document: { baseURI: 'https://game.test/build-A/', getElementById: element, querySelector: () => ({ content: mark }) },
+        console: { error: (text: string) => errors.push(text) }, location: { href: 'https://game.test/', reload: () => { reloads++; } }, performance: { timeOrigin: 1000, now: () => 1 },
+        sessionStorage: refused === Refused.Everything ? { getItem: refusal, setItem: refusal, removeItem: refusal }
+            : { getItem: (key: string) => storage.get(key) ?? null, setItem: refused === Refused.Writing ? refusal : (key: string, value: string) => storage.set(key, value), removeItem: (key: string) => storage.delete(key) },
+        fetch: async (address: string, options: RequestInit) => {
+            asked.push({ address, cache: options.cache }); await until;
+            if (site === null) throw new TypeError('Failed to fetch');
+            return { ok: true, text: async () => `<meta name="build" content="${site}">` };
+        },
         addEventListener: (_name: string, listener: typeof raise) => { raise = listener; } });
-    for (const inline of page.matchAll(/<script>([^]*?)<\/script>/g)) vm.runInContext(inline[1], context);
-    return { element, errors, context, raise: (event: Parameters<typeof raise>[0]) => raise(event) };
+    vm.runInContext(startSource, context);
+    /** The browser reports that a start script did not arrive. */
+    const miss = async (source: string) => {
+        const script = [...page.matchAll(/<script\b([^>]*)>/g)].find(tag => tag[1].includes(`src="${source}"`)), handler = /onerror="([^"]*)"/.exec(script?.[1] ?? '');
+        assert.ok(handler, source + ' has no failure handler');
+        vm.runInContext(handler[1], context); await new Promise(resolve => setImmediate(resolve));
+    };
+    return { element, errors, asked, storage, context, miss, get reloads() { return reloads; }, raise: (event: Parameters<typeof raise>[0]) => raise(event) };
 }
 
 for (const scenario of [Scenario.HttpFailure, Scenario.NetworkFailure, Scenario.InvalidJson, Scenario.InvalidManifest])

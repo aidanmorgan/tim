@@ -10,8 +10,8 @@
     <WasmMainJSPath>wwwroot/worker.js</WasmMainJSPath>
   </PropertyGroup>
   <!-- The shipped worker is the trimmed Publish bundle only: Build produces no bundle, and the publish carries
-       no symbol map, source maps, debugger metadata or ICU shards. Every method is Mono AOT-compiled (LLVM, full AOT with no
-       interpreter) to wasm-simd128 code with its IL stripped; WorkerAot.targets fails the publish unless that holds. -->
+       no symbol map, source maps, debugger metadata or ICU shards. It is Mono AOT-compiled (LLVM) to wasm-simd128 code with
+       its IL stripped; WorkerAot.targets fails the publish unless that holds, and names what the interpreter still runs. -->
   <PropertyGroup>
     <PublishTrimmed>true</PublishTrimmed>
     <TrimMode>full</TrimMode>

@@ -68,7 +68,7 @@ public static partial class PhysicsGpuAbi
             throw new ArgumentException("Target layout does not match the world's body table.");
         if (!TryDecodeTarget(rawKind, out _, out var route) || !HasTargetArgumentShape(data, (uint)layout.Bodies, route, argument))
             throw new ArgumentException("Target policy does not name admitted bodies.");
-        return ReadTargetMembership(data, layout,route, argument, body).Matches;
+        return ReadTargetMembership(data, layout, route, argument, body).Matches;
     }
 
     private static (bool SlotAdmitted, bool Matches, GpuBodyId Id) ReadTargetMembership(
@@ -161,7 +161,7 @@ public static partial class PhysicsGpuAbi
                 if(R64(data,layout.BodyOffset(i))==pair.Key.Target.Value) body=i;
             if(sensor<0 || body<0) throw new ArgumentException("Capture pair has a foreign policy or target.");
             var offset=layout.SensorOffset(sensor);
-            if(!MatchesTarget(data, layout,R32(data,offset+SensorTargetKindOffset),
+            if(!MatchesTarget(data, layout, R32(data,offset+SensorTargetKindOffset),
                 R32(data,offset+SensorTargetOffset),(uint)body))
                 throw new ArgumentException("Capture target does not belong to its policy.");
             pair.Value.Residence.Validate(R32(data,HeaderSourceOrdinalOffset));

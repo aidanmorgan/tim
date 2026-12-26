@@ -3,26 +3,33 @@
 // again; beside another game window it is refused below. A controller answering in any other shape is refused by the handshake.
 enum Phase { waiting, booting, qualified, failed }
 // What the loading screen says is happening. A start has no time limit: a slow one is explained, and only a reported failure ends it.
-export const enum LoadingStage { Preparing, PreparingWithReload, Reloaded, DownloadingGame, LoadingEngine, UnpackingParts, DownloadingSimulation, StartingWorkshop, MatchingClocks, NewBuild }
-/** What the site's build mark says about this page: the same build (or no answer), a newer one that is now loading, or a newer one
- * again straight after that restart, because the site still serves files of both. */
-export const enum NewBuild { None, Restarting, Arriving }
+export const enum LoadingStage { Preparing, PreparingWithReload, Reloaded, LoadingGame, DownloadingGame, LoadingEngine, UnpackingParts, LoadingSimulation, StartingWorkshop, NewBuild }
 export type ShowStage = (stage: LoadingStage, done?: number, total?: number) => void;
-const scope = new URL('./', document.baseURI);
+/** A file of the game did not arrive, or does not fit the others. Raised where the file is loaded: every browser words it differently, so nobody
+ * can tell it from the text later. */
+export class FileFailure extends Error {
+    constructor(message: string, cause?: unknown) { super(message, { cause }); this.name = 'FileFailure'; }
+}
+/** The browser refused the game the memory that it needs. */
+export class MemoryFailure extends Error {
+    constructor(cause?: unknown) {
+        super('This device does not have enough free memory for the game. Close other tabs or programs, then reload the page.', { cause });
+        this.name = 'MemoryFailure';
+    }
+}
+// The page and its worker lie beside the folders of the builds; document.baseURI names this build's own folder.
+const scope = new URL('./', location.href);
 const script = new URL('workshop-isolation-worker.js', scope);
 const waitingUpdateMessage = 'A waiting isolation policy requires closing all game tabs and windows, including this one, then reopening the game.';
 const oldPartsMessage = 'The site is still delivering old parts of the game. Wait a minute, then reload the page.';
 const unsupportedPolicyMessage = 'Unsupported Workshop isolation policy.';
-const markerKey = 'workshop-start:' + scope.pathname;
-// The start that this page belongs to, kept across its reloads. Each kind of reload can be spent once; a new start has them all.
-interface StartAttempt { startedAt: number; lastNavigation: number; isolationReload: boolean; workerReload: boolean; workerChange: boolean; newBuildRestart: boolean; }
-let phase = Phase.waiting, controller: ServiceWorker | undefined, startedAt = performance.timeOrigin, lastNavigation = 0, restarted = false;
+let phase = Phase.waiting, controller: ServiceWorker | undefined, lastNavigation = workshopStart.attempt.lastNavigation;
 let pendingCleanup: ((error?: unknown) => void) | undefined;
 let showStage: ShowStage | undefined;
 /** Tells the loading screen what the start is doing now. */
 export const reportStage: ShowStage = (stage, done, total) => { if (phase === Phase.waiting || phase === Phase.booting) showStage?.(stage, done, total); };
 /** The time since the player opened the page, including the part before the planned reload. */
-export function startupMilliseconds() { return navigationTime() - startedAt; }
+export function startupMilliseconds() { return navigationTime() - workshopStart.attempt.startedAt; }
 let showFailure: ((error: unknown) => void) | undefined, retire: ((error: unknown) => void) | undefined;
 let navigationToUsableMilliseconds: number | undefined;
 let resolveQualified!: () => void, rejectQualified!: (error: unknown) => void, rejectFailure!: (error: unknown) => void;
@@ -41,7 +48,7 @@ export function stopIsolation(error: unknown) {
     phase = Phase.failed;
     navigator.serviceWorker?.removeEventListener('controllerchange', changedController);
     const cleanup = pendingCleanup; pendingCleanup = undefined; cleanup?.(error);
-    try { sessionStorage.removeItem(markerKey); } catch { /* Preserve the original terminal cause. */ }
+    workshopStart.forget();
     rejectFailure(error); rejectQualified(error);
     const callback = retire; retire = undefined;
     // The player sees the reason even if the transport's own cleanup throws.
@@ -137,7 +144,8 @@ async function admitChangedWorker(attempt: StartAttempt, changed: ServiceWorker 
     return true;
 }
 function reload(attempt: StartAttempt) {
-    sessionStorage.setItem(markerKey, JSON.stringify({ ...attempt, lastNavigation: navigationTime() }));
+    if (!workshopStart.remember(attempt))
+        throw new Error('The page has to load itself again, and this browser does not let it remember that it did: its storage is refused or full. Reload the page.');
     location.reload();
 }
 /** One of the planned reloads of a start. A start that has already spent it ends with the reason. */
@@ -146,60 +154,25 @@ function reloadOnce(attempt: StartAttempt, kind: 'isolationReload' | 'workerRelo
     reload({ ...attempt, [kind]: true });
     return false;
 }
-function readAttempt(): StartAttempt {
-    const saved = sessionStorage.getItem(markerKey);
-    const fresh = { startedAt: performance.timeOrigin, lastNavigation: performance.timeOrigin, isolationReload: false, workerReload: false, workerChange: false, newBuildRestart: false };
-    if (saved === null) return fresh;
-    const attempt = JSON.parse(saved) as Partial<StartAttempt> | null;
-    if (typeof attempt?.startedAt !== 'number' || typeof attempt.lastNavigation !== 'number' || attempt.startedAt <= 0 || attempt.lastNavigation < attempt.startedAt ||
-        typeof attempt.isolationReload !== 'boolean' || typeof attempt.workerReload !== 'boolean' || typeof attempt.workerChange !== 'boolean' || typeof attempt.newBuildRestart !== 'boolean')
-        throw new Error('Invalid isolation startup attempt.');
-    // A planned reload opens the next page at once. An older marker is of a start that has ended: after a hard reload Chrome can still
-    // give the page one that the isolated page, in another process, has removed.
-    if (performance.timeOrigin - attempt.lastNavigation > 3000) return fresh;
-    return attempt as StartAttempt;
-}
-const pageMark = () => document.querySelector<HTMLMetaElement>('meta[name="build"]')?.content;
-/** Whether this start is the one that a new build restarted. */
-export function restartedForNewBuild() { return restarted; }
-/** Whether this page was published so recently that the site may still serve some files of the build before it. */
-export function publishedRecently() {
-    // The mark is the time of publishing, in 0.1 microseconds since the year 1.
-    const published = Number(pageMark()) / 10000 - 62135596800000;
-    return Math.abs(Date.now() - published) < 30 * 60 * 1000;
-}
-/** Starts again, once, with the site's build if it is no longer this page's. Without an answer nothing is claimed, and a game that has
- * loaded does not wait for one longer than five seconds. */
-export async function restartForNewBuild(): Promise<NewBuild> {
-    let published: string | undefined;
-    try {
-        const response = await fetch(scope.href, { cache: 'no-cache', signal: AbortSignal.timeout(5000) });
-        if (response.ok) published = /<meta name="build" content="([^"]*)">/.exec(await response.text())?.[1];
-    } catch { return NewBuild.None; } // No connection: a failed start shows its own reason, and a loaded game can be played.
-    if (published === undefined || published === pageMark()) return NewBuild.None;
-    if (restarted) return NewBuild.Arriving;
-    reload({ startedAt, lastNavigation, isolationReload: false, workerReload: false, workerChange: false, newBuildRestart: true });
-    return NewBuild.Restarting;
+/** The browser refuses a worker whose script did not arrive with a TypeError, and one that it does not allow with another error. */
+function scriptFailure(error: unknown): never {
+    throw error instanceof TypeError ? new FileFailure(error.message, error) : error;
 }
 export async function prepareIsolation(displayFailure: (error: unknown) => void, displayStage: ShowStage) {
     showFailure = displayFailure; showStage = displayStage;
     try {
-        const attempt = readAttempt();
-        lastNavigation = attempt.lastNavigation;
-        startedAt = attempt.startedAt;
-        restarted = attempt.newBuildRestart;
+        const attempt = workshopStart.attempt;
         if (!globalThis.isSecureContext || !navigator.serviceWorker)
             throw new Error('Unsupported: secure service-worker isolation is required.');
-        sessionStorage.setItem(markerKey, JSON.stringify({ ...attempt, lastNavigation: navigationTime() }));
-        reportStage(restarted || attempt.workerChange ? LoadingStage.NewBuild : attempt.isolationReload || attempt.workerReload ? LoadingStage.Reloaded
+        reportStage(attempt.newBuildRestart || attempt.workerChange ? LoadingStage.NewBuild : attempt.isolationReload || attempt.workerReload ? LoadingStage.Reloaded
             : globalThis.crossOriginIsolated ? LoadingStage.Preparing : LoadingStage.PreparingWithReload);
         navigator.serviceWorker.addEventListener('controllerchange', changedController);
         const registration = await bounded(navigator.serviceWorker.register(script.href,
-            { scope: scope.href, updateViaCache: 'none' }));
+            { scope: scope.href, updateViaCache: 'none' }).catch(scriptFailure));
         if (registration.scope !== scope.href) throw new Error('Unsupported isolation registration scope.');
         // First the site's present worker, so that one which has waited since an earlier visit is asked only if it is still that one.
         const returning = !!registration.active;
-        if (returning) await bounded(registration.update());
+        if (returning) await bounded(registration.update().catch(scriptFailure));
         const installing = registration.installing;
         await bounded(waitForInstall(installing));
         if (returning && await bounded(admitChangedWorker(attempt, installing ?? registration.waiting))) return false;
@@ -214,7 +187,7 @@ export async function prepareIsolation(displayFailure: (error: unknown) => void,
         requireStarting();
         if (await bounded(admitChangedWorker(attempt, registration.waiting))) return false;
         if (!globalThis.crossOriginIsolated) return reloadOnce(attempt, 'isolationReload', 'Unsupported: the isolated reload did not establish isolation.');
-        sessionStorage.removeItem(markerKey);
+        workshopStart.forget();
         phase = Phase.booting;
         return true;
     } catch (error) { stopIsolation(error); return false; }

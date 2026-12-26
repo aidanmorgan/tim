@@ -196,14 +196,14 @@ public sealed class BasketballResourceTests(NativeSceneFixture godot)
         try
         {
             godot.Tree.Root.AddChild(bumper); godot.Tree.Root.AddChild(toggle);
-            var head=bumper.Visual.GetNode<MeshInstance3D>("BumperHead");
+            var head=bumper.Visual.GetNode<Node3D>("BumperHead");
             var ring=bumper.Visual.GetNode<MeshInstance3D>("ImpactRing");
             var button=toggle.Visual.GetChildren().OfType<MeshInstance3D>().Single(mesh=>mesh.Mesh is CylinderMesh);
             Assert.All(bumper.Definition.Presentation.Bindings, binding => Assert.Equal(CuriousContraptions.Abstractions.SimulationEventKind.Impact, binding.Event));
             Assert.All(toggle.Definition.Presentation.Bindings, binding => Assert.Equal(CuriousContraptions.Abstractions.SimulationEventKind.TriggerActivated, binding.Event));
             ApplyCue(bumper, 1); ApplyCue(toggle, 1);
             Assert.Equal(Vector3.One*.88f,head.Scale); Assert.Equal(Vector3.One*1.24f,ring.Scale);
-            Assert.Equal((float)(82d/255),((StandardMaterial3D)ring.MaterialOverride).AlbedoColor.B);
+            Assert.Equal((float)(203d/255),((StandardMaterial3D)ring.MaterialOverride).AlbedoColor.G);
             var pressed=new Color("#bff5b0");
             Assert.Equal(-.02f,button.Position.Y);
             Assert.Equal((float)pressed.G,((StandardMaterial3D)button.MaterialOverride).AlbedoColor.G);
@@ -213,7 +213,7 @@ public sealed class BasketballResourceTests(NativeSceneFixture godot)
             Assert.Equal(Vector3.One*.88f,head.Scale);
             bumper.ResetPhysicalVisuals(); toggle.ResetPhysicalVisuals();
             Assert.Equal(Vector3.One,head.Scale); Assert.Equal(Vector3.One,ring.Scale);
-            Assert.Equal((float)(194d/255),((StandardMaterial3D)ring.MaterialOverride).AlbedoColor.B);
+            Assert.Equal((float)(55d/255),((StandardMaterial3D)ring.MaterialOverride).AlbedoColor.G);
             Assert.Equal(.06f,button.Position.Y);
             Assert.Equal((float)toggle.Definition.Color.R,((StandardMaterial3D)button.MaterialOverride).AlbedoColor.R);
         }
@@ -287,16 +287,17 @@ public sealed class BasketballResourceTests(NativeSceneFixture godot)
             Assert.Equal(WorkshopSimulationPhase.Starting, world.WorkshopPhase);
             var tick = phase == WorkshopSimulationPhase.Completed ? 3600UL :
                 phase == WorkshopSimulationPhase.Faulted ? 0UL : 1UL;
-            client.NextRead = new(default, WorkshopResponseKind.Read,
+            // The worker tells of a Run's end in a message of its own, not in a tick.
+            client.NextRead = new(default, phase == WorkshopSimulationPhase.Completed ? WorkshopResponseKind.AutonomousEndpoint : WorkshopResponseKind.Read,
                 new(phase == WorkshopSimulationPhase.Faulted ? WorkshopCommandOutcome.Faulted : WorkshopCommandOutcome.Applied,
                     phase == WorkshopSimulationPhase.Faulted ? WorkshopRejection.Capacity : WorkshopRejection.None),
-                phase, new(new(1), new(tick), new(tick), default, new(tick + 1), new(WorkshopClockDomain.SimulationMonotonic, new(1), new(110_000_000), new(100_000))));
+                phase, new(new(1), new(tick), new(tick), default, new(tick + 1)));
             client.AdmitPendingRead(); // Actual callback admission may precede the next scene frame.
             if (sceneBeforeAck) world._Process(0);
             Assert.Equal(sceneBeforeAck ? phase : WorkshopSimulationPhase.Starting, world.WorkshopPhase);
             var original = new WorkshopResponse(new(1), WorkshopResponseKind.Acknowledgement,
                 new(WorkshopCommandOutcome.Applied, WorkshopRejection.None), WorkshopSimulationPhase.Running,
-                new(new(1), default, new(0), default, new(1), new(WorkshopClockDomain.SimulationMonotonic, new(1), new(100_000_000), new(100_000))), new(11, 23), Cadence: new(1), MasterGeneration: new(1), Projection: new(1));
+                new(new(1), default, new(0), default, new(1)), new(11, 23), Cadence: new(1), Projection: new(1));
             client.RunAck.SetResult(original);
             var completion = await run;
             Assert.Equal(original, client.LastDelivery.Response);
@@ -406,7 +407,7 @@ public sealed class BasketballResourceTests(NativeSceneFixture godot)
             world._ExitTree();
             var original = new WorkshopResponse(new(1), WorkshopResponseKind.Acknowledgement,
                 new(WorkshopCommandOutcome.Applied, WorkshopRejection.None), WorkshopSimulationPhase.Running,
-                new(new(1), default, new(0), default, new(1), new(WorkshopClockDomain.SimulationMonotonic, new(1), new(100_000_000), new(100_000))), new(11, 23), Cadence: new(1), MasterGeneration: new(1), Projection: new(1));
+                new(new(1), default, new(0), default, new(1)), new(11, 23), Cadence: new(1), Projection: new(1));
             client.RunAck.SetResult(original);
             var completion = await run;
             Assert.False(completion.Applicable);
@@ -564,8 +565,7 @@ public sealed class BasketballResourceTests(NativeSceneFixture godot)
             if (kind is WorkshopCommandKind.Run or WorkshopCommandKind.Pause)
             {
                 response = await (kind == WorkshopCommandKind.Run ? RunAck.Task : PauseAck.Task);
-                response = response with { Session = Session, Cadence = new(1), MasterGeneration = new(1),
-                    Projection = new(response.Read.Epoch.Value), SourcePulse = new(response.Read.Tick.Value) };
+                response = response with { Session = Session, Cadence = new(1),                    Projection = new(response.Read.Epoch.Value), SourcePulse = new(response.Read.Tick.Value) };
             }
             else if (kind == WorkshopCommandKind.Reset) response = CommitReset(command.Sequence);
             else throw new ArgumentException("Unexpected test transport command.");
@@ -579,8 +579,8 @@ public sealed class BasketballResourceTests(NativeSceneFixture godot)
             var epoch = new SimulationEpoch(Epoch.Value + 1);
             var endpoint = new WorkshopResponse(sequence, WorkshopResponseKind.Acknowledgement,
                 new(WorkshopCommandOutcome.Applied, WorkshopRejection.None), WorkshopSimulationPhase.Building,
-                new(epoch, default, new(0), default, new(Revision.Value + 1), new(WorkshopClockDomain.SimulationMonotonic, new(1), new(120_000_000), new(100_000))),
-                Session, Cadence: new(1), MasterGeneration: new(1), Projection: new(epoch.Value));
+                new(epoch, default, new(0), default, new(Revision.Value + 1)),
+                Session, Cadence: new(1), Projection: new(epoch.Value));
             _cursor.Commit(_cursor.PrepareInstallation(endpoint));
             return endpoint;
         }
@@ -594,9 +594,12 @@ public sealed class BasketballResourceTests(NativeSceneFixture godot)
 
         public void AdmitPendingRead()
         {
-            var response = (NextRead ?? throw new InvalidOperationException("No pending read.")) with
-                { Session = Session, Publication = new(_cursor.ReadOrder + 1), Cadence = new(1), MasterGeneration = new(1), Projection = new(1), SourcePulse = new(NextRead.Value.Read.Tick.Value) };
-            var prepared = _cursor.PrepareRead(response);
+            var next = NextRead ?? throw new InvalidOperationException("No pending read.");
+            // The real client installs the message of a Run's end; it admits a tick as the next read.
+            var tick = next.Kind == WorkshopResponseKind.Read;
+            var response = next with
+                { Session = Session, Publication = tick ? new(_cursor.ReadOrder + 1) : default, Cadence = new(1), Projection = new(1), SourcePulse = new(next.Read.Tick.Value) };
+            var prepared = tick ? _cursor.PrepareRead(response) : _cursor.PrepareInstallation(response);
             Assert.True(prepared.Applicable);
             _cursor.Commit(prepared); NextRead = response; _readAdmitted = true;
         }

@@ -101,8 +101,7 @@ internal static class RunEngine
 
             async Task<FileResult> RunOnce(ScheduledFile file, RunPhase phase, int? slot, CancellationToken token, double? loadBefore)
             {
-                var environment = SuiteProcess.Environment(dependencies.ParentEnvironment, preview.BaseUri.ToString(), options.OutputDirectory,
-                    file.Label, evidenceRoot);
+                var environment = SuiteProcess.Environment(dependencies.ParentEnvironment, preview.BaseUri.ToString(), file.Label, evidenceRoot);
                 var launch = new SuiteLaunch(file.Label, dependencies.SuitePath(file.Label), options.Root, options.OutputDirectory, environment,
                     dependencies.WallLimit, dependencies.TsxLoader);
                 var run = await SuiteProcess.RunAsync(launch, sampler, launcher, ProcessLifecycle.Grace, token).ConfigureAwait(false);

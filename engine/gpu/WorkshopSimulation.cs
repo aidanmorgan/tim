@@ -39,7 +39,6 @@ public sealed class WorkshopSimulation : IWorkshopSimulation
         return Applied();
     }
     private readonly IWorkshopGpuDevice _device;
-    private readonly IWorkshopCaptureClock _clock;
     private readonly IWorkshopInstallation _installation;
     public WorkshopGpuProfile Profile { get; private set; }
     private ulong _operation, _activeOperation;
@@ -74,7 +73,7 @@ public sealed class WorkshopSimulation : IWorkshopSimulation
     public WorkshopSimulationPhase Phase { get; private set; } = WorkshopSimulationPhase.Uninitialized;
     public WorkshopRejection Fault { get; private set; }
     public IWorkshopDiagnostics Diagnostics { get; }
-    public WorkshopSimulation(IWorkshopGpuDevice device, IWorkshopCaptureClock clock, ICompiledScene scene, CadenceRevision revision,
+    public WorkshopSimulation(IWorkshopGpuDevice device, ICompiledScene scene, CadenceRevision revision,
         IWorkshopInstallation installation, GpuDeviceOwnership deviceOwnership, IWorkshopDiagnostics? diagnostics = null,
         CommandSequence initialOperation = default)
     {
@@ -88,19 +87,6 @@ public sealed class WorkshopSimulation : IWorkshopSimulation
         Scene = scene;
         _installation = installation ?? throw new ArgumentNullException(nameof(installation));
         _device = device ?? throw new ArgumentNullException(nameof(device));
-        _clock = clock ?? throw new ArgumentNullException(nameof(clock));
-        if (clock.Generation.Value == 0) throw new ArgumentException("A qualified native clock generation is required.");
-    }
-
-    private WorkshopRead CaptureForCommit(WorkshopRead candidate)
-    {
-        // Every fallible clock operation occurs before the physical buffer swap.
-        var capture = _clock.Capture();
-        capture.Validate();
-        if (capture.Domain != WorkshopClockDomain.SimulationMonotonic || capture.Generation != _clock.Generation ||
-            (Committed.Capture is { } prior && (prior.Generation != capture.Generation || capture.Time.Value < prior.Time.Value)))
-            throw new ArgumentException("Physical capture clock reversed or changed origin.");
-        return candidate with { Capture = capture };
     }
 
     public async ValueTask<WorkshopCommandResult> Initialize()
@@ -115,7 +101,6 @@ public sealed class WorkshopSimulation : IWorkshopSimulation
             var read = CandidateRead(candidate, owner);
             if (!Owns(owner)) return Superseded(owner);
             ValidateInitialRead(read, Scene, epoch);
-            read = CaptureForCommit(read);
             await _installation.Prepare(new(owner), read, Scene, Profile, WorkshopSimulationPhase.Building);
             if (!Owns(owner)) return Superseded(owner);
             _device.Commit(new(owner));
@@ -143,6 +128,8 @@ public sealed class WorkshopSimulation : IWorkshopSimulation
         try { candidate.Validate(); }
         catch (ArgumentException) { return Reject(WorkshopRejection.InvalidConstruction); }
         catch (Exception error) when (error is WorkshopStorageException or OutOfMemoryException) { return Reject(WorkshopRejection.Capacity); }
+        // The cadence belongs to the session, and only ConfigureCadence changes it.
+        if (!candidate.Settings.SameCadence(Scene.Settings)) return Reject(WorkshopRejection.InvalidConstruction);
         if (Scene.Revision.Value == ulong.MaxValue ||
             candidate.Revision.Value != Scene.Revision.Value + 1)
             return Reject(WorkshopRejection.WrongRevision);
@@ -154,7 +141,7 @@ public sealed class WorkshopSimulation : IWorkshopSimulation
             var read = CandidateRead(gpuCandidate, owner);
             if (!Owns(owner)) return Superseded(owner);
             ValidateInitialRead(read, candidate, epoch);
-            read = CaptureForCommit(read with { Revision = nextRevision });
+            read = read with { Revision = nextRevision };
             await _installation.Prepare(new(owner), read, candidate, Profile, WorkshopSimulationPhase.Building);
             if (!Owns(owner)) return Superseded(owner);
             _device.Commit(new(owner));
@@ -255,7 +242,7 @@ public sealed class WorkshopSimulation : IWorkshopSimulation
             if (!Owns(owner)) return Superseded(owner);
             var read = CandidateRead(candidate, owner);
             ValidateInitialRead(read, construction, epoch);
-            read = CaptureForCommit(read with { Revision = nextRevision });
+            read = read with { Revision = nextRevision };
             await _installation.Prepare(new(owner), read, construction, profile, WorkshopSimulationPhase.Building);
             if (!Owns(owner)) return Superseded(owner);
             _device.Commit(new(owner));
@@ -293,7 +280,7 @@ public sealed class WorkshopSimulation : IWorkshopSimulation
             var read = CandidateRead(candidate, owner);
             if (!Owns(owner)) return Superseded(owner);
             ValidateAdvancedRead(source, read);
-            read = CaptureForCommit(read with { Revision = nextRevision });
+            read = read with { Revision = nextRevision };
             var phase = step ? WorkshopSchedule.StepEndpointPhase(read.Tick, Scene.Settings.RunTickLimit) : WorkshopSimulationPhase.Running;
             if (step) await _installation.Prepare(new(owner), read, Scene, Profile, phase);
             if (!Owns(owner)) return Superseded(owner);
@@ -331,7 +318,7 @@ public sealed class WorkshopSimulation : IWorkshopSimulation
             var read = CandidateRead(candidate, owner);
             if (!Owns(owner)) return Superseded(owner);
             ValidateInitialRead(read, Scene, epoch);
-            read = CaptureForCommit(read with { Revision = nextRevision });
+            read = read with { Revision = nextRevision };
             await _installation.Prepare(new(owner), read, Scene, Profile, WorkshopSimulationPhase.Building);
             if (!Owns(owner)) return Superseded(owner);
             _device.Commit(new(owner));

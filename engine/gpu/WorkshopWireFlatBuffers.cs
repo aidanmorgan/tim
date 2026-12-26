@@ -159,13 +159,6 @@ public static partial class WorkshopWireFlatBuffers
             target, revisionKind, session, cadence, projection, runControl, fb.CutSpan is { } cut ? new RopeSpanId(cut) : null);
     }
 
-    public static byte[] ReadIdentity(WorkshopResponse response)
-    {
-        var identity = new byte[WorkshopClockWire.ReceiptBytes];
-        WorkshopClockWire.WriteReceipt(response, identity);
-        return identity;
-    }
-
     public static byte[] EncodeResponse(WorkshopResponse response) => EncodeResponse(response, new FlatBufferBuilder(4096));
 
     private delegate VectorOffset EncodeResponseFamily(FlatBufferBuilder builder, in WorkshopRead read);
@@ -214,7 +207,7 @@ public static partial class WorkshopWireFlatBuffers
         new(EncodeMemoryOffset,
             Wire.WorkshopResponse.AddActivationMemory, static (Wire.WorkshopResponse fb, ref ResponseReadState state) => state.Memory = DecodeMemoryRead(fb)),
         new(EncodeMotionOffset,
-            Wire.WorkshopResponse.AddMotion, static (Wire.WorkshopResponse fb, ref ResponseReadState state) => state.Motion = DecodeMotionRead(fb, state.Bodies, state.Tick)),
+            Wire.WorkshopResponse.AddMotion, static (Wire.WorkshopResponse fb, ref ResponseReadState state) => state.Motion = DecodeMotionRead(fb, state.Bodies, state.Tick, state.Content)),
         new(static (FlatBufferBuilder builder, in WorkshopRead read) => EncodeRetentions(builder, read.Presentation.Retentions),
             Wire.WorkshopResponse.AddRetentions, static (Wire.WorkshopResponse fb, ref ResponseReadState state) => state.Retentions = DecodeRetentions(fb), ResponseReadPhase.Retention),
         new(static (FlatBufferBuilder builder, in WorkshopRead read) => EncodeChamberRead(builder, read.ChamberRegions),
@@ -233,10 +226,11 @@ public static partial class WorkshopWireFlatBuffers
             Wire.WorkshopResponse.AddResidences, static (Wire.WorkshopResponse fb, ref ResponseReadState state) => state.Residences = DecodeResidenceRead(fb), ResponseReadPhase.Late),
     ];
 
-    private ref struct ResponseReadState(SimulationEpoch epoch, SimulationTick tick)
+    private ref struct ResponseReadState(SimulationEpoch epoch, SimulationTick tick, TickContent content)
     {
         public readonly SimulationEpoch Epoch = epoch;
         public readonly SimulationTick Tick = tick;
+        public readonly TickContent Content = content;
         public PhysicsBodyReadSet Bodies;
         public ReadOnlySpan<CaptureLatch> Captures;
         public ReadOnlySpan<ActivationLatch> Activations;
@@ -578,6 +572,8 @@ public static partial class WorkshopWireFlatBuffers
         ValidateResponseEncoding(response);
 
         builder.Clear();
+        // Every state field is written, a zero one too: the ring's room is measured from an installation, whose states are mostly zero.
+        builder.ForceDefaults = true;
         var read = response.Read;
         Offset<CompiledSceneRecord>? constructionOffset = response.Scene is { } construction
             ? EncodeCompiledScene(builder, construction) : null;
@@ -599,13 +595,9 @@ public static partial class WorkshopWireFlatBuffers
         Wire.WorkshopResponse.AddRevision(builder, read.Revision.Value);
         Wire.WorkshopResponse.AddPhysicalCommit(builder, Wire.PhysicalCommitRevisionRecord.CreatePhysicalCommitRevisionRecord(builder, read.PhysicalRevision.Value));
         Wire.WorkshopResponse.AddPublication(builder, response.Publication.Value);
-        Wire.WorkshopResponse.AddMasterGeneration(builder, response.MasterGeneration.Value);
         Wire.WorkshopResponse.AddCadence(builder, response.Cadence.Value);
         Wire.WorkshopResponse.AddProjection(builder, response.Projection.Value);
-        Wire.WorkshopResponse.AddLostTime(builder, response.Lost.Nanoseconds);
         Wire.WorkshopResponse.AddSession(builder, session);
-        if (read.Capture is { } capture)
-            Wire.WorkshopResponse.AddCapture(builder, ClockStamp.CreateClockStamp(builder, capture.Time.Value, capture.Uncertainty.Value, (byte)capture.Domain));
         for (var i = 0; i < families.Length; i++)
             if (offsets[i].Value != 0)
                 families[i].Add(builder, offsets[i]);
@@ -617,16 +609,16 @@ public static partial class WorkshopWireFlatBuffers
         return builder.SizedByteArray();
     }
 
-    public static WorkshopResponse DecodeResponse(ReadOnlySpan<byte> bytes)
+    public static WorkshopResponse DecodeResponse(ReadOnlySpan<byte> bytes, TickContent content = TickContent.Whole)
     {
-        try { return DecodeResponseRecord(bytes); }
+        try { return DecodeResponseRecord(bytes, content); }
         catch (Exception error) when (error is ArgumentException or OverflowException)
         {
             throw new WireFaultException(WireFaultReason.OutOfRange, "Invalid committed response fields.", error);
         }
     }
 
-    private static WorkshopResponse DecodeResponseRecord(ReadOnlySpan<byte> bytes)
+    private static WorkshopResponse DecodeResponseRecord(ReadOnlySpan<byte> bytes, TickContent content)
     {
         var fb = Wire.WorkshopResponse.GetRootAsWorkshopResponse(OpenFrame(bytes, WireRootIdentifier.WorkshopResponse, WorkshopResponseVerify.Verify));
         var sequence = new CommandSequence(fb.Sequence);
@@ -640,32 +632,24 @@ public static partial class WorkshopWireFlatBuffers
 
         var session = RequiredSession(fb.GetSessionArray());
         var tick = new SimulationTick(fb.Tick);
-        var master = new ClockGeneration(fb.MasterGeneration);
-
-        WorkshopClockStamp? capture = null;
-        if (fb.Capture is { } c)
-            capture = new WorkshopClockStamp((WorkshopClockDomain)c.Domain, master, new MonotonicNanoseconds(c.Time), new TimestampUncertainty(c.Uncertainty));
-
-        var read = DecodeResponseRead(fb, epoch, tick, capture);
+        var read = DecodeResponseRead(fb, epoch, tick, content);
         WorkshopMessages.ValidatePhysicalRead(read);
-        WorkshopMessages.ValidateCapture(read);
 
         WorkshopMemoryMeasurement? memory = fb.Memory is { } r
             ? new(r.UsedBefore, r.UsedAfter, r.DurationTicks, r.Frequency, r.AllocatedBefore, r.AllocatedAfter, r.CollectionsBefore, r.CollectionsAfter)
             : null;
         var response = new WorkshopResponse(sequence, kind, result, phase, read, session,
-            publication, new CadenceRevision(fb.Cadence), master, new ProjectionEpoch(fb.Projection),
-            new PulseOrdinal(tick.Value), memory, scene is { } construction ? DecodeCompiledScene(construction) : null,
-            new LostTime(fb.LostTime));
+            publication, new CadenceRevision(fb.Cadence), new ProjectionEpoch(fb.Projection),
+            new PulseOrdinal(tick.Value), memory, scene is { } construction ? DecodeCompiledScene(construction) : null);
         WorkshopMessages.ValidateScheduleIdentity(response);
         if (response.Scene is { } ownerConstruction) WorkshopMessages.ValidatePresentationOwners(read, ownerConstruction);
         ValidateMemory(response);
         return response;
     }
 
-    private static WorkshopRead DecodeResponseRead(Wire.WorkshopResponse fb, SimulationEpoch epoch, SimulationTick tick, WorkshopClockStamp? capture)
+    private static WorkshopRead DecodeResponseRead(Wire.WorkshopResponse fb, SimulationEpoch epoch, SimulationTick tick, TickContent content)
     {
-        var state = new ResponseReadState(epoch, tick);
+        var state = new ResponseReadState(epoch, tick, content);
         var remaining = ResponseFamilies.AsSpan();
         DecodeFamilies(fb, ref state, ref remaining, ResponseReadPhase.Raw);
 
@@ -685,7 +669,7 @@ public static partial class WorkshopWireFlatBuffers
         var energyStores = new PhysicsEnergyStoreRead(state.EnergyStores);
 
         DecodeFamilies(fb, ref state, ref remaining, ResponseReadPhase.Late);
-        return new WorkshopRead(epoch, tick, physicalRevision, state.Bodies, revision, capture, captures, state.Motion,
+        return new WorkshopRead(epoch, tick, physicalRevision, state.Bodies, revision, captures, state.Motion,
             activations, timers, contactWorks, electrical, memory, presentation, driveTargets, energyStores,
             state.Chambers, state.FiniteWork, state.Gas, state.Integrity, state.Airflow, state.Travel, state.Residences);
     }
@@ -837,13 +821,13 @@ public static partial class WorkshopWireFlatBuffers
         return loadValues;
     }
 
-    private static PhysicsMotionRead? DecodeMotionRead(Wire.WorkshopResponse fb, PhysicsBodyReadSet bodies, SimulationTick tick)
+    private static PhysicsMotionRead? DecodeMotionRead(Wire.WorkshopResponse fb, PhysicsBodyReadSet bodies, SimulationTick tick, TickContent content)
     {
         // Admission has no preceding motion interval. Committed motion binds to the decoded bodies and tick.
-        var bytes = fb.GetMotionArray();
-        if (bytes is null && tick.Value != 0)
-            throw new WireFaultException(WireFaultReason.MissingField, $"The committed read at tick {tick.Value} has no motion.");
-        return bytes is null ? null : PhysicsMotionRead.Decode(bytes, bodies, tick);
+        if (fb.GetMotionBytes() is not { } bytes)
+            return tick.Value == 0 ? null
+                : throw new WireFaultException(WireFaultReason.MissingField, $"The committed read at tick {tick.Value} has no motion.");
+        return PhysicsMotionRead.DecodeRecord(bytes, bodies, tick, content);
     }
 
     /// <summary>A memory measurement rides only on an applied acknowledgement (the memory query's), and is a valid measurement.</summary>
@@ -902,8 +886,8 @@ public static partial class WorkshopWireFlatBuffers
         WorkshopMessages.ValidateResponseHeader(response.Kind, response.Phase, response.Result, response.Sequence,
             response.Publication, response.Read.Epoch, response.Scene is not null);
         response.Session.Validate();
+        if (response.Read.Motion is { HasPaths: false }) throw new ArgumentException("A tick that was read without its paths is not sent on.");
         ValidateMemory(response);
-        WorkshopMessages.ValidateCapture(response.Read);
         WorkshopMessages.ValidateScheduleIdentity(response);
         if (response.Scene is { } ownerConstruction) WorkshopMessages.ValidatePresentationOwners(response.Read, ownerConstruction);
         WorkshopMessages.ValidatePhysicalRead(response.Read);

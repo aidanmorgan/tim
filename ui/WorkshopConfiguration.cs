@@ -20,27 +20,28 @@ public partial class Workshop
     {
         if (part.Definition.Parameters.Count == 0) return;
         // While the machine runs, a part offers only what its package declares run-editable.
-        if (World.WorkshopPhase is WorkshopSimulationPhase.Running or WorkshopSimulationPhase.Paused &&
+        if (MachineTakesCommands &&
             DeclaredPhysics.RunControls(_bundle, instance.PartId) is { Count: > 0 } runControls)
         { AddRunControls(part, instance, runControls); return; }
         var configure = SignalButton("Configure", () =>
         {
-            if (!CanEdit || instance.Locked) return;
+            if (instance.Locked || !TakesEdit()) return;
             ClearConnectionChoices();
             var fields = new System.Collections.Generic.Dictionary<ParameterId, LineEdit>();
             var choices = new System.Collections.Generic.Dictionary<ParameterId, OptionButton>();
             foreach (var descriptor in part.Definition.Parameters)
             {
                 var key = new ParameterId(descriptor.Key);
-                var row = new HBoxContainer();
+                var row = new VBoxContainer();
+                row.AddThemeConstantOverride("separation", 2);
                 if (descriptor.Kind == CuriousContraptions.Abstractions.ParameterKind.Choice)
                 {
                     // A Choice is picked from its declared options, by index.
-                    var options = new OptionButton { Name = descriptor.Key, CustomMinimumSize = new(140, 36) };
+                    var options = new OptionButton { Name = descriptor.Key, CustomMinimumSize = new(140, 36), FitToLongestItem = false, ClipText = true };
                     for (var i = 0; i < descriptor.Options.Count; i++) options.AddItem(descriptor.Options[i], i);
                     options.Select((int)instance.Parameters[key]);
                     choices.Add(key, options);
-                    row.AddChild(Text(descriptor.Key, 14));
+                    row.AddChild(Paragraph(descriptor.Key, 12, Cream, Vector2.Zero));
                     row.AddChild(options);
                 }
                 else
@@ -49,8 +50,8 @@ public partial class Workshop
                         Name = descriptor.Key, CustomMinimumSize = new(140, 36) };
                     fields.Add(key, field);
                     var units = ParameterUnits(descriptor.Unit);
-                    row.AddChild(Text(descriptor.Key + " (" + descriptor.Minimum.ToString("R", CultureInfo.InvariantCulture) +
-                        "–" + descriptor.Maximum.ToString("R", CultureInfo.InvariantCulture) + " " + units + ")", 14));
+                    row.AddChild(Paragraph(descriptor.Key + " (" + descriptor.Minimum.ToString("R", CultureInfo.InvariantCulture) +
+                        "–" + descriptor.Maximum.ToString("R", CultureInfo.InvariantCulture) + " " + units + ")", 12, Cream, Vector2.Zero));
                     row.AddChild(field);
                 }
                 _connectionChoices.AddChild(row);
@@ -61,7 +62,7 @@ public partial class Workshop
                 foreach (var (key, field) in fields)
                 {
                     if (!float.TryParse(field.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out var value))
-                    { _status.Text = "Enter valid parameter values."; return; }
+                    { Refuse("Enter valid parameter values."); return; }
                     values.Add(new(key, value));
                 }
                 foreach (var (key, options) in choices) values.Add(new(key, options.GetSelectedId()));
@@ -69,7 +70,7 @@ public partial class Workshop
             }));
             _connectionChoices.AddChild(SignalButton("Cancel", RefreshConnectionChoices));
         });
-        configure.Disabled = !CanEdit || instance.Locked;
+        configure.Disabled = !Builds || instance.Locked;
         _connectionChoices.AddChild(configure);
     }
 
@@ -82,12 +83,12 @@ public partial class Workshop
     // field and no action. The per-frame refresh updates the shown text only, never a field the player is typing in.
     private readonly System.Collections.Generic.List<(RunControlRow? Row, GpuBodyId Owner, RunControlLane Lane, ElectricalSourceId Source, RevoluteConstraintId Joint, ParameterDescriptor Parameter, Action<string> Show)> _runControlViews = new(4);
     private readonly System.Collections.Generic.Dictionary<RunControlId, (ulong Epoch, ulong Tick, RunControlValue Value)> _runControlQueued = new(16);
-    private bool _runControlSending;
 
-    /// <summary>What a control shows: the owner's committed lane value, unless an accepted change to its row is still queued (until a
-    /// later committed tick of the same epoch reports it).</summary>
+    /// <summary>What a control shows: the owner's committed lane value, unless a change to its row has no answer yet or is accepted and
+    /// still queued (until a later committed tick of the same epoch reports it).</summary>
     private RunControlValue RunControlIntent(RunControlRow? row, GpuBodyId owner, RunControlLane lane, ElectricalSourceId source, RevoluteConstraintId joint)
     {
+        if (row is { } asked && _runWishes.ValueOf(asked.Id) is { } wanted) return wanted;
         var read = World.WorkshopRead;
         var committed = row is not null ? _core.RunControls.Read(read, _runControlPhysics!, row.Value) : _core.RunControls.Read(read, _runControlPhysics!, owner, lane, source, joint);
         if (row is { } r && _runControlQueued.TryGetValue(r.Id, out var pending))
@@ -105,7 +106,7 @@ public partial class Workshop
     private string RunControlText(RunControlRow? row, GpuBodyId owner, RunControlLane lane, ElectricalSourceId source, RevoluteConstraintId joint, ParameterDescriptor parameter)
     {
         var intent = RunControlIntent(row, owner, lane, source, joint);
-        var queued = row is { } r && _runControlQueued.ContainsKey(r.Id);
+        var queued = row is { } r && (_runWishes.ValueOf(r.Id) is not null || _runControlQueued.ContainsKey(r.Id));
         var site = new RunControlSite(row, owner, lane, source, joint, parameter);
         return (TryGetRunControlView(intent.Kind, out var view) ? view.Text(this, site, intent)
             : throw new System.Diagnostics.UnreachableException("A committed run-control value has an undefined kind.")) + (queued ? " (queued)" : "");
@@ -164,7 +165,8 @@ public partial class Workshop
             var parameter = part.Definition.Parameters.Single(descriptor => descriptor.Key == declared.Parameter.Value);
             var laneIndex = _core.RunControls.Slot(physics, lane, owner, source, joint);
             var row = _core.RunControls.Find(World.RunControls, owner, lane, source, laneIndex);
-            var disabled = row is null || _gpuPending || _runControlSending;
+            // Only a locked part's control is off: a press before the last answer waits for it (WishAsync).
+            var disabled = row is null;
             if (!TryGetRunControlView(_core.RunControls.ValueKind(lane), out var view))
                 throw new System.Diagnostics.UnreachableException("A declared run control names an undefined lane kind.");
             view.Add(this, new(row, owner, lane, source, joint, parameter), disabled);
@@ -186,8 +188,8 @@ public partial class Workshop
     private void AddScalarControl(RunControlSite site, bool disabled)
     {
         var (row, owner, lane, source, joint, parameter) = site;
-        var line = new HBoxContainer();
-        var value = Text(RunControlText(row, owner, lane, source, joint, parameter), 14);
+        var line = new VBoxContainer();
+        var value = Paragraph(RunControlText(row, owner, lane, source, joint, parameter), 12, Cream, Vector2.Zero);
         line.AddChild(value);
         LineEdit? field = null;
         if (row is not null)
@@ -212,7 +214,7 @@ public partial class Workshop
     private void SubmitScalarRunControl(GpuBodyId owner, RunControlRow row, ParameterDescriptor parameter, string text)
     {
         if (!float.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) || !float.IsFinite(value))
-        { _status.Text = "Enter valid parameter values."; return; }
+        { Refuse("Enter valid parameter values."); return; }
         value = EditorValue(parameter, value);
         if (!_core.RunControls.WithinBounds(row, RunControlValue.Of(value)))
         {
@@ -220,7 +222,7 @@ public partial class Workshop
             var refusal = new WorkshopEditRejectedException(WorkshopEditRejection.OutOfRange, parameter.Key + " must be between " +
                 row.Minimum.ToString("R", CultureInfo.InvariantCulture) + " and " + row.Maximum.ToString("R", CultureInfo.InvariantCulture) +
                 (units.Length == 0 ? "" : " " + units) + ".");
-            _status.Text = WorkshopUiFailure.Report(refusal, Diagnostics);
+            Refuse(WorkshopUiFailure.Report(refusal, Diagnostics));
             return;
         }
         ApplyRunControl(new(owner, row.Id, RunControlValue.Of(value)));
@@ -249,11 +251,10 @@ public partial class Workshop
         try { await ApplyRunControlAsync(control); }
         catch (Exception error) { HandlerFailed(nameof(ApplyRunControl), error); }
     }
-    private async Task ApplyRunControlAsync(WorkshopRunControl control)
+    private Task ApplyRunControlAsync(WorkshopRunControl control) =>
+        WishAsync(new(WorkshopCommandKind.ConfigureRunControl, control, RunControlSubject(control)));
+    private async Task SendRunControlAsync(WorkshopRunControl control, string subject)
     {
-        if (_gpuPending || _runControlSending) return;
-        var subject = RunControlSubject(control);
-        _runControlSending = true;
         var epoch = World.WorkshopRead.Epoch.Value;
         var tick = World.WorkshopRead.Tick.Value;
         try
@@ -264,16 +265,11 @@ public partial class Workshop
                 _runControlQueued[control.Control] = (epoch, tick, control.Value);
             if (!_workshopUiRemoved)
             {
-                _status.Text = accepted
-                    ? subject + " change accepted for the next physics step." : subject + " change was not applied.";
+                if (accepted) _status.Text = subject + " change accepted for the next physics step.";
+                else TellRefusal(result.Result.Reason, subject + " change was not applied.");
             }
         }
         catch (Exception error) { var failure = WorkshopUiFailure.Report(error, Diagnostics); if (!_workshopUiRemoved) _status.Text = failure; }
-        finally
-        {
-            _runControlSending = false;
-            if (!_workshopUiRemoved) RefreshConnectionChoices();
-        }
     }
 
     /// <summary>The parameter unit table: the label each unit shows after a value.</summary>
@@ -314,7 +310,7 @@ public partial class Workshop
 
     internal async Task ApplyDeclaredParametersAsync(GpuBodyId owner, InstanceParameterCollection parameters)
     {
-        if (!CanEdit) return;
+        if (!TakesEdit()) return;
         try
         {
             if (World.Construction.Instances.Single(instance => instance.Id == owner) is not WorkshopGenericInstance current || current.Locked)
@@ -331,7 +327,7 @@ public partial class Workshop
             catch (ArgumentException error)
             {
                 var failure = WorkshopUiFailure.Report(new WorkshopEditRejectedException(WorkshopEditRejection.OutOfRange, error.Message), Diagnostics);
-                if (!_workshopUiRemoved) _status.Text = failure;
+                if (!_workshopUiRemoved) Refuse(failure);
                 return;
             }
             if (current.Parameters.Equals(parameters)) { RefreshConnectionChoices(); return; }
@@ -342,6 +338,6 @@ public partial class Workshop
             _status.Text = "Parameters updated.";
             RefreshConnectionChoices();
         }
-        catch (Exception error) { var failure = WorkshopUiFailure.Report(error, Diagnostics); if (!_workshopUiRemoved) _status.Text = failure; }
+        catch (Exception error) { var failure = WorkshopUiFailure.Report(error, Diagnostics); if (!_workshopUiRemoved) Refuse(failure); }
     }
 }

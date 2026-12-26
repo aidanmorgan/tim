@@ -14,6 +14,7 @@ public partial class MachineWorld
 {
     public IWorkshopDiagnostics Diagnostics { get; init; } = null!;
     private readonly WorkshopPhysicalPresentation _physicalPresentation = new();
+    private InstalledParts _installedParts = InstalledParts.None;
     private IWorkshopClient? _workshopClient;
     private IPhysicsSceneDeclaration _installedPhysics = null!;
     private bool _workshopPending;
@@ -64,10 +65,26 @@ public partial class MachineWorld
     /// pose sample applied to them.</summary>
     public System.Collections.Generic.IReadOnlyList<CuriousContraptions.Abstractions.MechanicalLinkGeometry> MechanicalFrames { get; private set; } = [];
 
-    /// <summary>The ropes to draw: those of the read that the parts are drawn from, so that a rope ends at its part. The first read of a
-    /// new installation is drawn before its first sample.</summary>
-    public ReadOnlySpan<RopeSpanRead> ShownRopes => (_workshopPresentation.Evidence.WorldEpoch == WorkshopRead.Epoch
-        ? _workshopPresentation.Presentation : WorkshopRead.Presentation).Ropes;
+    private RopeSpanRead[] _shownRopes = [];
+    /// <summary>The ropes to draw, at the moment that the parts are drawn at, so that a rope ends at its part. The first read of a new
+    /// installation is drawn before its first sample.</summary>
+    public ReadOnlySpan<RopeSpanRead> ShownRopes => _workshopPresentation.World == WorkshopRead.Epoch
+        ? _shownRopes : WorkshopRead.Presentation.Ropes;
+
+    /// <summary>The ends of each rope between the two ticks around the drawn moment. Whether it is whole is that of the earlier one.</summary>
+    private static RopeSpanRead[] RopesAt(WorkshopPresentationSample drawn)
+    {
+        var ropes = drawn.Presentation.Ropes.ToArray();
+        if (drawn.Following is not { } following) return ropes;
+        for (var index = 0; index < ropes.Length; index++)
+        {
+            var (rope, next) = (ropes[index], following.Ropes[index]);
+            var a = System.Numerics.Vector3.Lerp(rope.AttachmentA, next.AttachmentA, drawn.Part);
+            var b = System.Numerics.Vector3.Lerp(rope.AttachmentB, next.AttachmentB, drawn.Part);
+            ropes[index] = rope with { AttachmentA = a, AttachmentB = b, CurrentLength = System.Numerics.Vector3.Distance(a, b) };
+        }
+        return ropes;
+    }
 
     public Task InitializeWorkshop() => InitializeWorkshop(async () => await BrowserWorkshopClient.Create(Core, Bundle));
 
@@ -155,6 +172,29 @@ public partial class MachineWorld
         return new(delivery.Response.Result, delivery.Applicable);
     }
 
+    /// <summary>The installed span that a rope connection laid, and whether the span runs from the connection's source: the one between
+    /// the bodies and body-local anchors its two sockets name. A socket may lie on any body of its part and two parts may share several
+    /// ropes, so neither a part nor a pair of bodies names a rope.</summary>
+    public (RopeSpanId Span, bool FromSource) RopeOf(WorkshopConnection connection)
+    {
+        var source = RopeAnchor(connection.Source, connection.Output);
+        var target = RopeAnchor(connection.Target, connection.Input);
+        foreach (var span in _installedPhysics.TensileSpans)
+        {
+            var (a, b) = ((span.BodyA, span.LocalA), (span.BodyB, span.LocalB));
+            if (a == source && b == target) return (span.Id, true);
+            if (a == target && b == source) return (span.Id, false);
+        }
+        throw new InvalidOperationException("The installed scene has no span for this rope connection.");
+    }
+
+    private (GpuBodyId Body, System.Numerics.Vector3 Local) RopeAnchor(GpuBodyId owner, CuriousContraptions.Abstractions.PortId socket)
+    {
+        var instance = (WorkshopGenericInstance)Construction.Instances.Single(part => part.Id == owner);
+        var (body, local) = Registry.Ports.Anchor(instance, socket);
+        return (Construction.Instances.Identities.Body(owner, body), local);
+    }
+
     public async Task<WorkshopCompletion> CutRope(RopeSpanId span)
     {
         var delivery = await ExecuteWorkshop(WorkshopCommandKind.CutRope, cut: span);
@@ -185,6 +225,10 @@ public partial class MachineWorld
     public async Task<WorkshopCompletion> ResetWorkshop()
     {
         var delivery = await ExecuteWorkshop(WorkshopCommandKind.Reset);
+        // The Run may end by itself while the player's Reset is under way, and the worker then refuses the Reset of a Run that is over. The
+        // press still means this machine. A finished Run changes no more by itself, so the second Reset cannot meet the same.
+        if (delivery.Response.Result.Reason == WorkshopRejection.StaleGeneration && !_workshopRemoved)
+            delivery = await ExecuteWorkshop(WorkshopCommandKind.Reset);
         var response = delivery.Response;
         if (delivery.Applicable && response.Result.Outcome == WorkshopCommandOutcome.Applied)
         {
@@ -278,8 +322,8 @@ public partial class MachineWorld
         WorkshopPhase = WorkshopPhase.Faulted;
         Running = false;
         AuthorityFault = reason;
-        var recovery = reason == WorkshopRejection.IdentityExhausted ? "Reload to continue." : "Reset to retry.";
-        WorkshopFault = $"The GPU simulation stopped: {reason}. {recovery}";
+        var recovery = reason == WorkshopRejection.IdentityExhausted ? "Reload to continue." : "Reset to try again.";
+        WorkshopFault = $"The machine stopped because of a fault in the game. {recovery}";
     }
 
     private void PresentWorkshopRead()
@@ -296,24 +340,20 @@ public partial class MachineWorld
                 if (_workshopClient.TryPresent(Engine.GetProcessFrames(), out var early)) _editPresentation = early;
                 return;
             }
-            if (_workshopClient.TryRead(out var response))
-            {
-                if (response.Read.Epoch != _workshopClient.Epoch || response.Read.Epoch.Value < WorkshopRead.Epoch.Value ||
-                    (response.Read.Epoch == WorkshopRead.Epoch && (response.Read.Tick.Value < WorkshopRead.Tick.Value ||
-                        response.Read.PhysicalRevision.Value < WorkshopRead.PhysicalRevision.Value)))
-                    throw new ArgumentException("Presentation read regressed its admitted generation.");
-                ApplyPublishedWorkshopRead(response);
-            }
             foreach (var part in _parts) _workshopClient.SetDeclaredVisible(part.AuthoredId, part.IsVisibleInTree());
             var selected = _workshopClient.TryPresent(Engine.GetProcessFrames(), out var presentation);
-            if (!selected && _editPresentation is { } held && held.Evidence.WorldEpoch == _workshopClient.Epoch)
+            if (!selected && _editPresentation is { } held && held.World == _workshopClient.Epoch)
                 (selected, presentation) = (true, held);
             _editPresentation = null;
+            // The answer to a command may be ahead of the picture: what the picture reaches before it is known already.
+            if (_workshopClient.TryRead(out var response) && !(response.Read.Epoch == WorkshopRead.Epoch &&
+                response.Read.Revision.Value < WorkshopRead.Revision.Value)) ApplyPublishedWorkshopRead(response);
             if (selected)
             {
-                _physicalPresentation.Apply(_parts, GlobalTransform, presentation.Bodies);
+                _physicalPresentation.Apply(_installedParts, GlobalTransform, presentation.Bodies);
                 _workshopPresentation = presentation;
-                DisplaySimulationTime = presentation.SimulationTime.Time;
+                _shownRopes = RopesAt(presentation);
+                DisplaySimulationTime = presentation.Moment;
                 MechanicalFrames = _workshopClient.MechanicalFrames(presentation);
             }
             foreach (var part in _parts)
@@ -349,7 +389,8 @@ public partial class MachineWorld
 
     private void ValidateWorkshopRead(WorkshopRead read, WorkshopConstruction construction, IPhysicsSceneDeclaration physics)
     {
-        if (read.Epoch != _workshopClient!.Epoch || read.Revision != _workshopClient.Revision ||
+        // The picture is a little behind the newest tick, and so is a read that it has reached.
+        if (read.Epoch != _workshopClient!.Epoch || read.Revision.Value > _workshopClient.Revision.Value ||
             read.Tick.Value > construction.Settings.RunTickLimit)
             throw new ArgumentException("Read does not own the admitted construction.");
         Core.Presentation.ValidateBodies(read.Bodies, physics, read.Epoch, read.Tick, read.PhysicalRevision);
@@ -419,6 +460,7 @@ public partial class MachineWorld
 
     private void InstallConstructionPresentation(ConstructionPreparation preparation)
     {
+        _installedParts = InstalledParts.None;
         foreach (var part in _parts.ToArray())
         {
             if (preparation.Parts.Exists(candidate => candidate.Part == part)) continue;
@@ -439,6 +481,7 @@ public partial class MachineWorld
             _parts.Add(part);
             _bodies.Add(part);
         }
+        _installedParts = new([.. _parts], preparation.Physics.Bodies);
     }
 
     public void RestoreConstructionPresentation()

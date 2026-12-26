@@ -91,13 +91,17 @@ internal sealed partial class WorkshopPhysicsEngine
     }
 
     /// <summary>L8: each airflow source's work on its receivers other than rotary captures (the energy its step reserved on its payer)
-    /// joins its payer's debits, before the lanes settle.</summary>
-    private void DebitAirflowReceivers(PhysicsWorldLayout layout)
+    /// joins its payer's debits, before the lanes settle. The shares of a source's branches are allotted within its rating, so their sum
+    /// passes what its captures' draws leave of the rating only by rounding; that much is neither debited nor observed.</summary>
+    private void DebitAirflowReceivers(ReadOnlySpan<byte> world, PhysicsWorldLayout layout, float dt)
     {
         for (var source = 0; source < layout.AirflowSources; source++)
         {
             var payer = _rowAirflowPayers[source];
-            if (payer >= 0) _ledgerPayers.Debited[payer] += _airflowReceiverWork[source];
+            if (payer < 0) continue;
+            var rated = ReadF32(world, layout.AirflowSourceOffset(source) + PhysicsGpuAbi.AirflowPowerOffset) * dt;
+            _airflowReceiverWork[source] = MathF.Min(_airflowReceiverWork[source], MathF.Max(0f, rated - _captureReactions.Draw(source)));
+            _ledgerPayers.Debited[payer] += _airflowReceiverWork[source];
         }
     }
 
@@ -125,7 +129,8 @@ internal sealed partial class WorkshopPhysicsEngine
             WriteU32(row, PhysicsGpuAbi.AirflowAvailabilityOffset,
                 (uint)(available ? AirflowAvailability.Available : AirflowAvailability.Unavailable));
             WriteF32(row, PhysicsGpuAbi.AirflowObservedSpeedOffset, available ? ReadF32(row, PhysicsGpuAbi.AirflowSpeedOffset) : 0f);
-            WriteF32(row, PhysicsGpuAbi.AirflowObservedPowerOffset, work / dt);
+            // The division may round a work at the rating to just above it.
+            WriteF32(row, PhysicsGpuAbi.AirflowObservedPowerOffset, MathF.Min(work / dt, ReadF32(row, PhysicsGpuAbi.AirflowPowerOffset)));
             AddEnergy(row, PhysicsGpuAbi.AirflowCommitWorkOffset, work);
             WriteF32(row, PhysicsGpuAbi.AirflowWorkOffset, ReadF32(row, PhysicsGpuAbi.AirflowWorkOffset) + work);
             var loss = MathF.Max(0f, losses[source]);

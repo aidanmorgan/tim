@@ -1,5 +1,20 @@
-[gd_scene load_steps=11 format=3]
+[gd_scene load_steps=20 format=3]
 
+
+[sub_resource type="Gradient" id="Grad_Rays"]
+interpolation_mode = 1
+offsets = PackedFloat32Array(0, 0.86)
+colors = PackedColorArray(0.87, 0.44, 0.35, 1, 1, 0.941, 0.761, 1)
+
+[sub_resource type="GradientTexture2D" id="Tex_Rays"]
+gradient = SubResource("Grad_Rays")
+width = 1024
+height = 4
+fill_to = Vector2(0.125, 0)
+repeat = 1
+
+[sub_resource type="StandardMaterial3D" id="Mat_Rays"]
+albedo_texture = SubResource("Tex_Rays")
 
 [sub_resource type="StandardMaterial3D" id="Mat_Head"]
 albedo_color = Color(0.87, 0.44, 0.35, 1)
@@ -10,78 +25,173 @@ albedo_color = Color(0.153, 0.216, 0.267, 1)
 [sub_resource type="StandardMaterial3D" id="Mat_Yellow"]
 albedo_color = Color(0.969, 0.796, 0.322, 1)
 
-[sub_resource type="StandardMaterial3D" id="Mat_Ring"]
+[sub_resource type="StandardMaterial3D" id="Mat_Cream"]
 albedo_color = Color(1, 0.941, 0.761, 1)
 
-[sub_resource type="SphereMesh" id="Mesh_Head"]
-material = SubResource("Mat_Head")
-radius = 0.65
-height = 1.3
-
-[sub_resource type="CylinderMesh" id="Mesh_Base"]
+[sub_resource type="CylinderMesh" id="Mesh_Foot"]
 material = SubResource("Mat_Dark")
-top_radius = 0.3
-bottom_radius = 0.3
-height = 0.12
+top_radius = 0.36
+bottom_radius = 0.36
+height = 0.05
 
-[sub_resource type="CylinderMesh" id="Mesh_Cap"]
-material = SubResource("Mat_Yellow")
-top_radius = 0.25
-bottom_radius = 0.25
-height = 0.12
+[sub_resource type="CylinderMesh" id="Mesh_SkirtRim"]
+material = SubResource("Mat_Cream")
+top_radius = 0.54
+bottom_radius = 0.54
+height = 0.05
+
+[sub_resource type="CylinderMesh" id="Mesh_SkirtSlope"]
+material = SubResource("Mat_Cream")
+top_radius = 0.32
+bottom_radius = 0.54
+height = 0.04
+cap_top = false
+cap_bottom = false
 
 [sub_resource type="TorusMesh" id="Mesh_ImpactRing"]
-material = SubResource("Mat_Ring")
-inner_radius = 0.625
-outer_radius = 0.695
+material = SubResource("Mat_Dark")
+inner_radius = 0.4
+outer_radius = 0.5
 
-[sub_resource type="TorusMesh" id="Mesh_Ring2"]
-material = SubResource("Mat_Ring")
-inner_radius = 0.472
-outer_radius = 0.508
+[sub_resource type="CylinderMesh" id="Mesh_Post"]
+material = SubResource("Mat_Cream")
+top_radius = 0.32
+bottom_radius = 0.32
+height = 0.64
 
-[sub_resource type="SphereShape3D" id="BakedShape_0_0"]
-radius = 0.65
+[sub_resource type="CylinderMesh" id="Mesh_CapRim"]
+material = SubResource("Mat_Head")
+top_radius = 0.65
+bottom_radius = 0.65
+height = 0.05
+
+[sub_resource type="CylinderMesh" id="Mesh_CapCore"]
+material = SubResource("Mat_Head")
+top_radius = 0.42
+bottom_radius = 0.42
+height = 0.07
+
+[sub_resource type="CylinderMesh" id="Mesh_CapLow"]
+material = SubResource("Mat_Rays")
+top_radius = 0.42
+bottom_radius = 0.65
+height = 0.07
+cap_top = false
+cap_bottom = false
+
+[sub_resource type="CylinderMesh" id="Mesh_CapHigh"]
+material = SubResource("Mat_Rays")
+top_radius = 0.18
+bottom_radius = 0.42
+height = 0.04
+cap_top = false
+cap_bottom = false
+
+[sub_resource type="SphereMesh" id="Mesh_Button"]
+material = SubResource("Mat_Yellow")
+radius = 0.32
+height = 0.64
 
 [node name="bumper" type="Node3D"]
 
 [node name="Visual" type="Node3D" parent="."]
 
-[node name="BumperHead" type="MeshInstance3D" parent="Visual"]
-material_override = SubResource("Mat_Head")
-mesh = SubResource("Mesh_Head")
+[node name="Foot" type="MeshInstance3D" parent="Visual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.435, 0)
+mesh = SubResource("Mesh_Foot")
 
-[node name="Visual_Base" type="MeshInstance3D" parent="Visual"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.46, 0)
-mesh = SubResource("Mesh_Base")
+[node name="SkirtRim" type="MeshInstance3D" parent="Visual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.385, 0)
+mesh = SubResource("Mesh_SkirtRim")
 
-[node name="Visual_Cap" type="MeshInstance3D" parent="Visual"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.59, 0)
-mesh = SubResource("Mesh_Cap")
+[node name="SkirtSlope" type="MeshInstance3D" parent="Visual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.34, 0)
+mesh = SubResource("Mesh_SkirtSlope")
 
 [node name="ImpactRing" type="MeshInstance3D" parent="Visual"]
-material_override = SubResource("Mat_Ring")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.18, 0)
+material_override = SubResource("Mat_Dark")
 mesh = SubResource("Mesh_ImpactRing")
 
-[node name="Visual_Ring2" type="MeshInstance3D" parent="Visual"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.43, 0)
-mesh = SubResource("Mesh_Ring2")
+[node name="BumperHead" type="Node3D" parent="Visual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.36, 0)
+
+[node name="Post" type="MeshInstance3D" parent="Visual/BumperHead"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.32, 0)
+mesh = SubResource("Mesh_Post")
+
+[node name="CapRim" type="MeshInstance3D" parent="Visual/BumperHead"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.665, 0)
+mesh = SubResource("Mesh_CapRim")
+
+[node name="CapCore" type="MeshInstance3D" parent="Visual/BumperHead"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.725, 0)
+mesh = SubResource("Mesh_CapCore")
+
+[node name="CapLow" type="MeshInstance3D" parent="Visual/BumperHead"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.725, 0)
+mesh = SubResource("Mesh_CapLow")
+
+[node name="CapHigh" type="MeshInstance3D" parent="Visual/BumperHead"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.78, 0)
+mesh = SubResource("Mesh_CapHigh")
+
+[node name="Button" type="MeshInstance3D" parent="Visual/BumperHead"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.54, 0)
+mesh = SubResource("Mesh_Button")
 
 [node name="Loc_Port_PowerIn" type="Node3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.65)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.385, 0.54)
 
-[node name="col_0_0" type="CollisionShape3D" parent="."]
-position = Vector3(0, 0, 0)
-quaternion = Quaternion(0, 0, 0, 1)
+[node name="col_foot" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.435, 0)
 visible = false
-shape = SubResource("BakedShape_0_0")
+mesh = SubResource("Mesh_Foot")
 
-[node name="col_ring2" type="MeshInstance3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.43, 0)
+[node name="col_skirt_rim" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.385, 0)
 visible = false
-mesh = SubResource("Mesh_Ring2")
+mesh = SubResource("Mesh_SkirtRim")
 
-[node name="col_cap" type="MeshInstance3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.59, 0)
+[node name="col_skirt_slope" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.34, 0)
 visible = false
-mesh = SubResource("Mesh_Cap")
+mesh = SubResource("Mesh_SkirtSlope")
+metadata/wall_thickness = 0.18
+
+[node name="col_kick_ring" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.18, 0)
+visible = false
+mesh = SubResource("Mesh_ImpactRing")
+
+[node name="col_post" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.04, 0)
+visible = false
+mesh = SubResource("Mesh_Post")
+
+[node name="col_cap_rim" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.305, 0)
+visible = false
+mesh = SubResource("Mesh_CapRim")
+
+[node name="col_cap_core" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.365, 0)
+visible = false
+mesh = SubResource("Mesh_CapCore")
+
+[node name="col_cap_low" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.365, 0)
+visible = false
+mesh = SubResource("Mesh_CapLow")
+metadata/wall_thickness = 0.23
+
+[node name="col_cap_high" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.42, 0)
+visible = false
+mesh = SubResource("Mesh_CapHigh")
+metadata/wall_thickness = 0.16
+
+[node name="col_button" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.18, 0)
+visible = false
+mesh = SubResource("Mesh_Button")

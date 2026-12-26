@@ -25,7 +25,7 @@ public partial class Workshop
     private void RefreshAtmosphere()
     {
         if (_atmosphere is not { } choices) return;
-        choices.Disabled = !CanEdit;
+        choices.Disabled = !Builds;
         choices.Select(choices.GetItemIndex((int)World.Construction.Atmosphere));
     }
 
@@ -37,7 +37,7 @@ public partial class Workshop
 
     internal async Task ApplyAtmosphereAsync(AtmospherePreset selected)
     {
-        if (!CanEdit) { RefreshAtmosphere(); return; }
+        if (!TakesEdit()) { RefreshAtmosphere(); return; }
         try
         {
             _ = AtmosphereBoundary.For(selected);

@@ -421,8 +421,7 @@ public sealed class RopeTests
         await transport.Advance(1);
         var after = ReadFrom(client);
         Assert.True(after.PhysicalRevision.Value > before.PhysicalRevision.Value);
-        Assert.Equal(transport.LatestWorkerRead.Publication.Value,
-            BinaryPrimitives.ReadUInt64LittleEndian(transport.LastPhysicalReceipt!.AsSpan(16)));
+        Assert.Equal(transport.LatestWorkerRead.Read.PhysicalRevision, after.PhysicalRevision);
         if (earlierKind == WorkshopCommandKind.CutRope) AssertCut(after, routed[0], separate);
         Assert.Equal(1, after.Electrical.Count);
         Assert.Equal(battery.Id, after.Electrical[0].Owner);
@@ -507,13 +506,6 @@ public sealed class RopeTests
         var prior = CutReceipt(client);
         var physical = transport.Committed.PhysicalRevision;
         var before = ReadFrom(client);
-        PresentationEndpoint LatestPose()
-        {
-            transport.Frame(out var sample);
-            return Assert.IsType<PresentationEndpoint>(sample.Evidence.Latest);
-        }
-        var beforePose = LatestPose();
-        Assert.Equal(before.Capture, beforePose.Capture);
         WorkshopRead Alter(WorkshopRead read)
         {
             AssertCut(read, route[0], independent);
@@ -537,7 +529,6 @@ public sealed class RopeTests
                 Assert.Equal("Rope integrity changed without an admitted cut.", refusal.Message);
                 Assert.Equal(prior, CutReceipt(client));
                 Assert.Equal(before.PhysicalRevision, ReadFrom(client).PhysicalRevision);
-                Assert.Equal(beforePose, LatestPose());
             };
             var step = await client.Execute(WorkshopCommandKind.Step);
             Assert.True(step.Applicable);
@@ -572,7 +563,6 @@ public sealed class RopeTests
         }
         Assert.Equal(prior, CutReceipt(client));
         Assert.Equal(before.PhysicalRevision, ReadFrom(client).PhysicalRevision);
-        Assert.Equal(beforePose, LatestPose());
         if (channel == CutProgress.Acknowledgement)
         {
             var accepted = await client.Execute(WorkshopCommandKind.ObserveMemory);
@@ -583,9 +573,8 @@ public sealed class RopeTests
             Assert.Contains(accepted.Response.Sequence, transport.CompletedAcknowledgements);
             AssertCut(ReadFrom(client), route[0], independent);
         }
-        transport.DeliverRead(genuine);
+        else transport.DeliverRead(genuine);
         Assert.Equal(genuine.Read.PhysicalRevision, ReadFrom(client).PhysicalRevision);
-        Assert.Equal(genuine.Publication.Value, BinaryPrimitives.ReadUInt64LittleEndian(transport.LastPhysicalReceipt!.AsSpan(16)));
         AssertCut(ReadFrom(client), route[0], independent);
 
         await transport.AdvanceWithoutDelivery(2);
@@ -595,152 +584,10 @@ public sealed class RopeTests
         AssertCut(ReadFrom(client), route[0], independent);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task IntermediatePhysicalReadKeepsCutTimingBehindALaterAcknowledgement(bool cutBeforeIntermediate)
-    {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
-        var client = transport.Client;
-        Assert.True((await transport.Construct(TwoIndependentCutRoutes())).Applicable);
-        Assert.True((await client.Execute(WorkshopCommandKind.Run)).Applicable);
-        await transport.Advance(1);
-        var first = transport.LatestWorkerRead;
-        var (routed, separate) = CutRoutes(first.Read);
-        var span = routed[0];
-        async Task AdmitCut()
-        {
-            var cut = await client.Execute(WorkshopCommandKind.CutRope, cut: span.Id);
-            Assert.Equal(new(WorkshopCommandOutcome.Applied, WorkshopRejection.None), cut.Response.Result);
-            Assert.Contains(cut.Response.Sequence, transport.CompletedAcknowledgements);
-        }
-        if (cutBeforeIntermediate) await AdmitCut();
-        await transport.AdvanceWithoutDelivery();
-        var intermediate = transport.LatestWorkerRead;
-        Assert.Equal(cutBeforeIntermediate ? RopeIntegrity.Cut : RopeIntegrity.Intact, CutRoutes(intermediate.Read).Routed[0].Integrity);
-        if (!cutBeforeIntermediate) await AdmitCut();
-        await transport.AdvanceWithoutDelivery();
-        var latest = transport.LatestWorkerRead;
-        var phase = await client.Execute(WorkshopCommandKind.ObserveMemory);
-        Assert.Equal(new(WorkshopCommandOutcome.Rejected, WorkshopRejection.WrongPhase), phase.Response.Result);
-        Assert.True(phase.Applicable);
-        Assert.Equal(latest.Read.PhysicalRevision, phase.Response.Read.PhysicalRevision);
-        Assert.True(latest.Read.PhysicalRevision.Value > intermediate.Read.PhysicalRevision.Value);
-        AssertCut(phase.Response.Read, span, separate);
-        var receipt = CutReceipt(client);
-        var delivered = transport.DeliveredPhysicalReads;
-
-        var alternatives = new[]
-        {
-            ChangeCut(intermediate.Read, separate.Route, separate.Id),
-            ChangeCut(intermediate.Read, span.Route, cutBeforeIntermediate ? default : span.Id)
-        };
-        foreach (var altered in alternatives)
-        {
-            var error = Assert.Throws<ArgumentException>(() => transport.DeliverRead(intermediate with { Read = altered }));
-            Assert.Equal("Rope integrity changed without an admitted cut.", error.Message);
-            Assert.Equal(delivered, transport.DeliveredPhysicalReads);
-            Assert.Equal(first.Publication.Value, BinaryPrimitives.ReadUInt64LittleEndian(transport.LastPhysicalReceipt!.AsSpan(16)));
-            Assert.Equal(receipt, CutReceipt(client));
-            Assert.Equal(latest.Read.Revision, ReadFrom(client).Revision);
-            AssertCut(ReadFrom(client), span, separate);
-        }
-
-        transport.DeliverRead(intermediate);
-        Assert.Equal(delivered + 1, transport.DeliveredPhysicalReads);
-        Assert.Equal(intermediate.Publication.Value, BinaryPrimitives.ReadUInt64LittleEndian(transport.LastPhysicalReceipt!.AsSpan(16)));
-        Assert.Equal(latest.Read.PhysicalRevision, ReadFrom(client).PhysicalRevision);
-        transport.DeliverRead(latest);
-        Assert.Equal(delivered + 2, transport.DeliveredPhysicalReads);
-        Assert.Equal(latest.Publication.Value, BinaryPrimitives.ReadUInt64LittleEndian(transport.LastPhysicalReceipt!.AsSpan(16)));
-        AssertCut(ReadFrom(client), span, separate);
-        await transport.Advance(1);
-        AssertCut(ReadFrom(client), span, separate);
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task IntermediatePhysicalCaptureMustFitBetweenBothWitnessedTicks(bool useExactUpperCapture)
-    {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
-        var client = transport.Client;
-        Assert.True((await transport.Construct(Hanging())).Applicable);
-        var run = await client.Execute(WorkshopCommandKind.Run);
-        Assert.True(run.Applicable);
-        var schedule = transport.Schedule;
-        var due = schedule.MasterNativeOrigin.Value + schedule.World.AnchorMaster.Value +
-            RuntimeTestServices.Core.Scheduling.Deadline(schedule.Settings.SimulationRate, new(2)).Value;
-        // A delayed first capture can legitimately be later than the second tick's independent deadline.
-        for (var frame = 0; frame < 8 && transport.NativeNow().Value <= due + 1; frame++) transport.Frame();
-        Assert.True(transport.NativeNow().Value > due + 1);
-        var clockSync = await client.Execute(WorkshopCommandKind.ObserveMemory);
-        Assert.Equal(new(WorkshopCommandOutcome.Rejected, WorkshopRejection.WrongPhase), clockSync.Response.Result);
-        Assert.Equal(run.Response.Read.Tick, clockSync.Response.Read.Tick);
-
-        await transport.Advance(1);
-        var first = transport.LatestWorkerRead;
-        await transport.AdvanceWithoutDelivery();
-        var intermediate = transport.LatestWorkerRead;
-        await transport.AdvanceWithoutDelivery();
-        var latest = transport.LatestWorkerRead;
-        var ahead = await client.Execute(WorkshopCommandKind.ObserveMemory);
-        Assert.Equal(new(WorkshopCommandOutcome.Rejected, WorkshopRejection.WrongPhase), ahead.Response.Result);
-        Assert.True(ahead.Applicable);
-        Assert.Equal(latest.Read.Tick, ahead.Response.Read.Tick);
-        Assert.Equal(latest.Read.Capture, ahead.Response.Read.Capture);
-        Assert.Equal(schedule.World.AnchorTick.Value + 2, intermediate.Read.Tick.Value);
-        Assert.True(first.Read.Tick.Value < intermediate.Read.Tick.Value && intermediate.Read.Tick.Value < latest.Read.Tick.Value);
-        transport.Frame();
-
-        var capture = intermediate.Read.Capture!.Value;
-        var priorCapture = first.Read.Capture!.Value;
-        var upperCapture = ahead.Response.Read.Capture!.Value;
-        var priorTime = priorCapture.Time.Value;
-        var laterTime = upperCapture.Time.Value;
-        var received = transport.NativeNow().Value;
-        var tooEarly = due + (priorTime - due) / 2;
-        var tooLate = laterTime + (received - laterTime) / 2;
-        Assert.True(due < tooEarly && tooEarly < priorTime);
-        Assert.True(laterTime < tooLate && tooLate < received);
-        var receipt = CutReceipt(client);
-        var delivered = transport.DeliveredPhysicalReads;
-        foreach (var time in new[] { tooEarly, tooLate })
-        {
-            var forged = intermediate with { Read = intermediate.Read with { Capture = capture with { Time = new(time) } } };
-            Assert.Throws<ArgumentException>(() => transport.DeliverRead(forged));
-            Assert.Equal(receipt, CutReceipt(client));
-            Assert.Equal(latest.Read.Revision, ReadFrom(client).Revision);
-            Assert.Equal(latest.Read.Tick, ReadFrom(client).Tick);
-            Assert.Equal(latest.Read.Capture, ReadFrom(client).Capture);
-            Assert.Equal(delivered, transport.DeliveredPhysicalReads);
-            Assert.Equal(first.Publication.Value, BinaryPrimitives.ReadUInt64LittleEndian(transport.LastPhysicalReceipt!.AsSpan(16)));
-        }
-
-        // The equality case selects the real newer witness's external timestamp for the intermediate packet.
-        var selected = useExactUpperCapture ? capture with { Time = upperCapture.Time } : capture;
-        Assert.Equal(priorCapture.Domain, selected.Domain);
-        Assert.Equal(priorCapture.Generation, selected.Generation);
-        Assert.Equal(upperCapture.Domain, selected.Domain);
-        Assert.Equal(upperCapture.Generation, selected.Generation);
-        Assert.True(due < selected.Time.Value && priorTime < selected.Time.Value);
-        Assert.True(selected.Time.Value < received);
-        if (useExactUpperCapture) Assert.Equal(upperCapture.Time, selected.Time);
-
-        transport.DeliverRead(intermediate with { Read = intermediate.Read with { Capture = selected } });
-        Assert.Equal(delivered + 1, transport.DeliveredPhysicalReads);
-        Assert.Equal(intermediate.Publication.Value, BinaryPrimitives.ReadUInt64LittleEndian(transport.LastPhysicalReceipt!.AsSpan(16)));
-        Assert.Equal(receipt, CutReceipt(client));
-        Assert.Equal(latest.Read.Revision, ReadFrom(client).Revision);
-        Assert.Equal(latest.Read.Tick, ReadFrom(client).Tick);
-        Assert.Equal(latest.Read.Capture, ReadFrom(client).Capture);
-        transport.DeliverRead(latest);
-        Assert.Equal(delivered + 2, transport.DeliveredPhysicalReads);
-        Assert.Equal(latest.Publication.Value, BinaryPrimitives.ReadUInt64LittleEndian(transport.LastPhysicalReceipt!.AsSpan(16)));
-    }
-
+    /// <summary>A page that was held up never sees the ticks in between. The next message stands in for them, the cuts included, and
+    /// after it the page goes on as if it had seen them all.</summary>
     [Fact]
-    public async Task IntermediatePhysicalWitnessRetiresOnlyItsFirstStaggeredCut()
+    public async Task CutsAcrossLostTicksReachThePageWithTheNextMessage()
     {
         using var transport = new WorkshopActivationAnimationTests.NativeClient();
         var client = transport.Client;
@@ -748,50 +595,30 @@ public sealed class RopeTests
         Assert.True((await client.Execute(WorkshopCommandKind.Run)).Applicable);
         await transport.Advance(1);
         var (routed, separate) = CutRoutes(ReadFrom(client));
-        var firstSpan = routed[0];
-        async Task AdmitCut(RopeSpanRead span)
-        {
-            var cut = await client.Execute(WorkshopCommandKind.CutRope, cut: span.Id);
-            Assert.Equal(new(WorkshopCommandOutcome.Applied, WorkshopRejection.None), cut.Response.Result);
-            Assert.Equal(cut.Response.Sequence, CutReceipt(client).Sequence);
-            Assert.Contains(cut.Response.Sequence, transport.CompletedAcknowledgements);
-        }
-        await AdmitCut(firstSpan);
+        var span = routed[0];
+        async Task AdmitCut(RopeSpanRead target) => Assert.Equal(new(WorkshopCommandOutcome.Applied, WorkshopRejection.None),
+            (await client.Execute(WorkshopCommandKind.CutRope, cut: target.Id)).Response.Result);
+
+        // More ticks than the ring holds: the answer to the cut is the first thing that the page hears after them.
+        await transport.AdvanceWithoutDelivery(WorkshopTickRing.Depth(transport.Schedule.Settings.SimulationRate) + 10);
+        await AdmitCut(span);
+        Assert.Equal(transport.Committed.Tick, ReadFrom(client).Tick);
         await transport.AdvanceWithoutDelivery();
-        var first = transport.LatestWorkerRead;
-        AssertCut(first.Read, firstSpan, separate);
         await AdmitCut(separate);
-        await transport.AdvanceWithoutDelivery();
-        var second = transport.LatestWorkerRead;
-        Assert.Equal(separate.Id, CutRoutes(second.Read).Separate.CutSpan);
-        await transport.AdvanceWithoutDelivery();
-        var latest = transport.LatestWorkerRead;
-        var ahead = await client.Execute(WorkshopCommandKind.ObserveMemory);
-        Assert.Equal(new(WorkshopCommandOutcome.Rejected, WorkshopRejection.WrongPhase), ahead.Response.Result);
-        Assert.True(ahead.Applicable);
-        Assert.Equal(latest.Read.PhysicalRevision, ahead.Response.Read.PhysicalRevision);
-        Assert.True(latest.Read.Tick.Value > second.Read.Tick.Value);
-        var earlierReceipts = transport.DeliveredPhysicalReads;
-        var receipt = CutReceipt(client);
+        AssertCut(ReadFrom(client), span, separate); // the second cut takes effect at the next tick
+        await transport.AdvanceWithoutDelivery(2);
+        Assert.True((await client.Execute(WorkshopCommandKind.ObserveMemory)).Applicable);
 
-        transport.DeliverRead(first);
-        Assert.Equal(earlierReceipts + 1, transport.DeliveredPhysicalReads);
-        Assert.Equal(first.Publication.Value, BinaryPrimitives.ReadUInt64LittleEndian(transport.LastPhysicalReceipt!.AsSpan(16)));
-        var missingSecond = second with { Read = ChangeCut(second.Read, separate.Route, default) };
-        var error = Assert.Throws<ArgumentException>(() => transport.DeliverRead(missingSecond));
-        Assert.Equal("Rope integrity changed without an admitted cut.", error.Message);
-        Assert.Equal(earlierReceipts + 1, transport.DeliveredPhysicalReads);
-        Assert.Equal(first.Publication.Value, BinaryPrimitives.ReadUInt64LittleEndian(transport.LastPhysicalReceipt!.AsSpan(16)));
-        Assert.Equal(receipt, CutReceipt(client));
-        Assert.Equal(latest.Read.Revision, ReadFrom(client).Revision);
-
-        transport.DeliverRead(second);
-        Assert.Equal(earlierReceipts + 2, transport.DeliveredPhysicalReads);
-        Assert.Equal(second.Publication.Value, BinaryPrimitives.ReadUInt64LittleEndian(transport.LastPhysicalReceipt!.AsSpan(16)));
-        transport.DeliverRead(latest);
-        Assert.Equal(earlierReceipts + 3, transport.DeliveredPhysicalReads);
-        Assert.Equal(latest.Publication.Value, BinaryPrimitives.ReadUInt64LittleEndian(transport.LastPhysicalReceipt!.AsSpan(16)));
-        Assert.Equal(separate.Id, CutRoutes(ReadFrom(client)).Separate.CutSpan);
+        void BothAreCut()
+        {
+            Assert.Equal(transport.Committed.Tick, ReadFrom(client).Tick);
+            var (cutRoute, cutSeparate) = CutRoutes(ReadFrom(client));
+            Assert.Equal(span.Id, cutRoute[0].CutSpan);
+            Assert.Equal(separate.Id, cutSeparate.CutSpan);
+        }
+        BothAreCut();
+        await transport.Advance(1);
+        BothAreCut();
     }
 
     [Fact]
@@ -1841,7 +1668,7 @@ public sealed class RopeTests
         var pres = new PhysicsPresentationRead(read.Presentation.Actuators.ToArray(), read.Presentation.Loads.ToArray(),
             read.Presentation.Logic.ToArray(), read.Presentation.Ropes.ToArray(), [new(new(1), 0.8f, 2.0f)]);
         var response = new WorkshopResponse(default, WorkshopResponseKind.Read, new(WorkshopCommandOutcome.Applied, WorkshopRejection.None),
-            WorkshopSimulationPhase.Running, read with { Presentation = pres }, new(101, 206), new(1), new(1), new(1), new(1), new(read.Tick.Value));
+            WorkshopSimulationPhase.Running, read with { Presentation = pres }, new(101, 206), new(1), new(1), new(1), new(read.Tick.Value));
         var compiled = CompiledSceneFixture.Compile(construction);
         var evaluator = new WorkshopDeclaredPresentation(new CuriousContraptions.Presentation.AnimationServices(), compiled, response);
         var samples = evaluator.Advance(AnimationTestTime.Seconds(read.Tick.Value / 120.0));

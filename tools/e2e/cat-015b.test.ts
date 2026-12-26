@@ -65,7 +65,6 @@ test('CAT015b lesson '+lesson+' route '+route+' real UI and exact lifecycle',asy
     d.page.on('console',m=>{const t=m.text();
         if(t.startsWith('CCGPU '))reads.push(decodeWorkshopResponse(Buffer.from(t.slice(6),'base64')));
         if(t.startsWith('CCGPU_RETAINED '))events.push(decodeWorkshopResponse(Buffer.from(t.slice(15),'base64')));
-        // A clock recalibration fails every suite through WorkshopDriver.close (Story 9.4b).
         if(m.type()==='error')errors.push(t);
     });d.page.on('pageerror',e=>errors.push(e.message));
     try{

@@ -88,8 +88,8 @@ public static partial class PhysicsGpuAbi
 
     public static PhysicsElectricalRead ReadElectrical(ReadOnlySpan<byte> data)
     {
-        Header(data);
-        var layout = Layout(data);
+        var layout = HeaderLayout(data);
+        Header(data, layout);
         var count = layout.ElectricalSources;
         var values = new ElectricalSourceRead[count];
         for (var i = 0; i < count; i++)
@@ -156,8 +156,8 @@ public static partial class PhysicsGpuAbi
     /// finite, or nonzero padding is refused.</summary>
     public static StandingDrawRead[] ReadStandingDraws(ReadOnlySpan<byte> data)
     {
-        Header(data);
-        var layout = Layout(data);
+        var layout = HeaderLayout(data);
+        Header(data, layout);
         var draws = new StandingDrawRead[layout.StandingDraws];
         for (var i = 0; i < draws.Length; i++)
         {

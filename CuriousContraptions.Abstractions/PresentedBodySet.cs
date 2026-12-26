@@ -15,6 +15,18 @@ public readonly struct PresentedBodySet
                 throw new ArgumentException("Presentation identities must be unique and ordered.");
         _values = values.ToArray();
     }
+    public bool TryGet(GpuBodyId id, out PresentedBody body)
+    {
+        for (int low = 0, high = Count - 1; low <= high;)
+        {
+            var middle = (low + high) / 2;
+            body = _values![middle];
+            if (body.Id == id) return true;
+            if (body.Id.Value < id.Value) low = middle + 1; else high = middle - 1;
+        }
+        body = default;
+        return false;
+    }
     public PresentedBody this[int index] => index >= 0 && index < Count ? _values![index] :
         throw new ArgumentOutOfRangeException(nameof(index));
 }

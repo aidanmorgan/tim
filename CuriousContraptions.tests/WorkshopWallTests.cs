@@ -194,7 +194,7 @@ public sealed class WorkshopWallResourceTests(NativeSceneFixture godot)
             godot.Tree.Root.AddChild(part);
             Assert.Equal(ResizeAxes.All, part.ResizableAxes);
             var ringNode = part.GetChildren().OfType<MeshInstance3D>().Single(mesh => mesh.Mesh is TorusMesh);
-            var ring = Assert.IsType<TorusMesh>(ringNode.Mesh);
+            float RingRadius() => Assert.IsType<TorusMesh>(ringNode.Mesh).OuterRadius;
             ringNode.Show();
             Assert.True(ringNode.IsVisibleInTree());
             part.Position = new(1, 2, -1);
@@ -205,7 +205,7 @@ public sealed class WorkshopWallResourceTests(NativeSceneFixture godot)
                 part.SetDimensions(new((float)dimensions[new("width")], (float)dimensions[new("height")], (float)dimensions[new("thickness")]));
                 Assert.Equal(position, part.Position); Assert.Equal(rotation, part.Quaternion);
                 Assert.Equal(part.Dimensions, part.Visual.Scale);
-                Assert.Equal(part.Dimensions.Length() * .5f + .025f, ring.OuterRadius);
+                Assert.Equal(part.Dimensions.Length() * .5f + .025f, RingRadius());
                 // Independent source-art oracle: the inset slab and cream bands do not fill collider corners.
                 var transform = part.GlobalTransform * new Transform3D(Basis.FromScale(part.Dimensions), Vector3.Zero);
                 var slab = new Vector3(1, 1, .998f); var band = new Vector3(.035f, .94f, 1);
@@ -234,7 +234,7 @@ public sealed class WorkshopWallResourceTests(NativeSceneFixture godot)
             Assert.Equal(new Vector3(8, 6, 2), part.Dimensions);
             Assert.Equal(position, part.Position); Assert.Equal(rotation, part.Quaternion);
             part.SetDimensions(new(3, 2, .25f));
-            Assert.Equal(part.Dimensions.Length() * .5f + .025f, ring.OuterRadius);
+            Assert.Equal(part.Dimensions.Length() * .5f + .025f, RingRadius());
         }
         finally { part.GetParent()?.RemoveChild(part); part.Free(); }
     }
@@ -246,12 +246,12 @@ public sealed class WorkshopWallResourceTests(NativeSceneFixture godot)
         try
         {
             godot.Tree.Root.AddChild(ramp);
-            var ring = ramp.GetChildren().OfType<MeshInstance3D>().Select(mesh => mesh.Mesh).OfType<TorusMesh>().Single();
-            var original = ring.OuterRadius;
+            float RingRadius() => ramp.GetChildren().OfType<MeshInstance3D>().Select(mesh => mesh.Mesh).OfType<TorusMesh>().Single().OuterRadius;
+            var original = RingRadius();
             ramp.SetDimensions(new(2, .18f, 1));
-            Assert.Equal(1.025f, ring.OuterRadius);
+            Assert.Equal(1.025f, RingRadius());
             ramp.SetDimensions(new(3, .18f, 1.3f));
-            Assert.Equal(original, ring.OuterRadius);
+            Assert.Equal(original, RingRadius());
         }
         finally { ramp.GetParent()?.RemoveChild(ramp); ramp.Free(); }
     }

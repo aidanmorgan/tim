@@ -31,7 +31,7 @@ public sealed partial class PalettePlacementTests
 
         var last = rows[^1].GetMeta("part_kind").AsString();
         Tap(scene, Middle(rows[^1]));
-        Tap(scene, Assert.Single(Descendants<Camera3D>(scene)).UnprojectPosition(new(0, 3f, 0)));
+        Tap(scene, Assert.Single(Descendants<Camera3D>(scene)).UnprojectPosition(BenchMiddle));
         Assert.Equal(last, Assert.Single(scene.World.Construction.Instances).PartId.Value);
     });
 
@@ -86,7 +86,7 @@ public sealed partial class PalettePlacementTests
         Frame(scene);
         var list = Named(scene, "PartsScroll");
         var row = Descendants<Button>(list).First(button => Shows(list, button));
-        var bench = Assert.Single(Descendants<Camera3D>(scene)).UnprojectPosition(new(0, 3f, 0));
+        var bench = Assert.Single(Descendants<Camera3D>(scene)).UnprojectPosition(BenchMiddle);
         Swipe(scene, Middle(row), bench);
         Tap(scene, bench);
         Assert.Empty(scene.World.Construction.Instances);
@@ -99,7 +99,7 @@ public sealed partial class PalettePlacementTests
     [InlineData(915, 412)]
     public void TheMenuScrollsUnderAFingerAndLiftKeepsItsDrag(int width, int height) => InWindow(new(width, height), scene =>
     {
-        Tap(scene, Assert.Single(Descendants<Camera3D>(scene)).UnprojectPosition(new(0, 3f, 0)));
+        Tap(scene, Assert.Single(Descendants<Camera3D>(scene)).UnprojectPosition(BenchMiddle));
         var part = Assert.Single(scene.World.Parts);
         var list = OpenMenu(scene);
         var (fine, lift) = (MenuButton(list, "Fine rotate"), MenuButton(list, "↕ Lift"));
@@ -131,6 +131,54 @@ public sealed partial class PalettePlacementTests
         Tap(scene, Middle(choice));
         Assert.True(choice.GetPopup().Visible);
         choice.GetPopup().Hide();
+    });
+
+    /// <summary>During a Run a tap on Pause, Resume or Step gives that one command, and a swipe that begins there scrolls the menu and gives
+    /// none. The page sets these buttons anew in every frame, also while the finger is down. failure: a swipe stops or steps the machine,
+    /// or the frames under the finger take its tap away.</summary>
+    [Theory]
+    [InlineData(412, 915, WorkshopCommandKind.Pause)]
+    [InlineData(412, 915, WorkshopCommandKind.Resume)]
+    [InlineData(412, 915, WorkshopCommandKind.Step)]
+    [InlineData(915, 412, WorkshopCommandKind.Pause)]
+    [InlineData(915, 412, WorkshopCommandKind.Resume)]
+    [InlineData(915, 412, WorkshopCommandKind.Step)]
+    public void ATapOnAPlaybackButtonPressesItAndASwipeDoesNot(int width, int height, WorkshopCommandKind kind) => InWindow(new(width, height), (scene, client) =>
+    {
+        Phase(scene, WorkshopSimulationPhase.Running);
+        if (kind != WorkshopCommandKind.Pause) Phase(scene, WorkshopSimulationPhase.Paused);
+        var list = OpenMenu(scene);
+        var button = MenuButton(list, kind switch
+        {
+            WorkshopCommandKind.Pause => "Pause",
+            WorkshopCommandKind.Resume => "Resume",
+            WorkshopCommandKind.Step => "Step",
+            _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "This command has no playback button.")
+        });
+        SwipeUntilShown(scene, list, button, 1);
+        var (asked, scrolled, from) = (client.Commands.Count, list.ScrollVertical, Middle(button));
+        var to = from + new Vector2(0, -60);
+        Touch(from, true);
+        DrawFrames();
+        Drag(from, to);
+        DrawFrames();
+        Touch(to, false);
+        DrawFrames();
+        Assert.NotEqual(scrolled, list.ScrollVertical);
+        Assert.Equal(asked, client.Commands.Count);
+
+        SwipeUntilShown(scene, list, button, 1);
+        Touch(Middle(button), true);
+        DrawFrames();
+        Assert.Equal(asked, client.Commands.Count);
+        Touch(Middle(button), false);
+        DrawFrames();
+        Assert.Equal(kind, Assert.Single(client.Commands.Skip(asked)).Kind);
+
+        void DrawFrames()
+        {
+            for (var frame = 0; frame < 3; frame++) Frame(scene);
+        }
     });
 
     /// <summary>A swipe that begins on the difficulty scrolls the menu and leaves the difficulty; a sideways drag and a tap set it.
@@ -184,7 +232,7 @@ public sealed partial class PalettePlacementTests
         // The menu stands over the middle of the bench here, and the tool is in hand, so a press that reaches the bench places a part.
         OpenMenu(scene);
         var menu = Named(scene, "WorkshopMenu");
-        var at = Assert.Single(Descendants<Camera3D>(scene)).UnprojectPosition(new(0, 3f, 0));
+        var at = Assert.Single(Descendants<Camera3D>(scene)).UnprojectPosition(BenchMiddle);
         menu.Position += menu.GetGlobalTransformWithCanvas().AffineInverse() * at - menu.Size / 2;
         Touch(at, true);
         menu.Visible = false;
@@ -209,17 +257,21 @@ public sealed partial class PalettePlacementTests
     [Fact]
     public void ALiftOnARebuiltListPressesNothing() => InWindow(new(915, 412), scene =>
     {
+        // The lesson's list is short. The free workshop's is long, so another part's row comes to stand under the finger.
         scene.CancelTool();
+        ChooseLesson(scene, new("first_principles"));
         Frame(scene);
         var row = MiddleButton(Named(scene, "PartsScroll"));
         var at = Middle(row);
         Touch(at, true);
-        ActionButton(scene, "↶ Reset").EmitSignal(Button.SignalName.Pressed);
+        ChooseLesson(scene, default);
         Frame(scene);
         Assert.False(GodotObject.IsInstanceValid(row), "precondition: the list was built anew");
         Touch(at, false);
         Frame(scene);
-        Assert.False(HasChosen(scene));
+        Assert.False(HasChosen(scene), "the lift chose a part that was not there when the finger landed");
+        Tap(scene, at);
+        Assert.True(HasChosen(scene), "control: a fresh tap at the same place chooses");
     });
 
     /// <summary>A finger that rests on a name and then swipes scrolls. failure: resting has pressed the name, so the list stands still or a
@@ -448,18 +500,19 @@ public sealed partial class PalettePlacementTests
         }
     }
 
-    private void InWindow(Vector2I window, Action<Workshop> play)
+    private void InWindow(Vector2I window, Action<Workshop> play) => InWindow(window, (scene, _) => play(scene));
+    private void InWindow(Vector2I window, Action<Workshop, PlacementClient> play)
     {
         var root = godot.Tree.Root;
         var size = root.Size;
         root.Size = window;
         // The headless display has no touchscreen of its own; with this it says that it has one, as a phone's does.
         Godot.Input.EmulateTouchFromMouse = true;
-        var (scene, _) = BenchScene(new PartId("ball"), PlacementAnswer.Applied);
+        var (scene, client) = BenchScene(new PartId("ball"), PlacementAnswer.Applied);
         try
         {
             Frame(scene);
-            play(scene);
+            play(scene, client);
         }
         finally
         {

@@ -64,10 +64,11 @@ public sealed partial class PalettePlacementTests
         {
             await AnswerBetweenFrames(transport, () => Perform(scene, PlayerEdit.Raise));
             WorkerMessage(transport, 5);
+            godot.Engine.Iteration();
             transport.ReverseBrowserClock(1);
             godot.Engine.Iteration();
 
-            const string reversed = "Native browser clock retired or reversed.";
+            const string reversed = "The page's own clock ran backwards.";
             Assert.Equal((WorkshopSimulationPhase.Faulted, reversed), (scene.World.WorkshopPhase, scene.World.WorkshopFault));
             Assert.Equal(FaultSite.Presentation, Assert.Single(scene.Diagnostics.Snapshot().OfType<WorkshopFaultDiagnostic>()).Site);
         }
@@ -89,7 +90,8 @@ public sealed partial class PalettePlacementTests
             var hint = Assert.Single(Descendants<Label>(scene), node => node.Name == WorkshopUiControlBoundary.NodeName(WorkshopUiControl.Hint));
             Assert.True(hint.IsVisibleInTree(), "precondition: the hint is shown");
             var reveal = transport.Controls.Last(control => control.Target == RuntimeTestServices.Core.UiCurves.Hint.AnimationTarget);
-            transport.Output(reveal with { To = .1f }, AnimationOutputKind.Acknowledgement);
+            transport.Output(reveal, AnimationOutputKind.Acknowledgement);
+            transport.ShowInterface(reveal with { To = .1f });
             WorkerMessage(transport, 40);
             godot.Engine.Iteration();
             Assert.Equal(.1f, hint.Modulate.A);
@@ -97,11 +99,10 @@ public sealed partial class PalettePlacementTests
             var shown = new List<float>();
             await HoldNativeEditorAcknowledgement(transport, () => ObserveEditorCompletion(() => Perform(scene, PlayerEdit.Raise)), () =>
             {
-                ulong pulse = 0;
                 foreach (var opacity in HintFade)
                 {
                     WorkerMessage(transport, 40);
-                    transport.Output(reveal with { To = opacity }, AnimationOutputKind.Sample, ++pulse);
+                    transport.ShowInterface(reveal with { To = opacity });
                     godot.Engine.Iteration();
                     shown.Add(hint.Modulate.A);
                 }
@@ -143,6 +144,44 @@ public sealed partial class PalettePlacementTests
         finally { Release(scene); }
     }
 
+    /// <summary>An edit that replaces the machine: each body of the new one moves its own node, and a part that is gone is never reached.
+    /// Defect excluded: the frame still finds a body at the node of the machine before, which stops the bench.</summary>
+    [Theory]
+    [InlineData(PlayerEdit.Undo)]
+    [InlineData(PlayerEdit.SwitchLesson)]
+    [InlineData(PlayerEdit.Load)]
+    public async Task AReplacedMachineMovesItsOwnPartsOnly(PlayerEdit edit)
+    {
+        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        var scene = await LiveBench(transport);
+        try
+        {
+            var weight = new PartId("weight");
+            await scene.PlaceAsync(weight, new(new(-2f, 3f, 0f), Quaternion.Identity, null, PlacementRefusal.None));
+            await SettleEditor(() => ObserveEditorCompletion(() => Action(scene, "Save")));
+            await scene.PlaceAsync(weight, new(new(-2f, 5f, 0f), Quaternion.Identity, null, PlacementRefusal.None));
+            var gone = scene.World.Parts.Where(part => part.PartId == weight).MaxBy(part => part.AuthoredId.Value)!;
+            await AnswerBetweenFrames(transport, () => Perform(scene, edit));
+            Assert.False(GodotObject.IsInstanceValid(gone), "precondition: the edit took the second Weight away");
+
+            var read = scene.World.WorkshopRead;
+            var moving = Enumerable.Range(0, read.Bodies.Count).Select(body => read.Bodies[body].Body.Id).Select(id =>
+                Assert.Single(scene.World.Parts.Select(part => part.PhysicalVisual(id)).OfType<Node3D>())).ToArray();
+            Assert.NotEmpty(moving);
+            var placed = moving.Select(node => node.Position).ToArray();
+            // Only the new machine's own poses put them back.
+            foreach (var node in moving) node.Position += Vector3.Up;
+            WorkerMessage(transport, 40);
+            godot.Engine.Iteration();
+
+            Assert.Null(scene.World.WorkshopFault);
+            for (var i = 0; i < moving.Length; i++)
+                Assert.True(placed[i].IsEqualApprox(moving[i].Position), $"{moving[i].Name} is drawn at {moving[i].Position}, not at {placed[i]}");
+            Assert.Empty(godot.Errors.Drain());
+        }
+        finally { Release(scene); }
+    }
+
     /// <summary>Display frames and animation samples leave nothing behind in the session's journal. Defect excluded: each one is kept, so
     /// the page's memory grows by thousands of records a second for as long as the game is open.</summary>
     [Fact]
@@ -161,7 +200,7 @@ public sealed partial class PalettePlacementTests
             for (ulong frame = 1; frame <= 50; frame++)
             {
                 WorkerMessage(transport, 20);
-                transport.Output(control, AnimationOutputKind.Sample, frame);
+                transport.ShowInterface(control with { To = frame / 50f });
                 godot.Engine.Iteration();
             }
             Assert.Null(scene.World.WorkshopFault);
@@ -169,37 +208,36 @@ public sealed partial class PalettePlacementTests
         }
         finally { Release(scene); }
 
-        // The clock's own probes go on with the time, not with the frames.
-        int Records() => transport.Client.Diagnostics.Snapshot().Count(record => record is not WorkshopClockSampleDiagnostic);
+        int Records() => transport.Client.Diagnostics.Snapshot().Length;
     }
 
-    /// <summary>A running shaft is drawn in the display frame its Animation sample is for, and a redraw between frames keeps it.
-    /// Defects excluded: the Workshop draws before the world begins the frame, so the new sample is judged by the previous frame's
-    /// time and the shaft stays behind for that frame; the redraw hides the shaft because no frame is in progress.</summary>
+    /// <summary>A running shaft turns in each frame that shows a later moment, and a redraw between frames leaves it where it is.
+    /// Defects excluded: the shaft is drawn from the frame before; the redraw hides it or moves it ahead of its wheels.</summary>
     [Fact]
-    public async Task AShaftIsDrawnInItsOwnFrameAndThroughARedrawBetweenFrames()
+    public async Task AShaftTurnsWithItsFrameAndStaysThroughARedrawBetweenFrames()
     {
         using var transport = new WorkshopActivationAnimationTests.NativeClient();
         var scene = await BeltBench(transport);
         try
         {
-            var delivered = new System.Numerics.Vector3(-2f, 6f, 1f);
-            var drawn = scene.World.ToGlobal(new(delivered.X, delivered.Y, delivered.Z));
             Assert.Equal(WorkshopCommandOutcome.Applied, (await scene.World.RunWorkshop()).Result.Outcome);
-            await transport.Advance(12);
-            WorkerMessage(transport, 20);
-            DeliverShaftSample(transport, delivered);
-            godot.Engine.Iteration();
-            Assert.DoesNotContain(drawn, DrawnShaftEnds(scene));
+            WorkerMessage(transport, 40);
+            godot.Engine.Iteration(); // the start of the run, at which nothing has turned
+            var before = DrawnShaftEnds(scene);
+            for (var frame = 0; frame < 7; frame++)
+            {
+                await transport.AdvanceWithoutDelivery(6);
+                godot.Engine.Iteration();
+                var drawn = DrawnShaftEnds(scene);
+                Assert.Equal(2, drawn.Length);
+                // The picture stands until a second group of ticks tells how fast the machine runs.
+                if (frame > 0) Assert.NotEqual(before, drawn);
+                before = drawn;
+            }
 
-            // The poses are drawn between two neighbouring ticks, so each tick is delivered.
-            for (var tick = 0; tick < 6; tick++) await transport.Advance(1);
-            godot.Engine.Iteration();
-            Assert.Contains(drawn, DrawnShaftEnds(scene));
-
-            WorkerMessage(transport, 5);
+            await transport.Advance(1);
             scene.RefreshConnectionArtwork(scene.World.WorkshopRead.Presentation.Ropes);
-            Assert.Contains(drawn, DrawnShaftEnds(scene));
+            Assert.Equal(before, DrawnShaftEnds(scene));
             Assert.Null(scene.World.WorkshopFault);
             Assert.Empty(godot.Errors.Drain());
         }
@@ -310,20 +348,6 @@ public sealed partial class PalettePlacementTests
     private static Vector3[] DrawnShaftEnds(Workshop scene) => scene.GetNode<Node3D>("WorkshopConnections").GetChildren().OfType<MeshInstance3D>()
         .Where(node => node.Mesh is SphereMesh && node.Visible).Select(node => node.Position).ToArray();
 
-    /// <summary>The Animation worker's geometry for its newest due pulse, one millisecond clear of a pulse boundary, with one end where no
-    /// installed shaft has it.</summary>
-    private static void DeliverShaftSample(WorkshopActivationAnimationTests.NativeClient transport, System.Numerics.Vector3 end)
-    {
-        var schedule = transport.Schedule;
-        var scheduling = RuntimeTestServices.Core.Scheduling;
-        var rate = schedule.Settings.AnimationRate;
-        var pulse = scheduling.Due(rate, new(transport.NativeNow().Value - schedule.MasterNativeOrigin.Value - NanosecondsPerMillisecond));
-        var geometry = MechanicalLinkPresentation.Evaluate(Assert.Single(transport.InstalledScene.MechanicalLinks),
-            transport.Committed, transport.InstalledScene.Physics) with { SourceMarker = end };
-        transport.Client.ReceiveAnimation(RuntimeTestServices.Core.Codecs.Animation.Geometry(new(101, 206), new(1), schedule.Revision,
-            new(transport.Committed.Epoch, schedule.World.Epoch.Value, pulse, scheduling.Deadline(rate, pulse), geometry)));
-    }
-
     /// <summary>A bench driven by the engine's own frames over the production browser client: a supply, a receiver, a wall placed by the
     /// player and selected, and a save of the bench without the wall.</summary>
     private async Task<Workshop> LiveBench(WorkshopActivationAnimationTests.NativeClient transport)
@@ -340,7 +364,6 @@ public sealed partial class PalettePlacementTests
             Assert.Equal(3, scene.World.Parts.Count);
             Assert.Empty(Select(scene, scene.World.Parts.Single(part => part.PartId == wall)));
             scene.SetProcess(true);
-            scene.SetPhysicsProcess(true);
             WorkerMessage(transport, 40);
             godot.Engine.Iteration();
             Assert.Null(scene.World.WorkshopFault);
@@ -356,7 +379,7 @@ public sealed partial class PalettePlacementTests
         HoldNativeEditorAcknowledgement(transport, () => ObserveEditorCompletion(edit), () => WorkerMessage(transport, 40));
 
     private static void WorkerMessage(WorkshopActivationAnimationTests.NativeClient transport, long afterMilliseconds) =>
-        transport.AdvanceBrowserClockTo(new(transport.NativeNow().Value + afterMilliseconds * NanosecondsPerMillisecond));
+        transport.AdvanceBrowserClockTo(new(transport.BrowserNow().Value + afterMilliseconds * NanosecondsPerMillisecond));
 
     private static OptionButton LevelPicker(Workshop scene) => Assert.Single(Descendants<OptionButton>(scene),
         node => node.Name == WorkshopUiControlBoundary.NodeName(WorkshopUiControl.LevelPicker));
@@ -370,7 +393,7 @@ public sealed partial class PalettePlacementTests
             case PlayerEdit.Place:
                 Choose(scene, new("rope_anchor"));
                 using (var click = new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true,
-                    Position = Assert.Single(Descendants<Camera3D>(scene)).UnprojectPosition(new Vector3(-5.8f, 3f, 0f)) })
+                    Position = Assert.Single(Descendants<Camera3D>(scene)).UnprojectPosition(BenchMiddle with { X = -5.8f }) })
                     scene._UnhandledInput(click);
                 break;
             case PlayerEdit.Drag: PerformSelectedPoseGesture(scene, wall, SelectedPoseGesture.Slide); break;

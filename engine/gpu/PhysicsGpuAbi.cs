@@ -178,17 +178,21 @@ public static partial class PhysicsGpuAbi
         return bytes;
     }
 
-    public static WorkshopGpuProfile ReadProfile(ReadOnlySpan<byte> data)
+    public static WorkshopGpuProfile ReadProfile(ReadOnlySpan<byte> data) => ReadProfile(data, HeaderLayout(data));
+
+    private static WorkshopGpuProfile ReadProfile(ReadOnlySpan<byte> data, PhysicsWorldLayout layout)
     {
-        Header(data);
+        Header(data, layout);
         var profile = new WorkshopGpuProfile((SimulationCadence)R32(data, HeaderCadenceOffset),
             (PhysicalStepProfile)R32(data, HeaderPhysicalProfileOffset), new(R64(data, HeaderRevisionOffset)));
         profile.Validate(); return profile;
     }
 
-    public static PhysicsFailure ReadFailure(ReadOnlySpan<byte> data)
+    public static PhysicsFailure ReadFailure(ReadOnlySpan<byte> data) => ReadFailure(data, HeaderLayout(data));
+
+    private static PhysicsFailure ReadFailure(ReadOnlySpan<byte> data, PhysicsWorldLayout layout)
     {
-        Header(data);
+        Header(data, layout);
         var status = (PhysicsCandidateStatus)R32(data, HeaderStatusOffset); var failure = (PhysicsFailure)R32(data, HeaderFailureOffset);
         if (!ClosedSet.IsDefined(status) || !ClosedSet.IsDefined(failure) ||
             (status == PhysicsCandidateStatus.Committed) != (failure == PhysicsFailure.None))
@@ -225,11 +229,10 @@ public static partial class PhysicsGpuAbi
     }
 
 
-    public static ContactTriggerRead ReadTrigger(ReadOnlySpan<byte> data, int slot)
+    public static ContactTriggerRead ReadTrigger(ReadOnlySpan<byte> data, PhysicsWorldLayout layout, int slot)
     {
-        if (ReadFailure(data) != PhysicsFailure.None || slot < 0 || (uint)slot >= R32(data, HeaderTriggerCountOffset))
+        if (ReadFailure(data, layout) != PhysicsFailure.None || slot < 0 || (uint)slot >= R32(data, HeaderTriggerCountOffset))
             throw new ArgumentException("Invalid contact trigger read.");
-        var layout = Layout(data);
         var record = data.Slice(layout.TriggerOffset(slot), TriggerBytes);
         var owner = R32(record, TriggerOwnerOffset);
         var named = R32(record, TriggerNamedTargetOffset); var target = R32(record, TriggerBodyOffset); var count = R32(record, TriggerCountOffset);
@@ -244,7 +247,7 @@ public static partial class PhysicsGpuAbi
         }
         else
         {
-            (targetId, collider) = ReadQualifyingImpact(data, layout,record, route, owner, named, target, threshold);
+            (targetId, collider) = ReadQualifyingImpact(data, layout, record, route, owner, named, target, threshold);
         }
         return new(new(R64(record, RecordIdentityOffset)), new(R64(data, layout.BodyOffset(checked((int)owner)))),
             targetId, count, collider, R32(record, TriggerOrdinalOffset), RF(record, TriggerPhaseOffset), new(RF(record, TriggerApproachOffset)));
@@ -256,7 +259,7 @@ public static partial class PhysicsGpuAbi
         const string invalid = "Invalid qualifying impact identity, time or normal speed.";
         var colliderSlot = R32(record, TriggerColliderOffset);
         var speed = RF(record, TriggerApproachOffset);
-        var membership = ReadTargetMembership(data, layout,route, named, target);
+        var membership = ReadTargetMembership(data, layout, route, named, target);
         if (!membership.SlotAdmitted || !TryReadImpactCollider(data, layout, colliderSlot, owner, out var collider) ||
             !AdmittedTime(R32(record, TriggerOrdinalOffset), RF(record, TriggerPhaseOffset), R32(data, HeaderSourceOrdinalOffset)) ||
             !float.IsFinite(speed) || speed < threshold || speed > 4096f)
@@ -279,11 +282,10 @@ public static partial class PhysicsGpuAbi
     internal static bool ImpactColliderAdmitted(GpuColliderId collider, bool owned, CollisionParticipation participation) =>
         collider.Value != 0 && owned && participation == CollisionParticipation.Enabled;
 
-    public static OrientationSensorRead ReadOrientationSensor(ReadOnlySpan<byte> data, int slot)
+    public static OrientationSensorRead ReadOrientationSensor(ReadOnlySpan<byte> data, PhysicsWorldLayout layout, int slot)
     {
-        if (ReadFailure(data) != PhysicsFailure.None || slot < 0 || (uint)slot >= R32(data, HeaderOrientationSensorCountOffset))
+        if (ReadFailure(data, layout) != PhysicsFailure.None || slot < 0 || (uint)slot >= R32(data, HeaderOrientationSensorCountOffset))
             throw new ArgumentException("Invalid orientation sensor read.");
-        var layout = Layout(data);
         var record = data.Slice(layout.OrientationSensorOffset(slot), OrientationSensorBytes);
         var body = R32(record, OrientationSensorBodyOffset); var phase = (OrientationSensorPhase)R32(record, OrientationSensorPhaseOffset);
         if (R64(record, RecordIdentityOffset) == 0 || body >= R32(data, HeaderBodyCountOffset) || !ClosedSet.IsDefined(phase) ||
@@ -321,7 +323,7 @@ public static partial class PhysicsGpuAbi
 
     public static PhysicalCommitRevision ReadPhysicalRevision(ReadOnlySpan<byte> data)
     {
-        Header(data);
+        Header(data, HeaderLayout(data));
         return new(R64(data, HeaderPhysicalRevisionOffset));
     }
 
@@ -476,7 +478,7 @@ public static partial class PhysicsGpuAbi
                 throw new ArgumentException("Invalid collider extrusion coordinate.");
             if (extrusionJoint != 0)
             {
-                var joint = ReadPrismatic(candidate, (int)extrusionJoint - 1);
+                var joint = ReadPrismatic(candidate, layout, (int)extrusionJoint - 1);
                 var extrusion = new ClippedExtrusionDeclaration(joint.Id, joint.BodyB, joint.BodyA,
                     RF(collider, ColliderExtrusionCutOffset), RF(collider, ColliderExtrusionDistalOffset),
                     new(RF(collider, ColliderHalfExtentsOffset), RF(collider, ColliderHalfExtentsOffset + 8)));
@@ -501,7 +503,7 @@ public static partial class PhysicsGpuAbi
             var offset = layout.TriggerOffset(i);
             if (!candidate.Slice(offset, TriggerCountOffset).SequenceEqual(source.Slice(offset, TriggerCountOffset)))
                 throw new ArgumentException("Contact trigger declaration changed.");
-            var trigger = ReadTrigger(candidate, i);
+            var trigger = ReadTrigger(candidate, layout, i);
             if (trigger.OccurrenceCount != 0 && (expectedTick.Value == 0 ||
                 Before(trigger.EventOrdinal, trigger.EventPhase, R32(source, HeaderSourceOrdinalOffset), 0f)))
                 throw new ArgumentException("Impact event does not belong to this candidate interval.");
@@ -520,7 +522,7 @@ public static partial class PhysicsGpuAbi
             if (expectedTick.Value == 0 && !candidate.Slice(offset + OrientationSensorRotationOffset, RotationBytes).SequenceEqual(
                     candidate.Slice(layout.BodyOffset(checked((int)R32(candidate, offset + OrientationSensorBodyOffset))) + BodyRotationOffset, RotationBytes)))
                 throw new ArgumentException("Orientation sensor initial pose differs from its body's admitted rotation.");
-            var current = ReadOrientationSensor(candidate, i); var previous = ReadOrientationSensor(source, i);
+            var current = ReadOrientationSensor(candidate, layout, i); var previous = ReadOrientationSensor(source, layout, i);
             // Sticky within a world: a fired sensor never regresses or re-emits; a new event belongs to this interval.
             if (previous.Phase == OrientationSensorPhase.Fired)
             {
@@ -565,9 +567,15 @@ public static partial class PhysicsGpuAbi
         PhysicalPhase.IsAdmitted(ordinal, phase) && ordinal <= end && (ordinal != end || phase <= 0f);
     private static bool Before(uint a, float ap, uint b, float bp) => a < b || (a == b && ap < bp);
 
-    private static void Header(ReadOnlySpan<byte> data)
+    /// <summary>The layout that the world's own header names; the caller checks the rest of the header with it.</summary>
+    private static PhysicsWorldLayout HeaderLayout(ReadOnlySpan<byte> data) =>
+        data.Length >= HeaderBytes ? Layout(data) : throw new ArgumentException("Unsupported generic physics record.");
+
+    /// <summary>Checks the header against <paramref name="layout"/>, the layout of this world. A row reader takes the layout from its caller,
+    /// because a layout is an object and a tick reads hundreds of rows.</summary>
+    private static void Header(ReadOnlySpan<byte> data, PhysicsWorldLayout layout)
     {
-        if (data.Length < HeaderBytes || data.Length != ByteLength(data) ||
+        if (data.Length < HeaderBytes || data.Length != layout.ByteLength ||
             R32(data, HeaderReservedOffset) != 0 ||
             (R64(data, HeaderDocumentLowOffset) == 0 && R64(data, HeaderDocumentHighOffset) == 0) || R64(data, HeaderNextIdentityOffset) == 0 ||
             // No capacity bounds a population (Story 9R.5b); only the populations' own relations do.

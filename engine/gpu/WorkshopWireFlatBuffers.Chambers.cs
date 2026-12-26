@@ -119,14 +119,9 @@ public static partial class WorkshopWireFlatBuffers
         {
             var row = response.FiniteWorkActuators(i)!.Value;
             values[i] = new(new(row.Id), new(row.Store), new(row.Region), row.OccurrenceCount,
-                LastRequestResult(row),
+                HasStated(row.HasResult, row.Result) ? ObservationEnum<FiniteWorkRequestResult>(row.Result) : null,
                 new(row.Payload), new(row.Debit), ObservationEnum<FiniteWorkClearance>(row.Clearance));
         }
         return new(values);
     }
-
-    // The record carries the result's own value beside its presence; a record with no result and a nonzero result value is refused.
-    private static FiniteWorkRequestResult? LastRequestResult(W.FiniteWorkActuatorReadRecord row) =>
-        row.HasResult ? ObservationEnum<FiniteWorkRequestResult>(row.Result)
-            : row.Result == 0 ? null : throw new ArgumentException("A finite-work record with no result carries a result value.");
 }

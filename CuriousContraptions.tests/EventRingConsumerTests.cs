@@ -26,7 +26,7 @@ public sealed class EventRingConsumerTests
         new(source, new PortId("ActivationOut"), target, new PortId("ActivationIn"), WorkshopConnectionDomain.Activation);
     private static WorkshopResponse Response(WorkshopRead read, ulong publication, ulong projection = 1) =>
         new(default, WorkshopResponseKind.Read, new(WorkshopCommandOutcome.Applied, WorkshopRejection.None), WorkshopSimulationPhase.Running,
-            read, new(101, 206), new(publication), new(1), new(1), new(projection), new(read.Tick.Value));
+            read, new(101, 206), new(publication), new(1), new(projection), new(read.Tick.Value));
     private static float F(AnimationValue value) => BitConverter.UInt32BitsToSingle(value.CanonicalBits);
 
     /// <summary>The Animation worker's consumer loop over a real run.</summary>
@@ -49,7 +49,7 @@ public sealed class EventRingConsumerTests
             var read = Harness.Committed;
             _publication = 1;
             Presentation = new(new CuriousContraptions.Presentation.AnimationServices(), CompiledSceneFixture.Compile(Construction), Response(read, _publication));
-            World = new(read.Epoch, new(1), read.Tick, new(read.Capture!.Value.Time.Value), WorldPlayback.Running);
+            World = new(read.Epoch, new(1), read.Tick, WorldPlayback.Running);
             Delivered.Clear();
         }
 
@@ -111,7 +111,7 @@ public sealed class EventRingConsumerTests
     /// its committed reads, one each tick.</summary>
     private static async Task<(List<SimulationEventRecord> Records, ContactWorkOccurrence[] Hits, List<WorkshopRead> Reads)> BumperRun()
     {
-        await using var ring = await WorkshopIntegrationHarness.Running(Bench([WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("ball"), new(1), 0, 4.5f, 0, 0, 0, 0, 1),
+        await using var ring = await WorkshopIntegrationHarness.Running(Bench([WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("ball"), new(1), 0, 4.35f, 0, 0, 0, 0, 1),
             PlacedParts.Bumper(new(2), 0, 3, 0)], []));
         await ring.Advance(440);
         return (ring.Records, ring.Ledgers.SelectMany(ledger => Enumerable.Range(0, ledger.OccurrenceCount).Select(ledger.Occurrence))
@@ -119,11 +119,11 @@ public sealed class EventRingConsumerTests
     }
 
     // The bench, from the declarations: a Ball (mass 1 kg, collider radius .34 m, restitution .55, linear drag .04/s, gravity 9.81 m/s²)
-    // released at rest at y 4.5 above a static Bumper sphere (radius .65 m, restitution 1) at y 3, at the default strength 8 m/s: a store
+    // released at rest at y 4.35 above the button of a static Bumper (restitution 1) at y 3, at the default strength 8 m/s: a store
     // of 1 kg·(8 m/s)² = 64 J (CAT-015 §8). A contact bounces at the product of the restitutions and the store then kicks it toward the
     // 8 m/s normal speed (the full kick, or the partial one the balance buys).
     private const double G = 9.81, LinearDrag = .04, BounceRestitution = .55 * 1.0, Strength = 8, BallMass = 1, ReferenceMass = 1;
-    private const double ContactHeight = 3 + .65 + .34; // the ball's centre when the spheres touch, the bumper directly below
+    private const double ContactHeight = 3 + .5 + .34; // the ball's centre when it touches the top of the button, .5 m over the Bumper's origin
     private const double StoreCapacity = ReferenceMass * Strength * Strength;
 
     /// <summary>Height and upward speed after <paramref name="t"/> s of vertical flight from <paramref name="y0"/> at upward speed
@@ -171,8 +171,8 @@ public sealed class EventRingConsumerTests
     {
         var (records, rows, reads) = await BumperRun();
         var impacts = records.Where(record => record.Kind == SimulationEventKind.Impact).ToArray();
-        var t1 = Arrival(4.5, 0);
-        var v1 = -Flight(4.5, 0, t1).Speed;
+        var t1 = Arrival(4.35, 0);
+        var v1 = -Flight(4.35, 0, t1).Speed;
         var flight2 = Arrival(ContactHeight, Strength);
         var v2 = -Flight(ContactHeight, Strength, flight2).Speed;
         var t2 = t1 + flight2;
@@ -517,7 +517,7 @@ public sealed class EventRingConsumerTests
         await using var ring = await WorkshopIntegrationHarness.Running(bench);
         var run = new Animation(ring, bench);
         var duration = (double)Duration(part);
-        var target = WorkshopDeclaredPresentation.Targets(CompiledSceneFixture.Compile(bench)).First(entry => entry.Owner == owner);
+        var target = CompiledSceneFixture.Compile(bench).Presentation.First(entry => entry.Owner == owner);
         var property = WorkshopDeclaredPresentation.Property(DeclaredPhysics.Of(part).Presentation.Bindings[0].Property);
         var tick = run.Harness.Committed.Tick.Value + 1;
         SimulationEventRecord At(ulong sequence, double seconds) => new(sequence, tick, kind, EventSource(bench, owner, kind), 0,
@@ -939,7 +939,7 @@ public sealed class EventRingConsumerTests
     private const string AnimationWorker = "CuriousContraptions.Animation.Worker/wwwroot/worker.ts";
     private const string WorkshopClient = "CuriousContraptions.web/wwwroot/workshop-client.ts";
 
-    // Each file's complete list of views and `.buffer` accesses (pose ring, clock ring, wire and sample buffers); none is over the event
+    // Each file's complete list of views and `.buffer` accesses (wire buffers); none is over the event
     // ring, whose one view is the wrapper's `BigUint64Array(buffer` in the module. A new view or `.buffer` access anywhere in these files
     // (the reviewer's G3 `events.ring.buffer` in the client, G4 `const { buffer: shared } = eventRing` in the worker) fails until it is
     // reviewed and listed here; the ring itself must go through EventRingMemory.
@@ -953,25 +953,18 @@ public sealed class EventRingConsumerTests
             ["DataView(batch.buffer", "Uint8Array(batch", "BigUint64Array(copy.buffer",
                 // The second DataView reads the ACK key from an owned copy of the sequence.
                 "DataView(bytes.buffer", "Uint8Array(bytes", "Uint8Array(bytes", "Uint8Array(sequenceBytes", "Uint8Array(bytes",
-                "Uint8Array(bytes", "Uint8Array(identity", "Uint8Array(poseSlot",
-                "Uint8Array(host.Bootstrap", "Uint8Array(host.AnimationPeer", "Float64Array(nativeClockEvidence", "Uint8Array(host.AnimationPeer"],
-            // The queued physical packet owns its bytes and exact receipt, followed by the reliable ACK's owned pair; an ordered
-            // browser schedule control leaves the egress with its own bytes, and an Animation control goes to the port at once. The
-            // committed read reaches Animation through the latest-read slot, not a posted copy (ENGINE-ONE-WAY-INSTALL D5).
-            ["batch", "copy", "bytes", "item.bytes", "item.identity", "item.bytes", "item.bytes", "item.sequence",
-                "observation", "control", "nativeClock", "masterPeer", "animationPeer"]),
+                "Uint8Array(bytes"],
+            // The ordered messages each leave with their own bytes: a schedule control or a failed attempt, and an acknowledgement with
+            // its sequence. An Animation control goes to the port at once. Ticks are not posted: they go through the tick ring.
+            ["batch", "copy", "bytes", "item.bytes", "item.bytes", "item.sequence", "observation", "control"]),
         (AnimationWorker,
-            ["Uint8Array(bytes", "Uint8Array(bytes", "Uint8Array(bytes", "DataView(value.buffer", "DataView(value.buffer", "Float64Array(nativeClockEvidence"],
-            ["value", "observation", "value", "value", "value", "nativeClock"]),
+            ["Uint8Array(bytes", "Uint8Array(bytes"],
+            ["value", "observation"]),
         (WorkshopClient,
             ["DataView(bytes.buffer", "Uint8Array(bootstrapBytes",
-                // Story 9A.44: the Animation output is read through one DataView over its named offsets.
-                "Uint8Array(bootstrapBytes", "DataView(item.animationOutput.buffer",
-                "DataView(masterPeer.buffer", "Uint8Array(bytes", "Uint8Array(bytes", "Uint8Array(sequenceBytes", "Uint8Array(bytes",
-                "Uint8Array(bytes"],
+                "Uint8Array(bootstrapBytes", "Uint8Array(bytes", "Uint8Array(sequenceBytes", "Uint8Array(bytes", "Uint8Array(bytes"],
             // One-way installation: the client sends no schedule control back to the Simulation.
-            ["bytes", "message.readIdentity", "bootstrap", "item.animationOutput", "animationAcknowledged", "masterPeer", "bootstrap",
-                "animationControl", "owned"]),
+            ["bytes", "bootstrap", "bootstrap", "animationControl", "owned"]),
     ];
 
     // Architecture guard (docs/testing-guidance.md): a plain (non-atomic) access on either side of the ring behaves identically under any

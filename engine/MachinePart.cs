@@ -79,13 +79,10 @@ public sealed partial class MachinePart : Node3D, IResizablePart
         {
             if (!float.IsFinite(value) || value <= 0) throw new ArgumentOutOfRangeException(nameof(value));
             _pickRadius = value;
-            if (_highlight?.Mesh is TorusMesh ring)
-            {
-                ring.InnerRadius = Mathf.Max(0, value - .025f);
-                ring.OuterRadius = value + .025f;
-            }
+            if (_highlight is not null) _highlight.Mesh = WorkshopArtwork.RingMesh(value, HighlightThickness);
         }
     }
+    private const float HighlightThickness = .025f;
     private MeshInstance3D? _highlight;
     private bool _built;
     private IPresentationServices _presentation = null!;
@@ -365,16 +362,19 @@ public sealed partial class MachinePart : Node3D, IResizablePart
         _artwork = artwork;
         _writers = artwork.Writers;
         _physicalSpans = artwork.Spans;
+        _drawn = FindChildren("*", nameof(MeshInstance3D), true, false).OfType<MeshInstance3D>().ToArray();
         _built = true;
     }
 
     private void EnsureHighlight()
     {
         if (_highlight is not null) return;
-        _highlight = WorkshopArtwork.Ring(this, PickRadius, .025f, new("#efffbd"), new(0, 0, .02f));
+        _highlight = WorkshopArtwork.Ring(this, PickRadius, HighlightThickness,new("#efffbd"), new(0, 0, .02f));
         _highlight.RotationDegrees = new(90, 0, 0);
         _highlight.Visible = false;
     }
+
+    internal IEnumerable<GpuBodyId> BodyIds => _physicalBodies.Keys.Prepend(AuthoredId);
 
     internal Node3D? PhysicalVisual(GpuBodyId id)
     {
@@ -752,6 +752,18 @@ public sealed partial class MachinePart : Node3D, IResizablePart
         return (dependency.Mesh, copy);
     }
 
+    private readonly PartOpacity _opacity = new();
+    /// <summary>Everything that the artwork draws, without the ring of a selected part.</summary>
+    private MeshInstance3D[] _drawn = [];
+
+    /// <summary>Shows the artwork with this much of its own opacity; 1 is its own look.</summary>
+    internal void SetOpacity(float opacity) => _opacity.Show(_drawn, opacity);
+
+    public override void _Notification(int what)
+    {
+        if (what == NotificationPredelete) _opacity.Release();
+    }
+
     public void SetSelected(bool selected)
     {
         if (_highlight is not null) _highlight.Visible = selected;
@@ -828,15 +840,16 @@ public sealed class WorkshopPhysicalPresentation
         return inverse;
     }
 
-    public void Apply(IReadOnlyList<MachinePart> parts, Transform3D worldTransform, PresentedBodySet poses)
+    public void Apply(InstalledParts installed, Transform3D worldTransform, PresentedBodySet poses)
     {
+        var parts = installed.Parts;
         GrowTargets(poses.Count);
         try
         {
             for (var index = 0; index < poses.Count; index++)
             {
                 var pose = poses[index];
-                var target = ResolveTarget(parts, pose.Id);
+                var target = installed.Node(pose.Id);
                 _targets[index] = target;
                 var desired = worldTransform * BodyTransform(pose.Cell, pose.Local, pose.Rotation);
                 _frames.Add(target, LocalPose(target, desired, _frames));
@@ -861,16 +874,27 @@ public sealed class WorkshopPhysicalPresentation
         _frames.EnsureCapacity(capacity);
     }
 
-    private static Node3D ResolveTarget(IReadOnlyList<MachinePart> parts, GpuBodyId id)
+}
+
+/// <summary>The parts of one installed construction and the node of each body, found once. The next construction gets its own.</summary>
+public sealed class InstalledParts
+{
+    internal static readonly InstalledParts None = new([], []);
+    private readonly Dictionary<GpuBodyId, Node3D> _nodes = [];
+    internal IReadOnlyList<MachinePart> Parts { get; }
+
+    /// <summary>Refuses a body that two nodes claim, and a moving one of <paramref name="bodies"/> that none does.</summary>
+    internal InstalledParts(IReadOnlyList<MachinePart> parts, ReadOnlySpan<RigidBodyDeclaration> bodies)
     {
-        Node3D? owned = null;
-        for (var i = 0; i < parts.Count; i++)
-        {
-            var target = parts[i].PhysicalVisual(id);
-            if (target is null) continue;
-            if (owned is not null) throw new ArgumentException("Presented body has multiple owned visual bindings.");
-            owned = target;
-        }
-        return owned ?? throw new ArgumentException("Presented body has no owned visual binding.");
+        Parts = parts;
+        foreach (var part in parts)
+            foreach (var id in part.BodyIds)
+                if (part.PhysicalVisual(id) is { } node && !_nodes.TryAdd(id, node))
+                    throw new ArgumentException("Presented body has multiple owned visual bindings.");
+        foreach (var body in bodies)
+            if (body.Motion == RigidMotionKind.Dynamic) _ = Node(body.Id);
     }
+
+    internal Node3D Node(GpuBodyId id) => _nodes.TryGetValue(id, out var node) ? node :
+        throw new ArgumentException("Presented body has no owned visual binding.");
 }

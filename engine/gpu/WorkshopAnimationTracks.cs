@@ -13,7 +13,6 @@ public sealed class WorkshopAnimationTracks : IWorkshopAnimationTracks
     private readonly IAnimationBatch Tracks;
     public WorkshopAnimationTracks(IAnimationServices animation) => Tracks = animation.CreateBatch();
     private Track[] Instances = new Track[16];
-    private PhysicalTime _evaluated;
     private struct Track { public IAnimationHandle? Handle; public WorkshopAnimationControl Control; }
     public int Capacity => Instances.Length;
 
@@ -33,7 +32,7 @@ public sealed class WorkshopAnimationTracks : IWorkshopAnimationTracks
             throw new ArgumentException("Visibility requires its registered target.");
     }
 
-    public AnimationControlApplication Apply(WorkshopAnimationControl control, PhysicalTime masterTime)
+    public AnimationControlApplication Apply(WorkshopAnimationControl control, PhysicalTime now)
     {
         Validate(control);
         var slot = -1; var vacant = -1; var occupied = 0;
@@ -73,8 +72,7 @@ public sealed class WorkshopAnimationTracks : IWorkshopAnimationTracks
             var handle = Tracks.Register(new(control.Target, control.Property), definition);
             if (start)
             {
-                // The early end of the mapped time steps back when a wide exchange replaces a narrow one, but an evaluated moment is past.
-                Tracks.StartAt(handle, PhysicalTime.Max(masterTime, _evaluated));
+                Tracks.StartAt(handle, now);
                 started = true;
             }
             Tracks.SetVisible(handle, control.Visible);
@@ -88,11 +86,7 @@ public sealed class WorkshopAnimationTracks : IWorkshopAnimationTracks
         return new(BitConverter.UInt32BitsToSingle(Tracks.Read(Instances[slot].Handle!).Value.CanonicalBits), started);
     }
 
-    public void Advance(ulong sequence, PhysicalTime presentationTime)
-    {
-        Tracks.Advance(sequence, presentationTime, default);
-        _evaluated = presentationTime;
-    }
+    public void Advance(ulong sequence, PhysicalTime presentationTime) => Tracks.Advance(sequence, presentationTime, default);
 
     public bool TryRead(int slot, out WorkshopAnimationControl control, out float value)
     {

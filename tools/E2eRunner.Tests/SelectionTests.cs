@@ -138,12 +138,12 @@ public sealed class SelectionTests
     [Fact]
     public void PartPreplacedByADeclaredLevelSelectsThatLevelsSuites()
     {
-        // domino_effect's current typed placements lock a Basketball, the end Domino and a Signal lamp. clock-master declares that
-        // level but does not place a lamp itself, so changing the lamp selects it only through the level (B1, spec D6).
-        var selection = Select(["elements/SignalLamp/SignalLampElementDeclaration.cs"]);
+        // domino_effect's current typed placements lock a Basketball, the end Domino and a Signal lamp. cat-023b declares that
+        // level but does not place a Basketball itself, so changing the Basketball selects it only through the level (B1, spec D6).
+        var selection = Select(["elements/Ball/BallElementDeclaration.cs"]);
         Assert.Equal(SelectionMode.Selected, selection.Mode);
-        Assert.Contains("integration: level domino_effect places lamp",
-            Assert.Single(selection.Suites, suite => suite.Suite == SuiteId.ClockMaster).Reasons);
+        Assert.Contains("integration: level domino_effect places ball",
+            Assert.Single(selection.Suites, suite => suite.Suite == SuiteId.Cat023b).Reasons);
         // Control: the lesson no longer pre-places a Bowling ball, so a Bowling ball change reaches no suite through domino_effect.
         var bowling = Select(["elements/BowlingBall/BowlingBallElementDeclaration.cs"]).Suites.Select(suite => suite.ReasonLine).ToArray();
         Assert.Contains("cat-014\town: elements/BowlingBall/BowlingBallElementDeclaration.cs changes bowling; integration: places bowling", bowling);

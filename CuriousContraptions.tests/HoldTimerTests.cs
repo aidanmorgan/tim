@@ -248,7 +248,7 @@ public sealed class HoldTimerTests
         async Task Check(WorkshopRead before, WorkshopRead expected, bool forged)
         {
             await using var device = new CandidateTransport();
-            await using var simulation = new WorkshopSimulation(device, new WorkshopPhysicsEngineTests.StepClock(),
+            await using var simulation = new WorkshopSimulation(device,
                 CompiledSceneFixture.Compile(new(new(1), WorkshopCadenceSettings.Default(), WorkshopInstances.Empty)), new(1), new WorkshopPhysicsEngineTests.NoInstallation(), GpuDeviceOwnership.Borrowed);
             Assert.Equal(WorkshopCommandOutcome.Applied, (await simulation.Initialize()).Outcome);
             Assert.Equal(WorkshopCommandOutcome.Applied, (await simulation.Construct(CompiledSceneFixture.Compile(construction))).Outcome);
@@ -464,7 +464,7 @@ public sealed class HoldTimerPresentationTests(NativeSceneFixture godot)
 {
     private static WorkshopResponse Response(WorkshopRead read, ulong publication) =>
         new(default,WorkshopResponseKind.Read,new(WorkshopCommandOutcome.Applied,WorkshopRejection.None),
-            WorkshopSimulationPhase.Running,read,new(101,206),new(publication),new(1),new(1),new(1),new(read.Tick.Value));
+            WorkshopSimulationPhase.Running,read,new(101,206),new(publication),new(1),new(1),new(read.Tick.Value));
 
     [Fact]
     public async Task ActualCommittedWindowDrivesAnchoredBarAndIndependentLampAndHiddenCatchUp()
@@ -504,14 +504,14 @@ public sealed class HoldTimerPresentationTests(NativeSceneFixture godot)
             Assert.InRange(secondLoss, firstLoss - widthAllowance, firstLoss + widthAllowance);
             Assert.Equal(new Color("#f7cb52"),material.AlbedoColor);
 
-            var time=first.Capture!.Value.Time.Value/1_000_000_000d+.11;
+            var expiry=expired.Tick.Value*(double)construction.Settings.PhysicalStepsPerCommit/WorkshopCadenceSettings.PhysicalFrequency;
 
-            var target=WorkshopDeclaredPresentation.Targets(CompiledSceneFixture.Compile(construction)).First(row=>row.Owner.Value==3).Target;
+            var target=CompiledSceneFixture.Compile(construction).Presentation.First(row=>row.Owner.Value==3).Target;
             evaluator.SetVisible(target,AnimationProperty.UniformScale,false);
             evaluator.Accept(Response(expired,5));
-            Assert.DoesNotContain(evaluator.Advance(AnimationTestTime.Seconds(time+.2)),sample=>sample.Owner.Value==3);
+            Assert.DoesNotContain(evaluator.Advance(AnimationTestTime.Seconds(expiry)),sample=>sample.Owner.Value==3);
             evaluator.SetVisible(target,AnimationProperty.UniformScale,true);
-            ApplySamples(AnimationTestTime.Seconds(time+.21));
+            ApplySamples(AnimationTestTime.Seconds(expiry+.11)); // the lamp's declared fade takes 0.1 s
             Assert.False(bar.Visible); Assert.Equal(.001f,bar.Scale.X); Assert.Equal(-.5f,bar.Position.X);
             Assert.Equal(new Color("#556573"),material.AlbedoColor);
             Assert.Throws<ArgumentException>(()=>evaluator.Accept(Response(first,6)));

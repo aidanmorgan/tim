@@ -386,7 +386,7 @@ public sealed class RunControlTableTests
             Assert.Equal(authentic.Response.Session, genuine.Session);
             Assert.Equal(authentic.Response.Cadence, genuine.Cadence);
             Assert.Equal(authentic.Response.Projection, genuine.Projection);
-            Assert.Equal(initial.Capture, genuine.Read.Capture);
+            Assert.Equal(initial.PhysicalRevision, genuine.Read.PhysicalRevision);
             Assert.False(attempted.IsCompleted);
             Assert.Equal(receipt, LatestReceipt());
             Assert.DoesNotContain(refused, transport.CompletedAcknowledgements);
@@ -394,7 +394,7 @@ public sealed class RunControlTableTests
             {
                 Assert.Equal(refused, held.Sequence);
                 Assert.Equal(genuine.Projection, held.Projection);
-                Assert.Equal(genuine.Read.Capture, held.Read.Capture);
+                Assert.Equal(genuine.Read.PhysicalRevision, held.Read.PhysicalRevision);
                 Assert.Equal(atArrival ? appliedResult : genuine.Result, held.Result);
                 return atArrival ? genuine : held with { Result = appliedResult };
             });

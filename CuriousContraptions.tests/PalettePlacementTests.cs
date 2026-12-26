@@ -354,8 +354,8 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
     }
 
     // F.6 F-1, coordinator decision B1: the preview and the click share one composed pose. A Basketball dropped into a plate whose face
-    // lies at the top of the bench would rest above the 9 m volume: the preview hides, and the click is refused with the typed
-    // UnplaceablePose message, no command, no undo and an unchanged construction. Control: the same drop into a plate at 8 m rests at
+    // lies at the top of the bench would stand above the 9 m volume: the preview hides, and the click is refused with its own
+    // message, no command, no undo and an unchanged construction. Control: the same ball on a plate at 8 m stands at
     // 8.42 m; the preview shows exactly the pose the click then places.
     [Theory]
     [InlineData(8.9f, false)]
@@ -377,22 +377,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             var camera = Assert.Single(Descendants<Camera3D>(scene));
             camera.Position += Vector3.Up * (height - 3);
             camera.LookAt(new Vector3(0, height, 0));
-            var start = camera.UnprojectPosition(new Vector3(0, 3, 0));
-            using var initialPointer = new InputEventMouseMotion { Position = start, GlobalPosition = start };
-            viewport.PushInput(initialPointer, true);
-            scene._Process(0);
-            var lift = Assert.Single(Descendants<Button>(scene), button => button.HasMeta("action_label") &&
-                button.GetMeta("action_label").AsString() == "↕ Lift");
-            using var press = new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true };
-            lift.EmitSignal(Control.SignalName.GuiInput, press);
-            var liftStart = scene.GetViewport().GetMousePosition();
-            var axis = camera.UnprojectPosition(preview.GlobalPosition + Vector3.Up) - camera.UnprojectPosition(preview.GlobalPosition);
-            using var motion = new InputEventMouseMotion { Position = liftStart + axis * (height - preview.Position.Y) };
-            scene._Input(motion);
-            using var release = new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = false };
-            scene._Input(release);
-            Assert.InRange(preview.Position.Y, height - .001f, height + .001f);
-            var screen = camera.UnprojectPosition(new Vector3(0, height, 0));
+            var screen = camera.UnprojectPosition(new Vector3(0, height + .08f, 0)); // the plate's face
             using var pointer = new InputEventMouseMotion { Position = screen, GlobalPosition = screen };
             scene.GetViewport().PushInput(pointer, true);
             scene._Process(0);
@@ -402,7 +387,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             if (!admitted)
             {
                 Assert.False(shown.Visible);
-                Assert.Equal("Placement rejected: resting there would lift the part outside the bench.", Status(scene));
+                Assert.Equal("Placement rejected: the part would reach outside the bench there.", Status(scene));
                 Assert.Equal(before, scene.World.Construction);
                 Assert.Equal(commands, client.EditCount);
                 Assert.Empty(Undo(scene));
@@ -1179,12 +1164,13 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
         var scene = new Workshop { Name = "Workshop" };
         scene.StartObservation = _ => Task.CompletedTask; // Explicit native stand-in for browser registration.
         scene.ClientFactory = createClient;
+        scene.SearchTime = scene.FinishTime = TimeSpan.MaxValue; // How far a search gets in one frame never depends on the machine that runs the test.
+        scene.SearchClock = new SearchClock(); // Nor does the time that a part waits for its place.
         if (store is not null) scene.SaveStore = store;
         if (viewport is null) godot.Tree.Root.AddChild(scene);
         else viewport.AddChild(scene);
         scene.Startup.GetAwaiter().GetResult();
         scene.SetProcess(false);
-        scene.SetPhysicsProcess(false);
         // Orbit mode places on the horizontal bench, through the same mouse input as a player.
         using var orbit = new InputEventMouseButton { ButtonIndex = MouseButton.Right, Pressed = true };
         scene._UnhandledInput(orbit);
@@ -1194,14 +1180,15 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
         return scene;
     }
 
+    /// <summary>The middle of the bench top.</summary>
+    private static readonly Vector3 BenchMiddle = new(0f, -.46f, 0f);
+
     /// <summary>Clicks the bench and returns every exception that escaped the async void handler. An escaping exception is posted
     /// to the captured synchronization context: natively Godot's logs it, but in the browser there is none and the thread pool
     /// terminates the .NET runtime (Story 9R.0c F1), so the click runs under a context that records instead.</summary>
     private static List<Exception> ClickBench(Workshop scene)
     {
-        var height = 3f; // the authored initial placement plane, set when choosing a palette part
-        var screen = Assert.Single(Descendants<Camera3D>(scene)).UnprojectPosition(new Vector3(0, height, 0));
-        return Click(scene, screen);
+        return Click(scene, Assert.Single(Descendants<Camera3D>(scene)).UnprojectPosition(BenchMiddle));
     }
 
     private static VBoxContainer Choices(Workshop scene) =>
@@ -1259,26 +1246,21 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
     {
         var completion = scene.World.ReplaceConstruction(construction).GetAwaiter().GetResult();
         Assert.Equal(WorkshopCommandOutcome.Applied, completion.Result.Outcome);
-        scene._PhysicsProcess(0);
+        scene._Process(0);
         return scene.World.Construction;
     }
+    /// <summary>Presses the button that leads to the phase, as the player does.</summary>
     private static void Phase(Workshop scene, WorkshopSimulationPhase phase)
     {
-        var command = phase switch
+        switch (phase)
         {
-            WorkshopSimulationPhase.Running => WorkshopCommandKind.Run,
-            WorkshopSimulationPhase.Paused => WorkshopCommandKind.Pause,
-            WorkshopSimulationPhase.Building => WorkshopCommandKind.Reset,
-            _ => throw new ArgumentOutOfRangeException(nameof(phase))
-        };
-        var operation = command switch
-        {
-            WorkshopCommandKind.Run => scene.World.RunWorkshop(),
-            WorkshopCommandKind.Reset => scene.World.ResetWorkshop(),
-            _ => scene.World.PlaybackWorkshop(command)
-        };
-        operation.GetAwaiter().GetResult();
-        scene._PhysicsProcess(0);
+            case WorkshopSimulationPhase.Running: RunButton(scene).EmitSignal(Button.SignalName.Pressed); break;
+            case WorkshopSimulationPhase.Paused: Action(scene, "Pause"); break;
+            case WorkshopSimulationPhase.Building: Action(scene, "↶ Reset"); break;
+            default: throw new ArgumentOutOfRangeException(nameof(phase));
+        }
+        scene._Process(0);
+        Assert.Equal(phase, scene.World.WorkshopPhase);
     }
 
 
@@ -1505,7 +1487,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
                     Assert.Equal(acknowledgements, transport.CompletedAcknowledgements.Count);
                     Assert.Equal(WorkshopSimulationPhase.Admitting, scene.World.WorkshopPhase);
                     Assert.Equal(prior, scene.World.Construction);
-                    Assert.True(PaletteButton(scene, id).Disabled);
+                    Assert.False(PaletteButton(scene, id).Disabled); // It stays on, and says that the last change is still being checked.
                     Assert.False(Assert.Single(Descendants<RotationGizmo>(scene)).Dragging);
                     CheckWall(3f);
                     CheckWorkerCollider(4f);
@@ -2668,7 +2650,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             var row = bodies[index];
             return new PresentedBody(row.Body.Id, row.Body.Cell, row.Body.Local, row.Rotation);
         }).ToArray();
-        client.NextPresent = new(new(samples), default, default, PresentationQuality.Terminal);
+        client.NextPresent = new(client.LastAcknowledgement.Read.Epoch, new(samples), default);
         scene.World._Process(0);
     }
 
@@ -2919,6 +2901,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             store.Bytes = WorkshopSaveCodec.Encode(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, new(new(new(2), WorkshopCadenceSettings.Default(), new(pipe)), new(2)));
             Action(scene, "Load");
             Choose(scene, new PartId("ball_detector"));
+            HoldNearPipe(scene);
             Assert.Empty(ClickBench(scene));
             var detector = Assert.IsType<WorkshopGenericInstance>(Assert.Single(scene.World.Construction.Instances, instance => instance.PartId == new PartId("ball_detector")));
             var x = (detector.Cell.X + (double)detector.Local.X) / 16;
@@ -3242,7 +3225,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
                 Assert.Equal(authored, scene.World.Construction);
             }
             Field().Text = "12";
-            scene._PhysicsProcess(0);
+            scene._Process(0);
             Assert.Equal("12", Field().Text);
             Set().EmitSignal(Button.SignalName.Pressed);
             var row = Assert.Single(client.RunControls);
@@ -3436,6 +3419,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
         var (scene, _) = BenchScene(new PartId("spring"), PlacementAnswer.Applied);
         try
         {
+            Assert.Empty(Cancel(scene)); // A whole bench is installed with empty hands.
             var zero = LaunchLessonSolveTests.Bench(LaunchLessonSolveTests.Route.SpringZero);
             zero = Install(scene, zero);
             var board = (WorkshopGenericInstance)zero.Instances.Single(instance => instance.PartId == new PartId("spring"));
@@ -3494,7 +3478,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
         try
         {
             Assert.Empty(ClickBench(scene));
-            scene._PhysicsProcess(0);
+            scene._Process(0);
             var part = Assert.Single(scene.World.Parts);
             var previous = scene.World.Construction;
             var artwork = part.Transform;
@@ -3520,8 +3504,8 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             var message = reason switch
             {
                 WorkshopRejection.InvalidConstruction => "Placement rejected: InvalidConstruction",
-                WorkshopRejection.IdentityExhausted => "The GPU simulation stopped: IdentityExhausted. Reload to continue.",
-                _ => "The GPU simulation stopped: InvalidRead. Reset to retry."
+                WorkshopRejection.IdentityExhausted => "The machine stopped because of a fault in the game. Reload to continue.",
+                _ => "The machine stopped because of a fault in the game. Reset to try again."
             };
             Assert.Equal(message, VisibleStatus(scene));
             Assert.Equal(stopped ? WorkshopSimulationPhase.Faulted : WorkshopSimulationPhase.Building, scene.World.WorkshopPhase);
@@ -3539,7 +3523,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
                 Assert.Empty(Cancel(scene));
                 picker.EmitSignal(OptionButton.SignalName.ItemSelected, lesson);
                 Action(scene, "Move selected here");
-                scene._PhysicsProcess(0);
+                scene._Process(0);
                 Assert.Equal(installed, picker.Selected);
                 Assert.Equal(message, VisibleStatus(scene));
                 Assert.Equal(requests + 1, client.EditCount);
@@ -4150,9 +4134,8 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
 
     private void PresentBrowserTerminal(Workshop scene, WorkshopActivationAnimationTests.NativeClient transport)
     {
-        var schedule = transport.Schedule;
-        var first = RuntimeTestServices.Core.Scheduling.Deadline(schedule.Settings.PresentationRate, schedule.FirstPresentation);
-        transport.AdvanceBrowserClockTo(new(schedule.MasterNativeOrigin.Value + first.Value + WorkshopClockMapping.MaximumMappedWidth));
+        var period = WorkshopPulse.Deadline(transport.Schedule.Settings.PresentationRate, new(1));
+        transport.AdvanceBrowserClockTo(new(transport.BrowserNow().Value + period.Value));
         // A schedule installed during this display frame admits the next Godot frame.
         godot.Engine.Iteration();
         scene.World._Process(0);
@@ -4182,7 +4165,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
                 release: () => ready.TrySetResult(), checkHeld: async loaded =>
                 {
                     Assert.False(loaded.IsCompleted);
-                    Assert.True(PaletteButton(scene, id).Disabled);
+                    Assert.False(PaletteButton(scene, id).Disabled); // It stays on, and says that the last change is still being checked.
                     Assert.False(Assert.Single(Descendants<RotationGizmo>(scene)).Dragging);
                     Assert.Equal(art, (part.Transform, plate.Transform, coil.Transform, part.Dimensions, mesh.Scale));
                     Assert.Empty(EndGesture(scene, false));
@@ -4774,17 +4757,15 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
     [InlineData(WorkshopCommandKind.Run)]
     [InlineData(WorkshopCommandKind.Pause)]
     [InlineData(WorkshopCommandKind.Resume)]
-    public async Task CanonicalExhaustedAuthorityReceiptDisablesRecovery(WorkshopCommandKind kind)
+    public void CanonicalExhaustedAuthorityReceiptDisablesRecovery(WorkshopCommandKind kind)
     {
         var (scene, client) = BenchScene(new("wall"), PlacementAnswer.Applied);
         try
         {
             Assert.Empty(ClickBench(scene));
             Action(scene, "Menu");
-            if (kind is WorkshopCommandKind.Pause or WorkshopCommandKind.Resume)
-                Assert.Equal(WorkshopCommandOutcome.Applied, (await scene.World.RunWorkshop()).Result.Outcome);
-            if (kind == WorkshopCommandKind.Resume)
-                Assert.Equal(WorkshopCommandOutcome.Applied, (await scene.World.PlaybackWorkshop(WorkshopCommandKind.Pause)).Result.Outcome);
+            if (kind is WorkshopCommandKind.Pause or WorkshopCommandKind.Resume) Phase(scene, WorkshopSimulationPhase.Running);
+            if (kind == WorkshopCommandKind.Resume) Phase(scene, WorkshopSimulationPhase.Paused);
             var previous = scene.World.Construction;
             var requests = client.Commands.Count;
             Assert.Equal(WorkshopCommandResultRules.AuthorityCommandPhase(kind), scene.World.WorkshopPhase);
@@ -4832,7 +4813,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             };
             client.NextRead = WorkshopWireFlatBuffers.DecodeResponse(WorkshopWireFlatBuffers.EncodeResponse(response));
             scene.World._Process(0);
-            scene._PhysicsProcess(0);
+            scene._Process(0);
             Assert.Null(client.NextRead);
             Assert.Equal(running.Revision, scene.World.WorkshopRead.Revision);
             Assert.Equal(running.Tick, scene.World.WorkshopRead.Tick);
@@ -4842,7 +4823,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             if (reason == WorkshopRejection.IdentityExhausted) AssertTerminalRecovery(scene, client);
             else
             {
-                Assert.Equal("The GPU simulation stopped: InvalidRead. Reset to retry.", VisibleStatus(scene));
+                Assert.Equal("The machine stopped because of a fault in the game. Reset to try again.", VisibleStatus(scene));
                 Assert.False(RunButton(scene).Disabled);
                 var reset = ActionButton(scene, "↶ Reset");
                 Assert.True(reset.IsVisibleInTree());
@@ -4859,7 +4840,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
 
     private static void AssertTerminalRecovery(Workshop scene, PlacementClient client)
     {
-        const string recovery = "The GPU simulation stopped: IdentityExhausted. Reload to continue.";
+        const string recovery = "The machine stopped because of a fault in the game. Reload to continue.";
         Assert.Equal(WorkshopSimulationPhase.Faulted, scene.World.WorkshopPhase);
         Assert.Equal(WorkshopRejection.IdentityExhausted, scene.World.AuthorityFault);
         Assert.Equal(recovery, VisibleStatus(scene));
@@ -4894,14 +4875,14 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             var previous = scene.World.Construction;
             client.Answer = PlacementAnswer.Faulted;
             Action(scene, "Turn 90°");
-            Assert.Equal("The GPU simulation stopped: InvalidRead. Reset to retry.", VisibleStatus(scene));
+            Assert.Equal("The machine stopped because of a fault in the game. Reset to try again.", VisibleStatus(scene));
             Action(scene, "Menu");
             var reset = ActionButton(scene, "↶ Reset");
             Assert.True(reset.IsVisibleInTree());
             Assert.False(reset.Disabled);
             client.Answer = PlacementAnswer.Exhausted;
             reset.EmitSignal(Button.SignalName.Pressed);
-            const string recovery = "The GPU simulation stopped: IdentityExhausted. Reload to continue.";
+            const string recovery = "The machine stopped because of a fault in the game. Reload to continue.";
             Assert.Equal(WorkshopSimulationPhase.Faulted, scene.World.WorkshopPhase);
             Assert.Equal(WorkshopRejection.IdentityExhausted, scene.World.AuthorityFault);
             Assert.Equal(recovery, VisibleStatus(scene));
@@ -4932,7 +4913,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
     [InlineData(PendingEditorCommand.Reset)]
     [InlineData(PendingEditorCommand.Save)]
     [InlineData(PendingEditorCommand.Load)]
-    public void PendingAuthorityDisablesVisibleLevelAndLayerControls(PendingEditorCommand command)
+    public void LevelAndLayerControlsAnswerDuringAWaitAndAreOffDuringARun(PendingEditorCommand command)
     {
         var storageReady = new TaskCompletionSource();
         var store = new MemoryStore();
@@ -4972,7 +4953,18 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
                     break;
             }
             Assert.Equal(requests + (waitsOnStorage ? 0 : 1), client.Commands.Count);
-            Assert.Equal((true, true, false, true), (picker.Disabled, layer.Disabled, depth.Editable, move.Disabled));
+            scene._Process(0);
+            var runs = command == PendingEditorCommand.Run;
+            Assert.Equal((runs, runs, !runs, runs), (picker.Disabled, layer.Disabled, depth.Editable, move.Disabled));
+            Assert.False(RunButton(scene).Disabled);
+            if (!runs)
+            {
+                var shown = depth.Value;
+                depth.Value = shown + 1;
+                Assert.Contains("still being checked", VisibleStatus(scene), StringComparison.Ordinal);
+                Assert.Equal(shown, depth.Value);
+            }
+            Assert.Equal(requests + (waitsOnStorage ? 0 : 1), client.Commands.Count);
             Assert.Equal(previous, scene.World.Construction);
             if (waitsOnStorage) storageReady.SetResult();
             else client.Complete();
@@ -5226,7 +5218,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             case CappedEditorAction.Place:
                 Choose(scene, new("rope_anchor"));
                 var camera = Assert.Single(Descendants<Camera3D>(scene));
-                Assert.Empty(Click(scene, camera.UnprojectPosition(new Vector3(-5.8f, 3f, 0f))));
+                Assert.Empty(Click(scene, camera.UnprojectPosition(BenchMiddle with { X = -5.8f })));
                 break;
             case CappedEditorAction.Delete:
                 Assert.Empty(Select(scene, wall));
@@ -5275,7 +5267,8 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             var source = WorkshopInput.Generic(RuntimeTestServices.Bundle, pipe, new(90), socket.X, socket.Y, socket.Z, 0f, 0f, 0f, 1f);
             Install(scene, scene.World.Construction with { Instances = new(source) });
             var camera = Assert.Single(Descendants<Camera3D>(scene));
-            var screen = camera.UnprojectPosition(expected + Vector3.Right * .13f);
+            HoldNearPipe(scene);
+            var screen = camera.UnprojectPosition(expected with { X = expected.X + .13f, Y = BenchMiddle.Y });
             using var pointer = new InputEventMouseMotion { Position = screen, GlobalPosition = screen };
             viewport.PushInput(pointer, true);
             scene._Process(0);
@@ -5688,6 +5681,882 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
         finally { Release(scene); }
     }
 
+    /// <summary>A Ramp made 0.1 m longer: its selection ring grows by the ring's own thickness, so the new inner radius is the old outer
+    /// one. failure: radii set one after the other → the engine reports "Inner radius and outer radius cannot be the same.".</summary>
+    [Fact]
+    public void TheSelectionRingFollowsAResizedPartWithoutAnEngineError()
+    {
+        var (scene, _) = BenchScene(new("ramp"), PlacementAnswer.Applied);
+        try
+        {
+            Assert.Empty(ClickBench(scene));
+            godot.Engine.Iteration();
+            var placed = Assert.IsType<WorkshopGenericInstance>(Assert.Single(scene.World.Construction.Instances));
+            var ring = Assert.Single(Descendants<MeshInstance3D>(scene), mesh => mesh.GetParent() is MachinePart && mesh.Mesh is TorusMesh);
+            var before = ((TorusMesh)ring.Mesh).OuterRadius;
+            Assert.Empty(godot.Errors.Drain());
+            var length = new ParameterId("length");
+            Assert.Empty(Apply(scene, placed.Id, new(placed.Parameters.Select(pair => pair.Key == length ? KeyValuePair.Create(length, pair.Value + .1f) : pair))));
+            godot.Engine.Iteration();
+            Assert.True(((TorusMesh)ring.Mesh).OuterRadius > before);
+            Assert.Empty(godot.Errors.Drain());
+        }
+        finally { Release(scene); }
+    }
+
+    /// <summary>A click beyond the bench's end places nothing and says so beside the pointer, until the player's next press. failure: the
+    /// click does nothing and says nothing, or the words stay over the bench.</summary>
+    [Fact]
+    public void AClickBeyondTheBenchSaysWhyNothingWasPlacedUntilTheNextPress()
+    {
+        var (scene, client) = BenchScene(new("ball"), PlacementAnswer.Applied);
+        try
+        {
+            var notice = Assert.Single(Descendants<PanelContainer>(scene), panel => panel.Name == "Refusal");
+            Assert.False(notice.Visible);
+            Assert.Empty(Click(scene, Assert.Single(Descendants<Camera3D>(scene)).UnprojectPosition(BenchMiddle with { X = 9f })));
+            Assert.Empty(scene.World.Construction.Instances);
+            Assert.Equal(0, client.EditCount);
+            Assert.True(notice.Visible);
+            var words = Assert.Single(Descendants<Label>(notice)).Text;
+            Assert.Equal(WorkshopBenchPlacement.RefusalMessage(PlacementRefusal.OutsideBench), words);
+            Assert.Equal(words, VisibleStatus(scene));
+            using var press = new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true };
+            scene._Input(press);
+            Assert.False(notice.Visible);
+        }
+        finally { Release(scene); }
+    }
+
+    /// <summary>Holds a new detector 2.5 m above the bench: to within reach (0.45 m) of a pipe mouth at y 3.</summary>
+    private static void HoldNearPipe(Workshop scene)
+    {
+        for (var step = 0; step < 5; step++) Action(scene, "↑");
+    }
+
+    /// <summary>A Basketball's centre when it stands on the bench: its 0.34 m radius above the top at y -0.46.</summary>
+    private const float BallStanding = -.12f;
+    /// <summary>How far from the pointer a small part may stand (m): half a step of the 0.1 m grid across its diagonal, or the last grid
+    /// place inside two edges.</summary>
+    private const float GridMiss = .09f;
+
+    /// <summary>In the angled view a click anywhere on the bench top puts a Basketball down there, standing: at 135 places, from the
+    /// opening camera and after turning it. Near an edge the ball moves inside by at most its radius. failure: the pointer is taken to
+    /// a plane in the air, so that most clicks are refused as outside the bench or land metres away.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void EveryPlaceOnTheBenchTopTakesThePartUnderThePointer(bool turned)
+    {
+        var ball = new PartId("ball");
+        var (scene, _) = BenchScene(ball, PlacementAnswer.Applied);
+        try
+        {
+            if (turned) Action(scene, "View ↷");
+            var camera = Assert.Single(Descendants<Camera3D>(scene));
+            var wrong = new List<string>();
+            for (var x = -7; x <= 7; x++)
+                for (var z = -4; z <= 4; z++)
+                {
+                    Choose(scene, ball);
+                    var pointed = new Vector3(x, BenchMiddle.Y, z);
+                    Assert.Empty(Click(scene, camera.UnprojectPosition(pointed)));
+                    if (scene.World.Parts.Count != 1) { wrong.Add($"{pointed}: {Status(scene)}"); continue; }
+                    var stands = new Vector3(Mathf.Clamp(x, -6.66f, 6.66f), BallStanding, Mathf.Clamp(z, -3.66f, 3.66f));
+                    var at = scene.World.Parts[0].Position;
+                    if (at.DistanceTo(stands) > GridMiss || MathF.Abs(at.Y - BallStanding) > .002f) wrong.Add($"{pointed}: at {at}");
+                    Assert.Empty(Undo(scene));
+                }
+            Assert.Empty(wrong);
+            Assert.Empty(godot.Errors.Drain());
+        }
+        finally { Release(scene); }
+    }
+
+    /// <summary>Every part of the Free workshop stands on the bench's middle, and on a Conveyor's belt, when the player points there:
+    /// it touches that surface, at the pointer, and its lowest drawn point is not above it. failure: a part is
+    /// refused at a free place, floats, or looks as if it stands on the belt while it hangs in front of it.</summary>
+    [Fact]
+    public void EveryPartStandsWhereThePlayerPoints()
+    {
+        var conveyor = new PartId("conveyor");
+        var (scene, _) = BenchScene(conveyor, PlacementAnswer.Applied);
+        try
+        {
+            var camera = Assert.Single(Descendants<Camera3D>(scene));
+            Assert.Empty(ClickBench(scene));
+            var belt = Assert.Single(scene.World.Parts);
+            var top = belt.Position with { Y = Drawn(belt).End.Y };
+            Assert.Empty(Undo(scene));
+            var wrong = new List<string>();
+            foreach (var onBelt in new[] { false, true })
+            {
+                if (onBelt) { Choose(scene, conveyor); Assert.Empty(ClickBench(scene)); }
+                foreach (var id in scene.World.Registry.Definitions.Keys)
+                {
+                    var before = scene.World.Parts.Select(part => part.AuthoredId).ToHashSet();
+                    Choose(scene, id);
+                    Assert.Empty(Click(scene, camera.UnprojectPosition(onBelt ? top : BenchMiddle)));
+                    if (scene.World.Parts.SingleOrDefault(part => !before.Contains(part.AuthoredId)) is not { } part)
+                    { wrong.Add($"{id}, belt {onBelt}: {Status(scene)}"); Assert.Empty(Cancel(scene)); continue; }
+                    // The belt lies 3 cm below the Conveyor's highest drawn point, and a bend's artwork dips 3 cm below its solid. The
+                    // Balloon's string is not solid and hangs below it. On the belt a wide part's feet or collars may hang beside it.
+                    var gap = Drawn(part).Position.Y - (onBelt ? top.Y : BenchMiddle.Y);
+                    if (gap > .05f || gap < -.07f && !onBelt && id != new PartId("balloon")) wrong.Add($"{id}, belt {onBelt}: {gap} m from the surface");
+                    var (below, raised) = scene.World.Placement.Held(scene.World.Construction.Instances, new(id, part.AuthoredId, false), part.Position, part.Quaternion);
+                    if (raised != 0f || (below.Owner != default) != onBelt) wrong.Add($"{id}, belt {onBelt}: held {raised} m over {below.Owner}");
+                    if (new Vector2(part.Position.X, part.Position.Z).Length() > GridMiss) wrong.Add($"{id}, belt {onBelt}: at {part.Position}");
+                    Assert.Empty(Undo(scene));
+                }
+            }
+            Assert.True(wrong.Count == 0, string.Join("\n", wrong));
+            Assert.Empty(godot.Errors.Drain());
+
+            static Aabb Drawn(MachinePart part) => Assert.NotNull(PlacementShadows.ArtworkBounds(part));
+        }
+        finally { Release(scene); }
+    }
+
+    /// <summary>A dragged Basketball follows the rule of a new one: slid across the bench it stays standing, and over a block it stands on
+    /// the block's top. failure: it keeps its old height, so it is inside the block or in the air beside it.</summary>
+    [Fact]
+    public void ADraggedPartStandsOnWhatLiesUnderThePointer()
+    {
+        var ball = new PartId("ball");
+        var viewport = new SubViewport { Size = new(1440, 900) };
+        godot.Tree.Root.AddChild(viewport);
+        var (scene, client) = BenchScene(ball, PlacementAnswer.Applied, viewport: viewport);
+        try
+        {
+            const float top = 1.54f;
+            var block = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("wall"), new(50), 3f, (top - .46f) / 2f, 0, 0, 0, 0, 1,
+                WallFixture.Values(2f, top + .46f, 2f));
+            Install(scene, scene.World.Construction with { Instances = new(block) });
+            Assert.Empty(ClickBench(scene));
+            var part = scene.World.Parts.Single(part => part.PartId == ball);
+            var edits = client.EditCount;
+            var camera = Assert.Single(Descendants<Camera3D>(scene));
+            foreach (var (under, height) in new[] { (new Vector3(3f, top, 0f), top + .34f), (new Vector3(-2f, BenchMiddle.Y, 1f), BallStanding) })
+            {
+                Assert.Empty(Select(scene, part));
+                var foot = part.Position with { Y = part.Position.Y - .34f };
+                var to = camera.UnprojectPosition(part.GlobalPosition) + camera.UnprojectPosition(under) - camera.UnprojectPosition(foot);
+                using (var motion = new InputEventMouseMotion { Position = to }) Assert.Empty(Input(scene, motion));
+                Assert.Empty(EndGesture(scene, false));
+                Assert.InRange(part.Position.DistanceTo(under with { Y = height }), 0f, .01f);
+            }
+            Assert.Equal(edits + 2, client.EditCount);
+            Assert.Empty(godot.Errors.Drain());
+        }
+        finally { Release(scene); viewport.Free(); }
+    }
+
+    /// <summary>A Basketball whose foot is hidden behind a block, seen by the player, moves with a small drag and no further; once the
+    /// pointer has left the block, the block's top is a place like any other. failure: the ball jumps onto the block, 0.9 m away, at
+    /// the first movement, or can never be put on the block.</summary>
+    [Fact]
+    public void ASmallDragOfAPartBehindABlockDoesNotJump()
+    {
+        var ball = new PartId("ball");
+        var viewport = new SubViewport { Size = new(1440, 900) };
+        godot.Tree.Root.AddChild(viewport);
+        var (scene, _) = BenchScene(ball, PlacementAnswer.Applied, viewport: viewport);
+        try
+        {
+            const float top = .54f;
+            var block = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("wall"), new(50), .4f, (top - .46f) / 2f, -.3f, 0, 0, 0, 1,
+                WallFixture.Values(1f, top + .46f, .4f));
+            var behind = WorkshopInput.Generic(RuntimeTestServices.Bundle, ball, new(51), 0f, BallStanding, -1f, 0, 0, 0, 1);
+            Install(scene, scene.World.Construction with { Instances = new(block, behind) });
+            var part = scene.World.Parts.Single(part => part.PartId == ball);
+            var camera = Assert.Single(Descendants<Camera3D>(scene));
+            Assert.Empty(Select(scene, part));
+            var grabbed = camera.UnprojectPosition(part.GlobalPosition);
+            var foot = camera.UnprojectPosition(part.Position with { Y = BenchMiddle.Y });
+            void MoveTo(Vector2 screen)
+            {
+                using var motion = new InputEventMouseMotion { Position = screen };
+                Assert.Empty(Input(scene, motion));
+            }
+
+            MoveTo(grabbed + new Vector2(8f, 0f)); // 8 pixels are 0.15 m at this distance.
+            Assert.InRange(part.Position.DistanceTo(new(0f, BallStanding, -1f)), 0f, .3f);
+            MoveTo(grabbed + camera.UnprojectPosition(new(-3f, BenchMiddle.Y, 1f)) - foot);
+            Assert.InRange(part.Position.DistanceTo(new(-3f, BallStanding, 1f)), 0f, .01f);
+            MoveTo(grabbed + camera.UnprojectPosition(new(.4f, top, -.3f)) - foot);
+            Assert.InRange(part.Position.DistanceTo(new(.4f, top + .34f, -.3f)), 0f, .01f);
+            Assert.Empty(EndGesture(scene, true));
+            Assert.Empty(godot.Errors.Drain());
+        }
+        finally { Release(scene); viewport.Free(); }
+    }
+
+    /// <summary>A click on the drawn plate of a Springboard, its moving piece, stands the Basketball on that plate, and the game takes
+    /// it. failure: the pointer passes through the plate and the ball lands on the bench 1.2 m behind it, or inside the plate.</summary>
+    [Fact]
+    public void AClickOnASpringboardsPlateStandsTheBallOnIt()
+    {
+        var (scene, _) = BenchScene(new("spring"), PlacementAnswer.Applied);
+        try
+        {
+            Assert.Empty(ClickBench(scene));
+            var drawn = Assert.NotNull(PlacementShadows.ArtworkBounds(Assert.Single(scene.World.Parts)));
+            var plate = drawn.GetCenter() with { Y = drawn.End.Y };
+            Choose(scene, new("ball"));
+            Assert.Empty(Click(scene, Assert.Single(Descendants<Camera3D>(scene)).UnprojectPosition(plate)));
+            var ball = scene.World.Parts.Single(part => part.PartId == new PartId("ball"));
+            Assert.InRange(ball.Position.DistanceTo(plate + Vector3.Up * .34f), 0f, GridMiss + .05f);
+            Assert.NotNull(WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, scene.World.Construction, new(1, 2)));
+            Assert.Empty(godot.Errors.Drain());
+        }
+        finally { Release(scene); }
+    }
+
+    /// <summary>A click on a placed part while its last change is still being checked says so. failure: the click does nothing and says
+    /// nothing, as if the part could not be selected.</summary>
+    [Fact]
+    public void AClickOnAPartDuringACheckSaysToWait()
+    {
+        var (scene, client) = BenchScene(new("ball"), PlacementAnswer.Applied);
+        try
+        {
+            Assert.Empty(ClickBench(scene));
+            var ball = Assert.Single(scene.World.Parts);
+            Assert.Empty(Select(scene, ball));
+            Assert.Empty(EndGesture(scene, false));
+            client.Answer = PlacementAnswer.Pending;
+            Action(scene, "↑");
+            Assert.Empty(Click(scene, Assert.Single(Descendants<Camera3D>(scene)).UnprojectPosition(ball.GlobalPosition)));
+            var notice = Assert.Single(Descendants<PanelContainer>(scene), panel => panel.Name == "Refusal");
+            Assert.True(notice.Visible);
+            Assert.Contains("still being checked", Assert.Single(Descendants<Label>(notice)).Text, StringComparison.Ordinal);
+        }
+        finally { Release(scene); }
+    }
+
+    /// <summary>A finger does not move over the screen before it taps. On a phone (412 x 915) a tap on the bench puts the part down there,
+    /// a tap beside the bench says why in words that fit the screen, and a finger drags a placed part like a pointer.
+    /// failure: the page waits for a movement first, or the words are cut off.</summary>
+    [Fact]
+    public void AFingerBuildsWithoutMovingBeforeItTaps()
+    {
+        var viewport = new SubViewport { Size = new(412, 915), HandleInputLocally = true };
+        godot.Tree.Root.AddChild(viewport);
+        var (scene, _) = BenchScene(new PartId("ball"), PlacementAnswer.Applied, viewport: viewport);
+        try
+        {
+            godot.Engine.Iteration();
+            var camera = Assert.Single(Descendants<Camera3D>(scene));
+            void Touch(Vector2 at, bool down)
+            {
+                using var press = new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = down, Position = at, GlobalPosition = at };
+                viewport.PushInput(press, true);
+            }
+
+            var spot = new Vector3(2f, BenchMiddle.Y, 1f);
+            Touch(camera.UnprojectPosition(spot), true);
+            Touch(camera.UnprojectPosition(spot), false);
+            var ball = Assert.Single(scene.World.Parts);
+            Assert.InRange(ball.Position.DistanceTo(spot with { Y = BallStanding }), 0f, .01f);
+
+            Choose(scene, ball.PartId);
+            Touch(new(400f, 600f), true);
+            Touch(new(400f, 600f), false);
+            godot.Engine.Iteration();
+            Assert.Single(scene.World.Parts);
+            var notice = Assert.Single(Descendants<PanelContainer>(scene), panel => panel.Name == "Refusal");
+            Assert.True(notice.IsVisibleInTree());
+            var drawn = notice.GetGlobalTransformWithCanvas() * new Rect2(Vector2.Zero, notice.Size);
+            Assert.True(new Rect2(0f, 0f, 412f, 915f).Encloses(drawn), $"{drawn}");
+            Assert.Empty(Cancel(scene));
+
+            var from = camera.UnprojectPosition(ball.Position);
+            var across = camera.UnprojectPosition(new Vector3(-2f, BenchMiddle.Y, 1f)) - camera.UnprojectPosition(spot);
+            Touch(from, true);
+            using (var slide = new InputEventMouseMotion { Position = from + across, GlobalPosition = from + across }) viewport.PushInput(slide, true);
+            Touch(from + across, false);
+            Assert.InRange(ball.Position.DistanceTo(new(-2f, BallStanding, 1f)), 0f, .01f);
+            Assert.Empty(godot.Errors.Drain());
+        }
+        finally { Release(scene); viewport.Free(); }
+    }
+
+    /// <summary>A block 0.4 m high stands before a Basketball, and its top is 0.2 m from the ball's foot in the picture. A drag that short
+    /// nudges the ball on the bench; once the drag has gone further, the pointer decides, and coming back puts the ball onto the block,
+    /// with the mouse on a desktop and with a finger on a phone. failure: a nudge throws the ball onto the block, the place changes to
+    /// and fro at the limit, or the block can never be reached.</summary>
+    [Theory]
+    [InlineData(1440, 900, true)]
+    [InlineData(412, 258, false)]
+    public void ADragNudgesUntilItHasLeftTheFootAndThenThePointerDecides(int width, int height, bool mouse)
+    {
+        // As on the page, the game's picture is 1440 wide and drawn into the width there is.
+        var viewport = new SubViewport { Size = new(width, height), Size2DOverride = new(1440, 900), Size2DOverrideStretch = true, HandleInputLocally = true };
+        godot.Tree.Root.AddChild(viewport);
+        var ball = new PartId("ball");
+        var (scene, _) = BenchScene(ball, PlacementAnswer.Applied, viewport: viewport);
+        try
+        {
+            var block = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("wall"), new(50), .4f, -.26f, 1.15f, 0, 0, 0, 1,
+                WallFixture.Values(1.6f, .4f, .8f));
+            var before = WorkshopInput.Generic(RuntimeTestServices.Bundle, ball, new(51), 0f, BallStanding, 0f, 0, 0, 0, 1);
+            Install(scene, scene.World.Construction with { Instances = new(block, before) });
+            godot.Engine.Iteration();
+            var part = scene.World.Parts.Single(part => part.PartId == ball);
+            var camera = Assert.Single(Descendants<Camera3D>(scene));
+            var (grabbed, foot) = (camera.UnprojectPosition(part.Position), camera.UnprojectPosition(BenchMiddle));
+            void Press(Vector2 at, bool down)
+            {
+                using var press = new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = down, Position = at, GlobalPosition = at };
+                viewport.PushInput(press, true);
+            }
+            void MoveTo(Vector3 pointed)
+            {
+                var at = grabbed + camera.UnprojectPosition(pointed) - foot;
+                using var slide = new InputEventMouseMotion { Position = at, GlobalPosition = at };
+                viewport.PushInput(slide, true);
+            }
+
+            var (onBlock, standing) = (new Vector3(.4f, -.06f, .9f), new Vector3(.4f, -.06f + .34f, .9f));
+            Assert.Empty(Cancel(scene)); // The scene starts with a new part in hand.
+            if (mouse) MoveTo(BenchMiddle); // A finger is not over the screen before it touches.
+            Press(grabbed, true);
+            MoveTo(onBlock);
+            Assert.InRange(part.Position.Y, BallStanding - .002f, BallStanding + .002f);
+            Assert.InRange(part.Position.DistanceTo(new(0f, BallStanding, 0f)), 0f, .6f);
+            MoveTo(new(-3f, BenchMiddle.Y, 1f));
+            Assert.InRange(part.Position.DistanceTo(new(-3f, BallStanding, 1f)), 0f, .01f);
+            MoveTo(onBlock);
+            Assert.InRange(part.Position.DistanceTo(standing), 0f, .01f);
+            Press(grabbed + camera.UnprojectPosition(onBlock) - foot, false);
+            Assert.InRange(part.Position.DistanceTo(standing), 0f, .01f);
+            Assert.Empty(godot.Errors.Drain());
+        }
+        finally { Release(scene); viewport.Free(); }
+    }
+
+    /// <summary>A ball on a Wall, dragged by pixels of the page: up to 23.9 of them nudge it to the place on the Wall nearest to the pointer,
+    /// whichever way, also zoomed out and where the page is drawn as small as on a phone and the same way covers a much longer one on
+    /// the bench. 60 of them take it off, and back at the press it is back. failure: a finger's tremble throws the ball 2 m down, or it
+    /// slides along the Wall and jumps back to its start.</summary>
+    [Theory]
+    [InlineData(1440, 900, .25f, 0)]
+    [InlineData(1440, 900, 2f, 10)]
+    [InlineData(412, 258, .25f, 0)]
+    [InlineData(412, 258, 2f, 10)]
+    public void ANudgeInPagePixelsLeavesABallOnItsWall(int width, int height, float depth, int zoomedOut)
+    {
+        var viewport = new SubViewport { Size = new(width, height), Size2DOverride = new(1440, 900), Size2DOverrideStretch = true, HandleInputLocally = true };
+        godot.Tree.Root.AddChild(viewport);
+        var ball = new PartId("ball");
+        var (scene, _) = BenchScene(ball, PlacementAnswer.Applied, viewport: viewport);
+        try
+        {
+            const float top = 2f;
+            var wall = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("wall"), new(50), 0f, 1f, 0f, 0, 0, 0, 1, WallFixture.Values(3f, 2f, depth));
+            var standing = new Vector3(0f, top + .34f, 0f);
+            var before = WorkshopInput.Generic(RuntimeTestServices.Bundle, ball, new(51), standing.X, standing.Y, standing.Z, 0, 0, 0, 1);
+            Install(scene, scene.World.Construction with { Instances = new(wall, before) });
+            godot.Engine.Iteration();
+            Assert.Empty(Cancel(scene));
+            var part = scene.World.Parts.Single(part => part.PartId == ball);
+            var camera = Assert.Single(Descendants<Camera3D>(scene));
+            for (var turn = 0; turn < zoomedOut; turn++)
+            {
+                using var wheel = new InputEventMouseButton { ButtonIndex = MouseButton.WheelDown, Pressed = true, Position = new(720, 450), GlobalPosition = new(720, 450) };
+                viewport.PushInput(wheel, true);
+            }
+            var (grabbed, foot) = (camera.UnprojectPosition(standing), camera.UnprojectPosition(new(0f, top, 0f)));
+            void Press(Vector2 at, bool down)
+            {
+                using var press = new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = down, Position = at, GlobalPosition = at };
+                viewport.PushInput(press, true);
+            }
+            // The way is in pixels of the page, the game's own picture is always 1440 wide.
+            void MoveBy(Vector2 way)
+            {
+                var at = grabbed + way * (1440f / width);
+                using var slide = new InputEventMouseMotion { Position = at, GlobalPosition = at };
+                viewport.PushInput(slide, true);
+            }
+
+            Press(grabbed, true);
+            foreach (var way in new Vector2[] { new(0, -1), new(0, 1), new(-1, 0), new(1, 0), new(.7f, .7f), new(-.7f, -.7f) })
+                foreach (var pixels in new[] { 8f, 13f, 18f, 23f, 23.9f })
+                {
+                    MoveBy(way * pixels);
+                    // The camera draws the ball's foot as near to the pointer as any point of the Wall's top, to within the grid's diagonal.
+                    var at = foot + way * pixels * (1440f / width);
+                    float Away(Vector3 point) => camera.UnprojectPosition(point).DistanceTo(at);
+                    var nearest = (from x in Enumerable.Range(-30, 61)
+                                   from z in Enumerable.Range(-10, 21)
+                                   select Away(new(x * .05f, top, z * .05f * depth))).Min();
+                    var metre = foot.DistanceTo(camera.UnprojectPosition(new Vector3(0f, top, 0f) + camera.GlobalBasis.X));
+                    Assert.InRange(part.Position.Y, standing.Y - .002f, standing.Y + .002f);
+                    Assert.InRange(MathF.Abs(part.Position.X), 0f, 1.501f);
+                    Assert.InRange(MathF.Abs(part.Position.Z), 0f, depth / 2f + .001f);
+                    Assert.InRange(Away(part.Position with { Y = top }), 0f, nearest + .15f * metre);
+                }
+            MoveBy(new(0, 60));
+            Assert.InRange(part.Position.Y, BallStanding - .002f, BallStanding + .002f);
+            // Back within the few pixels that begin a drag, the part is back.
+            MoveBy(new Vector2(3f, 4f) * (width / 1440f));
+            Assert.Equal(standing, part.Position);
+            Assert.Empty(godot.Errors.Drain());
+        }
+        finally { Release(scene); viewport.Free(); }
+    }
+
+    /// <summary>While the search for a free place goes on over several frames, the preview stays where it was, and it goes away only when the
+    /// search has found no room. A click does not wait for the frames: it says at once that there is no room. failure: the preview
+    /// flickers away at every movement among parts, or a click on a full place does nothing.</summary>
+    [Fact]
+    public void APreviewStaysUntilTheSearchForAPlaceIsOver()
+    {
+        var viewport = new SubViewport { Size = new(1440, 900), HandleInputLocally = true };
+        godot.Tree.Root.AddChild(viewport);
+        var (scene, _) = BenchScene(new PartId("ball"), PlacementAnswer.Applied, viewport: viewport);
+        try
+        {
+            // The upper block leaves a rim 0.1 m wide on the lower one: no room for a ball there.
+            var lower = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("wall"), new(50), 3f, .04f, 0f, 0, 0, 0, 1, WallFixture.Values(1.2f, 1f, 1.2f));
+            var upper = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("wall"), new(51), 3f, 1.04f, 0f, 0, 0, 0, 1, WallFixture.Values(1f, 1f, 1f));
+            Install(scene, scene.World.Construction with { Instances = new(lower, upper) });
+            godot.Engine.Iteration();
+            scene.SearchTime = TimeSpan.Zero; // One step in each frame.
+            var camera = Assert.Single(Descendants<Camera3D>(scene));
+            var rim = camera.UnprojectPosition(new(3f, .54f, .55f));
+            void PointAt(Vector2 at, int frames = 1)
+            {
+                using var pointer = new InputEventMouseMotion { Position = at, GlobalPosition = at };
+                viewport.PushInput(pointer, true);
+                for (var frame = 0; frame < frames; frame++) scene._Process(0);
+            }
+
+            PointAt(camera.UnprojectPosition(BenchMiddle), frames: 5);
+            var preview = Assert.Single(Descendants<MachinePart>(scene).Except(scene.World.Parts));
+            Assert.True(preview.Visible);
+            PointAt(rim);
+            Assert.True(preview.Visible);
+            Assert.InRange(preview.Position.DistanceTo(new(0f, BallStanding, 0f)), 0f, .002f);
+            for (var frame = 0; frame < 5000 && preview.Visible; frame++) scene._Process(0);
+            Assert.False(preview.Visible);
+
+            PointAt(camera.UnprojectPosition(BenchMiddle), frames: 5);
+            PointAt(rim);
+            Assert.True(preview.Visible);
+            Assert.Empty(Click(scene, rim));
+            Assert.Equal("There is no room for this part here. Point at a free place, or move something first.", VisibleStatus(scene));
+            Assert.Equal(2, scene.World.Parts.Count);
+            Assert.Empty(godot.Errors.Drain());
+        }
+        finally { Release(scene); viewport.Free(); }
+    }
+
+    /// <summary>A dragged ball stays at its last place while the search for a free one goes on, and the frames go on with it while the pointer
+    /// rests. A release does not wait for them: the ball goes to the same place. failure: a quick drag to a place beside another part
+    /// leaves the part behind, or a resting pointer never gets its answer.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ADragEndsAtThePlaceTheSearchFinds(bool rests)
+    {
+        var viewport = new SubViewport { Size = new(1440, 900), HandleInputLocally = true };
+        godot.Tree.Root.AddChild(viewport);
+        var ball = new PartId("ball");
+        var (scene, _) = BenchScene(ball, PlacementAnswer.Applied, viewport: viewport);
+        try
+        {
+            var standing = new Vector3(-3f, BallStanding, 0f);
+            Install(scene, scene.World.Construction with
+            {
+                Instances = new(WorkshopInput.Generic(RuntimeTestServices.Bundle, ball, new(50), standing.X, standing.Y, standing.Z, 0, 0, 0, 1),
+                    WorkshopInput.Generic(RuntimeTestServices.Bundle, ball, new(51), 0f, BallStanding, 0f, 0, 0, 0, 1))
+            });
+            godot.Engine.Iteration();
+            scene.SearchTime = TimeSpan.Zero; // One step in each frame.
+            Assert.Empty(Cancel(scene));
+            var part = scene.World.Parts.Single(part => part.AuthoredId == new GpuBodyId(51));
+            var camera = Assert.Single(Descendants<Camera3D>(scene));
+            var grabbed = camera.UnprojectPosition(part.Position);
+            // The bench 0.4 m before the other ball: the two would overlap there.
+            var at = grabbed + camera.UnprojectPosition(new(-3f, BenchMiddle.Y, .4f)) - camera.UnprojectPosition(BenchMiddle);
+            void Button(Vector2 screen, bool down)
+            {
+                using var press = new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = down, Position = screen, GlobalPosition = screen };
+                viewport.PushInput(press, true);
+            }
+
+            Button(grabbed, true);
+            using (var slide = new InputEventMouseMotion { Position = at, GlobalPosition = at }) viewport.PushInput(slide, true);
+            Assert.InRange(part.Position.DistanceTo(new(0f, BallStanding, 0f)), 0f, .002f);
+            if (rests)
+            {
+                for (var frame = 0; frame < 5000 && part.Position.X > -1f; frame++) scene._Process(0);
+                Assert.InRange(part.Position.DistanceTo(standing), .67f, 1.2f);
+            }
+            Button(at, false);
+            Assert.InRange(part.Position.DistanceTo(standing), .67f, 1.2f);
+            Assert.Empty(godot.Errors.Drain());
+        }
+        finally { Release(scene); viewport.Free(); }
+    }
+
+    /// <summary>The pointer moves on every frame along places that another ball takes, where one search takes many frames. The part in hand still
+    /// gets places that are free, and where they stay away it goes with the pointer, paler, so it never stands still for more than about
+    /// 0.25 s. At rest it is where a click or a release puts it, and no longer pale. failure: the part stands still for as long as the mouse
+    /// moves, or a place that nobody judged looks like a good one.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void APartInHandFollowsAPointerThatKeepsMoving(bool drag)
+    {
+        var viewport = new SubViewport { Size = new(1440, 900), HandleInputLocally = true };
+        godot.Tree.Root.AddChild(viewport);
+        var ball = new PartId("ball");
+        var (scene, _) = BenchScene(ball, PlacementAnswer.Applied, viewport: viewport);
+        try
+        {
+            var taken = new Vector3(-3f, BallStanding, 0f);
+            WorkshopGenericInstance Ball(ulong id, Vector3 at) => WorkshopInput.Generic(RuntimeTestServices.Bundle, ball, new(id), at.X, at.Y, at.Z, 0, 0, 0, 1);
+            var start = new Vector3(0f, BallStanding, 0f);
+            Install(scene, scene.World.Construction with { Instances = drag ? new(Ball(50, taken), Ball(51, start)) : new(Ball(50, taken)) });
+            godot.Engine.Iteration();
+            var camera = Assert.Single(Descendants<Camera3D>(scene));
+            var middle = camera.UnprojectPosition(BenchMiddle);
+            var grabbed = drag ? camera.UnprojectPosition(start) : middle;
+            Vector2 On(float x, float z) => grabbed + camera.UnprojectPosition(new(x, BenchMiddle.Y, z)) - middle;
+            var clock = new SearchClock();
+            scene.SearchClock = clock;
+            void MoveTo(Vector2 at, double seconds)
+            {
+                using var slide = new InputEventMouseMotion { Position = at, GlobalPosition = at };
+                viewport.PushInput(slide, true);
+                clock.Wait(seconds);
+                scene._Process(seconds);
+            }
+            void Button(Vector2 at, bool down)
+            {
+                using var press = new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = down, Position = at, GlobalPosition = at };
+                viewport.PushInput(press, true);
+            }
+            if (drag)
+            {
+                Assert.Empty(Cancel(scene));
+                Button(grabbed, true);
+            }
+            else MoveTo(middle, 0);
+            var part = drag ? scene.World.Parts.Single(part => part.AuthoredId == new GpuBodyId(51))
+                : Assert.Single(Descendants<MachinePart>(scene).Except(scene.World.Parts));
+            var judged = Opacity(part);
+
+            scene.SearchTime = TimeSpan.Zero; // One step in each frame.
+            const float frame = 1f / 60f;
+            var (last, still, longest, pale) = (part.Position, 0f, 0f, 0);
+            for (var step = 0; step < 600; step++)
+            {
+                MoveTo(On(-3f + .4f * MathF.Sin(step * .15f), .4f), frame);
+                still = part.Position.DistanceTo(last) < .01f ? still + frame : 0f;
+                (last, longest) = (part.Position, MathF.Max(longest, still));
+                if (Opacity(part) < judged) pale++;
+                else Assert.True(part.Position.DistanceTo(taken) > .67f, $"step {step}: {part.Position} looks free");
+            }
+            Assert.InRange(longest, 0f, .25f);
+            Assert.True(pale > 0, "no search took long");
+
+            var rest = On(-3f, .4f);
+            for (var step = 0; step < 5000 && (step == 0 || Opacity(part) < judged); step++) MoveTo(rest, frame);
+            Assert.Equal(judged, Opacity(part));
+            var shown = part.Position;
+            Assert.InRange(shown.DistanceTo(taken), .67f, 1.2f);
+            if (drag) Button(rest, false);
+            else Assert.Empty(Click(scene, rest));
+            Assert.InRange(scene.World.Parts.Single(placed => placed.AuthoredId != new GpuBodyId(50)).Position.DistanceTo(shown), 0f, .002f);
+            Assert.Empty(godot.Errors.Drain());
+        }
+        finally { Release(scene); viewport.Free(); }
+    }
+
+    /// <summary>A dragged ball stands at a free place on its way, then goes with the pointer before its place there is judged. When the drag is given
+    /// up, or there is no room at the pointer, it goes back to where the drag began and has its own look again. It goes with the pointer after
+    /// the same time on a page with two frames a second. A ball let go before that time is over stands pale at the pointer after the release, and
+    /// goes back too. failure: the ball stays inside another part or lands at a place on the way that the player no longer sees, or on a slow
+    /// page it stands still for a second.</summary>
+    [Theory]
+    [InlineData(true, false, .5f)]
+    [InlineData(false, false, 1f / 60f)]
+    [InlineData(false, true, 1f / 60f)]
+    public void AnUnjudgedDragLeavesNothingBehind(bool givenUp, bool quick, float frame)
+    {
+        var viewport = new SubViewport { Size = new(1440, 900), HandleInputLocally = true };
+        godot.Tree.Root.AddChild(viewport);
+        var (scene, _) = BenchScene(new PartId("ball"), PlacementAnswer.Applied, viewport: viewport);
+        try
+        {
+            // The upper block leaves a rim 0.1 m wide on the lower one: no room for a ball there.
+            var start = new Vector3(0f, BallStanding, 0f);
+            var lower = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("wall"), new(50), 3f, .04f, 0f, 0, 0, 0, 1, WallFixture.Values(1.2f, 1f, 1.2f));
+            var upper = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("wall"), new(51), 3f, 1.04f, 0f, 0, 0, 0, 1, WallFixture.Values(1f, 1f, 1f));
+            Install(scene, scene.World.Construction with
+            {
+                Instances = new(lower, upper, WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("ball"), new(52), start.X, start.Y, start.Z, 0, 0, 0, 1))
+            });
+            godot.Engine.Iteration();
+            Assert.Empty(Cancel(scene));
+            var part = scene.World.Parts.Single(part => part.AuthoredId == new GpuBodyId(52));
+            var own = Opacity(part);
+            var camera = Assert.Single(Descendants<Camera3D>(scene));
+            var grabbed = camera.UnprojectPosition(start);
+            var rim = grabbed + camera.UnprojectPosition(new(3f, .54f, .55f)) - camera.UnprojectPosition(BenchMiddle);
+            using (var press = new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true, Position = grabbed, GlobalPosition = grabbed })
+                viewport.PushInput(press, true);
+            var free = grabbed + camera.UnprojectPosition(new(-3f, BenchMiddle.Y, 1f)) - camera.UnprojectPosition(BenchMiddle);
+            using (var slide = new InputEventMouseMotion { Position = free, GlobalPosition = free }) viewport.PushInput(slide, true);
+            Assert.InRange(part.Position.DistanceTo(new(-3f, BallStanding, 1f)), 0f, GridMiss);
+            scene.SearchTime = TimeSpan.Zero; // One step in each frame.
+            var clock = new SearchClock();
+            scene.SearchClock = clock;
+            using (var slide = new InputEventMouseMotion { Position = rim, GlobalPosition = rim }) viewport.PushInput(slide, true);
+            var waited = 0f;
+            for (; !quick && waited < 2f && Opacity(part) == own; waited += frame)
+            {
+                clock.Wait(frame);
+                scene._Process(frame);
+            }
+            Assert.InRange(waited, 0f, .25f + frame);
+            void LetGo()
+            {
+                using var release = new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = false, Position = rim, GlobalPosition = rim };
+                viewport.PushInput(release, true);
+            }
+            if (quick)
+            {
+                scene.FinishTime = TimeSpan.Zero;
+                LetGo();
+            }
+            Assert.True(Opacity(part) < own && part.Position.X > 2f, $"{part.Position}");
+
+            if (givenUp) Assert.Empty(Cancel(scene));
+            else
+            {
+                if (!quick) LetGo();
+                for (var step = 0; step < 5000 && Opacity(part) < own; step++) scene._Process(frame);
+                Assert.Equal("There is no room for this part here. Point at a free place, or move something first.", VisibleStatus(scene));
+            }
+            Assert.InRange(part.Position.DistanceTo(start), 0f, .002f);
+            Assert.Equal(own, Opacity(part));
+            Assert.Empty(godot.Errors.Drain());
+        }
+        finally { Release(scene); viewport.Free(); }
+    }
+
+    /// <summary>The pointer goes to a taken place, where the search takes a while, then off the bench, or for a dragged part back to where it was
+    /// pressed, and then to another taken place. From then on only a place at the last one is shown. failure: the part jumps to where the
+    /// pointer was before it left.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AnOlderPlaceIsNeverShownAfterANewerOne(bool drag)
+    {
+        var viewport = new SubViewport { Size = new(1440, 900), HandleInputLocally = true };
+        godot.Tree.Root.AddChild(viewport);
+        var ball = new PartId("ball");
+        var (scene, _) = BenchScene(ball, PlacementAnswer.Applied, viewport: viewport);
+        try
+        {
+            WorkshopGenericInstance Ball(ulong id, float x) => WorkshopInput.Generic(RuntimeTestServices.Bundle, ball, new(id), x, BallStanding, 0f, 0, 0, 0, 1);
+            Install(scene, scene.World.Construction with { Instances = new(Ball(50, -3f), Ball(51, 3f), Ball(52, 0f)) });
+            godot.Engine.Iteration();
+            var camera = Assert.Single(Descendants<Camera3D>(scene));
+            Vector2 On(float x, float z) => camera.UnprojectPosition(new(x, BenchMiddle.Y, z));
+            void MoveTo(Vector2 at)
+            {
+                using var slide = new InputEventMouseMotion { Position = at, GlobalPosition = at };
+                viewport.PushInput(slide, true);
+                scene._Process(0);
+            }
+            if (drag)
+            {
+                Assert.Empty(Cancel(scene));
+                using var press = new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true, Position = On(0f, 0f), GlobalPosition = On(0f, 0f) };
+                viewport.PushInput(press, true);
+            }
+            var part = drag ? scene.World.Parts.Single(part => part.AuthoredId == new GpuBodyId(52))
+                : Assert.Single(Descendants<MachinePart>(scene).Except(scene.World.Parts));
+
+            scene.SearchTime = TimeSpan.Zero; // One step in each frame.
+            MoveTo(On(-3f, .4f));
+            MoveTo(drag ? On(0f, 0f) : On(9.5f, 0f));
+            MoveTo(On(3f, .4f));
+            for (var frame = 0; frame < 5000 && !(part.Visible && part.Position.X > 1f); frame++)
+            {
+                Assert.True(!part.Visible || part.Position.X > -1f, $"frame {frame}: {part.Position}");
+                scene._Process(0);
+            }
+            Assert.InRange(part.Position.DistanceTo(new(3f, BallStanding, 0f)), .67f, 1.2f);
+            Assert.Empty(EndGesture(scene, true));
+            Assert.Empty(godot.Errors.Drain());
+        }
+        finally { Release(scene); viewport.Free(); }
+    }
+
+    /// <summary>The height control holds a new part above the pointer's place, and a click puts it there. failure: the preview does not
+    /// show the height, or the click ignores it.</summary>
+    [Fact]
+    public void TheHeightControlHoldsANewPartAboveThePointersPlace()
+    {
+        var viewport = new SubViewport { Size = new(1440, 900), HandleInputLocally = true };
+        godot.Tree.Root.AddChild(viewport);
+        var (scene, _) = BenchScene(new PartId("ball"), PlacementAnswer.Applied, viewport: viewport);
+        try
+        {
+            var screen = Assert.Single(Descendants<Camera3D>(scene)).UnprojectPosition(BenchMiddle);
+            using var pointer = new InputEventMouseMotion { Position = screen, GlobalPosition = screen };
+            viewport.PushInput(pointer, true);
+            scene._Process(0);
+            var preview = Assert.Single(Descendants<MachinePart>(scene).Except(scene.World.Parts));
+            Assert.InRange(preview.Position.DistanceTo(new(0f, BallStanding, 0f)), 0f, .002f);
+            for (var step = 0; step < 3; step++) Action(scene, "↑");
+            // Three steps of 0.5 m, then up to the next 0.1 m grid height.
+            Assert.InRange(preview.Position.Y, BallStanding + 1.5f, BallStanding + 1.5f + .1f);
+            var shown = preview.Position;
+            Assert.Empty(Click(scene, screen));
+            Assert.InRange(Assert.Single(scene.World.Parts).Position.DistanceTo(shown), 0f, .001f);
+            Assert.Empty(godot.Errors.Drain());
+        }
+        finally { Release(scene); viewport.Free(); }
+    }
+
+    /// <summary>A detector moved by its arrow to within reach of a pipe's mouth joins it, as one that is slid there does. failure: the
+    /// arrow leaves it beside the mouth, so the ball misses the pipe.</summary>
+    [Fact]
+    public void ADetectorMovedByItsArrowJoinsThePipe()
+    {
+        var (detector, pipe) = (new PartId("ball_detector"), new PartId("pipe"));
+        var (scene, client) = BenchScene(detector, PlacementAnswer.Applied);
+        try
+        {
+            var definitions = scene.World.Registry.Definitions;
+            var joined = new Vector3(0f, 3f, 0f);
+            var tube = joined + TubeMouths.Of(definitions[detector], TubeMouths.Start).Position - TubeMouths.Of(definitions[pipe], TubeMouths.End).Position;
+            Install(scene, scene.World.Construction with { Instances = new(
+                WorkshopInput.Generic(RuntimeTestServices.Bundle, pipe, new(90), tube.X, tube.Y, tube.Z, 0, 0, 0, 1),
+                WorkshopInput.Generic(RuntimeTestServices.Bundle, detector, new(91), -.8f, 3f, 0f, 0, 0, 0, 1)) });
+            var part = scene.World.Parts.Single(part => part.PartId == detector);
+            var edits = client.EditCount;
+            Assert.Empty(Select(scene, part));
+            // One metre along x: to 0.2 m past the joined place.
+            DragSelectedGizmo(scene, part, Assert.Single(Descendants<Camera3D>(scene)), move: true);
+            Assert.InRange(part.Position.X, .15f, .25f);
+            Assert.Empty(EndGesture(scene, false));
+            Assert.Equal(edits + 1, client.EditCount);
+            Assert.InRange(part.Position.DistanceTo(joined), 0f, .001f);
+            Assert.Empty(godot.Errors.Drain());
+        }
+        finally { Release(scene); }
+    }
+
+    /// <summary>The Free workshop opens on the whole bench top, clear of the parts panel, the level picker and the Run button, in a wide
+    /// and in a narrow window; Reset camera returns there. failure: a part of the bench a new player should build on is out of sight or
+    /// under a panel.</summary>
+    [Theory]
+    [InlineData(1440, 900)]
+    [InlineData(1920, 1080)]
+    [InlineData(1024, 768)]
+    public void TheOpeningViewShowsTheWholeBenchClearOfThePanels(int width, int height)
+    {
+        var viewport = new SubViewport { Size = new(width, height), HandleInputLocally = true };
+        godot.Tree.Root.AddChild(viewport);
+        var (scene, _) = BenchScene(new PartId("ball"), PlacementAnswer.Applied, viewport: viewport);
+        try
+        {
+            godot.Engine.Iteration();
+            scene._Process(0);
+            var camera = Assert.Single(Descendants<Camera3D>(scene));
+            Vector2[] Corners() => [.. from x in new[] { -8.4f, 8.4f } from z in new[] { -4.9f, 4.9f }
+                select camera.UnprojectPosition(new Vector3(x, BenchMiddle.Y, z))];
+            var opening = Corners();
+            var panel = Assert.Single(Descendants<PanelContainer>(scene), panel => panel.IsAncestorOf(Choices(scene)));
+            var picker = Assert.Single(Descendants<OptionButton>(scene),
+                node => node.Name == WorkshopUiControlBoundary.NodeName(WorkshopUiControl.LevelPicker));
+            var run = ActionButton(scene, "↺ Undo").GetParent<Control>();
+            Rect2 Drawn(Control control) => control.GetGlobalTransformWithCanvas() * new Rect2(Vector2.Zero, control.Size);
+            foreach (var corner in opening)
+            {
+                Assert.InRange(corner.X, Drawn(panel).End.X, width);
+                Assert.InRange(corner.Y, Drawn(picker).End.Y, Drawn(run).Position.Y);
+            }
+            Action(scene, "View ↷");
+            Action(scene, "Zoom +");
+            Assert.True(Corners()[0].DistanceTo(opening[0]) > 50f);
+            Action(scene, "Reset camera");
+            Assert.All(Corners().Zip(opening), pair => Assert.InRange(pair.First.DistanceTo(pair.Second), 0f, .5f));
+            Assert.Empty(godot.Errors.Drain());
+        }
+        finally { Release(scene); viewport.Free(); }
+    }
+
+    /// <summary>A change of level starts at depth 0. failure: the depth chosen in the last level stays, and the first part of the next
+    /// one is put down out of the machine's plane.</summary>
+    [Fact]
+    public void AChangeOfLevelStartsAtDepthZero()
+    {
+        var (scene, _) = BenchScene(new PartId("ball"), PlacementAnswer.Applied);
+        try
+        {
+            var depth = Assert.Single(Descendants<SpinBox>(scene), field => field.Name == "LayerDepth");
+            depth.Value = 2f;
+            var picker = Assert.Single(Descendants<OptionButton>(scene),
+                node => node.Name == WorkshopUiControlBoundary.NodeName(WorkshopUiControl.LevelPicker));
+            var title = PuzzleCatalogue.Presentation(new("first_principles")).Title;
+            picker.EmitSignal(OptionButton.SignalName.ItemSelected, Enumerable.Range(0, picker.ItemCount).Single(i => picker.GetItemText(i) == title));
+            Assert.Equal(new PuzzleId("first_principles"), scene.World.Construction.Puzzle.Id);
+            Assert.InRange(depth.Value, -.05, .05); // Within half a grid step: what a player reads as 0.
+            Assert.Empty(godot.Errors.Drain());
+        }
+        finally { Release(scene); }
+    }
+
+    /// <summary>The parts panel keeps one width for every part, with its settings shown and after they are put away. failure: a long
+    /// setting's name beside its field widens the panel, and it stays wide over the bench's left side.</summary>
+    [Fact]
+    public void ThePartsPanelKeepsOneWidthWhateverSettingsItShows()
+    {
+        var (scene, _) = BenchScene(new("ball"), PlacementAnswer.Applied);
+        try
+        {
+            var panel = Assert.Single(Descendants<PanelContainer>(scene), panel => panel.IsAncestorOf(Choices(scene)));
+            float Width()
+            {
+                godot.Engine.Iteration();
+                scene._Process(0);
+                return panel.Size.X;
+            }
+            Assert.Empty(Cancel(scene));
+            var width = Width();
+            var wider = new List<string>();
+            var configured = 0;
+            foreach (var part in scene.World.Registry.Definitions.Keys)
+            {
+                Choose(scene, part);
+                Assert.Empty(ClickBench(scene));
+                if (Width() != width) wider.Add($"{part}: selected");
+                if (Descendants<Button>(Choices(scene)).SingleOrDefault(button => button.Text == "Configure") is { } configure)
+                {
+                    configured++;
+                    configure.EmitSignal(Button.SignalName.Pressed);
+                    if (Width() != width) wider.Add($"{part}: settings");
+                }
+                Assert.Empty(Cancel(scene));
+                if (Width() != width) wider.Add($"{part}: put away");
+                Assert.Empty(Undo(scene));
+            }
+            Assert.True(configured > 0);
+            Assert.True(wider.Count == 0, $"wider than {width}: {string.Join(", ", wider)}");
+        }
+        finally { Release(scene); }
+    }
+
     private enum PlacementAnswer { Pending, Applied, Rejected, Faulted, Exhausted }
 
     /// <summary>Records each native command and returns the configured terminal depending on its settlement.</summary>
@@ -5702,11 +6571,12 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
         private WorkshopDelivery _heldDelivery;
         private WorkshopConstruction? _construction;
         private ICompiledScene _compiled = CompiledSceneFixture.EmptyWorkshop;
-        public void Complete()
+        /// <summary>Delivers the held answer. One that is not applicable was overtaken by a later read, and the page waits for that read.</summary>
+        public void Complete(bool applicable = true)
         {
             var held = _held ?? throw new InvalidOperationException("No held delivery.");
             _held = null;
-            held.SetResult(_heldDelivery);
+            held.SetResult(_heldDelivery with { Applicable = applicable });
         }
         public List<(WorkshopCommandKind Kind, WorkshopConstruction? Construction)> Commands { get; } = [];
         public int EditCount => Commands.Count(command => command.Kind == WorkshopCommandKind.Construct);
@@ -5725,7 +6595,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
         public WorkshopResponse? NextRead { get; set; }
         public WorkshopPresentationSample? NextPresent { get; set; }
         public WorkshopCommandIdentity? Pending => null;
-        public WorkshopTransportState TransportState => WorkshopTransportState.Ready;
+        public WorkshopTransportState TransportState { get; set; } = WorkshopTransportState.Ready;
         public void ControlUi(WorkshopUiTarget target, AnimationControlKind kind, bool visible) { }
         public bool TryUiFrame(WorkshopPresentationSample physical, WorkshopUiTarget target, out AnimationOpacity opacity) { opacity = default; return false; }
         public System.Collections.Generic.IReadOnlyList<CuriousContraptions.Abstractions.MechanicalLinkGeometry> MechanicalFrames(WorkshopPresentationSample physical) => [];
@@ -5798,10 +6668,9 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             var bodies=admission is null ? default : PhysicsGpuAbi.ReadDynamicBodies(admission);
             var response = new WorkshopResponse(new((ulong)Commands.Count), WorkshopResponseKind.Acknowledgement, result,
                 Phase, new WorkshopRead(Epoch, new(0), new(0), bodies, Revision,
-                    new(WorkshopClockDomain.SimulationMonotonic, new(1), new(120_000_000), new(100_000)),
                     Electrical: admission is null ? default : PhysicsGpuAbi.ReadElectrical(admission),
                     DriveTargets: admission is null ? default : PhysicsGpuAbi.ReadDriveTargets(admission)),
-                Session: new(1, 1), Cadence: new(1), MasterGeneration: new(1), Projection: new(1));
+                Session: new(1, 1), Cadence: new(1), Projection: new(1));
             LastAcknowledgement = response;
             var delivery = new WorkshopDelivery(response, true);
             if (Answer == PlacementAnswer.Pending || HoldNextCompletion)

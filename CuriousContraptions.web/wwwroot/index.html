@@ -3,8 +3,10 @@
 
 <head>
     <meta charset="utf-8">
-    <!-- The publish gives each build its own mark (MarkPublishedBuild in the web project). -->
+    <!-- The publish gives each build its own mark (AssemblePublishedSite in the web project). -->
     <meta name="build" content="unpublished">
+    <!-- The publish puts the build's files in their own folder and names it here. Every relative address on this page starts there. -->
+    <base href="./">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>CuriousContraptions</title>
     <link rel="icon" type="image/svg+xml" href="favicon.svg">
@@ -12,13 +14,7 @@
     <link rel="icon" type="image/png" sizes="32x32" href="favicon-32x32.png">
     <link rel="icon" type="image/png" sizes="16x16" href="favicon-16x16.png">
     <link rel="shortcut icon" href="favicon.ico">
-    <!-- Fetch hints do not start the engine. Isolation gates initialization and the actual start boundary. -->
-    <link rel="preload" href="godot.wasm" as="fetch" crossorigin="anonymous">
-    <link rel="preload" href="godot.pck" as="fetch" crossorigin="anonymous">
-    <link rel="modulepreload" href="_framework/dotnet.js">
-    <link rel="modulepreload" href="_framework/dotnet.boot.js">
-    <link rel="modulepreload" href="_framework/dotnet.runtime.js">
-    <link rel="modulepreload" href="_framework/dotnet.native.js">
+    <!-- No fetch hints: the page reloads itself once for its isolation, and whatever had begun to arrive would be thrown away. -->
     <style>
         html,
         body,
@@ -216,29 +212,10 @@
         <button type="button" onclick="location.reload()">Reload the page</button>
     </div>
 
-    <script>
-        // A start script that cannot be loaded, or does not fit the others, leaves no code running to report it, so the page shows
-        // the reason in the same notice.
-        function startScriptUnavailable(reason) {
-            reason = `The game could not start.
-${reason}`;
-            console.error(reason);
-            document.getElementById('status-splash').style.display = 'none';
-            document.getElementById('status-progress').style.display = 'none';
-            document.getElementById('status-text').style.display = 'none';
-            const notice = document.getElementById('status-notice');
-            notice.textContent = reason;
-            notice.style.display = 'block';
-            document.getElementById('status-reload').hidden = false;
-        }
-        const site = new URL('./', document.baseURI).href;
-        addEventListener('error', event => {
-            if (event.error instanceof SyntaxError && event.filename.startsWith(site))
-                startScriptUnavailable('Its files do not fit together: ' + event.message + '. Reload the page.');
-        });
-    </script>
-    <script src="godot.js" onerror="startScriptUnavailable('godot.js could not be loaded. Check the connection, then reload the page.')"></script>
-    <script type="module" src="workshop-bootstrap.js" onerror="startScriptUnavailable('workshop-bootstrap.js could not be loaded. Check the connection, then reload the page.')"></script>
+    <!-- The publish puts the text of this script here (AssemblePublishedSite): the page needs it when the folder of its build is gone. -->
+    <script src="workshop-start.js"></script>
+    <script src="godot.js" onerror="workshopStart.missing('godot.js')"></script>
+    <script type="module" src="workshop-bootstrap.js" onerror="workshopStart.missing('workshop-bootstrap.js')"></script>
 </body>
 
 </html>

@@ -8,14 +8,10 @@ public enum ScheduleControlKind : uint { Prepare = 1, Commit = 3, Abort = 5 }
 public enum ScheduleTransition : uint { Configure = 1, Run = 2, Pause = 3, Resume = 4, Step = 5, Completed = 6, Reset = 7 }
 
 public readonly record struct WorkshopSchedule(
-    WorkshopCadenceSettings Settings, CadenceRevision Revision, ClockGeneration MasterGeneration,
-    MonotonicNanoseconds MasterNativeOrigin, MasterTimeNanoseconds InstalledAt,
-    PulseOrdinal FirstAnimation, PulseOrdinal FirstPresentation,
-    WorkshopWorldProjection World)
+    WorkshopCadenceSettings Settings, CadenceRevision Revision, WorkshopWorldProjection World)
 {
     public bool Owns(WorkshopResponse response) => response.Cadence == Revision &&
-        response.Projection == World.Epoch && response.MasterGeneration == MasterGeneration &&
-        response.Read.Epoch == World.WorldGeneration;
+        response.Projection == World.Epoch && response.Read.Epoch == World.WorldGeneration;
 
     public static WorkshopSimulationPhase StepEndpointPhase(SimulationTick tick, ulong limit) =>
         tick.Value == limit ? WorkshopSimulationPhase.Completed : WorkshopSimulationPhase.Paused;
@@ -29,7 +25,7 @@ public readonly record struct WorkshopSchedule(
 
     public static (WorkshopResponse Endpoint, ScheduleTransition Transition) PrepareEndpoint(WorkshopCommandIdentity? command,
         ScheduleTransition? routed, WorkshopSimulationPhase phase, WorkshopRead read, ICompiledScene scene,
-        RuntimeSessionId session, CadenceRevision cadence, ClockGeneration generation, ProjectionEpoch projection)
+        RuntimeSessionId session, CadenceRevision cadence, ProjectionEpoch projection)
     {
         var transition = command is not null
             ? routed ?? throw new InvalidOperationException("Schedule requires its routed transition.")
@@ -37,7 +33,7 @@ public readonly record struct WorkshopSchedule(
             : throw new InvalidOperationException("Only autonomous completion can prepare without a command.");
         var kind = command is null ? WorkshopResponseKind.AutonomousEndpoint : WorkshopResponseKind.Acknowledgement;
         return (new(command?.Sequence ?? default, kind, new(WorkshopCommandOutcome.Applied, WorkshopRejection.None),
-            phase, read, session, Cadence: cadence, MasterGeneration: generation,
+            phase, read, session, Cadence: cadence,
             Projection: projection, SourcePulse: new(read.Tick.Value), Scene: scene), transition);
     }
 
@@ -105,7 +101,7 @@ public readonly record struct WorkshopProposalAdmission(ProjectionEpoch Projecti
 }
 
 public readonly record struct ScheduleControlHeader(
-    ScheduleControlKind Kind, RuntimeSessionId Session, ClockGeneration MasterGeneration,
+    ScheduleControlKind Kind, RuntimeSessionId Session,
     CadenceRevision Revision, ProjectionEpoch Projection,
     WorkshopRuntimeRole Sender, WorkshopRuntimeRole Recipient)
 {
@@ -120,7 +116,7 @@ public readonly record struct ScheduleControlHeader(
             _ => WorkshopSimulationPhase.Building
         };
         if (endpoint.Session != Session || endpoint.Cadence != Revision ||
-            endpoint.Projection != Projection || endpoint.MasterGeneration != MasterGeneration ||
+            endpoint.Projection != Projection ||
             endpoint.Read.Epoch.Value != BinaryPrimitives.ReadUInt64LittleEndian(data[56..]) ||
             endpoint.Read.Tick.Value != BinaryPrimitives.ReadUInt64LittleEndian(data[64..]) ||
             endpoint.Publication.Value != BinaryPrimitives.ReadUInt64LittleEndian(data[72..]) ||
@@ -135,7 +131,7 @@ public readonly record struct ScheduleControlHeader(
     public void Validate()
     {
         Session.Validate(); Revision.Validate(); Projection.Validate();
-        if (MasterGeneration.Value == 0 || !ClosedSet.IsDefined(Kind) || !ClosedSet.IsDefined(Sender) || !ClosedSet.IsDefined(Recipient))
+        if (!ClosedSet.IsDefined(Kind) || !ClosedSet.IsDefined(Sender) || !ClosedSet.IsDefined(Recipient))
             throw new ArgumentException("Invalid schedule-control identity.");
         if (Sender != WorkshopRuntimeRole.Simulation || Recipient is not (WorkshopRuntimeRole.Browser or WorkshopRuntimeRole.Animation))
             throw new ArgumentException("Unsupported schedule-control route.");

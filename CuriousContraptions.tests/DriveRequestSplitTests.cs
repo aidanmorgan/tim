@@ -379,7 +379,7 @@ public sealed class DriveRequestSplitTests(ITestOutputHelper output)
     /// <summary>A committed Read response carrying <paramref name="read"/>, for a declared presentation evaluated on it.</summary>
     private static WorkshopResponse Response(WorkshopRead read) =>
         new(default, WorkshopResponseKind.Read, new(WorkshopCommandOutcome.Applied, WorkshopRejection.None),
-            WorkshopSimulationPhase.Running, read, new(101, 206), new(1), new(1), new(1), new(1), new(read.Tick.Value));
+            WorkshopSimulationPhase.Running, read, new(101, 206), new(1), new(1), new(1), new(read.Tick.Value));
 
     /// <summary>The consequences A1 and A1d share, over ticks 1 to <see cref="ParityTicks"/> (index 0 unused): k, the first tick after
     /// which the condition source reads unavailable (empty, Multi-Domain §1), lies in [2, 60]; the gated source <paramref name="first"/> and the

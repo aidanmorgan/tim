@@ -21,9 +21,12 @@ internal sealed class WorkshopIntegrationClient(WorkshopIntegrationHarness harne
         WorkshopCommandIdentity? target = null, WorkshopCadenceSettings? settings = null, WorkshopRunControl? runControl = null, RopeSpanId? cut = null, Action<ICompiledScene>? beforeConstruct = null)
     {
         SynchronizeInstallation();
-        var command = harness.Command(kind, construction, target, settings, runControl, cut, beforeConstruct);
         var order = _cursor.ReadOrder;
+        // Before the command is built, as a Cut from the browser names no revision that the running machine could pass meanwhile.
+        if (kind == WorkshopCommandKind.CutRope && harness.CutOnItsWay is { } sending) await sending();
+        var command = harness.Command(kind, construction, target, settings, runControl, cut, beforeConstruct);
         var response = await harness.Dispatch(command);
+        if (kind == WorkshopCommandKind.CutRope && harness.CutAnswerOnItsWay is { } answering) await answering();
         SynchronizeInstallation();
         var prepared = _cursor.PrepareAcknowledgement(command, response, order, false);
         _cursor.Commit(prepared);
@@ -51,19 +54,15 @@ internal sealed class WorkshopIntegrationClient(WorkshopIntegrationHarness harne
         var read = harness.Committed;
         var poses = Enumerable.Range(0, read.Bodies.Count).Select(i => read.Bodies[i])
             .Select(body => new PresentedBody(body.Body.Id, body.Body.Cell, body.Body.Local, body.Rotation)).ToArray();
-        sample = new(new(poses), new(harness.Time.Nanoseconds),
-            new(new(read.Tick.Value * Settings.PhysicalStepsPerCommit)), PresentationQuality.Terminal,
-            Captures: read.Captures, Activations: read.Activations, Timers: read.Timers);
+        sample = new(read.Epoch, new(poses), new(read.Tick.Value * Settings.PhysicalStepsPerCommit), read.Captures, read.Activations, read.Timers,
+            read.IntegrityObservers, read.Presentation);
         return true;
     }
-    public IReadOnlyList<CuriousContraptions.Abstractions.MechanicalLinkGeometry> MechanicalFrames(WorkshopPresentationSample physical)
-    {
-        harness.Presentation!.Advance(harness.Schedule, new((ulong)harness.Time.Nanoseconds * 480 / 1_000_000_000));
-        return harness.Presentation.MechanicalGeometry;
-    }
+    public IReadOnlyList<CuriousContraptions.Abstractions.MechanicalLinkGeometry> MechanicalFrames(WorkshopPresentationSample physical) =>
+        harness.CommittedLinks();
     public void SetDeclaredVisible(GpuBodyId owner, bool visible)
     {
-        foreach (var target in WorkshopDeclaredPresentation.Targets(harness.Simulation.Scene))
+        foreach (var target in harness.Simulation.Scene.Presentation)
             if (target.Owner == owner)
             {
                 var part = harness.Construction.Instances.Single(instance => instance.Id == owner);
@@ -74,8 +73,7 @@ internal sealed class WorkshopIntegrationClient(WorkshopIntegrationHarness harne
     public bool TryDeclaredFrame(WorkshopPresentationSample physical, GpuBodyId owner,
         out IReadOnlyList<DeclaredPresentationSample> samples)
     {
-        samples = harness.Presentation?.Advance(harness.Schedule, new((ulong)harness.Time.Nanoseconds * 480 / 1_000_000_000))
-            .Where(sample => sample.Owner == owner).ToArray() ?? [];
+        samples = harness.Presentation is null ? [] : harness.CommittedChannels().Where(sample => sample.Owner == owner).ToArray();
         return samples.Count > 0;
     }
     /// <summary>The production first-sample mapping at the harness's installed endpoint, which after a Construct or Reset is that

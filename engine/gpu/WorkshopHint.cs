@@ -6,53 +6,49 @@ namespace CuriousContraptions.Gpu;
 
 public static class WorkshopAnimationWire
 {
-    public const int ControlBytes = 104;
-    public const int OutputBytes = 104;
-    // Both records: the session (RuntimeSessionId.ByteLength) at 0, the master generation at 16 and the cadence revision at 24, then
-    // their own typed control or sample fields.
+    public const int ControlBytes = 96;
+    public const int OutputBytes = 96;
+    // Both records: the session (RuntimeSessionId.ByteLength) at 0 and the cadence revision at 16, then their own typed control or sample
+    // fields.
     public const int SessionOffset = 0;
-    public const int MasterOffset = 16;
-    public const int CadenceOffset = 24;
+    public const int CadenceOffset = 16;
     // Control record: sequence, generation, kind, visible, target, world, f32 from/to, curve, event ordinal, f32 event phase, zero U32,
     // f32 duration, property U16 and a zero U16 tail.
-    public const int ControlSequenceOffset = 32;
-    public const int ControlGenerationOffset = 40;
-    public const int ControlKindOffset = 48;
-    public const int ControlVisibleOffset = 52;
-    public const int ControlTargetOffset = 56;
-    public const int ControlWorldOffset = 64;
-    public const int ControlFromOffset = 72;
-    public const int ControlToOffset = 76;
-    public const int ControlCurveOffset = 80;
-    public const int ControlEventOrdinalOffset = 84;
-    public const int ControlEventPhaseOffset = 88;
-    private const int ControlPaddingOffset = 92;
-    public const int ControlDurationOffset = 96;
-    public const int ControlPropertyOffset = 100;
-    private const int ControlPropertyPaddingOffset = 102;
-    /// <summary>Output record fields (the main-thread client reads the pulse, value, kind, target and property: workshop-client.js):
-    /// generation, pulse ordinal, applied-at I64, f32 value, kind, target, world, event ordinal, f32 event phase, zero U64, property U16, then zero U16 and U32 tails.</summary>
-    public const int OutputGenerationOffset = 32;
-    public const int OutputPulseOffset = 40;
-    public const int OutputAppliedAtOffset = 48;
-    public const int OutputValueOffset = 56;
-    public const int OutputKindOffset = 60;
-    public const int OutputTargetOffset = 64;
-    public const int OutputWorldOffset = 72;
-    public const int OutputEventOrdinalOffset = 80;
-    public const int OutputEventPhaseOffset = 84;
-    private const int OutputPaddingOffset = 88;
-    public const int OutputPropertyOffset = 96;
-    private const int OutputPropertyPaddingOffset = 98;
-    private const int OutputTailPaddingOffset = 100;
-    public static byte[] Control(RuntimeSessionId session, ClockGeneration master, CadenceRevision cadence,
-        WorkshopAnimationControl control)
+    public const int ControlSequenceOffset = 24;
+    public const int ControlGenerationOffset = 32;
+    public const int ControlKindOffset = 40;
+    public const int ControlVisibleOffset = 44;
+    public const int ControlTargetOffset = 48;
+    public const int ControlWorldOffset = 56;
+    public const int ControlFromOffset = 64;
+    public const int ControlToOffset = 68;
+    public const int ControlCurveOffset = 72;
+    public const int ControlEventOrdinalOffset = 76;
+    public const int ControlEventPhaseOffset = 80;
+    private const int ControlPaddingOffset = 84;
+    public const int ControlDurationOffset = 88;
+    public const int ControlPropertyOffset = 92;
+    private const int ControlPropertyPaddingOffset = 94;
+    /// <summary>The answer to one control: generation, the control's sequence, zero U64, f32 value, kind, target, world, event ordinal, f32
+    /// event phase, zero U64, property U16, then zero U16 and U32 tails.</summary>
+    public const int OutputGenerationOffset = 24;
+    public const int OutputSequenceOffset = 32;
+    private const int OutputHeadPaddingOffset = 40;
+    public const int OutputValueOffset = 48;
+    public const int OutputKindOffset = 52;
+    public const int OutputTargetOffset = 56;
+    public const int OutputWorldOffset = 64;
+    public const int OutputEventOrdinalOffset = 72;
+    public const int OutputEventPhaseOffset = 76;
+    private const int OutputPaddingOffset = 80;
+    public const int OutputPropertyOffset = 88;
+    private const int OutputPropertyPaddingOffset = 90;
+    private const int OutputTailPaddingOffset = 92;
+    public static byte[] Control(RuntimeSessionId session, CadenceRevision cadence, WorkshopAnimationControl control)
     {
         session.Validate(); cadence.Validate(); Validate(control);
-        if (master.Value == 0) throw new ArgumentException("Invalid animation master.");
         var bytes = new byte[ControlBytes];
         session.WriteTo(bytes.AsSpan(SessionOffset, RuntimeSessionId.ByteLength));
-        BinaryPrimitives.WriteUInt64LittleEndian(bytes.AsSpan(MasterOffset), master.Value);
         BinaryPrimitives.WriteUInt64LittleEndian(bytes.AsSpan(CadenceOffset), cadence.Value);
         BinaryPrimitives.WriteUInt64LittleEndian(bytes.AsSpan(ControlSequenceOffset), control.Sequence);
         BinaryPrimitives.WriteUInt64LittleEndian(bytes.AsSpan(ControlGenerationOffset), control.Generation);
@@ -68,10 +64,9 @@ public static class WorkshopAnimationWire
         BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(ControlPropertyOffset), (ushort)control.Property);
         return bytes;
     }
-    public static WorkshopAnimationControl ReadControl(ReadOnlySpan<byte> bytes, RuntimeSessionId session,
-        ClockGeneration master, CadenceRevision cadence)
+    public static WorkshopAnimationControl ReadControl(ReadOnlySpan<byte> bytes, RuntimeSessionId session, CadenceRevision cadence)
     {
-        Identity(bytes, ControlBytes, session, master, cadence);
+        Identity(bytes, ControlBytes, session, cadence);
         var visible = BinaryPrimitives.ReadUInt32LittleEndian(bytes[ControlVisibleOffset..]);
         if (visible > 1 || BinaryPrimitives.ReadUInt32LittleEndian(bytes[ControlPaddingOffset..]) != 0 ||
             BinaryPrimitives.ReadUInt16LittleEndian(bytes[ControlPropertyPaddingOffset..]) != 0)
@@ -99,25 +94,24 @@ public static class WorkshopAnimationWire
             (value.World.Value == 0 && (value.EventOrdinal != 0 || value.EventPhase != 0f)))
             throw new ArgumentException("Invalid animation channel declaration.");
     }
-    public static WorkshopAnimationSample Read(ReadOnlySpan<byte> bytes, RuntimeSessionId session,
-        ClockGeneration master, CadenceRevision cadence, out AnimationOutputKind kind)
+    public static WorkshopAnimationReply Read(ReadOnlySpan<byte> bytes, RuntimeSessionId session, CadenceRevision cadence,
+        out AnimationOutputKind kind)
     {
-        Identity(bytes, OutputBytes, session, master, cadence);
-        if (BinaryPrimitives.ReadUInt64LittleEndian(bytes[OutputPaddingOffset..]) != 0 ||
+        Identity(bytes, OutputBytes, session, cadence);
+        if (BinaryPrimitives.ReadUInt64LittleEndian(bytes[OutputHeadPaddingOffset..]) != 0 ||
+            BinaryPrimitives.ReadUInt64LittleEndian(bytes[OutputPaddingOffset..]) != 0 ||
             BinaryPrimitives.ReadUInt16LittleEndian(bytes[OutputPropertyPaddingOffset..]) != 0 ||
             BinaryPrimitives.ReadUInt32LittleEndian(bytes[OutputTailPaddingOffset..]) != 0)
             throw new ArgumentException("Invalid animation channel padding.");
         kind = (AnimationOutputKind)BinaryPrimitives.ReadUInt32LittleEndian(bytes[OutputKindOffset..]);
-        var result = new WorkshopAnimationSample(new(BinaryPrimitives.ReadUInt64LittleEndian(bytes[OutputTargetOffset..])),
+        var result = new WorkshopAnimationReply(new(BinaryPrimitives.ReadUInt64LittleEndian(bytes[OutputTargetOffset..])),
             new(BinaryPrimitives.ReadUInt64LittleEndian(bytes[OutputWorldOffset..])),
             BinaryPrimitives.ReadUInt64LittleEndian(bytes[OutputGenerationOffset..]),
-            new(BinaryPrimitives.ReadUInt64LittleEndian(bytes[OutputPulseOffset..])),
-            new(BinaryPrimitives.ReadInt64LittleEndian(bytes[OutputAppliedAtOffset..])), ReadFloat(bytes, OutputValueOffset),
+            BinaryPrimitives.ReadUInt64LittleEndian(bytes[OutputSequenceOffset..]), ReadFloat(bytes, OutputValueOffset),
             BinaryPrimitives.ReadUInt32LittleEndian(bytes[OutputEventOrdinalOffset..]), ReadFloat(bytes, OutputEventPhaseOffset),
             (AnimationProperty)BinaryPrimitives.ReadUInt16LittleEndian(bytes[OutputPropertyOffset..]));
-        result.AppliedAt.Validate();
         _ = Value(result.Property, result.Value);
-        if (!IsChannel(result.Property) || kind is not (AnimationOutputKind.Sample or AnimationOutputKind.Acknowledgement or AnimationOutputKind.Rejected) || result.Generation == 0 || !float.IsFinite(result.Value) ||
+        if (!IsChannel(result.Property) || !ClosedSet.IsDefined(kind) || result.Generation == 0 || !float.IsFinite(result.Value) ||
             !PhysicalPhase.IsAdmitted(result.EventOrdinal, result.EventPhase) ||
             (result.World.Value == 0 && (result.EventOrdinal != 0 || result.EventPhase != 0f)))
             throw new ArgumentException("Invalid animation channel output.");
@@ -126,10 +120,9 @@ public static class WorkshopAnimationWire
     public static bool IsChannel(AnimationProperty property) => ClosedSet.IsDefined(property);
     public static AnimationValue Value(AnimationProperty property, float value) =>
         AnimationPropertyRules.ScalarFactory(property)(value);
-    private static void Identity(ReadOnlySpan<byte> bytes, int length, RuntimeSessionId session, ClockGeneration master, CadenceRevision cadence)
+    private static void Identity(ReadOnlySpan<byte> bytes, int length, RuntimeSessionId session, CadenceRevision cadence)
     {
         if (bytes.Length != length || RuntimeSessionCodec.Read(bytes.Slice(SessionOffset, RuntimeSessionId.ByteLength)) != session ||
-            BinaryPrimitives.ReadUInt64LittleEndian(bytes[MasterOffset..]) != master.Value ||
             BinaryPrimitives.ReadUInt64LittleEndian(bytes[CadenceOffset..]) != cadence.Value)
             throw new ArgumentException("Invalid animation identity.");
     }

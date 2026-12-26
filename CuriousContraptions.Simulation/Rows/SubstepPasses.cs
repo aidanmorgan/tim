@@ -40,7 +40,8 @@ internal sealed class SubstepPasses
     private Vector3[] _coldV = [], _coldW = [], _startV = [], _startW = [], _v = [], _w = [];
     /// <summary>Each body's Push velocity and spin (body-table index), which L7 integrates positions with.</summary>
     public Vector3[] PushVelocity = [], PushSpin = [];
-    /// <summary>Each table row's committed impulse, its total over the substep's passes after Push (L8 reads it).</summary>
+    /// <summary>Each table row's committed impulse, its total over the substep's passes after Push, within its own bound (L8 reads
+    /// it).</summary>
     public float[] Impulse = [];
     /// <summary>Each table row's status after Relax (kernel contract <c>rowStatus</c>).</summary>
     public RowStatus[] Status = [];
@@ -164,9 +165,15 @@ internal sealed class SubstepPasses
             bodies.Velocity[i] = WorkshopConstraintSolver.Clamped(_v[i], WorkshopConstraintSolver.SpeedClamp);
             bodies.Spin[i] = WorkshopConstraintSolver.Clamped(_w[i], WorkshopConstraintSolver.SpinClamp);
         }
-        for (var r = 0; r < rows; r++) Impulse[r] = _relax[r] + _postBounce[r] + _kick[r] + _held[r];
+        for (var r = 0; r < rows; r++) Impulse[r] = WithinBound(table, r, _relax[r] + _postBounce[r] + _kick[r] + _held[r]);
         CommitWarm(table);
     }
+
+    /// <summary>Row <paramref name="r"/>'s summed impulse within the row's own bound. Each pass keeps its part inside what the passes
+    /// before it left, so the sum can pass the bound only by the rounding of the addition. A <c>Coulomb</c> row's bound is its normal
+    /// rows' impulses, not a limit of its own.</summary>
+    private static float WithinBound(RowTable table, int r, float impulse) => table.Bound[r] == RowBoundKind.Coulomb ? impulse
+        : Math.Clamp(impulse, MathF.Min(0f, table.Lower[r]), MathF.Max(0f, table.Upper[r]));
 
     /// <summary>A contact normal row bounces (Physics Core §5.6 item 4) when it carried a positive Relax impulse, its pair restitution
     /// is positive and its approach speed exceeds its pair's bounce threshold.</summary>

@@ -9,13 +9,9 @@ internal enum FileOutcome { Pass = 1, Fail, TimedOut, NotRun }
 /// <summary>Why a file failed (all that apply are reported).</summary>
 internal enum FileFailure { NonZeroExit = 1, IncompletePlan, NoTests, FailedTests, CancelledTests, SkippedTests, TodoTests, NotOkLine, TimedOut }
 
-/// <summary>The signals the driver prints as `E2E_OBSERVED &lt;signal&gt; …` (workshop-driver.ts), counted per file.</summary>
-internal enum ObservedSignal { ClockRecalibrated = 1, ClockReplyRejected, ClockRenewedLate, ClockOffsetWide }
-
-/// <summary>One suite file's parsed TAP and console signals (the candidate-5 column names).</summary>
+/// <summary>One suite file's parsed TAP and its session close findings.</summary>
 internal sealed partial record TapResult(
-    int Tests, int Pass, int Fail, int Cancelled, int Skipped, int Todo, int NotOk, bool PlanComplete,
-    int CloseFindings, int Rejected, int Recalibrated, int RenewedLate, int LateRenewalsReported, int WideOffset)
+    int Tests, int Pass, int Fail, int Cancelled, int Skipped, int Todo, int NotOk, bool PlanComplete, int CloseFindings)
 {
     [GeneratedRegex(@"^# (tests|pass|fail|cancelled|skipped|todo) (\d+)\s*$", RegexOptions.Multiline)]
     private static partial Regex Counter();
@@ -25,8 +21,6 @@ internal sealed partial record TapResult(
     private static partial Regex TopLevelPoint();
     [GeneratedRegex(@"^\s*not ok \d+", RegexOptions.Multiline)]
     private static partial Regex AnyNotOk();
-    [GeneratedRegex(@"^# E2E_OBSERVED (\w+)\b", RegexOptions.Multiline)]
-    private static partial Regex Observed();
 
     /// <summary>The TAP boundary. A test point named after the suite file itself is node's synthetic per-file entry (an empty file
     /// or a file-level failure), not a test, so it is excluded from <see cref="Tests"/>.</summary>
@@ -39,17 +33,12 @@ internal sealed partial record TapResult(
         var plan = TopLevelPlan().Matches(tap).LastOrDefault();
         var planComplete = plan is not null && int.Parse(plan.Groups[1].Value, CultureInfo.InvariantCulture) == points.Count && points.Count > 0;
         var synthetic = points.Count(point => IsFileEntry(point.Groups[3].Value.Trim(), suiteFileName));
-        var signals = Observed().Matches(tap).Select(match => match.Groups[1].Value).ToArray();
-        int Signal(ObservedSignal signal) => signals.Count(name => name == signal.ToString());
         int Lines(string text) => tap.Split('\n').Count(line => line.StartsWith("# ", StringComparison.Ordinal) && line.Contains(text, StringComparison.Ordinal));
         return new TapResult(
             Tests: Math.Max(0, Count("tests") - synthetic), Pass: Count("pass"), Fail: Count("fail"), Cancelled: Count("cancelled"),
             Skipped: Count("skipped"), Todo: Count("todo"),
             NotOk: AnyNotOk().Count(tap), PlanComplete: planComplete,
-            CloseFindings: Lines("Session close finding"),
-            Rejected: Signal(ObservedSignal.ClockReplyRejected), Recalibrated: Signal(ObservedSignal.ClockRecalibrated),
-            RenewedLate: Signal(ObservedSignal.ClockRenewedLate), LateRenewalsReported: Lines("Session clock late renewals"),
-            WideOffset: Signal(ObservedSignal.ClockOffsetWide));
+            CloseFindings: Lines("Session close finding"));
     }
 
     private static bool IsFileEntry(string name, string suiteFileName) =>

@@ -298,7 +298,7 @@ public sealed class WorkshopSpringboardTests(NativeSceneFixture godot)
             var initialPlate = plate.Transform; var initialCoil = coil.Transform;
             var initial = compiled[plateId];
             var lower = WorkshopInput.Position((initial.Cell.Y + initial.Local.Y) / 16f - .2f);
-            new WorkshopPhysicalPresentation().Apply([part], Transform3D.Identity, new PresentedBodySet(
+            new WorkshopPhysicalPresentation().Apply(new([part], []), Transform3D.Identity, new PresentedBodySet(
                 [new(plateId, initial.Cell with { Y = lower.Cell }, initial.Local with { Y = lower.Local }, initial.Rotation)]));
             Assert.True(coil.Scale.Y < initialCoil.Basis.Scale.Y);
             part.ResetPhysicalVisuals();

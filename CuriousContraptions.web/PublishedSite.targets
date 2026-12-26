@@ -1,0 +1,30 @@
+<Project>
+  <!-- The site: each build's files in a folder of their own, named after the build's mark, and beside it the three files whose addresses
+       never change. So a file of a build never changes, and a page that finds another mark on the site knows that its own folder is gone.
+       The page also carries the text of its first script, because such a page can load no file of its build.
+       WorkerAot.targets then checks this folder, which is the one that ships. PublishedSiteTests runs this target. -->
+  <PropertyGroup>
+    <PublishedSite Condition="'$(PublishedSite)' == ''">$(MSBuildProjectDirectory)/AppBundle</PublishedSite>
+  </PropertyGroup>
+  <Target Name="AssemblePublishedSite" AfterTargets="TwoDogWebWriteSizeManifest">
+    <PropertyGroup>
+      <_BuildMark>$([System.DateTime]::UtcNow.Ticks)</_BuildMark>
+      <PublishedBuild>$(PublishedSite)/build-$(_BuildMark)</PublishedBuild>
+      <_StartScript>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)wwwroot/workshop-start.js'))</_StartScript>
+      <_MarkedPage>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)wwwroot/index.html'))</_MarkedPage>
+      <_MarkedPage>$(_MarkedPage.Replace('name="build" content="unpublished"', 'name="build" content="$(_BuildMark)"').Replace('base href="./"', 'base href="build-$(_BuildMark)/"'))</_MarkedPage>
+      <_MarkedPage>$(_MarkedPage.Replace('&lt;script src="workshop-start.js"&gt;', '&lt;script&gt;$(_StartScript)'))</_MarkedPage>
+    </PropertyGroup>
+    <Error Condition="!$(_MarkedPage.Contains('content=&quot;$(_BuildMark)&quot;')) or !$(_MarkedPage.Contains('href=&quot;build-$(_BuildMark)/&quot;')) or !$(_MarkedPage.Contains('const workshopStart'))"
+           Text="index.html has no build mark, no base address or no start script to replace." />
+    <Error Condition="$(_MarkedPage.Contains('%5C'))" Text="index.html or workshop-start.js holds a backslash, which MSBuild would write as a slash." />
+    <ItemGroup>
+      <_SiteRootFile Include="$(WasmAppDir)/404.html;$(WasmAppDir)/workshop-isolation-worker.js" />
+      <_BuildFile Include="$(WasmAppDir)/**/*" Exclude="@(_SiteRootFile);$(WasmAppDir)/index.html" />
+    </ItemGroup>
+    <RemoveDir Directories="$(PublishedSite)" />
+    <Copy SourceFiles="@(_SiteRootFile)" DestinationFolder="$(PublishedSite)" />
+    <Copy SourceFiles="@(_BuildFile)" DestinationFiles="@(_BuildFile->'$(PublishedBuild)/%(RecursiveDir)%(Filename)%(Extension)')" />
+    <WriteLinesToFile File="$(PublishedSite)/index.html" Lines="$([MSBuild]::Escape($(_MarkedPage)))" Overwrite="true" />
+  </Target>
+</Project>

@@ -22,7 +22,7 @@ internal sealed partial class WorkshopPhysicsEngine
         if (layout.ChamberRegions == 0) return;
         _ = Scratch(ref _chamberPhases, layout.ChamberRegions);
         for (var index = 0; index < layout.ChamberRegions; index++)
-            EvaluateChamber(world, layout,index);
+            EvaluateChamber(world, layout, index);
     }
 
     private void EvaluateClearances(Span<byte> world, PhysicsWorldLayout layout)
@@ -67,7 +67,7 @@ internal sealed partial class WorkshopPhysicsEngine
             return;
         }
         var region = ChamberShape(row, frame);
-        var occupancy = ChamberOccupancy(world, layout,row, region.Partner, frame);
+        var occupancy = ChamberOccupancy(world, layout, row, region.Partner, frame);
         var phase = occupancy.Unresolved ? ChamberPhase.GeometryUnresolved : occupancy.Count switch
         {
             0 => ChamberPhase.Empty,
@@ -98,7 +98,7 @@ internal sealed partial class WorkshopPhysicsEngine
         {
             var body = _colliderPool[hit.Collider].Body;
             if (body.Motion != RigidMotionKind.Dynamic || body == frame ||
-                !PhysicsGpuAbi.MatchesTarget(world, layout,rawTargetKind, target, (uint)body.BodySlot)) continue;
+                !PhysicsGpuAbi.MatchesTarget(world, layout, rawTargetKind, target, (uint)body.BodySlot)) continue;
             var found = false;
             for (var i = 0; i < _chamberBodies.Count && !found; i++)
             {

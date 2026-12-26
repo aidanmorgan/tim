@@ -16,11 +16,13 @@ public partial class Workshop
     private readonly List<MeshInstance3D> _connectionSegments = new();
     private readonly List<MeshInstance3D> _connectionKnots = new();
     private readonly HashSet<(SimulationEpoch Epoch, RopeSpanId Span)> _queuedCuts = new();
+    private readonly List<(RopeSpanId Rope, Button Button)> _cutViews = new(4);
 
     /// <summary>A compact text button; a null action leaves it inert (a control shown without an action).</summary>
     private static WorkshopButton SignalButton(string label, Action? action)
     {
         var button = Button(label, action); button.Text = label; button.Icon = null;
+        button.AutowrapMode = TextServer.AutowrapMode.WordSmart; // A long label takes a second line, never a wider parts panel.
         button.AddThemeFontSizeOverride("font_size", 12); return button;
     }
     private static WorkshopButton SocketButton(WorkshopPort port, Action action, string prefix = "")
@@ -39,31 +41,43 @@ public partial class Workshop
         button.SetMeta("socket", port.Id.Value);
         return button;
     }
+    private bool IsCut(RopeSpanId rope) =>
+        Observed(rope, World.WorkshopRead.Presentation.Ropes) is { Integrity: RopeIntegrity.Cut };
+    /// <summary>Each cut button says how far its cut is, and takes no press once it is asked for.</summary>
+    private void RefreshCuts()
+    {
+        foreach (var (rope, button) in _cutViews)
+        {
+            var cut = IsCut(rope);
+            var queued = _runWishes.HasCut(rope) || _queuedCuts.Contains((World.WorkshopRead.Epoch, rope));
+            button.Text = cut ? "Rope cut" : queued ? "Cut queued" : "Cut rope";
+            button.Disabled = cut || queued;
+        }
+    }
     private void ClearConnectionChoices()
     {
-        _runControlViews.Clear();
+        _runControlViews.Clear(); _cutViews.Clear();
         if (_connectionChoices is null) return;
         foreach (var child in _connectionChoices.GetChildren()) { _connectionChoices.RemoveChild(child); child.QueueFree(); }
     }
     private void RefreshConnectionChoices()
     {
         ClearConnectionChoices();
+        _drawnPanelForm = PanelForm;
         if (_connectionChoices is null || _selected is not { } part) return;
         AddConfigurationChoices(part);
-        if (!CanEdit)
+        if (!Builds)
         {
-            if (World.WorkshopPhase is WorkshopSimulationPhase.Running or WorkshopSimulationPhase.Paused)
-                foreach (var rope in World.WorkshopRead.Presentation.Ropes)
+            if (MachineTakesCommands)
+                foreach (var link in World.Construction.Connections)
                 {
-                    if (rope.BodyA != part.AuthoredId && rope.BodyB != part.AuthoredId) continue;
-                    var span = rope.Id;
-                    var queued = _queuedCuts.Contains((World.WorkshopRead.Epoch, span));
-                    var button = SignalButton(queued ? "Cut queued" : rope.Integrity == RopeIntegrity.Cut ? "Rope cut" : "Cut rope",
-                        () => ChangeConnection(World.Construction.Connections.Single(link => ConnectionViewOf(link.Domain).RopeSpan &&
-                            ((link.Source == rope.BodyA && link.Target == rope.BodyB) || (link.Source == rope.BodyB && link.Target == rope.BodyA))), false));
-                    button.Disabled = queued || rope.Integrity == RopeIntegrity.Cut;
+                    if (!ConnectionViewOf(link.Domain).RopeSpan || (link.Source != part.AuthoredId && link.Target != part.AuthoredId)) continue;
+                    if (Observed(World.RopeOf(link).Span, World.WorkshopRead.Presentation.Ropes) is not { } rope) continue;
+                    var button = SignalButton("Cut rope", () => ChangeConnection(link, false));
+                    _cutViews.Add((rope.Id, button));
                     _connectionChoices.AddChild(button);
                 }
+            RefreshCuts();
             return;
         }
         foreach (var port in World.Registry.Ports.Of(part.PartId))
@@ -73,18 +87,18 @@ public partial class Workshop
             var owner = part.AuthoredId;
             var button = SocketButton(port, () =>
             {
-                if (!CanEdit) return;
-                EndGizmo(false); _tool = null; ClearPreview(); _dragging = _lifting = false;
+                if (!TakesEdit()) return;
+                EndGizmo(false); CancelPosePreview(); _tool = null; ClearPreview();
                 _linkSource = (owner, port); ClearConnectionChoices();
                 _status.Text = ConnectionPrompt(port.Domain);
             }, "Connect ");
-            button.Disabled = !CanEdit; _connectionChoices.AddChild(button);
+            button.Disabled = !Builds; _connectionChoices.AddChild(button);
         }
         foreach (var link in World.Construction.Connections)
         {
             if (link.Source != part.AuthoredId && link.Target != part.AuthoredId) continue;
             var button = SignalButton(DisconnectLabel(link.Domain), () => ChangeConnection(link, false));
-            button.Icon = null; button.Disabled = !CanEdit; _connectionChoices.AddChild(button);
+            button.Icon = null; button.Disabled = !Builds; _connectionChoices.AddChild(button);
         }
     }
     private void ChooseConnectionTarget(MachinePart? target)
@@ -92,7 +106,7 @@ public partial class Workshop
         if (!CanEdit || _linkSource is not { } source) return;
         ClearConnectionChoices();
         if (target is null || target.AuthoredId == source.Owner)
-        { _status.Text = "Choose another part with a matching input socket."; return; }
+        { Refuse("Choose another part with a matching input socket."); return; }
         var choices = 0;
         foreach (var port in World.Registry.Ports.Of(target.PartId))
         {
@@ -102,8 +116,8 @@ public partial class Workshop
             var button = SocketButton(port, () => ChangeConnection(link, true), source.Port.Presentation.Label + " to ");
             _connectionChoices.AddChild(button); choices++;
         }
-        _status.Text = choices == 0 ? "These parts have no matching sockets. Choose another part."
-            : "Connect the selected sockets.";
+        if (choices == 0) Refuse("These parts have no matching sockets. Choose another part.");
+        else _status.Text = "Connect the selected sockets.";
     }
     private async void ChangeConnection(WorkshopConnection link, bool add)
     {
@@ -112,24 +126,12 @@ public partial class Workshop
     }
     internal async Task ChangeConnectionAsync(WorkshopConnection link, bool add)
     {
-        if (!add && ConnectionViewOf(link.Domain).RopeSpan &&
-            World.WorkshopPhase is WorkshopSimulationPhase.Running or WorkshopSimulationPhase.Paused)
+        if (!add && ConnectionViewOf(link.Domain).RopeSpan && MachineTakesCommands)
         {
-            var span = World.WorkshopRead.Presentation.Ropes.ToArray().Single(rope =>
-                (rope.BodyA == link.Source && rope.BodyB == link.Target) || (rope.BodyA == link.Target && rope.BodyB == link.Source)).Id;
-            var epoch = World.WorkshopRead.Epoch;
-            var completion = await World.CutRope(span);
-            if (_workshopUiRemoved || !completion.Applicable) return;
-            if (completion.Result.Outcome == WorkshopCommandOutcome.Applied)
-            {
-                _queuedCuts.Add((epoch, span));
-                _status.Text = "Cut queued. It takes effect on the next physical step.";
-            }
-            else _status.Text = "Rope cut refused: " + completion.Result.Reason;
-            RefreshConnectionChoices();
+            await WishAsync(new(WorkshopCommandKind.CutRope, Rope: World.RopeOf(link).Span));
             return;
         }
-        if (!CanEdit) return;
+        if (!TakesEdit()) return;
         try
         {
             if (add && ConnectionDomains.TryGet(link.Domain, out var connection) && connection.CarriesLength)
@@ -144,6 +146,19 @@ public partial class Workshop
             var view = ConnectionViewOf(link.Domain);
             _status.Text = add ? view.Connected : view.Disconnected;
         }
+        catch (Exception error) { var failure = WorkshopUiFailure.Report(error, Diagnostics); if (!_workshopUiRemoved) Refuse(failure); }
+    }
+    /// <summary>An accepted cut counts as queued until a read shows the rope cut. The answer counts also when a newer read came before it,
+    /// as it nearly always does while the machine runs.</summary>
+    private async Task SendCutAsync(RopeSpanId span)
+    {
+        var epoch = World.WorkshopRead.Epoch;
+        try
+        {
+            var result = (await World.CutRope(span)).Result;
+            if (result.Outcome == WorkshopCommandOutcome.Applied) _queuedCuts.Add((epoch, span));
+            else if (!_workshopUiRemoved && World.WorkshopRead.Epoch == epoch) TellRefusal(result.Reason, "Rope cut refused: " + result.Reason);
+        }
         catch (Exception error) { var failure = WorkshopUiFailure.Report(error, Diagnostics); if (!_workshopUiRemoved) _status.Text = failure; }
     }
     private Vector3 SocketWorld(MachinePart part, PortId socket)
@@ -153,9 +168,17 @@ public partial class Workshop
         return part.ToGlobal(new(position.X, position.Y, position.Z));
     }
 
+    private static RopeSpanRead? Observed(RopeSpanId span, ReadOnlySpan<RopeSpanRead> ropes)
+    {
+        foreach (var rope in ropes)
+            if (rope.Id == span) return rope;
+        return null;
+    }
+
     internal void RefreshConnectionArtwork(ReadOnlySpan<RopeSpanRead> ropes)
     {
         ReconcileQueuedCuts();
+        RefreshCuts();
         if (_connectionArtwork is null)
         {
             _connectionArtwork = new Node3D { Name = "WorkshopConnections" };
@@ -180,11 +203,8 @@ public partial class Workshop
             var targetPart = World.Parts.Single(part => part.AuthoredId == link.Target);
             var isSourceGuide = IsGuide(sourcePart.Definition.PartId, link.Output);
             var isTargetGuide = IsGuide(targetPart.Definition.PartId, link.Input);
-            RopeSpanRead? observed = null;
-            foreach (var rope in ropes)
-                if ((rope.BodyA == link.Source && rope.BodyB == link.Target) ||
-                    (rope.BodyA == link.Target && rope.BodyB == link.Source)) { observed = rope; break; }
-            if (observed is not { } committed)
+            var (span, fromSource) = World.RopeOf(link);
+            if (Observed(span, ropes) is not { } committed)
             {
                 _status.Text = WorkshopUiFailure.Report(new WireFaultException(WireFaultReason.MissingField,
                     "Missing committed rope observation; rope artwork cannot be displayed."), Diagnostics);
@@ -198,8 +218,7 @@ public partial class Workshop
             for (var i = 1; i < points.Length; i++)
                 DrawConnectionSegment(_connectionArtwork, ref segmentCount, new(points[i - 1].X, points[i - 1].Y, points[i - 1].Z),
                     new(points[i].X, points[i].Y, points[i].Z), new(colour), view.Width, state != RopeState.Open || i % 2 == 1);
-            var startIsGuide = committed.BodyA == link.Source ? isSourceGuide : isTargetGuide;
-            var endIsGuide = committed.BodyB == link.Target ? isTargetGuide : isSourceGuide;
+            var (startIsGuide, endIsGuide) = fromSource ? (isSourceGuide, isTargetGuide) : (isTargetGuide, isSourceGuide);
             if (!startIsGuide) DrawConnectionKnot(_connectionArtwork, ref knotCount, start);
             if (!endIsGuide) DrawConnectionKnot(_connectionArtwork, ref knotCount, end);
         }
@@ -251,8 +270,9 @@ public partial class Workshop
             var committed = World.WorkshopRead;
             var cutSpans = committed.Presentation.Ropes.ToArray().Where(row => row.Integrity == RopeIntegrity.Cut)
                 .Select(row => row.Id).ToHashSet();
-            if (_queuedCuts.RemoveWhere(pending => pending.Epoch != committed.Epoch || cutSpans.Contains(pending.Span)) != 0)
-                RefreshConnectionChoices();
+            if (_queuedCuts.RemoveWhere(pending => pending.Epoch == committed.Epoch && cutSpans.Contains(pending.Span)) != 0)
+                _status.Text = "Rope cut.";
+            _queuedCuts.RemoveWhere(pending => pending.Epoch != committed.Epoch);
         }
     }
 

@@ -100,7 +100,7 @@ type MockBody = Partial<Omit<BodyReadT, 'pack' | 'cell' | 'local' | 'rotation' |
 };
 
 export interface MockResponseParams extends Partial<Pick<WorkshopResponseT, 'sequence' | 'kind' | 'outcome' | 'reason' |
-    'phase' | 'epoch' | 'tick' | 'revision' | 'publication' | 'masterGeneration' | 'cadence' | 'projection'>> {
+    'phase' | 'epoch' | 'tick' | 'revision' | 'publication' | 'cadence' | 'projection'>> {
     physicalRevision: bigint;
     session?: Uint8Array | number[];
     electrical?: (Partial<Omit<ElectricalSourceRecordT, 'pack' | 'enabled'>> & { enabled?: ElectricalEnable })[];
@@ -158,7 +158,6 @@ export function encodeWorkshopResponse(params: MockResponseParams): Buffer {
     if (params.tick !== undefined) WorkshopResponse.addTick(builder, params.tick);
     if (params.revision !== undefined) WorkshopResponse.addRevision(builder, params.revision);
     if (params.publication !== undefined) WorkshopResponse.addPublication(builder, params.publication);
-    if (params.masterGeneration !== undefined) WorkshopResponse.addMasterGeneration(builder, params.masterGeneration);
     if (params.cadence !== undefined) WorkshopResponse.addCadence(builder, params.cadence);
     if (params.projection !== undefined) WorkshopResponse.addProjection(builder, params.projection);
     WorkshopResponse.addSession(builder, session);

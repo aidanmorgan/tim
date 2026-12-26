@@ -206,18 +206,18 @@ public static partial class PhysicsGpuAbi
     }
 
     /// <summary>The supplied drive of the world's prismatic <paramref name="index"/>, or null when it declares none.</summary>
-    public static PrismaticDriveDeclaration? ReadPrismaticDrive(ReadOnlySpan<byte> data, int index)
+    public static PrismaticDriveDeclaration? ReadPrismaticDrive(ReadOnlySpan<byte> data, PhysicsWorldLayout layout, int index)
     {
-        var joint = ReadPrismatic(data, index);
-        var record = data.Slice(Layout(data).PrismaticOffset(index), PrismaticBytes);
+        var joint = ReadPrismatic(data, layout, index);
+        var record = data.Slice(layout.PrismaticOffset(index), PrismaticBytes);
         return (PrismaticDriveKind)R32(record, PrismaticDriveKindOffset) == PrismaticDriveKind.None ? null : DriveOf(joint, record);
     }
 
     /// <summary>The committed moving-contact lane of the world's prismatic <paramref name="index"/>.</summary>
-    public static bool ReadPrismaticMovingContact(ReadOnlySpan<byte> data, int index)
+    public static bool ReadPrismaticMovingContact(ReadOnlySpan<byte> data, PhysicsWorldLayout layout, int index)
     {
-        _ = ReadPrismatic(data, index);
-        return R32(data.Slice(Layout(data).PrismaticOffset(index), PrismaticBytes), PrismaticMovingContactOffset) == 1;
+        _ = ReadPrismatic(data, layout, index);
+        return R32(data.Slice(layout.PrismaticOffset(index), PrismaticBytes), PrismaticMovingContactOffset) == 1;
     }
 
     private static void WriteConstraintFrame(Span<byte> data, int offset, ConstraintFrame frame)
@@ -236,10 +236,9 @@ public static partial class PhysicsGpuAbi
                 RF(data, rotation + RotationWOffset)));
     }
 
-    public static PrismaticConstraintDeclaration ReadPrismatic(ReadOnlySpan<byte> data, int index)
+    public static PrismaticConstraintDeclaration ReadPrismatic(ReadOnlySpan<byte> data, PhysicsWorldLayout layout, int index)
     {
-        Header(data);
-        var layout = Layout(data);
+        Header(data, layout);
         if (index < 0 || index >= layout.Prismatics) throw new ArgumentException("Invalid prismatic table.");
         var record = data.Slice(layout.PrismaticOffset(index), PrismaticBytes);
         var a = R32(record, PrismaticBodyAOffset); var b = R32(record, PrismaticBodyBOffset);
@@ -264,11 +263,11 @@ public static partial class PhysicsGpuAbi
     }
 
     /// <summary>The committed motor of the world's prismatic <paramref name="index"/>, which must declare a supplied drive.</summary>
-    public static PrismaticMotorRead ReadPrismaticMotor(ReadOnlySpan<byte> data, int index)
+    public static PrismaticMotorRead ReadPrismaticMotor(ReadOnlySpan<byte> data, PhysicsWorldLayout layout, int index)
     {
-        if (ReadPrismaticDrive(data, index) is null)
+        if (ReadPrismaticDrive(data, layout, index) is null)
             throw new ArgumentException($"Prismatic {index} declares no drive, so it has no motor.");
-        var record = data.Slice(Layout(data).PrismaticOffset(index), PrismaticBytes);
+        var record = data.Slice(layout.PrismaticOffset(index), PrismaticBytes);
         var result = new PrismaticMotorRead((PrismaticDrivePhase)R32(record, PrismaticPhaseOffset), RF(record, PrismaticCommandSpeedOffset),
             R32(record, PrismaticHoldingOffset) != 0, RF(record, PrismaticHoldCoordinateOffset),
             RF(record, PrismaticMotorImpulseOffset), RF(record, PrismaticWorkOffset), RF(record, PrismaticTickWorkOffset),
@@ -289,14 +288,14 @@ public static partial class PhysicsGpuAbi
         var layout = Layout(source);
         for (var i = 0; i < layout.Prismatics; i++)
         {
-            var driven = ReadPrismaticDrive(candidate, i).HasValue;
+            var driven = ReadPrismaticDrive(candidate, layout, i).HasValue;
             var offset = layout.PrismaticOffset(i);
             if (!candidate.Slice(offset, PrismaticImpulseOffset).SequenceEqual(source.Slice(offset, PrismaticImpulseOffset)) ||
                 !candidate.Slice(offset + PrismaticDriveOffset, PrismaticDriveBytes).SequenceEqual(source.Slice(offset + PrismaticDriveOffset, PrismaticDriveBytes)) ||
                 !candidate.Slice(offset + PrismaticSelectionOffset, PrismaticMotorImpulseOffset - PrismaticSelectionOffset)
                     .SequenceEqual(source.Slice(offset + PrismaticSelectionOffset, PrismaticMotorImpulseOffset - PrismaticSelectionOffset)))
                 throw new ArgumentException("Prismatic declaration changed.");
-            if (driven) _ = ReadPrismaticMotor(candidate, i);
+            if (driven) _ = ReadPrismaticMotor(candidate, layout, i);
             // Two transverse, three angular, axial spring, then lower/upper unilateral stops.
             for (var row = 0; row < PrismaticRowCount; row++)
             {
@@ -338,10 +337,10 @@ public static partial class PhysicsGpuAbi
 
     /// <summary>The supplied drive of the world's revolute <paramref name="index"/>, with its committed target, or null when it declares
     /// none.</summary>
-    public static RevoluteDriveDeclaration? ReadRevoluteDrive(ReadOnlySpan<byte> data, int index)
+    public static RevoluteDriveDeclaration? ReadRevoluteDrive(ReadOnlySpan<byte> data, PhysicsWorldLayout layout, int index)
     {
-        var joint = ReadRevolute(data, index);
-        var record = data.Slice(Layout(data).RevoluteOffset(index), RevoluteBytes);
+        var joint = ReadRevolute(data, layout, index);
+        var record = data.Slice(layout.RevoluteOffset(index), RevoluteBytes);
         return (RevoluteDriveKind)R32(record, RevoluteDriveKindOffset) == RevoluteDriveKind.None ? null : RevoluteDriveOf(joint, record);
     }
 
@@ -351,21 +350,21 @@ public static partial class PhysicsGpuAbi
     {
         var layout = Layout(data);
         var count = 0;
-        for (var i = 0; i < layout.Revolutes; i++) if (ReadRevoluteDrive(data, i) is not null) count++;
+        for (var i = 0; i < layout.Revolutes; i++) if (ReadRevoluteDrive(data, layout, i) is not null) count++;
         var values = new RevoluteDriveTargetRead[count];
         var next = 0;
         for (var i = 0; i < layout.Revolutes; i++)
-            if (ReadRevoluteDrive(data, i) is { } drive) values[next++] = new(drive.Joint, ReadRevolute(data, i).BodyA, drive.TargetSpeed);
+            if (ReadRevoluteDrive(data, layout, i) is { } drive) values[next++] = new(drive.Joint, ReadRevolute(data, layout, i).BodyA, drive.TargetSpeed);
         return new(values);
     }
 
     /// <summary>The committed supplied flag, signed travel and positive drive work of the world's revolute <paramref name="index"/>.
     /// Refuses a supplied flag other than 0 or 1 (or 1 on an undriven hinge), a non-finite travel, and a work that is negative or
     /// non-finite.</summary>
-    public static RevoluteStateRead ReadRevoluteState(ReadOnlySpan<byte> data, int index)
+    public static RevoluteStateRead ReadRevoluteState(ReadOnlySpan<byte> data, PhysicsWorldLayout layout, int index)
     {
-        var drive = ReadRevoluteDrive(data, index);
-        var record = data.Slice(Layout(data).RevoluteOffset(index), RevoluteBytes);
+        var drive = ReadRevoluteDrive(data, layout, index);
+        var record = data.Slice(layout.RevoluteOffset(index), RevoluteBytes);
         var supplied = R32(record, RevoluteSuppliedOffset);
         var travel = RF(record, RevoluteTravelOffset);
         var work = RF(record, RevoluteWorkOffset);
@@ -377,10 +376,9 @@ public static partial class PhysicsGpuAbi
     private static RevoluteDriveDeclaration RevoluteDriveOf(RevoluteConstraintDeclaration joint, ReadOnlySpan<byte> record) =>
         new(joint.Id, RF(record, RevoluteDriveTargetSpeedOffset), RF(record, RevoluteDriveMaxTorqueOffset), RF(record, RevoluteDriveMaxSpeedOffset));
 
-    public static RevoluteConstraintDeclaration ReadRevolute(ReadOnlySpan<byte> data, int index)
+    public static RevoluteConstraintDeclaration ReadRevolute(ReadOnlySpan<byte> data, PhysicsWorldLayout layout, int index)
     {
-        Header(data);
-        var layout = Layout(data);
+        Header(data, layout);
         if (index < 0 || index >= layout.Revolutes) throw new ArgumentException("Invalid revolute table.");
         var record = data.Slice(layout.RevoluteOffset(index), RevoluteBytes);
         var a = R32(record, RevoluteBodyAOffset);
@@ -410,7 +408,7 @@ public static partial class PhysicsGpuAbi
         var layout = Layout(source);
         for (var i = 0; i < layout.Revolutes; i++)
         {
-            var joint = ReadRevolute(candidate, i);
+            var joint = ReadRevolute(candidate, layout, i);
             var offset = layout.RevoluteOffset(i);
             // The declaration is locked except the committed drive target, which the record rule (ReadRevolute above) checks: finite,
             // within the angular envelope, and zero when undriven.
@@ -419,8 +417,8 @@ public static partial class PhysicsGpuAbi
                     .SequenceEqual(source.Slice(offset + RevoluteDriveMaxTorqueOffset, RevoluteImpulseOffset - RevoluteDriveMaxTorqueOffset)) ||
                 !candidate.Slice(offset + RevoluteDriveMaxSpeedOffset, 4).SequenceEqual(source.Slice(offset + RevoluteDriveMaxSpeedOffset, 4)))
                 throw new ArgumentException("Revolute declaration changed.");
-            var state = ReadRevoluteState(candidate, i);
-            var maxTorque = ReadRevoluteDrive(candidate, i)?.MaxTorque ?? 0f;
+            var state = ReadRevoluteState(candidate, layout, i);
+            var maxTorque = ReadRevoluteDrive(candidate, layout, i)?.MaxTorque ?? 0f;
             // Three linear, two transverse angular, the axial spring, lower/upper unilateral stops within the travel's stop bound,
             // friction within ±τ·h, then the drive within the bound the solver clamped it to for the committed supplied flag.
             var stopLimit = RevoluteRows.StopImpulseLimit(joint.Travel);
@@ -460,10 +458,9 @@ public static partial class PhysicsGpuAbi
         }
     }
 
-    public static CompliantSurfaceDeclaration ReadCompliantSurface(ReadOnlySpan<byte> data, int index)
+    public static CompliantSurfaceDeclaration ReadCompliantSurface(ReadOnlySpan<byte> data, PhysicsWorldLayout layout, int index)
     {
-        Header(data);
-        var layout = Layout(data);
+        Header(data, layout);
         if (index < 0 || index >= layout.CompliantSurfaces) throw new ArgumentException("Invalid compliant surface table.");
         var record = data.Slice(layout.CompliantSurfaceOffset(index), CompliantSurfaceBytes);
         var body = R32(record, CompliantSurfaceBodyOffset);
@@ -489,20 +486,20 @@ public static partial class PhysicsGpuAbi
     }
 
     /// <summary>The committed bed deflection of one compliant surface: its frame body and the depth of its deepest engaged sample.</summary>
-    public static CompliantSurfaceRead ReadCompliantSurfaceDeflection(ReadOnlySpan<byte> data, int index)
+    public static CompliantSurfaceRead ReadCompliantSurfaceDeflection(ReadOnlySpan<byte> data, PhysicsWorldLayout layout, int index)
     {
-        var surface = ReadCompliantSurface(data, index);
-        return new(surface.Body, RF(data, Layout(data).CompliantSurfaceOffset(index) + CompliantSurfaceDeflectionOffset));
+        var surface = ReadCompliantSurface(data, layout, index);
+        return new(surface.Body, RF(data, layout.CompliantSurfaceOffset(index) + CompliantSurfaceDeflectionOffset));
     }
 
     /// <summary>The committed state and offset of one support sample (0–3, in sample order) of one (surface, dynamic body) pair; the body
     /// is named by its dynamic ordinal. Refuses an undefined state, and an offset that is non-finite, negative, above the surface's
     /// declared arrival depth (the law never enters a sample deeper), or non-zero on a sample that is not OnTop.</summary>
-    public static CompliantSampleRead ReadCompliantSample(ReadOnlySpan<byte> data, int surface, int dynamicIndex, int sample)
+    public static CompliantSampleRead ReadCompliantSample(ReadOnlySpan<byte> data, PhysicsWorldLayout layout, int surface, int dynamicIndex, int sample)
     {
         if ((uint)sample >= CompliantSampleCount) throw new ArgumentOutOfRangeException(nameof(sample));
-        var arrivalDepth = ReadCompliantSurface(data, surface).ArrivalDepth;
-        var record = data.Slice(Layout(data).CompliantEngagementOffset(surface, dynamicIndex), CompliantEngagementBytes);
+        var arrivalDepth = ReadCompliantSurface(data, layout, surface).ArrivalDepth;
+        var record = data.Slice(layout.CompliantEngagementOffset(surface, dynamicIndex), CompliantEngagementBytes);
         var state = (CompliantSampleState)R32(record, CompliantSampleStateOffset + 4 * sample);
         var offset = RF(record, CompliantSampleOffsetOffset + 4 * sample);
         if (!ClosedSet.IsDefined(state) || !float.IsFinite(offset) || offset < 0f || offset > arrivalDepth ||
@@ -524,8 +521,8 @@ public static partial class PhysicsGpuAbi
             var onTop = false;
             for (var body = 0; body < layout.Dynamic; body++)
                 for (var sample = 0; sample < CompliantSampleCount; sample++)
-                    onTop |= ReadCompliantSample(candidate, i, body, sample).State == CompliantSampleState.OnTop;
-            if (ReadCompliantSurfaceDeflection(candidate, i).Deflection > 0f && !onTop)
+                    onTop |= ReadCompliantSample(candidate, layout, i, body, sample).State == CompliantSampleState.OnTop;
+            if (ReadCompliantSurfaceDeflection(candidate, layout, i).Deflection > 0f && !onTop)
                 throw new ArgumentException("A compliant surface is deflected with no sample on top.");
         }
     }
@@ -578,7 +575,7 @@ public static partial class PhysicsGpuAbi
         {
             {
                 CoordinateKind.Prismatic, new(static (layout, coordinate) => layout.GetPrismaticSlot(coordinate.Prismatic.Value),
-                    static (data, layout, slot) => new(ReadPrismatic(data, CoordinateSlotIndex(slot, layout.Prismatics)).Id),
+                    static (data, layout, slot) => new(ReadPrismatic(data, layout, CoordinateSlotIndex(slot, layout.Prismatics)).Id),
                     static (scene, coordinate) =>
                     {
                         var slider = scene.Prismatics[scene.Layout.GetPrismaticSlot(coordinate.Prismatic.Value)];
@@ -587,7 +584,7 @@ public static partial class PhysicsGpuAbi
             },
             {
                 CoordinateKind.Revolute, new(static (layout, coordinate) => layout.GetRevoluteSlot(coordinate.Revolute.Value),
-                    static (data, layout, slot) => new(ReadRevolute(data, CoordinateSlotIndex(slot, layout.Revolutes)).Id),
+                    static (data, layout, slot) => new(ReadRevolute(data, layout, CoordinateSlotIndex(slot, layout.Revolutes)).Id),
                     static (scene, coordinate) =>
                     {
                         var hinge = scene.Revolutes[scene.Layout.GetRevoluteSlot(coordinate.Revolute.Value)];
@@ -620,10 +617,9 @@ public static partial class PhysicsGpuAbi
         record.Slice(offset, 24).Clear();
     }
 
-    public static MechanicalTransmissionDeclaration ReadMechanicalTransmission(ReadOnlySpan<byte> data, int index)
+    public static MechanicalTransmissionDeclaration ReadMechanicalTransmission(ReadOnlySpan<byte> data, PhysicsWorldLayout layout, int index)
     {
-        Header(data);
-        var layout = Layout(data);
+        Header(data, layout);
         if (index < 0 || index >= layout.MechanicalTransmissions) throw new ArgumentException("Invalid mechanical transmission table.");
         var record = data.Slice(layout.MechanicalTransmissionOffset(index), MechanicalTransmissionBytes);
         var ownerSlot = R32(record, MechanicalTransmissionOwnerOffset);
@@ -649,8 +645,8 @@ public static partial class PhysicsGpuAbi
             RF(record, MechanicalTransmissionRetentionInitialOffset));
         result.Validate();
         ValidateMechanicalTransmissionState(record, result.CloseSeconds, result.Retention.HasValue, result.ConstraintKind);
-        ValidateRetentionState(record, result, data);
-        var ordinal = checked(R64(data, HeaderTickOffset) * ReadProfile(data).Substeps);
+        ValidateRetentionState(record, result, data, layout);
+        var ordinal = checked(R64(data, HeaderTickOffset) * ReadProfile(data, layout).Substeps);
         if (R64(record, MechanicalTransmissionOriginOrdinalOffset) > ordinal)
             throw new ArgumentException("Transmission transition origin is in the future.");
         return result;
@@ -724,10 +720,10 @@ public static partial class PhysicsGpuAbi
 
     /// <summary>Validates transmission slot <paramref name="index"/> and reads its committed reaction impulse, signed interface work and
     /// positive transfer.</summary>
-    public static MechanicalTransmissionStateRead ReadMechanicalTransmissionState(ReadOnlySpan<byte> data, int index)
+    public static MechanicalTransmissionStateRead ReadMechanicalTransmissionState(ReadOnlySpan<byte> data, PhysicsWorldLayout layout, int index)
     {
-        _ = ReadMechanicalTransmission(data, index);
-        var offset = Layout(data).MechanicalTransmissionOffset(index);
+        _ = ReadMechanicalTransmission(data, layout, index);
+        var offset = layout.MechanicalTransmissionOffset(index);
         return new(RF(data, offset + MechanicalTransmissionImpulseOffset), RF(data, offset + MechanicalTransmissionWorkOffset),
             RF(data, offset + MechanicalTransmissionPositiveWorkOffset));
     }
@@ -738,7 +734,7 @@ public static partial class PhysicsGpuAbi
         var list = new List<MechanicalTransmissionRead>(layout.MechanicalTransmissions);
         for (var i = 0; i < layout.MechanicalTransmissions; i++)
         {
-            var declaration = ReadMechanicalTransmission(data, i);
+            var declaration = ReadMechanicalTransmission(data, layout, i);
             if (declaration.Owner == default) continue;
             var record = data.Slice(layout.MechanicalTransmissionOffset(i), MechanicalTransmissionBytes);
             var item = new MechanicalTransmissionRead(declaration.Id, declaration.Owner,
@@ -756,7 +752,7 @@ public static partial class PhysicsGpuAbi
         var layout = Layout(source);
         for (var i = 0; i < layout.MechanicalTransmissions; i++)
         {
-            _ = ReadMechanicalTransmission(candidate, i);
+            _ = ReadMechanicalTransmission(candidate, layout, i);
             var offset = layout.MechanicalTransmissionOffset(i);
             if (!candidate.Slice(offset, MechanicalTransmissionDeclarationBytes)
                     .SequenceEqual(source.Slice(offset, MechanicalTransmissionDeclarationBytes)) ||

@@ -253,7 +253,7 @@ public sealed class BothGatePresentationTests(NativeSceneFixture godot)
 {
     internal static WorkshopResponse Response(WorkshopRead read,ulong publication)=>
         new(default,WorkshopResponseKind.Read,new(WorkshopCommandOutcome.Applied,WorkshopRejection.None),
-            WorkshopSimulationPhase.Running,read,new(101,206),new(publication),new(1),new(1),new(1),new(read.Tick.Value));
+            WorkshopSimulationPhase.Running,read,new(101,206),new(publication),new(1),new(1),new(read.Tick.Value));
 
     [Fact]
     public async Task ThreeNativeLampsFollowCommittedInputsAndSupplyThroughHideAndReset()
@@ -280,7 +280,7 @@ public sealed class BothGatePresentationTests(NativeSceneFixture godot)
             Apply(time);
             Assert.Equal(new Color("#f7cb52"),Colour(part,"FirstLamp"));Assert.Equal(new Color("#f7cb52"),Colour(part,"SecondLamp"));Assert.Equal(new Color("#f7cb52"),Colour(part,"OutputLamp"));
             Assert.Equal(new Color("#556573"),Colour(control,"OutputLamp")); // No property delivery cannot fake a powered lamp.
-            var target=WorkshopDeclaredPresentation.Targets(CompiledSceneFixture.Compile(construction)).First(row=>row.Owner.Value==4).Target;
+            var target=CompiledSceneFixture.Compile(construction).Presentation.First(row=>row.Owner.Value==4).Target;
             // Each new control is admitted at its real committed boundary, after previous visual samples.
             time=noSupply.Tick.Value / 120d;
             evaluator.SetVisible(target,AnimationProperty.ColourRed,false);evaluator.Accept(Response(noSupply,2));

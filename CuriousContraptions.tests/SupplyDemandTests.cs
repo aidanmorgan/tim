@@ -94,14 +94,12 @@ public sealed partial class SupplyDemandTests
     /// <summary>A read response carrying one electrical source row, as the device publishes it.</summary>
     internal static WorkshopResponse ReadResponse(ElectricalSourceRead source)
     {
-        var master = new ClockGeneration(5);
-        var stamp = new WorkshopClockStamp(WorkshopClockDomain.SimulationMonotonic, master, new(100), new(0));
         var body = new CanonicalBody(new(41), 2, 0, default, new(.125f, .25f, 0f), default);
         var bodies = new PhysicsBodyReadSet([new(body, CanonicalRotation.Identity, default, default, BodySleepPhase.Awake)]);
-        var read = new WorkshopRead(new(2), default, default, bodies, Revision: new(4), Capture: stamp,
+        var read = new WorkshopRead(new(2), default, default, bodies, Revision: new(4),
             Electrical: new PhysicsElectricalRead([source]));
         return new(default, WorkshopResponseKind.Read, new(WorkshopCommandOutcome.Applied, WorkshopRejection.None),
-            WorkshopSimulationPhase.Running, read, Session, Publication: new(17), Cadence: new(3), MasterGeneration: master, Projection: new(5));
+            WorkshopSimulationPhase.Running, read, Session, Publication: new(17), Cadence: new(3), Projection: new(5));
     }
 
     // R1 (D2), through the one route check every path runs when it builds a supply topology (the editor's and the compiler's
