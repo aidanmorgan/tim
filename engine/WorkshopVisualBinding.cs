@@ -139,8 +139,9 @@ public sealed class WorkshopVisualBinding
     {
         var emission = use == MaterialUse.Emission;
         var colour = emission ? material.Emission : material.AlbedoColor;
-        if (colour[(int)component] == value) return false;
-        colour[(int)component] = value;
+        var channel = (int)component;
+        if (colour[channel] == value) return false;
+        colour[channel] = value;
         if (emission) material.Emission = colour;
         else material.AlbedoColor = colour;
         return true;

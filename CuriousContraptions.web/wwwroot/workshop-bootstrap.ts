@@ -41,7 +41,7 @@ const STAGE_WORDS: Readonly<Record<LoadingStage, string>> = {
     [LoadingStage.LoadingSimulation]: 'Getting the simulation ready',
     [LoadingStage.StartingWorkshop]: 'Starting the workshop',
     [LoadingStage.NewBuild]: workshopStart.loadingNewBuild,
-    [LoadingStage.OtherTabs]: 'Close the other tabs of this game. The new version then starts here by itself'
+    [LoadingStage.OtherTabs]: 'Close the other tabs of this game. The updated game then starts here by itself'
 };
 /** What the isolation worker says of a file that it passes on: its packed size, null when the site does not name it, and whether the browser's own
  * store has it. */

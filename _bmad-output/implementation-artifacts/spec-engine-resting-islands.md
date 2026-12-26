@@ -202,4 +202,4 @@ Reuse of contacts between parts in motion, rows changed in place, the output of 
 
 ## Publication receipt, 26 December 2026
 
-`a239828946f2835e01bb6b944fbd4a6024e4fef7`, fast-forward from `975ba16a`. Both independent reviews Pass, SnapshotApproval on that SHA. Full local round on it: 11,028 C# tests and 280 Node tests, 0 failed, 0 skipped; maintainability 0 violations. The Pages deployment and the live playtest are pending.
+`a239828946f2835e01bb6b944fbd4a6024e4fef7`, fast-forward from `975ba16a`. Both independent reviews Pass, SnapshotApproval on that SHA. Full local round on it: 11,028 C# tests and 280 Node tests (268 of the page and its workers, 12 of the tools), 0 failed, 0 skipped; maintainability 0 violations. The Pages deployment and the live playtest are pending.
