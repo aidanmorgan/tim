@@ -114,7 +114,7 @@ public partial class NumberRow : HBoxContainer
     public (Control Label, string Words) Caption { get; init; }
     public Rect2 CaptionRect => Caption.Label.GetGlobalRect();
 
-    private readonly StyleBoxFlat _quiet = Ground(new("#c5bca8"), 1), _active = Ground(new("#293954"), 2);
+    private readonly StyleBoxFlat _quiet = Ground(new("#c5bca8"), 1), _active = Ground(new("#293954"), 3);
 
     private static StyleBoxFlat Ground(Color edge, int width)
     {
@@ -129,6 +129,7 @@ public partial class NumberRow : HBoxContainer
         _field.AddThemeColorOverride("font_color", new("#293954"));
         _field.AddThemeColorOverride("font_selected_color", new("#293954"));
         _field.AddThemeColorOverride("caret_color", new("#293954"));
+        _field.AddThemeConstantOverride("caret_width", 2);
         _field.AddThemeColorOverride("selection_color", new("#cbbd9b"));
         _field.AddThemeColorOverride("font_uneditable_color", SwitchedOff.Ink);
         _field.AddThemeStyleboxOverride("normal", _quiet);
@@ -256,11 +257,6 @@ public partial class Workshop
     private int _lifts;
     /// <summary>The number whose typing ends with the present press.</summary>
     private NumberRow? _leaving;
-
-    private bool _changing;
-    /// <summary>The machine can be changed, also while a change, a save or a load is on its way. What is chosen then waits for the
-    /// answer.</summary>
-    private bool InBuild => CanEdit || _changing;
 
     private NumberRow AddNumber(string name, float value, NumberRange range, Control label, string words)
     {

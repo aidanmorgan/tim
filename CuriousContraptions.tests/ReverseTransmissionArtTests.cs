@@ -72,7 +72,7 @@ public sealed class ReverseTransmissionArtTests(NativeSceneFixture godot)
                 // A rim point must land within the same1cm artwork allowance as the contacted physical wheel.
                 Assert.InRange((pair.Node.GlobalBasis.X * .32f).DistanceTo(expected * (Vector3.Right * .32f)), 0f, .01f);
             }
-            var geometry = h.Presentation!.MechanicalGeometry;
+            var geometry = h.CommittedLinks();
             var reverseLink = h.Simulation.Scene.MechanicalLinks.ToArray().Single(link => link.TargetRim.CoordinateSupport == new GpuBodyId(4));
             var reverseRoute = geometry.Single(route => route.Target == reverseLink.Target);
             var rimCentre = input.GlobalPosition + input.GlobalBasis.Z * .07f;

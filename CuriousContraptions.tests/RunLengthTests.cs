@@ -133,6 +133,36 @@ public sealed class RunLengthTests(NativeSceneFixture godot)
         Assert.Contains("Run length", SaveFixture.Refused(WorkshopSaveRejection.MissingField, () => Load(bytes)).Message, StringComparison.Ordinal);
     }
 
+    /// <summary>The player presses Reset just before the Run ends by itself, on a page so slow that the Run's end comes first. Defect:
+    /// the worker refuses the Reset, because it names the Run that has ended, and the press does nothing.</summary>
+    [Fact]
+    public async Task AResetThatMeetsTheRunsOwnEndStillReturnsToTheBench()
+    {
+        using var transport = new WorkshopActivationAnimationTests.NativeClient();
+        var world = RuntimeTestServices.CreateWorld();
+        world.Registry.Load();
+        godot.Tree.Root.AddChild(world);
+        try
+        {
+            await world.InitializeWorkshop(() => Task.FromResult<IWorkshopClient>(transport.Client));
+            Assert.Equal(WorkshopCommandOutcome.Applied, (await world.ReplaceConstruction(Level(.5f))).Result.Outcome);
+            Assert.Equal(WorkshopCommandOutcome.Applied, (await world.RunWorkshop()).Result.Outcome);
+            await transport.Advance(checked((int)world.Construction.Settings.RunTickLimit));
+
+            transport.HoldNextDispatch = true;
+            var reset = world.ResetWorkshop();
+            await transport.CompleteRun();
+            Assert.Equal(WorkshopSimulationPhase.Completed, transport.SimulationPhase);
+            transport.ReleaseDispatch();
+
+            Assert.Equal(new WorkshopCommandResult(WorkshopCommandOutcome.Applied, WorkshopRejection.None), (await reset).Result);
+            Assert.Equal(WorkshopSimulationPhase.Building, world.WorkshopPhase);
+            Assert.Equal(0, world.Ticks);
+            Assert.Empty(godot.Errors.Drain());
+        }
+        finally { godot.Tree.Root.RemoveChild(world); world.Free(); }
+    }
+
     /// <summary>A level placed in the running session's world keeps its own length through install, Run, Reset, Save and Load, and the
     /// level after it brings its own. Defect: the session's settings overwrite the level's, so a 45 s level installs, saves and loads
     /// as 30 s.</summary>

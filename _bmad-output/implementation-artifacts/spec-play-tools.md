@@ -194,6 +194,23 @@ What `3fee2812` adds to `151949ec`, and what stays true after the merge:
 
 The other 34 files merge without a conflict of text. Read by eye all the same, because both sides changed their meaning: `ui/RotationGizmo.cs`, `NativeSceneFixture`, `WorkshopIntegrationHarnessTests` and the tests of the gates, whose helper moved here.
 
+**What the merged code does differently from the plan**
+
+- While building, no Reset follows a cancelled change, because the player builds already; "Too late to cancel." stays as it is. During a Run a Reset follows, the answer to the Cancel is not shown, and "Going back to building." stays (point 11 of the number rows).
+- A Reset that has long had no answer says "Going back to building takes longer than usual."
+- A second press on Run during a slow change leads back to building already in the merge commit, because both lines decide it together. The double-click and the held key follow in the next commit.
+- Pause, Resume and Step follow the last answer, not the last picture. Between the answer to Run and the next picture Pause was off for a moment, and a press then was lost (`WaitingPressesEndAsTheSamePressesOneByOne`).
+- Long names of settings take a second line, so that the parts panel keeps its 250 units.
+
+**Tests that the merge deletes or narrows**
+
+| Test | Why |
+| :--- | :--- |
+| `AfterAnAcceptedMoveAConnectionBegunIsStillToBeEnded` | A selected part and a strand in hand no longer exist together: a tool lets go of the part. |
+| `AClickOnAPartDuringACheckSaysToWait` | The press waits its turn now. `ADragThatBeginsBeforeTheAnswerMovesNothingAndSaysWhy` covers a drag in that moment. |
+| `ADoubleTapOnRunDuringASlowChangeStartsTheMachineOnce` | The rule has changed; `ASecondPressOnRunDuringASlowChangeLeadsBack` stands in its place. |
+| `ATapOnAPlaybackButtonPressesItAndASwipeDoesNot`, the rows at 412 × 915 | The menu needs no scrolling there, and the upright phone is out of scope. The rows at 915 × 412 stay. |
+
 <a id="run-button"></a>
 **The Run button** (decided by the coordinator on 26 December 2026; built in the commit after the merge). A button does what it says at the moment of the press.
 

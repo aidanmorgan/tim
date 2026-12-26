@@ -20,7 +20,7 @@ public partial class Workshop
 
     private BenchPage BenchPageNow()
     {
-        Control[] panels = [_heading, _picker, _toolBar, _goalButton, _menuButton, _partsPanel, _objectivePanel, _optionsPanel, _mainActions, _statusBox];
+        Control[] panels = [_heading, _picker, _toolBar, _goalButton, _menuButton, _partsPanel, _objectivePanel, _optionsPanel, _mainActions, _statusBox, _slowRun];
         return new(Layout.Page, [.. panels.Where(panel => panel.IsVisibleInTree()).Select(panel => panel.GetGlobalRect())]);
     }
 

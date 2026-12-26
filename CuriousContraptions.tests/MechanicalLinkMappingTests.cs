@@ -52,7 +52,7 @@ public sealed partial class MechanicalLinkPresentationTests
             "The target witness must observe a different committed travel, so copying the source cannot satisfy its oracle.");
         // The declared port scale is2:1; .05rad is the existing one-second coupled-speed visibility envelope.
         Assert.InRange(2f * MathF.Abs(targetCoordinate) - MathF.Abs(sourceCoordinate), -.05f, .05f);
-        var geometry = MechanicalLinkPresentation.Evaluate(link, h.Committed, h.Simulation.Scene.Physics);
+        var geometry = Assert.Single(h.CommittedLinks());
         Vector3 Centre(GpuBodyId id, Vector3 offset)
         {
             Assert.True(h.Committed.Bodies.TryGet(id, out var body));
@@ -75,7 +75,7 @@ public sealed partial class MechanicalLinkPresentationTests
         var expectedTarget = OracleMarker(geometry, lengths, lengths[targetOrigin] - .5f * 2.25f * targetCoordinate);
         Assert.InRange(Vector3.Distance(expectedSource, geometry.SourceMarker), 0f, .01f);
         Assert.InRange(Vector3.Distance(expectedTarget, geometry.TargetMarker), 0f, .01f);
-        var held = MechanicalLinkPresentation.Evaluate(link, h.Committed, h.Simulation.Scene.Physics);
+        var held = Assert.Single(h.CommittedLinks());
         Assert.Equal(geometry.SourceMarker, held.SourceMarker); Assert.Equal(geometry.TargetMarker, held.TargetMarker);
     }
 
@@ -107,13 +107,13 @@ public sealed partial class MechanicalLinkPresentationTests
                     Body = body.Body with { Cell = body.Body.Id == sourceBody || coincident ? new(1024, 1024, 1024) : new(-1024, -1024, -1024),
                         Local = default }, Rotation = new(q.X, q.Y, q.Z, q.W) } : body).ToArray();
             var read = h.Committed with { Bodies = new(bodies) }; // Canonical body validation admits these moving-support observations.
-            var route = MechanicalLinkPresentation.Evaluate(link, read, scene.Physics);
+            var route = MechanicalLinkPresentation.Evaluate(link, read, default, scene.Physics);
             route.Validate();
             var expectedCentre = new Vector3(64f) + Vector3.Transform(new Vector3(16f), q);
             Assert.InRange(Vector3.Distance(route.Points[0], expectedCentre), radius - .01f, radius + .01f);
             Assert.InRange(route.Points.Length, 5, 4213); // Derived 2*2048 cubic segments +2*58 arcs +initial point.
             Assert.True(OnRoute(route.SourceMarker, route) && OnRoute(route.TargetMarker, route));
-            var held = MechanicalLinkPresentation.Evaluate(link, read, scene.Physics);
+            var held = MechanicalLinkPresentation.Evaluate(link, read, default, scene.Physics);
             Assert.Equal(route.SourceMarker, held.SourceMarker); Assert.Equal(route.TargetMarker, held.TargetMarker);
         }
     }

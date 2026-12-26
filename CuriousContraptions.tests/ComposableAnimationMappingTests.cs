@@ -711,7 +711,7 @@ public sealed class ComposableAnimationMappingTests(NativeSceneFixture godot)
     private static WorkshopResponse Response(WorkshopRead read, ulong publication) =>
         new(default, WorkshopResponseKind.Read, new(WorkshopCommandOutcome.Applied, WorkshopRejection.None),
             WorkshopSimulationPhase.Running, read, new(1, 2), new(publication), new(1),
-            read.Capture?.Generation ?? new(1), new(1), new(read.Tick.Value));
+            new(1), new(read.Tick.Value));
 
     private static float Scalar(IReadOnlyList<DeclaredPresentationSample> samples, GpuBodyId owner, int binding) =>
         BitConverter.UInt32BitsToSingle(Assert.Single(samples, s => s.Owner == owner && s.Binding == binding).Value.CanonicalBits);

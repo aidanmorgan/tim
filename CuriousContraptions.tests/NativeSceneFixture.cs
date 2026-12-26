@@ -26,16 +26,20 @@ internal static class NativeTestBoundary
     internal const string WorkshopResource = "res://scenes/workshop.tscn";
     internal const string CertificateSection = "[network]";
     internal const string CertificateProperty = "tls/certificate_bundle_override";
+    /// <summary>Every engine frame of a test lasts one sixtieth of a second, however long the computer takes for it. With real time the same
+    /// swipe glides ten times slower after one late frame.</summary>
+    internal const string FramesPerSecond = "60";
     internal static string Argument(NativeStartupArgument argument) => argument switch
     {
         NativeStartupArgument.Headless => "--headless",
+        NativeStartupArgument.FixedFrameRate => "--fixed-fps",
         NativeStartupArgument.ProjectPath => "--path",
         NativeStartupArgument.LogFile => "--log-file",
         _ => throw new ArgumentOutOfRangeException(nameof(argument))
     };
 }
 
-internal enum NativeStartupArgument { Headless, ProjectPath, LogFile }
+internal enum NativeStartupArgument { Headless, FixedFrameRate, ProjectPath, LogFile }
 
 internal readonly record struct NativeTestPath
 {
@@ -64,6 +68,7 @@ internal sealed class NativeTestEnvironment
     internal string[] Arguments =>
     [
         NativeTestBoundary.Argument(NativeStartupArgument.Headless),
+        NativeTestBoundary.Argument(NativeStartupArgument.FixedFrameRate), NativeTestBoundary.FramesPerSecond,
         NativeTestBoundary.Argument(NativeStartupArgument.ProjectPath), Project.Value,
         NativeTestBoundary.Argument(NativeStartupArgument.LogFile), Log.Value
     ];

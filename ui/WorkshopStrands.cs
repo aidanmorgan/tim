@@ -29,10 +29,15 @@ public partial class Workshop
     private readonly record struct MarksFor(WorkshopConnectionDomain Domain, int Machine, bool Changing, GpuBodyId? Named, float? Layer, GpuBodyId? Kept, BenchView View);
     /// <summary>What the marks were drawn for.</summary>
     private readonly record struct MarksSeen(MarksFor? Marks, BenchPage Page, ConnectionEnd? Held, int Judged, int? Hovered);
-    private readonly record struct Reason(string Words, Vector2 At);
+    /// <summary>Why something was not done, and where that stands on the page. It goes when the pointer has gone away from
+    /// <paramref name="Pointer"/>.</summary>
+    private readonly record struct Reason(string Words, Vector2 At, Vector2 Pointer);
+    /// <summary>Where the player was at the last press: at a panel, on the bench, or at the keyboard.</summary>
+    private enum AskedFrom { Panel, Bench, Keyboard }
 
     private readonly BenchDrawing _drawing = new() { Name = "ConnectionPoints" };
-    private readonly HashSet<MachinePart> _veiled = [];
+    /// <summary>The parts that the tool, or the strand in hand, has no use for.</summary>
+    private readonly HashSet<MachinePart> _unused = [];
     private ImmutableArray<ToolPoint> _points = [];
     private ImmutableArray<SocketMark> _marks = [];
     private Vector2[] _markPlaces = [];
@@ -44,13 +49,16 @@ public partial class Workshop
     private Vector2 _pointer;
     private Vector2? _strandBegan;
     private Reason? _reason;
+    private AskedFrom _askedFrom;
+    /// <summary>What the status line said at the last refusal.</summary>
+    private string? _refusedWords;
 
     /// <summary>For how long of each frame the points are judged.</summary>
     internal TimeSpan JudgingTime { get; set; } = TimeSpan.FromMilliseconds(8);
 
     private void RefreshStrands()
     {
-        var taken = InBuild ? _tools.Taken : null;
+        var taken = Builds ? _tools.Taken : null;
         if (_tools.Held is { } start && !World.Parts.Any(part => part.AuthoredId == start.Part)) _tools.LetGo();
         if (_tools.Held is not { } held) _offers = null;
         else
@@ -58,7 +66,7 @@ public partial class Workshop
             if (_offers?.IsFor(World.Construction, held) != true) _offers = new(_core.Supply, World.Construction, held);
             _offers.Judge(JudgingTime);
         }
-        if (taken is null || _reason is { } reason && _pointer.DistanceTo(reason.At) > ReasonStays) _reason = null;
+        if (_reason is { } reason && _pointer.DistanceTo(reason.Pointer) > ReasonStays) _reason = null;
         PlaceMarks(taken);
         int? hovered = taken is not null && GetViewport().GuiGetHoveredControl() is null &&
             BenchPoints.Press(_pointer, _markPlaces, []) is { Target: BenchTarget.Point } near ? near.Index : null;
@@ -80,7 +88,7 @@ public partial class Workshop
             return;
         }
         if (!ReferenceEquals(_machine.Parts, World.Construction.Instances)) _machine = (World.Construction.Instances, _machine.Count + 1);
-        var wanted = new MarksFor(domain, _machine.Count, _changing, _tools.Named, _buildView ? (float)_depth.Value : null,
+        var wanted = new MarksFor(domain, _machine.Count, Checks, _tools.Named, _buildView ? (float)_depth.Value : null,
             _buildView ? _tools.Held?.Part : null, BenchView.Of(_camera));
         var page = BenchPageNow();
         var samePage = page.Size == _benchPage.Size && page.Panels.SequenceEqual(_benchPage.Panels);
@@ -149,16 +157,13 @@ public partial class Workshop
         var used = new HashSet<GpuBodyId>();
         foreach (var point in _points)
             if (_offers is null || _offers.Fits(point.End) != false || point.End.Part == _tools.Held?.Part) used.Add(point.End.Part);
-        _veiled.RemoveWhere(part => !GodotObject.IsInstanceValid(part));
-        foreach (var part in World.Parts)
-        {
-            var veiled = taken is not null && !used.Contains(part.AuthoredId);
-            if (veiled ? !_veiled.Add(part) : !_veiled.Remove(part)) continue;
-            Veil.Lay(part, veiled);
-        }
+        _unused.Clear();
+        if (taken is not null) _unused.UnionWith(World.Parts.Where(part => !used.Contains(part.AuthoredId)));
+        foreach (var part in World.Parts) part.SetOpacity(OpacityOf(part));
     }
 
-    private bool FadesStrand(WorkshopConnectionDomain domain) => InBuild && _tools.Taken is { } taken && taken != domain;
+    /// <summary>A strand is pale while another kind's tool is taken.</summary>
+    private float StrandOpacity(WorkshopConnectionDomain domain) => Builds && _tools.Taken is { } taken && taken != domain ? UnusedOpacity : 1f;
 
     /// <summary>The strand to the pointer or to the point it has snapped to, and the words there.</summary>
     private void PaintHand(int? hovered)
@@ -170,7 +175,7 @@ public partial class Workshop
         var words = _reason is { } reason ? reason.Words
             : near is { Sockets: [var only] } && _points[only].End.Part != _tools.Named ? _points[only].Words : "";
         if (words.Length > 0)
-            hand.AtFinger(BenchPoints.AtFinger(_benchPage.Size, _pointer, near?.At, BenchDrawing.NameBox(words, _benchPage.Size.X)), words, _reason is not null);
+            hand.AtFinger(BenchPoints.AtFinger(Layout.Page, _reason?.At ?? _pointer, near?.At, BenchDrawing.NameBox(words, Layout.Page.X)), words, _reason is not null);
         _drawing.Hold(hand);
     }
 
@@ -184,7 +189,7 @@ public partial class Workshop
 
     private void PressWithTool(Vector2 at, WorkshopConnectionDomain domain)
     {
-        (_reason, _strandBegan) = (null, null);
+        _strandBegan = null;
         var press = TakenAt(at, _markPlaces);
         if (press.Target == BenchTarget.Bench)
         {
@@ -211,7 +216,7 @@ public partial class Workshop
     {
         _tools.Hold(start);
         _strandBegan = at;
-        _status.Text = $"{ConnectionKinds.Of(domain).Word}: choose where it ends. Escape puts it away.";
+        _status.Text = EndWords(domain);
     }
 
     /// <summary>A strand that was dragged ends where the button is let go, if anything there can take it. Over a panel nothing can.</summary>
@@ -275,11 +280,28 @@ public partial class Workshop
         _status.Text = $"{part.Definition.Title} has more than one point. Choose one.";
     }
 
-    /// <summary>The strand stays in hand after a reason, so that the player can go on to another part.</summary>
-    private void Refuse(string why, Vector2 at)
+    /// <summary>A press or a key puts the last reason away, and says where the player looks for the next one.</summary>
+    private void HearWhereAsked(InputEvent input)
     {
-        _reason = new(why, at);
-        _status.Text = why;
+        if (input is InputEventKey { Pressed: true }) _askedFrom = AskedFrom.Keyboard;
+        else if (input is InputEventMouseButton { Pressed: true } press)
+            _askedFrom = BenchPageNow().IsFree(press.Position) ? AskedFrom.Bench : AskedFrom.Panel;
+        else return;
+        _reason = null;
+    }
+
+    /// <summary>Says why something is not done: on the status line, and on the bench where the player looks. That is at the pointer, or beside
+    /// the selected part after a key. A strand stays in hand, so that the player can go on to another part.</summary>
+    private void Refuse(string why, Vector2? at = null)
+    {
+        _status.Text = _refusedWords = why;
+        var place = at ?? _askedFrom switch
+        {
+            AskedFrom.Bench => _pointer,
+            AskedFrom.Keyboard when _selected is { } part => _camera.UnprojectPosition(part.GlobalPosition),
+            _ => null
+        };
+        _reason = place is { } there ? new(why, there, _pointer) : null;
     }
 
     private string WhyNone(MachinePart part, WorkshopConnectionDomain domain)
@@ -290,4 +312,5 @@ public partial class Workshop
     }
 
     private static string StartWords(WorkshopConnectionDomain domain) => $"{ConnectionKinds.Of(domain).Word}: choose where it starts. Escape leaves the tool.";
+    private static string EndWords(WorkshopConnectionDomain domain) => $"{ConnectionKinds.Of(domain).Word}: choose where it ends. Escape puts it away.";
 }

@@ -52,7 +52,7 @@ internal static class WorkshopRejectionWords
         ? "This device has no memory free to go back to building. Try again, or reload the page. Reloading loses changes since your last save."
         : Of(result);
 
-    /// <summary>The words that answer Cancel.A request that was answered already may have been carried out or refused; its own answer
+    /// <summary>The words that answer Cancel. A request that was answered already may have been carried out or refused; its own answer
     /// says which.</summary>
     public static string OfCancel(WorkshopCommandResult result) => result switch
     {

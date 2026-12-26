@@ -44,10 +44,9 @@ public static partial class PhysicsGpuAbi
         }
     }
 
-    public static TensileSpanDeclaration ReadTensileSpan(ReadOnlySpan<byte> data, int index)
+    public static TensileSpanDeclaration ReadTensileSpan(ReadOnlySpan<byte> data, PhysicsWorldLayout layout, int index)
     {
-        Header(data);
-        var layout = Layout(data);
+        Header(data, layout);
         var row = data.Slice(layout.TensileSpanOffset(index), TensileSpanBytes);
         var a = R32(row, TensileBodyAOffset); var b = R32(row, TensileBodyBOffset);
         var integrity = (RopeIntegrity)R32(row, TensileIntegrityOffset);
@@ -79,7 +78,7 @@ public static partial class PhysicsGpuAbi
         var layout = Layout(source);
         for (var i = 0; i < layout.TensileSpans; i++)
         {
-            _ = ReadTensileSpan(candidate, i);
+            _ = ReadTensileSpan(candidate, layout, i);
             var offset = layout.TensileSpanOffset(i);
             if (!candidate.Slice(offset, TensileIntegrityOffset).SequenceEqual(source.Slice(offset, TensileIntegrityOffset)))
                 throw new ArgumentException("Tensile declaration changed.");

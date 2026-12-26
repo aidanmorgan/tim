@@ -419,7 +419,7 @@ public sealed partial class PalettePlacementTests
     [Fact]
     public void TheKeysOfferOnlyWhatANumberMayHave() => InWindow(new(915, 412), new("counter"), (scene, _) =>
     {
-        Tap(scene, Assert.Single(Descendants<Camera3D>(scene)).UnprojectPosition(new(0, 3f, 0)));
+        Tap(scene, Assert.Single(Descendants<Camera3D>(scene)).UnprojectPosition(BenchMiddle));
         OpenSettings(scene);
         var pad = Digits(scene);
         pad.Open(RowOf(scene, "target_count"));

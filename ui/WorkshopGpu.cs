@@ -1,6 +1,7 @@
 using Godot;
 using CuriousContraptions.Gpu;
 using System;
+using System.Linq;
 using System.Threading.Tasks;
 
 namespace CuriousContraptions;
@@ -32,34 +33,39 @@ public partial class Workshop
 
     private void RefreshRecoveryControls()
     {
-        var stopped = !CanResetAuthority;
-        _run.Disabled = _reset.Disabled = stopped;
+        // A change on its way keeps the way out on, which answers. So does any overdue command: the worker is then asked to cancel it.
+        _reset.Disabled = !TakesReset && !(CanResetAuthority && (Checks || World.TransportState == WorkshopTransportState.TimedOut));
+        _run.Disabled = !CanResetAuthority || (!Builds && !(IsMachineShown && TakesReset));
         RefreshPlayback();
         RefreshWayOut();
     }
-    /// <summary>Switches on what the machine takes now: Pause while it runs, Resume and Step while it is paused.</summary>
+    /// <summary>Switches on what the machine takes once all that was asked before is done: Pause while it runs, Resume and Step while it is
+    /// paused.</summary>
     private void RefreshPlayback()
     {
+        var phase = _runWishes.PhaseAfter(World.WorkshopPhase);
         foreach (var (kind, button) in _playbackControls)
-            button.Disabled = World.WorkshopPhase != (kind == WorkshopCommandKind.Pause ? WorkshopSimulationPhase.Running : WorkshopSimulationPhase.Paused);
+            button.Disabled = !MachineTakesCommands ||
+                phase != (kind == WorkshopCommandKind.Pause ? WorkshopSimulationPhase.Running : WorkshopSimulationPhase.Paused);
     }
     /// <summary>The word in the Menu for the way out: of a Run, or, while building, of a change that has no answer yet.</summary>
     private string WayOut => _inRun ? "Back to building" : "Cancel";
     /// <summary>The Menu offers a way out only when there is something to leave.</summary>
     private void RefreshWayOut() =>
         (_reset.Visible, _reset.Text) = (_inRun || World.TransportState == WorkshopTransportState.TimedOut, WayOut);
-    private void Playback(WorkshopCommandKind kind) =>
-        Ask(_ => !_gpuPending && CanResetAuthority ? SendPlayback(kind) : Task.FromResult(true));
+    private void Playback(WorkshopCommandKind kind) => AskMachine(new(kind));
     /// <summary>True when the machine took it.</summary>
-    private async Task<bool> SendPlayback(WorkshopCommandKind kind)
+    private async Task<bool> SendPlaybackAsync(WorkshopCommandKind kind)
     {
-        _gpuPending = true;
         try
         {
             var result = await World.PlaybackWorkshop(kind);
-            if (_workshopUiRemoved || !result.Applicable) return false;
+            if (_workshopUiRemoved) return false;
             var taken = result.Result.Outcome == WorkshopCommandOutcome.Applied;
-            _status.Text = taken ? "Playback updated." : WorkshopRejectionWords.Of(result.Result);
+            if (!taken) TellRefusal(result.Result);
+            // A newer state came before this answer, and has its own words.
+            else if (!result.Applicable) ReconcileCommittedUi();
+            else _status.Text = "Playback updated.";
             return taken;
         }
         catch (Exception error)
@@ -69,13 +75,9 @@ public partial class Workshop
         }
         finally
         {
-            if (!_workshopUiRemoved)
+            if (!_workshopUiRemoved && World.WorkshopPhase == WorkshopSimulationPhase.Faulted)
             {
-                _gpuPending = false;
-                if (World.WorkshopPhase == WorkshopSimulationPhase.Faulted)
-                {
-                    ReconcileCommittedUi(); RefreshPalette(); RefreshLayers(); RefreshLayerAppearance();
-                }
+                ReconcileCommittedUi(); RefreshPalette(); RefreshLayers(); RefreshLayerAppearance();
             }
         }
     }
@@ -109,7 +111,7 @@ public partial class Workshop
         try
         {
             CancelPosePreview();
-            _gpuPending = _changing = true;
+            _gpuPending = true;
             _state.Text = "CHECKING PLACEMENT";
             RefreshPalette(); RefreshLayers();
             var result = await World.ReplaceConstruction(construction);
@@ -122,12 +124,13 @@ public partial class Workshop
                 else
                 {
                     _state.Text = "BUILD MODE";
-                    _status.Text = WorkshopRejectionWords.Of(result.Result);
+                    Refuse(WorkshopRejectionWords.Of(result.Result));
                 }
                 return false;
             }
             if (_selected is not null && !GodotObject.IsInstanceValid(_selected)) Select(null);
             _state.Text = "BUILD MODE";
+            if (_status.Text == _refusedWords) _status.Text = BuildStatus; // An earlier refusal is out of date once a change is accepted.
             return true;
         }
         // Every construction edit ends here, including from async void handlers with no catch of their own (place,
@@ -141,17 +144,30 @@ public partial class Workshop
             else
             {
                 _state.Text = "BUILD MODE";
-                _status.Text = failure;
+                Refuse(WorkshopBenchPlacement.OverlapMessage(World, construction, error) ?? failure);
             }
             return false;
         }
-        finally { if (!_workshopUiRemoved) { _gpuPending = _changing = false; RefreshPalette(); RefreshLayers(); RefreshConnectionChoices(); RefreshConnectionArtwork(World.WorkshopRead.Presentation.Ropes); } }
+        finally { if (!_workshopUiRemoved) { _gpuPending = false; RefreshRecoveryControls(); RefreshPalette(); RefreshLayers(); RefreshConnectionChoices(); RefreshConnectionArtwork(World.ShownRopes); } }
+    }
+
+    /// <summary>After an accepted change the depth in use follows the one part that the change touched, so that the front view shows that part and a
+    /// click takes it: after an Undo always, otherwise only when the part is new or its depth changed. A turn, a lift or a move aside leaves the
+    /// depth that the player picked. A change that touches several parts or none leaves it too.</summary>
+    private void FollowDepth(WorkshopConstruction before, bool undo)
+    {
+        var touched = World.Construction.Instances.Except(before.Instances).Take(2).ToArray();
+        if (touched.Length != 1) return;
+        var now = touched[0];
+        var keepsDepth = before.Instances.FirstOrDefault(was => was.Id == now.Id) is { } earlier && earlier.Cell.Z == now.Cell.Z && earlier.Local.Z == now.Local.Z;
+        if ((undo || !keepsDepth) && World.Parts.FirstOrDefault(shown => shown.AuthoredId == now.Id) is { } part) SetLayer(part.Position.Z);
     }
 
     private async Task<bool> SubmitUndoableConstruction(WorkshopConstruction previous, WorkshopConstruction proposed)
     {
         if (proposed == previous || !await SubmitConstruction(proposed) || _workshopUiRemoved) return false;
         PushUndo(previous);
+        FollowDepth(previous, undo: false);
         return true;
     }
 
@@ -168,7 +184,7 @@ public partial class Workshop
     private void CommitSelected(Action restorePreview, bool dock = false)
     {
         if (_line.IsEmpty) Join(new(nameof(CommitSelected), () => CommitSelectedAsync(restorePreview, dock)));
-        else { restorePreview(); _status.Text = WorkshopRejectionWords.StillWorking; }
+        else { restorePreview(); StopSearch(); Refuse(WorkshopRejectionWords.StillWorking); }
     }
 
     private async Task<bool> CommitSelectedAsync(Action restorePreview, bool dock = false)
@@ -193,7 +209,7 @@ public partial class Workshop
         catch (Exception error)
         {
             var failure = WorkshopUiFailure.Report(error, Diagnostics);
-            if (!_workshopUiRemoved) _status.Text = failure;
+            if (!_workshopUiRemoved) Refuse(failure);
             return false;
         }
     }

@@ -6,8 +6,8 @@ using CuriousContraptions.Gpu;
 
 namespace CuriousContraptions;
 
-/// <summary>The one line in which everything that uses the machine waits for its turn: presses, numbers, choices and finished drags. Only
-/// Reset goes past it.</summary>
+/// <summary>The one line in which everything that builds waits for its turn: presses, numbers, choices, finished drags and Run. What is asked
+/// of the machine has a line of its own (<see cref="RunWishes"/>).</summary>
 public partial class Workshop
 {
     /// <summary>A number or a choice that the player sets: of an open panel, or the difficulty, which has none.</summary>
@@ -18,7 +18,9 @@ public partial class Workshop
     /// <param name="Work">Ends when all of it is done, with its words and its step of Undo. False when it was refused.</param>
     /// <param name="PutBack">Shows again what the machine has, when this was refused or dropped.</param>
     /// <param name="OfThisMachine">Names something of the machine on the bench. It is forgotten when another machine comes there.</param>
-    private sealed record Press(string Handler, Func<Task<bool>> Work, Action? PutBack = null, SetNumber? Number = null, bool OfThisMachine = false)
+    /// <param name="OfRun">The press on Run.</param>
+    private sealed record Press(string Handler, Func<Task<bool>> Work, Action? PutBack = null, SetNumber? Number = null, bool OfThisMachine = false,
+        bool OfRun = false)
     {
         public TaskCompletionSource<bool> Answer { get; } = new();
     }
@@ -64,6 +66,7 @@ public partial class Workshop
 
     private Task<bool> Join(Press press)
     {
+        _refusal = null;
         _line.Add(press);
         _ = ServeAsync();
         return press.Answer.Task;
@@ -100,7 +103,11 @@ public partial class Workshop
         _numberRefused |= press.Number is not null;
         if (!_workshopUiRemoved) press.PutBack?.Invoke();
         var dropped = DropWaiting(_ => true);
-        if (dropped && !_workshopUiRemoved) ShowBuildActionRefusal($"{_status.Text} {WaitingDropped}");
+        if (dropped && !_workshopUiRemoved)
+        {
+            ShowBuildActionRefusal($"{_status.Text} {WaitingDropped}");
+            _refusedWords = _status.Text;
+        }
         return dropped;
     }
 

@@ -22,10 +22,11 @@ public partial class Workshop
     private readonly System.Collections.Generic.List<(RunControlSite Site, Action<string> Show)> _runControlViews = new(4);
     private readonly System.Collections.Generic.Dictionary<RunControlId, (ulong Epoch, ulong Tick, RunControlValue Value)> _runControlQueued = new(16);
 
-    /// <summary>What a control shows: the owner's committed lane value, unless an accepted change to its row is still queued (until a
-    /// later committed tick of the same epoch reports it).</summary>
+    /// <summary>What a control shows: the owner's committed lane value, unless a change to its row has no answer yet or is accepted and
+    /// still queued (until a later committed tick of the same epoch reports it).</summary>
     private RunControlValue RunControlIntent(RunControlSite site)
     {
+        if (site.Row is { } asked && _runWishes.ValueOf(asked.Id) is { } wanted) return wanted;
         var read = World.WorkshopRead;
         var committed = RunControlCommitted(site);
         if (site.Row is { } r && _runControlQueued.TryGetValue(r.Id, out var pending))
@@ -47,7 +48,7 @@ public partial class Workshop
     private string RunControlText(RunControlSite site)
     {
         var intent = RunControlIntent(site);
-        var queued = site.Row is { } r && _runControlQueued.ContainsKey(r.Id);
+        var queued = site.Row is { } r && (_runWishes.ValueOf(r.Id) is not null || _runControlQueued.ContainsKey(r.Id));
         return (TryGetRunControlView(intent.Kind, out var view) ? view.Text(this, site, intent)
             : throw new System.Diagnostics.UnreachableException("A committed run-control value has an undefined kind.")) + (queued ? " (queued)" : "");
     }
@@ -86,7 +87,7 @@ public partial class Workshop
         var owner = instance.Id;
         var physics = WorkshopPhysicsCompiler.Compile(_core, _bundle, World.Construction, new(1, 1));
         _runControlPhysics = physics;
-        OpenPanel(instance, World.WorkshopRead.Epoch.Value);
+        OpenPanel(instance, true);
         for (var i = 0; i < controls.Count; i++)
         {
             var declared = controls[i];
@@ -108,23 +109,12 @@ public partial class Workshop
 
     private void AddEnableControl(RunControlSite site)
     {
-        var open = _settings!;
-        var number = new SetNumber(open, new(site.Parameter.Key));
-        ElectricalEnable? wanted = null;
-        var view = SignalButton("", () =>
-        {
-            var sent = (wanted ?? RunControlIntent(site).Enable) == ElectricalEnable.Enabled ? ElectricalEnable.Disabled : ElectricalEnable.Enabled;
-            wanted = sent;
-            AskNumber(number, async () =>
-            {
-                if (!StillOf(open) || site.Row is not { } row) return true;
-                var taken = await ApplyRunControlAsync(new(site.Owner, row.Id, RunControlValue.Of(sent)), site.Parameter.Label);
-                if (!IsSetAgain(number)) wanted = null;
-                return taken;
-            }, () => wanted = null);
-        });
+        var view = SignalButton("", site.Row is { } row
+            ? () => AskMachine(new(WorkshopCommandKind.ConfigureRunControl, new(site.Owner, row.Id, RunControlValue.Of(
+                RunControlIntent(site).Enable == ElectricalEnable.Enabled ? ElectricalEnable.Disabled : ElectricalEnable.Enabled)), site.Parameter.Label))
+            : null);
         view.Disabled = site.Row is null;
-        open.Box.AddChild(view);
+        _settings!.Box.AddChild(view);
         _runControlViews.Add((site, text => view.Text = text));
     }
 
@@ -132,7 +122,7 @@ public partial class Workshop
     {
         var open = _settings!;
         var control = new VBoxContainer();
-        var value = Text("", 14);
+        var value = Caption("");
         control.AddChild(value);
         open.Box.AddChild(control);
         _runControlViews.Add((site, text => value.Text = text));
@@ -143,34 +133,36 @@ public partial class Workshop
         if (site.Row is not { } row) { number.Editable = false; return; }
         open.Numbers.Add(number);
         open.Refreshes.Add(() => number.Refresh(RunControlIntent(site).Scalar));
-        var asked = new SetNumber(open, new(site.Parameter.Key));
-        number.Ended += () =>
-        {
-            var sent = number.Value;
-            AskNumber(asked, async () =>
-            {
-                if (!StillOf(open)) return true;
-                var taken = await SubmitScalarRunControl(site.Owner, row, site.Parameter, sent);
-                if (taken && StillOf(open) && !IsSetAgain(asked)) number.Answer(sent, RunControlIntent(site).Scalar);
-                return taken;
-            }, () => { if (StillOf(open)) number.Answer(sent, RunControlIntent(site).Scalar); });
-        };
+        open.Answers[new(site.Parameter.Key)] = number.Answer;
+        number.Ended += () => AskScalar(site, row, number);
     }
 
-    /// <summary>A scalar control's new number takes the parameter's editor policy (a Clamp parameter clamps into its range), and a value
-    /// still outside the row's bounds is the typed OutOfRange edit rejection. Nothing is sent on a refusal; the worker itself refuses,
-    /// never clamps, an out-of-range value. True when the machine has taken it.</summary>
-    private async Task<bool> SubmitScalarRunControl(GpuBodyId owner, RunControlRow row, ParameterDescriptor parameter, float value)
+    /// <summary>Asks the machine for a scalar control's new number. It takes the parameter's editor policy (a Clamp parameter clamps into its
+    /// range), and a value still outside the row's bounds is the typed OutOfRange edit rejection: nothing is asked, and the number that the
+    /// machine has comes back. The worker itself refuses, never clamps, an out-of-range value.</summary>
+    private void AskScalar(RunControlSite site, RunControlRow row, NumberRow number)
     {
-        value = EditorValue(parameter, value);
-        if (!_core.RunControls.WithinBounds(row, RunControlValue.Of(value)))
+        var parameter = site.Parameter;
+        var value = EditorValue(parameter, number.Value);
+        if (_core.RunControls.WithinBounds(row, RunControlValue.Of(value)))
         {
-            var refusal = new WorkshopEditRejectedException(WorkshopEditRejection.OutOfRange,
-                $"{parameter.Label} must be between {Limit(row.Minimum)} and {Limit(row.Maximum)}{ParameterUnitLabels.After(parameter.Unit)}.");
-            _status.Text = WorkshopUiFailure.Report(refusal, Diagnostics);
-            return false;
+            if (value != number.Value) number.Show(value);
+            _ = WishAsync(new(WorkshopCommandKind.ConfigureRunControl, new(site.Owner, row.Id, RunControlValue.Of(value)), parameter.Label));
+            return;
         }
-        return await ApplyRunControlAsync(new(owner, row.Id, RunControlValue.Of(value)), parameter.Label);
+        _numberRefused = true;
+        number.Show(RunControlIntent(site).Scalar);
+        Refuse(WorkshopUiFailure.Report(new WorkshopEditRejectedException(WorkshopEditRejection.OutOfRange,
+            $"{parameter.Label} must be between {Limit(row.Minimum)} and {Limit(row.Maximum)}{ParameterUnitLabels.After(parameter.Unit)}."), Diagnostics));
+    }
+
+    /// <summary>The number row of a control hears what the machine has now, unless the player has asked for another value since.</summary>
+    private void AnswerRunControl(WorkshopRunControl control)
+    {
+        if (_settings is not { OfRun: true } open || _runWishes.ValueOf(control.Control) is not null) return;
+        foreach (var (site, _) in _runControlViews)
+            if (site.Row?.Id == control.Control && open.Answers.TryGetValue(new(site.Parameter.Key), out var answer))
+                answer(control.Value.Scalar, RunControlIntent(site).Scalar);
     }
 
     /// <summary>The value a typed editor entry submits: a finite value of a Clamp parameter is clamped into its declared range; any other
@@ -179,9 +171,8 @@ public partial class Workshop
         float.IsFinite(value) && descriptor.EditorPolicy == ParameterEditorPolicy.Clamp ? Math.Clamp(value, descriptor.Minimum, descriptor.Maximum) : value;
 
     /// <summary>Sends one run control and names its <paramref name="subject"/> in the status line. True when the machine has taken it.</summary>
-    private async Task<bool> ApplyRunControlAsync(WorkshopRunControl control, string subject)
+    private async Task<bool> SendRunControlAsync(WorkshopRunControl control, string subject)
     {
-        if (_gpuPending) { _status.Text = WorkshopRejectionWords.StillWorking; return false; }
         var epoch = World.WorkshopRead.Epoch.Value;
         var tick = World.WorkshopRead.Tick.Value;
         var accepted = false;
@@ -193,12 +184,11 @@ public partial class Workshop
                 _runControlQueued[control.Control] = (epoch, tick, control.Value);
             if (!_workshopUiRemoved)
             {
-                _status.Text = accepted
-                    ? subject + " change accepted for the next physics step." : subject + " change was not applied.";
+                if (accepted) _status.Text = subject + " change accepted for the next physics step.";
+                else TellRefusal(result.Result);
             }
         }
         catch (Exception error) { var failure = WorkshopUiFailure.Report(error, Diagnostics); if (!_workshopUiRemoved) _status.Text = failure; }
-        finally { if (!_workshopUiRemoved) RefreshConnectionChoices(); }
         return accepted;
     }
 
@@ -222,7 +212,7 @@ public partial class Workshop
             catch (ArgumentException)
             {
                 var failure = WorkshopUiFailure.Report(new WorkshopEditRejectedException(WorkshopEditRejection.OutOfRange, WorkshopRejectionWords.OutsideRange), Diagnostics);
-                if (!_workshopUiRemoved) _status.Text = failure;
+                if (!_workshopUiRemoved) Refuse(failure);
                 return false;
             }
             if (current.Parameters.Equals(parameters)) return true;
@@ -236,7 +226,7 @@ public partial class Workshop
         catch (Exception error)
         {
             var failure = WorkshopUiFailure.Report(error, Diagnostics);
-            if (!_workshopUiRemoved) _status.Text = failure;
+            if (!_workshopUiRemoved) Refuse(failure);
             return false;
         }
     }

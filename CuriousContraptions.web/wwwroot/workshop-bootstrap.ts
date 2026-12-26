@@ -37,8 +37,6 @@ const STAGE_WORDS: Readonly<Record<LoadingStage, string>> = {
     [LoadingStage.UnpackingParts]: 'Unpacking the parts',
     [LoadingStage.DownloadingSimulation]: 'Downloading the simulation',
     [LoadingStage.StartingWorkshop]: 'Starting the workshop',
-    [LoadingStage.MatchingClocks]: 'Matching the clocks of the game\'s parts. This device is busy and answers slowly. The game goes on as soon as they agree; '
-        + 'reloading the page does not help',
     [LoadingStage.NewBuild]: 'A new version of the game has been published: loading it'
 };
 /** The site can serve files of two builds for some minutes after a deployment. That is not a fault: the player loads the page again. */

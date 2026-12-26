@@ -2,7 +2,7 @@
 title: 'The page no longer keeps a record of every tick and every display frame'
 type: 'bugfix'
 created: '2026-12-25'
-status: 'in review'
+status: 'done'
 baseline_revision: 'bed5c2e9'
 ---
 
@@ -54,6 +54,18 @@ R6 and R7 came from the two reviews of the first commit, `89d70004`, which kept 
 - A Weight tray wired to a Powered gate: the Bowling ball opens the gate, the Basketball beside it does not, and Reset restores the picture. Built by mouse, played twice.
 - With fingers at phone size, sideways and upright: a Weight found in the list, placed, Run and Reset. This was desktop Chrome made to act as a phone, not a phone.
 - No faults and an empty console in all of them.
+
+**Receipt.** Published as `727a140a17539e793cfbc045e98833c018671c86` on 25 December 2026, run 51654868771. The playtest lane then measured the memory of the live page's process in desktop Chrome. A player's browser is not made to collect its garbage, so the last column is what he has:
+
+| Machine | MB, read after a forced collection | MB, all other readings |
+| :-- | :-- | :-- |
+| 33 powered parts from a save, six Runs | 795 before Run 1, then 885 to 934 | 901 to 978 from Run 1 on |
+| The same machine built by mouse, twelve Runs | 888 before Run 1, then 913 to 963, and 982 at the last reading | 911 to 1,034 from Run 1 on |
+| Five parts, standing for ten minutes | 739 at the end, 17 more than at the start; the build before it grew by 208 | 722 at the start, 825 at the end, highest 846 |
+
+- The page's WebAssembly memory stays at 256.0 MB. The simulation worker's goes from 46.1 to 66.5 MB in Run 1 and the animation worker's also reaches 66.5; both then stay. Over the twelve Runs JavaScript accounts for 2 MB of the growth, read after a collection.
+- The graphics process holds about 600 MB, without growth.
+- Open, cause unknown: the page keeps about 3.5 MB more after each Run, which is not in WebAssembly; over the twelve Runs JavaScript accounts for 2 MB of it. The clock worker did not answer the reading, so it is not ruled out.
 
 **Not in this change.** The memory problem is much smaller, not solved.
 

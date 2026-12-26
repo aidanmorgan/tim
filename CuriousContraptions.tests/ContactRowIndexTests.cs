@@ -168,6 +168,32 @@ public sealed class ContactRowIndexTests
         Assert.True(Assert.Single(PhysicsGpuAbi.ReadEnergyStores(end.World), store => store.Id == scene.StoreOf(work)).Energy.Value < 50f);
     }
 
+    // C3's report. A moving owner is a moving body like its striker, so only the work says which of the contact's two solids is the
+    // owner's. The ball strikes the free box at 2 m/s; once the box is declared first, once the ball. The committed ledger reads back and
+    // names the box's solid and the speed of the strike. Failure excluded: the hit names the striker's own solid when the owner was
+    // declared first, and the read refuses it, which stops the Run.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AHitOnAMovingOwnerNamesTheOwnersSolidInEitherDeclarationOrder(bool ownerFirst)
+    {
+        const float strike = 2f;
+        var scene = new LawScene(false);
+        GpuBodyId owner = default, ball = default;
+        foreach (var declareOwner in new[] { ownerFirst, !ownerFirst })
+            if (declareOwner) owner = scene.Box(new(0f, 1f, 0f), new(.2f), 2f, Dead, gravity: 0f);
+            else ball = scene.Sphere(new(-.6f, 1f, 0f), BallRadius, .5f, Dead, new(strike, 0f, 0f), default, 0f, 0f);
+        scene.ContactWork(owner, new(BodyTargetKind.NamedBody, ball), 3f, 50f, .5f, ContactWorkDeclaration.MinimumCooldownPhysicalSteps);
+        var world = scene.Admit();
+        var end = world.Step(60);
+        var ledger = PhysicsGpuAbi.ReadContactWorks(end.World, end.Interactions);
+        Assert.Equal(1, ledger.OccurrenceCount);
+        var hit = ledger.Occurrence(0);
+        Assert.Equal(((uint)world.Scene.Layout.GetColliderSlot(scene.ColliderOf(owner)), ball, ContactWorkEffect.Paid),
+            (hit.Collider.Value, hit.Target, hit.Effect));
+        Assert.Equal(strike, hit.ApproachSpeed.Value, .05f);
+    }
+
     public enum NamedTargetCase { AnotherDynamicBody, ItsOwnOwner }
 
     // C3's world-byte boundary (informed review F7). A work owned by a free 2 kg box names one body. Its admitted record reads back
@@ -439,6 +465,7 @@ public sealed class ContactRowIndexTests
         foreach (var file in new[] { "CuriousContraptions.Simulation/WorkshopPhysicsEngine.ContactRows.cs", "CuriousContraptions.Simulation/Rows/ContactWorkReleases.cs",
             "CuriousContraptions.Simulation/Rows/ContactRowIndex.cs", "CuriousContraptions.Simulation/Rows/ContactQualification.cs" })
             Assert.False(StaticOwner.IsMatch(Source(file)), $"{file} tests for a static owner");
+        Assert.DoesNotMatch(StaticOwner, Method(Source("CuriousContraptions.Simulation/WorkshopPhysicsEngine.RowLedger.cs"), "CommitContactWorkOccurrences"));
         foreach (var site in OwnerValidations)
         {
             var (file, name) = (site[..site.IndexOf(':')], site[(site.IndexOf(':') + 1)..]);

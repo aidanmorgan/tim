@@ -14,6 +14,8 @@ internal sealed class WaitingLine<T> where T : class
     public T? Next => _waiting.Count == 0 ? null : _waiting[0];
     public T? Last => _waiting.Count == 0 ? null : _waiting[^1];
     public bool IsEmpty => UnderWay is null && _waiting.Count == 0;
+    /// <summary>All that has no answer yet, the one under way first.</summary>
+    public IReadOnlyList<T> Unanswered => UnderWay is { } first ? [first, .. _waiting] : _waiting;
     public bool Waits(Predicate<T> which) => _waiting.Exists(which);
 
     public void Add(T next) => _waiting.Add(next);

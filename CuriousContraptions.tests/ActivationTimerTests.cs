@@ -186,12 +186,11 @@ public sealed class ActivationTimerTests
             }
             var bodies=new PhysicsBodyReadSet(new[] {new PhysicsBodyRead(body,CanonicalRotation.Identity,default,default,BodySleepPhase.Awake)});
             var read=new WorkshopRead(new(1),new(tick), new(tick),bodies,new(2),
-                new(WorkshopClockDomain.SimulationMonotonic,new(1),new(100000000),new(100000)),
                 Motion:PhysicsMotionRead.Decode(bytes,bodies,new(tick)),
                 Activations:logical.Activations,Timers:logical.Timers,
                 ContactWorks:withContact ? new(new[]{new ContactWorkRead(new(99),new(8),1,new(20))}) : default);
             var response=new WorkshopResponse(default,WorkshopResponseKind.Read,new(WorkshopCommandOutcome.Applied,WorkshopRejection.None),
-                WorkshopSimulationPhase.Running,read,new(1,2),new(1),new(1),new(1),new(1),new(tick));
+                WorkshopSimulationPhase.Running,read,new(1,2),new(1),new(1),new(1),new(tick));
             var encoded=WorkshopWireFlatBuffers.EncodeResponse(response);
             var decoded=WorkshopWireFlatBuffers.DecodeResponse(encoded);
             Assert.True(read.HasSameContent(decoded.Read));

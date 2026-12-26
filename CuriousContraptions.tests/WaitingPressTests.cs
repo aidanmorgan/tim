@@ -129,7 +129,7 @@ public sealed partial class PalettePlacementTests
                 {
                     case BenchPress.Run: RunButton(scene).EmitSignal(Button.SignalName.Pressed); break;
                     case BenchPress.Space: PressKey(scene, Key.Space); break;
-                    case BenchPress.Place: Assert.Empty(Click(scene, OnBench(new(3, 3, 0)))); break;
+                    case BenchPress.Place: Assert.Empty(Click(scene, OnBench(BenchMiddle with { X = 3 }))); break;
                     case BenchPress.PartsList: Choose(scene, new("ball")); break;
                     case BenchPress.Undo: Assert.Empty(Undo(scene)); break;
                     case BenchPress.DeleteKey: PressKey(scene, Key.Delete); break;
@@ -185,10 +185,10 @@ public sealed partial class PalettePlacementTests
         Vector2 OnBench(Vector3 at) => Assert.Single(Descendants<Camera3D>(scene)).UnprojectPosition(at);
     }
 
-    /// <summary>Two taps on Run while a change is on its way start the machine once. failure: the second tap stops what the first
-    /// started.</summary>
+    /// <summary>A second press on Run while a change is still on its way takes the Run back: the button already says "Back to building".
+    /// failure: the machine starts although the player has gone back.</summary>
     [Fact]
-    public void ADoubleTapOnRunDuringASlowChangeStartsTheMachineOnce() => InTurn(() =>
+    public void ASecondPressOnRunDuringASlowChangeLeadsBack() => InTurn(() =>
     {
         var (scene, client) = BenchScene(new("wall"), PlacementAnswer.Applied);
         try
@@ -198,8 +198,8 @@ public sealed partial class PalettePlacementTests
             RunButton(scene).EmitSignal(Button.SignalName.Pressed);
             RunButton(scene).EmitSignal(Button.SignalName.Pressed);
             client.Complete();
-            Assert.Equal(WorkshopSimulationPhase.Running, scene.World.WorkshopPhase);
-            Assert.Equal([WorkshopCommandKind.Construct, WorkshopCommandKind.Run], client.Commands.Select(command => command.Kind));
+            Assert.Equal(WorkshopSimulationPhase.Building, scene.World.WorkshopPhase);
+            Assert.Equal([WorkshopCommandKind.Construct], client.Commands.Select(command => command.Kind));
         }
         finally { Release(scene); }
     });
@@ -241,7 +241,11 @@ public sealed partial class PalettePlacementTests
             Assert.Empty(Select(scene, scene.World.Parts.Single(part => part.AuthoredId == battery.Id)));
             if (settingsOpen) OpenSettings(scene);
             Frame(scene);
-            var finger = Middle(Assert.Single(Descendants<Button>(Choices(scene)), button => button.Text == "Disconnect power"));
+            var disconnect = Assert.Single(Descendants<Button>(Choices(scene)), button => button.Text == "Disconnect power");
+            for (Node? at = disconnect; at is not null; at = at.GetParent())
+                if (at is ScrollContainer list) list.EnsureControlVisible(disconnect);
+            Frame(scene);
+            var finger = Middle(disconnect);
             client.HoldNextCompletion = true;
             var edit = scene.Ask(_ => scene.ApplyDeclaredParametersAsync(battery.Id, new(new Dictionary<ParameterId, float>(battery.Parameters.ToDictionary())
                 { [new("capacity")] = 900f })));

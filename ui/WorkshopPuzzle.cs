@@ -36,7 +36,7 @@ public partial class Workshop
         catch (Exception error)
         {
             var failure = WorkshopUiFailure.Report(error, Diagnostics);
-            if (!_workshopUiRemoved && CanEdit) _status.Text = failure;
+            if (!_workshopUiRemoved && CanEdit) Refuse(failure);
             return false;
         }
     }
@@ -56,7 +56,7 @@ public partial class Workshop
         if (authored) _precision.SetValueNoSignal(World.Construction.Puzzle.Precision.Value * 100f);
         _precisionText.Text = PrecisionWord(PrecisionInput(_precision.Value));
         SetBuildUi(); RefreshPalette(); RefreshLayers();
-        _placementHeight = new(3f); SetBuildView(false);
+        SetLayer(0f); SetBuildView(false);
         if (presentation is not null) _status.Text = presentation.Status;
     }
 

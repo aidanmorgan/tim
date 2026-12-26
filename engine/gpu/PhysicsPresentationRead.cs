@@ -27,7 +27,7 @@ public static partial class PhysicsGpuAbi
         Span<PrismaticRow> rows = stackalloc PrismaticRow[PrismaticRows.Count];
         for (var i = 0; i < layout.Prismatics; i++)
         {
-            var joint = ReadPrismatic(bytes, i);
+            var joint = ReadPrismatic(bytes, layout, i);
             var record = bytes.Slice(layout.PrismaticOffset(i), PrismaticBytes);
             var a = bytes.Slice(layout.BodyOffset((int)R32(record, PrismaticBodyAOffset)), BodyBytes);
             var b = bytes.Slice(layout.BodyOffset((int)R32(record, PrismaticBodyBOffset)), BodyBytes);
@@ -39,14 +39,14 @@ public static partial class PhysicsGpuAbi
                 Vector3.Dot(axial.AngularA, PresentationVector(a, BodyAngularVelocityOffset)) +
                 Vector3.Dot(axial.AngularB, PresentationVector(b, BodyAngularVelocityOffset));
             actuators[i] = new(SupplyConsumer.Prismatic(joint.Id), joint.BodyA, !admission && inputs.Supplied(i),
-                ReadPrismaticMovingContact(bytes, i), axial.Error, speed, joint.Lower, joint.Upper,
-                ReadPrismaticDrive(bytes, i).HasValue ? ReadPrismaticMotor(bytes, i) : null);
+                ReadPrismaticMovingContact(bytes, layout, i), axial.Error, speed, joint.Lower, joint.Upper,
+                ReadPrismaticDrive(bytes, layout, i).HasValue ? ReadPrismaticMotor(bytes, layout, i) : null);
         }
         Span<RevoluteRow> hinge = stackalloc RevoluteRow[RevoluteRows.Count];
         for (var i = 0; i < layout.Revolutes; i++)
         {
             var slot = layout.Prismatics + i;
-            var joint = ReadRevolute(bytes, i);
+            var joint = ReadRevolute(bytes, layout, i);
             var record = bytes.Slice(layout.RevoluteOffset(i), RevoluteBytes);
             var a = bytes.Slice(layout.BodyOffset((int)R32(record, RevoluteBodyAOffset)), BodyBytes);
             var b = bytes.Slice(layout.BodyOffset((int)R32(record, RevoluteBodyBOffset)), BodyBytes);
@@ -55,7 +55,7 @@ public static partial class PhysicsGpuAbi
             var spin = Vector3.Dot(axial.AngularA, PresentationVector(a, BodyAngularVelocityOffset)) +
                 Vector3.Dot(axial.AngularB, PresentationVector(b, BodyAngularVelocityOffset));
             actuators[slot] = new(SupplyConsumer.Revolute(joint.Id), joint.BodyA, !admission && inputs.Supplied(slot), false,
-                ReadRevoluteState(bytes, i).Travel, spin, joint.Lower, joint.Upper);
+                ReadRevoluteState(bytes, layout, i).Travel, spin, joint.Lower, joint.Upper);
         }
         return actuators;
     }
@@ -64,8 +64,8 @@ public static partial class PhysicsGpuAbi
     {
         var layout = Layout(bytes);
         var actuators = ReadActuatorPresentation(bytes, inputs, admission, layout);
-        var loads = new ContactLoadSensorRead[ReadContactLoadCount(bytes)];
-        for (var i = 0; i < loads.Length; i++) loads[i] = ReadContactLoadSensor(bytes, i);
+        var loads = new ContactLoadSensorRead[layout.ContactLoads];
+        for (var i = 0; i < loads.Length; i++) loads[i] = ReadContactLoadSensor(bytes, layout, i);
         var ropes = new RopeSpanRead[layout.TensileSpans];
         var guideMap = new Dictionary<RopeGuideId, (float Travel, float Angle)>();
         if (inputs.Guides is { Length: > 0 })
@@ -77,7 +77,7 @@ public static partial class PhysicsGpuAbi
         var rawSpans = new (TensileSpanDeclaration Span, Vector3 From, Vector3 To, float Length, RopeIntegrity Integrity, float Impulse, float Travel, RopeSpanId CutSpan, Vector3 FrameBPos, Quaternion FrameBRot)[layout.TensileSpans];
         for (var i = 0; i < layout.TensileSpans; i++)
         {
-            var span = ReadTensileSpan(bytes, i);
+            var span = ReadTensileSpan(bytes, layout, i);
             var record = bytes.Slice(layout.TensileSpanOffset(i), TensileSpanBytes);
             var a = PresentationFrame(bytes.Slice(layout.BodyOffset((int)R32(record, TensileBodyAOffset)), BodyBytes));
             var b = PresentationFrame(bytes.Slice(layout.BodyOffset((int)R32(record, TensileBodyBOffset)), BodyBytes));
@@ -141,7 +141,7 @@ public static partial class PhysicsGpuAbi
         foreach (var (id, guide) in guideMap) guides[nextGuide++] = new(id, guide.Travel, guide.Angle);
         Array.Sort(guides, (a, b) => a.Guide.Value.CompareTo(b.Guide.Value));
         var surfaces = new CompliantSurfaceRead[layout.CompliantSurfaces];
-        for (var i = 0; i < surfaces.Length; i++) surfaces[i] = ReadCompliantSurfaceDeflection(bytes, i);
+        for (var i = 0; i < surfaces.Length; i++) surfaces[i] = ReadCompliantSurfaceDeflection(bytes, layout, i);
         Array.Sort(surfaces, (a, b) => a.Frame.Value.CompareTo(b.Frame.Value));
         return new(actuators, loads, inputs.Logic, ropes, guides, surfaces, ReadMechanicalTransmissionReads(bytes), ReadRetentions(bytes));
     }

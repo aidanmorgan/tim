@@ -629,7 +629,7 @@ public sealed class CompoundCaptureOwnershipTests
     {
         var response = new WorkshopResponse(default, WorkshopResponseKind.Read,
             new(WorkshopCommandOutcome.Applied, WorkshopRejection.None), WorkshopSimulationPhase.Running, read,
-            new(1, 2), new(1), new(1), read.Capture!.Value.Generation, new(1), new(read.Tick.Value));
+            new(1, 2), new(1), new(1), new(1), new(read.Tick.Value));
         var decoded = WorkshopWireFlatBuffers.DecodeResponse(WorkshopWireFlatBuffers.EncodeResponse(response)).Read;
         Assert.Equal(read.Captures.Count, decoded.Captures.Count);
         for (var i = 0; i < read.Captures.Count; i++)
@@ -743,7 +743,7 @@ public sealed class CompoundPassageBoundaryTests
         var motion = PhysicsMotionRead.Decode(final.World.AsSpan(layout.MotionOffset, layout.MotionBytes),
             PhysicsGpuAbi.ReadDynamicBodies(final.World), new(1));
         Assert.True(final[body].Position.X < 0, "setup precondition: the committed endpoint has returned upstream");
-        Assert.True(Enumerable.Range(1, 7).Any(i => motion.TrySample(body, new((ulong)i, -.4096f), out var pose) &&
+        Assert.True(Enumerable.Range(1, 7).Any(i => motion.TrySample(0, body, new((ulong)i, -.4096f), out var pose) &&
             (pose.Cell.X + pose.Local.X) / 16 > 0), "setup precondition: the real trajectory crossed within the tick");
         Assert.Equal(Enumerable.Repeat((aperture, body), expected), fired.Select(read => (read.Id, read.Body)));
     }
@@ -860,8 +860,7 @@ public sealed class CompoundIdentityRefusalTests
         var valid = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(), new(first, second, tile));
         await using var device = new WorkshopGpuDevice(
             new CuriousContraptions.Simulation.BrowserGpuTransport(new CuriousContraptions.Abstractions.EventRingPublication()), new(101, 206));
-        await using var simulation = new WorkshopSimulation(device, new WorkshopPhysicsEngineTests.StepClock(),
-            CompiledSceneFixture.Compile(new(new(1), WorkshopCadenceSettings.Default(), WorkshopInstances.Empty)), new(1), new WorkshopPhysicsEngineTests.NoInstallation(), GpuDeviceOwnership.Borrowed);
+        await using var simulation = new WorkshopSimulation(device,            CompiledSceneFixture.Compile(new(new(1), WorkshopCadenceSettings.Default(), WorkshopInstances.Empty)), new(1), new WorkshopPhysicsEngineTests.NoInstallation(), GpuDeviceOwnership.Borrowed);
         Assert.Equal(WorkshopCommandOutcome.Applied, (await simulation.Initialize()).Outcome);
         Assert.Equal(WorkshopCommandOutcome.Applied, (await simulation.Construct(CompiledSceneFixture.Compile(valid))).Outcome);
         var before = simulation.Committed;
@@ -941,7 +940,7 @@ public sealed class MultiBodyPresentationTests(NativeSceneFixture godot)
                     var state = read.Bodies[index];
                     return new PresentedBody(state.Body.Id, state.Body.Cell, state.Body.Local, state.Rotation);
                 }).ToArray());
-                presentation.Apply(parts, root.GlobalTransform, poses);
+                presentation.Apply(new(parts, []), root.GlobalTransform, poses);
                 Assert.Equal(capacity, presentation.Capacity);
                 for (var index = 0; index < count; index++)
                 {
@@ -956,10 +955,8 @@ public sealed class MultiBodyPresentationTests(NativeSceneFixture godot)
         }
         finally { root.Free(); }
     }
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void EveryDeclaredChildUsesItsCommittedMotionAndResetAndRefusesForeignSets(bool duplicate)
+    [Fact]
+    public void EveryDeclaredChildUsesItsCommittedMotionAndResetAndRefusesForeignSets()
     {
         var template = TestBundle.Entry(new PartId("spring"));
         var shape = new ColliderDescriptor(CuriousContraptions.Abstractions.ColliderShapeKind.Box, new(.1f),
@@ -1047,15 +1044,19 @@ public sealed class MultiBodyPresentationTests(NativeSceneFixture godot)
                 var body = state[ids.Body]; var q = body.Rotation;
                 return new PresentedBody(ids.Body,body.Cell,body.Local,new(q.X,q.Y,q.Z,q.W));
             }).ToArray());
-            presentation.Apply([part],root.GlobalTransform,poses);
+            var installed = new InstalledParts([part], ((IPhysicsSceneDeclaration)scene).Bodies);
+            Assert.Same(first, installed.Node(rows.Sliders[0].Body)); Assert.Same(second, installed.Node(rows.Sliders[1].Body));
+            Assert.Throws<ArgumentException>(() => new InstalledParts([], ((IPhysicsSceneDeclaration)scene).Bodies));
+            Assert.Throws<ArgumentException>(() => new InstalledParts([part, part], []));
+            presentation.Apply(installed,root.GlobalTransform,poses);
             // k=1/1024 N/m, mass1 and |offset|<.2 bound spring displacement
             // over .25s below7 micrometres; the1mm motion interval is independent.
             Assert.InRange(first.Position.Y - initialFirst.Origin.Y, .049f,.051f);
             Assert.InRange(second.Position.Y - initialSecond.Origin.Y,-.076f,-.074f);
             var beforeFirst = first.Transform; var beforeSecond = second.Transform;
             var bad = new PresentedBodySet([poses[0] with { Local = new(0,0,0) },
-                poses[1] with { Id = duplicate ? poses[1].Id : new(9999) }]);
-            Assert.Throws<ArgumentException>(() => presentation.Apply(duplicate ? [part,part] : [part],root.GlobalTransform,bad));
+                poses[1] with { Id = new(9999) }]);
+            Assert.Throws<ArgumentException>(() => presentation.Apply(installed,root.GlobalTransform,bad));
             Assert.Equal(beforeFirst,first.Transform); Assert.Equal(beforeSecond,second.Transform);
             part.ResetPhysicalVisuals();
             Assert.Equal(initialFirst,first.Transform); Assert.Equal(initialSecond,second.Transform);

@@ -273,7 +273,7 @@ public sealed partial class PalettePlacementTests
         Lay(scene, ("battery", -2, 3));
         var edit = AskForCapacity(scene, client);
         client.TransportState = WorkshopTransportState.TimedOut;
-        scene._PhysicsProcess(0);
+        scene._Process(0);
         Action(scene, "Menu");
         Frame(scene);
         var cancel = ActionButton(scene, "↶ Reset");
@@ -310,7 +310,7 @@ public sealed partial class PalettePlacementTests
         Frame(scene);
         var slow = new TaskCompletionSource<bool>();
         var first = scene.Ask(_ => slow.Task);
-        Press(scene, EmptyBench(scene));
+        Action(scene, "Save");
         RunButton(scene).EmitSignal(Button.SignalName.Pressed);
         Assert.Equal((WorkshopSimulationPhase.Building, "What was still waiting is not done."), (scene.World.WorkshopPhase, Status(scene)));
         slow.SetResult(true);

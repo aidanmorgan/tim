@@ -79,7 +79,7 @@ public sealed partial class PalettePlacementTests
     }
 
     private static Rect2 On(Control control) => control.GetGlobalTransformWithCanvas() * new Rect2(Vector2.Zero, control.Size);
-    private static Vector2 BenchPlace(Workshop scene) => Assert.Single(Descendants<Camera3D>(scene)).UnprojectPosition(new(0, 3f, 0));
+    private static Vector2 BenchPlace(Workshop scene) => Assert.Single(Descendants<Camera3D>(scene)).UnprojectPosition(BenchMiddle);
     private static Button Tool(Workshop scene, string word) => Assert.IsAssignableFrom<Button>(Named(scene, word + "Tool"));
     private static string[] ToolsShown(Workshop scene) =>
         [.. Descendants<Button>(Named(scene, "ConnectionTools")).Where(tool => tool.IsVisibleInTree()).Select(tool => tool.GetMeta("action_label").AsString())];

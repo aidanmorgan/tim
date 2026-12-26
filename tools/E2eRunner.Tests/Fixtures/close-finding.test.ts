@@ -5,6 +5,6 @@ import { after, describe, test } from 'node:test';
 import { raiseCloseFindings } from '../../workshop-close-findings.ts';
 
 describe('a suite whose session closes with a finding', () => {
-    after(() => raiseCloseFindings([new Error('The session recalibrated a clock mapping 1 time(s); first: fixture')], 'after the suite'));
+    after(() => raiseCloseFindings([new Error('The browser did not close: fixture')], 'after the suite'));
     test('passes', () => assert.equal(1, 1));
 });

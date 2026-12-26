@@ -14,15 +14,30 @@ public partial class Workshop
     private Node3D? _connectionArtwork;
     private readonly List<MeshInstance3D> _connectionSegments = new();
     private readonly List<MeshInstance3D> _connectionKnots = new();
-    /// <summary>What lies over the strand that is drawn now, while another kind's tool is taken.</summary>
-    private Material? _strandVeil;
+    /// <summary>How much of its own look the strand that is drawn now keeps.</summary>
+    private float _strandOpacity = 1f;
     private readonly HashSet<(SimulationEpoch Epoch, RopeSpanId Span)> _queuedCuts = new();
+    private readonly List<(RopeSpanId Rope, Button Cut, Label State)> _cutViews = new(4);
 
     /// <summary>A compact text button; a null action leaves it inert (a control shown without an action).</summary>
     private static WorkshopButton SignalButton(string label, Action? action)
     {
         var button = Button(label, action); button.Text = label; button.Icon = null;
         button.AddThemeFontSizeOverride("font_size", 14); return button;
+    }
+    private bool IsCut(RopeSpanId rope) =>
+        Observed(rope, World.WorkshopRead.Presentation.Ropes) is { Integrity: RopeIntegrity.Cut };
+    /// <summary>Each rope of the panel offers its cut. Once that is asked for, words say how far it is: only what can be pressed is a
+    /// button.</summary>
+    private void RefreshCuts()
+    {
+        foreach (var (rope, button, state) in _cutViews)
+        {
+            var cut = IsCut(rope);
+            var asked = cut || _runWishes.HasCut(rope) || _queuedCuts.Contains((World.WorkshopRead.Epoch, rope));
+            state.Text = cut ? "Rope cut" : "Cut queued";
+            (button.Visible, state.Visible) = (!asked, asked);
+        }
     }
     private void ClearConnectionChoices()
     {
@@ -31,6 +46,8 @@ public partial class Workshop
     }
     private void RefreshConnectionChoices()
     {
+        _drawnPanelForm = PanelForm;
+        _cutViews.Clear();
         if (_connectionChoices is null) return;
         if (_selected is not { } part) { ClearConnectionChoices(); return; }
         if (!SettingsStay()) ClosePanel();
@@ -48,19 +65,18 @@ public partial class Workshop
     }
     private void AddConnectionChoices(MachinePart part)
     {
-        if (!InBuild)
+        if (!Builds)
         {
-            if (World.WorkshopPhase is WorkshopSimulationPhase.Running or WorkshopSimulationPhase.Paused)
-                foreach (var rope in World.WorkshopRead.Presentation.Ropes)
+            if (MachineTakesCommands)
+                foreach (var link in World.Construction.Connections)
                 {
-                    if (rope.BodyA != part.AuthoredId && rope.BodyB != part.AuthoredId) continue;
-                    // Only what can be pressed is a button; a state is text.
-                    if (_queuedCuts.Contains((World.WorkshopRead.Epoch, rope.Id))) _connectionChoices.AddChild(Text("Cut queued", 14, Muted));
-                    else if (rope.Integrity == RopeIntegrity.Cut) _connectionChoices.AddChild(Text("Rope cut", 14, Muted));
-                    else _connectionChoices.AddChild(SignalButton("Cut rope",
-                        () => ChangeConnection(World.Construction.Connections.Single(link => link.Domain == WorkshopConnectionDomain.Rope &&
-                            ((link.Source == rope.BodyA && link.Target == rope.BodyB) || (link.Source == rope.BodyB && link.Target == rope.BodyA))), false)));
+                    if (link.Domain != WorkshopConnectionDomain.Rope || (link.Source != part.AuthoredId && link.Target != part.AuthoredId)) continue;
+                    var (cut, state) = (SignalButton("Cut rope", () => ChangeConnection(link, false)), Text("", 14, Muted));
+                    _connectionChoices.AddChild(cut);
+                    _connectionChoices.AddChild(state);
+                    _cutViews.Add((World.RopeOf(link).Span, cut, state));
                 }
+            RefreshCuts();
             return;
         }
         foreach (var link in World.Construction.Connections)
@@ -71,22 +87,22 @@ public partial class Workshop
         }
     }
     private void ChangeConnection(WorkshopConnection link, bool add) => ChangeConnectionAsync(link, add);
-    internal Task<bool> ChangeConnectionAsync(WorkshopConnection link, bool add) => !add && link.Domain == WorkshopConnectionDomain.Rope &&
-        World.WorkshopPhase is WorkshopSimulationPhase.Running or WorkshopSimulationPhase.Paused
-            ? Ask(_ => CutAsync(link)) : AskToBuild(() => ReconnectAsync(link, add), ofThisMachine: true);
-    private async Task<bool> CutAsync(WorkshopConnection link)
+    internal Task<bool> ChangeConnectionAsync(WorkshopConnection link, bool add) => !add && link.Domain == WorkshopConnectionDomain.Rope && MachineTakesCommands
+        ? AskMachine(new(WorkshopCommandKind.CutRope, Rope: World.RopeOf(link).Span))
+        : AskToBuild(() => ReconnectAsync(link, add), ofThisMachine: true);
+    /// <summary>An accepted cut counts as queued until a read shows the rope cut. The answer counts also when a newer read came before it,
+    /// as it nearly always does while the machine runs. True when the machine took it.</summary>
+    private async Task<bool> SendCutAsync(RopeSpanId span)
     {
-        if (World.WorkshopPhase is not (WorkshopSimulationPhase.Running or WorkshopSimulationPhase.Paused)) return true;
-        var span = World.WorkshopRead.Presentation.Ropes.ToArray().Single(rope =>
-            (rope.BodyA == link.Source && rope.BodyB == link.Target) || (rope.BodyA == link.Target && rope.BodyB == link.Source)).Id;
         var epoch = World.WorkshopRead.Epoch;
-        var completion = await World.CutRope(span);
-        if (_workshopUiRemoved || !completion.Applicable) return false;
-        var taken = completion.Result.Outcome == WorkshopCommandOutcome.Applied;
-        if (taken) _queuedCuts.Add((epoch, span));
-        _status.Text = taken ? "Cut queued. It takes effect on the next physical step." : WorkshopRejectionWords.Of(completion.Result);
-        RefreshConnectionChoices();
-        return taken;
+        try
+        {
+            var result = (await World.CutRope(span)).Result;
+            if (result.Outcome == WorkshopCommandOutcome.Applied) { _queuedCuts.Add((epoch, span)); return true; }
+            if (!_workshopUiRemoved && World.WorkshopRead.Epoch == epoch) TellRefusal(result);
+        }
+        catch (Exception error) { var failure = WorkshopUiFailure.Report(error, Diagnostics); if (!_workshopUiRemoved) _status.Text = failure; }
+        return false;
     }
     private async Task<bool> ReconnectAsync(WorkshopConnection link, bool add)
     {
@@ -101,12 +117,12 @@ public partial class Workshop
             var next = previous with { Connections = add ? previous.Connections.With(link) : previous.Connections.Without(link) };
             next.Validate(_core.Supply, _bundle);
             if (!await SubmitUndoableConstruction(previous, next)) return false;
-            RefreshConnectionChoices(); RefreshConnectionArtwork(World.WorkshopRead.Presentation.Ropes);
+            RefreshConnectionChoices(); RefreshConnectionArtwork(World.ShownRopes);
             _status.Text = add ? $"Connected: {TitleOf(link.Source)} to {TitleOf(link.Target)}."
                 : $"Disconnected: {TitleOf(link.Source)} from {TitleOf(link.Target)}.";
             return true;
         }
-        catch (Exception error) { var failure = WorkshopUiFailure.Report(error, Diagnostics); if (!_workshopUiRemoved) _status.Text = failure; return false; }
+        catch (Exception error) { var failure = WorkshopUiFailure.Report(error, Diagnostics); if (!_workshopUiRemoved) Refuse(failure); return false; }
     }
     private Vector3 SocketWorld(MachinePart part, PortId socket)
     {
@@ -115,9 +131,17 @@ public partial class Workshop
         return part.ToGlobal(new(position.X, position.Y, position.Z));
     }
 
+    private static RopeSpanRead? Observed(RopeSpanId span, ReadOnlySpan<RopeSpanRead> ropes)
+    {
+        foreach (var rope in ropes)
+            if (rope.Id == span) return rope;
+        return null;
+    }
+
     internal void RefreshConnectionArtwork(ReadOnlySpan<RopeSpanRead> ropes)
     {
         ReconcileQueuedCuts();
+        RefreshCuts();
         if (_connectionArtwork is null)
         {
             _connectionArtwork = new Node3D { Name = "WorkshopConnections" };
@@ -130,7 +154,7 @@ public partial class Workshop
         {
             if (link.Domain == WorkshopConnectionDomain.Mechanical) continue; // Drawn below from its wheels.
             var kind = ConnectionKinds.Of(link.Domain);
-            _strandVeil = Veil.Over(FadesStrand(link.Domain));
+            _strandOpacity = StrandOpacity(link.Domain);
             if (link.Domain != WorkshopConnectionDomain.Rope)
             {
                 var source = World.Parts.Single(part => part.AuthoredId == link.Source);
@@ -143,11 +167,8 @@ public partial class Workshop
             var targetPart = World.Parts.Single(part => part.AuthoredId == link.Target);
             var isSourceGuide = IsGuide(sourcePart.Definition.PartId, link.Output);
             var isTargetGuide = IsGuide(targetPart.Definition.PartId, link.Input);
-            RopeSpanRead? observed = null;
-            foreach (var rope in ropes)
-                if ((rope.BodyA == link.Source && rope.BodyB == link.Target) ||
-                    (rope.BodyA == link.Target && rope.BodyB == link.Source)) { observed = rope; break; }
-            if (observed is not { } committed)
+            var (span, fromSource) = World.RopeOf(link);
+            if (Observed(span, ropes) is not { } committed)
             {
                 _status.Text = WorkshopUiFailure.Report(new WireFaultException(WireFaultReason.MissingField,
                     "Missing committed rope observation; rope artwork cannot be displayed."), Diagnostics);
@@ -161,8 +182,7 @@ public partial class Workshop
             for (var i = 1; i < points.Length; i++)
                 DrawConnectionSegment(_connectionArtwork, ref segmentCount, new(points[i - 1].X, points[i - 1].Y, points[i - 1].Z),
                     new(points[i].X, points[i].Y, points[i].Z), kind, state != RopeState.Open || i % 2 == 1);
-            var startIsGuide = committed.BodyA == link.Source ? isSourceGuide : isTargetGuide;
-            var endIsGuide = committed.BodyB == link.Target ? isTargetGuide : isSourceGuide;
+            var (startIsGuide, endIsGuide) = fromSource ? (isSourceGuide, isTargetGuide) : (isTargetGuide, isSourceGuide);
             if (!startIsGuide) DrawConnectionKnot(_connectionArtwork, ref knotCount, start);
             if (!endIsGuide) DrawConnectionKnot(_connectionArtwork, ref knotCount, end);
         }
@@ -174,7 +194,7 @@ public partial class Workshop
     private void DrawMechanicalLinks(ref int segmentCount, ref int knotCount)
     {
         var artwork = _connectionArtwork ?? throw new InvalidOperationException("Connection artwork is absent.");
-        _strandVeil = Veil.Over(FadesStrand(WorkshopConnectionDomain.Mechanical));
+        _strandOpacity = StrandOpacity(WorkshopConnectionDomain.Mechanical);
         foreach (var geometry in World.MechanicalFrames)
         {
             for (var index = 1; index < geometry.Points.Length; index++)
@@ -192,8 +212,9 @@ public partial class Workshop
             var committed = World.WorkshopRead;
             var cutSpans = committed.Presentation.Ropes.ToArray().Where(row => row.Integrity == RopeIntegrity.Cut)
                 .Select(row => row.Id).ToHashSet();
-            if (_queuedCuts.RemoveWhere(pending => pending.Epoch != committed.Epoch || cutSpans.Contains(pending.Span)) != 0)
-                RefreshConnectionChoices();
+            if (_queuedCuts.RemoveWhere(pending => pending.Epoch == committed.Epoch && cutSpans.Contains(pending.Span)) != 0)
+                _status.Text = "Rope cut.";
+            _queuedCuts.RemoveWhere(pending => pending.Epoch != committed.Epoch);
         }
     }
 
@@ -210,12 +231,19 @@ public partial class Workshop
         var node = _connectionSegments[segmentCount++];
         var offset = end - start; var length = offset.Length();
         node.Visible = visible && length > 0f;
-        node.MaterialOverlay = _strandVeil;
         node.Position = (start + end) * .5f;
         node.Quaternion = length > 0f ? new Quaternion(Vector3.Up, offset / length) : Quaternion.Identity;
         var mesh = (CylinderMesh)node.Mesh;
         mesh.TopRadius = kind.StrandRadius; mesh.BottomRadius = kind.StrandRadius; mesh.Height = Mathf.Max(length, .001f);
-        ((StandardMaterial3D)node.MaterialOverride).AlbedoColor = kind.Colour;
+        Tint(node, kind.Colour);
+    }
+
+    /// <summary>Gives a piece of the strand its colour, seen through while the strand is pale.</summary>
+    private void Tint(MeshInstance3D node, Color colour)
+    {
+        var material = (StandardMaterial3D)node.MaterialOverride;
+        material.AlbedoColor = colour with { A = _strandOpacity };
+        material.Transparency = _strandOpacity < 1f ? BaseMaterial3D.TransparencyEnum.AlphaDepthPrePass : BaseMaterial3D.TransparencyEnum.Disabled;
     }
 
     /// <summary>Without light and shadow a strand has the colour of its kind, as it had it in hand.</summary>
@@ -227,11 +255,12 @@ public partial class Workshop
         return node;
     }
 
+    private static readonly Color KnotColour = new("#f7cb52");
+
     private void DrawConnectionKnot(Node3D parent, ref int knotCount, Vector3 position)
     {
-        while (_connectionKnots.Count <= knotCount)
-            _connectionKnots.Add(WorkshopArtwork.Sphere(parent, .08f, new("#f7cb52")));
+        while (_connectionKnots.Count <= knotCount) _connectionKnots.Add(WorkshopArtwork.Sphere(parent, .08f, KnotColour));
         var node = _connectionKnots[knotCount++]; node.Position = position; node.Visible = true;
-        node.MaterialOverlay = _strandVeil;
+        Tint(node, KnotColour);
     }
 }

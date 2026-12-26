@@ -122,9 +122,8 @@ public sealed partial class ReverseTransmissionTests
             Assert.True(MathF.Abs(a.Speed) > .1f, "The reversed relation must actually be moving.");
             Assert.InRange(a.Speed + b.Speed, -CoupledSpeedAllowance, CoupledSpeedAllowance);
         }
-        harness.Presentation!.Advance(new PhysicalTime(480));
-        Assert.NotEmpty(harness.Presentation.MechanicalGeometry);
-        Assert.All(harness.Presentation.MechanicalGeometry, geometry => geometry.Validate());
+        Assert.NotEmpty(harness.CommittedLinks());
+        Assert.All(harness.CommittedLinks(), geometry => geometry.Validate());
         return Position(harness.Committed, new(7)).X - initial.X;
     }
 

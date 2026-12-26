@@ -11,6 +11,15 @@
         <!-- Keep host namespaces uniform with the desktop host (whose
              '.2dog' assembly name is not a valid namespace). -->
         <RootNamespace>CuriousContraptions.Web</RootNamespace>
+        <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    </PropertyGroup>
+    <!-- The page's C# is compiled ahead of time to wasm-simd128 code (LLVM, -O2), like both workers. WorkerAot.targets says why
+         the interpreter stays linked (LLVMOnlyInterp) and fails a publish whose page is not compiled. -->
+    <PropertyGroup>
+        <RunAOTCompilation>true</RunAOTCompilation>
+        <AOTMode>LLVMOnlyInterp</AOTMode>
+        <WasmEnableSIMD>true</WasmEnableSIMD>
+        <WasmStripILAfterAOT>true</WasmStripILAfterAOT>
     </PropertyGroup>
     <!-- Godot project location: the parent directory (hosts are nested inside
          the Godot project, hidden from the Godot editor by their .gdignore) -->

@@ -83,10 +83,23 @@ public partial class Workshop
         return ground;
     }
 
+    /// <summary>The line stands centred above Run, no wider than the bench. Where that is too narrow for one line it breaks into more and
+    /// grows upwards.</summary>
+    private void PlaceSlowRun()
+    {
+        if (!_slowRun.Visible) return;
+        var layout = Layout;
+        _slowRun.Size = new(Mathf.Min(OneLine(_slowRun) + 2 * StatusSides, layout.Bench.Size.X), 0);
+        _slowRun.Position = new(layout.Bench.GetCenter().X - _slowRun.Size.X / 2, layout.RunTop - 8 - _slowRun.Size.Y);
+    }
+
+    /// <summary>The width of the label's words in one line.</summary>
+    private static float OneLine(Label label) =>
+        Mathf.Ceil(label.GetThemeFont("font").GetStringSize(label.Text, fontSize: label.GetThemeFontSize("font_size")).X) + 1;
+
     private void FitStatus(PageLayout layout)
     {
-        var line = _status.GetThemeFont("font").GetStringSize(_status.Text, fontSize: _status.GetThemeFontSize("font_size")).X;
-        _status.CustomMinimumSize = new(Mathf.Min(Mathf.Ceil(line) + 1, layout.Bench.Size.X - 2 * StatusSides), 0);
+        _status.CustomMinimumSize = new(Mathf.Min(OneLine(_status), layout.Bench.Size.X - 2 * StatusSides), 0);
         _statusBox.ResetSize();
         _statusBox.Position = new(layout.Bench.GetCenter().X - _statusBox.Size.X / 2, layout.StatusTop);
     }

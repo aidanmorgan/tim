@@ -1,5 +1,5 @@
 using System;
-using ClosedSet = CuriousContraptions.Gpu.ClosedSet;
+using CuriousContraptions.Gpu;
 
 namespace CuriousContraptions.Abstractions;
 
@@ -214,6 +214,10 @@ public enum AdmissionRefusal : byte
 
     /// <summary>A threshold hold that is unreadable, negative or longer than the longest admitted Run: no Run could ever complete it.</summary>
     ThresholdHoldOutsideRange = 76,
+
+    /// <summary>A shape-overlap residence sensor and a body it can count whose surfaces are both too large for one region question
+    /// (Physics Core §3.3): the sensor could miss a real overlap, and no one would see why.</summary>
+    ResidenceRegionTooLarge = 77,
 }
 
 /// <summary>Admission's typed refusal: the declaration is refused before any state changes, with its <see cref="AdmissionRefusal"/>.
@@ -225,5 +229,14 @@ public sealed class AdmissionRefusedException : ArgumentException
         : base($"Admission refused: {(ClosedSet.IsDefined(reason) ? reason : throw new ArgumentOutOfRangeException(nameof(reason)))}.") =>
         Reason = reason;
 
+    /// <summary>The initial overlap rule's refusal (<see cref="AdmissionRefusal.InitialInterpenetration"/>), with the pair it found.</summary>
+    public AdmissionRefusedException(OverlappingBodies overlap) : this(AdmissionRefusal.InitialInterpenetration) => Overlap = overlap;
+
     public AdmissionRefusal Reason { get; }
+
+    /// <summary>The two bodies that start inside each other; null for every other refusal.</summary>
+    public OverlappingBodies? Overlap { get; }
 }
+
+/// <summary>Two bodies that start inside each other, each named by its <c>Owner</c> root (the authored instance it belongs to).</summary>
+public readonly record struct OverlappingBodies(GpuBodyId First, GpuBodyId Second);

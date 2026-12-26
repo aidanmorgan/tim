@@ -13,11 +13,11 @@ public partial class Workshop
 {
     /// <summary>The open settings of a part, or its controls during one run. Its rows stay while the machine answers a change, so a second
     /// tap meets the same button.</summary>
-    private sealed class SettingsPanel(WorkshopGenericInstance part, ulong? run)
+    private sealed class SettingsPanel(WorkshopGenericInstance part, bool ofRun)
     {
         public WorkshopGenericInstance Part { get; } = part;
-        /// <summary>The epoch of the run, or null for the settings.</summary>
-        public ulong? Run { get; } = run;
+        /// <summary>Whether these are the controls of a run, not the settings.</summary>
+        public bool OfRun { get; } = ofRun;
         public VBoxContainer Box { get; } = new();
         public List<NumberRow> Numbers { get; } = new(4);
         /// <summary>Each shows again what the machine has now.</summary>
@@ -55,9 +55,9 @@ public partial class Workshop
         }
     }
 
-    private SettingsPanel OpenPanel(WorkshopGenericInstance part, ulong? run)
+    private SettingsPanel OpenPanel(WorkshopGenericInstance part, bool ofRun)
     {
-        _settings = new(part, run);
+        _settings = new(part, ofRun);
         _connectionChoices.AddChild(_settings.Box);
         return _settings;
     }
@@ -65,9 +65,7 @@ public partial class Workshop
     private bool SettingsStay() => _settings is { } open && _selected?.AuthoredId == open.Part.Id && StillOf(open);
 
     /// <summary>Whether the machine still has the part, or the run, that the panel was opened for.</summary>
-    private bool StillOf(SettingsPanel open) => open.Run is { } run
-        ? World.WorkshopPhase is WorkshopSimulationPhase.Running or WorkshopSimulationPhase.Paused && World.WorkshopRead.Epoch.Value == run
-        : World.WorkshopPhase is WorkshopSimulationPhase.Building or WorkshopSimulationPhase.Admitting && PartOf(open) is not null;
+    private bool StillOf(SettingsPanel open) => open.OfRun ? MachineTakesCommands : Builds && PartOf(open) is not null;
 
     private WorkshopGenericInstance? PartOf(SettingsPanel open) =>
         World.Construction.Instances.FirstOrDefault(instance => instance.Id == open.Part.Id) is WorkshopGenericInstance now &&
@@ -94,18 +92,17 @@ public partial class Workshop
         if (World.Construction.Instances.FirstOrDefault(instance => instance.Id == part.AuthoredId) is not WorkshopGenericInstance instance ||
             part.Definition.Parameters.Count == 0) return;
         // While the machine runs, a part offers only what its package declares run-editable.
-        if (World.WorkshopPhase is WorkshopSimulationPhase.Running or WorkshopSimulationPhase.Paused &&
-            DeclaredPhysics.RunControls(_bundle, instance.PartId) is { Count: > 0 } runControls)
+        if (PanelForm == PartPanelForm.Machine && DeclaredPhysics.RunControls(_bundle, instance.PartId) is { Count: > 0 } runControls)
         { AddRunControls(part, instance, runControls); return; }
         ShowPartButton(new(instance.PartId, instance.Id, null),
-            () => SignalButton("Settings", () => AskToBuild(() => OpenSettings(instance.Id), ofThisMachine: true))).Disabled = !InBuild;
+            () => SignalButton("Settings", () => AskToBuild(() => OpenSettings(instance.Id), ofThisMachine: true))).Disabled = !Builds;
     }
 
     private void OpenSettings(GpuBodyId id)
     {
         if (_selected is not { } part || part.AuthoredId != id) { _status.Text = WorkshopRejectionWords.ChangedMeanwhile; return; }
         if (World.Construction.Instances.Single(instance => instance.Id == part.AuthoredId) is not WorkshopGenericInstance instance) return;
-        var open = OpenPanel(instance, null);
+        var open = OpenPanel(instance, false);
         foreach (var descriptor in part.Definition.Parameters)
         {
             var key = new ParameterId(descriptor.Key);
@@ -122,10 +119,10 @@ public partial class Workshop
     /// <summary>A Choice is picked from its declared options, by index, and counts when it is picked.</summary>
     private void AddChoice(VBoxContainer setting, SettingsPanel open, ParameterDescriptor descriptor, ParameterId key, Action<float> set)
     {
-        var options = ListLook.Dress(new OptionButton { Name = descriptor.Key, CustomMinimumSize = new(140, 44), Disabled = open.Part.Locked });
+        var options = ListLook.Dress(new OptionButton { Name = descriptor.Key, CustomMinimumSize = new(140, 44), FitToLongestItem = false, ClipText = true, Disabled = open.Part.Locked });
         for (var i = 0; i < descriptor.Options.Count; i++) options.AddItem(descriptor.Options[i], i);
         options.Select((int)open.Part.Parameters[key]);
-        setting.AddChild(Text(descriptor.Label, 14));
+        setting.AddChild(Caption(descriptor.Label));
         setting.AddChild(options);
         options.ItemSelected += index => set(index);
         open.Answers[key] = (_, now) => { if (GodotObject.IsInstanceValid(options)) options.Select((int)now); };
@@ -134,7 +131,7 @@ public partial class Workshop
 
     private void AddNumberSetting(VBoxContainer setting, SettingsPanel open, ParameterDescriptor descriptor, ParameterId key, Action<float> set)
     {
-        var label = Text($"{descriptor.Label} ({Limit(descriptor.Minimum)} to {Limit(descriptor.Maximum)}{ParameterUnitLabels.After(descriptor.Unit)})", 14);
+        var label = Caption($"{descriptor.Label} ({Limit(descriptor.Minimum)} to {Limit(descriptor.Maximum)}{ParameterUnitLabels.After(descriptor.Unit)})");
         var number = AddNumber(descriptor.Key, open.Part.Parameters[key], RangeOf(descriptor, descriptor.Minimum, descriptor.Maximum), label, NameOf(descriptor));
         number.Editable = !open.Part.Locked;
         setting.AddChild(label);
@@ -144,6 +141,9 @@ public partial class Workshop
         open.Answers[key] = number.Answer;
         open.Refreshes.Add(() => { if (PartOf(open) is { } now) number.Refresh(now.Parameters[key]); });
     }
+
+    /// <summary>The words over a value. Long ones take a second line and never widen the panel.</summary>
+    private static Label Caption(string words) => Paragraph(words, 14, Cream, Vector2.Zero);
 
     private static NumberRange RangeOf(ParameterDescriptor descriptor, float minimum, float maximum) =>
         descriptor.Kind == Abstractions.ParameterKind.WholeNumber ? new(minimum, maximum, 1, true) : new(minimum, maximum, 0);

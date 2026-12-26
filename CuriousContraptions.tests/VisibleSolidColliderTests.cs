@@ -142,6 +142,10 @@ public sealed class VisibleSolidColliderTests
         [new PartId("bowling")] = new(["Visual/Visual_Sphere"], null, [], [], []),
         // The seam is printed flush with no collider (owner decision 24i), as owner decision 11 rules for the planned Pool ball's stripe.
         [new PartId("tennis")] = new(["Visual/Felt"], null, [], ["Visual/Seam"], []),
+        // Every layer is solid. The kick ring and the cap keep their colliders' size at rest; the impact cue scales their art for a moment.
+        [new PartId("bumper")] = new(["Visual/Foot", "Visual/SkirtRim", "Visual/BumperHead/Post", "Visual/BumperHead/CapRim",
+            "Visual/BumperHead/CapCore", "Visual/BumperHead/Button"], ["Visual/SkirtSlope", "Visual/ImpactRing", "Visual/BumperHead/CapLow",
+            "Visual/BumperHead/CapHigh"], [], [], []),
         // The pentagons are printed flush with no collider (SoccerBallTests holds the print to 0.5 mm).
         [new PartId("soccer")] = new(["Visual/Visual_Sphere"], null, [], ["Visual/Patch_*"], []),
         // The two number discs are printed flush over the one whole sphere (PoolBallTests).
@@ -162,9 +166,6 @@ public sealed class VisibleSolidColliderTests
         [new PartId("tipsy_platform")] = new(["Visual/Ridge", "Visual/Cap", "Visual/Deck/Plank"], null, [], ["Visual/Deck/CentreMark"], ["Visual/Deck"]),
         // The casting seam is printed flush (CannonballTests).
         [new PartId("cannonball")] = new(["Visual/Visual_Sphere"], null, [], ["Visual/Visual_Band"], []),
-        // The base lies inside the head; the impact ring is scaled by the impact cue. The upper ring is the
-        // drawn full torus (engine-hollow-shapes).
-        [new PartId("bumper")] = new(["Visual/BumperHead", "Visual/Visual_Cap"], ["Visual/Visual_Ring2"], [], ["Visual/Visual_Base", "Visual/ImpactRing"], []),
         // The pips are solid, each its own sphere collider on the domino's dynamic body.
         [new PartId("domino")] = new(["Visual/Visual_Body", "Visual/Visual_Pip1", "Visual/Visual_Pip2"], null, [], [], []),
         // The stripes are flush with the faces. The body is drawn at 0.998 of the thickness so the stripes do not z-fight with it; the
@@ -627,7 +628,8 @@ public sealed class VisibleSolidColliderTests
     /// <summary>A drawn hollow part's true collider (engine-hollow-shapes): the same kind, centre and axis; for an open cylinder its
     /// drawn outer radii and half-length (a frustum turned the drawn way: its −Y end the drawn bottom) with inner radii that are the
     /// element's mouth bores, and a tube's inner radius also the bore its art node declares when that node states its wall (a tube with
-    /// neither has no bore to match); for a torus mesh its drawn centreline and tube, solid, over the full turn.</summary>
+    /// neither has no bore to match; a frustum of a part without mouths is a slope on its other solids, whose inside nothing can reach);
+    /// for a torus mesh its drawn centreline and tube, solid, over the full turn.</summary>
     private static bool MatchesHollow(Solid art, ColliderDescriptor collider, float[] bores, float tolerance)
     {
         if (collider.ShapeKind != art.Kind || !Near(collider.Offset, art.Centre, tolerance)) return false;
@@ -642,7 +644,7 @@ public sealed class VisibleSolidColliderTests
             ColliderShapeKind.Tube => Same(collider.Radius, art.Extents.X) && Same(h.Y, art.Extents.Y) && h.Z == 0f &&
                 (art.Inner is { } inner ? Same(h.X, inner) : bores.Length != 0) && (bores.Length == 0 || Bore(h.X)),
             ColliderShapeKind.Frustum => NumVector3.Dot(axis, drawn) > 0f && Same(collider.Radius, art.Extents.Z) && Same(h.Z, art.Extents.X) &&
-                Same(h.Y, art.Extents.Y) && Bore(collider.Radius - h.X) && Bore(h.Z - h.X),
+                Same(h.Y, art.Extents.Y) && (bores.Length == 0 || (Bore(collider.Radius - h.X) && Bore(h.Z - h.X))),
             ColliderShapeKind.Torus => Same(collider.Radius, art.Extents.X) && Same(h.Y, art.Extents.Y) && h.X == 0f &&
                 h.Z == ColliderDeclaration.FullSweep,
             _ => false
@@ -1108,29 +1110,24 @@ public sealed class VisibleSolidColliderTests
     /// lost more than half its arrival speed.</summary>
     private static bool Landed(double vIn, double height, double vy) => vIn > 1 && height < .05 && vy > -.5 * vIn;
 
-    // At the rim the cap is 5 cm proud of the sphere; at x=.3 the rim's first contact
-    // is .65+sqrt(.34²-.05²). A 5 mm visual clearance allowance is one tenth of that
-    // exposed feature, so deleting the cap cannot satisfy this test. The 25-degree
-    // rotation puts the cap's upper corner above the sphere and upper ring.
-    [Theory]
-    [InlineData(.2f, 0f)]
-    [InlineData(.3f, 0f)]
-    [InlineData(.25f, 25f)]
-    public async Task TheExposedCapFaceAndRimStopAndRedirectTheBall(float x, float degrees)
+    /// <summary>The Bumper's domed cap (CAT-015): its outer slope is drawn from radius 0.65 at y 0.33 up to radius 0.42 at y 0.40. A
+    /// Basketball dropped onto it at x 0.62 touches it 0.1 m nearer the middle and stops 0.34 m off the slope, along the slope's normal.
+    /// Failure excluded: the cap left without a solid, so the ball sinks to the post's top 0.05 m lower, or an invisible shape above it.
+    /// The rebound is the Bumper's kick, so only the stop and the pulse are asserted.</summary>
+    [Fact]
+    public async Task ABallDroppedOntoTheBumpersCapStopsAtItsDrawnSlope()
     {
-        var turn = NumQuaternion.CreateFromAxisAngle(NumVector3.UnitZ, degrees * MathF.PI / 180);
-        var corner = NumVector3.Transform(new(x, .65f, 0), turn);
-        var surface = degrees == 0 ? .65 + Math.Sqrt(BallRadius * BallRadius - Math.Pow(Math.Max(0, x - .25), 2))
-            : corner.Y + BallRadius;
+        const double x = .62, slope = (.40 - .33) / (.65 - .42);
+        var rest = Y + .33 + (.65 - x) * slope + BallRadius * Math.Sqrt(1 + slope * slope);
         await using var ring = await WorkshopIntegrationHarness.Running(Bench([
-            Place(new PartId("bumper"), Element, new(0, (float)Y, 0), turn),
-            BallAt(new(corner.X, (float)(Y + surface + .2), 0))]));
+            Place(new PartId("bumper"), Element, new(0, (float)Y, 0), NumQuaternion.Identity), BallAt(new((float)x, (float)(rest + .2), 0))]));
         await ring.Advance(60);
         var firstRise = ring.Reads.FindIndex(read => Velocity(read).Y > 1);
-        Assert.True(firstRise > 0, "the cap redirects the falling ball upwards");
-        var beforeRise = ring.Reads.Take(firstRise + 1).ToArray();
-        Assert.True(beforeRise.Min(read => Position(read).Y) >= Y + surface - .005,
-            "the ball must rebound at the exposed cap, not sink through to the head");
+        Assert.True(firstRise > 0, "the cap sends the falling ball up again");
+        var lowest = ring.Reads.Take(firstRise + 1).Min(read => Position(read).Y);
+        var fastest = ring.Reads.Take(firstRise + 1).Max(read => -Velocity(read).Y);
+        Assert.True(lowest >= rest - Penetration && lowest <= rest + fastest * T,
+            $"the ball first stopped at {lowest:F4} m, not on the cap's drawn slope at {rest:F4} m");
         Assert.Contains(ring.Records, record => record.Kind == SimulationEventKind.Impact &&
             record.Source.Value == Element.Value && record.Magnitude > 0);
     }
@@ -1138,7 +1135,7 @@ public sealed class VisibleSolidColliderTests
     [Fact]
     public async Task ABallOutsideTheBumperSolidsFallsPastWithoutWorkOrPulse()
     {
-        // Head .65 + the Basketball's .34 m sphere = .99 m: 6 cm clear of all solids.
+        // The cap's edge .65 + the Basketball's .34 m sphere = .99 m: 6 cm clear of all solids.
         await using var ring = await WorkshopIntegrationHarness.Running(Bench([
             Place(new PartId("bumper"), Element, new(0, (float)Y, 0), NumQuaternion.Identity),
             BallAt(new(1.05f, (float)Y + 1.2f, 0))]));
@@ -1146,34 +1143,6 @@ public sealed class VisibleSolidColliderTests
         Assert.True(Position(ring.Reads[^1]).Y < Y, "the ball passes the bumper");
         Assert.All(ring.Reads, read => Assert.Equal(64f, read.EnergyStores[0].Energy.Value)); // the untouched 64 J preload, CAT-015 §8
         Assert.DoesNotContain(ring.Records, record => record.Kind == SimulationEventKind.Impact && record.Source.Value == Element.Value);
-    }
-
-    /// <summary>The Bumper's upper ring (engine-hollow-shapes): the drawn TorusMesh (inner 0.472, outer 0.508) at y 0.43 is a solid
-    /// tube of radius 0.018 about a 0.49 m centreline, whose outer surface stands √(0.49² + 0.43²) + 0.018 = 0.670 m from the head's
-    /// centre, 2 cm proud of the 0.65 m head. With the bumper turned atan2(0.49, 0.43) about Z so that the ring's highest point is over
-    /// its centre, the Basketball dropped 0.25 m onto it first stops on the ring: its lowest committed centre lies within one tick's
-    /// travel (v_in·T) above the ring contact, 0.670 + 0.34 above the head's centre, and no deeper than the envelope's temporary
-    /// penetration; on the head alone it would stop 0.0199 m lower, below that penetration. The rebound is the bumper's kick (its
-    /// contact work), not a restitution, so only the stop is asserted.</summary>
-    [Fact]
-    public async Task ABallDroppedOntoTheBumpersUpperRingStopsAtItsDrawnTube()
-    {
-        var turn = NumQuaternion.CreateFromAxisAngle(NumVector3.UnitZ, MathF.Atan2(.49f, .43f));
-        var ringTop = MathF.Sqrt(.49f * .49f + .43f * .43f) + .018;
-        var rest = Y + ringTop + BallRadius;
-        await using var ring = await WorkshopIntegrationHarness.Running(Bench([Place(new PartId("bumper"), Element, new(0, (float)Y, 0), turn),
-            BallAt(new(0, (float)(rest + .25), 0))]));
-        await ring.Advance(60);
-        double lowest = double.PositiveInfinity, fastest = 0;
-        foreach (var read in ring.Reads)
-        {
-            var (y, vy) = (Position(read).Y, Velocity(read).Y);
-            lowest = Math.Min(lowest, y);
-            if (fastest > 1 && vy > 0) break; // the first rebound: the impact is over
-            fastest = Math.Max(fastest, -vy);
-        }
-        Assert.True(lowest >= rest - Penetration && lowest <= rest + fastest * T,
-            $"the ball first stopped at {lowest:F4} m, not on the ring's drawn tube at {rest:F4} m");
     }
 
     /// <summary>The plate's socket returns e = 0.55 · 0.1 = 0.055; the rebound bound's slack is g·T·(1 + e)/v_in, so from 3 m

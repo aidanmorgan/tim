@@ -1,117 +1,14 @@
-using System.Buffers.Binary;
 using System.Text.RegularExpressions;
 using CuriousContraptions.Gpu;
 
 namespace CuriousContraptions.Tests;
 
-/// <summary>Story 9A.3: transport controls are typed commands and queries. The Simulation worker matches read receipts in its own
-/// accounting (<see cref="WorkshopReliableReadLedger"/>; since ENGINE-ONE-WAY-INSTALL D3 a withheld receipt never stops the run,
-/// covered by <c>WorkshopTickLoopTests.WithheldReadReceiptsLeaveTheRunAdvancing</c>), memory observation is the typed
+/// <summary>Story 9A.3: transport controls are typed commands and queries. Memory observation is the typed
 /// <see cref="WorkshopCommandKind.ObserveMemory"/> query answered by an acknowledgement on the command transport, and an unknown
-/// command or worker envelope is refused with a typed reason. The raw stall flag and the raw memory channel are deleted.</summary>
+/// command or worker envelope is refused with a typed reason.</summary>
 public sealed class TypedTransportCommandTests
 {
     private static readonly RuntimeSessionId Session = WireFaultTests.Session;
-
-    private static byte[] Receipt(ulong publication, RuntimeSessionId? session = null)
-    {
-        var bytes = new byte[WorkshopClockWire.ReceiptBytes];
-        (session ?? Session).WriteTo(bytes.AsSpan(0, RuntimeSessionId.ByteLength));
-        BinaryPrimitives.WriteUInt64LittleEndian(bytes.AsSpan(RuntimeSessionId.ByteLength), publication);
-        return bytes;
-    }
-
-    private static WorkshopReliableReadLedger Published(params ulong[] publications)
-    {
-        var ledger = new WorkshopReliableReadLedger(Session);
-        foreach (var publication in publications) ledger.Publish(new(publication));
-        return ledger;
-    }
-
-    private static ReadReceiptRejection Rejection(WorkshopReliableReadLedger ledger, byte[] receipt) =>
-        Assert.Throws<ReadReceiptRejectedException>(() => ledger.Receipt(receipt)).Reason;
-
-    // ---- AC1: the worker matches every receipt in its own reliable-read accounting ----
-
-    [Fact]
-    public void AReceiptRetiresItsRead()
-    {
-        var ledger = Published(1);
-        Assert.False(ledger.Idle);
-        Assert.Equal(new PublicationSequence(1), ledger.Receipt(Receipt(1)));
-        Assert.True(ledger.Idle);
-    }
-
-    [Fact]
-    public void AReceiptRetiresEveryCoalescedEarlierPublication()
-    {
-        // The worker overwrites an unposted ordinary read with a newer one, so P1 and P2 are never posted or receipted.
-        var ledger = Published(1, 2, 3);
-        ledger.Receipt(Receipt(3));
-        Assert.True(ledger.Idle);
-    }
-
-    [Fact]
-    public void AReceiptInsideThePublishedRangeRetiresUpToIt()
-    {
-        // D3: two counters (retired < p <= published); the worker already byte-matches a receipt against its posted flight.
-        var ledger = Published(1, 3);
-        Assert.Equal(new PublicationSequence(2), ledger.Receipt(Receipt(2)));
-        Assert.False(ledger.Idle);
-        Assert.Equal(ReadReceiptRejection.Retired, Rejection(ledger, Receipt(2)));
-        ledger.Receipt(Receipt(3));
-        Assert.True(ledger.Idle);
-    }
-
-    [Fact]
-    public void AReceiptForAReadPublishedBeforeLaterOnesStillRetires()
-    {
-        // Reset never clears the ledger: a receipt in flight across a Reset retires its read, then the newer ones retire in turn.
-        var ledger = Published(1, 2, 3);
-        ledger.Receipt(Receipt(1));
-        ledger.Publish(new(4));
-        ledger.Receipt(Receipt(2));
-        Assert.False(ledger.Idle);
-        ledger.Receipt(Receipt(4));
-        Assert.True(ledger.Idle);
-    }
-
-    [Fact]
-    public void AMismatchedReceiptIsATypedRejectionThatRetiresNothing()
-    {
-        var ledger = Published(1, 2);
-        ledger.Receipt(Receipt(1));
-        Assert.Equal(ReadReceiptRejection.Malformed, Rejection(ledger, new byte[WorkshopClockWire.ReceiptBytes - 1]));
-        Assert.Equal(ReadReceiptRejection.Malformed, Rejection(ledger, new byte[WorkshopClockWire.ReceiptBytes + 1]));
-        Assert.Equal(ReadReceiptRejection.WrongSession, Rejection(ledger, Receipt(2, new RuntimeSessionId(9, 9))));
-        var zeroSession = Receipt(2); zeroSession.AsSpan(0, RuntimeSessionId.ByteLength).Clear();
-        Assert.Equal(ReadReceiptRejection.WrongSession, Rejection(ledger, zeroSession));
-        Assert.Equal(ReadReceiptRejection.Unpublished, Rejection(ledger, Receipt(3)));
-        Assert.Equal(ReadReceiptRejection.Retired, Rejection(ledger, Receipt(1)));
-        Assert.Equal(ReadReceiptRejection.Retired, Rejection(ledger, Receipt(0)));
-        Assert.False(ledger.Idle, "a refused receipt leaves its read unreceipted");
-        ledger.Receipt(Receipt(2));
-        Assert.True(ledger.Idle);
-    }
-
-    [Fact]
-    public void PublicationsAreStrictlyIncreasing()
-    {
-        var ledger = Published(5);
-        Assert.Throws<ArgumentException>(() => ledger.Publish(new(5)));
-        Assert.Throws<ArgumentException>(() => ledger.Publish(new(4)));
-        Assert.Throws<ArgumentException>(() => new WorkshopReliableReadLedger(default));
-    }
-
-    [Fact]
-    public void TheLedgerHasNoFixedCapacity()
-    {
-        var ledger = new WorkshopReliableReadLedger(Session);
-        for (ulong publication = 1; publication <= 20_000; publication++) ledger.Publish(new(publication));
-        Assert.False(ledger.Idle);
-        ledger.Receipt(Receipt(20_000));
-        Assert.True(ledger.Idle);
-    }
 
     // ---- AC2: memory observation is a typed query with a receipt on the command/query transport ----
 
@@ -190,7 +87,7 @@ public sealed class TypedTransportCommandTests
     [InlineData(WorkshopSimulationPhase.Resetting)]
     public void AQueryOutsideAStoppedPhaseIsWrongPhase(WorkshopSimulationPhase phase) =>
         Assert.Equal(new WorkshopCommandResult(WorkshopCommandOutcome.Rejected, WorkshopRejection.WrongPhase),
-            WorkshopMemoryQuery.Admit(phase, gpuOperationPending: false, readsReceipted: true));
+            WorkshopMemoryQuery.Admit(phase, gpuOperationPending: false));
 
     [Theory]
     [InlineData(WorkshopSimulationPhase.Building)]
@@ -198,10 +95,9 @@ public sealed class TypedTransportCommandTests
     [InlineData(WorkshopSimulationPhase.Faulted)]
     public void AStoppedIdleWorldAdmitsTheQuery(WorkshopSimulationPhase phase)
     {
-        Assert.Equal(Applied, WorkshopMemoryQuery.Admit(phase, gpuOperationPending: false, readsReceipted: true));
-        var busy = new WorkshopCommandResult(WorkshopCommandOutcome.Rejected, WorkshopRejection.Busy);
-        Assert.Equal(busy, WorkshopMemoryQuery.Admit(phase, gpuOperationPending: true, readsReceipted: true));
-        Assert.Equal(busy, WorkshopMemoryQuery.Admit(phase, gpuOperationPending: false, readsReceipted: false));
+        Assert.Equal(Applied, WorkshopMemoryQuery.Admit(phase, gpuOperationPending: false));
+        Assert.Equal(new WorkshopCommandResult(WorkshopCommandOutcome.Rejected, WorkshopRejection.Busy),
+            WorkshopMemoryQuery.Admit(phase, gpuOperationPending: true));
     }
 
     [Fact]

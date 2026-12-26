@@ -47,7 +47,7 @@ internal sealed partial class WorkshopPhysicsEngine
         {
             if (!driven[layout.Prismatics + r]) continue;
             var target = inputs.DriveTarget[drive++];
-            (PhysicsGpuAbi.ReadRevoluteDrive(span, r)!.Value with { TargetSpeed = target }).Validate(PhysicsGpuAbi.ReadRevolute(span, r));
+            (PhysicsGpuAbi.ReadRevoluteDrive(span, layout, r)!.Value with { TargetSpeed = target }).Validate(PhysicsGpuAbi.ReadRevolute(span, layout, r));
             WriteF32(span, layout.RevoluteOffset(r) + PhysicsGpuAbi.RevoluteDriveTargetSpeedOffset, target);
         }
         PrepareEnergyCommit(span, layout);
@@ -273,7 +273,7 @@ internal sealed partial class WorkshopPhysicsEngine
                 throw new ArgumentException("Duplicate or undefined prismatic command.");
         for (var index = 0; index < layout.Prismatics; index++)
         {
-            var drive = PhysicsGpuAbi.ReadPrismaticDrive(world, index);
+            var drive = PhysicsGpuAbi.ReadPrismaticDrive(world, layout, index);
             if (drive is { Selection: PrismaticTargetSelection.Directional } directional && !supplied.Remove(directional.Joint))
                 throw new ArgumentException("Missing directional prismatic command.");
         }

@@ -97,10 +97,10 @@ public sealed partial class PalettePlacementTests
     }));
 
     private static readonly string[] PlaybackLabels = ["Pause", "Resume", "Step"];
-    /// <summary>The buttons of the playback that are on after the page's next tick.</summary>
+    /// <summary>The buttons of the playback that are on after the page's next frame.</summary>
     private static string[] PlaybackOn(Workshop scene)
     {
-        scene._PhysicsProcess(0);
+        scene._Process(0);
         var buttons = PlaybackLabels.Select(label => (Label: label, Button: ActionButton(scene, label))).ToArray();
         Assert.All(buttons, shown => Assert.True(shown.Button.IsVisibleInTree()));
         return [.. buttons.Where(shown => !shown.Button.Disabled).Select(shown => shown.Label)];

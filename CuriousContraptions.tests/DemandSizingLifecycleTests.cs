@@ -17,7 +17,7 @@ public sealed class DemandSizingLifecycleTests
     public async Task SmallerLargerSmallerWorldsRunAndResetWithoutRetiredBodyOrContactState()
     {
         await using var device = new WorkshopGpuDevice(new BrowserGpuTransport(new EventRingPublication()), new(101, 206));
-        await using var simulation = new WorkshopSimulation(device, new WorkshopPhysicsEngineTests.StepClock(), CompiledSceneFixture.Compile(new(new(1), Settings, WorkshopInstances.Empty)),
+        await using var simulation = new WorkshopSimulation(device, CompiledSceneFixture.Compile(new(new(1), Settings, WorkshopInstances.Empty)),
             new(1), new WorkshopPhysicsEngineTests.NoInstallation(), GpuDeviceOwnership.Borrowed);
         Assert.Equal(WorkshopCommandOutcome.Applied, (await simulation.Initialize()).Outcome);
         foreach (var count in new[] { 1, 40, 2, 0 })
@@ -149,15 +149,14 @@ public sealed class DemandSizingLifecycleTests
         Assert.Equal(Array.MaxLength, BrowserGpuTransport.WorldCapacity(Array.MaxLength, Array.MaxLength));
         Assert.Throws<WorkshopStorageException>(() => BrowserGpuTransport.WorldCapacity(common, int.MaxValue));
         Assert.Throws<WorkshopStorageException>(() => PhysicsMotionRead.ByteLength(int.MaxValue));
-        var impossible = new PhysicsWorldLayout(int.MaxValue, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
-        Assert.Throws<WorkshopStorageException>(() => impossible.ByteLength);
+        Assert.Throws<WorkshopStorageException>(() => new PhysicsWorldLayout(default(PhysicsWorldCounts) with { Bodies = int.MaxValue }));
         // Story 10.5: the compliant engagement table holds one row per (surface, dynamic body). 65536 surfaces × 65536 dynamic bodies
         // is 2³² rows of 32 bytes, beyond any array, so the layout is refused. Control: the same dynamic population under one surface is
         // addressable and adds exactly one surface row and one engagement row per dynamic body.
-        var engagements = new PhysicsWorldLayout(0, 0, 0, 0, 65536, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 65536, 0);
-        Assert.Throws<WorkshopStorageException>(() => engagements.ByteLength);
-        Assert.Equal((engagements with { CompliantSurfaces = 0 }).ByteLength + PhysicsGpuAbi.CompliantSurfaceBytes +
-            65536 * PhysicsGpuAbi.CompliantEngagementBytes, (engagements with { CompliantSurfaces = 1 }).ByteLength);
+        var engagements = default(PhysicsWorldCounts) with { Dynamic = 65536, CompliantSurfaces = 65536 };
+        Assert.Throws<WorkshopStorageException>(() => new PhysicsWorldLayout(engagements));
+        Assert.Equal(new PhysicsWorldLayout(engagements with { CompliantSurfaces = 0 }).ByteLength + PhysicsGpuAbi.CompliantSurfaceBytes +
+            65536 * PhysicsGpuAbi.CompliantEngagementBytes, new PhysicsWorldLayout(engagements with { CompliantSurfaces = 1 }).ByteLength);
     }
 
     [Fact]

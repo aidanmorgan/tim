@@ -19,13 +19,14 @@ public partial class Workshop
         _canvas.MoveChild(_drawing, 0); // Under every panel.
     }
 
-    /// <summary>Escape gives up what still waits for its turn and says so, or else goes one step back.</summary>
+    /// <summary>Escape gives up what still waits for its turn or looks for its place, and says so, or else goes one step back.</summary>
     private void HearEscape()
     {
         _optionsPanel.Visible = false;
-        var dropped = DropWaiting(_ => true);
+        var looked = _finishing is not null;
+        var dropped = GiveUpWaiting();
         EndNumbers();
-        if (!dropped)
+        if (!dropped && !looked)
         {
             if (!StepBack()) CancelTool();
             return;
@@ -77,7 +78,7 @@ public partial class Workshop
     /// <summary>Whether this key takes or leaves a tool.The numbers count by their place on the keyboard, as the camera's keys do.</summary>
     private bool TakesToolKey(InputEventKey key)
     {
-        if (key.CtrlPressed || key.MetaPressed || key.AltPressed || !InBuild || TypesInAField) return false;
+        if (key.CtrlPressed || key.MetaPressed || key.AltPressed || !Builds || TypesInAField) return false;
         for (var place = 0; place < ConnectionKinds.InToolOrder.Length; place++)
         {
             if (key.PhysicalKeycode != ConnectionToolBar.KeyOf(place)) continue;
@@ -95,5 +96,5 @@ public partial class Workshop
     private const string RunningWords = "Back to building restores the starting arrangement.";
 
     /// <summary>During Run nothing can be connected, and the tools are away.</summary>
-    private void RefreshToolBar() => _toolBar.Show(_inRun ? [] : _tools.Shown, _tools.Taken, InBuild, Layout.ShowsKeys);
+    private void RefreshToolBar() => _toolBar.Show(_inRun ? [] : _tools.Shown, _tools.Taken, Builds, Layout.ShowsKeys);
 }

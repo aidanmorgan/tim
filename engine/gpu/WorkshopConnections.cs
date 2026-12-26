@@ -42,18 +42,30 @@ public sealed class WorkshopConnections : IReadOnlyList<WorkshopConnection>, IEq
     /// fits.</summary>
     public static WorkshopConnection MeasureRope(WorkshopInstances instances, GpuBodyId source, GpuBodyId target, PortId output, PortId input)
     {
-        WorkshopGenericInstance Part(GpuBodyId id) => (WorkshopGenericInstance)instances.Single(part => part.Id == id);
-        return new(source, output, target, input, WorkshopConnectionDomain.Rope, Distance(Part(source), output, Part(target), input));
+        WorkshopGenericInstance Tied(GpuBodyId owner, PortId portId)
+        {
+            if (instances.SingleOrDefault(p => p.Id == owner) is not WorkshopGenericInstance instance)
+                throw new WorkshopEditRejectedException(WorkshopEditRejection.MalformedConnection, "Absent rope endpoint.");
+            if (!DeclaredPorts.Current.Has(instance.PartId, portId, WorkshopConnectionDomain.Rope, WorkshopPortDirection.Bidirectional))
+                throw new WorkshopEditRejectedException(WorkshopEditRejection.MalformedConnection, "Absent or incompatible rope socket.");
+            return instance;
+        }
+        return new(source, output, target, input, WorkshopConnectionDomain.Rope, Distance(Tied(source, output), output, Tied(target, input), input));
     }
 
-    /// <summary>The distance in metres between two sockets as their parts are placed.</summary>
+    /// <summary>The distance in metres between two sockets as the machine starts. A socket lies on one body of its part, and a jointed
+    /// body starts where the compiled scene puts it: at its joint.</summary>
     internal static float Distance(WorkshopGenericInstance source, PortId output, WorkshopGenericInstance target, PortId input)
     {
-        static Vector3 World(WorkshopGenericInstance part, PortId socket) =>
-            new Vector3((part.Cell.X + part.Local.X) / 16f, (part.Cell.Y + part.Local.Y) / 16f, (part.Cell.Z + part.Local.Z) / 16f) +
-            Vector3.Transform(DeclaredPorts.Current.LocalPosition(part, socket),
-                new Quaternion(part.Rotation.X, part.Rotation.Y, part.Rotation.Z, part.Rotation.W));
-        return Vector3.Distance(World(source, output), World(target, input));
+        static Vector3 Start(WorkshopGenericInstance part, PortId socket)
+        {
+            var (body, local) = DeclaredPorts.Current.Anchor(part, socket);
+            var mechanical = DeclaredPhysics.Of(part.PartId).Mechanical;
+            var start = WorkshopPhysicsCompiler.AssembleInitialBodies(new(part.Cell, part.Local, part.Rotation),
+                DeclaredPhysics.Parameters(part), mechanical?.Sliders ?? [], mechanical?.Hinges ?? []).Slots[body.Value];
+            return start.Position + Vector3.Transform(local, start.Orientation);
+        }
+        return Vector3.Distance(Start(source, output), Start(target, input));
     }
     public int Count => _items.Length;
     public WorkshopConnection this[int index] => _items[index];

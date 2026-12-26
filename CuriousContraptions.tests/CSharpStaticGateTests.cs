@@ -35,8 +35,9 @@ public sealed partial class CSharpStaticGateTests
     // ----- pinned exemptions -------------------------------------------------------------------------------------
 
     /// <summary>Every catch-all that neither rethrows nor narrows by type, by file and containing method, with its
-    /// exact count. These are the CA1031 boundary methods of the root .editorconfig. What waits in the page's one line has one
-    /// boundary (ServeAsync), and each body has the classifying one (Story 9R.0c).</summary>
+    /// exact count. These are the CA1031 boundary methods of the root .editorconfig. What waits in the line of building has one
+    /// boundary (ServeAsync), every command of the machine another (ServeWishesAsync), and each body has the classifying one
+    /// (Story 9R.0c).</summary>
     private static readonly Dictionary<string, int> CatchAllBoundaries = new(StringComparer.Ordinal)
     {
         ["engine/gpu/WorkshopSimulation.cs:WorkshopSimulation.Initialize"] = 1,
@@ -49,16 +50,18 @@ public sealed partial class CSharpStaticGateTests
         ["ui/Workshop.cs:Workshop._Ready"] = 1,
         ["ui/Workshop.cs:Workshop.ReadyAsync"] = 1,
         ["ui/Workshop.cs:Workshop.PlaceAsync"] = 2,
-        ["ui/Workshop.cs:Workshop.RunAsync"] = 1,
-        ["ui/Workshop.cs:Workshop.ResetRun"] = 1,
-        ["ui/Workshop.cs:Workshop.ResetRunAsync"] = 2,
+        ["ui/Workshop.cs:Workshop.SendRunAsync"] = 1,
+        ["ui/Workshop.cs:Workshop.CancelOverdueAsync"] = 1,
+        ["ui/Workshop.cs:Workshop.SendResetAsync"] = 1,
         ["ui/Workshop.cs:Workshop.StoreAsync"] = 1,
         ["ui/Workshop.cs:Workshop.FetchAsync"] = 1,
         ["ui/WorkshopConfiguration.cs:Workshop.ApplyDeclaredParametersAsync"] = 1,
-        ["ui/WorkshopConfiguration.cs:Workshop.ApplyRunControlAsync"] = 1,
+        ["ui/WorkshopConfiguration.cs:Workshop.SendRunControlAsync"] = 1,
         ["ui/WorkshopPresses.cs:Workshop.ServeAsync"] = 1,
+        ["ui/WorkshopRunCommands.cs:Workshop.ServeWishesAsync"] = 1,
+        ["ui/WorkshopConnections.cs:Workshop.SendCutAsync"] = 1,
         ["ui/WorkshopConnections.cs:Workshop.ReconnectAsync"] = 1,
-        ["ui/WorkshopGpu.cs:Workshop.SendPlayback"] = 1,
+        ["ui/WorkshopGpu.cs:Workshop.SendPlaybackAsync"] = 1,
         ["ui/WorkshopGpu.cs:Workshop.CommitSelectedAsync"] = 1,
         ["ui/WorkshopGpu.cs:Workshop.SubmitConstructionAsync"] = 1,
         ["ui/WorkshopGpu.cs:Workshop.HandlerFailed"] = 1,
@@ -152,15 +155,17 @@ public sealed partial class CSharpStaticGateTests
         "[CuriousContraptions.Simulation/Program.cs]",
         "dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Simulation.Program.RunLoop(System.UInt64)",
         "[ui/Workshop.cs]",
-        "dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Workshop._Ready|M:CuriousContraptions.Workshop.ReadyAsync|M:CuriousContraptions.Workshop.PlaceAsync(CuriousContraptions.PartId,CuriousContraptions.ComposedPlacement,System.Nullable{Godot.Vector3})|M:CuriousContraptions.Workshop.RunAsync|M:CuriousContraptions.Workshop.ResetRun|M:CuriousContraptions.Workshop.ResetRunAsync|M:CuriousContraptions.Workshop.StoreAsync|M:CuriousContraptions.Workshop.FetchAsync",
+        "dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Workshop._Ready|M:CuriousContraptions.Workshop.ReadyAsync|M:CuriousContraptions.Workshop.PlaceAsync(CuriousContraptions.PartId,CuriousContraptions.ComposedPlacement,System.Nullable{Godot.Vector3})|M:CuriousContraptions.Workshop.SendRunAsync|M:CuriousContraptions.Workshop.CancelOverdueAsync|M:CuriousContraptions.Workshop.SendResetAsync(System.String)|M:CuriousContraptions.Workshop.StoreAsync|M:CuriousContraptions.Workshop.FetchAsync",
         "[ui/WorkshopConfiguration.cs]",
-        "dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Workshop.ApplyDeclaredParametersAsync(CuriousContraptions.Gpu.GpuBodyId,CuriousContraptions.Gpu.InstanceParameterCollection)|M:CuriousContraptions.Workshop.ApplyRunControlAsync(CuriousContraptions.Gpu.WorkshopRunControl,System.String)",
+        "dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Workshop.ApplyDeclaredParametersAsync(CuriousContraptions.Gpu.GpuBodyId,CuriousContraptions.Gpu.InstanceParameterCollection)|M:CuriousContraptions.Workshop.SendRunControlAsync(CuriousContraptions.Gpu.WorkshopRunControl,System.String)",
         "[ui/WorkshopPresses.cs]",
         "dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Workshop.ServeAsync",
+        "[ui/WorkshopRunCommands.cs]",
+        "dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Workshop.ServeWishesAsync",
         "[ui/WorkshopConnections.cs]",
-        "dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Workshop.ReconnectAsync(CuriousContraptions.Gpu.WorkshopConnection,System.Boolean)",
+        "dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Workshop.SendCutAsync(CuriousContraptions.Gpu.RopeSpanId)|M:CuriousContraptions.Workshop.ReconnectAsync(CuriousContraptions.Gpu.WorkshopConnection,System.Boolean)",
         "[ui/WorkshopGpu.cs]",
-        "dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Workshop.SendPlayback(CuriousContraptions.Gpu.WorkshopCommandKind)|M:CuriousContraptions.Workshop.CommitSelectedAsync(System.Action,System.Boolean)|M:CuriousContraptions.Workshop.SubmitConstructionAsync(CuriousContraptions.Gpu.WorkshopConstruction)|M:CuriousContraptions.Workshop.HandlerFailed(System.String,System.Exception)",
+        "dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Workshop.SendPlaybackAsync(CuriousContraptions.Gpu.WorkshopCommandKind)|M:CuriousContraptions.Workshop.CommitSelectedAsync(System.Action,System.Boolean)|M:CuriousContraptions.Workshop.SubmitConstructionAsync(CuriousContraptions.Gpu.WorkshopConstruction)|M:CuriousContraptions.Workshop.HandlerFailed(System.String,System.Exception)",
         "[ui/WorkshopAtmosphere.cs]",
         "dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Workshop.SetAtmosphereAsync(CuriousContraptions.Gpu.AtmospherePreset)",
         "[ui/WorkshopPuzzle.cs]",
@@ -1034,9 +1039,9 @@ public sealed partial class CSharpStaticGateTests
     /// UnreachableException. ArgumentException belongs to argument guards elsewhere, and is a fault in a handler.</summary>
     private static readonly (string Path, string Method)[] EditValidationPaths =
     [
-        ("ui/Workshop.cs", "Workshop.ToggleRun"), ("ui/Workshop.cs", "Workshop.ResetRun"),
+        ("ui/WorkshopRunCommands.cs", "Workshop.ToggleRun"), ("ui/WorkshopRunCommands.cs", "Workshop.ResetRun"),
         ("ui/Workshop.cs", "Workshop.Save"), ("ui/Workshop.cs", "Workshop.LoadSave"),
-        ("ui/WorkshopConfiguration.cs", "Workshop.ApplyDeclaredParametersAsync"), ("ui/WorkshopConfiguration.cs", "Workshop.SubmitScalarRunControl"),
+        ("ui/WorkshopConfiguration.cs", "Workshop.ApplyDeclaredParametersAsync"), ("ui/WorkshopRunCommands.cs", "Workshop.AskMachine"),
         ("ui/WorkshopConnections.cs", "Workshop.ChangeConnection"),
         ("ui/WorkshopGpu.cs", "Workshop.Playback"), ("ui/WorkshopGpu.cs", "Workshop.CommitSelected"),
         ("ui/WorkshopGpu.cs", "Workshop.SubmitConstruction"),
@@ -1374,13 +1379,13 @@ public sealed partial class CSharpStaticGateTests
         // elements/elements.bundle.json, the only catalogue the game loads.
         ["CuriousContraptions.web/CuriousContraptions.web.csproj:GenerateElementBundle"] = "717ea540c172e915181e09976f0afc01f6d1623397d73767850ea13b971e3215",
         ["tools/BundleElements/BundleElements.csproj:RunElementBundleGenerator"] = "fcdf36366c2ba03a553450e0861915e626b8c8ef79f146661535c5bf1d5037cd",
-        // Story 9R.0b worker AOT guard: publish-only checks (no compile settings); the inspections run tools/WorkerAotGuard.
+        // Story 9R.0b and PAGE-COMPILED, the AOT guard: publish-only checks (no compile settings); the inspections run tools/WorkerAotGuard.
         ["CuriousContraptions.web/WorkerAot.targets:BuildWorkerAotGuard"] = "6fd5b8eeb088f3580597ea0656cdaa529c57b63a4c2b8ce602106ff3b80f3d30",
-        ["CuriousContraptions.web/WorkerAot.targets:VerifyWorkerAotProperties"] = "e40f49d2f6ba94c90ff338a4d76831b3aa74debddae839b1c1ab9ae9997e8275",
-        ["CuriousContraptions.web/WorkerAot.targets:VerifyWorkerAotCompile"] = "381bfc16589f7a1b8216277f0c01574fc8191dacbabe1b9488448806dbb56f28",
-        ["CuriousContraptions.web/WorkerAot.targets:VerifyWorkerAotLink"] = "3a7adb582b0a5a5fe060038cb8cda7788f90aa9f60aa17a9b18a639129c798f8",
+        ["CuriousContraptions.web/WorkerAot.targets:VerifyWorkerAotProperties"] = "54a6522dc05754700fce254b375521ade5395aa995fa5e9ec023a0dc8f083d95",
+        ["CuriousContraptions.web/WorkerAot.targets:VerifyWorkerAotCompile"] = "2cd1607e706bcc22963d9c46f326b612d6b2ef3acd7897ea67b1e274838c4e81",
+        ["CuriousContraptions.web/WorkerAot.targets:VerifyWorkerAotLink"] = "11221e8bbe3e7fb0900e0992aaf8900a3ae29bd15557007633cc3cb1b0460a57",
         ["CuriousContraptions.web/WorkerAot.targets:VerifyWorkerAot"] = "ff4f42bc34e32c7da5b56aa3df816af28a20e1444fd1eff14ecab3845c1e1625",
-        ["CuriousContraptions.web/WorkerAot.targets:VerifyWorkerAotHostBundle"] = "fe0e77972cbe307d17c901dc13c1ca77e395b942eea9ae66c06cd3a29d83a884",
+        ["CuriousContraptions.web/WorkerAot.targets:VerifyWorkerAotHostBundle"] = "11e52f7490058f57e1505d350a4569fe707880518422dfc923625ab09179fea3",
     };
 
     /// <summary>The only imports a repository MSBuild file may declare (file to Project attribute). A nested

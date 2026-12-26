@@ -1,11 +1,13 @@
+using System.Runtime.InteropServices;
 using CuriousContraptions.Gpu;
 
 namespace CuriousContraptions.Simulation.Rows;
 
 /// <summary>One occurrence L8 marked (<see cref="ContactWorkReleases.Commit"/>): the index of the contact point it reports among the
-/// substep's sorted points (its pair's most loaded point), its work's release row (−1 for a release below the TargetSpeed floor,
-/// which adds no row), its work's slot in L1's table and its target's body identity.</summary>
-internal readonly record struct ContactWorkMark(int Point, int Release, ulong Work, ulong Target);
+/// substep's sorted points (its pair's most loaded point that approached at the work's admission speed or faster), its work's release row
+/// (−1 for a release below the TargetSpeed floor, which adds no row), its work's slot in L1's table, its target's body identity and the
+/// slot of the owner's collider at that point.</summary>
+internal readonly record struct ContactWorkMark(int Point, int Release, ulong Work, ulong Target, int Collider);
 
 /// <summary>One latched <c>ContactWork</c> as L1 holds it for a tick (Multi-Domain §1, contact work): its slot in the L1 table (the
 /// release row's source handle and its row in the contact-row index's work table), its stable record identity (the key its committed
@@ -33,10 +35,9 @@ internal sealed class ContactWorkReleases : IContactWorkReleases
     private readonly List<ContactWorkRule> _rules = [];
     private readonly Dictionary<(ulong Identity, ulong Target), uint> _committed = [];
     private readonly HashSet<(ulong Work, ulong Target)> _tick = [], _substep = [];
-    private readonly List<(SimBody Owner, SimBody Target, ulong Work, ulong Identity)> _pending = [];
+    private readonly List<PendingRelease> _pending = [];
     private readonly List<(int Rule, bool OwnerIsA)> _qualified = [];
     private readonly Dictionary<(int, int), int> _pendingPairs = [];
-    private readonly List<(int Point, float Load)> _reported = [];
     private ContactRowIndex? _index;
     private SolverDiagnostics? _diagnostics;
     private ContactPoint? _point;
@@ -89,7 +90,7 @@ internal sealed class ContactWorkReleases : IContactWorkReleases
             if (_tick.Contains((rule.Work, identity)) || _substep.Contains((rule.Work, identity))) continue;
             if (_committed.TryGetValue((rule.Identity, identity), out var last) && _ordinal < last + rule.Cooldown) continue;
             _substep.Add((rule.Work, identity));
-            _pending.Add((ownerIsA ? point.A : point.B, target, rule.Work, identity));
+            _pending.Add(new(ownerIsA ? point.A : point.B, target, rule.Work, identity, rule.AdmissionSpeed));
             release = new(rule.Work, rule.Store, rule.TargetSpeed);
             return true;
         }
@@ -120,34 +121,63 @@ internal sealed class ContactWorkReleases : IContactWorkReleases
 
     /// <summary>L8: marks each release of the substep any of whose normal rows between its owner and its target carried impulse as the
     /// tick's occurrence of its pair: <paramref name="points"/> the sorted contact points, <paramref name="normalRows"/> each point's
-    /// normal row, <paramref name="releases"/> the substep's release rows and <paramref name="impulses"/> the committed impulses. A
-    /// release below the TargetSpeed floor adds no row, yet its admitted bump is still an occurrence (Passive). The points are read in
-    /// one pass for all of the substep's releases, each point joining the release pair of its two bodies. Appends each occurrence it
-    /// marks to <paramref name="marks"/>, reporting the pair's most loaded point (the first in canonical order on a tie) and its work's
-    /// release row on that pair, and returns how many it marked.</summary>
+    /// normal row, <paramref name="releases"/> the substep's release rows, <paramref name="approaches"/> the rows' approach speeds, the
+    /// ones each release was admitted by, and <paramref name="impulses"/> the committed impulses. A release below the TargetSpeed floor
+    /// adds no row, yet its admitted bump is still an occurrence (Passive). The points are read in one pass for all of the substep's
+    /// releases, each point joining the releases between its two bodies. Appends each occurrence it marks to <paramref name="marks"/>
+    /// with its work's release row on that pair, and returns how many it marked. It reports the most loaded of the pair's points that
+    /// approached at the work's admission speed or faster (the first in canonical order on a tie): the target may at the same time rest
+    /// on, or leave, another part of the owner, and that contact is not the hit. The point the release was admitted on is always one of
+    /// them.</summary>
     public int Commit(IReadOnlyList<ContactPoint> points, ReadOnlySpan<int> normalRows, IReadOnlyList<ContactReleaseRow> releases,
-        ReadOnlySpan<float> impulses, List<ContactWorkMark> marks)
+        ReadOnlySpan<float> approaches, ReadOnlySpan<float> impulses, List<ContactWorkMark> marks)
     {
         if (_pending.Count == 0) return 0;
-        _pendingPairs.Clear(); _reported.Clear();
-        foreach (var (owner, target, _, _) in _pending)
-            if (_pendingPairs.TryAdd(BodyPair(owner.BodySlot, target.BodySlot), _reported.Count)) _reported.Add((-1, 0f));
-        for (var i = 0; i < points.Count; i++)
-            if (_pendingPairs.TryGetValue(BodyPair(points[i].A.BodySlot, points[i].B.BodySlot), out var pair) &&
-                impulses[normalRows[i]] > _reported[pair].Load)
-                _reported[pair] = (i, impulses[normalRows[i]]);
-        var marked = 0;
-        foreach (var (owner, target, work, identity) in _pending)
+        var pending = CollectionsMarshal.AsSpan(_pending);
+        _pendingPairs.Clear();
+        for (var p = 0; p < pending.Length; p++)
         {
-            var reported = _reported[_pendingPairs[BodyPair(owner.BodySlot, target.BodySlot)]].Point;
-            if (reported < 0 || !_tick.Add((work, identity))) continue;
+            var pair = BodyPair(pending[p].Owner.BodySlot, pending[p].Target.BodySlot);
+            pending[p].NextOnPair = _pendingPairs.GetValueOrDefault(pair, -1);
+            _pendingPairs[pair] = p;
+        }
+        for (var i = 0; i < points.Count; i++)
+        {
+            if (!_pendingPairs.TryGetValue(BodyPair(points[i].A.BodySlot, points[i].B.BodySlot), out var first)) continue;
+            var (approach, impulse) = (approaches[normalRows[i]], impulses[normalRows[i]]);
+            for (var p = first; p >= 0; p = pending[p].NextOnPair) pending[p].Offer(i, approach, impulse);
+        }
+        var marked = 0;
+        foreach (var hit in pending)
+        {
+            if (!hit.Carried || !_tick.Add((hit.Work, hit.Identity))) continue;
             var row = -1;
             foreach (var release in releases)
-                if (release.Work == work && ContactRowAssembly.SameBodies(points[release.Point], points[reported])) row = release.Row;
-            marks.Add(new(reported, row, work, identity));
+                if (release.Work == hit.Work && ContactRowAssembly.SameBodies(points[release.Point], points[hit.Point])) row = release.Row;
+            var point = points[hit.Point];
+            marks.Add(new(hit.Point, row, hit.Work, hit.Identity,
+                (point.A.BodySlot == hit.Owner.BodySlot ? point.ColA : point.ColB).Index));
             marked++;
         }
         return marked;
+    }
+
+    /// <summary>One release of the substep until L8 commits it: its owner, target, work slot, target identity and admission speed; the
+    /// next release between the same two bodies (−1 for none); and, from the points offered to it, whether any carried impulse and the
+    /// one it reports.</summary>
+    private struct PendingRelease(SimBody owner, SimBody target, ulong work, ulong identity, float admissionSpeed)
+    {
+        public readonly SimBody Owner = owner, Target = target;
+        public readonly ulong Work = work, Identity = identity;
+        public int NextOnPair = -1, Point = -1;
+        public bool Carried;
+        private float _load = -1f;
+
+        public void Offer(int point, float approach, float impulse)
+        {
+            Carried |= impulse > 0f;
+            if (impulse > _load && ContactQualification.Reaches(approach, admissionSpeed)) (Point, _load) = (point, impulse);
+        }
     }
 
     private static (int, int) BodyPair(int a, int b) => a < b ? (a, b) : (b, a);

@@ -207,10 +207,10 @@ internal sealed class WorkshopGpuDevice(IWorkshopGpuTransport transport, Physics
             // candidate is visible until the existing ownership-checked Commit below.
             var triggerCount = checked((int)BinaryPrimitives.ReadUInt32LittleEndian(bytes.Span.Slice(PhysicsGpuAbi.HeaderTriggerCountOffset)));
             Span<ContactTriggerRead> triggers = Scratch(ref _triggerScratch, triggerCount);
-            for (var i = 0; i < triggerCount; i++) triggers[i] = PhysicsGpuAbi.ReadTrigger(bytes.Span, i);
+            for (var i = 0; i < triggerCount; i++) triggers[i] = PhysicsGpuAbi.ReadTrigger(bytes.Span, layout, i);
             var orientationCount = layout.OrientationSensors;
             Span<OrientationSensorRead> orientations = Scratch(ref _orientationScratch, orientationCount);
-            for (var i = 0; i < orientationCount; i++) orientations[i] = PhysicsGpuAbi.ReadOrientationSensor(bytes.Span, i);
+            for (var i = 0; i < orientationCount; i++) orientations[i] = PhysicsGpuAbi.ReadOrientationSensor(bytes.Span, layout, i);
             var sourceRead = PhysicsGpuAbi.ReadElectrical(bytes.Span);
             var storeRead = new PhysicsEnergyStoreRead(PhysicsGpuAbi.ReadEnergyStores(bytes.Span));
             var gasRead = new PhysicsGasRead(PhysicsGpuAbi.ReadGas(bytes.Span));

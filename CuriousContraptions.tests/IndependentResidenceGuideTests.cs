@@ -798,30 +798,30 @@ public sealed class IndependentResidenceGuideTests
         var layout = PhysicsGpuAbi.Layout(world);
         var body = (uint)scene.Layout.GetBodySlot(pair.Target);
         var staticBody = (uint)scene.Layout.GetBodySlot(frame);
-        Assert.True(PhysicsGpuAbi.MatchesTarget(world, in layout, (uint)BodyTargetKind.NamedBody, body, body));
-        Assert.True(PhysicsGpuAbi.MatchesTarget(world, in layout, (uint)BodyTargetKind.AllDynamic, PhysicsGpuAbi.NoBody, body));
-        Assert.False(PhysicsGpuAbi.MatchesTarget(world, in layout, (uint)BodyTargetKind.AllDynamic, PhysicsGpuAbi.NoBody, staticBody));
+        Assert.True(PhysicsGpuAbi.MatchesTarget(world, layout, (uint)BodyTargetKind.NamedBody, body, body));
+        Assert.True(PhysicsGpuAbi.MatchesTarget(world, layout, (uint)BodyTargetKind.AllDynamic, PhysicsGpuAbi.NoBody, body));
+        Assert.False(PhysicsGpuAbi.MatchesTarget(world, layout, (uint)BodyTargetKind.AllDynamic, PhysicsGpuAbi.NoBody, staticBody));
 
-        var smaller = layout with { Bodies = (int)body };
+        var smaller = new PhysicsWorldLayout(layout.Counts with { Bodies = (int)body });
         Assert.Equal("Target layout does not match the world's body table.",
-            Assert.Throws<ArgumentException>(() => PhysicsGpuAbi.MatchesTarget(world, in smaller,
+            Assert.Throws<ArgumentException>(() => PhysicsGpuAbi.MatchesTarget(world, smaller,
                 (uint)BodyTargetKind.AllDynamic, PhysicsGpuAbi.NoBody, body)).Message);
         Assert.Equal("Target layout does not match the world's body table.",
-            Assert.Throws<ArgumentException>(() => PhysicsGpuAbi.MatchesTarget(world, default,
+            Assert.Throws<ArgumentException>(() => PhysicsGpuAbi.MatchesTarget(world, new(default),
                 (uint)BodyTargetKind.AllDynamic, PhysicsGpuAbi.NoBody, body)).Message);
         Assert.Equal("Target policy does not name admitted bodies.",
-            Assert.Throws<ArgumentException>(() => PhysicsGpuAbi.MatchesTarget(world, in layout,
+            Assert.Throws<ArgumentException>(() => PhysicsGpuAbi.MatchesTarget(world, layout,
                 0x100u | (uint)BodyTargetKind.NamedBody, body, body)).Message);
 
         var truncatedLength = layout.BodyOffset(layout.Bodies - 1);
         Assert.True(layout.BodyOffset((int)body) + PhysicsGpuAbi.BodyBytes <= truncatedLength);
         Assert.Equal("Target layout does not match the world's body table.",
-            Assert.Throws<ArgumentException>(() => PhysicsGpuAbi.MatchesTarget(world.AsSpan(0, truncatedLength), in layout,
+            Assert.Throws<ArgumentException>(() => PhysicsGpuAbi.MatchesTarget(world.AsSpan(0, truncatedLength), layout,
                 (uint)BodyTargetKind.AllDynamic, PhysicsGpuAbi.NoBody, body)).Message);
 
         // A class kind names a class set by its slot: the first slot past the world's sets is refused.
         Assert.Equal("Target policy does not name admitted bodies.",
-            Assert.Throws<ArgumentException>(() => PhysicsGpuAbi.MatchesTarget(world, in layout,
+            Assert.Throws<ArgumentException>(() => PhysicsGpuAbi.MatchesTarget(world, layout,
                 (uint)BodyTargetKind.Classes, (uint)scene.TargetClassSets.Length, body)).Message);
         AssertRawChamberTargets(profile);
     }
@@ -1547,7 +1547,7 @@ public sealed class IndependentResidenceGuideTests
         var (scene, _, target, _, _) = PooledCompoundCaptureScene(.35f);
         await using var real = new WorkshopGpuDevice(new BrowserGpuTransport(new EventRingPublication()), scene.Physics.Document);
         await using var device = new CaptureReadSubstitution(real);
-        await using var simulation = new WorkshopSimulation(device, new WorkshopPhysicsEngineTests.StepClock(), scene, new(1),
+        await using var simulation = new WorkshopSimulation(device, scene, new(1),
             new WorkshopPhysicsEngineTests.NoInstallation(), GpuDeviceOwnership.Borrowed);
         Assert.Equal(WorkshopCommandOutcome.Applied, (await simulation.Initialize()).Outcome);
         Assert.Equal(WorkshopCommandOutcome.Applied, (await simulation.Run()).Outcome);
@@ -1690,20 +1690,22 @@ public sealed class IndependentResidenceGuideTests
 
     private static WorkshopPresentationSample SampleNamedResidence(WorkshopRead read, WorkshopCadenceSettings settings)
     {
-        var now = new MonotonicNanoseconds(500_000_000);
-        var peer = new WorkshopClockPeer(new(1, 2), new(1), default, new(1), default, WorkshopRuntimeRole.Browser);
-        read = read with { Capture = new(WorkshopClockDomain.SimulationMonotonic, peer.Generation, now, default) };
-        var schedule = WorkshopScheduleRules.Create(settings, new(1), peer.Generation, default, new(now.Value),
-            new(read.Epoch, new(1), read.Tick, new(now.Value), WorldPlayback.Paused));
+        var schedule = new WorkshopSchedule(settings, new(1), new(read.Epoch, new(1), read.Tick, WorldPlayback.Paused));
         var endpoint = new WorkshopResponse(new(1), WorkshopResponseKind.Acknowledgement,
             new(WorkshopCommandOutcome.Applied, WorkshopRejection.None), WorkshopSimulationPhase.Paused, read,
-            peer.Session, Cadence: schedule.Revision, MasterGeneration: peer.Generation, Projection: schedule.World.Epoch);
-        var history = new WorkshopPoseHistory();
-        history.Commit(history.PrepareInstall(schedule, endpoint, null, 1));
-        Assert.True(history.TryPresent(now, new(now.Value), new WorkshopClockMapping(peer), out var sample));
-        Assert.Equal(read.Epoch, sample.Evidence.WorldEpoch);
-        Assert.Equal(read.Capture, sample.FeedbackCapture);
+            new(1, 2), Cadence: schedule.Revision, Projection: schedule.World.Epoch);
+        var shown = RuntimeTestServices.Core.CreateShownTicks();
+        shown.Install(schedule, endpoint);
+        Assert.True(shown.TryPresent(0f, new NoTicks(), out var sample));
+        Assert.Equal(read.Epoch, sample.World);
         return sample;
+    }
+
+    /// <summary>A machine that stands: its installation is all there is to draw.</summary>
+    private sealed class NoTicks : ITickSource
+    {
+        public SimulationTick? Newest(SimulationEpoch world) => null;
+        public WorkshopResponse? Read(SimulationEpoch world, SimulationTick tick, TickContent content) => null;
     }
 
     [Fact]

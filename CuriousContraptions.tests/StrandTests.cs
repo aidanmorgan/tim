@@ -545,8 +545,9 @@ public sealed partial class PalettePlacementTests
     {
         Lay(scene, ("battery", -4, 3), ("motor", 0, 3), ("ramp", 4, 3), ("conveyor", 4, 6));
         bool[] AllFaded() => [.. Enumerable.Range(1, 4).Select(part =>
-            PartOf(scene, (ulong)part).AuthoredRenderMeshes.ToArray().Any(mesh => mesh.MaterialOverlay is not null))];
-        int FadedStrands() => Descendants<MeshInstance3D>(scene.FindChild("WorkshopConnections", true, false)).Count(mesh => mesh is { Visible: true, MaterialOverlay: not null });
+            Opacity(PartOf(scene, (ulong)part)) < 1f)];
+        int FadedStrands() => Descendants<MeshInstance3D>(scene.FindChild("WorkshopConnections", true, false)).Count(mesh =>
+            mesh is { Visible: true, MaterialOverride: StandardMaterial3D material } && Opacity(material) < 1f);
         TakeTool(scene, "Power");
         Press(scene, SocketAt(scene, 1, "Supply"));
         Press(scene, SocketAt(scene, 2, "PowerIn"));

@@ -39,14 +39,10 @@ public sealed class BalloonArtTests(NativeSceneFixture godot)
     }
 
     /// <summary>Visible-solid remainder, part C, C8 (owner decision 5, 22 November 2026): the real part draws its envelope at its
-    /// compiled collider's radius once the first declared sample has arrived, in build mode, at Run start and after Reset. Each sample's
-    /// value comes from the production evaluator at the installed schedule's anchor (<c>Advance(schedule, master)</c>, which holds the
-    /// anchor while the world is not running); it reaches the part as in <c>MachineWorld.Gpu.cs:250–252</c>: published to the production
-    /// client (<see cref="WorkshopActivationAnimationTests.NativeClient"/>), admitted by <c>BrowserWorkshopClient.TryDeclaredFrame</c> for
-    /// the part's owner, and applied per returned property by <c>ApplyDeclaredProperty</c>. The Animation worker's evaluation, sample
-    /// encoding and applied-at stamping (<c>CuriousContraptions.Animation.Worker/Program.cs</c>, <c>Emit</c>) are replaced: the test's
-    /// samples carry applied-at 0, so the client's applied-at gate always passes; those legs are proven by reading only, browser
-    /// qualification pending. The
+    /// compiled collider's radius once the first declared sample has arrived, in build mode, at Run start and after Reset. The real
+    /// Animation worker evaluates and sends the first batch of each installation; the production client
+    /// (<see cref="WorkshopActivationAnimationTests.NativeClient"/>) gives the part's channels at the drawn moment, and they are applied by
+    /// <c>ApplyDeclaredProperty</c> as in <c>MachineWorld.Gpu.cs</c>. The
     /// expected radius is the compiled collider's, read from the installed scene. 0.1 mm is the preparation bound of <c>BalloonTests.NondefaultLiftAndStrongDragChangeStandardMotion</c> for
     /// the same radius: a larger error would draw the envelope visibly inside or outside the surface a ball touches. Boundary: the
     /// palette preview, which has no installed endpoint, draws the declared rest projection, 0.0625 m (ENGINE-ONE-WAY-INSTALL D9). An
@@ -72,16 +68,10 @@ public sealed class BalloonArtTests(NativeSceneFixture godot)
             var balloon = BalloonTests.Balloon(y: 5, radius: radius);
             await session.Construct(TennisBallTests.Scene(balloon));
             var collider = Assert.Single(session.InstalledScene.Physics.Colliders.ToArray(), c => c.Body == balloon.Id).Radius.Value;
-            ulong ordinal = 0;
             void AssertFirstSampleDrawsTheCollider(string state)
             {
-                var schedule = session.Schedule;
-                foreach (var sample in session.Presentation.Advance(schedule, PhysicalTime.FromNanoseconds(schedule.World.AnchorMaster.Value)))
-                    if (sample.Owner == balloon.Id)
-                        session.Output(session.Declared(balloon.Id, sample.Binding) with { To = BitConverter.UInt32BitsToSingle(sample.Value.CanonicalBits) },
-                            AnimationOutputKind.Sample, ++ordinal);
-                session.Frame();
-                Assert.True(session.Client.TryDeclaredFrame(default, balloon.Id, out var declared),
+                session.ServiceAnimation();
+                Assert.True(session.Client.TryDeclaredFrame(session.At(default), balloon.Id, out var declared),
                     $"radius {radius}, {state}: the client admitted no declared sample of the Balloon");
                 foreach (var property in declared) part.ApplyDeclaredProperty(property.Binding, property.Value);
                 Assert.True(MathF.Abs(envelope.Scale.X - collider) <= Drawn,

@@ -17,7 +17,7 @@ public static partial class WorkshopWireFlatBuffers
             offsets[i] = W.PrismaticRetentionReadRecord.CreatePrismaticRetentionReadRecord(builder,
                 r.Id.Value, r.Owner.Value, r.Coordinate.Value, (byte)r.Mode, (byte)r.Phase, r.Compression, r.Potential,
                 r.AcceptedElasticEnergy, r.ReleasedElasticEnergy, r.WindingWork, r.PositiveWindingTransfer,
-                r.ContactWork, r.GravityWork, r.RequestResult is { } result ? (byte)result : null);
+                r.ContactWork, r.GravityWork, r.RequestResult is not null, r.RequestResult is { } result ? (byte)result : (byte)0);
         }
         return W.WorkshopResponse.CreateRetentionsVector(builder, offsets);
     }
@@ -32,7 +32,7 @@ public static partial class WorkshopWireFlatBuffers
                 ObservationEnum<RetentionMode>(r.Mode), ObservationEnum<RetentionPhase>(r.Phase),
                 r.Compression, r.Potential, r.AcceptedElasticEnergy, r.ReleasedElasticEnergy,
                 r.WindingWork, r.PositiveWindingTransfer, r.ContactWork, r.GravityWork,
-                r.RequestResult is { } result ? ObservationEnum<RetentionRequestResult>(result) : null);
+                HasStated(r.HasRequestResult, r.RequestResult) ? ObservationEnum<RetentionRequestResult>(r.RequestResult) : null);
         }
         return values;
     }

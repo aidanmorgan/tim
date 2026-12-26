@@ -81,13 +81,17 @@ internal sealed partial class WorkshopPhysicsEngine
     }
 
     /// <summary>L8: each airflow source's work on its receivers other than rotary captures (the energy its step reserved on its payer)
-    /// joins its payer's debits, before the lanes settle.</summary>
-    private void DebitAirflowReceivers(PhysicsWorldLayout layout)
+    /// joins its payer's debits, before the lanes settle. The shares of a source's branches are allotted within its rating, so their sum
+    /// passes what its captures' draws leave of the rating only by rounding; that much is neither debited nor observed.</summary>
+    private void DebitAirflowReceivers(ReadOnlySpan<byte> world, PhysicsWorldLayout layout, float dt)
     {
         for (var source = 0; source < layout.AirflowSources; source++)
         {
             var payer = _rowAirflowPayers[source];
-            if (payer >= 0) _ledgerPayers.Debited[payer] += _airflowReceiverWork[source];
+            if (payer < 0) continue;
+            var rated = ReadF32(world, layout.AirflowSourceOffset(source) + PhysicsGpuAbi.AirflowPowerOffset) * dt;
+            _airflowReceiverWork[source] = MathF.Min(_airflowReceiverWork[source], MathF.Max(0f, rated - _captureReactions.Draw(source)));
+            _ledgerPayers.Debited[payer] += _airflowReceiverWork[source];
         }
     }
 
@@ -115,7 +119,8 @@ internal sealed partial class WorkshopPhysicsEngine
             WriteU32(row, PhysicsGpuAbi.AirflowAvailabilityOffset,
                 (uint)(available ? AirflowAvailability.Available : AirflowAvailability.Unavailable));
             WriteF32(row, PhysicsGpuAbi.AirflowObservedSpeedOffset, available ? ReadF32(row, PhysicsGpuAbi.AirflowSpeedOffset) : 0f);
-            WriteF32(row, PhysicsGpuAbi.AirflowObservedPowerOffset, work / dt);
+            // The division may round a work at the rating to just above it.
+            WriteF32(row, PhysicsGpuAbi.AirflowObservedPowerOffset, MathF.Min(work / dt, ReadF32(row, PhysicsGpuAbi.AirflowPowerOffset)));
             AddEnergy(row, PhysicsGpuAbi.AirflowCommitWorkOffset, work);
             WriteF32(row, PhysicsGpuAbi.AirflowWorkOffset, ReadF32(row, PhysicsGpuAbi.AirflowWorkOffset) + work);
             var loss = MathF.Max(0f, losses[source]);
@@ -125,24 +130,21 @@ internal sealed partial class WorkshopPhysicsEngine
     }
 
     /// <summary>Each <c>ContactWork</c> occurrence L8 marked this substep: its work's occurrence count, and its pair's committed
-    /// <see cref="ContactWorkOccurrence"/> (event ordinal, the static collider and approach of the point it reports, its release row's
+    /// <see cref="ContactWorkOccurrence"/> (event ordinal, the owner's collider and approach of the point it reports, its release row's
     /// debit, and <c>Paid</c> when that debit is positive, else <c>Passive</c>).</summary>
     private void CommitContactWorkOccurrences(Span<byte> world, PhysicsWorldLayout layout, int substep)
     {
-        var points = _rowAssembler.SortedContacts;
         var normals = _rowAssembler.ContactNormalRows;
         var ordinal = _rowSourceOrdinal + (uint)substep + 1;
         foreach (var mark in _contactWorkMarks)
         {
-            var point = points[mark.Point];
             var offset = layout.ContactWorkOffset((int)mark.Work);
             var count = ReadU32(world, offset + PhysicsGpuAbi.ContactWorkOccurrenceCountOffset) + 1;
             WriteU32(world, offset + PhysicsGpuAbi.ContactWorkOccurrenceCountOffset, count);
-            var staticCollider = point.A.Motion == RigidMotionKind.Static ? point.ColA : point.ColB;
             var debit = mark.Release >= 0 ? _rowBudgets.RowDebits[mark.Release] : 0f;
             var key = new WorkPairKey(new(BinaryPrimitives.ReadUInt64LittleEndian(world[(offset + PhysicsGpuAbi.RecordIdentityOffset)..])),
                 new(mark.Target));
-            _rowWorks[key] = new(new((uint)mark.Work), new((uint)staticCollider.Index), key.Target, count, ordinal, 0,
+            _rowWorks[key] = new(new((uint)mark.Work), new((uint)mark.Collider), key.Target, count, ordinal, 0,
                 new(_rowTable.Approach[normals[mark.Point]]), new(debit), debit > 0f ? ContactWorkEffect.Paid : ContactWorkEffect.Passive);
         }
         _contactWorkMarks.Clear();

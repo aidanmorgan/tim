@@ -25,7 +25,7 @@ public partial class Workshop
     private void RefreshAtmosphere()
     {
         if (_atmosphere is not { } choices) return;
-        choices.Disabled = !InBuild;
+        choices.Disabled = !Builds;
         choices.Select(choices.GetItemIndex((int)World.Construction.Atmosphere));
     }
 
