@@ -33,6 +33,7 @@ internal sealed class SubstepPasses
     public readonly IslandPartition Islands = new();
     public readonly RestitutionGroups Groups = new();
     private readonly IslandKernel _kernel = new();
+    /// <summary>The view of the restitution group being solved; an island's is the partition's.</summary>
     private readonly RowView _view = new();
     private readonly RowPassState _state = new();
 
@@ -88,9 +89,10 @@ internal sealed class SubstepPasses
         for (var island = 0; island < Islands.IslandCount; island++)
         {
             var bodySet = Islands.IslandBodies(island);
-            Islands.BuildView(table, bodies, bodySet, Islands.IslandRows(island), SolverPass.Push, step, _view, _state);
-            var result = _kernel.Solve(_view, SolverPass.Push);
-            diagnostics.RecordSolve(SolverPass.Push, _view, result);
+            var view = Islands.ViewOf(island);
+            Islands.BuildView(table, bodies, bodySet, Islands.IslandRows(island), SolverPass.Push, step, view, _state);
+            var result = _kernel.Solve(view, SolverPass.Push);
+            diagnostics.RecordSolve(SolverPass.Push, view, result);
             for (var k = 0; k < bodySet.Length; k++)
             {
                 var b = bodySet[k];
@@ -108,13 +110,14 @@ internal sealed class SubstepPasses
     {
         var n = bodies.Count;
         Array.Copy(_startV, _v, n); Array.Copy(_startW, _w, n);
-        SetState(_startV, _startW, StartImpulse, null, _warmActive, _warmSide);
         for (var island = 0; island < Islands.IslandCount; island++)
         {
             var bodySet = Islands.IslandBodies(island); var rowSet = Islands.IslandRows(island);
-            Islands.BuildView(table, bodies, bodySet, rowSet, SolverPass.Relax, step, _view, _state);
-            var result = _kernel.Solve(_view, SolverPass.Relax);
-            diagnostics.RecordSolve(SolverPass.Relax, _view, result);
+            // Relax starts where Push did, from the same velocities, impulses and activity, so only the targets differ.
+            Islands.Retarget(table, island, SolverPass.Relax);
+            var view = Islands.ViewOf(island);
+            var result = _kernel.Solve(view, SolverPass.Relax);
+            diagnostics.RecordSolve(SolverPass.Relax, view, result);
             for (var k = 0; k < rowSet.Length; k++) Status[rowSet[k]] = result.Status[k];
             if (result.Discarded)
             {

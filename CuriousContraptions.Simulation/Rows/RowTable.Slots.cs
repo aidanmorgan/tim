@@ -52,6 +52,10 @@ internal sealed partial class RowTable
     /// <summary>The slots of the substep's rows, as they were emitted.</summary>
     public ReadOnlySpan<int> Rows => _emitted.AsSpan(0, RowCount);
 
+    /// <summary>How often <see cref="Sort"/> has changed the order. While it stays, the table holds the same rows on the same
+    /// bodies.</summary>
+    public int Changes { get; private set; }
+
     /// <summary>The rows that this substep's <see cref="Sort"/> calls put into the order and took out of it. A row that stays but acts on
     /// other bodies counts in both.</summary>
     public int Joined { get; private set; }
@@ -168,6 +172,7 @@ internal sealed partial class RowTable
         RetirePrevious();
         RetireReleased();
         if (_joined.Count == 0 && !_left) return;
+        Changes++;
         var stayed = 0;
         for (var o = 0; o < _ordered; o++) if (_placed[Order[o]]) Order[stayed++] = Order[o];
         Left += _ordered - stayed;

@@ -51,6 +51,9 @@ internal sealed class RestingIslands(RowTable table, RowAssembler assembler)
 
     public ReadOnlySpan<RestingIsland> Stored => CollectionsMarshal.AsSpan(_stored);
 
+    /// <summary>How often the list of stored islands has changed.</summary>
+    public int Changes { get; private set; }
+
     /// <summary>The points of the islands the last <see cref="ReturnWoken"/> returned: copies made at the wake, as the contact search makes
     /// the points it finds, now the table's. The stored ones stay as they are for a tick that is discarded.</summary>
     public IReadOnlyList<ContactPoint> Returned => _returned;
@@ -68,6 +71,7 @@ internal sealed class RestingIslands(RowTable table, RowAssembler assembler)
     {
         foreach (var resting in island.Bodies) resting.Body.Resting = island;
         _stored.Add(island);
+        Changes++;
     }
 
     /// <summary>A tick's start, once its bodies are read: every stored island whose bodies the world no longer holds asleep at the stored
@@ -92,6 +96,7 @@ internal sealed class RestingIslands(RowTable table, RowAssembler assembler)
         foreach (var resting in island.Bodies) resting.Body.Resting = null;
         _stored.Remove(island);
         _left.Add(island);
+        Changes++;
     }
 
     public void ReleaseAll()
@@ -142,6 +147,7 @@ internal sealed class RestingIslands(RowTable table, RowAssembler assembler)
         _left.Clear();
         _stored.Clear();
         _stored.AddRange(_committed);
+        Changes++;
     }
 
     private void Free(RestingIsland island)

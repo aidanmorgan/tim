@@ -145,6 +145,54 @@ public sealed class RowTableTests
         Assert.Equal(slots, table.Rows.ToArray());
     }
 
+    // The islands of a lasting table are kept while nothing changes and found again when a row or a body does. Two bodies on one row are
+    // one island; when that row lets go of one, it is another's or its own. Failure excluded: parts solved together after they came
+    // apart, or a part whose contact is solved in no island.
+    [Fact]
+    public void TheIslandsFollowTheRowsAndTheBodies()
+    {
+        var table = new RowTable();
+        var partition = new IslandPartition();
+        var bodies = new RowBodyTable();
+        AddBodies(bodies, 1, 2, 3);
+        Assert.Equal([[1, 2], [3]], Islands((1, [1, 2]), (2, [3])));
+        Assert.Equal([[1, 2], [3]], Islands((1, [1, 2]), (2, [3])));
+        Assert.Equal([[1], [2, 3]], Islands((1, [1]), (2, [2, 3])));
+        Assert.Equal([[1]], Islands((1, [1])));
+        // The same row over other bodies: body 1 now stands behind a new body 0.
+        bodies.Clear();
+        AddBodies(bodies, 0, 1);
+        Assert.Equal([[1]], Islands((1, [1])));
+
+        uint[][] Islands(params (ulong Source, uint[] Bodies)[] rows)
+        {
+            Sources(table, rows);
+            partition.Partition(table, bodies, Step);
+            return [.. Enumerable.Range(0, partition.IslandCount).Select(island =>
+                partition.IslandBodies(island).ToArray().Select(body => bodies.Handle[body]).ToArray())];
+        }
+    }
+
+    // The body table's lookup. Failure excluded: a row's impulse moves the body that had the place in an earlier substep, or a part that
+    // cannot move at all.
+    [Fact]
+    public void ABodyIsFoundWhereItStandsNowAndAnAbsentOneNowhere()
+    {
+        var bodies = new RowBodyTable();
+        AddBodies(bodies, 2, 5, 9);
+        Assert.Equal([0, 1, 2], new[] { bodies.IndexOf(2), bodies.IndexOf(5), bodies.IndexOf(9) });
+        bodies.Clear();
+        AddBodies(bodies, 5, 7);
+        Assert.Equal([0, 1], new[] { bodies.IndexOf(5), bodies.IndexOf(7) });
+        foreach (var absent in new uint[] { 0, 2, 6, 9, 10, uint.MaxValue }) Assert.Equal(-1, bodies.IndexOf(absent));
+    }
+
+    private static void AddBodies(RowBodyTable bodies, params uint[] handles)
+    {
+        foreach (var handle in handles)
+            bodies.Add(handle, 1f, Quaternion.Identity, new(6f), Vector3.Zero, Vector3.Zero, Vector3.Zero, Vector3.Zero);
+    }
+
     /// <summary>Emits <paramref name="rows"/> in one substep and returns their sources in the table's order.</summary>
     private static ulong[] Sources(RowTable table, params (ulong Source, uint[] Bodies)[] rows)
     {
