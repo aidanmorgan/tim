@@ -2,7 +2,7 @@
 title: 'Parts at rest cost no contact work, and pairs of neighbours last (ENGINE-RESTING-ISLANDS)'
 type: 'performance'
 created: '2026-12-25'
-status: 'ready-for-dev'
+status: 'done'
 baseline_revision: 'b642663e'
 context:
   - '{project-root}/docs/testing-guidance.md'
@@ -199,3 +199,7 @@ Worktree `lane-engine-speed`, uncommitted, never to be merged. 2,012 tests of th
 ## Out of scope
 
 Reuse of contacts between parts in motion, rows changed in place, the output of a tick, the exact solve of large heaps, workers, and the resolution of a pose far from the origin.
+
+## Publication receipt, 26 December 2026
+
+`a239828946f2835e01bb6b944fbd4a6024e4fef7`, fast-forward from `975ba16a`. Both independent reviews Pass, SnapshotApproval on that SHA. Full local round on it: 11,028 C# tests and 280 Node tests (268 of the page and its workers, 12 of the tools), 0 failed, 0 skipped; maintainability 0 violations. The Pages deployment and the live playtest are pending.

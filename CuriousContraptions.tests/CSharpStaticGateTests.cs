@@ -1569,6 +1569,17 @@ public sealed partial class CSharpStaticGateTests
         Assert.Contains("  deploy:\n    needs: build\n    if: github.ref == 'refs/heads/main'\n", workflow, StringComparison.Ordinal);
     }
 
+    // Two quick pushes: the run of the older commit ends with the second push. Otherwise it could finish last and put the older page back.
+    // One rule for the whole run; a second one at the deploy job would let the older build go on. Other branches and pull requests end nothing.
+    [Fact]
+    public void ANewPushToMainEndsTheRunThatItOvertakes()
+    {
+        var workflow = Read(".github/workflows/pages.yml");
+        Assert.Contains("\nconcurrency:\n  group: pages-${{ github.ref == 'refs/heads/main' && 'main' || github.run_id }}\n  cancel-in-progress: true\njobs:\n",
+            workflow, StringComparison.Ordinal);
+        Assert.Single(Regex.Matches(workflow, @"^\s*concurrency:", RegexOptions.Multiline));
+    }
+
     // ----- swallowed exceptions -----------------------------------------------------------------------------------
 
     private sealed record CatchSite(string Path, int Line, string Container, CatchKind Kind);

@@ -6,7 +6,7 @@ namespace CuriousContraptions;
 
 /// <summary>How far one part's artwork is seen through. The renderer of this project draws what a material says and ignores a node's own
 /// transparency, so the part draws with its own copy of every material, made once, whose alpha is scaled. Declared colours keep
-/// reaching the copies, because they write to the material that a mesh has at that time.</summary>
+/// reaching the copies: the part tells their writers when its meshes draw with other materials.</summary>
 internal sealed class PartOpacity
 {
     private readonly record struct Surface(StandardMaterial3D Material, float Alpha, BaseMaterial3D.TransparencyEnum Transparency,
@@ -15,14 +15,17 @@ internal sealed class PartOpacity
     private readonly List<Surface> _surfaces = [];
     private float _shown = 1f;
 
-    /// <summary>Shows the meshes with <paramref name="opacity"/> times their own opacity; 1 is exactly their own look.</summary>
-    public void Show(ReadOnlySpan<MeshInstance3D> meshes, float opacity)
+    /// <summary>Shows the meshes with <paramref name="opacity"/> times their own opacity; 1 is exactly their own look. Says whether the meshes
+    /// draw with other materials from now on.</summary>
+    public bool Show(ReadOnlySpan<MeshInstance3D> meshes, float opacity)
     {
         if (!(opacity > 0f && opacity <= 1f)) throw new ArgumentOutOfRangeException(nameof(opacity));
-        if (opacity == _shown) return;
-        if (_surfaces.Count == 0) CopyMaterials(meshes);
+        if (opacity == _shown) return false;
+        var copied = _surfaces.Count == 0;
+        if (copied) CopyMaterials(meshes);
         foreach (var surface in _surfaces) Draw(surface, opacity);
         _shown = opacity;
+        return copied;
     }
 
     /// <summary>Lets go of the copies while the part that draws them is freed. Left to the garbage collector, a copy is freed on another thread

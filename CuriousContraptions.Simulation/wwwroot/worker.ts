@@ -7,7 +7,7 @@ import { dotnet } from './_framework/dotnet.js';
 import { EventRingMemory } from '../event-ring-cursor.js';
 
 // A rejected module evaluation raises no error event on the page, so a runtime that cannot load reports itself, and what the cause is.
-function loadFailed(error: unknown, cause: { fileFailure?: boolean; memoryFailure?: boolean } = {}): never {
+function loadFailed(error: unknown, cause: { fileFailure?: boolean; memoryFailure?: boolean }): never {
     self.postMessage({ failure: true, ...cause, detail: 'The simulation could not load. ' + String(error) });
     self.close();
     throw error;

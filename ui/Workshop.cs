@@ -343,6 +343,9 @@ public partial class Workshop : Node3D
         _palette = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         _palette.AddThemeConstantOverride("separation", 7);
         _paletteScroll.AddChild(_palette);
+        // The list is as high as its content and the settings below it leave room for. The window's own size comes through ResizeInterface.
+        _palette.MinimumSizeChanged += ResizePartsToolbox;
+        left.MinimumSizeChanged += ResizePartsToolbox;
         _detail = Paragraph("Choose a part, then click the workbench.", 14, Muted, new(180, 0));
         left.AddChild(_detail);
         _connectionChoices = new VBoxContainer { Name = "ConnectionChoices" }; left.AddChild(_connectionChoices);
@@ -471,10 +474,13 @@ public partial class Workshop : Node3D
     /// it breaks into more and grows upwards.</summary>
     private void PlaceSlowRun()
     {
+        if (!_slowRun.Visible) return;
         var layout = GetViewport().GetVisibleRect().Size / _canvas.Transform.Scale;
         var list = _partDockContents.GetParent<PanelContainer>();
         var half = layout.X / 2 - list.Position.X - list.Size.X - 16;
         _slowRun.Size = new(2 * half, 0);
+        // The label breaks its text for a new width only when it is asked, so its own size still has the height for the width before.
+        _slowRun.Size = new(2 * half, _slowRun.GetMinimumSize().Y);
         _slowRun.Position = new(layout.X / 2 - half, layout.Y - 96 - _slowRun.Size.Y);
     }
 

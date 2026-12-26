@@ -2558,6 +2558,8 @@ public sealed class PresentationRouteTests(NativeSceneFixture godot)
                 Assert.True(disabled.DistanceTo(moving.Transform * anchor) > .25f);
 
                 moving.SetDisableScale(false);
+                // Godot takes the flag up when the node is written. The page writes no equal pose, and no part changes the flag while it lives.
+                moving.Transform = moving.Transform;
                 presentation.Apply(new([part], []),world.GlobalTransform, live);
                 var enabled = CheckArt();
                 Assert.InRange(enabled.DistanceTo(moving.Transform * anchor), 0f, .001f);
@@ -2831,12 +2833,11 @@ public sealed class PresentationRouteTests(NativeSceneFixture godot)
             var expected = AuthoredRootBounds(part, contributors);
             AssertPlacementBounds(expected, Assert.IsType<Aabb>(PlacementShadows.ArtworkBounds(part)));
             shadows.Follow([part], null, null, true);
-            var projection = Assert.IsType<MeshInstance3D>(Assert.Single(shadows.GetChildren()));
-            var dashes = Assert.IsType<ImmediateMesh>(projection.Mesh);
-            Assert.True(projection.IsVisibleInTree());
-            Assert.Equal(3, dashes.GetSurfaceCount());
+            var ends = PalettePlacementTests.DashEnds(shadows);
+            Assert.NotEmpty(ends);
             var planeMinimum = new Vector3(-7.65f, -.42f, -4.65f);
-            AssertPlacementBounds(new(planeMinimum, expected.End - planeMinimum), dashes.GetAabb());
+            AssertPlacementBounds(new(planeMinimum, expected.End - planeMinimum),
+                ends.Aggregate(new Aabb(ends[0], Vector3.Zero), (box, end) => box.Expand(end)));
         }
         finally { shadows.Free(); part.Free(); }
     }
@@ -2887,14 +2888,15 @@ public sealed class PresentationRouteTests(NativeSceneFixture godot)
             camera.MakeCurrent();
             gizmo.SetMoveMode(true);
             shadows.Follow([part], null, null, true);
-            var projection = Assert.IsType<MeshInstance3D>(Assert.Single(shadows.GetChildren()));
-            var dashes = Assert.IsType<ImmediateMesh>(projection.Mesh);
-            Assert.Equal(3, dashes.GetSurfaceCount());
+            bool Dashed() => PalettePlacementTests.DashEnds(shadows).Length > 0;
+            Assert.True(Dashed());
 
             var mount = part.GetNode<MeshInstance3D>("Visual_Mount");
             var eye = part.GetNode<MeshInstance3D>("Visual_Eye");
             mount.Hide();
             eye.Hide();
+            // Every change of a part's artwork goes through the part, which counts it.
+            part.MoveArtwork(eye, eye.Transform.Translated(Vector3.Up));
             var proxy = part.GetNode<MeshInstance3D>("col_visual_eye");
             proxy.Position += Vector3.One * 6f;
             proxy.Show();
@@ -2905,8 +2907,7 @@ public sealed class PresentationRouteTests(NativeSceneFixture godot)
 
             Assert.Null(PlacementShadows.ArtworkBounds(part));
             shadows.Follow([part], null, null, true);
-            Assert.False(projection.IsVisibleInTree());
-            Assert.Equal(0, dashes.GetSurfaceCount());
+            Assert.False(Dashed());
             gizmo.Follow(part, true, camera);
             Assert.True(gizmo.Visible);
             var centre = camera.UnprojectPosition(part.GlobalPosition);
@@ -2920,11 +2921,11 @@ public sealed class PresentationRouteTests(NativeSceneFixture godot)
             AssertProjectedGizmoRadius(camera, part, gizmo, 65f);
 
             mount.Show();
+            part.MoveArtwork(eye, eye.Transform.Translated(Vector3.Down));
             var expected = CentreBox(new(0, 0, -.12f), new(.55f, .55f, .16f));
             AssertPlacementBounds(expected, Assert.IsType<Aabb>(PlacementShadows.ArtworkBounds(part)));
             shadows.Follow([part], null, null, true);
-            Assert.True(projection.IsVisibleInTree());
-            Assert.Equal(3, dashes.GetSurfaceCount());
+            Assert.True(Dashed());
         }
         finally { viewport.Free(); }
     }

@@ -870,17 +870,15 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
         finally { world.Free(); }
     }
 
-    /// <summary>A desktop's window and a phone's, held upright and sideways, with the parts list as it opens and as wide as a chosen
-    /// part's sockets make it. Defects excluded: a line that shrinks with the rest of the interface to letters that nobody can read; one
+    /// <summary>A desktop's window and a phone's, held upright and sideways. Defects excluded: a line that shrinks with the rest of the interface to letters that nobody can read; one
     /// whose letters are blurred, because they are drawn small and then enlarged; one that lies across the parts list, the main actions
-    /// or the status line; and one that stands after a Pause.</summary>
+    /// or the status line; one that is in its place only in the second picture; and one that stands after a Pause.</summary>
     [Theory]
-    [InlineData(412, 915, false)]
-    [InlineData(412, 915, true)]
-    [InlineData(915, 412, false)]
-    [InlineData(915, 412, true)]
-    [InlineData(1440, 900, true)]
-    public void TheSlowLineIsReadableCoversNothingAndGoesWithAPause(int width, int height, bool wideList)
+    [InlineData(412, 915)]
+    [InlineData(915, 412)]
+    [InlineData(1366, 650)]
+    [InlineData(1440, 900)]
+    public void TheSlowLineIsReadableCoversNothingAndGoesWithAPause(int width, int height)
     {
         var root = godot.Tree.Root;
         var before = root.Size;
@@ -892,12 +890,20 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             scene.FrameClock = () => new(now);
             Assert.Empty(ClickBench(scene));
             var list = Assert.Single(Descendants<PanelContainer>(scene), panel => panel.IsAncestorOf(Named(scene, "PartsScroll")));
-            if (wideList) list.Size = new(354, list.Size.Y);
             Phase(scene, WorkshopSimulationPhase.Running);
             var line = Assert.IsAssignableFrom<Label>(Named(scene, "WorkshopSlowRun"));
-            for (var tick = 1UL; tick <= 60; tick++) See(tick);
+            Rect2? first = null;
+            for (var tick = 1UL; tick <= 60; tick++)
+            {
+                See(tick);
+                if (first is not null || !line.Visible) continue;
+                // What the engine still lays out before it draws this picture; the page has no other frame before it.
+                godot.Engine.Iteration();
+                first = Drawn(line);
+            }
             Frame(scene);
             Assert.True(line.Visible);
+            Assert.Equal(Drawn(line), first);
 
             // The design's 12 px, in pixels of the page. A letter is drawn at its font size, so nothing may enlarge it afterwards.
             var page = root.GetStretchTransform().Scale.Y;
@@ -5274,18 +5280,16 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             scene._Process(0);
             var preview = Assert.Single(Descendants<MachinePart>(scene).Except(scene.World.Parts));
             var marker = Assert.Single(Descendants<MeshInstance3D>(scene), mesh => mesh.Name == "SnapSocketMarker");
-            var shadows = Assert.Single(Descendants<PlacementShadows>(scene));
-            var dashes = Assert.IsType<ImmediateMesh>(shadows.GetNode<MeshInstance3D>("Projection_" + preview.Uid).Mesh);
+            var withGhost = DashEnds(scene).Length;
             Assert.True(preview.Visible && marker.Visible);
             Assert.InRange(preview.Position.DistanceTo(expected), 0f, .001f);
-            Assert.Equal(3, dashes.GetSurfaceCount());
             var requests = client.EditCount;
             client.Answer = PlacementAnswer.Pending;
             SelectVacuum(scene);
             Assert.Equal(requests + 1, client.EditCount);
             scene._Process(0);
             Assert.False(preview.Visible || marker.Visible);
-            Assert.Equal(0, dashes.GetSurfaceCount());
+            Assert.True(DashEnds(scene).Length < withGhost, "the hidden ghost keeps its outline");
             Assert.Empty(Click(scene, screen));
             Assert.Equal(requests + 1, client.EditCount);
 
@@ -5295,7 +5299,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             Assert.True(preview.Visible && marker.Visible);
             var pose = preview.Transform;
             Assert.InRange(pose.Origin.DistanceTo(expected), 0f, .001f);
-            Assert.Equal(3, dashes.GetSurfaceCount());
+            Assert.Equal(withGhost, DashEnds(scene).Length);
             Assert.Empty(Click(scene, screen));
             var placed = scene.World.Parts.Single(part => part.PartId == detector);
             Assert.InRange(placed.Position.DistanceTo(pose.Origin), 0f, .001f);

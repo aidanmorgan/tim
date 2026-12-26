@@ -4,7 +4,7 @@ import { EventRingCursor, eventDelivery } from '../event-ring-cursor.js';
 import { TickRingReader } from '../tick-ring.js';
 
 // A rejected module evaluation raises no error event on the page, so a runtime that cannot load reports itself, and what the cause is.
-function loadFailed(error: unknown, cause: { fileFailure?: boolean; memoryFailure?: boolean } = {}): never {
+function loadFailed(error: unknown, cause: { fileFailure?: boolean; memoryFailure?: boolean }): never {
     self.postMessage({ failure: true, ...cause, detail: 'The animation could not load. ' + String(error) });
     self.close();
     throw error;
