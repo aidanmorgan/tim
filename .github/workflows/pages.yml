@@ -8,6 +8,10 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+# A new push to main ends the run that it overtakes, so an older build can never replace a newer page. Every other run stands alone.
+concurrency:
+  group: pages-${{ github.ref == 'refs/heads/main' && 'main' || github.run_id }}
+  cancel-in-progress: true
 jobs:
   build:
     runs-on: ubuntu-24.04
@@ -73,9 +77,6 @@ jobs:
   deploy:
     needs: build
     if: github.ref == 'refs/heads/main'
-    concurrency:
-      group: github-pages
-      cancel-in-progress: false
     runs-on: ubuntu-24.04
     permissions:
       pages: write
