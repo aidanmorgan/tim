@@ -101,7 +101,7 @@ public partial class Workshop
             if (result.Outcome == WorkshopCommandOutcome.Applied) { _queuedCuts.Add((epoch, span)); return true; }
             if (!_workshopUiRemoved && World.WorkshopRead.Epoch == epoch) TellRefusal(result);
         }
-        catch (Exception error) { var failure = WorkshopUiFailure.Report(error, Diagnostics); if (!_workshopUiRemoved) _status.Text = failure; }
+        catch (Exception error) { var failure = WorkshopUiFailure.Report(error, Diagnostics); if (!_workshopUiRemoved) SayNotDone(failure); }
         return false;
     }
     private async Task<bool> ReconnectAsync(WorkshopConnection link, bool add)

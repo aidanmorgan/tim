@@ -32,6 +32,7 @@ internal partial class ConnectionToolBar : HBoxContainer
             var kind = ConnectionKinds.Of(domain);
             var button = new WorkshopButton { Name = kind.Word + "Tool", FocusMode = FocusModeEnum.None, MouseDefaultCursorShape = CursorShape.PointingHand };
             button.SetMeta("action_label", kind.Word);
+            button.Words = new(kind.Word, "connect two parts with it; a second press puts it away");
             var row = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore, Alignment = AlignmentMode.Center };
             row.AddThemeConstantOverride("separation", 8);
             row.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);

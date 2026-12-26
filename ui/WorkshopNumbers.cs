@@ -143,6 +143,7 @@ public partial class NumberRow : HBoxContainer
         row._field.Name = name;
         row._less.SetMeta("action_label", name + " −");
         row._more.SetMeta("action_label", name + " +");
+        (row._less.Words, row._more.Words) = (new(caption.Words, "make it smaller"), new(caption.Words, "make it larger"));
         row.Show(value);
         return row;
     }
@@ -271,8 +272,8 @@ public partial class Workshop
     private void SayOutsideRange()
     {
         if (_workshopUiRemoved) return;
-        _status.Text = WorkshopRejectionWords.OutsideRange;
-        if (!_line.IsEmpty) Join(new(nameof(SayOutsideRange), () => { _status.Text = WorkshopRejectionWords.OutsideRange; return Task.FromResult(true); }));
+        SayNotDone(WorkshopRejectionWords.OutsideRange);
+        if (!_line.IsEmpty) Join(new(nameof(SayOutsideRange), () => { SayNotDone(WorkshopRejectionWords.OutsideRange); return Task.FromResult(true); }));
     }
 
     /// <summary>Ends every number that is being held, typed or dragged, which puts it in the line.</summary>

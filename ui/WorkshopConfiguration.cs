@@ -188,7 +188,7 @@ public partial class Workshop
                 else TellRefusal(result.Result);
             }
         }
-        catch (Exception error) { var failure = WorkshopUiFailure.Report(error, Diagnostics); if (!_workshopUiRemoved) _status.Text = failure; }
+        catch (Exception error) { var failure = WorkshopUiFailure.Report(error, Diagnostics); if (!_workshopUiRemoved) SayNotDone(failure); }
         return accepted;
     }
 

@@ -69,69 +69,74 @@ public static class WorkshopIcons
         return ImageTexture.CreateFromImage(image);
     }
 
-    public static void Apply(Button button, string action) => Show(button, action, Picture(action).Icon);
+    public static void Apply(WorkshopButton button, string action) => Show(button, action);
 
     /// <summary>The picture with its word beside it, for the buttons that stand on the page itself.</summary>
-    public static void ApplyWithWord(Button button, string action)
-    {
-        var (word, icon) = Picture(action);
-        Show(button, action, icon);
-        button.Text = word;
-    }
+    public static void ApplyWithWord(WorkshopButton button, string action) => button.Text = Show(button, action);
 
-    private static (string Word, string Icon) Picture(string action) => action switch
+    /// <summary>One line for each action: its word, its picture and what a press on it does (<see cref="ButtonWords"/>). An action without a
+    /// line has words of its own that say all.</summary>
+    private static (string Word, string Icon, string Does) Of(string action) => action switch
         {
-            "▶  Run machine" => ("Run", "play"),
-            "■  Back to building" => ("Back to building", "square"),
-            "↶  Build again" => ("Build again", "rotate-ccw"),
-            "↶ Reset" => ("Back to building", "square"),
-            "↺ Undo" => ("Undo", "undo-2"),
-            "↶ View" => ("View left", "rotate-ccw"),
-            "View ↷" => ("View right", "rotate-cw"),
-            "↶ Tilt" => ("Tilt left", "rotate-ccw"),
-            "Tilt ↷" => ("Tilt right", "rotate-cw"),
-            "Turn 90°" => ("Quarter turn", "rotate-cw"),
-            "↕ Lift" => ("Lift", "move-vertical"),
-            "↑" => ("", "arrow-up"),
-            "↓" => ("", "arrow-down"),
-            "Zoom +" => ("Zoom in", "zoom-in"),
-            "Zoom −" => ("Zoom out", "zoom-out"),
-            "Remove" => ("Remove", "trash"),
-            "Save" => ("Save", "save"),
-            "Load" => ("Load", "folder-open"),
-            "Show hint" => ("Hint", "lightbulb"),
-            "Cancel / deselect" => ("Deselect", "x"),
-            "More…" => ("More", "sliders-horizontal"),
-            "Menu" => ("Menu", "sliders-horizontal"),
-            "Goal" => ("Goal", "lightbulb"),
-            "Reset camera" => ("Reset camera", "rotate-ccw"),
-            "Move mode" => ("Move", "custom:move"),
-            "Rotate mode" => ("Turn", "rotate-cw"),
-            "Resize mode" => ("Resize", "custom:resize"),
-            "Front view" => ("Front view", "custom:front"),
-            "3D view" => ("3D view", "custom:cube"),
-            "Move selected here" => ("Move to layer", "custom:move"),
-            "Fine rotate" => ("Fine rotate", "sliders-horizontal"),
-            _ when action.EndsWith(" −", StringComparison.Ordinal) => (action[..^2], "minus"),
-            _ when action.EndsWith(" +", StringComparison.Ordinal) => (action[..^2], "plus"),
-            _ => (action, "")
+            "▶  Run machine" => ("Run", "play", "start the machine"),
+            "■  Back to building" => ("Back to building", "square", "end the Run and put every part back"),
+            "↶ Reset" => ("Back to building", "square", "end the Run and put every part back"),
+            "↺ Undo" => ("Undo", "undo-2", "take back the last change"),
+            "Pause" => ("Pause", "", "hold the machine still"),
+            "Resume" => ("Resume", "", "let the machine go on"),
+            "Step" => ("Step", "", "move the paused machine on by one tick"),
+            "↶ View" => ("View left", "rotate-ccw", "turn the view to the left"),
+            "View ↷" => ("View right", "rotate-cw", "turn the view to the right"),
+            "↶ Tilt" => ("Tilt left", "rotate-ccw", "tilt the part to the left by 5°"),
+            "Tilt ↷" => ("Tilt right", "rotate-cw", "tilt the part to the right by 5°"),
+            "Turn 90°" => ("Quarter turn", "rotate-cw", "turn the part by 90°"),
+            "↕ Lift" => ("Lift", "move-vertical", "drag up or down to change the part's height"),
+            "↑" => ("Raise", "arrow-up", "lift the part by half a metre"),
+            "↓" => ("Lower", "arrow-down", "lower the part by half a metre"),
+            "Zoom +" => ("Zoom in", "zoom-in", "show the machine larger"),
+            "Zoom −" => ("Zoom out", "zoom-out", "show more of the bench"),
+            "Remove" => ("Remove", "trash", "take the selected part away"),
+            "Save" => ("Save", "save", "keep this machine in this browser"),
+            "Load" => ("Load", "folder-open", "bring back the saved machine"),
+            "Show hint" => ("Hint", "lightbulb", "show or hide help for this lesson"),
+            "Cancel / deselect" => ("Deselect", "x", "let go of the part in hand"),
+            "Menu" => ("Menu", "sliders-horizontal", "show or hide saving, playback, difficulty and the camera"),
+            "Goal" => ("Goal", "lightbulb", "show or hide what to do"),
+            "Reset camera" => ("Reset camera", "rotate-ccw", "go back to the opening view"),
+            "Move mode" => ("Move", "custom:move", "show or hide arrows that move the part"),
+            "Rotate mode" => ("Turn", "rotate-cw", "show or hide rings that turn the part"),
+            "Resize mode" => ("Resize", "custom:resize", "show or hide squares that stretch the part"),
+            "Front view" => ("Front view", "custom:front", "look straight at the bench"),
+            "3D view" => ("3D view", "custom:cube", "look at the bench from an angle"),
+            "Move selected here" => ("Move to layer", "custom:move", "bring the selected part to the depth in use"),
+            "Fine rotate" => ("Fine rotate", "sliders-horizontal", "show or hide exact turns, height and depth"),
+            "Settings" => ("Settings", "", "change how this part works"),
+            "Cut rope" => ("Cut rope", "", "cut this rope for the rest of the Run"),
+            _ when action.EndsWith(" −", StringComparison.Ordinal) => (action[..^2], "minus", "turn the part back by 5°"),
+            _ when action.EndsWith(" +", StringComparison.Ordinal) => (action[..^2], "plus", "turn the part on by 5°"),
+            _ => (action, "", "")
         };
 
-    private static void Show(Button button, string action, string icon)
+    /// <summary>Gives the button the picture of an action. The word that belongs to it.</summary>
+    private static string Show(WorkshopButton button, string action)
     {
+        var (word, icon, does) = Of(action);
         button.SetMeta("action_label", action);
         button.Text = "";
         button.Icon = icon.StartsWith("custom:", StringComparison.Ordinal) ? Pictogram(icon[7..]) : icon.Length > 0 ? Load(icon) : Pictogram("move");
         button.ExpandIcon = false;
-        button.TooltipText = "";
         button.AddThemeConstantOverride("icon_max_width", 20);
+        button.Words = does.Length > 0 ? new(word, does) : null;
+        return word;
     }
 }
 
-// Compact, wrapped tooltips; long explanations belong in the side panel.
 public partial class WorkshopButton : Button
 {
     private (StyleBox Normal, StyleBox Hover)? _resting;
+
+    /// <summary>What the hint line says of the button; null when its own words say all.</summary>
+    public ButtonWords? Words { get; set; }
 
     /// <summary>Whether the button keeps its pressed look, because what it asks for has not happened yet.</summary>
     public bool Wanted
@@ -145,14 +150,5 @@ public partial class WorkshopButton : Button
             AddThemeStyleboxOverride("normal", normal);
             AddThemeStyleboxOverride("hover", hover);
         }
-    }
-
-    public override GodotObject _MakeCustomTooltip(string forText)
-    {
-        return new Label
-        {
-            Text = forText, CustomMinimumSize = new(180, 0),
-            AutowrapMode = TextServer.AutowrapMode.WordSmart
-        };
     }
 }

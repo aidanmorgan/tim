@@ -210,6 +210,12 @@ The other 34 files merge without a conflict of text. Read by eye all the same, b
 | `AClickOnAPartDuringACheckSaysToWait` | The press waits its turn now. `ADragThatBeginsBeforeTheAnswerMovesNothingAndSaysWhy` covers a drag in that moment. |
 | `ADoubleTapOnRunDuringASlowChangeStartsTheMachineOnce` | The rule has changed; `ASecondPressOnRunDuringASlowChangeLeadsBack` stands in its place. |
 | `ATapOnAPlaybackButtonPressesItAndASwipeDoesNot`, the rows at 412 × 915 | The menu needs no scrolling there, and the upright phone is out of scope. The rows at 915 × 412 stay. |
+| `AnOverdueResetOfAStoppedMachineCanBeAskedAgain` | The rule has changed: an overdue way back goes on by itself and needs no second press. `AnOverdueWayBackFromAStoppedMachineIsNamed` covers the words and the arrival, `ASecondPressOnAnOverdueWayBackDoesNotCancelIt` a second press. |
+| `AMouseClickDuringAWaitIsAnswered`, the row Reset | While building there is no Reset to press. The rest is now `AMouseClickDuringAWaitIsDoneAfterIt`; "Back to building" during a wait is in `RunDoesWhatItsButtonSaysAtThePress` and the row `BackToBuilding` of the ends of waits (`EndsOfWaits`). |
+| `AnActionDuringAWaitSaysThatTheLastChangeIsStillChecked`, the row Down | The action waits its turn now: `WhatIsAskedDuringAWaitIsDoneOnceTheBallHasItsPlace`. Its row Lift asks for a change of the height in place of Down, by which a ball that already stands would not move. |
+| `SolvedStandsBetweenTheLevelPickerAndTheGoalButtonClearOfBoth` | `SolvedStandsInTheFreePlaceOfTheTopRow` finds SOLVED clear of the picker, of every button of the row and of the bench. |
+| `PartLookTests`, the step "another click is told to wait" | The click is not refused any more; it waits its turn. `APressWaitsForTheAnswerAndIsThenDone` covers it (Place), and `APartLandsWhereTheWaitingClickWas` its place. |
+| `PartsListTests`, the changed status line after an answer, now only where the machine runs | Back in building the line may say the same words as before the Run. The rows being usable again is still checked for each end. |
 
 <a id="run-button"></a>
 **The Run button** (decided by the coordinator on 26 December 2026; built in the commit after the merge). A button does what it says at the moment of the press.
@@ -219,7 +225,7 @@ The other 34 files merge without a conflict of text. Read by eye all the same, b
 - Each press of the key counts. The repeats of a key that is held down do not.
 - Native tests, each during a slow check and during a normal start: one press, a double-click, and two separate presses; the double-click also on "Back to building"; the key pressed twice, and held down.
 - In Chrome a real double-click is played in both directions, because there the browser decides what the engine marks.
-- `docs/design/player-experience.md` gets the rule with the merge.
+- The rule stands in [player experience, rule 12](../../docs/design/player-experience.md#run-undo-and-the-view).
 
 **Proof after the merge**
 
@@ -251,8 +257,24 @@ Both passed `aa128021`. Repaired after it, from the coordinator's look at the pi
 
 Both passed `7a6f0e9f` with no finding. Decided by the coordinator for the commit after the merge:
 
-- "More surface friction" in the Menu can never be used and goes.
+- "More surface friction" in the Menu can never be used; it is gone.
 - Undo is on while building when there is something to take back, or when a change is being checked or waits; during a Run and on the way back it is switched off. Its key then says "Press Back to building first." Tests: during a Run, after coming back, with nothing to undo, during a check (the very first change too), and the key.
+
+The merge `8bfca4e6` failed both reviews. Repaired in the commit after it:
+
+- A click that waited its turn was read with the view and the depth of its turn, so the part landed elsewhere, or nothing was chosen. The press now keeps the ray, the depth and whether the page was free there (`BenchAim`), for every press on the bench. `APartLandsWhereTheWaitingClickWas` and `AWaitingClickChoosesThePartThatWasUnderIt` cover turning, moving, zooming, the front view, the depth and an opened menu.
+- The reason of a refused waiting click stands at that click, also after a key (`ARefusedWaitingClickSaysWhyWhereItWas`).
+- The table of deleted and narrowed tests above is complete, and two missing spaces are set.
+
+With them came, from the live page: the name and purpose of every button in the status line, and no empty bar any more (`EveryIconIsNamedInTheHintLine`, `ASwitchedOffButtonSaysWhy`, `NothingFloatsBesideAButton`); every text whole on that line (`TheStatusLineShowsAllItsWords`, `EveryRefusalStandsWholeOnTheHintLine`); and what the machine does after a late answer to Pause (`ALateAnswerToPauseSaysWhatTheMachineDoes`).
+
+Played in Chrome on 26 December 2026 with mouse and keyboard only, on a local Release build, in the angled view:
+
+- Solved from the empty list: "Wait for it", "The domino effect", "Bounce into depth" (from the angle that it now opens with, turned to by hand), "Wind, then release" and "Saved for later".
+- A real double-click on Run starts the machine once, and one on "Back to building" leads back once.
+- The names of buttons were read on the status line at 1440 × 900 and 1366 × 650; no bar and no tooltip appeared.
+- **Not met:** with about 140 dominoes and a counter, laying the connection and Undo made no task over 50 ms, but taking the strand in hand made one task of 95 to 131 ms. The other lanes were busy on the same computer (load about 10). Nearly every part fades at that press, which is the likely cause; it was not measured apart.
+- Not played: a press during a slow change with the view turned meanwhile. The native tests are the proof for it, because the page answers too fast by hand.
 
 **The deleted gate choosers.** Each case laid a wire that closes a loop of gates. The page asks `ConnectionAdmission`, and storing a machine asks the same rules, so the loop itself is tested natively. All 21 cases have a native test, each on the same `LoopCase`, and none had to come back.
 

@@ -19,9 +19,6 @@ textures/default_filters/use_nearest_mipmap_filter=false
 environment/defaults/default_clear_color=Color(0.04, 0.06, 0.09, 1)
 anti_aliasing/quality/msaa_3d=2
 
-[gui]
-timers/tooltip_delay_sec=1.2
-
 [physics]
 common/physics_ticks_per_second=120
 

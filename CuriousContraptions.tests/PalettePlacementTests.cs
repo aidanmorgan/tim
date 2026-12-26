@@ -5039,7 +5039,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             Assert.Equal((WorkshopSimulationPhase.Running, Refused), (scene.World.WorkshopPhase, VisibleStatus(scene)));
             client.Answer = PlacementAnswer.Applied;
             Action(scene, "Pause");
-            Assert.Equal((WorkshopSimulationPhase.Paused, "Playback updated."), (scene.World.WorkshopPhase, VisibleStatus(scene)));
+            Assert.Equal((WorkshopSimulationPhase.Paused, "Paused. Step advances one tick; Resume continues from here."), (scene.World.WorkshopPhase, VisibleStatus(scene)));
 
             client.Answer = PlacementAnswer.Rejected;
             ActionButton(scene, "↶ Reset").EmitSignal(Button.SignalName.Pressed);

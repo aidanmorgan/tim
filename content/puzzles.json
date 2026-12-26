@@ -3480,7 +3480,7 @@
     "title": "Bounce into depth",
     "subtitle": "06 / Round rebounds",
     "description": "This slope climbs into the depth of the workbench. Use the bumper to kick the ball up it, into the receiver at the back.",
-    "hint": "Turn the view to see the slope from the side. Stand the bumper at its near foot, so that it kicks the ball to the back.",
+    "hint": "You see the slope from its side. Stand the bumper in line with it at its low end, so that it kicks the ball up to the back.",
     "inventory": [
       {
         "part": "bumper",
@@ -3927,9 +3927,13 @@
       "order": 4,
       "title": "Bounce into depth",
       "task": "This slope climbs into the depth of the workbench. Use the bumper to kick the ball up it, into the receiver at the back.",
-      "hint": "Turn the view to see the slope from the side. Stand the bumper at its near foot, so that it kicks the ball to the back.",
-      "status": "Stand the bumper at the near foot of the slope. Run shows the kick; Back to building lets you try again.",
-      "precision_status": "Receiver assistance updated. Placement remains manual."
+      "hint": "You see the slope from its side. Stand the bumper in line with it at its low end, so that it kicks the ball up to the back.",
+      "status": "Stand the bumper at the low end of the slope. Run shows the kick; Back to building lets you try again.",
+      "precision_status": "Receiver assistance updated. Placement remains manual.",
+      "view": {
+        "azimuth": 1.2,
+        "elevation": 0.48
+      }
     }
   },
   {

@@ -36,6 +36,7 @@ public partial class Workshop
         // A change on its way keeps the way out on, which answers. So does any overdue command: the worker is then asked to cancel it.
         _reset.Disabled = !TakesReset && !(CanResetAuthority && (Checks || World.TransportState == WorkshopTransportState.TimedOut));
         _run.Disabled = !CanResetAuthority || (!Builds && !(IsMachineShown && TakesReset));
+        _undoButton.Disabled = !TakesUndo;
         RefreshPlayback();
         RefreshWayOut();
     }
@@ -51,8 +52,13 @@ public partial class Workshop
     /// <summary>The word in the Menu for the way out: of a Run, or, while building, of a change that has no answer yet.</summary>
     private string WayOut => _inRun ? "Back to building" : "Cancel";
     /// <summary>The Menu offers a way out only when there is something to leave.</summary>
-    private void RefreshWayOut() =>
-        (_reset.Visible, _reset.Text) = (_inRun || World.TransportState == WorkshopTransportState.TimedOut, WayOut);
+    private void RefreshWayOut()
+    {
+        _reset.Visible = _inRun || World.TransportState == WorkshopTransportState.TimedOut;
+        if (_reset.Text == WayOut) return;
+        if (_inRun) WorkshopIcons.ApplyWithWord(_reset, "↶ Reset");
+        else (_reset.Text, _reset.Words) = (WayOut, new(WayOut, "ask the machine to drop the last change"));
+    }
     private void Playback(WorkshopCommandKind kind) => AskMachine(new(kind));
     /// <summary>True when the machine took it.</summary>
     private async Task<bool> SendPlaybackAsync(WorkshopCommandKind kind)
@@ -63,14 +69,16 @@ public partial class Workshop
             if (_workshopUiRemoved) return false;
             var taken = result.Result.Outcome == WorkshopCommandOutcome.Applied;
             if (!taken) TellRefusal(result.Result);
+            // The words say what the answer has made of the Run. The page can have drawn that state long ago, or not yet.
+            else if (result.Applicable && World.WorkshopPhase is WorkshopSimulationPhase.Running or WorkshopSimulationPhase.Paused)
+                _status.Text = RunWords(kind == WorkshopCommandKind.Resume ? WorkshopSimulationPhase.Running : WorkshopSimulationPhase.Paused);
             // A newer state came before this answer, and has its own words.
-            else if (!result.Applicable) ReconcileCommittedUi();
-            else _status.Text = "Playback updated.";
+            else ReconcileCommittedUi();
             return taken;
         }
         catch (Exception error)
         {
-            var failure = WorkshopUiFailure.Report(error, Diagnostics); if (!_workshopUiRemoved) _status.Text = failure;
+            var failure = WorkshopUiFailure.Report(error, Diagnostics); if (!_workshopUiRemoved) SayNotDone(failure);
             return false;
         }
         finally
@@ -88,7 +96,7 @@ public partial class Workshop
     {
         GD.PushError($"Workshop handler '{handler}' failed: {error}");
         if (_workshopUiRemoved) return;
-        try { _status.Text = WorkshopRejectionWords.Defect; }
+        try { SayNotDone(WorkshopRejectionWords.Defect); }
         catch (Exception statusError) { GD.PushError($"Workshop handler '{handler}' could not show its failure: {statusError}"); }
     }
 
@@ -184,7 +192,7 @@ public partial class Workshop
     private void CommitSelected(Action restorePreview, bool dock = false)
     {
         if (_line.IsEmpty) Join(new(nameof(CommitSelected), () => CommitSelectedAsync(restorePreview, dock)));
-        else { restorePreview(); StopSearch(); Refuse(WorkshopRejectionWords.StillWorking); }
+        else { restorePreview(); StopSearch(); Refuse(WorkshopRejectionWords.StillWorking, _pointer); }
     }
 
     private async Task<bool> CommitSelectedAsync(Action restorePreview, bool dock = false)
