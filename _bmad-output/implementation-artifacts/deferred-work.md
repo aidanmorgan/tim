@@ -1078,7 +1078,7 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **summary:** a ball that rolls off the bench goes on at bench height over an unseen floor. The solid must end where the drawn bench ends, and the ball must fall. What becomes of a body that falls for ever needs a defined answer; the design is to be searched for one first.
 - **evidence:** live playtest: a Basketball that rolls off the front slows and stops in mid-air after about 16 s.
 - **rationale:** a change of the shared physics scene, outside the opening view.
-- **destination:** its own story, owner this lane, after the second page commit.
+- **destination:** [its contract](spec-bench-edge.md), after ENGINE-RESTING-ISLANDS.
 - **status:** open.
 
 ### HOLLOW-PAIR-COST: one exact test of two pipe walls that nearly touch holds a frame (lesson-goal-hotfix, 25 December 2026)
