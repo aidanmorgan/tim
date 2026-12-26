@@ -417,7 +417,7 @@ public sealed class PrismaticRetentionTests(ITestOutputHelper output)
         Assert.True(state.Potential <= state.ContactWork + .005f);
     }
 
-    // ENGINE-ROW-KERNEL ruling 4 (C2f): the row warm store is Run state, and a Run starts at its admission. Production admits every
+    // ENGINE-ROW-KERNEL ruling 4 (C2f): a row's warm values are Run state, and a Run starts at its admission. Production admits every
     // Run through the transport's Admit operation (WorkshopGpuDevice.Admit → BrowserGpuTransport.Stage), which builds the Run's engine
     // afresh, so no warm state of an earlier Run reaches it; nothing in production advances a second world on an engine without
     // admitting it. A transport that ran one transmission world for 0.5 s and then admits a second world steps it as a fresh

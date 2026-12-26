@@ -187,7 +187,7 @@ internal sealed class IslandPartition
         }
         for (var i = 0; i < n; i++) _root[i] = Find(i);
         IslandSleep.Settle(table, bodies, _root.AsSpan(0, n), step, _awake.AsSpan(0, n), _quiet.AsSpan(0, n), _held.AsSpan(0, n));
-        if (resting is not null && resting.ReturnWoken(table, bodies)) table.Sort();
+        if (resting is not null && resting.ReturnWoken(bodies)) table.Sort();
         Grow(ref RowAsleep, table.SlotCount);
         // Islands in the order of their lowest dynamic body handle: the body table is in handle order, so the first body met of each
         // root names its island. A sleeping component is no island: its rows are marked asleep.

@@ -9,8 +9,12 @@ internal enum SlotState : byte
     Free,
     /// <summary>A row emitted in this substep, or in the last one until <see cref="RowTable.Sort"/> has run.</summary>
     Live,
-    /// <summary>A row that left. No reader sees it, and its slot waits before another row may use it.</summary>
+    /// <summary>A row that left in this tick. No reader sees it, and its slot waits for the tick's commit before another row may use
+    /// it.</summary>
     Retired,
+    /// <summary>A contact row of a stored island (<see cref="RestingIslands"/>), set aside with its warm values. No reader sees it until
+    /// the island is released.</summary>
+    Parked,
 }
 
 /// <summary>The slots of the table and the order of its rows. The table lasts for the whole Run: a row keeps its slot, and with it its
@@ -30,6 +34,8 @@ internal sealed partial class RowTable
     private int _previousCount, _cursor, _substep = 1, _last = -1;
     private Dictionary<RowOrderKey, int> _slotOf = new(new RowOrderKeys());
     private List<int> _free = [], _retired = [], _joined = [];
+    /// <summary>The rows of released islands that no emission has had since their release.</summary>
+    private List<int> _released = [];
     private bool _left;
     private int _ordered;
     private int[] _orderSpare = [];
@@ -51,22 +57,25 @@ internal sealed partial class RowTable
     public int Joined { get; private set; }
     public int Left { get; private set; }
 
+    /// <summary>The rows of the last substep that <see cref="Sort"/> did not find in this one, until the substep ends.</summary>
+    public ReadOnlySpan<int> Retired => CollectionsMarshal.AsSpan(_retired);
+
     /// <summary>Begins a substep's emission.</summary>
     public void Clear()
     {
-        RetireMissing();
+        RetirePrevious();
         DropRetired();
         (_previous, _emitted) = (_emitted, _previous);
         _previousCount = RowCount;
         RowCount = 0; _cursor = 0; _substep++; _last = -1;
         _joined.Clear();
-        Entries = Normals = Consumers = Epochs = 0;
+        Entries = Normals = Consumers = 0;
         Joined = Left = 0;
     }
 
     /// <summary>The slot for a row of <paramref name="key"/>: its own when the row stayed, else a free one. A row usually follows the
     /// same row as in the last emission, so it is looked for there first.</summary>
-    private int SlotFor(in RowOrderKey key, in RowWarmKey warmKey)
+    private int SlotFor(in RowOrderKey key, in RowWarmKey warmKey, RowBoundKind bound)
     {
         int r;
         if (_cursor < _previousCount && RowOrderKeys.Same(Key[_previous[_cursor]], key)) r = _previous[_cursor++];
@@ -74,9 +83,10 @@ internal sealed partial class RowTable
         {
             if (_place[r] < _previousCount && _previous[_place[r]] == r) _cursor = _place[r] + 1;
         }
-        else r = Insert(key, warmKey);
+        else r = Insert(key, warmKey, bound);
         if (_stamp[r] == _substep) throw new InvalidOperationException($"Two rows of one substep have the key {key}.");
-        if (_state[r] == SlotState.Retired) { _retired.Remove(r); _state[r] = SlotState.Live; }
+        if (_state[r] == SlotState.Retired) _retired.Remove(r);
+        _state[r] = SlotState.Live;
         if (!_placed[r]) _joined.Add(r);
         _stamp[r] = _substep;
         _place[r] = RowCount;
@@ -84,7 +94,7 @@ internal sealed partial class RowTable
         return r;
     }
 
-    private int Insert(in RowOrderKey key, in RowWarmKey warmKey)
+    private int Insert(in RowOrderKey key, in RowWarmKey warmKey, RowBoundKind bound)
     {
         int r;
         if (_free.Count > 0) { r = _free[^1]; _free.RemoveAt(_free.Count - 1); }
@@ -95,7 +105,10 @@ internal sealed partial class RowTable
         }
         _slotOf.Add(key, r);
         Key[r] = key; WarmKey[r] = warmKey; _coSolveCount[r] = 0;
-        _state[r] = SlotState.Live; _placed[r] = false; _stamp[r] = 0; _place[r] = 0;
+        _state[r] = SlotState.Live; _placed[r] = false; _stamp[r] = 0; _place[r] = 0; Warm[r] = default;
+        _ring[r] = bound == RowBoundKind.Coulomb && key.RowIndex == 0 ? r : NoBlock;
+        JoinRing(r);
+        _insertedInTick.Add(r);
         return r;
     }
 
@@ -108,6 +121,16 @@ internal sealed partial class RowTable
         _last = -1;
         var bodies = EntryBody.AsSpan(EntryStart[r], EntryCount[r]);
         if (SameBodies(CoSolveKey(r), bodies)) return;
+        if (_coSolveCount[r] > 0) _bodiesBefore.Add((r, CoSolveKey(r).ToArray()));
+        SetBodies(r, bodies);
+        if (!_placed[r]) return;
+        _placed[r] = false; _left = true;
+        _joined.Add(r);
+    }
+
+    /// <summary>Makes <paramref name="bodies"/>, sorted, the co-solve key of row <paramref name="r"/>.</summary>
+    private void SetBodies(int r, ReadOnlySpan<uint> bodies)
+    {
         if (bodies.Length > _bodiesPerSlot) WidenBodies(bodies.Length);
         _coSolveCount[r] = bodies.Length;
         var key = _coSolveBodies.AsSpan(r * _bodiesPerSlot, bodies.Length);
@@ -117,9 +140,6 @@ internal sealed partial class RowTable
             for (; at > 0 && key[at - 1] > bodies[i]; at--) key[at] = key[at - 1];
             key[at] = bodies[i];
         }
-        if (!_placed[r]) return;
-        _placed[r] = false; _left = true;
-        _joined.Add(r);
     }
 
     /// <summary>Whether two lists without duplicates name the same bodies.</summary>
@@ -145,7 +165,8 @@ internal sealed partial class RowTable
     public void Sort()
     {
         CloseRow();
-        RetireMissing();
+        RetirePrevious();
+        RetireReleased();
         if (_joined.Count == 0 && !_left) return;
         var stayed = 0;
         for (var o = 0; o < _ordered; o++) if (_placed[Order[o]]) Order[stayed++] = Order[o];
@@ -163,30 +184,66 @@ internal sealed partial class RowTable
     }
 
     /// <summary>Retires the last emission's rows that this one has not.</summary>
-    private void RetireMissing()
+    private void RetirePrevious()
     {
-        for (var i = 0; i < _previousCount; i++)
-        {
-            var r = _previous[i];
-            if (_stamp[r] == _substep) continue;
-            _state[r] = SlotState.Retired;
-            _retired.Add(r);
-            if (!_placed[r]) continue;
-            _placed[r] = false; _left = true;
-        }
+        for (var i = 0; i < _previousCount; i++) RetireUnlessEmitted(_previous[i]);
         _previousCount = 0;
     }
 
-    /// <summary>Gives the slots of the rows that retired in the last substep back for use.</summary>
+    /// <summary>Retires the rows of released islands that this emission has not.</summary>
+    private void RetireReleased()
+    {
+        foreach (var r in _released) RetireUnlessEmitted(r);
+        _released.Clear();
+    }
+
+    private void RetireUnlessEmitted(int r)
+    {
+        if (_stamp[r] == _substep || _state[r] != SlotState.Live) return;
+        _state[r] = SlotState.Retired;
+        _retired.Add(r);
+        TakeOutOfOrder(r);
+    }
+
+    private void TakeOutOfOrder(int r)
+    {
+        if (!_placed[r]) return;
+        _placed[r] = false; _left = true;
+    }
+
+    /// <summary>The substep's end, once its warm values are kept: a row that retired in it leaves its key and its block's ring, and its
+    /// values go, so the same row returns cold.</summary>
+    public void EndSubstep()
+    {
+        RetireReleased();
+        DropRetired();
+    }
+
     private void DropRetired()
     {
         foreach (var r in _retired)
         {
             _slotOf.Remove(Key[r]);
-            _state[r] = SlotState.Free;
-            _free.Add(r);
+            LeaveRing(r);
+            Warm[r] = default;
+            _retiredInTick.Add(r);
         }
         _retired.Clear();
+    }
+
+    /// <summary>Sets row <paramref name="r"/> aside in its slot until <see cref="Release"/>.</summary>
+    public void Park(int r)
+    {
+        _state[r] = SlotState.Parked;
+        TakeOutOfOrder(r);
+    }
+
+    /// <summary>Lets the next emission find row <paramref name="r"/> again; if it does not, the row retires.</summary>
+    public void Release(int r)
+    {
+        if (_state[r] != SlotState.Parked) return;
+        _state[r] = SlotState.Live;
+        _released.Add(r);
     }
 
     private readonly struct CanonicalOrder(RowTable table) : IComparer<int>

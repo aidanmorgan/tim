@@ -15,50 +15,56 @@ namespace CuriousContraptions.Simulation.Rows;
 /// joins its island at the partition, and a sleeping body's colliders do not move (a changed shape is <see cref="WakeCause.ShapeChange"/>).
 /// Budget resolution follows motion and other islands' draws, so the rule reads the table after the ledger assigns its lanes and before
 /// L4 resolves its budgets.</para>
-/// <para>The record of the substep before is carried state: a tick's candidate keeps it only when the device commits the candidate
-/// (<see cref="Keep"/>), and a discarded candidate's is rolled back (<see cref="Discard"/>), so a retry compares against the committed
-/// tick's own rows. A watch with no record yet (a new engine advancing a committed world) counts every row as added on its first
-/// substep, so a change it cannot see is never lost: at worst a sleeping body wakes once and sleeps again.</para></summary>
+/// <para>The values of the substep before lie by row slot and are carried state: a tick's candidate keeps them only when the device
+/// commits the candidate (<see cref="Keep"/>), and a discarded candidate's are rolled back (<see cref="Discard"/>), so a retry compares
+/// against the committed tick's own rows. A new engine advancing a committed world counts every row as added on its first substep, so a
+/// change it cannot see is never lost: at worst a sleeping body wakes once and sleeps again.</para></summary>
 internal sealed class SleepRowWatch
 {
-    private Record _previous = new(), _next = new();
-    private readonly Record _kept = new();
-    private bool[] _matched = [];
+    /// <summary>Per row slot: whether the row was compared in the substep before, and the values it had.</summary>
+    private bool[] _watched = [], _keptWatched = [];
+    private RowValues[] _values = [], _keptValues = [];
 
     /// <summary>Names for the partition (<see cref="RowBodyTable.WakeRequested"/>) every body of <paramref name="bodies"/> a row of
     /// <paramref name="table"/> added, removed or changed since the substep before touches, then records this substep's rows; its
     /// payers are read from <paramref name="payers"/>, the substep's ledger as the committed state opened it.</summary>
     public void Compare(RowTable table, RowBodyTable bodies, LedgerPayers payers)
     {
-        _next.Clear();
-        Grow(ref _matched, _previous.Count);
-        Array.Clear(_matched, 0, _previous.Count);
+        Grow(ref _watched, table.SlotCount); Grow(ref _values, table.SlotCount);
+        foreach (var r in table.Retired)
+        {
+            if (!_watched[r]) continue;
+            _watched[r] = false;
+            Name(bodies, table.CoSolveKey(r));
+        }
         foreach (var r in table.Rows)
         {
             if (IsContact(table.Key[r].Family)) continue;
             var key = table.CoSolveKey(r);
             if (key.Length == 0) continue;
             var values = Values(table, r, payers);
-            _next.Add(table.WarmKey[r], values, key);
-            if (_previous.Recorded && _previous.Rows.TryGetValue(table.WarmKey[r], out var before))
-            {
-                _matched[before] = true;
-                if (_previous.Values[before] == values) continue;
-            }
+            if (_watched[r] && _values[r] == values) continue;
+            _watched[r] = true;
+            _values[r] = values;
             Name(bodies, key);
         }
-        if (_previous.Recorded)
-            for (var before = 0; before < _previous.Count; before++)
-                if (!_matched[before]) Name(bodies, _previous.BodiesOf(before));
-        (_previous, _next) = (_next, _previous);
-        _previous.Recorded = true;
     }
 
-    /// <summary>Keeps the record the committed tick ended with: a later <see cref="Discard"/> returns to it.</summary>
-    public void Keep() => _kept.CopyFrom(_previous);
+    /// <summary>Keeps the values the committed tick ended with: a later <see cref="Discard"/> returns to them.</summary>
+    public void Keep()
+    {
+        Grow(ref _keptWatched, _watched.Length); Grow(ref _keptValues, _values.Length);
+        _watched.CopyTo(_keptWatched, 0);
+        _values.CopyTo(_keptValues, 0);
+    }
 
-    /// <summary>Rolls the record back to the last kept tick, leaving nothing of a discarded candidate.</summary>
-    public void Discard() => _previous.CopyFrom(_kept);
+    /// <summary>Rolls the values back to the last kept tick, leaving nothing of a discarded candidate.</summary>
+    public void Discard()
+    {
+        Grow(ref _keptWatched, _watched.Length); Grow(ref _keptValues, _values.Length);
+        _keptWatched.AsSpan(0, _watched.Length).CopyTo(_watched);
+        _keptValues.AsSpan(0, _values.Length).CopyTo(_values);
+    }
 
     /// <summary>Whether the narrowphase makes rows of <paramref name="family"/> from geometry.</summary>
     internal static bool IsContact(RowFamily family) =>
@@ -105,47 +111,4 @@ internal sealed class SleepRowWatch
     private readonly record struct RowValues(RowBoundKind Bound, BudgetSide Side, RowPasses Passes, float Stiffness, float Damping,
         float TargetPush, float TargetRelax, float TargetPostBounce, float TargetKick, float Lower, float Upper, float EffortLimit,
         float PowerLimit, float Demand, bool StorePays, int Lanes, int Payable);
-
-    /// <summary>One substep's watched rows: each row's values and the bodies it touches, found by its warm key.</summary>
-    private sealed class Record
-    {
-        public readonly Dictionary<RowWarmKey, int> Rows = [];
-        public RowValues[] Values = [];
-        public int[] BodyStart = [], BodyCount = [];
-        public uint[] Bodies = [];
-        public int Count, Entries;
-        public bool Recorded;
-
-        public ReadOnlySpan<uint> BodiesOf(int row) => Bodies.AsSpan(BodyStart[row], BodyCount[row]);
-
-        public void Clear()
-        {
-            Rows.Clear();
-            Count = Entries = 0;
-            Recorded = false;
-        }
-
-        public void Add(RowWarmKey key, RowValues values, ReadOnlySpan<uint> bodies)
-        {
-            var row = Count++;
-            Grow(ref Values, Count); Grow(ref BodyStart, Count); Grow(ref BodyCount, Count);
-            Grow(ref Bodies, Entries + bodies.Length);
-            Rows[key] = row;
-            Values[row] = values;
-            BodyStart[row] = Entries;
-            BodyCount[row] = bodies.Length;
-            bodies.CopyTo(Bodies.AsSpan(Entries));
-            Entries += bodies.Length;
-        }
-
-        public void CopyFrom(Record other)
-        {
-            Rows.Clear();
-            foreach (var (key, row) in other.Rows) Rows[key] = row;
-            Count = other.Count; Entries = other.Entries; Recorded = other.Recorded;
-            Grow(ref Values, Count); Grow(ref BodyStart, Count); Grow(ref BodyCount, Count); Grow(ref Bodies, Entries);
-            Array.Copy(other.Values, Values, Count); Array.Copy(other.BodyStart, BodyStart, Count);
-            Array.Copy(other.BodyCount, BodyCount, Count); Array.Copy(other.Bodies, Bodies, Entries);
-        }
-    }
 }

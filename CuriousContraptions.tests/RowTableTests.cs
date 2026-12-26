@@ -123,7 +123,7 @@ public sealed class RowTableTests
     }
 
     // T12. A row may act on any number of bodies. One on nine joins two rows that keep their slots: it stands where the canonical order
-    // puts it, and the others keep their slots and bodies. Control: the same table without that row, before and after. Failure excluded:
+    // puts it, and the others keep their slots, bodies and warm values. Control: the same table without that row, before and after. Failure excluded:
     // a Run stopped, or another row's bodies overwritten, by a row with more bodies than the table had places for.
     [Fact]
     public void ARowOnNineBodiesStandsInOrderAndLeavesTheOthersAsTheyWere()
@@ -133,7 +133,10 @@ public sealed class RowTableTests
         (ulong, uint[])[] others = [(1, [2, 1]), (2, [3])];
         Assert.Equal([1, 2], Sources(table, others));
         var slots = table.Rows.ToArray();
+        RowWarm lower = new(true, true, BoxSide.Lower, new(1f, 0f, 0f), 0f, default, 0), upper = lower with { Side = BoxSide.Upper };
+        (table.Warm[slots[0]], table.Warm[slots[1]]) = (lower, upper);
         Assert.Equal([1, 3, 2], Sources(table, [.. others, (3, nine)]));
+        Assert.Equal([lower, upper], new[] { table.Warm[slots[0]], table.Warm[slots[1]] });
         Assert.Equal(slots, table.Rows[..2].ToArray());
         Assert.Equal([1u, 2u], table.CoSolveKey(slots[0]).ToArray());
         Assert.Equal([3u], table.CoSolveKey(slots[1]).ToArray());

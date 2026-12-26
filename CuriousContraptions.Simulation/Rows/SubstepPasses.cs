@@ -32,7 +32,6 @@ internal sealed class SubstepPasses
 {
     public readonly IslandPartition Islands = new();
     public readonly RestitutionGroups Groups = new();
-    public readonly RowWarmStore Warm = new();
     private readonly IslandKernel _kernel = new();
     private readonly RowView _view = new();
     private readonly RowPassState _state = new();
@@ -54,7 +53,6 @@ internal sealed class SubstepPasses
     private bool[] _warmActive = [], _relaxActive = [], _committed = [], _kicked = [], _kickMask = [];
     private BoxSide[] _warmSide = [], _relaxSide = [];
     private int[] _seeds = [], _kicks = [], _blockRows = [], _blockFirst = [];
-    private readonly float[] _blockImpulse = new float[RowWarmStore.BlockRows];
     private readonly BudgetResolver _kickSplit = new();
 
     /// <summary>L5 and Push: partitions the table, warm-applies its rows and solves Push per island, recording every L6 call; leaves
@@ -167,7 +165,7 @@ internal sealed class SubstepPasses
             bodies.Spin[i] = WorkshopConstraintSolver.Clamped(_w[i], WorkshopConstraintSolver.SpinClamp);
         }
         foreach (var r in table.Rows) Impulse[r] = WithinBound(table, r, _relax[r] + _postBounce[r] + _kick[r] + _held[r]);
-        CommitWarm(table);
+        KeepImpulses(table);
     }
 
     /// <summary>Row <paramref name="r"/>'s summed impulse within the row's own bound. Each pass keeps its part inside what the passes
@@ -453,82 +451,91 @@ internal sealed class SubstepPasses
             var r = table.Order[o];
             if (table.Bound[r] == RowBoundKind.Coulomb)
             {
-                var block = table.CoulombBlock[r];
-                if (_blockFirst[block] != r) continue;
-                var entry = Warm.MatchBlock(table, r);
-                if (entry < 0) continue;
-                var radius = table.Coefficient[r] * MathF.Max(0f, Warm.BlockNormalTotal(entry));
-                var squared = 0f;
-                for (var slot = 0; slot < RowWarmStore.BlockRows; slot++)
-                    if (_blockRows[block * RowWarmStore.BlockRows + slot] >= 0) squared += Square(Warm.BlockImpulse(entry, slot));
-                var length = MathF.Sqrt(squared);
-                var scale = length > radius ? radius / length : 1f;
-                for (var slot = 0; slot < RowWarmStore.BlockRows; slot++)
-                {
-                    var row = _blockRows[block * RowWarmStore.BlockRows + slot];
-                    if (row < 0) continue;
-                    var impulse = Warm.BlockImpulse(entry, slot) * scale;
-                    if (Islands.RowAsleep[row]) { _held[row] = impulse; _committed[row] = true; continue; }
-                    StartImpulse[row] = impulse;
-                    Apply(table, bodies, row, impulse);
-                }
+                if (_blockFirst[table.CoulombBlock[r]] == r) WarmBlock(table, bodies, r);
                 continue;
             }
-            if (!Warm.TryRow(table, r, out var warm)) continue;
+            ref readonly var warm = ref table.Warm[r];
+            if (!warm.Kept) continue;
             _warmActive[r] = warm.Active;
             _warmSide[r] = warm.Side;
             if (!Islands.RowAsleep[r]) continue;
-            _held[r] = warm.Impulse;
+            _held[r] = warm.Impulse.X;
             _relaxActive[r] = warm.Active;
             _relaxSide[r] = warm.Side;
             _committed[r] = true;
         }
     }
 
-    /// <summary>Indexes each <c>Coulomb</c> block's rows by slot (their row index within the block) and its first row in canonical order.</summary>
+    /// <summary>Warm-applies the <c>Coulomb</c> block whose first row in canonical order is <paramref name="r"/>.</summary>
+    private void WarmBlock(RowTable table, RowBodyTable bodies, int r)
+    {
+        var rows = _blockRows.AsSpan(table.CoulombBlock[r] * RowTable.BlockRows, RowTable.BlockRows);
+        var head = table.MatchBlock(rows[0]);
+        if (head < 0) return;
+        var warm = table.Warm[head];
+        var radius = table.Coefficient[r] * MathF.Max(0f, warm.NormalTotal);
+        var squared = 0f;
+        for (var k = 0; k < rows.Length; k++) if (rows[k] >= 0) squared += Square(warm.Impulse[k]);
+        var length = MathF.Sqrt(squared);
+        var scale = length > radius ? radius / length : 1f;
+        for (var k = 0; k < rows.Length; k++)
+        {
+            var row = rows[k];
+            if (row < 0) continue;
+            var impulse = warm.Impulse[k] * scale;
+            if (Islands.RowAsleep[row]) { _held[row] = impulse; _committed[row] = true; continue; }
+            StartImpulse[row] = impulse;
+            Apply(table, bodies, row, impulse);
+        }
+    }
+
+    /// <summary>Indexes each <c>Coulomb</c> block's rows by their row index within the block, its head first, and names its first row in
+    /// canonical order, which may be another than its head.</summary>
     private void IndexBlocks(RowTable table)
     {
         var blocks = 0;
         foreach (var r in table.Rows) if (table.Bound[r] == RowBoundKind.Coulomb) blocks = Math.Max(blocks, table.CoulombBlock[r] + 1);
-        Grow(ref _blockRows, blocks * RowWarmStore.BlockRows); Grow(ref _blockFirst, blocks);
-        Array.Fill(_blockRows, -1, 0, blocks * RowWarmStore.BlockRows);
+        Grow(ref _blockRows, blocks * RowTable.BlockRows); Grow(ref _blockFirst, blocks);
+        Array.Fill(_blockRows, -1, 0, blocks * RowTable.BlockRows);
         Array.Fill(_blockFirst, -1, 0, blocks);
         for (var o = 0; o < table.RowCount; o++)
         {
             var r = table.Order[o];
             if (table.Bound[r] != RowBoundKind.Coulomb) continue;
             var block = table.CoulombBlock[r];
-            _blockRows[block * RowWarmStore.BlockRows + table.Key[r].RowIndex] = r;
+            _blockRows[block * RowTable.BlockRows + table.Key[r].RowIndex] = r;
             if (_blockFirst[block] < 0) _blockFirst[block] = r;
         }
     }
 
-    /// <summary>The warm commit (L8): every committed row's total impulse for the next substep, an exact row with its Relax activity
-    /// and side, a <c>Coulomb</c> block with its rows' impulses and its normal rows' committed total.</summary>
-    private void CommitWarm(RowTable table)
+    /// <summary>The warm commit (L8), into the rows' slots: every committed row's total impulse for the next substep, an exact row with
+    /// its Relax activity and side, a <c>Coulomb</c> block, on its head, with its rows' impulses and its normal rows' committed total.
+    /// A row that committed nothing keeps nothing.</summary>
+    private void KeepImpulses(RowTable table)
     {
         for (var o = 0; o < table.RowCount; o++)
         {
             var r = table.Order[o];
-            if (!_committed[r]) continue;
             if (table.Bound[r] != RowBoundKind.Coulomb)
-            {
-                Warm.CommitRow(table, r, _relaxActive[r], _relaxSide[r], Impulse[r]);
-                continue;
-            }
-            var block = table.CoulombBlock[r];
-            if (_blockFirst[block] != r) continue;
-            for (var slot = 0; slot < RowWarmStore.BlockRows; slot++)
-            {
-                var row = _blockRows[block * RowWarmStore.BlockRows + slot];
-                _blockImpulse[slot] = row >= 0 ? Impulse[row] : 0f;
-            }
-            var normal = 0f;
-            for (var i = table.NormalStart[r]; i < table.NormalStart[r] + table.NormalCount[r]; i++)
-                normal += table.NormalShare[i] * Impulse[table.NormalRows[i]];
-            Warm.CommitBlock(table, r, _blockImpulse, normal);
+                table.Warm[r] = _committed[r] ? new(true, _relaxActive[r], _relaxSide[r], new(Impulse[r], 0f, 0f), 0f, default, o) : default;
+            else if (_blockFirst[table.CoulombBlock[r]] == r)
+                KeepBlock(table, r, o);
         }
-        Warm.EndSubstep();
+        table.EndSubstep();
+    }
+
+    /// <summary>Keeps the <c>Coulomb</c> block whose first row in canonical order is <paramref name="r"/>, at place
+    /// <paramref name="place"/>.</summary>
+    private void KeepBlock(RowTable table, int r, int place)
+    {
+        var rows = _blockRows.AsSpan(table.CoulombBlock[r] * RowTable.BlockRows, RowTable.BlockRows);
+        if (!_committed[r]) { table.Warm[rows[0]] = default; return; }
+        var impulse = Vector3.Zero;
+        for (var k = 0; k < rows.Length; k++) if (rows[k] >= 0) impulse[k] = Impulse[rows[k]];
+        var normal = 0f;
+        for (var i = table.NormalStart[r]; i < table.NormalStart[r] + table.NormalCount[r]; i++)
+            normal += table.NormalShare[i] * Impulse[table.NormalRows[i]];
+        table.Warm[rows[0]] = new(true, false, default, impulse, normal, table.PatchNormal[r], place);
     }
 
     /// <summary>Applies impulse <paramref name="impulse"/> along row <paramref name="r"/> to the start velocity.</summary>

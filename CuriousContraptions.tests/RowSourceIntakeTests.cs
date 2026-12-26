@@ -81,14 +81,14 @@ public sealed class RowSourceIntakeTests
             {
                 Assert.False(rows.ContainsKey(Lower));
                 Assert.Equal(BoxSide.Lower, committed[Upper]);
-                Assert.True(passes.Warm.TryRow(table, rows[Upper], out var warm));
-                Assert.Equal(committed[Upper], warm.Side);
+                Assert.True(table.Warm[rows[Upper]].Kept);
+                Assert.Equal(committed[Upper], table.Warm[rows[Upper]].Side);
             }
             if (substep == withheld + 1)
             {
-                Assert.False(passes.Warm.TryRow(table, rows[Lower], out _));
-                Assert.True(passes.Warm.TryRow(table, rows[Upper], out var warm));
-                Assert.Equal(committed[Upper], warm.Side);
+                Assert.False(table.Warm[rows[Lower]].Kept);
+                Assert.True(table.Warm[rows[Upper]].Kept);
+                Assert.Equal(committed[Upper], table.Warm[rows[Upper]].Side);
             }
             var diagnostics = new SolverDiagnostics();
             diagnostics.BeginTick(); diagnostics.BeginSubstep();

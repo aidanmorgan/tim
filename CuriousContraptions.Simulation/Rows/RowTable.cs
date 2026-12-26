@@ -14,9 +14,9 @@ internal readonly record struct RowWarmKey(RowSourceTable Table, ulong Source, u
 
 /// <summary>The one <c>Row</c> table L4 writes and L5 partitions (Physics Core §5.5; story ENGINE-ROW-KERNEL, row table layout): a set
 /// of flat columns, one per field. A row's variable-length fields are a start and a count into one column each: its (body handle,
-/// linear and angular <c>f32</c> Jacobian) entries, a <c>Coulomb</c> bound's normal rows, its co-solve key's bodies and its warm key's
-/// collider <c>shapeEpoch</c>s; <c>vTarget</c> is four columns, one per pass. Every other field is fixed width. A row's key and bodies
-/// stay with its slot (<see cref="Sort"/>); everything else is written new in every substep.</summary>
+/// linear and angular <c>f32</c> Jacobian) entries, a <c>Coulomb</c> bound's normal rows and its co-solve key's bodies; <c>vTarget</c>
+/// is four columns, one per pass. Every other field is fixed width. A row's keys, bodies and warm values stay with its slot
+/// (<see cref="Sort"/>, <see cref="Warm"/>); everything else is written new in every substep.</summary>
 internal sealed partial class RowTable
 {
     // ---- entries ----
@@ -75,9 +75,6 @@ internal sealed partial class RowTable
     private int _bodiesPerSlot = 8;
     public RowOrderKey[] Key = [];
     public RowWarmKey[] WarmKey = [];
-    public int[] ShapeEpochStart = [], ShapeEpochCount = [];
-    public uint[] ShapeEpochs = [];
-    public int Epochs;
 
     private static void Grow<T>(ref T[] a, int n) { if (a.Length < n) Array.Resize(ref a, Math.Max(n, 2 * a.Length)); }
 
@@ -92,7 +89,7 @@ internal sealed partial class RowTable
         step.Take(ref NormalStart, 1); step.Take(ref NormalCount, 1); step.Take(ref CoulombBlock, 1); step.Take(ref EffortLimit, 1);
         step.Take(ref Side, 1); step.Take(ref PowerLimit, 1); step.Take(ref Demand, 1); step.Take(ref ImpulseCap, 1);
         step.Take(ref BalanceShare, 1); step.Take(ref StorePayer, 1); step.Take(ref ConsumerStart, 1); step.Take(ref ConsumerCount, 1);
-        step.Take(ref PassMask, 1); step.Take(ref ShapeEpochStart, 1); step.Take(ref ShapeEpochCount, 1);
+        step.Take(ref PassMask, 1); step.Take(ref Warm, 1); step.Take(ref _ring, 1); step.Take(ref _claimed, 1);
         step.Take(ref Key, 1); step.Take(ref WarmKey, 1); step.Take(ref _coSolveBodies, _bodiesPerSlot); step.Take(ref _coSolveCount, 1);
         step.Take(ref Order, 1); step.Take(ref _emitted, 1); step.Take(ref _previous, 1); step.Take(ref _place, 1);
         step.Take(ref _stamp, 1); step.Take(ref _placed, 1); step.Take(ref _state, 1);
@@ -106,9 +103,10 @@ internal sealed partial class RowTable
         copy.EachColumn(own);
         own.Take(ref copy.EntryBody, 1); own.Take(ref copy.EntryTranslation, 1); own.Take(ref copy.EntryAngular, 1);
         own.Take(ref copy.NormalRows, 1); own.Take(ref copy.NormalShare, 1); own.Take(ref copy.Consumer, 1);
-        own.Take(ref copy.ShapeEpochs, 1);
-        copy._slotOf = new(_slotOf, _slotOf.Comparer);
-        (copy._free, copy._retired, copy._joined) = ([.. _free], [.. _retired], [.. _joined]);
+        own.Take(ref copy._keptState, 1); own.Take(ref copy._keptWarm, 1); own.Take(ref copy._keptEmitted, 1);
+        (copy._slotOf, copy._rings) = (new(_slotOf, _slotOf.Comparer), new(_rings, _rings.Comparer));
+        (copy._free, copy._retired, copy._joined, copy._released) = ([.. _free], [.. _retired], [.. _joined], [.. _released]);
+        (copy._insertedInTick, copy._retiredInTick, copy._bodiesBefore) = ([.. _insertedInTick], [.. _retiredInTick], [.. _bodiesBefore]);
         copy._orderSpare = [];
         return copy;
     }
@@ -118,9 +116,9 @@ internal sealed partial class RowTable
     public int Add(RowOrderKey key, RowWarmKey warmKey, RowSoftness softness, RowBoundKind bound, RowPasses passes)
     {
         CloseRow();
-        var r = SlotFor(key, warmKey);
+        var r = SlotFor(key, warmKey, bound);
         _last = r;
-        // Every column but the keys and the bodies is reset, so no value outlives the substep that gave it.
+        // Every column but the keys, the bodies and the warm values is reset, so no value outlives the substep that gave it.
         EntryStart[r] = Entries; EntryCount[r] = 0; Error[r] = 0f;
         TargetPush[r] = TargetRelax[r] = TargetPostBounce[r] = TargetKick[r] = 0f;
         Softness[r] = softness; Stiffness[r] = 0f; Damping[r] = 0f; Bound[r] = bound;
@@ -130,7 +128,6 @@ internal sealed partial class RowTable
         NormalStart[r] = Normals; NormalCount[r] = 0; CoulombBlock[r] = -1; PassMask[r] = passes;
         Side[r] = BudgetSide.TwoSided; PowerLimit[r] = float.PositiveInfinity; Demand[r] = 0f; ImpulseCap[r] = 0f; BalanceShare[r] = 0f;
         StorePayer[r] = -1; ConsumerStart[r] = Consumers; ConsumerCount[r] = 0;
-        ShapeEpochStart[r] = Epochs; ShapeEpochCount[r] = 0;
         return r;
     }
 
@@ -181,14 +178,6 @@ internal sealed partial class RowTable
         Grow(ref Consumer, Consumers + 1);
         Consumer[Consumers++] = new(payer, energy);
         ConsumerCount[r]++;
-    }
-
-    /// <summary>Appends one collider <c>shapeEpoch</c> to the last row's warm key.</summary>
-    public void AddShapeEpoch(uint epoch)
-    {
-        Grow(ref ShapeEpochs, Epochs + 1);
-        ShapeEpochs[Epochs++] = epoch;
-        ShapeEpochCount[_last]++;
     }
 
     /// <summary>Row <paramref name="r"/>'s co-solve key: the dynamic bodies it acts on, in ascending order.</summary>

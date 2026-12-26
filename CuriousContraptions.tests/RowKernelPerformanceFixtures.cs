@@ -321,7 +321,7 @@ internal sealed class FixtureRun : IAsyncDisposable
 
 /// <summary>The captured-view side of the solver kernel test interface (testing guidance, defined interfaces): one production tick
 /// (<see cref="WorkshopPhysicsEngine.Advance"/>) of an engine of the capture's own, from a copy of a committed world and the inputs it
-/// was stepped with, its carried row state (warm store, capture reactions, shaft allowances, committed <c>ContactWork</c>
+/// was stepped with, its carried row state (warm values, capture reactions, shaft allowances, committed <c>ContactWork</c>
 /// occurrences) cold, so the Run that committed the world is unchanged. At the tick's substep <c>substep</c>, once L4 has assembled it
 /// (<see cref="WorkshopPhysicsEngine.RowAssembled"/>), it copies the row and body tables, the source tables L4 read (L3's contact points,
 /// the L2S row-source records, their consumers and the shaft inputs as lists of their own; the bodies, colliders, joints, transmissions

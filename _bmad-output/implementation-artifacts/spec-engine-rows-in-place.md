@@ -340,3 +340,4 @@ Two further cuts that lasting rows make possible. **Both savings are estimates, 
 ## Run log
 
 - **26 December 2026, step 1.** The table, the readers on rows and the test repairs. The hash of a row key leaves out the row's family, because a `NoRecord` enum may not be converted to a number (`WireEnumMirrorTests`); equality compares it. That is the form of rule 11's "written out over the fields" here.
+- **26 December 2026, step 2.** Warm values in the slots, keep and discard, stored islands; `RowWarmStore.cs` is gone. T1, T3, T4, T5, T8 and T12's warm values are new tests. T6, T7 and T11 are covered by existing ones: `DeviceDiscardRetryTests` (its reset phase and its reversed order) and `DrivenSurfaceBindingTests`. Added to the design: a row whose bodies changed in a tick remembers the ones it had, so a discard restores them.
