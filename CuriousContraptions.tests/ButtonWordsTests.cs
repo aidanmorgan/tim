@@ -47,6 +47,27 @@ public sealed partial class PalettePlacementTests
         Assert.Equal("Undo: take back the last change.", said["↺ Undo"]);
     });
 
+    /// <summary>The font has every character of the texts on the page, the menu and all parts among them, and of every unit. failure: the player
+    /// sees a box in the middle of a word or a unit.</summary>
+    [Fact]
+    public void TheFontHasEveryCharacterOfThePage() => OnPage(1440, 900, 1, (scene, _) =>
+    {
+        Action(scene, "Menu");
+        Action(scene, "Fine rotate");
+        Frame(scene);
+        var font = ThemeDB.Singleton.FallbackFont;
+        var texts = Descendants<Control>(scene).Where(control => control.IsVisibleInTree()).SelectMany(control => control switch
+        {
+            OptionButton list => Enumerable.Range(0, list.ItemCount).Select(list.GetItemText),
+            Button button => [button.Text],
+            Label label => [label.Text],
+            LineEdit field => [field.Text],
+            _ => Enumerable.Empty<string>()
+        }).Concat(Enum.GetValues<ParameterUnit>().Select(ParameterUnitLabels.Of)).ToArray();
+        Assert.Contains("Tennis ball", texts);
+        Assert.All(texts, text => Assert.All(text.EnumerateRunes(), letter => Assert.True(letter.Value == '\n' || font.HasChar(letter.Value), $"'{letter}' in '{text}'")));
+    });
+
     /// <summary>A switched-off button says why. failure: the player presses it again and again.</summary>
     [Fact]
     public void ASwitchedOffButtonSaysWhy() => OnPage(1440, 900, 1, (scene, _) =>

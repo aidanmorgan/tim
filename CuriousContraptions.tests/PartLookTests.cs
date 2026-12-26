@@ -63,6 +63,53 @@ public sealed partial class PalettePlacementTests
         finally { Release(scene); }
     }
 
+    /// <summary>What decides which shader a material needs. A picture on it does not: every shader reads one.</summary>
+    private static (BaseMaterial3D.CullModeEnum, bool, BaseMaterial3D.ShadingModeEnum) Shader(StandardMaterial3D material) =>
+        (material.CullMode, material.EmissionEnabled, material.ShadingMode);
+
+    /// <summary>The bench draws a pale material of every kind that a solid surface of some part needs, from the first picture on. failure: the first
+    /// press that makes such a part pale waits for the renderer to make a shader, 50 ms and more.</summary>
+    [Fact]
+    public void TheBenchAlreadyDrawsEveryKindOfPaleMaterial()
+    {
+        var (scene, _) = BenchScene(new PartId("ball"));
+        try
+        {
+            var ready = scene.GetNode("Workbench").GetChildren().OfType<MeshInstance3D>().Select(mesh => mesh.MaterialOverride).OfType<StandardMaterial3D>()
+                .Where(material => material.Transparency == BaseMaterial3D.TransparencyEnum.AlphaDepthPrePass).Select(Shader).ToHashSet();
+            foreach (var id in scene.World.Registry.Definitions.Keys)
+            {
+                var part = scene.World.Registry.Create(id);
+                part.PreparePreview();
+                part.SetOpacity(.5f);
+                Assert.All(Drawn(part).Where(material => material.Transparency == BaseMaterial3D.TransparencyEnum.AlphaDepthPrePass),
+                    material => Assert.True(ready.Contains(Shader(material)), $"{id} needs {Shader(material)}"));
+                part.Free();
+            }
+        }
+        finally { Release(scene); }
+    }
+
+    /// <summary>Many pale parts of one kind draw with the same few materials. failure: with a large machine on the bench, the press that takes a strand
+    /// in hand makes materials for every part and holds up the page.</summary>
+    [Fact]
+    public void PalePartsOfOneKindShareTheirMaterials()
+    {
+        var (scene, _) = BenchScene(new PartId("ball"));
+        try
+        {
+            var dominoes = Enumerable.Range(0, 3).Select(_ => scene.World.Registry.Create(new PartId("domino"))).ToArray();
+            foreach (var domino in dominoes)
+            {
+                domino.PreparePreview();
+                domino.SetOpacity(.5f);
+            }
+            Assert.Equal(Drawn(dominoes[0]).Distinct().Count(), dominoes.SelectMany(Drawn).Distinct().Count());
+            foreach (var domino in dominoes) domino.Free();
+        }
+        finally { Release(scene); }
+    }
+
     /// <summary>A Basket's ring that lights up while the Basket is seen through shows its declared colour and stays as pale. failure: a lamp
     /// keeps its old colour, or a lit part is solid again.</summary>
     [Fact]

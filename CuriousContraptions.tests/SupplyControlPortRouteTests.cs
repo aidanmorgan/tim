@@ -741,7 +741,7 @@ public sealed class SupplyControlPortRouteTests
 
     [Theory]
     [InlineData(ParameterUnit.None, "")]
-    [InlineData(ParameterUnit.InverseSecond, "s⁻¹")]
+    [InlineData(ParameterUnit.InverseSecond, "1/s")]
     [InlineData(ParameterUnit.RadianPerSecondPerNewton, "rad/s/N")]
     [InlineData(ParameterUnit.Metre, "m")]
     [InlineData(ParameterUnit.Kilogram, "kg")]

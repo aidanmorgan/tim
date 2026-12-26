@@ -432,8 +432,9 @@ public sealed partial class PalettePlacementTests
         pad.Close();
     });
 
-    /// <summary>A mouse gets no keys on the page and types into the number; a comma and a point mean the same. failure: the keys cover the
-    /// page of a player who has a keyboard, or "1,5" is refused.</summary>
+    /// <summary>A mouse gets no keys on the page and types into the number; a comma and a point mean the same. After Enter a click elsewhere
+    /// takes the keyboard from the field. failure: the keys cover the page of a player who has a keyboard, "1,5" is refused, or a field that
+    /// takes no more keys keeps the dark outline of the one in use.</summary>
     [Theory]
     [InlineData("1,5")]
     [InlineData("1.5")]
@@ -457,6 +458,9 @@ public sealed partial class PalettePlacementTests
         }
         using (var enter = new InputEventKey { Keycode = Key.Enter, Pressed = true }) Send(enter);
         Assert.Equal(1.5f, depth.Value);
+        Mouse(EmptyBench(scene), true);
+        Mouse(EmptyBench(scene), false);
+        Assert.False(field.HasFocus());
     });
 
     /// <summary>Only a mouse gives the field the keyboard, until − or + is pressed. failure: a tap on a number opens the phone's own

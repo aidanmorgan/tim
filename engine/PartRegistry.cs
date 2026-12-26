@@ -27,6 +27,8 @@ public sealed class PartRegistry(IPresentationServices presentation, IBundleServ
     private IReadOnlyDictionary<PartId, PartAllowance>? _free;
     private IReadOnlySet<PartId>? _elements;
     public IReadOnlyDictionary<PartId, PartDefinition> Definitions => _definitions;
+    /// <summary>What the parts of this catalogue are drawn with while they are pale.</summary>
+    internal PaleMaterials Pale { get; } = new();
 
     /// <summary>The loaded bundle's element ids: every save and message element id is validated against this set at its
     /// serialisation boundary (Story 9A.15).</summary>
@@ -142,6 +144,7 @@ public sealed class PartRegistry(IPresentationServices presentation, IBundleServ
         try
         {
             part.Configure(presentation, definition);
+            part.Pale = Pale;
             return part;
         }
         catch

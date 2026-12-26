@@ -64,6 +64,55 @@ public sealed partial class PalettePlacementTests
         Assert.DoesNotContain(scene.World.Parts, part => part.PartId == battery.PartId);
     }));
 
+    public enum ChangeBeforeTheClick { Height, DepthStep, Undo }
+
+    /// <summary>In the front view a click means the depth that was in use when it was made, whatever a slow change asked for before it does
+    /// to that depth. A step of height leaves the depth alone and is the control. failure: the player clicks a part that he sees at depth 0, and
+    /// nothing is chosen, or his new part lands at a depth he was not looking at.</summary>
+    [Theory]
+    [InlineData(ChangeBeforeTheClick.Height, false)]
+    [InlineData(ChangeBeforeTheClick.Height, true)]
+    [InlineData(ChangeBeforeTheClick.DepthStep, false)]
+    [InlineData(ChangeBeforeTheClick.DepthStep, true)]
+    [InlineData(ChangeBeforeTheClick.Undo, false)]
+    [InlineData(ChangeBeforeTheClick.Undo, true)]
+    public void AFrontViewClickKeepsTheDepthInUseWhenItWasMade(ChangeBeforeTheClick change, bool places) => InTurn(() => OnPage(1366, 650, 1, (scene, client) =>
+    {
+        PlaceAt(scene, new("wall"), new(3, 3, 0));
+        // For the Undo the part that comes back stands at another depth.
+        PlaceAt(scene, new("battery"), new(-3, 3, change == ChangeBeforeTheClick.Undo ? 2 : 0));
+        Assert.Empty(Cancel(scene));
+        Assert.Empty(Select(scene, Assert.Single(scene.World.Parts, part => part.PartId == new PartId("battery"))));
+        if (change == ChangeBeforeTheClick.Undo) Action(scene, "Remove");
+        Action(scene, "Front view");
+        TypeDepth(scene, "0");
+        Frame(scene);
+
+        client.HoldNextCompletion = true;
+        switch (change)
+        {
+            case ChangeBeforeTheClick.Height: Action(scene, "↑"); break;
+            case ChangeBeforeTheClick.DepthStep: Strike(scene, Key.Pageup, Key.Pageup); break;
+            case ChangeBeforeTheClick.Undo: Action(scene, "↺ Undo"); break;
+            default: throw new ArgumentOutOfRangeException(nameof(change));
+        }
+        Assert.True(client.HasHeldCompletion);
+        if (places) Choose(scene, new("ball"));
+        Press(scene, OnBench(scene, places ? new(0, 6, 0) : new(3, 3, 0)));
+        client.Complete();
+        for (var picture = 0; picture < 20; picture++) scene._Process(0);
+
+        if (places)
+        {
+            var ball = Assert.Single(scene.World.Parts, part => part.PartId == new PartId("ball"));
+            Assert.True(Math.Abs(ball.Position.Z) < .05f, $"clicked at depth 0, landed at {ball.Position}: {Status(scene)}");
+            return;
+        }
+        Assert.True(HasSelected(scene), "nothing is chosen: " + Status(scene));
+        Action(scene, "Remove");
+        Assert.DoesNotContain(scene.World.Parts, part => part.PartId == new PartId("wall"));
+    }));
+
     /// <summary>The reason why a waiting click was refused stands beside that click, also when the player has pressed a key since. failure: the
     /// player looks at the bench, and only the line at the lower edge says why no part came.</summary>
     [Theory]
@@ -114,12 +163,7 @@ public sealed partial class PalettePlacementTests
                 HoldOrLift(false);
                 break;
             case MeanwhileOnThePage.FrontView: Action(scene, "Front view"); break;
-            case MeanwhileOnThePage.AnotherDepth:
-                var depth = Assert.Single(Descendants<LineEdit>(scene), field => field.Name == "LayerDepth");
-                depth.Text = "2";
-                depth.EmitSignal(LineEdit.SignalName.TextSubmitted, "2");
-                Assert.Equal("2", depth.Text);
-                break;
+            case MeanwhileOnThePage.AnotherDepth: TypeDepth(scene, "2"); break;
             case MeanwhileOnThePage.MenuOpened: Action(scene, "Menu"); break;
             default: throw new ArgumentOutOfRangeException(nameof(meanwhile));
         }

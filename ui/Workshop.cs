@@ -221,6 +221,9 @@ public partial class Workshop : Node3D
         AddChild(stage);
         WorkshopArtwork.Box(stage, Workbench.Base.HalfExtent * 2, new("#b77c42"), Workbench.Base.At);
         WorkshopArtwork.Box(stage, Workbench.Deck.HalfExtent * 2, new("#ead39b"), Workbench.Deck.At);
+        // Inside the bench, where nobody sees them.
+        foreach (var (cull, glows) in PaleMaterials.Kinds)
+            WorkshopArtwork.Box(stage, Vector3.One * .1f, Colors.White, Workbench.Base.At).MaterialOverride = PaleMaterials.OfKind(cull, glows);
         // A toy workbench, not a permanent drafting grid.
         foreach (var x in new[] { -8f, 8f })
             foreach (var z in new[] { -4.5f, 4.5f })
@@ -575,10 +578,8 @@ public partial class Workshop : Node3D
         new Plane(Vector3.Back, z).IntersectsRay(_camera.ProjectRayOrigin(screen), _camera.ProjectRayNormal(screen));
     private void Click(Vector2 screen)
     {
-        var (aim, picks, lifts, builds) = (AimAt(screen), _layerPicks, _lifts, _tool is not null);
-        // What was asked before the press can still change the depth in use; what the player picks after it is not for this press.
-        Ask(waited => ClickAsync(aim.Layer is not null && picks == _layerPicks ? aim with { Layer = (float)_depth.Value } : aim,
-            lifts, builds, !waited)); // A drag that began before the answer moves no part.
+        var (aim, lifts, builds) = (AimAt(screen), _lifts, _tool is not null);
+        Ask(waited => ClickAsync(aim, lifts, builds, !waited)); // A drag that began before the answer moves no part.
     }
     private async Task<bool> ClickAsync(BenchAim aim, int lifts, bool builds, bool atOnce)
     {

@@ -82,7 +82,7 @@ public partial class Workshop
         modes.AddChild(Button("3D view", () => SetBuildView(false)));
         advanced.AddChild(modes);
         _layers = ListLook.Dress(new OptionButton { Name = "LayerPicker", CustomMinimumSize = new(190, 36) });
-        _layers.ItemSelected += index => PickLayer(_layers.GetItemMetadata((int)index).AsSingle());
+        _layers.ItemSelected += index => SetLayer(_layers.GetItemMetadata((int)index).AsSingle());
         advanced.AddChild(_layers);
         var (row, depth) = (new HBoxContainer(), Text("Depth", 14));
         row.AddChild(depth);
@@ -170,16 +170,8 @@ public partial class Workshop
     // Selecting a layer never silently moves the selected part.
     private void TakeLayerDepth()
     {
-        PickLayer(_layerDepth.Value);
+        SetLayer(_layerDepth.Value);
         _layerDepth.Show((float)_depth.Value);
-    }
-
-    /// <summary>How often the player has picked a depth. That counts at once, so a press that already waits is not meant for it.</summary>
-    private int _layerPicks;
-    private void PickLayer(float depth)
-    {
-        _layerPicks++;
-        SetLayer(depth);
     }
 
     private void SetLayer(float depth)

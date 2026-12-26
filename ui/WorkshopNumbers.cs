@@ -84,7 +84,6 @@ public partial class NumberRow : HBoxContainer
                 Stepped?.Invoke();
             };
             button.LetGo += End;
-            button.ButtonDown += _field.ReleaseFocus;
             return button;
         }
     }
@@ -93,11 +92,12 @@ public partial class NumberRow : HBoxContainer
     private static bool IsFinger(InputEventMouseButton press) => press.Device == InputEvent.DeviceIdEmulation;
 
     /// <summary>A field with the keyboard makes the browser type into an element of its own. A phone then opens its keyboard, and the
-    /// canvas never hears that the page is hidden. So a finger does not give the field the keyboard.</summary>
+    /// canvas never hears that the page is hidden. So a finger does not give the field the keyboard, and a press elsewhere takes it away.</summary>
     public override void _Input(InputEvent @event)
     {
-        if (@event is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true } press)
-            _field.FocusMode = IsFinger(press) ? FocusModeEnum.None : FocusModeEnum.All;
+        if (@event is not InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true } press) return;
+        _field.FocusMode = IsFinger(press) ? FocusModeEnum.None : FocusModeEnum.All;
+        if (_field.HasFocus() && !HasNumberAt(press.Position)) _field.ReleaseFocus();
     }
 
     /// <summary>The panel's keys type into this number: it shows where, without the keyboard.</summary>

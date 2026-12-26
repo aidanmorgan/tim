@@ -258,7 +258,7 @@ Both passed `aa128021`. Repaired after it, from the coordinator's look at the pi
 Both passed `7a6f0e9f` with no finding. Decided by the coordinator for the commit after the merge:
 
 - "More surface friction" in the Menu can never be used; it is gone.
-- Undo is on while building when there is something to take back, or when a change is being checked or waits; during a Run and on the way back it is switched off. Its key then says "Press Back to building first." Tests: during a Run, after coming back, with nothing to undo, during a check (the very first change too), and the key.
+- Undo is on while building when there is something to take back, or when a change is being checked or waits; during a Run and on the way back it is switched off. During a Run its key says "Press Back to building first."; on the way back "Going back to building." stays. Tests: during a Run, after coming back, with nothing to undo, during a check (the very first change too), and the key.
 
 The merge `8bfca4e6` failed both reviews. Repaired in the commit after it:
 
@@ -273,8 +273,45 @@ Played in Chrome on 26 December 2026 with mouse and keyboard only, on a local Re
 - Solved from the empty list: "Wait for it", "The domino effect", "Bounce into depth" (from the angle that it now opens with, turned to by hand), "Wind, then release" and "Saved for later".
 - A real double-click on Run starts the machine once, and one on "Back to building" leads back once.
 - The names of buttons were read on the status line at 1440 × 900 and 1366 × 650; no bar and no tooltip appeared.
-- **Not met:** with about 140 dominoes and a counter, laying the connection and Undo made no task over 50 ms, but taking the strand in hand made one task of 95 to 131 ms. The other lanes were busy on the same computer (load about 10). Nearly every part fades at that press, which is the likely cause; it was not measured apart.
-- Not played: a press during a slow change with the view turned meanwhile. The native tests are the proof for it, because the page answers too fast by hand.
+- Not met at that commit: in a large machine, taking the strand in hand made one task of 95 to 131 ms. The next commit repairs it; its causes and measurements stand below. The count given then, about 140 parts, was too high: it was about 106.
+
+`9941a1f9`: Informed passed it on content with one Low finding; Blind failed it with one Medium and one Low finding. Repaired in the commit after it:
+
+- A click in the front view counts at the depth that was in use when it was made. An Undo or a `Page Up` that is still under way no longer moves it (`AFrontViewClickKeepsTheDepthInUseWhenItWasMade`; a step of height is the control). Before the repair, its cases for Undo and `Page Up` failed as both reviewers had said.
+- Rule 12.2 of [player experience](../../docs/design/player-experience.md#run-undo-and-the-view) says what the Undo key answers on the way back.
+- Found while playing P8a: after `Enter`, a number field kept its dark outline when the player clicked on the bench. A press anywhere else now takes the keyboard from the field (`AMouseTypesIntoTheNumber`).
+- Found there too: the unit of "Air drag" showed a box, because the font has no raised minus. It reads "1/s" now. The font has every other character of the page's texts and of the units (`TheFontHasEveryCharacterOfThePage`).
+- The slow press on a strand, below.
+
+**The slow press on a strand** had three causes, each measured apart with 106 and 173 pale parts. The fading itself took 1 ms.
+
+| Cause | Before | Remedy |
+| :--- | :--- | :--- |
+| The renderer made a shader at each press, because it had thrown it away with the last pale material. | 57 ms at each press | The bench draws one pale material of each kind from its first picture on, so the shaders exist and stay (`TheBenchAlreadyDrawsEveryKindOfPaleMaterial`). |
+| Each part made its own copies of its materials. | 64 ms at the first press | Parts share one pale twin for each material (`PalePartsOfOneKindShareTheirMaterials`). Only a material whose colour is animated is the part's own, and is made pale itself. |
+| Looking for places for the marks of crowded points. | 45 to 57 ms at each press | The same search with the same answers, but it ends at the first neighbour that is too near: 6 to 9 ms. |
+
+Measured in Chrome at 1440 × 813 on 26 December 2026, at full speed, on fresh pages in the order before, after, after, before; five presses on each page. Both builds had the same measuring code, which is not in the commit.
+
+| Page, 174 parts | Load | Longest task, first press | Longest task, later presses |
+| :--- | :--- | :--- | :--- |
+| Before | 12 | 235 ms | 124 to 158 ms |
+| After | 13 to 14 | 53 ms | none over 50 ms |
+| After | 12 to 13 | none over 50 ms | none over 50 ms |
+| Before | 33 to 35 | 212 ms | 129 to 183 ms |
+
+- With 134 parts, on three more fresh pages at load 17 to 29, no press made a task over 50 ms. The first pictures after the first presses began 36, 37 and 42 ms after them.
+- So the condition for about 150 parts is met. With 174 parts one first press of three took 53 ms.
+- In every run after the repair the second picture began within 73 ms of the press, so the strand is seen within 100 ms.
+- `Escape`, which puts the strand away, took 67 to 77 ms before and makes no task over 50 ms now.
+
+Played in Chrome on 26 December 2026 with mouse and keyboard, on these two builds:
+
+- P8 at 1440 × 900: one hold on − takes the depth to −4, where it stops; −1.5 typed; a motor's torque changed and undone; its speed changed during a Run and back at its start value after "Back to building".
+- P8a at both sizes: the caret and the dark outline are seen in the depth, in a setting and in a run control, after a digit and in the middle of the number. After a click elsewhere no field shows them; after `Enter` too, since the repair above.
+- P8b at both sizes: a rope is cut during a Run. "Rope cut", the level's name, the layer and the atmosphere can be read.
+- A reason near the right edge, at both sizes: "These are already connected." stands whole and inside the page.
+- Not played, because the page answers too fast by hand: a late answer after a Cancel, and a press during a slow change with the view turned meanwhile. For both the native tests are the proof.
 
 **The deleted gate choosers.** Each case laid a wire that closes a loop of gates. The page asks `ConnectionAdmission`, and storing a machine asks the same rules, so the loop itself is tested natively. All 21 cases have a native test, each on the same `LoopCase`, and none had to come back.
 

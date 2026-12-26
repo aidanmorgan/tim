@@ -160,7 +160,7 @@ Acceptance: for every lesson with a raised or turned part in its answer, that he
 ### 12. Run, Undo and the view
 
 1. **Run does what it says at the moment of the press.** As soon as Run is asked for, the button says "Back to building", also while a slow change is still being checked, and a press then leads back to building. The second half of a double-click belongs to the first press and does nothing, in both directions. Each press of `Space` counts; the repeats of a held key do not. There is no time limit for any of this.
-2. **Undo is on when it can take something back:** while building, when there is a change to take back or when one is being checked or waits. During a Run and on the way back it is switched off, and its key says "Press Back to building first."
+2. **Undo is on when it can take something back:** while building, when there is a change to take back or when one is being checked or waits. During a Run and on the way back it is switched off. During a Run its key says "Press Back to building first."; on the way back "Going back to building." stays on the status line.
 3. **Pause and then Step,** pressed at once, are both done. However late the answer comes, the status line then says whether the machine stands or runs.
 4. **Every lesson, a loaded machine and the Free workshop open in the angled view.** The front view is only an option that the player picks. A Run and the way back keep the player's camera.
 
