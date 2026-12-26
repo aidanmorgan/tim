@@ -46,8 +46,8 @@ public sealed class WorkshopFormatTests
             ["CuriousContraptions.Animation.Worker/Program.cs"] = ["Versioning"],
             ["engine/gpu/BrowserWorkshopObservation.cs"] = ["Versioning"],
             ["engine/gpu/BrowserWorkshopStartup.cs"] = ["Versioning"],
-            // The sentence that tells the player a new version of the game has been published.
-            ["CuriousContraptions.web/wwwroot/workshop-bootstrap.ts"] = ["version"],
+            // The sentences that tell the player a new version of the game has been published.
+            ["CuriousContraptions.web/wwwroot/workshop-start.ts"] = ["version"],
             // A handle's slot generation, so a stale handle cannot address a reused slot.
             ["engine/presentation/AnimationBatch.cs"] = ["Version", "version", "_versions"],
             ["CuriousContraptions.Abstractions/AnimationDefinitions.cs"] = ["Version"],

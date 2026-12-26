@@ -99,7 +99,10 @@ public partial class Workshop
     {
         if (!_slowRun.Visible) return;
         var layout = Layout;
-        _slowRun.Size = new(Mathf.Min(OneLine(_slowRun) + 2 * StatusSides, layout.Bench.Size.X), 0);
+        var width = Mathf.Min(OneLine(_slowRun) + 2 * StatusSides, layout.Bench.Size.X);
+        _slowRun.Size = new(width, 0);
+        // The label breaks its text for a new width only when it is asked, so its own size still has the height for the width before.
+        _slowRun.Size = new(width, _slowRun.GetMinimumSize().Y);
         _slowRun.Position = new(layout.Bench.GetCenter().X - _slowRun.Size.X / 2, layout.RunTop - 8 - _slowRun.Size.Y);
     }
 
@@ -107,9 +110,15 @@ public partial class Workshop
     private static float OneLine(Label label) =>
         Mathf.Ceil(label.GetThemeFont("font").GetStringSize(label.Text, fontSize: label.GetThemeFontSize("font_size")).X) + 1;
 
+    /// <summary>What the box of the status line was fitted to, and the place that it got. While both stay the same it is not fitted again:
+    /// Godot takes that for a change of the picture.</summary>
+    private readonly record struct StatusFit(Label Line, string Words, Rect2 Bench, float Top, Rect2 Place);
+    private StatusFit? _statusFit;
+
     private void FitStatus(PageLayout layout)
     {
         var line = _buttonWords.Visible ? _buttonWords : _status;
+        if (_statusFit == new StatusFit(line, line.Text, layout.Bench, layout.StatusTop, _statusBox.GetRect())) return;
         line.CustomMinimumSize = new(Mathf.Min(OneLine(line), layout.Bench.Size.X - 2 * StatusSides), 0);
         // The words are broken anew for the width that the label has, only when it is asked for its height, and the box asks no more.
         line.Size = line.CustomMinimumSize;
@@ -117,6 +126,7 @@ public partial class Workshop
         line.UpdateMinimumSize();
         _statusBox.ResetSize();
         _statusBox.Position = new(layout.Bench.GetCenter().X - _statusBox.Size.X / 2, layout.StatusTop);
+        _statusFit = new(line, line.Text, layout.Bench, layout.StatusTop, _statusBox.GetRect());
     }
 
     /// <summary>A lesson can name the angle from which all that it needs is seen.</summary>

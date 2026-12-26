@@ -75,6 +75,10 @@ public partial class RotationGizmo : Node3D
         }
     }
 
+    // All that the handles are drawn from. Godot takes every write for a change of the picture, so equal handles are not written again.
+    private readonly record struct Drawn(Vector3 At, float Radius, PartHandles Handles, ResizeAxes Resizable, Basis Turn, int Active, Vector3 Angles);
+    private Drawn _drawn;
+
     public void Follow(MachinePart? target, bool enabled, Camera3D camera)
     {
         if (target != _target || !enabled) End(false);
@@ -82,8 +86,14 @@ public partial class RotationGizmo : Node3D
         if (ResizeMode && target is not IResizablePart) Show(PartHandles.None);
         Visible = enabled && Shown != PartHandles.None && GodotObject.IsInstanceValid(target) && target is { Locked: false, Visible: true };
         if (!Visible) return;
-        GlobalPosition = target!.GlobalPosition;
+        var at = target!.GlobalPosition;
+        if (_drawn.At != at) GlobalPosition = at;
         if (!Dragging) _radius = ArtworkRadius(target, camera);
+        var drawn = new Drawn(at, _radius, Shown,
+            ResizeMode && target is IResizablePart resizable ? resizable.ResizableAxes : ResizeAxes.None,
+            ResizeMode ? target.GlobalBasis : Basis.Identity, ActiveAxis, new(_angles[0], _angles[1], _angles[2]));
+        if (drawn == _drawn) return;
+        _drawn = drawn;
         for (var axis = 0; axis < 3; axis++)
         {
             _rings[axis].Scale = Vector3.One * _radius;

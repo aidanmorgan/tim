@@ -48,7 +48,14 @@ public interface IPresentationServices
     bool IsBlocked(ActuatorDriveRead drive);
     void ValidateBodies(PhysicsBodyReadSet bodies, IPhysicsSceneDeclaration scene, SimulationEpoch epoch, SimulationTick tick, PhysicalCommitRevision revision);
     void ValidateSceneRead(WorkshopRead read, ICompiledScene scene);
+    /// <summary>A read that moves a consumer's place in the Run: <see cref="ValidateDrawnTick"/>, and its rows are those of the scene.</summary>
     void ValidateInstalledRead(RuntimeSessionId session, WorkshopSchedule schedule, ICompiledScene scene,
+        WorkshopRead seed, WorkshopRead latest, WorkshopResponse response);
+    /// <summary>A tick that the Run's place has passed. It is drawn, and it can become the read that the page shows and that its Cut buttons
+    /// go by. Its session, schedule, tick and revision are those of the installed Run. Its rows (ropes, drives, lamps, transmissions,
+    /// contact works) are not compared with the scene: the Simulation did that before it stored the tick, and the ring gives out only a copy
+    /// that nobody wrote to meanwhile. The page checks the bodies when it takes the read.</summary>
+    void ValidateDrawnTick(RuntimeSessionId session, WorkshopSchedule schedule, ICompiledScene scene,
         WorkshopRead seed, WorkshopRead latest, WorkshopResponse response);
     WorkshopPhysicalPublicationCursor StagePhysicalPublication(WorkshopSchedule schedule, WorkshopSimulationPhase incumbent,
         WorkshopRead latest, WorkshopPhysicalPublicationCursor cursor, WorkshopResponse response);

@@ -29,6 +29,11 @@ public partial class Workshop
     private readonly record struct MarksFor(WorkshopConnectionDomain Domain, int Machine, bool Changing, GpuBodyId? Named, float? Layer, GpuBodyId? Kept, BenchView View);
     /// <summary>What the marks were drawn for.</summary>
     private readonly record struct MarksSeen(MarksFor? Marks, BenchPage Page, ConnectionEnd? Held, int Judged, int? Hovered);
+    /// <summary>What moves with the pointer was drawn for this. While it stays the same nothing is drawn again, because Godot takes every
+    /// write for a change of the picture.</summary>
+    private readonly record struct HandSeen(StrandInHand? Strand, WordsAtHand? Words);
+    private readonly record struct StrandInHand(WorkshopConnectionDomain Domain, Vector2 From, Vector2 To);
+    private readonly record struct WordsAtHand(string Words, Vector2 At, Vector2? Mark, Vector2 Page, bool Refused);
     /// <summary>Why something was not done, and where that stands on the page. It goes when the pointer has gone away from
     /// <paramref name="Pointer"/>.</summary>
     private readonly record struct Reason(string Words, Vector2 At, Vector2 Pointer);
@@ -44,6 +49,7 @@ public partial class Workshop
     private (WorkshopInstances? Parts, int Count) _machine;
     private MarksFor? _marksFor;
     private MarksSeen _marksSeen;
+    private HandSeen _handSeen;
     private BenchPage _benchPage = new(Vector2.Zero, []);
     private StrandOffers? _offers;
     private Vector2 _pointer;
@@ -168,14 +174,18 @@ public partial class Workshop
     /// <summary>The strand to the pointer or to the point it has snapped to, and the words there.</summary>
     private void PaintHand(int? hovered)
     {
-        var hand = new HandPicture();
         SocketMark? near = hovered is { } index ? _marks[index] : null;
-        if (_marksFor is { } shown && _tools.Held is { } held && StartOf(held) is { } from)
-            hand.Strand(ConnectionKinds.Of(shown.Domain), from, near is { } fitting && LookOf(fitting, true) == MarkLook.Lit ? fitting.At : _pointer);
+        StrandInHand? strand = _marksFor is { } shown && _tools.Held is { } held && StartOf(held) is { } from
+            ? new(shown.Domain, from, near is { } fitting && LookOf(fitting, true) == MarkLook.Lit ? fitting.At : _pointer) : null;
         var words = _reason is { } reason ? reason.Words
             : near is { Sockets: [var only] } && _points[only].End.Part != _tools.Named ? _points[only].Words : "";
-        if (words.Length > 0)
-            hand.AtFinger(BenchPoints.AtFinger(Layout.Page, _reason?.At ?? _pointer, near?.At, BenchDrawing.NameBox(words, Layout.Page.X)), words, _reason is not null);
+        var seen = new HandSeen(strand, words.Length > 0 ? new(words, _reason?.At ?? _pointer, near?.At, Layout.Page, _reason is not null) : null);
+        if (seen == _handSeen) return;
+        _handSeen = seen;
+        var hand = new HandPicture();
+        if (strand is { } laid) hand.Strand(ConnectionKinds.Of(laid.Domain), laid.From, laid.To);
+        if (seen.Words is { } at)
+            hand.AtFinger(BenchPoints.AtFinger(at.Page, at.At, at.Mark, BenchDrawing.NameBox(at.Words, at.Page.X)), at.Words, at.Refused);
         _drawing.Hold(hand);
     }
 

@@ -13,9 +13,13 @@ public partial class Workshop
     private VBoxContainer _connectionChoices = null!;
     private Node3D? _connectionArtwork;
     private readonly List<MeshInstance3D> _connectionSegments = new();
+    private readonly List<ShownSegment> _shownSegments = new();
     private readonly List<MeshInstance3D> _connectionKnots = new();
-    /// <summary>How much of its own look the strand that is drawn now keeps.</summary>
-    private float _strandOpacity = 1f;
+    private readonly List<ShownKnot> _shownKnots = new();
+    /// <summary>How a strand is drawn: the colour of its kind, seen through while the strand is pale, and its thickness.</summary>
+    private readonly record struct StrandLook(Color Colour, float Radius);
+    private readonly record struct ShownSegment(Vector3 Start, Vector3 End, StrandLook Look);
+    private readonly record struct ShownKnot(Vector3 At, Color Colour);
     private readonly HashSet<(SimulationEpoch Epoch, RopeSpanId Span)> _queuedCuts = new();
     private readonly List<(RopeSpanId Rope, Button Cut, Label State)> _cutViews = new(4);
 
@@ -124,11 +128,36 @@ public partial class Workshop
         }
         catch (Exception error) { var failure = WorkshopUiFailure.Report(error, Diagnostics); if (!_workshopUiRemoved) Refuse(failure); return false; }
     }
-    private Vector3 SocketWorld(MachinePart part, PortId socket)
+    /// <summary>One end of a drawn connection: its part, and where its socket lies in the part.</summary>
+    private readonly record struct DrawnEnd(MachinePart Part, Vector3 Socket, bool Guide)
     {
-        var instance = (WorkshopGenericInstance)World.Construction.Instances.Single(p => p.Id == part.AuthoredId);
-        var position = World.Registry.Ports.LocalPosition(instance, socket);
-        return part.ToGlobal(new(position.X, position.Y, position.Z));
+        public Vector3 InWorld => Part.ToGlobal(Socket);
+    }
+    private readonly record struct DrawnConnection(WorkshopConnectionDomain Domain, DrawnEnd Source, DrawnEnd Target,
+        (RopeSpanId Span, bool FromSource)? Rope);
+    private DrawnConnection[] _drawnConnections = [];
+    private InstalledParts? _drawnConnectionsOf;
+
+    /// <summary>The connections that are drawn from their ends. Their parts, sockets and rope spans change only when a construction is installed,
+    /// as every edit, Undo and Load does, so only then are they looked up again. Where the parts stand is read for each picture.</summary>
+    private DrawnConnection[] DrawnConnections()
+    {
+        if (_drawnConnectionsOf == World.InstalledParts) return _drawnConnections;
+        var construction = World.Construction;
+        var parts = World.Parts.ToDictionary(part => part.AuthoredId);
+        var instances = construction.Instances.ToDictionary(instance => instance.Id);
+        DrawnEnd End(GpuBodyId owner, PortId socket)
+        {
+            var local = World.Registry.Ports.LocalPosition((WorkshopGenericInstance)instances[owner], socket);
+            return new(parts[owner], new(local.X, local.Y, local.Z), IsGuide(parts[owner].Definition.PartId, socket));
+        }
+        var drawn = new List<DrawnConnection>();
+        foreach (var link in construction.Connections)
+            if (link.Domain != WorkshopConnectionDomain.Mechanical) // Drawn from its wheels.
+                drawn.Add(new(link.Domain, End(link.Source, link.Output), End(link.Target, link.Input),
+                    link.Domain == WorkshopConnectionDomain.Rope ? World.RopeOf(link) : null));
+        _drawnConnectionsOf = World.InstalledParts;
+        return _drawnConnections = [.. drawn];
     }
 
     private static RopeSpanRead? Observed(RopeSpanId span, ReadOnlySpan<RopeSpanRead> ropes)
@@ -147,27 +176,15 @@ public partial class Workshop
             _connectionArtwork = new Node3D { Name = "WorkshopConnections" };
             AddChild(_connectionArtwork);
         }
-        foreach (var node in _connectionSegments) node.Visible = false;
-        foreach (var node in _connectionKnots) node.Visible = false;
         var segmentCount = 0; var knotCount = 0;
-        foreach (var link in World.Construction.Connections)
+        foreach (var (domain, source, target, rope) in DrawnConnections())
         {
-            if (link.Domain == WorkshopConnectionDomain.Mechanical) continue; // Drawn below from its wheels.
-            var kind = ConnectionKinds.Of(link.Domain);
-            _strandOpacity = StrandOpacity(link.Domain);
-            if (link.Domain != WorkshopConnectionDomain.Rope)
+            var look = StrandLookOf(domain);
+            if (rope is not var (span, fromSource))
             {
-                var source = World.Parts.Single(part => part.AuthoredId == link.Source);
-                var target = World.Parts.Single(part => part.AuthoredId == link.Target);
-                DrawConnectionSegment(_connectionArtwork, ref segmentCount, SocketWorld(source, link.Output), SocketWorld(target, link.Input),
-                    kind, true);
+                DrawConnectionSegment(_connectionArtwork, ref segmentCount, source.InWorld, target.InWorld, look, true);
                 continue;
             }
-            var sourcePart = World.Parts.Single(part => part.AuthoredId == link.Source);
-            var targetPart = World.Parts.Single(part => part.AuthoredId == link.Target);
-            var isSourceGuide = IsGuide(sourcePart.Definition.PartId, link.Output);
-            var isTargetGuide = IsGuide(targetPart.Definition.PartId, link.Input);
-            var (span, fromSource) = World.RopeOf(link);
             if (Observed(span, ropes) is not { } committed)
             {
                 _status.Text = WorkshopUiFailure.Report(new WireFaultException(WireFaultReason.MissingField,
@@ -181,10 +198,10 @@ public partial class Workshop
             var points = _core.Geometry.EvaluateRope(committed.AttachmentA, committed.AttachmentB, committed.MaximumLength, state);
             for (var i = 1; i < points.Length; i++)
                 DrawConnectionSegment(_connectionArtwork, ref segmentCount, new(points[i - 1].X, points[i - 1].Y, points[i - 1].Z),
-                    new(points[i].X, points[i].Y, points[i].Z), kind, state != RopeState.Open || i % 2 == 1);
-            var (startIsGuide, endIsGuide) = fromSource ? (isSourceGuide, isTargetGuide) : (isTargetGuide, isSourceGuide);
-            if (!startIsGuide) DrawConnectionKnot(_connectionArtwork, ref knotCount, start);
-            if (!endIsGuide) DrawConnectionKnot(_connectionArtwork, ref knotCount, end);
+                    new(points[i].X, points[i].Y, points[i].Z), look, state != RopeState.Open || i % 2 == 1);
+            var (startIsGuide, endIsGuide) = fromSource ? (source.Guide, target.Guide) : (target.Guide, source.Guide);
+            if (!startIsGuide) DrawConnectionKnot(_connectionArtwork, ref knotCount, start, look);
+            if (!endIsGuide) DrawConnectionKnot(_connectionArtwork, ref knotCount, end, look);
         }
         DrawMechanicalLinks(ref segmentCount, ref knotCount);
         for (var i = segmentCount; i < _connectionSegments.Count; i++) _connectionSegments[i].Visible = false;
@@ -194,14 +211,14 @@ public partial class Workshop
     private void DrawMechanicalLinks(ref int segmentCount, ref int knotCount)
     {
         var artwork = _connectionArtwork ?? throw new InvalidOperationException("Connection artwork is absent.");
-        _strandOpacity = StrandOpacity(WorkshopConnectionDomain.Mechanical);
+        var look = StrandLookOf(WorkshopConnectionDomain.Mechanical);
         foreach (var geometry in World.MechanicalFrames)
         {
             for (var index = 1; index < geometry.Points.Length; index++)
                 DrawConnectionSegment(artwork, ref segmentCount, GeometryPoint(geometry.Points[index - 1]),
-                    GeometryPoint(geometry.Points[index]), ConnectionKinds.Of(WorkshopConnectionDomain.Mechanical), true);
-            DrawConnectionKnot(artwork, ref knotCount, GeometryPoint(geometry.SourceMarker));
-            DrawConnectionKnot(artwork, ref knotCount, GeometryPoint(geometry.TargetMarker));
+                    GeometryPoint(geometry.Points[index]), look, true);
+            DrawConnectionKnot(artwork, ref knotCount, GeometryPoint(geometry.SourceMarker), look);
+            DrawConnectionKnot(artwork, ref knotCount, GeometryPoint(geometry.TargetMarker), look);
         }
     }
     private Vector3 GeometryPoint(System.Numerics.Vector3 point) => World.ToGlobal(new(point.X, point.Y, point.Z));
@@ -225,25 +242,39 @@ public partial class Workshop
         return false;
     }
 
-    private void DrawConnectionSegment(Node3D parent, ref int segmentCount, Vector3 start, Vector3 end, in ConnectionKind kind, bool visible)
+    private StrandLook StrandLookOf(WorkshopConnectionDomain domain)
     {
-        while (_connectionSegments.Count <= segmentCount) _connectionSegments.Add(NewSegment(parent));
-        var node = _connectionSegments[segmentCount++];
+        var kind = ConnectionKinds.Of(domain);
+        return new(kind.Colour with { A = StrandOpacity(domain) }, kind.StrandRadius);
+    }
+
+    private void DrawConnectionSegment(Node3D parent, ref int segmentCount, Vector3 start, Vector3 end, StrandLook look, bool visible)
+    {
+        while (_connectionSegments.Count <= segmentCount)
+        {
+            _connectionSegments.Add(NewSegment(parent));
+            _shownSegments.Add(default);
+        }
+        var index = segmentCount++;
+        var node = _connectionSegments[index];
         var offset = end - start; var length = offset.Length();
         node.Visible = visible && length > 0f;
+        var shown = new ShownSegment(start, end, look);
+        if (_shownSegments[index] == shown) return;
+        _shownSegments[index] = shown;
         node.Position = (start + end) * .5f;
         node.Quaternion = length > 0f ? new Quaternion(Vector3.Up, offset / length) : Quaternion.Identity;
         var mesh = (CylinderMesh)node.Mesh;
-        mesh.TopRadius = kind.StrandRadius; mesh.BottomRadius = kind.StrandRadius; mesh.Height = Mathf.Max(length, .001f);
-        Tint(node, kind.Colour);
+        mesh.TopRadius = look.Radius; mesh.BottomRadius = look.Radius; mesh.Height = Mathf.Max(length, .001f);
+        Tint(node, look.Colour);
     }
 
-    /// <summary>Gives a piece of the strand its colour, seen through while the strand is pale.</summary>
-    private void Tint(MeshInstance3D node, Color colour)
+    /// <summary>Gives a piece of the strand its colour, seen through where that is not solid.</summary>
+    private static void Tint(MeshInstance3D node, Color colour)
     {
         var material = (StandardMaterial3D)node.MaterialOverride;
-        material.AlbedoColor = colour with { A = _strandOpacity };
-        material.Transparency = _strandOpacity < 1f ? BaseMaterial3D.TransparencyEnum.AlphaDepthPrePass : BaseMaterial3D.TransparencyEnum.Disabled;
+        material.AlbedoColor = colour;
+        material.Transparency = colour.A < 1f ? BaseMaterial3D.TransparencyEnum.AlphaDepthPrePass : BaseMaterial3D.TransparencyEnum.Disabled;
     }
 
     /// <summary>Without light and shadow a strand has the colour of its kind, as it had it in hand.</summary>
@@ -257,10 +288,20 @@ public partial class Workshop
 
     private static readonly Color KnotColour = new("#f7cb52");
 
-    private void DrawConnectionKnot(Node3D parent, ref int knotCount, Vector3 position)
+    private void DrawConnectionKnot(Node3D parent, ref int knotCount, Vector3 position, StrandLook strand)
     {
-        while (_connectionKnots.Count <= knotCount) _connectionKnots.Add(WorkshopArtwork.Sphere(parent, .08f, KnotColour));
-        var node = _connectionKnots[knotCount++]; node.Position = position; node.Visible = true;
-        Tint(node, KnotColour);
+        while (_connectionKnots.Count <= knotCount)
+        {
+            _connectionKnots.Add(WorkshopArtwork.Sphere(parent, .08f, KnotColour));
+            _shownKnots.Add(default);
+        }
+        var index = knotCount++;
+        var node = _connectionKnots[index];
+        node.Visible = true;
+        var shown = new ShownKnot(position, KnotColour with { A = strand.Colour.A });
+        if (_shownKnots[index] == shown) return;
+        _shownKnots[index] = shown;
+        node.Position = position;
+        Tint(node, shown.Colour);
     }
 }

@@ -24,13 +24,17 @@ public sealed class ArtifactTests : IDisposable
         Processes.Git(_root, "add", ".");
         Processes.Git(_root, "commit", "-qm", "source");
         _revision = Processes.Git(_root, "rev-parse", "HEAD").Trim();
-        foreach (var name in new[] { "index.html", "404.html", "godot.wasm", "godot.pck", "_framework/dotnet.js", ".nojekyll" })
-        {
-            var full = Path.Combine(_artifact, "AppBundle", name);
-            Directory.CreateDirectory(Path.GetDirectoryName(full)!);
-            File.WriteAllText(full, name);
-        }
+        foreach (var name in new[] { "404.html", "workshop-isolation-worker.js", "build-1/godot.wasm", "build-1/godot.pck", "build-1/_framework/dotnet.js", ".nojekyll" })
+            Publish(name, name);
+        Publish("index.html", "<base href=\"build-1/\">");
         PublishedArtifact.Record(_root, _artifact, _revision, "123", "1");
+    }
+
+    private void Publish(string name, string text)
+    {
+        var full = Path.Combine(_artifact, "AppBundle", name);
+        Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+        File.WriteAllText(full, text);
     }
 
     private void Write(string path, string text)
@@ -134,12 +138,22 @@ public sealed class ArtifactTests : IDisposable
         Assert.Equal(RunnerError.InvalidArtifact, Assert.Throws<RunnerException>(() => PublishedArtifact.Admit(_root, _artifact)).Error);
     }
 
+    /// <summary>failure: a site whose page names a folder that is not there, or that still holds the folder of an earlier build, is published.</summary>
+    [Theory]
+    [InlineData("index.html", "<base href=\"build-2/\">")]
+    [InlineData("build-2/godot.pck", "another build")]
+    public void ASiteThatIsNotOneBuildIsNotRecorded(string name, string text)
+    {
+        Publish(name, text);
+        Assert.Equal(RunnerError.InvalidArtifact, Assert.Throws<RunnerException>(() => PublishedArtifact.Record(_root, _artifact, _revision, "123", "1")).Error);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void MissingOrChangedBundleRefuses(bool missing)
     {
-        var path = Path.Combine(_artifact, "AppBundle", "godot.wasm");
+        var path = Path.Combine(_artifact, "AppBundle", "build-1", "godot.wasm");
         if (missing) File.Delete(path); else File.WriteAllText(path, "changed");
         Assert.Equal(RunnerError.InvalidArtifact, Assert.Throws<RunnerException>(() => PublishedArtifact.Admit(_root, _artifact)).Error);
     }

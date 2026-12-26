@@ -317,6 +317,12 @@ Played in Chrome on 26 December 2026 with mouse and keyboard, on these two build
 
 - After a number that cannot be read, the click that ended it was carried out: "-" in the depth and then Run ran the machine, "-" in a battery's capacity and then "Disconnect power" removed the connection, and nothing said that the number was refused. A number that can be read went to the machine at the press and not after the lift. The field had given the keyboard back before the page knew of the press. The page knows of it first now, and takes the keyboard itself (`RunIsNotPressedAfterANumberThatCannotBeRead`, `AClickInThePanelWaitsForTheNumberThatItEnds`). The three faulty cases failed before the repair.
 
+`f92bb528`: both reviewers passed it with no open finding. Merged after it with `40e3c7bc`, which draws a picture only when something in it has changed. The rule holds for this page too:
+
+- The strand in hand and the words at the pointer, the box of the status line, and the strands on the bench are compared with what they were drawn from, and equal ones are not written again. A strand's look is its kind's colour, seen through while it is pale, and its thickness.
+- With a still pointer nothing is drawn: with no tool taken, with a tool taken, with the pointer on a point, with a strand in hand, at a point and after a refusal (`ARestingToolIsNotDrawnAgain`). A rope and a belt are drawn again only when they go pale or solid (`RestingStrandsAreDrawnOnlyWhenTheyGoPaleOrSolid`).
+- A part keeps a material whose colour is animated while it is pale, so nothing has to tell the writers of colours about another material any more.
+
 **The deleted gate choosers.** Each case laid a wire that closes a loop of gates. The page asks `ConnectionAdmission`, and storing a machine asks the same rules, so the loop itself is tested natively. All 21 cases have a native test, each on the same `LoopCase`, and none had to come back.
 
 | Deleted case | Covered by |

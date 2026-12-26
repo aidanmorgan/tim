@@ -197,6 +197,7 @@ public sealed partial class WireEnumMirrorTests
         "CuriousContraptions.Simulation.Rows.RowMeasure",
         "CuriousContraptions.Simulation.Rows.RowSoftness",
         "CuriousContraptions.Simulation.Rows.RowStatus",
+        "CuriousContraptions.Simulation.Rows.SlotState",
         "CuriousContraptions.Simulation.Rows.WakeCause",
         "CuriousContraptions.Simulation.SpatialTree",
         "CuriousContraptions.Simulation.WorkshopConstraintSolver.RollingSupport",

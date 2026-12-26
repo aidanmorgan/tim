@@ -2,7 +2,7 @@
 title: 'The parts list keeps its rows (PARTS-LIST)'
 type: 'performance'
 created: '2026-12-25'
-status: 'in-review'
+status: 'done'
 baseline_revision: '2715d877'
 context:
   - '{project-root}/docs/testing-guidance.md'
@@ -69,3 +69,7 @@ Only the point left open in the last pass stands here.
 | `c2dc6485`, all four reviewers Pass | `[low]` `[defer]` Tab does not lead from the menu button to the parts list | outside the last repair and what it directly affects; as old as main | Chrome, page of `c2dc6485`; so on main `2715d877` | `spec-placement-cues.md` |
 
 The coordinator decided this on 26 December 2026 under Re-review scope (owner decision, 21 November 2026). Details in `deferred-work.md`.
+
+## Publication receipt, 26 December 2026
+
+Published in `3fee2812` together with placement. The receipt stands in [spec-lesson-goal-hotfix.md](spec-lesson-goal-hotfix.md#publication-receipt-26-december-2026).
