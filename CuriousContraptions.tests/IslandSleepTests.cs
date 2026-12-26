@@ -902,22 +902,26 @@ public sealed class IslandSleepTests
         return (scene, ball, frame);
     }
 
-    // The rest rule at the edge of the world (Physics Core §7, Position): a 1 kg ball that a steady load presses upwards against the edge,
-    // 64 m up, moves nowhere, so it sleeps within the 5 s guard, whether the load is weak or as strong as gravity. A fan beside it, as
-    // strong as that load and opened at 5 s, turns the whole load by 45°: the ball wakes on the first tick and slides along the edge, in
-    // 1 s more than half of ½·a·t². Control: with the fan off it stays asleep. Failure excluded: rest read from the velocity the solve gives
-    // a body and not from the movement it makes, so whatever has left the machine under a load is worked on for ever.
+    // The rest rule at the edge of the world (Physics Core §7, Position): a 1 kg ball that a steady load presses outwards against the edge,
+    // 64 m up or down, moves nowhere, so it sleeps within the 5 s guard, whether the load is as strong as gravity or so light that f32
+    // loses the substep's step out there. A fan beside it, as strong as that load and opened at 5 s, turns the whole load by 45°: the ball
+    // wakes on the first tick and slides along the edge, in 1 s more than half of ½·a·t². Control: with the fan off it stays asleep.
+    // Failure excluded: rest read from the velocity the solve gives a body and not from the movement it makes, so whatever has left the
+    // machine under a load is worked on for ever.
     [Theory]
-    [InlineData(1f, true)]
-    [InlineData(1f, false)]
-    [InlineData(9.81f, true)]
-    [InlineData(9.81f, false)]
-    public void ABodyPressedAgainstTheEdgeOfTheWorldSleepsUntilItsLoadTurns(float load, bool turns)
+    [InlineData(64f, .5f, true)]
+    [InlineData(64f, .5f, false)]
+    [InlineData(64f, 1f, true)]
+    [InlineData(64f, 9.81f, true)]
+    [InlineData(64f, 9.81f, false)]
+    [InlineData(-64f, .5f, true)]
+    [InlineData(-64f, 9.81f, true)]
+    public void ABodyPressedAgainstTheEdgeOfTheWorldSleepsUntilItsLoadTurns(float edge, float load, bool turns)
     {
-        const float edge = 64f;
+        var outward = MathF.Sign(edge);
         var scene = new LawScene(false);
         var frame = scene.StaticBox(new(-1f, edge, 0f), new(.1f));
-        var ball = scene.Sphere(new(0f, edge - .01f, 0f), .1f, 1f, LawMaterial.Domino, default, default, 0f, load);
+        var ball = scene.Sphere(new(0f, edge - .01f * outward, 0f), .1f, 1f, LawMaterial.Domino, default, default, 0f, load * outward);
         scene.ElectricalAirflow(frame, scene.LimitedSource(frame, 1000f, 200f), load, 12f);
         scene.AirflowTarget(ball);
         var (asleepAtOpen, firstAwake, end) = OpenSupplyOnSleeper(scene.Admit(), ball, 5, turns, 6);
@@ -929,6 +933,25 @@ public sealed class IslandSleepTests
         }
         Assert.Equal(5 * PlayRun.Hz + 1, firstAwake);
         Assert.True(end[ball].Position.X > .25f * load, $"the ball slid {end[ball].Position.X} m in the second after its load turned");
+    }
+
+    // The other side of the same rule: a ball that stands on the edge and is drawn back into the world by 1e-3 m/s² is not at rest,
+    // although f32 loses its first steps out there (0.9 s of them, longer than the window). In 5 s it never sleeps and covers more than
+    // half of ½·a·t² = 12.5 mm. Failure excluded: a hold at the edge that counts an inward push as no movement, and so freezes the ball.
+    [Theory]
+    [InlineData(64f)]
+    [InlineData(-64f)]
+    public void ABodyDrawnBackFromTheEdgeOfTheWorldNeverSleeps(float edge)
+    {
+        const float pull = 1e-3f, seconds = 5f;
+        var outward = MathF.Sign(edge);
+        var scene = new LawScene(false);
+        var ball = scene.Sphere(new(0f, edge, 0f), .1f, 1f, LawMaterial.Domino, default, default, 0f, -pull * outward);
+        var slept = false;
+        var end = scene.Admit().Step((int)(seconds * PlayRun.Hz), (_, state) => slept |= state.Asleep(ball));
+        var way = (edge - end[ball].Position.Y) * outward;
+        Assert.False(slept, "the ball drawn back from the edge fell asleep");
+        Assert.True(way > .25f * pull * seconds * seconds, $"the ball moved {way} m into the world");
     }
 
     /// <summary>Runs <paramref name="world"/> for <paramref name="seconds"/> with its electrical sources held off, switched on through
