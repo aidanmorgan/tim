@@ -132,7 +132,7 @@ A fault that no player can cause has its own defect value and no words. The valu
 ### 9. Keyboard
 
 1. `1` to `4` take a tool, except while a number is typed. `Escape` goes one step back ([rule 1.3](#points)).
-2. `Tab` and `Shift+Tab` go through the page in one order, also during a Run, and leave out what is hidden or switched off. The place where the keyboard is has a ring that is always seen. A list is one stop with the arrow keys inside. `Enter` presses; `Space` is Run and Back to building everywhere. A mouse press leaves no ring and does not keep the keyboard. The order and the details are in the [contract of `PLAY-FOCUS`](../../_bmad-output/implementation-artifacts/spec-play-clear.md#6-play-focus).
+2. `Tab` and `Shift+Tab` go through the page in one order, also during a Run, and leave out what is hidden or switched off. The place where the keyboard is has a ring that is always seen. A list is one stop with the arrow keys inside. `Enter` presses; `Space` is Run and Back to building everywhere. A mouse press leaves no ring and does not keep the keyboard. The order and the details are in the [contract of `PLAY-FOCUS`](../../_bmad-output/implementation-artifacts/spec-play-clear.md#play-focus).
 3. The bench is one stop too. The arrow keys go from part to part, or with a tool through the points that can be taken and the strands of the kind, to the nearest one in that direction on the page. `Enter` chooses, takes or connects. The words beside a point are the words a pointer would show.
 
 <a id="numbers"></a>
@@ -184,7 +184,7 @@ The save holds the length on each connection already; it is there for any strand
 <a id="delivery"></a>
 ## Delivery
 
-The four slices of the tools come first, in this order, because they give a player the most:
+The slices of the tools give a player the most. The table lists all slices of connecting; the order after `PLAY-TOOLS` stands below it.
 
 | Slice | Rules | What it deletes |
 | :--- | :--- | :--- |
@@ -200,15 +200,17 @@ The four slices of the tools come first, in this order, because they give a play
 | `PLAY-CONNECT-6` Help and the bench by keyboard | 8, 9.3 | Lesson hints that explain the controls |
 | `PLAY-POSE` Height and turn in a lesson | 11 | Hints that leave the height or the turn to guessing |
 
-Each of the four can be played by itself. A drive chain that turns wheels is the element [EL-201](../planning/elements/EL-201-drive-chain.md) and comes with its engine story.
+Each slice of the tools can be played by itself. A drive chain that turns wheels is the element [EL-201](../planning/elements/EL-201-drive-chain.md) and comes with its engine story.
 
-After `PLAY-TOOLS` come six small slices for what a new player stumbles over, in this order ([one contract](../../_bmad-output/implementation-artifacts/spec-play-clear.md)). `PLAY-STRANDS` and what follows it come after them, because a player who cannot read the page does not get as far as a knot.
+The order after `PLAY-TOOLS` (26 December 2026): `PLAY-WORDS`, `PLAY-CONTRAST`, `PLAY-STRANDS`, `PLAY-LENGTHS`, `PLAY-FITS`, `PLAY-CUES`, `PLAY-PREPARED`, `PLAY-FOCUS`, then `PLAY-CHAIN` and the rest of the first table. First the page can be read and its strands can be seen; then comes what the owner asked for in so many words, strands over several parts and their lengths.
+
+Six of them are small slices for what a new player stumbles over ([one contract](../../_bmad-output/implementation-artifacts/spec-play-clear.md)):
 
 | Slice | What it brings | What it deletes |
 | :--- | :--- | :--- |
 | `PLAY-WORDS` | Plain words in lessons, status line and refusals; the lesson's task on the page when it opens | Two of a lesson's texts and the doubles of three; developers' sentences |
-| `PLAY-FITS` | A place that does not fit shows it before the click | The preview that vanishes; the search that begins again under a pointer at rest |
 | `PLAY-CONTRAST` | [What stands on the bench can be seen](visual-and-ux-design.md#on-the-bench) | Strands without an edge; the pipes' pale wall |
+| `PLAY-FITS` | A place that does not fit shows it before the click | The preview that vanishes; the search that begins again under a pointer at rest |
 | `PLAY-CUES` | Upright lines, metre marks, the distance to the nearest part | |
 | `PLAY-PREPARED` | A lesson that comes with connections already made | Four of the seven connections that "Saved for later" asks for |
 | `PLAY-FOCUS` | 9.2 | Controls that `Tab` cannot reach |

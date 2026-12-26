@@ -4,7 +4,7 @@ title: 'Editing strands, ropes across several parts, knots (PLAY-STRANDS)'
 type: 'feature'
 created: '2026-12-25'
 status: 'ready'
-baseline_revision: 'main once it contains PLAY-TOOLS and the rope lane 131afa6c'
+baseline_revision: 'main once it contains PLAY-CONTRAST and the rope lane 131afa6c'
 companions:
   - '{project-root}/_bmad/custom/project-engineering-contract.md'
   - '{project-root}/_bmad/custom/element-free-engine-design.md'
@@ -100,7 +100,7 @@ Written after reading the code on branch `play-tools`. Nothing here is built. Ea
 - Remove, `Delete`, the marks at the ends and "Take out" on a knot.
 
 **Stage 5. Look and removal**
-- Navy edge, hanging curve and twin belts, which PLAY-TOOLS left out; dashes for an open rope.
+- Hanging curve and twin belts, which PLAY-TOOLS left out; dashes for an open rope. The navy edge is there from [PLAY-CONTRAST](spec-play-clear.md#play-contrast); new shapes of a strand use that one technique.
 - "Disconnect" and "Cut rope" leave the parts panel with `DisconnectLabel` and `ConnectionChoices`. Cutting in Run is a press on the rope, so stage 4 has to stand first.
 - CAT-058 and EL-205.
 

@@ -20,20 +20,23 @@ sources:
 
 ## Why
 
-The game at `3fee2812` was played in Chrome on 26 December 2026 in the role of a new player. What annoyed most is repaired here, in six slices, each with its own update of the live site. This contract takes in the draft for placement cues, which is deleted: its six points are in slices 2, 4 and 6.
+The game at `3fee2812` was played in Chrome on 26 December 2026 in the role of a new player. What annoyed most is repaired here, in six slices, each with its own update of the live site. This contract takes in the draft for placement cues, which is deleted: its points are in `PLAY-WORDS`, `PLAY-FITS`, `PLAY-CUES` and `PLAY-FOCUS`.
 
 Desktop only, with mouse and keyboard, at the [page sizes](../../docs/design/player-experience.md#scope).
 
 | Order | Slice | What the player gets | Why here |
 | :--- | :--- | :--- | :--- |
 | 1 | `PLAY-WORDS` | Every sentence in plain words, and the lesson's task on the page when it opens | The first screen of the first lesson speaks of "physical nudging" |
-| 2 | `PLAY-FITS` | A place that does not fit shows it before the click | Every lesson begins with putting down a part |
-| 3 | `PLAY-CONTRAST` | Strands, the part in hand and clear parts stand out from the bench | From the second lesson on the player has to see wires |
-| 4 | `PLAY-CUES` | Depth and distance can be read | "The domino effect" took six Runs and a look at the answer |
-| 5 | `PLAY-PREPARED` | "Saved for later" with three connections in place of seven | It is the last playable lesson; fewer players meet it |
-| 6 | `PLAY-FOCUS` | One way through the page with `Tab` | Nobody with a mouse is stopped by it |
+| 2 | `PLAY-CONTRAST` | Strands, the part in hand and clear parts stand out from the bench | From the second lesson on the player has to see wires, and the next slice gives him more of them |
+| 3 | `PLAY-STRANDS`, then `PLAY-LENGTHS` | Strands over several parts, then their lengths. They have their own contracts: [strands](spec-play-strands.md), [lengths](spec-play-lengths.md) | The owner asked for both in so many words |
+| 4 | `PLAY-FITS` | A place that does not fit shows it before the click | Every lesson begins with putting down a part |
+| 5 | `PLAY-CUES` | Depth and distance can be read | "The domino effect" took six Runs and a look at the answer |
+| 6 | `PLAY-PREPARED` | "Saved for later" with three connections in place of seven | It is the last playable lesson; fewer players meet it |
+| 7 | `PLAY-FOCUS` | One way through the page with `Tab` | Nobody with a mouse is stopped by it |
 
-The slices need nothing of each other, except that 4 uses the edge of 3 and that 5 changes one hint of 1. Each merges main once.
+The coordinator set this order on 26 December 2026. The slices of this contract need nothing of each other, except that `PLAY-CUES` uses what `PLAY-CONTRAST` measured, and that `PLAY-PREPARED` changes one hint of `PLAY-WORDS` and uses its finding. Each merges main once.
+
+**What the tool bar already brings.** Read on 26 December 2026 in the working tree of `play-tools`, on top of `8bfca4e6` and not committed there yet. It is not repeated here: the status line names every button under the pointer or with the keyboard and says what it does or why it is off; it shows every text whole, on two lines where it must; every lesson opens in the angled view; a late answer to Pause says whether the machine stands or runs. Whoever starts a slice reads the published tool bar again first.
 
 **The parts list needs no search now.** It has 54 parts in five groups, and a lesson shows a handful. If the Free workshop's list grows past about 100 parts, or testers are seen scrolling up and down for a part, it gets one.
 
@@ -58,7 +61,7 @@ So only navy and slate are clear of both grounds. The design already asks for a 
 
 DRAW-ON-CHANGE draws a picture only when something is written to it, and equal values are not written. Each slice below names what makes its things draw again. Each such line becomes a row of the table in the contract of DRAW-ON-CHANGE, with its test. What a comparison leaves out stays stale on the page, so it covers everything the picture is made from. Nothing here moves by itself: after the last change ten frames bring no new picture.
 
-## 1. PLAY-WORDS
+## PLAY-WORDS
 
 ### What changes
 
@@ -69,6 +72,7 @@ DRAW-ON-CHANGE draws a picture only when something is written to it, and equal v
 5. **After an Undo the part in hand keeps its name** above the button that puts it away.
 6. **One name for one thing.** The part "Receiver" is called "Basket", as four lessons already call it. "Impact Lever" becomes "Impact lever", "Passive impact scoop" becomes "Ball scoop", "Set/Reset latch" becomes "Latch". These are display names in the packages; the identities stay.
 7. **The names of points and settings stay where PLAY-CONNECT-1a put them:** declared by each package. Nothing gets a second list of names.
+8. **First of all, "Saved for later" is tried without its own part.** Before any text is changed, a native test plays the lesson with its stored solution less the Hold timer, and one wire from battery to motor. What happens is written into this contract, under [PLAY-PREPARED](#play-prepared): the date, the commit, won or not, and when the ball arrived. A lesson that can be solved without its own part teaches nothing. This slice only finds out and records; the repair is in `PLAY-PREPARED`, with the test that keeps it.
 
 ### The lessons
 
@@ -111,13 +115,16 @@ How high and how far turned a part has to stand is the work of `PLAY-POSE`. It m
 | "WAITING FOR WORKER" / "Reliable response exceeded 50 ms; …" | Nothing. After a second without an answer the existing "The last change is still being checked." |
 | "CHECKING PLACEMENT", "OPERATION TIMED OUT", "SIMULATION STOPPED" | "ONE MOMENT", "THIS TAKES LONGER", "THE MACHINE STOPPED" |
 | "Construction saved in this browser." | "Saved in this browser." |
-| "Construction stored. Session acknowledgement is incomplete; do not retry automatically." | "Saved in this browser." The missing answer goes to the log only. |
+| "Load acknowledgement is incomplete; recover the session." | "It is not clear whether the save was loaded. Reload the page." |
+| "Construction stored. Session acknowledgement is incomplete; do not retry automatically." / "… is indeterminate: …" | "Saved in this browser." The missing answer goes to the log only. |
 | "The session cannot acknowledge another save." | "Your last save is still being written. Try again in a moment." |
 | "No construction has been saved in this browser." | "Nothing is saved in this browser yet." |
 | "This save uses different simulation settings." | "This save comes from another version of the game and cannot be opened." |
 | "Construction loaded. Ready to run." | "Loaded." |
-| "Construction loaded; scene restoration is incomplete." | "Loaded, but not everything can be shown. Reload the page." |
+| "Construction loaded; scene restoration is incomplete." / "Construction loaded; presentation could not finish." | "Loaded, but not everything can be shown. Reload the page." |
 | "Free Workshop keeps the capture region's settings unchanged." | Goes, by point 3. |
+
+The tool bar settled when the words about Pause come; "tick" is still in them and goes here.
 
 The implementer reads what stands behind each sentence before he replaces it. Where a sentence here would say something untrue, truth wins and the contract is corrected. In particular the two about saving: the player reads "Saved" only when the save can be loaded again. The page's start messages ("GPU UNAVAILABLE" and the like) belong to the loading lane and stay out, and so do the reasons for connections, which are `PLAY-CONNECT-3`.
 
@@ -125,14 +132,15 @@ The implementer reads what stands behind each sentence before he replaces it. Wh
 
 ### Acceptance
 
-- **W1** Each playable lesson opens with its task on the status line, whole, at every page size, without a press. After a part is chosen the line says what can be done with it.
+- **W1** Each playable lesson opens with its task on the status line without a press. After a part is chosen the line says what can be done with it. That the line shows it whole is the tool bar's rule; its test takes in the new texts.
 - **W2** No developer word reaches the player. A test walks through the page as it is played (each lesson, a part chosen, in hand, moved, refused in each way that a refusal has, difficulty, Run, Pause, end, Save, Load, Undo) and reads every visible text; a second one reads every `presentation` of `content/puzzles.json`, every declared name and every value of the enums that have words. Neither finds an identifier (an underscore, a capital inside a word that is not all capitals) or a word of a short list kept beside the test: placement, rejected, payload, receiver, simulation, session, acknowledge, authored, committed, construction, instance, parameter, worker, tick, nudging, transport, capture. Control: each of today's sentences in the table above is found by the same rule, or is on the list by name in the test.
 - **W3** Undo with a part in hand: its name still stands above the button that puts it away. Control: with nothing in hand there is no name and no button.
 - **W4** After each of these the line says what `BuildStatus` says: choosing, putting down, `Escape`, back to building, a tool taken and put away, the end of a drag. Control: a refusal stays until something is accepted or chosen.
 - **W5** A change of difficulty says the same kind of sentence in every lesson.
 - **W6** Chrome, by someone who has not seen the answers: the first three lessons, reading only what the page says. Every word that needs a question is written down.
+- **W7** The one-wire trial of "Saved for later" has been run and its result stands in this contract.
 
-## 2. PLAY-FITS
+## PLAY-FITS
 
 ### What changes
 
@@ -154,17 +162,18 @@ The implementer reads what stands behind each sentence before he replaces it. Wh
 - **F5** A drag onto a full place shows the sign, and letting go brings the part back to its start with the reason.
 - **F6** Chrome, in the crowded machine of 133 parts: the pointer from free to full and back; reason and sign appear without a click, and nothing flickers while the pointer rests.
 
-## 3. PLAY-CONTRAST
+## PLAY-CONTRAST
 
 ### The rule
 
 It goes into [Visual Design](../../docs/design/visual-and-ux-design.md#on-the-bench): what the player has to find on the bench has an outline with a contrast of at least 3 to 1 with what lies behind it, in the picture as it is shown. Fills keep the approved palette. The edge is navy `#293954`, drawn without light so that it keeps its value.
 
-1. **Strands:** a navy edge on both sides, `1.5` layout units wide, on all four kinds, whole, in hand and loose; the belt, itself navy, has a cream `#fff8e9` line between its two strands in place of an edge. One rule for all kinds in the drawing of a strand. The dashes and beads that `PLAY-STRANDS` brings come on top.
-2. **The part in hand:** a navy outline at full strength around the 50 % preview. The means are the implementer's, after one trial in the web build: a second pass of the material on the preview's own meshes, or, if that shows through the clear body, the lines of its bounding box. One of the two stays. Only the one part in hand has it, so its cost does not grow with the machine.
-3. **Clear parts:** their wall is darker towards its outline, navy at the rim and clear in the middle, so that the ball inside stays visible. One material for everything clear, used by the packages of the pipes and by later clear parts. Their cream collars get a navy ring at the mouth, as artwork.
-4. **The bumper's skirt** gets a navy band around its foot, as artwork.
-5. **All other parts are measured,** at the opening view, on the bench and before the sky: at least half of the outline has 3 to 1. Where a part falls short its package gets a navy or slate band or base, as real things have. If more than eight parts fall short, these four are published first and the others follow as `PLAY-CONTRAST-2`; the list then stands in this contract.
+1. **One technique for every edge,** in one place: for strands, the part in hand, clear parts, and any other part that turns out to need one. It takes a width in layout units and keeps it at every zoom, so that the edge holds at a distance as it does near by. A trial in the web build chooses between two: a second pass that draws the shape a little larger behind itself, or an edge in the shape's own surface where it turns away from the viewer, which needs no further drawing call. The trial has four cases: a signal wire, a ramp in hand, a clear pipe with a ball in it, and the machine of 131 parts. One technique stays. If neither serves all four, the slice stops and reports; it does not build two.
+2. **Strands:** a navy edge on both sides, `1.5` layout units wide, on all four kinds, whole, in hand and loose. The belt, itself navy, has a cream `#fff8e9` line between its two strands instead. The hanging curves and dashes of `PLAY-STRANDS` take the edge from here.
+3. **The part in hand:** the edge at full strength around the 50 % preview.
+4. **Clear parts:** navy at the outline and clear in the middle, so that the ball inside stays visible. One material for everything clear, used by the packages of the pipes and by later clear parts. Their cream collars get a navy ring at the mouth, as artwork.
+5. **The bumper's skirt** gets a navy band around its foot, as artwork.
+6. **All other parts are measured,** at the opening view, on the bench and before the sky: at least half of the outline has 3 to 1. Where a part falls short its package gets a navy or slate band or base, as real things have. If more than eight parts fall short, the parts named above are published first and the others follow as `PLAY-CONTRAST-2`; the list then stands in this contract.
 
 No colour outside the palette, no glow, and nothing in engine or page code names a part.
 
@@ -173,12 +182,12 @@ No colour outside the palette, no glow, and nothing in engine or page code names
 ### Acceptance
 
 - **C1** The drawn strand of every kind has its edge, also in hand and while a tool fades it: the faded edge still has 3 to 1 for the kind whose tool is taken. A test over all values of the kinds fails for a new kind without it.
-- **C2** Measured in Chrome pictures at 1366 × 650, over the bench and before the sky: across a strand, at 20 places along it, the darkest pixel has at least 3 to 1 with the ground beside it, at 19 of them or more. The same for the outline of the part in hand, for each pipe, bend and for the bumper, at 20 places around it. The same measurement on `3fee2812` fails for the signal wire, the pipe and the bumper. The measuring script is TypeScript in `tools/`, and is not a gate of the local round.
+- **C2** Measured in Chrome pictures at 1366 × 650, over the bench and before the sky, at the opening view, at the nearest zoom (`8`) and at the farthest (`22`), and in the machine of 131 parts: across a strand, at 20 places along it, the darkest pixel has at least 3 to 1 with the ground beside it, at 19 of them or more. The same for the outline of the part in hand, for each pipe, bend and for the bumper, at 20 places around it. The same measurement on `3fee2812` fails for the signal wire, the pipe and the bumper. The measuring script is TypeScript in `tools/`, and is not a gate of the local round.
 - **C3** A ball inside a clear pipe is seen in the picture: it has at least 3 to 1 at its own outline over half of its length in the pipe.
 - **C4** Text and marks of the kinds stay as they are: the tool bar's tests stay green, unchanged.
-- **C5** A picture of the machine of 142 parts costs at most 5 % more drawing calls than before, and turning the view at full speed stays at the display's rate.
+- **C5** The edges cost no pictures. Measured as the drawing lane does it in `spec-draw-on-change.md`: Chrome, each version twice in turns before, after, after, before, at full speed and slowed four times, while the machine runs, while the view turns and while a part is dragged, with the playtest's machine of 131 parts and that lane's of 133 and 142. New pictures a second do not fall below the range measured before, and the page work a picture stays within its range. The drawing calls are written down beside them. Building with nothing moving still draws nothing.
 
-## 4. PLAY-CUES
+## PLAY-CUES
 
 Shown only: where a click or a drag puts a part does not change.
 
@@ -187,7 +196,7 @@ Shown only: where a click or a drag puts a part does not change.
 3. **Distance.** While a part is moved, or a new one is in hand at a place that fits, the distance to its nearest neighbour stands beside it: metres with one decimal, from middle to middle along the bench. This is what the domino hint calls "one metre from middle to middle".
 4. **The domino lesson forgives.** With 1 to 3 in place it is played again without the answer. If the first domino must still be right to 0.1 m, the lesson's data is changed so that it is won with that domino anywhere within 0.2 m either side of its answer. No rule of the engine changes for it.
 
-Lines and marks go through `PlacementShadows`, as further lines with their colour in the meshes it already has; no node for each part. They use the ochre of the bench outlines, with a dash on the sky side in navy if the measurement of slice 3 shows that ochre fails there (it has 2.04). Which part floats comes from the placed parts and their shapes.
+Lines and marks go through `PlacementShadows`, as further lines with their colour in the meshes it already has; no node for each part. They use the ochre of the bench outlines, with a dash on the sky side in navy if the measurement of `PLAY-CONTRAST` shows that ochre fails there (it has 2.04). Which part floats comes from the placed parts and their shapes.
 
 **Draws again:** the lines when a part is taken in hand, put down or given up, when any part or its outline changes, and with the part in hand while it moves (its own small mesh, as its outline today); the marks at Run and back; the distance when the part in hand or its neighbour changes. Rows: "a part taken in hand: the upright lines", "the lifted part: its own line", "Run and back: the metre marks", "the part in hand moves: the distance".
 
@@ -201,7 +210,7 @@ Lines and marks go through `PlacementShadows`, as further lines with their colou
 - **D6** If point 4 applies: the domino lesson is won with the first domino at its answer and at 0.2 m on either side; without the first domino it is not.
 - **D7** Chrome: "Wind, then release" and "The domino effect" are solved in the angled view alone at 1366 × 650, by someone who has not seen the answers.
 
-## 5. PLAY-PREPARED
+## PLAY-PREPARED
 
 ### Why seven is too many
 
@@ -212,7 +221,9 @@ Lines and marks go through `PlacementShadows`, as further lines with their colou
 1. **A lesson can come with connections already made.** A new field `connections` in the lesson's data, in the same form as `solution_connections`, between fixed parts only. `solution_connections` then holds what the player adds. The start of the lesson and its solution are built from the same two lists.
 2. **A connection that came with the lesson belongs to it,** as its fixed parts do: it cannot be removed or moved, and a press on it with its tool says "This connection belongs to the puzzle." The engine refuses the change with its own cause. Undo, Reset, Save and Load keep it. A save of the lesson that lacks it is refused with the words for a save of another version. The save's format stays, because the lesson itself says what it came with. No other lesson gets the field now.
 3. **"Saved for later" comes with four:** the belt from motor to spring, switch to the first Delay, first Delay to the second, second Delay to the spring. The player places the Hold timer and connects battery to Hold timer, Hold timer to motor, first Delay to Hold timer.
-4. **The goal checks what the task says.** By reading, a wire straight from the battery to the motor solves the lesson even today: the goal asks only for the ball in the basket. With four connections prepared that would be a solution in one wire that leaves out the new part. So a goal can also name a fixed part that must have no power at that moment, by a declared state of that part. For this lesson: the ball is in the basket while the motor has no power. If the wire is tried first and does *not* solve the lesson, this point falls away.
+4. **The goal checks what the task says.** By reading, a wire straight from the battery to the motor solves the lesson even today: the goal asks only for the ball in the basket. With four connections prepared that would be a solution in one wire that leaves out the new part. `PLAY-WORDS` tries it. If it is won, a goal can also name a fixed part that must have no power at that moment, by a declared state of that part. For this lesson: the ball is in the basket while the motor has no power. If it is not won, this point falls away.
+
+   Result of the trial: not run yet.
 5. **The new hint:** "The belt and the signals to the spring are ready. Place the Hold timer. Power: battery to Hold timer, Hold timer to motor. Signal: the Delay that the switch starts, to the Hold timer." It is three steps, in the order in which they are done.
 
 Not chosen: a lesson between the two (the campaign already gives the Hold timer its place there), and step-by-step instructions with their own state on the page (a second way to teach, for one lesson).
@@ -228,7 +239,7 @@ Not chosen: a lesson between the two (the campaign already gives the Hold timer 
 - **P5** All other lessons are won as before by their stored solutions.
 - **P6** Chrome: a tester who has just solved "Wind, then release" solves it with the Hold timer, without help beyond the hint. The number of Runs is written down, not judged.
 
-## 6. PLAY-FOCUS
+## PLAY-FOCUS
 
 ### The rule
 
@@ -265,7 +276,7 @@ The order is one list in one place. Controls register nothing by themselves, and
 - Native tests play the real page (`NativeSceneFixture`) with mouse and key input. Pictures and the word "seen" need Chrome on the live site with human controls only.
 - The slice takes its rows from here to `docs/design` as present behaviour, and takes the "not built yet" away there.
 - `Workshop.cs`, `WorkshopGuidance.cs` and `WorkshopConnections.cs` do not grow.
-- Slices 1, 2, 4 and 6 change the page and its content: affected tests while building, one full local round for the merged commit. Slice 3 changes the drawing of all parts, slice 5 the reading of lessons and the goal: the same, and all stored solutions are played.
+- `PLAY-WORDS`, `PLAY-FITS`, `PLAY-CUES` and `PLAY-FOCUS` change the page and its content: affected tests while building, one full local round for the merged commit. `PLAY-CONTRAST` changes the drawing of all parts, `PLAY-PREPARED` the reading of lessons and the goal: the same, and all stored solutions are played.
 
 ## Not in this package
 
@@ -278,8 +289,7 @@ The order is one list in one place. Controls register nothing by themselves, and
 
 This contract was written by reading `8bfca4e6`, while the tool bar was still being built, and from pictures of `3fee2812`. Nothing in it was tried in the running game except the measurements above. Before building:
 
-- 1: whether the new parts list shows every name whole. The tool bar's T1 asks for it; if it is so, "Ball scoop" is still the better name.
-- 3: which of the two outlines works in the web build, and what the measurement says of all 54 parts.
-- 5: whether the wire from battery to motor solves the lesson.
+- `PLAY-WORDS`: whether the wire from battery to motor solves "Saved for later", and whether the new parts list shows every name whole. The tool bar's T1 asks for it; if it is so, "Ball scoop" is still the better name.
+- `PLAY-CONTRAST`: which technique for the edge works in the web build, and what the measurement says of all 54 parts.
 
 No question is open for the owner.
