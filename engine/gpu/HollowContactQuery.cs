@@ -77,12 +77,19 @@ public static class HollowContactQuery
     private static void CollideHollowPartner(HollowPartner partner, HollowSolid hollow, float margin, ref CandidateBuffer points) =>
         CollideHollowPair(ShapeGeometry.Solid(partner), hollow, margin, ref points);
 
-    /// <summary>Admission's and the placement composer's measure (Hollow SDF Geometry §3): the pair overlaps when the narrowphase's one
-    /// search finds a point of one surface deeper than the slop inside the other solid, among its contact candidates or among a hollow
-    /// pair's surface witnesses whatever their normal. A witness's normal decides only whether it pushes at runtime, never how deep the
-    /// solids interpenetrate.</summary>
+    /// <summary>Admission's and the placement composer's measure (Hollow SDF Geometry §3): the pair overlaps when a point of one surface lies
+    /// deeper than the slop in the other's material. The surfaces themselves are searched (<see cref="MaterialOverlapQuery"/>), because
+    /// parts that pass through each other may have no corner, edge or rim there; an overlap too small for that search is found among the
+    /// narrowphase's contact candidates, or among a hollow pair's surface witnesses whatever their normal. A witness's normal decides only
+    /// whether it pushes at runtime, never how deep the solids interpenetrate. A sphere's distance and a plane's supports are exact.</summary>
     public static bool Overlaps(HollowPartner partner, HollowSolid hollow, float slop)
     {
+        if (partner.Shape is not (ColliderShapeKind.Sphere or ColliderShapeKind.Plane))
+        {
+            var shape = new HollowPartner(hollow.Kind, hollow.Position, hollow.X, hollow.Y, hollow.Z, hollow.Radius, hollow.LaneX, hollow.LaneY, hollow.LaneZ);
+            if (MaterialOverlapQuery.Parted(partner, shape, slop)) return false;
+            if (MaterialOverlapQuery.SurfaceIn(shape, partner, slop) || MaterialOverlapQuery.SurfaceIn(partner, shape, slop)) return true;
+        }
         Span<HollowContact> contacts = stackalloc HollowContact[Capacity];
         var points = new CandidateBuffer(contacts);
         Collect(partner, hollow, 0f, ref points);

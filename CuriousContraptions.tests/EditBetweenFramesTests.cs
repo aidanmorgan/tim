@@ -364,7 +364,6 @@ public sealed partial class PalettePlacementTests
             Assert.Equal(3, scene.World.Parts.Count);
             Assert.Empty(Select(scene, scene.World.Parts.Single(part => part.PartId == wall)));
             scene.SetProcess(true);
-            scene.SetPhysicsProcess(true);
             WorkerMessage(transport, 40);
             godot.Engine.Iteration();
             Assert.Null(scene.World.WorkshopFault);
@@ -394,7 +393,7 @@ public sealed partial class PalettePlacementTests
             case PlayerEdit.Place:
                 Choose(scene, new("rope_anchor"));
                 using (var click = new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true,
-                    Position = Assert.Single(Descendants<Camera3D>(scene)).UnprojectPosition(new Vector3(-5.8f, 3f, 0f)) })
+                    Position = Assert.Single(Descendants<Camera3D>(scene)).UnprojectPosition(BenchMiddle with { X = -5.8f }) })
                     scene._UnhandledInput(click);
                 break;
             case PlayerEdit.Drag: PerformSelectedPoseGesture(scene, wall, SelectedPoseGesture.Slide); break;

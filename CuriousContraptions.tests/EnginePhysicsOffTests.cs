@@ -20,7 +20,7 @@ public sealed class EnginePhysicsOffTests(NativeSceneFixture godot)
     public void NoMachineIsLargeEnoughToBeCulledBySeveralThreads()
     {
         Assert.NotNull(godot.Tree);
-        // 142 parts are drawn as fewer than a thousand pieces, so a million is beyond every machine that a bench can hold.
+        // One wound spring is drawn as 80 pieces, so a bench of 142 of them as about 11,000. A million is far beyond that.
         Assert.True(ProjectSettings.GetSetting("rendering/limits/spatial_indexer/threaded_cull_minimum_instances").AsInt32() >= 1_000_000);
     }
 }

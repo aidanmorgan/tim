@@ -36,6 +36,7 @@
         <Compile Include="engine/MachineWorld.cs" />
         <Compile Include="engine/MachineWorld.Gpu.cs" />
         <Compile Include="engine/MachinePart.cs" />
+        <Compile Include="engine/PartOpacity.cs" />
         <Compile Include="engine/WorkshopVisualBinding.cs" />
         <Compile Include="engine/WorkshopUiBinding.cs" />
         <Compile Include="engine/PartDefinition.cs" />
@@ -43,9 +44,11 @@
         <Compile Include="engine/WorkshopResources.cs" />
         <Compile Include="engine/SnapSockets.cs" />
         <Compile Include="engine/PlacementPose.cs" />
+        <Compile Include="engine/PlacementPutDown.cs" />
         <Compile Include="engine/Workbench.cs" />
         <Compile Include="engine/IResizablePart.cs" />
         <Compile Include="ui/Workshop.cs" />
+        <Compile Include="ui/PlaceSearch.cs" />
         <Compile Include="ui/SwipeList.cs" />
         <Compile Include="ui/WorkshopUiFailure.cs" />
         <Compile Include="ui/WorkshopGpu.cs" />
@@ -55,6 +58,7 @@
         <Compile Include="ui/WorkshopConfiguration.cs" />
         <Compile Include="ui/WorkshopAtmosphere.cs" />
         <Compile Include="ui/WorkshopPuzzle.cs" />
+        <Compile Include="ui/WorkshopPalette.cs" />
         <Compile Include="ui/WorkshopGuidance.cs" />
         <Compile Include="ui/WorkshopSpeedWatch.cs" />
         <Compile Include="ui/WorkshopAnimation.cs" />

@@ -427,7 +427,7 @@ public sealed class WorkshopActivationAnimationTests
         Assert.NotEqual(goal.Body, unrelated.Target);
         var unrelatedSample = matching with { Captures = new([unrelated]) };
         Assert.False(session.Client.TryUiFrame(unrelatedSample, WorkshopUiTarget.Goal, out _));
-        var wrongBody = bench.Instances.Single(instance => instance.Id != goal.Body && instance.Id != goal.Target).Id;
+        var wrongBody = bench.Instances.Single(instance => instance.PartId == new PartId("bumper")).Id;
         Assert.Contains(session.InstalledScene.Physics.Bodies.ToArray(), body => body.Id == wrongBody);
         var wrongTarget = matching with { Captures = new([displayed with { Target = wrongBody }]) };
         Assert.False(session.Client.TryUiFrame(wrongTarget, WorkshopUiTarget.Goal, out _));

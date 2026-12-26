@@ -24,7 +24,7 @@ public partial class Workshop
     private bool IsMachineShown => _runWishes.IsOpen || World.WorkshopPhase == WorkshopSimulationPhase.Faulted;
     /// <summary>Whether Reset can be asked: always with a machine, and in Build unless an edit or a save is on its way.</summary>
     private bool TakesReset => CanResetAuthority && (_runWishes.IsOpen || !_gpuPending);
-    private PartPanelForm PanelForm => CanEdit ? PartPanelForm.Building : MachineTakesCommands ? PartPanelForm.Machine : PartPanelForm.Neither;
+    private PartPanelForm PanelForm => Builds ? PartPanelForm.Building : MachineTakesCommands ? PartPanelForm.Machine : PartPanelForm.Neither;
 
     /// <summary>Puts the player's wish at the end of the line, shows at once that it is wanted, and sends it when its turn comes.</summary>
     private async Task WishAsync(RunWish wish)

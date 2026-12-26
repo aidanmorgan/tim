@@ -527,7 +527,7 @@ export class WorkshopDriver {
             throw new Error(`${action}: ${nameOf(CommandKindNames, kind)} acknowledged in phase ${nameOf(SimulationPhaseNames, ack.phase)}, expected ${nameOf(SimulationPhaseNames, phase)}`);
         this.lastAcknowledged = ack;
         this.phase = ack.phase;
-        // Every acknowledged command rebuilds the palette (RefreshPalette), which may move its scroll: re-scroll before the next row.
+        // An acknowledged command may bring another lesson's parts list, which stands at its top: re-scroll before the next row.
         this.paletteScrolled = false;
         if (settle) await this.frames(UI_SETTLE_FRAMES);
         if (this.acknowledgements.length !== mark + 1)

@@ -35,9 +35,9 @@ public sealed class PresentationBindingGoldenTests(NativeSceneFixture godot)
             _ when id == new PartId("bumper") => [
                 new("Visual/BumperHead", PresentationProperty.UniformScale, 1, .88f),
                 new("Visual/ImpactRing", PresentationProperty.UniformScale, 1, 1.24f),
-                new("Visual/ImpactRing", PresentationProperty.AlbedoRed, 1, 247f/255),
-                new("Visual/ImpactRing", PresentationProperty.AlbedoGreen, 240f/255, 203f/255),
-                new("Visual/ImpactRing", PresentationProperty.AlbedoBlue, 194f/255, 82f/255)],
+                new("Visual/ImpactRing", PresentationProperty.AlbedoRed, 39f/255, 247f/255),
+                new("Visual/ImpactRing", PresentationProperty.AlbedoGreen, 55f/255, 203f/255),
+                new("Visual/ImpactRing", PresentationProperty.AlbedoBlue, 68f/255, 82f/255)],
             _ when id == new PartId("ball_detector") => [
                 new("Visual/Visual_Indicator", PresentationProperty.AlbedoRed, 85f/255, 247f/255),
                 new("Visual/Visual_Indicator", PresentationProperty.AlbedoGreen, 101f/255, 203f/255),

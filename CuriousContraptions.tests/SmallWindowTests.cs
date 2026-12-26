@@ -31,7 +31,7 @@ public sealed partial class PalettePlacementTests
 
         var last = rows[^1].GetMeta("part_kind").AsString();
         Tap(scene, Middle(rows[^1]));
-        Tap(scene, Assert.Single(Descendants<Camera3D>(scene)).UnprojectPosition(new(0, 3f, 0)));
+        Tap(scene, Assert.Single(Descendants<Camera3D>(scene)).UnprojectPosition(BenchMiddle));
         Assert.Equal(last, Assert.Single(scene.World.Construction.Instances).PartId.Value);
     });
 
@@ -86,7 +86,7 @@ public sealed partial class PalettePlacementTests
         Frame(scene);
         var list = Named(scene, "PartsScroll");
         var row = Descendants<Button>(list).First(button => Shows(list, button));
-        var bench = Assert.Single(Descendants<Camera3D>(scene)).UnprojectPosition(new(0, 3f, 0));
+        var bench = Assert.Single(Descendants<Camera3D>(scene)).UnprojectPosition(BenchMiddle);
         Swipe(scene, Middle(row), bench);
         Tap(scene, bench);
         Assert.Empty(scene.World.Construction.Instances);
@@ -99,7 +99,7 @@ public sealed partial class PalettePlacementTests
     [InlineData(915, 412)]
     public void TheMenuScrollsUnderAFingerAndLiftKeepsItsDrag(int width, int height) => InWindow(new(width, height), scene =>
     {
-        Tap(scene, Assert.Single(Descendants<Camera3D>(scene)).UnprojectPosition(new(0, 3f, 0)));
+        Tap(scene, Assert.Single(Descendants<Camera3D>(scene)).UnprojectPosition(BenchMiddle));
         var part = Assert.Single(scene.World.Parts);
         var list = OpenMenu(scene);
         var (fine, lift) = (MenuButton(list, "Fine rotate"), MenuButton(list, "↕ Lift"));
@@ -177,7 +177,7 @@ public sealed partial class PalettePlacementTests
 
         void DrawFrames()
         {
-            for (var frame = 0; frame < 3; frame++) { Frame(scene); scene._PhysicsProcess(0); }
+            for (var frame = 0; frame < 3; frame++) Frame(scene);
         }
     });
 
@@ -232,7 +232,7 @@ public sealed partial class PalettePlacementTests
         // The menu stands over the middle of the bench here, and the tool is in hand, so a press that reaches the bench places a part.
         OpenMenu(scene);
         var menu = Named(scene, "WorkshopMenu");
-        var at = Assert.Single(Descendants<Camera3D>(scene)).UnprojectPosition(new(0, 3f, 0));
+        var at = Assert.Single(Descendants<Camera3D>(scene)).UnprojectPosition(BenchMiddle);
         menu.Position += menu.GetGlobalTransformWithCanvas().AffineInverse() * at - menu.Size / 2;
         Touch(at, true);
         menu.Visible = false;
@@ -257,17 +257,21 @@ public sealed partial class PalettePlacementTests
     [Fact]
     public void ALiftOnARebuiltListPressesNothing() => InWindow(new(915, 412), scene =>
     {
+        // The lesson's list is short. The free workshop's is long, so another part's row comes to stand under the finger.
         scene.CancelTool();
+        ChooseLesson(scene, new("first_principles"));
         Frame(scene);
         var row = MiddleButton(Named(scene, "PartsScroll"));
         var at = Middle(row);
         Touch(at, true);
-        ActionButton(scene, "↶ Reset").EmitSignal(Button.SignalName.Pressed);
+        ChooseLesson(scene, default);
         Frame(scene);
         Assert.False(GodotObject.IsInstanceValid(row), "precondition: the list was built anew");
         Touch(at, false);
         Frame(scene);
-        Assert.False(HasChosen(scene));
+        Assert.False(HasChosen(scene), "the lift chose a part that was not there when the finger landed");
+        Tap(scene, at);
+        Assert.True(HasChosen(scene), "control: a fresh tap at the same place chooses");
     });
 
     /// <summary>A finger that rests on a name and then swipes scrolls. failure: resting has pressed the name, so the list stands still or a

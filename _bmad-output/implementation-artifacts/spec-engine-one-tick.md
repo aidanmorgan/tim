@@ -2,7 +2,7 @@
 title: 'One master tick, a ring of whole ticks, and a page that paces itself (ENGINE-ONE-TICK)'
 type: 'feature'
 created: '2026-12-25'
-status: 'draft'
+status: 'done'
 baseline_revision: '64d5c7ad'
 review_loop_iteration: 0
 context:
@@ -297,6 +297,10 @@ Two reviewers read every candidate, one informed and one blind. Each confirmed f
 5. `bd46cbba`, merge of main, and `73f6e386`: both Pass. A Construct with another cadence ended the session, `[patch]`, in `a2098d1a`. Both Pass there.
 6. `55105628`: blind Fail with two findings, a test case that always failed and a tick larger than its room in the ring. `[patch]`, in `01a86358`. Both Pass there.
 7. `01a86358`, before approval: uneven pictures at 120 Hz, `[patch]`, in `3c6a35e3`. Both Pass there. `[defer]` PAGE-MEMORY-GROWTH, as old as main and outside the repair, under Re-review scope (owner decision, 21 November 2026); figures in `deferred-work.md`. `[info]` screens above 165 Hz, recorded there too.
+
+## Publication receipt, 26 December 2026
+
+`d3211df5d3bbec1bcb3a3bee915776de1eb63b99`, fast-forward from `2715d877`. Independent SnapshotApproval Pass on that SHA. Full local round counted from `01a86358`: 10,692 C# and 228 Node tests, 0 failed, 0 skipped; affected classes on `3c6a35e3`, whose code this commit has: 4,245 passed, 0 failed, 0 skipped; hook on the published commit 162 passed. Pages run 51854277292 built and deployed it, build mark 639338338534641028. Live playtest on that mark: Pass.
 
 ## Later slices, not here
 

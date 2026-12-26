@@ -34,7 +34,7 @@ warnings: []
 ## Why it is safe
 
 - No shipped scene holds a body, an area, a joint, a ray or a particle collision, and no C# calls `PhysicsServer2D`, `PhysicsServer3D` or a space's direct state. The scenes hold collision shapes without a body; the element bundle reads them from the scene files, and they stay resources as before.
-- Godot's physics step itself stays at 120 a second. `Workshop._PhysicsProcess` needs it, which keeps the buttons and the status line up to date. No timer, picking, interpolation or scrolling uses it.
+- Godot's step rate stays at 120 a second, although by a search of the merged tree nothing uses it any more: the parts list slice removed `Workshop._PhysicsProcess`, and `PartsListTests` forbids a new one. No timer, picking, interpolation or scrolling uses it. With both physics engines off the steps are empty.
 - Culling in one piece costs nothing here: without threads Godot ran the same loop in one thread before, only cut into groups.
 
 ## Other callers of task groups
@@ -51,13 +51,16 @@ The page's one wasm memory was written out and the allocator's blocks were walke
 | --- | --- | --- |
 | Build, nothing pressed, minute 1 to 3: blocks in use grow by | 6.3 MB | 1.5 MB |
 | of that, task groups | 57,600 in 7,194 frames, 8 in each | none |
-| Run and Reset, in use at minute 2, 10 and 20 | 169.2, 195.5 and 209.6 MB | 175.4, 172.6 and 172.9 MB |
+| Run and Reset, in use at minute 2, 10 and 20 | 209.6 MB at minute 20; the walks of minute 2 and 10 were not kept | 175.4, 172.6 and 172.9 MB |
 
-- With the settings the end of the heap is at the same address at minute 2, 10 and 20; without them it rises by 38 MB. So no second source is left in the page's native memory. The 1.5 MB in Build are blocks of 16 KB that look like the .NET heap filling up to its usual level.
+- With the settings the end of the heap is at the same address at minute 2, 10 and 20.
+- **A page without parts still rises at first, and that is .NET garbage that is collected late, no leak.** In a Run with the settings, in use at minute 2, 20 and 40: 155.2, 170.4 and 165.6 MB; after one forced full collection 159.4 MB. The blocks of 16 KB that make up the rise number 181, 856 and 527 at those minutes and 141 after the collection; the Godot objects of 392 bytes 696, 2,390, 342 and 113. What stays above minute 2 is 4.3 MB: eleven new single blocks of 0.1 to 1.4 MB, 5.5 MB together, less what became smaller elsewhere. What those eleven hold was not looked up. A page without parts in Build rose from 150.5 to 163.8 MB in 18 minutes, in the same blocks; there no collection was forced.
+- **The whole process,** 142 parts, 40 Runs of 25 s with a Reset of 5 s, a line through the values after Reset of Runs 21 to 40: 0.5 MB a minute with the settings (`287bdbfb`), 4.6 with `01a86358`, 4.7 with main `2715d877`. Single values scatter by about 15 MB, so 0.5 is flat within what this shows. The 40 Runs were not repeated on the merge with main.
 - With the culling threshold at 100 instead, so that 142 parts pass it, exactly one group a frame leaked with the physics off.
 
 ## Not shown
 
-- The whole process over a long time, with the settings as published: to be measured on the built candidate.
+- More than 40 minutes in one page, and any phone.
+- Scenes of more than 1,000 drawn pieces with the settings as published: only that the threshold is far above them.
 </content>
 </invoke>

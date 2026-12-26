@@ -22,6 +22,7 @@ public partial class Workshop
     private static WorkshopButton SignalButton(string label, Action? action)
     {
         var button = Button(label, action); button.Text = label; button.Icon = null;
+        button.AutowrapMode = TextServer.AutowrapMode.WordSmart; // A long label takes a second line, never a wider parts panel.
         button.AddThemeFontSizeOverride("font_size", 12); return button;
     }
     private static WorkshopButton SocketButton(WorkshopPort port, Action action, string prefix = "")
@@ -65,7 +66,7 @@ public partial class Workshop
         _drawnPanelForm = PanelForm;
         if (_connectionChoices is null || _selected is not { } part) return;
         AddConfigurationChoices(part);
-        if (!CanEdit)
+        if (!Builds)
         {
             if (MachineTakesCommands)
                 foreach (var link in World.Construction.Connections)
@@ -86,18 +87,18 @@ public partial class Workshop
             var owner = part.AuthoredId;
             var button = SocketButton(port, () =>
             {
-                if (!CanEdit) return;
-                EndGizmo(false); _tool = null; ClearPreview(); _dragging = _lifting = false;
+                if (!TakesEdit()) return;
+                EndGizmo(false); CancelPosePreview(); _tool = null; ClearPreview();
                 _linkSource = (owner, port); ClearConnectionChoices();
                 _status.Text = ConnectionPrompt(port.Domain);
             }, "Connect ");
-            button.Disabled = !CanEdit; _connectionChoices.AddChild(button);
+            button.Disabled = !Builds; _connectionChoices.AddChild(button);
         }
         foreach (var link in World.Construction.Connections)
         {
             if (link.Source != part.AuthoredId && link.Target != part.AuthoredId) continue;
             var button = SignalButton(DisconnectLabel(link.Domain), () => ChangeConnection(link, false));
-            button.Icon = null; button.Disabled = !CanEdit; _connectionChoices.AddChild(button);
+            button.Icon = null; button.Disabled = !Builds; _connectionChoices.AddChild(button);
         }
     }
     private void ChooseConnectionTarget(MachinePart? target)
@@ -105,7 +106,7 @@ public partial class Workshop
         if (!CanEdit || _linkSource is not { } source) return;
         ClearConnectionChoices();
         if (target is null || target.AuthoredId == source.Owner)
-        { _status.Text = "Choose another part with a matching input socket."; return; }
+        { Refuse("Choose another part with a matching input socket."); return; }
         var choices = 0;
         foreach (var port in World.Registry.Ports.Of(target.PartId))
         {
@@ -115,8 +116,8 @@ public partial class Workshop
             var button = SocketButton(port, () => ChangeConnection(link, true), source.Port.Presentation.Label + " to ");
             _connectionChoices.AddChild(button); choices++;
         }
-        _status.Text = choices == 0 ? "These parts have no matching sockets. Choose another part."
-            : "Connect the selected sockets.";
+        if (choices == 0) Refuse("These parts have no matching sockets. Choose another part.");
+        else _status.Text = "Connect the selected sockets.";
     }
     private async void ChangeConnection(WorkshopConnection link, bool add)
     {
@@ -130,7 +131,7 @@ public partial class Workshop
             await WishAsync(new(WorkshopCommandKind.CutRope, Rope: World.RopeOf(link).Span));
             return;
         }
-        if (!CanEdit) return;
+        if (!TakesEdit()) return;
         try
         {
             if (add && ConnectionDomains.TryGet(link.Domain, out var connection) && connection.CarriesLength)
@@ -145,7 +146,7 @@ public partial class Workshop
             var view = ConnectionViewOf(link.Domain);
             _status.Text = add ? view.Connected : view.Disconnected;
         }
-        catch (Exception error) { var failure = WorkshopUiFailure.Report(error, Diagnostics); if (!_workshopUiRemoved) _status.Text = failure; }
+        catch (Exception error) { var failure = WorkshopUiFailure.Report(error, Diagnostics); if (!_workshopUiRemoved) Refuse(failure); }
     }
     /// <summary>An accepted cut counts as queued until a read shows the rope cut. The answer counts also when a newer read came before it,
     /// as it nearly always does while the machine runs.</summary>

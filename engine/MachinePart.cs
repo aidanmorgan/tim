@@ -79,13 +79,10 @@ public sealed partial class MachinePart : Node3D, IResizablePart
         {
             if (!float.IsFinite(value) || value <= 0) throw new ArgumentOutOfRangeException(nameof(value));
             _pickRadius = value;
-            if (_highlight?.Mesh is TorusMesh ring)
-            {
-                ring.InnerRadius = Mathf.Max(0, value - .025f);
-                ring.OuterRadius = value + .025f;
-            }
+            if (_highlight is not null) _highlight.Mesh = WorkshopArtwork.RingMesh(value, HighlightThickness);
         }
     }
+    private const float HighlightThickness = .025f;
     private MeshInstance3D? _highlight;
     private bool _built;
     private IPresentationServices _presentation = null!;
@@ -365,13 +362,14 @@ public sealed partial class MachinePart : Node3D, IResizablePart
         _artwork = artwork;
         _writers = artwork.Writers;
         _physicalSpans = artwork.Spans;
+        _drawn = FindChildren("*", nameof(MeshInstance3D), true, false).OfType<MeshInstance3D>().ToArray();
         _built = true;
     }
 
     private void EnsureHighlight()
     {
         if (_highlight is not null) return;
-        _highlight = WorkshopArtwork.Ring(this, PickRadius, .025f, new("#efffbd"), new(0, 0, .02f));
+        _highlight = WorkshopArtwork.Ring(this, PickRadius, HighlightThickness,new("#efffbd"), new(0, 0, .02f));
         _highlight.RotationDegrees = new(90, 0, 0);
         _highlight.Visible = false;
     }
@@ -752,6 +750,18 @@ public sealed partial class MachinePart : Node3D, IResizablePart
         var copy = (StandardMaterial3D)dependency.Authored.Duplicate();
         if (dependency.Emission) copy.EmissionEnabled = true;
         return (dependency.Mesh, copy);
+    }
+
+    private readonly PartOpacity _opacity = new();
+    /// <summary>Everything that the artwork draws, without the ring of a selected part.</summary>
+    private MeshInstance3D[] _drawn = [];
+
+    /// <summary>Shows the artwork with this much of its own opacity; 1 is its own look.</summary>
+    internal void SetOpacity(float opacity) => _opacity.Show(_drawn, opacity);
+
+    public override void _Notification(int what)
+    {
+        if (what == NotificationPredelete) _opacity.Release();
     }
 
     public void SetSelected(bool selected)

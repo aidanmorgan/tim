@@ -607,7 +607,6 @@ public sealed class WorkshopIntegrationStartupTests(NativeSceneFixture godot)
         {
             await scene.Startup;
             scene.SetProcess(false);
-            scene.SetPhysicsProcess(false);
             scene.World.SetProcess(false);
             var id = new PartId("wound_spring");
             var stock = DeclaredPhysics.Of(id);
@@ -748,7 +747,7 @@ public sealed class WorkshopIntegrationStartupTests(NativeSceneFixture godot)
             await Place(new(.1f, 3, 0));
             // The status names the refusal (no ids: those stay in the cause for diagnostics); the header returns to Build Mode, not left
             // on the pending check.
-            Assert.True(HasLabel(scene, "A part would start inside a moving part or a hollow wall. Move it clear."));
+            Assert.True(HasLabel(scene, "That does not fit: the Basketball would overlap another Basketball."));
             Assert.True(HasLabel(scene, "BUILD MODE"));
             Assert.False(HasLabel(scene, "CHECKING PLACEMENT"));
             Assert.Equal(WorkshopSimulationPhase.Building, scene.World.WorkshopPhase);
@@ -763,6 +762,30 @@ public sealed class WorkshopIntegrationStartupTests(NativeSceneFixture godot)
             await scene.UndoAsync();
             Assert.Empty(scene.World.Construction.Instances);
             Assert.Equal(WorkshopCommandOutcome.Applied, (await scene.World.RunWorkshop()).Result.Outcome);
+        }
+        finally { scene.Free(); godot.Engine.Iteration(); }
+    }
+
+    // The refusal names both parts, the edited one first, whichever of the two was on the bench before. Failure notes: naming the pair
+    // in admission's own order says that the Basketball did not fit when the player placed the Wound spring, or the reverse; naming a
+    // part's inner body instead of the part finds no name (the spring's moving head is a body of its own).
+    [Theory]
+    [InlineData("ball", 3.5f, "wound_spring", 3f, "That does not fit: the Wound spring would overlap the Basketball.")]
+    [InlineData("wound_spring", 3f, "ball", 3.5f, "That does not fit: the Basketball would overlap the Wound spring.")]
+    public async Task AnOverlapRefusalNamesTheEditedPartAndThePartInItsWay(string placed, float placedHeight, string edited, float editedHeight, string words)
+    {
+        var scene = Scene();
+        await using var harness = await WorkshopIntegrationHarness.Initialized(WorkshopCadenceSettings.Default());
+        scene.ClientFactory = () => Task.FromResult<IWorkshopClient>(new WorkshopIntegrationClient(harness));
+        godot.Tree.Root.AddChild(scene);
+        try
+        {
+            await scene.Startup;
+            await scene.PlaceAsync(new(placed), new(new(0, placedHeight, 0), Quaternion.Identity, null, PlacementRefusal.None));
+            Assert.Single(scene.World.Construction.Instances);
+            await scene.PlaceAsync(new(edited), new(new(0, editedHeight, 0), Quaternion.Identity, null, PlacementRefusal.None));
+            Assert.Single(scene.World.Construction.Instances);
+            Assert.True(HasLabel(scene, words));
         }
         finally { scene.Free(); godot.Engine.Iteration(); }
     }
@@ -1053,7 +1076,7 @@ public sealed class WorkshopIntegrationStartupTests(NativeSceneFixture godot)
         try
         {
             Assert.False(scene.Startup.IsCompleted);
-            scene._Process(0); scene._PhysicsProcess(0);
+            scene._Process(0);
             Assert.Empty(scene.World.Registry.Definitions);
             if (remove) { godot.Tree.Root.RemoveChild(scene); pending.SetResult(); }
             else pending.SetException(new InvalidOperationException("external module import failed"));
@@ -1079,7 +1102,7 @@ public sealed class WorkshopIntegrationStartupTests(NativeSceneFixture godot)
         try
         {
             Assert.False(scene.Startup.IsCompleted);
-            scene._Process(0); scene._PhysicsProcess(0);
+            scene._Process(0);
             discovery.SetResult();
             await scene.Startup;
             Assert.Null(scene.Observation!.Terminal);
