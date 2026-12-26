@@ -2,7 +2,7 @@
 title: 'What a picture looks up is looked up once, until it changes (LOOK-UP-ONCE)'
 type: 'performance'
 created: '2026-12-26'
-status: 'in-review'
+status: 'done'
 baseline_revision: 'c2dc6485'
 context:
   - '{project-root}/docs/testing-guidance.md'
@@ -66,3 +66,5 @@ context:
 - *Price.* Four more bytes a row, and one comparison a row in the Simulation for each tick. It changes the wire format, so all readers change with it.
 - *Expected gain.* Decoding costs 1.5 ms a picture at four times slowed with 133 parts, and about half of it goes into rows that can rest. If all of them rest, that is at most 0.8 ms a picture; if half of them rest, 0.4 ms. This is worked out from one profile and not measured.
 - *Advice.* Decide after RESTING-ISLANDS, when it is known how many rows really rest in a big machine.
+
+**Published** as `89b3c0b7` on 26 December 2026; the receipt is in [draw on change](spec-draw-on-change.md#publication-receipt-26-december-2026).
