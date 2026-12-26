@@ -1176,7 +1176,7 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **cause (found on 26 December 2026):** Godot steps its own, unused physics 120 times a second, and its build without threads never frees the task groups that each step opens.
 - **after the repair:** 0.5 MB a minute over Runs 21 to 40, flat within the scatter. A page without parts rises by 15 MB in 20 minutes and falls again: .NET garbage collected late, shown with a forced collection.
 - **owner:** the ENGINE-ONE-TICK lane (agent `a02a9638971564291`), directly after its publication.
-- **status:** built (`spec-page-memory-growth.md`), not yet published. It was deferred by the coordinator under the re-review exception (owner decision, 21 November 2026): confirmed after the third review pass, outside the repair diff, as old as main.
+- **status:** published as `4d9950c7` on 26 December 2026 (`spec-page-memory-growth.md`). It was deferred by the coordinator under the re-review exception (owner decision, 21 November 2026): confirmed after the third review pass, outside the repair diff, as old as main.
 
 ### Screens above 165 Hz do not show quite even motion (ENGINE-ONE-TICK, 26 December 2026)
 
@@ -1279,4 +1279,13 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **decision:** deferred by the coordinator on 26 December 2026 under Re-review scope (owner decision, 21 November 2026): a new finding after the third pass, outside the last repair and what it directly affects, that breaks no hard rule, no required-now criterion and no gameplay.
 - **wording of the rule:** the last sentence of Re-review scope in `_bmad/custom/bmad-loop-protocol.md` lets only "a quality improvement to code or tests" wait, which is narrower than the review repair policy in `AGENTS.md`. The coordinator follows `AGENTS.md`, confirmed the decision knowing this, and reports that the owner has been told.
 - **owner and destination:** the implementer of lane bumper-shape, in the package of `spec-placement-cues.md`, its first item.
+- **status:** open.
+
+### On a slow line a second tab downloads the engine again (tabs during an update, 26 December 2026)
+
+- **source_spec:** `_bmad-output/implementation-artifacts/spec-honest-loading.md`, section "Repair after publication".
+- **summary:** when two tabs open the same new build together, Chrome lets the second one wait for `godot.wasm` only for some time. Then it downloads the file itself, and both tabs become slower. By its tests the page then drops the line about the other tab; that moment was not looked at in Chrome.
+- **evidence:** Chrome, a stand-in for Pages with 1,500 kB/s for all answers together and 0.4 s for each, 26 December 2026. With two tabs 0.7 to 1.6 s apart the site was asked twice for `godot.wasm` in each of five runs, and both tabs played after 41 to 55 s. With three tabs it was asked three times: 46, 69 and 69 s. One tab beside a running game took 37 s. It is older than the repair.
+- **what it could need:** the downloading tab already holds a browser lock with the build's name, so a second tab could wait for that lock before it asks for the file. It would then also wait for a tab whose download has stalled.
+- **decision:** the coordinator decides later (26 December 2026).
 - **status:** open.

@@ -40,7 +40,8 @@ const STAGE_WORDS: Readonly<Record<LoadingStage, string>> = {
     [LoadingStage.UnpackingParts]: 'Unpacking the parts',
     [LoadingStage.LoadingSimulation]: 'Getting the simulation ready',
     [LoadingStage.StartingWorkshop]: 'Starting the workshop',
-    [LoadingStage.NewBuild]: workshopStart.loadingNewBuild
+    [LoadingStage.NewBuild]: workshopStart.loadingNewBuild,
+    [LoadingStage.OtherTabs]: 'Close the other tabs of this game. The new version then starts here by itself'
 };
 /** What the isolation worker says of a file that it passes on: its packed size, null when the site does not name it, and whether the browser's own
  * store has it. */
@@ -51,7 +52,7 @@ const isArrival = (value: unknown): value is Arrival => value !== null && typeof
 const SLOW_START_MILLISECONDS = 20000;
 const SLOW_START_WORDS = 'This can take a few minutes on a slow connection or a busy device. You can leave this page open.';
 // Once the engine runs, it works only while the browser draws the page.
-const SLOW_ENGINE_WORDS = 'This can take a few minutes on a busy device. It goes on only while you look at this tab.';
+const SLOW_ENGINE_WORDS = 'This can take a few minutes on a slow connection or a busy device. It goes on only while you look at this tab.';
 // The browser gives one tab a file that another tab is still downloading only when that download has ended. The page says so once a large file has
 // not answered for this long and another tab holds the download.
 const NO_ANSWER_MILLISECONDS = 5000;
@@ -82,7 +83,7 @@ const GODOT_THREADS_ENABLED = false;
     let initializing = true;
     let statusMode = StatusMode.Initial;
     let slowStart: ReturnType<typeof setTimeout> | undefined;
-    let takesLong = false, noAnswer = false, downloadsDone = false, engineLoaded = false;
+    let takesLong = false, noAnswer = false, downloadsDone = false, engineLoaded = false, waitsForPlayer = false;
     // The tab that downloads a build holds a lock of the browser with its name. It holds nobody up: the other tabs only learn of the download.
     let otherTabDownloads = true, endDownload!: () => void;
     const downloadEnd = new Promise<void>(resolve => { endDownload = resolve; });
@@ -93,7 +94,7 @@ const GODOT_THREADS_ENABLED = false;
     }
     /** The lines below the stage. They only explain; nothing stops. */
     function showExplanations() {
-        const words = [noAnswer && otherTabDownloads ? NO_ANSWER_WORDS : '', takesLong ? engineLoaded ? SLOW_ENGINE_WORDS : SLOW_START_WORDS : '']
+        const words = waitsForPlayer ? '' : [noAnswer && otherTabDownloads ? NO_ANSWER_WORDS : '', takesLong ? engineLoaded ? SLOW_ENGINE_WORDS : SLOW_START_WORDS : '']
             .filter(line => line !== '').join(' ');
         if (statusSlow.textContent !== words) statusSlow.textContent = words;
     }
@@ -102,6 +103,8 @@ const GODOT_THREADS_ENABLED = false;
     function showStage(stage: LoadingStage, done = 0, total = 0) {
         if (!initializing) return;
         slowStart ??= setTimeout(() => { takesLong = true; showExplanations(); }, Math.max(0, SLOW_START_MILLISECONDS - startupMilliseconds()));
+        waitsForPlayer = stage === LoadingStage.OtherTabs;
+        showExplanations();
         if (statusStage.textContent !== STAGE_WORDS[stage]) statusStage.textContent = STAGE_WORDS[stage];
         const megabytes = (bytes: number) => Math.round(bytes / 1000000);
         statusAmount.textContent = done === 0 ? '' : stage === LoadingStage.LoadingSimulation ? ` (${done} ${done === 1 ? 'file' : 'files'} so far)`

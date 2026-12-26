@@ -30,8 +30,9 @@ const gameRefusal = "The element bundle is invalid: 'res://elements/Fixture/icon
 enum Silence { Answer, Body }
 /** What the isolation worker says of the two large files, and how far the engine then counts, in unpacked bytes. When late, godot.wasm answers only
  * after every timer of the start has run out. A worker of the previous version says nothing of the files (untold). Another tab may hold the same
- * download: it finishes when the timers have run out, or goes on. The simulation then loads its number of files. */
-interface Files { wasm: Arrival; pck: Arrival; counted: number[]; late?: boolean; untold?: boolean; otherTab?: OtherTab; simulation?: number; }
+ * download: it finishes when the timers have run out, or goes on. The simulation then loads its number of files. In a slow start the player may have to
+ * close other tabs first (closeTabs). */
+interface Files { wasm: Arrival; pck: Arrival; counted: number[]; late?: boolean; untold?: boolean; otherTab?: OtherTab; simulation?: number; closeTabs?: boolean; }
 enum OtherTab { Finishes, GoesOn }
 interface Arrival { bytes: number | null; fromStore: boolean; }
 const unpacked = { 'godot.wasm': 40_000_000, 'godot.pck': 13_400_458 }, allUnpacked = 53_400_458;
@@ -47,7 +48,7 @@ const restartMarker = JSON.stringify({ startedAt: 1, lastNavigation: 1, isolatio
 async function boot(scenario: Scenario, { mark = 'A', site = mark, silence, restarted = false, marker = restarted ? restartMarker : undefined, files = travelling, refuseStorage = false, reason }: Deployment = {}) {
     let letSiteAnswer!: () => void; const siteAnswers = new Promise<void>(resolve => { letSiteAnswer = resolve; });
     let letOtherTabFinish!: () => void; const otherTabFinishes = new Promise<void>(resolve => { letOtherTabFinish = resolve; });
-    let holdsDownload = false, saidWhenOtherTabFinished = '';
+    let holdsDownload = false, saidWhenOtherTabFinished = '', saidBesideClosing: string | undefined;
     let resolveDone!: () => void, started = 0, quitted = 0, loaded = 0, reloads = 0, failure: unknown, receivedSizes: unknown;
     const done = new Promise<void>(resolve => { resolveDone = resolve; });
     const overlay = { isConnected: true, remove() { this.isConnected = false; resolveDone(); } };
@@ -109,6 +110,7 @@ async function boot(scenario: Scenario, { mark = 'A', site = mark, silence, rest
                 this.config.onProgress(12_100_000, 0); // before the engine knows the total
                 await settled();
                 const everyTimerRunsOut = () => { for (const expired of timers.splice(0)) expired(); };
+                if (files.closeTabs) { everyTimerRunsOut(); api.reportStage(LoadingStage.OtherTabs); saidBesideClosing = slow.value; }
                 // The isolation worker passes the two large files on, packed; the engine counts them unpacked.
                 for (const [file, arrival] of [['godot.pck', files.pck], ['godot.wasm', files.wasm]] as const) {
                     if (files.late && file === 'godot.wasm') {
@@ -155,7 +157,7 @@ async function boot(scenario: Scenario, { mark = 'A', site = mark, silence, rest
     const bootstrap = new vm.SourceTextModule(bootstrapSource, { context });
     await bootstrap.link(() => isolation); await bootstrap.evaluate(); await done;
     await new Promise(resolve => setImmediate(resolve)); // the site has been asked for its build
-    return { overlay, splash, progress, notice, text, slow, explained, holdsDownload, saidWhenOtherTabFinished, reload, get reloads() { return reloads; }, letSiteAnswer, shown, announced, started, quitted, loaded, failure, receivedSizes, raise, stop: api.stopIsolation,
+    return { overlay, splash, progress, notice, text, slow, explained, holdsDownload, saidWhenOtherTabFinished, saidBesideClosing, reload, get reloads() { return reloads; }, letSiteAnswer, shown, announced, started, quitted, loaded, failure, receivedSizes, raise, stop: api.stopIsolation,
         bootstrap: bootstrap.namespace as unknown as typeof import('../../CuriousContraptions.web/wwwroot/workshop-bootstrap.js') };
 }
 test('actual bootstrap isolates before start, renders progress and hides after qualification', async () => {
@@ -173,6 +175,11 @@ test('the loading screen names each stage in order, with the real amounts, and a
     // Defect: the player leaves the tab, and the browser stops the engine until the tab is in front again.
     assert.match(h.slow.textContent, /few minutes.*only while you look at this tab/); assert.doesNotMatch(h.slow.textContent, /leave this page/);
     assert.equal(h.overlay.isConnected, false); assert.equal(h.failure, undefined);
+});
+// Defect: while only the player can help, the page says that a slow connection takes a few minutes and that it can stay open.
+test('a page that needs the other tabs closed says so in plain words, and nothing else', async () => {
+    const h = await boot(Scenario.Ready, { files: { ...travelling, closeTabs: true } });
+    assert.ok(h.shown.some(words => /^Close the other tabs of this game/.test(words))); assert.equal(h.saidBesideClosing, '');
 });
 // Defect: "1 files so far".
 test('one file of the simulation is one file', async () => {

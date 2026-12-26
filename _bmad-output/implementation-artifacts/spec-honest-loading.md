@@ -2,7 +2,7 @@
 title: 'A build is downloaded once, and the loading screen counts what travels (HONEST-LOADING)'
 type: 'performance'
 created: '2026-12-26'
-status: 'in-review'
+status: 'done'
 baseline_revision: 'c544679f'
 context:
   - '{project-root}/docs/testing-guidance.md'
@@ -71,11 +71,25 @@ context:
 | H12 | A running game is neither stopped nor reloaded by a tab that opens after a publish | `isolation-worker.test.ts`; Chrome |
 | H13 | A start goes on when another tab lets the changed worker take over in the middle of it | `isolation-worker.test.ts`; `workshop-isolation.test.ts` |
 | H14 | The page names another tab only while one holds the same download, says "1 file so far", and from "Unpacking the parts" on says that the start needs the player's look | `workshop-bootstrap.test.ts`; Chrome |
+| H15 | When the present worker stays silent beside another tab, the page asks the player to close the other tabs, and goes on by itself when they are closed | `workshop-isolation.test.ts`; `workshop-bootstrap.test.ts`; Chrome |
 
 *Removed with their behaviour:* the two refusals "A waiting isolation policy requires closing all game tabs…" and "The site is still delivering old parts of the game…", and the tests that expected them. A changed worker that waits, of whatever version, no longer stops a start.
 
-*In Chrome*, with a stand-in for Pages at 1,500 kB/s and 0.4 s for each answer: two tabs 0.3 s apart reproduced the fault on the published build. With the repair two and three tabs all played, and so did a tab beside a running game, which stayed the same page. One tab opened later took the changed worker over.
+*In Chrome*, with a stand-in for Pages at 1,500 kB/s and 0.4 s for each answer: two tabs 0.3 s apart reproduced the fault on the published build. With the repair two and three tabs all played, and so did a tab beside a running game, which stayed the same page. One tab opened later took the changed worker over. A tab beside one that still held the isolation worker of 4 October 2026 asked for that one to be closed; when it was closed, the game started by itself.
 
-*Limits.* A browser that has kept an isolation worker from before 29 October 2026, which does not answer the question of today's page, still needs one start with a single tab. Chrome lets a second tab wait for a large file only for some time. On a slow line it then downloads that file itself, and both tabs become slower.
+*Limits.* The isolation worker of 4 to 21 October 2026 never answers today's question. The page cannot tell such a worker from a slow one, so after five seconds of silence it asks for the other tabs to be closed (H15). Chrome lets a second tab wait for a large file only for some time. On a slow line it then downloads that file itself, and both tabs become slower (`deferred-work.md`).
 
-**Not checked.** GitHub Pages itself, which can only be seen after publication. The stop in H6 was caused by the test, not by a missing file.
+**Not checked.** The stop in H6 was caused by the test, not by a missing file. The live playtest did not see the explanation of a site that is silent for 10 seconds.
+
+## Publication receipt, 26 December 2026
+
+`975ba16af601d4f1a20f450f8bce555171567ae5`, fast-forward from `4d9950c7`. Independent SnapshotApproval Pass on that SHA. On that SHA 268 Node tests, 0 failed, 0 skipped. No full round of its own: the last one is on `c2dc6485`, and 4,212 affected tests followed on `4d9950c7`. Pages run 51875648694 built and deployed it, build mark 639338452568531403.
+
+Live playtest on that mark: play Pass, loading Pass with one fault.
+
+- A first visit was ready after 7.7 s. It received 37.81 MB, `godot.wasm` and `godot.pck` once each.
+- A browser that held the build before opened the new one by itself and was ready after 14.6 s.
+- Three return visits, 25 minutes later, were ready after 5.5 s at most and received 0.01 to 0.02 MB.
+- The build's folder answers, and its files no longer lie at the old addresses.
+- At 400 kB/s with 30 s of silence the game was ready after 228 s.
+- *The fault:* two tabs that open during an update both stopped. See the [repair](#tabs-during-an-update).

@@ -3,7 +3,7 @@
 // another game window it goes on waiting, and the page starts with the present one. A controller answering in any other shape is refused.
 enum Phase { waiting, booting, qualified, failed }
 // What the loading screen says is happening. A start has no time limit: a slow one is explained, and only a reported failure ends it.
-export const enum LoadingStage { Preparing, PreparingWithReload, Reloaded, LoadingGame, DownloadingGame, LoadingEngine, UnpackingParts, LoadingSimulation, StartingWorkshop, NewBuild }
+export const enum LoadingStage { Preparing, PreparingWithReload, Reloaded, LoadingGame, DownloadingGame, LoadingEngine, UnpackingParts, LoadingSimulation, StartingWorkshop, NewBuild, OtherTabs }
 export type ShowStage = (stage: LoadingStage, done?: number, total?: number) => void;
 /** A file of the game did not arrive, or does not fit the others. Raised where the file is loaded: every browser words it differently, so nobody
  * can tell it from the text later. */
@@ -20,7 +20,9 @@ export class MemoryFailure extends Error {
 // The page and its worker lie beside the folders of the builds; document.baseURI names this build's own folder.
 const scope = new URL('./', location.href);
 const script = new URL('workshop-isolation-worker.js', scope);
-const unsupportedPolicyMessage = 'Unsupported Workshop isolation policy.';
+// Information only: nothing stops when this many seconds have passed without an answer.
+const SILENT_SECONDS = 5;
+const unsupportedPolicyMessage ='Unsupported Workshop isolation policy.';
 let phase = Phase.waiting, controller: ServiceWorker | undefined, lastNavigation = workshopStart.attempt.lastNavigation;
 let pendingCleanup: ((error?: unknown) => void) | undefined;
 let showStage: ShowStage | undefined;
@@ -189,7 +191,13 @@ export async function prepareIsolation(displayFailure: (error: unknown) => void,
             controller = await bounded(waitForController());
             if (controller.scriptURL !== script.href)
                 throw new Error('An unexpected service worker controls this game. Close all game tabs and windows, including this one, then reopen the game.');
-            await bounded(Promise.race([ask(controller), reached(controller, 'redundant')]));
+            const answered = Promise.race([ask(controller), reached(controller, 'redundant')]).then(() => true);
+            // While the present worker stays silent, the changed one is asked again every second: no event tells the page that the player has closed
+            // the last other tab.
+            for (let second = 1; !await bounded(Promise.race([answered, new Promise<boolean>(resolve => setTimeout(() => resolve(false), 1000))])); second++) {
+                if (await bounded(admitChangedWorker(attempt, registration.waiting))) return false;
+                if (second >= SILENT_SECONDS && registration.waiting) reportStage(LoadingStage.OtherTabs);
+            }
             requireStarting();
             if (await bounded(admitChangedWorker(attempt, registration.waiting))) return false;
         } while (await bounded(replaced(controller)));
