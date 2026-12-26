@@ -15,14 +15,17 @@ internal sealed class PartOpacity
     private readonly List<Surface> _surfaces = [];
     private float _shown = 1f;
 
-    /// <summary>Shows the meshes with <paramref name="opacity"/> times their own opacity; 1 is exactly their own look.</summary>
-    public void Show(ReadOnlySpan<MeshInstance3D> meshes, float opacity)
+    /// <summary>Shows the meshes with <paramref name="opacity"/> times their own opacity; 1 is exactly their own look. Says whether the meshes
+    /// draw with other materials from now on.</summary>
+    public bool Show(ReadOnlySpan<MeshInstance3D> meshes, float opacity)
     {
         if (!(opacity > 0f && opacity <= 1f)) throw new ArgumentOutOfRangeException(nameof(opacity));
-        if (opacity == _shown) return;
-        if (_surfaces.Count == 0) CopyMaterials(meshes);
+        if (opacity == _shown) return false;
+        var copied = _surfaces.Count == 0;
+        if (copied) CopyMaterials(meshes);
         foreach (var surface in _surfaces) Draw(surface, opacity);
         _shown = opacity;
+        return copied;
     }
 
     /// <summary>Lets go of the copies while the part that draws them is freed. Left to the garbage collector, a copy is freed on another thread

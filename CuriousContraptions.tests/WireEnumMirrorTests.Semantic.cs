@@ -70,7 +70,7 @@ public sealed partial class WireEnumMirrorTests
         // In process: the gizmo's axis index selects the resize axis flag bit.
         ("CuriousContraptions.RotationGizmo.AxisEnabled(int)", "CuriousContraptions.ResizeAxes", 1),
         // In process: the colour component indexes Godot's Color channels.
-        ("CuriousContraptions.WorkshopVisualBinding.ApplyColour(Godot.Node3D, CuriousContraptions.WorkshopVisualBinding.ColourComponent, CuriousContraptions.WorkshopVisualBinding.MaterialUse, float)",
+        ("CuriousContraptions.WorkshopVisualBinding.ApplyColour(Godot.StandardMaterial3D, CuriousContraptions.WorkshopVisualBinding.ColourComponent, CuriousContraptions.WorkshopVisualBinding.MaterialUse, float)",
             "CuriousContraptions.WorkshopVisualBinding.ColourComponent", 1),
         // In process: the dense route-table index; DenseRoutes stores each selector's row at the key's integer value.
         ("CuriousContraptions.Gpu.TargetSelectors.Routes", "CuriousContraptions.Abstractions.TargetSelectorKind", 2),

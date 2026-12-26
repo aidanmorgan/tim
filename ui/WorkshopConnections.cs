@@ -164,11 +164,35 @@ public partial class Workshop
         }
         catch (Exception error) { var failure = WorkshopUiFailure.Report(error, Diagnostics); if (!_workshopUiRemoved) _status.Text = failure; }
     }
-    private Vector3 SocketWorld(MachinePart part, PortId socket)
+    /// <summary>One end of a drawn connection: its part, and where its socket lies in the part.</summary>
+    private readonly record struct DrawnEnd(MachinePart Part, Vector3 Socket, bool Guide)
     {
-        var instance = (WorkshopGenericInstance)World.Construction.Instances.Single(p => p.Id == part.AuthoredId);
-        var position = World.Registry.Ports.LocalPosition(instance, socket);
-        return part.ToGlobal(new(position.X, position.Y, position.Z));
+        public Vector3 InWorld => Part.ToGlobal(Socket);
+    }
+    private readonly record struct DrawnConnection(ConnectionView View, Color Colour, DrawnEnd Source, DrawnEnd Target,
+        (RopeSpanId Span, bool FromSource)? Rope);
+    private DrawnConnection[] _drawnConnections = [];
+    private InstalledParts? _drawnConnectionsOf;
+
+    /// <summary>The connections that are drawn from their ends. Their parts, sockets and rope spans change only when a construction is installed,
+    /// as every edit, Undo and Load does, so only then are they looked up again. Where the parts stand is read for each picture.</summary>
+    private DrawnConnection[] DrawnConnections()
+    {
+        if (_drawnConnectionsOf == World.InstalledParts) return _drawnConnections;
+        var construction = World.Construction;
+        var parts = World.Parts.ToDictionary(part => part.AuthoredId);
+        var instances = construction.Instances.ToDictionary(instance => instance.Id);
+        DrawnEnd End(GpuBodyId owner, PortId socket)
+        {
+            var local = World.Registry.Ports.LocalPosition((WorkshopGenericInstance)instances[owner], socket);
+            return new(parts[owner], new(local.X, local.Y, local.Z), IsGuide(parts[owner].Definition.PartId, socket));
+        }
+        var drawn = new List<DrawnConnection>();
+        foreach (var link in construction.Connections)
+            if (ConnectionViewOf(link.Domain) is { Colour: { } colour } view)
+                drawn.Add(new(view, new(colour), End(link.Source, link.Output), End(link.Target, link.Input), view.RopeSpan ? World.RopeOf(link) : null));
+        _drawnConnectionsOf = World.InstalledParts;
+        return _drawnConnections = [.. drawn];
     }
 
     private static RopeSpanRead? Observed(RopeSpanId span, ReadOnlySpan<RopeSpanRead> ropes)
@@ -188,23 +212,13 @@ public partial class Workshop
             AddChild(_connectionArtwork);
         }
         var segmentCount = 0; var knotCount = 0;
-        foreach (var link in World.Construction.Connections)
+        foreach (var (view, colour, source, target, rope) in DrawnConnections())
         {
-            var view = ConnectionViewOf(link.Domain);
-            if (view.Colour is not { } colour) continue;
-            if (!view.RopeSpan)
+            if (rope is not var (span, fromSource))
             {
-                var source = World.Parts.Single(part => part.AuthoredId == link.Source);
-                var target = World.Parts.Single(part => part.AuthoredId == link.Target);
-                DrawConnectionSegment(_connectionArtwork, ref segmentCount, SocketWorld(source, link.Output), SocketWorld(target, link.Input),
-                    new(colour), view.Width, true);
+                DrawConnectionSegment(_connectionArtwork, ref segmentCount, source.InWorld, target.InWorld, colour, view.Width, true);
                 continue;
             }
-            var sourcePart = World.Parts.Single(part => part.AuthoredId == link.Source);
-            var targetPart = World.Parts.Single(part => part.AuthoredId == link.Target);
-            var isSourceGuide = IsGuide(sourcePart.Definition.PartId, link.Output);
-            var isTargetGuide = IsGuide(targetPart.Definition.PartId, link.Input);
-            var (span, fromSource) = World.RopeOf(link);
             if (Observed(span, ropes) is not { } committed)
             {
                 _status.Text = WorkshopUiFailure.Report(new WireFaultException(WireFaultReason.MissingField,
@@ -218,8 +232,8 @@ public partial class Workshop
             var points = _core.Geometry.EvaluateRope(committed.AttachmentA, committed.AttachmentB, committed.MaximumLength, state);
             for (var i = 1; i < points.Length; i++)
                 DrawConnectionSegment(_connectionArtwork, ref segmentCount, new(points[i - 1].X, points[i - 1].Y, points[i - 1].Z),
-                    new(points[i].X, points[i].Y, points[i].Z), new(colour), view.Width, state != RopeState.Open || i % 2 == 1);
-            var (startIsGuide, endIsGuide) = fromSource ? (isSourceGuide, isTargetGuide) : (isTargetGuide, isSourceGuide);
+                    new(points[i].X, points[i].Y, points[i].Z), colour, view.Width, state != RopeState.Open || i % 2 == 1);
+            var (startIsGuide, endIsGuide) = fromSource ? (source.Guide, target.Guide) : (target.Guide, source.Guide);
             if (!startIsGuide) DrawConnectionKnot(_connectionArtwork, ref knotCount, start);
             if (!endIsGuide) DrawConnectionKnot(_connectionArtwork, ref knotCount, end);
         }

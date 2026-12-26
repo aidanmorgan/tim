@@ -87,6 +87,8 @@ Turning is clearly faster. For dragging the ranges of 133 parts touch, so no gai
 | `RootArtworkCasts…`, `HiddenAuthoredArtwork…` in `PresentationRouteTests` | read the bounds of the dashes; artwork is moved through the part, as the game does it | the outline is the box around the visible artwork |
 | `ScaleDisabledSpan…` in `PresentationRouteTests` | writes the node again after the flag is changed on a live node | a span without scale keeps its size; the game never changes that flag on a live node |
 
+**D3, 26 December 2026.** Chrome, this slice together with [look up once](spec-look-up-once.md), against the live page `c2dc6485`. All 27 steps show the same picture, 0.000 % of the pixels differ: hovering, a part in hand, removing, dragging, undoing, zooming, turning, the menu, scrolling the parts list, the window's size and pixel ratio, back from another tab, Run and Reset, the front view, Load, and the lost graphics context. In the second after a step this page draws nothing, or 2 pictures after hovering a row; the live page draws 60.
+
 **Tried and dropped: a picture without its depth pass.** The renderer draws every solid mesh twice, first its depth alone and then its colour. The project setting `rendering/driver/depth_prepass/enable` switches the first pass off. In Chrome, while a machine runs, that removes a third of the calls and saves nothing that a player would notice:
 
 | | With the depth pass | Without it |

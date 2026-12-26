@@ -343,6 +343,9 @@ public partial class Workshop : Node3D
         _palette = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         _palette.AddThemeConstantOverride("separation", 7);
         _paletteScroll.AddChild(_palette);
+        // The list is as high as its content and the settings below it leave room for. The window's own size comes through ResizeInterface.
+        _palette.MinimumSizeChanged += ResizePartsToolbox;
+        left.MinimumSizeChanged += ResizePartsToolbox;
         _detail = Paragraph("Choose a part, then click the workbench.", 14, Muted, new(180, 0));
         left.AddChild(_detail);
         _connectionChoices = new VBoxContainer { Name = "ConnectionChoices" }; left.AddChild(_connectionChoices);

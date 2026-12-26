@@ -458,7 +458,6 @@ public partial class Workshop
         PanCamera(delta);
         RefreshPlacementPreview();
         RefreshToolVisibility();
-        ResizePartsToolbox();
         PlaceSlowRun();
     }
 

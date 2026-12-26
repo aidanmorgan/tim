@@ -763,7 +763,12 @@ public sealed partial class MachinePart : Node3D, IResizablePart
     private MeshInstance3D[] _drawn = [];
 
     /// <summary>Shows the artwork with this much of its own opacity; 1 is its own look.</summary>
-    internal void SetOpacity(float opacity) => _opacity.Show(_drawn, opacity);
+    internal void SetOpacity(float opacity)
+    {
+        if (!_opacity.Show(_drawn, opacity)) return;
+        foreach (var writer in _writers.Committed) writer.MaterialReplaced();
+        foreach (var writer in _writers.Parameters) writer.MaterialReplaced();
+    }
 
     public override void _Notification(int what)
     {
@@ -781,7 +786,7 @@ public sealed partial class MachinePart : Node3D, IResizablePart
 /// Resolve ownership and parents for the whole set before any visual is written.</summary>
 public sealed class WorkshopPhysicalPresentation
 {
-    private (MachinePart Part, Node3D Node)[] _targets = new (MachinePart, Node3D)[16];
+    private InstalledBody[] _targets = new InstalledBody[16];
     private readonly Dictionary<Node3D, Transform3D> _frames = new(16);
     public int Capacity => _targets.Length;
 
@@ -830,8 +835,12 @@ public sealed class WorkshopPhysicalPresentation
         Transform3D rootParent = default, Vector3 restOffset = default)
     {
         var parent = target.GetParent() as Node3D ?? throw new ArgumentException("Presented body has no spatial parent.");
-        var frame = ProspectiveFrame(parent, frames, detachedRoot, rootParent);
-        var pose = InverseFrame(frame) * desired;
+        return LocalPose(ProspectiveFrame(parent, frames, detachedRoot, rootParent), desired, restOffset);
+    }
+
+    private static Transform3D LocalPose(Transform3D parentFrame, Transform3D desired, Vector3 restOffset = default)
+    {
+        var pose = InverseFrame(parentFrame) * desired;
         if (restOffset != Vector3.Zero) pose.Origin += restOffset;
         if (!pose.IsFinite()) throw new ArgumentException("Unrepresentable native physical pose.");
         return pose;
@@ -861,13 +870,16 @@ public sealed class WorkshopPhysicalPresentation
         GrowTargets(poses.Count);
         try
         {
+            // The parts of a machine hang in one node, whose frame is worked out once for a picture.
+            (Node3D? Node, Transform3D Frame) above = (null, Transform3D.Identity);
             for (var index = 0; index < poses.Count; index++)
             {
                 var pose = poses[index];
-                _targets[index] = installed.Owned(pose.Id);
-                var target = _targets[index].Node;
+                var body = installed.Body(pose.Id);
+                _targets[index] = body;
+                if (body.Above != above.Node) above = (body.Above, body.Above is { } node ? ProspectiveFrame(node, null) : Transform3D.Identity);
                 var desired = worldTransform * BodyTransform(pose.Cell, pose.Local, pose.Rotation);
-                _frames.Add(target, LocalPose(target, desired, _frames));
+                _frames.Add(body.Node, LocalPose(body.ParentFrame(above.Frame, _frames), desired));
             }
             for (var i = 0; i < parts.Count; i++) parts[i].StagePhysicalSpans(_frames);
             for (var i = 0; i < poses.Count; i++) _targets[i].Part.MoveArtwork(_targets[i].Node, _frames[_targets[i].Node]);
@@ -885,17 +897,59 @@ public sealed class WorkshopPhysicalPresentation
         if (count > Array.MaxLength) throw new WorkshopStorageException("Presentation target storage is not representable.");
         if (count <= 3L * _targets.Length / 4) return;
         var capacity = (int)Math.Min(Array.MaxLength, Math.Max(2L * _targets.Length, (4L * count + 2) / 3));
-        if (capacity != _targets.Length) _targets = new (MachinePart, Node3D)[capacity];
+        if (capacity != _targets.Length) _targets = new InstalledBody[capacity];
         _frames.EnsureCapacity(capacity);
     }
 
+}
+
+/// <summary>The node that draws one body, and the nodes it hangs in. An installed part keeps its nodes and hangs them nowhere else, so they are
+/// looked up once. Their places are read for each picture.</summary>
+internal sealed class InstalledBody
+{
+    private readonly record struct Holder(Node3D Node, bool ScaleDisabled);
+    // Up to the part itself, nearest first.
+    private readonly List<Holder> _holders = new(2);
+    private readonly bool _hangs;
+
+    internal MachinePart Part { get; }
+    internal Node3D Node { get; }
+    /// <summary>What the part hangs in, or nothing where a node below it leaves the frames of its holders.</summary>
+    internal Node3D? Above { get; }
+
+    internal InstalledBody(MachinePart part, Node3D node)
+    {
+        (Part, Node) = (part, node);
+        var above = part.GetParent();
+        var holder = node.GetParent() as Node3D;
+        _hangs = holder is not null;
+        while (holder is not null && holder != above)
+        {
+            _holders.Add(new(holder, holder.IsScaleDisabled()));
+            holder = WorkshopPhysicalPresentation.ContributingParent(holder);
+        }
+        Above = holder;
+    }
+
+    internal Transform3D ParentFrame(Transform3D above, IReadOnlyDictionary<Node3D, Transform3D> staged)
+    {
+        if (!_hangs) throw new ArgumentException("Presented body has no spatial parent.");
+        var frame = above;
+        for (var i = _holders.Count - 1; i >= 0; i--)
+        {
+            var (node, scaleDisabled) = _holders[i];
+            frame *= staged.TryGetValue(node, out var pose) ? pose : node.Transform;
+            if (scaleDisabled) frame.Basis = frame.Basis.Orthonormalized();
+        }
+        return frame;
+    }
 }
 
 /// <summary>The parts of one installed construction and the node of each body, found once. The next construction gets its own.</summary>
 public sealed class InstalledParts
 {
     internal static readonly InstalledParts None = new([], []);
-    private readonly Dictionary<GpuBodyId, (MachinePart Part, Node3D Node)> _nodes = [];
+    private readonly Dictionary<GpuBodyId, InstalledBody> _nodes = [];
     internal IReadOnlyList<MachinePart> Parts { get; }
 
     /// <summary>Refuses a body that two nodes claim, and a moving one of <paramref name="bodies"/> that none does.</summary>
@@ -904,14 +958,14 @@ public sealed class InstalledParts
         Parts = parts;
         foreach (var part in parts)
             foreach (var id in part.BodyIds)
-                if (part.PhysicalVisual(id) is { } node && !_nodes.TryAdd(id, (part, node)))
+                if (part.PhysicalVisual(id) is { } node && !_nodes.TryAdd(id, new(part, node)))
                     throw new ArgumentException("Presented body has multiple owned visual bindings.");
         foreach (var body in bodies)
             if (body.Motion == RigidMotionKind.Dynamic) _ = Node(body.Id);
     }
 
-    internal Node3D Node(GpuBodyId id) => Owned(id).Node;
+    internal Node3D Node(GpuBodyId id) => Body(id).Node;
 
-    internal (MachinePart Part, Node3D Node) Owned(GpuBodyId id) => _nodes.TryGetValue(id, out var owned) ? owned :
+    internal InstalledBody Body(GpuBodyId id) => _nodes.TryGetValue(id, out var body) ? body :
         throw new ArgumentException("Presented body has no owned visual binding.");
 }

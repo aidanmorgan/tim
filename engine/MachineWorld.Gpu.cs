@@ -15,6 +15,8 @@ public partial class MachineWorld
     public IWorkshopDiagnostics Diagnostics { get; init; } = null!;
     private readonly WorkshopPhysicalPresentation _physicalPresentation = new();
     private InstalledParts _installedParts = InstalledParts.None;
+    /// <summary>What was looked up once for the installed construction. Another object stands here after every installation.</summary>
+    internal InstalledParts InstalledParts => _installedParts;
     private IWorkshopClient? _workshopClient;
     private IPhysicsSceneDeclaration _installedPhysics = null!;
     private bool _workshopPending;
