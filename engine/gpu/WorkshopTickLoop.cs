@@ -6,8 +6,7 @@ namespace CuriousContraptions.Gpu;
 /// <summary>
 /// The Simulation run loop (Worker Transport §5): it executes at most <see cref="TicksPerTurn"/> whole ticks per scheduler turn, or
 /// ticks for <see cref="TurnNanoseconds"/>, and then yields for controls. Before every tick it gives the page a sign that it works. The
-/// worker is no longer the clock master's thread, so the bound protects command and receipt latency, not probe
-/// stamping. The yield is an immediate macrotask (no 4 ms timer clamp), so catch-up keeps whole-tick throughput:
+/// bound lets a command and its receipt wait for one turn at most. The yield is an immediate macrotask (no 4 ms timer clamp), so catch-up keeps whole-tick throughput:
 /// a worker that can execute a tick faster than its period catches up after a hiccup. A run is never stopped for being
 /// slow: beyond a bounded lateness it gives the time up and goes on, slower, with every tick.
 /// </summary>

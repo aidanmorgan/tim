@@ -870,17 +870,15 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
         finally { world.Free(); }
     }
 
-    /// <summary>A desktop's window and a phone's, held upright and sideways, with the parts list as it opens and as wide as a chosen
-    /// part's sockets make it. Defects excluded: a line that shrinks with the rest of the interface to letters that nobody can read; one
+    /// <summary>A desktop's window and a phone's, held upright and sideways. Defects excluded: a line that shrinks with the rest of the interface to letters that nobody can read; one
     /// whose letters are blurred, because they are drawn small and then enlarged; one that lies across the parts list, the main actions
-    /// or the status line; and one that stands after a Pause.</summary>
+    /// or the status line; one that is in its place only in the second picture; and one that stands after a Pause.</summary>
     [Theory]
-    [InlineData(412, 915, false)]
-    [InlineData(412, 915, true)]
-    [InlineData(915, 412, false)]
-    [InlineData(915, 412, true)]
-    [InlineData(1440, 900, true)]
-    public void TheSlowLineIsReadableCoversNothingAndGoesWithAPause(int width, int height, bool wideList)
+    [InlineData(412, 915)]
+    [InlineData(915, 412)]
+    [InlineData(1366, 650)]
+    [InlineData(1440, 900)]
+    public void TheSlowLineIsReadableCoversNothingAndGoesWithAPause(int width, int height)
     {
         var root = godot.Tree.Root;
         var before = root.Size;
@@ -892,12 +890,20 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             scene.FrameClock = () => new(now);
             Assert.Empty(ClickBench(scene));
             var list = Assert.Single(Descendants<PanelContainer>(scene), panel => panel.IsAncestorOf(Named(scene, "PartsScroll")));
-            if (wideList) list.Size = new(354, list.Size.Y);
             Phase(scene, WorkshopSimulationPhase.Running);
             var line = Assert.IsAssignableFrom<Label>(Named(scene, "WorkshopSlowRun"));
-            for (var tick = 1UL; tick <= 60; tick++) See(tick);
+            Rect2? first = null;
+            for (var tick = 1UL; tick <= 60; tick++)
+            {
+                See(tick);
+                if (first is not null || !line.Visible) continue;
+                // What the engine still lays out before it draws this picture; the page has no other frame before it.
+                godot.Engine.Iteration();
+                first = Drawn(line);
+            }
             Frame(scene);
             Assert.True(line.Visible);
+            Assert.Equal(Drawn(line), first);
 
             // The design's 12 px, in pixels of the page. A letter is drawn at its font size, so nothing may enlarge it afterwards.
             var page = root.GetStretchTransform().Scale.Y;

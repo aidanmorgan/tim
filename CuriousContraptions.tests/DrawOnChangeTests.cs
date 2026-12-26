@@ -12,7 +12,7 @@ public sealed partial class PalettePlacementTests
     {
         ZoomByButton, ZoomByWheel, CameraTurned, LookedAround, CameraReset, FrontView, PartChosen, OtherPartChosen, NothingChosen,
         ArrowsShown, SizeHandlesShown, PartDragged, ArrowDragged, RingDragged, SizeDragged, GhostMoved, Undone, Loaded, Run, Reset, MenuOpened,
-        PointerOnAButton, LayerChanged
+        PointerOnAButton, PointerOffAButton, LayerChanged
     }
 
     public static TheoryData<PictureChange> PictureChanges() => new(Enum.GetValues<PictureChange>());
@@ -100,9 +100,233 @@ public sealed partial class PalettePlacementTests
         Assert.Empty(godot.Errors.Drain());
     }
 
-    private void OnADrawnBench(Action<Workshop, (MachinePart Wall, MachinePart Ball)> play)
+    public enum HandleChange { OtherPartChosen, ZoomedOut, ArrowsShown, SizeHandlesShown, ArrowDragged, RingDragged, SizeDragged, Resized }
+
+    /// <summary>The handles are drawn where a click takes hold of them, and the one that is held is the largest. failure: the page takes changed
+    /// handles for equal ones, and they stay at the part chosen before, or at its old size.</summary>
+    [Theory]
+    [InlineData(HandleChange.OtherPartChosen)]
+    [InlineData(HandleChange.ZoomedOut)]
+    [InlineData(HandleChange.ArrowsShown)]
+    [InlineData(HandleChange.SizeHandlesShown)]
+    [InlineData(HandleChange.ArrowDragged)]
+    [InlineData(HandleChange.RingDragged)]
+    [InlineData(HandleChange.SizeDragged)]
+    [InlineData(HandleChange.Resized)]
+    public void TheHandlesAreDrawnWhereAClickTakesHoldOfThem(HandleChange change) => OnADrawnBench((scene, parts) =>
     {
-        var (scene, _) = BenchScene(new PartId("ball"), PlacementAnswer.Applied, new MemoryStore());
+        var gizmo = Assert.Single(Descendants<RotationGizmo>(scene));
+        // The handles of a small part grow with the distance, so that they can still be taken hold of.
+        Assert.Empty(Select(scene, change is HandleChange.ZoomedOut ? parts.Ball : parts.Wall));
+        if (change is HandleChange.Resized) Action(scene, "Resize mode");
+        Settle(scene);
+        var before = DrawnHandles(gizmo);
+
+        switch (change)
+        {
+            case HandleChange.OtherPartChosen: Assert.Empty(Select(scene, parts.Ball)); break;
+            case HandleChange.ZoomedOut: for (var step = 0; step < 8; step++) Action(scene, "Zoom −"); break;
+            case HandleChange.ArrowsShown: Action(scene, "Move mode"); break;
+            case HandleChange.SizeHandlesShown: Action(scene, "Resize mode"); break;
+            case HandleChange.ArrowDragged: DragSelectedPreview(scene, parts.Wall, ActiveSelectedPreview.GizmoMove); break;
+            case HandleChange.RingDragged: DragSelectedPreview(scene, parts.Wall, ActiveSelectedPreview.GizmoRotate); break;
+            case HandleChange.SizeDragged: DragResizeX(scene, parts.Wall, .25f); break;
+            case HandleChange.Resized: DragResizeX(scene, parts.Wall, .5f); Assert.Empty(EndGesture(scene, false)); break;
+            default: throw new ArgumentOutOfRangeException(nameof(change));
+        }
+
+        Assert.True(Draws(scene), $"{change} was not drawn");
+        var drawn = DrawnHandles(gizmo);
+        Assert.NotEqual(before.Select(handle => handle.GlobalPosition), drawn.Select(handle => handle.GlobalPosition));
+        var axes = Enumerable.Range(0, 3).Where(gizmo.AxisEnabled).ToArray();
+        Assert.Equal(axes.Length, drawn.Length);
+        Assert.All(axes.Zip(drawn), pair => Assert.InRange(pair.Second.GlobalPosition.DistanceTo(gizmo.HandlePosition(pair.First)), 0f, .001f));
+        var largest = drawn.Max(handle => handle.Scale.X);
+        if (gizmo.Dragging) Assert.Equal(gizmo.ActiveAxis, axes[Array.IndexOf(drawn, Assert.Single(drawn, handle => handle.Scale.X == largest))]);
+        else Assert.All(drawn, handle => Assert.Equal(largest, handle.Scale.X));
+    });
+
+    /// <summary>What a player takes for the handles: the balls on the rings, the tips of the arrows, or the blocks that change the size.</summary>
+    private static (Vector3 GlobalPosition, Vector3 Scale)[] DrawnHandles(RotationGizmo gizmo) => [.. gizmo.GetChildren().OfType<MeshInstance3D>()
+        .Where(mesh => mesh.IsVisibleInTree() && mesh.Mesh is SphereMesh or BoxMesh or CylinderMesh { TopRadius: 0 })
+        .Select(mesh => (mesh.GlobalPosition, mesh.Scale))];
+
+    /// <summary>A detector is pulled along between two pipes. failure: the gold ring stays at the mouth of the first pipe, or stays when no mouth
+    /// is near.</summary>
+    [Fact]
+    public void TheSnapMarkerIsDrawnAtTheMouthThatIsNearNow()
+    {
+        var (detector, pipe) = (new PartId("ball_detector"), new PartId("pipe"));
+        var (scene, _) = BenchScene(detector, PlacementAnswer.Applied);
+        try
+        {
+            var definitions = scene.World.Registry.Definitions;
+            const float height = 3f, left = -1.5f, right = 1.5f;
+            var leftMouth = new Vector3(left, height, 0f) + TubeMouths.Of(definitions[detector], TubeMouths.Start).Position;
+            var rightMouth = new Vector3(right, height, 0f) + TubeMouths.Of(definitions[detector], TubeMouths.End).Position;
+            var leftPipe = leftMouth - TubeMouths.Of(definitions[pipe], TubeMouths.End).Position;
+            var rightPipe = rightMouth - TubeMouths.Of(definitions[pipe], TubeMouths.Start).Position;
+            WorkshopGenericInstance At(PartId part, ulong id, Vector3 at) => WorkshopInput.Generic(RuntimeTestServices.Bundle, part, new(id), at.X, at.Y, at.Z, 0, 0, 0, 1);
+            Assert.Empty(Cancel(scene));
+            Install(scene, scene.World.Construction with { Instances = new(At(pipe, 90, leftPipe), At(pipe, 91, rightPipe), At(detector, 92, new(0f, height, 0f))) });
+            Assert.Empty(Select(scene, scene.World.Parts.Single(part => part.PartId == detector)));
+            Action(scene, "Move mode");
+            Settle(scene);
+            var gizmo = Assert.Single(Descendants<RotationGizmo>(scene));
+            var camera = Assert.Single(Descendants<Camera3D>(scene));
+            var arrow = gizmo.HandlePosition(0);
+            Assert.Empty(Click(scene, camera.UnprojectPosition(arrow)));
+
+            Assert.InRange(MarkerAfterPullingTo(left + .2f).DistanceTo(leftMouth), 0f, .001f);
+            Assert.InRange(MarkerAfterPullingTo(right - .2f).DistanceTo(rightMouth), 0f, .001f);
+            _ = MarkerAfterPullingTo(0f, shown: false);
+
+            Vector3 MarkerAfterPullingTo(float x, bool shown = true)
+            {
+                using var pull = new InputEventMouseMotion { Position = camera.UnprojectPosition(arrow + Vector3.Right * x) };
+                scene._Input(pull);
+                Assert.True(Draws(scene), $"the marker at {x} was not drawn");
+                RenderingServer.ForceDraw(false);
+                var marker = Assert.Single(Descendants<MeshInstance3D>(scene), mesh => mesh.Name == "SnapSocketMarker");
+                Assert.Equal(shown, marker.IsVisibleInTree());
+                return marker.GlobalPosition;
+            }
+        }
+        finally { Release(scene); }
+        Assert.Empty(godot.Errors.Drain());
+    }
+
+    /// <summary>The ghost of a new part goes from the picture when the pointer leaves the bench. failure: it stays where nothing can be put.</summary>
+    [Fact]
+    public void AGhostThatLeavesTheBenchIsNoLongerDrawn() => OnADrawnBench((scene, _) =>
+    {
+        Choose(scene, new("wall"));
+        Hover(new(700, 500));
+        Settle(scene);
+        var ghost = Assert.Single(Descendants<MachinePart>(scene).Except(scene.World.Parts));
+        Assert.True(ghost.IsVisibleInTree(), "precondition: the ghost is over the bench");
+
+        Hover(Assert.Single(Descendants<Camera3D>(scene)).UnprojectPosition(BenchMiddle with { X = 9f }));
+        Assert.True(Draws(scene), "the ghost's going was not drawn");
+        Assert.False(ghost.IsVisibleInTree());
+    });
+
+    /// <summary>A flung list is drawn in every frame in which it moved, and rests. failure: the list hangs in its glide and then jumps, or the
+    /// page draws for ever.</summary>
+    [Fact]
+    public void AGlidingListIsDrawnUntilItRests() => InWindow(new(915, 412), scene =>
+    {
+        scene.CancelTool();
+        Settle(scene);
+        var list = Assert.IsAssignableFrom<ScrollContainer>(Named(scene, "PartsScroll"));
+        var from = Middle(MiddleButton(list));
+        Swipe(scene, from, from + new Vector2(0, -100), flung: true);
+
+        var glided = 0;
+        for (var still = 0; still < 30;)
+        {
+            var before = list.ScrollVertical;
+            RenderingServer.ForceDraw(false);
+            godot.Engine.Iteration();
+            var moved = list.ScrollVertical != before;
+            if (moved) Assert.True(RenderingServer.HasChanged(), $"the list at {list.ScrollVertical} was not drawn");
+            (glided, still) = moved ? (glided + 1, 0) : (glided, still + 1);
+        }
+        Assert.True(glided > 1, "precondition: the list glides on after the finger");
+        Settle(scene);
+    });
+
+    /// <summary>Every animated property that a delivered part declares is drawn when its value changes, and not when it is the same. failure: a lamp
+    /// or a spring stays as it was, or a part at rest has the bench drawn for ever.</summary>
+    [Fact]
+    public void AnAnimatedValueIsDrawnWhenItChanges() => OnADrawnBench((scene, _) =>
+    {
+        var seen = new HashSet<PresentationProperty>();
+        foreach (var (id, definition) in scene.World.Registry.Definitions)
+        {
+            var bindings = definition.Presentation.Bindings;
+            var wanted = Enumerable.Range(0, bindings.Count).Where(index => bindings[index].From != bindings[index].To && seen.Add(bindings[index].Property)).ToArray();
+            if (wanted.Length == 0) continue;
+            var part = scene.World.Registry.Create(id);
+            scene.AddChild(part);
+            part.PreparePreview();
+            foreach (var index in wanted)
+            {
+                // What another value hides is not on the screen, whatever it does.
+                for (var other = 0; other < bindings.Count; other++) if (bindings[other].Property == PresentationProperty.Visible) Give(other, 1f);
+                Give(index, bindings[index].From);
+                Settle(scene);
+                Give(index, bindings[index].To);
+                Assert.True(Draws(scene), $"{bindings[index].Property} of {id} was not drawn");
+                Settle(scene);
+                Give(index, bindings[index].To);
+                Assert.False(Draws(scene), $"an equal {bindings[index].Property} of {id} was drawn again");
+            }
+            part.Free();
+            Settle(scene);
+            void Give(int index, float value) => part.ApplyDeclaredProperty(index, WorkshopDeclaredPresentation.Value(bindings[index].Property, value));
+        }
+        Assert.NotEmpty(seen);
+    });
+
+    /// <summary>A part that was let go stands at its start while the worker checks its new place, and then where the answer puts it: at the new
+    /// place, or still at the start. failure: the bench goes on showing the part where it no longer is.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void APartLetGoIsDrawnWhereTheCheckPutsIt(bool accepted) => OnADrawnBench((scene, client, parts) =>
+    {
+        var start = parts.Ball.Position;
+        DragSelectedPreview(scene, parts.Ball, ActiveSelectedPreview.Slide);
+        Settle(scene);
+        var dropped = parts.Ball.Position;
+        client.Answer = accepted ? PlacementAnswer.Applied : PlacementAnswer.Rejected;
+        client.HoldNextCompletion = true;
+
+        Assert.Empty(EndGesture(scene, false));
+        Assert.True(client.HasHeldCompletion, "precondition: the change is being checked");
+        Assert.True(Draws(scene), "the part's return to its start was not drawn");
+        Assert.InRange(parts.Ball.Position.DistanceTo(start), 0f, .001f);
+        Settle(scene);
+
+        client.Complete();
+        Assert.True(Draws(scene), "the answer was not drawn");
+        var ball = scene.World.Parts.Single(part => part.AuthoredId == parts.Ball.AuthoredId);
+        // The worker's grid moves an accepted place by 2.5 cm at most.
+        Assert.InRange(ball.Position.DistanceTo(accepted ? dropped : start), 0f, .025f);
+    });
+
+    /// <summary>A ball let go beside another one, where the search for its place takes many frames: it is drawn in the frame in which it gets its place.
+    /// failure: the pale ball stays on the screen until the player moves the pointer.</summary>
+    [Fact]
+    public void APartLetGoIsDrawnWhenItsPlaceIsFound()
+    {
+        var wait = Waiting(drag: true);
+        try
+        {
+            var ball = Assert.IsAssignableFrom<MachinePart>(wait.Ball);
+            (Transform3D, float) Shown() => (ball.GlobalTransform, Opacity(ball));
+            Assert.True(Opacity(ball) < 1f, "precondition: the ball waits for its place");
+            var frames = 0;
+            for (var before = Shown(); Opacity(ball) < 1f && frames < 5000; frames++)
+            {
+                RenderingServer.ForceDraw(false);
+                wait.Scene._Process(0);
+                if (Shown() != before) Assert.True(RenderingServer.HasChanged(), $"the ball was not drawn in frame {frames}");
+                before = Shown();
+            }
+            Assert.True(frames > 1, "precondition: the search takes more than one frame");
+            Assert.Equal(1f, Opacity(ball));
+        }
+        finally { Release(wait.Scene); wait.Viewport.Free(); }
+        Assert.Empty(godot.Errors.Drain());
+    }
+
+    private void OnADrawnBench(Action<Workshop, (MachinePart Wall, MachinePart Ball)> play) => OnADrawnBench((scene, _, parts) => play(scene, parts));
+
+    private void OnADrawnBench(Action<Workshop, PlacementClient, (MachinePart Wall, MachinePart Ball)> play)
+    {
+        var (scene, client) = BenchScene(new PartId("ball"), PlacementAnswer.Applied, new MemoryStore());
         try
         {
             Assert.Empty(Cancel(scene));
@@ -112,7 +336,7 @@ public sealed partial class PalettePlacementTests
                     WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("ball"), new(91), 2f, 3f, 0f, 0f, 0f, 0f, 1f))
             });
             Settle(scene);
-            play(scene, (scene.World.Parts.Single(part => part.AuthoredId == new GpuBodyId(90)),
+            play(scene, client, (scene.World.Parts.Single(part => part.AuthoredId == new GpuBodyId(90)),
                 scene.World.Parts.Single(part => part.AuthoredId == new GpuBodyId(91))));
         }
         finally { Release(scene); }
@@ -147,6 +371,7 @@ public sealed partial class PalettePlacementTests
             case PictureChange.Reset: Phase(scene, WorkshopSimulationPhase.Running); break;
             case PictureChange.LayerChanged: Action(scene, "Front view"); break;
             case PictureChange.PointerOnAButton: Hover(new(1300, 500)); break;
+            case PictureChange.PointerOffAButton: Hover(Middle(PaletteButton(scene, new("ball")))); break;
         }
     }
 
@@ -181,6 +406,7 @@ public sealed partial class PalettePlacementTests
             case PictureChange.Reset: Phase(scene, WorkshopSimulationPhase.Building); break;
             case PictureChange.MenuOpened: Assert.IsAssignableFrom<Button>(Named(scene, WorkshopUiControlBoundary.NodeName(WorkshopUiControl.Menu))).EmitSignal(BaseButton.SignalName.Pressed); break;
             case PictureChange.PointerOnAButton: Hover(Middle(PaletteButton(scene, new("ball")))); break;
+            case PictureChange.PointerOffAButton: Hover(new(1300, 500)); break;
             case PictureChange.LayerChanged: Assert.IsType<SpinBox>(Named(scene, "LayerDepth")).Value = 2; break;
             default: throw new ArgumentOutOfRangeException(nameof(change));
         }

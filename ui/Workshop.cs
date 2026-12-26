@@ -479,6 +479,8 @@ public partial class Workshop : Node3D
         var list = _partDockContents.GetParent<PanelContainer>();
         var half = layout.X / 2 - list.Position.X - list.Size.X - 16;
         _slowRun.Size = new(2 * half, 0);
+        // The label breaks its text for a new width only when it is asked, so its own size still has the height for the width before.
+        _slowRun.Size = new(2 * half, _slowRun.GetMinimumSize().Y);
         _slowRun.Position = new(layout.X / 2 - half, layout.Y - 96 - _slowRun.Size.Y);
     }
 

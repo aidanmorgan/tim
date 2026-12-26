@@ -31,7 +31,7 @@ context:
 - A tick that is read while it is written is refused by the ring itself: its sequence number is odd or has changed.
 - The Simulation compares each tick with the scene before it stores the tick.
 - The later tick moves the page's place in the Run. The page still compares it with the scene, so faulty data from a worker is refused there as before.
-- The earlier tick is only drawn. The page still checks that it belongs to this Run and to its place there, and no longer compares its rows with the scene.
+- The earlier tick is drawn, and it also becomes the page's own state (`World.WorkshopRead`), which the Cut buttons go by. That is the normal case: a picture between ticks 14 and 15 reads 15 first, so 14 has been passed when it is read. The page still checks its session, schedule, tick range and revision, and its bodies when it takes the state over. It no longer compares the other rows with the scene: ropes, drives, lamps, transmissions, contact works. That is safe, because the Simulation compared them before it stored the tick, the decoder still checks their form, and the ring refuses a copy that was written to meanwhile.
 
 **Acceptance.**
 
@@ -41,7 +41,7 @@ context:
 | L2 | A body stands where the simulation has it, whatever it hangs in | `ABodyIsDrawnAtItsPlaceWhateverItHangsIn`, `NestedLivePoses…` |
 | L3 | Wires and ropes end at the parts that are there: after a removal, another socket, a cut, a Reset | `AWireEndsAtThePartsThatAreThere`, `RopeArtworkTests` |
 | L4 | The parts list fits beside the settings of a part and in a smaller window | `ThePartsListFitsBesideWhatElseThePanelShows` |
-| L5 | A faulty tick is refused where the page takes it over | the refusals in `WorkshopObservationTests`, unchanged |
+| L5 | A faulty tick is refused where the page takes it over | the refusals in `WorkshopObservationTests`, unchanged; for a tick that the page has passed `AnOlderTickOfAnotherRunIsRefused` |
 | L6 | Each step of a building session looks as before | Chrome, the 27 steps of DRAW-ON-CHANGE |
 | L7 | Each point saves time that can be measured with the page slowed four times, or it is taken out | Chrome, 133 and 142 parts, the same ticks of a Run, in turns before, after, after, before |
 

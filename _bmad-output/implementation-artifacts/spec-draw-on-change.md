@@ -32,24 +32,25 @@ context:
 
 **The danger, and what stands against it.** A picture stays old only where the page itself takes a changed value for an equal one, in the places of changes 3 and 5. Each comparison covers everything that its picture is made from. The table names everything that can change the picture without a new state of the simulation.
 
-| What changes | How it reaches the picture | Test |
+| What changes | How it reaches the picture | Proof |
 | --- | --- | --- |
-| Zoom, camera turn, Reset camera, front view | `UpdateCamera` writes the camera | next picture after each |
-| Camera keys held | `PanCamera` writes in every frame while a key is held | next picture while held, none after release |
-| Pointer over a button or a row of the list | Godot's own controls | next picture after entering and after leaving |
-| A list that glides after a swipe | Godot's scroll container | next picture until it rests, then none |
-| Choosing a part or another one | the ring around it and the handles | next picture; the handles stand at the newly chosen part |
-| Ghost of a new part | its place, turn and visibility | next picture when the pointer moves, enters the bench and leaves it |
-| Snap marker | its place and size | next picture when it appears, moves and goes |
-| A part in hand over a pointer that rests | nothing | no picture in ten frames; Chrome |
-| Drag of a part, an arrow or a ring | the part and the handles | next picture at each move of the pointer |
-| Arrows, rings or size handles chosen | the handles | next picture after each button |
-| Pale parts of the front view | `PartOpacity` writes their materials, and only when the opacity is another one | next picture when the depth changes; `TheFrontViewPalesThePartsAtOtherDepths` |
-| Connecting two parts | strands and knots | next picture after connecting and after disconnecting |
-| Undo, Load, Clear, Reset | new or moved parts, strands | next picture after each; strands and knots stand at the new places |
-| Run and its end | parts, palette, clock | next picture after each |
-| Animation of parts while building | animated values | next picture while it moves, none when it rests |
-| Labels, warnings, hint, goal | Godot's own controls and their fade | next picture after each |
+| Zoom, camera turn, Reset camera, front view | `UpdateCamera` writes the camera | `WhatThePlayerChangesIsDrawn` |
+| Camera keys held | `PanCamera` writes in every frame while a key is held | `AHeldCameraKeyIsDrawnUntilItIsLetGo` |
+| Pointer over a button or a row of the list | Godot's own controls | `WhatThePlayerChangesIsDrawn`: on a row and off it |
+| A list that glides after a swipe | Godot's scroll container | `AGlidingListIsDrawnUntilItRests` |
+| Choosing a part or another one | the ring around it and the handles | `WhatThePlayerChangesIsDrawn`; `TheHandlesAreDrawnWhereAClickTakesHoldOfThem` reads the drawn handles |
+| Ghost of a new part | its place, turn and visibility | `WhatThePlayerChangesIsDrawn`: over the bench; `AGhostThatLeavesTheBenchIsNoLongerDrawn` |
+| Snap marker | its place and size | `TheSnapMarkerIsDrawnAtTheMouthThatIsNearNow`: at one mouth, at the next, gone; `TheSnapMarkerRingsTheOpeningItMarks`: its size |
+| A part in hand over a pointer that rests | nothing | `ARestingPartInHandIsNotDrawnAgain`; Chrome |
+| Drag of a part, an arrow or a ring | the part and the handles | `WhatThePlayerChangesIsDrawn`; `TheHandlesAreDrawnWhereAClickTakesHoldOfThem` |
+| A part let go whose place or change is still being checked | the part, its opacity | `APartLetGoIsDrawnWhenItsPlaceIsFound`, `APartLetGoIsDrawnWhereTheCheckPutsIt` |
+| Arrows, rings or size handles chosen, another zoom or size | the handles | `TheHandlesAreDrawnWhereAClickTakesHoldOfThem` |
+| Pale parts of the front view | `PartOpacity` writes their materials, and only when the opacity is another one | `WhatThePlayerChangesIsDrawn`: another depth; `TheFrontViewPalesThePartsAtOtherDepths` |
+| Connecting two parts | strands and knots | `WiresAreDrawnWithTheirParts`, `AWireEndsAtThePartsThatAreThere` |
+| Undo, Load, Reset | new or moved parts, strands | `WhatThePlayerChangesIsDrawn`; the two tests of the wires |
+| Run and its end | parts, palette, clock | `WhatThePlayerChangesIsDrawn` |
+| Animation of parts while building | animated values | `AnAnimatedValueIsDrawnWhenItChanges`: each property that a part declares, and not when the value is the same |
+| Labels, warnings, hint, goal | Godot's own controls and their fade | `AHintKeepsFadingInWhileAnEditWaitsForItsAnswer`; the line about a slow machine: `TheSlowLineIsReadableCoversNothingAndGoesWithAPause` |
 | Window size, pixel ratio | the engine's web loop forces a picture when the canvas has another size | Chrome |
 | The tab is shown again | the browser keeps the last picture | Chrome |
 | Lost graphics context | the engine asks the player to reload, as before; this slice changes nothing there | Chrome |
@@ -60,7 +61,7 @@ context:
 | | A player sees | Proof |
 | --- | --- | --- |
 | D1 | While building with nothing moving, nothing is drawn: no picture in ten frames after the last one | native scene test through `RenderingServer.HasChanged`, with parts, ropes and a chosen part; Chrome with 133 and 142 parts |
-| D2 | Every row of the table changes the next picture | native scene tests, one a row; Chrome for the last rows |
+| D2 | Every row of the table changes the next picture | the tests that each row names; Chrome for the last rows |
 | D3 | After each step of a building session the page shows what the page without this slice shows | Chrome: 27 steps, each picture compared with the one before the slice |
 | D4 | A machine that runs shows no fewer new pictures than before | Chrome, 133 and 142 parts, at full speed and slowed four times |
 | D5 | The dashed outline on the bench fits its part after a drag, a turn, a change of a parameter and Reset | native scene test, one a change |
@@ -86,6 +87,10 @@ Turning is clearly faster. For dragging the ranges of 133 parts touch, so no gai
 | Snap test in `PalettePlacementTests` | counts the ends of the dashes and not meshes for each part | the outline of the ghost comes and goes |
 | `RootArtworkCasts…`, `HiddenAuthoredArtwork…` in `PresentationRouteTests` | read the bounds of the dashes; artwork is moved through the part, as the game does it | the outline is the box around the visible artwork |
 | `ScaleDisabledSpan…` in `PresentationRouteTests` | writes the node again after the flag is changed on a live node | a span without scale keeps its size; the game never changes that flag on a live node |
+| `TheSlowLineIsReadable…` in `PalettePlacementTests` | also asks where the line stands in its first picture, and in a window of 1366 by 650. The cases with a wider parts list are gone: the panel has one width, which `ThePartsPanelKeepsOneWidthWhateverSettingsItShows` proves, and it had gone back to that width before the test looked | the line is readable, covers nothing and goes with a Pause |
+| `AHintKeepsFadingIn…` in `EditBetweenFramesTests` | also asks that each step of the fade is drawn | a hint goes on fading in while an edit waits |
+
+**Repaired after the reviews of `be0e854f`.** The line about a slow machine stood off the page in its first picture: its height was read before its text was broken for its new width. It is now placed in the same picture. The fault is older than this slice, but with fewer pictures the wrong place could have stayed.
 
 **D3, 26 December 2026.** Chrome, this slice together with [look up once](spec-look-up-once.md), against the live page `c2dc6485`. All 27 steps show the same picture, 0.000 % of the pixels differ: hovering, a part in hand, removing, dragging, undoing, zooming, turning, the menu, scrolling the parts list, the window's size and pixel ratio, back from another tab, Run and Reset, the front view, Load, and the lost graphics context. In the second after a step this page draws nothing, or 2 pictures after hovering a row; the live page draws 60.
 
@@ -102,5 +107,13 @@ Turning is clearly faster. For dragging the ranges of 133 parts touch, so no gai
 | New pictures a second, slowed four times, both | 56 to 60 | 58 to 60 |
 
 The other work on the Mac was 13 to 19 in these runs. The setting stays as the engine has it.
+
+**Required after the merge with honest-loading.** The reviews of that lane found what is left of the clocks that ENGINE-ONE-TICK removed. It is corrected here, because this slice has its own full round:
+
+- [x] `docs/README.md`: the row of the transport document still lists a "clock master" among the workers.
+- [x] `engine/gpu/WorkshopTickLoop.cs`: its comment explains the bound of a turn by the clock master's thread and "probe stamping". It keeps the reason that holds today: commands and their answers wait for one turn at most.
+- [ ] `loadFailed` in both `worker.ts` files: the default `cause = {}` has no caller any more.
+
+A search of the current sources and documents found no other text about the removed clocks. Dated records stay as they are. The browser tests in `tools/e2e` still read the removed pose ring; they are switched off until the browser phase, which must bring them up to date.
 
 **Not in this slice.** Fewer drawing calls for the parts themselves (instancing), the rest of the work in a drag, the clock's hundredths, which draw a new picture in nearly every frame of a Run, and the first second of a Run.
