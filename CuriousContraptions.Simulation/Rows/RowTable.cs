@@ -4,12 +4,14 @@ namespace CuriousContraptions.Simulation.Rows;
 
 /// <summary>A row's place in the canonical row order after its co-solve key (Physics Core §8): its family, then its source table,
 /// source handle (for a contact pair or a release kicking one, the pair's (min, max) collider handles in <see cref="Pair"/>), its row
-/// index within the source and its feature (a contact normal's <c>FeatureId</c>, a friction patch's or rolling row's patch index).</summary>
+/// index within the source and its feature (a contact normal's <c>FeatureId</c>, a friction patch's or rolling row's patch index). By this key
+/// the table finds the slot the row had in the substep before.</summary>
 internal readonly record struct RowOrderKey(RowFamily Family, RowSourceTable Table, ulong Source, ulong Pair, int RowIndex, uint Feature);
 
-/// <summary>A row's identity across substeps (Physics Core §5.5 <c>warmKey</c>): its source table, source handle and row index (an
-/// L2S row source's emitting declaration and that declaration's own row index, never its slot in the <c>RowSources</c> table), and
-/// a contact normal's <c>FeatureId</c>.</summary>
+/// <summary>Where a row comes from (Physics Core §5.5 <c>warmKey</c>), as the capture reactions and the shortfall records read it: its
+/// source table, source handle and row index (an L2S row source's emitting declaration and that declaration's own row index, never its
+/// slot in the <c>RowSources</c> table), and a contact normal's <c>FeatureId</c>. It finds no row again; <see cref="RowOrderKey"/>
+/// does.</summary>
 internal readonly record struct RowWarmKey(RowSourceTable Table, ulong Source, ulong Pair, int RowIndex, uint Feature);
 
 /// <summary>The one <c>Row</c> table L4 writes and L5 partitions (Physics Core §5.5; story ENGINE-ROW-KERNEL, row table layout): a set
