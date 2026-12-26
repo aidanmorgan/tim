@@ -50,10 +50,12 @@ const isArrival = (value: unknown): value is Arrival => value !== null && typeof
 // Information only: nothing stops when this line appears.
 const SLOW_START_MILLISECONDS = 20000;
 const SLOW_START_WORDS = 'This can take a few minutes on a slow connection or a busy device. You can leave this page open.';
-// The browser gives one tab a file that another tab is still downloading only when that download has ended. The page cannot see that, so it says
-// what may be the case, once a large file has not answered for this long.
+// Once the engine runs, it works only while the browser draws the page.
+const SLOW_ENGINE_WORDS = 'This can take a few minutes on a busy device. It goes on only while you look at this tab.';
+// The browser gives one tab a file that another tab is still downloading only when that download has ended. The page says so once a large file has
+// not answered for this long and another tab holds the download.
 const NO_ANSWER_MILLISECONDS = 5000;
-const NO_ANSWER_WORDS = 'If the game is also opening in another tab, this one waits for that download.';
+const NO_ANSWER_WORDS = 'The game is also opening in another tab. This tab waits for that download.';
 const GODOT_CONFIG: EngineConfiguration = {
     'args': [],
     'canvasResizePolicy': 2,
@@ -80,10 +82,19 @@ const GODOT_THREADS_ENABLED = false;
     let initializing = true;
     let statusMode = StatusMode.Initial;
     let slowStart: ReturnType<typeof setTimeout> | undefined;
-    let takesLong = false, noAnswer = false;
+    let takesLong = false, noAnswer = false, downloadsDone = false, engineLoaded = false;
+    // The tab that downloads a build holds a lock of the browser with its name. It holds nobody up: the other tabs only learn of the download.
+    let otherTabDownloads = true, endDownload!: () => void;
+    const downloadEnd = new Promise<void>(resolve => { endDownload = resolve; });
+    function noOtherTabDownloads() { otherTabDownloads = false; showExplanations(); }
+    function nameDownload() {
+        navigator.locks.request('workshop-download:' + document.baseURI, () => { noOtherTabDownloads(); return downloadEnd; })
+            .catch(noOtherTabDownloads); // The browser does not tell, so the page says nothing of other tabs.
+    }
     /** The lines below the stage. They only explain; nothing stops. */
     function showExplanations() {
-        const words = [noAnswer ? NO_ANSWER_WORDS : '', takesLong ? SLOW_START_WORDS : ''].filter(line => line !== '').join(' ');
+        const words = [noAnswer && otherTabDownloads ? NO_ANSWER_WORDS : '', takesLong ? engineLoaded ? SLOW_ENGINE_WORDS : SLOW_START_WORDS : '']
+            .filter(line => line !== '').join(' ');
         if (statusSlow.textContent !== words) statusSlow.textContent = words;
     }
 
@@ -93,7 +104,7 @@ const GODOT_THREADS_ENABLED = false;
         slowStart ??= setTimeout(() => { takesLong = true; showExplanations(); }, Math.max(0, SLOW_START_MILLISECONDS - startupMilliseconds()));
         if (statusStage.textContent !== STAGE_WORDS[stage]) statusStage.textContent = STAGE_WORDS[stage];
         const megabytes = (bytes: number) => Math.round(bytes / 1000000);
-        statusAmount.textContent = done === 0 ? '' : stage === LoadingStage.LoadingSimulation ?` (${done} files so far)`
+        statusAmount.textContent = done === 0 ? '' : stage === LoadingStage.LoadingSimulation ? ` (${done} ${done === 1 ? 'file' : 'files'} so far)`
             : total > 0 ? `: ${megabytes(done)} of ${megabytes(total)} MB` : `: ${megabytes(done)} MB so far`;
         if (done > 0 && total > 0) {
             statusProgress.value = done;
@@ -140,7 +151,6 @@ const GODOT_THREADS_ENABLED = false;
             ? description : 'Workshop stopped because an error did not include a description. Reload the page to try again.';
     }
 
-    let downloadsDone = false, engineLoaded = false;
     /** What has answered, by address. */
     const arrivals = new Map<string, Arrival>();
     const largeFiles = () => Object.entries(GODOT_CONFIG.fileSizes ?? {}).map(([name, size]) => ({ file: new URL(name, document.baseURI).href, size }));
@@ -214,6 +224,7 @@ const GODOT_THREADS_ENABLED = false;
     function failStartup(error: unknown) {
         const retiring = activeEngine;
         activeEngine = undefined;
+        endDownload();
         try { retiring?.requestQuit(); } catch (cleanupError) { console.error(cleanupError); }
         try { Engine.unload(); } catch (cleanupError) { console.error(cleanupError); }
         const starting = statusOverlay.isConnected, fileFailure = error instanceof FileFailure;
@@ -260,6 +271,7 @@ const GODOT_THREADS_ENABLED = false;
             const engine = new Engine(GODOT_CONFIG);
             activeEngine = engine;
             reportStage(LoadingStage.LoadingGame);
+            nameDownload();
             const silence = setTimeout(explainNoAnswer, NO_ANSWER_MILLISECONDS);
             // Use the public manual initialization boundary so a failed start cannot callMain later.
             try {
@@ -268,11 +280,11 @@ const GODOT_THREADS_ENABLED = false;
                 throw loaderFailure(error) ?? error;
             } finally {
                 clearTimeout(silence);
+                endDownload();
                 removeEventListener('unhandledrejection', rejected);
             }
-            if (noAnswer) { noAnswer = false; showExplanations(); }
             requireIsolation();
-            engineLoaded = true;
+            noAnswer = false; engineLoaded = true; showExplanations();
             reportStage(LoadingStage.UnpackingParts);
             await engine.start({ 'args': ['--main-pack', 'godot.pck'].concat(GODOT_CONFIG['args']) });
             requireIsolation();

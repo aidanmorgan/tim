@@ -104,6 +104,11 @@ test('a changed worker waits while another game window is open', async () => {
     const h = worker([game, game + 'index.html']);
     assert.deepEqual(await h.ask({ policyRequest: true }), [{ policyReady: true, takesOver: false }]); assert.equal(h.tookOver, 0);
 });
+// Defect: a tab that opens while the worker takes over hears that it waits, goes on with the worker that is leaving, and stops when that is gone.
+test('a page that asks while the worker takes over hears that it does, although two windows are open by then', async () => {
+    const windows = [game], h = worker(windows); await h.ask({ policyRequest: true }); windows.push(game);
+    assert.deepEqual(await h.ask({ policyRequest: true }), [{ policyReady: true, takesOver: true }]);
+});
 test('a window of another site does not hold a changed worker back', async () => {
     const h = worker([game, 'https://example.test/other/']);
     assert.deepEqual(await h.ask({ policyRequest: true }), [{ policyReady: true, takesOver: true }]); assert.equal(h.tookOver, 1);

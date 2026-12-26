@@ -35,11 +35,16 @@
         if (client?.type === 'window') client.postMessage({file, bytes: length === null ? null : Number(length), fromStore });
     }
     // A changed worker waits until a starting page asks for it; that page then loads itself again. Taking over ends the machine that
-    // runs in another window, so the worker goes on waiting while there are two.
+    // runs in another window, so the worker goes on waiting while there are two, and both use the present one. A page that opens during the
+    // takeover hears of it.
+    let takesOver = false;
     async function takeOver() {
-        const windows = await workerScope.clients.matchAll({ type: 'window', includeUncontrolled: true });
-        if (windows.filter(window => eligible(new URL(window.url))).length > 1) return false;
-        await workerScope.skipWaiting();
+        if (!takesOver) {
+            const windows = await workerScope.clients.matchAll({ type: 'window', includeUncontrolled: true });
+            if (windows.filter(window => eligible(new URL(window.url))).length > 1) return false;
+            takesOver = true;
+            await workerScope.skipWaiting();
+        }
         return true;
     }
     workerScope.addEventListener('activate', event => event.waitUntil(workerScope.clients.claim()));

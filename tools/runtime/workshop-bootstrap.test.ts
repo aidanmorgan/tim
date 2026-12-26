@@ -29,8 +29,10 @@ const gameRefusal = "The element bundle is invalid: 'res://elements/Fixture/icon
 /** Where the site's answer about its build stops until the test lets it go on: before its start, or after its first part. */
 enum Silence { Answer, Body }
 /** What the isolation worker says of the two large files, and how far the engine then counts, in unpacked bytes. When late, godot.wasm answers only
- * after every timer of the start has run out. */
-interface Files { wasm: Arrival; pck: Arrival; counted: number[]; late?: boolean; }
+ * after every timer of the start has run out. A worker of the previous version says nothing of the files (untold). Another tab may hold the same
+ * download: it finishes when the timers have run out, or goes on. The simulation then loads its number of files. */
+interface Files { wasm: Arrival; pck: Arrival; counted: number[]; late?: boolean; untold?: boolean; otherTab?: OtherTab; simulation?: number; }
+enum OtherTab { Finishes, GoesOn }
 interface Arrival { bytes: number | null; fromStore: boolean; }
 const unpacked = { 'godot.wasm': 40_000_000, 'godot.pck': 13_400_458 }, allUnpacked = 53_400_458;
 const travelling: Files = { wasm: { bytes: 22_000_000, fromStore: false }, pck: { bytes: 4_000_000, fromStore: false }, counted: [12_100_000, 26_700_229, allUnpacked] };
@@ -44,6 +46,8 @@ const settled = () => new Promise(resolve => setImmediate(resolve));
 const restartMarker = JSON.stringify({ startedAt: 1, lastNavigation: 1, isolationReload: false, workerReload: false, workerChange: false, newBuildRestart: true });
 async function boot(scenario: Scenario, { mark = 'A', site = mark, silence, restarted = false, marker = restarted ? restartMarker : undefined, files = travelling, refuseStorage = false, reason }: Deployment = {}) {
     let letSiteAnswer!: () => void; const siteAnswers = new Promise<void>(resolve => { letSiteAnswer = resolve; });
+    let letOtherTabFinish!: () => void; const otherTabFinishes = new Promise<void>(resolve => { letOtherTabFinish = resolve; });
+    let holdsDownload = false, saidWhenOtherTabFinished = '';
     let resolveDone!: () => void, started = 0, quitted = 0, loaded = 0, reloads = 0, failure: unknown, receivedSizes: unknown;
     const done = new Promise<void>(resolve => { resolveDone = resolve; });
     const overlay = { isConnected: true, remove() { this.isConnected = false; resolveDone(); } };
@@ -74,7 +78,10 @@ async function boot(scenario: Scenario, { mark = 'A', site = mark, silence, rest
         location: { href: 'https://game.test/', search: '', reload() { reloads++; resolveDone(); } },
         sessionStorage: refuseStorage ? { getItem: refusal, setItem: refusal, removeItem: refusal } : { getItem: () => marker ?? null, setItem() {}, removeItem() {} },
         isSecureContext: true, crossOriginIsolated: true,
-        navigator: { serviceWorker: { controller, removeEventListener() {},
+        navigator: { locks: { async request(_name: string, granted: () => Promise<void>) {
+            if (files.otherTab !== undefined) await otherTabFinishes;
+            holdsDownload = true; await granted(); holdsDownload = false;
+        } }, serviceWorker: { controller, removeEventListener() {},
             addEventListener(name: string, listener: (event: { data: unknown }) => void) { if (name === 'message') hears.push(listener); }, register: async () => ({
             scope: 'https://game.test/', update: async () => {}, installing: null, active: controller, waiting: scenario === Scenario.Waiting ? controller : null }) } },
         MessageChannel: class { port1 = new Port(); port2 = { peer: this.port1, close() {} }; },
@@ -104,8 +111,11 @@ async function boot(scenario: Scenario, { mark = 'A', site = mark, silence, rest
                 const everyTimerRunsOut = () => { for (const expired of timers.splice(0)) expired(); };
                 // The isolation worker passes the two large files on, packed; the engine counts them unpacked.
                 for (const [file, arrival] of [['godot.pck', files.pck], ['godot.wasm', files.wasm]] as const) {
-                    if (files.late && file === 'godot.wasm') everyTimerRunsOut();
-                    for (const hear of hears) hear({ data: { file: 'https://game.test/build-A/' + file, ...arrival } });
+                    if (files.late && file === 'godot.wasm') {
+                        everyTimerRunsOut();
+                        if (files.otherTab === OtherTab.Finishes) { letOtherTabFinish(); await settled(); saidWhenOtherTabFinished = slow.value; }
+                    }
+                    if (!files.untold) for (const hear of hears) hear({ data: { file: 'https://game.test/build-A/' + file, ...arrival } });
                 }
                 for (const bytes of files.counted) { this.config.onProgress(bytes, allUnpacked); await settled(); }
                 everyTimerRunsOut(); // a very slow download
@@ -126,7 +136,7 @@ async function boot(scenario: Scenario, { mark = 'A', site = mark, silence, rest
                 // The engine's own exit is an object that is not an Error.
                 if (scenario === Scenario.EngineStartExit) throw { name: 'ExitStatus', message: 'Program terminated with exit(1)', status: 1 };
                 this.config.onProgress(53_400_458, 53_400_458); // the engine's last progress report does not take the screen back a stage
-                api.reportStage(LoadingStage.LoadingSimulation, 34);
+                api.reportStage(LoadingStage.LoadingSimulation, files.simulation ?? 34);
                 api.reportStage(LoadingStage.StartingWorkshop);
                 // The engine is running: an audio file that does not load rejects without an address and must not end the start.
                 const late = new Error('Unable to load a worklet module.'); late.stack = undefined;
@@ -145,7 +155,7 @@ async function boot(scenario: Scenario, { mark = 'A', site = mark, silence, rest
     const bootstrap = new vm.SourceTextModule(bootstrapSource, { context });
     await bootstrap.link(() => isolation); await bootstrap.evaluate(); await done;
     await new Promise(resolve => setImmediate(resolve)); // the site has been asked for its build
-    return { overlay, splash, progress, notice, text, slow, explained, reload, get reloads() { return reloads; }, letSiteAnswer, shown, announced, started, quitted, loaded, failure, receivedSizes, raise, stop: api.stopIsolation,
+    return { overlay, splash, progress, notice, text, slow, explained, holdsDownload, saidWhenOtherTabFinished, reload, get reloads() { return reloads; }, letSiteAnswer, shown, announced, started, quitted, loaded, failure, receivedSizes, raise, stop: api.stopIsolation,
         bootstrap: bootstrap.namespace as unknown as typeof import('../../CuriousContraptions.web/wwwroot/workshop-bootstrap.js') };
 }
 test('actual bootstrap isolates before start, renders progress and hides after qualification', async () => {
@@ -159,8 +169,14 @@ test('the loading screen names each stage in order, with the real amounts, and a
         'Loading the game engine', 'Unpacking the parts', 'Getting the simulation ready (34 files so far)', 'Starting the workshop']);
     assert.deepEqual(h.announced, ['Loading the game', 'Downloading the game', 'Loading the game engine', 'Unpacking the parts', 'Getting the simulation ready', 'Starting the workshop'],
         'a screen reader hears each stage once and no amounts');
-    assert.match(h.slow.textContent, /few minutes.*leave this page open/);
+    assert.ok(h.explained.some(words => /few minutes.*leave this page open/.test(words)));
+    // Defect: the player leaves the tab, and the browser stops the engine until the tab is in front again.
+    assert.match(h.slow.textContent, /few minutes.*only while you look at this tab/); assert.doesNotMatch(h.slow.textContent, /leave this page/);
     assert.equal(h.overlay.isConnected, false); assert.equal(h.failure, undefined);
+});
+// Defect: "1 files so far".
+test('one file of the simulation is one file', async () => {
+    assert.ok((await boot(Scenario.Ready, { files: { ...travelling, simulation: 1 } })).shown.includes('Getting the simulation ready (1 file so far)'));
 });
 // Defect: a return visit says "Downloading the game: 53 MB" although nothing travels.
 test('a game that the browser holds is loaded and not downloaded', async () => {
@@ -178,20 +194,35 @@ test('only the file that travels is counted when the browser holds the other', a
 test('a file of unknown length leaves the amounts out', async () => {
     assert.deepEqual(await downloading({ files: { ...travelling, wasm: { bytes: null, fromStore: false } } }), ['Loading the game', 'Downloading the game']);
 });
-// The browser keeps a second tab waiting until the first one has downloaded the file, and does not tell the page.
+// The browser keeps a second tab waiting until the first one has downloaded the file.
 // Defect: the second tab counts bytes that do not travel to it, or stands still without a word.
-test('while a large file does not answer, the page explains another tab without counting its bytes, and stops when a file answers', async () => {
-    const h = await boot(Scenario.Ready, { files: { ...stored, late: true } }); assert.equal(h.started, 1);
+const waits = /opening in another tab\. This tab waits for that download/;
+test('while another tab downloads a large file, the page says so without counting its bytes, and stops when the file answers', async () => {
+    const h = await boot(Scenario.Ready, { files: { ...stored, late: true, otherTab: OtherTab.GoesOn } }); assert.equal(h.started, 1);
     assert.equal(h.shown.some(words => words.startsWith('Downloading')), false);
-    assert.ok(h.explained.some(words => /another tab, this one waits for that download/.test(words)));
-    assert.equal(/another tab/.test(h.slow.textContent), false); assert.match(h.slow.textContent, /leave this page open/, 'the other line stays');
+    assert.ok(h.explained.some(words => waits.test(words)));
+    assert.equal(/another tab/.test(h.slow.textContent), false); assert.match(h.slow.textContent, /few minutes/, 'the other line stays');
 });
-test('a page whose files answer in time says nothing about another tab', async () => {
-    assert.equal((await boot(Scenario.Ready)).explained.some(words => /another tab/.test(words)), false);
+// Defect: the page goes on naming a tab that has finished or was closed, because its worker, one of the previous version, tells nothing of the files.
+test('a page stops speaking of another tab when that tab no longer downloads', async () => {
+    const h = await boot(Scenario.Ready, { files: { ...stored, late: true, untold: true, otherTab: OtherTab.Finishes } });
+    assert.ok(h.explained.some(words => waits.test(words))); assert.match(h.saidWhenOtherTabFinished, /^This can take a few minutes/);
 });
-for (const scenario of [Scenario.Waiting, Scenario.WrongController]) test('actual bootstrap displays isolation refusal ' + scenario, async () => {
-    const h = await boot(scenario); assert.equal(h.started, 0); assert.equal(h.loaded, -1); assert.equal(h.overlay.isConnected, true);
-    assert.match(h.notice.value, scenario === Scenario.Waiting ? /waiting.*including this one/ : /unexpected service worker/);
+// Defect: the page speaks of another tab although the site is only slow to answer.
+for (const late of [false, true])
+    test(`a page alone says nothing about another tab when its files answer ${late ? 'late' : 'in time'}`, async () => {
+        assert.equal((await boot(Scenario.Ready, { files: { ...travelling, late } })).explained.some(words => /another tab/.test(words)), false);
+    });
+// Defect: a tab that has failed, and stands open with its reason, lets every later tab say that it waits for that one's download.
+for (const [name, scenario] of [['has started', Scenario.Ready], ['has failed', Scenario.EngineFailure], ['has failed without word from the loader', Scenario.UnhandledRejection]] as const)
+    test(`a page whose game ${name} no longer holds the download`, async () => { assert.equal((await boot(scenario)).holdsDownload, false); });
+test('actual bootstrap displays the isolation refusal', async () => {
+    const h = await boot(Scenario.WrongController); assert.equal(h.started, 0); assert.equal(h.loaded, -1); assert.equal(h.overlay.isConnected, true);
+    assert.match(h.notice.value, /unexpected service worker/);
+});
+// Defect: the second tab after a deployment, and with it the first, stops and asks the player to close every tab.
+test('a game whose changed isolation worker waits beside another tab starts', async () => {
+    const h = await boot(Scenario.Waiting); assert.equal(h.started, 1); assert.equal(h.overlay.isConnected, false); assert.equal(h.failure, undefined);
 });
 test('engine failure retires startup and displays the cause', async () => {
     const h = await boot(Scenario.EngineFailure); assert.equal(h.started, 0); assert.equal(h.quitted, 1);
@@ -225,7 +256,7 @@ for (const [name, scenario, site, ending] of mixed)
         assert.match(h.notice.value, /^The game has just been updated.*Wait a minute/); assert.match(h.notice.value, ending); assert.equal(h.reload.hidden, false);
     });
 // Defect: the calm sentence hides what the player can do.
-const instructions = ['A waiting isolation policy requires closing all game tabs and windows, including this one, then reopening the game.',
+const instructions = ['An unexpected service worker controls this game. Close all game tabs and windows, including this one, then reopen the game.',
     'Unsupported: secure service-worker isolation is required.'];
 for (const instruction of instructions) for (const site of ['A', 'C'])
     test(`a restarted game shows its own reason when that is no missing file (${instruction.slice(0, 24)}, site ${site})`, async () => {

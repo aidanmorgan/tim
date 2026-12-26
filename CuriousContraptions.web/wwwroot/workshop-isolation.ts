@@ -1,6 +1,6 @@
-// The policy handshake is structural: one bundle ships the page and its worker, and the browser re-fetches the worker script on
-// every update (updateViaCache 'none'). Another deploy's changed worker takes over when this page asks it, and the page loads itself
-// again; beside another game window it is refused below. A controller answering in any other shape is refused by the handshake.
+// The policy handshake is structural: every worker that answers it serves the files of any build, and the browser re-fetches the worker script on
+// every update (updateViaCache 'none'). Another deploy's changed worker takes over when this page asks it, and the page loads itself again; beside
+// another game window it goes on waiting, and the page starts with the present one. A controller answering in any other shape is refused.
 enum Phase { waiting, booting, qualified, failed }
 // What the loading screen says is happening. A start has no time limit: a slow one is explained, and only a reported failure ends it.
 export const enum LoadingStage { Preparing, PreparingWithReload, Reloaded, LoadingGame, DownloadingGame, LoadingEngine, UnpackingParts, LoadingSimulation, StartingWorkshop, NewBuild }
@@ -20,8 +20,6 @@ export class MemoryFailure extends Error {
 // The page and its worker lie beside the folders of the builds; document.baseURI names this build's own folder.
 const scope = new URL('./', location.href);
 const script = new URL('workshop-isolation-worker.js', scope);
-const waitingUpdateMessage = 'A waiting isolation policy requires closing all game tabs and windows, including this one, then reopening the game.';
-const oldPartsMessage = 'The site is still delivering old parts of the game. Wait a minute, then reload the page.';
 const unsupportedPolicyMessage = 'Unsupported Workshop isolation policy.';
 let phase = Phase.waiting, controller: ServiceWorker | undefined, lastNavigation = workshopStart.attempt.lastNavigation;
 let pendingCleanup: ((error?: unknown) => void) | undefined;
@@ -113,9 +111,18 @@ function ask(worker: ServiceWorker) {
         catch (error) { finish(error); }
     });
 }
-async function handshake(expected: ServiceWorker) {
-    await ask(expected);
-    if (navigator.serviceWorker.controller !== expected) throw new Error(unsupportedPolicyMessage);
+/** Whether another tab has let a changed worker take over from this one meanwhile. Then the browser gives the page the new one. */
+async function replaced(worker: ServiceWorker) {
+    if (worker.state === 'redundant') await new Promise<void>(resolve => {
+        const changed = () => {
+            if (navigator.serviceWorker.controller === worker) return;
+            navigator.serviceWorker.removeEventListener('controllerchange', changed);
+            resolve();
+        };
+        navigator.serviceWorker.addEventListener('controllerchange', changed);
+        changed();
+    });
+    return navigator.serviceWorker.controller !== worker;
 }
 function reached(worker: ServiceWorker, ...states: ServiceWorkerState[]) {
     return new Promise<void>(resolve => {
@@ -128,18 +135,16 @@ function reached(worker: ServiceWorker, ...states: ServiceWorkerState[]) {
         changed();
     });
 }
-/** A changed worker, if there is one, takes over, and this window loads itself again. While another game window is open it does not. */
+/** A changed worker, if there is one, takes over, and this window loads itself again. While another game window is open it goes on waiting. */
 async function admitChangedWorker(attempt: StartAttempt, changed: ServiceWorker | null) {
     // The site can serve two workers by turns for some minutes. A start follows one change; another waits for a later start.
     if (!changed || attempt.workerChange) return false;
     // The browser can stop the worker after it has taken over and before it answers: then only its state tells.
     const answer = await Promise.race([ask(changed), reached(changed, 'activated', 'redundant')]);
-    if (answer) {
-        if (!('takesOver' in answer)) throw new Error(oldPartsMessage);
-        if (answer.takesOver !== true) throw new Error(waitingUpdateMessage);
-        reportStage(LoadingStage.NewBuild);
-        await reached(changed, 'activated', 'redundant');
-    } else if (changed.state === 'redundant') return false; // a newer worker has replaced it, and the present one still serves
+    // It waits, or a newer worker has replaced it: the present one still serves.
+    if (answer ? !('takesOver' in answer && answer.takesOver === true) : changed.state === 'redundant') return false;
+    reportStage(LoadingStage.NewBuild);
+    await reached(changed, 'activated', 'redundant');
     reload({ ...attempt, workerChange: true });
     return true;
 }
@@ -180,12 +185,14 @@ export async function prepareIsolation(displayFailure: (error: unknown) => void,
         // again, so only an ordinary reload brings it back.
         if (!navigator.serviceWorker.controller && registration.active?.state === 'activated')
             return reloadOnce(attempt, 'workerReload', 'Unsupported: this page was loaded without its isolation worker. Reload the page in the ordinary way.');
-        controller = await bounded(waitForController());
-        if (controller.scriptURL !== script.href)
-            throw new Error('An unexpected service worker controls this game. Close all game tabs and windows, including this one, then reopen the game.');
-        await bounded(handshake(controller));
-        requireStarting();
-        if (await bounded(admitChangedWorker(attempt, registration.waiting))) return false;
+        do {
+            controller = await bounded(waitForController());
+            if (controller.scriptURL !== script.href)
+                throw new Error('An unexpected service worker controls this game. Close all game tabs and windows, including this one, then reopen the game.');
+            await bounded(Promise.race([ask(controller), reached(controller, 'redundant')]));
+            requireStarting();
+            if (await bounded(admitChangedWorker(attempt, registration.waiting))) return false;
+        } while (await bounded(replaced(controller)));
         if (!globalThis.crossOriginIsolated) return reloadOnce(attempt, 'isolationReload', 'Unsupported: the isolated reload did not establish isolation.');
         workshopStart.forget();
         phase = Phase.booting;
