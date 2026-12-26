@@ -17,7 +17,7 @@ import { EventRingMemory } from '../../CuriousContraptions.web/wwwroot/event-rin
 
 interface Posted {
     awaitingBootstrap?: boolean; ready?: boolean; tickRing?: SharedArrayBuffer; failedAttempt?: Uint8Array; acknowledgement?: Uint8Array; sequence?: Uint8Array;
-    failure?: boolean; fileFailure?: boolean; rejected?: boolean; detail?: string; scheduleControl?: Uint8Array;
+    failure?: boolean; rejected?: boolean; detail?: string; scheduleControl?: Uint8Array;
 }
 
 const source = await readFile('CuriousContraptions.Simulation/wwwroot/worker.js', 'utf8');
