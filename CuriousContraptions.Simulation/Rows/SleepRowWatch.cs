@@ -60,7 +60,8 @@ internal sealed class SleepRowWatch
     /// <summary>Rolls the record back to the last kept tick, leaving nothing of a discarded candidate.</summary>
     public void Discard() => _previous.CopyFrom(_kept);
 
-    private static bool IsContact(RowFamily family) =>
+    /// <summary>Whether the narrowphase makes rows of <paramref name="family"/> from geometry.</summary>
+    internal static bool IsContact(RowFamily family) =>
         family is RowFamily.ContactNormal or RowFamily.FrictionPatch or RowFamily.RollingRow;
 
     private static RowValues Values(RowTable table, int r, LedgerPayers payers)

@@ -125,3 +125,14 @@ Only the points left open in the last pass stand here. Points left open earlier 
 | the same | `[low]` `[defer]` several places write the building sentence themselves | outside the last repair; each sentence fits its moment | by reading, review of `f594ffa6` | `spec-placement-cues.md` |
 
 The coordinator decided both on 26 December 2026 under Re-review scope (owner decision, 21 November 2026). Details in `deferred-work.md`. The Tab gap of the parts list stands in `spec-parts-list.md`.
+
+## Publication receipt, 26 December 2026
+
+Placement (sections 7 to 9), the Pinball bumper's shape and the [parts list](spec-parts-list.md): `3fee2812`, fast-forward from `d3211df5`. Independent SnapshotApproval Pass on that SHA. The full local round ran on `c2dc6485`: 10,027 + 382 + 140 + 373 + 30 C# tests and 228 Node tests, 0 failed. The small follow-ups after it ran their affected tests. Pages run 51867034374 built and deployed it, build mark 639338408265049820.
+
+Live playtest Pass. All 15 lessons were played. Of 54 parts 53 were placed and one was rightly refused. Old saves load. Machines of 131 and 142 parts ran their 30 seconds.
+
+Faults still open after it:
+
+- Lessons open in the front view, hover bars are empty, and a lesson's hint is cut off. All three belong to the PLAY-TOOLS slice.
+- The parts list does not work by keyboard on a page that was just opened.

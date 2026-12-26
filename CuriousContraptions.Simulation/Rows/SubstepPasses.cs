@@ -26,7 +26,7 @@ namespace CuriousContraptions.Simulation.Rows;
 /// so no impulse that no row records moves them.</item>
 /// <item>A sleeping component's rows (L5's sleep rule) are solved by no pass: each commits again the impulse, activity and side it
 /// last committed, so its sensors read its last committed loads and it wakes with its warm states, and its bodies keep zero
-/// velocities.</item>
+/// velocities. The contact rows of a stored island (<see cref="RestingIslands"/>) are not in the table at all.</item>
 /// </list></summary>
 internal sealed class SubstepPasses
 {
@@ -58,9 +58,11 @@ internal sealed class SubstepPasses
     private readonly BudgetResolver _kickSplit = new();
 
     /// <summary>L5 and Push: partitions the table, warm-applies its rows and solves Push per island, recording every L6 call; leaves
-    /// each body's Push velocity in <see cref="PushVelocity"/> and <see cref="PushSpin"/>.</summary>
-    public void Push(RowTable table, RowBodyTable bodies, float step, SolverDiagnostics diagnostics)
+    /// each body's Push velocity in <see cref="PushVelocity"/> and <see cref="PushSpin"/>. The partition comes first, because a stored
+    /// island of <paramref name="resting"/> that wakes adds its rows to the table.</summary>
+    public void Push(RowTable table, RowBodyTable bodies, float step, SolverDiagnostics diagnostics, RestingIslands? resting = null)
     {
+        Islands.Partition(table, bodies, step, resting);
         var n = bodies.Count; var rows = table.Count;
         Grow(ref _coldV, n); Grow(ref _coldW, n); Grow(ref _startV, n); Grow(ref _startW, n); Grow(ref _v, n); Grow(ref _w, n);
         Grow(ref PushVelocity, n); Grow(ref PushSpin, n);
@@ -73,7 +75,6 @@ internal sealed class SubstepPasses
         Array.Clear(_postBounce, 0, rows); Array.Clear(_warmActive, 0, rows); Array.Clear(_relaxActive, 0, rows);
         Array.Clear(_committed, 0, rows); Array.Clear(_warmSide, 0, rows); Array.Clear(_relaxSide, 0, rows); Array.Clear(_kick, 0, rows);
         Array.Clear(_share, 0, rows); Array.Clear(_held, 0, rows);
-        Islands.Partition(table, bodies, step);
         for (var i = 0; i < n; i++)
         {
             _startV[i] = bodies.Velocity[i];
@@ -97,7 +98,6 @@ internal sealed class SubstepPasses
                 PushSpin[b] = result.Discarded ? _coldW[b] : _startW[b] + result.DeltaSpin[k];
             }
         }
-        IslandSleep.CountPush(bodies, PushVelocity.AsSpan(0, n), PushSpin.AsSpan(0, n));
     }
 
     /// <summary>Relax; kick admission and bouncing rows; PostBounce per restitution group with its energy cap; the kick split per store

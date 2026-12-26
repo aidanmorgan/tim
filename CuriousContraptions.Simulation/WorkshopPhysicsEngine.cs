@@ -19,6 +19,7 @@ internal sealed partial class WorkshopPhysicsEngine
     public WorkshopPhysicsEngine(ReadOnlySpan<DrivenSurfaceDeclaration> surfaces = default)
     {
         _declaredSurfaces = surfaces.ToArray();
+        _resting = new(_rowPasses.Warm, _rowAssembler);
     }
 
     // Story 9R.4: one substep's static-side contact records and the bodies a contact-load row already counted (caller-owned
@@ -41,6 +42,9 @@ internal sealed partial class WorkshopPhysicsEngine
     private readonly Dictionary<RopeRouteId, List<(int Index, TensileSpanDeclaration Declared, int Offset)>> _tensileRouteSpans = new(4);
     private List<(SimCollider ColA, SimCollider ColB)> _candidatePairs = new(64);
     private List<ContactPoint> _contacts = new(64);
+    /// <summary>The contacts of the last committed tick's last substep, which a shape change at the next one's start reads
+    /// (<see cref="WakeAround"/>).</summary>
+    private readonly List<ContactPoint> _committedContacts = new(64);
     /// <summary>The wake requests written since the last partition (seam contract 2), and D8's row rule, which names the bodies of
     /// every row added, removed or changed since the substep before.</summary>
     private readonly WakeRequests _wakes = new();
@@ -124,7 +128,7 @@ internal sealed partial class WorkshopPhysicsEngine
         var span = candidate.Span;
         // Story 9R.5b: every table offset is this world's own (its header's populations); no table has a fixed capacity.
         var layout = PhysicsGpuAbi.Layout(span);
-        _wakes.Clear();
+        _wakes.BeginTick();
         ApplyCuts(span, layout, inputs);
         // Motion is a closed ABI discriminant. Refuse the entire candidate before clocks,
         // bodies or solver state advance; every downstream motion value is typed.
@@ -230,8 +234,11 @@ internal sealed partial class WorkshopPhysicsEngine
             WriteU32(span, b.BodyOffset + PhysicsGpuAbi.BodySleepSubstepsOffset, (uint)b.SleepSubsteps);
             WriteVector(span, b.BodyOffset + PhysicsGpuAbi.BodySleepForceOffset, b.SleepForce.X, b.SleepForce.Y, b.SleepForce.Z);
             WriteVector(span, b.BodyOffset + PhysicsGpuAbi.BodySleepTorqueOffset, b.SleepTorque.X, b.SleepTorque.Y, b.SleepTorque.Z);
-            WriteF32(span, b.BodyOffset + PhysicsGpuAbi.BodySleepMidSpeedOffset, b.SleepMidSpeed);
-            WriteF32(span, b.BodyOffset + PhysicsGpuAbi.BodySleepMidSpinOffset, b.SleepMidSpin);
+            WriteVector(span, b.BodyOffset + PhysicsGpuAbi.BodySleepTravelOffset, b.SleepWindow.Travel);
+            WriteVector(span, b.BodyOffset + PhysicsGpuAbi.BodySleepTurnOffset, b.SleepWindow.Turn);
+            WriteVector(span, b.BodyOffset + PhysicsGpuAbi.BodySleepHalfTravelOffset, b.SleepWindow.HalfTravel);
+            WriteVector(span, b.BodyOffset + PhysicsGpuAbi.BodySleepHalfTurnOffset, b.SleepWindow.HalfTurn);
+            WriteU32(span, b.BodyOffset + PhysicsGpuAbi.BodySleepWindowOffset, (uint)b.SleepWindow.Substeps);
             WriteU32(span, b.BodyOffset + PhysicsGpuAbi.BodySleepDeliveriesOffset, b.SleepDeliveries);
             WriteF32(span, b.BodyOffset + PhysicsGpuAbi.BodySleepDeliveredImpulseOffset, b.SleepDeliveredImpulse);
             WriteF32(span, b.BodyOffset + PhysicsGpuAbi.BodySleepDeliveredMomentOffset, b.SleepDeliveredMoment);
@@ -323,6 +330,7 @@ internal sealed partial class WorkshopPhysicsEngine
             b.TickStartRotation = b.Rotation;
             b.TickRelativeRotation = Quaternion.Identity;
             b.Motion = motion;
+            b.Resting = null;
 
             if (motion == RigidMotionKind.Static)
             {
@@ -370,8 +378,11 @@ internal sealed partial class WorkshopPhysicsEngine
                 b.SleepSubsteps = (int)ReadU32(span, bodyOffset + PhysicsGpuAbi.BodySleepSubstepsOffset);
                 b.SleepForce = ReadVector(span, bodyOffset + PhysicsGpuAbi.BodySleepForceOffset);
                 b.SleepTorque = ReadVector(span, bodyOffset + PhysicsGpuAbi.BodySleepTorqueOffset);
-                b.SleepMidSpeed = ReadF32(span, bodyOffset + PhysicsGpuAbi.BodySleepMidSpeedOffset);
-                b.SleepMidSpin = ReadF32(span, bodyOffset + PhysicsGpuAbi.BodySleepMidSpinOffset);
+                b.SleepWindow = new(ReadVector(span, bodyOffset + PhysicsGpuAbi.BodySleepTravelOffset),
+                    ReadVector(span, bodyOffset + PhysicsGpuAbi.BodySleepTurnOffset),
+                    ReadVector(span, bodyOffset + PhysicsGpuAbi.BodySleepHalfTravelOffset),
+                    ReadVector(span, bodyOffset + PhysicsGpuAbi.BodySleepHalfTurnOffset),
+                    (int)ReadU32(span, bodyOffset + PhysicsGpuAbi.BodySleepWindowOffset));
                 b.SleepDeliveries = ReadU32(span, bodyOffset + PhysicsGpuAbi.BodySleepDeliveriesOffset);
                 b.SleepDeliveredImpulse = ReadF32(span, bodyOffset + PhysicsGpuAbi.BodySleepDeliveredImpulseOffset);
                 b.SleepDeliveredMoment = ReadF32(span, bodyOffset + PhysicsGpuAbi.BodySleepDeliveredMomentOffset);
@@ -719,6 +730,7 @@ internal sealed partial class WorkshopPhysicsEngine
         {
             _rowTickSubstep = s;
             AdvanceGas(span, layout, dt);
+            ReleaseRequestedIslands();
             // D5's substep sync point: after the tick's decode and the gas step (the geometry changes before the row substep), before
             // every query of the substep's head (chamber phases, the finite-work admission's exit clearance, guides, compliant force
             // and airflow candidates).

@@ -137,57 +137,61 @@ public sealed class IslandSleepWakeRuleTests
         return (scene.Admit(), drum, new HeldControls([(coil.Id, ElectricalEnable.Disabled)], new Dictionary<SupplyNodeId, bool>()));
     }
 
-    // Informed 3: a load starting on the substep a body falls asleep (the transition substep) or on the next one (its first substep
-    // asleep) moves it. A 1 kg ball floats free (no gravity, no drag) 1 m down the axis of a store-paid jet, which the airflow-enable
-    // input switches. Quiet from its first substep, the ball falls asleep at the end of its 240-substep window, on the last substep of
-    // tick 60, so the jet switched on at tick 61 starts on its first substep asleep; with the jet on for tick 1 only (a start and a stop
-    // that each restart its window), it falls asleep on the first substep of tick 62, so the jet switched on at tick 62 starts on the
-    // transition substep. Both alignments are asserted on a control Run with no onset, read at L4 (the first substep assembled asleep),
-    // and that control stays asleep to the end. Two jets: 0.01 N, past the load-change threshold (2⁻¹³ × 9.81 N = 1.2 mN), and
-    // 0.03 mN, under it, which only the delivered-load comparison sees (3e-5 m/s², above a_q, so an awake ball keeps accelerating).
-    // Either onset leaves the ball moving at more than half of F/m × the time since onset. Failure excluded: an onset recorded as the
-    // sleeping body's reference load, so the ball stays asleep under a load that should push it.
+    /// <summary>The jets of the onset test (N), the ball's fall before it stops (in 480ths of a second of travel) and the ticks between its
+    /// falling asleep and the jet's start.</summary>
+    public static TheoryData<float, float, int> Onsets
+    {
+        get
+        {
+            var rows = new TheoryData<float, float, int>();
+            foreach (var force in new[] { .01f, 3e-5f })
+                foreach (var fall in new[] { .5f, 1.5f, 2.5f, 3.5f })
+                    foreach (var after in new[] { 0, 1 }) rows.Add(force, fall, after);
+            return rows;
+        }
+    }
+
+    // Informed 3: a load starting as a body falls asleep, or just after, moves it. A 1 kg ball (no gravity, no drag) 1 m down the axis of
+    // a store-paid jet falls at 0.5 m/s onto a frictionless ledge and stops dead. A load can start only with a tick, so the ball's fall is
+    // varied over the length of one tick: it falls asleep in every part of a tick, and the jet starts with the tick in which it does, or
+    // with the next. That tick is read from a control Run in which the jet never starts and the ball sleeps to the end. Two jets: 0.01 N,
+    // past the load-change threshold (2⁻¹³ × 9.81 N = 1.2 mN), and 0.03 mN, under it, which only the delivered-load comparison sees
+    // (3e-5 m/s², above a_q, so an awake ball keeps accelerating). Every onset leaves the ball moving at more than half of F/m × the time
+    // since. Failure excluded: an onset recorded as the sleeping body's reference load, so the ball stays asleep under a load that should
+    // push it.
     [Theory]
-    [InlineData(.01f, true)]
-    [InlineData(.01f, false)]
-    [InlineData(3e-5f, true)]
-    [InlineData(3e-5f, false)]
-    public void ALoadStartingAsABodyFallsAsleepOrOnItsFirstSubstepAsleepMovesIt(float force, bool atTransition)
+    [MemberData(nameof(Onsets))]
+    public void ALoadStartingAsABodyFallsAsleepOrJustAfterMovesIt(float force, float fall, int after)
     {
         var scene = new LawScene(false);
         var frame = scene.StaticBox(new(0f, 5f, 0f), new(.1f));
-        var ball = scene.Sphere(new(1f, 5f, 0f), .1f, 1f, LawMaterial.Domino, default, default, 0f, 0f);
+        var dead = new LawMaterial(0f, .1f, 0f, 0f);
+        const float speed = .5f;
+        var ball = scene.Sphere(new(1f, 5f, 0f), .1f, 1f, dead, new(0f, -speed, 0f), default, 0f, 0f);
+        scene.StaticBox(new(1f, 5f - .1f - fall * speed / 480f - .05f, 0f), new(.2f, .05f, .2f), material: dead);
         var store = scene.EnergyStore(frame, 14400f, 14400f);
         scene.Airflow(frame, new(ContinuousWorkInputKind.Store, store, default, default, 0, true), force, 12f);
         scene.AirflowTarget(ball);
         var world = scene.Admit();
         var tps = world.TicksPerSecond;
-        Assert.Equal(4, 480 / tps); // precondition: four substeps a tick, so tick k's first substep is substep 4(k − 1)
-        var onsetTick = atTransition ? 62 : 61;
         var ticks = 4 * tps;
 
-        var control = Run(onset: false);
-        Assert.Equal(atTransition ? (62, 1) : (61, 0), control.FirstAssembledAsleep);
-        Assert.True(control.End.Asleep(ball), "the control ball, with no onset, woke");
-        Assert.Equal(Vector3.Zero, control.End[ball].Velocity);
+        var (asleep, control) = Run(onset: null);
+        Assert.True(control.Asleep(ball), "the control ball, with no onset, did not sleep to the end");
+        Assert.Equal(Vector3.Zero, control[ball].Velocity);
 
-        var run = Run(onset: true);
-        var seconds = (ticks - onsetTick + 1) / (float)tps;
-        Assert.False(run.End.Asleep(ball), "the ball slept under the jet that started on it");
-        Assert.True(run.End[ball].Velocity.X > .5f * force * seconds,
-            $"the ball moves at {run.End[ball].Velocity.X} m/s {seconds} s after a {force} N jet started on it");
+        var onset = asleep!.Value + after;
+        var end = Run(onset).End;
+        var seconds = (ticks - onset + 1) / (float)tps;
+        Assert.False(end.Asleep(ball), "the ball slept under the jet that started on it");
+        Assert.True(end[ball].Velocity.X > .5f * force * seconds,
+            $"the ball moves at {end[ball].Velocity.X} m/s {seconds} s after a {force} N jet started on it");
 
-        ((int Tick, int Substep)? FirstAssembledAsleep, LawState End) Run(bool onset)
+        (int? FirstAsleep, LawState End) Run(int? onset)
         {
-            var committed = 0;
-            (int, int)? first = null;
-            var end = world.Step(ticks, (tick, _) => committed = tick, prepare: engine => engine.RowAssembled = (substep, _, bodies) =>
-            {
-                if (first is null && bodies.Asleep[0]) first = (committed + 1, substep);
-            }, edit: (tick, _, inputs) => inputs with
-            {
-                AirflowEnabled = [(atTransition && tick == 1) || (onset && tick >= onsetTick)],
-            });
+            int? first = null;
+            var end = world.Step(ticks, (tick, state) => first ??= state.Asleep(ball) ? tick : null,
+                edit: (tick, _, inputs) => inputs with { AirflowEnabled = [tick >= onset] });
             return (first, end);
         }
     }

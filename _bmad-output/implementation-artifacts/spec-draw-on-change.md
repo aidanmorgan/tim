@@ -2,7 +2,7 @@
 title: 'The page draws a picture only when something in it has changed (DRAW-ON-CHANGE)'
 type: 'performance'
 created: '2026-12-26'
-status: 'draft'
+status: 'in-review'
 baseline_revision: '3c6a35e3'
 context:
   - '{project-root}/docs/testing-guidance.md'

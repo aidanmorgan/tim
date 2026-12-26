@@ -67,8 +67,9 @@ internal sealed partial class WorkshopPhysicsEngine
     /// <c>ContactWork</c> occurrences, the contact points' and work windows' observations, the payments to the world's
     /// stores and sources (<see cref="CommitRowLedger"/>) and the joints' impulse observations; the committed velocities, each body's
     /// spin carried across its free rotation (<see cref="CarryMomentum"/>) and nothing of its velocity pointing out of the world where
-    /// it is held at the edge (<see cref="PositionEdge"/>), are written back to the bodies. Its ledger payers are the
-    /// world's stores and the tick's lane grants, opened before L2S.</summary>
+    /// it is held at the edge (<see cref="PositionEdge"/>), are written back to the bodies; and the components that have come to rest are
+    /// set aside (<see cref="StoreSettledIslands"/>). Its ledger payers are the world's stores and the tick's lane grants, opened before
+    /// L2S.</summary>
     private void AdvanceRowSubstep(Span<byte> world)
     {
         var dt = WorkshopConstraintSolver.SubstepSeconds;
@@ -83,11 +84,14 @@ internal sealed partial class WorkshopPhysicsEngine
         _rowBudgets.Resolve(_rowTable, _ledgerPayers, dt);
         RowDiagnostics.RecordPairs(CapturedCandidatePairs, CapturedContactsProduced);
         _wakes.Mark(_rowBodies);
-        _rowPasses.Push(_rowTable, _rowBodies, dt, RowDiagnostics);
+        _rowPasses.Push(_rowTable, _rowBodies, dt, RowDiagnostics, _resting);
+        CompleteContacts();
         CommitSleep();
         WriteRowVelocities(_rowPasses.PushVelocity, _rowPasses.PushSpin);
         IntegrateBodies(dt);
         CaptureIntegratedVelocities();
+        ObserveRest(dt);
+        WakeAroundMovedColliders();
         Spatial.Sync();
         RecordGravityWork();
         _rowPasses.Finish(_rowTable, _rowBodies, dt, RowDiagnostics, _ledgerPayers);
@@ -108,6 +112,7 @@ internal sealed partial class WorkshopPhysicsEngine
         CommitRowLedger(world, _rowLayout, _rowTickSubstep, dt);
         CollectShaftWork(world, _rowLayout);
         WriteRowImpulses();
+        StoreSettledIslands();
     }
 
     /// <summary>The joints', spans' and transmissions' committed impulse observations (the world's impulse slots), each its rows'
@@ -191,18 +196,28 @@ internal sealed partial class WorkshopPhysicsEngine
         _ledgerProvision.Open(_ledgerPayers, balances, capacities, _rowSubstepsPerTick);
     }
 
+    /// <summary>The rest rule on the movement L7 has just made (<see cref="IslandSleep.Observe"/>), and each dynamic body's running window
+    /// and verdict carried to the world body record.</summary>
+    private void ObserveRest(float dt)
+    {
+        IslandSleep.Observe(_rowBodies, _integratedVelocity, _integratedSpin, dt);
+        for (var i = 0; i < _dynamicBodies.Count; i++)
+        {
+            _dynamicBodies[i].SleepSubsteps = _rowBodies.SleepSubsteps[i];
+            _dynamicBodies[i].SleepWindow = _rowBodies.Window[i];
+        }
+    }
+
     /// <summary>L5's sleep state after the partition, carried on each dynamic body to the world body record (its sleep lanes): whether
-    /// it is asleep, its substeps, its recorded loads, its midpoint speed and spin, and its recorded source deliveries and delivered
-    /// magnitudes. The wake requests L5 has now read are cleared.</summary>
+    /// it is asleep, its recorded loads, and its recorded source deliveries and delivered magnitudes. The wake requests L5 has now read
+    /// are cleared.</summary>
     private void CommitSleep()
     {
         for (var i = 0; i < _dynamicBodies.Count; i++)
         {
             var body = _dynamicBodies[i];
             body.Asleep = _rowBodies.Asleep[i];
-            body.SleepSubsteps = _rowBodies.SleepSubsteps[i];
             body.SleepForce = _rowBodies.SleepForce[i]; body.SleepTorque = _rowBodies.SleepTorque[i];
-            body.SleepMidSpeed = _rowBodies.MidSpeed[i]; body.SleepMidSpin = _rowBodies.MidSpin[i];
             body.SleepDeliveries = _rowBodies.SleepDeliveries[i];
             body.SleepDeliveredImpulse = _rowBodies.SleepDeliveredImpulse[i];
             body.SleepDeliveredMoment = _rowBodies.SleepDeliveredMoment[i];

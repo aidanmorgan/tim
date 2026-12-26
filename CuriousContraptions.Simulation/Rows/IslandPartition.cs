@@ -16,15 +16,14 @@ internal sealed class RowBodyTable
     /// L7 once it has integrated the substep's positions, before PostBounce, whose energy cap reads it.</summary>
     public float[] GravityWork = [];
     /// <summary>L5's sleep state of each body (ENGINE-ISLANDS-SLEEP, <see cref="IslandSleep"/>): whether it is asleep, its sleep
-    /// substeps (awake: consecutive quiet substeps; asleep: 0 until its delivered magnitudes are recorded, then 1), its recorded net
+    /// substeps (awake: a full window's while it is quiet, else its running window's, fewer; asleep: 0 until its delivered magnitudes are recorded, then 1), its recorded net
     /// L2S force and torque (awake: last substep's; asleep: its last awake substep's), and whether a typed wake request or D8's row rule
     /// names it this substep. 0, awake and unnamed for a body added without them.</summary>
     public bool[] Asleep = [], WakeRequested = [];
     public int[] SleepSubsteps = [];
     public Vector3[] SleepForce = [], SleepTorque = [];
-    /// <summary>Each awake body's speed (m/s) and spin (rad/s) recorded when its quiet substeps reach the window's midpoint, which the
-    /// window's end compares against (<see cref="IslandSleep.QuietGrowth"/>), 0 before the midpoint and while asleep.</summary>
-    public float[] MidSpeed = [], MidSpin = [];
+    /// <summary>Each awake body's running rest window; empty while asleep.</summary>
+    public RestWindow[] Window = [];
     /// <summary>Each body's recorded source deliveries (the number of continuous-source deliveries that loaded it in its last substep)
     /// and, asleep, the delivered impulse and moment magnitudes recorded at its first substep asleep (0 while awake).</summary>
     public uint[] SleepDeliveries = [];
@@ -50,14 +49,14 @@ internal sealed class RowBodyTable
         Grow(ref Handle, Count); Grow(ref InverseMass, Count); Grow(ref PrincipalFrame, Count); Grow(ref InverseMoments, Count);
         Grow(ref Velocity, Count); Grow(ref Spin, Count); Grow(ref StartVelocity, Count); Grow(ref StartSpin, Count); Grow(ref GravityWork, Count);
         Grow(ref Asleep, Count); Grow(ref WakeRequested, Count); Grow(ref SleepSubsteps, Count); Grow(ref SleepForce, Count);
-        Grow(ref SleepTorque, Count); Grow(ref MidSpeed, Count); Grow(ref MidSpin, Count); Grow(ref LoadScale, Count);
+        Grow(ref SleepTorque, Count); Grow(ref Window, Count); Grow(ref LoadScale, Count);
         Grow(ref TorqueScale, Count);
         Grow(ref SleepDeliveries, Count); Grow(ref SleepDeliveredImpulse, Count); Grow(ref SleepDeliveredMoment, Count);
         Grow(ref Deliveries, Count); Grow(ref DeliveredImpulse, Count); Grow(ref DeliveredMoment, Count);
         Handle[i] = handle; InverseMass[i] = inverseMass; PrincipalFrame[i] = principalFrame; InverseMoments[i] = inverseMoments;
         Velocity[i] = velocity; Spin[i] = spin; StartVelocity[i] = startVelocity; StartSpin[i] = startSpin; GravityWork[i] = 0f;
         Asleep[i] = false; WakeRequested[i] = false; SleepSubsteps[i] = 0; SleepForce[i] = SleepTorque[i] = Vector3.Zero;
-        MidSpeed[i] = MidSpin[i] = LoadScale[i] = TorqueScale[i] = 0f;
+        Window[i] = default; LoadScale[i] = TorqueScale[i] = 0f;
         SleepDeliveries[i] = Deliveries[i] = 0;
         SleepDeliveredImpulse[i] = SleepDeliveredMoment[i] = DeliveredImpulse[i] = DeliveredMoment[i] = 0f;
         return i;
@@ -65,11 +64,10 @@ internal sealed class RowBodyTable
 
     /// <summary>Sets body <paramref name="i"/>'s sleep state as the engine carries it (the world body record's sleep lanes) and its
     /// load-change scales; <see cref="WakeRequests.Mark"/> sets its wake request.</summary>
-    public void SetSleep(int i, bool asleep, int substeps, Vector3 force, Vector3 torque, float midSpeed, float midSpin, float loadScale,
-        float torqueScale)
+    public void SetSleep(int i, bool asleep, int substeps, Vector3 force, Vector3 torque, RestWindow window, float loadScale, float torqueScale)
     {
         Asleep[i] = asleep; SleepSubsteps[i] = substeps; SleepForce[i] = force; SleepTorque[i] = torque;
-        MidSpeed[i] = midSpeed; MidSpin[i] = midSpin; LoadScale[i] = loadScale; TorqueScale[i] = torqueScale;
+        Window[i] = window; LoadScale[i] = loadScale; TorqueScale[i] = torqueScale;
     }
 
     /// <summary>Sets body <paramref name="i"/>'s recorded source deliveries and delivered magnitudes as the engine carries them, and
@@ -152,15 +150,23 @@ internal sealed class IslandPartition
     public ReadOnlySpan<int> IslandBodies(int island) => Bodies.AsSpan(BodyStart[island], BodyCount[island]);
     public ReadOnlySpan<int> IslandRows(int island) => Rows.AsSpan(RowStart[island], RowCount[island]);
 
+    /// <summary>The root body of the component body <paramref name="body"/> belonged to at the last partition, both body-table indices.</summary>
+    public int RootOf(int body) => _root[body];
+
     /// <summary>Partitions <paramref name="table"/>'s rows over <paramref name="bodies"/> and applies the sleep rule for a substep of
     /// <paramref name="step"/> s; a body without a row, or asleep, is in no island the kernel solves. The table must be sorted
-    /// (<see cref="RowTable.Sort"/>).</summary>
-    public void Partition(RowTable table, RowBodyTable bodies, float step)
+    /// (<see cref="RowTable.Sort"/>). Each stored island of <paramref name="resting"/> joins as one whole component before any row is
+    /// read, a driven surface's source bodies included, and one that the sleep rule wakes returns its rows to the table.</summary>
+    public void Partition(RowTable table, RowBodyTable bodies, float step, RestingIslands? resting = null)
     {
         var n = bodies.Count;
         Grow(ref _parent, n); Grow(ref _islandOf, n); Grow(ref _islandRoot, n); Grow(ref _root, n);
-        Grow(ref _awake, n); Grow(ref _quiet, n); Grow(ref _held, n); Grow(ref RowAsleep, table.Count);
+        Grow(ref _awake, n); Grow(ref _quiet, n); Grow(ref _held, n);
         for (var i = 0; i < n; i++) _parent[i] = i;
+        if (resting is not null)
+            foreach (var island in resting.Stored)
+                for (var k = 1; k < island.Bodies.Count; k++)
+                    Union(island.Bodies[0].Body.DynamicIndex, island.Bodies[k].Body.DynamicIndex);
         for (var r = 0; r < table.Count; r++)
         {
             var key = table.CoSolveKey(r);
@@ -170,6 +176,8 @@ internal sealed class IslandPartition
         }
         for (var i = 0; i < n; i++) _root[i] = Find(i);
         IslandSleep.Settle(table, bodies, _root.AsSpan(0, n), step, _awake.AsSpan(0, n), _quiet.AsSpan(0, n), _held.AsSpan(0, n));
+        if (resting is not null && resting.ReturnWoken(table, bodies)) table.Sort();
+        Grow(ref RowAsleep, table.Count);
         // Islands in the order of their lowest dynamic body handle: the body table is in handle order, so the first body met of each
         // root names its island. A sleeping component is no island: its rows are marked asleep.
         IslandCount = 0;

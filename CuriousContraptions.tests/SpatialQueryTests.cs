@@ -64,6 +64,55 @@ public sealed class SpatialQueryTests
         return pairs;
     }
 
+    /// <summary>The lasting pairs against the definition tested over every collider pair, on each of 200 substeps, for every way a pair
+    /// can begin or end: two boxes at rest against each other and on a static floor box; a disabled and a jointed box touching them; a
+    /// ball passing over them at 3 m/s and out of reach; that ball withdrawn from the world for ten substeps while it is over them; a
+    /// body whose box stops being finite and is finite again; and the static floor box lifted to a body that hung clear of it
+    /// (failure: a neighbour the pairs miss, so a body falls through its support).</summary>
+    [Fact]
+    public void ThePairsThatLastAreTheCandidatesOnEverySubstep()
+    {
+        var scene = new Scene();
+        var half = new Vector3(.1f);
+        SimCollider Box(Vector3 at, RigidMotionKind motion, CollisionParticipation participation = CollisionParticipation.Enabled) =>
+            scene.Collider(scene.Body(at, Quaternion.Identity, motion), ColliderShapeKind.Box, half: half, participation: participation);
+        var floor = Box(new(0f, -.1f, 0f), RigidMotionKind.Static);
+        var left = Box(new(0f, .1f, 0f), RigidMotionKind.Dynamic);
+        var right = Box(new(.2f, .1f, 0f), RigidMotionKind.Dynamic);
+        Box(new(0f, .1f, .2f), RigidMotionKind.Dynamic, CollisionParticipation.Disabled);
+        var jointed = Box(new(0f, .1f, -.2f), RigidMotionKind.Dynamic);
+        scene.Prismatics.Add(new SimJoint { A = left.Body, B = jointed.Body, Collision = 0 });
+        var hanging = Box(new(-.15f, .3f, 0f), RigidMotionKind.Dynamic);
+        var ball = scene.Collider(scene.Body(new(-.6f, .27f, 0f), Quaternion.Identity, RigidMotionKind.Dynamic), ColliderShapeKind.Sphere, .06f);
+        ball.Body.Vx = 3f;
+        var (index, _) = scene.Index();
+        var pairs = new List<(SimCollider ColA, SimCollider ColB)>();
+        var seen = new HashSet<(int, int)>();
+        for (var substep = 0; substep < 200; substep++)
+        {
+            ball.Body.Px += ball.Body.Vx * Step;
+            if (substep == 90) scene.Withhold(ball);
+            if (substep == 100) scene.Withhold();
+            if (substep == 130) floor.Body.Py = .1f - .004f;
+            if (substep is 90 or 100 or 130)
+            {
+                WorkshopCollisionKernels.RefreshCollider(floor);
+                scene.Decode(index);
+            }
+            if (substep == 150) right.Body.Py = float.NaN;
+            if (substep == 160) right.Body.Py = .1f;
+            index.Sync();
+            index.Pairs(pairs);
+            var expected = scene.AllPairs();
+            Assert.Equal(expected, pairs.Select(pair => (pair.ColA.Index, pair.ColB.Index)));
+            seen.UnionWith(expected);
+        }
+        // Setup preconditions: the ball met and left the boxes, and the lifted floor reached the hanging box.
+        Assert.Contains((left.Index, ball.Index), seen);
+        Assert.DoesNotContain((left.Index, ball.Index), scene.AllPairs());
+        Assert.Contains((floor.Index, hanging.Index), seen);
+    }
+
     // ---- E1b: no contact is lost to culling -------------------------------------------------------------------------------------
 
     [Theory]
@@ -212,8 +261,8 @@ public sealed class SpatialQueryTests
     }
 
     /// <summary>The D3 candidate definition evaluated over every pair of <paramref name="sources"/>' colliders at their current poses and
-    /// velocities, with no tree: margin boxes T ± m overlapping, on different bodies, at least one dynamic, both enabled and not a body
-    /// pair whose joint has collision off. Fills <paramref name="reference"/> with each candidate as (lower slot, higher slot). It
+    /// velocities, with no tree: margin boxes T ± m overlapping, on different bodies, at least one dynamic and not in a stored island
+    /// (Physics Core §5.3, life of an island), both enabled and not a body pair whose joint has collision off. Fills <paramref name="reference"/> with each candidate as (lower slot, higher slot). It
     /// differs from the engine's L3 pairs only in culling, so it is their reference at the row hook (E1b, E12).</summary>
     internal static void D3Reference(RowSources sources, HashSet<(int, int)> reference)
     {
@@ -227,7 +276,7 @@ public sealed class SpatialQueryTests
             {
                 var (a, b) = all[i].Index < all[j].Index ? (all[i], all[j]) : (all[j], all[i]);
                 if (a.Participation == CollisionParticipation.Disabled || b.Participation == CollisionParticipation.Disabled ||
-                    a.BodySlot == b.BodySlot || (a.Body.Motion == RigidMotionKind.Static && b.Body.Motion == RigidMotionKind.Static) ||
+                    a.BodySlot == b.BodySlot || !(Worked(a.Body) || Worked(b.Body)) ||
                     jointed.Contains(Ordered(a.BodySlot, b.BodySlot))) continue;
                 SpatialIndex.TightBounds(a, out var minA, out var maxA);
                 SpatialIndex.TightBounds(b, out var minB, out var maxB);
@@ -235,6 +284,11 @@ public sealed class SpatialQueryTests
                 if (SpatialIndex.Overlap(minA - reachA, maxA + reachA, minB - reachB, maxB + reachB)) reference.Add((a.Index, b.Index));
             }
     }
+
+    /// <summary>Whether a pair with <paramref name="body"/> is examined at all. The stored state is read from the engine's own
+    /// <c>Body.Resting</c>, so this reference checks which pairs are found given the stored islands, not which islands are stored;
+    /// <see cref="RestingIslandTests"/> checks that by what the stored bodies do.</summary>
+    private static bool Worked(SimBody body) => body.Motion == RigidMotionKind.Dynamic && body.Resting is null;
 
     private static (int, int) Ordered(int a, int b) => a < b ? (a, b) : (b, a);
 
@@ -1494,6 +1548,13 @@ public sealed class SpatialQueryTests
             var index = new SpatialIndex(new SolverDiagnostics());
             Decode(index);
             return (index, new SpatialQueries(index, new MaterialQueryWorkspace()));
+        }
+
+        /// <summary>Withholds exactly <paramref name="colliders"/> from the next decode on.</summary>
+        public void Withhold(params SimCollider[] colliders)
+        {
+            _absent.Clear();
+            _absent.UnionWith(colliders.Select(collider => collider.Index));
         }
 
         /// <summary>The tick's decode into <paramref name="index"/>: the present colliders, with <see cref="MovingStatic"/> marked.</summary>

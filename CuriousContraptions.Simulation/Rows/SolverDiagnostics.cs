@@ -30,7 +30,10 @@ internal sealed class SolverDiagnostics
     public int Substeps { get; private set; }
     public float ResidualMetres { get; private set; }
     public float ResidualRadians { get; private set; }
+    /// <summary>The collider pairs whose contacts were searched this tick; a stored island's are not (Physics Core §5.3, life of an
+    /// island).</summary>
     public long CandidatePairs { get; private set; }
+    /// <summary>The worked contacts of the tick: the searched pairs found touching, not those of stored islands.</summary>
     public long ContactsProduced { get; private set; }
     /// <summary>The distances the tick's hollow pair searches measured, over its substeps (Hollow SDF Geometry §3).</summary>
     public long SurfaceDistances { get; private set; }

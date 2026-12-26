@@ -7,6 +7,15 @@ namespace CuriousContraptions.Simulation.Rows;
 /// <c>shapeEpoch</c>s its warm key read.</summary>
 internal readonly record struct RowWarmState(bool Active, BoxSide Side, float Impulse, uint FirstEpoch, uint SecondEpoch, int Epochs);
 
+/// <summary>Warm states taken out of the store (<see cref="RowWarmStore.Take"/>) until they return to it.</summary>
+internal sealed class WarmStates
+{
+    public readonly List<(RowWarmKey Key, RowWarmState State)> Rows = [];
+    public readonly RowWarmStore.Blocks Blocks = new();
+
+    public void Clear() { Rows.Clear(); Blocks.Clear(); }
+}
+
 /// <summary>L5's warm state, kept from one substep's commit to the next substep's warm application (Physics Core §5.5 row laws, §5.6
 /// item 3). Every row but a <c>Coulomb</c> row is found by its warm key and its colliders' <c>shapeEpoch</c>s, never by its slot. A
 /// friction patch's or rolling row's block is found by its collider pair, its family and a previous block of that pair whose patch
@@ -85,6 +94,28 @@ internal sealed class RowWarmStore
         _substep++;
     }
 
+    /// <summary>Moves the states row <paramref name="r"/> committed to <paramref name="states"/>: an exact row's own, a <c>Coulomb</c>
+    /// row's pair's blocks of its family, whichever of their rows asks first.</summary>
+    public void Take(RowTable table, int r, WarmStates states)
+    {
+        if (table.Bound[r] != RowBoundKind.Coulomb)
+        {
+            if (_rows.Remove(table.WarmKey[r], out var state)) states.Rows.Add((table.WarmKey[r], state));
+            return;
+        }
+        var key = BlockKey(table, r);
+        if (!_blocks.Heads.Remove(key, out var entry)) return;
+        for (; entry >= 0; entry = _blocks.Next[entry]) states.Blocks.Add(key, _blocks, entry);
+    }
+
+    /// <summary>Adds copies of taken states, for the next warm application.</summary>
+    public void Return(WarmStates states)
+    {
+        foreach (var (key, state) in states.Rows) _rows[key] = state;
+        foreach (var (key, head) in states.Blocks.Heads)
+            for (var entry = head; entry >= 0; entry = states.Blocks.Next[entry]) _blocks.Add(key, states.Blocks, entry);
+    }
+
     /// <summary>Keeps the warm states the committed tick ended with: a later <see cref="Discard"/> returns to them.</summary>
     public void Keep()
     {
@@ -116,7 +147,7 @@ internal sealed class RowWarmStore
     }
 
     /// <summary>One substep's committed <c>Coulomb</c> blocks: flat columns, each pair's blocks of one family chained from a head.</summary>
-    private sealed class Blocks
+    internal sealed class Blocks
     {
         public readonly Dictionary<(ulong Pair, RowFamily Family), int> Heads = [];
         public int Count;
@@ -140,6 +171,11 @@ internal sealed class RowWarmStore
             Array.Copy(other.Impulse, Impulse, Count * BlockRows); Array.Copy(other.FirstEpoch, FirstEpoch, Count);
             Array.Copy(other.SecondEpoch, SecondEpoch, Count);
         }
+
+        /// <summary>Adds a copy of <paramref name="other"/>'s block <paramref name="entry"/> under <paramref name="key"/>.</summary>
+        public void Add((ulong Pair, RowFamily Family) key, Blocks other, int entry) =>
+            Add(key, other.Normal[entry], other.Impulse.AsSpan(entry * BlockRows, BlockRows), other.NormalTotal[entry],
+                other.FirstEpoch[entry], other.SecondEpoch[entry], other.Epochs[entry]);
 
         public void Add((ulong Pair, RowFamily Family) key, Vector3 normal, ReadOnlySpan<float> impulses, float normalTotal, uint first,
             uint second, int epochs)

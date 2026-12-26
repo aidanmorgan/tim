@@ -7,7 +7,7 @@ using CuriousContraptions.Simulation.Rows;
 namespace CuriousContraptions.Tests;
 
 /// <summary>ENGINE-ISLANDS-SLEEP (Physics Core §5.3, the sleep rule; seam 2's typed wake requests), read through Runs of the production
-/// engine: an island whose bodies stay below 0.01 m/s and 0.02 rad/s for 0.5 s with no keep-awake row sleeps; while asleep its bodies'
+/// engine: an island whose bodies hardly move for 0.5 s, by distance (the rest rule), with no keep-awake row sleeps; while asleep its bodies'
 /// committed poses and velocities do not change; a typed wake request, a contact from an awake body or a keep-awake row wakes it. Sleep is
 /// read from each body's committed sleep phase. Sleep timing is asserted against the test's 10 s stall guard, not an exact tick.</summary>
 public sealed class IslandSleepTests
@@ -396,9 +396,9 @@ public sealed class IslandSleepTests
     /// resting on its top, each on a vertical prismatic guide to a static frame 2 m aside (so neither rolls nor tips), the gas body's
     /// outlet of conductance <paramref name="conductance"/> to be opened by its first contact (integrity threshold 0, wired by the
     /// caller's Run). Returns the world, the two bodies and the gas body's collider, whose committed radius is the body's current size.</summary>
-    private static (LawWorld World, GpuBodyId Gas, GpuBodyId Box, GpuColliderId Collider) BoxOnDeflatingGasBody(float conductance)
+    internal static (LawWorld World, GpuBodyId Gas, GpuBodyId Box, GpuColliderId Collider) BoxOnDeflatingGasBody(float conductance)
     {
-        const float radius = .2f, dryRadius = .0625f;
+        const float radius = .2f;
         var declared = new LawScene();
         var material = new LawMaterial(0f, .1f, .5f, 0f);
         var gasAt = new Vector3(0f, LawScene.BenchY + radius + .001f, 0f);
@@ -411,6 +411,17 @@ public sealed class IslandSleepTests
             declared.Prismatic(frame, body, new(new(-2f, 0f, 0f), Quaternion.Identity), Identity, -1f, 1f, 0f, 0f,
                 ConnectedCollision.Disabled);
         }
+        var (world, collider) = DeflatingGasBody(declared, owner, radius, .5f, conductance);
+        return (world, owner, box, collider);
+    }
+
+    /// <summary>The world of <paramref name="declared"/> with its sphere <paramref name="owner"/> (radius <paramref name="radius"/> m,
+    /// <paramref name="mass"/> kg with its charge) as a gas body of dry radius 1/16 m, whose outlet of conductance
+    /// <paramref name="conductance"/> its first contact opens (wired by the caller's Run). Also returns its collider.</summary>
+    internal static (LawWorld World, GpuColliderId Collider) DeflatingGasBody(LawScene declared, GpuBodyId owner, float radius, float mass,
+        float conductance)
+    {
+        const float dryRadius = .0625f;
         var source = declared.Admit().Scene;
         var gas = new GasMaterial(2000, 3000, 1, 1000, 1, 200000);
         var charge = IsobaricGas.Charge(gas, 4 * MathF.PI / 3 * (radius * radius * radius - dryRadius * dryRadius * dryRadius), 102325, 300);
@@ -421,10 +432,10 @@ public sealed class IslandSleepTests
         var collider = colliders[index].Id;
         var scene = new PhysicsSceneDeclaration(source.Document, source.NextIdentity + 2, source.Bodies.ToArray(), colliders,
             source.Materials.ToArray(), [], [], prismatics: source.Prismatics.ToArray(), gasStores: [store],
-            gasShapes: [new(store.Id, collider, dryRadius)], inventoryMasses: [new(owner, .5f - charge.Mass)],
+            gasShapes: [new(store.Id, collider, dryRadius)], inventoryMasses: [new(owner, mass - charge.Mass)],
             integrityObservers: [new(new(source.NextIdentity + 1), owner, [collider], 0f, 0f, IntegrityRepeat.Once)]);
         var admitted = PhysicsGpuAbi.Admission(scene, new(1), new(SimulationCadence.Hz120, PhysicalStepProfile.Canonical480Hz, new(1)));
-        return (new LawWorld(scene, admitted, SimulationCadence.Hz120), owner, box, collider);
+        return (new LawWorld(scene, admitted, SimulationCadence.Hz120), collider);
     }
 
     // S17: a box resting on a slowly deflating gas body (its outlet opened by its first contact, conductance 2e-8, emptying over about
@@ -569,7 +580,7 @@ public sealed class IslandSleepTests
         const float step = 1f / 480f, inverseMass = 10f, inverseMoment = 2500f;
         var table = new RowTable(); var bodies = new RowBodyTable();
         bodies.Add(1, inverseMass, Quaternion.Identity, new(inverseMoment), Vector3.Zero, Vector3.Zero, Vector3.Zero, Vector3.Zero);
-        bodies.SetSleep(0, true, 0, new(0f, held, 0f), Vector3.Zero, 0f, 0f, .981f, .0981f);
+        bodies.SetSleep(0, true, 0, new(0f, held, 0f), Vector3.Zero, default, .981f, .0981f);
         int[] root = [0];
         bool[] awake = [false], quiet = [false], holding = [false];
         void Substep(Vector3 force, Vector3 torque)
@@ -695,6 +706,7 @@ public sealed class IslandSleepTests
         for (var substep = 0; substep < 10 * 480 && firstAsleep is null; substep++)
         {
             IslandSleep.Settle(table, bodies, root, step, awake, quiet, holding);
+            IslandSleep.Observe(bodies, [Vector3.Zero], [Vector3.Zero], step);
             if (bodies.Asleep[0]) firstAsleep = substep;
         }
         if (held) Assert.Null(firstAsleep);
@@ -733,29 +745,37 @@ public sealed class IslandSleepTests
         Assert.All(window, m => Assert.InRange(m.Momentum, 1.98f, 2.02f));
     }
 
-    // S9: a 0.2 m box sliding at 0.012 m/s (above the 0.01 m/s sleep speed) on a resting 1 m box, frictionless, keeps both awake for 10 s
-    // and travels v·t = 0.12 m ± 10 %. At 0.008 m/s (below it) both fall asleep within the guard and the top box's position does not
-    // change while asleep. Failures excluded: a slow slide frozen by sleep (travel 0.006 m at 0.5 s), and a slide below the threshold
-    // never sleeping.
+    // S9 and ENGINE-RESTING-ISLANDS E3b: a 0.2 m box sliding on a resting 1 m box, frictionless, above and below the 0.01 m/s that restarts
+    // a rest window, keeps itself awake for 10 s and travels v·t ± 10 %. Failure excluded: a slow slide frozen by sleep (travel 4 to 6 mm
+    // at 0.5 s).
     [Theory]
     [InlineData(.012f)]
     [InlineData(.008f)]
-    public void ASlideAboveTheSleepSpeedStaysAwakeAndOneBelowItSleeps(float speed)
+    public void ASlowSlideIsNeverFrozenBySleep(float speed)
     {
         var scene = new LawScene();
         var bottom = scene.Box(new(0f, LawScene.BenchY + .5f, 0f), new(.5f), 10f, Frictionless);
         var top = scene.Box(new(-.3f, LawScene.BenchY + 1.1f, 0f), new(.1f), 1f, Frictionless, velocity: new(speed, 0f, 0f));
         var world = scene.Admit();
         var watch = new SleepWatch(bottom, top);
+        const float seconds = 10f;
         var start = world.Initial(top).Position.X;
+        var end = world.Step((int)seconds * world.TicksPerSecond, watch.Observe);
+        Assert.Empty(watch.FirstAsleep);
+        Assert.InRange(end[top].Position.X - start, .9f * speed * seconds, 1.1f * speed * seconds);
+    }
+
+    // E3b's control: a free box drifting at 0.0002 m/s, 0.1 mm in a rest window, sleeps within the guard and holds still. Failure
+    // excluded: a rest rule so strict that what nobody can see moving stays awake.
+    [Fact]
+    public void ADriftNobodyCanSeeSleeps()
+    {
+        var scene = new LawScene(false);
+        var box = scene.Box(Vector3.Zero, new(.1f), 1f, Frictionless, velocity: new(.0002f, 0f, 0f), gravity: 0f);
+        var world = scene.Admit();
+        var watch = new SleepWatch(box);
         var end = world.Step(10 * world.TicksPerSecond, watch.Observe);
-        if (speed > .01f)
-        {
-            Assert.Empty(watch.FirstAsleep);
-            Assert.InRange(end[top].Position.X - start, .108f, .132f);
-            return;
-        }
-        Assert.True(watch.FirstAsleep.ContainsKey(bottom) && watch.FirstAsleep.ContainsKey(top), "the slow slide never fell asleep");
+        Assert.True(end.Asleep(box), "the drifting box never fell asleep");
         Assert.Empty(watch.MovedAsleep);
     }
 
@@ -880,6 +900,58 @@ public sealed class IslandSleepTests
         scene.Airflow(frame, new(ContinuousWorkInputKind.Store, store, default, default, 0, true), 2f, 12f, axis: Vector3.UnitY);
         scene.AirflowTarget(ball);
         return (scene, ball, frame);
+    }
+
+    // The rest rule at the edge of the world (Physics Core §7, Position): a 1 kg ball that a steady load presses outwards against the edge,
+    // 64 m up or down, moves nowhere, so it sleeps within the 5 s guard, whether the load is as strong as gravity or so light that f32
+    // loses the substep's step out there. A fan beside it, as strong as that load and opened at 5 s, turns the whole load by 45°: the ball
+    // wakes on the first tick and slides along the edge, in 1 s more than half of ½·a·t². Control: with the fan off it stays asleep.
+    // Failure excluded: rest read from the velocity the solve gives a body and not from the movement it makes, so whatever has left the
+    // machine under a load is worked on for ever.
+    [Theory]
+    [InlineData(64f, .5f, true)]
+    [InlineData(64f, .5f, false)]
+    [InlineData(64f, 1f, true)]
+    [InlineData(64f, 9.81f, true)]
+    [InlineData(64f, 9.81f, false)]
+    [InlineData(-64f, .5f, true)]
+    [InlineData(-64f, 9.81f, true)]
+    public void ABodyPressedAgainstTheEdgeOfTheWorldSleepsUntilItsLoadTurns(float edge, float load, bool turns)
+    {
+        var outward = MathF.Sign(edge);
+        var scene = new LawScene(false);
+        var frame = scene.StaticBox(new(-1f, edge, 0f), new(.1f));
+        var ball = scene.Sphere(new(0f, edge - .01f * outward, 0f), .1f, 1f, LawMaterial.Domino, default, default, 0f, load * outward);
+        scene.ElectricalAirflow(frame, scene.LimitedSource(frame, 1000f, 200f), load, 12f);
+        scene.AirflowTarget(ball);
+        var (asleepAtOpen, firstAwake, end) = OpenSupplyOnSleeper(scene.Admit(), ball, 5, turns, 6);
+        Assert.True(asleepAtOpen, "the ball pressed against the edge was awake at 5 s");
+        if (!turns)
+        {
+            Assert.Null(firstAwake);
+            return;
+        }
+        Assert.Equal(5 * PlayRun.Hz + 1, firstAwake);
+        Assert.True(end[ball].Position.X > .25f * load, $"the ball slid {end[ball].Position.X} m in the second after its load turned");
+    }
+
+    // The other side of the same rule: a ball that stands on the edge and is drawn back into the world by 1e-3 m/s² is not at rest,
+    // although f32 loses its first steps out there (0.9 s of them, longer than the window). In 5 s it never sleeps and covers more than
+    // half of ½·a·t² = 12.5 mm. Failure excluded: a hold at the edge that counts an inward push as no movement, and so freezes the ball.
+    [Theory]
+    [InlineData(64f)]
+    [InlineData(-64f)]
+    public void ABodyDrawnBackFromTheEdgeOfTheWorldNeverSleeps(float edge)
+    {
+        const float pull = 1e-3f, seconds = 5f;
+        var outward = MathF.Sign(edge);
+        var scene = new LawScene(false);
+        var ball = scene.Sphere(new(0f, edge, 0f), .1f, 1f, LawMaterial.Domino, default, default, 0f, -pull * outward);
+        var slept = false;
+        var end = scene.Admit().Step((int)(seconds * PlayRun.Hz), (_, state) => slept |= state.Asleep(ball));
+        var way = (edge - end[ball].Position.Y) * outward;
+        Assert.False(slept, "the ball drawn back from the edge fell asleep");
+        Assert.True(way > .25f * pull * seconds * seconds, $"the ball moved {way} m into the world");
     }
 
     /// <summary>Runs <paramref name="world"/> for <paramref name="seconds"/> with its electrical sources held off, switched on through

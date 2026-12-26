@@ -1,4 +1,5 @@
 using System.Numerics;
+using CuriousContraptions.Gpu;
 
 namespace CuriousContraptions.Simulation.Rows;
 
@@ -20,7 +21,7 @@ internal readonly record struct WakeRequest(uint Body, WakeCause Cause);
 /// (<see cref="Mark"/>) and they are then cleared; a request naming a static body names no island and is not kept.</summary>
 internal sealed class WakeRequests
 {
-    private readonly List<WakeRequest> _pending = [];
+    private readonly List<WakeRequest> _pending = [], _committed = [];
 
     /// <summary>The requests written since the last partition, in the order they were written.</summary>
     public IReadOnlyList<WakeRequest> Pending => _pending;
@@ -42,6 +43,45 @@ internal sealed class WakeRequests
     }
 
     public void Clear() => _pending.Clear();
+
+    /// <summary>Keeps what the committed tick's last substep requested after its partition, for the next tick's first one.</summary>
+    public void Keep()
+    {
+        _committed.Clear();
+        _committed.AddRange(_pending);
+    }
+
+    /// <summary>A tick starts with the requests the last committed tick left, whatever a discarded one requested.</summary>
+    public void BeginTick()
+    {
+        _pending.Clear();
+        _pending.AddRange(_committed);
+    }
+}
+
+/// <summary>A body's running rest window (Physics Core §5.3, rest rule): the travel (m) and turn (rad) it has made since
+/// the window began, both as they stood at its half, and the substeps it has run.</summary>
+internal readonly record struct RestWindow(Vector3 Travel, Vector3 Turn, Vector3 HalfTravel, Vector3 HalfTurn, int Substeps)
+{
+    /// <summary>The window one substep later, out of the <paramref name="length"/> substeps of a full one.</summary>
+    public RestWindow Next(Vector3 travel, Vector3 turn, int length)
+    {
+        var next = this with { Travel = Travel + travel, Turn = Turn + turn, Substeps = Substeps + 1 };
+        return 2 * next.Substeps == length ? next with { HalfTravel = next.Travel, HalfTurn = next.Turn } : next;
+    }
+
+    /// <summary>How far (m) the window has moved a body of <paramref name="radius"/>, one half after the other, its turn counted at that
+    /// radius.</summary>
+    public float Distance(float radius) => HalfTravel.Length() + (Travel - HalfTravel).Length() +
+        radius * (HalfTurn.Length() + (Turn - HalfTurn).Length());
+
+    /// <summary>How differently (m) the two halves have moved the body: a steady acceleration a makes it a·(½·window)², whatever the
+    /// body's speed.</summary>
+    public float Change(float radius) => (Travel - 2f * HalfTravel).Length() + radius * (Turn - 2f * HalfTurn).Length();
+
+    /// <summary>How much further (m) the second half has moved the body than the first; negative for one that slows.</summary>
+    public float Growth(float radius) => (Travel - HalfTravel).Length() - HalfTravel.Length() +
+        radius * ((Turn - HalfTurn).Length() - HalfTurn.Length());
 }
 
 /// <summary>L5's sleep rule (Physics Core §5.3, sleep rule; seam contract 2), applied to one substep's partition before any island is
@@ -50,32 +90,42 @@ internal sealed class WakeRequests
 /// whether any of its island's rows keeps the island awake (<see cref="RowTable.HoldsAwake"/>). An island is a union-find component of
 /// the bodies, rowless bodies included; every body of a component shares its state.
 /// <list type="bullet">
-/// <item>An awake body counts its consecutive substeps below <see cref="QuietSpeed"/> and <see cref="QuietSpin"/>. Each substep it also
-/// compares its net L2S force m·Δv/h and torque I·Δω/h, and the number of source deliveries loading it, against its last substep's: a
-/// load departing past the load-change threshold, or a source starting or stopping on it, restarts its count. So the load a body falls
-/// asleep with is the load of its quiet window, and a load starting on the very substep it would fall asleep keeps it awake.</item>
-/// <item>An awake component all of whose bodies have counted <see cref="QuietSeconds"/>, holding no row that keeps it awake and named by
-/// no request, falls asleep: its velocities are set to zero as part of that transition (coordinator ruling R4). Each body keeps the
-/// load and deliveries of that last awake substep as its record.</item>
+/// <item>An awake body is quiet by how far it moves (<see cref="Observe"/>): one window of <see cref="QuietSeconds"/> after another sums
+/// the movement its substeps made, and each full window is judged alone. A speed at or above <see cref="QuietSpeed"/> or
+/// <see cref="QuietSpin"/> restarts the window and ends the verdict. So does a net L2S force m·Δv/h or torque I·Δω/h that departs from its
+/// last substep's past the load-change threshold, or a source starting or stopping on it: a load starting on the very substep it
+/// would fall asleep keeps it awake.</item>
+/// <item>An awake component all of whose bodies are quiet, holding no row that keeps it awake and named by no request, falls asleep: its
+/// velocities are set to zero as part of that transition (coordinator ruling R4). Each body keeps the load and deliveries of that last
+/// awake substep as its record.</item>
 /// <item>A sleeping body wakes when its net L2S force or torque departs from that record by more than 2⁻¹³ of the record's magnitude
 /// plus its scale m·g_ref (torque: m·g_ref·r_body), when the number of deliveries loading it differs from the record, or, after its
 /// first substep asleep records the magnitudes of the impulse and moment delivered to it (its pose and velocity now frozen), when
 /// either differs from that record at all.</item>
 /// <item>A component holding an awake body, a requested body, a body whose load changed or a row that keeps it awake is awake (a
 /// drive given a non-zero target, a finite-work release, a surface set moving: a sleeping island never holds such a row), and each of
-/// its woken bodies restarts its count.</item>
+/// its woken bodies restarts its window.</item>
 /// </list>
 /// A sleeping body's velocities in the body table are zero, so nothing is solved or integrated for it.</summary>
 internal static class IslandSleep
 {
-    /// <summary>The §5.3 sleep thresholds (m/s, rad/s) and the time a component must stay below them (s).</summary>
-    public const float QuietSpeed = .01f, QuietSpin = .02f, QuietSeconds = .5f;
-    /// <summary>The balanced-load test's growth bound a_q (m/s² of speed, rad/s² of spin; Physics Core §5.3, owner ruling of 20 December
-    /// 2026): a body below the thresholds is quiet only while its speed and its spin each grow by less than this rate over the window's
-    /// second half. An unbalanced load, however small, accelerates its body steadily and keeps it awake (a frozen body would stop a push
-    /// the puzzle relies on); a balanced load leaves only the solver's residual, measured at no more than 1.4e-6 m/s² of speed growth on
-    /// a jet-held sphere, so a settled stack still sleeps.</summary>
-    public const float QuietGrowth = 1e-5f;
+    /// <summary>The §5.3 speeds that restart a window (m/s, rad/s) and the window's length (s).</summary>
+    public const float QuietSpeed = .01f, QuietSpin = .02f, QuietSeconds = Window * WorkshopConstraintSolver.SubstepSeconds;
+    /// <summary>The substeps of a full window.</summary>
+    private const int Window = (int)PhysicsGpuAbi.BodyRestWindowSubsteps;
+    /// <summary>The distance (m) within which a window's motion is quiet: a pile that trembles in place stays inside it, a slow slide does
+    /// not.</summary>
+    public const float QuietDistance = 2e-4f;
+    /// <summary>The least steady acceleration a_q (m/s²) that keeps a body awake (Physics Core §5.3, owner ruling of 20 December 2026): an
+    /// unbalanced load accelerates its body, and a frozen body would stop a push the puzzle relies on. A balanced load leaves only the
+    /// solver's residual.</summary>
+    public const float QuietAcceleration = 1e-5f;
+    /// <summary>The steady acceleration (m/s², of the body or of its rim) from which on no window is quiet, whatever the body was doing: one
+    /// that a push slows and is about to turn back looks like one that brakes, and the two halves of a turn are equally long. It is
+    /// half the 1e-3 m/s² that has to move a body against any motion.</summary>
+    public const float TurningAcceleration = 5e-4f;
+    /// <summary>The window's half, squared (s²): how differently (m) a steady acceleration of 1 m/s² moves a body in its two halves.</summary>
+    private const float HalfWindowSquared = .25f * QuietSeconds * QuietSeconds;
     /// <summary>The load-change threshold's relative part (seam contract 2): 2⁻¹³, the f32 rounding of a few accumulated substep loads.</summary>
     public const float LoadChange = 1f / 8192f;
     /// <summary>The least gravity g_ref of the load scales (m/s²): a body under weaker gravity, or none, still scales by standard weight.</summary>
@@ -89,7 +139,6 @@ internal static class IslandSleep
         Span<bool> quiet, Span<bool> held)
     {
         var n = bodies.Count;
-        var quietSubsteps = (int)MathF.Round(QuietSeconds / step);
         awake.Clear(); held.Clear(); quiet.Fill(true);
         for (var i = 0; i < n; i++)
         {
@@ -97,10 +146,10 @@ internal static class IslandSleep
             if (bodies.Asleep[i]) awake[r] |= bodies.WakeRequested[i] || LoadChanged(bodies, i, step) || DeliveryChanged(bodies, i);
             else
             {
-                bodies.SleepSubsteps[i] = QuietSubsteps(bodies, i, quietSubsteps, step);
+                if (TrackLoad(bodies, i, step) || !Below(bodies.StartVelocity[i], bodies.StartSpin[i])) RestartWindow(bodies, i);
                 awake[r] = true;
             }
-            quiet[r] &= !bodies.Asleep[i] && !bodies.WakeRequested[i] && bodies.SleepSubsteps[i] >= quietSubsteps;
+            quiet[r] &= !bodies.Asleep[i] && !bodies.WakeRequested[i] && bodies.SleepSubsteps[i] == Window;
         }
         for (var t = 0; t < table.Count; t++)
         {
@@ -118,34 +167,37 @@ internal static class IslandSleep
         }
     }
 
-    /// <summary>After Push: an awake body whose Push velocity (the velocity L7 moves its pose with) is at or above a threshold is
-    /// moving, though its committed velocity may be still (push-out moves a pose and commits no speed), so its window restarts.</summary>
-    public static void CountPush(RowBodyTable bodies, ReadOnlySpan<Vector3> velocity, ReadOnlySpan<Vector3> spin)
+    /// <summary>After L7's integration, the rest rule (Physics Core §5.3): each awake body's window gains the movement the substep made,
+    /// given as the <paramref name="velocity"/> and <paramref name="spin"/> it was made with: Push's, less what a hold at the edge of the
+    /// world took away (<see cref="SimBody.MotionV"/>). A full window makes the body quiet when its halves together moved it less than
+    /// <see cref="QuietDistance"/>, the second no further than the first but for what <see cref="QuietAcceleration"/> adds, and the two
+    /// differ by less than <see cref="TurningAcceleration"/> makes them differ; then the next one starts from zero. The verdict,
+    /// <see cref="RowBodyTable.SleepSubsteps"/> at the full window, stands while the next window runs, until that has moved the body
+    /// <see cref="QuietDistance"/> or is restarted. A movement at a threshold speed restarts it although the committed velocity may be still
+    /// (push-out moves a pose and commits no speed).</summary>
+    public static void Observe(RowBodyTable bodies, ReadOnlySpan<Vector3> velocity, ReadOnlySpan<Vector3> spin, float step)
     {
         for (var i = 0; i < bodies.Count; i++)
         {
-            if (bodies.Asleep[i] || Below(velocity[i], spin[i])) continue;
-            bodies.SleepSubsteps[i] = 0;
-            bodies.MidSpeed[i] = bodies.MidSpin[i] = 0f;
+            if (bodies.Asleep[i]) continue;
+            if (!Below(velocity[i], spin[i])) { RestartWindow(bodies, i); continue; }
+            var window = bodies.Window[i].Next(velocity[i] * step, spin[i] * step, Window);
+            var radius = bodies.LoadScale[i] > 0f ? bodies.TorqueScale[i] / bodies.LoadScale[i] : 0f;
+            var near = window.Distance(radius) < QuietDistance;
+            var full = window.Substeps == Window;
+            var quiet = near && (full
+                ? window.Growth(radius) <= QuietAcceleration * HalfWindowSquared && window.Change(radius) < TurningAcceleration * HalfWindowSquared
+                : bodies.SleepSubsteps[i] == Window);
+            bodies.Window[i] = full ? default : window;
+            bodies.SleepSubsteps[i] = quiet ? Window : bodies.Window[i].Substeps;
         }
     }
 
-    /// <summary>An awake body's quiet substeps after this substep, out of the <paramref name="window"/> of §5.3: one more (up to the
-    /// window) while its starting speed and spin are below the thresholds and its load and deliveries are those of its last substep,
-    /// else 0. At the window's midpoint it records its speed and spin; once the window is full, growth of either past
-    /// <see cref="QuietGrowth"/> over the second half restarts it. A body held awake at a full window keeps comparing against that
-    /// midpoint, so a slow, late acceleration still restarts it. A restart clears the record.</summary>
-    private static int QuietSubsteps(RowBodyTable bodies, int i, int window, float step)
+    /// <summary>Starts body <paramref name="i"/>'s window anew and ends its verdict.</summary>
+    private static void RestartWindow(RowBodyTable bodies, int i)
     {
-        var changed = TrackLoad(bodies, i, step);
-        var (speed, spin) = (bodies.StartVelocity[i].Length(), bodies.StartSpin[i].Length());
-        var substeps = !changed && speed < QuietSpeed && spin < QuietSpin ? Math.Min(bodies.SleepSubsteps[i] + 1, window) : 0;
-        var half = window / 2;
-        if (substeps == half) (bodies.MidSpeed[i], bodies.MidSpin[i]) = (speed, spin);
-        var growth = QuietGrowth * (window - half) * step;
-        if (substeps == window && (speed - bodies.MidSpeed[i] >= growth || spin - bodies.MidSpin[i] >= growth)) substeps = 0;
-        if (substeps == 0) bodies.MidSpeed[i] = bodies.MidSpin[i] = 0f;
-        return substeps;
+        bodies.SleepSubsteps[i] = 0;
+        bodies.Window[i] = default;
     }
 
     /// <summary>An awake body's substep load against its last substep's: whether its net L2S force or torque departed past the
@@ -165,16 +217,14 @@ internal static class IslandSleep
     private static void FallAsleep(RowBodyTable bodies, int i)
     {
         bodies.Asleep[i] = true;
-        bodies.SleepSubsteps[i] = 0;
-        bodies.MidSpeed[i] = bodies.MidSpin[i] = 0f;
+        RestartWindow(bodies, i);
         bodies.SleepDeliveredImpulse[i] = bodies.SleepDeliveredMoment[i] = 0f;
     }
 
     private static void Wake(RowBodyTable bodies, int i)
     {
         bodies.Asleep[i] = false;
-        bodies.SleepSubsteps[i] = 0;
-        bodies.MidSpeed[i] = bodies.MidSpin[i] = 0f;
+        RestartWindow(bodies, i);
         bodies.SleepDeliveredImpulse[i] = bodies.SleepDeliveredMoment[i] = 0f;
     }
 
