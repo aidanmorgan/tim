@@ -277,11 +277,11 @@ Once, at the slice's close, by the implementer, **outside the tests**: no test a
 
 | Machine | Save | Part count |
 | --- | --- | --- |
-| 34 parts | `powered33.save` | 34 |
+| 33 parts | `powered33.save` | 33 |
 | 131 parts | `powered133.save` | 131 |
 | 142 parts | `standing150.save` | 142 |
 
-The names of the saves are not the counts.
+The names of the other two saves are not their counts.
 
 - **Order:** A B B A, five times, so ten turns of each. One turn of each before them is not counted.
 - **Calm Mac:** no build, test or other lane at work. Write the load average before and after each turn. If it was not calm, say so beside the number.
@@ -292,7 +292,7 @@ The names of the saves are not the counts.
 | Expected | Reading |
 | --- | --- |
 | 131 and 142 parts: rows and tables cost about half | As in "Measured on the prototype" above |
-| 34 parts: a small gain or none | Never timed before. Its row set changed in 8 of 1,440 substeps |
+| 33 parts: a small gain or none | Never timed before. Its row set changed in 8 of 1,440 substeps |
 | No machine is slower in the whole tick | If a median of B lies above that of A by more than the spread, find the cause before publishing |
 
 ## Required checks
@@ -344,4 +344,22 @@ Two further cuts that lasting rows make possible. **Both savings are estimates, 
 - **26 December 2026, step 3.** The islands are kept while the rows, the bodies and the stored islands stay; each island has one view for Push and Relax; the body lookup reads a map. One `BuildView`, written by index, serves every pass that makes a view, so there is no second way to make one; Relax only takes new targets. `Ordering.Search` had no other caller and is deleted with its test; `RowTableTests.ABodyIsFoundWhereItStandsNowAndAnAbsentOneNowhere` tests the lookup that took its place.
 - **26 December 2026, step 4.** The ledger's lanes are one flat list in payer order. `LedgerProvisionTests` is unchanged.
 - **26 December 2026, C1.** Baseline and slice failed alike: the class alone, 5 of 5 runs each, 2,112 bytes against 2,024. So the slice does not cause it. The cause is the test's scene, not a collection: the still sphere falls asleep in tick 61, and tick 62, the "steady" one, is the first of the process that begins with a body set aside. `RestingIslands.BeginTick` compares that body, and the first use of the runtime's default comparer for `SimBody` allocates 88 bytes, once in a process. In a whole test run an earlier test has paid them. The comparer used once beforehand costs exactly 88 bytes, and tick 62 then takes 2,024. The test now runs until the still sphere has begun a tick asleep, and then measures; the two numbers stay equal without a tolerance. Alone it passes in 5 of 5 runs. What makes the 2,024 bytes is in [deferred work](deferred-work.md) for `ENGINE-TICK-ALLOCATION`.
-- **26 December 2026, comparison with the engine before** (a2398289 against 238bda28). Ten machines, 1,440 ticks each and 480 for the 120 balls: 131, 142 and 33 parts (`powered33.save` holds 33, not the 34 of the table above), 40 and 120 balls, three belts, three fans with windmill, bumper and balloon, a stack of eight, a cannon, twelve weights on ropes. In every tick every body stands in the same place (0 m), turns at the same rate (0 rad/s) and sleeps or wakes alike.
+- **26 December 2026, comparison with the engine before** (a2398289 against 238bda28). Ten machines, 1,440 ticks each and 480 for the 120 balls: 131, 142 and 33 parts, 40 and 120 balls, three belts, three fans with windmill, bumper and balloon, a stack of eight, a cannon, twelve weights on ropes. In every tick every body stands in the same place (0 m), turns at the same rate (0 rad/s) and sleeps or wakes alike.
+- **26 December 2026, speed, native** (a2398289 is A, 238bda28 is B). Milliseconds of processor time a tick, median of A > median of B, then the median of B/A inside each block of A B B A. The Mac was not calm: other lanes built and tested beside it. Three blocks at load 9 to 17, not the five that the plan asks for:
+
+  | | Table, moving | Table, later | Whole tick, moving | Whole tick, later |
+  | --- | --- | --- | --- | --- |
+  | 33 parts | 0.071 > 0.036, 0.52 | 0.084 > 0.041, 0.49 | 0.619 > 0.578, 1.00 | 0.571 > 0.503, 0.89 |
+  | 131 parts | 0.361 > 0.185, 0.51 | 0.390 > 0.212, 0.56 | 2.989 > 2.498, 0.86 | 3.372 > 3.243, 0.96 |
+  | 142 parts | 0.541 > 0.263, 0.50 | 0.138 > 0.079, 0.60 | 4.563 > 4.074, 0.89 | 1.776 > 1.713, 1.00 |
+
+  Five earlier blocks at load 17 to 33 gave the same for the table with 131 and 142 parts (0.48 to 0.57) and 0.75 to 0.89 for their whole tick. There the 33 parts were slower while moving (2.205 > 3.489): that machine ran first in its process, so the runtime was still compiling. Timed last, as in the table, or with tiered compilation off (0.386 > 0.337, 0.87), it is not slower. The solver itself costs the same on both sides.
+- **26 December 2026, speed, Chrome.** Published builds of a2398289 (A) and 0cbdac4e (B), equal ticks, one tab in front, three blocks of A B B A at load 7 to 21. Milliseconds a tick in which the physics worker is busy, median of six turns (spread), then the median of B/A:
+
+  | | Moving | Later |
+  | --- | --- | --- |
+  | 33 parts | 1.99 (1.92 to 2.49) > 1.72 (1.51 to 2.47), 0.86 | 1.82 (1.76 to 2.21) > 1.62 (1.39 to 2.05), 0.85 |
+  | 131 parts | 6.73 (6.29 to 8.47) > 5.64 (5.50 to 6.03), 0.79 | 8.56 (7.56 to 9.81) > 7.07 (6.75 to 7.16), 0.80 |
+  | 142 parts | 8.38 (8.26 to 8.50) > 6.69 (6.56 to 7.82), 0.81 | 3.21 (3.02 to 3.71) > 2.81 (2.73 to 3.43), 0.89 |
+
+  Of the 18 ratios (three machines, two phases, three blocks) one shows no gain: the 33 parts, later, in the third block (1.02, load 16 to 21).
