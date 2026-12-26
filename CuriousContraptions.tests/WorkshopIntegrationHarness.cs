@@ -68,6 +68,7 @@ internal sealed class WorkshopIntegrationHarness : IAsyncDisposable
         public bool InstallationPending => Coordinator.Pending;
         public IWorkshopInstallation Installation => this;
         private WorkshopResponse _candidate;
+        private ICompiledScene? _candidateScene;
         public WorkshopResponse? InstalledEndpoint { get; private set; }
         private CommandSequence _owner;
         private ScheduleTransition? _commandTransition;
@@ -89,7 +90,7 @@ internal sealed class WorkshopIntegrationHarness : IAsyncDisposable
         public async ValueTask Prepare(CommandSequence command, WorkshopRead read, ICompiledScene construction,
             WorkshopGpuProfile profile, WorkshopSimulationPhase phase)
         {
-            _owner = command;
+            _owner = command; _candidateScene = construction;
             (_candidate, _transition) = WorkshopSchedule.PrepareEndpoint(_harness.Executor.Pending, _commandTransition,
                 phase, read, construction, Session, profile.Revision, new(checked(++_projection)));
             try
@@ -99,7 +100,7 @@ internal sealed class WorkshopIntegrationHarness : IAsyncDisposable
                 if (_harness.BeforePrepared is { } observe) await observe(_candidate);
                 if (Hold is { } held) await held.Task;
                 if (_owner != command) return;
-                Coordinator.Prepare(command, _candidate, _transition);
+                Coordinator.Prepare(command, _candidate, construction, _transition);
                 if (PreparedHold is { } window)
                 {
                     _preparedWindow = window;
@@ -171,7 +172,7 @@ internal sealed class WorkshopIntegrationHarness : IAsyncDisposable
         {
             var cursor = _harness._cursor.PrepareInstallation(endpoint);
             _harness._cursor.Commit(cursor);
-            _harness.BindSamplingEndpoint(endpoint);
+            _harness.BindSamplingEndpoint(endpoint, _candidateScene!);
             InstalledEndpoint = endpoint;
         }
 
@@ -233,9 +234,8 @@ internal sealed class WorkshopIntegrationHarness : IAsyncDisposable
     public IReadOnlyList<MechanicalLinkGeometry> CommittedLinks() =>
         RuntimeTestServices.Core.Presentation.CommittedLinks(Simulation.Scene, Committed);
 
-    private void BindSamplingEndpoint(WorkshopResponse endpoint)
+    private void BindSamplingEndpoint(WorkshopResponse endpoint, ICompiledScene scene)
     {
-        var scene = endpoint.Scene!;
         if (Presentation is { } presentation && presentation.CanRetain(scene, endpoint))
             presentation.Rebind(scene, endpoint);
         else

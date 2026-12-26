@@ -1469,7 +1469,7 @@ public sealed class WorkshopWireTests
             throw recipient == WorkshopRuntimeRole.Browser ? browserFailure : animationFailure;
         });
         var owner = new CommandSequence(1);
-        coordinator.Prepare(owner, endpoint, ScheduleTransition.Configure);
+        coordinator.Prepare(owner, endpoint, browser.InstalledScene, ScheduleTransition.Configure);
         Assert.True(coordinator.Pending);
         var failures = Assert.Throws<AggregateException>(() => coordinator.Abort(owner));
         Assert.Equal(new[] { WorkshopRuntimeRole.Browser, WorkshopRuntimeRole.Animation }, attempts);
@@ -1490,7 +1490,7 @@ public sealed class WorkshopWireTests
         var coordinator = RuntimeTestServices.Core.Scheduling.CreateInstallation(() => new(0),
             (bytes, _) => controls.Add(WorkshopScheduleWire.ReadHeader(bytes)));
         (ScheduleControlKind, WorkshopRuntimeRole)[] Sent() => [.. controls.Select(control => (control.Kind, control.Recipient))];
-        coordinator.Prepare(endpoint.Sequence, endpoint, ScheduleTransition.Configure);
+        coordinator.Prepare(endpoint.Sequence, endpoint, browser.InstalledScene, ScheduleTransition.Configure);
         coordinator.Retire();
         Assert.Equal([(ScheduleControlKind.Prepare, WorkshopRuntimeRole.Browser), (ScheduleControlKind.Prepare, WorkshopRuntimeRole.Animation),
             (ScheduleControlKind.Abort, WorkshopRuntimeRole.Browser), (ScheduleControlKind.Abort, WorkshopRuntimeRole.Animation)], Sent());
@@ -1498,7 +1498,7 @@ public sealed class WorkshopWireTests
 
         controls.Clear();
         var newer = endpoint with { Sequence = new(endpoint.Sequence.Value + 1), Projection = new(endpoint.Projection.Value + 1) };
-        coordinator.Prepare(newer.Sequence, newer, ScheduleTransition.Configure);
+        coordinator.Prepare(newer.Sequence, newer, browser.InstalledScene, ScheduleTransition.Configure);
         var settings = newer.Scene!.Settings;
         coordinator.Commit(new(settings.Simulation, settings.Physical, newer.Cadence), null, () => []);
         Assert.Equal([(ScheduleControlKind.Prepare, WorkshopRuntimeRole.Browser), (ScheduleControlKind.Prepare, WorkshopRuntimeRole.Animation),
@@ -1527,7 +1527,7 @@ public sealed class WorkshopWireTests
         Assert.Throws<InvalidOperationException>(() => coordinator.Commit(profile, null, () => []));
         Assert.Equal(0, commits);
         Assert.Null(coordinator.Installed);
-        coordinator.Prepare(new(1), endpoint, ScheduleTransition.Configure);
+        coordinator.Prepare(new(1), endpoint, browser.InstalledScene, ScheduleTransition.Configure);
         coordinator.Commit(profile, null, () => []);
         Assert.Equal(2, commits);
         Assert.Equal(endpoint.Projection, coordinator.Installed!.Value.World.Epoch);

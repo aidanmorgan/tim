@@ -323,7 +323,7 @@ public static class WorkshopMessages
     }
 
     internal static void ValidateResponseHeader(WorkshopResponseKind kind, WorkshopSimulationPhase phase,
-        WorkshopCommandResult result, CommandSequence sequence, PublicationSequence publication, SimulationEpoch epoch, bool hasScene)
+        WorkshopCommandResult result, CommandSequence sequence, PublicationSequence publication, SimulationEpoch epoch, bool namesScene)
     {
         if (!ClosedSet.IsDefined(kind) || !ClosedSet.IsDefined(phase) ||
             !ClosedSet.IsDefined(result.Outcome) || !ClosedSet.IsDefined(result.Reason) ||
@@ -333,8 +333,8 @@ public static class WorkshopMessages
         if (kind == WorkshopResponseKind.AutonomousEndpoint &&
             (phase != WorkshopSimulationPhase.Completed ||
              result != new WorkshopCommandResult(WorkshopCommandOutcome.Applied, WorkshopRejection.None) ||
-             epoch.Value == 0 || !hasScene))
-            throw new ArgumentException("Autonomous endpoint requires the completed installed scene and route.");
+             epoch.Value == 0 || !namesScene))
+            throw new ArgumentException("Autonomous endpoint requires the completed installed scene's name and route.");
     }
 
     internal static void ValidateScheduleIdentity(WorkshopResponse response)

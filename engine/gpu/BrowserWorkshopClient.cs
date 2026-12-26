@@ -475,7 +475,8 @@ public sealed partial class BrowserWorkshopClient : IWorkshopClient, ITickSource
 
         if (arrival.Read is not { } owner)
         {
-            if (response.Read.Epoch.Value != 0 || response.Scene is not null || response.Result.Outcome == WorkshopCommandOutcome.Applied)
+            if (response.Read.Epoch.Value != 0 || response.Scene is not null || response.InstalledScene is not null ||
+                response.Result.Outcome == WorkshopCommandOutcome.Applied)
                 throw new ArgumentException("Acknowledgement has no installed read owner.");
             return false;
         }

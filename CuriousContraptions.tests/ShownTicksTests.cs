@@ -247,7 +247,7 @@ public sealed class ShownTicksTests
     public async Task TheRoomOfAnInstallationHoldsTheTicksOfItsRun()
     {
         using var session = await Swinging();
-        var room = RuntimeTestServices.Core.Codecs.Commands.TickRoom(session.LatestWorkerRead with { Scene = session.InstalledScene });
+        var room = RuntimeTestServices.Core.Codecs.Commands.TickRoom(session.LatestWorkerRead, session.InstalledScene.Settings);
         for (var tick = 0; tick < TicksPerSecond; tick++)
         {
             await session.AdvanceWithoutDelivery();
@@ -300,7 +300,7 @@ public sealed class ShownTicksTests
     private static async Task<int> LongestTickBeyondItsRoom(WorkshopIntegrationHarness harness, int ticks)
     {
         var codec = RuntimeTestServices.Core.Codecs.Commands;
-        var room = codec.TickRoom(harness.Latest with { Scene = harness.Simulation.Scene });
+        var room = codec.TickRoom(harness.Latest, harness.Simulation.Scene.Settings);
         await harness.Run();
         var longest = 0;
         for (var tick = 0; tick < ticks; tick++)

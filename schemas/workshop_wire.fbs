@@ -462,7 +462,7 @@ table WorkshopResponse {
     contact_loads: [ContactLoadRecord];
     electrical_logic: [ElectricalLogicReadRecord];
     ropes: [RopeSpanReadRecord];
-    // Present on installation: workers admit the same compiled capabilities.
+    // RUN-START: only the installation of a new scene (Configure) carries it; every other installation names the installed one.
     scene: CompiledSceneRecord;
     rope_guides: [RopeGuideReadRecord];
     // Story 10.5: every compliant surface's committed bed deflection, ordered by frame.
@@ -482,6 +482,8 @@ table WorkshopResponse {
     physical_commit: PhysicalCommitRevisionRecord (required);
     // Residence levels ordered by sensor and then body (ENGINE-SENSOR-VOLUMES D8).
     residences: [ResidenceLevelRead];
+    // RUN-START: the identity of the scene that an installation is for. Every schedule Prepare has it; no other answer does.
+    installed_scene: uint64 = null;
 }
 
 table WorkshopCommand {

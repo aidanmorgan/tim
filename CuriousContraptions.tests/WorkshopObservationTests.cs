@@ -389,7 +389,7 @@ public sealed class WorkshopObservationTests
             Assert.Equal(client.Pending!.Value.Sequence, command.Sequence);
             var candidate = incumbent with
             {
-                Sequence = command.Sequence, Scene = command.Scene, Phase = WorkshopSimulationPhase.Building,
+                Sequence = command.Sequence, Scene = command.Scene, InstalledScene = command.Scene!.Identity, Phase = WorkshopSimulationPhase.Building,
                 Cadence = new(incumbent.Cadence.Value + 1), Projection = new(incumbent.Projection.Value + 1),
                 Read = incumbent.Read with { Revision = new(incumbent.Read.Revision.Value + 1) }
             };
@@ -436,7 +436,7 @@ public sealed class WorkshopObservationTests
         {
             var endpoint = incumbent with
             {
-                Sequence = command.Sequence, Scene = command.Scene,
+                Sequence = command.Sequence, Scene = command.Scene, InstalledScene = command.Scene!.Identity,
                 Cadence = new(incumbent.Cadence.Value + 1), Projection = new(incumbent.Projection.Value + 1),
                 Read = incumbent.Read with { Revision = new(incumbent.Read.Revision.Value + 1) }
             };
@@ -3307,7 +3307,7 @@ public sealed class WorkshopObservationTests
         var current = Committed(client);
         var read = current.Read;
         var early = current with { Sequence = default, Kind = WorkshopResponseKind.AutonomousEndpoint, Publication = default,
-            Phase = WorkshopSimulationPhase.Completed, Projection = new(current.Projection.Value + 1), Scene = transport.InstalledScene,
+            Phase = WorkshopSimulationPhase.Completed, Projection = new(current.Projection.Value + 1), InstalledScene = transport.InstalledScene.Identity,
             Read = read, SourcePulse = new(read.Tick.Value) };
         Assert.Throws<ArgumentException>(() => transport.DeliverPrepare(early, ScheduleTransition.Completed));
         Assert.Equal(current.Projection, Committed(client).Projection);
@@ -3348,7 +3348,7 @@ public sealed class WorkshopObservationTests
             Assert.Equal(afterCancel.Revision, endpoint.Read.Revision);
             Assert.Throws<ArgumentException>(() => WorkshopWireFlatBuffers.EncodeResponse(endpoint with { Sequence = new(1) }));
             Assert.Throws<ArgumentException>(() => WorkshopWireFlatBuffers.EncodeResponse(endpoint with { Publication = new(1) }));
-            Assert.Throws<ArgumentException>(() => WorkshopWireFlatBuffers.EncodeResponse(endpoint with { Scene = null }));
+            Assert.Throws<ArgumentException>(() => WorkshopWireFlatBuffers.EncodeResponse(endpoint with { InstalledScene = null }));
             Assert.Throws<ArgumentException>(() => WorkshopWireFlatBuffers.EncodeResponse(endpoint with { Phase = WorkshopSimulationPhase.Paused }));
             var source = endpoint.Read.Electrical[0];
             Assert.Equal(battery.Id, source.Owner);
@@ -3417,7 +3417,8 @@ public sealed class WorkshopObservationTests
             var changed = conflicting.Physics.Bodies.ToArray().Single(body => body.Id == declared.Id);
             Assert.Equal(declared.Owner, changed.Owner);
             Assert.NotEqual(declared.Cell, changed.Cell);
-            Assert.Throws<ArgumentException>(() => transport.DeliverPrepare(endpoint with { Scene = conflicting }, ScheduleTransition.Configure));
+            Assert.Equal("Prepared endpoint compiled scene mismatch.", Assert.Throws<ArgumentException>(
+                () => transport.DeliverPrepare(endpoint with { Scene = conflicting }, ScheduleTransition.Configure)).Message);
         }
         finally { hold.SetResult(); }
         var valid = await construct;
@@ -3455,7 +3456,7 @@ public sealed class WorkshopObservationTests
                 Assert.Throws<ArgumentException>(() => transport.DeliverPrepare(
                     endpoint with { Read = endpoint.Read with { Presentation = changed } }, transition));
             }
-            var scene = endpoint.Scene!;
+            var scene = transport.InstalledScene;
             Assert.Throws<ArgumentException>(() => RuntimeTestServices.Core.Presentation.ValidateAuthoredRead(
                 endpoint.Read with { Presentation = missingMotor }, scene, endpoint.Read.Epoch));
             Assert.Throws<ArgumentException>(() => transport.DeliverPrepare(
@@ -3632,39 +3633,29 @@ public sealed class WorkshopObservationTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task AcknowledgementEmbeddedSceneMustMatchItsExactDeclarations(bool altered)
+    public async Task AnAnswerThatInstallsNothingNeitherCarriesNorNamesAScene(bool carries)
     {
         using var transport = new WorkshopActivationAnimationTests.NativeClient();
         var client = transport.Client;
-        var authored = Scene(new(2), new(18));
-        await transport.Construct(authored);
+        await transport.Construct(Scene(new(2), new(18)));
         var before = Committed(client);
         var receipt = ReceiptAfter(client);
         var scene = transport.InstalledScene;
-        var candidate = scene;
-        if (altered)
-        {
-            var body = (WorkshopGenericInstance)authored.Instances[0];
-            var moved = body with { Cell = body.Cell with { X = body.Cell.X + 1 } };
-            candidate = WorkshopSceneCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle,
-                authored with { Instances = new(moved) }, scene.Physics.Document, scene.Identity);
-            Assert.Equal(scene.Identity, candidate.Identity);
-        }
-        transport.TransformNextAcknowledgement = response => Encode(response with { Scene = candidate });
-        var save = client.Execute(WorkshopCommandKind.ObserveMemory);
-        if (altered)
-        {
-            await Assert.ThrowsAsync<ArgumentException>(() => save);
-            Assert.Equal(receipt, ReceiptAfter(client));
-            Assert.Equal(before, Committed(client));
-        }
-        else
-        {
-            var valid = await save;
-            Assert.True(valid.Applicable);
-            Assert.Equal(scene.Identity, valid.Response.Scene!.Identity);
-            Assert.Equal(valid.Response.Sequence, ReceiptAfter(client).Sequence);
-        }
+        const string reason = "Only an installation names or carries a scene.";
+        transport.TransformNextAcknowledgement = response => Encode(WithScene(response));
+        Assert.Equal(reason, (await Assert.ThrowsAsync<ArgumentException>(() => client.Execute(WorkshopCommandKind.ObserveMemory))).Message);
+        Assert.Equal(receipt, ReceiptAfter(client));
+        Assert.Equal(before, Committed(client));
+
+        Assert.True((await client.Execute(WorkshopCommandKind.Run)).Applicable);
+        await transport.AdvanceWithoutDelivery();
+        var tick = transport.LatestWorkerRead;
+        Assert.Equal(reason, Assert.Throws<ArgumentException>(() => transport.DeliverRead(WithScene(tick))).Message);
+        transport.DeliverRead(tick);
+        Assert.Equal(tick.Read.Tick, Committed(client).Read.Tick);
+
+        WorkshopResponse WithScene(WorkshopResponse response) =>
+            carries ? response with { Scene = scene } : response with { InstalledScene = scene.Identity };
     }
 
     [Theory]
@@ -3735,11 +3726,8 @@ public sealed class WorkshopObservationTests
         Assert.Equal(before.Read.Revision, client.Revision);
         Assert.False(client.TryRead(out _));
 
-        var scene = transport.InstalledScene;
-        transport.TransformNextAcknowledgement = response => Encode(response with { Scene = scene });
         var accepted = await client.Execute(WorkshopCommandKind.ObserveMemory);
         Assert.True(accepted.Applicable);
-        Assert.Equal(scene.Identity, accepted.Response.Scene!.Identity);
         Assert.Equal(genuine.Read.Tick, accepted.Response.Read.Tick);
         Assert.Equal(new CompliantSurfaceRead(new(1), 0f), Assert.Single(accepted.Response.Read.Presentation.Surfaces.ToArray()));
         Assert.Equal(accepted.Response.Sequence, ReceiptAfter(client).Sequence);
@@ -3940,7 +3928,7 @@ public sealed class WorkshopObservationTests
 
     private static WorkshopResponse AsRead(WorkshopResponse response) => response with
     {
-        Kind = WorkshopResponseKind.Read, Sequence = default, Publication = new(1), Scene = null
+        Kind = WorkshopResponseKind.Read, Sequence = default, Publication = new(1), Scene = null, InstalledScene = null
     };
 
     private static WorkshopResponse Committed(BrowserWorkshopClient client) =>
