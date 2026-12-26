@@ -444,24 +444,80 @@ public sealed partial class PalettePlacementTests
         var list = OpenMenuWithFineControls(scene);
         var (depth, field) = (DepthRow(scene), Assert.IsType<LineEdit>(Named(scene, "LayerDepth")));
         SwipeUntilShown(scene, list, field, -1);
-        Godot.Input.EmulateTouchFromMouse = false;
-        Mouse(Middle(field), true);
-        Mouse(Middle(field), false);
-        Frame(scene);
+        TypeByMouse(scene, field, typed);
         Assert.False(Digits(scene).Visible);
-        Assert.True(field.HasFocus());
-        field.SelectAll();
-        foreach (var letter in typed)
-        {
-            using var key = new InputEventKey { Keycode = letter == ',' ? Key.Comma : letter == '.' ? Key.Period : (Key)letter, Unicode = letter, Pressed = true };
-            Send(key);
-        }
         using (var enter = new InputEventKey { Keycode = Key.Enter, Pressed = true }) Send(enter);
         Assert.Equal(1.5f, depth.Value);
         Mouse(EmptyBench(scene), true);
         Mouse(EmptyBench(scene), false);
         Assert.False(field.HasFocus());
     });
+
+    /// <summary>A click on Run right after a number was typed runs the machine only when the number can be read; otherwise the page says why
+    /// it does not. failure: the machine runs with another number than the player typed, and nothing says so.</summary>
+    [Theory]
+    [InlineData("-", false)]
+    [InlineData("1", true)]
+    public void RunIsNotPressedAfterANumberThatCannotBeRead(string typed, bool runs) => InWindow(new(1440, 900), scene =>
+    {
+        scene.CancelTool();
+        var list = OpenMenuWithFineControls(scene);
+        var field = Assert.IsType<LineEdit>(Named(scene, "LayerDepth"));
+        SwipeUntilShown(scene, list, field, -1);
+        TypeByMouse(scene, field, typed);
+        Click(scene, RunButton(scene));
+        Assert.Equal(runs ? WorkshopSimulationPhase.Running : WorkshopSimulationPhase.Building, scene.World.WorkshopPhase);
+        Assert.Equal(!runs, Status(scene) == "This number is outside the range shown.");
+        Assert.False(field.HasFocus());
+    });
+
+    /// <summary>A click on another button of the part right after a number was typed: the number goes to the machine only after the lift, and
+    /// the click counts only when the number can be read. failure: the number changes the page under the pressed button, or the connection
+    /// goes although the number was refused.</summary>
+    [Theory]
+    [InlineData("-", false)]
+    [InlineData("900", true)]
+    public void AClickInThePanelWaitsForTheNumberThatItEnds(string typed, bool counts) => InWindow(new(1440, 900), new("battery"), (scene, client) =>
+    {
+        PlaceAt(scene, new("battery"), new(-4, 3, 0));
+        PlaceAt(scene, new("cannon"), new(0, 3, 0));
+        var (battery, cannon) = (scene.World.Parts[0], scene.World.Parts[1]);
+        Ended(scene.ChangeConnectionAsync(new(battery.AuthoredId, new("Supply"), cannon.AuthoredId, new("PowerIn"), WorkshopConnectionDomain.Electrical), true));
+        Assert.Empty(Select(scene, battery));
+        OpenSettings(scene);
+        Frame(scene);
+        var before = Capacity();
+        TypeByMouse(scene, Assert.Single(Descendants<LineEdit>(Choices(scene)), field => field.Name == "capacity"), typed);
+        var disconnect = Middle(Assert.Single(Descendants<Button>(Choices(scene)), button => button.Text == "Disconnect power"));
+        var commands = client.Commands.Count;
+        Mouse(disconnect, true);
+        Assert.Equal(commands, client.Commands.Count);
+        Mouse(disconnect, false);
+        Frame(scene);
+        Assert.Equal((counts ? 900f : before, counts ? 0 : 1), (Capacity(), scene.World.Construction.Connections.Count));
+        Assert.Equal(!counts, Status(scene) == "This number is outside the range shown.");
+
+        float Capacity() => Assert.IsType<WorkshopGenericInstance>(
+            scene.World.Construction.Instances.Single(part => part.Id == battery.AuthoredId)).Parameters[new("capacity")];
+    });
+
+    /// <summary>Clicks the number and types another over it, without Enter.</summary>
+    private void TypeByMouse(Workshop scene, LineEdit field, string typed)
+    {
+        Godot.Input.EmulateTouchFromMouse = false;
+        Mouse(Middle(field), true);
+        Mouse(Middle(field), false);
+        Frame(scene);
+        Assert.True(field.HasFocus());
+        field.SelectAll();
+        foreach (var letter in typed)
+        {
+            var code = letter switch { ',' => Key.Comma, '.' => Key.Period, '-' => Key.Minus, _ => (Key)letter };
+            using var key = new InputEventKey { Keycode = code, Unicode = letter, Pressed = true };
+            Send(key);
+        }
+        Assert.Equal(typed, field.Text);
+    }
 
     /// <summary>Only a mouse gives the field the keyboard, until − or + is pressed. failure: a tap on a number opens the phone's own
     /// keyboard over the page, and a page that is hidden under a hold afterwards goes on stepping, because the browser's typing element

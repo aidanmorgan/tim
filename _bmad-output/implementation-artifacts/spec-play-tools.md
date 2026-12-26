@@ -313,6 +313,10 @@ Played in Chrome on 26 December 2026 with mouse and keyboard, on these two build
 - A reason near the right edge, at both sizes: "These are already connected." stands whole and inside the page.
 - Not played, because the page answers too fast by hand: a late answer after a Cancel, and a press during a slow change with the view turned meanwhile. For both the native tests are the proof.
 
+`39a2afb8`: Informed passed it on content with no open finding; Blind failed it with one Medium finding, a fault of the repair of the dark outline. Repaired in the commit after it:
+
+- After a number that cannot be read, the click that ended it was carried out: "-" in the depth and then Run ran the machine, "-" in a battery's capacity and then "Disconnect power" removed the connection, and nothing said that the number was refused. A number that can be read went to the machine at the press and not after the lift. The field had given the keyboard back before the page knew of the press. The page knows of it first now, and takes the keyboard itself (`RunIsNotPressedAfterANumberThatCannotBeRead`, `AClickInThePanelWaitsForTheNumberThatItEnds`). The three faulty cases failed before the repair.
+
 **The deleted gate choosers.** Each case laid a wire that closes a loop of gates. The page asks `ConnectionAdmission`, and storing a machine asks the same rules, so the loop itself is tested natively. All 21 cases have a native test, each on the same `LoopCase`, and none had to come back.
 
 | Deleted case | Covered by |

@@ -92,12 +92,19 @@ public partial class NumberRow : HBoxContainer
     private static bool IsFinger(InputEventMouseButton press) => press.Device == InputEvent.DeviceIdEmulation;
 
     /// <summary>A field with the keyboard makes the browser type into an element of its own. A phone then opens its keyboard, and the
-    /// canvas never hears that the page is hidden. So a finger does not give the field the keyboard, and a press elsewhere takes it away.</summary>
+    /// canvas never hears that the page is hidden. So a finger does not give the field the keyboard. A press elsewhere takes it away, but the
+    /// page does that (<see cref="LeaveFor"/>): it hears of the press after this row, and must know of it before the typing ends.</summary>
     public override void _Input(InputEvent @event)
     {
         if (@event is not InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true } press) return;
+        if (_field.HasFocus() && !HasNumberAt(press.Position)) return;
         _field.FocusMode = IsFinger(press) ? FocusModeEnum.None : FocusModeEnum.All;
-        if (_field.HasFocus() && !HasNumberAt(press.Position)) _field.ReleaseFocus();
+    }
+
+    /// <summary>Gives the keyboard back when the player presses elsewhere.</summary>
+    public void LeaveFor(Vector2 press)
+    {
+        if (!HasNumberAt(press)) _field.ReleaseFocus();
     }
 
     /// <summary>The panel's keys type into this number: it shows where, without the keyboard.</summary>
@@ -296,6 +303,7 @@ public partial class Workshop
         {
             _numberRefused = false;
             if (_numberPad.Row is { } typed && !_numberPad.Keeps(mouse.Position)) _leaving = typed;
+            if (GetViewport().GuiGetFocusOwner()?.GetParent() is NumberRow withKeyboard) withKeyboard.LeaveFor(mouse.Position);
             return;
         }
         _lifts++;
