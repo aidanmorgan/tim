@@ -2,7 +2,7 @@
 title: 'The page stops growing: Godot''s unused physics is off (PAGE-MEMORY-GROWTH)'
 type: 'bugfix'
 created: '2026-12-26'
-status: 'in-review'
+status: 'done'
 baseline_revision: 'd3211df5'
 review_loop_iteration: 0
 context:
@@ -62,5 +62,22 @@ The page's one wasm memory was written out and the allocator's blocks were walke
 
 - More than 40 minutes in one page, and any phone.
 - Scenes of more than 1,000 drawn pieces with the settings as published: only that the threshold is far above them.
-</content>
-</invoke>
+
+## Publication receipt, 26 December 2026
+
+`4d9950c7c21c1d9fc84e4d318f0711438a52016b`, fast-forward from `3fee2812`. Independent SnapshotApproval Pass on that SHA; the blind review passed it without findings. Affected classes and guards on the merged tree: 4,653 C# and 216 Node tests, 0 failed, 0 skipped; hook 162 passed. No full round, by the coordinator's decision: the change is three settings and a test. Local publish with 0 guard findings; all 15 recipes of the short play reached their end without a fault. Its own Pages run 51875643751 was cancelled while it was building, because the newer `975ba16a`, pushed right after it, was live already: this commit was never deployed by itself. `975ba16a` contains it; run 51875648694 built and deployed that one.
+
+Live page `975ba16a`, build mark 639338452568531403, 142 parts, 40 Runs of 25 s with a Reset of 5 s, a line through the values of Runs 21 to 40, in MB a minute with its standard error:
+
+| | After Reset | End of the Run | Mean after Reset, Runs 31 to 40 |
+| --- | --- | --- | --- |
+| Live, `975ba16a` | 1.7 ± 0.7 | 0.1 ± 0.9 | 920 MB |
+| Local, `287bdbfb` | 0.5 ± 0.8 | 0.6 ± 0.8 | 918 MB |
+| Before the repair, `2715d877` | 4.6 ± 0.6 | 4.5 ± 0.7 | 1,273 MB |
+
+The live page stays at the level of the local one and grows clearly less than before the repair. A small remaining growth is not excluded: 1.7 ± 0.7 alone does not show a flat line. No faults, no console messages; the build mark was the same before and after. The table takes the Runs as evenly spaced; with their real times, as under "Measured", the line of `2715d877` gives 4.7.
+
+Seen in the short play, older than this commit and with an owner (agent `a31f36882a4e4f260`):
+
+- On a slowed page the status line keeps saying "Playback updated." after Pause and Resume.
+- A lesson opens in the front view, not in the angled one.

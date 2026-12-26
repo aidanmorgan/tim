@@ -14,7 +14,7 @@ interface Port { close(): void; onmessage?: ((event: { data: unknown }) => void)
 enum Changed { TakesOver, ReplacedAfterwards, StoppedAfterwards, Waits, Replaced, PreviousVersion }
 /** How the present worker goes when another tab lets the changed one take over: before it has answered this page, or just after. */
 enum Leaves { Unanswered, Answered }
-/** A silent worker never answers the policy question. */
+/** A silent worker does not answer the policy question before answerLate. */
 interface Options { leaves?: Leaves; silent?: boolean; isolated?: boolean; heldRegistration?: boolean; storage?: Map<string, string>; origin?: number; reply?: unknown; waiting?: Changed; installing?: Changed; published?: Changed; wrongController?: boolean; waitingOnReply?: boolean; initiallyControlled?: boolean; hardReload?: boolean; serviceWorkers?: boolean; site?: Site; refuseStorage?: boolean; }
 type Site = () => { ok: boolean; page: string };
 const page = (build: string) => `<head>\n    <meta name="build" content="${build}">\n</head>`;
@@ -41,7 +41,7 @@ async function harness({ isolated = true, heldRegistration = false, storage = ne
     const refusal = () => { throw new Error('Access is denied for this document.'); };
     const elements = new Map<string, { style: object; textContent: string; hidden: boolean }>();
     const element = (id: string) => { const found = elements.get(id) ?? { style: {}, textContent: '', hidden: true }; elements.set(id, found); return found; };
-    let elapsed = 0, nextTimer = 0, reloads = 0, otherTabOpen = true;
+    let elapsed = 0, nextTimer = 0, reloads = 0, otherTabOpen = true, answerLate = () => {};
     const stages: LoadingStage[] = [];
     let admitRegistration = () => {}, refuseRegistration: (error: Error) => void = () => {};
     const registrationHeld = new Promise<void>((resolve, reject) => { admitRegistration = resolve; refuseRegistration = reject; });
@@ -55,7 +55,7 @@ async function harness({ isolated = true, heldRegistration = false, storage = ne
         const worker = { scriptURL: wrongController ? 'https://example.test/foreign.js' : 'https://example.test/tim/workshop-isolation-worker.js', state: 'activated',
             addEventListener(_name: string, callback: () => void) { watching.add(callback); }, removeEventListener(_name: string, callback: () => void) { watching.delete(callback); },
             postMessage(message: { policyRequest?: boolean }, ports: { peer: Port }[]) { if (message?.policyRequest === true) queueMicrotask(() => {
-                if (silent) return;
+                if (silent) { answerLate = () => ports[0].peer.onmessage?.({ data: reply }); return; }
                 if (waitingOnReply) registration.waiting = changedWorker(Changed.TakesOver);
                 if (goes !== undefined) { worker.state = 'redundant'; setImmediate(() => replaceController(servingWorker())); }
                 if (goes === Leaves.Unanswered) for (const callback of [...watching]) callback();
@@ -116,7 +116,7 @@ async function harness({ isolated = true, heldRegistration = false, storage = ne
         prepare: () => api.prepareIsolation(error => failures.push(error instanceof Error ? error : new Error(String(error))), stage => stages.push(stage)),
         advance: (value: number) => { elapsed = value; },
         expire: () => { for (const [id, callback] of [...timers]) { timers.delete(id); callback(); } },
-        closeOtherTab: () => { otherTabOpen = false; },
+        closeOtherTab: () => { otherTabOpen = false; }, answerLate: () => answerLate(),
         changeController: () => replaceController({})
     };
 }
@@ -272,14 +272,19 @@ for (const [name, options] of held)
         const h = await harness(options); assert.equal(await h.prepare(), true); assert.equal(h.reloads, 0); assert.equal(h.failures.length, 0);
         assert.doesNotThrow(() => h.api.requireIsolation());
     });
+const seconds = async (h: Awaited<ReturnType<typeof harness>>, count: number) => { for (let second = 0; second <= count; second++) { await new Promise(resolve => setImmediate(resolve)); h.expire(); } };
 // Defect: a worker from before 21 October 2026 never answers. Beside another tab the page then waits for ever without a word.
 test('a page whose worker stays silent beside another tab asks the player to close that one, and goes on by itself when it is closed', async () => {
     const storage = new Map(), h = await harness({ silent: true, waiting: Changed.Waits, storage }), preparing = h.prepare();
-    const seconds = async (count: number) => { for (let second = 0; second <= count; second++) { await new Promise(resolve => setImmediate(resolve)); h.expire(); } };
-    await seconds(1); assert.equal(h.stages.at(-1), LoadingStage.Preparing, 'the worker may only be slow');
-    await seconds(10); assert.equal(h.stages.at(-1), LoadingStage.OtherTabs); assert.equal(h.reloads, 0);
-    h.closeOtherTab(); await seconds(1); assert.equal(await preparing, false); assert.equal(h.reloads, 1); assert.equal(h.failures.length, 0);
+    await seconds(h, 1); assert.equal(h.stages.at(-1), LoadingStage.Preparing, 'the worker may only be slow');
+    await seconds(h, 10); assert.equal(h.stages.at(-1), LoadingStage.OtherTabs); assert.equal(h.reloads, 0);
+    h.closeOtherTab(); await seconds(h, 1); assert.equal(await preparing, false); assert.equal(h.reloads, 1); assert.equal(h.failures.length, 0);
     assert.equal(await (await harness({ storage, origin: 101000 })).prepare(), true);
+});
+// Defect: the page has given a slow worker up, and the player closes a running game for nothing.
+test('a page whose worker answers late starts with it, although the other tab stays open', async () => {
+    const h = await harness({ silent: true, waiting: Changed.Waits }), preparing = h.prepare();
+    await seconds(h, 10); h.answerLate(); assert.equal(await preparing, true); assert.equal(h.reloads, 0); assert.equal(h.failures.length, 0);
 });
 // Defect: another tab lets the changed worker take over in the middle of this start. The start then waits for ever for the worker that has gone, or
 // goes on with it and stops as soon as it is replaced.

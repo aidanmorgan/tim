@@ -22,7 +22,7 @@ const scope = new URL('./', location.href);
 const script = new URL('workshop-isolation-worker.js', scope);
 // Information only: nothing stops when this many seconds have passed without an answer.
 const SILENT_SECONDS = 5;
-const unsupportedPolicyMessage ='Unsupported Workshop isolation policy.';
+const unsupportedPolicyMessage = 'Unsupported Workshop isolation policy.';
 let phase = Phase.waiting, controller: ServiceWorker | undefined, lastNavigation = workshopStart.attempt.lastNavigation;
 let pendingCleanup: ((error?: unknown) => void) | undefined;
 let showStage: ShowStage | undefined;

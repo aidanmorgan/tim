@@ -347,11 +347,15 @@ public sealed partial class PalettePlacementTests
     private bool Draws(Workshop scene) { Frame(scene); return RenderingServer.HasChanged(); }
 
     /// <summary>Destroys what is no longer used. The engine counts the end of a material as a change of the picture, and the garbage collector
-    /// brings it at any time: without this, a collection after the last picture would look like a change that the test made.</summary>
+    /// brings it at any time: without this, a collection after the last picture would look like a change that the test made.
+    /// The second round takes what only the first one let go.</summary>
     private static void CollectUnused()
     {
-        GC.Collect();
-        GC.WaitForPendingFinalizers();
+        for (var round = 0; round < 2; round++)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+        }
     }
 
     /// <summary>Draws until nothing is left to draw: lists are laid out and fades end over a few frames.</summary>
@@ -374,7 +378,8 @@ public sealed partial class PalettePlacementTests
             case PictureChange.OtherPartChosen or PictureChange.NothingChosen or PictureChange.ArrowsShown or PictureChange.SizeHandlesShown or PictureChange.SizeDragged:
                 Assert.Empty(Select(scene, parts.Wall)); break;
             case PictureChange.CameraReset: Action(scene, "Zoom +"); break;
-            case PictureChange.GhostMoved: Choose(scene, new("wall")); break;
+            // An earlier test can have left the pointer where this one moves it to.
+            case PictureChange.GhostMoved: Choose(scene, new("wall")); Hover(new(600, 450)); break;
             case PictureChange.Undone: Assert.Empty(Select(scene, parts.Wall)); Action(scene, "Turn 90°"); break;
             case PictureChange.Loaded: Action(scene, "Save"); Assert.Empty(Select(scene, parts.Wall)); Action(scene, "Remove"); break;
             case PictureChange.Reset: Phase(scene, WorkshopSimulationPhase.Running); break;
