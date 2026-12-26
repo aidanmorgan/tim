@@ -131,7 +131,9 @@ A fault that no player can cause has its own defect value and no words. The valu
 <a id="keyboard"></a>
 ### 9. Keyboard
 
-`1` to `4` take a tool, except while a number is typed. With a tool, `Tab` and `Shift+Tab` go through the points that can be taken and the strands of the kind, and `Enter` takes or connects. Without one they go from part to part. `Escape` goes one step back ([rule 1.3](#points)). The words beside a point are the words a pointer would show.
+1. `1` to `4` take a tool, except while a number is typed. `Escape` goes one step back ([rule 1.3](#points)).
+2. `Tab` and `Shift+Tab` go through the page in one order, also during a Run, and leave out what is hidden or switched off. The place where the keyboard is has a ring that is always seen. A list is one stop with the arrow keys inside. `Enter` presses; `Space` is Run and Back to building everywhere. A mouse press leaves no ring and does not keep the keyboard. The order and the details are in the [contract of `PLAY-FOCUS`](../../_bmad-output/implementation-artifacts/spec-play-clear.md#6-play-focus).
+3. The bench is one stop too. The arrow keys go from part to part, or with a tool through the points that can be taken and the strands of the kind, to the nearest one in that direction on the page. `Enter` chooses, takes or connects. The words beside a point are the words a pointer would show.
 
 <a id="numbers"></a>
 ### 10. Numbers
@@ -195,9 +197,20 @@ The four slices of the tools come first, in this order, because they give a play
 | `PLAY-CHAIN` A hanging chain ([spec](../../_bmad-output/implementation-artifacts/spec-play-chain.md)) | A fifth tool, Chain `5` | The rope without a material |
 | `PLAY-CONNECT-3` Reasons, the words only | 6 | Technical refusal texts for connections. Until then the page may show them |
 | `PLAY-CONNECT-4` What is missing | 7, `SocketNeed` | |
-| `PLAY-CONNECT-6` Help and keyboard | 8, 9 but for the keys of the tools | Lesson hints that explain the controls |
+| `PLAY-CONNECT-6` Help and the bench by keyboard | 8, 9.3 | Lesson hints that explain the controls |
 | `PLAY-POSE` Height and turn in a lesson | 11 | Hints that leave the height or the turn to guessing |
 
 Each of the four can be played by itself. A drive chain that turns wheels is the element [EL-201](../planning/elements/EL-201-drive-chain.md) and comes with its engine story.
+
+After `PLAY-TOOLS` come six small slices for what a new player stumbles over, in this order ([one contract](../../_bmad-output/implementation-artifacts/spec-play-clear.md)). `PLAY-STRANDS` and what follows it come after them, because a player who cannot read the page does not get as far as a knot.
+
+| Slice | What it brings | What it deletes |
+| :--- | :--- | :--- |
+| `PLAY-WORDS` | Plain words in lessons, status line and refusals; the lesson's task on the page when it opens | Two of a lesson's texts and the doubles of three; developers' sentences |
+| `PLAY-FITS` | A place that does not fit shows it before the click | The preview that vanishes; the search that begins again under a pointer at rest |
+| `PLAY-CONTRAST` | [What stands on the bench can be seen](visual-and-ux-design.md#on-the-bench) | Strands without an edge; the pipes' pale wall |
+| `PLAY-CUES` | Upright lines, metre marks, the distance to the nearest part | |
+| `PLAY-PREPARED` | A lesson that comes with connections already made | Four of the seven connections that "Saved for later" asks for |
+| `PLAY-FOCUS` | 9.2 | Controls that `Tab` cannot reach |
 
 Slice 0 is complete when its native acceptance rows pass. Every other slice is complete when its cases pass on the live site with human controls only, with mouse and keyboard at the [page sizes](#scope). The cases, the evidence and the reasons for these choices are in the [working experience document](../../_bmad-output/planning-artifacts/ux-designs/ux-tim-2026-12-24/EXPERIENCE.md).
