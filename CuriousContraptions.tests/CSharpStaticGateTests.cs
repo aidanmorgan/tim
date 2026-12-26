@@ -1380,8 +1380,8 @@ public sealed partial class CSharpStaticGateTests
         ["CuriousContraptions.web/CuriousContraptions.web.csproj:CopyWorkshopWorker"] = "a79e7cea3d9c83d7642e5b82656d7f08bb2c5d44a0ced5402ac1bf623f1c00dc",
         ["CuriousContraptions.web/CuriousContraptions.web.csproj:BuildWorkshopAnimation"] = "d1774dd011e62892eebfb5ac80cf83b6c9edc67afa35e69de9545270f6cf5f2a",
         ["CuriousContraptions.web/CuriousContraptions.web.csproj:CopyWorkshopAnimation"] = "e338b57574b2bc439c31ded9d4dc3b3dabd2881a01122ceadef0198dce43edbb",
-        ["CuriousContraptions.web/CuriousContraptions.web.csproj:MarkPublishedBuild"] = "a23746b2f1c14d912d969efe789e1bd5057dc620ef43669110f241f062bbe590",
-        ["CuriousContraptions.web/CuriousContraptions.web.csproj:DeepClean"] = "274968494e58e10a4602963871d8ad2b716955c4601dbe50acf0d596cc220c86",
+        ["CuriousContraptions.web/PublishedSite.targets:AssemblePublishedSite"] = "e066845e262aa593d3e6df38c00784d59db972e41830fd2169207c44ecaf000a",
+        ["CuriousContraptions.web/CuriousContraptions.web.csproj:DeepClean"] = "276f66bf5560614d5e15d04fe05109ef5da6ab42292edb76d682952ee705f9f7",
         // Story 9A.4: the element bundle is generated after every BundleElements build and before the export and publish
         // (no compile settings; the generator runs as a separate process). Story 9A.14 moved its output to
         // elements/elements.bundle.json, the only catalogue the game loads.
@@ -1393,7 +1393,7 @@ public sealed partial class CSharpStaticGateTests
         ["CuriousContraptions.web/WorkerAot.targets:VerifyWorkerAotCompile"] = "2cd1607e706bcc22963d9c46f326b612d6b2ef3acd7897ea67b1e274838c4e81",
         ["CuriousContraptions.web/WorkerAot.targets:VerifyWorkerAotLink"] = "11221e8bbe3e7fb0900e0992aaf8900a3ae29bd15557007633cc3cb1b0460a57",
         ["CuriousContraptions.web/WorkerAot.targets:VerifyWorkerAot"] = "ff4f42bc34e32c7da5b56aa3df816af28a20e1444fd1eff14ecab3845c1e1625",
-        ["CuriousContraptions.web/WorkerAot.targets:VerifyWorkerAotHostBundle"] = "11e52f7490058f57e1505d350a4569fe707880518422dfc923625ab09179fea3",
+        ["CuriousContraptions.web/WorkerAot.targets:VerifyWorkerAotHostBundle"] = "f3536c25ac34d7c288b0e4b7c8944b68f6da5cfa24b0a41e43317838547be468",
     };
 
     /// <summary>The only imports a repository MSBuild file may declare (file to Project attribute). A nested
@@ -1407,7 +1407,7 @@ public sealed partial class CSharpStaticGateTests
         ["CuriousContraptions.Core/CuriousContraptions.Core.csproj"] = ["RuntimeSources.props"],
         ["CuriousContraptions.csproj"] = ["CuriousContraptions.Core/RuntimeSources.props"],
         ["CuriousContraptions.Animation.Worker/CuriousContraptions.Animation.Worker.csproj"] = ["../CuriousContraptions.web/WorkerAot.targets"],
-        ["CuriousContraptions.web/CuriousContraptions.web.csproj"] = ["WorkerAot.targets"],
+        ["CuriousContraptions.web/CuriousContraptions.web.csproj"] = ["PublishedSite.targets", "WorkerAot.targets"],
     };
 
     // Elements that run or load build logic.
@@ -1554,7 +1554,7 @@ public sealed partial class CSharpStaticGateTests
         var workflow = Read(".github/workflows/pages.yml");
         int At(string line) => Assert.Single(Regex.Matches(workflow, "^ +" + Regex.Escape(line) + "$", RegexOptions.Multiline)).Index;
         var publish = At("run: dotnet publish CuriousContraptions.web -c Release --nologo -p:PlaytestDiagnostics=false");
-        var check = At("dotnet run --project tools/BundleElements --no-build -- --check-pack CuriousContraptions.web/AppBundle/godot.pck");
+        var check = At("dotnet run --project tools/BundleElements --no-build -- --check-pack \"$build/godot.pck\"");
         var upload = At("- uses: actions/upload-pages-artifact@v3");
         Assert.True(publish < check && check < upload, $"publish at {publish}, check at {check}, upload at {upload}");
     }

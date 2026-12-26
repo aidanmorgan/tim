@@ -32,6 +32,7 @@
     "CuriousContraptions.Animation.Worker/wwwroot/worker.ts",
     "CuriousContraptions.web/wwwroot/workshop-isolation.ts",
     "CuriousContraptions.web/wwwroot/workshop-isolation-worker.ts",
+    "CuriousContraptions.web/wwwroot/workshop-start.ts",
     "CuriousContraptions.web/wwwroot/workshop-bootstrap.ts",
     "tools/workshop-console.ts",
     "tools/workshop-console.test.ts",

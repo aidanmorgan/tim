@@ -1045,7 +1045,7 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **evidence:** Chrome with the page's processor slowed twenty times: no drawn time passed in 6 of 6 runs (4 of `812706fc`, 2 of `85929552`). Slowed six times, the picture halts for 0.5 to 1.3 s with `812706fc` and for 0.6 to 5.5 s with `85929552`.
 - **cause:** probable, not proven. `WorkshopPoseHistory` keeps seven poses, 58 ms at 120 Hz. A page that handles them later than that finds no two poses around the time it wants to draw.
 - **destination:** the slow-run work and ENGINE-ONE-TICK. Owner: agent `a0172c2be9bc94caf`.
-- **status:** open.
+- **status:** the named cause is gone with ENGINE-ONE-TICK (`d3211df5`): there is no history of seven poses any more. Slowed 4 times with 133 parts the page shows 46 to 50 new pictures a second. Open: slowed 6 and 20 times, as in the evidence, was not measured again.
 
 ### Browsers whose clock moves in steps of 20 µs (live-load-repair, 24 December 2026)
 
@@ -1085,7 +1085,7 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 
 - **source_spec:** `spec-lesson-goal-hotfix.md` section 9, "One search in portions"; the frame limit there is 100 ms.
 - **summary:** a Pipe in hand that comes near another pipe's end needs one exact overlap test of two hollow shapes. The placement search can pause only between such tests. The query itself has to become cheaper.
-- **evidence:** Chrome, release build, 36 parts, on a Mac only: one frame in about 300 with a Pipe in hand took 100 to 167 ms, all others at most 33 ms. A click over a full bench, its search spread over frames, holds the page for at most 200 ms, and 800 ms slowed 4 times. A part of a full bench dragged across it took frames of up to 100 ms (Pipe) and 133 ms (Funnel), the same as before that change, and 367 and 433 ms slowed 4 times, against 300 and 400 ms before. On the bumper-shape branch, 25 December 2026, with the search changed (spec section 9): no frame over 67 ms at normal speed in nine sweeps, and one of 283 ms slowed 4 times, a 90 degree bend put on a bend. An 8 m Pipe dragged beside a 6.9 m Wall or beside another 8 m Pipe, 101 and 140 ms natively in a Debug build, took frames of at most 33 to 67 ms in Chrome, and 100 to 183 ms slowed 4 times. Natively that test takes about 1.7 ms; that it is the cause of the long frame follows from native timing, not from a measurement in the page. No real phone was measured. A Weight 0.16 m through the breech of a level cannon keeps the Simulation worker 67 to 100 % busy for as long as it lies there (Chrome, loaded Mac).
+- **evidence:** Chrome, release build, 36 parts, on a Mac only: one frame in about 300 with a Pipe in hand took 100 to 167 ms, all others at most 33 ms. A click over a full bench, its search spread over frames, holds the page for at most 200 ms, and 800 ms slowed 4 times. A part of a full bench dragged across it took frames of up to 100 ms (Pipe) and 133 ms (Funnel), the same as before that change, and 367 and 433 ms slowed 4 times, against 300 and 400 ms before. On the bumper-shape branch, 25 December 2026, with the search changed (spec section 9): no frame over 67 ms at normal speed in nine sweeps, and one of 283 ms slowed 4 times, a 90 degree bend put on a bend. An 8 m Pipe dragged beside a 6.9 m Wall or beside another 8 m Pipe, 101 and 140 ms natively in a Debug build, took frames of at most 33 to 67 ms in Chrome, and 100 to 183 ms slowed 4 times. On `c2dc6485`, 26 December 2026, load 7 to 19: a click held the page for at most 67 ms, and 267 ms slowed 4 times; the longest frame with a part in hand or dragged was 67 ms, and 117 ms slowed 4 times (the dragged Pipe), 17 ms with the bend put on a bend. Natively that test takes about 1.7 ms; that it is the cause of the long frame follows from native timing, not from a measurement in the page. No real phone was measured. A Weight 0.16 m through the breech of a level cannon keeps the Simulation worker 67 to 100 % busy for as long as it lies there (Chrome, loaded Mac).
 - **rationale:** the query belongs to the shared physics engine, outside the opening view.
 - **destination:** the engine performance stories.
 - **status:** open; accepted by the coordinator for this slice.
@@ -1159,12 +1159,12 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
   2. A page slowed 6 and 20 times shows the ball moving in the frames that it draws, measured by the ball's height against the run clock. The play-faults slice repaired this for the present history of poses; the new ring must keep it, and remove the gap of about a second without a frame just after the start at 20 times.
 - **tests:** irregular, late and burst arrivals; any clock offset or drift between the workers, which must make no difference at all; 10 to 100 % speed; screens of 30, 60 and 120 Hz.
 - **owner and order:** the play-faults lane, its next slice, not before this slice's three open commits (pause rule, declared parts, box and ring) are in. The lane then first gives the coordinator its plan and what it would do differently.
-- **status:** built (`spec-engine-one-tick.md`), not yet published.
+- **status:** published as `d3211df5` on 26 December 2026 (`spec-engine-one-tick.md`).
 
 ### PAGE-MEMORY-GROWTH: the page's memory grows for as long as the game is open (ENGINE-ONE-TICK, 26 December 2026)
 
 - **source_spec:** `_bmad-output/implementation-artifacts/spec-engine-one-tick.md`.
-- **summary:** a page with 142 parts grows by 4 to 5 MB a minute and does not stop within 40 Runs. The published main does the same, so ENGINE-ONE-TICK neither brings nor worsens it. The cause is not found.
+- **summary:** a page with 142 parts grows by 4 to 5 MB a minute and does not stop within 40 Runs. The published main does the same, so ENGINE-ONE-TICK neither brings nor worsens it.
 - **evidence:** Chrome, compiled bundles, 142 standing parts, a Run of 25 s and a Reset of 5 s, 26 December 2026.
   - The page's process after Reset at Run 1, 20 and 40: main (`2715d877`) 1,164, 1,223 and 1,267 MB; `01a86358` 841, 936 and 1,006 MB. Over the second half that is 4.7 and 4.6 MB a minute.
   - **Not .NET:** after a forced full collection at Run 1, 5, 20 and 40 the live heap is 10.7, 10.2, 10.2 and 10.2 MB on the page, 5.3 MB in Simulation and 5.8 MB in Animation each time. It is as flat after 200 Runs of 3 s.
@@ -1173,8 +1173,10 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
   - The page's JavaScript heap grows by about 0.07 MB a Run in both. The graphics buffers do not grow.
   - In Runs of 3 s the growth followed the time and not the number of Runs. That points to something done in each frame.
 - **what it needs:** three pages of 20 minutes each, one that stands in Build, one in a Run without parts and one with 142 parts, and the used pages of the page's memory; then the engine's own memory counter beside them; then what each frame hands over between .NET and the engine (strings, arrays, callables, handles that are not freed).
+- **cause (found on 26 December 2026):** Godot steps its own, unused physics 120 times a second, and its build without threads never frees the task groups that each step opens.
+- **after the repair:** 0.5 MB a minute over Runs 21 to 40, flat within the scatter. A page without parts rises by 15 MB in 20 minutes and falls again: .NET garbage collected late, shown with a forced collection.
 - **owner:** the ENGINE-ONE-TICK lane (agent `a02a9638971564291`), directly after its publication.
-- **status:** open. Deferred by the coordinator under the re-review exception (owner decision, 21 November 2026): confirmed after the third review pass, outside the repair diff, as old as main.
+- **status:** built (`spec-page-memory-growth.md`), not yet published. It was deferred by the coordinator under the re-review exception (owner decision, 21 November 2026): confirmed after the third review pass, outside the repair diff, as old as main.
 
 ### Screens above 165 Hz do not show quite even motion (ENGINE-ONE-TICK, 26 December 2026)
 
@@ -1249,4 +1251,32 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **summary:** a bend with a sweep of 120 degrees or more that leans 1 to 2 degrees on a wide flat face has its nearest contact up to 9 mm too high.
 - **evidence:** the reviewer's contact probe; no shipped part is known to reach it. The code is older than this lane's changes.
 - **destination:** commit 10 of lane `play-faults` (box and cylinder against hollow solids), directly after the slow-run change.
+- **status:** open.
+
+### Tab does not lead from the menu button to the parts list (bumper-shape, 26 December 2026)
+
+- **source_spec:** `_bmad-output/implementation-artifacts/spec-parts-list.md`.
+- **summary:** Tab and the arrow keys stay within the panel that has the focus. From the menu button they never come to the parts list, so without a pointer no part can be taken from it.
+- **evidence:** Chrome, 26 December 2026, page of `c2dc6485`: after a click on a button in the parts panel, Tab goes through the list and Enter takes a part; from the menu button Tab does not leave the bar. It was so on main (`2715d877`) before this branch.
+- **decision:** deferred by the coordinator on 26 December 2026 under Re-review scope (owner decision, 21 November 2026).
+- **owner and destination:** the implementer of lane bumper-shape, in the package of `spec-placement-cues.md`.
+- **status:** open.
+
+### Several places write the building sentence of the status line themselves (review of `f594ffa6`, 26 December 2026)
+
+- **source_spec:** `_bmad-output/implementation-artifacts/spec-lesson-goal-hotfix.md` section 9.
+- **summary:** `Workshop.BuildStatus` says what fits the moment: a part in hand, a connection begun, a part chosen, or nothing. Only an accepted change that ends an old refusal uses it. Choosing a part, putting one down, Escape (`CancelTool`), going back to building (`SetBuildUi`), beginning a connection, a drag of the gizmo and the phases of a Run each write their own sentence. Each fits its moment today, but a new sentence has to be kept right in several places.
+- **what it needs:** the places that mean "what can be done now" use `BuildStatus`; news of a Run and of a drag stays where it is.
+- **decision:** deferred by the coordinator on 26 December 2026 under Re-review scope (owner decision, 21 November 2026).
+- **owner and destination:** the implementer of lane bumper-shape, in the package of `spec-placement-cues.md`.
+- **status:** open.
+
+### The name of the part in hand is empty after an Undo (bumper-shape, 26 December 2026)
+
+- **source_spec:** `_bmad-output/implementation-artifacts/spec-lesson-goal-hotfix.md` section 10.
+- **summary:** after an Undo with a part in hand, the name above the X button of the parts panel is empty. The part stays in hand, the status line says "Click to place" and the next click puts it down.
+- **evidence:** Chrome, page of `c2dc6485`. Same cause on main `d3211df5`, by reading: `UndoAsync` calls `Select(null)`, which empties the name, and nothing writes it again.
+- **decision:** deferred by the coordinator on 26 December 2026 under Re-review scope (owner decision, 21 November 2026): a new finding after the third pass, outside the last repair and what it directly affects, that breaks no hard rule, no required-now criterion and no gameplay.
+- **wording of the rule:** the last sentence of Re-review scope in `_bmad/custom/bmad-loop-protocol.md` lets only "a quality improvement to code or tests" wait, which is narrower than the review repair policy in `AGENTS.md`. The coordinator follows `AGENTS.md`, confirmed the decision knowing this, and reports that the owner has been told.
+- **owner and destination:** the implementer of lane bumper-shape, in the package of `spec-placement-cues.md`, its first item.
 - **status:** open.

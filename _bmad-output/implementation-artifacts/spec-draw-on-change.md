@@ -112,7 +112,7 @@ The other work on the Mac was 13 to 19 in these runs. The setting stays as the e
 
 - [x] `docs/README.md`: the row of the transport document still lists a "clock master" among the workers.
 - [x] `engine/gpu/WorkshopTickLoop.cs`: its comment explains the bound of a turn by the clock master's thread and "probe stamping". It keeps the reason that holds today: commands and their answers wait for one turn at most.
-- [ ] `loadFailed` in both `worker.ts` files: the default `cause = {}` has no caller any more.
+- [x] `loadFailed` in both `worker.ts` files: the default `cause = {}` had no caller any more and is removed.
 
 A search of the current sources and documents found no other text about the removed clocks. Dated records stay as they are. The browser tests in `tools/e2e` still read the removed pose ring; they are switched off until the browser phase, which must bring them up to date.
 

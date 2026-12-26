@@ -21,6 +21,12 @@
         <WasmEnableSIMD>true</WasmEnableSIMD>
         <WasmStripILAfterAOT>true</WasmStripILAfterAOT>
     </PropertyGroup>
+    <!-- 2dog assembles the bundle in its own folder; AssemblePublishedSite puts the site together from it in AppBundle/. The site needs no
+         packed copies of its files: GitHub Pages packs what it sends itself and never reads them. -->
+    <PropertyGroup>
+        <WasmAppDir>$(MSBuildProjectDirectory)/obj/bundle</WasmAppDir>
+        <TwoDogWebPrecompress>false</TwoDogWebPrecompress>
+    </PropertyGroup>
     <!-- Godot project location: the parent directory (hosts are nested inside
          the Godot project, hidden from the Godot editor by their .gdignore) -->
     <PropertyGroup>
@@ -124,22 +130,13 @@
         <Copy SourceFiles="@(_WorkshopAnimationBundle)"
               DestinationFiles="@(_WorkshopAnimationBundle->'$(WasmAppDir)/animation/%(BundleRelativePath)')" />
     </Target>
-    <!-- Each publish marks its page. A page that finds another mark on the site knows that a deployment replaced its files. -->
-    <Target Name="MarkPublishedBuild" AfterTargets="TwoDogWebFinalizeBundle" BeforeTargets="TwoDogWebPrecompressBundle">
-        <PropertyGroup>
-            <_UnmarkedPage>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/wwwroot/index.html'))</_UnmarkedPage>
-            <_MarkedPage>$(_UnmarkedPage.Replace('name="build" content="unpublished"', 'name="build" content="$([System.DateTime]::UtcNow.Ticks)"'))</_MarkedPage>
-        </PropertyGroup>
-        <Error Condition="'$(_MarkedPage)' == '$(_UnmarkedPage)'" Text="index.html has no build mark to replace." />
-        <Error Condition="$(_UnmarkedPage.Contains('%5C'))" Text="index.html holds a backslash, which MSBuild would write as a slash." />
-        <WriteLinesToFile File="$(WasmAppDir)/index.html" Lines="$([MSBuild]::Escape($(_MarkedPage)))" Overwrite="true" />
-    </Target>
-    <!-- Story 9R.0b: the final simulation/ and animation/ folders, and their .br/.gz siblings, are the AOT-verified worker bundles. -->
+    <!-- Story 9R.0b: the simulation/ and animation/ folders of the site that ships are the AOT-verified worker bundles. -->
     <PropertyGroup>
         <WorkerAotRole>Host</WorkerAotRole>
     </PropertyGroup>
+    <Import Project="PublishedSite.targets" />
     <Import Project="WorkerAot.targets" />
     <Target Name="DeepClean" AfterTargets="Clean">
-        <RemoveDir Directories="AppBundle"/>
+        <RemoveDir Directories="AppBundle;$(WasmAppDir)"/>
     </Target>
 </Project>

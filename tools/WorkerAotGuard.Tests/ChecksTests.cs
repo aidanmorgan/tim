@@ -1,4 +1,3 @@
-using System.IO.Compression;
 using System.Text;
 using Xunit;
 
@@ -218,14 +217,6 @@ public sealed class ChecksTests : IDisposable
         Assert.StartsWith("WorkerAot (d): llvm-objdump is missing", Assert.Single(result.Findings), StringComparison.Ordinal);
     }
 
-    private static byte[] Compress(byte[] bytes, bool brotli)
-    {
-        using var output = new MemoryStream();
-        using (Stream encoder = brotli ? new BrotliStream(output, CompressionLevel.Fastest) : new GZipStream(output, CompressionLevel.Fastest))
-            encoder.Write(bytes);
-        return output.ToArray();
-    }
-
     private (string Source, string Copy) Bundle(byte[] source, byte[] copy)
     {
         Directory.CreateDirectory(Path.Combine(_directory, "host"));
@@ -233,35 +224,11 @@ public sealed class ChecksTests : IDisposable
     }
 
     [Fact]
-    public void AnIdenticalHostCopyWithFreshSiblingsPasses()
+    public void AnIdenticalHostCopyPasses()
     {
-        var (source, copy) = Bundle([1, 2, 3], [1, 2, 3]);
-        File.WriteAllBytes(copy + ".br", Compress([1, 2, 3], brotli: true));
-        File.WriteAllBytes(copy + ".gz", Compress([1, 2, 3], brotli: false));
+        var result = Checks.HostCopies([Bundle([1, 2, 3], [1, 2, 3])]);
 
-        var result = Checks.HostCopies([(source, copy)]);
-
-        Assert.Equal(["WORKER_AOT_HOST_FILES=3 identical to the verified worker bundles"], result.Notes);
-    }
-
-    [Fact]
-    public void AStaleBrotliSiblingIsAFinding()
-    {
-        var (source, copy) = Bundle([1, 2, 3], [1, 2, 3]);
-        File.WriteAllBytes(copy + ".br", Compress([9, 9], brotli: true));
-
-        var result = Checks.HostCopies([(source, copy)]);
-
-        Assert.Equal([$"WorkerAot (host): {copy}.br is stale: it does not decompress to {source}."], result.Findings);
-    }
-
-    [Fact]
-    public void AStaleGzipSiblingIsAFinding()
-    {
-        var (source, copy) = Bundle([1, 2, 3], [1, 2, 3]);
-        File.WriteAllBytes(copy + ".gz", Compress([9, 9], brotli: false));
-
-        Assert.False(Checks.HostCopies([(source, copy)]).Passed);
+        Assert.Equal(["WORKER_AOT_HOST_FILES=1 identical to the verified worker bundles"], result.Notes);
     }
 
     [Fact]

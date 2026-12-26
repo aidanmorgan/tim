@@ -46,11 +46,14 @@ jobs:
           test -s CuriousContraptions.web/AppBundle/index.html
           grep -Eq '<meta name="build" content="[0-9]+">' CuriousContraptions.web/AppBundle/index.html
           test -s CuriousContraptions.web/AppBundle/404.html
-          test -s CuriousContraptions.web/AppBundle/godot.wasm
-          test -s CuriousContraptions.web/AppBundle/godot.pck
-          test -s CuriousContraptions.web/AppBundle/_framework/dotnet.js
+          test -s CuriousContraptions.web/AppBundle/workshop-isolation-worker.js
+          # The one folder that holds this build's files. A second one would make this path name nothing.
+          build=$(echo CuriousContraptions.web/AppBundle/build-*)
+          test -s "$build/godot.wasm"
+          test -s "$build/godot.pck"
+          test -s "$build/_framework/dotnet.js"
           # Every scene, icon and glyph the exported catalogue names is in the pack: a game missing one cannot start.
-          dotnet run --project tools/BundleElements --no-build -- --check-pack CuriousContraptions.web/AppBundle/godot.pck
+          dotnet run --project tools/BundleElements --no-build -- --check-pack "$build/godot.pck"
           touch CuriousContraptions.web/AppBundle/.nojekyll
       - name: Record reusable browser artifact
         run: |

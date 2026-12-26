@@ -44,7 +44,7 @@ export async function pageClient(connection?: PlatformConnection) {
     await module.link(async specifier => {
         const exports: Record<string, unknown> = specifier.includes('tick-ring') ? tickRing : specifier.includes('event-ring-cursor')
             ? { EventRingCursor, eventDelivery }
-            : { requireIsolation: () => {}, watchIsolation: () => () => {}, isolationQualified: () => {},
+            : { FileFailure: class extends Error {}, MemoryFailure: class extends Error {}, requireIsolation: () => {}, watchIsolation: () => () => {}, isolationQualified: () => {},
                 isolationEvidence: () => ({}), stopIsolation: () => {}, reportStage: () => {} };
         return new vm.SyntheticModule(Object.keys(exports), function () {
             for (const [key, value] of Object.entries(exports)) this.setExport(key, value);

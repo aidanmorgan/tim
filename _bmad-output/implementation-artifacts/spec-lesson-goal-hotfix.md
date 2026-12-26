@@ -1,3 +1,21 @@
+---
+deferred:
+  - summary: >-
+      EMPTY-NAME-AFTER-UNDO: after an Undo with a part in hand, the name above the X button of the parts panel is empty.
+    evidence: |-
+      Seen in Chrome on the page of c2dc6485. Same cause on main d3211df5, by reading: Undo clears the selection, which empties the name, and nothing writes it again. The part stays in hand, the status line is right and the next click puts it down. Deferred by the coordinator under Re-review scope. Destination: the package of spec-placement-cues.md, its first item.
+    location: >-
+      _bmad-output/implementation-artifacts/deferred-work.md
+    severity: low
+  - summary: >-
+      STATUS-SENTENCES: several places write the building sentence of the status line themselves instead of using BuildStatus.
+    evidence: |-
+      By reading, in the review of f594ffa6. Each sentence fits its moment today. Deferred by the coordinator under Re-review scope. Destination: the package of spec-placement-cues.md.
+    location: >-
+      _bmad-output/implementation-artifacts/deferred-work.md
+    severity: low
+---
+
 # Specification: lesson goal hotfix — a solved lesson shows SOLVED! and part animation carries on
 
 ## 1. Fault
@@ -91,6 +109,19 @@ A lesson's authored answer must be a machine the pointer can build: on the 0.1 m
 - **Tests:** `PutDownTests` covers the rule. `PalettePlacementTests` covers the 135 places from the opening and a turned camera, every part on the bench and on a Conveyor, a dragged part, the height control, the arrow that joins, the opening camera in three window sizes, the depth, and a finger at 412 x 915. Rounds of the repair: 2263 passed and 1 failed (a new enum without its wire role, since added), then, after the last changes, the touched classes and the guards: 835 passed, 0 failed, 0 skipped, every class found by name. After the repair of small drags the wide round: 2276 passed, 0 failed, 0 skipped. After the review of that repair (a nudge never leaves its surface), every class that uses placement or pointer input, and the guards: 1185 passed, 0 failed, 0 skipped. That list missed three tests that this branch had broken: two of `WorkshopWallResourceTests`, which held the ring's old shape, and `HalfPrecisionGuardTests`, which read a word in a comment and a tuple's name. The list is now every test class that uses a type, scene or content this branch changes against main, 162 classes, 107 of them new to the list: 6232 passed and 2 failed, that guard and a drag test whose page was not drawn as the real one is. Both are repaired; the touched classes and the guards after that: 731 passed, 0 failed, 0 skipped. After the review of the nudge along a surface, the same 162 classes: 6238 passed, and the four other test projects in full: 366, 135, 391 and 17 passed; 0 failed, 0 skipped. The test projects under `tools` belong to every round: `SelectionTests` lacked this branch's new engine file.
 - **Nudge over the whole catalogue** (native, every part straight and turned by 30 degrees, six parts on top, 552 pairs, 830,208 steps of an upright phone's pointer at two zooms): never more than one grid cell further from the pointer than the best free place, except in 54 steps with at most 0.05 m more, where the lift of the part counts too; no refusal; one call at most 5 ms and an answer at most 8 ms. In 520 steps the part moves more than 0.5 m at once, at most 1.7 m between the rims of a Basket: gaps and notches of the top. In 161 of them there is also a free place within 0.25 m of the middle, but further from the pointer than the new one.
 - **Chrome, repair:** the playtest lane put each of the 46 parts at four places, 184 of 184 clicks. A ball of each size, the Basketball too, pointed at the floor of the scoop's tray from the opening view stands in it. With a part in hand over 31 parts, a bend among them, the worst frame at each of 64 places: Funnel and Pipe 16.7 ms for 90 % and 33.3 ms at most; Basket, scoop, 90 degree bend and Basketball 16.7 ms at most. No console errors.
-- **Before publication:** this branch lacks main's 7f2991e2, so no drive belt is drawn on it. After the merge of main the line between a Motor and a Conveyor is to be seen in Chrome.
+- **Final code, `c2dc6485`, 26 December 2026** (placement, parts list and main `d3211df5` together):
+  - Full local round: game tests 10,027 passed, the other four test projects 382, 140, 373 and 30, Node 228; 0 failed, 0 skipped, 0 warnings; maintainability 0 violations. E2eRunner shows 389 tests in a plain run and 373 in the round, because the round leaves out the 16 cases on the one browser deferral list (`tools/E2eRunner/BrowserDeferral.cs`).
+  - Chrome, release bundle, 1440 x 900: with the processor slowed 20 times, a waiting click and a waiting release were each met by Escape, Reset, Delete, Run by key and by button, another part, Undo, a turn of the view and "3D view"; each ended as a wait left alone. The 14 lessons played and "Bounce into depth" were solved with their answers, and two deliberate wrong placements were not. The first script of that day shows "A little sidekick" and "Build the rebound" as unsolved, because it still used the Bumper's places from before those lessons were rebuilt. A refusal goes from the status line after the next accepted change, and with a part still in hand the line says "Click to place". A Conveyor driven by a Motor carried a ball off its end, and its drive belt was drawn while building, in the Run and after Reset. No page errors.
+  - Times on a Mac at load 7 to 19, 36 parts: with a part in hand or a dragged one the middle frame was 17 ms and the longest 17 to 67 ms, and 17 to 117 ms slowed 4 times. A click over a full bench held the page for at most 67 ms, and 267 ms slowed 4 times (18 clicks with each of five parts). The first second of a Run of 131 parts, slowed 4 times, had no gap over 100 ms in three Runs. Main was not measured beside it.
 - **Chrome, first candidate** (release bundle, 1440 x 900, pointing only): 46 of 46 parts at the bench's middle, back and front and on a Conveyor, each with a preview; a Basketball at 40 of 40 places. A Basketball put on a Conveyor driven by a Motor was carried off its end. A ball dragged onto a Wall stood on it; a click beside the bench said why. After a turn of the camera the first click placed the part in "Bounce into depth", "The domino effect" and "A change of lift". With touch at 412 x 915, tap, refusal and drag worked. No console errors.
 - **Limits:** on a phone the page is a strip 412 px wide with very small words; the phone lane owns that. A Conveyor without a Motor carries nothing. Admission can accept a solid cylinder that stands on the edge of a hollow wall, because the shared contact query misses that overlap; the engine lane's repair of that query ends this.
+
+## 10. Review Triage Log
+Only the points left open in the last pass stand here. Points left open earlier are in `deferred-work.md`.
+
+| Pass | Finding | Reason | Evidence | Destination |
+| --- | --- | --- | --- | --- |
+| `c2dc6485`, all four reviewers Pass | `[low]` `[defer]` the name above the X button is empty after an Undo with a part in hand | outside the last repair and what it directly affects; the part stays in hand, the status line is right and the next click puts it down | Chrome, page of `c2dc6485`; same cause on main `d3211df5`, by reading | `spec-placement-cues.md`, first item |
+| the same | `[low]` `[defer]` several places write the building sentence themselves | outside the last repair; each sentence fits its moment | by reading, review of `f594ffa6` | `spec-placement-cues.md` |
+
+The coordinator decided both on 26 December 2026 under Re-review scope (owner decision, 21 November 2026). Details in `deferred-work.md`. The Tab gap of the parts list stands in `spec-parts-list.md`.

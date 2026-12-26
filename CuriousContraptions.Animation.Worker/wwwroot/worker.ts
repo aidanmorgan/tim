@@ -3,14 +3,18 @@ import { dotnet } from './_framework/dotnet.js';
 import { EventRingCursor, eventDelivery } from '../event-ring-cursor.js';
 import { TickRingReader } from '../tick-ring.js';
 
-// A rejected module evaluation raises no error event on the page, so a runtime that cannot load reports itself.
-function loadFailed(error: unknown): never {
-    self.postMessage({ failure: true, detail: 'The animation could not load. ' + String(error) });
+// A rejected module evaluation raises no error event on the page, so a runtime that cannot load reports itself, and what the cause is.
+function loadFailed(error: unknown, cause: { fileFailure?: boolean; memoryFailure?: boolean }): never {
+    self.postMessage({ failure: true, ...cause, detail: 'The animation could not load. ' + String(error) });
     self.close();
     throw error;
 }
+// The runtime loads its files and reserves the memory of its program. So a file is the cause, unless the browser refused the memory, which it says
+// with a RangeError, or the program has itself stopped.
+const runtimeFailed = (error: unknown) => loadFailed(error, error instanceof RangeError ? { memoryFailure: true }
+    : { fileFailure: !(error instanceof WebAssembly.RuntimeError) });
 // The loading screen shows how many files have arrived; the runtime finds its files as it loads, so there is no true total.
-const runtime = await dotnet.withModuleConfig({ onDownloadResourceProgress: loaded => self.postMessage({ filesLoaded: loaded }) }).create().catch(loadFailed);
+const runtime = await dotnet.withModuleConfig({ onDownloadResourceProgress: loaded => self.postMessage({ filesLoaded: loaded }) }).create().catch(runtimeFailed);
 interface AnimationHost {
     Bootstrap(bytes: Uint8Array): void;
     ScheduleControl(bytes: Uint8Array): void;
@@ -76,7 +80,7 @@ runtime.setModuleImports<AnimationImports>('workshopAnimation', {
     reply(bytes) { post('animationOutput', bytes); },
     batch(bytes) { post('animationBatch', bytes); }
 });
-const exports = await runtime.getAssemblyExports<AnimationExports>(runtime.getConfig().mainAssemblyName).catch(loadFailed);
+const exports = await runtime.getAssemblyExports<AnimationExports>(runtime.getConfig().mainAssemblyName).catch(runtimeFailed);
 host = exports.CuriousContraptions.Animation.Worker.Program;
 self.onmessage = event => {
     if (disposed) { closeUnownedPorts(event.ports); return; }

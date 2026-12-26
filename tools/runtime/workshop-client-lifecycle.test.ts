@@ -19,6 +19,9 @@ import { EventRingCursor, eventDelivery } from '../../CuriousContraptions.web/ww
 import { AnimationOutputKind, WorkshopCaptureMode } from '../e2e/.wire/curious-contraptions/wire.js';
 import { WorkshopTransportState } from '../e2e/.enums/mirrored.js';
 import { LoadingStage } from '../../CuriousContraptions.web/wwwroot/workshop-isolation.js';
+/** These two stand for the page's own classes: their module needs a page to load. */
+class FileFailure extends Error {}
+class MemoryFailure extends Error { constructor(cause?: unknown) { super('not enough memory', { cause }); } }
 
 const path = pathToFileURL('CuriousContraptions.web/wwwroot/workshop-client.js');
 const source = readFileSync(path, 'utf8');
@@ -71,7 +74,7 @@ async function clientHarness(loadRuntimes = true, failAnimationConstructor = fal
     await module.link(name => {
         const values: Record<string, unknown> = name.includes('tick-ring') ? tickRing
             : name.includes('event-ring') ? { EventRingCursor, eventDelivery }
-            : { requireIsolation: context.requireIsolation, watchIsolation: context.watchIsolation, isolationQualified: context.isolationQualified, isolationEvidence: context.isolationEvidence, stopIsolation: context.stopIsolation, reportStage: (stage: LoadingStage, done?: number) => { stages.push({ stage, done }); } };
+            : { FileFailure, MemoryFailure, requireIsolation: context.requireIsolation, watchIsolation: context.watchIsolation, isolationQualified: context.isolationQualified, isolationEvidence: context.isolationEvidence, stopIsolation: context.stopIsolation, reportStage: (stage: LoadingStage, done?: number) => { stages.push({ stage, done }); } };
         return new vm.SyntheticModule(Object.keys(values), function () { for (const [key, value] of Object.entries(values)) this.setExport(key, value); }, { context: realm });
     });
     await module.evaluate();
@@ -187,8 +190,8 @@ test('the loading screen hears of the simulation files as they arrive, then of t
     h.runtimeReady(0); h.runtimeReady(1);
     h.workers[0].onmessage({ data: { filesLoaded: 5 } }); // a late file does not take the screen back a stage
     assert.deepEqual(h.stages, [
-        { stage: LoadingStage.DownloadingSimulation, done: 0 }, { stage: LoadingStage.DownloadingSimulation, done: 3 },
-        { stage: LoadingStage.DownloadingSimulation, done: 7 }, { stage: LoadingStage.StartingWorkshop, done: undefined }]);
+        { stage: LoadingStage.LoadingSimulation, done: 0 }, { stage: LoadingStage.LoadingSimulation, done: 3 },
+        { stage: LoadingStage.LoadingSimulation, done: 7 }, { stage: LoadingStage.StartingWorkshop, done: undefined }]);
     h.api.dispose(1); await assert.rejects(h.creation);
 });
 test('a simulation that is silent while the game starts is not taken for hung', async () => {
@@ -198,12 +201,25 @@ test('a simulation that is silent while the game starts is not taken for hung', 
     assert.equal(h.api.status(id), WorkshopTransportState.Ready); assert.deepEqual(h.errors, []);
     h.api.dispose(id);
 });
-for (const index of [0, 1]) test(`worker ${index} that reports a failed load rejects the start with its reason`, async () => {
+// Defect: the page cannot tell a file that did not arrive from a worker that refuses the browser, and gives the wrong advice.
+for (const index of [0, 1]) for (const fileFailure of [true, false]) test(`worker ${index} that reports a failed load rejects the start with its reason (a file: ${fileFailure})`, async () => {
     const h = await clientHarness(false);
-    h.workers[index].onmessage({ data: { failure: true, detail: 'The runtime could not load. Error: download failed' } });
+    h.workers[index].onmessage({ data: { failure: true, fileFailure, detail: 'The runtime could not load. Error: download failed' } });
     await assert.rejects(h.creation, /could not load.*download failed/);
+    assert.equal(h.stops[0] instanceof FileFailure, fileFailure);
     assert.ok(h.workers.every(worker => worker.terminated));
 });
+for (const index of [0, 1]) test(`worker ${index} that gets no memory rejects the start for that reason and not for a missing file`, async () => {
+    const h = await clientHarness(false);
+    h.workers[index].onmessage({ data: { failure: true, memoryFailure: true, detail: 'The runtime could not load. RangeError: Out of memory' } });
+    await assert.rejects(h.creation, /not enough memory/);
+    assert.ok(h.stops[0] instanceof MemoryFailure);
+});
+for (const index of [0, 1]) for (const [message, fileFailure] of [['', true], ['A line of the worker threw.', false]] as const)
+    test(`worker ${index} whose error ${fileFailure ? 'has no message did not arrive' : 'has a message is no missing file'}`, async () => {
+        const h = await clientHarness(false); h.workers[index].onerror({ message });
+        await assert.rejects(h.creation, fileFailure ? /worker could not be loaded/ : /A line of the worker threw/); assert.equal(h.stops[0] instanceof FileFailure, fileFailure);
+    });
 
 test('worker failure rejects activation without invoking managed service', async () => {
     const h = await clientHarness(), id = await h.ready();
