@@ -157,17 +157,13 @@ public readonly record struct WorkshopCadenceSettings(
     private WorkshopCadenceSettings Validated() { Validate(); return this; }
 }
 
-/// <summary>
-/// One world projection on the continuously advancing master. Paused world time does not
-/// pause autonomous consumers; they continue using the master directly.
-/// </summary>
+/// <summary>One installed world: which one it is, the tick it stands at or goes on from, and whether it goes on. Its time is its ticks.</summary>
 public readonly record struct WorkshopWorldProjection(
-    SimulationEpoch WorldGeneration, ProjectionEpoch Epoch, SimulationTick AnchorTick,
-    MasterTimeNanoseconds AnchorMaster, WorldPlayback Playback)
+    SimulationEpoch WorldGeneration, ProjectionEpoch Epoch, SimulationTick AnchorTick, WorldPlayback Playback)
 {
     public void Validate(WorkshopCadenceSettings settings)
     {
-        settings.Validate(); Epoch.Validate(); AnchorMaster.Validate();
+        settings.Validate(); Epoch.Validate();
         if (WorldGeneration.Value == 0 || !ClosedSet.IsDefined(Playback) || AnchorTick.Value > settings.RunTickLimit ||
             (Playback == WorldPlayback.Building && AnchorTick.Value != 0) ||
             (Playback == WorldPlayback.Completed && AnchorTick.Value != settings.RunTickLimit))

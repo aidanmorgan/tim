@@ -1,6 +1,6 @@
 # Physics engine and instanced presentation criteria inside playable delivery
 
-These 27 labels are supporting criteria under existing work IDs, staged inside slices of the [current programme](vertical-delivery.md#current-programme--repairs-the-engine-programme-every-element-then-browsers); they are not 27 prerequisite projects. The system they serve is stated once in [engine slices](engine.md) and fixed by the [compilation model](../../design/physics-core-and-soa.md#compilation-model), [solver model](../../design/physics-core-and-soa.md#solver-model) and [game-grade envelope](../../design/physics-core-and-soa.md#game-grade-envelope): one typed scene record compiled at Run, one generic WebAssembly SIMD f32 solver (`wasm-simd128` with one row table solved per island by one kernel in Push, Relax and PostBounce passes, and Dynamic AABB BVH) on a dedicated Web Worker at 120 Hz with 480 Hz substeps, a separate animation worker at 60 Hz, and a browser main-thread universal instanced renderer (`gl.drawElementsInstanced` in WebGL 2, `renderPass.drawIndexed` in WebGPU) reading committed poses via a lock-free zero-copy multi-buffered pose ring (depth derived from tick rate and render delay) in `SharedArrayBuffer`. Residuals clamp or continue; no tick is rejected on a numerical residual.
+These 27 labels are supporting criteria under existing work IDs, staged inside slices of the [current programme](vertical-delivery.md#current-programme--repairs-the-engine-programme-every-element-then-browsers); they are not 27 prerequisite projects. The system they serve is stated once in [engine slices](engine.md) and fixed by the [compilation model](../../design/physics-core-and-soa.md#compilation-model), [solver model](../../design/physics-core-and-soa.md#solver-model) and [game-grade envelope](../../design/physics-core-and-soa.md#game-grade-envelope): one typed scene record compiled at Run, one generic WebAssembly SIMD f32 solver (`wasm-simd128` with one row table solved per island by one kernel in Push, Relax and PostBounce passes, and Dynamic AABB BVH) on a dedicated Web Worker at 120 Hz with 480 Hz substeps, a separate animation worker at 60 Hz, and a browser main-thread universal instanced renderer (`gl.drawElementsInstanced` in WebGL 2, `renderPass.drawIndexed` in WebGPU) reading committed ticks from the lock-free tick ring in `SharedArrayBuffer`. Residuals clamp or continue; no tick is rejected on a numerical residual.
 
 **Proof rule & timing relaxation (stated once):** implement and independently review each criterion with the playable outcome that stages it. Required now: affected production build, the real production C# simulation exercised by native unit and integration tests, ordinary Run/Reset and supported Save/Load, a meaningful negative/control; actual Chrome/Playwright behavior through real controls is acceptance of the [browser phase](vertical-delivery.md#browser-phase) ([release-checklist split](engine.md#release-checklist-split)). Timing budgets, tick latencies (<0.5 ms), zero-clock-debt thresholds over 20 runs, and display-rate 60 FPS pacing are advisory telemetry and target recommendations, not hard gating constraints for development slices. A benchmark check supports the outcome and never substitutes for native simulation proof. Release-only measurements (tick p95, FPS windows, memory, injected loss, device matrix, thermal sessions) belong to the [P0-034 stage gate](../../delivery-workflow.md#stage-gates). Fixed: one WASM SIMD physics authority, canonical f32, puzzle-scale envelope, exact discrete/Reset, typed ABI, supported-device release scope. Algorithms, layout and factoring are negotiable.
 
@@ -39,7 +39,7 @@ These 27 labels are supporting criteria under existing work IDs, staged inside s
 <a id="p014-commit"></a>
 ### P0-014 · p014-commit
 
-**Outcome:** a discarded candidate (non-finite, failed step, stale epoch) never becomes a visible pose in the `SharedArrayBuffer` pose ring; the previous committed pose stays and the tick continues; Reset recovers.
+**Outcome:** a discarded candidate (non-finite, failed step, stale epoch) never becomes a visible pose in the tick ring; the previous committed pose stays and the tick continues; Reset recovers.
 
 <a id="p016-wire"></a>
 ### P0-016 · p016-wire
@@ -89,7 +89,7 @@ These 27 labels are supporting criteria under existing work IDs, staged inside s
 ## ENGINE-CORE-2 · multi-body speculative-contact core (decomposed into <1d thin vertical slices)
 
 Staged through four thin vertical slices (<1 day each) in the roadmap:
-- **ENGINE-CORE-2a1:** Multi-body pose ring and dual-sphere simulation
+- **ENGINE-CORE-2a1:** Multi-body tick publication and dual-sphere simulation
 - **ENGINE-CORE-2a2:** Stable resting contact & restitution via TGS Soft solver. Superseded by ENGINE-ROW-KERNEL ([Physics Core §5.5](../../design/physics-core-and-soa.md#row-table)).
 - **ENGINE-CORE-2a3:** Multi-body Ramp and Wall contact on generic core
 - **ENGINE-CORE-2a4:** Anti-tunneling high-speed wall impact
@@ -138,7 +138,7 @@ Reuse a measured worker/pipeline/SAB buffer resource with one lifetime owner acr
 <a id="p014-batch"></a>
 ### P0-014 · p014-batch
 
-Batch pose ring reads without losing a reliable capture occurrence under slow rendering or display saturation.
+Read the tick ring without losing a reliable capture occurrence under slow rendering or display saturation.
 
 <a id="p033-contention"></a>
 ### P0-033 · p033-contention

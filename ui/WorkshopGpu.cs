@@ -1,6 +1,7 @@
 using Godot;
 using CuriousContraptions.Gpu;
 using System;
+using System.Linq;
 using System.Threading.Tasks;
 
 namespace CuriousContraptions;
@@ -32,9 +33,9 @@ public partial class Workshop
 
     private void RefreshRecoveryControls()
     {
-        // An overdue edit keeps Reset on, which then asks the worker to cancel it.
-        _reset.Disabled = !TakesReset && !(CanResetAuthority && World.TransportState == WorkshopTransportState.TimedOut);
-        _run.Disabled = !CanEdit && !(IsMachineShown && TakesReset);
+        // A change on its way keeps Reset on, which answers. So does any overdue command: Reset then asks the worker to cancel it.
+        _reset.Disabled = !TakesReset && !(CanResetAuthority && (Checks || World.TransportState == WorkshopTransportState.TimedOut));
+        _run.Disabled = !Builds && !(IsMachineShown && TakesReset);
         foreach (var (_, button) in _playbackControls) button.Disabled = !MachineTakesCommands;
     }
     private async void Playback(WorkshopCommandKind kind)
@@ -93,12 +94,13 @@ public partial class Workshop
                 else
                 {
                     _state.Text = "BUILD MODE";
-                    _status.Text = $"Placement rejected: {result.Result.Reason}";
+                    Refuse($"Placement rejected: {result.Result.Reason}");
                 }
                 return false;
             }
             if (_selected is not null && !GodotObject.IsInstanceValid(_selected)) Select(null);
             _state.Text = "BUILD MODE";
+            if (_status.Text == _refusalText.Text) _status.Text = BuildStatus; // An earlier refusal is out of date once a change is accepted.
             return true;
         }
         // Every construction edit ends here, including from async void handlers with no catch of their own (place,
@@ -112,17 +114,30 @@ public partial class Workshop
             else
             {
                 _state.Text = "BUILD MODE";
-                _status.Text = failure;
+                Refuse(WorkshopBenchPlacement.OverlapMessage(World, construction, error) ?? failure);
             }
             return false;
         }
         finally { if (!_workshopUiRemoved) { _gpuPending = false; RefreshRecoveryControls(); RefreshPalette(); RefreshLayers(); RefreshConnectionChoices(); RefreshConnectionArtwork(World.ShownRopes); } }
     }
 
+    /// <summary>After an accepted change the depth in use follows the one part that the change touched, so that the front view shows that part and a
+    /// click takes it: after an Undo always, otherwise only when the part is new or its depth changed. A turn, a lift or a move aside leaves the
+    /// depth that the player picked. A change that touches several parts or none leaves it too.</summary>
+    private void FollowDepth(WorkshopConstruction before, bool undo)
+    {
+        var touched = World.Construction.Instances.Except(before.Instances).Take(2).ToArray();
+        if (touched.Length != 1) return;
+        var now = touched[0];
+        var keepsDepth = before.Instances.FirstOrDefault(was => was.Id == now.Id) is { } earlier && earlier.Cell.Z == now.Cell.Z && earlier.Local.Z == now.Local.Z;
+        if ((undo || !keepsDepth) && World.Parts.FirstOrDefault(shown => shown.AuthoredId == now.Id) is { } part) SetLayer(part.Position.Z);
+    }
+
     private async Task<bool> SubmitUndoableConstruction(WorkshopConstruction previous, WorkshopConstruction proposed)
     {
         if (proposed == previous || !await SubmitConstruction(proposed) || _workshopUiRemoved) return false;
         PushUndo(previous);
+        FollowDepth(previous, undo: false);
         return true;
     }
 
@@ -162,7 +177,7 @@ public partial class Workshop
         catch (Exception error)
         {
             var failure = WorkshopUiFailure.Report(error, Diagnostics);
-            if (!_workshopUiRemoved) _status.Text = failure;
+            if (!_workshopUiRemoved) Refuse(failure);
         }
     }
 }

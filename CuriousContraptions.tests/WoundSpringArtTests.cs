@@ -52,7 +52,7 @@ public sealed class WoundSpringArtTests(NativeSceneFixture godot)
                 var poses = Enumerable.Range(0, harness.Committed.Bodies.Count).Select(i => harness.Committed.Bodies[i])
                     .Where(body => body.Body.Id == headId || body.Body.Id == shaftId)
                     .Select(body => new PresentedBody(body.Body.Id, body.Body.Cell, body.Body.Local, body.Rotation)).ToArray();
-                physical.Apply([part], root.GlobalTransform, new PresentedBodySet(poses));
+                physical.Apply(new([part], []), root.GlobalTransform, new PresentedBodySet(poses));
                 Assert.InRange((coil.Transform * new Vector3(0, -.69f, 0)).DistanceTo(new(0, -.8f, 0)), 0f, .001f);
                 Assert.InRange((coil.Transform * new Vector3(0, .69f, 0)).DistanceTo(head.Position + new Vector3(0, -.32f, 0)), 0f, .001f);
                 Assert.Equal(new Vector3(.6f, -.1f, .1004f), index.Position);

@@ -1,13 +1,11 @@
 using CuriousContraptions.Abstractions;
-using System;
 
 namespace CuriousContraptions.Gpu;
 
-public enum PresentationBoundary { Continuous, Seed, Run, Completed }
-public enum PresentationQuality { AwaitingHistory, Interpolated, ClockInvalid, Stale, Terminal, Faulted, Retired }
-public readonly record struct PresentationSimulationTime(PhysicalTime Time);
-public readonly record struct WorkshopPresentationSample(PresentedBodySet Bodies, MonotonicNanoseconds? DisplayWall,
-    PresentationSimulationTime SimulationTime, PresentationQuality Quality, WorkshopPresentationEvidence Evidence = default, PhysicsCaptureRead Captures = default, WorkshopClockStamp? FeedbackCapture = null, PhysicsActivationRead Activations = default, PhysicsTimerRead Timers = default, PhysicsIntegrityRead IntegrityObservers = default, PhysicsPresentationRead Presentation = default);
-public readonly record struct PresentationEndpoint(SimulationTick Tick, WorkshopClockStamp Capture, MappedCapture? Mapped);
-public readonly record struct WorkshopPresentationEvidence(MonotonicNanoseconds SelectedAt, ulong ClockEpoch, ulong DisplayEpoch,
-    SimulationEpoch WorldEpoch, PresentationEndpoint? Latest, PresentationEndpoint? Before, PresentationEndpoint? After);
+/// <summary>What one frame draws: one <paramref name="Moment"/> of one world. The latches and levels are those of the tick that the picture
+/// has reached; <paramref name="Following"/> is the tick after it and <paramref name="Part"/> the part of the way there, for a belt's wheel
+/// angle and a rope's ends.</summary>
+public readonly record struct WorkshopPresentationSample(SimulationEpoch World, PresentedBodySet Bodies, PhysicalTime Moment,
+    PhysicsCaptureRead Captures = default, PhysicsActivationRead Activations = default, PhysicsTimerRead Timers = default,
+    PhysicsIntegrityRead IntegrityObservers = default, PhysicsPresentationRead Presentation = default,
+    PhysicsPresentationRead? Following = null, float Part = 0f);

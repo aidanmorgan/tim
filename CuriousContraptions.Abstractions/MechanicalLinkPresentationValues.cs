@@ -26,8 +26,8 @@ public readonly record struct CompiledMechanicalRim(GpuBodyId Support, RevoluteC
 
 public readonly record struct CompiledMechanicalLink(AnimationTargetId Target, CompiledMechanicalRim Source, CompiledMechanicalRim TargetRim);
 
-/// <summary>One complete animation-owned route; positions are world metres at the named committed tick.</summary>
-public sealed record MechanicalLinkGeometry(AnimationTargetId Target, SimulationTick Tick,
+/// <summary>One complete drawn route; positions are world metres at the named moment of the world.</summary>
+public sealed record MechanicalLinkGeometry(AnimationTargetId Target, PhysicalTime Moment,
     ImmutableArray<Vector3> Points, Vector3 SourceMarker, Vector3 TargetMarker)
 {
     public const ulong TargetBase = 6UL << 32;
@@ -41,6 +41,3 @@ public sealed record MechanicalLinkGeometry(AnimationTargetId Target, Simulation
         if (Points[0] != Points[^1]) throw new ArgumentException("Mechanical route must close.");
     }
 }
-
-public sealed record MechanicalLinkSample(SimulationEpoch World, ulong Generation, PulseOrdinal Pulse,
-    MasterTimeNanoseconds AppliedAt, MechanicalLinkGeometry Geometry);

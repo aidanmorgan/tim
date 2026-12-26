@@ -137,7 +137,7 @@ public sealed class WorkshopReadTests
         var layout = PhysicsGpuAbi.Layout(result.World);
         var bodies = PhysicsGpuAbi.ReadDynamicBodies(result.World);
         var motion = PhysicsMotionRead.Decode(result.World.AsSpan(layout.MotionOffset, layout.MotionBytes), bodies, new(1));
-        Assert.True(motion.TrySample(body, new(1, -2048), out var pose));
+        Assert.True(motion.TrySample(0, body, new(1, -2048), out var pose));
         const double elapsed = .5 / 480;
         var angle = 128 * elapsed;
         var x = (pose.Cell.X + (double)pose.Local.X) / 16;
@@ -149,12 +149,64 @@ public sealed class WorkshopReadTests
         var axis = System.Numerics.Vector3.Transform(System.Numerics.Vector3.UnitX, q);
         Assert.InRange(axis.X - Math.Cos(angle), -.002, .002);
         Assert.InRange(axis.Y - Math.Sin(angle), -.002, .002);
-        Assert.False(motion.TrySample(body, new(motion.LastOrdinal), out _));
+        Assert.False(motion.TrySample(0, body, new(motion.LastOrdinal), out _));
         // Unsupported record width is refused, with no alternate reader for the former payload.
         Assert.Throws<ArgumentException>(() => PhysicsMotionRead.Decode(new byte[16 + 8 * 160], bodies, new(1)));
     }
 
-     [Theory]
+    /// <summary>A tick carries a piece for each step of each body and no empty ones, at every cadence.</summary>
+    [Theory]
+    [InlineData(SimulationCadence.Hz60, 8)]
+    [InlineData(SimulationCadence.Hz120, 4)]
+    [InlineData(SimulationCadence.Hz240, 2)]
+    public void AMotionRecordIsAsLongAsThePiecesOfItsTick(SimulationCadence cadence, int stepsPerTick)
+    {
+        var scene = new LawScene(false);
+        var body = scene.Sphere(new(0, 5, 0), .1f, 1f, LawMaterial.Domino, new(1, 0, 0), default, 0, 0);
+        scene.Sphere(new(3, 5, 0), .1f, 1f, LawMaterial.Domino, new(1, 0, 0), default, 0, 0);
+        var world = scene.Admit(cadence).Step(1).World;
+        var layout = PhysicsGpuAbi.Layout(world);
+        var bodies = PhysicsGpuAbi.ReadDynamicBodies(world);
+        var motion = PhysicsMotionRead.Decode(world.AsSpan(layout.MotionOffset, layout.MotionBytes), bodies, new(1));
+
+        Assert.Equal(PhysicsMotionRead.HeaderBytes + 2 * stepsPerTick * PhysicsMotionRead.PieceBytes, motion.Bytes.Length);
+        var received = PhysicsMotionRead.DecodeRecord(motion.Bytes, bodies, new(1), TickContent.Whole);
+        Assert.True(motion.TrySample(0, body, new(1, -2048), out var sent));
+        Assert.True(received.TrySample(0, body, new(1, -2048), out var drawn));
+        Assert.Equal(sent, drawn);
+    }
+
+    /// <summary>A record of one body with so many pieces that states another number, or whose number does not fit the tick's four steps, is
+    /// refused, also by a reader that wants no path. Eight pieces of which four are used is the world's own room, not a record.</summary>
+    [Theory]
+    [InlineData(3, 4u)]
+    [InlineData(5, 4u)]
+    [InlineData(8, 4u)]
+    [InlineData(4, 3u)]
+    [InlineData(4, 5u)]
+    [InlineData(4, uint.MaxValue)]
+    [InlineData(3, 3u)]
+    [InlineData(5, 5u)]
+    [InlineData(0, 0u)]
+    public void AMotionRecordOfAnotherLengthIsRefused(int pieces, uint stated)
+    {
+        var body = new CanonicalBody(new(1), 2, 1, default, default, default);
+        var bytes = MotionBytes(body)[..(PhysicsMotionRead.HeaderBytes + pieces * PhysicsMotionRead.PieceBytes)];
+        U32(bytes, PhysicsMotionRead.CountOffset, stated);
+        Assert.Throws<ArgumentException>(() => PhysicsMotionRead.DecodeRecord(bytes, Bodies(body), new(1), TickContent.Whole));
+        Assert.Throws<ArgumentException>(() => PhysicsMotionRead.DecodeRecord(bytes, Bodies(body), new(1), TickContent.States));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(PhysicsMotionRead.HeaderBytes - 1)]
+    public void AMotionRecordWithoutAWholeHeaderIsRefused(int length)
+    {
+        var body = new CanonicalBody(new(1), 2, 1, default, default, default);
+        Assert.Throws<ArgumentException>(() => PhysicsMotionRead.DecodeRecord(new byte[length], Bodies(body), new(1), TickContent.States));
+    }
+
+    [Theory]
     [InlineData(SimulationCadence.Hz60)]
     [InlineData(SimulationCadence.Hz120)]
     [InlineData(SimulationCadence.Hz240)]
@@ -169,12 +221,12 @@ public sealed class WorkshopReadTests
         var bodies = PhysicsGpuAbi.ReadDynamicBodies(result.World);
         var motion = PhysicsMotionRead.Decode(result.World.AsSpan(layout.MotionOffset, layout.MotionBytes), bodies, new(1));
         Assert.True(result[body].Velocity.Y > 15, "The ordinary contact must produce a substantial elastic rebound.");
-        Assert.True(motion.TrySample(body, new(1, -2048), out var pose));
+        Assert.True(motion.TrySample(0, body, new(1, -2048), out var pose));
         var sampledHeight = (pose.Cell.Y + pose.Local.Y) / 16;
         // The first interval is integrated while support arrests the incoming sphere; restitution is applied afterward.
         // A 5 mm contact allowance excludes using the later >15 m/s rebound early (over 15 mm at this midpoint).
         Assert.InRange(sampledHeight - height, -.005f, .005f);
-        Assert.False(motion.TrySample(body, new(motion.LastOrdinal), out _));
+        Assert.False(motion.TrySample(0, body, new(motion.LastOrdinal), out _));
     }
 
     [Theory]
@@ -186,7 +238,6 @@ public sealed class WorkshopReadTests
         var body = bodyPresent ? new CanonicalBody(new(1), 2, 0, default, default, default) : (CanonicalBody?)null;
         var bodies = body.HasValue ? Bodies(body.Value) : default;
         var read = new WorkshopRead(new(2), new(0), new(0), bodies, new(4),
-            new(WorkshopClockDomain.SimulationMonotonic, new(1), new(100_000_000), new(100_000)),
             Captures: captured ? new PhysicsCaptureRead([CaptureLatch.Clear(new(9), new(1))]) : default,
             Motion: PhysicsMotionRead.Decode(new byte[PhysicsMotionRead.ByteLength(bodies.Count)], bodies, new(0)));
         var bytes = WorkshopWireFlatBuffers.EncodeResponse(Response(read));
@@ -196,7 +247,7 @@ public sealed class WorkshopReadTests
         Assert.True(first.HasSameContent(second));
         Assert.True(first == second); // Independent immutable backing arrays must compare by canonical content.
         Assert.False(first.HasSameContent(second with { Revision = new(5) }));
-        Assert.False(first.HasSameContent(second with { Capture = second.Capture!.Value with { Time = new(100_000_001) } }));
+        Assert.False(first.HasSameContent(second with { PhysicalRevision = new(1) }));
         if (bodyPresent)
         {
             var signedZero = second.Bodies[0].Body with { Local = new(BitConverter.UInt32BitsToSingle(0x80000000), 0f, 0f) };
@@ -216,7 +267,6 @@ public sealed class WorkshopReadTests
         var motion = MotionBytes(body);
         var piece = PhysicsMotionRead.HeaderBytes;
         var read = new WorkshopRead(new(2), new(1), new(1), Bodies(body), new(4),
-            new(WorkshopClockDomain.SimulationMonotonic, new(1), new(100_000_000), new(100_000)),
             Captures: new([new(new(9), new(1), CaptureLatchPhase.Latched, 1, 0f)]),
             Motion: PhysicsMotionRead.Decode(motion, Bodies(body), new(1)));
         var encoded = WorkshopWireFlatBuffers.EncodeResponse(Response(read));
@@ -276,13 +326,13 @@ public sealed class WorkshopReadTests
         for (var i = 0; i < 4; i++)
             F(bytes, PhysicsMotionRead.HeaderBytes + i * PhysicsMotionRead.PieceBytes + PhysicsMotionRead.VelocityOffset, 8f);
         var motion = PhysicsMotionRead.Decode(bytes, Bodies(body), new(15));
-        Assert.True(motion.TrySample(body.Id, new(58, -2048), out var pose));
+        Assert.True(motion.TrySample(0, body.Id, new(58, -2048), out var pose));
         // Each piece starts at its own committed COM; half a substep at 8 m/s is 1/120 m.
         Assert.InRange((pose.Cell.X + (double)pose.Local.X) / 16 - 1.0 / 120, -1e-7, 1e-7);
-        Assert.True(motion.TrySample(body.Id, new(58), out var boundary));
+        Assert.True(motion.TrySample(0, body.Id, new(58), out var boundary));
         Assert.Equal(default(CellOrigin), boundary.Cell);
         Assert.Equal(default(LocalPosition), boundary.Local);
-        Assert.False(motion.TrySample(body.Id, new(60), out _)); // PoseHistory owns the committed endpoint.
+        Assert.False(motion.TrySample(0, body.Id, new(60), out _)); // The endpoint is the committed tick itself.
         var gap = (byte[])bytes.Clone();
         U32(gap, PhysicsMotionRead.HeaderBytes + PhysicsMotionRead.StartOrdinalOffset, 55);
         Assert.Throws<ArgumentException>(() => PhysicsMotionRead.Decode(gap, Bodies(body), new(15)));
@@ -308,7 +358,6 @@ public sealed class WorkshopReadTests
         Assert.Equal(WorkshopSimulationPhase.Running, decoded.Phase);
         Assert.Equal(read.Epoch, decoded.Read.Epoch);
         Assert.Equal(read.Revision, decoded.Read.Revision);
-        Assert.Equal(read.Capture, decoded.Read.Capture);
         NoFixedCapacityTests.AssertSameState(read, decoded.Read, "motion response");
         foreach (var snapshot in new[] { motion, decoded.Read.Motion! })
         {
@@ -318,17 +367,17 @@ public sealed class WorkshopReadTests
             Assert.Equal(4u, snapshot.LastOrdinal);
             foreach (var ordinal in new[] { .5, 1.5, 2.5, 3.5 })
             {
-                Assert.True(snapshot.TrySample(body.Id, new((ulong)(ordinal + .5), -2048), out var pose));
+                Assert.True(snapshot.TrySample(0, body.Id, new((ulong)(ordinal + .5), -2048), out var pose));
                 Assert.Equal(body.Id, pose.Id);
                 Assert.Equal(CanonicalRotation.Identity, pose.Rotation);
                 Assert.Equal(0, pose.Cell.Y); Assert.Equal(0f, pose.Local.Y);
                 Assert.Equal(0, pose.Cell.Z); Assert.Equal(0f, pose.Local.Z);
                 // This codec/interpolation check allows f32 rounding of x=v*t; it is not a scene-drift acceptance bound.
                 Assert.InRange((pose.Cell.X + (double)pose.Local.X) / 16 - 8 * .5 / 480, -1e-7, 1e-7);
-                Assert.True(changed.TrySample(body.Id, new((ulong)(ordinal + .5), -2048), out var faster));
+                Assert.True(changed.TrySample(0, body.Id, new((ulong)(ordinal + .5), -2048), out var faster));
                 Assert.True((faster.Cell.X + (double)faster.Local.X) / 16 > (pose.Cell.X + (double)pose.Local.X) / 16);
             }
-            Assert.False(snapshot.TrySample(new(2), new(1), out _));
+            Assert.False(snapshot.TrySample(0, new(2), new(1), out _));
         }
     }
 
@@ -364,20 +413,18 @@ public sealed class WorkshopReadTests
         Assert.Throws<ArgumentException>(() => motion.ValidateBinding(default, new(1)));
         motion = PhysicsMotionRead.Decode(new byte[PhysicsMotionRead.ByteLength(0)], default, new(0));
         var read = new WorkshopRead(new(2), new(0), new(0), default, new(4),
-            new(WorkshopClockDomain.SimulationMonotonic, new(1), new(100_000_000), new(100_000)),
             Motion: motion);
         var encoded = WorkshopWireFlatBuffers.EncodeResponse(Response(read));
         var decoded = WorkshopWireFlatBuffers.DecodeResponse(encoded).Read;
         NoFixedCapacityTests.AssertSameState(read, decoded, "empty admission");
         Assert.Equal(read.Epoch, decoded.Epoch);
         Assert.Equal(read.Revision, decoded.Revision);
-        Assert.Equal(read.Capture, decoded.Capture);
         Assert.NotNull(decoded.Motion);
         Assert.Equal(0, decoded.Motion.Count);
         Assert.Equal(0u, decoded.Motion.Substeps);
         Assert.Equal(0u, decoded.Motion.FirstOrdinal);
         Assert.Equal(0u, decoded.Motion.LastOrdinal);
-        Assert.False(decoded.Motion.TrySample(body.Id, default, out _));
+        Assert.False(decoded.Motion.TrySample(0, body.Id, default, out _));
     }
 
     [Theory]
@@ -451,7 +498,6 @@ public sealed class WorkshopReadTests
 
     private static WorkshopRead MotionRead(CanonicalBody body, PhysicsMotionRead motion) =>
         new(new(2), new(1), new(1), Bodies(body), new(4),
-            new(WorkshopClockDomain.SimulationMonotonic, new(1), new(100_000_000), new(100_000)),
             Motion: motion);
 
     private static PhysicsBodyReadSet Bodies(CanonicalBody body) =>
@@ -475,7 +521,7 @@ public sealed class WorkshopReadTests
     private static WorkshopResponse Response(WorkshopRead read) => new(new(1), WorkshopResponseKind.Acknowledgement,
         new(WorkshopCommandOutcome.Applied, WorkshopRejection.None),
         read.Tick.Value == 0 ? WorkshopSimulationPhase.Building : WorkshopSimulationPhase.Running,
-        read, new(11, 23), default, new(1), new(1), new(1), new(read.Tick.Value));
+        read, new(11, 23), default, new(1), new(1), new(read.Tick.Value));
     private static void U32(byte[] bytes, int offset, uint value) => BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(offset), value);
     private static void F(byte[] bytes, int offset, float value) => BinaryPrimitives.WriteSingleLittleEndian(bytes.AsSpan(offset), value);
 }

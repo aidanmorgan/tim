@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
@@ -538,6 +539,8 @@ public sealed class IdentityTests : IDisposable
         var token = TestContext.Current.CancellationToken;
         var output = Path.Combine(_work.FullName, "out-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(output);
+        // The waiting file looks for its release in TMPDIR: the one directory a suite file is told of that this test can choose.
+        var parent = new Hashtable(Environment.GetEnvironmentVariables()) { ["TMPDIR"] = _work.FullName };
         var dependencies = new RunDependencies
         {
             VerifyArtifact = () => { }, // These fixtures inject bundle/source boundaries independently of CI provenance.
@@ -545,7 +548,7 @@ public sealed class IdentityTests : IDisposable
             Watch = directory => watcher ?? new FileSystemBundleWatcher(directory),
             Ports = new FreePortSource(),
             TsxLoader = Toolchain.ResolveTsxLoader(Home),
-            ParentEnvironment = Environment.GetEnvironmentVariables(),
+            ParentEnvironment = parent,
             WallLimit = TimeSpan.FromMinutes(2),
             SuitePath = label => $"tools/E2eRunner.Tests/Fixtures/{label}.test.ts",
         };
@@ -554,14 +557,14 @@ public sealed class IdentityTests : IDisposable
         var run = RunEngine.RunAsync(options, dependencies, token);
         while (!File.Exists(Path.Combine(output, "wait.tap")) && !run.IsCompleted) await Task.Delay(100, token);
         await Task.Delay(1500, token);
-        await duringRun(output);
+        await duringRun(Path.Combine(_work.FullName, "release"));
         return await run;
     }
 
     [Fact]
     public async Task UnchangedRunPasses()
     {
-        var summary = await RunWaitingAsync(Bundle("steady", "one"), output => File.WriteAllTextAsync(Path.Combine(output, "release"), ""));
+        var summary = await RunWaitingAsync(Bundle("steady", "one"), release => File.WriteAllTextAsync(release, ""));
         Assert.Equal(Verdict.Pass, summary.Verdict);
         Assert.Equal(summary.Header["bundleIdentity.start"], summary.Header["bundleIdentity.end"]);
     }
@@ -580,11 +583,11 @@ public sealed class IdentityTests : IDisposable
     public async Task BundleChangedAndRestoredIsStillIdentityChanged()
     {
         var bundle = Bundle("restored", "one");
-        var summary = await RunWaitingAsync(bundle, async output =>
+        var summary = await RunWaitingAsync(bundle, async release =>
         {
             await File.WriteAllTextAsync(Path.Combine(bundle, "js", "app.js"), "two");
             await File.WriteAllTextAsync(Path.Combine(bundle, "js", "app.js"), "one");
-            await File.WriteAllTextAsync(Path.Combine(output, "release"), "");
+            await File.WriteAllTextAsync(release, "");
         });
         Assert.Equal(Verdict.IdentityChanged, summary.Verdict);
         Assert.Equal(summary.Header["bundleIdentity.start"], summary.Header["bundleIdentity.end"]);
@@ -595,10 +598,10 @@ public sealed class IdentityTests : IDisposable
     {
         var bundle = Bundle("silenced", "one");
         using var silent = new SilentWatcher();
-        var summary = await RunWaitingAsync(bundle, async output =>
+        var summary = await RunWaitingAsync(bundle, async release =>
         {
             await File.WriteAllTextAsync(Path.Combine(bundle, "js", "app.js"), "two");
-            await File.WriteAllTextAsync(Path.Combine(output, "release"), "");
+            await File.WriteAllTextAsync(release, "");
         }, silent);
         Assert.Equal(Verdict.IdentityChanged, summary.Verdict);
         Assert.Contains("re-hash", summary.Detail, StringComparison.Ordinal);
@@ -802,10 +805,10 @@ public sealed class IdentityTests : IDisposable
         var root = _work.FullName;
         Processes.Git(root, "init", "-q");
         var e2e = Directory.CreateDirectory(Path.Combine(root, "tools", "e2e")).FullName;
-        var summary = await RunWaitingAsync(Bundle("retired", "one"), async output =>
+        var summary = await RunWaitingAsync(Bundle("retired", "one"), async release =>
         {
             await File.WriteAllTextAsync(Path.Combine(e2e, "package.json"), "retired manifest appeared");
-            await File.WriteAllTextAsync(Path.Combine(output, "release"), "");
+            await File.WriteAllTextAsync(release, "");
         }, sources: () => SourceIdentity.SuiteSources(root, []));
         Assert.Equal(Verdict.IdentityChanged, summary.Verdict);
         Assert.Contains("suite sources changed", summary.Detail, StringComparison.Ordinal);
@@ -816,10 +819,10 @@ public sealed class IdentityTests : IDisposable
     {
         var source = Path.Combine(_work.FullName, "suite-source.ts");
         await File.WriteAllTextAsync(source, "one", TestContext.Current.CancellationToken);
-        var summary = await RunWaitingAsync(Bundle("sources", "one"), async output =>
+        var summary = await RunWaitingAsync(Bundle("sources", "one"), async release =>
         {
             await File.WriteAllTextAsync(source, "two");
-            await File.WriteAllTextAsync(Path.Combine(output, "release"), "");
+            await File.WriteAllTextAsync(release, "");
         }, sources: () => BundleManifest.Hash(File.ReadAllBytes(source)));
         Assert.Equal(Verdict.IdentityChanged, summary.Verdict);
         Assert.Contains("suite sources changed", summary.Detail, StringComparison.Ordinal);

@@ -4,12 +4,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import vm from 'node:vm';
-import * as poseRing from '../../CuriousContraptions.web/wwwroot/pose-ring.js';
-import * as clockRing from '../../CuriousContraptions.web/wwwroot/clock-ring.js';
 import * as eventRingCursor from '../../CuriousContraptions.web/wwwroot/event-ring-cursor.js';
-import * as committedReadSlot from '../../CuriousContraptions.web/wwwroot/committed-read-slot.js';
+import * as tickRing from '../../CuriousContraptions.web/wwwroot/tick-ring.js';
 
-enum LoadStep { NativeClock, Runtime, Exports }
+enum LoadStep { Runtime, Exports }
 
 /** What a worker posts of its failure. */
 interface Posted { failure?: boolean; fileFailure?: boolean; memoryFailure?: boolean; detail?: string }
@@ -29,9 +27,7 @@ async function load(path: string, failing: LoadStep, cause: Error = lostFile) {
     });
     const modules: Record<string, Record<string, unknown>> = {
         './_framework/dotnet.js': { dotnet: { withModuleConfig() { return this; }, create: async () => { await step(LoadStep.Runtime); return runtime; } } },
-        '../native-clock.js': { admitNativeClock: () => step(LoadStep.NativeClock), nativeNow: () => 0, nativeClockEvidence: () => [] },
-        '../pose-ring.js': poseRing, '../clock-ring.js': clockRing, '../event-ring-cursor.js': eventRingCursor,
-        '../committed-read-slot.js': committedReadSlot
+        '../tick-ring.js': tickRing, '../event-ring-cursor.js': eventRingCursor
     };
     const worker = new vm.SourceTextModule(readFileSync(path, 'utf8'), { context });
     await worker.link(name => {
@@ -45,18 +41,16 @@ async function load(path: string, failing: LoadStep, cause: Error = lostFile) {
     return { posted, closed, cause };
 }
 
-for (const [path, steps] of [['CuriousContraptions.Simulation/wwwroot/worker.js', [LoadStep.NativeClock, LoadStep.Runtime, LoadStep.Exports]],
-    ['CuriousContraptions.Animation.Worker/wwwroot/worker.js', [LoadStep.NativeClock, LoadStep.Runtime, LoadStep.Exports]],
-    ['CuriousContraptions.Simulation/wwwroot/clock-master.js', [LoadStep.NativeClock]]] as const)
-    for (const failing of steps)
+for (const path of ['CuriousContraptions.Simulation/wwwroot/worker.js', 'CuriousContraptions.Animation.Worker/wwwroot/worker.js'])
+    for (const failing of [LoadStep.Runtime, LoadStep.Exports])
         test(`${path} tells the page when it cannot load (${LoadStep[failing]})`, async () => {
             const { posted, closed, cause } = await load(path, failing);
             assert.equal(posted.length, 1);
             assert.equal(posted[0].failure, true);
             assert.ok(posted[0].detail?.includes(cause.message));
             assert.equal(closed, 1);
-            // Defect: a refused clock is taken for a missing file, or a missing file for a refusal, and the player gets the wrong advice.
-            assert.equal(posted[0].fileFailure === true, failing !== LoadStep.NativeClock);
+            // Defect: a missing file is taken for a refusal, and the player gets the wrong advice.
+            assert.equal(posted[0].fileFailure, true);
             assert.notEqual(posted[0].memoryFailure, true);
         });
 

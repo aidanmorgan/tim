@@ -8,6 +8,14 @@ context:
   - '{project-root}/docs/testing-guidance.md'
   - '{project-root}/docs/design/visual-and-ux-design.md'
   - '{project-root}/docs/design/worker-transport-and-lifecycle.md'
+deferred:
+  - summary: >-
+      TAB-TO-PARTS-LIST: Tab does not lead from the menu button to the parts list.
+    evidence: |-
+      Seen in Chrome on the page of c2dc6485, and so on main 2715d877 before this branch. Deferred by the coordinator under Re-review scope. Destination: the package of spec-placement-cues.md.
+    location: >-
+      _bmad-output/implementation-artifacts/deferred-work.md
+    severity: low
 ---
 
 # The parts list keeps its rows
@@ -22,7 +30,7 @@ context:
 
 **Changes.**
 
-1. *The rows stay.* `ui/WorkshopPalette.cs` builds the rows once for an inventory. After that only what a row shows changes: its count, and whether it can be chosen. The rows used to lose the keyboard whenever they were built anew; now it is a rule. A row pressed with the mouse or a finger never keeps the keyboard, whether it is grey or not. A row reached with the keyboard keeps it until it turns grey.
+1. *The rows stay.* `ui/WorkshopPalette.cs` builds the rows once for an inventory. After that only what a row shows changes: its count, and whether it can be chosen. The rows used to lose the keyboard whenever they were built anew; now it is a rule. A row pressed with the mouse or a finger never keeps the keyboard, whether it is grey or not. A row reached with the keyboard keeps it, also through a Run, until its part is placed; Enter chooses the outlined row, and Space is the key for Run and Reset alone and presses no button. Rows stay on while a change is on its way to the machine; choosing one then is answered in words and sends nothing.
 2. *A phase on the way is shown once.* The list notes the phase in which it was last brought up to date. When a phase on the way ends, the list follows it, whichever phase comes next.
 3. *Once for each drawn frame.* The page's look at the worker's reports moved from Godot's physics step to the drawn frame. Nothing on the page works in the physics step now. The physics itself runs in the worker and was never there.
 4. *The test engine keeps an even clock.* `ATapOnAGlidingListOnlyStopsIt` failed once in this work. The list takes its speed from the length of the last frame of a swipe, and the tests ran in real time, so one late frame made the same swipe glide far more slowly. The one failure itself could not be repeated. The tests now start Godot with a fixed frame of a sixtieth of a second, so the load of the machine no longer changes the glide.
@@ -52,3 +60,12 @@ context:
 **Left.** The gaps of 100 to 150 ms at 4x: the worker's schedule is decoded, encoded again and compared, all parts are placed, and the first pictures are drawn. The grey row is Godot's own look for a disabled button, and its text moves by two pixels; it was so before.
 
 **Out of scope.** The numbers on the loading screen and a file that is sometimes downloaded twice: the next slice.
+
+## Review Triage Log
+Only the point left open in the last pass stands here.
+
+| Pass | Finding | Reason | Evidence | Destination |
+| --- | --- | --- | --- | --- |
+| `c2dc6485`, all four reviewers Pass | `[low]` `[defer]` Tab does not lead from the menu button to the parts list | outside the last repair and what it directly affects; as old as main | Chrome, page of `c2dc6485`; so on main `2715d877` | `spec-placement-cues.md` |
+
+The coordinator decided this on 26 December 2026 under Re-review scope (owner decision, 21 November 2026). Details in `deferred-work.md`.

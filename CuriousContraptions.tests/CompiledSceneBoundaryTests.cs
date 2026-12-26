@@ -1013,7 +1013,6 @@ public sealed class CompiledSceneBoundaryTests
         Assert.Equal(empty.Sequence, decoded.Sequence);
         Assert.Equal(empty.Session, decoded.Session);
         Assert.Equal(default, decoded.Read.Epoch);
-        Assert.Null(decoded.Read.Capture);
         Assert.Null(decoded.Scene);
         Assert.Empty(decoded.Read.Presentation.Surfaces.ToArray());
 

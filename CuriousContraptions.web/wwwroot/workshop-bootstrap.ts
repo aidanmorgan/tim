@@ -40,8 +40,6 @@ const STAGE_WORDS: Readonly<Record<LoadingStage, string>> = {
     [LoadingStage.UnpackingParts]: 'Unpacking the parts',
     [LoadingStage.LoadingSimulation]: 'Getting the simulation ready',
     [LoadingStage.StartingWorkshop]: 'Starting the workshop',
-    [LoadingStage.MatchingClocks]: 'Matching the clocks of the game\'s parts. This device is busy and answers slowly. The game goes on as soon as they agree; '
-        + 'reloading the page does not help',
     [LoadingStage.NewBuild]: workshopStart.loadingNewBuild
 };
 /** What the isolation worker says of a file that it passes on: its packed size, null when the site does not name it, and whether the browser's own

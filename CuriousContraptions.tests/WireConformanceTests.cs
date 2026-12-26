@@ -41,7 +41,7 @@ public sealed class WireConformanceTests
     public void EveryRootIdentifierIsGeneratedSchemaDataBothSidesAgreeOn()
     {
         var members = Enum.GetValues<W.WireRootIdentifier>();
-        Assert.Equal(4, members.Length);
+        Assert.Equal(5, members.Length);
 
         const uint probe = 0xfe018000;
         var response = RunConformance([new { op = "identifiers", probe }])[0];
@@ -305,25 +305,6 @@ public sealed class WireConformanceTests
             case WorkshopFaultDiagnostic value:
                 Assert.Equal(value.Detail, record.GetProperty("fault").GetProperty("detail").GetString());
                 break;
-            case ClockRecalibrationDiagnostic value:
-                ExpectUInt64(errors, "displayEpoch", value.DisplayEpoch, record.GetProperty("recalibration"));
-                break;
-            case ClockReplyRejectedDiagnostic value:
-                Assert.Equal(value.Detail, record.GetProperty("rejectedClock").GetProperty("detail").GetString());
-                break;
-            case ClockLateRenewalDiagnostic value:
-                ExpectUInt64(errors, "count", value.Count, record.GetProperty("lateRenewal"));
-                break;
-            case ClockWideOffsetDiagnostic value:
-                var wide = record.GetProperty("wideOffset");
-                ExpectUInt64(errors, "count", value.Count, wide);
-                ExpectInt64(errors, "offset", value.Offset, wide);
-                ExpectInt64(errors, "admittedLower", value.AdmittedLower, wide);
-                ExpectInt64(errors, "admittedUpper", value.AdmittedUpper, wide);
-                break;
-            case ClockDerivationDiagnostic value:
-                ExpectUInt64(errors, "checks", value.Checks, record.GetProperty("derivation"));
-                break;
             case AnimationDeferralDiagnostic value:
                 ExpectUInt64(errors, "count", value.Count, record.GetProperty("deferral"));
                 break;
@@ -536,7 +517,7 @@ public sealed class WireConformanceTests
         Assert.Equal(4u, motion.Substeps);
         Assert.Equal(0u, motion.FirstOrdinal);
         Assert.Equal(4u, motion.LastOrdinal);
-        Assert.True(motion.TrySample(new(1), new(1, -2048), out var pose));
+        Assert.True(motion.TrySample(0, new(1), new(1, -2048), out var pose));
         Assert.Equal(new GpuBodyId(1), pose.Id);
         Assert.Equal(default, pose.Cell);
         Assert.Equal(CanonicalRotation.Identity, pose.Rotation);
@@ -545,7 +526,7 @@ public sealed class WireConformanceTests
         var errorMetres = MathF.ScaleB((new Vector3(pose.Local.X, pose.Local.Y, pose.Local.Z) - expectedLocal).Length(),
             (int)CellScale.Metres);
         Assert.InRange(errorMetres, 0f, PhysicalTolerance.ContactSeparationMetres);
-        Assert.False(motion.TrySample(new(1), new(4), out _));
+        Assert.False(motion.TrySample(0, new(1), new(4), out _));
     }
 
     [Theory]
@@ -777,6 +758,8 @@ public sealed class WireConformanceTests
         W.WireRootIdentifier.WorkshopResponse => WorkshopWireFlatBuffers.EncodeResponse(MakeResponse(WorkshopResponseKind.Read)),
         W.WireRootIdentifier.WorkshopObservationBatch => WorkshopWireFlatBuffers.EncodeObservations(MakeObservationBatch(W.ObservationPayload.Deferral)),
         W.WireRootIdentifier.SavedConstruction => EncodeSave(SampleSave()),
+        W.WireRootIdentifier.AnimationChannelBatch => RuntimeTestServices.Core.Codecs.Animation.Channels(new(Session, new(1), new(4),
+            [new(new(1), 0, CuriousContraptions.Presentation.AnimationProperty.Opacity, .5f)])),
         _ => throw new ArgumentOutOfRangeException(nameof(root))
     };
 
@@ -837,6 +820,7 @@ public sealed class WireConformanceTests
             case W.WireRootIdentifier.WorkshopResponse: WorkshopWireFlatBuffers.DecodeResponse(bytes); break;
             case W.WireRootIdentifier.WorkshopObservationBatch: WorkshopWireFlatBuffers.DecodeObservations(bytes); break;
             case W.WireRootIdentifier.SavedConstruction: DecodeSave(bytes); break;
+            case W.WireRootIdentifier.AnimationChannelBatch: RuntimeTestServices.Core.Codecs.Animation.ReadChannels(bytes); break;
             default: throw new ArgumentOutOfRangeException(nameof(root));
         }
     }
@@ -988,7 +972,8 @@ public sealed class WireConformanceTests
         AssertPresentationFamilies(expected.Presentation, decoded.Presentation);
         AssertLateReadFamilies(expected, decoded);
         AssertResponseMotion(expected, decoded, MovingMidpointMetres);
-        Assert.True(decoded.Motion!.TrySample(new(2), new(1, -2048), out var stationary));
+        Assert.True(decoded.Motion!.TrySample(1, new(2), new(1, -2048), out var stationary));
+        Assert.False(decoded.Motion.TrySample(0, new(2), new(1, -2048), out _), "the place of another body was given");
         Assert.Equal(new GpuBodyId(2), stationary.Id);
         Assert.Equal(default, stationary.Local);
         AssertWireFamilyIdentities(W.WorkshopResponse.GetRootAsWorkshopResponse(
@@ -1126,61 +1111,24 @@ public sealed class WireConformanceTests
         };
     }
 
-    [Fact]
-    public void LostTimeTravelsOnlyWithTheRunItBelongsTo()
-    {
-        var read = MakeResponse(WorkshopResponseKind.Read) with { SourcePulse = default, Lost = new(66_666_667) };
-        Assert.Equal(read.Lost, WorkshopWireFlatBuffers.DecodeResponse(WorkshopWireFlatBuffers.EncodeResponse(read)).Lost);
-        Assert.ThrowsAny<ArgumentException>(() => WorkshopWireFlatBuffers.EncodeResponse(read with { Lost = new(-1) }));
-        Assert.ThrowsAny<ArgumentException>(() => WorkshopWireFlatBuffers.EncodeResponse(
-            MakeResponse(WorkshopResponseKind.Acknowledgement) with { Lost = new(1) }));
-    }
-
-    /// <summary>Defect excluded: an answer read before the session began makes the worker's whole batch of diagnostics unsendable.</summary>
-    [Fact]
-    public void ARecalibrationKeepsAnAnswerFromBeforeTheSessionBegan()
-    {
-        var batch = MakeObservationBatch(W.ObservationPayload.Recalibration);
-        var record = Assert.IsType<ClockRecalibrationDiagnostic>(Assert.Single(batch.Records));
-        var reply = new ClockReply(new(Session, new(1), new(2), WorkshopRuntimeRole.Animation, new(3), new(8)),
-            new(-5), new(-4), new(10), new(1));
-        var sent = WorkshopWireFlatBuffers.EncodeObservations(batch with { Records = [record with { Reply = reply }] });
-        var received = Assert.IsType<ClockRecalibrationDiagnostic>(Assert.Single(WorkshopWireFlatBuffers.DecodeObservations(sent).Records));
-        Assert.Equal(reply, received.Reply);
-    }
-
     private static WorkshopResponse MakeResponse(WorkshopResponseKind kind)
     {
         var result = new WorkshopCommandResult(WorkshopCommandOutcome.Applied, WorkshopRejection.None);
         if (kind == WorkshopResponseKind.Acknowledgement)
             return new(new(11), kind, result, WorkshopSimulationPhase.Building, default, Session);
 
-        var master = new ClockGeneration(5);
-        var stamp = new WorkshopClockStamp(WorkshopClockDomain.SimulationMonotonic, master, new(100), new(0));
         var body = new CanonicalBody(new(41), 2, 0, default, new(.125f, .25f, 0f), default);
         var bodies = new PhysicsBodyReadSet([new(body, CanonicalRotation.Identity, default, default, BodySleepPhase.Awake)]);
-        var read = new WorkshopRead(new(2), default, default, bodies, Revision: new(4), Capture: stamp);
+        var read = new WorkshopRead(new(2), default, default, bodies, Revision: new(4));
         return new(default, kind, result, WorkshopSimulationPhase.Running, read, Session,
-            Publication: new(17), Cadence: new(3), MasterGeneration: master, Projection: new(5));
+            Publication: new(17), Cadence: new(3), Projection: new(5));
     }
 
     private static WorkshopObservationBatch MakeObservationBatch(W.ObservationPayload arm)
     {
-        // Three distinct signed values beyond the JavaScript safe integer boundary.
-        const long wideOffset = -(1L << 53) - 1;
         WorkshopDiagnostic diagnostic = arm switch
         {
             W.ObservationPayload.Fault => new WorkshopFaultDiagnostic(WorkshopFaultKind.Fault, FaultSite.Advance, "InvalidOperationException", "probe"),
-            W.ObservationPayload.Recalibration => new ClockRecalibrationDiagnostic(
-                new(Session, new(1), new(1), new(2), new(100_000), WorkshopRuntimeRole.Animation),
-                ClockRecalibrationCause.Elapsed, 1, ClockMappingState.Recovering, new(1), 2, new(10), new(5), 1,
-                null, null, []),
-            W.ObservationPayload.RejectedClock => new ClockReplyRejectedDiagnostic(WorkshopRuntimeRole.Simulation, 1, 16, new(10), "bad"),
-            W.ObservationPayload.LateRenewal => new ClockLateRenewalDiagnostic(
-                WorkshopRuntimeRole.Simulation, 1, 5, 1, new(10), new(1, 2), new(3, 4), null, 1),
-            W.ObservationPayload.WideOffset => new ClockWideOffsetDiagnostic(wideOffset, wideOffset - 2, wideOffset - 1, 3, 4),
-            W.ObservationPayload.Derivation => new ClockDerivationDiagnostic(
-                ClockDerivationReport.Startup, ClockDerivationOutcome.Consistent, new(1), 5, null, 1, 2, null, 1, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0),
             W.ObservationPayload.Deferral => new AnimationDeferralDiagnostic(AnimationDeferralCause.Preparation, 3),
             W.ObservationPayload.TickFailure => new WorkshopTickFailureDiagnostic(
                 new(WorkshopCommandOutcome.Rejected, WorkshopRejection.WrongPhase), WorkshopRejection.WrongPhase),
@@ -1215,9 +1163,6 @@ public sealed class WireConformanceTests
         BitConverter.UInt64BitsToDouble(Convert.ToUInt64(number.GetProperty("f64Hex").GetString()!, 16));
 
     private static void ExpectUInt64(List<string> errs, string field, ulong expected, JsonElement obj) =>
-        ExpectInteger(errs, field, expected.ToString(CultureInfo.InvariantCulture), obj);
-
-    private static void ExpectInt64(List<string> errs, string field, long expected, JsonElement obj) =>
         ExpectInteger(errs, field, expected.ToString(CultureInfo.InvariantCulture), obj);
 
     private static void ExpectInteger(List<string> errs, string field, string expected, JsonElement obj)

@@ -39,7 +39,6 @@ public sealed partial class TimingDeclarationTests(ITestOutputHelper output)
             .Select(hit => $"{SuiteCatalogue.FileName(entry.Key)}: {hit}")));
 
     [Theory]
-    [InlineData("tools/e2e/clock-master.test.ts")]
     [InlineData("tools/e2e/cat-017.test.ts")]
     [InlineData("tools/e2e/cat-023b.test.ts")]
     public void OwnerNamedSuitesAreSerialAlone(string path)

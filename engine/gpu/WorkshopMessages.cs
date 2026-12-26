@@ -342,28 +342,13 @@ public static class WorkshopMessages
 
     internal static void ValidateScheduleIdentity(WorkshopResponse response)
     {
-        response.Lost.Validate();
         if (response.Read.Epoch.Value == 0)
         {
-            if (response.Cadence.Value != 0 || response.Projection.Value != 0 || response.MasterGeneration.Value != 0 || response.SourcePulse.Value != 0 ||
-                response.Lost != default)
-                throw new ArgumentException("Uninstalled response contains a schedule identity.");
+            if (response.Cadence.Value != 0 || response.Projection.Value != 0 || response.SourcePulse.Value != 0 ||
+                !response.Read.HasSameContent(default))
+                throw new ArgumentException("Uninstalled response contains a schedule identity or a read.");
         }
-        else if (response.Cadence.Value == 0 || response.Projection.Value == 0 || response.MasterGeneration.Value == 0 ||
-            response.Read.Capture?.Generation != response.MasterGeneration || response.SourcePulse.Value != response.Read.Tick.Value)
-            throw new ArgumentException("Physical response does not bind its installed master schedule.");
-    }
-
-
-    internal static void ValidateCapture(WorkshopRead read)
-    {
-        if (read.Capture is { } capture)
-        {
-            capture.Validate();
-            if (capture.Domain != WorkshopClockDomain.SimulationMonotonic || read.Epoch.Value == 0)
-                throw new ArgumentException("Physical read requires its simulation native clock.");
-        }
-        else if (!read.HasSameContent(default))
-            throw new ArgumentException("An installed physical read requires its original capture.");
+        else if (response.Cadence.Value == 0 || response.Projection.Value == 0 || response.SourcePulse.Value != response.Read.Tick.Value)
+            throw new ArgumentException("Physical response does not name its installed schedule.");
     }
 }

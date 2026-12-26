@@ -123,9 +123,12 @@ public partial class RotationGizmo : Node3D
         && (part.ResizableAxes & (ResizeAxes)(1 << axis)) != ResizeAxes.None;
     public Vector3 HandlePosition(int axis) => GlobalPosition + (MoveMode || ResizeMode ? Direction(axis) : Circle(axis, _angles[axis])) * _radius;
 
-    public bool Begin(Camera3D camera, Vector2 screen)
+    private float _lowest;
+    /// <summary>Takes hold of the handle at a screen point. An arrow moves the part no lower than <paramref name="lowest"/>.</summary>
+    public bool Begin(Camera3D camera, Vector2 screen, float lowest)
     {
         if (!Visible || _target is not { Locked: false }) return false;
+        _lowest = lowest;
         var best = 18f;
         var picked = -1;
         var angle = 0f;
@@ -202,7 +205,7 @@ public partial class RotationGizmo : Node3D
             var amount = (screen - _startMouse).Dot(_moveScreenAxis) / Mathf.Max(1, _moveScreenAxis.LengthSquared());
             // Snap the chosen world coordinate, not the delta: an off-grid part can align too.
             if (snap) amount = Mathf.Snapped(_startPosition[ActiveAxis] + amount, .1f) - _startPosition[ActiveAxis];
-            _target!.Position = (_startPosition + Axes[ActiveAxis] * amount).Clamp(new Vector3(-7, 0, -4), new Vector3(7, 9, 4));
+            _target!.Position = (_startPosition + Axes[ActiveAxis] * amount).Clamp(new Vector3(-7, _lowest, -4), new Vector3(7, 9, 4));
             return true;
         }
         return DragRotation(camera, screen, snap);

@@ -3,8 +3,7 @@
 // Waits are condition waits on signals the page already exposes (read-only observation, never control): rendered animation frames,
 // the CCGPU command acknowledgement console line, pose-ring publications, the IndexedDB save slot and the CCGOAL_SOLVED console line.
 import { createRequire } from 'node:module';
-import { appendFileSync } from 'node:fs';
-import { raiseCloseFindings, recordCloseFinding, SessionFault, sessionFaultFindings } from '../workshop-close-findings.ts';
+import { raiseCloseFindings, recordCloseFinding } from '../workshop-close-findings.ts';
 import type { Browser, BrowserContext, ConsoleMessage, Page, Worker } from 'playwright';
 import { decodeWorkshopResponse, decodeSavedConstruction } from './workshop-wire.ts';
 import { CommandKind, CommandOutcome, ResponseKind, SimulationPhase, WorkshopRejection } from './.wire/curious-contraptions/wire.ts';
@@ -47,26 +46,8 @@ export interface AnimationSampleRecord {
     timestamp: number;
 }
 
-/** The session faults a test may declare it provokes (WorkshopDriver.closeExpecting); every other observed fault fails the suite. */
-export { SessionFault };
-
-// The console signals the driver reports as `E2E_OBSERVED <signal> <record>` lines, which tools/E2eRunner counts per file
-// (TapResult's ObservedSignal names). A record matches the first entry whose test it passes.
-const ObservedSignals: readonly { name: string; matches: (text: string) => boolean }[] = [
-    { name: 'ClockRecalibrated', matches: text => text.startsWith('CCGPU_CLOCK_RECALIBRATED ') },
-    { name: 'ClockReplyRejected', matches: text => text.startsWith('CCGPU_CLOCK_REPLY_REJECTED ') },
-    { name: 'ClockRenewedLate', matches: text => text.startsWith('CCGPU_CLOCK_RENEWED_LATE ') },
-    { name: 'ClockOffsetWide', matches: text => text.startsWith('CCGPU_CLOCK_OFFSET_WIDE') },
-];
-
 export interface WorkshopDriverOptions {
     viewport?: { width: number; height: number };
-    /**
-     * Every suite fails when a clock mapping recalibrates (Story 9.4b): a recalibration is the counted continue path of
-     * a clock lapse, never normal operation. Only a probe that deliberately starves a requester context sets this, and
-     * then reads the typed records from `clockRecalibrations` itself.
-     */
-    allowClockRecalibrations?: boolean;
 }
 
 // Telemetry globals installed by workshop-client.js; read inside page.evaluate only (type-only, erased at runtime).
@@ -350,25 +331,14 @@ export class WorkshopDriver {
     private lastAcknowledged: WorkshopAcknowledgement | undefined; // the newest acknowledgement a command consumed on this page
     private phase: SimulationPhase = SimulationPhase.Building; // the phase the last consumed acknowledgement reported
     private readonly consoleWaiters = new Set<() => void>();
-    /** Every CCGPU_CLOCK_RECALIBRATED record this page printed, in arrival order. */
-    readonly clockRecalibrations: string[] = [];
-    /** Every CCGPU_CLOCK_REPLY_REJECTED record (a malformed clock reply): always fails the suite at close. */
-    readonly clockReplyRejections: string[] = [];
-    /** Every CCGPU_CLOCK_DERIVATION record: the Simulation's typed startup, per-check and summary derivation counters. */
-    readonly clockDerivations: string[] = [];
-    /** Typed CCGPU_CLOCK_RENEWED_LATE records: a stalled requester's lapse renewed by a consistent exchange (R2-F1).
-     *  Counted and reported at close, never a failure. */
-    readonly clockLateRenewals: string[] = [];
     /** The last console lines other than per-read CCGPU records, for a diagnosable readiness failure. */
     private readonly recentConsole: string[] = [];
-    private readonly allowClockRecalibrations: boolean;
 
-    private constructor(browser: Browser, context: BrowserContext, page: Page, previewUrl: string, allowClockRecalibrations: boolean) {
+    private constructor(browser: Browser, context: BrowserContext, page: Page, previewUrl: string) {
         this.browser = browser;
         this.context = context;
         this.page = page;
         this.previewUrl = previewUrl;
-        this.allowClockRecalibrations = allowClockRecalibrations;
     }
 
     static async launch(options: WorkshopDriverOptions = {}): Promise<WorkshopDriver> {
@@ -385,7 +355,7 @@ export class WorkshopDriver {
             channel: 'chrome',
             headless: !headed,
             slowMo: Number.isFinite(slowMo) && slowMo > 0 ? slowMo : undefined,
-            // Occluded or unfocused headed windows are otherwise throttled, starving the clock replies and the Godot loop.
+            // Occluded or unfocused headed windows are otherwise throttled, starving the Godot loop.
             args: ['--enable-features=SharedArrayBuffer', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding']
         });
         const context = await browser.newContext({ viewport });
@@ -397,7 +367,7 @@ export class WorkshopDriver {
             worker.on('close', () => undefined);
         });
 
-        const driver = new WorkshopDriver(browser, context, page, previewUrl, options.allowClockRecalibrations === true);
+        const driver = new WorkshopDriver(browser, context, page, previewUrl);
         page.on('console', (msg: ConsoleMessage) => driver.observeConsole(msg.text()));
 
         await page.goto(previewUrl);
@@ -409,12 +379,6 @@ export class WorkshopDriver {
         if (!text.startsWith('CCGPU ') && !text.startsWith('CCGPU_TICK_TIMES') && !text.startsWith('CCGPU_RETAINED '))
             { this.recentConsole.push(text.slice(0, 300)); if (this.recentConsole.length > 40) this.recentConsole.shift(); }
         if (text.includes('CCGOAL_SOLVED')) this.capturedCount++;
-        const signal = ObservedSignals.find(candidate => candidate.matches(text));
-        if (signal) console.log(`E2E_OBSERVED ${signal.name} ${text.slice(0, 300)}`);
-        if (text.startsWith('CCGPU_CLOCK_RECALIBRATED ')) this.clockRecalibrations.push(text);
-        if (text.startsWith('CCGPU_CLOCK_REPLY_REJECTED ')) this.clockReplyRejections.push(text);
-        if (text.startsWith('CCGPU_CLOCK_DERIVATION ')) this.clockDerivations.push(text);
-        if (text.startsWith('CCGPU_CLOCK_RENEWED_LATE ')) this.clockLateRenewals.push(text);
         if (text.startsWith(ACK_PREFIX)) {
             try {
                 this.acknowledgements.push({ ack: decodeAcknowledgement(text),
@@ -444,8 +408,7 @@ export class WorkshopDriver {
         });
     }
 
-    // Closing the page is where every suite proves its session never recalibrated a clock mapping. Suites close in
-    // `finally`, so close() never throws (blind hunter 13): each finding is recorded and fails the test from a root
+    // Suites close in `finally`, so close() never throws (blind hunter 13): each finding is recorded and fails the test from a root
     // hook without replacing a failure the test already threw (tools/workshop-close-findings.ts).
     async close(): Promise<void> {
         for (const finding of await this.shutdown()) recordCloseFinding(finding);
@@ -457,30 +420,9 @@ export class WorkshopDriver {
         raiseCloseFindings(await this.shutdown(), 'after the suite');
     }
 
-    /** OD7 (Story 9R.0a): for a test that deliberately provokes exactly one session fault. Closes now and fails the test at once
-     *  unless that fault occurred and nothing else did; every undeclared fault still fails the suite through close(). */
-    async closeExpecting(fault: SessionFault): Promise<void> {
-        raiseCloseFindings(await this.shutdown(fault), 'closing a session that declared its fault');
-    }
-
-    private async shutdown(expected?: SessionFault): Promise<Error[]> {
-        const findings: Error[] = [];
-        try { await this.browser.close(); }
-        catch (error) { findings.push(error instanceof Error ? error : new Error(`The browser did not close: ${String(error)}`)); }
-        // Evidence only: CLOCK_DERIVATION_LOG names a JSONL file that receives every session's typed startup derivation
-        // record (Story 9.4b D14: the per-session time-origin offset distribution).
-        const log = process.env.CLOCK_DERIVATION_LOG;
-        if (log) for (const line of this.clockDerivations) if (line.includes('"reportName":"Startup"')) appendFileSync(log, line.slice('CCGPU_CLOCK_DERIVATION '.length) + '\n');
-        if (this.clockLateRenewals.length > 0)
-            console.log(`Session clock late renewals (reported, not a failure): ${this.clockLateRenewals.length}; first: ` +
-                this.clockLateRenewals[0].slice(0, 400));
-        // Session faults: a malformed clock reply and (unless the probe allows them) a recalibration each fail the
-        // suite, except the one fault a test declared through closeExpecting, which must then have occurred.
-        findings.push(...sessionFaultFindings(new Map<SessionFault, string[]>([
-            [SessionFault.ClockRecalibration, this.allowClockRecalibrations ? [] : this.clockRecalibrations],
-            [SessionFault.ClockReplyRejected, this.clockReplyRejections],
-        ]), expected));
-        return findings;
+    private async shutdown(): Promise<Error[]> {
+        try { await this.browser.close(); return []; }
+        catch (error) { return [error instanceof Error ? error : new Error(`The browser did not close: ${String(error)}`)]; }
     }
 
     async reload(): Promise<void> {
@@ -1017,7 +959,7 @@ export class WorkshopDriver {
 
     // The new run owns the latest slot once that slot was rewritten after the key press: its sequence exceeds every slot sequence read
     // before the press (the writer has one monotonic publication sequence across all slots) and its capture time is later than
-    // the pre-Run slot's. The master clock is monotonic and Build mode publishes nothing.
+    // the pre-Run slot's. Build mode publishes nothing.
     private async waitForPublicationAfter(before: WorkshopPoseSlot): Promise<void> {
         try {
             await this.page.waitForFunction(({ sequence, timestamp }: { sequence: string; timestamp: string }) => {

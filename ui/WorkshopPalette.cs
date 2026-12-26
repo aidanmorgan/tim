@@ -21,8 +21,8 @@ public partial class Workshop
         RefreshAtmosphere();
         if (!ReferenceEquals(_listedInventory, _inventory)) ListInventory();
         _listedPhase = World.WorkshopPhase;
-        var canEdit = CanEdit;
-        foreach (var row in _paletteRows) ShowRow(row, Remaining(row.Part), canEdit);
+        var builds = Builds;
+        foreach (var row in _paletteRows) ShowRow(row, Remaining(row.Part), builds);
     }
 
     private void ListInventory()
@@ -51,7 +51,7 @@ public partial class Workshop
         button.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         button.IconAlignment = HorizontalAlignment.Left;
         // Godot gives a pressed button the keyboard, also a grey one, and shows no outline for it. A mouse or a finger never leaves it here.
-        button.GuiInput += input => { if (input is InputEventMouseButton { Pressed: true } && button.HasFocus()) button.ReleaseFocus(); };
+        button.GuiInput += input => { if (input is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true } && button.HasFocus()) button.ReleaseFocus(); };
         // The single button owns the whole row. Decorative labels ignore
         // mouse input so the name/count activate the same placement preview.
         var contents = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
@@ -70,16 +70,21 @@ public partial class Workshop
         return new(part, button, name, count);
     }
 
-    private static void ShowRow(PaletteRow row, PartAllowance remaining, bool canEdit)
+    private static void ShowRow(PaletteRow row, PartAllowance remaining, bool builds)
     {
         var count = remaining.Kind == PartAllowanceKind.Unlimited ? "∞" : remaining.Count.ToString(CultureInfo.CurrentCulture);
         if (row.Count.Text != count) row.Count.Text = count;
-        var disabled = remaining.Exhausted || !canEdit;
+        var disabled = remaining.Exhausted || !builds;
         if (row.Button.Disabled == disabled) return;
         row.Button.Disabled = disabled;
         row.Name.AddThemeColorOverride("font_color", disabled ? Muted : Navy);
-        // A row reached with the keyboard gives it back when it turns grey, so that Enter does not choose its part again after it is placed.
-        if (disabled && row.Button.HasFocus()) row.Button.ReleaseFocus();
+    }
+
+    /// <summary>A placed part takes the keyboard from the list, whichever row has it, so that Enter does not choose the part again.</summary>
+    private void TakeKeyboardFromList()
+    {
+        foreach (var row in _paletteRows)
+            if (row.Button.HasFocus()) row.Button.ReleaseFocus();
     }
 
     private PartAllowance Remaining(PartId id)

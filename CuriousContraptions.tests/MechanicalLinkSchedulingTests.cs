@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Threading.Tasks;
 using System.Numerics;
 using CuriousContraptions.Abstractions;
@@ -9,69 +10,51 @@ namespace CuriousContraptions.Tests;
 
 public sealed partial class MechanicalLinkPresentationTests
 {
+    /// <summary>A frame that falls between two ticks draws the wheels between their two angles, and the belt with them. Defect excluded: the
+    /// belt keeps the earlier tick's angle, so it slips over wheels that turn smoothly.</summary>
     [Theory]
-    [InlineData(2)]
-    [InlineData(3)]
-    public async Task ScheduledGeometryUsesItsActualObservationTimeThroughCodecAndClient(int ticks)
+    [InlineData(0f)]
+    [InlineData(.25f)]
+    [InlineData(.75f)]
+    [InlineData(1f)]
+    public async Task ABeltDrawnBetweenTwoTicksHasTurnedPartOfTheWay(float part)
     {
-        using var session = new WorkshopActivationAnimationTests.NativeClient();
-        await session.Construct(Construction(Quaternion.Identity, new(0f, 4f, 0f)));
-        await session.Client.Execute(WorkshopCommandKind.Run);
-        await session.Advance(ticks);
-        var schedule = session.Schedule;
-        var scheduling = RuntimeTestServices.Core.Scheduling;
-        var rate = schedule.Settings.AnimationRate;
-        MasterTimeNanoseconds TickDeadline(int offset) => new(schedule.World.AnchorMaster.Value +
-            scheduling.Deadline(schedule.Settings.SimulationRate, new((ulong)offset)).Value);
-        var observation = TickDeadline(ticks);
-        var pulse = scheduling.Due(rate, observation);
-        session.Presentation.Advance(schedule, PhysicalTime.FromNanoseconds(observation.Value));
-        var firstDeadline = scheduling.Deadline(rate, schedule.FirstAnimation);
-        Assert.Empty(session.Presentation.MechanicalSamples(schedule, new(schedule.FirstAnimation.Value - 1), observation));
-        if (ticks == 3)
-        {
-            var earlier = TickDeadline(ticks - 1);
-            Assert.True(earlier.Value >= firstDeadline.Value);
-            Assert.Empty(session.Presentation.MechanicalSamples(schedule, scheduling.Due(rate, earlier), earlier));
-        }
-        var sample = Assert.Single(session.Presentation.MechanicalSamples(schedule, pulse, observation));
-        Assert.Equal((ulong)ticks, sample.Geometry.Tick.Value);
-        Assert.Equal(observation, sample.AppliedAt);
-        session.Client.ReceiveAnimation(RuntimeTestServices.Core.Codecs.Animation.Geometry(new(101, 206), new(1), schedule.Revision, sample));
-        session.Frame();
-        var physical = new WorkshopPresentationSample(default, new(observation.Value + schedule.MasterNativeOrigin.Value),
-            new(new(sample.Geometry.Tick.Value * schedule.Settings.PhysicalStepsPerCommit)), PresentationQuality.Terminal);
-        Assert.Equal(sample.Geometry.Tick, Assert.Single(session.Client.MechanicalFrames(physical)).Tick);
-        await session.Client.Execute(WorkshopCommandKind.Pause);
-        var paused = session.Schedule;
-        var pausePulse = paused.FirstAnimation;
-        var pauseTime = scheduling.Deadline(paused.Settings.AnimationRate, pausePulse);
-        session.Presentation.Advance(paused, PhysicalTime.FromNanoseconds(pauseTime.Value));
-        var beforeFirst = new MasterTimeNanoseconds(pauseTime.Value - 1);
-        Assert.True(beforeFirst.Value >= paused.InstalledAt.Value);
-        Assert.Equal(paused.World.AnchorTick, scheduling.DueTick(paused.World, paused.Settings, beforeFirst));
-        Assert.Empty(session.Presentation.MechanicalSamples(paused, pausePulse, beforeFirst));
-        var held = Assert.Single(session.Presentation.MechanicalSamples(paused, pausePulse, pauseTime));
-        Assert.Equal(paused.World.AnchorTick, held.Geometry.Tick);
-        Assert.Empty(session.Presentation.MechanicalSamples(paused with { InstalledAt = new(pauseTime.Value + 1) }, pausePulse, pauseTime));
-        Assert.Throws<ArgumentException>(() => session.Presentation.MechanicalSamples(
-            paused with { World = paused.World with { Epoch = new(paused.World.Epoch.Value + 1) } }, pausePulse, pauseTime));
+        await using var h = await WorkshopIntegrationHarness.Running(Construction(Quaternion.Identity, new(0f, 4f, 0f)));
+        await h.Advance(60);
+        var earlier = h.Committed;
+        var from = Assert.Single(h.CommittedLinks());
+        await h.Advance(1);
+        var later = h.Committed;
+        var to = Assert.Single(h.CommittedLinks());
+        var bodies = new PresentedBodySet(Enumerable.Range(0, earlier.Bodies.Count).Select(index => earlier.Bodies[index])
+            .Select(body => new PresentedBody(body.Body.Id, body.Body.Cell, body.Body.Local, body.Rotation)).ToArray());
+        var drawn = new WorkshopPresentationSample(earlier.Epoch, bodies, new(earlier.Tick.Value * 4, part), Presentation: earlier.Presentation, Following: later.Presentation, Part: part);
+
+        var belt = Assert.Single(RuntimeTestServices.Core.Presentation.Links(h.Simulation.Scene, drawn));
+
+        Assert.Equal(drawn.Moment, belt.Moment);
+        var step = Vector3.Distance(from.SourceMarker, to.SourceMarker);
+        const float visible = .001f;
+        Assert.True(step > visible, "precondition: the belt moves by more than a millimetre in a tick");
+        // The marker lies on a straight part of the belt here, so its way grows evenly with the angle; a tenth of a tick cannot be seen.
+        Assert.InRange(Vector3.Distance(from.SourceMarker, belt.SourceMarker) / step, part - .1f, part + .1f);
     }
 
     /// <summary>A belt is there from its installation's first frame, at the same committed state as its wheels, and a disconnected belt goes
     /// at once. Defect excluded: an installation starts without belts, so every edit, Run, Pause, Step, Resume, completion and Reset
-    /// makes them blink until the Animation worker's first sample is due.</summary>
+    /// makes them blink.</summary>
     [Fact]
     public async Task EveryInstallationStartsWithItsOwnBelts()
     {
         using var session = new WorkshopActivationAnimationTests.NativeClient();
+        ulong Tick(MechanicalLinkGeometry belt) => belt.Moment.Ordinal / session.Schedule.Settings.PhysicalStepsPerCommit;
         MechanicalLinkGeometry Belt()
         {
-            var installed = Assert.Single(session.Client.MechanicalFrames(default));
-            session.Frame();
-            Assert.Equal(installed.Tick, Assert.Single(session.Client.MechanicalFrames(default)).Tick);
-            Assert.Equal(session.Committed.Tick, installed.Tick);
-            return installed;
+            var belt = Assert.Single(session.Client.MechanicalFrames(default));
+            // The picture goes on to the tick of a Pause, a Step or the end of a Run; everywhere else it stands there at once.
+            while (session.Frame()) belt = Assert.Single(session.Client.MechanicalFrames(default));
+            Assert.Equal(session.Committed.Tick.Value, Tick(belt));
+            return belt;
         }
         async Task<MechanicalLinkGeometry> After(WorkshopCommandKind kind)
         {
@@ -103,69 +86,16 @@ public sealed partial class MechanicalLinkPresentationTests
         Assert.Equal(WorkshopCommandOutcome.Rejected, refused.Response.Result.Outcome);
         Assert.Equal(paused.TargetMarker, Belt().TargetMarker);
         for (ulong step = 1; step <= 3; step++)
-            Assert.Equal(paused.Tick.Value + step, (await After(WorkshopCommandKind.Step)).Tick.Value);
-        Assert.Equal(paused.Tick.Value + 3, (await After(WorkshopCommandKind.Resume)).Tick.Value);
+            Assert.Equal(Tick(paused) + step, Tick(await After(WorkshopCommandKind.Step)));
+        Assert.Equal(Tick(paused) + 3, Tick(await After(WorkshopCommandKind.Resume)));
         var limit = session.Schedule.Settings.RunTickLimit;
         await session.Advance(checked((int)(limit - session.Committed.Tick.Value)));
         await session.CompleteRun();
-        Assert.Equal(limit, Belt().Tick.Value);
+        Assert.Equal(limit, Tick(Belt()));
         Assert.Equal(built.SourceMarker, (await After(WorkshopCommandKind.Reset)).SourceMarker);
 
         await session.Construct(bench with { Connections = new(ReverseTransmissionTests.Power(2)) });
         Assert.Empty(session.Client.MechanicalFrames(default));
-    }
-
-    public enum BeltBench { Building, Running, RunningWithHeldPoses, AfterReset }
-
-    /// <summary>The worker's sample for a pulse is always a little newer than the frame drawn next to it, and a running bench is shown one
-    /// pulse behind it. Defects excluded: only the newest sample is kept, so each is replaced before its time is shown and the belt is
-    /// missing between its wheels; and the shown sample is dropped as too old while the poses beside it wait.</summary>
-    [Theory]
-    [InlineData(BeltBench.Building)]
-    [InlineData(BeltBench.Running)]
-    [InlineData(BeltBench.RunningWithHeldPoses)]
-    [InlineData(BeltBench.AfterReset)]
-    public async Task TheBeltIsDrawnInEveryFrameThoughItsNewestSampleIsAhead(BeltBench bench)
-    {
-        var running = bench is BeltBench.Running or BeltBench.RunningWithHeldPoses;
-        using var session = new WorkshopActivationAnimationTests.NativeClient();
-        await session.Construct(Construction(Quaternion.Identity, new(0f, 4f, 0f)));
-        if (bench != BeltBench.Building) await session.Client.Execute(WorkshopCommandKind.Run);
-        if (bench == BeltBench.AfterReset)
-        {
-            await session.Advance(12);
-            await session.Client.Execute(WorkshopCommandKind.Reset);
-        }
-        var schedule = session.Schedule;
-        var core = RuntimeTestServices.Core;
-        var rate = schedule.Settings.AnimationRate;
-        const long millisecond = 1_000_000;
-        // At least one whole pulse ahead, so a running bench has a tick due at every sample.
-        var first = core.Scheduling.Due(rate, new(session.NativeNow().Value - schedule.MasterNativeOrigin.Value)).Value + 2;
-        // The first samples come due after the frame's own pulse and the pulse the poses are behind.
-        var settled = first + 4;
-        var physical = default(WorkshopPresentationSample);
-        var drawn = new List<ulong>();
-        for (var pulse = first; pulse < first + 12; pulse++)
-        {
-            var deadline = core.Scheduling.Deadline(rate, new(pulse)).Value;
-            var observed = new MasterTimeNanoseconds(deadline + millisecond);
-            if (running) await session.Advance(
-                (int)(core.Scheduling.DueTick(schedule.World, schedule.Settings, observed).Value - session.Committed.Tick.Value));
-            session.AdvanceBrowserClockTo(new(schedule.MasterNativeOrigin.Value + deadline + 3 * millisecond));
-            var geometry = MechanicalLinkPresentation.Evaluate(Assert.Single(session.InstalledScene.MechanicalLinks),
-                session.Committed, session.InstalledScene.Physics);
-            session.Client.ReceiveAnimation(core.Codecs.Animation.Geometry(new(101, 206), new(1), schedule.Revision,
-                new(schedule.World.WorldGeneration, schedule.World.Epoch.Value, new(pulse), observed, geometry)));
-            if (session.Client.TryPresent(1_000 + pulse, out var sample) && bench != BeltBench.RunningWithHeldPoses) physical = sample;
-            if (running && (bench == BeltBench.Running || pulse <= settled))
-                physical = physical with { SimulationTime = new(PhysicalTime.FromNanoseconds(
-                    core.Scheduling.Deadline(rate, new(pulse - 1)).Value - schedule.World.AnchorMaster.Value)) };
-            if (pulse < settled) continue;
-            drawn.Add(Assert.Single(session.Client.MechanicalFrames(physical)).Tick.Value);
-        }
-        Assert.Equal(bench == BeltBench.Running, drawn[^1] > drawn[0]);
-        Assert.Equal(drawn.Order(), drawn);
     }
 
     [Theory]

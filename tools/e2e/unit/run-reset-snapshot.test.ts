@@ -5,7 +5,7 @@ import { describe, test } from 'node:test';
 import * as flatbuffers from 'flatbuffers';
 import {
     AnimationCadence, AssistanceKnotRecordT, AtmospherePreset, CadenceSettingsRecordT, CapabilityPulseRateRecordT, CapabilityWorkshopCadenceSettingsRecordT,
-    ClockStampT, CommandOutcome, CompiledSceneRecordT, ConnectionRecordT, ElectricalEnable, InstanceRecordT, InventoryRecordT, MemoryObservationRecordT, ParameterRecordT, PhysicalCommitRevisionRecordT,
+    CommandOutcome, CompiledSceneRecordT, ConnectionRecordT, ElectricalEnable, InstanceRecordT, InventoryRecordT, MemoryObservationRecordT, ParameterRecordT, PhysicalCommitRevisionRecordT,
     PhysicalStepProfile, PresentationCadence, PuzzleRecordT, Quat4fT, ResponseKind, RunControlRecordT, SavedConstruction, SavedConstructionT,
     SimulationCadence, SimulationPhase, Vec3fT, Vec3iT, WireRootIdentifier, WorkshopConnectionDomain, WorkshopGoalKind, WorkshopResponse,
     WorkshopResponseT, ConstructionRecordT,
@@ -28,7 +28,7 @@ function response(overrides: Partial<MockResponseParams> = {}): Uint8Array {
     return encodeWorkshopResponse({
         sequence: 7n, kind: ResponseKind.Acknowledgement, outcome: CommandOutcome.Applied,
         phase: SimulationPhase.Building, epoch: 3n, tick: 0n, physicalRevision: 5n, revision: 11n,
-        publication: 0n, masterGeneration: 1n, cadence: 1n, projection: 2n, session: [1, 2, 3, 4],
+        publication: 0n, cadence: 1n, projection: 2n, session: [1, 2, 3, 4],
         bodies,
         captures: [{ sensor: 9n, target: BALL }],
         contactWorks: [{ id: 1n, owner: RECEIVER, occurrenceCount: 0, store: 1n }],
@@ -190,11 +190,10 @@ describe('Run/Reset snapshot decoded fields and identity', () => {
 
     test('advancing transport fields and encoded motion are excluded by exact response path', () => {
         const original = snapshot();
-        const updated = response({ sequence: 99n, revision: 98n, publication: 77n, epoch: 97n, masterGeneration: 96n,
+        const updated = response({ sequence: 99n, revision: 98n, publication: 77n, epoch: 97n,
             cadence: 95n, projection: 94n, session: [9, 9, 9, 9] });
         const decoded = decodeWorkshopResponse(updated).unpack();
         decoded.motion = [2, 17];
-        decoded.capture = Object.assign(new ClockStampT(), { time: 22n });
         assertSnapshotEqual(original, snapshot(packedResponse(decoded)));
         assert.throws(() => snapshotValue(original, 'read.motion.length'), /no path/);
         assert.throws(() => assertSnapshotEqual(original, snapshot(response(), saved({ revision: 6n }))),

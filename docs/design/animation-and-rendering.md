@@ -18,11 +18,11 @@ To guarantee zero ambiguity and zero competing writers, every rendered visual pr
 
 | Channel | Data Source & Cadence | What It Owns | Canonical Mechanism |
 | :--- | :--- | :--- | :--- |
-| **1. Real-Time Dynamic Spatial Motion** | Shared-memory `WorkshopPoseRing` (derived depth $\ge 4/5/7$ written in place via `ENGINE-WASM-THREADS`) | World transform & velocity of moving rigid bodies, plus articulated wire/belt/chain/rope/hose endpoints (`SocketWorld`) | Display-clock linear position + shortest-arc quaternion Slerp directly into GPU instance buffers (zero heap allocation) |
-| **2. Committed State Visual Properties** | `WorkshopRead` snapshot (`PhysicsPresentationRead`) | Direct stateless properties (`6 CommittedRotation`, `7 CommittedColour`, `8 PhysicalPose` preserving anisotropic scale, coordinate travel, `CommittedActuatorState` via explicit `StateValues`, compliant membrane sag heightfields) | Direct GPU instance buffer / material update at display tick (first committed sample drawn immediately on epoch adoption, never zero-input defaults) |
-| **3. Time-Evolving Cosmetic Animation** | Parallel **60 Hz** `AnimationWorker` (`AnimationBatch` + coalesced `WorkshopRead` + `EventRing` cursor) | Stateful `Clip`, `ExponentialFollow`, `Impulses`, and `Oscillation` evaluators; `UniformScale` → `ScaleX`/`Y`/`Z`; `CommittedOscillatorPhase` + `SineCyclesToUnit`/`Wrap`; one-shot cues; `Wavefront` (`9`); `Hint`/`Goal` UI fades (`1–5`) | Single batched shared output table per pulse (`schemas/workshop_wire.fbs`) → sole visual writer |
+| **1. Real-Time Dynamic Spatial Motion** | Bodies and motion of the later of the two tick-ring records around the page's [playhead](worker-transport-and-lifecycle.md#playhead) | World transform & velocity of moving rigid bodies, plus articulated wire/belt/chain/rope/hose endpoints (`SocketWorld`) | Linear position + shortest-arc quaternion Slerp at the playhead directly into GPU instance buffers (zero heap allocation) |
+| **2. Committed State Visual Properties** | `WorkshopRead` of the record at the playhead (`PhysicsPresentationRead`) | Direct stateless properties (`6 CommittedRotation`, `7 CommittedColour`, `8 PhysicalPose` preserving anisotropic scale, coordinate travel, `CommittedActuatorState` via explicit `StateValues`, compliant membrane sag heightfields) | Direct GPU instance buffer / material update at display tick (first committed sample drawn immediately on epoch adoption, never zero-input defaults) |
+| **3. Time-Evolving Cosmetic Animation** | Parallel **60 Hz** `AnimationWorker` (`AnimationBatch` + every tick of the ring in its order + `EventRing` cursor) | Stateful `Clip`, `ExponentialFollow`, `Impulses`, and `Oscillation` evaluators; `UniformScale` → `ScaleX`/`Y`/`Z`; `CommittedOscillatorPhase` + `SineCyclesToUnit`/`Wrap`; one-shot cues; `Wavefront` (`9`); `Hint`/`Goal` UI fades (`1–5`) | Single batched shared output table per pulse (`schemas/workshop_wire.fbs`) → sole visual writer |
 
-All three channels feed the main-thread **Rendering Graph**, assembling **one shared GPU-instanced batch pipeline** grouped by compiled `(Mesh, Material)` declarations (`gl.drawElementsInstanced` in WebGL 2 and `renderPass.drawIndexed` in WebGPU; batch count equals unique mesh/material pairs regardless of body count). Zero compute shaders, `shader-f16`, synchronous GPU readbacks (`mapAsync`), or per-body Godot node transform loops exist. Autonomous UI tracks continue on master session clock during `Pause` while world cosmetics follow committed world time.
+All three channels feed the main-thread **Rendering Graph**, assembling **one shared GPU-instanced batch pipeline** grouped by compiled `(Mesh, Material)` declarations (`gl.drawElementsInstanced` in WebGL 2 and `renderPass.drawIndexed` in WebGPU; batch count equals unique mesh/material pairs regardless of body count). Zero compute shaders, `shader-f16`, synchronous GPU readbacks (`mapAsync`), or per-body Godot node transform loops exist. Autonomous UI tracks continue on the Animation worker's own elapsed time during `Pause` while world cosmetics follow committed world time.
 
 ---
 
@@ -48,7 +48,7 @@ Every element declares visual bindings purely as data (`PresentationBinding` in 
 
 ### 2.2 Feedback Channels (`FeedbackKind 1–12`), Value Mappings & `AnimationBatch` Evaluators
 - **Twelve Feedback Channels (`FeedbackKind`):**
-  1. `Autonomous` (master-clock UI/idle ambient tracks),
+  1. `Autonomous` (UI/idle ambient tracks on elapsed time),
   2. `OwnerActive` (`Boolean ObservableId`),
   3. `CounterThreshold` (`PulseCount` scalar threshold),
   4. `ElectricalInput` (`Boolean` supply state),
@@ -68,7 +68,7 @@ Every element declares visual bindings purely as data (`PresentationBinding` in 
 ## 3. Universal GPU Instancing (`ENGINE-INSTANCED-RENDERING`) & Batch Invariants
 
 - **Single Instanced Draw Path:** Every presented body compiles from its package `.tscn` visual mesh + material into GPU instance batches keyed by `(Mesh, Material)` (including single-instance batches, with zero fallback per-node transforms).
-- **Zero Per-Frame Allocations:** Each display tick reads the latest valid bracket from `WorkshopPoseRing` + the latest batched animation output table, evaluates linear/Slerp interpolation, and updates typed per-instance transform & material attribute buffers directly—so per-instance colour/scale/opacity bindings stay in the same batch without splitting draw calls.
+- **Zero Per-Frame Allocations:** Each display frame reads the later of the two records around the playhead from the tick ring, of the earlier one only the states without a between, and the newest batched animation output table that is not later than the playhead, evaluates linear/Slerp interpolation, and updates typed per-instance transform & material attribute buffers directly—so per-instance colour/scale/opacity bindings stay in the same batch without splitting draw calls.
 - **Instanced Connection Strands:** Solid (`Rope`, `Drive belt`, `Drive chain`, `Hose`) and non-solid (`ThinWire`, `ThinString`, `Mechanical link`) strands render as instanced segment meshes oriented from committed `SocketWorld` endpoints at matching physical length. Unkeyable visible meshes fail Run admission atomically.
 
 ---
@@ -92,7 +92,7 @@ Browser assigns strictly monotonically increasing `AnimationInstanceId` values p
 
 - **Package Event Cues (`PresentationDriver.Event`):** Bind capability-scoped `SimulationEventKind` records and magnitude filters (`SmoothStep + Replace`, `SmoothStep + HoldFirst` or `SineSquaredPulse + SaturatingSum`). A `Replace` cue restarts from its first value at every event; a `HoldFirst` cue plays for the first event of a Run, holds its end value and ignores later events until `Reset`, as a goal's captured colour does. At the start of each Animation `Service` turn, `event-ring-cursor.js` passes new whole records directly into `WorkshopDeclaredPresentation.AcceptEvents`, launching cues from physical `EventTime` (`AnimationBatch`). `Run`/`Reset` restore rest states; `Pause`/`Resume`/`Step`/cadence changes preserve active cursors.
 - **Target Identity Ranges:** `1` = `Hint` (`WorkshopUiBinding`), `2` = `Goal` (`WorkshopGoalWake`), `5·2³² + index` = package bindings (the compiled scene's `Presentation`). `AnimationTargets` is the one table both the main thread and the Animation worker read: every fixed UI target lies below the package base, and that boundary alone routes a control or an output.
-- **UI Bindings (`WorkshopUiBinding`):** Sole opacity writer driving `Hint` / `Goal` fades via coalesced `IWorkshopClient` controls, outputting `CCGOAL_SOLVED <epoch>` once on goal completion.
+- **UI Bindings (`WorkshopUiBinding`):** Sole opacity writer driving `Hint` / `Goal` fades via coalesced `IWorkshopClient` controls.
 
 ---
 

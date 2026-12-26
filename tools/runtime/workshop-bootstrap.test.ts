@@ -226,7 +226,7 @@ for (const [name, scenario, site, ending] of mixed)
     });
 // Defect: the calm sentence hides what the player can do.
 const instructions = ['A waiting isolation policy requires closing all game tabs and windows, including this one, then reopening the game.',
-    'Unsupported native clock: its steps are too coarse.'];
+    'Unsupported: secure service-worker isolation is required.'];
 for (const instruction of instructions) for (const site of ['A', 'C'])
     test(`a restarted game shows its own reason when that is no missing file (${instruction.slice(0, 24)}, site ${site})`, async () => {
         const h = await boot(Scenario.GameRefusal, { site, restarted: true, reason: new Error(instruction) }); assert.equal(h.reloads, 0);

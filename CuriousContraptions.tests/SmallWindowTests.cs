@@ -31,7 +31,7 @@ public sealed partial class PalettePlacementTests
 
         var last = rows[^1].GetMeta("part_kind").AsString();
         Tap(scene, Middle(rows[^1]));
-        Tap(scene, Assert.Single(Descendants<Camera3D>(scene)).UnprojectPosition(new(0, 3f, 0)));
+        Tap(scene, Assert.Single(Descendants<Camera3D>(scene)).UnprojectPosition(BenchMiddle));
         Assert.Equal(last, Assert.Single(scene.World.Construction.Instances).PartId.Value);
     });
 
@@ -86,7 +86,7 @@ public sealed partial class PalettePlacementTests
         Frame(scene);
         var list = Named(scene, "PartsScroll");
         var row = Descendants<Button>(list).First(button => Shows(list, button));
-        var bench = Assert.Single(Descendants<Camera3D>(scene)).UnprojectPosition(new(0, 3f, 0));
+        var bench = Assert.Single(Descendants<Camera3D>(scene)).UnprojectPosition(BenchMiddle);
         Swipe(scene, Middle(row), bench);
         Tap(scene, bench);
         Assert.Empty(scene.World.Construction.Instances);
@@ -99,7 +99,7 @@ public sealed partial class PalettePlacementTests
     [InlineData(915, 412)]
     public void TheMenuScrollsUnderAFingerAndLiftKeepsItsDrag(int width, int height) => InWindow(new(width, height), scene =>
     {
-        Tap(scene, Assert.Single(Descendants<Camera3D>(scene)).UnprojectPosition(new(0, 3f, 0)));
+        Tap(scene, Assert.Single(Descendants<Camera3D>(scene)).UnprojectPosition(BenchMiddle));
         var part = Assert.Single(scene.World.Parts);
         var list = OpenMenu(scene);
         var (fine, lift) = (MenuButton(list, "Fine rotate"), MenuButton(list, "↕ Lift"));
@@ -232,7 +232,7 @@ public sealed partial class PalettePlacementTests
         // The menu stands over the middle of the bench here, and the tool is in hand, so a press that reaches the bench places a part.
         OpenMenu(scene);
         var menu = Named(scene, "WorkshopMenu");
-        var at = Assert.Single(Descendants<Camera3D>(scene)).UnprojectPosition(new(0, 3f, 0));
+        var at = Assert.Single(Descendants<Camera3D>(scene)).UnprojectPosition(BenchMiddle);
         menu.Position += menu.GetGlobalTransformWithCanvas().AffineInverse() * at - menu.Size / 2;
         Touch(at, true);
         menu.Visible = false;

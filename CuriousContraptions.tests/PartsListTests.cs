@@ -125,7 +125,8 @@ public sealed partial class PalettePlacementTests
         }
     });
 
-    /// <summary>failure: the rows cannot be reached or chosen with the keyboard, or Enter chooses a part again after it is placed.</summary>
+    /// <summary>failure: the rows cannot be reached or chosen with the keyboard, scrolling over the reached row takes the keyboard away from it, or
+    /// Enter chooses a part again after it is placed.</summary>
     [Fact]
     public void APartIsChosenWithTheKeyboardOnce() => OnTheBench(scene =>
     {
@@ -134,6 +135,8 @@ public sealed partial class PalettePlacementTests
         rows[0].GrabFocus();
         Press(scene, Key.Tab);
         Assert.True(rows[1].HasFocus(ignoreHiddenFocus: true), "Tab shows the next row as reached");
+        Click(scene, rows[1], MouseButton.WheelDown);
+        Assert.True(rows[1].HasFocus(ignoreHiddenFocus: true), "a turn of the wheel presses no row");
         Press(scene, Key.Enter);
         Assert.True(HasChosen(scene), "Enter chooses the part");
 
@@ -143,6 +146,53 @@ public sealed partial class PalettePlacementTests
         Press(scene, Key.Enter);
         Assert.False(HasChosen(scene), "Enter chose the placed part again");
     });
+
+    /// <summary>Space is the key for Run. failure: the player deletes a part, presses Space to run while the delete is checked, and has the part of
+    /// the outlined row in hand.</summary>
+    [Fact]
+    public void SpaceHeldWhileAChangeIsCheckedChoosesNoPart()
+    {
+        var (scene, client) = BenchScene(new PartId("ball"), PlacementAnswer.Applied);
+        try
+        {
+            Assert.Empty(ClickBench(scene));
+            PaletteRows(scene)[1].GrabFocus();
+            client.HoldNextCompletion = true;
+            PressKey(scene, Key.Delete);
+            Stroke(scene, Key.Space, pressed: true);
+            client.Complete();
+            Assert.Empty(scene.World.Parts);
+            Stroke(scene, Key.Space, pressed: false);
+            Assert.False(HasChosen(scene), "Space chose the outlined part");
+            Assert.Empty(godot.Errors.Drain());
+        }
+        finally { Release(scene); }
+    }
+
+    /// <summary>A button keeps the keyboard after a click. failure: a player clicks Run and later presses Space to go back to building, and Space
+    /// also presses the Run button, so that the machine starts again.</summary>
+    [Fact]
+    public void SpaceAfterAClickOnRunOnlyEndsTheRun()
+    {
+        var (scene, client) = BenchScene(new PartId("ball"), PlacementAnswer.Applied);
+        try
+        {
+            scene.CancelTool();
+            Frame(scene);
+            client.Phase = WorkshopSimulationPhase.Running;
+            Click(scene, RunButton(scene));
+            Assert.Equal(WorkshopSimulationPhase.Running, scene.World.WorkshopPhase);
+            Assert.True(RunButton(scene).HasFocus(), "the button has the keyboard");
+
+            var sent = client.Commands.Count;
+            client.Phase = WorkshopSimulationPhase.Building;
+            Press(scene, Key.Space);
+            Assert.Equal(WorkshopSimulationPhase.Building, scene.World.WorkshopPhase);
+            Assert.Equal(sent + 1, client.Commands.Count);
+            Assert.Empty(godot.Errors.Drain());
+        }
+        finally { Release(scene); }
+    }
 
     /// <summary>Architecture guard: placing, Run and Reset change the rows of the list and never build them again. Building the rows of
     /// all parts takes about a tenth of a second on a slow computer, in the moment in which the machine should begin to move.</summary>
@@ -187,12 +237,12 @@ public sealed partial class PalettePlacementTests
     }
 
     /// <summary>A click with the mouse, sent through the window as the player's is.</summary>
-    private void Click(Workshop scene, Control control)
+    private void Click(Workshop scene, Control control, MouseButton button = MouseButton.Left)
     {
         var at = godot.Tree.Root.GetFinalTransform() * Middle(control);
         foreach (var pressed in new[] { true, false })
         {
-            using var click = new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = pressed, Position = at, GlobalPosition = at };
+            using var click = new InputEventMouseButton { ButtonIndex = button, Pressed = pressed, Position = at, GlobalPosition = at };
             Send(click);
         }
         Frame(scene);
@@ -200,12 +250,15 @@ public sealed partial class PalettePlacementTests
 
     private void Press(Workshop scene, Key key)
     {
-        foreach (var pressed in new[] { true, false })
-        {
-            using var stroke = new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = pressed };
-            Send(stroke);
-            Frame(scene);
-        }
+        Stroke(scene, key, pressed: true);
+        Stroke(scene, key, pressed: false);
+    }
+
+    private void Stroke(Workshop scene, Key key, bool pressed)
+    {
+        using var stroke = new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = pressed };
+        Send(stroke);
+        Frame(scene);
     }
 
     private static Button[] PaletteRows(Workshop scene) =>

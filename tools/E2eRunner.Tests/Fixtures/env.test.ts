@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-const Expected = ['CAT015B_EVIDENCE_DIR', 'CLOCK_DERIVATION_LOG','E2E_PREVIEW_URL', 'HOME', 'PATH',
+const Expected = ['CAT015B_EVIDENCE_DIR', 'E2E_PREVIEW_URL', 'HOME', 'PATH',
     'PRELOAD_EVIDENCE_DIR', 'SPRING_EVIDENCE_DIR', 'TMPDIR'];
 
 test('the environment is explicit', () => {
@@ -13,5 +13,4 @@ test('the environment is explicit', () => {
     assert.deepEqual(names, Expected);
     assert.equal(process.env.E2E_SLOWMO, undefined);
     assert.equal(process.env.BUMPER_PREVIEW_URL, undefined);
-    assert.match(process.env.CLOCK_DERIVATION_LOG ?? '', /env\.derivations\.jsonl$/);
 });

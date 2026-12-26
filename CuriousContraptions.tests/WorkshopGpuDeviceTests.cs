@@ -14,7 +14,7 @@ public sealed class WorkshopGpuDeviceTests
     {
         await using var device = new WorkshopGpuDevice(new CuriousContraptions.Simulation.BrowserGpuTransport(
             new CuriousContraptions.Abstractions.EventRingPublication()), Document);
-        await using var simulation = new WorkshopSimulation(device, new ResetClock(), CompiledSceneFixture.Compile(new(new(1), Settings, WorkshopInstances.Empty)), new(1),
+        await using var simulation = new WorkshopSimulation(device, CompiledSceneFixture.Compile(new(new(1), Settings, WorkshopInstances.Empty)), new(1),
             new ResetInstallation(), GpuDeviceOwnership.Borrowed);
         await simulation.Initialize();
         var construction = new WorkshopConstruction(new(2), Settings, new(
@@ -47,12 +47,6 @@ public sealed class WorkshopGpuDeviceTests
         }
     }
 
-    private sealed class ResetClock : IWorkshopCaptureClock
-    {
-        private long _time = 100_000_000;
-        public ClockGeneration Generation => new(1);
-        public WorkshopClockStamp Capture() => new(WorkshopClockDomain.SimulationMonotonic, Generation, new(_time += 10_000_000), new(100_000));
-    }
     private sealed class ResetInstallation : IWorkshopInstallation
     {
         public void Abort(CommandSequence owner) { }
@@ -337,7 +331,7 @@ public sealed class WorkshopGpuDeviceTests
     {
         var transport = new HeldTransport(false); transport.Held.SetResult();
         await using var device = new WorkshopGpuDevice(transport, Document);
-        await using (var borrower = new WorkshopSimulation(device, new ResetClock(), CompiledSceneFixture.Compile(new(new(1), Settings, WorkshopInstances.Empty)), new(1), new ResetInstallation(), GpuDeviceOwnership.Borrowed))
+        await using (var borrower = new WorkshopSimulation(device, CompiledSceneFixture.Compile(new(new(1), Settings, WorkshopInstances.Empty)), new(1), new ResetInstallation(), GpuDeviceOwnership.Borrowed))
         {
             Assert.Equal(WorkshopCommandOutcome.Applied, (await borrower.Initialize()).Outcome);
             var construction = new WorkshopConstruction(new(2), Settings, new(WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("ball"),new(1), 0, 4, 0, 0, 0, 0, 1)));
@@ -346,7 +340,7 @@ public sealed class WorkshopGpuDeviceTests
             Assert.Equal(WorkshopCommandOutcome.Applied, (await borrower.Reset()).Outcome);
         }
         Assert.Equal(0, transport.Disposals);
-        await using (var owner = new WorkshopSimulation(device, new ResetClock(), CompiledSceneFixture.Compile(new(new(1), Settings, WorkshopInstances.Empty)), new(1), new ResetInstallation(), GpuDeviceOwnership.Owned))
+        await using (var owner = new WorkshopSimulation(device, CompiledSceneFixture.Compile(new(new(1), Settings, WorkshopInstances.Empty)), new(1), new ResetInstallation(), GpuDeviceOwnership.Owned))
         {
             Assert.Equal(WorkshopCommandOutcome.Applied, (await owner.Initialize()).Outcome);
             Assert.Equal(0UL, owner.Committed.Tick.Value);

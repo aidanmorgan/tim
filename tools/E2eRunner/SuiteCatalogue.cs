@@ -7,7 +7,7 @@ namespace CuriousContraptions.E2eRunner;
 internal enum SuiteId
 {
     Anim1a = 1, Anim1b, Anim1c, Cat002, Cat005, Cat014, Cat015a, Cat015aSidekick, Cat015b, Cat017, Cat020, Cat023a, Cat023b,
-    Cat030, Cat037, Cat048a, Cat048b, Cat049, Cat050, Cat051, Cat052, Cat062, Cat062b, ClockMaster, EngineCore2a1, EngineCore2a2,
+    Cat030, Cat037, Cat048a, Cat048b, Cat049, Cat050, Cat051, Cat052, Cat062, Cat062b,EngineCore2a1, EngineCore2a2,
     EngineCore2a3, EngineCore2a4, EngineCore2b1, EngineCore2b2, EngineCore2b3, EngineCore2b4, EngineCore2c, PalettePlacement,
     Capacity9r, Cat051OwnSupply, Cat052TwoPlates, Cat052Lamp, Capacity9r5b, TubeSnapping, Cat050Joined, Pkg1, Pkg3, Arch9aCatalogue,
 }
@@ -70,7 +70,7 @@ internal static class SuiteCatalogue
         SuiteId.Cat017 => "cat-017", SuiteId.Cat020 => "cat-020", SuiteId.Cat023a => "cat-023a", SuiteId.Cat023b => "cat-023b",
         SuiteId.Cat030 => "cat-030", SuiteId.Cat037 => "cat-037", SuiteId.Cat048a => "cat-048a", SuiteId.Cat048b => "cat-048b",
         SuiteId.Cat049 => "cat-049", SuiteId.Cat050 => "cat-050", SuiteId.Cat051 => "cat-051", SuiteId.Cat052 => "cat-052",
-        SuiteId.Cat062 => "cat-062", SuiteId.Cat062b => "cat-062b", SuiteId.ClockMaster => "clock-master",
+        SuiteId.Cat062 => "cat-062", SuiteId.Cat062b => "cat-062b",
         SuiteId.EngineCore2a1 => "engine-core-2a1", SuiteId.EngineCore2a2 => "engine-core-2a2",
         SuiteId.EngineCore2a3 => "engine-core-2a3", SuiteId.EngineCore2a4 => "engine-core-2a4",
         SuiteId.EngineCore2b1 => "engine-core-2b1", SuiteId.EngineCore2b2 => "engine-core-2b2",
@@ -130,12 +130,6 @@ internal static class SuiteCatalogue
     /// <summary>Every suite, in catalogue order (Phase S runs SerialAlone suites in this order).</summary>
     public static readonly IReadOnlyList<SuiteDeclaration> All =
     [
-        Serial(SuiteId.ClockMaster,
-            [new(TimingReason.InjectsStall, "Busy-waits the Simulation worker (20 ms duty cycle, 600 ms and 4000 ms blocks).", 41),
-             new(TimingReason.TampersClock, "Reassigns performance.now in the Browser and the Simulation worker.", 265),
-             new(TimingReason.MeasuresWallTime, "Times each failure from the injection (Date.now() - injectedAt) and bounds it.", 91),
-             Owner("Owner decision, 19 Oct 2026: the off-thread clock master's injected-load regression runs alone.", 1)],
-            null, Set(new PartId("ball"), new PartId("domino")), Set(DominoEffect), Set(Signal), Set(Wire, Levels, Present)),
         Serial(SuiteId.Cat017,
             [new(TimingReason.MeasuresWallTime, "Records each blade sample's wall-clock age (Date.now() - started).", 189),
              new(TimingReason.AssertsWallClockRate, "Asserts at least 20/30 distinct pose publications over a wall-clock window.", 196),
