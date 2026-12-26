@@ -782,7 +782,7 @@ public sealed partial class BrowserWorkshopClient : IWorkshopClient, ITickSource
             throw new ArgumentException("The ring of ticks holds another record than it says.");
         if (moves)
             AdmitRead(InstalledReadOwner()!.Value, response);
-        else _core.Presentation.ValidateInstalledRead(Session, run.Schedule, run.Scene, run.Seed, run.Seed, response);
+        else _core.Presentation.ValidateDrawnTick(Session, run.Schedule, run.Scene, run.Seed, run.Seed, response);
         return response;
     }
 

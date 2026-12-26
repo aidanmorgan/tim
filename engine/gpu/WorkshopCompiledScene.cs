@@ -22,6 +22,8 @@ public sealed class WorkshopCompiledScene : ICompiledScene
     public ImmutableArray<CompiledPresentationTrack> Presentation { get; }
     public ImmutableArray<CompiledMechanicalLink> MechanicalLinks { get; }
     public ImmutableArray<GpuBodyId> Owners { get; }
+    public FrozenDictionary<GpuBodyId, RigidBodyDeclaration> Bodies { get; }
+    public FrozenDictionary<RopeSpanId, RopeRouteId> SpanRoutes { get; }
     /// <summary>The run-control table: one row per declared RunControl parameter of an unlocked instance, each naming the lane slot
     /// it drives while Running or Paused.</summary>
     public ImmutableArray<RunControlRow> RunControls { get; }
@@ -33,6 +35,8 @@ public sealed class WorkshopCompiledScene : ICompiledScene
         Identity = identity; Revision = revision; Settings = settings;
         Physics = physics ?? throw new ArgumentNullException(nameof(physics));
         _membership = new PackageBodyMembership(Physics);
+        Bodies = Physics.Bodies.ToArray().ToFrozenDictionary(body => body.Id);
+        SpanRoutes = Physics.TensileSpans.ToArray().ToFrozenDictionary(span => span.Id, span => span.Route);
         Activation = activation ?? throw new ArgumentNullException(nameof(activation));
         Presentation = presentation.ToImmutableArray(); Owners = owners.ToImmutableArray();
         RunControls = runControls.ToImmutableArray();

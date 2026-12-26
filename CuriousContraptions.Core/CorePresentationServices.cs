@@ -20,6 +20,19 @@ public sealed class CorePresentationServices : IPresentationServices
     public void ValidateInstalledRead(RuntimeSessionId session, WorkshopSchedule schedule, ICompiledScene scene,
         WorkshopRead seed, WorkshopRead latest, WorkshopResponse response)
     {
+        ValidateReadOwner(session, schedule, scene, response);
+        ValidateSceneRead(response.Read, scene);
+        ValidateReadProgress(schedule.Settings, seed, latest, response.Read);
+    }
+    public void ValidateDrawnTick(RuntimeSessionId session, WorkshopSchedule schedule, ICompiledScene scene,
+        WorkshopRead seed, WorkshopRead latest, WorkshopResponse response)
+    {
+        ValidateReadOwner(session, schedule, scene, response);
+        ValidateReadProgress(schedule.Settings, seed, latest, response.Read);
+    }
+
+    private static void ValidateReadOwner(RuntimeSessionId session, WorkshopSchedule schedule, ICompiledScene scene, WorkshopResponse response)
+    {
         if (response.Session != session || !schedule.Owns(response) ||
             response.Scene is { } supplied && !WorkshopWireFlatBuffers.MatchesScene(scene, supplied))
             throw new ArgumentException("Response belongs to another installed read owner.");
@@ -27,13 +40,11 @@ public sealed class CorePresentationServices : IPresentationServices
         if (read.Tick.Value < schedule.World.AnchorTick.Value || read.Tick.Value > schedule.Settings.RunTickLimit ||
             (schedule.World.Playback != WorldPlayback.Running && read.Tick != schedule.World.AnchorTick))
             throw new ArgumentException("Read tick is outside its installed playback.");
-        ValidateSceneRead(read, scene);
-        ValidateMotionCadence(schedule.Settings, read);
-        ValidateReadProgress(seed, latest, read);
     }
 
-    private void ValidateReadProgress(WorkshopRead seed, WorkshopRead latest, WorkshopRead read)
+    private void ValidateReadProgress(WorkshopCadenceSettings settings, WorkshopRead seed, WorkshopRead latest, WorkshopRead read)
     {
+        ValidateMotionCadence(settings, read);
         var seedTicks = read.Tick.Value - seed.Tick.Value;
         if (read.PhysicalRevision.Value < seed.PhysicalRevision.Value ||
             read.PhysicalRevision.Value - seed.PhysicalRevision.Value != seedTicks)
