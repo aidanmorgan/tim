@@ -43,7 +43,7 @@ public sealed class RowSourceIntakeTests
             return;
         }
         RowSourceAssembly.Add(table, bodies, record, [], Step);
-        Assert.Equal(1, table.Count);
+        Assert.Equal(1, table.RowCount);
         Assert.Equal((float.NegativeInfinity, record.EffortLimit), (table.Lower[0], table.Upper[0]));
     }
 
@@ -64,6 +64,7 @@ public sealed class RowSourceIntakeTests
         intake.Set(Capture(Upper, .1f, -4f));
         intake.Withhold(RowSourceStep.Airflow, Lower, withheld);
         var passes = new SubstepPasses();
+        var table = new RowTable(); var bodies = new RowBodyTable();
         var spin = Vector3.Zero;
         var committed = new Dictionary<uint, BoxSide>();
         for (var substep = 0; substep <= withheld + 1; substep++)
@@ -71,11 +72,11 @@ public sealed class RowSourceIntakeTests
             var records = new List<RowSourceRecord>();
             var consumers = new List<LedgerConsumer>();
             intake.Apply(substep, records, consumers);
-            var table = new RowTable(); var bodies = new RowBodyTable();
+            table.Clear(); bodies.Clear();
             bodies.Add(Rotor, 1f, Quaternion.Identity, new(10f), Vector3.Zero, spin, Vector3.Zero, spin);
             foreach (var record in records) RowSourceAssembly.Add(table, bodies, record, consumers.ToArray(), Step);
             table.Sort();
-            var rows = Enumerable.Range(0, table.Count).ToDictionary(r => (uint)table.WarmKey[r].Source, r => r);
+            var rows = table.Rows.ToArray().ToDictionary(r => (uint)table.WarmKey[r].Source, r => r);
             if (substep == withheld)
             {
                 Assert.False(rows.ContainsKey(Lower));

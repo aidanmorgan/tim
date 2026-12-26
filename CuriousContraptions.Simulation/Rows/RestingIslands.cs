@@ -102,7 +102,7 @@ internal sealed class RestingIslands(RowWarmStore warm, RowAssembler assembler)
     public bool ReturnWoken(RowTable table, RowBodyTable bodies)
     {
         _returned.Clear();
-        var rows = table.Count;
+        var rows = table.RowCount;
         for (var i = _stored.Count - 1; i >= 0; i--)
         {
             var island = _stored[i];
@@ -112,7 +112,7 @@ internal sealed class RestingIslands(RowWarmStore warm, RowAssembler assembler)
             foreach (var point in island.Points) _returned.Add(point.Copy());
             assembler.Append(table, _returned, first);
         }
-        return table.Count > rows;
+        return table.RowCount > rows;
     }
 
     /// <summary>Keeps the list the committed tick ended with. An island that left it during the tick is free for another use.</summary>

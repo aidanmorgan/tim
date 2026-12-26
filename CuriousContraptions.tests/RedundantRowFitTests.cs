@@ -235,7 +235,7 @@ public sealed class RedundantRowFitTests(ITestOutputHelper output)
         var coupling = float.PositiveInfinity;
         void Hook(WorkshopPhysicsEngine run) => run.RowAssembled = (_, table, _) =>
         {
-            for (var r = 0; r < table.Count; r++)
+            foreach (var r in table.Rows)
                 if (table.Key[r].Family == RowFamily.RatioRow)
                     coupling = Enumerable.Range(table.EntryStart[r], table.EntryCount[r])
                         .Sum(e => table.EntryAngular[e].Length() + table.EntryTranslation[e].Length());

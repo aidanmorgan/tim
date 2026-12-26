@@ -127,7 +127,7 @@ internal sealed partial class WorkshopPhysicsEngine
         foreach (var route in _tensile) route.Impulse = 0f;
         foreach (var transmission in _transmissions) transmission.Impulse = 0f;
         var impulses = _rowPasses.Impulse;
-        for (var r = 0; r < _rowTable.Count; r++)
+        foreach (var r in _rowTable.Rows)
         {
             var key = _rowTable.Key[r];
             var slot = (int)(uint)key.Source;

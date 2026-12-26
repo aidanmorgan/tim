@@ -41,7 +41,7 @@ public sealed class SubstepPassesTests
         void Hook(WorkshopPhysicsEngine engine) => engine.RowAssembled = (_, table, _) =>
         {
             if (asleep) return;
-            var features = string.Join(",", Enumerable.Range(0, table.Count).Where(r => table.Key[r].Family == RowFamily.ContactNormal)
+            var features = string.Join(",", table.Rows.ToArray().Where(r => table.Key[r].Family == RowFamily.ContactNormal)
                 .Select(r => $"{table.Key[r].Pair}:{table.Key[r].Feature}").Order());
             if (substeps++ > 0 && features != previous) changes++;
             previous = features;
@@ -196,7 +196,7 @@ public sealed class SubstepPassesTests
             passes.Finish(table, bodies, Step, diagnostics, new LedgerPayers());
             if (substep == 1)
             {
-                Assert.Contains(RowStatus.Discarded, passes.Status.AsSpan(0, table.Count).ToArray());
+                Assert.Contains(RowStatus.Discarded, table.Rows.ToArray().Select(r => passes.Status[r]));
                 Assert.Equal(start, bodies.Velocity[0]);
             }
         }

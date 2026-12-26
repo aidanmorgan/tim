@@ -552,7 +552,7 @@ public sealed class WeightTests(ITestOutputHelper output)
         }, prepare: engine => engine.RowAssembled = (_, table, _) =>
         {
             var normals = 0;
-            for (var i = 0; i < table.Count; i++) if (table.Key[i].Family == RowFamily.ContactNormal) normals++;
+            foreach (var i in table.Rows) if (table.Key[i].Family == RowFamily.ContactNormal) normals++;
             substeps++;
             if (normals > 1) multiPoint++;
         })[body];

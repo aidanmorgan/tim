@@ -70,7 +70,7 @@ internal sealed partial class WorkshopPhysicsEngine
             island.Points.Add(point);
             if (Observed(point)) island.Observed.Add(point);
         }
-        for (var r = 0; r < _rowTable.Count; r++)
+        foreach (var r in _rowTable.Rows)
         {
             if (!SleepRowWatch.IsContact(_rowTable.Key[r].Family)) continue;
             var key = _rowTable.CoSolveKey(r);

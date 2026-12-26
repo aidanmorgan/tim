@@ -50,7 +50,7 @@ internal sealed class LedgerProvision
     /// its tick's store payer, if it has one (a store's payer index is its store handle).</summary>
     public void Assign(RowTable table, LedgerPayers payers)
     {
-        for (var r = 0; r < table.Count; r++)
+        foreach (var r in table.Rows)
         {
             if (table.Key[r].Family != RowFamily.DriveRow) continue;
             var drive = table.Key[r].Source;

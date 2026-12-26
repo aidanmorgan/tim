@@ -83,8 +83,8 @@ public sealed class IslandSleepWakeRuleTests
             engine.RowAssembled = (_, table, _) =>
             {
                 if (!opening) return;
-                readRows += table.Count;
-                for (var r = 0; r < table.Count; r++)
+                readRows += table.RowCount;
+                foreach (var r in table.Rows)
                     if (table.HoldsAwake(r)) heldRows++;
             };
             var source = (byte[])world.Admitted.Clone();
@@ -210,16 +210,18 @@ public sealed class IslandSleepWakeRuleTests
         const float step = 1f / 480f, capacity = 1f;
         var watch = new SleepRowWatch();
         var payers = new LedgerPayers();
+        var table = new RowTable(); var bodies = new RowBodyTable();
         bool Substep(float balance)
         {
-            var table = new RowTable(); var bodies = new RowBodyTable();
+            table.Clear(); bodies.Clear();
             bodies.Add(1, 1f, Quaternion.Identity, new(10f), Vector3.Zero, Vector3.Zero, Vector3.Zero, Vector3.Zero);
             payers.Clear();
             payers.AddStore(balance, capacity);
             RowSourceAssembly.Add(table, bodies, new RowSourceRecord(RowSourceStep.Airflow, 3, 0, 1, 1, Vector3.Zero, Vector3.UnitZ, 0,
                 Vector3.Zero, Vector3.Zero, 0f, 10f, .2f, 0f, RowBoundKind.BudgetResolved, 0f, 0f, 1f, BoxSide.Upper, 0, 1),
                 [new(0, capacity)], step);
-            Assert.Equal(1, table.Count); // precondition: the record declares its row
+            table.Sort();
+            Assert.Equal(1, table.RowCount); // precondition: the record declares its row
             watch.Compare(table, bodies, payers);
             return bodies.WakeRequested[0];
         }

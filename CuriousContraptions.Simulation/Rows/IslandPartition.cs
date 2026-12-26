@@ -46,13 +46,7 @@ internal sealed class RowBodyTable
     {
         if (Count > 0 && Handle[Count - 1] >= handle) throw new ArgumentException("Row bodies are added in ascending handle order.");
         var i = Count++;
-        Grow(ref Handle, Count); Grow(ref InverseMass, Count); Grow(ref PrincipalFrame, Count); Grow(ref InverseMoments, Count);
-        Grow(ref Velocity, Count); Grow(ref Spin, Count); Grow(ref StartVelocity, Count); Grow(ref StartSpin, Count); Grow(ref GravityWork, Count);
-        Grow(ref Asleep, Count); Grow(ref WakeRequested, Count); Grow(ref SleepSubsteps, Count); Grow(ref SleepForce, Count);
-        Grow(ref SleepTorque, Count); Grow(ref Window, Count); Grow(ref LoadScale, Count);
-        Grow(ref TorqueScale, Count);
-        Grow(ref SleepDeliveries, Count); Grow(ref SleepDeliveredImpulse, Count); Grow(ref SleepDeliveredMoment, Count);
-        Grow(ref Deliveries, Count); Grow(ref DeliveredImpulse, Count); Grow(ref DeliveredMoment, Count);
+        if (Handle.Length < Count) EachColumn(new GrowColumns(Count));
         Handle[i] = handle; InverseMass[i] = inverseMass; PrincipalFrame[i] = principalFrame; InverseMoments[i] = inverseMoments;
         Velocity[i] = velocity; Spin[i] = spin; StartVelocity[i] = startVelocity; StartSpin[i] = startSpin; GravityWork[i] = 0f;
         Asleep[i] = false; WakeRequested[i] = false; SleepSubsteps[i] = 0; SleepForce[i] = SleepTorque[i] = Vector3.Zero;
@@ -112,7 +106,24 @@ internal sealed class RowBodyTable
         return sum;
     }
 
-    private static void Grow<T>(ref T[] a, int n) { if (a.Length < n) Array.Resize(ref a, Math.Max(n, 2 * a.Length)); }
+    /// <summary>A copy that shares nothing with this table (the solver kernel's test interface).</summary>
+    public RowBodyTable Copy()
+    {
+        var copy = (RowBodyTable)MemberwiseClone();
+        copy.EachColumn(new CloneColumns());
+        return copy;
+    }
+
+    private void EachColumn<TStep>(TStep step) where TStep : struct, IColumnStep
+    {
+        step.Take(ref Handle, 1); step.Take(ref InverseMass, 1); step.Take(ref PrincipalFrame, 1); step.Take(ref InverseMoments, 1);
+        step.Take(ref Velocity, 1); step.Take(ref Spin, 1); step.Take(ref StartVelocity, 1); step.Take(ref StartSpin, 1);
+        step.Take(ref GravityWork, 1); step.Take(ref Asleep, 1); step.Take(ref WakeRequested, 1); step.Take(ref SleepSubsteps, 1);
+        step.Take(ref SleepForce, 1); step.Take(ref SleepTorque, 1); step.Take(ref Window, 1); step.Take(ref LoadScale, 1);
+        step.Take(ref TorqueScale, 1); step.Take(ref SleepDeliveries, 1); step.Take(ref SleepDeliveredImpulse, 1);
+        step.Take(ref SleepDeliveredMoment, 1); step.Take(ref Deliveries, 1); step.Take(ref DeliveredImpulse, 1);
+        step.Take(ref DeliveredMoment, 1);
+    }
 }
 
 /// <summary>What one pass's views start from, per body-table index and per table row, set by S before it builds a pass's views: the
@@ -167,7 +178,7 @@ internal sealed class IslandPartition
             foreach (var island in resting.Stored)
                 for (var k = 1; k < island.Bodies.Count; k++)
                     Union(island.Bodies[0].Body.DynamicIndex, island.Bodies[k].Body.DynamicIndex);
-        for (var r = 0; r < table.Count; r++)
+        foreach (var r in table.Rows)
         {
             var key = table.CoSolveKey(r);
             if (key.Length == 0) continue;
@@ -177,7 +188,7 @@ internal sealed class IslandPartition
         for (var i = 0; i < n; i++) _root[i] = Find(i);
         IslandSleep.Settle(table, bodies, _root.AsSpan(0, n), step, _awake.AsSpan(0, n), _quiet.AsSpan(0, n), _held.AsSpan(0, n));
         if (resting is not null && resting.ReturnWoken(table, bodies)) table.Sort();
-        Grow(ref RowAsleep, table.Count);
+        Grow(ref RowAsleep, table.SlotCount);
         // Islands in the order of their lowest dynamic body handle: the body table is in handle order, so the first body met of each
         // root names its island. A sleeping component is no island: its rows are marked asleep.
         IslandCount = 0;
@@ -185,7 +196,7 @@ internal sealed class IslandPartition
         Grow(ref _hasRow, n);
         var hasRow = _hasRow.AsSpan(0, n);
         hasRow.Clear();
-        for (var r = 0; r < table.Count; r++)
+        foreach (var r in table.Rows)
         {
             var key = table.CoSolveKey(r);
             var asleep = key.Length > 0 && bodies.Asleep[bodies.IndexOf(key[0])];
@@ -207,7 +218,7 @@ internal sealed class IslandPartition
         Grow(ref BodyStart, IslandCount); Grow(ref BodyCount, IslandCount); Grow(ref RowStart, IslandCount); Grow(ref RowCount, IslandCount);
         Array.Clear(BodyCount, 0, IslandCount); Array.Clear(RowCount, 0, IslandCount);
         for (var i = 0; i < n; i++) if (_islandOf[i] >= 0) BodyCount[_islandOf[i]]++;
-        for (var r = 0; r < table.Count; r++)
+        foreach (var r in table.Rows)
         {
             var key = table.CoSolveKey(r);
             if (key.Length > 0 && !RowAsleep[r]) RowCount[_islandOf[bodies.IndexOf(key[0])]]++;
@@ -224,7 +235,7 @@ internal sealed class IslandPartition
             var island = _islandOf[i];
             if (island >= 0) Bodies[BodyStart[island] + BodyCount[island]++] = i;
         }
-        for (var o = 0; o < table.Count; o++)
+        for (var o = 0; o < table.RowCount; o++)
         {
             var r = table.Order[o];
             var key = table.CoSolveKey(r);
@@ -266,7 +277,7 @@ internal sealed class IslandPartition
             view.SetBody(k, bodies.Handle[i], bodies.InverseMass[i], bodies.PrincipalFrame[i], bodies.InverseMoments[i],
                 state.Velocity[i], state.Spin[i]);
         }
-        Grow(ref _viewRow, table.Count); Grow(ref _viewStamp, table.Count);
+        Grow(ref _viewRow, table.SlotCount); Grow(ref _viewStamp, table.SlotCount);
         _stamp++;
         for (var k = 0; k < rowSet.Length; k++)
         {

@@ -33,7 +33,7 @@ internal sealed class SleepRowWatch
         _next.Clear();
         Grow(ref _matched, _previous.Count);
         Array.Clear(_matched, 0, _previous.Count);
-        for (var r = 0; r < table.Count; r++)
+        foreach (var r in table.Rows)
         {
             if (IsContact(table.Key[r].Family)) continue;
             var key = table.CoSolveKey(r);
