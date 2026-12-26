@@ -346,9 +346,18 @@ public sealed partial class PalettePlacementTests
     /// <summary>Whether the next frame of the page would draw a picture.</summary>
     private bool Draws(Workshop scene) { Frame(scene); return RenderingServer.HasChanged(); }
 
+    /// <summary>Destroys what is no longer used. The engine counts the end of a material as a change of the picture, and the garbage collector
+    /// brings it at any time: without this, a collection after the last picture would look like a change that the test made.</summary>
+    private static void CollectUnused()
+    {
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+    }
+
     /// <summary>Draws until nothing is left to draw: lists are laid out and fades end over a few frames.</summary>
     private void Settle(Workshop scene)
     {
+        CollectUnused();
         for (var frame = 0; frame < 30; frame++)
         {
             if (!Draws(scene)) return;

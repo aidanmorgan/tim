@@ -103,6 +103,7 @@ public sealed partial class PalettePlacementTests
                 {
                     WorkerMessage(transport, 40);
                     transport.ShowInterface(reveal with { To = opacity });
+                    CollectUnused();
                     RenderingServer.ForceDraw(false);
                     godot.Engine.Iteration();
                     Assert.True(RenderingServer.HasChanged(), $"the hint at {opacity} was not drawn");
