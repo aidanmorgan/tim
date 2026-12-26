@@ -90,6 +90,7 @@ internal sealed partial class WorkshopPhysicsEngine
         WriteRowVelocities(_rowPasses.PushVelocity, _rowPasses.PushSpin);
         IntegrateBodies(dt);
         CaptureIntegratedVelocities();
+        ObserveRest(dt);
         WakeAroundMovedColliders();
         Spatial.Sync();
         RecordGravityWork();
@@ -195,18 +196,28 @@ internal sealed partial class WorkshopPhysicsEngine
         _ledgerProvision.Open(_ledgerPayers, balances, capacities, _rowSubstepsPerTick);
     }
 
+    /// <summary>The rest rule on the movement L7 has just made (<see cref="IslandSleep.Observe"/>), and each dynamic body's running window
+    /// and verdict carried to the world body record.</summary>
+    private void ObserveRest(float dt)
+    {
+        IslandSleep.Observe(_rowBodies, _integratedVelocity, _integratedSpin, dt);
+        for (var i = 0; i < _dynamicBodies.Count; i++)
+        {
+            _dynamicBodies[i].SleepSubsteps = _rowBodies.SleepSubsteps[i];
+            _dynamicBodies[i].SleepWindow = _rowBodies.Window[i];
+        }
+    }
+
     /// <summary>L5's sleep state after the partition, carried on each dynamic body to the world body record (its sleep lanes): whether
-    /// it is asleep, its substeps, its recorded loads, its running rest window, and its recorded source deliveries and delivered
-    /// magnitudes. The wake requests L5 has now read are cleared.</summary>
+    /// it is asleep, its recorded loads, and its recorded source deliveries and delivered magnitudes. The wake requests L5 has now read
+    /// are cleared.</summary>
     private void CommitSleep()
     {
         for (var i = 0; i < _dynamicBodies.Count; i++)
         {
             var body = _dynamicBodies[i];
             body.Asleep = _rowBodies.Asleep[i];
-            body.SleepSubsteps = _rowBodies.SleepSubsteps[i];
             body.SleepForce = _rowBodies.SleepForce[i]; body.SleepTorque = _rowBodies.SleepTorque[i];
-            body.SleepWindow = _rowBodies.Window[i];
             body.SleepDeliveries = _rowBodies.SleepDeliveries[i];
             body.SleepDeliveredImpulse = _rowBodies.SleepDeliveredImpulse[i];
             body.SleepDeliveredMoment = _rowBodies.SleepDeliveredMoment[i];

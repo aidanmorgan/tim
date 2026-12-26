@@ -902,6 +902,35 @@ public sealed class IslandSleepTests
         return (scene, ball, frame);
     }
 
+    // The rest rule at the edge of the world (Physics Core §7, Position): a 1 kg ball that a steady load presses upwards against the edge,
+    // 64 m up, moves nowhere, so it sleeps within the 5 s guard, whether the load is weak or as strong as gravity. A fan beside it, as
+    // strong as that load and opened at 5 s, turns the whole load by 45°: the ball wakes on the first tick and slides along the edge, in
+    // 1 s more than half of ½·a·t². Control: with the fan off it stays asleep. Failure excluded: rest read from the velocity the solve gives
+    // a body and not from the movement it makes, so whatever has left the machine under a load is worked on for ever.
+    [Theory]
+    [InlineData(1f, true)]
+    [InlineData(1f, false)]
+    [InlineData(9.81f, true)]
+    [InlineData(9.81f, false)]
+    public void ABodyPressedAgainstTheEdgeOfTheWorldSleepsUntilItsLoadTurns(float load, bool turns)
+    {
+        const float edge = 64f;
+        var scene = new LawScene(false);
+        var frame = scene.StaticBox(new(-1f, edge, 0f), new(.1f));
+        var ball = scene.Sphere(new(0f, edge - .01f, 0f), .1f, 1f, LawMaterial.Domino, default, default, 0f, load);
+        scene.ElectricalAirflow(frame, scene.LimitedSource(frame, 1000f, 200f), load, 12f);
+        scene.AirflowTarget(ball);
+        var (asleepAtOpen, firstAwake, end) = OpenSupplyOnSleeper(scene.Admit(), ball, 5, turns, 6);
+        Assert.True(asleepAtOpen, "the ball pressed against the edge was awake at 5 s");
+        if (!turns)
+        {
+            Assert.Null(firstAwake);
+            return;
+        }
+        Assert.Equal(5 * PlayRun.Hz + 1, firstAwake);
+        Assert.True(end[ball].Position.X > .25f * load, $"the ball slid {end[ball].Position.X} m in the second after its load turned");
+    }
+
     /// <summary>Runs <paramref name="world"/> for <paramref name="seconds"/> with its electrical sources held off, switched on through
     /// the source-enable run control after <paramref name="at"/> s when <paramref name="opens"/>, and returns whether
     /// <paramref name="body"/> read asleep at <paramref name="at"/> s, the first later tick at which it reads awake, and the end; each

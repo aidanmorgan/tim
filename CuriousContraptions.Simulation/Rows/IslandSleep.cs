@@ -59,7 +59,7 @@ internal sealed class WakeRequests
     }
 }
 
-/// <summary>A body's running rest window (Physics Core §5.3, rest rule): the travel (m) and turn (rad) its Push velocities have made since
+/// <summary>A body's running rest window (Physics Core §5.3, rest rule): the travel (m) and turn (rad) it has made since
 /// the window began, both as they stood at its half, and the substeps it has run.</summary>
 internal readonly record struct RestWindow(Vector3 Travel, Vector3 Turn, Vector3 HalfTravel, Vector3 HalfTurn, int Substeps)
 {
@@ -91,7 +91,7 @@ internal readonly record struct RestWindow(Vector3 Travel, Vector3 Turn, Vector3
 /// the bodies, rowless bodies included; every body of a component shares its state.
 /// <list type="bullet">
 /// <item>An awake body is quiet by how far it moves (<see cref="Observe"/>): one window of <see cref="QuietSeconds"/> after another sums
-/// what its Push velocities moved it, and each full window is judged alone. A speed at or above <see cref="QuietSpeed"/> or
+/// the movement its substeps made, and each full window is judged alone. A speed at or above <see cref="QuietSpeed"/> or
 /// <see cref="QuietSpin"/> restarts the window and ends the verdict. So does a net L2S force m·Δv/h or torque I·Δω/h that departs from its
 /// last substep's past the load-change threshold, or a source starting or stopping on it: a load starting on the very substep it
 /// would fall asleep keeps it awake.</item>
@@ -167,12 +167,13 @@ internal static class IslandSleep
         }
     }
 
-    /// <summary>After Push, the rest rule (Physics Core §5.3): each awake body's window gains what the substep's Push velocity, the one L7
-    /// moves its pose with, moves it. A full window makes the body quiet when its halves together moved it less than
+    /// <summary>After L7's integration, the rest rule (Physics Core §5.3): each awake body's window gains the movement the substep made,
+    /// given as the <paramref name="velocity"/> and <paramref name="spin"/> it was made with: Push's, less what a hold at the edge of the
+    /// world took away (<see cref="SimBody.MotionV"/>). A full window makes the body quiet when its halves together moved it less than
     /// <see cref="QuietDistance"/>, the second no further than the first but for what <see cref="QuietAcceleration"/> adds, and the two
     /// differ by less than <see cref="TurningAcceleration"/> makes them differ; then the next one starts from zero. The verdict,
     /// <see cref="RowBodyTable.SleepSubsteps"/> at the full window, stands while the next window runs, until that has moved the body
-    /// <see cref="QuietDistance"/> or is restarted. A Push speed at a threshold restarts it although the committed velocity may be still
+    /// <see cref="QuietDistance"/> or is restarted. A movement at a threshold speed restarts it although the committed velocity may be still
     /// (push-out moves a pose and commits no speed).</summary>
     public static void Observe(RowBodyTable bodies, ReadOnlySpan<Vector3> velocity, ReadOnlySpan<Vector3> spin, float step)
     {

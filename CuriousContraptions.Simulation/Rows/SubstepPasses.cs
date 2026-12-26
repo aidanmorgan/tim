@@ -98,7 +98,6 @@ internal sealed class SubstepPasses
                 PushSpin[b] = result.Discarded ? _coldW[b] : _startW[b] + result.DeltaSpin[k];
             }
         }
-        IslandSleep.Observe(bodies, PushVelocity.AsSpan(0, n), PushSpin.AsSpan(0, n), step);
     }
 
     /// <summary>Relax; kick admission and bouncing rows; PostBounce per restitution group with its energy cap; the kick split per store

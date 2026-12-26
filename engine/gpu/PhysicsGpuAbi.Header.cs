@@ -147,8 +147,8 @@ public static partial class PhysicsGpuAbi
     /// the load of its last awake substep, which seam contract 2's load-change wake compares against.</summary>
     public const int BodySleepForceOffset = 160;
     public const int BodySleepTorqueOffset = 172;
-    /// <summary>The body's running rest window (Physics Core §5.3, rest rule): the travel (m, f32 x3) and turn (rad, f32 x3) its Push
-    /// velocities have made since the window began, both as they stood at its half, and its substeps (u32); zero while asleep.</summary>
+    /// <summary>The body's running rest window (Physics Core §5.3, rest rule): the travel (m, f32 x3) and turn (rad, f32 x3) it has
+    /// made since the window began, both as they stood at its half, and its substeps (u32); zero while asleep.</summary>
     public const int BodySleepTravelOffset = 184;
     public const int BodySleepTurnOffset = 196;
     public const int BodySleepHalfTravelOffset = 208;
