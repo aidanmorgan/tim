@@ -41,7 +41,7 @@ public sealed partial class PalettePlacementTests
                     }
                 Choose(scene, id);
                 if (way == WayToTheBench.FrontClick) Assert.Empty(Click(scene, camera.UnprojectPosition(new(0f, -.5f, 0f))));
-                else await scene.PlaceAsync(id, new(new(0f, 3f, 0f), Quaternion.Identity, null, PlacementRefusal.None));
+                else await scene.Ask(_ => scene.PlaceAsync(id, new(new(0f, 3f, 0f), Quaternion.Identity, null, PlacementRefusal.None)));
                 if (scene.World.Parts.Count != 1) { wrong.Add($"{id}: {Status(scene)}"); Assert.Empty(Cancel(scene)); continue; }
                 if (way != WayToTheBench.FrontClick) Lower(scene.World.Parts[0], camera);
                 // A bend's artwork dips 3 cm below its solid, and the Balloon's string is not solid.
@@ -73,7 +73,7 @@ public sealed partial class PalettePlacementTests
                 return;
             }
             var gizmo = Assert.Single(Descendants<RotationGizmo>(scene));
-            gizmo.SetMoveMode(true);
+            gizmo.Show(PartHandles.Move);
             gizmo.Follow(part, true, camera);
             var handle = gizmo.HandlePosition(1);
             Assert.Empty(Click(scene, camera.UnprojectPosition(handle)));
@@ -86,8 +86,9 @@ public sealed partial class PalettePlacementTests
     /// <summary>A ball on its way beside another one at (-3, 0, 0), clicked there or let go there, with a search that takes many frames.</summary>
     private sealed record Wait(Workshop Scene, PlacementClient Client, SubViewport Viewport, MemoryStore Store)
     {
-        public static readonly GpuBodyId Taken = new(50), Dragged = new(51);
-        public static readonly Vector3 Start = new(0f, BallStanding, 0f);
+        public static readonly GpuBodyId Taken = new(1);
+        /// <summary>Where the dragged ball stood before the drag.</summary>
+        public Vector3 Start { get; init; }
         /// <summary>The ball that waits, once it is a part of the machine.</summary>
         public MachinePart? Ball => Scene.World.Parts.SingleOrDefault(part => part.AuthoredId != Taken);
         /// <summary>Lets the page draw until the ball has its place, or for a few frames where it will get none.</summary>
@@ -103,16 +104,18 @@ public sealed partial class PalettePlacementTests
         godot.Tree.Root.AddChild(viewport);
         var (ball, store) = (new PartId("ball"), new MemoryStore());
         var (scene, client) = BenchScene(ball, PlacementAnswer.Applied, store, viewport);
-        WorkshopGenericInstance Ball(GpuBodyId id, Vector3 at) => WorkshopInput.Generic(RuntimeTestServices.Bundle, ball, id, at.X, at.Y, at.Z, 0, 0, 0, 1);
-        var taken = Ball(Wait.Taken, new(-3f, BallStanding, 0f));
-        Install(scene, scene.World.Construction with { Instances = drag ? new(taken, Ball(Wait.Dragged, Wait.Start)) : new(taken) });
+        PlaceAt(scene, ball, new(-3f, BallStanding, 0f));
+        if (drag) PlaceAt(scene, ball, new(0f, BallStanding, 0f));
+        else Choose(scene, ball);
+        var start = scene.World.Parts[^1].Position;
+        scene._Process(0);
         godot.Engine.Iteration();
         var camera = Assert.Single(Descendants<Camera3D>(scene));
         var beside = camera.UnprojectPosition(new(-3f, BenchMiddle.Y, .4f));
         if (drag)
         {
             Assert.Empty(Cancel(scene));
-            var grabbed = camera.UnprojectPosition(Wait.Start);
+            var grabbed = camera.UnprojectPosition(start);
             Assert.Empty(Click(scene, grabbed));
             scene.SearchTime = scene.FinishTime = TimeSpan.Zero; // One step in each frame.
             using var slide = new InputEventMouseMotion { Position = grabbed + beside - camera.UnprojectPosition(BenchMiddle) };
@@ -124,10 +127,8 @@ public sealed partial class PalettePlacementTests
             scene.SearchTime = scene.FinishTime = TimeSpan.Zero;
             Assert.Empty(Click(scene, beside));
         }
-        return new(scene, client, viewport, store);
+        return new(scene, client, viewport, store) { Start = start };
     }
-
-    private static SpinBox Depth(Workshop scene) => Assert.Single(Descendants<SpinBox>(scene), field => field.Name == "LayerDepth");
 
     private static TheoryData<bool, T> ByClickAndByDrag<T>() where T : struct, Enum
     {
@@ -137,15 +138,15 @@ public sealed partial class PalettePlacementTests
         return rows;
     }
 
-    public enum EndOfWait { Answer, Escape, Reset, FrontView }
+    public enum EndOfWait { Answer, Escape, BackToBuilding, FrontView }
     public static TheoryData<bool, EndOfWait> EndsOfWaits => ByClickAndByDrag<EndOfWait>();
 
     /// <summary>However the wait of a click or a release ends, the player can go on: the parts and the depths are there to choose, and the next
-    /// part goes on the bench. Reset gives the waiting ball up as Escape does. failure: after Reset the palette stays grey, or the ball
-    /// lands although the player has given it up.</summary>
+    /// part goes on the bench. "Back to building", after a Run that waits for the ball, gives the ball up as Escape does. failure: the parts
+    /// stay grey, or the ball lands or the machine starts although the player has given it up.</summary>
     [Theory]
     [MemberData(nameof(EndsOfWaits))]
-    public void ThePlayerCanGoOnHoweverAWaitEnds(bool drag, EndOfWait end)
+    public void ThePlayerCanGoOnHoweverAWaitEnds(bool drag, EndOfWait end) => InTurn(() =>
     {
         var wait = Waiting(drag);
         var scene = wait.Scene;
@@ -153,17 +154,19 @@ public sealed partial class PalettePlacementTests
         {
             scene._Process(0);
             if (end == EndOfWait.Escape) Assert.Empty(Cancel(scene));
-            if (end == EndOfWait.Reset) Action(scene, "↶ Reset");
+            if (end == EndOfWait.BackToBuilding)
+                for (var press = 0; press < 2; press++) RunButton(scene).EmitSignal(Button.SignalName.Pressed);
             if (end == EndOfWait.FrontView) Action(scene, "Front view");
             var answers = end is EndOfWait.Answer or EndOfWait.FrontView;
             wait.Go(answers);
             if (answers) Assert.InRange(Assert.IsAssignableFrom<MachinePart>(wait.Ball).Position.DistanceTo(new(-3f, BallStanding, 0f)), .67f, 1.2f);
-            else if (drag) Assert.InRange(Assert.IsAssignableFrom<MachinePart>(wait.Ball).Position.DistanceTo(Wait.Start), 0f, .002f);
+            else if (drag) Assert.InRange(Assert.IsAssignableFrom<MachinePart>(wait.Ball).Position.DistanceTo(wait.Start), 0f, .002f);
             else Assert.Null(wait.Ball);
+            Assert.Equal(WorkshopSimulationPhase.Building, scene.World.WorkshopPhase);
 
             var domino = new PartId("domino");
             Assert.False(PaletteButton(scene, domino).Disabled);
-            Assert.True(Depth(scene).Editable);
+            Assert.True(DepthRow(scene).Editable);
             Assert.False(RunButton(scene).Disabled);
             scene.SearchTime = scene.FinishTime = TimeSpan.MaxValue;
             Action(scene, "3D view");
@@ -173,21 +176,24 @@ public sealed partial class PalettePlacementTests
             Assert.Empty(godot.Errors.Drain());
         }
         finally { Release(scene); wait.Viewport.Free(); }
-    }
+    });
 
-    public enum AskedInAWait { Save, Load, Undo, Run, Remove, Part, Depth, Turn, Down }
+    public enum AskedInAWait { Save, Load, Undo, Run, Remove, Part, Depth, Turn, Lift }
     public static TheoryData<bool, AskedInAWait> AskedInWaits => ByClickAndByDrag<AskedInAWait>();
 
-    /// <summary>What the player asks for while a click or a release still looks for its place changes nothing, says so, and does not lose the
-    /// waiting ball. failure: Save tells a player who is building to go back to building, or a key does nothing without a word.</summary>
+    /// <summary>What the player asks for while a click or a release still looks for its place waits for the ball and is then done. When the
+    /// search takes long, the page says so by itself. failure: the player has to ask again, the ball is lost, or the page says nothing.</summary>
     [Theory]
     [MemberData(nameof(AskedInWaits))]
-    public void AnActionDuringAWaitSaysThatTheLastChangeIsStillChecked(bool drag, AskedInAWait asked)
+    public void WhatIsAskedDuringAWaitIsDoneOnceTheBallHasItsPlace(bool drag, AskedInAWait asked) => InTurn(() =>
     {
+        const string StillChecked = "still being checked";
         var wait = Waiting(drag);
         var scene = wait.Scene;
         try
         {
+            var clock = new SearchClock();
+            scene.SearchClock = clock;
             var commands = wait.Client.Commands.Count;
             switch (asked)
             {
@@ -197,24 +203,46 @@ public sealed partial class PalettePlacementTests
                 case AskedInAWait.Run: PressKey(scene, Key.Space); break;
                 case AskedInAWait.Remove: PressKey(scene, Key.Delete); break;
                 case AskedInAWait.Part: Choose(scene, new("domino")); break;
-                case AskedInAWait.Depth: Depth(scene).Value = 1; break;
+                case AskedInAWait.Depth: TypeDepth(scene, "1"); break;
                 case AskedInAWait.Turn: Action(scene, "Turn 90°"); break;
-                case AskedInAWait.Down: Action(scene, "↓"); break;
+                case AskedInAWait.Lift: Action(scene, "↑"); break;
                 default: throw new ArgumentOutOfRangeException(nameof(asked));
             }
-            Assert.Contains("still being checked", VisibleStatus(scene), StringComparison.Ordinal);
+            scene._Process(0);
+            Assert.DoesNotContain(StillChecked, VisibleStatus(scene), StringComparison.Ordinal);
+            clock.Wait(1.5);
+            scene._Process(0);
+            Assert.Contains(StillChecked, VisibleStatus(scene), StringComparison.Ordinal);
             Assert.Equal(commands, wait.Client.Commands.Count);
             Assert.Empty(wait.Store.Bytes);
-            Assert.InRange(Depth(scene).Value, -.01, .01); // The depth asked for, 1 m, is not shown: the ball stays at 0.
-            wait.Go(answers: true);
-            Assert.InRange(Assert.IsAssignableFrom<MachinePart>(wait.Ball).Position.DistanceTo(new(-3f, BallStanding, 0f)), .67f, 1.2f);
-            Assert.Equal(commands + 1, wait.Client.Commands.Count);
+
+            for (var frame = 0; frame < 5000 && !Done(); frame++) scene._Process(0);
+            Assert.True(Done(), "the press was lost: " + Status(scene));
+            Assert.Equal(WorkshopCommandKind.Construct, wait.Client.Commands[commands].Kind);
+            if (asked != AskedInAWait.Undo && wait.Ball is { } put)
+                Assert.InRange((put.Position - new Vector3(-3f, put.Position.Y, 0f)).Length(), .6f, 1.2f);
             Assert.Empty(godot.Errors.Drain());
         }
         finally { Release(scene); wait.Viewport.Free(); }
-    }
 
-    public enum ClickedControl { Run, Part, Undo, Reset }
+        bool Done() => asked switch
+        {
+            AskedInAWait.Save => wait.Store.Bytes.Length > 0 && wait.Ball is not null,
+            AskedInAWait.Load => Status(scene) == "No construction has been saved in this browser." && wait.Ball is not null,
+            AskedInAWait.Undo => wait.Client.Commands.Count > 1 && (drag ? wait.Ball?.Position.DistanceTo(wait.Start) < .002f && Opacity(wait.Ball) == 1f : wait.Ball is null) &&
+                Status(scene).StartsWith("Undone", StringComparison.Ordinal),
+            AskedInAWait.Run => scene.World.WorkshopPhase == WorkshopSimulationPhase.Running,
+            AskedInAWait.Remove => wait.Ball is null && wait.Client.Commands.Count >= 2,
+            AskedInAWait.Part => Status(scene) == "Choose a place on the bench.",
+            // A part that has just been put down sets the depth in use.
+            AskedInAWait.Depth => wait.Ball is { } ball && Opacity(ball) == 1f && Math.Abs(DepthRow(scene).Value - ball.Position.Z) < .06f,
+            AskedInAWait.Turn => wait.Ball is { } ball && !ball.Basis.IsEqualApprox(Basis.Identity),
+            AskedInAWait.Lift => wait.Ball?.Position.Y > BallStanding + .4f,
+            _ => throw new ArgumentOutOfRangeException(nameof(asked))
+        };
+    });
+
+    public enum ClickedControl { Run, Part, Undo }
     public static TheoryData<bool, bool, ClickedControl> ClicksInWaits
     {
         get
@@ -222,72 +250,59 @@ public sealed partial class PalettePlacementTests
             var rows = new TheoryData<bool, bool, ClickedControl>();
             foreach (var drag in new[] { false, true })
                 foreach (var answerPending in new[] { false, true })
-                    foreach (var control in Enum.GetValues<ClickedControl>())
-                        // While the game still looks for the place, Reset gives the part up instead (ThePlayerCanGoOnHoweverAWaitEnds).
-                        if (answerPending || control != ClickedControl.Reset) rows.Add(drag, answerPending, control);
+                    foreach (var control in Enum.GetValues<ClickedControl>()) rows.Add(drag, answerPending, control);
             return rows;
         }
     }
 
-    /// <summary>A mouse click on a control that needs a settled bench is answered while the last change is on its way, both while the game looks
-    /// for its place and while the machine checks it, and the same click works afterwards. A control that has another reason to be off stays off.
-    /// failure: the button is off for that moment, and the click is lost without a word.</summary>
+    /// <summary>One mouse click on a control that needs a settled bench is enough while the last change is on its way, both while the game looks
+    /// for its place and while the machine checks it: it is done after the change. A control that has another reason to be off stays off.
+    /// failure: the button is off for that moment, and the click is lost.</summary>
     [Theory]
     [MemberData(nameof(ClicksInWaits))]
-    public void AMouseClickDuringAWaitIsAnswered(bool drag, bool answerPending, ClickedControl clicked)
+    public void AMouseClickDuringAWaitIsDoneAfterIt(bool drag, bool answerPending, ClickedControl clicked) => InTurn(() =>
     {
         var wait = Waiting(drag);
         var (scene, client, viewport) = (wait.Scene, wait.Client, wait.Viewport);
         try
         {
-            void ClickControl()
-            {
-                if (clicked == ClickedControl.Reset && !ActionButton(scene, "↶ Reset").IsVisibleInTree()) Action(scene, "Menu");
-                godot.Engine.Iteration(); // The rows get their places.
-                var button = clicked switch
-                {
-                    ClickedControl.Run => RunButton(scene),
-                    ClickedControl.Part => Descendants<Button>(scene).First(button => button.HasMeta("part_kind")),
-                    ClickedControl.Undo => ActionButton(scene, "↺ Undo"),
-                    ClickedControl.Reset => ActionButton(scene, "↶ Reset"),
-                    _ => throw new ArgumentOutOfRangeException(nameof(clicked))
-                };
-                MouseClick(viewport, button);
-            }
-
             var edits = client.Commands.Count;
             if (answerPending)
             {
                 client.HoldNextCompletion = true;
                 for (var frame = 0; frame < 5000 && !client.HasHeldCompletion; frame++) scene._Process(0);
-                edits++;
             }
             scene._Process(0); // The machine's buttons follow it in the next frame.
             Assert.Equal(answerPending, client.HasHeldCompletion);
-
-            ClickControl();
-            Assert.Contains("still being checked", VisibleStatus(scene), StringComparison.Ordinal);
-            Assert.Equal(edits, client.Commands.Count);
             Assert.True(ActionButton(scene, "Pause").Disabled);
+            var asked = client.Commands.Count;
+
+            godot.Engine.Iteration(); // The rows get their places.
+            MouseClick(viewport, clicked switch
+            {
+                ClickedControl.Run => RunButton(scene),
+                ClickedControl.Part => Descendants<Button>(scene).First(button => button.HasMeta("part_kind")),
+                ClickedControl.Undo => ActionButton(scene, "↺ Undo"),
+                _ => throw new ArgumentOutOfRangeException(nameof(clicked))
+            });
+            Assert.Equal(asked, client.Commands.Count);
 
             if (answerPending) client.Complete();
-            else edits++;
-            wait.Go(answers: true);
-            Assert.InRange(Assert.IsAssignableFrom<MachinePart>(wait.Ball).Position.DistanceTo(new(-3f, BallStanding, 0f)), .67f, 1.2f);
-            Assert.Equal(edits, client.Commands.Count);
-
-            ClickControl();
-            if (clicked == ClickedControl.Part) Assert.Equal("Click to place. Escape cancels.", VisibleStatus(scene));
-            else Assert.Equal(clicked switch
+            for (var frame = 0; frame < 5000 && !Done(); frame++) scene._Process(0);
+            Assert.True(Done(), "the click was lost: " + Status(scene));
+            Assert.Equal(clicked switch
             {
-                ClickedControl.Run => WorkshopCommandKind.Run,
-                ClickedControl.Reset => WorkshopCommandKind.Reset,
-                _ => WorkshopCommandKind.Construct
-            }, Assert.Single(client.Commands.Skip(edits)).Kind);
+                ClickedControl.Run => [WorkshopCommandKind.Construct, WorkshopCommandKind.Run],
+                ClickedControl.Undo => [WorkshopCommandKind.Construct, WorkshopCommandKind.Construct],
+                _ => new[] { WorkshopCommandKind.Construct }
+            }, client.Commands.Skip(edits).Select(command => command.Kind));
             Assert.Empty(godot.Errors.Drain());
+
+            bool Done() => clicked == ClickedControl.Part ? client.Commands.Count == edits + 1 && HasChosen(scene)
+                : client.Commands.Count == edits + 2;
         }
         finally { Release(scene); viewport.Free(); }
-    }
+    });
 
     /// <summary>The mouse goes down on a row before the machine has answered and up after it, on a slow page a common click. It counts, and the
     /// list keeps its rows, all of them on, from the change to its answer. failure: the answer builds the list anew or the wait turns the row
@@ -317,7 +332,7 @@ public sealed partial class PalettePlacementTests
             });
             Assert.NotNull(wait.Ball);
             Assert.Equal(rows, PaletteRows(scene));
-            Assert.Equal("Click to place. Escape cancels.", VisibleStatus(scene));
+            Assert.Equal("Choose a place on the bench.", VisibleStatus(scene));
             Assert.Empty(godot.Errors.Drain());
         }
         finally { Release(scene); viewport.Free(); }
@@ -355,11 +370,12 @@ public sealed partial class PalettePlacementTests
             var button = ActionButton(scene, label);
             scene._Process(0);
             if (!button.IsVisibleInTree()) Action(scene, "Menu");
+            scene._Process(0);
             godot.Engine.Iteration();
-            var (from, moves, commands) = (camera.GlobalPosition, gizmo.MoveMode, wait.Client.Commands.Count);
+            var (from, handles, commands) = (camera.GlobalPosition, gizmo.Shown, wait.Client.Commands.Count);
 
             MouseClick(viewport, button);
-            Assert.True(camera.GlobalPosition.DistanceTo(from) > 1f || gizmo.MoveMode != moves, "the button did nothing");
+            Assert.True(camera.GlobalPosition.DistanceTo(from) > 1f || gizmo.Shown != handles, "the button did nothing");
             Assert.Equal(commands, wait.Client.Commands.Count);
 
             wait.Go(answers: true);
@@ -417,7 +433,7 @@ public sealed partial class PalettePlacementTests
                     Action(scene, "↺ Undo");
                     break;
                 case WayToADepth.Arrow:
-                    gizmo.SetMoveMode(true);
+                    gizmo.Show(PartHandles.Move);
                     gizmo.Follow(Ball(), true, camera);
                     var handle = gizmo.HandlePosition(2);
                     Assert.Empty(Click(scene, camera.UnprojectPosition(handle)));
@@ -438,13 +454,13 @@ public sealed partial class PalettePlacementTests
                         Assert.Empty(Input(scene, slide));
                     Assert.Empty(EndGesture(scene, false));
                     Assert.Empty(Select(scene, Placed(domino)));
-                    Assert.InRange(Depth(scene).Value, -.2, .2);
+                    Assert.InRange(DepthRow(scene).Value, -.2f, .2f);
                     Action(scene, "↺ Undo");
                     break;
                 case WayToADepth.UndoneDelete:
                     using (var key = new InputEventKey { Pressed = true, Keycode = Key.Delete }) Assert.Empty(Input(scene, key));
                     Assert.Empty(scene.World.Parts);
-                    Depth(scene).Value = Aside;
+                    TypeDepth(scene, "1.5");
                     Action(scene, "↺ Undo");
                     break;
             }
@@ -453,11 +469,11 @@ public sealed partial class PalettePlacementTests
             Assert.Empty(Cancel(scene));
             Action(scene, "Front view");
             scene._Process(0);
-            Assert.False(gizmo.Visible); // Nothing is chosen.
+            Assert.False(HasSelected(scene));
             Assert.Equal(1f, Opacity(Ball()));
             Assert.Empty(Click(scene, camera.UnprojectPosition(Ball().GlobalPosition)));
             scene._Process(0);
-            Assert.True(gizmo.Visible, "the click did not take the ball");
+            Assert.True(HasSelected(scene), "the click did not take the ball");
             Assert.Empty(godot.Errors.Drain());
         }
         finally { Release(scene); }
@@ -471,7 +487,7 @@ public sealed partial class PalettePlacementTests
     public void ADepthPickedForThePartOutlastsATurnOrALift(string pressed) => ChosenBall(scene =>
     {
         const float Picked = 2f;
-        Depth(scene).Value = Picked;
+        TypeDepth(scene, "2");
         var before = scene.World.Construction;
         Action(scene, pressed);
         Assert.NotEqual(before, scene.World.Construction);
@@ -506,8 +522,8 @@ public sealed partial class PalettePlacementTests
         Assert.DoesNotContain(Refusal, VisibleStatus(scene), StringComparison.Ordinal);
     });
 
-    /// <summary>With a part in hand a click beyond the bench is refused, and an Undo takes another part away. The part is still in hand, and the
-    /// line says again how to place it. failure: the refusal stays, or the line tells the player to choose a part.</summary>
+    /// <summary>With a part in hand a click beyond the bench is refused, and an Undo takes another part away. The line says what Undo took back,
+    /// and the part is still in hand. failure: the refusal stays, or the next click places nothing.</summary>
     [Fact]
     public void AfterAnAcceptedUndoThePartInHandIsStillToBePlaced() => ChosenBall(scene =>
     {
@@ -517,29 +533,14 @@ public sealed partial class PalettePlacementTests
         Assert.NotEqual(inHand, VisibleStatus(scene));
         Assert.Empty(Undo(scene));
         Assert.Empty(scene.World.Construction.Instances);
-        Assert.Equal(inHand, VisibleStatus(scene));
+        Assert.Equal("Undone: Basketball placed.", VisibleStatus(scene));
         Assert.Empty(ClickBench(scene));
         Assert.Single(scene.World.Construction.Instances);
     });
 
-    /// <summary>A connection is begun, a click beside every part is refused, and Page Up moves the part from which it starts. failure: the line
-    /// tells the player to choose a part, but the next click ends the connection.</summary>
-    [Fact]
-    public void AfterAnAcceptedMoveAConnectionBegunIsStillToBeEnded() => Chosen(new("battery"), (scene, _) =>
-    {
-        Assert.Single(Descendants<Button>(Choices(scene)), button => button.Text == "Connect Supply").EmitSignal(Button.SignalName.Pressed);
-        var begun = VisibleStatus(scene);
-        Assert.Empty(Click(scene, Assert.Single(Descendants<Camera3D>(scene)).UnprojectPosition(BenchMiddle with { X = 9f })));
-        Assert.NotEqual(begun, VisibleStatus(scene));
-        var before = scene.World.Construction;
-        using (var key = new InputEventKey { Pressed = true, Keycode = Key.Pageup }) Assert.Empty(Input(scene, key));
-        Assert.NotEqual(before, scene.World.Construction);
-        Assert.Equal(begun, VisibleStatus(scene));
-    });
-
     /// <summary>failure: nothing is in hand or selected, and after an accepted Undo the line still names the earlier refusal.</summary>
     [Fact]
-    public void AfterAnAcceptedUndoWithNothingInHandAPartIsToBeChosen() => ChosenBall(scene =>
+    public void AfterAnAcceptedUndoWithNothingInHandTheRefusalIsGone() => ChosenBall(scene =>
     {
         Assert.Empty(Cancel(scene));
         Action(scene, "Turn 90°");
@@ -547,7 +548,7 @@ public sealed partial class PalettePlacementTests
         Assert.Contains("select a movable part first", refusal, StringComparison.Ordinal);
         Assert.Empty(Undo(scene));
         Assert.Empty(scene.World.Construction.Instances);
-        Assert.StartsWith("Choose a part.", VisibleStatus(scene), StringComparison.Ordinal);
+        Assert.Equal("Undone: Basketball placed.", VisibleStatus(scene));
     });
 
     /// <summary>failure: a change that the machine refuses clears the line as an accepted one does, and the player is not told why nothing moved.</summary>
@@ -559,17 +560,15 @@ public sealed partial class PalettePlacementTests
         client.Answer = PlacementAnswer.Rejected;
         using (var key = new InputEventKey { Pressed = true, Keycode = Key.Pageup }) Assert.Empty(Input(scene, key));
         Assert.Equal(before, scene.World.Construction);
-        Assert.StartsWith("Placement rejected", VisibleStatus(scene), StringComparison.Ordinal);
+        Assert.Equal(Refused, VisibleStatus(scene));
     });
 
     private void ChosenBall(Action<Workshop> play) => ChosenBall((scene, _) => play(scene));
 
-    private void ChosenBall(Action<Workshop, PlacementClient> play) => Chosen(new("ball"), play);
-
-    /// <summary>Plays with one part that has just been put down and is selected.</summary>
-    private void Chosen(PartId kind, Action<Workshop, PlacementClient> play)
+    /// <summary>Plays with a ball that has just been put down and is selected.</summary>
+    private void ChosenBall(Action<Workshop, PlacementClient> play)
     {
-        var (scene, client) = BenchScene(kind, PlacementAnswer.Applied);
+        var (scene, client) = BenchScene(new("ball"), PlacementAnswer.Applied);
         try
         {
             Assert.Empty(ClickBench(scene));
@@ -579,10 +578,10 @@ public sealed partial class PalettePlacementTests
         finally { Release(scene); }
     }
 
-    /// <summary>The simulation has stopped in an edit, and its Reset takes long. Reset stays on as long as the page says that it asks the
-    /// machine to stop. failure: the page names a button that is off.</summary>
+    /// <summary>The simulation has stopped in an edit, and the way back to building takes long. The page says that it is still going there, and
+    /// arrives. failure: the page tells the player to press a button that does nothing now.</summary>
     [Fact]
-    public void AnOverdueResetOfAStoppedMachineCanBeAskedAgain()
+    public void AnOverdueWayBackFromAStoppedMachineIsNamed()
     {
         var (scene, client) = BenchScene(new PartId("ball"), PlacementAnswer.Applied);
         try
@@ -596,8 +595,7 @@ public sealed partial class PalettePlacementTests
             Action(scene, "↶ Reset");
             client.TransportState = WorkshopTransportState.TimedOut;
             scene._Process(0);
-            Assert.Contains("Reset asks it to stop", VisibleStatus(scene), StringComparison.Ordinal);
-            Assert.False(ActionButton(scene, "↶ Reset").Disabled);
+            Assert.Equal("Going back to building takes longer than usual.", VisibleStatus(scene));
 
             client.TransportState = WorkshopTransportState.Ready;
             client.Complete();

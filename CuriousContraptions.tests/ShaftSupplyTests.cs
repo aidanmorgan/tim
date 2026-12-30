@@ -382,11 +382,11 @@ public sealed partial class ShaftSupplyTests(ITestOutputHelper output)
                 Id = "unfamiliar_shaft_source",
                 Parameters =
                 [
-                    new("rating", ParameterUnit.Watt, ParameterKind.Real, 1f, 200f, 20f, []),
-                    new("brake", ParameterUnit.NewtonMetre, ParameterKind.Real, .1f, 100f, 10f, []),
-                    new("cut_in", ParameterUnit.RadianPerSecond, ParameterKind.Real, .1f, 20f, 1f, []),
-                    new("efficiency", ParameterUnit.None, ParameterKind.Real, .1f, 1f, .8f, []),
-                    new("enabled", ParameterUnit.None, ParameterKind.Choice, 0f, 1f, 1f, ["Disabled", "Enabled"], RunEdit: ParameterRunEdit.RunControl),
+                    new("rating", "Rating", ParameterUnit.Watt, ParameterKind.Real, 1f, 200f, 20f, []),
+                    new("brake", "Brake", ParameterUnit.NewtonMetre, ParameterKind.Real, .1f, 100f, 10f, []),
+                    new("cut_in", "Cut in", ParameterUnit.RadianPerSecond, ParameterKind.Real, .1f, 20f, 1f, []),
+                    new("efficiency", "Efficiency", ParameterUnit.None, ParameterKind.Real, .1f, 1f, .8f, []),
+                    new("enabled", "Enabled", ParameterUnit.None, ParameterKind.Choice, 0f, 1f, 1f, ["Disabled", "Enabled"], RunEdit: ParameterRunEdit.RunControl),
                 ],
             },
             Mechanical = motor.Mechanical! with { Hinges = [motor.Mechanical.Hinges[0] with { Drive = null }] },

@@ -75,7 +75,7 @@ public sealed class ElectricalSupplyTests
         var ambiguous = construction.WithInstance(RuntimeTestServices.Bundle, second) with { Connections = new(link, link with { Source = second.Id }) };
         EditRefusal.Is(WorkshopEditRejection.PowerInputSupplied, () => ambiguous.Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
         var wrongDomain = construction with { Connections = new(link with { Domain = WorkshopConnectionDomain.Activation }) };
-        EditRefusal.Is(WorkshopEditRejection.InvalidConnection, () => wrongDomain.Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
+        EditRefusal.Is(WorkshopEditRejection.MalformedConnection, () => wrongDomain.Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
         var afterRefusals = WorkshopSaveCodec.Decode(RuntimeTestServices.Core.Codecs.Commands, RuntimeTestServices.Core.Supply,
             RuntimeTestServices.Bundle, SaveFixture.Elements,
             WorkshopSaveCodec.Encode(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, saved));

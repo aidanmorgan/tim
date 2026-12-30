@@ -115,7 +115,7 @@ public sealed class ElementPortCatalogue : IEquatable<ElementPortCatalogue>
             throw Refused(ElementPortRejection.UndefinedSocket, element, index, "A port needs an identity.");
         if (!ClosedSet.IsDefined(port.Role))
             throw Refused(ElementPortRejection.UndefinedSocket, element, index, $"names the undefined role {(uint)port.Role}");
-        if (string.IsNullOrWhiteSpace(port.Presentation.Label) || port.Presentation.GlyphPath is { } glyph && string.IsNullOrWhiteSpace(glyph))
+        if (string.IsNullOrWhiteSpace(port.Presentation.Label))
             throw Refused(ElementPortRejection.UndefinedSocket, element, index, "declares missing or undefined socket presentation");
         if (!ConnectionDomains.TryGetDeclared(port.Domain, out var domain))
             throw Refused(ElementPortRejection.UnsupportedDomain, element, index, $"declares the domain {port.Domain}, which the engine does not connect");
@@ -223,6 +223,14 @@ public sealed class ElementPortCatalogue : IEquatable<ElementPortCatalogue>
         foreach (var port in ports)
             if (port.AttachmentRole != RopeAttachmentRole.None) return true;
         return false;
+    }
+
+    /// <summary>What a rope finds at one port: how it holds there, and which of the element's bodies it holds.</summary>
+    public RopeTopology.Attachment Attachment(PartId element, PortId portId)
+    {
+        foreach (var port in Of(element))
+            if (port.Id == portId) return new(port.AttachmentRole, port.Body);
+        throw new ElementPortRejectedException(ElementPortRejection.UndeclaredSocket, $"'{element}' declares no port '{portId}'.");
     }
 
     /// <summary>The declared role of one port.</summary>

@@ -18,22 +18,26 @@ public sealed class PostCollectionAllocationTests
     /// what the same tick and check allocate in the steady state (failures: enum member tables rebuilt after every collection, about
     /// 250 B per enum type the tick or check reads; or the generic-virtual dispatch cache rebuilt by the check's first generic virtual
     /// call, 6,216 B: allocations the Run pays again after each collection). The scene is a static box and two spheres, one moving,
-    /// stepped 0.5 s; the steady tick and check are the second of two measured ticks.</summary>
+    /// stepped until the still one has begun a tick asleep; the steady tick and check are the second of two measured ticks.</summary>
     [Fact]
     public void ATickAndItsCandidateCheckAllocateNoMoreRightAfterAFullCollection()
     {
         var scene = new LawScene(bench: false);
         scene.StaticBox(new(0f, 8f, 0f), new(.05f));
         scene.Sphere(new(-1f, 5f, 0f), .05f, .1f, Grip, new(2f, 0f, 0f), Vector3.Zero, 0f, 0f);
-        scene.Sphere(new(-.2f, 5f, .4f), .05f, .1f, Grip, Vector3.Zero, Vector3.Zero, 0f, 0f);
+        var still = scene.Sphere(new(-.2f, 5f, .4f), .05f, .1f, Grip, Vector3.Zero, Vector3.Zero, 0f, 0f);
         var world = scene.Admit();
         var engine = new WorkshopPhysicsEngine(world.Scene.DrivenSurfaces);
         var (source, candidate) = ((byte[])world.Admitted.Clone(), new byte[world.Admitted.Length]);
         var interactions = world.InitialInteractions;
         var held = world.Held(true);
         var tick = 0UL;
-        for (; tick < (ulong)world.TicksPerSecond / 2; tick++)
+        // The first tick of the process that begins with a body at rest compares that body with the one set aside, which creates the
+        // runtime's one default comparer for bodies (88 B, never paid again), so the steady state begins after such a tick.
+        for (var beganAtRest = false; !beganAtRest; tick++)
         {
+            Assert.True(tick < 2 * (ulong)world.TicksPerSecond, "setup precondition: the still sphere falls asleep");
+            beganAtRest = new LawState(world.Scene, source, interactions).Asleep(still);
             interactions = engine.Advance(source, candidate, world.Inputs(source, held), interactions);
             engine.KeepCarriedState();
             (source, candidate) = (candidate, source);

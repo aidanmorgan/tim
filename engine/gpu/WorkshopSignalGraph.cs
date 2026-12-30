@@ -30,11 +30,18 @@ public sealed class WorkshopSignalGraph
             .OrderBy(edge => edge.Source.Value).ThenBy(edge => edge.Target.Value).ThenBy(edge => edge.Input).ThenBy(edge => edge.InputOrdinal).ToArray();
     }
 
-    /// <summary>Applies the same graph admission to saved owner/part identities before domain instances are constructed.</summary>
-    internal static void Validate(IReadOnlyDictionary<GpuBodyId, PartId> parts, WorkshopConnections connections) =>
-        _ = Resolve(parts, connections);
+    /// <summary>The typed edit rejection a signal topology refusal reaches the editor as. Every defined refusal has one; an undefined
+    /// value is a defect.</summary>
+    public static WorkshopEditRejection Rejection(SignalTopologyRejection refusal) => refusal switch
+    {
+        SignalTopologyRejection.InvalidDelivery => WorkshopEditRejection.MalformedConnection,
+        SignalTopologyRejection.LevelFanIn => WorkshopEditRejection.LevelInputFollowsOneLevel,
+        SignalTopologyRejection.LevelOntoPulses => WorkshopEditRejection.LevelIntoPulsedInput,
+        SignalTopologyRejection.InstantaneousCycle => WorkshopEditRejection.NonmonotoneFeedback,
+        _ => throw new InvalidOperationException("Undefined signal refusal.")
+    };
 
-    private static LocalGraph Resolve(IReadOnlyDictionary<GpuBodyId, PartId> parts, WorkshopConnections connections)
+    private static LocalGraph Resolve(Dictionary<GpuBodyId, PartId> parts, WorkshopConnections connections)
     {
         var nodes = new Dictionary<(GpuBodyId Owner, SignalNodeId Local), SignalNodeDescriptor>();
         foreach (var owner in parts)
@@ -47,7 +54,7 @@ public sealed class WorkshopSignalGraph
                 !nodes.TryGetValue((to, input.Node), out var target) ||
                 !SignalTerminals.CanConnect(source, output, target, input) ||
                 SignalTerminals.Kind(source, output) is not { } kind || SignalTerminals.InputOrdinal(target, input) is not { } ordinal)
-                throw new WorkshopEditRejectedException(WorkshopEditRejection.InvalidConnection, "Unsupported signal terminal.");
+                throw new WorkshopEditRejectedException(WorkshopEditRejection.MalformedConnection, "Unsupported signal terminal.");
             edges.Add(new((from, output.Node), kind, (to, input.Node), input.Terminal, ordinal));
         }
         foreach (var owner in parts)
@@ -72,8 +79,7 @@ public sealed class WorkshopSignalGraph
         }
         catch (SignalTopologyException error)
         {
-            throw new WorkshopEditRejectedException(error.Reason == SignalTopologyRejection.LevelFanIn
-                ? WorkshopEditRejection.LevelInputFollowsOneLevel : WorkshopEditRejection.InvalidConnection, error.Message);
+            throw new WorkshopEditRejectedException(Rejection(error.Reason), error.Message);
         }
     }
 
@@ -81,6 +87,6 @@ public sealed class WorkshopSignalGraph
     {
         var bindings = DeclaredPhysics.Of(part).Signal?.Ports ?? [];
         foreach (var binding in bindings) if (binding.Port == port) return binding.Endpoint;
-        throw new WorkshopEditRejectedException(WorkshopEditRejection.InvalidConnection, "Unbound signal port.");
+        throw new WorkshopEditRejectedException(WorkshopEditRejection.MalformedConnection, "Unbound signal port.");
     }
 }

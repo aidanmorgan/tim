@@ -63,7 +63,7 @@ public sealed class FrictionBoundTests
     private static List<(float Tangent, float Bound)> Patches(RowTable table, float[] impulse, float[] normals)
     {
         var blocks = new SortedDictionary<int, (float Squared, float Bound)>();
-        for (var r = 0; r < table.Count; r++)
+        foreach (var r in table.Rows)
         {
             if (table.Key[r].Family != RowFamily.FrictionPatch) continue;
             var normal = 0f;
@@ -75,14 +75,15 @@ public sealed class FrictionBoundTests
         return blocks.Values.Select(b => (MathF.Sqrt(b.Squared), b.Bound)).ToList();
     }
 
-    /// <summary>One substep of the passes on a captured view: Push, then Relax and the later passes; the committed impulses.</summary>
+    /// <summary>One substep of the passes on a captured view: Push, then Relax and the later passes; the committed impulses
+    /// by row slot.</summary>
     private static float[] Solve(SubstepPasses passes, RowCapture capture)
     {
         var diagnostics = new SolverDiagnostics();
         diagnostics.BeginTick(); diagnostics.BeginSubstep();
         passes.Push(capture.Table, capture.Bodies, Step, diagnostics);
         passes.Finish(capture.Table, capture.Bodies, Step, diagnostics, new LedgerPayers());
-        return passes.Impulse[..capture.Table.Count];
+        return passes.Impulse[..capture.Table.SlotCount];
     }
 
     // Measured (run log E45): on the first loaded substep the committed friction is 1.41 (30°), 0.21 (45°), 7.49 (60°) and 2.71 (75°)
@@ -108,12 +109,12 @@ public sealed class FrictionBoundTests
         for (var s = 0; s < captures.Count; s++)
         {
             var capture = captures[s];
-            var holdsPatch = capture.Table.Key.Take(capture.Table.Count).Any(key => key.Family == RowFamily.FrictionPatch);
+            var holdsPatch = capture.Table.Rows.ToArray().Any(r => capture.Table.Key[r].Family == RowFamily.FrictionPatch);
             if (firstLoaded < 0 && holdsPatch)
             {
                 // Step 1 alone: the same view with its friction rows withheld, solved by passes with no warm friction, as the Run had none.
                 var withheld = capture.CopyTables();
-                for (var r = 0; r < withheld.Table.Count; r++)
+                foreach (var r in withheld.Table.Rows)
                     if (withheld.Table.Bound[r] == RowBoundKind.Coulomb) withheld.Table.PassMask[r] = RowPasses.None;
                 var stepOne = Solve(new SubstepPasses(), withheld);
                 var impulse = Solve(passes, capture);

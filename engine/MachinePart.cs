@@ -367,6 +367,7 @@ public sealed partial class MachinePart : Node3D, IResizablePart
         _writers = artwork.Writers;
         _physicalSpans = artwork.Spans;
         _drawn = FindChildren("*", nameof(MeshInstance3D), true, false).OfType<MeshInstance3D>().ToArray();
+        _animated = [.. materials.Select(own => own.Mesh)];
         _built = true;
     }
 
@@ -761,14 +762,13 @@ public sealed partial class MachinePart : Node3D, IResizablePart
     private readonly PartOpacity _opacity = new();
     /// <summary>Everything that the artwork draws, without the ring of a selected part.</summary>
     private MeshInstance3D[] _drawn = [];
+    /// <summary>Those that draw with a material of this part alone, because its colour is animated.</summary>
+    private HashSet<MeshInstance3D> _animated = [];
+    /// <summary>The pale materials that this part shares with the others of its catalogue.</summary>
+    internal PaleMaterials Pale { get; set; } = new();
 
     /// <summary>Shows the artwork with this much of its own opacity; 1 is its own look.</summary>
-    internal void SetOpacity(float opacity)
-    {
-        if (!_opacity.Show(_drawn, opacity)) return;
-        foreach (var writer in _writers.Committed) writer.MaterialReplaced();
-        foreach (var writer in _writers.Parameters) writer.MaterialReplaced();
-    }
+    internal void SetOpacity(float opacity) => _opacity.Show(_drawn, _animated, Pale, opacity);
 
     public override void _Notification(int what)
     {

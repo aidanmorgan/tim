@@ -42,10 +42,10 @@ public sealed class PoolPocketElementDeclaration : IResidenceSensorElement, ISce
         ScenePath: "res://elements/PoolPocket/pool_pocket.tscn",
         Parameters:
         [
-            new("capture_speed_limit", ParameterUnit.MetrePerSecond, ParameterKind.Real, Minimum: CaptureAdmission.SpeedLimitFloor, Maximum: 64f,
+            new("capture_speed_limit", "Fastest catch", ParameterUnit.MetrePerSecond, ParameterKind.Real, Minimum: CaptureAdmission.SpeedLimitFloor, Maximum: 64f,
                 Default: 1.5f, Options: []),
-            new("capture_dwell", ParameterUnit.Second, ParameterKind.Real, Minimum: 1f / 1024f, Maximum: 30f, Default: 0.2f, Options: []),
-            new("capture_participation", ParameterUnit.None, ParameterKind.Choice, Minimum: 0f, Maximum: 1f, Default: 1f, Options: ["Disabled", "Enabled"])
+            new("capture_dwell", "Time to catch", ParameterUnit.Second, ParameterKind.Real, Minimum: 1f / 1024f, Maximum: 30f, Default: 0.2f, Options: []),
+            new("capture_participation", "Catching", ParameterUnit.None, ParameterKind.Choice, Minimum: 0f, Maximum: 1f, Default: 1f, Options: ["Disabled", "Enabled"])
         ]);
 
     public ElementFootprint Footprint => new(Bodies: 1, MovingBodies: 0, PrismaticConstraints: 0, RevoluteConstraints: 0);

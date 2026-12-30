@@ -256,8 +256,7 @@ public sealed class ElectricalOrTests
         open.Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle); // the control: the same parts without the closing wire are admitted
         var looped=open with {Connections=open.Connections.With(closing)};
         var refusal=EditRefusal.Is(WorkshopEditRejection.NonmonotoneFeedback,() => looped.Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
-        Assert.Contains("parts "+ids+".",refusal.Message,StringComparison.Ordinal);
-        Assert.StartsWith("Break the wire loop",refusal.Message,StringComparison.Ordinal);
+        Assert.Equal(ids,string.Join(", ",refusal.Connection!.Parts.Select(part=>part.Value)));
         EditRefusal.Is(WorkshopEditRejection.NonmonotoneFeedback,()=>(open with {Connections=new(looped.Connections.Reverse().ToArray())}).Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
         var saveRefusal=SaveFixture.Refused(WorkshopSaveRejection.InvalidConnection,()=>WorkshopSaveCodec.Decode(RuntimeTestServices.Core.Codecs.Commands, RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, SaveFixture.Elements,SaveFixture.Forged(looped,10)));
         Assert.Equal(WorkshopEditRejection.NonmonotoneFeedback,Assert.IsType<WorkshopEditRejectedException>(saveRefusal.InnerException).Reason);
@@ -318,8 +317,8 @@ public sealed class ElectricalOrTests
         }
         Assert.Equal(LogicGateOperation.Or,DeclaredPhysics.Of(Kind).Electrical!.SupplyGraph!.Nodes.OfType<SupplyLogicDescriptor>().Single().Operation);
         var construction=SwitchMachine(GateConditions.Neither,true);
-        EditRefusal.Is(WorkshopEditRejection.InvalidConnection,()=>(construction with {Connections=construction.Connections.With(Link(1,Gate,new PortId("invalid")))}).Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
-        EditRefusal.Is(WorkshopEditRejection.InvalidConnection,()=>(construction with {Connections=construction.Connections.With(
+        EditRefusal.Is(WorkshopEditRejection.MalformedConnection,()=>(construction with {Connections=construction.Connections.With(Link(1,Gate,new PortId("invalid")))}).Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
+        EditRefusal.Is(WorkshopEditRejection.MalformedConnection,()=>(construction with {Connections=construction.Connections.With(
             new(new(3),new PortId("ActivationOut"),new(Gate),new PortId("ActivationIn"),WorkshopConnectionDomain.Activation))}).Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
         Assert.DoesNotContain(DeclaredPorts.Current.Of(Kind).ToArray(),port=>port.Domain==WorkshopConnectionDomain.Activation);
     }

@@ -154,7 +154,7 @@ public sealed class WorkshopWallTests
             Connections = new(new WorkshopConnection(wall.Id, new PortId("ActivationOut"),
                 new(3), new PortId("ActivationIn"), WorkshopConnectionDomain.Activation))
         };
-        EditRefusal.Is(WorkshopEditRejection.InvalidConnection, () => construction.Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
+        EditRefusal.Is(WorkshopEditRejection.PartHasNoSocket, () => construction.Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
     }
 
     [Fact]

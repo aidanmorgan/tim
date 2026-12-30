@@ -86,7 +86,7 @@ public sealed class RopeArtworkTests(NativeSceneFixture godot)
 
         Press(scene, 0);
 
-        Assert.Contains(Descendants(scene).OfType<Label>(), label => label.Text.StartsWith("Rope cut refused", StringComparison.Ordinal));
+        Assert.Contains(Descendants(scene).OfType<Label>(), label => label.Text == "This rope is already cut.");
         Assert.Equal([("Rope cut", false), ("Cut rope", true)], CutButtons(scene));
     });
 
@@ -212,7 +212,7 @@ public sealed class RopeArtworkTests(NativeSceneFixture godot)
         var level = Tied();
         Assert.InRange(level.RopeLength!.Value, 3.99f, 4.01f);
 
-        await scene.ApplyDeclaredParametersAsync(Lever, TiltedLever(5, 30).Parameters); Frame(scene);
+        await scene.Ask(_ => scene.ApplyDeclaredParametersAsync(Lever, TiltedLever(5, 30).Parameters)); Frame(scene);
         Assert.Equal(level, Tied());
         AssertDrawn(scene, (TiltedTie(5, 30), new(Arm, 9, 0)));
 
@@ -232,7 +232,7 @@ public sealed class RopeArtworkTests(NativeSceneFixture godot)
         new(arm * MathF.Cos(degrees * MathF.PI / 180f), y + arm * MathF.Sin(degrees * MathF.PI / 180f), 0);
 
     private static WorkshopConnection Measured(WorkshopInstances parts, GpuBodyId source, PortId output, GpuBodyId target, PortId input) =>
-        WorkshopConnections.MeasureRope(RuntimeTestServices.Core.Supply, parts, source, target, output, input);
+        WorkshopConnections.MeasureRope(parts, source, target, output, input);
 
     /// <summary>In the first second of the Run the beam's tie stays where it started, within 2 cm.</summary>
     private static async Task AssertBeamRests(WorkshopInstances parts, float arm, Vector3 tie, params WorkshopConnection[] ropes)
@@ -310,14 +310,14 @@ public sealed class RopeArtworkTests(NativeSceneFixture godot)
         scene._UnhandledInput(click);
     }
 
-    /// <summary>The words on the selected part's Cut buttons in the order of its ropes, and whether each takes a press.</summary>
+    /// <summary>What the selected part's panel says for each of its ropes, in their order, and whether it takes a press.</summary>
     private static (string Words, bool Usable)[] CutButtons(Workshop scene) =>
-        [.. CutChoices(scene).Select(button => (button.Text, !button.Disabled))];
+        [.. Descendants(scene).OfType<Control>().Where(control => control.Visible)
+            .Select(control => control switch { Button button => (button.Text, !button.Disabled), Label label => (label.Text, false), _ => ("", false) })
+            .Where(choice => choice.Item1 is "Cut rope" or "Cut queued" or "Rope cut")];
 
-    private static void Press(Workshop scene, int rope) => CutChoices(scene)[rope].EmitSignal(BaseButton.SignalName.Pressed);
-
-    private static Button[] CutChoices(Workshop scene) =>
-        [.. Descendants(scene).OfType<Button>().Where(button => button.Text is "Cut rope" or "Cut queued" or "Rope cut")];
+    private static void Press(Workshop scene, int rope) =>
+        Descendants(scene).OfType<Button>().Where(button => button.Text == "Cut rope").ElementAt(rope).EmitSignal(BaseButton.SignalName.Pressed);
 
     private static Vector3 BeamPoint(Workshop scene, WorkshopIntegrationHarness harness, GpuBodyId lever, float x) =>
         BodyPoint(harness, Assert.Single(scene.World.Construction.Instances.Identities[lever].Hinges).Body, new(x, 0, 0));

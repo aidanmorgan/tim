@@ -19,7 +19,7 @@ internal sealed partial class WorkshopPhysicsEngine
     public WorkshopPhysicsEngine(ReadOnlySpan<DrivenSurfaceDeclaration> surfaces = default)
     {
         _declaredSurfaces = surfaces.ToArray();
-        _resting = new(_rowPasses.Warm, _rowAssembler);
+        _resting = new(_rowTable, _rowAssembler);
     }
 
     // Story 9R.4: one substep's static-side contact records and the bodies a contact-load row already counted (caller-owned

@@ -5,6 +5,9 @@
 # Role 3: BMAD Developer (Implementation owner under current phase-specific delivery policy)
 # Role 4: BMAD Adversarial Reviewer (Independent adversarial review subagent)
 
+[modules.gds]
+primary_platform = "godot"
+
 [agents.bmad-agent-pm]
 description = "Curious Contraptions Product Owner. Selects the next ready INVEST vertical slice from _bmad-output/implementation-artifacts/sprint-status.yaml following the roadmap in docs/planning/invest/vertical-delivery.md. Enforces playable-first policy, ensures bounded slice scope, and guarantees exact Reset/Save-Load requirements."
 

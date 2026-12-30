@@ -26,7 +26,7 @@ public sealed class ComposedPhysicalSignalTests
         SignalNodeDescriptor[] nodes = [first, first with { Id = new("second") }, new SignalPulseCountDescriptor(new("count"), new("target"))];
         var entry = original with
         {
-            Metadata = original.Metadata with { Id = part.Value, Parameters = [new("target", ParameterUnit.None, ParameterKind.WholeNumber, 1, 8, 4, [])] },
+            Metadata = original.Metadata with { Id = part.Value, Parameters = [new("target", "Target", ParameterUnit.None, ParameterKind.WholeNumber, 1, 8, 4, [])] },
             Signal = original.Signal with { Nodes = reverse ? nodes.Reverse().ToArray() : nodes, Edges = [Edge("signal", "count"), Edge("second", "count")] },
             Events = [new(SimulationEventKind.Passage, new("signal")), new(SimulationEventKind.Passage, new("second")),
                 new(SimulationEventKind.ThresholdReached, new("count"))],
@@ -76,7 +76,7 @@ public sealed class ComposedPhysicalSignalTests
         var entry = original with
         {
             Metadata = original.Metadata with { Id = part.Value, Parameters = [.. original.Metadata.Parameters,
-                new("target", ParameterUnit.None, ParameterKind.WholeNumber, 1, 4, 2, [])] },
+                new("target", "Target", ParameterUnit.None, ParameterKind.WholeNumber, 1, 4, 2, [])] },
             Domains = [SimulationDomain.Mechanical, SimulationDomain.Electrical, SimulationDomain.Signal],
             Signal = new([new SignalOrientationDescriptor(new("early"), new(1), 10),
                 new SignalOrientationDescriptor(new("later"), new(1), 90),
@@ -222,8 +222,8 @@ public sealed class ComposedPhysicalSignalTests
         return original with
         {
             Metadata = original.Metadata with { Id = part.Value, Parameters =
-                [.. original.Metadata.Parameters, new("delay_seconds", ParameterUnit.Second, ParameterKind.Real, .01f, 4f, .25f, []),
-                 new("target", ParameterUnit.None, ParameterKind.WholeNumber, 1, 8, 1, [])] },
+                [.. original.Metadata.Parameters, new("delay_seconds", "Delay seconds", ParameterUnit.Second, ParameterKind.Real, .01f, 4f, .25f, []),
+                 new("target", "Target", ParameterUnit.None, ParameterKind.WholeNumber, 1, 8, 1, [])] },
             Ports = [.. original.Ports, new(new("delay_in"), SimulationDomain.Signal, PortDirection.Input,
                 PortRole.ActivationIn, new("ActivationIn"), PortSignalKind.Pulse, Vector3.Zero, Vector3.UnitY)],
             Signal = original.Signal with { Nodes = reverse ? nodes.Reverse().ToArray() : nodes,
@@ -352,7 +352,7 @@ public sealed class ComposedPhysicalSignalTests
         var entry = original with
         {
             Metadata = original.Metadata with { Id = part.Value,
-                Parameters = [new("target", ParameterUnit.None, ParameterKind.WholeNumber, 1, 8, 2, [])] },
+                Parameters = [new("target", "Target", ParameterUnit.None, ParameterKind.WholeNumber, 1, 8, 2, [])] },
             Colliders = BundleGeometry.Colliders(original).Select(c => c with { Offset = c.Offset + new Vector3(0, 5, 0) }).ToArray(),
             ColliderBindings = [],
             Signal = original.Signal with { Nodes = reverse ? nodes.Reverse().ToArray() : nodes, Edges = [Edge("signal", "count")] },

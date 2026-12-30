@@ -143,16 +143,16 @@ public sealed partial class SupplyDemandTests
         var draw = new SupplyNodeDeclaration(new(13), owner, SupplyNodeKind.Consumer, StandingDraw: new(10f));
         Assert.Equal(SupplyTopologyRefusal.StoreRouteTarget, Refused([StoreNode(11, 100), draw], PowerIn(11, 13)));
         var second = new SupplyNodeDeclaration(new(11), owner, SupplyNodeKind.Source, new(71));
-        EditRefusal.Is(WorkshopEditRejection.PowerInputSupplied, () => Draws(
+        Assert.Equal(SupplyTopologyRefusal.ConsumerSources, Refused(
             [source, second, Contact(12), draw], PowerIn(10, 12), PowerIn(11, 12), PowerIn(12, 13)));
         Assert.Equal(new StandingDrawBinding(new(70), new(13), new(10f)),
             Assert.Single(Draws([source, Contact(12), draw], PowerIn(10, 12), PowerIn(12, 13))));
     }
 
     // D2 and D5 at admission, through CompiledSupplyGraph, which every admitted scene builds whatever produced it (the compiler, the
-    // wire decode, a law rig): a graph whose drive two store nodes reach is refused, typed DriveStores; a standing draw bound to a
-    // source with no PowerIn path to its consumer, or to either of two sources that reach it through one contact, is refused, typed
-    // StandingDrawSource (failures: a decoded scene that skipped the editor admitting two store payers for one drive; a draw billed to
+    // wire decode, a law rig): a graph whose drive two store nodes reach is refused, typed DriveStores; a standing draw that two
+    // sources reach through one contact is refused, typed ConsumerSources, whichever it is bound to; a standing draw bound to a source
+    // with no PowerIn path to its consumer is refused, typed StandingDrawSource (failures: a decoded scene that skipped the editor admitting two store payers for one drive; a draw billed to
     // a source its route never reaches; a draw billed to one source while another powers its route). Control: the same draw bound to
     // the one source that feeds it is admitted.
     [Fact]
@@ -182,8 +182,8 @@ public sealed partial class SupplyDemandTests
         SupplyEdge[] one = [PowerIn(21, 23), PowerIn(23, 22)];
         SupplyEdge[] both = [PowerIn(20, 23), PowerIn(21, 23), PowerIn(23, 22)];
         Assert.Equal(SupplyTopologyRefusal.StandingDrawSource, Assert.Throws<SupplyTopologyException>(() => Admitted(70, one)).Reason);
-        Assert.Equal(SupplyTopologyRefusal.StandingDrawSource, Assert.Throws<SupplyTopologyException>(() => Admitted(70, both)).Reason);
-        Assert.Equal(SupplyTopologyRefusal.StandingDrawSource, Assert.Throws<SupplyTopologyException>(() => Admitted(71, both)).Reason);
+        Assert.Equal(SupplyTopologyRefusal.ConsumerSources, Assert.Throws<SupplyTopologyException>(() => Admitted(70, both)).Reason);
+        Assert.Equal(SupplyTopologyRefusal.ConsumerSources, Assert.Throws<SupplyTopologyException>(() => Admitted(71, both)).Reason);
         _ = Admitted(71, one);
     }
 
@@ -355,7 +355,7 @@ public sealed partial class SupplyDemandTests
     public void AStandingDrawNamesOnePositiveWattParameterAndAConsumerDeclaresAtMostOne()
     {
         var battery = TestBundle.Entry(new PartId("battery"));
-        ParameterDescriptor Watt(string key, float minimum) => new(key, ParameterUnit.Watt, ParameterKind.Real, Minimum: minimum,
+        ParameterDescriptor Watt(string key, float minimum) => new(key, key, ParameterUnit.Watt, ParameterKind.Real, Minimum: minimum,
             Maximum: 50f, Default: 20f, Options: [], EditorPolicy: ParameterEditorPolicy.Clamp);
         IReadOnlyList<BundleError> Validate(params SupplyTarget[] targets) => SupplyBundleValidation.Validate(battery with
         {

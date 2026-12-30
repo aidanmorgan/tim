@@ -33,29 +33,54 @@ public partial class Workshop
 
     private void RefreshRecoveryControls()
     {
-        // A change on its way keeps Reset on, which answers. So does any overdue command: Reset then asks the worker to cancel it.
+        // A change on its way keeps the way out on, which answers. So does any overdue command: the worker is then asked to cancel it.
         _reset.Disabled = !TakesReset && !(CanResetAuthority && (Checks || World.TransportState == WorkshopTransportState.TimedOut));
-        _run.Disabled = !Builds && !(IsMachineShown && TakesReset);
-        foreach (var (_, button) in _playbackControls) button.Disabled = !MachineTakesCommands;
+        _run.Disabled = !CanResetAuthority || (!Builds && !(IsMachineShown && TakesReset));
+        _undoButton.Disabled = !TakesUndo;
+        RefreshPlayback();
+        RefreshWayOut();
     }
-    private async void Playback(WorkshopCommandKind kind)
+    /// <summary>Switches on what the machine takes once all that was asked before is done: Pause while it runs, Resume and Step while it is
+    /// paused.</summary>
+    private void RefreshPlayback()
     {
-        try { await PlaybackAsync(kind); }
-        catch (Exception error) { HandlerFailed(nameof(Playback), error); }
+        var phase = _runWishes.PhaseAfter(World.WorkshopPhase);
+        foreach (var (kind, button) in _playbackControls)
+            button.Disabled = !MachineTakesCommands ||
+                phase != (kind == WorkshopCommandKind.Pause ? WorkshopSimulationPhase.Running : WorkshopSimulationPhase.Paused);
     }
-    private Task PlaybackAsync(WorkshopCommandKind kind) => WishAsync(new(kind));
-    private async Task SendPlaybackAsync(WorkshopCommandKind kind)
+    /// <summary>The word in the Menu for the way out: of a Run, or, while building, of a change that has no answer yet.</summary>
+    private string WayOut => _inRun ? "Back to building" : "Cancel";
+    /// <summary>The Menu offers a way out only when there is something to leave.</summary>
+    private void RefreshWayOut()
+    {
+        _reset.Visible = _inRun || World.TransportState == WorkshopTransportState.TimedOut;
+        if (_reset.Text == WayOut) return;
+        if (_inRun) WorkshopIcons.ApplyWithWord(_reset, "↶ Reset");
+        else (_reset.Text, _reset.Words) = (WayOut, new(WayOut, "ask the machine to drop the last change"));
+    }
+    private void Playback(WorkshopCommandKind kind) => AskMachine(new(kind));
+    /// <summary>True when the machine took it.</summary>
+    private async Task<bool> SendPlaybackAsync(WorkshopCommandKind kind)
     {
         try
         {
             var result = await World.PlaybackWorkshop(kind);
-            if (_workshopUiRemoved) return;
-            if (result.Result.Outcome != WorkshopCommandOutcome.Applied) TellRefusal(result.Result.Reason, $"Playback rejected: {result.Result.Reason}");
+            if (_workshopUiRemoved) return false;
+            var taken = result.Result.Outcome == WorkshopCommandOutcome.Applied;
+            if (!taken) TellRefusal(result.Result);
+            // The words say what the answer has made of the Run. The page can have drawn that state long ago, or not yet.
+            else if (result.Applicable && World.WorkshopPhase is WorkshopSimulationPhase.Running or WorkshopSimulationPhase.Paused)
+                _status.Text = RunWords(kind == WorkshopCommandKind.Resume ? WorkshopSimulationPhase.Running : WorkshopSimulationPhase.Paused);
             // A newer state came before this answer, and has its own words.
-            else if (!result.Applicable) ReconcileCommittedUi();
-            else _status.Text = "Playback updated.";
+            else ReconcileCommittedUi();
+            return taken;
         }
-        catch (Exception error) { var failure = WorkshopUiFailure.Report(error, Diagnostics); if (!_workshopUiRemoved) _status.Text = failure; }
+        catch (Exception error)
+        {
+            var failure = WorkshopUiFailure.Report(error, Diagnostics); if (!_workshopUiRemoved) SayNotDone(failure);
+            return false;
+        }
         finally
         {
             if (!_workshopUiRemoved && World.WorkshopPhase == WorkshopSimulationPhase.Faulted)
@@ -71,13 +96,26 @@ public partial class Workshop
     {
         GD.PushError($"Workshop handler '{handler}' failed: {error}");
         if (_workshopUiRemoved) return;
-        try { _status.Text = $"That action failed and was logged: {error.Message}"; }
+        try { SayNotDone(WorkshopRejectionWords.Defect); }
         catch (Exception statusError) { GD.PushError($"Workshop handler '{handler}' could not show its failure: {statusError}"); }
     }
 
-    private async Task<bool> SubmitConstruction(WorkshopConstruction construction)
+    /// <summary>Says once in each transport state what the page waits for. An answer written in the meantime stays.</summary>
+    private void ShowWaiting(WorkshopTransportState transport, string state, string words)
     {
-        if (!CanEdit) return false;
+        _state.Text = state;
+        if (_waiting is { } said && (said.Transport == transport || said.Words != _status.Text)) return;
+        _waiting = (transport, words);
+        _status.Text = words;
+    }
+
+    /// <summary>Only what has its turn in the line (<see cref="Ask"/>) submits, so its own work after the answer comes before what waits.</summary>
+    private Task<bool> SubmitConstruction(WorkshopConstruction construction) => _line.UnderWay is null
+        ? throw new InvalidOperationException("A change was submitted without its turn.")
+        : CanEdit ? SubmitConstructionAsync(construction) : Task.FromResult(false);
+
+    private async Task<bool> SubmitConstructionAsync(WorkshopConstruction construction)
+    {
         try
         {
             CancelPosePreview();
@@ -94,13 +132,13 @@ public partial class Workshop
                 else
                 {
                     _state.Text = "BUILD MODE";
-                    Refuse($"Placement rejected: {result.Result.Reason}");
+                    Refuse(WorkshopRejectionWords.Of(result.Result));
                 }
                 return false;
             }
             if (_selected is not null && !GodotObject.IsInstanceValid(_selected)) Select(null);
             _state.Text = "BUILD MODE";
-            if (_status.Text == _refusalText.Text) _status.Text = BuildStatus; // An earlier refusal is out of date once a change is accepted.
+            if (_status.Text == _refusedWords) _status.Text = BuildStatus; // An earlier refusal is out of date once a change is accepted.
             return true;
         }
         // Every construction edit ends here, including from async void handlers with no catch of their own (place,
@@ -141,21 +179,23 @@ public partial class Workshop
         return true;
     }
 
-    private void CommitSelectedPosition(MachinePart part, Vector3 position)
+    private Task<bool> CommitSelectedPosition(MachinePart part, Vector3 position)
     {
         var start = part.Position;
-        if (position == start) return;
+        if (position == start) return Task.FromResult(true);
         part.Position = position;
-        CommitSelected(() => part.Position = start);
+        return CommitSelectedAsync(() => part.Position = start);
     }
 
-    private async void CommitSelected(Action restorePreview, bool dock = false)
+    /// <summary>Commits what the pointer has done with the selected part. A drag begins only when nothing waits; when something was asked
+    /// since, the part goes back and the page says why.</summary>
+    private void CommitSelected(Action restorePreview, bool dock = false)
     {
-        try { await CommitSelectedAsync(restorePreview, dock); }
-        catch (Exception error) { HandlerFailed(nameof(CommitSelected), error); }
+        if (_line.IsEmpty) Join(new(nameof(CommitSelected), () => CommitSelectedAsync(restorePreview, dock)));
+        else { restorePreview(); StopSearch(); Refuse(WorkshopRejectionWords.StillWorking, _pointer); }
     }
 
-    private async Task CommitSelectedAsync(Action restorePreview, bool dock)
+    private async Task<bool> CommitSelectedAsync(Action restorePreview, bool dock = false)
     {
         try
         {
@@ -163,7 +203,7 @@ public partial class Workshop
             WorkshopConstruction proposed;
             try
             {
-                if (!CanEdit || _selected is not { } part) return;
+                if (!CanEdit || _selected is not { } part) return true;
                 if (part.Locked)
                     throw new WorkshopEditRejectedException(WorkshopEditRejection.FixedPart, "Fixed puzzle instances cannot be edited.");
                 var snap = dock ? MoveSnap(part) : null;
@@ -172,12 +212,13 @@ public partial class Workshop
             }
             finally { restorePreview(); }
 
-            await SubmitUndoableConstruction(previous, proposed);
+            return proposed == previous || await SubmitUndoableConstruction(previous, proposed);
         }
         catch (Exception error)
         {
             var failure = WorkshopUiFailure.Report(error, Diagnostics);
             if (!_workshopUiRemoved) Refuse(failure);
+            return false;
         }
     }
 }

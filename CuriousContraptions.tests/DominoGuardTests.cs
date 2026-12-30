@@ -163,7 +163,7 @@ public sealed class DominoGuardTests
     public void AnActivationInputIntoADominoIsRefusedAtTheEditAndSaveBoundaries()
     {
         var into = Bench([PlacedParts.Lamp(new(1), 3, 1, 0, 0, 0, 0, 1), PlacedParts.Domino(new(2), 0, (float)(Upright), 0, 0, 0, 0, 1)], Signal(new(1), new(2)));
-        EditRefusal.Is(WorkshopEditRejection.InvalidConnection, () => into.Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
+        EditRefusal.Is(WorkshopEditRejection.MalformedConnection, () => into.Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
         var builder = new Google.FlatBuffers.FlatBufferBuilder(512);
         // Explicit corrupt wire: socket zero on the Domino is its output, never an activation input.
         // Preserve the original invalid-direction record and its InvalidConnection refusal.

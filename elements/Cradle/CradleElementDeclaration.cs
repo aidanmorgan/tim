@@ -27,7 +27,7 @@ public sealed class CradleElementDeclaration : IMechanicalElement, ISceneGeometr
         ScenePath: "res://elements/Cradle/cradle.tscn",
         Parameters:
         [
-            new("outlet_width", ParameterUnit.Metre, ParameterKind.Real, Minimum: 0f, Maximum: 0.62f, Default: 0f, Options: [])
+            new("outlet_width", "Opening", ParameterUnit.Metre, ParameterKind.Real, Minimum: 0f, Maximum: 0.62f, Default: 0f, Options: [])
         ]);
 
     public ElementFootprint Footprint => new(Bodies: 1, MovingBodies: 0, PrismaticConstraints: 0, RevoluteConstraints: 0);

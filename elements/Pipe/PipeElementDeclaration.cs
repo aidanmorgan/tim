@@ -36,7 +36,7 @@ public sealed class PipeElementDeclaration : IMechanicalElement, ISceneGeometryE
         ScenePath: "res://elements/Pipe/pipe.tscn",
         Parameters:
         [
-            new("length", ParameterUnit.Metre, ParameterKind.Real, Minimum: 1f, Maximum: 8f, Default: DefaultLength, Options: [])
+            new("length", "Length", ParameterUnit.Metre, ParameterKind.Real, Minimum: 1f, Maximum: 8f, Default: DefaultLength, Options: [])
         ]);
 
     public ElementFootprint Footprint => new(Bodies: 1, MovingBodies: 0, PrismaticConstraints: 0, RevoluteConstraints: 0);

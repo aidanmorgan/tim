@@ -151,7 +151,7 @@ internal static class IslandSleep
             }
             quiet[r] &= !bodies.Asleep[i] && !bodies.WakeRequested[i] && bodies.SleepSubsteps[i] == Window;
         }
-        for (var t = 0; t < table.Count; t++)
+        foreach (var t in table.Rows)
         {
             var key = table.CoSolveKey(t);
             if (key.Length > 0 && table.HoldsAwake(t)) held[root[bodies.IndexOf(key[0])]] = true;

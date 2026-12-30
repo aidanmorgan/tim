@@ -312,7 +312,7 @@ public sealed class OrientationSensorTests
     public void WiringIntoADominoRejectsAndAnyNumberOfWiredSourcesCompiles()
     {
         var intoDomino = new WorkshopConnection(new(3), new PortId("ActivationOut"), new(2), new PortId("ActivationIn"), WorkshopConnectionDomain.Activation);
-        EditRefusal.Is(WorkshopEditRejection.InvalidConnection, () => (Construction(false) with { Connections = new(intoDomino) }).Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
+        EditRefusal.Is(WorkshopEditRejection.MalformedConnection, () => (Construction(false) with { Connections = new(intoDomino) }).Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
         var items = new List<IWorkshopInstance>();
         for (var i = 1; i <= 8; i++) items.Add(PlacedParts.Domino(new((ulong)i), (float)(-6 + i), (float)(Upright), 0, 0, 0, 0, 1));
         items.Add(PlacedParts.Lamp(new(9), 4, 1, 0, 0, 0, 0, 1));

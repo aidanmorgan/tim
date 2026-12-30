@@ -20,7 +20,6 @@ public sealed class GameFloatGuardTests
         "CuriousContraptions.Simulation.Program.RecordObservedTickDuration",
         "Godot.Range.Value", "Godot.Range.MinValue", "Godot.Range.MaxValue", "Godot.Range.Step",
         "Godot.Range.SetValueNoSignal", "Google.FlatBuffers.FlatBufferBuilder.AddFloat",
-        "CuriousContraptions.Workshop.OnLayerDepthChanged", "CuriousContraptions.Workshop.LayerDepthInput",
         "CuriousContraptions.Animation.Worker.Program.NativeMilliseconds",
         "CuriousContraptions.Animation.Worker.Program.Reply",
         "CuriousContraptions.Simulation.WorkshopTrace.RecordTickDuration",
@@ -34,7 +33,7 @@ public sealed class GameFloatGuardTests
         "CuriousContraptions.Gpu.WorkshopWireFlatBuffers.DecodeDurations",
         "CuriousContraptions.Gpu.WorkshopWireFlatBuffers.ValidateDurations",
         "CuriousContraptions.Workshop.PrecisionInput", "CuriousContraptions.Workshop.FrameDelta", "CuriousContraptions.Workshop.ChangePrecision", "CuriousContraptions.Workshop._Process",
-        "CuriousContraptions.MachineWorld._Process", "CuriousContraptions.SwipeList._Process"
+        "CuriousContraptions.MachineWorld._Process", "CuriousContraptions.StepButton._Process", "CuriousContraptions.NumberPad._Process", "CuriousContraptions.SwipeList._Process"
     };
     // Exact external observation locals inside mixed methods; their neighboring game expressions are still inspected.
     private static readonly HashSet<string> ObservationLocals = new(StringComparer.Ordinal)

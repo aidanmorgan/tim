@@ -2,7 +2,7 @@
 title: 'The page draws a picture only when something in it has changed (DRAW-ON-CHANGE)'
 type: 'performance'
 created: '2026-12-26'
-status: 'in-review'
+status: 'done'
 baseline_revision: '3c6a35e3'
 context:
   - '{project-root}/docs/testing-guidance.md'
@@ -119,3 +119,9 @@ The other work on the Mac was 13 to 19 in these runs. The setting stays as the e
 A search of the current sources and documents found no other text about the removed clocks. Dated records stay as they are. The browser tests in `tools/e2e` still read the removed pose ring; they are switched off until the browser phase, which must bring them up to date.
 
 **Not in this slice.** Fewer drawing calls for the parts themselves (instancing), the rest of the work in a drag, the clock's hundredths, which draw a new picture in nearly every frame of a Run, and the first second of a Run.
+
+## Publication receipt, 26 December 2026
+
+`89b3c0b7ff2d9631f0eeba068f0b06bdfc330f9f`, fast-forward from `a2398289`, together with [look up once](spec-look-up-once.md) and the [repair for tabs during an update](spec-honest-loading.md#tabs-during-an-update). Independent SnapshotApproval on that SHA. The full local round ran on `025045cb` and had 2 failures; both are repaired, and their two classes passed whole on `89b3c0b7`. No full round ran on `89b3c0b7` itself. Selected tests: 4,327, 24 and 147 of the game, 28, 382, 140 and 378 of the tools' projects, 280 and 12 Node, 0 failed, 0 skipped. The Pages deployment and the live playtest are pending.
+
+*Known limit.* With several tabs open during an update, `godot.wasm` can be downloaded two or three times ([deferred work](deferred-work.md)).

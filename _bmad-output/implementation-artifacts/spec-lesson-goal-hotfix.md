@@ -78,7 +78,7 @@ A lesson's authored answer must be a machine the pointer can build: on the 0.1 m
 - **Totals for 0c75794c:** 2105 passed, 0 failed, 0 skipped, and the commit hook 161 passed. That round left out both lesson classes because of a fault in the scratch script; the reviewer ran them on the same commit: 76 passed.
 
 ## 9. A part stands where the player points
-**Not met yet:** the owner's instruction is "Everything should open in the angled 3d view" (24 December 2026). In this commit the 15 lessons still open in the front view. The next commit of this slice (commit B) opens them angled and gives their answers room for error in that view.
+**The angled view:** the owner's instruction is "Everything should open in the angled 3d view" (24 December 2026). In this commit the 15 lessons still opened in the front view. Since the slice PLAY-TOOLS every lesson, a loaded machine and the Free workshop open angled (`EveryLevelOpensInTheAngledView`, `TheFirstPageAndALoadedMachineAreShownAngled`).
 
 **Fault:** in the angled view the pointer was taken to a plane 3 m above the bench. A click on the bench reached that plane metres away. On the live page a click on the middle of the bench placed 0 of the 46 parts, without a preview or a reason, and 102 of 135 places on the bench refused a small part.
 

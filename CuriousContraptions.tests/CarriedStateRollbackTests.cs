@@ -8,41 +8,50 @@ using CuriousContraptions.Simulation.Rows;
 namespace CuriousContraptions.Tests;
 
 /// <summary>The engine state the row path carries between substeps and ticks outside the world bytes (story ENGINE-ROW-KERNEL): the
-/// warm store (<see cref="RowWarmStore"/>), the capture reactions (<see cref="CaptureReactions"/>) and the chamber departures
+/// rows and their warm values (<see cref="RowTable"/>), the capture reactions (<see cref="CaptureReactions"/>) and the chamber departures
 /// (<see cref="ChamberDepartures"/>); the shaft allowances' contract is in <c>ShaftPaidJetAllowanceTests</c>. Each keeps what a
 /// committed tick ended with (<c>Keep</c>, on the device's commit) and rolls a discarded candidate back to it (<c>Discard</c>, on the
 /// device's discard), so a retry starts from the committed world's own state. Reset re-admits the construction into a fresh engine,
 /// which starts with empty stores, so no store has a second forgetting mechanism (deferred-work.md#carried-state-reachability).
 /// The Runs of <c>DeviceDiscardRetryTests</c> observe that a discarded candidate's own state does not reach its retry (the warm
-/// store's on the Conveyor rig, the departure a discarded release began on the Cannon rig), and its keep phases observe the warm
-/// store's Coulomb-block <c>Keep</c> (the rolling Bowling ball), the chamber departures' <c>Keep</c> and the restore of a departure the
-/// discarded candidate ended (Cannon rig, phase 5). The Runs here observe the capture reactions on a cart-mounted source through the
-/// transport's own discard and commit. The built test keeps the warm store's exact-row states, which no Run shows (test note below;
-/// kept built by the owner's ruling of 17 December 2026, "Keep the built test").</summary>
+/// values' on the Conveyor rig, the departure a discarded release began on the Cannon rig), and its keep phases observe the warm
+/// values' <c>Keep</c> for a <c>Coulomb</c> block (the rolling Bowling ball), the chamber departures' <c>Keep</c> and the restore of a
+/// departure the discarded candidate ended (Cannon rig, phase 5). The Runs here observe the capture reactions on a cart-mounted source
+/// through the transport's own discard and commit. The built tests hold the table's exact rows, whose warm values no Run shows (test
+/// note below; kept built by the owner's ruling of 17 December 2026, "Keep the built test").</summary>
 public sealed class CarriedStateRollbackTests(ITestOutputHelper output)
 {
     /// <summary>The capture cart's solid material, a literal (restitution 0.05, bounce threshold 0.1 m/s, friction 0.6, no rolling
     /// resistance), not a catalogue part's.</summary>
     private static readonly LawMaterial Solid = new(.05f, .1f, .6f, 0f);
 
-    private static (RowTable Table, int Row, int Block) Rows()
+    /// <summary>One substep of a built machine through the solver kernel's test interface: a free 1 kg body on each named row, which acts
+    /// along x on the body of its own number. The row wants 1 m/s and may give 0.1 N·s, so it ends at its upper bound; with
+    /// <paramref name="reversed"/> it wants −1 m/s and ends at its lower. Returns each row's bound side as the substep began, null for a
+    /// row that starts cold.</summary>
+    private static BoxSide?[] Substep(RowTable table, bool reversed, params uint[] rows)
     {
-        var table = new RowTable();
-        var row = table.Add(new(RowFamily.JointLock, RowSourceTable.Joints, 1, 0, 0, 0), new(RowSourceTable.Joints, 1, 0, 0, 0),
-            RowSoftness.Rigid, RowBoundKind.Fixed, RowPasses.Relax);
-        var block = table.Add(new(RowFamily.FrictionPatch, RowSourceTable.ContactPairs, 0, 9, 0, 0),
-            new(RowSourceTable.ContactPairs, 0, 9, 0, 0), RowSoftness.Rigid, RowBoundKind.Coulomb, RowPasses.Relax);
-        table.PatchNormal[block] = Vector3.UnitY;
-        return (table, row, block);
-    }
-
-    /// <summary>Commits one substep of warm states: the block's first row impulse <paramref name="value"/>, and the row with impulse
-    /// <paramref name="value"/>, at its upper bound when <paramref name="value"/> exceeds 1 N·s, at its lower bound otherwise.</summary>
-    private static void Substep(RowWarmStore store, RowTable table, int row, int block, float value)
-    {
-        store.CommitRow(table, row, true, value > 1f ? BoxSide.Upper : BoxSide.Lower, value);
-        store.CommitBlock(table, block, [value, 0f, 0f], 10f);
-        store.EndSubstep();
+        const float step = 1f / 480f;
+        var bodies = new RowBodyTable();
+        foreach (var row in rows.Order())
+            bodies.Add(row, 1f, Quaternion.Identity, new(6f), Vector3.Zero, Vector3.Zero, Vector3.Zero, Vector3.Zero);
+        table.Clear();
+        foreach (var row in rows)
+        {
+            var r = table.Add(new(RowFamily.JointLock, RowSourceTable.Joints, row, 0, 0, 0), new(RowSourceTable.Joints, row, 0, 0, 0),
+                RowSoftness.Rigid, RowBoundKind.Fixed, RowPasses.Push | RowPasses.Relax);
+            table.AddEntry(row, Vector3.UnitX, Vector3.Zero);
+            table.TargetPush[r] = table.TargetRelax[r] = reversed ? -1f : 1f;
+            (table.Lower[r], table.Upper[r]) = (-.1f, .1f);
+        }
+        table.Sort();
+        BoxSide?[] sides = [.. table.Rows.ToArray().Select(r => table.Warm[r].Kept ? table.Warm[r].Side : (BoxSide?)null)];
+        var diagnostics = new SolverDiagnostics();
+        diagnostics.BeginTick(); diagnostics.BeginSubstep();
+        var passes = new SubstepPasses();
+        passes.Push(table, bodies, step, diagnostics);
+        passes.Finish(table, bodies, step, diagnostics, new LedgerPayers());
+        return sides;
     }
 
     /// <summary>Each moving body's velocity matches the fresh Run's within the Untouched Motion bound, 10⁻³ m/s, and its spin within
@@ -74,17 +83,51 @@ public sealed class CarriedStateRollbackTests(ITestOutputHelper output)
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void TheWarmStoreKeepsACommittedTickAndRollsBackADiscardedOne(bool commit)
+    public void TheTableKeepsACommittedTicksWarmValuesAndRollsBackADiscardedOnes(bool commit)
     {
-        var expected = commit ? BoxSide.Upper : BoxSide.Lower;
-        var (table, row, block) = Rows();
-        var store = new RowWarmStore();
-        Substep(store, table, row, block, 1f);
-        store.Keep();
-        Substep(store, table, row, block, 2f);
-        if (commit) store.Keep(); else store.Discard();
-        Assert.True(store.TryRow(table, row, out var warm));
-        Assert.Equal(expected, warm.Side);
+        var table = new RowTable();
+        Substep(table, true, 1);
+        table.Keep();
+        Substep(table, false, 1);
+        if (commit) table.Keep(); else table.Discard();
+        Assert.Equal([commit ? BoxSide.Upper : BoxSide.Lower], Substep(table, false, 1));
+    }
+
+    // T4. Row 1, kept at its lower bound, leaves in a candidate tick while row 2 joins and ends at its upper bound. Discarded, row 1
+    // returns with its own lower side, and beside it row 2 starts cold. Control: committed, row 1 is gone, so it returns cold and row 2
+    // has its own upper side. Failure excluded: a slot given to a newcomer before its tick is committed, so that a retry finds another
+    // row's values there.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ARowThatLeftInADiscardedTickReturnsWithItsOwnWarmValues(bool commit)
+    {
+        var table = new RowTable();
+        Substep(table, true, 1);
+        table.Keep();
+        Assert.Equal([null], Substep(table, false, 2));
+        if (commit) table.Keep(); else table.Discard();
+        Assert.Equal(commit ? [null, BoxSide.Upper] : [BoxSide.Lower, null], Substep(table, false, 1, 2));
+    }
+
+    // T4. In each of 100 ticks the only row leaves and a new one joins, every tick first computed once and thrown away. The table needs
+    // no more slots at the end than after the first such tick, since a slot serves again once its row's leaving is committed. Failure
+    // excluded: a table that grows for as long as a machine makes and breaks contacts.
+    [Fact]
+    public void SlotsServeAgainOnceTheirRowsLeavingIsCommitted()
+    {
+        var table = new RowTable();
+        var first = 0;
+        for (var tick = 1u; tick <= 101; tick++)
+        {
+            Substep(table, false, tick);
+            table.Discard();
+            Substep(table, false, tick);
+            table.Keep();
+            if (tick == 2) first = table.SlotCount;
+        }
+        Assert.Equal(first, table.SlotCount);
+        Assert.Equal(1, table.RowCount);
     }
 
     /// <summary>The capture-cart rig, zero gravity: a store-paid airflow source (2 N at 5 m/s, 20 W, from a full 100 J store, along +x)

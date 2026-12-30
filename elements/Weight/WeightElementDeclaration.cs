@@ -31,7 +31,7 @@ public sealed class WeightElementDeclaration : IMechanicalElement, ISceneGeometr
         ScenePath: "res://elements/Weight/weight.tscn",
         Parameters:
         [
-            new(Key: "mass", Unit: ParameterUnit.Kilogram, Kind: ParameterKind.Real, Minimum: .25f, Maximum: 8f, Default: 4f, Options: [],
+            new(Key: "mass", Label: "Mass", Unit: ParameterUnit.Kilogram, Kind: ParameterKind.Real, Minimum: .25f, Maximum: 8f, Default: 4f, Options: [],
                 EditorPolicy: ParameterEditorPolicy.Clamp, RunEdit: ParameterRunEdit.BuildOnly)
         ]);
 
@@ -41,7 +41,7 @@ public sealed class WeightElementDeclaration : IMechanicalElement, ISceneGeometr
         new(0f, .5771f * .136734f, 0f), new(0f, .5771f * .453070f, 0f));
     public IReadOnlyList<PortDescriptor> Ports =>
     [
-        new(Tie, SimulationDomain.Rope, PortDirection.Bidirectional, PortRole.Tie, new("Tie"), null,
+        new(Tie, SimulationDomain.Rope, PortDirection.Bidirectional, PortRole.Tie, new("Rope"), null,
             TieBinding.Evaluate(4f), Vector3.UnitY, RopeAttachmentRole.Load, TieBinding)
     ];
 

@@ -564,7 +564,23 @@ public static class BundleValidator
             if (metadata.PaletteOrder <= 0) OutOfRange("Metadata.PaletteOrder");
             Resource("Metadata.IconPath", metadata.IconPath);
             Resource("Metadata.ScenePath", metadata.ScenePath);
-            for (var i = 0; i < metadata.Parameters.Count; i++) Parameter($"Metadata.Parameters[{i}]", metadata.Parameters[i]);
+            var labels = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            for (var i = 0; i < metadata.Parameters.Count; i++)
+            {
+                var path = $"Metadata.Parameters[{i}]";
+                Parameter(path, metadata.Parameters[i]);
+                ParameterLabel(path + ".Label", metadata.Parameters[i].Label, labels);
+            }
+        }
+
+        // The player reads the label: one to three plain words, and never the same words for two settings of one part.
+        private void ParameterLabel(string path, string label, HashSet<string> labels)
+        {
+            Text(path, label);
+            if (string.IsNullOrWhiteSpace(label)) return;
+            if (label.Contains('_', StringComparison.Ordinal) || label.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length > 3)
+                OutOfRange(path);
+            if (!labels.Add(label)) errors.Add(new(BundleErrorCode.DuplicateId, $"{source}.{path}: '{label}' names more than one setting"));
         }
 
         private void Channel(string path, float value)
@@ -620,13 +636,6 @@ public static class BundleValidator
             }
             Defined(path + ".Role", port.Role);
             Text(path + ".Presentation.Label", port.Presentation.Label);
-            if (port.Presentation.GlyphPath is { } glyph)
-            {
-                Text(path + ".Presentation.GlyphPath", glyph);
-                Resource(path + ".Presentation.GlyphPath", glyph);
-                if (!glyph.EndsWith(".svg", StringComparison.Ordinal))
-                    errors.Add(new(BundleErrorCode.UnresolvedReference, $"{source}.{path}.Presentation.GlyphPath: '{glyph}' is not an SVG"));
-            }
             Defined(path + ".Domain", port.Domain);
             Defined(path + ".Direction", port.Direction);
             if (port.Signal is { } signal) Defined(path + ".Signal", signal);

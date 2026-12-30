@@ -45,11 +45,14 @@ public partial class Workshop
     private PaletteRow CreateRow(PartId part)
     {
         var definition = World.Registry.Definitions[part];
-        var button = Button(definition.Title, () => ChooseTool(part), icon: WorkshopIcons.Element(definition.IconPath));
+        var button = Button(definition.Title, () => AskToBuild(() => ChooseTool(part)), icon: WorkshopIcons.Element(definition.IconPath));
         button.SetMeta("part_kind", definition.Id);
-        button.CustomMinimumSize = new(180, 40);
+        button.CustomMinimumSize = new(0, 42);
         button.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         button.IconAlignment = HorizontalAlignment.Left;
+        button.AddThemeConstantOverride("icon_max_width", 28);
+        foreach (var state in new[] { "normal", "hover", "pressed", "disabled" })
+            if (button.GetThemeStylebox(state) is StyleBoxFlat box) box.ContentMarginLeft = 2;
         // Godot gives a pressed button the keyboard, also a grey one, and shows no outline for it. A mouse or a finger never leaves it here.
         button.GuiInput += input => { if (input is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true } && button.HasFocus()) button.ReleaseFocus(); };
         // The single button owns the whole row. Decorative labels ignore
@@ -57,9 +60,9 @@ public partial class Workshop
         var contents = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
         button.AddChild(contents);
         contents.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
-        contents.OffsetLeft = 40;
-        contents.OffsetRight = -6;
-        var name = Text(definition.Title, 14, Navy);
+        contents.OffsetLeft = 38;
+        contents.OffsetRight = -4;
+        var name = Text(definition.Title, 15, Navy);
         name.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         name.ClipText = true;
         name.MouseFilter = Control.MouseFilterEnum.Ignore;
@@ -77,7 +80,8 @@ public partial class Workshop
         var disabled = remaining.Exhausted || !builds;
         if (row.Button.Disabled == disabled) return;
         row.Button.Disabled = disabled;
-        row.Name.AddThemeColorOverride("font_color", disabled ? Muted : Navy);
+        row.Name.AddThemeColorOverride("font_color", disabled ? SwitchedOff.Ink : Navy);
+        row.Count.AddThemeColorOverride("font_color", disabled ? SwitchedOff.Ink : Muted);
     }
 
     /// <summary>A placed part takes the keyboard from the list, whichever row has it, so that Enter does not choose the part again.</summary>

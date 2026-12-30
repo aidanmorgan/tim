@@ -699,7 +699,8 @@ public sealed class IslandSleepTests
         RowSourceAssembly.Add(table, bodies, new RowSourceRecord(RowSourceStep.Airflow, 3, 0, 1, 1, Vector3.Zero, Vector3.UnitZ, 0,
             Vector3.Zero, Vector3.Zero, 0f, stiffness, damping, 4f, RowBoundKind.Fixed, float.NegativeInfinity, float.PositiveInfinity, 0f,
             BoxSide.Free), [], step);
-        Assert.Equal(1, table.Count); // precondition: the record declares its row
+        table.Sort();
+        Assert.Equal(1, table.RowCount); // precondition: the record declares its row
         int[] root = [0];
         bool[] awake = [false], quiet = [false], holding = [false];
         int? firstAsleep = null;

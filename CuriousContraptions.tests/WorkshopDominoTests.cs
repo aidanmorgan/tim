@@ -98,7 +98,7 @@ public sealed class WorkshopDominoTests
             Assert.Throws<ArgumentException>(() => (domino with { Parameters = new([new(new(forged), 1f)]) }).Validate(RuntimeTestServices.Bundle));
         Assert.Throws<ArgumentOutOfRangeException>(() => PlacedParts.Domino(new(2), 0, 65, 0, 0, 0, 0, 1));
         Assert.Throws<ArgumentException>(() => PlacedParts.Domino(new(2), 0, 0, 0, 0, 0, 0, 0));
-        Assert.Equal([new WorkshopPort(new PortId("ActivationOut"), PortRole.ActivationOut, new("ActivationOut"), WorkshopConnectionDomain.Activation, WorkshopPortDirection.Output, WorkshopSignalKind.Pulse,
+        Assert.Equal([new WorkshopPort(new PortId("ActivationOut"), PortRole.ActivationOut, new("Signal out"), WorkshopConnectionDomain.Activation, WorkshopPortDirection.Output, WorkshopSignalKind.Pulse,
             new(0f, .55f, 0f))], DeclaredPorts.Current.Of(new PartId("domino")).ToArray());
         Assert.True(DeclaredPorts.Current.Has(new PartId("domino"), new PortId("ActivationOut"), WorkshopConnectionDomain.Activation, WorkshopPortDirection.Output));
         Assert.False(DeclaredPorts.Current.Has(new PartId("domino"), new PortId("ActivationIn"), WorkshopConnectionDomain.Activation, WorkshopPortDirection.Input));

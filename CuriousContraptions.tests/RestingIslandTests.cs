@@ -661,7 +661,7 @@ public sealed class RestingIslandTests
             engine = created;
             engine.RowAssembled = (_, table, _) =>
             {
-                for (var r = 0; r < table.Count; r++) if (SleepRowWatch.IsContact(table.Key[r].Family)) contactRows++;
+                foreach (var r in table.Rows) if (SleepRowWatch.IsContact(table.Key[r].Family)) contactRows++;
             };
         });
         Assert.True(awake.Pairs > 0 && awake.Rows > 0 && awake.Solves > 0, $"an awake tick cost {awake}");

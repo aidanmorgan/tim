@@ -762,7 +762,7 @@ public sealed class ContactObservationTests
         var final = world.Step(TicksPerSecond / 2, prepare: engine => engine.RowAssembled = (_, table, _) =>
         {
             var striking = false; var tipRow = false; var tipGap = float.MaxValue;
-            for (var r = 0; r < table.Count; r++)
+            foreach (var r in table.Rows)
             {
                 if (table.Key[r].Family != CuriousContraptions.Simulation.Rows.RowFamily.ContactNormal) continue;
                 if (table.Key[r].Pair == bluntPair && table.Approach[r] > 1f) striking = true;
@@ -839,8 +839,8 @@ public sealed class ContactObservationTests
             {
                 Id = "observed_wall",
                 Parameters = [.. template.Metadata.Parameters,
-                    new("first", ParameterUnit.NewtonSecond, ParameterKind.Real, 0f, 1000f, 1f, []),
-                    new("second", ParameterUnit.NewtonSecond, ParameterKind.Real, 0f, 1000f, 1f, [])]
+                    new("first", "First", ParameterUnit.NewtonSecond, ParameterKind.Real, 0f, 1000f, 1f, []),
+                    new("second", "Second", ParameterUnit.NewtonSecond, ParameterKind.Real, 0f, 1000f, 1f, [])]
             },
             Events = [new(SimulationEventKind.IntegrityBroken, Integrity: new(1)), new(SimulationEventKind.IntegrityBroken, Integrity: new(2))],
             Mechanical = template.Mechanical! with { IntegrityObservers = reversed ? [.. observers.Reverse()] : observers }

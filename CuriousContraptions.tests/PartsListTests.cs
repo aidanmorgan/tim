@@ -82,7 +82,7 @@ public sealed partial class PalettePlacementTests
             scene.World._Process(0);
             scene._Process(0);
             Assert.Equal(end, scene.World.WorkshopPhase);
-            Assert.NotEqual(waiting, status.Text);
+            if (end == WorkshopSimulationPhase.Running) Assert.NotEqual(waiting, status.Text);
             Assert.All(PaletteRows(scene), row => Assert.Equal(end != WorkshopSimulationPhase.Building, row.Disabled));
             if (end == WorkshopSimulationPhase.Building)
             {

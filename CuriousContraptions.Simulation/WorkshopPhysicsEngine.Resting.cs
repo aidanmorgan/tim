@@ -70,11 +70,13 @@ internal sealed partial class WorkshopPhysicsEngine
             island.Points.Add(point);
             if (Observed(point)) island.Observed.Add(point);
         }
-        for (var r = 0; r < _rowTable.Count; r++)
+        foreach (var r in _rowTable.Rows)
         {
             if (!SleepRowWatch.IsContact(_rowTable.Key[r].Family)) continue;
             var key = _rowTable.CoSolveKey(r);
-            if (key.Length > 0 && _settling[islands.RootOf(_rowBodies.IndexOf(key[0]))] is { } island) _rowPasses.Warm.Take(_rowTable, r, island.Warm);
+            if (key.Length == 0 || _settling[islands.RootOf(_rowBodies.IndexOf(key[0]))] is not { } island) continue;
+            island.Rows.Add(r);
+            _rowTable.Park(r);
         }
         for (var i = 0; i < _dynamicBodies.Count; i++) if (_settling[i] is { } island) _resting.Add(island);
     }

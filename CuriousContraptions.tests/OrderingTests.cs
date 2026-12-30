@@ -2,7 +2,7 @@ using CuriousContraptions.Simulation;
 
 namespace CuriousContraptions.Tests;
 
-/// <summary>The tick's own sort and search answer as the library's do (ENGINE-SPEED-1), so the simulation's order of pairs, rows and
+/// <summary>The tick's own sort answers as the library's does (ENGINE-SPEED-1), so the simulation's order of pairs, rows and
 /// fronts is the one it had.</summary>
 public sealed class OrderingTests
 {
@@ -56,18 +56,5 @@ public sealed class OrderingTests
         int[] items = [9, 3, 2, 1, 0], spare = [];
         Ordering.Sort(items.AsSpan(1, 3), ref spare, default(Ascending));
         Assert.Equal([9, 1, 2, 3, 0], items);
-    }
-
-    [Fact]
-    public void TheSearchFindsWhatTheLibraryFinds()
-    {
-        var random = new Random(2);
-        foreach (var length in new[] { 0, 1, 2, 3, 16, 17, 200 })
-        {
-            var present = Enumerable.Range(0, length).Select(_ => (uint)random.Next(0, 4 * length)).Distinct().Order().ToArray();
-            foreach (var value in Enumerable.Range(0, 4 * length + 2).Select(value => (uint)value).Append(uint.MaxValue))
-                Assert.Equal(Array.IndexOf(present, value), Ordering.Search(present, value));
-        }
-        Assert.Equal(1, Ordering.Search([0, uint.MaxValue], uint.MaxValue));
     }
 }

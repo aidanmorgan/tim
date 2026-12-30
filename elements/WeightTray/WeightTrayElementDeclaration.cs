@@ -35,16 +35,16 @@ public sealed class WeightTrayElementDeclaration : IMechanicalElement, ISupplyEl
         ScenePath: "res://elements/WeightTray/weight_tray.tscn",
         Parameters:
         [
-            new("minimum_mass", ParameterUnit.Kilogram, ParameterKind.Real, Minimum: 0.1f, Maximum: 16f, Default: 2f, Options: [])
+            new("minimum_mass", "Lightest load", ParameterUnit.Kilogram, ParameterKind.Real, Minimum: 0.1f, Maximum: 16f, Default: 2f, Options: [])
         ]);
 
     public ElementFootprint Footprint => new(Bodies: 1, MovingBodies: 0, PrismaticConstraints: 0, RevoluteConstraints: 0);
 
     public IReadOnlyList<PortDescriptor> Ports =>
     [
-        new(PowerIn, SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("PowerIn"), null, new Vector3(-.575f, -.12f, 0f), -Vector3.UnitX),
-        new(ActivationOut, SimulationDomain.Signal, PortDirection.Output, PortRole.ActivationOut, new("ActivationOut"), PortSignalKind.Level, new Vector3(0f, -.12f, .575f), Vector3.UnitZ),
-        new(Supply, SimulationDomain.Electrical, PortDirection.Output, PortRole.Supply, new("Supply"), null, new Vector3(.575f, -.12f, 0f), Vector3.UnitX)
+        new(PowerIn, SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("Power in"), null, new Vector3(-.575f, -.12f, 0f), -Vector3.UnitX),
+        new(ActivationOut, SimulationDomain.Signal, PortDirection.Output, PortRole.ActivationOut, new("Signal out"), PortSignalKind.Level, new Vector3(0f, -.12f, .575f), Vector3.UnitZ),
+        new(Supply, SimulationDomain.Electrical, PortDirection.Output, PortRole.Supply, new("Power out"), null, new Vector3(.575f, -.12f, 0f), Vector3.UnitX)
     ];
 
     public IReadOnlyList<SceneBodyGeometry> SceneBodies =>

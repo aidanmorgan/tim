@@ -124,7 +124,7 @@ internal sealed partial class WorkshopPhysicsEngine
     /// <summary>L8: each fired release's actuator, its occurrence count and its last debit, its release row's debit.</summary>
     private void CommitFiniteWorkReleases(Span<byte> world, PhysicsWorldLayout layout)
     {
-        for (var r = 0; r < _rowTable.Count; r++)
+        foreach (var r in _rowTable.Rows)
         {
             if (_rowTable.Key[r].Family != RowFamily.FiniteWorkActuatorRelease) continue;
             var actuator = world.Slice(layout.FiniteWorkActuatorOffset((int)_rowTable.Key[r].Source), PhysicsGpuAbi.FiniteWorkActuatorBytes);

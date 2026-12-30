@@ -31,7 +31,7 @@ As [EL-133](EL-133-electrical-and-gate.md#behaviour-and-numbers), with operation
 
 ## 3. Engine capabilities
 
-Families ([element map row](../general-engine-element-map.md); [binding](../../coverage/engine/element-02.json), proof owner S406): ElectricalPower, FiniteLedger, SignalPropagation (+ StateTransaction). The harvest-baseline "Missing" list (Stories 8.1, 9.6, 9.8) is delivered. The probe is [EL-133 §3](EL-133-electrical-and-gate.md#3-engine-capabilities): 7 present, 0 present-untested, 1 narrower (a self-wire is refused as `InvalidConnection` before the cycle rule, `engine/gpu/SupplyRoute.cs:50`–`:54`; owner: the self-edge rule row of `ENGINE-SIGNAL-NODES`), 0 missing. Rows exercised through this part:
+Families ([element map row](../general-engine-element-map.md); [binding](../../coverage/engine/element-02.json), proof owner S406): ElectricalPower, FiniteLedger, SignalPropagation (+ StateTransaction). The harvest-baseline "Missing" list (Stories 8.1, 9.6, 9.8) is delivered. The probe is [EL-133 §3](EL-133-electrical-and-gate.md#3-engine-capabilities): 8 present (a self-wire is judged by the cycle rule, which admits it for this monotone gate), 0 present-untested, 0 narrower, 0 missing. Rows exercised through this part:
 
 | Capability | Mark | Symbol | Test |
 | --- | --- | --- | --- |

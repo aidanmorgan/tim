@@ -277,19 +277,19 @@ public sealed class BundlePortsTests
         Validate(new(new(1), new PortId("ActivationOut"), new(2), new PortId("ActivationIn"), WorkshopConnectionDomain.Activation));
         Validate(new(new(3), new PortId("Supply"), new(4), new PortId("PowerIn"), WorkshopConnectionDomain.Electrical));
         // Wrong domain: the switch's activation output declared as an electrical link, and the battery's supply into an activation input.
-        EditRefusal.Is(WorkshopEditRejection.InvalidConnection,
+        EditRefusal.Is(WorkshopEditRejection.MalformedConnection,
             () => Validate(new(new(1), new PortId("ActivationOut"), new(2), new PortId("ActivationIn"), WorkshopConnectionDomain.Electrical)));
-        EditRefusal.Is(WorkshopEditRejection.InvalidConnection,
+        EditRefusal.Is(WorkshopEditRejection.MalformedConnection,
             () => Validate(new(new(3), new PortId("Supply"), new(2), new PortId("ActivationIn"), WorkshopConnectionDomain.Activation)));
         // Output to output: the switch's output into the delay's output, and the battery's supply into the counter's supply.
-        EditRefusal.Is(WorkshopEditRejection.InvalidConnection,
+        EditRefusal.Is(WorkshopEditRejection.SocketDirectionSame,
             () => Validate(new(new(1), new PortId("ActivationOut"), new(2), new PortId("ActivationOut"), WorkshopConnectionDomain.Activation)));
-        EditRefusal.Is(WorkshopEditRejection.InvalidConnection,
+        EditRefusal.Is(WorkshopEditRejection.SocketDirectionSame,
             () => Validate(new(new(3), new PortId("Supply"), new(4), new PortId("Supply"), WorkshopConnectionDomain.Electrical)));
         // A socket the bundle does not declare on that part: the delay has no Reset input, and the wall declares no port at all.
-        EditRefusal.Is(WorkshopEditRejection.InvalidConnection,
+        EditRefusal.Is(WorkshopEditRejection.MalformedConnection,
             () => Validate(new(new(1), new PortId("ActivationOut"), new(2), new PortId("ResetIn"), WorkshopConnectionDomain.Activation)));
-        EditRefusal.Is(WorkshopEditRejection.InvalidConnection,
+        EditRefusal.Is(WorkshopEditRejection.PartHasNoSocket,
             () => Validate(new(new(1), new PortId("ActivationOut"), new(7), new PortId("ActivationIn"), WorkshopConnectionDomain.Activation)));
         // The declared level kinds still decide: the latch's level output lights only a Signal lamp.
         Validate(new(new(5), new PortId("ActivationOut"), new(6), new PortId("ActivationIn"), WorkshopConnectionDomain.Activation));

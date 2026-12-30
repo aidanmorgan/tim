@@ -16,9 +16,9 @@ public sealed class ParameterizedBodyIntegrationTests
         await using var h = await WorkshopIntegrationHarness.Initialized(WorkshopCadenceSettings.Default());
         var original = TestBundle.Entry(new("tennis"));
         ParameterDescriptor[] parameters = [
-            new("weight_input", ParameterUnit.Kilogram, ParameterKind.Real, .25f, 8, 2, []),
-            new("size_input", ParameterUnit.Metre, ParameterKind.Real, .125f, 2, .5f, []),
-            new("vector_input", ParameterUnit.MetrePerSecondSquared, ParameterKind.Real, 0, 16, 4, [])];
+            new("weight_input", "Weight input", ParameterUnit.Kilogram, ParameterKind.Real, .25f, 8, 2, []),
+            new("size_input", "Size input", ParameterUnit.Metre, ParameterKind.Real, .125f, 2, .5f, []),
+            new("vector_input", "Vector input", ParameterUnit.MetrePerSecondSquared, ParameterKind.Real, 0, 16, 4, [])];
         var entry = original with
         {
             Metadata = original.Metadata with { Id = "oblique_payload", Parameters = reverse ? parameters.Reverse().ToArray() : parameters },
@@ -69,9 +69,9 @@ public sealed class ParameterizedBodyIntegrationTests
         var entry = original with
         {
             Metadata = original.Metadata with { Id = "three_materials", Parameters = [.. original.Metadata.Parameters,
-                new("base_surface", ParameterUnit.None, ParameterKind.Real, 0, 1, .2f, []),
-                new("slider_surface", ParameterUnit.None, ParameterKind.Real, 0, 1, .4f, []),
-                new("hinge_surface", ParameterUnit.None, ParameterKind.Real, 0, 1, .8f, [])] },
+                new("base_surface", "Base surface", ParameterUnit.None, ParameterKind.Real, 0, 1, .2f, []),
+                new("slider_surface", "Slider surface", ParameterUnit.None, ParameterKind.Real, 0, 1, .4f, []),
+                new("hinge_surface", "Hinge surface", ParameterUnit.None, ParameterKind.Real, 0, 1, .8f, [])] },
             MaterialBindings = reverse ? bindings.Reverse().ToArray() : bindings
         };
         Assert.Empty(BundleValidator.Validate([new("materials", entry)]));

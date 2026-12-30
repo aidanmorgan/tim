@@ -22,6 +22,8 @@ public partial class PlacementShadows : Node3D
     // One mesh for all parts: each surface is a drawing call of its own, for every part and every wall, in each pass of the picture.
     // A second one for the chosen part and the ghost: they change at every step of a drag, and the others are not sent again.
     private readonly ArrayMesh _resting = new(), _inHand = new();
+    // A mesh is due from a change of its lines until it has taken them, also when a picture between them fails.
+    private bool _restingDue, _inHandDue;
     private static readonly Color[] Colors = [new("#a5823b"), new("#527c98"), new("#a96f5c")];
     public static Vector3 Project(Vector3 point, int axis) => axis switch
     {
@@ -66,8 +68,7 @@ public partial class PlacementShadows : Node3D
         if (!enabled) return;
         var current = parts.Where(GodotObject.IsInstanceValid).ToHashSet();
         if (GodotObject.IsInstanceValid(preview)) current.Add(preview!);
-        bool resting = false, inHand = false;
-        void Changed(bool hand) { if (hand) inHand = true; else resting = true; }
+        void Changed(bool hand) { if (hand) _inHandDue = true; else _restingDue = true; }
         foreach (var gone in _projections.Keys.Where(part => !current.Contains(part)).ToArray())
         {
             Changed(_projections[gone].Source.InHand);
@@ -78,29 +79,32 @@ public partial class PlacementShadows : Node3D
             var source = new Source(part.GlobalTransform, part.ArtworkChanges, part.Visible, part == selected || part == preview);
             var known = _projections.TryGetValue(part, out var projection);
             if (known && projection!.Source == source) continue;
+            var bounds = source.Visible ? ArtworkBounds(part) : null; // Measured before anything is kept of it.
             if (known) Changed(projection!.Source.InHand);
             else _projections.Add(part, projection = new());
             Changed(source.InHand);
             projection!.Source = source;
             projection.Points.Clear(); projection.Colours.Clear();
-            if (source.Visible && ArtworkBounds(part) is { } bounds)
-                foreach (var line in Outlines(bounds, source.InHand)) Dash(projection, line);
+            if (bounds is { } box)
+                foreach (var line in Outlines(box, source.InHand)) Dash(projection, line);
         }
-        if (resting) Publish(_resting, false);
-        if (inHand) Publish(_inHand, true);
+        if (_restingDue) _restingDue = !Publish(_resting, false);
+        if (_inHandDue) _inHandDue = !Publish(_inHand, true);
     }
 
-    private void Publish(ArrayMesh mesh, bool ofHand)
+    /// <summary>Gives a mesh its lines and says whether it has taken them.</summary>
+    private bool Publish(ArrayMesh mesh, bool ofHand)
     {
         mesh.ClearSurfaces();
         var shown = _projections.Values.Where(projection => projection.Source.InHand == ofHand).ToArray();
         var points = shown.SelectMany(projection => projection.Points).ToArray();
-        if (points.Length == 0) return;
-        var arrays = new Godot.Collections.Array();
+        if (points.Length == 0) return true;
+        using var arrays = new Godot.Collections.Array();
         arrays.Resize((int)Mesh.ArrayType.Max);
         arrays[(int)Mesh.ArrayType.Vertex] = points;
         arrays[(int)Mesh.ArrayType.Color] = shown.SelectMany(projection => projection.Colours).ToArray();
-        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Lines, arrays);
+        WorkshopArtwork.AddSurface(mesh, Mesh.PrimitiveType.Lines, arrays);
+        return mesh.GetSurfaceCount() == 1;
     }
 
     /// <summary>The part's box, seen on the bench and on both walls.</summary>

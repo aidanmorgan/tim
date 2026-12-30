@@ -143,13 +143,12 @@ public sealed class RopeTests
     }
 
     [Theory]
-    [InlineData(0f)]
-    [InlineData(.049f)]
-    [InlineData(200.01f)]
-    [InlineData(float.NaN)]
-    public void InvalidLengthsRefuseBeforeInstallation(float length) =>
-        Assert.Equal(WorkshopEditRejection.InvalidConnection,
-            Assert.Throws<WorkshopEditRejectedException>(() => Hanging(length: length).Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle)).Reason);
+    [InlineData(0f, WorkshopEditRejection.RopeTooShort)]
+    [InlineData(.049f, WorkshopEditRejection.RopeTooShort)]
+    [InlineData(200.01f, WorkshopEditRejection.RopeTooLong)]
+    [InlineData(float.NaN, WorkshopEditRejection.MalformedConnection)]
+    public void InvalidLengthsRefuseBeforeInstallation(float length, WorkshopEditRejection cause) =>
+        EditRefusal.Is(cause, () => Hanging(length: length).Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
 
 
     [Fact]
@@ -919,17 +918,19 @@ public sealed class RopeTests
     public void OpenGuideTopologyIsIncompleteAndCyclesOrBranchesRefuse()
     {
         WorkshopConnection Edge(ulong a, ulong b) => new(new(a), new PortId("Tie"), new(b), new PortId("Tie"), WorkshopConnectionDomain.Rope, 1f);
-        RopeAttachmentRole Role(RopeTopology.Endpoint endpoint) => endpoint.Body.Value == 1 ? RopeAttachmentRole.Load : RopeAttachmentRole.Guide;
-        var route = Assert.Single(RopeTopology.Compile([Edge(2, 1), Edge(3, 2)], Role));
+        RopeTopology.Attachment Hold(RopeTopology.Endpoint endpoint) =>
+            new(endpoint.Body.Value == 1 ? RopeAttachmentRole.Load : RopeAttachmentRole.Guide, default);
+        void Refused(WorkshopEditRejection cause, params WorkshopConnection[] spans) => EditRefusal.Is(cause, () => RopeTopology.Compile(spans, Hold));
+        var route = Assert.Single(RopeTopology.Compile([Edge(2, 1), Edge(3, 2)], Hold));
         Assert.False(route.Complete); Assert.Equal(new GpuBodyId(1), route.Attachments[0].Body);
         var completeRoute = Assert.Single(RopeTopology.Compile([Edge(1, 2), Edge(2, 3)],
-            endpoint => endpoint.Body.Value == 2 ? RopeAttachmentRole.Guide : RopeAttachmentRole.Load));
+            endpoint => new(endpoint.Body.Value == 2 ? RopeAttachmentRole.Guide : RopeAttachmentRole.Load, default)));
         Assert.True(completeRoute.Complete);
         Assert.Equal(3, completeRoute.Attachments.Length);
         Assert.Equal(2, completeRoute.Spans.Length);
-        Assert.Throws<WorkshopEditRejectedException>(() => RopeTopology.Compile([Edge(2, 3), Edge(3, 4), Edge(4, 2)], Role));
-        Assert.Throws<WorkshopEditRejectedException>(() => RopeTopology.Compile([Edge(1, 2), Edge(1, 3)], Role));
-        Assert.Throws<WorkshopEditRejectedException>(() => RopeTopology.Compile([Edge(1, 2), Edge(2, 1)], Role));
+        Refused(WorkshopEditRejection.RopeClosesRing, Edge(2, 3), Edge(3, 4), Edge(4, 2));
+        Refused(WorkshopEditRejection.RopeEndTaken, Edge(1, 2), Edge(1, 3));
+        Refused(WorkshopEditRejection.RopeEndTaken, Edge(1, 2), Edge(2, 1));
     }
 
     [Theory]
@@ -1009,7 +1010,7 @@ public sealed class RopeTests
         }).ToArray();
         using var declared = DeclaredPorts.Scoped(ElementPortCatalogue.FromBundle(entries));
         WorkshopConnection Measure(PortId output, PortId input) =>
-            WorkshopConnections.MeasureRope(RuntimeTestServices.Core.Supply, instances, anchor.Id, load.Id, output, input);
+            WorkshopConnections.MeasureRope(instances, anchor.Id, load.Id, output, input);
         var longer = Measure(second, first);
         var shorter = Measure(first, second);
         Assert.Equal((second, first), (longer.Output, longer.Input));
@@ -1017,33 +1018,36 @@ public sealed class RopeTests
         // Exact one-dimensional integer-metre geometry: changing either selected socket changes the measured length.
         Assert.Equal(5f, longer.RopeLength);
         Assert.Equal(3f, shorter.RopeLength);
+        // Measuring says nothing of whether the rope fits; the one admission does.
+        void Refused(WorkshopEditRejection cause, WorkshopConnection rope) =>
+            EditRefusal.Is(cause, () => new WorkshopConnections(rope).Validate(RuntimeTestServices.Core.Supply, instances));
+        new WorkshopConnections(shorter).Validate(RuntimeTestServices.Core.Supply, instances);
+        // No socket, an undeclared one, and one that this part's package binds to nothing.
         foreach (var invalid in new[] { default(PortId), new PortId("absent"), nonRope.Id })
         {
-            EditRefusal.Is(WorkshopEditRejection.InvalidConnection, () => Measure(invalid, first));
-            EditRefusal.Is(WorkshopEditRejection.InvalidConnection, () => Measure(first, invalid));
+            Refused(WorkshopEditRejection.MalformedConnection, shorter with { Output = invalid });
+            Refused(WorkshopEditRejection.MalformedConnection, shorter with { Input = invalid });
         }
-        EditRefusal.Is(WorkshopEditRejection.InvalidConnection, () =>
-            WorkshopConnections.MeasureRope(RuntimeTestServices.Core.Supply, instances, new(99), load.Id, first, second));
-        EditRefusal.Is(WorkshopEditRejection.InvalidConnection, () =>
-            WorkshopConnections.MeasureRope(RuntimeTestServices.Core.Supply, instances, anchor.Id, new(99), first, second));
+        Refused(WorkshopEditRejection.MalformedConnection, shorter with { Source = new(99) });
+        Refused(WorkshopEditRejection.MalformedConnection, shorter with { Target = new(99) });
     }
 
     [Fact]
     public void MeasurementPersistsAcrossMovesAndMassEditsButReconnectMeasuresAgain()
     {
         var original = Hanging(false);
-        var measured = WorkshopConnections.MeasureRope(RuntimeTestServices.Core.Supply, original.Instances, new(1), new(2), new PortId("Tie"), new PortId("Tie"));
+        var measured = WorkshopConnections.MeasureRope(original.Instances, new(1), new(2), new PortId("Tie"), new PortId("Tie"));
         Assert.InRange(measured.RopeLength!.Value, 2.99999f, 3.00001f);
         var withRope = original with { Connections = new(measured) };
         var moved = WeightTests.Placed(2, 0, 4, 0, 8);
         var changed = withRope with { Instances = withRope.Instances.With(moved) };
         changed.Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle);
         Assert.Equal(measured.RopeLength, changed.Connections[0].RopeLength);
-        var reconnected = WorkshopConnections.MeasureRope(RuntimeTestServices.Core.Supply, changed.Instances, new(1), new(2), new PortId("Tie"), new PortId("Tie"));
+        var reconnected = WorkshopConnections.MeasureRope(changed.Instances, new(1), new(2), new PortId("Tie"), new PortId("Tie"));
         Assert.True(reconnected.RopeLength < measured.RopeLength - 1f);
         var saved = WorkshopSaveCodec.Decode(RuntimeTestServices.Core.Codecs.Commands, RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, SaveFixture.Elements, WorkshopSaveCodec.Encode(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, new(changed, new(3))));
         Assert.Equal(changed, saved.Construction);
-        var reversed = WorkshopConnections.MeasureRope(RuntimeTestServices.Core.Supply, original.Instances, new(2), new(1), new PortId("Tie"), new PortId("Tie"));
+        var reversed = WorkshopConnections.MeasureRope(original.Instances, new(2), new(1), new PortId("Tie"), new PortId("Tie"));
         Assert.Equal(measured.RopeLength, reversed.RopeLength);
     }
 
@@ -1055,7 +1059,7 @@ public sealed class RopeTests
         var shelf = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("wall"), new(3), -1f, 2f, 0f, 0, 0, 0, 1,
             new([new(new("width"), 1f), new(new("height"), 1f), new(new("thickness"), 2f)]));
         var instances = new WorkshopInstances(a, b, shelf);
-        var rope = WorkshopConnections.MeasureRope(RuntimeTestServices.Core.Supply, instances, a.Id, b.Id, new PortId("Tie"), new PortId("Tie"));
+        var rope = WorkshopConnections.MeasureRope(instances, a.Id, b.Id, new PortId("Tie"), new PortId("Tie"));
         var construction = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(), instances, Connections: new(rope));
         await using var forward = await WorkshopIntegrationHarness.Running(construction);
         await using var reverse = await WorkshopIntegrationHarness.Running(construction with
@@ -1181,7 +1185,7 @@ public sealed class RopeTests
         var a = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("rope_anchor"), new(1), 0, 6, 0, 0, 0, 0, 1);
         var b = WorkshopInput.Generic(RuntimeTestServices.Bundle, new("rope_anchor"), new(2), 0, 3, 0, 0, 0, 0, 1);
         var construction = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(), new(a, b),
-            Connections: new(WorkshopConnections.MeasureRope(RuntimeTestServices.Core.Supply, new(a, b), a.Id, b.Id, new PortId("Tie"), new PortId("Tie"))));
+            Connections: new(WorkshopConnections.MeasureRope(new(a, b), a.Id, b.Id, new PortId("Tie"), new PortId("Tie"))));
         await using var world = await WorkshopIntegrationHarness.Running(construction);
         await world.Advance(2);
         Assert.Equal(3f, Assert.Single(world.Committed.Presentation.Ropes.ToArray()).CurrentLength);
@@ -1347,7 +1351,7 @@ public sealed class RopeTests
                 ? CanonicalRotation.Normalize(0, .70710677f, 0, .70710677f)
                 : CanonicalRotation.Normalize(0, 0, .70710677f, .70710677f) }).ToArray();
         var construction = original with { Instances = new(instances.Cast<IWorkshopInstance>().ToArray()),
-            Connections = new(WorkshopConnections.MeasureRope(RuntimeTestServices.Core.Supply, new(instances.Cast<IWorkshopInstance>().ToArray()), new(1), new(2), new PortId("Tie"), new PortId("Tie"))) };
+            Connections = new(WorkshopConnections.MeasureRope(new(instances.Cast<IWorkshopInstance>().ToArray()), new(1), new(2), new PortId("Tie"), new PortId("Tie"))) };
         await using var world = await WorkshopIntegrationHarness.Running(construction);
         var initial = Assert.Single(world.Committed.Presentation.Ropes.ToArray());
         for (var i = 0; i < 2; i++)
@@ -1627,17 +1631,16 @@ public sealed class RopeTests
     }
 
     [Theory]
-    [InlineData(0.04f)]
-    [InlineData(200.5f)]
-    public void MalformedGuideLengthsRefuseAtomically(float length)
+    [InlineData(0.04f, WorkshopEditRejection.RopeTooShort)]
+    [InlineData(200.5f, WorkshopEditRejection.RopeTooLong)]
+    public void MalformedGuideLengthsRefuseAtomically(float length, WorkshopEditRejection cause)
     {
         WorkshopConnection Edge(ulong a, ulong b, float len) =>
             new(new(a), new PortId("Tie"), new(b), new PortId("Tie"), WorkshopConnectionDomain.Rope, len);
-        RopeAttachmentRole Role(RopeTopology.Endpoint endpoint) =>
-            endpoint.Body.Value is 2 or 3 ? RopeAttachmentRole.Guide : RopeAttachmentRole.Load;
+        RopeTopology.Attachment Hold(RopeTopology.Endpoint endpoint) =>
+            new(endpoint.Body.Value is 2 or 3 ? RopeAttachmentRole.Guide : RopeAttachmentRole.Load, default);
 
-        Assert.Throws<WorkshopEditRejectedException>(() =>
-            RopeTopology.Compile([Edge(1, 2, 1f), Edge(2, 3, length), Edge(3, 4, 1f)], Role));
+        EditRefusal.Is(cause, () => RopeTopology.Compile([Edge(1, 2, 1f), Edge(2, 3, length), Edge(3, 4, 1f)], Hold));
     }
 
     [Fact]
@@ -1645,17 +1648,15 @@ public sealed class RopeTests
     {
         WorkshopConnection Edge(ulong a, ulong b) =>
             new(new(a), new PortId("Tie"), new(b), new PortId("Tie"), WorkshopConnectionDomain.Rope, 1f);
-        RopeAttachmentRole Role(RopeTopology.Endpoint endpoint) =>
-            endpoint.Body.Value is 2 or 3 ? RopeAttachmentRole.Guide : RopeAttachmentRole.Load;
+        RopeTopology.Attachment Hold(RopeTopology.Endpoint endpoint) =>
+            new(endpoint.Body.Value is 2 or 3 ? RopeAttachmentRole.Guide : RopeAttachmentRole.Load, default);
 
-        var incompleteRoute = Assert.Single(RopeTopology.Compile([Edge(1, 2)], Role));
+        var incompleteRoute = Assert.Single(RopeTopology.Compile([Edge(1, 2)], Hold));
         Assert.False(incompleteRoute.Complete);
 
-        Assert.Throws<WorkshopEditRejectedException>(() =>
-            RopeTopology.Compile([Edge(1, 2), Edge(2, 3), Edge(2, 4)], Role));
+        EditRefusal.Is(WorkshopEditRejection.RopeEndTaken, () => RopeTopology.Compile([Edge(1, 2), Edge(2, 3), Edge(2, 4)], Hold));
 
-        Assert.Throws<WorkshopEditRejectedException>(() =>
-            RopeTopology.Compile([Edge(2, 3), Edge(3, 2)], Role));
+        EditRefusal.Is(WorkshopEditRejection.RopeClosesRing, () => RopeTopology.Compile([Edge(2, 3), Edge(3, 2)], Hold));
     }
 
     [Fact]

@@ -166,7 +166,7 @@ public sealed class WoundSpringContractTests
             Mechanical = mechanical with { Sliders = [s ?? slider], Hinges = [h ?? hinge] }
         };
         static ParameterDescriptor Real(string key, ParameterUnit unit, float minimum, float maximum) =>
-            new(key, unit, ParameterKind.Real, minimum, maximum, maximum, []);
+            new(key, key.Replace('_', ' '), unit, ParameterKind.Real, minimum, maximum, maximum, []);
         void Refused(BundleEntry candidate, string field, BundleErrorCode code = BundleErrorCode.OutOfRange) =>
             Assert.Contains(BundleValidator.Validate([new("refused", candidate)]),
                 error => error.Code == code && error.Detail.Contains(field + ": ", StringComparison.Ordinal));
@@ -207,7 +207,7 @@ public sealed class WoundSpringContractTests
     public void ScalarTransmissionValuesWithAProductPayloadAndPrismaticPortRolesAreRefused()
     {
         // A build-only seconds parameter with valid timed bounds, so a Parameter-sourced close duration is otherwise admissible.
-        var closeTime = new ParameterDescriptor("close_time", ParameterUnit.Second, ParameterKind.Real, .1f, 1f, .5f, []);
+        var closeTime = new ParameterDescriptor("close_time", "Close time", ParameterUnit.Second, ParameterKind.Real, .1f, 1f, .5f, []);
         var entry = Entry with { Metadata = Entry.Metadata with { Parameters = [.. Entry.Metadata.Parameters, closeTime] } };
         var mechanical = entry.Mechanical!;
         var relation = mechanical.Transmissions[0];
@@ -248,7 +248,7 @@ public sealed class WoundSpringContractTests
         var entry = Entry;
         var mechanical = entry.Mechanical!;
         var parameters = entry.Metadata.Parameters.Append(
-            new("rack_pitch", ParameterUnit.RadianPerMetre, ParameterKind.Real, 1f, 20f, 10f, [])).ToArray();
+            new("rack_pitch", "Rack pitch", ParameterUnit.RadianPerMetre, ParameterKind.Real, 1f, 20f, 10f, [])).ToArray();
         var hinge = mechanical.Hinges[0];
         var rackEntry = entry with
         {

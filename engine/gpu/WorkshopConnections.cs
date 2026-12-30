@@ -3,7 +3,6 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
-using CuriousContraptions.Abstractions.Electrical;
 using CuriousContraptions.Abstractions;
 
 namespace CuriousContraptions.Gpu;
@@ -32,26 +31,26 @@ public readonly record struct WorkshopConnection(GpuBodyId Source, PortId Output
     PortId Input, WorkshopConnectionDomain Domain, float? RopeLength = null);
 
 /// <summary>Immutable authored edges; neither storage nor connection validation executes activation. There is no connection limit
-/// (Story 9R.5b).</summary>
+/// (Story 9R.5b). What may be connected is <see cref="ConnectionAdmission"/>'s question.</summary>
 public sealed class WorkshopConnections : IReadOnlyList<WorkshopConnection>, IEquatable<WorkshopConnections>
 {
     private readonly WorkshopConnection[] _items;
     public static WorkshopConnections Empty { get; } = new();
     public WorkshopConnections(params WorkshopConnection[] items) => _items = (WorkshopConnection[])items.Clone();
-    public static WorkshopConnection MeasureRope(ISupplyQueries supply, WorkshopInstances instances, GpuBodyId source, GpuBodyId target, PortId output, PortId input)
+
+    /// <summary>The rope between two ties as their parts are placed: its length is their distance. It says nothing of whether the rope
+    /// fits.</summary>
+    public static WorkshopConnection MeasureRope(WorkshopInstances instances, GpuBodyId source, GpuBodyId target, PortId output, PortId input)
     {
         WorkshopGenericInstance Tied(GpuBodyId owner, PortId portId)
         {
             if (instances.SingleOrDefault(p => p.Id == owner) is not WorkshopGenericInstance instance)
-                throw new WorkshopEditRejectedException(WorkshopEditRejection.InvalidConnection, "Absent rope endpoint.");
+                throw new WorkshopEditRejectedException(WorkshopEditRejection.MalformedConnection, "Absent rope endpoint.");
             if (!DeclaredPorts.Current.Has(instance.PartId, portId, WorkshopConnectionDomain.Rope, WorkshopPortDirection.Bidirectional))
-                throw new WorkshopEditRejectedException(WorkshopEditRejection.InvalidConnection, "Absent or incompatible rope socket.");
+                throw new WorkshopEditRejectedException(WorkshopEditRejection.MalformedConnection, "Absent or incompatible rope socket.");
             return instance;
         }
-        var link = new WorkshopConnection(source, output, target, input, WorkshopConnectionDomain.Rope,
-            Distance(Tied(source, output), output, Tied(target, input), input));
-        new WorkshopConnections(link).Validate(supply, instances);
-        return link;
+        return new(source, output, target, input, WorkshopConnectionDomain.Rope, Distance(Tied(source, output), output, Tied(target, input), input));
     }
 
     /// <summary>The distance in metres between two sockets as the machine starts. A socket lies on one body of its part, and a jointed
@@ -80,115 +79,10 @@ public sealed class WorkshopConnections : IReadOnlyList<WorkshopConnection>, IEq
         foreach (var link in _items) if (link.Source == id) return true;
         return false;
     }
-    public void Validate(ISupplyQueries supply, WorkshopInstances instances)
-    {
-        ArgumentNullException.ThrowIfNull(instances);
-        Validate(id => instances.FirstOrDefault(part => part.Id == id)?.PartId);
-        foreach (var link in _items)
-        {
-            RequireAvailable(instances, link.Source, link.Output);
-            RequireAvailable(instances, link.Target, link.Input);
-        }
-        _ = new WorkshopSignalGraph(instances, this);
-        var topology = WorkshopSupplyCompiler.Compile(supply, instances, this, DeclaredPhysics.Of);
-        _ = WorkshopSupplyCompiler.StorageBindings(topology);
-        _ = WorkshopSupplyCompiler.StandingDrawBindings(topology);
-    }
 
-    /// <summary>The connection rules over the parts the construction names: a typed refusal for every inadmissible connection.
-    /// The ports are the loaded bundle's declared ports (Story 9A.17). A stored save's pre-validation applies them to its saved
-    /// part identities before any instance is constructed.</summary>
-    private static void RequireAvailable(WorkshopInstances instances, GpuBodyId owner, PortId socket)
-    {
-        var instance = (WorkshopGenericInstance)instances.Single(part => part.Id == owner);
-        var port = DeclaredPorts.Current.Of(instance.PartId).ToArray().Single(p => p.Id == socket);
-        if (!port.IsAvailable(instance))
-            throw new WorkshopEditRejectedException(WorkshopEditRejection.InactivePort,
-                "Connection names a port inactive in the selected configuration.");
-    }
+    /// <summary>Admits these connections between these parts, outside any puzzle, or refuses the first that does not fit.</summary>
+    public void Validate(ISupplyQueries supply, WorkshopInstances instances) => ConnectionAdmission.Require(supply, instances, this, allowed: true);
 
-    internal void Validate(Func<GpuBodyId, PartId?> partOf)
-    {
-        ArgumentNullException.ThrowIfNull(partOf);
-        if (_items.Length == 0) return;
-        var ports = DeclaredPorts.Current;
-        var seen = new HashSet<WorkshopConnection>(16);
-        var mechanicalOutputs = new HashSet<(GpuBodyId, CoordinateReference)>();
-        var mechanicalInputs = new HashSet<(GpuBodyId, CoordinateReference)>();
-        foreach (var link in _items)
-        {
-            var route = ValidateIdentity(link, seen);
-            var source = partOf(link.Source);
-            var target = partOf(link.Target);
-            if (source is null || target is null ||
-                !ports.Has(source.Value, link.Output, link.Domain, route.From) ||
-                !ports.Has(target.Value, link.Input, link.Domain, route.To))
-                throw new WorkshopEditRejectedException(WorkshopEditRejection.InvalidConnection, "Connection does not own matching declared ports.");
-            if (!route.CarriesLength && link.RopeLength is not null)
-                throw new WorkshopEditRejectedException(WorkshopEditRejection.InvalidConnection, "Only rope connections carry length.");
-            route.Rule(new(ports, source.Value, target.Value, link, mechanicalOutputs, mechanicalInputs));
-        }
-        _ = RopeTopology.Compile(_items, endpoint =>
-            ports.Of(partOf(endpoint.Body)!.Value).ToArray().Single(port => port.Id == endpoint.Socket).AttachmentRole);
-    }
-
-    private static ConnectionDomainRoute ValidateIdentity(WorkshopConnection link, HashSet<WorkshopConnection> seen)
-    {
-        if (link.Source.Value == 0 || link.Target.Value == 0 || !ConnectionDomains.TryGet(link.Domain, out var route) ||
-            (link.Source == link.Target && !route.SelfConnects) ||
-            string.IsNullOrWhiteSpace(link.Output.Value) || string.IsNullOrWhiteSpace(link.Input.Value) || !seen.Add(link))
-            throw new WorkshopEditRejectedException(WorkshopEditRejection.InvalidConnection, "Unsupported or duplicate connection.");
-        return route;
-    }
-
-    /// <summary>A level output (the latch, a declared contact-load sensor) drives only an input that admits a level (a declared
-    /// indicator input), and such an input then follows that one level alone. The rule reads the declared port kinds, never the part
-    /// identity.</summary>
-    internal static void ValidateActivation(ConnectionCheck check)
-    {
-        if (check.Ports.Signal(check.Source, check.Link.Output, WorkshopPortDirection.Output) == WorkshopSignalKind.Level &&
-            check.Ports.Signal(check.Target, check.Link.Input, WorkshopPortDirection.Input) != WorkshopSignalKind.Level)
-            throw new WorkshopEditRejectedException(WorkshopEditRejection.LevelDrivesLevelInputOnly, "A level output connects only to an input that admits a level.");
-    }
-
-    internal static void ValidateElectrical(ConnectionCheck check)
-    {
-        var output = WorkshopSupplyCompiler.Endpoint(DeclaredPhysics.Of(check.Source), check.Link.Output);
-        var input = WorkshopSupplyCompiler.Endpoint(DeclaredPhysics.Of(check.Target), check.Link.Input);
-        if (output.Terminal != SupplyTerminal.Output || input.Terminal == SupplyTerminal.Output)
-            throw new WorkshopEditRejectedException(WorkshopEditRejection.InvalidConnection, "Unsupported electrical endpoint.");
-    }
-
-    internal static void ValidateRope(ConnectionCheck check)
-    {
-        if (check.Link.RopeLength is not { } length || !float.IsFinite(length) || length < .05f || length > 200f)
-            throw new WorkshopEditRejectedException(WorkshopEditRejection.InvalidConnection, "Rope length must be between 0.05 and 200 metres.");
-    }
-
-    internal static void ValidateMechanical(ConnectionCheck check)
-    {
-        var output = check.Ports.Of(check.Source).ToArray().Single(port => port.Id == check.Link.Output);
-        var input = check.Ports.Of(check.Target).ToArray().Single(port => port.Id == check.Link.Input);
-        var sourceCoordinate = MechanicalCoordinate(check.Source, output);
-        var targetCoordinate = MechanicalCoordinate(check.Target, input);
-        var ratio = output.CoordinatePerRadian / input.CoordinatePerRadian;
-        if (!float.IsFinite(ratio) || ratio == 0f)
-            throw new WorkshopEditRejectedException(WorkshopEditRejection.InvalidConnection, "Mechanical ratio must be representable, finite and nonzero.");
-        if (!check.MechanicalOutputs.Add((check.Link.Source, sourceCoordinate)) || !check.MechanicalInputs.Add((check.Link.Target, targetCoordinate)))
-            throw new WorkshopEditRejectedException(WorkshopEditRejection.InvalidConnection, "Duplicate mechanical drive connection to the same coordinate role.");
-    }
-
-    internal static CoordinateReference MechanicalCoordinate(PartId part, WorkshopPort port)
-    {
-        if (port.Coordinate is not { Kind: CoordinateKind.Revolute } coordinate ||
-            coordinate.Index < 0 || coordinate.Index >= (DeclaredPhysics.Of(part).Mechanical?.Hinges.Count ?? 0) ||
-            !float.IsFinite(port.CoordinatePerRadian) || port.CoordinatePerRadian == 0f)
-            throw new WorkshopEditRejectedException(WorkshopEditRejection.InvalidConnection, "Mechanical endpoint requires an existing revolute coordinate and finite nonzero scale.");
-        return coordinate;
-    }
-
-    /// <summary>How many part ids a feedback refusal names before it counts the remainder.</summary>
-    internal const int LoopPartsNamed = 4;
     public bool Equals(WorkshopConnections? other) =>
         other is not null && _items.Length == other._items.Length && _items.SequenceEqual(other._items);
     public override bool Equals(object? obj) => Equals(obj as WorkshopConnections);

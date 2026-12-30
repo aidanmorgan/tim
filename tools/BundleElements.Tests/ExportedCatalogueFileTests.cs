@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 
 namespace CuriousContraptions.BundleElements.Tests;
 
-/// <summary>The game opens every package icon and port glyph as a raw file. A file that an export leaves out or converts stops the
+/// <summary>The game opens every package icon as a raw file. A file that an export leaves out or converts stops the
 /// exported game at start-up, although every native run, which reads the repository's own files, still passes.</summary>
 public sealed class ExportedCatalogueFileTests
 {
@@ -17,7 +17,7 @@ public sealed class ExportedCatalogueFileTests
         var discovered = PackageDiscovery.Discover(TestRepository.Root);
         Assert.Empty(discovered.Errors);
         var files = discovered.Packages.Select(package => package.Declaration)
-            .SelectMany(declaration => declaration.Ports.Select(port => port.Presentation.GlyphPath).OfType<string>().Prepend(declaration.Metadata.IconPath))
+            .Select(declaration => declaration.Metadata.IconPath)
             .Distinct(StringComparer.Ordinal).ToArray();
         Assert.NotEmpty(files);
         Assert.Equal([], files.Where(file => !IsKept(TestRepository.Read(file[Scheme.Length..] + ".import"))));
@@ -39,18 +39,16 @@ public sealed class ExportedCatalogueFileTests
     /// it. Correct: the check names each such file. A converted icon leaves only its .import file, as the broken deployment had.</summary>
     [Theory]
     [InlineData("elements/Fixture/icon.svg", "elements/Fixture/icon.svg.import", "fixture.Metadata.IconPath")]
-    [InlineData("elements/Fixture/power.svg", "elements/Fixture/power.svg.import", "fixture.Ports[0].Presentation.GlyphPath")]
     [InlineData("elements/Fixture/fixture.tscn.remap", "elements/Fixture/other.tscn.remap", "fixture.Metadata.ScenePath")]
     [InlineData("elements/elements.bundle.json", "elements/other.json", "res://elements/elements.bundle.json")]
     public void APackLackingACatalogueFileIsReportedByName(string file, string shipped, string named)
     {
-        var fixture = new Fixture { Ports = [Fixture.PowerIn with { Presentation = new("Power", "res://elements/Fixture/power.svg") }] };
+        var fixture = new Fixture { Ports = [Fixture.PowerIn] };
         var services = RuntimeProviders.Bundle();
         var files = new Dictionary<string, string>
         {
             ["elements/Fixture/fixture.tscn.remap"] = "[remap]",
             ["elements/Fixture/icon.svg"] = "<svg/>",
-            ["elements/Fixture/power.svg"] = "<svg/>",
             ["elements/elements.bundle.json"] = services.WriteEntries([FixtureBake.Entry(fixture)])
         };
         using (var complete = Pack(files)) Assert.Empty(new ExportedPack(complete).MissingCatalogueFiles(services));

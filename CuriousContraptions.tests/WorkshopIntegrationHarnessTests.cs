@@ -234,7 +234,7 @@ public sealed class WorkshopIntegrationHarnessTests
                 WorkshopConnectionDomain.Electrical))
         };
         var refusal = await Assert.ThrowsAsync<WorkshopEditRejectedException>(() => harness.Execute(WorkshopCommandKind.Construct, invalid));
-        Assert.Equal(WorkshopEditRejection.InvalidConnection, refusal.Reason);
+        Assert.Equal(WorkshopEditRejection.MalformedConnection, refusal.Reason);
         Assert.Equal(beforeInvalid.Revision, harness.Committed.Revision);
         Assert.Equal(beforeInvalid.Epoch, harness.Committed.Epoch);
         var measured = await harness.Execute(WorkshopCommandKind.ObserveMemory);
@@ -680,7 +680,7 @@ public sealed class WorkshopIntegrationStartupTests(NativeSceneFixture godot)
             {
                 var placement = RuntimeTestServices.Placement.Compose(scene.World.Registry.Definitions, scene.World.Construction.Instances,
                     new(id, default, false), at, Quaternion.Identity);
-                await scene.PlaceAsync(id, placement);
+                await scene.Ask(_ => scene.PlaceAsync(id, placement));
             }
             await Place(new("cannon"), new(0, 3, 0));
             await Place(new("battery"), new(-4, 3, 0));
@@ -689,14 +689,14 @@ public sealed class WorkshopIntegrationStartupTests(NativeSceneFixture godot)
             await scene.ChangeConnectionAsync(new(battery.Id, new PortId("Supply"), cannon.Id, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical), true);
             var parameters = cannon.Parameters.ToDictionary();
             parameters[new("capacity")] = 60f;
-            await scene.ApplyDeclaredParametersAsync(cannon.Id, new(parameters));
+            await scene.Ask(_ => scene.ApplyDeclaredParametersAsync(cannon.Id, new(parameters)));
             var before = scene.World.Construction;
             var installed = harness.Simulation.Scene;
             var read = harness.Committed;
             var consumer = harness.Presentation;
             parameters[new("capacity")] = float.NaN;
-            await scene.ApplyDeclaredParametersAsync(cannon.Id, new(parameters));
-            Assert.True(HasLabel(scene, "Invalid declared parameter value."));
+            await scene.Ask(_ => scene.ApplyDeclaredParametersAsync(cannon.Id, new(parameters)));
+            Assert.True(HasLabel(scene, "This number is outside the range shown."));
             Assert.Equal(before.Revision, scene.World.Construction.Revision);
             Assert.Equal(before.Instances, scene.World.Construction.Instances);
             Assert.Equal(before.Connections, scene.World.Construction.Connections);
@@ -738,7 +738,7 @@ public sealed class WorkshopIntegrationStartupTests(NativeSceneFixture godot)
             {
                 var placement = RuntimeTestServices.Placement.Compose(scene.World.Registry.Definitions, scene.World.Construction.Instances,
                     new(new("ball"), default, false), at, Quaternion.Identity);
-                await scene.PlaceAsync(new("ball"), placement);
+                await scene.Ask(_ => scene.PlaceAsync(new("ball"), placement));
             }
             await Place(new(0, 3, 0));
             var before = scene.World.Construction;
@@ -781,9 +781,9 @@ public sealed class WorkshopIntegrationStartupTests(NativeSceneFixture godot)
         try
         {
             await scene.Startup;
-            await scene.PlaceAsync(new(placed), new(new(0, placedHeight, 0), Quaternion.Identity, null, PlacementRefusal.None));
+            await scene.Ask(_ => scene.PlaceAsync(new(placed), new(new(0, placedHeight, 0), Quaternion.Identity, null, PlacementRefusal.None)));
             Assert.Single(scene.World.Construction.Instances);
-            await scene.PlaceAsync(new(edited), new(new(0, editedHeight, 0), Quaternion.Identity, null, PlacementRefusal.None));
+            await scene.Ask(_ => scene.PlaceAsync(new(edited), new(new(0, editedHeight, 0), Quaternion.Identity, null, PlacementRefusal.None)));
             Assert.Single(scene.World.Construction.Instances);
             Assert.True(HasLabel(scene, words));
         }
@@ -841,7 +841,7 @@ public sealed class WorkshopIntegrationStartupTests(NativeSceneFixture godot)
             var a = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("rope_anchor"), new(1), 0, 6, -.18f, 0, 0, 0, 1);
             var b = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("rope_anchor"), new(2), 0, 3, -.18f, 0, 0, 0, 1);
             var construction = new WorkshopConstruction(new(2), WorkshopCadenceSettings.Default(), new(a, b),
-                Connections: new(WorkshopConnections.MeasureRope(RuntimeTestServices.Core.Supply, new(a, b), a.Id, b.Id, new PortId("Tie"), new PortId("Tie"))));
+                Connections: new(WorkshopConnections.MeasureRope(new(a, b), a.Id, b.Id, new PortId("Tie"), new PortId("Tie"))));
             await scene.World.ReplaceConstruction(construction);
             var compiled = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction, new(1, 2));
             var span = Assert.Single(compiled.TensileSpans.ToArray());
@@ -900,11 +900,11 @@ public sealed class WorkshopIntegrationStartupTests(NativeSceneFixture godot)
             var b = WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("rope_anchor"), new(3), 4, 6, -.18f, 0, 0, 0, 1);
             var instances = new WorkshopInstances(a, pulley, b);
             var conn1 = reversed
-                ? WorkshopConnections.MeasureRope(RuntimeTestServices.Core.Supply, instances, pulley.Id, a.Id, new PortId("Tie"), new PortId("Tie"))
-                : WorkshopConnections.MeasureRope(RuntimeTestServices.Core.Supply, instances, a.Id, pulley.Id, new PortId("Tie"), new PortId("Tie"));
+                ? WorkshopConnections.MeasureRope(instances, pulley.Id, a.Id, new PortId("Tie"), new PortId("Tie"))
+                : WorkshopConnections.MeasureRope(instances, a.Id, pulley.Id, new PortId("Tie"), new PortId("Tie"));
             var conn2 = reversed
-                ? WorkshopConnections.MeasureRope(RuntimeTestServices.Core.Supply, instances, b.Id, pulley.Id, new PortId("Tie"), new PortId("Tie"))
-                : WorkshopConnections.MeasureRope(RuntimeTestServices.Core.Supply, instances, pulley.Id, b.Id, new PortId("Tie"), new PortId("Tie"));
+                ? WorkshopConnections.MeasureRope(instances, b.Id, pulley.Id, new PortId("Tie"), new PortId("Tie"))
+                : WorkshopConnections.MeasureRope(instances, pulley.Id, b.Id, new PortId("Tie"), new PortId("Tie"));
             var construction = new WorkshopConstruction(new(3), WorkshopCadenceSettings.Default(), instances,
                 Connections: new([conn1, conn2]));
             await scene.World.ReplaceConstruction(construction);
@@ -986,12 +986,14 @@ public sealed class WorkshopIntegrationStartupTests(NativeSceneFixture godot)
                 Position = camera.UnprojectPosition(part.GlobalPosition) }) scene._UnhandledInput(click);
             Assert.Single(Descendants(scene).OfType<Button>(), button => button.Text == "Cut rope");
             await scene.ChangeConnectionAsync(link, false); Frame();
-            Assert.Single(Descendants(scene).OfType<Button>(), button => button.Text == "Cut queued" && button.Disabled);
+            Assert.Single(Descendants(scene).OfType<Label>(), label => label is { Text: "Cut queued", Visible: true });
+            Assert.DoesNotContain(Descendants(scene).OfType<Button>(), button => button is { Text: "Cut queued" or "Cut rope", Visible: true });
             Assert.Equal(RopeIntegrity.Intact, Assert.Single(scene.World.WorkshopRead.Presentation.Ropes.ToArray()).Integrity);
             Assert.All(retained, node => Assert.True(node.Visible));
             await scene.World.PlaybackWorkshop(WorkshopCommandKind.Step); Frame();
             Assert.Equal(RopeIntegrity.Cut, Assert.Single(scene.World.WorkshopRead.Presentation.Ropes.ToArray()).Integrity);
-            Assert.Single(Descendants(scene).OfType<Button>(), button => button.Text == "Rope cut" && button.Disabled);
+            Assert.Single(Descendants(scene).OfType<Label>(), label => label is { Text: "Rope cut", Visible: true });
+            Assert.DoesNotContain(Descendants(scene).OfType<Button>(), button => button is { Text: "Rope cut" or "Cut rope", Visible: true });
             Assert.All(retained, node => Assert.False(node.Visible));
             await scene.World.ResetWorkshop(); Frame();
             Assert.All(retained, node => Assert.True(node.Visible));
@@ -1005,7 +1007,8 @@ public sealed class WorkshopIntegrationStartupTests(NativeSceneFixture godot)
             var fault = Assert.Single(scene.Diagnostics.Snapshot().OfType<WorkshopFaultDiagnostic>());
             Assert.Equal(WorkshopFaultKind.Fault, fault.Kind);
             Assert.Contains("WireFaultException", fault.ExceptionType, StringComparison.Ordinal);
-            Assert.Contains(Descendants(scene).OfType<Label>(), label => label.Text.Contains("Missing committed rope observation", StringComparison.Ordinal));
+            Assert.Contains("Missing committed rope observation", fault.Detail, StringComparison.Ordinal);
+            Assert.Contains(Descendants(scene).OfType<Label>(), label => label.Text == "Something went wrong, and it was logged. Try again.");
             Assert.Equal(installed, scene.World.WorkshopRead);
             scene.RefreshConnectionArtwork(installed.Presentation.Ropes);
             Assert.All(retained, node => Assert.True(node.Visible));
@@ -1040,7 +1043,7 @@ public sealed class WorkshopIntegrationStartupTests(NativeSceneFixture godot)
             await scene.UndoAsync();
             Assert.Empty(scene.World.Construction.Connections); // Refusal must not insert an Undo entry.
             await scene.ChangeConnectionAsync(request, true);
-            await scene.ApplyDeclaredParametersAsync(weight.Id, new([new(new("mass"), 8f)]));
+            await scene.Ask(_ => scene.ApplyDeclaredParametersAsync(weight.Id, new([new(new("mass"), 8f)])));
             Assert.Equal(connected.RopeLength, Assert.Single(scene.World.Construction.Connections).RopeLength);
             await scene.ChangeConnectionAsync(connected, false);
             await scene.ChangeConnectionAsync(request, true);
@@ -1227,7 +1230,7 @@ public sealed class WorkshopIntegrationStartupTests(NativeSceneFixture godot)
             {
                 var composed = RuntimeTestServices.Placement.Compose(scene.World.Registry.Definitions, scene.World.Construction.Instances,
                     new(part, default, false), at, Quaternion.Identity);
-                await scene.PlaceAsync(part, composed);
+                await scene.Ask(_ => scene.PlaceAsync(part, composed));
             }
             await Place(new PartId("powered_gate"), new(0, 3, 0));
             await Place(new PartId("battery"), new(3, 3, 0));
@@ -1235,7 +1238,7 @@ public sealed class WorkshopIntegrationStartupTests(NativeSceneFixture godot)
             Assert.Equal(2, instances.Count);
             var source = Assert.IsType<WorkshopGenericInstance>(instances[1]);
             var changed = source.Parameters.ToDictionary(); changed[new("enabled")] = 0;
-            await scene.ApplyDeclaredParametersAsync(source.Id, new(changed));
+            await scene.Ask(_ => scene.ApplyDeclaredParametersAsync(source.Id, new(changed)));
             Assert.Equal(0, Assert.IsType<WorkshopGenericInstance>(scene.World.Construction.Instances[1]).Parameters[new("enabled")]);
             await scene.UndoAsync();
             Assert.Equal(1, Assert.IsType<WorkshopGenericInstance>(scene.World.Construction.Instances[1]).Parameters[new("enabled")]);
@@ -1247,24 +1250,24 @@ public sealed class WorkshopIntegrationStartupTests(NativeSceneFixture godot)
             await scene.UndoAsync();
             Assert.Single(scene.World.Construction.Connections);
             var before = scene.World.Construction;
-            await scene.PlaceAsync(new PartId("ball"), new(new(8, 2, 0), Quaternion.Identity, null, PlacementRefusal.OutsideBench));
+            await scene.Ask(_ => scene.PlaceAsync(new PartId("ball"), new(new(8, 2, 0), Quaternion.Identity, null, PlacementRefusal.OutsideBench)));
             Assert.Equal(before.Revision, scene.World.Construction.Revision);
             Assert.Equal(before.Instances.Count, scene.World.Construction.Instances.Count);
             scene.CancelTool();
-            Assert.True(HasLabel(scene, "Choose a part, or click a placed part to adjust it."));
+            Assert.True(HasLabel(scene, "Choose a part to place it, or a tool at the top to connect parts."));
             await scene.UndoAsync();
             Assert.Empty(scene.World.Construction.Connections);
             await Place(new PartId("clock"), new(-3, 3, 0));
             var clock = Assert.IsType<WorkshopGenericInstance>(scene.World.Construction.Instances[2]);
             Assert.Equal(new GpuBodyId(3), clock.Id);
-            await scene.ApplyDeclaredParametersAsync(clock.Id, new([new(new("interval_seconds"), -1)]));
+            await scene.Ask(_ => scene.ApplyDeclaredParametersAsync(clock.Id, new([new(new("interval_seconds"), -1)])));
             Assert.Equal(.1f, Assert.IsType<WorkshopGenericInstance>(scene.World.Construction.Instances[2]).Parameters[new("interval_seconds")]);
-            await scene.ApplyDeclaredParametersAsync(clock.Id, new([new(new("interval_seconds"), 13)]));
+            await scene.Ask(_ => scene.ApplyDeclaredParametersAsync(clock.Id, new([new(new("interval_seconds"), 13)])));
             Assert.Equal(12f, Assert.IsType<WorkshopGenericInstance>(scene.World.Construction.Instances[2]).Parameters[new("interval_seconds")]);
             var valid = scene.World.Construction;
-            await scene.ApplyDeclaredParametersAsync(clock.Id, new([new(new("interval_seconds"), float.NaN)]));
+            await scene.Ask(_ => scene.ApplyDeclaredParametersAsync(clock.Id, new([new(new("interval_seconds"), float.NaN)])));
             await scene.ChangeConnectionAsync(link with { Target = new(999) }, true);
-            Assert.True(HasLabel(scene, "Connection does not own matching declared ports."));
+            Assert.True(HasLabel(scene, "That cannot be connected."));
             Assert.Equal(valid.Revision, scene.World.Construction.Revision);
             Assert.Equal(valid.Instances, scene.World.Construction.Instances);
             Assert.Empty(scene.World.Construction.Connections);
