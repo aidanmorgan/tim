@@ -12,6 +12,6 @@
     "typescript": "5.9.3"
   },
   "scripts": {
-    "lint:check": "ast-grep test --skip-snapshot-tests && ast-grep scan && oxlint && depcruise --config tools/lint/dependency-cruiser.json CuriousContraptions.Simulation/wwwroot CuriousContraptions.web/wwwroot CuriousContraptions.Animation.Worker/wwwroot tools"
+    "lint:check": "ls CuriousContraptions.Simulation/Rows/IslandKernel.cs && ast-grep test --skip-snapshot-tests && ast-grep scan && oxlint && depcruise --config tools/lint/dependency-cruiser.json CuriousContraptions.Simulation/wwwroot CuriousContraptions.web/wwwroot CuriousContraptions.Animation.Worker/wwwroot tools"
   }
 }

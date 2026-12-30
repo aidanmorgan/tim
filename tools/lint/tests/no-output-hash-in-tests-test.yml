@@ -3,8 +3,14 @@ valid:
   - class C { void M() { Assert.Equal(3, trace.Count); } }
   - class C { int M() => value.GetHashCode(); }
   - class C { void M() { /* SHA256.HashData(bytes) */ } }
+  - class C { void M() { var s = new HashSet<int>(); } }
 invalid:
   - class C { void M() { var d = SHA256.HashData(bytes); } }
   - class C { void M() { var d = System.Security.Cryptography.SHA512.HashData(bytes); } }
+  - class C { async Task M() { var d = await SHA256.HashDataAsync(stream); } }
   - class C { void M() { using var h = MD5.Create(); } }
+  - class C { void M(HashAlgorithm h) { var d = h.ComputeHash(bytes); } }
+  - class C { void M() { using var h = IncrementalHash.CreateHash(name); } }
   - class C { void M() { var d = XxHash64.HashToUInt64(bytes); } }
+  - class C { void M() { var d = XxHash64.Hash(bytes); } }
+  - class C { void M() { var h = new XxHash64(); } }

@@ -1,0 +1,7 @@
+id: no-lint-suppression
+valid:
+  - class C { /* an ordinary comment */ }
+invalid:
+  - "class C {\n  // ast-grep-ignore\n  int x;\n}"
+  - "class C {\n  int x; // ast-grep-ignore: no-enum-name-comparison\n}"
+  - "class C {\n  // ast-grep-ignore\n  // ast-grep-ignore\n  int x;\n}"

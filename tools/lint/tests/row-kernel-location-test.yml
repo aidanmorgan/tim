@@ -5,4 +5,3 @@ valid:
 invalid:
   - namespace CuriousContraptions.Simulation.Rows; class C { }
   - namespace CuriousContraptions.Simulation.Rows { class C { } }
-  - namespace CuriousContraptions.Simulation.Kernel; internal sealed class IslandKernel { }

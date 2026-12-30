@@ -1509,6 +1509,8 @@ public sealed partial class CSharpStaticGateTests
     [InlineData("if CSHARP_GATE_STAGED_HOOK=1 sh \"$staged_hook\" \"$@\"; then status=0; else status=$?; fi")]
     [InlineData("dotnet run --file \"$snapshot/tools/anvil/CheckStagedTests.cs\"")]
     [InlineData("pwd -P")]
+    [InlineData("(cd \"$snapshot\" && npm ci --ignore-scripts")]
+    [InlineData("anvil gate --only-checks lint --no-tui)")]
     [InlineData("--disable-parallel")]
     [InlineData("gate=\"-noAutoResponse\"")]
     [InlineData("gate_build() { log=\"$1\"; shift; dotnet build \"$@\" -nologo -v q --no-restore --no-incremental $gate \"-bl:$binlogs/$log.binlog\"; }")]

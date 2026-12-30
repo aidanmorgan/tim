@@ -30,12 +30,14 @@ bin="$root/node_modules/.bin"
 lint=""
 case "$path" in
 *.cs | *.ts)
-    if [ -f sgconfig.yml ]; then
-        [ -x "$bin/ast-grep" ] && [ -x "$bin/oxlint" ] ||
-            report "The write to $file was made, but the lint tools are not installed. Run 'npm ci --ignore-scripts' in $root."
+    if [ ! -f sgconfig.yml ]; then
+        lint="The lint rules did not run: $root has none. If it is a lane of this project, merge origin/main."
+    elif [ ! -x "$bin/ast-grep" ] || [ ! -x "$bin/oxlint" ]; then
+        lint="The lint rules did not run: the tools are not installed. Run 'npm ci --ignore-scripts' in $root."
+    else
         lint=$("$bin/ast-grep" scan --report-style short "$path" 2>&1) && lint=""
         case "$path" in
-        *.ts) more=$("$bin/oxlint" -f unix "$path" 2>&1) || lint="$lint
+        *.ts) more=$("$bin/oxlint" --no-error-on-unmatched-pattern -f unix "$path" 2>&1) || lint="$lint
 $more" ;;
         esac
     fi

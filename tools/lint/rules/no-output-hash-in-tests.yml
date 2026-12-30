@@ -5,12 +5,20 @@ message: Tests assert behaviour, not hashes or digests of output.
 note: Assert the decoded values. Only the integrity checks of files and build inputs named under "ignores" may hash (AGENTS.md, "tests assert behaviour, not hashes").
 files:
   - CuriousContraptions.tests/**
+  - tools/*.Tests/**
 ignores:
   - CuriousContraptions.tests/CSharpStaticGateTests.cs
   - CuriousContraptions.tests/VendoredFlatBuffersIdentityTests.cs
   - CuriousContraptions.tests/WorkshopWireBuildTests.cs
 rule:
-  kind: invocation_expression
-  has:
-    field: function
-    regex: (^|\.)(MD5|SHA1|SHA256|SHA384|SHA512|XxHash32|XxHash64|XxHash3|XxHash128|Crc32|Crc64)\.(TryHashData|HashData|Hash|HashToUInt32|HashToUInt64|Create)$
+  any:
+    - kind: invocation_expression
+      has:
+        field: function
+        any:
+          - regex: \.(TryHashData|HashData|HashDataAsync|TryComputeHash|ComputeHash|ComputeHashAsync|HashToUInt32|HashToUInt64|HashToUInt128|CreateHash|CreateHMAC)$
+          - regex: (^|\.)(MD5|SHA\w+|HMAC\w+|XxHash\w+|Crc32|Crc64)\.(Hash|TryHash|Create)$
+    - kind: object_creation_expression
+      has:
+        field: type
+        regex: (^|\.)(HMAC\w+|XxHash\w+|Crc32|Crc64)$

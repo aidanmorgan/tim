@@ -1,23 +1,53 @@
 id: no-enum-name-comparison
 language: csharp
 severity: error
-message: Compare the typed value, not its name.
-note: Closed sets stay enums end to end (AGENTS.md). Convert a string once, at the outer boundary.
+message: Compare the typed value, not its text or name.
+note: Closed sets stay enums end to end (AGENTS.md). Convert or parse external text once, at the outer boundary, and compare the typed values. The rule reads syntax, so it also reports a number compared as text; parse that text too.
 files:
-  - CuriousContraptions.Simulation/**
-  - CuriousContraptions.Abstractions/**
-  - CuriousContraptions.Animation.Worker/**
-  - CuriousContraptions.web/**
+  - CuriousContraptions.*/**
   - elements/**
   - engine/**
+  - ui/**
+ignores:
+  - CuriousContraptions.tests/**
+  - CuriousContraptions.FlatBuffers/**
+utils:
+  text-of-a-value:
+    any:
+      - kind: invocation_expression
+        any:
+          - pattern: $A.ToString($$$)
+          - pattern: nameof($A)
+          - pattern: Enum.GetName($$$)
+          - pattern: Enum.GetName<$T>($$$)
+      - kind: invocation_expression
+        has:
+          field: function
+          kind: conditional_access_expression
+          regex: \?\.ToString$
+      - kind: parenthesized_expression
+        has:
+          matches: text-of-a-value
 rule:
-  kind: binary_expression
   any:
-    - pattern: $A.ToString() == $B
-    - pattern: $A.ToString() != $B
-    - pattern: $A == $B.ToString()
-    - pattern: $A != $B.ToString()
-    - pattern: nameof($A) == $B
-    - pattern: nameof($A) != $B
-    - pattern: $A == nameof($B)
-    - pattern: $A != nameof($B)
+    - kind: binary_expression
+      all:
+        - any:
+            - has: { field: operator, regex: ^==$ }
+            - has: { field: operator, regex: ^!=$ }
+        - any:
+            - has: { field: left, matches: text-of-a-value }
+            - has: { field: right, matches: text-of-a-value }
+    - kind: is_pattern_expression
+      has: { field: expression, matches: text-of-a-value }
+    - kind: switch_statement
+      has: { field: value, matches: text-of-a-value }
+    - kind: switch_expression
+      has: { matches: text-of-a-value }
+    - kind: invocation_expression
+      has:
+        field: function
+        kind: member_access_expression
+        all:
+          - has: { field: name, regex: ^Equals$ }
+          - has: { field: expression, matches: text-of-a-value }

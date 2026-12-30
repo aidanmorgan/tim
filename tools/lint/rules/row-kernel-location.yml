@@ -2,20 +2,13 @@ id: row-kernel-location
 language: csharp
 severity: error
 message: Row kernel code lives in CuriousContraptions.Simulation/Rows/, where the row kernel rules read it.
-note: IslandKernel is matched by name, so renaming the directory and its namespace together cannot leave these rules with nothing to read. If the kernel moves, update all three row-kernel rules.
+note: lint:check in package.json also requires Rows/IslandKernel.cs. If the kernel moves, update that path and both row-kernel rules.
 ignores:
   - CuriousContraptions.Simulation/Rows/**
 rule:
   any:
     - kind: file_scoped_namespace_declaration
-      has:
-        field: name
-        regex: ^CuriousContraptions\.Simulation\.Rows(\.|$)
     - kind: namespace_declaration
-      has:
-        field: name
-        regex: ^CuriousContraptions\.Simulation\.Rows(\.|$)
-    - kind: class_declaration
-      has:
-        field: name
-        regex: ^IslandKernel$
+  has:
+    field: name
+    regex: ^CuriousContraptions\.Simulation\.Rows(\.|$)

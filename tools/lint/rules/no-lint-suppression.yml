@@ -1,0 +1,8 @@
+id: no-lint-suppression
+language: csharp
+severity: error
+message: A comment must not switch a lint rule off.
+note: Fix the code. If a file is a justified exception, name it under "ignores" in the rule, where a reviewer sees it.
+rule:
+  kind: comment
+  regex: ast-grep-ignore
