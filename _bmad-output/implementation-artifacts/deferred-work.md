@@ -1329,6 +1329,19 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **decision:** the coordinator, 30 December 2026: it does not block; recorded here.
 - **status:** open.
 
+### A loaded cylinder creeps on a sloping box (bench-edge, 30 December 2026)
+
+- **source_spec:** `_bmad-output/implementation-artifacts/spec-bench-edge.md`; found by the closing reviewer of `739c87d8`.
+- **summary:** a cylinder of 1 kg stands on a fixed box that slopes by 8 degrees, friction 0.5, with a box of 1.5 kg on top. In about a third of the set-ups it slides slowly down and never comes to rest. The design allows 2 mm in 60 s (`docs/design/physics-core-and-soa.md`, Creep).
+- **evidence:** 60 set-ups, radius 8 to 35 cm, 8 s each. 21 are still awake at 8 s, and the farthest has moved 11.4 mm since the 2 s mark. On a plane with the same slope it is 0 of 60, and without the load 0 of 60.
+- **older than the slice:** main `40e465fa`, without this slice, gives 21 of 60 and up to 11.7 mm; `f6bec17e` the same.
+- **also seen:** on level boxes a few standing cylinders stay awake, 6 of 840 set-ups against 3 of 840 before the slice; each moves less than 0.15 mm in 6 s.
+- **to reproduce:** `Stand` in the reviewer's probe, `ZzCap.cs.txt` in the git-ignored `.tools/bench/` of the bench-edge worktree. Set-up n draws from `new Random(100 + n)`.
+- **cause:** not examined.
+- **owner:** `ENGINE-HEAP-CREEP`, the repair of bodies that creep at rest. Its notes are so far only on the branch `prototype/rows-in-place` (`prototype-notes/story-engine-heap-creep.md`).
+- **decision:** the coordinator, 30 December 2026: it does not block; recorded here.
+- **status:** open.
+
 ### A kick near the foot of a Ramp is a little slower than in the game before it (strong parts, 30 December 2026)
 
 - **source:** the closing repair of the strong parts, on the blind reviewer's scenes.

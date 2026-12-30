@@ -12,7 +12,7 @@ public sealed class CylinderEndOnBoxTests
     /// <summary>How near a contact is offered at rest (Physics Core §5.2): 4 mm.</summary>
     private const float Reach = .004f;
     private static readonly LawMaterial Dead = new(0f, .1f, .5f, 0f);
-    private static readonly Vector3 BoxHalf =new(2f, .5f, 2f);
+    private static readonly Vector3 BoxHalf = new(2f, .5f, 2f);
 
     private static SimCollider Collider(int index, ColliderShapeKind kind, Vector3 at, Quaternion turn, float radius, Vector3 half)
     {
@@ -57,9 +57,10 @@ public sealed class CylinderEndOnBoxTests
 
     public static MatrixTheoryData<float, float> Leans { get; } = new([.7f, 1f, 1.6f], [0f, 17f]);
 
-    // Defect: a cylinder that leans on its rim gets the lowest place of the rim twice, or two places right beside each other (0 to 12 cm
-    // apart on this rim of 30 cm), which costs the solver a point that holds nothing. Correct: two places lie a quarter of the rim apart
-    // or more (42 cm), and none is out of reach. The bound of half a radius, 15 cm, lies between them. The lowest place itself is 1 mm up.
+    // Defect: a cylinder that leans on its rim gets the lowest place of the rim twice, or a second one right beside it (0 to 12 cm away on
+    // this rim of 30 cm), which costs the solver a point that holds nothing. Correct: at each of these leans only the lowest place, 1 mm
+    // up, is in reach: a quarter of the rim on, 42 cm away, the rim is at least 3.7 mm higher, and so more than 4 mm up. The bound of half
+    // a radius, 15 cm, lies between the two distances.
     [Theory]
     [MemberData(nameof(Leans))]
     public void ALeaningCylinderIsHeldAtEachPlaceOnce(float degrees, float turned)
