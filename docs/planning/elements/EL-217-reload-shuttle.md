@@ -12,21 +12,21 @@
 | Disposition | **Delivered as a single element in element batch 2.** Not a duplicate of the Linear pusher: it has a pocket, a shutter, an interlock and its own ports. Not a family with EL-241: ports and control law differ. |
 | Package | id `reload_shuttle`, directory `elements/ReloadShuttle/` |
 | Related | [CAT-039 Linear pusher](CAT-039-linear_pusher.md) (declaration shape), [CAT-016 Cannon](CAT-016-cannon.md), [EL-241 Ball hopper](EL-241-ball-hopper.md) |
-| Status | Built with native proof (`ReloadShuttleTests`, rows A1–A9) in element batch 2, 24 December 2026 (contract `_bmad-output/implementation-artifacts/spec-element-batch-2.md`). Independent review and publication are recorded there; browser qualification is pending post-catalogue |
+| Status | Built with native proof (`ReloadShuttleTests`, rows A1–A10) in element batch 2, 24 December 2026 (contract `_bmad-output/implementation-artifacts/spec-element-batch-2.md`). Independent review and publication are recorded there; browser qualification is pending post-catalogue |
 
 ## 2. Declaration
 
 Follows `elements/LinearPusher/LinearPusherElementDeclaration.cs`: a static frame carrying one supplied slider.
 
 - **Interfaces.** `ISliderElement`, `ISupplyElement`, `ISignalElement`, `ISceneGeometryElement`.
-- **Static frame (body 0).** A deck whose top is the part's origin, x −1.3 to 1.45 m and 1.2 m wide, with a 0.9 m square drop hole at x 0.45 to 1.35; an inlet collar (square ring, inner 0.8 m, 0.4 m tall, lower edge 0.81 m above the deck) on two posts above the pocket's home at x −0.3; under the hole a back wall, two side rails and a chute sloping 15° down to a **level outlet pad** 0.9 × 0.05 × 1.1 m, x 1.55 to 2.45, 1.195 m below the deck. The pad is the load region, an unrotated box. A ball that cannot leave rests on the pad. Material: restitution 0, friction 0.08, rolling resistance 0.035.
-- **Pocket (body 1, dynamic, on the slider).** Two cross walls 0.1 × 0.47 × 1 m, 0.8 m apart, two side rails 0.45 m tall, and a shutter plate 1.2 × 0.06 × 1 m trailing behind the pocket at the wall tops, 0.48 m above the deck. Mass 0.8 kg, the inertia of that compound. The pocket has no floor: the ball rolls on the deck and the walls push it. Frictionless.
-- **Slider.** Along +X, limits 0 to 1.2 m, no spring. Drive: `PrismaticTargetSelection.Directional`, `PrismaticInactiveResponse.SelfLock`, stopping acceleration 8 m/s², power bound force × speed: 40 W at the defaults, inside a default Battery's 120 W.
+- **Static frame (body 0).** A deck whose top is the part's origin, x −1.3 to 1.45 m and 1.2 m wide, with a 0.9 m square drop hole at x 0.45 to 1.35; an inlet collar (square ring, inner 0.8 m, up to 1.21 m above the deck; its lower edge is at 0.44 m, just over the pocket, and at 0.81 m on the outlet side, where the ball in the pocket leaves under it) on two posts above the pocket's home at x −0.3; under the hole a back wall, two side rails and a chute sloping 15° down to a **level outlet pad** 0.9 × 0.05 × 1.1 m, x 1.55 to 2.45, 1.195 m below the deck. The pad is the load region, an unrotated box. A ball that cannot leave rests on the pad. Material: restitution 0, friction 0.08, rolling resistance 0.035.
+- **Pocket (body 1, dynamic, on the slider).** Two cross walls 0.1 × 0.42 × 1 m, 0.8 m apart, two side rails 0.4 m tall, and a shutter plate 1.2 × 0.06 × 1 m trailing behind the pocket at the wall tops, 0.43 m above the deck. Mass 0.8 kg, the inertia of that compound. The pocket has no floor: the ball rolls on the deck and the walls push it. Frictionless.
+- **Slider.** Along +X, limits 0 to 1.2 m, no spring. Drive: `PrismaticTargetSelection.Directional`, `PrismaticInactiveResponse.SelfLock`, stopping acceleration 8 m/s², power bound force × speed: 60 W at the defaults, inside a default Battery's 120 W.
 
 | Parameter | Type, unit | Range | Default | Editor | Reason |
 | --- | --- | --- | --- | --- | --- |
 | `speed` | Real, m/s | 0.5–2 | 1 | Reject, build-only | A 1.2 s stroke reads as one step |
-| `force` | Real, N | 10–80 | 40 | Reject, build-only | 10 N feeds balls up to 4 kg; a queue of 6 kg balls needs 20 N |
+| `force` | Real, N | 40–120 | 60 | Reject, build-only | 40 N feeds two Cannonballs (6 kg, the heaviest ball) however they settle; 20 N failed 4 of 12 such queues |
 | `minimum_mass` | Real, kg | 0.1–1 | 0.1 | Reject, build-only | The pad sensor sees every supported ball |
 
 | Port | Name shown | Domain | Direction, role | Position (m) | Meaning |
@@ -58,8 +58,8 @@ Icon: a rail with an open square pocket and an arrow. It differs from the Linear
 
 ### Behaviour and numbers
 
-1. At home the pocket is under the collar; one queued ball drops in and rests on the deck. **Supported balls are 0.62–0.78 m across** (owner decision 8, 22 November 2026: the shuttle feeds singly for balls 0.62–0.78 m, with no size setting): the Ball (0.68 m), and the Soccer ball and Cannonball (0.64 m) when delivered. These are the balls a Cannon takes. The Bowling ball (0.56 m) and a default Tennis ball (0.5 m) also feed one at a time, three in a row.
-2. **Why one ball only.** A second ball dropping from the collar settles beside and above the first. In a space of width W = 0.8 m, with the first ball on the deck, its centre can sink to d ÷ 2 + √(d² − (W − d)²): 0.90 m for d = 0.62, so its underside is never lower than 0.59 m; for the Bowling ball, d = 0.56, it is 0.51 m. The pocket's walls and shutter end at 0.48 m, so the pocket slides out from under it, the shutter closes behind and the collar holds it. (Earlier drafts were taller than that underside, and the pocket had to lever the waiting ball up out of the way: at 0.8 m a 4 kg ball jammed it, and at 0.58 m a queue of three Bowling balls did.)
+1. At home the pocket is under the collar; one queued ball drops in and rests on the deck. **Supported balls are 0.62–0.78 m across** (owner decision 8, 22 November 2026: the shuttle feeds singly for balls 0.62–0.78 m, with no size setting): the Basketball (0.68 m), the Soccer ball and the Cannonball (0.64 m), and a Tennis ball set to such a size. These are the balls a Cannon takes. **Smaller balls are not supported**, and the description says so: a Bowling ball (0.56 m) feeds when the queue stands straight, but a leaning queue can wedge between the pocket's wall and the collar at any force, and a Tennis ball (0.5 m) or a Pool ball (0.4 m) leaves two at a time.
+2. **Why one ball only.** A second ball dropping from the collar settles beside and above the first, and sinks deepest when the two stand in opposite corners. In a square space of width W = 0.8 m their centres are then up to h = √2 × (W − d) apart across, so the second one's underside is at √(d² − h²): 0.57 m for d = 0.62. The pocket's walls and shutter end at 0.43 m, so the pocket slides out from under it, the shutter closes behind and the collar holds it. The ball leaving still pushes the leaning one up a little on its way, which is what the force is for. (Earlier shapes jammed: walls of 0.58 m and 0.8 m on a heavy or small second ball; walls of 0.48 m under a collar that ended at 0.81 m all round on Cannonballs that leaned, in half of the queues at 40 N.) For a Bowling ball the underside is at 0.45 m at best, and lower once the pocket moves; three shapes and up to 160 N did not cure that, so its size stays outside the range.
 3. When `go` holds, the pocket slides 1.2 m. Over the hole the ball drops to the chute, rolls down it and crosses the outlet pad. A stroke out and home takes about 2.7 s at 1 m/s.
 4. **The ball aboard is remembered.** The memory holds `go` until the ball has fallen through the hole, so the pocket then goes all the way home, and never sets out empty. An earlier draft had no memory: once the ball had crossed the pad the pocket would have set out again half way home. A ball the player places in the pocket by hand, already below its top, has not dropped past the "arrived" passage and is not fed.
 5. While a ball is on the outlet pad `go` is false and the pocket goes home and waits, with the next ball in it. This is the chamber interlock; nothing is deleted.
@@ -106,15 +106,16 @@ Tolerances: position ±0.02 m; stall guard 20 s of game time; counts are exact.
 | Row | Given / When | Then | Control and boundary | Test |
 | --- | --- | --- | --- | --- |
 | A1 | Two Balls queued in the collar, supply and both inputs on | The first goes down the hole while the second is still above the deck; then the second follows | Controls: no `AdvanceIn`, or no supply, and none leaves. Boundary: Tennis balls of radius 0.31 and 0.39 m | `ReloadShuttleTests.TwoQueuedBallsLeaveOnePerStroke` |
-| A1b | Three Bowling balls queued, supply and both inputs on | All three go down the hole | Failure: a pocket that wedges part way out under the waiting balls | `ReloadShuttleTests.AQueueOfBowlingBallsNeverJams` |
+| A1b | Two balls that fall to opposite sides of the collar, on the lowest force: Cannonballs, and 6 kg balls of 0.62 m and 0.78 m | They go down the hole one at a time | Failure: a pocket that wedges part way out under the waiting ball | `ReloadShuttleTests.AQueueThatLeansToBothSidesNeverJams` |
 | A2 | `ReturnedIn` from a Linear pusher that is out for 4 s, then comes back | The pocket stays home with its ball, then feeds one | Boundary: 6 kg balls, the second settled as deep as it goes | `ReloadShuttleTests.ItWaitsForTheLauncherToReturn` |
-| A3 | The slowest and weakest setting, and the fastest and strongest | Both balls are fed | — | `ReloadShuttleTests.ItsSettingsAllFeed` |
+| A3 | Two Cannonballs; the slowest and weakest setting, and the fastest and strongest | Both balls are fed | — | `ReloadShuttleTests.ItsSettingsAllFeed` |
 | A4 | Supply cut mid-stroke, then restored; or the command cut instead | The pocket holds within 0.02 m, or goes home; the ball stays on the deck; both balls are fed afterwards | — | `ReloadShuttleTests.ACutMidStrokeLosesNoBall` |
 | A5 | A Wall at the end of the pad | The first ball rests on the pad; the pocket goes home and stays for 8 s with the second ball in it | Control: A1, no wall | `ReloadShuttleTests.ABlockedOutletHoldsTheNextBall` |
 | A6 | A Ball detector at the outlet counts into a Counter, which through an Electrical Nor holds `AdvanceIn` | With a target of 2, exactly two of three balls leave | Control: target 3, all three | `ReloadShuttleTests.ACounterStopsTheFeed` |
 | A7 | Run, Reset mid-stroke, Run; Save, Load | Pocket home, no ball remembered; a further Run delivers again | — | `ReloadShuttleTests.ResetAndASaveKeepTheMachine` |
 | A8 | An activation wire into `AdvanceIn`; a shaft into `PowerIn`; each parameter just outside its range | Each refused | — | `ReloadShuttleTests.WrongConnectionsAndSettingsAreRefused` |
 | A9 | `HomeOut` and `DeliveredOut` each feed a Motor through one stroke | Each is on only at its own end | — | `ReloadShuttleTests.TheEndContactsReportHomeAndDelivered` |
+| A10 | The compiled slider at the default settings | Limits 0 to 1.2 m, no spring, frame (−0.3, 0, 0) along +X, no contact between pocket and frame | — | `ReloadShuttleTests.ItsSliderIsTheAuthoredOne` |
 
 **Integration.** Cannon, Linear pusher, Funnel, Counter, Conveyor, Battery (delivered); EL-241 Ball hopper (chapter 3). A level that places it also needs lesson fixtures bound to a named package (S8).
 
@@ -124,7 +125,7 @@ Tolerances: position ±0.02 m; stall guard 20 s of game time; counts are exact.
 
 1. *How does the shuttle know the launcher's chamber is empty?* Resolved under the standing delegation: by its own outlet pad. The Cannon exposes no occupancy output, and a staged ball that cannot enter the chamber rests on the pad, which is the state that matters.
 2. *Trigger kind.* Resolved (D19): a level command, so a Counter or gate can stop it; no pulse input.
-3. *Pocket size.* Resolved by owner decision 8, 22 November 2026: the shuttle feeds singly for balls 0.62–0.78 m, with no size setting (the fixed pocket of D13). It now takes the Bowling ball (0.56 m) as well.
+3. *Pocket size.* Resolved by owner decision 8, 22 November 2026: the shuttle feeds singly for balls 0.62–0.78 m, with no size setting (the fixed pocket of D13). The Bowling ball (0.56 m) stays outside it.
 
 Needs the owner: nothing.
 

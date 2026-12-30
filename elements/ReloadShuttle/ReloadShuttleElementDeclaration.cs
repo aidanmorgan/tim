@@ -19,10 +19,10 @@ public sealed class ReloadShuttleElementDeclaration : ISliderElement, ISupplyEle
     private static readonly Quaternion AxialFrame = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, -MathF.PI / 2f);
 
     public ElementMetadata Metadata => new(Id: "reload_shuttle", ElementCategory.Motion, "Reload shuttle",
-        "Moves one waiting ball at a time to its outlet while Power in, Send and Launcher back all have power. It waits while a ball is still at the outlet. It works only upright.",
+        "Moves one waiting ball at a time to its outlet while Power in, Send and Launcher back all have power. It waits while a ball is still at the outlet. It works only upright. Balls from 0.62 m up to 0.78 m across fit, such as a Basketball, a Soccer ball or a Cannonball. Smaller ones, such as a Bowling ball, can jam it.",
         new(.494f, .737f, .831f, 1f), 135, "res://elements/ReloadShuttle/icon.svg", ScenePath: "res://elements/ReloadShuttle/reload_shuttle.tscn",
         [new("speed", "Speed", ParameterUnit.MetrePerSecond, ParameterKind.Real, .5f, 2f, 1f, []),
-         new("force", "Force", ParameterUnit.Newton, ParameterKind.Real, 10f, 80f, 40f, []),
+         new("force", "Force", ParameterUnit.Newton, ParameterKind.Real, 40f, 120f, 60f, []),
          new("minimum_mass", "Lightest ball", ParameterUnit.Kilogram, ParameterKind.Real, .1f, 1f, .1f, [])]);
     public ElementFootprint Footprint => new(2, 1, 1, 0);
     public SimulationDomain SupportedDomains => SimulationDomain.Mechanical | SimulationDomain.Electrical | SimulationDomain.Signal;
@@ -35,13 +35,13 @@ public sealed class ReloadShuttleElementDeclaration : ISliderElement, ISupplyEle
     public IReadOnlyList<SceneBodyGeometry> SceneBodies => [new(".", new(0f, .08f, .035f, .1f)), new("Visual/Pocket", new(0f, 0f, 0f, .1f))];
 
     /// <summary>The pocket: two cross walls, two side rails and the shutter that closes the queue behind it, one uniform solid of 0.8 kg. The
-    /// walls stand 0.48 m above the deck: over the middle of the largest ball (0.78 m across), and under the lowest a second Bowling ball
-    /// (0.56 m) can sink beside the first, so the pocket slides out from under the queue and lifts nothing.</summary>
+    /// walls stand 0.43 m above the deck: over the middle of the largest ball (0.78 m across), and well under a second ball of the smallest
+    /// size (0.62 m) that has sunk into the corner across from the first (0.56 m), so the pocket slides out from under the queue.</summary>
     public IReadOnlyList<PrismaticSliderDescriptor> Sliders =>
     [
         new(new(new(-.3f, 0, 0), AxialFrame), new(Vector3.Zero, AxialFrame),
             MechanicalValue.Fixed(0f), MechanicalValue.Fixed(1.2f), MechanicalValue.Fixed(0f), MechanicalValue.Fixed(0f), MechanicalValue.Fixed(0f), false,
-            new(MassFrameDeclaration.Constant(.8f, new(-.332773f, .303992f, 0), new(.108025f, .411223f, .32783f), new(0, 0, -.0647789f, .9978996f), 0f, new(0, -9.81f, 0))),
+            new(MassFrameDeclaration.Constant(.8f, new(-.36f, .276f, 0), new(.104143f, .417774f, .332729f), new(0, 0, -.0574055f, .998351f), 0f, new(0, -9.81f, 0))),
             new(MechanicalValue.Fixed(1.2f), MechanicalValue.FromParameter("speed"), MechanicalValue.Fixed(8f), MechanicalValue.FromParameter("force"),
                 MechanicalValue.Multiply(MechanicalOperand.FromParameter("force", ParameterUnit.Newton), MechanicalOperand.FromParameter("speed", ParameterUnit.MetrePerSecond)),
                 PrismaticTargetSelection.Directional, PrismaticInactiveResponse.SelfLock, Positive, Negative))
