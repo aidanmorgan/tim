@@ -385,7 +385,7 @@ internal sealed partial class WorkshopPhysicsEngine
     /// substep ended, so an allowance no row recorded expires.</summary>
     private void RecordShaftAllowances()
     {
-        for (var r = 0; r < _rowTable.Count; r++)
+        foreach (var r in _rowTable.Rows)
         {
             if (_rowTable.Key[r].Family != RowFamily.ShaftPaidRow) continue;
             var work = BudgetResolver.Work(_rowTable, _rowBodies, _rowPasses.Impulse, r);

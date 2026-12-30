@@ -64,6 +64,55 @@ public sealed class SpatialQueryTests
         return pairs;
     }
 
+    /// <summary>The lasting pairs against the definition tested over every collider pair, on each of 200 substeps, for every way a pair
+    /// can begin or end: two boxes at rest against each other and on a static floor box; a disabled and a jointed box touching them; a
+    /// ball passing over them at 3 m/s and out of reach; that ball withdrawn from the world for ten substeps while it is over them; a
+    /// body whose box stops being finite and is finite again; and the static floor box lifted to a body that hung clear of it
+    /// (failure: a neighbour the pairs miss, so a body falls through its support).</summary>
+    [Fact]
+    public void ThePairsThatLastAreTheCandidatesOnEverySubstep()
+    {
+        var scene = new Scene();
+        var half = new Vector3(.1f);
+        SimCollider Box(Vector3 at, RigidMotionKind motion, CollisionParticipation participation = CollisionParticipation.Enabled) =>
+            scene.Collider(scene.Body(at, Quaternion.Identity, motion), ColliderShapeKind.Box, half: half, participation: participation);
+        var floor = Box(new(0f, -.1f, 0f), RigidMotionKind.Static);
+        var left = Box(new(0f, .1f, 0f), RigidMotionKind.Dynamic);
+        var right = Box(new(.2f, .1f, 0f), RigidMotionKind.Dynamic);
+        Box(new(0f, .1f, .2f), RigidMotionKind.Dynamic, CollisionParticipation.Disabled);
+        var jointed = Box(new(0f, .1f, -.2f), RigidMotionKind.Dynamic);
+        scene.Prismatics.Add(new SimJoint { A = left.Body, B = jointed.Body, Collision = 0 });
+        var hanging = Box(new(-.15f, .3f, 0f), RigidMotionKind.Dynamic);
+        var ball = scene.Collider(scene.Body(new(-.6f, .27f, 0f), Quaternion.Identity, RigidMotionKind.Dynamic), ColliderShapeKind.Sphere, .06f);
+        ball.Body.Vx = 3f;
+        var (index, _) = scene.Index();
+        var pairs = new List<(SimCollider ColA, SimCollider ColB)>();
+        var seen = new HashSet<(int, int)>();
+        for (var substep = 0; substep < 200; substep++)
+        {
+            ball.Body.Px += ball.Body.Vx * Step;
+            if (substep == 90) scene.Withhold(ball);
+            if (substep == 100) scene.Withhold();
+            if (substep == 130) floor.Body.Py = .1f - .004f;
+            if (substep is 90 or 100 or 130)
+            {
+                WorkshopCollisionKernels.RefreshCollider(floor);
+                scene.Decode(index);
+            }
+            if (substep == 150) right.Body.Py = float.NaN;
+            if (substep == 160) right.Body.Py = .1f;
+            index.Sync();
+            index.Pairs(pairs);
+            var expected = scene.AllPairs();
+            Assert.Equal(expected, pairs.Select(pair => (pair.ColA.Index, pair.ColB.Index)));
+            seen.UnionWith(expected);
+        }
+        // Setup preconditions: the ball met and left the boxes, and the lifted floor reached the hanging box.
+        Assert.Contains((left.Index, ball.Index), seen);
+        Assert.DoesNotContain((left.Index, ball.Index), scene.AllPairs());
+        Assert.Contains((floor.Index, hanging.Index), seen);
+    }
+
     // ---- E1b: no contact is lost to culling -------------------------------------------------------------------------------------
 
     [Theory]
@@ -212,8 +261,8 @@ public sealed class SpatialQueryTests
     }
 
     /// <summary>The D3 candidate definition evaluated over every pair of <paramref name="sources"/>' colliders at their current poses and
-    /// velocities, with no tree: margin boxes T ± m overlapping, on different bodies, at least one dynamic, both enabled and not a body
-    /// pair whose joint has collision off. Fills <paramref name="reference"/> with each candidate as (lower slot, higher slot). It
+    /// velocities, with no tree: margin boxes T ± m overlapping, on different bodies, at least one dynamic and not in a stored island
+    /// (Physics Core §5.3, life of an island), both enabled and not a body pair whose joint has collision off. Fills <paramref name="reference"/> with each candidate as (lower slot, higher slot). It
     /// differs from the engine's L3 pairs only in culling, so it is their reference at the row hook (E1b, E12).</summary>
     internal static void D3Reference(RowSources sources, HashSet<(int, int)> reference)
     {
@@ -227,7 +276,7 @@ public sealed class SpatialQueryTests
             {
                 var (a, b) = all[i].Index < all[j].Index ? (all[i], all[j]) : (all[j], all[i]);
                 if (a.Participation == CollisionParticipation.Disabled || b.Participation == CollisionParticipation.Disabled ||
-                    a.BodySlot == b.BodySlot || (a.Body.Motion == RigidMotionKind.Static && b.Body.Motion == RigidMotionKind.Static) ||
+                    a.BodySlot == b.BodySlot || !(Worked(a.Body) || Worked(b.Body)) ||
                     jointed.Contains(Ordered(a.BodySlot, b.BodySlot))) continue;
                 SpatialIndex.TightBounds(a, out var minA, out var maxA);
                 SpatialIndex.TightBounds(b, out var minB, out var maxB);
@@ -235,6 +284,11 @@ public sealed class SpatialQueryTests
                 if (SpatialIndex.Overlap(minA - reachA, maxA + reachA, minB - reachB, maxB + reachB)) reference.Add((a.Index, b.Index));
             }
     }
+
+    /// <summary>Whether a pair with <paramref name="body"/> is examined at all. The stored state is read from the engine's own
+    /// <c>Body.Resting</c>, so this reference checks which pairs are found given the stored islands, not which islands are stored;
+    /// <see cref="RestingIslandTests"/> checks that by what the stored bodies do.</summary>
+    private static bool Worked(SimBody body) => body.Motion == RigidMotionKind.Dynamic && body.Resting is null;
 
     private static (int, int) Ordered(int a, int b) => a < b ? (a, b) : (b, a);
 
@@ -268,8 +322,8 @@ public sealed class SpatialQueryTests
     // ---- E2: box, region and point queries -------------------------------------------------------------------------------------
 
     /// <summary>The one box query (<see cref="SpatialIndex.Overlapping"/>) returns exactly the colliders whose tight boxes overlap each
-    /// box, enabled or not, ascending; the region query returns exactly the enabled colliders the shared material query at zero
-    /// translation meets, region first. That order is the production one for every kind (a region is always finite, and only a plane
+    /// box, enabled or not, ascending; the region query finds exactly the bodies of which the shared material query at zero translation
+    /// meets an enabled collider, each by such a collider, region first. That order is the production one for every kind (a region is always finite, and only a plane
     /// may not be the swept side), and for every finite kind it gives the same answer as the collider first, checked on every region
     /// and collider here (failure: an order-dependent answer, which would make a chamber's occupancy depend on the collider's kind).
     /// Point containment through the trees equals its answer over every enabled collider, and skips the disabled one.</summary>
@@ -305,10 +359,15 @@ public sealed class SpatialQueryTests
         var hits = 0;
         for (var i = 0; i < regions.Length; i++)
         {
-            var expected = scene.Present.Where(c => c.Participation == CollisionParticipation.Enabled)
-                .Select(c => new RegionHit(c.Index, material.SweepMaterial(regions[i], WorkshopCollisionKernels.Partner(c), Vector3.Zero)))
-                .Where(hit => hit.Result != MaterialQueryResult.Clear).ToArray();
-            Assert.Equal(expected, regionResults.Of(i).ToArray());
+            // A region's answer is about bodies: every body with a collider that meets it, once, by one collider that does, ascending by slot.
+            var expected = scene.Present.Where(c => c.Participation == CollisionParticipation.Enabled &&
+                material.SweepMaterial(regions[i], WorkshopCollisionKernels.Partner(c), Vector3.Zero) == MaterialQueryResult.Intersecting).ToArray();
+            var found = regionResults.Of(i).ToArray();
+            Assert.All(found, hit => Assert.Contains(expected, collider => hit == new RegionHit(collider.Index, MaterialQueryResult.Intersecting)));
+            var bodies = found.Select(hit => index.Collider(hit.Collider)!.Body).ToArray();
+            Assert.Equal(expected.Select(c => c.Body).ToHashSet(), bodies.ToHashSet());
+            Assert.Distinct(bodies);
+            Assert.Equal(found.Select(hit => hit.Collider).Order(), found.Select(hit => hit.Collider));
             hits += expected.Length;
             foreach (var collider in scene.Present.Where(c => c.Shape != ColliderShapeKind.Plane))
             {
@@ -1202,6 +1261,30 @@ public sealed class SpatialQueryTests
         Assert.InRange(work, half * .99f, half);
     }
 
+    /// <summary>A fan pushes a curved part by the points declared on it, which may lie far from its material: a 45° arc of radius 3 m
+    /// whose centre is on the fan's axis and whose material is over 2 m to the side, outside the stream's box, sampled at its centre
+    /// and 0.2 m from it. Control: the same arc raised 1.5 m, its samples out of the stream, stays at rest. Defect: receivers looked
+    /// for only around their material → the arc is never pushed.</summary>
+    [Theory]
+    [InlineData(0f)]
+    [InlineData(.2f)]
+    public void AFanPushesACurvedPartSampledAwayFromItsMaterial(float offset)
+    {
+        Assert.True(Pushed(0f) > 0f);
+        Assert.Equal(0f, Pushed(1.5f));
+
+        float Pushed(float raised)
+        {
+            var scene = new LawScene(false);
+            var frame = scene.StaticBox(new(0, 5, 0), new(.1f));
+            var arc = scene.DynamicHollow(ColliderShapeKind.Torus, new(2, 5 + raised, 0), Quaternion.CreateFromAxisAngle(Vector3.UnitZ, MathF.PI / 2f),
+                3f, new(.05f, .1f, MathF.PI / 4f), LawMaterial.Bench, 1f, new(5f));
+            scene.Airflow(frame, new(ContinuousWorkInputKind.Store, scene.EnergyStore(frame, 10, 10), default, default, 0, true));
+            scene.AirflowTarget(arc, new AirflowSample(offset * Vector3.UnitY, 1));
+            return scene.Admit().Step(1)[arc].Velocity.X;
+        }
+    }
+
     // ---- E9: exit clearance, through a Run ------------------------------------------------------------------------------------------
 
     public enum ExitObstacle { InPath, BesidePath, OnFrame }
@@ -1266,7 +1349,7 @@ public sealed class SpatialQueryTests
         var collider = Array.Find(colliders, row => row.Body == owner)!.Id;
         var scene = new PhysicsSceneDeclaration(source.Document, source.NextIdentity + 3, source.Bodies.ToArray(),
             source.Colliders.ToArray(), source.Materials.ToArray(), [], [], gasStores: stores, inventoryMasses: [new(owner, dry)],
-            integrityObservers: [new(new(source.NextIdentity + 2), owner, [collider], venting.Id, 3, .1f, IntegrityRepeat.Once)]);
+            integrityObservers: [new(new(source.NextIdentity + 2), owner, [collider], 3, .1f, IntegrityRepeat.Once)]);
         var admitted = PhysicsGpuAbi.Admission(scene, new(1),
             new(SimulationCadence.Hz120, PhysicalStepProfile.Canonical480Hz, new(1)));
         var bodyOffset = scene.Layout.GetBodyOffset(owner);
@@ -1280,7 +1363,7 @@ public sealed class SpatialQueryTests
             var expected = dry + gas.Sum(store => store.State.Mass);
             Assert.True(MathF.Abs(mass - expected) <= tolerance, $"tick {tick}: mass {mass}, dry plus stores {expected}");
             if (gas[0].State.Mass < ventingCharge.Mass) ventingTicks++;
-        });
+        }, edit: WiredOutlet.OpensOnBreak(venting.Id));
         Assert.True(ventingTicks > 0, "the first store never vented, so the sum was never exercised while it changed");
         if (sealedStore) Assert.Equal(sealedCharge.Mass, PhysicsGpuAbi.ReadGas(state.World)[1].State.Mass);
     }
@@ -1465,6 +1548,13 @@ public sealed class SpatialQueryTests
             var index = new SpatialIndex(new SolverDiagnostics());
             Decode(index);
             return (index, new SpatialQueries(index, new MaterialQueryWorkspace()));
+        }
+
+        /// <summary>Withholds exactly <paramref name="colliders"/> from the next decode on.</summary>
+        public void Withhold(params SimCollider[] colliders)
+        {
+            _absent.Clear();
+            _absent.UnionWith(colliders.Select(collider => collider.Index));
         }
 
         /// <summary>The tick's decode into <paramref name="index"/>: the present colliders, with <see cref="MovingStatic"/> marked.</summary>

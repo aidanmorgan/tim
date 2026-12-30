@@ -105,11 +105,18 @@ internal sealed partial class WorkshopPhysicsEngine
 
     /// <summary>Requests that <paramref name="collider"/>'s body and every body in contact with it at the last substep wake (seam
     /// contract 2): a change to the collider's shape or presence moves what rests on it, which no row or load of a sleeping body sees.
-    /// The contacts are L3's points of the last substep, speculative ones included, so a body resting on the collider is among them.</summary>
+    /// The contacts are L3's points of the last substep, speculative ones included, and the stored islands' (Physics Core §5.3), so a body
+    /// resting on the collider is among them.</summary>
     private void WakeAround(SimCollider collider, WakeCause cause)
     {
         _wakes.Add(collider.Body, cause);
-        foreach (var contact in _contacts)
+        WakeAcross(_contacts, collider, cause);
+        foreach (var island in _resting.Stored) WakeAcross(island.Points, collider, cause);
+    }
+
+    private void WakeAcross(List<ContactPoint> contacts, SimCollider collider, WakeCause cause)
+    {
+        foreach (var contact in contacts)
         {
             if (contact.ColA == collider) _wakes.Add(contact.ColB.Body, cause);
             else if (contact.ColB == collider) _wakes.Add(contact.ColA.Body, cause);

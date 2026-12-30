@@ -32,7 +32,7 @@ public sealed class WorkshopAnimationTracks : IWorkshopAnimationTracks
             throw new ArgumentException("Visibility requires its registered target.");
     }
 
-    public AnimationControlApplication Apply(WorkshopAnimationControl control, PhysicalTime masterTime)
+    public AnimationControlApplication Apply(WorkshopAnimationControl control, PhysicalTime now)
     {
         Validate(control);
         var slot = -1; var vacant = -1; var occupied = 0;
@@ -72,7 +72,7 @@ public sealed class WorkshopAnimationTracks : IWorkshopAnimationTracks
             var handle = Tracks.Register(new(control.Target, control.Property), definition);
             if (start)
             {
-                Tracks.StartAt(handle, masterTime);
+                Tracks.StartAt(handle, now);
                 started = true;
             }
             Tracks.SetVisible(handle, control.Visible);

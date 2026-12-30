@@ -26,20 +26,20 @@ Story 7.0 named-identity spec (Batch J). Harvest citations are `path@a6c914e:Lst
 Delivered declaration, read from `elements/Bumper/BumperElementDeclaration.cs`.
 
 - **Interfaces.** `IContactWorkElement` (`CuriousContraptions.Abstractions.Mechanical/MechanicalContracts.cs:75`), `IEnergyStoreElement` (`:40`), `ISupplyElement` (`CuriousContraptions.Abstractions.Electrical/ElectricalContracts.cs:11`), `ISceneGeometryElement` (`CuriousContraptions.Abstractions/SceneGeometry.cs:10`) (`:14`).
-- **Body.** One static body with three scene colliders: the head sphere (radius 0.65 m), the upper ring (a full torus, 2 cm proud of the head) and the cap (`elements/Bumper/bumper.tscn:73`–`:84`). Footprint 1 body, 0 moving (`:47`).
-- **Material.** Restitution 1, friction 0.3, rolling resistance 0, bounce threshold 0.1 m/s (`:58`): with no payable energy it is an ordinary elastic sphere.
+- **Body.** One static body in layers, each with its own collider of the drawn shape: foot, skirt, kick ring, post, domed cap and button ([CAT-015 §2](CAT-015-bumper.md)). Footprint 1 body, 0 moving (`:47`).
+- **Material.** Restitution 1, friction 0.3, rolling resistance 0, bounce threshold 0.1 m/s (`:58`): with no payable energy it is an ordinary elastic body.
 - **Contact work.** One `ContactWorkDescriptor`: target speed from `strength`, qualifying approach speed 0.05 m/s, per-target cooldown 72 physics steps (0.15 s at 480 Hz) (`:39`–`:40`).
 - **Store.** One energy store whose initial energy and capacity are both the launch balance 1 kg · `strength`² (`EnergyExpressionKind.Launch`, m·v²; [CAT-015 §8](CAT-015-bumper.md#8-delivery)): 64 J at the default 8 m/s, 400 J at 20 m/s, empty (inert) at 0 (`:42`–`:45`).
 - **Parameter.** `strength`: real, m/s, 0–20, default 8, editor policy Clamp (`:36`). The harvest's proposed `supply` enum is not declared and is not planned.
-- **Port.** `PowerIn` (role `PowerIn`, Electrical, input) at (0, 0, 0.65) facing +Z (`:51`).
+- **Port.** `PowerIn` (role `PowerIn`, Electrical, input) at (0, −0.385, 0.54), on the skirt's edge, facing +Z (`:51`).
 - **Supply.** One consumer whose target is the energy store, bound to `PowerIn` (`:79`–`:81`); the former electrical node "coil" and its unread 50 W rating were deleted (D6; resolved by ENGINE-SUPPLY-DEMAND). Only the source bounds charging: `ContactWorkInstanceTests.SuppliedContactStoreRetainsSourceLimitedChargingAboveFiftyWatts` asserts that a 120 W Battery delivers 1 J per 1/120 s. The refill rate is the source's `power_limit` (Battery 10 to 480 W, default 120, `elements/Battery/BatteryElementDeclaration.cs:44`): 120 W refills the empty default 64 J store in 0.53 s, and 480 W in 0.13 s, inside the 0.15 s cooldown.
 - **Event.** `Impact` (`:61`).
-- **Presentation.** On each paid impact the head scales 1 → 0.88 and the impact ring scales 1 → 1.24 and blends cream to gold, sine-squared pulse over 0.32 s, saturating sum (`:16`–`:23`). Unpaid contacts do not pulse. The head's squash scales the art of `Visual/BumperHead` while its sphere collider keeps its size: an accepted cosmetic exception (owner decision 8).
+- **Presentation.** On each paid impact the head (post and cap) scales 1 → 0.88 and the kick ring scales 1 → 1.24 and blends dark to gold, sine-squared pulse over 0.32 s, saturating sum (`:16`–`:23`). Unpaid contacts do not pulse. The pulse scales the art of `Visual/BumperHead` and `Visual/ImpactRing` while their colliders keep their size: an accepted cosmetic exception (owner decision 8).
 - **Palette.** Category Motion, order 7, id `bumper`, title "Pinball bumper" (`:26`–`:31`).
 
 ### Art and solidity
 
-Classified in `VisibleSolidColliderTests.cs:131`: solid with colliders are `Visual/BumperHead` and `Visual/Visual_Cap`; hollow (torus collider `col_ring2`) is `Visual/Visual_Ring2`; decorative are `Visual/Visual_Base` (enclosed by the head) and `Visual/ImpactRing` (scaled by the impact binding). No visible-solid defect is listed for this package in `spec-engine-art-solidity.md` or `spec-elements-visible-solid-remainder.md`. Colours: head `#de7059`, base `#273744`, cap `#f7cb52`, rings `#fff0c2` ([DESIGN colour system](../../design/visual-and-ux-design.md#colour-system)). It is told from a Ball by its capped, ringed dome on a fixed base.
+Classified in `VisibleSolidColliderTests`: every layer is solid at its drawn size, and none is decorative. Colours: cap `#de7059` with rays `#fff0c2`, button `#f7cb52`, skirt and post `#fff0c2`, foot and kick ring `#273744` ([DESIGN colour system](../../design/visual-and-ux-design.md#colour-system)). It is told from a Ball by its silhouette: a wide cap, a gap and a skirt, standing flat.
 
 ## 3. Engine capabilities
 
@@ -50,8 +50,8 @@ Map families: ContactImpulse, EnvironmentState, FiniteLedger, FiniteWorkActuatio
 | Contact work paid from a finite store, radial, bounded by target speed | present | `ContactWorkDescriptor` (`CuriousContraptions.Abstractions/MechanicalContractValues.cs:242`); `ContactWorkInstanceTests.StrengthEightLaunchesTheBallPaidAtTheTargetSpeedAndTheLedgerCloses` (`ContactWorkInstanceTests.cs:158`) |
 | Qualification threshold and per-target cooldown | present | `WorkshopPhysicsLawSensorWorkTests.RestingSeparatingBelowThresholdAndGrazingGapContactsRecordNoOccurrence` (`WorkshopPhysicsLawSensorWorkTests.cs:231`); `CooldownEligibilityIsPerBodyAndOpensAtTheExactSeventyTwoStepBoundary` (`:253`) |
 | Supply charging an energy store within the source's power bound | present | `SupplyEnergyStoreTarget` (`CuriousContraptions.Abstractions/SupplyContractValues.cs:51`); `ContactWorkInstanceTests.ADirectlyWiredBatteryRechargesTheStoreAndAnUnwiredOneDoesNot` (`:258`), `SuppliedContactStoreRetainsSourceLimitedChargingAboveFiftyWatts` (`:276`) |
-| Torus and multi-collider static body | present | `VisibleSolidColliderTests.ABallDroppedOntoTheBumpersUpperRingStopsAtItsDrawnTube` (`VisibleSolidColliderTests.cs:826`) |
-| Event-driven impact presentation | present | `ContactWorkInstanceTests.ExposedCapContactsUseTheFiniteStoreAndOnlyPaidWorkEmitsAPulse` (`:215`) |
+| Torus and multi-collider static body | present | `BumperShapeTests.ABallThatRollsInIsKickedBackLevelByTheRing`; `VisibleSolidColliderTests.ABallDroppedOntoTheBumpersCapStopsAtItsDrawnSlope` |
+| Event-driven impact presentation | present | `ContactWorkInstanceTests.CapContactsUseTheFiniteStoreAndOnlyPaidWorkEmitsAPulse` |
 
 Contact work admits a static or a dynamic owner and finds its rows through the compiled collider index on either side of a pair (ENGINE-CONTACT-OBSERVATIONS, owner decision 3a); this part's owner is static.
 
@@ -79,7 +79,7 @@ Nothing here needs element-specific engine code.
 
 ## 5. Acceptance outline
 
-Follow [element-195](../requirements.md#element-195) and [current-cat-015](../requirements.md#current-cat-015). The Chrome recipe (open `bumper_sidekick`, place the bumper left of the falling ball with the gizmo, set strength, Run; with a battery, connect `Supply` → `PowerIn`) stays queued for the post-catalogue phase.
+Follow [element-195](../requirements.md#element-195) and [current-cat-015](../requirements.md#current-cat-015). The Chrome recipe (open `bumper_sidekick`, stand the bumper at the foot of the slope, set strength, Run; with a battery, connect `Supply` → `PowerIn`) stays queued for the post-catalogue phase.
 
 ### Closure check
 
@@ -89,7 +89,7 @@ Follow [element-195](../requirements.md#element-195) and [current-cat-015](../re
 | Positive, supplied: a wired Battery refills the store by real work; an unwired one does not | `ContactWorkInstanceTests.cs:258`, `:276`, `:300` |
 | **Exact source outcome, no energy:** an empty or exhausted store gives an ordinary unpaid bounce | `WorkshopPhysicsEngineTests.AStrengthZeroBumpersEmptyStoreIsPassiveAndNeverFaults`; `ContactWorkInstanceTests.APartiallyAffordableBoostKeepsTheRestOfTheBalanceForALaterContact` |
 | **Exact source outcome, missed contact:** no work and no pulse | `VisibleSolidColliderTests.ABallOutsideTheBumperSolidsFallsPastWithoutWorkOrPulse` (`VisibleSolidColliderTests.cs:806`); resting, separating and grazing (`WorkshopPhysicsLawSensorWorkTests.cs:231`); depth miss (`:217`) |
-| Boundaries: strength 0 and 20; cooldown boundary; cap then ring share the cooldown | `ContactWorkInstanceTests.TheCompiledStoreHoldsTheDeclaredPreload` (its strength 0 and 20 rows); `WorkshopPhysicsLawSensorWorkTests.CooldownEligibilityIsPerBodyAndOpensAtTheExactSeventyTwoStepBoundary` (`WorkshopPhysicsLawSensorWorkTests.cs:253`); `ContactWorkInstanceTests.ARealCapThenRingContactSharesTheCooldownEvenWithRechargedWorkAvailable` (`ContactWorkInstanceTests.cs:317`) |
+| Boundaries: strength 0 and 20; cooldown boundary; the layers share the cooldown | `ContactWorkInstanceTests.TheCompiledStoreHoldsTheDeclaredPreload` (its strength 0 and 20 rows); `WorkshopPhysicsLawSensorWorkTests.CooldownEligibilityIsPerBodyAndOpensAtTheExactSeventyTwoStepBoundary` (`WorkshopPhysicsLawSensorWorkTests.cs:253`); `ContactWorkInstanceTests.ABallThatComesFromOneLayerToAnotherIsKickedAgainOnlyAfterTheCooldown` |
 | Run/Reset and Save/Load | `ContactWorkInstanceTests.RunResetAndSaveLoadAreExact` (`:129`); `WorkshopBumperTests.ConstructionRoundTripPreservesTheStrengthAndRefusesForgedStores` (`:457`) |
 | Parameter refusal | `WorkshopBumperTests.StrengthBoundariesAndPopulationRejectAtomically` (`:272`) |
 | Wrong-kind connection refusal | Generic port check; confirm at closure that a Signal wire into `PowerIn` of a Bumper is among the cases of `BundlePortsTests`. If not, add `ContactWorkInstanceTests.AnActivationWireIntoTheBumpersPowerInputIsRefused`, on the pattern of `MotorTests.cs:316` |
@@ -119,7 +119,7 @@ None open.
 1. Is the Supplied variant an EL-195 requirement, or a separate part? **Decided: neither; it is the delivered part** (standing delegation, decision D19, and the owner's 9 October 2026 decision that recharging takes real work from a connected source). One Bumper is charged at Run and refilled through `PowerIn`. No `supply` enum and no second catalogue entry (D8: a closed duplicate gets none).
 2. Supplied energy per kick. **Resolved by the delivered law:** a kick is paid from the store by the contact-work rule; supply only refills the store, at the source's power limit.
 3. What bounds the recharge. **Decided by the coordinator under the owner's standing delegation (22 November 2026): the source's limit.** The requirement's "bounded supplied" is met by the Battery's `power_limit`; the coil node's 50 W does not bound anything (audit H10). Reason: that is the delivered and tested behaviour, and a second bound on the consumer would be a second rule for one quantity.
-4. Head squash. **Decided by the owner (owner decision 8, 22 November 2026):** the head's 0.32 s squash (scale 1 → 0.88 over a sphere collider that keeps its size) is an accepted cosmetic exception to visible = solid.
+4. Head squash. **Decided by the owner (owner decision 8, 22 November 2026):** the head's 0.32 s squash (scale 1 → 0.88 over colliders that keep their size) is an accepted cosmetic exception to visible = solid.
 
 ## Engine conformance (22 November 2026)
 
@@ -127,9 +127,9 @@ Checked against the owner addendum of 22 November 2026, with the package opened 
 
 1. **Declaration data only.** A static body, a declared contact-work source with an energy store and cooldown, a supply consumer targeting the store, one port and parameters. No engine code or comment names the package (the last comment that used it as an example, in `ContactWorkDeclarationValues.cs`, was reworded element-free in ENGINE-ROW-KERNEL).
 2. **Generic laws.** The contact-work rule (a finite stored energy paid into a contact as an impulse, with a declared cooldown) and the supply rule that refills a store within the source's power bound. The kick is not "when a ball touches the bumper": it is that law with this declaration's store and target speed.
-3. **Three layers.** Colliders: head sphere, upper-ring torus and cap cylinder on the static body; `Visual/BumperHead` and `Visual/Visual_Cap` are solid with colliders, `Visual/Visual_Ring2` is hollow with its torus, `Visual/Visual_Base` is enclosed and `Visual/ImpactRing` is decorative. Visuals: body, cap and ring meshes; none is a collider. Animation: the head squash and the ring's scale and colour are event bindings on committed paid impacts; decorative, nothing written back. The head squash is the accepted cosmetic exception of owner decision 8.
+3. **Three layers.** Colliders: one of the drawn shape for each layer, all on the static body. Visuals: the layers' meshes; none is a collider. Animation: the head squash and the ring's scale and colour are event bindings on committed paid impacts; decorative, nothing written back. The head squash is the accepted cosmetic exception of owner decision 8.
 4. **Flow and typing.** One Electrical `PowerIn` input; f32 Real parameters. The coil node's unread 50 W rating, once a CAT-015 residual, was deleted, so no declaration implies a bound; the source's `power_limit` bounds recharge (D6; resolved by ENGINE-SUPPLY-DEMAND).
-5. **Flat state.** Bodies 1 (static); colliders 3 (sphere 1, torus 1, cylinder 1); joints 0; drives 0; contact-work sources 1; stores 1; electrical nodes 1; supply consumers 1; presentation bindings 5 (head scale; impact-ring scale and three colour channels).
+5. **Flat state.** Bodies 1 (static); colliders 10 (cylinder 5, frustum 3, torus 1, sphere 1); joints 0; drives 0; contact-work sources 1; stores 1; electrical nodes 1; supply consumers 1; presentation bindings 5 (head scale; impact-ring scale and three colour channels).
 6. **Performance.** A static body; the contact-work source acts only on its own contacts. Today those rows are found by scanning each contact; ENGINE-CONTACT-OBSERVATIONS finds them by handle.
 7. **Tests are scenarios.** The delivered rows run the production simulation.
 

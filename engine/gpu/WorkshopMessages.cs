@@ -28,16 +28,20 @@ public static class WorkshopMessages
             if (value.Phase != ActivationPhase.Latched) continue;
             _ = ActivationOccurrenceRoute.TryGet(value.Kind, out var route); // PhysicsActivationRead admitted this occurrence.
             if ((route.RequiresReadBody && !read.Bodies.TryGet(value.Body, out _)) ||
-                value.EventOrdinal > read.Tick.Value * 8 || read.Tick.Value == 0)
+                value.EventOrdinal > read.Tick.Value * 8 || read.Tick.Value == 0 && !StatesLevel(route))
                 throw new ArgumentException("Activation event does not belong to a running physical world.");
         }
         for (var i = 0; i < read.Captures.Count; i++)
         {
             var value = read.Captures[i]; value.Validate();
-            if (!read.Bodies.TryGet(value.Target,out _) || value.EventOrdinal > WorkshopCadenceSettings.PhysicalOrdinalLimit)
-                throw new ArgumentException("Capture time exceeds the world duration.");
+            if (!read.Bodies.TryGet(value.Target,out _) || value.EventOrdinal > read.Tick.Value * 8)
+                throw new ArgumentException("Capture time exceeds the committed world time.");
         }
     }
+
+    /// <summary>Whether an occurrence states a level, which the authored world may already hold at admission; a pulse needs a tick.</summary>
+    private static bool StatesLevel(in ActivationOccurrenceRoute occurrence) =>
+        ActivationNodeRoute.TryGet(occurrence.Emitter, out var emitter) && emitter.Signal.Output == PortSignalKind.Level;
 
     internal static void ValidateElectricalAndDriveOwners(WorkshopRead read, IPhysicsSceneDeclaration scene)
     {
@@ -94,8 +98,7 @@ public static class WorkshopMessages
             var value = read.Airflow[i];
             var source = declared[i];
             if (value.Id != source.Id || value.Owner != source.Owner || value.Input != source.Input.Kind ||
-                value.FlowSpeed != 0 && value.FlowSpeed != source.FlowSpeed ||
-                value.TransferPower > source.MaximumPower)
+                !value.WithinRatings(source.FlowSpeed, source.MaximumPower))
                 throw new ArgumentException("Airflow identity or rating differs from installation.");
         }
     }
@@ -122,9 +125,6 @@ public static class WorkshopMessages
         ValidateRopeGuideOwners(read, construction.Physics);
         var expectedRopes = read.Epoch.Value == 0 ? 0 : construction.Physics.TensileSpans.Length;
         if (read.Presentation.Ropes.Length != expectedRopes) throw new ArgumentException("Rope observation population differs from its installation.");
-        var cutOwners = new System.Collections.Generic.Dictionary<RopeSpanId, RopeRouteId>();
-        foreach (var span in construction.Physics.TensileSpans) cutOwners.Add(span.Id, span.Route);
-        var bodies = construction.Physics.Bodies.ToArray().ToDictionary(body => body.Id);
         for (var i = 0; i < read.Presentation.Ropes.Length; i++)
         {
             var rope = read.Presentation.Ropes[i];
@@ -132,7 +132,7 @@ public static class WorkshopMessages
             if (declared.Id != rope.Id || declared.Route != rope.Route || declared.Order != rope.Order ||
                 declared.BodyA != rope.BodyA || declared.BodyB != rope.BodyB || declared.MaximumLength != rope.MaximumLength ||
                 (rope.Integrity == RopeIntegrity.Intact && (rope.State == RopeState.Open) == declared.Complete) ||
-                (rope.CutSpan.Value != 0 && (!cutOwners.TryGetValue(rope.CutSpan, out var cutRoute) || cutRoute != rope.Route)) ||
+                (rope.CutSpan.Value != 0 && (!construction.SpanRoutes.TryGetValue(rope.CutSpan, out var cutRoute) || cutRoute != rope.Route)) ||
                 (read.Tick.Value == 0 && rope.Integrity != RopeIntegrity.Intact))
                 throw new ArgumentException("Rope observation names foreign ownership.");
             // One centimetre is below the strand's 2.5cm radius: enough for render/pose f32 rounding,
@@ -144,7 +144,7 @@ public static class WorkshopMessages
         }
         Vector3 Attachment(GpuBodyId owner, Vector3 local)
         {
-            var body = bodies[owner];
+            var body = construction.Bodies[owner];
             var cell = body.Cell; var position = body.Local; var rotation = body.Rotation;
             if (body.Motion == RigidMotionKind.Dynamic)
             {
@@ -323,7 +323,7 @@ public static class WorkshopMessages
     }
 
     internal static void ValidateResponseHeader(WorkshopResponseKind kind, WorkshopSimulationPhase phase,
-        WorkshopCommandResult result, CommandSequence sequence, PublicationSequence publication, SimulationEpoch epoch, bool hasScene)
+        WorkshopCommandResult result, CommandSequence sequence, PublicationSequence publication, SimulationEpoch epoch, bool namesScene)
     {
         if (!ClosedSet.IsDefined(kind) || !ClosedSet.IsDefined(phase) ||
             !ClosedSet.IsDefined(result.Outcome) || !ClosedSet.IsDefined(result.Reason) ||
@@ -333,32 +333,19 @@ public static class WorkshopMessages
         if (kind == WorkshopResponseKind.AutonomousEndpoint &&
             (phase != WorkshopSimulationPhase.Completed ||
              result != new WorkshopCommandResult(WorkshopCommandOutcome.Applied, WorkshopRejection.None) ||
-             epoch.Value == 0 || !hasScene))
-            throw new ArgumentException("Autonomous endpoint requires the completed installed scene and route.");
+             epoch.Value == 0 || !namesScene))
+            throw new ArgumentException("Autonomous endpoint requires the completed installed scene's name and route.");
     }
 
     internal static void ValidateScheduleIdentity(WorkshopResponse response)
     {
         if (response.Read.Epoch.Value == 0)
         {
-            if (response.Cadence.Value != 0 || response.Projection.Value != 0 || response.MasterGeneration.Value != 0 || response.SourcePulse.Value != 0)
-                throw new ArgumentException("Uninstalled response contains a schedule identity.");
+            if (response.Cadence.Value != 0 || response.Projection.Value != 0 || response.SourcePulse.Value != 0 ||
+                !response.Read.HasSameContent(default))
+                throw new ArgumentException("Uninstalled response contains a schedule identity or a read.");
         }
-        else if (response.Cadence.Value == 0 || response.Projection.Value == 0 || response.MasterGeneration.Value == 0 ||
-            response.Read.Capture?.Generation != response.MasterGeneration || response.SourcePulse.Value != response.Read.Tick.Value)
-            throw new ArgumentException("Physical response does not bind its installed master schedule.");
-    }
-
-
-    internal static void ValidateCapture(WorkshopRead read)
-    {
-        if (read.Capture is { } capture)
-        {
-            capture.Validate();
-            if (capture.Domain != WorkshopClockDomain.SimulationMonotonic || read.Epoch.Value == 0)
-                throw new ArgumentException("Physical read requires its simulation native clock.");
-        }
-        else if (!read.HasSameContent(default))
-            throw new ArgumentException("An installed physical read requires its original capture.");
+        else if (response.Cadence.Value == 0 || response.Projection.Value == 0 || response.SourcePulse.Value != response.Read.Tick.Value)
+            throw new ArgumentException("Physical response does not name its installed schedule.");
     }
 }

@@ -137,7 +137,6 @@ function packResponse(builder: flatbuffers.Builder, source: wire.WorkshopRespons
     Response.addTick(builder, value.tick);
     Response.addRevision(builder, value.revision);
     Response.addPublication(builder, value.publication);
-    Response.addMasterGeneration(builder, value.masterGeneration);
     Response.addCadence(builder, value.cadence);
     Response.addProjection(builder, value.projection);
     Response.addSession(builder, session);
@@ -153,6 +152,9 @@ function packResponse(builder: flatbuffers.Builder, source: wire.WorkshopRespons
     Response.addElectricalLogic(builder, electricalLogic);
     Response.addRopes(builder, ropes);
     Response.addScene(builder, scene);
+    if (value.installedScene !== null) {
+        Response.addInstalledScene(builder, value.installedScene);
+    }
     Response.addRopeGuides(builder, ropeGuides);
     Response.addCompliantSurfaces(builder, compliantSurfaces);
     Response.addDriveTargets(builder, driveTargets);
@@ -168,9 +170,6 @@ function packResponse(builder: flatbuffers.Builder, source: wire.WorkshopRespons
     Response.addResidences(builder, residences);
     if (motion !== null) {
         Response.addMotion(builder, motionOffset);
-    }
-    if (value.capture !== null) {
-        Response.addCapture(builder, value.capture.pack(builder));
     }
     if (value.memory !== null) {
         Response.addMemory(builder, value.memory.pack(builder));

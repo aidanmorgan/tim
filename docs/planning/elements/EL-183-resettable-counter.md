@@ -41,15 +41,15 @@ The delivered Counter's declaration (`elements/Counter/CounterElementDeclaration
 
 **Ports** (ids, roles and kinds of the first four as `CounterElementDeclaration.cs:60`–`:63`; every socket centre is seated on its face):
 
-| `PortId` | Role | Domain | Direction | Signal kind | Position (m) | Facing | Glyph |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| `ActivationIn` | `PortRole.ActivationIn` | Signal | Input | Pulse | (0, 0.625, 0.1), on the housing top | +Y | Text |
-| `ActivationOut` | `PortRole.ActivationOut` | Signal | Output | Pulse | (0, −0.705, 0.1), inside the seated foot (sphere y −0.78 to −0.63 within −0.785 to −0.625; z 0.025 to 0.175 within ±0.425) | −Y | Text |
-| `PowerIn` | `PortRole.PowerIn` | Electrical | Input | — | (−0.825, 0, 0), on the housing's −X face | −X | Text |
-| `Supply` | `PortRole.Supply` | Electrical | Output | — | (0.825, 0, 0), on the housing's +X face | +X | Text |
-| `ResetIn` (new) | `PortRole.ResetIn` | Signal | Input | Pulse | (0.62, 0.625, 0.1) **proposed**, on the housing top | +Y | package glyph `socket_reset.svg` |
+| `PortId` | Role | Domain | Direction | Signal kind | Position (m) | Facing |
+| --- | --- | --- | --- | --- | --- | --- |
+| `ActivationIn` | `PortRole.ActivationIn` | Signal | Input | Pulse | (0, 0.625, 0.1), on the housing top | +Y |
+| `ActivationOut` | `PortRole.ActivationOut` | Signal | Output | Pulse | (0, −0.705, 0.1), inside the seated foot (sphere y −0.78 to −0.63 within −0.785 to −0.625; z 0.025 to 0.175 within ±0.425) | −Y |
+| `PowerIn` | `PortRole.PowerIn` | Electrical | Input | — | (−0.825, 0, 0), on the housing's −X face | −X |
+| `Supply` | `PortRole.Supply` | Electrical | Output | — | (0.825, 0, 0), on the housing's +X face | +X |
+| `ResetIn` (new) | `PortRole.ResetIn` | Signal | Input | Pulse | (0.62, 0.625, 0.1) **proposed**, on the housing top | +Y |
 
-`PortRole.ResetIn` exists (`CuriousContraptions.Abstractions/PortDescriptor.cs`) and is used by the State latch, whose package declares its own `ResetIn` id and ships its reset glyph (`elements/StateLatch/StateLatchElementDeclaration.cs`, `elements/StateLatch/socket_reset.svg`); the counter package declares its own id and glyph the same way. The position is on the top face beside the count input, 0.62 m to the right, so the two top sockets are 0.47 m apart edge to edge and cannot be confused.
+`PortRole.ResetIn` exists (`CuriousContraptions.Abstractions/PortDescriptor.cs`) and is used by the State latch, whose package declares its own `ResetIn` id (`elements/StateLatch/StateLatchElementDeclaration.cs`); the counter package declares its own id the same way. The position is on the top face beside the count input, 0.62 m to the right, so the two top sockets are 0.47 m apart edge to edge and cannot be confused.
 
 **Presentation bindings.** The Counter's 27 bindings unchanged (`CounterElementDeclaration.cs:13`–`:39`): `Visual/DotLamp_i` albedo R, G, B ← `PresentationDriver.CommittedCount`, slate (85, 101, 115) → gold (247, 203, 82), SmoothStep 0.1 s, threshold i + 1, node `signal`. After a reset the committed count is 0, so every dot returns to slate through the same binding; no new driver.
 

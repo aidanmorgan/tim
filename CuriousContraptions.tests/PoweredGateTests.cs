@@ -142,7 +142,7 @@ public sealed class PoweredGateTests(NativeSceneFixture godot)
         // Invalid: Activation connection to gate PowerIn must be rejected
         var invalidConn = new WorkshopConnection(switchPart.Id, new PortId("ActivationOut"), gate.Id, new PortId("PowerIn"), WorkshopConnectionDomain.Activation);
         var invalidConnections = new WorkshopConnections(invalidConn);
-        EditRefusal.Is(WorkshopEditRejection.InvalidConnection, () => invalidConnections.Validate(RuntimeTestServices.Core.Supply, instances));
+        EditRefusal.Is(WorkshopEditRejection.SocketKindDiffers, () => invalidConnections.Validate(RuntimeTestServices.Core.Supply, instances));
     }
 
     [Fact]
@@ -272,9 +272,10 @@ public sealed class PoweredGateTests(NativeSceneFixture godot)
         // value names no revolute and is refused. (An undefined kind cannot be constructed; the wire decode refuses one.)
         Assert.Throws<ArgumentException>(()=>Admit([consumer with {Consumers=[SupplyConsumer.Revolute(new(scene.Prismatics[0].Id.Value))]}]));
         Assert.Throws<ArgumentException>(()=>Admit([new(new(3),battery.Id,SupplyNodeKind.Contact)]));
-        // An edge the node kinds do not connect, a duplicate edge and an edge to an unknown node are the typed invalid connection.
+        // An edge the node kinds do not connect and an edge to an unknown node are the typed invalid connection; a second equal edge is
+        // the typed duplicate.
         Assert.Equal(SupplyTopologyRefusal.InvalidConnection, Assert.Throws<SupplyTopologyException>(()=>Admit([source,consumer],new SupplyEdge(new(2),new(1),CuriousContraptions.Abstractions.Electrical.SupplyTerminal.PowerIn))).Reason);
-        Assert.Equal(SupplyTopologyRefusal.InvalidConnection, Assert.Throws<SupplyTopologyException>(()=>Admit([source,consumer],new SupplyEdge(new(1),new(2),CuriousContraptions.Abstractions.Electrical.SupplyTerminal.PowerIn),new(new(1),new(2),CuriousContraptions.Abstractions.Electrical.SupplyTerminal.PowerIn))).Reason);
+        Assert.Equal(SupplyTopologyRefusal.DuplicateConnection, Assert.Throws<SupplyTopologyException>(()=>Admit([source,consumer],new SupplyEdge(new(1),new(2),CuriousContraptions.Abstractions.Electrical.SupplyTerminal.PowerIn),new(new(1),new(2),CuriousContraptions.Abstractions.Electrical.SupplyTerminal.PowerIn))).Reason);
         Assert.Equal(SupplyTopologyRefusal.InvalidConnection, Assert.Throws<SupplyTopologyException>(()=>Admit([source,consumer],new SupplyEdge(new(1),new(999),CuriousContraptions.Abstractions.Electrical.SupplyTerminal.PowerIn))).Reason);
     }
 

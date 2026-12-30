@@ -102,14 +102,21 @@ internal static class SupplyBundleValidation
         if (consumer.Targets.OfType<SupplyStandingDrawTarget>().Count() > 1) refuse("Consumer.StandingDraw");
     }
 
+    /// <summary>A contact names a signal state, whose node the signal rules admit, a fixed state, or a choice of those.</summary>
     private static void ValidateContact(BundleEntry entry, SupplyContactControl control, Action<string> refuse)
     {
-        if (control is SignalStateContactControl) return;
-        if (control is not PrismaticContactControl endpoint || !ClosedSet.IsDefined(endpoint.Endpoint) ||
-            endpoint.Coordinate.Kind != CoordinateKind.Prismatic || endpoint.Coordinate.Index < 0 ||
-            entry.Mechanical is not { } mechanical || endpoint.Coordinate.Index >= mechanical.Sliders.Count)
-            refuse("Contact.Control");
+        if (!Switches(control) && !(control is ChoiceContactControl choice && CoversOptions(entry, choice))) refuse("Contact.Control");
     }
+
+    private static bool Switches(SupplyContactControl control) => control is SignalStateContactControl or FixedContactControl;
+
+    /// <summary>A choice reads one build-only Choice parameter and gives every option of it exactly one control.</summary>
+    private static bool CoversOptions(BundleEntry entry, ChoiceContactControl choice) =>
+        choice.Options is not null && choice.Options.All(option => Switches(option.Control)) &&
+        entry.Metadata.Parameters.Where(parameter => parameter.Key == choice.Parameter.Value).ToArray() is
+            [{ Kind: ParameterKind.Choice, RunEdit: ParameterRunEdit.BuildOnly } parameter] &&
+        choice.Options.Count == parameter.Options.Count && parameter.Options.Distinct().Count() == parameter.Options.Count &&
+        parameter.Options.All(name => choice.Options.Any(option => option.Option == name));
 
     private static bool ValidTarget(BundleEntry entry, SupplyTarget target) => target switch
     {
@@ -208,7 +215,7 @@ internal static class SupplyBundleValidation
                 refuse("Port.Terminal");
         }
         if (entry.Ports.Any(port => port.Domain == SimulationDomain.Electrical && !bound.Contains(port.Id))) refuse("Port.Missing");
-        // Each declared input of a logic node is fed: by one port, or by an edge from another node of the package. Two ports never
+        // Each declared input of a logic node is fed: by one port, or by an internal edge of the package. Two ports never
         // bind one input. Whether an input is a socket is the package's composition, not an engine rule.
         foreach (var logic in graph.Nodes.OfType<SupplyLogicDescriptor>())
             foreach (var input in logic.Inputs ?? [])
@@ -234,7 +241,7 @@ internal static class SupplyBundleValidation
         foreach (var edge in graph.Edges)
         {
             if (!nodes.TryGetValue(edge.Source.Node, out var source) || !nodes.TryGetValue(edge.Target.Node, out var target) ||
-                source.Id == target.Id || !SupplyTerminals.CanConnect(source, edge.Source, target, edge.Target) ||
+                !SupplyTerminals.CanConnect(source, edge.Source, target, edge.Target) ||
                 !NamesDeclaredInput(source, edge.Source) || !NamesDeclaredInput(target, edge.Target) || !seen.Add(edge))
             { refuse("Edge.Terminal"); continue; }
             if (target is SupplyConsumerDescriptor && !consumed.Add(target.Id)) refuse("Consumer.FanIn");
@@ -251,7 +258,8 @@ internal static class SupplyBundleValidation
     }
 
     /// <summary>Each presentation binding's supply references. A source read names a Source node; a charge read (D12) names a source
-    /// that holds a balance, since an unlimited source has no charge to show. A socket read names a port bound to a logic gate.</summary>
+    /// that holds a balance, since an unlimited source has no charge to show. A contact read names a Contact node. A socket read names a
+    /// port bound to a logic gate.</summary>
     private static void ValidatePresentation(BundleEntry entry, SupplyGraphDescriptor? graph,
         Dictionary<LocalSupplyNodeId, SupplyNodeDescriptor> nodes, Action<string> refuse)
     {
@@ -259,10 +267,12 @@ internal static class SupplyBundleValidation
         {
             var references = PresentationDriverRules.References(binding.Driver, binding.Event);
             var sourceRead = references.HasFlag(PresentationReference.Source);
-            if (sourceRead != binding.SupplyNode.HasValue || (binding.SupplyNode is { } id &&
-                (!nodes.TryGetValue(id, out var node) || node is not SupplySourceDescriptor))) refuse("Presentation.Source");
-            else if (binding.Driver == PresentationDriver.CommittedCharge && binding.SupplyNode is { } charged &&
-                nodes[charged] is SupplySourceDescriptor { Payment: var payment } && !HoldsBalance(payment))
+            var contactRead = references.HasFlag(PresentationReference.Contact);
+            var node = binding.SupplyNode is { } id ? nodes.GetValueOrDefault(id) : null;
+            if ((sourceRead || contactRead) != binding.SupplyNode.HasValue || sourceRead && node is not SupplySourceDescriptor)
+                refuse("Presentation.Source");
+            else if (contactRead && node is not SupplyContactDescriptor) refuse("Presentation.Contact");
+            else if (binding.Driver == PresentationDriver.CommittedCharge && node is SupplySourceDescriptor { Payment: var payment } && !HoldsBalance(payment))
                 refuse("Presentation.Charge");
             if (graph is not null && references.HasFlag(PresentationReference.Socket) && !AdmitsSocket(graph, nodes, binding.Socket))
                 refuse("Presentation.Socket");

@@ -176,7 +176,7 @@ public sealed class ClockTests(NativeSceneFixture godot)
 
         // Invalid: Activation on electrical socket
         var invalidConn = new WorkshopConnection(battery.Id, new PortId("Supply"), clock.Id, new PortId("ActivationOut"), WorkshopConnectionDomain.Electrical);
-        EditRefusal.Is(WorkshopEditRejection.InvalidConnection, () => new WorkshopConnections(invalidConn).Validate(RuntimeTestServices.Core.Supply, instances));
+        EditRefusal.Is(WorkshopEditRejection.SocketKindDiffers, () => new WorkshopConnections(invalidConn).Validate(RuntimeTestServices.Core.Supply, instances));
     }
 
     [Fact]
@@ -197,8 +197,7 @@ public sealed class ClockTests(NativeSceneFixture godot)
 
         var network = WorkshopActivationCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction);
         var state = new ActivationCheckpoint(network.Clear(), network.ClearTimers(), network.ClearMemory());
-        var batteryNode = construction.Instances.Identities[battery.Id].Supply.Values.First().Node;
-        var electrical = new SupplyOutputRead([new(batteryNode, true, true)]);
+        var electrical = ActivationTestTicks.Supply(network, powered: true);
 
         // 600 ticks = 5.0 seconds at 120 Hz
         var pulseTicks = new List<ulong>();
@@ -246,7 +245,7 @@ public sealed class ClockTests(NativeSceneFixture godot)
         // 600 ticks without power
         for (ulong tick = 1; tick <= 600; tick++)
         {
-            state = ActivationTestTicks.Advance(network, ActivationTestTicks.EmptyScene, state, [], new(tick), [], []);
+            state = ActivationTestTicks.Advance(network, ActivationTestTicks.EmptyScene, state, [], new(tick), [], [], ActivationTestTicks.Supply(network, powered: false));
         }
 
         Assert.Equal(OscillatorPhase.Stopped, network.Memory(state.Memory, SignalTestNodes.Only(network, clock.Id)).Phase);
@@ -271,9 +270,8 @@ public sealed class ClockTests(NativeSceneFixture godot)
 
         var network = WorkshopActivationCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction);
         var state = new ActivationCheckpoint(network.Clear(), network.ClearTimers(), network.ClearMemory());
-        var batteryNode2 = construction.Instances.Identities[battery.Id].Supply.Values.First().Node;
-        var powered = new SupplyOutputRead([new(batteryNode2, true, true)]);
-        var unpowered = new SupplyOutputRead([new(batteryNode2, false, false)]);
+        var powered = ActivationTestTicks.Supply(network, powered: true);
+        var unpowered = ActivationTestTicks.Supply(network, powered: false);
         void Step(ulong tick, SupplyOutputRead electrical)
         {
             state = ActivationTestTicks.Advance(network, ActivationTestTicks.EmptyScene, state, [], new(tick), [], [], electrical);
@@ -322,8 +320,7 @@ public sealed class ClockTests(NativeSceneFixture godot)
         var construction = new WorkshopConstruction(new(1), WorkshopCadenceSettings.Default(), new([battery, clock]),
             Connections: new([new WorkshopConnection(battery.Id, new PortId("Supply"), clock.Id, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical)]));
         var network = WorkshopActivationCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction);
-        var batteryNode3 = construction.Instances.Identities[battery.Id].Supply.Values.First().Node;
-        var powered = new SupplyOutputRead([new(batteryNode3, true, true)]);
+        var powered = ActivationTestTicks.Supply(network, powered: true);
         var cleared = network.Memory(network.ClearMemory(), SignalTestNodes.Only(network, clock.Id));
         Assert.Equal((OscillatorPhase.Stopped, 0UL, 0U), (cleared.Phase, cleared.DueTick, cleared.Count));
 
@@ -359,9 +356,9 @@ public sealed class ClockTests(NativeSceneFixture godot)
         var bodies = new PhysicsBodyReadSet([new PhysicsBodyRead(new CanonicalBody(new(1), 1, 0, default, default, default),
             CanonicalRotation.Identity, default, default, BodySleepPhase.Awake)]);
         var read = new WorkshopRead(new(1), new(0), new(0), bodies, new(2),
-            new(WorkshopClockDomain.SimulationMonotonic, new(1), new(100000000), new(100000)), Memory: new(rows));
+            Memory: new(rows));
         var response = new WorkshopResponse(new(4), WorkshopResponseKind.Acknowledgement, new(WorkshopCommandOutcome.Applied, WorkshopRejection.None),
-            WorkshopSimulationPhase.Building, read, new(1, 2), default, new(1), new(1), new(1), new(0));
+            WorkshopSimulationPhase.Building, read, new(1, 2), default, new(1), new(1), new(0));
 
         foreach (var decoded in new[] { WorkshopWireFlatBuffers.DecodeResponse(WorkshopWireFlatBuffers.EncodeResponse(response)),
             WorkshopWireFlatBuffers.DecodeResponse(WorkshopWireFlatBuffers.EncodeResponse(response)) })
@@ -409,9 +406,10 @@ public sealed class ClockTests(NativeSceneFixture godot)
         AssertColour(PresentationProperty.AlbedoRed, 85, 247);
         AssertColour(PresentationProperty.AlbedoGreen, 101, 203);
         AssertColour(PresentationProperty.AlbedoBlue, 115, 82);
-        var expectedSourceNode = decoded.Physics.SupplyGraph.Nodes.ToArray().Single(n => n.Owner == battery.Id && n.Kind == SupplyNodeKind.Source).Id;
-        Assert.Equal(expectedSourceNode, node.PowerProvider);
-        Assert.Single(decoded.Physics.SupplyGraph.Edges.ToArray());
+        var consumer = decoded.Physics.SupplyGraph.Nodes.ToArray().Single(n => n.Owner == clock.Id && n.Kind == SupplyNodeKind.Consumer).Id;
+        Assert.Equal(consumer, node.Supply);
+        var wire = Assert.Single(decoded.Physics.SupplyGraph.Edges.ToArray());
+        Assert.Equal((battery.Id, consumer), (decoded.Physics.SupplyGraph.Nodes.ToArray().Single(n => n.Id == wire.Source).Owner, wire.Target));
 
         void AssertColour(PresentationProperty property, int idle, int lit)
         {

@@ -2,6 +2,7 @@ using System.Numerics;
 using CuriousContraptions.Abstractions;
 using CuriousContraptions.Abstractions.Electrical;
 using CuriousContraptions.Abstractions.Mechanical;
+using CuriousContraptions.Abstractions.Signal;
 using CuriousContraptions.Bundle;
 using CuriousContraptions.Gpu;
 using Godot;
@@ -22,8 +23,6 @@ public sealed class DirectionalCompositionTests(NativeSceneFixture godot)
     private static readonly Vector2[] Widths = [new(.04f, .05f), new(.07f, .06f)];
     private static readonly string[] Heads = ["Visual/CarriageA", "Visual/CarriageB"], Lamps = ["Visual/StatusA", "Visual/StatusB"];
     private static float Anchor(int i) => i == 0 ? .5f : -.5f;
-    // The fixture is composed from the Linear pusher, so its sockets show that package's shipped glyphs.
-    private static string Glyph(string name) => $"res://elements/LinearPusher/socket_{name}.svg";
     private static ColliderDescriptor Box(Vector3 half, Vector3 offset) => new(Shape.Box, half, offset,
         Quaternion.Identity, new(0, .3f, 0, .1f), 0);
 
@@ -34,8 +33,9 @@ public sealed class DirectionalCompositionTests(NativeSceneFixture godot)
         var moving = new IReadOnlyList<ColliderDescriptor>[2];
         var nodes = new List<SupplyNodeDescriptor> { new SupplyJunctionDescriptor(new("bus")) };
         var edges = new List<SupplyConnection>();
-        var ports = new List<PortDescriptor> { new(new("feed"), SimulationDomain.Electrical, PortDirection.Input,
-            PortRole.PowerIn, new("Feed", Glyph("power")), null, Vector3.Zero, Vector3.UnitZ) };
+        var signals = new List<SignalNodeDescriptor>();
+        var ports =new List<PortDescriptor> { new(new("feed"), SimulationDomain.Electrical, PortDirection.Input,
+            PortRole.PowerIn, new("Feed"), null, Vector3.Zero, Vector3.UnitZ) };
         var bindings = new List<SupplyPortBinding> { new(new("feed"), new(new("bus"), SupplyTerminal.PowerIn)) };
         for (var i = 0; i < 2; i++)
         {
@@ -49,18 +49,21 @@ public sealed class DirectionalCompositionTests(NativeSceneFixture godot)
             nodes.Add(new SupplyConsumerDescriptor(new("motor" + i), [new SupplyDriveTarget(new(CoordinateKind.Prismatic, i))]));
             nodes.Add(new SupplyConsumerDescriptor(new(Positive[i]), [])); nodes.Add(new SupplyConsumerDescriptor(new(Negative[i]), []));
             edges.Add(new(new(new("bus"), SupplyTerminal.Output), new(new("motor" + i), SupplyTerminal.PowerIn)));
-            foreach (var (id, glyph, role) in new[] { (Positive[i], Glyph("extend"), PortRole.PowerIn), (Negative[i], Glyph("retract"), PortRole.PowerIn) })
+            foreach (var id in new[] { Positive[i], Negative[i] })
             {
-                ports.Add(new(new(id), SimulationDomain.Electrical, PortDirection.Input, role, new(id, glyph), null, new(Anchor(i), 0, 0), Vector3.UnitZ));
+                ports.Add(new(new(id), SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new(id), null, new(Anchor(i), 0, 0), Vector3.UnitZ));
                 bindings.Add(new(new(id), new(new(id), SupplyTerminal.PowerIn)));
             }
-            foreach (var endpoint in new[] { CoordinateEndpoint.Lower, CoordinateEndpoint.Upper })
+            foreach (var measure in new[] { CoordinateMeasure.FromLower, CoordinateMeasure.FromUpper })
             {
-                var id = (endpoint == CoordinateEndpoint.Lower ? "home" : "end") + i;
-                nodes.Add(new SupplyContactDescriptor(new(id), new PrismaticContactControl(new(CoordinateKind.Prismatic, i), endpoint)));
+                var lower = measure == CoordinateMeasure.FromLower;
+                var id = (lower ? "home" : "end") + i;
+                signals.Add(new SignalThresholdDescriptor(new(id), new CoordinateObservation(new(CoordinateKind.Prismatic, i), measure),
+                    ThresholdSense.AtOrBelow, MechanicalValue.Fixed(PhysicalTolerance.ActuatorStopSlopMetres), ThresholdLevel.OfOn(1f)));
+                nodes.Add(new SupplyContactDescriptor(new(id), new SignalStateContactControl(new(id), SignalContactState.Asserted)));
                 edges.Add(new(new(new("bus"), SupplyTerminal.Output), new(new(id), SupplyTerminal.PowerIn)));
                 ports.Add(new(new(id), SimulationDomain.Electrical, PortDirection.Output, PortRole.Supply,
-                    new(id, Glyph(endpoint == CoordinateEndpoint.Lower ? "retracted" : "extended")), null, new(Anchor(i), 0, 0), Vector3.UnitZ));
+                    new(id), null, new(Anchor(i), 0, 0), Vector3.UnitZ));
                 bindings.Add(new(new(id), new(new(id), SupplyTerminal.Output)));
             }
         }
@@ -73,7 +76,8 @@ public sealed class DirectionalCompositionTests(NativeSceneFixture godot)
                 MassFrame = MassFrameDeclaration.Constant(2f, Vector3.Zero, new(.2f), Quaternion.Identity, 0, Vector3.Zero),
                 Sliders = sliders, MovingBodyColliders = moving, Extrusions = [new(new(CoordinateKind.Prismatic, 0), new(1), new(0), new(1), Cuts[0], 0, Widths[0]),
                     new(new(CoordinateKind.Prismatic, 1), new(2), new(0), new(1), Cuts[1], 0, Widths[1])] },
-            Electrical = new(new(nodes, edges, bindings)),
+            Electrical = new(new(nodes, edges, bindings)), Signal = new(signals, [], []),
+            Events = [.. signals.Select(signal => new EventDescriptor(SimulationEventKind.LevelChanged, signal.Id))],
             Presentation = new(2f, PresentationAxes.None,
                 Enumerable.Range(0, 2).Select(i => source.Presentation.Bindings[0] with { Node = Lamps[i], Actuator = new(CoordinateKind.Prismatic, i),
                     PrismaticValues = new(.1f, .3f, .5f, .7f, .9f, .1f) }).ToArray(),
@@ -180,7 +184,7 @@ public sealed class DirectionalCompositionTests(NativeSceneFixture godot)
                 var samples = new List<PresentedBody>();
                 foreach (var id in new[] { Owner, identities.Sliders[0].Body, identities.Sliders[1].Body })
                 { Assert.True(read.Bodies.TryGet(id, out var body)); samples.Add(new(id, body.Body.Cell, body.Body.Local, body.Rotation)); }
-                physical.Apply([part], Transform3D.Identity, new PresentedBodySet(samples.ToArray()));
+                physical.Apply(new([part], []), Transform3D.Identity, new PresentedBodySet(samples.ToArray()));
                 foreach (var sample in harness.Presentation!.Advance(AnimationTestTime.Seconds(read.Tick.Value / 120.0)))
                     if (sample.Owner == Owner) part.ApplyDeclaredProperty(sample.Binding, sample.Value);
                 Assert.True(read.Bodies.TryGet(Owner, out var root));

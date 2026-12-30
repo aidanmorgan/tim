@@ -33,7 +33,7 @@ internal static class BrowserDeferral
         new(DeferredRunner.E2eRunnerTests, "SuiteProcessTests.CloseFindingInAfterHookFailsTheFile", Tsx, ReEnableGate.PostCatalogueBrowserPhase, Owner),
         new(DeferredRunner.E2eRunnerTests, "SuiteProcessTests.FileWithoutTestsIsNoTests", Tsx, ReEnableGate.PostCatalogueBrowserPhase, Owner),
         new(DeferredRunner.E2eRunnerTests, "SuiteProcessTests.CrashFailsTheFile", Tsx, ReEnableGate.PostCatalogueBrowserPhase, Owner),
-        new(DeferredRunner.E2eRunnerTests, "SuiteProcessTests.PassingFileIsPassAndCountsDriverSignals", Tsx, ReEnableGate.PostCatalogueBrowserPhase, Owner),
+        new(DeferredRunner.E2eRunnerTests, "SuiteProcessTests.PassingFileIsPass", Tsx, ReEnableGate.PostCatalogueBrowserPhase, Owner),
         new(DeferredRunner.E2eRunnerTests, "SuiteProcessTests.ImportErrorFailsWithNoTests", Tsx, ReEnableGate.PostCatalogueBrowserPhase, Owner),
         new(DeferredRunner.E2eRunnerTests, "IdentityTests.UnchangedRunPasses", Engine, ReEnableGate.PostCatalogueBrowserPhase, Owner),
         new(DeferredRunner.E2eRunnerTests, "IdentityTests.BundleChangedMidRunAbortsWithIdentityChanged", Engine, ReEnableGate.PostCatalogueBrowserPhase, Owner),

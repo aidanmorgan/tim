@@ -1,4 +1,5 @@
 using CuriousContraptions.Abstractions;
+using CuriousContraptions.Abstractions.Mechanical;
 using CuriousContraptions.Abstractions.Signal;
 using CuriousContraptions.Gpu;
 
@@ -21,9 +22,13 @@ public sealed class DeclaredContactLoadTests
     [Fact]
     public void TheDeclaredSensorCompilesItsRegionAndMembersForEveryPlate()
     {
-        var declared = DeclaredPhysics.Of(new PartId("pressure_plate")).Signal!.Nodes.OfType<SignalContactLoadDescriptor>().Single();
-        Assert.Equal(new SignalContactLoadDescriptor(new("signal"), new(0), new("minimum_mass"), 1, System.Numerics.Vector3.UnitY, 1f - 1e-6f, 1e-4f, 1e-6f, .1f, declared.SupportingColliders), declared);
-        Assert.Equal([1, 7], declared.SupportingColliders);
+        var declared = DeclaredPhysics.Of(new PartId("pressure_plate")).Signal!.Nodes.OfType<SignalThresholdDescriptor>().Single();
+        var load = Assert.IsType<ContactLoadObservation>(declared.Observation);
+        Assert.Equal(new SignalThresholdDescriptor(new("signal"),
+            new ContactLoadObservation(new(0), 1, System.Numerics.Vector3.UnitY, 1f - 1e-6f, 1e-4f, 1e-6f, load.SupportingColliders),
+            ThresholdSense.AtOrAbove, MechanicalValue.FromParameter("minimum_mass"), ThresholdLevel.OfOn(1f),
+            ReleaseHold: MechanicalValue.Fixed(.1f)), declared);
+        Assert.Equal([1, 7], load.SupportingColliders);
         var face = CuriousContraptions.Bundle.BundleGeometry.Colliders(DeclaredPhysics.Of(new PartId("pressure_plate")))[1];
         Assert.Equal((CuriousContraptions.Abstractions.ColliderShapeKind.Box, .9f, .05f, .9f), (face.ShapeKind, face.HalfExtents.X, face.HalfExtents.Y, face.HalfExtents.Z));
 
@@ -37,7 +42,9 @@ public sealed class DeclaredContactLoadTests
             (row.MinimumX, row.MaximumX, row.MinimumZ, row.MaximumZ, row.MinimumAlignment, row.MaximumGap, row.MinimumMass));
         Assert.Equal(System.Numerics.Vector3.UnitY, row.LocalNormal);
         var node = Assert.Single(WorkshopActivationCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, Bench([plate])).Nodes.ToArray());
-        Assert.Equal((ActivationNodeKind.ContactLoadSource, row.Id, 12u), (node.Kind, node.ContactLoad, node.ReleaseHoldTicks));
+        Assert.Equal((ActivationNodeKind.Threshold, ScalarObservation.ContactLoad(row.Id), 2f, 2f, 0u, 12u),
+            (node.Kind, node.Threshold!.Value.Observation, node.Threshold.Value.On, node.Threshold.Value.Off,
+                node.Threshold.Value.AssertHoldTicks, node.Threshold.Value.ReleaseHoldTicks));
     }
 
     // The helper reads the owner's own minimum mass at each admitted end and between; two plates keep their own rows in instance order.
@@ -60,7 +67,7 @@ public sealed class DeclaredContactLoadTests
     {
         Assert.Equal(ticks, ActivationTimerTransitions.Duration(.1f, cadence));
         var bench = Bench([PlacedParts.Plate(new(1), 0, (float)(PlateY), 0, .5f)]) with { Settings = WorkshopCadenceSettings.Default() with { Simulation = cadence } };
-        Assert.Equal(ticks, Assert.Single(WorkshopActivationCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, bench).Nodes.ToArray()).ReleaseHoldTicks);
+        Assert.Equal(ticks, Assert.Single(WorkshopActivationCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, bench).Nodes.ToArray()).Threshold!.Value.ReleaseHoldTicks);
     }
 
     // Negative control (static box, no capability): a Wall sized to the face's footprint compiles no row and no node.

@@ -223,8 +223,7 @@ public sealed class ElectricalNandTests
         open.Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle); // the control: the same parts without the closing wire are admitted
         var looped=open with {Connections=open.Connections.With(closing)};
         var refusal=EditRefusal.Is(WorkshopEditRejection.NonmonotoneFeedback,() => looped.Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
-        Assert.Contains("parts "+ids+".",refusal.Message,StringComparison.Ordinal);
-        Assert.InRange(refusal.Message.Length,1,StatusLineBudget);
+        Assert.Equal(ids,string.Join(", ",refusal.Connection!.Parts.Select(part=>part.Value)));
         // Wire order does not change the refusal.
         EditRefusal.Is(WorkshopEditRejection.NonmonotoneFeedback,()=>(open with {Connections=new(looped.Connections.Reverse().ToArray())}).Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
         // A stored save holding the loop is refused before any instance is constructed.
@@ -233,7 +232,7 @@ public sealed class ElectricalNandTests
         Assert.Equal(open,WorkshopSaveCodec.Decode(RuntimeTestServices.Core.Codecs.Commands, RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, SaveFixture.Elements,SaveFixture.Forged(open,10)).Construction); // control
         // The simulation refuses the candidate and keeps its construction.
         await using var device=new WorkshopGpuDevice(new CuriousContraptions.Simulation.BrowserGpuTransport(new CuriousContraptions.Abstractions.EventRingPublication()),new(101,206));
-        await using var simulation=new WorkshopSimulation(device,new WorkshopPhysicsEngineTests.StepClock(),CompiledSceneFixture.Compile(new(new(1), WorkshopCadenceSettings.Default(), WorkshopInstances.Empty)),
+        await using var simulation=new WorkshopSimulation(device,CompiledSceneFixture.Compile(new(new(1), WorkshopCadenceSettings.Default(), WorkshopInstances.Empty)),
             new(1),new WorkshopPhysicsEngineTests.NoInstallation(),GpuDeviceOwnership.Borrowed);
         Assert.Equal(WorkshopCommandOutcome.Applied,(await simulation.Initialize()).Outcome);
         var before=simulation.Scene;
@@ -241,31 +240,6 @@ public sealed class ElectricalNandTests
         Assert.Equal(before,simulation.Scene);
         Assert.Equal(WorkshopCommandOutcome.Applied,(await simulation.Construct(CompiledSceneFixture.Compile(open))).Outcome);
     }
-
-    /// <summary>The refusal fits the status line however long the loop: the first four ids, ascending, then a count.</summary>
-    [Theory]
-    [InlineData(3,"4, 10, 11, 12.")]
-    [InlineData(4,"4, 10, 11, 12 and 1 more.")]
-    [InlineData(40,"4, 10, 11, 12 and 37 more.")]
-    public void LongLoopRefusalNamesTheFirstPartsAndCountsTheRest(int bothGates,string named)
-    {
-        var parts=new List<IWorkshopInstance>{Battery(1,-8,true),WorkshopInput.Generic(RuntimeTestServices.Bundle, Kind,new(4),0,3,0,0,0,0,1)};
-        var links=new List<WorkshopConnection>{Link(1,4),Link(4,10,GatePorts.First),Link(9+(ulong)bothGates,4,GatePorts.First)};
-        for(var i=0;i<bothGates;i++)
-        {
-            var id=10+(ulong)i;
-            parts.Add(WorkshopInput.Generic(RuntimeTestServices.Bundle, BothGateTests.Kind,new(id),(float)(-12+3*(i%8)),3,(float)(-3-2*(i/8)),0,0,0,1)); // within the bench range
-            links.Add(Link(1,id));
-            if(i>0) links.Add(Link(id-1,id,GatePorts.First));
-        }
-        var looped=new WorkshopConstruction(new(2),WorkshopCadenceSettings.Default(),new(parts.ToArray()),Connections:new(links.ToArray()));
-        var refusal=EditRefusal.Is(WorkshopEditRejection.NonmonotoneFeedback,() => looped.Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
-        Assert.Equal("Break the wire loop through parts "+named+" This gate's output cannot feed its own inputs.",refusal.Message);
-        Assert.InRange(refusal.Message.Length,1,StatusLineBudget);
-    }
-    /// <summary>The bottom status line is a 480 px, 12 px-font, word-wrapped label two lines high (Workshop.MakeInterface,
-    /// Paragraph(…, 12, …, new(480, 28))): about 70 characters a line, so 120 characters keep a refusal within two lines.</summary>
-    private const int StatusLineBudget = 120;
 
     [Fact]
     public void CompiledGraphRejectsNonmonotoneCycleAsAnInvariant()
@@ -294,8 +268,8 @@ public sealed class ElectricalNandTests
         Assert.Throws<ArgumentOutOfRangeException>(()=>SupplyCycles.IsMonotone((LogicGateOperation)5));
         Assert.Equal(LogicGateOperation.Nand,DeclaredPhysics.Of(Kind).Electrical!.SupplyGraph!.Nodes.OfType<SupplyLogicDescriptor>().Single().Operation);
         var construction=SwitchMachine(GateConditions.Neither,true);
-        EditRefusal.Is(WorkshopEditRejection.InvalidConnection,()=>(construction with {Connections=construction.Connections.With(Link(1,Gate,new PortId("invalid")))}).Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
-        EditRefusal.Is(WorkshopEditRejection.InvalidConnection,()=>(construction with {Connections=construction.Connections.With(
+        EditRefusal.Is(WorkshopEditRejection.MalformedConnection,()=>(construction with {Connections=construction.Connections.With(Link(1,Gate,new PortId("invalid")))}).Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
+        EditRefusal.Is(WorkshopEditRejection.MalformedConnection,()=>(construction with {Connections=construction.Connections.With(
             new(new(3),new PortId("ActivationOut"),new(Gate),new PortId("ActivationIn"),WorkshopConnectionDomain.Activation))}).Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
         Assert.DoesNotContain(DeclaredPorts.Current.Of(Kind).ToArray(),port=>port.Domain==WorkshopConnectionDomain.Activation);
     }

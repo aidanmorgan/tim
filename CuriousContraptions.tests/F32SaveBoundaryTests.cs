@@ -73,7 +73,7 @@ public sealed class F32SaveBoundaryTests
         // save never reaches the live simulation: the refusal is the status the player reads, the simulation's committed read is the
         // same after the attempt, and it goes on advancing its own bench.
         await using var device = new WorkshopGpuDevice(new CuriousContraptions.Simulation.BrowserGpuTransport(new CuriousContraptions.Abstractions.EventRingPublication()), new(101, 206));
-        await using var simulation = new WorkshopSimulation(device, new WorkshopPhysicsEngineTests.StepClock(), CompiledSceneFixture.Compile(new(new(1), WorkshopCadenceSettings.Default(), WorkshopInstances.Empty)),
+        await using var simulation = new WorkshopSimulation(device, CompiledSceneFixture.Compile(new(new(1), WorkshopCadenceSettings.Default(), WorkshopInstances.Empty)),
             new(1), new WorkshopPhysicsEngineTests.NoInstallation(), GpuDeviceOwnership.Borrowed);
         Assert.Equal(WorkshopCommandOutcome.Applied, (await simulation.Initialize()).Outcome);
         Assert.Equal(WorkshopCommandOutcome.Applied, (await simulation.Construct(CompiledSceneFixture.Compile(Lesson("first_principles", .45f)))).Outcome);
@@ -181,7 +181,8 @@ public sealed class F32SaveBoundaryTests
     {
         // The save's own range rule, run on the opened record: exactly 120 s passes it, and the next f32 above is its OutOfRange
         // refusal (no domain guard is reached).
-        var construction = Lesson("delayed_signal", .45f);
+        var lesson = Lesson("delayed_signal", .45f);
+        var construction = lesson with { Settings = lesson.Settings with { RunLength = new(300f) } }; // the longest Run: only the goal's own range decides
         var goal = construction.Puzzle.Goal;
         Assert.Equal(WorkshopGoalKind.ActivatedAfter, goal.Kind);
         CuriousContraptions.Wire.SavedConstruction Opened(float seconds) => WorkshopSaveCodec.Open(RuntimeTestServices.Core.Codecs.Commands, SaveFixture.Forged(

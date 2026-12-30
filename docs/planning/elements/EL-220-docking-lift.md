@@ -38,9 +38,9 @@ Follows `elements/LinearPusher/LinearPusherElementDeclaration.cs:8`, mounted ver
 | `LowerDockOut` | Electrical | Output, Supply | (0.6, −0.05, 0.7) | Retracted |
 | `UpperDockOut` | Electrical | Output, Supply | (0.6, 0.1, 0.7) | Extended |
 
-The supply graph is the pusher's (`LinearPusherElementDeclaration.cs:49`–`:62`): one distribution node, a motor consumer on the slider, two command consumers and two `PrismaticContactControl` endpoint contacts. No signal node, no store.
+The supply graph is the pusher's (`LinearPusherElementDeclaration.cs:49`–`:62`): one distribution node, a motor consumer on the slider, two command consumers and two endpoint contacts, each controlled by the pusher's threshold node at that stop. No store.
 
-- **Presentation.** Tray body binding; indicator from `CommittedPrismaticPhase` (held slate, moving cyan, blocked gold); mast scale from `travel`.
+- **Presentation.** Tray body binding; indicator from `CommittedPrismaticPhase` (held slate, moving cyan, blocked ochre `#e8b764`); mast scale from `travel`.
 - **Palette.** Motion, "Docking lift"; order 138 (coordinator decision 36, [palette allocation](readiness/palette-allocation.md)).
 
 ### Art and solidity

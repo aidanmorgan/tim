@@ -12,7 +12,7 @@ It adds no delivery rule. The rules it relies on are **Family slice**, **Duplica
 
 The order of work is the roadmap's [current programme](vertical-delivery.md#current-programme--repairs-the-engine-programme-every-element-then-browsers); this section does not restate it. Every structural story, Family slice, run member, closure review, refinement and Early level proof below takes its place there, each also after its own *Depends on* engine stories. S6b to S6g are replanned at dispatch from the published main that contains the slice before them (coordinator decision 43, 24 November 2026).
 
-Every row of sections 1 and 2 is therefore "after the engine programme (owner decision 3a)"; the tables name only the further stories each waits for.
+Every row of sections 1 and 2 starts as soon as the engine features it uses are delivered (owner decision 24an, 24 December 2026); the tables name the stories each waits for. "After the engine programme" in this document is read the same way.
 
 ## 1. Family slices and runs
 
@@ -20,7 +20,7 @@ Every row of sections 1 and 2 is therefore "after the engine programme (owner de
 
 | Family | Identities | Waits for, beyond the programme | Source |
 |---|---|---|---|
-| Ball presets | [EL-077 Soccer ball](../elements/EL-077-soccer-ball.md), [EL-091 Cannonball](../elements/EL-091-cannonball.md) | Admission by their own slice ([coverage reader](../elements/EL-223-passive-impact-scoop.md#el-223-coverage-reader): their todo is a shared scope index) | Batch L; the delivered Tennis ball declaration shape (`elements/TennisBall/TennisBallElementDeclaration.cs:9`–`:57`). [EL-239 Baseball](../elements/EL-239-baseball.md) is delivered (`fa86969f`); its repair is in section 5. Disqualified if the Cannon's chamber does not admit the cannonball's radius |
+| Ball presets (split) | [EL-077 Soccer ball](../elements/EL-077-soccer-ball.md), [EL-091 Cannonball](../elements/EL-091-cannonball.md) | No longer a family: split on 24 December 2026, because the two are first taught at levels 2b and 45. Each is a single element of [element batch 1](../../../_bmad-output/implementation-artifacts/spec-element-batch-1.md) | Batch L. [EL-239 Baseball](../elements/EL-239-baseball.md) is delivered (`fa86969f`); its repair is in section 5 |
 | Barrier materials | EL-073 Brick barrier, EL-074 Wood barrier | Admission by their own slice ([coverage reader](../elements/EL-223-passive-impact-scoop.md#el-223-coverage-reader): their todo is a shared scope index); EL-073's strength row: `ENGINE-FRACTURE`; EL-074's combustion row: the thermal engines and `ENGINE-IGNITION-BLAST` | Static resizable box (`elements/Wall/WallElementDeclaration.cs:8`, `:26`–`:30`) |
 | Rope materials | EL-205 Rope (the declared rope material, not a closure), EL-067 Steel cable | `ENGINE-CONNECTION-MATERIALS` (solid strand), which converts the delivered rope in the same change | Batches I and J; owner decision 1 |
 | Connection materials | EL-200 Drive belt, EL-201 Drive chain (new declared materials the player chooses; the delivered rigid connection stays the default) | `ENGINE-CONNECTION-MATERIALS`, then `ENGINE-MECHANICAL-LINKS` | Batch J; owner decision 2 |

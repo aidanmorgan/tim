@@ -20,8 +20,9 @@ public enum SimulationEventKind : uint
     ThresholdReached = 3,
     /// <summary>A bistable memory's boundary resolution changing its state. Level: the new state (1 on, 0 off).</summary>
     MemoryChanged = 4,
-    /// <summary>A contact-load level rising or releasing. Magnitude: the row's measured mass that tick (kg); Level: 1 or 0.</summary>
-    ContactLoad = 5,
+    /// <summary>A threshold's or a boolean node's level rising or releasing. Magnitude: the scalar the threshold observed that tick, in
+    /// its own unit, or 0 for a boolean node; Level: 1 or 0.</summary>
+    LevelChanged = 5,
     /// <summary>A residence capture latching. Other: the captured body.</summary>
     Captured = 6,
     /// <summary>A supply source's availability edge. Magnitude: the remaining energy (J); Level: 1 available, 0 unavailable.</summary>
@@ -54,7 +55,7 @@ public readonly record struct EventDescriptor(SimulationEventKind Kind, SignalNo
     CuriousContraptions.Gpu.LocalContactTouchId? Touch = null);
 
 public enum EventSourceIdentity : byte { Owner, Signal, FiniteWorkActuator, IntegrityObserver, CoordinateTravelObserver, ContactTouch }
-public enum SignalEventMagnitude : byte { None, ApproachSpeed, MeasuredMass }
+public enum SignalEventMagnitude : byte { None, ApproachSpeed, ObservedScalar }
 
 internal delegate void EventPayloadValidation(in SimulationEventRecord record);
 
@@ -75,7 +76,7 @@ public static class SimulationEvents
         (SimulationEventKind.Passage, new(SimulationDomain.Mechanical, EventSourceIdentity.Signal)),
         (SimulationEventKind.ThresholdReached, new(SimulationDomain.Signal, EventSourceIdentity.Signal)),
         (SimulationEventKind.MemoryChanged, new(SimulationDomain.Signal, EventSourceIdentity.Signal)),
-        (SimulationEventKind.ContactLoad, new(SimulationDomain.Mechanical, EventSourceIdentity.Signal, SignalEventMagnitude.MeasuredMass)),
+        (SimulationEventKind.LevelChanged, new(SimulationDomain.Signal, EventSourceIdentity.Signal, SignalEventMagnitude.ObservedScalar)),
         (SimulationEventKind.Captured, new(SimulationDomain.Mechanical, EventSourceIdentity.Owner)),
         (SimulationEventKind.ElectricalPowered, new(SimulationDomain.Electrical, EventSourceIdentity.Owner)),
         (SimulationEventKind.TriggerActivated, new(SimulationDomain.Signal, EventSourceIdentity.Signal, SignalEventMagnitude.ApproachSpeed)),

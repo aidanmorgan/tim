@@ -34,7 +34,7 @@ public sealed class SignalLampElementDeclaration : ISignalElement, ISceneGeometr
     /// <summary>The only input that admits a level: a lamp then follows that one level output alone.</summary>
     public IReadOnlyList<PortDescriptor> Ports =>
     [
-        new(ActivationIn, SimulationDomain.Signal, PortDirection.Input, PortRole.ActivationIn, new("ActivationIn"), PortSignalKind.Level, Vector3.Zero, -Vector3.UnitY)
+        new(ActivationIn, SimulationDomain.Signal, PortDirection.Input, PortRole.ActivationIn, new("Signal in"), PortSignalKind.Level, Vector3.Zero, -Vector3.UnitY)
     ];
 
     public IReadOnlyList<SceneBodyGeometry> SceneBodies =>

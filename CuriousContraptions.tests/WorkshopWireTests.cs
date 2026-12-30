@@ -9,243 +9,51 @@ namespace CuriousContraptions.Tests;
 
 public sealed class WorkshopWireTests
 {
-    // The installed master derivation epoch of every reply below that does not exercise a re-derivation.
-    private static readonly ClockDerivationEpoch Derived = new(0);
-    public enum FaultTrigger { ProbeLimitReply, ElapsedReply, ElapsedService }
+    private static WorkshopSchedule SharedSchedule() =>
+        new(WorkshopCadenceSettings.Default(), new(2), new(new(1), new(3), new(0), WorldPlayback.Running));
 
-    // Story 9.4b (game-grade envelope): a recovery episode that cannot re-qualify recalibrates and continues. It never
-    // throws or terminates the session; the lapse is a counted, typed ClockRecalibrated occurrence in the single
-    // production build, and fresh calibration re-qualifies the mapping.
+    /// <summary>performance.now is a number of milliseconds with a fraction.</summary>
     [Theory]
-    [InlineData(WorkshopRuntimeRole.Browser, FaultTrigger.ProbeLimitReply)]
-    [InlineData(WorkshopRuntimeRole.Animation, FaultTrigger.ProbeLimitReply)]
-    [InlineData(WorkshopRuntimeRole.Browser, FaultTrigger.ElapsedReply)]
-    [InlineData(WorkshopRuntimeRole.Animation, FaultTrigger.ElapsedReply)]
-    [InlineData(WorkshopRuntimeRole.Browser, FaultTrigger.ElapsedService)]
-    [InlineData(WorkshopRuntimeRole.Animation, FaultTrigger.ElapsedService)]
-    public void RecoveryLapseRecalibratesContinuesAndReportsExactContext(WorkshopRuntimeRole role, FaultTrigger trigger)
-    {
-        var (clock, lapse, now) = RecoveryFaultScenario(role, trigger);
-        Assert.Equal(0UL, clock.Recalibrations);
-        lapse();
-        Assert.Equal(ClockMappingState.Expired, clock.State);
-        Assert.False(clock.IsQualified);
-        // A reply that settles the lapsed episode is still a genuine accepted interval: it seeds fresh calibration.
-        Assert.Equal(trigger == FaultTrigger.ElapsedReply ? 1 : 0, clock.ValidProbeCount);
-        Assert.Equal(2UL, clock.DisplayEpoch);
-        Assert.Equal(1UL, clock.Recalibrations);
-        var cause = trigger == FaultTrigger.ProbeLimitReply ? ClockRecalibrationCause.ProbeLimit : ClockRecalibrationCause.Elapsed;
-        Assert.Equal(new ClockRecalibration(role, cause, 1, 2, new(now)), clock.LastRecalibration);
-        var records = clock.Diagnostics.Snapshot();
-        clock.Observe(new(now));
-        Assert.Single(clock.Diagnostics.Snapshot());
-        Assert.Equal(1UL, clock.Recalibrations);
+    [InlineData(0, 0L)]
+    [InlineData(double.Epsilon, 0L)]
+    [InlineData(0.001953125, 1_953L)]
+    [InlineData(0.00390625, 3_906L)]
+    [InlineData(86_400_000.005, 86_400_000_005_000L)]
+    public void AReadingOfAThreadsClockIsItsNearestNanosecond(double milliseconds, long nanoseconds) =>
+        Assert.Equal(nanoseconds, MonotonicNanoseconds.FromMilliseconds(milliseconds).Value);
 
-        // Startup calibration re-qualifies the mapping in the same session (after any expired probe's lifetime).
-        var restart = now + WorkshopClockMapping.ProbeLifetime + 1;
-        var probes = 0;
-        for (; clock.State != ClockMappingState.Ready; probes++)
-        {
-            Assert.True(probes < WorkshopClockMapping.ProbeCapacity, "requalifies within one full calibration");
-            var sent = restart + probes * WorkshopClockMapping.StartupSpacing;
-            var probe = clock.BeginProbe(new(sent))!.Value;
-            Assert.Equal(ClockProbeOutcome.Accepted, clock.Receive(new(probe,
-                new(sent + 50_000_000), new(sent + 50_000_000), new(sent + 100_000), Derived)).Outcome);
-        }
-        Assert.True(clock.TryMasterNow(new(restart + probes * WorkshopClockMapping.StartupSpacing), out _));
-        Assert.Equal(1UL, clock.Recalibrations);
-
-        var record = Assert.IsType<ClockRecalibrationDiagnostic>(Assert.Single(records));
-        Assert.Equal(role, record.Peer.RequesterRole);
-        Assert.Equal(cause, record.Cause);
-        Assert.Equal(1UL, record.Count);
-        Assert.Equal(ClockMappingState.Recovering, record.StateBefore);
-        Assert.Equal(ulong.MaxValue, record.Peer.Session.Low);
-        Assert.Equal(9007199254740993UL, record.Peer.Session.High);
-        Assert.Equal(9007199254740995UL, record.Peer.Generation.Value);
-        Assert.Equal(9007199254740997UL, record.Peer.RequesterGeneration.Value);
-        Assert.Equal(now, record.At.Value);
-        Assert.Equal(1UL, record.DisplayEpoch);
-        Assert.Equal(8, record.Slots.Length);
-        Assert.Equal(trigger == FaultTrigger.ElapsedService, record.Reply is null);
-        Assert.Equal(trigger == FaultTrigger.ProbeLimitReply, record.Pending is null);
-        const long origin = 9_007_199_254_740_993;
-        Assert.Equal(origin + 321_295_000, record.RecoveryStarted.Value);
-        Assert.Equal(trigger == FaultTrigger.ProbeLimitReply ? 8 : 1, record.RecoverySends);
-        var slot = Assert.Single(record.Slots, value => value.Sequence.Value == (trigger == FaultTrigger.ProbeLimitReply ? 17UL : 9UL));
-        Assert.Equal(origin + (trigger == FaultTrigger.ProbeLimitReply ? 401_295_000 : 321_295_000), slot.Receipt.Value);
-        Assert.Equal(new ClockInterval(48505000, 50200000), slot.Interval);
-        if (trigger != FaultTrigger.ElapsedService)
-        {
-            var reply = record.Reply!.Value;
-            Assert.Equal(now, reply.RequesterReceived.Value);
-            var master = origin + (trigger == FaultTrigger.ProbeLimitReply ? 450_000_000 : 380_000_000);
-            Assert.Equal(master, reply.MasterReceived.Value);
-            Assert.Equal(master, reply.MasterSent.Value);
-            Assert.Equal(trigger == FaultTrigger.ProbeLimitReply ? 17UL : 10UL, reply.Probe.Sequence.Value);
-            Assert.Equal(origin + (trigger == FaultTrigger.ProbeLimitReply ? 400_000_000 : 330_000_000), reply.Probe.RequesterSent.Value);
-        }
-        if (trigger != FaultTrigger.ProbeLimitReply)
-        {
-            Assert.Equal(10UL, record.Pending!.Value.Sequence.Value);
-            Assert.Equal(origin + 330_000_000, record.Pending.Value.RequesterSent.Value);
-        }
-    }
-
-    // Diagnostic delivery failure is visible in the journal and cannot interrupt recalibration.
     [Theory]
-    [InlineData(WorkshopRuntimeRole.Browser)]
-    [InlineData(WorkshopRuntimeRole.Animation)]
-    public void RecalibrationDiagnosticDeliveryFailureLeavesTheMappingRecalibrated(WorkshopRuntimeRole role)
-    {
-        var diagnostics = new WorkshopDiagnostics(_ => throw new System.IO.IOException("Controlled diagnostic delivery failure."));
-        var (clock, lapse, _) = RecoveryFaultScenario(role, FaultTrigger.ElapsedService, diagnostics);
-        lapse();
-        Assert.Equal(ClockMappingState.Expired, clock.State);
-        Assert.Equal(1UL, clock.Recalibrations);
-        Assert.Contains("Controlled diagnostic delivery failure.", diagnostics.Incomplete);
-        Assert.IsType<ClockRecalibrationDiagnostic>(Assert.Single(diagnostics.Snapshot()));
-    }
-
-    private static (WorkshopClockMapping Clock, Action Lapse, long Now) RecoveryFaultScenario(
-        WorkshopRuntimeRole role, FaultTrigger trigger, WorkshopDiagnostics? diagnostics = null)
-    {
-        const long origin = 9_007_199_254_740_993;
-        var clock = new WorkshopClockMapping(new(new(ulong.MaxValue, (ulong)origin),
-            new((ulong)origin + 2), new(0), new((ulong)origin + 4), new(100_000), role), diagnostics);
-        void Probe(long offset, long roundtrip = 0)
-        {
-            var sent = origin + offset;
-            var probe = clock.BeginProbe(new(sent))!.Value;
-            Assert.Equal(ClockProbeOutcome.Accepted, clock.Receive(new(probe,
-                new(sent + 50_000_000), new(sent + 50_000_000), new(sent + roundtrip), Derived)).Outcome);
-        }
-        for (var i = 0; i < 8; i++) Probe(i * 10_000_000);
-        Probe(320_000_000, 1_295_000);
-        Assert.Equal(ClockMappingState.Recovering, clock.State);
-        if (trigger == FaultTrigger.ProbeLimitReply)
-        {
-            for (var i = 0; i < 7; i++) Probe(330_000_000 + i * 10_000_000, 1_295_000);
-            var probe = clock.BeginProbe(new(origin + 400_000_000))!.Value;
-            var now = origin + 401_295_000;
-            return (clock, () => clock.Receive(new(probe, new(origin + 450_000_000),
-                new(origin + 450_000_000), new(now), Derived)), now);
-        }
-        var pending = clock.BeginProbe(new(origin + 330_000_000))!.Value;
-        var expired = origin + 321_295_000 + WorkshopClockMapping.RecoveryLifetime + 1;
-        return (clock, trigger == FaultTrigger.ElapsedService
-            ? () => clock.Observe(new(expired))
-            : () => clock.Receive(new(pending, new(origin + 380_000_000),
-                new(origin + 380_000_000), new(expired), Derived)), expired);
-    }
-
-    [Fact]
-    public void PresentationDiagnosticBindsCadencePulseAndFullWidthTimeWithoutARecordCap()
-    {
-        using var transport = new WorkshopActivationAnimationTests.NativeClient();
-        var client = transport.Client;
-        var sample = new WorkshopPresentationSample(default, null, new(default), PresentationQuality.AwaitingHistory,
-            new(new(100), 1, 1, new(2), null, null, null));
-        var scene = new PresentationScene(3, 70_000, 300, new(18_014_398_509_481_985, 1024), 0, 0, 0, 0, 0, 0, 1);
-        for (var index = 0; index < 70; index++) client.RecordPresentation(sample, false, scene with { Frame = (ulong)index });
-        var records = client.Observation.Diagnostics(client.Observation.Session, default).Value!
-            .Select(receipt => receipt.Record).OfType<WorkshopPresentationDiagnostic>().ToArray();
-        Assert.Equal(70, records.Length);
-        Assert.Equal(0UL, records[0].Scene.Frame);
-        Assert.Equal(69UL, records[^1].Scene.Frame);
-        Assert.Equal(18_014_398_509_481_985UL, records[^1].Scene.SimulationTime.Ordinal);
-        Assert.Equal(1024f, records[^1].Scene.SimulationTime.Phase);
-        Assert.Equal(70_000u, records[^1].Scene.PositionWrites);
-        Assert.Equal(300u, records[^1].Scene.PartCount);
-        Assert.Equal(transport.Schedule.Revision, records[^1].Cadence);
-        Assert.False(records[^1].Selected);
-        Assert.Equal(PresentationQuality.AwaitingHistory, records[^1].Sample.Quality);
-    }
-
-    [Fact]
-    public void MasterClockProjectionKeepsBothBoundsAndDoesNotAuthorizeAnEarlyPulse()
-    {
-        var peer = new WorkshopClockPeer(Session, new(1), new(25_000_000), new(1), new(100_000), WorkshopRuntimeRole.Browser);
-        var clock = new WorkshopClockMapping(peer);
-        for (var i = 0; i < 8; i++)
-        {
-            var sent = i * 10_000_000L;
-            var probe = clock.BeginProbe(new(sent))!.Value;
-            Assert.Equal(ClockProbeOutcome.Accepted,
-                clock.Receive(new(probe, new(sent + 50_000_000), new(sent + 50_000_000), new(sent + 500_000), Derived)).Outcome);
-        }
-        Assert.True(clock.TryMasterNow(new(74_800_000), out var master));
-        Assert.Equal((Int128)98_997_850, master.Lower);
-        Assert.Equal((Int128)100_102_150, master.Upper);
-        Assert.Equal(new PulseOrdinal(5), WorkshopPulse.Due(new(60, 1), new(checked((long)master.Lower))));
-        Assert.Equal(new PulseOrdinal(6), WorkshopPulse.Due(new(60, 1), new(checked((long)master.Upper))));
-        clock.Retire();
-        Assert.Throws<InvalidOperationException>(() => clock.TryMasterNow(new(74_800_001), out _));
-    }
-
-    [Fact]
-    public void MasterPeerAndProbeBindEveryRequesterAndAuthorityIdentity()
-    {
-        var peer = new WorkshopClockPeer(Session, new(9), new(50_000_000), new(7), new(100_000), WorkshopRuntimeRole.Animation);
-        var probe = new ClockProbe(Session, peer.Generation, peer.RequesterGeneration, peer.RequesterRole, new(1), new(100_000_000));
-        var bytes = WorkshopClockWire.EncodeProbe(probe, peer);
-        Assert.Equal(80, bytes.Length);
-        Assert.Equal(probe, WorkshopClockWire.DecodeProbe(bytes, peer));
-        foreach (var offset in new[] { 8, 24, 32, 40, 56, 60 })
-        {
-            var corrupt = (byte[])bytes.Clone(); corrupt[offset] ^= 1;
-            Assert.ThrowsAny<ArgumentException>(() => WorkshopClockWire.DecodeProbe(corrupt, peer));
-        }
-        var reply = WorkshopClockWire.EncodeReply(bytes, peer, new(150_000_000), new(150_000_000), new(7));
-        Assert.Throws<ArgumentException>(() => WorkshopClockWire.EncodeReply(bytes, peer, new(49_999_999), new(50_000_000), new(7)));
-        var preOrigin = (byte[])reply.Clone();
-        BinaryPrimitives.WriteInt64LittleEndian(preOrigin.AsSpan(80), 49_999_999);
-        Assert.Throws<ArgumentException>(() => WorkshopClockWire.DecodeReply(preOrigin, peer, new(100_000_000)));
-        var mapping = new WorkshopClockMapping(peer);
-        Assert.Equal(probe, mapping.BeginProbe(new(100_000_000))!.Value);
-        Assert.Throws<ArgumentException>(() => WorkshopClockWire.DecodeReply(preOrigin, peer, new(100_000_000)));
-        Assert.Equal(probe, mapping.Pending!.Value);
-        Assert.Equal(0, mapping.ValidProbeCount);
-        Assert.Equal(ClockProbeOutcome.Accepted,
-            mapping.Receive(WorkshopClockWire.DecodeReply(reply, peer, new(100_000_000))).Outcome);
-        Assert.Equal(1, mapping.ValidProbeCount);
-        Assert.Equal(104, reply.Length);
-        Assert.Equal(new ClockReply(probe, new(150_000_000), new(150_000_000), new(100_000_000), new(7)),
-            WorkshopClockWire.DecodeReply(reply, peer, new(100_000_000)));
-        Assert.Throws<ArgumentException>(() => WorkshopClockWire.DecodePeer(new byte[40]));
-        var oldVersion = WorkshopClockWire.EncodePeer(peer);
-        BinaryPrimitives.WriteUInt32LittleEndian(oldVersion, 2);
-        Assert.Throws<ArgumentException>(() => WorkshopClockWire.DecodePeer(oldVersion));
-    }
-
-    private static WorkshopSchedule SharedSchedule() => WorkshopScheduleRules.Create(
-        WorkshopCadenceSettings.Default(), new(2), new(1), new(1000), new(50_000_000),
-        new(new(1), new(3), new(0), new(50_000_000), WorldPlayback.Running));
+    [InlineData(-1d)]
+    [InlineData(double.NaN)]
+    [InlineData(double.PositiveInfinity)]
+    [InlineData(1e13)]
+    public void AReadingThatIsNoMomentIsRefused(double milliseconds) =>
+        Assert.Throws<ArgumentOutOfRangeException>(() => MonotonicNanoseconds.FromMilliseconds(milliseconds));
 
     [Fact]
     public void SharedScheduleCommitBindsIdentitiesRoutesAndReservedFields()
     {
         var schedule = SharedSchedule();
-        var header = new ScheduleControlHeader(ScheduleControlKind.Commit, Session, new(1), new(2), new(3),
+        var header = new ScheduleControlHeader(ScheduleControlKind.Commit, Session, new(2), new(3),
             WorkshopRuntimeRole.Simulation, WorkshopRuntimeRole.Browser);
         var bytes = new byte[WorkshopScheduleWire.HeaderBytes + WorkshopScheduleWire.ScheduleBytes];
         WorkshopScheduleWire.WriteCommit(header, schedule, bytes);
         Assert.Equal(schedule, WorkshopScheduleWire.ReadCommit(bytes, out var decoded));
         Assert.Equal(header, decoded);
         Assert.Equal(0u, BinaryPrimitives.ReadUInt32LittleEndian(bytes)); // Story 9A.1 (F.10): the former version word is zero padding
-        foreach (var offset in new[] { 0, 60, 64 + 108, 64 + 120 })
+        foreach (var offset in new[] { 0, 52, 56 + 68 })
         {
             var malformed = (byte[])bytes.Clone(); malformed[offset] = 1;
             Assert.Throws<ArgumentException>(() => WorkshopScheduleWire.ReadCommit(malformed, out _));
         }
-        foreach (var offset in new[] { 24, 32, 40 })
+        foreach (var offset in new[] { 24, 32 })
         {
             var wrongIdentity = (byte[])bytes.Clone();
             BinaryPrimitives.WriteUInt64LittleEndian(wrongIdentity.AsSpan(offset), 99);
             Assert.Throws<ArgumentException>(() => WorkshopScheduleWire.ReadCommit(wrongIdentity, out _));
         }
         var wrongRoute = (byte[])bytes.Clone();
-        BinaryPrimitives.WriteUInt32LittleEndian(wrongRoute.AsSpan(48), (uint)WorkshopRuntimeRole.Animation);
+        BinaryPrimitives.WriteUInt32LittleEndian(wrongRoute.AsSpan(40), (uint)WorkshopRuntimeRole.Animation);
         Assert.Throws<ArgumentException>(() => WorkshopScheduleWire.ReadCommit(wrongRoute, out _));
         Assert.Throws<ArgumentException>(() => WorkshopScheduleWire.ReadCommit(bytes.AsSpan(0, bytes.Length - 1), out _));
         Assert.Throws<ArgumentException>(() => WorkshopScheduleWire.ReadCommit(new byte[bytes.Length + 1], out _));
@@ -264,49 +72,40 @@ public sealed class WorkshopWireTests
     [InlineData(5u, WorkshopRuntimeRole.Animation, WorkshopRuntimeRole.Simulation)]
     public void ScheduleControlsAreOnlySimulationToConsumer(uint kind, WorkshopRuntimeRole sender, WorkshopRuntimeRole recipient)
     {
-        var abort = new ScheduleControlHeader(ScheduleControlKind.Abort, Session, new(1), new(2), new(3),
+        var abort = new ScheduleControlHeader(ScheduleControlKind.Abort, Session, new(2), new(3),
             WorkshopRuntimeRole.Simulation, WorkshopRuntimeRole.Browser);
         var bytes = new byte[WorkshopScheduleWire.HeaderBytes + WorkshopScheduleWire.AbortBytes];
         WorkshopScheduleWire.WriteHeader(abort, bytes.AsSpan(0, WorkshopScheduleWire.HeaderBytes));
         BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(WorkshopScheduleWire.HeaderBytes), (uint)WorkshopRejection.Transport);
         Assert.Equal(abort, WorkshopScheduleWire.ReadHeader(bytes));
         BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(4), kind);
-        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(48), (uint)sender);
-        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(52), (uint)recipient);
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(40), (uint)sender);
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(44), (uint)recipient);
         Assert.Throws<ArgumentException>(() => WorkshopScheduleWire.ReadHeader(bytes));
         if (Enum.IsDefined((ScheduleControlKind)kind))
             Assert.Throws<ArgumentException>(() => (abort with { Sender = sender, Recipient = recipient }).Validate());
     }
 
     [Fact]
-    public void ScheduleAdmissionRejectsUnreachableNextPulseAndUnadmittedDisplay()
+    public void ScheduleAdmissionRejectsAnUnadmittedDisplay()
     {
         var basis = SharedSchedule();
         var schedule = basis with { Settings = basis.Settings with { Presentation = PresentationCadence.AdmittedDisplay } };
         schedule.ValidateDisplay(new(60, 1));
         Assert.Throws<ArgumentException>(() => schedule.ValidateDisplay(new(60000, 1001)));
-        var late = new MasterTimeNanoseconds(long.MaxValue);
-        Assert.Throws<OverflowException>(() => WorkshopScheduleRules.Create(schedule.Settings, new(3), new(1), new(0),
-            late, schedule.World));
-        Assert.Throws<OverflowException>(() => WorkshopScheduleRules.Create(schedule.Settings, new(3), new(1), new(5_000_000),
-            new(long.MaxValue - 10_000_000), schedule.World));
-        var bytes = new byte[WorkshopScheduleWire.ScheduleBytes];
-        WorkshopScheduleWire.WriteSchedule(basis, bytes);
-        Assert.Throws<ArgumentException>(() => WorkshopScheduleWire.WriteSchedule(
-            schedule with { FirstPresentation = new(1) }, bytes));
-        Assert.Equal(basis, WorkshopScheduleWire.ReadSchedule(bytes));
     }
 
     [Fact]
-    public void PhysicalDebtUsesUnclampedMasterElapsedAndStrictHundredMillisecondBoundary()
+    public void ARunLosesTimeOnlyBeyondAHundredMillisecondsOfLateness()
     {
-        var schedule = SharedSchedule();
-        Assert.False(schedule.ExceedsPhysicalDebt(new(0), new(150_000_000)));
-        Assert.True(schedule.ExceedsPhysicalDebt(new(0), new(150_000_001)));
-        Assert.Equal(new SimulationTick(3600), schedule.World.DueTick(schedule.Settings, new(31_050_000_000)));
-        Assert.True(schedule.ExceedsPhysicalDebt(new(3599), new(31_050_000_000)));
-        Assert.False((schedule with { World = schedule.World with { Playback = WorldPlayback.Paused } })
-            .ExceedsPhysicalDebt(new(0), new(31_050_000_000)));
+        var settings = WorkshopCadenceSettings.Default();
+        var run = new WorkshopRunClock(new(0), new(50_000_000));
+        Assert.Equal(run, run.WithoutLateTime(settings, new(0), new(150_000_000)));
+        var later = run.WithoutLateTime(settings, new(0), new(150_000_001));
+        Assert.True(later.Start.Value > run.Start.Value);
+        // Judged again at once, nothing more is lost, and the run is still a little late: it goes on from work that is due.
+        Assert.Equal(later, later.WithoutLateTime(settings, new(0), new(150_000_001)));
+        Assert.True(later.DueTick(settings, new(150_000_001)).Value > 0);
     }
 
     [Theory]
@@ -321,24 +120,21 @@ public sealed class WorkshopWireTests
         var pulse = (ulong)originSeconds * frequency;
         Assert.Equal(new PulseOrdinal(pulse), WorkshopPulse.Due(rate, new(origin + before)));
         Assert.Equal(new PulseOrdinal(pulse + 1), WorkshopPulse.Due(rate, new(origin + first)));
-        Assert.Equal(new MasterTimeNanoseconds(origin + first), WorkshopPulse.Deadline(rate, new(pulse + 1)));
+        Assert.Equal(new ElapsedNanoseconds(origin + first), WorkshopPulse.Deadline(rate, new(pulse + 1)));
         Assert.Equal(new PulseOrdinal(frequency), WorkshopPulse.Due(rate, new(1_000_000_000)));
-        Assert.Equal(new MasterTimeNanoseconds(1_000_000_000), WorkshopPulse.Deadline(rate, new(frequency)));
+        Assert.Equal(new ElapsedNanoseconds(1_000_000_000), WorkshopPulse.Deadline(rate, new(frequency)));
         Assert.NotEqual(first * frequency, WorkshopPulse.Deadline(rate, new(frequency)).Value);
     }
 
     [Fact]
-    public void SharedPulseRejectsUnrepresentableDeadlinesAndStartsAfterTheInstall()
+    public void SharedPulseRejectsUnrepresentableDeadlinesAndTimesBeforeItsStart()
     {
-        // 30 Hz pulses fall at 33.3 ms, 66.7 ms and 100 ms: the first pulse is the one after the installation instant.
-        Assert.Equal(new PulseOrdinal(2), WorkshopPulse.FirstAfter(new(30, 1), new(50_000_000)));
-        Assert.Equal(new PulseOrdinal(4), WorkshopPulse.FirstAfter(new(30, 1), new(100_000_000)));
-        Assert.Equal(new MasterTimeNanoseconds(66_666_667), WorkshopPulse.Deadline(new(30, 1), new(2)));
+        Assert.Equal(new ElapsedNanoseconds(66_666_667), WorkshopPulse.Deadline(new(30, 1), new(2)));
         Assert.Throws<OverflowException>(() => WorkshopPulse.Deadline(new(30, 1), new(ulong.MaxValue)));
         Assert.Equal(new PulseOrdinal(2_213_609_288_845), WorkshopPulse.Due(new(240, 1), new(long.MaxValue)));
         Assert.Throws<ArgumentOutOfRangeException>(() => WorkshopPulse.Due(new(60, 1), new(-1)));
-        Assert.Throws<ArgumentException>(() => WorkshopPulse.FromNative(new(99), new(100)));
-        Assert.Equal(new MasterTimeNanoseconds(1), WorkshopPulse.FromNative(new(101), new(100)));
+        Assert.Throws<ArgumentException>(() => new MonotonicNanoseconds(99).Since(new(100)));
+        Assert.Equal(new ElapsedNanoseconds(1), new MonotonicNanoseconds(101).Since(new(100)));
     }
 
     [Theory]
@@ -351,27 +147,24 @@ public sealed class WorkshopWireTests
         settings.Validate();
         Assert.Equal(substeps, settings.PhysicalStepsPerCommit);
         Assert.Equal(ticks, settings.RunTickLimit);
-        Assert.Equal(WorkshopCadenceSettings.PhysicalOrdinalLimit, ticks * substeps);
-        Assert.Equal(new MasterTimeNanoseconds(30_000_000_000),
+        Assert.Equal(14_400UL, ticks * substeps); // 30 s of 480 Hz physical steps at every cadence
+        Assert.Equal(new ElapsedNanoseconds(30_000_000_000),
             WorkshopPulse.Deadline(settings.SimulationRate, new(ticks)));
     }
 
     [Fact]
-    public void WorldPauseLeavesAutonomousMasterPulsesAdvancingAndResumeWaitsAWholePeriod()
+    public void ARunGoesOnFromItsTickAWholePeriodAfterItsStart()
     {
         var settings = WorkshopCadenceSettings.Default();
-        var projection = new WorkshopWorldProjection(new(1), new(1), new(0), new(100_000_000), WorldPlayback.Running);
-        Assert.Equal(new SimulationTick(0), projection.DueTick(settings, new(108_333_333)));
-        Assert.Equal(new SimulationTick(1), projection.DueTick(settings, new(108_333_334)));
-        var paused = new WorkshopWorldProjection(new(1), new(2), new(7), new(200_000_000), WorldPlayback.Paused);
-        Assert.Equal(new SimulationTick(7), paused.DueTick(settings, new(10_000_000_000)));
-        Assert.Equal(new PulseOrdinal(600), WorkshopPulse.Due(settings.AnimationRate, new(10_000_000_000)));
-        var resumed = paused with { Epoch = new(3), AnchorMaster = new(10_000_000_000), Playback = WorldPlayback.Running };
+        var run = new WorkshopRunClock(new(0), new(100_000_000));
+        Assert.Equal(new SimulationTick(0), run.DueTick(settings, new(108_333_333)));
+        Assert.Equal(new SimulationTick(1), run.DueTick(settings, new(108_333_334)));
+        var resumed = new WorkshopRunClock(new(7), new(10_000_000_000));
         Assert.Equal(new SimulationTick(7), resumed.DueTick(settings, new(10_008_333_333)));
         Assert.Equal(new SimulationTick(8), resumed.DueTick(settings, new(10_008_333_334)));
         Assert.Equal(new SimulationTick(3600), resumed.DueTick(settings, new(long.MaxValue)));
         Assert.Throws<ArgumentException>(() => resumed.DueTick(settings, new(9_999_999_999)));
-        Assert.Throws<ArgumentException>(() => (paused with { Playback = WorldPlayback.Completed }).Validate(settings));
+        Assert.Throws<ArgumentException>(() => new WorkshopWorldProjection(new(1), new(2), new(7), WorldPlayback.Completed).Validate(settings));
     }
 
     [Fact]
@@ -397,10 +190,7 @@ public sealed class WorkshopWireTests
         Assert.Equal(AnimationCadence.Hz60, settings.Animation);
         Assert.Equal(PresentationCadence.Hz60, settings.Presentation);
         Assert.Equal(new PulseRate(60, 1), settings.PresentationRate);
-        var schedule = WorkshopScheduleRules.Create(settings, new(1), new(1), new(0), new(0),
-            new(new(1), new(1), new(0), new(0), WorldPlayback.Building));
-        schedule.ValidateDisplay(new(144, 1));
-        Assert.Equal(new MasterTimeNanoseconds(16_666_667), WorkshopPulse.Deadline(settings.PresentationRate, schedule.FirstPresentation));
+        new WorkshopSchedule(settings, new(1), new(new(1), new(1), new(0), WorldPlayback.Building)).ValidateDisplay(new(144, 1));
         // Future internal configuration remains typed; it does not mutate the active default.
         (settings with { Animation = AnimationCadence.Hz90 }).Validate();
         Assert.Equal(settings, WorkshopCadenceSettings.Default());
@@ -423,7 +213,7 @@ public sealed class WorkshopWireTests
         Assert.Throws<ArgumentException>(() => (settings with { Physical = (PhysicalStepProfile)0 }).Validate());
         Assert.Throws<ArgumentException>(() => (settings with { Animation = (AnimationCadence)99 }).Validate());
         Assert.Throws<ArgumentException>(() => (settings with { Presentation = (PresentationCadence)99 }).Validate());
-        foreach (var offset in new[] { 0, 24, 28 }) // an unknown simulation cadence, then each padding word
+        foreach (var offset in new[] { 0, 28 }) // an unknown simulation cadence, then the padding word
         {
             var malformed = (byte[])bytes.Clone();
             BinaryPrimitives.WriteUInt32LittleEndian(malformed.AsSpan(offset), 99);
@@ -488,7 +278,7 @@ public sealed class WorkshopWireTests
         for (var i = 0; i < Profile.Substeps; i++)
             BinaryPrimitives.WriteSingleLittleEndian(bytes.AsSpan(PhysicsMotionRead.HeaderBytes + i * PhysicsMotionRead.PieceBytes +
                 PhysicsMotionRead.AngularVelocityOffset + 4), 100f);
-        Assert.Throws<ArgumentException>(() => PhysicsMotionRead.Decode(bytes, read.Bodies, read.Tick));
+        Assert.Throws<ArgumentException>(() => PhysicsMotionRead.DecodeRecord(bytes, read.Bodies, read.Tick, TickContent.Whole));
     }
 
     [Theory]
@@ -504,58 +294,36 @@ public sealed class WorkshopWireTests
         var bytes = Described(read).Motion!.Bytes.ToArray();
         for (var i = 0; i < Profile.Substeps; i++)
             BinaryPrimitives.WriteSingleLittleEndian(bytes.AsSpan(PhysicsMotionRead.HeaderBytes + i * PhysicsMotionRead.PieceBytes + offset), value);
-        if (accepted) PhysicsMotionRead.Decode(bytes, read.Bodies, read.Tick);
-        else Assert.Throws<ArgumentException>(() => PhysicsMotionRead.Decode(bytes, read.Bodies, read.Tick));
+        if (accepted) PhysicsMotionRead.DecodeRecord(bytes, read.Bodies, read.Tick, TickContent.Whole);
+        else Assert.Throws<ArgumentException>(() => PhysicsMotionRead.DecodeRecord(bytes, read.Bodies, read.Tick, TickContent.Whole));
     }
 
 
     [Fact]
-    public void OpaquePresentationPreparationsRejectForeignOwnersImplementationsAndStaleCommitsAtomically()
+    public void OpaqueCursorPreparationsRejectForeignOwnersImplementationsAndStaleCommitsAtomically()
     {
         var core = RuntimeTestServices.Core;
         var response = new WorkshopResponse(new(1), WorkshopResponseKind.Acknowledgement,
             new(WorkshopCommandOutcome.Applied, WorkshopRejection.None), WorkshopSimulationPhase.Building,
-            Stamped(new(new(1), default, new(0), default, new(1))), Session, default, new(1), new(1), new(1));
+            Stamped(new(new(2), default, new(0), default, new(1))), Session, default, new(1), new(1));
         var cursor = core.CreateClientCursor(Session);
         var otherCursor = core.CreateClientCursor(Session);
         var prepared = cursor.PrepareInstallation(response);
         var stale = cursor.PrepareInstallation(response);
         Assert.Throws<InvalidOperationException>(() => otherCursor.Commit(prepared));
         Assert.Throws<InvalidOperationException>(() => cursor.Commit(new ForeignCursorPreparation(response)));
-        Assert.Equal(0UL, cursor.Revision.Value);
-        Assert.Equal(0UL, otherCursor.Revision.Value);
+        Assert.Equal(new SimulationEpoch(1), cursor.Epoch);
+        Assert.Equal(new SimulationEpoch(1), otherCursor.Epoch);
         cursor.Commit(prepared);
-        Assert.Equal(response.Read.Revision, cursor.Revision);
+        Assert.Equal(new SimulationEpoch(2), cursor.Epoch);
         Assert.Throws<InvalidOperationException>(() => cursor.Commit(stale));
-        Assert.Equal(response.Read.Revision, cursor.Revision);
-
-        var schedule = core.Scheduling.Create(Settings, new(1), new(1), default, new(100_000_000),
-            new(new(1), new(1), default, new(100_000_000), WorldPlayback.Building));
-        var history = core.CreatePoseHistory();
-        var otherHistory = core.CreatePoseHistory();
-        var install = history.PrepareInstall(schedule, response, null, 1);
-        var oldInstall = history.PrepareInstall(schedule, response, null, 1);
-        Assert.Throws<InvalidOperationException>(() => otherHistory.Commit(install));
-        Assert.Throws<InvalidOperationException>(() => history.Commit(new ForeignHistoryPreparation()));
-        Assert.Equal(0, history.Count);
-        Assert.Equal(0, otherHistory.Count);
-        history.Commit(install);
-        Assert.Equal(1, history.Count);
-        Assert.Equal(response, history.Latest);
-        Assert.Throws<InvalidOperationException>(() => history.Commit(oldInstall));
-        Assert.Equal(response, history.Latest);
-        var retired = otherHistory.PrepareInstall(schedule, response, null, 1);
-        otherHistory.Retire();
-        Assert.Throws<InvalidOperationException>(() => otherHistory.Commit(retired));
-        Assert.Equal(0, otherHistory.Count);
-        Assert.Equal(PresentationQuality.Retired, otherHistory.Quality);
+        Assert.Equal(new SimulationEpoch(2), cursor.Epoch);
     }
 
     private sealed record ForeignCursorPreparation(WorkshopResponse Response) : ICursorPreparation
     {
         public bool Applicable => true;
     }
-    private sealed class ForeignHistoryPreparation : IPoseHistoryPreparation;
 
     private static PhysicsBodyReadSet Bodies(CanonicalBody body) =>
         new(new[] { new PhysicsBodyRead(body, CanonicalRotation.Identity, default, default, BodySleepPhase.Awake) });
@@ -567,8 +335,7 @@ public sealed class WorkshopWireTests
         return body;
     }
 
-    private static WorkshopRead Stamped(WorkshopRead read) => Described(read with { Capture = new(WorkshopClockDomain.SimulationMonotonic,
-        new(1), new(100_000_000), new(100_000)) });
+    private static WorkshopRead Stamped(WorkshopRead read) => Described(read);
     private static bool AdmitRead(WorkshopClientCursor cursor, WorkshopResponse response)
     {
         var candidate = cursor.PrepareRead(response); cursor.Commit(candidate); return candidate.Applicable;
@@ -582,166 +349,27 @@ public sealed class WorkshopWireTests
     private static WorkshopConstruction Construction => new(new(2), Settings, new(WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("ball"),new(0x20000000000001), 0, 4, 0, 0, 0, 0, 1)));
 
 
-    [Fact]
-    public void IsolatedNativeProfileRoundTripsAndRejectsOldOrUnprovenDeclarations()
-    {
-        var peer = new WorkshopClockPeer(Session, new(ulong.MaxValue), new(0), new(1), new(100_000), WorkshopRuntimeRole.Browser);
-        var bytes = WorkshopClockWire.EncodePeer(peer);
-        Assert.Equal(peer, WorkshopClockWire.DecodePeer(bytes));
-        // Story 9A.1 (F.10): the leading word is zero padding, and any other value (the retired 1, 3 or 4 included) rejects.
-        Assert.Equal(0U, BinaryPrimitives.ReadUInt32LittleEndian(bytes));
-        Assert.Equal(NativeClockProfile.IsolatedWitnessedPerformanceNow,
-            (NativeClockProfile)BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(4)));
-        foreach (var leading in new uint[] { 1, 3, 4 })
-        {
-            var padded = (byte[])bytes.Clone();
-            BinaryPrimitives.WriteUInt32LittleEndian(padded, leading);
-            Assert.Throws<ArgumentException>(() => WorkshopClockWire.DecodePeer(padded));
-        }
-        var oldProfile = (byte[])bytes.Clone();
-        BinaryPrimitives.WriteUInt32LittleEndian(oldProfile.AsSpan(4), 1);
-        Assert.Throws<ArgumentException>(() => WorkshopClockWire.DecodePeer(oldProfile));
-        var unknown = (byte[])bytes.Clone();
-        BinaryPrimitives.WriteUInt64LittleEndian(unknown.AsSpan(48), 100_001);
-        Assert.Throws<ArgumentOutOfRangeException>(() => WorkshopClockWire.DecodePeer(unknown));
-        Assert.Throws<ArgumentException>(() => WorkshopClockWire.EncodePeer(peer with { Uncertainty = new(99_999) }));
-    }
-
-    [Fact]
-    public void RecoveryKeepsUsableCommittedHistoryAndAdvancesTheDisplay()
-    {
-        var peer = new WorkshopClockPeer(Session, new(1), new(0), new(1), new(100_000), WorkshopRuntimeRole.Browser);
-        var clock = new WorkshopClockMapping(peer);
-        void Probe(long sent, long roundtrip = 0)
-        {
-            var probe = clock.BeginProbe(new(sent))!.Value;
-            Assert.Equal(ClockProbeOutcome.Accepted,
-                clock.Receive(new(probe, new(sent + 50_000_000), new(sent + 50_000_000), new(sent + roundtrip), Derived)).Outcome);
-        }
-        for (var i = 0; i < 8; i++) Probe(i * 10_000_000);
-        var history = new WorkshopPoseHistory();
-        void Admit(ulong tick, long browserTime, PresentationBoundary boundary)
-        {
-            var capture = new WorkshopClockStamp(WorkshopClockDomain.SimulationMonotonic, peer.Generation,
-                new(browserTime + 50_000_000), new(100_000));
-            Assert.True(clock.TryMap(capture, new(browserTime), out var mapped));
-            var response = new WorkshopResponse(new(0), WorkshopResponseKind.Read,
-                new(WorkshopCommandOutcome.Applied, WorkshopRejection.None), WorkshopSimulationPhase.Running,
-                Described(new(new(1), new(tick), new(tick), Bodies(new CanonicalBody(new(1), 1, tick, new(0, 10 - (int)tick, 0), default, default)),
-                    new(tick + 1), capture)), peer.Session, new(tick + 1), new(1), new(1), new(1));
-            if (boundary == PresentationBoundary.Run)
-            {
-                var schedule = WorkshopScheduleRules.Create(Settings, new(1), peer.Generation, peer.MasterOrigin,
-                    new(browserTime + 50_000_000),
-                    new(new(1), new(1), new(tick), new(browserTime + 50_000_000), WorldPlayback.Running));
-                history.Commit(history.PrepareInstall(schedule, response, mapped, clock.DisplayEpoch));
-            }
-            else history.Commit(history.Prepare(response, mapped, clock.DisplayEpoch));
-        }
-        Admit(0, 317_000_000, PresentationBoundary.Run);
-        Assert.True(history.TryPresent(new(317_000_000), new(367_000_000), clock, out _));
-        var epoch = clock.DisplayEpoch;
-        Probe(320_000_000, 1_295_000);
-        Assert.Equal(ClockMappingState.Recovering, clock.State);
-        Admit(1, 325_000_000, PresentationBoundary.Continuous);
-        Admit(2, 333_000_000, PresentationBoundary.Continuous);
-        Assert.True(history.TryPresent(new(347_000_000), new(397_000_000), clock, out var presented));
-        Assert.Equal(PresentationQuality.Interpolated, presented.Quality);
-        Assert.Equal(1UL, presented.Evidence.Before!.Value.Tick.Value);
-        Assert.Equal(2UL, presented.Evidence.After!.Value.Tick.Value);
-        Assert.Equal(epoch, clock.DisplayEpoch);
-        Assert.Equal(ClockMappingState.Recovering, clock.State);
-    }
-
+    /// <summary>The answer to Run may reach the page after a result that the Run produced; it is then old news and changes nothing.</summary>
     [Theory]
-    [InlineData(true, false)]
-    [InlineData(false, false)]
-    [InlineData(true, true)]
-    [InlineData(false, true)]
-    public void InstalledRunKeepsPhysicalCaptureAndProjectsNewAnchorRegardlessOfAckOrder(bool ackFirst, bool faultBeforeTick)
+    [InlineData(WorkshopSimulationPhase.Running)]
+    [InlineData(WorkshopSimulationPhase.Faulted)]
+    public void AnAnswerToRunThatComesAfterARunsOwnResultIsNotApplied(WorkshopSimulationPhase result)
     {
-        var peer = new WorkshopClockPeer(new(11, 23), new(1), new(0), new(1), new(0), WorkshopRuntimeRole.Browser);
-        var clock = new WorkshopClockMapping(peer);
-        for (var i = 0; i < 8; i++)
-        {
-            var time = new MonotonicNanoseconds(i * 10_000_000);
-            var probe = clock.BeginProbe(time)!.Value;
-            clock.Receive(new(probe, time, time, time, Derived));
-        }
-        var history = new WorkshopPoseHistory();
-        var cursor = new WorkshopClientCursor(peer.Session);
-        WorkshopResponse Response(ulong sequence, WorkshopResponseKind kind, ulong tick, ulong revision,
-            long captured, WorkshopSimulationPhase phase, ulong publication = 0) =>
+        var cursor = new WorkshopClientCursor(Session);
+        WorkshopResponse Response(ulong sequence, WorkshopResponseKind kind, ulong tick, ulong revision, WorkshopSimulationPhase phase, ulong publication = 0) =>
             new(new(sequence), kind, new(phase == WorkshopSimulationPhase.Faulted ? WorkshopCommandOutcome.Faulted : WorkshopCommandOutcome.Applied,
                 phase == WorkshopSimulationPhase.Faulted ? WorkshopRejection.Capacity : WorkshopRejection.None), phase,
-                Described(new(new(1), new(tick), new(tick), Bodies(new CanonicalBody(new(1), 1, tick, new(0, 10 - (int)tick, 0), default, default)),
-                    new(revision), new(WorkshopClockDomain.SimulationMonotonic, new(1), new(captured), new(0)))),
-                peer.Session, new(publication), new(1), new(1), new(phase == WorkshopSimulationPhase.Building ? 1UL : 2UL));
-        void Admit(WorkshopResponse response, PresentationBoundary boundary)
-        {
-            var stamp = response.Read.Capture!.Value.Time;
-            var mapped = new MappedCapture(new(stamp.Value, stamp.Value), stamp, new(8));
-            if (boundary is PresentationBoundary.Seed or PresentationBoundary.Run)
-            {
-                var playback = boundary == PresentationBoundary.Seed ? WorldPlayback.Building : WorldPlayback.Running;
-                var at = boundary == PresentationBoundary.Seed ? 100_000_000L : 300_000_000L;
-                var schedule = WorkshopScheduleRules.Create(Settings, new(1), peer.Generation, peer.MasterOrigin,
-                    new(at), new(new(1), response.Projection, response.Read.Tick, new(at), playback));
-                history.Commit(history.PrepareInstall(schedule, response, mapped, 1));
-            }
-            else history.Commit(history.Prepare(response, mapped, 1));
-        }
-        var building = Response(1, WorkshopResponseKind.Acknowledgement, 0, 1, 100_000_000, WorkshopSimulationPhase.Building);
-        var initialized = new WorkshopCommand(new(1), WorkshopCommandKind.Initialize, new(1), default, CompiledSceneFixture.Compile(new(new(1), Settings, WorkshopInstances.Empty)), Session: peer.Session);
-        cursor.Commit(cursor.PrepareAcknowledgement(initialized, building, 0, false));
-        Admit(building, PresentationBoundary.Seed);
-        Assert.True(history.TryPresent(new(100_000_000), new(100_000_000), clock, out _));
-        var command = new WorkshopCommand(new(2), WorkshopCommandKind.Run, cursor.Epoch, cursor.Revision, null, Session: peer.Session, Cadence: new(1), Projection: new(1));
+                Stamped(new(new(1), new(tick), new(tick), Bodies(new CanonicalBody(new(1), 1, tick, new(0, 10, 0), default, default)), new(revision))),
+                Session, new(publication), new(1), new(1), new(phase == WorkshopSimulationPhase.Building ? 1UL : 2UL));
+        var initialize = new WorkshopCommand(new(1), WorkshopCommandKind.Initialize, new(1), default, CompiledSceneFixture.Compile(new(new(1), Settings, WorkshopInstances.Empty)), Session: Session);
+        cursor.Commit(cursor.PrepareAcknowledgement(initialize, Response(1, WorkshopResponseKind.Acknowledgement, 0, 1, WorkshopSimulationPhase.Building), 0, false));
+        var command = new WorkshopCommand(new(2), WorkshopCommandKind.Run, cursor.Epoch, cursor.Revision, null, Session: Session, Cadence: new(1), Projection: new(1));
         var order = cursor.ReadOrder;
-        var run = Response(2, WorkshopResponseKind.Acknowledgement, 0, 2, 100_000_000, WorkshopSimulationPhase.Running);
-        Admit(run, PresentationBoundary.Run); // Schedule commit precedes S publication and the command ACK.
-        if (ackFirst)
-        {
-            var prepared = cursor.PrepareAcknowledgement(command, run, order, false);
-            Assert.True(prepared.Applicable); cursor.Commit(prepared);
-            Assert.True(history.TryPresent(new(300_000_000), new(300_000_000), clock, out var seed));
-            Assert.Equal(100_000_000, seed.Evidence.Before!.Value.Capture.Time.Value);
-        }
-        var first = faultBeforeTick
-            ? Response(0, WorkshopResponseKind.Read, 0, 3, 100_000_000, WorkshopSimulationPhase.Faulted, 1)
-            : Response(0, WorkshopResponseKind.Read, 1, 3, 308_000_000, WorkshopSimulationPhase.Running, 1);
-        cursor.Commit(cursor.PrepareRead(first)); Admit(first, PresentationBoundary.Continuous);
-        if (!ackFirst)
-        {
-            var oldAck = cursor.PrepareAcknowledgement(command, run, order, false);
-            Assert.False(oldAck.Applicable);
-            Assert.Equal(faultBeforeTick ? 1 : 2, history.Count);
-        }
-        var selected = history.TryPresent(new(316_000_000), new(316_000_000), clock, out var held);
-        Assert.Equal(!ackFirst && !faultBeforeTick, selected);
-        if (selected)
-        {
-            // The schedule is installed independently of command ACK order. This branch
-            // has not yet consumed its Run seed; the old physical capture is retained.
-            Assert.Equal(PresentationQuality.Terminal, held.Quality);
-            Assert.Equal(0UL, held.Evidence.Before!.Value.Tick.Value);
-            Assert.Equal(100_000_000, held.Evidence.Before.Value.Capture.Time.Value);
-            Assert.Equal(default, held.SimulationTime.Time);
-            Assert.False(history.TryPresent(new(316_000_000), new(316_000_000), clock, out _));
-        }
-        if (faultBeforeTick)
-        {
-            Assert.Equal(PresentationQuality.Faulted, held.Quality);
-            Assert.Equal(0, held.Bodies.Count); Assert.Null(held.Evidence.Before); Assert.Null(held.Evidence.After);
-            Assert.Equal(100_000_000, held.Evidence.Latest!.Value.Capture.Time.Value);
-            return;
-        }
-        var second = Response(0, WorkshopResponseKind.Read, 2, 4, 316_000_000, WorkshopSimulationPhase.Running, 2);
-        cursor.Commit(cursor.PrepareRead(second)); Admit(second, PresentationBoundary.Continuous);
-        Assert.True(history.TryPresent(new(329_000_000), new(329_000_000), clock, out var presented));
-        Assert.Equal(1UL, presented.Evidence.Before!.Value.Tick.Value);
-        Assert.Equal(2UL, presented.Evidence.After!.Value.Tick.Value);
-        Assert.True(presented.Evidence.Before.Value.Capture.Time.Value >= 300_000_000);
+        var answer = Response(2, WorkshopResponseKind.Acknowledgement, 0, 2, WorkshopSimulationPhase.Running);
+        Assert.True(cursor.PrepareAcknowledgement(command, answer, order, false).Applicable);
+        cursor.Commit(cursor.PrepareRead(Response(0, WorkshopResponseKind.Read, result == WorkshopSimulationPhase.Faulted ? 0UL : 1UL, 3, result, 1)));
+        Assert.False(cursor.PrepareAcknowledgement(command, answer, order, false).Applicable);
+        Assert.Equal(3UL, cursor.Revision.Value);
     }
 
     [Fact]
@@ -904,7 +532,10 @@ public sealed class WorkshopWireTests
             finiteWork: (true, (byte)(Wire.FiniteWorkRequestResult.Fired + 1))), "Undefined observation discriminant.");
         // A result value with presence unset: the record contradicts itself.
         AssertReadWrapperRefusal(ReadFamilyProbe(duplicateCapture: false, RetentionMode.Retained,
-            finiteWork: (false, (byte)Wire.FiniteWorkRequestResult.Fired)), "A finite-work record with no result carries a result value.");
+            finiteWork: (false, (byte)Wire.FiniteWorkRequestResult.Fired)), "An absent observation carries a value.");
+        // The same rule for a retention's release request.
+        AssertReadWrapperRefusal(ReadFamilyProbe(duplicateCapture: false, RetentionMode.Retained,
+            absentRequestResult: (byte)Wire.RetentionRequestResult.Empty), "An absent observation carries a value.");
     }
 
     private static void AssertReadWrapperRefusal(byte[] frame, string cause)
@@ -916,7 +547,8 @@ public sealed class WorkshopWireTests
     }
 
     private static byte[] ReadFamilyProbe(bool duplicateCapture, RetentionMode mode,
-        ChamberPhase chamberPhase = ChamberPhase.Empty, bool duplicateEnergyStore = false, (bool Present, byte Result)? finiteWork = null)
+        ChamberPhase chamberPhase = ChamberPhase.Empty, bool duplicateEnergyStore = false, (bool Present, byte Result)? finiteWork = null,
+        byte absentRequestResult = 0)
     {
         var builder = new FlatBufferBuilder(256);
         var sessionBytes = new byte[RuntimeSessionId.ByteLength];
@@ -930,7 +562,7 @@ public sealed class WorkshopWireTests
         Wire.CaptureLatchRead.CreateCaptureLatchRead(builder, 9, 1, (uint)CaptureLatchPhase.Clear, 0, 0);
         var captures = builder.EndVector();
         var retention = Wire.PrismaticRetentionReadRecord.CreatePrismaticRetentionReadRecord(builder, 7, 1, 2, (byte)mode,
-            (byte)RetentionPhase.Idle, 0, 0, 0, 0, 0, 0, 0, 0, null);
+            (byte)RetentionPhase.Idle, 0, 0, 0, 0, 0, 0, 0, 0, false, absentRequestResult);
         var retentions = Wire.WorkshopResponse.CreateRetentionsVector(builder, [retention]);
         Wire.WorkshopResponse.StartEnergyStoresVector(builder, 2);
         Wire.EnergyStoreReadRecord.CreateEnergyStoreReadRecord(builder, duplicateEnergyStore ? 11UL : 12UL, 1, 8f, 0, 0, 0, 0, 0, 0);
@@ -957,7 +589,6 @@ public sealed class WorkshopWireTests
         Wire.WorkshopResponse.AddPublication(builder, 1);
         Wire.WorkshopResponse.AddCadence(builder, 1);
         Wire.WorkshopResponse.AddProjection(builder, 1);
-        Wire.WorkshopResponse.AddMasterGeneration(builder, 1);
         Wire.WorkshopResponse.AddSession(builder, session);
         Wire.WorkshopResponse.AddBodies(builder, bodies);
         Wire.WorkshopResponse.AddCaptures(builder, captures);
@@ -965,8 +596,6 @@ public sealed class WorkshopWireTests
         Wire.WorkshopResponse.AddEnergyStores(builder, stores);
         Wire.WorkshopResponse.AddChamberRegions(builder, chambers);
         if (finiteWorks is { } finiteWorkVector) Wire.WorkshopResponse.AddFiniteWorkActuators(builder, finiteWorkVector);
-        Wire.WorkshopResponse.AddCapture(builder,
-            Wire.ClockStamp.CreateClockStamp(builder, 100_000_000, 0, (byte)WorkshopClockDomain.SimulationMonotonic));
         Wire.WorkshopResponse.AddPhysicalCommit(builder, Wire.PhysicalCommitRevisionRecord.CreatePhysicalCommitRevisionRecord(builder, 0));
         builder.FinishSizePrefixed(Wire.WorkshopResponse.EndWorkshopResponse(builder).Value,
             WorkshopWireFlatBuffers.FileIdentifier(Wire.WireRootIdentifier.WorkshopResponse));
@@ -1009,9 +638,6 @@ public sealed class WorkshopWireTests
         Wire.WorkshopResponse.AddTick(builder, tick.Value);
         Wire.WorkshopResponse.AddCadence(builder, 1);
         Wire.WorkshopResponse.AddProjection(builder, 1);
-        Wire.WorkshopResponse.AddMasterGeneration(builder, 1);
-        Wire.WorkshopResponse.AddCapture(builder,
-            Wire.ClockStamp.CreateClockStamp(builder, 100_000_000, 0, (byte)WorkshopClockDomain.SimulationMonotonic));
         if (timers is { } invalid) Wire.WorkshopResponse.AddTimers(builder, invalid);
         Wire.WorkshopResponse.AddPhysicalCommit(builder, Wire.PhysicalCommitRevisionRecord.CreatePhysicalCommitRevisionRecord(builder, tick.Value));
         builder.FinishSizePrefixed(Wire.WorkshopResponse.EndWorkshopResponse(builder).Value,
@@ -1028,11 +654,11 @@ public sealed class WorkshopWireTests
         var command = new WorkshopCommand(new(1), WorkshopCommandKind.Run, new(1), default, null, Session: Session, Cadence: new(1), Projection: new(1));
         var dispatched = cursor.ReadOrder;
         var ack = new WorkshopResponse(new(1), WorkshopResponseKind.Acknowledgement,
-            new(WorkshopCommandOutcome.Applied, WorkshopRejection.None), WorkshopSimulationPhase.Running, Stamped(new(new(1), new(0), new(0), default, new(1))), Session, Cadence: new(1), MasterGeneration: new(1), Projection: new(1));
+            new(WorkshopCommandOutcome.Applied, WorkshopRejection.None), WorkshopSimulationPhase.Running, Stamped(new(new(1), new(0), new(0), default, new(1))), Session, Cadence: new(1), Projection: new(1));
         var later = new WorkshopResponse(default, WorkshopResponseKind.Read,
             new(sameRevisionFault ? WorkshopCommandOutcome.Faulted : WorkshopCommandOutcome.Applied,
                 sameRevisionFault ? WorkshopRejection.Capacity : WorkshopRejection.None),
-            sameRevisionFault ? WorkshopSimulationPhase.Faulted : WorkshopSimulationPhase.Running, Stamped(new(new(1), new(sameRevisionFault ? 0UL : 1UL), new(sameRevisionFault ? 0UL : 1UL), default, new(sameRevisionFault ? 1UL : 2UL))), Session, new(1), new(1), new(1), new(1));
+            sameRevisionFault ? WorkshopSimulationPhase.Faulted : WorkshopSimulationPhase.Running, Stamped(new(new(1), new(sameRevisionFault ? 0UL : 1UL), new(sameRevisionFault ? 0UL : 1UL), default, new(sameRevisionFault ? 1UL : 2UL))), Session, new(1), new(1), new(1));
         Assert.True(AdmitRead(cursor, later));
         var delivery = AdmitAcknowledgement(cursor, command, ack, dispatched, false);
         Assert.False(delivery.Applicable);
@@ -1045,7 +671,7 @@ public sealed class WorkshopWireTests
     {
         var cursor = new WorkshopClientCursor(Session);
         var future = new WorkshopResponse(default, WorkshopResponseKind.Read,
-            new(WorkshopCommandOutcome.Applied, WorkshopRejection.None), WorkshopSimulationPhase.Building, Stamped(new(new(2), default, new(0), default, new(1))), Session, new(1), new(1), new(1), new(1));
+            new(WorkshopCommandOutcome.Applied, WorkshopRejection.None), WorkshopSimulationPhase.Building, Stamped(new(new(2), default, new(0), default, new(1))), Session, new(1), new(1), new(1));
         Assert.Throws<ArgumentException>(() => AdmitRead(cursor, future));
         Assert.Equal(new SimulationEpoch(1), cursor.Epoch);
         Assert.Equal(default, cursor.Revision);
@@ -1072,7 +698,7 @@ public sealed class WorkshopWireTests
     {
         var cursor = new WorkshopClientCursor(Session);
         var read = new WorkshopResponse(default, WorkshopResponseKind.Read,
-            new(WorkshopCommandOutcome.Applied, WorkshopRejection.None), WorkshopSimulationPhase.Running, Stamped(new(new(1), new(7), new(7), default, new(8))), Session, new(1), new(1), new(1), new(1));
+            new(WorkshopCommandOutcome.Applied, WorkshopRejection.None), WorkshopSimulationPhase.Running, Stamped(new(new(1), new(7), new(7), default, new(8))), Session, new(1), new(1), new(1));
         Assert.True(AdmitRead(cursor, read));
         var command = new WorkshopCommand(new(2), WorkshopCommandKind.Run, new(1), new(8), null, Session: Session, Cadence: new(1), Projection: new(1));
         var ack = read with { Sequence = new(2), Kind = WorkshopResponseKind.Acknowledgement, Publication = default,
@@ -1088,7 +714,7 @@ public sealed class WorkshopWireTests
         var cursor = new WorkshopClientCursor(Session);
         var current = new WorkshopResponse(default, WorkshopResponseKind.Read,
             new(WorkshopCommandOutcome.Applied, WorkshopRejection.None), WorkshopSimulationPhase.Running,
-            Stamped(new(new(1), new(0), new(2), default, new(3))), Session, new(1), new(1), new(1), new(1));
+            Stamped(new(new(1), new(0), new(2), default, new(3))), Session, new(1), new(1), new(1));
         current = WorkshopWireFlatBuffers.DecodeResponse(WorkshopWireFlatBuffers.EncodeResponse(current));
         Assert.Equal(new PhysicalCommitRevision(2), current.Read.PhysicalRevision);
         Assert.True(AdmitRead(cursor, current));
@@ -1119,7 +745,7 @@ public sealed class WorkshopWireTests
         Assert.Throws<ArgumentException>(() => WorkshopWireFlatBuffers.EncodeCommand(reset with { Revision = new(1) }));
         Assert.Throws<ArgumentException>(() => WorkshopWireFlatBuffers.EncodeCommand(exact with { Revision = default, RevisionKind = ExpectedRevisionKind.Any }));
         var response = new WorkshopResponse(new(1), WorkshopResponseKind.Acknowledgement,
-            new(WorkshopCommandOutcome.Applied, WorkshopRejection.None), WorkshopSimulationPhase.Building, Stamped(new(new(3), new(0), new(0), default, new(ulong.MaxValue))), Session, Cadence: new(1), MasterGeneration: new(1), Projection: new(1));
+            new(WorkshopCommandOutcome.Applied, WorkshopRejection.None), WorkshopSimulationPhase.Building, Stamped(new(new(3), new(0), new(0), default, new(ulong.MaxValue))), Session, Cadence: new(1), Projection: new(1));
         var bytes = WorkshopWireFlatBuffers.EncodeResponse(response);
         var sourceResponse = response with { Read = response.Read with { Electrical = new PhysicsElectricalRead([new(new(10), new(1), new(3600.0002f, 0f), new(0f), ElectricalEnable.Enabled, 0, new(14400f), ElectricalSourcePayment.Store)]) } };
         var sourceBytes = WorkshopWireFlatBuffers.EncodeResponse(sourceResponse);
@@ -1240,7 +866,7 @@ public sealed class WorkshopWireTests
         var physical = Stamped(new(new(1), new(0), new(0), PhysicsGpuAbi.ReadDynamicBodies(admitted)));
         var response = new WorkshopResponse(new(1), WorkshopResponseKind.Acknowledgement,
             new(WorkshopCommandOutcome.Applied, WorkshopRejection.None), WorkshopSimulationPhase.Building,
-            physical, Session, default, new(1), new(1), new(1));
+            physical, Session, default, new(1), new(1));
         var decoded = WorkshopWireFlatBuffers.DecodeResponse(WorkshopWireFlatBuffers.EncodeResponse(response)).Read;
         Assert.True(decoded.Bodies.TryGet(body.Body.Id, out var received));
         Assert.Equal(body, received);
@@ -1285,7 +911,7 @@ public sealed class WorkshopWireTests
         Assert.Equal(PhysicsFailure.None, PhysicsGpuAbi.ReadFailure(bytes));
         var layout = PhysicsGpuAbi.Layout(bytes);
         Assert.Equal(0, PhysicsMotionRead.Decode(bytes.AsSpan(layout.MotionOffset, layout.MotionBytes), new(new[] { body }), new(0)).Count);
-        var empty = default(PhysicsWorldLayout).ByteLength; // a world with no rows: the header and an empty motion payload
+        var empty = new PhysicsWorldLayout(default).ByteLength; // a world with no rows: the header and an empty motion payload
         foreach (var length in new[] { 80, 128, 144, 8832, empty - 1, empty + 1, bytes.Length - 1, bytes.Length + 1 })
             Assert.Throws<ArgumentException>(() => PhysicsGpuAbi.ReadDynamicBodies(new byte[length]));
         var reset = PhysicsGpuAbi.Admission(GenericScene, new(3), Profile);
@@ -1550,7 +1176,7 @@ public sealed class WorkshopWireTests
             WriteSingle(bytes, offset + PhysicsMotionRead.AngularVelocityOffset + 4, 64f);
         }
         var motion = PhysicsMotionRead.Decode(bytes, Bodies(body), new(1));
-        Assert.True(motion.TrySample(body.Id, new(1, -2048), out var pose));
+        Assert.True(motion.TrySample(0, body.Id, new(1, -2048), out var pose));
         // The record describes the actual integrated velocity, not an acceleration to integrate again.
         var expected = 16 * 32 * .5 / 480;
         Assert.InRange(pose.Cell.X + pose.Local.X - expected, -1e-6, 1e-6);
@@ -1564,7 +1190,7 @@ public sealed class WorkshopWireTests
             WriteSingle(invalid, PhysicsMotionRead.HeaderBytes + lane, value);
             Assert.Throws<ArgumentException>(() => PhysicsMotionRead.Decode(invalid, Bodies(body), new(1)));
         }
-        Assert.False(motion.TrySample(body.Id, new(4), out _));
+        Assert.False(motion.TrySample(0, body.Id, new(4), out _));
     }
 
     [Fact]
@@ -1620,8 +1246,8 @@ public sealed class WorkshopWireTests
         Assert.Equal(originalMotion.Motion.LastOrdinal, repeated.Motion.LastOrdinal);
         for (var ordinal = 0; ordinal < 4; ordinal++)
         {
-            Assert.True(originalMotion.Motion.TrySample(new(1), new((ulong)ordinal), out var expected));
-            Assert.True(repeated.Motion.TrySample(new(1), new((ulong)ordinal), out var actual));
+            Assert.True(originalMotion.Motion.TrySample(0, new(1), new((ulong)ordinal), out var expected));
+            Assert.True(repeated.Motion.TrySample(0, new(1), new((ulong)ordinal), out var actual));
             Assert.Equal(expected, actual);
         }
     }
@@ -1666,12 +1292,14 @@ public sealed class WorkshopWireTests
     }
 
     // ENGINE-ISLANDS-SLEEP: a dynamic body's sleep lanes hold only what L5 writes (a defined phase; an asleep substep lane of 0 or 1;
-    // finite recorded loads; finite, non-negative magnitudes: the awake midpoint speed and spin and the asleep delivered impulse and
-    // moment; zero tail padding), so a world holding anything else is refused (failure excluded: a corrupt or hand-edited world resuming
-    // with an undefined phase, or a negative recorded magnitude that would pass any growth or delivery comparison). Controls: an asleep
-    // body with its reference recorded, and one holding a delivered-load record, commit.
-    public enum SleepLaneEdit { None, AsleepRecorded, AsleepWithLoadRecord, UndefinedPhase, AsleepSubstepsTwo, NonFiniteLoad, NegativeMidSpeed,
-        NegativeDeliveredImpulse, NonzeroPadding }
+    // finite recorded loads and rest-window sums; a running window of fewer than the 240 substeps in 0.5 s, and none while asleep; finite,
+    // non-negative asleep delivered impulse and moment magnitudes; zero tail padding), so a world holding anything else is refused
+    // (failure excluded: a corrupt or hand-edited world resuming with an undefined phase, a window that never ends or that no comparison
+    // can judge, or a negative recorded magnitude no delivery can match). Controls: a window one substep short of full, an asleep body
+    // with its reference recorded, and one holding a delivered-load record, commit.
+    public enum SleepLaneEdit { None, AsleepRecorded, AsleepWithLoadRecord, UndefinedPhase, AsleepSubstepsTwo, NonFiniteLoad, NonFiniteWindowSum,
+        LongestRunningWindow, FullWindow, SubstepsPastTheWindow, AsleepWithWindowSum, AsleepWithWindowCount, NegativeDeliveredImpulse,
+        NonzeroPadding }
 
     [Theory]
     [InlineData(SleepLaneEdit.None, true)]
@@ -1680,7 +1308,12 @@ public sealed class WorkshopWireTests
     [InlineData(SleepLaneEdit.UndefinedPhase, false)]
     [InlineData(SleepLaneEdit.AsleepSubstepsTwo, false)]
     [InlineData(SleepLaneEdit.NonFiniteLoad, false)]
-    [InlineData(SleepLaneEdit.NegativeMidSpeed, false)]
+    [InlineData(SleepLaneEdit.NonFiniteWindowSum, false)]
+    [InlineData(SleepLaneEdit.LongestRunningWindow, true)]
+    [InlineData(SleepLaneEdit.FullWindow, false)]
+    [InlineData(SleepLaneEdit.SubstepsPastTheWindow, false)]
+    [InlineData(SleepLaneEdit.AsleepWithWindowSum, false)]
+    [InlineData(SleepLaneEdit.AsleepWithWindowCount, false)]
     [InlineData(SleepLaneEdit.NegativeDeliveredImpulse, false)]
     [InlineData(SleepLaneEdit.NonzeroPadding, false)]
     public void DynamicSleepLanesRefuseValuesL5CannotWrite(SleepLaneEdit edit, bool commits)
@@ -1689,12 +1322,12 @@ public sealed class WorkshopWireTests
         var candidate = GenericEndpoint(1);
         var body = DynamicOffset(candidate);
         Span<byte> Lane(int offset) => candidate.AsSpan(body + offset);
+        void Window(uint substeps) => BinaryPrimitives.WriteUInt32LittleEndian(Lane(PhysicsGpuAbi.BodySleepWindowOffset), substeps);
         void Phase(BodySleepPhase phase, uint substeps)
         {
             BinaryPrimitives.WriteUInt32LittleEndian(Lane(PhysicsGpuAbi.BodySleepPhaseOffset), (uint)phase);
             BinaryPrimitives.WriteUInt32LittleEndian(Lane(PhysicsGpuAbi.BodySleepSubstepsOffset), substeps);
-            BinaryPrimitives.WriteSingleLittleEndian(Lane(PhysicsGpuAbi.BodySleepMidSpeedOffset), 0f);
-            BinaryPrimitives.WriteSingleLittleEndian(Lane(PhysicsGpuAbi.BodySleepMidSpinOffset), 0f);
+            candidate.AsSpan(body + PhysicsGpuAbi.BodySleepTravelOffset, PhysicsGpuAbi.BodySleepDeliveriesOffset - PhysicsGpuAbi.BodySleepTravelOffset).Clear();
             BinaryPrimitives.WriteSingleLittleEndian(Lane(PhysicsGpuAbi.BodySleepDeliveredImpulseOffset), 0f);
             BinaryPrimitives.WriteSingleLittleEndian(Lane(PhysicsGpuAbi.BodySleepDeliveredMomentOffset), 0f);
         }
@@ -1704,7 +1337,15 @@ public sealed class WorkshopWireTests
             case SleepLaneEdit.UndefinedPhase: Phase((BodySleepPhase)3, 0); break;
             case SleepLaneEdit.AsleepSubstepsTwo: Phase(BodySleepPhase.Asleep, 2); break;
             case SleepLaneEdit.NonFiniteLoad: BinaryPrimitives.WriteSingleLittleEndian(Lane(PhysicsGpuAbi.BodySleepForceOffset), float.NaN); break;
-            case SleepLaneEdit.NegativeMidSpeed: BinaryPrimitives.WriteSingleLittleEndian(Lane(PhysicsGpuAbi.BodySleepMidSpeedOffset), -.001f); break;
+            case SleepLaneEdit.NonFiniteWindowSum:
+                BinaryPrimitives.WriteSingleLittleEndian(Lane(PhysicsGpuAbi.BodySleepHalfTurnOffset), float.NaN); break;
+            case SleepLaneEdit.LongestRunningWindow: Window(239); break;
+            case SleepLaneEdit.FullWindow: Window(240); break;
+            case SleepLaneEdit.SubstepsPastTheWindow: Phase(BodySleepPhase.Awake, 241); break;
+            case SleepLaneEdit.AsleepWithWindowSum:
+                Phase(BodySleepPhase.Asleep, 1);
+                BinaryPrimitives.WriteSingleLittleEndian(Lane(PhysicsGpuAbi.BodySleepTravelOffset), 1e-5f); break;
+            case SleepLaneEdit.AsleepWithWindowCount: Phase(BodySleepPhase.Asleep, 1); Window(1); break;
             case SleepLaneEdit.NegativeDeliveredImpulse:
                 BinaryPrimitives.WriteSingleLittleEndian(Lane(PhysicsGpuAbi.BodySleepDeliveredImpulseOffset), -.001f); break;
             case SleepLaneEdit.NonzeroPadding: BinaryPrimitives.WriteUInt32LittleEndian(Lane(PhysicsGpuAbi.BodySleepPaddingOffset), 1u); break;
@@ -1728,7 +1369,7 @@ public sealed class WorkshopWireTests
         var read = Stamped(new(new(2), new(0), new(0), Bodies(new(new(1), 2, 0, default, default, default)), Captures: new([CaptureLatch.Clear(new(sensor), new(1))])));
         var response = new WorkshopResponse(new(1), WorkshopResponseKind.Acknowledgement,
             new(WorkshopCommandOutcome.Applied, WorkshopRejection.None), WorkshopSimulationPhase.Building,
-            read, Session, default, new(1), new(1), new(1));
+            read, Session, default, new(1), new(1));
         var bytes = WorkshopWireFlatBuffers.EncodeResponse(response);
         var row = bytes.AsSpan().IndexOf(BitConverter.GetBytes(sensor));
         Assert.True(row > 0, "the capture row");
@@ -1743,7 +1384,7 @@ public sealed class WorkshopWireTests
         var read = Stamped(new(new(2), new(0), new(0), Bodies(body)));
         var response = new WorkshopResponse(new(1), WorkshopResponseKind.Acknowledgement,
             new(WorkshopCommandOutcome.Applied, WorkshopRejection.None), WorkshopSimulationPhase.Building,
-            read, Session, default, new(1), new(1), new(1));
+            read, Session, default, new(1), new(1));
         Assert.Equal(response, WorkshopWireFlatBuffers.DecodeResponse(WorkshopWireFlatBuffers.EncodeResponse(response))); // control
         Assert.Throws<ArgumentException>(() => WorkshopWireFlatBuffers.EncodeResponse(response with { Read = read with { Bodies = Bodies(body with { Epoch = 3 }) } }));
     }
@@ -1821,14 +1462,14 @@ public sealed class WorkshopWireTests
         var browserFailure = new InvalidOperationException("Browser Abort send failed.");
         var animationFailure = new InvalidOperationException("Animation Abort send failed.");
         var attempts = new List<WorkshopRuntimeRole>();
-        var coordinator = RuntimeTestServices.Core.Scheduling.CreateInstallation(default, () => new(0), (bytes, recipient) =>
+        var coordinator = RuntimeTestServices.Core.Scheduling.CreateInstallation(() => new(0), (bytes, recipient) =>
         {
             if (WorkshopScheduleWire.ReadHeader(bytes).Kind != ScheduleControlKind.Abort) return;
             attempts.Add(recipient);
             throw recipient == WorkshopRuntimeRole.Browser ? browserFailure : animationFailure;
         });
         var owner = new CommandSequence(1);
-        coordinator.Prepare(owner, endpoint, ScheduleTransition.Configure);
+        coordinator.Prepare(owner, endpoint, browser.InstalledScene, ScheduleTransition.Configure);
         Assert.True(coordinator.Pending);
         var failures = Assert.Throws<AggregateException>(() => coordinator.Abort(owner));
         Assert.Equal(new[] { WorkshopRuntimeRole.Browser, WorkshopRuntimeRole.Animation }, attempts);
@@ -1846,10 +1487,10 @@ public sealed class WorkshopWireTests
         var endpoint = browser.Client.Observation.Query(browser.Client.Observation.Session, WorkshopObservationQuery.Committed).Value
             with { Scene = browser.InstalledScene };
         var controls = new List<ScheduleControlHeader>();
-        var coordinator = RuntimeTestServices.Core.Scheduling.CreateInstallation(default, () => new(0),
+        var coordinator = RuntimeTestServices.Core.Scheduling.CreateInstallation(() => new(0),
             (bytes, _) => controls.Add(WorkshopScheduleWire.ReadHeader(bytes)));
         (ScheduleControlKind, WorkshopRuntimeRole)[] Sent() => [.. controls.Select(control => (control.Kind, control.Recipient))];
-        coordinator.Prepare(endpoint.Sequence, endpoint, ScheduleTransition.Configure);
+        coordinator.Prepare(endpoint.Sequence, endpoint, browser.InstalledScene, ScheduleTransition.Configure);
         coordinator.Retire();
         Assert.Equal([(ScheduleControlKind.Prepare, WorkshopRuntimeRole.Browser), (ScheduleControlKind.Prepare, WorkshopRuntimeRole.Animation),
             (ScheduleControlKind.Abort, WorkshopRuntimeRole.Browser), (ScheduleControlKind.Abort, WorkshopRuntimeRole.Animation)], Sent());
@@ -1857,9 +1498,9 @@ public sealed class WorkshopWireTests
 
         controls.Clear();
         var newer = endpoint with { Sequence = new(endpoint.Sequence.Value + 1), Projection = new(endpoint.Projection.Value + 1) };
-        coordinator.Prepare(newer.Sequence, newer, ScheduleTransition.Configure);
+        coordinator.Prepare(newer.Sequence, newer, browser.InstalledScene, ScheduleTransition.Configure);
         var settings = newer.Scene!.Settings;
-        coordinator.Commit(new(settings.Simulation, settings.Physical, newer.Cadence), null, () => [], _ => { });
+        coordinator.Commit(new(settings.Simulation, settings.Physical, newer.Cadence), null, () => []);
         Assert.Equal([(ScheduleControlKind.Prepare, WorkshopRuntimeRole.Browser), (ScheduleControlKind.Prepare, WorkshopRuntimeRole.Animation),
             (ScheduleControlKind.Commit, WorkshopRuntimeRole.Browser), (ScheduleControlKind.Commit, WorkshopRuntimeRole.Animation)], Sent());
         Assert.All(controls, control => Assert.Equal(newer.Projection, control.Projection));
@@ -1872,31 +1513,22 @@ public sealed class WorkshopWireTests
     }
 
     [Fact]
-    public void ScheduleCommitRequiresAndRunsInstallationBeforePublishing()
+    public void ACommitWithoutItsPreparedCandidateTellsNobodyAnything()
     {
         using var browser = new WorkshopActivationAnimationTests.NativeClient();
         var endpoint = browser.Client.Observation.Query(browser.Client.Observation.Session, WorkshopObservationQuery.Committed).Value
             with { Scene = browser.InstalledScene };
-        var installed = false;
         var commits = 0;
-        var coordinator = RuntimeTestServices.Core.Scheduling.CreateInstallation(default, () => new(0), (bytes, _) =>
+        var coordinator = RuntimeTestServices.Core.Scheduling.CreateInstallation(() => new(0), (bytes, _) =>
         {
-            if (WorkshopScheduleWire.ReadHeader(bytes).Kind != ScheduleControlKind.Commit) return;
-            Assert.True(installed);
-            commits++;
+            if (WorkshopScheduleWire.ReadHeader(bytes).Kind == ScheduleControlKind.Commit) commits++;
         });
         var profile = new WorkshopGpuProfile(endpoint.Scene!.Settings.Simulation, endpoint.Scene.Settings.Physical, endpoint.Cadence);
-        Assert.Throws<InvalidOperationException>(() => coordinator.Commit(profile, null, () => [], _ => installed = true));
-        Assert.False(installed);
-        coordinator.Prepare(new(1), endpoint, ScheduleTransition.Configure);
-        Assert.Throws<ArgumentNullException>(() => coordinator.Commit(profile, null, () => [], null!));
+        Assert.Throws<InvalidOperationException>(() => coordinator.Commit(profile, null, () => []));
         Assert.Equal(0, commits);
         Assert.Null(coordinator.Installed);
-        coordinator.Commit(profile, null, () => [], received =>
-        {
-            Assert.Equal(endpoint.Sequence, received.Sequence);
-            installed = true;
-        });
+        coordinator.Prepare(new(1), endpoint, browser.InstalledScene, ScheduleTransition.Configure);
+        coordinator.Commit(profile, null, () => []);
         Assert.Equal(2, commits);
         Assert.Equal(endpoint.Projection, coordinator.Installed!.Value.World.Epoch);
     }

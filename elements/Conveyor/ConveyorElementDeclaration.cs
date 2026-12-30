@@ -34,20 +34,20 @@ public sealed class ConveyorElementDeclaration : IHingeElement, IDrivenSurfaceEl
         ScenePath: "res://elements/Conveyor/conveyor.tscn",
         Parameters:
         [
-            new("length", ParameterUnit.Metre, ParameterKind.Real, Minimum: 1.0f, Maximum: 10.0f, Default: 3.0f, Options: []),
-            new("width", ParameterUnit.Metre, ParameterKind.Real, Minimum: 0.6f, Maximum: 4.0f, Default: 1.2f, Options: []),
-            new("surface_per_radian", ParameterUnit.MetrePerRadian, ParameterKind.Real, Minimum: 0.1f, Maximum: 5.0f, Default: 0.6666667f, Options: [])
+            new("length", "Length", ParameterUnit.Metre, ParameterKind.Real, Minimum: 1.0f, Maximum: 10.0f, Default: 3.0f, Options: []),
+            new("width", "Width", ParameterUnit.Metre, ParameterKind.Real, Minimum: 0.6f, Maximum: 4.0f, Default: 1.2f, Options: []),
+            new("surface_per_radian", "Belt per turn", ParameterUnit.MetrePerRadian, ParameterKind.Real, Minimum: 0.1f, Maximum: 5.0f, Default: 0.6666667f, Options: [])
         ]);
 
     public ElementFootprint Footprint => new(Bodies: 2, MovingBodies: 1, PrismaticConstraints: 0, RevoluteConstraints: 1);
 
     public IReadOnlyList<PortDescriptor> Ports =>
     [
-        new(DriveIn, SimulationDomain.Mechanical, PortDirection.Input, PortRole.DriveIn, new("DriveIn"), null,
+        new(DriveIn, SimulationDomain.Mechanical, PortDirection.Input, PortRole.DriveIn, new("Turning in"), null,
             new Vector3(-1.35f, -.07f, .78f), Vector3.UnitZ,
             Coordinate: new CoordinateReference(CoordinateKind.Revolute, 0), CoordinatePerRadian: 1f,
             MechanicalRim: new(new(0), new(-1.35f, -.07f, .78f), Quaternion.Identity, .22f, 1f)),
-        new(Drive, SimulationDomain.Mechanical, PortDirection.Output, PortRole.Drive, new("Drive"), null,
+        new(Drive, SimulationDomain.Mechanical, PortDirection.Output, PortRole.Drive, new("Turning out"), null,
             new Vector3(1.35f, -.07f, .78f), Vector3.UnitZ,
             Coordinate: new CoordinateReference(CoordinateKind.Revolute, 0), CoordinatePerRadian: 1f,
             MechanicalRim: new(new(0), new(1.35f, -.07f, .78f), Quaternion.Identity, .22f, 1f))

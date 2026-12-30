@@ -8,7 +8,7 @@ Start with [TODO](../TODO.md) for the current outcome, blocker and next acceptan
 | --- | --- |
 | [System Architecture & Isolation](design/architecture-and-isolation.md) | Tri-Graph parallel workers, Balanced Coupling (`coupling.dev`), `elements/<Name>/` package isolation, lock-free rings, and forward-only canon |
 | [Physics Core & SoA Execution](design/physics-core-and-soa.md) | Canonical IEEE-754 f32 game values, dedicated WASM SIMD128 physics solver, ABI/SoA layouts, generic capability inventory, and the game-grade envelope |
-| [Worker Transport & Lifecycle](design/worker-transport-and-lifecycle.md) | Ownership of the physics worker, clock master, animation worker and main-thread renderer; wire framing, lifecycle, clocks and rational scheduling |
+| [Worker Transport & Lifecycle](design/worker-transport-and-lifecycle.md) | Ownership of the physics worker, animation worker and main-thread renderer; wire framing, ticks, lifecycle and rational scheduling |
 | [Delivery workflow](delivery-workflow.md) | Standing requirements REQ-01–14, playable-first precedence, paired independent review, stage gates and the release checklist |
 | [Current programme](planning/invest/vertical-delivery.md#current-programme--repairs-the-engine-programme-every-element-then-browsers) | The one order of work: repairs, the engine programme, every element in teaching order, then browsers |
 

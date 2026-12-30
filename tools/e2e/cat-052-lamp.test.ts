@@ -31,7 +31,7 @@ const requireMcp = createRequire('/opt/homebrew/lib/node_modules/@playwright/mcp
 const { PNG } = requireMcp('./node_modules/playwright-core/lib/utilsBundle.js');
 
 const HOLD_TICKS = 12n; // ticks(0.1 s, 120 Hz)
-const LEVEL_REFUSAL = 'A level output connects only to an input that admits a level.';
+const LEVEL_REFUSAL = 'This needs a short signal. That one stays on.';
 
 type Point = { x: number; y: number };
 const screen = (x: number, z: number): Point => ({
@@ -92,18 +92,18 @@ function phase(snapshot: RunResetSnapshot, node: bigint): number {
     if (activation === undefined) throw new Error(`no committed activation for node ${node}`);
     return activation.phase;
 }
-/** The plate's committed release hold: the boundary its held level is due to clear (0 when released). */
+/** The boundary the plate's held level is due to clear; 0 while its load qualifies and while it is released. */
 function holdDue(snapshot: RunResetSnapshot): bigint {
     const rows = snapshot.activationMemory.filter(row => row.node === PLATE_NODE);
     assert.equal(rows.length, 1, 'the plate commits one memory row');
-    assert.equal(rows[0].kind, ActivationNodeKind.ContactLoadSource, 'the plate row is its contact-load hold');
+    assert.equal(rows[0].kind, ActivationNodeKind.Threshold, 'the plate row is its contact-load threshold');
     return rows[0].dueTick;
 }
 function tickRead(snapshot: RunResetSnapshot): TickRead {
     const plate = phase(snapshot, PLATE_NODE) === ActivationPhase.Latched;
     return { tick: snapshot.tick, plate, lamp: phase(snapshot, LAMP_NODE) === ActivationPhase.Latched,
-        // A qualifying (Loaded) tick commits the level high with its release due exactly 12 ticks later.
-        qualifying: plate && holdDue(snapshot) === snapshot.tick + HOLD_TICKS };
+        // A qualifying (Loaded) tick commits the level high with no release pending.
+        qualifying: plate && holdDue(snapshot) === 0n };
 }
 
 interface Rgb { r: number; g: number; b: number }

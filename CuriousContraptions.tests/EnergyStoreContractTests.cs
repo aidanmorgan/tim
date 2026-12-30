@@ -328,7 +328,7 @@ public sealed class EnergyStoreContractTests
     {
         var entry = Entry(Store(1, 0f, 0f, 1f) with { Capacity = EnergyExpression.Direct(MechanicalValue.FromParameter("capacity")) });
         entry = entry with { Metadata = entry.Metadata with { Parameters = [.. entry.Metadata.Parameters,
-            new ParameterDescriptor("capacity", unit, ParameterKind.Real, 1f, 10f, 5f, [], ParameterEditorPolicy.Clamp)] } };
+            new ParameterDescriptor("capacity", "Capacity", unit, ParameterKind.Real, 1f, 10f, 5f, [], ParameterEditorPolicy.Clamp)] } };
         Assert.Equal(refused, BundleValidator.Validate([new("store", entry)]).Any(error =>
             error.Code == BundleErrorCode.UnresolvedReference && error.Detail.EndsWith(".Amounts", StringComparison.Ordinal)));
     }

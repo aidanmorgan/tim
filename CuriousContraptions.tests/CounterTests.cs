@@ -192,7 +192,7 @@ public sealed class CounterTests(NativeSceneFixture godot)
 
         // Invalid: Activation on electrical socket
         var invalidConn = new WorkshopConnection(detector.Id, new PortId("ActivationOut"), counter.Id, new PortId("PowerIn"), WorkshopConnectionDomain.Activation);
-        EditRefusal.Is(WorkshopEditRejection.InvalidConnection, () => new WorkshopConnections(invalidConn).Validate(RuntimeTestServices.Core.Supply, instances));
+        EditRefusal.Is(WorkshopEditRejection.SocketKindDiffers, () => new WorkshopConnections(invalidConn).Validate(RuntimeTestServices.Core.Supply, instances));
     }
 
     [Fact]

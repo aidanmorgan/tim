@@ -1,3 +1,4 @@
+using CuriousContraptions.Abstractions;
 using System;
 using System.Buffers.Binary;
 
@@ -8,7 +9,7 @@ public static class WorkshopPulse
 {
     public const long NanosecondsPerSecond = 1_000_000_000;
 
-    public static PulseOrdinal Due(PulseRate rate, MasterTimeNanoseconds elapsed)
+    public static PulseOrdinal Due(PulseRate rate, ElapsedNanoseconds elapsed)
     {
         rate.Validate(); elapsed.Validate();
         var numerator = checked((Int128)elapsed.Value * rate.Numerator);
@@ -16,8 +17,8 @@ public static class WorkshopPulse
         return new(checked((ulong)(numerator / denominator)));
     }
 
-    /// <summary>Earliest integral timestamp at which the exact rational pulse is due.</summary>
-    public static MasterTimeNanoseconds Deadline(PulseRate rate, PulseOrdinal ordinal)
+    /// <summary>The first whole nanosecond at which the exact rational pulse is due.</summary>
+    public static ElapsedNanoseconds Deadline(PulseRate rate, PulseOrdinal ordinal)
     {
         rate.Validate();
         var numerator = checked((Int128)ordinal.Value * NanosecondsPerSecond * rate.Denominator);
@@ -25,45 +26,30 @@ public static class WorkshopPulse
         var ceiling = numerator / denominator + (numerator % denominator == 0 ? 0 : 1);
         return new(checked((long)ceiling));
     }
-
-    /// <summary>The first pulse after an installation. Each consumer keeps its own floor (<see cref="InstalledFloor"/>) and never
-    /// repeats a pulse across installations.</summary>
-    public static PulseOrdinal FirstAfter(PulseRate rate, MasterTimeNanoseconds installedAt)
-    {
-        installedAt.Validate();
-        return new(checked(Due(rate, installedAt).Value + 1));
-    }
-
-    /// <summary>A consumer's pulse floor when it commits an installation at <paramref name="rate"/>: the pulse due at the later of
-    /// the installation and <paramref name="appliedAt"/>, the master time of the last moment the consumer applied. The consumer
-    /// carries that moment, never a converted ordinal, so a cadence change (or several with nothing applied between) neither
-    /// freezes the consumer nor applies a moment twice.</summary>
-    public static PulseOrdinal InstalledFloor(PulseRate rate, MasterTimeNanoseconds installedAt, MasterTimeNanoseconds appliedAt)
-    {
-        installedAt.Validate(); appliedAt.Validate();
-        return Due(rate, new(Math.Max(installedAt.Value, appliedAt.Value)));
-    }
-
-    public static MasterTimeNanoseconds FromNative(MonotonicNanoseconds native,
-        MonotonicNanoseconds masterOrigin)
-    {
-        native.Validate(); masterOrigin.Validate();
-        if (native.Value < masterOrigin.Value)
-            throw new ArgumentException("Native time precedes the admitted master origin.");
-        return new(checked(native.Value - masterOrigin.Value));
-    }
 }
 
-public static class WorkshopProjection
+/// <summary>When the ticks of a run that goes on are due, on the Simulation's own clock: the tick it goes on from and the moment that tick
+/// counts from. A run that falls far behind gives time up: that moment moves, and no tick is skipped.</summary>
+public readonly record struct WorkshopRunClock(SimulationTick From, MonotonicNanoseconds Start)
 {
-    public static SimulationTick DueTick(this WorkshopWorldProjection projection, WorkshopCadenceSettings settings, MasterTimeNanoseconds now)
+    /// <summary>A run that is later than this gives time up instead of trying to make all of it good.</summary>
+    public const long LatenessLimitNanoseconds = 100_000_000;
+    /// <summary>The lateness that is left then, four ticks at 120 Hz: the run still has work to make good, and the limit is not reached
+    /// again at once.</summary>
+    public const long LatenessKeptNanoseconds = 33_333_334;
+
+    public SimulationTick DueTick(WorkshopCadenceSettings settings, MonotonicNanoseconds now)
     {
-        projection.Validate(settings); now.Validate();
-        if (now.Value < projection.AnchorMaster.Value) throw new ArgumentException("Master time precedes the projection anchor.");
-        if (projection.Playback != WorldPlayback.Running) return projection.AnchorTick;
-        var due = WorkshopPulse.Due(settings.SimulationRate, new(now.Value - projection.AnchorMaster.Value));
-        var remaining = settings.RunTickLimit - projection.AnchorTick.Value;
-        return new(projection.AnchorTick.Value + Math.Min(due.Value, remaining));
+        var due = WorkshopPulse.Due(settings.SimulationRate, now.Since(Start)).Value;
+        return new(From.Value + Math.Min(due, settings.RunTickLimit - From.Value));
+    }
+
+    /// <summary>The same run once its lateness is judged at <paramref name="now"/>.</summary>
+    public WorkshopRunClock WithoutLateTime(WorkshopCadenceSettings settings, SimulationTick committed, MonotonicNanoseconds now)
+    {
+        var done = WorkshopPulse.Deadline(settings.SimulationRate, new(checked(committed.Value - From.Value)));
+        var late = checked(now.Since(Start).Value - done.Value);
+        return late > LatenessLimitNanoseconds ? this with { Start = new(Start.Value + late - LatenessKeptNanoseconds) } : this;
     }
 }
 
@@ -83,13 +69,14 @@ public static class WorkshopCadenceWire
         BinaryPrimitives.WriteUInt32LittleEndian(destination[12..], (uint)settings.Presentation);
         BinaryPrimitives.WriteUInt32LittleEndian(destination[16..], settings.PresentationRate.Numerator);
         BinaryPrimitives.WriteUInt32LittleEndian(destination[20..], settings.PresentationRate.Denominator);
+        BinaryPrimitives.WriteSingleLittleEndian(destination[24..], settings.RunLength.Seconds);
     }
 
-    /// <summary>Six u32 fields and 8 zero padding bytes (one bundle, one schema). Enum ranges and the canonical
-    /// ratio are checked by <see cref="WorkshopCadenceSettings.Validate"/>.</summary>
+    /// <summary>Six u32 fields, the f32 Run length and 4 zero padding bytes (one bundle, one schema). Enum ranges, the canonical
+    /// ratio and the Run length are checked by <see cref="WorkshopCadenceSettings.Validate"/>.</summary>
     public static WorkshopCadenceSettings Read(ReadOnlySpan<byte> source)
     {
-        if (source.Length != ByteLength || BinaryPrimitives.ReadUInt64LittleEndian(source[24..]) != 0)
+        if (source.Length != ByteLength || BinaryPrimitives.ReadUInt32LittleEndian(source[28..]) != 0)
             throw new ArgumentException("Unsupported settings shape.");
         var settings = new WorkshopCadenceSettings(
             (SimulationCadence)BinaryPrimitives.ReadUInt32LittleEndian(source),
@@ -97,9 +84,9 @@ public static class WorkshopCadenceWire
             (AnimationCadence)BinaryPrimitives.ReadUInt32LittleEndian(source[8..]),
             (PresentationCadence)BinaryPrimitives.ReadUInt32LittleEndian(source[12..]),
             new(BinaryPrimitives.ReadUInt32LittleEndian(source[16..]),
-                BinaryPrimitives.ReadUInt32LittleEndian(source[20..])));
+                BinaryPrimitives.ReadUInt32LittleEndian(source[20..])),
+            new(BinaryPrimitives.ReadSingleLittleEndian(source[24..])));
         settings.Validate();
         return settings;
     }
 }
-

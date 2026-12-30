@@ -7,12 +7,14 @@ namespace CuriousContraptions.Tests;
 /// <summary>Native solve-runs of the five launch lessons (Story 9R.8 suite-first guard, C-Bumper+Spring): the player's part is placed
 /// through the lesson's production placement (`WithInstance`, which applies the granted row's precision configuration), the
 /// construction runs on the production Simulation over the worker transport, and the goal is judged by
-/// <see cref="WorkshopGoalEvaluator"/>. Bumper poses follow the solid-cap authored solutions; every route has a matched
+/// <see cref="WorkshopGoalEvaluator"/>. Bumper poses follow the authored solutions; every route has a matched
 /// control that must stay unsolved, and Reset restores the bench exactly. Browser qualification remains pending.</summary>
 public sealed class LaunchLessonSolveTests
 {
     private const int RunTicks = 1200;
     private static readonly GpuBodyId Player = new(3);
+    /// <summary>The player's parts in the Bumper lessons, whose fixtures hold the numbers below these.</summary>
+    private static readonly GpuBodyId PlayerBumper = new(6), PlayerWall = new(7);
     internal const float SpringPlacementAllowance = .001f; // Existing initial authoring-position allowance, not a motion tolerance.
 
     public enum Route
@@ -43,14 +45,14 @@ public sealed class LaunchLessonSolveTests
             Route.SpringCharged => Lesson("spring_forward", 1).WithInstance(RuntimeTestServices.Bundle, ChargedSpring(.2f)),
             Route.SpringZero => Lesson("spring_forward", 1).WithInstance(RuntimeTestServices.Bundle, ChargedSpring(0)),
             Route.SpringAway => Lesson("spring_forward", 1).WithInstance(RuntimeTestServices.Bundle, ChargedSpring(.2f, away: true)),
-            Route.SidekickPaid => Lesson("bumper_sidekick", .45).WithInstance(RuntimeTestServices.Bundle, PlacedParts.Bumper(Player, -3.35f, 1.5f, 0)),
-            Route.SidekickUnpaid => Lesson("bumper_sidekick", .45).WithInstance(RuntimeTestServices.Bundle, PlacedParts.Bumper(Player, -3.35f, 1.5f, 0, strength: 0f)),
-            Route.DepthPaid => Lesson("bumper_depth", .45).WithInstance(RuntimeTestServices.Bundle, PlacedParts.Bumper(Player, 0, 1.5f, 3.35f)),
-            Route.DepthMiss => Lesson("bumper_depth", .45).WithInstance(RuntimeTestServices.Bundle, PlacedParts.Bumper(Player, 0, 1.5f, 0)),
-            Route.WallPaid => Lesson("wall_and_bumper", .45).WithInstance(RuntimeTestServices.Bundle, PlacedParts.Bumper(Player, -3.35f, 1.5f, 0))
-                .WithInstance(RuntimeTestServices.Bundle, WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("wall"), new(4), -1.75f, 4, 0, 0, 0, 0, 1,
-                    new([new(new("width"), .4f), new(new("height"), 6f), new(new("thickness"), 1.5f)]))),
-            Route.WallMiss => Lesson("wall_and_bumper", .45).WithInstance(RuntimeTestServices.Bundle, PlacedParts.Bumper(Player, -3.35f, 1.5f, 0)),
+            Route.SidekickPaid => Lesson("bumper_sidekick", .45).WithInstance(RuntimeTestServices.Bundle, PlacedParts.Bumper(PlayerBumper, 5f, 0, 0)),
+            Route.SidekickUnpaid => Lesson("bumper_sidekick", .45).WithInstance(RuntimeTestServices.Bundle, PlacedParts.Bumper(PlayerBumper, 5f, 0, 0, strength: 0f)),
+            Route.DepthPaid => Lesson("bumper_depth", .45).WithInstance(RuntimeTestServices.Bundle, PlacedParts.Bumper(PlayerBumper, 0, 0, 3)),
+            Route.DepthMiss => Lesson("bumper_depth", .45).WithInstance(RuntimeTestServices.Bundle, PlacedParts.Bumper(PlayerBumper, 1.5f, 0, 3)),
+            Route.WallPaid => Lesson("wall_and_bumper", .45).WithInstance(RuntimeTestServices.Bundle, PlacedParts.Bumper(PlayerBumper, 5f, 0, 0))
+                .WithInstance(RuntimeTestServices.Bundle, WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("wall"), PlayerWall, -3.1f, .6f, 0, 0, 0, 0, 1,
+                    new([new(new("width"), 3f), new(new("height"), 2f), new(new("thickness"), 2f)]))),
+            Route.WallMiss => Lesson("wall_and_bumper", .45).WithInstance(RuntimeTestServices.Bundle, PlacedParts.Bumper(PlayerBumper, 5f, 0, 0)),
             Route.ReadyReceiver => Lesson("ready_to_rebound", .45).WithInstance(RuntimeTestServices.Bundle, WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("basket"), Player, 1.8f, 1.3f, 0, 0, 0, 0, 1)),
             Route.ReadyMissingReceiver => Lesson("ready_to_rebound", .45),
             _ => throw new ArgumentOutOfRangeException(nameof(route))
@@ -80,9 +82,8 @@ public sealed class LaunchLessonSolveTests
         run.Count != 0 && run.Any(read => WorkshopGoalEvaluator.Occurrence(construction.Puzzle.Goal, read, run[0].Epoch,
             construction.Instances.Identities, scene) is not null);
 
-    // The authored solution of every placement-launch lesson solves at every precision (the bumper rows were corrected from x/z 3.2 to
-    // 3.3 on 22 Oct 2026: at 3.2 the 0.2 m offset under the falling ball misses the Receiver on main 55ee05b9 and here alike,
-    // evidence-c-bumper-spring/lesson-pose/). domino_effect's rows were corrected on 23 Oct 2026 (9A.32): the legacy tiles at
+    // The authored solution of every placement-launch lesson solves at every precision, from places the pointer can reach
+    // (LessonAnswerPlacementTests). domino_effect's rows were corrected on 23 Oct 2026 (9A.32): the legacy tiles at
     // x = -2.4…0, y = 1 lay 2 m from the falling Basketball and the last overlapped the end tile, so the chain never started; the four
     // tiles now stand at x = -4…-1 on the bench and the end tile is wired to the lamp (evidence-9a-32/candidate/domino-effect-solution/).
     // The restitution slice (24 Oct 2026) extends the guard to every Playable lesson whose content has an authored solution.
@@ -194,7 +195,7 @@ public sealed class LaunchLessonSolveTests
         var goal = harness.Construction.Puzzle.Goal;
         var capture = goal.Kind == WorkshopGoalKind.Captured;
         var owner = goal.Integrity?.Owner ?? goal.Target;
-        var samples = harness.Presentation!.Advance(harness.Schedule, PhysicalTime.FromNanoseconds(harness.Time.Nanoseconds));
+        var samples = harness.CommittedChannels();
         if (goal.Kind == WorkshopGoalKind.IntegrityBroken)
         {
             var envelope = Assert.Single(samples, sample => sample.Owner == owner && sample.Binding == 0);
@@ -209,11 +210,19 @@ public sealed class LaunchLessonSolveTests
             Assert.DoesNotContain(samples, sample => sample.Owner == owner);
             return;
         }
-        // Receiver halo red is binding 1 (neutral mint); lamp bulb red is binding 0 (neutral dark grey).
-        var cue = Assert.Single(samples, sample => sample.Owner == owner && sample.Binding == (capture ? 1 : 0));
-        var red = cue.Value.ColourChannel.Value;
-        if (lit) Assert.True(red > .9f, "The captured receiver halo / activated lamp must visibly brighten.");
-        else Assert.InRange(red, capture ? .7f : .3f, capture ? .8f : .4f);
+        // Receiver halo red is binding 1; lamp bulb red is binding 0. Both rest in the slate that their part declares.
+        var binding = capture ? 1 : 0;
+        var red = Assert.Single(samples, sample => sample.Owner == owner && sample.Binding == binding).Value.ColourChannel.Value;
+        var partId = harness.Construction.Instances.Single(instance => instance.Id == owner).PartId;
+        var resting = TestBundle.Entry(partId).Presentation.Bindings[binding].From;
+        if (!lit)
+        {
+            Assert.Equal(resting, red);
+            return;
+        }
+        Assert.True(red > .9f, "The captured receiver halo / activated lamp must visibly brighten.");
+        // Defect: a goal nobody sees met. The workshop's light draws a pale resting colour as bright as the lit one.
+        Assert.True(red > 2f * resting, $"The lit cue ({red}) is too close to the resting one ({resting}) to be seen.");
     }
 
     private static string DescribeLaunch(List<WorkshopRead> run) => string.Join("; ",

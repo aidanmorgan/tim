@@ -18,13 +18,13 @@ public sealed class FanElementDeclaration : IHingeElement, IEnergyStoreElement, 
     private static readonly Quaternion AxisFrame = new(0, MathF.Sqrt(.5f), 0, MathF.Sqrt(.5f));
 
     public ElementMetadata Metadata => new(Id: "fan", ElementCategory.Power, "Fan",
-        "A fan blows along its arrow. Choose Self-contained activation, Electrical input or Shaft input. Solid obstacles block the cone.",
+        "A fan blows along its arrow. Choose its own power, Electrical input or Shaft input. Solid obstacles block the cone.",
         new(.4f, 184f / 255f, 201f / 255f, 1), 66, "res://elements/Fan/icon.svg", ScenePath: "res://elements/Fan/fan.tscn",
-        [new("supply", ParameterUnit.None, ParameterKind.Choice, 0, 2, 0, ["Self-contained", "Electrical", "Shaft"]),
-         new("powered", ParameterUnit.None, ParameterKind.Choice, 0, 1, 1, ["Self-contained: Off", "Self-contained: On"]),
-         new("force", ParameterUnit.Newton, ParameterKind.Real, 0, 40, 9, []),
-         new("reach", ParameterUnit.Metre, ParameterKind.Real, float.Epsilon, 12, 5, []),
-         new("width", ParameterUnit.Metre, ParameterKind.Real, float.Epsilon, 4, .85f, [])]);
+        [new("supply", "Runs on", ParameterUnit.None, ParameterKind.Choice, 0, 2, 0, ["Its own power", "Electrical", "Shaft"]),
+         new("powered", "Switch", ParameterUnit.None, ParameterKind.Choice, 0, 1, 1, ["Off", "On"]),
+         new("force", "Force", ParameterUnit.Newton, ParameterKind.Real, 0, 40, 9, []),
+         new("reach", "Reach", ParameterUnit.Metre, ParameterKind.Real, .1f, 12, 5, []),
+         new("width", "Width", ParameterUnit.Metre, ParameterKind.Real, .1f, 4, .85f, [])]);
     public ElementFootprint Footprint => new(2, 1, 0, 1);
     public SimulationDomain SupportedDomains => SimulationDomain.Mechanical | SimulationDomain.Electrical | SimulationDomain.Signal;
     public KinematicMode KinematicMode => KinematicMode.Static;
@@ -64,13 +64,13 @@ public sealed class FanElementDeclaration : IHingeElement, IEnergyStoreElement, 
 
     public IReadOnlyList<PortDescriptor> Ports =>
         [new(ActivationIn, SimulationDomain.Signal, PortDirection.Input, PortRole.ActivationIn,
-            new("ActivationIn"), PortSignalKind.Pulse, Vector3.Zero, Vector3.UnitX,
+            new("Start"), PortSignalKind.Pulse, Vector3.Zero, Vector3.UnitX,
             Availability: Select(SupplyMode.SelfContained)),
          new(PowerIn, SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn,
-            new("PowerIn"), null, new(-.3f, -.55f, 0), -Vector3.UnitX,
+            new("Power in"), null, new(-.3f, -.55f, 0), -Vector3.UnitX,
             Availability: Select(SupplyMode.Electrical)),
          new(DriveIn, SimulationDomain.Mechanical, PortDirection.Input, PortRole.DriveIn,
-            new("DriveIn"), null, new(-.7f, 0, 0), -Vector3.UnitX,
+            new("Turning in"), null, new(-.7f, 0, 0), -Vector3.UnitX,
             Coordinate: new(CoordinateKind.Revolute, 0), CoordinatePerRadian: -1,
             MechanicalRim: new(new(0), new(-.7f, 0, 0), new(0, -MathF.Sqrt(.5f), 0, MathF.Sqrt(.5f)), .14f, 1),
             Availability: Select(SupplyMode.Shaft))];

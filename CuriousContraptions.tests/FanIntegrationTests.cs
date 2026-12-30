@@ -498,6 +498,71 @@ public sealed class FanIntegrationTests
         }
     }
 
+    /// <summary>A default 120 W battery feeds a Fan of 10.00001 N, a few rounding steps more than it can pay for, and twenty Fans set to
+    /// no force. Two balls side by side ask for twice the strong Fan's jet, so it spends all it is granted. The machine runs for 30 ticks,
+    /// both balls are pushed and the battery pays. Failure excluded: each idle Fan hides one rounding step of the shortage, the battery
+    /// pays past its tick grant, and the first tick stops the Run.</summary>
+    [Theory]
+    [InlineData(SimulationCadence.Hz120)]
+    [InlineData(SimulationCadence.Hz240)]
+    public async Task IdleFansDoNotStopARunOnAFullyLoadedBattery(SimulationCadence cadence)
+    {
+        static WorkshopGenericInstance Placed(ulong id, float x, float y, float force) =>
+            WorkshopInput.Generic(RuntimeTestServices.Bundle, new("fan"), new(id), x, y, 0, 0, 0, 0, 1,
+                new([new(new("supply"), (float)Supply.Electrical), new(new("powered"), 1), new(new("force"), force),
+                    new(new("reach"), 5), new(new("width"), .85f)]));
+        var battery = PlacedParts.Battery(new(3), -6, 5, 0);
+        WorkshopGenericInstance[] fans = [Placed(1, 0, 5, 10.00001f),
+            .. Enumerable.Range(0, 20).Select(i => Placed((ulong)(4 + i), -9 + 3 * (i % 5), 9 + 3 * (i / 5), 0f))];
+        var scene = TennisBallTests.Scene([battery, TennisBallTests.Ball(id: 2, x: 4, y: 5, drag: 0, z: .3f),
+            TennisBallTests.Ball(id: 24, x: 4, y: 5, drag: 0, z: -.3f), .. fans]);
+        await using var h = await WorkshopIntegrationHarness.Running(scene with
+        {
+            Settings = scene.Settings with { Simulation = cadence },
+            Connections = new([.. fans.Select(fan =>
+                new WorkshopConnection(battery.Id, new PortId("Supply"), fan.Id, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical))])
+        });
+        await h.Advance(30);
+        Assert.True(Body(h, 2).Velocity.X > 1 && Body(h, 24).Velocity.X > 1);
+        Assert.True(h.Committed.Electrical[0].Balance.Available < 3600);
+    }
+
+    /// <summary>A default Fan blows on several light balls set in a ring round its axis, which together ask for more than its whole jet.
+    /// The machine runs on and every ball is pushed along the jet. Failure excluded: the balls' shares of the jet add up to one rounding
+    /// step more than the Fan's rated power, the page refuses the read and the Run stops within its first few ticks.</summary>
+    [Theory]
+    [InlineData(2)]
+    [InlineData(4)]
+    [InlineData(9)]
+    [InlineData(12)]
+    public async Task AFanBlowingOnSeveralPartsDoesNotStopTheRun(int count)
+    {
+        var balls = Enumerable.Range(0, count).Select(i => TennisBallTests.Ball(id: (ulong)(2 + i), x: 2f + .3f * (i % 3), radius: .08f,
+            y: 5f + .35f * MathF.Cos(2f * MathF.PI * i / count), drag: 0, z: .35f * MathF.Sin(2f * MathF.PI * i / count))).ToArray();
+        await using var h = await WorkshopIntegrationHarness.Running(TennisBallTests.Scene([Fan(), .. balls]));
+        await h.Advance(30);
+        Assert.All(balls, ball => Assert.True(Body(h, ball.Id.Value).Velocity.X > 0));
+    }
+
+    /// <summary>A default Fan turns a Windmill through a crowd of balls, so one jet pays a rotor and loose parts together (Multi-Domain
+    /// §4, Airflow source). The Run goes on, the rotor turns, the balls take their part (the only jet loss there is), and the Fan's store
+    /// falls by the work the jet reports. Failure excluded: the rotor's or the balls' part paid but not reported, or reported but not
+    /// paid, several joules. In half a second the 108 W jet pays at most 54 J in 240 payments, each rounded by at most 2 µJ in either
+    /// book, 1 mJ together, and the 14,400 J store reads in steps of 1 mJ; ±5 mJ.</summary>
+    [Fact]
+    public async Task AFanThatTurnsAWindmillThroughACrowdPaysWhatItsJetReports()
+    {
+        var balls = Enumerable.Range(0, 12).Select(i => TennisBallTests.Ball(id: (ulong)(3 + i), x: 1.2f + .3f * (i % 3), radius: .08f,
+            y: 5f + .35f * MathF.Cos(2f * MathF.PI * i / 12f), drag: 0, z: .35f * MathF.Sin(2f * MathF.PI * i / 12f)));
+        await using var h = await WorkshopIntegrationHarness.Running(TennisBallTests.Scene([Fan(), WindmillIntegrationTests.Windmill(), .. balls]));
+        var held = h.Committed.EnergyStores[0].Energy.Value;
+        await h.Advance(60);
+        var jet = h.Committed.Airflow[0];
+        Assert.True(WindmillIntegrationTests.Coordinate(h).Speed > 0);
+        Assert.True(jet.JetLoss.Value > 0);
+        Assert.InRange(held - h.Committed.EnergyStores[0].Energy.Value - jet.Work.Value, -.005f, .005f);
+    }
+
     public enum Supply { SelfContained, Electrical, Shaft }
     internal static WorkshopGenericInstance Fan(Supply supply = Supply.SelfContained, bool powered = true) =>
         WorkshopInput.Generic(RuntimeTestServices.Bundle, new("fan"), new(1), 0, 5, 0, 0, 0, 0, 1,

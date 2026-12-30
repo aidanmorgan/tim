@@ -33,8 +33,8 @@ Closest delivered shapes: the Springboard's sprung slider plate and the Balloon'
 | Parameter | Kind | Unit | Min | Max | Default | Editor policy |
 | --- | --- | --- | --- | --- | --- | --- |
 | `force` | Real | N | smallest positive f32 | 40 | 18 | reject; build-only |
-| `reach` | Real | m | smallest positive f32 | 12 | 5 | reject; build-only |
-| `width` | Real | m | smallest positive f32 | 4 | 0.85 | reject; build-only |
+| `reach` | Real | m | 0.1 | 12 | 5 | reject; build-only |
+| `width` | Real | m | 0.1 | 4 | 0.85 | reject; build-only |
 
 `force` is (0, 40] as the legacy part's; `reach` and `width` have the Fan's ranges (`elements/Fan/FanElementDeclaration.cs:23`–`:24`). Presentation: `Visual/Plate` is the physical plate body; `Visual/Folds` scale Y = (0.71 + q) / 0.71 for committed travel q. Catalogue: title "Bellows"; description: "Press the spring-loaded top plate to squeeze a burst of air from the side nozzle. Heavy loads hold it down; lifting them lets it refill. Solid obstacles block the burst."
 

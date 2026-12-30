@@ -238,7 +238,8 @@ public sealed class ShapeRouteTests
     /// a Tube↔Frustum row swap, the surface distance moves by 22 mm upright for the Tube (0.922 m becomes 0.900 m) and 11 mm for the
     /// Frustum (0.912 m becomes 0.901 m), and by 7.1 mm turned for both (0.700 m against 0.707 m), so half the smallest gap is 3.5 mm;
     /// support and coaxial containment do not change under that swap (both kinds' +Y support is the 0.1 m half-height and their largest
-    /// radius 0.3 m), and F7 covers the containment surfaces. Boundary: Plane's refusals, with the parameter each public entry names.</summary>
+    /// radius 0.3 m), and F7 covers the containment rims. Boundary: Plane's refusals, with the parameter each public entry names, and the
+    /// Sphere's, which has no surface to divide.</summary>
     [Theory]
     [MemberData(nameof(PhysicsKinds))]
     public void EveryPhysicsShapeReachesItsSupportSurfaceAndContainment(ColliderShapeKind kind, bool turned)
@@ -263,14 +264,15 @@ public sealed class ShapeRouteTests
         Assert.Equal(turned ? expected.TurnedSupport : expected.UprightSupport, MaterialSupport.Point(shape, Vector3.UnitY).Y, tolerance);
         Assert.Equal(turned ? expected.TurnedDistance : expected.UprightDistance,
             HollowContactQuery.SurfaceDistance(shape, probe, out _, out _), tolerance);
-        var query = new CylindricalContainmentQuery();
+        if (kind == ColliderShapeKind.Sphere)
+            Refused("A sphere is decided by its centre, not by its surface.", "s", () => MaterialSurface.Count(shape));
         HollowPartner Region(float radius) => new(ColliderShapeKind.Cylinder, Vector3.Zero, u0, u1, u2, radius, radius, 1f, radius);
-        Assert.Equal(MaterialContainmentResult.Inside, query.Contains(Region(expected.RadialExtent + Margin), shape, 0f));
-        Assert.Equal(MaterialContainmentResult.Outside, query.Contains(Region(expected.RadialExtent - Margin), shape, 0f));
+        Assert.True(CylindricalContainmentQuery.Contains(Region(expected.RadialExtent + Margin), shape, 0f));
+        Assert.False(CylindricalContainmentQuery.Contains(Region(expected.RadialExtent - Margin), shape, 0f));
     }
 
-    /// <summary>F7: a Tube or Frustum turned off an upright region's axis is decided by its material surface patches (their count,
-    /// derivative bounds and points), not by a coaxial rule. Turned 90° about z, its axis lies along x, so its farthest material from
+    /// <summary>F7: a Tube or Frustum turned off an upright region's axis is decided by the farthest points of its two rims, not by
+    /// a coaxial rule. Turned 90° about z, its axis lies along x, so its farthest material from
     /// the region's y axis is an outer rim point at x = ±h, z = ±r: the extent is √(h² + r²) with r its largest outer radius. The Tube
     /// (outer 0.3 m, inner 0.2 m, h 0.1 m) reaches √0.1 = 0.316 m; the Frustum (bottom 0.2 m, wall 0.05 m, h 0.1 m, top 0.4 m) reaches
     /// √0.17 = 0.412 m. With the Tube's rows the Frustum's lanes would make a 0.2 m cylinder reaching √0.05 = 0.224 m, inside the
@@ -278,7 +280,7 @@ public sealed class ShapeRouteTests
     [Theory]
     [InlineData(ColliderShapeKind.Tube)]
     [InlineData(ColliderShapeKind.Frustum)]
-    public void AnOffAxisHollowShapeIsDecidedByItsSurfacePatches(ColliderShapeKind kind)
+    public void AnOffAxisHollowShapeIsDecidedByItsRims(ColliderShapeKind kind)
     {
         var turn = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, MathF.PI / 2);
         var (u0, u1, u2) = (Vector3.Transform(Vector3.UnitX, turn), Vector3.Transform(Vector3.UnitY, turn), Vector3.Transform(Vector3.UnitZ, turn));
@@ -288,9 +290,8 @@ public sealed class ShapeRouteTests
         HollowPartner Region(float radius) =>
             new(ColliderShapeKind.Cylinder, Vector3.Zero, Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ, radius, radius, 1f, radius);
         Assert.NotEqual(Vector3.UnitY, shape.U1);
-        var query = new CylindricalContainmentQuery();
-        Assert.Equal(MaterialContainmentResult.Inside, query.Contains(Region(extent + Margin), shape, 0f));
-        Assert.Equal(MaterialContainmentResult.Outside, query.Contains(Region(extent - Margin), shape, 0f));
+        Assert.True(CylindricalContainmentQuery.Contains(Region(extent + Margin), shape, 0f));
+        Assert.False(CylindricalContainmentQuery.Contains(Region(extent - Margin), shape, 0f));
     }
 
     public static TheoryData<ColliderShapeKind> DeclaredKinds()

@@ -8,8 +8,18 @@ using CuriousContraptions.Abstractions;
 
 namespace CuriousContraptions.Gpu;
 
+/// <summary>From where the camera looks at the bench, in radians: turned to the right of the front, and up from level.</summary>
+public readonly record struct CameraAngle(float Azimuth, float Elevation)
+{
+    /// <summary>How low and how high the player can turn the camera; a lesson opens within the same limits.</summary>
+    public const float Lowest = .2f, Highest = 1.2f;
+
+    /// <summary>The angled view of the Free workshop and of each lesson that names no other.</summary>
+    public static CameraAngle Usual { get; } = new(.6f, .48f);
+}
+
 public sealed record PuzzlePresentation(int Order, string Title, string Task, string Hint,
-    string Status, string PrecisionStatus);
+    string Status, string PrecisionStatus, CameraAngle View);
 
 internal sealed record AuthoredPlacement(AuthoredSlot Slot, AuthoredInstanceTemplate Instance);
 internal readonly record struct AuthoredConnection(AuthoredSlot Source, PortId Output,
@@ -45,7 +55,7 @@ internal sealed record PuzzleDefinition(PuzzleContentEntry Entry,
     ImmutableArray<AuthoredPlacement> Placements, ImmutableArray<AuthoredPlacement> Solution,
     ImmutableArray<AuthoredConnection> SolutionConnections, ImmutableArray<AuthoredInventory> Inventory,
     AuthoredGoal Goal, AuthoredGoalTarget GoalTarget, bool ConnectionsAllowed, PuzzlePresentation Presentation, AssistanceProfile Primary,
-    AssistanceProfile Target, AssistanceProfile Placement, AssistanceProfile Secondary,
+    AssistanceProfile Target, AssistanceProfile Placement, AssistanceProfile Secondary, RunLength RunLength,
     AuthoredSlot? InteractionTarget = null)
 {
     internal ImmutableArray<IWorkshopInstance> CreateInstances(IBundleServices bundle, GpuBodyId first, PuzzlePrecision precision)
@@ -81,7 +91,7 @@ internal sealed record PuzzleDefinition(PuzzleContentEntry Entry,
             InteractionTarget: interactionBody);
         var connections = new WorkshopConnections(SolutionConnections.Select(row =>
             new WorkshopConnection(ids[row.Source], row.Output, ids[row.Target], row.Input, row.Domain)).ToArray());
-        return new(revision, settings, new(instances), puzzle, connections);
+        return new(revision, settings with { RunLength = RunLength }, new(instances), puzzle, connections);
     }
 
     internal PartInventoryDictionary InventoryRows() =>
@@ -105,24 +115,40 @@ internal static class PuzzleDefinitionReader
     private static bool Declares(PartId part, SignalNodeId node) =>
         DeclaredPhysics.Of(part).Signal?.Nodes.Any(row => row.Id == node) == true;
 
+    /// <summary>The level's declared Run length. A level that names none reads as zero, as on the wire, and is refused.</summary>
+    private static RunLength ParseRunLength(Dictionary<string, JsonElement> fields, string where)
+    {
+        var length = new RunLength(fields.TryGetValue("run_seconds", out var declared)
+            ? AuthoredInstanceReader.Number(declared, where + ".run_seconds") : 0f);
+        return length.Refusal is { } refusal
+            ? throw PuzzleContentReader.Invalid(where, "run_seconds", "unsupported Run length", new AdmissionRefusedException(refusal))
+            : length;
+    }
+
+    /// <summary>The lesson's own angled view, in radians. One that is level or straight from the front would not show the depth.</summary>
+    private static CameraAngle ParseView(JsonElement declared, string where)
+    {
+        var fields = PuzzleContentReader.Fields(declared, where);
+        AuthoredInstanceReader.Require(fields, where, "azimuth", "elevation");
+        var view = new CameraAngle(AuthoredInstanceReader.Number(fields["azimuth"], where + ".azimuth"),
+            AuthoredInstanceReader.Number(fields["elevation"], where + ".elevation"));
+        return view.Azimuth != 0 && MathF.Abs(view.Azimuth) <= MathF.PI && view.Elevation is >= CameraAngle.Lowest and <= CameraAngle.Highest
+            ? view : throw PuzzleContentReader.Invalid(where, "view", "not an angled view that the player can turn to");
+    }
+
     internal static PuzzleDefinition Parse(ICoreServices core, IBundleServices bundle, PuzzleContentEntry entry)
     {
         if (entry.Availability != PuzzleAvailability.Playable)
             throw PuzzleContentReader.Invalid(entry.Id.Value, "availability", "puzzle is not playable");
         var where = entry.Id.Value;
         var fields = PuzzleContentReader.Fields(entry.Declaration, where);
-        AuthoredSlot? interactionTarget = null;
-        if (fields.ContainsKey("interaction_target"))
-        {
-            AuthoredInstanceReader.Require(fields, where, "id", "availability", "title", "subtitle", "description", "hint",
-                "inventory", "solution", "solution_connections", "placements", "goal", "connections_allowed", "profiles", "presentation", "interaction_target");
-            interactionTarget = new AuthoredSlot(PuzzleContentReader.Text(fields, "interaction_target", where));
-        }
-        else
-        {
-            AuthoredInstanceReader.Require(fields, where, "id", "availability", "title", "subtitle", "description", "hint",
-                "inventory", "solution", "solution_connections", "placements", "goal", "connections_allowed", "profiles", "presentation");
-        }
+        var runLength = ParseRunLength(fields, where);
+        string[] optional = ["interaction_target"];
+        AuthoredInstanceReader.Require(fields, where, ["id", "availability", "run_seconds", "title", "subtitle", "description", "hint",
+            "inventory", "solution", "solution_connections", "placements", "goal", "connections_allowed", "profiles", "presentation",
+            .. optional.Where(fields.ContainsKey)]);
+        AuthoredSlot? interactionTarget = fields.ContainsKey("interaction_target")
+            ? new AuthoredSlot(PuzzleContentReader.Text(fields, "interaction_target", where)) : null;
         var placements = ImmutableArray.CreateBuilder<AuthoredPlacement>();
         var slots = new HashSet<AuthoredSlot>(16);
         foreach (var row in AuthoredInstanceReader.Rows(fields["placements"], where + ".placements"))
@@ -138,6 +164,9 @@ internal static class PuzzleDefinitionReader
             throw PuzzleContentReader.Invalid(where, "interaction_target", "unknown placement slot");
         var inventory = ParseInventory(bundle, fields["inventory"], where);
         var authored = ParseGoal(fields["goal"], slots, placements, inventory, where);
+        if (!runLength.AdmitsHold(new(authored.Goal.MinimumSeconds)))
+            throw PuzzleContentReader.Invalid(where, "goal.minimum_seconds", "the goal must hold for at least the whole Run",
+                new AdmissionRefusedException(AdmissionRefusal.GoalHoldNotShorterThanRun));
         var solution = ParseSolution(bundle, fields["solution"], slots, inventory, authored, where);
         var connections = ImmutableArray.CreateBuilder<AuthoredConnection>();
         foreach (var row in AuthoredInstanceReader.Rows(fields["solution_connections"], where))
@@ -158,19 +187,22 @@ internal static class PuzzleDefinitionReader
         var profiles = PuzzleContentReader.Fields(fields["profiles"], where);
         AuthoredInstanceReader.Require(profiles, where, "primary", "target", "placement", "secondary");
         var presentation = PuzzleContentReader.Fields(fields["presentation"], where);
-        AuthoredInstanceReader.Require(presentation, where, "order", "title", "task", "hint", "status", "precision_status");
+        string[] ownView = ["view"];
+        AuthoredInstanceReader.Require(presentation, where, ["order", "title", "task", "hint", "status", "precision_status",
+            .. ownView.Where(presentation.ContainsKey)]);
         var order = AuthoredInstanceReader.Integer(presentation["order"], where + ".presentation.order");
         if (order < 0) throw PuzzleContentReader.Invalid(where, "presentation.order", "negative order");
         var display = new PuzzlePresentation(order, PuzzleContentReader.Text(presentation, "title", where),
             PuzzleContentReader.Text(presentation, "task", where), PuzzleContentReader.Text(presentation, "hint", where),
-            PuzzleContentReader.Text(presentation, "status", where), PuzzleContentReader.Text(presentation, "precision_status", where));
+            PuzzleContentReader.Text(presentation, "status", where), PuzzleContentReader.Text(presentation, "precision_status", where),
+            presentation.TryGetValue("view", out var view) ? ParseView(view, where + ".presentation.view") : CameraAngle.Usual);
         var definition = new PuzzleDefinition(entry, placements.ToImmutable(), solution.ToImmutable(), connections.ToImmutable(), inventory.ToImmutable(), authored.Goal, authored.Target,
             AuthoredInstanceReader.Boolean(fields["connections_allowed"], where + ".connections_allowed"), display,
             AuthoredInstanceReader.Profile(profiles["primary"], where),
             AuthoredInstanceReader.Profile(profiles["target"], where),
             AuthoredInstanceReader.Profile(profiles["placement"], where),
             AuthoredInstanceReader.Profile(profiles["secondary"], where),
-            interactionTarget);
+            runLength, interactionTarget);
         var complete = definition.CreateSolution(bundle, new(1), WorkshopCadenceSettings.Default(), new(1), new(.45f));
         complete.Instances.Validate(bundle);
         complete.Connections.Validate(core.Supply, complete.Instances);

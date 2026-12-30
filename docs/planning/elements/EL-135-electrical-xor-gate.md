@@ -27,17 +27,17 @@ The `electrical_xor` declaration, art and bindings are [CAT-027 section 2](CAT-0
 
 ### Behaviour and numbers
 
-As [EL-133](EL-133-electrical-and-gate.md#behaviour-and-numbers), with operation Xor. No number of its own. The refusal text is "Break the wire loop through parts N. This gate's output cannot feed its own inputs." (`engine/gpu/SupplyRoute.cs:70`); the legacy wording ("XOR, NOR and NAND outputs cannot feed their own inputs.", `engine/ElectricalNetwork.cs@a6c914e:L116-L122`) is not current.
+As [EL-133](EL-133-electrical-and-gate.md#behaviour-and-numbers), with operation Xor. No number of its own. The refusal text is "This would never settle." (`ConnectionCauses` in `engine/gpu/ConnectionAdmission.cs`), for a loop of any length; the legacy wording ("XOR, NOR and NAND outputs cannot feed their own inputs.", `engine/ElectricalNetwork.cs@a6c914e:L116-L122`) is not current.
 
 ## 3. Engine capabilities
 
-Families ([element map row](../general-engine-element-map.md); [binding](../../coverage/engine/element-02.json), proof owner S407): ElectricalPower, FiniteLedger, SignalPropagation (+ StateTransaction). The harvest-baseline "Missing" list is delivered. Probe as [EL-133 §3](EL-133-electrical-and-gate.md#3-engine-capabilities): 7 present, 0 present-untested, 1 narrower, 0 missing. Rows exercised through this part:
+Families ([element map row](../general-engine-element-map.md); [binding](../../coverage/engine/element-02.json), proof owner S407): ElectricalPower, FiniteLedger, SignalPropagation (+ StateTransaction). The harvest-baseline "Missing" list is delivered. Probe as [EL-133 §3](EL-133-electrical-and-gate.md#3-engine-capabilities): 8 present, 0 present-untested, 0 narrower, 0 missing. Rows exercised through this part:
 
 | Capability | Mark | Symbol | Test |
 | --- | --- | --- | --- |
 | Logic node, operation Xor | present | `elements/ElectricalXor/ElectricalXorElementDeclaration.cs:35` | `ElectricalXorTests.SwitchedConditionsAndSeparateSupplyDriveTheActualConsumer` (`ElectricalXorTests.cs:59`) |
 | Nonmonotone cycle refused atomically (two-part loops, open switch, `PowerIn` entry) | present | `engine/gpu/SupplyRoute.cs:69` | `ElectricalXorTests.ZeroDelayFeedbackThroughTheGateIsRefusedAtomicallyBeforeAnySolve` (`:263`) |
-| The same refusal for a wire from the gate to its own input | **narrower**: refused first as `InvalidConnection` with a message that does not name the loop (`engine/gpu/SupplyRoute.cs:50`–`:54`) | `CuriousContraptions.Abstractions/SupplyCycles.cs:67` unreachable | none; owner: the self-edge rule row of `ENGINE-SIGNAL-NODES` (drafted contract rows S1 and S5) |
+| The same refusal for a wire from the gate to its own input | present, as `NonmonotoneFeedback` with the loop message | `engine/gpu/SupplyAdmission.cs` | `SupplySelfEdgeTests.ASelfEdgeOnANonmonotoneLogicNodeIsRefusedAsFeedback` |
 | Same-solve retraction on reconvergence | present | `engine/gpu/SupplyRoute.cs:60`–`:74` | `ElectricalXorTests.ReconvergenceThroughAnEitherGateKeepsTheOutputOffFromTheFirstTick` (`:166`) |
 
 **Dependencies.** Battery, Impact switch, Powered gate, the Either gate (reconvergence control): all delivered.

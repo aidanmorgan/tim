@@ -11,6 +11,21 @@
         <!-- Keep host namespaces uniform with the desktop host (whose
              '.2dog' assembly name is not a valid namespace). -->
         <RootNamespace>CuriousContraptions.Web</RootNamespace>
+        <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    </PropertyGroup>
+    <!-- The page's C# is compiled ahead of time to wasm-simd128 code (LLVM, -O2), like both workers. WorkerAot.targets says why
+         the interpreter stays linked (LLVMOnlyInterp) and fails a publish whose page is not compiled. -->
+    <PropertyGroup>
+        <RunAOTCompilation>true</RunAOTCompilation>
+        <AOTMode>LLVMOnlyInterp</AOTMode>
+        <WasmEnableSIMD>true</WasmEnableSIMD>
+        <WasmStripILAfterAOT>true</WasmStripILAfterAOT>
+    </PropertyGroup>
+    <!-- 2dog assembles the bundle in its own folder; AssemblePublishedSite puts the site together from it in AppBundle/. The site needs no
+         packed copies of its files: GitHub Pages packs what it sends itself and never reads them. -->
+    <PropertyGroup>
+        <WasmAppDir>$(MSBuildProjectDirectory)/obj/bundle</WasmAppDir>
+        <TwoDogWebPrecompress>false</TwoDogWebPrecompress>
     </PropertyGroup>
     <!-- Godot project location: the parent directory (hosts are nested inside
          the Godot project, hidden from the Godot editor by their .gdignore) -->
@@ -115,12 +130,13 @@
         <Copy SourceFiles="@(_WorkshopAnimationBundle)"
               DestinationFiles="@(_WorkshopAnimationBundle->'$(WasmAppDir)/animation/%(BundleRelativePath)')" />
     </Target>
-    <!-- Story 9R.0b: the final simulation/ and animation/ folders, and their .br/.gz siblings, are the AOT-verified worker bundles. -->
+    <!-- Story 9R.0b: the simulation/ and animation/ folders of the site that ships are the AOT-verified worker bundles. -->
     <PropertyGroup>
         <WorkerAotRole>Host</WorkerAotRole>
     </PropertyGroup>
+    <Import Project="PublishedSite.targets" />
     <Import Project="WorkerAot.targets" />
     <Target Name="DeepClean" AfterTargets="Clean">
-        <RemoveDir Directories="AppBundle"/>
+        <RemoveDir Directories="AppBundle;$(WasmAppDir)"/>
     </Target>
 </Project>

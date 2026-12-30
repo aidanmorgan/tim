@@ -80,23 +80,26 @@ public sealed class SignalBundleValidatorTests
     public void ContactLoadsValidateSelectedFrameFaceParameterAndGeometricDomain()
     {
         var plate = Entry("pressure_plate");
-        var node = Node<SignalContactLoadDescriptor>(plate);
+        var node = Node<SignalThresholdDescriptor>(plate);
+        var load = Assert.IsType<ContactLoadObservation>(node.Observation);
         Assert.Empty(Check(plate));
         Assert.Empty(Check(AddIndicator(plate)));
-        Assert.Equal([1, 7], node.SupportingColliders);
-        foreach (var valid in new[] { node with { MinimumAlignment = 1 }, node with { ContactDistance = 0 },
-            node with { ContactDistance = .01f }, node with { DepthMargin = 0 }, node with { DepthMargin = .01f },
-            node with { ReleaseHoldSeconds = 1 }, node with { LocalNormal = -Vector3.UnitX } })
-            Assert.Empty(Check(With(plate, valid)));
-        foreach (var invalid in new[] { node with { MinimumMassParameter = new("absent") }, node with { Frame = new(9) },
-            node with { RegionCollider = -1 }, node with { RegionCollider = plate.Colliders.Count },
-            node with { LocalNormal = new(0, 1.001f, 0) }, node with { LocalNormal = new(float.NaN, 1, 0) },
-            node with { MinimumAlignment = 0 }, node with { MinimumAlignment = MathF.BitIncrement(1) },
-            node with { ContactDistance = MathF.BitDecrement(0) }, node with { ContactDistance = MathF.BitIncrement(.01f) },
-            node with { ContactDistance = float.PositiveInfinity }, node with { DepthMargin = MathF.BitIncrement(.01f) },
-            node with { ReleaseHoldSeconds = 0 }, node with { ReleaseHoldSeconds = MathF.BitIncrement(1) },
-            node with { ReleaseHoldSeconds = float.NaN }, node with { SupportingColliders = [] },
-            node with { SupportingColliders = [1, 1] }, node with { SupportingColliders = [99] } })
+        Assert.Equal([1, 7], load.SupportingColliders);
+        foreach (var valid in new[] { load with { MinimumAlignment = 1 }, load with { ContactDistance = 0 },
+            load with { ContactDistance = .01f }, load with { DepthMargin = 0 }, load with { DepthMargin = .01f },
+            load with { LocalNormal = -Vector3.UnitX } })
+            Assert.Empty(Check(With(plate, node with { Observation = valid })));
+        foreach (var invalid in new[] { load with { Frame = new(9) },
+            load with { RegionCollider = -1 }, load with { RegionCollider = plate.Colliders.Count },
+            load with { LocalNormal = new(0, 1.001f, 0) }, load with { LocalNormal = new(float.NaN, 1, 0) },
+            load with { MinimumAlignment = 0 }, load with { MinimumAlignment = MathF.BitIncrement(1) },
+            load with { ContactDistance = MathF.BitDecrement(0) }, load with { ContactDistance = MathF.BitIncrement(.01f) },
+            load with { ContactDistance = float.PositiveInfinity }, load with { DepthMargin = MathF.BitIncrement(.01f) },
+            load with { SupportingColliders = [] }, load with { SupportingColliders = [1, 1] }, load with { SupportingColliders = [99] } })
+            Refused(With(plate, node with { Observation = invalid }));
+        Assert.Empty(Check(With(plate, node with { ReleaseHold = MechanicalValue.Fixed(1) })));
+        foreach (var invalid in new[] { node with { On = MechanicalValue.FromParameter("absent") }, node with { ReleaseHold = MechanicalValue.Fixed(0) },
+            node with { ReleaseHold = MechanicalValue.Fixed(float.NaN) } })
             Refused(With(plate, invalid));
         var parameter = plate.Metadata.Parameters[0];
         foreach (var invalid in new[] { parameter with { Unit = ParameterUnit.Metre }, parameter with { Minimum = 0 },
@@ -121,7 +124,7 @@ public sealed class SignalBundleValidatorTests
         Assert.Empty(Check(clock));
         Assert.Empty(Check(AddIndicator(clock)));
         Refused(With(clock, node with { IntervalParameter = new("missing") }));
-        Refused(With(clock, node with { SupplyInput = new("missing") }));
+        Refused(With(clock, node with { Supply = new("missing") }));
         foreach (var invalid in new[] { parameter with { Unit = ParameterUnit.Metre },
             parameter with { Kind = ParameterKind.WholeNumber }, parameter with { Minimum = 0 } })
             Refused(Parameter(clock, invalid));
@@ -138,23 +141,20 @@ public sealed class SignalBundleValidatorTests
         Refused(clock with { Signal = clock.Signal! with { Nodes = [] } });
     }
 
-    // ND2 (ENGINE-SUPPLY-DEMAND D6): an oscillator's supply is the supply consumer its SupplyInput port is bound to in the supply
-    // graph, so a clock whose PowerIn binds to no consumer is refused for its oscillator (failure: an oscillator admitted with no
-    // consumer runs unpowered or reads another node's power). Control: the authored clock, whose PowerIn binds its consumer.
+    // An oscillator's supply is a node of its own package's supply graph (Sensors §2), so a clock whose oscillator names none is refused
+    // for its oscillator (failure: an oscillator admitted with no supply node runs unpowered or reads another node's power). Control:
+    // the authored clock, whose oscillator names its consumer.
     [Fact]
-    public void AnOscillatorWithoutABoundSupplyConsumerIsRefused()
+    public void AnOscillatorWithoutASupplyNodeOfItsPackageIsRefused()
     {
         var clock = Entry("clock");
         var graph = clock.Electrical!.SupplyGraph;
         static bool RefusesOscillator(BundleEntry entry) =>
             Check(entry).Any(error => error.Detail.EndsWith(".Signal.Oscillator", StringComparison.Ordinal));
         Assert.False(RefusesOscillator(clock));
-        var consumer = Assert.IsType<Abstractions.Electrical.SupplyConsumerDescriptor>(Assert.Single(graph.Nodes));
-        var logic = new Abstractions.Electrical.SupplyLogicDescriptor(consumer.Id, Abstractions.Electrical.LogicGateOperation.And, [new("a"), new("b")]);
         foreach (var (name, entry) in new (string, BundleEntry)[]
         {
-            ("bound to a non-consumer node", clock with { Electrical = new(graph with { Nodes = [logic] }) }),
-            ("PowerIn unbound in the graph", clock with { Electrical = new(graph with { Ports = [] }) }),
+            ("a node the graph does not declare", clock with { Electrical = new(graph with { Nodes = [], Ports = [] }) }),
             ("no supply graph", clock with { Electrical = null }),
         })
             Assert.True(RefusesOscillator(entry), name);

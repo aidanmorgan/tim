@@ -14,14 +14,14 @@ public sealed class ComposableSignalNodesTests
     private static SignalEdge Edge(string source, string target, SignalTerminal input = SignalTerminal.Input) =>
         new(Endpoint(source, SignalTerminal.Output), Endpoint(target, input));
     private static ParameterDescriptor Seconds(string key, float value) =>
-        new(key, ParameterUnit.Second, ParameterKind.Real, .01f, 4f, value, []);
+        new(key, key.Replace('_', ' '), ParameterUnit.Second, ParameterKind.Real, .01f, 4f, value, []);
     private static BundleEntry Entry(bool reverse = false, bool connected = true, bool cosmetics = true)
     {
         var clock = TestBundle.Entry(new("clock"));
         SignalNodeDescriptor[] nodes =
         [
-            new SignalOscillatorDescriptor(new("fast"), new("fast_seconds"), new PortId("PowerIn")),
-            new SignalOscillatorDescriptor(new("slow"), new("slow_seconds"), new PortId("PowerIn")),
+            new SignalOscillatorDescriptor(new("fast"), new("fast_seconds"), new LocalSupplyNodeId("consumer")),
+            new SignalOscillatorDescriptor(new("slow"), new("slow_seconds"), new LocalSupplyNodeId("consumer")),
             new SignalPulseCountDescriptor(new("count"), new("target")),
             new SignalTimerDescriptor(new("delay"), new("delay_seconds"), TimerCompletionPolicy.Latch, TimerBoundary.BeforePhysics, TimerElapsedSignal.Activation),
             new SignalTimerDescriptor(new("quiet"), new("quiet_seconds"), TimerCompletionPolicy.Latch, TimerBoundary.BeforePhysics, TimerElapsedSignal.Activation),
@@ -35,7 +35,7 @@ public sealed class ComposableSignalNodesTests
         {
             Metadata = clock.Metadata with { Id = Part.Value, PaletteOrder = 410, Parameters =
                 [Seconds("fast_seconds", .1f), Seconds("slow_seconds", .2f), Seconds("delay_seconds", .05f), Seconds("quiet_seconds", .15f),
-                 new("target", ParameterUnit.None, ParameterKind.WholeNumber, 1, MathF.BitDecrement(4294967296f), 12, [])] },
+                 new("target", "Target", ParameterUnit.None, ParameterKind.WholeNumber, 1, MathF.BitDecrement(4294967296f), 12, [])] },
             Footprint = default, Mechanical = null, Colliders = [], ColliderBindings = [], Ports = ports,
             Signal = new(reverse ? nodes.Reverse().ToArray() : nodes, reverse ? edges.Reverse().ToArray() : edges, []),
             Events = [new(SimulationEventKind.TriggerActivated, new("fast")), new(SimulationEventKind.TriggerActivated, new("slow")),
@@ -73,9 +73,9 @@ public sealed class ComposableSignalNodesTests
         var bench = Bench();
         await harness.Require(WorkshopCommandKind.Construct, bench);
         await harness.Run();
-        await harness.Advance(120); // One second: ten fast and five slow pulses; intentional clock law.
+        await harness.Advance(120); // One second: ten fast and five slow pulses, three more than the counter's target of 12.
         var network = harness.Simulation.Scene.Activation;
-        Assert.Equal(15u, network.Memory(harness.Committed.Memory, Node(bench, "count")).Count);
+        Assert.Equal(12u,network.Memory(harness.Committed.Memory, Node(bench, "count")).Count);
         Assert.Equal(connected ? ActivationPhase.Latched : ActivationPhase.Clear, Latch(harness.Committed, Node(bench, "memory_a")).Phase);
         Assert.Equal(ActivationPhase.Clear, Latch(harness.Committed, Node(bench, "memory_b")).Phase);
         Assert.Equal(ActivationPhase.Clear, Latch(harness.Committed, Node(bench, "quiet")).Phase);
@@ -122,19 +122,10 @@ public sealed class ComposableSignalNodesTests
     public void CounterTargetRejectsValuesOutsideItsDiscreteDomain(float target) =>
         Assert.Throws<ArgumentOutOfRangeException>(() => WorkshopActivationCompiler.PulseCountTarget(target));
 
+    // The largest admitted count is the greatest float below 2^32, so a target survives its trip through the parameter's f32.
     [Fact]
-    public void CountLawAdmitsRepresentationBoundaryAndSaturatesWithoutRepeatedCrossing()
-    {
-        var predecessor = MathF.BitDecrement(4294967296f);
-        Assert.Equal(4294967040u, WorkshopActivationCompiler.PulseCountTarget(predecessor));
-        var row = new ActivationMemory(new(71), ActivationNodeKind.PulseCount, uint.MaxValue - 1, new(4, 0), OscillatorPhase.Stopped, 0);
-        var first = row.CountInput(uint.MaxValue, new(8, 0));
-        Assert.True(first.Crossed);
-        Assert.Equal(uint.MaxValue, first.Memory.Count);
-        var next = first.Memory.CountInput(uint.MaxValue, new(8, 0));
-        Assert.False(next.Crossed);
-        Assert.Equal(uint.MaxValue, next.Memory.Count);
-    }
+    public void TheCounterTargetAdmitsItsRepresentationBoundary() =>
+        Assert.Equal(4294967040u, WorkshopActivationCompiler.PulseCountTarget(MathF.BitDecrement(4294967296f)));
 
     [Fact]
     public void InvalidLocalReferencesAndInstantaneousCyclesAreRefused()
@@ -523,8 +514,8 @@ public sealed class ComposableSignalNodesTests
         Assert.Equal(bench, WorkshopSaveCodec.Decode(RuntimeTestServices.Core.Codecs.Commands, RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, SaveFixture.Elements.Append(Part).ToHashSet(), SaveFixture.Forged(bench, 5)).Construction);
         var closing = new WorkshopConnection(new(2), new("b_out"), new(2), new("a_in"), WorkshopConnectionDomain.Activation);
         var invalid = bench with { Revision = new(3), Connections = bench.Connections.With(closing) };
-        EditRefusal.Is(WorkshopEditRejection.InvalidConnection, () => invalid.Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
-        EditRefusal.Is(WorkshopEditRejection.InvalidConnection, () => harness.Command(WorkshopCommandKind.Construct, invalid));
+        EditRefusal.Is(WorkshopEditRejection.NonmonotoneFeedback, () => invalid.Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
+        EditRefusal.Is(WorkshopEditRejection.NonmonotoneFeedback, () => harness.Command(WorkshopCommandKind.Construct, invalid));
         SaveFixture.Refused(WorkshopSaveRejection.InvalidConnection,
             () => WorkshopSaveCodec.Decode(RuntimeTestServices.Core.Codecs.Commands, RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, SaveFixture.Elements.Append(Part).ToHashSet(), SaveFixture.Forged(invalid, 5)));
         var network = harness.Simulation.Scene.Activation;
@@ -559,7 +550,7 @@ public sealed class ComposableSignalNodesTests
             Ports = reverse ? [power with { Id = secondInput }, power] : [power, power with { Id = secondInput }],
             Signal = entry.Signal! with { Nodes = entry.Signal!.Nodes.Select(node =>
                 node is SignalOscillatorDescriptor oscillator && node.Id == new SignalNodeId("slow")
-                    ? oscillator with { SupplyInput = secondInput } : node).ToArray() },
+                    ? oscillator with { Supply = new("slow_consumer") } : node).ToArray() },
             Electrical = entry.Electrical! with
             {
                 SupplyGraph = new(
@@ -765,7 +756,7 @@ public sealed class ComposableSignalNodesTests
         var map = root.GetProperty("Elements")[0].GetProperty("Presentation").GetProperty("Bindings")[0].GetProperty("StateValues");
         Assert.Equal(["State0", "State1", "State2"], map.EnumerateObject().Select(property => property.Name).Order().ToArray());
         Assert.Equal(85f / 255f, map.GetProperty("State0").GetSingle());
-        Assert.Equal(247f / 255f, map.GetProperty("State1").GetSingle());
+        Assert.Equal(102f / 255f, map.GetProperty("State1").GetSingle());
         Assert.Equal(232f / 255f, map.GetProperty("State2").GetSingle());
         Assert.Equal(entry.Presentation.Bindings[0].StateValues,
             BundleSchema.Read(json).Elements[0].Presentation.Bindings[0].StateValues);

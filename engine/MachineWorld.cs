@@ -25,7 +25,13 @@ public partial class MachineWorld : Node3D
     {
         Parts = _parts.AsReadOnly();
         Bodies = _bodies.AsReadOnly();
+        // The world begins each display frame, ahead of its parent: every other node draws from the frame presented here.
+        ProcessPriority = -1;
     }
     public override void _Process(double delta) => PresentWorkshopRead();
+    public override void _Notification(int what)
+    {
+        if (what == NotificationPredelete) Registry?.Pale.Release();
+    }
     public override async void _ExitTree() => await DisposeWorkshop();
 }

@@ -46,7 +46,7 @@ internal sealed class BrowserGpuTransport(IEventRingPublication events) : IWorks
                 throw new ArgumentException("Invalid GPU candidate input length.");
             var layout = PhysicsGpuAbi.Layout(input.Span);
             for (var i = 0; i < layout.MechanicalTransmissions; i++)
-                _ = PhysicsGpuAbi.ReadMechanicalTransmission(input.Span, i);
+                _ = PhysicsGpuAbi.ReadMechanicalTransmission(input.Span, layout, i);
             DrivenSurfaceAdmission.Validate(input.Span, inputs.AdmissionDrivenSurfaces);
             _admissionEngine = new(inputs.AdmissionDrivenSurfaces);
             var candidate = Candidate(input.Length, true);

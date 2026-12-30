@@ -21,8 +21,8 @@ public readonly record struct EventSourceRows(PhysicsCaptureRead Captures, Conta
 /// <item>Captured: a residence capture latching;</item>
 /// <item>ElectricalPowered: a supply source's availability edge, at the tick boundary;</item>
 /// <item>the activation network's Physical-stage transitions, mapped by the emitting node's kind through <see cref="KindOf"/>
-/// (TriggerActivated, ThresholdReached, MemoryChanged and the debounced ContactLoad level; a passage node's and an indicator's
-/// emissions publish nothing, since their rows or levels own them).</item>
+/// (TriggerActivated, ThresholdReached, MemoryChanged and the LevelChanged of a threshold or a combined level; a passage node's and an
+/// indicator's emissions publish nothing, since their rows or levels own them).</item>
 /// </list>
 /// The producer is pure: <see cref="Stage"/> derives a candidate tick's records from the committed and candidate row states and
 /// writes nothing; sequences are assigned only when the device commits (<see cref="EventRingOutbox"/>). It holds no element branch.</summary>
@@ -56,23 +56,21 @@ public sealed class EventRecordProducer
         return new(scene, network, profile);
     }
 
-    /// <summary>The one exhaustive table from an activation node's kind (and a timer's completion policy) to the record kind its
+    /// <summary>The one exhaustive table from an activation node's kind (and a timer's elapsed signal) to the record kind its
     /// Physical-stage transitions publish. None: the node's transitions publish nothing (a passage node's pulse is its aperture's
-    /// Passage row; an indicator only mirrors its input; a rearming timer's expiry is a level).</summary>
-    public static SimulationEventKind KindOf(ActivationNodeKind kind, TimerCompletionPolicy completion)
+    /// Passage row; an indicator only mirrors its input; the expiry of a timer without an elapsed signal is a level).</summary>
+    public static SimulationEventKind KindOf(ActivationNodeKind kind, TimerElapsedSignal elapsed)
     {
         if (!ActivationNodeRoute.TryGet(kind, out var route))
             throw new ArgumentOutOfRangeException(nameof(kind), kind, "Undefined activation node kind.");
-        if (!route.Signal.Delayed) return route.TransitionEvent(TimerElapsedSignal.None);
-        if (!TimerCompletionRoute.TryGet(completion, out var timer))
-            throw new ArgumentOutOfRangeException(nameof(completion), completion, "Undefined timer completion.");
-        return route.TransitionEvent(timer.ElapsedSignal);
+        if (!ClosedSet.IsDefined(elapsed)) throw new ArgumentOutOfRangeException(nameof(elapsed), elapsed, "Undefined timer signal.");
+        return route.TransitionEvent(elapsed);
     }
 
     /// <summary>The unsequenced records of one candidate tick, in the D4 order (Ordinal, Phase, Kind, Source, Other). A row with no
     /// sub-tick time (a supply edge, a memory or load level) carries the tick boundary.</summary>
     public SimulationEventRecord[] Stage(SimulationTick tick, EventSourceRows committed, EventSourceRows candidate,
-        ActivationTransitionRead transitions, ReadOnlySpan<ContactLoadSensorRead> loads)
+        ActivationTransitionRead transitions)
     {
         var records = new List<SimulationEventRecord>(32);
         var boundary = ActivationTime.Boundary(tick, _substeps);
@@ -120,16 +118,14 @@ public sealed class EventRecordProducer
         {
             var transition = transitions[i];
             var node = _nodes[transition.Node];
-            var kind = KindOf(node.Kind, node.Completion);
+            var kind = KindOf(node.Kind, node.ElapsedSignal);
             if (kind == SimulationEventKind.None) continue;
             var level = transition.Level == ActivationPhase.Latched ? 1u : 0u;
             var payload = SimulationEvents.Route(kind).SignalMagnitude;
             if (transition.Kind == ActivationTransitionKind.Emitted)
                 Add(kind, new(node.Id.Value), transition.Occurrence.Cause.Body, transition.Occurrence.Time,
                     payload == SignalEventMagnitude.ApproachSpeed ? (float)transition.Occurrence.Cause.ApproachSpeed.Value : 0f, transition.Count, 0);
-            else if (payload == SignalEventMagnitude.MeasuredMass)
-                Add(kind, new(node.Id.Value), default, boundary, Measured(loads, node.ContactLoad), 0, level);
-            else Add(kind, new(node.Id.Value), default, boundary, 0f, 0, level);
+            else Add(kind, new(node.Id.Value), default, boundary, payload == SignalEventMagnitude.ObservedScalar ? transition.Observed : 0f, 0, level);
         }
         records.Sort(CompareRecords);
         // Validated here, before the commit point: an invalid record discards the candidate, never faults a publication.
@@ -248,12 +244,6 @@ public sealed class EventRecordProducer
     private static int CompareRecords(SimulationEventRecord a, SimulationEventRecord b) =>
             a.Ordinal != b.Ordinal ? a.Ordinal.CompareTo(b.Ordinal) : a.Phase != b.Phase ? a.Phase.CompareTo(b.Phase) :
             a.Kind != b.Kind ? a.Kind.CompareTo(b.Kind) : a.Source != b.Source ? a.Source.Value.CompareTo(b.Source.Value) : a.Other.CompareTo(b.Other);
-
-    private static float Measured(ReadOnlySpan<ContactLoadSensorRead> loads, GpuContactLoadSensorId sensor)
-    {
-        foreach (var load in loads) if (load.Sensor == sensor) return load.MeasuredMass;
-        throw new ArgumentException("A contact-load level changed without its row's read.");
-    }
 }
 
 /// <summary>Stages actual event demand with the same candidate as the physical world. Sequence assignment,

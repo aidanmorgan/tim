@@ -606,19 +606,20 @@ public static partial class WorkshopPhysicsCompiler
         private void CompileContactLoads()
         {
             foreach (var owner in construction.Instances.OfType<WorkshopGenericInstance>())
-                foreach (var load in DeclaredPhysics.Of(owner.PartId).Signal?.Nodes.OfType<SignalContactLoadDescriptor>() ?? [])
-                    contactLoads.Add(ContactLoadSensorFor(bundle, owner, load, identities));
+                foreach (var threshold in DeclaredPhysics.Of(owner.PartId).Signal?.Nodes.OfType<SignalThresholdDescriptor>() ?? [])
+                    if (threshold.Observation is ContactLoadObservation load)
+                        contactLoads.Add(ContactLoadSensorFor(bundle, owner, threshold, load, identities));
         }
 
         private (List<TensileSpanDeclaration> Tensile, List<RopeGuideDeclaration> Guides, List<MechanicalTransmissionDeclaration> Transmissions) CompileConnections()
         {
             var routes = RopeTopology.Compile(construction.Connections, endpoint =>
-                DeclaredPorts.Current.Of(construction.Instances.Single(p => p.Id == endpoint.Body).PartId).ToArray()
-                    .Single(port => port.Id == endpoint.Socket).AttachmentRole);
+                DeclaredPorts.Current.Attachment(construction.Instances.Single(p => p.Id == endpoint.Body).PartId, endpoint.Socket));
             var tensile = new List<TensileSpanDeclaration>();
             for (var routeIndex = 0; routeIndex < routes.Length; routeIndex++)
             {
                 var route = routes[routeIndex];
+                var lengths = RopeSections.StartLengths(core.Geometry, construction.Instances, route);
                 for (var order = 0; order < route.Spans.Length; order++)
                 {
                     var a = route.Attachments[order]; var b = route.Attachments[order + 1];
@@ -634,7 +635,7 @@ public static partial class WorkshopPhysicsCompiler
                     tensile.Add(new(new((ulong)tensile.Count + 1), new((ulong)routeIndex + 1), (uint)order,
                         bodyA, DeclaredPorts.Current.LocalPosition(instanceA, a.Socket),
                         bodyB, DeclaredPorts.Current.LocalPosition(instanceB, b.Socket),
-                        route.Spans[order].RopeLength!.Value, route.Complete,
+                        lengths[order], route.Complete,
                         guideRadius, guideOffset, isGuide ? identities[instanceB.Id].Guides[portB.Id] : default));
                 }
             }
@@ -662,11 +663,9 @@ public static partial class WorkshopPhysicsCompiler
                 var sourcePort = DeclaredPorts.Current.Of(sourceInstance.PartId).ToArray().Single(p => p.Id == link.Output);
                 var targetPort = DeclaredPorts.Current.Of(targetInstance.PartId).ToArray().Single(p => p.Id == link.Input);
 
-                var sourceCoord = WorkshopConnections.MechanicalCoordinate(sourceInstance.PartId, sourcePort);
-                var targetCoord = WorkshopConnections.MechanicalCoordinate(targetInstance.PartId, targetPort);
-
-                var drivingJoint = identities[sourceInstance.Id].Hinges[sourceCoord.Index].Joint;
-                var drivenJoint = identities[targetInstance.Id].Hinges[targetCoord.Index].Joint;
+                // Admission has refused a turning socket without a hinge of its part (ConnectionSocketRule.DriveUsable).
+                var drivingJoint = identities[sourceInstance.Id].Hinges[sourcePort.Coordinate!.Value.Index].Joint;
+                var drivenJoint = identities[targetInstance.Id].Hinges[targetPort.Coordinate!.Value.Index].Joint;
                 var ratio = sourcePort.CoordinatePerRadian / targetPort.CoordinatePerRadian;
 
                 while (reservedIds.Contains(nextExternalId)) nextExternalId++;
@@ -717,19 +716,21 @@ public static partial class WorkshopPhysicsCompiler
             new(work.Threshold), work.CooldownPhysicalSteps);
     }
 
-    /// <summary>The contact-load row a declared sensor compiles to on its owner's frame: the face is the owner's baked collider
+    /// <summary>The contact-load row a declared observation compiles to on its owner's frame: the face is the owner's baked collider
     /// <c>RegionCollider</c> (resolved through the owner's compiled collider identities); the x–z footprint is that box's
-    /// f32 half-extents about its offset, widened by the contact distance in x and the depth margin in z; the minimum is the owner's
-    /// declared parameter.</summary>
+    /// f32 half-extents about its offset, widened by the contact distance in x and the depth margin in z; the minimum is the on level of
+    /// the threshold that observes it.</summary>
     public static ContactLoadSensorDeclaration ContactLoadSensorFor(IBundleServices bundle, WorkshopGenericInstance owner,
-        CuriousContraptions.Abstractions.Signal.SignalContactLoadDescriptor load, CompiledIdentityMap identities)
+        CuriousContraptions.Abstractions.Signal.SignalThresholdDescriptor threshold,
+        CuriousContraptions.Abstractions.Signal.ContactLoadObservation load, CompiledIdentityMap identities)
     {
-        var face = bundle.Colliders(DeclaredPhysics.Of(owner.PartId), owner.Parameters.ToBundleValues())[load.RegionCollider];
+        var parameters = owner.Parameters.ToBundleValues();
+        var face = bundle.Colliders(DeclaredPhysics.Of(owner.PartId), parameters)[load.RegionCollider];
         var (centre, half) = (face.Offset, face.HalfExtents);
-        return new(identities[owner.Id].Signals[load.Id].ContactLoad, identities.Body(owner.Id, load.Frame), identities[owner.Id].Colliders[load.RegionCollider],
+        return new(identities[owner.Id].Signals[threshold.Id].ContactLoad, identities.Body(owner.Id, load.Frame), identities[owner.Id].Colliders[load.RegionCollider],
             centre.X - half.X - load.ContactDistance, centre.X + half.X + load.ContactDistance,
             centre.Z - half.Z - load.DepthMargin, centre.Z + half.Z + load.DepthMargin,
-            load.LocalNormal, load.MinimumAlignment, load.ContactDistance, owner.Parameters[load.MinimumMassParameter],
+            load.LocalNormal, load.MinimumAlignment, load.ContactDistance, threshold.On.Evaluate(parameters),
             [.. load.SupportingColliders.Select(index => identities[owner.Id].Colliders[index])]);
     }
 

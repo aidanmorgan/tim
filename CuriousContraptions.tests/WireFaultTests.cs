@@ -26,15 +26,13 @@ public sealed class WireFaultTests
     /// <summary>A committed physical read at <paramref name="tick"/> with one body and its complete committed motion.</summary>
     internal static WorkshopResponse PhysicalRead(ulong tick = 1)
     {
-        var master = new ClockGeneration(1);
-        var stamp = new WorkshopClockStamp(WorkshopClockDomain.SimulationMonotonic, master, new(1_000_000), new(100));
         var body = new CanonicalBody(new(1), 1, tick, new(2, 3, 4), new(.25f, -.125f, 0), new(1.5f, 0, -2));
         var bodies = new PhysicsBodyReadSet([new PhysicsBodyRead(body, CanonicalRotation.Identity, default, default, BodySleepPhase.Awake)]);
         var motion = PhysicsMotionRead.Decode(tick == 0 ? new byte[PhysicsMotionRead.ByteLength(1)] : MotionBytes(body), bodies, new(tick));
-        var read = new WorkshopRead(new(1), new(tick), new(tick), bodies, new(1), stamp, new PhysicsCaptureRead([CaptureLatch.Clear(new(9), new(1))]), motion);
+        var read = new WorkshopRead(new(1), new(tick), new(tick), bodies, new(1), new PhysicsCaptureRead([CaptureLatch.Clear(new(9), new(1))]), motion);
         return new(default, WorkshopResponseKind.Read, new(WorkshopCommandOutcome.Applied, WorkshopRejection.None),
             WorkshopSimulationPhase.Running, read, Session: Session, Publication: new(1), Cadence: new(1),
-            MasterGeneration: master, Projection: new(1), SourcePulse: new(tick));
+            Projection: new(1), SourcePulse: new(tick));
     }
 
     /// <summary>Four free-flight pieces covering the commit at the body's tick.</summary>
@@ -170,12 +168,12 @@ public sealed class WireFaultTests
         Assert.Equal((uint)(tick * 4), motion.LastOrdinal);
         if (tick > 0)
         {
-            Assert.True(motion.TrySample(new(1), new(tick * 4, -2048), out var pose));
+            Assert.True(motion.TrySample(0, new(1), new(tick * 4, -2048), out var pose));
             Assert.Equal(new GpuBodyId(1), pose.Id);
             Assert.Equal(default, pose.Cell);
             Assert.Equal(default, pose.Local);
             Assert.Equal(CanonicalRotation.Identity, pose.Rotation);
-            Assert.False(motion.TrySample(new(2), new(tick * 4), out _));
+            Assert.False(motion.TrySample(1, new(2), new(tick * 4), out _));
         }
         Assert.Equal(response with { Read = response.Read with { Motion = null } },
             decoded with { Read = decoded.Read with { Motion = null } });
@@ -216,16 +214,6 @@ public sealed class WireFaultTests
         Assert.Equal(WireFaultReason.MissingField, Assert.Throws<WireFaultException>(() => WorkshopWireFlatBuffers.DecodeCommand(builder.SizedByteArray())).Reason);
     }
 
-    [Fact]
-    public void ReadIdentityIsTheSessionAndPublication()
-    {
-        var response = PhysicalRead();
-        var identity = WorkshopWireFlatBuffers.ReadIdentity(response);
-        Assert.Equal(24, identity.Length);
-        Assert.Equal(Session, RuntimeSessionCodec.Read(identity.AsSpan(0, 16)));
-        Assert.Equal(response.Publication.Value, BinaryPrimitives.ReadUInt64LittleEndian(identity.AsSpan(16)));
-    }
-
     /// <summary>The 72-byte header the deleted fixed-binary codec admitted for a Run command. Nothing decodes it any more.</summary>
     private static byte[] FormerBinaryRunCommand()
     {
@@ -260,24 +248,6 @@ public sealed class WireFaultTests
         Session.WriteTo(formerResponse.AsSpan(40, 16));
         Assert.IsType<WireFaultException>(Record.Exception(() => WorkshopWireFlatBuffers.DecodeResponse(formerResponse)));
         Assert.IsType<WorkshopSaveRejectedException>(Record.Exception(() => WorkshopSaveCodec.Decode(RuntimeTestServices.Core.Codecs.Commands, RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle, SaveFixture.Elements,formerResponse)));
-    }
-
-    [Fact]
-    public void PoseSlotHoldsEveryCommittedBodyRecord()
-    {
-        var read = PhysicalRead(3).Read;
-        var slot = WorkshopPoseRing.ComposeSlot(read.Capture!.Value.Time.Value, read.Bodies);
-        Assert.Equal(WorkshopPoseRing.SlotBytes(read.Bodies.Count), slot.Length);
-        var ring = new byte[WorkshopPoseRing.TotalBytes(read.Bodies.Count)];
-        slot.CopyTo(ring.AsSpan(WorkshopPoseRing.SlotOffset(1, read.Bodies.Count)));
-        var bodies = new PoseRingBody[1];
-        Assert.True(WorkshopPoseRing.TryReadSlot(ring, 1, out var sequence, out var timestamp, bodies, out var count));
-        Assert.Equal(0UL, sequence);
-        Assert.Equal(read.Capture!.Value.Time.Value, timestamp);
-        Assert.Equal(1, count);
-        Assert.Equal(read.Bodies[0].Body.Id, bodies[0].Id);
-        Assert.Equal((2 + .25f) / 16f, bodies[0].Px);
-        Assert.Equal(1.5f, bodies[0].Vx);
     }
 
     private static readonly string[] AdmittedCatches = ["OverflowException", "WireFaultException", "WorkshopEditRejectedException"];

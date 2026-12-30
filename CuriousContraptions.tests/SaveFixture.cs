@@ -69,6 +69,7 @@ internal static class SaveFixture
         ConstructionRecord.AddSettings(builder, CadenceSettingsRecord.CreateCadenceSettingsRecord(builder,
             (uint)settings.Simulation, (uint)settings.Physical, (uint)settings.Animation, (uint)settings.Presentation,
             settings.PresentationRate.Numerator, settings.PresentationRate.Denominator));
+        ConstructionRecord.AddRunLength(builder, settings.RunLength.Seconds);
         ConstructionRecord.AddInstances(builder, instanceVector);
         if (links is { } encodedConnections) ConstructionRecord.AddConnections(builder, encodedConnections);
         if (puzzle is { } authored) ConstructionRecord.AddPuzzle(builder, authored);

@@ -5,9 +5,10 @@ namespace CuriousContraptions.Gpu;
 
 public static class ActivationTimerTransitions
 {
+    /// <summary>A duration in whole ticks, rounded up so a delay never ends early. Zero stays zero: the timer elapses at the next boundary.</summary>
     public static uint Duration(float seconds, SimulationCadence cadence)
     {
-        if (!float.IsFinite(seconds) || seconds <= 0f) throw new ArgumentException("Invalid timer duration.");
+        if (!float.IsFinite(seconds) || seconds < 0f) throw new ArgumentException("Invalid timer duration.");
         var rate = cadence switch
         {
             SimulationCadence.Hz60 => 60f,
@@ -26,10 +27,12 @@ public static class ActivationTimerTransitions
             throw new OverflowException();
         return new(state.Node, ActivationTimerPhase.Counting, start, due, occurrence);
     }
+    /// <summary>The tick a timer starts at, the first boundary at or after its input, and the tick it is due: its duration later, and
+    /// always a boundary strictly after the input, so a zero delay started on a boundary waits for the next one.</summary>
     internal static bool TryDeadline(ActivationTime input, uint duration, uint substeps, out ulong start, out ulong due)
     {
         start = input.CeilingTick(substeps);
-        due = start + duration;
+        due = start + (duration == 0 && start * substeps == input.Ordinal && input.Phase == 0f ? 1 : duration);
         return due <= uint.MaxValue / substeps;
     }
 
@@ -52,7 +55,7 @@ public static class ActivationTimerTransitions
     internal static ActivationTimerPhase PhaseFromDeadline(ActivationTimerDeclaration declaration, ulong due, SimulationTick boundary)
     {
         if (boundary.Value < due) return ActivationTimerPhase.Counting;
-        _ = TimerCompletionRoute.TryGet(declaration.Completion, out var route); // The declaration admitted the completion tuple.
+        _ = TimerCompletionRoute.TryGet(declaration.Completion, declaration.ElapsedSignal, out var route); // The declaration admitted the tuple.
         return route.Result;
     }
 

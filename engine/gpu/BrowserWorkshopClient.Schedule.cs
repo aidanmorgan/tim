@@ -1,6 +1,7 @@
 using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
+using CuriousContraptions.Abstractions;
 using CuriousContraptions.Presentation;
 
 namespace CuriousContraptions.Gpu;
@@ -15,11 +16,6 @@ public sealed partial class BrowserWorkshopClient
     private Preparation? _preparation;
     private WorkshopProposalAdmission _proposals;
     private PulseRate _admittedDisplay;
-    private PulseOrdinal _lastPresentation;
-    private ulong _presentationFrame;
-    private bool _hasPresentationFrame, _frameAdmitted, _framePoseTaken;
-    private MasterTimeNanoseconds _frameMaster;
-    private MonotonicNanoseconds _frameObservedAt;
     private ulong _animationSequence;
     private WorkshopAnimationControl? _animationPending;
     private CadenceRevision _animationPendingCadence;
@@ -32,10 +28,9 @@ public sealed partial class BrowserWorkshopClient
     {
         var bytes = _transport.EventBytes(_id.Value);
         var header = _core.Codecs.Schedules.ReadHeader(bytes);
-        if (header.Session != Peer.Session || header.MasterGeneration != Peer.Generation ||
-            header.Sender != WorkshopRuntimeRole.Simulation || header.Recipient != WorkshopRuntimeRole.Browser)
+        if (header.Session != Session || header.Sender != WorkshopRuntimeRole.Simulation || header.Recipient != WorkshopRuntimeRole.Browser)
             throw new ArgumentException("Foreign browser schedule control.");
-        var data = bytes.AsSpan(64);
+        var data = bytes.AsSpan(_core.Codecs.Schedules.HeaderBytes);
         switch (header.Kind)
         {
             case ScheduleControlKind.Prepare:
@@ -61,7 +56,10 @@ public sealed partial class BrowserWorkshopClient
         if (!ClosedSet.IsDefined(transition)) throw new ArgumentException("Unknown projection transition.");
         var endpoint = _core.Codecs.Commands.DecodeResponse(data[_core.Codecs.Schedules.PrepareFieldBytes..]);
         header.ValidatePreparedEndpoint(data, endpoint, transition);
-        var proposal = _proposals.Stage(_schedule, _orderedPhase, header, endpoint, transition);
+        if (!WorkshopSchedule.IsAuthored(transition) && LostTick(endpoint.Read,
+                transition == ScheduleTransition.Completed ? 0u : 1u) is { } place)
+            MoveTo(place);
+        var proposal = _proposals.Stage(_schedule, _orderedPhase, header, settings, endpoint, transition);
         _preparation = FreezePreparation(header, settings, endpoint, transition);
         _proposals = proposal;
     }
@@ -75,17 +73,17 @@ public sealed partial class BrowserWorkshopClient
         var epoch = nextEpoch ? new SimulationEpoch(checked(Epoch.Value + 1)) : Epoch;
         if (endpoint.Read.Epoch != epoch)
             throw new ArgumentException("Prepared endpoint names another world generation.");
-        ValidateAuthority(_orderedRead.Revision, endpoint.Read.Revision,
-            kind is null or WorkshopCommandKind.Initialize ? 0 : 1);
+        ValidatePreparedAuthority(kind, endpoint.Read.Revision, transition);
         if (transition is ScheduleTransition.Run or ScheduleTransition.Pause or ScheduleTransition.Resume)
             ValidatePlaybackEndpoint(transition, endpoint.Read);
         _core.Presentation.ValidateMotionCadence(settings, endpoint.Read);
-        ValidateCaptureAtReceipt(endpoint.Read, _transport.EventTime(_id.Value));
         var construction = owner?.Authored ?? _construction;
-        var scene = owner?.Command.Scene ?? _compiledScene;
-        if (scene is null || endpoint.Scene is not { } supplied || scene.Settings != settings ||
-            !_core.Codecs.Commands.MatchesScene(scene, supplied))
+        var scene = transition == ScheduleTransition.Configure ? owner?.Command.Scene
+            : WorkshopSchedule.PreparedScene(endpoint, _compiledScene);
+        if (scene is null || endpoint.Scene is { } supplied && !_core.Codecs.Commands.MatchesScene(scene, supplied))
             throw new ArgumentException("Prepared endpoint compiled scene mismatch.");
+        if (scene.Settings != settings)
+            throw new ArgumentException("Prepared endpoint has other settings than its scene.");
         IReadOnlyList<DeclaredPresentationSample>? first = null;
         if (WorkshopSchedule.IsAuthored(transition))
         {
@@ -97,7 +95,18 @@ public sealed partial class BrowserWorkshopClient
             _core.Presentation.ValidateSceneRead(endpoint.Read, scene);
             ValidatePendingCuts(_orderedRead, endpoint.Read, _pendingCutRoutes);
         }
-        return new(header, settings, endpoint with { Scene = scene }, transition, construction, scene, owner, first);
+        return new(header, settings, endpoint, transition, construction, scene, owner, first);
+    }
+
+    private void ValidatePreparedAuthority(WorkshopCommandKind? kind, AuthorityRevision reported, ScheduleTransition transition)
+    {
+        var effect = kind is null or WorkshopCommandKind.Initialize ? 0 : 1;
+        // A Reset does not tell how far the Run went that it ends, and the last ticks of it may have been lost.
+        var lost = WorkshopSchedule.IsAuthored(transition) && _schedule is { World.Playback: WorldPlayback.Running } running
+            ? running.Settings.RunTickLimit - _orderedRead.Tick.Value : 0;
+        var ticks = (Int128)reported.Value - _orderedRead.Revision.Value - effect;
+        if (ticks < 0 || ticks > lost)
+            throw new ArgumentException("Authority does not follow the ordered committed tick and command effect.");
     }
 
     private void ValidatePlaybackEndpoint(ScheduleTransition transition, WorkshopRead endpoint)
@@ -148,27 +157,22 @@ public sealed partial class BrowserWorkshopClient
         if (schedule.Settings.Presentation == PresentationCadence.AdmittedDisplay)
             _core.Scheduling.ValidateDisplay(schedule, _admittedDisplay);
         if (_preparation is not { } prepared || !SameInstallation(prepared.Header, header) ||
-            prepared.Owner?.CancelledAtIngress == true || prepared.Settings != schedule.Settings || schedule.MasterNativeOrigin != Peer.MasterOrigin)
+            prepared.Owner?.CancelledAtIngress == true || prepared.Settings != schedule.Settings)
             throw new ArgumentException("Browser Commit lacks its matching preparation.");
-        var stamp = prepared.Endpoint.Read.Capture!.Value;
-        var now = _transport.EventTime(_id.Value);
-        MappedCapture? mapped = Clock.TryMap(stamp, now, out var value) ? value : null;
-        var history = _history.PrepareInstall(schedule, prepared.Endpoint, mapped, Clock.DisplayEpoch);
         var cursor = _cursor.PrepareInstallation(prepared.Endpoint);
-        _history.Commit(history); _cursor.Commit(cursor);
+        _shown.Install(schedule, prepared.Endpoint); _cursor.Commit(cursor);
         ReconcileAnimationSchedule(schedule);
         InstallScene(prepared.Scene);
+        _channels.Install(schedule.World.WorldGeneration);
         _installedRead = prepared.Endpoint.Read;
         if (prepared.FirstSamples is { } firstSamples) InstallFirstCommittedSamples(prepared.Endpoint.Read.Epoch, firstSamples);
         if (WorkshopSchedule.IsAuthored(prepared.Transition)) _pendingCutRoutes = _pendingCutRoutes.Clear();
-        else RetireWitnessedCuts(prepared.Endpoint.Read.PhysicalRevision);
+        else _pendingCutRoutes = CutsAfter(_pendingCutRoutes, prepared.Endpoint.Read.PhysicalRevision);
         _orderedRead = prepared.Endpoint.Read;
         _orderedPhase = prepared.Endpoint.Phase;
-        _physicalPublication = _physicalPublication.Install(prepared.Endpoint.Read, prepared.Transition);
-        // This consumer's own floor keeps it from presenting a moment twice across installations, at any pair of rates: it is
-        // re-derived from the master time of the last presented moment (_frameMaster), never from a converted ordinal.
-        _lastPresentation = _core.Scheduling.InstalledFloor(schedule.Settings.PresentationRate, schedule.InstalledAt, _frameMaster);
+        _physicalPublication = _physicalPublication with { Endpoint = prepared.Endpoint.Read };
         _schedule = schedule;
+        if (schedule.World.Playback == WorldPlayback.Running) _run = new(schedule, prepared.Endpoint.Read);
         _construction = prepared.Construction;
         _observation.Install(prepared.Endpoint, prepared.Scene.Identity, prepared.Transition);
         if (prepared.Owner is { } owner)
@@ -177,7 +181,6 @@ public sealed partial class BrowserWorkshopClient
             if (owner.ArrivalFault is not null) CompleteDelivery(owner);
         }
         _preparation = null;
-        _frameAdmitted = false;
     }
 
     private void AbortSchedule(ScheduleControlHeader header)
@@ -186,74 +189,36 @@ public sealed partial class BrowserWorkshopClient
             throw new ArgumentException("Foreign browser Abort.");
         if (pending.Owner is { } owner) owner.PreparationAborted = true;
         _preparation = null;
-        if (_schedule is { } old && Clock.TryMasterNow(_transport.EventTime(_id.Value), out var current))
-            _lastPresentation = new(Math.Max(_lastPresentation.Value, _core.Scheduling.Due(old.Settings.PresentationRate, new(checked((long)current.Lower))).Value));
     }
 
     private static bool SameInstallation(ScheduleControlHeader a, ScheduleControlHeader b) =>
-        a.Session == b.Session && a.MasterGeneration == b.MasterGeneration && a.Revision == b.Revision && a.Projection == b.Projection;
+        a.Session == b.Session && a.Revision == b.Revision && a.Projection == b.Projection;
 
     /// <summary>The single animation lease: every pump checks <see cref="_animationPending"/> before building a control.</summary>
     private void SendAnimation(WorkshopAnimationControl control, WorkshopSchedule schedule)
     {
         if (_animationPending is not null) throw new InvalidOperationException("An animation control is pending.");
-        var bytes = _core.Codecs.Animation.Control(Peer.Session, Peer.Generation, schedule.Revision, control);
+        var bytes = _core.Codecs.Animation.Control(Session,schedule.Revision, control);
         // The lease is owned once the validated control exists; a failed send faults the transport, never a second lease.
         _animationSequence = control.Sequence; _animationPending = control; _animationPendingCadence = schedule.Revision;
         _transport.SendAnimationControl(_id.Value, bytes);
     }
     private void ReconcileAnimationSchedule(WorkshopSchedule schedule)
     {
-        _declaredVisibilitySent.Clear();
-        if (_schedule?.World.Epoch != schedule.World.Epoch) _mechanicalSamples.Clear();
-        if (_schedule?.World.WorldGeneration != schedule.World.WorldGeneration) RetireGoalFeedback();
-        if (_schedule?.Revision != schedule.Revision) { _declaredSamples.Clear(); _mechanicalSamples.Clear(); _hintOrdinal = _goalOrdinal = 0; }
+        if (_schedule?.World.WorldGeneration != schedule.World.WorldGeneration) { _declared.BeginWorld(); RetireGoalFeedback(); }
     }
-    private void ReceiveAnimation() => ReceiveAnimation(_transport.EventBytes(_id.Value));
-    internal void ReceiveAnimation(byte[] bytes)
+
+    /// <summary>The Animation worker's answer to the one control that is out. It belongs to that exact control even if an installation has
+    /// retired the control's target since.</summary>
+    private void ReceiveAnimation()
     {
-        if (bytes.Length < _core.Codecs.Animation.OutputBytes) throw new ArgumentException("Invalid Animation frame.");
-        if ((AnimationOutputKind)BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(_core.Codecs.Animation.OutputKindOffset)) == AnimationOutputKind.Geometry)
-        { ReceiveMechanicalGeometry(bytes); return; }
-        var cadence = new CadenceRevision(BinaryPrimitives.ReadUInt64LittleEndian(bytes.AsSpan(24)));
-        cadence.Validate();
-        var sample = _core.Codecs.Animation.Read(bytes, Peer.Session, Peer.Generation, cadence, out var kind);
-        var active = _schedule ?? throw new InvalidOperationException("Animation output before schedule.");
-        if (cadence.Value > active.Revision.Value) throw new ArgumentException("Future Animation cadence.");
-        // Reliable ACK belongs to its exact sent command even if a world transition has since retired its target.
-        if (kind is AnimationOutputKind.Acknowledgement or AnimationOutputKind.Rejected)
-        {
-            if (_animationPending is not { } command || cadence != _animationPendingCadence || sample.Pulse.Value != command.Sequence ||
-                sample.Property != command.Property || sample.Target != command.Target || sample.World != command.World || sample.Generation != command.Generation ||
-                sample.EventOrdinal != command.EventOrdinal || !F32Bits.Equal(sample.EventPhase, command.EventPhase))
-                throw new ArgumentException("Unowned animation acknowledgement.");
-            _animationPending = null;
-            if (kind == AnimationOutputKind.Rejected) { RetryRejectedGoal(command); RetryDeclaredVisibility(command); return; }
-        }
-        if (cadence.Value < active.Revision.Value) return;
-        // Target ranges are declared identities: the fixed UI targets, then the declared (package binding) range. Every one-shot cue is
-        // a declared binding the Animation worker drives from the event ring (Story 9A.25b); the main thread relays none.
-        if (sample.Target == _core.UiCurves.Hint.AnimationTarget) ReceiveHintSample(sample, kind);
-        else if (sample.Target == _core.UiCurves.Goal.AnimationTarget) ReceiveGoalSample(sample, kind, active);
-        else if (sample.Target.Value >= _core.Presentation.TargetBase) ReceiveDeclaredSample(sample, kind, active);
-        else throw new ArgumentException("Unowned animation output target.");
-        Diagnostics.Capture(() => new WorkshopAnimationDiagnostic(cadence, kind, sample));
-        // The JS ACK lease releases after this callback returns; next presentation pumps the next owner.
-    }
-    private bool AdmitPresentationFrame(ulong frame)
-    {
-        if (_hasPresentationFrame && frame < _presentationFrame) throw new ArgumentException("Display frame identity reversed.");
-        if (_hasPresentationFrame && frame == _presentationFrame) return _frameAdmitted;
-        _hasPresentationFrame = true; _presentationFrame = frame;
-        _frameAdmitted = _framePoseTaken = _frameHintTaken = _frameGoalTaken = false;
-        _frameObservedAt = _transport.NativeNow();
-        if (_preparation is not null || _schedule is not { } schedule ||
-            !Clock.TryMasterNow(_frameObservedAt, out var master)) return false;
-        var due = _core.Scheduling.Due(schedule.Settings.PresentationRate, new(checked((long)master.Lower)));
-        if (due.Value < schedule.FirstPresentation.Value || due.Value <= _lastPresentation.Value) return false;
-        _lastPresentation = due;
-        _frameMaster = _core.Scheduling.Deadline(schedule.Settings.PresentationRate, due);
-        _frameAdmitted = true;
-        return true;
+        var reply = _core.Codecs.Animation.Read(_transport.EventBytes(_id.Value), Session,_animationPendingCadence, out var kind);
+        if (_animationPending is not { } command || reply.Sequence != command.Sequence ||
+            reply.Property != command.Property || reply.Target != command.Target || reply.World != command.World || reply.Generation != command.Generation ||
+            reply.EventOrdinal != command.EventOrdinal || !F32Bits.Equal(reply.EventPhase, command.EventPhase))
+            throw new ArgumentException("Unowned animation acknowledgement.");
+        _animationPending = null;
+        if (kind == AnimationOutputKind.Rejected) RetryRejectedGoal(command);
+        // The script's lease releases after this callback returns; the next presentation pumps the next owner.
     }
 }

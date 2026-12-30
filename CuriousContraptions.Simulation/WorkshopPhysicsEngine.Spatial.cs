@@ -21,14 +21,15 @@ internal sealed partial class WorkshopPhysicsEngine
 
     /// <summary>The tick's spatial decode, after the source tables (<see cref="BeginRowTick"/>): the gas-shape colliders that move on
     /// static bodies and the collider→receiver index with its declared sample reaches, then the index's trees, body ranges and jointed
-    /// pairs, the body→gas-store index and each compliant surface's engaged bodies. The substep's first sync follows (D5).</summary>
+    /// pairs, the body→gas-store index and each compliant surface's engaged bodies. Every stored island is released when a tree's membership
+    /// or static geometry changed. The substep's first sync follows (D5).</summary>
     private void DecodeSpatial(ReadOnlySpan<byte> world, PhysicsWorldLayout layout)
     {
         Spatial.BeginDecode(layout.Colliders);
         for (var i = 0; i < layout.GasShapes; i++)
             Spatial.MarkMovingStatic((int)ReadU32(world, layout.GasShapeOffset(i) + PhysicsGpuAbi.GasShapeColliderOffset));
         DecodeAirflowReceivers(world, layout);
-        Spatial.Decode(_colliders, layout.Bodies, _joints, _revoluteJoints);
+        if (Spatial.Decode(_colliders, layout.Bodies, _joints, _revoluteJoints)) _resting.ReleaseAll();
         DecodeGasStores(world, layout);
         DecodeEngagedBodies(world, layout);
     }

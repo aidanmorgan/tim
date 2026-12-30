@@ -1,3 +1,4 @@
+using CuriousContraptions.Abstractions;
 using CuriousContraptions.Bundle;
 using System;
 using System.Collections.Generic;
@@ -22,7 +23,10 @@ public readonly record struct WorkshopConstruction(ConstructionRevision Revision
         Settings.Validate();
         _ = AtmosphereBoundary.For(Atmosphere);
         ArgumentNullException.ThrowIfNull(Instances);
-        Instances.Validate(bundle); ArgumentNullException.ThrowIfNull(Connections); Connections.Validate(supply, Instances);
+        Instances.Validate(bundle); ArgumentNullException.ThrowIfNull(Connections);
+        ConnectionAdmission.Require(supply, Instances, Connections, PuzzleCatalogue.AllowsConnections(Puzzle, definition));
+        if (!Settings.RunLength.AdmitsHold(Puzzle.Goal.MinimumDuration))
+            throw new AdmissionRefusedException(AdmissionRefusal.GoalHoldNotShorterThanRun);
         Puzzle.Validate(bundle, this, definition);
     }
 }

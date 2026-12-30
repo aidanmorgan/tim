@@ -193,7 +193,8 @@ public sealed class RowKernelDiagnosticsTests(ITestOutputHelper output)
     /// counter, so an inflated or loose counter cannot pass by shrinking the ratio (the diagnostics read is the guard's own interface;
     /// the hook read that stages the open pair is a labelled setup precondition, testing guidance, setup preconditions):
     /// - on R1's resting 8 × 8 grid each box touches only the floor (the boxes stand 0.05 m apart), and L3 runs once a substep, four a
-    ///   tick, so after 1 s of rest a tick's contacts produced are 4 × 64 = 256 box–floor pairs, asserted exactly: the count is the
+    ///   tick, so once they lie still and before they sleep (tick 50 of the 60 a body must be quiet for; the contacts of a sleeping island
+    ///   are not worked) a tick's contacts produced are 4 × 64 = 256 box–floor pairs, asserted exactly: the count is the
     ///   contract (64 boxes × 4 L3 passes). A counter of contact points reads 4 × 256 = 1,024 (four corners a box), one counting each
     ///   pair twice 512, and one counting once a tick 64;
     /// - a box held 2 mm above a static floor (gravity 0, at rest) is inside the narrowphase margin, which admits pairs within 4 mm at
@@ -209,9 +210,10 @@ public sealed class RowKernelDiagnosticsTests(ITestOutputHelper output)
     public void R2sCandidatePairsPerContactStayWithinTheReplacedEngines()
     {
         long grid = 0, gridPairs = 0;
-        Run(RowKernelPerformanceFixtures.RestingGrid(8), 120, (tick, diagnostics, _) =>
+        const int settled = 50;
+        Run(RowKernelPerformanceFixtures.RestingGrid(8), settled, (tick, diagnostics, _) =>
         {
-            if (tick == 120) (grid, gridPairs) = (diagnostics.ContactsProduced, diagnostics.CandidatePairs);
+            if (tick == settled) (grid, gridPairs) = (diagnostics.ContactsProduced, diagnostics.CandidatePairs);
         });
         var (held, open, touching) = HeldAboveTheFloor();
         output.WriteLine($"G5 calibration: the resting grid's last tick produced {grid} contacts from {gridPairs} candidate pairs; the held " +
@@ -249,8 +251,8 @@ public sealed class RowKernelDiagnosticsTests(ITestOutputHelper output)
         Assert.True(ratio <= 50.1585, $"R2 makes {ratio:F4} candidate pairs per contact, above the replaced engine's 50.1585");
     }
 
-    /// <summary>G5's open-pair calibration: a 0.2 m box held 2 mm above a static floor (gravity 0, at rest), stepped for 1 s through the
-    /// production engine. Returns, for the last tick, the contacts produced and the most open (gap &gt; 0) and touching (gap ≤ 0) L3
+    /// <summary>G5's open-pair calibration: a 0.2 m box held 2 mm above a static floor (gravity 0, at rest), stepped for 50 ticks, before
+    /// it sleeps, through the production engine. Returns, for the last tick, the contacts produced and the most open (gap &gt; 0) and touching (gap ≤ 0) L3
     /// points in one of its substeps, read through the row hook as the setup precondition on the same tick as the counter.</summary>
     private static (long Produced, int Open, int Touching) HeldAboveTheFloor()
     {
@@ -262,9 +264,10 @@ public sealed class RowKernelDiagnosticsTests(ITestOutputHelper output)
         WorkshopPhysicsEngine engine = null!;
         var (open, touching) = (0, 0);
         (long Produced, int Open, int Touching) last = default;
-        world.Step(120, (tick, _) =>
+        const int ticks = 50;
+        world.Step(ticks, (tick, _) =>
         {
-            if (tick == 120) last = (engine.RowDiagnostics.ContactsProduced, open, touching);
+            if (tick == ticks) last = (engine.RowDiagnostics.ContactsProduced, open, touching);
             (open, touching) = (0, 0);
         }, prepare: e =>
         {

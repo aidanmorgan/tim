@@ -68,11 +68,11 @@ public sealed class TargetClassRegion
     private int _bodies;
 
     /// <summary>Body slot <paramref name="slot"/>'s class mask, read into <paramref name="words"/> (the scene's mask width).</summary>
-    public static void ReadBody(ReadOnlySpan<byte> world, in PhysicsWorldLayout layout, uint slot, Span<uint> words) =>
+    public static void ReadBody(ReadOnlySpan<byte> world, PhysicsWorldLayout layout, uint slot, Span<uint> words) =>
         ReadWords(world, layout.BodyClassesOffset(checked((int)slot)), words);
 
     /// <summary>Class target set <paramref name="set"/>'s mask, read into <paramref name="words"/> (the scene's mask width).</summary>
-    public static void ReadSet(ReadOnlySpan<byte> world, in PhysicsWorldLayout layout, uint set, Span<uint> words) =>
+    public static void ReadSet(ReadOnlySpan<byte> world, PhysicsWorldLayout layout, uint set, Span<uint> words) =>
         ReadWords(world, layout.TargetClassSetOffset(checked((int)set)), words);
 
     private static void ReadWords(ReadOnlySpan<byte> world, int offset, Span<uint> words)
@@ -81,7 +81,7 @@ public sealed class TargetClassRegion
             words[i] = System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(world[(offset + i * sizeof(uint))..]);
     }
 
-    public void Read(ReadOnlySpan<byte> world, in PhysicsWorldLayout layout)
+    public void Read(ReadOnlySpan<byte> world, PhysicsWorldLayout layout)
     {
         _wordsPerMask = layout.TargetClassWords;
         _bodies = layout.Bodies;

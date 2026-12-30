@@ -13,11 +13,12 @@ namespace CuriousContraptions.Gpu;
 /// cues from the event ring (Story 9A.23/9A.25b). Main-thread code only applies the resulting property samples.</summary>
 public sealed class WorkshopDeclaredPresentation : IWorkshopDeclaredPresentation
 {
-    public const ulong TargetBase = 5UL << 32;
     private sealed class Track
     {
-        /// <summary>A Replace event clip's cue times not yet reached by the presentation clock, oldest first.</summary>
+        /// <summary>An event clip's cue times not yet reached by the presentation clock, oldest first.</summary>
         public List<PhysicalTime> Cues = new(8);
+        /// <summary>A HoldFirst cue has taken its one event; a new installation (Run or Reset) starts without it.</summary>
+        public bool Held;
         /// <summary>A timed Once endpoint transition queued until the presentation clock reaches its committed cue time.</summary>
         public List<(PhysicalTime At, AnimationEndpoint Endpoint)> EndpointCues = new(4);
         /// <summary>A follow target queued until the presentation clock reaches its committed cue time.</summary>
@@ -38,6 +39,7 @@ public sealed class WorkshopDeclaredPresentation : IWorkshopDeclaredPresentation
         public float Capacity;
         public ElectricalSourceId Source;
         public SupplyNodeId SupplyNode;
+        public required IActivationProgram Network;
         public IAnimationHandle? Handle;
         public float Input;
         public AnimationValue FollowTarget;
@@ -60,25 +62,6 @@ public sealed class WorkshopDeclaredPresentation : IWorkshopDeclaredPresentation
     }
 
     private readonly record struct StagedTrack(float Input, CommittedRatePhase.Segment? PendingRate, AnimationValue Projected);
-    private readonly List<MechanicalLinkGeometry> _geometry = new();
-    private readonly List<MechanicalLinkSample> _geometrySamples = new();
-    /// <summary>The existing worker turn supplies its qualified lower master bound. Never relabel a newer physical read
-    /// with the earlier animation deadline; defer that read until an existing turn can causally observe it.</summary>
-    public IReadOnlyList<MechanicalLinkSample> MechanicalSamples(WorkshopSchedule schedule, PulseOrdinal pulse, MasterTimeNanoseconds observedAt)
-    {
-        _geometrySamples.Clear();
-        if (schedule.World.WorldGeneration != _latest.Read.Epoch || schedule.World.Epoch != _latest.Projection ||
-            schedule.Settings != _construction.Settings) throw new ArgumentException("Foreign geometry schedule.");
-        if (observedAt.Value < schedule.InstalledAt.Value || pulse.Value < schedule.FirstAnimation.Value ||
-            WorkshopPulse.Deadline(schedule.Settings.AnimationRate, pulse).Value > observedAt.Value ||
-            _latest.Read.Tick.Value < schedule.World.AnchorTick.Value ||
-            _latest.Read.Tick.Value > WorkshopProjection.DueTick(schedule.World, schedule.Settings, observedAt).Value)
-            return _geometrySamples;
-        foreach (var geometry in _geometry)
-            _geometrySamples.Add(new(schedule.World.WorldGeneration, schedule.World.Epoch.Value, pulse, observedAt, geometry));
-        return _geometrySamples;
-    }
-    public IReadOnlyList<MechanicalLinkGeometry> MechanicalGeometry => _geometry;
     private ulong _lastSequence;
     /// <summary>Event records the cursor skipped (lapped or reused while copied) in this installation: cumulative and typed. A lapped
     /// cue is lost and never replayed; committed levels self-correct from the next read.</summary>
@@ -129,7 +112,7 @@ public sealed class WorkshopDeclaredPresentation : IWorkshopDeclaredPresentation
                 Discrete = driver.IsDiscrete ? DiscreteQueries[declaration.Driver] : null,
                 Capacity = binding.SourceCapacity, Actuator = binding.Actuator, Guide = binding.Guide, Source = binding.Source,
                 CoordinateOwner = binding.Actuator is { } actuator ? ActuatorOwner(construction.Physics, actuator) : default,
-                SupplyNode = binding.SupplyNode, Transmission = binding.Transmission, Retention = binding.Retention, FiniteWork = binding.FiniteWork, Store = binding.Store,
+                SupplyNode = binding.SupplyNode, Network = construction.Activation, Transmission = binding.Transmission, Retention = binding.Retention, FiniteWork = binding.FiniteWork, Store = binding.Store,
                 GasStore = gasShape.Store, DryRadius = gasShape.DryRadius, Integrity = binding.Integrity,
                 Airflow = binding.Airflow, RatePhase = curve.Playback == PresentationDriverRules.CurvePlayback.IntegratedRate ? new(time) : null,
                 StoreOwner = binding.Store == default ? default : construction.Physics.EnergyStores.ToArray().Single(value => value.Id == binding.Store).Owner,
@@ -199,14 +182,6 @@ public sealed class WorkshopDeclaredPresentation : IWorkshopDeclaredPresentation
             track.Input = CommittedInput(track, endpoint);
             _batch.SeatAt(track.Handle, CommittedEnd(track.Input), _time);
         }
-    }
-
-    public static IReadOnlyList<(AnimationTargetId Target, GpuBodyId Owner, int Binding)> Targets(ICompiledScene construction)
-    {
-        var result = new List<(AnimationTargetId, GpuBodyId, int)>(16);
-        foreach (var binding in construction.Presentation)
-            result.Add((binding.Target, binding.Owner, binding.Binding));
-        return result;
     }
 
     /// <summary>The world-clock timestamp of a record's physical instant: its ordinal and phase on the 480 Hz physical clock.
@@ -310,7 +285,11 @@ public sealed class WorkshopDeclaredPresentation : IWorkshopDeclaredPresentation
                 if (!Matches(track, record)) continue;
                 if (track.Curve.Impulse.HasValue)
                     _batch.EnqueueImpulse(track.Handle!, new(record.Sequence), new(1), at);
-                else track.Cues.Add(at);
+                else if (!track.Held)
+                {
+                    track.Cues.Add(at);
+                    track.Held = track.Declaration.Overlap == PresentationOverlap.HoldFirst;
+                }
             }
         }
         _lastSequence = last; Lapped = lapped;
@@ -318,8 +297,7 @@ public sealed class WorkshopDeclaredPresentation : IWorkshopDeclaredPresentation
 
     public void Accept(WorkshopResponse response)
     {
-        if (response.Session != _latest.Session || response.MasterGeneration != _latest.MasterGeneration ||
-            response.Cadence != _latest.Cadence || response.Projection != _latest.Projection ||
+        if (response.Session != _latest.Session || response.Cadence != _latest.Cadence || response.Projection != _latest.Projection ||
             response.Read.Epoch != _latest.Read.Epoch || response.Read.Revision.Value < _latest.Read.Revision.Value ||
             response.Read.Tick.Value < _latest.Read.Tick.Value || response.Read.PhysicalRevision.Value < _latest.Read.PhysicalRevision.Value ||
             response.Publication.Value <= _latest.Publication.Value)
@@ -338,7 +316,7 @@ public sealed class WorkshopDeclaredPresentation : IWorkshopDeclaredPresentation
     private StagedTrack[] StageRebind(ICompiledScene construction, WorkshopResponse endpoint)
     {
         if (!CanRetain(construction, endpoint) || endpoint.Session != _latest.Session ||
-            endpoint.MasterGeneration != _latest.MasterGeneration || endpoint.Projection.Value <= _latest.Projection.Value ||
+            endpoint.Projection.Value <= _latest.Projection.Value ||
             endpoint.Cadence.Value < _latest.Cadence.Value || endpoint.Read.Tick.Value < _latest.Read.Tick.Value ||
             endpoint.Read.PhysicalRevision.Value < _latest.Read.PhysicalRevision.Value ||
             endpoint.Read.Revision.Value < _latest.Read.Revision.Value || endpoint.Publication.Value != 0)
@@ -441,6 +419,7 @@ public sealed class WorkshopDeclaredPresentation : IWorkshopDeclaredPresentation
             { PresentationDriver.CommittedTimerRemaining, QueryTimer },
             { PresentationDriver.CommittedTimerActive, QueryTimer },
             { PresentationDriver.CommittedElectricalSocket, QueryElectricalSocket },
+            { PresentationDriver.CommittedContactClosed, static (track, read) => track.Network.ContactClosed(read.Activations, read.Timers, track.SupplyNode) ? 1 : 0 },
             { PresentationDriver.CommittedSupply, QuerySource },
             { PresentationDriver.CommittedCharge, QuerySource },
             { PresentationDriver.CommittedRevoluteAngle, QueryRevoluteAngle },
@@ -518,18 +497,21 @@ public sealed class WorkshopDeclaredPresentation : IWorkshopDeclaredPresentation
             if (d.Driver == PresentationDriver.CommittedTimerActive)
                 return timer.Phase == ActivationTimerPhase.Counting ? 1 : 0;
             if (d.Driver == PresentationDriver.CommittedTimerRemaining)
-                return timer.Phase == ActivationTimerPhase.Counting
-                    ? Math.Clamp((float)(timer.DueTick - read.Tick.Value) / (timer.DueTick - timer.StartedTick), 0, 1) : 0;
+                return timer.Phase == ActivationTimerPhase.Counting ? 1 - Elapsed(timer, read.Tick) : 0;
             return timer.Phase switch
             {
                 ActivationTimerPhase.Ready => 0,
                 ActivationTimerPhase.Finished => 1,
-                ActivationTimerPhase.Counting => Math.Clamp((float)(read.Tick.Value - timer.StartedTick) / (timer.DueTick - timer.StartedTick), 0, 1),
+                ActivationTimerPhase.Counting => Elapsed(timer, read.Tick),
                 _ => throw new ArgumentException("Unknown timer phase.")
             };
         }
         throw new ArgumentException("Declared presentation query is absent from the committed read.");
     }
+
+    /// <summary>The part of a counting timer's duration that has passed; a zero duration has passed when it starts.</summary>
+    private static float Elapsed(ActivationTimerState timer, SimulationTick tick) => timer.DueTick == timer.StartedTick ? 1 :
+        Math.Clamp((float)(tick.Value - timer.StartedTick) / (timer.DueTick - timer.StartedTick), 0, 1);
 
     private static float QueryElectricalSocket(Track track, WorkshopRead read)
     {
@@ -582,7 +564,7 @@ public sealed class WorkshopDeclaredPresentation : IWorkshopDeclaredPresentation
     private static ContactLoadPhase QueryContactLoadPhase(Track track, WorkshopRead read)
     {
         foreach (var load in read.Presentation.Loads)
-            if (load.Sensor == track.Node.ContactLoad)
+            if (track.Node.Threshold is { } threshold && threshold.Observation == ScalarObservation.ContactLoad(load.Sensor))
                 return load.Phase;
         throw new ArgumentException("Declared presentation query is absent from the committed read.");
     }
@@ -682,22 +664,7 @@ public sealed class WorkshopDeclaredPresentation : IWorkshopDeclaredPresentation
         throw new ArgumentException("Declared presentation query is absent from the committed read.");
     }
 
-    /// <summary>Worker schedule evaluation cannot outrun its admitted committed read. A stopped projection holds its anchor;
-    /// running interpolation is bounded by that same committed world, so Pause/Step/Completed never rewind retained channels.</summary>
-    public IReadOnlyList<DeclaredPresentationSample> Advance(WorkshopSchedule schedule, PhysicalTime master)
-    {
-        if (schedule.World.WorldGeneration != _latest.Read.Epoch || schedule.World.Epoch != _latest.Projection ||
-            schedule.Settings != _construction.Settings)
-            throw new ArgumentException("Foreign declared presentation schedule.");
-        var anchor = new PhysicalTime(checked(schedule.World.AnchorTick.Value * _substeps));
-        var committed = new PhysicalTime(checked(_latest.Read.Tick.Value * _substeps));
-        if (anchor > committed) throw new ArgumentException("Projection exceeds admitted committed time.");
-        var world = schedule.World.Playback == WorldPlayback.Running
-            ? anchor.AddElapsed(PhysicalTime.FromNanoseconds(schedule.World.AnchorMaster.Value), master)
-            : anchor;
-        return Advance(world > committed ? committed : world);
-    }
-
+    /// <summary>Every channel at one moment of the world's time, which never goes back.</summary>
     public IReadOnlyList<DeclaredPresentationSample> Advance(PhysicalTime worldTime)
     {
         if (worldTime < _time)
@@ -709,9 +676,6 @@ public sealed class WorkshopDeclaredPresentation : IWorkshopDeclaredPresentation
             DrainCues(track);
         _batch.Advance(++_frame, default, _time);
         _samples.Clear();
-        _geometry.Clear();
-        foreach (var link in _construction.MechanicalLinks)
-            _geometry.Add(MechanicalLinkPresentation.Evaluate(link, _latest.Read, _construction.Physics));
         foreach (var track in _tracks)
             if (track.Visible)
                 _samples.Add(new(track.Target, track.Owner, track.Index, ReadSample(track)));

@@ -41,7 +41,7 @@ public sealed class ActivationTimerTests
         var scheduled = network.AdvanceScheduled(before,new(123), scene);
         Assert.Equal(ActivationTimerPhase.Finished,scheduled.State.Timers[0].Phase);
         Assert.Equal(0,scheduled.State.Transitions.Count);
-        var due = network.ConsumeScheduled(scheduled,[],new(123),[],[],default,[],[]);
+        var due = network.ConsumeScheduled(scheduled,[],new(123),[],[],default,[]);
         var emitted = Assert.Single(Enumerable.Range(0,due.Transitions.Count).Select(i=>due.Transitions[i]));
         Assert.Equal((ActivationTransitionKind.Emitted,SignalTestNodes.Only(network, new(4)),ActivationOccurrenceKind.TimerElapsed,0u),
             (emitted.Kind,emitted.Node,emitted.Occurrence.Kind,emitted.Count));
@@ -151,7 +151,7 @@ public sealed class ActivationTimerTests
         var scheduled = network.AdvanceScheduled(valid, last, scene);
         var elapsed = Assert.Single(scheduled.Deferred.ToArray());
         Assert.Equal(ActivationTime.Boundary(last, network.Substeps), elapsed.Time);
-        var settled = network.ConsumeScheduled(scheduled, [], last, [], [], default, [], []);
+        var settled = network.ConsumeScheduled(scheduled, [], last, [], [], default, []);
         network.ValidateRead(settled, last, network.Substeps, scene);
     }
 
@@ -186,12 +186,11 @@ public sealed class ActivationTimerTests
             }
             var bodies=new PhysicsBodyReadSet(new[] {new PhysicsBodyRead(body,CanonicalRotation.Identity,default,default,BodySleepPhase.Awake)});
             var read=new WorkshopRead(new(1),new(tick), new(tick),bodies,new(2),
-                new(WorkshopClockDomain.SimulationMonotonic,new(1),new(100000000),new(100000)),
                 Motion:PhysicsMotionRead.Decode(bytes,bodies,new(tick)),
                 Activations:logical.Activations,Timers:logical.Timers,
                 ContactWorks:withContact ? new(new[]{new ContactWorkRead(new(99),new(8),1,new(20))}) : default);
             var response=new WorkshopResponse(default,WorkshopResponseKind.Read,new(WorkshopCommandOutcome.Applied,WorkshopRejection.None),
-                WorkshopSimulationPhase.Running,read,new(1,2),new(1),new(1),new(1),new(1),new(tick));
+                WorkshopSimulationPhase.Running,read,new(1,2),new(1),new(1),new(1),new(tick));
             var encoded=WorkshopWireFlatBuffers.EncodeResponse(response);
             var decoded=WorkshopWireFlatBuffers.DecodeResponse(encoded);
             Assert.True(read.HasSameContent(decoded.Read));

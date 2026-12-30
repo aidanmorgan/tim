@@ -122,9 +122,8 @@ public sealed partial class ReverseTransmissionTests
             Assert.True(MathF.Abs(a.Speed) > .1f, "The reversed relation must actually be moving.");
             Assert.InRange(a.Speed + b.Speed, -CoupledSpeedAllowance, CoupledSpeedAllowance);
         }
-        harness.Presentation!.Advance(new PhysicalTime(480));
-        Assert.NotEmpty(harness.Presentation.MechanicalGeometry);
-        Assert.All(harness.Presentation.MechanicalGeometry, geometry => geometry.Validate());
+        Assert.NotEmpty(harness.CommittedLinks());
+        Assert.All(harness.CommittedLinks(), geometry => geometry.Validate());
         return Position(harness.Committed, new(7)).X - initial.X;
     }
 
@@ -194,12 +193,12 @@ public sealed partial class ReverseTransmissionTests
         var original = Simple();
         var other = Part(new("motor"), 4, 5f, 12f);
         var instances = new WorkshopInstances(original.Instances.Append(other).ToArray());
-        foreach (var link in new[] { Drive(4, 3),
-            new WorkshopConnection(new(3), new PortId("Drive"), new(4), new PortId("Drive"), WorkshopConnectionDomain.Mechanical) })
+        foreach (var (cause, link) in new[] { (WorkshopEditRejection.DriveInputTaken, Drive(4, 3)),
+            (WorkshopEditRejection.SocketDirectionSame, new WorkshopConnection(new(3), new PortId("Drive"), new(4), new PortId("Drive"), WorkshopConnectionDomain.Mechanical)) })
         {
             var invalid = original with { Instances = instances, Connections = original.Connections.With(link) };
             var error = Assert.Throws<WorkshopEditRejectedException>(() => invalid.Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
-            Assert.Equal(WorkshopEditRejection.InvalidConnection, error.Reason);
+            Assert.Equal(cause, error.Reason);
             Assert.Equal(2, original.Connections.Count);
         }
     }

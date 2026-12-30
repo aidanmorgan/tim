@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using CuriousContraptions.Abstractions;
@@ -322,10 +323,12 @@ public interface IActivationProgram
     uint GetPulseCountTarget(ActivationNodeId node);
     SimulationMemoryPhase MemoryPhase(PhysicsActivationRead values, ActivationNodeId node);
     bool ContactClosed(PhysicsActivationRead values, PhysicsTimerRead timers, SupplyNodeId id);
-    IActivationSchedule AdvanceScheduled(ActivationCheckpoint committed, SimulationTick boundary, IPhysicsSceneDeclaration scene);
+    ActivationCheckpoint Admit(ReadOnlySpan<ObservationRead> observations);
+    IActivationSchedule AdvanceScheduled(ActivationCheckpoint committed, SimulationTick boundary, IPhysicsSceneDeclaration scene,
+        ReadOnlySpan<IntegrityOccurrenceRead> integrity);
     ActivationCheckpoint ConsumeScheduled(IActivationSchedule scheduled, ReadOnlySpan<ContactTriggerRead> events,
         SimulationTick boundary, ReadOnlySpan<OrientationSensorRead> orientations, ReadOnlySpan<PassageSensorRead> passages,
-        SupplyOutputRead supply, ReadOnlySpan<ContactLoadSensorRead> contactLoads, ReadOnlySpan<IntegrityOccurrenceRead> integrity);
+        SupplyOutputRead supply, ReadOnlySpan<ObservationRead> observations);
     void ValidateMemory(PhysicsMemoryRead memory);
     void ValidateRead(ActivationCheckpoint checkpoint, SimulationTick tick, uint substeps, IPhysicsSceneDeclaration scene);
 }
@@ -349,5 +352,9 @@ public interface ICompiledScene
     ImmutableArray<RunControlRow> RunControls { get; }
     WorkshopRejection AdmitRunControl(WorkshopRunControl control, out RunControlRow row);
     bool OwnsCapture(CapturePairKey pair);
+    /// <summary>The scene's bodies by their identity.</summary>
+    FrozenDictionary<GpuBodyId, RigidBodyDeclaration> Bodies { get; }
+    /// <summary>The route that each span of a rope belongs to.</summary>
+    FrozenDictionary<RopeSpanId, RopeRouteId> SpanRoutes { get; }
     void Validate();
 }

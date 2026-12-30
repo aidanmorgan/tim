@@ -334,19 +334,22 @@ public sealed class FiniteWorkResponseTests
         if (!friction) Assert.Equal(Vector3.Zero, shaftBody.Angular);
     }
 
-    // A payload whose seat test is unresolved (the 0.375 m-radius cylinder in a 0.625 m region with containment allowance 0, phase
-    // GeometryUnresolved) reads Obstructed before Uncharged (its 45 J store at 44 J) and before Ambiguous (a full store with a second
-    // occupant, a 0.5 kg 0.25 m box, also in the region): the seat geometry is resolved first; nothing moves and nothing is paid
-    // (Physics Core §5.5 precedence; failure excluded: a launcher reporting a cause other than the first one the player must fix).
+    // A region whose occupancy is unresolved (phase GeometryUnresolved) reads Obstructed before Uncharged (its 45 J store at 44 J) and
+    // before Ambiguous (a full store with a second occupant, a 0.5 kg 0.25 m box, also in the region): the occupancy is resolved first;
+    // nothing moves and nothing is paid (Physics Core §5.5 precedence; failure excluded: a launcher reporting a cause other than the
+    // first one the player must fix). The unresolved body is a 6 m sleeve round the 0.625 m region, 0.9 to 1.5 mm clear of its 4 m² of
+    // wall, more than one question can prove clear; its hole narrows below the region to the region's own radius, so it is not cleared
+    // as a body in a hole.
     [Theory]
     [InlineData(44f, false)]
     [InlineData(45f, true)]
-    public void AnUnresolvedSeatReadsObstructedBeforeUnchargedOrAmbiguous(float stored, bool secondOccupant)
+    public void AnUnresolvedOccupancyReadsObstructedBeforeUnchargedOrAmbiguous(float stored, bool secondOccupant)
     {
         var fixture = new LawScene(false);
         var frame = fixture.StaticBox(new(0f, 3f, 0f), new(.1f), colliderOffset: new(0f, -2f, 0f));
-        // Exact unit quaternion permutes axes without 90-degree trigonometric residue.
-        var payload = fixture.Cylinder(new(0f, 3f, 0f), .375f, .5f, 1f, new(0, 0, 0, 0), new(.5f, .5f, .5f, .5f), gravity: 0f);
+        var payload = fixture.Cylinder(new(0f, 3f, 0f), .375f, .4f, 1f, new(0, 0, 0, 0), new(.5f, .5f, .5f, .5f), gravity: 0f);
+        fixture.DynamicHollow(ColliderShapeKind.Frustum, new(0f, 3f, 0f), Quaternion.Identity, .725f, new(.1f, 3f, .7274f),
+            new(0, 0, 0, 0), 1f, new(3f, 1f, 3f));
         // The second occupant overlaps the region beside the payload, 10 mm clear of the cylinder's side (it started inside it at y 3.2).
         if (secondOccupant) fixture.Box(new(0f, 3.51f, 0f), new(.125f), .5f, new(0, 0, 0, 0), gravity: 0f);
         var actuator = fixture.FiniteWork(frame, payload, 45f, stored, regionHalfExtents: new(.625f, .55f, .625f), maximumWidth: 1.1f, containmentAllowance: 0f,

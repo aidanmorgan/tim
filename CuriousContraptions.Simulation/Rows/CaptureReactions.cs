@@ -53,8 +53,9 @@ internal sealed class CaptureReactions
     {
         _next.Clear();
         _draws.Clear();
-        for (var r = 0; r < table.Count && _emitted.Count > 0; r++)
+        foreach (var r in table.Rows)
         {
+            if (_emitted.Count == 0) break;
             var key = table.WarmKey[r];
             if (key.Table != RowSourceTable.RowSources || key.Source >> 32 != (ulong)RowSourceStep.Airflow) continue;
             if (!_emitted.TryGetValue((uint)key.Source, out var emitted)) continue;

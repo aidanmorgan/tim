@@ -36,7 +36,9 @@ public enum PresentationDriver : byte
     CommittedStoredFraction,
     CommittedFiniteWorkState,
     CommittedGasRadius,
-    CommittedFlowSpeed
+    CommittedFlowSpeed,
+    /// <summary>Whether the named supply contact is closed, whatever supply reaches it.</summary>
+    CommittedContactClosed
 }
 
 public enum PresentationValueMapping : byte { Identity = 1, SineCyclesToUnit = 2, StateValues = 3, ClampToEndpoints = 4 }
@@ -88,7 +90,13 @@ public readonly record struct PresentationFourStateValues(float State0, float St
 }
 
 public enum PresentationCurve : byte { Linear, SmoothStep, SineSquaredPulse, ExponentialFollow, LinearDecay, CubicSmoothStep, SmoothRiseFall, IntegratedRate }
-public enum PresentationOverlap : byte { Replace, SaturatingSum, Maximum, HyperbolicTangentSum }
+public enum PresentationOverlap : byte
+{
+    Replace, SaturatingSum, Maximum, HyperbolicTangentSum,
+    /// <summary>The first event of a Run plays the cue, which then holds its end value; later ones change nothing until Reset. Events
+    /// only.</summary>
+    HoldFirst
+}
 
 /// <summary>Package body ordinal: zero is the authored root; subsequent ordinals name declared child bodies.</summary>
 public readonly record struct PackageBodyIndex(int Value);
@@ -146,7 +154,7 @@ public enum PresentationReference : ushort
 {
     None = 0, Signal = 1, Socket = 2, Source = 4, Guide = 8, Surface = 16, Airflow = 32,
     GasShape = 64, Integrity = 128, Work = 256, Store = 512, Retention = 1024,
-    Transmission = 2048
+    Transmission = 2048, Contact = 4096
 }
 
 public enum PresentationActuator : byte { None, JointDrive, RevoluteAngle, PrismaticDrive }
@@ -207,7 +215,7 @@ public static class PresentationDriverRules
             [PresentationDriver.CommittedSupply] = Level(PresentationReference.Source),
             [PresentationDriver.CommittedCharge] = Level(PresentationReference.Source),
             [PresentationDriver.CommittedActuatorDrive] = Level(PresentationReference.None, actuator: PresentationActuator.JointDrive),
-            [PresentationDriver.CommittedContactLoadPhase] = Discrete(PresentationStatePayload.ThreeState, PresentationReference.Signal, SignalNodeKind.ContactLoad),
+            [PresentationDriver.CommittedContactLoadPhase] = Discrete(PresentationStatePayload.ThreeState, PresentationReference.Signal, SignalNodeKind.Threshold),
             [PresentationDriver.CommittedActuatorState] = Discrete(PresentationStatePayload.ThreeState, PresentationReference.None, actuator: PresentationActuator.JointDrive),
             [PresentationDriver.CommittedTimerRemaining] = NormalizedPhysical(PresentationReference.Signal, SignalNodeKind.Timer),
             [PresentationDriver.CommittedTimerActive] = Level(PresentationReference.Signal, SignalNodeKind.Timer),
@@ -222,7 +230,8 @@ public static class PresentationDriverRules
             [PresentationDriver.CommittedStoredFraction] = NormalizedPhysical(PresentationReference.Store),
             [PresentationDriver.CommittedFiniteWorkState] = Discrete(PresentationStatePayload.FiniteWork, PresentationReference.Work),
             [PresentationDriver.CommittedGasRadius] = Physical(PresentationReference.GasShape),
-            [PresentationDriver.CommittedFlowSpeed] = Physical(PresentationReference.Airflow)
+            [PresentationDriver.CommittedFlowSpeed] = Physical(PresentationReference.Airflow),
+            [PresentationDriver.CommittedContactClosed] = Level(PresentationReference.Contact)
         }.ToFrozenDictionary();
 
     internal static readonly FrozenDictionary<SimulationEventKind, PresentationReference> EventReferences =
@@ -445,11 +454,12 @@ public static class PresentationDriverRules
     private static CurveRoute Impulse(AnimationImpulseCurve curve) =>
         new(PresentationDriverFamily.None, PresentationDriverFamily.Event, CurvePlayback.Impulse, impulse: curve);
 
-    private readonly record struct OverlapRoute(AnimationImpulseOverlap? Impulse);
+    private readonly record struct OverlapRoute(AnimationImpulseOverlap? Impulse, bool EventOnly = false);
     private static readonly FrozenDictionary<PresentationOverlap, OverlapRoute> Overlaps =
         new Dictionary<PresentationOverlap, OverlapRoute>
         {
             [PresentationOverlap.Replace] = new(null),
+            [PresentationOverlap.HoldFirst] = new(null, EventOnly: true),
             [PresentationOverlap.Maximum] = new(AnimationImpulseOverlap.Maximum),
             [PresentationOverlap.SaturatingSum] = new(AnimationImpulseOverlap.SaturatingSum),
             [PresentationOverlap.HyperbolicTangentSum] = new(AnimationImpulseOverlap.HyperbolicTangentSum)
@@ -485,6 +495,7 @@ public static class PresentationDriverRules
             return false;
 
         var family = driverRoute.Family;
+        if (overlapRoute.EventOnly && family != PresentationDriverFamily.Event) return false;
         if (duration == 0f) return (curveRoute.Instant & family) != 0;
         return duration > 0f && (curveRoute.Positive & family) != 0;
     }

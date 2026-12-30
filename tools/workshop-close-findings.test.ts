@@ -5,7 +5,6 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { SessionFault, sessionFaultFindings } from './workshop-close-findings.js';
 
 // Blind hunter 13 (Story 9.4b): WorkshopDriver.close() threw from each suite's `finally`, replacing the test's own failure.
 // Its findings now go through workshop-close-findings.ts; these fixtures run under a real node:test runner.
@@ -19,14 +18,14 @@ function run(scenario: CloseFindingScenario, reporter = 'spec') {
 test('a close finding fails a test that otherwise passed', () => {
     const { status, output } = run(CloseFindingScenario.Finding);
     assert.equal(status, 1);
-    assert.match(output, /recalibrated a clock mapping/);
+    assert.match(output, /Session close finding \(after the test\): the browser did not close/);
 });
 
 test("a close finding never replaces the test's own failure, and is still reported", () => {
     const { status, output } = run(CloseFindingScenario.PrimaryFailure);
     assert.equal(status, 1);
     assert.match(output, /the primary failure/);
-    assert.match(output, /Session close finding \(after the test\): rejected a clock reply/);
+    assert.match(output, /Session close finding \(after the test\): the browser did not close/);
 });
 
 test('several findings of one test are aggregated, not dropped', () => {
@@ -90,37 +89,4 @@ test('a clean close passes (control), and a finding is raised once, not again fo
     const { output } = run(CloseFindingScenario.FindingOnce);
     assert.equal(output.match(/Session close finding \(after the test\): only once/g)?.length, 1);
     assert.match(output, /✔ second/);
-});
-
-// OD7 (Story 9R.0a): a test that deliberately provokes one session fault declares it (WorkshopDriver.closeExpecting). The declared
-// fault must occur and is then the only fault that is not a finding; every other fault, and an undeclared one, still fails.
-const observed = (debt: string[], recalibrations: string[] = [], rejections: string[] = []) => new Map([[SessionFault.DebtFault, debt],
-    [SessionFault.ClockRecalibration, recalibrations], [SessionFault.ClockReplyRejected, rejections]]);
-test('a declared session fault that occurred is not a finding', () => {
-    assert.deepEqual(sessionFaultFindings(observed(['CCGPU_DEBT_FAULT: committedTick=9']), SessionFault.DebtFault), []);
-});
-test('a declared session fault that did not occur is a finding', () => {
-    const findings = sessionFaultFindings(observed([]), SessionFault.DebtFault);
-    assert.deepEqual(findings.map(finding => finding.message), ['The session was expected to raise DebtFault, but it did not']);
-});
-test('a different fault than the declared one is a finding, and the declared one is still required', () => {
-    const findings = sessionFaultFindings(observed([], ['CCGPU_CLOCK_RECALIBRATED {}']), SessionFault.DebtFault).map(finding => finding.message);
-    assert.equal(findings.length, 2);
-    assert.match(findings[0], /recalibrated a clock mapping 1 time/);
-    assert.match(findings[1], /expected to raise DebtFault, but it did not/);
-});
-test('a declared fault does not excuse another fault that also occurred', () => {
-    const findings = sessionFaultFindings(observed(['CCGPU_DEBT_FAULT: x'], [], ['CCGPU_CLOCK_REPLY_REJECTED {}']), SessionFault.DebtFault);
-    assert.deepEqual(findings.map(finding => finding.message), ['The session rejected 1 malformed clock reply(ies); first: CCGPU_CLOCK_REPLY_REJECTED {}']);
-});
-test('an undeclared debt fault is a finding', () => {
-    const line = 'CCGPU_DEBT_FAULT: committedTick=9';
-    const findings = sessionFaultFindings(observed([line]));
-    assert.deepEqual(findings.map(finding => finding.message), [`The simulation stopped on 1 debt fault(s); first: ${line}`]);
-    assert.deepEqual(sessionFaultFindings(observed([])), [], 'no fault, nothing declared: no finding (control)');
-});
-test('unknown session faults are rejected', () => {
-    assert.throws(() => Reflect.apply(sessionFaultFindings, undefined, [observed([]), 99]), TypeError);
-    assert.throws(() => Reflect.apply(sessionFaultFindings, undefined, [new Map([[99, ['x']]])]), TypeError);
-    assert.throws(() => Reflect.apply(sessionFaultFindings, undefined, [{}]), TypeError);
 });
