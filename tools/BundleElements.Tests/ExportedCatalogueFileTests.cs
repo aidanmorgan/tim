@@ -35,6 +35,22 @@ public sealed class ExportedCatalogueFileTests
         Assert.False(Matches("assets/icons/*", files[0]));
     }
 
+    /// <summary>Architecture guard. Defect: the build installs npm packages and writes build output beside the game, and an export packs
+    /// them. Correct: every preset leaves them out and still exports the game's own files.</summary>
+    [Theory]
+    [InlineData("node_modules/@scope/tool/package.json", true)]
+    [InlineData("ui/node_modules/tool/package.json", true)]
+    [InlineData("package-lock.json", true)]
+    [InlineData("CuriousContraptions.Core/obj/project.assets.json", true)]
+    [InlineData("elements/elements.bundle.json", false)]
+    [InlineData("scenes/workshop.tscn", false)]
+    public void EveryPresetLeavesOutWhatIsNotTheGame(string file, bool left)
+    {
+        var excludes = Filters(TestRepository.Read("export_presets.cfg"), "exclude_filter");
+        Assert.NotEmpty(excludes);
+        Assert.All(excludes, filter => Assert.Equal(left, Matches(filter, Scheme + file)));
+    }
+
     /// <summary>Defect: a pack that lacks a file its catalogue names passes the publish check and is deployed, and no player can start
     /// it. Correct: the check names each such file. A converted icon leaves only its .import file, as the broken deployment had.</summary>
     [Theory]
@@ -43,44 +59,38 @@ public sealed class ExportedCatalogueFileTests
     [InlineData("elements/elements.bundle.json", "elements/other.json", "res://elements/elements.bundle.json")]
     public void APackLackingACatalogueFileIsReportedByName(string file, string shipped, string named)
     {
-        var fixture = new Fixture { Ports = [Fixture.PowerIn] };
-        var services = RuntimeProviders.Bundle();
-        var files = new Dictionary<string, string>
-        {
-            ["elements/Fixture/fixture.tscn.remap"] = "[remap]",
-            ["elements/Fixture/icon.svg"] = "<svg/>",
-            ["elements/elements.bundle.json"] = services.WriteEntries([FixtureBake.Entry(fixture)])
-        };
-        using (var complete = Pack(files)) Assert.Empty(new ExportedPack(complete).MissingCatalogueFiles(services));
-
+        var files = CompleteGame();
         Assert.True(files.Remove(file, out var content));
         files.Add(shipped, content);
         using var broken = Pack(files);
-        Assert.StartsWith(named + ":", Assert.Single(new ExportedPack(broken).MissingCatalogueFiles(services)), StringComparison.Ordinal);
+        Assert.StartsWith(named + ":", Assert.Single(new ExportedPack(broken).Faults(RuntimeProviders.Bundle())), StringComparison.Ordinal);
     }
 
-    /// <summary>Architecture guard. Defect: the build installs npm packages in the repository root, and an export packs them into the
-    /// game. Correct: every preset leaves them out.</summary>
-    [Fact]
-    public void EveryPresetLeavesNpmPackagesOut()
+    /// <summary>Defect: the publish check accepts a pack that carries tool files or an unreadable catalogue, so it is deployed. Correct:
+    /// the command fails, and it passes a pack that holds the game alone, whatever its file names resemble.</summary>
+    [Theory]
+    [InlineData("elements/Fixture/node_modules_sign.svg", "<svg/>", 0)]
+    [InlineData("node_modules/tool/package.json", "{}", 1)]
+    [InlineData("ui/node_modules/tool/package.json", "{}", 1)]
+    [InlineData("package-lock.json", "{}", 1)]
+    [InlineData("CuriousContraptions.Core/CoreServices.cs", "", 1)]
+    [InlineData("elements/Fixture/obj/project.assets.json", "{}", 1)]
+    [InlineData("elements/elements.bundle.json", "not json", 1)]
+    public void ThePublishCheckAcceptsAPackOfTheGameAlone(string file, string content, int expected)
     {
-        var excludes = Filters(TestRepository.Read("export_presets.cfg"), "exclude_filter");
-        Assert.NotEmpty(excludes);
-        Assert.All(excludes, filter => Assert.True(Matches(filter, "res://node_modules/@scope/tool/package.json")));
-    }
-
-    /// <summary>Defect: a pack that carries npm packages passes the publish check. Correct: the check names each of their files,
-    /// and no file of the game.</summary>
-    [Fact]
-    public void NpmPackageFilesInAPackAreReportedByName()
-    {
-        using var pack = Pack(new Dictionary<string, string>
+        var files = CompleteGame();
+        files[file] = content;
+        var path = Path.GetTempFileName();
+        try
         {
-            ["elements/Fixture/icon.svg"] = "<svg/>",
-            ["node_modules/tool/package.json"] = "{}",
-            ["package.json"] = "{}"
-        });
-        Assert.Equal(["node_modules/tool/package.json"], new ExportedPack(pack).NpmPackageFiles());
+            using (var pack = Pack(files)) File.WriteAllBytes(path, pack.ToArray());
+            var entry = typeof(ExportedPack).Assembly.EntryPoint!;
+            Assert.Equal(expected, entry.Invoke(null, [new[] { "--check-pack", path }]));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
     }
 
     /// <summary>Defect: a file the check cannot read counts as complete. Correct: it is refused.</summary>
@@ -90,6 +100,15 @@ public sealed class ExportedCatalogueFileTests
         using var file = new MemoryStream(new byte[256]);
         Assert.Throws<InvalidDataException>(() => new ExportedPack(file));
     }
+
+    /// <summary>The files of a pack that holds one element and nothing else.</summary>
+    private static Dictionary<string, string> CompleteGame() => new()
+    {
+        ["project.binary"] = "",
+        ["elements/Fixture/fixture.tscn.remap"] = "[remap]",
+        ["elements/Fixture/icon.svg"] = "<svg/>",
+        ["elements/elements.bundle.json"] = RuntimeProviders.Bundle().WriteEntries([FixtureBake.Entry(new Fixture { Ports = [Fixture.PowerIn] })])
+    };
 
     private static bool IsKept(string import) => import.Split('\n').Contains("importer=\"keep\"");
 

@@ -57,7 +57,8 @@ jobs:
           test -s "$build/godot.wasm"
           test -s "$build/godot.pck"
           test -s "$build/_framework/dotnet.js"
-          # Every scene, icon and glyph the exported catalogue names is in the pack: a game missing one cannot start.
+          # Every scene, icon and glyph the exported catalogue names is in the pack, because a game missing one cannot start,
+          # and the pack holds nothing but the game.
           dotnet run --project tools/BundleElements --no-build -- --check-pack "$build/godot.pck"
           touch CuriousContraptions.web/AppBundle/.nojekyll
       - name: Record reusable browser artifact

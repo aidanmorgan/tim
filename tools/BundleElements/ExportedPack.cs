@@ -1,10 +1,11 @@
 using System.Text;
+using System.Text.Json;
 using CuriousContraptions.Bundle;
 
 namespace CuriousContraptions.BundleElements;
 
 /// <summary>The files of an exported Godot pack (<c>godot.pck</c>), read to prove that the catalogue it ships can load
-/// and that it carries no npm package. The game opens
+/// and that it carries nothing but the game. The game opens
 /// each icon and port glyph as a raw file, but an export replaces an imported file with its converted form, so a pack can hold the
 /// bundle and still lack a file the bundle names.</summary>
 public sealed class ExportedPack
@@ -14,7 +15,13 @@ public sealed class ExportedPack
     private const uint RelativeFileBase = 2; // The only pack flag an unencrypted export sets.
     private const string BundleFile = "elements/elements.bundle.json";
     private const string Scheme = "res://";
-    private const string NpmPackages = "node_modules/";
+    private const string ProjectFile = "project.binary";
+
+    /// <summary>The folders the game's files are exported from. A new game folder is added here.</summary>
+    private static readonly string[] GameFolders = [".godot", "assets", "elements", "engine", "scenes", "ui"];
+
+    /// <summary>The folders that installed packages and builds write, wherever they are.</summary>
+    private static readonly string[] ToolFolders = ["node_modules", "bin", "obj"];
 
     private readonly Dictionary<string, (long Offset, int Size)> _files = new(StringComparer.Ordinal);
     private readonly Stream _pack;
@@ -45,10 +52,26 @@ public sealed class ExportedPack
         }
     }
 
-    /// <summary>Every file the shipped catalogue needs and the pack lacks, each with the field that names it.</summary>
-    public IReadOnlyList<string> MissingCatalogueFiles(IBundleServices services)
+    /// <summary>Everything that makes the pack unfit to publish: the files in it that are not the game's, and each file its catalogue
+    /// needs and it lacks, with the field that names it.</summary>
+    public IReadOnlyList<string> Faults(IBundleServices services)
     {
         ArgumentNullException.ThrowIfNull(services);
+        var strays = _files.Keys.Where(file => !IsGameFile(file)).Order(StringComparer.Ordinal).ToArray();
+        string[] carried = strays.Length == 0 ? []
+            : [$"{strays.Length} files in the pack are not in a game folder; leave them out in export_presets.cfg, or add a new game folder to GameFolders in tools/BundleElements/ExportedPack.cs: {string.Join(", ", strays.Take(5))}"];
+        try { return [.. carried, .. MissingCatalogueFiles(services)]; }
+        catch (JsonException error) { return [.. carried, $"{Scheme}{BundleFile}: {error.Message}"]; }
+    }
+
+    private static bool IsGameFile(string file)
+    {
+        var parts = file.Split('/');
+        return file == ProjectFile || (parts.Length > 1 && GameFolders.Contains(parts[0]) && !parts[..^1].Intersect(ToolFolders).Any());
+    }
+
+    private List<string> MissingCatalogueFiles(IBundleServices services)
+    {
         if (!_files.TryGetValue(BundleFile, out var bundle)) return [$"{Scheme}{BundleFile}: the element bundle is not in the pack"];
         var bytes = new byte[bundle.Size];
         _pack.Position = bundle.Offset;
@@ -64,11 +87,6 @@ public sealed class ExportedPack
         }
         return missing;
     }
-
-    /// <summary>Every file in the pack that belongs to an installed npm package. The build installs them for its own tools, and
-    /// Godot packs them unless each export preset leaves their folder out.</summary>
-    public IReadOnlyList<string> NpmPackageFiles() =>
-        [.. _files.Keys.Where(file => file.StartsWith(NpmPackages, StringComparison.Ordinal)).Order(StringComparer.Ordinal)];
 
     private bool Holds(string resource) => resource.StartsWith(Scheme, StringComparison.Ordinal) && _files.ContainsKey(resource[Scheme.Length..]);
 }
