@@ -8,7 +8,7 @@ namespace CuriousContraptions.Tests;
 [Collection<NativeSceneCollectionDefinition>]
 public sealed class RopeArtworkTests(NativeSceneFixture godot)
 {
-    /// <summary>A drawn end this far from its tie, in metres, still looks tied: the strand's radius is 2.5 cm.</summary>
+    /// <summary>A drawn end this far from its tie, in metres, still looks tied: the strand's radius is 5 cm.</summary>
     private const float Tied = .01f;
     /// <summary>The Impact lever's ties lie 1.8 m from its hinge, at the ends of its beam.</summary>
     private const float Arm = 1.8f;

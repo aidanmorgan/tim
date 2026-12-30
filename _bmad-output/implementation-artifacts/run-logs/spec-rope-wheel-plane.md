@@ -79,3 +79,49 @@ The two: turned by 30°, Weight 1 m to the right and .5 m in front; turned by 60
 ## E10. A Weight drawn up in front of the wheel (W10)
 
 18 layouts, 8 kg against .25, 1 or 4 kg, 4 s. The game refused eight at the start: all six with the Weight .5 m in front, and the two with 4 kg at .8 m. In the other ten the energy of the two together never rose above the start. The 4 kg cross to the far side and reach at most 4.7 m/s, 1 kg 14 m/s and .25 kg 26 m/s. So the lightest is flung fast, but only with what the fall of the 8 kg gives.
+
+## E11. Two ways round a wheel (the common repair after d215cc89)
+
+The blind reviewer's two programs, on the reviewed commit and on the repair. "Moves" leads both ends along a line past two or three wheels of .4 m; "walks" lets both ends wander for 6,000 steps of 2 mm past wheels of .25 to .55 m. A jump is a change of the length beyond the movement of the ends: over 2 cm in the moves, over 1 mm in the walks. The numbers are jumps, and in brackets the worst in metres.
+
+| Layout | d215cc89 | Repair |
+| :--- | :--- | :--- |
+| Moves, one plane, .1 m or 1 m between the rims, two and three wheels (59,199) | 145 (.61) | 0 |
+| Moves, twisted, .1 m, two wheels (22,027) | 714 (.67) | 715 (.67) |
+| Moves, twisted, .1 m, three wheels (21,980) | 739 (.63) | 739 (.63) |
+| Moves, twisted, 1 m, two wheels (24,480) | 454 (.22) | 453 (.22) |
+| Moves, twisted, 1 m, three wheels (24,490) | 450 (.36) | 450 (.36) |
+| Walks, one plane, apart, two and three wheels | 181 (.41) | 0 |
+| Walks, one plane, rims a few centimetres apart, two wheels | 47 (1.10) | 4 (.19) |
+| Walks, one plane, rims a few centimetres apart, three wheels | 17 (.46) | 4 (.02) |
+| Walks, twisted, apart, two and three wheels | 28 (.24) | 28 (.24) |
+| Walks, twisted, rims a few centimetres apart, two wheels | 27 (.92) | 32 (.92) |
+| Walks, twisted, rims a few centimetres apart, three wheels | 19 (.54) | 19 (.54) |
+
+No worst case is worse than before. The jumps left in one plane need wheels of different sizes with a few centimetres between the rims; the game has one size of wheel, and with that there were none. Among twisted wheels the known limit stays as it was.
+
+Five other forms were tried before this one and rejected. Four left jumps; the last two of those made new ones of up to 1.9 m among three wheels that almost touch: there the other path can come off the wheel altogether, is then much shorter, and was taken at once. One refused every path that was shorter by more than the rounding, and held a rope that was laid on the longer way at the start. The last asks only whether the rope still goes the far way round the wheel on the other path.
+
+The drawn path among wheels in one plane was up to .33 m off the law's length and is now at most .039 m off. Among twisted wheels it stays up to .55 m off where the rims almost touch, .31 m with 1 m between them.
+
+## E12. The strand on the wheel, in Chrome
+
+The rope's middle runs at .4 m and the strand is 5 cm thick on each side. The drawn ring reached .435 m, so the strand ran inside it, and at an angle through the wheel's back edge. Now the ring reaches .35 m and the wheel .285 m. The rope's path is unchanged.
+
+A production build of the repaired tree, played in Chrome in the angled view, from the front and from the side, before and during the Run: one wheel straight and at an angle, two and three wheels, a loose rope, a rope that leaves the wheel, a wheel that turns with its rope, the two layouts of E9, a load over the bench's edge, four with two wheels in one plane where the Weight passes the line of the centres, and three saves of the game before this slice. All loaded and ran, without a message in the console. Straight, the strand lies on the ring without a gap. At an angle the tilted loop stands about 3 cm off the ring at the top. No rope ran through a rim or bent visibly between two wheels. Where the anchor stands steeply above the wheel, the rope still runs through the mounting block, which is no obstacle for a rope.
+
+After Reset the picture of five layouts, in which the Weight goes far, differed from the one before, in one of them only in one run of two. The difference is the camera's place: with the angled view chosen again, all seven layouts that were checked for this, four of those five among them, gave the picture from before.
+
+## E13. Cost
+
+Main 634e90b7 against the repair, optimised, windows of .25 s, in the order main, repair, repair, main. Microseconds for each tick, as the fastest window of the two rounds; other work kept the Mac at a load of 23 to 44, and the medians of these rows differ more between two rounds of the same code than between the two codes.
+
+| | 1 rope | 10 ropes | 50 ropes |
+| :--- | :--- | :--- | :--- |
+| Engine step | 18.0 → 17.5 | 147 → 142 | 753 → 728 |
+| Read | 1.4 → 1.4 | 7.4 → 7.0 | 35.4 → 33.4 |
+| Drawing's points | .1 → .2 | .8 → 2.3 | 4.4 → 12.4 |
+| Whole tick | 46 → 46 | 224 → 210 | 1,057 → 1,031 |
+| Allocated in the whole tick, kB | 55.5 → 58.0 | 128 → 141 | 451 → 510 |
+
+A whole Run of 30 s of the machine of 142 parts, which has no rope: medians 377 and 354 µs on main, 351 and 356 on the repair, 424 kB a tick on both.

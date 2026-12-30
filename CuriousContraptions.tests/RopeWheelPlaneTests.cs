@@ -44,6 +44,16 @@ public sealed class RopeWheelPlaneTests
             return path;
         }
 
+        /// <summary>How long the rope is drawn when it is tight: its straight pieces and the arcs between them.</summary>
+        public float Drawn()
+        {
+            var workspace = new RopeRouteWorkspace();
+            var path = Path(workspace);
+            var lays = new RopeLay[Wheels.Length + 1];
+            RopeGeometry.LaySpans(A, B, Wheels, path, workspace.States.Span, path.TotalLength, RopeState.Taut, lays);
+            return lays.Sum(lay => Vector3.Distance(lay.Start, lay.End) + Vector3.Distance(lay.End, lay.Centre) * lay.Sweep);
+        }
+
         public Vector3 this[int point]
         {
             get => point == 0 ? A : point > Wheels.Length ? B : Wheels[point - 1].Centre;
@@ -110,37 +120,103 @@ public sealed class RopeWheelPlaneTests
     }
 
     /// <summary>Lines on which an end is led, each 2 cm to 4 m long, past every place where the plane or the way is unsettled.</summary>
-    public static TheoryData<string, Vector3, Vector3, Vector3> Lines() => new()
+    public static TheoryData<string, Vector3, Vector3[], int> Lines() => new()
     {
-        // The other end is at (1.5, −1.4, 0) or as given; the led end goes from the second place to the third.
-        { "exactly through the other leg's direction", new(0f, -2f, 0f), new(0f, -2f, 1f), new(0f, -2f, -1f) },
-        { "1 cm beside the other leg's direction", new(0f, -2f, 0f), new(.01f, -2f, 1f), new(.01f, -2f, -1f) },
-        { "exactly through the opposite direction", new(-2f, 0f, 0f), new(2f, 0f, 1f), new(2f, 0f, -1f) },
-        { "1 cm beside the opposite direction", new(-2f, 0f, 0f), new(2f, .01f, 1f), new(2f, .01f, -1f) },
-        { "across the front of the wheel", new(1.5f, -1.4f, 0f), new(-1f, -.1f, .5f), new(1f, -.1f, .5f) },
-        { "through the middle of the wheel", new(1.5f, -1.4f, 0f), new(-.7f, .3f, .4f), new(.7f, -.3f, -.4f) },
-        { "off the wheel and on again", new(1.5f, -1f, 0f), new(-1.5f, -1f, 0f), new(-1.5f, 2.5f, 0f) }
+        // The other end stands still at the second place; the led end goes through the places that follow, over one wheel or two.
+        { "exactly through the other leg's direction", new(0f, -2f, 0f), [new(0f, -2f, 1f), new(0f, -2f, -1f)], 1 },
+        { "1 cm beside the other leg's direction", new(0f, -2f, 0f), [new(.01f, -2f, 1f), new(.01f, -2f, -1f)], 1 },
+        { "exactly through the opposite direction", new(-2f, 0f, 0f), [new(2f, 0f, 1f), new(2f, 0f, -1f)], 1 },
+        { "1 cm beside the opposite direction", new(-2f, 0f, 0f), [new(2f, .01f, 1f), new(2f, .01f, -1f)], 1 },
+        { "across the front of the wheel", new(1.5f, -1.4f, 0f), [new(-1f, -.1f, .5f), new(1f, -.1f, .5f)], 1 },
+        { "through the middle of the wheel", new(1.5f, -1.4f, 0f), [new(-.7f, .3f, .4f), new(.7f, -.3f, -.4f)], 1 },
+        { "off the wheel and on again", new(1.5f, -1f, 0f), [new(-1.5f, -1f, 0f), new(-1.5f, 2.5f, 0f)], 1 },
+        // The wheel that the end then runs to is the second one. Softened at the first instead, the end was pulled 68.9 times too hard.
+        { "off the first wheel and into the second", new(3.4f, -2f, 0f), [new(-1.5f, -1f, 0f), new(-1.5f, 2.5f, 0f), new(2f, 2.5f, 0f), new(3.2f, .1f, 0f)], 2 }
     };
 
     // W2. An end moves in steps of 1 mm. The pull is at most 1 outside the radius and 4.7 inside it (contract, section 3), and a rope can grow
     // by no more than step times pull; 0.5 mm is left for the change of the pull within the step. The old law jumped by about 1 m.
     [Theory]
     [MemberData(nameof(Lines))]
-    public void ARopeNeverChangesItsLengthByMoreThanItsEndMovesTimesItsPull(string line, Vector3 other, Vector3 from, Vector3 to)
+    public void ARopeNeverChangesItsLengthByMoreThanItsEndMovesTimesItsPull(string line, Vector3 other, Vector3[] places, int wheels)
     {
-        var rope = new Rope(from, other, new RouteGuide(Vector3.Zero, Radius));
-        var steps = (int)MathF.Ceiling(Vector3.Distance(from, to) / .001f);
+        var rope = new Rope(places[0], other, [.. Enumerable.Range(0, wheels).Select(i => new RouteGuide(new(3f * i, 0f, 0f), Radius))]);
         var before = rope.Commit();
-        for (var i = 1; i <= steps; i++)
+        foreach (var place in places.Zip(places.Skip(1)).SelectMany(leg => Steps(leg.First, leg.Second, .001f)))
         {
-            rope.A = Vector3.Lerp(from, to, (float)i / steps);
+            rope.A = place;
             var now = rope.Commit();
             var pull = MathF.Max(before.PullA.Length(), now.PullA.Length());
             Assert.True(MathF.Abs(now.TotalLength - before.TotalLength) <= .001f * pull + .0005f,
                 string.Create(CultureInfo.InvariantCulture, $"{line}, at {rope.A}: {before.TotalLength} m became {now.TotalLength} m at a pull of {pull}"));
-            Assert.InRange(pull, 0f, rope.A.Length() < Radius + .002f ? 4.7f : 1.001f);
+            Assert.InRange(pull, 0f, rope.Wheels.Any(wheel => Vector3.Distance(rope.A, wheel.Centre) < Radius + .002f) ? 4.7f : 1.001f);
             before = now;
         }
+    }
+
+    /// <summary>Wheels of .4 m in one upright plane, the places through which the end A is led, and those of the end B at the same time.</summary>
+    public static TheoryData<string, Vector3[], Vector3[], Vector3[]> FlatMoves() => new()
+    {
+        // The end passes the direction of the second wheel at 0 degrees and leaves the first wheel at 211.
+        { "round the first of two wheels 3 m apart", [default, new(3f, 0f, 0f)],
+            [.. Enumerable.Range(-16, 77).Select(i => MathF.SinCos(MathF.PI * i / 36f)).Select(at => 1.5f * new Vector3(at.Cos, at.Sin, 0f))],
+            [new(3.4f, -2f, 0f)] },
+        { "over two wheels with a gap of .3 m", [new(0f, -.018f, 0f), new(.992f, .428f, 0f)],
+            [new(-.775f, .342f, 0f), new(.104f, .955f, 0f)], [new(.062f, .996f, 0f), new(1.72f, -2.053f, 0f)] },
+        { "over three wheels with gaps of .2 m", [new(0f, -.102f, 0f), new(.989f, -.395f, 0f), new(1.904f, -.399f, 0f)],
+            [new(-1.414f, .208f, 0f), new(1.24f, .608f, 0f)], [new(.482f, -.366f, 0f), new(.677f, -2.05f, 0f)] }
+    };
+
+    // W2 and W11. An end crosses the line of two wheels' centres and the rope then leaves a wheel. The length changes only as the ends move,
+    // and what is drawn is as long but for the rounding of the two ways round, a twentieth of the radius on each wheel. With a turning that
+    // was kept while the axis had reversed, the drawn rope was 0.1 to .3 m off, and the length jumped by 0.07, 0.43 and 0.61 m.
+    [Theory]
+    [MemberData(nameof(FlatMoves))]
+    public void ARopeOverWheelsInOnePlaneNeitherJumpsNorLeavesItsPicture(string move, Vector3[] centres, Vector3[] a, Vector3[] b)
+    {
+        const int steps = 12000;
+        var rope = new Rope(a[0], b[0], [.. centres.Select(centre => new RouteGuide(centre, Radius))]);
+        var before = rope.Commit().TotalLength;
+        for (var i = 1; i <= steps; i++)
+        {
+            var (fromA, fromB) = (rope.A, rope.B);
+            (rope.A, rope.B) = (Along(a, (float)i / steps), Along(b, (float)i / steps));
+            var length = rope.Commit().TotalLength;
+            var moved = Vector3.Distance(fromA, rope.A) + Vector3.Distance(fromB, rope.B);
+            Assert.True(MathF.Abs(length - before) <= 1.001f * moved + .0005f, string.Create(CultureInfo.InvariantCulture,
+                $"{move}, A at {rope.A}, B at {rope.B}: {before} m became {length} m"));
+            Assert.True(MathF.Abs(rope.Drawn() - length) <= centres.Length * Radius / 20f + .001f, string.Create(CultureInfo.InvariantCulture,
+                $"{move}, A at {rope.A}, B at {rope.B}: {rope.Drawn()} m are drawn of {length} m"));
+            before = length;
+        }
+    }
+
+    private static Vector3 Along(Vector3[] places, float share)
+    {
+        if (places.Length == 1) return places[0];
+        var at = share * (places.Length - 1);
+        var leg = Math.Min((int)at, places.Length - 2);
+        return Vector3.Lerp(places[leg], places[leg + 1], at - leg);
+    }
+
+    /// <summary>Ropes with an eye in front of one wheel and behind the next, near the worst of 20,000 layouts each, and the pieces between
+    /// wheels.</summary>
+    public static TheoryData<Vector3, Vector3, Vector3[]> TwistedRopes() => new()
+    {
+        { new(-1.05f, -1.9f, 1.3f), new(4.45f, -1.3f, -.7f), [new(0f, -.36f, .07f), new(3f, -.27f, .37f)] },
+        { new(-.43f, -2.03f, -.28f), new(7.04f, -1.86f, .63f), [new(0f, -.31f, -.54f), new(3f, -.2f, -.12f), new(6f, -.11f, .18f)] }
+    };
+
+    // W11 for several wheels. The law measures the piece between two wheels as if they lay in one plane. When their planes are twisted, the
+    // piece drawn from rim to rim is longer by up to r²/d where the rope runs along both wheels, and shorter by as much where it crosses over
+    // between them: 5.3 cm at 3 m. failure: a rope drawn past the rims, which is off its law by more.
+    [Theory]
+    [MemberData(nameof(TwistedRopes))]
+    public void ATightRopeOverTwistedWheelsIsDrawnOffItsLengthOnlyByTheTwist(Vector3 a, Vector3 b, Vector3[] centres)
+    {
+        var rope = new Rope(a, b, [.. centres.Select(centre => new RouteGuide(centre, Radius))]);
+        var twist = centres.Zip(centres.Skip(1), (from, to) => Radius * Radius / Vector3.Distance(from, to)).Sum();
+        Assert.InRange(rope.Drawn() - rope.Commit().TotalLength, -twist, twist);
     }
 
     // W2. The second wheel is led round the first, so that their planes turn past a right angle to each other. Chosen anew, the turning sense
@@ -174,9 +250,9 @@ public sealed class RopeWheelPlaneTests
         new RouteGuide(new(3.2922f, .0606f, -.1917f), Radius)
     }.Take(wheels)]);
 
-    private static IEnumerable<Vector3> Steps(Vector3 from, Vector3 to)
+    private static IEnumerable<Vector3> Steps(Vector3 from, Vector3 to, float step = .01f)
     {
-        var steps = (int)MathF.Ceiling(Vector3.Distance(from, to) / .01f);
+        var steps = (int)MathF.Ceiling(Vector3.Distance(from, to) / step);
         return Enumerable.Range(1, steps).Select(i => Vector3.Lerp(from, to, (float)i / steps));
     }
 

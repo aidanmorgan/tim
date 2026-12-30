@@ -7,9 +7,9 @@ namespace CuriousContraptions.Tests;
 /// <summary>spec-rope-wheel-plane W11: a rope over wheels is drawn where its law has it.</summary>
 public sealed class RopeDrawingTests
 {
-    /// <summary>3 cm, W11: a little more than the strand's radius of 2.5 cm.</summary>
+    /// <summary>3 cm, W11: a little more than half the strand's radius of 5 cm.</summary>
     private const float Drawn = .03f;
-    /// <summary>2 mm at the rim of a wheel, a twelfth of the strand's radius.</summary>
+    /// <summary>2 mm at the rim of a wheel, a small part of the strand's radius.</summary>
     private const float AtTheRim = .002f;
     private const float Radius = WheelRopes.Radius;
 

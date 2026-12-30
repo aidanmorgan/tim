@@ -96,6 +96,24 @@ public sealed class RopeWheelRunTests
         Assert.True(energies.Max() - energies[0] < mass * WheelRopes.Gravity * Still, $"The two gained {energies.Max() - energies[0]} J.");
     }
 
+    /// <summary>W12. 6 kg draw 4 kg up over a wheel for half a second, straight or with their eye 1 m in front of the wheel. The
+    /// drawn wheel turns by the rope that passed it over the radius. failure: it turns by the way that the eye goes, which in front of the
+    /// wheel is more than the rope that it draws, or by a part of the way in the wheel's own plane.</summary>
+    [Theory]
+    [InlineData(0f)]
+    [InlineData(1f)]
+    public async Task ADrawnWheelTurnsByTheRopeThatPassesIt(float before)
+    {
+        var machine = WheelRopes.Roped(WheelRopes.Weight(1, new(-WheelRopes.Radius, -3, 0), 4), WheelRopes.Pulley(2, default),
+            WheelRopes.Weight(3, new(WheelRopes.Radius, -1.5f, before), 6));
+        await using var world = await WorkshopIntegrationHarness.Running(machine);
+        var hung = world.Committed.Presentation.Ropes[0].Lay.Length;
+        var read = (await world.Advance(60))[^1];
+        var passed = hung - read.Presentation.Ropes[0].Lay.Length;
+        Assert.True(passed > .04f, $"Only {passed} m of rope passed the wheel.");
+        Assert.InRange(Assert.Single(read.Presentation.Guides.ToArray()).Angle * WheelRopes.Radius, passed - .02f, passed + .02f);
+    }
+
     /// <summary>W13, one of the layouts that a search found: the anchor's eye stands steeply above the wheel and .55 m before it, and a Weight
     /// that is let go 1 m to the right leads the rope round the front, from over the wheel to under it. Reset lays the rope again as it lay
     /// at the start. The control swings in the plane of the wheel, and its rope stays over it. failure: Reset keeps the side of the Run,

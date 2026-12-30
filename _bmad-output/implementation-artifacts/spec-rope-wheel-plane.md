@@ -43,7 +43,7 @@ This is the exact length of tangent, arc, tangent. **The pull on an eye is the d
 
 - At the start the rope takes the way that touches the wheel. If both do, it takes the one whose middle lies nearer to the mark on the wheel.
 - The side is kept. When the eyes pass through exactly opposite places, the short way becomes the other way and back; both are 180° there, so the length does not jump.
-- The running state keeps for each wheel the plane's direction, whether the rope goes the short or the other way, whether it turns the same way there as on the next wheel, and whether it lies on the wheel at all (section 4). A wheel's state follows the points that the rope really runs between, never a wheel that it has left. Beyond 90° between the legs the direction decides, and the way follows from it. Below 90° the way decides, and the direction follows. Each is undefined only where the other one decides. With the direction alone, legs that pass exactly the same direction would change the length by 2.5 m at once (calculated); with both the largest change was 0.2 m for each metre moved.
+- The running state keeps for each wheel the plane's direction, whether the rope goes the short or the other way, whether it turns the same way there as on the next wheel, and whether it lies on the wheel at all (section 4). A wheel's state follows the points that the rope really runs between, never a wheel that it has left. Beyond 120° between the legs the direction decides, and the way follows from it. Below 120° the way decides, and the direction follows. On the other way the direction is kept as well, so that the rope can go a little more than the full turn round, until the way of section 2 is the shorter one. Each is undefined only where the other one decides. With the direction alone, legs that pass exactly the same direction would change the length by 2.5 m at once (calculated); with both the largest change was 0.2 m for each metre moved.
 - An eye that passes *beside* the opposite place keeps its way, and the plane swings round quickly instead. If one substep skips that, the length is wrong by no more than about the distance moved in it. This is reasoned, not calculated.
 
 ### 2. Both legs the same way from the wheel
@@ -62,12 +62,18 @@ Instead Θ is rounded in a narrow band. For θ below ε = 0.1 rad (6°), θ is r
 
 In the middle of the band the length is 2 cm less than the exact path. The start uses the same function, so this pulls nothing in. The place is a ridge: the rope pushes an eye away from it, so a load does not come to rest or tremble there.
 
+**With several wheels** the neighbour whose direction is passed can be a wheel. The rope then has two whole paths, with the wheel turned the one way or the other, and with other pieces and other wheels touched beside it. It takes the shorter of the two, and joins them where they are nearly as long: with Δ the length of the other path less that of this one, b = 2·R·ε and s = ½ − Δ/2b, held between 0 and 1, the length is L + s·Δ − b·s(1 − s). For one wheel that is the table above. With an end inside the wheel's radius, b has the end's weight of section 3 too, so that the rounding is gone when the end is at the centre. The other path counts only while the rope goes the far way round that wheel on it too. Among wheels that almost touch each other it can come off the wheel instead: a much shorter path, but none that the rope can pass into. Up to four wheels of one rope can have two ways at once.
+
+What was built first turned the direction over and kept the turning towards the next wheel. The rope was then drawn .1 m off its length, or more, and jumped by that when it left the wheel; among wheels in one plane too, where section 4 promises that it does not.
+
 ### 3. An eye nearer than the radius
 
 There is no tangent there. The leg counts nothing (h = 0), and the arc's part fades with the distance: Θ becomes 180° + w·(Θ − 180°), with w = x(3 − x²)/2 and x = d/R. With both eyes inside, both factors apply.
 
 Said so that it also holds for a rope that leaves the wheel (4): the eye is put on the surface in its own direction, the length is taken from there, and w mixes it with the length for Θ = 180°. Where the rope lies on the wheel this is the same formula. Without it, an eye that enters the radius while its rope is off the wheel would change the length at once.
 
+- With several wheels, the wheel that has the say is the first one from that end that the rope lies on or that has the eye within its radius, never one that the rope has left.
+- The drawn arc is not this path. The law's length is a mixture of two paths, which no single arc shows; the page draws the arc that joins the two pieces, up to 1.36 m longer or shorter than the law's in calculated places.
 - Length and pull stay continuous at the radius and through the centre.
 - The pull stays the derivative, but it is stronger than 1: 2.1 at a distance of 0.3 m on the line calculated, and up to 4.6 near the centre in the runs below.
 - Some of this cannot be avoided. On the surface the length differs by R·180° between opposite sides, and that must be made up across the wheel, so any continuous rule reaches at least 1.57.
@@ -80,7 +86,7 @@ If the arc on the short way falls to nothing, the rope is straight and does not 
 
 While it is off the wheel, the wheel's state goes on following the rope that runs past it. So a wheel that is touched again takes its side and its turning from where the rope then is, not from where it left. Its turning, with or against its neighbours, changes only while the rope is clear of the wheel with the one turning and with the other. If the wheel lies in the way with either, it keeps the turning that it has. So the rope takes a wheel up when it first touches it, and never with a finished arc. After each move the rope drops the wheel that it touches least, or takes up the one that is most in its way, until neither is left.
 
-**Known limit with several wheels.** The planes beside a wheel that the rope leaves or takes up are found from the wheels' centres, so they change at once. If they are twisted against each other, the length can jump then. The limit set for that jump, before any run, is 2·(R₁·δ₁ + R₂·δ₂): the radii of the two neighbours, and at each the angle between the wheel in question and the point that follows it. The law does not keep this limit in every run: one of 11,836 random movements misses it, by .244 m ([run log, E3](run-logs/spec-rope-wheel-plane.md)). That miss is a known limit of the law, not a pass. What a player sees of it: the rope comes off the twisted wheel and is at once up to a quarter of a metre shorter. If it is tight, the Weight is drawn on by up to that much in a moment; if it hangs loose, nothing is seen. The Weight never drops and gains no energy.
+**Known limit with several wheels.** The planes beside a wheel that the rope leaves or takes up are found from the wheels' centres, so they change at once. If they are twisted against each other, the length can jump then. The limit set for that jump, before any run, is 2·(R₁·δ₁ + R₂·δ₂): the radii of the two neighbours, and at each the angle between the wheel in question and the point that follows it. The law does not keep this limit in every run: one of 11,836 random movements misses it, by .244 m ([run log, E3](run-logs/spec-rope-wheel-plane.md)). That miss is a known limit of the law, not a pass. What a player sees of it depends on the direction. If the path round the wheels is at once *shorter*, the rope is too long for it: it hangs loose, and the Weight falls freely by up to that much until the rope is tight again. If the path is at once *longer*, the rope stays tight and draws the Weight in slowly: by .065 m, about 1.3 mm a tick, in the case measured on the engine. Neither gives the Weight energy.
 
 ### 5. Several wheels
 
@@ -102,7 +108,7 @@ In 4,000 random layouts each with one, two and three wheels, unequal and turning
 | Eye 2 m in front on a leg 1 m high | 10.529 | 10.551 |
 | Wheels 1.4 m apart, 1 m of it in depth | 8.702 | 8.704 |
 
-The pull at both eyes has size 1.0000 in all five, and is the derivative by construction. The price is that the drawn path between two wheels that are twisted against each other can be some centimetres longer than the law says, 2.2 cm at worst here.
+The pull at both eyes has size 1.0000 in all five, and is the derivative by construction. The price is that the drawn path between two wheels that are twisted against each other can be some centimetres longer or shorter than the law says, 2.2 cm at worst here. The law measures that piece as if both wheels lay in one plane. When the planes are twisted, the piece from rim to rim is longer by up to about R²/D if the rope runs along both wheels, shorter by up to as much if it crosses over between them, and bends at the rim by up to R/D: 5.3 cm and 8° for wheels 3 m apart. In 60,000 random tight ropes over two wheels 3 m apart it was 5.2 cm at worst, and 10.4 cm in 20,000 over three. Wheels that almost touch each other and are strongly twisted reach .3 m with two and .55 m with three.
 
 ### 6. Wheels that move or turn
 
@@ -152,7 +158,7 @@ Native, real engine. "Still" is 2 cm, one unit of the page, as in SPEC-rope-cree
 - **W8** A rope drawn straight over one wheel leaves it and lies on it again, without a jerk.
 - **W9** The side is kept through a whole Run, and Reset gives back the side of the start.
 - **W10** A Weight drawn up in front of the wheel crosses to the far side and is never faster than its fall or its pull explains.
-- **W11** The drawn path touches each rim along its arc and is as long as the law says, within 3 cm.
+- **W11** The drawn path touches each rim along its arc and is as long as the law says, within 3 cm. Over several wheels it may be longer or shorter by the twist of their planes, up to R²/D for each piece between two wheels (section 5), and among wheels in one plane it differs by no more than the rounding of section 2, R/20 for each wheel. The strand lies on the drawn rim, neither in it nor above it.
 - **W12** A spinning drawn wheel turns by travel over radius, as today.
 - **W13** With ordinary parts, a Weight, a pulley, an anchor and what pushes or swings the Weight, the layouts are found in which the rope slides from over the wheel to under it by being led round the front. The record names them and the push or swing that each needs. Control: a Weight that swings in the wheel's plane keeps its rope over the wheel.
 
