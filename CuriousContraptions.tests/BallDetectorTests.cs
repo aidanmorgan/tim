@@ -243,19 +243,18 @@ public sealed class BallDetectorTests(NativeSceneFixture godot)
     [Fact]
     public void WorkbenchCapacity_AdmitsBallDetectorsWithoutColliderLimit()
     {
-        // Story 9R.5b: the compiled scene is the footprint authority; the workbench plane adds one static body and collider.
-        var world = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, new WorkshopConstruction(new ConstructionRevision(1), WorkshopCadenceSettings.Default(),
-            new WorkshopInstances(PlacedParts.Detector(new GpuBodyId(1), 0, 3, 0, 0, 0, 0, 1))), new(1, 2)).World;
-        Assert.Equal((1 + 1, 0, 4 + 1, 0, 0), (world.Bodies, world.Dynamic, world.Colliders, world.Triggers, world.ContactWorks));
+        // Story 9R.5b: the compiled scene is the footprint authority; the bench adds one static body.
+        var (scene, colliders) = PlayRun.Compiled(new WorkshopInstances(PlacedParts.Detector(new GpuBodyId(1), 0, 3, 0, 0, 0, 0, 1)));
+        var world = scene.World;
+        Assert.Equal((1 + 1, 0, 4, 0, 0), (world.Bodies, world.Dynamic, colliders.Length, world.Triggers, world.ContactWorks));
 
-        // 3 detectors = 57 colliders + 1 plane collider = 58
         var threeDetectors = new WorkshopInstances(
             PlacedParts.Detector(new GpuBodyId(1), 0, 3, 0, 0, 0, 0, 1),
             PlacedParts.Detector(new GpuBodyId(2), 5, 3, 0, 0, 0, 0, 1),
             PlacedParts.Detector(new GpuBodyId(3), 10, 3, 0, 0, 0, 0, 1));
         new WorkshopInstances([.. threeDetectors]).Validate(RuntimeTestServices.Bundle);
 
-        // 4 detectors = 76 colliders: validates cleanly with unbounded colliders
+        // 4 detectors validate cleanly with unbounded colliders
         var fourDetectors = new WorkshopInstances(
             PlacedParts.Detector(new GpuBodyId(1), 0, 3, 0, 0, 0, 0, 1),
             PlacedParts.Detector(new GpuBodyId(2), 5, 3, 0, 0, 0, 0, 1),

@@ -153,10 +153,10 @@ public sealed class FunnelTests(NativeSceneFixture godot)
     [Fact]
     public void WorkbenchCapacity_AdmitsFunnelsWithoutColliderLimit()
     {
-        // Story 9R.5b: the compiled scene is the footprint authority; the workbench plane adds one static body and collider.
-        var world = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, new WorkshopConstruction(new ConstructionRevision(1), WorkshopCadenceSettings.Default(),
-            new WorkshopInstances(WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("funnel"), new GpuBodyId(1), 0, 3, 0, 0, 0, 0, 1))), new(1, 2)).World;
-        Assert.Equal((1 + 1, 0, 5 + 1, 0, 0, 0), (world.Bodies, world.Dynamic, world.Colliders, world.Triggers, world.ContactWorks, world.ElectricalSources));
+        // Story 9R.5b: the compiled scene is the footprint authority; the bench adds one static body.
+        var (scene, colliders) = PlayRun.Compiled(new WorkshopInstances(WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("funnel"), new GpuBodyId(1), 0, 3, 0, 0, 0, 0, 1)));
+        var world = scene.World;
+        Assert.Equal((1 + 1, 0, 5, 0, 0, 0), (world.Bodies, world.Dynamic, colliders.Length, world.Triggers, world.ContactWorks, world.ElectricalSources));
 
         var twoFunnels = new WorkshopInstances(
             WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId("funnel"), new GpuBodyId(1), 0, 3, 0, 0, 0, 0, 1),

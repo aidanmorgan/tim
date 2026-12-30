@@ -310,9 +310,10 @@ public sealed class CompoundPlateMembershipTests
     public void LoadMembershipRejectsMissingDuplicateAndForeignColliders()
     {
         var plate = PlacedParts.Plate(new(1), 0, 0, 0, .75f);
-        var compiled = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, new(new(2), WorkshopCadenceSettings.Default(), new([plate])), new(1, 2));
+        var instances = new WorkshopInstances([plate]);
+        var compiled = PlayRun.Compiled(instances).Scene;
         var row = compiled.ContactLoadSensors[0];
-        var foreign = compiled.Colliders.ToArray().Single(c => c.Shape == ColliderShapeKind.Plane).Id;
+        var foreign = instances.Identities.BenchColliders[0];
         var invalid = new[]
         {
             row with { SupportingColliders = [] },
