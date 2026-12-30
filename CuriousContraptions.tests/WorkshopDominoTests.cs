@@ -103,10 +103,10 @@ public sealed class WorkshopDominoTests
         Assert.True(DeclaredPorts.Current.Has(new PartId("domino"), new PortId("ActivationOut"), WorkshopConnectionDomain.Activation, WorkshopPortDirection.Output));
         Assert.False(DeclaredPorts.Current.Has(new PartId("domino"), new PortId("ActivationIn"), WorkshopConnectionDomain.Activation, WorkshopPortDirection.Input));
         Assert.Equal(new System.Numerics.Vector3(0f, .55f, 0f), DeclaredPorts.Current.LocalPosition(new PartId("domino"), new PortId("ActivationOut")));
-        // Story 9R.5b: the compiled scene is the footprint authority; the workbench plane adds one static body and collider.
-        var world = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, new WorkshopConstruction(new(1), WorkshopCadenceSettings.Default(),
-            new WorkshopInstances(PlacedParts.Domino(new(1), 0, (float)(Upright), 0, 0, 0, 0, 1))), new(1, 2)).World;
-        Assert.Equal((1 + 1, 1, 3 + 1, 0, 0, 0), (world.Bodies, world.Dynamic, world.Colliders, world.Triggers, world.ContactWorks, world.ElectricalSources));
+        // Story 9R.5b: the compiled scene is the footprint authority; the bench adds one static body.
+        var (scene, colliders) = PlayRun.Compiled(new WorkshopInstances(PlacedParts.Domino(new(1), 0, (float)(Upright), 0, 0, 0, 0, 1)));
+        var world = scene.World;
+        Assert.Equal((1 + 1, 1, 3, 0, 0, 0), (world.Bodies, world.Dynamic, colliders.Length, world.Triggers, world.ContactWorks, world.ElectricalSources));
         Assert.Equal(PartAllowance.Unlimited, WorkbenchCapacityTests.FreePalette[new PartId("domino")]);
     }
 

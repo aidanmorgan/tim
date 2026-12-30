@@ -48,7 +48,8 @@ public sealed class ImpactScoopTests
         public int TrailingDeckTick { get; set; } = -1;
         public float DeckSpeed { get; set; }
         public float DeckEnergy { get; set; }
-        public float MaxStep { get; set; }
+        /// <summary>The farthest that a ball moved in one tick beyond what its speed explains (it may fall fast off the bench).</summary>
+        public float MaxJump { get; set; }
         public bool Finite { get; set; } = true;
         public List<Vector3[]> Centres { get; } = [];
         public List<float[]> Speeds { get; } = [];
@@ -195,7 +196,8 @@ public sealed class ImpactScoopTests
                 speeds[i] = velocity.Length();
                 spins[i] = Spin(body);
                 trace.Finite &= float.IsFinite(centres[i].X) && float.IsFinite(centres[i].Y) && float.IsFinite(centres[i].Z) && float.IsFinite(speeds[i]);
-                trace.MaxStep = MathF.Max(trace.MaxStep, (centres[i] - previous[i]).Length());
+                var faster = MathF.Max(speeds[i], tick > 0 ? trace.Speeds[^1][i] : 0f);
+                trace.MaxJump = MathF.Max(trace.MaxJump, (centres[i] - previous[i]).Length() - faster / Hz);
                 previous[i] = centres[i];
                 if (i == 0 && trace.DeckTick < 0 && centres[i].X >= DeckReadX)
                 {
@@ -333,7 +335,7 @@ public sealed class ImpactScoopTests
         SwingSettled(run, $"depth {depth}");
         // Defect: a solver blow-up or a pass through a box → finite positions and no move between ticks of teleport size.
         Assert.True(run.Finite, label);
-        Assert.True(run.MaxStep < Teleport, $"depth {depth}: largest move between ticks {run.MaxStep:F3} m");
+        Assert.True(run.MaxJump < Teleport, $"depth {depth}: largest jump between ticks {run.MaxJump:F3} m");
     }
 
     // A4 (P4, OD9): only the supported 0.34 m ball (A1, the boundary) is perched. A ball wider than the arms (0.79 m apart) is not carried; an
@@ -367,7 +369,7 @@ public sealed class ImpactScoopTests
         // Fixture: both reach the deck while the scoop is still busy with the first (its carry takes about 0.9 s), as card P5 intends.
         Assert.InRange((run.TrailingDeckTick - run.DeckTick) / (float)Hz, .1f, .6f);
         Assert.True(run.Finite);
-        Assert.True(run.MaxStep < Teleport, $"largest move between ticks {run.MaxStep:F3} m");
+        Assert.True(run.MaxJump < Teleport, $"largest jump between ticks {run.MaxJump:F3} m");
         Assert.True(run.Perched(0), run.Describe(0));
         // Defect: the trailing ball left in the sweep (jamming the cup) → beyond the swing's reach.
         Assert.True(run.Clear(1, BasketballRadius), $"trailing ball ends at {run.Final(1)}");

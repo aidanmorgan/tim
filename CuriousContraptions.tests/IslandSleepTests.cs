@@ -906,7 +906,8 @@ public sealed class IslandSleepTests
     // The rest rule at the edge of the world (Physics Core §7, Position): a 1 kg ball that a steady load presses outwards against the edge,
     // 64 m up or down, moves nowhere, so it sleeps within the 5 s guard, whether the load is as strong as gravity or so light that f32
     // loses the substep's step out there. A fan beside it, as strong as that load and opened at 5 s, turns the whole load by 45°: the ball
-    // wakes on the first tick and slides along the edge, in 1 s more than half of ½·a·t². Control: with the fan off it stays asleep.
+    // wakes on the first tick and slides along the edge, which still holds it and fades its speed with τ = 0.5 s: in 1 s it goes
+    // a·τ·(t − τ·(1 − e⁻²)) = 0.28·a, of which more than half is asked. Control: with the fan off it stays asleep.
     // Failure excluded: rest read from the velocity the solve gives a body and not from the movement it makes, so whatever has left the
     // machine under a load is worked on for ever.
     [Theory]
@@ -933,7 +934,7 @@ public sealed class IslandSleepTests
             return;
         }
         Assert.Equal(5 * PlayRun.Hz + 1, firstAwake);
-        Assert.True(end[ball].Position.X > .25f * load, $"the ball slid {end[ball].Position.X} m in the second after its load turned");
+        Assert.True(end[ball].Position.X > .14f * load, $"the ball slid {end[ball].Position.X} m in the second after its load turned");
     }
 
     // The other side of the same rule: a ball that stands on the edge and is drawn back into the world by 1e-3 m/s² is not at rest,

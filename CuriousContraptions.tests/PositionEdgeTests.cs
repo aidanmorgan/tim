@@ -109,6 +109,45 @@ public sealed class PositionEdgeTests
         Assert.InRange(end.Position.Y, Throw - Near, Throw + Near);
     }
 
+    // What leaves the machine comes to rest at the edge, whichever side it arrives at: a ball that a load of 1 g presses there, sliding at
+    // 2 m/s and spinning at 10 rad/s about the outward axis, slides 2 m/s · 0.5 s = 1 m and sleeps within the 8 s that 12 s after a fall of
+    // 3.6 s leave. Defect: nothing out there stops it, so it slides 16 m, spins and is worked on until the Run ends. A fade that takes away
+    // the motion at once slides it 0 m.
+    [Theory]
+    [InlineData(1, 0, 0)]
+    [InlineData(-1, 0, 0)]
+    [InlineData(0, 1, 0)]
+    [InlineData(0, -1, 0)]
+    [InlineData(0, 0, 1)]
+    [InlineData(0, 0, -1)]
+    public void ASpinningBodySlidesToRestAtTheEdgeOfTheWorld(float x, float y, float z)
+    {
+        const float slide = 2f, spin = 10f;
+        var outward = new Vector3(x, y, z);
+        var along = new Vector3(z, x, y);
+        var scene = new LawScene(bench: false);
+        var ball = scene.Sphere(outward * Edge, .1f, 1f, Plain, along * slide, outward * spin, 0f, 0f);
+        scene.Pull(ball, outward * 9.81f);
+        var end = scene.Admit().Step(8 * PlayRun.Hz);
+        Assert.True(end.Asleep(ball), $"the ball still moves at {end[ball].Speed} m/s and spins at {end[ball].Angular.Length()} rad/s");
+        Assert.InRange(Vector3.Dot(end[ball].Position, along), .5f, 1.5f);
+    }
+
+    // Control: the same ball that the edge does not hold, because it is a metre inside or because its load draws it inwards, keeps its
+    // speed and spin. Defect: a brake that acts everywhere, or on whatever stands on the edge; it would leave e⁻² of both after a second.
+    [Theory]
+    [InlineData(Edge - 1f, 0f)]
+    [InlineData(Edge, -.5f)]
+    public void ABodyThatTheEdgeDoesNotHoldKeepsItsMotion(float height, float load)
+    {
+        const float slide = 2f, spin = 10f;
+        var scene = new LawScene(bench: false);
+        var ball = scene.Sphere(new(0, height, 0), .1f, 1f, Plain, new(slide, 0, 0), new(0, spin, 0), 0f, load);
+        var end = scene.Admit().Step(PlayRun.Hz)[ball];
+        Assert.InRange(end.Velocity.X, .9f * slide, 1.1f * slide);
+        Assert.InRange(end.Angular.Y, .9f * spin, 1.1f * spin);
+    }
+
     /// <summary>Where the body is drawn just before the end of each of the tick's substeps.</summary>
     private static Vector3[] Drawn(LawState state, GpuBodyId body, int tick)
     {

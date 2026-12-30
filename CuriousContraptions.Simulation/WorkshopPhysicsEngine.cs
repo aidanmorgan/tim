@@ -894,7 +894,7 @@ internal sealed partial class WorkshopPhysicsEngine
         foreach (var b in _dynamicBodies)
         {
             // A sleeping body (L5's sleep rule) is not integrated: its committed pose stays exactly where it fell asleep.
-            if (b.Asleep) { b.MotionV = b.MotionW = Vector3.Zero; continue; }
+            if (b.Asleep) { b.MotionV = b.MotionW = Vector3.Zero; b.HeldAtEdge = false; continue; }
             WorkshopConstraintSolver.ClampVelocity(b);
             b.MotionV = b.LinearVelocity; b.MotionW = b.AngularVelocity;
             var prevCellX = b.CellX; var prevCellY = b.CellY; var prevCellZ = b.CellZ;
@@ -943,7 +943,7 @@ internal sealed partial class WorkshopPhysicsEngine
                 b.TickRelativeRotation = prevRelativeRotation;
                 b.Vx = b.Vy = b.Vz = b.Wx = b.Wy = b.Wz = 0f;
             }
-            PositionEdge.Limit(b, offset, dt);
+            b.HeldAtEdge = PositionEdge.Limit(b, offset, dt);
             WorkshopCollisionKernels.UpdateDynamicFrame(b);
         }
 
