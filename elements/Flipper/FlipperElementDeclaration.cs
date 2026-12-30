@@ -14,7 +14,7 @@ public sealed class FlipperElementDeclaration : IHingeElement, ISupplyElement, I
     private static readonly CoordinateReference Pivot = new(CoordinateKind.Revolute, 0);
 
     public ElementMetadata Metadata => new(Id: "flipper", ElementCategory.Power, "Flipper",
-        "A strike command throws the bat up and holds it there. When the command or the power goes, a spring brings it back.",
+        "Power at both sockets throws the bat up and holds it there. When either loses its power, a spring brings the bat back.",
         new(.851f, .42f, .345f, 1f), 310, "res://elements/Flipper/icon.svg", ScenePath: "res://elements/Flipper/flipper.tscn",
         [new("strike_speed", "Strike speed", ParameterUnit.RadianPerSecond, ParameterKind.Real, 2f, 8f, 3f, [])]);
     public ElementFootprint Footprint => new(2, 1, 0, 1);

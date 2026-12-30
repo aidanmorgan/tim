@@ -73,7 +73,7 @@ radial_segments = 32
 
 [sub_resource type="BoxMesh" id="Mesh_Wall"]
 material = SubResource("Mat_Sky")
-size = Vector3(0.1, 0.57, 1)
+size = Vector3(0.1, 0.47, 1)
 
 [sub_resource type="BoxMesh" id="Mesh_Side"]
 material = SubResource("Mat_Sky")
@@ -120,7 +120,7 @@ size = Vector3(2.1, 0.5, 0.1)
 radius = 0.06
 
 [sub_resource type="BoxShape3D" id="Shape_Wall"]
-size = Vector3(0.1, 0.57, 1)
+size = Vector3(0.1, 0.47, 1)
 
 [sub_resource type="BoxShape3D" id="Shape_Side"]
 size = Vector3(0.8, 0.45, 0.1)
@@ -204,35 +204,35 @@ position = Vector3(-1.2, -0.06, 0.6)
 shape = SubResource("Shape_Socket")
 
 [node name="col_socket_advance" type="CollisionShape3D" parent="."]
-position = Vector3(-0.85, -0.06, 0.6)
+position = Vector3(-0.7, -0.06, 0.6)
 shape = SubResource("Shape_Socket")
 
 [node name="col_socket_returned" type="CollisionShape3D" parent="."]
-position = Vector3(-0.5, -0.06, 0.6)
+position = Vector3(-0.2, -0.06, 0.6)
 shape = SubResource("Shape_Socket")
 
 [node name="col_socket_home" type="CollisionShape3D" parent="."]
-position = Vector3(-0.15, -0.06, 0.6)
+position = Vector3(-0.3, 0.6, 0.6)
 shape = SubResource("Shape_Socket")
 
 [node name="col_socket_delivered" type="CollisionShape3D" parent="."]
-position = Vector3(0.2, -0.06, 0.6)
+position = Vector3(1.4, -0.06, 0.6)
 shape = SubResource("Shape_Socket")
 
 [node name="Loc_Port_PowerIn" type="Node3D" parent="."]
 position = Vector3(-1.2, -0.06, 0.6)
 
 [node name="Loc_Port_AdvanceIn" type="Node3D" parent="."]
-position = Vector3(-0.85, -0.06, 0.6)
+position = Vector3(-0.7, -0.06, 0.6)
 
 [node name="Loc_Port_ReturnedIn" type="Node3D" parent="."]
-position = Vector3(-0.5, -0.06, 0.6)
+position = Vector3(-0.2, -0.06, 0.6)
 
 [node name="Loc_Port_HomeOut" type="Node3D" parent="."]
-position = Vector3(-0.15, -0.06, 0.6)
+position = Vector3(-0.3, 0.6, 0.6)
 
 [node name="Loc_Port_DeliveredOut" type="Node3D" parent="."]
-position = Vector3(0.2, -0.06, 0.6)
+position = Vector3(1.4, -0.06, 0.6)
 
 [node name="Visual" type="Node3D" parent="."]
 
@@ -310,19 +310,19 @@ position = Vector3(-1.2, -0.06, 0.6)
 mesh = SubResource("Mesh_Socket")
 
 [node name="Socket_AdvanceIn" type="MeshInstance3D" parent="Visual"]
-position = Vector3(-0.85, -0.06, 0.6)
+position = Vector3(-0.7, -0.06, 0.6)
 mesh = SubResource("Mesh_Socket")
 
 [node name="Socket_ReturnedIn" type="MeshInstance3D" parent="Visual"]
-position = Vector3(-0.5, -0.06, 0.6)
+position = Vector3(-0.2, -0.06, 0.6)
 mesh = SubResource("Mesh_Socket")
 
 [node name="Socket_HomeOut" type="MeshInstance3D" parent="Visual"]
-position = Vector3(-0.15, -0.06, 0.6)
+position = Vector3(-0.3, 0.6, 0.6)
 mesh = SubResource("Mesh_Socket")
 
 [node name="Socket_DeliveredOut" type="MeshInstance3D" parent="Visual"]
-position = Vector3(0.2, -0.06, 0.6)
+position = Vector3(1.4, -0.06, 0.6)
 mesh = SubResource("Mesh_Socket")
 
 [node name="MovingLamp" type="MeshInstance3D" parent="Visual"]
@@ -344,11 +344,11 @@ mesh = SubResource("Mesh_Lamp")
 position = Vector3(-0.3, 0, 0)
 
 [node name="col_wall_rear" type="CollisionShape3D" parent="Visual/Pocket"]
-position = Vector3(-0.45, 0.295, 0)
+position = Vector3(-0.45, 0.245, 0)
 shape = SubResource("Shape_Wall")
 
 [node name="col_wall_lead" type="CollisionShape3D" parent="Visual/Pocket"]
-position = Vector3(0.45, 0.295, 0)
+position = Vector3(0.45, 0.245, 0)
 shape = SubResource("Shape_Wall")
 
 [node name="col_side_front" type="CollisionShape3D" parent="Visual/Pocket"]
@@ -360,15 +360,15 @@ position = Vector3(0, 0.235, -0.45)
 shape = SubResource("Shape_Side")
 
 [node name="col_shutter" type="CollisionShape3D" parent="Visual/Pocket"]
-position = Vector3(-1.1, 0.55, 0)
+position = Vector3(-1.1, 0.45, 0)
 shape = SubResource("Shape_Shutter")
 
 [node name="RearWall" type="MeshInstance3D" parent="Visual/Pocket"]
-position = Vector3(-0.45, 0.295, 0)
+position = Vector3(-0.45, 0.245, 0)
 mesh = SubResource("Mesh_Wall")
 
 [node name="LeadWall" type="MeshInstance3D" parent="Visual/Pocket"]
-position = Vector3(0.45, 0.295, 0)
+position = Vector3(0.45, 0.245, 0)
 mesh = SubResource("Mesh_Wall")
 
 [node name="SideFront" type="MeshInstance3D" parent="Visual/Pocket"]
@@ -380,5 +380,5 @@ position = Vector3(0, 0.235, -0.45)
 mesh = SubResource("Mesh_Side")
 
 [node name="Shutter" type="MeshInstance3D" parent="Visual/Pocket"]
-position = Vector3(-1.1, 0.55, 0)
+position = Vector3(-1.1, 0.45, 0)
 mesh = SubResource("Mesh_Shutter")

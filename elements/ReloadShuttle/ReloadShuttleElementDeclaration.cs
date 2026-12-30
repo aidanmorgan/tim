@@ -19,11 +19,11 @@ public sealed class ReloadShuttleElementDeclaration : ISliderElement, ISupplyEle
     private static readonly Quaternion AxialFrame = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, -MathF.PI / 2f);
 
     public ElementMetadata Metadata => new(Id: "reload_shuttle", ElementCategory.Motion, "Reload shuttle",
-        "Moves one waiting ball at a time to its outlet while its supply, its advance command and its launcher-returned input are on. It waits while a ball is still at the outlet.",
+        "Moves one waiting ball at a time to its outlet while Power in, Send and Launcher back all have power. It waits while a ball is still at the outlet. It works only upright.",
         new(.494f, .737f, .831f, 1f), 135, "res://elements/ReloadShuttle/icon.svg", ScenePath: "res://elements/ReloadShuttle/reload_shuttle.tscn",
         [new("speed", "Speed", ParameterUnit.MetrePerSecond, ParameterKind.Real, .5f, 2f, 1f, []),
          new("force", "Force", ParameterUnit.Newton, ParameterKind.Real, 10f, 80f, 40f, []),
-         new("minimum_mass", "Lightest load", ParameterUnit.Kilogram, ParameterKind.Real, .1f, 1f, .1f, [])]);
+         new("minimum_mass", "Lightest ball", ParameterUnit.Kilogram, ParameterKind.Real, .1f, 1f, .1f, [])]);
     public ElementFootprint Footprint => new(2, 1, 1, 0);
     public SimulationDomain SupportedDomains => SimulationDomain.Mechanical | SimulationDomain.Electrical | SimulationDomain.Signal;
     public KinematicMode KinematicMode => KinematicMode.Static;
@@ -35,13 +35,13 @@ public sealed class ReloadShuttleElementDeclaration : ISliderElement, ISupplyEle
     public IReadOnlyList<SceneBodyGeometry> SceneBodies => [new(".", new(0f, .08f, .035f, .1f)), new("Visual/Pocket", new(0f, 0f, 0f, .1f))];
 
     /// <summary>The pocket: two cross walls, two side rails and the shutter that closes the queue behind it, one uniform solid of 0.8 kg. The
-    /// walls stand 0.58 m above the deck: over the middle of the largest ball (0.78 m across), and under the lowest a second ball of the
-    /// smallest size (0.62 m) can sink beside the first, so the pocket slides out from under the queue and lifts nothing.</summary>
+    /// walls stand 0.48 m above the deck: over the middle of the largest ball (0.78 m across), and under the lowest a second Bowling ball
+    /// (0.56 m) can sink beside the first, so the pocket slides out from under the queue and lifts nothing.</summary>
     public IReadOnlyList<PrismaticSliderDescriptor> Sliders =>
     [
         new(new(new(-.3f, 0, 0), AxialFrame), new(Vector3.Zero, AxialFrame),
             MechanicalValue.Fixed(0f), MechanicalValue.Fixed(1.2f), MechanicalValue.Fixed(0f), MechanicalValue.Fixed(0f), MechanicalValue.Fixed(0f), false,
-            new(MassFrameDeclaration.Constant(.8f, new(-.306977f, .349419f, 0), new(.111372f, .407225f, .331682f), new(0, 0, -.0847681f, .9964007f), 0f, new(0, -9.81f, 0))),
+            new(MassFrameDeclaration.Constant(.8f, new(-.332773f, .303992f, 0), new(.108025f, .411223f, .32783f), new(0, 0, -.0647789f, .9978996f), 0f, new(0, -9.81f, 0))),
             new(MechanicalValue.Fixed(1.2f), MechanicalValue.FromParameter("speed"), MechanicalValue.Fixed(8f), MechanicalValue.FromParameter("force"),
                 MechanicalValue.Multiply(MechanicalOperand.FromParameter("force", ParameterUnit.Newton), MechanicalOperand.FromParameter("speed", ParameterUnit.MetrePerSecond)),
                 PrismaticTargetSelection.Directional, PrismaticInactiveResponse.SelfLock, Positive, Negative))
@@ -50,10 +50,10 @@ public sealed class ReloadShuttleElementDeclaration : ISliderElement, ISupplyEle
     public IReadOnlyList<PortDescriptor> Ports =>
     [
         new(PowerIn, SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("Power in"), null, new(-1.2f, -.06f, .6f), Vector3.UnitZ),
-        new(AdvanceIn, SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("Advance"), null, new(-.85f, -.06f, .6f), Vector3.UnitZ),
-        new(ReturnedIn, SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("Launcher returned"), null, new(-.5f, -.06f, .6f), Vector3.UnitZ),
-        new(HomeOut, SimulationDomain.Electrical, PortDirection.Output, PortRole.Supply, new("Home"), null, new(-.15f, -.06f, .6f), Vector3.UnitZ),
-        new(DeliveredOut, SimulationDomain.Electrical, PortDirection.Output, PortRole.Supply, new("Delivered"), null, new(.2f, -.06f, .6f), Vector3.UnitZ)
+        new(AdvanceIn, SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("Send"), null, new(-.7f, -.06f, .6f), Vector3.UnitZ),
+        new(ReturnedIn, SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("Launcher back"), null, new(-.2f, -.06f, .6f), Vector3.UnitZ),
+        new(HomeOut, SimulationDomain.Electrical, PortDirection.Output, PortRole.Supply, new("Pocket home"), null, new(-.3f, .6f, .6f), Vector3.UnitZ),
+        new(DeliveredOut, SimulationDomain.Electrical, PortDirection.Output, PortRole.Supply, new("Pocket out"), null, new(1.4f, -.06f, .6f), Vector3.UnitZ)
     ];
 
     public IReadOnlyList<EventDescriptor> Events => [new(SimulationEventKind.Passage, Arrived), new(SimulationEventKind.Passage, Left),

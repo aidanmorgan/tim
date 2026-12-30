@@ -56,6 +56,16 @@ public sealed class ReloadShuttleTests(NativeSceneFixture godot, ITestOutputHelp
         Assert.True(await machine.Until(15 * Hz, () => Fed(machine, Second)), $"the second ball stayed at {machine.At(Second)}");
     }
 
+    // A1. A full queue of Bowling balls, the smallest it takes, feeds to the last (failure: a pocket so tall that the waiting balls sink behind
+    // its wall and wedge it part way out).
+    [Fact]
+    public async Task AQueueOfBowlingBallsNeverJams()
+    {
+        await using var machine = await Start([.. Supplies(), Placed(), .. Queue("bowling", .28f), Part("bowling", Third, new(-.3f, Deck + .89f + 5 * .28f, 0))], Supplied, Commanded, Returned);
+        Assert.True(await machine.Until(20 * Hz, () => Fed(machine, First) && Fed(machine, Second) && Fed(machine, Third)),
+            $"they stand at {machine.At(First)}, {machine.At(Second)} and {machine.At(Third)}");
+    }
+
     // A5. The interlock: with the outlet walled off the first ball stays on the pad, the pocket goes home and waits there with the second, and
     // no ball is lost.
     [Fact]

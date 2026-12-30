@@ -39,7 +39,7 @@ public sealed class DynamoElementDeclaration : IHingeElement, ISupplyElement, IS
         Id: "dynamo",
         Category: ElementCategory.Power,
         DisplayName: "Generator",
-        Description: "Turning its shaft makes electricity. It stores none.",
+        Description: "A belt that turns its wheel makes power for other parts. It stores none.",
         Color: new(0.851f, 0.62f, 0.196f, 1f),
         PaletteOrder: 306,
         IconPath: "res://elements/Dynamo/icon.svg",
