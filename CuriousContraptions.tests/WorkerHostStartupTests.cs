@@ -732,7 +732,7 @@ public sealed class WorkerHostStartupTests
             {
                 var reused = CopyScene(scene, identity, scene.Settings, scene.Presentation);
                 core.Presentation.ValidateAuthoredRead(actual.Read, reused, actual.Read.Epoch);
-                Reject(AlterPrepare(bytes, actual with { Scene = reused }), "Authored scene identity does not belong to its schedule command.");
+                Reject(AlterPrepare(bytes, actual with { Scene = reused, InstalledScene = identity }), "Authored scene identity does not belong to its schedule command.");
             }
             var foreign = ForeignDocument(scene);
             Assert.Equal(scene.Identity, foreign.Identity);
@@ -891,8 +891,8 @@ public sealed class WorkerHostStartupTests
         RejectRead(withheld with { Result = new(WorkshopCommandOutcome.Faulted, WorkshopRejection.InvalidConstruction),
             Phase = WorkshopSimulationPhase.Faulted }, "Unreachable physical publication result or phase.");
         var currentScene = driver.InstalledScene;
-        var foreignScene = CopyScene(currentScene, retiredIdentity, currentScene.Settings, currentScene.Presentation);
-        RejectRead(withheld with { Scene = foreignScene }, "Response belongs to another installed read owner.");
+        RejectRead(withheld with { Scene = currentScene }, "Only an installation names or carries a scene.");
+        RejectRead(withheld with { InstalledScene = currentScene.Identity }, "Only an installation names or carries a scene.");
         RejectRead(withheld with { Cadence = new(withheld.Cadence.Value + 1) },
             "Response belongs to another installed read owner.");
         RejectRead(withheld with { Projection = new(withheld.Projection.Value - 1) }, "Response belongs to another installed read owner.");
@@ -901,7 +901,7 @@ public sealed class WorkerHostStartupTests
         driver.DeliverAnimationRead(withheldPacket);
         RejectRead(withheld, Replayed);
         RejectRead(withheld with { Read = DisableBattery(withheld.Read) }, Replayed);
-        var repeated = withheld with { Publication = new(withheld.Publication.Value + 1), Scene = currentScene };
+        var repeated = withheld with { Publication = new(withheld.Publication.Value + 1) };
         RejectRead(repeated, "Successful Running publication must advance its previous physical tick.");
         var terminal = driver.Committed;
         var lastRealCommand = resumed.Sequence;
@@ -962,7 +962,7 @@ public sealed class WorkerHostStartupTests
         Assert.Equal(WorkshopSimulationPhase.Completed, finished.Phase);
         Assert.Equal(completed.Projection, finished.Projection);
         Assert.Equal(beforeCompletion.Tick, finished.Read.Tick);
-        var tickAfterTheEnd = finished with { Kind = WorkshopResponseKind.Read, Scene = null, Publication = new(withheld.Publication.Value + 1) };
+        var tickAfterTheEnd = finished with { Kind = WorkshopResponseKind.Read, InstalledScene = null, Publication = new(withheld.Publication.Value + 1) };
         RejectRead(tickAfterTheEnd, "Unreachable physical publication result or phase.");
         Assert.Throws<ArgumentException>(() => driver.DeliverRead(tickAfterTheEnd));
         inspect = bytes =>
@@ -984,7 +984,7 @@ public sealed class WorkerHostStartupTests
                 var endpoint = configureEndpoint with
                 {
                     Cadence = new(driver.Schedule.Revision.Value + 1), Projection = new(driver.Schedule.World.Epoch.Value + 1),
-                    Sequence = command.Sequence, Scene = scene,
+                    Sequence = command.Sequence, Scene = scene, InstalledScene = scene.Identity,
                     Read = configureEndpoint.Read with { Revision = new(incumbent.Revision.Value + 1) }
                 };
                 core.Presentation.ValidateAuthoredRead(endpoint.Read, scene, incumbent.Epoch);
@@ -1082,7 +1082,7 @@ public sealed class WorkerHostStartupTests
             Assert.Equal("Animation Prepare authority contradicts its committed command and observed progress.",
                 Assert.Throws<ArgumentException>(() => first.Receive(AlterPrepare(original, stamped), driver.WorkerNow())).Message);
             // The refused stamped Prepare left no preparation, so the canonical one is accepted.
-            coordinator.Prepare(firstEndpoint.Sequence, firstEndpoint, ScheduleTransition.Configure);
+            coordinator.Prepare(firstEndpoint.Sequence, firstEndpoint, firstEndpoint.Scene!, ScheduleTransition.Configure);
             Assert.Equal(ScheduleControlKind.Prepare, Assert.Single(received));
             Assert.Equal(initial.Projection, firstEndpoint.Projection);
             coordinator.Abort(firstEndpoint.Sequence);
@@ -1110,17 +1110,6 @@ public sealed class WorkerHostStartupTests
             var actual = WorkshopWireFlatBuffers.DecodeResponse(bytes.AsSpan(endpointOffset));
             var read = actual.Read;
             var present = read.Presentation;
-            var scene = actual.Scene!;
-            var track = scene.Presentation.First(row => row.Owner == battery.Id);
-            var replacementTrack = track with { Target = new(scene.Presentation.Max(row => row.Target.Value) + 1) };
-            var changedTracks = scene.Presentation.Select(row => row.Target == track.Target ? replacementTrack : row);
-            var changed = CopyScene(scene, scene.Identity, scene.Settings, changedTracks);
-            var foreign = CopyScene(scene, new(scene.Identity.Value + 1), scene.Settings, scene.Presentation);
-            foreach (var alternative in new[] { changed, foreign })
-            {
-                core.Presentation.ValidateAuthoredRead(read, alternative, read.Epoch);
-                Reject(AlterPrepare(bytes, actual with { Scene = alternative }), "Animation Prepare changes the installed compiled scene.");
-            }
             VerifyUnchangedCadence(bytes, actual);
             Reject(AlterPrepare(bytes, actual with { Result = new(WorkshopCommandOutcome.Rejected, WorkshopRejection.WrongPhase) }),
                 "Prepared endpoint identity mismatch.");
@@ -1141,13 +1130,10 @@ public sealed class WorkerHostStartupTests
 
         void VerifyUnchangedCadence(byte[] bytes, WorkshopResponse endpoint)
         {
-            var scene = endpoint.Scene!;
             Reject(AlterPrepare(bytes, endpoint with { Read = endpoint.Read with { Revision = authoredPredecessor } }),
                 "Animation Prepare authority contradicts its committed command and observed progress.");
-            var cadence = scene.Settings with { Animation = AnimationCadence.Hz90 };
-            var settingsChanged = CopyScene(scene, scene.Identity, cadence, scene.Presentation);
-            core.Presentation.ValidateAuthoredRead(endpoint.Read, settingsChanged, endpoint.Read.Epoch);
-            Reject(AlterPrepare(bytes, endpoint with { Scene = settingsChanged }),
+            var cadence = driver.Schedule.Settings with { Animation = AnimationCadence.Hz90 };
+            Reject(AlterPrepare(bytes, endpoint, settings: cadence),
                 "Schedule proposal changes settings without changing cadence.");
         }
 
@@ -1157,28 +1143,8 @@ public sealed class WorkerHostStartupTests
                 scene.RunControls, scene.MechanicalLinks);
 
         static byte[] AlterPrepare(byte[] original, WorkshopResponse endpoint,
-            ScheduleTransition? transition = null, WorkshopSchedule? predecessor = null)
-        {
-            var originalHeader = WorkshopScheduleWire.ReadHeader(original);
-            var payload = WorkshopWireFlatBuffers.EncodeResponse(endpoint);
-            var altered = new byte[WorkshopScheduleWire.HeaderBytes + WorkshopScheduleWire.PrepareBytes(payload.Length)];
-            original.AsSpan(0, endpointOffset).CopyTo(altered);
-            WorkshopScheduleWire.WriteHeader(originalHeader with { Projection = endpoint.Projection, Revision = endpoint.Cadence },
-                altered.AsSpan(0, WorkshopScheduleWire.HeaderBytes), altered.Length - WorkshopScheduleWire.HeaderBytes);
-            var fields = altered.AsSpan(WorkshopScheduleWire.HeaderBytes, WorkshopScheduleWire.PrepareFieldBytes);
-            WorkshopCadenceWire.Write(endpoint.Scene!.Settings, fields[..32]);
-            if (transition is { } kind) BinaryPrimitives.WriteUInt32LittleEndian(fields[48..], (uint)kind);
-            if (predecessor is { } route)
-            {
-                BinaryPrimitives.WriteUInt64LittleEndian(fields[32..], route.Revision.Value);
-                BinaryPrimitives.WriteUInt64LittleEndian(fields[40..], route.World.Epoch.Value);
-            }
-            BinaryPrimitives.WriteUInt64LittleEndian(fields[56..], endpoint.Read.Epoch.Value);
-            BinaryPrimitives.WriteUInt64LittleEndian(fields[64..], endpoint.Read.Tick.Value);
-            BinaryPrimitives.WriteUInt64LittleEndian(fields[72..], endpoint.Publication.Value);
-            payload.CopyTo(altered, endpointOffset);
-            return altered;
-        }
+            ScheduleTransition? transition = null, WorkshopSchedule? predecessor = null, WorkshopCadenceSettings? settings = null) =>
+            PrepareControl.Alter(original, endpoint, transition, predecessor, settings);
     }
 
     internal sealed class AnimationHost : IDisposable

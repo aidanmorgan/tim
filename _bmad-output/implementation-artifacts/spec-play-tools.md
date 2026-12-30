@@ -210,6 +210,12 @@ The other 34 files merge without a conflict of text. Read by eye all the same, b
 | `AClickOnAPartDuringACheckSaysToWait` | The press waits its turn now. `ADragThatBeginsBeforeTheAnswerMovesNothingAndSaysWhy` covers a drag in that moment. |
 | `ADoubleTapOnRunDuringASlowChangeStartsTheMachineOnce` | The rule has changed; `ASecondPressOnRunDuringASlowChangeLeadsBack` stands in its place. |
 | `ATapOnAPlaybackButtonPressesItAndASwipeDoesNot`, the rows at 412 × 915 | The menu needs no scrolling there, and the upright phone is out of scope. The rows at 915 × 412 stay. |
+| `AnOverdueResetOfAStoppedMachineCanBeAskedAgain` | The rule has changed: an overdue way back goes on by itself and needs no second press. `AnOverdueWayBackFromAStoppedMachineIsNamed` covers the words and the arrival, `ASecondPressOnAnOverdueWayBackDoesNotCancelIt` a second press. |
+| `AMouseClickDuringAWaitIsAnswered`, the row Reset | While building there is no Reset to press. The rest is now `AMouseClickDuringAWaitIsDoneAfterIt`; "Back to building" during a wait is in `RunDoesWhatItsButtonSaysAtThePress` and the row `BackToBuilding` of the ends of waits (`EndsOfWaits`). |
+| `AnActionDuringAWaitSaysThatTheLastChangeIsStillChecked`, the row Down | The action waits its turn now: `WhatIsAskedDuringAWaitIsDoneOnceTheBallHasItsPlace`. Its row Lift asks for a change of the height in place of Down, by which a ball that already stands would not move. |
+| `SolvedStandsBetweenTheLevelPickerAndTheGoalButtonClearOfBoth` | `SolvedStandsInTheFreePlaceOfTheTopRow` finds SOLVED clear of the picker, of every button of the row and of the bench. |
+| `PartLookTests`, the step "another click is told to wait" | The click is not refused any more; it waits its turn. `APressWaitsForTheAnswerAndIsThenDone` covers it (Place), and `APartLandsWhereTheWaitingClickWas` its place. |
+| `PartsListTests`, the changed status line after an answer, now only where the machine runs | Back in building the line may say the same words as before the Run. The rows being usable again is still checked for each end. |
 
 <a id="run-button"></a>
 **The Run button** (decided by the coordinator on 26 December 2026; built in the commit after the merge). A button does what it says at the moment of the press.
@@ -219,7 +225,7 @@ The other 34 files merge without a conflict of text. Read by eye all the same, b
 - Each press of the key counts. The repeats of a key that is held down do not.
 - Native tests, each during a slow check and during a normal start: one press, a double-click, and two separate presses; the double-click also on "Back to building"; the key pressed twice, and held down.
 - In Chrome a real double-click is played in both directions, because there the browser decides what the engine marks.
-- `docs/design/player-experience.md` gets the rule with the merge.
+- The rule stands in [player experience, rule 12](../../docs/design/player-experience.md#run-undo-and-the-view).
 
 **Proof after the merge**
 
@@ -251,8 +257,79 @@ Both passed `aa128021`. Repaired after it, from the coordinator's look at the pi
 
 Both passed `7a6f0e9f` with no finding. Decided by the coordinator for the commit after the merge:
 
-- "More surface friction" in the Menu can never be used and goes.
-- Undo is on while building when there is something to take back, or when a change is being checked or waits; during a Run and on the way back it is switched off. Its key then says "Press Back to building first." Tests: during a Run, after coming back, with nothing to undo, during a check (the very first change too), and the key.
+- "More surface friction" in the Menu can never be used; it is gone.
+- Undo is on while building when there is something to take back, or when a change is being checked or waits; during a Run and on the way back it is switched off. During a Run its key says "Press Back to building first."; on the way back "Going back to building." stays. Tests: during a Run, after coming back, with nothing to undo, during a check (the very first change too), and the key.
+
+The merge `8bfca4e6` failed both reviews. Repaired in the commit after it:
+
+- A click that waited its turn was read with the view and the depth of its turn, so the part landed elsewhere, or nothing was chosen. The press now keeps the ray, the depth and whether the page was free there (`BenchAim`), for every press on the bench. `APartLandsWhereTheWaitingClickWas` and `AWaitingClickChoosesThePartThatWasUnderIt` cover turning, moving, zooming, the front view, the depth and an opened menu.
+- The reason of a refused waiting click stands at that click, also after a key (`ARefusedWaitingClickSaysWhyWhereItWas`).
+- The table of deleted and narrowed tests above is complete, and two missing spaces are set.
+
+With them came, from the live page: the name and purpose of every button in the status line, and no empty bar any more (`EveryIconIsNamedInTheHintLine`, `ASwitchedOffButtonSaysWhy`, `NothingFloatsBesideAButton`); every text whole on that line (`TheStatusLineShowsAllItsWords`, `EveryRefusalStandsWholeOnTheHintLine`); and what the machine does after a late answer to Pause (`ALateAnswerToPauseSaysWhatTheMachineDoes`).
+
+Played in Chrome on 26 December 2026 with mouse and keyboard only, on a local Release build, in the angled view:
+
+- Solved from the empty list: "Wait for it", "The domino effect", "Bounce into depth" (from the angle that it now opens with, turned to by hand), "Wind, then release" and "Saved for later".
+- A real double-click on Run starts the machine once, and one on "Back to building" leads back once.
+- The names of buttons were read on the status line at 1440 × 900 and 1366 × 650; no bar and no tooltip appeared.
+- Not met at that commit: in a large machine, taking the strand in hand made one task of 95 to 131 ms. The next commit repairs it; its causes and measurements stand below. The count given then, about 140 parts, was too high: it was about 106.
+
+`9941a1f9`: Informed passed it on content with one Low finding; Blind failed it with one Medium and one Low finding. Repaired in the commit after it:
+
+- A click in the front view counts at the depth that was in use when it was made. An Undo or a `Page Up` that is still under way no longer moves it (`AFrontViewClickKeepsTheDepthInUseWhenItWasMade`; a step of height is the control). Before the repair, its cases for Undo and `Page Up` failed as both reviewers had said.
+- Rule 12.2 of [player experience](../../docs/design/player-experience.md#run-undo-and-the-view) says what the Undo key answers on the way back.
+- Found while playing P8a: after `Enter`, a number field kept its dark outline when the player clicked on the bench. A press anywhere else now takes the keyboard from the field (`AMouseTypesIntoTheNumber`).
+- Found there too: the unit of "Air drag" showed a box, because the font has no raised minus. It reads "1/s" now. The font has every other character of the page's texts and of the units (`TheFontHasEveryCharacterOfThePage`).
+- The slow press on a strand, below.
+
+**The slow press on a strand** had three causes, each measured apart with 106 and 173 pale parts. The fading itself took 1 ms.
+
+| Cause | Before | Remedy |
+| :--- | :--- | :--- |
+| The renderer made a shader at each press, because it had thrown it away with the last pale material. | 57 ms at each press | The bench draws one pale material of each kind from its first picture on, so the shaders exist and stay (`TheBenchAlreadyDrawsEveryKindOfPaleMaterial`). |
+| Each part made its own copies of its materials. | 64 ms at the first press | Parts share one pale twin for each material (`PalePartsOfOneKindShareTheirMaterials`). Only a material whose colour is animated is the part's own, and is made pale itself. |
+| Looking for places for the marks of crowded points. | 45 to 57 ms at each press | The same search with the same answers, but it ends at the first neighbour that is too near: 6 to 9 ms. |
+
+Measured in Chrome at 1440 × 813 on 26 December 2026, at full speed, on fresh pages in the order before, after, after, before; five presses on each page. Both builds had the same measuring code, which is not in the commit.
+
+| Page, 174 parts | Load | Longest task, first press | Longest task, later presses |
+| :--- | :--- | :--- | :--- |
+| Before | 12 | 235 ms | 124 to 158 ms |
+| After | 13 to 14 | 53 ms | none over 50 ms |
+| After | 12 to 13 | none over 50 ms | none over 50 ms |
+| Before | 33 to 35 | 212 ms | 129 to 183 ms |
+
+- With 134 parts, on three more fresh pages at load 17 to 29, no press made a task over 50 ms. The first pictures after the first presses began 36, 37 and 42 ms after them.
+- So the condition for about 150 parts is met. With 174 parts one first press of three took 53 ms.
+- In every run after the repair the second picture began within 73 ms of the press, so the strand is seen within 100 ms.
+- `Escape`, which puts the strand away, took 67 to 77 ms before and makes no task over 50 ms now.
+
+Played in Chrome on 26 December 2026 with mouse and keyboard, on these two builds:
+
+- P8 at 1440 × 900: one hold on − takes the depth to −4, where it stops; −1.5 typed; a motor's torque changed and undone; its speed changed during a Run and back at its start value after "Back to building".
+- P8a at both sizes: the caret and the dark outline are seen in the depth, in a setting and in a run control, after a digit and in the middle of the number. After a click elsewhere no field shows them; after `Enter` too, since the repair above.
+- P8b at both sizes: a rope is cut during a Run. "Rope cut", the level's name, the layer and the atmosphere can be read.
+- A reason near the right edge, at both sizes: "These are already connected." stands whole and inside the page.
+- Not played, because the page answers too fast by hand: a late answer after a Cancel, and a press during a slow change with the view turned meanwhile. For both the native tests are the proof.
+
+`39a2afb8`: Informed passed it on content with no open finding; Blind failed it with one Medium finding, a fault of the repair of the dark outline. Repaired in the commit after it:
+
+- After a number that cannot be read, the click that ended it was carried out: "-" in the depth and then Run ran the machine, "-" in a battery's capacity and then "Disconnect power" removed the connection, and nothing said that the number was refused. A number that can be read went to the machine at the press and not after the lift. The field had given the keyboard back before the page knew of the press. The page knows of it first now, and takes the keyboard itself (`RunIsNotPressedAfterANumberThatCannotBeRead`, `AClickInThePanelWaitsForTheNumberThatItEnds`). The three faulty cases failed before the repair.
+
+`f92bb528`: both reviewers passed it with no open finding. Merged after it with `40e3c7bc`, which draws a picture only when something in it has changed. The rule holds for this page too:
+
+- The strand in hand and the words at the pointer, the box of the status line, and the strands on the bench are compared with what they were drawn from, and equal ones are not written again. A strand's look is its kind's colour, seen through while it is pale, and its thickness.
+- With a still pointer nothing is drawn: with no tool taken, with a tool taken, with the pointer on a point, with a strand in hand, at a point and after a refusal (`ARestingToolIsNotDrawnAgain`). A rope and a belt are drawn again only when they go pale or solid (`RestingStrandsAreDrawnOnlyWhenTheyGoPaleOrSolid`).
+- A part keeps a material whose colour is animated while it is pale, so nothing has to tell the writers of colours about another material any more.
+
+`f8c62689`, the merge: Informed passed it on content. Blind found nothing in it, but failed it with one Medium finding in the merged code of the dashed outlines. Repaired in the commit after it:
+
+- Godot's binding keeps no argument of a call alive. In `AddSurfaceFromArrays` it makes two more collections after it has read the first, so a garbage collection can start there and free the lines before the engine has read them. The outlines then disappeared, or the program crashed. `WorkshopArtwork.AddSurface` keeps all three collections until the call is over, for the page and for two helpers of the tests.
+- The outlines are due until their mesh has taken them. A picture that fails between them no longer leaves an outline at its old place (`AnOutlineThatWasNotDrawnIsDrawnInTheNextPicture`, which failed before the repair).
+- No test shows the collection itself: only a second thread that collects all the time brings it about, and such a test would be a matter of chance. The proof is Blind's probe.
+- No other call in `ui` and `engine` hands over a Godot collection. Style boxes, fonts, pictures, meshes, materials, names and stored values are handed over a few instructions after they are read, with nothing allocated between.
+- `ARestingToolIsNotDrawnAgain` has twelve more moments: the menu, a lesson, the front view, a part with numbers, the words of a button, a number field, the names of points, an undone wire and a paused Run among them.
 
 **The deleted gate choosers.** Each case laid a wire that closes a loop of gates. The page asks `ConnectionAdmission`, and storing a machine asks the same rules, so the loop itself is tested natively. All 21 cases have a native test, each on the same `LoopCase`, and none had to come back.
 

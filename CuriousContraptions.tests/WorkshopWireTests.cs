@@ -1292,12 +1292,14 @@ public sealed class WorkshopWireTests
     }
 
     // ENGINE-ISLANDS-SLEEP: a dynamic body's sleep lanes hold only what L5 writes (a defined phase; an asleep substep lane of 0 or 1;
-    // finite recorded loads; finite, non-negative magnitudes: the awake midpoint speed and spin and the asleep delivered impulse and
-    // moment; zero tail padding), so a world holding anything else is refused (failure excluded: a corrupt or hand-edited world resuming
-    // with an undefined phase, or a negative recorded magnitude that would pass any growth or delivery comparison). Controls: an asleep
-    // body with its reference recorded, and one holding a delivered-load record, commit.
-    public enum SleepLaneEdit { None, AsleepRecorded, AsleepWithLoadRecord, UndefinedPhase, AsleepSubstepsTwo, NonFiniteLoad, NegativeMidSpeed,
-        NegativeDeliveredImpulse, NonzeroPadding }
+    // finite recorded loads and rest-window sums; a running window of fewer than the 240 substeps in 0.5 s, and none while asleep; finite,
+    // non-negative asleep delivered impulse and moment magnitudes; zero tail padding), so a world holding anything else is refused
+    // (failure excluded: a corrupt or hand-edited world resuming with an undefined phase, a window that never ends or that no comparison
+    // can judge, or a negative recorded magnitude no delivery can match). Controls: a window one substep short of full, an asleep body
+    // with its reference recorded, and one holding a delivered-load record, commit.
+    public enum SleepLaneEdit { None, AsleepRecorded, AsleepWithLoadRecord, UndefinedPhase, AsleepSubstepsTwo, NonFiniteLoad, NonFiniteWindowSum,
+        LongestRunningWindow, FullWindow, SubstepsPastTheWindow, AsleepWithWindowSum, AsleepWithWindowCount, NegativeDeliveredImpulse,
+        NonzeroPadding }
 
     [Theory]
     [InlineData(SleepLaneEdit.None, true)]
@@ -1306,7 +1308,12 @@ public sealed class WorkshopWireTests
     [InlineData(SleepLaneEdit.UndefinedPhase, false)]
     [InlineData(SleepLaneEdit.AsleepSubstepsTwo, false)]
     [InlineData(SleepLaneEdit.NonFiniteLoad, false)]
-    [InlineData(SleepLaneEdit.NegativeMidSpeed, false)]
+    [InlineData(SleepLaneEdit.NonFiniteWindowSum, false)]
+    [InlineData(SleepLaneEdit.LongestRunningWindow, true)]
+    [InlineData(SleepLaneEdit.FullWindow, false)]
+    [InlineData(SleepLaneEdit.SubstepsPastTheWindow, false)]
+    [InlineData(SleepLaneEdit.AsleepWithWindowSum, false)]
+    [InlineData(SleepLaneEdit.AsleepWithWindowCount, false)]
     [InlineData(SleepLaneEdit.NegativeDeliveredImpulse, false)]
     [InlineData(SleepLaneEdit.NonzeroPadding, false)]
     public void DynamicSleepLanesRefuseValuesL5CannotWrite(SleepLaneEdit edit, bool commits)
@@ -1315,12 +1322,12 @@ public sealed class WorkshopWireTests
         var candidate = GenericEndpoint(1);
         var body = DynamicOffset(candidate);
         Span<byte> Lane(int offset) => candidate.AsSpan(body + offset);
+        void Window(uint substeps) => BinaryPrimitives.WriteUInt32LittleEndian(Lane(PhysicsGpuAbi.BodySleepWindowOffset), substeps);
         void Phase(BodySleepPhase phase, uint substeps)
         {
             BinaryPrimitives.WriteUInt32LittleEndian(Lane(PhysicsGpuAbi.BodySleepPhaseOffset), (uint)phase);
             BinaryPrimitives.WriteUInt32LittleEndian(Lane(PhysicsGpuAbi.BodySleepSubstepsOffset), substeps);
-            BinaryPrimitives.WriteSingleLittleEndian(Lane(PhysicsGpuAbi.BodySleepMidSpeedOffset), 0f);
-            BinaryPrimitives.WriteSingleLittleEndian(Lane(PhysicsGpuAbi.BodySleepMidSpinOffset), 0f);
+            candidate.AsSpan(body + PhysicsGpuAbi.BodySleepTravelOffset, PhysicsGpuAbi.BodySleepDeliveriesOffset - PhysicsGpuAbi.BodySleepTravelOffset).Clear();
             BinaryPrimitives.WriteSingleLittleEndian(Lane(PhysicsGpuAbi.BodySleepDeliveredImpulseOffset), 0f);
             BinaryPrimitives.WriteSingleLittleEndian(Lane(PhysicsGpuAbi.BodySleepDeliveredMomentOffset), 0f);
         }
@@ -1330,7 +1337,15 @@ public sealed class WorkshopWireTests
             case SleepLaneEdit.UndefinedPhase: Phase((BodySleepPhase)3, 0); break;
             case SleepLaneEdit.AsleepSubstepsTwo: Phase(BodySleepPhase.Asleep, 2); break;
             case SleepLaneEdit.NonFiniteLoad: BinaryPrimitives.WriteSingleLittleEndian(Lane(PhysicsGpuAbi.BodySleepForceOffset), float.NaN); break;
-            case SleepLaneEdit.NegativeMidSpeed: BinaryPrimitives.WriteSingleLittleEndian(Lane(PhysicsGpuAbi.BodySleepMidSpeedOffset), -.001f); break;
+            case SleepLaneEdit.NonFiniteWindowSum:
+                BinaryPrimitives.WriteSingleLittleEndian(Lane(PhysicsGpuAbi.BodySleepHalfTurnOffset), float.NaN); break;
+            case SleepLaneEdit.LongestRunningWindow: Window(239); break;
+            case SleepLaneEdit.FullWindow: Window(240); break;
+            case SleepLaneEdit.SubstepsPastTheWindow: Phase(BodySleepPhase.Awake, 241); break;
+            case SleepLaneEdit.AsleepWithWindowSum:
+                Phase(BodySleepPhase.Asleep, 1);
+                BinaryPrimitives.WriteSingleLittleEndian(Lane(PhysicsGpuAbi.BodySleepTravelOffset), 1e-5f); break;
+            case SleepLaneEdit.AsleepWithWindowCount: Phase(BodySleepPhase.Asleep, 1); Window(1); break;
             case SleepLaneEdit.NegativeDeliveredImpulse:
                 BinaryPrimitives.WriteSingleLittleEndian(Lane(PhysicsGpuAbi.BodySleepDeliveredImpulseOffset), -.001f); break;
             case SleepLaneEdit.NonzeroPadding: BinaryPrimitives.WriteUInt32LittleEndian(Lane(PhysicsGpuAbi.BodySleepPaddingOffset), 1u); break;
@@ -1454,7 +1469,7 @@ public sealed class WorkshopWireTests
             throw recipient == WorkshopRuntimeRole.Browser ? browserFailure : animationFailure;
         });
         var owner = new CommandSequence(1);
-        coordinator.Prepare(owner, endpoint, ScheduleTransition.Configure);
+        coordinator.Prepare(owner, endpoint, browser.InstalledScene, ScheduleTransition.Configure);
         Assert.True(coordinator.Pending);
         var failures = Assert.Throws<AggregateException>(() => coordinator.Abort(owner));
         Assert.Equal(new[] { WorkshopRuntimeRole.Browser, WorkshopRuntimeRole.Animation }, attempts);
@@ -1475,7 +1490,7 @@ public sealed class WorkshopWireTests
         var coordinator = RuntimeTestServices.Core.Scheduling.CreateInstallation(() => new(0),
             (bytes, _) => controls.Add(WorkshopScheduleWire.ReadHeader(bytes)));
         (ScheduleControlKind, WorkshopRuntimeRole)[] Sent() => [.. controls.Select(control => (control.Kind, control.Recipient))];
-        coordinator.Prepare(endpoint.Sequence, endpoint, ScheduleTransition.Configure);
+        coordinator.Prepare(endpoint.Sequence, endpoint, browser.InstalledScene, ScheduleTransition.Configure);
         coordinator.Retire();
         Assert.Equal([(ScheduleControlKind.Prepare, WorkshopRuntimeRole.Browser), (ScheduleControlKind.Prepare, WorkshopRuntimeRole.Animation),
             (ScheduleControlKind.Abort, WorkshopRuntimeRole.Browser), (ScheduleControlKind.Abort, WorkshopRuntimeRole.Animation)], Sent());
@@ -1483,7 +1498,7 @@ public sealed class WorkshopWireTests
 
         controls.Clear();
         var newer = endpoint with { Sequence = new(endpoint.Sequence.Value + 1), Projection = new(endpoint.Projection.Value + 1) };
-        coordinator.Prepare(newer.Sequence, newer, ScheduleTransition.Configure);
+        coordinator.Prepare(newer.Sequence, newer, browser.InstalledScene, ScheduleTransition.Configure);
         var settings = newer.Scene!.Settings;
         coordinator.Commit(new(settings.Simulation, settings.Physical, newer.Cadence), null, () => []);
         Assert.Equal([(ScheduleControlKind.Prepare, WorkshopRuntimeRole.Browser), (ScheduleControlKind.Prepare, WorkshopRuntimeRole.Animation),
@@ -1512,7 +1527,7 @@ public sealed class WorkshopWireTests
         Assert.Throws<InvalidOperationException>(() => coordinator.Commit(profile, null, () => []));
         Assert.Equal(0, commits);
         Assert.Null(coordinator.Installed);
-        coordinator.Prepare(new(1), endpoint, ScheduleTransition.Configure);
+        coordinator.Prepare(new(1), endpoint, browser.InstalledScene, ScheduleTransition.Configure);
         coordinator.Commit(profile, null, () => []);
         Assert.Equal(2, commits);
         Assert.Equal(endpoint.Projection, coordinator.Installed!.Value.World.Epoch);

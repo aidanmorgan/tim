@@ -10,7 +10,7 @@ internal readonly struct Ascending : IComparer<int>, IComparer<ulong>
     public int Compare(ulong x, ulong y) => x.CompareTo(y);
 }
 
-/// <summary>The sort and the search of the tick's hot paths. The library's own reach their comparer through a delegate or an interface,
+/// <summary>The sort of the tick's hot paths. The library's own reaches its comparer through a delegate or an interface,
 /// and in the compiled worker Mono runs those calls in its interpreter, which took a fifth of a tick of a large machine. Here the
 /// comparer is a struct type parameter, so the worker's compiler builds each sort whole.</summary>
 internal static class Ordering
@@ -35,19 +35,5 @@ internal static class Ordering
         var (left, right) = (0, middle);
         for (var at = 0; left < middle; at++)
             items[at] = right < items.Length && order.Compare(items[right], spare[left]) < 0 ? items[right++] : spare[left++];
-    }
-
-    /// <summary>The index of <paramref name="value"/> in ascending <paramref name="items"/> without duplicates, or −1.</summary>
-    public static int Search(ReadOnlySpan<uint> items, uint value)
-    {
-        var (low, high) = (0, items.Length - 1);
-        while (low <= high)
-        {
-            var middle = (int)(((uint)low + (uint)high) / 2);
-            if (items[middle] == value) return middle;
-            if (items[middle] < value) low = middle + 1;
-            else high = middle - 1;
-        }
-        return -1;
     }
 }

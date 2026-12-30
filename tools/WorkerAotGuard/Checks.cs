@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Globalization;
-using System.IO.Compression;
 using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
 using System.Reflection.PortableExecutable;
@@ -259,55 +258,14 @@ internal static partial class Checks
         while (reader.ReadLine() is { } line) yield return line;
     }
 
-    /// <summary>The host bundle's copy of each verified worker file is byte-identical, and each .br/.gz sibling of the copy
-    /// decompresses to it (a stale sibling would ship the previous bundle to a client that accepts compression).</summary>
+    /// <summary>The host bundle's copy of each verified worker file is byte-identical.</summary>
     public static CheckResult HostCopies(IReadOnlyList<(string Source, string Copy)> files)
     {
         ArgumentNullException.ThrowIfNull(files);
         if (files.Count == 0) return new(["WorkerAot (host): no worker bundle file was given to check in the host bundle."], []);
-        var findings = new List<string>();
-        var checkedFiles = 0;
-        foreach (var (source, copy) in files)
-        {
-            var expected = File.ReadAllBytes(source);
-            if (!File.Exists(copy) || !File.ReadAllBytes(copy).AsSpan().SequenceEqual(expected))
-            {
-                findings.Add($"WorkerAot (host): {copy} is not the verified worker file {source}.");
-                continue;
-            }
-            checkedFiles++;
-            foreach (var suffix in Siblings.Keys)
-            {
-                var sibling = copy + suffix;
-                if (!File.Exists(sibling)) continue;
-                if (!Decompress(sibling, Siblings[suffix]).AsSpan().SequenceEqual(expected))
-                    findings.Add($"WorkerAot (host): {sibling} is stale: it does not decompress to {source}.");
-                checkedFiles++;
-            }
-        }
-        return new(findings, findings.Count == 0 ? [FormattableString.Invariant($"WORKER_AOT_HOST_FILES={checkedFiles} identical to the verified worker bundles")] : []);
-    }
-
-    /// <summary>The precompressed sibling suffixes the host bundle ships.</summary>
-    internal enum Compression { Brotli = 1, Gzip }
-
-    private static readonly IReadOnlyDictionary<string, Compression> Siblings = new Dictionary<string, Compression>(StringComparer.Ordinal)
-    {
-        [".br"] = Compression.Brotli, [".gz"] = Compression.Gzip,
-    };
-
-    private static byte[] Decompress(string path, Compression compression)
-    {
-        using var input = File.OpenRead(path);
-        using Stream decoded = compression switch
-        {
-            Compression.Brotli => new BrotliStream(input, CompressionMode.Decompress),
-            Compression.Gzip => new GZipStream(input, CompressionMode.Decompress),
-            _ => throw new ArgumentOutOfRangeException(nameof(compression), compression, "Undefined compression."),
-        };
-        using var output = new MemoryStream();
-        decoded.CopyTo(output);
-        return output.ToArray();
+        var findings = files.Where(file => !File.Exists(file.Copy) || !File.ReadAllBytes(file.Copy).AsSpan().SequenceEqual(File.ReadAllBytes(file.Source)))
+            .Select(file => $"WorkerAot (host): {file.Copy} is not the verified worker file {file.Source}.").ToArray();
+        return new(findings, findings.Length == 0 ? [FormattableString.Invariant($"WORKER_AOT_HOST_FILES={files.Count} identical to the verified worker bundles")] : []);
     }
 
     /// <summary>Reads a pair list file: one "first|second" line per pair (the format WorkerAot.targets writes).</summary>

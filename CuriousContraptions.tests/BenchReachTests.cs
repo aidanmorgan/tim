@@ -375,7 +375,7 @@ public sealed partial class PalettePlacementTests
             var (from, handles, commands) = (camera.GlobalPosition, gizmo.Shown, wait.Client.Commands.Count);
 
             MouseClick(viewport, button);
-            Assert.True(camera.GlobalPosition.DistanceTo(from) > 1f || gizmo.Shown != handles,"the button did nothing");
+            Assert.True(camera.GlobalPosition.DistanceTo(from) > 1f || gizmo.Shown != handles, "the button did nothing");
             Assert.Equal(commands, wait.Client.Commands.Count);
 
             wait.Go(answers: true);

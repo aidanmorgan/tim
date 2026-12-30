@@ -33,7 +33,7 @@ public partial class Workshop
         }
         _tools.LetGo();
         _reason = null;
-        _status.Text = WaitingDropped;
+        SayNotDone(WaitingDropped);
     }
 
     /// <summary>Goes one step back: the strand in hand or the names, then the tool. False when there is neither.</summary>
@@ -75,7 +75,7 @@ public partial class Workshop
     /// <summary>Whether the keys go into a field. After Enter a field keeps the focus, but nothing is typed in it any more.</summary>
     private bool TypesInAField => GetViewport().GuiGetFocusOwner() is LineEdit focused && focused.IsEditing();
 
-    /// <summary>Whether this key takes or leaves a tool.The numbers count by their place on the keyboard, as the camera's keys do.</summary>
+    /// <summary>Whether this key takes or leaves a tool. The numbers count by their place on the keyboard, as the camera's keys do.</summary>
     private bool TakesToolKey(InputEventKey key)
     {
         if (key.CtrlPressed || key.MetaPressed || key.AltPressed || !Builds || TypesInAField) return false;

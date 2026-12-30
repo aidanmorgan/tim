@@ -18,3 +18,14 @@ internal readonly record struct BenchView(Vector2 Origin, Vector2 X, Vector2 Y, 
     /// <summary>Less for a place nearer to the player.</summary>
     public float Depth(Vector3 place) => Forward.Dot(place);
 }
+
+/// <summary>What a press points at, in the view and on the page of that moment. A press that waits its turn keeps it, so that a view turned or
+/// a panel opened in the meantime does not move its place.</summary>
+/// <param name="At">The place on the page.</param>
+/// <param name="Origin">Where the straight way through that place begins, in front of the bench.</param>
+/// <param name="Layer">The depth in use in the front view; null in the angled view.</param>
+internal readonly record struct BenchAim(Vector2 At, Vector3 Origin, Vector3 Direction, BenchView View, BenchPage Page, float? Layer)
+{
+    /// <summary>The point on the upright plane at this depth.</summary>
+    public Vector3? On(float depth) => new Plane(Vector3.Back, depth).IntersectsRay(Origin, Direction);
+}

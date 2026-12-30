@@ -341,7 +341,7 @@ public sealed class RestitutionPassTests(ITestOutputHelper output)
         Vector3 Spin(uint handle) => next.Spin[next.IndexOf(handle)];
         var table = view.Table;
         var pair = new HashSet<uint> { (uint)slotB, (uint)slotD };
-        var rows = Enumerable.Range(0, table.Count).Where(r => table.Key[r].Family == RowFamily.ContactNormal &&
+        var rows = table.Rows.ToArray().Where(r => table.Key[r].Family == RowFamily.ContactNormal &&
             pair.SetEquals(Enumerable.Range(table.EntryStart[r], table.EntryCount[r]).Select(e => table.EntryBody[e]))).ToArray();
         Assert.True(rows.Length > 0, "guard: the strike substep holds no B–D contact row");
         var energy = spheres.Select(sphere => (uint)world.Scene.Layout.GetBodySlot(sphere)).Sum(h => .5f * 1f * Velocity(h).LengthSquared());

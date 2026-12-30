@@ -6,14 +6,18 @@ declare const self: { postMessage(message: unknown, transfer?: Transferable[]): 
 import { dotnet } from './_framework/dotnet.js';
 import { EventRingMemory } from '../event-ring-cursor.js';
 
-// A rejected module evaluation raises no error event on the page, so a runtime that cannot load reports itself.
-function loadFailed(error: unknown): never {
-    self.postMessage({ failure: true, detail: 'The simulation could not load. ' + String(error) });
+// A rejected module evaluation raises no error event on the page, so a runtime that cannot load reports itself, and what the cause is.
+function loadFailed(error: unknown, cause: { fileFailure?: boolean; memoryFailure?: boolean }): never {
+    self.postMessage({ failure: true, ...cause, detail: 'The simulation could not load. ' + String(error) });
     self.close();
     throw error;
 }
+// The runtime loads its files and reserves the memory of its program. So a file is the cause, unless the browser refused the memory, which it says
+// with a RangeError, or the program has itself stopped.
+const runtimeFailed = (error: unknown) => loadFailed(error, error instanceof RangeError ? { memoryFailure: true }
+    : { fileFailure: !(error instanceof WebAssembly.RuntimeError) });
 // The loading screen shows how many files have arrived; the runtime finds its files as it loads, so there is no true total.
-const runtime = await dotnet.withModuleConfig({ onDownloadResourceProgress: loaded => self.postMessage({ filesLoaded: loaded }) }).create().catch(loadFailed);
+const runtime = await dotnet.withModuleConfig({ onDownloadResourceProgress: loaded => self.postMessage({ filesLoaded: loaded }) }).create().catch(runtimeFailed);
 let host: ManagedHost;
 let activeRequests = 0, observationPending = false;
 let animationPort: MessagePort | undefined, idleBeat:ReturnType<typeof setInterval> | undefined;
@@ -268,7 +272,7 @@ function rejectEnvelope(keys: string[], ports: readonly MessagePort[]) {
     self.postMessage({ rejected: true, detail: host.RejectUnknownEnvelope(keys) });
 }
 
-const exports = await runtime.getAssemblyExports(runtime.getConfig().mainAssemblyName).catch(loadFailed);
+const exports = await runtime.getAssemblyExports(runtime.getConfig().mainAssemblyName).catch(runtimeFailed);
 host = exports.CuriousContraptions.Simulation.Program;
 try {
     host.InitializeHost();

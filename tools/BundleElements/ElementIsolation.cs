@@ -362,6 +362,7 @@ public sealed class ElementIsolation
         // Exact outputs of the pinned RuntimeTypeScript target; their .ts sources remain scanned.
         if (file is "CuriousContraptions.web/wwwroot/tick-ring.js" or "CuriousContraptions.web/wwwroot/workshop-isolation.js" or
             "CuriousContraptions.web/wwwroot/workshop-isolation-worker.js" or "CuriousContraptions.web/wwwroot/workshop-bootstrap.js" or
+            "CuriousContraptions.web/wwwroot/workshop-start.js" or
             "CuriousContraptions.Animation.Worker/wwwroot/worker.js" or "CuriousContraptions.Simulation/wwwroot/worker.js" or
             "CuriousContraptions.web/wwwroot/event-ring-cursor.js" or
             "CuriousContraptions.web/wwwroot/workshop-client.js") return false;

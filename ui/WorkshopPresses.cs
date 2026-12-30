@@ -23,6 +23,8 @@ public partial class Workshop
         bool OfRun = false)
     {
         public TaskCompletionSource<bool> Answer { get; } = new();
+        /// <summary>Where the player asked for it. A refusal after a wait stands there too.</summary>
+        public (AskedFrom From, Godot.Vector2 At) Asked { get; init; }
     }
 
     private readonly WaitingLine<Press> _line = new();
@@ -67,6 +69,7 @@ public partial class Workshop
     private Task<bool> Join(Press press)
     {
         _refusal = null;
+        press = press with { Asked = (_askedFrom, _pointer) };
         _line.Add(press);
         _ = ServeAsync();
         return press.Answer.Task;
@@ -87,7 +90,7 @@ public partial class Workshop
             catch (Exception error)
             {
                 HandlerFailed(press.Handler, error);
-                if (dropped && !_workshopUiRemoved) _status.Text += $" {WaitingDropped}"; // The words of the failure have replaced it.
+                if (dropped && !_workshopUiRemoved) SayNotDone($"{_status.Text} {WaitingDropped}"); // The words of the failure have replaced it.
             }
             if (_workshopUiRemoved) DropWaiting(_ => true);
             _line.Over();
@@ -103,11 +106,7 @@ public partial class Workshop
         _numberRefused |= press.Number is not null;
         if (!_workshopUiRemoved) press.PutBack?.Invoke();
         var dropped = DropWaiting(_ => true);
-        if (dropped && !_workshopUiRemoved)
-        {
-            ShowBuildActionRefusal($"{_status.Text} {WaitingDropped}");
-            _refusedWords = _status.Text;
-        }
+        if (dropped && !_workshopUiRemoved) ShowBuildActionRefusal($"{_status.Text} {WaitingDropped}");
         return dropped;
     }
 
@@ -133,6 +132,10 @@ public partial class Workshop
 
     private void ShowBuildActionRefusal(string message)
     {
-        if (World.WorkshopPhase != WorkshopSimulationPhase.Faulted) _status.Text = message;
+        if (World.WorkshopPhase != WorkshopSimulationPhase.Faulted) SayNotDone(message);
     }
+
+    /// <summary>Says why something is not done. The words stand on the status line until something newer is said or a change is
+    /// accepted.</summary>
+    private void SayNotDone(string why) => _status.Text = _refusedWords = why;
 }

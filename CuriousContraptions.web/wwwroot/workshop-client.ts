@@ -21,7 +21,7 @@ function envelope(value: unknown): Record<string, unknown> {
     return value as Record<string, unknown>;
 }
 
-import { requireIsolation, watchIsolation, stopIsolation, reportStage, LoadingStage } from './workshop-isolation.js';
+import { requireIsolation, watchIsolation, stopIsolation, reportStage, FileFailure, MemoryFailure, LoadingStage } from './workshop-isolation.js';
 // Generated const enums (schema and [MirroredToTypeScript]): their members are inlined, so this shipped module keeps no runtime import.
 import { WorkshopCaptureMode } from '../../tools/e2e/.wire/curious-contraptions/wire.js';
 import { WorkshopTransportState } from '../../tools/e2e/.enums/mirrored.js';
@@ -82,6 +82,16 @@ function fail(client: Client, error: unknown, retiring = false) {
         client.retirement = setTimeout(() => { client.state = WorkshopTransportState.RecoveryBlocked; }, 1000);
         if (!retiring) stopIsolation(error);
     }
+}
+/** A worker's own error has a message. A worker whose script did not arrive raises an event without one. */
+function workerError(event: ErrorEvent, notLoaded: string) {
+    return event.message?.trim() ? new Error(event.message) : new FileFailure(notLoaded);
+}
+/** The failure that a worker reports of itself. Only the worker knows whether a file or the memory for its program was the cause. */
+function reportedFailure(message: Record<string, unknown>, unnamed: string) {
+    const detail = typeof message.detail === 'string' ? message.detail : unnamed;
+    if (message.memoryFailure === true) return new MemoryFailure(detail);
+    return message.fileFailure === true ? new FileFailure(detail) : new Error(detail);
 }
 // ENGINE-ONE-WAY-INSTALL D7: once ready, the Animation worker is a cosmetic consumer. Its failure retires only that consumer (the
 // worker is terminated, declared animation stops, the session and pose rendering continue) and is reported as a presentation fault.
@@ -166,7 +176,7 @@ export async function create(bootstrapBytes: Uint8Array, captureMode: number, ad
             client.animation = animation;
             // No time limit on the downloads or on the bootstrap: each worker reports its own failure.
             const filesLoaded = { simulation: 0, animation: 0 };
-            const reportFiles = () => { if (!bootstrapStarted) reportStage(LoadingStage.DownloadingSimulation, filesLoaded.simulation + filesLoaded.animation); };
+            const reportFiles = () => { if (!bootstrapStarted) reportStage(LoadingStage.LoadingSimulation, filesLoaded.simulation + filesLoaded.animation); };
             reportFiles();
             function beginBootstrap() {
                 if (client.failure || !clients.has(client.id) || bootstrapStarted || !simulationAwaiting || !animationAwaiting) return;
@@ -176,7 +186,7 @@ export async function create(bootstrapBytes: Uint8Array, captureMode: number, ad
                 const bootstrap = new Uint8Array(bootstrapBytes);
                 worker.postMessage({ bootstrap, captureMode }, [bootstrap.buffer]);
             }
-            animation.onerror = error => failAnimation(client, new Error(error.message || 'Animation worker failed.'));
+            animation.onerror = event => failAnimation(client, workerError(event, 'The animation worker could not be loaded.'));
             animation.onmessage = incoming => {
                 if (client.failure || !clients.has(client.id)) return;
                 try {
@@ -199,7 +209,7 @@ export async function create(bootstrapBytes: Uint8Array, captureMode: number, ad
                         if (!client.hintPending) throw new Error('Unsolicited animation reply.');
                         deliver(client, item.animationOutput, animationOutput);
                         client.hintPending = false;
-                    } else throw new Error(typeof item.detail === 'string' ? item.detail : 'Unknown Animation envelope.');
+                    } else throw reportedFailure(item, 'Unknown Animation envelope.');
                 } catch (error) { failAnimation(client, error); }
             };
             worker.onmessage = event => {
@@ -241,13 +251,11 @@ export async function create(bootstrapBytes: Uint8Array, captureMode: number, ad
                     } else if (message.scheduleControl instanceof Uint8Array) {
                         deliver(client, message.scheduleControl, scheduleControl);
                     } else if (message.failure || message.rejected) {
-                        throw new Error(typeof message.detail === 'string' ? message.detail : 'Worker rejected its transport envelope.');
+                        throw reportedFailure(message, 'Worker rejected its transport envelope.');
                     } else throw new Error('Unknown worker transport envelope.');
                 } catch (error) { fail(client, error); }
             };
-            worker.onerror = event => fail(client, new Error(
-                typeof event.message === 'string' && event.message.trim().length > 0
-                    ? event.message : 'Workshop simulation worker failed to load or execute. Reload the page to try again.'));
+            worker.onerror = event => fail(client, workerError(event, 'The simulation worker could not be loaded.'));
         });
         return id;
     } catch (error) {

@@ -83,14 +83,19 @@ internal static class SocketMarks
     /// <summary>The nearest free place to the socket, farther from its neighbours rather than nearer.</summary>
     private static Vector2? Room(BenchPage page, Places places, Vector2 socket, float farthest)
     {
-        if (places.Near(socket) == 0) return socket;
+        if (places.HasRoom(socket)) return socket;
         var away = places.Away(socket);
+        Span<Vector2> directions = stackalloc Vector2[Directions];
+        for (var turn = 0; turn < Directions; turn++)
+        {
+            var side = turn % 2 == 0 ? turn / 2 : -(turn + 1) / 2;
+            directions[turn] = Vector2.FromAngle(away + Mathf.Tau * side / Directions);
+        }
         for (var distance = Step; distance <= farthest; distance += Step)
-            for (var turn = 0; turn < Directions; turn++)
+            foreach (var direction in directions)
             {
-                var side = turn % 2 == 0 ? turn / 2 : -(turn + 1) / 2;
-                var at = socket + Vector2.FromAngle(away + Mathf.Tau * side / Directions) * distance;
-                if (page.IsFree(new Rect2(at - Vector2.One * BenchPoints.MarkReach, Vector2.One * 2 * BenchPoints.MarkReach)) && places.Near(at) == 0) return at;
+                var at = socket + direction * distance;
+                if (places.HasRoom(at) && page.IsFree(new Rect2(at - Vector2.One * BenchPoints.MarkReach, Vector2.One * 2 * BenchPoints.MarkReach))) return at;
             }
         return null;
     }
@@ -108,6 +113,9 @@ internal static class SocketMarks
     {
         // A little less than the distance, so that a place worked out at just that distance does not count as too near.
         private const float TooNear = BenchPoints.Apart - .01f;
+        // A place's own square first: in a crowd the neighbour that is too near is nearly always there.
+        private static readonly Vector2I[] Squares =
+            [new(0, 0), new(-1, 0), new(1, 0), new(0, -1), new(0, 1), new(-1, -1), new(1, -1), new(-1, 1), new(1, 1)];
         private readonly Dictionary<Vector2I, List<Vector2>> _squares = [];
 
         public void Add(Vector2 at)
@@ -126,6 +134,16 @@ internal static class SocketMarks
             return count;
         }
 
+        /// <summary>Whether none of the places is too near to this one. A crowd asks this for thousands of places at each press, so it ends at the first.</summary>
+        public bool HasRoom(Vector2 at)
+        {
+            var middle = Square(at);
+            foreach (var beside in Squares)
+                if (_squares.TryGetValue(middle + beside, out var square))
+                    foreach (var other in square) if (at.DistanceSquaredTo(other) < TooNear * TooNear) return false;
+            return true;
+        }
+
         /// <summary>The direction away from the places around this one; up where they stand all around it.</summary>
         public float Away(Vector2 at)
         {
@@ -139,10 +157,9 @@ internal static class SocketMarks
         private IEnumerable<Vector2> Around(Vector2 at)
         {
             var middle = Square(at);
-            for (var x = -1; x <= 1; x++)
-                for (var y = -1; y <= 1; y++)
-                    if (_squares.TryGetValue(middle + new Vector2I(x, y), out var square))
-                        foreach (var other in square) yield return other;
+            foreach (var beside in Squares)
+                if (_squares.TryGetValue(middle + beside, out var square))
+                    foreach (var other in square) yield return other;
         }
     }
 }

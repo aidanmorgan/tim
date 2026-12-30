@@ -192,6 +192,36 @@ public sealed class ShownTicksTests
         ulong Place() => session.Client.Observation.Query(session.Client.Observation.Session, WorkshopObservationQuery.Committed).Value.Read.Tick.Value;
     }
 
+    public enum ForeignTick { Session, Cadence, Projection, Revision }
+
+    /// <summary>A tick that the page is past is still one of this Run: the control, tick 5 as it was, is taken. failure: a record of another
+    /// session, schedule or revision under the same number is drawn and becomes what the Cut buttons go by.</summary>
+    [Theory]
+    [InlineData(ForeignTick.Session)]
+    [InlineData(ForeignTick.Cadence)]
+    [InlineData(ForeignTick.Projection)]
+    [InlineData(ForeignTick.Revision)]
+    public async Task AnOlderTickOfAnotherRunIsRefused(ForeignTick foreign)
+    {
+        using var session = await Swinging();
+        await session.AdvanceWithoutDelivery(8);
+        var ticks = (ITickSource)session.Client;
+        Assert.NotNull(ticks.Read(session.Client.Epoch, new(6), TickContent.States));
+        var older = ticks.Read(session.Client.Epoch, new(5), TickContent.Whole)!.Value;
+        Assert.True(session.DeliverRead(older));
+
+        var (changed, reason) = foreign switch
+        {
+            ForeignTick.Session => (older with { Session = new(older.Session.Low + 1, older.Session.High) }, "Response belongs to another installed read owner."),
+            ForeignTick.Cadence => (older with { Cadence = new(older.Cadence.Value + 1) }, "Response belongs to another installed read owner."),
+            ForeignTick.Projection => (older with { Projection = new(older.Projection.Value + 1) }, "Response belongs to another installed read owner."),
+            ForeignTick.Revision => (older with { Read = older.Read with { PhysicalRevision = new(older.Read.PhysicalRevision.Value + 1) } },
+                "Response revisions contradict admitted schedule progress."),
+            _ => throw new ArgumentOutOfRangeException(nameof(foreign))
+        };
+        Assert.Equal(reason, Assert.Throws<ArgumentException>(() => session.DeliverRead(changed)).Message);
+    }
+
     /// <summary>The states read alone are those of the whole tick. They carry no path: none can be drawn from them or sent on.</summary>
     [Fact]
     public async Task TheStatesOfATickAreThoseOfTheWholeTick()
@@ -217,7 +247,7 @@ public sealed class ShownTicksTests
     public async Task TheRoomOfAnInstallationHoldsTheTicksOfItsRun()
     {
         using var session = await Swinging();
-        var room = RuntimeTestServices.Core.Codecs.Commands.TickRoom(session.LatestWorkerRead with { Scene = session.InstalledScene });
+        var room = RuntimeTestServices.Core.Codecs.Commands.TickRoom(session.LatestWorkerRead, session.InstalledScene.Settings);
         for (var tick = 0; tick < TicksPerSecond; tick++)
         {
             await session.AdvanceWithoutDelivery();
@@ -270,7 +300,7 @@ public sealed class ShownTicksTests
     private static async Task<int> LongestTickBeyondItsRoom(WorkshopIntegrationHarness harness, int ticks)
     {
         var codec = RuntimeTestServices.Core.Codecs.Commands;
-        var room = codec.TickRoom(harness.Latest with { Scene = harness.Simulation.Scene });
+        var room = codec.TickRoom(harness.Latest, harness.Simulation.Scene.Settings);
         await harness.Run();
         var longest = 0;
         for (var tick = 0; tick < ticks; tick++)

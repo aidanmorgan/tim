@@ -214,6 +214,10 @@ public sealed class WireConformanceTests
     {
         if (response.Scene is { } scene)
             ExpectUInt64(errors, "identity", scene.Identity.Value, value.GetProperty("scene"));
+        if (response.InstalledScene is { } installed)
+            ExpectUInt64(errors, "installedScene", installed.Value, value);
+        else
+            Assert.Equal(JsonValueKind.Null, value.GetProperty("installedScene").ValueKind);
         if (response.Memory is { } memory)
             ExpectUInt64(errors, "usedBefore", (ulong)memory.UsedBefore, value.GetProperty("memory"));
         if (response.Read.Electrical.Count > 0)
@@ -869,7 +873,8 @@ public sealed class WireConformanceTests
         ResponseCase.PopulatedRead => PopulatedRead(),
         ResponseCase.AutonomousEndpoint => PopulatedRead() with
         {
-            Kind = WorkshopResponseKind.AutonomousEndpoint, Publication = default, Phase = WorkshopSimulationPhase.Completed
+            Kind = WorkshopResponseKind.AutonomousEndpoint, Publication = default, Phase = WorkshopSimulationPhase.Completed,
+            InstalledScene = new(ulong.MaxValue - 1)
         },
         ResponseCase.MemoryAcknowledgement => MakeResponse(WorkshopResponseKind.Acknowledgement) with
         {

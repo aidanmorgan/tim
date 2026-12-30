@@ -34,8 +34,14 @@ public readonly record struct WorkshopSchedule(
         var kind = command is null ? WorkshopResponseKind.AutonomousEndpoint : WorkshopResponseKind.Acknowledgement;
         return (new(command?.Sequence ?? default, kind, new(WorkshopCommandOutcome.Applied, WorkshopRejection.None),
             phase, read, session, Cadence: cadence,
-            Projection: projection, SourcePulse: new(read.Tick.Value), Scene: scene), transition);
+            Projection: projection, SourcePulse: new(read.Tick.Value),
+            Scene: transition == ScheduleTransition.Configure ? scene : null, InstalledScene: scene.Identity), transition);
     }
+
+    /// <summary>The scene that a validated Prepare is for: the one it carries, or the installed one, which it must name.</summary>
+    public static ICompiledScene PreparedScene(WorkshopResponse endpoint, ICompiledScene? installed) =>
+        endpoint.Scene ?? (installed is { } scene && scene.Identity == endpoint.InstalledScene ? scene
+            : throw new ArgumentException("Prepared endpoint names another scene than the installed one."));
 
     public static ScheduleTransition? TransitionFor(WorkshopCommandKind kind) => kind switch
     {
@@ -53,7 +59,7 @@ public readonly record struct WorkshopSchedule(
 public readonly record struct WorkshopProposalAdmission(ProjectionEpoch Projection, CommandSequence Command, CadenceRevision Cadence)
 {
     public WorkshopProposalAdmission Stage(WorkshopSchedule? installed, WorkshopSimulationPhase incumbent,
-        ScheduleControlHeader header, WorkshopResponse endpoint, ScheduleTransition transition)
+        ScheduleControlHeader header, WorkshopCadenceSettings settings, WorkshopResponse endpoint, ScheduleTransition transition)
     {
         var commandOwned = transition != ScheduleTransition.Completed;
         if (header.Projection.Value <= Projection.Value || commandOwned && endpoint.Sequence.Value <= Command.Value)
@@ -61,16 +67,15 @@ public readonly record struct WorkshopProposalAdmission(ProjectionEpoch Projecti
         if (transition == ScheduleTransition.Configure && installed is { } schedule &&
             (schedule.World.Playback != WorldPlayback.Building || incumbent != WorkshopSimulationPhase.Building))
             throw new ArgumentException("Configure requires an installed Building predecessor.");
-        var cadence = ValidateInstallation(installed, header, endpoint, transition);
+        var cadence = ValidateInstallation(installed, header, settings, endpoint.Read.Epoch, transition);
         if (transition == ScheduleTransition.Configure && !WorkshopSchedule.OwnsAuthoredScene(endpoint.Session, endpoint.Sequence, endpoint.Scene))
             throw new ArgumentException("Authored scene identity does not belong to its schedule command.");
         return new(header.Projection, commandOwned ? endpoint.Sequence : Command, cadence);
     }
 
     private CadenceRevision ValidateInstallation(WorkshopSchedule? installed, ScheduleControlHeader header,
-        WorkshopResponse endpoint, ScheduleTransition transition)
+        WorkshopCadenceSettings settings, SimulationEpoch epoch, ScheduleTransition transition)
     {
-        var epoch = endpoint.Read.Epoch;
         if (installed is not { } current)
         {
             if (Cadence.Value != 0 || transition != ScheduleTransition.Configure || header.Revision.Value != 1 || epoch.Value != 1)
@@ -79,7 +84,7 @@ public readonly record struct WorkshopProposalAdmission(ProjectionEpoch Projecti
         }
 
         var incumbent = current.World.WorldGeneration;
-        if (header.Revision == current.Revision && !KeepsCadence(current.Settings, endpoint.Scene?.Settings, transition))
+        if (header.Revision == current.Revision && !KeepsCadence(current.Settings, settings, transition))
             throw new ArgumentException("Schedule proposal changes settings without changing cadence.");
         if (transition == ScheduleTransition.Configure && epoch == incumbent)
         {
@@ -95,9 +100,8 @@ public readonly record struct WorkshopProposalAdmission(ProjectionEpoch Projecti
     }
 
     /// <summary>At one cadence revision only an authored level install may change a setting, and only the level's own Run length.</summary>
-    private static bool KeepsCadence(WorkshopCadenceSettings current, WorkshopCadenceSettings? proposed, ScheduleTransition transition) =>
-        proposed is { } settings &&
-        (transition == ScheduleTransition.Configure ? settings.SameCadence(current) : settings == current);
+    private static bool KeepsCadence(WorkshopCadenceSettings current, WorkshopCadenceSettings proposed, ScheduleTransition transition) =>
+        transition == ScheduleTransition.Configure ? proposed.SameCadence(current) : proposed == current;
 }
 
 public readonly record struct ScheduleControlHeader(
@@ -126,6 +130,12 @@ public readonly record struct ScheduleControlHeader(
             (endpoint.Phase != phase && !(transition == ScheduleTransition.Step && endpoint.Phase == WorkshopSimulationPhase.Completed)) ||
             endpoint.Memory is not null)
             throw new ArgumentException("Prepared endpoint identity mismatch.");
+        if (endpoint.InstalledScene is not { } named)
+            throw new ArgumentException("Prepared endpoint names no scene.");
+        if ((transition == ScheduleTransition.Configure) != (endpoint.Scene is not null))
+            throw new ArgumentException("Only the installation of a new scene carries it.");
+        if (endpoint.Scene is { } carried && carried.Identity != named)
+            throw new ArgumentException("Prepared endpoint carries another scene than it names.");
     }
 
     public void Validate()

@@ -16,7 +16,13 @@ public partial class Workshop
 
     /// <summary>Whether the part is one to work with now. While building in the front view that is the chosen layer; all others are pale and
     /// take no press.</summary>
-    private bool InChosenLayer(MachinePart part) => _inRun || !_buildView || Mathf.Abs(part.Position.Z - (float)_depth.Value) <= LayerReach;
+    private bool InChosenLayer(MachinePart part) => InLayer(part, LayerNow);
+    private bool InLayer(MachinePart part, float? layer) => _inRun || layer is not { } depth || Mathf.Abs(part.Position.Z - depth) <= LayerReach;
+    private float? LayerNow => _buildView ? (float)_depth.Value : null;
+
+    /// <summary>What a press at this place of the page points at now.</summary>
+    private BenchAim AimAt(Vector2 at) =>
+        new(at, _camera.ProjectRayOrigin(at), _camera.ProjectRayNormal(at), BenchView.Of(_camera), BenchPageNow(), LayerNow);
 
     private BenchPage BenchPageNow()
     {
@@ -25,17 +31,16 @@ public partial class Workshop
     }
 
     /// <summary>The one rule of what a press takes, with these marks on the page (<see cref="BenchPoints.Press"/>).</summary>
-    private TakenPlace TakenAt(Vector2 at, ReadOnlySpan<Vector2> marks)
+    private TakenPlace TakenAt(BenchAim aim, ReadOnlySpan<Vector2> marks)
     {
-        if (BenchPoints.Press(at, marks, []) is { Target: BenchTarget.Point } mark) return new(BenchTarget.Point, mark.Index, null);
-        var (page, view) = (BenchPageNow(), BenchView.Of(_camera));
-        var parts = World.Parts.Where(part => part.Visible && InChosenLayer(part)).OrderBy(part => view.Depth(part.GlobalPosition)).ToArray();
-        var shapes = parts.Select(part => BenchPoints.Shape(page, Outline(part, view))).ToArray();
-        var press = BenchPoints.Press(at, [], shapes);
+        if (BenchPoints.Press(aim.At, marks, []) is { Target: BenchTarget.Point } mark) return new(BenchTarget.Point, mark.Index, null);
+        var parts = World.Parts.Where(part => part.Visible && InLayer(part, aim.Layer)).OrderBy(part => aim.View.Depth(part.GlobalPosition)).ToArray();
+        var shapes = parts.Select(part => BenchPoints.Shape(aim.Page, Outline(part, aim.View))).ToArray();
+        var press = BenchPoints.Press(aim.At, [], shapes);
         return new(press.Target, press.Index, press.Target == BenchTarget.Part ? parts[press.Index] : null);
     }
 
-    private MachinePart? PartAt(Vector2 at) => TakenAt(at, []).Part;
+    private MachinePart? PartAt(BenchAim aim) => TakenAt(aim, []).Part;
 
     private static ImmutableArray<Vector2> Outline(MachinePart part, BenchView view)
     {

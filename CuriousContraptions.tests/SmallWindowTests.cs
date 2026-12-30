@@ -484,21 +484,24 @@ public sealed partial class PalettePlacementTests
     /// <summary>What a button says; a pictogram keeps its words beside it.</summary>
     private static string Label(Button button) => button.HasMeta("action_label") ? button.GetMeta("action_label").AsString() : button.Text;
     private static bool Shows(Control list, Control row) => list.GetGlobalRect().Encloses(row.GetGlobalRect());
+    private static Button[] ShownButtons(Control list) =>
+        [.. Descendants<Button>(list).Where(button => button.IsVisibleInTree() && Shows(list, button))];
     private static Button MiddleButton(Control list)
     {
-        var shown = Descendants<Button>(list).Where(button => button.IsVisibleInTree() && Shows(list, button)).ToArray();
+        var shown = ShownButtons(list);
         return shown[shown.Length / 2];
     }
 
     /// <summary>Swipes from the middle of a shown button, one after another as a player does, until the wanted control is in the list's
-    /// window. A swipe is shorter than the window, so that nothing goes past unseen.</summary>
+    /// window; from the middle of the list where it shows only words and a slider. A swipe is shorter than the window, so that nothing goes
+    /// past unseen.</summary>
     private void SwipeUntilShown(Workshop scene, Control list, Control wanted, int direction)
     {
         var (swipes, length) = (0, MathF.Min(200, list.Size.Y / 2));
         while (!Shows(list, wanted))
         {
             Assert.True(++swipes <= 40, $"40 swipes did not bring {wanted.Name} into the list");
-            var from = Middle(MiddleButton(list));
+            var from = Middle(ShownButtons(list).Length > 0 ? MiddleButton(list) : list);
             Swipe(scene, from, from + new Vector2(0, direction * length));
         }
     }

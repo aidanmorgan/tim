@@ -20,7 +20,7 @@ public static partial class PhysicsGpuAbi
     public const int AirflowReceiverBytes = 32;
     public const int AirflowSampleBytes = 16;
     public const int AirflowExclusionBytes = 16;
-    public const int BodyBytes = 208;
+    public const int BodyBytes = 256;
     // Body: f32 pose32/48, velocities64/76; immutable mass/material lanes start88.
     public const int BodyVelocityOffset = 64;
     public const int BodyAngularVelocityOffset = 76;
@@ -424,20 +424,21 @@ public static partial class PhysicsGpuAbi
         ValidateGasGeometryWrite(candidate, source, layout);
     }
 
-    /// <summary>A dynamic body's sleep lanes (ENGINE-ISLANDS-SLEEP): a defined phase, an asleep substep lane of 0 or 1, finite recorded
-    /// loads, finite, non-negative midpoint speed and spin and delivered impulse and moment magnitudes, and zero tail padding. Anything
-    /// else cannot come from L5 and refuses the world.</summary>
+    /// <summary>A dynamic body's sleep lanes (ENGINE-ISLANDS-SLEEP): a defined phase, an asleep substep lane of 0 or 1, an awake one of at
+    /// most a full rest window's, a running window shorter than a full one and empty while asleep, finite recorded loads and rest-window
+    /// sums, finite, non-negative delivered impulse and moment magnitudes, and zero tail padding. Anything else cannot come from L5 and
+    /// refuses the world.</summary>
     private static void ValidateSleepLanes(ReadOnlySpan<byte> body)
     {
         var phase = (BodySleepPhase)R32(body, BodySleepPhaseOffset);
-        var loads = 0f;
-        for (var lane = BodySleepForceOffset; lane < BodySleepMidSpeedOffset; lane += 4) loads += RF(body, lane);
-        Span<float> magnitudes = [RF(body, BodySleepMidSpeedOffset), RF(body, BodySleepMidSpinOffset),
-            RF(body, BodySleepDeliveredImpulseOffset), RF(body, BodySleepDeliveredMomentOffset)];
         var valid = true;
+        for (var lane = BodySleepForceOffset; lane < BodySleepWindowOffset; lane += 4) valid &= float.IsFinite(RF(body, lane));
+        Span<float> magnitudes = [RF(body, BodySleepDeliveredImpulseOffset), RF(body, BodySleepDeliveredMomentOffset)];
         foreach (var magnitude in magnitudes) valid &= magnitude >= 0f && float.IsFinite(magnitude);
-        if (!ClosedSet.IsDefined(phase) || (phase == BodySleepPhase.Asleep && R32(body, BodySleepSubstepsOffset) > 1) || !float.IsFinite(loads) ||
-            !valid || R32(body, BodySleepPaddingOffset) != 0)
+        var asleep = phase == BodySleepPhase.Asleep;
+        if (!ClosedSet.IsDefined(phase) || R32(body, BodySleepSubstepsOffset) > (asleep ? 1 : BodyRestWindowSubsteps) ||
+            R32(body, BodySleepWindowOffset) >= BodyRestWindowSubsteps ||
+            (asleep && !AllZero(body[BodySleepTravelOffset..BodySleepDeliveriesOffset])) || !valid || !AllZero(body[BodySleepPaddingOffset..]))
             throw new ArgumentException("Invalid body sleep state.");
     }
 

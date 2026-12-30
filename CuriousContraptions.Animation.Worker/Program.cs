@@ -51,7 +51,7 @@ public static partial class Program
     private readonly record struct AuthorityOwner(CommandSequence Sequence, AuthorityRevision Revision, SimulationTick Tick);
     private readonly record struct Preparation(ScheduleControlHeader Header, WorkshopCadenceSettings Settings,
         SimulationEpoch World, SimulationTick Tick, WorkshopSimulationPhase Phase, IWorkshopDeclaredPresentation Presentation, WorkshopResponse Endpoint,
-        ScheduleTransition Transition, bool Retained);
+        ICompiledScene Scene, ScheduleTransition Transition, bool Retained);
     private static RuntimeSessionId Session => _session ?? throw new InvalidOperationException("Animation session is not installed.");
 
     [JSImport("observation", "workshopAnimation")]
@@ -175,7 +175,7 @@ public static partial class Program
         var endpoint = Core.Codecs.Commands.DecodeResponse(data[Core.Codecs.Schedules.PrepareFieldBytes..]);
         header.ValidatePreparedEndpoint(data, endpoint, transition);
         ValidatePlaybackEndpoint(endpoint.Read, transition);
-        var proposal = _proposals.Stage(_schedule, _declared?.Endpoint.Phase ?? WorkshopSimulationPhase.Uninitialized, header, endpoint, transition);
+        var proposal = _proposals.Stage(_schedule, _declared?.Endpoint.Phase ?? WorkshopSimulationPhase.Uninitialized, header, settings, endpoint, transition);
         ValidateAuthority(endpoint, transition);
         var construction = ValidatePreparedScene(endpoint, settings, transition);
         if (transition == ScheduleTransition.Step)
@@ -187,22 +187,16 @@ public static partial class Program
         var retained = transition != ScheduleTransition.Reset && _declared is not null && _declared.CanRetain(construction, endpoint);
         if (retained) _declared!.ValidateRebind(construction, endpoint);
         _prepared = new(header, settings, endpoint.Read.Epoch, endpoint.Read.Tick, endpoint.Phase,
-            retained ? _declared! : Core.Presentation.Create(Animation, construction, endpoint), endpoint, transition, retained);
+            retained ? _declared! : Core.Presentation.Create(Animation, construction, endpoint), endpoint, construction, transition, retained);
         _proposals = proposal;
     }
 
     private static ICompiledScene ValidatePreparedScene(WorkshopResponse endpoint,
         WorkshopCadenceSettings settings, ScheduleTransition transition)
     {
-        if (endpoint.Scene is not { } construction || construction.Settings != settings)
-            throw new ArgumentException("Animation Prepare has a different compiled scene cadence.");
-        if (_scene is { } incumbent && incumbent.Identity == construction.Identity)
-        {
-            if (!Core.Codecs.Commands.MatchesScene(incumbent, construction))
-                throw new ArgumentException("Animation Prepare changes the installed compiled scene.");
-        }
-        else if (transition != ScheduleTransition.Configure)
-            throw new ArgumentException("Animation Prepare changes the installed compiled scene.");
+        var construction = WorkshopSchedule.PreparedScene(endpoint, _scene);
+        if (construction.Settings != settings)
+            throw new ArgumentException("Prepared endpoint has other settings than its scene.");
         if (WorkshopSchedule.IsAuthored(transition))
             Core.Presentation.ValidateAuthoredRead(endpoint.Read, construction, endpoint.Read.Epoch);
         else Core.Presentation.ValidateSceneRead(endpoint.Read, construction);
@@ -274,9 +268,9 @@ public static partial class Program
             candidate.Tick != schedule.World.AnchorTick || !Core.Presentation.MatchesPlayback(candidate.Phase, schedule.World.Playback))
             throw new ArgumentException("Animation Commit lacks its matching prepared endpoint.");
         Controls.RetireWorld(schedule.World.WorldGeneration);
-        if (candidate.Retained) candidate.Presentation.Rebind(candidate.Endpoint.Scene!, candidate.Endpoint);
+        if (candidate.Retained) candidate.Presentation.Rebind(candidate.Scene, candidate.Endpoint);
         _declared = candidate.Presentation;
-        _scene = candidate.Endpoint.Scene!;
+        _scene = candidate.Scene;
         _installedRead = candidate.Endpoint.Read;
         _physicalPublication = _physicalPublication with { Endpoint = candidate.Endpoint.Read };
         if (candidate.Transition != ScheduleTransition.Completed)

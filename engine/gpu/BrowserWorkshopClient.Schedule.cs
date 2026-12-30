@@ -59,7 +59,7 @@ public sealed partial class BrowserWorkshopClient
         if (!WorkshopSchedule.IsAuthored(transition) && LostTick(endpoint.Read,
                 transition == ScheduleTransition.Completed ? 0u : 1u) is { } place)
             MoveTo(place);
-        var proposal = _proposals.Stage(_schedule, _orderedPhase, header, endpoint, transition);
+        var proposal = _proposals.Stage(_schedule, _orderedPhase, header, settings, endpoint, transition);
         _preparation = FreezePreparation(header, settings, endpoint, transition);
         _proposals = proposal;
     }
@@ -78,10 +78,12 @@ public sealed partial class BrowserWorkshopClient
             ValidatePlaybackEndpoint(transition, endpoint.Read);
         _core.Presentation.ValidateMotionCadence(settings, endpoint.Read);
         var construction = owner?.Authored ?? _construction;
-        var scene = owner?.Command.Scene ?? _compiledScene;
-        if (scene is null || endpoint.Scene is not { } supplied || scene.Settings != settings ||
-            !_core.Codecs.Commands.MatchesScene(scene, supplied))
+        var scene = transition == ScheduleTransition.Configure ? owner?.Command.Scene
+            : WorkshopSchedule.PreparedScene(endpoint, _compiledScene);
+        if (scene is null || endpoint.Scene is { } supplied && !_core.Codecs.Commands.MatchesScene(scene, supplied))
             throw new ArgumentException("Prepared endpoint compiled scene mismatch.");
+        if (scene.Settings != settings)
+            throw new ArgumentException("Prepared endpoint has other settings than its scene.");
         IReadOnlyList<DeclaredPresentationSample>? first = null;
         if (WorkshopSchedule.IsAuthored(transition))
         {
@@ -93,7 +95,7 @@ public sealed partial class BrowserWorkshopClient
             _core.Presentation.ValidateSceneRead(endpoint.Read, scene);
             ValidatePendingCuts(_orderedRead, endpoint.Read, _pendingCutRoutes);
         }
-        return new(header, settings, endpoint with { Scene = scene }, transition, construction, scene, owner, first);
+        return new(header, settings, endpoint, transition, construction, scene, owner, first);
     }
 
     private void ValidatePreparedAuthority(WorkshopCommandKind? kind, AuthorityRevision reported, ScheduleTransition transition)
@@ -170,7 +172,7 @@ public sealed partial class BrowserWorkshopClient
         _orderedPhase = prepared.Endpoint.Phase;
         _physicalPublication = _physicalPublication with { Endpoint = prepared.Endpoint.Read };
         _schedule = schedule;
-        if (schedule.World.Playback == WorldPlayback.Running) _run = new(schedule, prepared.Scene, prepared.Endpoint.Read);
+        if (schedule.World.Playback == WorldPlayback.Running) _run = new(schedule, prepared.Endpoint.Read);
         _construction = prepared.Construction;
         _observation.Install(prepared.Endpoint, prepared.Scene.Identity, prepared.Transition);
         if (prepared.Owner is { } owner)

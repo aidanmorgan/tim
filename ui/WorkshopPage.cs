@@ -2,6 +2,7 @@ using Godot;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using CuriousContraptions.Gpu;
 
 namespace CuriousContraptions;
 
@@ -83,13 +84,25 @@ public partial class Workshop
         return ground;
     }
 
+    /// <summary>A line of words in the box of the status line.</summary>
+    private Label HintLine(string name)
+    {
+        var line = Paragraph("", 14, Navy, Vector2.Zero);
+        (line.Name, line.HorizontalAlignment, line.MouseFilter) = (name, HorizontalAlignment.Center, Control.MouseFilterEnum.Ignore);
+        _statusBox.AddChild(line);
+        return line;
+    }
+
     /// <summary>The line stands centred above Run, no wider than the bench. Where that is too narrow for one line it breaks into more and
     /// grows upwards.</summary>
     private void PlaceSlowRun()
     {
         if (!_slowRun.Visible) return;
         var layout = Layout;
-        _slowRun.Size = new(Mathf.Min(OneLine(_slowRun) + 2 * StatusSides, layout.Bench.Size.X), 0);
+        var width = Mathf.Min(OneLine(_slowRun) + 2 * StatusSides, layout.Bench.Size.X);
+        _slowRun.Size = new(width, 0);
+        // The label breaks its text for a new width only when it is asked, so its own size still has the height for the width before.
+        _slowRun.Size = new(width, _slowRun.GetMinimumSize().Y);
         _slowRun.Position = new(layout.Bench.GetCenter().X - _slowRun.Size.X / 2, layout.RunTop - 8 - _slowRun.Size.Y);
     }
 
@@ -97,17 +110,33 @@ public partial class Workshop
     private static float OneLine(Label label) =>
         Mathf.Ceil(label.GetThemeFont("font").GetStringSize(label.Text, fontSize: label.GetThemeFontSize("font_size")).X) + 1;
 
+    /// <summary>What the box of the status line was fitted to, and the place that it got. While both stay the same it is not fitted again:
+    /// Godot takes that for a change of the picture.</summary>
+    private readonly record struct StatusFit(Label Line, string Words, Rect2 Bench, float Top, Rect2 Place);
+    private StatusFit? _statusFit;
+
     private void FitStatus(PageLayout layout)
     {
-        _status.CustomMinimumSize = new(Mathf.Min(OneLine(_status), layout.Bench.Size.X - 2 * StatusSides), 0);
+        var line = _buttonWords.Visible ? _buttonWords : _status;
+        if (_statusFit == new StatusFit(line, line.Text, layout.Bench, layout.StatusTop, _statusBox.GetRect())) return;
+        line.CustomMinimumSize = new(Mathf.Min(OneLine(line), layout.Bench.Size.X - 2 * StatusSides), 0);
+        // The words are broken anew for the width that the label has, only when it is asked for its height, and the box asks no more.
+        line.Size = line.CustomMinimumSize;
+        line.GetMinimumSize();
+        line.UpdateMinimumSize();
         _statusBox.ResetSize();
         _statusBox.Position = new(layout.Bench.GetCenter().X - _statusBox.Size.X / 2, layout.StatusTop);
+        _statusFit = new(line, line.Text, layout.Bench, layout.StatusTop, _statusBox.GetRect());
     }
+
+    /// <summary>A lesson can name the angle from which all that it needs is seen.</summary>
+    private CameraAngle AngledView => World.Construction.Puzzle.Id is { IsAuthored: true } lesson
+        ? PuzzleCatalogue.Presentation(lesson).View : CameraAngle.Usual;
 
     /// <summary>Turns the camera to the front or to the angled view, near enough that every part stands in the free part of the page.</summary>
     private void OpenView(bool front)
     {
-        (_azimuth, _elevation) = front ? (0, 0) : (.6f, .48f);
+        (_azimuth, _elevation) = front ? default : AngledView;
         UpdateCamera();
         (_cameraFocus, _zoom) = OpeningView.Of(_camera.Basis, [.. Workbench.Corners, .. World.Parts.SelectMany(Corners)], Layout);
         UpdateCamera();

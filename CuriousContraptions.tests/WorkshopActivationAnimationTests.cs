@@ -1220,7 +1220,7 @@ public sealed class WorkshopActivationAnimationTests
                 endpoint.Projection, WorkshopRuntimeRole.Simulation, WorkshopRuntimeRole.Browser);
             WorkshopScheduleWire.WriteHeader(header, payload.AsSpan(0, WorkshopScheduleWire.HeaderBytes), payload.Length - WorkshopScheduleWire.HeaderBytes);
             var fields = payload.AsSpan(WorkshopScheduleWire.HeaderBytes, WorkshopScheduleWire.PrepareFieldBytes);
-            WorkshopCadenceWire.Write(endpoint.Scene!.Settings, fields[..32]);
+            WorkshopCadenceWire.Write((endpoint.Scene ?? InstalledScene).Settings, fields[..32]);
             BinaryPrimitives.WriteUInt64LittleEndian(fields[32..], _installed?.Revision.Value ?? 0);
             BinaryPrimitives.WriteUInt64LittleEndian(fields[40..], _installed?.World.Epoch.Value ?? 0);
             BinaryPrimitives.WriteUInt32LittleEndian(fields[TransitionField..], (uint)transition);

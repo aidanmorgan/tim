@@ -78,7 +78,7 @@ A lesson's authored answer must be a machine the pointer can build: on the 0.1 m
 - **Totals for 0c75794c:** 2105 passed, 0 failed, 0 skipped, and the commit hook 161 passed. That round left out both lesson classes because of a fault in the scratch script; the reviewer ran them on the same commit: 76 passed.
 
 ## 9. A part stands where the player points
-**Not met yet:** the owner's instruction is "Everything should open in the angled 3d view" (24 December 2026). In this commit the 15 lessons still open in the front view. The next commit of this slice (commit B) opens them angled and gives their answers room for error in that view.
+**The angled view:** the owner's instruction is "Everything should open in the angled 3d view" (24 December 2026). In this commit the 15 lessons still opened in the front view. Since the slice PLAY-TOOLS every lesson, a loaded machine and the Free workshop open angled (`EveryLevelOpensInTheAngledView`, `TheFirstPageAndALoadedMachineAreShownAngled`).
 
 **Fault:** in the angled view the pointer was taken to a plane 3 m above the bench. A click on the bench reached that plane metres away. On the live page a click on the middle of the bench placed 0 of the 46 parts, without a preview or a reason, and 102 of 135 places on the bench refused a small part.
 
@@ -125,3 +125,14 @@ Only the points left open in the last pass stand here. Points left open earlier 
 | the same | `[low]` `[defer]` several places write the building sentence themselves | outside the last repair; each sentence fits its moment | by reading, review of `f594ffa6` | `spec-placement-cues.md` |
 
 The coordinator decided both on 26 December 2026 under Re-review scope (owner decision, 21 November 2026). Details in `deferred-work.md`. The Tab gap of the parts list stands in `spec-parts-list.md`.
+
+## Publication receipt, 26 December 2026
+
+Placement (sections 7 to 9), the Pinball bumper's shape and the [parts list](spec-parts-list.md): `3fee2812`, fast-forward from `d3211df5`. Independent SnapshotApproval Pass on that SHA. The full local round ran on `c2dc6485`: 10,027 + 382 + 140 + 373 + 30 C# tests and 228 Node tests, 0 failed, 0 skipped. The small follow-ups after it ran their affected tests. Pages run 51867034374 built and deployed it, build mark 639338408265049820.
+
+Live playtest Pass. All 15 lessons were played. Of 54 parts 53 were placed and one was rightly refused. Old saves load. Machines of 131 and 142 parts ran their 30 seconds.
+
+Faults still open after it:
+
+- Lessons open in the front view, hover bars are empty, and a lesson's hint is cut off. All three belong to the PLAY-TOOLS slice.
+- The parts list does not work by keyboard on a page that was just opened.

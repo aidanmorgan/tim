@@ -44,7 +44,7 @@ internal static class ContactObservations
     /// body.</summary>
     public static void AccumulateWindows(RowTable table, ReadOnlySpan<float> impulses, IReadOnlyList<SimBody> bySlot)
     {
-        for (var r = 0; r < table.Count; r++)
+        foreach (var r in table.Rows)
         {
             if (table.Key[r].Family is not (RowFamily.ContactNormal or RowFamily.FrictionPatch or RowFamily.RollingRow
                 or RowFamily.ContactWorkRelease) || impulses[r] == 0f) continue;

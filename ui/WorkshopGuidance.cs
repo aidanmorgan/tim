@@ -108,12 +108,11 @@ public partial class Workshop
         _resizeModeButton.Visible = false;
         actions.AddChild(_resizeModeButton);
         var lift = Button("↕ Lift", () => { });
-        lift.TooltipText = "";
         lift.GuiInput += input =>
         {
             if (input is not InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true }) return;
             var (screen, atOnce) = (GetViewport().GetMousePosition(), true);
-            AskToBuild(() => { if (atOnce) BeginLift(screen); else _status.Text = WorkshopRejectionWords.StillWorking; });
+            AskToBuild(() => { if (atOnce) BeginLift(screen); else SayNotDone(WorkshopRejectionWords.StillWorking); });
             atOnce = false;
         };
         advanced.AddChild(lift);
@@ -152,8 +151,6 @@ public partial class Workshop
         row.AddChild(label);
         var decrease = Button(title + " −", () => AskToBuild(() => Rotate(axis * -5)));
         var increase = Button(title + " +", () => AskToBuild(() => Rotate(axis * 5)));
-        decrease.TooltipText = "";
-        increase.TooltipText = "";
         row.AddChild(decrease);
         row.AddChild(increase);
         parent.AddChild(row);
@@ -263,23 +260,23 @@ public partial class Workshop
 
     /// <summary>The place of a new part where no search is needed: in the front view its centre is at the pointer on the chosen depth, and
     /// off the bench there is none.</summary>
-    private ComposedPlacement PointerPlacement(SnapMover mover, Vector2 screen) =>
-        _buildView && WorkPoint(screen, (float)_depth.Value) is { } at
+    private ComposedPlacement PointerPlacement(SnapMover mover, BenchAim aim) =>
+        aim.Layer is { } depth && aim.On(depth) is { } at
             ? World.Placement.Compose(World.Registry.Definitions, World.Construction.Instances, mover, at, PreviewRotation())
             : new(default, PreviewRotation(), null, PlacementRefusal.OutsideBench);
 
     private SnapMover NewMover(PartId part) => new(part, _nextId, false, World.CaptureParameters(part, _nextId, _preview?.Dimensions));
 
     /// <summary>What of the bench, or of a part on it, the pointer is on in the angled view.</summary>
-    private PointedSurface? BenchUnder(SnapMover mover, Vector2 screen) =>
-        !_buildView && SurfaceUnder(mover, screen) is { } pointed && Workbench.Over(pointed.Point) ? pointed : null;
+    private PointedSurface? BenchUnder(SnapMover mover, BenchAim aim) =>
+        aim.Layer is null && SurfaceUnder(mover, aim) is { } pointed && Workbench.Over(pointed.Point) ? pointed : null;
 
     /// <summary>The place a click asks for (Story 9R.6, F.6 F-1): in the angled view the part stands on what lies under the pointer, or is held
     /// above it by the height control. A long search goes on over the next frames. Null when the click is given up meanwhile.</summary>
-    private async Task<ComposedPlacement?> ClickedPlace(PartId tool, Vector2 screen)
+    private async Task<ComposedPlacement?> ClickedPlace(PartId tool, BenchAim aim)
     {
         var mover = NewMover(tool);
-        if (BenchUnder(mover, screen) is not { } pointed) return PointerPlacement(mover, screen);
+        if (BenchUnder(mover, aim) is not { } pointed) return PointerPlacement(mover, aim);
         _search.PointAt(pointed);
         _search.Finish();
         var place = SearchPreview(mover);
@@ -306,9 +303,9 @@ public partial class Workshop
         finishing.Answer.SetResult(found);
     }
 
-    private PointedSurface? SurfaceUnder(SnapMover mover, Vector2 screen, GrabbedFoot? grabbed = null) =>
-        World.Placement.Under(World.Construction.Instances, mover.Body, _camera.ProjectRayOrigin(screen), _camera.ProjectRayNormal(screen), grabbed,
-            far: grabbed is not null && PagePixels(screen - _grabScreen - _dragPressScreen) >= LargestNudgePixels);
+    private PointedSurface? SurfaceUnder(SnapMover mover, BenchAim aim, GrabbedFoot? grabbed = null) =>
+        World.Placement.Under(World.Construction.Instances, mover.Body, aim.Origin, aim.Direction, grabbed,
+            far: grabbed is not null && PagePixels(aim.At - _grabScreen - _dragPressScreen) >= LargestNudgePixels);
 
     /// <summary>A drag shorter than this, in pixels of the page, only nudges a part, by mouse and by finger alike.</summary>
     private const float LargestNudgePixels = 24f;
@@ -358,7 +355,7 @@ public partial class Workshop
             part.Position = World.Placement.OnGrid(Mover(part), at, part.Quaternion) with { Z = _pointerStart.Origin.Z };
             return;
         }
-        if (SurfaceUnder(Mover(part), screen + _grabScreen, _grabbedFoot) is not { } pointed) return;
+        if (SurfaceUnder(Mover(part), AimAt(screen + _grabScreen), _grabbedFoot) is not { } pointed) return;
         _search.PointAt(pointed);
         FollowPointer(part);
     }
@@ -402,9 +399,9 @@ public partial class Workshop
         if (((TorusMesh)_snapMarker.Mesh).OuterRadius != radius + SnapRingThickness)
             _snapMarker.Mesh = WorkshopArtwork.RingMesh(radius, SnapRingThickness);
         _snapMarker.Name = "SnapSocketMarker";
-        _snapMarker.Position = joined.Joint;
         // The ring is symmetric: an axis pointing straight down needs no turn.
-        _snapMarker.Quaternion = joined.Axis.Dot(Vector3.Up) > -.999f ? new Quaternion(Vector3.Up, joined.Axis.Normalized()) : Quaternion.Identity;
+        var turn = joined.Axis.Dot(Vector3.Up) > -.999f ? new Quaternion(Vector3.Up, joined.Axis.Normalized()) : Quaternion.Identity;
+        WorkshopPhysicalPresentation.Move(_snapMarker, new(new Basis(turn), joined.Joint));
         _snapMarker.Visible = true;
     }
 
@@ -454,6 +451,7 @@ public partial class Workshop
         RefreshPlacementPreview();
         RefreshToolVisibility();
         RefreshToolBar();
+        ShowButtonWords();
         FitPanels();
         RefreshStrands();
         PlaceSlowRun();
@@ -527,15 +525,15 @@ public partial class Workshop
             ShowSnap(null);
             return;
         }
-        var mover = NewMover(tool);
-        if (BenchUnder(mover, at) is { } pointed)
+        var (mover, aim) = (NewMover(tool), AimAt(at));
+        if (BenchUnder(mover, aim) is { } pointed)
         {
             _search.PointAt(pointed);
             SearchPreview(mover);
             return;
         }
         _search.Stop();
-        ShowPreview(PointerPlacement(mover, at));
+        ShowPreview(PointerPlacement(mover, aim));
     }
 
     /// <summary>Goes on with the search for the new part's place, and shows its answer or, when that takes long, the part unjudged.</summary>
@@ -556,7 +554,7 @@ public partial class Workshop
         if (_preview == null) return;
         _preview.SetOpacity(opacity);
         _preview.Visible = composed.Refusal == PlacementRefusal.None;
-        if (_preview.Visible) (_preview.Position, _preview.Quaternion) = (composed.Position, composed.Rotation);
+        if (_preview.Visible) WorkshopPhysicalPresentation.Move(_preview, new(new Basis(composed.Rotation), composed.Position));
         ShowSnap(_preview.Visible ? composed.Snap : null);
     }
 

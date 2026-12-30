@@ -97,6 +97,17 @@ internal sealed class ContactWorkReleases : IContactWorkReleases
         return false;
     }
 
+    /// <summary>Whether a work under one of <paramref name="point"/>'s colliders would release on a body at rest, whose approach is 0.</summary>
+    public bool ReleasesAtRest(ContactPoint point) => ReleasesAtRest(point.ColA.Index) || ReleasesAtRest(point.ColB.Index);
+
+    private bool ReleasesAtRest(int collider)
+    {
+        if (_index is null) return false;
+        foreach (var work in _index.Rows(ContactRowKind.Work, collider))
+            if (ContactQualification.Reaches(0f, _rules[work].AdmissionSpeed)) return true;
+        return false;
+    }
+
     /// <summary>The works the point qualifies for, in slot order: the index's works under its two colliders, merged, each kept when the
     /// body across from its owner is admitted and the approach reaches its admission speed. Read once per point.</summary>
     private void Qualify(ContactPoint point, float approach)

@@ -84,7 +84,6 @@ public partial class NumberRow : HBoxContainer
                 Stepped?.Invoke();
             };
             button.LetGo += End;
-            button.ButtonDown += _field.ReleaseFocus;
             return button;
         }
     }
@@ -93,11 +92,19 @@ public partial class NumberRow : HBoxContainer
     private static bool IsFinger(InputEventMouseButton press) => press.Device == InputEvent.DeviceIdEmulation;
 
     /// <summary>A field with the keyboard makes the browser type into an element of its own. A phone then opens its keyboard, and the
-    /// canvas never hears that the page is hidden. So a finger does not give the field the keyboard.</summary>
+    /// canvas never hears that the page is hidden. So a finger does not give the field the keyboard. A press elsewhere takes it away, but the
+    /// page does that (<see cref="LeaveFor"/>): it hears of the press after this row, and must know of it before the typing ends.</summary>
     public override void _Input(InputEvent @event)
     {
-        if (@event is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true } press)
-            _field.FocusMode = IsFinger(press) ? FocusModeEnum.None : FocusModeEnum.All;
+        if (@event is not InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true } press) return;
+        if (_field.HasFocus() && !HasNumberAt(press.Position)) return;
+        _field.FocusMode = IsFinger(press) ? FocusModeEnum.None : FocusModeEnum.All;
+    }
+
+    /// <summary>Gives the keyboard back when the player presses elsewhere.</summary>
+    public void LeaveFor(Vector2 press)
+    {
+        if (!HasNumberAt(press)) _field.ReleaseFocus();
     }
 
     /// <summary>The panel's keys type into this number: it shows where, without the keyboard.</summary>
@@ -143,6 +150,7 @@ public partial class NumberRow : HBoxContainer
         row._field.Name = name;
         row._less.SetMeta("action_label", name + " −");
         row._more.SetMeta("action_label", name + " +");
+        (row._less.Words, row._more.Words) = (new(caption.Words, "make it smaller"), new(caption.Words, "make it larger"));
         row.Show(value);
         return row;
     }
@@ -271,8 +279,8 @@ public partial class Workshop
     private void SayOutsideRange()
     {
         if (_workshopUiRemoved) return;
-        _status.Text = WorkshopRejectionWords.OutsideRange;
-        if (!_line.IsEmpty) Join(new(nameof(SayOutsideRange), () => { _status.Text = WorkshopRejectionWords.OutsideRange; return Task.FromResult(true); }));
+        SayNotDone(WorkshopRejectionWords.OutsideRange);
+        if (!_line.IsEmpty) Join(new(nameof(SayOutsideRange), () => { SayNotDone(WorkshopRejectionWords.OutsideRange); return Task.FromResult(true); }));
     }
 
     /// <summary>Ends every number that is being held, typed or dragged, which puts it in the line.</summary>
@@ -295,6 +303,7 @@ public partial class Workshop
         {
             _numberRefused = false;
             if (_numberPad.Row is { } typed && !_numberPad.Keeps(mouse.Position)) _leaving = typed;
+            if (GetViewport().GuiGetFocusOwner()?.GetParent() is NumberRow withKeyboard) withKeyboard.LeaveFor(mouse.Position);
             return;
         }
         _lifts++;

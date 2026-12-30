@@ -30,7 +30,10 @@ internal sealed class SolverDiagnostics
     public int Substeps { get; private set; }
     public float ResidualMetres { get; private set; }
     public float ResidualRadians { get; private set; }
+    /// <summary>The collider pairs whose contacts were searched this tick; a stored island's are not (Physics Core §5.3, life of an
+    /// island).</summary>
     public long CandidatePairs { get; private set; }
+    /// <summary>The worked contacts of the tick: the searched pairs found touching, not those of stored islands.</summary>
     public long ContactsProduced { get; private set; }
     /// <summary>The distances the tick's hollow pair searches measured, over its substeps (Hollow SDF Geometry §3).</summary>
     public long SurfaceDistances { get; private set; }
@@ -40,6 +43,10 @@ internal sealed class SolverDiagnostics
     public long ExitSweepPoints { get; private set; }
     /// <summary>The tick's dynamic-tree leaves reinserted because their margin box left their fat box (ENGINE-SPATIAL-QUERIES D4).</summary>
     public long Reinsertions { get; private set; }
+    /// <summary>The rows that entered the row table's order in the tick and those that left it, over its substeps
+    /// (<see cref="RowTable.Joined"/>, <see cref="RowTable.Left"/>).</summary>
+    public long RowsJoined { get; private set; }
+    public long RowsLeft { get; private set; }
     public long AllocatedBytes { get; private set; }
     public ReadOnlySpan<SolveRecord> Solves => _solves.AsSpan(0, _solveCount);
     public ReadOnlySpan<ShortfallRecord> Shortfalls => _shortfalls.AsSpan(0, _shortfallCount);
@@ -99,7 +106,7 @@ internal sealed class SolverDiagnostics
     {
         _solveCount = 0; _shortfallCount = 0; _substep = -1; Substeps = 0;
         ResidualMetres = 0f; ResidualRadians = 0f; CandidatePairs = 0; ContactsProduced = 0; AllocatedBytes = 0;
-        Reinsertions = 0; SurfaceDistances = 0; RegionPoints = 0; ExitSweepPoints = 0;
+        RowsJoined = 0; RowsLeft = 0; Reinsertions = 0; SurfaceDistances = 0; RegionPoints = 0; ExitSweepPoints = 0;
         Array.Clear(_visits);
         Array.Clear(_rowEntries); Array.Clear(_rowContacts);
         _open = true;
@@ -111,6 +118,14 @@ internal sealed class SolverDiagnostics
         RequireOpen();
         _substep++;
         Substeps = _substep + 1;
+    }
+
+    /// <summary>Adds one substep's rows that entered the table's order and that left it.</summary>
+    public void RecordRows(int joined, int left)
+    {
+        RequireSubstep();
+        RowsJoined += joined;
+        RowsLeft += left;
     }
 
     /// <summary>Records one L6 call: its pass, the view it solved and the result it returned.</summary>

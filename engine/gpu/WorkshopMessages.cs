@@ -125,9 +125,6 @@ public static class WorkshopMessages
         ValidateRopeGuideOwners(read, construction.Physics);
         var expectedRopes = read.Epoch.Value == 0 ? 0 : construction.Physics.TensileSpans.Length;
         if (read.Presentation.Ropes.Length != expectedRopes) throw new ArgumentException("Rope observation population differs from its installation.");
-        var cutOwners = new System.Collections.Generic.Dictionary<RopeSpanId, RopeRouteId>();
-        foreach (var span in construction.Physics.TensileSpans) cutOwners.Add(span.Id, span.Route);
-        var bodies = construction.Physics.Bodies.ToArray().ToDictionary(body => body.Id);
         for (var i = 0; i < read.Presentation.Ropes.Length; i++)
         {
             var rope = read.Presentation.Ropes[i];
@@ -135,7 +132,7 @@ public static class WorkshopMessages
             if (declared.Id != rope.Id || declared.Route != rope.Route || declared.Order != rope.Order ||
                 declared.BodyA != rope.BodyA || declared.BodyB != rope.BodyB || declared.MaximumLength != rope.MaximumLength ||
                 (rope.Integrity == RopeIntegrity.Intact && (rope.State == RopeState.Open) == declared.Complete) ||
-                (rope.CutSpan.Value != 0 && (!cutOwners.TryGetValue(rope.CutSpan, out var cutRoute) || cutRoute != rope.Route)) ||
+                (rope.CutSpan.Value != 0 && (!construction.SpanRoutes.TryGetValue(rope.CutSpan, out var cutRoute) || cutRoute != rope.Route)) ||
                 (read.Tick.Value == 0 && rope.Integrity != RopeIntegrity.Intact))
                 throw new ArgumentException("Rope observation names foreign ownership.");
             // One centimetre is below the strand's 2.5cm radius: enough for render/pose f32 rounding,
@@ -147,7 +144,7 @@ public static class WorkshopMessages
         }
         Vector3 Attachment(GpuBodyId owner, Vector3 local)
         {
-            var body = bodies[owner];
+            var body = construction.Bodies[owner];
             var cell = body.Cell; var position = body.Local; var rotation = body.Rotation;
             if (body.Motion == RigidMotionKind.Dynamic)
             {
@@ -326,7 +323,7 @@ public static class WorkshopMessages
     }
 
     internal static void ValidateResponseHeader(WorkshopResponseKind kind, WorkshopSimulationPhase phase,
-        WorkshopCommandResult result, CommandSequence sequence, PublicationSequence publication, SimulationEpoch epoch, bool hasScene)
+        WorkshopCommandResult result, CommandSequence sequence, PublicationSequence publication, SimulationEpoch epoch, bool namesScene)
     {
         if (!ClosedSet.IsDefined(kind) || !ClosedSet.IsDefined(phase) ||
             !ClosedSet.IsDefined(result.Outcome) || !ClosedSet.IsDefined(result.Reason) ||
@@ -336,8 +333,8 @@ public static class WorkshopMessages
         if (kind == WorkshopResponseKind.AutonomousEndpoint &&
             (phase != WorkshopSimulationPhase.Completed ||
              result != new WorkshopCommandResult(WorkshopCommandOutcome.Applied, WorkshopRejection.None) ||
-             epoch.Value == 0 || !hasScene))
-            throw new ArgumentException("Autonomous endpoint requires the completed installed scene and route.");
+             epoch.Value == 0 || !namesScene))
+            throw new ArgumentException("Autonomous endpoint requires the completed installed scene's name and route.");
     }
 
     internal static void ValidateScheduleIdentity(WorkshopResponse response)

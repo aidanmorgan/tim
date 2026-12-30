@@ -100,7 +100,7 @@ public partial class Workshop
 
     private void OpenSettings(GpuBodyId id)
     {
-        if (_selected is not { } part || part.AuthoredId != id) { _status.Text = WorkshopRejectionWords.ChangedMeanwhile; return; }
+        if (_selected is not { } part || part.AuthoredId != id) { SayNotDone(WorkshopRejectionWords.ChangedMeanwhile); return; }
         if (World.Construction.Instances.Single(instance => instance.Id == part.AuthoredId) is not WorkshopGenericInstance instance) return;
         var open = OpenPanel(instance, false);
         foreach (var descriptor in part.Definition.Parameters)

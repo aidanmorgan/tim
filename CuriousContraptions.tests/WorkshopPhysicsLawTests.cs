@@ -315,6 +315,19 @@ internal sealed partial class LawScene
         return id;
     }
 
+    /// <summary>A clipped extrusion on <paramref name="joint"/>'s second body: a box along the joint's axis from <paramref name="cut"/> in
+    /// the first body's frame to <paramref name="distal"/> in the second's, with cross-section half extents <paramref name="half"/>.</summary>
+    public void ClippedExtrusion(PrismaticConstraintId joint, float cut, float distal, Vector2 half)
+    {
+        var row = _prismatics.Single(value => value.Id == joint);
+        var extrusion = new ClippedExtrusionDeclaration(joint, row.BodyB, row.BodyA, cut, distal, half);
+        var (centre, extents) = extrusion.Bounds(0f);
+        var id = ChildCollider(row.BodyB, ColliderShapeKind.Box, row.FrameB.Position + Vector3.Transform(centre, row.FrameB.Rotation), 0f,
+            extents, row.FrameB.Rotation);
+        var index = _colliders.FindIndex(value => value.Id == id);
+        _colliders[index] = _colliders[index] with { Extrusion = extrusion };
+    }
+
     /// <summary>Declares a supplied drive on <paramref name="joint"/> (C-Gate).</summary>
     public void Drive(PrismaticConstraintId joint, float target, float maxSpeed, float stoppingAcceleration, float maxEffort, float maxPower) =>
         _drives.Add(new(joint, target, maxSpeed, stoppingAcceleration, maxEffort, maxPower));

@@ -29,6 +29,11 @@ public partial class Workshop
     private readonly record struct MarksFor(WorkshopConnectionDomain Domain, int Machine, bool Changing, GpuBodyId? Named, float? Layer, GpuBodyId? Kept, BenchView View);
     /// <summary>What the marks were drawn for.</summary>
     private readonly record struct MarksSeen(MarksFor? Marks, BenchPage Page, ConnectionEnd? Held, int Judged, int? Hovered);
+    /// <summary>What moves with the pointer was drawn for this. While it stays the same nothing is drawn again, because Godot takes every
+    /// write for a change of the picture.</summary>
+    private readonly record struct HandSeen(StrandInHand? Strand, WordsAtHand? Words);
+    private readonly record struct StrandInHand(WorkshopConnectionDomain Domain, Vector2 From, Vector2 To);
+    private readonly record struct WordsAtHand(string Words, Vector2 At, Vector2? Mark, Vector2 Page, bool Refused);
     /// <summary>Why something was not done, and where that stands on the page. It goes when the pointer has gone away from
     /// <paramref name="Pointer"/>.</summary>
     private readonly record struct Reason(string Words, Vector2 At, Vector2 Pointer);
@@ -44,6 +49,7 @@ public partial class Workshop
     private (WorkshopInstances? Parts, int Count) _machine;
     private MarksFor? _marksFor;
     private MarksSeen _marksSeen;
+    private HandSeen _handSeen;
     private BenchPage _benchPage = new(Vector2.Zero, []);
     private StrandOffers? _offers;
     private Vector2 _pointer;
@@ -168,14 +174,18 @@ public partial class Workshop
     /// <summary>The strand to the pointer or to the point it has snapped to, and the words there.</summary>
     private void PaintHand(int? hovered)
     {
-        var hand = new HandPicture();
         SocketMark? near = hovered is { } index ? _marks[index] : null;
-        if (_marksFor is { } shown && _tools.Held is { } held && StartOf(held) is { } from)
-            hand.Strand(ConnectionKinds.Of(shown.Domain), from, near is { } fitting && LookOf(fitting, true) == MarkLook.Lit ? fitting.At : _pointer);
+        StrandInHand? strand = _marksFor is { } shown && _tools.Held is { } held && StartOf(held) is { } from
+            ? new(shown.Domain, from, near is { } fitting && LookOf(fitting, true) == MarkLook.Lit ? fitting.At : _pointer) : null;
         var words = _reason is { } reason ? reason.Words
             : near is { Sockets: [var only] } && _points[only].End.Part != _tools.Named ? _points[only].Words : "";
-        if (words.Length > 0)
-            hand.AtFinger(BenchPoints.AtFinger(Layout.Page, _reason?.At ?? _pointer, near?.At, BenchDrawing.NameBox(words, Layout.Page.X)), words, _reason is not null);
+        var seen = new HandSeen(strand, words.Length > 0 ? new(words, _reason?.At ?? _pointer, near?.At, Layout.Page, _reason is not null) : null);
+        if (seen == _handSeen) return;
+        _handSeen = seen;
+        var hand = new HandPicture();
+        if (strand is { } laid) hand.Strand(ConnectionKinds.Of(laid.Domain), laid.From, laid.To);
+        if (seen.Words is { } at)
+            hand.AtFinger(BenchPoints.AtFinger(at.Page, at.At, at.Mark, BenchDrawing.NameBox(at.Words, at.Page.X)), at.Words, at.Refused);
         _drawing.Hold(hand);
     }
 
@@ -190,7 +200,7 @@ public partial class Workshop
     private void PressWithTool(Vector2 at, WorkshopConnectionDomain domain)
     {
         _strandBegan = null;
-        var press = TakenAt(at, _markPlaces);
+        var press = TakenAt(AimAt(at), _markPlaces);
         if (press.Target == BenchTarget.Bench)
         {
             _tools.LetGo();
@@ -225,7 +235,7 @@ public partial class Workshop
         if (_strandBegan is not { } began) return;
         _strandBegan = null;
         if (_tools.Held is not { } held || at.DistanceTo(began) <= StaysInHand || !BenchPageNow().IsFree(at)) return;
-        var press = TakenAt(at, _markPlaces);
+        var press = TakenAt(AimAt(at), _markPlaces);
         if (press.Target != BenchTarget.Bench) Join(held, press, at);
     }
 
@@ -254,12 +264,12 @@ public partial class Workshop
         if (!_line.IsEmpty) _status.Text = "This is connected as soon as the last change is done.";
         AskToBuild(async () =>
         {
-            if (!IsThere(held.Part) || !IsThere(end)) { _status.Text = "This part is no longer there, so nothing was connected."; return false; }
+            if (!IsThere(held.Part) || !IsThere(end)) { SayNotDone("This part is no longer there, so nothing was connected."); return false; }
             var answer = question(ConnectionAdmission.Prepare(_core.Supply, World.Construction));
             if (answer.Refusal is { } refusal) { Refuse(ConnectionCauses.Text(refusal.Cause), at); return false; }
             if (answer.Connections.Length == 1) return await ReconnectAsync(answer.Connections[0], true);
             if (TakeBack()) ShowNames(part);
-            else _status.Text = $"{part.Definition.Title} has more than one point, so nothing was connected.";
+            else SayNotDone($"{part.Definition.Title} has more than one point, so nothing was connected.");
             return false;
         }, () => TakeBack(), ofThisMachine: true);
 
@@ -290,14 +300,15 @@ public partial class Workshop
         _reason = null;
     }
 
-    /// <summary>Says why something is not done: on the status line, and on the bench where the player looks. That is at the pointer, or beside
-    /// the selected part after a key. A strand stays in hand, so that the player can go on to another part.</summary>
+    /// <summary>Says why something is not done: on the status line, and on the bench where the player asked for it. That is where the pointer was then, or
+    /// beside the selected part after a key. A strand stays in hand, so that the player can go on to another part.</summary>
     private void Refuse(string why, Vector2? at = null)
     {
-        _status.Text = _refusedWords = why;
-        var place = at ?? _askedFrom switch
+        SayNotDone(why);
+        var (from, pointer) = _line.UnderWay?.Asked ?? (_askedFrom, _pointer);
+        var place = at ?? from switch
         {
-            AskedFrom.Bench => _pointer,
+            AskedFrom.Bench => pointer,
             AskedFrom.Keyboard when _selected is { } part => _camera.UnprojectPosition(part.GlobalPosition),
             _ => null
         };

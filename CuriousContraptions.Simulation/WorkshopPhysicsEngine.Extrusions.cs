@@ -1,15 +1,21 @@
 using System;
+using System.Collections.Generic;
 using System.Numerics;
 using CuriousContraptions.Abstractions;
 using CuriousContraptions.Abstractions.Mechanical;
 using CuriousContraptions.Gpu;
+using CuriousContraptions.Simulation.Rows;
 
 namespace CuriousContraptions.Simulation;
 
 internal sealed partial class WorkshopPhysicsEngine
 {
+    /// <summary>The colliders of static bodies whose shape or place follows other bodies.</summary>
+    private readonly List<SimCollider> _movingOnStatic = [];
+
     private void BindExtrusions(ReadOnlySpan<byte> world, PhysicsWorldLayout layout)
     {
+        _movingOnStatic.Clear();
         foreach (var collider in _colliders)
         {
             var offset = layout.ColliderOffset(collider.Index);
@@ -19,6 +25,20 @@ internal sealed partial class WorkshopPhysicsEngine
             collider.Cut = ReadF32(world, offset + PhysicsGpuAbi.ColliderExtrusionCutOffset);
             collider.DistalOffset = ReadF32(world, offset + PhysicsGpuAbi.ColliderExtrusionDistalOffset);
             WorkshopCollisionKernels.RefreshCollider(collider);
+            if (collider.Body.Motion == RigidMotionKind.Static) _movingOnStatic.Add(collider);
+        }
+    }
+
+    /// <summary>Once the bodies have moved: a collider of a static body whose shape or place followed them wakes what touches it, as a
+    /// changed gas shape does (Physics Core §5.3, <see cref="WakeCause.ShapeChange"/>). One that did not change wakes nothing.</summary>
+    private void WakeAroundMovedColliders()
+    {
+        foreach (var collider in _movingOnStatic)
+        {
+            var before = (collider.Px, collider.Py, collider.Pz, collider.Qx, collider.Qy, collider.Qz, collider.Qw, collider.Hy);
+            WorkshopCollisionKernels.RefreshCollider(collider);
+            if (before != (collider.Px, collider.Py, collider.Pz, collider.Qx, collider.Qy, collider.Qz, collider.Qw, collider.Hy))
+                WakeAround(collider, WakeCause.ShapeChange);
         }
     }
 

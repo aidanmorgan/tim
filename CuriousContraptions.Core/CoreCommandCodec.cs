@@ -14,8 +14,9 @@ public sealed class CoreCommandCodec : ICommandCodec
     public byte[] EncodeResponse(WorkshopResponse response) => WorkshopWireFlatBuffers.EncodeResponse(response);
     public WorkshopResponse DecodeResponse(ReadOnlySpan<byte> bytes, TickContent content = TickContent.Whole) =>
         WorkshopWireFlatBuffers.DecodeResponse(bytes, content);
-    public int TickRoom(WorkshopResponse installation) => checked(EncodeResponse(installation with { Scene = null }).Length +
-        PhysicsMotionRead.RecordBytes((long)installation.Read.Bodies.Count * installation.Scene!.Settings.PhysicalStepsPerCommit));
+    public int TickRoom(WorkshopResponse installation, WorkshopCadenceSettings settings) =>
+        checked(EncodeResponse(installation with { Scene = null, InstalledScene = null }).Length +
+            PhysicsMotionRead.RecordBytes((long)installation.Read.Bodies.Count * settings.PhysicalStepsPerCommit));
     public byte[] EncodeObservations(WorkshopObservationBatch batch) => WorkshopWireFlatBuffers.EncodeObservations(batch);
     public WorkshopObservationBatch DecodeObservations(ReadOnlySpan<byte> bytes) => WorkshopWireFlatBuffers.DecodeObservations(bytes);
     public IWorkshopResponseEncoder CreateResponseEncoder() => new CoreResponseEncoder();

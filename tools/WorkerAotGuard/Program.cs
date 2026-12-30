@@ -16,7 +16,7 @@ internal static class Program
           native-modules <dotnet.native.wasm> <assembly name>...                 (b) every engine AOT module is in the native module
           il-stripped <pair list> <method list folder>                           (c) each "stripped|aot input" pair differs
           simd <llvm-objdump> <object> <symbol prefix> <report> <type>...         (d) f32x4 arithmetic in each named type
-          host-copies <pair list>                                                each "worker file|host copy" pair and its .br/.gz match
+          host-copies <pair list>                                                each "worker file|host copy" pair matches
           compiled <llvm-nm> <pair list>                                         (e) each "assembly|AOT object" pair has code for every method
         """;
 

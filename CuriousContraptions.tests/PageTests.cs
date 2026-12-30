@@ -188,6 +188,7 @@ public sealed partial class PalettePlacementTests
     [Theory]
     [InlineData(1280, 720)]
     [InlineData(1366, 650)]
+    [InlineData(1440, 900)]
     [InlineData(1920, 1080)]
     [InlineData(1093, 520)]
     public void TheStatusLineShowsAllItsWords(int width, int height) => OnPage(width, height, 1, (scene, _) =>

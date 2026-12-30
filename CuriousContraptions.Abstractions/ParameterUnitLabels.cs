@@ -10,7 +10,7 @@ public static class ParameterUnitLabels
     private static readonly FrozenDictionary<ParameterUnit, string> Labels = new Dictionary<ParameterUnit, string>
     {
         [ParameterUnit.None] = "",
-        [ParameterUnit.InverseSecond] = "s⁻¹",
+        [ParameterUnit.InverseSecond] = "1/s",
         [ParameterUnit.RadianPerSecondPerNewton] = "rad/s/N",
         [ParameterUnit.NewtonSecond] = "N·s",
         [ParameterUnit.Pascal] = "Pa",

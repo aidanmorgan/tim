@@ -49,7 +49,7 @@ public partial class Workshop
         catch (Exception error)
         {
             var failure = WorkshopUiFailure.Report(error, Diagnostics);
-            if (!_workshopUiRemoved) _status.Text = failure;
+            if (!_workshopUiRemoved) SayNotDone(failure);
             return false;
         }
         finally { if (!_workshopUiRemoved) RefreshAtmosphere(); }

@@ -13,10 +13,14 @@ namespace CuriousContraptions.Simulation.Rows;
 /// the admitted source table; a store by its store handle.</summary>
 internal sealed class LedgerProvision
 {
-    private readonly SortedDictionary<(ulong Drive, int Source), float> _lanes = [];
+    /// <summary>One request lane and its grant for the tick (J).</summary>
+    private readonly record struct Lane(ulong Drive, int Source, float Grant);
+
+    /// <summary>The tick's lanes in (drive source, electrical source) order, which is also the order of their payers.</summary>
+    private readonly List<Lane> _lanes = [];
     private readonly Dictionary<ulong, int> _stores = [];
-    private readonly Dictionary<(ulong Drive, int Source), int> _payers = [];
-    private readonly List<(ulong Drive, int Source)> _order = [];
+    /// <summary>The first lane's payer in the open substep; the other lanes' follow it.</summary>
+    private int _firstPayer;
 
     /// <summary>Starts a tick: forgets the previous tick's grants and store payers.</summary>
     public void BeginTick()
@@ -27,7 +31,31 @@ internal sealed class LedgerProvision
 
     /// <summary>Sets the grant (J) of drive <paramref name="drive"/>'s request lane on source <paramref name="source"/> for this tick:
     /// that lane's share of the source's reservation.</summary>
-    public void Grant(ulong drive, int source, float grant) => _lanes[(drive, source)] = grant;
+    public void Grant(ulong drive, int source, float grant)
+    {
+        var at = LaneFrom(drive, source);
+        var lane = new Lane(drive, source, grant);
+        if (IsLane(at, drive, source)) _lanes[at] = lane;
+        else _lanes.Insert(at, lane);
+    }
+
+    /// <summary>The place of the first lane that is not before (<paramref name="drive"/>, <paramref name="source"/>), found by
+    /// halving.</summary>
+    private int LaneFrom(ulong drive, int source)
+    {
+        var (low, high) = (0, _lanes.Count);
+        while (low < high)
+        {
+            var middle = (low + high) / 2;
+            var lane = _lanes[middle];
+            if (lane.Drive < drive || (lane.Drive == drive && lane.Source < source)) low = middle + 1;
+            else high = middle;
+        }
+        return low;
+    }
+
+    private bool IsLane(int lane, ulong drive, int source) =>
+        lane < _lanes.Count && _lanes[lane].Drive == drive && _lanes[lane].Source == source;
 
     /// <summary>Names store handle <paramref name="store"/>, the store of the powered store node drive <paramref name="drive"/>'s
     /// closed route reaches this tick (<see cref="CuriousContraptions.Gpu.PhysicsTickInputs.DriveStores"/>), as its row's store payer.</summary>
@@ -39,41 +67,39 @@ internal sealed class LedgerProvision
     {
         if (balances.Length != capacities.Length) throw new ArgumentException("Every store needs a balance and a capacity.");
         payers.Clear();
-        _payers.Clear();
         for (var store = 0; store < balances.Length; store++) payers.AddStore(balances[store], capacities[store]);
-        _order.Clear();
-        _order.AddRange(_lanes.Keys);
-        foreach (var lane in _order) _payers[lane] = payers.AddGrant(LedgerPayers.SubstepGrant(_lanes[lane], substeps));
+        _firstPayer = balances.Length;
+        foreach (var lane in _lanes) payers.AddGrant(LedgerPayers.SubstepGrant(lane.Grant, substeps));
     }
 
     /// <summary>L4: gives each drive row its lanes' grant payers as its consumer set, each with the share it holds this substep, and
     /// its tick's store payer, if it has one (a store's payer index is its store handle).</summary>
     public void Assign(RowTable table, LedgerPayers payers)
     {
-        for (var r = 0; r < table.Count; r++)
+        foreach (var r in table.Rows)
         {
             if (table.Key[r].Family != RowFamily.DriveRow) continue;
             var drive = table.Key[r].Source;
             if (_stores.TryGetValue(drive, out var store)) table.StorePayer[r] = store;
-            foreach (var lane in _order)
-                if (lane.Drive == drive)
-                {
-                    var payer = _payers[lane];
-                    table.AddConsumer(r, payer, payers.Amount[payer]);
-                }
+            for (var lane = LaneFrom(drive, 0); lane < _lanes.Count && _lanes[lane].Drive == drive; lane++)
+                table.AddConsumer(r, LanePayer(lane), payers.Amount[LanePayer(lane)]);
         }
     }
 
     /// <summary>The payer handle of consumer <paramref name="drive"/>'s lane on source <paramref name="source"/> in the open substep; −1
     /// when it has no lane this tick.</summary>
-    public int Payer(ulong drive, int source) => _payers.TryGetValue((drive, source), out var payer) ? payer : -1;
+    public int Payer(ulong drive, int source)
+    {
+        var lane = LaneFrom(drive, source);
+        return IsLane(lane, drive, source) ? LanePayer(lane) : -1;
+    }
 
     /// <summary>The open substep's lane count; <see cref="LaneSource"/> and <see cref="LanePayer"/> read each lane in payer order.</summary>
-    public int LaneCount => _order.Count;
+    public int LaneCount => _lanes.Count;
 
     /// <summary>Lane <paramref name="lane"/>'s paying source, its index in the admitted source table.</summary>
-    public int LaneSource(int lane) => _order[lane].Source;
+    public int LaneSource(int lane) => _lanes[lane].Source;
 
     /// <summary>Lane <paramref name="lane"/>'s payer handle in the open substep.</summary>
-    public int LanePayer(int lane) => _payers[_order[lane]];
+    public int LanePayer(int lane) => _firstPayer + lane;
 }

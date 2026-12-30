@@ -807,7 +807,7 @@ public sealed class VisibleSolidColliderTests
     {
         using var arrays = primitive.GetMeshArrays();
         var mesh = new ArrayMesh();
-        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+        WorkshopArtwork.AddSurface(mesh, Mesh.PrimitiveType.Triangles, arrays);
         return mesh;
     }
 
@@ -853,7 +853,7 @@ public sealed class VisibleSolidColliderTests
         arrays.Resize((int)Mesh.ArrayType.Max);
         arrays[(int)Mesh.ArrayType.Vertex] = vertices.ToArray();
         if (indices is not null) arrays[(int)Mesh.ArrayType.Index] = indices.ToArray();
-        mesh.AddSurfaceFromArrays(primitive, arrays);
+        WorkshopArtwork.AddSurface(mesh, primitive, arrays);
     }
 
     /// <summary>A control mesh has the intended structure (its surface count, every surface's primitive, and whether its first surface is

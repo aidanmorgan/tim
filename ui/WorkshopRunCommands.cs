@@ -177,7 +177,7 @@ public partial class Workshop
             var behind = _line.Unanswered.SkipWhile(press => !press.OfRun).ToHashSet();
             DropWaiting(behind.Contains);
         }
-        _status.Text = WaitingDropped;
+        SayNotDone(WaitingDropped);
         ShowMachineControls();
     }
 
