@@ -1041,7 +1041,7 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **evidence:** found by reading. It has not been seen in Chrome. The native test client delivers both in step, so no native test can show it.
 - **rationale:** ordering across the channels is a protocol change, outside the hotfix.
 - **destination:** the next Animation worker lifecycle slice, with the entry above.
-- **status:** open.
+- **status:** RESOLVED by `PLAY-KEEP` (31 December 2026; [contract](spec-play-clear.md#play-keep), "Settled while building"). It was seen in Chrome when the page began to open a kept machine: 12 of 33 reloads hung. The worker now holds a request for a later installation until that one comes. Tests: `WorkerHostStartupTests.AControlThatComesBeforeItsInstallationIsAnsweredAfterIt` and `AControlWhoseInstallationIsTakenBackIsRefusedAndTheNextIsTaken`.
 
 ### A wider clock exchange for slow computers (live-load-repair blind review C2, 24 December 2026)
 

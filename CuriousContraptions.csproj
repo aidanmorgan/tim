@@ -58,6 +58,7 @@
         <Compile Include="ui/WaitingLine.cs" />
         <Compile Include="ui/WorkshopPresses.cs" />
         <Compile Include="ui/MachineKeeper.cs" />
+        <Compile Include="ui/EngineLog.cs" />
         <Compile Include="ui/WorkshopKeeping.cs" />
         <Compile Include="ui/WorkshopSettings.cs" />
         <Compile Include="ui/WorkshopUiFailure.cs" />

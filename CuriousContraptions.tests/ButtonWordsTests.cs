@@ -154,6 +154,7 @@ public sealed partial class PalettePlacementTests
         var (scene, _) = BenchScene(new("ball"), PlacementAnswer.Applied, new MemoryStore());
         try
         {
+            PlaceAt(scene, new("ball"), new(-3, 3, 0));
             Frame(scene);
             Action(scene, "Save");
             for (var time = 1; time <= 2; time++)

@@ -153,6 +153,31 @@ public sealed partial class PalettePlacementTests
         }
     }
 
+    /// <summary>Save replaces an older save by a machine, but never by an empty bench. failure: a player who presses Save where Load used to be
+    /// loses the saved machine; Load then brings an empty bench.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SaveReplacesAMachineOnlyByAMachine(bool emptied) => InTurn(() => Visit(MemoryStore.NewBrowser(), scene =>
+    {
+        Open(scene, default);
+        PlaceAt(scene, new("ball"), new(-2, 3, 0));
+        Action(scene, "Save");
+        var wanted = scene.World.Construction;
+        if (emptied) Action(scene, "Start again");
+        else
+        {
+            PlaceAt(scene, new("lamp"), new(2, 3, 0));
+            wanted = scene.World.Construction;
+        }
+        Action(scene, "Save");
+        Assert.Equal(emptied ? "The bench is empty, so nothing was saved. Load opens what you saved before." : "Saved in this browser.", Status(scene));
+        if (!emptied) Action(scene, "Start again");
+        Assert.Empty(scene.World.Construction.Instances);
+        Action(scene, "Load");
+        AssertSameMachine(wanted, scene.World.Construction);
+    }));
+
     /// <summary>M2. Each level brings its own machine back, in this visit and after a reload, and none of it touches the save that the player made.
     /// What a Load brings is kept like any other change. failure: a look at another lesson costs the machine, or the next Load brings a
     /// machine that was never saved.</summary>

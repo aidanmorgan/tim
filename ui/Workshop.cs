@@ -120,7 +120,7 @@ public partial class Workshop : Node3D
     protected void RefuseStartup(EngineProviderException error)
     {
         ProcessMode = ProcessModeEnum.Disabled;
-        GD.PushError(error.ToString());
+        EngineLog.Error(error.ToString());
         AddChild(new Label { Text = error.Message });
     }
 
@@ -138,7 +138,7 @@ public partial class Workshop : Node3D
             // Without a machine there is nothing to process or draw.
             if (World is null) ProcessMode = ProcessModeEnum.Disabled;
             // Once diagnostics exist, StartWorkshop has recorded the failure as a fault.
-            if (Diagnostics is null) GD.PushError(error.ToString());
+            if (Diagnostics is null) EngineLog.Error(error.ToString());
             await ShowStartupFailure(error.Message);
         }
     }
@@ -147,8 +147,8 @@ public partial class Workshop : Node3D
     /// console. The journal alone is seen by nobody outside the page.</summary>
     private static void LogDefect(WorkshopDiagnostic record)
     {
-        if (record is WorkshopFaultDiagnostic { Kind: WorkshopFaultKind.Fault } fault) GD.PushError($"Workshop fault at {fault.Site}: {fault.Detail}");
-        else if (record is WorkshopTickFailureDiagnostic tick) GD.PushError($"Workshop tick failed: {tick.Fault}, answered {tick.Result}");
+        if (record is WorkshopFaultDiagnostic { Kind: WorkshopFaultKind.Fault } fault) EngineLog.Error($"Workshop fault at {fault.Site}: {fault.Detail}");
+        else if (record is WorkshopTickFailureDiagnostic tick) EngineLog.Error($"Workshop tick failed: {tick.Fault}, answered {tick.Result}");
     }
 
     private async Task StartWorkshop()
@@ -667,11 +667,11 @@ public partial class Workshop : Node3D
         {
             // Logged with its context, never rethrown: an exception escaping an async void handler terminates the browser
             // .NET runtime. The admitted part stays admitted and the Workshop leaves placement mode for the next placement.
-            GD.PushError($"Bench placement of '{chosen}' as body {placedId.Value} was admitted, but presenting it failed: {error}");
+            EngineLog.Error($"Bench placement of '{chosen}' as body {placedId.Value} was admitted, but presenting it failed: {error}");
             _tool = null;
             _dragging = false;
             try { ClearPreview(); RefreshPalette(); RefreshLayers(); }
-            catch (Exception recovery) { GD.PushError($"Leaving placement mode after body {placedId.Value} failed to present also failed: {recovery}"); }
+            catch (Exception recovery) { EngineLog.Error($"Leaving placement mode after body {placedId.Value} failed to present also failed: {recovery}"); }
             _status.Text = "The part was placed, but it could not be shown. Choose a part to continue.";
         }
         return true;
@@ -940,6 +940,8 @@ public partial class Workshop : Node3D
     {
         _tools.LetGo();
         if (!CanEdit) ShowBuildActionRefusal("Press Back to building before saving.");
+        // There is one save, and nobody means to replace a machine by nothing.
+        else if (World.Construction.Instances.Count == 0) SayNotDone(EmptyNotSaved);
         else if (World.WorkshopRead.Revision.Value == ulong.MaxValue) SayNotDone("This machine cannot be saved any more.");
         else return StoreAsync();
         return Task.FromResult(true);
@@ -959,7 +961,7 @@ public partial class Workshop : Node3D
             if (_workshopUiRemoved) return true;
             // The browser has the save, which can be loaded again whatever the machine answers.
             if (!result.Applicable || result.Result.Outcome != WorkshopCommandOutcome.Applied)
-                GD.PushWarning($"The machine did not take note of a stored save: {result.Result.Outcome}, {result.Result.Reason}.");
+                EngineLog.Error($"The machine did not take note of a stored save: {result.Result.Outcome}, {result.Result.Reason}.");
             _status.Text = Saved;
         }
         catch (Exception error)

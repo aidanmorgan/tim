@@ -2055,9 +2055,11 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
         var (scene, client) = BenchScene(new PartId("wall"), PlacementAnswer.Applied, new MemoryStore());
         try
         {
+            PlaceAt(scene, new("wall"), new(-3, 3, 0));
             Action(scene, "Save");
             Assert.Equal("Saved in this browser.", VisibleStatus(scene));
             var prior = scene.World.Construction;
+            Choose(scene, new("wall"));
             (client.Answer, client.RejectedFor) = (PlacementAnswer.Rejected, reason);
 
             Assert.Empty(ClickBench(scene));

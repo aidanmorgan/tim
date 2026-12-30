@@ -95,10 +95,10 @@ public partial class Workshop
     /// pool, where it terminates the .NET runtime (Story 9R.0c F1), so it is logged with its handler and shown, never rethrown.</summary>
     private void HandlerFailed(string handler, Exception error)
     {
-        GD.PushError($"Workshop handler '{handler}' failed: {error}");
+        EngineLog.Error($"Workshop handler '{handler}' failed: {error}");
         if (_workshopUiRemoved) return;
         try { SayNotDone(WorkshopRejectionWords.Defect); }
-        catch (Exception statusError) { GD.PushError($"Workshop handler '{handler}' could not show its failure: {statusError}"); }
+        catch (Exception statusError) { EngineLog.Error($"Workshop handler '{handler}' could not show its failure: {statusError}"); }
     }
 
     /// <summary>Says once in each transport state what the page waits for. An answer written in the meantime stays.</summary>

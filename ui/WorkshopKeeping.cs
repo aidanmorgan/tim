@@ -11,7 +11,7 @@ namespace CuriousContraptions;
 public partial class Workshop
 {
     private const string Saved = "Saved in this browser.", LoadedInPart = "Loaded, but not everything can be shown. Reload the page.",
-        MachineStays = "Your machine stays as it is.";
+        EmptyNotSaved = "The bench is empty, so nothing was saved. Load opens what you saved before.", MachineStays = "Your machine stays as it is.";
     private const string AsLeft = "Your machine is as you left it.", StartedAgain = "Started again. Undo brings your machine back.";
 
     private MachineKeeper _keeper = null!;

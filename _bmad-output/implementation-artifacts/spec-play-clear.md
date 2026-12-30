@@ -243,6 +243,9 @@ Two tabs: the last write counts, for each level by itself. The page does not say
 - In place of rule 9's last addition, "Your machine is kept." gives way to the sentence of rule 6, because the two contradict each other.
 - A kept machine that this device has no room for has its own sentence: "Your last machine here is now too large for this device."
 - A lesson or a difficulty that the simulation refuses has its own words, not those of a placed part.
+- Save with an empty bench stores nothing and says "The bench is empty, so nothing was saved. Load opens what you saved before." Save now stands where Load stood, and one wrong press there replaced a saved machine by nothing.
+- The page writes a fault to the browser's console without the .NET stack frame of the caller. The published build has no such frame, so `GD.PushError` threw there, and a browser whose storage refuses never got past "Starting the workshop".
+- **Engine-affecting, for review at the engine tier: the start of the Animation worker.** The page asks the worker directly to show or hide something, and the machine that this is about reaches the worker by another route. Nothing orders the two, so the request could come first; it was refused, and the page waited for ever. This happened in about a third of the reloads with a kept machine, and could happen at the next level and at Run. Now the worker holds one request that names a later machine than the installed one, and answers it when that machine is installed; if that machine is taken back, the page gets the answer "Rejected" and goes on. A request for an older machine is refused as before. The rule knows no element, and the wire format, the solver, collision and the order of the substeps stay as they are.
 - Small words that came with the slice: a repeated fall is counted ([the status line](../../docs/design/visual-and-ux-design.md)); the Fan runs on "Power" or "Belt"; the Balloon's point is "Rope"; and "Bounce lost", "Reach", "Turning force", "Catch reach", "Pull reach" and "Speed in wind" replace Damping, Stroke, Torque, the two margins and Speed per force.
 
 **Draws again:** the parts of another machine, as after Load. No row is added.
@@ -280,6 +283,21 @@ Two tabs: the last write counts, for each level by itself. The page does not say
 9. **A pause can be seen as long as it lasts:** "Paused" stands beside the clock, whatever the line says and with the Menu closed.
 10. **"Forgiving" and "Precise" stand at the two ends** of the difficulty slider.
 
+**From the live playtest of the plain words (31 December 2026), worst first:**
+
+11. **A refused connection names the tool.** In place of "This part takes something else." the line says what the part takes and which tool brings it, for example "AND gate takes power. Choose Power at the top." The gates need Power although they stand beside Delay and Latch, which use Signal.
+12. **Two ends of the same kind say what to do.** "Both of these give, or both take. One has to do the other." gets the next step: press the other point, or another part.
+13. **The hint of "The domino effect" can be followed.** Nothing on the page shows a metre, so "one metre from middle to middle" goes. The hint says that the ball falls straight down and must catch the top of the first domino; a domino moved 0.2 m under the ball solved it. This is the same place as `PLAY-CUES` 3 and 4; whichever slice comes first does it.
+14. **On an empty bench each tool names two parts that work together.** Power now names Pinball bumper and Impact switch, neither of which gives power; Signal and Belt have the same fault. The words name one part that gives and one that takes, both from the declared points.
+15. **Fine rotate explains itself.** Tip, Turn and Tilt each have their own words; a step reads "5 degrees further" and not "on by 5 degrees", which sounds like switching on; "Layer" and "depth in use" are explained or replaced; "1 parts" is "1 part". Its buttons are reached without scrolling, and Move and Turn stay in sight while the line names them.
+16. **Settings have names that a player can choose by.** Still to do: Stiffness, Tension, Winding per turn, Lift, Air drag, Shot energy, Charging power, Capacity, and "Charge at start (0 to 1)", which becomes a share in percent. The Battery's "Supply: Enabled" and the Fan's "Switch: On" get one wording. Damping, Stroke, Torque and the Fan's "Runs on" were done in `PLAY-KEEP`.
+17. **Sockets say what they do:** a gate's First, Second and Power in; Set, Reset and Turning out. Two rows never read the same: "Remove signal from Impact switch" names the socket, and so does "Connected" after Set and after Reset.
+18. **A refusal beside the pointer stays readable** at the left edge, where it now slides under the parts list.
+19. **The two turning rings can be told apart where they overlap.** The ring that lights up is the one that a press takes.
+20. **A part that leaves the top of the picture is named** as a fallen one is. The Balloon now goes without a word.
+21. **Everything on the page explains itself when the pointer rests on it:** also the lesson chooser, Atmosphere, Difficulty, the depth box and the rows of parts.
+22. **Milder words:** Atmosphere "Standard" and "Vacuum", Hold timer, Linear pusher, Clutch, and the sign for "without end", each with a word or an explanation that needs no schooling.
+
 **Draws again:** the line and the word beside the clock by their text, the button with "SOLVED!", the list when it opens. No row is added for the bench.
 
 ### Acceptance
@@ -295,6 +313,12 @@ Two tabs: the last write counts, for each level by itself. The page does not say
 - **N9** Paused, Menu closed, a part chosen: "Paused" is still seen. It goes with Resume.
 - **N10** "Precise" ends at the right end of the slider, "Forgiving" begins at its left end.
 - **N11** Chrome: someone who has not seen the game goes from opening the page through three lessons without being told where the next one is.
+- **N12** A connection refused because of its kind names what the part takes and the tool for it, one row for each kind of strand; the tool that it names then connects the part. Two giving and two taking ends each name the next step.
+- **N13** On an empty bench the two parts that each tool names can be connected with that tool.
+- **N14** The two connections of one part to Set and Reset have rows and messages that differ.
+- **N15** Near the left edge a refusal is wholly beside the parts list. Where two rings overlap, the lit one turns the part.
+- **N16** A Balloon that leaves the top of the picture is named on the line; one that stays in it is not.
+- **N17** Fine rotate, the names of settings and the explanations of items 21 and 22 are read in Chrome by someone who does not know the game; Fine rotate is used at 1440 by 900 without scrolling.
 
 ## PLAY-FITS
 
