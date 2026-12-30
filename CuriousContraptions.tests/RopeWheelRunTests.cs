@@ -97,8 +97,9 @@ public sealed class RopeWheelRunTests
     }
 
     /// <summary>W12. 6 kg draw 4 kg up over a wheel for half a second, straight or with their eye 1 m in front of the wheel. The
-    /// drawn wheel turns by the rope that passed it over the radius. failure: it turns by the way that the eye goes, which in front of the
-    /// wheel is more than the rope that it draws, or by a part of the way in the wheel's own plane.</summary>
+    /// drawn wheel turns by the rope that passed it over the radius. failure: it turns by the way that the eye goes, or by how much of that
+    /// lies in the wheel's own plane. In front of the wheel .22 m of rope pass it; the first defect turns it by .64 m, the second by .34 m.
+    /// 2 cm at the rim is what a player does not see.</summary>
     [Theory]
     [InlineData(0f)]
     [InlineData(1f)]

@@ -25,10 +25,13 @@ public sealed class RopeWheelPlaneTests
         private RouteGuideState[] _states;
 
         public Rope(Vector3 a, Vector3 b, params RouteGuide[] wheels)
+            : this(a, b, wheels, Enumerable.Repeat(Vector3.UnitY, wheels.Length).ToArray()) { }
+
+        public Rope(Vector3 a, Vector3 b, RouteGuide[] wheels, Vector3[] marks)
         {
             (A, B, Wheels) = (a, b, wheels);
             _states = new RouteGuideState[wheels.Length];
-            RopeGeometry.Start(a, b, wheels, Enumerable.Repeat(Vector3.UnitY, wheels.Length).ToArray(), _states);
+            RopeGeometry.Start(a, b, wheels, marks, _states);
         }
 
         public EvaluatedRopeRoute Path() => Path(new());
@@ -164,7 +167,11 @@ public sealed class RopeWheelPlaneTests
         { "over two wheels with a gap of .3 m", [new(0f, -.018f, 0f), new(.992f, .428f, 0f)],
             [new(-.775f, .342f, 0f), new(.104f, .955f, 0f)], [new(.062f, .996f, 0f), new(1.72f, -2.053f, 0f)] },
         { "over three wheels with gaps of .2 m", [new(0f, -.102f, 0f), new(.989f, -.395f, 0f), new(1.904f, -.399f, 0f)],
-            [new(-1.414f, .208f, 0f), new(1.24f, .608f, 0f)], [new(.482f, -.366f, 0f), new(.677f, -2.05f, 0f)] }
+            [new(-1.414f, .208f, 0f), new(1.24f, .608f, 0f)], [new(.482f, -.366f, 0f), new(.677f, -2.05f, 0f)] },
+        // The rope leaves the first wheel at 180 degrees and runs past the second, which it left while its neighbours were others. With the
+        // side of that time it was laid all the way round the second wheel, and jumped by .64 m.
+        { "round the second of two wheels with a gap of .15 m", [default, new(.945f, 0f, 0f)], [new(2.24f, -1.176f, 0f)],
+            [.. Enumerable.Range(-3, 45).Select(i => MathF.SinCos(MathF.PI * i / 36f)).Select(at => new Vector3(.945f + 2.19f * at.Cos, 2.19f * at.Sin, 0f))] }
     };
 
     // W2 and W11. An end crosses the line of two wheels' centres and the rope then leaves a wheel. The length changes only as the ends move,
@@ -191,6 +198,30 @@ public sealed class RopeWheelPlaneTests
         }
     }
 
+    // W2 and W3. Six wheels of a tackle, .6 m apart in rows 3 m apart, and the end is led 1.2 m round the last one, from 30 degrees before
+    // straight down to 50 past it. There the rope is the shorter one on the other side of the wheel: as long as a rope that is laid anew, and it
+    // pulls the end on, by the radius over the distance of the end. A rope that keeps its side pulls it back by as much and is .65 m too long.
+    [Fact]
+    public void TheEndOfATackleOfSixWheelsLedPastStraightDownIsPulledOn()
+    {
+        const float reach = 1.2f;
+        RouteGuide[] wheels = [.. Enumerable.Range(0, 6).Select(i => new RouteGuide(new(.6f * i, i % 2 == 1 ? 0f : -3f, 0f), Radius))];
+        Vector3[] marks = [.. Enumerable.Range(0, 6).Select(i => i % 2 == 1 ? Vector3.UnitY : -Vector3.UnitY)];
+        static Vector3 On(float degrees) => new(MathF.Cos(degrees * MathF.PI / 180f), MathF.Sin(degrees * MathF.PI / 180f), 0f);
+        var rope = new Rope(new(-Radius, 0f, 0f), wheels[^1].Centre + reach * On(-60f), wheels, marks);
+        var path = rope.Commit();
+        for (var i = 1; i <= 1600; i++)
+        {
+            var (before, from) = (path.TotalLength, rope.B);
+            rope.B = wheels[^1].Centre + reach * On(-60f - .05f * i);
+            path = rope.Commit();
+            Assert.True(MathF.Abs(path.TotalLength - before) <= 1.001f * Vector3.Distance(from, rope.B) + .0005f,
+                string.Create(CultureInfo.InvariantCulture, $"at {-60f - .05f * i} degrees: {before} m became {path.TotalLength} m"));
+        }
+        Assert.Equal(RopeGeometry.Lay(rope.A, rope.B, wheels, marks, new()).TotalLength, path.TotalLength, .001f);
+        Assert.Equal(Radius / reach, Vector3.Dot(path.PullB, On(-140f - 90f)), .001f);
+    }
+
     private static Vector3 Along(Vector3[] places, float share)
     {
         if (places.Length == 1) return places[0];
@@ -209,7 +240,9 @@ public sealed class RopeWheelPlaneTests
 
     // W11 for several wheels. The law measures the piece between two wheels as if they lay in one plane. When their planes are twisted, the
     // piece drawn from rim to rim is longer by up to r²/d where the rope runs along both wheels, and shorter by as much where it crosses over
-    // between them: 5.3 cm at 3 m. failure: a rope drawn past the rims, which is off its law by more.
+    // between them: 5.3 cm at 3 m. So .053 m is allowed over the two wheels and .107 m over the three. failure: a rope drawn straight to the
+    // tops of the wheels is .36 and .53 m too short, one that ends on the wrong side of the first of the two wheels .19 m too long, and one
+    // that cuts the arcs off the three wheels .25 m too short.
     [Theory]
     [MemberData(nameof(TwistedRopes))]
     public void ATightRopeOverTwistedWheelsIsDrawnOffItsLengthOnlyByTheTwist(Vector3 a, Vector3 b, Vector3[] centres)

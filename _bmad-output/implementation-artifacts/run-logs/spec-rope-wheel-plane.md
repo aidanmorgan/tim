@@ -125,3 +125,49 @@ Main 634e90b7 against the repair, optimised, windows of .25 s, in the order main
 | Allocated in the whole tick, kB | 55.5 → 58.0 | 128 → 141 | 451 → 510 |
 
 A whole Run of 30 s of the machine of 142 parts, which has no rope: medians 377 and 354 µs on main, 351 and 356 on the repair, 424 kB a tick on both.
+
+## E14. More than four wheels (the repair after f9042c2c, 31 December 2026)
+
+f9042c2c let four wheels at most choose their way round. In a tackle the wheels in the middle used these up, and the last one, where the load hangs, had no choice. Now one pass along the rope finds the shortest of all combinations, and every wheel has its choice.
+
+**The case found.** Wheels of .4 m, .6 m apart, in two rows 3 m apart. The end is led 1.2 m round the last one, from 30° before straight down to 50° past it. "Pull" is the part of the pull along the way that the end goes.
+
+| Wheels | Length of a rope laid anew | f9042c2c: length, pull | Repair: length, pull |
+| :--- | :--- | :--- | :--- |
+| 3 | 13.754 m | 13.754 m, +.33 | 13.754 m, +.33 |
+| 6 | 26.544 m | 27.190 m, −.33 | 26.544 m, +.33 |
+| 7 | 30.808 m | 31.453 m, −.33 | 30.808 m, +.33 |
+
+**Wandering ends, wheels in one plane.** One to eight wheels in rows and zigzags, .5 to 1.5 m apart, ends outside the wheels, 21,254,763 steps. The numbers are jumps over the movement of the ends, and in brackets the worst in metres.
+
+| Layout | f9042c2c | Repair |
+| :--- | :--- | :--- |
+| Zigzag, 5 wheels | 7 (2.62) | 0 |
+| Zigzag, 6 wheels | 31 (2.99) | 0 |
+| Zigzag, 7 wheels | 24 (3.02) | 0 |
+| Zigzag, 8 wheels | 29 (2.89) | 0 |
+| Row, 2 wheels | 3 (.64) | 1 (.13) |
+| All others | 0 | 0 |
+
+The one that is left: two wheels with 1.05 m between the centres; section 4 of the contract says how it comes about. The length was never longer than the shortest combination, counted one by one. The three jumps in the row of two on f9042c2c came from the side of a wheel that the rope had left (section 4).
+
+**Twisted wheels.** 36 million steps on each version, with two, three and five wheels, twisted or with their centres in a line: 508 jumps on f9042c2c, 509 on the repair, and in each of the 24 layouts the same largest jump that makes the rope shorter. With five wheels in a line and .4 to 1 m between the rims the largest that makes it longer went from .161 to .218 m; elsewhere it is the same. With 1 m and more between the rims the worst was .22 m, in the informed reviewer's walks .34 m, and in the moves of E11 .36 m. With less than .4 m the worst was 1.05 m, in the reviewer's walks 1.09 m. The .501 m of E3 has .53 m between the rims of one pair of its wheels, so it does not contradict the figure for 1 m and more.
+
+Twelve of the 509 came while the rope lay on the same wheels: eleven by .2 to 1.4 cm, and one by .33 m, with two wheels 9.5 cm apart whose centres nearly stood in a line with the end. All are on f9042c2c too.
+
+**Energy.** 900 machines with two or three twisted wheels and a swinging Weight of .25 or 4 kg, 10 s each, all of what the Weight has: height, motion and spin. Seven had a jump of more than 2 cm that makes the path longer. Afterwards the Weight had at most 1.7 cm of height more, from a jump of 4.3 cm; that one came .7 cm above its start, no other did. None gained from a path that became shorter. The informed reviewer's figures on f9042c2c, .070 m from a jump of .088 m and .040 from .073, leave out the spin. A swinging Weight exchanges height for spin all the time, so such a figure can show too much.
+
+**An end inside a wheel.** The pull reaches 7.4 in the walks and 8.0 in a finer cut of one step of them. There the length also steps by 1.8 cm: 1.9 mm from the wheel's centre, where the legs come to 120° from each other and the choice ends. f9042c2c has the same step. A Weight cannot bring its eye there, because the wheel is solid.
+
+**Drawing.** In a tackle of six wheels the drawn path is up to .020 m off the length while the load is in the plane of the wheels, and up to .12 m when it is 3 cm out of it and passes the line to the wheel before. That is the known limit of twisted planes: two, three and four wheels show the same on f9042c2c.
+
+**Cost.** One evaluation, in microseconds:
+
+| Wheels | 1 | 2 | 4 | 6 | 8 | 16 | 32 |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| f9042c2c | .11 | | | 5.62 | | | |
+| Repair | .12 | .50 | 1.60 | 3.81 | 6.90 | 22 to 25 | 51 |
+
+With one wheel and both ends in the middle of the rounding it is .26 on f9042c2c and .38 now.
+
+**In Chrome.** A production build, three tackles of six wheels with a swinging load of 4 kg, .6 and 1 m between the wheels, one of them for the whole Run of 30 s. The strand lay on every wheel while the load hung on either side of the last one. Reset brought back the picture from before, and the console had no message.
