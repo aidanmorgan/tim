@@ -243,8 +243,8 @@ public sealed class VisibleSolidColliderTests
             "Visual/Bearing", "Visual/Stud", "Visual/Rotor/Wheel"], null, [], ["Visual/Lamp", "Visual/Rotor/Stripe"], ["Visual/Rotor"]),
         // EL-237 Boxing glove: the glove, its thumb and its cuff slide on their own body; the arm is drawn by the glove's span binding and is
         // its clipped extrusion collider; the lamp and the cooldown bar are printed on the housing.
-        [new PartId("boxing_glove")] = new(["Visual/Foot", "Visual/Housing", "Visual/Socket_PowerIn", "Visual/Socket_ActivationIn",
-            "Visual/Glove/Surface", "Visual/Glove/Thumb", "Visual/Glove/Cuff"], null, [],
+        [new PartId("boxing_glove")] = new(["Visual/Foot", "Visual/Housing", "Visual/Collar", "Visual/Socket_PowerIn", "Visual/Socket_ActivationIn",
+            .. new[] { "Knuckles", "Fingers", "Hand", "Thumb", "ThumbTip", "ThumbRoot", "Cuff", "Band", "Lace0", "Lace1" }.Select(name => $"Visual/Glove/{name}")], null, [],
             ["Visual/Indicator", "Visual/Track", "Visual/Remaining/Bar"], ["Visual/Glove"], Spanned: ["Visual/Arm"]),
         // EL-222 Flipper: the paddle, its hub and its tip turn on their own body; the axle passes through the hub; the lamp is printed.
         [new PartId("flipper")] = new(["Visual/Foot", "Visual/CheekFront", "Visual/CheekBack", "Visual/Axle", "Visual/Socket_PowerIn", "Visual/Socket_StrikeIn",

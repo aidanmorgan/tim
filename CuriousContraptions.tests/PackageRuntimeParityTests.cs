@@ -269,7 +269,8 @@ public sealed class PackageRuntimeParityTests(NativeSceneFixture godot)
     {
         _ = godot;
         var checkedMoments = 0; var checkedCaptures = 0;
-        foreach (var package in Packages().OrderBy(package => package.Package, StringComparer.Ordinal))
+        // CompoundInertiaTests holds the bodies of many overlapping solids, which have no closed form, to the shapes they are drawn with.
+        foreach (var package in Packages().Where(package => !CompoundInertiaTests.Parts.Contains(package.Declaration.Metadata.Id)).OrderBy(package => package.Package, StringComparer.Ordinal))
         {
             var instance = Placed(new PartId(package.Declaration.Metadata.Id));
             var scene = Compile(instance);
@@ -640,7 +641,7 @@ public sealed class PackageRuntimeParityTests(NativeSceneFixture godot)
             "boxing_glove" =>
             [
                 ("reach", ParameterUnit.Metre, ParameterKind.Real, Lane.Single, .8f, Generic(new("boxing_glove"), "reach"), []),
-                ("punch_speed", ParameterUnit.MetrePerSecond, ParameterKind.Real, Lane.Single, 3f, Generic(new("boxing_glove"), "punch_speed"), []),
+                ("punch_speed", ParameterUnit.MetrePerSecond, ParameterKind.Real, Lane.Single, 4f, Generic(new("boxing_glove"), "punch_speed"), []),
                 ("cooldown_seconds", ParameterUnit.Second, ParameterKind.Real, Lane.Single, .6f, Generic(new("boxing_glove"), "cooldown_seconds"), [])
             ],
             "flipper" =>

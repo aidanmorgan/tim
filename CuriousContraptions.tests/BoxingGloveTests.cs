@@ -12,7 +12,7 @@ namespace CuriousContraptions.Tests;
 public sealed class BoxingGloveTests(NativeSceneFixture godot, ITestOutputHelper output)
 {
     private const ulong Battery = 1, Glove = 2, Target = 3, Trigger = 4, Dropped = 5, Extra = 6;
-    private const float Front = .98f;       // the glove's face at home, from the part's origin
+    private const float Front = 1.24f;      // the glove's face at home, from the part's origin
     private const float BallRadius = .34f;  // the catalogue Ball
     private const float Still = .01f;       // a ball nobody touched
 
@@ -51,6 +51,43 @@ public sealed class BoxingGloveTests(NativeSceneFixture godot, ITestOutputHelper
         }
         else Assert.InRange(Vector3.Distance(from, machine.At(Target)), 0f, Still);
         Assert.InRange(machine.Joint(Glove).Coordinate, -Still, .05f); // home again
+    }
+
+    // G1, a strike and not a shove. One punch on a default Battery sends each resting ball off across the bench: in the two seconds after it the
+    // light balls are flung far more than the punch's own reach, and the heavy Bowling ball still rolls well clear of the glove (failure: a
+    // glove that only pushes a ball to the end of its arm, 0.4 m on, and leaves it there).
+    [Theory]
+    [InlineData("tennis", .25f, 3f)]
+    [InlineData("ball", .34f, 3f)]
+    [InlineData("bowling", .28f, 1f)]
+    public async Task APunchSendsARestingBallOff(string ball, float radius, float clear)
+    {
+        await using var machine = await Start([.. Powered(), Part(ball, Target, new(Front + .4f + radius, Bench + radius, 0))], Wired);
+        var from = machine.At(Target);
+        Assert.True(await machine.Until(2 * Hz, () => machine.Velocity(Target).X > .2f), "the ball was not struck");
+        await machine.Advance(2 * Hz);
+        output.WriteLine($"{ball}: {machine.At(Target).X - from.X:F2} m off two seconds later");
+        Assert.True(machine.At(Target).X - from.X > clear, $"the {ball} moved only {machine.At(Target).X - from.X} m");
+    }
+
+    // Whichever way it points, the glove waits at home and comes back there: its counterweight carries it (failure: a glove that dangles
+    // out of its housing when it points down).
+    [Theory]
+    [InlineData(90f)]
+    [InlineData(-90f)]
+    [InlineData(180f)]
+    public async Task ItStaysHomeWhicheverWayItPoints(float turned)
+    {
+        await using var machine = await Start([.. Powered()[..1], Part("boxing_glove", Glove, new(0, 4, 0), Turn(Vector3.UnitZ, turned)), .. Struck(Dropped, Trigger, new(-6, 1, 0))], Wired);
+        var furthest = 0f;
+        Assert.True(await machine.Until(2 * Hz, () =>
+        {
+            if (!machine.Joint(Glove).SupplyClosed) furthest = MathF.Max(furthest, machine.Joint(Glove).Coordinate);
+            return machine.Joint(Glove).Coordinate > .75f;
+        }), "the glove did not punch");
+        Assert.InRange(furthest, 0f, Still);
+        await machine.Advance(2 * Hz);
+        Assert.InRange(machine.Joint(Glove).Coordinate, -Still, Still);
     }
 
     // G2. A pulse while the glove is out changes nothing; a pulse after it has come home throws it again.
@@ -136,7 +173,7 @@ public sealed class BoxingGloveTests(NativeSceneFixture godot, ITestOutputHelper
         const float lane = 4f;
         IWorkshopInstance[] parts = [Part("battery", Battery, new(-6, 3, 0)), Part("battery", 8, new(-9, 3, 0)), Part("motor", 9, new(-3, 3, 5), null, ("speed", 1.5f)),
             Part("conveyor", 10, new(0, 3, lane), null, ("length", 8f)), Part("clock", 11, new(-6, 5, 0), null, ("interval_seconds", .5f)),
-            Part("boxing_glove", Glove, new(1, 3.5f, lane - 1.6f), Turn(Vector3.UnitY, -90), ("cooldown_seconds", .3f)), Part("ball", Target, new(-1, 3.5f, lane))];
+            Part("boxing_glove", Glove, new(1, 3.5f, lane - 1.86f), Turn(Vector3.UnitY, -90), ("cooldown_seconds", .3f)), Part("ball", Target, new(-1, 3.5f, lane))];
         WorkshopConnection[] wires = [Feed(Battery, Glove), Feed(8, 9), Shaft(9, 10), Signal(11, Glove)];
         await using var machine = await Start(parts, timed ? [.. wires, Feed(Battery, 11)] : wires);
         var (punches, was) = (0, false);
