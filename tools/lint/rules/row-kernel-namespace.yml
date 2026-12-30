@@ -1,0 +1,16 @@
+id: row-kernel-namespace
+language: csharp
+severity: error
+message: Row kernel code belongs in the namespace CuriousContraptions.Simulation.Rows.
+files:
+  - CuriousContraptions.Simulation/Rows/**
+rule:
+  kind: compilation_unit
+  not:
+    has:
+      any:
+        - kind: file_scoped_namespace_declaration
+        - kind: namespace_declaration
+      has:
+        field: name
+        regex: ^CuriousContraptions\.Simulation\.Rows$

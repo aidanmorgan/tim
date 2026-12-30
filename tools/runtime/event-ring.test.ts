@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Worker } from 'node:worker_threads';
 import { EventRingCursor, EventRingMemory, eventDelivery } from '../../CuriousContraptions.web/wwwroot/event-ring-cursor.js';
-import { eventWorker, HarnessPort } from './event-worker-harness.js';
+import { eventWorker } from './event-worker-harness.js';
+import { HarnessPort } from './harness-port.js';
 import { publication, publish, sequences, hasExpectedFields, StressRole, StressMessage } from './event-ring-fixture.js';
 import type { StressData, StressReply, StressResult } from './event-ring-fixture.js';
 
