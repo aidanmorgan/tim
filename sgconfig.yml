@@ -1,0 +1,3 @@
+ruleDirs: [tools/lint/rules]
+testConfigs:
+  - testDir: tools/lint/tests

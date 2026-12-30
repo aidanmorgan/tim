@@ -53,7 +53,6 @@ for(const scenario of ['paid','unpaid','miss'] as Scenario[])test('Sidekick '+sc
         await driver.pauseSimulation();const after=reads.at(-1)!;
         const rings=await driver.readAnimationSamplesForTarget(String((2n<<32n)+owner));
         // Story 9A.23 D9: hits and their debits from the owner's stores (the occurrence rows are device-private).
-        const preload=scenario==='unpaid'?0:32;
         const powered=contactHits(events).filter(hit=>hit.debit>0);
         const lastHit=contactHits(reads).at(-1);
         if(scenario==='paid'){
