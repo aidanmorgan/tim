@@ -18,11 +18,14 @@ internal sealed class ExactRowSolver
     public const int StopSweeps = 2;
     /// <summary>A row's spring, relative to its own mobility.</summary>
     private const float Stiffness = 3e3f;
-    /// <summary>A row is met within this many m/s (or rad/s), plus <see cref="RoundingTolerance"/> of the speeds that form it. Rows
-    /// that hold one body and disagree by less than this load each other by up to <see cref="Stiffness"/> times it, on which friction
-    /// then acts: 0.6 mm/s, 3 % of what gravity gives in a substep of 1/480 s.</summary>
-    private const float ResidualTolerance = 2e-7f;
+    /// <summary>In m/s, or rad/s for a row that turns: a row is met within this, plus <see cref="RoundingTolerance"/> of the speeds that
+    /// form it. Rows that hold one body twice over and disagree by about this much load each other by up to <see cref="Stiffness"/> times
+    /// it, 3 mm/s in a substep, and friction acts on that false load (Physics Core §8, Solver Annex, termination).</summary>
+    private const float ResidualTolerance = 1e-5f;
     private const float RoundingTolerance = 1f / (1 << 20);
+    /// <summary>In m/s or rad/s: met rows whose misses are this small agree. A larger miss that a move of the centre does not shrink is
+    /// a disagreement, which loads the bodies by <see cref="Stiffness"/> times itself at every move.</summary>
+    private const float Agreement = 1e-7f;
     /// <summary>Targets conflict when a move of the centre leaves every miss within this share of the largest.</summary>
     private const float ConflictShare = 1f / 128f;
     /// <summary>Newton steps and moves of the centre before the stop rule ends the solve.</summary>
@@ -394,7 +397,7 @@ internal sealed class ExactRowSolver
 
     private ExactSolveEnd Iterate()
     {
-        var conflict = float.PositiveInfinity; var centres = 0;
+        var conflict = float.PositiveInfinity; var centres = 0; var last = 0f; var unloaded = false;
         var settled = ReadSides();
         for (var turn = 0; turn < TurnLimit; turn++)
         {
@@ -404,13 +407,19 @@ internal sealed class ExactRowSolver
                 continue;
             }
             var (worst, largest, still) = MoveCentre();
-            if (worst <= 1f) return ExactSolveEnd.Converged;
-            if (centres++ > 0 && still)
+            var met = worst <= 1f;
+            if (met && (unloaded || largest <= Agreement)) return ExactSolveEnd.Converged;
+            var stuck = centres++ > 0 && (met ? largest > .5f * last : still);
+            last = largest;
+            if (stuck)
             {
                 // The speeds of a fit carry the rounding of the impulses that pulled at the conflict, which are smaller at each fit;
                 // when a fit no longer halves the conflict, what is left is rounding.
-                if (largest > .5f * conflict) return ExactSolveEnd.Converged;
-                conflict = largest; centres = 0;
+                if (!met && largest > .5f * conflict) return ExactSolveEnd.Converged;
+                // Met rows may still disagree within the tolerance, and then they load each other more at every move of the centre.
+                // One fit takes the disagreement away, and the solve goes on from no load.
+                if (met) unloaded = true; else conflict = largest;
+                centres = 0;
                 FitTargets();
             }
             ReadSides();
@@ -546,10 +555,10 @@ internal sealed class ExactRowSolver
         }
         for (var r = 0; r < RowCount; r++)
         {
-            if (MathF.Abs(_gap[r]) <= Tolerance(r)) continue;
-            var fitted = (RowTarget[r] - _gap[r]) * scale;
-            _target[r] += (fitted - RowTarget[r]) / _length[r];
-            RowTarget[r] = fitted;
+            if (_gap[r] == 0f) continue;
+            var by = MathF.Abs(_gap[r]) <= Tolerance(r) ? -_gap[r] : (RowTarget[r] - _gap[r]) * scale - RowTarget[r];
+            _target[r] += by / _length[r];
+            RowTarget[r] += by;
         }
         Array.Clear(_centre, 0, RowCount); Array.Clear(_x, 0, BodyCount * Stride);
         for (var r = 0; r < RowCount; r++) _miss[r] = -_target[r];
@@ -604,8 +613,15 @@ internal sealed class ExactRowSolver
             var impulse = _length[r] > 0f ? _centre[r] / _length[r] : 0f;
             if (RowKind[r] == ExactRowKind.Box)
             {
-                impulse = Math.Clamp(impulse, RowLo[r], RowHi[r]);
                 RowState[r] = _centre[r] >= _hi[r] ? BoxSide.Upper : _centre[r] <= _lo[r] ? BoxSide.Lower : BoxSide.Free;
+                // A row at its bound gives the bound itself: scaled to the row's length and back it can lose its last bit, and a reader
+                // that asks whether the row reached its bound would be told no.
+                impulse = !(_length[r] > 0f) ? 0f : RowState[r] switch
+                {
+                    BoxSide.Upper => RowHi[r],
+                    BoxSide.Lower => RowLo[r],
+                    _ => Math.Clamp(impulse, RowLo[r], RowHi[r]),
+                };
                 RowActive[r] = RowState[r] == BoxSide.Free;
             }
             else RowActive[r] = RowKind[r] == ExactRowKind.Equality || impulse > 0f || _miss[r] * _length[r] <= Tolerance(r);
