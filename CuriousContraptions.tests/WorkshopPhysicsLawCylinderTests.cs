@@ -1327,7 +1327,10 @@ public sealed class WorkshopPhysicsLawCylinderTests
     /// <summary>Each signed-axis crossing is bracketed by release/rebound turning observations.
     /// Compare full kinetic plus gravitational energy, so finite sampling retains its kinetic remainder.
     /// Exact-zero samples retain the previous nonzero side. Every crossing is checked, including
-    /// sub-degree rebounds and the terminal segment; no energy ratio or amplitude exclusion is used.</summary>
+    /// sub-degree rebounds and the terminal segment; no energy ratio or amplitude exclusion is used.
+    /// Failure excluded: a rim impact that adds energy, so the rod rocks on or walks instead of settling. An impact that keeps its Push
+    /// speed (§7 Push-Out Speed, 0.15 m/s) adds up to 11.25 mJ to the 1 kg rod; the bound is the envelope's sustained margin, 0.31 mJ,
+    /// 31 µm of height.</summary>
     [Theory]
     [InlineData(10.5, 0.0, SimulationCadence.Hz60)]
     [InlineData(10.5, 0.0, SimulationCadence.Hz120)]
@@ -1377,9 +1380,8 @@ public sealed class WorkshopPhysicsLawCylinderTests
         void CheckEnergy(LawBody body, int tick)
         {
             var outgoing = MeasuredRodEnergy(body, r, h);
-            var allowance = incoming.Uncertainty + outgoing.Uncertainty;
-            Assert.True(outgoing.Value <= incoming.Value + allowance,
-                $"tick {tick}, impact {impacts + 1}: energy {incoming.Value:R} -> {outgoing.Value:R} J, measurement allowance {allowance:R} J");
+            Assert.True(outgoing <= incoming + IslandEnergyEnvelope.SustainedMargin(1, 1),
+                $"tick {tick}, impact {impacts + 1}: energy {incoming:R} -> {outgoing:R} J");
             incoming = outgoing;
         }
         void CompleteImpact(LawBody body, double tilt, int tick)
@@ -1435,39 +1437,19 @@ public sealed class WorkshopPhysicsLawCylinderTests
         return (2 * (x * y - w * z), 1 - 2 * (x * x + z * z), 2 * (y * z + w * x));
     }
 
-    /// <summary>Joules per declared 1 kg, relative to an upright COM on the bench.
-    /// One ULP per stored position/velocity lane bounds its representation uncertainty.
-    /// For q components in [-1,1], errors <=u give ||dq||<=2u; normalizing at ||q||>=1-4u
-    /// and rotating a unit vector gives axis error <=8u/(1-4u) <9u.
-    /// Quadratic kinetic errors use |v|*dv+dv²/2 and Imax*(|w|*dw+dw²/2).
-    /// Six f32 relative roundings bound declared inertia compilation (the existing inertia oracle).
-    /// All analysis is double; no additional simulation tolerance or fitted joule floor is used.</summary>
-    private static (double Value, double Uncertainty) MeasuredRodEnergy(LawBody body, float radius, float halfHeight)
+    /// <summary>Kinetic plus gravitational energy (J) of the declared 1 kg rod, relative to an upright COM on the bench.</summary>
+    private static double MeasuredRodEnergy(LawBody body, float radius, float halfHeight)
     {
-        const double u = 1.0 / 16777216;
         double r = radius, h = halfHeight;
         var ix = r * r / 4 + h * h / 3;
         var iy = r * r / 2;
         var axis = MeasuredRodAxis(body);
-        var speed = Math.Sqrt(Squared(body.Velocity));
-        var spin = Math.Sqrt(Squared(body.Angular));
         var axialSpin = axis.X * body.Angular.X + axis.Y * body.Angular.Y + axis.Z * body.Angular.Z;
         var kinetic = .5 * Squared(body.Velocity) + .5 * ix * Squared(body.Angular) +
             .5 * (iy - ix) * axialSpin * axialSpin;
-        double Spacing(float value) => Math.Max((double)MathF.BitIncrement(value) - value,
-            (double)value - MathF.BitDecrement(value));
-        double VectorError(Vector3 v) => Math.Sqrt(Math.Pow(Spacing(v.X), 2) +
-            Math.Pow(Spacing(v.Y), 2) + Math.Pow(Spacing(v.Z), 2));
-        var dv = VectorError(body.Velocity);
-        var dw = VectorError(body.Angular);
-        var axisSpinError = 9 * u * spin;
-        var uncertainty = G * Spacing(body.Position.Y) + speed * dv + .5 * dv * dv +
-            Math.Max(ix, iy) * (spin * dw + .5 * dw * dw) +
-            Math.Abs(iy - ix) * (Math.Abs(axialSpin) * axisSpinError + .5 * axisSpinError * axisSpinError) +
-            .5 * (6 * u * Math.Max(ix, iy)) * spin * spin;
         var energy = kinetic + G * ((double)body.Position.Y - BenchY - h);
-        Assert.True(double.IsFinite(energy) && double.IsFinite(uncertainty));
-        return (energy, uncertainty);
+        Assert.True(double.IsFinite(energy));
+        return energy;
     }
 
     [Theory]

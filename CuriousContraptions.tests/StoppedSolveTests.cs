@@ -5,12 +5,10 @@ using CuriousContraptions.Simulation.Rows;
 
 namespace CuriousContraptions.Tests;
 
-/// <summary>ENGINE-ROW-KERNEL's stop rule and energy certificate (Physics Core §8, Solver Annex, Terms, stop rule). Under the earlier
-/// rule a stalled exact solve projected its last iterate's multipliers onto their bounds and rebuilt the velocity from them; on a
-/// near-degenerate stacked face those multipliers had any size, and the fair moving scene's stalls at tick 195 returned a body at
-/// 338.7 m/s (Push) and 38.5 m/s (Relax), R2's at tick 414 one at 3.9·10⁶ m/s (run logs of spec-engine-row-kernel, E24 and E25). A
-/// converged exact solve can also certify a wrong face: R2's step 3, reduced to six bodies, converges 62 J above the energy bound. The
-/// failure these cases exclude: a stopped or wrongly converged solve launches a part.</summary>
+/// <summary>What the exact solve returns where its rows are nearly dependent (Physics Core §8, Solver Annex, stop rule and energy
+/// certificate). The impulses of such rows can have any size, so a solver that hands back an unfinished set of them launched a body at
+/// 38.5 m/s in the fair moving scene and one at 3.9·10⁶ m/s in the mixed pile (run logs of spec-engine-row-kernel, E24 and E25). The
+/// failure these cases exclude: an unfinished or wrongly finished solve launches a part.</summary>
 public sealed class StoppedSolveTests
 {
     /// <summary>§7 Launch at the fixtures' default gravity, 9.81 m/s²: a passive body leaves its supports with unpaid speed below
@@ -85,21 +83,29 @@ public sealed class StoppedSolveTests
             $"tick {deepest.Tick}: a body's lowest point is {deepest.Metres * 1000:F2} mm below its support, deeper than Temporary Penetration");
     }
 
-    // A converged exact solve whose returned state breaks E(v) ≤ E(v*) + Σ λ·t certified a wrong face: R2's step 3, reduced to six
-    // bodies, converges 62 J above that bound and returns a body 10.6 m/s faster. The energy certificate stops it, and the stop rule
-    // returns a state within the bound. Owner-delegated exception (coordinator, 19 December 2026), on its captured view: no Run has
-    // reached a certificate stop (the fair moving scene, 12 stalls and 0 certificate stops; R2 for 840 ticks, 96 stalls and 0); the
-    // engine kernel performance stories decide whether one can be reached or the stop is deleted, and this view goes with that
-    // decision (deferred-work.md#energy-certificate-stop-reachability).
+    // Nearly parallel contacts between six bodies of a pile (its captured view), on which a solver that picks a wrong set of pushing
+    // contacts and calls it converged returns a body 10.6 m/s faster, 62 J above the energy bound (failure excluded: a part shot out of
+    // a pile). Every row is a contact, so one end state is right and the rows themselves say whether it was reached, each within the
+    // kernel residual, 10⁻⁴ m/s (Physics Core §7, Normal Velocity Residual): no contact is approached faster than its target, none
+    // pulls, and none that pushes separates. No stop rule is needed to get there.
     [Fact]
-    public void AnExactSolveThatBreaksTheEnergyCertificateEndsByTheStopRuleAndLaunchesNoPart()
+    public void NearlyParallelContactsOfAPileReachTheirOneEndStateAndLaunchNoPart()
     {
         const string fixture = "r2-tick414-step3-certificate.view";
+        const float residual = 1e-4f;
         var (view, pass) = RowViewFixtureFile.Read(fixture);
         var (result, diagnostics) = SolveRecorded(view, pass);
 
         AssertWithinEnergyBound(fixture, view, pass, result);
-        Assert.Equal((1, 0), (diagnostics.CertificateStops(0), diagnostics.WorkCapStops(0)));
+        var (velocity, spin) = After(view, result);
+        for (var r = 0; r < view.RowCount; r++)
+        {
+            var over = view.RowVelocity(r, velocity, spin) - view.Target[r];
+            Assert.True(over >= -residual, $"contact {r} is approached {-over:E3} m/s faster than its target");
+            Assert.True(result.Lambda[r] >= 0f, $"contact {r} pulls with {result.Lambda[r]:E3} N·s");
+            Assert.True(result.Lambda[r] == 0f || over <= residual, $"contact {r} pushes while it separates at {over:E3} m/s");
+        }
+        Assert.Equal((0, 0), (diagnostics.CertificateStops(0), diagnostics.WorkCapStops(0)));
     }
 
     /// <summary>E(after) ≤ E(start) + Σ λ·t + ½·m_min·v_L², the allowance being the island's lightest body at the Launch bound, so any

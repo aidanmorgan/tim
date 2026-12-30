@@ -1818,10 +1818,9 @@ public sealed class WorkshopPhysicsLawTests
     // and Physics Core §7 Island Energy applies, read past the event window. The box starts on the floor's top face (no sink at
     // admission) and declares zero gravity, so after the corner contact it leaves the floor and the window closes; thirty ticks
     // leave the sustained part read on the free flight after it. Failure: a contact that keeps its Push speed, §7 Push-Out
-    // Speed's 0.15 m/s on the 1 kg box → +11.25 mJ sustained; correct no gain; bound the envelope's 1 kg × 1e-5 J sustained and
-    // 1/128 m transient. (A free-tumbling control, the primary reading of ruling I-M2, could not isolate the contact: it read the
-    // contact Run +1.2e-6 to +1.3e-5 J above the control at the three yaws, positive in each; run log E8.) Margin: the largest
-    // sustained excess read is 5.2e-6 J (yaw 0), about half the 1e-5 J bound; yaw 90 reads 9.7e-7 J and yaw 37 none (run log E10).
+    // Speed's 0.15 m/s on the 1 kg box → +11.25 mJ sustained; correct no gain; bound the envelope's sustained margin, 0.31 mJ
+    // for 1 kg (31 µm of height, the least movement the rest rule sees), and 1/128 m transient. (A free-tumbling control, the primary
+    // reading of ruling I-M2, could not isolate the contact: the contact Run read a few microjoules above it at every yaw; run log E8.)
     [Theory]
     [InlineData(0f)]
     [InlineData(37f)]

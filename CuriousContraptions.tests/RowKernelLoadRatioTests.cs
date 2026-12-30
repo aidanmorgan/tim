@@ -51,7 +51,7 @@ public sealed class RowKernelLoadRatioTests
     // faster than the launch bound (LaunchSpeed), and Island Energy over the knob and the load, which exchange rows only with the static frame (its
     // reference the admitted state, no sink allowance) (failure: a heavy jointed load exploding, or a stop row that cannot hold it
     // creating energy as it recovers; a stop launching the load at the push cap's 0.15 m/s would add 0.5 × m × 0.15² J, 0.58 J at
-    // 51.15 kg, against the sustained allowance of 10⁻⁵ J per kilogram of the pair, 0.51 mJ). At R = 1023, a 51.15 kg load, the stop
+    // 51.15 kg, against the envelope's sustained margin for the pair, 0.53 mJ). At R = 1023, a 51.15 kg load, the stop
     // row's ratio is (51.15 + 0.05) ÷ 0.05 = 1024, R_adm; once both are at rest (the last second of 3 s, guarded under the §5.3 sleep
     // thresholds) the stop, the locks and the rope are within Joint Rest Error, 0.5 mm: the knob's coordinate no more than 0.5 mm past
     // its stop, its centre within 0.5 mm of the travel axis, its tilt as arc length at the knob's farthest collider point (its corner,

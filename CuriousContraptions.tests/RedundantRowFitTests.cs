@@ -176,8 +176,9 @@ public sealed class RedundantRowFitTests(ITestOutputHelper output)
     // A dependent lock that conflicts with contacts keeps the face's velocity (failure excluded: a sliding body redundantly locked
     // against its supports stopping dead, or moving at a speed no impulse gave it). The box slides along x at 0.5 m/s on a frictionless
     // static floor, held by a prismatic slider along x to a static anchor whose line lies <paramref name="lockOffset"/> below the box's
-    // centre. Precondition, for the conflicting case: the lock holds the box more than 0.5 mm below where its contacts alone rest, 0.1 m
-    // (it rests 1 mm deep), so lock and contacts conflict. No row acts along x, so its slide changes by at most the Untouched Motion
+    // centre. Precondition, for the conflicting case: the box rests between the two heights, at least a tenth of the 1 mm offset from
+    // each: below 0.1 m, where its contacts alone hold it, and above the lock's line, so lock and contacts pull against each other all
+    // the time (how they share the conflict is not a contract). No row acts along x, so its slide changes by at most the Untouched Motion
     // bound in each tick of 1 s (a lock or contact fighting the slide stops it, 0.5 m/s, or changes it by its impulse). Control: a lock on
     // the box's resting line.
     [Theory]
@@ -194,22 +195,22 @@ public sealed class RedundantRowFitTests(ITestOutputHelper output)
         var alongX = new ConstraintFrame(Vector3.Zero, Quaternion.CreateFromAxisAngle(Vector3.UnitZ, -MathF.PI / 2f));
         scene.Prismatic(anchor, box, alongX, alongX, -3f, 3f, 0f, 0f, ConnectedCollision.Disabled);
         var world = scene.Admit();
-        float worstChange = 0f, highest = 0f, slide = .5f;
-        world.Step(world.TicksPerSecond, (_, state) =>
+        float worstChange = 0f, slide = .5f;
+        var rests = world.Step(world.TicksPerSecond, (_, state) =>
         {
             var b = state[box];
             worstChange = MathF.Max(worstChange, MathF.Abs(b.Velocity.X - slide));
             slide = b.Velocity.X;
-            highest = MathF.Max(highest, b.Position.Y);
-        });
-        output.WriteLine($"lock {lockOffset * 1000} mm: largest per-tick slide change {worstChange:E3} m/s, highest centre {highest:F5} m");
-        if (lockOffset < 0f) Assert.True(highest < .0995f, $"precondition: the lock no longer holds the box below its resting height ({highest:F5} m)");
+        })[box].Position.Y;
+        output.WriteLine($"lock {lockOffset * 1000} mm: largest per-tick slide change {worstChange:E3} m/s, rests at {rests:F5} m");
+        if (lockOffset < 0f)
+            Assert.True(rests is > .0991f and < .0999f, $"precondition: lock and contacts no longer conflict (the box rests at {rests:F5} m)");
         Assert.True(worstChange <= Untouched, $"the slide changed by {worstChange:E3} m/s in a tick");
     }
 
     // A row that moves nothing is left out of the fit, and the rest are still fitted (Solver Annex, redundant rows: a row with K_rr = 0
     // has no fit of its own; failure excluded: the singular row abandoning the whole fit, so the box stays on one joint with the whole
-    // conflict on the other, or the solve stalling). The 3 mm conflicting joints above, with a ratio transmission of 1 between the two
+    // conflict on the other). The 3 mm conflicting joints above, with a ratio transmission of 1 between the two
     // hinges: both coordinates are the box's turn about z, so the ratio row's two terms on the box cancel and its summed Jacobian is 0
     // (precondition, a setup read of the assembled rows). After 1 s the box still sits midway, its two joint errors equal within a
     // quarter of the conflict, 0.75 mm (an abandoned fit leaves 0 and 3 mm), the reported residual, the solver diagnostics interface's
@@ -292,7 +293,7 @@ public sealed class RedundantRowFitTests(ITestOutputHelper output)
     // inside half that gap. Owner-delegated exception (coordinator, 19 December 2026), on a built view: no Run reaches a Relax fit past a
     // cap. The only equality rows with a finite push cap are joint locks, whose Relax target is 0 (JointRowAssembly.Lock sets only the
     // Push target), so a Relax fit of them is 0; the Run attempt, a slider falling at 1 m/s onto its stop, is stopped by Relax within a
-    // tick, more than v_push, but its stop row is one-sided and never enters the fit (ExactRowSolver.ThroughEqualitiesOnly)
+    // tick, more than v_push, but no other row conflicts with its stop row, so nothing is fitted
     // (deferred-work.md#redundant-fit-whole-scale-reachability).
     [Fact]
     public void AFitPastItsPushCapStandsUnscaledInRelax()

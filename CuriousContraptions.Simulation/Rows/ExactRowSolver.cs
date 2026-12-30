@@ -18,11 +18,11 @@ internal sealed class ExactRowSolver
     public const int StopSweeps = 2;
     /// <summary>A row's spring, relative to its own mobility.</summary>
     private const float Stiffness = 3e3f;
-    /// <summary>A row is met within this many m/s (or rad/s) for each unit of 1 + |target|, plus <see cref="RoundingTolerance"/> of the
-    /// speeds that form it: a tenth of the row kernel's own velocity tolerance.</summary>
-    private const float ResidualTolerance = 1e-5f;
+    /// <summary>A row is met within this many m/s (or rad/s), plus <see cref="RoundingTolerance"/> of the speeds that form it. Rows
+    /// that hold one body and disagree by less than this load each other by up to <see cref="Stiffness"/> times it, on which friction
+    /// then acts: 0.6 mm/s, 3 % of what gravity gives in a substep of 1/480 s.</summary>
+    private const float ResidualTolerance = 2e-7f;
     private const float RoundingTolerance = 1f / (1 << 20);
-    private const float CertificateTolerance = 1f / (1 << 18);
     /// <summary>Targets conflict when a move of the centre leaves every miss within this share of the largest.</summary>
     private const float ConflictShare = 1f / 128f;
     /// <summary>Newton steps and moves of the centre before the stop rule ends the solve.</summary>
@@ -67,11 +67,12 @@ internal sealed class ExactRowSolver
 
     private readonly BlockFactor _factor = new();
     private readonly BlockFactor.RowAdder _addRows;
-    /// <summary>The solve's own vectors over bodies: x = M^½ v, its start, the energy's fall, the Newton step, and M^½ with its
-    /// inverse.</summary>
-    private float[] _x = [], _start = [], _fall = [], _move = [], _root = [], _unroot = [];
-    /// <summary>Each row's Jacobian over M^½, scaled to length 1, and the terms scaled to match.</summary>
-    private float[] _j = [], _length = [], _target = [], _lo = [], _hi = [];
+    /// <summary>The solve's own vectors over bodies: x = M^½ (v − v*), the energy's fall, the Newton step, and M^−½. Only the change of
+    /// velocity is solved for, so a small change of a fast or heavy body is not lost in the rounding of its speed.</summary>
+    private float[] _x = [], _fall = [], _move = [], _unroot = [];
+    /// <summary>Each row's Jacobian over M^½, scaled to length 1, and the terms scaled to match, the target less the row's speed at the
+    /// start; and the size of the speeds that difference was formed from, in m/s or rad/s.</summary>
+    private float[] _j = [], _length = [], _target = [], _lo = [], _hi = [], _speeds = [];
     /// <summary>Per row: the centre's impulse, J·x − target, the spring's impulse before and after its bound, J·move, and how far the
     /// row was from being met at the last centre.</summary>
     private float[] _centre = [], _miss = [], _pull = [], _impulse = [], _along = [], _gap = [];
@@ -141,18 +142,17 @@ internal sealed class ExactRowSolver
     private bool LoadRows()
     {
         int n = BodyCount * Stride, rows = _paddedRows = RowCount + 3 & ~3;
-        Grow(ref _x, n); Grow(ref _start, n); Grow(ref _fall, n); Grow(ref _move, n); Grow(ref _root, n); Grow(ref _unroot, n);
+        Grow(ref _x, n); Grow(ref _fall, n); Grow(ref _move, n); Grow(ref _unroot, n);
         Grow(ref _j, EntryCount * Stride); Grow(ref _length, rows); Grow(ref _target, rows); Grow(ref _lo, rows); Grow(ref _hi, rows);
         Grow(ref _centre, rows); Grow(ref _miss, rows); Grow(ref _pull, rows); Grow(ref _impulse, rows); Grow(ref _along, rows);
-        Grow(ref _gap, rows); Grow(ref _between, rows);
-        Array.Clear(_start, 0, n); Array.Clear(_unroot, 0, n);
+        Grow(ref _gap, rows); Grow(ref _between, rows); Grow(ref _speeds, rows);
+        Array.Clear(_unroot, 0, n);
         for (var b = 0; b < BodyCount; b++)
             for (var k = 0; k < Dof; k++)
             {
                 var mass = BodyMass[b * Dof + k];
                 if (!(mass > 0f)) return false;
-                var root = _root[b * Stride + k] = MathF.Sqrt(mass);
-                _unroot[b * Stride + k] = 1f / root;
+                _unroot[b * Stride + k] = 1f / MathF.Sqrt(mass);
             }
         for (var r = 0; r < RowCount; r++) if (!LoadRow(r)) return false;
         for (var r = RowCount; r < rows; r++) _length[r] = _target[r] = _lo[r] = _hi[r] = _centre[r] = _miss[r] = _impulse[r] = _along[r] = 0f;
@@ -162,15 +162,20 @@ internal sealed class ExactRowSolver
     private bool LoadStart()
     {
         var sum = 0f;
-        for (var b = 0; b < BodyCount; b++)
-            for (var k = 0; k < Dof; k++)
-            {
-                _start[b * Stride + k] = Start[b * Dof + k] * _root[b * Stride + k];
-                sum += Start[b * Dof + k] * 0f;
-            }
+        for (var i = 0; i < BodyCount * Dof; i++) sum += Start[i] * 0f;
         for (var r = 0; r < RowCount; r++)
         {
-            _target[r] = _length[r] > 0f ? RowTarget[r] / _length[r] : 0f;
+            float speed = 0f, speeds = MathF.Abs(RowTarget[r]);
+            for (var e = RowStart[r]; e < RowStart[r + 1]; e++)
+            {
+                ref var j = ref EntryJ[e * Dof]; ref var v = ref Start[EntryBody[e] * Dof];
+                var linear = Vector128.LoadUnsafe(ref j) * Vector128.LoadUnsafe(ref v);
+                var angular = (Vector64.LoadUnsafe(ref j, 4) * Vector64.LoadUnsafe(ref v, 4)).ToVector128();
+                speed += Vector128.Sum(linear + angular);
+                speeds += Vector128.Sum(Vector128.Abs(linear) + Vector128.Abs(angular));
+            }
+            _target[r] = _length[r] > 0f ? (RowTarget[r] - speed) / _length[r] : 0f;
+            _speeds[r] = speeds;
             RowFitted[r] = false;
             sum += RowTarget[r] * 0f;
         }
@@ -246,7 +251,7 @@ internal sealed class ExactRowSolver
             sum += Vector128.Abs(Vector128.LoadUnsafe(ref at) * Vector128.LoadUnsafe(ref j)) +
                 Vector128.Abs(Vector128.LoadUnsafe(ref at, 4) * Vector128.LoadUnsafe(ref j, 4));
         }
-        return ResidualTolerance * (1f + MathF.Abs(RowTarget[r])) + RoundingTolerance * Vector128.Sum(sum) * _length[r];
+        return ResidualTolerance + RoundingTolerance * (_speeds[r] + Vector128.Sum(sum) * _length[r]);
     }
 
     /// <summary>An impulse of row r within its bounds.</summary>
@@ -357,18 +362,18 @@ internal sealed class ExactRowSolver
     private void StartFromWarmSides()
     {
         var n = BodyCount * Stride;
-        Array.Copy(_start, _x, n); Array.Clear(_fall, 0, n); Array.Clear(_between, 0, _paddedRows);
+        Array.Clear(_fall, 0, n); Array.Clear(_between, 0, _paddedRows);
         for (var r = 0; r < RowCount; r++)
         {
             _centre[r] = Within(r, Lambda[r] * _length[r]);
-            _miss[r] = Along(_x, r) - _target[r];
+            _miss[r] = -_target[r];
             var (between, held) = WarmSide(r);
             if (between) { _between[r] = -1; held = _centre[r] - Stiffness * _miss[r]; }
             _impulse[r] = held;
             if (held != 0f) Push(_fall, r, held);
         }
         SolveMove();
-        Add(_x, _move, 1f, n);
+        Array.Copy(_move, _x, n);
         for (var r = 0; r < RowCount; r++) _miss[r] += Along(_move, r);
     }
 
@@ -389,7 +394,7 @@ internal sealed class ExactRowSolver
 
     private ExactSolveEnd Iterate()
     {
-        var fitted = false; var centres = 0;
+        var conflict = float.PositiveInfinity; var centres = 0;
         var settled = ReadSides();
         for (var turn = 0; turn < TurnLimit; turn++)
         {
@@ -398,12 +403,14 @@ internal sealed class ExactRowSolver
                 settled = NewtonStep();
                 continue;
             }
-            var (worst, still) = MoveCentre();
+            var (worst, largest, still) = MoveCentre();
             if (worst <= 1f) return ExactSolveEnd.Converged;
             if (centres++ > 0 && still)
             {
-                if (fitted) return ExactSolveEnd.Converged;
-                fitted = true; centres = 0;
+                // The speeds of a fit carry the rounding of the impulses that pulled at the conflict, which are smaller at each fit;
+                // when a fit no longer halves the conflict, what is left is rounding.
+                if (largest > .5f * conflict) return ExactSolveEnd.Converged;
+                conflict = largest; centres = 0;
                 FitTargets();
             }
             ReadSides();
@@ -440,7 +447,7 @@ internal sealed class ExactRowSolver
     private bool HasStoppedFalling()
     {
         var n = BodyCount * Stride;
-        for (var i = 0; i < n; i += 4) (Vector128.LoadUnsafe(ref _start[i]) - Vector128.LoadUnsafe(ref _x[i])).StoreUnsafe(ref _fall[i]);
+        for (var i = 0; i < n; i += 4) (-Vector128.LoadUnsafe(ref _x[i])).StoreUnsafe(ref _fall[i]);
         for (var r = 0; r < RowCount; r++) if (_impulse[r] != 0f) Push(_fall, r, _impulse[r]);
         var most = Vector128<float>.Zero;
         for (var i = 0; i < n; i += 4) most = Vector128.Max(most, Vector128.Abs(Vector128.LoadUnsafe(ref _fall[i])) * Vector128.LoadUnsafe(ref _unroot[i]));
@@ -497,8 +504,8 @@ internal sealed class ExactRowSolver
     }
 
     /// <summary>The springs' impulses become the centre and the velocity is made again from them. Returns the largest miss in
-    /// tolerances, and whether the misses stand still although they are not met.</summary>
-    private (float Worst, bool Still) MoveCentre()
+    /// tolerances and in m/s or rad/s, and whether the misses stand still although they are not met.</summary>
+    private (float Worst, float Largest, bool Still) MoveCentre()
     {
         Array.Copy(_impulse, _centre, _paddedRows);
         PairWithCentre();
@@ -515,12 +522,12 @@ internal sealed class ExactRowSolver
             change = MathF.Max(change, MathF.Abs(gap - _gap[r]));
             _gap[r] = gap;
         }
-        return (worst, change <= ConflictShare * largest);
+        return (worst, largest, change <= ConflictShare * largest);
     }
 
     private void PairWithCentre()
     {
-        Array.Copy(_start, _x, BodyCount * Stride);
+        Array.Clear(_x, 0, BodyCount * Stride);
         for (var r = 0; r < RowCount; r++) if (_centre[r] != 0f) Push(_x, r, _centre[r]);
     }
 
@@ -533,17 +540,19 @@ internal sealed class ExactRowSolver
         for (var r = 0; r < RowCount; r++)
         {
             if (MathF.Abs(_gap[r]) <= Tolerance(r)) continue;
-            RowTarget[r] -= _gap[r];
+            var fitted = MathF.Abs(RowTarget[r] - _gap[r]);
             RowFitted[r] = RowKind[r] == ExactRowKind.Equality;
-            if (MathF.Abs(RowTarget[r]) > RowCap[r]) scale = MathF.Min(scale, RowCap[r] / MathF.Abs(RowTarget[r]));
+            if (fitted > RowCap[r]) scale = MathF.Min(scale, RowCap[r] / fitted);
         }
         for (var r = 0; r < RowCount; r++)
         {
-            if (MathF.Abs(_gap[r]) > Tolerance(r)) { RowTarget[r] *= scale; _target[r] = RowTarget[r] / _length[r]; }
+            if (MathF.Abs(_gap[r]) <= Tolerance(r)) continue;
+            var fitted = (RowTarget[r] - _gap[r]) * scale;
+            _target[r] += (fitted - RowTarget[r]) / _length[r];
+            RowTarget[r] = fitted;
         }
-        Array.Clear(_centre, 0, RowCount);
-        Array.Copy(_start, _x, BodyCount * Stride);
-        for (var r = 0; r < RowCount; r++) _miss[r] = Along(_x, r) - _target[r];
+        Array.Clear(_centre, 0, RowCount); Array.Clear(_x, 0, BodyCount * Stride);
+        for (var r = 0; r < RowCount; r++) _miss[r] = -_target[r];
     }
 
     // ------------------------------------------------------------------ the end of a solve
@@ -555,18 +564,18 @@ internal sealed class ExactRowSolver
     }
 
     /// <summary>The energy certificate (Solver Annex, stop rule): E(v) ≤ E(v*) + Σ λ_r t_r, which for a velocity made from its impulses
-    /// reads Σ λ_r (J_r v − t_r) ≤ E(v − v*).</summary>
+    /// reads Σ λ_r (J_r v − t_r) ≤ E(v − v*). It allows the work of the impulses over the misses that count as met.</summary>
     private bool Certified()
     {
-        float moved = 0f, size = 0f, over = 0f;
-        for (var i = 0; i < BodyCount * Stride; i++)
+        float moved = 0f, met = 0f, over = 0f;
+        for (var i = 0; i < BodyCount * Stride; i++) moved += .5f * _x[i] * _x[i];
+        for (var r = 0; r < RowCount; r++)
         {
-            var d = _x[i] - _start[i];
-            moved += .5f * d * d;
-            size += .5f * (_x[i] * _x[i] + _start[i] * _start[i]);
+            if (_centre[r] == 0f) continue;
+            over += _centre[r] * _miss[r];
+            met += MathF.Abs(_centre[r]) * Tolerance(r) / _length[r];
         }
-        for (var r = 0; r < RowCount; r++) over += _centre[r] * _miss[r];
-        return over - moved <= CertificateTolerance * size;
+        return over - moved <= met;
     }
 
     /// <summary>The stop rule (Solver Annex): projected sweeps in row order from the last centre. No centre and no sweep raises the
@@ -589,7 +598,7 @@ internal sealed class ExactRowSolver
     private void WriteOutput()
     {
         for (var b = 0; b < BodyCount; b++)
-            for (var k = 0; k < Dof; k++) Change[b * Dof + k] = (_x[b * Stride + k] - _start[b * Stride + k]) * _unroot[b * Stride + k];
+            for (var k = 0; k < Dof; k++) Change[b * Dof + k] = _x[b * Stride + k] * _unroot[b * Stride + k];
         for (var r = 0; r < RowCount; r++)
         {
             var impulse = _length[r] > 0f ? _centre[r] / _length[r] : 0f;

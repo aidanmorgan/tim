@@ -204,7 +204,8 @@ public sealed class TransmissionRowTests
     // on its own 300 W source, which covers its request, so each drive's grant term meets its cap. The stronger holds its speed: after 1 s
     // both rotors turn at 5 rad/s within 2 %, and B's drive row sits at its bound, braking at τ_B = 2 N·m, A carrying it (observed as A's
     // committed drive work); and every solve of the Run converges (the solver diagnostics read counts no stop; failure: coupled drives jittering
-    // because a solve ended by the stop rule).
+    // because a solve ended by the stop rule). The speed band also excludes a solve accepted on an error measured as a share of its rows'
+    // bounds: a drive's bound of 10 N·m × 1/480 s is narrow, and that solve left the rotors at 4.58 rad/s.
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
