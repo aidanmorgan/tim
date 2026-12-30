@@ -122,10 +122,10 @@ public partial class Workshop
             if (present.Length > 0 == add) return true; // A second tap on the same button.
             var next = previous with { Connections = add ? previous.Connections.With(link) : previous.Connections.Without(present[0]) };
             next.Validate(_core.Supply, _bundle);
-            if (!await SubmitUndoableConstruction(previous, next)) return false;
-            RefreshConnectionChoices(); RefreshConnectionArtwork(World.ShownRopes);
-            _status.Text = add ? $"Connected: {TitleOf(link.Source)} to {TitleOf(link.Target)}."
+            var said = add ? $"Connected: {TitleOf(link.Source)} to {TitleOf(link.Target)}."
                 : $"Disconnected: {TitleOf(link.Source)} from {TitleOf(link.Target)}.";
+            if (!await SubmitUndoableConstruction(previous, next, said)) return false;
+            RefreshConnectionChoices(); RefreshConnectionArtwork(World.ShownRopes);
             return true;
         }
         catch (Exception error) { var failure = WorkshopUiFailure.Report(error, Diagnostics); if (!_workshopUiRemoved) Refuse(failure); return false; }

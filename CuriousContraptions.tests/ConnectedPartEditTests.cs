@@ -118,6 +118,108 @@ public sealed partial class PalettePlacementTests
         Assert.Equal(loose.Connections, scene.World.Construction.Connections);
     });
 
+    public enum RopeChange { LegAdded, WeightRemoved, PulleyRopeJoined, WeightRopeJoined }
+
+    /// <summary>A leg of 6 m hangs loose on its way of less than 4 m. It keeps that length when its rope gets another leg, loses one or is
+    /// joined to another rope, and every other leg is as long as in a rope that is laid there now. The same change on a tight rope is the
+    /// control: there every leg is. failure: the slack is gone without a word, a new leg takes a share of it, or a tight rope becomes
+    /// loose.</summary>
+    [Theory]
+    [InlineData(RopeChange.LegAdded, true)]
+    [InlineData(RopeChange.LegAdded, false)]
+    [InlineData(RopeChange.WeightRemoved, true)]
+    [InlineData(RopeChange.WeightRemoved, false)]
+    [InlineData(RopeChange.PulleyRopeJoined, true)]
+    [InlineData(RopeChange.PulleyRopeJoined, false)]
+    [InlineData(RopeChange.WeightRopeJoined, true)]
+    [InlineData(RopeChange.WeightRopeJoined, false)]
+    public Task ALegThatHangsLooseStaysSoWhenItsRopeChanges(RopeChange change, bool loose) => OnTheRealMachine(scene =>
+    {
+        const float Slack = 6f;
+        var joined = change is RopeChange.PulleyRopeJoined or RopeChange.WeightRopeJoined;
+        LayRope(scene, joined ? RopeBench.OverTwoPulleys : RopeBench.OverAPulley);
+        var legs = scene.World.Construction.Connections.ToArray();
+        var kept = change == RopeChange.WeightRopeJoined ? legs[2] : legs[0];
+        var changed = joined ? legs[1] : legs[^1];
+        if (change != RopeChange.WeightRemoved) Ended(scene.ChangeConnectionAsync(changed, false));
+        if (loose)
+        {
+            var tight = scene.World.Construction;
+            Install(scene, tight with { Connections = new([.. tight.Connections.Select(leg => leg.Joins(kept) ? leg with { RopeLength = Slack } : leg)]) });
+        }
+
+        if (change == RopeChange.WeightRemoved)
+        {
+            Assert.Empty(Select(scene, PartOf(scene, 3)));
+            Action(scene, "Remove");
+        }
+        else Ended(scene.ChangeConnectionAsync(changed, true));
+
+        var after = scene.World.Construction.Connections.ToArray();
+        Assert.Equal(change == RopeChange.WeightRemoved ? 1 : legs.Length, after.Length);
+        Assert.DoesNotContain("longer", Status(scene), StringComparison.Ordinal);
+        LaidAgain(scene);
+        foreach (var laid in scene.World.Construction.Connections)
+            Assert.Equal(loose && laid.Joins(kept) ? Slack : laid.RopeLength!.Value, after.Single(leg => leg.Joins(laid)).RopeLength!.Value, ReadLength);
+    });
+
+    /// <summary>player-experience.md, "How long a strand is", rule 8: a rope that is stored shorter than its way keeps its length while a part
+    /// that it does not touch is edited, and is as long as its way once its own pulley was moved. failure: a loaded machine changes by an
+    /// edit elsewhere, or a rope that goes along with its part stays too short.</summary>
+    [Fact]
+    public Task AStoredRopeThatIsTooShortChangesOnlyWithItsOwnWay() => OnTheRealMachine(scene =>
+    {
+        LayRope(scene, RopeBench.OverTwoPulleys);
+        Ended(scene.ChangeConnectionAsync(scene.World.Construction.Connections[^1], false)); // The Weight, part 4, is free now.
+        var tight = scene.World.Construction;
+        var stored = Install(scene, tight with { Connections = new([.. tight.Connections.Select(leg => leg with { RopeLength = leg.RopeLength - .3f })]) });
+
+        Edit(scene, PartOf(scene, 4), PartEdit.StepUp);
+        Assert.False(stored.Instances.Equals(scene.World.Construction.Instances), Status(scene));
+        Assert.Equal(stored.Connections, scene.World.Construction.Connections);
+
+        Edit(scene, PartOf(scene, 2), PartEdit.StepUp);
+        var followed = Length(scene.World.Construction);
+        Assert.Equal(LaidAgain(scene), followed, ReadLength);
+    });
+
+    public enum GrowingEdit { FinishedDrag, Setting, AddedLeg }
+
+    /// <summary>A rope is 1 cm longer than its way, and the edit makes the way more than that longer: the Weight is dragged away from the
+    /// anchor, it is made lighter and so smaller, or the rope is led on over the second Pulley and lies on its wheel. failure: the rope grows
+    /// without a word, or the words for the edit stand in the place of it.</summary>
+    [Theory]
+    [InlineData(GrowingEdit.FinishedDrag)]
+    [InlineData(GrowingEdit.Setting)]
+    [InlineData(GrowingEdit.AddedLeg)]
+    public Task ThePlayerIsToldThatARopeGrew(GrowingEdit edit) => OnTheRealMachine(scene =>
+    {
+        LayRope(scene, edit == GrowingEdit.AddedLeg ? RopeBench.OverTwoPulleys : RopeBench.AnchorToWeight);
+        var next = scene.World.Construction.Connections[^1];
+        if (edit == GrowingEdit.AddedLeg) // The leg between the two Pulleys stays.
+        {
+            Ended(scene.ChangeConnectionAsync(next, false));
+            Ended(scene.ChangeConnectionAsync(scene.World.Construction.Connections[0], false));
+        }
+        var tight = scene.World.Construction;
+        var leg = Assert.Single(tight.Connections);
+        var loose = Install(scene, tight with { Connections = new(leg with { RopeLength = leg.RopeLength + .01f }) }).Connections[0];
+
+        switch (edit)
+        {
+            case GrowingEdit.FinishedDrag: Edit(scene, PartOf(scene, 2), PartEdit.Slide); break;
+            case GrowingEdit.AddedLeg: Ended(scene.ChangeConnectionAsync(next, true)); break;
+            default:
+                var weight = Assert.IsType<WorkshopGenericInstance>(tight.Instances.Single(part => part.Id == new GpuBodyId(2)));
+                Ended(scene.Ask(_ => scene.ApplyDeclaredParametersAsync(weight.Id,
+                    new(new Dictionary<ParameterId, float>(weight.Parameters.ToDictionary()) { [new("mass")] = 1f }))));
+                break;
+        }
+
+        Assert.True(scene.World.Construction.Connections.Single(now => now.Joins(loose)).RopeLength > loose.RopeLength, Status(scene));
+        Assert.Equal("The rope was too short for this and is longer now.", Status(scene));
+    });
+
     /// <summary>A Weight's size follows its mass, and with it the place of its hook. failure: a rope keeps its old length after a setting,
     /// or the words for the setting are lost.</summary>
     [Fact]

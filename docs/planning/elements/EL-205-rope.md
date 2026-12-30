@@ -189,7 +189,7 @@ What it lacks today: the ledger entry has no todo link of its own, `scope-correc
 
 None.
 
-Resolved for10.2b by the coordinator,30October2026: massless inextensible/tension-only gameplay uses shared numerical regularization, not an elastic-energy store. Length is measured at connect time within0.05–200m, retained through moves/mass edits, and remeasured on reconnect; no length editor. The complete [CAT-058 decisions](CAT-058-rope_anchor.md#6-open-questions) and [implementation contract](../../../_bmad-output/implementation-artifacts/spec-10-2b-rope-tie-load.md) govern cutting, committed state/art and Reset/save. Pulley integration and comprehensive later qualification retain their owners.
+Resolved for10.2b by the coordinator,30October2026: massless inextensible/tension-only gameplay uses shared numerical regularization, not an elastic-energy store. A leg is as long as its way when it is laid, 0.05 to 200 m, and follows every edit by [How long a strand is](../../design/player-experience.md#length); the length editor comes with [PLAY-LENGTHS](../../../_bmad-output/implementation-artifacts/spec-play-lengths.md). The complete [CAT-058 decisions](CAT-058-rope_anchor.md#6-open-questions) and [implementation contract](../../../_bmad-output/implementation-artifacts/spec-10-2b-rope-tie-load.md) govern cutting, committed state/art and Reset/save. Pulley integration and comprehensive later qualification retain their owners.
 
 ## Engine conformance (22 November 2026)
 

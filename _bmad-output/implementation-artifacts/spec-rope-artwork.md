@@ -29,9 +29,9 @@ Review of 84a29a20 found that a new rope was measured from the part's pose, not 
 +30 degrees and 0.91 m too short at -30. A new rope is now as long as the distance between its ties, each placed on its own body where
 the compiled scene starts that body. `ElementPortCatalogue.Anchor` names a socket's body and place for both this and `RopeOf`.
 
-A tied rope keeps its length when its part is moved, turned or configured, the tilt included, and is measured again only when it is tied
-again. A part moved closer leaves slack; a part moved away leaves the rope too short, and it pulls when the Run starts. This is the
-present rule and does not change.
+This slice left the length of a tied rope alone when its part was moved, turned or configured. That rule is gone:
+[How long a strand is](../../docs/design/player-experience.md#length) states the present one, built by
+[SPEC-play-move-pulley](spec-play-move-pulley.md).
 
 Not in this slice: `SocketWorld`, the end of a signal or power wire, uses the part's pose. It needs the body's present pose, not its
 starting pose, and no delivered part has such a socket on a moving body.
