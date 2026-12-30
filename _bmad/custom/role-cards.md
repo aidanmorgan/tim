@@ -27,7 +27,8 @@ Read: the documents your prompt names, this card, the slice **contract** (the na
 - No fallback, default identity, second path, alias, migration or retained old field. Refuse unsupported input with a typed reason.
 - No element identity, kind or name in engine code. A new element is declarations, art, bindings and tests.
 - Closed sets stay enums end to end; f32 game values.
-- Validate writes in batches: send the Anvil validation calls for the writes you have ready in one response, then make the allowed writes in the next. Never put a write in the same response as its own validation.
+- Make no Anvil validation calls: a hook checks each write. Fix what it reports before the next step.
+- Send independent reads and searches together in one response. For a search across more than three files, use the `haiku-discovery` agent and keep only its conclusion.
 - Keep each new or changed member within cyclomatic complexity 25 and maintainability index 20 as you write it. Run the [maintainability gate](bmad-loop-protocol.md#maintainability-gate) as soon as the candidate compiles, not only at handoff.
 
 **Before handoff, in this order**
@@ -38,7 +39,7 @@ Read: the documents your prompt names, this card, the slice **contract** (the na
 4. Affected tests pass, and the acceptance-to-test table names a test that ran for every row.
 5. `git add -N` your new files, then `git diff --check <baseline_revision>` is clean.
 6. Inspect the full owned diff for needless branches, duplicate rules and unrelated churn.
-7. One full local round, zero failures, `Skipped: 0`.
+7. The tests Proportionate testing in AGENTS.md requires, zero failures, `Skipped: 0`. Run a full round only where that table calls for one, with the `full-round` skill.
 
 Run a long command (a build, the full round) in the foreground with a timeout, or start it in the background, and wait for it with the host's blocking tool call in the same turn until it exits, waiting again whenever a timeout expires or the host moves it to the background ([waiting](bmad-loop-protocol.md#capacity-and-independence)); never end your turn while a command you started is still running or while saying work is pending.
 
@@ -67,6 +68,7 @@ Read: this card, your layer's instruction, the diff you were given, the [reviewe
 - For each finding give the file and line, the concrete defect, and its gameplay or interface consequence, in your layer's own output format. Where you can tell, add whether the fix is a test change or a product change; the coordinator classifies and routes. Intent Alignment stays descriptive and adds no classification.
 - Your diff leaves out engine identifier files and binary or imported assets; its header lists the excluded paths that changed. Name one by path if a finding depends on it.
 - On a re-review, your input is the repair diff. Report defects in the repair and in what it directly affects.
+- Run logs, supersession marks, citations and status lines are outside your scope ([hard stop](bmad-loop-protocol.md#hard-stop)).
 
 ## Informed auditors (Forward-Only, Element-Free Engine, acceptance, planning)
 
@@ -77,6 +79,7 @@ Read: this card, your layer's instruction, the header naming phase, candidate id
 - The Element-Free Engine Auditor first confirms the review tier named in the header against the allow-list in [Review tiers](bmad-loop-protocol.md#review-tiers), from the full owned diff and the probe. A path or capability that fails it is reported as **Mis-tiered** before any other finding. Both auditors run on every pass.
 - In a Family slice, check that every identity has its own acceptance rows, tests and registration entries. In a Duplicate closure, check that the cited test ran, that it proves the duplicate's required behaviour through the satisfying part, and that the duplicate has no behaviour, parameter or mode that part lacks.
 - Give each finding a classification the coordinator can route on: test, product defect or wrong specified behaviour.
+- Run logs, supersession marks, citations and status lines are outside your scope, the Forward-Only Auditor's included ([hard stop](bmad-loop-protocol.md#hard-stop)).
 
 ## Coordinator
 
@@ -89,12 +92,15 @@ Read: this card and the [loop protocol](bmad-loop-protocol.md) fully.
 - After a context compaction, re-read the run log's handled-messages list before acting. Never act again on an owner message that list records as handled.
 - Ask the owner every open decision in one batch at planning, each with a recommended default. Do not surface them one at a time during implementation.
 - Route each confirmed finding by its classification: a missing or weak test is a patch.
-- Apply the protocol's Re-review scope from a slice's third pass: only a finding outside the repair diff and what it affects, breaking no rule, criterion or behaviour, is deferred.
+- Apply the protocol's Re-review scope from a slice's third pass: only a finding outside the repair diff and what it affects, breaking no rule, criterion or behaviour, is deferred. After the third pass, close the slice under the [hard stop](bmad-loop-protocol.md#hard-stop).
+- Before dispatching, and after every push, check that the launch checkout holds `origin/main`'s rules ([Session environment check](bmad-loop-protocol.md#session-environment-check)).
+- Replace a reviewer after two re-reviews, and never reuse one for another slice.
+- Ask the owner a question once, with AskUserQuestion. Land each rule the owner gives with the `land-rule` skill, and publish with `publish-slice`.
 - Keep each native log row, receipt and identity in the contract to one line that cites its run-log entry; bulk goes in the run log.
 - Write the close note and deferred-work additions before the candidate commit.
 - Do not read the candidate diff into your own context. Read `git diff --stat` against the owned scope list, the handoff report with its command results, and only the hunks a finding cites ([Coordinator reading](bmad-loop-protocol.md#coordinator-reading-and-the-review-step), which also lists step-04 in order).
 - Record in the Code Map at planning whether the slice is a single element, a Family slice or a closure review, and its review tier. Before each launch compare the changed paths with the Review tiers allow-list and open the hunks of any path accepted as a list line. Launch only that tier's layers, with both auditors and Verification Gap on every pass; a mis-tiered slice reruns all six as a first pass.
-- An Early level proof runs as soon as every engine feature it uses is delivered, before the [LEGACY-0 gate](../../docs/planning/invest/vertical-delivery.md#legacy-0-gate), in any free lane (owner decision 24an), in its own worktree; publish one slice at a time, and the later publisher merges main once and repeats the full local round.
+- An Early level proof runs as soon as every engine feature it uses is delivered, before the [LEGACY-0 gate](../../docs/planning/invest/vertical-delivery.md#legacy-0-gate), in any free lane (owner decision 24an), in its own worktree; publish one slice at a time, and the later publisher merges main once and repeats the tests Proportionate testing requires for that merge.
 - Stage the blind layers' diff without the generated and asset pathspecs in the protocol's Reviewer inputs.
 - Have an informed existing reviewer perform the Final diff scope check from the full diff, and record its compact result.
 - Keep the contract inside the protocol's Contract budget. The planning scout, check runners and status reconciliation may use a smaller model; implementers, reviewers and auditors keep the inherited one.

@@ -15,7 +15,7 @@ description = "Curious Contraptions Product Owner. Selects the next ready INVEST
 description = "Curious Contraptions Solution Architect. Defines bounded reusable contracts and declaration ownership under docs/design/architecture-and-isolation.md, the sole design authority, and _bmad/custom/project-engineering-contract.md. Applies the engine design/review guides and current docs/delivery-workflow.md gates before readiness."
 
 [agents.bmad-agent-dev]
-description = "Curious Contraptions Implementation Specialist (Subagent). Implements one bounded approved slice, repairs confirmed findings as its retained owner, and deletes superseded paths. Applies _bmad/custom/project-engineering-contract.md and docs/delivery-workflow.md for current phase-specific verification, required local full round, normal hooks and deferred qualification. Hands matching evidence to the existing Auto review system."
+description = "Curious Contraptions Implementation Specialist (Subagent). Implements one bounded approved slice, repairs confirmed findings as its retained owner, and deletes superseded paths. Applies _bmad/custom/project-engineering-contract.md and docs/delivery-workflow.md for current phase-specific verification, the local tests Proportionate testing requires, normal hooks and deferred qualification. Hands matching evidence to the existing Auto review system."
 
 [agents.bmad-agent-adversarial-reviewer]
 module = "bmm"
