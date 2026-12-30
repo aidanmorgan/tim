@@ -38,13 +38,14 @@ internal sealed partial class WorkshopPhysicsEngine
         }
     }
 
-    /// <summary>The source's rotary capture samples inside its cone, captures in row order (a declared-row loop: captures are rows, not
+    /// <summary>The source's rotary capture samples inside its jet, captures in row order (a declared-row loop: captures are rows, not
     /// bodies), each with its line-of-sight segment for the source's batched cast.</summary>
     private void GatherRotarySamples(ReadOnlySpan<byte> world, PhysicsWorldLayout layout, ReadOnlySpan<byte> sourceRow, Vector3 origin,
         Vector3 axis)
     {
         var reach = ReadF32(sourceRow, PhysicsGpuAbi.AirflowReachOffset);
-        var radius = ReadF32(sourceRow, PhysicsGpuAbi.AirflowRadiusOffset);
+        var outlet = ReadF32(sourceRow, PhysicsGpuAbi.AirflowOutletRadiusOffset);
+        var terminal = ReadF32(sourceRow, PhysicsGpuAbi.AirflowTerminalRadiusOffset);
         for (var i = 0; i < _rotaryCaptures.Count; i++)
         {
             var capture = _rotaryCaptures[i];
@@ -55,7 +56,8 @@ internal sealed partial class WorkshopPhysicsEngine
             {
                 var offset = layout.AirflowSampleOffset(first + sample);
                 var point = capture.Frame.Position + Vector3.Transform(ReadVector(world, offset), capture.Frame.Rotation);
-                if (ConicalAirflow.Contains(point - origin, axis, reach, radius)) AddAirflowSample(new(-1, i, offset, point), origin, axis);
+                if (ConicalAirflow.Contains(point - origin, axis, reach, outlet, terminal))
+                    AddAirflowSample(new(-1, i, offset, point), origin, axis);
             }
         }
     }

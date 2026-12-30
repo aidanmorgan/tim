@@ -43,7 +43,7 @@ public static partial class WorkshopPhysicsCompiler
                         parameters[selection.Parameter.Value] == selection.Option);
                     airflowSources.Add(new(ids.AirflowSources[source.Id], owner.Id,
                         identities.Body(owner.Id, source.Frame), source.Origin, source.Axis,
-                        source.Reach.Evaluate(parameters), source.TerminalRadius.Evaluate(parameters),
+                        source.Reach.Evaluate(parameters), source.OutletRadius.Evaluate(parameters), source.TerminalRadius.Evaluate(parameters),
                         source.FlowSpeed.Evaluate(parameters), source.MaximumForce.Evaluate(parameters),
                         source.MaximumPower.Evaluate(parameters), boundary.RelativePressure,
                         source.InternalOccluders.Select(c => identities.Collider(owner.Id, c.Body, c.Collider)).ToImmutableArray(),

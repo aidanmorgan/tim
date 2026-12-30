@@ -145,7 +145,7 @@ public sealed class StoppedSolveTests
     }
 
     private static bool Admitted(RowView view, int r, SolverPass pass) =>
-        (view.PassMask[r] & (RowPasses)(1 << (int)pass)) != 0 && !view.Masked[r] &&
+        (view.PassMask[r] & (RowPasses)(1 << (int)pass)) != 0 &&
         view.Bound[r] != RowBoundKind.Coulomb && view.Softness[r] != RowSoftness.Declared;
 
     private static (Vector3[] Velocity, Vector3[] Spin) After(RowView view, KernelResult result)

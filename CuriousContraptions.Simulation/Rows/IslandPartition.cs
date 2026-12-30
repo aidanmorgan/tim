@@ -138,15 +138,13 @@ internal sealed class RowBodyTable
 
 /// <summary>What one pass's views start from, per body-table index and per table row, set by S before it builds a pass's views: the
 /// bodies' pass-start velocities; each sweep row's start impulse (already in those velocities; null for none); each box row's total
-/// over the substep's earlier passes after Push (null for none); each exact row's warm activity and bound side; and L7's row mask
-/// (null for none).</summary>
+/// over the substep's earlier passes after Push (null for none); and each exact row's warm activity and bound side.</summary>
 internal sealed class RowPassState
 {
     public Vector3[] Velocity = [], Spin = [];
     public float[]? StartImpulse, EarlierImpulse;
     public bool[] Active = [];
     public BoxSide[] Side = [];
-    public bool[]? Masked;
 }
 
 /// <summary>L5 (Physics Core §5.3, layer model): one union-find over the active rows' dynamic bodies into components, static bodies
@@ -323,7 +321,7 @@ internal sealed class IslandPartition
 
     /// <summary>Builds the view of <paramref name="bodySet"/> (body-table indices, ascending) and <paramref name="rowSet"/> (table rows,
     /// canonical order) for <paramref name="pass"/>: the bodies at the pass-start velocities of <paramref name="state"/>, the rows with
-    /// this pass's target, their bound, and the warm state, start and earlier impulses and mask <paramref name="state"/> holds. Every
+    /// this pass's target, their bound, and the warm state, start and earlier impulses <paramref name="state"/> holds. Every
     /// row's dynamic bodies must lie in the body set, and a <c>Coulomb</c> row's normal rows in the row set.</summary>
     public void BuildView(RowTable table, RowBodyTable bodies, ReadOnlySpan<int> bodySet, ReadOnlySpan<int> rowSet, SolverPass pass,
         float step, RowView view, RowPassState state)
@@ -378,7 +376,6 @@ internal sealed class IslandPartition
         view.WarmSide[v] = state.Side[r];
         view.StartImpulse[v] = state.StartImpulse?[r] ?? 0f;
         view.EarlierImpulse[v] = state.EarlierImpulse?[r] ?? 0f;
-        view.Masked[v] = state.Masked?[r] ?? false;
     }
 
     /// <summary>Writes row <paramref name="r"/>'s entries from place <paramref name="at"/> on and returns the place after them.</summary>

@@ -38,7 +38,7 @@ Four colliders, as the rocket and for the same reason. The head is wider than th
 ### Store, jet and signal nodes
 
 - **Store** `1`: capacity and initial energy both the parameter `charge`; charge power 0 (`EnergyStoreDescriptor`, `CuriousContraptions.Abstractions/EnergyStoreValues.cs:73`).
-- **Jet** `1` (`AirflowSourceDescriptor`, `CuriousContraptions.Abstractions/AirflowValues.cs:45`): frame body 0, origin (0, −0.30, 0), axis (0, −1, 0), reach 0.6 m, terminal radius 0.15 m, flow speed 16 m/s, maximum force the parameter `thrust`, maximum power `thrust` × 16 m/s; one `StoredAirflowInput` on store 1 with `Enable = (lit, ignited)`.
+- **Jet** `1` (`AirflowSourceDescriptor`, `CuriousContraptions.Abstractions/AirflowValues.cs:45`): frame body 0, origin (0, −0.30, 0), axis (0, −1, 0), reach 0.6 m, outlet radius 0.08 m (the tube's), terminal radius 0.15 m, flow speed 16 m/s, maximum force the parameter `thrust`, maximum power `thrust` × 16 m/s; one `StoredAirflowInput` on store 1 with `Enable = (lit, ignited)`.
 - **Ambient reaction declared on the jet (missing capability, section 3):** thrust is the jet's own rated force reacting on the body when nothing is in the cone, as [EL-092](EL-092-toy-rocket.md).
 - **Signal nodes:** `SignalMemoryDescriptor` `ignited`; `SignalTimerDescriptor` `fuse` (`CuriousContraptions.Abstractions/SignalContractValues.cs:49`) with duration parameter `burst_delay`, `TimerCompletionPolicy.Latch`, `TimerBoundary.BeforePhysics`, `TimerElapsedSignal.Activation`. Edge: `ignited` Output → `fuse` Input. Port bindings: `ActivationIn` → `ignited` Set; `ActivationOut` → `fuse` Output.
 

@@ -18,6 +18,12 @@ public sealed class ContactWorkKickTests(ITestOutputHelper output)
 
     private static float Bounce(float drop, float restitution) => restitution * MathF.Sqrt(2f * Gravity * drop);
 
+    /// <summary>The energy a kick gives a ball of <paramref name="mass"/> that leaves at <paramref name="leave"/>: its kinetic energy less
+    /// that of the bounce it has without the kick, <paramref name="restitution"/> times its recorded <paramref name="approach"/> (J).
+    /// </summary>
+    private static float Given(float mass, float leave, float restitution, float approach) =>
+        .5f * mass * (leave * leave - restitution * restitution * approach * approach);
+
     // ---------- Run cases: drops onto a static release over a Run (gravity 9.81 m/s², no drag) ----------
 
     /// <summary>One sphere of radius 0.1 m dropped from rest <paramref name="drop"/> m onto its own static release (a box whose top is
@@ -117,8 +123,9 @@ public sealed class ContactWorkKickTests(ITestOutputHelper output)
         Assert.Single(PhysicsGpuAbi.ReadEnergyStores(end.World), value => value.Id == store).Energy.Value;
 
     // The release's charge and rise over a Run (epics.md, the ContactWork release cases (a) and (b)): (a) 1 kg, e = 0.5, from 0.5 m
-    // (approach 3.13 m/s, bounce 1.57 m/s), target 6 m/s on a 50 J store: charged m·v_t·(v_t − v_bounce) = 26.6 J (within 1 %), and it
-    // rises v_t²/2g = 1.83 m above its contact height (within 2 %); (b) 2 kg, e = 0.25, from 1.0 m, target 5 m/s: 38.9 J, 1.27 m. The
+    // (approach 3.13 m/s, bounce 1.57 m/s), target 6 m/s on a 50 J store: charged the energy it gives, ½·m·(v_t² − v_bounce²) = 16.8 J
+    // (within 1 %), and it rises v_t²/2g = 1.83 m above its contact height (within 2 %); (b) 2 kg, e = 0.25, from 1.0 m, target 5 m/s:
+    // 23.8 J, 1.27 m. A kick charged at its target speed throughout costs 26.6 and 38.9 J, more than the ball gains. The
     // charge holds within 1 % because gravity in the closing substep moves the approach by at most g·h ≈ 0.02 m/s, under 0.07 J of either
     // charge (failure excluded: a store paying more or less than its launch, or a launch visibly short or long).
     [Theory]
@@ -131,7 +138,7 @@ public sealed class ContactWorkKickTests(ITestOutputHelper output)
         scene.ContactWork(owner, new(BodyTargetKind.AllDynamic, default), target, 50f, .05f, ContactWorkDeclaration.MinimumCooldownPhysicalSteps);
         var (hits, heights, _, _) = Run(scene.Admit(), ball, 150);
         var (tick, first) = hits[0];
-        var charge = mass * target * (target - Bounce(drop, restitution));
+        var charge = Given(mass, target, restitution, MathF.Sqrt(2f * Gravity * drop));
         Assert.Equal(ContactWorkEffect.Paid, first.Effect);
         Assert.Equal(charge, first.Debit.Value, .01f * charge);
         var rise = target * target / (2f * Gravity);
@@ -203,9 +210,9 @@ public sealed class ContactWorkKickTests(ITestOutputHelper output)
         Assert.Equal(target, KickSpeed((tick, hit), speeds), .01f * target);
     }
 
-    // A release only adds speed (Multi-Domain §1, contact work: a release's demand is v_t·m_eff·max(0, v_t − v_bounce), so a contact
+    // A release only adds speed (Multi-Domain §1, contact work: a release's demand is the work of reaching v_t from v_bounce, so a contact
     // already bouncing faster than its target takes no share of its store's balance and gets the cap λ_cap = 0,
-    // BudgetResolver.ResolveKicks; the row adds no impulse, L8 charges λ·J·v_after = 0, and an occurrence with no debit is Passive,
+    // BudgetResolver.ResolveKicks; the row adds no impulse, L8 charges no work, and an occurrence with no debit is Passive,
     // WorkshopPhysicsEngine.RowLedger.cs:141). A 1 kg sphere of pair restitution 1 × 1 = 1 dropped 0.5 m onto its release, target
     // 2 m/s, 50 J store: predicted, it lands at √(2g × 0.5 m) = 3.13 m/s and bounces at 3.13 m/s, above the target (asserted first, the
     // precondition, from its recorded approach); over 150 ticks it lands twice (about ticks 39 and 116), each landing a Passive
@@ -243,12 +250,12 @@ public sealed class ContactWorkKickTests(ITestOutputHelper output)
     // ContactRowAssembly.AssembleReleases), and beyond the s_slop + 6.56 mm it closes in that substep (no impulse); substep 154
     // (tick 39's substep 2) opens 2.0 mm above it and lands; substep 152 opens 15.1 mm above it, outside its 10.47 mm margin.
     // Predicted: release rows in substeps 153 and 154 only; one occurrence, Paid at tick 39, event ordinal 4 · 38 + 2 + 1 = 155; the ball
-    // leaving at its 6 m/s target, charged m·v_t·(v_t − v_bounce) = 26.5 J, and rising v_t²/2g = 1.83 m. Asserted as behaviour, not as
+    // leaving at its 6 m/s target, charged the 16.8 J it gives, and rising v_t²/2g = 1.83 m. Asserted as behaviour, not as
     // those substeps: first the setup preconditions, read through the engine's row hook because no observable shows an offer that
     // expired (testing guidance, setup preconditions): at least two release rows, every one in the occurrence's tick, at least one in a
     // substep before the landing's (a zero-impulse offer shares the landing's tick); then one occurrence, Paid; the ball leaving at its
-    // declared 6 m/s target (within 1 %); the debit the charge of that observed launch, m·v_leave·(v_leave − e·v_approach) with its
-    // recorded approach (within 1 %, as case (a)); and the rise v_leave²/2g of that leave speed (within 2 %). Defects: a pair taken by
+    // declared 6 m/s target (within 1 %); the debit the energy that observed launch gave (Given, with its recorded
+    // approach, within 1 %, as case (a)); and the rise v_leave²/2g of that leave speed (within 2 %). Defects: a pair taken by
     // the substep-153 offer leaves the ball its 1.58 m/s bounce at the landing (no Paid occurrence, leave 1.58 against 6 ± 0.06 m/s, a
     // 0.13 m rise against 1.83 m); an occurrence committed for the zero-impulse substep reads Passive, not Paid. One declaration order:
     // the ball is the only dynamic body and its only pair is with the owner, so the order cannot reach the outcome.
@@ -274,7 +281,7 @@ public sealed class ContactWorkKickTests(ITestOutputHelper output)
             "precondition: no release offered in a substep before the landing's");
         Assert.Equal(ContactWorkEffect.Paid, hit.Effect);
         Assert.Equal(target, leave, .01f * target);
-        var charge = mass * leave * (leave - restitution * hit.ApproachSpeed.Value);
+        var charge = Given(mass, leave, restitution, hit.ApproachSpeed.Value);
         Assert.Equal(charge, hit.Debit.Value, .01f * charge);
         var rise = leave * leave / (2f * Gravity);
         Assert.Equal(rise, Apex(heights, tick) - .1f, .02f * rise);
@@ -289,19 +296,19 @@ public sealed class ContactWorkKickTests(ITestOutputHelper output)
     // payable; cooldown 0.5 s. The ball starts 2 m/s × 153 h = 0.6375 m short of x = 0, so its centre reaches x = 0 at the start of
     // substep 153, where the wall's face stands 2 mm beyond its radius, a clearance under one substep's 4.17 mm drift. Predicted: the
     // landing on the floor in substep 152 (tick 39's substep 0: its drop before substep n is g·h²·n(n + 1)/2, 4.9 mm short of the floor
-    // at substep 152, inside the 6.5 mm it closes in it), Paid, ordinal 153, the ball leaving at 6 m/s, charged m·v_t·(v_t − e·v_a) =
-    // 26.7 J, the store keeping 73.3 J; the wall's point 6.2 mm away at substep 152, beyond the 4.4 mm (drift plus s_slop) it closes in
+    // at substep 152, inside the 6.5 mm it closes in it), Paid, ordinal 153, the ball leaving at 6 m/s, charged the 16.8 J it
+    // gives, the store keeping 83.2 J; the wall's point 6.2 mm away at substep 152, beyond the 4.4 mm (drift plus s_slop) it closes in
     // that substep, so carrying no impulse there; at substep 153 (tick 39's substep 1) that point, 2.0 mm away and closing at 2 m/s,
     // carries impulse and turns the ball back, to between −0.5 and −1.0 m/s (whether it bounces in that substep or the next). Asserted:
     // the setup preconditions, a contact normal row of the wall–ball pair closing at or above the work's 0.05 m/s admission speed in a
     // substep of the occurrence's tick after its landing substep (where the reader is offered the pair again; read through the engine's
     // row hook, since no observable shows that offer, testing guidance, setup preconditions), and the ball's committed x speed at the end
     // of that tick below half its 2 m/s drift (the wall carried impulse in that tick); then one occurrence over the Run, Paid; the ball
-    // leaving at its 6 m/s target (within 1 %); the debit the charge of that observed launch, m·v_leave·(v_leave − e·v_approach) (within
-    // 2 %, the story's charge tolerance); the store keeping its 100 J less that one debit (same tolerance, 0.53 J); and the ball's x speed
+    // leaving at its 6 m/s target (within 1 %); the debit the energy that observed launch gave (Given, within
+    // 2 %, the story's charge tolerance); the store keeping its 100 J less that one debit (same tolerance, 0.34 J); and the ball's x speed
     // at most its 2 m/s drift (a passive frictionless wall adds no speed). Defect: a pair released again after its contact carried
     // impulse is admitted at substep 153 by the wall's impulse, which kicks the ball off the wall toward 6 m/s and charges about
-    // m·6·(6 − 0.5 × 2) = 30 J more: the store near 43 J against 73.3 J (gap 30 J against 0.53 J), and the ball leaving the wall at
+    // ½·m·(6² − (0.5 × 2)²) = 17.5 J more: the store near 66 J against 83.2 J (gap 17 J against 0.34 J), and the ball leaving the wall at
     // about 6 m/s against the 2 m/s bound (the bound 1 m/s above the predicted ≤ 1 m/s, inside half the 5 m/s gap). One declaration
     // order: the ball is the only dynamic body, and its slot changes neither the order of the owner's two colliders in the pair order nor
     // any split (one release on one store), so the order cannot reach the outcome.
@@ -336,7 +343,7 @@ public sealed class ContactWorkKickTests(ITestOutputHelper output)
         Assert.True(after < .5f * drift, $"precondition: the ball kept {after} m/s of its {drift} m/s drift through the occurrence's tick");
         Assert.Equal(ContactWorkEffect.Paid, hit.Effect);
         Assert.Equal(target, leave, .01f * target);
-        var charge = mass * leave * (leave - restitution * hit.ApproachSpeed.Value);
+        var charge = Given(mass, leave, restitution, hit.ApproachSpeed.Value);
         Assert.Equal(charge, hit.Debit.Value, .02f * charge);
         Assert.Equal(store - hit.Debit.Value, balance, .02f * charge);
         Assert.True(MathF.Abs(after) <= drift, $"the ball left the wall at {after} m/s, faster than its {drift} m/s drift");
@@ -349,17 +356,17 @@ public sealed class ContactWorkKickTests(ITestOutputHelper output)
     // release (case (a)'s owner, top y = 0, half extents 0.2 m in x and z, so the box's footprint lies well inside it), target 6 m/s,
     // 50 J store. Predicted: its four bottom corners give four points of one pair in the landing substep (substep 152, tick 39's
     // substep 0, as case (a)'s sphere), each closing at about 3.1 m/s; one release row in that substep; one occurrence, Paid; the kick
-    // symmetric about the box's centre, so the box leaves level (no spin) at 6 m/s, charged m·v_t·(v_t − e·v_approach) = 26.7 J, the
-    // store keeping 23.3 J, and the box rises v_t²/2g = 1.83 m above its 0.05 m contact height. Asserted: the setup precondition, at
+    // symmetric about the box's centre, so the box leaves level (no spin) at 6 m/s, charged the 16.8 J it gives, the
+    // store keeping 33.2 J, and the box rises v_t²/2g = 1.83 m above its 0.05 m contact height. Asserted: the setup precondition, at
     // least two contact normal rows closing at or above the work's 0.05 m/s admission speed in the occurrence's substep (the box touches
     // only its owner, so every such row is of that one pair; read through the engine's row hook, since no observable shows how many
     // points one landing closed, testing guidance, setup preconditions); one occurrence over the Run, Paid; the box leaving at its 6 m/s
-    // target (within 1 %); the occurrence's debit the charge of that observed launch, m·v_leave·(v_leave − e·v_approach) (within 2 %,
-    // the story's charge tolerance, 0.53 J); the store keeping its 50 J less that debit (same tolerance); and the rise v_leave²/2g
+    // target (within 1 %); the occurrence's debit the energy that observed launch gave (Given, within 2 %,
+    // the story's charge tolerance, 0.34 J); the store keeping its 50 J less that debit (same tolerance); and the rise v_leave²/2g
     // (within 2 %). Defect: a release on each of the pair's points releases four times in that substep; the four meet one target
-    // together, so the box may still leave at 6 m/s and the store still lose about 26.7 J between them, but the occurrence carries one
-    // release's debit (ContactWorkReleases.Commit reports one), a quarter of it, 6.7 J, for an even split: the debit misses the 26.7 J
-    // charge by 20 J and the store falls 20 J more than the occurrence's debit, each against the 0.53 J tolerance. One declaration
+    // together, so the box may still leave at 6 m/s and the store still lose about 16.8 J between them, but the occurrence carries one
+    // release's debit (ContactWorkReleases.Commit reports one), a quarter of it, 4.2 J, for an even split: the debit misses the 16.8 J
+    // charge by 12.6 J and the store falls 12.6 J more than the occurrence's debit, each against the 0.34 J tolerance. One declaration
     // order: the box is the only dynamic body and its only pair is with the owner, so the order cannot reach the outcome.
     [Fact]
     public void AFlatBoxLandingOnSeveralPointsOfOnePairReleasesOnce()
@@ -386,7 +393,7 @@ public sealed class ContactWorkKickTests(ITestOutputHelper output)
         Assert.True(closing >= 2, $"precondition: {closing} closing normal rows in the landing substep");
         Assert.Equal(ContactWorkEffect.Paid, hit.Effect);
         Assert.Equal(target, leave, .01f * target);
-        var charge = mass * leave * (leave - restitution * hit.ApproachSpeed.Value);
+        var charge = Given(mass, leave, restitution, hit.ApproachSpeed.Value);
         Assert.Equal(charge, hit.Debit.Value, .02f * charge);
         Assert.Equal(store - hit.Debit.Value, balance, .02f * charge);
         var rise = leave * leave / (2f * Gravity);
@@ -414,8 +421,9 @@ public sealed class ContactWorkKickTests(ITestOutputHelper output)
     // balance ends exactly where it started, and the ball rises on its bounce alone, (e·v_approach)²/2g of its recorded approach, e the
     // pair restitution 0.5 × 1 = 0.5 (the product of the two materials', WorkshopConstraintSolver.cs:66); predicted from the drop, a
     // 3.13 m/s landing, a 1.57 m/s bounce and a 0.125 m rise (failure excluded: f32 dust paying a kick, the occurrence Paid and the store
-    // debited; a refused kick that also lost the bounce rises 0 m, so ±0.03 m sits inside half the 0.125 m gap). Its control, the same
-    // drop on a full 10 J store paying a partial kick, is the first landing of APartialKickKeepsTheRestAndTheCooldownDecidesTheNextKick.
+    // debited; a refused kick that also lost the bounce rises 0 m, so ±0.03 m sits inside half the 0.125 m gap). Its control, a
+    // store that cannot pay the whole kick but passes the payable test, is the second landing of
+    // AKickSpendsTheEnergyItGivesAndTheNextIsBoughtFromTheRest.
     [Fact]
     public void AReleaseOnADustStoreAddsNoKick()
     {
@@ -457,52 +465,42 @@ public sealed class ContactWorkKickTests(ITestOutputHelper output)
         Assert.Equal(capacity, end);
     }
 
-    // A store holding less than the charge pays the partial kick and keeps the rest, and the cooldown decides whether the next landing
-    // is kicked (epics.md, the partial-kick case; Multi-Domain §1, contact work and drive ledger: a partial kick is the impulse
-    // λ_cap = E/(|v_t| + ε_v) its store's balance buys at the target, acting on top of the contacts' own bounce and "charged by the
-    // same rule" as a full kick, whose one charge is λ·J·v_after = m_eff·v_t·(v_t − v_bounce)). Derived from that rule, not quoted: a
-    // partial kick leaves at v_leave = v_bounce + λ_cap/m_eff instead of v_t, so its charge λ_cap·v_leave is
-    // m_eff·v_leave·(v_leave − v_bounce). Asserted as two relations on each kick's observed launch, debit and balance, each within 2 %,
-    // the story's charge tolerance:
-    // - the impulse relation: debit × v_t ÷ v_leave reads the balance the kick was bought from, so the kick spent λ_cap;
-    // - the charge relation: the debit is m·v_leave·(v_leave − e·v_approach) with the recorded approach, so the kick added to the bounce.
-    // Case (a), a 10 J store, leaves below its 6 m/s target and the store keeps the rest. Predicted: approach √(2 g × 0.5 m) = 3.13 m/s,
-    // v_bounce 1.57 m/s, impulse 10 J ÷ 6 m/s = 1.67 N·s, leave 3.23 m/s, and debit and charge relation both 3.23 × 1.67 = 5.39 J. With a
-    // 0.1 s cooldown, under its 0.66 s flight, its next landing (approach the first launch, within 2·g·h) is kicked from the remainder by
-    // the same two relations, the impulse relation reading the 4.61 J the store kept. Predicted: v_bounce 1.62 m/s, impulse 4.61 J ÷
-    // 6 m/s = 0.77 N·s, leave 2.39 m/s, and debit and charge relation both 2.385 × 0.768 ≈ 1.83 J. The store ends at its 10 J less the two
-    // debits (2.78 J). Each kick's speed is the committed speed of its tick plus the gravity of the substeps after it. With a 1 s
-    // cooldown the next landing falls inside it: no occurrence, and the store keeps its 10 J less the one debit.
+    // A kick spends the energy it gives and no more, the next kick is bought from the rest, and the cooldown decides whether the next
+    // landing is kicked (Multi-Domain §1, contact work, release work and drive ledger). Case (a) on a 22 J store. Predicted: the first
+    // landing, approach 3.13 m/s and bounce 1.57 m/s, leaves at its 6 m/s target for 16.8 J, the store keeping 5.2 J. With a 0.1 s
+    // cooldown, under its 1.22 s flight, its next landing (approach the first launch, within 2·g·h) bounces at 3 m/s and is kicked by the
+    // whole rest, a partial kick to √(3² + 2 · 5.2 J ÷ 1 kg) = 4.4 m/s, and the store ends empty. With a 2 s cooldown the next landing
+    // falls inside it: no occurrence, and the store keeps its 22 J less the one debit. Each kick's speed is the committed speed of its
+    // tick plus the gravity of the substeps after it. Asserted on each kick, within 2 %, the story's charge tolerance: the debit is the
+    // energy the kick gave the ball (Given); and on the second, that its debit is the whole rest.
     // Failures excluded:
-    // - a part-paid launch higher or lower than its balance buys: a kick taking the whole 10 J reads 10 × 6 ÷ 3.2 ≈ 18.6 J, one buying
-    //   half reads 5 J;
-    // - a kick that replaces the bounce instead of adding to it, which spends λ_cap and so passes the impulse relation: it leaves at
-    //   λ_cap ÷ m = 1.67 m/s, debited 2.78 J against a charge relation of 0.17 J;
-    // - a payable test refusing the payable 10 J store (the control of AReleaseOnADustStoreAddsNoKick): a Passive landing with no debit,
-    //   leaving at its bounce, failing the impulse relation (0 against 10 J);
-    // - a remainder lost, or a kick paid inside its cooldown.
+    // - a kick charged at its target speed throughout: the first costs 26.6 J, so the 22 J store launches it at 5.2 m/s only;
+    // - a partial kick that wastes part of its share, its impulse bought at the target speed: 5.2 J ÷ 6 m/s = 0.87 N·s leaves at
+    //   3.9 m/s for 3 J, not the whole rest;
+    // - a kick that replaces the bounce instead of adding to it: √(2 · 5.2) = 3.2 m/s, having given 0.7 J, not the rest;
+    // - a payable test refusing the payable rest (the control of AReleaseOnADustStoreAddsNoKick): a Passive landing with no debit;
+    // - a rest lost, or a kick paid inside its cooldown.
     [Theory]
     [InlineData(.1f, true)]
-    [InlineData(1f, false)]
-    public void APartialKickKeepsTheRestAndTheCooldownDecidesTheNextKick(float cooldownSeconds, bool kickedAgain)
+    [InlineData(2f, false)]
+    public void AKickSpendsTheEnergyItGivesAndTheNextIsBoughtFromTheRest(float cooldownSeconds, bool kickedAgain)
     {
-        const float mass = 1f, drop = .5f, restitution = .5f, target = 6f, store = 10f;
+        const float mass = 1f, drop = .5f, restitution = .5f, target = 6f, store = 22f;
         var scene = new LawScene(false);
         var (ball, owner) = Drop(scene, 0f, mass, drop, restitution);
         var work = scene.ContactWork(owner, new(BodyTargetKind.AllDynamic, default), target, store, .05f, (uint)MathF.Round(cooldownSeconds / Step));
         var world = scene.Admit();
-        // 150 ticks: the first landing at tick 39, the second about 0.66 s later (tick 118) and its kick's apex about 0.24 s after that;
-        // a third landing (after the 2.39 m/s kick, or the 1.6 m/s bounce) comes after tick 150.
-        var (hits, _, speeds, end) = Run(world, ball, 150);
+        // 230 ticks: the first landing at tick 39, the second about 1.22 s later (tick 186); a third (after the 4.4 m/s kick, or the
+        // 3 m/s bounce, 0.61 s) comes after tick 250.
+        var (hits, _, speeds, end) = Run(world, ball, 230);
         var firstLeave = KickSpeed(hits[0], speeds);
         var firstDebit = hits[0].Occurrence.Debit.Value;
         var balance = Balance(end, scene.StoreOf(work));
         output.WriteLine($"first: leave {firstLeave} m/s, debit {firstDebit} J; {hits.Count} occurrences; store {balance} J");
-        Assert.True(firstLeave < .9f * target, $"the 10 J store launched the ball at {firstLeave} m/s, not partially");
-        Assert.Equal(store, firstDebit * target / firstLeave, .02f * store);
-        var firstCharge = mass * firstLeave * (firstLeave - restitution * hits[0].Occurrence.ApproachSpeed.Value);
-        output.WriteLine($"first: charge relation {firstCharge} J at approach {hits[0].Occurrence.ApproachSpeed.Value} m/s");
-        Assert.Equal(firstCharge, firstDebit, .02f * firstCharge);
+        Assert.Equal(target, firstLeave, .01f * target);
+        var firstGiven = Given(mass, firstLeave, restitution, hits[0].Occurrence.ApproachSpeed.Value);
+        output.WriteLine($"first: gave {firstGiven} J at approach {hits[0].Occurrence.ApproachSpeed.Value} m/s");
+        Assert.Equal(firstGiven, firstDebit, .02f * firstGiven);
         if (!kickedAgain)
         {
             Assert.Single(hits);
@@ -517,25 +515,25 @@ public sealed class ContactWorkKickTests(ITestOutputHelper output)
         var secondLeave = KickSpeed(hits[1], speeds);
         var secondDebit = hits[1].Occurrence.Debit.Value;
         output.WriteLine($"second: leave {secondLeave} m/s, debit {secondDebit} J");
-        Assert.Equal(store - firstDebit, secondDebit * target / secondLeave, .02f * (store - firstDebit));
-        var secondCharge = mass * secondLeave * (secondLeave - restitution * hits[1].Occurrence.ApproachSpeed.Value);
-        output.WriteLine($"second: charge relation {secondCharge} J at approach {hits[1].Occurrence.ApproachSpeed.Value} m/s");
-        Assert.Equal(secondCharge, secondDebit, .02f * secondCharge);
-        Assert.Equal(store - firstDebit - secondDebit, balance, .02f * (firstDebit + secondDebit));
+        var rest = store - firstDebit;
+        Assert.True(secondLeave < .9f * target, $"the {rest} J left launched the ball at {secondLeave} m/s, not partially");
+        var secondGiven = Given(mass, secondLeave, restitution, hits[1].Occurrence.ApproachSpeed.Value);
+        output.WriteLine($"second: gave {secondGiven} J at approach {hits[1].Occurrence.ApproachSpeed.Value} m/s");
+        Assert.Equal(secondGiven, secondDebit, .02f * secondGiven);
+        Assert.Equal(rest, secondDebit, .02f * rest);
+        Assert.Equal(0f, balance, .02f * rest);
     }
 
-    // Two releases on one 20 J store, target 6 m/s, landed on by a 1 kg and a 2 kg sphere (e = 0.5) on separate static owners 1 m apart,
+    // Two releases on one 36 J store, target 6 m/s, landed on by a 1 kg and a 2 kg sphere (e = 0.5) on separate static owners 1 m apart,
     // so in different islands and restitution groups; the store's split is resolved once for both (Multi-Domain §1, drive ledger), and
     // only among the releases that close in the substep (a release offered on a point inside its speculative margin that carries no
-    // Relax impulse expires and claims nothing, SubstepPasses.AdmitKick). Each kick is checked by the two relations of
-    // APartialKickKeepsTheRestAndTheCooldownDecidesTheNextKick, within 2 %, the story's charge tolerance: the charge relation, debit =
-    // m·v_leave·(v_leave − e·v_approach) with its recorded approach (the kick added to the bounce), and the impulse relation, debit ×
-    // v_t ÷ v_leave the balance its kick was bought from; and the store ends at its 20 J less the two debits (within 2 % of their sum).
+    // Relax impulse expires and claims nothing, SubstepPasses.AdmitKick). Each debit is the energy its kick gave the sphere (Given,
+    // within 2 %, the story's charge tolerance), and the two together are the whole store, which cannot pay both full launches (16.8 and
+    // 33.5 J), so it ends empty (within 2 % of 36 J).
     // - Simultaneous: both dropped 0.5 m, so both close in substep 152 (tick 39's substep 0). The balance is split by demand, 1 : 2,
-    //   so both leave at 1.57 + 20 J ÷ 6 m/s ÷ 3 kg = 2.68 m/s and the store falls 8.92 J. Asserted: the two leave speeds equal (within
-    //   2 % of 2.68 m/s, 0.054 m/s) and the two kicks bought from the whole 20 J between them (impulse relations summed, within 0.4 J).
-    //   Failure excluded: a shared store paying two islands' launches as if each had it alone, 4.90 and 3.23 m/s (a 1.67 m/s gap), the
-    //   two impulse relations summing to 40 J.
+    //   12 and 24 J, so both leave at √(1.57² + 2 · 12 J ÷ 1 kg) = 5.14 m/s. Asserted: the two leave speeds equal (within 2 %). Failures
+    //   excluded: a shared store paying two islands' launches as if each had it alone, both at 6 m/s, 50.3 J given for 36 J debited; an
+    //   even split, 6.2 and 4.5 m/s.
     // - Delayed: the 1 kg sphere dropped 0.503658 m. Its drop before 0-based substep n is g·h²·n(n + 1)/2, so substep 152 opens 8.56 mm
     //   above its owner, inside the narrowphase margin that generates its point, 4 mm + 3.107 m/s · h = 10.47 mm, closing at about
     //   3.1 m/s, above the 0.05 m/s admission speed (so the release is offered on it), and beyond the s_slop + 3.13 m/s · h ≈ 6.7 mm it
@@ -543,12 +541,9 @@ public sealed class ContactWorkKickTests(ITestOutputHelper output)
     //   margin). Asserted first, the setup preconditions, read through the engine's row hook because no observable shows an offer that
     //   expired (testing guidance, setup preconditions): a release row on the 1 kg sphere's pair in the 2 kg sphere's landing substep,
     //   and the 1 kg sphere's occurrence later than the 2 kg sphere's. Predicted: the 2 kg sphere's kick, Paid at ordinal 153, has the
-    //   whole balance as its share, λ_cap = 20 J ÷ 6 m/s = 3.33 N·s, so it leaves at 1.57 + 3.33 ÷ 2 = 3.23 m/s, charged 10.8 J, its
-    //   impulse relation reading 20 J (within 0.4 J), leaving 9.22 J; the 1 kg sphere's, Paid at ordinal 154, is bought from that
-    //   remainder, λ_cap = 9.22 ÷ 6 = 1.54 N·s, leaving at about 3.10 m/s, charged 4.77 J, its impulse relation reading 20 J less the
-    //   2 kg sphere's debit (within 2 % of it, 0.18 J); the store ends at about 4.45 J. Failure excluded: a release that never closed
-    //   claiming its demand share of the substep's split, which short-changes the 2 kg sphere to 2.22 N·s, leaving at 2.68 m/s, debited
-    //   5.95 J, its impulse relation reading 13.3 J against 20 ± 0.4 J.
+    //   whole balance as its share, so it leaves at its full 6 m/s (within 1 %) for 33.5 J; the 1 kg sphere's, Paid at ordinal 154, is
+    //   bought from the 2.5 J left, leaving at about √(1.57² + 2 · 2.5) = 2.7 m/s. Failure excluded: a release that never closed
+    //   claiming its demand share of the substep's split, which leaves the 2 kg sphere 24 J and 5.14 m/s.
     // Run in forward and reverse declaration order (epics :4651): the two releases share one store, so their order could reach its
     // split. Forward, the 1 kg sphere's owner and sphere are declared before the 2 kg sphere's, and the 1 kg sphere's work, declared
     // first, creates the store the other shares; reversed, the 2 kg sphere's bodies and then its work come first, its work creating the
@@ -561,7 +556,7 @@ public sealed class ContactWorkKickTests(ITestOutputHelper output)
     [InlineData(true, true)]
     public void TwoReleasesOnOneStoreSplitItsBalanceAmongTheReleasesThatClose(bool delayed, bool reversed)
     {
-        const float restitution = .5f, target = 6f, store = 20f;
+        const float restitution = .5f, target = 6f, store = 36f;
         var scene = new LawScene(false);
         GpuBodyId light = default, lightOwner = default, heavy = default, heavyOwner = default;
         LawScene.InOrder(reversed,
@@ -589,20 +584,19 @@ public sealed class ContactWorkKickTests(ITestOutputHelper output)
                 if (occurrence.Sequence != 0 && seen.Add((key.Target.Value, occurrence.Sequence)))
                     hits[key.Target == light ? 0 : 1].Add((tick, occurrence));
         }, prepare: prepare);
-        var kicks = new (int Tick, ContactWorkOccurrence Occurrence, float Leave, float Bought)[2];
+        var kicks = new (ContactWorkOccurrence Occurrence, float Leave)[2];
         for (var i = 0; i < balls.Length; i++)
         {
             var hit = Assert.Single(hits[i]);
-            var leave = KickSpeed(hit, speeds[i]);
-            kicks[i] = (hit.Tick, hit.Occurrence, leave, hit.Occurrence.Debit.Value * target / leave);
+            kicks[i] = (hit.Occurrence, KickSpeed(hit, speeds[i]));
         }
         var balance = Assert.Single(PhysicsGpuAbi.ReadEnergyStores(end.World)).Energy.Value;
         var lightPair = PairOf(scene, world, lightOwner, light);
         var heavyLanding = (int)kicks[1].Occurrence.EventOrdinal - 1;
         output.WriteLine($"{(delayed ? "delayed" : "simultaneous")}{(reversed ? ", reversed" : "")}: " + string.Join("; ", kicks.Select((kick, i) =>
             $"{balls[i].Mass} kg {kick.Occurrence.Effect} at ordinal {kick.Occurrence.EventOrdinal}, approach " +
-            $"{kick.Occurrence.ApproachSpeed.Value} m/s, leave {kick.Leave} m/s, debit {kick.Occurrence.Debit.Value} J, bought from " +
-            $"{kick.Bought} J")) + $"; 1 kg release rows at substeps [{string.Join(", ", releases.Where(row => row.Pair == lightPair)
+            $"{kick.Occurrence.ApproachSpeed.Value} m/s, leave {kick.Leave} m/s, debit {kick.Occurrence.Debit.Value} J")) +
+            $"; 1 kg release rows at substeps [{string.Join(", ", releases.Where(row => row.Pair == lightPair)
                 .Select(row => row.Substep))}]; store {balance} J");
         if (delayed)
         {
@@ -617,47 +611,37 @@ public sealed class ContactWorkKickTests(ITestOutputHelper output)
         var debits = 0f;
         for (var i = 0; i < balls.Length; i++)
         {
-            var (_, occurrence, leave, _) = kicks[i];
+            var (occurrence, leave) = kicks[i];
             Assert.Equal(ContactWorkEffect.Paid, occurrence.Effect);
-            var charge = balls[i].Mass * leave * (leave - restitution * occurrence.ApproachSpeed.Value);
+            var charge = Given(balls[i].Mass, leave, restitution, occurrence.ApproachSpeed.Value);
             Assert.Equal(charge, occurrence.Debit.Value, .02f * charge);
             debits += occurrence.Debit.Value;
         }
-        Assert.Equal(store - debits, balance, .02f * debits);
-        if (!delayed)
-        {
-            Assert.Equal(kicks[1].Leave, kicks[0].Leave, .02f * kicks[1].Leave);
-            Assert.Equal(store, kicks[0].Bought + kicks[1].Bought, .02f * store);
-            return;
-        }
-        Assert.Equal(store, kicks[1].Bought, .02f * store);
-        var remainder = store - kicks[1].Occurrence.Debit.Value;
-        Assert.Equal(remainder, kicks[0].Bought, .02f * remainder);
+        Assert.Equal(store, debits, .02f * store);
+        Assert.Equal(0f, balance, .02f * store);
+        if (delayed) Assert.Equal(target, kicks[1].Leave, .01f * target);
+        else Assert.Equal(kicks[1].Leave, kicks[0].Leave, .02f * kicks[1].Leave);
     }
 
     // Two works on one static owner whose targets overlap (one admits every dynamic body, the other names the ball), each on its own
     // store, target 6 m/s: each work releases at most once per target per tick, independently, so the landing is an occurrence of both
     // (Multi-Domain §1, contact work). Their two release rows share the landing's normal rows, so the Kick pass meets the one target
     // together, the ball (1 kg dropped 0.5 m, e = 0.5) leaving at the higher target. Two releases on one owner–target pair in one
-    // substep split the kick in proportion to their caps λ_cap = E ÷ (v_t + ε_v) (Multi-Domain §1, contact work), so each spends the same
-    // fraction of its cap. Asserted as relations on the observed launch, not as recomputed shares (testing guidance rule 3), each the
+    // substep split the kick in proportion to their balance shares (Multi-Domain §1, contact work), so each spends the same fraction of
+    // its store. Asserted as relations on the observed launch, not as recomputed shares (testing guidance rule 3), each the
     // same in both declaration orders:
     // - both occurrences in one tick; the ball leaving at 6 m/s (within 1 %) and rising v_t²/2g = 1.83 m (within 2 %, as the single
     //   release);
-    // - conservation: the two debits sum to the charge of that observed launch, m·v_leave·(v_leave − e·v_approach) with its recorded
-    //   approach (within 2 %, the story's charge tolerance; predicted 26.6 J), and each store falls by its own occurrence's debit (within
-    //   2 % of that debit, so a store never debited for its occurrence, even the 2 J store's 1.02 J, fails);
-    // - the split: each work's impulse, its debit ÷ v_leave (its charge is λ·J·v_after, J·v_after the observed launch), over its cap
-    //   E ÷ v_t from its declared balance and target (ε_v = 10⁻⁴ m/s, Solver Annex, is 0.002 % of v_t and dropped), the two fractions
-    //   within 2 % of each other.
-    // Predicted (impulse 26.6 J ÷ 6 m/s = 4.43 N·s in all): two full 50 J stores at 6 m/s, caps 8.33 N·s each, 13.3 J each (fraction
-    // 0.27); the second store 2 J, caps 8.33 and 0.33 N·s, 25.6 J and 1.02 J (fraction 0.51 each); the second work's target 4 m/s on
-    // 50 J, caps 8.33 and 12.5 N·s, 10.6 J and 16.0 J (fraction 0.21 each). Failures excluded: the second work on an owner never
-    // releasing because the first covered the contact (1 occurrence); two works each launching as if alone (about 53 J against the
-    // 26.6 J charge); the split following the solve's rank order, one work paying the whole kick (fractions 0.53 and 0 with two 50 J
-    // stores; 1.0 and 0.49, or 0.53 and 0, with the 2 J store, which depending on declaration order); and an equal split whatever the
-    // caps, or one by the balances E (fractions 0.27 and 0.18 with the 4 m/s target, apart by 33 % of the larger). The nearest, 33 %,
-    // puts 2 % inside half of it.
+    // - conservation: the two debits sum to the energy that observed launch gave (Given, with its recorded approach, within 2 %, the
+    //   story's charge tolerance; predicted 16.8 J), and each store falls by its own occurrence's debit (within 2 % of that debit, so a
+    //   store never debited for its occurrence, even the 2 J store's 0.65 J, fails);
+    // - the split: each work's debit over its declared balance, the two fractions within 2 % of each other.
+    // Predicted: two full 50 J stores at 6 m/s, 8.4 J each (fraction 0.17); the second store 2 J, 16.1 J and 0.65 J (fraction 0.32
+    // each); the second work's target 4 m/s on 50 J, 8.4 J each. Failures excluded: the second work on an owner never releasing because
+    // the first covered the contact (1 occurrence); two works each launching as if alone (about 34 J against the 16.8 J given); the
+    // split following the solve's rank order, one work paying the whole kick (fractions 0.34 and 0 with two 50 J stores); an equal split
+    // whatever the stores hold (0.17 and 1.0 with the 2 J store); and a split by the impulse each store could buy at its target
+    // (fractions 0.13 and 0.20 with the 4 m/s target, apart by 33 % of the larger). The nearest, 33 %, puts 2 % inside half of it.
     [Theory]
     [InlineData(false, 50f, 6f)]
     [InlineData(true, 50f, 6f)]
@@ -691,8 +675,8 @@ public sealed class ContactWorkKickTests(ITestOutputHelper output)
         var stores = PhysicsGpuAbi.ReadEnergyStores(end.World);
         var debits = works.Select(each => occurrences[each.Work].Occurrence.Debit.Value).ToArray();
         var spent = works.Select(each => each.Store - stores.Single(value => value.Id == scene.StoreOf(each.Work)).Energy.Value).ToArray();
-        var fractions = works.Select((each, i) => debits[i] / leave / (each.Store / each.Target)).ToArray();
-        var charge = mass * leave * (leave - restitution * landing.ApproachSpeed.Value);
+        var fractions = works.Select((each, i) => debits[i] / each.Store).ToArray();
+        var charge = Given(mass, leave, restitution, landing.ApproachSpeed.Value);
         output.WriteLine($"leave {leave} m/s at approach {landing.ApproachSpeed.Value} m/s, charge {charge} J; " + string.Join("; ",
             works.Select((each, i) => $"{each.Store} J at {each.Target} m/s: debit {debits[i]} J, spent {spent[i]} J, fraction {fractions[i]}")));
         Assert.Equal(target, leave, .01f * target);
@@ -708,10 +692,10 @@ public sealed class ContactWorkKickTests(ITestOutputHelper output)
     // owner's work naming the ball, target 6 m/s, on its own store, 50 J and 40 J. The ball lands on both faces in one substep, and each
     // release's row lists only its own owner's normal row, so the Kick pass meets both targets: v·n = 6 m/s on each face, the ball
     // leaving straight up at 6 m/s ÷ cos 45° = 8.49 m/s, each release's impulse λ = m·(8.49 m/s − v_bounce) ÷ (2 cos 45°) = 4.89 N·s
-    // (v_bounce = e·√(2gh) = 1.57 m/s, the bounce off both faces), under both caps (8.33 and 6.67 N·s), and each store charged its own
-    // λ·J·v_after = λ·v_t = 29.4 J (within 2 %, the story's charge tolerance), in its store and its occurrence, so the total charge is the
-    // two releases' delivered work, 58.7 J; the ball rises (8.49 m/s)²/2g = 3.67 m (within 2 %). Failure excluded: the two kicks split
-    // as if they shared one owner–target pair, by their caps 5 : 4, 32.6 J and 26.1 J, the wrong store paying the larger part; or one
+    // (v_bounce = e·√(2gh) = 1.57 m/s, the bounce off both faces), and each store charged its own work, λ times the mean of its face's
+    // speed before and after, ½·(1.11 + 6) m/s: 17.4 J (within 2 %, the story's charge tolerance), in its store and its occurrence, so
+    // the total is the energy the ball gained, ½·m·(8.49² − 1.57²) = 34.8 J; the ball rises (8.49 m/s)²/2g = 3.67 m (within 2 %).
+    // Failure excluded: the two kicks split as if they shared one owner–target pair, 5 : 4, 19.3 J and 15.5 J; or one
     // owner's kick lost, a lower launch. Run in forward and reverse declaration order (epics :4651): the two releases act on one ball in
     // one substep, so they share its restitution group and the order could reach their impulses. Reversed, the right face is declared
     // before the left and its work first; predicted the same readings in both orders (failure excluded: one release's impulse
@@ -745,7 +729,8 @@ public sealed class ContactWorkKickTests(ITestOutputHelper output)
         Assert.Equal(2, occurrences.Count);
         Assert.Equal(occurrences.Values.First().Tick, occurrences.Values.Last().Tick);
         var launch = target / c;
-        var perOwner = mass * (launch - Bounce(drop, restitution)) / (2f * c) * target;
+        var bounce = Bounce(drop, restitution);
+        var perOwner = mass * (launch - bounce) / (2f * c) * .5f * (target + bounce * c);
         var stores = PhysicsGpuAbi.ReadEnergyStores(end.World);
         var paid = 0f;
         foreach (var (work, store) in works)
@@ -758,6 +743,36 @@ public sealed class ContactWorkKickTests(ITestOutputHelper output)
         Assert.Equal(2f * perOwner, paid, .02f * 2f * perOwner);
         var rise = launch * launch / (2f * Gravity);
         Assert.Equal(rise, Apex(heights, occurrences.Values.First().Tick) - .1f / c, .02f * rise);
+    }
+
+    // Two stores kicking one body nearly the same way at once (Multi-Domain §1, release work). A 1 kg ball dropped 0.5 m (e = 0.5) into a
+    // shallow groove of two owners, each face sloped 20°, bounces at 1.57 m/s, and each owner's store kicks it towards 20 m/s, far more
+    // than it can pay. The ball may rise no higher than its bounce and the energy paid lift it (failure: each push sized as if the
+    // other were not there → for two 4 J stores 10.3 J of motion for the 8 J paid; 2 %). Of two equal stores most reaches the ball
+    // (failure: a kick refused). Of 30 J beside 2 J the larger store may keep a good part, since one factor scales both pushes until
+    // the smaller store can pay its own, but the ball gets at least 8 J (failure: the larger store held down to the smaller one's
+    // balance → at most 2 × 2 = 4 J; the larger store's kick refused → 2 J).
+    [Theory]
+    [InlineData(4f, 4f, 4f)]
+    [InlineData(30f, 2f, 8f)]
+    public void TwoStoresKickingOneBallTheSameWayNeverGiveItMoreThanTheyPay(float leftStore, float rightStore, float least)
+    {
+        const float drop = .5f, restitution = .5f, radius = .1f, thick = .1f, slope = MathF.PI / 9f;
+        var scene = new LawScene(false);
+        var ball = scene.Sphere(new(0f, drop, 0f), radius, 1f, new LawMaterial(restitution, Threshold, 0f, 0f), Vector3.Zero, Vector3.Zero,
+            0f, -Gravity);
+        foreach (var side in new[] { -1f, 1f })
+        {
+            var turn = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, side * slope);
+            var face = scene.StaticBox(-(radius + thick) * Vector3.Transform(Vector3.UnitY, turn), new(.5f, thick, .3f), turn,
+                new LawMaterial(1f, Threshold, 0f, 0f));
+            scene.ContactWork(face, new(BodyTargetKind.NamedBody, ball), 20f, side < 0f ? leftStore : rightStore, .05f, 480);
+        }
+        var heights = new List<float>();
+        var end = scene.Admit().Step(150, (_, state) => heights.Add(state[ball].Position.Y));
+        var paid = PhysicsGpuAbi.ReadEnergyStores(end.World).Sum(value => value.Released.Value);
+        var gained = Gravity * Apex(heights, heights.FindIndex(height => height < .01f)) - .5f * MathF.Pow(Bounce(drop, restitution), 2f);
+        Assert.InRange(gained, least, 1.02f * paid);
     }
 
     // A release belongs to its owner body, not to one of its colliders (Multi-Domain §1, contact work; the coordinator's C2f ruling 2):
@@ -777,11 +792,10 @@ public sealed class ContactWorkKickTests(ITestOutputHelper output)
     // (Two overlapping boxes cannot stage it: L3 removes a recessed box's top face as an internal feature.) Case (a) of the release
     // cases (1 kg, e = 0.5, from 0.5 m, target 6 m/s, 50 J store): asserted first, the precondition that at least one release row was
     // offered in a substep before the occurrence's (read through the engine's row hook; predicted over a dozen); then the kick fires
-    // once and reports the floor collider, leaves at its 6 m/s target (within 1 %), is debited the charge of that observed launch,
-    // m·v_leave·(v_leave − e·v_approach) with its recorded approach (Multi-Domain §1, contact work: the one charge λ·J·v_after is
-    // m_eff·v_t·(v_t − v_bounce); within 2 %, the story's charge tolerance; predicted 26.5 J),
+    // once and reports the floor collider, leaves at its 6 m/s target (within 1 %), is debited the energy that observed launch
+    // gave (Given, with its recorded approach, within 2 %, the story's charge tolerance; predicted 16.8 J),
     // leaves the store its balance less that one debit (same tolerance) and lifts the ball v_t²/2g = 1.83 m (within 2 %). Failures
-    // excluded: a kick charged twice, once per collider (53 J); a release whose contacts had not closed paying a kick or starting
+    // excluded: a kick charged twice, once per collider (34 J); a release whose contacts had not closed paying a kick or starting
     // an occurrence before the landing (a second occurrence, or one on the wall's collider, the store debited more than one launch, the
     // ball launched off the wall); a launcher that only bounces the ball. The frictionless wall the rising ball then meets pushes it
     // only along x, and inside the work's 0.5 s cooldown. Its control, a release whose owner the ball never touches, is the OtherOwner
@@ -816,7 +830,7 @@ public sealed class ContactWorkKickTests(ITestOutputHelper output)
         Assert.Equal((ContactWorkEffect.Paid, world.Scene.Layout.GetColliderSlot(floor)), (hit.Effect, (int)hit.Collider.Value));
         var leave = KickSpeed((tick, hit), speeds);
         Assert.Equal(target, leave, .01f * target);
-        var charge = mass * leave * (leave - restitution * hit.ApproachSpeed.Value);
+        var charge = Given(mass, leave, restitution, hit.ApproachSpeed.Value);
         Assert.Equal(charge, hit.Debit.Value, .02f * charge);
         Assert.Equal(store - hit.Debit.Value, balance, .02f * charge);
         var rise = target * target / (2f * Gravity);

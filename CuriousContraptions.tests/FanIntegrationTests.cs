@@ -469,8 +469,8 @@ public sealed class FanIntegrationTests
 
     /// <summary>The Fan's own post and ring are internal occluders: they do not shadow its stream (only the base, post, ring and hub are
     /// listed, and a collider that is not the Fan's own still does). A Tennis ball of radius 0.0625 m (the declared minimum) and no
-    /// drag starts 4.2 m downstream directly behind the ring's tube (the cone's radius there is 0.714 m, and the tube spans 0.49 to
-    /// 0.63 m from the axis), or 2.5 m downstream directly behind the post (cone radius 0.425 m). After 12 ticks (0.1 s) it has been
+    /// drag starts 4.2 m downstream directly behind the ring's tube (the jet's radius there is 0.79 m, and the tube spans 0.49 to
+    /// 0.63 m from the axis), or 2.5 m downstream directly behind the post (jet radius 0.67 m). After 12 ticks (0.1 s) it has been
     /// pushed along the axis and the source has paid work. Without the exemption each sample reaching the ball starts inside the
     /// ring or the post and is shadowed, so both would be exactly zero. The control puts a default Wall, which is not the Fan's,
     /// at 2 m, z 0.435 to 0.685: it covers every streamline that could reach the first ball, and both stay exactly zero.</summary>
@@ -552,7 +552,7 @@ public sealed class FanIntegrationTests
     [Fact]
     public async Task AFanThatTurnsAWindmillThroughACrowdPaysWhatItsJetReports()
     {
-        var balls = Enumerable.Range(0, 12).Select(i => TennisBallTests.Ball(id: (ulong)(3 + i), x: 1.2f + .3f * (i % 3), radius: .08f,
+        var balls = Enumerable.Range(0, 12).Select(i => TennisBallTests.Ball(id: (ulong)(3 + i), x: 2f + .3f * (i % 3), radius: .08f,
             y: 5f + .35f * MathF.Cos(2f * MathF.PI * i / 12f), drag: 0, z: .35f * MathF.Sin(2f * MathF.PI * i / 12f)));
         await using var h = await WorkshopIntegrationHarness.Running(TennisBallTests.Scene([Fan(), WindmillIntegrationTests.Windmill(), .. balls]));
         var held = h.Committed.EnergyStores[0].Energy.Value;
@@ -562,6 +562,78 @@ public sealed class FanIntegrationTests
         Assert.True(jet.JetLoss.Value > 0);
         Assert.InRange(held - h.Committed.EnergyStores[0].Energy.Value - jet.Work.Value, -.005f, .005f);
     }
+
+    /// <summary>A Fan standing on the bench rolls a ball away that lies on the bench in front of it, close to its ring as well as further
+    /// off, and evenly: no tick gives it more speed than the Fan's 9 N can. A Tennis ball weighs 0.35 kg and a Basketball 1 kg. Failure
+    /// excluded: a jet that leaves the hub as a point, under which the Tennis ball at 0.8 and 1.2 m never moves and the Basketball takes
+    /// a quarter of the 9 N, 0.8 m in the second; rolling under the whole of it, the Basketball travels 9 ÷ 1.4 ÷ 2 = 3.2 m.</summary>
+    [Theory]
+    [InlineData("tennis", .35f, .8f)]
+    [InlineData("tennis", .35f, 1.2f)]
+    [InlineData("tennis", .35f, 2f)]
+    [InlineData("ball", 1f, .8f)]
+    [InlineData("ball", 1f, 1.2f)]
+    [InlineData("ball", 1f, 2f)]
+    public async Task ABallOnTheBenchInFrontOfTheFanRollsEvenlyAway(string part, float mass, float x)
+    {
+        await using var run = await PlayRun.Running(OnTheBench(), Resting(part, x));
+        var (start, speed, most) = (run.Position(2), 0f, 0f);
+        await run.Until(PlayRun.Hz, () =>
+        {
+            most = MathF.Max(most, run.Velocity(2).Length() - speed);
+            speed = run.Velocity(2).Length();
+            return false;
+        });
+        Assert.True(run.Position(2).X - start.X > 2f, $"the ball rolled {run.Position(2).X - start.X} m in a second");
+        Assert.True(most < 1.1f * 9f / mass / PlayRun.Hz, $"the ball gained {most} m/s in one tick");
+        Assert.InRange(run.Position(2).Y, start.Y - .02f, start.Y + .02f);
+    }
+
+    public enum OutOfTheWind { BesideTheRing, BehindTheFan, BehindAWall }
+
+    /// <summary>A Basketball on the bench is left where it lies beside the Fan's ring, behind the Fan and behind a Wall that stands in its
+    /// wind, and the Fan pays nothing. Failure excluded: air outside the ring's opening, air blown backwards, air through a solid; the
+    /// Basketball in front rolls metres in the same second.</summary>
+    [Theory]
+    [InlineData(OutOfTheWind.BesideTheRing)]
+    [InlineData(OutOfTheWind.BehindTheFan)]
+    [InlineData(OutOfTheWind.BehindAWall)]
+    public async Task ABallOutOfTheFansWindStaysWhereItLies(OutOfTheWind place)
+    {
+        IWorkshopInstance[] parts = place switch
+        {
+            OutOfTheWind.BesideTheRing => [OnTheBench(), Resting("ball", .8f, 1.1f)],
+            OutOfTheWind.BehindTheFan => [OnTheBench(), Resting("ball", -1.2f)],
+            OutOfTheWind.BehindAWall => [OnTheBench(), Resting("ball", 2f), PlayRun.Part("wall", 3, new(1.2f, PlayRun.Bench + 1f, 0),
+                PlayRun.Turn(Vector3.UnitY, 90), ("width", 3f), ("height", 2f), ("thickness", .25f))],
+            _ => throw new ArgumentOutOfRangeException(nameof(place))
+        };
+        await using var run = await PlayRun.Running(parts);
+        Assert.InRange((await run.Motion(2, PlayRun.Hz)).Drift, 0f, .01f);
+        Assert.Equal(0f, run.Committed.Airflow[0].Work.Value);
+    }
+
+    /// <summary>A Tennis ball on the bench gets less of the wind behind a Bowling ball than in the open: after a tenth of a second it has
+    /// less than half the speed. Failure excluded: a jet as wide as the ring that blows through what stands in it, equal speeds.</summary>
+    [Fact]
+    public async Task ABallBehindAnotherGetsLessOfTheFansWind()
+    {
+        async Task<float> Speed(params IWorkshopInstance[] others)
+        {
+            await using var run = await PlayRun.Running([OnTheBench(), Resting("tennis", 2f), .. others]);
+            await run.Advance(12);
+            return run.Velocity(2).X;
+        }
+        var open = await Speed();
+        Assert.True(open > 1f, $"in the open it has {open} m/s");
+        Assert.InRange(await Speed(PlayRun.Part("bowling", 3, new(1.2f, PlayRun.Bench + .28f, 0))), 0f, open / 2f);
+    }
+
+    private static WorkshopGenericInstance OnTheBench() => PlayRun.Part("fan", 1, new(0, PlayRun.Bench + .64f, 0));
+
+    /// <summary>Ball 2 of its default size (Tennis ball 0.25 m, Basketball 0.34 m in radius) at rest on the bench.</summary>
+    private static WorkshopGenericInstance Resting(string part, float x, float z = 0f) =>
+        PlayRun.Part(part, 2, new(x, PlayRun.Bench + (part == "tennis" ? .25f : .34f), z));
 
     public enum Supply { SelfContained, Electrical, Shaft }
     internal static WorkshopGenericInstance Fan(Supply supply = Supply.SelfContained, bool powered = true) =>

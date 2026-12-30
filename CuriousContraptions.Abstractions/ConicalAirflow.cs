@@ -6,12 +6,15 @@ namespace CuriousContraptions.Gpu;
 /// <summary>F32 conical impedance and energy reservation. All source ratings and sample weights are declaration data.</summary>
 public static class ConicalAirflow
 {
-    public static bool Contains(Vector3 relativePoint, Vector3 axis, float reach, float terminalRadius)
+    /// <summary>Whether a point, relative to the source's origin, is in its jet (Multi-Domain §4, Airflow source): strictly between the
+    /// outlet and the reach, and nearer the axis than the radius there, which changes evenly from <paramref name="outletRadius"/> at the
+    /// outlet to <paramref name="terminalRadius"/> at the reach.</summary>
+    public static bool Contains(Vector3 relativePoint, Vector3 axis, float reach, float outletRadius, float terminalRadius)
     {
         var axial = Vector3.Dot(relativePoint, axis);
         if (axial <= 0 || axial >= reach) return false;
         var radial = relativePoint - axial * axis;
-        var radius = terminalRadius * (axial / reach);
+        var radius = outletRadius + (terminalRadius - outletRadius) * (axial / reach);
         return radial.LengthSquared() < radius * radius;
     }
 
