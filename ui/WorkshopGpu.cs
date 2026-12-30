@@ -112,7 +112,8 @@ public partial class Workshop
 
     /// <summary>What became of a machine that was submitted.</summary>
     /// <param name="NotThisMachine">Why this machine cannot stand on the bench; null when it does, or when only the asking failed.</param>
-    private readonly record struct Submission(bool Applied, string? NotThisMachine = null);
+    /// <param name="MayStandLater">The reason lies in the device or in a fault, and not in the machine.</param>
+    private readonly record struct Submission(bool Applied, string? NotThisMachine = null, bool MayStandLater = false);
 
     /// <summary>Only what has its turn in the line (<see cref="Ask"/>) submits, so its own work after the answer comes before what waits.</summary>
     private async Task<bool> SubmitConstruction(WorkshopConstruction construction, RefusedRequest request = RefusedRequest.Edit) =>
@@ -143,7 +144,7 @@ public partial class Workshop
                 var words = WorkshopRejectionWords.Of(result.Result, request);
                 var machineRefused = WorkshopRejectionWords.RefusesTheMachine(result.Result);
                 TellNotBuilt(words, request, machineRefused);
-                return new(false, machineRefused ? words : null);
+                return new(false, machineRefused ? words : null, result.Result.Reason == WorkshopRejection.Capacity);
             }
             KeepMachine(request);
             if (_selected is not null && !GodotObject.IsInstanceValid(_selected)) Select(null);
@@ -164,7 +165,7 @@ public partial class Workshop
                 var overlap = request == RefusedRequest.Edit ? WorkshopBenchPlacement.OverlapMessage(World, construction, error) : null;
                 TellNotBuilt(overlap ?? failure, request, error is WorkshopEditRejectedException);
             }
-            return new(false, error is WorkshopTransportException ? null : failure);
+            return new(false, error is WorkshopTransportException ? null : failure, error is not WorkshopEditRejectedException);
         }
         finally { if (!_workshopUiRemoved) { _gpuPending = false; RefreshRecoveryControls(); RefreshPalette(); RefreshLayers(); RefreshConnectionChoices(); RefreshConnectionArtwork(World.ShownRopes); } }
     }

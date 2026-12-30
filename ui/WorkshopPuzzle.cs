@@ -41,8 +41,7 @@ public partial class Workshop
         _hint.Visible = false; _task.Visible = _hintButton.Visible = authored;
         _optionsPanel.Visible = _objectivePanel.Visible = false;
         OfferTools();
-        if (authored) _precision.SetValueNoSignal(World.Construction.Puzzle.Precision.Value * 100f);
-        _precisionText.Text = Word(DifficultyOf(PrecisionInput(_precision.Value)));
+        ShowPrecision();
         _openingWords = presentation?.Task;
         SetBuildUi(); RefreshPalette(); RefreshLayers();
         SetLayer(0f); SetBuildView(false);
@@ -82,7 +81,13 @@ public partial class Workshop
         else _precisionText.Text = Word(DifficultyOf(value));
     }
 
-    private void ShowPrecision() => _precision.SetValueNoSignal(World.Construction.Puzzle.Precision.Value * 100f);
+    /// <summary>Shows the difficulty of the machine on the bench. In the free workshop, and in the player's hand, the slider stands as he has
+    /// it.</summary>
+    private void ShowPrecision()
+    {
+        if (World.Construction.Puzzle.Id.IsAuthored && !_sliding) _precision.SetValueNoSignal(World.Construction.Puzzle.Precision.Value * 100f);
+        _precisionText.Text = Word(DifficultyOf(PrecisionInput(_precision.Value)));
+    }
 
     private enum LessonDifficulty { Forgiving, Balanced, Precise }
 
@@ -115,7 +120,9 @@ public partial class Workshop
         {
             var candidate = PuzzleCatalogue.WithPrecision(_core.Supply, _bundle, World.Construction, precision);
             if (!await SubmitConstruction(candidate, RefusedRequest.Difficulty)) return false;
-            (_precisionText.Text, _status.Text) = (Word(DifficultyOf(value)), Meaning(DifficultyOf(value)));
+            // An Undo that was answered before this change has put the slider back.
+            ShowPrecision();
+            _status.Text = Meaning(DifficultyOf(value));
             return true;
         }
         catch (Exception error) { var failure = WorkshopUiFailure.Report(error, Diagnostics); if (!_workshopUiRemoved) SayNotDone(failure); return false; }

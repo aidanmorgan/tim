@@ -766,7 +766,7 @@ public partial class Workshop : Node3D
             _undo.RemoveAt(_undo.Count - 1);
             FollowDepth(undone, undo: true);
         }
-        RefreshPalette(); RefreshLayers();
+        RefreshPalette(); RefreshLayers(); ShowPrecision();
         if (!accepted) return false;
         _status.Text = WordsOfExchange(step) ?? UndoWords.Of(undone, World.Construction, part => World.Registry.Definitions[part].Title);
         return true;
@@ -941,7 +941,7 @@ public partial class Workshop : Node3D
         _tools.LetGo();
         if (!CanEdit) ShowBuildActionRefusal("Press Back to building before saving.");
         // There is one save, and nobody means to replace a machine by nothing.
-        else if (World.Construction.Instances.Count == 0) return SayEmptyAsync();
+        else if (World.Construction.Instances.Count == 0) RefuseEmptySave();
         else if (World.WorkshopRead.Revision.Value == ulong.MaxValue) SayNotDone("This machine cannot be saved any more.");
         else return StoreAsync();
         return Task.FromResult(true);

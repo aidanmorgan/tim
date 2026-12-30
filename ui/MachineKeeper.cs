@@ -15,49 +15,92 @@ internal enum KeptState { Nothing, Machine, Unreadable, NoAnswer, NoStore }
 /// <summary>What the browser has kept of one level.</summary>
 internal readonly record struct KeptMachine(KeptState State, WorkshopSavedConstruction Machine = default);
 
+/// <summary>How the newest machine of a level stands to the browser. It decides alone whether the level is read from the browser, whether its
+/// changes are written, and whether the player is told. <see cref="Withheld"/>: the device has no room for the machine now, so it is not on the
+/// bench, and what stands there must not take its place. <see cref="WithheldUnwritten"/>: so too, and only the page has it.</summary>
+internal enum Keeping { NotFetched, Kept, Unwritten, Failed, FailedAndTold, Withheld, WithheldUnwritten }
+
+/// <summary><see cref="Opened"/>: the level stands on the bench with what there was of it. <see cref="NoRoom"/>: it stands there as at first,
+/// because the machine may stand there only later. <see cref="OlderWritten"/>: the machine has changed while this write was under way.</summary>
+internal enum KeepingEvent { Fetched, NoAnswer, NotShown, Opened, NoRoom, Changed, Written, OlderWritten, WriteFailed, Told }
+
 /// <summary>Keeps in the browser the machine of each level, and which level was open last. The page never waits for a write: one is under way
-/// at a time, and after it only the newest state of a level is written. A write that fails is tried again at the next change. A level is written
-/// only after the browser has answered what it had of it, so that nothing unseen is replaced.</summary>
+/// at a time, and after it only the newest state of a level is written. A write that fails is tried again at the next change.</summary>
 /// <param name="read">Reads the stored text of one level's machine.</param>
 internal sealed class MachineKeeper(IWorkshopSaveStore store, Func<WorkshopSavedConstruction, byte[]> encode,
     Func<PuzzleId, string, KeptMachine> read, TimeProvider clock, IWorkshopDiagnostics diagnostics)
 {
     private static readonly TimeSpan AnswersWithin = TimeSpan.FromSeconds(10);
 
-    private sealed class Unwritten(Func<byte[]> bytes, WorkshopSavedConstruction machine = default)
+    private sealed record Newest(Keeping State, Func<byte[]>? Bytes = null, WorkshopSavedConstruction Machine = default)
     {
-        public Func<byte[]> Bytes => bytes;
-        public WorkshopSavedConstruction Machine => machine;
+        /// <summary>Newer than the store, which other windows write too.</summary>
+        public bool IsNewer => State is Keeping.Unwritten or Keeping.Failed or Keeping.FailedAndTold or Keeping.WithheldUnwritten;
+
+        /// <summary>Whether what is on the bench may take its place.</summary>
+        public bool Changes => State is not (Keeping.NotFetched or Keeping.Withheld or Keeping.WithheldUnwritten);
     }
 
-    /// <summary>What the browser has not confirmed yet. Only so long is it newer than the store, which other windows write too.</summary>
-    private readonly Dictionary<StoredPlace, Unwritten> _unwritten = [];
-    private readonly HashSet<PuzzleId> _fetched = [];
+    private readonly Dictionary<StoredPlace, Newest> _places = new() { [StoredPlace.OpenLevel] = new(Keeping.Kept) };
     /// <summary>Both are asked for at once, so that the answers come while the game starts.</summary>
     private readonly (Task<PuzzleId?> Level, Task<string> Machine) _last = FetchLast(store);
     private PuzzleId? _open;
     private bool _writes, _answered;
 
-    /// <summary>Why the browser does not keep the machine; null while it does. It stays the same object until everything is written.</summary>
-    public Exception? Failure { get; private set; }
-
-    /// <summary>Whether the changes of this level are written.</summary>
-    public bool Knows(PuzzleId level) => _fetched.Contains(level);
-
-    public void Keep(PuzzleId level, WorkshopSavedConstruction machine)
+    /// <summary>The table of the contract (PLAY-KEEP, "One state for each level"). What it does not name changes nothing.</summary>
+    private static Keeping After(Keeping state, KeepingEvent happened) => (state, happened) switch
     {
-        if (Knows(level)) _unwritten[StoredPlace.MachineOf(level)] = new(() => encode(machine), machine);
+        (Keeping.NotFetched, KeepingEvent.Fetched) => Keeping.Kept,
+        (Keeping.Kept, KeepingEvent.NoAnswer or KeepingEvent.NotShown) or (Keeping.Withheld, KeepingEvent.NoAnswer) => Keeping.NotFetched,
+        (Keeping.Kept, KeepingEvent.NoRoom) or (Keeping.WithheldUnwritten, KeepingEvent.Written) => Keeping.Withheld,
+        (Keeping.Unwritten or Keeping.Failed or Keeping.FailedAndTold, KeepingEvent.NoRoom) => Keeping.WithheldUnwritten,
+        (Keeping.Withheld, KeepingEvent.Opened) => Keeping.Kept,
+        (Keeping.Kept, KeepingEvent.Changed) or (Keeping.WithheldUnwritten, KeepingEvent.Opened) => Keeping.Unwritten,
+        (Keeping.Unwritten or Keeping.Failed or Keeping.FailedAndTold, KeepingEvent.Written) => Keeping.Kept,
+        (Keeping.Failed or Keeping.FailedAndTold, KeepingEvent.OlderWritten) => Keeping.Unwritten,
+        (Keeping.Unwritten, KeepingEvent.WriteFailed) => Keeping.Failed,
+        (Keeping.Failed, KeepingEvent.Told) => Keeping.FailedAndTold,
+        _ => state
+    };
+
+    private Newest At(StoredPlace place) => _places.GetValueOrDefault(place) ?? new(Keeping.NotFetched);
+
+    private void Happens(StoredPlace place, KeepingEvent happened)
+    {
+        var now = At(place);
+        _places[place] = now with { State = After(now.State, happened) };
     }
+
+    private void Change(StoredPlace place, Func<byte[]> bytes, WorkshopSavedConstruction machine = default)
+    {
+        if (At(place) is { Changes: true } now) _places[place] = new(After(now.State, KeepingEvent.Changed), bytes, machine);
+    }
+
+    public Keeping StateOf(PuzzleId level) => At(StoredPlace.MachineOf(level)).State;
+
+    public void Keep(PuzzleId level, WorkshopSavedConstruction machine) =>
+        Change(StoredPlace.MachineOf(level), () => encode(machine), machine);
 
     public void Open(PuzzleId level)
     {
         if (_open == level) return;
         _open = level;
-        _unwritten[StoredPlace.OpenLevel] = new(() => Encoding.UTF8.GetBytes(LevelMark + level.Value));
+        Change(StoredPlace.OpenLevel, () => Encoding.UTF8.GetBytes(LevelMark + level.Value));
     }
 
-    /// <summary>What the browser has of this level did not get onto the bench, so nothing may replace it.</summary>
-    public void NotShown(PuzzleId level) => _fetched.Remove(level);
+    /// <summary>What there is of this level did not get onto the bench, so nothing may replace what the browser has.</summary>
+    public void NotShown(PuzzleId level) => Happens(StoredPlace.MachineOf(level), KeepingEvent.NotShown);
+
+    /// <summary>The level stands on the bench, either with what there was of it or, where the device has no room for that now, as at first.</summary>
+    public void Shown(PuzzleId level, bool noRoom) => Happens(StoredPlace.MachineOf(level), noRoom ? KeepingEvent.NoRoom : KeepingEvent.Opened);
+
+    /// <summary>Whether the player must be told now that this level's machine is not kept. The caller tells him.</summary>
+    public bool MustTell(PuzzleId level)
+    {
+        var tells = StateOf(level) == Keeping.Failed;
+        Happens(StoredPlace.MachineOf(level), KeepingEvent.Told);
+        return tells;
+    }
 
     /// <summary>Writes what is not written yet, each once, unless a write is under way, which goes on with it.</summary>
     public async Task WriteAsync()
@@ -66,39 +109,51 @@ internal sealed class MachineKeeper(IWorkshopSaveStore store, Func<WorkshopSaved
         _writes = true;
         try
         {
-            var refused = new HashSet<Unwritten>();
-            while (_unwritten.FirstOrDefault(waiting => !refused.Contains(waiting.Value)) is { Value: { } newest } next)
+            var failed = new HashSet<Func<byte[]>>();
+            while (_places.FirstOrDefault(at => at.Value.IsNewer && !failed.Contains(at.Value.Bytes!)) is { Value.Bytes: { } bytes, Key: var place })
             {
-                if (await FailureOf(store.Save(next.Key, newest.Bytes())) is { } failure)
+                // The first failure is enough for the log until a write has worked.
+                var isNews = At(place).State is Keeping.Unwritten or Keeping.WithheldUnwritten;
+                if (await FailureOf(store.Save(place, bytes()), isNews) is not null)
                 {
-                    Failure ??= failure;
-                    refused.Add(newest);
+                    failed.Add(bytes);
+                    Happens(place, KeepingEvent.WriteFailed);
                     continue;
                 }
-                if (ReferenceEquals(_unwritten[next.Key], newest)) _unwritten.Remove(next.Key);
-                if (_unwritten.Count == 0) Failure = null;
+                Happens(place, At(place).Bytes == bytes ? KeepingEvent.Written : KeepingEvent.OlderWritten);
             }
         }
         finally { _writes = false; }
     }
 
-    public async Task<KeptMachine> ReadAsync(PuzzleId level) => _unwritten.TryGetValue(StoredPlace.MachineOf(level), out var newer)
-        ? new(KeptState.Machine, newer.Machine)
-        : await FoundAsync(level, store.Load(StoredPlace.MachineOf(level)));
+    public async Task<KeptMachine> ReadAsync(PuzzleId level)
+    {
+        if (At(StoredPlace.MachineOf(level)) is { IsNewer: true } newer) return new(KeptState.Machine, newer.Machine);
+        var stored = store.Load(StoredPlace.MachineOf(level));
+        return await FoundAsync(level, stored, await FailureOf(stored));
+    }
 
-    /// <summary>The level of these that was open last and its machine; the first one where the browser names none. If the browser does not answer
-    /// which it was, its name stays stored for the next visit.</summary>
+    /// <summary>The level of these that was open last and its machine; the first one where the browser names none. The name and the machine share
+    /// one wait. If the browser does not answer which level it was, its name stays stored for the next visit.</summary>
     public async Task<(PuzzleId Level, KeptMachine Machine)> ReadLastAsync(IReadOnlyList<PuzzleId> levels)
     {
-        var first = levels[0];
-        if (await FailureOf(_last.Level) is { } failure)
+        var stored = MachineAsync();
+        var failure = await FailureOf(stored);
+        PuzzleId? named = null;
+        if (_last.Level.IsCompletedSuccessfully)
         {
-            _open = first;
-            return (first, Unanswered(failure));
+            _answered = true;
+            named = Listed(await _last.Level);
+            _open = named;
         }
-        if (await _last.Level is not { } last || !levels.Contains(last)) return (first, await ReadAsync(first));
-        _open = last;
-        return (last, await FoundAsync(last, _last.Machine));
+        else _open = levels[0];
+        var level = named ?? levels[0];
+        return (level, await FoundAsync(level, stored, failure));
+
+        PuzzleId? Listed(PuzzleId? last) => last is { } name && levels.Contains(name) ? name : null;
+        async Task<string> MachineAsync() => Listed(await _last.Level) is null
+            ? await store.Load(StoredPlace.MachineOf(levels[0]))
+            : await _last.Machine;
     }
 
     /// <summary>Whether the player has put a machine away himself.</summary>
@@ -108,24 +163,15 @@ internal sealed class MachineKeeper(IWorkshopSaveStore store, Func<WorkshopSaved
         return await FailureOf(save) is null && (await save).Length > 0;
     }
 
-    private async Task<KeptMachine> FoundAsync(PuzzleId level, Task<string> stored)
+    private async Task<KeptMachine> FoundAsync(PuzzleId level, Task<string> stored, Exception? failure)
     {
-        _fetched.Remove(level);
-        if (await FailureOf(stored) is { } failure) return Unanswered(failure);
-        _fetched.Add(level);
-        var text = await stored;
-        return text.Length == 0 ? default : read(level, text);
+        Happens(StoredPlace.MachineOf(level), failure is null ? KeepingEvent.Fetched : KeepingEvent.NoAnswer);
+        if (failure is null) return await stored is { Length: > 0 } text ? read(level, text) : default;
+        return new(_answered || failure is TimeoutException ? KeptState.NoAnswer : KeptState.NoStore);
     }
 
-    private KeptMachine Unanswered(Exception failure)
-    {
-        if (_answered || failure is TimeoutException) return new(KeptState.NoAnswer);
-        Failure ??= failure;
-        return new(KeptState.NoStore);
-    }
-
-    /// <summary>Why the browser does not do what it was asked for in time; null when it does. While keeping fails, only the first is reported.</summary>
-    private async Task<Exception?> FailureOf(Task asked)
+    /// <summary>Why the browser does not do what it was asked for in time; null when it does.</summary>
+    private async Task<Exception?> FailureOf(Task asked, bool isNews = true)
     {
         try
         {
@@ -135,7 +181,7 @@ internal sealed class MachineKeeper(IWorkshopSaveStore store, Func<WorkshopSaved
         }
         catch (Exception error) when (error is IOException or TimeoutException)
         {
-            if (Failure is null) WorkshopUiFailure.Report(error, diagnostics, RefusedRequest.Kept);
+            if (isNews) WorkshopUiFailure.Report(error, diagnostics, RefusedRequest.Kept);
             return error;
         }
     }

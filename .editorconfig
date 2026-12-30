@@ -81,7 +81,7 @@ dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Worksho
 [ui/WorkshopAtmosphere.cs]
 dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Workshop.SetAtmosphereAsync(CuriousContraptions.Gpu.AtmospherePreset)
 [ui/WorkshopKeeping.cs]
-dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Workshop.WriteKeptAsync|M:CuriousContraptions.Workshop.ReadKept(CuriousContraptions.Gpu.PuzzleId,System.String)
+dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Workshop.UnwaitedAsync(System.Func{System.Threading.Tasks.Task})|M:CuriousContraptions.Workshop.ReadKept(CuriousContraptions.Gpu.PuzzleId,System.String)
 [ui/WorkshopPuzzle.cs]
 dotnet_code_quality.CA1031.excluded_symbol_names = M:CuriousContraptions.Workshop.SelectModeAsync(System.Int32)|M:CuriousContraptions.Workshop.ChangePrecisionAsync(System.Single)
 

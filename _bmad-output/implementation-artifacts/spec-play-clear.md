@@ -226,26 +226,50 @@ A reload empties the bench without a word. So does another lesson in the picker.
 3. **Another level in the picker brings its own kept machine** in the same way. A level without one opens as today, with its task. In the third playtest a player left a lesson and came back: his machine was gone, nothing had warned him, and Undo was grey. Because the machine is kept, no warning is needed.
 4. **"Start again" in the Menu** puts the level back as it was at first; in the Free workshop it empties the bench. It is one step of Undo, so it asks nothing. It is off when nothing has been changed, and during a Run.
 5. **Save and Load stay what they are:** one machine that the player puts away on purpose. Keeping never writes to that place, and Load is a change like any other, with its one step of Undo.
-6. **When keeping fails,** the page says it once: "This browser does not keep your machine. A reload loses it." Building goes on. It tries again at the next change, and says nothing more unless keeping has worked in between. This is the sentence of a browser that keeps nothing at all; where only a level's machine is not given, that of rule 8 stands.
+6. **When keeping fails,** the page says it once: "This browser does not keep your machine. A reload loses it." Building goes on. It tries again at the next change in any level, except that a level which opened without an answer from the browser is not written until it is opened again and the browser answers. It says nothing more about this level unless a write of it has worked in between. The sentence is said when a write of the level on the bench has failed, and once when a browser has refused everything from the start; where only a level's machine is not given, that of rule 8 stands.
 7. **When a kept machine cannot be read,** because the game has changed since, the level opens as at first and the line says "Your last machine here comes from another version of the game and cannot be opened." It is replaced at the first change. Nothing is converted.
 8. **The start hardly waits for it.** The page reads the kept machine while the engine starts, so a reload takes about 30 ms longer than before (M7): the page has the answer of the store before it opens the level. It puts one machine on the bench, not first an empty one and then the kept one. A read may take ten seconds, as a write may. After one second without an answer the page says "Fetching your machine from this browser. One moment.", at the start on the loading screen, and the level opens when the answer comes. If the read is refused or stays silent beyond that, the level opens as at first and nothing is written for it, so that the stored machine survives. Each time the line says: "Your machine here could not be fetched. Changes here are not kept. A reload tries again."
 9. The words for a lost connection become true: "The machine no longer answers. Reload the page. Your machine is kept." If the last write failed, the sentence of rule 6 follows.
 
-Two tabs: the last write counts, for each level by itself, and a level that is opened comes from the store, so it shows what the other tab made of it. The page does not say more about it than the loading lane's words for a second tab.
+Two tabs: the last write counts, for each level by itself, and a level that is opened comes from the store, so it shows what the other tab made of it. This holds too for a write that failed and is tried again after another tab has built on the same level: it replaces what that tab made. The page does not say more about it than the loading lane's words for a second tab.
 
 **In the code.** `IWorkshopSaveStore` gets the place it writes to: the player's own save, or the machine kept for a `PuzzleId`. The browser's store takes this as a key beside the one it has. `WorkshopSaveCodec.DecodeStored` checks a kept machine as it checks a save. The one call that keeps stands where every accepted construction passes, `SubmitConstructionAsync`. The kept level that was open last is a third key. No part and no lesson is named.
 
 **Settled while building (31 December 2026):**
 
-- The times of rule 8 begin when the rest of the start is ready, and in the picker when the level is chosen. Before that the busy page could not have taken an answer. A write that has no answer after ten seconds counts as failed.
-- One rule protects what is stored: a level is written only when the browser has answered in this visit what it had of it, and that machine is on the bench. It covers a read that failed, a Load into a level that is not open, and a kept machine that did not get through at the start, after which the page still takes parts on an empty bench. When the level is opened again, the page asks again, and an answer ends the protection, because the stored machine is then on the bench.
-- A level comes from memory only while its write is under way, waits, or has failed. Otherwise the store is read, because another tab may have written it.
-- A browser "keeps nothing at all" when it has refused everything since the page was opened. Where the last level's name does not come, the first lesson opens, and the name stays stored for the next reload.
+- The times of rule 8 begin when the rest of the start is ready, and in the picker when the level is chosen. Before that the busy page could not have taken an answer. A write that has no answer after ten seconds counts as failed. At the start the name of the last level and its machine share one wait of ten seconds.
+- **One state for each level** decides what is read, what is written and what is said, so that every combination has one answer:
+
+  | State | Opened from | A change is written | The player is told |
+  | :--- | :--- | :--- | :--- |
+  | Not fetched | the browser | no, so that nothing unseen is replaced | at each opening that had no answer (rule 8) |
+  | Kept | the browser, because another tab may have written it | yes | nothing |
+  | Unwritten: a write is under way or waits | the page | yes | nothing |
+  | Failed | the page | yes, tried again at every change | once, while this level is on the bench (rule 6) |
+  | Failed and told | the page | yes, tried again at every change | nothing |
+  | Withheld: the device has no room for the machine now | the browser | no | at each opening: too large, "Your machine is still in this browser. Changes here are not kept." |
+  | Withheld, unwritten: so too, and only the page has it | the page | no; the machine itself is still written, and tried again at every change | at each opening: too large, "This browser may not have your machine yet. Changes here are not kept." |
+
+  | Event | Not fetched | Kept | Unwritten | Failed | Failed and told | Withheld | Withheld, unwritten |
+  | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+  | The browser answers a read | Kept | . | . | . | . | . | . |
+  | A read gets no answer | . | Not fetched | . | . | . | Not fetched | . |
+  | The level does not get onto the bench | . | Not fetched | . | . | . | . | . |
+  | The level opens with what there was of it | . | . | . | . | . | Kept | Unwritten |
+  | The device has no room for the machine | . | Withheld | Withheld, unwritten | Withheld, unwritten | Withheld, unwritten | . | . |
+  | The player changes it | . | Unwritten | . | . | . | . | . |
+  | The newest machine is written | . | . | Kept | Kept | Kept | . | Withheld |
+  | An older one is written; the machine has changed meanwhile | . | . | . | Unwritten | Unwritten | . | . |
+  | A write fails | . | . | Failed | . | . | . | . |
+  | The player is told | . | . | . | Failed and told | . | . | . |
+
+  A point means that the state stays. Lack of room can pass, so the level tries the machine again each time that it is opened; once it stands on the bench, its changes are kept again. A fault of the page while it puts the machine there counts as lack of room, with the words for a fault. A machine that is refused for good, as of another version, counts as opened, and the first change replaces it (rule 7). A level that is not fetched stays so until it is opened again and the browser answers. This also covers a Load into a level that is not open, and a kept machine that did not get through at the start, after which the page still takes parts on an empty bench.
+- A browser "keeps nothing at all" when it has refused everything since the page was opened; that is said once for the whole visit. No level is written in such a visit, because none was fetched. Where the last level's name does not come, the first lesson opens, and the name stays stored for the next reload.
 - A write that is refused does not hold up those of other levels; each is tried once at every change.
 - Load leads into the save's level. Its Undo brings back the machine that it replaced there: the one on the bench, or, from another level, the one that the browser kept. The line then says "Loaded. Undo brings your machine back." The lesson that was left keeps its own machine. The steps of Undo never lead from one level into another.
-- A kept machine that equals the level at first opens with the task, as an untouched level does. The difficulty is a choice and no change; "Start again" keeps it, and keeps the older steps of Undo. Undo names the button that exchanged the whole machine: "Undone: Start again." or "Undone: Load."
+- A kept machine that equals the level at first opens with the task, as an untouched level does. The difficulty is a choice and no change; "Start again" keeps it, and keeps the older steps of Undo. Undo names the button that exchanged the whole machine: "Undone: Start again." or "Undone: Load." An Undo that brings back another difficulty shows it on the slider and in its word.
 - In place of rule 9's last addition, "Your machine is kept." gives way to the sentence of rule 6, because the two contradict each other.
-- A kept machine that this device has no room for has its own sentence: "Your last machine here is now too large for this device."
+- A kept machine that this device has no room for has its own sentence: "Your last machine here is now too large for this device. Your machine is still in this browser. Changes here are not kept."
 - A lesson or a difficulty that the simulation refuses has its own words, not those of a placed part.
 - Save with an empty bench stores nothing and says "The bench is empty, so nothing was saved.", and if there is a save, "Load opens what you saved before." Save now stands where Load stood, and one wrong press there replaced a saved machine by nothing.
 - The page writes a fault to the browser's console without the .NET stack frame of the caller. The published build has no such frame, so `GD.PushError` threw there, and a browser whose storage refuses never got past "Starting the workshop".
@@ -265,7 +289,9 @@ Two tabs: the last write counts, for each level by itself, and a level that is o
 - **M7** Chrome on the live site: M1 and M3 in the Free workshop, and once with the machine of 131 parts. The time from opening the page to the first possible press is not longer than the range measured before, each version four times in turns. Measured on 31 December 2026 and accepted by the coordinator: a first visit 5,133 to 5,397 ms, before 5,120 to 5,388; a reload 1,873 to 2,075 ms (median 1,986), before 1,871 to 2,021 (median 1,953). The accepted cost is thus about 30 ms on a reload, because the page reads the store before it opens the level. A store that answers slowly costs its own time on top, up to ten seconds, and the page then says what it waits for (rule 8).
 - **M8** Two tabs: a level that the second tab has changed opens in the first one with that change.
 - **M9** One Undo brings back what a Load replaced, in the same level and from a lesson, where it is the machine kept of the save's level.
-- **M10** A kept machine that the simulation refuses, also one too large for this device, gives way to the level as at first, with its sentence. One that did not get through at the start is still stored after a part was placed on the empty bench.
+- **M10** A kept machine that the simulation refuses, also one too large for this device, gives way to the level as at first, with its sentence. After a change and a reload the refused one is replaced, and the one that was too large is there again; a Load into its level does not replace it either. One that did not get through at the start is still stored after a part was placed on the empty bench.
+- **M11** Every state of the table with every event gives the state that the table names, and is read, written and told as it says. On the page: a lesson that cannot be written, left, not reached at once and built on again is stored as soon as the browser works, and the sentence of rule 6 is said only of a machine that is not kept.
+- **M12** After an Undo of "Start again", of a Load or of a change made at another difficulty, the slider and its word show the machine's difficulty, and the one from before the Undo can be chosen again.
 
 ## PLAY-NEXT
 

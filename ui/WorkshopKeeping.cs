@@ -18,8 +18,8 @@ public partial class Workshop
 
     private MachineKeeper _keeper = null!;
     private WorkshopButton _startAgain = null!;
-    /// <summary>The failure that the player has read about. It is told once, and again only after keeping has worked.</summary>
-    private Exception? _toldFailure;
+    /// <summary>The player has read that this browser has no store at all.</summary>
+    private bool _toldNoStore;
     private (ConstructionRevision Revision, bool Is)? _asAtFirst;
 
     private static readonly TimeSpan SlowFetch = TimeSpan.FromSeconds(1);
@@ -29,7 +29,7 @@ public partial class Workshop
     private MachineKeeper Keeper() =>
         new(SaveStore, machine => WorkshopSaveCodec.Encode(_core.Supply, _bundle, machine), ReadKept, KeepingClock, Diagnostics);
 
-    private bool Keeps => _keeper.Failure is null && _keeper.Knows(World.Construction.Puzzle.Id);
+    private bool Keeps => _keeper.StateOf(World.Construction.Puzzle.Id) is Keeping.Kept or Keeping.Unwritten;
 
     /// <summary>Keeps the machine on the bench after an accepted request. A level that was only opened is as the browser has it already.</summary>
     private void KeepMachine(RefusedRequest request)
@@ -38,20 +38,21 @@ public partial class Workshop
         var machine = World.Construction;
         var after = machine.Instances.Count == 0 ? 1 : checked(machine.Instances.Max(part => part.Id.Value) + 1);
         _keeper.Keep(machine.Puzzle.Id, new(machine, new(Math.Max(_nextId.Value, after))));
-        _ = WriteKeptAsync();
+        _ = UnwaitedAsync(_keeper.WriteAsync);
     }
 
     /// <summary>Remembers the level on the bench as the one that a reload opens.</summary>
     private void KeepLevel()
     {
         _keeper.Open(World.Construction.Puzzle.Id);
-        _ = WriteKeptAsync();
+        _ = UnwaitedAsync(_keeper.WriteAsync);
     }
 
-    private async Task WriteKeptAsync()
+    /// <summary>The boundary of what is asked of the browser's store while the page goes on.</summary>
+    private async Task UnwaitedAsync(Func<Task> work)
     {
-        try { await _keeper.WriteAsync(); }
-        catch (Exception error) { HandlerFailed(nameof(WriteKeptAsync), error); }
+        try { await work(); }
+        catch (Exception error) { HandlerFailed(nameof(UnwaitedAsync), error); }
     }
 
     /// <summary>Reads what the browser has kept of a level. Whatever is wrong with it, the level still opens, so nothing stored can shut a
@@ -101,13 +102,16 @@ public partial class Workshop
         if (_workshopUiRemoved) return false;
         _keeper.NotShown(level);
         // The bench has what stood there before: at the start an empty one, which must not take the place of a machine.
-        if (!_keeper.Knows(World.Construction.Puzzle.Id))
+        if (NotWritten(World.Construction.Puzzle.Id) is { } notWritten)
         {
-            _openingWords = WorkshopRejectionWords.NotFetched;
-            SayNotDone($"{_status.Text} {WorkshopRejectionWords.NotFetched}");
+            _openingWords = notWritten;
+            SayNotDone($"{_status.Text} {notWritten}");
         }
         return false;
     }
+
+    /// <summary>Why the changes in a level are not kept, when they are not.</summary>
+    private string? NotWritten(PuzzleId level) => WorkshopRejectionWords.NotWritten(_keeper.StateOf(level));
 
     /// <summary>Puts the kept machine of a level on the bench, or the level as it is at first, and says which it is.</summary>
     private async Task<bool> ShowLevelAsync(PuzzleId level, KeptMachine kept)
@@ -116,21 +120,25 @@ public partial class Workshop
         {
             KeptState.Unreadable => WorkshopRejectionWords.KeptFromElsewhere,
             KeptState.NoAnswer => WorkshopRejectionWords.NotFetched,
-            KeptState.NoStore => NewsOfKeeping(),
+            KeptState.NoStore when !_toldNoStore => WorkshopRejectionWords.NotKept,
             _ => null
         };
+        _toldNoStore |= kept.State == KeptState.NoStore;
         if (kept.State == KeptState.Machine)
         {
             var sent = await SubmitInTurn(kept.Machine.Construction, RefusedRequest.Kept);
             if (sent.Applied)
             {
                 _nextId = new(Math.Max(_nextId.Value, kept.Machine.NextBodyId.Value));
+                _keeper.Shown(level, noRoom: false);
                 PresentLevel(StandsAsAtFirst ? null : AsLeft, withTask: false);
                 return true;
             }
             if (sent.NotThisMachine is not { } why) return false;
-            news = why;
+            _keeper.Shown(level, sent.MayStandLater);
+            news = sent.MayStandLater ? $"{why} {NotWritten(level)}" : why;
         }
+        else _keeper.Shown(level, noRoom: false);
         var (first, nextId) = AsAtFirst(level, new(PrecisionInput(_precision.Value) / 100f));
         // The bench is empty when the game starts, and so is the free workshop at first.
         var empty = !level.IsAuthored && !World.Construction.Puzzle.Id.IsAuthored && StandsAsAtFirst;
@@ -243,28 +251,22 @@ public partial class Workshop
         PresentAsStep(previous, "Load");
         KeepLevel();
         _status.Text = _undo.Count > 0 && _undo[^1] == previous && !IsAsAtFirst(previous) ? $"Loaded. {BringsBack}" : "Loaded.";
-        if (!_keeper.Knows(previous.Puzzle.Id)) _status.Text += " " + WorkshopRejectionWords.NotFetched;
+        if (NotWritten(previous.Puzzle.Id) is { } notWritten) _status.Text += " " + notWritten;
     }
 
-    /// <summary>Says that nothing was saved, and what Load does if the player has a save.</summary>
-    private async Task<bool> SayEmptyAsync()
+    /// <summary>Says that nothing was saved, and what Load does if the player has a save. No other press waits for that second answer, which comes
+    /// too late once something else is said.</summary>
+    private void RefuseEmptySave() => _ = UnwaitedAsync(SayEmptyAsync);
+
+    private async Task SayEmptyAsync()
     {
         SayNotDone(EmptyNotSaved);
-        if (await _keeper.HasOwnSaveAsync() && !_workshopUiRemoved) SayNotDone($"{EmptyNotSaved} Load opens what you saved before.");
-        return true;
+        if (await _keeper.HasOwnSaveAsync() && !_workshopUiRemoved && ShowsRefusal) SayNotDone($"{EmptyNotSaved} Load opens what you saved before.");
     }
 
-    /// <summary>Tells once that the browser does not keep the machine, when nothing else is being said.</summary>
+    /// <summary>Tells once that the browser does not keep the machine on the bench, when nothing else is being said.</summary>
     private void TellKeeping()
     {
-        if (_line.IsEmpty && NewsOfKeeping() is { } news) _status.Text = news;
-    }
-
-    /// <summary>What the player must hear about keeping and has not heard yet.</summary>
-    private string? NewsOfKeeping()
-    {
-        if (ReferenceEquals(_keeper.Failure, _toldFailure)) return null;
-        _toldFailure = _keeper.Failure;
-        return _toldFailure is null ? null : WorkshopRejectionWords.NotKept;
+        if (_line.IsEmpty && _keeper.MustTell(World.Construction.Puzzle.Id)) _status.Text = WorkshopRejectionWords.NotKept;
     }
 }

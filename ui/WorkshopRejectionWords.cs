@@ -27,6 +27,16 @@ internal static class WorkshopRejectionWords
     public const string NotKept = "This browser does not keep your machine. A reload loses it.";
     public const string NotFetched = "Your machine here could not be fetched. Changes here are not kept. A reload tries again.";
     public const string KeptFromElsewhere = "Your last machine here comes from another version of the game and cannot be opened.";
+
+    /// <summary>Why the changes in a level are not kept; null when they are, or when that is told by <see cref="NotKept"/>.</summary>
+    internal static string? NotWritten(Keeping state) => state switch
+    {
+        Keeping.NotFetched => NotFetched,
+        Keeping.Withheld => "Your machine is still in this browser. Changes here are not kept.",
+        Keeping.WithheldUnwritten => "This browser may not have your machine yet. Changes here are not kept.",
+        _ => null
+    };
+
     private const string LevelNotBuilt = "This level cannot be opened.";
 
     // Said of a save, whether its own check or a rule of the machine refuses it.
