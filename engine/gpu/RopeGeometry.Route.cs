@@ -224,11 +224,11 @@ public static partial class RopeGeometry
     /// or the last wheel can be held to a half turn.</summary>
     private static float Mix(RopeRouteWorkspace workspace, int count, bool firstHalf, bool lastHalf, float weight)
     {
-        bool Half(int wheel) => (firstHalf && wheel == 1) || (lastHalf && wheel == count);
+        bool Held(int wheel) => (firstHalf && wheel == 1) || (lastHalf && wheel == count);
         var from = 0;
         for (var to = 1; to <= count + 1; to++)
         {
-            if (to <= count && !Half(to) && workspace.Kept[to - 1].Touch == RopeTouch.Off) continue;
+            if (to <= count && !Held(to) && workspace.Kept[to - 1].Touch == RopeTouch.Off) continue;
             workspace.Next[from] = to;
             (workspace.Pieces[from], workspace.TakenOut[from], workspace.TakenIn[to]) = Tangent(workspace, from, to, Sign(workspace, from, to));
             from = to;
@@ -238,7 +238,7 @@ public static partial class RopeGeometry
         var length = Leg(workspace, 0, weight);
         for (int before = 0, wheel = workspace.Next[0]; wheel <= count; (before, wheel) = (wheel, workspace.Next[wheel]))
         {
-            Turn(workspace, before, wheel, workspace.Next[wheel], Half(wheel));
+            Turn(workspace, before, wheel, workspace.Next[wheel], Held(wheel));
             length += Leg(workspace, wheel, weight) + Arc(workspace, before, wheel, weight);
         }
         return length;
