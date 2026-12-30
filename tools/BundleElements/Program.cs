@@ -1,10 +1,10 @@
 using System.Text;
-using System.Text.Json;
 using CuriousContraptions.BundleElements;
 
 // Build-time generator (Story 9A.4): BundleElements --root <repository> --out <file> [--out <file>]. Each failure is written in
 // MSBuild's canonical error form, so the build that runs it fails naming the package and the field.
-// Publish check: BundleElements --check-pack <godot.pck> fails naming every file the exported catalogue needs and the pack lacks.
+// Publish check: BundleElements --check-pack <godot.pck> fails naming every file the exported catalogue needs and the pack lacks,
+// and the files in the pack that are not the game's.
 const string Usage = "use --root <dir> --out <file>, or --check-pack <file>";
 string? root = null;
 string? pack = null;
@@ -37,20 +37,20 @@ catch (CuriousContraptions.Abstractions.EngineProviderException error)
 }
 if (pack is not null)
 {
-    IReadOnlyList<string> missing;
+    IReadOnlyList<string> faults;
     try
     {
         using var file = File.OpenRead(pack);
-        missing = new ExportedPack(file).MissingCatalogueFiles(services);
+        faults = new ExportedPack(file).Faults(services);
     }
-    catch (Exception error) when (error is IOException or InvalidDataException or JsonException or OverflowException)
+    catch (Exception error) when (error is IOException or InvalidDataException or OverflowException)
     {
         Console.Error.WriteLine($"BundleElements : error BUNDLE000 : cannot check '{pack}': {error.Message}");
         return 1;
     }
-    foreach (var detail in missing) Console.Error.WriteLine($"BundleElements : error BUNDLE000 : {detail}");
-    if (missing.Count > 0) return 1;
-    Console.WriteLine($"Exported pack: {pack} holds every file its catalogue names");
+    foreach (var detail in faults) Console.Error.WriteLine($"BundleElements : error BUNDLE000 : {detail}");
+    if (faults.Count > 0) return 1;
+    Console.WriteLine($"Exported pack: {pack} holds every file its catalogue names and nothing from outside the game's folders");
     return 0;
 }
 var generated = BundleGenerator.Generate(services, root!);
