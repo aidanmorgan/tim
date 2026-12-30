@@ -12,7 +12,7 @@
 | Disposition | **Delivered as a single element in element batch 2.** Separate from [EL-109 Speed-sensitive trapdoor](EL-109-speed-trapdoor.md) (selects by speed with a sensor), [EL-058 Size grate](EL-058-size-grate.md) (size) and [EL-059 Weight tray](EL-059-weight-tray.md) (reports a weight as a signal; it does not divert). |
 | Package | id `trap_door`, directory `elements/TrapDoor/` |
 | Related | [CAT-034 Impact lever](CAT-034-impact_lever.md) (shape: a limited hinge with a parameter-bound mass) |
-| Status | Built with native proof (`TrapDoorTests`, rows D1–D8) in element batch 2, 24 December 2026 (contract `_bmad-output/implementation-artifacts/spec-element-batch-2.md`). Independent review and publication are recorded there; browser qualification is pending post-catalogue |
+| Status | Built with native proof (`TrapDoorTests`, rows D1–D9) in element batch 2, 24 December 2026 (contract `_bmad-output/implementation-artifacts/spec-element-batch-2.md`). Independent review and publication are recorded there; browser qualification is pending post-catalogue |
 
 ## 2. Declaration
 
@@ -59,6 +59,7 @@ Icon: a flap hinged at one side, hanging half open, with a small weight behind t
 - When the body has gone the weights close the door again. It is reusable within a Run.
 - **The threshold is static.** A fast body can cross above it: the door needs time to turn. Lessons and tests therefore feed the door slowly.
 - Two light bodies on the door at once add their torques and may open it together; that is physical and is a lesson, not a defect.
+- **The entry is the end with the weights**, as the description says: the longer sill, on the hinge's side. From the far end a ball meets the free edge first. A clearly light one still crosses and a clearly heavy one still drops, but one just over the threshold can stop at the edge: measured, 1.9 kg at a 6 kg counterweight and 3.8 kg at 12 kg.
 - Upside down, the weights hang the door open.
 
 ## 3. Engine capabilities
@@ -98,10 +99,11 @@ Tolerances: door angle ±0.05 rad; a ball crosses when it passes the end of the 
 | D2 | A 1.2 kg and a 3 kg ball at the default | The 1.2 kg ball crosses, the 3 kg ball drops | Boundary: `counterweight` 1, bracketed at 0.2 and 0.6 kg, and 12, at 2.4 and 6 kg | `TrapDoorTests.TheThresholdFollowsTheCounterweight` |
 | D3 | No load for 10 s, at 1 kg and 12 kg | The door stays within 0.05 rad of closed and comes to rest | — | `TrapDoorTests.TheCounterweightHoldsTheDoorShut` |
 | D4 | A heavy ball, then a light one | The door opens wide, is closed again within a second, and the light ball crosses | Boundary: `counterweight` 1 | `TrapDoorTests.ItClosesAgainAfterAHeavyBall` |
-| D5 | A ball dropped onto the door while it swings for another | No penetration of the plate | — | `TrapDoorTests.TheMovingDoorStaysSolid` |
+| D5 | A ball dropped onto the open door while it swings down for another, or while it swings back | It meets the turning plate and does not go through it | — | `TrapDoorTests.TheMovingDoorStaysSolid` |
 | D6 | Balls of one size and different mass | Only the heavy one drops: the rule is weight, not size | — | `TrapDoorTests.TheThresholdFollowsTheCounterweight` |
 | D7 | Run, Reset while open, Run; Save, Load | Door closed, `counterweight` restored, and it opens again | — | `TrapDoorTests.ResetAndASaveKeepTheDoor` |
 | D8 | `counterweight` 0.9, 12.1 | Refused | — | `TrapDoorTests.ValuesOutsideTheirRangeAreRefused` |
+| D9 | The door sloping the other way, a 0.5 kg or a 4 kg ball let go on the far sill | The light one crosses, the heavy one drops | — | `TrapDoorTests.FromTheFarEndLightAlsoCrossesAndHeavyDrops` |
 
 No ports, so wrong-kind connection refusal does not apply.
 

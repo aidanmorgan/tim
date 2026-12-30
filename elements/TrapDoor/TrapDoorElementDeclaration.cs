@@ -19,7 +19,7 @@ public sealed class TrapDoorElementDeclaration : IHingeElement, ISceneGeometryEl
     private static readonly ParameterId Counterweight = new("counterweight");
 
     public ElementMetadata Metadata => new(Id: "trap_door", ElementCategory.Motion, "Trap door",
-        "Light balls roll across. A ball heavy enough to lift the weights tips the door and drops through, and the weights close it again. Turned upside down, the weights hang it open.",
+        "Balls come in at the end with the weights. Light ones roll across. One heavy enough to lift the weights tips the door and drops through, and the weights close it again. Turned upside down, the weights hang it open.",
         new(.851f, .62f, .196f, 1f), 120, "res://elements/TrapDoor/icon.svg", ScenePath: "res://elements/TrapDoor/trap_door.tscn",
         [new("counterweight", "Counterweight", ParameterUnit.Kilogram, ParameterKind.Real, 1f, 12f, 6f, [])]);
     public ElementFootprint Footprint => new(2, 1, 0, 1);

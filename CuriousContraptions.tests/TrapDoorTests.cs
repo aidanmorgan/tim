@@ -68,7 +68,27 @@ public sealed class TrapDoorTests(NativeSceneFixture godot, ITestOutputHelper ou
         Assert.Equal(crosses, await Crosses(machine, First));
     }
 
-    // D3. With nothing on it the door stays shut, at its lightest and its heaviest, level and on a slope, and comes to rest.
+    // D9. A ball that comes in from the far end meets the door's free edge first. A clearly light one still crosses and a clearly heavy one still
+    // drops (failure: a ball that stops for good against the edge or on the far sill).
+    [Theory]
+    [InlineData(.5f, true)]
+    [InlineData(4f, false)]
+    public async Task FromTheFarEndLightAlsoCrossesAndHeavyDrops(float mass, bool crosses)
+    {
+        var slope = Turn(Vector3.UnitZ, 3); // now falls toward the weights
+        await using var machine = await Start([Part("trap_door", Door, new(0, 3, 0), slope),
+            Part("tennis", First, new Vector3(0, 3, 0) + Vector3.Transform(new(.78f, .29f, 0), slope), null, ("mass", mass))]);
+        var crossed = false;
+        Assert.True(await machine.Until(10 * Hz, () =>
+        {
+            var at = Vector3.Transform(machine.At(First) - new Vector3(0, 3, 0), Quaternion.Inverse(slope));
+            crossed = at.X < -.7f && at.Y > -.3f; // past the hinge, on the entry sill
+            return crossed || at.Y < -1f;
+        }), $"the ball is still on the door at {machine.At(First)}");
+        Assert.Equal(crosses, crossed);
+    }
+
+    // D3. With nothing on it the door stays shut on its slope, at its lightest and its heaviest, and comes to rest.
     [Theory]
     [InlineData(1f)]
     [InlineData(12f)]
@@ -97,19 +117,29 @@ public sealed class TrapDoorTests(NativeSceneFixture godot, ITestOutputHelper ou
         Assert.True(await Crosses(machine, Second), "the light ball fell through a shut door");
     }
 
-    // D5. The moving door is solid: a ball that lands on it from a height, while it swings for another, never passes through the plate.
-    [Fact]
-    public async Task TheMovingDoorStaysSolid()
+    // D5. The moving door is solid: a ball that lands on the open door from a height, while it swings down for another ball or while it swings
+    // back, never passes through the plate.
+    [Theory]
+    [InlineData(1.5f, false)]
+    [InlineData(8f, true)]
+    public async Task TheMovingDoorStaysSolid(float height, bool swingingBack)
     {
-        await using var machine = await Start([Placed(), Tennis(First, 4f), Tennis(Second, 1f, .1f, 3.5f)]);
-        var deepest = float.MaxValue;
+        await using var machine = await Start([Placed(), Tennis(First, 4f, .3f, .35f), Tennis(Second, .35f, 0, height)]);
+        var (deepest, landed, over) = (float.MaxValue, false, true);
         await machine.Advance(3 * Hz, () =>
         {
-            // The ball's centre in the door's own space: over the plate it stays a radius above the plate's top while it is above it at all.
+            // The ball's centre in the door's own space, from when it comes near: over the plate it stays a radius above the plate's top until
+            // it leaves over an end.
             var at = Vector3.Transform(machine.At(Second) - On(-.6f, 0), Quaternion.Inverse(machine.Facing(Door, 1)));
-            if (at.X is > .05f and < 1.15f && MathF.Abs(at.Y) < .28f) deepest = MathF.Min(deepest, at.Y);
+            if (at.Y > .6f) return;
+            over &= at.X is > .05f and < 1.15f;
+            if (!over) return;
+            deepest = MathF.Min(deepest, at.Y);
+            var turning = machine.Spin(Door, 1).Z; // positive while the door shuts
+            landed |= at.Y < .30f && Open(machine) > .2f && (swingingBack ? turning > .3f : turning < -.3f);
         });
         output.WriteLine($"closest over the plate {deepest:F3} m");
+        Assert.True(landed, "precondition: the ball met the open door while it turned");
         Assert.True(deepest > .25f, $"the ball's centre came {deepest} m from the middle of the plate; 0.28 m is touching"); // 0.03 m: half the plate
     }
 
