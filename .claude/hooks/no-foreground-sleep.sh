@@ -11,7 +11,7 @@ printf '%s' "$command" | tr '\n' ';' |
     grep -Eq '(^|[;&|({!]|[[:space:]](then|else|do))[[:space:]]*(while|until|for)[[:space:](].*[;[:space:]]do[;[:space:]]' && exit 0
 
 if printf '%s\n' "$command" |
-    grep -Eq '(^|[;&|(]|[[:space:]](then|else))[[:space:]]*sleep[[:space:]]+([5-9]|[1-9][0-9]+|[0-9.]+[mhd])'; then
+    grep -Eq '(^|[;&|({!]|[[:space:]](then|else)|(^|[[:space:]])time)[[:space:]]*sleep[[:space:]]+([5-9]|[1-9][0-9]+|[0-9.]+[mhd])'; then
     jq -n '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "deny",
         permissionDecisionReason: "Do not wait by sleeping. Start the long command with run_in_background and act on its completion notice, or use Monitor for a condition."}}'
 fi
