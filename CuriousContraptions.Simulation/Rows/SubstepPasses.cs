@@ -21,9 +21,9 @@ namespace CuriousContraptions.Simulation.Rows;
 /// before the substep's loads plus its gravity work over the substep's displacement, scaling the pass's velocity change and impulse
 /// increments by one factor.</item>
 /// <item>Clamp 2 then bounds every body's speed and spin; the committed impulse of a row is its total over the passes after Push, and
-/// the warm state of the next substep is committed from it without the Kick pass (an exact row's activity and side from Relax). A discarded pass commits
-/// nothing for its rows, which start cold, and its island's bodies keep their velocities from before the warm impulses were applied,
-/// so no impulse that no row records moves them.</item>
+/// the warm state of the next substep is committed from it (an exact row's activity and side from Relax, a <c>Coulomb</c> row's impulse
+/// without the Kick pass). A discarded pass commits nothing for its rows, which start cold, and its island's bodies keep their
+/// velocities from before the warm impulses were applied, so no impulse that no row records moves them.</item>
 /// <item>A sleeping component's rows (L5's sleep rule) are solved by no pass: each commits again the impulse, activity and side it
 /// last committed, so its sensors read its last committed loads and it wakes with its warm states, and its bodies keep zero
 /// velocities. The contact rows of a stored island (<see cref="RestingIslands"/>) are not in the table at all.</item>
@@ -627,9 +627,9 @@ internal sealed class SubstepPasses
         }
     }
 
-    /// <summary>The warm commit (L8), into the rows' slots: every committed row's impulse without its Kick pass for the next substep, an exact row with
-    /// its Relax activity and side, a <c>Coulomb</c> block, on its head, with its rows' impulses and its normal rows' committed total.
-    /// A row that committed nothing keeps nothing.</summary>
+    /// <summary>The warm commit (L8), into the rows' slots for the next substep: every committed exact row's impulse with its Relax
+    /// activity and side, and a <c>Coulomb</c> block, on its head, with its rows' impulses without their Kick pass and its normal rows'
+    /// committed total. A row that committed nothing keeps nothing.</summary>
     private void KeepImpulses(RowTable table)
     {
         for (var o = 0; o < table.RowCount; o++)
@@ -657,8 +657,8 @@ internal sealed class SubstepPasses
         table.Warm[rows[0]] = new(true, false, default, impulse, normal, table.PatchNormal[r], place);
     }
 
-    /// <summary>Row <paramref name="r"/>'s impulse in this substep without its Kick pass. A kick is over with its substep, so the next
-    /// one does not start from it: the grip a kick pressed would hold back a body that is already leaving.</summary>
+    /// <summary><c>Coulomb</c> row <paramref name="r"/>'s impulse in this substep without its Kick pass. A kick is over with its substep,
+    /// so the next one does not start from the grip it pressed, which would hold back a body that is already leaving.</summary>
     private float WithoutKick(int r) => _relax[r] + _postBounce[r] + _held[r];
 
     /// <summary>Applies impulse <paramref name="impulse"/> along row <paramref name="r"/> to the start velocity.</summary>

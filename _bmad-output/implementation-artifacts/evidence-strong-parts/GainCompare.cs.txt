@@ -1,0 +1,142 @@
+using System.Numerics;
+using CuriousContraptions.Abstractions;
+using CuriousContraptions.Abstractions.Mechanical;
+using CuriousContraptions.Gpu;
+using CuriousContraptions.Simulation;
+
+namespace CuriousContraptions.Tests;
+
+/// <summary>The random machines of the strong-parts review on any build, with their stores and without: how often and how much a tick
+/// gains energy that no store paid, and what a player could see of it. Compiled unchanged into every build that is compared.</summary>
+public sealed class GainCompare(ITestOutputHelper output)
+{
+    private const int SettleTicks = 2;
+
+    private sealed record Moving(GpuBodyId Id, float Mass, float Radius);
+
+    private sealed class Tally
+    {
+        public int Scenes, Ticks, FastTicks; public double Sum, Joules, JoulesOf, Part, PartOf, Speed, Height, FastBefore, FastAfter;
+        public string WorstAt = "", PartAt = "", SeenAt = "";
+        public override string ToString() => $"scenes {Scenes} ticks {Ticks} | sum {Sum:F1} J | ticks over 5 m/s {FastTicks} | worst {Joules:F2} J of {JoulesOf:F1} ({WorstAt}) | worst part {Part:P1} of {PartOf:F1} J ({PartAt}) | " +
+            $"seen: +{Speed:F2} m/s or +{Height:F2} m on one body ({SeenAt}) | fastest body after a gain {FastAfter:F2} m/s, {FastBefore:F2} before";
+    }
+
+    private static double Energy(LawBody x, Moving b) =>
+        .5 * b.Mass * (x.Speed * x.Speed + .4 * b.Radius * b.Radius * x.Angular.LengthSquared()) + b.Mass * 9.81 * x.Position.Y;
+
+    private static float Stored(LawState s) { var e = 0f; foreach (var v in PhysicsGpuAbi.ReadEnergyStores(s.World)) e += v.Energy.Value; return e; }
+
+    [Fact]
+    public void WithStores() => Run(true, 1320, 700);
+
+    [Fact]
+    public void WithoutStores() => Run(false, 400, 400);
+
+    private void Run(bool stores, int seeds, int length)
+    {
+        // Ticks at least SettleTicks after the last payment, which no kick takes part in, and the ticks of a kick and just after it.
+        // Each is kept per half of the seeds.
+        Tally[] quiets = [new(), new()], kicks = [new(), new()]; var overdrawn = 0;
+        for (var seed = 1; seed <= seeds; seed++)
+        {
+            var half = seed <= seeds / 2 ? 0 : 1; Tally quiet = quiets[half], kicked = kicks[half];
+            var (world, bodies) = Machine(seed, stores);
+            var before = new Dictionary<GpuBodyId, LawBody>(); var stored = 0f; var paidAt = -1000; var quietHere = false; var kickedHere = false;
+            world.Step(length, (t, s) =>
+            {
+                var now = Stored(s); var paid = stored - now;
+                foreach (var v in PhysicsGpuAbi.ReadEnergyStores(s.World)) if (v.Energy.Value < 0) overdrawn++;
+                if (before.Count > 0)
+                {
+                    if (paid > 1e-4f) paidAt = t;
+                    var total = bodies.Sum(b => Energy(before[b.Id], b));
+                    var gain = bodies.Sum(b => Energy(s[b.Id], b)) - total - Math.Max(0f, paid);
+                    if (gain > .02 * Math.Max(1, total))
+                    {
+                        var isQuiet = t - paidAt >= SettleTicks;
+                        Count(isQuiet ? quiet : kicked, ref isQuiet ? ref quietHere : ref kickedHere, seed, t, gain, total, bodies, before, s);
+                    }
+                }
+                foreach (var b in bodies) before[b.Id] = s[b.Id];
+                stored = now;
+            });
+        }
+        for (var half = 0; half < 2; half++)
+        {
+            var name = $"{(stores ? "with stores" : "no stores")} {seeds} seeds, half {half + 1}";
+            output.WriteLine($"GAINS {name}, quiet ticks: {quiets[half]}");
+            output.WriteLine($"GAINS {name}, kick ticks: {kicks[half]}");
+        }
+        output.WriteLine($"GAINS {(stores ? "with stores" : "no stores")} stores below zero: {overdrawn}");
+    }
+
+    private void Count(Tally tally, ref bool here, int seed, int tick, double gain, double total, List<Moving> bodies, Dictionary<GpuBodyId, LawBody> before, LawState s)
+    {
+        if (!here) { here = true; tally.Scenes++; }
+        tally.Ticks++; tally.Sum += gain; var fast = false;
+        if (gain > tally.Joules) (tally.Joules, tally.JoulesOf, tally.WorstAt) = (gain, total, $"seed {seed} t{tick}");
+        if (gain / Math.Max(1, total) > tally.Part) (tally.Part, tally.PartOf, tally.PartAt) = (gain / Math.Max(1, total), total, $"seed {seed} t{tick}");
+        foreach (var b in bodies)
+        {
+            LawBody a = before[b.Id], c = s[b.Id];
+            // A body takes at most the scene's gain as its own; the rest of its change came from other bodies.
+            var own = Math.Min(gain, Energy(c, b) - Energy(a, b));
+            if (own <= 0) continue;
+            tally.Height = Math.Max(tally.Height, own / (b.Mass * 9.81));
+            var faster = Math.Min(c.Speed - a.Speed, Math.Sqrt(a.Speed * a.Speed + 2 * own / b.Mass) - a.Speed);
+            fast |= faster > 5;
+            if (faster > tally.Speed) (tally.Speed, tally.SeenAt) = (faster, $"seed {seed} t{tick}, {b.Mass:F2} kg");
+            if (c.Speed > tally.FastAfter) (tally.FastAfter, tally.FastBefore) = (c.Speed, a.Speed);
+        }
+        if (fast) tally.FastTicks++;
+        output.WriteLine($"TICK seed {seed} t{tick} gain {gain:F2} of {total:F1}");
+    }
+
+    /// <summary>The review's machine of <paramref name="seed"/>, its random numbers drawn in the review's order; without stores, the
+    /// closing repair's machine of that seed.</summary>
+    private static (LawWorld World, List<Moving> Bodies) Machine(int seed, bool stores)
+    {
+        var rng = new Random(seed);
+        float R(float a, float b) => a + (b - a) * (float)rng.NextDouble();
+        var scene = new LawScene(false);
+        LawMaterial Mat() => new(R(0f, .95f), .1f, R(0f, .6f), R(0f, .02f));
+        scene.StaticBox(new(0f, -.5f, 0f), new(3f, .5f, 3f), material: Mat());
+        scene.StaticBox(new(0f, 3.5f, 0f), new(3f, .5f, 3f), material: Mat());
+        scene.StaticBox(new(-2f, 1.5f, 0f), new(.5f, 2.5f, 3f), material: Mat());
+        scene.StaticBox(new(2f, 1.5f, 0f), new(.5f, 2.5f, 3f), material: Mat());
+        scene.StaticBox(new(0f, 1.5f, -1.2f), new(2.5f, 2.5f, .5f), material: Mat());
+        scene.StaticBox(new(0f, 1.5f, 1.2f), new(2.5f, 2.5f, .5f), material: Mat());
+        var dense = stores && seed % 3 == 0;
+        for (var i = 0; i < 3 + seed % 4; i++)
+        {
+            var at = new Vector3(R(-1.3f, 1.3f), R(.1f, 1.2f), R(-.4f, .4f));
+            var owner = i % 2 == 0 ? scene.StaticSphere(at, R(.15f, .4f), Quaternion.Identity, stores ? Mat() with { Restitution = 1f } : Mat())
+                : scene.StaticBox(at, new(R(.1f, .4f), R(.05f, .3f), R(.1f, .4f)), Quaternion.CreateFromYawPitchRoll(R(-3f, 3f), R(-3f, 3f), R(-3f, 3f)), Mat());
+            if (!stores) continue;
+            var strength = R(1f, 20f);
+            scene.ContactWork(owner, new(BodyTargetKind.AllDynamic, default), strength, .5f * strength * strength * R(.5f, 60f), .05f,
+                ContactWorkDeclaration.MinimumCooldownPhysicalSteps);
+            if (seed % 5 == 0) scene.ContactWork(owner, new(BodyTargetKind.AllDynamic, default), R(1f, 20f), R(1f, 500f), .05f,
+                ContactWorkDeclaration.MinimumCooldownPhysicalSteps);
+        }
+        var bodies = new List<Moving>(); var places = new List<(Vector3, float)>();
+        float along = stores ? 6f : 20f, across = stores ? 3f : 10f;
+        for (var i = 0; i < (dense ? 24 : 3 + seed % 6); i++)
+        {
+            var r = R(.08f, dense ? .18f : .3f); Vector3 at = default; var ok = false;
+            for (var trial = 0; trial < 60 && !ok; trial++)
+            {
+                at = new(R(-1.1f, 1.1f), R(1.7f, 2.6f), R(-.35f, .35f));
+                ok = places.All(p => (p.Item1 - at).Length() > p.Item2 + r + .01f);
+            }
+            if (!ok) continue;
+            places.Add((at, r));
+            var m = stores && seed % 2 == 0 ? 1f : MathF.Pow(10f, R(-1.7f, 1.3f));
+            bodies.Add(new(scene.Sphere(at, r, m, Mat(), new(R(-along, along), R(-along, along), R(-across, across)),
+                new(R(-30f, 30f), R(-30f, 30f), R(-30f, 30f)), 0f, -9.81f), m, r));
+        }
+        if (stores && seed % 7 == 0 && bodies.Count > 1) scene.Tensile(bodies[0].Id, bodies[1].Id, 3f);
+        return (scene.Admit(), bodies);
+    }
+}
