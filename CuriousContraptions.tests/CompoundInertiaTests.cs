@@ -45,7 +45,7 @@ public sealed class CompoundInertiaTests(NativeSceneFixture godot, ITestOutputHe
     private static (Vector3 Centre, Vector3[] Tensor) Sampled(ColliderDeclaration[] solids, float mass)
     {
         var placed = solids.Select(row => (Row: row, At: new Vector3(row.Pose.Translation.X, row.Pose.Translation.Y, row.Pose.Translation.Z), Back: Quaternion.Conjugate(Turn(row.Pose.Rotation)))).ToArray();
-        // Half a step off the middle, so that no face lies on a row of samples; each solid samples only its own surroundings.
+        // Between two steps of the grid, so that no face lies on a row of samples; each solid samples only its own surroundings.
         // The step is 5 mm, or an eighth of the thinnest bar.
         var points = new HashSet<Vector3>();
         var step = MathF.Min(.005f, solids.Select(Reach).Min(reach => MathF.Min(reach.X, MathF.Min(reach.Y, reach.Z))) / 4f);

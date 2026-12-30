@@ -75,3 +75,44 @@ The supply switched at most once. Two generators in a chain gave 25.75 J, then 1
 - Some written text differed slightly from the text the write gate had checked: the first Boxing glove declaration and tests, parts of `FlipperTests`, small edits to the EL-237 and EL-222 specs, scratch probes, and five missing spaces restored before `dfb1ade0`.
 - The Flipper's icon import file was not checked separately. A few edits were sent together with their check, before its answer was read; the answer was always to allow.
 - The first Flipper commit was refused for an untracked scratch file. One EL-238 commit job was stopped and restarted to add its spec.
+
+## E6 On the new main
+
+31 December 2026. Merged main at `9fb885f3` (`4af3636d`), then at `634e90b7` (`71045a1e`). The strike figures are in the contract.
+
+**Changes.** The Boxing glove, Flipper and Mouse motor were reshaped after the real things, with matching mass and inertia. The Reload shuttle's walls went from .58 to .48 m so that Bowling balls feed one by one, and its sockets were moved twice: half a metre apart the page still pushed three marks off their sockets, and a metre apart it does not.
+
+**Limits measured.**
+
+| Part | Result |
+| --- | --- |
+| Boxing glove | Hangs 0.000 m out in every direction, pointing down included (.16 m before) |
+| Flipper | At rest 0° upright and at −90°, 1.2° at 90°, 10.1° upside down |
+| Trap door | Shut at 0° and 90°; open 80.2° upside down, as its description says |
+| Reload shuttle | Bowling balls: one at 1.82 s; two at 1.86 and 4.68 s; three at 1.95, 4.77 and 7.63 s. It needs to stand upright, as its description says |
+| Mouse motor | 6.000 rad/s for 360 ticks, 2.169 J |
+
+**Played on a local web build, headless Chrome, mouse only.** No console problem in any session. The five other parts were played on the build of `9f6a5263`, the shuttle and the machine of six on `cf3adaf2`; between the two only the shuttle's sockets and lamps moved.
+
+| Machine | Seen |
+| --- | --- |
+| Boxing glove | A ball hits the switch, the glove punches, the Basketball flies off, the glove returns |
+| Flipper | The Basketball is thrown up. Both wires first went to Power in, because the page spreads two close marks; the name shows on hover |
+| Mouse motor | A Bowling ball on the roof starts it; the belt carries the Ball off |
+| Generator | Battery, motor, belt, Generator; the Powered gate opens |
+| Trap door | The Basketball crosses; the Bowling ball tips the door and drops through |
+| Reload shuttle | Two Balls fed, one per stroke; every mark on its own socket |
+| All six | The full chain, the glove and Flipper striking at about 5 s |
+
+**Checks**, on the code of `cf3adaf2`.
+
+| Check | Result |
+| --- | --- |
+| Gate builds with compiler logs, solution build | 0 warnings, 0 errors |
+| Own, affected, guard and registration classes | 2,637 passed of 2,638. The float guard failed on the word "Half" that opened a comment in `CompoundInertiaTests`. After rewording it, that guard's class and `CompoundInertiaTests` passed 34 of 34; a comment cannot affect the other results |
+| `Coverage.Tests`, whole project | 140/0/0 |
+| Maintainability and coupling | 0 violations, canaries reported. Lowest index in the six packages: 67 |
+| Lint | Passed |
+| Web build and pack check | Passed |
+
+**Not measured:** the coming cognitive-complexity rule (S3776), which this tree does not have. The packages add no loop and almost no branch.

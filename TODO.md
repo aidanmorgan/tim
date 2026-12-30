@@ -1,6 +1,6 @@
 # Current delivery
 
-**In progress.** Element batch 2 (Generator, Boxing glove, Flipper, Mouse motor, Trap door, Reload shuttle) was built on `ae0070e8` and is being brought up to the published main on `elements-batch-2`. Next: each part's state on the new main, repairs, then independent review. [Contract and playtest steps](_bmad-output/implementation-artifacts/spec-element-batch-2.md)
+**In progress.** Element batch 2 (Generator, Boxing glove, Flipper, Mouse motor, Trap door, Reload shuttle) is built on the published main `634e90b7`, on `elements-batch-2`. Each part, and one machine of all six, has been played on a local web build. Next: independent review, publication, then the live playtest. [Contract and playtest steps](_bmad-output/implementation-artifacts/spec-element-batch-2.md)
 
 **Outcome.** ENGINE-ROWS-IN-PLACE (the solver's rows last for the whole Run and change only by those that come or go) fast-forwarded `origin/main` to `40e3c7bc`, from `89b3c0b7`. Independent SnapshotApproval Pass on that SHA; full local round 11,103 C# and 292 Node with 0 failures and 0 skipped. Pages run 52667949967 deployed it; live playtest running. [Contract and receipt](_bmad-output/implementation-artifacts/spec-engine-rows-in-place.md#publication-receipt-30-december-2026)
 
