@@ -161,3 +161,39 @@ The supply switched at most once. Two generators in a chain gave 25.75 J, then 1
 | The five commit hooks | 180/0/0 each |
 
 S3776 is still not measured.
+
+## E8 Second repair of the Reload shuttle
+
+31 December 2026, on `67d28c0a`, commit `cbf357c5`. The blind review found that a ball falling straight down the open hole cleared "a ball aboard" for the ball in the pocket, which was then never fed. `origin/main` was still `634e90b7`.
+
+**Repair.** The deck now weighs what lies on it, as the outlet pad does. A ball is aboard while it lies on the deck, or while the memory that it sets there has not been cleared by a ball through the hole. Declaration data only.
+
+**Tried first.**
+
+| Attempt | Result |
+| --- | --- |
+| Passages that travel with the pocket | Refused at compile: `WorkshopCompiledScene.ValidateActivationReferences` admits a passage only on a part's root body, though the [sensor design](../../../docs/design/sensors-controllers-and-events.md) allows any body. Lifting that is engine work, so it was left |
+| The deck's weight alone, without a memory | One wedge: a Cannonball at 1 m/s and 60 N, with the supply cut for 3 s at .9 m of travel. The pocket reversed and jammed the tipped ball. Hence the memory, and row A4b |
+
+**Probes** on the repaired part, removed afterwards.
+
+| Case | Runs | Result |
+| --- | --- | --- |
+| Loosely dropped queues of three, at the review's two settings and two more | 128 | The pocket never stopped. In 5 runs the third ball came to rest on top of the collar's rim, with the pocket empty at home |
+| Supply or Send cut for 3 s at six points from .7 to 1.18 m, and no cut; three settings, three balls | 117 | Both balls fed in all |
+| A stray down the hole while a queue of two waits; three settings, three balls | 9 | Both balls fed in all, and the pocket at home afterwards |
+| One ball dropped from 1 to 6 m with bounce .3 to .9 | 15 | Fed in all, and the pocket at home afterwards |
+
+**Remaining case, not tried.** A stray clears the memory while the ball waits, and the supply is then cut for longer than .8 s just as that ball tips over the edge. A heavy ball can then wedge as above, until Reset.
+
+**Played on a local web build of this code, headless Chrome, mouse only.** A Cannonball over the collar and a Ball over the hole, all three inputs on: the Ball fell through and rolled off, then the pocket fed the Cannonball and went home. No console problem.
+
+| Check | Result |
+| --- | --- |
+| Gate builds with compiler logs, solution build | 0 warnings, 0 errors |
+| Own, affected, guard and registration classes | 2,656/0/0 |
+| `Coverage.Tests`, whole project | 140/0/0 |
+| Maintainability and coupling | 0 violations, canaries reported |
+| Lint, `git diff --check` | Passed |
+| Web build and pack check | Passed |
+| The commit hook | 180/0/0 |

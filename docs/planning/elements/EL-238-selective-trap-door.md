@@ -59,7 +59,7 @@ Icon: a flap hinged at one side, hanging half open, with a small weight behind t
 - When the body has gone the weights close the door again. It is reusable within a Run.
 - **The threshold is static.** A fast body can cross above it: the door needs time to turn. Lessons and tests therefore feed the door slowly.
 - Two light bodies on the door at once add their torques and may open it together; that is physical and is a lesson, not a defect.
-- **The entry is the end with the weights**, as the description says: the longer sill, on the hinge's side. From the far end a ball meets the free edge first. A clearly light one still crosses and a clearly heavy one still drops, but one just over the threshold can stop at the edge: measured, 1.9 kg at a 6 kg counterweight and 3.8 kg at 12 kg.
+- **The entry is the end with the weights**, as the description says: the longer sill, on the hinge's side. From the far end a ball meets the free edge first. A clearly light one still crosses and a clearly heavy one still drops, but one just over the threshold can stop at the edge: measured, 1.9 kg at a 6 kg counterweight and 3.8 kg at 12 kg. A light ball followed closely by a heavy one can be left sitting in the doorway.
 - Upside down, the weights hang the door open.
 
 ## 3. Engine capabilities

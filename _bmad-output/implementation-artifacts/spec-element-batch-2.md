@@ -33,7 +33,7 @@ deferred: []
 
 **Never:** an engine patch to make a part fit (the part is dropped instead); hash assertions, skipped tests, mutation runs or browser tests.
 
-**Acceptance:** section 5 of each element's spec. The rows are Q1–Q9 (Generator), G1–G10 (Boxing glove), F1–F11 (Flipper), M1–M8 (Mouse motor), D1–D9 (Trap door) and A1–A10 with A1b (Reload shuttle).
+**Acceptance:** section 5 of each element's spec. The rows are Q1–Q9 (Generator), G1–G10 (Boxing glove), F1–F11 (Flipper), M1–M8 (Mouse motor), D1–D9 (Trap door) and A1–A10 with A1b to A1d and A4b (Reload shuttle).
 
 **Completion (owner, 24 December 2026):** a part is complete only when a player can play it on the live GitHub Pages site with ordinary controls. At publication its state is "published, live playtest pending".
 
@@ -42,7 +42,7 @@ deferred: []
 ## State
 
 - All six are built. None was dropped.
-- Merged with main at `634e90b7`. The last code commit is `66fca41d`; its checks and their totals are in [run log E7](run-logs/spec-element-batch-2.md#e7-repair-of-the-first-review).
+- Merged with main at `634e90b7`. The last code commit is `cbf357c5`; its checks and their totals are in [run log E8](run-logs/spec-element-batch-2.md#e8-second-repair-of-the-reload-shuttle).
 - The testing owed is the element-batch row of **Proportionate testing**: the hook, the parts' own classes and the guard and registration classes. No shared engine code changed, so no full round is owed.
 - Played on a local web build with the page's own tools: each part alone, and one machine that uses all six. That does not stand in for the live playtest.
 - The first review's findings are repaired. The reviewers' check of the repair, publication and the live playtest are pending. Browser qualification is pending post-catalogue.
@@ -54,7 +54,7 @@ deferred: []
 | [EL-222 Flipper](../../docs/planning/elements/EL-222-pinball-flipper.md) | `flipper` | `8b79d0ce` | `69a949d1` | `8508e43b` | `FlipperTests` |
 | [EL-234 Mouse motor](../../docs/planning/elements/EL-234-mouse-motor.md) | `mouse_motor` | `4dcd6e76` | `182eb815` | `239b73ac` | `MouseMotorTests` |
 | [EL-238 Trap door](../../docs/planning/elements/EL-238-selective-trap-door.md) | `trap_door` | `cc355723` | | `97dfebb9` | `TrapDoorTests` |
-| [EL-217 Reload shuttle](../../docs/planning/elements/EL-217-reload-shuttle.md) | `reload_shuttle` | `4defd983` | `9f6a5263`, `cf3adaf2` | `66fca41d` | `ReloadShuttleTests` |
+| [EL-217 Reload shuttle](../../docs/planning/elements/EL-217-reload-shuttle.md) | `reload_shuttle` | `4defd983` | `9f6a5263`, `cf3adaf2` | `66fca41d`, `cbf357c5` | `ReloadShuttleTests` |
 
 `dfb1ade0` names the `Id` and `ScenePath` arguments in five declarations, because the coverage reader finds a package by those names. The five element commits before it fail `Coverage.Tests` on their own.
 
@@ -136,7 +136,7 @@ A sliding pocket takes one waiting ball at a time to an outlet. It waits while i
 3. Reset, put a Wall across the outlet and Run. The first Ball stays on the coral pad with its lamp lit, and the pocket waits at home with the second.
 4. Remove the wall, switch the Send Battery off and Run. No ball is fed.
 
-**Decisions:** the walls and shutter stand 0.43 m high, and the collar comes down to them on three sides, so that the pocket passes under the waiting ball however the queue leans. The five sockets stand apart: Power in, Send and Launcher back along the front edge, Pocket home on the collar and Pocket out on the outlet's rail. The pad keeps its reading for 0.6 s after a ball leaves, which stops a rocking ball from restarting the stroke. "Not occupied" is an exclusive-or with the live supply, since a supply logic node needs two inputs.
+**Decisions:** the walls and shutter stand 0.43 m high, and the collar comes down to them on three sides, so that the pocket passes under the waiting ball however the queue leans. The five sockets stand apart: Power in, Send and Launcher back along the front edge, Pocket home on the collar and Pocket out on the outlet's rail. The pad keeps its reading for 0.6 s after a ball leaves, which stops a rocking ball from restarting the stroke. A ball counts as aboard while it lies on the deck, so another that falls down the open hole changes nothing; a memory keeps one that a cut leaves tipped over the hole's edge. "Not occupied" is an exclusive-or with the live supply, since a supply logic node needs two inputs.
 **Limits:** it needs to stand upright, within about 10°, as its description tells the player. It takes balls 0.62 to 0.78 m across, the owner's range: Basketball, Soccer ball and Cannonball, all of them fed at every setting. A Bowling ball (0.56 m) is too small: a leaning queue of them can wedge the pocket at any force, and the description says that it can.
 
 ### One machine with all six
