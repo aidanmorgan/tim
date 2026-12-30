@@ -20,7 +20,7 @@ if ! printf '%s' "$result" | jq -e 'has("summary")' >/dev/null 2>&1; then
     report "Anvil could not check $file. The write was made; run 'anvil check \"$file\"' to see why."
 fi
 
-findings=$(printf '%s' "$result" | jq -r '.warnings[] | "- \(.severity // "warning") line \(.line // "?"): \(.message // .)"' | head -20)
+findings=$(printf '%s' "$result" | jq -r '.warnings[] | "- \(.severity // "warning") line \(.line // "?"): \(.title // .category // "finding"): \(.message // .)"' | head -20)
 [ -z "$findings" ] && exit 0
 report "The write to $file was made, and Anvil found:
 $findings

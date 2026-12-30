@@ -31,10 +31,14 @@ if [ -d "$toolchain/dotnet-10.0.403" ]; then
     export DOTNET_ROOT="$toolchain/dotnet-10.0.403"
     export PATH="$DOTNET_ROOT:$toolchain/node-v26.12.1-darwin-arm64/bin:$PATH"
 fi
-if [ "$(node --version)" != v26.12.1 ]; then
-    echo "full-round: Node 26.12.1 is required, found $(node --version)" >&2
+if [ "$(node --version)" != v26.12.1 ] || [ "$(dotnet --version)" != 10.0.403 ]; then
+    echo "full-round: Node v26.12.1 and .NET SDK 10.0.403 are required; found $(node --version) and $(dotnet --version)" >&2
     exit 2
 fi
+
+# A repeat replaces the earlier result, so a failed repeat must not leave the old pass behind.
+rm -f "$passed"
+if command -v caffeinate >/dev/null 2>&1; then caffeinate -i -w $$ & fi
 
 logs=$(cd "$(mktemp -d "${TMPDIR:-/tmp}/tim-round.XXXXXX")" && pwd -P)
 export CSHARP_STATIC_GATE_BINLOGS="$logs"
@@ -44,6 +48,7 @@ echo "logs: $logs"
 start=$(date +%s)
 
 build() {
+    dotnet workload list &&
     dotnet restore CuriousContraptions.slnx --nologo --disable-parallel -noAutoResponse &&
     dotnet build CuriousContraptions.slnx -c Debug --nologo --no-restore --no-incremental -p:PlaytestDiagnostics=true -noAutoResponse "-bl:$logs/playtest.binlog" &&
     dotnet build CuriousContraptions.slnx -c Debug --nologo --no-restore --no-incremental -noAutoResponse "-bl:$logs/solution.binlog" &&
@@ -59,10 +64,8 @@ if ! build > "$logs/build.log" 2>&1; then
 fi
 
 filter=$(dotnet run --project tools/E2eRunner --no-build -c Debug -- deferred-filter)
-awake=
-if command -v caffeinate >/dev/null 2>&1; then awake="caffeinate -i"; fi
 status=0
-$awake dotnet test CuriousContraptions.slnx -c Debug -f net10.0 --no-build --no-restore --nologo -noAutoResponse \
+dotnet test CuriousContraptions.slnx -c Debug -f net10.0 --no-build --no-restore --nologo -noAutoResponse \
     --filter "$filter" -- RunConfiguration.TreatNoTestsAsError=true > "$logs/test.log" 2>&1 || status=$?
 
 summary=$(grep -E '(Passed|Failed)! +- Failed: ' "$logs/test.log" || true)

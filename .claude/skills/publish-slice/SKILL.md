@@ -11,7 +11,7 @@ One lane publishes at a time. Work in the slice's own worktree.
 2. **Merge once.** `git fetch origin`, then merge `origin/main`. Never rebase or force-push. Keep both sides in shared documents.
 3. **Test the merge.** Run what the Proportionate testing table in `AGENTS.md` requires for the merged change. Use the `full-round` skill only where the table asks for a full round.
 4. **Approve.** An independent reviewer gives SnapshotApproval on the exact merged commit.
-5. **Push.** `git push origin HEAD:main`, fast-forward only. If it is refused, main has moved: go back to step 2.
+5. **Push.** `git push origin HEAD:main`, fast-forward only. If it is refused, main has moved: go back to step 2 and merge again. This is the only reason to merge twice.
 6. **Prove it landed.** `git fetch origin` and check that `git merge-base --is-ancestor <commit> origin/main` succeeds. For a rule, also read it back with `git show origin/main:<file>`.
 7. **Update the launch checkout.** Fast-forward the primary checkout: `git -C <primary checkout> pull --ff-only`. If it has local changes, stop and ask; do not discard them.
 8. **Return the token.**
@@ -23,5 +23,5 @@ Steps 9 and 10 do not apply to a change that touches only documents or agent con
 Report exactly one status, with the commit:
 
 - **published, live playtest pending**: steps 1 to 8 are done, and the live playtest has not passed.
-- **complete**: the live playtest passed on this commit, or the change does not affect the game.
+- **complete**: the live playtest passed on this commit, or the change touches only documents or agent configuration.
 - **not published**: say which step stopped it.
