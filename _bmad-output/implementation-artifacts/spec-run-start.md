@@ -94,4 +94,21 @@ Load during a Run is already covered, with its reason "Configure requires an ins
 
 At four times slowed about 120 to 130 ms less in one piece, so the one long gap should go. At full speed about 30 ms. Pause, Resume, Step and Reset gain the same. The gain grows with the number of parts. The Simulation no longer writes the scene and the Animation worker no longer reads it; what that saves is not known. All of this is worked out from the profiles and not measured. If the measurement beside the build before shows no gain, the slice is dropped.
 
+**What counts as a gain, fixed on 26 December 2026 before the measurement.** Both builds in turns (before, after, after, before), three Runs each time, 133 and 142 parts, only the first second after Run is released. The middle of the six Runs of each side is compared.
+
+- Slowed four times, with both machines: the longest gap between two frames is at least 35 ms shorter (two pictures at 60 a second), and the machine is first seen to move no more than 17 ms later.
+- The gain is larger than the difference between the two series of the build before.
+- Not slowed: the longest gap and the first movement are not more than 17 ms worse.
+
+**Result, 30 December 2026: all limits are met.** `347c1542` against `89b3c0b7`, published builds in Chrome, load 4 to 7. Middle of six Runs in ms, lowest and highest in brackets.
+
+| Machine, page | Longest gap before | after | First seen to move before | after |
+| --- | --- | --- | --- | --- |
+| 133 parts, slowed four times | 83 (67 to 100) | 17 (17 to 33) | 163 (131 to 166) | 65 (63 to 96) |
+| 142 parts, slowed four times | 100 (83 to 117) | 17 (17 to 33) | 172 (162 to 181) | 66 (49 to 132) |
+| 133 parts, not slowed | 17 (all) | 17 (all) | 63 (46 to 83) | 47 (42 to 83) |
+| 142 parts, not slowed | 17 (all) | 17 (all) | 65 (63 to 115) | 46 (44 to 98) |
+
+The two series of the build before have the same middle for the longest gap, with both machines. Their first movements differ by at most 16 ms when slowed, against a gain of about 100 ms. The slowdown is Chrome's, and it holds for the page; a really slow computer was not measured.
+
 **Not part of it.** The installation of a new machine by Load or an edit: its scene still travels and is compared once.
