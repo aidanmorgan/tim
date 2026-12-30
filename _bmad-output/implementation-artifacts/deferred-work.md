@@ -1319,8 +1319,8 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 ### The page finds out what its status line says by comparing sentences (PLAY-WORDS, 30 December 2026)
 
 - **source_spec:** `_bmad-output/implementation-artifacts/spec-play-clear.md`, slice PLAY-WORDS, review point 7 of `b782a007`.
-- **summary:** three places compare the text of the status line with a sentence that was kept. `_refusedWords` (`ui/WorkshopPresses.cs`, `ui/WorkshopButtonWords.cs`) tells whether a refusal still stands, `_statusBefore` (`ui/WorkshopButtonWords.cs`) whether the page spoke while the pointer rested on a button, and `ShowWaiting` (`ui/WorkshopGpu.cs`) whether its own words are still there. The same sentence written a second time counts as nothing new.
-- **what it needs:** the places read state. `StatusLine.Changes` in `ui/WorkshopPage.cs` already counts what the page has said, and the words of a strand in hand use it.
+- **summary:** two places compare the text of the status line with a sentence that was kept. `_refusedWords` (`ui/WorkshopPresses.cs`, `ui/WorkshopButtonWords.cs`) tells whether a refusal still stands, and `ShowWaiting` (`ui/WorkshopGpu.cs`) whether its own words are still there. The same sentence written a second time counts as nothing new. The review of `044426dd` found no fault that a player can meet in either.
+- **what it needs:** the places read state. `StatusLine.Said` in `ui/WorkshopPage.cs` counts everything the page says, a repeated sentence as well; the words of a button and of a strand in hand use it.
 - **decision:** deferred by the coordinator on 30 December 2026: the board edge repair changes the same memory of a refusal, so it is done after both are on main.
 - **owner and destination:** the first change of the status line after both are on main.
 - **status:** open.

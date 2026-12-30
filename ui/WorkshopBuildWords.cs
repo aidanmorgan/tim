@@ -18,6 +18,6 @@ public partial class Workshop
     private void SayWhatCanBeDone()
     {
         _status.Text = BuildStatus;
-        _startSaid = _tools is { Taken: not null, Held: null } ? _status.Changes : null;
+        _startSaid = _tools is { Taken: not null, Held: null } ? _status.Said : null;
     }
 }

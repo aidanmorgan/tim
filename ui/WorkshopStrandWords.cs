@@ -89,10 +89,11 @@ public partial class Workshop
             : LessonTools.FirstPair(World.Registry.Ports, domain, list) is var (one, other) ? $" Put down {Title(one)} and {Title(other)} first." : "";
     }
 
-    /// <summary>The line follows what is found out about the points, as long as it still says where a strand can start.</summary>
+    /// <summary>The line follows what is found out about the points, as long as it still says where a strand can start. When that is the same as
+    /// before, nothing is said.</summary>
     private void SayWhereItStarts()
     {
-        if (_tools.Held is null && _tools.Named is null && _startSaid == _status.Changes) SayWhatCanBeDone();
+        if (_tools.Held is null && _tools.Named is null && _startSaid == _status.Said && BuildStatus != _status.Text) SayWhatCanBeDone();
     }
 
     /// <summary>What the player can do with the strand in hand.</summary>

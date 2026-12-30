@@ -92,9 +92,18 @@ internal static class WorkshopRejectionWords
             $"\"{setting.Label}\" of the part \"{part.DisplayName}\" must be from {setting.Minimum} to {setting.Maximum}{ParameterUnitLabels.After(setting.Unit)}.");
     }
 
-    /// <summary>The words of a request that was not carried out. One that a newer request took over names no reason of its own.</summary>
-    public static string Of(WorkshopCommandResult result) =>
-        Of(result.Outcome == WorkshopCommandOutcome.Superseded ? WorkshopRejection.WrongRevision : result.Reason);
+    /// <summary>The words of a request that was not carried out, for what was asked. One that a newer request took over names no reason of its
+    /// own.</summary>
+    public static string Of(WorkshopCommandResult result, RefusedRequest request = RefusedRequest.Edit) =>
+        request == RefusedRequest.Load && RefusesTheMachine(result) ? OfSavedMachine(result.Reason)
+            : Of(result.Outcome == WorkshopCommandOutcome.Superseded ? WorkshopRejection.WrongRevision : result.Reason);
+
+    /// <summary>Whether the simulation refused the machine that it was given, and not the moment or the way in which it was asked.</summary>
+    public static bool RefusesTheMachine(WorkshopCommandResult result) => result is { Outcome: WorkshopCommandOutcome.Rejected,
+        Reason: WorkshopRejection.InvalidConstruction or WorkshopRejection.GpuAdmission or WorkshopRejection.Capacity };
+
+    private static string OfSavedMachine(WorkshopRejection reason) => reason == WorkshopRejection.Capacity
+        ? "The machine in this save is too large for this device." : "The machine in this save cannot be built.";
 
     private static string Of(WorkshopRejection reason) => reason switch
     {

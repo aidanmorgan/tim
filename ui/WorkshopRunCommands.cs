@@ -66,7 +66,7 @@ public partial class Workshop
                     taken = await answer;
                 }
                 // Its own words still stand there when no answer has replaced them.
-                else if (_wishTold == (next.Kind, _status.Changes)) ReconcileCommittedUi();
+                else if (_wishTold == (next.Kind, _status.Said)) ReconcileCommittedUi();
             }
             catch (Exception error) { HandlerFailed(nameof(ServeWishesAsync), error); }
             _runWishes.Answered(taken);
@@ -124,12 +124,12 @@ public partial class Workshop
     };
 
     /// <summary>The wish that the status line told last, and the state of the line then.</summary>
-    private (WorkshopCommandKind Kind, int Changes)? _wishTold;
+    private (WorkshopCommandKind Kind, int Said)? _wishTold;
     private void TellWish(WorkshopCommandKind kind)
     {
         if (WishWords(kind) is not { } words) return;
         _status.Text = words;
-        _wishTold = (kind, _status.Changes);
+        _wishTold = (kind, _status.Said);
     }
 
     /// <summary>Makes every control of the machine look as the line of wishes and the machine say. It is called when either changes and on

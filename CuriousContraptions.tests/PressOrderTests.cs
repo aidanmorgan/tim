@@ -109,7 +109,8 @@ public sealed partial class PalettePlacementTests
         client.Answer = PlacementAnswer.Rejected;
         client.Complete();
         goOn();
-        Assert.Equal((sent + 1, WorkshopSimulationPhase.Building, RefusedAndDropped), (client.Commands.Count, scene.World.WorkshopPhase, Status(scene)));
+        var why = first == Asked.Load ? "The machine in this save cannot be built. Your machine stays as it is." : Refused;
+        Assert.Equal((sent + 1, WorkshopSimulationPhase.Building, why + Dropped), (client.Commands.Count, scene.World.WorkshopPhase, Status(scene)));
     });
 
     /// <summary>All but a save: one that is stored is done, also when the machine does not hear of it.</summary>
@@ -121,7 +122,7 @@ public sealed partial class PalettePlacementTests
         return cases;
     }
 
-    private const string RefusedAndDropped = Refused + " What was still waiting is not done.";
+    private const string Dropped = " What was still waiting is not done.", RefusedAndDropped = Refused + Dropped;
 
     /// <summary>Every kind of press waits behind one change that is refused, and none is done. failure: one kind goes past the refusal.</summary>
     [Theory]

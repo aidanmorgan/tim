@@ -15,7 +15,8 @@ public sealed class PlayerWordsTests
     [MemberData(nameof(Refusals))]
     public void EveryRefusalHasASentenceWithoutAnIdentifier(WorkshopRejection reason)
     {
-        foreach (var words in new[] { WorkshopRejectionWords.Of(new(WorkshopCommandOutcome.Rejected, reason)), WorkshopRejectionWords.Stopped(reason) })
+        var refused = new WorkshopCommandResult(WorkshopCommandOutcome.Rejected, reason);
+        foreach (var words in new[] { WorkshopRejectionWords.Of(refused), WorkshopRejectionWords.Of(refused, RefusedRequest.Load), WorkshopRejectionWords.Stopped(reason) })
         {
             Assert.EndsWith(".", words, StringComparison.Ordinal);
             Assert.DoesNotContain("GPU", words, StringComparison.Ordinal);

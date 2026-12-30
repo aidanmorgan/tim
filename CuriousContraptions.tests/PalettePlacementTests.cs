@@ -2063,6 +2063,35 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
         finally { Release(scene); }
     }
 
+    /// <summary>The simulation can refuse a saved machine as well as an edit. failure: a player who pressed Load is told to change the machine on
+    /// the bench, which has nothing to do with it. The same refusal of a placed part is the control.</summary>
+    [Theory]
+    [InlineData(WorkshopRejection.Capacity, "The machine in this save is too large for this device.", "Take some parts away.")]
+    [InlineData(WorkshopRejection.GpuAdmission, "The machine in this save cannot be built.", "Try another place or setting.")]
+    [InlineData(WorkshopRejection.InvalidConstruction, "The machine in this save cannot be built.", "Try another place or setting.")]
+    public void ALoadThatTheSimulationRefusesSpeaksOfTheSave(WorkshopRejection reason, string ofTheSave, string ofTheEdit)
+    {
+        var (scene, client) = BenchScene(new PartId("wall"), PlacementAnswer.Applied, new MemoryStore());
+        try
+        {
+            Action(scene, "Save");
+            Assert.Equal("Saved in this browser.", VisibleStatus(scene));
+            var prior = scene.World.Construction;
+            (client.Answer, client.RejectedFor) = (PlacementAnswer.Rejected, reason);
+
+            Assert.Empty(ClickBench(scene));
+            Assert.EndsWith(ofTheEdit, VisibleStatus(scene), StringComparison.Ordinal);
+
+            var requests = client.EditCount;
+            Action(scene, "Load");
+            Assert.Equal(requests + 1, client.EditCount); // The simulation was asked, and it refused.
+            Assert.Equal(ofTheSave + " Your machine stays as it is.", VisibleStatus(scene));
+            Assert.Equal(prior, scene.World.Construction);
+            Assert.Empty(godot.Errors.Drain());
+        }
+        finally { Release(scene); }
+    }
+
     [Theory]
     [InlineData(ActiveSelectedPreview.Slide, Key.Pageup, .5f)]
     [InlineData(ActiveSelectedPreview.Lift, Key.Pagedown, -.5f)]
@@ -6328,6 +6357,8 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
     {
         public PlacementAnswer Answer { get; set; } = answer;
         public Exception? NextFailure { get; set; }
+        /// <summary>The reason that a <see cref="PlacementAnswer.Rejected"/> answer names.</summary>
+        public WorkshopRejection RejectedFor { get; set; } = WorkshopRejection.InvalidConstruction;
         public bool HoldNextCompletion { get; set; }
         public bool HasHeldCompletion => _held is not null;
         public Action? NativePreparationFinished { get; set; }
@@ -6405,7 +6436,7 @@ public sealed partial class PalettePlacementTests(NativeSceneFixture godot)
             if (NextFailure is { } failure) { NextFailure = null; throw failure; }
             var result = Answer switch
             {
-                PlacementAnswer.Rejected => new WorkshopCommandResult(WorkshopCommandOutcome.Rejected, WorkshopRejection.InvalidConstruction),
+                PlacementAnswer.Rejected => new WorkshopCommandResult(WorkshopCommandOutcome.Rejected, RejectedFor),
                 PlacementAnswer.Faulted when kind == WorkshopCommandKind.Construct => new(WorkshopCommandOutcome.Faulted, WorkshopRejection.InvalidRead),
                 PlacementAnswer.Exhausted when kind is WorkshopCommandKind.Construct or WorkshopCommandKind.Reset =>
                     new(WorkshopCommandOutcome.Faulted, WorkshopRejection.IdentityExhausted),

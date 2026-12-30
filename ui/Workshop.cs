@@ -24,7 +24,7 @@ public partial class Workshop : Node3D
     private VBoxContainer _palette = null!;
     private ScrollContainer _paletteScroll = null!;
     private StatusLine _status = null!;
-    private Label _title = null!, _task = null!,_detail = null!, _state = null!, _precisionText = null!, _depthText = null!, _time = null!, _hint = null!, _slowRun = null!;
+    private Label _title = null!, _task = null!, _detail = null!, _state = null!, _precisionText = null!, _depthText = null!, _time = null!, _hint = null!, _slowRun = null!;
     private readonly WorkshopSpeedWatch _speed = new();
     /// <summary>The wall time of a display frame.</summary>
     internal Func<MonotonicNanoseconds> FrameClock { get; set; } = () => new(checked((long)Time.GetTicksUsec() * 1000));

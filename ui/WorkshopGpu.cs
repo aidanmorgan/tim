@@ -132,7 +132,7 @@ public partial class Workshop
                 else
                 {
                     _state.Text = "BUILD MODE";
-                    Refuse(WorkshopRejectionWords.Of(result.Result));
+                    TellNotBuilt(WorkshopRejectionWords.Of(result.Result, request), request, WorkshopRejectionWords.RefusesTheMachine(result.Result));
                 }
                 return false;
             }
@@ -151,12 +151,20 @@ public partial class Workshop
             else
             {
                 _state.Text = "BUILD MODE";
-                if (request == RefusedRequest.Load) SayNotDone(error is WorkshopEditRejectedException ? $"{failure} {MachineStays}" : failure);
-                else Refuse(WorkshopBenchPlacement.OverlapMessage(World, construction, error) ?? failure);
+                var overlap = request == RefusedRequest.Edit ? WorkshopBenchPlacement.OverlapMessage(World, construction, error) : null;
+                TellNotBuilt(overlap ?? failure, request, error is WorkshopEditRejectedException);
             }
             return false;
         }
         finally { if (!_workshopUiRemoved) { _gpuPending = false; RefreshRecoveryControls(); RefreshPalette(); RefreshLayers(); RefreshConnectionChoices(); RefreshConnectionArtwork(World.ShownRopes); } }
+    }
+
+    /// <summary>Says why the machine that was asked for is not on the bench, whether an answer or an exception told it. An edit is refused where the
+    /// player made it. A Load has no place on the bench, and where the saved machine itself is refused, the player reads that his own stays.</summary>
+    private void TellNotBuilt(string words, RefusedRequest request, bool machineRefused)
+    {
+        if (request == RefusedRequest.Edit) Refuse(words);
+        else SayNotDone(machineRefused ? $"{words} {MachineStays}" : words);
     }
 
     /// <summary>After an accepted change the depth in use follows the one part that the change touched, so that the front view shows that part and a

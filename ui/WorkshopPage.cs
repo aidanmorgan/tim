@@ -6,21 +6,19 @@ using CuriousContraptions.Gpu;
 
 namespace CuriousContraptions;
 
-/// <summary>The status line. It counts what has been written, so that the page knows whether its last words still stand without reading
-/// them.</summary>
+/// <summary>The status line. It counts what is said, so that the page knows whether its last words still stand without reading them.</summary>
 public partial class StatusLine : Label
 {
-    /// <summary>How many times the words have become others.</summary>
-    public int Changes { get; private set; }
+    /// <summary>How many times something was said. The same words said again count again: they answer something new.</summary>
+    public int Said { get; private set; }
 
     public new string Text
     {
         get => base.Text;
         set
         {
-            if (value == base.Text) return;
             base.Text = value;
-            Changes++;
+            Said++;
         }
     }
 }
