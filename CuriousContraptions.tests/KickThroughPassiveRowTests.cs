@@ -185,6 +185,112 @@ public sealed class KickThroughPassiveRowTests(ITestOutputHelper output)
         return (CornerRadius * (kicked.Angular.Z - hit.Angular.Z), hit.Velocity.X - kicked.Velocity.X, CornerMotion(kicked) - CornerMotion(hit), paid);
     }
 
+    // A ball rolls down a slope at 2.9 m/s into an upright launcher (target 8 m/s, store 32 J), which pushes it level into the slope. The
+    // slope holds the ball, so the same speed takes a larger push than for a free ball. The ball still leaves the launcher at the target
+    // speed, or the store is spent (95 %; failure: a push sized for a free ball, which left 8 to 26 J unused), and the store pays for all
+    // the ball gains over the same hit without it, 2 %. On a smooth slope nothing is lost to grip, so a 1 kg ball leaves as fast as from a
+    // launcher that stands square to the slope (2 %).
+    [Theory]
+    [InlineData(10f, 1f, 0f)]
+    [InlineData(20f, 1f, 0f)]
+    [InlineData(30f, 1f, 0f)]
+    [InlineData(10f, 1f, .4f)]
+    [InlineData(20f, 1f, .4f)]
+    [InlineData(30f, 1f, .4f)]
+    [InlineData(20f, 4f, .4f)]
+    [InlineData(30f, 4f, .4f)]
+    public void AnUprightLauncherOnASlopeReachesItsTargetOrSpendsItsStore(float degrees, float mass, float friction)
+    {
+        const float store = 32f;
+        var upright = OnSlope(degrees, mass, friction, store, square: false);
+        var square = OnSlope(degrees, mass, friction, store, square: true);
+        output.WriteLine($"{degrees}°, {mass} kg, friction {friction}: upright {upright.Ball.Velocity}, gained {upright.Gained} J, paid " +
+            $"{upright.Paid} J; square {square.Ball.Velocity}, gained {square.Gained} J, paid {square.Paid} J");
+        Assert.True(-upright.Ball.Velocity.X >= .98f * Target || upright.Paid >= .95f * store);
+        Assert.InRange(upright.Paid, 0f, store);
+        Assert.InRange(upright.Gained, 0f, 1.02f * upright.Paid);
+        if (friction == 0f) Assert.True(upright.Ball.Speed >= .98f * square.Ball.Speed);
+    }
+
+    // A Basketball rolls down a 4 m Ramp into an upright Bumper that stands just clear of the slope, or on the bench near the Ramp's foot,
+    // where the Bumper presses it into the Ramp. It is thrown back the way it came: 0.25 s after the kick it is at least 0.5 m farther
+    // from the Bumper, 2 m/s on average (failure: grip kept from the kick stops the ball in the next substep, or most of the store is
+    // kept: 0 to 0.15 m).
+    [Theory]
+    [InlineData(15f, 0f)]
+    [InlineData(20f, 0f)]
+    [InlineData(10f, 1f)]
+    [InlineData(30f, .9f)]
+    public void AnUprightBumperThrowsABasketballBackFromASlopeAndFromItsFoot(float degrees, float pastFoot)
+    {
+        const float radius = .34f, top = .09f, half = 2f, foot = .46f;
+        var turn = PlayRun.Turn(Vector3.UnitZ, -degrees);
+        Vector3 On(float along, float height) => Vector3.Transform(new(along, top + height, 0f), turn);
+        // The Ramp's lower bottom edge stands on the bench.
+        var ramp = new Vector3(0f, PlayRun.Bench - Vector3.Transform(new(half, -top, 0f), turn).Y, 0f);
+        var tan = MathF.Tan(degrees * MathF.PI / 180f);
+        // On the slope the rims of its foot (0.36 m out, 0.46 m down) and of its skirt (0.54 m out, 0.41 m down) just clear the Ramp.
+        var place = pastFoot > 0f
+            ? new Vector3((ramp + On(half, 0f)).X + pastFoot, PlayRun.Bench + foot, 0f)
+            : ramp + On(.6f, 0f) + MathF.Max(foot + .36f * tan, .41f + .54f * tan) * Vector3.UnitY + .0005f * Vector3.UnitY;
+        var world = PlayRun.Thrown(PlayRun.Scene(PlayRun.Part("ramp", 1, ramp, turn, ("length", 2f * half)),
+            PlayRun.Part("bumper", 2, place), PlayRun.Part("ball", 3, ramp + On(-1.6f, radius + .01f))));
+        float Away(LawState state) => Vector3.Distance(state[new(3)].Position, place);
+        int? kicked = null;
+        float at = 0f, after = 0f;
+        world.Step(600, (tick, state) =>
+        {
+            if (kicked is null && Paid(state) > 0f) (kicked, at) = (tick, Away(state));
+            if (tick == kicked + PlayRun.Hz / 4) after = Away(state);
+        });
+        output.WriteLine($"{degrees}°, {pastFoot} m past the foot: kicked at tick {kicked}, {after - at} m in 0.25 s");
+        Assert.NotNull(kicked);
+        Assert.True(after - at >= .5f);
+    }
+
+    // The slope stands almost upright, 88°, and the launcher presses the ball against it: hardly any of the push can move the ball. It
+    // leaves no faster than the launcher's target, the store pays for what little it gains (2 %) and keeps most of what it holds
+    // (failure: a push that grows without end to spend the store on a ball that cannot move).
+    [Theory]
+    [InlineData(0f)]
+    [InlineData(.4f)]
+    public void ABallPinnedByALauncherIsNotShotAndCostsLittle(float friction)
+    {
+        const float store = 32f;
+        var pinned = OnSlope(88f, 1f, friction, store, square: false);
+        output.WriteLine($"friction {friction}: {pinned.Ball.Velocity}, gained {pinned.Gained} J, paid {pinned.Paid} J");
+        Assert.True(pinned.Ball.Speed <= Target);
+        Assert.InRange(pinned.Paid, 0f, .25f * store);
+        Assert.True(pinned.Gained <= 1.02f * pinned.Paid + .001f * store);
+    }
+
+    /// <summary>A ball rolling down a slope of <paramref name="degrees"/> into a launcher at its foot, upright or
+    /// <paramref name="square"/> to the slope, after one tick: the ball, what it gained over the same hit without the store (J), and what
+    /// the store paid.</summary>
+    private static (LawBody Ball, float Gained, float Paid) OnSlope(float degrees, float mass, float friction, float store, bool square)
+    {
+        const float speed = 2.9f;
+        (LawBody Ball, float Paid) Hit(float energy)
+        {
+            var scene = new LawScene(false);
+            var ground = new LawMaterial(0f, .1f, friction, 0f);
+            var turn = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, -degrees * MathF.PI / 180f);
+            Vector3 down = Vector3.Transform(Vector3.UnitX, turn), up = Vector3.Transform(Vector3.UnitY, turn);
+            var start = new Vector3(0f, 2f, 0f);
+            scene.StaticBox(start - (CornerRadius + .1f) * up, new(5f, .1f, 5f), turn, ground);
+            var facing = square ? down : Vector3.UnitX;
+            var face = scene.StaticBox(start + (CornerRadius + .1005f) * facing, new(.1f, 1f, 1f), square ? turn : Quaternion.Identity, ground);
+            if (energy > 0f) scene.ContactWork(face, new(BodyTargetKind.AllDynamic, default), Target, energy, .05f, 480);
+            var ball = scene.Sphere(start, CornerRadius, mass, new(.5f, .1f, friction, 0f), speed * down,
+                new(0f, 0f, friction > 0f ? -speed / CornerRadius : 0f), 0f, LawScene.Gravity);
+            var end = scene.Admit().Step(1);
+            return (end[ball], Paid(end));
+        }
+        var (kicked, paid) = Hit(store);
+        var (bounced, _) = Hit(0f);
+        return (kicked, mass * (CornerMotion(kicked) - CornerMotion(bounced)), paid);
+    }
+
     private static float Kinetic(LawState state, params (GpuBodyId Id, float Mass)[] balls) =>
         balls.Sum(ball => .5f * ball.Mass * (float)(state[ball.Id].Speed * state[ball.Id].Speed));
 }

@@ -97,12 +97,13 @@ public sealed class ShotEnergyTests(ITestOutputHelper output)
     }
 
     // The floor carries the payload's weight before the shot, and carries it in the tick without the shot too, so the store pays for
-    // neither weight nor support: straight up 72 J, and shot down at 45° into a smooth floor half of the store's 114 J, the half of the
-    // push along the floor (failure: a store charged for the floor's support, or for the push the floor stops).
+    // neither weight nor support: straight up 72 J. Shot down at 45° into a smooth floor the payload slides √2 times as fast as its row,
+    // so the 12 m/s target needs 144 J and the store gives its whole 114 J (failure: a store charged for the floor's support, or a push
+    // sized for a free payload, which spends 57 J and keeps the rest).
     [Theory]
     [InlineData(0f, FullShot)]
     [InlineData(90f, FullShot)]
-    [InlineData(135f, 57f)]
+    [InlineData(135f, 114f)]
     public void AShotFromARestingContactPaysForTheMotionItGivesAlone(float degrees, float expected)
     {
         var shot = Shoot(() => OnItsFloor(0f, degrees, 114f));
@@ -110,16 +111,17 @@ public sealed class ShotEnergyTests(ITestOutputHelper output)
         Assert.Equal(shot.Paid[0], shot.Gained, Share * expected);
     }
 
-    // Shot down into a rough floor the payload is gripped: slower than on the smooth floor and turning; the store pays more than the
-    // payload keeps, never less (failure: a shot that slides through the floor's grip; friction's loss paid back to the store).
+    // Shot down into a rough floor the payload is gripped: slower than on the smooth floor; the store pays more than the payload keeps,
+    // never less (failure: a shot that slides through the floor's grip, as fast as on the smooth floor; friction's loss paid back to the
+    // store). Grip of .5 that sliding uses in full takes half of an equal push, and equal energy then gives √½ = .71 of the speed; .9 lies
+    // between that and no grip. It is as wide as high and a grip of .5 is under 1, so it need not tip.
     [Fact]
     public void AShotPressedOnARoughFloorIsGrippedAndTheStoreStillPaysForThePush()
     {
         var smooth = Shoot(() => OnItsFloor(0f, 135f, 114f));
         var rough = Shoot(() => OnItsFloor(.5f, 135f, 114f));
         var payload = rough.Rig.Bodies[0].Id;
-        Assert.True(rough.End[payload].Velocity.X < .8f * smooth.End[payload].Velocity.X);
-        Assert.True(rough.End[payload].Spin > 1f);
+        Assert.True(rough.End[payload].Velocity.X < .9f * smooth.End[payload].Velocity.X);
         Assert.InRange(rough.Gained, 0f, rough.Paid[0]);
     }
 

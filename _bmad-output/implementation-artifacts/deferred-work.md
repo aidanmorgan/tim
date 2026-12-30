@@ -1309,20 +1309,29 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **decision:** the coordinator decides later (26 December 2026).
 - **status:** open.
 
-### A kick that squeezes a ball against a slope leaves energy in its store (strong parts, 30 December 2026)
+### A kick near the foot of a Ramp uses more energy than the game before it (strong parts, 30 December 2026)
 
-- **source:** the [Kick pass](../../docs/design/physics-core-and-soa.md#kick-pass); found when the strong parts met the Bumper lessons of main `8b58acd9`.
-- **summary:** a release's push is sized for its row free of every other row. A ball that lies on a slope and is pushed level into it does not take that push freely, so it leaves slower than the target speed while the store still holds energy. A Bumper that stands square to the slope is not affected.
-- **evidence:** a slope of one Ramp, Bumper at 8 m/s with a store of 32 J, 30 December 2026. Speed after the kick, with what stays in the store:
+- **source:** the closing repair of the strong parts, on the blind reviewer's scenes.
+- **summary:** an upright Bumper at 8 m/s stands on the bench just past the foot of a Ramp. In some of these scenes the Basketball now takes more energy from the store and yet leaves slower than on main `8b58acd9`.
+- **evidence:** 0.9 m past a 30° foot, 30 December 2026: 5.00 m/s for 22 J on main, 4.80 m/s for 32 J here. The difference at the foot is at most 19 %, and the store is then empty.
+- **what it could need:** one of these kicks traced on both builds. The cause is not known.
+- **decision:** the slower kick is accepted by the coordinator (30 December 2026); the energy use is an open question.
+- **status:** open.
 
-  | Bumper and slope | Basketball | Bowling ball |
-  | --- | --- | --- |
-  | upright, 10° | 6.3 m/s, 8.3 J | 2.7 m/s, 12.3 J |
-  | upright, 20° | 5.1 m/s, 12.8 J | 1.9 m/s, 19.5 J |
-  | upright, 30° | 4.0 m/s, 17.4 J | 0.5 m/s, 26.5 J |
-  | square to the slope, 10° to 30° | 8.0 m/s, 0.4 to 1.5 J | 4.0 to 4.1 m/s, 0 J |
+### A Tennis ball leaves a Bumper at a Ramp's foot faster than its strength (strong parts, 30 December 2026)
 
-  Without the slope's grip in the Kick pass (a throwaway switch) the Basketball leaves the upright Bumper at 7.2, 6.3 and 5.5 m/s: the grip is one part of the shortfall, the level push into the slope the other.
-- **what it could need (option B):** a kick against a support uses what is left in its store, up to its target speed. The push would then be sized with the rows that hold the ball, and no release may pay more than its store holds.
-- **decision:** deferred by the coordinator on 30 December 2026 as a later engine question. The three Bumper lessons no longer depend on it: the foot of their slope is level with the bench, and the ball meets the kick ring on the flat.
+- **source:** the closing repair of the strong parts, on the blind reviewer's scenes.
+- **summary:** a Tennis ball kicked by an upright Bumper at 8 m/s, 0.56 m past the foot of a 30° Ramp, leaves at 10.63 m/s and empties the store. On main `8b58acd9` it leaves at 12.67 m/s.
+- **evidence:** the reviewer's placed scenes, 30 December 2026. From 0.7 m on, the same ball leaves at 8.0 to 8.9 m/s, as on main.
+- **what it could need:** this kick traced. The target speed is measured along the contact normal, so a ball that leaves at an angle to it can be faster; whether that explains this case is not known.
+- **decision:** recorded by the coordinator as an open question (30 December 2026).
+- **status:** open.
+
+### Balls pinched together gain energy in ticks without a kick (strong parts, 30 December 2026)
+
+- **source:** the blind review of the strong parts at `5273e2d7`, which saw gains of at most 1.7 % in 3 random scenes; measured further in the closing repair.
+- **summary:** now and then the energy of a few balls rises in a tick in which no store pays. It needs no store at all, so it belongs to the contacts and not to the kick. In the traced cases a heavy ball turns fast against a light one or in a corner, and both its speed and its spin grow.
+- **evidence:** 400 random scenes of 3 to 8 balls of 0.02 to 20 kg, thrown at up to 20 m/s among fixed bodies in a closed box **without any store**, 400 ticks each, 30 December 2026: in 19 scenes, 42 ticks in all, the energy rose by more than 2 %, at worst by 22.5 % (seed 177: 29.8 J, tick 110; seed 199: 165.7 J, tick 89). In random scenes with stores the traced gains, at worst 48 J of 498 J and 33 J of 93 J, came two or more ticks after the last kick. Main was not run.
+- **what it could need:** the scenes without a store run on main, then one traced to the pass that raises the energy. A first place to look: the exact re-solve of a pass keeps the friction of the sweep before it ([kernel contract](../../docs/design/physics-core-and-soa.md#kernel-contract)). Not traced, and not measured against the *Island Energy* row of the same document.
+- **decision:** none yet; recorded by the coordinator as an open question.
 - **status:** open.

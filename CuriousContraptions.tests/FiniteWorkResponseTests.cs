@@ -115,11 +115,12 @@ public sealed class FiniteWorkResponseTests
             return;
         }
         // Speeds from the store's whole 45 J as motion: Free √(2 · 45 ÷ 1); Carrier 2/3 of the relative √(2 · 45 ÷ (2/3)), the 2 kg carrier
-        // 1/3 of it back; Coupled half of the free payload's √90 each; Capped: 0.25 kg reaches the declared 12 m/s target for 18 J. failure: an impulse of
-        // the store over the target, 45 J ÷ 12 m/s = 3.75 N·s → Free 3.75 m/s.
+        // 1/3 of it back; Coupled √(2 · 45 ÷ 2) for the two of 1 kg; Capped: 0.25 kg reaches the declared 12 m/s target for 18 J. failure: an impulse of
+        // the store over the target, 45 J ÷ 12 m/s = 3.75 N·s → Free 3.75 m/s; a push sized for the payload alone → Coupled √90 ÷ 2 =
+        // 4.74 m/s, with half of the store kept.
         var expected = kind switch
         {
-            ResponseCase.Coupled => MathF.Sqrt(90f) / 2f, ResponseCase.Capped => 12f, ResponseCase.Carrier => MathF.Sqrt(135f) * 2f / 3f,
+            ResponseCase.Coupled => MathF.Sqrt(45f), ResponseCase.Capped => 12f, ResponseCase.Carrier => MathF.Sqrt(135f) * 2f / 3f,
             _ => MathF.Sqrt(90f)
         };
         Assert.InRange(body.Velocity.Y - expected, -SpeedAllowance, SpeedAllowance);
@@ -287,12 +288,11 @@ public sealed class FiniteWorkResponseTests
     }
 
     // The release along a region turned 45° pushes the 1 kg sphere into a wall (its axis (−s, s, 0), s = √½) whose normal row holds x, so
-    // the row's J·v is s·v_y and its cap binds: the push whose work on the load alone, free, is the full 45 J, λ = √90 = 9.49 N·s.
-    // Frictionless, v_y = λ·s and J·v = λ/2. With μ = 1 the contact sticks: the
+    // the row's J·v is s·v_y, at most 6.7 m/s of the 12 m/s target, and its store's whole 45 J is the push's work. Frictionless, v_y = λ·s and J·v = λ/2. With μ = 1 the contact sticks: the
     // friction impulse F = λ·s·f, f = 1/(1 + L²/I + 0.2²/I_rotor) (L = 0.349 m the wall-to-centre lever, I = 0.4·m·0.35², the driven
     // surface's 0.2 m travel per radian onto a rotor of I_rotor = 1 kg·m²), within μ·N = λ·s, so v_y = λ·s·(1 − f), the sphere spins at
     // L·F/I and the rotor at 0.2·F. Constraints do no work, so the kinetic energy of sphere and rotor is the row's charge
-    // λ·J·v/2 = λ²·(1 − f)/4, and the store is debited that charge (failure excluded: a launcher not paying for the spin
+    // λ·J·v/2 = λ²·(1 − f)/4 = 45 J, which gives λ, and the store is debited that charge (failure excluded: a launcher not paying for the spin
     // and the driven rotor it causes, or paying for motion a wall prevents).
     [Theory]
     [InlineData(false)]
@@ -321,19 +321,19 @@ public sealed class FiniteWorkResponseTests
         var shaftBody = LawState.Read(world.Scene, candidate, rotor);
         const float inertia = .4f * .35f * .35f, lever = .449f - .1f, s = .70710677f;
         var fraction = friction ? 1f / (1f + lever * lever / inertia + .2f * .2f) : 0f;
-        var cap = MathF.Sqrt(2f * 45f); // the push that gives the free 1 kg load the full 45 J
-        var frictionImpulse = cap * s * fraction;
-        var charge = cap * cap * (1f - fraction) / 4f;
+        const float charge = 45f;
+        var push = MathF.Sqrt(4f * charge / (1f - fraction));
+        var frictionImpulse = push * s * fraction;
         Assert.InRange(ball.Velocity.X, -SpeedAllowance, SpeedAllowance); // the wall holds x
-        Assert.InRange(ball.Velocity.Y - cap * s * (1f - fraction), -SpeedAllowance, SpeedAllowance);
+        Assert.InRange(ball.Velocity.Y - push * s * (1f - fraction), -SpeedAllowance, SpeedAllowance);
         Assert.InRange(MathF.Abs(ball.Angular.Z) - lever * frictionImpulse / inertia, -.02f, .02f); // under 1° over half a second
         Assert.InRange(MathF.Abs(shaftBody.Angular.Z) - .2f * frictionImpulse, -.02f, .02f);
         var kinetic = .5f * ball.Velocity.LengthSquared() + .5f * inertia * ball.Angular.LengthSquared() +
             .5f * shaftBody.Angular.LengthSquared();
         Assert.InRange(kinetic - charge, -2f * EnergyAllowance, 2f * EnergyAllowance);
         // Constraints do no work, so the debit is the kinetic energy of sphere and rotor launched from rest. failure: a launcher
-        // paying only for the sphere's translation → 11.5 J with friction (correct 16.1 J); paying for motion the wall prevents →
-        // 45 J (correct 22.5 J frictionless); within 0.01 J.
+        // paying only for the sphere's translation → 32.2 J with friction (correct 45 J); a push sized for a free sphere → 16.1 J with
+        // friction and 22.5 J without; within 0.01 J.
         Assert.InRange(release.LastDebit.Value - kinetic, -2f * EnergyAllowance, 2f * EnergyAllowance);
         if (!friction) Assert.Equal(Vector3.Zero, shaftBody.Angular);
     }

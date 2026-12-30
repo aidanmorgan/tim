@@ -110,7 +110,8 @@ internal sealed class BudgetResolver
     /// group's PostBounce, each store's admitted kick rows (<paramref name="kicks"/>, with their effective masses in
     /// <paramref name="masses"/> and their row speeds at the Kick pass's start in <paramref name="speeds"/>) split the balance its
     /// earlier reservations left in proportion to demand, the work of reaching the target (<see cref="ReleaseWork.ToReach"/>), each cap
-    /// the push whose work is its share (<see cref="ReleaseWork.Impulse"/>), bound [0, λ_cap], its share reserved as its balance share.
+    /// <see cref="ReleaseWork.HeldPush"/> times the push whose work on a free row is its share (<see cref="ReleaseWork.Impulse"/>), bound
+    /// [0, λ_cap], its share reserved as its balance share; the Kick pass finds the push within that bound that the share pays for.
     /// A store failing the payable test on that balance (inert, or holding less than its minimum payable work) adds no kick: its rows
     /// leave every pass and are charged nothing. A chamber release takes no part in the split: its share is the full shot its admission
     /// reserved (<see cref="ReserveShot"/>).</summary>
@@ -131,12 +132,12 @@ internal sealed class BudgetResolver
             var r = kicks[i]; var store = table.StorePayer[r];
             if (IsShot(table, r))
             {
-                SetCap(table, r, ReleaseWork.Impulse(table.BalanceShare[r], masses[i], speeds[i]));
+                SetCap(table, r, ReleaseWork.HeldPush * ReleaseWork.Impulse(table.BalanceShare[r], masses[i], speeds[i]));
                 continue;
             }
             if (store < 0 || !payers.Delivers(store, _left[store])) { Deactivate(table, r); continue; }
             var share = _demandSum[store] > 0f ? _left[store] * (_want[i] / _demandSum[store]) : 0f;
-            SetCap(table, r, ReleaseWork.Impulse(share, masses[i], speeds[i]));
+            SetCap(table, r, ReleaseWork.HeldPush * ReleaseWork.Impulse(share, masses[i], speeds[i]));
             table.BalanceShare[r] = share;
             payers.Reserved[store] += share;
         }

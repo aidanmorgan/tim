@@ -16,9 +16,15 @@ internal static class ReleaseWork
     /// <summary>½(v₀⁺ + v₁), the row speed a push's work is measured by.</summary>
     public static float Mean(float before, float after) => .5f * (MathF.Max(0f, before) + after);
 
+    /// <summary>The most a held row's push grows beyond the push its energy buys on a free row, 8 times: enough to spend the energy on a
+    /// row that its slope, grip or joints make 64 times as heavy, since the push grows as the root of the mass. A row held more firmly
+    /// is pinned and is not thrown.</summary>
+    public const float HeldPush = 8f;
+
     /// <summary>The impulse whose work on a free row of <paramref name="mass"/> kg at <paramref name="speed"/> is
     /// <paramref name="energy"/>: m·(√(ū² + 2E/m) − ū), ū = ½(v₀⁺ + v₀). A contact or a joint that holds the row back only lowers its
-    /// speed after the push, so the work then stays below the energy.</summary>
+    /// speed after the push, so the energy always pays for this push; the Kick pass starts from it and lets it grow against what holds
+    /// the row, at most <see cref="HeldPush"/> times.</summary>
     public static float Impulse(float energy, float mass, float speed)
     {
         if (!(energy > 0f) || !(mass > 0f)) return 0f;
