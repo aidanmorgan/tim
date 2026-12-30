@@ -179,7 +179,7 @@ S3776 is still not measured.
 
 | Case | Runs | Result |
 | --- | --- | --- |
-| Loosely dropped queues of three, at the review's two settings and two more | 128 | The pocket never stopped. In 5 runs the third ball came to rest on top of the collar's rim, with the pocket empty at home |
+| Loosely dropped queues of three, 32 at each of the review's three settings and one more | 128 | The pocket never stopped. In 5 runs the third ball came to rest on top of the collar's rim, with the pocket empty at home |
 | Supply or Send cut for 3 s at six points from .7 to 1.18 m, and no cut; three settings, three balls | 117 | Both balls fed in all |
 | A stray down the hole while a queue of two waits; three settings, three balls | 9 | Both balls fed in all, and the pocket at home afterwards |
 | One ball dropped from 1 to 6 m with bounce .3 to .9 | 15 | Fed in all, and the pocket at home afterwards |
