@@ -41,6 +41,7 @@ public sealed class ExportedCatalogueFileTests
     [InlineData("node_modules/@scope/tool/package.json", true)]
     [InlineData("ui/node_modules/tool/package.json", true)]
     [InlineData("package-lock.json", true)]
+    [InlineData("docs/planning/record.json", true)]
     [InlineData("CuriousContraptions.Core/obj/project.assets.json", true)]
     [InlineData("elements/elements.bundle.json", false)]
     [InlineData("scenes/workshop.tscn", false)]
@@ -93,6 +94,20 @@ public sealed class ExportedCatalogueFileTests
         }
     }
 
+    /// <summary>Defect: the refusal hides a stray file behind an unreadable catalogue, so the publisher cannot tell which file to leave
+    /// out. Correct: both are reported, and the stray file is named.</summary>
+    [Fact]
+    public void AStrayFileIsNamedEvenWhenTheCatalogueCannotBeRead()
+    {
+        var files = CompleteGame();
+        files["docs/record.json"] = "{}";
+        files["elements/elements.bundle.json"] = "not json";
+        using var broken = Pack(files);
+        Assert.Collection(new ExportedPack(broken).Faults(RuntimeProviders.Bundle()),
+            stray => Assert.Contains("docs/record.json", stray, StringComparison.Ordinal),
+            catalogue => Assert.StartsWith("res://elements/elements.bundle.json:", catalogue, StringComparison.Ordinal));
+    }
+
     /// <summary>Defect: a file the check cannot read counts as complete. Correct: it is refused.</summary>
     [Fact]
     public void AFileThatIsNotAPackIsRefused()
@@ -115,9 +130,11 @@ public sealed class ExportedCatalogueFileTests
     private static string[] Filters(string presets, string name) =>
         [.. Regex.Matches(presets, "^" + name + "=\"([^\"]*)\"", RegexOptions.Multiline).Select(match => match.Groups[1].Value)];
 
-    /// <summary>Godot matches each comma-separated filter against the whole path, and its * also crosses directories.</summary>
+    /// <summary>Godot matches each comma-separated filter against the whole path, with and without res://, in any letter case, and its *
+    /// also crosses directories.</summary>
     private static bool Matches(string filters, string file) => filters.Split(',').Any(filter =>
-        Regex.IsMatch(file[Scheme.Length..], "^" + Regex.Escape(filter.Trim()).Replace("\\*", ".*", StringComparison.Ordinal) + "$"));
+        Regex.IsMatch(file, "^(" + Regex.Escape(Scheme) + ")?" + Regex.Escape(filter.Trim()).Replace("\\*", ".*", StringComparison.Ordinal) + "$",
+            RegexOptions.IgnoreCase));
 
     /// <summary>A pack as Godot 4.7 writes one: a header, each file's bytes from the file base, then the directory.</summary>
     private static MemoryStream Pack(IReadOnlyDictionary<string, string> files)

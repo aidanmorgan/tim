@@ -1388,3 +1388,13 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **likely home:** the slice that moves the kernel, or the next change to the lint rules, with a check that each rule's paths match at least one file.
 - **owner:** the lint lane.
 - **status:** open.
+
+### An error Godot prints during the export does not fail the publish (npm pack repair, 30 December 2026)
+
+- **source:** Verification Gap, gap 4 in the review of the npm pack repair.
+- **summary:** the 2dog export runs with `IgnoreStandardErrorWarningFormat="true"`, so a Godot error that leaves the exit code at 0 passes unnoticed.
+- **evidence:** read from the package's build file. The publish log of `a0a51094` and the CI log of `486c641e` hold no such error.
+- **what protects the game now:** the check on the exported pack refuses a missing scene, icon or glyph.
+- **likely home:** the next change to the publish step.
+- **owner:** the lint lane.
+- **status:** open.

@@ -50,7 +50,7 @@ if (pack is not null)
     }
     foreach (var detail in faults) Console.Error.WriteLine($"BundleElements : error BUNDLE000 : {detail}");
     if (faults.Count > 0) return 1;
-    Console.WriteLine($"Exported pack: {pack} holds every file its catalogue names and nothing but the game");
+    Console.WriteLine($"Exported pack: {pack} holds every file its catalogue names and nothing from outside the game's folders");
     return 0;
 }
 var generated = BundleGenerator.Generate(services, root!);

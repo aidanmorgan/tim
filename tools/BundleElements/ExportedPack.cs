@@ -5,7 +5,7 @@ using CuriousContraptions.Bundle;
 namespace CuriousContraptions.BundleElements;
 
 /// <summary>The files of an exported Godot pack (<c>godot.pck</c>), read to prove that the catalogue it ships can load
-/// and that it carries nothing but the game. The game opens
+/// and that it carries nothing from outside the game's folders. The game opens
 /// each icon and port glyph as a raw file, but an export replaces an imported file with its converted form, so a pack can hold the
 /// bundle and still lack a file the bundle names.</summary>
 public sealed class ExportedPack
@@ -59,7 +59,7 @@ public sealed class ExportedPack
         ArgumentNullException.ThrowIfNull(services);
         var strays = _files.Keys.Where(file => !IsGameFile(file)).Order(StringComparer.Ordinal).ToArray();
         string[] carried = strays.Length == 0 ? []
-            : [$"{strays.Length} files in the pack are not in a game folder; leave them out in export_presets.cfg, or add a new game folder to GameFolders in tools/BundleElements/ExportedPack.cs: {string.Join(", ", strays.Take(5))}"];
+            : [$"{strays.Length} files in the pack are not the game's ({string.Join(", ", strays.Take(5))}); leave them out in export_presets.cfg. A new game folder is added to GameFolders in tools/BundleElements/ExportedPack.cs"];
         try { return [.. carried, .. MissingCatalogueFiles(services)]; }
         catch (JsonException error) { return [.. carried, $"{Scheme}{BundleFile}: {error.Message}"]; }
     }
