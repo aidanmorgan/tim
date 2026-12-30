@@ -29,7 +29,7 @@ Read: the documents your prompt names, this card, the slice **contract** (the na
 - Closed sets stay enums end to end; f32 game values.
 - Make no Anvil validation calls: a hook checks each write. Fix what it reports before the next step.
 - Send independent reads and searches together in one response. For a search across more than three files, use the `haiku-discovery` agent and keep only its conclusion.
-- Keep each new or changed member within cyclomatic complexity 25 and maintainability index 20 as you write it. Run the [maintainability gate](bmad-loop-protocol.md#maintainability-gate) as soon as the candidate compiles, not only at handoff.
+- Keep each new or changed member within cyclomatic complexity 20, cognitive complexity 25 and maintainability index 25 as you write it. A member on the [shrinking list](project-engineering-contract.md#e9--maintainability-gate) may not get worse; when it improves, lower or remove its entry in the same commit. Run the [maintainability gate](bmad-loop-protocol.md#maintainability-gate) as soon as the candidate compiles, not only at handoff.
 
 **Before handoff, in this order**
 
