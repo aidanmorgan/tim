@@ -12,7 +12,7 @@ public sealed class CylinderEndOnBoxTests
     /// <summary>How near a contact is offered at rest (Physics Core §5.2): 4 mm.</summary>
     private const float Reach = .004f;
     private static readonly LawMaterial Dead = new(0f, .1f, .5f, 0f);
-    private static readonly Vector3 Half = new(2f, .5f, 2f);
+    private static readonly Vector3 BoxHalf =new(2f, .5f, 2f);
 
     private static SimCollider Collider(int index, ColliderShapeKind kind, Vector3 at, Quaternion turn, float radius, Vector3 half)
     {
@@ -49,7 +49,7 @@ public sealed class CylinderEndOnBoxTests
     private static List<ContactPoint> Contacts(Quaternion turn, float gap)
     {
         var contacts = new List<ContactPoint>();
-        WorkshopCollisionKernels.GenerateManifold(Collider(0, ColliderShapeKind.Box, new(0, -Half.Y, 0), Quaternion.Identity, 0f, Half),
+        WorkshopCollisionKernels.GenerateManifold(Collider(0, ColliderShapeKind.Box, new(0, -BoxHalf.Y, 0), Quaternion.Identity, 0f, BoxHalf),
             Collider(1, ColliderShapeKind.Cylinder, new(0, Lowest(turn, Radius, HalfWidth) + gap, 0), turn, Radius, new(0f, HalfWidth, 0f)),
             Reach, contacts);
         return contacts;
@@ -95,7 +95,7 @@ public sealed class CylinderEndOnBoxTests
             Assert.InRange(i + 1 < angles.Length ? angles[i + 1] - angles[i] : angles[0] + 360f - angles[i], 0f, 110f);
 
         var scene = new LawScene(bench: false);
-        scene.StaticBox(new(0, -Half.Y, 0), Half, material: Dead);
+        scene.StaticBox(new(0, -BoxHalf.Y, 0), BoxHalf, material: Dead);
         var start = new Vector3(0, HalfWidth, 0);
         var body = scene.Cylinder(start, Radius, HalfWidth, 1f, Dead, turn);
         var world = scene.Admit();
@@ -120,8 +120,8 @@ public sealed class CylinderEndOnBoxTests
         LawBody Stand(float outside)
         {
             var scene = new LawScene(bench: false);
-            scene.StaticBox(new(0, -Half.Y, 0), Half, material: Dead);
-            var body = scene.Cylinder(new(Half.X + outside, HalfWidth, corner ? Half.Z + outside : 0f), Radius, HalfWidth, 1f, Dead,
+            scene.StaticBox(new(0, -BoxHalf.Y, 0), BoxHalf, material: Dead);
+            var body = scene.Cylinder(new(BoxHalf.X + outside, HalfWidth, corner ? BoxHalf.Z + outside : 0f), Radius, HalfWidth, 1f, Dead,
                 Lean(0f, 0f, turned));
             var world = scene.Admit();
             return world.Step(3 * world.TicksPerSecond)[body];
@@ -148,7 +148,7 @@ public sealed class CylinderEndOnBoxTests
         const float height = .4f;
         var turn = Lean(4f, toward, turned);
         var scene = new LawScene(bench: false);
-        scene.StaticBox(new(0, -Half.Y, 0), Half, material: Dead);
+        scene.StaticBox(new(0, -BoxHalf.Y, 0), BoxHalf, material: Dead);
         var body = scene.Cylinder(new(0, Lowest(turn, radius, height) + .0005f, 0), radius, height, 1f, Dead, turn);
         var world = scene.Admit();
         double across = radius * radius / 4 + height * height / 3, axial = radius * radius / 2;
