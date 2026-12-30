@@ -11,9 +11,9 @@ namespace CuriousContraptions.Elements.Bumper;
 /// <summary>The Pinball Bumper (CAT-015): one static body in layers, a foot, a skirt, a kick ring round a post and a domed cap, whose finite
 /// contact-work store kicks a qualifying ball away along the contact normal. The ring stands out so far that a ball rolling on the bench
 /// meets it before the skirt's edge and is sent off level. Its one
-/// typed parameter, strength, is the store's target speed; the preload is the launch balance of a 1 kg reference mass at that speed,
-/// 1 kg · strength² (64 J at the default 8 m/s, 400 J at 20 m/s), one full launch of that mass from rest under the release row's cap
-/// (CAT-015 §8). The editor clamps a finite strength into 0–20 m/s.</summary>
+/// typed parameter, strength, is the store's target speed; the preload is the launch work of a 1 kg reference mass at that speed,
+/// ½ · 1 kg · strength² (32 J at the default 8 m/s, 200 J at 20 m/s), one full launch of that mass from rest (CAT-015 §8). The editor
+/// clamps a finite strength into 0–20 m/s.</summary>
 public sealed class BumperElementDeclaration : IContactWorkElement, IEnergyStoreElement, ISupplyElement, ISceneGeometryElement
 {
     private static readonly PortId PowerIn = new("PowerIn");

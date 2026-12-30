@@ -3058,7 +3058,7 @@
         "instance": {
           "part": "bumper",
           "cell": [
-            80,
+            88,
             0,
             0
           ],
@@ -3130,12 +3130,12 @@
           "part": "ball",
           "cell": [
             29,
-            18,
+            16,
             0
           ],
           "local": [
             -0.2,
-            0.269511,
+            -0.450489,
             0
           ],
           "rotation": [
@@ -3224,8 +3224,8 @@
         "slot": "fixture_3",
         "instance": {
           "part": "ramp",
-          "cell": [42, 10, 12],
-          "local": [-0.266366, -0.057698, 0.20931],
+          "cell": [42, 7, 12],
+          "local": [-0.266366, 0.222302, 0.20931],
           "rotation": [-0.2131514, 0.0375843, -0.169532, 0.9614639],
           "locked": true,
           "parameters": { "length": 4, "width": 1.6 },
@@ -3241,8 +3241,8 @@
         "slot": "fixture_4",
         "instance": {
           "part": "ramp",
-          "cell": [42, 10, -12],
-          "local": [-0.266366, -0.057698, -0.20931],
+          "cell": [42, 7, -12],
+          "local": [-0.266366, 0.222302, -0.20931],
           "rotation": [0.2131514, -0.0375843, -0.169532, 0.9614639],
           "locked": true,
           "parameters": { "length": 4, "width": 1.6 },
@@ -3515,12 +3515,12 @@
           "cell": [
             0,
             0,
-            48
+            50
           ],
           "local": [
             0,
             0,
-            0
+            -0.4
           ],
           "rotation": [
             0,
@@ -3585,13 +3585,13 @@
           "part": "ball",
           "cell": [
             0,
-            18,
-            -3
+            16,
+            -10
           ],
           "local": [
             0,
-            0.269511,
-            -0.2
+            -0.450489,
+            0.4
           ],
           "rotation": [
             0,
@@ -3649,8 +3649,8 @@
         "slot": "fixture_2",
         "instance": {
           "part": "basket",
-          "cell": [0, 1, -38],
-          "local": [0, -0.2, 0.259672],
+          "cell": [0, 1, -44],
+          "local": [0, -0.2, -0.140328],
           "rotation": [0, 0.7071068, 0, 0.7071068],
           "locked": true,
           "parameters": {
@@ -3679,8 +3679,8 @@
         "slot": "fixture_3",
         "instance": {
           "part": "ramp",
-          "cell": [12, 10, 10],
-          "local": [0.20931, -0.057698, -0.266366],
+          "cell": [12, 7, 3],
+          "local": [0.20931, 0.222302, 0.333634],
           "rotation": [-0.0308436, 0.6532815, 0.2705981, 0.7064338],
           "locked": true,
           "parameters": { "length": 4, "width": 1.6 },
@@ -3696,8 +3696,8 @@
         "slot": "fixture_4",
         "instance": {
           "part": "ramp",
-          "cell": [-12, 10, 10],
-          "local": [-0.20931, -0.057698, -0.266366],
+          "cell": [-12, 7, 3],
+          "local": [-0.20931, 0.222302, 0.333634],
           "rotation": [0.2705981, 0.7064338, -0.0308436, 0.6532815],
           "locked": true,
           "parameters": { "length": 4, "width": 1.6 },
@@ -3713,8 +3713,8 @@
         "slot": "fixture_5",
         "instance": {
           "part": "wall",
-          "cell": [0, 10, -54],
-          "local": [0, -0.4, -0.4],
+          "cell": [0, 10, -61],
+          "local": [0, -0.4, 0.2],
           "rotation": [0, 0.7071068, 0, 0.7071068],
           "locked": true,
           "parameters": { "width": 0.4, "height": 2, "thickness": 2 },
@@ -4019,7 +4019,7 @@
         "instance": {
           "part": "bumper",
           "cell": [
-            80,
+            88,
             0,
             0
           ],
@@ -4087,7 +4087,7 @@
         "instance": {
           "part": "wall",
           "cell": [
-            -50,
+            -42,
             10,
             0
           ],
@@ -4161,12 +4161,12 @@
           "part": "ball",
           "cell": [
             29,
-            18,
+            16,
             0
           ],
           "local": [
             -0.2,
-            0.269511,
+            -0.450489,
             0
           ],
           "rotation": [
@@ -4225,8 +4225,8 @@
         "slot": "fixture_2",
         "instance": {
           "part": "basket",
-          "cell": [-12, 1, 0],
-          "local": [-0.140328, -0.2, 0],
+          "cell": [-6, 1, 0],
+          "local": [0.259672, -0.2, 0],
           "rotation": [0, 0, 0, 1],
           "locked": true,
           "parameters": {
@@ -4255,8 +4255,8 @@
         "slot": "fixture_3",
         "instance": {
           "part": "ramp",
-          "cell": [42, 10, 12],
-          "local": [-0.266366, -0.057698, 0.20931],
+          "cell": [42, 7, 12],
+          "local": [-0.266366, 0.222302, 0.20931],
           "rotation": [-0.2131514, 0.0375843, -0.169532, 0.9614639],
           "locked": true,
           "parameters": { "length": 4, "width": 1.6 },
@@ -4272,8 +4272,8 @@
         "slot": "fixture_4",
         "instance": {
           "part": "ramp",
-          "cell": [42, 10, -12],
-          "local": [-0.266366, -0.057698, -0.20931],
+          "cell": [42, 7, -12],
+          "local": [-0.266366, 0.222302, -0.20931],
           "rotation": [0.2131514, -0.0375843, -0.169532, 0.9614639],
           "locked": true,
           "parameters": { "length": 4, "width": 1.6 },

@@ -25,18 +25,20 @@ public sealed class CannonballTests(NativeSceneFixture godot)
         Assert.InRange(drop.LastSpin, 0f, .05f);
     }
 
-    // A2. The default Toy cannon seats and fires it. Its release impulse is limited by the store, so six times the mass leaves at about a
-    // sixth of the Basketball's speed, and it never carries more energy than the store released (0.1 J is a hundredth of a second of
-    // charge). Defects: a launcher that sets a speed whatever the mass → ratio 1; a 1 kg Cannonball → ratio 1.
-    [Fact]
-    public async Task TheCannonLaunchesItFarSlowerThanABasketballWithinTheWorkReleased()
+    // A2. The default Toy cannon, 3 m up, fires it over the bench. Its whole charge moves six times the mass, so it leaves plainly slower
+    // than the Basketball (6 against 12 m/s) but still flies: from the level barrel 3 m of fall takes 0.8 s, over 4 m at 5.9 m/s; from
+    // 45° it clears the mouth and lands over 4 m on. It never carries more energy than the store released (0.1 J is a hundredth of a
+    // second of charge). Defects: a push of only charge ÷ target speed → 1.6 m/s, 1.2 m level and stuck in the barrel at 45°; a launcher
+    // that sets a speed whatever the mass → as fast as the Basketball.
+    [Theory]
+    [InlineData(0f)]
+    [InlineData(45f)]
+    public async Task TheCannonThrowsItAUsefulDistanceButSlowerThanABasketball(float degrees)
     {
-        var iron = await Fire(Iron, powered: true);
-        var light = await Fire("ball", powered: true);
-        Assert.True(iron.Seated && light.Seated);
-        Assert.Equal((1u, 1u), (iron.Shots, light.Shots));
-        Assert.True(iron.Speed > 1f, $"it left at {iron.Speed} m/s");
-        Assert.InRange(iron.Speed / light.Speed, .1f, .25f);
+        var iron = await Shoot(Iron, degrees);
+        var light = await Shoot("ball", degrees);
+        Assert.InRange(iron.Speed, 1f, .7f * light.Speed);
+        Assert.True(iron.Distance > 3.5f, $"it was {iron.Distance} m past the mouth when it came down to the bench");
         Assert.InRange(.5f * Mass * iron.Speed * iron.Speed, 0f, iron.Released + .1f);
     }
 
@@ -54,8 +56,9 @@ public sealed class CannonballTests(NativeSceneFixture godot)
         Assert.InRange(shot.Speed, 0f, .1f);
     }
 
-    // A3. The default Bumper kicks it by the same contact work: plainly faster than it bounces off a Bumper of no strength (1 m/s), and far
-    // slower than the Basketball, which reaches the Bumper's full 8 m/s. Defect: a kick that ignores mass → the two leave alike.
+    // A3. The default Bumper kicks it by the same contact work: plainly faster than it bounces off a Bumper of no strength (1 m/s), and
+    // plainly slower than the Basketball, which reaches the Bumper's full 8 m/s while 32 J bring 6 kg to about 3.3 m/s. Defect: a kick
+    // that ignores mass → the two leave alike.
     [Fact]
     public async Task TheBumperMovesItThroughTheSameContactWorkMoreSlowly()
     {
@@ -64,7 +67,7 @@ public sealed class CannonballTests(NativeSceneFixture godot)
         var light = await Kick("ball", .34f, strength: 8f);
         Assert.InRange(idle, 0f, 1f);
         Assert.True(iron > idle + 1f, $"kicked {iron} m/s, bounced {idle} m/s");
-        Assert.InRange(iron / light, 0f, .35f);
+        Assert.InRange(iron / light, 0f, .6f);
     }
 
     // A4. It rolls off a 10° Ramp, runs at least a ball width along the bench and slows. Control: it does not start on the level.
@@ -109,6 +112,27 @@ public sealed class CannonballTests(NativeSceneFixture godot)
         {
             Instances = new([.. fixture.Instances.Select(i => i.Id == new GpuBodyId(2) ? PlayRun.Part(part, 2, new(0, 5, 0)) : i)]),
         };
+    }
+
+    /// <summary>One shot of a default Toy cannon 3 m up, its barrel turned up by this angle and this ball in it: the ball's speed as
+    /// it passes the mouth (0.55 m from the middle), 0 if it never does, how far past the mouth it is when it has come down to the bench
+    /// or two seconds have passed, and the work the store released.</summary>
+    private static async Task<(float Speed, float Distance, float Released)> Shoot(string part, float degrees)
+    {
+        var turn = PlayRun.Turn(Vector3.UnitZ, degrees);
+        var origin = new Vector3(0, 3, 0);
+        await using var run = await WorkshopIntegrationHarness.Running(PlayRun.Wired(
+            [PlayRun.Part("cannon", 1, origin, turn), PlayRun.Part(part, 2, origin), PlacedParts.Clock(new(3), -4, 3, 0, 0, 0, 0, 1, 3f),
+                PlacedParts.Battery(new(4), -7, 3, 0)], PlayRun.Supply(4, 3), PlayRun.Signal(3, 1), PlayRun.Supply(4, 1)));
+        var mouth = origin + Vector3.Transform(.55f * Vector3.UnitX, turn);
+        Assert.True(await run.Until(4 * PlayRun.Hz, () => run.Committed.FiniteWorkActuators[0].OccurrenceCount == 1), "it never fired");
+        var speed = 0f;
+        await run.Until(2 * PlayRun.Hz, () =>
+        {
+            if (speed == 0f && Vector3.Dot(run.Position(2) - mouth, mouth - origin) > 0f) speed = run.Velocity(2).Length();
+            return run.Position(2).Y < PlayRun.Bench + .5f;
+        });
+        return (speed, run.Position(2).X - mouth.X, run.Committed.EnergyStores[0].Released.Value);
     }
 
     /// <summary>One shot of a cannon loaded with this ball.</summary>

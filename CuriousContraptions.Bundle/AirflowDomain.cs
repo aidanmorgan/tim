@@ -53,6 +53,7 @@ internal static class AirflowDomain
                 throw new ArgumentException("Duplicate or inactive internal occluder.");
         }
         Scalar(entry, source.Reach, ParameterUnit.Metre, true);
+        Scalar(entry, source.OutletRadius, ParameterUnit.Metre, true);
         Scalar(entry, source.TerminalRadius, ParameterUnit.Metre, true);
         Scalar(entry, source.FlowSpeed, ParameterUnit.MetrePerSecond, false);
         Scalar(entry, source.MaximumForce, ParameterUnit.Newton, false);

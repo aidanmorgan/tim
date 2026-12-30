@@ -1324,3 +1324,67 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **decision:** deferred by the coordinator on 30 December 2026: the board edge repair changes the same memory of a refusal, so it is done after both are on main.
 - **owner and destination:** the first change of the status line after both are on main.
 - **status:** open.
+
+### A kick near the foot of a Ramp is a little slower than in the game before it (strong parts, 30 December 2026)
+
+- **source:** the closing repair of the strong parts, on the blind reviewer's scenes.
+- **summary:** an upright Bumper at 8 m/s stands on the bench just past the foot of a Ramp. In some of these scenes the Basketball leaves slower than on main `8b58acd9`, and the store is charged more.
+- **evidence:** 0.9 m past a 30° foot, 30 December 2026: 5.00 m/s and 22 J charged on main, 4.80 m/s and 32 J charged here. The two charges do not measure the same thing: main charges a kick at its target speed, this slice charges the energy the kick gives. So they do not show that a kick now uses more energy. The difference in speed at the foot is at most 19 %, and the store is then empty.
+- **what it could need:** one of these kicks traced on both builds, with the energy given measured in the same way on both. Why the ball is slower is not known.
+- **decision:** the slower kick is accepted by the coordinator (30 December 2026).
+- **status:** open.
+
+### A Tennis ball leaves a Bumper at a Ramp's foot faster than its strength (strong parts, 30 December 2026)
+
+- **source:** the closing repair of the strong parts, on the blind reviewer's scenes.
+- **summary:** a Tennis ball kicked by an upright Bumper at 8 m/s, 0.56 m past the foot of a 30° Ramp, leaves at 10.63 m/s and empties the store. On main `8b58acd9` it leaves at 12.67 m/s.
+- **evidence:** the reviewer's placed scenes, 30 December 2026. From 0.7 m on, the same ball leaves at 8.0 to 8.9 m/s, as on main.
+- **what it could need:** this kick traced. The target speed is measured along the contact normal, so a ball that leaves at an angle to it can be faster; whether that explains this case is not known.
+- **decision:** recorded by the coordinator as an open question (30 December 2026).
+- **status:** open.
+
+### A box shot down onto a rough floor is gripped less than full sliding friction would (strong parts, 30 December 2026)
+
+- **source:** the new check of `ShotEnergyTests` in the strong parts, then worked out on paper at the coordinator's request; no trace was run.
+- **summary:** a 1 kg box of 0.25 m, shot at 45° down along a floor with a friction of .5 from a 114 J store, leaves at 12.15 m/s. On a smooth floor it leaves at 15.10 m/s. Full sliding friction would leave .71 of that, 10.68 m/s; the box keeps .80.
+- **not the cause:** the rule that a kick's friction is not carried into the next substep ([kernel contract](../../docs/design/physics-core-and-soa.md#kernel-contract)). After the shot's own substep the floor carries only the weight, so correct friction takes at most .5 · 9.81 / 480 = .010 m/s in each substep, .03 m/s in the three that are left. The missing 1.47 m/s belongs to the shot's own substep.
+- **cause, by the arithmetic:** the Kick pass solves friction in one sweep between two exact solves, and the second does not correct it.
+  - The sweep takes the box as free to turn. Its contact then stops sliding with 1 / 2.5 = .4 of the push along the floor, less than the .5 that friction allows. The exact solve after it holds the box flat, so it slides on, but friction is not raised again.
+  - The sweep also sees only the push of the first exact solve, which stops at the target speed (16.97 N·s along the floor). The push then grows to 19.49 N·s against the friction.
+  - So friction is .4 · 16.97 = 6.79 N·s of 19.49, .348 and not .5. The 114 J then give √(228 · .652) = 12.19 m/s, and the weight's friction over the four substeps takes .04: 12.15 m/s, as measured. The same sum for the ball of `ABallShotAlongARoughFloorRolls` gives 12.85 m/s and a rim speed of 12.10 m/s; measured 12.84 and 12.11. Worked out on paper from three measured speeds; no run traced.
+- **what it could need:** friction solved again after the push has grown and the box is held flat. That is a change to the kernel's single sweep, so it belongs with the contact slice below. No visible fault is known: the box is a little faster than it should be, and the store still pays for all it gives.
+- **status:** open.
+
+### Balls pinched together gain energy in ticks without a kick (strong parts, 30 December 2026)
+
+- **source:** the blind review of the strong parts at `5273e2d7`, which saw gains of at most 1.7 % in 3 random scenes; measured further in the closing repair.
+- **summary:** now and then the energy of a few balls rises in a tick in which no store pays. It needs no store at all, so it belongs to the contacts and not to the kick. In the traced cases a heavy ball turns fast against a light one or in a corner, and both its speed and its spin grow.
+- **evidence:** 400 random scenes of 3 to 8 balls of 0.02 to 20 kg, thrown at up to 20 m/s among fixed bodies in a closed box **without any store**, 400 ticks each, 30 December 2026: in 19 scenes, 42 ticks in all, the energy rose by more than 2 %, at worst by 22.5 % (seed 177: 29.8 J, tick 110; seed 199: 165.7 J, tick 89). A light ball can gain much speed: 0.03 kg goes from 1.9 to 22 m/s in one tick (seed 178). Main `3ad98036` gives the same figures in the same scenes, so the published game has the fault. In 1,320 scenes with stores the same fault shows two or more ticks after the last kick, on main in 36 scenes and here in 30 ([run log](run-logs/strong-parts.md)).
+- **saved scenes:** seeds 197 (ticks 36 to 42, at most 46.65 J of 582 J), 191 (tick 77, 46.10 J of 783 J), 217 (tick 24, 40.77 J of 520 J), 199 (tick 89, 37.30 J of 166 J) and 178 (tick 10, 29.10 J of 544 J) of the scenes without a store, built by `Machine(seed, false)` in [the saved probe](evidence-strong-parts/GainCompare.cs.txt); and seed 11 with stores, `Machine(11, true)` (ticks 160 to 162: 31.65, 52.73 and 13.01 J of 542 J).
+- **traced (seed 11):** a ball of 0.034 kg in the corner of two walls is pressed by a ball of 12 kg that spins fast. All of the gain is work of the friction rows in the Relax pass, at the light ball's contacts with both walls and with the heavy ball: their impulses hardly change from substep to substep while the sliding turns round, so friction pushes along the motion. Nearly all of the energy goes to the heavy ball. The normal, rolling, bounce and kick parts add nothing.
+- **also for this slice, kicks that pay almost nothing:** when other bodies touch the ball, now and then a kick pays under 2 % of what the same kick pays on the ball alone: 12 of 10,462 random runs at `80a91517`, 25 at `5273e2d7`. Three of them would have paid a real kick alone: seeds 1939 (51 J) and 3368 (14.7 J) with fixed kickers, and 4216 (29.5 J) with moving ones. A player would see a kick missing now and then in a pile. The scenes are the blind reviewer's, `Neighbours(movingOwner)` in [the saved probe](evidence-strong-parts/Neighbours.cs.txt). The cause was not looked for, and it may not be the one below.
+- **what it could need:** friction that follows the sliding of a light body between heavier ones within the substep. A first place to look: the exact re-solve of a pass keeps the friction of the sweep before it ([kernel contract](../../docs/design/physics-core-and-soa.md#kernel-contract)). That cause is not proven, and the gain was not measured against the *Island Energy* row of the same document.
+- **decision:** its own contact slice, high in the order (coordinator, 30 December 2026).
+- **status:** open.
+
+### A settling pile of 256 bodies is 20 to 110 times too slow for a running game (strong parts, 30 December 2026)
+
+- **source:** the cost measurement of the strong parts' second Kick solve ([run log](run-logs/strong-parts.md), entry 2). The pile has no kick.
+- **summary:** a tick of the 256-body mixed pile costs about 10 ms while the pile falls and lands, and 0.18 to 0.92 s from about 3.5 s on. A tick has 8.3 ms. Main `3ad98036` and this slice cost the same to about 1 %, so the published game has it.
+- **evidence:** main, milliseconds per tick, average of each quarter second (native Debug build, one thread, the least of 3 repeats per tick):
+
+| from | 0 s | 0.25 | 0.5 | 0.75 |
+|---|---|---|---|---|
+| 0 s | 0.4 | 8.9 | 11.8 | 9.8 |
+| 1 s | 10.0 | 10.1 | 8.8 | 9.3 |
+| 2 s | 8.5 | 8.8 | 9.0 | 10.5 |
+| 3 s | 15.8 | 36.2 | 178.9 | 235.2 |
+| 4 s | 438.4 | 455.8 | 626.9 | 919.7 |
+| 5 s | 476.5 | 548.3 | 525.5 | 488.6 |
+
+- **before and after the rise** (one run of this slice's build): at tick 330 (2.75 s, 8.6 ms) there are 672 contacts, 168 awake bodies and 42 islands of at most 4 bodies and 20 rows. At tick 390 (3.25 s, 21.0 ms) there are 972 contacts, 216 awake bodies, and a largest island of 36 bodies and 195 rows. From tick 424 to 426 (3.55 s) the largest island doubles from 80 to 160 bodies and the tick goes from 56 to 123 ms. At tick 480 (4 s, 291 ms) there are 1,532 contacts, 252 awake bodies, and one island holds 248 bodies and 1,875 rows.
+- **in the browser:** not seen. None of the slice's Chrome scenes has a large pile; the machine of 142 standing parts runs its 30 s in 30.0 s.
+- **reproduce:** [the saved probe](evidence-strong-parts/Pile.cs.txt), with its scene, its command and the ticks around the rise. The scene has no random part.
+- **cause:** not examined.
+- **likely home:** [ENGINE-LARGE-ISLAND](../planning-artifacts/epics.md), whose own text already names a pile of about 250 loose bodies that costs seconds per tick once it is one island.
+- **status:** open.
