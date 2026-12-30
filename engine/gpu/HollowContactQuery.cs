@@ -414,13 +414,27 @@ public static class HollowContactQuery
         }
     }
 
+    /// <summary>The rounding of a distance between things whose sizes and coordinates add up to <paramref name="scale"/> (m).</summary>
+    private static float DistanceRounding(float scale) => 64f / 16777216f * scale;
+
+    /// <summary>Whether the edge that runs from <paramref name="start"/> by <paramref name="length"/> is farther than
+    /// <paramref name="gap"/> from everything within <paramref name="reach"/> of <paramref name="centre"/>, by more than rounding. A solid
+    /// inside that ball is no nearer to the edge than the ball is, so the edge's search is spared
+    /// (Hollow SDF Geometry §3, Far edges).</summary>
+    internal static bool EdgeBeyond(Vector3 start, Vector3 length, Vector3 centre, float reach, float gap)
+    {
+        var along = Math.Clamp(Vector3.Dot(centre - start, length) / length.LengthSquared(), 0f, 1f);
+        return Vector3.Distance(start + along * length, centre) >
+            reach + gap + DistanceRounding(reach + CoordinateScale(centre) + CoordinateScale(start) + CoordinateScale(length));
+    }
+
     /// <summary>A box (A) against a hollow collider (B): the box's vertices and edge minima against the hollow's signed distance, and
     /// the hollow's support, generator and rim points toward each box face against the box's.</summary>
     private static void CollideBoxHollow(HollowPartner box, HollowSolid hollowCollider, float margin, ref CandidateBuffer outList)
     {
         var hollow = hollowCollider;
-        var reach = hollow.Reach + MathF.Sqrt(box.Hx * box.Hx + box.Hy * box.Hy + box.Hz * box.Hz) + margin;
-        if ((box.Position - hollow.Position).LengthSquared() > reach * reach) return;
+        if (BoxDistance(box, hollow.Position, out _, out _) > hollow.Reach + margin + DistanceRounding(hollow.Reach + box.Hx + box.Hy + box.Hz +
+            CoordinateScale(box.Position) + CoordinateScale(hollow.Position))) return;
         var first = outList.Count;
 
         Span<Vector3> vertices = stackalloc Vector3[8];
@@ -437,6 +451,7 @@ public static class HollowContactQuery
                 if ((v & bit) != 0) continue;
                 var start = vertices[v];
                 var length = vertices[v | bit] - start;
+                if (EdgeBeyond(start, length, hollow.Position, hollow.Reach, margin)) { edge++; continue; }
                 var s = BracketedMinimum(new HollowCurve(hollow, start, length), HollowSegmentSamples, HollowSegmentSteps, 0f, 1f);
                 if (s > 1e-3f && s < 1f - 1e-3f)
                 {
@@ -758,8 +773,8 @@ public static class HollowContactQuery
         var shape = new HollowPartner(source.Kind, source.Position, source.X, source.Y, source.Z, source.Radius, source.LaneX, source.LaneY,
             source.LaneZ);
         // The contact allowance, plus the rounding of a distance at these coordinates.
-        var allowance = CuriousContraptions.Abstractions.PhysicalTolerance.ContactSeparationMetres + (64f / 16777216f) *
-            (source.Reach + target.Reach + CoordinateScale(source.Position) + CoordinateScale(target.Position));
+        var allowance = CuriousContraptions.Abstractions.PhysicalTolerance.ContactSeparationMetres +
+            DistanceRounding(source.Reach + target.Reach + CoordinateScale(source.Position) + CoordinateScale(target.Position));
         for (var face = 0; face < faces; face++)
         {
             if (source.EmptyFace(face)) continue;

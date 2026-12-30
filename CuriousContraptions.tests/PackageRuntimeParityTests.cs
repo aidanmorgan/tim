@@ -84,10 +84,10 @@ public sealed class PackageRuntimeParityTests(NativeSceneFixture godot)
         {
             var declaration = package.Declaration;
             var id = new PartId(declaration.Metadata.Id);
-            var scene = Compile(Placed(id));
-            // The workbench plane (the body of the one plane collider) belongs to no part.
-            var plane = scene.Colliders.ToArray().Single(collider => collider.Shape == ColliderShapeKind.Plane).Body;
-            var bodies = scene.Bodies.ToArray().Where(body => body.Id != plane).ToArray();
+            var placed = new WorkshopInstances(Placed(id));
+            var scene = PlayRun.Compiled(placed).Scene;
+            // The bench belongs to no part.
+            var bodies = scene.Bodies.ToArray().Where(body => body.Id != placed.Identities.Bench).ToArray();
             Assert.True(new ElementFootprint(bodies.Length, bodies.Count(body => body.Motion != RigidMotionKind.Static), scene.Prismatics.Length, scene.Revolutes.Length) ==
                 declaration.Footprint, $"{package.Package}: footprint {declaration.Footprint} declared.");
             var colliders = scene.Colliders.ToArray().Where(collider => collider.Body == Owner).ToArray();
@@ -833,7 +833,7 @@ public sealed class PackageRuntimeParityTests(NativeSceneFixture godot)
         var scene = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction, new(1, 2));
         Assert.Equal(40, scene.Prismatics.Length);
         Assert.True(scene.Colliders.Length > 256);
-        var allocated = new List<ulong> { identities.Plane.Value, identities.PlaneMaterial.Value, identities.PlaneCollider.Value };
+        List<ulong> allocated = [identities.Bench.Value, identities.BenchMaterial.Value, .. identities.BenchColliders.Select(id => id.Value)];
         foreach (var part in parts)
         {
             var rows = identities[part.Id];

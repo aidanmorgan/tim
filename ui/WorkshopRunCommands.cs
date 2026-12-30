@@ -91,7 +91,7 @@ public partial class Workshop
     private void TellRefusal(WorkshopCommandResult result)
     {
         if (result.Reason is WorkshopRejection.WrongPhase or WorkshopRejection.StaleGeneration) ReconcileCommittedUi();
-        else _refusal = _status.Text = WorkshopRejectionWords.Of(result);
+        else SayNotDone(_refusal = WorkshopRejectionWords.Of(result));
     }
 
     /// <summary>Puts the last refusal back over what was written since.</summary>
