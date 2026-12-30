@@ -1,0 +1,10 @@
+id: no-wall-clock-in-tests
+valid:
+  - class C { void M() { engine.Advance(120); } }
+  - class C { void M() { /* Thread.Sleep(5) */ } }
+  - class C { DateTime M() => DateTime.UnixEpoch; }
+invalid:
+  - class C { void M() { Thread.Sleep(5); } }
+  - class C { void M() { System.Threading.Thread.Sleep(5); } }
+  - class C { DateTime M() => DateTime.UtcNow; }
+  - class C { DateTimeOffset M() => System.DateTimeOffset.Now; }

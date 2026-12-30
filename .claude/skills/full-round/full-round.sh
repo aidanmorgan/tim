@@ -48,6 +48,8 @@ echo "logs: $logs"
 start=$(date +%s)
 
 build() {
+    npm ci --ignore-scripts --no-audit --no-fund --loglevel=error &&
+    npm run lint:check &&
     dotnet workload list &&
     dotnet restore CuriousContraptions.slnx --nologo --disable-parallel -noAutoResponse &&
     dotnet build CuriousContraptions.slnx -c Debug --nologo --no-restore --no-incremental -p:PlaytestDiagnostics=true -noAutoResponse "-bl:$logs/playtest.binlog" &&
@@ -58,7 +60,7 @@ build() {
     dotnet build tools/anvil/VerifyPolicy.cs --nologo --no-incremental "-bl:$logs/verify-policy.binlog"
 }
 if ! build > "$logs/build.log" 2>&1; then
-    echo "FAILED: build"
+    echo "FAILED: lint or build"
     grep -E 'error|Error' "$logs/build.log" | head -20
     exit 1
 fi
