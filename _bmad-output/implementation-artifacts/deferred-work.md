@@ -1325,6 +1325,15 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **owner and destination:** the first change of the status line after both are on main.
 - **status:** open.
 
+### A lesson that the simulation refuses is answered as if a part had been placed (PLAY-WORDS, 30 December 2026)
+
+- **source_spec:** `_bmad-output/implementation-artifacts/spec-play-clear.md`, slice PLAY-WORDS, found while the words of a refused Load were repaired.
+- **summary:** a player who chooses a lesson that the simulation refuses reads "Try another place or setting.", although nothing was placed. `ui/WorkshopPuzzle.cs:31` submits the lesson as an ordinary edit; line 129 does the same with a change of the difficulty.
+- **evidence:** read in the code, not seen in the game. No lesson is known that a device refuses.
+- **what it needs:** words of their own for these two requests, as `RefusedRequest.Load` has for a save.
+- **owner and destination:** `PLAY-KEEP`.
+- **status:** open.
+
 ### A kick near the foot of a Ramp is a little slower than in the game before it (strong parts, 30 December 2026)
 
 - **source:** the closing repair of the strong parts, on the blind reviewer's scenes.
