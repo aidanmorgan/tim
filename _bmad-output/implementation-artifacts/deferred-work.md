@@ -1301,3 +1301,13 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **what it could need:** the downloading tab already holds a browser lock with the build's name, so a second tab could wait for that lock before it asks for the file. It would then also wait for a tab whose download has stalled.
 - **decision:** the coordinator decides later (26 December 2026).
 - **status:** open.
+
+### A cylinder deep in another solid can be pushed the wrong way (bench-edge, 30 December 2026)
+
+- **source_spec:** `_bmad-output/implementation-artifacts/spec-bench-edge.md`; the limit is stated in `docs/design/hollow-sdf-geometry.md` §3, "Flat faces of thin solids".
+- **summary:** where a solid cylinder is well inside a box or another cylinder, the contact can say too little depth or point the wrong way, because the deepest edge or rim tells its own shortest way out and not the pair's. The plain case is a thin disc with an edge more than halfway through it.
+- **evidence:** the informed reviewer's 60,000 random poses against a distance and depth in double precision. Wrong means that moving by the contact's depth and way leaves more than 2 mm and a tenth of the depth. Of 24,990 overlaps with a box deeper than 1 mm, 2,154 are wrong (3,148 before the slice's kernel repair); of 24,425 between two cylinders, 3,437 (4,488 before). 5,374 of these 5,591 are 20 mm deep or more. Between 1 and 5 mm it is 5 of 685 and between 5 and 10 mm 33 of 993, the same poses in number as before the repair. The blind reviewer's example: a disc of 0.21 by 0.015 m half length, 19.8 mm in a box's edge, is said to be 10.2 mm deep the opposite way. In the implementer's walks out of a round board's edge, in steps of 2 mm, the contact's way sometimes turns back on the step before, from 3 mm deep; out of a straight edge a Weight's body does so only deeper than 60 mm.
+- **why it can wait:** the deepest contact in the blind reviewer's 480 throws at up to 40 m/s was 3.9 mm, and a start with parts in each other is refused. No play with a wrong push is known.
+- **what it could need:** the pair's own depth where a feature's way does not free the pair, for two cylinders as for a cylinder and a box.
+- **decision:** the coordinator, 30 December 2026: it does not block; recorded here.
+- **status:** open.

@@ -1380,7 +1380,8 @@ internal static partial class WorkshopCollisionKernels
     }
 
     /// <summary>The angle of a rim (centre, unit u and v spanning its plane) whose point is nearest the solid cylinder: the best of
-    /// fixed samples, refined in its bracket.</summary>
+    /// fixed samples, refined in its bracket. A rod thinner than the way between two samples can cut the rim there unseen by both, so when
+    /// that point is outside the cylinder, the bracket round the place where the cylinder's axis meets the rim's plane is searched too.</summary>
     private static float RimMinimum(in Solid cylinder, Vector3 centre, Vector3 u, Vector3 v, float radius)
     {
         var curve = new RimCurve(cylinder, centre, u, v, radius);
@@ -1392,7 +1393,16 @@ internal static partial class WorkshopCollisionKernels
             var distance = curve.Distance(k * step);
             if (distance < bestDistance) { bestDistance = distance; bestAngle = k * step; }
         }
-        return GoldenMinimum(in curve, bestAngle - step, bestAngle + step, RimSteps);
+        var sampled = GoldenMinimum(in curve, bestAngle - step, bestAngle + step, RimSteps);
+        var normal = Vector3.Cross(u, v);
+        var climb = Vector3.Dot(cylinder.U1, normal);
+        var apart = curve.Distance(sampled);
+        if (apart <= 0f || MathF.Abs(climb) < 1e-6f) return sampled;
+        var along = Math.Clamp(Vector3.Dot(centre - cylinder.Position, normal) / climb, -cylinder.Hy, cylinder.Hy);
+        var crossing = cylinder.Position + along * cylinder.U1 - centre;
+        var angle = MathF.Atan2(Vector3.Dot(crossing, v), Vector3.Dot(crossing, u));
+        var crossed = GoldenMinimum(in curve, angle - step, angle + step, RimSteps);
+        return curve.Distance(crossed) < apart ? crossed : sampled;
     }
 
     /// <summary>Cylinder (A) against box (B), exactly: a box face facing the cylinder when the cylinder's support point lies over it and
@@ -1451,31 +1461,32 @@ internal static partial class WorkshopCollisionKernels
         return common.Or(closest);
     }
 
-    /// <summary>A cylinder's flat end against the other solid's support point, by the rule of a box face.</summary>
+    /// <summary>A cylinder's flat end against the other solid, by the rule of a box face. The curved side is no face, so a solid whose
+    /// centre lies past this end can come in through the side and out here: then only its points on the disc are looked for.</summary>
     private readonly struct CapMeeting
     {
         public readonly float Gap;
         public readonly Vector3 Support;
-        /// <summary>The support point lies over the disc and no deeper than the cylinder is long.</summary>
+        /// <summary>The end faces the other solid, whose support point lies over the disc and no deeper than the cylinder is long.</summary>
         public readonly bool Meets;
-        public readonly bool Over;
-        /// <summary>A point of both solids, when the other one stands through this end.</summary>
-        public readonly Vector3? At;
+        /// <summary>A point of both solids, when the other one stands through the whole cylinder.</summary>
+        public readonly Vector3? Through;
 
         public CapMeeting(in Solid disc, Vector3 cap, in Solid other, ref Common common)
         {
             var middle = disc.Position + disc.Hy * cap;
             var square = disc.Radius * disc.Radius;
-            Support = CylinderSupportNear(other, -cap, middle);
-            Gap = Vector3.Dot(Support - middle, cap);
-            Over = Radial(Support - middle, cap).LengthSquared() <= square;
-            Meets = Over && Gap >= -2f * disc.Hy;
-            if (Meets || Gap >= 0f) return;
             var above = Vector3.Dot(other.Position - middle, cap);
-            var at = AtPlane(other.Position, Support, above, Gap);
+            var facing = above >= -disc.Hy;
+            Support = CylinderSupportNear(other, facing ? -cap : cap, middle);
+            Gap = Vector3.Dot(Support - middle, cap);
+            var over = Radial(Support - middle, cap).LengthSquared() <= square;
+            Meets = facing && over && Gap >= -2f * disc.Hy;
+            if (Meets || (facing ? Gap >= 0f : Gap <= 0f)) return;
+            var at = facing ? AtPlane(other.Position, Support, above, Gap) : AtPlane(Support, other.Position, Gap, above);
             if (Radial(at - middle, cap).LengthSquared() <= square)
             {
-                At = at;
+                if (facing && over) Through = at;
                 common.Keep(other, at);
             }
             var onAxis = AxisAtPlane(other, cap, above, at);
@@ -1500,19 +1511,13 @@ internal static partial class WorkshopCollisionKernels
         {
             var sign = s == 0 ? 1f : -1f;
             var capA = sign * aa;
-            if (Vector3.Dot(pb - pa, capA) >= 0f)
-            {
-                var end = new CapMeeting(colA, capA, colB, ref common);
-                if (end.Meets) closest.Keep(end.Gap, -capA, end.Support - end.Gap * capA, end.Support);
-                else if (end.Over && end.At is { } at) return Closest.Through(at);
-            }
+            var endA = new CapMeeting(colA, capA, colB, ref common);
+            if (endA.Meets) closest.Keep(endA.Gap, -capA, endA.Support - endA.Gap * capA, endA.Support);
+            else if (endA.Through is { } atA) return Closest.Through(atA);
             var capB = sign * ab;
-            if (Vector3.Dot(pa - pb, capB) >= 0f)
-            {
-                var end = new CapMeeting(colB, capB, colA, ref common);
-                if (end.Meets) closest.Keep(end.Gap, capB, end.Support, end.Support - end.Gap * capB);
-                else if (end.Over && end.At is { } at) return Closest.Through(at);
-            }
+            var endB = new CapMeeting(colB, capB, colA, ref common);
+            if (endB.Meets) closest.Keep(endB.Gap, capB, endB.Support, endB.Support - endB.Gap * capB);
+            else if (endB.Through is { } atB) return Closest.Through(atB);
         }
 
         // Side against side: the axes' closest points, both within their half-widths.

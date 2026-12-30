@@ -129,6 +129,8 @@ What a player sees, in the angled view, with human controls only:
 | Fallen sentence and other words | None after the goal is reached; after a refusal only with the next press | The same fall before the goal is told: news over the words the player needs |
 | A ring and a cylinder at a box edge | A contact 1 mm inside the margin and none 1 mm outside; thrown at an edge, slow, fast and turning, they stop where they touch; over an edge they rest; a ring stays on a thin pole | The same throw beside the edge goes past: an edge left out that is within reach |
 | A cylinder clear of a thin board, 3 mm in it, and standing through it (`CylinderDepthTests`) | No contact beyond the margin; the depth never contradicts the distance; the shorter way out, the same way all along it | Each is the others' control: a board that pushes a cylinder that is clear of it, one that loses it, or an edge that pushes it back in |
+| A rod through the side and a flat end of a round board; a post between two samples of a rim | A contact whose depth and way free the two | The clear poses of the row above: no contact |
+| A Weight's body and two thin discs cut by a board's edge at 105 leans and ways in | They come free without turning back, by no more than twice the shortest way; a Weight up to 50 mm deep, a disc up to three quarters of half its thickness | An edge that pushes the cylinder back in |
 | 400 Weights that tip over the edge | Their speed changes by more than gravity gives only where a solid of theirs can have touched the bench | The touches on the bench: a jerk from nothing |
 
 Because the shared scene changes, one full local round runs, once, at the end.
