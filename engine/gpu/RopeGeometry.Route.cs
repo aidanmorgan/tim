@@ -266,10 +266,7 @@ public static partial class RopeGeometry
         for (var wheel = 1; wheel <= count; wheel++)
         {
             var state = workspace.Kept[wheel - 1];
-            var (before, after) = (Before(workspace, wheel), After(workspace, wheel, count));
-            var turning = Turning(workspace, before, wheel, after, state.Way).Angle;
-            var sweep = turning - Tangent(workspace, before, wheel, Sign(workspace, before, wheel)).TakenIn -
-                Tangent(workspace, wheel, after, Sign(workspace, wheel, after)).TakenOut;
+            var sweep = Lying(workspace, Before(workspace, wheel), wheel, After(workspace, wheel, count));
             if (state.Touch == RopeTouch.Off) { if (sweep > most) (met, most) = (wheel, sweep); }
             else if (state.Way == RopeWay.Near && (sweep < least || (sweep == least && left == 0))) (left, least) = (wheel, sweep);
         }
@@ -288,17 +285,31 @@ public static partial class RopeGeometry
     }
 
     /// <summary>A wheel off the rope turns it the same way as its neighbours if their axes agree now, so that it is taken up as the rope then
-    /// runs. What it changes on one side it changes on the other: the wheels on both sides keep how they turn against each other.</summary>
+    /// runs. That is settled only while the rope is clear of the wheel with either turning, so that it is never thrown onto the wheel.</summary>
     private static void CompareTurns(RopeRouteWorkspace workspace, int count, int before, int wheel, int after)
     {
         var axis = workspace.Kept[wheel - 1].Normal;
         var agreement = 0f;
         if (before > 0) agreement += Sign(workspace, before, wheel) * Vector3.Dot(workspace.Kept[before - 1].Normal, axis);
         if (after <= count) agreement += Sign(workspace, wheel, after) * Vector3.Dot(axis, workspace.Kept[after - 1].Normal);
-        if (!(agreement < 0f)) return;
+        if (!(agreement < 0f) || Lying(workspace, before, wheel, after) > 0f) return;
+        TurnOver(workspace, count, wheel);
+        if (Lying(workspace, before, wheel, after) > 0f) TurnOver(workspace, count, wheel);
+    }
+
+    /// <summary>Changes how a wheel turns the rope against its neighbours. What changes on one side changes on the other: the wheels on both
+    /// sides keep how they turn against each other.</summary>
+    private static void TurnOver(RopeRouteWorkspace workspace, int count, int wheel)
+    {
         if (wheel > 1) Reverse(ref workspace.Kept[wheel - 2]);
         if (wheel < count) Reverse(ref workspace.Kept[wheel - 1]);
     }
+
+    /// <summary>The angle over which the rope lies on a wheel between two points of the path; below 0 it runs clear of it.</summary>
+    private static float Lying(RopeRouteWorkspace workspace, int before, int wheel, int after) =>
+        Turning(workspace, before, wheel, after, workspace.Kept[wheel - 1].Way).Angle -
+        Tangent(workspace, before, wheel, Sign(workspace, before, wheel)).TakenIn -
+        Tangent(workspace, wheel, after, Sign(workspace, wheel, after)).TakenOut;
 
     private static void Reverse(ref RouteGuideState state) =>
         state = state with { Turn = state.Turn == RopeTurn.Same ? RopeTurn.Opposite : RopeTurn.Same };

@@ -218,6 +218,26 @@ public sealed class RopeWheelPlaneTests
             }
     }
 
+    // W2. The planes of two twisted wheels pass a right angle to each other while the rope runs past the second one. Which side of it the rope
+    // is on is then settled only where the rope is clear of it on both, so the length changes only as the end moves. Settled at the right
+    // angle, the rope lay on that wheel with 35 degrees at once and was 0.176 m longer.
+    [Fact]
+    public void ARopeThatRunsPastATwistedWheelIsNotThrownOntoIt()
+    {
+        var rope = new Rope(new(-1.1f, -1.8f, -.22f), new(2.4f, -.519f, -.6f), new RouteGuide(new(.2f, .5f, .02f), Radius),
+            new RouteGuide(new(1.4f, -.1f, -.08f), Radius));
+        var before = rope.Commit().TotalLength;
+        foreach (var place in Steps(rope.B, new(2.073f, -1.031f, -.539f)))
+        {
+            var moved = Vector3.Distance(rope.B, place);
+            rope.B = place;
+            var now = rope.Commit().TotalLength;
+            Assert.True(MathF.Abs(now - before) <= moved + .003f,
+                string.Create(CultureInfo.InvariantCulture, $"at {place}: {before} m became {now} m"));
+            before = now;
+        }
+    }
+
     /// <summary>The end is lifted off the second of two wheels, led round it or not, and brought down again.</summary>
     public static TheoryData<bool, float> Returns() => new()
     {
