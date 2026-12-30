@@ -17,7 +17,7 @@ public sealed class DemandSizingLifecycleTests
     public async Task SmallerLargerSmallerWorldsRunAndResetWithoutRetiredBodyOrContactState()
     {
         await using var device = new WorkshopGpuDevice(new BrowserGpuTransport(new EventRingPublication()), new(101, 206));
-        await using var simulation = new WorkshopSimulation(device, new WorkshopPhysicsEngineTests.StepClock(), CompiledSceneFixture.Compile(new(new(1), Settings, WorkshopInstances.Empty)),
+        await using var simulation = new WorkshopSimulation(device, CompiledSceneFixture.Compile(new(new(1), Settings, WorkshopInstances.Empty)),
             new(1), new WorkshopPhysicsEngineTests.NoInstallation(), GpuDeviceOwnership.Borrowed);
         Assert.Equal(WorkshopCommandOutcome.Applied, (await simulation.Initialize()).Outcome);
         foreach (var count in new[] { 1, 40, 2, 0 })

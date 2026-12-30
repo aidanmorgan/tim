@@ -14,6 +14,9 @@ public partial class MachineWorld
 {
     public IWorkshopDiagnostics Diagnostics { get; init; } = null!;
     private readonly WorkshopPhysicalPresentation _physicalPresentation = new();
+    private InstalledParts _installedParts = InstalledParts.None;
+    /// <summary>What was looked up once for the installed construction. Another object stands here after every installation.</summary>
+    internal InstalledParts InstalledParts => _installedParts;
     private IWorkshopClient? _workshopClient;
     private IPhysicsSceneDeclaration _installedPhysics = null!;
     private bool _workshopPending;
@@ -25,7 +28,7 @@ public partial class MachineWorld
     public WorkshopPhase WorkshopPhase { get; private set; } = WorkshopPhase.Uninitialized;
     public WorkshopConstruction Construction { get; private set; } = new(new(1), WorkshopCadenceSettings.Default(), WorkshopInstances.Empty);
     public WorkshopRead WorkshopRead { get; private set; }
-    public string? WorkshopFault { get; private set; }
+    /// <summary>Why the simulation stopped itself; None while it did not, and for a stop by an exception, which the diagnostics name.</summary>
     internal WorkshopRejection AuthorityFault { get; private set; }
     public bool HasPendingCommand => _workshopClient?.Pending is not null;
     public WorkshopTransportState TransportState => _workshopClient?.TransportState ?? WorkshopTransportState.Ready;
@@ -39,7 +42,6 @@ public partial class MachineWorld
         {
             WorkshopPhase = response.Phase;
             Running = response.Phase == WorkshopPhase.Running;
-            WorkshopFault = "Pending candidate cancelled. Its original result remains tracked; Reset after completion or reload if recovery is blocked.";
         }
         return new(response.Result, delivery.Applicable);
     }
@@ -64,10 +66,26 @@ public partial class MachineWorld
     /// pose sample applied to them.</summary>
     public System.Collections.Generic.IReadOnlyList<CuriousContraptions.Abstractions.MechanicalLinkGeometry> MechanicalFrames { get; private set; } = [];
 
-    /// <summary>The ropes to draw: those of the read that the parts are drawn from, so that a rope ends at its part. The first read of a
-    /// new installation is drawn before its first sample.</summary>
-    public ReadOnlySpan<RopeSpanRead> ShownRopes => (_workshopPresentation.Evidence.WorldEpoch == WorkshopRead.Epoch
-        ? _workshopPresentation.Presentation : WorkshopRead.Presentation).Ropes;
+    private RopeSpanRead[] _shownRopes = [];
+    /// <summary>The ropes to draw, at the moment that the parts are drawn at, so that a rope ends at its part. The first read of a new
+    /// installation is drawn before its first sample.</summary>
+    public ReadOnlySpan<RopeSpanRead> ShownRopes => _workshopPresentation.World == WorkshopRead.Epoch
+        ? _shownRopes : WorkshopRead.Presentation.Ropes;
+
+    /// <summary>The ends of each rope between the two ticks around the drawn moment. Whether it is whole is that of the earlier one.</summary>
+    private static RopeSpanRead[] RopesAt(WorkshopPresentationSample drawn)
+    {
+        var ropes = drawn.Presentation.Ropes.ToArray();
+        if (drawn.Following is not { } following) return ropes;
+        for (var index = 0; index < ropes.Length; index++)
+        {
+            var (rope, next) = (ropes[index], following.Ropes[index]);
+            var a = System.Numerics.Vector3.Lerp(rope.AttachmentA, next.AttachmentA, drawn.Part);
+            var b = System.Numerics.Vector3.Lerp(rope.AttachmentB, next.AttachmentB, drawn.Part);
+            ropes[index] = rope with { AttachmentA = a, AttachmentB = b, CurrentLength = System.Numerics.Vector3.Distance(a, b) };
+        }
+        return ropes;
+    }
 
     public Task InitializeWorkshop() => InitializeWorkshop(async () => await BrowserWorkshopClient.Create(Core, Bundle));
 
@@ -85,9 +103,9 @@ public partial class MachineWorld
             WorkshopRead = new(client.Epoch, new(0), new(0), default);
             WorkshopPhase = WorkshopPhase.Building;
         }
-        catch (Exception error)
+        catch
         {
-            if (!_workshopRemoved) { WorkshopPhase = WorkshopPhase.Faulted; WorkshopFault = error.Message; }
+            if (!_workshopRemoved) WorkshopPhase = WorkshopPhase.Faulted;
             throw;
         }
     }
@@ -125,7 +143,11 @@ public partial class MachineWorld
     {
         if (_workshopPending || WorkshopPhase != WorkshopPhase.Building)
             return new(new(WorkshopCommandOutcome.Rejected, WorkshopRejection.Busy), false);
-        if (ConstructionRevisionRefusal(Construction.Revision, _workshopRemoved) is { } refusal) return refusal;
+        if (ConstructionRevisionRefusal(Construction.Revision, _workshopRemoved) is { } refusal)
+        {
+            RecordExhaustion(WorkshopCommandKind.Construct);
+            return refusal;
+        }
         // The session keeps its cadence; the level brings its own Run length.
         var next = proposed with
         {
@@ -257,12 +279,11 @@ public partial class MachineWorld
             if (!_workshopRemoved) WorkshopPhase = previous;
             throw;
         }
-        catch (Exception error)
+        catch
         {
             if (!_workshopRemoved)
             {
                 WorkshopPhase = WorkshopPhase.Faulted;
-                WorkshopFault = error.Message;
                 Running = false;
             }
             throw;
@@ -287,7 +308,6 @@ public partial class MachineWorld
             ApplyFirstCommittedSamples();
         }
         Construction = Construction with { Settings = settings };
-        WorkshopFault = null;
         AuthorityFault = WorkshopRejection.None;
         ApplyWorkshopRead(response.Read);
     }
@@ -295,18 +315,22 @@ public partial class MachineWorld
     private void ApplyWorkshopRefusal(WorkshopCommandKind kind, WorkshopPhase previous, WorkshopResponse response)
     {
         var order = WorkshopAcknowledgementOrder.ForReceipt(kind, response, previous);
+        if (response.Result.Reason == WorkshopRejection.IdentityExhausted) RecordExhaustion(kind);
         if (order.EntersFault) EnterAuthorityFault(response.Result.Reason);
         else if (WorkshopPhase != WorkshopPhase.Faulted)
             WorkshopPhase = response.Result.Outcome == WorkshopCommandOutcome.Rejected ? previous : response.Phase;
     }
+
+    /// <summary>Records a command that the session has no number left for. The player is told that it was logged. A tick that ends this
+    /// way is recorded by the simulation.</summary>
+    private void RecordExhaustion(WorkshopCommandKind kind) =>
+        Diagnostics.Fault(FaultSite.UiHandler, new InvalidOperationException($"The session has no identity left for the command {kind}."));
 
     private void EnterAuthorityFault(WorkshopRejection reason)
     {
         WorkshopPhase = WorkshopPhase.Faulted;
         Running = false;
         AuthorityFault = reason;
-        var recovery = reason == WorkshopRejection.IdentityExhausted ? "Reload to continue." : "Reset to try again.";
-        WorkshopFault = $"The machine stopped because of a fault in the game. {recovery}";
     }
 
     private void PresentWorkshopRead()
@@ -323,24 +347,20 @@ public partial class MachineWorld
                 if (_workshopClient.TryPresent(Engine.GetProcessFrames(), out var early)) _editPresentation = early;
                 return;
             }
-            if (_workshopClient.TryRead(out var response))
-            {
-                if (response.Read.Epoch != _workshopClient.Epoch || response.Read.Epoch.Value < WorkshopRead.Epoch.Value ||
-                    (response.Read.Epoch == WorkshopRead.Epoch && (response.Read.Tick.Value < WorkshopRead.Tick.Value ||
-                        response.Read.PhysicalRevision.Value < WorkshopRead.PhysicalRevision.Value)))
-                    throw new ArgumentException("Presentation read regressed its admitted generation.");
-                ApplyPublishedWorkshopRead(response);
-            }
             foreach (var part in _parts) _workshopClient.SetDeclaredVisible(part.AuthoredId, part.IsVisibleInTree());
             var selected = _workshopClient.TryPresent(Engine.GetProcessFrames(), out var presentation);
-            if (!selected && _editPresentation is { } held && held.Evidence.WorldEpoch == _workshopClient.Epoch)
+            if (!selected && _editPresentation is { } held && held.World == _workshopClient.Epoch)
                 (selected, presentation) = (true, held);
             _editPresentation = null;
+            // The answer to a command may be ahead of the picture: what the picture reaches before it is known already.
+            if (_workshopClient.TryRead(out var response) && !(response.Read.Epoch == WorkshopRead.Epoch &&
+                response.Read.Revision.Value < WorkshopRead.Revision.Value)) ApplyPublishedWorkshopRead(response);
             if (selected)
             {
-                _physicalPresentation.Apply(_parts, GlobalTransform, presentation.Bodies);
+                _physicalPresentation.Apply(_installedParts, GlobalTransform, presentation.Bodies);
                 _workshopPresentation = presentation;
-                DisplaySimulationTime = presentation.SimulationTime.Time;
+                _shownRopes = RopesAt(presentation);
+                DisplaySimulationTime = presentation.Moment;
                 MechanicalFrames = _workshopClient.MechanicalFrames(presentation);
             }
             foreach (var part in _parts)
@@ -349,7 +369,7 @@ public partial class MachineWorld
         }
         catch (Exception error)
         {
-            WorkshopPhase = WorkshopPhase.Faulted; WorkshopFault = error.Message; Running = false;
+            WorkshopPhase = WorkshopPhase.Faulted; Running = false;
             // A retired transport already reported its fault; the presentation stopping with it is not a second one.
             if (TransportRetired) Diagnostics.AfterRetirement(FaultSite.Presentation, error);
             else Diagnostics.Fault(FaultSite.Presentation, error);
@@ -376,7 +396,8 @@ public partial class MachineWorld
 
     private void ValidateWorkshopRead(WorkshopRead read, WorkshopConstruction construction, IPhysicsSceneDeclaration physics)
     {
-        if (read.Epoch != _workshopClient!.Epoch || read.Revision != _workshopClient.Revision ||
+        // The picture is a little behind the newest tick, and so is a read that it has reached.
+        if (read.Epoch != _workshopClient!.Epoch || read.Revision.Value > _workshopClient.Revision.Value ||
             read.Tick.Value > construction.Settings.RunTickLimit)
             throw new ArgumentException("Read does not own the admitted construction.");
         Core.Presentation.ValidateBodies(read.Bodies, physics, read.Epoch, read.Tick, read.PhysicalRevision);
@@ -446,6 +467,7 @@ public partial class MachineWorld
 
     private void InstallConstructionPresentation(ConstructionPreparation preparation)
     {
+        _installedParts = InstalledParts.None;
         foreach (var part in _parts.ToArray())
         {
             if (preparation.Parts.Exists(candidate => candidate.Part == part)) continue;
@@ -466,6 +488,7 @@ public partial class MachineWorld
             _parts.Add(part);
             _bodies.Add(part);
         }
+        _installedParts = new([.. _parts], preparation.Physics.Bodies);
     }
 
     public void RestoreConstructionPresentation()

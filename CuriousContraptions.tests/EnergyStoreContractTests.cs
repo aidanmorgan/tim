@@ -267,8 +267,8 @@ public sealed class EnergyStoreContractTests
         Assert.Equal(storeId, harness.Committed.EnergyStores[0].Id);
         // Kicking the 4 kg Bowling ball (0.28 m) to 32 m/s needs more than the 400 J store buys, so the paid case is the partial kick
         // that spends its whole referenced reservoir (Multi-Domain §1, release work; CAT-015 §8), on top of its bounce e·v_approach, the
-        // pair restitution e = 0.14 × 1 (Physics Core §6, materials: product restitution). From the 2.07 m fall (approach 6.4 m/s, bounce
-        // 0.89 m/s) it leaves at √(0.89² + 2 × 400 J ÷ 4 kg) = 14.2 m/s. Asserted, within 2 %, the story's charge tolerance:
+        // pair restitution e = 0.14 × 1 (Physics Core §6, materials: product restitution). From the 2.22 m fall (approach 6.6 m/s, bounce
+        // 0.92 m/s) it leaves at √(0.92² + 2 × 400 J ÷ 4 kg) = 14.2 m/s. Asserted, within 2 %, the story's charge tolerance:
         // - the debit is the 400 J of the referenced reservoir (failure: a kick bought from the Bumper's own 32 J store → 32 J; a push of
         //   only 400 J ÷ 32 m/s → 50 J);
         // - the launch carries it (failure: a debit larger than what the ball gained → slower than 14.2 m/s);
@@ -324,7 +324,7 @@ public sealed class EnergyStoreContractTests
     {
         var entry = Entry(Store(1, 0f, 0f, 1f) with { Capacity = EnergyExpression.Direct(MechanicalValue.FromParameter("capacity")) });
         entry = entry with { Metadata = entry.Metadata with { Parameters = [.. entry.Metadata.Parameters,
-            new ParameterDescriptor("capacity", unit, ParameterKind.Real, 1f, 10f, 5f, [], ParameterEditorPolicy.Clamp)] } };
+            new ParameterDescriptor("capacity", "Capacity", unit, ParameterKind.Real, 1f, 10f, 5f, [], ParameterEditorPolicy.Clamp)] } };
         Assert.Equal(refused, BundleValidator.Validate([new("store", entry)]).Any(error =>
             error.Code == BundleErrorCode.UnresolvedReference && error.Detail.EndsWith(".Amounts", StringComparison.Ordinal)));
     }

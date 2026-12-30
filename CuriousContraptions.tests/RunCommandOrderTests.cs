@@ -20,8 +20,9 @@ public sealed class RunCommandOrderTests(NativeSceneFixture godot)
 
     public enum Press { Space, Reset, Pause, Resume, Step, Cut, Speed }
 
-    /// <summary>When a press falls while the one before it waits for its answer: at once; after the machine has moved on, but before that is
-    /// drawn; after it is drawn; or after the answer, before anything is drawn.</summary>
+    /// <summary>When a press falls while the one before it waits for its answer: at once; after the machine has moved on, with no picture
+    /// since; after it has moved on and a picture was drawn, which cannot show it before the answer; or after the answer, before anything is
+    /// drawn.</summary>
     public enum Moment { AtOnce, NotDrawn, Drawn, Answered }
 
     /// <summary>The ticks by which the machine moves on before the answer to Run or Resume is read.</summary>
@@ -44,7 +45,7 @@ public sealed class RunCommandOrderTests(NativeSceneFixture godot)
     {
         await bench.Start(paused: second is Press.Resume or Press.Step);
         bench.Select(first == Press.Cut ? Lever : Motor);
-        var tick = bench.Scene.World.WorkshopRead.Tick.Value;
+        var tick = bench.MachineTick;
         bench.Transport.HoldNextAcknowledgement = true;
         bench.Do(first);
 
@@ -63,7 +64,7 @@ public sealed class RunCommandOrderTests(NativeSceneFixture godot)
             _ => WorkshopSimulationPhase.Building
         };
         await bench.Until(() => bench.Scene.World.WorkshopPhase == expected && !bench.LooksPressed(button));
-        if (second == Press.Step) Assert.Equal(tick + 1, bench.Scene.World.WorkshopRead.Tick.Value);
+        if (second == Press.Step) Assert.Equal(tick + 1, bench.MachineTick);
     });
 
     /// <summary>Defect excluded: a later press pushes an earlier one out, although its button says that it is queued.</summary>
@@ -136,17 +137,25 @@ public sealed class RunCommandOrderTests(NativeSceneFixture godot)
                 bench.Select(Lever);
             }
             var (paused, steps) = (start == WorkshopSimulationPhase.Paused, moment == Moment.AtOnce ? 0ul : MovedOn);
-            foreach (var press in order.Prepend(first))
-                if (press == Press.Pause) paused = true;
-                else if (press == Press.Resume) paused = false;
-                else if (press == Press.Step && paused) steps++;
-            var tick = bench.Scene.World.WorkshopRead.Tick.Value;
+            void Follow(Press press)
+            {
+                if (press == Press.Step) steps++;
+                else if (press != Press.Cut) paused = press == Press.Pause;
+            }
+            var tick = bench.MachineTick;
             await bench.HoldAnswerTo(first, moment);
-            foreach (var press in order) bench.Do(press);
+            Follow(first);
+            foreach (var press in order)
+            {
+                // A button takes a press when the presses before it leave the machine so that it does something.
+                var works = press == Press.Pause ? !paused : paused;
+                if (bench.IsOff(Label(press)) == works) wrong.Add($"{string.Join(", ", order)}: {press} is {(works ? "off" : "on")}");
+                else if (works) { bench.Do(press); Follow(press); }
+            }
 
             if (moment != Moment.Answered) bench.Transport.ReleaseAcknowledgement();
             await bench.Until(() => !bench.AnyLooksPressed);
-            var ended = (bench.Scene.World.WorkshopPhase == WorkshopSimulationPhase.Paused, bench.Scene.World.WorkshopRead.Tick.Value - tick);
+            var ended = (bench.Scene.World.WorkshopPhase == WorkshopSimulationPhase.Paused, bench.MachineTick - tick);
             if (ended != (paused, steps)) wrong.Add($"{string.Join(", ", order)}: (paused, steps) is {ended}, not {(paused, steps)}");
             bench.Do(Press.Reset);
             await bench.Until(() => bench.Scene.World.WorkshopPhase == WorkshopSimulationPhase.Building && !bench.AnyLooksPressed);
@@ -200,13 +209,13 @@ public sealed class RunCommandOrderTests(NativeSceneFixture godot)
         bench.Select(change == Press.Cut ? Lever : Motor);
         bench.Do(change);
         if (change == Press.Cut) Assert.Equal(["Cut queued", "Cut rope"], bench.CutWords);
-        else Assert.Equal("speed: 6 rad/s (queued)", bench.Speed);
+        else Assert.Equal("Speed: 6 rad/s (queued)", bench.Speed);
 
         if (moment != Moment.Answered) bench.Transport.ReleaseAcknowledgement();
         bench.Do(Press.Pause);
         await bench.Until(() => bench.Scene.World.WorkshopPhase == WorkshopSimulationPhase.Paused && !bench.AnyLooksPressed);
         bench.Do(Press.Step);
-        await bench.Until(() => change == Press.Cut ? bench.CutWords.SequenceEqual(["Rope cut", "Cut rope"]) : bench.Speed == "speed: 7 rad/s");
+        await bench.Until(() => change == Press.Cut ? bench.CutWords.SequenceEqual(["Rope cut", "Cut rope"]) : bench.Speed == "Speed: 7 rad/s");
     });
 
     /// <summary>Defect excluded: a refused Run leaves the page as if a machine ran, or the presses behind it still go to the worker, and the
@@ -225,16 +234,17 @@ public sealed class RunCommandOrderTests(NativeSceneFixture godot)
         bench.Transport.HoldNextAcknowledgement = true;
         bench.Do(Press.Space);
         bench.Select(waiting == Press.Speed ? Motor : Lever);
+        if (waiting == Press.Step) bench.Do(Press.Pause); // Only a paused machine takes a step.
         bench.Do(waiting);
         // Were the waiting press sent, its answer would still be missing when the wall is placed.
         bench.Transport.HoldNextAcknowledgement = true;
         bench.Transport.ReleaseAcknowledgement();
-        await bench.Until(() => bench.Status.StartsWith("Run rejected", StringComparison.Ordinal));
+        await bench.Until(() => bench.Status == "The machine changed in the meantime. Try again.");
         Assert.Equal("BUILD MODE", bench.State);
         var sentForRun = bench.Transport.SentKinds.Skip(sent).ToArray();
         bench.Transport.HoldNextAcknowledgement = false;
 
-        await bench.Scene.PlaceAsync(wall, new(new(-5, 6, 0), Quaternion.Identity, null, PlacementRefusal.None));
+        await bench.Scene.Ask(_ => bench.Scene.PlaceAsync(wall, new(new(-5, 6, 0), Quaternion.Identity, null, PlacementRefusal.None)));
         Assert.Single(bench.Scene.World.Parts, part => part.PartId == wall);
         Assert.Equal([WorkshopCommandKind.Run], sentForRun);
         Assert.Equal(WorkshopSimulationPhase.Building, bench.Scene.World.WorkshopPhase);
@@ -260,15 +270,15 @@ public sealed class RunCommandOrderTests(NativeSceneFixture godot)
         bench.Transport.HoldNextAcknowledgement = true;
         bench.Transport.ReleaseAcknowledgement();
         await bench.Until(() => bench.Transport.SentKinds.Count == sent + 2);
-        Assert.StartsWith("Rope cut refused", bench.Status, StringComparison.Ordinal);
+        Assert.Equal("That rope is no longer there.", bench.Status);
         bench.Transport.ReleaseAcknowledgement();
         await bench.Until(() => bench.Scene.World.WorkshopPhase == WorkshopSimulationPhase.Paused && !bench.AnyLooksPressed);
         bench.Frame();
-        Assert.StartsWith("Rope cut refused", bench.Status, StringComparison.Ordinal);
+        Assert.Equal("That rope is no longer there.", bench.Status);
 
         bench.Do(Press.Resume);
         await bench.Until(() => bench.Scene.World.WorkshopPhase == WorkshopSimulationPhase.Running && !bench.AnyLooksPressed);
-        Assert.DoesNotContain("refused", bench.Status, StringComparison.Ordinal);
+        Assert.NotEqual("That rope is no longer there.", bench.Status);
     });
 
     /// <summary>Defect excluded: a newer speed takes the place of one that was asked before a Step, so the Step runs at the old speed; or
@@ -290,9 +300,9 @@ public sealed class RunCommandOrderTests(NativeSceneFixture godot)
         await bench.Until(() => bench.Transport.SentKinds.Count >= sent + 4 && !bench.AnyLooksPressed);
         Assert.Equal([WorkshopCommandKind.Step, WorkshopCommandKind.ConfigureRunControl, WorkshopCommandKind.Step, WorkshopCommandKind.ConfigureRunControl],
             bench.Transport.SentKinds.Skip(sent));
-        Assert.Equal("speed: 7 rad/s (queued)", bench.Speed);
+        Assert.Equal("Speed: 7 rad/s (queued)", bench.Speed);
         bench.Do(Press.Step);
-        await bench.Until(() => bench.Speed == "speed: 8 rad/s");
+        await bench.Until(() => bench.Speed == "Speed: 8 rad/s");
     });
 
     /// <summary>Defect excluded: a part chosen while Reset waits keeps "Cut rope" in Build, where that button takes the player's rope away.</summary>
@@ -349,7 +359,7 @@ public sealed class RunCommandOrderTests(NativeSceneFixture godot)
         bench.Transport.ReleaseAcknowledgement();
         await bench.Until(() => !bench.CutWords.Contains("Cut queued"));
         Assert.Equal([WorkshopCommandKind.CutRope, WorkshopCommandKind.CutRope], bench.Transport.SentKinds.Skip(sent));
-        Assert.DoesNotContain("refused", bench.Status, StringComparison.Ordinal);
+        Assert.DoesNotContain("not possible", bench.Status, StringComparison.Ordinal);
         Assert.True(bench.IsOff("Pause"), "Pause can be pressed though the Run has ended");
     });
 
@@ -380,8 +390,8 @@ public sealed class RunCommandOrderTests(NativeSceneFixture godot)
         bench.Transport.ReleaseAcknowledgement();
         await bench.Until(() => bench.Scene.World.WorkshopPhase == WorkshopSimulationPhase.Building && !bench.AnyLooksPressed);
         Assert.Equal([WorkshopCommandKind.Reset, WorkshopCommandKind.Reset], bench.Transport.SentKinds.Skip(sent));
-        Assert.DoesNotContain("rejected", bench.Status, StringComparison.Ordinal);
-        await bench.Scene.PlaceAsync(wall, new(new(-5, 6, 0), Quaternion.Identity, null, PlacementRefusal.None));
+        Assert.DoesNotContain("Try again", bench.Status, StringComparison.Ordinal);
+        await bench.Scene.Ask(_ => bench.Scene.PlaceAsync(wall, new(new(-5, 6, 0), Quaternion.Identity, null, PlacementRefusal.None)));
         Assert.Single(bench.Scene.World.Parts, part => part.PartId == wall);
         await bench.Start();
 
@@ -407,15 +417,15 @@ public sealed class RunCommandOrderTests(NativeSceneFixture godot)
         bench.Do(Press.Pause);
         bench.Do(change);
         if (change == Press.Cut) Assert.Equal(["Cut queued", "Cut rope"], bench.CutWords);
-        else Assert.Equal("speed: 6 rad/s (queued)", bench.Speed);
+        else Assert.Equal("Speed: 6 rad/s (queued)", bench.Speed);
 
         bench.Transport.ReleaseAcknowledgement();
         await bench.Until(() => bench.Scene.World.WorkshopPhase == WorkshopSimulationPhase.Paused);
         bench.Do(Press.Step);
-        await bench.Until(() => change == Press.Cut ? bench.CutWords.SequenceEqual(["Rope cut", "Cut rope"]) : bench.Speed == "speed: 7 rad/s");
+        await bench.Until(() => change == Press.Cut ? bench.CutWords.SequenceEqual(["Rope cut", "Cut rope"]) : bench.Speed == "Speed: 7 rad/s");
     });
 
-    /// <summary>Defect excluded: the panel is drawn anew while Resume or Step waits for its answer, and "Set speed" then stays off for the
+    /// <summary>Defect excluded: the panel is drawn anew while Resume or Step waits for its answer, and the speed then takes no number for the
     /// rest of the Run.</summary>
     [Theory]
     [InlineData(Press.Resume)]
@@ -430,11 +440,11 @@ public sealed class RunCommandOrderTests(NativeSceneFixture godot)
         bench.Do(playback);
         if (playback == Press.Resume) await bench.Transport.Advance(2);
         bench.Frame();
-        Assert.False(bench.SetSpeed.Disabled);
+        Assert.True(bench.SpeedCanBeSet);
 
         bench.Transport.ReleaseAcknowledgement();
         await bench.Until(() => !bench.LooksPressed(Label(playback)));
-        Assert.False(bench.SetSpeed.Disabled);
+        Assert.True(bench.SpeedCanBeSet);
     });
 
     /// <summary>Defect excluded: Reset pressed before the machine has started is lost, and the machine runs on.</summary>
@@ -463,12 +473,13 @@ public sealed class RunCommandOrderTests(NativeSceneFixture godot)
         bench.Transport.HoldNextAcknowledgement = true;
         bench.PressEvenIfOff(Label(playback));
         bench.Transport.HoldNextAcknowledgement = false;
-        await bench.Scene.PlaceAsync(wall, new(new(-5, 6, 0), Quaternion.Identity, null, PlacementRefusal.None));
+        await bench.Scene.Ask(_ => bench.Scene.PlaceAsync(wall, new(new(-5, 6, 0), Quaternion.Identity, null, PlacementRefusal.None)));
         Assert.Single(bench.Scene.World.Parts, part => part.PartId == wall);
         Assert.True(bench.IsOff(Label(playback)), "the button can be pressed though no machine runs");
 
-        await bench.Start();
-        Assert.False(bench.IsOff(Label(playback)), "the button takes no press though the machine runs");
+        await bench.Start(paused: playback != Press.Pause);
+        bench.Frame();
+        Assert.False(bench.IsOff(Label(playback)), "the button takes no press though a machine is there");
     });
 
     /// <summary>Defect excluded: Reset behind an overdue Cut or Run is lost, or overtakes it, when the worker answers the Cancel that the
@@ -519,13 +530,13 @@ public sealed class RunCommandOrderTests(NativeSceneFixture godot)
         {
             await scene.Startup;
             // Each test draws its own frames, so none comes between a press and what the test reads after it.
-            scene.SetProcess(false); scene.SetPhysicsProcess(false); scene.World.SetProcess(false);
+            scene.SetProcess(false); scene.World.SetProcess(false);
             await scene.World.ReplaceConstruction(new(new(2), WorkshopCadenceSettings.Default(),
                 new([Part("impact_lever", Lever, 0, 6), Part("impact_lever", OtherLever, 0, 3), Part("motor", Motor, 5, 4)])));
             foreach (var tie in new[] { TieB, TieA })
                 await scene.ChangeConnectionAsync(new(Lever, tie, OtherLever, tie, WorkshopConnectionDomain.Rope), true);
             Assert.Equal(2, scene.World.Construction.Connections.Count);
-            await play(new(scene, transport));
+            await play(new(godot, scene, transport));
             Assert.Equal(workerIsLost, scene.Diagnostics.Snapshot().OfType<WorkshopFaultDiagnostic>().Any());
         }
         finally { scene.Free(); godot.Engine.Iteration(); }
@@ -536,16 +547,22 @@ public sealed class RunCommandOrderTests(NativeSceneFixture godot)
     private static WorkshopGenericInstance Part(string id, GpuBodyId body, float x, float y) =>
         WorkshopInput.Generic(RuntimeTestServices.Bundle, new PartId(id), body, x, y, 0, 0, 0, 0, 1, InstanceParameterCollection.Defaults(new PartId(id)));
 
-    private sealed class Bench(Workshop scene, WorkshopActivationAnimationTests.NativeClient transport)
+    private sealed class Bench(NativeSceneFixture godot, Workshop scene, WorkshopActivationAnimationTests.NativeClient transport)
     {
+        /// <summary>The tick at which the machine itself is; the picture follows it.</summary>
+        public ulong MachineTick => transport.Committed.Tick.Value;
         public Workshop Scene => scene;
         public WorkshopActivationAnimationTests.NativeClient Transport => transport;
         public string Status => Assert.Single(All<Label>(), label => label.Name == "WorkshopStatus").Text;
         public string State => Assert.Single(All<Label>(), label => label.Name == "WorkshopState").Text;
-        public string Speed => Assert.Single(All<Label>(), label => label.Text.StartsWith("speed:", StringComparison.Ordinal)).Text;
-        public Button SetSpeed => Assert.Single(All<Button>(), button => button.Text == "Set speed");
-        public string[] CutWords => [.. Cuts.Select(button => button.Text)];
-        private Button[] Cuts => [.. All<Button>().Where(button => button.Text is "Cut rope" or "Cut queued" or "Rope cut")];
+        public string Speed => Assert.Single(All<Label>(), label => label.Text.StartsWith("Speed:", StringComparison.Ordinal)).Text;
+        public bool SpeedCanBeSet => SpeedField.Editable;
+        private LineEdit SpeedField => Assert.Single(All<LineEdit>(), edit => edit.Name == "speed");
+        /// <summary>What the panel says for each rope: the button that cuts it, or how far the cut is.</summary>
+        public string[] CutWords => [.. All<Control>().Where(control => control.Visible)
+            .Select(control => control switch { Button button => button.Text, Label label => label.Text, _ => "" })
+            .Where(words => words is "Cut rope" or "Cut queued" or "Rope cut")];
+        private Button[] Cuts => [.. All<Button>().Where(button => button.Text == "Cut rope")];
 
         public async Task Start(bool paused = false)
         {
@@ -585,8 +602,10 @@ public sealed class RunCommandOrderTests(NativeSceneFixture godot)
 
         public void AskSpeed(string value)
         {
-            Assert.Single(All<LineEdit>(), field => field.Name == "speed").Text = value;
-            Click(SetSpeed);
+            var field = SpeedField;
+            Assert.True(field.Editable, "the speed takes no number");
+            field.Text = value;
+            field.EmitSignal(LineEdit.SignalName.TextSubmitted, value);
         }
 
         public void Cut(int rope) => Click(Cuts[rope]);
@@ -596,7 +615,7 @@ public sealed class RunCommandOrderTests(NativeSceneFixture godot)
         /// <summary>As the pointer does it: a button that is off takes no press.</summary>
         private static void Click(Button button)
         {
-            Assert.False(button.Disabled, $"\"{button.Text}\" takes no press");
+            Assert.True(!button.Disabled && button.Visible, $"\"{button.Text}\" takes no press");
             button.EmitSignal(BaseButton.SignalName.Pressed);
         }
 
@@ -621,7 +640,13 @@ public sealed class RunCommandOrderTests(NativeSceneFixture godot)
         }
 
         public void Tick() => transport.Advance(1).GetAwaiter().GetResult();
-        public void Frame() { scene.World._Process(0); scene._Process(0); scene._PhysicsProcess(0); }
+        /// <summary>One display frame of a 60 Hz screen: the engine's next frame, a sixtieth of a second later.</summary>
+        public void Frame()
+        {
+            transport.StallBrowser(1000 / 60d);
+            godot.Engine.Iteration();
+            scene.World._Process(0); scene._Process(0);
+        }
 
         /// <summary>Waits, drawing frames unless told not to, until the page shows what the answers on their way bring.</summary>
         public async Task Until(Func<bool> shown, bool drawn = true)

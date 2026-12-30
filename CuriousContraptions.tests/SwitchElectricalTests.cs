@@ -149,7 +149,7 @@ public sealed class SwitchElectricalTests
         var storage=ambiguous with {Instances=new(ambiguous.Instances.Concat(new IWorkshopInstance[]{bumper}).ToArray()),Connections=ambiguous.Connections.With(Power(6,9))};
         // Physical compile is isolated from activation compilation; it must reject the storage binding itself.
         storage=storage with {Instances=new(storage.Instances.Where(instance=>instance.Id!=clock.Id).ToArray()),Connections=storage.Connections.Without(clock.Id)};
-        EditRefusal.Is(WorkshopEditRejection.PowerInputSupplied,()=>WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, storage,new(1,2)));
+        EditRefusal.Is(WorkshopEditRejection.SecondPowerSource,()=>WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, storage,new(1,2)));
         var direct=storage with {Connections=new(Power(3,9))};
         Assert.Single(WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, direct,new(1,2)).Electrical.Bindings.ToArray());
         var indirect=storage with {Connections=new(Power(3,2),Power(2,9))};

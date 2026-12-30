@@ -37,26 +37,25 @@ internal sealed class BudgetResolver
     private LedgerConsumer[] _members = [];
     private int[] _recordRow = [];
     private float[] _rowCharge = [], _rowDebit = [];
-    private int _rows;
+    private int _slots;
 
     /// <summary>Each row's charge (J) at the last <see cref="Charge"/>, λ·J·v_after or a release's work, indexed by table row; 0 for a row
     /// L8 did not charge (not budgeted, or with no pass).</summary>
-    public ReadOnlySpan<float> RowCharges => _rowCharge.AsSpan(0, _rows);
+    public ReadOnlySpan<float> RowCharges => _rowCharge.AsSpan(0, _slots);
 
     /// <summary>Each row's debit (J) at the last <see cref="Charge"/>, indexed by table row: what its payers paid for it, which an
     /// actuator's last debit, a <c>ContactWork</c> occurrence's debit and the world's store and source payments read (L8); 0 for a row
     /// L8 did not charge.</summary>
-    public ReadOnlySpan<float> RowDebits => _rowDebit.AsSpan(0, _rows);
+    public ReadOnlySpan<float> RowDebits => _rowDebit.AsSpan(0, _slots);
 
     /// <summary>L4: resolves every budgeted row of <paramref name="table"/> against <paramref name="payers"/> for a substep of
     /// <paramref name="step"/> s, writing its cap, its bounds, its balance share and the payers' reserved shares.</summary>
     public void Resolve(RowTable table, LedgerPayers payers, float step)
     {
-        var rows = table.Count;
-        Grow(ref _bound, rows); Grow(ref _want, rows);
+        Grow(ref _bound, table.SlotCount); Grow(ref _want, table.SlotCount);
         Grow(ref _wantSum, payers.Count); Grow(ref _demandSum, payers.Count); Grow(ref _left, payers.Count);
         Array.Clear(_wantSum, 0, payers.Count); Array.Clear(_demandSum, 0, payers.Count);
-        for (var r = 0; r < rows; r++)
+        foreach (var r in table.Rows)
         {
             _bound[r] = -1f; _want[r] = -1f;
             if (table.Bound[r] != RowBoundKind.BudgetResolved || table.Key[r].Family is RowFamily.FiniteWorkActuatorRelease
@@ -79,7 +78,7 @@ internal sealed class BudgetResolver
             _demandSum[store] += table.Demand[r];
         }
         for (var p = 0; p < payers.Count; p++) _left[p] = Unreserved(payers, p);
-        for (var r = 0; r < rows; r++)
+        foreach (var r in table.Rows)
         {
             if (_bound[r] < 0f) continue;
             var speed = MathF.Abs(table.TargetRelax[r]) + DriveLedger.DriveResidual;
@@ -151,12 +150,12 @@ internal sealed class BudgetResolver
         LedgerPayers payers, SolverDiagnostics diagnostics)
     {
         var count = 0; var members = 0;
-        _rows = table.Count;
-        Grow(ref _rowCharge, _rows); Grow(ref _rowDebit, _rows);
-        Array.Clear(_rowCharge, 0, _rows); Array.Clear(_rowDebit, 0, _rows);
-        Grow(ref _records, table.Count); Grow(ref _recordRow, table.Count); Grow(ref _charges, table.Count);
-        Grow(ref _members, table.Consumers + table.Count);
-        for (var r = 0; r < table.Count; r++)
+        _slots = table.SlotCount;
+        Grow(ref _rowCharge, _slots); Grow(ref _rowDebit, _slots);
+        Array.Clear(_rowCharge, 0, _slots); Array.Clear(_rowDebit, 0, _slots);
+        Grow(ref _records, table.RowCount); Grow(ref _recordRow, table.RowCount); Grow(ref _charges, table.RowCount);
+        Grow(ref _members, table.Consumers + table.RowCount);
+        foreach (var r in table.Rows)
         {
             if (table.Bound[r] != RowBoundKind.BudgetResolved || table.PassMask[r] == RowPasses.None) continue;
             var start = members;

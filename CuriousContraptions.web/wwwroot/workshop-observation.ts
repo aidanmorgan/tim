@@ -3,14 +3,12 @@
 // Numeric interop identifiers are the schema enums (flatc) and the generated mirrors of marked C# enums (tools/EnumMirror);
 // C# validates them before projection. Both are const enums whose members are inlined, so this shipped module has no runtime import.
 import type { ActivationNodeKind, ActivationOccurrenceKind, ActivationPhase, ActivationTimerPhase, AnimationCadence, AnimationDeferralCause,
-    CaptureLatchPhase, ClockDerivationOutcome, ClockDerivationReport, ClockMappingState,
-    ClockRecalibrationCause, CommandKind, CommandOutcome, ContactLoadPhase, ElectricalEnable, ExpectedRevisionKind,
+    CaptureLatchPhase, CommandKind, CommandOutcome, ContactLoadPhase, ElectricalEnable, ExpectedRevisionKind,
     FaultSite, OscillatorPhase, PhysicalStepProfile, PresentationCadence, SimulationCadence, SimulationDomain, SimulationEventKind,
     SimulationPhase, SupplyConsumerKind, TraceEnd, TraceTimingStatus, TransmissionEngagementPhase, WorkshopCaptureKind, WorkshopCaptureStage,
-    WorkshopClockDomain, WorkshopConnectionDomain, WorkshopFaultKind, WorkshopGoalKind, WorkshopPlacementMode, WorkshopRejection,
-    WorkshopRuntimeRole } from '../../tools/e2e/.wire/curious-contraptions/wire.js';
-import { type ClockProbeOutcome, WorkshopDiagnosticCategory, WorkshopObservationQuery, WorkshopObservationRefusal }
-    from '../../tools/e2e/.enums/mirrored.js';
+    WorkshopConnectionDomain, WorkshopFaultKind, WorkshopGoalKind, WorkshopPlacementMode, WorkshopRejection }
+    from '../../tools/e2e/.wire/curious-contraptions/wire.js';
+import { WorkshopDiagnosticCategory, WorkshopObservationQuery, WorkshopObservationRefusal } from '../../tools/e2e/.enums/mirrored.js';
 // Event/cause phases are fractional time quantities, not closed state sets.
 export type ObservationValue = null | boolean | number | string | ObservationObject | readonly ObservationValue[];
 export interface ObservationObject { readonly [field: string]: ObservationValue; }
@@ -36,8 +34,8 @@ export interface CommittedObservation {
     readonly cadence: string; readonly projection: string;
     readonly bodies: readonly ObservedBody[]; readonly captures: readonly ObservedCapture[];
     readonly electrical: readonly ObservedElectrical[];
-    readonly sequence: string; readonly publication: string; readonly masterGeneration: string; readonly sourcePulse: string;
-    readonly outcome: CommandOutcome; readonly reason: WorkshopRejection; readonly capture?: ObservedClockStamp;
+    readonly sequence: string; readonly publication: string; readonly sourcePulse: string;
+    readonly outcome: CommandOutcome; readonly reason: WorkshopRejection;
     readonly activations: readonly ObservedActivation[]; readonly timers: readonly ObservedTimer[];
     readonly contactWorks: readonly ObservedContactWork[]; readonly memory: readonly ObservedMemory[];
     readonly actuators: readonly ObservedActuator[]; readonly loads: readonly ObservedLoad[]; readonly logic: readonly ObservedLogic[];
@@ -58,7 +56,6 @@ export interface EventDeliveryObservation {
     readonly epoch: string; readonly skipped: string; readonly records: readonly EventObservation[];
 }
 
-export interface ObservedClockStamp { readonly domain: WorkshopClockDomain; readonly generation: string; readonly time: string; readonly uncertainty: string; }
 export interface ObservedOccurrence {
     readonly kind?: ActivationOccurrenceKind; readonly emitter: string; readonly ordinal: number; readonly eventPhase: number;
     readonly source: string; readonly body: string; readonly collider: string; readonly causeOrdinal: number;
@@ -82,24 +79,7 @@ export interface ObservedGuideRead { readonly guide: string; readonly travel: nu
 /** A compliant surface's committed bed deflection (Story 10.5): its frame body and the depth in metres of its deepest OnTop sample. */
 export interface ObservedCompliantSurface { readonly frame: string; readonly deflection: number; }
 export interface ObservedMechanicalTransmission { readonly transmission: string; readonly owner: string; readonly closure: number; readonly phase: TransmissionEngagementPhase; }
-export interface ObservedInterval { readonly lower: string; readonly upper: string; }
-export interface ObservedPeer { readonly sessionLow: string; readonly sessionHigh: string; readonly generation: string; readonly requesterGeneration: string; readonly role: WorkshopRuntimeRole; readonly origin: string; readonly uncertainty: string; }
-export interface ObservedProbe { readonly sessionLow: string; readonly sessionHigh: string; readonly generation: string; readonly requesterGeneration: string; readonly role: WorkshopRuntimeRole; readonly sequence: string; readonly sent: string; }
-export interface ObservedReply { readonly probe: ObservedProbe; readonly masterReceived: string; readonly masterSent: string; readonly received: string; readonly derivation: number; readonly derivationUncertainty: number; }
-export interface ObservedClockSlot extends ObservedInterval { readonly receipt: string; readonly sequence: string; }
 export interface FaultDiagnostic { readonly category: WorkshopDiagnosticCategory.Fault | WorkshopDiagnosticCategory.Rejection | WorkshopDiagnosticCategory.AfterRetirement; readonly kind: WorkshopFaultKind; readonly site: FaultSite; readonly exceptionType: string; readonly detail: string; }
-export interface RecalibrationDiagnostic { readonly category: WorkshopDiagnosticCategory.ClockRecalibrated; readonly peer: ObservedPeer; readonly cause: ClockRecalibrationCause; readonly count: string; readonly stateBefore: ClockMappingState; readonly derivation?: number; readonly displayEpoch: string; readonly at: string; readonly recoveryStarted: string; readonly recoverySends: number; readonly pending?: ObservedProbe; readonly reply?: ObservedReply; readonly slots: readonly ObservedClockSlot[]; }
-export interface RejectedClockDiagnostic { readonly category: WorkshopDiagnosticCategory.ClockReplyRejected; readonly role: WorkshopRuntimeRole; readonly count: string; readonly length: number; readonly received: string; readonly detail: string; }
-export interface LateRenewalDiagnostic { readonly category: WorkshopDiagnosticCategory.ClockRenewedLate; readonly role: WorkshopRuntimeRole; readonly count: string; readonly lapseAge: string; readonly exchanges: number; readonly renewedAt: string; readonly retained: ObservedInterval; readonly fresh: ObservedInterval; readonly derivation?: number; readonly displayEpoch: string; }
-export interface WideOffsetDiagnostic { readonly category: WorkshopDiagnosticCategory.ClockOffsetWide; readonly offset: string; readonly admittedLower: string; readonly admittedUpper: string; readonly declaredUncertainty: string; readonly count: string; }
-export interface DerivationDiagnostic {
-    readonly category: WorkshopDiagnosticCategory.ClockDerivation; readonly report: ClockDerivationReport; readonly outcome: ClockDerivationOutcome; readonly epoch: number;
-    readonly correction: string; readonly pendingCorrection?: string; readonly admittedLower?: string; readonly admittedUpper?: string;
-    readonly exchange?: { readonly before: string; readonly master: string; readonly after: string; readonly epoch: number };
-    readonly qualified: number; readonly startupAttempts: number; readonly startupOutliers: number; readonly startupInconclusive: number;
-    readonly startupUnanswered: number; readonly checks: string; readonly slews: string; readonly rederivations: string;
-    readonly inconclusive: string; readonly unanswered: string; readonly checkRetries: string;
-}
 export interface DeferralDiagnostic { readonly category: WorkshopDiagnosticCategory.AnimationControlDeferred; readonly cause: AnimationDeferralCause; readonly count: string; }
 export interface TickFailureDiagnostic { readonly category: WorkshopDiagnosticCategory.TickFailed; readonly outcome: CommandOutcome; readonly reason: WorkshopRejection; readonly fault: WorkshopRejection; }
 export interface ObservedAssistanceKnot {
@@ -136,9 +116,7 @@ export interface CaptureDiagnostic {
     readonly samples: readonly ObservedTraceSample[]; readonly durations: readonly { readonly milliseconds: number }[];
     readonly construction?: ObservedConstruction;
 }
-export interface ClockSampleDiagnostic { readonly category: WorkshopDiagnosticCategory.ClockSample; readonly probe: ObservedProbe; readonly reply?: ObservedReply; readonly outcome: ClockProbeOutcome; readonly offset: ObservedInterval; readonly received: string; }
-export type DiagnosticObservation = FaultDiagnostic | RecalibrationDiagnostic | RejectedClockDiagnostic | LateRenewalDiagnostic |
-    WideOffsetDiagnostic | DerivationDiagnostic | DeferralDiagnostic | TickFailureDiagnostic | CaptureDiagnostic | ClockSampleDiagnostic;
+export type DiagnosticObservation = FaultDiagnostic | DeferralDiagnostic | TickFailureDiagnostic | CaptureDiagnostic;
 export interface DiagnosticReceiptObservation { readonly ordinal: string; readonly record: DiagnosticObservation; }
 
 export interface WorkshopObservationPort {

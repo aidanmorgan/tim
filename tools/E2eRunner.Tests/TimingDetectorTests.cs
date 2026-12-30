@@ -48,7 +48,7 @@ public sealed class TimingDetectorTests
     [Theory]
     [InlineData("const same = performance.now() === start;")]
     [InlineData("Object.defineProperty(target, 'value', { value: 1 });")]
-    [InlineData("const lamp = driver.clockLateRenewals;")]
+    [InlineData("const lamp = driver.clockReading;")]
     public void ClockReadsAreNotTampering(string code) => Assert.DoesNotContain(TimingRule.ClockTampering, Rules(code));
 
     [Theory]

@@ -21,7 +21,9 @@ public readonly record struct WorkshopCommand(CommandSequence Sequence, Workshop
         (RevisionKind == ExpectedRevisionKind.Any || Revision == revision);
 }
 public readonly record struct WorkshopCommandIdentity(CommandSequence Sequence, SimulationEpoch Epoch, AuthorityRevision Revision, CadenceRevision Cadence, ProjectionEpoch Projection);
+/// <summary>An answer or a tick. A schedule Prepare names the scene that it is for (<paramref name="InstalledScene"/>), and only the
+/// installation of a new scene also carries it (<paramref name="Scene"/>). Everything else has neither.</summary>
 public readonly record struct WorkshopResponse(CommandSequence Sequence, WorkshopResponseKind Kind,
     WorkshopCommandResult Result, WorkshopSimulationPhase Phase, WorkshopRead Read, RuntimeSessionId Session = default, PublicationSequence Publication = default,
-    CadenceRevision Cadence = default, ClockGeneration MasterGeneration = default,
-    ProjectionEpoch Projection = default, PulseOrdinal SourcePulse = default, WorkshopMemoryMeasurement? Memory = null, ICompiledScene? Scene = null, LostTime Lost = default);
+    CadenceRevision Cadence = default, ProjectionEpoch Projection = default, PulseOrdinal SourcePulse = default, WorkshopMemoryMeasurement? Memory = null, ICompiledScene? Scene = null,
+    CompiledSceneId? InstalledScene = null);

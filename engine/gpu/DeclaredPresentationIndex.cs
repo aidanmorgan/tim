@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Runtime.InteropServices;
 using CuriousContraptions.Abstractions;
 using CuriousContraptions.Presentation;
 
@@ -10,112 +9,74 @@ namespace CuriousContraptions.Gpu;
 /// binding starts with.</summary>
 internal readonly record struct DeclaredTarget(AnimationTargetId Id, GpuBodyId Owner, int Binding, AnimationProperty Property, float InitialValue);
 
-/// <summary>One animated value of an installed part and its samples that no frame has drawn yet.</summary>
-internal sealed class DeclaredValue(DeclaredTarget target)
-{
-    public DeclaredTarget Target { get; } = target;
-    public ChannelSamples Waiting { get; } = new();
-}
-
-/// <summary>One animation channel's samples in the order of their times. The one that is due stays shown until the next one is due,
-/// so a channel moves with every frame wherever the frames fall between the worker's pulses, and however far the page's clock is off
-/// within its mapping.</summary>
-internal sealed class ChannelSamples
-{
-    private readonly List<WorkshopAnimationSample> _samples = new(4);
-    public WorkshopAnimationSample? Newest => _samples.Count > 0 ? _samples[^1] : null;
-    public void Clear() => _samples.Clear();
-
-    /// <summary>While no frame comes, samples wait no longer than the poses' own stale limit. That bounds the queue: one sample that
-    /// is due, and those of the 50 ms before the newest.</summary>
-    public void Add(WorkshopAnimationSample sample)
-    {
-        _samples.Add(sample);
-        while (_samples.Count > 1 && _samples[1].AppliedAt.Value <= sample.AppliedAt.Value - WorkshopPoseHistory.StaleNanoseconds) _samples.RemoveAt(0);
-    }
-
-    /// <summary>The newest sample whose time the frame has reached.</summary>
-    public bool TryDue(MasterTimeNanoseconds frame, out WorkshopAnimationSample sample)
-    {
-        while (_samples.Count > 1 && _samples[1].AppliedAt.Value <= frame.Value) _samples.RemoveAt(0);
-        sample = _samples.Count > 0 ? _samples[0] : default;
-        return _samples.Count > 0 && sample.AppliedAt.Value <= frame.Value;
-    }
-
-    /// <summary>The due sample is applied and not needed again.</summary>
-    public void RemoveDue() => _samples.RemoveAt(0);
-}
-
-/// <summary>The installed machine's animated values and their waiting samples, by channel and by part, and which parts the Animation
-/// worker still has to be told are shown or hidden. It is built once for each installed machine: the page's code is interpreted, so a
-/// frame may only visit the values that it draws, never every value for every part.</summary>
+/// <summary>The installed machine's animated values, by channel and by part, and which parts the Animation worker still has to be told are
+/// shown or hidden. It is built once for each installed machine: a frame may only visit the values that it draws, never every value for
+/// every part.</summary>
 internal sealed class DeclaredPresentationIndex
 {
-    private sealed class Part
+    private sealed class Part(DeclaredTarget first)
     {
-        public readonly List<DeclaredValue> Values = new(4);
+        /// <summary>The value that names the part to the worker, which applies a visibility change to the whole part.</summary>
+        public readonly DeclaredTarget First = first;
+        /// <summary>The part's values of the batch that they were placed from.</summary>
+        public readonly List<DeclaredPresentationSample> Drawn = new(4);
+        public AnimationChannelBatch? DrawnFrom;
         /// <summary>Whether the page shows the part, and what the worker was told. The worker starts each new world with every part shown.</summary>
         public bool Shown = true, Told = true;
     }
 
-    private readonly Dictionary<AnimationTargetId, DeclaredValue> _values = new(16);
+    private readonly Dictionary<AnimationTargetId, (DeclaredTarget Target, Part Part)> _values = new(16);
     private readonly Dictionary<GpuBodyId, Part> _parts = new(16);
     private readonly List<Part> _inOrder = new(16);
+    private AnimationChannelBatch? _placed;
     private int _untold;
 
-    /// <summary>How many values and parts have been looked at. The samples can be reached only through a counted value, so a test counts
-    /// with it what a whole frame costs.</summary>
+    /// <summary>How many values and parts have been looked at one after another, so that a test can count what a whole frame costs.</summary>
     public long Visits { get; private set; }
 
     public void Install(IEnumerable<DeclaredTarget> targets)
     {
-        _values.Clear(); _parts.Clear(); _inOrder.Clear(); _untold = 0;
+        _values.Clear(); _parts.Clear(); _inOrder.Clear(); _placed = null; _untold = 0;
         foreach (var target in targets)
         {
-            var value = new DeclaredValue(target);
-            _values.Add(target.Id, value);
             if (!_parts.TryGetValue(target.Owner, out var part))
             {
-                _parts.Add(target.Owner, part = new());
+                _parts.Add(target.Owner, part = new(target));
                 _inOrder.Add(part);
             }
-            part.Values.Add(value);
+            _values.Add(target.Id, (target, part));
         }
     }
 
-    public bool TryValue(AnimationTargetId id, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out DeclaredValue? value)
+    /// <summary>The values that a batch of channels has for one part; none while the part is hidden. The first part that is asked for
+    /// places the whole batch, each value with its own part, and the others find theirs there.</summary>
+    public IReadOnlyList<DeclaredPresentationSample> Of(GpuBodyId owner, AnimationChannelBatch batch, IAnimationCodec codec)
     {
-        Visits++;
-        return _values.TryGetValue(id, out value);
+        if (!_parts.TryGetValue(owner, out var part) || !part.Shown) return [];
+        if (!ReferenceEquals(batch, _placed)) Place(batch, codec);
+        return ReferenceEquals(part.DrawnFrom, batch) ? part.Drawn : [];
     }
 
-    /// <summary>The part's own values; none for a part that has none.</summary>
-    public ReadOnlySpan<DeclaredValue> Of(GpuBodyId owner)
+    private void Place(AnimationChannelBatch batch, IAnimationCodec codec)
     {
-        if (!_parts.TryGetValue(owner, out var part)) return [];
-        Visits += part.Values.Count;
-        return CollectionsMarshal.AsSpan(part.Values);
-    }
-
-    /// <summary>A new schedule's samples replace every one that still waits.</summary>
-    public void ClearWaiting()
-    {
-        foreach (var value in _values.Values)
+        foreach (var channel in batch.Channels)
         {
             Visits++;
-            value.Waiting.Clear();
+            if (!_values.TryGetValue(channel.Target, out var value) || channel.Property != value.Target.Property)
+                throw new ArgumentException("A world's channel has no declared target.");
+            var (target, part) = value;
+            if (!ReferenceEquals(part.DrawnFrom, batch)) { part.Drawn.Clear(); part.DrawnFrom = batch; }
+            part.Drawn.Add(new(target.Id, target.Owner, target.Binding, codec.Value(channel.Property, channel.Value)));
         }
+        _placed = batch;
     }
-
-    public bool IsShown(GpuBodyId owner) => !_parts.TryGetValue(owner, out var part) || part.Shown;
 
     public void Show(GpuBodyId owner, bool shown)
     {
         if (_parts.TryGetValue(owner, out var part)) Set(part, shown, part.Told);
     }
 
-    /// <summary>The first part whose change the worker has not been told, named by its first value: the worker applies it to the whole
-    /// part.</summary>
+    /// <summary>The first part whose change the worker has not been told.</summary>
     public bool TryUntold(out DeclaredTarget target, out bool shown)
     {
         if (_untold > 0)
@@ -123,7 +84,7 @@ internal sealed class DeclaredPresentationIndex
             {
                 Visits++;
                 if (part.Shown == part.Told) continue;
-                (target, shown) = (part.Values[0].Target, part.Shown);
+                (target, shown) = (part.First, part.Shown);
                 return true;
             }
         (target, shown) = (default, false);

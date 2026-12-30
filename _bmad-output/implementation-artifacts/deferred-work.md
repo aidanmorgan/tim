@@ -676,8 +676,8 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
   - A no-op `Keep()` (pass-1 repair T7, pass-2 repairs B1-B3 and pass-3 G2a, 16 December 2026; owner decisions "Build them now in A" and "Fix (1) and build (2) now"):
     - shaft allowance: observed by `DeviceDiscardRetryTests`' driven Windmill phase (phase 5; predicted gap 3.1 × 10⁻² rad/s); `ShaftPaidJetAllowanceTests.AllowancesKeep…` is deleted.
     - chamber departures, Keep and the restore of a departure the discarded candidate ended: RESOLVED (B3). The Cannon rig (95 J, 60 W, 0.1 s clock) has a keep phase whose staged tick R + 12 ends the R + 11 departure inside the candidate (observed: tick 204 Departing, tick 205 Busy with the chamber Loading; the retry reads Busy). Covers `DeviceDiscardRetryTests.cs:481` (keep control) and `:485-486` (the retry's request result equals the fresh Run's); the built Keep/Discard theory is deleted.
-    - warm store, Coulomb blocks: RESOLVED (B1). `DeviceDiscardRetryTests.ADiscardedRollingTickRetriesFromTheKeptWarmStore` (forward and reversed declaration order, pass-3 F4) rolls the sphere-only Bowling ball on the driven Conveyor for 225 ticks (predicted no-op-Keep spin gap 1.47 × 10⁻² rad/s, 4.1 × the 3.57 × 10⁻³ rad/s bound; observed spin 3.83 rad/s against 3.7 predicted). Covers `:533` (no-op Keep: the retried spin) and `:529` (a Keep that drops the live store: the sticking control); the built Coulomb-block assertions are deleted. The Basketball was avoided because of its seam collider (`#basketball-seam-flush`).
-    - warm store, exact rows (active set and bound side): kept in `CarriedStateRollbackTests.TheWarmStoreKeepsACommittedTickAndRollsBackADiscardedOne` on a coordinator ruling, reported to the owner (pass-3 G2e, EF3-1) and kept built by the owner's ruling of 17 December 2026 ("Keep the built test"), with its reason stated in the test. The stated condition: an exact row's kept warm state is only the exact solve's starting working set (`SubstepPasses.cs:458-460`, `IslandKernel.cs:207-211`); a converged solve returns the unique minimiser from any start (`ExactRowSolver.cs:962-1003`), and the stop rule restarts cold (`:1455-1458`); so a wrong or missing Keep can change a result only by moving a solve across its work cap or into a stall.
+    - warm values, Coulomb blocks: RESOLVED (B1). `DeviceDiscardRetryTests.ADiscardedRollingTickRetriesFromTheKeptWarmValues` (forward and reversed declaration order, pass-3 F4) rolls the sphere-only Bowling ball on the driven Conveyor for 225 ticks (predicted no-op-Keep spin gap 1.47 × 10⁻² rad/s, 4.1 × the 3.57 × 10⁻³ rad/s bound; observed spin 3.83 rad/s against 3.7 predicted). Covers `:533` (no-op Keep: the retried spin) and `:529` (a Keep that drops the live values: the sticking control); the built Coulomb-block assertions are deleted. The Basketball was avoided because of its seam collider (`#basketball-seam-flush`).
+    - warm values, exact rows (active set and bound side): kept in `CarriedStateRollbackTests.TheTableKeepsACommittedTicksWarmValuesAndRollsBackADiscardedOnes` on a coordinator ruling, reported to the owner (pass-3 G2e, EF3-1) and kept built by the owner's ruling of 17 December 2026 ("Keep the built test"), with its reason stated in the test. The stated condition: an exact row's kept warm state is only the exact solve's starting working set (`SubstepPasses.cs:458-460`, `IslandKernel.cs:207-211`); a converged solve returns the unique minimiser from any start (`ExactRowSolver.cs:962-1003`), and the stop rule restarts cold (`:1455-1458`); so a wrong or missing Keep can change a result only by moving a solve across its work cap or into a stall.
     - capture reactions, Keep and Discard: RESOLVED (pass-3 G2a). The pass-2 reasoning was wrong (R4): the windmill's rotor is a dynamic body whose hinge absorbs the reaction's non-axial part, and a capture whose source rides a dynamic body passes its reaction to that body. `CarriedStateRollbackTests.ACaptureReactionLeavesNoDiscardedTickKeepsACommittedOneAndEndsAtReset` (forward and reversed) admits a LawScene into `BrowserGpuTransport`: a 1 kg cart on a frictionless guide carries the store-paid source (2 N, 5 m/s) blowing a 1000 kg·m² capture rotor 2 m away. Covers `CarriedStateRollbackTests.cs:245` (a discarded tick's retry equals the fresh Run, control `:244`) and `:254` (a kept tick's retry equals the fresh Run, control `:252`; predicted gap 4.17 × 10⁻³ m/s against the 10⁻³ m/s bound); the built Keep/Discard theory is deleted.
   - Resolved by sub-slice A's pass-1 repair P1 (16 December 2026; Forward-Only finding FO-1): `BeginRowTick` rebuilds the ContactWork release reader every tick (`LoadContactWorks` clears and reloads it, committed occurrences come only from the device's committed interactions, `BeginTick` clears the tick's releases), so `ContactWorkReleases.Discard`, its call in `DiscardCarriedState` and the engine `Reset()`'s `_contactWorkReleases.Clear()` were a second mechanism and are deleted, with the `(1f, true, true)` row of `ContactWorkReleaseReaderTests.APairReleasesOncePerTick…`. The Run-level observable is `DeviceDiscardRetryTests`' Bumper rig: a leaked discarded occurrence would leave the retried landing its bounce alone, at most 0.85 × 6.3 m/s = 5.3 m/s, against at least 0.95 × 8 m/s.
   - ContactWork reader rows (pass-2 repair B6): the zero-impulse re-release is RESOLVED by the Run `ContactWorkKickTests.AReleaseWhoseContactCarriedNoImpulseFiresAgainInTheSameTick` (observed: release rows at substeps 153 and 154, Paid at tick 39, ordinal 155; cover below), and the `(0f, true)` row is deleted. Pass-3 F3 and F4, as revised by pass 4 (S1, the owner's setup-preconditions rule): the Run's labelled preconditions are at least two release rows, all in the occurrence's tick, at least one before the landing substep (`ContactWorkKickTests.cs:251-255`), and its outcome is the Paid occurrence, the 6 m/s leave and the debit of that launch (`:256-259`), in one declaration order since sub-slice C (one dynamic body). The rest of the built Fact is RESOLVED by pass-3 G2b and G2c, and `ContactWorkReleaseReaderTests.APairReleasesOncePerTickOnceItsContactCarriedImpulse` is deleted: the after-impulse half by `ContactWorkKickTests.APairReleasesOncePerTickThoughItsKickedTargetClosesOnTheOwnerAgain` (the kicked ball drifts into the owner's wall collider and closes on it again within the tick, a labelled precondition, `:320-322`; a second release would cost the store about 30 J more, `:327`, and kick the ball off the wall at about 6 m/s, `:328`; one charge, `:326`), the corner half by `AFlatBoxLandingOnSeveralPointsOfOnePairReleasesOnce` (four closing points of one pair in the landing substep, a labelled precondition, `:372`; a release on each point leaves the occurrence a quarter of the charge, failing the debit against the observed launch's charge, `:376`, and the store's fall against the debit, `:377`). The pass-3 release-row outcome assertions (`:264`, `:317` at `fb86939c`) were removed in pass 4 under the owner's rule; the covers above replace them (run log E14).
@@ -778,6 +778,14 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - summary: hollow pairs closing above 50 m/s, up to the §7 Tunneling row's 64 m/s, are unproven, as is a thin wall landing end on more than half a wall deep, where the pair has no contact today ([Hollow SDF Geometry §3](../../docs/design/hollow-sdf-geometry.md#pair-rules), hollow–hollow limits). So is the Push face's limit: nearly dependent rows with disagreeing targets can move a body further in a substep than their targets allow ([Solver Annex](../../docs/design/physics-core-and-soa.md#solver-annex), limit of the Push face); they were not observed in the measured thin-wall hollow drops with the two thin-wall rules. So is a solid partner pressed into two opposed regions of a `1/256 m` hollow collider at once, with both regions loaded: a plane, box or cylinder partner keeps main's four-point reduction, no measured scene has shown it drop a loaded region, and the bore rows in `ThinWallHollowContactTests` do not test it, since the reduction always keeps one point in each end region (initial-overlap-refusal, review pass 7). So is the coincident reading: two identical hollow colliders on one pose read no depth through their own pair, so admission does not refuse that start through it; no Run starts from it while every `Dynamic` body that declares a Tube, Frustum or Torus collider also declares a solid collider enclosing part of it deeper than the 0.1 mm placement tolerance (two such bodies then refuse through each hollow collider and the other's solid, measured for two weights with coincident hook rings; `CatalogueIntegrationTests.GuardEveryMovingHollowColliderIsEnclosedByASolidColliderOfItsBody` enforces the precondition on the committed bundle), and it must be refused or shown to separate before a `Dynamic` body declares a hollow collider without one.
 - place: `ENGINE-TUNNEL-QUALIFICATION`'s contract ([epics](../planning-artifacts/epics.md#story-engine-tunnel-qualification-tunnelling-envelope-for-every-shape)), which now names these scenarios.
 - owner: `ENGINE-TUNNEL-QUALIFICATION`. Status: backlog.
+
+### Bars and sheets through a 5 cm tube wall at 25 m/s, in `ENGINE-TUNNEL-QUALIFICATION` (lesson-goal-hotfix, 25 December 2026)
+
+- **source:** a native probe on `e978afb8`, 288 runs of 1 s: a bar (5 cm), plate (25 cm) or sheet (4 cm) falls onto a fixed lying tube of radius 0.7 m with a 5 cm wall, or the tube falls onto one of them; 1 kg at 0, 5, 12 and 25 m/s, 50 kg at 0 and 12 m/s.
+- **summary:** three of the 48 runs at 25 m/s end wrong, each with 1 kg and 5.2 cm of way in one substep: a bar along the tube stays in its wall; a bar turned 20 degrees goes through into the bore; a tube that falls on a sheet along it stays there with its wall pierced. Up to 12 m/s none stays in the wall or passes it. The step being longer than the wall is thick is the likely cause, not a proven one.
+- **also open:** the runtime's contacts and admission's candidates come from one `HollowContactQuery.Collect`, which finds no penetrating contact for a wall already straight through a tube. Admission has its own surface search for that state now, the runtime has not. No probe run reached the state from outside.
+- **not tried:** a motor or pusher that presses with force, a torus, a frustum, other wall thicknesses.
+- **owner:** `ENGINE-TUNNEL-QUALIFICATION`. **Status:** backlog.
 
 <a id="hollow-pair-unreduced-solver-load"></a>
 ### Solver load of unreduced hollow–hollow manifolds (initial-overlap-refusal, review pass 6, coordinator decision P6-5)
@@ -925,6 +933,18 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **destination:** `ENGINE-TICK-ALLOCATION` (coordinator ruling, 21 December 2026, under owner delegation; the S6e AC4 precedent).
 - **status:** open.
 
+### What a quiet tick allocates (ENGINE-ROWS-IN-PLACE check C1, 26 December 2026)
+
+- **source_spec:** `_bmad-output/implementation-artifacts/spec-engine-rows-in-place.md` (C1 and its run log).
+- **summary:** `WorkshopPhysicsEngine.Advance` allocates 2,024 B in every tick of a scene with one sphere moving, one asleep and no contact (`PostCollectionAllocationTests`), before and after that slice.
+  - 1,280 B: four `PhysicsWorldLayout` objects of 320 B, one of them made by `Advance` itself.
+  - 400 B: ten boxed enumerators of 40 B over lists of `SimBody` and `SimCollider` read through an interface; two of them in every substep.
+  - 224 B: the four dictionary builders for captures, works, integrity and touches.
+  - 64 B: a `HashSet<PrismaticConstraintId>`. 56 B: the tick's `PhysicsInteractionSnapshot`.
+- **evidence:** types and object sizes from the runtime's allocation sampling over 40,000 repeats of one tick (749 samples), the total and the 80 B of each substep from the thread's byte counter. The count of ten enumerators is what remains of the total, not a count.
+- **destination:** `ENGINE-TICK-ALLOCATION`.
+- **status:** open.
+
 ### Schema enums with no 0 member need explicit field defaults (ENGINE-CAPABILITY-INSTANCES B2a review note, 22 December 2026)
 
 - **source_spec:** `_bmad-output/implementation-artifacts/spec-engine-capability-instances.md` (B2a; run log E23; contract R6).
@@ -998,6 +1018,24 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **destination:** a docs cleanup slice that corrects each claim against current code.
 - **status:** open.
 
+### A dead Animation worker tells the player nothing (lesson-goal-hotfix, 24 December 2026)
+
+- **source_spec:** `_bmad-output/implementation-artifacts/spec-lesson-goal-hotfix.md` (sections 1 and 2; blind review note).
+- **summary:** when the qualified Animation worker refuses a control or fails, `failAnimation` (`CuriousContraptions.web/wwwroot/workshop-client.ts`) terminates it, and the only report is a presentation-fault diagnostic. The session runs on. From then on every declared animation stands still, and "SOLVED!" can never appear, because its opacity comes from that worker. A solved lesson then looks unsolved.
+- **evidence:** this is how the shipped game behaved before f0cac51b: every lesson lost its goal message and part animation at the moment of solving, and nothing on screen said so.
+- **rationale:** the hotfix removed the known cause of the failure. What the player should be told, and whether the goal message should depend on a cosmetic worker, is a design decision.
+- **destination:** the next Animation worker lifecycle slice.
+- **status:** open.
+
+### A control can reach the Animation worker before the installation it names (lesson-goal-hotfix, 24 December 2026)
+
+- **source_spec:** `_bmad-output/implementation-artifacts/spec-lesson-goal-hotfix.md` (section 2).
+- **summary:** `ReceiveAnimationControl` (`CuriousContraptions.Animation.Worker/Program.cs`) throws "Foreign channel control." for a control whose cadence or world is newer than the installed schedule, and that retires the worker. The main thread learns of a new installation by the Simulation worker's `postMessage`; the Animation worker learns of it by its own `MessagePort`. The browser does not order two channels, so a control sent at once after a commit may arrive first.
+- **evidence:** found by reading. It has not been seen in Chrome. The native test client delivers both in step, so no native test can show it.
+- **rationale:** ordering across the channels is a protocol change, outside the hotfix.
+- **destination:** the next Animation worker lifecycle slice, with the entry above.
+- **status:** open.
+
 ### A wider clock exchange for slow computers (live-load-repair blind review C2, 24 December 2026)
 
 - **source_spec:** `_bmad-output/implementation-artifacts/spec-live-load-repair.md` (C2; run log E5).
@@ -1010,7 +1048,7 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **summary:** it breaks the owner's rule "We shouldn't stop the game due to slowness". An exchange counts only when it ends within 2 ms, because the Simulation worker stands still while it asks. If none does, the start waits without end. After three seconds the page says that it matches the clocks and that reloading does not help.
 - **evidence:** Chrome with a clock worker that is 2 to 5 ms late at every answer: not usable after 90 s. If it is that late only after it has slept, as a phone is, the game starts in 5 s. All 500 exchanges on the owner's phone ended within 2 ms.
 - **destination:** ENGINE-ONE-TICK, which leaves no clock exchange at all. Accepted for `812706fc` only (coordinator, 24 December 2026).
-- **status:** open.
+- **status:** done with ENGINE-ONE-TICK (25 December 2026): there is no clock exchange, so no start waits for one.
 
 ### Defect: on a slow page a run plays but its picture stands still (live-load-repair, 24 December 2026)
 
@@ -1019,14 +1057,14 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **evidence:** Chrome with the page's processor slowed twenty times: no drawn time passed in 6 of 6 runs (4 of `812706fc`, 2 of `85929552`). Slowed six times, the picture halts for 0.5 to 1.3 s with `812706fc` and for 0.6 to 5.5 s with `85929552`.
 - **cause:** probable, not proven. `WorkshopPoseHistory` keeps seven poses, 58 ms at 120 Hz. A page that handles them later than that finds no two poses around the time it wants to draw.
 - **destination:** the slow-run work and ENGINE-ONE-TICK. Owner: agent `a0172c2be9bc94caf`.
-- **status:** open.
+- **status:** the named cause is gone with ENGINE-ONE-TICK (`d3211df5`): there is no history of seven poses any more. Slowed 4 times with 133 parts the page shows 46 to 50 new pictures a second. Open: slowed 6 and 20 times, as in the evidence, was not measured again.
 
 ### Browsers whose clock moves in steps of 20 µs (live-load-repair, 24 December 2026)
 
 - **source_spec:** `_bmad-output/implementation-artifacts/spec-live-load-repair.md` (L15).
 - **summary:** Firefox and Safari have not been tried. A clock with 20 µs steps does not fit the declared 100 µs timestamp uncertainty, so that number itself must grow, and it is fixed in several places.
-- **destination:** the next clock slice. Owner: startup lane.
-- **status:** open.
+- **destination:** the browser checks of the release, for trying both browsers.
+- **status:** the clock part is done with ENGINE-ONE-TICK (25 December 2026): no timestamp crosses a worker, so there is no uncertainty to declare. Open: Firefox and Safari have still not been tried.
 
 ### A Bumper put down slightly overlapping the ball stops the Run (lesson-goal-hotfix, 24 December 2026)
 
@@ -1036,6 +1074,47 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **cause:** the reported speed was not too high but negative. A ball that touches two solids of one part at once was reported at the contact with the most load, also where the ball was leaving that solid, instead of the one it arrived at. No energy came in.
 - **destination:** none left.
 - **status:** done (contact-hit-report, 25 December 2026): a hit names the most loaded contact among those that arrived at the admission speed or faster (`ContactWorkHitReportTests`). Bumpers put down over the ball at x -3.5 to -3.0 and y 3.05 to 3.45 either run or are refused in words before the Run.
+
+### PLACEMENT-ASSISTANCE: parts do not glide into place at Run (lesson-goal-hotfix, 24 December 2026)
+
+- **source_spec:** `docs/design/difficulty-and-assistance.md` section 2 and `docs/design/visual-and-ux-design.md` section 6 (Difficulty Assistance Blend).
+- **summary:** the design says that a movable static part put down near its place glides there at Run. Every lesson carries the data for it (`position_window`, `rotation_window`, `max_position_correction`, `max_rotation_correction`, `blend`), but no simulation code reads it. Only the Receiver's guidance uses the profile.
+- **evidence:** `engine/PartAssistance.cs` held the quintic blend from ca84a4cb (27 September 2026). cf46eb99, "purge verified non-pipe legacy implementation" (10 October 2026), deleted it without a replacement. Today only templates, codecs, saves and tests name the fields.
+- **rationale:** a feature of its own, not part of the opening view; the lessons must forgive a miss without it.
+- **destination:** its own story, owner this lane, after the Bumper repair. It also lists other features that cf46eb99 removed and the design still describes.
+- **status:** open.
+
+### BENCH-EDGE: a ball rolls on in the air beyond the bench (lesson-goal-hotfix, 24 December 2026)
+
+- **source_spec:** `docs/design/visual-and-ux-design.md`, Workbench: a solid tabletop of 16.8 x 0.06 x 9.8 m.
+- **summary:** a ball that rolls off the bench goes on at bench height over an unseen floor. The solid must end where the drawn bench ends, and the ball must fall. What becomes of a body that falls for ever needs a defined answer; the design is to be searched for one first.
+- **evidence:** live playtest: a Basketball that rolls off the front slows and stops in mid-air after about 16 s.
+- **rationale:** a change of the shared physics scene, outside the opening view.
+- **destination:** its own story, owner this lane, after the second page commit.
+- **status:** open.
+
+### HOLLOW-PAIR-COST: one exact test of two pipe walls that nearly touch holds a frame (lesson-goal-hotfix, 25 December 2026)
+
+- **source_spec:** `spec-lesson-goal-hotfix.md` section 9, "One search in portions"; the frame limit there is 100 ms.
+- **summary:** a Pipe in hand that comes near another pipe's end needs one exact overlap test of two hollow shapes. The placement search can pause only between such tests. The query itself has to become cheaper.
+- **evidence:** Chrome, release build, 36 parts, on a Mac only: one frame in about 300 with a Pipe in hand took 100 to 167 ms, all others at most 33 ms. A click over a full bench, its search spread over frames, holds the page for at most 200 ms, and 800 ms slowed 4 times. A part of a full bench dragged across it took frames of up to 100 ms (Pipe) and 133 ms (Funnel), the same as before that change, and 367 and 433 ms slowed 4 times, against 300 and 400 ms before. On the bumper-shape branch, 25 December 2026, with the search changed (spec section 9): no frame over 67 ms at normal speed in nine sweeps, and one of 283 ms slowed 4 times, a 90 degree bend put on a bend. An 8 m Pipe dragged beside a 6.9 m Wall or beside another 8 m Pipe, 101 and 140 ms natively in a Debug build, took frames of at most 33 to 67 ms in Chrome, and 100 to 183 ms slowed 4 times. On `c2dc6485`, 26 December 2026, load 7 to 19: a click held the page for at most 67 ms, and 267 ms slowed 4 times; the longest frame with a part in hand or dragged was 67 ms, and 117 ms slowed 4 times (the dragged Pipe), 17 ms with the bend put on a bend. Natively that test takes about 1.7 ms; that it is the cause of the long frame follows from native timing, not from a measurement in the page. No real phone was measured. A Weight 0.16 m through the breech of a level cannon keeps the Simulation worker 67 to 100 % busy for as long as it lies there (Chrome, loaded Mac).
+- **rationale:** the query belongs to the shared physics engine, outside the opening view.
+- **destination:** the engine performance stories.
+- **status:** open; accepted by the coordinator for this slice.
+
+### WASHED-OUT-TOPS: pale tops lose their colour in the bench light (bumper-shape, 25 December 2026)
+
+- **summary:** washed-out tops are a matter of the whole scene (the bench too), not of one part. Owner: visual pass.
+- **status:** open.
+
+### KEEP-WORK: a reload loses the lesson and the machine (lesson-goal-hotfix, 24 December 2026)
+
+- **source_spec:** `docs/design/scene-graph-and-compilation.md` section on construction-only `Save`. It defines when a save is admitted and what it holds. A search of `docs/design` and the requirements on 24 December 2026 found no rule for what a reload or a return visit opens.
+- **summary:** after a reload the player finds an empty Free workshop: neither the lesson they were in nor the machine they were building. A saved machine returns only through Load.
+- **evidence:** live playtest by the playtest lane.
+- **rationale:** the design has no answer yet, so it needs a design decision first; the opening view does not depend on it.
+- **destination:** its own story, for the coordinator to schedule. Its first step is that decision.
+- **status:** open.
 
 ### A second window opened while a takeover is under way (live-load-repair blind review, Low, 24 December 2026)
 
@@ -1092,7 +1171,31 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
   2. A page slowed 6 and 20 times shows the ball moving in the frames that it draws, measured by the ball's height against the run clock. The play-faults slice repaired this for the present history of poses; the new ring must keep it, and remove the gap of about a second without a frame just after the start at 20 times.
 - **tests:** irregular, late and burst arrivals; any clock offset or drift between the workers, which must make no difference at all; 10 to 100 % speed; screens of 30, 60 and 120 Hz.
 - **owner and order:** the play-faults lane, its next slice, not before this slice's three open commits (pause rule, declared parts, box and ring) are in. The lane then first gives the coordinator its plan and what it would do differently.
-- **status:** open.
+- **status:** published as `d3211df5` on 26 December 2026 (`spec-engine-one-tick.md`).
+
+### PAGE-MEMORY-GROWTH: the page's memory grows for as long as the game is open (ENGINE-ONE-TICK, 26 December 2026)
+
+- **source_spec:** `_bmad-output/implementation-artifacts/spec-engine-one-tick.md`.
+- **summary:** a page with 142 parts grows by 4 to 5 MB a minute and does not stop within 40 Runs. The published main does the same, so ENGINE-ONE-TICK neither brings nor worsens it.
+- **evidence:** Chrome, compiled bundles, 142 standing parts, a Run of 25 s and a Reset of 5 s, 26 December 2026.
+  - The page's process after Reset at Run 1, 20 and 40: main (`2715d877`) 1,164, 1,223 and 1,267 MB; `01a86358` 841, 936 and 1,006 MB. Over the second half that is 4.7 and 4.6 MB a minute.
+  - **Not .NET:** after a forced full collection at Run 1, 5, 20 and 40 the live heap is 10.7, 10.2, 10.2 and 10.2 MB on the page, 5.3 MB in Simulation and 5.8 MB in Animation each time. It is as flat after 200 Runs of 3 s.
+  - **Not the workers:** the used pages of their wasm memories stop by Run 10, at 48 of 66.5 MB (Simulation) and 44 of 66.5 MB (Animation).
+  - **The page's wasm memory:** its used pages rise in Runs of 12 s with a Reset of 3 s, `3c6a35e3` 158, 164, 176, 196 and 219 MB at Run 1, 10, 30, 60 and 90, main 162, 168, 184, 209 and 237 MB at the same Runs. **It does not stop at the memory's size of 256 MB:** by Run 90 main's memory itself had grown to 307 MB. `3c6a35e3` still had 256 MB there; that its memory stops is not shown.
+  - The page's JavaScript heap grows by about 0.07 MB a Run in both. The graphics buffers do not grow.
+  - In Runs of 3 s the growth followed the time and not the number of Runs. That points to something done in each frame.
+- **what it needs:** three pages of 20 minutes each, one that stands in Build, one in a Run without parts and one with 142 parts, and the used pages of the page's memory; then the engine's own memory counter beside them; then what each frame hands over between .NET and the engine (strings, arrays, callables, handles that are not freed).
+- **cause (found on 26 December 2026):** Godot steps its own, unused physics 120 times a second, and its build without threads never frees the task groups that each step opens.
+- **after the repair:** 0.5 MB a minute over Runs 21 to 40, flat within the scatter. A page without parts rises by 15 MB in 20 minutes and falls again: .NET garbage collected late, shown with a forced collection.
+- **owner:** the ENGINE-ONE-TICK lane (agent `a02a9638971564291`), directly after its publication.
+- **status:** published as `4d9950c7` on 26 December 2026 (`spec-page-memory-growth.md`). It was deferred by the coordinator under the re-review exception (owner decision, 21 November 2026): confirmed after the third review pass, outside the repair diff, as old as main.
+
+### Screens above 165 Hz do not show quite even motion (ENGINE-ONE-TICK, 26 December 2026)
+
+- **source_spec:** `_bmad-output/implementation-artifacts/spec-engine-one-tick.md`.
+- **summary:** an observation, not a promise. The page draws 60 pictures a second. On screens faster than 165 Hz, frames that come unevenly still shift some pictures by one screen frame.
+- **evidence:** the blind reviewer's model of the rule with frames up to 2 ms early or late: 22 % of the distances are wrong at 240 Hz (51 % before `3c6a35e3`) and 48 % at 360 Hz. From 60 to 165 Hz the tests cover it.
+- **status:** open, without a date.
 
 ### HIDDEN-TAB-PAUSE: a tab that is hidden pauses its run (play faults, 24 December 2026)
 
@@ -1120,6 +1223,13 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **destination:** the first slice that adds a part with more than four airflow samples; it checks a jet on a fully loaded source.
 - **status:** open.
 
+### The page of a small phone on its side has no room for the menu (PLAY-TOOLS, 25 December 2026)
+
+- **source_spec:** `_bmad-output/implementation-artifacts/spec-play-tools.md` (the page is laid out for desktop and laptop windows).
+- **summary:** at 568 by 320 CSS pixels the list inside the Menu panel shows no whole button, so the row "Fine rotate" and the numbers below it are hard to reach. The panel stands between the top row (74 units) and Run (112 units above the lower edge), which leaves about 124 units with its margins.
+- **evidence:** the row `568, 320` of `TheKeysLieInsideThePageAndOffTheNumber` found no whole button to swipe on and was removed with this entry. The rows 412 by 915, 915 by 412, 320 by 568 and 360 by 740 stay.
+- **decision:** the user has set phones aside ("let's focus on desktop or laptop play only").
+- **destination:** the phone layout, when phones are taken up again. It restores the row.
 ### Asking the observation port for the committed state ends the page's .NET runtime (play faults, 25 December 2026)
 
 - **source_spec:** `_bmad-output/implementation-artifacts/spec-play-faults-1.md` (Fault 1g).
@@ -1160,4 +1270,59 @@ Each is outside the pass-2 repair diff and what it directly affects, and breaks 
 - **summary:** a bend with a sweep of 120 degrees or more that leans 1 to 2 degrees on a wide flat face has its nearest contact up to 9 mm too high.
 - **evidence:** the reviewer's contact probe; no shipped part is known to reach it. The code is older than this lane's changes.
 - **destination:** commit 10 of lane `play-faults` (box and cylinder against hollow solids), directly after the slow-run change.
+- **status:** open.
+
+### Tab does not lead from the menu button to the parts list (bumper-shape, 26 December 2026)
+
+- **source_spec:** `_bmad-output/implementation-artifacts/spec-parts-list.md`.
+- **summary:** Tab and the arrow keys stay within the panel that has the focus. From the menu button they never come to the parts list, so without a pointer no part can be taken from it.
+- **evidence:** Chrome, 26 December 2026, page of `c2dc6485`: after a click on a button in the parts panel, Tab goes through the list and Enter takes a part; from the menu button Tab does not leave the bar. It was so on main (`2715d877`) before this branch.
+- **decision:** deferred by the coordinator on 26 December 2026 under Re-review scope (owner decision, 21 November 2026).
+- **owner and destination:** the implementer of lane bumper-shape, in the package of `spec-placement-cues.md`.
+- **status:** open.
+
+### Several places write the building sentence of the status line themselves (review of `f594ffa6`, 26 December 2026)
+
+- **source_spec:** `_bmad-output/implementation-artifacts/spec-lesson-goal-hotfix.md` section 9.
+- **summary:** `Workshop.BuildStatus` says what fits the moment: a part in hand, a connection begun, a part chosen, or nothing. Only an accepted change that ends an old refusal uses it. Choosing a part, putting one down, Escape (`CancelTool`), going back to building (`SetBuildUi`), beginning a connection, a drag of the gizmo and the phases of a Run each write their own sentence. Each fits its moment today, but a new sentence has to be kept right in several places.
+- **what it needs:** the places that mean "what can be done now" use `BuildStatus`; news of a Run and of a drag stays where it is.
+- **decision:** deferred by the coordinator on 26 December 2026 under Re-review scope (owner decision, 21 November 2026).
+- **owner and destination:** the implementer of lane bumper-shape, in the package of `spec-placement-cues.md`.
+- **status:** open.
+
+### The name of the part in hand is empty after an Undo (bumper-shape, 26 December 2026)
+
+- **source_spec:** `_bmad-output/implementation-artifacts/spec-lesson-goal-hotfix.md` section 10.
+- **summary:** after an Undo with a part in hand, the name above the X button of the parts panel is empty. The part stays in hand, the status line says "Click to place" and the next click puts it down.
+- **evidence:** Chrome, page of `c2dc6485`. Same cause on main `d3211df5`, by reading: `UndoAsync` calls `Select(null)`, which empties the name, and nothing writes it again.
+- **decision:** deferred by the coordinator on 26 December 2026 under Re-review scope (owner decision, 21 November 2026): a new finding after the third pass, outside the last repair and what it directly affects, that breaks no hard rule, no required-now criterion and no gameplay.
+- **wording of the rule:** the last sentence of Re-review scope in `_bmad/custom/bmad-loop-protocol.md` lets only "a quality improvement to code or tests" wait, which is narrower than the review repair policy in `AGENTS.md`. The coordinator follows `AGENTS.md`, confirmed the decision knowing this, and reports that the owner has been told.
+- **owner and destination:** the implementer of lane bumper-shape, in the package of `spec-placement-cues.md`, its first item.
+- **status:** open.
+
+### On a slow line a second tab downloads the engine again (tabs during an update, 26 December 2026)
+
+- **source_spec:** `_bmad-output/implementation-artifacts/spec-honest-loading.md`, section "Repair after publication".
+- **summary:** when two tabs open the same new build together, Chrome lets the second one wait for `godot.wasm` only for some time. Then it downloads the file itself, and both tabs become slower. By its tests the page then drops the line about the other tab; that moment was not looked at in Chrome.
+- **evidence:** Chrome, a stand-in for Pages with 1,500 kB/s for all answers together and 0.4 s for each, 26 December 2026. With two tabs 0.7 to 1.6 s apart the site was asked twice for `godot.wasm` in each of five runs, and both tabs played after 41 to 55 s. With three tabs it was asked three times: 46, 69 and 69 s. One tab beside a running game took 37 s. It is older than the repair.
+- **what it could need:** the downloading tab already holds a browser lock with the build's name, so a second tab could wait for that lock before it asks for the file. It would then also wait for a tab whose download has stalled.
+- **decision:** the coordinator decides later (26 December 2026).
+- **status:** open.
+
+### A kick that squeezes a ball against a slope leaves energy in its store (strong parts, 30 December 2026)
+
+- **source:** the [Kick pass](../../docs/design/physics-core-and-soa.md#kick-pass); found when the strong parts met the Bumper lessons of main `8b58acd9`.
+- **summary:** a release's push is sized for its row free of every other row. A ball that lies on a slope and is pushed level into it does not take that push freely, so it leaves slower than the target speed while the store still holds energy. A Bumper that stands square to the slope is not affected.
+- **evidence:** a slope of one Ramp, Bumper at 8 m/s with a store of 32 J, 30 December 2026. Speed after the kick, with what stays in the store:
+
+  | Bumper and slope | Basketball | Bowling ball |
+  | --- | --- | --- |
+  | upright, 10° | 6.3 m/s, 8.3 J | 2.7 m/s, 12.3 J |
+  | upright, 20° | 5.1 m/s, 12.8 J | 1.9 m/s, 19.5 J |
+  | upright, 30° | 4.0 m/s, 17.4 J | 0.5 m/s, 26.5 J |
+  | square to the slope, 10° to 30° | 8.0 m/s, 0.4 to 1.5 J | 4.0 to 4.1 m/s, 0 J |
+
+  Without the slope's grip in the Kick pass (a throwaway switch) the Basketball leaves the upright Bumper at 7.2, 6.3 and 5.5 m/s: the grip is one part of the shortfall, the level push into the slope the other.
+- **what it could need (option B):** a kick against a support uses what is left in its store, up to its target speed. The push would then be sized with the rows that hold the ball, and no release may pay more than its store holds.
+- **decision:** deferred by the coordinator on 30 December 2026 as a later engine question. The three Bumper lessons no longer depend on it: the foot of their slope is level with the bench, and the ball meets the kick ring on the flat.
 - **status:** open.

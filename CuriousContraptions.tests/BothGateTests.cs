@@ -198,8 +198,8 @@ public sealed class BothGateTests
         var conditionOnly=construction with {Connections=construction.Connections.Without(Link(3,4))};
         Assert.Empty(WorkshopSupplyCompiler.Compile(RuntimeTestServices.Core.Supply, conditionOnly,DeclaredPhysics.Of).UpstreamSources(clockNode));
         Assert.Throws<ArgumentOutOfRangeException>(()=>CompiledSupplyGraph.Evaluate((LogicGateOperation)255,[true,true]));
-        EditRefusal.Is(WorkshopEditRejection.InvalidConnection,()=> (construction with {Connections=construction.Connections.With(Link(1,4,GatePorts.First))}).Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
-        EditRefusal.Is(WorkshopEditRejection.InvalidConnection,()=> (construction with {Connections=construction.Connections.With(Link(1,4,new PortId("invalid")))}).Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
+        EditRefusal.Is(WorkshopEditRejection.AlreadyConnected,()=> (construction with {Connections=construction.Connections.With(Link(1,4,GatePorts.First))}).Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
+        EditRefusal.Is(WorkshopEditRejection.MalformedConnection,()=> (construction with {Connections=construction.Connections.With(Link(1,4,new PortId("invalid")))}).Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
         Assert.DoesNotContain(DeclaredPorts.Current.Of(Kind).ToArray(),port=>port.Domain==WorkshopConnectionDomain.Activation);
     }
     [Fact]
@@ -253,7 +253,7 @@ public sealed class BothGatePresentationTests(NativeSceneFixture godot)
 {
     internal static WorkshopResponse Response(WorkshopRead read,ulong publication)=>
         new(default,WorkshopResponseKind.Read,new(WorkshopCommandOutcome.Applied,WorkshopRejection.None),
-            WorkshopSimulationPhase.Running,read,new(101,206),new(publication),new(1),new(1),new(1),new(read.Tick.Value));
+            WorkshopSimulationPhase.Running,read,new(101,206),new(publication),new(1),new(1),new(read.Tick.Value));
 
     [Fact]
     public async Task ThreeNativeLampsFollowCommittedInputsAndSupplyThroughHideAndReset()

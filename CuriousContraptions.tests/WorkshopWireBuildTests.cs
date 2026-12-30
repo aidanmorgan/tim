@@ -362,7 +362,7 @@ public sealed class WorkshopWireBuildTests
     [Theory]
     [InlineData(".runtime-build/tools/e2e", true)]
     [InlineData(".runtime-build/tools/e2e/.wire/curious-contraptions/wire/retired-probe.js", false)]
-    [InlineData("CuriousContraptions.web/wwwroot/pose-ring.js", false)]
+    [InlineData("CuriousContraptions.web/wwwroot/tick-ring.js", false)]
     public void LinkedRuntimeOutputsRefuseReuseReconciliationAndClean(string relativePath, bool directory)
     {
         using var copy = WireBuildCopy.CreateAbstractions();
@@ -473,7 +473,7 @@ public sealed class WorkshopWireBuildTests
         Assert.True(redirectedBuild.ExitCode == 0, redirectedBuild.Report);
         Assert.True(File.Exists(copy.PathOf(TypeScriptEntry)));
         Assert.True(File.Exists(copy.PathOf(TypeScriptStamp)));
-        Assert.True(File.Exists(copy.PathOf("CuriousContraptions.web/wwwroot/pose-ring.js")));
+        Assert.True(File.Exists(copy.PathOf("CuriousContraptions.web/wwwroot/tick-ring.js")));
         copy.LoadCompiledWireModule(".runtime-build/" + Path.ChangeExtension(PuzzleRecordModule, ".js"));
         copy.LoadCompiledWireModule(".runtime-build/tools/runtime/pipe|proof.js");
 

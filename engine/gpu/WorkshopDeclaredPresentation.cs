@@ -62,25 +62,6 @@ public sealed class WorkshopDeclaredPresentation : IWorkshopDeclaredPresentation
     }
 
     private readonly record struct StagedTrack(float Input, CommittedRatePhase.Segment? PendingRate, AnimationValue Projected);
-    private readonly List<MechanicalLinkGeometry> _geometry = new();
-    private readonly List<MechanicalLinkSample> _geometrySamples = new();
-    /// <summary>The existing worker turn supplies its qualified lower master bound. Never relabel a newer physical read
-    /// with the earlier animation deadline; defer that read until an existing turn can causally observe it.</summary>
-    public IReadOnlyList<MechanicalLinkSample> MechanicalSamples(WorkshopSchedule schedule, PulseOrdinal pulse, MasterTimeNanoseconds observedAt)
-    {
-        _geometrySamples.Clear();
-        if (schedule.World.WorldGeneration != _latest.Read.Epoch || schedule.World.Epoch != _latest.Projection ||
-            schedule.Settings != _construction.Settings) throw new ArgumentException("Foreign geometry schedule.");
-        if (observedAt.Value < schedule.InstalledAt.Value || pulse.Value < schedule.FirstAnimation.Value ||
-            WorkshopPulse.Deadline(schedule.Settings.AnimationRate, pulse).Value > observedAt.Value ||
-            _latest.Read.Tick.Value < schedule.World.AnchorTick.Value ||
-            _latest.Read.Tick.Value > WorkshopProjection.DueTick(schedule.World, schedule.Settings, observedAt).Value)
-            return _geometrySamples;
-        foreach (var geometry in _geometry)
-            _geometrySamples.Add(new(schedule.World.WorldGeneration, schedule.World.Epoch.Value, pulse, observedAt, geometry));
-        return _geometrySamples;
-    }
-    public IReadOnlyList<MechanicalLinkGeometry> MechanicalGeometry => _geometry;
     private ulong _lastSequence;
     /// <summary>Event records the cursor skipped (lapped or reused while copied) in this installation: cumulative and typed. A lapped
     /// cue is lost and never replayed; committed levels self-correct from the next read.</summary>
@@ -316,8 +297,7 @@ public sealed class WorkshopDeclaredPresentation : IWorkshopDeclaredPresentation
 
     public void Accept(WorkshopResponse response)
     {
-        if (response.Session != _latest.Session || response.MasterGeneration != _latest.MasterGeneration ||
-            response.Cadence != _latest.Cadence || response.Projection != _latest.Projection ||
+        if (response.Session != _latest.Session || response.Cadence != _latest.Cadence || response.Projection != _latest.Projection ||
             response.Read.Epoch != _latest.Read.Epoch || response.Read.Revision.Value < _latest.Read.Revision.Value ||
             response.Read.Tick.Value < _latest.Read.Tick.Value || response.Read.PhysicalRevision.Value < _latest.Read.PhysicalRevision.Value ||
             response.Publication.Value <= _latest.Publication.Value)
@@ -336,7 +316,7 @@ public sealed class WorkshopDeclaredPresentation : IWorkshopDeclaredPresentation
     private StagedTrack[] StageRebind(ICompiledScene construction, WorkshopResponse endpoint)
     {
         if (!CanRetain(construction, endpoint) || endpoint.Session != _latest.Session ||
-            endpoint.MasterGeneration != _latest.MasterGeneration || endpoint.Projection.Value <= _latest.Projection.Value ||
+            endpoint.Projection.Value <= _latest.Projection.Value ||
             endpoint.Cadence.Value < _latest.Cadence.Value || endpoint.Read.Tick.Value < _latest.Read.Tick.Value ||
             endpoint.Read.PhysicalRevision.Value < _latest.Read.PhysicalRevision.Value ||
             endpoint.Read.Revision.Value < _latest.Read.Revision.Value || endpoint.Publication.Value != 0)
@@ -684,21 +664,7 @@ public sealed class WorkshopDeclaredPresentation : IWorkshopDeclaredPresentation
         throw new ArgumentException("Declared presentation query is absent from the committed read.");
     }
 
-    /// <summary>Worker schedule evaluation cannot outrun its admitted committed read. A stopped projection holds its anchor;
-    /// running interpolation is bounded by that same committed world, so Pause/Step/Completed never rewind retained channels.</summary>
-    public IReadOnlyList<DeclaredPresentationSample> Advance(WorkshopSchedule schedule, PhysicalTime master)
-    {
-        if (schedule.World.WorldGeneration != _latest.Read.Epoch || schedule.World.Epoch != _latest.Projection ||
-            schedule.Settings != _construction.Settings)
-            throw new ArgumentException("Foreign declared presentation schedule.");
-        var anchor = new PhysicalTime(checked(schedule.World.AnchorTick.Value * _substeps));
-        var committed = new PhysicalTime(checked(_latest.Read.Tick.Value * _substeps));
-        if (anchor > committed) throw new ArgumentException("Projection exceeds admitted committed time.");
-        var shown = schedule.World.ShownTime(schedule.Settings, _latest.Read.Tick, _latest.Lost, master);
-        // A run that has just lost time is due a little less than it has already shown: that stays.
-        return Advance(shown < _time ? _time : shown);
-    }
-
+    /// <summary>Every channel at one moment of the world's time, which never goes back.</summary>
     public IReadOnlyList<DeclaredPresentationSample> Advance(PhysicalTime worldTime)
     {
         if (worldTime < _time)
@@ -710,9 +676,6 @@ public sealed class WorkshopDeclaredPresentation : IWorkshopDeclaredPresentation
             DrainCues(track);
         _batch.Advance(++_frame, default, _time);
         _samples.Clear();
-        _geometry.Clear();
-        foreach (var link in _construction.MechanicalLinks)
-            _geometry.Add(MechanicalLinkPresentation.Evaluate(link, _latest.Read, _construction.Physics));
         foreach (var track in _tracks)
             if (track.Visible)
                 _samples.Add(new(track.Target, track.Owner, track.Index, ReadSample(track)));

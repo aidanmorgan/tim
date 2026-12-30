@@ -14,9 +14,9 @@ public sealed class WoundSpringElementDeclaration : ISliderElement, IHingeElemen
         "A belt winds a finite spring. Its latch holds charge after power stops; a separate trigger releases the guided plunger.",
         new(.4f, .72f, .79f, 1f), 41, "res://elements/WoundSpring/icon.svg",
         ScenePath: "res://elements/WoundSpring/wound_spring.tscn",
-        [new("stiffness", ParameterUnit.NewtonPerMetre, ParameterKind.Real, 40f, 240f, 160f, []),
-         new("stroke", ParameterUnit.Metre, ParameterKind.Real, .2f, .8f, .8f, []),
-         new("winding_lead", ParameterUnit.MetrePerRadian, ParameterKind.Real, .025f, .2f, .1f, [])]);
+        [new("stiffness", "Stiffness", ParameterUnit.NewtonPerMetre, ParameterKind.Real, 40f, 240f, 160f, []),
+         new("stroke", "Stroke", ParameterUnit.Metre, ParameterKind.Real, .2f, .8f, .8f, []),
+         new("winding_lead", "Winding per turn", ParameterUnit.MetrePerRadian, ParameterKind.Real, .025f, .2f, .1f, [])]);
     public ElementFootprint Footprint => new(3, 2, 1, 1);
     public SimulationDomain SupportedDomains => SimulationDomain.Mechanical | SimulationDomain.Signal;
     public KinematicMode KinematicMode => KinematicMode.Static;
@@ -57,11 +57,11 @@ public sealed class WoundSpringElementDeclaration : ISliderElement, IHingeElemen
     public IReadOnlyList<PortDescriptor> Ports =>
     [
         new(DriveIn, SimulationDomain.Mechanical, PortDirection.Input, PortRole.DriveIn,
-            new("DriveIn"), null, new(-.62f, -.55f, .55f), Vector3.UnitZ,
+            new("Turning in"), null, new(-.62f, -.55f, .55f), Vector3.UnitZ,
             Coordinate: new(CoordinateKind.Revolute, 0), CoordinatePerRadian: -1f,
             MechanicalRim: new(new(0), new(-.62f, -.55f, .55f), Quaternion.Identity, .26f, 1f)),
         new(ActivationIn, SimulationDomain.Signal, PortDirection.Input, PortRole.ActivationIn,
-            new("ActivationIn"), PortSignalKind.Pulse, new(.62f, -.55f, .55f), Vector3.UnitZ)
+            new("Let go"), PortSignalKind.Pulse, new(.62f, -.55f, .55f), Vector3.UnitZ)
     ];
     public IReadOnlyList<SignalNodeDescriptor> SignalNodes =>
         [new SignalPhysicalRequestDescriptor(new("release"), CuriousContraptions.Gpu.LocalPhysicalRequestTarget.ForRetention(new(1)), PhysicalRequestOperation.Release)];

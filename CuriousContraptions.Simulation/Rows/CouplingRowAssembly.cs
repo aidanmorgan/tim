@@ -50,7 +50,7 @@ internal sealed class CouplingRowAssembly
     /// un-negated row, which the window's close credits at the driven coordinate's start and end rates.</summary>
     public static void AccumulateWindows(RowTable table, ReadOnlySpan<float> impulses, IReadOnlyList<SimMechanicalTransmission> transmissions)
     {
-        for (var r = 0; r < table.Count; r++)
+        foreach (var r in table.Rows)
         {
             if (table.Key[r].Family != RowFamily.RatioRow) continue;
             var transmission = transmissions[(int)table.Key[r].Source];

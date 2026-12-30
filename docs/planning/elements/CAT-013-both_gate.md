@@ -84,7 +84,7 @@ Map families, for navigation only (D14): AnimationEvaluation, AnimationLifecycle
 | Loops | supply network cycle rule: a cycle of monotone nodes settles from unpowered each solve; a cycle holding a nonmonotone node is refused before any solve | the operation's monotonicity |
 | Lamps | presentation bindings on committed socket reads | the nine bindings |
 
-**Capability probe.** 6 present, 0 untested, 1 narrower, 0 missing.
+**Capability probe.** 7 present, 0 untested, 0 narrower, 0 missing.
 
 | Capability | Status | Symbol | Test |
 |---|---|---|---|
@@ -94,14 +94,14 @@ Map families, for navigation only (D14): AnimationEvaluation, AnimationLifecycle
 | Committed socket lamps | present | `PresentationDriver.CommittedElectricalSocket` | `BothGatePresentationTests.ThreeNativeLampsFollowCommittedInputsAndSupplyThroughHideAndReset` |
 | Proud parts collide; markings are flat | present | scene `col_*` nodes | `BothGateTests.EverySuppliedGateDeclaresItsBodyFootAndProudPartsInOrder`; `FaceMarkingTests.EveryPrintedSurfaceIsPresentFrontFacingAndAttachedToTheRotatingFace` |
 | Save, load and Reset | present | `WorkshopSaveCodec` | `BothGateTests.SeparateConditionsAndEnergyDriveActualConsumer` (decoded save equality, then Reset state, `BothGateTests.cs:64–81`) |
-| A node's own output wired to its own input | narrower | `SupplyTopology.ValidateEdges` refuses every self-edge as `InvalidConnection` (`engine/gpu/SupplyRoute.cs:50–54`) before the cycle rule runs | Requirement CAT-013 admits And cycles. Owner: `ENGINE-SIGNAL-NODES`, its self-edge rule row (owner decision 3a; row text in batch B readiness, gap 3) |
+| A node's own output wired to its own input | present | the cycle rule in `SupplyAdmission` (`engine/gpu/SupplyAdmission.cs`): a monotone gate is admitted, any other is refused as `NonmonotoneFeedback` | `SupplySelfEdgeTests.ASelfEdgeOnAMonotoneLogicNodeIsAdmittedAndNeverPowersItself`; requirement CAT-013 admits And cycles |
 
 **Conformance (owner addendum, 22 November 2026): conforms with one fix.**
 - Declaration data only: holds. A search of `engine`, `ui` and every non-test `CuriousContraptions.*` project for the five package ids, classes and namespaces found no reference (`docs/planning/elements/readiness/audits/elements-batch-b.md` §5). The gate law is selected by the declared `LogicGateOperation`, a closed enum.
 - Three layers: hold. Every static proud solid has its own collider; the markings are flat prints; the bindings change colour only.
 - One-way flow, typing and flat state: hold, with the counts in section 2.
 - Fix (done): the unread `ElectricalNodes` ratings were deleted (section 7; D6; resolved by ENGINE-SUPPLY-DEMAND).
-- Shared contracts the gates use, not the gates: the socket glyphs `First` and `Second` are a per-product table in shared code (audit E3), owned by `ENGINE-CAPABILITY-INSTANCES` sub-slice B2 (glyph assets shipped by the package). Audit E2's two-input node is resolved: sub-slice B1 delivered the N-input boolean node, which declares its inputs by local id.
+- Shared contracts the gates use, not the gates: audit E2's two-input node is resolved: sub-slice B1 delivered the N-input boolean node, which declares its inputs by local id.
 
 **Performance fitness.** The body is static and is never integrated. Ten colliders against the two of the original housing has one reason: visible = solid. The face panel stands 4.5 cm proud of the body, and each lamp and socket is a drawn sphere standing clear of the housing, so each has its own primitive; merging them into a larger box would collide where nothing is drawn. No collider is cosmetic. The cost for many instances is a recorded engine gap, not measured: "Per-instance collider growth from visible = solid" (`_bmad-output/implementation-artifacts/deferred-work.md:177–179`), owned by the performance qualification gate P0-034. The logic node costs one row in the ordered supply solve per tick. The authorities state no per-part budget, so none is claimed here.
 
@@ -118,7 +118,7 @@ Map families, for navigation only (D14): AnimationEvaluation, AnimationLifecycle
 | G3 | A gate output is powered only when its supply node is powered AND the operation is true for the committed condition inputs. | `engine/BinaryCircuit.cs@a6c914e:L136-L138` | carry forward |
 | G4 | Condition and supply must be three distinct nodes; undefined operation rejects. | `engine/BinaryCircuit.cs@a6c914e:L86-L96` | carry forward |
 | G5 | Any cycle containing an Xor, Nor or Nand gate rejects at construction with the cycle's nodes; And/Or cycles are allowed and settle from the unpowered least fixed point. | `engine/BinaryCircuit.cs@a6c914e:L104-L112` | carry forward (delivered for all five gates once Story 9.8b adds Xor) |
-| G6 | Rejected feedback message: "Break the wire loop through <part ids>. XOR, NOR and NAND outputs cannot feed their own inputs." | `engine/ElectricalNetwork.cs@a6c914e:L116-L122` | carry forward the content; DESIGN keeps it in build mode on the bottom status line |
+| G6 | Rejected feedback message: "Break the wire loop through <part ids>. XOR, NOR and NAND outputs cannot feed their own inputs." | `engine/ElectricalNetwork.cs@a6c914e:L116-L122` | the refusal is carried forward, its words are not: the status line says "This would never settle." and names no part or operation |
 | G7 | All 5 × 4 truth rows × supply on/off × id order: the supplied load — a Powered gate (`powered_gate`, CAT-051) in the legacy tests — is powered iff supply ∧ truth; reconnecting links in reverse order gives the same result; removing every battery link leaves the load unpowered. | `CuriousContraptions.tests/ElectricalLogicTests.cs@a6c914e:L26-L62`, `CuriousContraptions.tests/ElectricalLogicTests.cs@a6c914e:L15-L15` and `CuriousContraptions.tests/BinaryCircuitTests.cs@a6c914e:L5-L21` | carry forward |
 | G8 | Catalogue map used by all gate tests: And→`both_gate`, Or→`electrical_or`, Xor→`electrical_xor`, Nor→`electrical_nor`, Nand→`electrical_nand`. | `CuriousContraptions.tests/ElectricalLogicTests.cs@a6c914e:L14-L21` | carry forward as a typed mapping |
 | G9 | Ports, gate declaration, art, indicators as in section 2. | `parts/ElectricalLogicPart.cs@a6c914e:L22-L36` and `parts/ElectricalLogicPart.cs@a6c914e:L42-L95` | carry forward |
@@ -189,7 +189,7 @@ Checked against `elements/BothGate`, its scene and its tests on published main `
 - Closure: EL-133 to EL-137 close through `spec-closure-review-electrical-gates.md` after the engine programme (owner decision 3a), once `ENGINE-SIGNAL-NODES` (its self-edge rule row) is published.
 
 **Residuals.**
-- **Self-edge (narrower, section 3).** The Workbench connect tool refuses a same-part target (`ui/WorkshopConnections.cs:106`, "Choose another part with a matching input socket."), so a player cannot make this wire; only a save or a command can carry it. It is not a player-reachable defect. Owner: `ENGINE-SIGNAL-NODES` (its self-edge rule row).
+- **Self-edge (narrower, section 3).** With the Power tool a player can lay this wire by pressing two points of the same gate ([Laying a strand](../../design/player-experience.md#drawing), rule 4); the cycle rule of section 3 judges it like any other loop, and a refusal says why. Owner of the rule: `ENGINE-SIGNAL-NODES` (its self-edge rule row).
 - **Forward-only refactor done: unread ratings.** `ElectricalNodes` and its four unread rating values were deleted with the type; the package declares only its supply graph (D6; resolved by ENGINE-SUPPLY-DEMAND).
 - [Current consumers](../invest/current-consumers.md#cat-013-i) names the Motor as the first visible consumer. Decided under the standing delegation: the native consumer stays the Powered gate, because a consumer reads one route law whatever part it is, and the Motor recipe is kept for the browser phase.
 - Requirement row CAT-013 stays unchecked until the post-catalogue browser phase.

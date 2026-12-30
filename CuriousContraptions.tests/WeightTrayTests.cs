@@ -138,8 +138,9 @@ public sealed class WeightTrayTests(NativeSceneFixture godot)
     {
         var parts = Circuit(2f).Instances;
         Wires([PlayRun.Supply(2, 1), PlayRun.Supply(1, 3), PlayRun.Signal(1, 4)]);
-        foreach (var kind in new[] { WorkshopConnectionDomain.Activation, WorkshopConnectionDomain.Electrical })
-            EditRefusal.Is(WorkshopEditRejection.InvalidConnection,
+        foreach (var (kind, cause) in new[] { (WorkshopConnectionDomain.Activation, WorkshopEditRejection.SocketKindDiffers),
+            (WorkshopConnectionDomain.Electrical, WorkshopEditRejection.MalformedConnection) })
+            EditRefusal.Is(cause,
                 () => Wires([new(new(1), new PortId("ActivationOut"), new(3), new PortId("PowerIn"), kind)]));
 
         void Wires(WorkshopConnection[] wires) => new WorkshopConnections(wires).Validate(RuntimeTestServices.Core.Supply, parts);

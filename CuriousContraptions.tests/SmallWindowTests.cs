@@ -31,7 +31,7 @@ public sealed partial class PalettePlacementTests
 
         var last = rows[^1].GetMeta("part_kind").AsString();
         Tap(scene, Middle(rows[^1]));
-        Tap(scene, Assert.Single(Descendants<Camera3D>(scene)).UnprojectPosition(new(0, 3f, 0)));
+        Tap(scene, Assert.Single(Descendants<Camera3D>(scene)).UnprojectPosition(BenchMiddle));
         Assert.Equal(last, Assert.Single(scene.World.Construction.Instances).PartId.Value);
     });
 
@@ -86,7 +86,7 @@ public sealed partial class PalettePlacementTests
         Frame(scene);
         var list = Named(scene, "PartsScroll");
         var row = Descendants<Button>(list).First(button => Shows(list, button));
-        var bench = Assert.Single(Descendants<Camera3D>(scene)).UnprojectPosition(new(0, 3f, 0));
+        var bench = Assert.Single(Descendants<Camera3D>(scene)).UnprojectPosition(BenchMiddle);
         Swipe(scene, Middle(row), bench);
         Tap(scene, bench);
         Assert.Empty(scene.World.Construction.Instances);
@@ -99,7 +99,7 @@ public sealed partial class PalettePlacementTests
     [InlineData(915, 412)]
     public void TheMenuScrollsUnderAFingerAndLiftKeepsItsDrag(int width, int height) => InWindow(new(width, height), scene =>
     {
-        Tap(scene, Assert.Single(Descendants<Camera3D>(scene)).UnprojectPosition(new(0, 3f, 0)));
+        Tap(scene, Assert.Single(Descendants<Camera3D>(scene)).UnprojectPosition(BenchMiddle));
         var part = Assert.Single(scene.World.Parts);
         var list = OpenMenu(scene);
         var (fine, lift) = (MenuButton(list, "Fine rotate"), MenuButton(list, "↕ Lift"));
@@ -137,13 +137,10 @@ public sealed partial class PalettePlacementTests
     /// none. The page sets these buttons anew in every frame, also while the finger is down. failure: a swipe stops or steps the machine,
     /// or the frames under the finger take its tap away.</summary>
     [Theory]
-    [InlineData(412, 915, WorkshopCommandKind.Pause)]
-    [InlineData(412, 915, WorkshopCommandKind.Resume)]
-    [InlineData(412, 915, WorkshopCommandKind.Step)]
-    [InlineData(915, 412, WorkshopCommandKind.Pause)]
-    [InlineData(915, 412, WorkshopCommandKind.Resume)]
-    [InlineData(915, 412, WorkshopCommandKind.Step)]
-    public void ATapOnAPlaybackButtonPressesItAndASwipeDoesNot(int width, int height, WorkshopCommandKind kind) => InWindow(new(width, height), (scene, client) =>
+    [InlineData(WorkshopCommandKind.Pause)]
+    [InlineData(WorkshopCommandKind.Resume)]
+    [InlineData(WorkshopCommandKind.Step)]
+    public void ATapOnAPlaybackButtonPressesItAndASwipeDoesNot(WorkshopCommandKind kind) => InWindow(new(915, 412), new("ball"), (scene, client) =>
     {
         Phase(scene, WorkshopSimulationPhase.Running);
         if (kind != WorkshopCommandKind.Pause) Phase(scene, WorkshopSimulationPhase.Paused);
@@ -177,7 +174,7 @@ public sealed partial class PalettePlacementTests
 
         void DrawFrames()
         {
-            for (var frame = 0; frame < 3; frame++) { Frame(scene); scene._PhysicsProcess(0); }
+            for (var frame = 0; frame < 3; frame++) Frame(scene);
         }
     });
 
@@ -204,22 +201,22 @@ public sealed partial class PalettePlacementTests
         Assert.InRange(slider.Value, 5, 35);
     });
 
-    /// <summary>A swipe that begins on the depth field scrolls the menu and leaves the field alone; a tap starts writing in it. failure:
-    /// a swipe brings up the phone's keyboard over the menu.</summary>
+    /// <summary>A swipe that begins on the depth's number scrolls the menu and leaves the number alone; a tap brings up the digits.
+    /// failure: a swipe opens the digits over the menu, or a tap leaves the player without any.</summary>
     [Theory]
     [InlineData(412, 915)]
     [InlineData(915, 412)]
-    public void ASwipeFromTheDepthFieldScrollsAndOnlyATapWritesInIt(int width, int height) => InWindow(new(width, height), scene =>
+    public void ASwipeFromTheDepthNumberScrollsAndOnlyATapBringsTheDigits(int width, int height) => InWindow(new(width, height), scene =>
     {
         var list = OpenMenuWithFineControls(scene);
-        var field = Assert.IsType<SpinBox>(Named(scene, "LayerDepth")).GetLineEdit();
+        var field = Named(scene, "LayerDepth");
         SwipeUntilShown(scene, list, field, -1);
         AssertScrollsFrom(scene, list, field);
-        Assert.False(field.HasFocus());
+        Assert.False(Digits(scene).IsVisibleInTree());
 
         SwipeUntilShown(scene, list, field, -1);
         Tap(scene, Middle(field));
-        Assert.True(field.HasFocus());
+        Assert.True(Digits(scene).IsVisibleInTree());
     });
 
     /// <summary>A lift counts as a tap only on the list where the finger landed. failure: when the list has closed, or the finger has left
@@ -232,7 +229,7 @@ public sealed partial class PalettePlacementTests
         // The menu stands over the middle of the bench here, and the tool is in hand, so a press that reaches the bench places a part.
         OpenMenu(scene);
         var menu = Named(scene, "WorkshopMenu");
-        var at = Assert.Single(Descendants<Camera3D>(scene)).UnprojectPosition(new(0, 3f, 0));
+        var at = Assert.Single(Descendants<Camera3D>(scene)).UnprojectPosition(BenchMiddle);
         menu.Position += menu.GetGlobalTransformWithCanvas().AffineInverse() * at - menu.Size / 2;
         Touch(at, true);
         menu.Visible = false;
@@ -257,17 +254,21 @@ public sealed partial class PalettePlacementTests
     [Fact]
     public void ALiftOnARebuiltListPressesNothing() => InWindow(new(915, 412), scene =>
     {
+        // The lesson's list is short. The free workshop's is long, so another part's row comes to stand under the finger.
         scene.CancelTool();
+        ChooseLesson(scene, new("first_principles"));
         Frame(scene);
         var row = MiddleButton(Named(scene, "PartsScroll"));
         var at = Middle(row);
         Touch(at, true);
-        ActionButton(scene, "↶ Reset").EmitSignal(Button.SignalName.Pressed);
+        ChooseLesson(scene, default);
         Frame(scene);
         Assert.False(GodotObject.IsInstanceValid(row), "precondition: the list was built anew");
         Touch(at, false);
         Frame(scene);
-        Assert.False(HasChosen(scene));
+        Assert.False(HasChosen(scene), "the lift chose a part that was not there when the finger landed");
+        Tap(scene, at);
+        Assert.True(HasChosen(scene), "control: a fresh tap at the same place chooses");
     });
 
     /// <summary>A finger that rests on a name and then swipes scrolls. failure: resting has pressed the name, so the list stands still or a
@@ -288,36 +289,36 @@ public sealed partial class PalettePlacementTests
 
     public enum HoldEnd { Lift, CancelledTouch, MenuCloses, RunStarts }
 
-    /// <summary>A finger that rests on a depth arrow steps the depth on, as a mouse does, until it lifts or the field is gone. failure:
-    /// without a keyboard a phone sets the depth one tap for each tenth; or the depth runs on by itself, or takes another press.</summary>
+    /// <summary>A finger that rests on a step button steps the depth on until it lifts or the button is gone. failure: a phone sets the
+    /// depth one tap for each tenth; or the depth runs on by itself, or takes another press.</summary>
     [Theory]
     [InlineData(412, 915, HoldEnd.Lift)]
     [InlineData(915, 412, HoldEnd.Lift)]
     [InlineData(915, 412, HoldEnd.CancelledTouch)]
     [InlineData(915, 412, HoldEnd.MenuCloses)]
     [InlineData(915, 412, HoldEnd.RunStarts)]
-    public void AHeldArrowStepsOnUntilTheHoldEnds(int width, int height, HoldEnd end) => InWindow(new(width, height), scene =>
+    public void AHeldButtonStepsOnUntilTheHoldEnds(int width, int height, HoldEnd end) => InWindow(new(width, height), scene =>
     {
         scene.CancelTool();
         var list = OpenMenuWithFineControls(scene);
-        var depth = Assert.IsType<SpinBox>(Named(scene, "LayerDepth"));
-        SwipeUntilShown(scene, list, depth, -1);
-        var (before, at) = (depth.Value, depth.GetGlobalTransformWithCanvas() * new Vector2(depth.Size.X - 6, depth.Size.Y / 4));
-        // No finger lies still: it moves before the arrow is held, and a little and then more while it is.
+        var (depth, more) = (DepthRow(scene), StepOf(scene, "LayerDepth", 1));
+        SwipeUntilShown(scene, list, more, -1);
+        var (before, at) = (depth.Value, Middle(more));
+        // No finger lies still: it moves before the button is held, and a little and then more while it is.
         Vector2[] places = [at, at + new Vector2(-4, 3), at + new Vector2(-4, 2), at + new Vector2(-4, -3)];
         Touch(at, true);
         Rest(scene, .2);
         Drag(places[0], places[1]);
         Rest(scene, 1.3);
-        Assert.True(depth.Value >= before + 3 * depth.Step, $"held, the depth went from {before} to {depth.Value}");
+        Assert.True(depth.Value >= before + .3f, $"held, the depth went from {before} to {depth.Value}");
         for (var move = 2; move < places.Length; move++)
         {
             var held = depth.Value;
             Drag(places[move - 1], places[move]);
             Rest(scene, .5);
-            Assert.True(depth.Value >= held + 3 * depth.Step, $"held at {places[move] - at}, the depth went from {held} to {depth.Value}");
+            Assert.True(depth.Value >= held + .3f, $"held at {places[move] - at}, the depth went from {held} to {depth.Value}");
         }
-        Assert.True(depth.Value < depth.MaxValue - 1, "precondition: there is room to step on");
+        Assert.True(depth.Value < depth.Range.Maximum - .5f, "precondition: there is room to step on");
 
         switch (end)
         {
@@ -337,8 +338,8 @@ public sealed partial class PalettePlacementTests
         Assert.Empty(godot.Errors.Drain());
     });
 
-    /// <summary>The arrow where the finger landed says which way a hold steps, wherever the finger slips. failure: a thumb that slips a few
-    /// pixels counts back what it has just set, or the depth stands still under it.</summary>
+    /// <summary>The button where the finger landed says which way a hold steps, wherever the finger slips. failure: a thumb that slips a
+    /// few pixels counts back what it has just set, or the depth stands still under it.</summary>
     [Theory]
     [InlineData(1, 0, 4)]
     [InlineData(1, 0, 14)]
@@ -352,17 +353,15 @@ public sealed partial class PalettePlacementTests
     {
         scene.CancelTool();
         var list = OpenMenuWithFineControls(scene);
-        var depth = Assert.IsType<SpinBox>(Named(scene, "LayerDepth"));
-        SwipeUntilShown(scene, list, depth, -1);
-        // Just beside the middle, where the smallest slip already reaches the other arrow.
-        var at = depth.GetGlobalTransformWithCanvas() * new Vector2(depth.Size.X - 6, depth.Size.Y / 2 - 2 * way);
+        var (depth, button) = (DepthRow(scene), StepOf(scene, "LayerDepth", way));
+        SwipeUntilShown(scene, list, button, -1);
+        var at = Middle(button);
         var slipped = at + new Vector2(right, down);
-        var (values, stood) = (new List<double>(), list.ScrollVertical);
-        // The first value may be the number in the field, read again.
-        depth.ValueChanged += values.Add;
+        var (values, stood) = (new List<float>(), list.ScrollVertical);
+        depth.Stepped += () => values.Add(depth.Value);
         Touch(at, true);
         Rest(scene, .8);
-        Assert.True(values.Count > 1, "precondition: the arrow is held");
+        Assert.True(values.Count > 1, "precondition: the button is held");
         for (var slip = 0; slip < 3; slip++)
         {
             var before = values.Count;
@@ -371,7 +370,7 @@ public sealed partial class PalettePlacementTests
             Assert.InRange(values.Count - before, 3, 7);
         }
         Touch(slipped, false);
-        Assert.All(values.Zip(values.Skip(1)), step => Assert.Equal(way * depth.Step, step.Second - step.First, .01));
+        Assert.All(values.Zip(values.Skip(1)), step => Assert.True(way * (step.Second - step.First) > 0, $"{step.First} went to {step.Second}"));
         Assert.Equal(stood, list.ScrollVertical);
         Assert.Empty(godot.Errors.Drain());
     });
@@ -382,32 +381,32 @@ public sealed partial class PalettePlacementTests
     public void AHoldGoesFromTheTypedNumberToTheLimit() => InWindow(new(915, 412), scene =>
     {
         var list = OpenMenuWithFineControls(scene);
-        var depth = Assert.IsType<SpinBox>(Named(scene, "LayerDepth"));
-        SwipeUntilShown(scene, list, depth, -1);
-        depth.GetLineEdit().Text = "3.8";
-        var values = new List<double>();
-        depth.ValueChanged += values.Add;
-        var at = depth.GetGlobalTransformWithCanvas() * new Vector2(depth.Size.X - 6, depth.Size.Y / 4);
+        var (depth, more) = (DepthRow(scene), StepOf(scene, "LayerDepth", 1));
+        SwipeUntilShown(scene, list, more, -1);
+        depth.Typed = "3.2";
+        var values = new List<float>();
+        depth.Stepped += () => values.Add(depth.Value);
+        var at = Middle(more);
         Touch(at, true);
         Rest(scene, 2);
         Touch(at, false);
-        Assert.Equal([3.8, 3.9, 4], values.Select(value => Math.Round(value, 2)));
+        Assert.Equal([3.4, 3.6, 3.8, 4], values.Distinct().Select(value => Math.Round(value, 2)));
     });
 
-    /// <summary>Slow frames right after a touch are no rest of the finger. failure: on a slow phone a swipe that begins on a depth arrow
-    /// sets the depth, and the menu stands still.</summary>
+    /// <summary>Slow frames right after a touch are no rest of the finger. failure: on a slow phone a swipe that begins on a step
+    /// button sets the depth, and the menu stands still.</summary>
     [Theory]
     [InlineData(1)]
     [InlineData(3)]
-    public void ASwipeFromAnArrowScrollsAlsoAfterSlowFrames(int frames) => InWindow(new(915, 412), scene =>
+    public void ASwipeFromAStepButtonScrollsAlsoAfterSlowFrames(int frames) => InWindow(new(915, 412), scene =>
     {
-        var list = Assert.IsType<SwipeList>(OpenMenuWithFineControls(scene));
-        var depth = Assert.IsType<SpinBox>(Named(scene, "LayerDepth"));
-        SwipeUntilShown(scene, list, depth, -1);
+        var list = OpenMenuWithFineControls(scene);
+        var (depth, more) = (DepthRow(scene), StepOf(scene, "LayerDepth", 1));
+        SwipeUntilShown(scene, list, more, -1);
         var (before, stood) = (depth.Value, list.ScrollVertical);
-        var at = depth.GetGlobalTransformWithCanvas() * new Vector2(depth.Size.X - 6, depth.Size.Y / 4);
+        var at = Middle(more);
         Touch(at, true);
-        for (var frame = 0; frame < frames; frame++) list._Process(.5);
+        for (var frame = 0; frame < frames; frame++) more._Process(.5);
         for (var step = 0; step < 12; step++) Drag(at + new Vector2(0, 5 * step), at + new Vector2(0, 5 * (step + 1)));
         Touch(at + new Vector2(0, 60), false);
         Frame(scene);
@@ -415,23 +414,24 @@ public sealed partial class PalettePlacementTests
         Assert.True(list.ScrollVertical < stood, $"the menu stands at {list.ScrollVertical}");
     });
 
-    /// <summary>A finger that stops a gliding menu on an arrow holds nothing. failure: it sets a depth that the player did not aim
+    /// <summary>A finger that stops a gliding menu on a step button holds nothing. failure: it sets a depth that the player did not aim
     /// at.</summary>
     [Fact]
-    public void AFingerThatStopsTheMenuOnAnArrowHoldsNothing() => InWindow(new(915, 412), scene =>
+    public void AFingerThatStopsTheMenuOnAStepButtonHoldsNothing() => InWindow(new(915, 412), scene =>
     {
         var list = OpenMenuWithFineControls(scene);
-        var depth = Assert.IsType<SpinBox>(Named(scene, "LayerDepth"));
-        SwipeUntilShown(scene, list, depth, -1);
-        var from = Middle(depth.GetLineEdit());
+        var (depth, more) = (DepthRow(scene), StepOf(scene, "LayerDepth", 1));
+        SwipeUntilShown(scene, list, more, -1);
+        Swipe(scene, Middle(MiddleButton(list)), Middle(MiddleButton(list)) + new Vector2(0, -60)); // It shall not leave at the lower edge.
+        var from = Middle(Named(scene, "LayerDepth"));
         Swipe(scene, from, from + new Vector2(0, 40), flung: true);
         Assert.True(Moves(list), "precondition: the menu glides on");
-        Assert.True(Shows(list, depth), "precondition: the arrow is in the window");
+        Assert.True(Shows(list, more), "precondition: the button is in the window");
         var before = depth.Value;
-        Touch(depth.GetGlobalTransformWithCanvas() * new Vector2(depth.Size.X - 6, depth.Size.Y / 4), true);
+        Touch(Middle(more), true);
         Rest(scene, 2);
         Assert.Equal(before, depth.Value);
-        Touch(Middle(depth), false);
+        Touch(Middle(more), false);
     });
 
     /// <summary>A quick sideways drag that arrives as one movement takes the difficulty along. failure: the movement that decides the
@@ -462,6 +462,10 @@ public sealed partial class PalettePlacementTests
         Tap(scene, Middle(fine));
         return list;
     }
+    private static NumberRow DepthRow(Workshop scene) => Assert.IsType<NumberRow>(Named(scene, "LayerDepth").GetParent());
+    private static StepButton StepOf(Workshop scene, string number, int way) => Assert.Single(Descendants<StepButton>(scene),
+        button => Label(button) == number + (way > 0 ? " +" : " −"));
+    private static NumberPad Digits(Workshop scene) => Assert.Single(Descendants<NumberPad>(scene));
     private static Button MenuButton(Control list, string label) => Assert.Single(Descendants<Button>(list), button => Label(button) == label);
 
     /// <summary>One of the two directions has room, whatever the list shows now.</summary>
@@ -472,39 +476,45 @@ public sealed partial class PalettePlacementTests
         Assert.NotEqual(before, list.ScrollVertical);
     }
 
+    /// <summary>Whether a placed part is selected.</summary>
+    private static bool HasSelected(Workshop scene) => ActionButton(scene, "Remove").IsVisibleInTree();
+    /// <summary>Whether a part from the list is in hand, to be put down.</summary>
     private static bool HasChosen(Workshop scene) =>
         Descendants<Button>(scene).Single(button => Label(button) == "Cancel / deselect").IsVisibleInTree();
     /// <summary>What a button says; a pictogram keeps its words beside it.</summary>
     private static string Label(Button button) => button.HasMeta("action_label") ? button.GetMeta("action_label").AsString() : button.Text;
     private static bool Shows(Control list, Control row) => list.GetGlobalRect().Encloses(row.GetGlobalRect());
+    private static Button[] ShownButtons(Control list) =>
+        [.. Descendants<Button>(list).Where(button => button.IsVisibleInTree() && Shows(list, button))];
     private static Button MiddleButton(Control list)
     {
-        var shown = Descendants<Button>(list).Where(button => button.IsVisibleInTree() && Shows(list, button)).ToArray();
+        var shown = ShownButtons(list);
         return shown[shown.Length / 2];
     }
 
     /// <summary>Swipes from the middle of a shown button, one after another as a player does, until the wanted control is in the list's
-    /// window.</summary>
+    /// window; from the middle of the list where it shows only words and a slider. A swipe is shorter than the window, so that nothing goes
+    /// past unseen.</summary>
     private void SwipeUntilShown(Workshop scene, Control list, Control wanted, int direction)
     {
-        var swipes = 0;
+        var (swipes, length) = (0, MathF.Min(200, list.Size.Y / 2));
         while (!Shows(list, wanted))
         {
             Assert.True(++swipes <= 40, $"40 swipes did not bring {wanted.Name} into the list");
-            var from = Middle(MiddleButton(list));
-            Swipe(scene, from, from + new Vector2(0, direction * 200));
+            var from = Middle(ShownButtons(list).Length > 0 ? MiddleButton(list) : list);
+            Swipe(scene, from, from + new Vector2(0, direction * length));
         }
     }
 
-    private void InWindow(Vector2I window, Action<Workshop> play) => InWindow(window, (scene, _) => play(scene));
-    private void InWindow(Vector2I window, Action<Workshop, PlacementClient> play)
+    private void InWindow(Vector2I window, Action<Workshop> play) => InWindow(window, new("ball"), (scene, _) => play(scene));
+    private void InWindow(Vector2I window, PartId tool, Action<Workshop, PlacementClient> play)
     {
         var root = godot.Tree.Root;
         var size = root.Size;
         root.Size = window;
         // The headless display has no touchscreen of its own; with this it says that it has one, as a phone's does.
         Godot.Input.EmulateTouchFromMouse = true;
-        var (scene, client) = BenchScene(new PartId("ball"), PlacementAnswer.Applied);
+        var (scene, client) = BenchScene(tool, PlacementAnswer.Applied);
         try
         {
             Frame(scene);

@@ -60,7 +60,7 @@ public sealed class ContactWorkKickTests(ITestOutputHelper output)
         var substep = 0;
         return (engine => engine.RowAssembled = (_, table, _) =>
         {
-            for (var r = 0; r < table.Count; r++)
+            foreach (var r in table.Rows)
             {
                 if (table.Key[r].Family == RowFamily.ContactWorkRelease) releases.Add((substep, table.Key[r].Pair));
                 else if (table.Key[r].Family == RowFamily.ContactNormal) normals.Add((substep, table.Key[r].Pair, table.Approach[r]));

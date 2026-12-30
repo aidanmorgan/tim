@@ -5,45 +5,40 @@ namespace CuriousContraptions.Runtime;
 
 /// <summary>Owns the worker's one-way schedule installation. Prepare, Commit and Abort are sent to every consumer and the physical
 /// commit never waits for one: nothing flows from a presentation consumer back to the simulation (transport §7).</summary>
-internal sealed class WorkshopScheduleInstallation(MonotonicNanoseconds origin,
-    Func<MasterTimeNanoseconds> now, Action<byte[], WorkshopRuntimeRole> send) : IWorkshopScheduleInstallation
+internal sealed class WorkshopScheduleInstallation(Func<MonotonicNanoseconds> now,
+    Action<byte[], WorkshopRuntimeRole> send) : IWorkshopScheduleInstallation
 {
     private static readonly WorkshopRuntimeRole[] Recipients = [WorkshopRuntimeRole.Browser, WorkshopRuntimeRole.Animation];
     private readonly List<WorkshopRuntimeRole> _prepared = new(Recipients.Length);
     private WorkshopResponse? _endpoint;
     private CommandSequence _owner;
+    private ICompiledScene? _scene;
     private ScheduleTransition _transition;
 
     public WorkshopSchedule? Installed { get; private set; }
-    public LostTime Lost { get; private set; }
+    private WorkshopRunClock? _run;
     public bool Pending => _endpoint is not null;
-    private WorkshopSchedule Running => Installed ?? throw new InvalidOperationException("Missing physical schedule.");
+    private WorkshopCadenceSettings Settings => (Installed ?? throw new InvalidOperationException("Missing physical schedule.")).Settings;
 
     public bool CaughtUp(SimulationTick committed) =>
-        committed.Value >= Running.World.DueTick(Running.Settings, Running.World.Counted(now(), Lost)).Value;
+        _run is not { } run || committed.Value >= run.DueTick(Settings, now()).Value;
 
     public void DropLateTime(SimulationTick committed) =>
-        Lost = Running.World.LostAfter(Running.Settings, committed, now(), Lost);
+        _run = _run?.WithoutLateTime(Settings, committed, now());
 
-    public void Prepare(CommandSequence owner, WorkshopResponse endpoint, ScheduleTransition transition)
+    public void Prepare(CommandSequence owner, WorkshopResponse endpoint, ICompiledScene scene, ScheduleTransition transition)
     {
         if (owner.Value == 0 || Pending) throw new InvalidOperationException("A schedule candidate is already owned.");
         var encoded = WorkshopWireFlatBuffers.EncodeResponse(endpoint);
-        _endpoint = endpoint; _owner = owner; _transition = transition;
-        foreach (var recipient in Recipients) SendPrepare(recipient, endpoint, encoded);
+        _endpoint = endpoint; _owner = owner; _scene = scene; _transition = transition;
+        foreach (var recipient in Recipients) SendPrepare(recipient, endpoint, scene.Settings, encoded);
     }
 
-    public void Commit(WorkshopGpuProfile profile, IWorkshopTrace? trace, Func<byte[]> sample,
-        Action<WorkshopResponse> install)
+    public void Commit(WorkshopGpuProfile profile, IWorkshopTrace? trace, Func<byte[]> sample)
     {
-        ArgumentNullException.ThrowIfNull(install);
-        if (_endpoint is not { } endpoint) throw new InvalidOperationException("Physical commit lacks its prepared candidate.");
+        if (_endpoint is not { } endpoint || _scene is not { } scene) throw new InvalidOperationException("Physical commit lacks its prepared candidate.");
         WorkshopSchedule schedule;
-        try
-        {
-            install(endpoint);
-            schedule = BuildSchedule(endpoint);
-        }
+        try { schedule = BuildSchedule(endpoint, scene.Settings); }
         catch
         {
             // No Commit was sent: each consumer still holds this Prepare, so it is aborted rather than left live.
@@ -52,21 +47,21 @@ internal sealed class WorkshopScheduleInstallation(MonotonicNanoseconds origin,
         }
         try
         {
-            Installed = schedule; Lost = default;
+            Installed = schedule;
+            _run = schedule.World.Playback == WorldPlayback.Running ? new(schedule.World.AnchorTick, now()) : null;
             foreach (var recipient in Recipients)
             {
                 var bytes = new byte[WorkshopScheduleWire.HeaderBytes + WorkshopScheduleWire.ScheduleBytes];
                 WorkshopScheduleWire.WriteCommit(Header(ScheduleControlKind.Commit, recipient), schedule, bytes);
                 send(bytes, recipient);
             }
-            CaptureTrace(trace, endpoint, schedule, profile, sample);
+            CaptureTrace(trace, endpoint, scene, schedule, profile, sample);
         }
         finally { Clear(); }
     }
 
-    private WorkshopSchedule BuildSchedule(WorkshopResponse endpoint)
+    private static WorkshopSchedule BuildSchedule(WorkshopResponse endpoint, WorkshopCadenceSettings settings)
     {
-        var installed = now();
         var playback = endpoint.Phase switch
         {
             WorkshopSimulationPhase.Building => WorldPlayback.Building,
@@ -75,16 +70,18 @@ internal sealed class WorkshopScheduleInstallation(MonotonicNanoseconds origin,
             WorkshopSimulationPhase.Completed => WorldPlayback.Completed,
             _ => throw new ArgumentException("Unsupported installed phase.")
         };
-        return WorkshopScheduleRules.Create(endpoint.Scene!.Settings, endpoint.Cadence, endpoint.MasterGeneration, origin,
-            installed, new(endpoint.Read.Epoch, endpoint.Projection, endpoint.Read.Tick, installed, playback));
+        var schedule = new WorkshopSchedule(settings, endpoint.Cadence,
+            new(endpoint.Read.Epoch, endpoint.Projection, endpoint.Read.Tick, playback));
+        schedule.Validate();
+        return schedule;
     }
 
-    private void CaptureTrace(IWorkshopTrace? trace, WorkshopResponse endpoint, WorkshopSchedule schedule,
+    private void CaptureTrace(IWorkshopTrace? trace, WorkshopResponse endpoint, ICompiledScene scene, WorkshopSchedule schedule,
         WorkshopGpuProfile profile, Func<byte[]> sample)
     {
         if (trace is null) return;
         if (_transition == ScheduleTransition.Run)
-            trace.Begin(endpoint.Session, endpoint.Scene!, endpoint.Read.Epoch, schedule.World.Epoch, profile);
+            trace.Begin(endpoint.Session, scene, endpoint.Read.Epoch, schedule.World.Epoch, profile);
 #if PLAYTEST
         if (_transition is ScheduleTransition.Run or ScheduleTransition.Step) trace.Append(sample());
 #endif
@@ -95,17 +92,17 @@ internal sealed class WorkshopScheduleInstallation(MonotonicNanoseconds origin,
     private ScheduleControlHeader Header(ScheduleControlKind kind, WorkshopRuntimeRole recipient)
     {
         var endpoint = _endpoint!.Value;
-        return new(kind, endpoint.Session, endpoint.MasterGeneration, endpoint.Cadence, endpoint.Projection,
+        return new(kind, endpoint.Session, endpoint.Cadence,endpoint.Projection,
             WorkshopRuntimeRole.Simulation, recipient);
     }
 
-    private void SendPrepare(WorkshopRuntimeRole recipient, WorkshopResponse endpoint, byte[] encoded)
+    private void SendPrepare(WorkshopRuntimeRole recipient, WorkshopResponse endpoint, WorkshopCadenceSettings settings, byte[] encoded)
     {
         var payload = WorkshopScheduleWire.PrepareBytes(encoded.Length);
         var bytes = new byte[WorkshopScheduleWire.HeaderBytes + payload];
         WorkshopScheduleWire.WriteHeader(Header(ScheduleControlKind.Prepare, recipient), bytes.AsSpan(0, WorkshopScheduleWire.HeaderBytes), payload);
         var data = bytes.AsSpan(WorkshopScheduleWire.HeaderBytes);
-        WorkshopCadenceWire.Write(endpoint.Scene!.Settings, data[..32]);
+        WorkshopCadenceWire.Write(settings, data[..32]);
         BinaryPrimitives.WriteUInt64LittleEndian(data[32..], Installed?.Revision.Value ?? 0);
         BinaryPrimitives.WriteUInt64LittleEndian(data[40..], Installed?.World.Epoch.Value ?? 0);
         BinaryPrimitives.WriteUInt32LittleEndian(data[48..], (uint)_transition);
@@ -153,6 +150,6 @@ internal sealed class WorkshopScheduleInstallation(MonotonicNanoseconds origin,
 
     private void Clear()
     {
-        _endpoint = null; _owner = default; _prepared.Clear();
+        _endpoint = null; _owner = default; _scene = null; _prepared.Clear();
     }
 }

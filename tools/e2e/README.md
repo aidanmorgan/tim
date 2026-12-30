@@ -1,6 +1,6 @@
 # Workshop browser tests
 
-Every suite runs with installed Chrome against the production preview: the bundle `dotnet publish CuriousContraptions.web` writes (no `PlaytestDiagnostics` property: every suite runs only against the production build; the PlaytestDiagnostics variant adds diagnostic recording and is never a gate). The read-only observations the suites decode (`CCGPU` acknowledgements, `CCGPU_RETAINED` energy and event commits, `CCGPU_CLOCK_RECALIBRATED` and `CCGPU_CLOCK_DERIVATION` telemetry, the `globalThis.Workshop*` read hooks) ship in the production build until Story 9A.24 replaces them with the typed observation port. Read-only observations supplement actual UI construction; they are not test control hooks.
+Every suite runs with installed Chrome against the production preview: the bundle `dotnet publish CuriousContraptions.web` writes (no `PlaytestDiagnostics` property: every suite runs only against the production build; the PlaytestDiagnostics variant adds diagnostic recording and is never a gate). The read-only observations the suites decode (`CCGPU` acknowledgements, `CCGPU_RETAINED` energy and event commits, the `globalThis.Workshop*` read hooks) ship in the production build until Story 9A.24 replaces them with the typed observation port. Read-only observations supplement actual UI construction; they are not test control hooks.
 
 ## Running the suites: `tools/E2eRunner`
 
@@ -27,7 +27,7 @@ dotnet run --project tools/E2eRunner --no-build -- calibrate --artifact <A> --ou
 - **Serial by default; parallel workers.** Every suite runs alone unless the catalogue marks it `Parallel`. `SerialAlone` suites run first, one at a time (Phase S); the Parallel ones then run on N workers, longest first when `--durations <summary.json>` names an earlier run (Phase P). N is the calibrated `MeasuredWorkers.Current` (`tools/E2eRunner/MeasuredWorkers.cs`, N = 2 on the 16-CPU development machine); with nothing calibrated every run is serial, a machine with a different CPU or memory fingerprint refuses parallel runs until it is recalibrated, and `--workers 1` is always allowed.
 - **One runner at a time.** Every Chrome verb holds an exclusive lock on `<git common dir>/e2e-runner.lock`, shared by every worktree; a second runner is refused (`RunnerBusy`), so a SerialAlone file never shares the machine with another runner's Chrome. Before each SerialAlone file the runner waits up to 10 minutes for any foreign headless Chrome (another agent's ad-hoc run) to finish, then reports `Incomplete(ForeignChrome)` with the pids; it never kills foreign processes. It also samples the 1-minute load average before and after each SerialAlone file: above the calibrated `IdleLoad + 2` the observation is `Contended` and the file runs once more when the machine is quiet; both records are kept, and a contended failure is still a failure.
 
-The runner gives every suite an explicit environment: `PATH`, `HOME` and `TMPDIR` from the shell, `E2E_PREVIEW_URL`, a per-suite `CLOCK_DERIVATION_LOG` in the run's output directory, and new `CAT015B_EVIDENCE_DIR`, `PRELOAD_EVIDENCE_DIR` and `SPRING_EVIDENCE_DIR` directories under `.anvil/e2e-runs/<runId>/` (the suites create the leaf and refuse an existing one). Every other variable of the shell (`E2E_SLOWMO`, `E2E_HEADED` and the rest) is dropped.
+The runner gives every suite an explicit environment: `PATH`, `HOME` and `TMPDIR` from the shell, `E2E_PREVIEW_URL`, and new `CAT015B_EVIDENCE_DIR`, `PRELOAD_EVIDENCE_DIR` and `SPRING_EVIDENCE_DIR` directories under `.anvil/e2e-runs/<runId>/` (the suites create the leaf and refuse an existing one). Every other variable of the shell (`E2E_SLOWMO`, `E2E_HEADED` and the rest) is dropped.
 
 ## The timing catalogue and declaring a suite
 
@@ -41,7 +41,6 @@ The runner gives every suite an explicit environment: `PATH`, `HOME` and `TMPDIR
 
 | SerialAlone suite | Reasons |
 |---|---|
-| clock-master | injects stalls, tampers with clocks, measures wall time; owner-named |
 | cat-017 | measures wall time; asserts a wall-clock sample rate; owner-named |
 | cat-023b | owner-named (4000 ms negative windows) |
 | cat-037 | measures wall time (`s.t < 2200`, `s.t < 400`) |
@@ -69,9 +68,8 @@ Its browserless unit checks live in `tools/e2e/unit/` (outside the runner's `too
 
 ## Session faults and close findings
 
-Every suite fails when its session raises a fault: `WorkshopDriver.close()` records a finding for each `CCGPU_CLOCK_REPLY_REJECTED` (a malformed clock reply) and, unless the probe launched with `allowClockRecalibrations: true`, each `CCGPU_CLOCK_RECALIBRATED` (the counted continue path of a clock lapse, never normal operation), and for a browser that fails to close. A test that deliberately provokes exactly one session fault declares it with `closeExpecting(SessionFault.<fault>)`, which fails the test at once unless that fault occurred and no other did. `close()` never throws, because suites close in `finally`: the root `afterEach`/`after` hooks of `tools/workshop-close-findings.ts` fail the test (or the file, for a close in a suite's `after` hook) with every finding, and a test that already failed keeps its own error. A suite's `after` hook closes with `closeAfterSuite()`, which fails that suite directly. A `CCGPU_CLOCK_RENEWED_LATE` record (a mapping that lapsed only because the requester's own event loop stalled, renewed by a consistent fresh exchange) is counted in `clockLateRenewals` and reported at close ("Session clock late renewals"), never a failure. The driver keeps the Simulation's typed `CCGPU_CLOCK_DERIVATION` records in `clockDerivations` for evidence.
-
-The driver prints `E2E_OBSERVED <signal> <record>` for each recalibration, rejected reply, late renewal and wide startup offset; the runner counts them per file (`recal`, `rejected`, `renewedLate`, `wideOffset`), with `closeFindings` and `lateRenewalsReported` from the close-finding and late-renewal report lines.
+Every suite fails when its browser fails to close: `WorkshopDriver.close()` records that as a finding. `close()` never throws, because suites close in `finally`: the root `afterEach`/`after` hooks of `tools/workshop-close-findings.ts` fail the test (or the file, for a close in a suite's `after` hook) with every finding, and a test that already failed keeps its own error. A suite's `after` hook closes with `closeAfterSuite()`, which fails that suite directly.
+The runner counts each file's close findings from their report lines (`closeFindings`).
 
 The shipped C# physics engine's numerical laws are stepped natively in `CuriousContraptions.tests` (`WorkshopPhysicsEngineTests` and the `WorkshopPhysicsLaw*Tests` files): most step `WorkshopPhysicsEngine` directly on the admitted world bytes, and the scene tests run the production `WorkshopSimulation` through the worker's `BrowserGpuTransport`. The required local solution run also covers the runner's own tests in `tools/E2eRunner.Tests`, which use the browserless inputs under `Fixtures/`.
 

@@ -69,6 +69,15 @@ internal sealed class RowView
         GrowRows(rows);
     }
 
+    /// <summary>Clears the view for exactly these counts, whose values the caller then writes by index.</summary>
+    public void Reserve(int bodies, int rows, int entries, int normalRows)
+    {
+        Begin(bodies, rows);
+        RowCount = rows; _entries = entries; _normalRows = normalRows;
+        Grow(ref EntryBody, entries); Grow(ref EntryTranslation, entries); Grow(ref EntryAngular, entries);
+        Grow(ref NormalRows, normalRows); Grow(ref NormalShare, normalRows);
+    }
+
     private void GrowRows(int rows)
     {
         Grow(ref EntryStart, rows); Grow(ref EntryCount, rows); Grow(ref Softness, rows); Grow(ref Bound, rows);

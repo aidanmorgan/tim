@@ -59,13 +59,13 @@ Selection radius 1.2 (`:11`). Icon `elements/StateLatch/icon.svg`. At a glance i
 
 **Ports** (`:35–39`), in declared order.
 
-| `PortId` | Domain | Direction | Role | Signal kind | Glyph | Position (m) | Facing |
-|---|---|---|---|---|---|---|---|
-| `SetIn` | Signal | Input | SetIn | Pulse | filled bar | (−0.45, 0.72, 0) | +Y |
-| `ResetIn` | Signal | Input | ResetIn | Pulse | hollow ring | (0.45, 0.72, 0) | +Y |
-| `PowerIn` | Electrical | Input | PowerIn | — | text | (−0.93, 0, 0) | −X |
-| `ActivationOut` | Signal | Output | ActivationOut | Level | text | (0, −0.56, 0.38) | +Z |
-| `Supply` | Electrical | Output | Supply | — | text | (0.93, 0, 0) | +X |
+| `PortId` | Domain | Direction | Role | Signal kind | Position (m) | Facing |
+|---|---|---|---|---|---|---|
+| `SetIn` | Signal | Input | SetIn | Pulse | (−0.45, 0.72, 0) | +Y |
+| `ResetIn` | Signal | Input | ResetIn | Pulse | (0.45, 0.72, 0) | +Y |
+| `PowerIn` | Electrical | Input | PowerIn | — | (−0.93, 0, 0) | −X |
+| `ActivationOut` | Signal | Output | ActivationOut | Level | (0, −0.56, 0.38) | +Z |
+| `Supply` | Electrical | Output | Supply | — | (0.93, 0, 0) | +X |
 
 **Parameters and stores.** None (`:28`). The memory is one committed bit that survives supply loss.
 

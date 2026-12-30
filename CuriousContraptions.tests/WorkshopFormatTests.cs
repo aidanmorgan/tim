@@ -46,14 +46,12 @@ public sealed class WorkshopFormatTests
             ["CuriousContraptions.Animation.Worker/Program.cs"] = ["Versioning"],
             ["engine/gpu/BrowserWorkshopObservation.cs"] = ["Versioning"],
             ["engine/gpu/BrowserWorkshopStartup.cs"] = ["Versioning"],
-            ["CuriousContraptions.web/wwwroot/native-clock.ts"] = ["fullVersionList", "version"],
-            // The sentence that tells the player a new version of the game has been published.
-            ["CuriousContraptions.web/wwwroot/workshop-bootstrap.ts"] = ["version"],
+            // The sentences that tell the player a new version of the game has been published.
+            ["CuriousContraptions.web/wwwroot/workshop-start.ts"] = ["version"],
             // A handle's slot generation, so a stale handle cannot address a reused slot.
             ["engine/presentation/AnimationBatch.cs"] = ["Version", "version", "_versions"],
             ["CuriousContraptions.Abstractions/AnimationDefinitions.cs"] = ["Version"],
             // Commit stamps: a prepared commit applies only if nothing committed since it was prepared.
-            ["engine/gpu/WorkshopPoseHistory.cs"] = ["Version", "version", "_version"],
             ["engine/gpu/WorkshopClientCursor.cs"] = ["Version", "_version"],
         };
         var word = new Regex(@"\w*(?:Version|VERSION|(?<![A-Za-z0-9])version)\w*");

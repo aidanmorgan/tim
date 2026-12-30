@@ -13,14 +13,15 @@ internal interface IWorkshopClient : IAsyncDisposable
     IPhysicsSceneDeclaration InstalledPhysics { get; }
     /// <summary>Queue one player control for a Control-fed UI target; it is sent when the single animation lease is free.</summary>
     void ControlUi(WorkshopUiTarget target, AnimationControlKind kind, bool visible);
-    /// <summary>One sampled opacity for a declared UI target, at most once per admitted display frame.</summary>
+    /// <summary>The opacity of a declared UI target, or nothing while it is not shown.</summary>
     bool TryUiFrame(WorkshopPresentationSample physical, WorkshopUiTarget target, out AnimationOpacity opacity);
     void SetDeclaredVisible(GpuBodyId owner, bool visible);
+    /// <summary>One part's animation channels at the moment that <paramref name="physical"/> draws, valid until the next call.</summary>
     bool TryDeclaredFrame(WorkshopPresentationSample physical, GpuBodyId owner, out IReadOnlyList<DeclaredPresentationSample> samples);
     /// <summary>The owner's first committed samples at the current authored installation (Configure or Reset; ENGINE-ONE-WAY-INSTALL D8).</summary>
     IReadOnlyList<DeclaredPresentationSample> FirstCommittedSamples(GpuBodyId owner);
-    /// <summary>The installed mechanical links' geometry at the last admitted display frame, valid until the next call. The world takes it
-    /// when it places or poses the parts the links join.</summary>
+    /// <summary>The installed mechanical links' geometry at the moment that <paramref name="physical"/> draws. The world takes it when it
+    /// places or poses the parts the links join.</summary>
     IReadOnlyList<MechanicalLinkGeometry> MechanicalFrames(WorkshopPresentationSample physical);
     SimulationEpoch Epoch { get; }
     AuthorityRevision Revision { get; }
@@ -56,23 +57,23 @@ internal static class WorkshopNativePreparation
 /// <summary>The browser clock and worker-message boundary; production delegates to the JavaScript module.</summary>
 internal interface IWorkshopBrowserTransport
 {
-    bool AnimationQualified(int client);
+    bool AnimationReady(int client);
     int[] DisplayRate(int client);
     void SendAnimationControl(int client, byte[] bytes);
     MonotonicNanoseconds NativeNow();
-    void SendProbe(int client, byte[] probe);
-    Task<int> CreateClient(byte[] bootstrap, int[] clockAbi, int captureMode, bool admitDisplay,
-        Action clockReply,
+    Task<int> CreateClient(byte[] bootstrap, int captureMode, bool admitDisplay,
         Action physicalRead,
         Action scheduleControl,
         Action animationOutput,
-        Action service, Action observation, Action<string> observationUnavailable, Action<string> retired,
+        Action animationBatch,
+        Action observation, Action<string> observationUnavailable, Action<string> retired,
         Action<string> animationRetired);
-    byte[] MasterBootstrap(int client);
     void ActivateClient(int client);
     byte[] EventBytes(int client);
-    byte[] EventReadIdentity(int client);
-    MonotonicNanoseconds EventTime(int client);
+    /// <summary>The number of the world's newest tick whose earlier messages were all delivered, or -1.</summary>
+    int NewestTick(int client, SimulationEpoch world);
+    /// <summary>A copy of one committed tick, or nothing when the ring no longer holds it.</summary>
+    byte[]? ReadTick(int client, SimulationEpoch world, SimulationTick tick);
     int Status(int client);
     Task Send(int client, byte[] command, byte[] sequence, Action arrived);
     byte[] Acknowledgement(int client, byte[] sequence);

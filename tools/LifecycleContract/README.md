@@ -4,7 +4,7 @@ The [current engine contract](../../docs/design/worker-transport-and-lifecycle.m
 
 Standalone .NET10 executable with source-linked Workshop clock controls and no runtime project reference. The game excludes tools/**/*.cs.
 It checks finite lifecycle schema/mode decisions, failure-oracle classification, combined history bounds,
-stable identity resolution, and the actual Workshop clock mapping/native conversion source. It does not
+stable identity resolution, and the actual Workshop clock value source. It does not
 run a worker, transaction, save API or UI controller, or qualify an actual platform clock.
 
 ```sh

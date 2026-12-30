@@ -105,10 +105,9 @@ public interface IWorkshopSimulation : IAsyncDisposable
 public interface ICoreServices
 {
     IWorkshopClientCursor CreateClientCursor(RuntimeSessionId session);
-    IWorkshopPoseHistory CreatePoseHistory();
+    IWorkshopShownTicks CreateShownTicks();
     IMemoryServices Memory { get; }
     IWorkshopTurnRegistry CreateTurnRegistry();
-    IReliableReadLedger CreateReadLedger(RuntimeSessionId session);
     IWorkshopCommandRouter CreateCommandRouter(Func<WorkshopCommand, Task<byte[]>> execute);
     IWorkshopCommandExecutor CreateCommandExecutor(IWorkshopGpuDevice device, IWorkshopCommandHost host, IWorkshopDiagnostics? diagnostics = null);
     IWorkshopWorkerDevice CreateWorkerDevice(CuriousContraptions.Abstractions.IEventRingPublication publication, PhysicsDocumentId document);
@@ -121,14 +120,13 @@ public interface ICoreServices
     IRunControlServices RunControls { get; }
     CaptureLatch ConsumeCapture(CaptureLatch latch, ResidenceRead candidate);
     uint TimerDuration(float seconds, SimulationCadence cadence);
-    IClockServices Clocks { get; }
     IRuntimeCodecs Codecs { get; }
     ISchedulingServices Scheduling { get; }
     IPresentationServices Presentation { get; }
     IWorkshopAnimationTracks CreateAnimationTracks(IAnimationServices animation);
     IAnimationControlDeferral CreateAnimationDeferral(IWorkshopDiagnostics? diagnostics = null);
     IWorkshopDiagnostics CreateDiagnostics(Action<WorkshopDiagnostic>? publish = null);
-    IWorkshopSimulation CreateSimulation(IWorkshopGpuDevice device, IWorkshopCaptureClock clock, ICompiledScene scene, CadenceRevision revision,
+    IWorkshopSimulation CreateSimulation(IWorkshopGpuDevice device,ICompiledScene scene, CadenceRevision revision,
         IWorkshopInstallation installation, GpuDeviceOwnership deviceOwnership, IWorkshopDiagnostics? diagnostics = null);
     IPhysicsSceneDeclaration CreatePhysicsScene(PhysicsDocumentId document, ulong nextIdentity,
         ReadOnlySpan<RigidBodyDeclaration> bodies, ReadOnlySpan<ColliderDeclaration> colliders,

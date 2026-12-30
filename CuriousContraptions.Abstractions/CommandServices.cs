@@ -1,6 +1,5 @@
 using System;
 using System.Threading.Tasks;
-using System.Buffers.Binary;
 
 namespace CuriousContraptions.Gpu;
 
@@ -9,18 +8,12 @@ public interface IWorkshopCommandHost
 {
     RuntimeSessionId Session { get; }
     WorkshopSchedule? Schedule { get; }
-    ClockGeneration Generation { get; }
-    /// <summary>What the installed run has given up so far.</summary>
-    LostTime Lost { get; }
     bool InstallationPending { get; }
-    bool ReadsIdle { get; }
-    IWorkshopCaptureClock Clock { get; }
     IWorkshopInstallation Installation { get; }
     ValueTask Before(WorkshopCommandKind kind, IWorkshopSimulation? simulation);
     ValueTask After(WorkshopCommandKind kind, WorkshopCommandResult result, IWorkshopSimulation simulation);
     WorkshopMemoryMeasurement CaptureMemory();
-    void ReserveAcknowledgement(CommandSequence sequence, WorkshopSimulationPhase phase, byte[] response,
-        WorkshopAcknowledgementOrder order);
+    void ReserveAcknowledgement(CommandSequence sequence, WorkshopSimulationPhase phase, byte[] response);
 }
 
 public enum WorkshopCommandEffect { None, AuthorityExhausted }
@@ -33,10 +26,6 @@ public readonly record struct WorkshopCommandTerminal(WorkshopCommandResult Resu
 
 public readonly record struct WorkshopAcknowledgementOrder(bool WritesAuthority, bool EntersFault)
 {
-    public static WorkshopAcknowledgementOrder ForTerminal(WorkshopCommandKind kind, WorkshopCommandTerminal terminal) =>
-        new(WorkshopCommandResultRules.WritesAuthority(kind, terminal.Result),
-            terminal.Outcome == WorkshopCommandOutcome.Faulted || terminal.Effect == WorkshopCommandEffect.AuthorityExhausted);
-
     public static WorkshopAcknowledgementOrder ForReceipt(WorkshopCommandKind kind, WorkshopResponse response,
         WorkshopSimulationPhase predecessor)
     {
@@ -44,14 +33,6 @@ public readonly record struct WorkshopAcknowledgementOrder(bool WritesAuthority,
             (response.Result.Outcome == WorkshopCommandOutcome.Faulted ||
              WorkshopCommandResultRules.IsRejectedAuthorityExhaustion(kind, response.Result, response.Read.Revision, predecessor));
         return new(WorkshopCommandResultRules.WritesAuthority(kind, response.Result), fault);
-    }
-
-    public void Reserve(CommandSequence sequence, byte[] response, bool observationPending,
-        Action<byte[], byte[], bool, bool> send)
-    {
-        var identity = new byte[sizeof(ulong)];
-        BinaryPrimitives.WriteUInt64LittleEndian(identity, sequence.Value);
-        send(response, identity, observationPending, WritesAuthority || EntersFault);
     }
 }
 
@@ -70,8 +51,7 @@ public static class WorkshopCommandResultRules
     {
         var reachable = result.Outcome switch
         {
-            WorkshopCommandOutcome.Applied => result.Reason == WorkshopRejection.None &&
-                phase is WorkshopSimulationPhase.Running or WorkshopSimulationPhase.Completed,
+            WorkshopCommandOutcome.Applied => result.Reason == WorkshopRejection.None && phase == WorkshopSimulationPhase.Running,
             WorkshopCommandOutcome.Rejected => phase == WorkshopSimulationPhase.Running &&
                 result.Reason is WorkshopRejection.Capacity or WorkshopRejection.IdentityExhausted,
             WorkshopCommandOutcome.Faulted => phase == WorkshopSimulationPhase.Faulted &&
@@ -125,11 +105,10 @@ public static class WorkshopCommandResultRules
         result.Outcome == WorkshopCommandOutcome.Applied && kind is WorkshopCommandKind.Save or WorkshopCommandKind.Cancel;
 }
 
-/// <summary>The physical publication supplied to the worker transport by the managed producer.</summary>
-public readonly record struct WorkshopPhysicalPublication(WorkshopResponse Response, byte[] Read, byte[] Identity,
-    byte[] Pose, bool Committed);
+/// <summary>One attempt at a tick, for the page: a tick that was committed goes into the ring, an attempt that failed is a message.</summary>
+public readonly record struct WorkshopPhysicalPublication(WorkshopResponse Response, byte[] Read, bool Committed);
 
-/// <summary>Owns the session's physical publications, including the physical result of autonomous completion.</summary>
+/// <summary>Owns the numbers and the encoding of the session's physical publications.</summary>
 public sealed class WorkshopPhysicalPublisher(IWorkshopCommandExecutor executor, IRuntimeCodecs codecs)
 {
     private readonly IWorkshopResponseEncoder _encoder = codecs.Commands.CreateResponseEncoder();
@@ -141,19 +120,10 @@ public sealed class WorkshopPhysicalPublisher(IWorkshopCommandExecutor executor,
         var sequence = new PublicationSequence(checked(_sequence + 1));
         var response = executor.Populate(new WorkshopResponse(default, WorkshopResponseKind.Read, result,
             simulation.Phase, simulation.Committed, Publication: sequence));
-        var capture = response.Read.Capture ?? throw new InvalidOperationException("Physical publication requires its admitted capture.");
         var committed = WorkshopCommandResultRules.ClassifyPhysicalPublication(response.Result, response.Phase);
-        var publication = new WorkshopPhysicalPublication(response, _encoder.EncodeResponse(response), codecs.Commands.ReadIdentity(response),
-            codecs.Poses.ComposeSlot(capture.Time.Value, response.Read.Bodies), committed);
+        var publication = new WorkshopPhysicalPublication(response, _encoder.EncodeResponse(response), committed);
         _sequence = sequence.Value;
         return publication;
-    }
-
-    public async ValueTask CompleteRun(Action commit, Action<WorkshopPhysicalPublication> publish)
-    {
-        await executor.Simulation.CompleteRun();
-        commit();
-        publish(Encode(new(WorkshopCommandOutcome.Applied, WorkshopRejection.None)));
     }
 }
 
@@ -174,30 +144,6 @@ public readonly record struct WorkshopRoutedCommand(CommandSequence Sequence, Ta
             ? Sequence.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)
             : string.Empty;
     }
-}
-
-public enum ReadReceiptRejection
-{
-    /// <summary>Not the 24-byte receipt identity (session, then publication) the worker published with its read.</summary>
-    Malformed = 1,
-    /// <summary>Another runtime session's receipt, or none.</summary>
-    WrongSession,
-    /// <summary>A publication this worker has not published.</summary>
-    Unpublished,
-    /// <summary>A publication an earlier receipt already retired: a duplicate or out-of-order receipt.</summary>
-    Retired,
-}
-
-/// <summary>A refused physical read receipt. It retires nothing, and the worker reports it as a transport failure.</summary>
-public sealed class ReadReceiptRejectedException : Exception
-{
-    public ReadReceiptRejectedException(ReadReceiptRejection reason, string message) : base(message)
-    {
-        if (!ClosedSet.IsDefined(reason)) throw new ArgumentOutOfRangeException(nameof(reason), reason, "Undefined read receipt rejection.");
-        Reason = reason;
-    }
-
-    public ReadReceiptRejection Reason { get; }
 }
 
 public enum WorkshopCaptureMode : uint { Production = 1, Diagnostic = 2 }
@@ -225,13 +171,6 @@ public interface IWorkshopCommandRouter
     WorkshopRoutedCommand Dispatch(byte[] bytes);
 }
 
-public interface IReliableReadLedger
-{
-    bool Idle { get; }
-    void Publish(PublicationSequence publication);
-    PublicationSequence Receipt(ReadOnlySpan<byte> receipt);
-}
-
 public interface IWorkshopTurnRegistry
 {
     int Outstanding { get; }
@@ -250,7 +189,7 @@ public interface IMemoryServices
 {
     WorkshopMemoryMeasurement Capture();
     bool IsStopped(WorkshopSimulationPhase phase);
-    WorkshopCommandResult Admit(WorkshopSimulationPhase phase, bool gpuOperationPending, bool readsReceipted);
+    WorkshopCommandResult Admit(WorkshopSimulationPhase phase, bool gpuOperationPending);
     void ValidateCarriage(WorkshopCommandKind kind, WorkshopResponse acknowledgement);
     WorkshopMemoryReply Complete(WorkshopCommandKind kind, WorkshopResponse acknowledgement, bool applicable, Func<WorkshopMemoryMeasurement> captureBrowser);
     IMemoryQueryOwner CreateOwner();

@@ -13,7 +13,7 @@ public sealed class SuiteProcessTests
     {
         var owned = output is null;
         output ??= Directory.CreateTempSubdirectory("e2e-suite-").FullName;
-        var environment = SuiteProcess.Environment(parent ?? Environment.GetEnvironmentVariables(), "http://127.0.0.1:1/", output, fixture,
+        var environment = SuiteProcess.Environment(parent ?? Environment.GetEnvironmentVariables(), "http://127.0.0.1:1/", fixture,
             Path.Combine(output, "evidence"));
         var launch = new SuiteLaunch(fixture, $"tools/E2eRunner.Tests/Fixtures/{fixture}.test.ts", TestRepository.Root, output, environment,
             wallLimit ?? TimeSpan.FromMinutes(2), Toolchain.ResolveTsxLoader(Home));
@@ -24,13 +24,11 @@ public sealed class SuiteProcessTests
     }
 
     [Fact]
-    public void PassingFileIsPassAndCountsDriverSignals()
+    public void PassingFileIsPass()
     {
         var result = RunFixture("pass");
         Assert.Equal(FileOutcome.Pass, result.Outcome);
         Assert.Equal((0, 2, 2, 0), (result.ExitCode, result.Tap!.Tests, result.Tap.Pass, result.Tap.Fail));
-        Assert.Equal((1, 1, 1, 1, 1), (result.Tap.Recalibrated, result.Tap.Rejected, result.Tap.RenewedLate,
-            result.Tap.WideOffset, result.Tap.LateRenewalsReported));
     }
 
     [Fact]

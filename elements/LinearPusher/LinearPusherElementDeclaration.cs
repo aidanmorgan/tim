@@ -13,10 +13,10 @@ public sealed class LinearPusherElementDeclaration : ISliderElement, ISupplyElem
     public ElementMetadata Metadata => new(Id: "linear_pusher", ElementCategory.Power, "Linear pusher",
         "Separate extend and retract commands move the head. Both commands, no command, or lost power lock its current position.",
         new(.4f, .72f, .79f, 1f), 40, "res://elements/LinearPusher/icon.svg", ScenePath: "res://elements/LinearPusher/linear_pusher.tscn",
-        [new("stroke", ParameterUnit.Metre, ParameterKind.Real, .25f, 3f, 2.4f, []),
-         new("speed", ParameterUnit.MetrePerSecond, ParameterKind.Real, .25f, 4f, 1.5f, []),
-         new("acceleration", ParameterUnit.MetrePerSecondSquared, ParameterKind.Real, 1f, 30f, 12f, []),
-         new("force", ParameterUnit.Newton, ParameterKind.Real, 1f, 100f, 40f, [])]);
+        [new("stroke", "Stroke", ParameterUnit.Metre, ParameterKind.Real, .25f, 3f, 2.4f, []),
+         new("speed", "Speed", ParameterUnit.MetrePerSecond, ParameterKind.Real, .25f, 4f, 1.5f, []),
+         new("acceleration", "Acceleration", ParameterUnit.MetrePerSecondSquared, ParameterKind.Real, 1f, 30f, 12f, []),
+         new("force", "Force", ParameterUnit.Newton, ParameterKind.Real, 1f, 100f, 40f, [])]);
     public ElementFootprint Footprint => new(2, 1, 1, 0);
     public SimulationDomain SupportedDomains => SimulationDomain.Mechanical | SimulationDomain.Electrical | SimulationDomain.Signal;
     public KinematicMode KinematicMode => KinematicMode.Static;
@@ -42,11 +42,11 @@ public sealed class LinearPusherElementDeclaration : ISliderElement, ISupplyElem
         [new(new(CoordinateKind.Prismatic, 0), new(1), new(0), new(1), -.25f, 0f, new(.06f))];
     public IReadOnlyList<PortDescriptor> Ports =>
     [
-        new(PowerIn, SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("PowerIn", "res://elements/LinearPusher/socket_power.svg"), null, new(-.45f, -.4f, .5f), Vector3.UnitZ),
-        new(new("ExtendIn"), SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("Extend", "res://elements/LinearPusher/socket_extend.svg"), null, new(.15f, -.4f, .5f), Vector3.UnitZ),
-        new(new("RetractIn"), SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("Retract", "res://elements/LinearPusher/socket_retract.svg"), null, new(.55f, -.4f, .5f), Vector3.UnitZ),
-        new(new("RetractedOut"), SimulationDomain.Electrical, PortDirection.Output, PortRole.Supply, new("Retracted", "res://elements/LinearPusher/socket_retracted.svg"), null, new(-.45f, .4f, .45f), Vector3.UnitZ),
-        new(new("ExtendedOut"), SimulationDomain.Electrical, PortDirection.Output, PortRole.Supply, new("Extended", "res://elements/LinearPusher/socket_extended.svg"), null, new(.45f, .4f, .45f), Vector3.UnitZ)
+        new(PowerIn, SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("Power in"), null, new(-.45f, -.4f, .5f), Vector3.UnitZ),
+        new(new("ExtendIn"), SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("Push out"), null, new(.15f, -.4f, .5f), Vector3.UnitZ),
+        new(new("RetractIn"), SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("Pull back"), null, new(.55f, -.4f, .5f), Vector3.UnitZ),
+        new(new("RetractedOut"), SimulationDomain.Electrical, PortDirection.Output, PortRole.Supply, new("Power when in"), null, new(-.45f, .4f, .45f), Vector3.UnitZ),
+        new(new("ExtendedOut"), SimulationDomain.Electrical, PortDirection.Output, PortRole.Supply, new("Power when out"), null, new(.45f, .4f, .45f), Vector3.UnitZ)
     ];
     /// <summary>Each end contact is closed while the head stands at that stop.</summary>
     public IReadOnlyList<SignalNodeDescriptor> SignalNodes =>

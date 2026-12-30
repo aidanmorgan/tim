@@ -180,8 +180,8 @@ public sealed class ReleaseAdmissionTests
         device.Commit(new(1));
         var endpoint = new WorkshopResponse(default, WorkshopResponseKind.Read,
             new(WorkshopCommandOutcome.Applied, WorkshopRejection.None), WorkshopSimulationPhase.Running,
-            admitted.Read with { Revision = new(1), Capture = new(WorkshopClockDomain.SimulationMonotonic, new(1), new(0), new(0)) },
-            new(101, 206), new(1), new(1), new(1), new(1));
+            admitted.Read with { Revision = new(1) },
+            new(101, 206), new(1), new(1), new(1));
         var sample = Assert.Single(new WorkshopDeclaredPresentation(RuntimeTestServices.Animation, compiled, endpoint)
             .Advance(AnimationTestTime.Seconds(0)));
         Assert.Equal(expected, BitConverter.UInt32BitsToSingle(sample.Value.CanonicalBits));

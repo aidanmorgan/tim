@@ -47,24 +47,24 @@ public sealed class CounterElementDeclaration : ISignalElement, ISupplyElement, 
         Id: "counter",
         Category: ElementCategory.Control,
         DisplayName: "Counter",
-        Description: "Counts trigger events, lighting one dot per event. When the count reaches its target (1 to 9, default 3) it emits once and keeps its electrical contact closed until Reset. Connect a supply to power downstream devices.",
+        Description: "Counts trigger events, lighting one dot per event. When the count reaches its target (1 to 9, default 3) it emits once and keeps its electrical contact closed until you go back to building. Connect a supply to power downstream devices.",
         Color: new(0.91f, 0.72f, 0.39f, 1f),
         PaletteOrder: 22,
         IconPath: "res://elements/Counter/icon.svg",
         ScenePath: "res://elements/Counter/counter.tscn",
         Parameters:
         [
-            new("target_count", ParameterUnit.None, ParameterKind.WholeNumber, Minimum: 1f, Maximum: 9f, Default: 3f, Options: [])
+            new("target_count", "Count to", ParameterUnit.None, ParameterKind.WholeNumber, Minimum: 1f, Maximum: 9f, Default: 3f, Options: [])
         ]);
 
     public ElementFootprint Footprint => new(Bodies: 1, MovingBodies: 0, PrismaticConstraints: 0, RevoluteConstraints: 0);
 
     public IReadOnlyList<PortDescriptor> Ports =>
     [
-        new(ActivationIn, SimulationDomain.Signal, PortDirection.Input, PortRole.ActivationIn, new("ActivationIn"), PortSignalKind.Pulse, new Vector3(0f, .72f, .1f), Vector3.UnitY),
-        new(ActivationOut, SimulationDomain.Signal, PortDirection.Output, PortRole.ActivationOut, new("ActivationOut"), PortSignalKind.Pulse, new Vector3(0f, -.72f, .1f), -Vector3.UnitY),
-        new(PowerIn, SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("PowerIn"), null, new Vector3(-.93f, 0f, 0f), -Vector3.UnitX),
-        new(Supply, SimulationDomain.Electrical, PortDirection.Output, PortRole.Supply, new("Supply"), null, new Vector3(.93f, 0f, 0f), Vector3.UnitX)
+        new(ActivationIn, SimulationDomain.Signal, PortDirection.Input, PortRole.ActivationIn, new("Count"), PortSignalKind.Pulse, new Vector3(0f, .72f, .1f), Vector3.UnitY),
+        new(ActivationOut, SimulationDomain.Signal, PortDirection.Output, PortRole.ActivationOut, new("Signal out"), PortSignalKind.Pulse, new Vector3(0f, -.72f, .1f), -Vector3.UnitY),
+        new(PowerIn, SimulationDomain.Electrical, PortDirection.Input, PortRole.PowerIn, new("Power in"), null, new Vector3(-.93f, 0f, 0f), -Vector3.UnitX),
+        new(Supply, SimulationDomain.Electrical, PortDirection.Output, PortRole.Supply, new("Power out"), null, new Vector3(.93f, 0f, 0f), Vector3.UnitX)
     ];
 
     public IReadOnlyList<SceneBodyGeometry> SceneBodies =>

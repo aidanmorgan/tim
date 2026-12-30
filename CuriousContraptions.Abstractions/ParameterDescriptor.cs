@@ -52,8 +52,11 @@ public enum ParameterRunEdit : byte { BuildOnly, RunControl }
 /// lane.</summary>
 public enum RunControlLane : byte { SourceEnable = 1, RevoluteDriveTarget = 2 }
 
+/// <param name="Key">The identity that saves, lessons and the simulation use.</param>
+/// <param name="Label">The one to three words that a player reads.</param>
 public readonly record struct ParameterDescriptor(
     string Key,
+    string Label,
     ParameterUnit Unit,
     ParameterKind Kind,
     float Minimum,

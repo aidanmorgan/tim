@@ -33,14 +33,9 @@ public sealed partial class WireEnumMirrorTests
         // Mirrored: the query kind workshop-observation.ts passes to the observation port, refused as UnknownQuery when undefined.
         ("CuriousContraptions.Gpu.BrowserWorkshopObservation.Query(CuriousContraptions.Gpu.IPresentationServices, CuriousContraptions.Gpu.IWorkshopObservation, int)",
             "CuriousContraptions.Gpu.WorkshopObservationQuery", 1),
-        // Mirrored: the committed-read admission the Animation worker's [JSExport] returns to worker.ts.
-        ("CuriousContraptions.Animation.Worker.Program.CommittedRead(byte[])", "CuriousContraptions.Gpu.CommittedReadAdmission", 1),
         // Mirrored: the refusal set as the "refusal" property of the JavaScript object the observation port returns.
         ("CuriousContraptions.Gpu.BrowserWorkshopObservation.Result(CuriousContraptions.Gpu.WorkshopObservationRefusal)",
             "CuriousContraptions.Gpu.WorkshopObservationRefusal", 1),
-        // Mirrored: the clock sample diagnostic's "outcome" property on the observation's JavaScript object.
-        ("CuriousContraptions.Gpu.WorkshopObservationProjection.ProjectDiagnostic<T>(ref T, CuriousContraptions.Gpu.WorkshopClockSampleDiagnostic)",
-            "CuriousContraptions.Gpu.ClockProbeOutcome", 1),
         // Mirrored: the diagnostic's "category" property on the observation's JavaScript object.
         ("CuriousContraptions.Gpu.WorkshopObservationProjection.Diagnostic<T>(CuriousContraptions.Gpu.WorkshopDiagnostic, CuriousContraptions.Gpu.WorkshopAuthoredScene?)",
             "CuriousContraptions.Gpu.WorkshopDiagnosticCategory", 1),
@@ -75,7 +70,7 @@ public sealed partial class WireEnumMirrorTests
         // In process: the gizmo's axis index selects the resize axis flag bit.
         ("CuriousContraptions.RotationGizmo.AxisEnabled(int)", "CuriousContraptions.ResizeAxes", 1),
         // In process: the colour component indexes Godot's Color channels.
-        ("CuriousContraptions.WorkshopVisualBinding.ApplyColour(Godot.Node3D, CuriousContraptions.WorkshopVisualBinding.ColourComponent, CuriousContraptions.WorkshopVisualBinding.MaterialUse, float)",
+        ("CuriousContraptions.WorkshopVisualBinding.ApplyColour(Godot.StandardMaterial3D, CuriousContraptions.WorkshopVisualBinding.ColourComponent, CuriousContraptions.WorkshopVisualBinding.MaterialUse, float)",
             "CuriousContraptions.WorkshopVisualBinding.ColourComponent", 1),
         // In process: the dense route-table index; DenseRoutes stores each selector's row at the key's integer value.
         ("CuriousContraptions.Gpu.TargetSelectors.Routes", "CuriousContraptions.Abstractions.TargetSelectorKind", 2),

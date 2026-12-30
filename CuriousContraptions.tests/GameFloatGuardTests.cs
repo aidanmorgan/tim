@@ -12,18 +12,14 @@ public sealed class GameFloatGuardTests
     // observe performance, or implement the framework's required callback signature.
     internal static readonly HashSet<string> Adapters = new(StringComparer.Ordinal)
     {
-        "CuriousContraptions.Gpu.WorkshopNativeClock.FromMilliseconds",
-        "CuriousContraptions.Gpu.IClockServices.FromMilliseconds",
-        "CuriousContraptions.Runtime.CoreClockServices.FromMilliseconds",
+        "CuriousContraptions.Gpu.MonotonicNanoseconds.FromMilliseconds",
         "CuriousContraptions.Gpu.IWorkshopTrace.RecordTickDuration",
         "CuriousContraptions.Gpu.BrowserWorkshopTransport.JsNativeMilliseconds",
-        "CuriousContraptions.Gpu.BrowserWorkshopTransport.JsEventMilliseconds",
         "CuriousContraptions.Simulation.Program.NativeMilliseconds",
         "CuriousContraptions.Simulation.Program.ObservationMilliseconds",
         "CuriousContraptions.Simulation.Program.RecordObservedTickDuration",
         "Godot.Range.Value", "Godot.Range.MinValue", "Godot.Range.MaxValue", "Godot.Range.Step",
         "Godot.Range.SetValueNoSignal", "Google.FlatBuffers.FlatBufferBuilder.AddFloat",
-        "CuriousContraptions.Workshop.OnLayerDepthChanged", "CuriousContraptions.Workshop.LayerDepthInput",
         "CuriousContraptions.Animation.Worker.Program.NativeMilliseconds",
         "CuriousContraptions.Animation.Worker.Program.Reply",
         "CuriousContraptions.Simulation.WorkshopTrace.RecordTickDuration",
@@ -36,8 +32,8 @@ public sealed class GameFloatGuardTests
         "CuriousContraptions.Gpu.WorkshopWireFlatBuffers.EncodeDurations",
         "CuriousContraptions.Gpu.WorkshopWireFlatBuffers.DecodeDurations",
         "CuriousContraptions.Gpu.WorkshopWireFlatBuffers.ValidateDurations",
-        "CuriousContraptions.Workshop.PrecisionInput", "CuriousContraptions.Workshop.FrameDelta", "CuriousContraptions.Workshop.ChangePrecision", "CuriousContraptions.Workshop._Process", "CuriousContraptions.Workshop._PhysicsProcess",
-        "CuriousContraptions.MachineWorld._Process", "CuriousContraptions.SwipeList._Process"
+        "CuriousContraptions.Workshop.PrecisionInput", "CuriousContraptions.Workshop.FrameDelta", "CuriousContraptions.Workshop.ChangePrecision", "CuriousContraptions.Workshop._Process",
+        "CuriousContraptions.MachineWorld._Process", "CuriousContraptions.StepButton._Process", "CuriousContraptions.NumberPad._Process", "CuriousContraptions.SwipeList._Process"
     };
     // Exact external observation locals inside mixed methods; their neighboring game expressions are still inspected.
     private static readonly HashSet<string> ObservationLocals = new(StringComparer.Ordinal)
@@ -162,7 +158,7 @@ public sealed class GameFloatGuardTests
     {
         var tree = CSharpSyntaxTree.ParseText("""
             namespace CuriousContraptions.Gpu;
-            class WorkshopNativeClock {
+            class MonotonicNanoseconds {
                 public static long FromMilliseconds(double value) => checked((long)(value * 1e6));
                 public static float Neighbor(float value) => (float)System.Math.Sin(value);
             }
@@ -179,7 +175,7 @@ public sealed class GameFloatGuardTests
     {
         var tree = CSharpSyntaxTree.ParseText("""
             namespace CuriousContraptions.Gpu;
-            class WorkshopNativeClock {
+            class MonotonicNanoseconds {
                 public static long FromMilliseconds(double value) => checked((long)(value * 1e6));
                 public static long Consumer(float input) => FromMilliseconds((double)input * input);
             }
@@ -200,12 +196,12 @@ public sealed class GameFloatGuardTests
     {
         var tree = CSharpSyntaxTree.ParseText("""
             namespace CuriousContraptions.Gpu;
-            class WorkshopNativeClock {
+            class MonotonicNanoseconds {
                 public static long FromMilliseconds(double value) => checked((long)value);
             }
             class Payload { public float Amount; public uint Count; }
             class Consumer {
-                public long Project(Payload value) => WorkshopNativeClock.FromMilliseconds(
+                public long Project(Payload value) => MonotonicNanoseconds.FromMilliseconds(
             """ + value + "); }", path: "member-output-control.cs", cancellationToken: TestContext.Current.CancellationToken);
         var compilation = CSharpCompilation.Create("control", [tree], References(),
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));

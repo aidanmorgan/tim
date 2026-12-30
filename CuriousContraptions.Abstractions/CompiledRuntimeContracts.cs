@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using CuriousContraptions.Abstractions;
@@ -351,5 +352,9 @@ public interface ICompiledScene
     ImmutableArray<RunControlRow> RunControls { get; }
     WorkshopRejection AdmitRunControl(WorkshopRunControl control, out RunControlRow row);
     bool OwnsCapture(CapturePairKey pair);
+    /// <summary>The scene's bodies by their identity.</summary>
+    FrozenDictionary<GpuBodyId, RigidBodyDeclaration> Bodies { get; }
+    /// <summary>The route that each span of a rope belongs to.</summary>
+    FrozenDictionary<RopeSpanId, RopeRouteId> SpanRoutes { get; }
     void Validate();
 }

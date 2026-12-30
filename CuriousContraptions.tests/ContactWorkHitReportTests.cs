@@ -38,7 +38,7 @@ public sealed class ContactWorkHitReportTests
         {
             foreach (var report in state.Interactions.Works.Values.Where(report => report.Sequence != 0 && seen.Add(report.Sequence)))
                 hits.Add(new(report, [.. rows[(int)report.EventOrdinal - 1].Select(row => (Solids(world, ballSlot, row.Pair), row.Approach))]));
-        }, prepare: engine => engine.RowAssembled = (_, table, _) => rows.Add([.. Enumerable.Range(0, table.Count)
+        }, prepare: engine => engine.RowAssembled = (_, table, _) => rows.Add([.. table.Rows.ToArray()
             .Where(row => table.Key[row].Family == RowFamily.ContactNormal).Select(row => (table.Key[row].Pair, table.Approach[row]))]));
         return (hits, (uint)world.Scene.Layout.GetColliderSlot(scene.ColliderOf(owner)));
     }

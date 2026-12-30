@@ -11,15 +11,10 @@ public partial class Workshop
     private PuzzleId[] _puzzleChoices = [];
     private int CurrentPuzzleIndex => Array.IndexOf(_puzzleChoices, World.Construction.Puzzle.Id);
 
-    private async void SelectModeFromPicker(int index)
-    {
-        try { await SelectModeFromPickerAsync(index); }
-        catch (Exception error) { HandlerFailed(nameof(SelectModeFromPicker), error); }
-    }
+    private void SelectModeFromPicker(int index) => AskToBuild(() => SelectModeAsync(index), () => _picker.Select(CurrentPuzzleIndex));
 
-    private async Task SelectModeFromPickerAsync(int index)
+    private async Task<bool> SelectModeAsync(int index)
     {
-        if (!CanEdit) { _picker.Select(CurrentPuzzleIndex); return; }
         try
         {
             if ((uint)index >= (uint)_puzzleChoices.Length) throw new ArgumentOutOfRangeException(nameof(index));
@@ -33,21 +28,16 @@ public partial class Workshop
                     _nextId, new(PrecisionInput(_precision.Value) / 100f))
                 : new WorkshopConstruction(World.Construction.Revision, World.Construction.Settings with { RunLength = RunLength.Default },
                     WorkshopInstances.Empty);
-            if (!await SubmitConstruction(candidate))
-            {
-                if (!_workshopUiRemoved) _picker.Select(CurrentPuzzleIndex);
-                return;
-            }
+            if (!await SubmitConstruction(candidate)) return false;
             _nextId = nextId;
-            Select(null); _tool = null; ClearPreview(); _undo.Clear();
-            ResetUiAnimations(); PresentMode();
+            PresentOtherMachine();
+            return true;
         }
         catch (Exception error)
         {
             var failure = WorkshopUiFailure.Report(error, Diagnostics);
-            if (_workshopUiRemoved) return;
-            _picker.Select(CurrentPuzzleIndex);
-            if (CanEdit) _status.Text = failure;
+            if (!_workshopUiRemoved && CanEdit) Refuse(failure);
+            return false;
         }
     }
 
@@ -59,14 +49,14 @@ public partial class Workshop
         _picker.Select(CurrentPuzzleIndex);
         _inventory = authored ? WorkshopInventoryPolicy.Authored(World.Construction.Puzzle) : World.Registry.Free;
         _title.Text = presentation?.Title ?? FreeWorkshopTitle;
-        _task.Text = presentation?.Task ?? "Place parts and connect activation sockets. Run tries the machine; Reset restores its starting arrangement.";
+        _task.Text = presentation?.Task ?? "Place parts and connect them. Run tries the machine; Back to building restores its starting arrangement.";
         _hint.Visible = false; _task.Visible = _hintButton.Visible = authored;
-        _optionsPanel.Visible = false; _objectivePanel.Visible = authored;
+        _optionsPanel.Visible = _objectivePanel.Visible = false;
+        OfferTools();
         if (authored) _precision.SetValueNoSignal(World.Construction.Puzzle.Precision.Value * 100f);
-        var precision = PrecisionInput(_precision.Value);
-        _precisionText.Text = precision < 33 ? "Forgiving" : precision > 66 ? "Precise" : "Balanced";
+        _precisionText.Text = PrecisionWord(PrecisionInput(_precision.Value));
         SetBuildUi(); RefreshPalette(); RefreshLayers();
-        _placementHeight = new(3f); SetBuildView(authored);
+        SetLayer(0f); SetBuildView(false);
         if (presentation is not null) _status.Text = presentation.Status;
     }
 
@@ -77,28 +67,54 @@ public partial class Workshop
         return (float)value;
     }
 
-    private async void ChangePrecision(double value)
+    private void ShowHint()
     {
-        try { await ChangePrecisionAsync(PrecisionInput(value)); }
-        catch (Exception error) { HandlerFailed(nameof(ChangePrecision), error); }
+        _hint.Text = World.Construction.Puzzle.Id.IsAuthored
+            ? PuzzleCatalogue.Presentation(World.Construction.Puzzle.Id).Hint
+            : "Place a ball at two different heights and compare its fall.";
+        if (_hint.Visible) HideHint();
+        else { _hint.Visible = true; RevealHint(); }
     }
 
-    private async Task ChangePrecisionAsync(float value)
+    private bool _sliding;
+    private static readonly SetNumber Difficulty = new(null, new("difficulty"));
+
+    /// <summary>The slider makes one change, when it is let go or something else is asked for.</summary>
+    private void HearPrecision()
     {
-        if (!World.Construction.Puzzle.Id.IsAuthored)
+        _precision.DragStarted += () => _sliding = true;
+        _precision.DragEnded += changed => { _sliding = false; if (changed) AskPrecision(); };
+        _precision.ValueChanged += _ => { if (!_sliding) AskPrecision(); };
+    }
+
+    private void AskPrecision()
+    {
+        var value = PrecisionInput(_precision.Value);
+        if (World.Construction.Puzzle.Id.IsAuthored) AskNumber(Difficulty, () => ChangePrecisionAsync(value), ShowPrecision);
+        else
         {
-            _precisionText.Text = value < 33 ? "Forgiving" : value > 66 ? "Precise" : "Balanced";
-            _status.Text = "Free Workshop keeps the capture region's settings unchanged."; return;
+            _precisionText.Text = PrecisionWord(value);
+            _status.Text = "Free Workshop keeps the capture region's settings unchanged.";
         }
-        if (!CanEdit) { _precision.SetValueNoSignal(World.Construction.Puzzle.Precision.Value * 100f); return; }
+    }
+
+    private void ShowPrecision() => _precision.SetValueNoSignal(World.Construction.Puzzle.Precision.Value * 100f);
+
+    private static string PrecisionWord(float value) => value < 33 ? "Forgiving" : value > 66 ? "Precise" : "Balanced";
+
+    private async Task<bool> ChangePrecisionAsync(float value)
+    {
+        var precision = new PuzzlePrecision(value / 100f);
+        if (precision == World.Construction.Puzzle.Precision) return true;
+        if (!CanEdit) { ShowPrecision(); ShowBuildActionRefusal(ReturnToBuilding); return true; }
         try
         {
-            var precision = new PuzzlePrecision(value / 100f);
             var candidate = PuzzleCatalogue.WithPrecision(_core.Supply, _bundle, World.Construction, precision);
-            if (!await SubmitConstruction(candidate)) { _precision.SetValueNoSignal(World.Construction.Puzzle.Precision.Value * 100f); return; }
-            _precisionText.Text = value < 33 ? "Forgiving" : value > 66 ? "Precise" : "Balanced";
+            if (!await SubmitConstruction(candidate)) return false;
+            _precisionText.Text = PrecisionWord(value);
             _status.Text = PuzzleCatalogue.Presentation(World.Construction.Puzzle.Id).PrecisionStatus;
+            return true;
         }
-        catch (Exception error) { var failure = WorkshopUiFailure.Report(error, Diagnostics); _precision.SetValueNoSignal(World.Construction.Puzzle.Precision.Value * 100f); _status.Text = failure; }
+        catch (Exception error) { var failure = WorkshopUiFailure.Report(error, Diagnostics); if (!_workshopUiRemoved) SayNotDone(failure); return false; }
     }
 }

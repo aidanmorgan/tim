@@ -341,7 +341,7 @@ public sealed class WoundSpringControlTests
         var entry = source with
         {
             Metadata = source.Metadata with { Id = "damped_compressive_store", Parameters = [.. source.Metadata.Parameters,
-                new("damping", ParameterUnit.NewtonSecondPerMetre, ParameterKind.Real, 0f, 2f, .5f, [])] },
+                new("damping", "Damping", ParameterUnit.NewtonSecondPerMetre, ParameterKind.Real, 0f, 2f, .5f, [])] },
             Mechanical = source.Mechanical! with { Sliders = [source.Mechanical.Sliders[0] with { Damping = MechanicalValue.FromParameter("damping") }] }
         };
         Assert.Empty(BundleValidator.Validate([new("damped", entry)]));

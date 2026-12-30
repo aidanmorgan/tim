@@ -31,8 +31,6 @@ internal static class WorkshopObservationProjection
         value.Validate();
         return EnumValue(value.Kind);
     }
-    private static string Exact(long value) => value.ToString(CultureInfo.InvariantCulture);
-    private static string Exact(Int128 value) => value.ToString(CultureInfo.InvariantCulture);
     private static string Exact(ulong value) => value.ToString(CultureInfo.InvariantCulture);
     private static T Cell<T>(CellOrigin cell) where T : IWorkshopObservationObject<T>
     { var value = T.Object(); value.SetProperty("x", cell.X); value.SetProperty("y", cell.Y); value.SetProperty("z", cell.Z); return value; }
@@ -137,9 +135,8 @@ internal static class WorkshopObservationProjection
         }
         value.SetProperty("electrical", electrical);
         value.SetProperty("sequence", Exact(response.Sequence.Value)); value.SetProperty("publication", Exact(response.Publication.Value));
-        value.SetProperty("masterGeneration", Exact(response.MasterGeneration.Value)); value.SetProperty("sourcePulse", Exact(response.SourcePulse.Value));
+        value.SetProperty("sourcePulse", Exact(response.SourcePulse.Value));
         value.SetProperty("outcome", WorkshopObservationProjection.EnumValue(response.Result.Outcome)); value.SetProperty("reason", WorkshopObservationProjection.EnumValue(response.Result.Reason));
-        if (read.Capture is { } stamp) { using var capture = Stamp<T>(stamp); value.SetProperty("capture", capture); }
         using var activations = T.Array();
         for (var i = 0; i < read.Activations.Count; i++)
         {
@@ -323,15 +320,6 @@ internal static class WorkshopObservationProjection
         value.SetProperty("transmissions", transmissions);
     }
 
-    private static T Stamp<T>(WorkshopClockStamp source) where T : IWorkshopObservationObject<T>
-    {
-        var value = T.Object();
-        value.SetProperty("domain", WorkshopObservationProjection.EnumValue(source.Domain));
-        value.SetProperty("generation", Exact(source.Generation.Value));
-        value.SetProperty("time", Exact(source.Time.Value));
-        value.SetProperty("uncertainty", Exact(source.Uncertainty.Value));
-        return value;
-    }
     private static T Occurrence<T>(ActivationOccurrence source) where T : IWorkshopObservationObject<T>
     {
         var value = T.Object();
@@ -349,62 +337,12 @@ internal static class WorkshopObservationProjection
         return value;
     }
 
-    private static T Interval<T>(ClockInterval source) where T : IWorkshopObservationObject<T>
-    {
-        var value = T.Object();
-        value.SetProperty("lower", Exact(source.Lower));
-        value.SetProperty("upper", Exact(source.Upper));
-        return value;
-    }
-    private static T Probe<T>(ClockProbe source) where T : IWorkshopObservationObject<T>
-    {
-        var value = T.Object();
-        value.SetProperty("sessionLow", Exact(source.Session.Low));
-        value.SetProperty("sessionHigh", Exact(source.Session.High));
-        value.SetProperty("generation", Exact(source.Generation.Value));
-        value.SetProperty("requesterGeneration", Exact(source.RequesterGeneration.Value));
-        value.SetProperty("role", WorkshopObservationProjection.EnumValue(source.RequesterRole));
-        value.SetProperty("sequence", Exact(source.Sequence.Value));
-        value.SetProperty("sent", Exact(source.RequesterSent.Value));
-        return value;
-    }
-    private static T Reply<T>(ClockReply source) where T : IWorkshopObservationObject<T>
-    {
-        var value = T.Object();
-        value.SetProperty("masterReceived", Exact(source.MasterReceived.Value));
-        value.SetProperty("masterSent", Exact(source.MasterSent.Value));
-        value.SetProperty("received", Exact(source.RequesterReceived.Value));
-        value.SetProperty("derivation", source.Derivation.Value);
-        value.SetProperty("derivationUncertainty", source.DerivationUncertainty);
-        using var probe = Probe<T>(source.Probe); value.SetProperty("probe", probe);
-        return value;
-    }
-    private static T Peer<T>(WorkshopClockPeer source) where T : IWorkshopObservationObject<T>
-    {
-        var value = T.Object();
-        value.SetProperty("sessionLow", Exact(source.Session.Low));
-        value.SetProperty("sessionHigh", Exact(source.Session.High));
-        value.SetProperty("generation", Exact(source.Generation.Value));
-        value.SetProperty("requesterGeneration", Exact(source.RequesterGeneration.Value));
-        value.SetProperty("role", WorkshopObservationProjection.EnumValue(source.RequesterRole));
-        value.SetProperty("origin", Exact(source.MasterOrigin.Value));
-        value.SetProperty("uncertainty", Exact(source.Uncertainty.Value));
-        return value;
-    }
     private static T Durations<T>(System.Collections.Immutable.ImmutableArray<double> source) where T : IWorkshopObservationObject<T>
     {
         var values = T.Array();
         foreach (var duration in source) { using var item = T.Object(); item.SetMilliseconds(duration); values.Push(item); }
         return values;
     }
-    private static void ProjectDiagnostic<T>(ref T value, WorkshopClockSampleDiagnostic record) where T : IWorkshopObservationObject<T>
-    {
-        using var probe = Probe<T>(record.Probe); value.SetProperty("probe", probe);
-        if (record.Reply is { } reply) { using var item = Reply<T>(reply); value.SetProperty("reply", item); }
-        using var offset = Interval<T>(record.Offset); value.SetProperty("offset", offset);
-        value.SetProperty("outcome", WorkshopObservationProjection.EnumValue(record.Outcome)); value.SetProperty("received", Exact(record.Received.Value));
-    }
-
     private static void ProjectDiagnostic<T>(ref T value, WorkshopCaptureDiagnostic record, WorkshopAuthoredScene? authored) where T : IWorkshopObservationObject<T>
     {
         value.SetProperty("kind", WorkshopObservationProjection.EnumValue(record.Kind));
@@ -447,83 +385,6 @@ internal static class WorkshopObservationProjection
         value.SetProperty("count", Exact(record.Count));
     }
 
-    private static void ProjectDiagnostic<T>(ref T value, ClockDerivationDiagnostic record) where T : IWorkshopObservationObject<T>
-    {
-        value.SetProperty("report", WorkshopObservationProjection.EnumValue(record.Report));
-        value.SetProperty("outcome", WorkshopObservationProjection.EnumValue(record.Outcome));
-        value.SetProperty("epoch", record.Epoch.Value);
-        value.SetProperty("correction", Exact(record.Correction));
-        value.SetProperty("qualified", record.Qualified);
-        value.SetProperty("startupAttempts", record.StartupAttempts);
-        value.SetProperty("startupOutliers", record.StartupOutliers);
-        value.SetProperty("startupInconclusive", record.StartupInconclusive);
-        value.SetProperty("startupUnanswered", record.StartupUnanswered);
-        value.SetProperty("checks", Exact(record.Checks));
-        value.SetProperty("slews", Exact(record.Slews));
-        value.SetProperty("rederivations", Exact(record.Rederivations));
-        value.SetProperty("inconclusive", Exact(record.Inconclusive));
-        value.SetProperty("unanswered", Exact(record.Unanswered));
-        value.SetProperty("checkRetries", Exact(record.CheckRetries));
-        if (record.PendingCorrection is { } pendingCorrection) value.SetProperty("pendingCorrection", Exact(pendingCorrection));
-        if (record.AdmittedLower is { } admittedLower) value.SetProperty("admittedLower", Exact(admittedLower));
-        if (record.AdmittedUpper is { } admittedUpper) value.SetProperty("admittedUpper", Exact(admittedUpper));
-
-        if (record.Exchange is { } exchange) { using var item = T.Object(); item.SetProperty("before", Exact(exchange.Before));
-            item.SetProperty("master", Exact(exchange.Master)); item.SetProperty("after", Exact(exchange.After));
-            item.SetProperty("epoch", exchange.Epoch.Value); value.SetProperty("exchange", item); }
-    }
-
-    private static void ProjectDiagnostic<T>(ref T value, ClockWideOffsetDiagnostic record) where T : IWorkshopObservationObject<T>
-    {
-        value.SetProperty("offset", Exact(record.Offset));
-        value.SetProperty("admittedLower", Exact(record.AdmittedLower));
-        value.SetProperty("admittedUpper", Exact(record.AdmittedUpper));
-        value.SetProperty("declaredUncertainty", Exact(record.DeclaredUncertainty));
-        value.SetProperty("count", Exact(record.Count));
-    }
-
-    private static void ProjectDiagnostic<T>(ref T value, ClockLateRenewalDiagnostic record) where T : IWorkshopObservationObject<T>
-    {
-        value.SetProperty("role", WorkshopObservationProjection.EnumValue(record.Role));
-        value.SetProperty("count", Exact(record.Count));
-        value.SetProperty("lapseAge", Exact(record.LapseAge));
-        value.SetProperty("exchanges", record.Exchanges);
-        value.SetProperty("renewedAt", Exact(record.RenewedAt.Value));
-        value.SetProperty("displayEpoch", Exact(record.DisplayEpoch));
-        using var retained = Interval<T>(record.Retained); value.SetProperty("retained", retained);
-        using var fresh = Interval<T>(record.Fresh); value.SetProperty("fresh", fresh);
-        if (record.Derivation is { } derivation) value.SetProperty("derivation", derivation.Value);
-    }
-
-    private static void ProjectDiagnostic<T>(ref T value, ClockReplyRejectedDiagnostic record) where T : IWorkshopObservationObject<T>
-    {
-        value.SetProperty("role", WorkshopObservationProjection.EnumValue(record.Role));
-        value.SetProperty("count", Exact(record.Count));
-        value.SetProperty("length", record.Length);
-        value.SetProperty("received", Exact(record.Received.Value));
-        value.SetProperty("detail", record.Detail);
-    }
-
-    private static void ProjectDiagnostic<T>(ref T value, ClockRecalibrationDiagnostic record) where T : IWorkshopObservationObject<T>
-    {
-        value.SetProperty("cause", WorkshopObservationProjection.EnumValue(record.Cause));
-        value.SetProperty("count", Exact(record.Count));
-        value.SetProperty("stateBefore", WorkshopObservationProjection.EnumValue(record.StateBefore));
-        value.SetProperty("displayEpoch", Exact(record.DisplayEpoch));
-        value.SetProperty("at", Exact(record.At.Value));
-        value.SetProperty("recoveryStarted", Exact(record.RecoveryStarted.Value));
-        value.SetProperty("recoverySends", record.RecoverySends);
-        using var peer = Peer<T>(record.Peer); value.SetProperty("peer", peer);
-        if (record.Derivation is { } derivation) value.SetProperty("derivation", derivation.Value);
-
-        if (record.Pending is { } pending) { using var item = Probe<T>(pending); value.SetProperty("pending", item); }
-        if (record.Reply is { } reply) { using var item = Reply<T>(reply); value.SetProperty("reply", item); }
-        using var slots = T.Array();
-        foreach (var slot in record.Slots) { using var item = Interval<T>(slot.Interval);
-            item.SetProperty("receipt", Exact(slot.Receipt.Value)); item.SetProperty("sequence", Exact(slot.Sequence.Value)); slots.Push(item); }
-        value.SetProperty("slots", slots);
-    }
-
     private static void ProjectDiagnostic<T>(ref T value, WorkshopFaultDiagnostic record) where T : IWorkshopObservationObject<T>
     {
         value.SetProperty("kind", WorkshopObservationProjection.EnumValue(record.Kind));
@@ -540,21 +401,6 @@ internal static class WorkshopObservationProjection
             case WorkshopFaultDiagnostic record:
                 ProjectDiagnostic(ref value, record);
                 break;
-            case ClockRecalibrationDiagnostic record:
-                ProjectDiagnostic(ref value, record);
-                break;
-            case ClockReplyRejectedDiagnostic record:
-                ProjectDiagnostic(ref value, record);
-                break;
-            case ClockLateRenewalDiagnostic record:
-                ProjectDiagnostic(ref value, record);
-                break;
-            case ClockWideOffsetDiagnostic record:
-                ProjectDiagnostic(ref value, record);
-                break;
-            case ClockDerivationDiagnostic record:
-                ProjectDiagnostic(ref value, record);
-                break;
             case AnimationDeferralDiagnostic record:
                 ProjectDiagnostic(ref value, record);
                 break;
@@ -563,9 +409,6 @@ internal static class WorkshopObservationProjection
                 break;
             case WorkshopCaptureDiagnostic record:
                 ProjectDiagnostic(ref value, record, authored);
-                break;
-            case WorkshopClockSampleDiagnostic record:
-                ProjectDiagnostic(ref value, record);
                 break;
             default: throw new ArgumentException("Unsupported diagnostic payload.", nameof(source));
         }

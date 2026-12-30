@@ -15,7 +15,7 @@ public sealed class WindmillElementDeclaration : IHingeElement, IRotaryAirflowCa
         "Airflow turns the blades and drives connected machines. Rear airflow reverses rotation; loads slow the shaft.",
         new(.4f, .721569f, .788235f, 1), 67, "res://elements/Windmill/icon.svg",
         ScenePath: "res://elements/Windmill/windmill.tscn",
-        [new("radians_per_force", ParameterUnit.RadianPerSecondPerNewton, ParameterKind.Real, .1f, 4, .6666667f, [])]);
+        [new("radians_per_force", "Speed per force", ParameterUnit.RadianPerSecondPerNewton, ParameterKind.Real, .1f, 4, .6666667f, [])]);
     public ElementFootprint Footprint => new(2, 1, 0, 1);
     public SimulationDomain SupportedDomains => SimulationDomain.Mechanical;
     public KinematicMode KinematicMode => KinematicMode.Static;
@@ -44,7 +44,7 @@ public sealed class WindmillElementDeclaration : IHingeElement, IRotaryAirflowCa
         [new(SimulationEventKind.CoordinateTravelReached, CoordinateTravel: new LocalCoordinateTravelId(1))];
     public IReadOnlyList<PortDescriptor> Ports =>
         [new(Drive, SimulationDomain.Mechanical, PortDirection.Output, PortRole.Drive,
-            new("Drive"), null, new(.25f, -.1f, .52f), Vector3.UnitZ,
+            new("Turning out"), null, new(.25f, -.1f, .52f), Vector3.UnitZ,
             Coordinate: new(CoordinateKind.Revolute, 0), CoordinatePerRadian: 1,
             MechanicalRim: new(new(0), new(.25f, -.1f, .44f), Quaternion.Identity, .24f, -1))];
     public ElementPresentation Presentation => new(.9f, PresentationAxes.None,

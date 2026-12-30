@@ -13,7 +13,7 @@ not select behavior. A command admission receipt means only PendingCommit.
 
 Startup allocates a fresh session with generation1, revision0, tick0 and an empty validated
 Building construction; initial level selection uses the same explicit ReplaceConstruction barrier.
-No user command is admitted before matching Ready/schema/resource handshakes and clock readiness.
+No user command is admitted before matching Ready/schema/resource handshakes; no clock is waited for.
 Preparing/AwaitingRecipients may admit bounded requests, but dependent lifecycle application waits
 for Idle; returns, acknowledgements and fault reports are always serviced. Cancel can discard a
 still-precommit candidate; after the commit point it cannot undo installation. A new Reset/Load
@@ -223,8 +223,7 @@ Freeze these recovery limits (monotonic wall time, not simulated time):
   real-time promises. Total cold usable startup retains P0-003's5s budget.
 - Neither the start nor a silent worker has a deadline: the page says what it is waiting for and goes on
   waiting ([worker transport and lifecycle](../../design/worker-transport-and-lifecycle.md)).
-- Active foreground peers exchange one ClockProbe every250ms; a missing reply faults nothing, and missing
-  worker progress remains visible.
+- Peers exchange no clock readings; missing worker progress remains visible.
 - Reliable oldest item >50ms is a performance measure only. It stops no tick and shows the player nothing.
 - A command without its answer gets words only. After 1000ms (`Backpressure`) the page says that it waits
   for the machine. After 2000ms (`TimedOut`) it says that it still waits, and Reset then asks the pending

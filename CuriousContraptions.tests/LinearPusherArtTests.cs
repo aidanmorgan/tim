@@ -38,7 +38,7 @@ public sealed class LinearPusherArtTests(NativeSceneFixture godot)
                 foreach (var sample in harness.Presentation!.Advance(AnimationTestTime.Seconds(harness.Committed.Tick.Value / 120.0)))
                     if (sample.Owner == new GpuBodyId(1)) part.ApplyDeclaredProperty(sample.Binding, sample.Value);
                 Assert.True(harness.Committed.Bodies.TryGet(headId, out var body));
-                physical.Apply([part], root.GlobalTransform, new PresentedBodySet([
+                physical.Apply(new([part], []), root.GlobalTransform, new PresentedBodySet([
                     new(headId, body.Body.Cell, body.Body.Local, body.Rotation)]));
                 var lower = rod.Transform * new Vector3(0, -.125f, 0);
                 var upper = rod.Transform * new Vector3(0, .125f, 0);

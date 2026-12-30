@@ -10,14 +10,11 @@ public sealed partial class BrowserWorkshopClient
     private readonly record struct UiRequest(WorkshopUiTarget Target, AnimationControlKind Kind, bool Visible);
     /// <summary>Bounded by construction: at most one Reveal/Hide and one Visibility per Control-fed target.</summary>
     private readonly List<UiRequest> _uiQueue = new(16);
-    private ulong _hintGeneration, _hintOrdinal;
-    private readonly ChannelSamples _hintSamples = new(), _goalSamples = new();
-    private bool _frameHintTaken;
+    private ulong _hintGeneration;
     /// <summary>True while the last sent control hid the target; a hidden target applies no further samples.</summary>
     private bool _uiControlHidden;
     private ActivationTime? _goalRequested;
-    private ulong _goalOrdinal;
-    private bool _goalRetry, _frameGoalTaken;
+    private bool _goalRetry;
 
     public void ControlUi(WorkshopUiTarget target, AnimationControlKind kind, bool visible)
     {
@@ -48,28 +45,13 @@ public sealed partial class BrowserWorkshopClient
             // The generation is owned with the lease; a faulted send faults the transport rather than reviving an older clip.
             _hintGeneration = generation;
             _uiControlHidden = request.Kind == AnimationControlKind.Hide || !request.Visible;
-            if (request.Kind != AnimationControlKind.Visibility) _hintSamples.Clear();
             SendAnimation(control, schedule);
         }
     }
-    private void ReceiveHintSample(WorkshopAnimationSample sample, AnimationOutputKind kind)
-    {
-        if (sample.Property != AnimationProperty.Opacity || sample.World.Value != 0 || sample.EventOrdinal != 0 || sample.EventPhase != (float)0)
-            throw new ArgumentException("Autonomous output carried a world event.");
-        if (sample.Generation < _hintGeneration) return;
-        if (sample.Generation != _hintGeneration) throw new ArgumentException("Future UI generation.");
-        if (kind == AnimationOutputKind.Sample)
-        {
-            if (sample.Pulse.Value <= _hintOrdinal) throw new ArgumentException("Reversed UI publication.");
-            _hintOrdinal = sample.Pulse.Value;
-        }
-        _hintSamples.Add(sample);
-    }
-    /// <summary>Story 9A.23 D8: the main thread's own event ring read (the shared reader), for the installed world's epoch.</summary>
 
+    /// <summary>Story 9A.23 D8: the main thread's own event ring read (the shared reader), for the installed world's epoch.</summary>
     private WorkshopGoalWake? _goalWake;
-    private void RetireGoalFeedback()
-    { _goalRequested = null; _goalSamples.Clear(); _goalOrdinal = 0; _goalRetry = false; _goalWake = null; }
+    private void RetireGoalFeedback() { _goalRequested = null; _goalRetry = false; _goalWake = null; }
     private void RetryRejectedGoal(WorkshopAnimationControl command)
     {
         if (command.Target == _core.UiCurves.Goal.AnimationTarget && command.World == Epoch && _goalRequested is { } occurrence &&
@@ -81,7 +63,7 @@ public sealed partial class BrowserWorkshopClient
     private void PumpGoal()
     {
         if (_preparation is not null || _schedule is not { } schedule || _compiledScene is not { } scene ||
-            _history.Latest is not { } latest || latest.Read.Epoch != schedule.World.WorldGeneration) return;
+            _shown.Reached is not { } latest || latest.Read.Epoch != schedule.World.WorldGeneration) return;
         _goalWake ??= new WorkshopGoalWake(_construction.Puzzle.Goal, scene.Physics, _construction.Instances.Identities, Epoch);
         _goalWake.Observe(Abstractions.EventRingDelivery.Read(_transport.ReadEvents(_id.Value, schedule.World.WorldGeneration.Value.ToString(System.Globalization.CultureInfo.InvariantCulture))), latest.Read.Tick);
         if (_animationPending is not null || (_goalRequested is not null && !_goalRetry) ||
@@ -90,56 +72,33 @@ public sealed partial class BrowserWorkshopClient
         _goalWake.Evaluated(latest.Read.Tick, solved is not null);
         if (solved is not { } occurrence) return;
         var declaration = _core.UiCurves.Goal;
-        SendAnimation(new(declaration.AnimationTarget, Epoch, checked(_animationSequence + 1), 1,
+        // The world's epoch is the goal's generation: a channel that a finished world left behind is never taken for this one's.
+        SendAnimation(new(declaration.AnimationTarget, Epoch, checked(_animationSequence + 1), Epoch.Value,
             AnimationControlKind.Endpoint, true, (float)1, (float)1, declaration.Duration,
             declaration.Curve, occurrence.Ordinal, (float)occurrence.Phase), schedule);
         _goalRequested = occurrence; _goalRetry = false;
     }
-    private void ReceiveGoalSample(WorkshopAnimationSample sample, AnimationOutputKind kind, WorkshopSchedule active)
-    {
-        if (sample.World.Value < active.World.WorldGeneration.Value) return;
-        if (_goalRequested is not { } occurrence || sample.World != active.World.WorldGeneration ||
-            sample.Property != AnimationProperty.Opacity || sample.Generation != 1 ||
-            sample.EventOrdinal != occurrence.Ordinal || !F32Bits.Equal(sample.EventPhase, (float)occurrence.Phase))
-            throw new ArgumentException("Goal feedback does not own the committed occurrence.");
-        if (kind == AnimationOutputKind.Sample)
-        {
-            if (sample.Pulse.Value <= _goalOrdinal) throw new ArgumentException("Reversed goal publication.");
-            _goalOrdinal = sample.Pulse.Value;
-        }
-        _goalSamples.Add(sample);
-    }
+
     public bool TryUiFrame(WorkshopPresentationSample physical, WorkshopUiTarget target, out AnimationOpacity opacity)
     {
         ObjectDisposedException.ThrowIf(_disposed, this); ThrowIfTransportFailed(); PumpDeclaredVisibility(); PumpUi();
-        opacity = default;
         var declaration = _core.UiCurves.CurveFor(target); declaration.Validate();
-        if (!_frameAdmitted) return false;
-        return declaration.Feedback switch
+        var (due, generation) = declaration.Feedback switch
         {
-            WorkshopUiFeedback.Control => TryUiControlSample(target, out opacity),
-            WorkshopUiFeedback.Goal => TryUiGoalSample(physical, out opacity),
+            WorkshopUiFeedback.Control => (target == WorkshopUiTarget.Hint && !_uiControlHidden, _hintGeneration),
+            WorkshopUiFeedback.Goal => (ShowsTheGoal(physical), Epoch.Value),
             _ => throw new ArgumentException("Unknown UI feedback.")
         };
-    }
-    /// <summary>Control-fed targets share the hint clip state; a target the last control hid applies no further samples.</summary>
-    private bool TryUiControlSample(WorkshopUiTarget target, out AnimationOpacity opacity)
-    {
         opacity = default;
-        if (target != WorkshopUiTarget.Hint || _uiControlHidden || _frameHintTaken ||
-            !_hintSamples.TryDue(_frameMaster, out var sample)) return false;
-        _frameHintTaken = true; _hintSamples.RemoveDue();
-        opacity = new(sample.Value); return true;
+        if (!due) return false;
+        foreach (var channel in _interfaceChannels)
+            if (channel.Target == declaration.AnimationTarget && channel.Generation == generation)
+            { opacity = new(channel.Value); return true; }
+        return false;
     }
-    private bool TryUiGoalSample(WorkshopPresentationSample physical, out AnimationOpacity opacity)
-    {
-        opacity = default;
-        if (_frameGoalTaken || physical.Evidence.WorldEpoch != Epoch || physical.FeedbackCapture is null ||
-            !_goalSamples.TryDue(_frameMaster, out var sample) || sample.World != Epoch ||
-            _goalRequested is not { } occurrence ||
-            WorkshopGoalEvaluator.Occurrence(_construction.Puzzle.Goal, physical, _construction.Instances.Identities, InstalledPhysics) != occurrence)
-            return false;
-        _frameGoalTaken = true; _goalSamples.RemoveDue();
-        opacity = new(sample.Value); return true;
-    }
+
+    /// <summary>The feedback waits until the drawn moment itself shows the committed occurrence that asked for it.</summary>
+    private bool ShowsTheGoal(WorkshopPresentationSample physical) =>
+        physical.World == Epoch && _goalRequested is { } occurrence &&
+        WorkshopGoalEvaluator.Occurrence(_construction.Puzzle.Goal, physical, _construction.Instances.Identities, InstalledPhysics) == occurrence;
 }

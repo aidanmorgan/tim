@@ -20,20 +20,20 @@ public sealed class WindmillArtworkTests(NativeSceneFixture godot)
             await scene.Startup;
             await scene.World.ReplaceConstruction(TennisBallTests.Scene(WindmillIntegrationTests.Windmill()));
             var original = scene.World.Construction;
-            await scene.ApplyDeclaredParametersAsync(new(2), new([new(new("radians_per_force"), 4)]));
+            await scene.Ask(_ => scene.ApplyDeclaredParametersAsync(new(2), new([new(new("radians_per_force"), 4)])));
             Assert.Equal(4, Assert.IsType<WorkshopGenericInstance>(scene.World.Construction.Instances.Single()).Parameters[new("radians_per_force")]);
             var accepted = scene.World.Construction;
             var acceptedRead = h.Committed;
             foreach (var value in new[] { .09f, 4.01f, float.NaN, float.PositiveInfinity })
             {
-                await scene.ApplyDeclaredParametersAsync(new(2), new([new(new("radians_per_force"), value)]));
+                await scene.Ask(_ => scene.ApplyDeclaredParametersAsync(new(2), new([new(new("radians_per_force"), value)])));
                 Assert.Equal(accepted, scene.World.Construction);
                 Assert.Equal(acceptedRead.Revision, h.Committed.Revision);
-                Assert.NotEqual("Parameters updated.", scene.FindChild("WorkshopStatus", true, false).Get("text").AsString());
+                Assert.NotEqual("Settings changed.", scene.FindChild("WorkshopStatus", true, false).Get("text").AsString());
             }
             await scene.UndoAsync();
             Assert.Equal(original.Instances, scene.World.Construction.Instances);
-            Assert.Equal("rad/s/N", Workshop.ParameterUnits(ParameterUnit.RadianPerSecondPerNewton));
+            Assert.Equal("rad/s/N", ParameterUnitLabels.Of(ParameterUnit.RadianPerSecondPerNewton));
         }
         finally { scene.Free(); godot.Engine.Iteration(); }
         Assert.Empty(godot.Errors.Drain());

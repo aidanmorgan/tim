@@ -119,7 +119,7 @@ public sealed class WireSchemaGuards
         var real = RealSchema();
         Assert.True(real["SavedConstruction"].Authoring);
         Assert.True(real["InstanceRecord"].Authoring);
-        Assert.Equal(["WorkshopCommand", "WorkshopObservationBatch", "WorkshopResponse"], RuntimeRoots(real).Order(StringComparer.Ordinal));
+        Assert.Equal(["AnimationChannelBatch", "WorkshopCommand", "WorkshopObservationBatch", "WorkshopResponse"], RuntimeRoots(real).Order(StringComparer.Ordinal));
         // Boundary: the real file, whose runtime roots and marked declarations share the unmarked struct Vec3f, is admitted.
         Assert.Contains(real["WorkshopResponse"].Fields, field => field.Name == "bodies" && field.Type is { Name: "BodyRead", Vector: true });
         Assert.Contains(real["BodyRead"].Fields, field => field.Type.Name == "Vec3f");

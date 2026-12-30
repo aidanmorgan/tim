@@ -1,0 +1,319 @@
+using Godot;
+using CuriousContraptions.Gpu;
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Threading.Tasks;
+
+namespace CuriousContraptions;
+
+/// <summary>The value one press of − or + leads to. A press changes a number by about a tenth of its size, in a round step (1, 2 or 5
+/// and a power of ten), so few presses cross a range of 0.001 to 1000 as well as one of 0 to 1.</summary>
+internal static class NumberStep
+{
+    /// <summary>The next round value above (<paramref name="direction"/> 1) or below (-1), kept within the bounds. No step is finer
+    /// than <paramref name="finest"/>.</summary>
+    public static float Next(float value, int direction, float minimum, float maximum, float finest)
+    {
+        // Near zero a tenth of the size is nothing; there a hundredth of the range is the step.
+        var smallest = minimum > (maximum - minimum) * 1e-6f ? minimum : (maximum - minimum) / 10;
+        var size = Mathf.Max(Mathf.Max(Mathf.Abs(value), smallest) / 10, finest);
+        var power = Mathf.FloorToInt(MathF.Log10(size) + 1e-4f);
+        var lead = size / MathF.Pow(10, power) + 1e-3f;
+        var step = (lead >= 5 ? 5 : lead >= 2 ? 2 : 1) * MathF.Pow(10, power);
+        var steps = value / step;
+        var next = direction > 0 ? MathF.Floor(steps + 1e-3f) + 1 : MathF.Ceiling(steps - 1e-3f) - 1;
+        return Mathf.Clamp(MathF.Round(next * step, Math.Clamp(-power, 0, 6)), minimum, maximum);
+    }
+}
+
+/// <summary>The numbers that a row can take, and its finest step.</summary>
+public readonly record struct NumberRange(float Minimum, float Maximum, float Finest, bool WholeOnly = false);
+
+/// <summary>The one control for a number: − and + for a finger or a mouse, and the number between them for typing. It shows every step at
+/// once and says when a hold, a tap or the typing has ended with a new number.</summary>
+public partial class NumberRow : HBoxContainer
+{
+    private readonly LineEdit _field;
+    private readonly StepButton _less, _more;
+    /// <summary>The number that the machine has, and the last one that this row has given or been given.</summary>
+    private float _accepted, _last;
+
+    /// <summary>A step has changed the number that is shown.</summary>
+    public event Action? Stepped;
+    /// <summary>The player has finished with a new number.</summary>
+    public event Action? Ended;
+    /// <summary>What was typed is no number. The row shows its number again.</summary>
+    public event Action? Unreadable;
+    /// <summary>A finger has tapped the number.</summary>
+    public event Action? Tapped;
+    /// <summary>The keyboard has gone to another control.</summary>
+    public event Action? Left;
+
+    public NumberRow()
+    {
+        AddThemeConstantOverride("separation", 4);
+        _field = new LineEdit
+        {
+            CustomMinimumSize = new(72, 44), SizeFlagsHorizontal = SizeFlags.ExpandFill, Alignment = HorizontalAlignment.Center,
+            VirtualKeyboardEnabled = false
+        };
+        Dress();
+        (_less, _more) = (Step(" −", -1), Step(" +", 1));
+        AddChild(_less);
+        AddChild(_field);
+        AddChild(_more);
+        _field.TextSubmitted += _ => End();
+        _field.FocusExited += () => Left?.Invoke();
+        _field.GuiInput += input =>
+        {
+            if (input is not InputEventMouseButton { ButtonIndex: MouseButton.Left } finger || !IsFinger(finger)) return;
+            _field.AcceptEvent(); // The field would open the keyboard for it.
+            if (Editable && !finger.Pressed && new Rect2(Vector2.Zero, _field.Size).HasPoint(finger.Position)) Tapped?.Invoke();
+        };
+
+        StepButton Step(string sign, int direction)
+        {
+            var button = Workshop.Dressed(new StepButton(), sign, null);
+            (button.CustomMinimumSize, button.FocusMode) = (new(44, 44), FocusModeEnum.None);
+            button.Stepped += () =>
+            {
+                if (IsTyping) EndTyping();
+                Value = NumberStep.Next(Value, direction, Range.Minimum, Range.Maximum, Range.Finest);
+                _field.Text = Words(Value);
+                Stepped?.Invoke();
+            };
+            button.LetGo += End;
+            return button;
+        }
+    }
+
+    /// <summary>The engine reports a finger as a mouse with this device.</summary>
+    private static bool IsFinger(InputEventMouseButton press) => press.Device == InputEvent.DeviceIdEmulation;
+
+    /// <summary>A field with the keyboard makes the browser type into an element of its own. A phone then opens its keyboard, and the
+    /// canvas never hears that the page is hidden. So a finger does not give the field the keyboard. A press elsewhere takes it away, but the
+    /// page does that (<see cref="LeaveFor"/>): it hears of the press after this row, and must know of it before the typing ends.</summary>
+    public override void _Input(InputEvent @event)
+    {
+        if (@event is not InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true } press) return;
+        if (_field.HasFocus() && !HasNumberAt(press.Position)) return;
+        _field.FocusMode = IsFinger(press) ? FocusModeEnum.None : FocusModeEnum.All;
+    }
+
+    /// <summary>Gives the keyboard back when the player presses elsewhere.</summary>
+    public void LeaveFor(Vector2 press)
+    {
+        if (!HasNumberAt(press)) _field.ReleaseFocus();
+    }
+
+    /// <summary>The panel's keys type into this number: it shows where, without the keyboard.</summary>
+    public bool TakesKeys
+    {
+        set
+        {
+            _field.CaretForceDisplayed = value;
+            _field.AddThemeStyleboxOverride("normal", value ? _active : _quiet);
+        }
+    }
+
+    /// <summary>What the page writes for the number, and the words that stand for it where the keys cover that.</summary>
+    public (Control Label, string Words) Caption { get; init; }
+    public Rect2 CaptionRect => Caption.Label.GetGlobalRect();
+
+    private readonly StyleBoxFlat _quiet = Ground(new("#c5bca8"), 1), _active = Ground(new("#293954"), 3);
+
+    private static StyleBoxFlat Ground(Color edge, int width)
+    {
+        var ground = Workshop.Style(new("#fff8e9"), edge);
+        ground.SetBorderWidthAll(width);
+        (ground.ContentMarginLeft, ground.ContentMarginRight, ground.ContentMarginTop, ground.ContentMarginBottom) = (6, 6, 4, 4);
+        return ground;
+    }
+
+    private void Dress()
+    {
+        _field.AddThemeColorOverride("font_color", new("#293954"));
+        _field.AddThemeColorOverride("font_selected_color", new("#293954"));
+        _field.AddThemeColorOverride("caret_color", new("#293954"));
+        _field.AddThemeConstantOverride("caret_width", 2);
+        _field.AddThemeColorOverride("selection_color", new("#cbbd9b"));
+        _field.AddThemeColorOverride("font_uneditable_color", SwitchedOff.Ink);
+        _field.AddThemeStyleboxOverride("normal", _quiet);
+        _field.AddThemeStyleboxOverride("read_only", _quiet);
+        _field.AddThemeStyleboxOverride("focus", _active);
+    }
+
+    public static NumberRow Of(string name, float value, NumberRange range, (Control Label, string Words) caption)
+    {
+        var row = new NumberRow { Range = range, Caption = caption };
+        row._field.Name = name;
+        row._less.SetMeta("action_label", name + " −");
+        row._more.SetMeta("action_label", name + " +");
+        (row._less.Words, row._more.Words) = (new(caption.Words, "make it smaller"), new(caption.Words, "make it larger"));
+        row.Show(value);
+        return row;
+    }
+
+    public NumberRange Range { get; private init; }
+    /// <summary>The number the player has stepped to or finished typing.</summary>
+    public float Value { get; private set; }
+    public bool Editable
+    {
+        get => _field.Editable;
+        set => (_field.Editable, _less.Disabled, _more.Disabled) = (value, !value, !value);
+    }
+    /// <summary>What stands in the field while it is typed.</summary>
+    public string Typed
+    {
+        get => _field.Text;
+        set => (_field.Text, _field.CaretColumn) = (value, value.Length);
+    }
+    public Rect2 NumberRect => _field.GetGlobalRect();
+    public bool HasNumberAt(Vector2 at) => SwipeList.Contains(_field, at);
+    private bool IsTyping => _field.Text != Words(Value);
+
+    /// <summary>Ends a hold or the typing with the number that stands there.</summary>
+    public void End()
+    {
+        _less.Drop();
+        _more.Drop();
+        EndTyping();
+    }
+
+    private void EndTyping()
+    {
+        if (IsTyping)
+        {
+            var readable = TryRead(_field.Text, out var typed);
+            if (readable) Value = typed;
+            _field.Text = Words(Value);
+            if (!readable) { Unreadable?.Invoke(); return; }
+        }
+        if (Value == _last) return;
+        _last = Value;
+        Ended?.Invoke();
+    }
+
+    /// <summary>Forgets what the player is setting. The row is about to go.</summary>
+    public void Drop()
+    {
+        _less.Drop();
+        _more.Drop();
+        Show(_accepted);
+    }
+
+    public void Show(float value)
+    {
+        Value = _last = _accepted = value;
+        _field.Text = Words(value);
+    }
+
+    /// <summary>The machine has taken or refused <paramref name="sent"/> and now has <paramref name="accepted"/>. A number that the player
+    /// has set or typed since stays.</summary>
+    public void Answer(float sent, float accepted)
+    {
+        // The row may have gone while the change was on its way.
+        if (!IsInstanceValid(this)) return;
+        (_accepted, _last) = (accepted, accepted);
+        if (Value == sent) Keep(accepted);
+    }
+
+    /// <summary>The machine has this number now. One that the player is setting stays.</summary>
+    public void Refresh(float accepted)
+    {
+        var settled = Value == _accepted && Value == _last;
+        _accepted = accepted;
+        if (!settled) return;
+        _last = accepted;
+        Keep(accepted);
+    }
+
+    private void Keep(float value)
+    {
+        var typing = IsTyping;
+        Value = value;
+        if (!typing) _field.Text = Words(value);
+    }
+
+    /// <summary>A browser that shows another page never reports the lift. The change waits until every control has heard of it.</summary>
+    public override void _Notification(int what)
+    {
+        if (what != NotificationWMWindowFocusOut) return;
+        _less.Drop();
+        _more.Drop();
+        Callable.From(() => { if (IsInsideTree()) End(); }).CallDeferred();
+    }
+
+    private static string Words(float value) => value.ToString("R", CultureInfo.InvariantCulture);
+
+    /// <summary>Reads a point and a comma alike.</summary>
+    internal static bool TryRead(string text, out float value)
+    {
+        var read = float.TryParse(text.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out value) && float.IsFinite(value);
+        if (value == 0) value = 0; // "-0" is 0.
+        return read;
+    }
+}
+
+public partial class Workshop
+{
+    /// <summary>A number was refused since the player's last press.</summary>
+    private bool _numberRefused;
+    private NumberPad _numberPad = null!;
+    private bool _pressing;
+    private int _lifts;
+    /// <summary>The number whose typing ends with the present press.</summary>
+    private NumberRow? _leaving;
+
+    private NumberRow AddNumber(string name, float value, NumberRange range, Control label, string words)
+    {
+        var row = NumberRow.Of(name, value, range, (label, words));
+        row.Unreadable += () => { _numberRefused = true; SayOutsideRange(); };
+        row.Tapped += () => _numberPad.Open(row);
+        row.Left += () => { if (_pressing) _leaving = row; else row.End(); };
+        return row;
+    }
+
+    /// <summary>Says it now, and again when what is under way has written its own words.</summary>
+    private void SayOutsideRange()
+    {
+        if (_workshopUiRemoved) return;
+        SayNotDone(WorkshopRejectionWords.OutsideRange);
+        if (!_line.IsEmpty) Join(new(nameof(SayOutsideRange), () => { SayNotDone(WorkshopRejectionWords.OutsideRange); return Task.FromResult(true); }));
+    }
+
+    /// <summary>Ends every number that is being held, typed or dragged, which puts it in the line.</summary>
+    private void EndNumbers()
+    {
+        _numberPad.Close();
+        _layerDepth.End();
+        EndSettings();
+        if (_sliding) AskPrecision();
+    }
+
+    /// <summary>A press, a lift or a key, before any control hears of it. A press elsewhere ends the typing only after the lift, because
+    /// the change may rebuild a list and take the button away from under the finger.</summary>
+    private void NumbersHear(InputEvent input)
+    {
+        if (input is InputEventKey { Pressed: true }) _numberRefused = false;
+        if (input is not InputEventMouseButton { ButtonIndex: MouseButton.Left } mouse) return;
+        _pressing = mouse.Pressed;
+        if (mouse.Pressed)
+        {
+            _numberRefused = false;
+            if (_numberPad.Row is { } typed && !_numberPad.Keeps(mouse.Position)) _leaving = typed;
+            if (GetViewport().GuiGetFocusOwner()?.GetParent() is NumberRow withKeyboard) withKeyboard.LeaveFor(mouse.Position);
+            return;
+        }
+        _lifts++;
+        if (_leaving is not { } left) return;
+        _leaving = null;
+        Callable.From(() =>
+        {
+            if (_workshopUiRemoved || !IsInstanceValid(left) || !left.IsInsideTree()) return;
+            if (_numberPad.Row == left) _numberPad.Close();
+            else left.End();
+        }).CallDeferred();
+    }
+}

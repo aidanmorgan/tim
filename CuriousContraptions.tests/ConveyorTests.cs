@@ -647,35 +647,35 @@ public sealed class ConveyorTests
         var exDuplicate = Assert.Throws<WorkshopEditRejectedException>(() =>
             new WorkshopConstruction(new(1), WorkshopCadenceSettings.Default(), new([motor1, motor2, conveyor]),
                 Connections: new([feed1, feed2])).Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
-        Assert.Equal(WorkshopEditRejection.InvalidConnection, exDuplicate.Reason);
+        Assert.Equal(WorkshopEditRejection.DriveInputTaken, exDuplicate.Reason);
 
         // 2. Cross domain: Electrical wire targeting DriveIn
-        var crossDomain = new WorkshopConnection(motor1.Id, new PortId("Supply"), conveyor.Id, new PortId("DriveIn"), WorkshopConnectionDomain.Electrical);
+        var crossDomain = new WorkshopConnection(motor1.Id, new PortId("PowerIn"), conveyor.Id, new PortId("DriveIn"), WorkshopConnectionDomain.Electrical);
         var exDomain = Assert.Throws<WorkshopEditRejectedException>(() =>
             new WorkshopConstruction(new(1), WorkshopCadenceSettings.Default(), new([motor1, conveyor]),
                 Connections: new([crossDomain])).Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
-        Assert.Equal(WorkshopEditRejection.InvalidConnection, exDomain.Reason);
+        Assert.Equal(WorkshopEditRejection.SocketKindDiffers, exDomain.Reason);
 
         // 3. Self connection: Conveyor Drive to Conveyor DriveIn
         var selfConn = new WorkshopConnection(conveyor.Id, new PortId("Drive"), conveyor.Id, new PortId("DriveIn"), WorkshopConnectionDomain.Mechanical);
         var exSelf = Assert.Throws<WorkshopEditRejectedException>(() =>
             new WorkshopConstruction(new(1), WorkshopCadenceSettings.Default(), new([conveyor]),
                 Connections: new([selfConn])).Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
-        Assert.Equal(WorkshopEditRejection.InvalidConnection, exSelf.Reason);
+        Assert.Equal(WorkshopEditRejection.SamePart, exSelf.Reason);
 
         // 4. Direction mismatch: Output to Output (Conveyor Drive to Motor Drive)
         var outToOut = new WorkshopConnection(conveyor.Id, new PortId("Drive"), motor1.Id, new PortId("Drive"), WorkshopConnectionDomain.Mechanical);
         var exDir = Assert.Throws<WorkshopEditRejectedException>(() =>
             new WorkshopConstruction(new(1), WorkshopCadenceSettings.Default(), new([motor1, conveyor]),
                 Connections: new([outToOut])).Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
-        Assert.Equal(WorkshopEditRejection.InvalidConnection, exDir.Reason);
+        Assert.Equal(WorkshopEditRejection.SocketDirectionSame, exDir.Reason);
 
-        // 5. Direction mismatch: Input to Input (Conveyor DriveIn to Motor PowerIn)
+        // 5. A turning input to a power input (Conveyor DriveIn to Motor PowerIn): the kind is asked before the direction
         var inToIn = new WorkshopConnection(conveyor.Id, new PortId("DriveIn"), motor1.Id, new PortId("PowerIn"), WorkshopConnectionDomain.Mechanical);
         var exIn = Assert.Throws<WorkshopEditRejectedException>(() =>
             new WorkshopConstruction(new(1), WorkshopCadenceSettings.Default(), new([motor1, conveyor]),
                 Connections: new([inToIn])).Validate(RuntimeTestServices.Core.Supply, RuntimeTestServices.Bundle));
-        Assert.Equal(WorkshopEditRejection.InvalidConnection, exIn.Reason);
+        Assert.Equal(WorkshopEditRejection.SocketKindDiffers, exIn.Reason);
     }
 
     [Fact]
@@ -782,7 +782,7 @@ public sealed class ConveyorArtTests(NativeSceneFixture godot)
 
             Assert.True(harness.Committed.Bodies.TryGet(roller, out var body));
             var q = body.Rotation;
-            presentation.Apply([part], root.GlobalTransform, new PresentedBodySet([new PresentedBody(roller, body.Body.Cell, body.Body.Local, q)]));
+            presentation.Apply(new([part], []), root.GlobalTransform, new PresentedBodySet([new PresentedBody(roller, body.Body.Cell, body.Body.Local, q)]));
 
             var committed = new Godot.Vector3(
                 (body.Body.Cell.X + body.Body.Local.X) / 16f,
@@ -804,7 +804,7 @@ public sealed class ConveyorArtTests(NativeSceneFixture godot)
             part.ResetPhysicalVisuals();
             Assert.Equal(authored, art.Transform);
             Assert.True(harness.Committed.Bodies.TryGet(roller, out var reset));
-            presentation.Apply([part], root.GlobalTransform, new PresentedBodySet([new PresentedBody(roller, reset.Body.Cell, reset.Body.Local, reset.Rotation)]));
+            presentation.Apply(new([part], []), root.GlobalTransform, new PresentedBodySet([new PresentedBody(roller, reset.Body.Cell, reset.Body.Local, reset.Rotation)]));
             Assert.True(art.Transform.Origin.DistanceTo(authored.Origin) <= PositionTolerance &&
                 art.Transform.Basis.GetRotationQuaternion().AngleTo(authored.Basis.GetRotationQuaternion()) <= AngleTolerance,
                 $"After Reset the roller art is at {art.Transform}; its scene pose is {authored}");

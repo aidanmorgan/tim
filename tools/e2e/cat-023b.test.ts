@@ -114,16 +114,12 @@ async function watchCascade(driver: WorkshopDriver, ids: string[], timeoutMs: nu
 describe('CAT-023b: Domino cascade mechanics & orientation-threshold sensor', () => {
     let driver: WorkshopDriver;
     const errors: string[] = [];
-    // Typed clock telemetry (Story 9.4b): a clock lapse recalibrates and continues, so it is not an error line; this suite
-    // still requires zero recalibrations, so a regression of the off-thread clock master is caught.
-    const recalibrations: string[] = [];
-    let errorsAtTestStart = 0, recalibrationsAtTestStart = 0;
+    let errorsAtTestStart = 0;
     // Each test checks only the console failures of its own slice; the suite total is checked once after the last test,
     // so one failure reports once and failures logged between tests are still caught.
     function assertCleanSlice(): void {
         const own = errors.slice(errorsAtTestStart);
         assert.equal(own.length, 0, `Zero errors expected in this test, got: ${own.join('; ')}`);
-        assert.deepEqual(recalibrations.slice(recalibrationsAtTestStart), [], 'Zero clock recalibrations in this test');
     }
     const reads: WorkshopResponse[] = [];
     let authoredEnd: ReturnType<typeof bodyState> | undefined;
@@ -151,19 +147,17 @@ describe('CAT-023b: Domino cascade mechanics & orientation-threshold sensor', ()
             const text = msg.text();
             if (text.startsWith('CCGPU ')) reads.push(decodeWorkshopResponse(Buffer.from(text.slice(6), 'base64')));
             if (isWorkshopConsoleFailure(msg.type(), text)) errors.push(text);
-            if (text.startsWith('CCGPU_CLOCK_RECALIBRATED')) recalibrations.push(text);
         });
         driver.page.on('pageerror', (error: Error) => errors.push(error.message));
     });
 
-    beforeEach(() => { errorsAtTestStart = errors.length; recalibrationsAtTestStart = recalibrations.length; });
+    beforeEach(() => { errorsAtTestStart = errors.length; });
 
     after(async () => {
         // Both the suite's own checks and its session close findings fail this suite; neither masks the other.
         const failures: unknown[] = [];
         try {
             assert.equal(errors.length, 0, `Zero errors expected across the suite, got: ${errors.join('; ')}`);
-            assert.deepEqual(recalibrations, [], 'Zero clock recalibrations across the suite');
         } catch (error) { failures.push(error); }
         try { if (driver) await driver.closeAfterSuite(); } catch (error) { failures.push(error); }
         if (failures.length === 1) throw failures[0];

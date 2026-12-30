@@ -553,14 +553,14 @@ public sealed partial class ClutchTests
         var switchPart = WorkshopInput.Generic(RuntimeTestServices.Bundle, SwitchId, new(7), -5f, RigY, 0f, 0f, 0f, 0f, 1f);
         var instances = new WorkshopInstances(battery, clutch, switchPart);
 
-        foreach (var badConn in new[]
+        foreach (var (cause, badConn) in new[]
         {
-            new WorkshopConnection(switchPart.Id, new PortId("ActivationOut"), clutch.Id, new PortId("PowerIn"), WorkshopConnectionDomain.Activation),
-            new WorkshopConnection(switchPart.Id, new PortId("ActivationOut"), clutch.Id, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical),
-            new WorkshopConnection(battery.Id, new PortId("Supply"), clutch.Id, new PortId("DriveIn"), WorkshopConnectionDomain.Electrical),
-            new WorkshopConnection(battery.Id, new PortId("Supply"), clutch.Id, new PortId("DriveIn"), WorkshopConnectionDomain.Mechanical)
+            (WorkshopEditRejection.SocketKindDiffers, new WorkshopConnection(switchPart.Id, new PortId("ActivationOut"), clutch.Id, new PortId("PowerIn"), WorkshopConnectionDomain.Activation)),
+            (WorkshopEditRejection.MalformedConnection, new WorkshopConnection(switchPart.Id, new PortId("ActivationOut"), clutch.Id, new PortId("PowerIn"), WorkshopConnectionDomain.Electrical)),
+            (WorkshopEditRejection.SocketKindDiffers, new WorkshopConnection(battery.Id, new PortId("Supply"), clutch.Id, new PortId("DriveIn"), WorkshopConnectionDomain.Electrical)),
+            (WorkshopEditRejection.MalformedConnection, new WorkshopConnection(battery.Id, new PortId("Supply"), clutch.Id, new PortId("DriveIn"), WorkshopConnectionDomain.Mechanical))
         })
-            EditRefusal.Is(WorkshopEditRejection.InvalidConnection,
+            EditRefusal.Is(cause,
                 () => new WorkshopConnections(badConn).Validate(RuntimeTestServices.Core.Supply, instances));
     }
 
@@ -877,7 +877,7 @@ public sealed partial class ClutchTests
         var m2 = MotorPart(11, position: new(-5.5f, RigY, 0f));
         var targetClutch = ClutchPart(12);
         var duplicateDriveIn = new WorkshopConnections(Drive(10, 12), Drive(11, 12));
-        EditRefusal.Is(WorkshopEditRejection.InvalidConnection,
+        EditRefusal.Is(WorkshopEditRejection.DriveInputTaken,
             () => duplicateDriveIn.Validate(RuntimeTestServices.Core.Supply, new(m1, m2, targetClutch)));
 
         static float Degrees(float deg) => deg * (MathF.PI / 180f);
@@ -1337,7 +1337,6 @@ public sealed partial class ClutchTests
     public void MalformedActuatorWireRecordWithMechanicalTransmissionKind_ThrowsWireFault()
     {
         var actuator = new ActuatorDriveRead(SupplyConsumer.Revolute(new(42)), new(99), true, false, 1f, 6f, -MathF.PI, MathF.PI);
-        var stamp = new WorkshopClockStamp(WorkshopClockDomain.SimulationMonotonic, new ClockGeneration(1), new(1_000_000), new(100));
         var canonical = new CanonicalBody(new(1), 1, 1, default, default, default);
         var bodies = new PhysicsBodyReadSet([new PhysicsBodyRead(canonical, CanonicalRotation.Identity, default, default, BodySleepPhase.Awake)]);
         var motion = PhysicsMotionRead.Decode(WireFaultTests.MotionBytes(canonical), bodies, new(1));
@@ -1346,7 +1345,6 @@ public sealed partial class ClutchTests
             new SimulationTick(1), new PhysicalCommitRevision(1),
             bodies,
             new(1),
-            stamp,
             Motion: motion,
             Presentation: new PhysicsPresentationRead([actuator], [], [], [], [], [], []));
         var response = new WorkshopResponse(
@@ -1358,7 +1356,6 @@ public sealed partial class ClutchTests
             Session: new(1, 1),
             Publication: new(1),
             Cadence: new(1),
-            MasterGeneration: new(1),
             Projection: new(1),
             SourcePulse: new(1));
 
@@ -1444,7 +1441,7 @@ public sealed class ClutchArtTests(NativeSceneFixture godot)
             Assert.True(read.Bodies.TryGet(ownedBodies[i], out var state));
             poses[i] = new PresentedBody(state.Body.Id, state.Body.Cell, state.Body.Local, state.Rotation);
         }
-        presentation.Apply([part], root.GlobalTransform, new PresentedBodySet(poses));
+        presentation.Apply(new([part], []), root.GlobalTransform, new PresentedBodySet(poses));
     }
 
     [Fact]

@@ -41,7 +41,7 @@ public sealed class SubstepPassesTests
         void Hook(WorkshopPhysicsEngine engine) => engine.RowAssembled = (_, table, _) =>
         {
             if (asleep) return;
-            var features = string.Join(",", Enumerable.Range(0, table.Count).Where(r => table.Key[r].Family == RowFamily.ContactNormal)
+            var features = string.Join(",", table.Rows.ToArray().Where(r => table.Key[r].Family == RowFamily.ContactNormal)
                 .Select(r => $"{table.Key[r].Pair}:{table.Key[r].Feature}").Order());
             if (substeps++ > 0 && features != previous) changes++;
             previous = features;
@@ -75,12 +75,14 @@ public sealed class SubstepPassesTests
     {
         const float gravity = 9.81f, load = 1f, friction = .5f;
         var passes = new SubstepPasses();
+        var table = new RowTable();
         for (var substep = 0; substep < 2; substep++)
         {
             var turn = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, substep == 0 ? 0f : turnDegrees * MathF.PI / 180f);
             var normal = Vector3.Transform(Vector3.UnitY, turn);
             var tangent = Vector3.Transform(Vector3.UnitX, turn);
-            var (table, bodies) = Tables((1, Vector3.Transform(new Vector3(load * Step, -gravity * Step, 0f), turn)));
+            var bodies = Body(1, Vector3.Transform(new Vector3(load * Step, -gravity * Step, 0f), turn));
+            table.Clear();
             var row = Normal(table, 1, normal, Touching, substep == 0 ? 7u : 8u, approach: 0f, restitution: 0f, threshold: .5f);
             Patch(table, 1, normal, row, friction);
             table.Sort();
@@ -147,11 +149,13 @@ public sealed class SubstepPassesTests
     {
         const float gravity = 9.81f, spinLoad = 1f, rolling = .05f;
         var passes = new SubstepPasses();
+        var table = new RowTable();
         for (var substep = 0; substep < 2; substep++)
         {
             var turn = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, substep == 0 ? 0f : 10f * MathF.PI / 180f);
             var normal = Vector3.Transform(Vector3.UnitY, turn);
-            var table = new RowTable(); var bodies = new RowBodyTable();
+            var bodies = new RowBodyTable();
+            table.Clear();
             bodies.Add(1, 1f, Quaternion.Identity, new(6f), Vector3.Transform(new Vector3(0f, -gravity * Step, 0f), turn),
                 new(0f, 0f, spinLoad * Step), Vector3.Zero, Vector3.Zero);
             var row = Normal(table, 1, normal, Touching, 7, approach: 0f, restitution: 0f, threshold: .5f);
@@ -178,10 +182,12 @@ public sealed class SubstepPassesTests
     {
         const float gravity = 9.81f, load = 1f, friction = .5f;
         var passes = new SubstepPasses();
+        var table = new RowTable();
         var start = new Vector3(load * Step, -gravity * Step, 0f);
         for (var substep = 0; substep < 2; substep++)
         {
-            var (table, bodies) = Tables((1, start));
+            var bodies = Body(1, start);
+            table.Clear();
             var row = Normal(table, 1, Vector3.UnitY, Touching, 7, approach: 0f, restitution: 0f, threshold: .5f);
             Patch(table, 1, Vector3.UnitY, row, friction);
             if (substep == 1)
@@ -196,7 +202,7 @@ public sealed class SubstepPassesTests
             passes.Finish(table, bodies, Step, diagnostics, new LedgerPayers());
             if (substep == 1)
             {
-                Assert.Contains(RowStatus.Discarded, passes.Status.AsSpan(0, table.Count).ToArray());
+                Assert.Contains(RowStatus.Discarded, table.Rows.ToArray().Select(r => passes.Status[r]));
                 Assert.Equal(start, bodies.Velocity[0]);
             }
         }
@@ -259,11 +265,11 @@ public sealed class SubstepPassesTests
         }
     }
 
-    private static (RowTable Table, RowBodyTable Bodies) Tables(params (uint Handle, Vector3 Velocity)[] bodies)
+    private static RowBodyTable Body(uint handle, Vector3 velocity)
     {
-        var table = new RowTable(); var body = new RowBodyTable();
-        foreach (var (handle, velocity) in bodies) body.Add(handle, 1f, Quaternion.Identity, new(6f), velocity, Vector3.Zero, velocity, Vector3.Zero);
-        return (table, body);
+        var body = new RowBodyTable();
+        body.Add(handle, 1f, Quaternion.Identity, new(6f), velocity, Vector3.Zero, velocity, Vector3.Zero);
+        return body;
     }
 
     private static SolverDiagnostics Open()

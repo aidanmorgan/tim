@@ -25,9 +25,9 @@ public sealed class WallElementDeclaration : IMechanicalElement, ISceneGeometryE
         ScenePath: "res://elements/Wall/wall.tscn",
         Parameters:
         [
-            new("width", ParameterUnit.Metre, ParameterKind.Real, Minimum: 0.4f, Maximum: 8f, Default: 3f, Options: []),
-            new("height", ParameterUnit.Metre, ParameterKind.Real, Minimum: 0.4f, Maximum: 6f, Default: 2f, Options: []),
-            new("thickness", ParameterUnit.Metre, ParameterKind.Real, Minimum: 0.12f, Maximum: 2f, Default: 0.25f, Options: [])
+            new("width", "Width", ParameterUnit.Metre, ParameterKind.Real, Minimum: 0.4f, Maximum: 8f, Default: 3f, Options: []),
+            new("height", "Height", ParameterUnit.Metre, ParameterKind.Real, Minimum: 0.4f, Maximum: 6f, Default: 2f, Options: []),
+            new("thickness", "Thickness", ParameterUnit.Metre, ParameterKind.Real, Minimum: 0.12f, Maximum: 2f, Default: 0.25f, Options: [])
         ]);
 
     public ElementFootprint Footprint => new(Bodies: 1, MovingBodies: 0, PrismaticConstraints: 0, RevoluteConstraints: 0);

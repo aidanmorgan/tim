@@ -38,7 +38,7 @@ internal static class InitialOverlapAdmission
                 var (a, b) = (posed[i], posed[j]);
                 if (!Measured(a, b) || exempt.Contains(Pair(a.Body.Id, b.Body.Id))) continue;
                 if (WorkshopCollisionKernels.Interpenetrates(a, b, HollowContactQuery.PlacementSlop, scratch))
-                    throw new AdmissionRefusedException(AdmissionRefusal.InitialInterpenetration);
+                    throw new AdmissionRefusedException(new OverlappingBodies(owners[new(a.Body.Id)], owners[new(b.Body.Id)]));
             }
     }
 

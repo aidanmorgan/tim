@@ -9,30 +9,31 @@ namespace CuriousContraptions.Tests;
 /// <summary>What a large machine costs while its parts only stand on the bench, counted in work and not in time.</summary>
 public sealed class StandingMachineWorkTests
 {
-    private const int Columns = 15, SettledTick = 240;
+    private const int Columns = 15, StandingTick = 50, RestingTick = 240;
 
     /// <summary>A tick's work: collider pairs looked at, pairs that touch, rows solved, and distances measured between curved shapes.</summary>
     private readonly record struct Work(long Pairs, long Contacts, long Rows, long Distances);
 
-    /// <summary>Four times as many standing parts, 120 instead of 30, take four times the work and no more, and most pairs that a tick
-    /// looks at do touch. Defects excluded: pairs looked at because they are on the same bench and not because they are near (their number
-    /// grows with the square, 16 times), rows solved for parts that have come to rest, and a search between the curves of neighbours
-    /// that do not touch.</summary>
+    /// <summary>Four times as many standing parts, 120 instead of 30, take four times the work and no more while they are awake, most pairs
+    /// that a tick looks at do touch, and once they sleep they take none. Defects excluded: pairs looked at because they are on the same
+    /// bench and not because they are near (their number grows with the square, 16 times), work for parts that have come to rest, and a
+    /// search between the curves of neighbours that do not touch.</summary>
     [Fact]
-    public void TheWorkOfStandingPartsGrowsWithTheirNumber()
+    public void TheWorkOfStandingPartsGrowsWithTheirNumberAndEndsWhenTheyRest()
     {
-        var small = Settled(rows: 2);
-        var large = Settled(rows: 8);
+        var (small, smallAtRest) = Worked(rows: 2);
+        var (large, largeAtRest) = Worked(rows: 8);
         Assert.True(small.Contacts > 0, $"precondition: the parts stand on the bench: {small}");
         // A tenth more is allowed, because eight rows have more neighbours in front and behind than two.
         Assert.InRange(large.Pairs, 1, 4.4 * small.Pairs);
         Assert.InRange(large.Contacts, 1, 4.4 * small.Contacts);
         Assert.InRange(large.Pairs, large.Contacts, 2 * large.Contacts);
-        Assert.Equal((0, 0), (small.Rows, large.Rows));
+        Assert.InRange(large.Rows, 1, 4.4 * small.Rows);
         Assert.Equal((0, 0), (small.Distances, large.Distances));
+        Assert.Equal((default(Work), default(Work)), (smallAtRest, largeAtRest));
     }
 
-    private static Work Settled(int rows)
+    private static (Work Standing, Work Resting) Worked(int rows)
     {
         var registry = new PartRegistry(RuntimeTestServices.Core.Presentation, RuntimeTestServices.Bundle);
         registry.Load();
@@ -44,13 +45,15 @@ public sealed class StandingMachineWorkTests
         var construction = new WorkshopConstruction(new ConstructionRevision(1), WorkshopCadenceSettings.Default(), new WorkshopInstances([.. parts]));
         var scene = WorkshopPhysicsCompiler.Compile(RuntimeTestServices.Core, RuntimeTestServices.Bundle, construction, new(1, 2));
         var work = default(Work);
-        SpatialQueryTests.StepFixture(scene, SettledTick, (_, diagnostics, _) =>
+        var standing = work;
+        SpatialQueryTests.StepFixture(scene, RestingTick, (tick, diagnostics, _) =>
         {
             var solved = 0L;
             foreach (var solve in diagnostics.Solves) solved += solve.Rows;
             work = new(diagnostics.CandidatePairs, diagnostics.ContactsProduced, solved, diagnostics.SurfaceDistances);
+            if (tick == StandingTick) standing = work;
         });
-        return work;
+        return (standing, work);
     }
 
     /// <summary>The part at the lowest height, in steps of 0.1 m, at which the Workshop accepts it there.</summary>

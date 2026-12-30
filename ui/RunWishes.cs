@@ -1,62 +1,89 @@
-using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
+using System.Threading.Tasks;
 using CuriousContraptions.Gpu;
 
 namespace CuriousContraptions;
 
 /// <summary>One thing the player asked of the machine: its command, with the control it changes and that control's words, or the rope it
-/// cuts.</summary>
-internal readonly record struct RunWish(WorkshopCommandKind Kind, WorkshopRunControl? Control = null, string Subject = "", RopeSpanId? Rope = null);
+/// cuts. <paramref name="Afterwards"/> stands on the status line once a Reset is done.</summary>
+internal sealed record RunWish(WorkshopCommandKind Kind, WorkshopRunControl? Control = null, string Subject = "", RopeSpanId? Rope = null, string? Afterwards = null)
+{
+    /// <summary>True when the machine took it; false when it was refused, replaced or dropped.</summary>
+    public TaskCompletionSource<bool> Answer { get; } = new();
+}
 
-/// <summary>What the player asked of the machine and has no answer yet: one line, first in, first out. The worker takes one command at a
-/// time, so the first is on its way and the others wait. Only Reset goes past the others: it empties the line, and nothing follows it.
-/// A new value for a control replaces the value before it when nothing was asked in between.</summary>
+/// <summary>What the player asked of the machine and has no answer yet, in the order of a <see cref="WaitingLine{T}"/>. A Run is asked at
+/// the press and goes when everything asked before it is settled. Only Reset goes past the others: it empties the line, and nothing follows
+/// it. A new value for a control replaces the value before it when nothing was asked in between.</summary>
 internal sealed class RunWishes
 {
-    private readonly List<RunWish> _waiting = new(4);
+    private readonly WaitingLine<RunWish> _line = new();
 
     /// <summary>The wish whose answer is on its way.</summary>
-    public RunWish? Sending { get; private set; }
-
-    private IEnumerable<RunWish> Unanswered => Sending is { } sending ? _waiting.Prepend(sending) : _waiting;
-
-    public bool IsEmpty => Sending is null && _waiting.Count == 0;
+    public RunWish? Sending => _line.UnderWay;
+    public bool IsEmpty => _line.IsEmpty;
     /// <summary>Whether a machine belongs to the line: from the player's press on Run until a Reset is done or that Run was refused.</summary>
     public bool IsOpen { get; private set; }
+    /// <summary>Whether the Run still waits for what the player asked while building.</summary>
+    public bool IsHeld { get; private set; }
+    /// <summary>Lets the Run go: everything that was asked before it is settled.</summary>
+    public void Settle() => IsHeld = false;
     /// <summary>Ends the line. What still waits in it was for a machine that is not there, so it goes too.</summary>
     public void Close()
     {
-        IsOpen = false;
-        _waiting.Clear();
+        IsOpen = IsHeld = false;
+        Drop(_ => true);
     }
-    public bool Has(WorkshopCommandKind kind) => Unanswered.Any(wish => wish.Kind == kind);
-    public bool HasCut(RopeSpanId rope) => Unanswered.Any(wish => wish.Rope == rope);
+    public bool Has(WorkshopCommandKind kind) => _line.Unanswered.Any(wish => wish.Kind == kind);
+    public bool HasCut(RopeSpanId rope) => _line.Unanswered.Any(wish => wish.Rope == rope);
 
     /// <summary>The newest value asked for a run control, or null when none is unanswered.</summary>
     public RunControlValue? ValueOf(RunControlId control) =>
-        Unanswered.LastOrDefault(wish => wish.Control?.Control == control).Control?.Value;
+        _line.Unanswered.LastOrDefault(wish => wish.Control?.Control == control)?.Control?.Value;
+
+    /// <summary>The phase in which the last answer left the machine; null after a refusal, when only the drawn phase is known.</summary>
+    private WorkshopSimulationPhase? _left;
+
+    /// <summary>The phase in which the line leaves the machine. The one that is <paramref name="drawn"/> can be older than the last
+    /// answer.</summary>
+    public WorkshopSimulationPhase PhaseAfter(WorkshopSimulationPhase drawn) =>
+        _line.Unanswered.Select(wish => PhaseOf(wish.Kind)).LastOrDefault(phase => phase is not null) ?? _left ?? drawn;
+
+    private static WorkshopSimulationPhase? PhaseOf(WorkshopCommandKind kind) => kind switch
+    {
+        WorkshopCommandKind.Run or WorkshopCommandKind.Resume => WorkshopSimulationPhase.Running,
+        WorkshopCommandKind.Pause => WorkshopSimulationPhase.Paused,
+        WorkshopCommandKind.Reset => WorkshopSimulationPhase.Building,
+        _ => null
+    };
 
     /// <summary>Puts the wish in the line; false when a Reset is already asked.</summary>
     public bool Add(RunWish wish)
     {
         if (Has(WorkshopCommandKind.Reset)) return false;
-        if (wish.Kind == WorkshopCommandKind.Reset) _waiting.Clear();
-        else if (wish.Control is { } control && _waiting.Count != 0 && _waiting[^1].Control?.Control == control.Control)
-            _waiting.RemoveAt(_waiting.Count - 1);
-        _waiting.Add(wish);
-        if (wish.Kind == WorkshopCommandKind.Run) IsOpen = true;
+        if (wish.Kind == WorkshopCommandKind.Reset) Drop(_ => true);
+        else if (wish.Control is { } control && _line.Last is { } last && last.Control?.Control == control.Control)
+            Drop(waiting => ReferenceEquals(waiting, last));
+        _line.Add(wish);
+        if (wish.Kind == WorkshopCommandKind.Run) IsOpen = IsHeld = true;
         return true;
     }
 
-    public bool TryTakeNext(out RunWish wish)
+    public bool TryTakeNext([NotNullWhen(true)] out RunWish? wish)
     {
-        wish = default;
-        if (Sending is not null || _waiting.Count == 0) return false;
-        wish = _waiting[0];
-        _waiting.RemoveAt(0);
-        Sending = wish;
-        return true;
+        wish = null;
+        return !IsHeld && _line.TryTakeNext(out wish);
     }
 
-    public void Answered() => Sending = null;
+    public void Answered(bool taken)
+    {
+        if (Sending is { } answered && PhaseOf(answered.Kind) is { } phase) _left = taken ? phase : null;
+        _line.Over();
+    }
+
+    private void Drop(System.Predicate<RunWish> which)
+    {
+        foreach (var dropped in _line.Drop(which)) dropped.Answer.SetResult(false);
+    }
 }

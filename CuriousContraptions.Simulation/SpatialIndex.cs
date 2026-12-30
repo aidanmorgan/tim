@@ -23,8 +23,9 @@ internal enum SpatialTree : byte { None, Static, Dynamic }
 /// collider; it then has no pairs and no query finds it (the integration already restores a non-finite pose, so this is a guard).
 /// <see cref="Decode"/> runs once per tick after the source tables are read; <see cref="Sync"/> refreshes every dynamic-tree collider's
 /// pose, box and margin and reinserts a leaf whose margin box has left its fat box (F = T ± 2m on insertion), so a resting collider never
-/// moves its node, and in the same pass takes the origin reach R and the largest declared sample reach (D10). The trees carry no state
-/// that a kept or discarded tick must restore: a stale fat box is checked at the next sync.</summary>
+/// moves its node, and in the same pass takes the origin reach R and the largest declared sample reach (D10). The trees and the pairs
+/// carry no state that a kept or discarded tick must restore: a stale fat box is checked at the next sync, and the pairs follow from the
+/// fat boxes alone.</summary>
 internal sealed class SpatialIndex(SolverDiagnostics diagnostics)
 {
     /// <summary>The margin every collider carries whatever its motion: the narrowphase margin (D3).</summary>
@@ -50,12 +51,21 @@ internal sealed class SpatialIndex(SolverDiagnostics diagnostics)
     private readonly HashSet<(int, int)> _jointed = [];
     private readonly List<int> _hits = new(32);
     private int[] _hitSpare = [];
-    /// <summary>The substep's candidate pairs, each as its lower slot above its higher slot, so one number carries the pairs' order.</summary>
-    private readonly List<ulong> _pairKeys = new(64);
+    /// <summary>The lasting pairs (Physics Core §5.1, life of a pair): every two colliders on different bodies, not both static, whose fat
+    /// boxes overlap (a static collider's is T ± <see cref="Slop"/>), ascending, each as its lower slot above its higher slot, so one
+    /// number carries the pairs' order. T ± m lies inside the fat box, so every candidate pair is among them.</summary>
+    private readonly List<ulong> _pairs = new(64);
     private ulong[] _pairSpare = [];
+    /// <summary>The slots inserted into the dynamic tree since the last search for pairs, each once; only these ask the trees.</summary>
+    private readonly List<int> _moved = new(32);
+    private bool[] _isMoved = [];
+    /// <summary>The body and motion each slot had when its pairs were found; a decode that changes one starts the pairs anew.</summary>
+    private (int Body, RigidMotionKind Motion)[] _owner = [];
     private int _slots, _previousSlots, _bodySlots;
     private float _originReach, _staticSampleReach, _dynamicSampleReach;
-    private bool _built;
+    /// <summary>Per body slot, what its last sync gave to the origin reach and to the dynamic colliders' largest sample reach.</summary>
+    private float[] _bodyOriginReach = [], _bodySampleReach = [];
+    private bool _built, _syncStored;
 
     public SolverDiagnostics Diagnostics { get; } = diagnostics;
 
@@ -90,7 +100,7 @@ internal sealed class SpatialIndex(SolverDiagnostics diagnostics)
         {
             var size = Math.Max(slots, 2 * _bySlot.Length);
             Array.Resize(ref _bySlot, size); Array.Resize(ref _tree, size); Array.Resize(ref _previousTree, size);
-            Array.Resize(ref _inTree, size);
+            Array.Resize(ref _inTree, size); Array.Resize(ref _isMoved, size); Array.Resize(ref _owner, size);
             Array.Resize(ref _min, size); Array.Resize(ref _max, size); Array.Resize(ref _fatMin, size); Array.Resize(ref _fatMax, size);
             Array.Resize(ref _margin, size); Array.Resize(ref _movingStatic, size);
             Array.Resize(ref _sampleFixed, size); Array.Resize(ref _sampleScaled, size); Array.Resize(ref _sampleReach, size);
@@ -118,18 +128,23 @@ internal sealed class SpatialIndex(SolverDiagnostics diagnostics)
     /// <summary>The tick's decode (D2, D4): each collider's tree, the body→collider ranges and the jointed body pairs (a prismatic or
     /// revolute joint whose collision flag is clear). Every slot this tick or the last one used is compared and cleared, so a world with
     /// fewer slots leaves no collider of the larger one behind. The static tree is rebuilt when its membership or any member's box
-    /// changed; the dynamic tree when its membership changed. The first decode builds both.</summary>
-    public void Decode(IReadOnlyList<SimCollider> colliders, int bodySlots, IReadOnlyList<SimJoint> prismatics,
+    /// changed; the dynamic tree when its membership changed. The first decode builds both. True when the pairs start anew, so no stored
+    /// island's neighbours are those it was stored with.</summary>
+    public bool Decode(IReadOnlyList<SimCollider> colliders, int bodySlots, IReadOnlyList<SimJoint> prismatics,
         IReadOnlyList<SimRevoluteJoint> revolutes)
     {
         var span = Math.Max(_slots, _previousSlots);
         Array.Copy(_tree, _previousTree, span);
         Array.Clear(_bySlot, 0, span);
         Array.Clear(_tree, 0, span);
+        var ownerChanged = false;
         foreach (var collider in colliders)
         {
             var slot = collider.Index;
             _bySlot[slot] = collider;
+            var owner = (collider.BodySlot, collider.Body.Motion);
+            ownerChanged |= _owner[slot] != owner;
+            _owner[slot] = owner;
             _tree[slot] = collider.Body.Motion == RigidMotionKind.Static && collider.Extrusion is null && !_movingStatic[slot]
                 ? SpatialTree.Static : SpatialTree.Dynamic;
         }
@@ -154,21 +169,31 @@ internal sealed class SpatialIndex(SolverDiagnostics diagnostics)
         }
         if (staticChanged) RebuildStatic();
         if (dynamicChanged) RebuildDynamic();
+        var restarted = staticChanged || dynamicChanged || ownerChanged;
+        if (restarted) RestartPairs();
         _built = true;
         DecodeBodies(colliders, bodySlots);
         DecodeJoints(prismatics, revolutes);
+        return restarted;
     }
 
     /// <summary>Refreshes every dynamic-tree collider's pose, tight box and margin, reinserting each leaf whose margin box T ± m has left
     /// its fat box (D4, D5), and takes the origin reach R and the dynamic colliders' largest sample reach in the same pass, body by body.
-    /// Each reinsertion is counted on the diagnostics read.</summary>
+    /// Each reinsertion is counted on the diagnostics read. A stored island's colliders (Physics Core §5.3, life of an island) keep the
+    /// boxes and reaches of their last sync.</summary>
     public void Sync()
     {
         _originReach = 0f;
         _dynamicSampleReach = 0f;
         foreach (var body in _syncBodies)
         {
+            if (!_syncStored && _bySlot[BodyColliders(body)[0]]!.Body.Resting is not null)
+            {
+                TakeReaches(body);
+                continue;
+            }
             var nearest = float.PositiveInfinity;
+            var sampleReach = 0f;
             foreach (var slot in BodyColliders(body))
             {
                 if (_tree[slot] != SpatialTree.Dynamic) continue;
@@ -183,7 +208,7 @@ internal sealed class SpatialIndex(SolverDiagnostics diagnostics)
                     _inTree[slot] = false;
                     continue;
                 }
-                _dynamicSampleReach = MathF.Max(_dynamicSampleReach, RefreshSampleReach(slot, collider));
+                sampleReach = MathF.Max(sampleReach, RefreshSampleReach(slot, collider));
                 if (collider.Body.Motion == RigidMotionKind.Dynamic && collider.Participation != CollisionParticipation.Disabled)
                 {
                     var origin = collider.Body.Position;
@@ -195,46 +220,49 @@ internal sealed class SpatialIndex(SolverDiagnostics diagnostics)
                 InsertDynamic(slot);
                 Diagnostics.RecordReinsertion();
             }
-            if (nearest != float.PositiveInfinity) _originReach = MathF.Max(_originReach, nearest);
+            (_bodyOriginReach[body], _bodySampleReach[body]) = (nearest == float.PositiveInfinity ? 0f : nearest, sampleReach);
+            TakeReaches(body);
         }
+        _syncStored = false;
     }
 
+    private void TakeReaches(int body)
+    {
+        _originReach = MathF.Max(_originReach, _bodyOriginReach[body]);
+        _dynamicSampleReach = MathF.Max(_dynamicSampleReach, _bodySampleReach[body]);
+    }
+
+    /// <summary>Has the next sync refresh the stored islands' colliders too: a discarded tick may have woken and moved them.</summary>
+    public void SyncStored() => _syncStored = true;
+
+    /// <summary>Whether <paramref name="resting"/> is stored with its contact on <paramref name="other"/>, a static body's collider that can
+    /// change without its body moving: a change of it releases the island before the pairs are read.</summary>
+    private static bool StoredOn(SimCollider resting, SimCollider other) =>
+        other.Body.Motion == RigidMotionKind.Static && resting.Body.Resting is { } island && island.Touches(other);
+
+    /// <summary>Whether nothing can change <paramref name="collider"/>'s box this substep: it is stored, or static and fixed.</summary>
+    private bool IsStill(SimCollider collider) => collider.Body.Resting is not null || _tree[collider.Index] == SpatialTree.Static;
+
     /// <summary>The substep's candidate pairs (D3): every two colliders whose margin boxes T ± m overlap, on different bodies, at least
-    /// one dynamic, both enabled and not a jointed body pair, each as (lower slot, higher slot), sorted by that pair. The trees only cull;
-    /// the definition decides.</summary>
+    /// one dynamic, both enabled and not a jointed body pair, each as (lower slot, higher slot), sorted by that pair. They are read from
+    /// the lasting pairs, once the moved colliders have searched; whatever can change without an insertion is read here each time. A pair
+    /// between two stored or fixed static colliders is left out: its contact is stored, or there is none.</summary>
     public void Pairs(List<(SimCollider ColA, SimCollider ColB)> pairs)
     {
         pairs.Clear();
-        _pairKeys.Clear();
-        var visits = 0;
-        foreach (var slot in _dynamicMembers)
+        var visits = SearchMoved() + _pairs.Count;
+        foreach (var pair in _pairs)
         {
-            if (!_inTree[slot]) continue;
-            var a = _bySlot[slot]!;
-            if (a.Participation == CollisionParticipation.Disabled) continue;
-            var reach = new Vector3(_margin[slot]);
-            var (min, max) = (_min[slot] - reach, _max[slot] + reach);
-            _hits.Clear();
-            _dynamicTree.Query(min, max, _hits);
-            // Static leaves hold their tight boxes and every static margin is the slop, so the static cull grows by it.
-            _staticTree.Query(min - StaticReach, max + StaticReach, _hits);
-            foreach (var other in _hits)
-            {
-                visits++;
-                // A dynamic-tree pair is found from both sides; the lower slot keeps it.
-                if (_tree[other] == SpatialTree.Dynamic && other <= slot) continue;
-                var b = _bySlot[other]!;
-                if (b.Participation == CollisionParticipation.Disabled || b.BodySlot == a.BodySlot) continue;
-                if (a.Body.Motion == RigidMotionKind.Static && b.Body.Motion == RigidMotionKind.Static) continue;
-                var otherReach = new Vector3(_margin[other]);
-                if (!Overlap(min, max, _min[other] - otherReach, _max[other] + otherReach)) continue;
-                if (_jointed.Contains(BodyPair(a.BodySlot, b.BodySlot))) continue;
-                _pairKeys.Add(((ulong)(uint)Math.Min(slot, other) << 32) | (uint)Math.Max(slot, other));
-            }
+            var (low, high) = Slots(pair);
+            if (!_inTree[low] || !_inTree[high]) continue;
+            var (a, b) = (_bySlot[low]!, _bySlot[high]!);
+            if ((IsStill(a) && IsStill(b)) || StoredOn(a, b) || StoredOn(b, a)) continue;
+            if (a.Participation == CollisionParticipation.Disabled || b.Participation == CollisionParticipation.Disabled) continue;
+            var (reachA, reachB) = (new Vector3(_margin[low]), new Vector3(_margin[high]));
+            if (!Overlap(_min[low] - reachA, _max[low] + reachA, _min[high] - reachB, _max[high] + reachB)) continue;
+            if (_jointed.Contains(BodyPair(a.BodySlot, b.BodySlot))) continue;
+            pairs.Add((a, b));
         }
-        var keys = CollectionsMarshal.AsSpan(_pairKeys);
-        Ordering.Sort(keys, ref _pairSpare, default(Ascending));
-        foreach (var key in keys) pairs.Add((_bySlot[(int)(key >> 32)]!, _bySlot[(int)(uint)key]!));
         Diagnostics.RecordVisits(QueryUser.Pairs, visits);
     }
 
@@ -337,7 +365,73 @@ internal sealed class SpatialIndex(SolverDiagnostics diagnostics)
         (_fatMin[slot], _fatMax[slot]) = (_min[slot] - fat, _max[slot] + fat);
         _dynamicTree.Insert(slot, _fatMin[slot], _fatMax[slot]);
         _inTree[slot] = true;
+        MarkMoved(slot);
     }
+
+    private void MarkMoved(int slot)
+    {
+        if (_isMoved[slot]) return;
+        _isMoved[slot] = true;
+        _moved.Add(slot);
+    }
+
+    private void ClearMoved()
+    {
+        foreach (var slot in _moved) _isMoved[slot] = false;
+        _moved.Clear();
+    }
+
+    /// <summary>Drops every pair and has every dynamic-tree collider search again.</summary>
+    private void RestartPairs()
+    {
+        _pairs.Clear();
+        ClearMoved();
+        foreach (var slot in _dynamicMembers) MarkMoved(slot);
+    }
+
+    /// <summary>Drops every pair of a moved slot, then has each moved slot search both trees with its fat box; returns the colliders
+    /// they met.</summary>
+    private int SearchMoved()
+    {
+        if (_moved.Count == 0) return 0;
+        DropPairsOfMoved();
+        var visits = 0;
+        foreach (var slot in _moved)
+        {
+            if (!_inTree[slot]) continue;
+            _hits.Clear();
+            _dynamicTree.Query(_fatMin[slot], _fatMax[slot], _hits);
+            // Static leaves hold their tight boxes and every static margin is the slop, so the static cull grows by it.
+            _staticTree.Query(_fatMin[slot] - StaticReach, _fatMax[slot] + StaticReach, _hits);
+            visits += _hits.Count;
+            var (body, motion) = _owner[slot];
+            foreach (var other in _hits)
+            {
+                // Two moved slots find each other; the lower one keeps the pair.
+                if (_isMoved[other] && other <= slot) continue;
+                if (_owner[other].Body == body) continue;
+                if (motion == RigidMotionKind.Static && _owner[other].Motion == RigidMotionKind.Static) continue;
+                _pairs.Add(((ulong)(uint)Math.Min(slot, other) << 32) | (uint)Math.Max(slot, other));
+            }
+        }
+        Ordering.Sort(CollectionsMarshal.AsSpan(_pairs), ref _pairSpare, default(Ascending));
+        ClearMoved();
+        return visits;
+    }
+
+    private void DropPairsOfMoved()
+    {
+        var pairs = CollectionsMarshal.AsSpan(_pairs);
+        var kept = 0;
+        foreach (var pair in pairs)
+        {
+            var (low, high) = Slots(pair);
+            if (!_isMoved[low] && !_isMoved[high]) pairs[kept++] = pair;
+        }
+        CollectionsMarshal.SetCount(_pairs, kept);
+    }
+
+    private static (int Low, int High) Slots(ulong pair) => ((int)(pair >> 32), (int)(uint)pair);
 
     /// <summary>The body→collider ranges and the bodies whose colliders the sync visits (each body with a dynamic-tree collider, once).</summary>
     private void DecodeBodies(IReadOnlyList<SimCollider> colliders, int bodySlots)
@@ -347,6 +441,8 @@ internal sealed class SpatialIndex(SolverDiagnostics diagnostics)
         {
             _bodyStart = new int[bodySlots + 1];
             _bodyNext = new int[bodySlots];
+            Array.Resize(ref _bodyOriginReach, bodySlots);
+            Array.Resize(ref _bodySampleReach, bodySlots);
         }
         if (_bodyColliders.Length < colliders.Count) _bodyColliders = new int[Math.Max(colliders.Count, 2 * _bodyColliders.Length)];
         Array.Clear(_bodyStart, 0, bodySlots + 1);

@@ -9,12 +9,9 @@ public interface ICursorPreparation
     bool Applicable { get; }
 }
 
-public interface IPoseHistoryPreparation { }
-
 public interface IWorkshopClientCursor
 {
     SimulationEpoch Epoch { get; }
-    AuthorityRevision Revision { get; }
     ulong ReadOrder { get; }
 
     ICursorPreparation PrepareRead(WorkshopResponse response);
@@ -23,16 +20,25 @@ public interface IWorkshopClientCursor
     void Commit(ICursorPreparation candidate);
 }
 
-public interface IWorkshopPoseHistory
+/// <summary>The committed ticks that the page can still read.</summary>
+public interface ITickSource
 {
-    PresentationQuality Quality { get; }
-    int Count { get; }
-    WorkshopResponse? Latest { get; }
-    IPoseHistoryPreparation PrepareInstall(WorkshopSchedule schedule, WorkshopResponse seed, MappedCapture? mapped, ulong clockEpoch);
-    IPoseHistoryPreparation Prepare(WorkshopResponse response, MappedCapture? mapped, ulong clockEpoch);
-    void Commit(IPoseHistoryPreparation candidate);
-    bool TryTakeLatest(out WorkshopResponse response);
-    bool TryPresent(MonotonicNanoseconds now, MasterTimeNanoseconds selectedMaster, IClockMapping clock, out WorkshopPresentationSample sample);
-    long LatestAge(MonotonicNanoseconds now);
-    void Retire();
+    /// <summary>The newest tick of a world whose earlier messages the page has all handled, or nothing.</summary>
+    SimulationTick? Newest(SimulationEpoch world);
+    /// <summary>One tick with at least this content, or nothing when it was overwritten.</summary>
+    WorkshopResponse? Read(SimulationEpoch world, SimulationTick tick, TickContent content);
+}
+
+/// <summary>What the page shows of the committed ticks, at its own even pace.</summary>
+public interface IWorkshopShownTicks
+{
+    /// <summary>The tick that the picture has reached, or the message at which the machine stands once the picture is there.</summary>
+    WorkshopResponse? Reached { get; }
+    void Install(WorkshopSchedule schedule, WorkshopResponse endpoint);
+    /// <summary>The machine stands here, or stopped here: the picture goes on to that tick and stays.</summary>
+    void EndAt(WorkshopResponse message);
+    /// <summary>What the picture has newly reached, once.</summary>
+    bool TryTake(out WorkshopResponse response);
+    /// <summary>One frame, this long after the one before it; nothing when it shows the same as that one.</summary>
+    bool TryPresent(float seconds, ITickSource ticks, out WorkshopPresentationSample sample);
 }

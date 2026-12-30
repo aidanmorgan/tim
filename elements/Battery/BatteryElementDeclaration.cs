@@ -40,13 +40,13 @@ public sealed class BatteryElementDeclaration : ISupplyElement, ISceneGeometryEl
         // value a player may change while the machine runs.
         Parameters:
         [
-            new("capacity", ParameterUnit.Joule, ParameterKind.Real, Minimum: 60f, Maximum: 14400f, Default: 3600f, Options: [],
+            new("capacity", "Capacity", ParameterUnit.Joule, ParameterKind.Real, Minimum: 60f, Maximum: 14400f, Default: 3600f, Options: [],
                 EditorPolicy: ParameterEditorPolicy.Clamp),
-            new("power_limit", ParameterUnit.Watt, ParameterKind.Real, Minimum: 10f, Maximum: 480f, Default: 120f, Options: [],
+            new("power_limit", "Most power", ParameterUnit.Watt, ParameterKind.Real, Minimum: 10f, Maximum: 480f, Default: 120f, Options: [],
                 EditorPolicy: ParameterEditorPolicy.Clamp),
-            new("initial_charge", ParameterUnit.None, ParameterKind.Real, Minimum: 0f, Maximum: 1f, Default: 1f, Options: [],
+            new("initial_charge", "Charge at start", ParameterUnit.None, ParameterKind.Real, Minimum: 0f, Maximum: 1f, Default: 1f, Options: [],
                 EditorPolicy: ParameterEditorPolicy.Clamp),
-            new("enabled", ParameterUnit.None, ParameterKind.Choice, Minimum: 0f, Maximum: 1f, Default: 1f, Options: ["Disabled", "Enabled"],
+            new("enabled", "Supply", ParameterUnit.None, ParameterKind.Choice, Minimum: 0f, Maximum: 1f, Default: 1f, Options: ["Disabled", "Enabled"],
                 RunEdit: ParameterRunEdit.RunControl)
         ]);
 
@@ -54,7 +54,7 @@ public sealed class BatteryElementDeclaration : ISupplyElement, ISceneGeometryEl
 
     public IReadOnlyList<PortDescriptor> Ports =>
     [
-        new(Supply, SimulationDomain.Electrical, PortDirection.Output, PortRole.Supply, new("Supply"), null, new Vector3(0f, .62f, 0f), Vector3.UnitY)
+        new(Supply, SimulationDomain.Electrical, PortDirection.Output, PortRole.Supply, new("Power out"), null, new Vector3(0f, .62f, 0f), Vector3.UnitY)
     ];
 
     public IReadOnlyList<SceneBodyGeometry> SceneBodies =>

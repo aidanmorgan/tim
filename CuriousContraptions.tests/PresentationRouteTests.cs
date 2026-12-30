@@ -578,7 +578,7 @@ public sealed class PresentationRouteTests(NativeSceneFixture godot)
 
     private static WorkshopResponse Response(WorkshopRead read, ulong publication) =>
         new(default, WorkshopResponseKind.Read, new(WorkshopCommandOutcome.Applied, WorkshopRejection.None),
-            WorkshopSimulationPhase.Running, read, new(101, 206), new(publication), new(1), new(1), new(1), new(read.Tick.Value));
+            WorkshopSimulationPhase.Running, read, new(101, 206), new(publication), new(1), new(1), new(read.Tick.Value));
 
     private static WorkshopDeclaredPresentation Evaluator(Fixture fixture, WorkshopRead read) =>
         new(RuntimeTestServices.Animation, fixture.Scene, Response(read, 1));
@@ -777,7 +777,7 @@ public sealed class PresentationRouteTests(NativeSceneFixture godot)
     }
 
     private static WorkshopWorldProjection Projection(WorkshopRead read) =>
-        new(read.Epoch, new(1), new(0), new(0), WorldPlayback.Running);
+        new(read.Epoch, new(1), new(0), WorldPlayback.Running);
 
     [Theory]
     [InlineData(PresentationDriver.CommittedActuatorState, .625f)]
@@ -1202,7 +1202,7 @@ public sealed class PresentationRouteTests(NativeSceneFixture godot)
     {
         var pulley = DeclaredPhysics.Of(new("pulley"));
         var original = Assert.Single(pulley.Presentation.Bindings);
-        var parameter = new ParameterDescriptor("writer_choice", ParameterUnit.None, ParameterKind.Choice, 0, 1, 0, ["Uniform", "Axes"]);
+        var parameter = new ParameterDescriptor("writer_choice", "Writer choice", ParameterUnit.None, ParameterKind.Choice, 0, 1, 0, ["Uniform", "Axes"]);
         PresentationBinding Scale(PresentationProperty property, float scale, int? option = null) =>
             original with { Property = property, From = scale, To = scale + 1f, Mapping = PresentationValueMapping.ClampToEndpoints,
                 Selection = option is { } value ? new(new(parameter.Key), value) : null };
@@ -1327,7 +1327,7 @@ public sealed class PresentationRouteTests(NativeSceneFixture godot)
         const string alias = "Visual/../Visual/Wheel";
         var pulley = DeclaredPhysics.Of(new("pulley"));
         var original = Assert.Single(pulley.Presentation.Bindings);
-        var parameter = new ParameterDescriptor("resize_probe", ParameterUnit.None, ParameterKind.Real, 1f, 4f, 2f, []);
+        var parameter = new ParameterDescriptor("resize_probe", "Resize probe", ParameterUnit.None, ParameterKind.Real, 1f, 4f, 2f, []);
         PresentationBinding Scale(string path, PresentationProperty property) =>
             original with { Node = path, Property = property, From = 3, To = 4, Mapping = PresentationValueMapping.ClampToEndpoints };
         var bindings = scenario switch
@@ -1401,7 +1401,7 @@ public sealed class PresentationRouteTests(NativeSceneFixture godot)
         var late = original with { Property = PresentationProperty.LocalX };
         var entry = pulley with
         {
-            Metadata = pulley.Metadata with { Parameters = [new("size", ParameterUnit.Metre, ParameterKind.Real, 1, 2, 1, [])] },
+            Metadata = pulley.Metadata with { Parameters = [new("size", "Size", ParameterUnit.Metre, ParameterKind.Real, 1, 2, 1, [])] },
             Presentation = pulley.Presentation with
             {
                 Bindings = malformedChoice ? [committed, late with { Selection = new(new("size"), 0) }] : [committed, late, late],
@@ -1420,7 +1420,7 @@ public sealed class PresentationRouteTests(NativeSceneFixture godot)
         var binding = Assert.Single(pulley.Presentation.Bindings);
         var entry = pulley with
         {
-            Metadata = pulley.Metadata with { Parameters = [new("size", ParameterUnit.Metre, ParameterKind.Real, 1, 2, 1, [])] },
+            Metadata = pulley.Metadata with { Parameters = [new("size", "Size", ParameterUnit.Metre, ParameterKind.Real, 1, 2, 1, [])] },
             Presentation = pulley.Presentation with
             {
                 Parameters =
@@ -1548,7 +1548,7 @@ public sealed class PresentationRouteTests(NativeSceneFixture godot)
 
                 var poses = new PresentedBodySet(new[] { owner.Id, input, output }.OrderBy(body => body.Value)
                     .Select(body => new PresentedBody(body, bodyRows[body].Cell, bodyRows[body].Local, bodyRows[body].Rotation)).ToArray());
-                new WorkshopPhysicalPresentation().Apply([ready], parent.GlobalTransform, poses);
+                new WorkshopPhysicalPresentation().Apply(new([ready], []), parent.GlobalTransform, poses);
                 CheckWheels(ready, authoredOffset: false);
                 ready.ResetPhysicalVisuals();
                 CheckWheels(ready, authoredOffset: true);
@@ -1752,7 +1752,7 @@ public sealed class PresentationRouteTests(NativeSceneFixture godot)
             Assert.Equal(Error.Ok, packed.Pack(artwork));
             BundleEntry Candidate(string target) => entry with
             {
-                Metadata = entry.Metadata with { Parameters = [new("offset", ParameterUnit.Metre, ParameterKind.Real, 0f, 1f, .5f, [])] },
+                Metadata = entry.Metadata with { Parameters = [new("offset", "Offset", ParameterUnit.Metre, ParameterKind.Real, 0f, 1f, .5f, [])] },
                 Presentation = entry.Presentation with
                 {
                     Bodies = bodies, Parameters = [new(target, PresentationProperty.LocalX, "offset", 1f, 0f)]
@@ -1988,7 +1988,7 @@ public sealed class PresentationRouteTests(NativeSceneFixture godot)
             var coil = part.GetNode<Node3D>(span.SpanNode);
             var before = coil.Position;
             head.Position += Vector3.Up * .5f;
-            new WorkshopPhysicalPresentation().Apply([part], Transform3D.Identity, default);
+            new WorkshopPhysicalPresentation().Apply(new([part], []),Transform3D.Identity, default);
             // The centre must travel half the moving end's .5 m displacement. A stale span stays .25 m away.
             Assert.InRange(coil.Position.DistanceTo(before + Vector3.Up * .25f), 0f, .001f);
         }
@@ -2091,19 +2091,19 @@ public sealed class PresentationRouteTests(NativeSceneFixture godot)
             var coilInitial = coil.Position;
             var outputInitial = output.Position;
             head.Position += Vector3.Up * .5f;
-            new WorkshopPhysicalPresentation().Apply([part], Transform3D.Identity, default);
+            new WorkshopPhysicalPresentation().Apply(new([part], []),Transform3D.Identity, default);
             // With a stationary fixed end, .5 m of head travel moves only its own midpoint by .25 m.
             Assert.InRange(coil.Position.DistanceTo(coilInitial + Vector3.Up * .25f), 0f, .001f);
             Assert.Equal(outputInitial, output.Position);
             var coilAfterHeadMoved = coil.Position;
 
             marker.Position = fixedEnd + Vector3.Right * .5f;
-            new WorkshopPhysicalPresentation().Apply([part], Transform3D.Identity, default);
+            new WorkshopPhysicalPresentation().Apply(new([part], []),Transform3D.Identity, default);
             Assert.InRange(output.Position.DistanceTo(fixedEnd + Vector3.Right * .25f), 0f, .001f);
             Assert.InRange(output.Basis.Y.Length(), .499f, .501f);
             var (cross, normal) = (output.Basis.X, output.Basis.Z);
             marker.Position = fixedEnd;
-            new WorkshopPhysicalPresentation().Apply([part], Transform3D.Identity, default);
+            new WorkshopPhysicalPresentation().Apply(new([part], []),Transform3D.Identity, default);
             Assert.Equal(fixedEnd, output.Position);
             Assert.Equal(Vector3.Zero, output.Basis.Y); // The exact coincident span must cease drawing its old length.
             // The remaining unit axes distinguish preserving the last direction from reorienting at collapse.
@@ -2111,7 +2111,7 @@ public sealed class PresentationRouteTests(NativeSceneFixture godot)
             Assert.InRange(output.Basis.Z.DistanceTo(normal), 0f, .001f);
 
             marker.Position = fixedEnd + Vector3.Forward * .75f;
-            new WorkshopPhysicalPresentation().Apply([part], Transform3D.Identity, default);
+            new WorkshopPhysicalPresentation().Apply(new([part], []),Transform3D.Identity, default);
             Assert.InRange(output.Position.DistanceTo(fixedEnd + Vector3.Forward * .375f), 0f, .001f);
             Assert.InRange(output.Basis.Y.DistanceTo(Vector3.Forward * .75f), 0f, .001f);
             Assert.Equal(coilAfterHeadMoved, coil.Position);
@@ -2551,21 +2551,23 @@ public sealed class PresentationRouteTests(NativeSceneFixture godot)
                 var headId = construction.Instances.Identities.Body(owner.Id, new(1));
                 var turn = CanonicalRotation.Normalize(0f, 0f, 1f, 0f);
                 var live = new PresentedBodySet([new(headId, new(32, 48, 0), default, turn)]);
-                presentation.Apply([part], world.GlobalTransform, live);
+                presentation.Apply(new([part], []),world.GlobalTransform, live);
                 Assert.InRange(head.GlobalPosition.DistanceTo(world.ToGlobal(new(2f, 3f, 0f))), 0f, .001f);
                 Assert.InRange(head.GlobalBasis.Y.DistanceTo(-world.GlobalBasis.Y), 0f, .001f);
                 var disabled = CheckArt();
                 Assert.True(disabled.DistanceTo(moving.Transform * anchor) > .25f);
 
                 moving.SetDisableScale(false);
-                presentation.Apply([part], world.GlobalTransform, live);
+                // Godot takes the flag up when the node is written. The page writes no equal pose, and no part changes the flag while it lives.
+                moving.Transform = moving.Transform;
+                presentation.Apply(new([part], []),world.GlobalTransform, live);
                 var enabled = CheckArt();
                 Assert.InRange(enabled.DistanceTo(moving.Transform * anchor), 0f, .001f);
                 Assert.True(disabled.DistanceTo(enabled) > .25f);
 
                 coil.SetDisableScale(true);
                 var old = (head.Transform, moving.Transform, coil.Transform);
-                var refusal = Assert.Throws<ArgumentException>(() => presentation.Apply([part], world.GlobalTransform,
+                var refusal = Assert.Throws<ArgumentException>(() => presentation.Apply(new([part], []),world.GlobalTransform,
                     new PresentedBodySet([new(headId, new(64, 48, 0), default, turn)])));
                 Assert.Equal("Scale-disabled native span output cannot represent its authored length.", refusal.Message);
                 Assert.Equal(old, (head.Transform, moving.Transform, coil.Transform));
@@ -2672,7 +2674,7 @@ public sealed class PresentationRouteTests(NativeSceneFixture godot)
                     Body(headId, new(x, 1f, 0f), halfTurn),
                     Body(shaftId, new(x + .625f, shaftY, .5f), CanonicalRotation.Identity)
                 ]);
-                presentation.Apply([part], Transform3D.Identity, Update(2f, 2.34375f));
+                presentation.Apply(new([part], []),Transform3D.Identity, Update(2f, 2.34375f));
                 // A millimetre detects stale parent pose, inherited scale, and any world/local axis spill.
                 Assert.InRange(liveFrame.GlobalBasis.X.DistanceTo(Vector3.Left), 0f, .001f);
                 Assert.InRange(liveHead.GlobalPosition.DistanceTo(new(2f, 1f, 0f)), 0f, .001f);
@@ -2682,7 +2684,7 @@ public sealed class PresentationRouteTests(NativeSceneFixture godot)
 
                 var before = (liveHead.Transform, liveShaft.Transform, coil.Transform, output.Transform);
                 var refusal = Assert.Throws<WorkshopEditRejectedException>(() =>
-                    presentation.Apply([part], Transform3D.Identity, Update(3f, 2.125f)));
+                    presentation.Apply(new([part], []),Transform3D.Identity, Update(3f, 2.125f)));
                 Assert.Equal(WorkshopEditRejection.OutOfRange, refusal.Reason);
                 Assert.Equal("Unrepresentable native physical span.", refusal.Message);
                 Assert.Equal(before, (liveHead.Transform, liveShaft.Transform, coil.Transform, output.Transform));
@@ -2831,14 +2833,42 @@ public sealed class PresentationRouteTests(NativeSceneFixture godot)
             var expected = AuthoredRootBounds(part, contributors);
             AssertPlacementBounds(expected, Assert.IsType<Aabb>(PlacementShadows.ArtworkBounds(part)));
             shadows.Follow([part], null, null, true);
-            var projection = Assert.IsType<MeshInstance3D>(Assert.Single(shadows.GetChildren()));
-            var dashes = Assert.IsType<ImmediateMesh>(projection.Mesh);
-            Assert.True(projection.IsVisibleInTree());
-            Assert.Equal(3, dashes.GetSurfaceCount());
+            var ends = PalettePlacementTests.DashEnds(shadows);
+            Assert.NotEmpty(ends);
             var planeMinimum = new Vector3(-7.65f, -.42f, -4.65f);
-            AssertPlacementBounds(new(planeMinimum, expected.End - planeMinimum), dashes.GetAabb());
+            AssertPlacementBounds(new(planeMinimum, expected.End - planeMinimum),
+                ends.Aggregate(new Aabb(ends[0], Vector3.Zero), (box, end) => box.Expand(end)));
         }
         finally { shadows.Free(); part.Free(); }
+    }
+
+    /// <summary>One part moves and is lost from the drawing, because another part cannot be measured in that picture. failure: the outline of
+    /// the moved part stays at its old place in every later picture.</summary>
+    [Fact]
+    public void AnOutlineThatWasNotDrawnIsDrawnInTheNextPicture()
+    {
+        var registry = new PartRegistry(RuntimeTestServices.Core.Presentation, RuntimeTestServices.Bundle);
+        registry.Load();
+        var (moved, other) = (registry.Create(new("rope_anchor")), registry.Create(new("rope_anchor")));
+        var shadows = new PlacementShadows();
+        try
+        {
+            foreach (var node in new Node[] { moved, other, shadows }) godot.Tree.Root.AddChild(node);
+            shadows.Follow([moved, other], null, null, true);
+            moved.Position = new(4f, 0f, 0f);
+            godot.Tree.Root.RemoveChild(other);
+            var eye = other.GetNode<MeshInstance3D>("Visual_Eye");
+            other.MoveArtwork(eye, eye.Transform.Translated(Vector3.Up));
+            Assert.Throws<ArgumentException>(() => shadows.Follow([moved, other], null, null, true));
+            _ = godot.Errors.Drain(); // Godot reports the place of a part that hangs nowhere.
+            godot.Tree.Root.AddChild(other);
+
+            shadows.Follow([moved, other], null, null, true);
+
+            var right = Assert.IsType<Aabb>(PlacementShadows.ArtworkBounds(moved)).End.X;
+            Assert.InRange(PalettePlacementTests.DashEnds(shadows).Max(end => end.X), right - .001f, right + .001f);
+        }
+        finally { shadows.Free(); moved.Free(); other.Free(); }
     }
 
     private static Aabb AuthoredRootBounds(MachinePart part, IEnumerable<string> contributors)
@@ -2885,16 +2915,17 @@ public sealed class PresentationRouteTests(NativeSceneFixture godot)
             viewport.AddChild(gizmo);
             viewport.AddChild(camera);
             camera.MakeCurrent();
-            gizmo.SetMoveMode(true);
+            gizmo.Show(PartHandles.Move);
             shadows.Follow([part], null, null, true);
-            var projection = Assert.IsType<MeshInstance3D>(Assert.Single(shadows.GetChildren()));
-            var dashes = Assert.IsType<ImmediateMesh>(projection.Mesh);
-            Assert.Equal(3, dashes.GetSurfaceCount());
+            bool Dashed() => PalettePlacementTests.DashEnds(shadows).Length > 0;
+            Assert.True(Dashed());
 
             var mount = part.GetNode<MeshInstance3D>("Visual_Mount");
             var eye = part.GetNode<MeshInstance3D>("Visual_Eye");
             mount.Hide();
             eye.Hide();
+            // Every change of a part's artwork goes through the part, which counts it.
+            part.MoveArtwork(eye, eye.Transform.Translated(Vector3.Up));
             var proxy = part.GetNode<MeshInstance3D>("col_visual_eye");
             proxy.Position += Vector3.One * 6f;
             proxy.Show();
@@ -2905,8 +2936,7 @@ public sealed class PresentationRouteTests(NativeSceneFixture godot)
 
             Assert.Null(PlacementShadows.ArtworkBounds(part));
             shadows.Follow([part], null, null, true);
-            Assert.False(projection.IsVisibleInTree());
-            Assert.Equal(0, dashes.GetSurfaceCount());
+            Assert.False(Dashed());
             gizmo.Follow(part, true, camera);
             Assert.True(gizmo.Visible);
             var centre = camera.UnprojectPosition(part.GlobalPosition);
@@ -2920,11 +2950,11 @@ public sealed class PresentationRouteTests(NativeSceneFixture godot)
             AssertProjectedGizmoRadius(camera, part, gizmo, 65f);
 
             mount.Show();
+            part.MoveArtwork(eye, eye.Transform.Translated(Vector3.Down));
             var expected = CentreBox(new(0, 0, -.12f), new(.55f, .55f, .16f));
             AssertPlacementBounds(expected, Assert.IsType<Aabb>(PlacementShadows.ArtworkBounds(part)));
             shadows.Follow([part], null, null, true);
-            Assert.True(projection.IsVisibleInTree());
-            Assert.Equal(3, dashes.GetSurfaceCount());
+            Assert.True(Dashed());
         }
         finally { viewport.Free(); }
     }
@@ -2964,7 +2994,7 @@ public sealed class PresentationRouteTests(NativeSceneFixture godot)
             viewport.AddChild(camera);
             viewport.AddChild(gizmo);
             camera.MakeCurrent();
-            gizmo.SetMoveMode(true);
+            gizmo.Show(PartHandles.Move);
             var expected = AuthoredRootBounds(part, ["Visual_Mount", "Visual_Eye"]);
             var proxy = part.GetNode<MeshInstance3D>("Visual/Physics/Polygon/ProxyDecoration");
             Assert.True(proxy.IsVisibleInTree() && proxy.GetBase().IsValid);
@@ -3002,8 +3032,8 @@ public sealed class PresentationRouteTests(NativeSceneFixture godot)
         {
             Metadata = pulley.Metadata with { Parameters =
             [
-                new("size", ParameterUnit.Metre, ParameterKind.Real, 0f, 4f, 2f, []),
-                new("tint", ParameterUnit.None, ParameterKind.Real, 0f, 2f, .25f, [])
+                new("size", "Size", ParameterUnit.Metre, ParameterKind.Real, 0f, 4f, 2f, []),
+                new("tint", "Tint", ParameterUnit.None, ParameterKind.Real, 0f, 2f, .25f, [])
             ] },
             Presentation = pulley.Presentation with
             {
@@ -3093,7 +3123,7 @@ public sealed class PresentationRouteTests(NativeSceneFixture godot)
             _ => ParameterKind.Real
         };
         var discreteControl = kind is ParameterKind.Boolean or ParameterKind.Choice;
-        var key = new ParameterDescriptor("size", ParameterUnit.None, kind, 0, discreteControl ? 1 : 4, 1,
+        var key = new ParameterDescriptor("size", "Size", ParameterUnit.None, kind, 0, discreteControl ? 1 : 4, 1,
             kind == ParameterKind.Choice ? ["Short", "Long"] : []);
         var entry = pulley with
         {
@@ -3155,7 +3185,7 @@ public sealed class PresentationRouteTests(NativeSceneFixture godot)
         var pulley = DeclaredPhysics.Of(new("pulley"));
         var entry = pulley with
         {
-            Metadata = pulley.Metadata with { Parameters = [new(parameter, ParameterUnit.None, ParameterKind.Real, 0, 2, 2, [])] },
+            Metadata = pulley.Metadata with { Parameters = [new(parameter, "Tint", ParameterUnit.None, ParameterKind.Real, 0, 2, 2, [])] },
             Presentation = pulley.Presentation with
             {
                 Parameters =
@@ -3211,8 +3241,8 @@ public sealed class PresentationRouteTests(NativeSceneFixture godot)
         {
             Metadata = pulley.Metadata with { Parameters =
             [
-                new("width_probe", ParameterUnit.Metre, ParameterKind.WholeNumber, 2f, 6f, 2f, []),
-                new("offset_probe", ParameterUnit.Metre, ParameterKind.Real, 0f, 1f, .25f, [])
+                new("width_probe", "Width probe", ParameterUnit.Metre, ParameterKind.WholeNumber, 2f, 6f, 2f, []),
+                new("offset_probe", "Offset probe", ParameterUnit.Metre, ParameterKind.Real, 0f, 1f, .25f, [])
             ] },
             Presentation = pulley.Presentation with
             {
@@ -3514,8 +3544,8 @@ public sealed class PresentationRouteTests(NativeSceneFixture godot)
         {
             Metadata = pulley.Metadata with { Parameters =
             [
-                new(tint, ParameterUnit.None, ParameterKind.Real, 0f, 1f, .25f, []),
-                new(glow, ParameterUnit.None, ParameterKind.Real, 0f, 1f, .125f, [])
+                new(tint, "Tint", ParameterUnit.None, ParameterKind.Real, 0f, 1f, .25f, []),
+                new(glow, "Glow", ParameterUnit.None, ParameterKind.Real, 0f, 1f, .125f, [])
             ] },
             Presentation = pulley.Presentation with { Parameters =
             [

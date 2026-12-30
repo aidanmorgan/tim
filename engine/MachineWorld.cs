@@ -29,5 +29,9 @@ public partial class MachineWorld : Node3D
         ProcessPriority = -1;
     }
     public override void _Process(double delta) => PresentWorkshopRead();
+    public override void _Notification(int what)
+    {
+        if (what == NotificationPredelete) Registry?.Pale.Release();
+    }
     public override async void _ExitTree() => await DisposeWorkshop();
 }

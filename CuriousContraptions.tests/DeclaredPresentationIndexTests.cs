@@ -23,37 +23,41 @@ public sealed class DeclaredPresentationIndexTests
     private static Task<WorkshopDelivery> Install(WorkshopActivationAnimationTests.NativeClient session, params IWorkshopInstance[] parts) =>
         session.Construct(new(new(1), WorkshopCadenceSettings.Default(), new(parts)));
 
-    /// <summary>One display frame, and what it draws of each part's first animated value.</summary>
-    private static Dictionary<GpuBodyId, float> Draw(WorkshopActivationAnimationTests.NativeClient session, IEnumerable<GpuBodyId> parts,
-        params GpuBodyId[] hidden)
+    /// <summary>One display frame at a moment of the machine, and what it draws of each part's first animated value.</summary>
+    private static Dictionary<GpuBodyId, float> Draw(WorkshopActivationAnimationTests.NativeClient session, PhysicalTime moment,
+        IEnumerable<GpuBodyId> parts, params GpuBodyId[] hidden)
     {
         foreach (var part in parts) session.Client.SetDeclaredVisible(part, !hidden.Contains(part));
         session.Frame();
         var drawn = new Dictionary<GpuBodyId, float>();
         foreach (var part in parts)
-            if (session.Client.TryDeclaredFrame(default, part, out var samples))
+            if (session.Client.TryDeclaredFrame(session.At(moment), part, out var samples))
                 drawn.Add(part, BitConverter.UInt32BitsToSingle(samples.Single(sample => sample.Binding == 0).Value.CanonicalBits));
         return drawn;
     }
 
-    /// <summary>The Animation worker's next value of a part.</summary>
-    private static void Animate(WorkshopActivationAnimationTests.NativeClient session, GpuBodyId part, float value, ulong pulse = 1) =>
-        session.Output(session.Declared(part, 0) with { To = value }, AnimationOutputKind.Sample, pulse);
+    /// <summary>The Animation worker's batch for a moment, with these parts' first values.</summary>
+    private static void Animate(WorkshopActivationAnimationTests.NativeClient session, PhysicalTime moment,
+        params (GpuBodyId Part, float Value)[] values) =>
+        session.Show(moment, [.. values.Select(value => session.Declared(value.Part, 0) with { To = value.Value })]);
 
     /// <summary>Architecture guard: a frame's work has no observable but its time, which no test may measure. Failure: every value visited
-    /// for every part → 16 times the visits at 4 times the parts → once for each value at both.</summary>
+    /// for every part → 16 times the visits at 4 times the parts → once for each value at both, and none in a frame between two batches.</summary>
     [Theory]
     [InlineData(4)]
     [InlineData(16)]
     public async Task AFrameVisitsEachAnimatedValueOnceHoweverManyPartsThereAre(int count)
     {
         using var session = await Bench(count);
-        var parts = session.InstalledScene.Presentation.Select(track => track.Owner).Distinct().ToArray();
+        var tracks = session.InstalledScene.Presentation;
+        var parts = tracks.Select(track => track.Owner).Distinct().ToArray();
         Assert.Equal(count, parts.Length);
-        foreach (var part in parts) Animate(session, part, .5f);
+        session.Show(default, [.. tracks.Select(track => session.Declared(track.Owner, track.Binding))]);
         var before = session.Client.DeclaredVisits;
-        Assert.Equal(count, Draw(session, parts).Count);
-        Assert.Equal(session.InstalledScene.Presentation.Length, session.Client.DeclaredVisits - before);
+        Assert.Equal(count, Draw(session, default, parts).Count);
+        Assert.Equal(tracks.Length, session.Client.DeclaredVisits - before);
+        Assert.Equal(count, Draw(session, new(1), parts).Count);
+        Assert.Equal(tracks.Length, session.Client.DeclaredVisits - before);
         Assert.Empty(session.Controls);
     }
 
@@ -62,22 +66,22 @@ public sealed class DeclaredPresentationIndexTests
     {
         using var session = await Bench(2);
         GpuBodyId[] parts = [First, Second];
-        Animate(session, First, .25f);
-        Animate(session, Second, .5f);
-        Assert.Equal(.5f, Assert.Single(Draw(session, parts, hidden: First)).Value);
+        Animate(session, new(4), (First, .25f), (Second, .5f));
+        Assert.Equal((Second, .5f), Pair(Assert.Single(Draw(session, new(4), parts, hidden: First))));
         var hide = Assert.Single(session.Controls);
         Assert.Equal((session.Declared(First, 0).Target, false), (hide.Target, hide.Visible));
         session.Output(hide, AnimationOutputKind.Acknowledgement);
-        Animate(session, Second, .75f, pulse: 2);
-        Assert.Equal((Second, .75f), Pair(Assert.Single(Draw(session, parts, hidden: First))));
+        // The worker leaves a hidden part out of its batches.
+        Animate(session, new(8), (Second, .75f));
+        Assert.Equal((Second, .75f), Pair(Assert.Single(Draw(session, new(8), parts, hidden: First))));
 
         // What was drawn before the part was hidden does not come back; its next value does.
-        Assert.Equal(Second, Assert.Single(Draw(session, parts)).Key);
+        Assert.Equal(Second, Assert.Single(Draw(session, new(8), parts)).Key);
         var show = session.Controls[^1];
         Assert.Equal((2, hide.Target, true), (session.Controls.Count, show.Target, show.Visible));
         session.Output(show, AnimationOutputKind.Acknowledgement);
-        Animate(session, First, 1f, pulse: 3);
-        Assert.Equal(1f, Draw(session, parts)[First]);
+        Animate(session, new(12), (First, 1f), (Second, .75f));
+        Assert.Equal(1f, Draw(session, new(12), parts)[First]);
         Assert.Equal(2, session.Controls.Count);
 
         static (GpuBodyId, float) Pair(KeyValuePair<GpuBodyId, float> drawn) => (drawn.Key, drawn.Value);
@@ -91,7 +95,7 @@ public sealed class DeclaredPresentationIndexTests
         // The worker takes one control at a time.
         for (var told = 0; told < 4; told++)
         {
-            Draw(session, parts, hidden: [First, Third]);
+            Draw(session, default, parts, hidden: [First, Third]);
             if (session.Controls.Count > told) session.Output(session.Controls[told], AnimationOutputKind.Acknowledgement);
         }
         Assert.All(session.Controls, control => Assert.False(control.Visible));
@@ -112,21 +116,14 @@ public sealed class DeclaredPresentationIndexTests
         if (session.Controls.Count > before) Assert.Equal(AnimationOutputKind.Acknowledgement, session.AnswerFromAnimationWorker());
     }
 
-    /// <summary>Whether the page draws a value that the real worker has sent for the part within its next pulses.</summary>
-    private static bool WorkerAnimates(WorkshopActivationAnimationTests.NativeClient session)
+    /// <summary>Whether the real worker's newest batch has a value of the part. A machine that runs makes a few ticks first; one that stands
+    /// is drawn at the moment at which it stands.</summary>
+    private static async Task<bool> WorkerAnimates(WorkshopActivationAnimationTests.NativeClient session)
     {
-        const int pulses = 5;
-        const long betweenPulses = 20_000_000;
-        var drawn = false;
-        for (var pulse = 0; pulse < pulses; pulse++)
-        {
-            session.AdvanceWorkerClock(betweenPulses);
-            session.AdvanceBrowserClockTo(session.WorkerNow());
-            session.ServiceAnimation();
-            session.FrameNow(out _);
-            drawn |= session.Client.TryDeclaredFrame(default, First, out _);
-        }
-        return drawn;
+        if (session.SimulationPhase == WorkshopSimulationPhase.Running) await session.AdvanceWithoutDelivery(8);
+        session.ServiceAnimation();
+        var newest = new PhysicalTime(session.Committed.Tick.Value * session.InstalledScene.Settings.PhysicalStepsPerCommit);
+        return session.Client.TryDeclaredFrame(session.At(newest), First, out _);
     }
 
     /// <summary>Failure: the page takes the worker to show every part after each installation, but Run and Pause keep the worker's
@@ -143,7 +140,6 @@ public sealed class DeclaredPresentationIndexTests
     public async Task APartHiddenBeforeACommandMovesAgainWhenItIsShownAfterIt(WorkshopCommandKind command, bool frameBetween)
     {
         using var session = await Bench(1);
-        session.QualifyAnimationClock();
         if (command is WorkshopCommandKind.Pause or WorkshopCommandKind.Reset) await Apply(session, WorkshopCommandKind.Run);
         ShowAndAnswer(session, shown: false);
         await Apply(session, command);
@@ -151,9 +147,10 @@ public sealed class DeclaredPresentationIndexTests
         {
             ShowAndAnswer(session, shown: false);
             session.FrameNow(out _);
+            Assert.False(await WorkerAnimates(session));
         }
         ShowAndAnswer(session, shown: true);
-        Assert.True(WorkerAnimates(session));
+        Assert.True(await WorkerAnimates(session));
     }
 
     /// <summary>Failure: the worker takes a change from just before the command for a foreign one → it stops every animation.</summary>
@@ -164,13 +161,12 @@ public sealed class DeclaredPresentationIndexTests
     public async Task AChangeThatReachesTheWorkerAfterACommandLeavesThePartRight(WorkshopCommandKind command, AnimationOutputKind answer)
     {
         using var session = await Bench(1);
-        session.QualifyAnimationClock();
         if (command != WorkshopCommandKind.Run) await Apply(session, WorkshopCommandKind.Run);
         session.Client.SetDeclaredVisible(First, false);
         await Apply(session, command);
         Assert.Equal(answer, session.AnswerFromAnimationWorker());
         ShowAndAnswer(session, shown: true);
-        Assert.True(WorkerAnimates(session));
+        Assert.True(await WorkerAnimates(session));
     }
 
     [Fact]
@@ -186,14 +182,14 @@ public sealed class DeclaredPresentationIndexTests
         }
         foreach (var command in new[] { WorkshopCommandKind.Run, WorkshopCommandKind.Reset })
         {
-            Assert.Equal(WorkshopCommandOutcome.Applied, (await session.Client.Execute(command)).Response.Result.Outcome);
+            await Apply(session, command);
             AssertEachDrawsItsOwn(everyPart);
         }
 
         void AssertEachDrawsItsOwn(GpuBodyId[] installed)
         {
-            foreach (var part in installed) Animate(session, part, part.Value / 4f);
-            Assert.Equal(installed.ToDictionary(part => part, part => part.Value / 4f), Draw(session, everyPart));
+            Animate(session, default, [.. installed.Select(part => (part, part.Value / 4f))]);
+            Assert.Equal(installed.ToDictionary(part => part, part => part.Value / 4f), Draw(session, default, everyPart));
         }
     }
 }

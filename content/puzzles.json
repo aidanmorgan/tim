@@ -547,7 +547,7 @@
     "title": "A little lightbulb moment",
     "subtitle": "11 / Impact & power",
     "description": "Use a switch to turn on the signal lamp. Place it under the bowling ball, then connect the switch to the lamp.",
-    "hint": "Select the switch, choose Connect, then click the lamp. The cable shows where the power will go.",
+    "hint": "Take Signal at the top. Choose the switch, then the lamp. The wire shows where the signal will go.",
     "inventory": {
       "switch": 1
     },
@@ -1443,8 +1443,8 @@
       "order": 6,
       "title": "Spring forward",
       "task": "Catch the falling ball’s energy in a springboard and return it toward the receiver.",
-      "hint": "Tilt the springboard toward the receiver. Let the falling ball compress it, or add initial compression near the ball for a finite launch.",
-      "status": "Place and tilt the springboard. Initial compression is optional stored energy; release needs no wire.",
+      "hint": "Tilt the springboard toward the receiver. Let the falling ball compress it, or place it near the ball and set Pressed at start.",
+      "status": "Place and tilt the springboard. Pressed at start is optional stored energy; release needs no wire.",
       "precision_status": "Receiver assistance updated. Placement remains manual."
     }
   },
@@ -1454,7 +1454,7 @@
     "title": "A different perspective",
     "subtitle": "11b / Think in depth",
     "description": "The receiver is in front of the ball. Orbit the camera, change the work plane, and rotate a fan to move the ball through depth.",
-    "hint": "The ball starts at depth -2; the receiver is at +2. Turn the fan 90° around its vertical axis. Right-drag to inspect.",
+    "hint": "The ball starts at depth -2; the receiver is at +2. Turn the fan 90° around its vertical axis. Turn the view to look from the side.",
     "inventory": {
       "fan": 1
     },
@@ -3019,8 +3019,8 @@
     "interaction_target": "fixture_1",
     "title": "A little sidekick",
     "subtitle": "05 / Round rebounds",
-    "description": "Use the pinball bumper to bounce the orange ball into the receiver.",
-    "hint": "The ball bounces away from the impact point. Put the bumper just left of the falling ball to send it right.",
+    "description": "Use the pinball bumper to kick the orange ball back up the slope and into the receiver.",
+    "hint": "The ball rolls down the slope. Stand the bumper at its foot, so that it kicks the ball back up.",
     "inventory": [
       {
         "part": "bumper",
@@ -3076,12 +3076,12 @@
         "instance": {
           "part": "bumper",
           "cell": [
-            -54,
-            24,
+            88,
+            0,
             0
           ],
           "local": [
-            0.40000152587890625,
+            0,
             0,
             0
           ],
@@ -3147,13 +3147,13 @@
         "instance": {
           "part": "ball",
           "cell": [
-            -48,
-            80,
+            29,
+            16,
             0
           ],
           "local": [
-            0,
-            0,
+            -0.2,
+            -0.450489,
             0
           ],
           "rotation": [
@@ -3212,22 +3212,9 @@
         "slot": "fixture_2",
         "instance": {
           "part": "basket",
-          "cell": [
-            32,
-            14,
-            0
-          ],
-          "local": [
-            0,
-            0.4,
-            0
-          ],
-          "rotation": [
-            0,
-            0,
-            0,
-            1
-          ],
+          "cell": [-6, 1, 0],
+          "local": [0.259672, -0.2, 0],
+          "rotation": [0, 0, 0, 1],
           "locked": true,
           "parameters": {
             "capture_margin": 0.02,
@@ -3238,68 +3225,68 @@
             "capture_participation": 1
           },
           "assistance": [
-            [
-              0,
-              3,
-              100,
-              0,
-              0,
-              0.4,
-              0.3,
-              3,
-              0.15,
-              12,
-              0.2
-            ],
-            [
-              0.45,
-              1.5,
-              45,
-              0,
-              0,
-              0.4,
-              0.174,
-              2.325,
-              0.24,
-              6.6,
-              0.47
-            ],
-            [
-              1,
-              0,
-              0,
-              0,
-              0,
-              0.4,
-              0.02,
-              1.5,
-              0.35,
-              0,
-              0.8
-            ]
+            [0, 3, 100, 0, 0, 0.4, 0.3, 3, 0.15, 12, 0.2],
+            [0.45, 1.5, 45, 0, 0, 0.4, 0.174, 2.325, 0.24, 6.6, 0.47],
+            [1, 0, 0, 0, 0, 0.4, 0.02, 1.5, 0.35, 0, 0.8]
           ],
           "assistance_bindings": [
-            {
-              "value": "CaptureMargin",
-              "parameter": "capture_margin"
-            },
-            {
-              "value": "CaptureSpeed",
-              "parameter": "capture_speed_limit"
-            },
-            {
-              "value": "CaptureDwell",
-              "parameter": "capture_dwell"
-            },
-            {
-              "value": "CaptureMargin",
-              "parameter": "force_support_margin"
-            },
-            {
-              "value": "GuideAcceleration",
-              "parameter": "force_maximum_acceleration"
-            }
+            { "value": "CaptureMargin", "parameter": "capture_margin" },
+            { "value": "CaptureSpeed", "parameter": "capture_speed_limit" },
+            { "value": "CaptureDwell", "parameter": "capture_dwell" },
+            { "value": "CaptureMargin", "parameter": "force_support_margin" },
+            { "value": "GuideAcceleration", "parameter": "force_maximum_acceleration" }
           ]
+        }
+      },
+      {
+        "slot": "fixture_3",
+        "instance": {
+          "part": "ramp",
+          "cell": [42, 7, 12],
+          "local": [-0.266366, 0.222302, 0.20931],
+          "rotation": [-0.2131514, 0.0375843, -0.169532, 0.9614639],
+          "locked": true,
+          "parameters": { "length": 4, "width": 1.6 },
+          "assistance": [
+            [0, 3, 100, 0.3, 5, 0.4, 0.3, 3, 0.15, 0, 0.2],
+            [0.45, 1.5, 45, 0.12, 2, 0.4, 0.174, 2.325, 0.24, 0, 0.47],
+            [1, 0, 0, 0, 0, 0.4, 0.02, 1.5, 0.35, 0, 0.8]
+          ],
+          "assistance_bindings": []
+        }
+      },
+      {
+        "slot": "fixture_4",
+        "instance": {
+          "part": "ramp",
+          "cell": [42, 7, -12],
+          "local": [-0.266366, 0.222302, -0.20931],
+          "rotation": [0.2131514, -0.0375843, -0.169532, 0.9614639],
+          "locked": true,
+          "parameters": { "length": 4, "width": 1.6 },
+          "assistance": [
+            [0, 3, 100, 0.3, 5, 0.4, 0.3, 3, 0.15, 0, 0.2],
+            [0.45, 1.5, 45, 0.12, 2, 0.4, 0.174, 2.325, 0.24, 0, 0.47],
+            [1, 0, 0, 0, 0, 0.4, 0.02, 1.5, 0.35, 0, 0.8]
+          ],
+          "assistance_bindings": []
+        }
+      },
+      {
+        "slot": "fixture_5",
+        "instance": {
+          "part": "wall",
+          "cell": [-22, 10, 0],
+          "local": [-0.4, -0.4, 0],
+          "rotation": [0, 0, 0, 1],
+          "locked": true,
+          "parameters": { "width": 0.4, "height": 2, "thickness": 2 },
+          "assistance": [
+            [0, 3, 100, 0.25, 5, 0.4, 0.3, 3, 0.15, 0, 0.2],
+            [0.45, 1.5, 45, 0.1, 2, 0.4, 0.174, 2.325, 0.24, 0, 0.47],
+            [1, 0, 0, 0, 0, 0.4, 0.02, 1.5, 0.35, 0, 0.8]
+          ],
+          "assistance_bindings": []
         }
       }
     ],
@@ -3479,9 +3466,9 @@
     "presentation": {
       "order": 3,
       "title": "A little sidekick",
-      "task": "Use the pinball bumper to bounce the orange ball into the receiver.",
-      "hint": "Put the bumper just left of the falling ball to send it toward the receiver.",
-      "status": "Place the bumper just left of the falling ball. Run tests the rebound; Reset lets you retry.",
+      "task": "Use the pinball bumper to kick the orange ball back up the slope and into the receiver.",
+      "hint": "The ball rolls down the slope. Stand the bumper at its foot, so that it kicks the ball back up.",
+      "status": "Stand the bumper at the foot of the slope. Run shows the kick; Back to building lets you try again.",
       "precision_status": "Receiver assistance updated. Placement remains manual."
     }
   },
@@ -3492,8 +3479,8 @@
     "interaction_target": "fixture_1",
     "title": "Bounce into depth",
     "subtitle": "06 / Round rebounds",
-    "description": "Send the ball across the workbench's depth with a round bumper.",
-    "hint": "Orbit with Q/E to see the route. Offset the bumper toward the front so the ball rebounds toward the receiver behind it.",
+    "description": "This slope climbs into the depth of the workbench. Use the bumper to kick the ball up it, into the receiver at the back.",
+    "hint": "You see the slope from its side. Stand the bumper in line with it at its low end, so that it kicks the ball up to the back.",
     "inventory": [
       {
         "part": "bumper",
@@ -3550,19 +3537,19 @@
           "part": "bumper",
           "cell": [
             0,
-            24,
-            54
+            0,
+            50
           ],
           "local": [
             0,
             0,
-            -0.40000152587890625
+            -0.4
           ],
           "rotation": [
             0,
-            0.7071067690849304,
             0,
-            0.7071067690849304
+            0,
+            1
           ],
           "locked": false,
           "parameters": {
@@ -3621,13 +3608,13 @@
           "part": "ball",
           "cell": [
             0,
-            80,
-            48
+            16,
+            -10
           ],
           "local": [
             0,
-            0,
-            0
+            -0.450489,
+            0.4
           ],
           "rotation": [
             0,
@@ -3685,22 +3672,9 @@
         "slot": "fixture_2",
         "instance": {
           "part": "basket",
-          "cell": [
-            0,
-            14,
-            -32
-          ],
-          "local": [
-            0,
-            0.4,
-            0
-          ],
-          "rotation": [
-            0,
-            0.7071068,
-            0,
-            0.7071068
-          ],
+          "cell": [0, 1, -44],
+          "local": [0, -0.2, -0.140328],
+          "rotation": [0, 0.7071068, 0, 0.7071068],
           "locked": true,
           "parameters": {
             "capture_margin": 0.02,
@@ -3711,68 +3685,68 @@
             "capture_participation": 1
           },
           "assistance": [
-            [
-              0,
-              3,
-              100,
-              0,
-              0,
-              0.4,
-              0.3,
-              3,
-              0.15,
-              12,
-              0.2
-            ],
-            [
-              0.45,
-              1.5,
-              45,
-              0,
-              0,
-              0.4,
-              0.174,
-              2.325,
-              0.24,
-              6.6,
-              0.47
-            ],
-            [
-              1,
-              0,
-              0,
-              0,
-              0,
-              0.4,
-              0.02,
-              1.5,
-              0.35,
-              0,
-              0.8
-            ]
+            [0, 3, 100, 0, 0, 0.4, 0.3, 3, 0.15, 12, 0.2],
+            [0.45, 1.5, 45, 0, 0, 0.4, 0.174, 2.325, 0.24, 6.6, 0.47],
+            [1, 0, 0, 0, 0, 0.4, 0.02, 1.5, 0.35, 0, 0.8]
           ],
           "assistance_bindings": [
-            {
-              "value": "CaptureMargin",
-              "parameter": "capture_margin"
-            },
-            {
-              "value": "CaptureSpeed",
-              "parameter": "capture_speed_limit"
-            },
-            {
-              "value": "CaptureDwell",
-              "parameter": "capture_dwell"
-            },
-            {
-              "value": "CaptureMargin",
-              "parameter": "force_support_margin"
-            },
-            {
-              "value": "GuideAcceleration",
-              "parameter": "force_maximum_acceleration"
-            }
+            { "value": "CaptureMargin", "parameter": "capture_margin" },
+            { "value": "CaptureSpeed", "parameter": "capture_speed_limit" },
+            { "value": "CaptureDwell", "parameter": "capture_dwell" },
+            { "value": "CaptureMargin", "parameter": "force_support_margin" },
+            { "value": "GuideAcceleration", "parameter": "force_maximum_acceleration" }
           ]
+        }
+      },
+      {
+        "slot": "fixture_3",
+        "instance": {
+          "part": "ramp",
+          "cell": [12, 7, 3],
+          "local": [0.20931, 0.222302, 0.333634],
+          "rotation": [-0.0308436, 0.6532815, 0.2705981, 0.7064338],
+          "locked": true,
+          "parameters": { "length": 4, "width": 1.6 },
+          "assistance": [
+            [0, 3, 100, 0.3, 5, 0.4, 0.3, 3, 0.15, 0, 0.2],
+            [0.45, 1.5, 45, 0.12, 2, 0.4, 0.174, 2.325, 0.24, 0, 0.47],
+            [1, 0, 0, 0, 0, 0.4, 0.02, 1.5, 0.35, 0, 0.8]
+          ],
+          "assistance_bindings": []
+        }
+      },
+      {
+        "slot": "fixture_4",
+        "instance": {
+          "part": "ramp",
+          "cell": [-12, 7, 3],
+          "local": [-0.20931, 0.222302, 0.333634],
+          "rotation": [0.2705981, 0.7064338, -0.0308436, 0.6532815],
+          "locked": true,
+          "parameters": { "length": 4, "width": 1.6 },
+          "assistance": [
+            [0, 3, 100, 0.3, 5, 0.4, 0.3, 3, 0.15, 0, 0.2],
+            [0.45, 1.5, 45, 0.12, 2, 0.4, 0.174, 2.325, 0.24, 0, 0.47],
+            [1, 0, 0, 0, 0, 0.4, 0.02, 1.5, 0.35, 0, 0.8]
+          ],
+          "assistance_bindings": []
+        }
+      },
+      {
+        "slot": "fixture_5",
+        "instance": {
+          "part": "wall",
+          "cell": [0, 10, -61],
+          "local": [0, -0.4, 0.2],
+          "rotation": [0, 0.7071068, 0, 0.7071068],
+          "locked": true,
+          "parameters": { "width": 0.4, "height": 2, "thickness": 2 },
+          "assistance": [
+            [0, 3, 100, 0.25, 5, 0.4, 0.3, 3, 0.15, 0, 0.2],
+            [0.45, 1.5, 45, 0.1, 2, 0.4, 0.174, 2.325, 0.24, 0, 0.47],
+            [1, 0, 0, 0, 0, 0.4, 0.02, 1.5, 0.35, 0, 0.8]
+          ],
+          "assistance_bindings": []
         }
       }
     ],
@@ -3952,10 +3926,14 @@
     "presentation": {
       "order": 4,
       "title": "Bounce into depth",
-      "task": "Use the bumper to bounce the ball through depth into the receiver.",
-      "hint": "Use Q/E to orbit. Put the bumper in front of the falling ball to send it toward the receiver behind.",
-      "status": "Orbit with Q/E and place the bumper in depth. Manual placement; physical nudging is not yet supported.",
-      "precision_status": "Receiver assistance updated. Placement remains manual."
+      "task": "This slope climbs into the depth of the workbench. Use the bumper to kick the ball up it, into the receiver at the back.",
+      "hint": "You see the slope from its side. Stand the bumper in line with it at its low end, so that it kicks the ball up to the back.",
+      "status": "Stand the bumper at the low end of the slope. Run shows the kick; Back to building lets you try again.",
+      "precision_status": "Receiver assistance updated. Placement remains manual.",
+      "view": {
+        "azimuth": 1.2,
+        "elevation": 0.48
+      }
     }
   },
   {
@@ -3965,8 +3943,8 @@
     "interaction_target": "fixture_1",
     "title": "Build the rebound",
     "subtitle": "07 / Build a barrier",
-    "description": "Place both the launcher and its return wall to deliver the ball into the basket on the left.",
-    "hint": "First offset the bumper slightly left of the falling ball. Then catch the rising flight with a tall wall to its right.",
+    "description": "Kick the ball back up the slope, and build the wall that stops it over the receiver.",
+    "hint": "Stand the bumper at the foot of the slope and the wall just behind the receiver. A thicker wall is easier to hit.",
     "inventory": [
       {
         "part": "wall",
@@ -4069,12 +4047,12 @@
         "instance": {
           "part": "bumper",
           "cell": [
-            -54,
-            24,
+            88,
+            0,
             0
           ],
           "local": [
-            0.40000152587890625,
+            0,
             0,
             0
           ],
@@ -4137,13 +4115,13 @@
         "instance": {
           "part": "wall",
           "cell": [
-            -28,
-            64,
+            -42,
+            10,
             0
           ],
           "local": [
-            0,
-            0,
+            0.4,
+            -0.4,
             0
           ],
           "rotation": [
@@ -4154,9 +4132,9 @@
           ],
           "locked": false,
           "parameters": {
-            "width": 0.4,
-            "height": 6,
-            "thickness": 1.5
+            "width": 3,
+            "height": 2,
+            "thickness": 2
           },
           "assistance": [
             [
@@ -4210,13 +4188,13 @@
         "instance": {
           "part": "ball",
           "cell": [
-            -48,
-            80,
+            29,
+            16,
             0
           ],
           "local": [
-            0,
-            0,
+            -0.2,
+            -0.450489,
             0
           ],
           "rotation": [
@@ -4275,22 +4253,9 @@
         "slot": "fixture_2",
         "instance": {
           "part": "basket",
-          "cell": [
-            -80,
-            14,
-            0
-          ],
-          "local": [
-            0,
-            0.4,
-            0
-          ],
-          "rotation": [
-            0,
-            0,
-            0,
-            1
-          ],
+          "cell": [-6, 1, 0],
+          "local": [0.259672, -0.2, 0],
+          "rotation": [0, 0, 0, 1],
           "locked": true,
           "parameters": {
             "capture_margin": 0.02,
@@ -4301,68 +4266,51 @@
             "capture_participation": 1
           },
           "assistance": [
-            [
-              0,
-              3,
-              100,
-              0,
-              0,
-              0.4,
-              0.3,
-              3,
-              0.15,
-              12,
-              0.2
-            ],
-            [
-              0.45,
-              1.5,
-              45,
-              0,
-              0,
-              0.4,
-              0.174,
-              2.325,
-              0.24,
-              6.6,
-              0.47
-            ],
-            [
-              1,
-              0,
-              0,
-              0,
-              0,
-              0.4,
-              0.02,
-              1.5,
-              0.35,
-              0,
-              0.8
-            ]
+            [0, 3, 100, 0, 0, 0.4, 0.3, 3, 0.15, 12, 0.2],
+            [0.45, 1.5, 45, 0, 0, 0.4, 0.174, 2.325, 0.24, 6.6, 0.47],
+            [1, 0, 0, 0, 0, 0.4, 0.02, 1.5, 0.35, 0, 0.8]
           ],
           "assistance_bindings": [
-            {
-              "value": "CaptureMargin",
-              "parameter": "capture_margin"
-            },
-            {
-              "value": "CaptureSpeed",
-              "parameter": "capture_speed_limit"
-            },
-            {
-              "value": "CaptureDwell",
-              "parameter": "capture_dwell"
-            },
-            {
-              "value": "CaptureMargin",
-              "parameter": "force_support_margin"
-            },
-            {
-              "value": "GuideAcceleration",
-              "parameter": "force_maximum_acceleration"
-            }
+            { "value": "CaptureMargin", "parameter": "capture_margin" },
+            { "value": "CaptureSpeed", "parameter": "capture_speed_limit" },
+            { "value": "CaptureDwell", "parameter": "capture_dwell" },
+            { "value": "CaptureMargin", "parameter": "force_support_margin" },
+            { "value": "GuideAcceleration", "parameter": "force_maximum_acceleration" }
           ]
+        }
+      },
+      {
+        "slot": "fixture_3",
+        "instance": {
+          "part": "ramp",
+          "cell": [42, 7, 12],
+          "local": [-0.266366, 0.222302, 0.20931],
+          "rotation": [-0.2131514, 0.0375843, -0.169532, 0.9614639],
+          "locked": true,
+          "parameters": { "length": 4, "width": 1.6 },
+          "assistance": [
+            [0, 3, 100, 0.3, 5, 0.4, 0.3, 3, 0.15, 0, 0.2],
+            [0.45, 1.5, 45, 0.12, 2, 0.4, 0.174, 2.325, 0.24, 0, 0.47],
+            [1, 0, 0, 0, 0, 0.4, 0.02, 1.5, 0.35, 0, 0.8]
+          ],
+          "assistance_bindings": []
+        }
+      },
+      {
+        "slot": "fixture_4",
+        "instance": {
+          "part": "ramp",
+          "cell": [42, 7, -12],
+          "local": [-0.266366, 0.222302, -0.20931],
+          "rotation": [0.2131514, -0.0375843, -0.169532, 0.9614639],
+          "locked": true,
+          "parameters": { "length": 4, "width": 1.6 },
+          "assistance": [
+            [0, 3, 100, 0.3, 5, 0.4, 0.3, 3, 0.15, 0, 0.2],
+            [0.45, 1.5, 45, 0.12, 2, 0.4, 0.174, 2.325, 0.24, 0, 0.47],
+            [1, 0, 0, 0, 0, 0.4, 0.02, 1.5, 0.35, 0, 0.8]
+          ],
+          "assistance_bindings": []
         }
       }
     ],
@@ -4542,9 +4490,9 @@
     "presentation": {
       "order": 5,
       "title": "Build the rebound",
-      "task": "Build a wall and bumper route to return the ball to the receiver.",
-      "hint": "Resize and position the wall to return the bumper rebound toward the receiver.",
-      "status": "Resize the wall and place the bumper to build the return route. Placement remains manual.",
+      "task": "Kick the ball back up the slope, and build the wall that stops it over the receiver.",
+      "hint": "Stand the bumper at the foot of the slope and the wall just behind the receiver. A thicker wall is easier to hit.",
+      "status": "Stand the bumper at the foot of the slope and the wall behind the receiver. Run shows the route.",
       "precision_status": "Receiver assistance updated. Placement remains manual."
     }
   },
@@ -4554,7 +4502,7 @@
     "title": "A turn for the better",
     "subtitle": "12 / Electrical supply",
     "description": "Make the motor complete a full turn. It needs a battery, not an activation signal.",
-    "hint": "Place a battery, select it and choose Connect. Click the motor, then Run.",
+    "hint": "Place a battery. Take Power at the top. Choose the battery, then the motor, then Run.",
     "inventory": {
       "battery": 1
     },
@@ -7716,7 +7664,7 @@
     "title": "Wait for it",
     "subtitle": "23a / Delayed commands",
     "description": "Light the lamp only after the delay box finishes its countdown.",
-    "hint": "Connect switch → delay → lamp. A trigger starts the one-second countdown; further triggers are ignored until Reset.",
+    "hint": "Connect switch → delay → lamp. A trigger starts the one-second countdown; further triggers are ignored until you go back to building.",
     "inventory": [
       {
         "part": "delay",
@@ -8238,8 +8186,8 @@
       "order": 1,
       "title": "Wait for it",
       "task": "Light the lamp only after the delay box finishes its countdown.",
-      "hint": "Connect the switch to the delay, then the delay to the lamp. A trigger starts the one-second countdown; further triggers are ignored until Reset.",
-      "status": "Place the Delay and connect its activation sockets. Run tests the signal; Reset lets you retry.",
+      "hint": "Connect the switch to the delay, then the delay to the lamp. A trigger starts the one-second countdown; further triggers are ignored until you go back to building.",
+      "status": "Place the Delay. Connect the switch to it, and it to the lamp. Run tests the signal; Back to building lets you try again.",
       "precision_status": "Switch sensitivity updated. Delay placement remains manual."
     }
   },
@@ -8748,8 +8696,8 @@
           "rotation": [
             0,
             0,
-            -0.3214394748210907,
-            0.9469301104545593
+            -0.3420201539993286,
+            0.9396926164627075
           ],
           "locked": false,
           "parameters": {
@@ -9141,7 +9089,7 @@
       "title": "Through the looking tube",
       "task": "Catch the falling ball inside the clear pipe and guide it down to the basket.",
       "hint": "Tilt the tube downhill toward the basket. Its cream mouths are open; the clear walls keep the ball inside without adding speed.",
-      "status": "Tilt the pipe downhill toward the basket. Run tests the passage; Reset lets you retry.",
+      "status": "Tilt the pipe downhill toward the basket. Run tests the passage; Back to building lets you try again.",
       "precision_status": "Receiver assistance updated. Placement remains manual."
     }
   },
@@ -13415,12 +13363,12 @@
           "part": "ball",
           "cell": [
             7,
-            72,
+            77,
             0
           ],
           "local": [
             -0.49846553802490234,
-            0.2640533447265625,
+            -0.1999969482421875,
             0
           ],
           "rotation": [

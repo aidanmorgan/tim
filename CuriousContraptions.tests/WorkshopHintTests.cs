@@ -18,7 +18,6 @@ public sealed class WorkshopHintTests(NativeSceneFixture godot) : IAsyncDisposab
         _client.Epoch = new(epoch);
         _client.NextRead = _client.Response(phase);
         scene.World._Process(0);
-        scene._PhysicsProcess(0);
         scene._Process(0);
     }
     /// <summary>The player presses Run, and the machine is drawn running.</summary>
@@ -44,7 +43,6 @@ public sealed class WorkshopHintTests(NativeSceneFixture godot) : IAsyncDisposab
         godot.Tree.Root.AddChild(scene);
         scene.Startup.GetAwaiter().GetResult();
         scene.SetProcess(false);
-        scene.SetPhysicsProcess(false);
         return scene;
     }
     private void Release(Workshop scene)
@@ -341,24 +339,48 @@ public sealed class WorkshopHintTests(NativeSceneFixture godot) : IAsyncDisposab
         finally { _client.LeaseBusy = false; Release(scene); }
     }
 
+    // failure: SOLVED lies over the lesson's name, over a button, or over a part high above the bench.
     [Fact]
-    public void SolvedStandsClearOfTheLevelPicker()
+    public void SolvedStandsInTheFreePlaceOfTheTopRow()
     {
         var scene = Scene();
         try
         {
-            // Defect: SOLVED drawn across the picker's right edge, where the lesson's name and the words cover each other.
+            PublishState(scene, WorkshopSimulationPhase.Running, 1);
+            Solve(scene);
+            var solved = Control<Label>(scene, WorkshopUiControl.Solved).GetGlobalRect();
+            Assert.False(solved.Intersects(Control<OptionButton>(scene, WorkshopUiControl.LevelPicker).GetGlobalRect()));
+            var row = scene.FindChildren("*", nameof(Button), true, false).OfType<Button>().Where(button => button.IsVisibleInTree());
+            Assert.DoesNotContain(row, button => button.GetGlobalRect().Intersects(solved));
+            var parts = Assert.IsType<PanelContainer>(scene.FindChild("PartsPanel", true, false));
+            Assert.True(solved.End.Y <= parts.GetGlobalRect().Position.Y, $"SOLVED at {solved} reaches down to where the bench is shown");
+        }
+        finally { Release(scene); }
+    }
+
+    // failure: the shut picker is a dark grey block with pale words during a Run, and the lesson's name cannot be read.
+    [Fact]
+    public void TheLessonNameCanBeReadWhileThePickerIsShut()
+    {
+        var scene = Scene();
+        try
+        {
             var picker = Control<OptionButton>(scene, WorkshopUiControl.LevelPicker);
-            var solved = Control<Label>(scene, WorkshopUiControl.Solved);
-            Assert.True(solved.Position.X > picker.Position.X + picker.Size.X);
+            PublishState(scene, WorkshopSimulationPhase.Running, 1);
+            scene._Process(0);
+            Assert.True(picker.Disabled);
+            var ground = Assert.IsType<StyleBoxFlat>(picker.GetThemeStylebox("disabled")).BgColor;
+            Assert.Equal(1, ground.A);
+            var (light, dark) = (ground.SrgbToLinear().Luminance, picker.GetThemeColor("font_disabled_color").SrgbToLinear().Luminance);
+            Assert.True((light + .05f) / (dark + .05f) >= 4.5f, $"the name's contrast is {(light + .05f) / (dark + .05f):0.0} to 1");
         }
         finally { Release(scene); }
     }
 
     [Fact]
-    public void ClickingTheLevelPickerLeavesKeyboardFocusWithTheWorkshopShortcuts()
+    public void EnterDoesNotOpenTheLevelsAgainAfterAClickOnThem()
     {
-        // A focused OptionButton consumes Space (ui_accept) before Workshop._UnhandledInput, so Run/Reset would never fire.
+        // failure: the player has clicked the level picker before, presses Enter much later, and the list of levels opens over the bench.
         var scene = Scene();
         try
         {
@@ -375,7 +397,13 @@ public sealed class WorkshopHintTests(NativeSceneFixture godot) : IAsyncDisposab
             Assert.True(picker.GetPopup().Visible, "the click reached the picker and opened its list");
             picker.GetPopup().Hide();
             godot.Engine.Iteration();
-            Assert.NotSame(picker, viewport.GuiGetFocusOwner());
+            foreach (var pressed in new[] { true, false })
+            {
+                using var enter = new InputEventKey { Keycode = Key.Enter, PhysicalKeycode = Key.Enter, Pressed = pressed };
+                viewport.PushInput(enter);
+            }
+            godot.Engine.Iteration();
+            Assert.False(picker.GetPopup().Visible, "Enter opened the levels again");
         }
         finally { Release(scene); }
     }
@@ -395,8 +423,8 @@ public sealed class WorkshopHintTests(NativeSceneFixture godot) : IAsyncDisposab
         private TaskCompletionSource<WorkshopDelivery>? _reset;
         public WorkshopResponse Response(WorkshopSimulationPhase phase) => new(new(1), WorkshopResponseKind.Acknowledgement,
             new(WorkshopCommandOutcome.Applied, WorkshopRejection.None), phase,
-            new(Epoch, default, new(0), default, Revision, new(WorkshopClockDomain.SimulationMonotonic, new(1), new(0), new(0))),
-            new(1, 1), Cadence: new(1), MasterGeneration: new(1), Projection: new(1));
+            new(Epoch, default, new(0), default, Revision),
+            new(1, 1), Cadence: new(1), Projection: new(1));
         public void CompleteReset(bool applicable)
         {
             _reset!.SetResult(new(Response(WorkshopSimulationPhase.Building), applicable));

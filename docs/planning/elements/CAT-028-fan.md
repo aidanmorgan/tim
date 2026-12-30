@@ -20,11 +20,11 @@ Interfaces: `IHingeElement`, `IEnergyStoreElement`, `IAirflowSourceElement`, `IS
 
 | Parameter | Kind | Unit | Min | Max | Default |
 | --- | --- | --- | --- | --- | --- |
-| `supply` | Choice: Self-contained, Electrical, Shaft | none | 0 | 2 | 0 |
+| `supply` | Choice: Self-contained (the player reads "Its own power"), Electrical, Shaft | none | 0 | 2 | 0 |
 | `powered` | Choice: Off, On (Self-contained) | none | 0 | 1 | 1 |
 | `force` | Real | N | 0 | 40 | 9 |
-| `reach` | Real | m | smallest positive f32 | 12 | 5 |
-| `width` | Real | m | smallest positive f32 | 4 | 0.85 |
+| `reach` | Real | m | 0.1 | 12 | 5 |
+| `width` | Real | m | 0.1 | 4 | 0.85 |
 
 All build-only (`Decl:20`–`:24`).
 

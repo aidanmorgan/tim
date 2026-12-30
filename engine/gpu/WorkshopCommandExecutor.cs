@@ -30,7 +30,7 @@ public sealed class WorkshopCommandExecutor(IWorkshopGpuDevice device, IWorkshop
             return Reply(command, new(WorkshopCommandOutcome.Rejected, WorkshopRejection.InvalidConstruction));
         if (command.Kind == WorkshopCommandKind.ObserveMemory)
         {
-            var admitted = WorkshopMemoryQuery.Admit(Simulation.Phase, Simulation.HasPendingGpuOperation, host.ReadsIdle);
+            var admitted = WorkshopMemoryQuery.Admit(Simulation.Phase, Simulation.HasPendingGpuOperation);
             return Terminal(command, new(admitted), admitted.Outcome == WorkshopCommandOutcome.Applied ? host.CaptureMemory() : null);
         }
         Pending = identity;
@@ -53,7 +53,7 @@ public sealed class WorkshopCommandExecutor(IWorkshopGpuDevice device, IWorkshop
         {
             case WorkshopCommandKind.Initialize:
                 if (_simulation is not null) throw new InvalidOperationException("Already initialized.");
-                _simulation = new(device, host.Clock, command.Scene!, new(1), host.Installation, GpuDeviceOwnership.Owned, diagnostics, initialOperation);
+                _simulation = new(device, command.Scene!, new(1), host.Installation, GpuDeviceOwnership.Owned, diagnostics, initialOperation);
                 result = await Simulation.Initialize(); break;
             case WorkshopCommandKind.ConfigureCadence:
                 result = await Simulation.Configure(command.Scene!, new(checked(++_nextCadence))); break;
@@ -79,16 +79,9 @@ public sealed class WorkshopCommandExecutor(IWorkshopGpuDevice device, IWorkshop
     private byte[] Terminal(WorkshopCommand command, WorkshopCommandTerminal terminal, WorkshopMemoryMeasurement? memory = null)
     {
         var phase = _simulation?.Phase ?? WorkshopSimulationPhase.Uninitialized;
-        var endpoint = Populate(new(command.Sequence, WorkshopResponseKind.Acknowledgement, terminal.Result,
-            phase, _simulation?.Committed ?? default, Memory: memory));
-        return ReserveTerminal(command.Kind, terminal, endpoint, host.ReserveAcknowledgement);
-    }
-
-    internal static byte[] ReserveTerminal(WorkshopCommandKind kind, WorkshopCommandTerminal terminal, WorkshopResponse endpoint,
-        Action<CommandSequence, WorkshopSimulationPhase, byte[], WorkshopAcknowledgementOrder> reserve)
-    {
-        var bytes = WorkshopWireFlatBuffers.EncodeResponse(endpoint with { Result = terminal.Result });
-        reserve(endpoint.Sequence, endpoint.Phase, bytes, WorkshopAcknowledgementOrder.ForTerminal(kind, terminal));
+        var bytes = WorkshopWireFlatBuffers.EncodeResponse(Populate(new(command.Sequence, WorkshopResponseKind.Acknowledgement,
+            terminal.Result, phase, _simulation?.Committed ?? default, Memory: memory)));
+        host.ReserveAcknowledgement(command.Sequence, phase, bytes);
         return bytes;
     }
 
@@ -96,9 +89,7 @@ public sealed class WorkshopCommandExecutor(IWorkshopGpuDevice device, IWorkshop
     public WorkshopResponse Populate(WorkshopResponse response) => response with
     {
         Session = host.Session, Cadence = host.Schedule?.Revision ?? default,
-        MasterGeneration = host.Schedule is null ? default : host.Generation,
-        Projection = host.Schedule?.World.Epoch ?? default, SourcePulse = new(response.Read.Tick.Value),
-        Lost = host.Lost
+        Projection = host.Schedule?.World.Epoch ?? default, SourcePulse = new(response.Read.Tick.Value)
     };
 }
 

@@ -40,12 +40,12 @@ internal sealed record FileResult(
 
     public string Line()
     {
-        var tap = Tap ?? new TapResult(0, 0, 0, 0, 0, 0, 0, false, 0, 0, 0, 0, 0, 0);
+        var tap = Tap ?? new TapResult(0, 0, 0, 0, 0, 0, 0, false, 0);
         var slot = Slot is { } value ? value.ToString(CultureInfo.InvariantCulture) : "-";
         var failures = Failures.Count > 0 ? " failures=" + string.Join(",", Failures) : "";
         var survivors = Survivors.Count > 0 ? FormattableString.Invariant($" survivors={Survivors.Count}") : "";
         return FormattableString.Invariant(
-            $"{Label} outcome={Outcome} exit={ExitCode} tests={tap.Tests} pass={tap.Pass} fail={tap.Fail} cancelled={tap.Cancelled} skipped={tap.Skipped} todo={tap.Todo} notok={tap.NotOk} closeFindings={tap.CloseFindings} rejected={tap.Rejected} recal={tap.Recalibrated} renewedLate={tap.RenewedLate} lateRenewalsReported={tap.LateRenewalsReported} wideOffset={tap.WideOffset} durationMs={DurationMs:F0} phase={Phase} slot={slot} start={Start:O} end={End:O} observation={Observation}{failures}{survivors}");
+            $"{Label} outcome={Outcome} exit={ExitCode} tests={tap.Tests} pass={tap.Pass} fail={tap.Fail} cancelled={tap.Cancelled} skipped={tap.Skipped} todo={tap.Todo} notok={tap.NotOk} closeFindings={tap.CloseFindings} durationMs={DurationMs:F0} phase={Phase} slot={slot} start={Start:O} end={End:O} observation={Observation}{failures}{survivors}");
     }
 }
 
@@ -94,8 +94,7 @@ internal sealed record RunSummary(
         text.AppendLine(CultureInfo.InvariantCulture,
             $"run totals: files={Files.Count} pass={Files.Count(file => file.Outcome == FileOutcome.Pass)} nonzeroExit={Files.Count(file => file.ExitCode != 0)} " +
             $"tests={totals.Sum(tap => tap.Tests)} testsPassed={totals.Sum(tap => tap.Pass)} fail={totals.Sum(tap => tap.Fail)} notok={totals.Sum(tap => tap.NotOk)} " +
-            $"closeFindings={totals.Sum(tap => tap.CloseFindings)} recal={totals.Sum(tap => tap.Recalibrated)} renewedLate={totals.Sum(tap => tap.RenewedLate)} " +
-            $"lateRenewalsReported={totals.Sum(tap => tap.LateRenewalsReported)} wideOffset={totals.Sum(tap => tap.WideOffset)}");
+            $"closeFindings={totals.Sum(tap => tap.CloseFindings)}");
         File.WriteAllText(Path.Combine(outputDirectory, "summary.txt"), text.ToString());
         File.WriteAllText(Path.Combine(outputDirectory, "summary.json"), JsonSerializer.Serialize(this, Json));
     }
