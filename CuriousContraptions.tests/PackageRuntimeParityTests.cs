@@ -662,7 +662,7 @@ public sealed class PackageRuntimeParityTests(NativeSceneFixture godot)
             "reload_shuttle" =>
             [
                 ("speed", ParameterUnit.MetrePerSecond, ParameterKind.Real, Lane.Single, 1f, Generic(new("reload_shuttle"), "speed"), []),
-                ("force", ParameterUnit.Newton, ParameterKind.Real, Lane.Single, 60f, Generic(new("reload_shuttle"), "force"), []),
+                ("force", ParameterUnit.Newton, ParameterKind.Real, Lane.Single, 180f, Generic(new("reload_shuttle"), "force"), []),
                 ("minimum_mass", ParameterUnit.Kilogram, ParameterKind.Real, Lane.Single, .1f, Generic(new("reload_shuttle"), "minimum_mass"), [])
             ],
             "trap_door" =>

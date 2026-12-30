@@ -33,7 +33,7 @@ deferred: []
 
 **Never:** an engine patch to make a part fit (the part is dropped instead); hash assertions, skipped tests, mutation runs or browser tests.
 
-**Acceptance:** section 5 of each element's spec. The rows are Q1–Q9 (Generator), G1–G10 (Boxing glove), F1–F11 (Flipper), M1–M8 (Mouse motor), D1–D9 (Trap door) and A1–A10 with A1b to A1d and A4b (Reload shuttle).
+**Acceptance:** section 5 of each element's spec. The rows are Q1–Q9 (Generator), G1–G10 (Boxing glove), F1–F11 (Flipper), M1–M8 (Mouse motor), D1–D9 (Trap door) and A1–A10 with A1b to A1e and A4b (Reload shuttle).
 
 **Completion (owner, 24 December 2026):** a part is complete only when a player can play it on the live GitHub Pages site with ordinary controls. At publication its state is "published, live playtest pending".
 
@@ -137,7 +137,7 @@ A sliding pocket takes one waiting ball at a time to an outlet. It waits while i
 4. Remove the wall, switch the Send Battery off and Run. No ball is fed.
 
 **Decisions:** the walls and shutter stand 0.43 m high, and the collar comes down to them on three sides, so that the pocket passes under the waiting ball however the queue leans. The five sockets stand apart: Power in, Send and Launcher back along the front edge, Pocket home on the collar and Pocket out on the outlet's rail. The pad keeps its reading for 0.6 s after a ball leaves, which stops a rocking ball from restarting the stroke. A ball counts as aboard while it lies on the deck, so another that falls down the open hole changes nothing; a memory keeps one that a cut leaves tipped over the hole's edge. "Not occupied" is an exclusive-or with the live supply, since a supply logic node needs two inputs.
-**Limits:** it needs to stand upright, within about 10°, as its description tells the player. It takes balls 0.62 to 0.78 m across, the owner's range: Basketball, Soccer ball and Cannonball, all of them fed at every setting. A Bowling ball (0.56 m) is too small: a leaning queue of them can wedge the pocket at any force, and the description says that it can.
+**Limits:** it needs to stand upright, within about 10°, as its description tells the player. It takes balls 0.62 to 0.78 m across, the owner's range: Basketball, Soccer ball and Cannonball, all of them fed at every setting. Force runs from 160 to 240 N, 180 N as placed, because a settled queue of three heavy balls held the pocket at less. For that it takes most of a Battery, and its description asks for one of its own. The collar holds two or three balls; a further one rolls off or stops on the rim. A Bowling ball (0.56 m) is too small: a leaning queue of them can wedge the pocket at any force, and the description says that it can.
 
 ### One machine with all six
 

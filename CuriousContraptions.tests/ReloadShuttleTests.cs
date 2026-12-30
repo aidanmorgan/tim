@@ -48,8 +48,8 @@ public sealed class ReloadShuttleTests(NativeSceneFixture godot, ITestOutputHelp
 
     // A3. The slowest and weakest pocket feeds two Cannonballs, the heaviest balls, as does the fastest and strongest, on a default Battery.
     [Theory]
-    [InlineData(.5f, 40f)]
-    [InlineData(2f, 120f)]
+    [InlineData(.5f, 160f)]
+    [InlineData(2f, 240f)]
     public async Task ItsSettingsAllFeed(float speed, float force)
     {
         await using var machine = await Start([.. Supplies(), Placed(("speed", speed), ("force", force)), .. Queue("cannonball", .32f)], Supplied, Commanded, Returned);
@@ -58,7 +58,7 @@ public sealed class ReloadShuttleTests(NativeSceneFixture godot, ITestOutputHelp
 
     // A1b. Balls that fall to opposite sides of the collar settle on the pocket's diagonal, where the second sinks deepest. At the weakest
     // Force the smallest, the largest and the heaviest still leave one at a time (failure: walls that the waiting ball sinks behind, so that
-    // the pocket wedges part way out; and a lowest Force that cannot push past the ball that leans on the one below).
+    // the pocket wedges part way out).
     [Theory]
     [InlineData("cannonball", .32f, .05f, .05f)]
     [InlineData("cannonball", .32f, -.05f, .05f)]
@@ -70,11 +70,30 @@ public sealed class ReloadShuttleTests(NativeSceneFixture godot, ITestOutputHelp
     public async Task AQueueThatLeansToBothSidesNeverJams(string ball, float radius, float x, float z)
     {
         (string, float)[] set = ball == "tennis" ? [("radius", radius), ("mass", 6f)] : [];
-        await using var machine = await Start([.. Supplies(), Placed(("force", 40f)), Part(ball, First, new(-.3f + x, Deck + .55f + radius, z), null, set),
+        await using var machine = await Start([.. Supplies(), Placed(("force", 160f)), Part(ball, First, new(-.3f + x, Deck + .55f + radius, z), null, set),
             Part(ball, Second, new(-.3f - x, Deck + .56f + 3 * radius, -z), null, set)], Supplied, Commanded, Returned);
         Assert.True(await machine.Until(10 * Hz, () => Fed(machine, First) || Fed(machine, Second)), $"they stand at {machine.At(First)} and {machine.At(Second)}");
         Assert.True(Fed(machine, First) && machine.At(Second).Y > Deck, $"the second ball is at {machine.At(Second)}");
         Assert.True(await machine.Until(10 * Hz, () => Fed(machine, Second)), $"the second ball stayed at {machine.At(Second)}");
+    }
+
+    // A1e. Three Cannonballs have settled leaning before Send comes on: the third rests on the second, which presses the first against the
+    // pocket. At the lowest Force all three are still fed (failure: a pocket that the queue holds fast. At the former lowest Force, 40 N, this
+    // queue was never emptied at any of these speeds).
+    [Theory]
+    [InlineData(.5f)]
+    [InlineData(1f)]
+    [InlineData(2f)]
+    public async Task ASettledQueueOfThreeHeavyBallsIsFed(float speed)
+    {
+        await using var machine = await Start([Part("battery", Power, new(-5, 3, 0)), Part("battery", Command, new(-5, 5, 0), null, ("enabled", 0f)), Placed(("speed", speed), ("force", 160f)),
+            Part("cannonball", First, new(-.37f, Deck + .33f, .07f)), Part("cannonball", Second, new(-.23f, Deck + .95f, -.07f)), Part("cannonball", Third, new(-.48f, Deck + 1.49f, .18f))],
+            Supplied, Commanded, Returned);
+        await machine.Advance(4 * Hz);
+        Assert.True(machine.At(Third).Y - .32f > machine.At(Second).Y && machine.At(Second).Y - .32f > machine.At(First).Y, "the balls no longer stand one on another");
+        await machine.Enable(Command, true);
+        Assert.True(await machine.Until(20 * Hz, () => new[] { First, Second, Third }.All(ball => Fed(machine, ball))),
+            $"they stand at {machine.At(First)}, {machine.At(Second)} and {machine.At(Third)}");
     }
 
     // A1c. A ball that falls straight down the open hole was never aboard, so the ball waiting in the pocket is still fed when Send comes on,
@@ -232,7 +251,7 @@ public sealed class ReloadShuttleTests(NativeSceneFixture godot, ITestOutputHelp
     [Fact]
     public async Task ResetAndASaveKeepTheMachine()
     {
-        var authored = Scene([.. Supplies(), Placed(("speed", 1.5f), ("force", 80f), ("minimum_mass", .5f)), .. Queue()], Supplied, Commanded, Returned);
+        var authored = Scene([.. Supplies(), Placed(("speed", 1.5f), ("force", 200f), ("minimum_mass", .5f)), .. Queue()], Supplied, Commanded, Returned);
         Assert.Equal(authored, Reloaded(authored));
         await using var machine = await Start(Reloaded(authored));
         var home = machine.At(Shuttle, 1);
@@ -254,7 +273,7 @@ public sealed class ReloadShuttleTests(NativeSceneFixture godot, ITestOutputHelp
         IWorkshopInstance[] parts = [Placed(), Part("switch", Eye, new(-4, 3, 0)), Part("motor", Launcher, new(-4, 5, 0))];
         RefusesConnection(parts, Signal(Eye, Shuttle, input: "AdvanceIn"));
         RefusesConnection(parts, new(new(Launcher), new PortId("Drive"), new(Shuttle), new PortId("PowerIn"), WorkshopConnectionDomain.Mechanical));
-        foreach (var (key, low, high) in new[] { ("speed", .4f, 2.1f), ("force", 39f, 121f), ("minimum_mass", .09f, 1.1f) })
+        foreach (var (key, low, high) in new[] { ("speed", .4f, 2.1f), ("force", 159f, 241f), ("minimum_mass", .09f, 1.1f) })
         {
             RefusesValue("reload_shuttle", key, low);
             RefusesValue("reload_shuttle", key, high);

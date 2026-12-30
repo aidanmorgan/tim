@@ -20,10 +20,10 @@ public sealed class ReloadShuttleElementDeclaration : ISliderElement, ISupplyEle
     private static readonly Quaternion AxialFrame = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, -MathF.PI / 2f);
 
     public ElementMetadata Metadata => new(Id: "reload_shuttle", ElementCategory.Motion, "Reload shuttle",
-        "Moves one waiting ball at a time to its outlet while Power in, Send and Launcher back all have power. It waits while a ball is still at the outlet. It works only upright. Balls from 0.62 m up to 0.78 m across fit, such as a Basketball, a Soccer ball or a Cannonball. Smaller ones, such as a Bowling ball, can jam it.",
+        "Moves one waiting ball at a time to its outlet while Power in, Send and Launcher back all have power. It waits while a ball is still at the outlet. It works only upright. Power it from a Battery of its own: it leaves little for other parts. The collar holds two or three balls; more may roll off or stop on its rim. Balls from 0.62 m up to 0.78 m across fit, such as a Basketball, a Soccer ball or a Cannonball. Smaller ones, such as a Bowling ball, can jam it.",
         new(.494f, .737f, .831f, 1f), 135, "res://elements/ReloadShuttle/icon.svg", ScenePath: "res://elements/ReloadShuttle/reload_shuttle.tscn",
         [new("speed", "Speed", ParameterUnit.MetrePerSecond, ParameterKind.Real, .5f, 2f, 1f, []),
-         new("force", "Force", ParameterUnit.Newton, ParameterKind.Real, 40f, 120f, 60f, []),
+         new("force", "Force", ParameterUnit.Newton, ParameterKind.Real, 160f, 240f, 180f, []),
          new("minimum_mass", "Lightest ball", ParameterUnit.Kilogram, ParameterKind.Real, .1f, 1f, .1f, [])]);
     public ElementFootprint Footprint => new(2, 1, 1, 0);
     public SimulationDomain SupportedDomains => SimulationDomain.Mechanical | SimulationDomain.Electrical | SimulationDomain.Signal;
