@@ -67,7 +67,7 @@ Laws: gravity, contact with restitution (the product of the two colliders' value
 - **Friction.** Ball on ball √(0.2 × 0.2) = 0.2; ball on a Wall bed 0.245. Ball-to-ball friction is therefore already the lower of the two through the one general rule; per-pair materials do not exist and are not needed.
 - **Rolling.** The engine bounds a resisting torque of rolling resistance × normal force × radius, which for a solid sphere decelerates it at coefficient × g ÷ 1.4. With drag, a ball rolling at 2.7 m/s slows at about 0.01 × 9.81 ÷ 1.4 + 0.04 × 2.7 = 0.07 + 0.11 = 0.18 m/s², so after 6 m it still moves at about √(2.7² − 2 × 0.18 × 6) = 2.3 m/s. A Basketball slows at 0.035 × 9.81 ÷ 1.4 + 0.11 = 0.35 m/s² and is at about √(2.7² − 2 × 0.35 × 6) = 1.75 m/s after 6 m.
 - **With the cue.** [EL-097](EL-097-pool-cue.md) at its default 3 m/s sends this ball away at about 2.7 m/s at separation and about 1.9 m/s once rolling.
-- **Fit.** 0.40 m: drops into the Pool pocket, passes the pipe bore (1.3 m across), does not seat in the Toy cannon (window 0.6–0.84 m, `elements/Cannon/CannonElementDeclaration.cs:32`), and is below the 0.62 m the Hopper feeds singly. A default Bumper (64 J preload toward 8 m/s) brings it to 7.9 m/s with 7.4 J.
+- **Fit.** 0.40 m: drops into the Pool pocket, passes the pipe bore (1.3 m across), does not seat in the Toy cannon (window 0.6–0.84 m, `elements/Cannon/CannonElementDeclaration.cs:32`), and is below the 0.62 m the Hopper feeds singly. A default Bumper (32 J preload toward 8 m/s) brings it to 8 m/s: from rest that is ½ × 0.4 × 8² = 12.8 J, and less by what its bounce already gives it ([release work](../../design/multi-domain-simulation.md#release-work)).
 
 ### Variant B (no-gravity table)
 

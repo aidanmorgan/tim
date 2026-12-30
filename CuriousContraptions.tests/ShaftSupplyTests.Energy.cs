@@ -207,7 +207,7 @@ public sealed partial class ShaftSupplyTests
             rig.Scene.Prismatic(guide, plate, new(plateAt - guideAt, alongX), new(Vector3.Zero, alongX), -2f, 2f, 0f, 0f, ConnectedCollision.Disabled);
             if (blows)
             {
-                rig.Scene.ShapedShaftAirflow(rig.Anchor, rig.Shaft, 2f, 10f, Vector3.UnitX, reach: 1f, terminalRadius: .25f, flowSpeed: 5f,
+                rig.Scene.ShapedShaftAirflow(rig.Anchor, rig.Shaft, 2f, 10f, Vector3.UnitX, reach: 1f, outletRadius: .05f, terminalRadius: .25f, flowSpeed: 5f,
                     maximumForce: 5f, maximumPower: 20f, rig.Scene.ColliderOf(rig.Rotor));
                 rig.Scene.AirflowTarget(plate, new(new(-half.X, .05f, .05f), .25f), new(new(-half.X, .05f, -.05f), .25f),
                     new(new(-half.X, -.05f, .05f), .25f), new(new(-half.X, -.05f, -.05f), .25f));

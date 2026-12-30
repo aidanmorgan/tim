@@ -1,0 +1,74 @@
+using System.Diagnostics;
+using CuriousContraptions.Gpu;
+using CuriousContraptions.Simulation;
+
+namespace CuriousContraptions.Tests;
+
+/// <summary>What a tick of the settling 256-body pile costs, and how much there is to solve in it. The scene is
+/// RowKernelPerformanceFixtures.MixedPile() of the test project: 256 cylinders, spheres and boxes in turn, each of 0.1 m and 1 kg, in four
+/// layers of 8 by 8 with 0.25 m between them, dropped into a box with walls 1 m high. It has no random part and so no seed. Every tick is
+/// advanced once as a candidate, timed, thrown away and advanced again, so the time is the engine's alone; one Run, no repeats.</summary>
+/// <remarks>
+/// Measured on 0fb1950e, 30 December 2026: Debug build, native, one thread, 39 s in all.
+///
+/// Commands, from the root of a checkout, with this file at $PROBE and the four lines of XML below at $TARGETS (both absolute paths):
+///   dotnet restore CuriousContraptions.tests/CuriousContraptions.tests.csproj --nologo --disable-parallel
+///   dotnet build CuriousContraptions.tests/CuriousContraptions.tests.csproj -c Debug --nologo --no-restore -m:2 -p:CustomAfterMicrosoftCommonTargets=$TARGETS -p:ProbeFile=$PROBE
+///   DOTNET_TieredCompilation=0 dotnet CuriousContraptions.tests/bin/Debug/net10.0/CuriousContraptions.tests.dll -method "CuriousContraptions.Tests.PileProbe.Pile" -showLiveOutput
+///
+///   [Project]
+///     [ItemGroup Condition="'$(MSBuildProjectName)' == 'CuriousContraptions.tests'"][Compile Include="$(ProbeFile)" /][/ItemGroup]
+///     [PropertyGroup Condition="'$(MSBuildProjectName)' == 'CuriousContraptions.tests'"][RunAnalyzers]false[/RunAnalyzers][/PropertyGroup]
+///   [/Project]            (square brackets stand for angle brackets)
+///
+/// The tick, its time, contacts, awake bodies (those solved in a substep), islands, and the bodies and rows of the largest island:
+///   tick  time s    ms   contacts  awake  islands  bodies  rows
+///     60    0.50    12.1     1024    256       64       4    20
+///    240    2.00     8.8      672    168       42       4    20
+///    330    2.75     8.6      672    168       42       4    20
+///    360    3.00    11.1      772    188       42       8    43
+///    376    3.13    15.8      914    216       36      24   127
+///    384    3.20    20.4      941    216       30      28   146
+///    390    3.25    21.0      972    216       28      36   195
+///    396    3.30    27.0      993    216       25      36   198
+///    402    3.35    30.7     1135    244       24      52   299
+///    408    3.40    38.5     1160    244       21      60   343
+///    414    3.45    39.1     1182    248       22      64   375
+///    420    3.50    48.9     1220    248       16      72   424
+///    424    3.53    56.4     1283    252       14      80   474
+///    426    3.55   122.9     1303    252       11     160   965
+///    432    3.60   123.3     1328    252       11     160  1017
+///    440    3.67   169.2     1366    252        7     180  1212
+///    450    3.75   269.4     1437    252        5     192  1327
+///    480    4.00   291.2     1532    252        2     248  1875
+/// </remarks>
+public sealed class PileProbe(ITestOutputHelper output)
+{
+    [Fact]
+    public void Pile()
+    {
+        const int ticks = 480;
+        var physics = RowKernelPerformanceFixtures.MixedPile().Physics;
+        WorkshopPhysicsEngine engine = null!;
+        long from = 0;
+        output.WriteLine("PILE|tick|ms|contacts|bodies solved in a substep|islands|bodies of the largest|rows of the largest|work cap stops|stalls");
+        new LawWorld(physics, PhysicsGpuAbi.Admission(physics, new(1), new(SimulationCadence.Hz120, PhysicalStepProfile.Canonical480Hz, new(1))),
+            SimulationCadence.Hz120).Step(ticks, prepare: e => engine = e,
+            discard: _ => { from = Stopwatch.GetTimestamp(); return true; },
+            discarded: (tick, _) =>
+            {
+                var took = Stopwatch.GetElapsedTime(from).TotalMilliseconds;
+                var diagnostics = engine.RowDiagnostics;
+                int islands = 0, awake = 0, bodies = 0, rows = 0, stops = 0, stalls = 0;
+                var first = diagnostics.Solves.Length > 0 ? diagnostics.Solves[0].Pass : default;
+                foreach (var solve in diagnostics.Solves)
+                {
+                    // One pass of one substep names each island once.
+                    if (solve.Substep == 0 && solve.Pass == first) { islands++; awake += solve.Bodies; }
+                    if (solve.Rows > rows) (rows, bodies) = (solve.Rows, solve.Bodies);
+                    stops += solve.WorkCapStops; stalls += solve.Stalls;
+                }
+                output.WriteLine($"PILE|{tick}|{took:F2}|{diagnostics.ContactsProduced}|{awake}|{islands}|{bodies}|{rows}|{stops}|{stalls}");
+            });
+    }
+}

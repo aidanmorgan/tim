@@ -12,7 +12,7 @@ namespace CuriousContraptions.Tests;
 /// admission speed (<c>AReleaseFiresOnlyOnItsOwnersContactWithATargetItAdmitsAtItsAdmissionSpeed</c>), a fired work's launch to
 /// its target (<c>AReleaseOnARunChargesItsLaunchAndTheBallRisesToTheTarget</c>), each work paid from its own store
 /// (<c>TwoWorksOnOneOwnerWithOverlappingTargetsBothRelease</c>), a kick no larger than its store pays and the cooldown deciding the
-/// next kick (<c>APartialKickKeepsTheRestAndTheCooldownDecidesTheNextKick</c>), one release however many points the pair has
+/// next kick (<c>AKickSpendsTheEnergyItGivesAndTheNextIsBoughtFromTheRest</c>), one release however many points the pair has
 /// (<c>AFlatBoxLandingOnSeveralPointsOfOnePairReleasesOnce</c>), none again in the tick once its contact carried impulse
 /// (<c>APairReleasesOncePerTickThoughItsKickedTargetClosesOnTheOwnerAgain</c>), and a release again in the tick when it carried none
 /// (<c>AReleaseWhoseContactCarriedNoImpulseFiresAgainInTheSameTick</c>). The reader loaded from a compiled Run of the shipped Bumper,

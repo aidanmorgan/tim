@@ -255,7 +255,7 @@ public sealed partial class ShaftSupplyTests(ITestOutputHelper output)
             var shaft = rig.Scene.Revolute(nozzle, rotor, ConstraintFrame.Identity, ConstraintFrame.Identity, -MathF.PI, MathF.PI, 0f,
                 travel: RevoluteTravel.Continuous);
             if (blows)
-                rig.Scene.ShapedShaftAirflow(nozzle, shaft, 4f, 20f, Vector3.UnitX, reach: 1f, terminalRadius: .25f, flowSpeed: 5f,
+                rig.Scene.ShapedShaftAirflow(nozzle, shaft, 4f, 20f, Vector3.UnitX, reach: 1f, outletRadius: .05f, terminalRadius: .25f, flowSpeed: 5f,
                     maximumForce: 5f, maximumPower: 20f, rig.Scene.ColliderOf(rotor));
             var end = rig.Scene.Admit().Step(60, supplied: true);
             var left = (double)end[rotor].Angular.Z;

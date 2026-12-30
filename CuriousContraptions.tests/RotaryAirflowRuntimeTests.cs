@@ -97,7 +97,7 @@ public sealed class RotaryAirflowRuntimeTests(ITestOutputHelper output)
     {
         var scene = new LawScene(false);
         var nozzle = scene.StaticBox(new(0, 5, 0), new(.05f));
-        // At x=3 the cone radius is .6 m, enclosing all four .42 m samples.
+        // At x=3 the jet's radius is .62 m, enclosing all four .42 m samples.
         var support = scene.StaticBox(new(3, 5, 0), new(.05f));
         var rotor = AddRotor(scene, support, new(3, 5, 0));
         AirflowSample[] samples = [new(new(0, .42f, 0), .25f), new(new(0, -.42f, 0), .25f),

@@ -56,8 +56,8 @@ public sealed partial class AirflowRuntimeTests
     // 2.4 W from a source holding 0.02 J, is credited min(2.4 W × 1/120 s, 0.02 J headroom, 0.02 J balance) = 0.02 J at tick start,
     // so the release requested this tick sees a full charge and fires (failure excluded: a release refused as Uncharged by a store
     // its own tick's grant fills, or fired on a store it does not). The kick sets the 1 kg payload to its 0.2 m/s target within the
-    // kernel residual ε_v = 10⁻⁴ m/s, charged λ·J·v_after = 0.2 N·s × 0.2 m/s and debited above its release allowance |λ|·ε_v
-    // (Multi-Domain §1), 0.04 − 0.00002 = 0.03998 J, leaving 0.06002 J; the store-fed nozzle reaches no receiver and pays nothing.
+    // kernel residual ε_v = 10⁻⁴ m/s, charged and debited its release work, 0.2 N·s × the mean speed 0.1 m/s = 0.02 J (Multi-Domain
+    // §1), leaving 0.08 J; the store-fed nozzle reaches no receiver and pays nothing.
     [Fact]
     public void TheTicksChargeCreditPrecedesItsReleaseAdmission()
     {
@@ -84,15 +84,15 @@ public sealed partial class AirflowRuntimeTests
         _ = PhysicsGpuAbi.ValidateCandidate(candidate, world.Admitted, new(1), interactions, PhysicsInteractionSnapshot.Empty);
         var request = Assert.Single(PhysicsGpuAbi.ReadFiniteWorkActuators(candidate));
         Assert.Equal(FiniteWorkRequestResult.Fired, request.LastResult);
-        // failure: a ½mv² charge → 0.02 J; correct λ·J·v_after = 0.2 N·s × 0.2 m/s = 0.04 J (less the 2e-5 J release allowance);
-        // ±0.01 J at the half-gap.
-        Assert.InRange(request.LastDebit.Value, .03f, .05f);
+        // failure: the push charged at its final speed, 0.2 N·s × 0.2 m/s → 0.04 J; correct the 0.02 J the payload gains; ±0.01 J at the
+        // half-gap.
+        Assert.InRange(request.LastDebit.Value, .01f, .03f);
         // The kick reaches its 0.2 m/s target within the kernel residual ε_v = 10⁻⁴ m/s (Solver Annex); a missed kick leaves 0.
         Assert.InRange(LawState.Read(world.Scene, candidate, payload).Velocity.Y, .2f - .0001f, .2f + .0001f);
         var balance = Assert.Single(PhysicsGpuAbi.ReadEnergyStores(candidate));
-        // failure: no tick-start credit, so the release reads Uncharged and the store keeps 0.08 J → 0.08 J; correct
-        // 0.08 + 0.02 − 0.04 = 0.06 J; ±0.01 J at the half-gap.
-        Assert.InRange(balance.Energy.Value, .05f, .07f);
+        // failure: the shot paid without the tick-start credit → 0.08 − 0.02 = 0.06 J; correct 0.08 + 0.02 − 0.02 = 0.08 J; ±0.01 J at
+        // the half-gap.
+        Assert.InRange(balance.Energy.Value, .07f, .09f);
         // The store's credit and the battery's debit: failure: no tick-start credit → 0; correct min(2.4 W × 1/120 s, 0.02 J headroom,
         // 0.02 J balance) = 0.02 J; ±0.01 J at the half-gap.
         Assert.InRange(balance.Supplied.Value, .01f, .03f);
@@ -189,9 +189,9 @@ public sealed partial class AirflowRuntimeTests
     // spending the charge a release needs, so the release reads Uncharged, a second release fired on the same full charge, or a split
     // that follows declaration order). Two releases toward 0.2 m/s and two jets, 4.8 N at 4 m/s and at 8 m/s, share one full 0.1 J
     // store. The first release fires and reserves the whole 0.1 J for the tick's first substep, so the second reads Uncharged and the
-    // jets get nothing in that substep; the 1 kg payload leaves at 0.2 m/s, charged λ·J·v_after = 0.2 N·s × 0.2 m/s and debited above
-    // its release allowance |λ|·ε_v, 0.04 − 0.00002 = 0.03998 J. In the second substep the jets request 4.8·4/480 = 0.04 J and
-    // 4.8·8/480 = 0.08 J against the 0.06002 J left, so they share it 1 : 2 and empty the store; each jet's accepted impulse is its work
+    // jets get nothing in that substep; the 1 kg payload leaves at 0.2 m/s and the store pays the 0.02 J it gains. In the second
+    // substep the jets request 4.8·4/480 = 0.04 J and 4.8·8/480 = 0.08 J
+    // against the 0.08 J left, so they share it 1 : 2 and empty the store; each jet's accepted impulse is its work
     // over its flow speed, a/12 N·s for both, on cargo of 1 kg and 2 kg. Declaration order reversed gives the same split. The former
     // phaseSupply cases charged the store mid-tick through the deleted four-substep supply phase; with grants made at tick start the full
     // store requests no charge, so that parameter named no behaviour left (the tick-start credit is
@@ -236,10 +236,10 @@ public sealed partial class AirflowRuntimeTests
         Assert.Equal(FiniteWorkRequestResult.Fired, requests[firstRequest].LastResult);
         Assert.Equal(FiniteWorkRequestResult.Uncharged, requests[secondRequest].LastResult);
         Assert.Equal(0f, requests[secondRequest].LastDebit.Value);
-        // failure: a ½mv² charge → 0.02 J; correct λ·J·v_after = 0.2 N·s × 0.2 m/s = 0.04 J (less the 2e-5 J release allowance);
-        // ±0.01 J at the half-gap.
+        // failure: the push charged at its final speed, 0.2 N·s × 0.2 m/s → 0.04 J; correct the 0.02 J the payload gains; ±0.01 J at the
+        // half-gap.
         var shot = requests[firstRequest].LastDebit.Value;
-        Assert.InRange(shot, .03f, .05f);
+        Assert.InRange(shot, .01f, .03f);
         // The kick reaches its 0.2 m/s target within the kernel residual ε_v = 10⁻⁴ m/s (Solver Annex); a missed kick leaves 0.
         Assert.InRange(LawState.Read(world.Scene, candidate, payload).Velocity.Y, .2f - .0001f, .2f + .0001f);
         Assert.Equal(Vector3.Zero, LawState.Read(world.Scene, candidate, otherPayload).Velocity);
@@ -249,14 +249,14 @@ public sealed partial class AirflowRuntimeTests
         // a second-to-first ratio of 0.5 (declared order) or unbounded (reversed, the first jet left unpaid); an equal split → 1;
         // correct 2, the request ratio; [1.5, 2.5] sits inside the 0.5 half-gap. Written as a product so an unpaid first jet fails.
         Assert.InRange(secondWork, 1.5f * firstWork, 2.5f * firstWork);
-        // Together they empty the store of what the release left. failure: each jet charged against its own copy of the 0.06 J left →
-        // 0.04 + 0.06 = 0.1 J; correct 0.1 J less the release's debit ≈ 0.06 J; ±0.005 J.
+        // Together they empty the store of what the release left. failure: each jet charged against its own copy of the 0.08 J left →
+        // 0.04 + 0.08 = 0.12 J; correct 0.1 J less the release's debit ≈ 0.08 J; ±0.005 J.
         Assert.InRange(firstWork + secondWork, .1f - shot - .005f, .1f - shot + .005f);
         // Each cargo's momentum is its jet's work over the flow speed, m·v·u = W (1 kg at 4 m/s, 2 kg at 8 m/s). failure: work paid
-        // with no impulse delivered → a gap of the whole work, 0.02 J or 0.04 J; correct 0; ±1e-3 J.
+        // with no impulse delivered → a gap of the whole work, 0.027 J or 0.053 J; correct 0; ±1e-3 J.
         Assert.InRange(1f * LawState.Read(world.Scene, candidate, firstCargo).Velocity.X * 4f - firstWork, -1e-3f, 1e-3f);
         Assert.InRange(2f * LawState.Read(world.Scene, candidate, secondCargo).Velocity.X * 8f - secondWork, -1e-3f, 1e-3f);
-        // failure: the jets unpaid after the release's substep → the 0.06 J left stays in the store; correct 0; [0, 0.01] J.
+        // failure: the jets unpaid after the release's substep → the 0.08 J left stays in the store; correct 0; [0, 0.01] J.
         var balance = Assert.Single(PhysicsGpuAbi.ReadEnergyStores(candidate));
         Assert.InRange(balance.Energy.Value, 0, .01f);
     }
