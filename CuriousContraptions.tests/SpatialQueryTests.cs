@@ -154,8 +154,8 @@ public sealed class SpatialQueryTests
             $"control: touching static-static pairs {staticStatic} and same-body pairs {sameBody}, each excluded by the reference");
     }
 
-    /// <summary>E1b's Run form: a seeded scene of production declarations (the bench plane; a static tube, torus and frustum; three static
-    /// boxes standing on the bench; weightless dynamic spheres, boxes and cylinders, a quarter of them compound with an overlapping child
+    /// <summary>E1b's Run form: a seeded scene of production declarations (a plane as floor; a static tube, torus and frustum; three static
+    /// boxes standing on the floor; weightless dynamic spheres, boxes and cylinders, a quarter of them compound with an overlapping child
     /// sphere, the first child disabled, moving at up to 1 m/s and spinning at up to 3 rad/s, placed 2 cm clear of one another), stepped
     /// 15 ticks by the production engine. On every substep, at L3 (the row hook), the D3 reference over every collider pair at the
     /// engine's own poses and velocities has exactly the engine's candidate count, and every pair the narrowphase reaches with L3's margin

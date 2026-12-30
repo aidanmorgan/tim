@@ -1068,6 +1068,7 @@ internal static partial class WorkshopCollisionKernels
             }
             else exact = closest.Gap > best;
         }
+        closest.MeasureThrough(best, bestAxis);
         var n = exact ? closest.Normal : bestAxis;
         var separation = exact ? closest.Gap : best;
         var t = MathF.Abs(Vector3.Dot(n, a));
@@ -1191,7 +1192,52 @@ internal static partial class WorkshopCollisionKernels
             if (!(gap < Gap)) return;
             Gap = gap; Normal = normal; OnA = onA; OnB = onB;
         }
+
+        /// <summary>One solid stands through the other at a point of both, so they overlap though no feature tells how deep.</summary>
+        public static Closest Through(Vector3 at) => new() { Gap = float.NegativeInfinity, OnA = at, OnB = at };
+
+        /// <summary>For solids that stand through each other, the depth and way out of the separating axes.</summary>
+        public void MeasureThrough(float depth, Vector3 way)
+        {
+            if (float.IsNegativeInfinity(Gap)) (Gap, Normal) = (depth, way);
+        }
     }
+
+    /// <summary>A point of a solid on or below a flat face's plane: where the line from the solid's centre to its support point crosses
+    /// the plane, or the centre itself when that is below. The support point alone does not tell whether the solid meets the face: past
+    /// the partner's far side it can lie over the face while the solid is clear of it. The solid's section with the plane does: if the
+    /// face's rim does not cut it, the section lies wholly on the face or wholly beside it, and so does this point.</summary>
+    private static Vector3 AtPlane(Vector3 centre, Vector3 support, float above, float below) =>
+        above <= 0f ? centre : centre + above / (above - below) * (support - centre);
+
+    /// <summary>Where a cylinder's axis crosses a flat face's plane, `above` being the height of its centre over the plane; `other` when
+    /// the cylinder ends before that.</summary>
+    private static Vector3 AxisAtPlane(in Solid solid, Vector3 normal, float above, Vector3 other)
+    {
+        var fall = -Vector3.Dot(solid.U1, normal);
+        return MathF.Abs(above) <= solid.Hy * MathF.Abs(fall) && fall != 0f ? solid.Position + above / fall * solid.U1 : other;
+    }
+
+    /// <summary>The point found deepest in a cylinder among those that are also on the partner's flat faces. The solids overlap by no
+    /// less than its depth, so an edge or a rim that is less deep tells neither the depth nor the way out: it has only begun to enter
+    /// the cylinder from the far side, and its way would push the cylinder back in.</summary>
+    private struct Common()
+    {
+        private float gap = float.PositiveInfinity;
+        private Vector3 point;
+
+        public void Keep(in Solid solid, Vector3 at)
+        {
+            var depth = CylinderSignedDistance(solid, at);
+            if (depth < gap) (gap, point) = (depth, at);
+        }
+
+        public readonly Closest Or(in Closest features) => gap < features.Gap ? Closest.Through(point) : features;
+    }
+
+    /// <summary>Whether a point, measured from a box face's middle, lies over the face.</summary>
+    private static bool OverFace(Vector3 rel, Vector3 u, float halfU, Vector3 v, float halfV) =>
+        MathF.Abs(Vector3.Dot(rel, u)) <= halfU && MathF.Abs(Vector3.Dot(rel, v)) <= halfV;
 
     /// <summary>A solid cylinder for the closest-feature measures: a collider's own (exact) shape, or its core shrunk by a margin on
     /// every face, so a shallow overlap of the true shapes is still a separation of the cores.</summary>
@@ -1349,11 +1395,13 @@ internal static partial class WorkshopCollisionKernels
         return GoldenMinimum(in curve, bestAngle - step, bestAngle + step, RimSteps);
     }
 
-    /// <summary>Cylinder (A) against box (B), exactly: a box face facing the cylinder whose plane the cylinder's support point lies
-    /// over, and the deepest point of every box edge against the solid cylinder (which covers the cap, side and rim at once).</summary>
+    /// <summary>Cylinder (A) against box (B), exactly: a box face facing the cylinder when the cylinder's support point lies over it and
+    /// no deeper than the box is thick, and the deepest point of every box edge against the solid cylinder (which covers the cap, side
+    /// and rim at once). With the support point past the far side, points of the cylinder on the face show an overlap (`Common`).</summary>
     private static Closest CylinderBoxClosest(in Solid cyl, SimCollider box)
     {
         var closest = new Closest { Gap = float.PositiveInfinity };
+        var common = new Common();
         ReadOnlySpan<Vector3> axes = [box.U0, box.U1, box.U2];
         ReadOnlySpan<float> extents = [box.Hx, box.Hy, box.Hz];
         for (var i = 0; i < 3; i++)
@@ -1366,10 +1414,21 @@ internal static partial class WorkshopCollisionKernels
                 if (Vector3.Dot(cyl.Position - box.Position, faceN) < 0f) continue;
                 var fc = box.Position + extents[i] * faceN;
                 var support = CylinderSupportNear(cyl, -faceN, fc);
-                var rel = support - fc;
-                if (MathF.Abs(Vector3.Dot(rel, axes[j])) > extents[j] || MathF.Abs(Vector3.Dot(rel, axes[k])) > extents[k]) continue;
-                var gap = Vector3.Dot(rel, faceN);
-                closest.Keep(gap, faceN, support, support - gap * faceN);
+                var gap = Vector3.Dot(support - fc, faceN);
+                var over = OverFace(support - fc, axes[j], extents[j], axes[k], extents[k]);
+                if (over && gap >= -2f * extents[i])
+                {
+                    closest.Keep(gap, faceN, support, support - gap * faceN);
+                    continue;
+                }
+                if (gap >= 0f) continue;
+                var above = Vector3.Dot(cyl.Position - fc, faceN);
+                var at = AtPlane(cyl.Position, support, above, gap);
+                var onFace = OverFace(at - fc, axes[j], extents[j], axes[k], extents[k]);
+                if (onFace && over) return Closest.Through(at);
+                if (onFace) common.Keep(cyl, at);
+                var onAxis = AxisAtPlane(cyl, faceN, above, at);
+                if (OverFace(onAxis - fc, axes[j], extents[j], axes[k], extents[k])) common.Keep(cyl, onAxis);
             }
         }
 
@@ -1389,14 +1448,49 @@ internal static partial class WorkshopCollisionKernels
                 var gap = CylinderDistance(cyl, at, out var surface, out var outward);
                 closest.Keep(gap, -outward, surface, at);
             }
-        return closest;
+        return common.Or(closest);
     }
 
-    /// <summary>Two cylinders exactly: a cap facing the partner whose support point lies over the disc, the two sides through the
-    /// axes' common perpendicular (or a parallel overlap), and every rim against the other solid (covering its cap, side and rims).</summary>
+    /// <summary>A cylinder's flat end against the other solid's support point, by the rule of a box face.</summary>
+    private readonly struct CapMeeting
+    {
+        public readonly float Gap;
+        public readonly Vector3 Support;
+        /// <summary>The support point lies over the disc and no deeper than the cylinder is long.</summary>
+        public readonly bool Meets;
+        public readonly bool Over;
+        /// <summary>A point of both solids, when the other one stands through this end.</summary>
+        public readonly Vector3? At;
+
+        public CapMeeting(in Solid disc, Vector3 cap, in Solid other, ref Common common)
+        {
+            var middle = disc.Position + disc.Hy * cap;
+            var square = disc.Radius * disc.Radius;
+            Support = CylinderSupportNear(other, -cap, middle);
+            Gap = Vector3.Dot(Support - middle, cap);
+            Over = Radial(Support - middle, cap).LengthSquared() <= square;
+            Meets = Over && Gap >= -2f * disc.Hy;
+            if (Meets || Gap >= 0f) return;
+            var above = Vector3.Dot(other.Position - middle, cap);
+            var at = AtPlane(other.Position, Support, above, Gap);
+            if (Radial(at - middle, cap).LengthSquared() <= square)
+            {
+                At = at;
+                common.Keep(other, at);
+            }
+            var onAxis = AxisAtPlane(other, cap, above, at);
+            if (Radial(onAxis - middle, cap).LengthSquared() <= square) common.Keep(other, onAxis);
+        }
+    }
+
+    /// <summary>Two cylinders exactly: a cap facing the partner whose support point lies over the disc and no deeper than the cylinder
+    /// is long, the two sides through the axes' common perpendicular (or a parallel overlap), and every rim against the other solid
+    /// (covering its cap, side and rims). With the support point past the far end, points of the partner on the disc show an overlap
+    /// (`Common`).</summary>
     private static Closest CylinderCylinderClosest(in Solid colA, in Solid colB)
     {
         var closest = new Closest { Gap = float.PositiveInfinity };
+        var common = new Common();
         var pa = colA.Position;
         var pb = colB.Position;
         var aa = colA.U1;
@@ -1408,24 +1502,16 @@ internal static partial class WorkshopCollisionKernels
             var capA = sign * aa;
             if (Vector3.Dot(pb - pa, capA) >= 0f)
             {
-                var cc = pa + colA.Hy * capA;
-                var support = CylinderSupportNear(colB, -capA, cc);
-                if (Radial(support - cc, aa).LengthSquared() <= colA.Radius * colA.Radius)
-                {
-                    var gap = Vector3.Dot(support - cc, capA);
-                    closest.Keep(gap, -capA, support - gap * capA, support);
-                }
+                var end = new CapMeeting(colA, capA, colB, ref common);
+                if (end.Meets) closest.Keep(end.Gap, -capA, end.Support - end.Gap * capA, end.Support);
+                else if (end.Over && end.At is { } at) return Closest.Through(at);
             }
             var capB = sign * ab;
             if (Vector3.Dot(pa - pb, capB) >= 0f)
             {
-                var cc = pb + colB.Hy * capB;
-                var support = CylinderSupportNear(colA, -capB, cc);
-                if (Radial(support - cc, ab).LengthSquared() <= colB.Radius * colB.Radius)
-                {
-                    var gap = Vector3.Dot(support - cc, capB);
-                    closest.Keep(gap, capB, support, support - gap * capB);
-                }
+                var end = new CapMeeting(colB, capB, colA, ref common);
+                if (end.Meets) closest.Keep(end.Gap, capB, end.Support, end.Support - end.Gap * capB);
+                else if (end.Over && end.At is { } at) return Closest.Through(at);
             }
         }
 
@@ -1478,7 +1564,7 @@ internal static partial class WorkshopCollisionKernels
             var gapA = CylinderDistance(colB, onA, out var surfaceB, out var outwardB);
             closest.Keep(gapA, outwardB, onA, surfaceB);
         }
-        return closest;
+        return common.Or(closest);
     }
 
     /// <summary>The cylinder cap facing the box against the box face most anti-parallel to it, measured along the cap normal.</summary>
@@ -1665,6 +1751,7 @@ internal static partial class WorkshopCollisionKernels
         // Apart, the closest features are the exact gap; overlapping, the deepest closest feature or the SAT, whichever is shallower.
         // (No shrunk core here: two cores' rims give a late, non-monotone gap at touch — review N9.)
         var exact = closest.Gap > 0f || closest.Gap > best;
+        closest.MeasureThrough(best, bestAxis);
         var n = exact ? closest.Normal : bestAxis;
         var separation = exact ? closest.Gap : best;
         var tA = MathF.Abs(Vector3.Dot(n, aa));

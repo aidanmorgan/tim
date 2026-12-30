@@ -128,6 +128,8 @@ What a player sees, in the angled view, with human controls only:
 | Fallen sentence | Once per part, by display name; gone after Reset; of two parts the later stands | A part on the bench, and one hanging over the edge by a rope, give none |
 | Fallen sentence and other words | None after the goal is reached; after a refusal only with the next press | The same fall before the goal is told: news over the words the player needs |
 | A ring and a cylinder at a box edge | A contact 1 mm inside the margin and none 1 mm outside; thrown at an edge, slow, fast and turning, they stop where they touch; over an edge they rest; a ring stays on a thin pole | The same throw beside the edge goes past: an edge left out that is within reach |
+| A cylinder clear of a thin board, 3 mm in it, and standing through it (`CylinderDepthTests`) | No contact beyond the margin; the depth never contradicts the distance; the shorter way out, the same way all along it | Each is the others' control: a board that pushes a cylinder that is clear of it, one that loses it, or an edge that pushes it back in |
+| 400 Weights that tip over the edge | Their speed changes by more than gravity gives only where a solid of theirs can have touched the bench | The touches on the bench: a jerk from nothing |
 
 Because the shared scene changes, one full local round runs, once, at the end.
 
